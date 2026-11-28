@@ -44,16 +44,16 @@ export const ROOF_SIGN = typeof location === 'undefined'
 /** Lit when free (a real cab). False puts back the old reading: lit with a rider aboard. */
 export const SIGN_LIT_WHEN_FREE = true;
 
-// The topper, in car-local units before TAXI_SCALE. Long along the car and narrow across it, so it
-// runs parallel to the body and the roof's chequer (Tyler, 2026-11-27: across the roof like a real
-// cab's, it read as a crossbar).
-const SIGN_ALONG = 0.9;
-const SIGN_ACROSS = 0.34;
+// The topper, in car-local units before TAXI_SCALE. Wide across the car and short along it, like a
+// real cab's. It ran nose to tail for a day (2026-11-27) to line up with the roof's chequer; Tyler
+// turned it back across the roof (2026-11-28), where it reads as a topper rather than more livery.
+const SIGN_ALONG = 0.34;
+const SIGN_ACROSS = 0.9;
 const BASE_H = 0.06;
 const LENS_H = 0.24;
 const SIGN_H = BASE_H + LENS_H;
 const HALF_H = SIGN_H / 2;
-// The lens's top is pulled in this much each way across the car: a wedge, not a brick.
+// The lens's top is pulled in this much each way along the car: a wedge, not a brick.
 const LENS_TAPER = 0.07;
 // Stands this clear of the roof (and the chequer plates on it), so the base's underside is not
 // coplanar with either.
@@ -96,12 +96,12 @@ const FADE_RISE = 0.25;
 const easeOut = (u) => 1 - (1 - u) * (1 - u);
 
 function lensGeometry() {
-  // A box with its top four corners pulled in across the car (z): the wedge of a topper. Non-indexed
+  // A box with its top four corners pulled in along the car (x): the wedge of a topper. Non-indexed
   // through bakeColor, so every face keeps its own flat normal after the taper.
   const g = new THREE.BoxGeometry(SIGN_ALONG, LENS_H, SIGN_ACROSS);
   const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    if (pos.getY(i) > 0) pos.setZ(i, pos.getZ(i) - Math.sign(pos.getZ(i)) * LENS_TAPER);
+    if (pos.getY(i) > 0) pos.setX(i, pos.getX(i) - Math.sign(pos.getX(i)) * LENS_TAPER);
   }
   g.computeVertexNormals();
   g.translate(0, -HALF_H + BASE_H + LENS_H / 2, 0);
