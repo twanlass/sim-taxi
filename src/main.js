@@ -73,8 +73,10 @@ import { createPolice, parkedCruiser } from './sim/police.js';
 import {
   createFareSystem, cornerFor, kerbFor, setFareSeconds, getFareSeconds, isFareClockPinned, BURGER_PRICE, REPAIR_PRICE,
   BOARD_SECONDS, MAX_STRIKES, RATING_FLOOR, ratingFor, SHIFT_SECONDS,
+  setTapSites,
 } from './game/fares.js';
 import { createDebugPanel } from './game/debugpanel.js';
+import { createDrawCallInspector } from './game/drawcalls.js';
 import { createPhoneFrame } from './game/phoneframe.js';
 import { createDriveThru } from './game/drivethru.js';
 import { createBurgerRun } from './game/burgerrun.js';
@@ -935,6 +937,12 @@ const skaters = (skaterFlag === 'classic' ? createClassicSkaters : createSkaters
     stiff: skaterFlag === 'stiff',
     // `?skatepush=classic`: no pushing — the rider only ever pumps, as it did before the kick.
     push: new URLSearchParams(window.location.search).get('skatepush') !== 'classic',
+    // The session (2026-11-27, Tyler): a crew of two or three taking turns, coping grinds, sparks,
+    // bails, deeper knees. `?skaters=classic` is the one rider before it.
+    deep: new URLSearchParams(window.location.search).get('skaters') !== 'classic',
+    // Grind sparks through the shared pool, built further down — only ever called from the frame
+    // loop (the skaters' own warm-up throws none), by which time it exists.
+    sparks: { burst: (...args) => sparks.burst(...args) },
   });
 
 // The elevated train down the north-south arterial's median and west along the east-west one's
@@ -1020,6 +1028,13 @@ if (burger) {
   // mass is the one version that can never cover a marker the player can see past it.
   burger.group.userData.pickable = 'burger';
 }
+// The two buildings a tap answers on their real mass, handed to the fare board so no rider or
+// drop-off pin is staked where its tap target would overlap either (`onTapSite` in game/fares.js).
+// Measured here, at construction, before the entrance wave has scaled anything.
+setTapSites(
+  garage && new THREE.Box3().setFromObject(garage.group),
+  burger && new THREE.Box3().setFromObject(burger.group),
+);
 // The vet clinic: an ordinary shop `createBuildings` built and then picked out, with a dog's head on
 // its roof and an OPEN sign in its window (city/vetclinic.js). Scenery only. Null on `?vet=classic`
 // or a city with no shop that fits.
@@ -7234,7 +7249,7 @@ function resetRun({ toTitle = false } = {}) {
   taxi.route = [];
   taxiDamage.reset();
   hitCue?.clear();
-  traffic.setTaxiOccupied(false);
+  traffic.setTaxiOccupied(false, { instant: true });
   traffic.setTaxiHighlight(0);
   taxiFlashAge = null;
   driftsPaid = taxi.drifts;
@@ -9190,6 +9205,7 @@ if (shot) {
   }
   fares.settleMarkers();
   parcels?.settleMarkers();
+  traffic.settleTaxiSign();
   // The river's own two, for the drive-through's reason: a shot ticks the world once, so a boat
   // that has not been spawned yet never will be and every screenshot of the river is of an empty
   // one. `settle` places one of each beside the lifting span instead of waiting a minute for a tug.
@@ -9229,7 +9245,8 @@ if (shot) {
   // the plumes on and redraws, for filming them (shots `steam` and `steam-far`).
   window.__steamStep = (dt = 1 / 30) => { manholeSteam.update(dt, null); renderFrame(); };
   // The skater the same way, for filming a trick or a push (shots `skatepark` and `skatepark-far`).
-  window.__skateStep = (dt = 1 / 30) => { skaters.update(dt); renderFrame(); };
+  // The spark pool steps with it, or a grind's sparks hang frozen where they were thrown.
+  window.__skateStep = (dt = 1 / 30) => { skaters.update(dt); sparks.update(dt); renderFrame(); };
   // The crane the same way, for filming the slew and the beam's swing (shots `crane` and `crane-far`).
   window.__craneStep = (dt = 1 / 30) => { crane?.update(dt); renderFrame(); };
   const shotDone = () => {
@@ -9446,6 +9463,10 @@ function startRun() {
   resolveReady();
 }
 
+// The ⚙️ panel's draw-call census and group tint (game/drawcalls.js). Also on `window.__taxi` for the
+// headless tools; inert until something asks it to count.
+const drawCalls = wantsDebugPanel ? createDrawCallInspector({ renderer, scene }) : null;
+
 if (!shot && wantsDebugPanel) {
   debugPanel = createDebugPanel({
     citySeed: seed,
@@ -9482,11 +9503,13 @@ if (!shot && wantsDebugPanel) {
     soundPlace,
     wreck: { styles: Object.keys(WRECK_STYLES), current: getWreckStyle(), set: blast.setStyle },
     roadBrush,
+    drawCalls,
   });
 }
 
 window.__taxi = {
   scene,
+  drawCalls,
   unported,
   renderer: GPU ? 'webgpu' : 'webgl',
   gpuCapture: (options) => gpuCapture?.capture(options),

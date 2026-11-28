@@ -60,6 +60,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?driveway=classic` | The drive-through's lot in road asphalt with white lane paint, and the depot's forecourt in asphalt with its yellow guide lines (default: the lot paved in the sidewalk's concrete with amber paint; the forecourt plain sidewalk) | | [city.md](city.md#the-livery) |
 | `?depotwindows=classic` | The depot's two office windows stay dark at night and under a squall (default: they light with the city's windows) | | [city.md](city.md#the-livery) |
 | `?skater=classic` / `=stiff` | The first pair of skaters / the single skater before it got a waist joint | #461, #463 | [city.md](city.md) |
+| `?skaters=classic` | One skater alone, as before the session: no crew taking turns, no coping grinds, sparks or bails, and the shallower knees | — | [city.md](city.md#a-skatepark) |
 | `?skatepush=classic` | The skater never pushes: it only pumps the ramps, as before the kick-push | #752 | [city.md](city.md#a-skatepark) |
 | `?roadside=carwash` / `=gas` | Pin the roadside lot to the car wash or the gas station; by default each city seed rolls one. Headless tools take `ROADSIDE=` | | [city.md](city.md#the-roadside-lot-and-its-tube-man) |
 | `?roadside=classic` | No roadside lot: its block goes back to the towers, and the tube man goes with it | | [city.md](city.md#the-roadside-lot-and-its-tube-man) |
@@ -68,9 +69,6 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?streetprops=classic` | No post boxes or hot dog cart on the kerb | `STREETPROPS=classic` | [city.md](city.md#the-post-box-and-the-hot-dog-cart) |
 | `?propsmash=classic` | Loco Mode swipes the taxi onto the kerb into every post box and hot dog cart it passes, instead of only an overtake up the kerb hitting them | `PROPSMASH=classic` | [city.md](city.md#the-post-box-and-the-hot-dog-cart) |
 | `?walls=classic` | Flat building walls: no plinth, storey ledges, cornice, and no frames round the punched windows | `WALLS=classic` | [rendering.md](rendering.md#wall-detail--cityfacadejs) |
-| `?bldgtex=classic` | Building walls and roofs without their pixel grain (tone drift and speckle on the street's texel grid) | | [rendering.md](rendering.md#pixel-grain--citywallgrainjs) |
-| `?bldgtexamt=<n>` | Scales the buildings' pixel grain: 1 as shipped, 2 twice as strong, 0 the same as `?bldgtex=classic` | | [rendering.md](rendering.md#pixel-grain--citywallgrainjs) |
-| `?bldgpx=<n>` | The buildings' texel in world units: 0.175 as shipped, a touch coarser than the pixel street's 0.15 | | [rendering.md](rendering.md#pixel-grain--citywallgrainjs) |
 | `?windows=classic` | Building windows are the faux sky gradient in vertex colour again, instead of glass meshes with stylised 45° light streaks | #681 | [rendering.md](rendering.md#window-glass--citybuildingsjs) |
 | `?garbage=classic` | No bag piles on the kerb and no garbage truck | `GARBAGE=classic` | [city.md](city.md#the-bag-piles-and-the-garbage-truck) |
 | `?robotaxi=classic` | No robo-taxis: nobody else in town takes your riders | | [gameplay.md](gameplay.md#robo-taxis) |
@@ -109,6 +107,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?taxichips=classic` | The taxi's paint chips anywhere on the body, roof and lids included, instead of only at the bumpers, wings and body corners | #729 | [traffic.md](traffic.md) |
 | `?markings=classic` | The street paint before 2026-11-24: four fat bars at every signalised crossing, clean centre dashes. The default is worn paint with a few of each: zebras at three junctions, two STOPs, bike lanes on one street and down the river side of both bank roads, a green bike box, and an amber keep-clear box and a TAXI rank at the garage; no median stubs at the arterial islands' noses; cobbled strips joining the main roads' flower islands across T junctions (never a four-way); steel finger joints where the road meets each bridge. Also the kerb stone a cooler grey than the pavement (classic: #B3A994), with three red and two green painted kerbs, a yellow kerb round the cemetery and one red park side. Headless tools take `MARKINGS=classic` | | [city.md](city.md#street-markings) |
 | `?mirrors=classic` | No wing mirrors on the taxi, the fleet cars or the box trucks | | [rendering.md](rendering.md#wing-mirrors--geometrymirrorsjs) |
+| `?roofsign=classic` | No roof sign on the taxi. Default: a white pulsing topper that pops up out of the roof with a flip when the taxi is free, bobs on its mount, and fades away when a rider boards | | [gameplay.md](gameplay.md#the-taxis-roof-sign) |
 | `?taxiroof=classic` | The taxi's cabin is one dark glass box again, instead of a yellow roof over a band of windows | #530 | [rendering.md](rendering.md#the-taxis-roof--geometrytaxijs) |
 | `?locogrey=classic` | The fuel arc's climb out of empty in muted gold rather than grey, with no flash when Loco Mode wakes | — | [gameplay.md](gameplay.md#crazy-taxi-mode) |
 | `?locobar=classic` | The fuel arc with no tailpipe flame burning off its front | — | [gameplay.md](gameplay.md#crazy-taxi-mode) |

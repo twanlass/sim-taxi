@@ -27,8 +27,8 @@ import { createCrt } from './crt.js';
 import { cullEmptyPools } from '../util/emptypools.js';
 import { syncRiverWater } from '../city/riverwater.js';
 import { installColorGrade } from './colorgrade.js';
-import { setWallGrain, WALL_TEXEL } from '../city/wallgrain.js';
 import { perfPhase } from './perf.js';
+import { drawCallFrameStart } from './drawcalls.js';
 
 /**
  * The URL's say in how the frame is drawn. The game adds what only it decides (the safe mode, the
@@ -75,13 +75,6 @@ export function decideLooks(budget, seed = 0) {
     const texel = Number(params.get('roadpx') ?? ROAD_TEXEL);
     setRoadPixels(params.get('roadtex') === 'smooth' ? 0 : Number.isFinite(texel) ? texel : ROAD_TEXEL);
   }
-  // The buildings' pixel grain (city/wallgrain.js): the street's texel grid on every wall and roof.
-  // Not part of the painterly pass, so it stands outside it. `?bldgtex=classic` compiles none of it,
-  // `?bldgtexamt=` scales it and `?bldgpx=` is its texel.
-  const grainAmt = Number(params.get('bldgtexamt') ?? 1);
-  const grainTexel = Number(params.get('bldgpx') ?? WALL_TEXEL);
-  setWallGrain(params.get('bldgtex') === 'classic' ? 0 : Number.isFinite(grainAmt) ? grainAmt : 1,
-    Number.isFinite(grainTexel) ? grainTexel : WALL_TEXEL);
   setClassicPaint(getPaintClassic());
   setPaintLook(getPaintLook());
   setRim(getRimColor());
@@ -138,6 +131,8 @@ export function createRenderPath(renderer, budget, { still = false } = {}) {
     render(scene, cam, { rain = null, rainLightsOn = null, diag = null } = {}) {
       // `?diag` counts the whole frame's draws, every pass below included.
       diag?.frameStart();
+      // The ⚙️ panel's draw-call census (game/drawcalls.js) — a null check unless it is counting.
+      drawCallFrameStart();
       // Before every pass below, so an effect pool with nothing in it skips the shadow, AO and
       // main draws alike — see util/emptypools.js.
       cullEmptyPools();
