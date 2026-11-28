@@ -21,7 +21,8 @@
  * What differs from WebGL, knowingly: the estimator runs at full resolution on a depth buffer that
  * holds everything that writes depth rather than the enrolled occluders alone; the multiply lands
  * after the haze and the grade rather than before (through the display curve, so a crease is the
- * same depth of shade).
+ * same depth of shade). Landing after the fog means the fog has to scale `aoShare` by what it
+ * leaves of the surface (`createFogNode`), or a buried railing keeps its creases.
  *
  * Off with `?ao=off`, and under MSAA for now (a multisampled depth texture cannot be sampled as it
  * stands): the frame then goes straight to the canvas as it did before this file.
