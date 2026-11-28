@@ -38,10 +38,15 @@ export function getHitchLogger() {
 export function createHitchLogger(renderer, { enabled = false, cap = () => 60, probes = {} } = {}) {
   if (!enabled) return { begin: () => {}, end: () => {} };
 
+  // WebGL only: the WebGPU renderer's context has no `linkProgram`, and binding it threw before the
+  // first frame — a white screen on the phone (2026-11-28). Under WebGPU `link` just reads 0; `?perf`
+  // is the readout that counts pipeline builds there.
   const gl = renderer.getContext();
   let links = 0;
-  const link = gl.linkProgram.bind(gl);
-  gl.linkProgram = (program) => { links += 1; return link(program); };
+  if (typeof gl?.linkProgram === 'function') {
+    const link = gl.linkProgram.bind(gl);
+    gl.linkProgram = (program) => { links += 1; return link(program); };
+  }
 
   const element = document.createElement('div');
   element.id = 'hitch-log';
