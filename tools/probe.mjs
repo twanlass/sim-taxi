@@ -8758,16 +8758,17 @@ function rideToPickup() {
   // of the run. That is now a wreck held in a close-up for the whole run-end beat with the
   // brightest thing in frame on the wrong object. The taxi's pods are the only plain Meshes in
   // `emissiveMeshes`; everything else in there is ambient traffic's instanced pods.
-  // The roof sign's lens is in there too, and goes out by `visible` rather than by scale, since its
-  // scale is the sign's squash.
+  // The roof sign's lens is in there too, and goes out by its glow alone: it stays on the roof (the
+  // taxi here is free, so it is showing), since hiding it read as the wreck knocking it off.
   const taxiLamps = cTraffic.emissiveMeshes.filter((m) => !m.isInstancedMesh);
   const taxiPods = taxiLamps.filter((m) => m.userData.bloomKind !== 'window');
   const signLamp = taxiLamps.find((m) => m.userData.bloomKind === 'window');
   check('a wrecked taxi puts its lamps out',
     taxiPods.length === 6 && taxiPods.every((pod) => pod.scale.x === 0)
-      && signLamp && !signLamp.visible,
+      && signLamp && signLamp.visible && signLamp.material.emissiveIntensity === 0,
     `${taxiPods.length} pods, levels ${taxiPods.map((pod) => pod.scale.x.toFixed(2)).join(' ')}, `
-    + `roof sign ${signLamp ? (signLamp.visible ? 'lit' : 'out') : 'missing'}`);
+    + `roof sign ${signLamp ? `${signLamp.visible ? 'on roof' : 'gone'}, glow `
+      + signLamp.material.emissiveIntensity.toFixed(2) : 'missing'}`);
 
   // The shrink-and-fade the game *used* to hand its shells to. It is still the passing lab's ending
   // (see docs/lab.md — there the useful thing about a wreck is where it happened, and the lab wants
