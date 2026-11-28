@@ -1038,6 +1038,19 @@ visible. The probe asserts exactly that against real rays, plus the other end of
 cell the over-statement was throwing away one perfectly visible corner every six cities, which is
 why the cell is half a unit.
 
+### Corners in front of a tappable building
+
+The garage and the burger joint answer a tap on their real mass, and a fare pin's corner is the one
+in front of its block's door — so a rider there put two tap targets under one thumb (Tyler,
+2026-11-28: "Don't spawn riders at tappable buildings"). `onTapSite` in `game/fares.js` rules out any
+corner whose rider tap target (`PASSENGER_HIT` in `geometry/marker.js`) would overlap either
+building's screen silhouette — the convex hull of its bounding box projected onto the screen plane,
+installed once by main.js through `setTapSites`. It is part of the same `free` predicate, so it
+holds for drop-offs too. It costs 4 junctions a city: each building's front corner, and the one
+directly behind it that the turning burger or the garage's sign reaches up over.
+
+The courier is deliberately left out: a food order is *collected* at the burger joint's own corner.
+
 ## Extra fares and prioritisation
 
 The taxi has **one seat**, so any extra fare beyond the one aboard is someone *waiting* — a clock
