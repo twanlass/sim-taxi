@@ -5156,7 +5156,7 @@ export function createTraffic(
       // magnitude wider than the pods themselves, and pulling the eye off the two cars the shot
       // exists to show.
       setTaxiLights(0, 0, 0);
-      // ...and the roof sign with them, for the same close-up's sake.
+      // ...and the roof sign's glow with them, for the same close-up's sake. The sign itself stays put.
       douseTaxiSign();
       return taxiGroup;
     }

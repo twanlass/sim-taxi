@@ -555,7 +555,7 @@ export function createTaxiMesh() {
     updateSign: (dt, speed) => sign?.update(dt, speed),
     /** Land a hop that is mid-air, for shot mode (which never ticks it on). */
     settleSign: () => sign?.settle(),
-    /** Put the sign's lamp out — a wreck. The next `setOccupied(…, { instant })` relights it. */
+    /** Put the sign's glow out — a wreck. It stays on the roof; the next `setOccupied` relights it. */
     douseSign: () => sign?.douse(),
     /** The sign itself, for the probe and the bench. */
     sign,

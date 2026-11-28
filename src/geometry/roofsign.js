@@ -156,6 +156,7 @@ export function createRoofSign({ x, y }) {
     squash: 0, squashV: 0,     // the spring, as Y scale − 1
     lean: 0,
     lastSpeed: null,
+    doused: false,             // a wreck: stays on the roof, glow off, until the next setOccupied
   };
 
   const setOpacity = (a) => { for (const part of parts) part.material.opacity = a; };
@@ -172,6 +173,7 @@ export function createRoofSign({ x, y }) {
     const want = SIGN_LIT_WHEN_FREE ? !occupied : Boolean(occupied);
     const was = state.want;
     state.want = want;
+    state.doused = false;
     if (instant) {
       state.phase = null;
       state.squash = state.squashV = 0;
@@ -213,7 +215,7 @@ export function createRoofSign({ x, y }) {
     pop.scale.set(Math.max(0.001, sxz), sy, Math.max(0.001, sxz));
     pop.position.y = HALF_H * sy + rise;
     pop.rotation.set(0, 0, flip + state.lean);
-    lamp.material.emissiveIntensity = PULSE_LOW
+    lamp.material.emissiveIntensity = state.doused ? 0 : PULSE_LOW
       + (PULSE_HIGH - PULSE_LOW) * (0.5 + 0.5 * Math.sin(state.t * Math.PI * 2 * PULSE_HZ));
   }
 
@@ -253,12 +255,15 @@ export function createRoofSign({ x, y }) {
     if (pop.visible) pose();
   }
 
-  /** Put it out where it is, mid-pop or not — a wreck (sim/traffic.js, beside its pods). */
+  /** Put its glow out — a wreck (sim/traffic.js, beside its pods). The sign stays on the roof:
+   *  hiding it read as the wreck knocking it off (Tyler). A pop in flight lands, a fade finishes. */
   function douse() {
+    if (state.phase === 'out') setShown(false);
     state.phase = null;
-    state.want = false;
-    setShown(false);
+    state.squash = state.squashV = 0;
     setOpacity(1);
+    state.doused = true;
+    pose();
   }
 
   /** Land any transition at once: shot mode ticks the fare loop once and freezes. */
