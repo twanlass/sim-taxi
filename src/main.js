@@ -73,6 +73,7 @@ import { createPolice, parkedCruiser } from './sim/police.js';
 import {
   createFareSystem, cornerFor, kerbFor, setFareSeconds, getFareSeconds, isFareClockPinned, BURGER_PRICE, REPAIR_PRICE,
   BOARD_SECONDS, MAX_STRIKES, RATING_FLOOR, ratingFor, SHIFT_SECONDS,
+  setTapSites,
 } from './game/fares.js';
 import { createDebugPanel } from './game/debugpanel.js';
 import { createPhoneFrame } from './game/phoneframe.js';
@@ -1026,6 +1027,13 @@ if (burger) {
   // mass is the one version that can never cover a marker the player can see past it.
   burger.group.userData.pickable = 'burger';
 }
+// The two buildings a tap answers on their real mass, handed to the fare board so no rider or
+// drop-off pin is staked where its tap target would overlap either (`onTapSite` in game/fares.js).
+// Measured here, at construction, before the entrance wave has scaled anything.
+setTapSites(
+  garage && new THREE.Box3().setFromObject(garage.group),
+  burger && new THREE.Box3().setFromObject(burger.group),
+);
 // The vet clinic: an ordinary shop `createBuildings` built and then picked out, with a dog's head on
 // its roof and an OPEN sign in its window (city/vetclinic.js). Scenery only. Null on `?vet=classic`
 // or a city with no shop that fits.
