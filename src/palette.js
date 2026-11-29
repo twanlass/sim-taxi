@@ -54,7 +54,11 @@ export const PALETTE = {
   hemiSky: '#F0C79B',
   hemiGround: '#6B5A48',
 
-  asphalt: '#4B525D',  // #636972 under `?roads=classic`, see ROADS_CLASSIC below
+  // Tyler's pick in ⚙️ Road paint > Asphalt colour (2026-11-29), a step lighter than the #4B525D it
+  // replaced. The colours that sit on the road with it (`asphaltEdge`, `asphaltPatch`, `manholeLid`)
+  // moved with it by the same ratio the picker applied to them live, so they ship as he saw them.
+  // #636972 under `?roads=classic`, see ROADS_CLASSIC below.
+  asphalt: '#676C74',
   // The startup screen's void (game/splash.js), and the page, the web view and the iOS launch
   // screen before it: what a cold start shows while the game loads, so it has to be the same black
   // everywhere or the hand-offs between them flash.
@@ -74,7 +78,7 @@ export const PALETTE = {
   // late-afternoon sun and the warm fill turned even pure white into cardboard tan.
   splashLogo: '#FFFFFF',
   splashLogoShade: '#4C5468',
-  asphaltEdge: '#535A65',
+  asphaltEdge: '#72767E',
   // Tyre rubber on the road. Not black: pure black over a blue-grey asphalt read as a hole cut in
   // the road rather than something lying on it, and a touch of warm brown is what rubber smeared
   // into tarmac actually is.
@@ -95,7 +99,7 @@ export const PALETTE = {
   // Manhole covers (city/manholes.js). The lid is cast iron, darker than the asphalt round it so the
   // disc reads at play zoom; the frame is the worn steel ring tyres polish, lighter than the road,
   // which is what still says "metal" once the light has gone (the shader's glint goes with the sun).
-  manholeLid: '#3B3F45',
+  manholeLid: '#494C50',
   manholeFrame: '#8C9097',
   crosswalk: '#DAD7CB',
   // A bike lane down the length of the block (city/markings.js): a dull brick red, darker than the
@@ -1316,7 +1320,7 @@ export const PALETTE = {
   // A mended cut in a lane (city/asphaltpatch.js): newer tarmac a step darker than the road, and the
   // crack seal poured round its edge. Tyler's reference photo puts the contrast in the seal, not the
   // patch: a tar line far darker than anything else on the street round a fill barely off the road.
-  asphaltPatch: '#3B4047',
+  asphaltPatch: '#4C5055',
   asphaltSeal: '#050506',
   bridgeApproach: '#C4C0B6',
   // The steel finger joint that replaced them (2026-11-25, Tyler: "a little transition ... a shiny
