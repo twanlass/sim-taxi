@@ -2260,6 +2260,8 @@ const garbage = createGarbage({
       ...(donutSite?.carPoints ?? []).map((p) => ({ ...p, r: PROP_KEEP_OUT }))]),
   blocked: () => Boolean(shot) || traffic.taxi.staged,
   soon: new URLSearchParams(window.location.search).get('garbage') === 'soon',
+  // Diesel puffs out of its stack, off the shared dust pool; `?truckpuff=classic` for none.
+  exhaust: { dust, rng: makeRng(runSeed + 737) },
 });
 // The beacon blooms at the cruiser's bar's strength.
 for (const mesh of garbage.emissiveMeshes ?? []) markEmissive(mesh, 'siren');
