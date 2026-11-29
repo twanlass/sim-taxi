@@ -4,7 +4,7 @@
  * there; this is the same arithmetic, line for line.
  */
 import {
-  abs, cross, dFdx, dFdy, dot, float, floor, fract, mix, normalize, positionWorld, smoothstep, uniform, vec2, vec3,
+  If, abs, cross, dFdx, dFdy, dot, float, floor, fract, mix, normalize, positionWorld, smoothstep, uniform, vec2, vec3,
 } from 'three/tsl';
 import { liveTexture } from './gpunodes.js';
 
@@ -29,17 +29,23 @@ export function createSnowNodes(U) {
 
   return function cover(base, deck = false) {
     const w = positionWorld;
-    const up = abs(normalize(cross(dFdx(w), dFdy(w))).y);
-    const face = smoothstep(0.5, 0.85, up);
-    const n = noise(w.xz.mul(0.21)).mul(0.65).add(noise(w.xz.mul(1.3).add(7.0)).mul(0.35)).toVar();
-    const amt = face.mul(smoothstep(0.0, 0.12, snow.x.mul(1.15).sub(n.mul(0.9))));
-    const low = deck ? float(1) : float(1).sub(smoothstep(0.3, 0.6, w.y));
-    const track = snow.y.mul(low).mul(tracks.sample(w.xz.div(snow.z).add(0.5)).r);
-    const road = deck ? float(1) : float(1).sub(smoothstep(0.08, 0.2, w.y));
-    const white = color.mul(n.mul(0.07).add(0.93)).mul(float(1).sub(road.mul(n.mul(0.12).add(0.08))));
-    const baseLum = dot(base, vec3(0.299, 0.587, 0.114));
-    const wet = base.mul(float(0.085).div(baseLum.max(0.001)).min(1.0));
-    const slush = mix(wet.mul(0.6), color.mul(0.45), 0.3);
-    return mix(base, mix(white, slush, smoothstep(0.05, 0.65, track)), amt);
+    // The derivatives outside the branch: WGSL wants them in uniform control flow.
+    const up = abs(normalize(cross(dFdx(w), dFdy(w))).y).toVar();
+    const out = vec3(base).toVar();
+    // Dry: skipped on a uniform, as the GLSL returns early (`snowCompiledIn` in util/geo.js).
+    If(snow.x.greaterThan(0), () => {
+      const face = smoothstep(0.5, 0.85, up);
+      const n = noise(w.xz.mul(0.21)).mul(0.65).add(noise(w.xz.mul(1.3).add(7.0)).mul(0.35)).toVar();
+      const amt = face.mul(smoothstep(0.0, 0.12, snow.x.mul(1.15).sub(n.mul(0.9))));
+      const low = deck ? float(1) : float(1).sub(smoothstep(0.3, 0.6, w.y));
+      const track = snow.y.mul(low).mul(tracks.sample(w.xz.div(snow.z).add(0.5)).r);
+      const road = deck ? float(1) : float(1).sub(smoothstep(0.08, 0.2, w.y));
+      const white = color.mul(n.mul(0.07).add(0.93)).mul(float(1).sub(road.mul(n.mul(0.12).add(0.08))));
+      const baseLum = dot(base, vec3(0.299, 0.587, 0.114));
+      const wet = base.mul(float(0.085).div(baseLum.max(0.001)).min(1.0));
+      const slush = mix(wet.mul(0.6), color.mul(0.45), 0.3);
+      out.assign(mix(base, mix(white, slush, smoothstep(0.05, 0.65, track)), amt));
+    });
+    return out;
   };
 }

@@ -655,6 +655,14 @@ export function getSnow() {
 }
 
 /**
+ * `?snowshader=classic` compiles the snow cover into the materials only on a snow day, as it first
+ * shipped; by default it is in every prop shader and idle at cover 0 (`setSnow` in util/geo.js).
+ */
+export function getSnowShaderClassic() {
+  return new URLSearchParams(window.location.search).get('snowshader') === 'classic';
+}
+
+/**
  * The autumn palette — `?foliage=classic` brings back the first, higher-contrast set (a red at hue
  * 6° and a gold at luma 163); anything else is the softer one (palette.js).
  */

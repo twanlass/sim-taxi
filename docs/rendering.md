@@ -2093,6 +2093,9 @@ Three parts, none of them geometry on the city:
   which would wear the street's tracks on their roofs, and every body of water
   (`userData.snow = false`, set by each patch in city/riverwater.js), because a white river reads as
   a road.
+  It is compiled into every prop shader on a dry run too, idle behind a uniform branch at
+  `uSnow.x <= 0`, so weather can bring snow in mid-run without relinking the city's programs
+  (`snowCompiledIn`; `?snowshader=classic` compiles it only on a snow day).
 - **The tracks** (`stamp` in game/snow.js). A 512² byte map over `MAX_SPAN + 10` units, 0.27 a
   texel, painted on the CPU where each car's four tyres rolled since the last frame (a 0.5-wide
   tread, max-blended, so a lane driven twice is no deeper than once) and uploaded at most 12 times a

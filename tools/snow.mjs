@@ -90,9 +90,16 @@ const waterMat = propMaterial({ ao: false });
 waterMat.userData.snow = false;
 const water = compile(waterMat);
 check('water does not', !water.shader.fragmentShader.includes('snowCover') && !water.key.includes('snow'), water.key);
+// A dry run still compiles the cover in, so weather can bring snow mid-run without a relink, and it
+// skips it on the uniform: same program key as a snowy run, same source.
 setSnow(false);
 const dry = compile(propMaterial());
-check('nothing is compiled in without snow', !dry.shader.fragmentShader.includes('snowCover') && !dry.key.includes('snow'));
+check('a dry run compiles the same program as a snowy one', dry.key === roof.key
+  && dry.shader.fragmentShader.includes('if (uSnow.x <= 0.0) return base;'), dry.key);
+setSnow(false, { always: false });
+const classic = compile(propMaterial());
+check('?snowshader=classic leaves it out', !classic.shader.fragmentShader.includes('snowCover') && !classic.key.includes('snow'));
+setSnow(false);
 
 // --- The holidays -------------------------------------------------------------------------------
 

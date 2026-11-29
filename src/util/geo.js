@@ -1057,9 +1057,19 @@ export const SNOW_UNIFORMS = {
   })() },
 };
 let snowEnabled = false;
-export function setSnow(enabled) {
+/**
+ * Whether the cover is compiled into the materials on a dry run too. It is by default: snow that can
+ * arrive mid-run (the weather progression) cannot wait on a recompile of every prop shader, which is
+ * a stall of the same order as the cold boot's (~340 pipelines, ~8 s on an M-series Mac). Dry, the
+ * cover is skipped on a uniform branch at `uSnow.x <= 0`, which every fragment of a draw takes the
+ * same way. `?snowshader=classic` compiles it only on a snow day, which is the A/B for its cost.
+ */
+let snowCompiled = false;
+export function setSnow(enabled, { always = true } = {}) {
   snowEnabled = enabled;
+  snowCompiled = enabled || always;
 }
+export const snowCompiledIn = () => snowCompiled;
 export const snowOn = () => snowEnabled;
 /**
  * What the additive lamps on the ground (headlight cones, street-lamp pools, the L train's and the
@@ -1087,6 +1097,8 @@ float snowNoise(vec2 p) {
 		mix(snowHash(i + vec2(0.0, 1.0)), snowHash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 vec3 snowCover(vec3 base, vec3 w, float up) {
+	// Dry: out before any of it, on a uniform, so a whole draw takes the branch the same way.
+	if (uSnow.x <= 0.0) return base;
 	float face = smoothstep(0.5, 0.85, up);
 	float n = snowNoise(w.xz * 0.21) * 0.65 + snowNoise(w.xz * 1.3 + 7.0) * 0.35;
 	float amt = face * smoothstep(0.0, 0.12, uSnow.x * 1.15 - n * 0.9);
@@ -1119,7 +1131,7 @@ const SNOW_FRAGMENT = /* glsl */ `
 `;
 if (GPU) {
   let nodes = null;
-  bindPropNodes({ snow: () => (snowEnabled ? (nodes ??= createSnowNodes(SNOW_UNIFORMS)) : null) });
+  bindPropNodes({ snow: () => (snowCompiled ? (nodes ??= createSnowNodes(SNOW_UNIFORMS)) : null) });
 }
 
 /**
@@ -2178,7 +2190,7 @@ function patchProp(material, { ao = true, gloss = null } = {}) {
   // The painterly part is read when three asks, not now: the brush is tagged on the material after
   // `propMaterial()` returns (main.js `brush`), and it decides what compiles (see `paintPlan`).
   // Snow is read when three asks too: the water opts out on the material after it is made.
-  const snowy = () => snowEnabled && !gloss && material.userData.snow !== false;
+  const snowy = () => snowCompiled && !gloss && material.userData.snow !== false;
   material.customProgramCacheKey = painterlyEnabled
     ? () => { const p = paintPlan(material); return `${key}-b${p.kind}${p.edge ? '-edge' : ''}${p.foot ? '-foot' : ''}${snowy() ? `-snow${material.userData.snowDeck ? '-deck' : ''}` : ''}`; }
     : () => `${key}${snowy() ? `-snow${material.userData.snowDeck ? '-deck' : ''}` : ''}`;
