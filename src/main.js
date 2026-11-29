@@ -218,7 +218,6 @@ import { SKYLINE_CEILING } from './city/buildings.js';
 import { popHighlight, POP_TIME } from './game/selectpop.js';
 import { createDiagnostics, describeGpu } from './game/diag.js';
 import { createHitchLogger, getHitchLogger } from './game/hitch.js';
-import { allowCanvasCopies, createFrameRepeat } from './game/framerepeat.js';
 import { createPerfCapture, perfMark, perfPhase } from './game/perf.js';
 import { warmFirstDraws, warmFirstDrawsInSteps, awaitPrograms } from './game/warmup.js';
 import { createShadowCull } from './game/shadowcull.js';
@@ -385,8 +384,6 @@ if (GPU) {
   // three is told there is nothing to convert: it then draws straight to the canvas instead of to
   // a target it copies across each frame, and blending happens where WebGL does it.
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-  // Before init: the canvas has to accept the held frame being copied back (game/framerepeat.js).
-  allowCanvasCopies();
   await renderer.init();
   keepPipelines(renderer);
 }
@@ -7412,12 +7409,8 @@ function frame(t) {
   // and a city frame behind it is GPU the drop needs. The sim waits too — the dt clamp below is the
   // whole of the catch-up when it lets go, and the governor ignores a gap that long.
   if (splashCovers()) { perf.skip(); return; }
-  const capped = frameRateCap() < 60;
-  // A refresh the cap skips still presents, by copying the last frame back (game/framerepeat.js):
-  // a WebGPU canvas that presents on only every other refresh stutters on iOS.
-  if (capped && t - lastFrameAt < 1000 / frameRateCap() - 4) { frameRepeat.repeat(); return; }
+  if (frameRateCap() < 60 && t - lastFrameAt < 1000 / frameRateCap() - 4) return;
   lastFrameAt = t;
-  frameRepeat.begin();
   // Only frames of live play count toward the governor: a paused or finished run is cheap and
   // would read as headroom. It goes *before* the draw, never after: a step resizes the canvas,
   // which empties it, and a canvas emptied after this callback has drawn is what gets composited —
@@ -7430,14 +7423,10 @@ function frame(t) {
   bench?.begin(t);
   perfBot?.update(t);
   tick();
-  if (capped) frameRepeat.hold();
   bench?.end();
   perf.end();
   hitch.end();
 }
-
-// Under the frame-rate cap, the last frame presented again on every skipped refresh — WebGPU only.
-const frameRepeat = createFrameRepeat(GPU ? renderer : null);
 
 // `?hitch`: frames that arrive late, and what was on screen when they did — see game/hitch.js.
 const hitch = createHitchLogger(renderer, {
