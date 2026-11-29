@@ -724,6 +724,13 @@ export const PALETTE = {
   foodCup: '#EFEBDF',
   foodCupLid: '#B0433B',
 
+  // The donut order's coffee (geometry/donutorder.js): the same off-white cup body as the soda, so
+  // the two orders read as one chain of takeaway, under a kraft sleeve and a dark roast lid. The lid
+  // does the soda lid's job — the part of the cup that is neither paper nor the thing beside it —
+  // and dark rather than red so a coffee is never mistaken for the burger's soda at 10px.
+  coffeeSleeve: '#A9773F',
+  coffeeLid: '#3B2A22',
+
   // Urgency, indexed by how much of the clock is left, in quarters. Deliberately not a ramp: a
   // colour that changes imperceptibly tells the player nothing, so it snaps at each quarter lost.
   // 1 and 0 share red — by then there is nothing redder to go to.
@@ -1194,7 +1201,13 @@ export const PALETTE = {
   skaterA: '#5E7A8C',
   skaterB: '#D8D2C4',
   skaterPants: '#3A3832',
+  // The rest of the crew (`?skaters=classic` is one rider in A or B): a rust tee, denim and two
+  // more decks, so three riders on one ramp read as three people and not one person thrice.
+  skaterC: '#B5553F',
+  skaterPantsB: '#4F5F70',
   skateDeck: '#A4573C',
+  skateDeckB: '#34404A',
+  skateDeckC: '#C99A3A',
   skateTruck: '#9AA0A6',
   skateWheel: '#E5DFCF',
 
@@ -1343,6 +1356,28 @@ export const PALETTE = {
   // Rust bleeding from the window frames, and the scum line round the foot of the house.
   trashRust: '#7A4A2C',
   trashStack: '#2F3236',
+  // --- The construction crane (city/crane.js) -----------------------------------
+  //
+  // Held to the harbor's rule: warm means "act on this", and a crane is the opposite of that. So
+  // the classic tower-crane yellow goes in dusty — a mustard well under the taxi's saturation, so
+  // the eye that is scanning for the one yellow car does not snag on a girder over the rooftops.
+  // The beam is in red-oxide primer, which is what steel arrives on site wearing, held down the
+  // same way.
+  craneYellow: '#C4A456',
+  craneWeight: '#8E8B84',
+  craneGlass: '#3F5363',
+  // Steel cable in daylight is a light grey; black read as a scratch on the screen.
+  craneRope: '#9A9EA4',
+  craneLoad: '#8A5040',
+  // Unlit: a lamp, not paint. The bloom picks it up at night.
+  craneLamp: '#E04A3A',
+  // The operator's cab: blue steel, so it reads as a different thing from the yellow frame.
+  craneCab: '#4C74A0',
+  // Raw concrete, cool and a step darker than any finished wall in the city, so the new storey reads
+  // as unfinished rather than as more of the building under it (Tyler, 2026-11-23).
+  siteConcrete: '#9A9FA3',
+  siteRebar: '#6B4B3B',
+  siteFormwork: '#A88A62',
   // --- The harbor (city/harbor.js) -------------------------------------------
   //
   // Same rules as the boats: value against the water and the concrete, and no warm hue above low

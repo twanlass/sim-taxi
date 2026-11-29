@@ -25,6 +25,7 @@ import {
 import { FRAME_TRIS_PER_WINDOW, GLASS_RECESS, recessShell, windowFrames } from '../src/city/facade.js';
 import {
   createBuildings, facadeQuads, pitchedRoof, wallCeiling, WINDOWS_CLASSIC, SKYLINE_CEILING, INSET as BANK_LOT_INSET,
+  roofDeck, roofContrast, pitchedFinish, ROOF_MIN_CONTRAST,
 } from '../src/city/buildings.js';
 import {
   createProps, parkPlots, planParkFurniture, planMedianBeds, MEDIAN_BED_ROOM,
@@ -81,7 +82,7 @@ import { createBurgerRun } from '../src/game/burgerrun.js';
 import { createOvertakeCombo, OVERTAKE_BLIP_MS, OVERTAKE_GRACE } from '../src/game/overtake.js';
 import { createOpening, exitPath, entryPath, REPAIR_GAP } from '../src/game/opening.js';
 import { createDepotRun } from '../src/game/depotrun.js';
-import { spinTaxi, driftTaxi, kickDrift, DRIFT_KICK_WINDOW, DRIFT_MIN_V, DRIFT_ANGLE, DRIFT_EXIT, DRIFT_CHAIN, createTraffic, lightPhase, displayPhase, setPriorityJunction, isUnsignalised, ringAxisAt, placeCar, approachRoom, setClosedLanes, isLaneClosed, ROAD_Y, HOP_LEN, DRIFT_LAUNCH_LEN, DRIFT_LAUNCH_HEIGHT, onDriftLaunch, setBarrelRoll, setHopStyle, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, HOP_MIN_V, STOP_SETBACK, SIGNAL_LEAD, SIGNAL_LINGER, wheelAnchors, WHEEL_R, STEER_MAX, SPEED, CAR_LEN, CAR_W, landingBounce, landingRoll, BOUNCE_DUR, TRUCK_W, SPAWN_CLEARANCE, POLICE_FLEET,
+import { spinTaxi, driftTaxi, kickDrift, DRIFT_KICK_WINDOW, DRIFT_MIN_V, DRIFT_ANGLE, DRIFT_EXIT, DRIFT_CHAIN, createTraffic, lightPhase, displayPhase, setPriorityJunction, isUnsignalised, ringAxisAt, placeCar, approachRoom, setClosedLanes, isLaneClosed, ROAD_Y, HOP_LEN, DRIFT_LAUNCH_LEN, DRIFT_LAUNCH_HEIGHT, onDriftLaunch, setBarrelRoll, setBigAirStyle, setHopStyle, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, HOP_MIN_V, STOP_SETBACK, SIGNAL_LEAD, SIGNAL_LINGER, wheelAnchors, WHEEL_R, STEER_MAX, SPEED, CAR_LEN, CAR_W, landingBounce, landingRoll, BOUNCE_DUR, TRUCK_W, SPAWN_CLEARANCE, POLICE_FLEET,
   LOCO_DEFAULTS, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, boostCruise, overdriveTop, MPH_PER_UNIT, locoWeave, locoWeaveFade, MIN_GAP, ENVELOPE, CIRCLE_OFFSET, DODGE_MARGIN, carGeometry, CABIN_TOP, copLaysRubber, uturnWindow } from '../src/sim/traffic.js';
 import { loadLocoTuning, saveLocoTuning, clearLocoTuning } from '../src/game/locostash.js';
 import { createRoadwork, BARRIER_S, CONE_ROW, ROADWORKS_MODE } from '../src/game/roadwork.js';
@@ -122,7 +123,7 @@ import {
   stepLevel, frameWash, RISE as ROB_RISE, FALL as ROB_FALL,
 } from '../src/game/robberyglow.js';
 import {
-  createFareSystem, cornerFor, cornerSeen, intersectionCentre, blockDistance, priceFor, MAX_FARES, MAX_STRIKES, RATING_START, RATING_FLOOR, ratingFor,
+  createFareSystem, cornerFor, cornerSeen, setTapSites, onTapSite, intersectionCentre, blockDistance, priceFor, MAX_FARES, MAX_STRIKES, RATING_START, RATING_FLOOR, ratingFor,
   ROBBER_CHECKPOINTS,
   ARRIVE_RADIUS, onSameBlock, onWaterBlock, CURSE_LIFT, BURGER_PRICE, waitingTargets, stampFareMarker, BOARD_SECONDS,
 } from '../src/game/fares.js';
@@ -142,6 +143,7 @@ import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TA
 import { createLocoFlame, setFlameStyle } from '../src/game/locoflame.js';
 import { createParcel, PARCEL_CENTRE_Y } from '../src/geometry/parcel.js';
 import { createFoodOrder } from '../src/geometry/food.js';
+import { createDonutOrder } from '../src/geometry/donutorder.js';
 import { createCargo, CARGO_KINDS, CARGO_CENTRE_Y } from '../src/geometry/cargo.js';
 import * as difficulty from '../src/game/difficulty.js';
 import { BOARD_MAX } from '../src/game/difficulty.js';
@@ -307,6 +309,10 @@ const traffic = time('traffic init', () => createTraffic(makeRng(seed + 44), sce
 const FOOD_PICKUP = layout.burgerBlock
   ? { i: layout.burgerBlock.bi + 1, j: layout.burgerBlock.bj + 1 }
   : null;
+// ...and where a donut order is: the donut shop's own corner, which city/donutshop.js works out
+// (`pickup`) and main.js passes on unchanged. Both go to every board as `foodPickups`.
+const DONUT_PICKUP = buildings.donut?.pickup ?? null;
+const FOOD_PICKUPS = { food: FOOD_PICKUP, donut: DONUT_PICKUP };
 
 const tris = (mesh) => mesh.geometry.attributes.position.count / 3;
 console.log(`  triangles: ground ${tris(ground)}, buildings ${tris(buildings.mesh)}, props ${tris(props)}`);
@@ -1812,9 +1818,13 @@ const onGrass = (city, i, j) => {
     if (n % 4) continue;
     man.group.traverse((o) => {
       if (!o.isMesh) return;
+      // He is one rigidly skinned mesh (util/rigidskin.js): the pose is in the bones, not the matrix.
+      o.skeleton?.update();
       const pos = o.geometry.attributes.position;
       for (let i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        v.fromBufferAttribute(pos, i);
+        if (o.isSkinnedMesh) o.applyBoneTransform(i, v);
+        v.applyMatrix4(o.matrixWorld);
         below = Math.min(below, v.y);
         if (v.y > CAR_ROOF) continue;
         if (v.x > block.bounds.x1 + reach || v.z > block.bounds.z1 + reach) overRoad += 1;
@@ -2198,7 +2208,7 @@ const onGrass = (city, i, j) => {
     && highest > LIP_H + 0.4,
     `${airs} airs, ${turns} kickturns, ${grinds} grinds, ${rests} rests, highest ${highest.toFixed(2)}`);
 
-  // The default rider (game/skaters.js): one of them, five minutes over four runs. Its board is a
+  // The solo rider (`?skaters=classic`, game/skaters.js without `deep`): five minutes over four runs. Its board is a
   // rigid stick on two trucks, so the claim is about the *wheels*: neither truck's contact ever goes
   // under the concrete while the board is on it — which is what the eased pitch could break if
   // `restHeight` were not lifting the board to match. And it uses the whole park: both lanes, and
@@ -2313,6 +2323,71 @@ const onGrass = (city, i, j) => {
     check('and the rider uses both lanes and at least ten different tricks',
       lanesUsed.has('rail') && lanesUsed.has('box') && tricks.length >= 10 && highestAir > LIP_H + 0.4,
       `${tricks.map((k) => `${k} ${seen.get(k)}`).join(', ')}; highest air ${highestAir.toFixed(2)}`);
+  }
+
+  // The session (the default): a crew taking turns. Five minutes over four runs. One on the ramp
+  // at a time is the whole of how they stay out of each other's way, so it is asserted directly,
+  // along with the closest any two figures get — a waiter's shoulder against a rider stalled in
+  // the near lane is the tight spot, measured at 0.97 on the widest park. And every piece of the
+  // session has to actually happen: turns handed over, coping grinds, sparks off the trucks, and
+  // bails that end with the rider back on the board rather than stranded on the flat.
+  {
+    let fewest = Infinity;
+    let most = 0;
+    let twoUp = 0;
+    let closest = Infinity;
+    let offSlab = 0;
+    let turns = 0;
+    let copings = 0;
+    let truckGrinds = 0;
+    let bails = 0;
+    let remounts = 0;
+    let neverRode = 0;
+    const thrown = { n: 0, burst() { this.n += 1; } };
+    const slab = skateRect(park, 0.3);
+    const B = new THREE.Vector3();
+    for (const run of [349, 350, 351, 352]) {
+      const crew = createSkaters(skateScene, makeRng(seed + run), park, { deep: true, sparks: thrown });
+      fewest = Math.min(fewest, crew.riders.length);
+      most = Math.max(most, crew.riders.length);
+      const was = crew.riders.map((rd) => ({ mode: rd.mode, phase: rd.foot?.phase }));
+      const rode = crew.riders.map(() => false);
+      for (let step = 0; step < 300 * 60; step++) {
+        crew.update(1 / 60);
+        crew.group.updateMatrixWorld(true);
+        // Up: anything on the ramp, a bail being picked up, or a drop-in under way.
+        const up = crew.riders.filter((rd) => rd.mode !== 'foot' && !(rd.mode === 'stall'
+          && (rd.stall.kind === 'handover' || rd.stall.kind === 'drop'))).length;
+        if (up > 1) twoUp += 1;
+        const at = crew.riders.map((rd) => rd.bodyRoot.getWorldPosition(new THREE.Vector3()));
+        for (let a = 0; a < at.length; a++) {
+          for (let b = a + 1; b < at.length; b++) closest = Math.min(closest, Math.hypot(at[a].x - at[b].x, at[a].z - at[b].z));
+        }
+        crew.riders.forEach((rd, i) => {
+          const w = was[i];
+          const phase = rd.foot?.phase;
+          if (rd.mode === 'ride') rode[i] = true;
+          if (rd.mode === 'stall' && w.mode !== 'stall' && rd.stall.kind === 'handover') turns += 1;
+          if (rd.mode === 'coping' && w.mode !== 'coping') copings += 1;
+          if (rd.mode === 'grind' && w.mode !== 'grind' && rd.mid !== 'boardslide') truckGrinds += 1;
+          if (phase === 'runout' && w.phase !== 'runout') bails += 1;
+          if (w.phase === 'mount' && rd.mode === 'ride') remounts += 1;
+          rd.holder.getWorldPosition(B);
+          if (B.x < slab.x0 || B.x > slab.x1 || B.z < slab.z0 || B.z > slab.z1) offSlab += 1;
+          w.mode = rd.mode;
+          w.phase = phase;
+        });
+      }
+      neverRode += rode.filter((x) => !x).length;
+    }
+    check('the session: two riders, one on the ramp at a time, never closer than 0.9',
+      fewest === 2 && most === 2 && twoUp === 0 && closest > 0.9 && offSlab === 0,
+      `${fewest}-${most} riders, ${twoUp} frames with two up, closest ${closest.toFixed(2)}, ${offSlab} board-frames off the slab`);
+    check('and it is a session: turns handed round, coping grinds, sparks, bails back on the board',
+      turns >= 30 && neverRode === 0 && copings >= 10 && truckGrinds >= 30 && thrown.n > 500
+        && bails >= 4 && remounts === bails,
+      `${turns} turns (${neverRode} riders never up), ${copings} coping grinds, ${truckGrinds} truck grinds, `
+        + `${thrown.n} sparks, ${bails} bails / ${remounts} back on`);
   }
 }
 
@@ -2489,6 +2564,30 @@ const onGrass = (city, i, j) => {
     `${wound} vertices wound inward`);
   check('and every opening stands proud of it', sunk === 0,
     `${sunk} vertices at or behind the wall plane`);
+}
+
+// --- Roofs stand apart from their walls -------------------------------------
+// Tyler, 2026-11-27: a roof the same colour as the building under it. Scored as lit
+// (`roofContrast`): the deck against the sunny wall and the shaded one. Every family, and the
+// bank, which hands `lippedCap` its own stone, gets a grey that clears `ROOF_MIN_CONTRAST` (the old
+// deck, the body at 0.67, scored 0.057 on slate).
+// Jitter moves a body by up to ±0.06 HSL lightness, so each family is tried at both ends of it.
+{
+  const MIN = ROOF_MIN_CONTRAST;
+  let worst = { name: '', v: Infinity };
+  for (const name of [...BUILDING_COLORS, 'bankColumn']) {
+    for (const dl of [-0.06, 0, 0.06]) {
+      const body = color(name).offsetHSL(0, 0, dl);
+      const v = roofContrast(body, roofDeck(body));
+      if (v < worst.v) worst = { name: `${name} ${dl >= 0 ? '+' : ''}${dl}`, v };
+    }
+  }
+  check('every flat roof deck is a grey that stands apart from its walls', worst.v >= MIN,
+    `worst ${worst.name} at ${worst.v.toFixed(3)} (need ${MIN})`);
+  const sameAsWall = [['brick', true], ['slate', false], ['glass', false]]
+    .filter(([name, tile]) => [-0.06, 0, 0.06].some((dl) => pitchedFinish(color(name).offsetHSL(0, 0, dl), tile) === tile))
+    .map(([name, tile]) => `${tile ? 'tile' : 'slate'} on ${name}`);
+  check('no pitched roof is the same finish as its walls', sameAsWall.length === 0, sameAsWall.join(', '));
 }
 
 // --- Faux window reflections ------------------------------------------------
@@ -3942,8 +4041,23 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
     FOOD_PICKUP
       ? `junction (${FOOD_PICKUP.i}, ${FOOD_PICKUP.j})`
       : 'no joint — every food check below is measuring a board that can only serve boxes');
+  check('...and a donut shop for donut orders to come out of', DONUT_PICKUP !== null,
+    DONUT_PICKUP
+      ? `junction (${DONUT_PICKUP.i}, ${DONUT_PICKUP.j})`
+      : 'no donut shop — every donut check below is measuring a board that can only serve burgers');
+  // The donut shop's pickup is the junction whose kerb pin stands on the shop's own corner: inside
+  // the shop's block, within a road's width of the block's +X+Z corner. Derived from bounds in
+  // city/donutshop.js; asserted here against `cornerFor`, which is what actually places the pad.
+  if (DONUT_PICKUP) {
+    const pin = cornerFor(DONUT_PICKUP.i, DONUT_PICKUP.j);
+    const b = buildings.donut.tower.block.bounds;
+    check('the donut order\u2019s pad stands on the donut shop\u2019s own corner',
+      pin.x > b.x0 && pin.x < b.x1 && pin.z > b.z0 && pin.z < b.z1
+        && b.x1 - pin.x < 1 && b.z1 - pin.z < 1,
+      `pin (${pin.x.toFixed(2)}, ${pin.z.toFixed(2)}), block corner (${b.x1.toFixed(2)}, ${b.z1.toFixed(2)})`);
+  }
 
-  const parcels = createParcelSystem(makeRng(seed + 255), pScene, { foodPickup: FOOD_PICKUP });
+  const parcels = createParcelSystem(makeRng(seed + 255), pScene, { foodPickups: FOOD_PICKUPS });
   pTraffic.warmup(5);
 
   const tagsUnder = (root) => {
@@ -4008,6 +4122,20 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
     Math.abs((foodBounds.box.min.y + foodBounds.box.max.y) / 2 - CARGO_CENTRE_Y) < 0.02
     && Math.abs(CARGO_CENTRE_Y - PARCEL_CENTRE_Y) < 1e-9,
     `food centred at ${((foodBounds.box.min.y + foodBounds.box.max.y) / 2).toFixed(3)}, `
+    + `envelope says ${CARGO_CENTRE_Y.toFixed(3)}`);
+
+  // The donut order (geometry/donutorder.js) is held to the same envelope and the same middle, and
+  // for the same three readers.
+  const donutBounds = envelope(createDonutOrder({ pickable: null }).mesh);
+  check('a donut order stands in the same envelope as the box',
+    donutBounds.box.max.y <= boxBounds.box.max.y + 1e-6
+    && donutBounds.box.min.y >= -1e-6
+    && donutBounds.radius <= boxBounds.radius + 1e-6,
+    `${donutBounds.box.max.y.toFixed(3)} tall and ${donutBounds.radius.toFixed(3)} out, `
+    + `against the box's ${boxBounds.box.max.y.toFixed(3)} and ${boxBounds.radius.toFixed(3)}`);
+  check('and is centred on the same point',
+    Math.abs((donutBounds.box.min.y + donutBounds.box.max.y) / 2 - CARGO_CENTRE_Y) < 0.02,
+    `donut order centred at ${((donutBounds.box.min.y + donutBounds.box.max.y) / 2).toFixed(3)}, `
     + `envelope says ${CARGO_CENTRE_Y.toFixed(3)}`);
 
   // The rig itself: exactly one kind on show, `mesh` following it, and the idle riding the **outer**
@@ -4312,6 +4440,7 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
   // A run of this length sees a handful, so the draw is sampled here for the same reason the park
   // filter is — one spawn cannot tell a coin flip from a constant.
   let sampledFood = 0;
+  let sampledDonut = 0;
   let sampledWrongMesh = 0;
   let sampledLoosePickup = 0;
   const foodDropoffs = new Set();
@@ -4319,7 +4448,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
   // ...except off the joint itself. `spotLegal` refuses the corner the taxi is at, and a food order
   // only ever comes from one corner, so a run that happens to finish at the burger joint samples 80
   // boards of nothing but boxes. Move it one junction on.
-  if (FOOD_PICKUP && pTraffic.taxi.i === FOOD_PICKUP.i && pTraffic.taxi.j === FOOD_PICKUP.j) {
+  // (Either shop's corner: the taxi parked on one leaves that shop's orders to the other.)
+  if (Object.values(FOOD_PICKUPS).some((at) => at && pTraffic.taxi.i === at.i && pTraffic.taxi.j === at.j)) {
     const taxi = pTraffic.taxi;
     const on = nextIntersection(taxi.d, taxi.i, taxi.j);
     if (on) placeCar(taxi, taxi.d, on.i, on.j, 6);
@@ -4327,19 +4457,21 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
   for (let s = 0; s < BOARDS; s++) {
     const boardScene = new THREE.Scene();
     const board = createParcelSystem(makeRng(seed + 900 + s * 7), boardScene,
-      { foodPickup: FOOD_PICKUP });
+      { foodPickups: FOOD_PICKUPS });
     // `delivered` past the tutorial gate and `nextSpawnAt` still at −Infinity, so the first frame
     // spawns rather than waiting out a drawn gap.
     for (const { type, parcel } of board.update(1 / 60, pTraffic.taxi, { delivered: 99 })) {
       if (type !== 'spawned') continue;
       sampled += 1;
-      if (parcel.kind === 'food') {
+      if (parcel.kind === 'food' || parcel.kind === 'donut') {
         sampledFood += 1;
-        // **A food order comes from the joint, and from nowhere else.** This is the one thing about
-        // the second load that is not cosmetic, and the way it fails is silent: a `foodPickup` that
-        // never passes `spotLegal` — a corner the camera cannot see, say — does not throw, it serves
-        // a box under a different name, and the board goes on looking exactly right.
-        if (parcel.pickup.i !== FOOD_PICKUP?.i || parcel.pickup.j !== FOOD_PICKUP?.j) {
+        if (parcel.kind === 'donut') sampledDonut += 1;
+        // **A food order comes from its shop, and from nowhere else.** This is the one thing about
+        // the food loads that is not cosmetic, and the way it fails is silent: a pickup that never
+        // passes `spotLegal` — a corner the camera cannot see, say — does not throw, it serves a
+        // box (or the other shop's order) under a different name, and the board looks exactly right.
+        const shop = FOOD_PICKUPS[parcel.kind];
+        if (parcel.pickup.i !== shop?.i || parcel.pickup.j !== shop?.j) {
           sampledLoosePickup += 1;
         }
         // ...and the delivery end is still anywhere, which is what makes it a delivery rather than a
@@ -4377,12 +4509,16 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
     `${sampledFood} food of ${sampled}`);
   check('and the corner is wearing the load the package says it is',
     sampledWrongMesh === 0, `${sampledWrongMesh} of ${sampled} showing the wrong mesh`);
-  check('every food order is collected at the burger joint',
+  check('every food order is collected at its own shop',
     sampledFood > 0 && sampledLoosePickup === 0,
-    FOOD_PICKUP
-      ? `${sampledFood} orders, ${sampledLoosePickup} from somewhere other than `
-        + `(${FOOD_PICKUP.i}, ${FOOD_PICKUP.j})`
-      : 'no joint in this city');
+    `${sampledFood} orders, ${sampledLoosePickup} from somewhere other than their shop's corner`);
+  // **Both shops get orders, and neither is rare** — the box-or-food check one level down. With both
+  // corners usable the pick is even, so 25–75% of the food is donuts on all but freak seeds; the
+  // failure worth catching is a shop whose orders never come (an unseen corner, a wrong junction).
+  check('food comes from both the burger joint and the donut shop',
+    !DONUT_PICKUP || !FOOD_PICKUP
+      || (sampledDonut > sampledFood * 0.25 && sampledDonut < sampledFood * 0.75),
+    `${sampledDonut} donut orders of ${sampledFood} food`);
   // Ten distinct drop-offs out of the orders drawn is not a distribution test — it is the assertion
   // that the *far* end is still drawn at all. A food order whose delivery was also pinned would be
   // the same drive every time, which is the failure a fixed origin invites.
@@ -4479,7 +4615,7 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
   const fares = createFareSystem(makeRng(seed + 55), cScene, {
     reserved: () => parcels.occupiedSpots(),
   });
-  const parcels = createParcelSystem(makeRng(seed + 255), cScene, { foodPickup: FOOD_PICKUP });
+  const parcels = createParcelSystem(makeRng(seed + 255), cScene, { foodPickups: FOOD_PICKUPS });
   cTraffic.warmup(2);
 
   // Get a rider aboard the ordinary way.
@@ -4724,7 +4860,9 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       //
       // Six, not three: each lamp is a *pair* of pods and each pod is its own Mesh, because on/off
       // is a scale and a scale needs the pod's own anchor as its pivot (geometry/lights.js).
-      dark.filter((h) => h !== 0).length === 6
+      //
+      // Seven with the roof sign's lit lens (geometry/roofsign.js), a lamp with a state of its own too.
+      dark.filter((h) => h !== 0).length === 7
       && dark.filter((h) => h !== 0).every((h, n) => h === lit.filter((_, i) => dark[i] !== 0)[n]),
       `${dark.filter((h) => h !== 0).length} lamps, unchanged`);
   }
@@ -8620,10 +8758,17 @@ function rideToPickup() {
   // of the run. That is now a wreck held in a close-up for the whole run-end beat with the
   // brightest thing in frame on the wrong object. The taxi's pods are the only plain Meshes in
   // `emissiveMeshes`; everything else in there is ambient traffic's instanced pods.
-  const taxiPods = cTraffic.emissiveMeshes.filter((m) => !m.isInstancedMesh);
+  // The roof sign's lens is in there too, and goes out by its glow alone: it stays on the roof (the
+  // taxi here is free, so it is showing), since hiding it read as the wreck knocking it off.
+  const taxiLamps = cTraffic.emissiveMeshes.filter((m) => !m.isInstancedMesh);
+  const taxiPods = taxiLamps.filter((m) => m.userData.bloomKind !== 'window');
+  const signLamp = taxiLamps.find((m) => m.userData.bloomKind === 'window');
   check('a wrecked taxi puts its lamps out',
-    taxiPods.length === 6 && taxiPods.every((pod) => pod.scale.x === 0),
-    `${taxiPods.length} pods, levels ${taxiPods.map((pod) => pod.scale.x.toFixed(2)).join(' ')}`);
+    taxiPods.length === 6 && taxiPods.every((pod) => pod.scale.x === 0)
+      && signLamp && signLamp.visible && signLamp.material.emissiveIntensity === 0,
+    `${taxiPods.length} pods, levels ${taxiPods.map((pod) => pod.scale.x.toFixed(2)).join(' ')}, `
+    + `roof sign ${signLamp ? `${signLamp.visible ? 'on roof' : 'gone'}, glow `
+      + signLamp.material.emissiveIntensity.toFixed(2) : 'missing'}`);
 
   // The shrink-and-fade the game *used* to hand its shells to. It is still the passing lab's ending
   // (see docs/lab.md — there the useful thing about a wreck is where it happened, and the lab wants
@@ -12931,8 +13076,9 @@ function rideToPickup() {
   // than one that stopped mattering. And it was seven until each lamp became two meshes: a pair
   // merged into one geometry cannot be dimmed by a scale without walking up the car
   // (geometry/lights.js), so the pair is two pods pivoting on their own anchors. It was ten while
-  // the roof sign was on.
-  check('taxi wears a ghost outline on every opaque part', rims.length === 9,
+  // the roof sign was on, and it is ten again now the sign is back: one rim on its lens, with the trim
+  // base masked rather than rimmed.
+  check('taxi wears a ghost outline on every opaque part', rims.length === 10,
     `${rims.length} rims`);
 
   // ...and every part that draws at all is in the mask, rim or not. The damage pieces (boot lid,
@@ -12949,8 +13095,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 33,
-    `${unmasked.length} unmasked, ${masks.length} masks (9 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 35,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
@@ -19764,14 +19910,41 @@ let chopperOrder; // likewise
   let mostRejectedInOneCity = 0;
   let jointCorners = 0;
   let jointSeen = 0;
+  let donutCorners = 0;
+  let donutSeen = 0;
+  // Roof landmarks standing on a water tower's deck — the dog's head went through one (2026-11-27).
+  let tankRoofs = 0;
+  let landmarkRoofs = 0;
+  // Corners ruled out because a rider there would stand over the garage or the burger joint
+  // (`onTapSite` in game/fares.js), and whether each building's own corner — the one reported —
+  // is among them.
+  let tapSiteCorners = 0;
+  let mostTapSiteInOneCity = 0;
+  let ownCorners = 0;
+  let ownCornersOff = 0;
   const SEEDS = 4;
   for (let n = 0; n < SEEDS; n++) {
     const s = seed + n * 977;
     const sweepLayout = createLayout(makeRng(s));
-    const sweepCity = createBuildings(makeRng(s + 22), sweepLayout).mesh;
+    const sweepBuilt = createBuildings(makeRng(s + 22), sweepLayout);
+    const sweepCity = sweepBuilt.mesh;
     const sweepProps = createProps(makeRng(s + 33), sweepLayout).mesh;
     const targets = [sweepCity, sweepProps];
     setCityOccluders(sweepCity, sweepProps);
+    {
+      const g = sweepLayout.garageBlock ? createGarage(sweepLayout.garageBlock, makeRng(s + 99)) : null;
+      const b = sweepLayout.burgerBlock ? createBurgerJoint(sweepLayout.burgerBlock, makeRng(s + 111)) : null;
+      setTapSites(g && new THREE.Box3().setFromObject(g.group), b && new THREE.Box3().setFromObject(b.group));
+      let here = 0;
+      for (let i = 0; i <= GRID_I; i++) for (let j = 0; j <= GRID_J; j++) if (onTapSite(i, j)) here += 1;
+      tapSiteCorners += here;
+      mostTapSiteInOneCity = Math.max(mostTapSiteInOneCity, here);
+      for (const blk of [sweepLayout.garageBlock, sweepLayout.burgerBlock]) {
+        if (!blk) continue;
+        ownCorners += 1;
+        if (onTapSite(blk.bi + 1, blk.bj + 1)) ownCornersOff += 1;
+      }
+    }
     // **The food order's own corner, in every city this sweep builds.** A food order is collected at
     // the burger joint and nowhere else (game/parcels.js), and the filter this block is about is the
     // one thing standing between that and a board that quietly serves boxes for a whole run: a joint
@@ -19781,6 +19954,17 @@ let chopperOrder; // likewise
     if (sweepLayout.burgerBlock) {
       jointCorners += 1;
       if (cornerSeen(sweepLayout.burgerBlock.bi + 1, sweepLayout.burgerBlock.bj + 1)) jointSeen += 1;
+    }
+    // ...and the donut shop's, for the same reason: its corner is the only place a donut order comes
+    // from (city/donutshop.js `pickup`).
+    for (const site of [sweepBuilt.vet, sweepBuilt.donut]) {
+      if (!site) continue;
+      landmarkRoofs += 1;
+      if (site.roof.keep.some((k) => k.waterTower)) tankRoofs += 1;
+    }
+    if (sweepBuilt.donut) {
+      donutCorners += 1;
+      if (cornerSeen(sweepBuilt.donut.pickup.i, sweepBuilt.donut.pickup.j)) donutSeen += 1;
     }
     // Only a block with a building on it hides its own corner: a park or the graveyard lot at
     // (0, 0) leaves it in plain view, and the double graveyard took (0, 0) in one of these four.
@@ -19840,8 +20024,19 @@ let chopperOrder; // likewise
   check('the burger joint\u2019s own corner is visible in every city, so food is always on offer',
     jointCorners === SEEDS && jointSeen === jointCorners,
     `${jointSeen}/${jointCorners} joints with a visible pickup corner`);
+  check('the donut shop\u2019s own corner is visible in every city, so donuts are always on offer',
+    donutCorners === SEEDS && donutSeen === donutCorners,
+    `${donutSeen}/${donutCorners} donut shops with a visible pickup corner`);
+  check('landmarks: no dog or donut shares its roof with a water tower', landmarkRoofs > 0 && tankRoofs === 0,
+    `${tankRoofs} of ${landmarkRoofs} roofs carry a tank`);
   // A filter that eats the board is worse than the bug. Two junctions a city on average, and the
   // worst city in the sweep is the number that would show up as "nowhere to put a fare".
+  // Tyler, 2026-11-28: "Don't spawn riders at tappable buildings." The corner a building's door faces
+  // is the one that was reported, and the rule has to take it in every city — and cost little else.
+  check('no rider is offered the corner in front of the garage or the burger joint',
+    ownCorners >= SEEDS && ownCornersOff === ownCorners, `${ownCornersOff}/${ownCorners} own corners off the board`);
+  check('...and keeping riders off tappable buildings costs a few junctions, not a district',
+    mostTapSiteInOneCity <= 5, `${(tapSiteCorners / SEEDS).toFixed(1)} per city, worst ${mostTapSiteInOneCity}`);
   check('and the filter costs the board a couple of junctions, not a district',
     rejected / SEEDS < 4 && mostRejectedInOneCity <= 6,
     `${(rejected / SEEDS).toFixed(1)} of 36 per city, worst ${mostRejectedInOneCity}`);
@@ -19857,6 +20052,7 @@ let chopperOrder; // likewise
   vTraffic.warmup(5);
   let placements = 0;
   let hidden = 0;
+  let overBuilding = 0;
   for (let n = 0; n < 3000; n++) {
     vTraffic.update(1 / 60);
     vFares.update(1 / 60, vTraffic.taxi, { delivered: 12 });
@@ -19866,7 +20062,10 @@ let chopperOrder; // likewise
       placements += 1;
       if (!cornerSeen(spot.i, spot.j)) hidden += 1;
     }
+    for (const spot of vFares.occupiedSpots()) if (onTapSite(spot.i, spot.j)) overBuilding += 1;
   }
+  check('the fare board never stakes a pin over a tappable building',
+    overBuilding === 0, `${overBuilding} of ${placements} placements`);
   check('neither board ever stakes a marker on a corner the camera cannot see',
     hidden === 0 && placements > 100, `${hidden} hidden of ${placements} placements`);
 
@@ -19874,6 +20073,7 @@ let chopperOrder; // likewise
   // `setCityOccluders` is the same shape of module state one layer up. Put both back.
   createLayout(makeRng(seed));
   setCityOccluders(buildings.mesh, props);
+  setTapSites();
 }
 
 // --- The bootleg (game/bootleg.js, `spinTaxi` in sim/traffic.js) ----------------------------------
@@ -20839,11 +21039,12 @@ let chopperOrder; // likewise
   // What has to hold is the chain DRIFT_LAUNCH_LEN is derived from — off the hump, clear over the
   // far bank's junction, down on the next street *before its hold line* — plus the two promises
   // that make a long flight safe to have at all: the brake cannot park it in mid-air, and what
-  // drives under it is not a collision. The routed exit is straight on, which the launch requires;
-  // the same crossing with a turn there is the ordinary hop.
+  // drives under it is not a collision. The routed exit is straight on; the same crossing with a
+  // turn there flies straight over anyway and drops the route (`bigAirDetour`), and under
+  // ?bigair=classic it is the ordinary hop.
   {
     const lLine = bridgeLines().find((i) => riverCrossing(i) === 'fixed');
-    const fly = (exitDir, { release = false, carry = 3 } = {}) => {
+    const fly = (exitDir, { release = false, carry = 3, late = null } = {}) => {
       const lScene = new THREE.Scene();
       const lTraffic = createTraffic(makeRng(seed + 96), lScene, 1);
       const lTaxi = lTraffic.taxi;
@@ -20878,6 +21079,9 @@ let chopperOrder; // likewise
         lTaxi.boostEasing = release && big;
         // Standing on the brake the whole way: the flight must not care.
         lTaxi.braking = big;
+        // `late` is main.js re-planning on the detour mid-crossing, offering the corner back as a
+        // late turn (`retakeCrossing`) — which is what the game does on the frame after the drop.
+        if (late && lTaxi.state === 'turn' && lTaxi.hopFrom != null) { lTaxi.lateTurn = late; late = null; }
         const before = lTaxi.hopFrom;
         lTraffic.update(1 / 60);
         if (before == null && lTaxi.hopFrom != null) {
@@ -20897,11 +21101,15 @@ let chopperOrder; // likewise
           air = lTaxi.travelled - launchTravelled;
         }
       }
+      const detoured = lTaxi.detoured === true;
       lTraffic.dispose?.();
-      return { big, peak, landing, landLane, landS, air, minUp, landUp, airV };
+      return { big, peak, landing, landLane, landS, air, minUp, landUp, airV, detoured };
     };
     const straight = fly(DIR.PZ);
+    const detour = fly(DIR.PX, { late: [DIR.PX, DIR.PX] });
+    setBigAirStyle('classic');
     const turning = fly(DIR.PX);
+    setBigAirStyle();
     setBarrelRoll('classic');
     const level = fly(DIR.PZ);
     setBarrelRoll();
@@ -20933,7 +21141,12 @@ let chopperOrder; // likewise
     check('with the brake held the whole way, the flight is still its full length',
       straight.air !== null && straight.air >= DRIFT_LAUNCH_LEN && straight.air < DRIFT_LAUNCH_LEN + 1,
       `${straight.air?.toFixed(2)} of ${DRIFT_LAUNCH_LEN}`);
-    check('a route turning at the far bank gets the ordinary hop instead',
+    check('a route turning at the far bank still flies Big Air, straight on, drops the route to re-plan and refuses the corner back',
+      detour.big && detour.landing?.big === true && detour.landLane
+      && cityNetwork().dirOfLane(detour.landLane) === DIR.PZ && detour.detoured,
+      `big ${detour.big}, landed heading ${detour.landLane && cityNetwork().dirOfLane(detour.landLane)}, `
+        + `detoured ${detour.detoured}`);
+    check('...and under ?bigair=classic it gets the ordinary hop instead',
       !turning.big && turning.landing && turning.landing.big === false,
       `big ${turning.big}`);
 
@@ -22743,7 +22956,7 @@ let chopperOrder; // likewise
       for (const bag of pile.bags) {
         if (bag.state !== 'flying' || bag.t + 1 / 60 < 0.55) continue;
         garbage.truckMesh.group.updateMatrixWorld(true);
-        mouth.copy(bag.to).add(pile.mesh.position);
+        mouth.copy(bag.to).add(pile.anchor.position);
         garbage.truckMesh.group.worldToLocal(mouth);
         const ok = mouth.x > -2.8 + 0.12 && mouth.x < -1.5 && Math.abs(mouth.z) < 1 - 0.12 && mouth.y < 2.4;
         if (ok) inside += 1; else missed += 1;
@@ -23862,6 +24075,120 @@ for (const viewName of ['side', 'quarter']) {
     farAway.castShadow === true && staysOff.castShadow === false);
   withAllCasters(() => cull.cull(cam));
   check('shadow cull: the warm-up holds it off', farAway.castShadow === true);
+  cull.restore();
+}
+
+// The two shadow maps (game/splitshadow.js): what goes in the standing city's map, and that the rule
+// is checked rather than trusted. No GPU here, so this drives the per-frame bookkeeping by hand.
+{
+  const { createSplitShadow, STATIC_SHADOW_LAYER } = await import('../src/game/splitshadow.js');
+  const { createShadowCull } = await import('../src/game/shadowcull.js');
+  const sc = new THREE.Scene();
+  const sunL = new THREE.DirectionalLight();
+  sunL.castShadow = true;
+  sunL.position.set(50, 30, 20);
+  sc.add(sunL, sunL.target);
+  const mesh = (geoAt) => {
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    if (geoAt) geo.translate(...geoAt);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial());
+    m.castShadow = true;
+    sc.add(m);
+    return m;
+  };
+  // A merged city builder's shape: geometry baked in world space, identity transform.
+  const building = mesh([10, 2, 10]);
+  const flicker = mesh([-10, 2, 10]);
+  // A car's shape: geometry about its own origin, placed by its transform.
+  const car = mesh();
+  car.position.set(5, 0.5, 5);
+  const notCasting = mesh([0, 0, -10]);
+  notCasting.castShadow = false;
+  const split = createSplitShadow(sunL, { staticSize: 4096, dynamicSize: 2048 });
+  const { debug } = split;
+  debug.check(sc);
+  check('split shadow: an identity-transform caster goes in the static map',
+    split.isStatic(building) && building.layers.isEnabled(STATIC_SHADOW_LAYER));
+  check('split shadow: a caster placed by its own transform stays in the per-frame map', !split.isStatic(car));
+  check('split shadow: a mesh that casts nothing is in neither', !split.isStatic(notCasting));
+  check('split shadow: the static map is drawn once classified', debug.staticShadow.needsUpdate === true);
+  check('split shadow: the static map renders only the static layer',
+    debug.staticShadow.camera.layers.mask === (1 << STATIC_SHADOW_LAYER));
+  check('split shadow: the static map is not redrawn every frame', debug.staticShadow.autoUpdate === false);
+  check('split shadow: the static map is twice the per-frame one',
+    split.stats().staticSize === 4096 && split.stats().dynamicSize === 2048);
+  debug.staticShadow.needsUpdate = false;
+  debug.check(sc);
+  check('split shadow: nothing changed, nothing redrawn', debug.staticShadow.needsUpdate === false);
+
+  debug.hide();
+  check('split shadow: the per-frame pass leaves the static casters out',
+    building.castShadow === false && car.castShadow === true);
+  debug.restore();
+  check('split shadow: and hands their flags back', building.castShadow === true && notCasting.castShadow === false);
+
+  sunL.position.x += 1;
+  debug.check(sc);
+  check('split shadow: the sun moving redraws the static map', debug.staticShadow.needsUpdate === true);
+  debug.staticShadow.needsUpdate = false;
+
+  building.position.y = 0.1;
+  debug.check(sc);
+  check('split shadow: a "static" caster that moves is demoted for good',
+    !split.isStatic(building) && !building.layers.isEnabled(STATIC_SHADOW_LAYER));
+  check('split shadow: and the static map is redrawn without it', debug.staticShadow.needsUpdate === true);
+  building.position.y = 0;
+  debug.check(sc);
+  check('split shadow: a demoted caster does not come back', !split.isStatic(building));
+  debug.staticShadow.needsUpdate = false;
+
+  // The garage door rolls up by rewriting its vertices, which no matrix shows.
+  const door = mesh([0, 1, 20]);
+  const placed = mesh();
+  placed.position.set(0, 0, 30);
+  placed.userData.staticShadow = true;
+  for (let i = 0; i < 61; i++) debug.check(sc);   // past the rescan
+  check('split shadow: a placed mesh that says it stands still goes in the static map', split.isStatic(placed));
+  door.geometry.attributes.position.needsUpdate = true;
+  debug.check(sc);
+  check('split shadow: a static caster whose vertices are rewritten is demoted', !split.isStatic(door));
+  debug.staticShadow.needsUpdate = false;
+
+  flicker.visible = false;
+  debug.check(sc);
+  check('split shadow: hiding a static caster redraws the map, and keeps it static',
+    debug.staticShadow.needsUpdate === true && split.isStatic(flicker));
+  for (let i = 0; i < 6; i++) { flicker.visible = !flicker.visible; debug.check(sc); }
+  check('split shadow: one that keeps flickering is demoted rather than redrawing the city', !split.isStatic(flicker));
+
+  split.settle();
+  debug.check(sc);
+  debug.staticShadow.needsUpdate = false;
+  const late = mesh([30, 1, 30]);
+  for (let i = 0; i < 61; i++) debug.check(sc);
+  check('split shadow: once the run has started, a new caster goes in the per-frame map', !split.isStatic(late));
+  check('split shadow: and does not redraw the city', debug.staticShadow.needsUpdate === false);
+
+  const radius = (s) => s.radius * ((s.camera.right - s.camera.left) / s.mapSize.x);
+  split.setSoftness(0.2);
+  check('split shadow: softness is the same world width in both maps',
+    Math.abs(radius(debug.staticShadow) - 0.2) < 1e-9 && Math.abs(radius(debug.dynamicShadow) - 0.2) < 1e-9);
+  check('split shadow: the sun\'s own map is replaced by the pair', sunL.shadow.shadowNode?.isShadowBaseNode === true);
+
+  // The cull must leave static casters alone: culling one would bake its absence into a map that is
+  // not redrawn when the camera comes back round.
+  const fresh = mesh([200, 2, 200]);
+  const split2 = createSplitShadow(sunL, {});
+  split2.debug.check(sc);
+  const cull = createShadowCull(sc, sunL);
+  cull.skipStatic(split2.isStatic);
+  const cam = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 1000);
+  cam.position.set(0, 100, 0);
+  cam.lookAt(0, 0, 0);
+  cam.updateProjectionMatrix();
+  cull.cull(cam);
+  check('split shadow: the shadow cull never culls a static caster, however far off screen',
+    split2.isStatic(fresh) && fresh.castShadow === true);
   cull.restore();
 }
 

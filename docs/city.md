@@ -982,6 +982,15 @@ through every other tower's box (taken 2.6 taller than its walls, for what stand
 That is what keeps the clinic off the downtown corners, where a tower across the street hides the
 window. 30 seeds out of 30 get one.
 
+**Which of those.** Never a roof with a water tower on it: the tank is 3.3 tall and the head went
+straight through one. Among the rest, the kind of building Tyler picked off a contact sheet of 24
+candidates (2026-11-27) wins — `landmarkShop`: a shop **sharing its block** with other buildings and
+no taller than `SHOP_MAX_TOP` (5). He struck every whole-block box (a sign on a lone box reads as a
+warehouse with a mascot) and the two-storey walk-ups. It is a preference, not a filter: about one
+city in fifteen has no such shop, and then any shop that fits will do, so the city keeps its
+landmark. The donut shop follows both rules the same way. `?landmarks=classic` drops the preference
+and keeps the water-tower rule, which is a bug fix.
+
 **The head** (`dogHeadGeometry`, `HEAD_R = 1.75`, about 32px across at play zoom) is squashed
 spheres at twelve segments, a toy the way the burger is, turned 0.5 rad off the camera's bearing
 so the muzzle and tongue show in profile — square on, the snout foreshortens away. It cocks slowly
@@ -1084,6 +1093,48 @@ the two never share a view. Over 30 seeds every city gets the robo-taxi board an
 as well. The steel and the poster go into the sightline field, so no fare is placed on a corner a
 board hides. Shots `billboard`/`billboard-far` frame the first, `billboard-burger`/`billboard-burger-far`
 the second.
+
+## The construction crane
+
+One mid-rise per city is adding floors (`city/crane.js`): its flat roof grows a bare concrete storey,
+columns and a slab in raw grey concrete a step darker than any finished wall, with the next storey's
+column stubs and rebar on top. A dusty-mustard tower crane stands up through the middle swinging a
+red-oxide steel beam about. Pure background; not tappable. `?crane=classic` leaves the roof a roof.
+
+**Four bars and a few struts.** The mast and the jib are each four main bars (0.17) tied by a ring of
+cross struts every 1.7, with one diagonal per face per bay. The jib tapers to 55% at its tip. Two
+earlier looks were rejected. A full lattice of 0.07–0.12 members was one or two pixels of shimmer at
+play zoom ("too spindly"), and solid banded boxes read as "just blocks". The operator's cab is a blue
+steel box with glass all round, on the slewing platform where the mast meets the jib. There are two
+0.34 red lamps, on the tower head's apex and the jib tip. There are no pendant ties or slings,
+because black hairlines read as scratches. Only the hoist rope is left, one 0.1 grey line.
+
+**It uses a roof rather than a lot.** A fenced pit would mean `createLayout` taking a block and every
+draw after it moving; instead `chooseCraneSite` picks a tower after the billboards, by rule and hash,
+like the vet and the boards, so no draw moves. A real city crane climbs up the building's own core,
+so the mast going down through the slab is the true arrangement.
+
+**Which roof.** A deck at least 3.6 wide on a building 3.2 to 8.5 tall, nowhere near the helipad.
+The jib's underside sits 3.4 over the tallest thing in the circle it sweeps: every tower's roof
+plus 2.6 for its furniture, the bank's dome, the billboards, and the L train's car roofs (8.35).
+The lowest crane wins, because under this camera every unit of height hides 1.09 units of ground
+up-screen. The outer ring of blocks is penalised, since that is where the neighbours are lowest and the
+first cut kept choosing the fog. Every one of 40 seeds gets a crane, with the jib at 10 to 14.4.
+It stays out of the sightline field: a member under a unit across can cover a slice of a 3.5-unit kerb mark, never the whole of one.
+
+**The motion is transforms, not geometry.** The storey and mast are one static mesh, stamped into
+the entrance wave. The slewing top (jib, counter-jib, head, cab), the trolley, the rope (a unit box
+scaled to the drop) and the hook with its beam are four meshes under two groups, grown on the CPU
+by the wave (`entryObject`) because they turn. The crane holds a big I-beam (4 units) out near the tip and
+slews it slowly between headings, 6–9s a move, pausing between moves to let it dangle. The run's
+seed picks the headings. A crane within reach of the L only swings through a 120° arc turned away
+from the line (`ARC`), because a jib over the train read as clipping it even though it cleared it
+in height. The beam hangs on a damped pendulum driven by
+the trolley's radial and tangential acceleration plus a faint breeze, so it swings when the crane starts and stops and never hangs dead still.
+While it is out over the neighbours, its underside stays a unit above the tallest roof in reach.
+The moving parts use `propMaterial({ ao: false })` and stay out of the AO prepass. By default they
+cast no shadow (`?crane=shadow` turns that on). The two red aircraft lamps bloom as `window` and blink (0.6s lit in every 1.5s) by dimming their colour, which the bloom copy follows. Shots
+`crane`/`crane-far` frame it, and `window.__craneStep(dt)` steps it for filming.
 
 ## The roadside lot, and its tube man
 
@@ -1354,7 +1405,36 @@ only trees it moves are the ones its keep-out turns away. Over 80 seeds every ci
 - Benches go through the court's `clearBenches`, grass through `onCourt` and birds get a keep-out
   rectangle; all three only read a slab's centre, axis and size, which the two share.
 
-The rider is `game/skaters.js`, on the run seed (`+349`): **one**, using the whole park. Still a
+The riders are `game/skaters.js`, on the run seed (`+349`): **two of them taking turns**,
+one on the ramp at a time, which is how a mini ramp is actually skated and what keeps them out of
+each other's way by construction.
+
+- **The session.** The ones not riding wait on the decks, out past the lanes (`WAIT_OUT`) and back
+  from the coping (`WAIT_IN`), board stood on its tail on the side away from the middle, watching
+  whoever is up and throwing an arm up when they land something. A turn ends in a rest on the deck
+  (`handover`): the rider steps off, kicks the board up into a hand and walks to a free spot; the
+  next one lays theirs down, hops on and drops in. Whoever is standing on the spot the rider is
+  walking to goes first, so nobody walks into anybody; otherwise the longest waiter goes once the
+  deck is clear (`stepSession`). Each rider has a style of their own (`makeStyle`) — how low they
+  ride, how deep they load a pop, how long a turn lasts, which tricks they like.
+- **Grinds throw sparks.** A 50-50, a 5-0 (back truck, nose up) and a nosegrind on the rail, and a
+  50-50 along the coping from one lane to the other. Steel on steel only — a boardslide throws none.
+  The sparks go through the taxi's own pool (`game/sparks.js`, grown 64 → 96 for it) at about a
+  third of its throw, so a grind costs no draw call of its own.
+- **Bails.** About one kickflip or shove-it over the funbox in five (per rider, 12–26%) does not come
+  back under the feet: the board is late and the rider has jumped clear of it. They land running,
+  the board rolls on up the transition alone and back down, and they trap it with a foot and hop
+  on — or walk to it if it stopped short — then push off toward the near end.
+- **Knees.** Every beat goes deeper than the solo rider's: a pop is loaded lower and for longer
+  (`POP_LOAD`, `POP_WINDOW`), including on the way up to the lip for an air, and leaves with the
+  legs snapping straight (`POP_SNAP`); every landing sinks further (`LAND_SINK`); manuals (and now
+  nose manuals) ride in the deep crouch.
+- **What reads at play zoom.** The figure is ~25px tall there. The turn-taking, the walk with the
+  board, the drop-ins, a bail's runaway board and the bigger crouch-and-pop all read. The grind
+  sparks read as a flicker of orange off the rail or the coping — the bloom does most of that work.
+  The 5-0/nosegrind tilt, the nose manual and the board stood beside a waiter are close-up details.
+
+`?skaters=classic` is the solo rider below, as it was before the session. Each rider is still a
 pendulum on the lane's surface (`surfaceAt`), pumped on entering the flat so the far end peaks
 where its trick wants it, but now with its energy kept (`E`) so a hop or a grind can take it off the
 surface and hand it back at the budgeted speed. Between passes it carves across the transition to
@@ -1391,7 +1471,10 @@ travelling toward the tail, and a rock or a 360 is what toggles it.
   other way round it is hidden behind the rider's back for the whole pass.
   `?skatepush=classic` leaves the rider pumping only.
 
-The probe runs five minutes over four runs: one rider, no wheel ever under the concrete, the board
+The probe runs the session for five minutes over four runs: two riders, never two on the
+ramp at once, every one of them getting turns, coping grinds and sparks thrown, bails that end
+back on the board, and no two figures ever closer than 0.9. Then the solo rider, the same
+way: one rider, no wheel ever under the concrete, the board
 never more than 0.12 rad of pitch in a frame, both lanes and at least ten tricks, and pushes whose
 foot sits on the floor without sliding and leave the rider at least 1.4× faster. `?skater=classic`
 is the first cut (`game/skatersclassic.js`): two riders in 75% of runs, each in its own lane, airs

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { patchWallGrain } from './wallgrain.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   FINISH, bakeColor, hash01, propMaterial, setFinish, stampEntry, unlitMaterial,
@@ -819,6 +818,10 @@ export function createGarage(block, rng, {
   // The coping, hollowed into a lip like every flat roof in the city (`lippedCap`). `deck` is the
   // floor inside it, which the pole and the plant stand on.
   const coping = [];
+  // The coping keeps the dark trim, and the deck inside it is its own `garageRoof`, a lighter,
+  // bluer grey rather than the city's `roofDeck` ladder, so the lid reads as a surface of its own.
+  // A pale gravel deck (the ladder) put the wrench and the sign over the brightest patch on the
+  // block; the trim shaded down (the first pass) read as the coping in shadow.
   const deck = lippedCap(coping, frontX - bx0 + 0.36, 0.34, bz1 - bz0 + 0.36,
     (bx0 + frontX) / 2, top, (bz0 + bz1) / 2, color('garageTrim'), color('garageRoof'));
 
@@ -1001,8 +1004,7 @@ export function createGarage(block, rng, {
   parts.forEach(stampAll);
   // The door's pane goes onto the glass mesh, stamped above so it rides the entrance wave.
   const { solid, glass: glassPanes } = glassMeshes(parts, 'garage');
-  // The buildings' pixel grain (city/wallgrain.js), so the garage reads like the towers round it.
-  const shell = new THREE.Mesh(mergeGeometries(solid, false), patchWallGrain(propMaterial()));
+  const shell = new THREE.Mesh(mergeGeometries(solid, false), propMaterial());
   solid.forEach((p) => p.dispose());
   shell.castShadow = true;
   shell.receiveShadow = true;
