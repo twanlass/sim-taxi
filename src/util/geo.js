@@ -1038,8 +1038,10 @@ if (GPU) {
  * street all take it from the same few lines, which is the whole point of doing it here.
  *
  * - `uSnow`: x the cover, 0..~1.1; y 1 while the track map is live; z the side of the square of
- *   ground the map covers, centred on the origin; w the frost, 0..1: a thin even pale over whatever
- *   faces up, with no patches, for the freeze before the snow (game/weather.js).
+ *   ground the map covers, centred on the origin; w unused.
+ * - `uSnowFront`: a snow that spreads from a point (game/weather.js): xy where it started, z how
+ *   much shallower it lies per unit away from there, w the deepest it gets. The depth at a point is
+ *   `min(w, uSnow.x - z * distance)`; z 0 (a Snow Day) is the same depth everywhere.
  * - Faces are judged by the screen-space face normal (the material is flat-shaded anyway), and by
  *   its absolute y, as the wet ground does: a face pointing down is never one the camera sees.
  * - Out of it: the vehicles (`gloss`), which move and would wear the street's tracks, and the
@@ -1050,6 +1052,7 @@ if (GPU) {
 export const SNOW_UNIFORMS = {
   uSnow: { value: new THREE.Vector4(0, 0, 160, 0) },
   uSnowColor: { value: new THREE.Color(PALETTE.snowCover) },
+  uSnowFront: { value: new THREE.Vector4(0, 0, 0, 1.1) },
   // No tracks until game/snow.js hands its map over.
   tSnowTracks: { value: (() => {
     const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
@@ -1107,6 +1110,7 @@ export function setLampSnow(v) {
 const SNOW_GLSL = /* glsl */ `
 uniform vec4 uSnow;
 uniform vec3 uSnowColor;
+uniform vec4 uSnowFront;
 uniform sampler2D tSnowTracks;
 float snowHash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -1122,14 +1126,11 @@ float snowNoise(vec2 p) {
 }
 vec3 snowCover(vec3 base, vec3 w, float up) {
 	// Dry: out before any of it, on a uniform, so a whole draw takes the branch the same way.
-	if (uSnow.x <= 0.0 && uSnow.w <= 0.0) return base;
+	if (uSnow.x <= 0.0) return base;
 	float face = smoothstep(0.5, 0.85, up);
-	// The frost: a cold, blued white a short way over the surface, even, so it reads as a rime rather
-	// than as the first patches of a fall. Blued because the snow's own white came out cream under
-	// the squall's warm afternoon sun, which read as dust.
-	base = mix(base, uSnowColor * vec3(0.7, 0.8, 0.95), uSnow.w * face * 0.45);
+	float depth = min(uSnowFront.w, uSnow.x - uSnowFront.z * length(w.xz - uSnowFront.xy));
 	float n = snowNoise(w.xz * 0.21) * 0.65 + snowNoise(w.xz * 1.3 + 7.0) * 0.35;
-	float amt = face * smoothstep(0.0, 0.12, uSnow.x * 1.15 - n * 0.9);
+	float amt = face * smoothstep(0.0, 0.12, depth * 1.15 - n * 0.9);
 	float low = 1.0 - smoothstep(0.3, 0.6, w.y);
 	#ifdef SNOW_DECK
 	// A bridge deck (userData.snowDeck): street at any height, since the arch carries it 1-2 units up.

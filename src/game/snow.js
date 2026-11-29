@@ -96,8 +96,6 @@ export function createSnow({ pin = null, held = false } = {}) {
     fallScale: held ? 0 : 1,
     pinned: pin !== null,
     held,
-    /** The rime (`uSnow.w`), the weather turning's before the snow; 0 on a Snow Day. */
-    frost: 0,
     stamps: 0,
   };
 
@@ -217,6 +215,10 @@ export function createSnow({ pin = null, held = false } = {}) {
     uDensity: { value: 1 },
     uOpacity: { value: FLAKE_OPACITY },
     uColor: { value: new THREE.Color(PALETTE.snowFlake) },
+    // The cover's own, shared: a snow spreading from a point (game/weather.js) falls only around and
+    // behind its edge.
+    uSnow: SNOW_UNIFORMS.uSnow,
+    uSnowFront: SNOW_UNIFORMS.uSnowFront,
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -230,6 +232,8 @@ export function createSnow({ pin = null, held = false } = {}) {
       uniform vec2 uWind;
       uniform float uSize;
       uniform float uDensity;
+      uniform vec4 uSnow;
+      uniform vec4 uSnowFront;
       attribute vec2 corner;
       attribute vec4 seed;
       varying vec2 vCorner;
@@ -248,7 +252,11 @@ export function createSnow({ pin = null, held = false } = {}) {
         vCorner = corner;
         // Thinned to the moment's share between gusts; faded into the ground rather than cut off.
         vAlpha = (0.6 + 0.4 * seed.z) * smoothstep(0.0, 2.5, p.y);
-        if (fract(seed.w * 91.7 + seed.x * 37.3) > uDensity) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        // Only around and behind a spreading snow's edge, a little ahead of where it lies (0.12 of
+        // depth is 10 units at the weather's rate), so it is seen falling before it settles.
+        float near = uSnowFront.z > 0.0
+          ? smoothstep(-0.12, 0.04, uSnow.x - uSnowFront.z * length(p.xz - uSnowFront.xy)) : 1.0;
+        if (fract(seed.w * 91.7 + seed.x * 37.3) > uDensity * near) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
@@ -311,7 +319,6 @@ export function createSnow({ pin = null, held = false } = {}) {
     // hidden, its program would link on the frame the snow starts rather than behind the load bar.
     if (!state.pinned && !state.held) state.level = Math.min(LEVEL_MAX, state.level + (dt * state.fall) / BUILD);
     SNOW_UNIFORMS.uSnow.value.x = state.level;
-    SNOW_UNIFORMS.uSnow.value.w = state.frost;
     refill(dt);
     sinceUpload += dt;
     if (dirty && sinceUpload >= UPLOAD) {
@@ -355,9 +362,7 @@ export function createSnow({ pin = null, held = false } = {}) {
     reset() {
       state.level = 0;
       state.fallScale = 0;
-      state.frost = 0;
       SNOW_UNIFORMS.uSnow.value.x = 0;
-      SNOW_UNIFORMS.uSnow.value.w = 0;
       data.fill(0);
       dirty = true;
     },

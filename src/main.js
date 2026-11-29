@@ -24,7 +24,9 @@ import { createStorm } from './game/storm.js';
 import { createComboMeter, comboScope, comboValue, formatMult } from './game/combometer.js';
 import { createSquall, RAMP, RAMP_CLASSIC, CELL_EDGE } from './game/squall.js';
 import { createSnow, GRIP as SNOW_GRIP, SNOW_DARK, SNOW_HAZE, SNOW_ROUTE_OPACITY } from './game/snow.js';
-import { createWeatherTurn, ICE_GRIP, ICE_SLIP, ICE_WET } from './game/weather.js';
+import {
+  createWeatherTurn, RATE as SNOW_RATE, SPREAD as SNOW_SPREAD, COVER_MAX as SNOW_COVER_MAX,
+} from './game/weather.js';
 import { createHolidayLights } from './game/holidaylights.js';
 import { pedalZones as growPedalZones, pedalAfterMove } from './game/pedalzones.js';
 import {
@@ -178,7 +180,7 @@ import { renderBudget, decideLooks, createRenderPath } from './game/renderpath.j
 import {
   propMaterial, setGlossCity, setGlossGlobal, PAINT_UNIFORMS, placeJunctionPaving,
   tuneRoadTexture,
-  setLampSnow,
+  setLampSnow, SNOW_UNIFORMS,
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek } from './game/days.js';
@@ -553,9 +555,11 @@ const snowDay = Boolean(snowFlag);
 // holiday dressing. Not under a pinned squall (a still), and `?weather=classic` keeps the squall all run.
 // `?weatherfast` or the hidden Fast weather row: 30 s of squall, 30 s of freeze, then snow.
 const weatherFastParam = new URLSearchParams(location.search).has('weatherfast');
+// Run seed: which corner the snow sets off from is the situation.
+const weatherRng = makeRng(runSeed + 367);
 const weatherTurn = squall && squallFlag.pin === null
   && new URLSearchParams(location.search).get('weather') !== 'classic'
-  ? createWeatherTurn({ fast: () => weatherFastParam || settings.get().fastWeather }) : null;
+  ? createWeatherTurn({ fast: () => weatherFastParam || settings.get().fastWeather, pick: () => weatherRng.next() }) : null;
 const snow = snowFlag ? createSnow(snowFlag) : weatherTurn ? createSnow({ held: true }) : null;
 const rain = createRain(renderer, {
   enabled: Boolean(storm || squall),
@@ -816,25 +820,26 @@ function applySquall(dt) {
 
 /**
  * The weather turning over an Arcade run (game/weather.js), on top of the squall: the squall closed
- * once the freeze comes, the ground held glassy and frosted, then the snow brought in — its cover,
- * flakes, tracks, sky and lights — while the ice fades under it. Answers what the squall's half
- * folds in: the grip, the headlights' level and how far the snow's sky is in.
+ * ahead of the snow, then the snow spreading out from one corner — its cover (`uSnowFront`, so the
+ * shader lays it deepest where it started), flakes around its edge, tracks, sky and lights. Answers
+ * what the squall's half folds in: the grip under the taxi, the headlights' level and how far the
+ * snow's sky is in.
  */
 const turnOut = { grip: 1, lights: 0, snow: 0 };
 function turnWeather(dt) {
   const w = weatherTurn.update(dt);
-  squall.close(w.stage !== 'squall');
-  squall.setFloor(ICE_WET * w.ice);
-  snow.state.level = w.cover;
+  squall.close(w.closed);
+  snow.state.level = w.depth;
   snow.state.fallScale = w.snow;
-  snow.state.frost = w.frost;
-  // Tracks only once there is snow to press them into: the frost is patches, not a surface.
-  if (w.snow > 0.3) snowTracks?.();
+  SNOW_UNIFORMS.uSnowFront.value.set(w.front.x, w.front.z, SNOW_RATE / SNOW_SPREAD, SNOW_COVER_MAX);
+  if (w.stage === 'snow') snowTracks?.();
   snow.update(dt, snowCamera, THREE.MathUtils.clamp(0.35 + 0.5 * hemi.intensity + 0.1 * sun.intensity, 0.35, 1));
-  const deep = Math.min(1, w.cover) * w.snow;
+  // The grip and the slide off the cover under the taxi, as the squall's are off the wet under it.
+  const t = taxiNow?.();
+  const deep = t ? Math.min(1, weatherTurn.coverAt(t.x, t.z)) : 0;
   const plowed = deep > 0 && taxiPlowed();
-  setSlip(plowed ? 0 : Math.max(ICE_SLIP * w.ice, deep));
-  turnOut.grip = Math.min(THREE.MathUtils.lerp(1, ICE_GRIP, w.ice), THREE.MathUtils.lerp(1, SNOW_GRIP, deep));
+  setSlip(plowed ? 0 : deep);
+  turnOut.grip = THREE.MathUtils.lerp(1, SNOW_GRIP, deep);
   turnOut.lights = THREE.MathUtils.smoothstep(SNOW_DARK * w.snow, 0.25, 0.42);
   turnOut.snow = w.snow;
   setLampSnow(w.snow);
@@ -845,7 +850,7 @@ function turnWeather(dt) {
 let snowBand = null;
 /**
  * Start the weather's clock with the squall's, in Arcade only: a Story day is two and a half
- * minutes, short of the freeze, and has its own weather to keep. `?weatherat=` jumps it there.
+ * minutes, short of the snow, and has its own weather to keep. `?weatherat=` jumps it there.
  */
 function beginWeatherTurn() {
   if (!weatherTurn || runMode !== 'arcade' || weatherTurn.state.running) return;
@@ -7726,7 +7731,6 @@ function resetRun({ toTitle = false } = {}) {
   if (weatherTurn) {
     weatherTurn.reset();
     squall.close(false);
-    squall.setFloor(0);
     snow.reset();
     setSlip(0);
     setLampSnow(0);

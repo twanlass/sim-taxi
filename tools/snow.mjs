@@ -96,7 +96,7 @@ check('water does not', !water.shader.fragmentShader.includes('snowCover') && !w
 setSnow(false);
 const dry = compile(propMaterial());
 check('a dry run compiles the same program as a snowy one', dry.key === roof.key
-  && dry.shader.fragmentShader.includes('if (uSnow.x <= 0.0 && uSnow.w <= 0.0) return base;'), dry.key);
+  && dry.shader.fragmentShader.includes('if (uSnow.x <= 0.0) return base;'), dry.key);
 setSnow(false, { always: false });
 const classic = compile(propMaterial());
 check('?snowshader=classic leaves it out', !classic.shader.fragmentShader.includes('snowCover') && !classic.key.includes('snow'));
@@ -275,33 +275,38 @@ check('and not on Saturday, in Arcade, or with the week off', !snowDayAtBoot('',
 // --- The weather turning (game/weather.js) -------------------------------------------------------
 
 {
-  const { createWeatherTurn, coverAt, ICE_AT, ICE_IN, SNOW_AT, SNOW_IN, SNOW_FAST, SNOW_SETTLED } = await import('../src/game/weather.js');
+  const { createWeatherTurn, coverAt, SNOW_AT, SPREAD, RATE, COVER_MAX, FAST_STAGE } = await import('../src/game/weather.js');
   const { createSquall, CROSS, GAP } = await import('../src/game/squall.js');
-  const turn = createWeatherTurn();
+  const turn = createWeatherTurn({ pick: () => 0 });
   turn.update(1);
   check('the weather clock waits for the pedals', turn.state.clock === 0 && turn.state.stage === 'squall');
-  turn.seek(ICE_AT - 1);
-  check('the squall alone before the freeze', turn.state.ice === 0 && turn.state.snow === 0 && turn.state.cover === 0);
-  turn.seek(ICE_AT + ICE_IN);
-  check('the freeze: ice and rime, no snow yet', turn.state.ice === 1 && turn.state.frost > 0
-    && turn.state.cover === 0 && turn.state.stage === 'ice');
-  turn.seek(SNOW_AT + SNOW_IN);
-  check('the snow: in, the ice gone under it', turn.state.snow === 1 && turn.state.ice === 0 && turn.state.frost === 0
-    && turn.state.stage === 'snow');
-  check('the cover settles after SNOW_FAST and keeps building', Math.abs(coverAt(SNOW_AT + SNOW_FAST) - SNOW_SETTLED) < 1e-9
-    && coverAt(SNOW_AT + SNOW_FAST + 60) > SNOW_SETTLED && coverAt(SNOW_AT + 3600) <= 1.1);
-  // Fast weather: 30 s of play to the freeze, 30 more to the snow.
+  turn.seek(SNOW_AT - CROSS - 1);
+  check('the squall alone, open, well before the snow', !turn.state.closed && turn.state.snow === 0 && turn.state.depth === 0);
+  turn.seek(SNOW_AT - CROSS + 1);
+  check('the squall closes a crossing ahead of the snow', turn.state.closed && turn.state.stage === 'squall');
+  const f = turn.front;
+  turn.seek(SNOW_AT + 30);
+  const here = turn.coverAt(f.x, f.z);
+  const edge = SPREAD * 30;
+  check('the snow starts where it starts and spreads out from there', here > 0.3
+    && turn.coverAt(f.x + edge * 0.5, f.z) > 0 && turn.coverAt(f.x + edge + 2, f.z) === 0,
+    `${here.toFixed(2)} at the start, edge ${edge} out`);
+  check('deepest where it started, shallowing toward the edge',
+    turn.coverAt(f.x + 10, f.z) < here && turn.coverAt(f.x + 20, f.z) < turn.coverAt(f.x + 10, f.z));
+  check('it starts near a corner of the island', Math.abs(f.x) > 20 && Math.abs(f.z) > 20, `${f.x.toFixed(1)}, ${f.z.toFixed(1)}`);
+  check('the cover caps', coverAt(f, SNOW_AT + 3600, f.x, f.z) === COVER_MAX);
+  check('the cover is the shader\'s line', Math.abs(coverAt(f, SNOW_AT + 100, f.x + 30, f.z)
+    - (RATE * 100 - (RATE / SPREAD) * 30)) < 1e-9);
+  // Fast weather: 30 s of play to the snow.
   const quick = createWeatherTurn({ fast: () => true });
   quick.begin();
-  for (let k = 0; k < 300; k++) quick.update(0.1);
-  const atIce = quick.state.clock;
-  for (let k = 0; k < 300; k++) quick.update(0.1);
-  check('fast weather: the freeze at 30 s, the snow at 60 s', Math.abs(atIce - ICE_AT) < 1
-    && Math.abs(quick.state.clock - SNOW_AT) < 1, `${atIce.toFixed(1)}, ${quick.state.clock.toFixed(1)}`);
+  for (let k = 0; k < FAST_STAGE * 10; k++) quick.update(0.1);
+  check('fast weather: the snow at 30 s', Math.abs(quick.state.clock - SNOW_AT) < 1, `${quick.state.clock.toFixed(1)}`);
   turn.reset();
-  check('a new run is back to the squall', turn.state.clock === 0 && !turn.state.running && turn.state.snow === 0);
+  check('a new run is back to the squall', turn.state.clock === 0 && !turn.state.running && turn.state.snow === 0
+    && !turn.state.closed);
 
-  // A closed squall finishes the crossing under way and starts no other; the floor wets everywhere.
+  // A closed squall finishes the crossing under way and starts no other.
   const sq = createSquall({ rng: () => 0.5 });
   sq.begin();
   sq.update(20 + CROSS / 2);
@@ -311,26 +316,27 @@ check('and not on Saturday, in Arcade, or with the week off', !snowDayAtBoot('',
   const stillOn = sq.cell.on;
   sq.update(CROSS / 2 + GAP + 10);
   check('a closed squall finishes its crossing and starts no other', onMid && stillOn && !sq.cell.on);
-  sq.setFloor(0.7);
-  for (let k = 0; k < 20; k++) sq.update(1);
-  check('the freeze holds the ground wet everywhere', sq.wetAt(0, 0) > 0.65 && sq.wetAt(-40, 50) > 0.65,
-    `${sq.wetAt(0, 0).toFixed(2)}`);
   sq.close(false);
   sq.update(CROSS + GAP);
   check('and opened again, the crossings resume', sq.cell.on);
 
-  // A held snow opens on bare ground with nothing falling, and the rime rides `uSnow.w`.
+  // A held snow opens on bare ground with nothing falling, and takes its depth from outside.
   const held = createSnow({ held: true });
   held.update(1);
   check('a held snow opens bare and still', held.state.level === 0 && held.state.fall === 0
     && SNOW_UNIFORMS.uSnow.value.x === 0);
-  held.state.frost = 0.8;
   held.state.level = 0.3;
   held.update(5);
-  check('and takes its cover and rime from outside', SNOW_UNIFORMS.uSnow.value.x === 0.3
-    && SNOW_UNIFORMS.uSnow.value.w === 0.8);
+  check('and takes its depth from outside', SNOW_UNIFORMS.uSnow.value.x === 0.3);
   held.reset();
-  check('reset bares it again', SNOW_UNIFORMS.uSnow.value.x === 0 && SNOW_UNIFORMS.uSnow.value.w === 0);
+  check('reset bares it again', SNOW_UNIFORMS.uSnow.value.x === 0);
+
+  // The cover reads the spreading edge.
+  setSnow(false);
+  const lit = compile(propMaterial());
+  check('the cover lies by distance from where the snow started', lit.shader.fragmentShader
+    .includes('uSnow.x - uSnowFront.z * length(w.xz - uSnowFront.xy)')
+    && lit.shader.uniforms.uSnowFront === SNOW_UNIFORMS.uSnowFront);
 }
 
 const passed = results.filter((r) => r.pass).length;

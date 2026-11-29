@@ -51,7 +51,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // settings"). Off is the game as it is on main, tap a rider and the taxi drives. Read once at
   // boot, so the row reloads the page.
   joystick: false,
-  // Fast weather: an Arcade run's squall and freeze last 30 s each before the snow (game/weather.js
+  // Fast weather: an Arcade run's squall lasts 30 s before the snow (game/weather.js
   // `fastRate`), for looking at the stages. A debug row, live.
   fastWeather: false,
 });

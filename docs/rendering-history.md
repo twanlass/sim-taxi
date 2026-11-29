@@ -960,3 +960,13 @@ The snowstorm first came on by itself for every run from 1 December to 6 January
 device's clock. Tyler cut it ("Kill the device date thing", 2026-11-26): a week of the year where
 every run looks the same is a theme, not an event, and it put a reload-sized fork in every mode.
 It became Story's Sunday, the Snow Day, with `?snow` for any other run.
+
+## The freeze between the squall and the snow (2026-11-29, one day)
+
+The weather turning over an Arcade run first had three stages: the squall to 3:00, a freeze to 5:00,
+then a snow that came in everywhere at once. The freeze closed the squall, held its wet map at 0.7
+across the city (glassy streets with the mirror on), laid an even blued rime over whatever faced up
+(`uSnow.w`; a low cover depth first, which the cover's noise broke into hard blotches that read as
+early snow), dropped braking to 0.5 and started the taxi's slide. Under the squall's warm afternoon
+sun it never read as ice, and Tyler cut it: "the freeze doesn't really read like freeze ... we should
+just get rid of it". The snow that replaced the city-wide one spreads from a corner instead.
