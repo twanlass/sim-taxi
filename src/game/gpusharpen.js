@@ -17,8 +17,8 @@
  * low-poly edge draws a halo, RCAS cannot. It runs on the display-encoded frame, which is what FSR
  * expects too (it sharpens perceptual values, not light).
  *
- * WebGPU only, and only where the frame goes straight to the canvas: the occlusion target
- * (game/gpuframe.js) has its own last pass, and with `?ao=on` the scale goes without the sharpen.
+ * WebGPU only. This pass is for a frame that goes straight to the canvas; where the occlusion target
+ * (game/gpuframe.js) is on, its last pass runs the same filter (`rcas`) and this one is not built.
  */
 import * as THREE from 'three';
 import { NodeMaterial, QuadMesh } from 'three/webgpu';
@@ -26,6 +26,27 @@ import { Fn, clamp, float, max, min, texture, uniform, uv, vec2, vec4 } from 'th
 
 /** RCAS's own ceiling on the lobe: 1/4 − 1/16. At 1 the filter is at it. */
 const LOBE_LIMIT = 0.1875;
+
+/**
+ * RCAS on the texel `tap(0, 0)` names, `tap(x, y)` reading its neighbours a texel away. Shared with
+ * the occlusion's last pass (game/gpuframe.js), which sharpens on its way to the canvas instead.
+ */
+export function rcas(tap, strength) {
+  const e = tap(0, 0).toVar();
+  const b = tap(0, -1).toVar();
+  const d = tap(-1, 0).toVar();
+  const f = tap(1, 0).toVar();
+  const h = tap(0, 1).toVar();
+  const lo = min(min(b, d), min(f, h)).toVar();
+  const hi = max(max(b, d), max(f, h)).toVar();
+  // The largest negative lobe that keeps every channel inside [0, 1]: pulled down toward 0 by the
+  // darkest neighbour, up toward 1 by the brightest.
+  const hitMin = lo.div(hi.mul(4).max(1e-4));
+  const hitMax = float(1).sub(hi).div(lo.mul(4).sub(4).min(-1e-4));
+  const perChannel = max(hitMin.negate(), hitMax);
+  const lobe = clamp(max(max(perChannel.r, perChannel.g), perChannel.b), -LOBE_LIMIT, 0).mul(strength);
+  return clamp(b.add(d).add(f).add(h).mul(lobe).add(e).div(lobe.mul(4).add(1)), 0, 1);
+}
 
 export function createGpuSharpen(renderer, { amount = 0.5, samples = 0 } = {}) {
   // Stencil for the ghost outlines (geometry/ghostoutline.js), depth for everything.
@@ -43,23 +64,7 @@ export function createGpuSharpen(renderer, { amount = 0.5, samples = 0 } = {}) {
   material.fog = false;
   // Finished display values in, finished display values out (installNodeGrade, game/gpufog.js).
   material.userData.display = true;
-  material.fragmentNode = Fn(() => {
-    const e = tap(0, 0).toVar();
-    const b = tap(0, -1).toVar();
-    const d = tap(-1, 0).toVar();
-    const f = tap(1, 0).toVar();
-    const h = tap(0, 1).toVar();
-    const lo = min(min(b, d), min(f, h)).toVar();
-    const hi = max(max(b, d), max(f, h)).toVar();
-    // The largest negative lobe that keeps every channel inside [0, 1]: pulled down toward 0 by
-    // the darkest neighbour, up toward 1 by the brightest.
-    const hitMin = lo.div(hi.mul(4).max(1e-4));
-    const hitMax = float(1).sub(hi).div(lo.mul(4).sub(4).min(-1e-4));
-    const perChannel = max(hitMin.negate(), hitMax);
-    const lobe = clamp(max(max(perChannel.r, perChannel.g), perChannel.b), -LOBE_LIMIT, 0).mul(strength);
-    const rgb = b.add(d).add(f).add(h).mul(lobe).add(e).div(lobe.mul(4).add(1));
-    return vec4(clamp(rgb, 0, 1), 1);
-  })();
+  material.fragmentNode = Fn(() => vec4(rcas(tap, strength), 1))();
   const quad = new QuadMesh(material);
   const size = new THREE.Vector2();
 

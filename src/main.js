@@ -345,6 +345,11 @@ const OPAQUE_CANVAS = new URLSearchParams(window.location.search).get('opaque') 
 if (!shot && !new URLSearchParams(window.location.search).has('msaa')) {
   budget.msaa = budget.msaa && settings.atLaunch().antialias;
 }
+// Occlusion is back on in the game itself (Tyler, 2026-11-29, with the render scale): the frame
+// target it draws into is also what carries the bloom, the CRT screen and the rim line on WebGPU,
+// and the 1.7x scale pays for it. Shot mode, the workshop and the lab keep #844's off; `?ao=` and
+// `?safe` still decide.
+if (!shot && !budget.safe && !new URLSearchParams(window.location.search).has('ao')) budget.ao = true;
 
 // WebGPU has its own occlusion (game/gpuframe.js); the WebGL pass and its prepass stay off.
 const gpuAo = GPU && budget.ao && !budget.msaa;
@@ -400,11 +405,13 @@ if (GPU) {
 }
 const gpuCapture = GPU ? createGpuCapture(renderer, { samples: budget.msaa ? 4 : 0 }) : null;
 const gpuCrt = gpuCrtOn ? createGpuCrt(renderer, { still: Boolean(shot) }) : null;
-let gpuFrame = gpuAo ? createGpuFrame(renderer, { crt: gpuCrt }) : null;
-// The render scale's sharpen, where the frame goes straight to the canvas. Decided at launch; a
-// Quality change to Ultra mid-run leaves it on, which costs one cheap pass and sharpens nothing much.
 const sharpenAmount = getSharpen();
-const gpuSharpen = GPU && !gpuFrame && sharpenAmount > 0 && budget.pixelRatioCap < 2
+const sharpenOn = sharpenAmount > 0 && budget.pixelRatioCap < 2;
+let gpuFrame = gpuAo ? createGpuFrame(renderer, { crt: gpuCrt, sharpen: sharpenOn ? sharpenAmount : 0 }) : null;
+// The render scale's sharpen: inside the occlusion's last pass where there is one (above), its own
+// pass where the frame goes straight to the canvas. Decided at launch; a Quality change to Ultra
+// mid-run leaves it on, which costs four taps a pixel and sharpens nothing much.
+const gpuSharpen = GPU && !gpuFrame && sharpenOn
   ? createGpuSharpen(renderer, { amount: sharpenAmount, samples: budget.msaa ? 4 : 0 }) : null;
 // A validation error on the device does not throw: the frame is just black from then on. Before
 // the game is up the page reloads on WebGL (`fallBackToWebGL`), since a shader that failed to

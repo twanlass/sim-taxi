@@ -37,6 +37,7 @@ import { aoShare, rimShare, rimSunLuma } from '../util/gpumaterial.js';
 import { GLOSS_UNIFORMS, RIM_MAX_WORLD } from '../util/geo.js';
 import { createGlowChain, glowLight, glowState, GLOW_RANGE } from './gpubloom.js';
 import { RING_BROAD, RING_TIGHT, FALLOFF, MAX_DEPTH_DIFF } from './ssao.js';
+import { rcas } from './gpusharpen.js';
 
 // The estimator's radii are clamped in texels of the WebGL pass's half-resolution buffer; kept in
 // those units so a crease is as wide here as there.
@@ -55,7 +56,7 @@ const AO_HALF = new URLSearchParams(globalThis.location?.search ?? '').get('aoha
 // a GPU timing can split what the occlusion costs from what the target it rides on costs.
 const AO_ESTIMATE = new URLSearchParams(globalThis.location?.search ?? '').get('aoest') !== 'off';
 
-export function createGpuFrame(renderer, { strength = STRENGTH, crt = null } = {}) {
+export function createGpuFrame(renderer, { strength = STRENGTH, crt = null, sharpen = 0 } = {}) {
   const depthTexture = new THREE.DepthTexture(1, 1);
   depthTexture.format = THREE.DepthStencilFormat;
   depthTexture.type = THREE.UnsignedInt248Type;
@@ -77,6 +78,9 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null } = {
   const broad = uniform(new THREE.Vector2());
   const depthScale = uniform(1);
   const amount = uniform(strength);
+  // One texel of the frame, and the render scale's sharpen strength (0 builds none).
+  const texel = uniform(new THREE.Vector2());
+  const sharpenAmount = uniform(sharpen);
   // The rim line (RIM_LIGHT, RIM_SKY and gRimEdge in util/geo.js): its steps across the screen
   // toward the sun and up, the sun's colour, and the panel's live numbers.
   const rimSunStep = uniform(new THREE.Vector2());
@@ -155,6 +159,12 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null } = {
     const colour = frame.sample(at).toVar();
     const shares = share.sample(at).toVar();
     const split = (atR === at ? colour.rgb : vec3(frame.sample(atR).r, colour.g, frame.sample(atB).b)).toVar();
+    // The render scale's sharpen (game/gpusharpen.js), as a difference on the frame's own texel so
+    // the screen's aberrated red and blue take it too.
+    if (sharpen > 0) {
+      const sharpened = rcas((x, y) => (x === 0 && y === 0 ? colour.rgb : frame.sample(at.add(texel.mul(vec2(x, y)))).rgb), sharpenAmount);
+      split.assign(clamp(split.add(sharpened.sub(colour.rgb)), 0, 1));
+    }
 
     // **The rim line**, on the pixels the paint marked (`rimShare`). One step toward the sun and
     // one up-screen across the frame's own depth: where the step lands on something further back
@@ -220,6 +230,7 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null } = {
     /** Draw `draw()` (the scene, to whatever target is current) into the frame's own target. */
     begin() {
       renderer.getDrawingBufferSize(size);
+      texel.value.set(1 / size.x, 1 / size.y);
       if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y);
       // Rounded up, so the last column and row of the frame still have a texel of their own.
       const halfW = Math.ceil(size.x / 2);
