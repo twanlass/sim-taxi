@@ -1061,6 +1061,15 @@ export function setSnow(enabled) {
   snowEnabled = enabled;
 }
 export const snowOn = () => snowEnabled;
+/**
+ * What the additive lamps on the ground (headlight cones, street-lamp pools, the L train's and the
+ * helicopter's beams) are worth over snow. They add light, and added light on a surface already near
+ * white clips: at full strength a car's beams laid two cream-white bars across a junction, brighter
+ * than the snow and warmer than anything around them, which read as a blending fault rather than as
+ * headlights (Tyler, 2026-11-29). A third of it still shows on the trodden grey and the slush.
+ */
+const SNOW_LAMP = 0.3;
+export const lampOverSnow = () => (snowEnabled ? SNOW_LAMP : 1);
 const SNOW_GLSL = /* glsl */ `
 uniform vec4 uSnow;
 uniform vec3 uSnowColor;

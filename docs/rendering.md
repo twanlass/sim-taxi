@@ -2119,6 +2119,9 @@ Around them: a pale, low overcast grade (`grade`, the `snow*` palette entries; t
 the fill at 95%, dimmed from a first 55% and 115% so the holiday lights have a frame to glow
 against), the haze at 0.3, the city's lights at a level of 0.42 so most windows and every headlight
 are on, and the trees summer green unless `?fall` is given (snow on gold leaves reads as a mistake).
+The additive lamps on the ground (headlight cones, lamp pools, the L train's beam and the
+helicopter's searchlight) are scaled to 0.3 over snow (`lampOverSnow`, util/geo.js): added light on
+near-white clips, and at full strength a car's beams were two cream-white bars across a junction.
 
 **Slippery.** Two parts. Everyone's brakes go to `GRIP` 0.55 at full cover, the rain's mechanism, so
 traffic stays consistent and nobody runs a red. And the taxi alone oversteers (`setSlip` in
@@ -2128,7 +2131,7 @@ in and the tail swung wide, then catches and wobbles back once. A spring chasing
 fishtail, so the lane and `car.s` carry on and nothing about routing changes.
 
 **The plow** (`game/plow.js`, `geometry/plow.js`). An orange dump truck with an angled yellow
-blade, an amber beacon, and an open ribbed bed behind the cab with a cab guard and a heap of red
+blade, an amber beacon, and an open ribbed bed in galvanised grey behind the cab with a cab guard and a heap of red
 cinders in it. Off each end of the blade it throws snow (`SPRAY_STEP`: a puff per 0.3 units
 travelled per side, the trailing end harder), in a dust pool of its own (`createDust`, one draw,
 empty on a dry day). A guest in traffic like the garbage truck: it comes on 6 to 12 s into the run,

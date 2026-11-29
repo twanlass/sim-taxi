@@ -1578,16 +1578,18 @@ export const PALETTE = {
   skaterCoatD: '#D49A2A',
   skaterCoatE: '#6A4C8C',
   skaterTrousers: '#2C2F38',
-  // The snowplow (geometry/plow.js): a municipal orange truck with a yellow blade, its salt hopper
-  // grey, the amber beacon dark in its housing and lit as it works; and Santa, the Snow Day's rider.
-  plowBody: '#E8742A',
-  plowCab: '#F08A3A',
+  // The snowplow (geometry/plow.js): a municipal orange truck with a yellow blade, the amber beacon
+  // dark in its housing and lit as it works; and Santa, the Snow Day's rider. A pure, saturated
+  // orange and not a red-orange: with an orange bed behind it the whole truck read as a fire engine
+  // at a glance (Tyler, 2026-11-29).
+  plowBody: '#F2700A',
+  plowCab: '#FF8414',
   plowBlade: '#F2C230',
   plowBladeEdge: '#3A3C42',
-  // The dump bed behind the cab (Tyler, 2026-11-29: "more like a dump truck"), its ribs a shade
-  // darker, and the red cinders heaped in it.
-  plowBed: '#D9662A',
-  plowBedRib: '#B4521F',
+  // The dump bed behind the cab (Tyler, 2026-11-29: "more like a dump truck"), galvanised grey so
+  // the orange is the cab's alone, its ribs a shade darker, and the red cinders heaped in it.
+  plowBed: '#C4C9CF',
+  plowBedRib: '#8E959E',
   cinder: '#B5452A',
   // The snow the blade throws: a shade bluer and greyer than the cover, so a puff reads over it.
   plowSpray: '#A9B8CB',
