@@ -1139,9 +1139,11 @@ cast no shadow (`?crane=shadow` turns that on). The two red aircraft lamps bloom
 ## The roadside lot, and its tube man
 
 The fourth block taken from the tower generator (`city/roadside.js`, `?roadside=classic` to give it
-back) is a roadside business with an inflatable tube man on its corner. It is always the gas
+back) is a roadside business. It is always the gas
 station now that the taxi can fill up there ([gameplay.md](gameplay.md#the-gas-station)): its pump
-island sits on the −X side of a lane laid to the burger joint's numbers, and `chooseRoadsideBlock`
+island and columns stand along the canopy's outer (+X) edge, the +X side of a lane laid to the
+burger joint's numbers, and the inflatable tube man stays with the car wash (Tyler, 2026-11-29).
+`chooseRoadsideBlock`
 prefers blocks where both of that lane's roads are open. Under `?gas=classic` it is a car wash or a
 gas station, a coin flip off the city seed (`roadsideKind`, on a stream of its own so the flip moves
 nothing else), with the old centred island. Both stand on the same block. `?roadside=carwash` or

@@ -20,10 +20,10 @@ import { DIR, LANE_TO_KERB, isSegmentClosed, junctionReach, lineZ } from './grid
 // (`burgerSite` in city/burgerjoint.js): in off the +Z road's −X lane with a right turn, down −Z
 // under the canopy, out through the +X kerb and right onto that road's +Z lane — which leaves the
 // whole depth of the block before the next hold line, where turning out onto the −Z road would
-// land a car past its own stop line. The pump island used to stand between that lane and the +X
-// kerb, where the exit turn runs straight through it, so it moved to the lane's −X side and toward
-// the canopy's front: a car stood level with the pump is still straight, short of the exit turn.
-// `?gas=classic` is the old island and no lane.
+// land a car past its own stop line. The pump island stands on the lane's +X side, along the
+// canopy's outer edge with its columns holding that edge up (Tyler, 2026-11-29), and ends short of
+// the exit turn so only a car on the straight is ever beside it. The tube man stays with the car
+// wash. `?gas=classic` is the old island, the tube man and no lane.
 //
 // **Which way it faces is settled by the camera.** Only +X and +Z faces are ever seen, so the store
 // stands against the −X−Z corner with its windows on +Z, and the canopy sits toward +X, level
@@ -66,16 +66,21 @@ const TURN_R = LANE_TO_KERB;
 /** Where the lane turns out, up from the −Z kerb — the joint's `EXIT_LIFT` and its reasoning. */
 const EXIT_LIFT = TURN_R + 1.2 + 0.2;
 /**
- * The pump island off the lane's centre, toward −X: half the drawn taxi (1.7 × TAXI_SCALE 1.18,
- * so 1.0), 0.2 of daylight, and half the island.
+ * The pump island stands along the canopy's outer (+X) edge, its columns holding up that edge
+ * (Tyler, 2026-11-29: "move the roof pillars and pump stuff to the outside edge"): this far in from
+ * the canopy's end. The lane passes on its −X side with 0.6 of daylight between the drawn taxi
+ * (1.7 × TAXI_SCALE 1.18 wide) and the island.
  */
-const PUMP_OFF = 1.0 + 0.2 + ISLAND.w / 2;
-/**
- * The island's street end, in from the canopy's +Z edge. Slid this far forward so the pump is level
- * with a car that is still on the straight: the exit turn starts `EXIT_LIFT` up from the −Z kerb,
- * which on a 5.4-deep canopy is 0.8 short of the old centred island.
- */
+const ISLAND_OUT = 0.4;
+/** ...from this far in from the canopy's street edge... */
 const ISLAND_FRONT = 0.3;
+/**
+ * ...back to this far toward the street from where the exit turn starts. Behind that line the car
+ * is turning toward +X and its inner side sweeps round the turn's centre, which stands under the
+ * island's own line; kept in front of it, the island and its back bollard are only ever beside a
+ * car on the straight.
+ */
+const ISLAND_SHORT = 0.3;
 
 const SIGN_IN = 1.0;
 const SIGN_H = 5.4;              // to the panel's middle
@@ -85,11 +90,7 @@ export function gasStationSite(block, mode = GAS_MODE) {
   const { x0, x1, z0, z1, cx } = block.bounds;
   const pump = mode !== 'classic';
   const laneX = x1 - LANE_INSET;
-  const pumpX = laneX - PUMP_OFF;
-  // On the narrowest block the island lands within reach of the store's side wall, so the store
-  // gives way rather than the lane: 0.6 between its wall and the island's edge.
-  const storeX1 = pump ? Math.min(cx - STORE_GAP, pumpX - ISLAND.w / 2 - 0.6) : cx - STORE_GAP;
-  const store = { x0: x0 + STORE_IN, x1: storeX1, z0: z0 + STORE_IN, z1: z0 + STORE_IN + STORE_D };
+  const store = { x0: x0 + STORE_IN, x1: cx - STORE_GAP, z0: z0 + STORE_IN, z1: z0 + STORE_IN + STORE_D };
   // The canopy reaches back over the gap to rest on the store's +X parapet band (asked for
   // 2026-11-28: "attach the roof to the shop for support"), in place of the inner island's columns.
   // Its underside (CAN_H) is the parapet's top, so it sits on the band's 0.3-wide top.
@@ -98,9 +99,12 @@ export function gasStationSite(block, mode = GAS_MODE) {
   // measured from where the canopy used to start, plus ISLAND_SPREAD.
   const bayX = (cx + CAN_GAP + canopy.x1) / 2;
   const canopyZ = (canopy.z0 + canopy.z1) / 2;
-  const island = pump
-    ? { x: pumpX, z: canopy.z1 - ISLAND_FRONT - ISLAND.l / 2 }
-    : { x: bayX + ISLAND_SPREAD, z: canopyZ };
+  let island = { x: bayX + ISLAND_SPREAD, z: canopyZ, l: ISLAND.l };
+  if (pump) {
+    const front = canopy.z1 - ISLAND_FRONT;
+    const back = z0 + EXIT_LIFT + ISLAND_SHORT;
+    island = { x: canopy.x1 - ISLAND_OUT - ISLAND.w / 2, z: (front + back) / 2, l: front - back };
+  }
   return {
     ...(pump ? pumpLane(block, laneX, island.z) : { path: null }),
     bi: block.bi,
@@ -110,7 +114,8 @@ export function gasStationSite(block, mode = GAS_MODE) {
     canopy,
     // One island: the inner pump and its columns came out with the canopy resting on the store.
     islands: [island],
-    tubeMan: roadsideCorner(block),
+    // The tube man stays with the car wash (Tyler, 2026-11-29); the classic station keeps him.
+    tubeMan: pump ? null : roadsideCorner(block),
     sign: { x: x0 + SIGN_IN, z: z1 - SIGN_IN },
     focus: { x: (x0 + x1) / 2, z: (z0 + z1) / 2 },
   };
@@ -142,7 +147,7 @@ function pumpLane(block, laneX, islandZ) {
   const exitS = enterS + run.length + outArc.length + cross.length;
   // The stop: the car's middle level with the pump. Clamped short of the exit turn so a car at it
   // is straight on the narrowest block too.
-  const pumpZ = Math.max(islandZ, turnZ + 0.6);
+  const pumpZ = Math.max(islandZ, turnZ + 0.8);
   const pumpS = enterS + (kerbZ - pumpZ);
   return {
     laneX,
@@ -283,7 +288,8 @@ export function createGasStation(block, rng, mode = GAS_MODE) {
   for (const isl of site.islands) {
     const { x, z } = isl;
     const ib = base + ISLAND.h;
-    parts.push(box(ISLAND.w, ISLAND.h, ISLAND.l, x, base, z, color('gasIsland')));
+    const L = isl.l;
+    parts.push(box(ISLAND.w, ISLAND.h, L, x, base, z, color('gasIsland')));
     // The pump: a white cabinet with a green cap, and a lit screen on each side.
     parts.push(box(PUMP.w, PUMP.h, PUMP.l, x, ib, z, white));
     parts.push(box(PUMP.w + 0.06, 0.28, PUMP.l + 0.06, x, ib + PUMP.h, z, green));
@@ -295,10 +301,12 @@ export function createGasStation(block, rng, mode = GAS_MODE) {
     }
     // The canopy's columns at the island ends, and a bollard guarding each.
     for (const end of [-1, 1]) {
-      const pz = z + end * (ISLAND.l / 2 - 0.3);
+      // Right at the island's ends on the short outer-edge island, so the front one stands clear of
+      // the pump's sightline to the camera (the probe's pump check) rather than across it.
+      const pz = z + end * (L / 2 - (site.path ? 0.15 : 0.3));
       parts.push(box(0.26, CAN_H - ISLAND.h, 0.26, x, ib, pz, white));
       const bollard = new THREE.CylinderGeometry(0.11, 0.11, 0.8, 8);
-      bollard.translate(x, ib + 0.4, z + end * (ISLAND.l / 2 + 0.25));
+      bollard.translate(x, ib + 0.4, z + end * (L / 2 + 0.25));
       parts.push(bakeColor(bollard, color('gasBollard')));
     }
   }
