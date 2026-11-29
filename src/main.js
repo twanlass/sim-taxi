@@ -1083,6 +1083,8 @@ const garage = layout.garageBlock
     flames: new URLSearchParams(window.location.search).get('signflames') !== 'classic',
     // `?driveway=classic`: the forecourt in asphalt with its yellow guide lines.
     driveway: new URLSearchParams(window.location.search).get('driveway') === 'classic' ? 'classic' : 'paved',
+    // `?garagelight=classic`: no amber lamp flashing beside the door while it is open.
+    exitLamp: new URLSearchParams(window.location.search).get('garagelight') !== 'classic',
   })
   : null;
 if (garage) {

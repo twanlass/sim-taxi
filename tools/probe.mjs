@@ -16355,6 +16355,36 @@ let chopperOrder; // likewise
       maxX + 0.3 < front && maxX - minX > 1, `pane ends ${(front - maxX).toFixed(2)} short of the corner, ${(maxX - minX).toFixed(2)} wide`);
   }
 
+  // The exit lamp beside the door has to land on the wall between the door's +Z post and the
+  // corner, on every block depth the grid makes: the run is 3.7 on an ordinary block and about one
+  // unit between two arterials. It must also stay under the drum, flash only while the door is up,
+  // and leave the bloom when dark.
+  for (const narrow of [0, 1, 2]) {
+    const b = layout.garageBlock.bounds;
+    const blk = { ...layout.garageBlock, bounds: { ...b, z1: b.z0 + BLOCK - narrow * ARTERIAL_EXTRA / 2 } };
+    const g = createGarage(blk, makeRng(seed + 99));
+    const st = garageSite(blk);
+    const postOut = st.doorZ + st.doorW / 2 + 0.22;
+    const corner = blk.bounds.z1 - 0.9;
+    const box3 = new THREE.Box3().setFromBufferAttribute(g.exitLamp.geometry.attributes.position);
+    check(`the depot's exit lamp sits between the door post and the corner (block ${(BLOCK - narrow * ARTERIAL_EXTRA / 2).toFixed(2)} deep)`,
+      box3.min.z - 0.08 > postOut && box3.max.z + 0.08 < corner && box3.max.y < KERB_H + st.doorH - 0.08
+        && box3.min.x > st.frontX,
+      `lens z ${(box3.min.z - postOut).toFixed(2)} off the post, ${(corner - box3.max.z).toFixed(2)} short of the corner, top ${(box3.max.y - KERB_H).toFixed(2)}`);
+    if (narrow) continue;
+    const lit = () => g.exitLamp.material.color.r > 0.9 && g.exitLamp.userData.bloomScale === 1;
+    g.setDoor(0); g.update(0.1);
+    const shutDark = !lit();
+    g.setDoor(0.4); g.update(0.01);
+    const openLit = lit();
+    let flips = 0, was = lit();
+    for (let k = 0; k < 40; k++) { g.update(0.05); if (lit() !== was) { flips++; was = lit(); } }
+    g.setDoor(0); g.update(0.05);
+    check('the depot\'s exit lamp is dark while shut, lit as the door lifts, and flashes while it is up',
+      shutDark && openLit && flips >= 3 && !lit() && g.exitLamp.userData.bloomScale === 0,
+      `shut dark ${shutDark}, lit on lift ${openLit}, ${flips} flips in 2s`);
+  }
+
   // A rider waiting in front of the depot must not make it untappable. Reported from a phone: the
   // rider's invisible tap quad (geometry/marker.js) stood over half the depot's front, and the
   // picker's nearest-hit rule gave every tap there to the rider. Driven through `choosePick` on a
