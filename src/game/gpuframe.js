@@ -47,7 +47,7 @@ const MAX_RADIUS_TEXELS = 6.0;
 // by luminance band) the same number here took 2.9/255 off the mid-tones against WebGL's 2.2: the
 // depth buffer holds more than the enrolled occluders, and the estimator is not softened by a
 // half-resolution upsample. Three quarters of it lands on WebGL's figure.
-const STRENGTH = 0.45;
+export const STRENGTH = 0.45;
 
 export function createGpuFrame(renderer, { strength = STRENGTH, crt = null } = {}) {
   const depthTexture = new THREE.DepthTexture(1, 1);

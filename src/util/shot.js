@@ -523,14 +523,15 @@ export function getSafeMode() {
 }
 
 /**
- * Screen-space ambient occlusion, via `?ao=off` / `?ao=0` (and `?ao=on` to be explicit).
+ * Screen-space ambient occlusion: **off by default** everywhere (Tyler, 2026-11-28, against the
+ * phone's frame rate), `?ao=on` to turn it on, `?ao=off` / `?ao=0` to be explicit.
  *
  * A flag rather than a setting because it is decided before anything is meshed: with AO off the
  * shader patch is never installed on a single material, so switching it at runtime would mean
  * recompiling every program in the city. It is here so the cost can be measured on a real phone
  * by loading the same URL twice.
  */
-export function getAmbientOcclusion(fallback = !getSafeMode()) {
+export function getAmbientOcclusion(fallback = false) {
   const params = new URLSearchParams(window.location.search);
   const raw = params.get('ao');
   if (raw === null) return fallback;

@@ -92,7 +92,7 @@ export function convertibleGeometry(len, width) {
   // driver's eyes (2.04, `convertibleInteriorGeometry`): over a 0.5 screen they sat above it, which
   // reads as someone peering over the glass rather than sitting behind it (Tyler, 2026-10-13).
   //
-  // No pane. It was an opaque dark glass box, and the materials here have no see-through glass, so
+  // The pane is thin building glass now (above). Before it there was none: it was an opaque dark glass box, and the materials here have no see-through glass, so
   // on every car heading toward the camera (two of the four headings) it stood squarely between
   // the view and the driver: the car read as empty, and got reported as the driver having gone
   // missing again (Tyler, 2026-11-23). Through the frame the driver shows from every heading.
@@ -110,10 +110,17 @@ export function convertibleGeometry(len, width) {
   const rail = new THREE.BoxGeometry(0.08, 0.06, screenW + 0.04);
   rail.translate(0, SCREEN_H, 0);
   frame.push(rail);
+  // The pane (the workshop bench, 2026-11-28): building glazing, FINISH.WINDOW, so it wears the
+  // façades' streaks. Thinner than the posts and rail and tucked 0.01 into them on every side, so no
+  // face of it shares a plane with the frame. It is opaque like every pane here: see above.
+  const pane = new THREE.BoxGeometry(0.03, SCREEN_H - 0.04, screenW - 2 * POST + 0.02);
+  pane.translate(0, 0.02 + (SCREEN_H - 0.04) / 2, 0);
+  frame.push(named('windscreen', paint(pane, 'window', FINISH.WINDOW)));
   for (const g of frame) {
     g.rotateZ(RAKE);
     g.translate(cockpitFront + 0.18, BODY_TOP - 0.02, 0);
-    parts.push(paint(g, 'hubcap', FINISH.METAL));
+    // Already finished (the pane's own); the frame's chrome is applied to the rest.
+    parts.push(g.userData.part ? g : paint(g, 'hubcap', FINISH.METAL));
   }
 
   parts.push(...wheelGeometries(len, width));

@@ -59,7 +59,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?signflames=classic` | The depot's cutout taxi without its tailpipe and painted flame (default: a static hot-rod flame cut from board off the tail) | | [city.md](city.md#the-roof-sign-and-what-is-derived-from-it) |
 | `?depotneon=classic` | No blue neon tube round the depot's roofline (default traces the two visible faces under the coping, like the burger joint's) | | [city.md](city.md#the-livery) |
 | `?driveway=classic` | The drive-through's lot in road asphalt with white lane paint, and the depot's forecourt in asphalt with its yellow guide lines (default: the lot paved in the sidewalk's concrete with amber paint; the forecourt plain sidewalk) | | [city.md](city.md#the-livery) |
-| `?depotwindows=classic` | The depot's two office windows stay dark at night and under a squall (default: they light with the city's windows) | | [city.md](city.md#the-livery) |
+| `?depotwindows=classic` | The depot's office window stays dark at night and under a squall (default: they light with the city's windows) | | [city.md](city.md#the-livery) |
 | `?skater=classic` / `=stiff` | The first pair of skaters / the single skater before it got a waist joint | #461, #463 | [city.md](city.md) |
 | `?skaters=classic` | One skater alone, as before the session: no crew taking turns, no coping grinds, sparks or bails, and the shallower knees | — | [city.md](city.md#a-skatepark) |
 | `?skatepush=classic` | The skater never pushes: it only pumps the ramps, as before the kick-push | #752 | [city.md](city.md#a-skatepark) |
@@ -297,7 +297,8 @@ See [rendering.md](rendering.md) for all of these.
 | `?shadowsplit=classic` | One 2048² sun shadow map with PCFSoft, redrawn every frame with every caster, instead of the standing city in a 4096² map drawn once plus a per-frame map of what moves (WebGPU; [rendering.md](rendering.md#two-shadow-maps--gamesplitshadowjs)) |
 | `?shadowcull=classic` | Every shadow caster on the island is drawn into the shadow map every frame, instead of only the ones whose shadow can reach the view ([game/shadowcull.js](../src/game/shadowcull.js), [rendering.md](rendering.md#lighting)) |
 | `?dpr=N` | Caps `devicePixelRatio` (0.5–4, default 2) and pins it against the Quality setting |
-| `?ao=off` | No ambient occlusion |
+| `?ao=on` / `=off` | Ambient occlusion on. **Off by default** everywhere — game, shot mode, workshop and lab (2026-11-28, against the phone's frame rate) |
+| `?opaque=classic` | The see-through canvas: the drawing buffer keeps an alpha channel and the OS compositor blends it over the page every frame. Default is an opaque canvas |
 | `?fps=30` | Caps the frame rate, overriding the Settings choice |
 | `?governor=off` | Holds the resolution where the budget put it, instead of stepping down (never below 2x) when hot |
 | `?diag` | The on-screen renderer readout |

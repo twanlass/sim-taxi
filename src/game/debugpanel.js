@@ -408,22 +408,46 @@ export function createDebugPanel({
     });
   }
 
-  // Strength only. Whether the pass runs at all is `?ao=off`, and it has to be a URL flag rather
-  // than a control here: the AO lookup is compiled into every prop material at build time, so
-  // switching it live would mean recompiling every program in the city (see util/geo.js).
+  // --- Ambient occlusion ------------------------------------------------------
+  // Its own section on the Visuals tab: it used to be one unlabelled slider buried under Game.
+  heading('Ambient occlusion');
+  // Whether the pass is *compiled in* is `?ao=off`, and that has to be a URL flag: the AO lookup is
+  // baked into every prop material at build time, so building it in live would mean recompiling
+  // every program in the city (see util/geo.js). What this checkbox switches live is the
+  // strength — off pins it to 0, which is what the workshop's AO toggle does too, and leaves the
+  // prepass running because the bloom and the rim read its depth. Ticking it on a page loaded with
+  // `?ao=off` is the one case it can't do live, so it reloads with `?ao=on` instead — or, under
+  // WebGPU with MSAA on (its occlusion needs a depth texture MSAA can't sample), `?msaa=off`.
+  const aoOn = document.createElement('input');
+  aoOn.type = 'checkbox';
+  aoOn.checked = ao.state.enabled;
+  row(panel, 'On', aoOn);
+
   // Live because the right amount is a judgement about the whole frame — too much and the
   // low-poly facets stop reading as facets, too little and nothing has changed.
   const occlusion = slider(0, 1, 0.05, ao.state.strength);
   occlusion.disabled = !ao.state.enabled;
-  const occlusionValue = row(panel, 'Occlusion', occlusion);
+  const occlusionValue = row(panel, 'Strength', occlusion);
   const showOcclusion = () => {
-    occlusionValue.textContent = ao.state.enabled
-      ? Number(occlusion.value).toFixed(2)
-      : 'off · ?ao=on';
+    occlusionValue.textContent = !ao.state.enabled ? `off · ${ao.hint ?? '?ao=on'}`
+      : aoOn.checked ? Number(occlusion.value).toFixed(2)
+        : 'off';
   };
   showOcclusion();
   occlusion.addEventListener('input', () => {
-    ao.setStrength(Number(occlusion.value));
+    if (aoOn.checked) ao.setStrength(Number(occlusion.value));
+    showOcclusion();
+  });
+  aoOn.addEventListener('change', () => {
+    if (!ao.state.enabled) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('ao', 'on');
+      if (ao.hint === '?msaa=off') url.searchParams.set('msaa', 'off');
+      window.location.href = url.toString();
+      return;
+    }
+    ao.setStrength(aoOn.checked ? Number(occlusion.value) : 0);
+    occlusion.disabled = !aoOn.checked;
     showOcclusion();
   });
 
@@ -1953,7 +1977,7 @@ export function createDebugPanel({
       pressure: [difficulty.getTuning().pressureStart, difficulty.getTuning().pressureEnd],
       cars: Number(cars.value),
       routeBlend: routeLine.blend(),
-      ambientOcclusion: ao.state.enabled ? Number(ao.state.strength.toFixed(2)) : false,
+      ambientOcclusion: ao.state.enabled && ao.state.strength > 0 ? Number(ao.state.strength.toFixed(2)) : false,
       // The keys map onto GRADE_DEFAULTS in game/colorgrade.js; a loaded file is named, and its
       // table travels separately as the section's "Download baked .cube".
       colorGrade: gradeSnapshot(),
@@ -2048,7 +2072,7 @@ const TAB_KEY = 'dbg-tab';
  */
 const TABS = [
   ['Audio', ['Audio', 'Engine sound', 'Sounds', 'Music', 'Audio export']],
-  ['Visuals', ['Light', 'Car finish', 'Bloom', 'CRT', 'Colour grade', 'Street texture', 'Road paint', 'Haze', 'Clouds', 'City entrance', 'Draw calls']],
+  ['Visuals', ['Light', 'Ambient occlusion', 'Car finish', 'Bloom', 'CRT', 'Colour grade', 'Street texture', 'Road paint', 'Haze', 'Clouds', 'City entrance', 'Draw calls']],
   ['Game', ['Game', 'Loco Mode', 'Loco weave', 'Restart to apply', 'Scores', 'Export']],
 ];
 const tabOf = (title) => TABS.find(([, titles]) => titles.includes(title))?.[0] ?? 'Game';
