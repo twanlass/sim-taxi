@@ -164,6 +164,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?racecount=classic` | The race's three, two, one at 40px a third of the way down the screen, rather than 80px just above the middle | | [gameplay.md](gameplay.md#the-street-race) |
 | `?racecut=classic` | The race's winner brakes to a stop at the line for a second before the cut to the loser, rather than the screen cutting to black the moment it crosses | | [gameplay.md](gameplay.md#the-street-race) |
 | `?rocketstart=classic` | No rocket start: Loco pressed on the race count's "2" and held to the green is an ordinary start, with no drift-kick launch | | [gameplay.md](gameplay.md#the-street-race) |
+| `?raceask=classic` | The racer's "Wanna race?" takes no Yep / Nope bubbles and the world does not freeze: a second tap on the racer or its card takes it on, a tap anywhere else turns it down | | [gameplay.md](gameplay.md#the-street-race) |
 | `?racefishtail=classic` | No fishtail: Loco held from the race count's "3" (or from before it) to the green is an ordinary start | | [gameplay.md](gameplay.md#the-street-race) |
 | `?raceburnout=classic` | No burnout on the line: Loco held through the race count lights the tailpipe plume only, with no tyre smoke, rubber, squeal or body shake | | [gameplay.md](gameplay.md#the-street-race) |
 | `?raceflag=classic` | The race's chequered flag flies over the turnaround as well as the finish line, rather than the turnaround being the ring alone | | [gameplay.md](gameplay.md#the-street-race) |
@@ -193,6 +194,17 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?swerve=classic` | The overtake combo is for a car in front only: a car stopped or creeping in the junction ahead is hit rather than swerved round | | [traffic.md](traffic.md#swerving-round-a-car-stood-in-the-junction) |
 | `?passpace=classic` | The overtaking taxi held back to the passed car's speed while it swings out, and to a truck's through every junction of the pass | #520 | [traffic.md](traffic.md) |
 | `?hop=classic` | A hop can stall in mid-air: braking (or crawling) over the hump hangs the taxi in the air | | [river.md](river.md) |
+| `?fuel=limited` | Steering's bottomless Loco tank (on while steering is tested) back to the ordinary one that drains and refills | | [gameplay.md](gameplay.md#steering) |
+| `?steer=rails` | The queued-turn stick (snap to a street, turn at the next corner, flick to overtake) instead of free driving | | [gameplay.md](gameplay.md#steering) |
+| `?driveviz` | Free driving opens with the steering debug overlay on: the stick ring, magnet windows, raw/corrected/final headings and road keeping round the taxi, and the stick in the top-left corner. `V` toggles it | | [gameplay.md](gameplay.md#the-camera-in-free-driving) |
+| `?freeassist=off` | Free driving without the heading magnet that pulls a push within 16° of a street onto it | | [gameplay.md](gameplay.md#steering) |
+| `?pedals=classic` | Free driving's cruise and Loco: hands off holds cruise and Loco is a boost on top, instead of gas and brake where hands off rolls to a stop | | [gameplay.md](gameplay.md#steering) |
+| `?steer=swipe` | Pac-Man steering by swiping on the map (the prototype's first cut) instead of the stick bottom left; the pedals go back to the middle and the map stops panning | | [gameplay.md](gameplay.md#steering) |
+| `?steerline=off` | Hides the stick's debug line off the taxi's nose (thin white = raw thumb, yellow = the street it snapped to) | | [gameplay.md](gameplay.md#steering) |
+| `?stickpass=classic` | Under the stick, keeps the overtake on the Loco blip combo instead of a flick left round a car and a flick right back in | | [gameplay.md](gameplay.md#steering) |
+| `?landscape=classic` | A phone held sideways frames the city the old way, the whole map squeezed into the short side, and stops panning and following | | [gameplay.md](gameplay.md#steering) |
+| `?padview=classic` | A game controller in use keeps the desktop framing (whole city, no follow) instead of the landscape phone's | | [gameplay.md](gameplay.md#a-game-controller) |
+| `?steer=classic` | Tap-a-rider auto-routing (the default while Joystick mode is off) even with Joystick mode switched on in Settings. Any other `?steer=` value (`free`, `rails`, `swipe`) turns steering on for the load regardless of the switch | | [gameplay.md](gameplay.md#steering) |
 | `?route=classic` | The route stops dead at the rider's kerb, with no stub past the pickup | #480 | [gameplay.md](gameplay.md) |
 | `?newmove=classic` | New Move cards mid-run instead of after the run | #493 | [gameplay.md](gameplay.md) |
 | `?moveexit=classic` | The after-run New Move card closes back onto the run-end table and its Play again, instead of starting the next run | | [gameplay.md](gameplay.md#new-move-unlocked-the-overtake-u-turn-and-drift-cards) |
