@@ -354,7 +354,10 @@ const glContext = glCanvas?.getContext('webgl2', {
   alpha: false, depth: true, stencil: true, antialias: budget.msaa,
   premultipliedAlpha: true, preserveDrawingBuffer: Boolean(shot), powerPreference: 'default',
 }) ?? null;
-const renderer = GPU ? new WebGPURenderer({ antialias: budget.msaa, stencil: true, alpha: !OPAQUE_CANVAS }) : new THREE.WebGLRenderer({
+// `?gputime`: timestamp queries on every pass, read back by `__taxi.gpuTime()` (WebGPU only). Off
+// otherwise — the queries split passes a tile-based GPU would rather have left alone.
+const GPU_TIME = GPU && new URLSearchParams(window.location.search).has('gputime');
+const renderer = GPU ? new WebGPURenderer({ antialias: budget.msaa, stencil: true, alpha: !OPAQUE_CANVAS, trackTimestamp: GPU_TIME }) : new THREE.WebGLRenderer({
   ...(glContext ? { canvas: glCanvas, context: glContext } : {}),
   antialias: budget.msaa,
   // Three defaults the stencil buffer OFF since r163. The taxi's ghost outline stamps its mask
@@ -9732,6 +9735,22 @@ window.__taxi = {
    * capture. Harmless while the loop is running, since the next frame overwrites it anyway.
    */
   redraw: () => renderFrame(),
+  /**
+   * `?gputime` only: redraw the frozen frame `frames` times and answer the GPU's own time per frame
+   * (ms, every render pass summed, from timestamp queries) as `{ median, min, samples }`.
+   */
+  async gpuTime(frames = 30) {
+    if (!GPU_TIME) return null;
+    const samples = [];
+    await renderer.resolveTimestampsAsync('render');
+    for (let i = 0; i < frames; i++) {
+      renderFrame();
+      await renderer.backend.device.queue.onSubmittedWorkDone();
+      samples.push(await renderer.resolveTimestampsAsync('render'));
+    }
+    const sorted = [...samples].sort((a, b) => a - b);
+    return { median: sorted[sorted.length >> 1], min: sorted[0], samples };
+  },
   // The fog of war's clock, for filming its drift from a frozen shot: `edgeFogAt(12.5)` sets it and
   // redraws (game/edgefog.js).
   edgeFogAt: (seconds) => { tickEdgeFog(seconds); renderFrame(); },

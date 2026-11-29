@@ -297,6 +297,9 @@ See [rendering.md](rendering.md) for all of these.
 | `?shadowcull=classic` | Every shadow caster on the island is drawn into the shadow map every frame, instead of only the ones whose shadow can reach the view ([game/shadowcull.js](../src/game/shadowcull.js), [rendering.md](rendering.md#lighting)) |
 | `?dpr=N` | Caps `devicePixelRatio` (0.5–4, default 2) and pins it against the Quality setting |
 | `?ao=on` / `=off` | Ambient occlusion on. **Off by default** everywhere — game, shot mode, workshop and lab (2026-11-28, against the phone's frame rate) |
+| `?aohalf=classic` | WebGPU: run the occlusion estimator on every pixel of the frame, as before 2026-11-29, instead of at half resolution with a bilinear upsample (game/gpuframe.js) |
+| `?aoest=off` | WebGPU, measurement only: keep the AO frame target and its pass but skip the estimator, to split the occlusion's own cost from the target's |
+| `?gputime` | WebGPU: timestamp queries on every render pass, read by `__taxi.gpuTime()`; `tools/gputime.mjs` drives it on a real GPU |
 | `?opaque=classic` | The see-through canvas: the drawing buffer keeps an alpha channel and the OS compositor blends it over the page every frame. Default is an opaque canvas |
 | `?fps=30` | Caps the frame rate, overriding the Settings choice |
 | `?governor=off` | Holds the resolution where the budget put it, instead of stepping down (never below 2x) when hot |
