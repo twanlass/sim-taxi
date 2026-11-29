@@ -40,7 +40,7 @@ const CAB_TOP = CHASSIS_TOP + CAB_H;
 export const HOPPER_LEN = 1.3;
 const HOPPER_X0 = -GARBAGE_LEN / 2;
 const HOPPER_X1 = HOPPER_X0 + HOPPER_LEN;
-const HOPPER_H = 1.15;
+const HOPPER_H = 1.6;                  // level with the packer body (BODY_H, declared below it)
 const HOPPER_TOP = CHASSIS_TOP + HOPPER_H;
 const WALL = 0.12;
 const BODY_X0 = HOPPER_X1;
@@ -72,15 +72,84 @@ function merge(parts) {
   return merged;
 }
 
+// The cab's nose leans back: the top edge of the front face sits CAB_RAKE behind the bottom edge.
+// Subtle on purpose (~11°) — at 7.7 px/unit it only has to break the box's vertical front.
+const CAB_RAKE = 0.22;
+// Glass runs from 0.30 below the cab's middle up to 0.48 above it (the roof is at 0.575).
+const GLASS_H = 0.78;
+const GLASS_Y = 0.09;
+
+/** The cab shell, a box whose upper front vertices are pulled back along −X. */
+function rakedCab(W) {
+  const geometry = new THREE.BoxGeometry(CAB_LEN, CAB_H, W * 0.96);
+  const pos = geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    if (pos.getX(i) > 0 && pos.getY(i) > 0) pos.setX(i, pos.getX(i) - CAB_RAKE);
+  }
+  geometry.computeVertexNormals();
+  geometry.translate(CAB_X, CAB_Y, 0);
+  return setFinish(bakeColor(geometry, color('garbageCab')), FINISH.PAINT);
+}
+
+/** The windscreen, tilted to lie 0.03 proud of the raked face at mid-glass height. */
+function rakedGlass(W) {
+  const geometry = new THREE.BoxGeometry(0.08, GLASS_H, W * 0.82);
+  geometry.rotateZ(Math.atan2(CAB_RAKE, CAB_H));
+  const t = (GLASS_Y + CAB_H / 2) / CAB_H;       // how far up the front face the glass centre is
+  geometry.translate(CAB_X + CAB_LEN / 2 - CAB_RAKE * t + 0.03, CAB_Y + GLASS_Y, 0);
+  return setFinish(bakeColor(geometry, color('carGlass')), FINISH.GLASS);
+}
+
+/** A vertical exhaust pipe standing on the cab roof's back corner on the camera's side (−Z). */
+function exhaustStack() {
+  const x = CAB_X - 0.55;
+  const z = -0.78;
+  const H = 0.8;
+  const cyl = (r, h, y) => {
+    const g = new THREE.CylinderGeometry(r, r, h, 8);
+    g.translate(x, y, z);
+    return setFinish(bakeColor(g, color('garbageStack')), FINISH.MATTE);
+  };
+  // One merged geometry for the whole stack, drawn as its own mesh under a single material.
+  return merge([
+    cyl(0.07, H, CAB_TOP + H / 2),
+    // A wider collar at the foot and a lip at the mouth, so it reads as a pipe and not a pole.
+    cyl(0.1, 0.1, CAB_TOP + 0.05),
+    cyl(0.09, 0.06, CAB_TOP + H - 0.03),
+  ]);
+}
+
+/**
+ * The side window, one slab through both flanks. Its back edge is upright, a pillar's width short
+ * of the cab's back face; its front edge leans back with the cab's nose, the same distance behind it
+ * all the way up (so the front pillar matches the back one, and the glass can never poke through
+ * the slope).
+ */
+function sideGlass(W) {
+  const REAR = -0.55;                                   // cab-local x of the back edge
+  const geometry = new THREE.BoxGeometry(1, GLASS_H, W * 0.96 + 0.04);
+  const pos = geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const y = GLASS_Y + pos.getY(i);                    // cab-local height of this vertex
+    const t = (y + CAB_H / 2) / CAB_H;                  // how far up the nose it is
+    const front = CAB_LEN / 2 - CAB_RAKE * t - (CAB_LEN / 2 + REAR);
+    pos.setX(i, pos.getX(i) > 0 ? front : REAR);
+  }
+  geometry.computeVertexNormals();
+  geometry.translate(CAB_X, CAB_Y + GLASS_Y, 0);
+  return setFinish(bakeColor(geometry, color('carGlass')), FINISH.GLASS);
+}
+
 function bodyGeometry() {
   const W = GARBAGE_W;
   const inner = W - 2 * WALL;
   const parts = [
     ...archedBodyGeometries(GARBAGE_LEN, W, BASE_Y, 0.8, color('garbageHopper')),
-    box(CAB_LEN, CAB_H, W * 0.96, CAB_X, CAB_Y, 0, 'garbageCab'),
-    // Glass: the windscreen proud of the cab's nose, and a side window standing out of both flanks.
-    box(0.08, 0.52, W * 0.82, CAB_X + CAB_LEN / 2 + 0.02, CAB_Y + 0.22, 0, 'carGlass', FINISH.GLASS),
-    box(0.8, 0.46, W * 0.96 + 0.04, CAB_X + 0.22, CAB_Y + 0.24, 0, 'carGlass', FINISH.GLASS),
+    rakedCab(W),
+    // Glass: the windscreen laid on the raked nose at the same angle, and a side window standing out
+    // of both flanks, stopped short of the nose so its top corner does not poke through the slope.
+    rakedGlass(W),
+    sideGlass(W),
     // The amber beacon's housing on the cab roof, dark; the lamp that flashes is its own mesh.
     box(BEACON.w, BEACON.h, BEACON.d, BEACON.x, CAB_TOP + BEACON.h / 2, 0, 'garbageBeacon'),
     // The packer body.
@@ -98,14 +167,14 @@ function bodyGeometry() {
     box(WALL, HOPPER_H * 0.78, inner, HOPPER_X0 + WALL / 2, CHASSIS_TOP + HOPPER_H * 0.39, 0, 'garbageHopper'),
     box(HOPPER_LEN - WALL, 0.55, inner, (HOPPER_X0 + WALL + HOPPER_X1) / 2, CHASSIS_TOP + 0.275, 0,
       'garbageMouth', FINISH.MATTE),
-    // The riding step across the tail, and the front bumper.
-    box(0.22, 0.1, W * 0.9, HOPPER_X0 - 0.08, CHASSIS_TOP - 0.1, 0, 'garbageMetal', FINISH.METAL),
+    // The rear bumper, the front's twin, and the front bumper.
+    box(0.14, 0.26, W * 0.92, HOPPER_X0 - 0.05, BASE_Y - 0.2, 0, 'garbageMetal', FINISH.METAL),
     box(0.14, 0.26, W * 0.92, GARBAGE_LEN / 2 + 0.05, BASE_Y - 0.2, 0, 'garbageMetal', FINISH.METAL),
   ];
-  // Three ribs up each flank of the body, the darker green, proud of it by 0.03.
+  // Three ribs up each flank of the body, the darker green, 0.2 wide and proud of it by 0.08.
   for (let k = 0; k < 3; k++) {
     const x = BODY_X0 + (k + 0.5) * ((BODY_X1 - BODY_X0) / 3);
-    parts.push(box(0.1, BODY_H - 0.1, W * 0.98 + 0.06, x, CHASSIS_TOP + BODY_H / 2, 0, 'garbageHopper'));
+    parts.push(box(0.2, BODY_H - 0.1, W * 0.98 + 0.16, x, CHASSIS_TOP + BODY_H / 2, 0, 'garbageHopper'));
   }
   parts.push(...wheelGeometries(GARBAGE_LEN, GARBAGE_W));
   return merge(parts);
@@ -138,6 +207,12 @@ export function createGarbageTruckMesh() {
   body.castShadow = true;
   body.receiveShadow = true;
   shell.add(body);
+
+  const stackGeo = exhaustStack();
+  const stack = new THREE.Mesh(stackGeo, propMaterial());  // no gloss pass: a flat colour
+  stack.castShadow = true;
+  stack.receiveShadow = true;
+  shell.add(stack);
 
   const wheelGeo = wheelGeometry();
   const wheelMat = propMaterial({ gloss: { geometry: wheelGeo } });
@@ -172,7 +247,7 @@ export function createGarbageTruckMesh() {
   shell.add(beacon);
 
   // Dissolved in and out rather than blended — see `faders` in sim/police.js for why alphaHash.
-  const faders = [body.material, wheelMat, lid.material];
+  const faders = [body.material, stack.material, wheelMat, lid.material];
   for (const material of faders) material.alphaHash = true;
   // Ghost outline (geometry/ghostoutline.js). The lid gets a hull of its own: it swings up off
   // the hopper while the truck collects.
@@ -183,9 +258,9 @@ export function createGarbageTruckMesh() {
   shell.visible = false;
 
   return {
-    group, shell, body, wheels, hinge, lid, beacon, faders,
+    group, shell, body, stack, wheels, hinge, lid, beacon, faders,
     /** Every solid part, for the AO prepass. */
-    occluders: [body, lid, ...wheels],
+    occluders: [body, stack, lid, ...wheels],
   };
 }
 

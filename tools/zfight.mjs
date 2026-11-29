@@ -170,7 +170,7 @@ function routeBandStandIn() {
   for (let j = 0; j <= GRID_J; j++) {
     strip(-HALF_SPAN_X, HALF_SPAN_X, lineZ(j) - halfRoadX(j), lineZ(j) + halfRoadX(j));
   }
-  const mesh = new THREE.Mesh(mergeGeometries(strips), new THREE.MeshBasicMaterial({ color: 0x33ff66 }));
+  const mesh = new THREE.Mesh(mergeGeometries(strips), new THREE.MeshBasicMaterial({ color: 0x33ff66, transparent: true, depthWrite: false }));
   return mesh;
 }
 

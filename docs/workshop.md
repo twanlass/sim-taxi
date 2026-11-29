@@ -329,7 +329,10 @@ thing you see is the face the player sees. There is no separate game view: the
 game-zoom inset below is the game's own `createCityCamera`, and checking anything small there
 is what it is for. The hour slider drives `game/daylight.js`, and
 the turntable spins the orbit. **Wireframe** draws the model's own materials as wires (the bench
-floor stays solid), for counting triangles and finding a stray face.
+floor stays solid), for counting triangles and finding a stray face. **Lighting** is on by default and **AO** follows `?ao` (off by default; ticking it without `?ao=on` reloads with it); unchecking
+Lighting zeroes the sun (shading and shadows go) and lifts the fill so the model reads flat rather than
+black, and unchecking AO sets the pass's strength to 0 rather than dropping it, because the rim line
+reads the same depth prepass. They are `?lit=0` and `?aoc=0`/`=1` (not `ao`: `?ao` is the game's own flag).
 
 **The game-zoom inset**, top right, is always on unless you minimize it with the – in its corner, which shows only while the pointer is over the window (the box takes no pointer events, so `:hover` can't see it: `viewer.js` sets `.hover` from the pointer's position; the + on the tab it leaves is always shown and brings it back): the game camera again, at
 the density the game plays at (7.7 px a unit, which is `PLAY_ZOOM` in an ~800 px-tall window), so
@@ -344,11 +347,14 @@ The sun's shadow camera is pulled in to ±24 units. The scene's own covers the w
 0.12 units a texel, about thirty texels across a car. The bench is never bigger than a block.
 
 Landmarks are built on block (2, 2) the way `createLayout` would hand them one, on a kerb-height
-plinth so they stand at their city height, then recentred. The ambient fleet's vehicles are
+plinth so they stand at their city height, then recentred. A taxi (`createTaxiMesh`) parks in the
+street beside each one, in the +x lane on the camera's side, for scale: a landmark alone has
+nothing to read its size against. It sits on the road, below the kerb, and is part of the
+landmark's group, so it is recentred, spun and framed with it. The ambient fleet's vehicles are
 assembled from the same geometries `createTraffic` instances (body, front wheels, cargo box), on
 one material per paint, the way `wreckShell` copies a car out of the fleet.
 
-URL: `?model=<id>&hour=<0-24>&spin=1&wire=1&inset=0&paint=<look>&weather=<squall|night>`. The page keeps it current, so a reload or a shared
+URL: `?model=<id>&hour=<0-24>&spin=1&wire=1&lit=0&aoc=0&inset=0&paint=<look>&weather=<squall|night>`. The page keeps it current, so a reload or a shared
 link comes back to the same bench.
 
 **Weather** previews lamps: Day, Squall or Night. It throws the game's own switches by hand

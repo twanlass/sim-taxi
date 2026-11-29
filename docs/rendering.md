@@ -1201,6 +1201,9 @@ What the WebGPU path draws today, and what it does not:
   twin (`routeNodeMaterial` in `game/routeline.js`); a twin keeps the GLSL material's `uniforms`
   bag and reads the same slots (`util/gpunodes.js`).
   `propMaterial()` returns a node material under WebGPU (`util/gpu.js` decides, at import).
+  `/workshop/` and `/lab/` are always WebGL: each draws with a `WebGLRenderer` of its own, which
+  cannot compile a node material (the workshop's taxi threw in its chip patch until `gpu.js` learned
+  the two paths).
 - **An `onBeforeCompile` patch is ignored**, silently, and `__taxi.unported()` only lists the ones
   on built-in materials: a patch chained onto a `propMaterial()` (a node material here) is never
   called and never reported. The L train's fade and intro went missing that way and were found
@@ -1538,8 +1541,8 @@ live, with Grog's Subtle / Classic / Heavy presets.
 ## Ambient occlusion — `game/ssao.js`
 
 A soft darkening where geometry meets geometry: building bases on the pavement, kerbs against the
-road, the crease under a tower's setback, tyres on the tarmac. On by default; `?ao=off` turns it
-off, and the ⚙️ panel has the strength live.
+road, the crease under a tower's setback, tyres on the tarmac. **Off by default** since 2026-11-28
+(against the phone's frame rate); `?ao=on` turns it on, and the ⚙️ panel has the strength live.
 
 **It is not a sampled hemisphere and not a port of three's `SSAOPass`.** Two properties of this
 project make a much cheaper estimator the right one:
@@ -1900,6 +1903,12 @@ change to the physics:
   position, because the material is flat-shaded anyway) to find up-facing surfaces. The asphalt
   (y below 0.08) darkens to 58%. Pavement gets about 60% of that and grass half again. A
   two-octave noise field lays puddles on the road only.
+- **Wet grass.** The parks' tufts are cards on end, so the ground patch's up-facing test would leave
+  them dry, and under a squall they stayed the palest thing under the cell (Tyler, 2026-11-29: "grass
+  looks too light in squall", the same on both renderers). `rain.wetFoliage` gives them the albedo
+  half alone: wet the moment the cell's rain is on them (`cellRain`) or wherever the trail is, a
+  touch more saturated, and down to 62% at full wet. No reflection and no glint — a blade is not a
+  mirror.
 - **The reflection.** The whole scene is drawn a second time at half resolution through the main
   camera mirrored about y = 0. Under an orthographic camera this is exact, with no reflector plane
   and no oblique clip: the ground reads the mirror back at its own `gl_FragCoord`. A mirror flips
@@ -2486,6 +2495,15 @@ with 16.6% of frames late** on an unchanged scene. The phone had throttled. What
   over two seconds (the page was away). `?governor=off` holds the ratio, and `?bench` turns it off
   so its rows stay one setting each. Its moves show up in `?diag`. Why the floor is 2:
   [rendering-history.md](rendering-history.md#heat--gamegovernorjs-and-the-paused-still).
+- **Regular draws at 1.7x, not 2x** (`?scale`, 2026-11-29): 28% fewer pixels for every pass that
+  follows the drawing buffer. An iPhone is 3x, so the compositor was already stretching Regular's 2x
+  canvas by 1.5; at 1.7 the stretch is 1.76, and an RCAS sharpen (game/gpusharpen.js, `?sharpen`)
+  puts back some of the edge contrast on the way to the canvas. It sharpens at the canvas's size
+  rather than upscaling to 3x, because a 3x canvas would write 2.25 times 2x's pixels in that pass
+  alone. With AO on (the game's default again since this change) the filter runs inside the
+  occlusion's last pass for four extra taps a pixel; without it, as a pass of its own. The governor's
+  floor follows the scale (1.7 under Regular), which is the "budget already below 2" case above;
+  Ultra keeps 3x. `?scale=classic` is 2x.
 - **Antialiasing is a Settings switch** (`antialias`, game/settings.js), off by default since
   2026-10-26 (Tyler; it had been on). A player with a saved settings object keeps theirs. Off drops
   MSAA, which `tools/gpucost.mjs` put at 23% of a headless frame at 2x; at Ultra's 3x the stair

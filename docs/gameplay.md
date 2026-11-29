@@ -371,7 +371,7 @@ end point and the point `placeCar` puts the car at are the same to within 1e-9 �
 by completely different arithmetic, and a millimetre between them is a car twitching sideways on the
 handover.
 
-**It waits for a gap.** The taxi holds at the top of the dropped kerb until the lane it is joining
+**It waits for a gap.** The taxi holds at the kerb lip until the lane it is joining
 is clear — a box on that lane rather than a radius around the merge point, because the opposing
 lane's centre is only 4 units away and a radius wide enough to see a car coming up behind also sees
 every car going the other way. It gives up waiting after 5 seconds: a run that will not start is
@@ -1328,7 +1328,7 @@ for by the clock, which is why the figure between them has to stay out of the wa
 
 The **roof sign** (`geometry/roofsign.js`) is lit while the taxi is free and simply not there while a
 rider is aboard, the way a real cab's roof light says "free" — there is no off state to look at, so
-off is the plain chequered roof. It runs nose to tail along the roof, in the chequer's own white
+off is the plain chequered roof. It sits across the roof like a real cab's, in the chequer's own white
 (`taxiSign`), and its glow pulses at 1.1 Hz so it reads as a lamp rather than paint. On drop-off it
 **pops up** out of the roof, tall and thin, does one forward flip at the top of a ~1.1-unit arc and
 lands in a squash that rings out (0.5s); on pickup it **fades out**, swelling and lifting a touch as
