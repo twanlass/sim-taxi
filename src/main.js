@@ -9438,7 +9438,14 @@ window.__taxi = {
     renderFrame();
     await device.queue.onSubmittedWorkDone();
     const t0 = performance.now();
-    for (let i = 0; i < frames; i++) renderFrame();
+    // Each pass of the loop is a new frame to three: anything updated once per frame id (the
+    // movers' shadow map, SMAA's three passes) otherwise draws on the first render and is skipped
+    // on the other `frames - 1`, which once had SMAA timing cheaper than no AA at all.
+    const nodeFrame = renderer._nodes.nodeFrame;
+    for (let i = 0; i < frames; i++) {
+      nodeFrame.update();
+      renderFrame();
+    }
     await device.queue.onSubmittedWorkDone();
     return (performance.now() - t0) / frames;
   },
