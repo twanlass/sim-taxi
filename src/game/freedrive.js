@@ -175,7 +175,8 @@ const WALL_GLANCE = 0.5;
 //   the holding instead;
 // - `wallTurn` 2.5, gentler than the stick's own turn, and `gasAccel` 16.5;
 // - `brake` 27, harder than the first cut's 24;
-// - cruise and Loco rather than the gas pedal (`gasPedal` 0 — the second set of values went back);
+// - the gas pedal (`gasPedal` 1): Tyler, 2026-11-29, "make that the default" — the cruise-and-Loco
+//   model went back first and comes back now with `?pedals=classic`;
 // - reverse at 8 u/s with no hold (`reverseDelay` 0): stopped with the brake held, it backs at once.
 export const FREE_TUNING = Object.freeze({
   cruise: SPEED, loco: 24.2, accel: ACCEL, brake: 27, coast: COAST,
@@ -192,7 +193,7 @@ export const FREE_TUNING = Object.freeze({
   // brake, and hands off the car rolls to a stop at `roll` (Tyler, 2026-11-25: "get rid of the auto
   // cruise... just have a simple gas brake... where you're fully in control of the car"). Off, it
   // is the cruise-and-Loco model: hands off holds `cruise`, Loco is a boost on top.
-  gasPedal: 0, gasAccel: 16.5, roll: ROLL,
+  gasPedal: 1, gasAccel: 16.5, roll: ROLL,
   // Brake-to-reverse (`REVERSE_*`): the speed, the pull-away, and the hold before it engages.
   reverseSpeed: 8, reverseAccel: REVERSE_ACCEL, reverseDelay: 0,
   // The drift (`DRIFT_*`): 0/1 for whether a brake tap starts one, the grip while sliding, how much

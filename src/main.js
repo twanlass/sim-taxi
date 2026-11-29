@@ -2137,6 +2137,11 @@ const freeDrive = steerFree && stick ? createFreeDrive({
   live: steerLive,
   assist: new URLSearchParams(window.location.search).get('freeassist') !== 'off',
 }) : null;
+// Gas and brake is the default (`gasPedal` in FREE_TUNING); `?pedals=classic` puts back cruise and
+// Loco, where hands off holds cruise and Loco is a boost on top.
+if (freeDrive && new URLSearchParams(window.location.search).get('pedals') === 'classic') {
+  freeDrive.tune.gasPedal = 0;
+}
 
 // The steering debug overlay, a tool for tuning free driving.
 // Both tools only under `?dev` or `?debug` (or `?driveviz`, which asks for the overlay outright): a

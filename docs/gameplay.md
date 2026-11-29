@@ -1424,8 +1424,8 @@ below still made last-minute turns hard.
   `GAS_ACCEL` (12 u/s²) to Loco's top (`boostCruise()`). On the gas the pill starts no boost at all
   (`setGasOnly` in game/boost.js): no fuel spent, no flame or wheelie, no boosted rules, and the
   pill is never dead. Tyler: "get rid of the auto cruise... just have a simple gas brake... where
-  you're fully in control of the car". The Drive panel's Pedals switch (`gasPedal`) puts back the
-  model below.
+  you're fully in control of the car". The default since 2026-11-29; `?pedals=classic` or the Drive
+  panel's Pedals switch (`gasPedal`) puts back the model below.
 - **Speed: cruise and Loco** (`gasPedal` off). Hands off, it holds its heading and rolls at cruise
   (8.5 u/s). Loco is the game's own Loco top (`boostCruise()`); the first cut ran 15 and Tyler
   called it too slow. The brake stops it. Loco is the button itself (`locoHeld`, `boost.isActive()`): letting go is back to
