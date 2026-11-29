@@ -382,6 +382,31 @@
       @media (prefers-reduced-motion: reduce) {
         #chase-siren, #chase-siren.is-on, #boost-meter #chase-siren { transform: none; }
       }
+      /* Ride share (game/rideshare.js): Arcade's tug-of-war with the robo-taxis, centred under the
+         cash row. Taxi yellow fills from the left to the share, robot cyan is what is left; the
+         white notch is the rope. Colours come in from palette.js as --share-you / --share-robo. */
+      #share-bar {
+        position: fixed; z-index: 20; left: 50%; translate: -50% 0;
+        top: calc(var(--hud-top) + var(--hud-row) + 6px);
+        width: min(46vw, 200px); height: 10px; border-radius: 5px; overflow: visible;
+        background: var(--share-robo); box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.6);
+        pointer-events: none;
+      }
+      #share-bar[hidden] { display: none; }
+      #share-bar .share-you {
+        position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px 0 0 5px;
+        background: var(--share-you); transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      #share-bar .share-split {
+        position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; border-radius: 2px;
+        background: #fff; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.6);
+        transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      #share-bar.is-pulled { animation: share-knock 0.35s ease-out; }
+      @keyframes share-knock { 30% { scale: 1.08; } 100% { scale: 1; } }
+      @media (prefers-reduced-motion: reduce) { #share-bar.is-pulled { animation: none; } }
+      body.game-over #share-bar { display: none; }
+
       /* The combo meter (game/combometer.js; `updateComboTag` in main.js): the count,
          "3x", centred on the screen on the cash row, with the tailpipe's flame licking out of its
          left — Tyler's call (2026-10-07) after a bar was tried: the meter has no full state, so a

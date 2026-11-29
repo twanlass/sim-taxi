@@ -53,6 +53,18 @@ export const ROBO_COUNT = 2;
  */
 export const RACE = Object.freeze({ count: 3, ramp: Object.freeze([1, 4, 8]), pace: 0.78 / 0.55, dwell: STOP_DWELL });
 
+/**
+ * Rammed (Tyler, 2026-11-29: "ramming one takes it offline for 10 seconds"): it stands where the
+ * hit left it with its lamps blinking orange and a spark popping off it now and then, and lets go of
+ * the rider it was after, so their clock runs again. A rider already aboard stays aboard and the
+ * ride carries on when it comes back up.
+ */
+export const DOWN_SECONDS = 10;
+// The blink: on for half of each period. And the sparks: one burst every SPARK_EVERY seconds or so,
+// jittered so three of them down at once do not pop in step.
+const DOWN_BLINK = 0.5;
+const SPARK_EVERY = 1.1;
+
 /** The robo-taxi stays stopped at the drop-off while the rider gets out and clears the car. */
 const DROP_HOLD = 1.6;
 
@@ -98,12 +110,23 @@ const PIE_Y = MARKER_BASE + DIAMOND_HALF_H;
  * @param blocked  () => true while nothing should come on (shot mode, the opening vignette)
  * @param soon     `?robotaxi=soon`: on the map from the start rather than after the first delivery
  */
-export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => false, soon = false, count = ROBO_COUNT, race = () => false, occupiedPie = true }) {
+export function createRoboTaxis({
+  rng, scene, traffic, fares, blocked = () => false, soon = false, count = ROBO_COUNT, race = () => false,
+  occupiedPie = true, fleetSize = null, spawnGap = null, onDelivered = () => {}, onSpark = () => {},
+}) {
   // Built for the bigger of the two fleets; the race decides how many of them come on.
   const built = Math.max(count, RACE.count);
-  // `?robotaxi=soon` is for looking at them, so it skips the ramp.
+  // In the race the fleet follows the ride-share bar when main.js hands one over (`fleetSize`,
+  // game/rideshare.js), else the drop-off ramp. `?robotaxi=soon` is for looking at them, so it skips
+  // both.
   const fleet = () => (!race() ? count
-    : soon ? RACE.count : RACE.ramp.filter((at) => fares.state.delivered >= at).length);
+    : soon ? RACE.count
+      : fleetSize ? Math.min(built, fleetSize())
+        : RACE.ramp.filter((at) => fares.state.delivered >= at).length);
+  // How long until the next one comes on, or one written off comes back.
+  const respawnWait = () => (race() && spawnGap ? spawnGap() : RESPAWN_WAIT);
+  // Down to fewer than are out: the surplus finishes the ride it has and then leaves.
+  const surplus = (robo) => race() && Boolean(fleetSize) && !soon && robo.k >= fleet();
   const taxi = traffic.taxi;
   const ringGeo = new THREE.RingGeometry(CLAIM_R - CLAIM_W, CLAIM_R, 48);
   ringGeo.rotateX(-Math.PI / 2);
@@ -334,6 +357,7 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
     robo.phase = 'drop';
     robo.t = 0;
     state.delivered += 1;
+    onDelivered(robo);
   }
 
   /** Which flank of the pod faces world point `p`: +1 its +z flank, -1 the other. */
@@ -362,11 +386,60 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
   /** The cyan pie over a car with a rider aboard, from boarding to the drop-off. Always full. */
   function poseOccupied(robo) {
     const aboard = occupiedPie && robo.car && !fares.state.gameOver
-      && (robo.phase === 'board' || robo.phase === 'ride');
+      && (robo.phase === 'board' || robo.phase === 'ride' || (robo.phase === 'down' && robo.ride));
     robo.pie.mesh.visible = Boolean(aboard);
     if (!aboard) return;
     robo.pie.setFill(1);
     robo.pie.mesh.position.set(robo.car.x, PIE_Y, robo.car.z);
+  }
+
+  /** Rammed: stand still for DOWN_SECONDS, letting go of any claim. See DOWN_SECONDS. */
+  function disable(car, seconds = DOWN_SECONDS) {
+    const robo = robos.find((r) => r.car === car);
+    if (!robo || car.crashed || robo.phase === 'off' || robo.phase === 'leaving') return false;
+    // Hit again while down: the clock starts over, the way a second ram should read.
+    if (robo.phase !== 'down') robo.resume = robo.ride ? 'ride' : 'hunt';
+    robo.phase = 'down';
+    robo.t = 0;
+    robo.down = seconds;
+    robo.target = null;
+    robo.arrived = false;
+    robo.sparkIn = 0.2;
+    car.route = [];
+    car.routeConsumed = false;
+    car.roadblock = Infinity;
+    return true;
+  }
+
+  function downTick(robo, dt) {
+    robo.down -= dt;
+    robo.sparkIn -= dt;
+    if (robo.sparkIn <= 0) {
+      robo.sparkIn = SPARK_EVERY * (0.5 + rng.next());
+      onSpark(robo.car, robo);
+    }
+    if (robo.down > 0) return;
+    robo.down = 0;
+    robo.car.roadblock = 0;
+    setPhase(robo, robo.resume ?? 'hunt');
+  }
+
+  /** One too many for the bar: fade out where it is, then off the road. */
+  function leave(robo) {
+    robo.target = null;
+    robo.car.route = [];
+    robo.car.routeConsumed = false;
+    robo.phase = 'leaving';
+    robo.fading = -1;
+  }
+
+  function retire(robo) {
+    traffic.retireGuest(robo.car);
+    robo.car = null;
+    robo.phase = 'off';
+    robo.fading = 0;
+    robo.rig.shell.visible = false;
+    robo.wait = respawnWait();
   }
 
   function update(dt) {
@@ -381,7 +454,8 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
         robo.car = null;
         robo.target = null;
         robo.phase = 'off';
-        robo.wait = RESPAWN_WAIT;
+        robo.wait = respawnWait();
+        robo.down = 0;
       }
       if (robo.phase === 'off') {
         const ready = (soon || fares.state.delivered >= 1) && robo.k < fleet();
@@ -391,7 +465,12 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
         }
       } else if (robo.car) {
         robo.t += robo.phase === 'hunt' ? 0 : dt;
-        if (robo.phase === 'hunt') hunt(robo, dt);
+        if (robo.phase === 'down') downTick(robo, dt);
+        else if (robo.phase === 'leaving') {
+          wander(robo);
+          if (robo.fade === 0) retire(robo);
+        } else if (robo.phase === 'hunt' && surplus(robo)) leave(robo);
+        else if (robo.phase === 'hunt') hunt(robo, dt);
         else if (robo.phase === 'board') {
           if (robo.t >= BOARD_HOLD) {
             robo.car.roadblock = 0;
@@ -422,10 +501,16 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
       }
       poseOccupied(robo);
 
-      // The lamps: a slow breathe while it hunts, steady once it has someone aboard.
+      // The lamps: a slow breathe while it hunts, steady once it has someone aboard, and blinking
+      // orange while it is down.
       const hunting = robo.phase === 'hunt';
       const breathe = 0.55 + 0.45 * Math.sin(state.clock * 3 + robo.k * 1.7);
-      robo.rig.glow.material.color.set(PALETTE.roboGlow).multiplyScalar(hunting ? breathe : 0.85);
+      if (robo.phase === 'down') {
+        const on = (robo.t % (2 * DOWN_BLINK)) < DOWN_BLINK;
+        robo.rig.glow.material.color.set(PALETTE.roboDown).multiplyScalar(on ? 1 : 0.12);
+      } else {
+        robo.rig.glow.material.color.set(PALETTE.roboGlow).multiplyScalar(hunting ? breathe : 0.85);
+      }
 
       // The ring under the claimed rider, breathing on the same beat.
       const fare = robo.phase === 'hunt' ? robo.target : null;
@@ -451,6 +536,9 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
     spawnAll: () => robos.filter((r) => r.car || spawn(r)).length,
     /** The traffic cars, for the probe. */
     cars: () => robos.map((r) => r.car).filter(Boolean),
+    disable,
+    /** Whether this traffic car is a robo-taxi standing down after a ram. */
+    isDown: (car) => robos.some((r) => r.car === car && r.phase === 'down'),
     /** The robo-taxi hunting `fare`, or null — the race's price tag wears its colour. */
     claimOf: (fare) => robos.find((r) => r.phase === 'hunt' && r.target === fare && r.car) ?? null,
   };

@@ -134,6 +134,7 @@ import { createStreetProps, planStreetProps } from './game/streetprops.js';
 import { createFire } from './game/fire.js';
 import { createGarbage, planTrashPiles, PROP_KEEP_OUT } from './game/garbage.js';
 import { createRoboTaxis } from './game/robotaxi.js';
+import { createRideShare, createRideShareBar } from './game/rideshare.js';
 import { createRoboDebug } from './game/robodebug.js';
 import { createRace, WIN_PAY, LOSE_COST, TANK_FLOOR, COUNT_STEP, COUNTDOWN } from './game/race.js';
 import { createSpeech } from './game/speech.js';
@@ -2212,6 +2213,17 @@ for (const mesh of garbage.emissiveMeshes ?? []) markEmissive(mesh, 'siren');
 // the opening vignette, like the garbage truck. `?robotaxi=soon` brings them on from the start;
 // `?robotaxi=classic` has none.
 const roboParam = new URLSearchParams(window.location.search).get('robotaxi');
+// Ride share (game/rideshare.js, Tyler, 2026-11-29): Arcade's tug-of-war with the robo-taxis. Your
+// drop-offs pull the bar your way by their combo, theirs push it back, and an empty bar ends the run
+// ("Replaced!"). The fleet follows it, and ramming or Big Air takes one out (`robotaxis.disable`,
+// the crash path). `?share=classic` is the race without it: the drop-off ramp and no bar.
+const shareClassic = new URLSearchParams(window.location.search).get('share') === 'classic';
+const rideShare = createRideShare();
+const shareOn = () => riderRace() && !shareClassic && Boolean(robotaxis);
+const shareBar = shot ? null : createRideShareBar(document.body);
+const shareSparkRng = makeRng(runSeed + 762);
+// The robo-taxi whose drop-off emptied the bar: the closing beat looks at it.
+let replacedBy = null;
 const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   rng: makeRng(runSeed + 761), scene, traffic, fares,
   // Story keeps them off the road until a day says otherwise (days.js `robo`): they roll out at
@@ -2223,6 +2235,16 @@ const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   race: riderRace,
   // The cyan pie over a car with a rider aboard; `?riders=classic` goes without, as before.
   occupiedPie: !ridersClassic,
+  fleetSize: shareClassic ? null : () => rideShare.fleet(),
+  spawnGap: shareClassic ? null : () => rideShare.spawnGap(),
+  onDelivered: (robo) => {
+    if (shareOn() && rideShare.roboDelivered() && robo.car) replacedBy = { x: robo.car.x, z: robo.car.z };
+  },
+  // Down after a ram: a spark off the roof now and then, thrown any which way.
+  onSpark: (car) => {
+    const yaw = shareSparkRng.next() * Math.PI * 2;
+    sparks.burst(car.x, ROAD_Y + 1.3, car.z, yaw, 6, 3.5);
+  },
 });
 if (robotaxis) roboClaimOf = robotaxis.claimOf;
 for (const mesh of robotaxis?.emissiveMeshes ?? []) markEmissive(mesh, 'siren');
@@ -3365,6 +3387,8 @@ collisions.onBump(({ x, z, closing, nx, nz, speed, rearEnd, other, taxiStruck, d
   // capture model the cop ramming a boosting taxi is the same hit, already charged here, so the
   // patrol is told either way — or it would charge the same contact a second time as its own ram.
   if (other.police && (taxiStruck || !captureClassic)) patrol.rammed(other);
+  // Ramming a robo-taxi takes it offline (game/robotaxi.js DOWN_SECONDS) and frees its rider.
+  if (other.robo && shareOn()) robotaxis.disable(other);
   // Every bump costs HP, and any HP lost empties the combo meter (game/combometer.js). When it was
   // showing a streak, the hand is told it has gone as the meter falls.
   if (combo.damage()) {
@@ -3718,6 +3742,29 @@ const roboLines = !robotaxis || ridersClassic ? [] : robotaxis.state.robos.map((
   rain.hideInMirror(line.mesh);
   return line;
 });
+/**
+ * The ride-share bar, and the run's end when it empties: the camera pulls in on the robo-taxi whose
+ * drop-off did it, the way a firing pulls in on the rider getting out.
+ */
+function updateRideShare() {
+  // From the first drop-off, which is when the first robo-taxi can come on: the tutorial fare has
+  // nothing to pull against.
+  const on = shareOn() && runBegun && !title?.holding() && fares.state.delivered >= 1;
+  shareBar?.show(on && !fares.state.gameOver);
+  if (!on) return;
+  shareBar?.set(rideShare.state.share);
+  if (!rideShare.state.lost || fares.state.gameOver) return;
+  endSpot = replacedBy ?? { x: traffic.taxi.x, z: traffic.taxi.z };
+  endZoom = TIMEOUT_ZOOM;
+  crashBannerAt = performance.now() + TIMEOUT_BANNER_DELAY;
+  slowMoUntil = performance.now() + SLOW_MO_DURATION;
+  slowMoMin = TIMEOUT_SLOW_MO_MIN;
+  traffic.taxi.crashed = true;
+  traffic.taxi.v = 0;
+  boost.release();
+  fares.crash('The robo-taxis took over the city.', 'Replaced!');
+}
+
 function updateRoboLines(dt) {
   robotaxis?.state.robos.forEach((robo, k) => {
     const line = roboLines[k];
@@ -7614,6 +7661,8 @@ function resetRun({ toTitle = false } = {}) {
   lockTaught = false;
   lockBeat = null;
   lockSeen = new WeakSet();
+  rideShare.reset();
+  replacedBy = null;
   dayAnnounced = false;
   repairCardIn = -1;
   newMoveIn = -1;
@@ -8631,6 +8680,8 @@ function tick() {
       // target and `depotRun.update` stands down on the next frame. A car already staged in the
       // driveway finishes its visit and `resumeJob` hands it the drop-off on the way out.
     } else if (type === 'delivered') {
+      // Your pull on the ride-share bar, by the drop-off's whole multiplier (combo and all).
+      if (shareOn()) rideShare.youDelivered((fare.runs ?? []).reduce((m, r) => m * (r.mult ?? 1), 1));
       if (!movesAfterRun) {
         newMoveDue = nextMove(fares.state.delivered);
         if (newMoveWanted()) newMoveIn = SHOW_DELAY;
@@ -8896,6 +8947,7 @@ function tick() {
   // Not in the finale: what it is driving then is the staged drive-in, not a line to race.
   const rivalCar = race?.state.phase === 'racing' ? race.state.car : null;
   updateRoboLines(dt);
+  updateRideShare();
   if (rivalCar && !fares.state.gameOver) rivalLine.update(rivalCar, rivalCar.route, dt);
   else rivalLine?.hide();
 
@@ -10086,6 +10138,7 @@ window.__taxi = {
   garbage,
   /** The robo-taxis (game/robotaxi.js): `state`, `spawnAll()`, `cars()`. Null under `?robotaxi=classic`. */
   robotaxis,
+  rideShare,
   pause,
   routeTo,
   findRoute,

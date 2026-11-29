@@ -53,7 +53,8 @@ import { isArterialX as gridIsArterialX, ARTERIAL_EXTRA } from '../src/city/grid
 import { createAsphaltPatches, planPatches, patchGeometry, patchRoadHalf, PATCH_COUNT, SEAL_W } from '../src/city/asphaltpatch.js';
 import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
-import { createRoboTaxis, RACE } from '../src/game/robotaxi.js';
+import { createRoboTaxis, RACE, DOWN_SECONDS } from '../src/game/robotaxi.js';
+import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
 import { ROBO_SPEED } from '../src/sim/traffic.js';
@@ -23292,6 +23293,79 @@ let chopperOrder; // likewise
   check('rider race: a rider a robo-taxi has locked on to never times out — their clock holds',
     lockedFrames > 600 && lockedTicked === 0 && lockedWalked === 0,
     `${lockedFrames} locked rider-frames, ${lockedTicked} with the clock moving, ${lockedWalked} walked off locked`);
+  clearCityOccluders();
+}
+
+// Ride share (game/rideshare.js): the tug-of-war on its own, then the two things it drives in
+// game/robotaxi.js — the fleet following the bar (a surplus robo-taxi leaves) and a rammed one
+// standing down for DOWN_SECONDS with its rider let go.
+{
+  const share = createRideShare();
+  const start = share.state.share;
+  share.youDelivered(2);
+  const afterCombo = share.state.share;
+  share.youDelivered(1);
+  const afterPlain = share.state.share;
+  let replaced = false;
+  let robosToZero = 0;
+  while (!replaced && robosToZero < 50) { replaced = share.roboDelivered(); robosToZero += 1; }
+  share.youDelivered(5);
+  check('ride share: your drop-offs pull by their multiplier, theirs push back, and empty is replaced',
+    Math.abs(afterCombo - start - 2 * SHARE.you) < 1e-9 && Math.abs(afterPlain - afterCombo - SHARE.you) < 1e-9
+    && replaced && share.state.lost && share.state.share === 0,
+    `${start} → ${afterCombo.toFixed(2)} (2x) → ${afterPlain.toFixed(2)} (1x), replaced after ${robosToZero} robo drop-offs`);
+  const fleets = [0, 0.39, 0.4, 0.69, 0.7, 1].map(fleetFor);
+  const gaps = [0, 0.5, 1].map(spawnGapFor);
+  check('ride share: the fleet grows with your share and the next robo-taxi comes sooner',
+    fleets.join(',') === '1,1,2,2,3,3' && gaps[0] > gaps[1] && gaps[1] > gaps[2],
+    `fleet ${fleets.join(',')}, gaps ${gaps.map((g) => g.toFixed(1)).join('/')}s`);
+
+  setCityOccluders(buildings.mesh);
+  const sScene = new THREE.Scene();
+  const sTraffic = createTraffic(makeRng(seed + 780), sScene, 24, 24);
+  for (let step = 0; step < 120; step++) sTraffic.update(1 / 60);
+  const sFares = createFareSystem(makeRng(seed + 781), sScene, { race: () => true });
+  sFares.state.delivered = 1;
+  let want = 3;
+  let sparks = 0;
+  const sRobos = createRoboTaxis({
+    rng: makeRng(seed + 782), scene: sScene, traffic: sTraffic, fares: sFares, race: () => true,
+    fleetSize: () => want, spawnGap: () => 2, onSpark: () => { sparks += 1; },
+  });
+  const run = (seconds, each = () => {}) => {
+    for (let step = 0; step < 60 * seconds; step++) {
+      sTraffic.update(1 / 60);
+      sFares.update(1 / 60, sTraffic.taxi);
+      sRobos.update(1 / 60);
+      each();
+    }
+  };
+  run(40);
+  const atThree = sRobos.cars().length;
+  // Rammed: stands where it is, lets go of its rider, sparks, and comes back up on time.
+  const car = sRobos.cars()[0];
+  const disabled = car ? sRobos.disable(car) : false;
+  let fastestDown = 0;
+  let claimedDown = 0;
+  run(DOWN_SECONDS - 1, () => {
+    if (!sRobos.isDown(car)) return;
+    fastestDown = Math.max(fastestDown, car.v);
+    if (sFares.state.fares.some((f) => sRobos.claimOf(f)?.car === car)) claimedDown += 1;
+  });
+  const stillDown = sRobos.isDown(car);
+  run(2);
+  const upAgain = !sRobos.isDown(car);
+  check('ride share: a rammed robo-taxi stands down for DOWN_SECONDS, sparking, its rider let go',
+    disabled && stillDown && upAgain && fastestDown < 0.5 && claimedDown === 0 && sparks >= 4,
+    `disabled ${disabled}, down at ${DOWN_SECONDS - 1}s ${stillDown}, up after ${upAgain}, `
+    + `fastest while down ${fastestDown.toFixed(2)}, ${claimedDown} frames still claiming, ${sparks} sparks`);
+  // The bar falls: the surplus finish what they are doing and leave.
+  want = 1;
+  run(90);
+  const atOne = sRobos.cars().length;
+  check('ride share: the fleet follows the bar — down to one, the other robo-taxis leave',
+    atThree === 3 && atOne === 1, `${atThree} on at fleet 3, ${atOne} left at fleet 1`);
+  for (const c of sRobos.cars()) sTraffic.retireGuest?.(c);
   clearCityOccluders();
 }
 

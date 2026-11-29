@@ -2577,15 +2577,49 @@ upward motion reads at play zoom where a swing along the flank would not. **No "
 callout** any more ("confusing"): the rider running to the car, the door and the pie say it.
 `?riders=classic` brings the callout back and drops the pie.
 
-**And the robo-taxis are quicker, and ramp in** (game/robotaxi.js `RACE`): one after the first
-drop-off, a second after the fourth, a third after the eighth (`RACE.ramp`, untuned — all at once
-was "chaotic"), each at 0.78 of a car's cruise rather than
+**And the robo-taxis are quicker, and their number follows the ride-share bar** (below): one, two
+or three out, the first after your first drop-off and the rest spaced by `SHARE.gap`. Under
+`?share=classic` they ramp in by drop-offs instead — one after the first, a second after the fourth,
+a third after the eighth (`RACE.ramp`; all at once was "chaotic"). Each drives at 0.78 of a car's cruise rather than
 0.55, with an ordinary car's halt at an all-way stop rather than two seconds of it (`car.roboPace`,
 `car.roboDwell` in sim/traffic.js). The classic robot was slow enough that a claimed rider was a race
 the taxi nearly always won, which made the claim something to ignore. A claim is still chosen by
 road distance from the robot and never by anything the taxi does, and it holds until that rider
 leaves the board. Lose the race and the rider is gone — "Rider stolen!", the streak breaks, no
 strike.
+
+### Ride share
+
+**Arcade is a tug-of-war with the robo-taxis** (game/rideshare.js, Tyler, 2026-11-29: "almost like
+a proxy for how popular they are becoming"). Before it, a rider left on the kerb and a rider a robot
+took were both free, so ignoring the robots entirely was a strategy and Arcade had no ending but a
+wreck. Now a bar under the cash row, taxi yellow from the left and robot cyan from the right, holds
+one number, `share`, starting at 0.5 and shown from the first drop-off:
+
+- **Your drop-off pulls it your way** by `SHARE.you` (0.06) times that drop-off's whole multiplier,
+  so combos and moves are what win the city back — Tyler's Arcade rule that combos make a fare
+  valuable, with no price on anything.
+- **A robo-taxi's drop-off pushes it back** by `SHARE.robo` (0.12): two plain drop-offs of yours
+  undo one of theirs, one at 2x does it alone.
+- **Empty is "Replaced!"** The run ends there (`updateRideShare` in main.js, through `fares.crash`),
+  the camera pulling in on the robo-taxi whose drop-off did it. Cash is still the score.
+- **The fleet follows the bar** (`fleetFor`): three robo-taxis at 0.7 and up, two from 0.4, one
+  below, and the next one comes sooner the higher the bar (`spawnGapFor`, 20s down to 8s). A strong
+  player faces three and a struggling one faces one, so the bar settles where the player's skill
+  holds it. One too many finishes the ride it has, fades out where it is and leaves the road.
+- **Snatched! is not on the bar.** It stays a combo step, and pulls through the next drop-off.
+
+**Two ways to take one off the road** (Tyler, 2026-11-29), both out of moves the taxi already has:
+
+- **Big Air landing on one** crushes it like any car ([Crushin' It](#the-combo-meter)), and it stays off the
+  map for the bar's spawn gap rather than a fixed wait.
+- **Ramming one** — any bump — stands it down for `DOWN_SECONDS` (10) where the hit left it
+  (`disable` in game/robotaxi.js): lamps blinking orange (`PALETTE.roboDown`), a spark popping off
+  the roof every second or so, and its claim dropped so that rider's clock runs again. A rider
+  already aboard stays aboard and the ride carries on when it comes back up. The taxi's own stall
+  after a ram is the cost.
+
+Every number is a first guess, for tuning by playing. `?share=classic` is the race without any of it.
 
 **Win it and it is a combo.** Picking up a rider a robo-taxi had locked on to lands **Snatched!**, a
 half step on the [combo meter](#the-combo-meter) like an overtake (`COMBO_STEPS.snatch`, main.js on
