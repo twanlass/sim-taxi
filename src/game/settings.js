@@ -61,10 +61,22 @@ export const DEFAULT_SETTINGS = Object.freeze({
  *     (2.25x the pixels of 2); a screen below 3 is capped at its own ratio, and the governor
  *     (game/governor.js) steps down from either cap when frames slip.
  * `?dpr=` and `?fps=` on the URL still beat whichever is chosen.
+ *
+ * **Both run at 60 now (2026-11-28); the toggle is resolution alone.** Regular was 30 until a
+ * report of a hitch "consistently every few seconds" on an iPhone turned out to be the cap itself:
+ * a frame of 52-60 ms, then a short catch-up, about every 0.65 s. Measured on the phone (DEBUG app,
+ * dpr 2, governor off, fare-play bot, every run starting thermally nominal): 37-51 such frames a
+ * minute at 30, 1 at 60 (59.7 fps). It is not the limiter's timing: drawing on exactly every second
+ * rAF callback, and a target-time schedule with half a vsync of slack, both hitched as often, and
+ * the late frames are callbacks iOS did not deliver. A page that presents on every other refresh
+ * gets its display paced down and slips a beat. WebGPU cannot re-present the last frame without
+ * drawing it again, so no 30 fps scheme in the page avoids that. What 60 costs is the 33% the
+ * bench measured above, in heat and battery; the governor's resolution steps are what answer the
+ * heat. `?fps=30` still caps it.
  */
 export const QUALITIES = Object.freeze({
   ultra: Object.freeze({ label: 'Ultra', resolution: 3, frameRate: 60 }),
-  regular: Object.freeze({ label: 'Regular', resolution: 2, frameRate: 30 }),
+  regular: Object.freeze({ label: 'Regular', resolution: 2, frameRate: 60 }),
 });
 
 /** The resolution and frame rate a settings object asks for. */
