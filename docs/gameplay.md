@@ -4391,7 +4391,9 @@ at the moment the car stands at it and charges that share of $15, rounded up to 
 (`GAS_PRICE`, `gasPriceFor` in `game/fares.js`). A flat $15 would make the
 [burger](#the-burger-run) a joke — 2.25s of Loco for $10 beside 15s for $15 — and would charge as
 much to top up a sliver as to fill a dead tank. A full tank refuses the tap, the way the garage
-refuses an undamaged car. Otherwise nothing refuses it: a rider in the back rides along on a running
+refuses an undamaged car, and so does an empty till: unlike the burger, the pump pours only what the
+cash can pay for (`$5` buys a third of a tank), because a run opens on $0 and the burger's "pay what
+you have" rule made the first visit of every run a free tank. Otherwise nothing refuses it: a rider in the back rides along on a running
 clock, which is what the stop really costs.
 
 **It undercuts a delivery, and that is the open question.** A full tank is three fares' worth of
