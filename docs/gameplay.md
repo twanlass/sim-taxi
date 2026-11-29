@@ -2594,7 +2594,8 @@ strike.
 a proxy for how popular they are becoming"). Before it, a rider left on the kerb and a rider a robot
 took were both free, so ignoring the robots entirely was a strategy and Arcade had no ending but a
 wreck. Now a bar under the cash row, taxi yellow from the left and robot cyan from the right, holds
-one number, `share`, starting at 0.5 and shown from the first drop-off:
+one number, `share`, shown from the first drop-off and starting there at 0.5 (that drop-off does not
+pull, so the bar opens even):
 
 - **Your drop-off pulls it your way** by `SHARE.you` (0.06) times that drop-off's whole multiplier,
   so combos and moves are what win the city back — Tyler's Arcade rule that combos make a fare
@@ -2614,8 +2615,10 @@ one number, `share`, starting at 0.5 and shown from the first drop-off:
 - **Big Air landing on one** crushes it like any car ([Crushin' It](#the-combo-meter)), and it stays off the
   map for the bar's spawn gap rather than a fixed wait.
 - **Ramming one** — any bump — stands it down for `DOWN_SECONDS` (10) where the hit left it
-  (`disable` in game/robotaxi.js): lamps blinking orange (`PALETTE.roboDown`), a spark popping off
-  the roof every second or so, and its claim dropped so that rider's clock runs again. A rider
+  (`disable` in game/robotaxi.js): lamps and the whole belly band blinking orange
+  (`PALETTE.roboDown`), a shower of sparks as it goes down and a pop every half second after, the pod
+  lurched over onto one side on a spring (twitching at each spark), its route line gone, and its
+  claim dropped so that rider is free for the taxi or another robo-taxi, clock running again. A rider
   already aboard stays aboard and the ride carries on when it comes back up. The taxi's own stall
   after a ram is the cost.
 

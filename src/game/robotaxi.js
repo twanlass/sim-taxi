@@ -63,7 +63,16 @@ export const DOWN_SECONDS = 10;
 // The blink: on for half of each period. And the sparks: one burst every SPARK_EVERY seconds or so,
 // jittered so three of them down at once do not pop in step.
 const DOWN_BLINK = 0.5;
-const SPARK_EVERY = 1.1;
+const SPARK_EVERY = 0.45;
+// The lurch (Tyler, 2026-11-29: "a little bit of a lurch to a side ... so it really looks like it's
+// out of commission"): the pod rolls onto one side about its own long axis, on a spring so it
+// overshoots and settles, twitches at every spark, and springs back upright when it comes back up.
+const LURCH_ROLL = 0.16;
+const LURCH_TWITCH = 0.06;
+const LURCH_STIFF = 260;
+const LURCH_DAMP = 9;
+const LONG_AXIS = new THREE.Vector3(1, 0, 0);
+const lurchQuat = new THREE.Quaternion();
 
 /** The robo-taxi stays stopped at the drop-off while the rider gets out and clears the car. */
 const DROP_HOLD = 1.6;
@@ -148,6 +157,7 @@ export function createRoboTaxis({
     scene.add(pie.mesh);
     return {
       pie, door: { side: 0, angle: 0 },
+      lurch: 0, lurchV: 0, lurchSide: 1, twitch: 0, bandDown: false,
       k, rig, ring, car: null, phase: 'off', t: 0, target: null, arrived: false, fade: 0, fading: 0,
       wait: soon ? 1 + k * 3 : k * ENTER_GAP,
     };
@@ -159,6 +169,7 @@ export function createRoboTaxis({
   const skinFor = (robo) => (pos, quat, car) => {
     robo.rig.group.position.copy(pos);
     robo.rig.group.quaternion.copy(quat);
+    if (robo.lurch) robo.rig.group.quaternion.multiply(lurchQuat.setFromAxisAngle(LONG_AXIS, robo.lurch));
     // The balls roll by the ground covered since the last frame (BALL_R per radian), forward
     // being +x, which is a turn about -z (the ball is drawn ROBO_SCALE up, so its radius is too). Measured off the pose rather than v·dt so a shove rolls
     // them too, but capped so a re-placement does not spin them into a blur.
@@ -404,7 +415,10 @@ export function createRoboTaxis({
     robo.down = seconds;
     robo.target = null;
     robo.arrived = false;
-    robo.sparkIn = 0.2;
+    robo.sparkIn = SPARK_EVERY;
+    robo.lurchSide = rng.chance(0.5) ? 1 : -1;
+    robo.lurchV += robo.lurchSide * 2.5;
+    onSpark(car, robo, true);
     car.route = [];
     car.routeConsumed = false;
     car.roadblock = Infinity;
@@ -416,7 +430,8 @@ export function createRoboTaxis({
     robo.sparkIn -= dt;
     if (robo.sparkIn <= 0) {
       robo.sparkIn = SPARK_EVERY * (0.5 + rng.next());
-      onSpark(robo.car, robo);
+      robo.twitch = LURCH_TWITCH * (0.5 + rng.next());
+      onSpark(robo.car, robo, false);
     }
     if (robo.down > 0) return;
     robo.down = 0;
@@ -501,6 +516,17 @@ export function createRoboTaxis({
       }
       poseOccupied(robo);
 
+      // The lurch's spring: toward its side (plus the latest twitch) while down, upright otherwise.
+      robo.twitch *= Math.exp(-8 * dt);
+      const lean = robo.phase === 'down' ? robo.lurchSide * (LURCH_ROLL + robo.twitch) : 0;
+      robo.lurchV += (lean - robo.lurch) * LURCH_STIFF * dt;
+      robo.lurchV *= Math.exp(-LURCH_DAMP * dt);
+      robo.lurch += robo.lurchV * dt;
+      if (!robo.car || (lean === 0 && Math.abs(robo.lurch) < 1e-4 && Math.abs(robo.lurchV) < 1e-3)) {
+        robo.lurch = 0;
+        robo.lurchV = 0;
+      }
+
       // The lamps: a slow breathe while it hunts, steady once it has someone aboard, and blinking
       // orange while it is down.
       const hunting = robo.phase === 'hunt';
@@ -508,7 +534,14 @@ export function createRoboTaxis({
       if (robo.phase === 'down') {
         const on = (robo.t % (2 * DOWN_BLINK)) < DOWN_BLINK;
         robo.rig.glow.material.color.set(PALETTE.roboDown).multiplyScalar(on ? 1 : 0.12);
+        // The belly band too, the whole strip round the car (Tyler, 2026-11-29).
+        robo.rig.band.material.color.set(PALETTE.roboDown).multiplyScalar(on ? 1 : 0.25);
+        robo.bandDown = true;
       } else {
+        if (robo.bandDown) {
+          robo.rig.band.material.color.set(PALETTE.roboGlow);
+          robo.bandDown = false;
+        }
         robo.rig.glow.material.color.set(PALETTE.roboGlow).multiplyScalar(hunting ? breathe : 0.85);
       }
 

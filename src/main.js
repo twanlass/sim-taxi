@@ -2240,10 +2240,13 @@ const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   onDelivered: (robo) => {
     if (shareOn() && rideShare.roboDelivered() && robo.car) replacedBy = { x: robo.car.x, z: robo.car.z };
   },
-  // Down after a ram: a spark off the roof now and then, thrown any which way.
-  onSpark: (car) => {
+  // Down after a ram: a shower off the roof as it goes down, then a pop every half second or so,
+  // thrown any which way (two bursts back to back, so it reads as a short-out, not a single spit).
+  onSpark: (car, robo, big) => {
     const yaw = shareSparkRng.next() * Math.PI * 2;
-    sparks.burst(car.x, ROAD_Y + 1.3, car.z, yaw, 6, 3.5);
+    const count = big ? 18 : 9;
+    sparks.burst(car.x, ROAD_Y + 1.4, car.z, yaw, count, big ? 6 : 4.5);
+    sparks.burst(car.x, ROAD_Y + 1.1, car.z, yaw + Math.PI * (0.6 + 0.8 * shareSparkRng.next()), count, big ? 5 : 3.5);
   },
 });
 if (robotaxis) roboClaimOf = robotaxis.claimOf;
@@ -3770,7 +3773,8 @@ function updateRoboLines(dt) {
     const line = roboLines[k];
     if (!line) return;
     const car = robo.car;
-    const going = car && !fares.state.gameOver && car.route?.length
+    // Never while it is down after a ram (`disable`): no claim and nowhere to go.
+    const going = car && !fares.state.gameOver && car.route?.length && robo.phase !== 'down'
       && ((robo.phase === 'hunt' && robo.target) || robo.phase === 'ride');
     if (going) line.update(car, car.route, dt);
     else line.hide();
@@ -8681,7 +8685,9 @@ function tick() {
       // driveway finishes its visit and `resumeJob` hands it the drop-off on the way out.
     } else if (type === 'delivered') {
       // Your pull on the ride-share bar, by the drop-off's whole multiplier (combo and all).
-      if (shareOn()) rideShare.youDelivered((fare.runs ?? []).reduce((m, r) => m * (r.mult ?? 1), 1));
+      // Not the first drop-off: that is the one the bar appears on, and it starts there at 50/50
+      // (Tyler, 2026-11-29: after the first drop-off "render the bar and start it fresh").
+      if (shareOn() && fares.state.delivered > 1) rideShare.youDelivered((fare.runs ?? []).reduce((m, r) => m * (r.mult ?? 1), 1));
       if (!movesAfterRun) {
         newMoveDue = nextMove(fares.state.delivered);
         if (newMoveWanted()) newMoveIn = SHOW_DELAY;
@@ -10139,6 +10145,7 @@ window.__taxi = {
   /** The robo-taxis (game/robotaxi.js): `state`, `spawnAll()`, `cars()`. Null under `?robotaxi=classic`. */
   robotaxis,
   rideShare,
+  roboLines,
   pause,
   routeTo,
   findRoute,
