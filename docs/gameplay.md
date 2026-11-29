@@ -1634,8 +1634,10 @@ weave peaks at 0.52.
 units (`landscapeFit` in `main.js`), so the extra width is more city on each side and not a smaller
 one. It also pans and follows like a phone. Before this, the frustum's 104 units of height were
 squeezed into ~390 px and the whole map showed at under half size. The stick stays far left and the
-pedals far right without any change. The iOS shell still locks portrait ([ios.md](ios.md)), so this
-is the web build only for now. `?landscape=classic` turns it off.
+pedals far right without any change. The iOS app is landscape only (either way round,
+[ios.md](ios.md)): a stick under the left thumb and pedals under the right is a phone held like a
+controller. The web build can't lock orientation, so a phone held upright still plays in portrait.
+`?landscape=classic` turns the sideways framing off.
 
 "Steer with the stick" (`game/steertip.js`) stands on the stick until the player has pushed it
 twice ("Swipe to turn", over the taxi, under `?steer=swipe`). The map still pans with the stick;

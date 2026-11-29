@@ -197,15 +197,18 @@ final class GameViewController: UIViewController {
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .bottom }
 
-    /// Portrait only. The camera would fit the city to a landscape viewport, but the HUD, the pause
-    /// menu and the pedal row are laid out for a phone held upright, and turning it mid-run slid
-    /// them off where the thumbs are. Upside-down is left out too, as iOS does for Face ID phones.
-    /// Info.plist carries the same list; this is here so the answer does not depend on which one
-    /// UIKit consults.
+    /// Landscape only, either way round. Free driving puts a stick under the left thumb and the
+    /// pedals under the right, which is a phone held sideways like a game controller (Tyler,
+    /// 2026-11-29: "the default here should be landscape mode instead of vertical"). The web build
+    /// keeps the portrait phone's scale sideways (`landscapeFit` in main.js), so the extra width is
+    /// more city. It was portrait only before, when the pedal row was laid out for a phone held
+    /// upright; turning it mid-run is still not allowed, since a rotation mid-run slides the HUD out
+    /// from under the thumbs. Info.plist carries the same list; this is here so the answer does not
+    /// depend on which one UIKit consults.
     ///
     /// iPhone only (`TARGETED_DEVICE_FAMILY = 1`), so there is no iPad branch: on an iPad the app
     /// runs in iPhone compatibility mode, where the idiom reads `.phone` anyway.
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        .portrait
+        .landscape
     }
 }

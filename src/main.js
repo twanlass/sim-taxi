@@ -1902,7 +1902,8 @@ const aspect = () => viewport.width() / viewport.height();
 // phone's ~390px drew the whole city at under half the portrait scale — a map, not a street. Sideways,
 // the frame keeps the portrait phone's pixels per unit (844px for `2 * PLAY_ZOOM`), so the taxi and
 // the riders are the size they always were and the extra width is simply more city either side.
-// `?landscape=classic` draws it the old way. (The iOS shell still locks portrait — docs/ios.md.)
+// `?landscape=classic` draws it the old way. The iOS app is landscape only (docs/ios.md); the web
+// build can't lock orientation, so portrait still plays.
 const landscapeOn = new URLSearchParams(window.location.search).get('landscape') !== 'classic';
 const LANDSCAPE_MAX_H = 600;
 // A game controller (game/gamepad.js) — the PS4 pad on a TV. Built this early because it changes
