@@ -291,7 +291,8 @@ See [rendering.md](rendering.md) for all of these.
 | Param | Does |
 |---|---|
 | `?safe` / `=off` | All four budget flags at their cheapest (no MSAA, 1024 shadows, DPR 1, no AO). On by default on Android; `=off` restores the full budget |
-| `?msaa=off` | No multisampling |
+| `?msaa=off` | No antialiasing (MSAA on WebGL, the post pass on WebGPU) |
+| `?aa=classic` / `=smaa` / `=fxaa` | How WebGPU antialiases when antialiasing is on: FXAA after the frame by default, SMAA, or `classic` for the old 4x MSAA canvas ([game/gpuaa.js](../src/game/gpuaa.js)). WebGL is always MSAA |
 | `?shadows=off` / `=1024` | No sun shadows, or that map size (power of two, 256–4096) |
 | `?shadowsplit=classic` | One 2048² sun shadow map with PCFSoft, redrawn every frame with every caster, instead of the standing city in a 4096² map drawn once plus a per-frame map of what moves (WebGPU; [rendering.md](rendering.md#two-shadow-maps--gamesplitshadowjs)) |
 | `?shadowcull=classic` | Every shadow caster on the island is drawn into the shadow map every frame, instead of only the ones whose shadow can reach the view ([game/shadowcull.js](../src/game/shadowcull.js), [rendering.md](rendering.md#lighting)) |

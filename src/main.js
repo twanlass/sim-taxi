@@ -11,6 +11,7 @@ import { installNormalShader } from './util/normalshader.js';
 import { createGpuCapture } from './game/gpucapture.js';
 import { createGpuFrame, STRENGTH as GPU_AO_STRENGTH } from './game/gpuframe.js';
 import { createGpuCrt } from './game/gpucrt.js';
+import { createGpuAa } from './game/gpuaa.js';
 import { enableGlow } from './game/gpubloom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // First, before anything builds a material: it patches three's fog chunk for every program.
@@ -190,7 +191,7 @@ import { streetAt, routeDrives, STREET_TAP_MAX_DETOUR } from './game/streettap.j
 import { createPathDrag } from './game/pathdrag.js';
 import { getActiveShot, getSeed, getRunSeed, getCarCount, getDifficultyPin, getDifficultyMode,
   getSafeMode, safeModeSource, getPixelRatioCap,
-  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSquallRampClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
+  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSquallRampClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt, getAa } from './util/shot.js';
 import { createParcelSystem, TAP_MAX_DETOUR } from './game/parcels.js';
 import { createRobbery } from './game/robbery.js';
 import { createRadio, LOST_CALL, ROBBERY_CALL } from './game/radio.js';
@@ -337,6 +338,12 @@ const OPAQUE_CANVAS = new URLSearchParams(window.location.search).get('opaque') 
 if (!shot && !new URLSearchParams(window.location.search).has('msaa')) {
   budget.msaa = budget.msaa && settings.atLaunch().antialias;
 }
+// Under WebGPU the antialiasing is a pass after the frame rather than a multisampled canvas
+// (game/gpuaa.js), unless `?aa=classic`. `budget.msaa` is still "antialiasing wanted" up to here,
+// so the setting, `?msaa=off` and safe mode switch the pass off exactly as they did MSAA.
+const postAa = GPU && budget.msaa && getAa() !== 'classic' ? getAa() : null;
+if (postAa) budget.msaa = false;
+budget.aa = postAa ?? (budget.msaa ? 'msaa' : 'off');
 
 // WebGPU has its own occlusion (game/gpuframe.js); the WebGL pass and its prepass stay off.
 const gpuAo = GPU && budget.ao && !budget.msaa;
@@ -390,6 +397,7 @@ if (GPU) {
 const gpuCapture = GPU ? createGpuCapture(renderer, { samples: budget.msaa ? 4 : 0 }) : null;
 const gpuCrt = gpuCrtOn ? createGpuCrt(renderer, { still: Boolean(shot) }) : null;
 let gpuFrame = gpuAo ? createGpuFrame(renderer, { crt: gpuCrt }) : null;
+const gpuAa = postAa ? createGpuAa(renderer, { mode: postAa }) : null;
 // A validation error on the device does not throw: the frame is just black from then on. Before
 // the game is up the page reloads on WebGL (`fallBackToWebGL`), since a shader that failed to
 // compile leaves its material undrawn whatever happens next. After, the frame's target is the
@@ -578,12 +586,15 @@ function renderFrame(cam = camera) {
     // (or on the capture target, headless); without, straight to wherever it is going.
     if (gpuFrame) {
       gpuCapture?.begin();   // sizes the capture target; the frame takes the renderer from here
+      gpuAa?.begin();        // sizes the antialiasing target, which the frame ends in
       gpuFrame.begin();
       renderPath.render(scene, cam, { rain, rainLightsOn, diag });
       // Drops on the glass: while it is wet the frame ends in the lens's own target and the lens
       // puts it on the destination (`lensSource` in game/rain.js). Only on this path; without the
-      // frame target (MSAA, or after a WebGPU error) the glass stays dry.
-      const destination = gpuCapture?.target ?? null;
+      // frame target (`?aa=classic`, or after a WebGPU error) the glass stays dry. The
+      // antialiasing goes last, over the finished picture, drops and all (game/gpuaa.js).
+      const output = gpuCapture?.target ?? null;
+      const destination = gpuAa?.target ?? output;
       const wetGlass = rain.lensSource();
       gpuFrame.end(cam, wetGlass ?? destination, { screen: !wetGlass });
       if (wetGlass) {
@@ -591,10 +602,14 @@ function renderFrame(cam = camera) {
         rain.renderLens({ from: wetGlass });
         renderer.setRenderTarget(null);
       }
+      gpuAa?.end(output);
       return;
     }
     gpuCapture?.begin();
+    // Post-process AA: the city into the pass's own target, then one triangle onto the canvas.
+    gpuAa?.begin();
     renderPath.render(scene, cam, { rain, rainLightsOn, diag });
+    gpuAa?.end(gpuCapture?.target ?? null);
     gpuCapture?.end();
   } finally {
     shadowCull.restore();
@@ -9412,6 +9427,23 @@ window.__taxi = {
   unported,
   renderer: GPU ? 'webgpu' : 'webgl',
   gpuCapture: (options) => gpuCapture?.capture(options),
+  /**
+   * What a frame costs to draw, GPU included: `frames` renders back to back, then the wall time
+   * until the device says the queue is done, in ms a frame. WebGPU only (null on WebGL). On a real
+   * GPU this is the number to compare between `?aa=` loads; under SwiftShader use gpucost.mjs.
+   */
+  async gpuFrameMs(frames = 60) {
+    const device = GPU ? renderer.backend.device : null;
+    if (!device) return null;
+    renderFrame();
+    await device.queue.onSubmittedWorkDone();
+    const t0 = performance.now();
+    for (let i = 0; i < frames; i++) renderFrame();
+    await device.queue.onSubmittedWorkDone();
+    return (performance.now() - t0) / frames;
+  },
+  /** How the frame is antialiased: 'fxaa', 'smaa', 'msaa' or 'off'. */
+  aa: budget.aa,
   /** The road paint brush's settings (game/roadpaint.js): size, strength, channel, erase, on. */
   roadBrush: roadBrushState,
   /** Move one lever of the street texture (ROAD_TEX in util/geo.js), as the panel does. */

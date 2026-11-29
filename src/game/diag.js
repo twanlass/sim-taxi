@@ -139,7 +139,7 @@ export function createDiagnostics(renderer, { enabled = false, flags = {} } = {}
   const header = [
     `${vendor}`,
     `${gpu}`,
-    webgpu ? `webgpu · aa ${renderer.samples > 1 ? `yes (${renderer.samples}x)` : 'off'}` : `webgl${renderer.capabilities.isWebGL2 ? '2' : '1'}`
+    webgpu ? `webgpu · aa ${renderer.samples > 1 ? `msaa (${renderer.samples}x)` : flags.aa === 'fxaa' || flags.aa === 'smaa' ? flags.aa : 'off'}` : `webgl${renderer.capabilities.isWebGL2 ? '2' : '1'}`
       + ` · aa ${buffers.antialias ? 'yes' : 'NO'} (${buffers.samples}x)`
       + ` · stencil ${buffers.stencil ? 'yes' : 'NO'} (${buffers.stencilBits}b)`,
     webgpu ? '' : `depth ${buffers.depthBits}b · maxtex ${buffers.maxTexture}`

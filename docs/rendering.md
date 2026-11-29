@@ -1399,7 +1399,7 @@ Measured against WebGL with AO, bloom, CRT and painterly off, at the parked 16:2
   texture and a second attachment holding each pixel's share of fill light; one triangle runs
   ssao.js's depth Laplacian on that depth and takes that share of the pixel down. No depth prepass,
   no per-mesh depth materials. Strength 0.45 against WebGL's 0.6 lands on the same measured
-  darkening. Off under MSAA for now (so a `?shot` needs `&msaa=off` to show it) and with `?ao=off`.
+  darkening. Off under MSAA (`?aa=classic`) and with `?ao=off`; under FXAA the antialiasing pass runs after it.
   A device error after the game is up drops the path and logs why (`gpuNote`); one before it falls
   back to WebGL (above).
 - **The bloom is a third attachment on that target, not a second draw of the lamps**
@@ -2490,7 +2490,11 @@ with 16.6% of frames late** on an unchanged scene. The phone had throttled. What
   so its rows stay one setting each. Its moves show up in `?diag`. Why the floor is 2:
   [rendering-history.md](rendering-history.md#heat--gamegovernorjs-and-the-paused-still).
 - **Antialiasing is a Settings switch** (`antialias`, game/settings.js), off by default since
-  2026-10-26 (Tyler; it had been on). A player with a saved settings object keeps theirs. Off drops
+  2026-10-26 (Tyler; it had been on). A player with a saved settings object keeps theirs. On
+  WebGPU the switch turns on **FXAA**, one full-screen pass over a single-sample target
+  (`game/gpuaa.js`, which has the bandwidth argument: three attaches the canvas's 4x buffer with
+  `storeOp: 'store'`, so every pass writes all four samples out); `?aa=smaa` for SMAA and
+  `?aa=classic` for the old MSAA. WebGL stays on MSAA. Off drops
   MSAA, which `tools/gpucost.mjs` put at 23% of a headless frame at 2x; at Ultra's 3x the stair
   steps it leaves on thin diagonals are hard to see at phone size. MSAA is a context attribute, so
   the switch applies at the next launch and its row says "(next launch)" until then. `?msaa=` beats

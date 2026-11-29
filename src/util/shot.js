@@ -734,6 +734,17 @@ export function getMsaa(fallback = !getSafeMode()) {
 }
 
 /**
+ * How the WebGPU frame is antialiased, via `?aa=`: `'fxaa'` (the default), `'smaa'`, or
+ * `'classic'` for the old 4x MSAA. Post-process AA replaced MSAA as the default (game/gpuaa.js
+ * says why). WebGL keeps MSAA whatever this says. Whether there is antialiasing *at all* is still
+ * `getMsaa` above — the Antialiasing setting, `?msaa=off` and safe mode switch either kind off.
+ */
+export function getAa(fallback = 'fxaa') {
+  const raw = new URLSearchParams(window.location.search).get('aa');
+  return raw === 'classic' || raw === 'msaa' ? 'classic' : raw === 'smaa' ? 'smaa' : raw === 'fxaa' ? 'fxaa' : fallback;
+}
+
+/**
  * The sun's shadow map, in texels a side, via `?shadows=off` or `?shadows=<size>`. Returns 0 for
  * "no shadows", which `createScene` reads as "don't ask for the depth pass at all".
  *
