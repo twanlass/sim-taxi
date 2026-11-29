@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { bakeColor, setFinish, propMaterial, FINISH } from '../util/geo.js';
 import { color } from '../palette.js';
 import { KERB_H } from './ground.js';
+import { SIDEWALK_EXTRA } from './grid.js';
 import { lippedCap, glaze } from './buildings.js';
 
 // The city's one bank: a low, wide stone building with a colonnade under a pediment and a
@@ -175,8 +176,12 @@ export function bankSite(b, lot, bounds) {
     depth,
     b,
     // The whole block, kerb to kerb. The bank all but fills it, and whatever else stands on it is
-    // still a building, so this is what a figure on foot has to go round (game/bankjob.js).
-    block: { x0: bounds.x0, z0: bounds.z0, x1: bounds.x1, z1: bounds.z1 },
+    // still a building, so this is what a figure on foot has to go round (game/bankjob.js). `bounds`
+    // are the bounds the lots were carved from, which stop `SIDEWALK_EXTRA` short of the kerb.
+    block: {
+      x0: bounds.x0 - SIDEWALK_EXTRA, z0: bounds.z0 - SIDEWALK_EXTRA,
+      x1: bounds.x1 + SIDEWALK_EXTRA, z1: bounds.z1 + SIDEWALK_EXTRA,
+    },
     front: { x: frontX, z: frontZ },
     door: {
       x: frontX + (axis === 'x' ? out : 0),

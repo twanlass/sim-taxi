@@ -6451,7 +6451,12 @@ export function createTraffic(
       const stickLane = taxi.stickLane;
       // The stick only needs a lane to borrow: the pass is free to end in a corner, taken from the
       // oncoming lane (game/steer.js), so a T ahead does not refuse it the way it refuses the combo.
-      const stickRoom = Boolean(net.laneByGrid(opposite(roadD), roadI, roadJ));
+      // The lane borrowed is this street's own oncoming one, the lane *leaving* the junction ahead
+      // the other way. It asked `laneByGrid`, the lane arriving at that junction the other way, which
+      // is the street on the far side of it: every street running into a T, or up to the river where
+      // no bridge carries on, refused the stick out. tools/steer.mjs met it when the 22.5 pitch
+      // sent its loop of lefts round a block with two such sides (6 of 11 lefts taken).
+      const stickRoom = Boolean(net.laneOutByGrid(opposite(roadD), roadI, roadJ));
       taxi.canPass = stickLane !== undefined
         ? gap !== undefined && ((stickLane === 'out' && stickRoom) || taxi.passGrace === true)
         : (locoHeld || taxi.passPending === true) && gap !== undefined
