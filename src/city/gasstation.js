@@ -5,13 +5,25 @@ import { color, jitterColor } from '../palette.js';
 import { glaze, glassMeshes } from './buildings.js';
 import { openSignParts } from './vetclinic.js';
 import { bubbleWordGeometry } from './donutshop.js';
-import { LOT_Y, box, roadsideCorner, span } from './roadside.js';
+import { GAS_MODE, LOT_Y, box, roadsideCorner, span } from './roadside.js';
+import { chainCurves } from './burgerjoint.js';
+import { arcCurve, lineCurve } from './curves.js';
+import { DIR, LANE_TO_KERB, isSegmentClosed, junctionReach, lineZ } from './grid.js';
 
 // The gas station: a convenience store on the block's −X half, a canopy over one pump island on
 // its +X half (resting on the store's parapet at its inner end), a pylon sign, and the inflatable tube man on the corner (game/tubeman.js). Tyler
 // asked for it beside the car wash to compare the two (2026-10-17): "a simple convenience store on
-// half and two pumps on the other half". `?roadside=gas` picks it (city/roadside.js). Scenery only:
-// no car pulls in to fill up.
+// half and two pumps on the other half". Every city builds it now (`GAS_MODE` in city/roadside.js).
+//
+// **The taxi drives through it** (2026-11-29, Tyler: "a tappable structure that you can drive
+// through"). The lane is the burger joint's, number for number and for the same measured reasons
+// (`burgerSite` in city/burgerjoint.js): in off the +Z road's −X lane with a right turn, down −Z
+// under the canopy, out through the +X kerb and right onto that road's +Z lane — which leaves the
+// whole depth of the block before the next hold line, where turning out onto the −Z road would
+// land a car past its own stop line. The pump island used to stand between that lane and the +X
+// kerb, where the exit turn runs straight through it, so it moved to the lane's −X side and toward
+// the canopy's front: a car stood level with the pump is still straight, short of the exit turn.
+// `?gas=classic` is the old island and no lane.
 //
 // **Which way it faces is settled by the camera.** Only +X and +Z faces are ever seen, so the store
 // stands against the −X−Z corner with its windows on +Z, and the canopy sits toward +X, level
@@ -46,13 +58,38 @@ const ISLAND_SPREAD = 1.5;       // each island off the canopy's middle, along X
 const ISLAND = { w: 0.7, l: 3.4, h: 0.15 };
 const PUMP = { w: 0.55, l: 0.9, h: 1.5 };
 
+// --- The pump lane (see the note at the top) -------------------------------------------
+/** The lane's centre, in from the +X kerb — the burger joint's `LANE_INSET`. */
+const LANE_INSET = 3.0;
+/** All three quarter turns, tangent to a lane two units off its kerb — the joint's `TURN_R`. */
+const TURN_R = LANE_TO_KERB;
+/** Where the lane turns out, up from the −Z kerb — the joint's `EXIT_LIFT` and its reasoning. */
+const EXIT_LIFT = TURN_R + 1.2 + 0.2;
+/**
+ * The pump island off the lane's centre, toward −X: half the drawn taxi (1.7 × TAXI_SCALE 1.18,
+ * so 1.0), 0.2 of daylight, and half the island.
+ */
+const PUMP_OFF = 1.0 + 0.2 + ISLAND.w / 2;
+/**
+ * The island's street end, in from the canopy's +Z edge. Slid this far forward so the pump is level
+ * with a car that is still on the straight: the exit turn starts `EXIT_LIFT` up from the −Z kerb,
+ * which on a 5.4-deep canopy is 0.8 short of the old centred island.
+ */
+const ISLAND_FRONT = 0.3;
+
 const SIGN_IN = 1.0;
 const SIGN_H = 5.4;              // to the panel's middle
 
 /** Every number about a gas station, derived from its block. */
-export function gasStationSite(block) {
+export function gasStationSite(block, mode = GAS_MODE) {
   const { x0, x1, z0, z1, cx } = block.bounds;
-  const store = { x0: x0 + STORE_IN, x1: cx - STORE_GAP, z0: z0 + STORE_IN, z1: z0 + STORE_IN + STORE_D };
+  const pump = mode !== 'classic';
+  const laneX = x1 - LANE_INSET;
+  const pumpX = laneX - PUMP_OFF;
+  // On the narrowest block the island lands within reach of the store's side wall, so the store
+  // gives way rather than the lane: 0.6 between its wall and the island's edge.
+  const storeX1 = pump ? Math.min(cx - STORE_GAP, pumpX - ISLAND.w / 2 - 0.6) : cx - STORE_GAP;
+  const store = { x0: x0 + STORE_IN, x1: storeX1, z0: z0 + STORE_IN, z1: z0 + STORE_IN + STORE_D };
   // The canopy reaches back over the gap to rest on the store's +X parapet band (asked for
   // 2026-11-28: "attach the roof to the shop for support"), in place of the inner island's columns.
   // Its underside (CAN_H) is the parapet's top, so it sits on the band's 0.3-wide top.
@@ -61,17 +98,76 @@ export function gasStationSite(block) {
   // measured from where the canopy used to start, plus ISLAND_SPREAD.
   const bayX = (cx + CAN_GAP + canopy.x1) / 2;
   const canopyZ = (canopy.z0 + canopy.z1) / 2;
+  const island = pump
+    ? { x: pumpX, z: canopy.z1 - ISLAND_FRONT - ISLAND.l / 2 }
+    : { x: bayX + ISLAND_SPREAD, z: canopyZ };
   return {
+    ...(pump ? pumpLane(block, laneX, island.z) : { path: null }),
     bi: block.bi,
     bj: block.bj,
     bounds: block.bounds,
     store,
     canopy,
     // One island: the inner pump and its columns came out with the canopy resting on the store.
-    islands: [{ x: bayX + ISLAND_SPREAD, z: canopyZ }],
+    islands: [island],
     tubeMan: roadsideCorner(block),
     sign: { x: x0 + SIGN_IN, z: z1 - SIGN_IN },
     focus: { x: (x0 + x1) / 2, z: (z0 + z1) / 2 },
+  };
+}
+
+/**
+ * The lane through the forecourt, in the shape `createDriveThru` (game/drivethru.js) drives: one
+ * chained path from the road to the road, the arc lengths of the two kerbs and the stop, the lane
+ * it is reached by and the one it hands back to. `path: null` when either road is closed — a park
+ * district can close one, and `chooseRoadsideBlock` only prefers blocks where both are open.
+ */
+function pumpLane(block, laneX, islandZ) {
+  const { z0, x1, z1 } = block.bounds;
+  if (isSegmentClosed(block.bi + 1, block.bj + 1, DIR.NX) || isSegmentClosed(block.bi + 1, block.bj, DIR.PZ)) {
+    return { path: null };
+  }
+  const turnZ = z0 + EXIT_LIFT;
+  const exitZ = turnZ - TURN_R;
+  const kerbZ = z1;
+  const kerbX = x1;
+  // Each arc's centre one radius to the car's right: three right turns (see `burgerSite`).
+  const entryArc = arcCurve({ x: laneX + TURN_R, z: kerbZ }, TURN_R, Math.PI / 2, Math.PI / 2);
+  const run = lineCurve({ x: laneX, z: kerbZ }, { x: laneX, z: turnZ });
+  const outArc = arcCurve({ x: laneX + TURN_R, z: turnZ }, TURN_R, Math.PI, Math.PI / 2);
+  const cross = lineCurve({ x: laneX + TURN_R, z: exitZ }, { x: kerbX, z: exitZ });
+  const mergeArc = arcCurve({ x: kerbX, z: exitZ + TURN_R }, TURN_R, -Math.PI / 2, Math.PI / 2);
+  const path = chainCurves([entryArc, run, outArc, cross, mergeArc]);
+  const enterS = entryArc.length;
+  const exitS = enterS + run.length + outArc.length + cross.length;
+  // The stop: the car's middle level with the pump. Clamped short of the exit turn so a car at it
+  // is straight on the narrowest block too.
+  const pumpZ = Math.max(islandZ, turnZ + 0.6);
+  const pumpS = enterS + (kerbZ - pumpZ);
+  return {
+    laneX,
+    turnR: TURN_R,
+    turnZ,
+    exitZ,
+    kerbX,
+    kerbZ,
+    path,
+    enterS,
+    exitS,
+    pumpZ,
+    pumpS,
+    /** One stop, at the pump — game/drivethru.js takes a list. */
+    stops: [pumpS],
+    holdS: exitS,
+    entry: entryArc.at(0),
+    approach: { d: DIR.NX, i: block.bi, j: block.bj + 1 },
+    merge: {
+      point: mergeArc.at(mergeArc.length),
+      d: DIR.PZ,
+      i: block.bi + 1,
+      j: block.bj + 1,
+      back: (lineZ(block.bj + 1) - junctionReach(DIR.PZ, block.bi + 1, block.bj + 1)) - turnZ,
+    },
   };
 }
 
@@ -81,8 +177,8 @@ export const LANDMARK = {
   id: 'gas', label: 'Gas station', create: createGasStation, glow: (g) => [[g.glow, 'window'], [g.neon, 'window']],
 };
 
-export function createGasStation(block, rng) {
-  const site = gasStationSite(block);
+export function createGasStation(block, rng, mode = GAS_MODE) {
+  const site = gasStationSite(block, mode);
   const { store: s, canopy: c } = site;
   const { x0, x1, z0, z1 } = block.bounds;
   const base = LOT_Y;
