@@ -473,14 +473,12 @@ const shadowCull = createShadowCull(scene, sun);
 // The road paint's Road only and the inspect freeze take the HUD and the effects off — game/cleanview.js.
 const cleanView = createCleanView(scene);
 if (new URLSearchParams(location.search).get('shadowcull') === 'classic') shadowCull.setEnabled(false);
-// Two shadow maps (WebGPU, `?shadowsplit=split` only): the standing city drawn once at twice the
-// resolution, and only what moves drawn every frame (game/splitshadow.js). Off by default since
-// 2026-11-28: on Tyler's iPhone it hitched every second or so and the one 2048² map (the default
-// again) did not, though headless the static map was drawn 4 times at boot and never again, so the
-// cost is in the split's steady state on the phone and not yet pinned down. See docs/rendering.md. `busy` is the classic entrance wave, which grows static geometry in
+// Two shadow maps (WebGPU): the standing city drawn once at twice the resolution, and only what moves
+// drawn every frame (game/splitshadow.js). `?shadowsplit=classic` is the one 2048² map that redrew
+// the whole island every frame. `busy` is the classic entrance wave, which grows static geometry in
 // its vertex shader — declared further down, so read through a function.
 const splitShadow = GPU && sun.castShadow
-  && new URLSearchParams(location.search).get('shadowsplit') === 'split'
+  && new URLSearchParams(location.search).get('shadowsplit') !== 'classic'
   ? createSplitShadow(sun, {
     staticSize: Math.min(4096, budget.shadowMapSize * 2),
     dynamicSize: budget.shadowMapSize,
@@ -9395,7 +9393,7 @@ window.__taxi = {
   // The shadow-pass cull — `stats()` says how many casters the last frame skipped (game/shadowcull.js).
   shadowCull,
   // The two shadow maps — `stats()` counts the static casters and the static map's redraws
-  // (game/splitshadow.js). Null unless `?shadowsplit=split`, and always on WebGL.
+  // (game/splitshadow.js). Null under `?shadowsplit=classic` and on WebGL.
   splitShadow,
   traffic,
   // The CRT screen's `{ state, set, preset }` — see game/crt.js.

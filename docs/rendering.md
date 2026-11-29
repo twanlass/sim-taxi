@@ -864,16 +864,6 @@ Two bounds worth knowing:
 
 ### Two shadow maps — `game/splitshadow.js`
 
-**Off by default, behind `?shadowsplit=split`.** The default is one 2048² map, redrawn every frame
-with every caster and filtered by PCFSoft ([history](rendering-history.md#one-shadow-map-redrawn-every-frame)).
-The split shipped as the default on 2026-11-27 and was turned back off the next day: on Tyler's
-iPhone (WebGPU) it hitched every second or so from the first seconds of a run, and
-`?shadowsplit=classic` alone was smooth while turning the road wear off alone was not. Headless,
-the static map is drawn 4 times at boot and never again and no shader builds mid-run, and a tdub
-capture showed the hitch frames as GPU-late (no links, no uploads, normal JS). So the cost is in
-the split's steady state on the phone, not its redraws. First suspect: the 4096² depth map (64 MB),
-which the receivers sample every frame. What follows describes the split as it works when asked for.
-
 The sun does not move during a run (`daylight.setCycling(false)` in `main.js`; only the ⚙️ panel's
 cycle box moves it), so the city's shadows come out the same on every frame. The sun's shadow is
 therefore two maps, combined with a `min` in a custom `shadowNode` on the sun:
@@ -909,7 +899,8 @@ phone at play zoom sees about 190 units of ground down the view, most of the isl
 map would have landed within a few percent of the island-wide texel and added a frustum that moves
 every frame.
 
-WebGL (`?renderer=classic`) always uses the single map. History: [the single map](rendering-history.md#one-shadow-map-redrawn-every-frame).
+WebGL (`?renderer=classic`) keeps the single map. `?shadowsplit=classic` puts it back under WebGPU
+too. History: [the single map](rendering-history.md#one-shadow-map-redrawn-every-frame).
 
 ### Thin casters — `sinkShadowCaster` in `game/scene.js`
 
