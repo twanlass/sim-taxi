@@ -1077,6 +1077,11 @@ export const PALETTE = {
   garbageMetal: '#AEB4BC',
   // The exhaust stack on the cab roof: a cool blue-grey steel, flat-shaded.
   garbageStack: '#929FB5',
+  // The diesel puff out of that stack (game/garbage.js), through the Lambert dust pool. Sooty and a
+  // touch warm. Unlike `wreckSmoke` it does not have to beat the tarmac: it leaves a mouth three
+  // units up, so it is seen against the truck's own green body, a roof or the road, and on every one
+  // of those it reads as a dark puff, which is the whole point of a diesel.
+  dieselSmoke: '#4E4A46',
   // The car wash (city/carwash.js): a white shed with a bright blue fascia and soap bubbles on it,
   // a pale concrete lot so it reads as a different paved thing from the road, and brushes in the
   // two colours every wash in the world uses.
