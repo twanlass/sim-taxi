@@ -1103,7 +1103,7 @@ export const PALETTE = {
   gasStripe: '#F5C531',
   gasWhite: '#F1F0EA',
   gasStoreWall: '#D8C7A6',
-  gasTrim: '#7B818A',
+  gasTrim: '#637692',
   gasLot: '#636363',
   gasIsland: '#C9C6BE',
   gasPumpScreen: '#22262C',

@@ -3,6 +3,7 @@ import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeom
 import { bakeColor, hash01, propMaterial, stampEntry, unlitMaterial } from '../util/geo.js';
 import { color, jitterColor } from '../palette.js';
 import { bubbleWordGeometry } from './donutshop.js';
+import { SIGN_SPIN } from './burgerjoint.js';
 import { GLASS_MIRROR, glaze, lippedCap } from './buildings.js';
 import { LOT_Y, PAINT_Y, box, roadsideCorner, span } from './roadside.js';
 
@@ -238,56 +239,13 @@ export function createCarWash(block, rng) {
     }
   }
 
-  // Vacuum bays along the +Z kerb: two posts with a hose arched over to a canister, and the bay
-  // lines between them.
+  // Vacuum bays along the +Z kerb: just the bay lines now; the two vacuum canisters (drum, dome and
+  // hose) were taken off on the workshop bench, 2026-11-28.
   const vz = z1 - VAC_BACK;
-  // The canisters' round parts go in a mesh of their own under a smooth material (below): the shell's
-  // flat shading facets a drum into slabs, and a smooth one would soften the boxes' edges.
+  // The sign's round parts (and, until the workshop bench took it off on 2026-11-28, a trash can)
+  // go in a mesh of their own under a smooth material (below): the shell's flat shading facets a
+  // drum into slabs, and a smooth one would soften the boxes' edges.
   const roundParts = [];
-  for (const vx of [x0 + 3.4, x0 + 6.0]) {
-    // A canister, not a post (the workshop bench, 2026-11-28): a round red drum on a plinth, a dark
-    // band and lid, a dome on top, an intake stub on the +X side and the hose looped out of it to
-    // a nozzle hanging at its end. Every piece is wider than what it stands on, so no two faces
-    // share a plane.
-    const red = color('carWashVacuum'); // silver now; the name is from when the drum was red
-    const dark = color('carWashTrim');
-    const cyl = (r0, r1, h, y, c) => {
-      const g = new THREE.CylinderGeometry(r0, r1, h, 28);
-      g.translate(vx, y + h / 2, vz);
-      return bakeColor(g, c);
-    };
-    parts.push(box(0.8, 0.15, 0.8, vx, base, vz, dark));
-    roundParts.push(cyl(0.34, 0.36, 1.6, base + 0.15, red));
-    roundParts.push(cyl(0.385, 0.385, 0.14, base + 0.85, dark));
-    roundParts.push(cyl(0.4, 0.4, 0.12, base + 1.75, dark));
-    const dome = new THREE.SphereGeometry(0.32, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2);
-    dome.translate(vx, base + 1.87, vz);
-    roundParts.push(bakeColor(dome, red));
-    // The hose leaves the side of the dome, arcs out and hangs nearly straight down on the +X side
-    // with a slight wave, to a nozzle clip on the lot (the workshop bench, 2026-11-28; it was a
-    // flat coil off an intake stub). A tube along a spline, in the smooth mesh.
-    const hosePath = new THREE.CatmullRomCurve3([
-      [0.25, 2.0], [0.48, 2.08], [0.6, 1.85], [0.52, 1.35], [0.6, 0.85], [0.52, 0.4], [0.55, 0.12],
-    ].map(([dx, dy]) => new THREE.Vector3(vx + dx, base + dy, vz)));
-    const hose = new THREE.TubeGeometry(hosePath, 28, 0.05, 8, false);
-    roundParts.push(bakeColor(hose, color('carWashRail')));
-    parts.push(box(0.18, 0.1, 0.18, vx + 0.55, base, vz, dark));
-  }
-  // A trash can by the corner, a step in from the tube man (roadsideCorner is 1.1 in from both
-  // edges): a tapered drum, a blue band and a silver lid with a knob, in the smooth mesh.
-  {
-    const tx = x1 - 2.4;
-    const tz = z1 - 1.1;
-    const drum = (r0, r1, h, y, c) => {
-      const g = new THREE.CylinderGeometry(r0, r1, h, 28);
-      g.translate(tx, y + h / 2, tz);
-      return bakeColor(g, c);
-    };
-    roundParts.push(drum(0.34, 0.28, 0.95, base, color('carWashTrim')));
-    roundParts.push(drum(0.345, 0.335, 0.14, base + 0.5, blue));
-    roundParts.push(drum(0.38, 0.38, 0.08, base + 0.95, color('carWashVacuum')));
-    roundParts.push(drum(0.07, 0.07, 0.1, base + 1.03, color('carWashVacuum')));
-  }
   for (const lx of [x0 + 2.1, x0 + 4.7, x0 + 7.3]) {
     parts.push(span(lx - 0.07, lx + 0.07, LOT_Y, PAINT_Y, vz - 1.9, z1 - LOT_INSET - 0.3, color('carWashBayLine')));
   }
@@ -302,11 +260,10 @@ export function createCarWash(block, rng) {
   // y up from the pole's top), turned 45° so it faces the camera, then baked in world coordinates so
   // the entrance wave's anchor still means something.
   const poleTop = base + SIGN_H - 0.9;
-  const put = (g, c) => {
-    g.rotateY(Math.PI / 4);
-    g.translate(sx, poleTop, sz);
-    return bakeColor(g, color(c));
-  };
+  // Left in the local frame: the sign is its own mesh, sitting at the pole's top and turning about
+  // its y axis (asked for 2026-11-28: "slowly rotate 360"). Baking it in world coordinates, as it
+  // was, would make it swing round the world origin.
+  const put = (g, c) => bakeColor(g, color(c));
   const BAN_W = 3.5;
   const BAN_H = 1.7;
   const BAN_Y = 0.8;
@@ -331,8 +288,6 @@ export function createCarWash(block, rng) {
     const text = bubbleWordGeometry('CAR WASH', color('carWashSignText'));
     text.scale(0.95, 0.95, 0.95);
     text.translate(0, BAN_Y - 0.02, 0.26);
-    text.rotateY(Math.PI / 4);
-    text.translate(sx, poleTop, sz);
     roundParts.push(text);
   }
   {
@@ -380,7 +335,8 @@ export function createCarWash(block, rng) {
   const rand = hash01(anchorX, anchorZ);
   const stampAll = (geo) => stampEntry(geo, anchorX, anchorZ, rand);
   parts.forEach(stampAll);
-  roundParts.forEach(stampAll);
+  // The sign is not stamped: its world anchor means nothing in a turning object's frame, so it
+  // grows through `entryObjects` on the CPU instead (CLAUDE.md, the entrance wave).
   panes.forEach(stampAll);
   // `bakeColor` hands every face its own normal, so `smooth: true` alone still facets a drum: the
   // material lights from the geometry's normals and these were flat. Re-derive them across any edge
@@ -391,7 +347,10 @@ export function createCarWash(block, rng) {
   const round = new THREE.Mesh(roundGeo, propMaterial({ smooth: true }));
   round.castShadow = true;
   round.receiveShadow = true;
-  round.name = 'car-wash-canisters';
+  round.name = 'car-wash-sign';
+  // Turned 45° to face the camera to start with, which is also where a frozen shot-mode frame lands.
+  round.position.set(sx, poleTop, sz);
+  round.rotation.y = Math.PI / 4;
   const paneGeo = mergeGeometries(panes, false);
   panes.forEach((p) => p.dispose());
   // Translucent, so `ao: false`: a see-through surface can receive occlusion it never casts
@@ -482,6 +441,7 @@ export function createCarWash(block, rng) {
   function update(dt) {
     clock += dt;
     for (const s of spinners) s.mesh.rotation[s.axis] += s.rate * dt;
+    round.rotation.y += SIGN_SPIN * dt;
     curtain.rotation.z = 0.22 * Math.sin(clock * 2.1);
   }
   update(0);
@@ -494,9 +454,9 @@ export function createCarWash(block, rng) {
     glow,
     update,
     /** The stamped meshes, for the entrance wave, the AO prepass and the sightline field. */
-    meshes: [shell, round, glow, glass],
-    /** The brushes and the curtain turn, so the wave grows them on the CPU. */
-    entryObjects: [...spinners.map((s) => s.mesh), curtain].map((object) => ({ object, ...entry })),
+    meshes: [shell, glow, glass],
+    /** The brushes, the curtain and the sign turn, so the wave grows them on the CPU. */
+    entryObjects: [...spinners.map((s) => s.mesh), curtain, round].map((object) => ({ object, ...entry })),
     entry,
     entrySite: { x: anchorX, z: anchorZ, r: Math.max(x1 - x0, z1 - z0) / 2, rand },
   };

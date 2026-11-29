@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, propMaterial } from '../util/geo.js';
 import { PALETTE } from '../palette.js';
-import { blockBounds } from '../city/grid.js';
+import { blockBounds, HALF_ROAD } from '../city/grid.js';
 import { KERB_H } from '../city/ground.js';
 import { createTaxiMesh } from '../geometry/taxi.js';
 import { createTaxiHeadlights, switchedLights } from '../game/citylights.js';
@@ -114,6 +114,13 @@ function plinth(block) {
 function landmark(block, built) {
   const group = new THREE.Group();
   group.add(plinth(block), built);
+  // A taxi in the street beside the block, for scale: a landmark on its own has nothing to read its
+  // size against. It stands on the road (y = 0, below the kerb) in the +x lane, on the camera's side.
+  const { x1, cz } = block.bounds;
+  const { group: taxi } = createTaxiMesh();
+  taxi.rotation.y = -Math.PI / 2; // the taxi's nose is +x; this turns it to drive down +z
+  taxi.position.set(x1 + HALF_ROAD, 0, cz);
+  group.add(taxi);
   return group;
 }
 

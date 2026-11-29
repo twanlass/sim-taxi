@@ -347,7 +347,10 @@ The sun's shadow camera is pulled in to ±24 units. The scene's own covers the w
 0.12 units a texel, about thirty texels across a car. The bench is never bigger than a block.
 
 Landmarks are built on block (2, 2) the way `createLayout` would hand them one, on a kerb-height
-plinth so they stand at their city height, then recentred. The ambient fleet's vehicles are
+plinth so they stand at their city height, then recentred. A taxi (`createTaxiMesh`) parks in the
+street beside each one, in the +x lane on the camera's side, for scale: a landmark alone has
+nothing to read its size against. It sits on the road, below the kerb, and is part of the
+landmark's group, so it is recentred, spun and framed with it. The ambient fleet's vehicles are
 assembled from the same geometries `createTraffic` instances (body, front wheels, cargo box), on
 one material per paint, the way `wreckShell` copies a car out of the fleet.
 
