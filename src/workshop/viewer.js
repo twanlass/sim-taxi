@@ -64,6 +64,9 @@ const state = {
   spin: params.get('spin') === '1',
   inset: params.get('inset') !== '0',
   wire: params.get('wire') === '1',
+  // `lit` and `aoc`, not `ao`: `?ao=off` is already the game's own flag, read by the render path.
+  lit: params.get('lit') !== '0',
+  aoc: params.get('aoc') !== '0',
 };
 
 const stage = document.getElementById('stage');
@@ -75,6 +78,8 @@ const els = {
   hourV: document.getElementById('hour-v'),
   spin: document.getElementById('spin'),
   wire: document.getElementById('wire'),
+  lit: document.getElementById('lit'),
+  aoc: document.getElementById('aoc'),
   inset: document.getElementById('inset-toggle'),
   play: document.getElementById('play'),
   insetBox: document.getElementById('inset-box'),
@@ -121,6 +126,21 @@ sun.shadow.camera.updateProjectionMatrix();
 const daylight = createDaylight({ sun, hemi, sky, fog }, state.hour);
 daylight.setDayLength(DAY_SECONDS);
 daylight.setCycling(false);
+
+// The Lighting and AO checkboxes. `daylight.apply()` rewrites the sun and fill every time it runs,
+// so the override goes after it rather than being set once. Lighting off zeroes the sun, which takes
+// the shading and shadows with it, and lifts the fill so the model reads flat instead of black; the
+// sun stays in the scene at intensity 0 (hiding a light recompiles every lit program).
+const FLAT_FILL = 2.2;
+function applyDaylight() {
+  daylight.apply();
+  if (!state.lit) { sun.intensity = 0; hemi.intensity = FLAT_FILL; }
+}
+// Strength to 0 rather than dropping the pass: the rim light reads the same depth prepass.
+const AO_STRENGTH = renderPath.ao.state.strength;
+function applyAo() {
+  renderPath.ao.setStrength(state.aoc ? AO_STRENGTH : 0);
+}
 
 // The bench: a round pad of road under the model, sized to it in `load` (BENCH_SPAN times the
 // model's own footprint across) and faded out to the sky over its outer part, so the model reads
@@ -642,7 +662,7 @@ function applyWeather() {
     state.hour = dayHour;
   }
   daylight.state.hour = state.hour;
-  daylight.apply();
+  applyDaylight();
   if (rain) rain.setSunDir(sun.position);
 }
 
@@ -653,6 +673,8 @@ function syncPanel() {
   els.hourV.value = formatHour(state.hour);
   els.spin.checked = state.spin;
   els.wire.checked = state.wire;
+  els.lit.checked = state.lit;
+  els.aoc.checked = state.aoc;
   // Minimized rather than hidden: the frame stays as a tab so the restore button has somewhere to be.
   els.insetBox.classList.toggle('min', !state.inset);
   els.inset.textContent = state.inset ? '–' : '+';
@@ -682,6 +704,8 @@ function syncUrl() {
   if (state.weather !== 'day') q.set('weather', state.weather); else q.delete('weather');
   if (state.spin) q.set('spin', '1'); else q.delete('spin');
   if (state.wire) q.set('wire', '1'); else q.delete('wire');
+  if (state.lit) q.delete('lit'); else q.set('lit', '0');
+  if (state.aoc) q.delete('aoc'); else q.set('aoc', '0');
   if (state.inset) q.delete('inset'); else q.set('inset', '0');
   window.history.replaceState(null, '', `${window.location.pathname}?${q}`);
 }
@@ -702,7 +726,7 @@ on(els.hour, 'input', () => {
   state.hour = Number(els.hour.value);
   if (state.weather !== 'night') dayHour = state.hour;
   daylight.state.hour = state.hour;
-  daylight.apply();
+  applyDaylight();
   syncPanel();
   syncUrl();
 });
@@ -715,6 +739,16 @@ on(els.spin, 'change', () => {
 on(els.wire, 'change', () => {
   state.wire = els.wire.checked;
   applyWire();
+  syncUrl();
+});
+on(els.lit, 'change', () => {
+  state.lit = els.lit.checked;
+  applyDaylight();
+  syncUrl();
+});
+on(els.aoc, 'change', () => {
+  state.aoc = els.aoc.checked;
+  applyAo();
   syncUrl();
 });
 on(els.inset, 'click', () => {
@@ -1576,6 +1610,7 @@ const uiBefore = hot?.data?.ui ?? (() => {
 buildPicker();
 applyPaint();
 applyWeather();
+applyAo();
 syncPanel();
 resize();
 load(state.model, { keepFraming: Boolean(kept.orbit) });
