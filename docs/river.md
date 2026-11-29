@@ -766,7 +766,17 @@ stern, so `TUG_LEN` is unchanged); the code still calls it the tug (`kind: 'tug'
 Its mast runs from the deck to `TUG_AIR` exactly, the tallest the arched spans allow. The coachroof wears
 its own palette entry (`sailCabin`, the pale river-cyan `#BCE6EB`; the hull's `sailHull` is the white) so it is coloured apart from the hull.
 
-**The gulls** (`game/gulls.js`): five per barge, a child of the hull mesh wearing its material, so
+**Every other barge is a cargo barge.** Two barges in frame at once is common (one every 16–34s
+against ~70s to cross), and two identical trash barges side by side read as one boat twice. So
+barges take turns (`bargeLoad` in game/boats.js), trash first: the **cargo barge** is the same scow
+carrying the flatbed's timber crates (geometry/crate.js) in rows, one tier at 1.1× truck scale with
+a few stacked pairs of small crates and a few bare slots, on a slate-blue hull with an off-white
+wheelhouse, and no gulls. Strict turns rather than a draw, because a coin flip still pairs two of a
+kind half the time. It is cheaper than the trash barge it alternates with: 3,000–3,550 triangles
+against 3,770–4,050, and no flock's draw calls. `?barge=classic` is every barge a trash barge;
+`?shot=81` (`barge-cargo`) frames one close.
+
+**The gulls** (`game/gulls.js`): five per trash barge, a child of the hull mesh wearing its material, so
 they ride with it and fade with it at the coast. Some stand on the heap or the bow; the rest circle low over it, and every few seconds one lands or takes off. A flying gull is
 drawn 1.5× life size (`FLY_SCALE`) — at play zoom a life-size one was a white speck. They draw from
 their own rng stream, seeded with one draw off the boats', so the launch schedule does not depend on

@@ -9368,7 +9368,7 @@ if (shot) {
     // for every other shot and would have put the tug down at the end of a cycle it had taken no
     // part in — parked short of a bridge that opened for nobody, which is the picture this framing
     // exists to not be.
-    boats?.settle();
+    boats?.settle(shot.onBarge === 'crates' ? { load: 'crates' } : undefined);
     drawbridge.request();
     for (let step = 0; step < Math.round(shot.drawbridgeAt * 60); step++) {
       boats?.update(1 / 60);
