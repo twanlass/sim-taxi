@@ -63,6 +63,10 @@ final class GameViewController: UIViewController {
     /// reason as `haptics`; it holds this controller and the web view back weakly.
     private let gameCenter = GameCenterBridge()
 
+    /// Which way up the game wants the phone: portrait, or landscape for Joystick mode. See
+    /// `OrientationBridge` at the foot of this file.
+    private let orientationBridge = OrientationBridge()
+
     override func loadView() {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(BundleSchemeHandler(), forURLScheme: Self.scheme)
@@ -108,9 +112,11 @@ final class GameViewController: UIViewController {
         config.userContentController.add(perf, name: PerfBridge.name)
         #endif
         config.userContentController.add(gameCenter, name: GameCenterBridge.name)
+        config.userContentController.add(orientationBridge, name: OrientationBridge.name)
 
         webView = WKWebView(frame: .zero, configuration: config)
         gameCenter.host = self
+        orientationBridge.host = self
         gameCenter.webView = webView
 
         // Not a document. Every one of these turns off a browser affordance that reads as a bug in
@@ -197,18 +203,43 @@ final class GameViewController: UIViewController {
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .bottom }
 
-    /// Landscape only, either way round. Free driving puts a stick under the left thumb and the
-    /// pedals under the right, which is a phone held sideways like a game controller (Tyler,
-    /// 2026-11-29: "the default here should be landscape mode instead of vertical"). The web build
-    /// keeps the portrait phone's scale sideways (`landscapeFit` in main.js), so the extra width is
-    /// more city. It was portrait only before, when the pedal row was laid out for a phone held
-    /// upright; turning it mid-run is still not allowed, since a rotation mid-run slides the HUD out
-    /// from under the thumbs. Info.plist carries the same list; this is here so the answer does not
-    /// depend on which one UIKit consults.
+    /// Portrait for the game on main, landscape (either way round) for Joystick mode, which puts a
+    /// stick under the left thumb and the pedals under the right like a controller (Tyler,
+    /// 2026-11-29). The page says which with `OrientationBridge` once it has read the setting, and
+    /// until then this is portrait, which is what the app always launched in. Turning the phone
+    /// mid-run within the chosen pair is fine; across it is not, since that slides the HUD out
+    /// from under the thumbs. Info.plist lists all three so either answer is allowed. Upside-down is
+    /// left out, as iOS does for Face ID phones.
     ///
     /// iPhone only (`TARGETED_DEVICE_FAMILY = 1`), so there is no iPad branch: on an iPad the app
     /// runs in iPhone compatibility mode, where the idiom reads `.phone` anyway.
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        .landscape
+        orientationBridge.mask
+    }
+}
+
+/// Answers `window.webkit.messageHandlers.orientation.postMessage("landscape" | "portrait")` from
+/// `src/util/orientation.js`. In this file rather than its own so the Xcode project needs no new
+/// entry. A separate object for the same reason as `HapticsBridge`: the content controller retains
+/// its handlers, so the controller is held weakly here.
+final class OrientationBridge: NSObject, WKScriptMessageHandler {
+    static let name = "orientation"
+
+    weak var host: UIViewController?
+    private(set) var mask: UIInterfaceOrientationMask = .portrait
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        let next: UIInterfaceOrientationMask = (message.body as? String) == "landscape" ? .landscape : .portrait
+        guard next != mask else { return }
+        mask = next
+        guard let host else { return }
+        if #available(iOS 16.0, *) {
+            host.setNeedsUpdateOfSupportedInterfaceOrientations()
+            host.view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: next)) { _ in }
+        } else {
+            let want: UIInterfaceOrientation = next == .landscape ? .landscapeRight : .portrait
+            UIDevice.current.setValue(want.rawValue, forKey: "orientation")
+            UIViewController.attemptRotationToDeviceOrientation()
+        }
     }
 }

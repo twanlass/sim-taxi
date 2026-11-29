@@ -215,6 +215,7 @@ import { QUARTER_VIEW } from './game/camera.js';
 import { createDriveDebug } from './game/drivedebug.js';
 import { createDriveTune } from './game/drivetune.js';
 import { createGamepad } from './game/gamepad.js';
+import { askOrientation } from './util/orientation.js';
 import { createSteerLine } from './game/steerline.js';
 import { createSteerTip } from './game/steertip.js';
 import { createOvertakeCombo, OVERTAKE_GRACE } from './game/overtake.js';
@@ -313,15 +314,20 @@ const demo = demoMode();
 // The tutorial tips, which Demo mode holds on: a demo is for showing the tips off.
 const tipsOn = () => demo.on() || settings.get().tips;
 
-// Pac-Man steering (game/steer.js) is the default: swipe to queue the next turn, drive past a rider
-// to collect them. `?steer=classic` puts back tap-a-rider auto-routing. Off wherever nothing is
-// holding the phone — a still, the headless bench and soak, the perf bot — all of which drive by
-// routing.
+// Joystick mode (the Settings page's hidden rows, `joystick` in game/settings.js): the player steers
+// (game/steer.js, free driving below) rather than tapping a rider for the taxi to drive to. Off by
+// default, which is the game as it is on main. `?steer=` on the URL outranks the switch either way:
+// `classic` is off, `free`, `rails` or `swipe` is on in that style. Off wherever nothing is holding
+// the phone — a still, the headless bench and soak, the perf bot — all of which drive by routing.
 const steerOn = (() => {
   const params = new URLSearchParams(window.location.search);
-  if (params.get('steer') === 'classic' || shot) return false;
-  return !['bot', 'bench', 'soak'].some((k) => params.has(k));
+  const asked = params.get('steer');
+  if (asked === 'classic' || shot) return false;
+  if (['bot', 'bench', 'soak'].some((k) => params.has(k))) return false;
+  return asked ? true : settings.get().joystick;
 })();
+// Held sideways in the iOS app while steering, upright otherwise (util/orientation.js).
+askOrientation(steerOn);
 // Steered with the stick bottom left (game/joystick.js), the default; `?steer=swipe` reads swipes on
 // the map instead, the first cut of the prototype (Tyler: "No swipe", 2026-11-24).
 const fuelLimited = new URLSearchParams(window.location.search).get('fuel') === 'limited';
@@ -1902,8 +1908,8 @@ const aspect = () => viewport.width() / viewport.height();
 // phone's ~390px drew the whole city at under half the portrait scale — a map, not a street. Sideways,
 // the frame keeps the portrait phone's pixels per unit (844px for `2 * PLAY_ZOOM`), so the taxi and
 // the riders are the size they always were and the extra width is simply more city either side.
-// `?landscape=classic` draws it the old way. The iOS app is landscape only (docs/ios.md); the web
-// build can't lock orientation, so portrait still plays.
+// `?landscape=classic` draws it the old way. The iOS app turns sideways in Joystick mode (docs/ios.md);
+// the web build can't lock orientation, so portrait still plays.
 const landscapeOn = new URLSearchParams(window.location.search).get('landscape') !== 'classic';
 const LANDSCAPE_MAX_H = 600;
 // A game controller (game/gamepad.js) — the PS4 pad on a TV. Built this early because it changes

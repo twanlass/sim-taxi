@@ -1412,7 +1412,14 @@ renderer. Flat fill in `taxiBody` with a `taxiTrim` outline and no gloss, and it
 
 ## Steering
 
-**The player drives the taxi, freely** (`src/game/freedrive.js`, on test). A virtual stick bottom
+**Joystick mode, off by default.** Everything in this section is behind the Joystick mode switch on
+the Settings page, among the rows five taps on the heading reveal (`joystick` in game/settings.js).
+Off, the game is tap-a-rider auto-routing. Flipping it reloads the page, because steering, the
+stick and the pedals are put together at boot, and in the iOS app it turns the phone sideways
+(`util/orientation.js`, `OrientationBridge`). Tyler wanted to switch between the two on a phone with
+haptics. `?steer=` on the URL outranks the switch.
+
+**With it on, the player drives the taxi, freely** (`src/game/freedrive.js`, on test). A virtual stick bottom
 left (`src/game/joystick.js`) is a heading: its direction on screen is turned back into a ground
 direction through the live camera, and the taxi swings toward it. The taxi is a body with a
 position, a heading and a speed, off the lanes altogether. Tyler asked for "the maximalist version
@@ -1634,9 +1641,9 @@ weave peaks at 0.52.
 units (`landscapeFit` in `main.js`), so the extra width is more city on each side and not a smaller
 one. It also pans and follows like a phone. Before this, the frustum's 104 units of height were
 squeezed into ~390 px and the whole map showed at under half size. The stick stays far left and the
-pedals far right without any change. The iOS app is landscape only (either way round,
-[ios.md](ios.md)): a stick under the left thumb and pedals under the right is a phone held like a
-controller. The web build can't lock orientation, so a phone held upright still plays in portrait.
+pedals far right without any change. In Joystick mode the iOS app turns landscape (either way
+round, [ios.md](ios.md)): a stick under the left thumb and pedals under the right is a phone held
+like a controller. The web build can't lock orientation, so a phone held upright still plays in portrait.
 `?landscape=classic` turns the sideways framing off.
 
 "Steer with the stick" (`game/steertip.js`) stands on the stick until the player has pushed it
