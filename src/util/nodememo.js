@@ -80,7 +80,7 @@ function patchBuilder(builder) {
   // Compared field by field rather than folded into a string: this runs millions of times a boot,
   // and the first cut — a template-literal key per call — spent more in building keys than the
   // lookups saved (668 ms self in the profile, against ~2 s of `getNodeType` it replaced).
-  const sameAsk = (hit, b) => hit.builder === b && hit.buildStage === b.buildStage
+  const sameAsk = (hit, b) => hit.buildStage === b.buildStage
     && hit.shaderStage === b.shaderStage && hit.cache === b.cache && hit.context === b.context
     && hit.subBuild === subBuildOf(b);
   const subBuildOf = (b) => (b.subBuildLayers.length === 0 ? '' : b.subBuildLayers.join(','));
@@ -92,22 +92,29 @@ function patchBuilder(builder) {
       wrapped.add(proto);
       if (!Object.prototype.hasOwnProperty.call(proto, 'getNodeType')) continue;
       const original = proto.getNodeType;
-      // node -> the last answer and the state it was asked under. One slot, not a map of
-      // keys — a node is asked in long runs under the same key and then moves on, and a WeakMap of
-      // Maps costs more to build than the misses it would save.
+      // Per builder, node -> the last answer and the state it was asked under. One slot per node,
+      // not a map of keys — a node is asked in long runs under the same key and then moves on, and
+      // a WeakMap of Maps costs more to build than the misses it would save.
+      // Builder -> (node -> last ask). Keyed on the builder *first* so a finished builder takes its
+      // answers with it. The first cut kept one ask per node holding its builder, and nodes outlive
+      // builders (a material's graph is kept for every rebuild), so every builder the run ever made
+      // stayed reachable: 281 MB of heap against 52 MB under `?nodememo=classic` on an iPhone, and a
+      // ~400 ms collection about once a second once it was warm (2026-11-29).
       const memo = new WeakMap();
       proto.getNodeType = function memoGetNodeType(b, output) {
         if (output !== undefined && output !== null) return original.call(this, b, output);
         if (!b || !MEMO_STAGES.has(b.buildStage) || !b.subBuildLayers) return original.call(this, b);
-        const hit = memo.get(this);
+        let table = memo.get(b);
+        if (table === undefined) { table = new WeakMap(); memo.set(b, table); }
+        const hit = table.get(this);
         if (hit !== undefined && sameAsk(hit, b)) return hit.type;
         // The state it was asked under, read before the call in case the call moves any of it.
         const ask = {
-          builder: b, buildStage: b.buildStage, shaderStage: b.shaderStage, cache: b.cache,
+          buildStage: b.buildStage, shaderStage: b.shaderStage, cache: b.cache,
           context: b.context, subBuild: subBuildOf(b), type: undefined,
         };
         ask.type = original.call(this, b);
-        memo.set(this, ask);
+        table.set(this, ask);
         return ask.type;
       };
     }

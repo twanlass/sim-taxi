@@ -5,7 +5,7 @@ import { color } from '../palette.js';
 import { GRID_I, GRID_J, LANE_TO_KERB, lineX, lineZ } from './grid.js';
 import { KERB_H } from './ground.js';
 import { cityNetwork } from './roadnet.js';
-import { clearOf, openSignParts, signSpot } from './vetclinic.js';
+import { clearOf, hasWaterTower, openSignParts, preferLandmarkShops, signSpot } from './vetclinic.js';
 
 // The donut shop: one of the city's ordinary corner shops with a giant cake donut standing on its
 // roof — pink frosting, sprinkles — and a police cruiser parked out front with two wheels up on the
@@ -65,7 +65,9 @@ const SEG_RING = 44;
 const SEG_TUBE = 18;
 /** The ring's own triangles, which come first in `donutGeometry` — the probe's winding check walks these. */
 export const DONUT_BODY_TRIS = SEG_RING * SEG_TUBE * 2;
-const SPRINKLES = 64;
+// Fewer and fatter than the first 64 at 0.26 x 0.065: those were a 2px stroke at play zoom and read
+// as noise from afar. 14 at 0.7 x 0.2 is ~5px by ~1.5px of colour, which reads as a sprinkle from afar.
+const SPRINKLES = 14;
 /** The DONUTS board under the ring: wider than the hole and the legs, short, a slab. */
 /** The bubble letters' height, the fat tube they are drawn with, and the word's width (measured). */
 const WORD_H = 1.0;
@@ -73,8 +75,8 @@ const STROKE_R = 0.16;
 const BOARD_W = 4.6;
 /** The board's centre out in front of the legs: past the ring's bottom (0.6 forward) and its tube. */
 const BOARD_OUT = 1.0;
-const SPRINKLE_LEN = 0.26;
-const SPRINKLE_W = 0.065;
+const SPRINKLE_LEN = 0.7;
+const SPRINKLE_W = 0.2;
 
 /**
  * Half the frosting's reach round the tube, from the front of the face, at ring angle `u`. Wavy, and
@@ -126,6 +128,27 @@ export function donutGeometry() {
   const index = [];
   const faceCol = [];
   const row = SEG_RING + 1;
+  // A face with any frosted corner is the frosting's edge, the riser from cake up to icing, and it
+  // wears the frosting: painted cake, those risers read as brown notches bitten into the icing.
+  const iced = (i, j) => {
+    const a = j * row + i;
+    return frosted[a] || frosted[a + 1] || frosted[a + row] || frosted[a + row + 1];
+  };
+  // The fried band: the paler ring round the outside where a cake donut floats in the oil. It runs
+  // the next BAND_ROWS faces on from the frosting's outer edge, column by column, so it rings the whole
+  // donut unbroken. Pinned to the equator instead, the drips reach past it and chopped it into
+  // scattered patches. Walked from the front of the face (v = π/2) outward, towards decreasing v.
+  const BAND_ROWS = 2;
+  const front = Math.floor(SEG_TUBE / 4);
+  const banded = new Set();
+  for (let i = 0; i < SEG_RING; i++) {
+    let j = front;
+    for (let n = 0; n < SEG_TUBE && iced(i, j); n++) j = (j + SEG_TUBE - 1) % SEG_TUBE;
+    for (let k = 0; k < BAND_ROWS; k++) {
+      banded.add(j * SEG_RING + i);
+      j = (j + SEG_TUBE - 1) % SEG_TUBE;
+    }
+  }
   for (let j = 0; j < SEG_TUBE; j++) {
     for (let i = 0; i < SEG_RING; i++) {
       const a = j * row + i;
@@ -135,11 +158,7 @@ export function donutGeometry() {
       // Wound counter-clockwise seen from outside: (u, v) increasing is right-handed with the
       // outward normal (the probe checks it from the winding, not from computeVertexNormals).
       index.push(a, b, d, a, d, c);
-      const all = frosted[a] && frosted[b] && frosted[c] && frosted[d];
-      const v = ((j + 0.5) / SEG_TUBE) * Math.PI * 2;
-      // The fried band: the outside of the ring, round its equator, where a cake donut floats in the
-      // oil and comes out paler.
-      const col = all ? frost : Math.abs(Math.sin(v)) < 0.28 && Math.cos(v) > 0 ? band : cake;
+      const col = iced(i, j) ? frost : banded.has(j * SEG_RING + i) ? band : cake;
       faceCol.push(col, col);
     }
   }
@@ -167,7 +186,7 @@ export function donutGeometry() {
     const u = next() * Math.PI * 2;
     const v = Math.PI / 2 + (next() * 2 - 1) * 1.05;
     // Clear of the frosting's edge by a sprinkle's half-length, so none hangs off onto the cake.
-    if (fromFront(v) > frostReach(u) - 0.3) continue;
+    if (fromFront(v) > frostReach(u) - 0.55) continue;
     const p = surface(u, v, TUBE_R + FROST_T);
     const normal = p.clone().sub(new THREE.Vector3(RING_R * Math.cos(u), RING_R * Math.sin(u), 0)).normalize();
     const dir = new THREE.Vector3(next() * 2 - 1, next() * 2 - 1, next() * 2 - 1);
@@ -255,6 +274,47 @@ function letterStrokes(ch) {
       return { w, strokes: [{ points: arc(w / 2, mid + ry, w / 2 - R, ry, 15, 270, 16)
         .concat(arc(w / 2, mid - ry, w / 2 - R, ry, 90, -195, 16).slice(1)) }] };
     }
+    case 'G': {
+      // An open ring with a bar turned in from the lower right (the gas station's pylon sign).
+      const w = 0.78;
+      return { w, strokes: [{ points: arc(w / 2, mid, w / 2 - R, hi - mid, 40, 360, 26)
+        .concat(dense([[w - R, mid], [w / 2 + 0.04, mid]]).slice(1)) }] };
+    }
+    case 'A': {
+      const w = 0.78;
+      return { w, strokes: [
+        { points: dense([[R, lo], [w / 2, hi], [w - R, lo]]) },
+        { points: dense([[0.22, 0.34], [w - 0.22, 0.34]]) },
+      ] };
+    }
+    // C, R, W, H and the space were added for the car wash's sign (the workshop bench, 2026-11-28).
+    case 'C': {
+      const w = 0.78;
+      return { w, strokes: [{ points: arc(w / 2, mid, w / 2 - R, hi - mid, 40, 320, 26) }] };
+    }
+    case 'R': {
+      const w = 0.74;
+      const by = 0.5;
+      return { w, strokes: [
+        { points: dense([[R, lo], [R, hi]]) },
+        { points: dense([[R, hi], [0.3, hi]])
+          .concat(arc(0.3, (hi + by) / 2, w - R - 0.3, (hi - by) / 2, 90, -90).slice(1), dense([[0.3, by], [R, by]]).slice(1, -1)) },
+        { points: dense([[0.3, by], [w - R, lo]]) },
+      ] };
+    }
+    case 'W': {
+      const w = 1.0;
+      return { w, strokes: [{ points: dense([[R, hi], [w * 0.28, lo], [w / 2, 0.62], [w * 0.72, lo], [w - R, hi]]) }] };
+    }
+    case 'H': {
+      const w = 0.74;
+      return { w, strokes: [
+        { points: dense([[R, lo], [R, hi]]) },
+        { points: dense([[w - R, lo], [w - R, hi]]) },
+        { points: dense([[R, mid], [w - R, mid]]) },
+      ] };
+    }
+    case ' ': return { w: 0.3, strokes: [] };
     default: throw new Error(`no bubble letter for ${ch}`);
   }
 }
@@ -279,8 +339,7 @@ function paintSmooth(geometry, col) {
  * nearly touch. Each letter is bobbed and tipped a touch, alternately, so the word sits like a row of
  * balloons rather than a typeset line. 2,864 triangles, in the donut's mesh and draw call.
  */
-export function bubbleWordGeometry(word = 'DONUTS') {
-  const white = color('donutSignText');
+export function bubbleWordGeometry(word = 'DONUTS', white = color('donutSignText')) {
   const letters = [...word].map(letterStrokes);
   const GAP = 0.04;
   const width = letters.reduce((n, l) => n + l.w, 0) + GAP * (letters.length - 1);
@@ -504,6 +563,7 @@ export function chooseDonutSite(towers, taken = [], { exclude = [] } = {}) {
   const candidates = [];
   for (const t of towers) {
     if (t.tiers !== 1 || !t.deck || taken.includes(t.deck) || exclude.includes(t)) continue;
+    if (hasWaterTower(t)) continue;
     if (!t.streetSides.includes(0) || !t.streetSides.includes(1) || !t.block?.bounds) continue;
     if (Math.min(t.deck.cw, t.deck.cd) < 2.4) continue;
     // A front door on a face the camera sees, for the glass door to stand over (Tyler, 2026-11-25:
@@ -523,10 +583,11 @@ export function chooseDonutSite(towers, taken = [], { exclude = [] } = {}) {
     candidates.push({ tower: t, spot, car, door, open });
   }
   if (!candidates.length) return null;
+  const pool = preferLandmarkShops(candidates, towers);
   // Its own hash, off a different pair of primes from the vet's, so the two do not walk together.
-  const sx = candidates.reduce((n, c) => n + c.tower.cx, 0);
-  const sz = candidates.reduce((n, c) => n + c.tower.cz, 0);
-  const pick = candidates[Math.floor(hash01(sx * 0.53, sz * 0.29) * candidates.length) % candidates.length];
+  const sx = pool.reduce((n, c) => n + c.tower.cx, 0);
+  const sz = pool.reduce((n, c) => n + c.tower.cz, 0);
+  const pick = pool[Math.floor(hash01(sx * 0.53, sz * 0.29) * pool.length) % pool.length];
   const { tower, spot, car, door, open } = pick;
   // The birds roost on decks and walk round what stands on them (game/birds.js).
   for (const f of feet(spot.x, spot.z)) tower.deck.keep.push({ x0: f.x - 0.3, x1: f.x + 0.3, z0: f.z - 0.3, z1: f.z + 0.3 });

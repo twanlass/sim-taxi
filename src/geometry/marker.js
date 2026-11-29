@@ -89,6 +89,14 @@ const HIT_TOP_BARE = 5;
 const HIT_TOP_CRYSTAL = CRYSTAL_TOP * SCREEN_PER_WORLD_Y;
 
 /**
+ * A rider's tap target as a screen-plane rectangle about their kerb corner, in screen units: the
+ * quad `marker()` builds below for a passenger pin. Exported so the fare board can keep that
+ * rectangle off a tappable building's silhouette (`setTapSites` in game/fares.js) without
+ * re-deriving it.
+ */
+export const PASSENGER_HIT = { halfW: HIT_HALF_W, bottom: HIT_BOTTOM, top: HIT_TOP_CRYSTAL };
+
+/**
  * @param buildStanding  factory for whatever stands on the corner (a figure, a parcel), or null
  * @param ringColor      colour for the ground mark, or null for a marker with no mark
  * @param buildRing      the ground-mark factory. Defaults to the fare disc; the courier markers

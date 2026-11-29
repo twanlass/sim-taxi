@@ -9,10 +9,18 @@
  *
  * See docs/rendering.md, "The WebGPU port".
  */
+// The model workshop and the passing lab draw with a WebGLRenderer of their own, so they need the
+// GLSL materials whatever the browser supports. Left on the WebGPU default, the workshop built the
+// taxi from node materials, its WebGLRenderer compiled one, and the chip patch's `onBeforeCompile`
+// threw on the missing `shader.uniforms` (geometry/taxiscratches.js) — the error the fallback then
+// reloaded the page over, with a red strip.
+const WEBGL_ONLY_PAGE = /^\/(workshop|lab)(\/|$)/;
+
 export const GPU = typeof location !== 'undefined'
   && typeof navigator !== 'undefined'
   && Boolean(navigator.gpu)
-  && new URLSearchParams(location.search).get('renderer') !== 'classic';
+  && new URLSearchParams(location.search).get('renderer') !== 'classic'
+  && !WEBGL_ONLY_PAGE.test(location.pathname);
 
 // Every `gpuNote` so far, for `rendererStatus`. Up here because `gpuNote` runs during this module's
 // own evaluation (the fallback page's reason, below), before anything declared after it exists.
