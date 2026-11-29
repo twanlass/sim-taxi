@@ -126,7 +126,7 @@ const propMaterial = (Base, specular) => class extends Base {
     for (const surface of this.surfaces ?? []) diffuseColor.rgb.mulAssign(surface.paint());
     // After the surfaces, as the GLSL runs after the facade's courses: snow covers the wall's paint.
     const snow = this.snowy() ? shared.snow() : null;
-    if (snow) diffuseColor.rgb.assign(snow(diffuseColor.rgb));
+    if (snow) diffuseColor.rgb.assign(snow(diffuseColor.rgb, Boolean(this.userData.snowDeck)));
   }
 
   // Not the vehicles (paint carries `gloss`) and not the water (city/riverwater.js says so).
@@ -148,7 +148,7 @@ const propMaterial = (Base, specular) => class extends Base {
   customProgramCacheKey() {
     const surfaces = (this.surfaces ?? []).map((surface) => surface.key).join(',');
     const ao = this.userData.ao === false ? 'flat' : 'ao';
-    return `brush${this.userData.brush ?? 0}|${ao}|${surfaces}|${this.lightingFactory ? this.uuid : ''}${this.snowy() ? '|snow' : ''}`;
+    return `brush${this.userData.brush ?? 0}|${ao}|${surfaces}|${this.lightingFactory ? this.uuid : ''}${this.snowy() ? `|snow${this.userData.snowDeck ? '-deck' : ''}` : ''}`;
   }
 };
 

@@ -1082,12 +1082,25 @@ vec3 snowCover(vec3 base, vec3 w, float up) {
 	float n = snowNoise(w.xz * 0.21) * 0.65 + snowNoise(w.xz * 1.3 + 7.0) * 0.35;
 	float amt = face * smoothstep(0.0, 0.12, uSnow.x * 1.15 - n * 0.9);
 	float low = 1.0 - smoothstep(0.3, 0.6, w.y);
+	#ifdef SNOW_DECK
+	// A bridge deck (userData.snowDeck): street at any height, since the arch carries it 1-2 units up.
+	low = 1.0;
+	#endif
 	float track = uSnow.y * low * texture2D(tSnowTracks, w.xz / uSnow.z + 0.5).r;
 	// The street a shade greyer than the kerb and the roofs, so the grid still reads before a car has
 	// carved it: trodden snow, not fresh.
 	float road = 1.0 - smoothstep(0.08, 0.2, w.y);
+	#ifdef SNOW_DECK
+	road = 1.0;
+	#endif
 	vec3 snow = uSnowColor * (0.93 + 0.07 * n) * (1.0 - road * (0.08 + 0.12 * n));
-	vec3 slush = mix(base * 0.6, uSnowColor * 0.45, 0.3);
+	// Slush off a surface no brighter than the asphalt: the junction cobbles and the pale setts are
+	// lighter than the road, and slush taken straight off them came out a pale band, lighter than
+	// the snow around it, wherever the plow or a car had been (Tyler, 2026-11-29). 0.085 is the
+	// asphalt's own linear luminance.
+	float baseLum = dot(base, vec3(0.299, 0.587, 0.114));
+	vec3 wet = base * min(1.0, 0.085 / max(baseLum, 0.001));
+	vec3 slush = mix(wet * 0.6, uSnowColor * 0.45, 0.3);
 	return mix(base, mix(snow, slush, smoothstep(0.05, 0.65, track)), amt);
 }
 `;
@@ -2158,8 +2171,8 @@ function patchProp(material, { ao = true, gloss = null } = {}) {
   // Snow is read when three asks too: the water opts out on the material after it is made.
   const snowy = () => snowEnabled && !gloss && material.userData.snow !== false;
   material.customProgramCacheKey = painterlyEnabled
-    ? () => { const p = paintPlan(material); return `${key}-b${p.kind}${p.edge ? '-edge' : ''}${p.foot ? '-foot' : ''}${snowy() ? '-snow' : ''}`; }
-    : () => `${key}${snowy() ? '-snow' : ''}`;
+    ? () => { const p = paintPlan(material); return `${key}-b${p.kind}${p.edge ? '-edge' : ''}${p.foot ? '-foot' : ''}${snowy() ? `-snow${material.userData.snowDeck ? '-deck' : ''}` : ''}`; }
+    : () => `${key}${snowy() ? `-snow${material.userData.snowDeck ? '-deck' : ''}` : ''}`;
 
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, AO_UNIFORMS, SHADOW_UNIFORMS);
@@ -2183,7 +2196,7 @@ varying vec3 vSnowWorld;`)
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
 varying vec3 vSnowWorld;
-${SNOW_GLSL}`)
+${material.userData.snowDeck ? '#define SNOW_DECK\n' : ''}${SNOW_GLSL}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
 ${SNOW_FRAGMENT}`);
       if (!shader.vertexShader.includes('vSnowWorld = (modelMatrix')) throw new Error('snow: vertex hook missed');

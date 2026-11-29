@@ -200,7 +200,9 @@ const plowScene = new THREE.Scene();
 const plowTraffic = createTraffic(makeRng(71624 + 44), plowScene, 60);
 plowTraffic.warmup(20);
 const plowSnow = createSnow({ pin: 1 });
-const plow = createPlow({ rng: makeRng(9), scene: plowScene, traffic: plowTraffic, snow: plowSnow });
+const thrown = [];
+const fakeSpray = { add: (x, z, yaw, scale) => thrown.push({ x, z, yaw, scale }), update: () => {} };
+const plow = createPlow({ rng: makeRng(9), scene: plowScene, traffic: plowTraffic, snow: plowSnow, spray: fakeSpray });
 check('the plow comes on', plow.spawn() && plow.state.phase === 'working');
 const trail = [];
 for (let f = 0; f < 60 * 40; f++) {
@@ -209,6 +211,9 @@ for (let f = 0; f < 60 * 40; f++) {
   plow.update(1 / 60);
   if (plow.state.truck && f % 30 === 0) trail.push(plow.state.blade && { ...plow.state.blade });
 }
+// Two puffs, one off each blade end, every SPRAY_STEP of road: about 2 / 0.3 a unit.
+check('it throws snow off both ends of the blade', thrown.length > plow.state.cleared * 5
+  && thrown.filter((p) => p.scale > 0.9).length * 2 === thrown.length, `${thrown.length} puffs over ${plow.state.cleared.toFixed(0)} units`);
 check('it works its way across town', plow.state.cleared > 60, `${plow.state.cleared.toFixed(0)} units plowed in 40s`);
 // Behind the blade, a second ago: the lane it just drove is plowed.
 const recent = trail.filter(Boolean).slice(-4, -1);

@@ -189,7 +189,7 @@ export function createDust(scene, camera, rng) {
   // `drift` scales the backward throw alone, leaving the rise: 1 is the trail's own, and a caller
   // whose puffs are coming off something standing still — the damaged taxi's bonnet smoke — turns
   // it down so the puffs climb as a column instead of streaming off the back of a parked car.
-  function add(x, z, yaw, scale = 1, spread = 0.35, tint = null, y = DUST_ROAD_Y, drift = 1) {
+  function add(x, z, yaw, scale = 1, spread = 0.35, tint = null, y = DUST_ROAD_Y, drift = 1, startSize = START_SIZE) {
     const slot = next;
     next = (next + 1) % MAX_PUFFS;
     mesh.setColorAt(slot, tint ? tintColor.set(tint) : WHITE);
@@ -210,7 +210,7 @@ export function createDust(scene, camera, rng) {
     tilt[slot] = rng.range(-1, 1);
     wide[slot] = rng.range(0.85, 1.3);
     grow[slot] = scale;
-    from[slot] = START_SIZE;
+    from[slot] = startSize;
     drag[slot] = 0;
     alphas[slot] = START_ALPHA;
     return slot;

@@ -2102,8 +2102,11 @@ Three parts, none of them geometry on the city:
   be asked what it holds (`trackAt`, tools/snow.mjs). Snowfall fills a track back in linearly over
   `REFILL` 60 s, so the lanes in use stay carved and a quiet street goes white again. Crashed,
   parked and airborne cars leave nothing, and a wheel that moved more than 4 units in a frame (a
-  respawn) draws no line. Bridge decks stay clean: a car on one is skipped, and the map is only read
-  at street level.
+  respawn) draws no line. The map is read at street level, and on the bridge decks at any height
+  (`userData.snowDeck` on each fixed bridge's material defines `SNOW_DECK`), so a car on a deck
+  stamps like one on the street. The drawbridge's leaf stays clean. Slush is taken off a surface no
+  brighter than the asphalt, so a plowed or tracked lane over the pale junction cobbles is as dark
+  as anywhere else rather than a pale band.
 - **The fall** (`flakes`). 9,000 soft round flakes, instanced quads placed wholly in the vertex
   shader in a 140 × 45 × 140 box that wraps round the ground under the middle of the frame (the
   rain's arrangement), falling at 3.4 u/s on a wind of (2.6, 1.3) and each swaying on its own cycle.
@@ -2124,8 +2127,11 @@ in and the tail swung wide, then catches and wobbles back once. A spring chasing
 `SLIP_GAIN × turn rate × speed`, capped at 0.24 rad (0.3 with the overshoot) and pivoted about the nose like the race's
 fishtail, so the lane and `car.s` carry on and nothing about routing changes.
 
-**The plow** (`game/plow.js`, `geometry/plow.js`). An orange truck with an angled yellow blade and
-an amber beacon, a guest in traffic like the garbage truck: it comes on 6 to 12 s into the run,
+**The plow** (`game/plow.js`, `geometry/plow.js`). An orange dump truck with an angled yellow
+blade, an amber beacon, and an open ribbed bed behind the cab with a cab guard and a heap of red
+cinders in it. Off each end of the blade it throws snow (`SPRAY_STEP`: a puff per 0.3 units
+travelled per side, the trailing end harder), in a dust pool of its own (`createDust`, one draw,
+empty on a dry day). A guest in traffic like the garbage truck: it comes on 6 to 12 s into the run,
 obeys the signals, can be wrecked (back 25 s later) and roams to a far junction each time its route
 runs out, side streets costing it double so it keeps to the arterials and the ring. Its blade
 clears a 2.5-wide swath into the track map (`snow.plow`), which draws as slush and refills over

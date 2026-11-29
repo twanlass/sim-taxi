@@ -870,6 +870,8 @@ if (river) {
     // Wet like the street either side of it, with the hump handed over so the carriageway still
     // reads as road two metres up — see `wetGround`.
     rain.wetGround(mesh, { deck: (x, z) => deckHeightAt(x, z).y });
+    // Tyre tracks in the snow up on the deck too (Tyler, 2026-11-29): read the track map at any height.
+    mesh.material.userData.snowDeck = true;
     scene.add(markOccluder(mesh));
   }
 
@@ -1889,7 +1891,8 @@ if (snow) {
   snowTracks = () => {
     tracked.length = 1;
     for (const car of traffic.cars) tracked.push(car);
-    snow.stamp(tracked, { airborne: airborneHeight, lift: (car) => deckHeightAt(car.x, car.z).y });
+    // Cars on a bridge deck stamp too: the deck reads the map at its own height (`snowDeck`).
+    snow.stamp(tracked, { airborne: airborneHeight });
   };
   holidayLights = createHolidayLights({ decks: city.decks, tree: props.holidayTree, crowns: plantedCrowns() });
   scene.add(holidayLights.group);
@@ -2074,6 +2077,8 @@ const streetProps = createStreetProps(scene, streetPropPlan, { dust, rng: makeRn
 // lane behind its blade, where the taxi gets its grip back. Run seed; off the snow, nothing.
 const plow = createPlow({
   rng: makeRng(runSeed + 359), scene, traffic, snow,
+  // Its own pool for the spray off the blade (game/plow.js, SPRAY_STEP); none on a dry day.
+  spray: snow ? tagFx(scene, () => createDust(scene, camera, makeRng(runSeed + 361))) : null,
   blocked: () => Boolean(shot) || traffic.taxi.staged,
 });
 for (const mesh of plow.emissiveMeshes) markEmissive(mesh, 'siren');

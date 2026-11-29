@@ -6,6 +6,7 @@ import { warmWreckOf } from './vanish.js';
 import { stripGhostOutlines } from '../geometry/ghostoutline.js';
 import { markOccluder } from './ssao.js';
 import { createPlowMesh, PLOW_LEN, BLADE_W, BLADE_ANGLE } from '../geometry/plow.js';
+import { PALETTE } from '../palette.js';
 
 // The snowplow, on a Snow Day (Tyler, 2026-11-25: "Add a snow plow"). A car in traffic like the
 // garbage truck and the fire engine (`enterGuest`, `wearSkin`): it obeys the signals, queues, can
@@ -33,10 +34,24 @@ const BLADE_AHEAD = PLOW_LEN / 2 + 0.55;
 /** The beacon's flash: on for this share of each period, in seconds. */
 const BEACON_PERIOD = 0.7;
 const BEACON_DUTY = 0.45;
+/**
+ * The spray off the blade (Tyler, 2026-11-29: "snow effects coming to the left and right of it as
+ * it's plowing"): a puff off each end of the blade every so far travelled, thrown outward and left
+ * where it lands, in a dust pool of its own so a plow at work never recycles the taxi's dust or a
+ * wreck's smoke out from under it. The blade is angled, so its trailing (-z) end throws harder; the
+ * leading end still throws some, which is what reads as "both sides" from above.
+ */
+const SPRAY_STEP = 0.3;
+// 0.34 / 0.24 first, then 0.62 / 0.45: puffs a unit or less across, invisible at play zoom.
+const SPRAY_SCALE = [1.0, 0.75];     // trailing end, leading end
+const SPRAY_DRIFT = [2.2, 1.6];
+const SPRAY_Y = 0.45;
+/** A puff opens at this size (times its scale) rather than dust's 0.5: born small, it faded out before it grew big enough to see. */
+const SPRAY_START = 0.9;
 /** What a side street costs it, against a main road. */
 const SIDE_COST = 2;
 
-export function createPlow({ rng, scene, traffic, snow, blocked = () => false }) {
+export function createPlow({ rng, scene, traffic, snow, spray = null, blocked = () => false }) {
   const none = { state: { phase: 'off', truck: null }, emissiveMeshes: [], update: () => {}, spawn: () => false };
   if (!snow) return none;
   const taxi = traffic.taxi;
@@ -55,6 +70,8 @@ export function createPlow({ rng, scene, traffic, snow, blocked = () => false })
     fading: 0,
     blade: null,               // where the blade was last frame, to clear the swath between
     cleared: 0,                // units of lane plowed this run, for the tools
+    sprayDue: 0,               // units travelled toward the next puff off the blade
+    puffs: 0,                  // puffs thrown this run, for the tools
   };
 
   function skin(pos, quat, car) {
@@ -120,13 +137,39 @@ export function createPlow({ rng, scene, traffic, snow, blocked = () => false })
     // A jump (a respawn, a placeCar) is not a stretch of road it drove.
     if (last && Math.hypot(bx - last.x, bz - last.z) < 3 && !truck.crashed) {
       snow.plow(last.x, last.z, bx, bz, SWATH);
-      state.cleared += Math.hypot(bx - last.x, bz - last.z);
+      const moved = Math.hypot(bx - last.x, bz - last.z);
+      state.cleared += moved;
+      throwSpray(bx, bz, fx, fz, moved);
     }
     state.blade = { x: bx, z: bz };
   }
 
+  /** Puffs off both blade ends, keyed to distance so a plow held at a red throws nothing. */
+  function throwSpray(bx, bz, fx, fz, moved) {
+    if (!spray) return;
+    state.sprayDue += moved;
+    // The truck's own +z, in the world. The blade is turned +BLADE_ANGLE about y, which swings its +z
+    // end forward, so the -z end trails and throws the harder of the two.
+    const sx = -fz;
+    const sz = fx;
+    const reach = SWATH / 2 + 0.2;
+    while (state.sprayDue >= SPRAY_STEP) {
+      state.sprayDue -= SPRAY_STEP;
+      for (const [k, side] of [[0, -1], [1, 1]]) {
+        // Thrown outward and a little back the way the truck came. `add` sends a puff along
+        // (-cos y, sin y) for the yaw it is handed, so that heading is atan2(dz, -dx).
+        const dx = sx * side - fx * 0.35;
+        const dz = sz * side - fz * 0.35;
+        spray.add(bx + sx * side * reach - fx * 0.3, bz + sz * side * reach - fz * 0.3, Math.atan2(dz, -dx),
+          SPRAY_SCALE[k], 0.25, PALETTE.plowSpray, SPRAY_Y, SPRAY_DRIFT[k], SPRAY_START);
+        state.puffs += 1;
+      }
+    }
+  }
+
   function update(dt) {
     state.clock += dt;
+    spray?.update(dt);
     const truck = state.truck;
     if (truck?.crashed) {
       state.truck = null;

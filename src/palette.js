@@ -1584,7 +1584,14 @@ export const PALETTE = {
   plowCab: '#F08A3A',
   plowBlade: '#F2C230',
   plowBladeEdge: '#3A3C42',
-  plowHopper: '#7E848C',
+  // The dump bed behind the cab (Tyler, 2026-11-29: "more like a dump truck"), its ribs a shade
+  // darker, and the red cinders heaped in it.
+  plowBed: '#D9662A',
+  plowBedRib: '#B4521F',
+  cinder: '#B5452A',
+  // The snow the blade throws: a shade bluer and greyer than the cover, so a puff reads over it.
+  plowSpray: '#A9B8CB',
+  cinderDark: '#8A3320',
   plowGhost: '#F5B27A',
   santaRed: '#C8202A',
   santaFur: '#F4F1EA',
