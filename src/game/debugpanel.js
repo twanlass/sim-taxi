@@ -136,6 +136,8 @@ export function createDebugPanel({
   roadBrush = null,
   // The 🖥 / 📱 switch beside the search (game/phoneframe.js), or null for no switch.
   phoneFrame = null,
+  // The draw-call census (game/drawcalls.js), or null in the boot pass, which has no renderer.
+  drawCalls = null,
 }) {
   const toggle = document.createElement('button');
   toggle.id = 'dbg-toggle';
@@ -406,22 +408,46 @@ export function createDebugPanel({
     });
   }
 
-  // Strength only. Whether the pass runs at all is `?ao=off`, and it has to be a URL flag rather
-  // than a control here: the AO lookup is compiled into every prop material at build time, so
-  // switching it live would mean recompiling every program in the city (see util/geo.js).
+  // --- Ambient occlusion ------------------------------------------------------
+  // Its own section on the Visuals tab: it used to be one unlabelled slider buried under Game.
+  heading('Ambient occlusion');
+  // Whether the pass is *compiled in* is `?ao=off`, and that has to be a URL flag: the AO lookup is
+  // baked into every prop material at build time, so building it in live would mean recompiling
+  // every program in the city (see util/geo.js). What this checkbox switches live is the
+  // strength — off pins it to 0, which is what the workshop's AO toggle does too, and leaves the
+  // prepass running because the bloom and the rim read its depth. Ticking it on a page loaded with
+  // `?ao=off` is the one case it can't do live, so it reloads with `?ao=on` instead — or, under
+  // WebGPU with MSAA on (its occlusion needs a depth texture MSAA can't sample), `?msaa=off`.
+  const aoOn = document.createElement('input');
+  aoOn.type = 'checkbox';
+  aoOn.checked = ao.state.enabled;
+  row(panel, 'On', aoOn);
+
   // Live because the right amount is a judgement about the whole frame — too much and the
   // low-poly facets stop reading as facets, too little and nothing has changed.
   const occlusion = slider(0, 1, 0.05, ao.state.strength);
   occlusion.disabled = !ao.state.enabled;
-  const occlusionValue = row(panel, 'Occlusion', occlusion);
+  const occlusionValue = row(panel, 'Strength', occlusion);
   const showOcclusion = () => {
-    occlusionValue.textContent = ao.state.enabled
-      ? Number(occlusion.value).toFixed(2)
-      : 'off · ?ao=on';
+    occlusionValue.textContent = !ao.state.enabled ? `off · ${ao.hint ?? '?ao=on'}`
+      : aoOn.checked ? Number(occlusion.value).toFixed(2)
+        : 'off';
   };
   showOcclusion();
   occlusion.addEventListener('input', () => {
-    ao.setStrength(Number(occlusion.value));
+    if (aoOn.checked) ao.setStrength(Number(occlusion.value));
+    showOcclusion();
+  });
+  aoOn.addEventListener('change', () => {
+    if (!ao.state.enabled) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('ao', 'on');
+      if (ao.hint === '?msaa=off') url.searchParams.set('msaa', 'off');
+      window.location.href = url.toString();
+      return;
+    }
+    ao.setStrength(aoOn.checked ? Number(occlusion.value) : 0);
+    occlusion.disabled = !aoOn.checked;
     showOcclusion();
   });
 
@@ -1731,6 +1757,110 @@ export function createDebugPanel({
   replayEntry.addEventListener('click', () => cityEntry.replay());
   panel.append(replayEntry);
 
+  // --- Draw calls -------------------------------------------------------------
+  // Who the frame's draw calls are and which could be one (game/drawcalls.js). Counting is a hook
+  // on every draw, so it runs only while the box is ticked. The tint colours every mesh by its
+  // group — same colour, same material (or same shader) — from the frame counted when it was
+  // switched on; a row in the list isolates its group and greys out the rest.
+  heading('Draw calls');
+  if (!drawCalls) {
+    row(panel, 'Census', document.createTextNode('')).textContent = 'unavailable';
+  } else {
+    const countBox = document.createElement('input');
+    countBox.type = 'checkbox';
+    row(panel, 'Count draw calls', countBox);
+    const byPick = dropdown(['material', 'shader'], 'material');
+    row(panel, 'Group by', byPick);
+    const tintBox = document.createElement('input');
+    tintBox.type = 'checkbox';
+    row(panel, 'Tint by group', tintBox);
+
+    const summary = document.createElement('div');
+    summary.className = 'dbg-wide dbg-calls';
+    summary.dataset.search = 'draw calls passes';
+    const list = document.createElement('div');
+    list.className = 'dbg-wide dbg-calls-list';
+    list.dataset.search = 'draw calls groups merge instance';
+    const callButtons = document.createElement('div');
+    callButtons.className = 'dbg-wide';
+    const copyCalls = document.createElement('button');
+    copyCalls.type = 'button';
+    copyCalls.textContent = 'Copy report';
+    copyCalls.addEventListener('click', async () => {
+      const text = drawCalls.report(byPick.value, 40);
+      console.log(`[drawcalls]\n${text}`);
+      try { await navigator.clipboard.writeText(text); copyCalls.textContent = 'Copied'; } catch { copyCalls.textContent = 'See console'; }
+      setTimeout(() => { copyCalls.textContent = 'Copy report'; }, 1500);
+    });
+    callButtons.append(copyCalls);
+    panel.append(summary, list, callButtons);
+
+    let callTimer = 0;
+    const showCalls = () => {
+      if (!drawCalls.counting()) {
+        summary.textContent = 'Tick "Count draw calls" to start.';
+        list.replaceChildren();
+        return;
+      }
+      const passes = drawCalls.passes();
+      const st = drawCalls.stats();
+      summary.textContent = `${drawCalls.total()} this frame · avg ${Math.round(st.avg)} · peak ${st.peak}\n`
+        + passes.map(([p, n]) => `${p} ${n}`).join(' · ');
+      const gs = drawCalls.groups(byPick.value);
+      const save = gs.reduce((a, g) => a + g.save, 0);
+      const head = document.createElement('div');
+      head.className = 'dbg-calls-head';
+      head.textContent = `${gs.length} groups · could save ~${save}. draws / meshes / save`;
+      const rows = gs.slice(0, 14).map((g) => {
+        const r = document.createElement('button');
+        r.type = 'button';
+        r.className = `dbg-calls-row${drawCalls.focus() === g.key ? ' is-active' : ''}`;
+        r.title = `${g.type} · ${g.geometries} geometries · ${g.kind}${g.instanced ? ` · ${g.instanced} instanced` : ''}\n${[...g.passes].map(([p, n]) => `${p} ${n}`).join(' · ')}`;
+        const chip = document.createElement('i');
+        const c = drawCalls.colourOf(g.key);
+        chip.style.background = c ? `#${c.getHexString()}` : 'transparent';
+        const label = document.createElement('span');
+        label.textContent = g.label;
+        const nums = document.createElement('em');
+        nums.textContent = `${g.draws} / ${g.meshes} / ${g.save}`;
+        r.append(chip, label, nums);
+        r.addEventListener('click', () => {
+          if (!tintBox.checked) tintBox.checked = true;
+          drawCalls.setTint(byPick.value, drawCalls.focus() === g.key ? null : g.key);
+          showCalls();
+        });
+        return r;
+      });
+      list.replaceChildren(head, ...rows);
+    };
+    const pollCalls = () => {
+      clearTimeout(callTimer);
+      showCalls();
+      if (drawCalls.counting() && !panel.hidden) callTimer = setTimeout(pollCalls, 1000);
+    };
+    countBox.addEventListener('change', () => {
+      drawCalls.setCounting(countBox.checked);
+      if (!countBox.checked && tintBox.checked) { tintBox.checked = false; drawCalls.setTint('off'); }
+      // The first counted frame lands on the next animation frame; give it two before reading.
+      setTimeout(pollCalls, 100);
+    });
+    const retint = () => {
+      if (tintBox.checked && !drawCalls.counting()) {
+        countBox.checked = true;
+        drawCalls.setCounting(true);
+        // The tint needs a counted frame to know what was drawn; wait for one.
+        setTimeout(retint, 100);
+        return;
+      }
+      drawCalls.setTint(tintBox.checked ? byPick.value : 'off');
+      showCalls();
+    };
+    tintBox.addEventListener('change', retint);
+    byPick.addEventListener('change', retint);
+    new MutationObserver(() => { if (!panel.hidden) pollCalls(); }).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+    showCalls();
+  }
+
   // --- Needs a rebuild ------------------------------------------------------
   heading('Restart to apply');
 
@@ -1847,7 +1977,7 @@ export function createDebugPanel({
       pressure: [difficulty.getTuning().pressureStart, difficulty.getTuning().pressureEnd],
       cars: Number(cars.value),
       routeBlend: routeLine.blend(),
-      ambientOcclusion: ao.state.enabled ? Number(ao.state.strength.toFixed(2)) : false,
+      ambientOcclusion: ao.state.enabled && ao.state.strength > 0 ? Number(ao.state.strength.toFixed(2)) : false,
       // The keys map onto GRADE_DEFAULTS in game/colorgrade.js; a loaded file is named, and its
       // table travels separately as the section's "Download baked .cube".
       colorGrade: gradeSnapshot(),
@@ -1942,7 +2072,7 @@ const TAB_KEY = 'dbg-tab';
  */
 const TABS = [
   ['Audio', ['Audio', 'Engine sound', 'Sounds', 'Music', 'Audio export']],
-  ['Visuals', ['Light', 'Car finish', 'Bloom', 'CRT', 'Colour grade', 'Street texture', 'Road paint', 'Haze', 'Clouds', 'City entrance']],
+  ['Visuals', ['Light', 'Ambient occlusion', 'Car finish', 'Bloom', 'CRT', 'Colour grade', 'Street texture', 'Road paint', 'Haze', 'Clouds', 'City entrance', 'Draw calls']],
   ['Game', ['Game', 'Loco Mode', 'Loco weave', 'Restart to apply', 'Scores', 'Export']],
 ];
 const tabOf = (title) => TABS.find(([, titles]) => titles.includes(title))?.[0] ?? 'Game';

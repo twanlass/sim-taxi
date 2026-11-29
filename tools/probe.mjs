@@ -49,7 +49,7 @@ import {
   CLASSIC as MANHOLES_CLASSIC,
 } from '../src/city/manholes.js';
 import { createManholeSteam, steamGeometry } from '../src/game/manholesteam.js';
-import { isArterialX as gridIsArterialX } from '../src/city/grid.js';
+import { isArterialX as gridIsArterialX, ARTERIAL_EXTRA } from '../src/city/grid.js';
 import { createAsphaltPatches, planPatches, patchGeometry, patchRoadHalf, PATCH_COUNT, SEAL_W } from '../src/city/asphaltpatch.js';
 import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
@@ -123,7 +123,7 @@ import {
   stepLevel, frameWash, RISE as ROB_RISE, FALL as ROB_FALL,
 } from '../src/game/robberyglow.js';
 import {
-  createFareSystem, cornerFor, cornerSeen, intersectionCentre, blockDistance, priceFor, MAX_FARES, MAX_STRIKES, RATING_START, RATING_FLOOR, ratingFor,
+  createFareSystem, cornerFor, cornerSeen, setTapSites, onTapSite, intersectionCentre, blockDistance, priceFor, MAX_FARES, MAX_STRIKES, RATING_START, RATING_FLOOR, ratingFor,
   ROBBER_CHECKPOINTS,
   ARRIVE_RADIUS, onSameBlock, onWaterBlock, CURSE_LIFT, BURGER_PRICE, waitingTargets, stampFareMarker, BOARD_SECONDS,
 } from '../src/game/fares.js';
@@ -1827,9 +1827,13 @@ const onGrass = (city, i, j) => {
     if (n % 4) continue;
     man.group.traverse((o) => {
       if (!o.isMesh) return;
+      // He is one rigidly skinned mesh (util/rigidskin.js): the pose is in the bones, not the matrix.
+      o.skeleton?.update();
       const pos = o.geometry.attributes.position;
       for (let i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        v.fromBufferAttribute(pos, i);
+        if (o.isSkinnedMesh) o.applyBoneTransform(i, v);
+        v.applyMatrix4(o.matrixWorld);
         below = Math.min(below, v.y);
         if (v.y > CAR_ROOF) continue;
         if (v.x > block.bounds.x1 + reach || v.z > block.bounds.z1 + reach) overRoad += 1;
@@ -8769,16 +8773,17 @@ function rideToPickup() {
   // of the run. That is now a wreck held in a close-up for the whole run-end beat with the
   // brightest thing in frame on the wrong object. The taxi's pods are the only plain Meshes in
   // `emissiveMeshes`; everything else in there is ambient traffic's instanced pods.
-  // The roof sign's lens is in there too, and goes out by `visible` rather than by scale, since its
-  // scale is the sign's squash.
+  // The roof sign's lens is in there too, and goes out by its glow alone: it stays on the roof (the
+  // taxi here is free, so it is showing), since hiding it read as the wreck knocking it off.
   const taxiLamps = cTraffic.emissiveMeshes.filter((m) => !m.isInstancedMesh);
   const taxiPods = taxiLamps.filter((m) => m.userData.bloomKind !== 'window');
   const signLamp = taxiLamps.find((m) => m.userData.bloomKind === 'window');
   check('a wrecked taxi puts its lamps out',
     taxiPods.length === 6 && taxiPods.every((pod) => pod.scale.x === 0)
-      && signLamp && !signLamp.visible,
+      && signLamp && signLamp.visible && signLamp.material.emissiveIntensity === 0,
     `${taxiPods.length} pods, levels ${taxiPods.map((pod) => pod.scale.x.toFixed(2)).join(' ')}, `
-    + `roof sign ${signLamp ? (signLamp.visible ? 'lit' : 'out') : 'missing'}`);
+    + `roof sign ${signLamp ? `${signLamp.visible ? 'on roof' : 'gone'}, glow `
+      + signLamp.material.emissiveIntensity.toFixed(2) : 'missing'}`);
 
   // The shrink-and-fade the game *used* to hand its shells to. It is still the passing lab's ending
   // (see docs/lab.md — there the useful thing about a wreck is where it happened, and the lab wants
@@ -16233,6 +16238,23 @@ let chopperOrder; // likewise
   const garage = createGarage(layout.garageBlock, makeRng(seed + 99));
   const head = KERB_H + site.doorH;
 
+  // The office window has to stop short of the +X corner on every block width the grid can make:
+  // an ordinary block, one beside an arterial and one between two. It once sat at a fixed offset
+  // from the back corner and spilled 0.53 round the front onto the door's face on a 10.67 block.
+  // The lit pane spans the glass less a constant inset, so its x range stands in for the window.
+  for (const narrow of [0, 1, 2]) {
+    const b = layout.garageBlock.bounds;
+    const blk = { ...layout.garageBlock, bounds: { ...b, x0: b.x0 + (b.x1 - b.x0 - BLOCK) + narrow * ARTERIAL_EXTRA / 2 } };
+    const g = createGarage(blk, makeRng(seed + 99));
+    const front = garageSite(blk).frontX;
+    const p = g.litWindows[0].geo.attributes.position;
+    let maxX = -Infinity, minX = Infinity;
+    for (let i = 0; i < p.count; i++) { maxX = Math.max(maxX, p.getX(i)); minX = Math.min(minX, p.getX(i)); }
+    // Trim is 0.1 past the glass, the lit pane LIT_INSET inside it: allow 0.3 of glass edge either way.
+    check(`the depot's office window stays on its wall (block ${(BLOCK - narrow * ARTERIAL_EXTRA / 2).toFixed(2)} wide)`,
+      maxX + 0.3 < front && maxX - minX > 1, `pane ends ${(front - maxX).toFixed(2)} short of the corner, ${(maxX - minX).toFixed(2)} wide`);
+  }
+
   // A rider waiting in front of the depot must not make it untappable. Reported from a phone: the
   // rider's invisible tap quad (geometry/marker.js) stood over half the depot's front, and the
   // picker's nearest-hit rule gave every tap there to the rider. Driven through `choosePick` on a
@@ -16932,12 +16954,23 @@ let chopperOrder; // likewise
     // The office's night panes stand off the glass rather than on it (two front faces on one plane
     // is the coplanar shimmer), and stay inside the windows they light.
     {
-      const shop = color('shopfront').getHexString();
-      let glassZ = -Infinity;
-      for (let i = 0; i < pos.count; i++) if (at(i) === shop) glassZ = Math.max(glassZ, pos.getZ(i));
+      // The window glass is the door's reflective glaze now, so it lives on the glass mesh and not
+      // in the shell: read its front plane from there.
       const lit = garage.litWindows.map(({ geo }) => { geo.computeBoundingBox(); return geo.boundingBox; });
-      check('the depot office lights two panes, proud of their glass',
-        lit.length === 2 && lit.every((b) => b.min.z >= glassZ - 1e-6 && b.max.z > glassZ + 0.005
+      // Only the vertices of the window behind each lit pane: the door's pane is on the same mesh,
+      // 0.07 proud. A pane's only vertices are its corners, and the lit pane is inset from those by
+      // LIT_INSET, so match out to the window's edge (0.5 reaches it; the door is 1.28 away).
+      let glassZ = -Infinity;
+      for (const m of garage.meshes) {
+        if (!m.name.startsWith('garage-glass')) continue;
+        const gp = m.geometry.attributes.position;
+        for (let i = 0; i < gp.count; i++) {
+          const x = gp.getX(i);
+          if (lit.some((b) => x >= b.min.x - 0.5 && x <= b.max.x + 0.5)) glassZ = Math.max(glassZ, gp.getZ(i));
+        }
+      }
+      check('the depot office lights its one pane, proud of its glass',
+        lit.length === 1 && lit.every((b) => b.min.z >= glassZ - 1e-6 && b.max.z > glassZ + 0.005
           && b.max.z < glassZ + 0.05),
         `${lit.length} panes, glass at z ${glassZ.toFixed(3)}, panes to `
         + lit.map((b) => b.max.z.toFixed(3)).join('/'));
@@ -17425,7 +17458,9 @@ let chopperOrder; // likewise
     };
 
     const groundTops = flatTops(ground, bounds);
-    const jointTops = flatTops(joint.shell, bounds);
+    // The apron and its chevrons are their own mesh now (`joint.driveway`), so read both.
+    const jointTops = [...new Set([...flatTops(joint.shell, bounds), ...flatTops(joint.driveway, bounds)])]
+      .sort((u, v) => u - v);
     let closest = Infinity;
     let pair = '';
     for (const g of groundTops) {
@@ -19914,6 +19949,13 @@ let chopperOrder; // likewise
   // Roof landmarks standing on a water tower's deck — the dog's head went through one (2026-11-27).
   let tankRoofs = 0;
   let landmarkRoofs = 0;
+  // Corners ruled out because a rider there would stand over the garage or the burger joint
+  // (`onTapSite` in game/fares.js), and whether each building's own corner — the one reported —
+  // is among them.
+  let tapSiteCorners = 0;
+  let mostTapSiteInOneCity = 0;
+  let ownCorners = 0;
+  let ownCornersOff = 0;
   const SEEDS = 4;
   for (let n = 0; n < SEEDS; n++) {
     const s = seed + n * 977;
@@ -19923,6 +19965,20 @@ let chopperOrder; // likewise
     const sweepProps = createProps(makeRng(s + 33), sweepLayout).mesh;
     const targets = [sweepCity, sweepProps];
     setCityOccluders(sweepCity, sweepProps);
+    {
+      const g = sweepLayout.garageBlock ? createGarage(sweepLayout.garageBlock, makeRng(s + 99)) : null;
+      const b = sweepLayout.burgerBlock ? createBurgerJoint(sweepLayout.burgerBlock, makeRng(s + 111)) : null;
+      setTapSites(g && new THREE.Box3().setFromObject(g.group), b && new THREE.Box3().setFromObject(b.group));
+      let here = 0;
+      for (let i = 0; i <= GRID_I; i++) for (let j = 0; j <= GRID_J; j++) if (onTapSite(i, j)) here += 1;
+      tapSiteCorners += here;
+      mostTapSiteInOneCity = Math.max(mostTapSiteInOneCity, here);
+      for (const blk of [sweepLayout.garageBlock, sweepLayout.burgerBlock]) {
+        if (!blk) continue;
+        ownCorners += 1;
+        if (onTapSite(blk.bi + 1, blk.bj + 1)) ownCornersOff += 1;
+      }
+    }
     // **The food order's own corner, in every city this sweep builds.** A food order is collected at
     // the burger joint and nowhere else (game/parcels.js), and the filter this block is about is the
     // one thing standing between that and a board that quietly serves boxes for a whole run: a joint
@@ -20009,6 +20065,12 @@ let chopperOrder; // likewise
     `${tankRoofs} of ${landmarkRoofs} roofs carry a tank`);
   // A filter that eats the board is worse than the bug. Two junctions a city on average, and the
   // worst city in the sweep is the number that would show up as "nowhere to put a fare".
+  // Tyler, 2026-11-28: "Don't spawn riders at tappable buildings." The corner a building's door faces
+  // is the one that was reported, and the rule has to take it in every city — and cost little else.
+  check('no rider is offered the corner in front of the garage or the burger joint',
+    ownCorners >= SEEDS && ownCornersOff === ownCorners, `${ownCornersOff}/${ownCorners} own corners off the board`);
+  check('...and keeping riders off tappable buildings costs a few junctions, not a district',
+    mostTapSiteInOneCity <= 5, `${(tapSiteCorners / SEEDS).toFixed(1)} per city, worst ${mostTapSiteInOneCity}`);
   check('and the filter costs the board a couple of junctions, not a district',
     rejected / SEEDS < 4 && mostRejectedInOneCity <= 6,
     `${(rejected / SEEDS).toFixed(1)} of 36 per city, worst ${mostRejectedInOneCity}`);
@@ -20024,6 +20086,7 @@ let chopperOrder; // likewise
   vTraffic.warmup(5);
   let placements = 0;
   let hidden = 0;
+  let overBuilding = 0;
   for (let n = 0; n < 3000; n++) {
     vTraffic.update(1 / 60);
     vFares.update(1 / 60, vTraffic.taxi, { delivered: 12 });
@@ -20033,7 +20096,10 @@ let chopperOrder; // likewise
       placements += 1;
       if (!cornerSeen(spot.i, spot.j)) hidden += 1;
     }
+    for (const spot of vFares.occupiedSpots()) if (onTapSite(spot.i, spot.j)) overBuilding += 1;
   }
+  check('the fare board never stakes a pin over a tappable building',
+    overBuilding === 0, `${overBuilding} of ${placements} placements`);
   check('neither board ever stakes a marker on a corner the camera cannot see',
     hidden === 0 && placements > 100, `${hidden} hidden of ${placements} placements`);
 
@@ -20041,6 +20107,7 @@ let chopperOrder; // likewise
   // `setCityOccluders` is the same shape of module state one layer up. Put both back.
   createLayout(makeRng(seed));
   setCityOccluders(buildings.mesh, props);
+  setTapSites();
 }
 
 // --- The bootleg (game/bootleg.js, `spinTaxi` in sim/traffic.js) ----------------------------------
@@ -22923,7 +22990,7 @@ let chopperOrder; // likewise
       for (const bag of pile.bags) {
         if (bag.state !== 'flying' || bag.t + 1 / 60 < 0.55) continue;
         garbage.truckMesh.group.updateMatrixWorld(true);
-        mouth.copy(bag.to).add(pile.mesh.position);
+        mouth.copy(bag.to).add(pile.anchor.position);
         garbage.truckMesh.group.worldToLocal(mouth);
         const ok = mouth.x > -2.8 + 0.12 && mouth.x < -1.5 && Math.abs(mouth.z) < 1 - 0.12 && mouth.y < 2.4;
         if (ok) inside += 1; else missed += 1;

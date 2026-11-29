@@ -3,7 +3,8 @@ import {
   GRID_I, GRID_J, halfRoadX, halfRoadZ, isParkBlock, isParkwayMid, isRiverBlock, lineX, lineZ,
 } from '../city/grid.js';
 import { KERB_H } from '../city/ground.js';
-import { createPassengerPin, createDestinationPin } from '../geometry/marker.js';
+import { createPassengerPin, createDestinationPin, PASSENGER_HIT } from '../geometry/marker.js';
+import { RIGHT, VIEW_UP } from './camera.js';
 import { createPerson } from '../geometry/person.js';
 import { taxiSideToward, taxiDoorPoint } from '../geometry/taxi.js';
 import { createCurseBubble } from '../geometry/cursebubble.js';
@@ -713,6 +714,96 @@ export function cornerSeen(i, j) {
   return seen >= SEEN_MIN;
 }
 
+// The tappable buildings' screen silhouettes — the garage and the burger joint, which answer a tap
+// on their real mass (`userData.pickable` in main.js). Each is the convex hull of its world bounding
+// box's eight corners projected onto the screen plane, in the same (`RIGHT`, `VIEW_UP`) units as
+// `PASSENGER_HIT`. The hull and not the screen rectangle round it: a building fills its block, the
+// box is a hexagon on screen, and the rectangle's empty corners reached over the riders on the two
+// junctions *beside* it — 5.8 corners a city ruled out, against 4 for the hull: each building's own
+// front corner, and the one directly behind it that its sign reaches up over (2026-11-28, 5 seeds).
+let tapSites = [];
+// Screen units of clearance between a rider's target and a building's silhouette.
+const TAP_SITE_MARGIN = 0.5;
+
+// Convex hull of 2D points, counter-clockwise (monotone chain).
+function hull2(points) {
+  const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper = [];
+  for (const p of pts.reverse()) {
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+// Whether two convex polygons overlap: no separating axis among either one's edge normals.
+function convexOverlap(a, b) {
+  for (const poly of [a, b]) {
+    for (let k = 0; k < poly.length; k++) {
+      const p = poly[k];
+      const q = poly[(k + 1) % poly.length];
+      const nx = q[1] - p[1];
+      const ny = p[0] - q[0];
+      let aMin = Infinity; let aMax = -Infinity; let bMin = Infinity; let bMax = -Infinity;
+      for (const v of a) { const d = v[0] * nx + v[1] * ny; aMin = Math.min(aMin, d); aMax = Math.max(aMax, d); }
+      for (const v of b) { const d = v[0] * nx + v[1] * ny; bMin = Math.min(bMin, d); bMax = Math.max(bMax, d); }
+      if (aMax <= bMin || bMax <= aMin) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Install the buildings a tap can land on, as world `Box3`s. Called once by main.js after the city
+ * is built; with none installed (every headless tool that never builds one) nothing is ruled out.
+ * Call with no arguments to clear.
+ */
+export function setTapSites(...boxes) {
+  const p = new THREE.Vector3();
+  tapSites = boxes.filter(Boolean).map((box) => hull2(Array.from({ length: 8 }, (_, k) => {
+    p.set(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z);
+    return [p.dot(RIGHT), p.dot(VIEW_UP)];
+  })));
+}
+
+/**
+ * Whether a rider on this corner would put their tap target over a tappable building.
+ *
+ * Tyler, 2026-11-28: "Don't spawn riders at tappable buildings. It makes it hard to tap the rider vs
+ * building." The picker already sorts out which one a tap *means* (the stand-in rule in
+ * game/pick.js), but a rider in front of the drive-through is still one thumb aimed at two things,
+ * and whichever the player wanted, half the time the other answers. So the board never makes the
+ * two overlap.
+ *
+ * Measured in the screen plane rather than by block, because what collides is two silhouettes: the
+ * corner of the building's own block is the case that was reported (the pin stands on the
+ * camera-facing corner, right in front of the door), but a tall mass can also reach up-screen over
+ * the corner behind it. The silhouette is the bounding box's, so it can only overstate the
+ * building — which can cost a junction, never let an overlap through.
+ *
+ * Exported for tools/probe.mjs.
+ */
+export function onTapSite(i, j) {
+  if (!tapSites.length) return false;
+  const c = cornerFor(i, j);
+  const p = new THREE.Vector3(c.x, KERB_H, c.z);
+  const sx = p.dot(RIGHT);
+  const sy = p.dot(VIEW_UP);
+  const m = TAP_SITE_MARGIN;
+  const x0 = sx - PASSENGER_HIT.halfW - m;
+  const x1 = sx + PASSENGER_HIT.halfW + m;
+  const y0 = sy + PASSENGER_HIT.bottom - m;
+  const y1 = sy + PASSENGER_HIT.top + m;
+  const rect = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  return tapSites.some((site) => convexOverlap(rect, site));
+}
+
 /**
  * The meshes one fare needs. Built once per slot and reused for every fare that occupies it —
  * a fare is cheap bookkeeping, but a person, two pins, a shaft and a ring are not something to
@@ -1042,12 +1133,17 @@ export function createFareSystem(rng, scene, {
     // than about what is on the board, so it never changes during a run.
     // ...and every corner standing in the river (`onWaterBlock`), which is the same kind of fact
     // about the city as the sightline above it and is filtered in the same breath.
+    // ...and every corner whose rider would stand over a tappable building (`onTapSite`) — the
+    // garage, the burger joint — another fact about the city. It covers drop-offs as well as
+    // pickups: a drop-off pin is tappable too, and in front of the drive-through it is the same
+    // two-things-under-one-thumb.
     const free = (i, j) => !avoid.some((a) => a.i === i && a.j === j)
       && !held.some((a) => (a.i === i && a.j === j) || onSameBlock({ i, j }, a))
       && (!avoidBlockOf || !onSameBlock({ i, j }, avoidBlockOf))
       && !onWaterBlock({ i, j })
       && !isParkwayMid(i, j)
-      && cornerSeen(i, j);
+      && cornerSeen(i, j)
+      && !onTapSite(i, j);
     return free;
   }
 
@@ -1091,7 +1187,8 @@ export function createFareSystem(rng, scene, {
     const usable = hint.filter((at) => onMap(at)
       && !avoid.some((a) => a.i === at.i && a.j === at.j)
       && !onSameBlock(at, spot)
-      && cornerSeen(at.i, at.j));
+      && cornerSeen(at.i, at.j)
+      && !onTapSite(at.i, at.j));
     if (!usable.length) return null;
     // Whichever end is further from the pickup, so the trip runs the length of the closed street
     // rather than clipping its nearer corner.

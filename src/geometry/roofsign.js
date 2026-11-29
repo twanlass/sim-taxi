@@ -44,16 +44,16 @@ export const ROOF_SIGN = typeof location === 'undefined'
 /** Lit when free (a real cab). False puts back the old reading: lit with a rider aboard. */
 export const SIGN_LIT_WHEN_FREE = true;
 
-// The topper, in car-local units before TAXI_SCALE. Long along the car and narrow across it, so it
-// runs parallel to the body and the roof's chequer (Tyler, 2026-11-27: across the roof like a real
-// cab's, it read as a crossbar).
-const SIGN_ALONG = 0.9;
-const SIGN_ACROSS = 0.34;
+// The topper, in car-local units before TAXI_SCALE. Wide across the car and short along it, like a
+// real cab's. It ran nose to tail for a day (2026-11-27) to line up with the roof's chequer; Tyler
+// turned it back across the roof (2026-11-28), where it reads as a topper rather than more livery.
+const SIGN_ALONG = 0.34;
+const SIGN_ACROSS = 0.9;
 const BASE_H = 0.06;
 const LENS_H = 0.24;
 const SIGN_H = BASE_H + LENS_H;
 const HALF_H = SIGN_H / 2;
-// The lens's top is pulled in this much each way across the car: a wedge, not a brick.
+// The lens's top is pulled in this much each way along the car: a wedge, not a brick.
 const LENS_TAPER = 0.07;
 // Stands this clear of the roof (and the chequer plates on it), so the base's underside is not
 // coplanar with either.
@@ -96,12 +96,12 @@ const FADE_RISE = 0.25;
 const easeOut = (u) => 1 - (1 - u) * (1 - u);
 
 function lensGeometry() {
-  // A box with its top four corners pulled in across the car (z): the wedge of a topper. Non-indexed
+  // A box with its top four corners pulled in along the car (x): the wedge of a topper. Non-indexed
   // through bakeColor, so every face keeps its own flat normal after the taper.
   const g = new THREE.BoxGeometry(SIGN_ALONG, LENS_H, SIGN_ACROSS);
   const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    if (pos.getY(i) > 0) pos.setZ(i, pos.getZ(i) - Math.sign(pos.getZ(i)) * LENS_TAPER);
+    if (pos.getY(i) > 0) pos.setX(i, pos.getX(i) - Math.sign(pos.getX(i)) * LENS_TAPER);
   }
   g.computeVertexNormals();
   g.translate(0, -HALF_H + BASE_H + LENS_H / 2, 0);
@@ -156,6 +156,7 @@ export function createRoofSign({ x, y }) {
     squash: 0, squashV: 0,     // the spring, as Y scale − 1
     lean: 0,
     lastSpeed: null,
+    doused: false,             // a wreck: stays on the roof, glow off, until the next setOccupied
   };
 
   const setOpacity = (a) => { for (const part of parts) part.material.opacity = a; };
@@ -172,6 +173,7 @@ export function createRoofSign({ x, y }) {
     const want = SIGN_LIT_WHEN_FREE ? !occupied : Boolean(occupied);
     const was = state.want;
     state.want = want;
+    state.doused = false;
     if (instant) {
       state.phase = null;
       state.squash = state.squashV = 0;
@@ -213,7 +215,7 @@ export function createRoofSign({ x, y }) {
     pop.scale.set(Math.max(0.001, sxz), sy, Math.max(0.001, sxz));
     pop.position.y = HALF_H * sy + rise;
     pop.rotation.set(0, 0, flip + state.lean);
-    lamp.material.emissiveIntensity = PULSE_LOW
+    lamp.material.emissiveIntensity = state.doused ? 0 : PULSE_LOW
       + (PULSE_HIGH - PULSE_LOW) * (0.5 + 0.5 * Math.sin(state.t * Math.PI * 2 * PULSE_HZ));
   }
 
@@ -253,12 +255,15 @@ export function createRoofSign({ x, y }) {
     if (pop.visible) pose();
   }
 
-  /** Put it out where it is, mid-pop or not — a wreck (sim/traffic.js, beside its pods). */
+  /** Put its glow out — a wreck (sim/traffic.js, beside its pods). The sign stays on the roof:
+   *  hiding it read as the wreck knocking it off (Tyler). A pop in flight lands, a fade finishes. */
   function douse() {
+    if (state.phase === 'out') setShown(false);
     state.phase = null;
-    state.want = false;
-    setShown(false);
+    state.squash = state.squashV = 0;
     setOpacity(1);
+    state.doused = true;
+    pose();
   }
 
   /** Land any transition at once: shot mode ticks the fare loop once and freezes. */

@@ -526,14 +526,15 @@ export function getSafeMode() {
 }
 
 /**
- * Screen-space ambient occlusion, via `?ao=off` / `?ao=0` (and `?ao=on` to be explicit).
+ * Screen-space ambient occlusion: **off by default** everywhere (Tyler, 2026-11-28, against the
+ * phone's frame rate), `?ao=on` to turn it on, `?ao=off` / `?ao=0` to be explicit.
  *
  * A flag rather than a setting because it is decided before anything is meshed: with AO off the
  * shader patch is never installed on a single material, so switching it at runtime would mean
  * recompiling every program in the city. It is here so the cost can be measured on a real phone
  * by loading the same URL twice.
  */
-export function getAmbientOcclusion(fallback = !getSafeMode()) {
+export function getAmbientOcclusion(fallback = false) {
   const params = new URLSearchParams(window.location.search);
   const raw = params.get('ao');
   if (raw === null) return fallback;
@@ -808,6 +809,36 @@ export function getPixelRatioCap(fallback = getSafeMode() ? 1 : 2) {
   const parsed = Number.parseFloat(raw);
   if (Number.isNaN(parsed)) return fallback;
   return Math.max(0.5, Math.min(4, parsed));
+}
+
+/**
+ * The Regular quality's render scale, via `?scale=N` (0.5–2): the pixel ratio Regular draws at in
+ * place of 2. Defaults to 1.7 — 28% fewer pixels than 2x for a stretch the compositor was already
+ * doing (an iPhone is 3x) — and `?scale=classic` is Regular's 2x as it was. Ultra keeps its 3x, and
+ * `?dpr=` still beats both. See game/gpusharpen.js.
+ */
+export const RENDER_SCALE = 1.7;
+export function getRenderScale(fallback = RENDER_SCALE) {
+  const raw = new URLSearchParams(window.location.search).get('scale');
+  if (raw === null) return fallback;
+  if (raw === 'classic') return null;
+  const parsed = Number.parseFloat(raw);
+  if (Number.isNaN(parsed)) return fallback;
+  return Math.max(0.5, Math.min(2, parsed));
+}
+
+/**
+ * The render scale's sharpen strength, via `?sharpen=N` (0–1) or `?sharpen=off`. 0.5 by default;
+ * only applied while the scale is below 2 and the frame goes straight to the canvas on WebGPU.
+ */
+export const SHARPEN = 0.5;
+export function getSharpen(fallback = SHARPEN) {
+  const raw = new URLSearchParams(window.location.search).get('sharpen');
+  if (raw === null) return fallback;
+  if (isOff(raw)) return 0;
+  const parsed = Number.parseFloat(raw);
+  if (Number.isNaN(parsed)) return fallback;
+  return Math.max(0, Math.min(1, parsed));
 }
 
 /**

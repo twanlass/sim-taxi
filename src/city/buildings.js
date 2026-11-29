@@ -331,10 +331,10 @@ export function facadeQuads(rects, side, cx, cz, hw, hd, col, out = EPS, sky = n
 // How strong the streaks are on each kind of glass (the material's `mirror`, which WINDOW_STREAKS
 // reads). A punched window on masonry keeps under its wall for the reason `wallCeiling` gives: at
 // full strength a streak turned the dark holes in a brick wall into light patches on it.
-const GLASS_MIRROR = { curtain: 1, punched: 0.6 };
+export const GLASS_MIRROR = { curtain: 1, punched: 0.6 };
 
 /** Tag a façade's panes as building glass. */
-function glaze(geo) {
+export function glaze(geo) {
   setFinish(geo, FINISH.WINDOW);
   geo.userData.glass = 'curtain';
   return geo;

@@ -21,6 +21,7 @@ import {
 } from 'three/tsl';
 import { GRADE_UNIFORMS, gradeUniform, LUT_SIZE } from './colorgrade.js';
 import { writeGlow } from './gpubloom.js';
+import { aoShare } from '../util/gpumaterial.js';
 import {
   EDGE_FOG, FOG_HALF_X, FOG_HALF_Z, FOG_RADIUS, FOG_START, FOG_END, FOG_BILLOW, FOG_SLOPE, FOG_DRIFT,
   FOG_DRIFT_FINE, FOG_WARP, FOG_WARP_SPEED, FLOOR_Y, edgeFogUniform, edgeFogSun, FOG_SHADE,
@@ -83,7 +84,16 @@ export function createFogNode(fog) {
     // display into display. Mixing the linear colour instead left the red of #77CFFF at 0.19 for
     // 0.47, and the whole city 6/255 short of red and 4 of green: the "lit faces 3% low" that was
     // chased through the lights first. With it, the frame is within 0.5/255 of WebGL's.
-    display.assign(mix(display, sRGBTransferOETF(hazeColor), rangeFogFactor(near, far)));
+    const haze = rangeFogFactor(near, far).toVar();
+    display.assign(mix(display, sRGBTransferOETF(hazeColor), haze));
+    // **The air hides the occlusion too.** On WebGL the AO multiplies a surface's fill light before
+    // the fog chunk runs, so a surface the fog has swallowed takes its crease with it. Here the
+    // multiply lands in the frame's last pass (game/gpuframe.js), after the fog, so it has to be
+    // told how much of the pixel is still the surface: left alone, the posts of the river's
+    // railings stood up out of solid fog as a dotted line of dark creases, all the way out to the
+    // end of the channel (Tyler, 2026-11-28, on the iOS build). The same share every fogged
+    // material already writes, scaled by what the haze and the bank leave of it.
+    let clear = float(1).sub(haze);
 
     if (EDGE_FOG) {
       const p = positionWorld.xz;
@@ -119,8 +129,11 @@ export function createFogNode(fog) {
           .mul(mix(vec3(...FOG_REGION_COOL), vec3(...FOG_REGION_WARM), smoothstep(0.25, 0.75, wn.x)));
       }
       // Mixed in linear light: see FOG_START in edgefog.js (the seam under the south coast).
-      display.assign(sRGBTransferOETF(mix(sRGBTransferEOTF(display), sRGBTransferEOTF(color), select(on, eased, float(0)))));
+      const bank = select(on, eased, float(0)).toVar();
+      display.assign(sRGBTransferOETF(mix(sRGBTransferEOTF(display), sRGBTransferEOTF(color), bank)));
+      clear = clear.mul(float(1).sub(bank));
     }
+    aoShare.assign(aoShare.mul(clear));
 
     return vec4(gradeDisplay(display), output.a);
   })();
