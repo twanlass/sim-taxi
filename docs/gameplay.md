@@ -371,7 +371,7 @@ end point and the point `placeCar` puts the car at are the same to within 1e-9 â
 by completely different arithmetic, and a millimetre between them is a car twitching sideways on the
 handover.
 
-**It waits for a gap.** The taxi holds at the top of the dropped kerb until the lane it is joining
+**It waits for a gap.** The taxi holds at the kerb lip until the lane it is joining
 is clear â€” a box on that lane rather than a radius around the merge point, because the opposing
 lane's centre is only 4 units away and a radius wide enough to see a car coming up behind also sees
 every car going the other way. It gives up waiting after 5 seconds: a run that will not start is
