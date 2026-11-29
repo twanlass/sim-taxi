@@ -1462,6 +1462,16 @@ goes on with the press, and that press was spent on a parked car (measured headl
 after the green against 16.6, and 27.4 for the rocket start). Tyler then asked for the Mario Kart
 version, gentler: "a little fish tail then go".
 
+## The street race's answer by tap (until November 2026, `?raceask=classic`)
+
+Once the racer had asked "Wanna race?", the answer was wherever the next tap landed: on the racer or
+its card it was yes, anywhere else on the map it was no ("Next time, then.") and the tap then did
+whatever it would have done. Tyler: "if you tap anywhere other than on 'wanna race?' have it say
+'Next time, then'". It made a no free, but it also made one easy to give by accident, and nothing on
+screen said that the card was the yes. The world ran at full speed meanwhile. Tyler then asked for
+the answer as two chat bubbles under the card, "a yep and a nope", as the only thing that can be
+tapped.
+
 ## Free driving's other cameras
 
 Free driving was first drawn through a **chase camera** (`game/chasecam.js`): a perspective camera

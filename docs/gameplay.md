@@ -523,7 +523,7 @@ wider than it was (300px against 178), so most lines fit on one line and it stay
 **A tag at the edge is a button**, on a narrow screen, the way a rider's off-screen arrow is: a tap rides
 the camera onto the talker (`lookAtTalker` in `main.js`) so the thing the tip is about is on screen to
 tap (Tyler, 2026-10-20). The garage's repair line restarts its 4.5s clock on that tap, and the racer
-asks "Wanna race?" with the pan, so the next tap on the car takes it on — the same two taps as before.
+asks "Wanna race?" with the pan, so the next tap, on its "Yep", takes it on — the same two taps as before.
 The camera holds there while the tip is still up (up to `TIP_LOOK_MAX`, 8s) instead of riding home
 after the usual 1.5s idle; a touch on the map ends the hold. On screen the tag is not a button: a press
 there belongs to the talker under it. `?tipfocus=classic` leaves the edge tag inert (the racer's still
@@ -3361,7 +3361,8 @@ the horn it gave on turning up, on the tap and at the start is gone (Tyler: "rem
 sounds"). Out of reach and off screen, or a rider picked up,
 and it goes until that changes (a block of slack on the way out of reach and two units past the
 frame, so it does not flicker on either boundary). The tag itself is a tap target. Tap it once and it asks: "Wanna race?" (Tyler wanted the question only for
-someone who tapped, rather than one more line on a busy screen). Tap it again and it answers on the
+someone who tapped, rather than one more line on a busy screen), with two reply bubbles under the
+card, "Yep" and "Nope". Tap "Yep" and it answers on the
 spot ("You're on!"), then the screen cuts to black and opens close up on the two cars side by side, window to window ("Round the flag and back."). A
 corner is marked across the island (a white waypoint ring with a chequered flag flying over it, 4-8
 blocks away and never on the ring road, which is in the fog), the camera goes to look at it and
@@ -3448,9 +3449,25 @@ is a tap like every other choice in the game. Ignoring it is free: the racer jus
 - **The board steps aside from the tap to the line**, exactly as for a getaway: riders hidden,
   their clocks held, no spawns, the courier's pads off the map (`setHold` in game/fares.js, read by
   `concealed`).
-- **No is a tap anywhere else; yes is final.** Once it has asked, a tap on the map anywhere but the
-  racer or its card turns it down ("Next time, then.", `decline`) and then does what it would have
-  done; the racer stays and offers again after `REST_TIME`. From the second tap to the green
+- **"Yep" or "Nope", and nothing else; yes is final.** Once it has asked, two reply bubbles pop in
+  as its line finishes typing (Tyler: "pop up 2 chat bubbles below it that's like a yep and a nope.
+  And that becomes the only thing that you can tap"), each a speech card of its own, stacked under
+  the card and lined up with its left edge (Tyler: "Stack em vertical, left aligned with the speech
+  bubble; style both like speech bubbles"). They arrive one after the other, "Yep" then "Nope"
+  260ms behind it, each popping in under the stack, and each lifts the card by the room it takes as
+  it lands, so the card types out alone where any card docks and is pushed up a bubble at a time
+  (Tyler: "Yep pops up and it pushes that up, and then Nope pops up and that pushes it up
+  further"). The lift is a slightly under-damped spring, which gives the stack its push and pull; `REPLY_*` in game/speech.js. While they are up the card, the racer and the map take no taps, and the world freezes the
+  way it does under the bank robber's line (Tyler: "We could just freeze frame and have you tap the
+  bubbles"): nothing updates, the frame is still drawn, and only the card ticks. The taxi may be
+  driving when the racer is tapped, and left running it would carry on into whatever is ahead, with
+  every rider's clock running, for as long as the player takes to read two words. "Nope" turns it
+  down ("Next time, then.", `decline`); the racer stays and offers again after `REST_TIME`. The bubbles are a general
+  thing on the docked card (`replies` on `show` in game/speech.js), which stands higher by their
+  height so they sit between it and the fuel arc. It used to be that a second tap on the racer or
+  its card said yes and a tap anywhere else said no — see
+  [gameplay-history.md](gameplay-history.md#the-street-races-answer-by-tap-until-november-2026-raceaskclassic).
+  From the "Yep" to the green
   (`locked`) taps on the map are ignored and the taxi stays on the line: there is no backing out
   (Tyler: "Dont allow declining after you've tapped on 'wanna race'"). Taps on the pedals are not
   map taps and decline nothing.

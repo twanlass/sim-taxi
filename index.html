@@ -1726,6 +1726,33 @@
       .speech-tag-pin.is-held .speech-tag { scale: 0.86; }
       .speech-media { margin-top: 8px; }
       .speech-media[hidden] { display: none; }
+      /* Reply bubbles under a card (speech.js `show`'s `replies`): the racer's "Yep" / "Nope" (Tyler,
+         2026-11-29: "pop up 2 chat bubbles below it that's like a yep and a nope"). Each is a speech
+         card of its own, so it wears the card's look, stacked under it and lined up with its left
+         edge (Tyler: "Stack em vertical, left aligned with the speech bubble; style both like speech
+         bubbles"). They hold their room from the start and spring in one after the other once the line
+         has typed out (speech.js `popReplies`); hidden at a specificity over the glass look's own
+         `is-open` opacity. */
+      .speech-replies {
+        display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 8px;
+      }
+      .speech-replies[hidden] { display: none; }
+      /* Over the talker's own tag: the racer is usually just down-screen of the slot, and its "…" tag
+         otherwise drew across "Yep". */
+      #race-talk > .speech { z-index: 1; }
+      .speech-replies > .speech-reply.speech-card {
+        pointer-events: auto; cursor: pointer; touch-action: none;
+        -webkit-tap-highlight-color: transparent;
+        transform-origin: 30% 100%;
+        transition: opacity 0.2s ease, scale 0.08s ease;
+      }
+      .speech-reply > span { pointer-events: none; }
+      .speech-replies > .speech-reply.is-held { scale: 0.94; }
+      /* Unseen and untappable until speech.js pops each one in (`popReplies`, `is-shown`); the
+         entrance itself is Web Animations there, so it cannot replace the card's rim glint. */
+      .speech-replies > .speech-reply.speech-card:not(.is-shown), .is-closing .speech-replies > .speech-reply.speech-card {
+        opacity: 0; pointer-events: none;
+      }
       /* The line types itself out: the typed part, then the rest of the line laid out but unseen,
          so every letter sits where it will finish and nothing moves as it types. */
       .speech-rest { visibility: hidden; }
