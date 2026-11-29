@@ -830,7 +830,8 @@ and because the taxi has one seat, all but one of those are riders waiting on th
    them there: through the ring's junction delivers. (`?steer=classic`: the taxi **drives straight
    on to it** — see [The drop-off dispatches itself](#the-drop-off-dispatches-itself).)
 4. Deliver → the fare pays out (`FARE_BASE + FARE_PER_BLOCK × blocks`, times the shift's
-   multiplier, see [Economy](#economy)), and the board refills.
+   multiplier, see [Economy](#economy)), and the board refills — a moment before, on, or a moment
+   after the drop-off ([the hand-off beat](#the-hand-off-beat)).
 5. A rider's clock running out, on the kerb or **aboard**, is a [strike](difficulty.md#strikes):
    they get out and storm off, the taxi is freed, and the third strike ends the run.
 6. The run itself is a [shift](#the-shift): five minutes, and the score is what the taxi earns in it.
@@ -1242,6 +1243,25 @@ and that the board never runs ahead of the curve.
 
 Widening the stagger, incidentally, does not make the game easier — it makes the *opening* more
 fragile. See [difficulty.md](difficulty.md#what-the-sweep-found).
+
+### The hand-off beat
+
+A drop-off frees a place on the board, and the refill used to take it on the very frame the taxi
+arrived, so the next rider popped in as a reflex of the last one leaving. Each ride now draws a
+beat at pickup (`BEAT_WEIGHTS` in `game/fares.js`, from its own `beatRng` stream):
+
+- **early** (35%) — the next rider appears while the taxi is 1–2.5s out from the drop-off, the
+  rider aboard counted as already gone. Only once the drop-off is the junction the taxi is driving
+  into: a straight-line ETA fired 5–6s early on routes that lap the block.
+- **on** (30%) — the same frame, as before.
+- **late** (35%) — the board holds 0.6–1.6s after the drop-off before refilling.
+
+The beat moves *when* an owed spawn lands and never adds one: an early spawn stamps the spawn gap,
+so the drop-off finds a non-empty board and does not refill again. The first drop-off of a run
+never draws early (that ride is the tutorial's). On a full board the delivered rider's exit
+already pins their slot for ~1.4s, so those refills land late whatever was drawn. `tools/probe.mjs`
+plays a run and asserts all three beats turn up, no drop-off brings two riders, and the board is
+never empty for longer than the hold.
 
 The rider *figure* is still white whatever else is on the board — see
 [The taxi's roof sign](#the-taxis-roof-sign) — so every waiting rider reads the same way, with the
