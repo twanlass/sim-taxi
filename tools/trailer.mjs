@@ -46,7 +46,12 @@ const DPR = Number(arg('dpr', '2'));
 const FPS = 60;
 
 // Common to every beat: pinned, uncapped, no governor, no squall, straight into a run.
-const BASE = 'title=off&vignette=off&intro=classic&tutorial=off&governor=off&squall=off&fps=60&splash=classic';
+// AO on (Tyler, 2026-11-29: off by default in the game since #844). Not MSAA: on WebGPU the game
+// drops its AO whenever MSAA is on (`gpuAo` in main.js), and WebGL draws black in this headless
+// Chromium. Every take is drawn at DPR 2 and scaled down by half, which is 4x supersampling anyway.
+// `--msaa` trades the AO for it.
+const BASE = 'title=off&vignette=off&intro=classic&tutorial=off&governor=off&squall=off&fps=60&splash=classic'
+  + (flag('msaa') ? '&msaa=on' : '&ao=on');
 
 /**
  * The beats, in cut order. `pre`/`post` are seconds either side of the moment; `zoom` is the
@@ -70,6 +75,8 @@ export const BEATS = [
   // Boosting down a straight, a cop pulls out ahead, the T-bone and the crash replay. `stage` is
   // extra query for the staging (director.js `stageTbone`).
   { name: 'tbone', query: 'bot=loco', seed: 71624, run: 1, pre: 2.5, post: 7.0, zoom: 0, max: 40, solo: true },
+  // On the getaway, a roadblock ahead and the bootleg (Loco, brake-brake) out of it.
+  { name: 'block', query: 'bot=robbery', seed: 71624, run: 4, pre: 3.0, post: 3.5, zoom: 0, max: 200, solo: true },
   { name: 'mega', query: '', seed: 71624, run: 7, pre: 1.4, post: 2.6, zoom: 40, max: 70 },
   { name: 'robbery', query: 'bot=robbery', seed: 71624, run: 7, pre: 0.3, post: 3.0, zoom: 36, max: 140 },
   { name: 'cops', query: 'bot=cops', seed: 71624, run: 7, pre: 0.5, post: 2.8, zoom: 34, max: 100 },

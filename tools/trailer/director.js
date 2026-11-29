@@ -28,6 +28,7 @@
   const heistLog = [];
   let kickBefore = null;
   let worksDelivered = null;
+  let block = { seen: null, taps: null, spins: null };
   let tbone = { cop: null, at: null, j: null, closing: null };
 
   const T = () => window.__taxi;
@@ -95,6 +96,14 @@
       const t = T();
       const taxi = t.traffic.taxi;
       return rose('tb-crash', Boolean(taxi.crashed)) && tbone.cop != null;
+    },
+    // A roadblock ahead on the getaway, and the taxi bootlegs out of it (`stageBlock` throws the
+    // two brake taps): the moment is the spin.
+    block() {
+      const t = T();
+      const spins = t.bootleg?.state.spins ?? 0;
+      if (block.spins == null) block.spins = spins;
+      return block.taps != null && spins > block.spins;
     },
     mega() {
       const taxi = T().traffic.taxi;
@@ -209,12 +218,51 @@
     taxi.hp = 1;
   }
 
+  /** The cop holding a roadblock across the taxi's way, `ahead` world units in front of it, or null. */
+  function roadblockAhead(t) {
+    const taxi = t.traffic.taxi;
+    const fx = Math.cos(taxi.yaw);
+    const fz = -Math.sin(taxi.yaw);
+    for (const car of t.traffic.cars) {
+      if (!car.police || !(car.roadblock > 0) || car.roadblock === Infinity || car.crashed) continue;
+      const dx = car.x - taxi.x;
+      const dz = car.z - taxi.z;
+      const along = dx * fx + dz * fz;
+      const across = Math.abs(dx * fz - dz * fx);
+      if (along > 0 && across < 6) return { car, along };
+    }
+    return null;
+  }
+
+  /**
+   * On the getaway, Loco on, a roadblock 12-32 units ahead: brake, brake (game/bootleg.js — two
+   * taps inside 350 ms with the pill engaged), and the bot's own Loco carries the taxi off.
+   */
+  function stageBlock() {
+    const t = T();
+    const taxi = t.traffic.taxi;
+    if (block.taps == null) {
+      const cls = document.body.classList;
+      if (cls.contains('bankjob') || cls.contains('robber-talk')) return;
+      if (!t.robbery?.state.active || !t.fares.carrying() || !t.boost.isActive() || taxi.v < 8) return;
+      if (taxi.state !== 'drive' || taxi.passing || taxi.drift) return;
+      const hit = roadblockAhead(t);
+      if (!hit || hit.along < 12 || hit.along > 32) return;
+      block.taps = frames;
+      block.seen = { along: +hit.along.toFixed(1), v: +taxi.v.toFixed(1) };
+    }
+    const k = frames - block.taps;
+    if (k === 0 || k === 12) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', key: 'b', bubbles: true }));
+    if (k === 6 || k === 18) window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyB', key: 'b', bubbles: true }));
+  }
+
   function frame() {
     const t = T();
     if (!t?.warmedUp) return {};
     frames += 1;
     if (beat === 'mega') stageMega();
     if (beat === 'tbone') stageTbone();
+    if (beat === 'block') stageBlock();
     if (tbone.cop && frames - tbone.at < 120 && (frames - tbone.at) % 10 === 0) {
       const taxi = t.traffic.taxi; const c = tbone.cop;
       (tbone.trace ??= []).push([frames - tbone.at, +taxi.x.toFixed(1), +taxi.z.toFixed(1), +taxi.v.toFixed(1), taxi.state, +c.x.toFixed(1), +c.z.toFixed(1), +c.v.toFixed(1), c.state, c.crashed ? 'X' : '']);
@@ -242,7 +290,7 @@
     info: () => {
       const t = T();
       const taxi = t?.traffic?.taxi;
-      return taxi && { heist: heistLog.map(([k, f]) => `${k}@${frames - f}f ago`).join(', '), kickBefore, errand: t.perfBot?.errand?.(), tbone: tbone.cop && { ...tbone, cop: undefined, copAt: [+tbone.cop.x.toFixed(1), +tbone.cop.z.toFixed(1)], hit: tbone.cop.crashed, eject: taxi.ejected ?? null }, works: t.roadwork?.state.phase, delivered: t.fares.state.delivered, bot: t.perfBot?.robbery?.(), heli: t.policeHeli?.state.mode, scene: t.perfBot?.scene(), x: +taxi.x.toFixed(1), z: +taxi.z.toFixed(1), v: +taxi.v.toFixed(1), st: taxi.state, route: taxi.route?.length, mega, db: t.drawbridge?.state?.phase, span: t.drawbridge && [t.drawbridge.line, t.drawbridge.span.cx, +t.drawbridge.span.z0.toFixed(1), +t.drawbridge.span.z1.toFixed(1), t.drawbridge.span.row] };
+      return taxi && { heist: heistLog.map(([k, f]) => `${k}@${frames - f}f ago`).join(', '), kickBefore, errand: t.perfBot?.errand?.(), block: block.taps != null ? { ...block, why: t.bootleg?.state.why } : undefined, tbone: tbone.cop && { ...tbone, cop: undefined, copAt: [+tbone.cop.x.toFixed(1), +tbone.cop.z.toFixed(1)], hit: tbone.cop.crashed, eject: taxi.ejected ?? null }, works: t.roadwork?.state.phase, delivered: t.fares.state.delivered, bot: t.perfBot?.robbery?.(), heli: t.policeHeli?.state.mode, scene: t.perfBot?.scene(), x: +taxi.x.toFixed(1), z: +taxi.z.toFixed(1), v: +taxi.v.toFixed(1), st: taxi.state, route: taxi.route?.length, mega, db: t.drawbridge?.state?.phase, span: t.drawbridge && [t.drawbridge.line, t.drawbridge.span.cx, +t.drawbridge.span.z0.toFixed(1), +t.drawbridge.span.z1.toFixed(1), t.drawbridge.span.row] };
     },
   };
 })();
