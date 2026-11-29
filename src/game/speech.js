@@ -109,6 +109,18 @@ const GROW_RATE = 14;
 const DOCK_GAP = 8;
 // Between a card and the reply bubbles under it (`show`'s `replies`).
 const REPLY_GAP = 8;
+// The replies' entrance (Tyler: "want erase pops up and then yep pops up and then nope pops up ...
+// the stack has a little bit of push and pull between the items, so they have like a little bit of
+// flex"): each bubble springs up out of the space under the one above, REPLY_STAGGER apart, and as
+// it lands everything already standing over it is shoved up a few px and settles back — the card
+// for "Yep", the card and "Yep" for "Nope", each shove a little smaller the further up it travels.
+// Web Animations rather than CSS keyframes because the card already runs a CSS animation (the
+// liquid glass's rim glint), and a second one in the stylesheet would replace it. The shove rides
+// the `translate` property, so it never fights the pop's `transform` on a bubble still landing.
+const REPLY_STAGGER = 160;
+const REPLY_POP_MS = 460;
+const REPLY_SHOVE_MS = 420;
+const REPLY_SHOVE = 6;
 // The tag: a disc this wide, with the pointer hanging off it.
 const TAG = 24;
 // How far a finger may smear and still be a tap on an edge tag, in px — the fare arrows' TAP_SLOP,
@@ -406,6 +418,8 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   // The reply bubbles' height plus the gap over them, or 0 with none up: a docked card stands this
   // much higher, so the replies take the room between it and the fuel arc rather than covering it.
   let repliesH = 0;
+  // Have this line's replies made their entrance yet (`popReplies`)?
+  let popped = true;
   if (look === 'card') card.style.background = CARD_FILL;
   const tagPin = root.querySelector('.speech-tag-pin');
   const tagBody = root.querySelector('.speech-tag-body');
@@ -617,6 +631,42 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
     return bubble;
   }
 
+  /** The replies' entrance, once the line has typed out: see REPLY_STAGGER. */
+  function popReplies() {
+    popped = true;
+    const bubbles = [...repliesEl.children];
+    const still = prefersReducedMotion() || typeof Element === 'undefined' || !Element.prototype.animate;
+    bubbles.forEach((bubble, i) => {
+      const delay = i * REPLY_STAGGER;
+      if (still) { bubble.classList.add('is-shown'); return; }
+      setTimeout(() => {
+        if (!open || !bubble.isConnected) return;
+        bubble.classList.add('is-shown');
+        bubble.animate([
+          { opacity: 0, transform: 'translateY(14px) scale(0.6)' },
+          { opacity: 1, transform: 'translateY(-4px) scale(1.06)', offset: 0.45 },
+          { transform: 'translateY(1.5px) scale(0.98)', offset: 0.72 },
+          { transform: 'none' },
+        ], { duration: REPLY_POP_MS, easing: 'ease-out' });
+        // The shove: everything over the newcomer, the nearest the most.
+        const above = [card, ...bubbles.slice(0, i)].reverse();
+        above.forEach((el, k) => {
+          const d = REPLY_SHOVE * 0.7 ** k;
+          // On `translate`, its own property, so it stacks on the pop's `transform` with nothing to
+          // composite. The first cut shoved `transform` with `composite: 'add'` over a pop still
+          // running, and Chromium dropped the bubble from the frame for the overlap: Yep vanished
+          // for ~200ms (three frames of a 15fps capture) every time Nope arrived, with its computed opacity reading 1 throughout.
+          el.animate([
+            { translate: '0 0' },
+            { translate: `0 ${-d}px`, offset: 0.35 },
+            { translate: `0 ${d * 0.3}px`, offset: 0.7 },
+            { translate: '0 0' },
+          ], { duration: REPLY_SHOVE_MS, delay: 60 + k * 25, easing: 'ease-out' });
+        });
+      }, delay);
+    });
+  }
+
   function hide() {
     if (!open) return;
     open = false;
@@ -659,6 +709,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
       card.classList.toggle('has-media', Boolean(media));
       repliesEl.replaceChildren(...(replies ?? []).map(replyBubble));
       repliesEl.hidden = !replies?.length;
+      popped = !replies?.length;
       setLine(line);
       target = at;
       // A docked card always types itself out (Tyler, 2026-10-20), even one that is not answered:
@@ -747,6 +798,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
         card.style.height = `${drawnH}px`;
       }
       place();
+      if (open && !popped && !isTyping()) popReplies();
       if (!open || !isTyping()) return;
       if (hold > 0) { hold -= dt; return; }
       charT += dt;

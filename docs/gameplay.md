@@ -3143,7 +3143,10 @@ is a tap like every other choice in the game. Ignoring it is free: the racer jus
   as its line finishes typing (Tyler: "pop up 2 chat bubbles below it that's like a yep and a nope.
   And that becomes the only thing that you can tap"), each a speech card of its own, stacked under
   the card and lined up with its left edge (Tyler: "Stack em vertical, left aligned with the speech
-  bubble; style both like speech bubbles"). While they are up the card, the racer and the map take no taps, and the world freezes the
+  bubble; style both like speech bubbles"). They arrive one after the other, "Yep" then "Nope"
+  160ms behind it, each springing up out of the space under the one above, and as each lands it
+  shoves everything already standing over it up a few pixels and lets it settle back (Tyler: "the
+  stack has a little bit of push and pull between the items"); `REPLY_*` in game/speech.js. While they are up the card, the racer and the map take no taps, and the world freezes the
   way it does under the bank robber's line (Tyler: "We could just freeze frame and have you tap the
   bubbles"): nothing updates, the frame is still drawn, and only the card ticks. The taxi may be
   driving when the racer is tapped, and left running it would carry on into whatever is ahead, with
