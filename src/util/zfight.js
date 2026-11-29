@@ -163,6 +163,9 @@ function collect(root, view, spin) {
           d: _n.dot(_a),
           p: [_a.x, _a.y, _a.z, _b.x, _b.y, _b.z, _c.x, _c.y, _c.z],
           shade,
+          // A surface that writes no depth cannot bury anything: the route band lies over every road
+          // at ROUTE_Y and, counted as a lid, hid every tie on the road surface beneath it.
+          occludes: material.depthWrite !== false,
         });
       }
     }
@@ -316,6 +319,7 @@ function covered(point, normal, dir, lift, tris, grid) {
   const hi = [0, 1, 2].map((a) => Math.floor(Math.max(o[a], end[a]) / GRID));
   const tested = new Set();
   for (const k of grid.get('big')) {
+    if (!tris[k].occludes) continue;
     if (rayHit(o, dir, tris[k].p) <= OCCLUDE_REACH) return true;
   }
   for (let x = lo[0]; x <= hi[0]; x += 1) {
@@ -324,6 +328,7 @@ function covered(point, normal, dir, lift, tris, grid) {
         for (const k of grid.get(`${x},${y},${z}`) ?? []) {
           if (tested.has(k)) continue;
           tested.add(k);
+          if (!tris[k].occludes) continue;
           if (rayHit(o, dir, tris[k].p) <= OCCLUDE_REACH) return true;
         }
       }
