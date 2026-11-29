@@ -5,10 +5,10 @@ import { color, jitterColor } from '../palette.js';
 import { glaze, glassMeshes } from './buildings.js';
 import { openSignParts } from './vetclinic.js';
 import { bubbleWordGeometry } from './donutshop.js';
-import { LOT_Y, PAINT_Y, box, roadsideCorner, span } from './roadside.js';
+import { LOT_Y, box, roadsideCorner, span } from './roadside.js';
 
-// The gas station: a convenience store on the block's −X half, a canopy over two pump islands on
-// its +X half, a pylon sign, and the inflatable tube man on the corner (game/tubeman.js). Tyler
+// The gas station: a convenience store on the block's −X half, a canopy over one pump island on
+// its +X half (resting on the store's parapet at its inner end), a pylon sign, and the inflatable tube man on the corner (game/tubeman.js). Tyler
 // asked for it beside the car wash to compare the two (2026-10-17): "a simple convenience store on
 // half and two pumps on the other half". `?roadside=gas` picks it (city/roadside.js). Scenery only:
 // no car pulls in to fill up.
@@ -20,8 +20,11 @@ import { LOT_Y, PAINT_Y, box, roadsideCorner, span } from './roadside.js';
 const STORE_IN = 0.8;            // off the block's −X and −Z edges
 const STORE_D = 5.4;             // deep, along Z
 const STORE_GAP = 0.4;           // short of the block's middle on X
-const STORE_H = 3.0;
-const PARAPET = 0.9;             // the fascia band over the roofline
+// The store's roof stands at the canopy's underside and its fascia tops out where the canopy's does
+// (asked for 2026-11-28: "align the roof heights"): STORE_H = CAN_H, PARAPET = CAN_T, so the two
+// green bands read as one continuous roofline instead of two stepped ones.
+const STORE_H = 3.9;
+const PARAPET = 0.7;             // the fascia band over the roofline
 
 // --- The canopy --------------------------------------------------------------------
 const CAN_IN_X = 0.5;            // off the +X kerb
@@ -35,8 +38,8 @@ const CAN_GAP = 0.3;             // past the block's middle
  * canopy got by on 3.7). Lower and the pumps vanish under their own roof. Sitting this far back
  * also keeps the tube man's fold (3.3 back from his blower, which is 1.1 in from the kerb) clear.
  */
-const CAN_H = 3.9;
-const CAN_T = 0.7;               // the deck plus its fascia
+const CAN_H = STORE_H;
+const CAN_T = PARAPET;           // the deck plus its fascia
 const CAN_DIP = 0.15;            // how far the roof panel sinks below its lip
 const CAN_LIP = 0.35;            // the lip's width round the edge
 const ISLAND_SPREAD = 1.5;       // each island off the canopy's middle, along X
@@ -50,8 +53,13 @@ const SIGN_H = 5.4;              // to the panel's middle
 export function gasStationSite(block) {
   const { x0, x1, z0, z1, cx } = block.bounds;
   const store = { x0: x0 + STORE_IN, x1: cx - STORE_GAP, z0: z0 + STORE_IN, z1: z0 + STORE_IN + STORE_D };
-  const canopy = { x0: cx + CAN_GAP, x1: x1 - CAN_IN_X, z0: store.z0, z1: store.z1 };
-  const canopyX = (canopy.x0 + canopy.x1) / 2;
+  // The canopy reaches back over the gap to rest on the store's +X parapet band (asked for
+  // 2026-11-28: "attach the roof to the shop for support"), in place of the inner island's columns.
+  // Its underside (CAN_H) is the parapet's top, so it sits on the band's 0.3-wide top.
+  const canopy = { x0: store.x1 - 0.3, x1: x1 - CAN_IN_X, z0: store.z0, z1: store.z1 };
+  // The one remaining island stays where the outer of the old pair stood: the old bay's middle,
+  // measured from where the canopy used to start, plus ISLAND_SPREAD.
+  const bayX = (cx + CAN_GAP + canopy.x1) / 2;
   const canopyZ = (canopy.z0 + canopy.z1) / 2;
   return {
     bi: block.bi,
@@ -59,7 +67,8 @@ export function gasStationSite(block) {
     bounds: block.bounds,
     store,
     canopy,
-    islands: [-1, 1].map((s) => ({ x: canopyX + s * ISLAND_SPREAD, z: canopyZ })),
+    // One island: the inner pump and its columns came out with the canopy resting on the store.
+    islands: [{ x: bayX + ISLAND_SPREAD, z: canopyZ }],
     tubeMan: roadsideCorner(block),
     sign: { x: x0 + SIGN_IN, z: z1 - SIGN_IN },
     focus: { x: (x0 + x1) / 2, z: (z0 + z1) / 2 },
@@ -82,7 +91,6 @@ export function createGasStation(block, rng) {
   const white = color('gasWhite');
   const trim = color('gasTrim');
   const dark = color('gasPumpScreen');
-  const parkingLine = color('gasParkingLine');
 
   const parts = [
     // The forecourt: asphalt over the whole block, a shade off the road so it reads as a lot.
@@ -92,24 +100,35 @@ export function createGasStation(block, rng) {
 
   // --- The store ---------------------------------------------------------------------
   const top = base + STORE_H;
+  const roofPanelY = top + PARAPET - CAN_DIP;   // the gray panel's level, below the lip
   parts.push(
     span(s.x0, s.x1, base, top, s.z0, s.z1, jitterColor(color('gasStoreWall'), rng, { l: 0.03 })),
-    // The roof, and the green band round the two faces the camera sees, a yellow stripe along it.
-    span(s.x0, s.x1, top, top + 0.1, s.z0, s.z1, trim),
-    span(s.x0 - 0.1, s.x1 + 0.12, top - 0.35, top + PARAPET, s.z1 - 0.3, s.z1 + 0.12, green),
-    span(s.x1 - 0.3, s.x1 + 0.12, top - 0.35, top + PARAPET, s.z0 - 0.1, s.z1 + 0.12, green),
-    span(s.x0 - 0.1, s.x1 + 0.14, top - 0.35, top - 0.15, s.z1 + 0.12, s.z1 + 0.14, stripe),
-    span(s.x1 + 0.12, s.x1 + 0.14, top - 0.35, top - 0.15, s.z0 - 0.1, s.z1 + 0.14, stripe),
     // A unit on the roof, so the roof is not a blank.
-    box(1.1, 0.6, 0.8, (s.x0 + s.x1) / 2 - 0.6, top + 0.1, s.z0 + 1.4, color('gasRoofUnit')),
+    box(1.1, 0.6, 0.8, (s.x0 + s.x1) / 2 - 0.6, roofPanelY, s.z0 + 1.4, color('gasRoofUnit')),
   );
-  // The store's name on the band, as skeleton text: a long and a short white bar, left-aligned, in
-  // place of lettering that was too small to read at play zoom anyway. Stands 0.06 proud of the band.
-  const barX = s.x0 + 0.6;
+  // --- One roof over the store and the canopy (asked for 2026-11-28: "make the roof one mesh so that
+  // the gray continues across the mart and pump station"). A single green block spans both, sunk
+  // panel and lip round the whole edge, so the gray panel runs unbroken from the store's back wall
+  // to the canopy's far end with no parapet standing between them. The block overhangs the store's
+  // front by 0.12 and its back and left by 0.1, as the old band did.
+  const rx0 = s.x0 - 0.1;
+  const rx1 = c.x1;
+  const rz0 = s.z0 - 0.1;
+  const rz1 = s.z1 + 0.12;
+  const rimY = top + PARAPET;
   parts.push(
-    span(barX, barX + 3.0, top + 0.45, top + 0.68, s.z1 + 0.12, s.z1 + 0.18, white),
-    span(barX, barX + 1.8, top + 0.12, top + 0.3, s.z1 + 0.12, s.z1 + 0.18, white),
+    span(rx0, rx1, top, roofPanelY, rz0, rz1, green),
+    span(rx0, rx1, roofPanelY, rimY, rz0, rz0 + CAN_LIP, green),
+    span(rx0, rx1, roofPanelY, rimY, rz1 - CAN_LIP, rz1, green),
+    span(rx0, rx0 + CAN_LIP, roofPanelY, rimY, rz0 + CAN_LIP, rz1 - CAN_LIP, green),
+    span(rx1 - CAN_LIP, rx1, roofPanelY, rimY, rz0 + CAN_LIP, rz1 - CAN_LIP, green),
+    // The gray panel, 0.02 over the block's top so it is not a tie with it.
+    span(rx0 + CAN_LIP, rx1 - CAN_LIP, roofPanelY, roofPanelY + 0.02, rz0 + CAN_LIP, rz1 - CAN_LIP, trim),
+    // The yellow stripe along the front and the far end, at the one height all the way across.
+    span(rx0, rx1 + 0.02, top + 0.12, top + 0.3, rz1, rz1 + 0.02, stripe),
+    span(rx1, rx1 + 0.02, top + 0.12, top + 0.3, rz0 - 0.02, rz1 + 0.02, stripe),
   );
+  // No skeleton "text" bars on the fascia: taken off 2026-11-28, so the band reads as plain green.
   // The store window, as the burger joint's: glazed pane (sky streaks), a trim sill, and a surround
   // in the wall's own colour standing 0.1 proud. Its pane and the OPEN sign's span match `winX0..winX1`.
   const winX0 = s.x0 + 0.4;
@@ -150,24 +169,19 @@ export function createGasStation(block, rng) {
     span(dl + 0.28, dl + 0.34, base + 1.15, base + 1.23, s.z1 + 0.12, s.z1 + 0.19, color('burgerPushBar')),
     span(dr - 0.34, dr - 0.28, base + 1.15, base + 1.23, s.z1 + 0.12, s.z1 + 0.19, color('burgerPushBar')),
   );
-  // Parking out front: three yellow lines (two bays), spread evenly across the store's frontage.
-  for (let n = 0; n < 3; n++) {
-    const lx = s.x0 + 0.6 + n * ((s.x1 - s.x0 - 1.2) / 2);
-    parts.push(span(lx - 0.07, lx + 0.07, LOT_Y, PAINT_Y, s.z1 + 1.1, s.z1 + 3.3, parkingLine));
+  // No painted bay lines out front (taken off 2026-11-28); two yellow curb blocks stand in their place,
+  // one per stall, centred between where the lines were so the stalls still read as two bays.
+  const stallStep = (s.x1 - s.x0 - 1.2) / 2;
+  for (let n = 0; n < 2; n++) {
+    const bx = s.x0 + 0.6 + (n + 0.5) * stallStep;
+    parts.push(box(1.4, 0.18, 0.3, bx, LOT_Y, s.z1 + 1.1, color('gasParkingLine')));
   }
 
   // --- The canopy and the pumps ---------------------------------------------------------
-  // The deck and its band as one block, with a white soffit under it.
+  // The deck is the one roof block built with the store's (above); only its white soffit is here.
   parts.push(
-    // The deck's top is sunken: a lip round the edge stands CAN_DIP over a recessed panel.
-    span(c.x0, c.x1, base + CAN_H, base + CAN_H + CAN_T - CAN_DIP, c.z0, c.z1, green),
-    span(c.x0, c.x1, base + CAN_H + CAN_T - CAN_DIP, base + CAN_H + CAN_T, c.z0, c.z0 + CAN_LIP, green),
-    span(c.x0, c.x1, base + CAN_H + CAN_T - CAN_DIP, base + CAN_H + CAN_T, c.z1 - CAN_LIP, c.z1, green),
-    span(c.x0, c.x0 + CAN_LIP, base + CAN_H + CAN_T - CAN_DIP, base + CAN_H + CAN_T, c.z0 + CAN_LIP, c.z1 - CAN_LIP, green),
-    span(c.x1 - CAN_LIP, c.x1, base + CAN_H + CAN_T - CAN_DIP, base + CAN_H + CAN_T, c.z0 + CAN_LIP, c.z1 - CAN_LIP, green),
-    span(c.x0 - 0.02, c.x1 + 0.02, base + CAN_H + 0.12, base + CAN_H + 0.3, c.z1, c.z1 + 0.02, stripe),
-    span(c.x1, c.x1 + 0.02, base + CAN_H + 0.12, base + CAN_H + 0.3, c.z0 - 0.02, c.z1 + 0.02, stripe),
-    span(c.x0 + 0.05, c.x1 - 0.05, base + CAN_H - 0.02, base + CAN_H, c.z0 + 0.05, c.z1 - 0.05, white),
+    // The soffit starts clear of the parapet band it rests on, or its top would tie the band's.
+    span(s.x1 + 0.2, c.x1 - 0.05, base + CAN_H - 0.02, base + CAN_H, c.z0 + 0.05, c.z1 - 0.05, white),
   );
   const screenParts = [];
   for (const isl of site.islands) {
