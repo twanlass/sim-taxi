@@ -290,6 +290,14 @@ check('and not on Saturday, in Arcade, or with the week off', !snowDayAtBoot('',
     && turn.state.stage === 'snow');
   check('the cover settles after SNOW_FAST and keeps building', Math.abs(coverAt(SNOW_AT + SNOW_FAST) - SNOW_SETTLED) < 1e-9
     && coverAt(SNOW_AT + SNOW_FAST + 60) > SNOW_SETTLED && coverAt(SNOW_AT + 3600) <= 1.1);
+  // Fast weather: 30 s of play to the freeze, 30 more to the snow.
+  const quick = createWeatherTurn({ fast: () => true });
+  quick.begin();
+  for (let k = 0; k < 300; k++) quick.update(0.1);
+  const atIce = quick.state.clock;
+  for (let k = 0; k < 300; k++) quick.update(0.1);
+  check('fast weather: the freeze at 30 s, the snow at 60 s', Math.abs(atIce - ICE_AT) < 1
+    && Math.abs(quick.state.clock - SNOW_AT) < 1, `${atIce.toFixed(1)}, ${quick.state.clock.toFixed(1)}`);
   turn.reset();
   check('a new run is back to the squall', turn.state.clock === 0 && !turn.state.running && turn.state.snow === 0);
 

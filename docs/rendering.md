@@ -2206,7 +2206,9 @@ short of the freeze. Every stage is a function of the clock, so `?weatherat=` la
 The Snow Day's dressing — the roof lights, the fir, the frozen rink, Santa — is not part of it and
 stays Story's (Tyler: "we could save that for story mode"). Nothing recompiles: the cover is in every
 prop shader already, idle at 0 (`snowCompiledIn`), and the flakes stay drawn at density 0 so their
-program is linked at boot. The stage times are untuned. `?weather=classic` keeps the squall all run.
+program is linked at boot. The stage times are untuned. `?weather=classic` keeps the squall all run;
+the Settings page's hidden **Fast weather** row (or `?weatherfast`) runs the clock quick enough that
+the squall and the freeze last 30 s each (`fastRate`).
 
 ### Autumn, and the leaves a squall strips — `autumnBase` in `city/props.js`, `game/leaves.js`
 

@@ -298,6 +298,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?wet=spray` / `tracks` / `both` / `off` | What the taxi's tyres do on a wet road (default `both`) |
 | `?snow` / `=0.8` / `=off` | The snowstorm, the plow and Santa on any run (on by themselves only on Story's Sunday, the Snow Day) / its cover pinned that deep (0 to 1.1) / no snow on the Snow Day. See [rendering.md](rendering.md#a-snowstorm--the-holiday-weather-gamesnowjs) |
 | `?weather=classic` | An Arcade run keeps the squall all run instead of turning to a freeze and then snow. See [rendering.md](rendering.md#the-weather-turning--squall-freeze-snow-over-an-arcade-run-gameweatherjs) |
+| `?weatherfast` | An Arcade run's squall and freeze last 30 s each before the snow (the Settings page's hidden Fast weather row does the same) |
 | `?weatherat=` | Seconds: start an Arcade run's weather clock there, e.g. `?weatherat=175` for the freeze, `295` for the snow |
 | `?snowshader=classic` | The snow cover compiled into the materials only on a snow day, instead of into every prop shader and idle at cover 0. The A/B for its cost on a dry run. See [rendering.md](rendering.md#a-snowstorm--the-holiday-weather-gamesnowjs) |
 | `?pond=classic` | The lobed round duck pond instead of the rink-shaped one (which freezes into a skating rink under snow). See [city.md](city.md#a-duck-pond) |

@@ -551,8 +551,11 @@ const snowDay = Boolean(snowFlag);
 // The weather turning over an Arcade run (game/weather.js): the squall, a freeze, then snow, on one
 // clock that starts with the pedals. A held snow, at nothing until the clock brings it in, and no
 // holiday dressing. Not under a pinned squall (a still), and `?weather=classic` keeps the squall all run.
+// `?weatherfast` or the hidden Fast weather row: 30 s of squall, 30 s of freeze, then snow.
+const weatherFastParam = new URLSearchParams(location.search).has('weatherfast');
 const weatherTurn = squall && squallFlag.pin === null
-  && new URLSearchParams(location.search).get('weather') !== 'classic' ? createWeatherTurn() : null;
+  && new URLSearchParams(location.search).get('weather') !== 'classic'
+  ? createWeatherTurn({ fast: () => weatherFastParam || settings.get().fastWeather }) : null;
 const snow = snowFlag ? createSnow(snowFlag) : weatherTurn ? createSnow({ held: true }) : null;
 const rain = createRain(renderer, {
   enabled: Boolean(storm || squall),

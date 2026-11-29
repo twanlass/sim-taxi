@@ -64,7 +64,20 @@ export function coverAt(t) {
   return Math.min(SNOW_MAX, SNOW_SETTLED + (s - SNOW_FAST) / SNOW_BUILD);
 }
 
-export function createWeatherTurn() {
+/**
+ * Fast weather (the Settings page's hidden `fastWeather` row, or `?weatherfast`; Tyler, 2026-11-29:
+ * "a debug option to move through them faster, like 30 seconds for each"): the clock runs quick
+ * enough that the squall and the freeze each last `FAST_STAGE` seconds of play, then normally once
+ * it is snowing. The rate at clock `t`.
+ */
+export const FAST_STAGE = 30;
+export function fastRate(t) {
+  if (t < ICE_AT) return ICE_AT / FAST_STAGE;
+  if (t < SNOW_AT) return (SNOW_AT - ICE_AT) / FAST_STAGE;
+  return 1;
+}
+
+export function createWeatherTurn({ fast = () => false } = {}) {
   const state = {
     clock: 0,
     running: false,
@@ -90,7 +103,7 @@ export function createWeatherTurn() {
   return {
     state,
     update(dt) {
-      if (state.running) state.clock += dt;
+      if (state.running) state.clock += dt * (fast() ? fastRate(state.clock) : 1);
       place();
       return state;
     },

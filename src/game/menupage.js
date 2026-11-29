@@ -215,10 +215,14 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
     window.location.reload();
   });
   body.append(joystickRow.row);
+  // Fast weather (`fastWeather`, game/weather.js): an Arcade run's squall and freeze 30 s each. Live.
+  const fastWeatherRow = toggleRow('Fast weather', () => settings.get().fastWeather,
+    (on) => settings.set({ fastWeather: on }));
+  body.append(fastWeatherRow.row);
   const demoRow = demo ? toggleRow('Demo mode', () => demo.on(), (on) => demo.set(on)) : null;
   // Everything but the sound, Quality and Antialiasing rows, hidden with Demo mode's until revealed.
   // With no `demo` there are no taps to reveal them with, so they show.
-  const extraRows = [tipsRow, introRow, ...hapticRows, difficultyRow, rendererRow, joystickRow];
+  const extraRows = [tipsRow, introRow, ...hapticRows, difficultyRow, rendererRow, joystickRow, fastWeatherRow];
   const hideExtras = settingsLayout() === 'sound' && demo !== null;
   const paintDemo = () => {
     for (const r of extraRows) r.row.hidden = hideExtras && !demo.revealed();
