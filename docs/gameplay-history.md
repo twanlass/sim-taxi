@@ -1472,3 +1472,17 @@ screen said that the card was the yes. The world ran at full speed meanwhile. Ty
 the answer as two chat bubbles under the card, "a yep and a nope", as the only thing that can be
 tapped.
 
+## Free driving's other cameras
+
+Free driving was first drawn through a **chase camera** (`game/chasecam.js`): a perspective camera
+up and behind the taxi, looking down at about 40° like a low helicopter (`?cam=low` put it at
+bumper height), its field of view widening from 50° to 60° between cruise and Loco's top. Under it
+the stick's sideways push turned the car rather than naming a heading on screen. The AO pass and
+the haze both assume the orthographic city camera, so its frames switched AO off and drew a haze
+from the eye. Beside it sat a **square ¾ view** (`game/squarecam.js`, `?cam=square`): the city
+camera swung 45° so the streets ran square to the screen, a debug view built to separate the two
+things the diagonal view does to the stick (the 45° turn and the 33° squash). `C` cycled the three.
+
+Both went on 2026-11-25 (Tyler: "let's remove all the non 3/4 view stuff", then "square debug one
+can go too"), once the ¾ view had a tilt-corrected stick, lane assist and a zoom of its own. What
+the chase camera's steering was survives as the panel's "¾ view steer: Turn" switch (`turnSteer`).

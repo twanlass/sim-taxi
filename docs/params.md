@@ -193,6 +193,17 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?swerve=classic` | The overtake combo is for a car in front only: a car stopped or creeping in the junction ahead is hit rather than swerved round | | [traffic.md](traffic.md#swerving-round-a-car-stood-in-the-junction) |
 | `?passpace=classic` | The overtaking taxi held back to the passed car's speed while it swings out, and to a truck's through every junction of the pass | #520 | [traffic.md](traffic.md) |
 | `?hop=classic` | A hop can stall in mid-air: braking (or crawling) over the hump hangs the taxi in the air | | [river.md](river.md) |
+| `?fuel=limited` | Steering's bottomless Loco tank (on while steering is tested) back to the ordinary one that drains and refills | | [gameplay.md](gameplay.md#steering) |
+| `?steer=rails` | The queued-turn stick (snap to a street, turn at the next corner, flick to overtake) instead of free driving | | [gameplay.md](gameplay.md#steering) |
+| `?driveviz` | Free driving opens with the steering debug overlay on: the stick ring, magnet windows, raw/corrected/final headings and road keeping round the taxi, and the stick in the top-left corner. `V` toggles it | | [gameplay.md](gameplay.md#the-camera-in-free-driving) |
+| `?freeassist=off` | Free driving without the heading magnet that pulls a push within 16° of a street onto it | | [gameplay.md](gameplay.md#steering) |
+| `?pedals=classic` | Free driving's cruise and Loco: hands off holds cruise and Loco is a boost on top, instead of gas and brake where hands off rolls to a stop | | [gameplay.md](gameplay.md#steering) |
+| `?steer=swipe` | Pac-Man steering by swiping on the map (the prototype's first cut) instead of the stick bottom left; the pedals go back to the middle and the map stops panning | | [gameplay.md](gameplay.md#steering) |
+| `?steerline=off` | Hides the stick's debug line off the taxi's nose (thin white = raw thumb, yellow = the street it snapped to) | | [gameplay.md](gameplay.md#steering) |
+| `?stickpass=classic` | Under the stick, keeps the overtake on the Loco blip combo instead of a flick left round a car and a flick right back in | | [gameplay.md](gameplay.md#steering) |
+| `?landscape=classic` | A phone held sideways frames the city the old way, the whole map squeezed into the short side, and stops panning and following | | [gameplay.md](gameplay.md#steering) |
+| `?padview=classic` | A game controller in use keeps the desktop framing (whole city, no follow) instead of the landscape phone's | | [gameplay.md](gameplay.md#a-game-controller) |
+| `?steer=classic` | Tap-a-rider auto-routing (the default while Joystick mode is off) even with Joystick mode switched on in Settings. Any other `?steer=` value (`free`, `rails`, `swipe`) turns steering on for the load regardless of the switch | | [gameplay.md](gameplay.md#steering) |
 | `?route=classic` | The route stops dead at the rider's kerb, with no stub past the pickup | #480 | [gameplay.md](gameplay.md) |
 | `?newmove=classic` | New Move cards mid-run instead of after the run | #493 | [gameplay.md](gameplay.md) |
 | `?moveexit=classic` | The after-run New Move card closes back onto the run-end table and its Play again, instead of starting the next run | | [gameplay.md](gameplay.md#new-move-unlocked-the-overtake-u-turn-and-drift-cards) |
@@ -297,7 +308,12 @@ See [rendering.md](rendering.md) for all of these.
 | `?shadowsplit=classic` | One 2048² sun shadow map with PCFSoft, redrawn every frame with every caster, instead of the standing city in a 4096² map drawn once plus a per-frame map of what moves (WebGPU; [rendering.md](rendering.md#two-shadow-maps--gamesplitshadowjs)) |
 | `?shadowcull=classic` | Every shadow caster on the island is drawn into the shadow map every frame, instead of only the ones whose shadow can reach the view ([game/shadowcull.js](../src/game/shadowcull.js), [rendering.md](rendering.md#lighting)) |
 | `?dpr=N` | Caps `devicePixelRatio` (0.5–4, default 2) and pins it against the Quality setting |
-| `?ao=on` / `=off` | Ambient occlusion on. **Off by default** everywhere — game, shot mode, workshop and lab (2026-11-28, against the phone's frame rate) |
+| `?scale=N` / `=classic` | Regular quality's render scale (0.5–2). **Default 1.7**: the canvas draws at 1.7x and the OS compositor stretches it to the screen, as it already did from 2x on a 3x iPhone. `=classic` is Regular's 2x. Ultra keeps 3x; `?dpr=` beats both ([game/gpusharpen.js](../src/game/gpusharpen.js)) |
+| `?sharpen=N` / `=off` | Strength (0–1, default 0.5) of the RCAS sharpen pass the render scale adds on WebGPU, while the scale is below 2 (inside AO's last pass when AO is on, its own pass when not) |
+| `?ao=on` / `=off` | Ambient occlusion. **On by default in the game** (2026-11-29, with the 1.7x render scale; on WebGPU its frame target also carries the bloom, CRT screen and rim line). Off by default in shot mode, the workshop and the lab (2026-11-28) |
+| `?aohalf=classic` | WebGPU: run the occlusion estimator on every pixel of the frame, as before 2026-11-29, instead of at half resolution with a bilinear upsample (game/gpuframe.js) |
+| `?aoest=off` | WebGPU, measurement only: keep the AO frame target and its pass but skip the estimator, to split the occlusion's own cost from the target's |
+| `?gputime` | WebGPU: timestamp queries on every render pass, read by `__taxi.gpuTime()`; `tools/gputime.mjs` drives it on a real GPU |
 | `?opaque=classic` | The see-through canvas: the drawing buffer keeps an alpha channel and the OS compositor blends it over the page every frame. Default is an opaque canvas |
 | `?fps=30` | Caps the frame rate, overriding the Settings choice |
 | `?governor=off` | Holds the resolution where the budget put it, instead of stepping down (never below 2x) when hot |

@@ -345,10 +345,13 @@ export function buildBank(b, lot, bounds, parts) {
   // into the top of a building.
   // Hollowed into a lip like every other flat roof (`lippedCap`), so the drum stands on the sunk
   // deck inside it. The roofline is the cornice's top either way.
+  // The deck is the walls' own stone rather than `roofDeck`'s grey: the one deliberate exception to
+  // the city's rule that a roof reads apart from its body (Tyler, 2026-11-29) — a stone building
+  // reads as one carved block, and the grey deck made the bank look like any other low-rise.
   const roofAt = at(0, PORTICO_DEPTH + massDepth / 2);
   const [roofW, roofD] = axis === 'x' ? [massDepth + 0.36, width + 0.36] : [width + 0.36, massDepth + 0.36];
   const deck = lippedCap(parts, roofW, CORNICE_H, roofD, roofAt.x, PLINTH_TOP + MASS_H, roofAt.z,
-    columnStone);
+    columnStone, stone);
 
   // The doorway. Mostly buried in the mass with 0.03 of it standing **proud** of the front face —
   // the same trick and the same order of magnitude as `EPS` in city/buildings.js, which every
