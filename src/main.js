@@ -73,6 +73,7 @@ import { createCrushSlowMo } from './game/crushslowmo.js';
 import { createPolice, parkedCruiser } from './sim/police.js';
 import {
   createFareSystem, cornerFor, kerbFor, setFareSeconds, getFareSeconds, isFareClockPinned, BURGER_PRICE, REPAIR_PRICE,
+  gasPriceFor,
   BOARD_SECONDS, MAX_STRIKES, RATING_FLOOR, ratingFor, SHIFT_SECONDS,
   setTapSites,
 } from './game/fares.js';
@@ -1127,13 +1128,6 @@ if (burger) {
   // mass is the one version that can never cover a marker the player can see past it.
   burger.group.userData.pickable = 'burger';
 }
-// The two buildings a tap answers on their real mass, handed to the fare board so no rider or
-// drop-off pin is staked where its tap target would overlap either (`onTapSite` in game/fares.js).
-// Measured here, at construction, before the entrance wave has scaled anything.
-setTapSites(
-  garage && new THREE.Box3().setFromObject(garage.group),
-  burger && new THREE.Box3().setFromObject(burger.group),
-);
 // The vet clinic: an ordinary shop `createBuildings` built and then picked out, with a dog's head on
 // its roof and an OPEN sign in its window (city/vetclinic.js). Scenery only. Null on `?vet=classic`
 // or a city with no shop that fits.
@@ -1180,6 +1174,19 @@ if (roadside) {
   scene.add(roadside.group);
   roadside.meshes.forEach(markOccluder);
 }
+// The gas station is tappable when it has a pump lane (`site.path`; `?gas=classic` and a block with
+// a closed road have none): a tap sends the taxi through to fill up (`gasRun` below). On the root
+// group, the burger joint's way, so the store, the canopy and the sign all answer.
+const gasPump = roadside?.site.path ? roadside : null;
+if (gasPump) gasPump.group.userData.pickable = 'gas';
+// The buildings a tap answers on their real mass, handed to the fare board so no rider or drop-off
+// pin is staked where its tap target would overlap one (`onTapSite` in game/fares.js). Measured
+// here, at construction, before the entrance wave has scaled anything.
+setTapSites(
+  garage && new THREE.Box3().setFromObject(garage.group),
+  burger && new THREE.Box3().setFromObject(burger.group),
+  gasPump && new THREE.Box3().setFromObject(gasPump.group),
+);
 const tubeMan = createTubeMan(scene, makeRng(runSeed + 331), roadside?.site.tubeMan ?? null, roadside?.entry ?? null);
 // Steam out of three of the manhole covers (game/manholesteam.js). Which covers is the city's (the
 // plan marks them); which way the wind leans the plumes is too, on a stream of its own.
@@ -1400,6 +1407,59 @@ const burgerRun = driveThru
   })
   : null;
 
+// The gas station's pump lane, driven by the drive-through's own lot code (game/drivethru.js) with
+// one stop instead of two, and the taxi's trip to it by the burger run's (game/burgerrun.js) — the
+// lane is laid out to the joint's numbers, so everything from the tap to the kerb is the same
+// problem. Ambient cars fill up too, less often than they stop for a burger, so a player sees the
+// pump in use now and then before they think to try it. The run seed's stream, as the joint's.
+//
+// The taxi's stop is the pour: served on the frame it stands at the pump (`serveOnArrival`), and
+// 2.4s there is the pour's own length from empty (half a tank a second, `POUR_RATE` in boost.js)
+// plus a beat, so the dial is full before the car pulls away.
+const GAS_ENTER_CHANCE = 0.2;
+const GAS_DWELL = 4.0;
+const GAS_TAXI_DWELL = 2.4;
+const gasLot = gasPump
+  ? createDriveThru({
+    site: gasPump.site,
+    cars: traffic.cars,
+    rng: makeRng(runSeed + 319),
+    enterChance: GAS_ENTER_CHANCE,
+    dwells: { ambient: [GAS_DWELL], taxi: [GAS_TAXI_DWELL] },
+    serveOnArrival: true,
+  })
+  : null;
+/** What the tank is missing, 0..1, counting fuel already pouring in. */
+const tankMissing = () => Math.max(0, 1 - (boost.state.fuel + boost.state.pending) / BOOST_DURATION);
+/** Below this the pump refuses: a tank this full has nothing worth a dollar to put in it. */
+const GAS_FULL = 0.02;
+const gasRun = gasLot
+  ? createBurgerRun({
+    site: gasPump.site,
+    lot: gasLot,
+    taxi: traffic.taxi,
+    routeTo: scriptedRouteTo,
+    // Fill what is missing *at the pump* — a player who boosted on the way there pays for that too —
+    // and charge `gasPriceFor` it. Poured straight into the tank rather than flown in on an energy
+    // bit: the car is standing at the pump, and the dial filling while it stands there is the read.
+    onServed: () => {
+      const missing = tankMissing();
+      if (missing < GAS_FULL / 2) return;
+      boost.topUp(missing);
+      const paid = fares.charge(gasPriceFor(missing));
+      if (paid > 0) popEarning(-paid);
+      haptic('burger');
+    },
+    onFinish: (handBack) => resumeJob(handBack),
+  })
+  : null;
+// The two lot trips, asked about together wherever the answer is "is a lot driving the taxi" rather
+// than "which one".
+const lotRuns = [burgerRun, gasRun].filter(Boolean);
+const lotRunActive = () => lotRuns.some((run) => run.active());
+const lotRunHolds = () => lotRuns.some((run) => run.holdsTaxi());
+const activeLotRun = () => lotRuns.find((run) => run.active()) ?? null;
+
 // ...and the trip back to the depot for repairs, which is the tap on the garage. Same shape as the
 // burger run: it owns the route to the driveway and catches the taxi there, and the visit itself is
 // the opening vignette played backwards and then forwards again (`enter` in game/opening.js).
@@ -1575,7 +1635,7 @@ const robbery = city.bank && !shot
       // car the way the `'pickup'` handler does: the drive-through is shut for the getaway
       // (`getaway()` below), and a detour to it with four cop cars behind is not a standing
       // instruction anybody would want kept.
-      burgerRun?.abandon();
+      lotRuns.forEach((run) => run.abandon());
       // A full tank for the getaway, poured the way a VIP's reward is: exactly what is missing,
       // read when the bits land. The event is imposed — it takes the seat whatever the meter says —
       // and a getaway opened on a dry pill is a slow chase the player never chose, with every cop
@@ -2814,7 +2874,7 @@ race = shot || raceParam === 'classic' ? null : createRace({
   // depot or the drive-through.
   blocked: () => (today !== null && !today.race) || traffic.taxi.staged || getaway() || patrol.busy() || fares.state.gameOver
     || fareLoopHeld() || tutorialTalking || Boolean(tutorial?.holdsCamera())
-    || Boolean(burgerRun?.active() || depotRun?.active()),
+    || Boolean(lotRunActive() || depotRun?.active()),
   // ...but once one is on screen only something that owns the run outright takes it away. The tap
   // it waits for has to keep working through a tutorial tip or a trip to the burger joint, or the
   // racer is a car that ignores the player (Tyler: "if I tap on the purple racer, nothing happens").
@@ -3921,7 +3981,7 @@ function divertToParcel(parcel) {
  */
 function tapStreet(ray) {
   if (!ray || !pathDrag || !canBendRoute()) return;
-  if (burgerRun?.active() || depotRun?.active()) return;
+  if (lotRunActive() || depotRun?.active()) return;
   // Same for the bank rider, whose target carries its lane (see `routeTo`): `along` has no `onto`.
   if (traffic.taxi.pendingTarget?.onto != null) return;
   const point = ray.intersectPlane(GROUND_PLANE, tapPoint);
@@ -3960,6 +4020,18 @@ function sendForBurger() {
   // else, so it is gated on the route actually being taken.
   if (burgerRun.send()) haptic('pick');
 }
+
+/**
+ * A tap on the gas station: in to fill up, for `gasPriceFor` what the tank is missing. Refused on a
+ * full tank, as the depot refuses an undamaged car; otherwise as ungated as the burger — a rider in
+ * the back rides along and their clock keeps running. See `gasRun`.
+ */
+function sendForGas() {
+  if (!canFuel()) return;
+  if (gasRun.send()) haptic('pick');
+}
+/** Whether a tap on the gas station would be taken right now. */
+const canFuel = () => Boolean(gasRun) && !getaway() && !race?.busy() && tankMissing() >= GAS_FULL;
 
 /**
  * A tap on the depot: in for repairs. Refused on an undamaged car — there is nothing to fix, and a
@@ -4023,7 +4095,7 @@ createPicker(
   camera,
   renderer.domElement,
   () => [traffic.taxiGroup, ...fares.pickables(), ...(parcels?.pickables() ?? []),
-    ...(burger ? [burger.group] : []), ...(garage ? [garage.group] : []),
+    ...(burger ? [burger.group] : []), ...(garage ? [garage.group] : []), ...(gasPump ? [gasPump.group] : []),
     ...(race?.pickables() ?? [])],
   (kind, hit, ray) => {
     if (fares.state.gameOver) return;
@@ -4068,6 +4140,10 @@ createPicker(
 
     if (kind === 'burger') {
       sendForBurger();
+      return;
+    }
+    if (kind === 'gas') {
+      sendForGas();
       return;
     }
     if (kind === 'racer') {
@@ -4129,7 +4205,9 @@ createPicker(
   // A tap on the depot's or the joint's own wall is a tap on the building, even where a rider's
   // invisible hit box stands in front of it — see the stand-in rule in game/pick.js. The depot only
   // while it would take the car: a tap it would refuse keeps meaning the rider.
-  (kind) => (kind === 'depot' ? canRepair() : kind === 'burger' && Boolean(burgerRun) && !getaway()),
+  (kind) => (kind === 'depot' ? canRepair()
+    : kind === 'gas' ? canFuel()
+      : kind === 'burger' && Boolean(burgerRun) && !getaway()),
 );
 
 // The band is only draggable once there is one: a destination is set, the run is live, and the
@@ -4143,8 +4221,8 @@ pathDrag = createPathDrag({
   // A burger run's destination is a *lane* rather than a junction (game/burgerrun.js), and a
   // re-plan that forgets which one drops the taxi at the right corner facing the wrong way — so
   // the module that owns the constraint owns the re-plan too. Everything else is the plain one.
-  reroute: (via) => (burgerRun?.active()
-    ? burgerRun.reroute(via)
+  reroute: (via) => (activeLotRun()
+    ? activeLotRun().reroute(via)
     : depotRun?.active()
       ? depotRun.reroute(via)
       : routeTo(traffic.taxi.pendingTarget, { via })),
@@ -5647,7 +5725,7 @@ function holdLocoMode() {
   if (!pedalsLive()) return false;
   // Nothing to press against: the drive-through has the wheel and the car is between two kerbs.
   // See the release beside `boost.update` in the frame loop.
-  if (burgerRun?.holdsTaxi()) return false;
+  if (lotRunHolds()) return false;
   // ...and the same in the depot, where the car is a cut scene rather than a car.
   if (opening?.visiting()) return false;
   // Still called on the press, and still explicit rather than left to the tutorial's window-level
@@ -5775,7 +5853,7 @@ const gasPedalOn = () => Boolean(freeDrive?.tune.gasPedal);
 function holdGas() {
   if (!gasPedalOn()) return false;
   if (fares.state.gameOver || !pedalsLive()) return false;
-  if (burgerRun?.holdsTaxi() || opening?.visiting()) return false;
+  if (lotRunHolds() || opening?.visiting()) return false;
   tutorial?.dismiss();
   releaseBrake();
   // A stall waits on a pedal (sim/collisions.js BUMP_STOP); on the gas pedal this is the one.
@@ -7482,7 +7560,7 @@ function resetRun({ toTitle = false } = {}) {
   robbery?.reset();
   race?.reset();
   raceTalk?.hide();
-  burgerRun?.abandon();
+  lotRuns.forEach((run) => run.abandon());
   depotRun?.abandon();
   patrols.forEach((p, k) => { p.reset(); p.state.cooldown += k * 12; });
   traffic.clearPolice();
@@ -7684,7 +7762,7 @@ const newMoveWanted = (move = newMoveDue) => Boolean(newMove) && Boolean(move) &
  */
 const newMoveCalm = () => !fares.state.gameOver && !traffic.taxi.crashed
   && !robbery?.state.active && !patrol.busy() && !robberLine?.isOpen()
-  && !opening?.visiting() && !depotRun?.active() && !burgerRun?.holdsTaxi()
+  && !opening?.visiting() && !depotRun?.active() && !lotRunHolds()
   && !replay?.active() && replayAt === null;
 /**
  * The run is over and its high-score table has landed: the first move it unlocked that has not been
@@ -7965,7 +8043,7 @@ function tick() {
   // press itself is refused for the same window, in `holdLocoMode`.
   // A repair visit is the same claim for longer: from the turn in off the lane until the camera
   // is handed back, the taxi is being driven by the vignette.
-  if (burgerRun?.holdsTaxi() || opening?.visiting()) { boost.release(); releaseGas(); }
+  if (lotRunHolds() || opening?.visiting()) { boost.release(); releaseGas(); }
   // The gas pedal and its own Loco button follow the Drive panel's switch live (game/freedrive.js,
   // `gasPedal`): off, the pill is Loco on a cruise and there is no gas pedal to show.
   document.body.classList.toggle('gas-pedal', gasPedalOn());
@@ -8129,10 +8207,12 @@ function tick() {
   // ...and the drive-through is the same claim about somebody else's car: while one is in the lot
   // this is its physics, so it has to have written the position before the render pass reads it.
   driveThru?.update(dt);
+  gasLot?.update(dt);
   // After the lot, not before it: a taxi handed back to the road on this frame is released inside
   // the call above, and this is what puts a route back under it before `traffic.update` asks which
   // way to go at the next junction.
   burgerRun?.update(dt);
+  gasRun?.update(dt);
   driveThruSpeaker();
   // ...and the depot's catch at its driveway, on the same timing: it reads where last frame's
   // `traffic.update` left the taxi, and a car taken here is staged before this frame's render pass.
@@ -8231,7 +8311,7 @@ function tick() {
   if (traffic.taxi.detoured) {
     traffic.taxi.detoured = false;
     if (traffic.taxi.pendingTarget) {
-      if (burgerRun?.active()) burgerRun.reroute(null);
+      if (activeLotRun()) activeLotRun().reroute(null);
       else if (depotRun?.active()) depotRun.reroute(null);
       else routeTo(traffic.taxi.pendingTarget);
     }
@@ -8589,7 +8669,9 @@ function tick() {
       // trip ends by driving the fare it interrupted. It refuses while the taxi is already in the
       // lot, where the route above is the one that will be planned again on the way out anyway.
       // See game/burgerrun.js.
+      // The gas station's trip is the same standing instruction, kept the same way.
       if (burgerRun?.active()) burgerRun.send();
+      else if (gasRun?.active()) gasRun.send();
       // A taxi on its way in for repairs is *not* sent back: no rider rides along to the garage
       // (`sendForRepairs`), so the pickup ends the trip — the drop-off above has replaced its
       // target and `depotRun.update` stands down on the next frame. A car already staged in the
@@ -9506,8 +9588,9 @@ if (shot) {
   // sim frame after it is not optional — `settle` writes each car's position, and the *instanced*
   // matrix those cars are drawn from is composed inside `traffic.update`, so without it three
   // cars are standing in a lot that nothing has been told about.
-  if (driveThru) {
-    driveThru.settle();
+  if (driveThru || gasLot) {
+    driveThru?.settle();
+    gasLot?.settle();
     traffic.update(1 / 60);
   }
   fares.settleMarkers();
@@ -9974,6 +10057,12 @@ window.__taxi = {
    * without having to land a synthesised click on a building.
    */
   burgerRun,
+  /**
+   * The gas station's pump lane and the taxi's trip through it, or null under `?gas=classic` (and
+   * on a city whose station has no lane). `gasRun.send()` is the tap; `gasLot.state` is who is in it.
+   */
+  gasLot,
+  gasRun,
   /** The drive-through's subtitles — `start()` plays the cards without the visit. See game/ordertalk.js. */
   orderTalk,
   /**

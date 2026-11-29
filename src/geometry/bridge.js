@@ -541,15 +541,18 @@ const BRIDGEMARKS_CLASSIC = typeof location !== 'undefined'
 
 // **Steel finger joints, the default since 2026-11-25** (Tyler: "where our bridges and streets meet,
 // can we add a little transition? I'm thinking like a shiny dark metal"). Learning from the strips
-// above, which were turned down as chunky: no pale slab, and the whole joint is `STEEL_W` deep, about
-// three pixels at play zoom. What makes it read is the finish rather than the size: it goes on the
+// above, which were turned down as chunky: no pale slab, and the whole joint is `STEEL_W` deep, a few
+// pixels at play zoom. What makes it read is the finish rather than the size: it goes on the
 // gloss material as `FINISH.METAL` (main.js), so the sun catches it where the matte road beside it
 // doesn't. Two plates with a row of interlocking fingers between them, each finger and each slot its
 // own quad laid edge to edge (adjacent, never overlapping, so nothing on the plane fights). On the
 // road side of the bank, where the strips sat and at their height, for the same reasons.
 // `?markings=classic` takes it away along with the rest of the street-markings pass.
-const STEEL_W = 0.4;
-const PLATE_W = 0.12;
+// Doubled on 2026-11-29 (Tyler: "double the width of the mesh grates"): 0.4 deep with 0.12 plates
+// was about three pixels at play zoom and read as a hairline; 0.8 with 0.24 plates is about six.
+// Finger pitch runs across the road, so it stays put.
+const STEEL_W = 0.8;
+const PLATE_W = 0.24;
 const FINGER_PITCH = 0.3;
 const SLOT_W = 0.07;
 
