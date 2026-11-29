@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { bakeColor } from '../util/geo.js';
 import { KERB_H } from './ground.js';
-import { GRID_I, GRID_J } from './grid.js';
+import { DIR, GRID_I, GRID_J, isSegmentClosed } from './grid.js';
 import { makeRng } from '../util/rng.js';
 
 // The roadside block: the fourth block `createLayout` takes out of the tower generator's hands,
@@ -31,13 +31,33 @@ export const ROADSIDE_MODE = (() => {
 })();
 
 /**
- * Which business this city's roadside block is: `'carwash'` or `'gas'`, a coin flip off the city
- * seed unless `?roadside=` pins one. Its own stream (`seed + 142`) rather than a draw from the
- * layout's, so the flip moves no other draw — the block is the same either way, and so is
- * everything round it.
+ * `'pump'` (the default) or `'classic'` — `?gas=` in the browser, `GAS=` for the headless tools.
+ *
+ * The gas station became a place the taxi can be sent (2026-11-29, Tyler: "make the gas station a
+ * tappable structure that you can drive through ... charge you $15 for a full tank of Loco"): its
+ * pump island moved off the lane the taxi drives under the canopy (city/gasstation.js), a tap
+ * sends the taxi through (game/drivethru.js, game/burgerrun.js) and the pump fills the tank for
+ * `GAS_PRICE` pro rata (game/fares.js). A refuel stop that only half the cities have is not one a
+ * player can learn, so every city builds one rather than rolling it against the car wash.
+ * `classic` is the scenery station, the coin flip and the old pump island.
+ */
+export const GAS_MODE = (() => {
+  const raw = typeof location !== 'undefined'
+    ? new URLSearchParams(location.search).get('gas')
+    : globalThis.process?.env?.GAS;
+  return raw === 'classic' ? 'classic' : 'pump';
+})();
+
+/**
+ * Which business this city's roadside block is: `'carwash'` or `'gas'`. Always the gas station
+ * now that it sells Loco (`GAS_MODE`), unless `?roadside=` pins one; under `?gas=classic` a coin
+ * flip off the city seed. The flip is its own stream (`seed + 142`) rather than a draw from the
+ * layout's, so it moves no other draw — the block is the same either way, and so is everything
+ * round it.
  */
 export function roadsideKind(seed) {
   if (ROADSIDE_MODE === 'carwash' || ROADSIDE_MODE === 'gas') return ROADSIDE_MODE;
+  if (GAS_MODE !== 'classic') return 'gas';
   return makeRng(seed + 142).chance(0.5) ? 'gas' : 'carwash';
 }
 
@@ -93,9 +113,15 @@ function pointSeen(blocks, self, p) {
 export function chooseRoadsideBlock(rng, blocks) {
   const special = blocks.filter((b) => ['garage', 'burger', 'graveyard'].includes(b.type));
   const touches = (b) => special.some((s) => Math.abs(s.bi - b.bi) <= 1 && Math.abs(s.bj - b.bj) <= 1);
-  const candidates = blocks.filter((b) => b.type === 'built'
+  const all = blocks.filter((b) => b.type === 'built'
     && (b.districtId === null || b.districtId === undefined));
-  if (!candidates.length) return null;
+  if (!all.length) return null;
+  // The pump lane uses the burger joint's two roads — in off the +Z edge's, out onto the +X edge's
+  // (`gasStationSite`) — so both have to exist. A preference rather than a rule, like every filter
+  // here, and only while the station is a place the taxi drives through.
+  const roads = GAS_MODE === 'classic' ? all : all.filter((b) => !isSegmentClosed(b.bi + 1, b.bj + 1, DIR.NX)
+    && !isSegmentClosed(b.bi + 1, b.bj, DIR.PZ));
+  const candidates = roads.length ? roads : all;
   const seen = candidates.filter((b) => pointSeen(blocks, b, roadsideCorner(b))
     && pointSeen(blocks, b, { x: b.bounds.cx, z: b.bounds.cz }));
   const pool0 = seen.length ? seen : candidates;

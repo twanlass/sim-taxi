@@ -100,6 +100,22 @@ export const BURGER_PRICE = 10;
  */
 export const REPAIR_PRICE = 25;
 
+/**
+ * What a full tank of Loco costs at the gas station, from empty — and it is charged **pro rata**:
+ * the pump takes what the tank is missing and the price is that share of this, rounded up to a
+ * whole dollar (`gasPriceFor`). Tyler asked for "$15 for a full tank" (2026-11-29).
+ *
+ * Pro rata rather than flat, because a flat fifteen buys the same fill at a third of a tank as at
+ * none and the burger's 2.25s for $10 next to it would be a joke: from empty this is 15s of boost
+ * for $15, a dollar a second, against the burger's $4.44 a second. It undercuts a delivery on
+ * purpose — a full tank is three fares' worth of fuel for less than one median fare — so what keeps
+ * it from replacing the delivery loop is the same thing that prices the burger: the detour, on
+ * whatever clock is running in the back. Like the repair, refused on a tank with nothing to fill.
+ */
+export const GAS_PRICE = 15;
+/** The pump's price for `missing` (0..1) of a tank. Never less than a dollar. */
+export const gasPriceFor = (missing) => Math.max(1, Math.ceil(GAS_PRICE * missing - 1e-9));
+
 /** Blocks between two intersections. */
 export const blockDistance = (a, b) => Math.abs(a.i - b.i) + Math.abs(a.j - b.j);
 
@@ -1196,6 +1212,8 @@ export function createFareSystem(rng, scene, {
   }
 
   const carrying = () => state.fares.find((f) => f.stage === 'riding') ?? null;
+  // `?steer=classic` off — see `setSteered` and game/steer.js.
+  let steered = false;
   /**
    * A getaway is running: the robber is in the car. For as long as it is, every rider waiting on
    * the kerb is **off the board** — hidden, untappable, out of the HUD and the edge arrows, with
@@ -2322,7 +2340,10 @@ export function createFareSystem(rng, scene, {
 
       // Proximity resolves the arrival, but only for a taxi the player actually sent here. No
       // extra confirmation tap is needed on arrival — the tap that set the route is the intent.
-      if (!fare.directed) continue;
+      // Steered (game/steer.js), there is no sending: driving through the corner is the intent.
+      // The seat still holds one — a waiting rider is skipped while somebody is aboard, and the
+      // first pickup of a frame fills it before the loop reaches a second rider on the same corner.
+      if (!fare.directed && !(steered && (fare.stage === 'riding' || !carrying()))) continue;
       // The bank rider is collected from the steps rather than the corner — see BANK_REACH_ALONG.
       if (fare.stage === 'waiting' && fare.stand && bankStop?.tight) {
         if (!atBankSteps(taxiCar)) continue;
@@ -2706,6 +2727,8 @@ export function createFareSystem(rng, scene, {
     setHold: (fn) => { held = fn ?? (() => false); },
     /** Nobody is the taxi's errand any more — the street race taking it, on the tap. */
     undirect: () => { for (const f of state.fares) f.directed = false; },
+    /** Steering mode: any rider the taxi drives past is collected, and any drop-off delivered. */
+    setSteered: (on) => { steered = Boolean(on); },
     occupiedSpots,
     focus,
     slots,

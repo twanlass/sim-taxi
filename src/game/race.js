@@ -895,8 +895,8 @@ export function createRace({
   }
 
   /**
-   * Anything but the "Wanna race?" card tapped once it has asked: "Next time, then." (Tyler: "if you
-   * tap anywhere other than on 'wanna race?' have it say 'Next time, then'"). Nothing changes
+   * The "Nope" under "Wanna race?" (main.js) — or, under `?raceask=classic`, anything but the card
+   * tapped once it has asked: "Next time, then." Nothing changes
    * hands; the racer stays in town and offers again after REST_TIME.
    */
   function decline() {
@@ -1650,7 +1650,7 @@ export function createRace({
     holdsBoard: () => ACTIVE.has(state.phase),
     /** From the second tap to the green: taps on the map are ignored (no backing out). */
     locked: () => LOCKED.has(state.phase),
-    /** A tap anywhere but the "Wanna race?" card, once it has asked. */
+    /** The "Nope" (or under `?raceask=classic`, a tap anywhere but the card), once it has asked. */
     decline,
     /** Is the taxi taken for a race? The depot and the drive-through refuse it. */
     busy: () => ACTIVE.has(state.phase),

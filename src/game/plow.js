@@ -163,7 +163,7 @@ export function createPlow({ rng, scene, traffic, snow, spray = null, blocked = 
         const dx = sx * side - fx * 0.35;
         const dz = sz * side - fz * 0.35;
         spray.add(bx + sx * side * reach - fx * 0.3, bz + sz * side * reach - fz * 0.3, Math.atan2(dz, -dx),
-          SPRAY_SCALE[k], 0.25, PALETTE.plowSpray, SPRAY_Y, SPRAY_DRIFT[k], SPRAY_START);
+          SPRAY_SCALE[k], 0.25, PALETTE.plowSpray, SPRAY_Y, SPRAY_DRIFT[k], 1, SPRAY_START);
         state.puffs += 1;
       }
     }

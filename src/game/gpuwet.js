@@ -16,13 +16,16 @@
  *  - the loops are unrolled in JavaScript.
  */
 import {
-  abs, attribute, clamp, cross, dFdx, dFdy, diffuseColor, dot, float, floor, fract, length, mix, normalize,
+  abs, attribute, clamp, max, cross, dFdx, dFdy, diffuseColor, dot, float, floor, fract, length, mix, normalize,
   positionWorld, screenUV, select, sin, smoothstep, sRGBTransferEOTF, step, uniform, varying, vec2, vec3,
 } from 'three/tsl';
 import { liveTexture } from '../util/gpunodes.js';
 import { cellRain } from '../util/gpuclouds.js';
 
 const LUMA = vec3(0.2126, 0.7152, 0.0722);
+// FOLIAGE_DARK and FOLIAGE_SAT in game/rain.js, where the reasoning is.
+const FOLIAGE_DARK = 0.62;
+const FOLIAGE_SAT = 1.2;
 
 const hash = (p0) => {
   const p = fract(p0.mul(vec2(123.34, 456.21))).toVar();
@@ -78,7 +81,26 @@ export function createWetNodes(G, C) {
   const wetMap = liveTexture(G, 'tWetMap');
   const mirror = liveTexture(G, 'tRainReflect');
 
-  return function wet(material, { deck = false } = {}) {
+  // `wetFoliage` in game/rain.js: FOLIAGE_ALBEDO, the grass tufts' share of the wetting.
+  const foliage = (material) => {
+    const paint = () => {
+      const xz = positionWorld.xz;
+      const here = level.mul(wetMap.sample(xz.add(extent.mul(0.5)).div(extent)).r);
+      const now = select(cell.w.greaterThan(0.5),
+        cellRain(xz, cell, cellEdge, cellTime, cellShape, cellLight.w), 0.0);
+      const leafWet = clamp(max(here, now), 0.0, 1.0).toVar();
+      const rgb = diffuseColor.rgb;
+      const luma = vec3(dot(rgb, LUMA));
+      const saturated = max(mix(luma, rgb, mix(1.0, FOLIAGE_SAT, leafWet)), vec3(0));
+      // A factor, the shape `surfaces` takes: what the GLSL writes, over what was there.
+      return saturated.mul(mix(1.0, FOLIAGE_DARK, leafWet)).div(max(rgb, vec3(1e-4)));
+    };
+    material.surfaces = [...(material.surfaces ?? []), { key: 'wetleaf', paint }];
+    material.userData.ported = true;
+    material.needsUpdate = true;
+  };
+
+  const wet = function wet(material, { deck = false } = {}) {
     // Written by the diffuse-colour seam, read by the lighting one: both are the fragment stage of
     // one build, and the cache key below gives each wet material a build of its own.
     const terms = {};
@@ -130,4 +152,6 @@ export function createWetNodes(G, C) {
     material.userData.ported = true;
     material.needsUpdate = true;
   };
+  wet.foliage = foliage;
+  return wet;
 }

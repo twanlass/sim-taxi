@@ -131,6 +131,18 @@ export const LANE_WANDER = 0.2;
 // not land on it.
 const HOLD_OFF = 9;
 
+// What each barge carries: the trash barge and the cargo barge take turns.
+//
+// **Strictly alternating, not drawn.** Two barges in frame at once is common — one every 16-34 s
+// against ~70 s to cross — and two identical trash barges side by side was the reason the second
+// load exists (Tyler, 2026-11-29). A coin flip would still put two of a kind together half the
+// time; turns never do, and they take no draw of their own off the boats' stream.
+// The first barge out is the trash barge, so the river opens on the one with the gulls.
+// `?barge=classic` is every barge a trash barge, as before.
+const BARGE_CLASSIC = typeof window !== 'undefined'
+  && new URLSearchParams(window.location.search).get('barge') === 'classic';
+export const bargeLoad = (n) => (BARGE_CLASSIC || n % 2 === 0 ? 'trash' : 'crates');
+
 export function createBoats(scene, rng, drawbridge) {
   const edges = waterEdges();
   if (!edges) return null;
@@ -218,8 +230,9 @@ export function createBoats(scene, rng, drawbridge) {
     return fromSpawn - b.len / 2 >= LAUNCH_GAP;
   });
 
-  function launch(kind) {
-    const geo = kind === 'tug' ? createTugMesh(rng) : createBargeMesh(rng);
+  function launch(kind, loadOverride) {
+    const load = kind === 'barge' ? loadOverride ?? bargeLoad(state.barges) : null;
+    const geo = kind === 'tug' ? createTugMesh(rng) : createBargeMesh(rng, { load });
     // On the cars' paint, with the heap, the rust and the canvas tagged matte (geometry/boat.js);
     // `?vehiclepaint=classic` puts the hull back on the plain prop material.
     const mesh = new THREE.Mesh(geo, vehiclePaintOn() ? propMaterial({ gloss: { geometry: geo } }) : propMaterial());
@@ -233,6 +246,7 @@ export function createBoats(scene, rng, drawbridge) {
     mesh.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
     const boat = {
       kind,
+      load,
       mesh,
       dir,
       x: dir > 0 ? -OFF_MAP(-1) : OFF_MAP(1),
@@ -254,8 +268,9 @@ export function createBoats(scene, rng, drawbridge) {
       boat.house.receiveShadow = true;
       mesh.add(boat.house);
     }
-    // The barge's gulls ride in its frame and wear its material, so they fade with it.
-    if (kind === 'barge') {
+    // The barge's gulls ride in its frame and wear its material, so they fade with it. The cargo
+    // barge has none.
+    if (load === 'trash') {
       // On a stream of their own, seeded from one draw, for the wake's reason: they spend randoms
       // every time one lands, and the schedule must not depend on how often that was.
       boat.gulls = createGullFlock(makeRng(rng.int(0, 0x7fffffff)), geo.userData.perches, mesh.material);
@@ -280,8 +295,10 @@ export function createBoats(scene, rng, drawbridge) {
     specimens.name = 'boat-specimens';
     specimens.visible = false;
     const srng = makeRng(0x5eab0a7);
-    for (const kind of ['tug', 'barge']) {
-      const geo = kind === 'tug' ? createTugMesh(srng) : createBargeMesh(srng);
+    // The cargo barge last, so the two that were here before draw what they always drew.
+    for (const kind of ['tug', 'barge', 'cargo']) {
+      const geo = kind === 'tug' ? createTugMesh(srng)
+        : createBargeMesh(srng, { load: kind === 'cargo' ? 'crates' : 'trash' });
       const mesh = new THREE.Mesh(geo, vehiclePaintOn() ? propMaterial({ gloss: { geometry: geo } }) : propMaterial());
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -420,13 +437,14 @@ export function createBoats(scene, rng, drawbridge) {
      * screenshot of the river has boats standing on flat water — which is what the `wake` shot
      * exists to catch, and exactly how the old triangle's winding bug read.
      */
-    settle() {
+    /** `load` pins the staged barge's cargo (`?shot=barge-cargo`); by default it takes its turn. */
+    settle({ load } = {}) {
       if (boats.length) return;
       const gate = spanX() ?? 0;
       // Both forced up-river, so the lane has to be re-drawn to match: `launch` picked a side from
       // the direction it drew, and overriding the direction afterwards without moving the boat
       // would put a screenshot's boats on the wrong side of a river the game runs correctly.
-      const barge = launch('barge');
+      const barge = launch('barge', load);
       barge.dir = 1;
       barge.mesh.rotation.y = Math.PI / 2;
       // Far enough astern of the sailboat that it cannot run into it while a drawbridge shot steps

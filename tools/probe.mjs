@@ -61,9 +61,10 @@ import { HOPPER_MOUTH, createGarbageTruckMesh } from '../src/geometry/garbage.js
 import { createFireTruckMesh } from '../src/geometry/firetruck.js';
 import { truckPaint } from '../src/sim/traffic.js';
 import { createCarWash } from '../src/city/carwash.js';
-import { createGasStation } from '../src/city/gasstation.js';
+import { createGasStation, gasStationSite } from '../src/city/gasstation.js';
+import { gasPriceFor, GAS_PRICE } from '../src/game/fares.js';
 import { collectPanes, entrances, lampKeepOff, streetLamps } from '../src/game/citylights.js';
-import { LOT_Y, ROADSIDE_MODE, roadsideKind } from '../src/city/roadside.js';
+import { GAS_MODE, LOT_Y, ROADSIDE_MODE, roadsideCorner, roadsideKind } from '../src/city/roadside.js';
 import { onLawn } from '../src/city/ground.js';
 import { createHoopers } from '../src/game/hoopers.js';
 import {
@@ -1846,9 +1847,122 @@ const onGrass = (city, i, j) => {
     `head swept ${(headMax - headMin).toFixed(2)} across the screen`);
   if (ROADSIDE_MODE === 'random') {
     const kinds = new Set(Array.from({ length: 40 }, (_, k) => roadsideKind(k + 1)));
-    check('cities roll both roadside businesses', kinds.size === 2, [...kinds].join(', '));
+    if (GAS_MODE === 'classic') check('?gas=classic: cities roll both roadside businesses', kinds.size === 2, [...kinds].join(', '));
+    else check('every city builds the gas station', kinds.size === 1 && kinds.has('gas'), [...kinds].join(', '));
   }
   check('no roadside business (?roadside=classic) builds no tube man', createTubeMan(new THREE.Scene(), makeRng(9), null).at === null);
+
+// --- The gas station's pump lane (city/gasstation.js, game/drivethru.js, game/burgerrun.js) -------
+// The taxi is sent through the forecourt by the burger run's code over the drive-through's lot, on
+// a lane laid out to the joint's numbers. What can go wrong is new geometry: the lane driving
+// through the pump island or off the block, the stop landing on the exit turn, the merge landing
+// short of a hold line — and the trip itself: does a tap get the taxi to the pump and back out,
+// paid once, standing still while it is paid?
+if (GAS_MODE !== 'classic') {
+  let noLane = 0, throughIsland = 0, offBlock = 0, shortMerge = 0, stopOnTurn = 0, worstClear = Infinity;
+  const halfCar = (CAR_W * 1.18) / 2;
+  let tripSite = null;
+  for (let s = 0; s < 30; s++) {
+    const blocks = createLayout(makeRng(s));
+    const block = blocks.roadsideBlock;
+    if (!block) continue;
+    const site = gasStationSite(block);
+    if (!site.path) { noLane += 1; continue; }
+    if (!tripSite) tripSite = { seed: s, site };
+    const isl = site.islands[0];
+    // The drawn car's footprint, swept along the whole lane, against the island and its two
+    // bollards (0.25 past each end, 0.11 round): no obstacle corner inside the car, and the car's
+    // outline at least 0.25 from every obstacle.
+    const halfLen = (CAR_LEN * 1.18) / 2;
+    const obst = [{ x0: isl.x - 0.35, x1: isl.x + 0.35, z0: isl.z - isl.l / 2, z1: isl.z + isl.l / 2 }];
+    for (const e of [-1, 1]) {
+      const bz = isl.z + e * (isl.l / 2 + 0.25);
+      obst.push({ x0: isl.x - 0.11, x1: isl.x + 0.11, z0: bz - 0.11, z1: bz + 0.11 });
+    }
+    let clear = Infinity;
+    for (let t = 0; t <= site.path.total; t += 0.1) {
+      const q = site.path.at(t), tg = site.path.tangentAt(t);
+      for (const o of obst) {
+        for (const [ox, oz] of [[o.x0, o.z0], [o.x1, o.z0], [o.x0, o.z1], [o.x1, o.z1]]) {
+          const dx = ox - q.x, dz = oz - q.z;
+          if (Math.abs(dx * tg.x + dz * tg.z) < halfLen && Math.abs(-dx * tg.z + dz * tg.x) < halfCar) clear = -1;
+        }
+      }
+      for (let a = -1; a <= 1; a += 0.1) {
+        for (const [u, w] of [[a, -1], [a, 1], [-1, a], [1, a]]) {
+          const px = q.x + tg.x * u * halfLen - tg.z * w * halfCar;
+          const pz = q.z + tg.z * u * halfLen + tg.x * w * halfCar;
+          for (const o of obst) {
+            clear = Math.min(clear, Math.hypot(Math.max(o.x0 - px, 0, px - o.x1), Math.max(o.z0 - pz, 0, pz - o.z1)));
+          }
+        }
+      }
+    }
+    worstClear = Math.min(worstClear, clear);
+    if (clear < 0.25) throughIsland += 1;
+    for (let t = site.enterS; t <= site.exitS; t += 0.25) {
+      const q = site.path.at(t);
+      if (q.x > block.bounds.x1 + 1e-6 || q.z > block.bounds.z1 + 1e-6 || q.z - halfCar < block.bounds.z0) offBlock += 1;
+    }
+    if (site.merge.back < STOP_SETBACK + 3) shortMerge += 1;
+    if (site.pumpZ < site.turnZ + 0.5) stopOnTurn += 1;
+  }
+  check('gas station: a pump lane in (almost) every city', noLane <= 1, `${noLane}/30 with a closed road`);
+  check('gas station: the drawn taxi clears the pump island and its bollards by 0.25', throughIsland === 0,
+    `${throughIsland} cities, worst ${worstClear.toFixed(2)}`);
+  check('gas station: the lane stays on its block between the kerbs', offBlock === 0, `${offBlock} samples off`);
+  check('gas station: the merge lands well short of the next hold line', shortMerge === 0, `${shortMerge} cities`);
+  check('gas station: the pump stop is on the straight', stopOnTurn === 0, `${stopOnTurn} cities`);
+  check('gas station: $15 from empty, a dollar minimum, pro rata between',
+    gasPriceFor(1) === GAS_PRICE && gasPriceFor(0.001) === 1 && gasPriceFor(1 / 3) === 5,
+    `${gasPriceFor(1)}, ${gasPriceFor(0.001)}, ${gasPriceFor(1 / 3)}`);
+
+  if (tripSite) {
+    createLayout(makeRng(tripSite.seed));
+    const { site } = tripSite;
+    const gScene = new THREE.Scene();
+    const gTraffic = createTraffic(makeRng(tripSite.seed + 44), gScene, 12);
+    gTraffic.warmup(10);
+    const lot = createDriveThru({ site, cars: gTraffic.cars, rng: makeRng(tripSite.seed + 319),
+      enterChance: 0.2, dwells: { ambient: [4], taxi: [2.4] }, serveOnArrival: true });
+    const taxi = gTraffic.taxi;
+    const routeTo = (target, { via = null, onto = null } = {}) => {
+      const route = onto !== null ? findRouteOnto(planOrigin(taxi), target, onto)
+        : via ? findRouteVia(planOrigin(taxi), via, target) : findRoute(planOrigin(taxi), target);
+      if (!route) return false;
+      taxi.route = route; taxi.routeConsumed = false; taxi.pendingTarget = target; taxi.parked = false;
+      return true;
+    };
+    let paid = 0, movingWhenPaid = 0, finished = 0, badLanding = 0, trips = 0, entered = 0;
+    const run = createBurgerRun({ site, lot, taxi, routeTo,
+      onServed: () => { paid += 1; if (taxi.v > 0.3) movingWhenPaid += 1; },
+      onFinish: (back) => { finished += 1; if (back) routeTo(back); } });
+    const S = 1 / 60;
+    for (const job of [{ i: 0, j: 0 }, { i: GRID_I, j: GRID_J }, { i: site.approach.i, j: site.approach.j }]) {
+      routeTo(job);
+      for (let n = 0; n < 120; n++) { lot.update(S); run.update(S); gTraffic.update(S); }
+      if (!run.send()) continue;
+      trips += 1;
+      let clock = 0, was = false, landed = null;
+      while (run.active() && clock < 150) {
+        lot.update(S); run.update(S);
+        const inLot = lot.state.queue.some((e) => e.car === taxi);
+        if (inLot) entered += was ? 0 : 1;
+        if (was && !inLot) landed = taxi.lane?.path.at(taxi.s) ?? null;
+        was = inLot;
+        gTraffic.update(S);
+        clock += S;
+      }
+      if (!landed || Math.hypot(landed.x - site.merge.point.x, landed.z - site.merge.point.z) > 1e-9) badLanding += 1;
+    }
+    check('gas station: a tap takes the taxi through the pump lane and back onto the road',
+      trips === 3 && entered === 3 && badLanding === 0 && finished === 3,
+      `${entered}/${trips} entered, ${badLanding} bad landings, ${finished} finished`);
+    check('...paid once a visit, while the car stands at the pump', paid === trips && movingWhenPaid === 0,
+      `${paid} payments over ${trips}, ${movingWhenPaid} while moving`);
+  }
+  createLayout(makeRng(seed));
+}
 
 // --- Manhole covers (city/manholes.js) ---------------------------------------------------------
 // Set dressing, so what can go wrong is where they land: out of the junction box (onto a crosswalk
@@ -2019,7 +2133,8 @@ const onGrass = (city, i, j) => {
   });
   check('the gas station\'s pumps can be seen under its canopy', hidden.length === 0,
     `${hidden.length} of ${gas.site.islands.length} hidden`);
-  const gasMan = createTubeMan(new THREE.Scene(), makeRng(9), gas.site.tubeMan);
+  check('the gas station has no tube man (he stays with the car wash)', gas.site.tubeMan === null);
+  const gasMan = createTubeMan(new THREE.Scene(), makeRng(9), gas.site.tubeMan ?? roadsideCorner(block));
   const { canopy: cn, store: st } = gas.site;
   let inside = 0;
   for (let n = 0; n < 1200; n++) {

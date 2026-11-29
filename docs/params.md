@@ -62,7 +62,8 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?skater=classic` / `=stiff` | The first pair of skaters / the single skater before it got a waist joint | #461, #463 | [city.md](city.md) |
 | `?skaters=classic` | One skater alone, as before the session: no crew taking turns, no coping grinds, sparks or bails, and the shallower knees | — | [city.md](city.md#a-skatepark) |
 | `?skatepush=classic` | The skater never pushes: it only pumps the ramps, as before the kick-push | #752 | [city.md](city.md#a-skatepark) |
-| `?roadside=carwash` / `=gas` | Pin the roadside lot to the car wash or the gas station; by default each city seed rolls one. Headless tools take `ROADSIDE=` | | [city.md](city.md#the-roadside-lot-and-its-tube-man) |
+| `?roadside=carwash` / `=gas` | Pin the roadside lot to the car wash or the gas station; by default every city builds the gas station (under `?gas=classic` each seed rolls one). Headless tools take `ROADSIDE=` | | [city.md](city.md#the-roadside-lot-and-its-tube-man) |
+| `?gas=classic` | The gas station as scenery: not tappable, no pump lane, the old pump island, and each city rolls it against the car wash again (default: every city has one, and a tap sends the taxi through to fill the Loco tank at $15 a full tank, pro rata) | `GAS=classic` | [gameplay.md](gameplay.md#the-gas-station) |
 | `?roadside=classic` | No roadside lot: its block goes back to the towers, and the tube man goes with it | | [city.md](city.md#the-roadside-lot-and-its-tube-man) |
 | `?roadwear=classic` | A clean road: no procedural dirt in the gutters or round the medians, no stain round the manholes, no grit at the bridge ends | | [rendering.md](rendering.md#the-hand-painted-road--gameroadpaintjs) |
 | `?manholes=classic` | The old four or five manhole covers, none of them steaming, instead of seven or eight with three venting steam | | [city.md](city.md#manhole-covers) |
@@ -71,6 +72,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?walls=classic` | Flat building walls: no plinth, storey ledges, cornice, and no frames round the punched windows | `WALLS=classic` | [rendering.md](rendering.md#wall-detail--cityfacadejs) |
 | `?windows=classic` | Building windows are the faux sky gradient in vertex colour again, instead of glass meshes with stylised 45° light streaks | #681 | [rendering.md](rendering.md#window-glass--citybuildingsjs) |
 | `?garbage=classic` | No bag piles on the kerb and no garbage truck | `GARBAGE=classic` | [city.md](city.md#the-bag-piles-and-the-garbage-truck) |
+| `?truckpuff=classic` | The garbage truck with a clean exhaust stack: no diesel puffs | `TRUCKPUFF=classic` | [city.md](city.md#the-bag-piles-and-the-garbage-truck) |
 | `?robotaxi=classic` | No robo-taxis: nobody else in town takes your riders | | [gameplay.md](gameplay.md#robo-taxis) |
 | `?landmarks=classic` | The vet's dog and the donut shop take any corner shop that fits, whole-block boxes and two-storey walk-ups included, rather than only a low shop sharing its block | | [city.md](city.md#the-vet-clinic) |
 | `?vet=classic` | No vet clinic: the corner shop it picks keeps a bare roof and an empty window | | [city.md](city.md#the-vet-clinic) |
@@ -88,6 +90,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?rimtune=width:6,strength:1.5,…` | The paint's rim-light numbers (`RIM_TUNING` in util/geo.js), applied after the look and `?rim`; the model workshop sets it on Play so the game opens on its sliders | | [workshop.md](workshop.md) |
 | `?flip=<0..1>` / `=off` | The paint's flip colour, a deeper shade of itself at grazing angles (default: 0.7 on `rim`, 1 on `real`, off elsewhere) | | [rendering.md](rendering.md#car-paint--the-layered-finish) |
 | `?carbody=smooth` | Experimental: cars with rounded body edges and soft normals instead of flat boxes | | [rendering.md](rendering.md#car-paint--the-layered-finish) |
+| `?barge=classic` | Every barge a trash barge with gulls, as before the cargo barge (default: barges alternate trash and cargo, the cargo barge carrying the flatbed's crates on a slate hull with no gulls) | | [river.md](river.md#boats) |
 | `?vehiclepaint=classic` | The plane, helicopters, boats, container ships and L train back on the plain flat material instead of the cars' paint | | [rendering.md](rendering.md#every-other-vehicle) |
 | `?classics=classic` / `=0.3` | No convertibles or camper vans / that chance per car, capped at 0.5 (default 1 in 40) | #495 | [traffic.md](traffic.md) |
 | `?damage=classic` | The taxi's damage ladder before the first-hit flash, grime and steam | #456 | [gameplay.md](gameplay.md) |
@@ -163,6 +166,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?racecount=classic` | The race's three, two, one at 40px a third of the way down the screen, rather than 80px just above the middle | | [gameplay.md](gameplay.md#the-street-race) |
 | `?racecut=classic` | The race's winner brakes to a stop at the line for a second before the cut to the loser, rather than the screen cutting to black the moment it crosses | | [gameplay.md](gameplay.md#the-street-race) |
 | `?rocketstart=classic` | No rocket start: Loco pressed on the race count's "2" and held to the green is an ordinary start, with no drift-kick launch | | [gameplay.md](gameplay.md#the-street-race) |
+| `?raceask=classic` | The racer's "Wanna race?" takes no Yep / Nope bubbles and the world does not freeze: a second tap on the racer or its card takes it on, a tap anywhere else turns it down | | [gameplay.md](gameplay.md#the-street-race) |
 | `?racefishtail=classic` | No fishtail: Loco held from the race count's "3" (or from before it) to the green is an ordinary start | | [gameplay.md](gameplay.md#the-street-race) |
 | `?raceburnout=classic` | No burnout on the line: Loco held through the race count lights the tailpipe plume only, with no tyre smoke, rubber, squeal or body shake | | [gameplay.md](gameplay.md#the-street-race) |
 | `?raceflag=classic` | The race's chequered flag flies over the turnaround as well as the finish line, rather than the turnaround being the ring alone | | [gameplay.md](gameplay.md#the-street-race) |
@@ -192,6 +196,17 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?swerve=classic` | The overtake combo is for a car in front only: a car stopped or creeping in the junction ahead is hit rather than swerved round | | [traffic.md](traffic.md#swerving-round-a-car-stood-in-the-junction) |
 | `?passpace=classic` | The overtaking taxi held back to the passed car's speed while it swings out, and to a truck's through every junction of the pass | #520 | [traffic.md](traffic.md) |
 | `?hop=classic` | A hop can stall in mid-air: braking (or crawling) over the hump hangs the taxi in the air | | [river.md](river.md) |
+| `?fuel=limited` | Steering's bottomless Loco tank (on while steering is tested) back to the ordinary one that drains and refills | | [gameplay.md](gameplay.md#steering) |
+| `?steer=rails` | The queued-turn stick (snap to a street, turn at the next corner, flick to overtake) instead of free driving | | [gameplay.md](gameplay.md#steering) |
+| `?driveviz` | Free driving opens with the steering debug overlay on: the stick ring, magnet windows, raw/corrected/final headings and road keeping round the taxi, and the stick in the top-left corner. `V` toggles it | | [gameplay.md](gameplay.md#the-camera-in-free-driving) |
+| `?freeassist=off` | Free driving without the heading magnet that pulls a push within 16° of a street onto it | | [gameplay.md](gameplay.md#steering) |
+| `?pedals=classic` | Free driving's cruise and Loco: hands off holds cruise and Loco is a boost on top, instead of gas and brake where hands off rolls to a stop | | [gameplay.md](gameplay.md#steering) |
+| `?steer=swipe` | Pac-Man steering by swiping on the map (the prototype's first cut) instead of the stick bottom left; the pedals go back to the middle and the map stops panning | | [gameplay.md](gameplay.md#steering) |
+| `?steerline=off` | Hides the stick's debug line off the taxi's nose (thin white = raw thumb, yellow = the street it snapped to) | | [gameplay.md](gameplay.md#steering) |
+| `?stickpass=classic` | Under the stick, keeps the overtake on the Loco blip combo instead of a flick left round a car and a flick right back in | | [gameplay.md](gameplay.md#steering) |
+| `?landscape=classic` | A phone held sideways frames the city the old way, the whole map squeezed into the short side, and stops panning and following | | [gameplay.md](gameplay.md#steering) |
+| `?padview=classic` | A game controller in use keeps the desktop framing (whole city, no follow) instead of the landscape phone's | | [gameplay.md](gameplay.md#a-game-controller) |
+| `?steer=classic` | Tap-a-rider auto-routing (the default while Joystick mode is off) even with Joystick mode switched on in Settings. Any other `?steer=` value (`free`, `rails`, `swipe`) turns steering on for the load regardless of the switch | | [gameplay.md](gameplay.md#steering) |
 | `?route=classic` | The route stops dead at the rider's kerb, with no stub past the pickup | #480 | [gameplay.md](gameplay.md) |
 | `?newmove=classic` | New Move cards mid-run instead of after the run | #493 | [gameplay.md](gameplay.md) |
 | `?moveexit=classic` | The after-run New Move card closes back onto the run-end table and its Play again, instead of starting the next run | | [gameplay.md](gameplay.md#new-move-unlocked-the-overtake-u-turn-and-drift-cards) |
