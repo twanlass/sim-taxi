@@ -62,7 +62,8 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?skater=classic` / `=stiff` | The first pair of skaters / the single skater before it got a waist joint | #461, #463 | [city.md](city.md) |
 | `?skaters=classic` | One skater alone, as before the session: no crew taking turns, no coping grinds, sparks or bails, and the shallower knees | — | [city.md](city.md#a-skatepark) |
 | `?skatepush=classic` | The skater never pushes: it only pumps the ramps, as before the kick-push | #752 | [city.md](city.md#a-skatepark) |
-| `?roadside=carwash` / `=gas` | Pin the roadside lot to the car wash or the gas station; by default each city seed rolls one. Headless tools take `ROADSIDE=` | | [city.md](city.md#the-roadside-lot-and-its-tube-man) |
+| `?roadside=carwash` / `=gas` | Pin the roadside lot to the car wash or the gas station; by default every city builds the gas station (under `?gas=classic` each seed rolls one). Headless tools take `ROADSIDE=` | | [city.md](city.md#the-roadside-lot-and-its-tube-man) |
+| `?gas=classic` | The gas station as scenery: not tappable, no pump lane, the old pump island, and each city rolls it against the car wash again (default: every city has one, and a tap sends the taxi through to fill the Loco tank at $15 a full tank, pro rata) | `GAS=classic` | [gameplay.md](gameplay.md#the-gas-station) |
 | `?roadside=classic` | No roadside lot: its block goes back to the towers, and the tube man goes with it | | [city.md](city.md#the-roadside-lot-and-its-tube-man) |
 | `?roadwear=classic` | A clean road: no procedural dirt in the gutters or round the medians, no stain round the manholes, no grit at the bridge ends | | [rendering.md](rendering.md#the-hand-painted-road--gameroadpaintjs) |
 | `?manholes=classic` | The old four or five manhole covers, none of them steaming, instead of seven or eight with three venting steam | | [city.md](city.md#manhole-covers) |
@@ -71,6 +72,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?walls=classic` | Flat building walls: no plinth, storey ledges, cornice, and no frames round the punched windows | `WALLS=classic` | [rendering.md](rendering.md#wall-detail--cityfacadejs) |
 | `?windows=classic` | Building windows are the faux sky gradient in vertex colour again, instead of glass meshes with stylised 45° light streaks | #681 | [rendering.md](rendering.md#window-glass--citybuildingsjs) |
 | `?garbage=classic` | No bag piles on the kerb and no garbage truck | `GARBAGE=classic` | [city.md](city.md#the-bag-piles-and-the-garbage-truck) |
+| `?truckpuff=classic` | The garbage truck with a clean exhaust stack: no diesel puffs | `TRUCKPUFF=classic` | [city.md](city.md#the-bag-piles-and-the-garbage-truck) |
 | `?robotaxi=classic` | No robo-taxis: nobody else in town takes your riders | | [gameplay.md](gameplay.md#robo-taxis) |
 | `?riders=classic` | Arcade without the rider race: one to four riders on the pressure curve on ordinary clocks, every rider let go a strike, and the two slow robo-taxis with the thin claim ring, both on from the first drop-off; and, in every mode, no cyan pie over an occupied robo-taxi, no robo-taxi route lines, the "Rider stolen!" callout back, and a locked rider's clock running on | | [gameplay.md](gameplay.md#the-rider-race) |
 | `?share=classic` | Arcade's rider race without the ride-share tug-of-war: no bar, no "Replaced!" ending, robo-taxis ramp in by drop-offs (1, 4, 8) instead of following the bar, and ramming one does not stand it down | | [gameplay.md](gameplay.md#ride-share) |
@@ -90,6 +92,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?rimtune=width:6,strength:1.5,…` | The paint's rim-light numbers (`RIM_TUNING` in util/geo.js), applied after the look and `?rim`; the model workshop sets it on Play so the game opens on its sliders | | [workshop.md](workshop.md) |
 | `?flip=<0..1>` / `=off` | The paint's flip colour, a deeper shade of itself at grazing angles (default: 0.7 on `rim`, 1 on `real`, off elsewhere) | | [rendering.md](rendering.md#car-paint--the-layered-finish) |
 | `?carbody=smooth` | Experimental: cars with rounded body edges and soft normals instead of flat boxes | | [rendering.md](rendering.md#car-paint--the-layered-finish) |
+| `?barge=classic` | Every barge a trash barge with gulls, as before the cargo barge (default: barges alternate trash and cargo, the cargo barge carrying the flatbed's crates on a slate hull with no gulls) | | [river.md](river.md#boats) |
 | `?vehiclepaint=classic` | The plane, helicopters, boats, container ships and L train back on the plain flat material instead of the cars' paint | | [rendering.md](rendering.md#every-other-vehicle) |
 | `?classics=classic` / `=0.3` | No convertibles or camper vans / that chance per car, capped at 0.5 (default 1 in 40) | #495 | [traffic.md](traffic.md) |
 | `?damage=classic` | The taxi's damage ladder before the first-hit flash, grime and steam | #456 | [gameplay.md](gameplay.md) |

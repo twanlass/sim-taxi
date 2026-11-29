@@ -47,8 +47,10 @@ export const SIGN_LIT_WHEN_FREE = true;
 // The topper, in car-local units before TAXI_SCALE. Wide across the car and short along it, like a
 // real cab's. It ran nose to tail for a day (2026-11-27) to line up with the roof's chequer; Tyler
 // turned it back across the roof (2026-11-28), where it reads as a topper rather than more livery.
+// Across, it spanned 0.94 of the roof's 1.52 with its trim and read as a bar the width of the cab;
+// Tyler asked for about half (2026-11-29), so lens 0.72 + trim 0.04 = 0.76, half the roof.
 const SIGN_ALONG = 0.34;
-const SIGN_ACROSS = 0.9;
+const SIGN_ACROSS = 0.72;
 const BASE_H = 0.06;
 const LENS_H = 0.24;
 const SIGN_H = BASE_H + LENS_H;

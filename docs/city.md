@@ -1139,10 +1139,16 @@ cast no shadow (`?crane=shadow` turns that on). The two red aircraft lamps bloom
 ## The roadside lot, and its tube man
 
 The fourth block taken from the tower generator (`city/roadside.js`, `?roadside=classic` to give it
-back) is a roadside business with an inflatable tube man on its corner: a car wash or a gas
-station, a coin flip off the city seed (`roadsideKind`, on a stream of its own so the flip moves
-nothing else). Both stand on the same block. `?roadside=carwash` or `?roadside=gas` pins one. Tyler
-had the two built side by side to compare and then picked both (2026-10-17).
+back) is a roadside business. It is always the gas
+station now that the taxi can fill up there ([gameplay.md](gameplay.md#the-gas-station)): its pump
+island and columns stand along the canopy's outer (+X) edge, the +X side of a lane laid to the
+burger joint's numbers, and the inflatable tube man stays with the car wash (Tyler, 2026-11-29).
+`chooseRoadsideBlock`
+prefers blocks where both of that lane's roads are open. Under `?gas=classic` it is a car wash or a
+gas station, a coin flip off the city seed (`roadsideKind`, on a stream of its own so the flip moves
+nothing else), with the old centred island. Both stand on the same block. `?roadside=carwash` or
+`?roadside=gas` pins one. Tyler had the two built side by side to compare and then picked both
+(2026-10-17).
 
 **The car wash** (`city/carwash.js`) is a wash tunnel against the block's −Z edge, with its long +Z side open on posts (a pane of
 translucent reflective glass, the buildings' curtain glaze at 0.35 opacity, fills each bay between them, so the
@@ -1738,6 +1744,13 @@ other's). It's routed pile to pile with `findRouteOnto`, not left to the ambient
 never put it on the one lane beside a pile. The next pile is the nearest full one, weighted toward
 the taxi so the player sees it work. With nothing to collect it drives to a random junction and asks
 again.
+
+**It puffs diesel smoke.** A small dark puff out of the cab's exhaust stack every 2.4-5.5s, driving
+or parked, and a three-puff cough the moment it pulls away from a stop (its speed crossing 0.6 on the
+way up), which catches it leaving a pile and leaving a red alike. The puffs come out of the shared
+dust pool (`game/dust.js`) in `PALETTE.dieselSmoke`, so they cost no draw call of their own, and they
+time off their own run-seed stream (`runSeed + 737`) so the bags still draw what they did.
+`?truckpuff=classic` for a clean stack.
 
 **Green is the garbage truck's.** No box truck's cab is painted green (`PALETTE.truckCabBarred`,
 `truckPaint` in `sim/traffic.js`): a truck that rolls it steps on to the next paint rather than

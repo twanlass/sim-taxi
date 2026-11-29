@@ -15,6 +15,7 @@ import { urgencyLevel, URGENCY_SEGMENTS, fareColor } from './urgency.js';
 import { popEnvelope, popHighlight, POP_TIME, POP_SCALE_RIDER } from './selectpop.js';
 import { chainSeconds, planOrigin } from './route.js';
 import * as difficulty from './difficulty.js';
+import { makeRng } from '../util/rng.js';
 
 // The fare loop: a passenger waits at an intersection under a diamond coloured by how long they'll
 // keep waiting, the taxi collects them, a drop-off ring appears in that same colour, the taxi
@@ -99,6 +100,22 @@ export const BURGER_PRICE = 10;
  * refusing the repair or going into debt.
  */
 export const REPAIR_PRICE = 25;
+
+/**
+ * What a full tank of Loco costs at the gas station, from empty — and it is charged **pro rata**:
+ * the pump takes what the tank is missing and the price is that share of this, rounded up to a
+ * whole dollar (`gasPriceFor`). Tyler asked for "$15 for a full tank" (2026-11-29).
+ *
+ * Pro rata rather than flat, because a flat fifteen buys the same fill at a third of a tank as at
+ * none and the burger's 2.25s for $10 next to it would be a joke: from empty this is 15s of boost
+ * for $15, a dollar a second, against the burger's $4.44 a second. It undercuts a delivery on
+ * purpose — a full tank is three fares' worth of fuel for less than one median fare — so what keeps
+ * it from replacing the delivery loop is the same thing that prices the burger: the detour, on
+ * whatever clock is running in the back. Like the repair, refused on a tank with nothing to fill.
+ */
+export const GAS_PRICE = 15;
+/** The pump's price for `missing` (0..1) of a tank. Never less than a dollar. */
+export const gasPriceFor = (missing) => Math.max(1, Math.ceil(GAS_PRICE * missing - 1e-9));
 
 /** Blocks between two intersections. */
 export const blockDistance = (a, b) => Math.abs(a.i - b.i) + Math.abs(a.j - b.j);
@@ -448,6 +465,33 @@ const RACE_SPARE_SLOTS = 3;
 const SECOND_FARE_DELAY = 5;         // seconds aboard before the near-the-drop-off bias applies
 const SECOND_FARE_RANGE = 45;        // world units from the taxi to its drop-off
 const SECOND_FARE_MIN_CLOCK = 18;    // seconds the current fare must still have
+
+// The hand-off beat: when the next rider turns up relative to a drop-off. A delivery frees a place
+// on the board, and the refill used to take it on the very frame the taxi arrived, every time, so
+// the new rider popped in as a reflex of the old one leaving and the city read as a vending
+// machine (Tyler, 2026-11-29). Each ride now draws one of three beats at pickup:
+//
+//   early  the rider appears while the taxi is still closing on the drop-off, within
+//          BEAT_EARLY_ETA seconds of it, the riding fare counted as already gone;
+//   on     the old behaviour, the same frame as the drop-off;
+//   late   the board holds for BEAT_LATE_HOLD seconds after the drop-off before refilling.
+//
+// The beat only moves *when* a spawn the board was already owed lands. It never adds one: an early
+// spawn stamps `lastSpawnAt`, so the drop-off finds a non-empty board behind the ordinary spawn gap
+// and does not refill a second time, and the riding fare is only discounted once (`beatSpent`). An
+// early spawn still has to find a free slot (four meshes, with exits pinning theirs), and when it
+// cannot the drop-off refills as before. The late hold is short because on a one-rider board it is
+// an empty board, and an empty board for longer than a breath reads as the game having stalled.
+//
+// The first drop-off of a run never draws early: that ride is the tutorial's, and the board holds
+// the first fare alone until the loop has been taught (`difficulty.maxFares`). Drawn from a stream
+// of its own (`beatRng`) so the beat does not reshuffle where any rider spawns.
+const BEAT_WEIGHTS = { early: 0.35, on: 0.3, late: 0.35 };
+const BEAT_EARLY_ETA = [1, 2.5];     // seconds out from the drop-off when the early rider appears
+const BEAT_LATE_HOLD = [0.6, 1.6];   // seconds the board waits after the drop-off
+// The ETA divides distance by the taxi's speed, floored so a taxi idling at a red a long way out
+// does not read as arriving, and one crawling up to the kerb still counts down.
+const BEAT_ETA_MIN_SPEED = 4;
 
 // The very first fare of the run gets hard caps on *both* of its legs, independent of
 // SPAWN_RADIUS: a tutorial-only guarantee that the whole loop a brand-new player is
@@ -924,6 +968,8 @@ export function createFareSystem(rng, scene, {
   // A waiting rider whose clock is held — a robo-taxi has locked on to them (main.js). Read every
   // frame; true stops their countdown where it stands, false lets it run on from there.
   clockHeld = () => false,
+  // The hand-off beat's own stream — see BEAT_WEIGHTS. main.js hands in one off the run seed.
+  beatRng = makeRng(57),
 } = {}) {
   const state = {
     // Active fares, newest last. At most MAX_FARES, and up to MAX_FARES - 1 of them can be
@@ -946,6 +992,8 @@ export function createFareSystem(rng, scene, {
     // bursting.
     // -Infinity so the very first spawn is unrestricted.
     lastSpawnAt: -Infinity,
+    // No refill before this time: a `late` hand-off beat's hold after a drop-off (BEAT_LATE_HOLD).
+    refillHold: -Infinity,
     gameOver: false,
     failTitle: 'Too Slow!',
     failReason: null,
@@ -1773,6 +1821,8 @@ export function createFareSystem(rng, scene, {
     fare.target = fare.dropoff;
     fare.directed = false;
     fare.ridingFor = 0;
+    fare.beat = drawBeat();
+    fare.beatSpent = false;
     // Deliberately does not touch limit or timeLeft: the clock started when the rider appeared
     // and keeps running straight through the pickup.
     //
@@ -2071,22 +2121,54 @@ export function createFareSystem(rng, scene, {
    * Both gates tighten as the run goes on, and MAX_FARES caps the first because the mesh pool is
    * only built once.
    */
-  function shouldRefill() {
+  function shouldRefill(taxiCar) {
     // The shift is over; only the rider already aboard is still being driven.
     if (state.closing) return false;
     // Nobody new turns up while a getaway runs — see `concealed`.
     if (concealed()) return false;
-    // An empty board always refills, whatever the curve says — the ordinary one-fare loop, and the
-    // only spawn that ignores the stagger.
-    if (state.fares.length === 0) return true;
-    if (state.fares.length >= Math.min(MAX_FARES, difficulty.maxFares(state.delivered))) return false;
     // The race keeps the kerb at RACE_WAITING on its own short gap, rather than on the pressure
-    // curve, which was built to ration riders for a board where every one let go was a strike.
+    // curve, which was built to ration riders for a board where every one let go was a strike —
+    // and ahead of the hand-off beats, which time a lone next rider and have no say over a kerb of three.
     if (race() && state.delivered >= 1) {
       if (waitingAll().length >= RACE_WAITING) return false;
       return state.elapsed - state.lastSpawnAt >= RACE_GAP;
     }
+    // A `late` beat holding the board after a drop-off — see BEAT_WEIGHTS.
+    if (state.elapsed < state.refillHold) return false;
+    // An `early` beat counts the rider aboard as already gone once the taxi is nearly there, so
+    // the place their drop-off is about to free is filled a moment ahead of it.
+    const count = state.fares.length - (leavingSoon(taxiCar) ? 1 : 0);
+    // An empty board always refills, whatever the curve says — the ordinary one-fare loop, and the
+    // only spawn that ignores the stagger.
+    if (count === 0) return true;
+    if (count >= Math.min(MAX_FARES, difficulty.maxFares(state.delivered))) return false;
     return state.elapsed - state.lastSpawnAt >= difficulty.spawnGap(state.delivered);
+  }
+
+  /** One hand-off beat for a ride that has just begun — see BEAT_WEIGHTS. */
+  function drawBeat() {
+    const roll = beatRng.next();
+    let kind = roll < BEAT_WEIGHTS.early ? 'early'
+      : roll < BEAT_WEIGHTS.early + BEAT_WEIGHTS.on ? 'on' : 'late';
+    if (kind === 'early' && state.delivered < 1) kind = 'on';
+    const [lo, hi] = kind === 'early' ? BEAT_EARLY_ETA : BEAT_LATE_HOLD;
+    return { kind, secs: kind === 'on' ? 0 : beatRng.range(lo, hi) };
+  }
+
+  /** The rider aboard drew an `early` beat, is headed for their drop-off, and is nearly there. */
+  function leavingSoon(taxiCar) {
+    const riding = carrying();
+    if (!riding || riding.beatSpent || riding.beat?.kind !== 'early') return false;
+    // A getaway's checkpoints come first; only the last leg ends in a drop-off. (No spawn runs
+    // during one anyway — `concealed` — so this is belt and braces.)
+    if (riding.checkpoints?.length || !taxiCar) return false;
+    // The drop-off has to be the junction the taxi is driving into. A straight line to the corner
+    // is no ETA when the route laps the block to come at it from the right side (one-ways, the
+    // kerb it stops on): measured that way, the early rider turned up 5-6s ahead instead of 1-2.
+    if (taxiCar.i !== riding.target.i || taxiCar.j !== riding.target.j) return false;
+    const speed = Math.max(BEAT_ETA_MIN_SPEED, Math.abs(taxiCar.v ?? 0));
+    // Measured to where the drop-off actually resolves (ARRIVE_RADIUS out), not to the corner.
+    return (distanceToTarget(riding, taxiCar) - ARRIVE_RADIUS) / speed <= riding.beat.secs;
   }
 
   /**
@@ -2150,13 +2232,17 @@ export function createFareSystem(rng, scene, {
     // board refills at once; further slots open one at a time, staggered by difficulty.spawnGap(), so the
     // extra clocks arrive out of phase and the board turns into a prioritisation puzzle instead
     // of a single hard moment followed by a lull.
-    if (shouldRefill()) {
+    if (shouldRefill(taxiCar)) {
+      // Read before the spawn, which changes the count it is measured against.
+      const early = leavingSoon(taxiCar);
       const near = spawnBias(taxiCar);
       const bank = wantsBank(taxiCar, near);
       const vip = !bank && wantsVip();
       const spawned = spawnFare(taxiCar, near, vip, bank);
       if (spawned) {
         state.lastSpawnAt = state.elapsed;
+        // The rider aboard is discounted once, for this spawn and no other.
+        if (early) carrying().beatSpent = true;
         if (spawned.vip) lastVipAt = state.elapsed;
         emit('spawned', spawned);
       }
@@ -2436,6 +2522,8 @@ export function createFareSystem(rng, scene, {
         // will skip this slot until the animation is done, so nothing lands on top of it.
         const at = state.fares.indexOf(fare);
         if (at !== -1) state.fares.splice(at, 1);
+        // A `late` beat holds the refill this drop-off would otherwise trigger on the next frame.
+        if (fare.beat?.kind === 'late') state.refillHold = state.elapsed + fare.beat.secs;
         // A robber stays on the kerb, and the handle on the figure rides the event out to whoever
         // is going to arrest them — see `beginExit` above and game/arrest.js.
         fare.figure = beginExit(fare.slot, fare.target, taxiCar, { hold: Boolean(fare.robber) });
