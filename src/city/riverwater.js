@@ -564,8 +564,8 @@ function patchWater(material) {
 //   held a crown's reach back (`clearOfPond`, city/props.js), so the reflected ray only ever finds
 //   the sky. The river's wall band and bridge decks have no counterpart, which is why the pond
 //   compiles a compose of its own rather than the river's with its planes zeroed.
-// - **The lip runs all the way round**, off the same edge distance as the shelf, at the river's
-//   strength but narrower (POND_RIM_W).
+// - **The lip runs all the way round**, off the same edge distance as the shelf, narrower
+//   than the river's (POND_RIM_W) and a third of its strength (POND_RIM_REFLECT).
 //
 // The colour it is laid over is still the fan's `pondWater`/`pondShallow`: the value rule in
 // palette.js (a hole in the lawn, well under the grass) is what the absorption mixes toward, so the
@@ -581,13 +581,18 @@ const POND_BED_MID = 2.6;
 // came out pale, luma 105 against the 85 of the lawn round it, and stopped reading as a hole in
 // the green (the value rule in palette.js).
 const POND_RIM_W = 0.3;
+// And dimmer than the river's. At the river's 0.55 the lip mixed more than half of a pale sky into
+// a 0.3-unit band, so the pond wore a light-blue outline brighter than the lawn and the shore round
+// it — Tyler, 2026-11-29: "the rim on the duck pond is too bright / light". At 0.18 the edge still
+// catches a little sky, so the waterline reads, but it sits under the bank instead of glowing.
+const POND_RIM_REFLECT = 0.18;
 // How much of the river's open-water Fresnel the pond keeps. The sky term alone lifted the middle
 // of the pond by ~18 luma (80 to 98, measured on `?shot=30`) — over the lawn round it — because
 // the river is tuned to sit *lighter* than the asphalt it runs through and the pond has to sit
 // darker than grass (palette.js). A pond ringed by trees also mirrors far less open sky than a
-// river does. The lip at the shore keeps its full strength.
+// river does. The lip at the shore has its own, lower strength: POND_RIM_REFLECT.
 const POND_REFLECT = 0.45;
-const POND_RIM_GLOW = 0.06;
+const POND_RIM_GLOW = 0.02;
 const POND_RIM_GLOW_W = 0.8;
 // How far in from the waterline the shelf takes to reach full depth. Most of the pond's radius:
 // a municipal pond is a bowl, not a ledge.
@@ -604,7 +609,7 @@ const pondEdge = () => /* glsl */ `
 
 const POND_TUNE = {
   bedEdge: POND_BED_EDGE, bedMid: POND_BED_MID, shelf: POND_SHELF_W,
-  reflect: POND_REFLECT, rim: POND_RIM_W, glow: POND_RIM_GLOW, glowW: POND_RIM_GLOW_W,
+  reflect: POND_REFLECT, rim: POND_RIM_W, rimReflect: POND_RIM_REFLECT, glow: POND_RIM_GLOW, glowW: POND_RIM_GLOW_W,
 };
 
 const stillCompose = (edgeGlsl, t) => /* glsl */ `
@@ -627,7 +632,7 @@ ${edgeGlsl}
     float cosT = saturate(dot(waterN, V));
     float fres = ${num(F0)} + ${num(1 - F0)} * pow(1.0 - cosT, 5.0);
     fres = ${num(t.reflect)} * (${num(REFLECT_FLOOR)} + ${num(1 - REFLECT_FLOOR)} * fres);
-    fres = max(fres, ${num(RIM_REFLECT)} * (1.0 - smoothstep(0.0, ${num(t.rim)}, edge)));
+    fres = max(fres, ${num(t.rimReflect)} * (1.0 - smoothstep(0.0, ${num(t.rim)}, edge)));
     vec3 water = mix(body, uWaterSky, fres) + waterSpec * ${num(GLINT)};
     water += uWaterSky * ${num(t.glow)} * (1.0 - smoothstep(0.0, ${num(t.glowW)}, edge));
     outgoingLight = water;
@@ -672,7 +677,7 @@ const LAKE_SHELF_W = 4;
 
 const LAKE_TUNE = {
   bedEdge: BED_EDGE, bedMid: BED_MID, shelf: LAKE_SHELF_W,
-  reflect: 1, rim: RIM_W, glow: RIM_GLOW, glowW: RIM_GLOW_W,
+  reflect: 1, rim: RIM_W, rimReflect: RIM_REFLECT, glow: RIM_GLOW, glowW: RIM_GLOW_W,
 };
 
 const lakeEdge = () => /* glsl */ `

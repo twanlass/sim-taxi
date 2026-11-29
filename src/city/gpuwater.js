@@ -260,7 +260,7 @@ export function waterNodeMaterial(material, N, K, still = null) {
         const body = mix(outgoingLight, under, exp(vec3(...K.ABSORB).negate().mul(s)));
         const fres = max(
           fresnel(cosT).mul(1 - K.REFLECT_FLOOR).add(K.REFLECT_FLOOR).mul(tune.reflect),
-          float(1).sub(smoothstep(0, tune.rim, edge)).mul(K.RIM_REFLECT),
+          float(1).sub(smoothstep(0, tune.rim, edge)).mul(tune.rimReflect),
         );
         outgoingLight.assign(mix(body, N.sky, fres).add(this.spec.mul(K.GLINT))
           .add(N.sky.mul(tune.glow).mul(float(1).sub(smoothstep(0, tune.glowW, edge)))));
