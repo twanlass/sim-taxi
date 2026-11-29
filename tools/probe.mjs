@@ -49,7 +49,7 @@ import {
   CLASSIC as MANHOLES_CLASSIC,
 } from '../src/city/manholes.js';
 import { createManholeSteam, steamGeometry } from '../src/game/manholesteam.js';
-import { isArterialX as gridIsArterialX } from '../src/city/grid.js';
+import { isArterialX as gridIsArterialX, ARTERIAL_EXTRA } from '../src/city/grid.js';
 import { createAsphaltPatches, planPatches, patchGeometry, patchRoadHalf, PATCH_COUNT, SEAL_W } from '../src/city/asphaltpatch.js';
 import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
@@ -16222,6 +16222,23 @@ let chopperOrder; // likewise
 
   const garage = createGarage(layout.garageBlock, makeRng(seed + 99));
   const head = KERB_H + site.doorH;
+
+  // The office window has to stop short of the +X corner on every block width the grid can make:
+  // an ordinary block, one beside an arterial and one between two. It once sat at a fixed offset
+  // from the back corner and spilled 0.53 round the front onto the door's face on a 10.67 block.
+  // The lit pane spans the glass less a constant inset, so its x range stands in for the window.
+  for (const narrow of [0, 1, 2]) {
+    const b = layout.garageBlock.bounds;
+    const blk = { ...layout.garageBlock, bounds: { ...b, x0: b.x0 + (b.x1 - b.x0 - BLOCK) + narrow * ARTERIAL_EXTRA / 2 } };
+    const g = createGarage(blk, makeRng(seed + 99));
+    const front = garageSite(blk).frontX;
+    const p = g.litWindows[0].geo.attributes.position;
+    let maxX = -Infinity, minX = Infinity;
+    for (let i = 0; i < p.count; i++) { maxX = Math.max(maxX, p.getX(i)); minX = Math.min(minX, p.getX(i)); }
+    // Trim is 0.1 past the glass, the lit pane LIT_INSET inside it: allow 0.3 of glass edge either way.
+    check(`the depot's office window stays on its wall (block ${(BLOCK - narrow * ARTERIAL_EXTRA / 2).toFixed(2)} wide)`,
+      maxX + 0.3 < front && maxX - minX > 1, `pane ends ${(front - maxX).toFixed(2)} short of the corner, ${(maxX - minX).toFixed(2)} wide`);
+  }
 
   // A rider waiting in front of the depot must not make it untappable. Reported from a phone: the
   // rider's invisible tap quad (geometry/marker.js) stood over half the depot's front, and the

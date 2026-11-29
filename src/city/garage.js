@@ -119,6 +119,9 @@ const TRIM_OUT = 0.14;           // proud of the wall
 // so it reads as a lit room in a dark frame rather than as the frame changing colour.
 // `?depotwindows=classic` leaves them dark.
 const LIT_PROUD = 0.015;
+// Wall left between the office window's trim and the +X corner: the 0.1 trim plus 0.7 of yellow,
+// what an ordinary block already leaves (8.1 - 7.3).
+const WIN_CORNER = 0.8;
 const LIT_INSET = 0.08;
 const LIT_AT = [0.1, 0.22];
 
@@ -878,7 +881,15 @@ export function createGarage(block, rng, {
 
   // The office windows, shared by the glass below and the light behind it.
   // One window: the second was deleted (the workshop bench, 2026-11-28).
-  const officeWindows = [[bx0 + 3.0, bx0 + 7.2]];
+  //
+  // Its far end is measured off the **front corner**, not only off the back one. This wall is
+  // `frontX - bx0` long, which is the block's width less `APRON + SIDE_INSET` — 8.1 on an ordinary
+  // 12-unit block, but a block beside a divided arterial is `ARTERIAL_EXTRA / 2` narrower per
+  // arterial (10.67, or 9.33 between two), and the city puts the arterials somewhere new each
+  // seed. A fixed `bx0 + 7.2` (trim to 7.3) ran 0.53 past the corner onto the door's face on a
+  // 10.67 block — reported from a phone. Capped, the window keeps `WIN_CORNER` of wall past its
+  // trim and is 1.6 wide at the narrowest block the grid makes.
+  const officeWindows = [[bx0 + 3.0, Math.min(bx0 + 7.2, frontX - WIN_CORNER)]];
   const winY0 = base + 1.6;
   const winY1 = base + 2.9;
   const glassZ = bz1 + 0.05;
