@@ -9737,10 +9737,46 @@ window.__taxi = {
   redraw: () => renderFrame(),
   /**
    * `?gputime` only: redraw the frozen frame `frames` times and answer the GPU's own time per frame
-   * (ms, every render pass summed, from timestamp queries) as `{ median, min, samples }`.
+   * (ms, first pass's start to last pass's end, from timestamp queries) as
+   * `{ median, min, sumMedian, passes }`.
    */
   async gpuTime(frames = 30) {
     if (!GPU_TIME) return null;
+    // Three's own resolve *sums* each pass's begin-to-end, and on a tile-based GPU passes overlap,
+    // so a frame with more passes reads longer whether or not it is: the first Mac run put bloom at
+    // +21 ms that way. The span from the first pass's start to the last one's end is what the frame
+    // actually took, so that is read here (`span`), with the sum beside it.
+    const pool = renderer.backend.timestampQueryPool?.render;
+    if (pool && !pool.spanPatched) {
+      pool.spanPatched = true;
+      pool._resolveQueries = async function () {
+        const offsets = [...this.queryOffsets.values()];
+        const count = this.currentQueryIndex;
+        this.currentQueryIndex = 0;
+        this.queryOffsets.clear();
+        if (!count || this.resultBuffer.mapState !== 'unmapped') return this.lastValue;
+        const encoder = this.device.createCommandEncoder();
+        encoder.resolveQuerySet(this.querySet, 0, count, this.resolveBuffer, 0);
+        encoder.copyBufferToBuffer(this.resolveBuffer, 0, this.resultBuffer, 0, count * 8);
+        this.device.queue.submit([encoder.finish()]);
+        await this.resultBuffer.mapAsync(GPUMapMode.READ, 0, count * 8);
+        const times = new BigUint64Array(this.resultBuffer.getMappedRange(0, count * 8));
+        let start = null; let end = null; let sum = 0;
+        for (const at of offsets) {
+          const a = times[at]; const b = times[at + 1];
+          if (!a || !b || b < a) continue;
+          if (start === null || a < start) start = a;
+          if (end === null || b > end) end = b;
+          sum += Number(b - a) / 1e6;
+        }
+        this.resultBuffer.unmap();
+        this.lastValue = { span: start === null ? 0 : Number(end - start) / 1e6, sum, passes: offsets.length };
+        return this.lastValue;
+      };
+    }
+    // Twenty unwaited frames first, so the GPU is clocked up rather than idling into the first sample.
+    for (let i = 0; i < 20; i++) renderFrame();
+    await renderer.backend.device.queue.onSubmittedWorkDone();
     const samples = [];
     await renderer.resolveTimestampsAsync('render');
     for (let i = 0; i < frames; i++) {
@@ -9748,8 +9784,9 @@ window.__taxi = {
       await renderer.backend.device.queue.onSubmittedWorkDone();
       samples.push(await renderer.resolveTimestampsAsync('render'));
     }
-    const sorted = [...samples].sort((a, b) => a - b);
-    return { median: sorted[sorted.length >> 1], min: sorted[0], samples };
+    const med = (key) => samples.map((x) => x[key]).sort((a, b) => a - b)[samples.length >> 1];
+    const min = (key) => Math.min(...samples.map((x) => x[key]));
+    return { median: med('span'), min: min('span'), sumMedian: med('sum'), passes: samples[0]?.passes };
   },
   // The fog of war's clock, for filming its drift from a frozen shot: `edgeFogAt(12.5)` sets it and
   // redraws (game/edgefog.js).

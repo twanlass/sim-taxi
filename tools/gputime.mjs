@@ -8,7 +8,8 @@
  *
  * Freezes shot 0 at play zoom (`?shot=0&view=0,0,52`, 390×844 at DPR 2, `msaa=off`), then
  * redraws it `--frames` times through `__taxi.gpuTime()` (`?gputime` in main.js), which sums every
- * render pass's begin/end timestamps per frame. Rows are medians in ms. The flag sets run
+ * render pass's begin/end timestamps per frame and reports the span from the first pass's start to
+ * the last one's end (a sum overcounts passes that overlap on a tile-based GPU). Rows are medians in ms. The flag sets run
  * interleaved for `--rounds` rounds, so a GPU that clocks up or warms over the run drifts every
  * row together rather than the later ones alone.
  *
@@ -95,7 +96,7 @@ try {
       const r = await ev(`window.__taxi.gpuTime(${FRAMES})`);
       if (!r) { console.log(set, 'no timing (WebGL fallback?)'); continue; }
       results.get(set).push(r.median);
-      console.log(`round ${round + 1}  ${set.padEnd(48)} median ${r.median.toFixed(3)} ms  min ${r.min.toFixed(3)} ms`);
+      console.log(`round ${round + 1}  ${set.padEnd(48)} span ${r.median.toFixed(3)} ms  min ${r.min.toFixed(3)} ms  (pass sum ${r.sumMedian.toFixed(3)}, ${r.passes} passes)`);
     }
   }
 } finally {
