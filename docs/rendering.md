@@ -2628,8 +2628,14 @@ there under the fog, and what `?city=big` shows, since the fog is island-only.
   side by side each showed the pattern at their own spot, and the seam between them drew whatever
   was buried: the river mouth stayed in the clouds as a pale rectangle of channel, walls and
   railings, fully fogged and still visible (Tyler, 2026-11-27). Ground at y = 0 reads what it
-  always did and the floor a translation of it; the distance and the height slope still use the
-  true position, so the bank's shape is unchanged.
+  always did and the floor a translation of it. **Below the ground the distance to the kerb is
+  read there too, and the weather's fade-in is read there for everything** (`FOG_BURIED`): left on
+  the fragment's own x and z, the channel (2 down) and the floor (6 down) measured themselves 2.2
+  and 6.5 units further out than the ground beside them on screen, so they fogged harder and wore
+  the full lit-and-shaded weather where the bank next to them still wore the plain rim — a white
+  band down the west mouth into the clouds, and a hard pale edge along the end of the road where the
+  floor shows past the asphalt's skirt (Tyler, 2026-11-29). Above the ground the amount keeps the
+  true position and the height slope, so the outermost roofs still stand out of the bank.
 - **Mixed in linear light, with an unshaded rim.** Tyler, 2026-11-25: an "awkward seam between
   the end of the pavement road and the clouds" — the south coast read as the road casting a blurred
   shadow onto the bank. Two causes, both fixed. The bank's own mix ran on display values, so the
