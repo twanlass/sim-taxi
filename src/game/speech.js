@@ -110,17 +110,24 @@ const DOCK_GAP = 8;
 // Between a card and the reply bubbles under it (`show`'s `replies`).
 const REPLY_GAP = 8;
 // The replies' entrance (Tyler: "want erase pops up and then yep pops up and then nope pops up ...
-// the stack has a little bit of push and pull between the items, so they have like a little bit of
-// flex"): each bubble springs up out of the space under the one above, REPLY_STAGGER apart, and as
-// it lands everything already standing over it is shoved up a few px and settles back — the card
-// for "Yep", the card and "Yep" for "Nope", each shove a little smaller the further up it travels.
-// Web Animations rather than CSS keyframes because the card already runs a CSS animation (the
-// liquid glass's rim glint), and a second one in the stylesheet would replace it. The shove rides
-// the `translate` property, so it never fights the pop's `transform` on a bubble still landing.
-const REPLY_STAGGER = 160;
+// the stack has a little bit of push and pull between the items"; then: "the Want Erase chat
+// bubble should be at the bottom, and then Yep pops up and it pushes that up, and then Nope pops
+// up and that pushes it up further"). The card types out on its own, docked where any card docks;
+// then each bubble pops in under it, REPLY_STAGGER apart, and the room it takes is added to the
+// stack's height as it lands, so the card is lifted a bubble at a time with the newest reply
+// standing on the dock. The lift is a spring rather than an ease (REPLY_LIFT_*), under-damped so
+// it carries a few px past and settles back, which is the push and pull. A bubble not yet in hangs
+// invisible under the dock with no pointer events, where the card's height does not count it.
+// The pop is Web Animations rather than CSS keyframes because the card already runs a CSS
+// animation (the liquid glass's rim glint) that a second stylesheet animation would replace.
+const REPLY_STAGGER = 260;
 const REPLY_POP_MS = 460;
-const REPLY_SHOVE_MS = 420;
-const REPLY_SHOVE = 6;
+// Stiffness (1/s²) and damping ratio of the lift. Stepped at 1/120s, 0.55 carries 5px past the
+// 45 a bubble adds (37 tall plus its gap) and is back within a pixel after 0.29s: one clear bounce
+// and no wobble after it. Worked from the integrator, not filmed — headless Chromium draws this
+// scene at ~4fps, too coarse to see a bounce in.
+const REPLY_LIFT_K = 320;
+const REPLY_LIFT_ZETA = 0.55;
 // The tag: a disc this wide, with the pointer hanging off it.
 const TAG = 24;
 // How far a finger may smear and still be a tap on an edge tag, in px — the fare arrows' TAP_SLOP,
@@ -415,9 +422,15 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   const pointer = root.querySelector('.speech-pointer');
   const mediaEl = root.querySelector('.speech-media');
   const repliesEl = root.querySelector('.speech-replies');
-  // The reply bubbles' height plus the gap over them, or 0 with none up: a docked card stands this
-  // much higher, so the replies take the room between it and the fuel arc rather than covering it.
+  // The room the replies that have popped in take, gaps included, or 0 with none in: a docked card
+  // stands this much higher, so the replies sit between it and the fuel arc rather than covering it.
+  // `repliesH` is that target and `liftH` the height as drawn, sprung towards it (REPLY_LIFT_K).
   let repliesH = 0;
+  let liftH = 0;
+  let liftV = 0;
+  const shownRepliesH = () => [...repliesEl.children]
+    .filter((b) => b.classList.contains('is-shown'))
+    .reduce((sum, b) => sum + b.offsetHeight + REPLY_GAP, 0);
   // Have this line's replies made their entrance yet (`popReplies`)?
   let popped = true;
   if (look === 'card') card.style.background = CARD_FILL;
@@ -487,8 +500,8 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   };
   const measure = () => {
     size = { w: card.offsetWidth, h: card.offsetHeight };
-    repliesH = repliesEl.hidden ? 0 : repliesEl.offsetHeight + REPLY_GAP;
-    slot.h = size.h + repliesH;
+    repliesH = repliesEl.hidden ? 0 : shownRepliesH();
+    slot.h = size.h + liftH;
     const vh = viewport ? viewport.height() : window.innerHeight;
     if (docked) floor = dockFloor ? dockFloor(vh, safe) : readArcTop(vh);
   };
@@ -571,7 +584,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
       }
       // The finished card's left edge and the card's height as it stands, so the box grows to the
       // right from where the line starts and ends centred, its bottom edge never moving.
-      const p = placeDocked(size.w, (drawnH || live.h) + repliesH, w, floor, safe, offset);
+      const p = placeDocked(size.w, (drawnH || live.h) + liftH, w, floor, safe, offset);
       el.style.transform = `translate(${p.left.toFixed(1)}px, ${p.top.toFixed(1)}px)`;
       placeTag(target(), w, h);
       return;
@@ -636,34 +649,22 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
     popped = true;
     const bubbles = [...repliesEl.children];
     const still = prefersReducedMotion() || typeof Element === 'undefined' || !Element.prototype.animate;
+    const land = (bubble) => {
+      bubble.classList.add('is-shown');
+      repliesH = shownRepliesH();
+    };
     bubbles.forEach((bubble, i) => {
-      const delay = i * REPLY_STAGGER;
-      if (still) { bubble.classList.add('is-shown'); return; }
+      if (still) { land(bubble); return; }
       setTimeout(() => {
         if (!open || !bubble.isConnected) return;
-        bubble.classList.add('is-shown');
+        land(bubble);
         bubble.animate([
-          { opacity: 0, transform: 'translateY(14px) scale(0.6)' },
-          { opacity: 1, transform: 'translateY(-4px) scale(1.06)', offset: 0.45 },
-          { transform: 'translateY(1.5px) scale(0.98)', offset: 0.72 },
+          { opacity: 0, transform: 'scale(0.6)' },
+          { opacity: 1, transform: 'scale(1.06)', offset: 0.45 },
+          { transform: 'scale(0.98)', offset: 0.72 },
           { transform: 'none' },
         ], { duration: REPLY_POP_MS, easing: 'ease-out' });
-        // The shove: everything over the newcomer, the nearest the most.
-        const above = [card, ...bubbles.slice(0, i)].reverse();
-        above.forEach((el, k) => {
-          const d = REPLY_SHOVE * 0.7 ** k;
-          // On `translate`, its own property, so it stacks on the pop's `transform` with nothing to
-          // composite. The first cut shoved `transform` with `composite: 'add'` over a pop still
-          // running, and Chromium dropped the bubble from the frame for the overlap: Yep vanished
-          // for ~200ms (three frames of a 15fps capture) every time Nope arrived, with its computed opacity reading 1 throughout.
-          el.animate([
-            { translate: '0 0' },
-            { translate: `0 ${-d}px`, offset: 0.35 },
-            { translate: `0 ${d * 0.3}px`, offset: 0.7 },
-            { translate: '0 0' },
-          ], { duration: REPLY_SHOVE_MS, delay: 60 + k * 25, easing: 'ease-out' });
-        });
-      }, delay);
+      }, i * REPLY_STAGGER);
     });
   }
 
@@ -710,6 +711,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
       repliesEl.replaceChildren(...(replies ?? []).map(replyBubble));
       repliesEl.hidden = !replies?.length;
       popped = !replies?.length;
+      repliesH = liftH = liftV = 0;
       setLine(line);
       target = at;
       // A docked card always types itself out (Tyler, 2026-10-20), even one that is not answered:
@@ -732,7 +734,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
       if (docked) {
         drawnH = live.h;
         card.style.height = `${drawnH}px`;
-        slot.h = size.h + repliesH;
+        slot.h = size.h + liftH;
         if (!dockStack.includes(slot)) dockStack.push(slot);
       }
       place();
@@ -796,6 +798,22 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
         drawnH += (live.h - drawnH) * k;
         if (Math.abs(live.h - drawnH) < 0.5) drawnH = live.h;
         card.style.height = `${drawnH}px`;
+      }
+      if (liftH !== repliesH || liftV !== 0) {
+        if (prefersReducedMotion()) { liftH = repliesH; liftV = 0; } else {
+          // Semi-implicit Euler in steps of at most 1/120s: stable at this stiffness, and a long
+          // frame (the freeze can hand one over) cannot fling the card.
+          let left = Math.min(dt, 0.1);
+          const c = 2 * REPLY_LIFT_ZETA * Math.sqrt(REPLY_LIFT_K);
+          while (left > 0) {
+            const h = Math.min(left, 1 / 120);
+            liftV += (REPLY_LIFT_K * (repliesH - liftH) - c * liftV) * h;
+            liftH += liftV * h;
+            left -= h;
+          }
+          if (Math.abs(repliesH - liftH) < 0.3 && Math.abs(liftV) < 2) { liftH = repliesH; liftV = 0; }
+        }
+        slot.h = size.h + liftH;
       }
       place();
       if (open && !popped && !isTyping()) popReplies();
