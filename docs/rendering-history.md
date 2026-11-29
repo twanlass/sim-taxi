@@ -176,7 +176,8 @@ filtered by three's `PCFSoftShadowMap` (16 compares per pixel), and redrawn ever
 caster in it, because the cars move. The sun never moves during a run, so almost all of that work
 reproduced the previous frame's answer, and shadows were the most expensive thing on the phone
 (shadows > AO ≈ MSAA > bloom). It was replaced by [two maps](rendering.md#two-shadow-maps--gamesplitshadowjs):
-the city drawn once at 4096², the movers drawn every frame. `?shadowsplit=classic` is the single map.
+the city drawn once at 4096², the movers drawn every frame, and brought back as the default on
+2026-11-28 when the split hitched on the phone. The two maps are `?shadowsplit=split` now.
 
 ### The shadow tint — `SHADOW_UNIFORMS` in `util/geo.js`
 

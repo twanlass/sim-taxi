@@ -90,7 +90,7 @@ export function createDebugPanel({
   // The scene's haze (game/scene.js). Defaulted to null for the same reason `scores` is defaulted:
   // the `npm run check` boot pass builds this panel against nothing.
   fog = null,
-  // The two shadow maps' edge width (game/splitshadow.js) — null under `?shadowsplit=classic` and on
+  // The two shadow maps' edge width (game/splitshadow.js) — null unless `?shadowsplit=split`, and on
   // WebGL, where the row is left out.
   shadows = null,
   // `{ load, clear }` over game/highscores.js. Defaulted so the panel still constructs in the
