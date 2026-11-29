@@ -768,6 +768,36 @@ export function getPixelRatioCap(fallback = getSafeMode() ? 1 : 2) {
 }
 
 /**
+ * The Regular quality's render scale, via `?scale=N` (0.5–2): the pixel ratio Regular draws at in
+ * place of 2. Defaults to 1.7 — 28% fewer pixels than 2x for a stretch the compositor was already
+ * doing (an iPhone is 3x) — and `?scale=classic` is Regular's 2x as it was. Ultra keeps its 3x, and
+ * `?dpr=` still beats both. See game/gpusharpen.js.
+ */
+export const RENDER_SCALE = 1.7;
+export function getRenderScale(fallback = RENDER_SCALE) {
+  const raw = new URLSearchParams(window.location.search).get('scale');
+  if (raw === null) return fallback;
+  if (raw === 'classic') return null;
+  const parsed = Number.parseFloat(raw);
+  if (Number.isNaN(parsed)) return fallback;
+  return Math.max(0.5, Math.min(2, parsed));
+}
+
+/**
+ * The render scale's sharpen strength, via `?sharpen=N` (0–1) or `?sharpen=off`. 0.5 by default;
+ * only applied while the scale is below 2 and the frame goes straight to the canvas on WebGPU.
+ */
+export const SHARPEN = 0.5;
+export function getSharpen(fallback = SHARPEN) {
+  const raw = new URLSearchParams(window.location.search).get('sharpen');
+  if (raw === null) return fallback;
+  if (isOff(raw)) return 0;
+  const parsed = Number.parseFloat(raw);
+  if (Number.isNaN(parsed)) return fallback;
+  return Math.max(0, Math.min(1, parsed));
+}
+
+/**
  * The on-screen renderer readout, via `?diag`. What it says and why each line is in it are in
  * `game/diag.js`.
  */
