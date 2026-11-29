@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, propMaterial } from '../util/geo.js';
 import { PALETTE } from '../palette.js';
-import { blockBounds } from '../city/grid.js';
+import { blockBounds, HALF_ROAD } from '../city/grid.js';
 import { KERB_H } from '../city/ground.js';
 import { createTaxiMesh } from '../geometry/taxi.js';
 import { createTaxiHeadlights, switchedLights } from '../game/citylights.js';
@@ -44,8 +44,9 @@ import { createTrainMesh } from '../game/ltrain.js';
 import { createPerson } from '../geometry/person.js';
 import { createParcel } from '../geometry/parcel.js';
 import { createFoodOrder } from '../geometry/food.js';
+import { createDonutOrder } from '../geometry/donutorder.js';
 import { buildBank, bankDomeMesh } from '../city/bank.js';
-import { INSET, buildLotTower } from '../city/buildings.js';
+import { INSET, buildLotTower, glassMeshes } from '../city/buildings.js';
 import { chooseVetSite, createVetClinic } from '../city/vetclinic.js';
 import { donutSignGeometry } from '../city/donutshop.js';
 import { makeRng } from '../util/rng.js';
@@ -113,6 +114,13 @@ function plinth(block) {
 function landmark(block, built) {
   const group = new THREE.Group();
   group.add(plinth(block), built);
+  // A taxi in the street beside the block, for scale: a landmark on its own has nothing to read its
+  // size against. It stands on the road (y = 0, below the kerb) in the +x lane, on the camera's side.
+  const { x1, cz } = block.bounds;
+  const { group: taxi } = createTaxiMesh();
+  taxi.rotation.y = -Math.PI / 2; // the taxi's nose is +x; this turns it to drive down +z
+  taxi.position.set(x1 + HALF_ROAD, 0, cz);
+  group.add(taxi);
   return group;
 }
 
@@ -309,11 +317,13 @@ export const CATALOG = [
       Object.assign(b, { w: b.x1 - b.x0, d: b.z1 - b.z0, cx: (b.x0 + b.x1) / 2, cz: (b.z0 + b.z1) / 2 });
       const parts = [];
       const built = buildBank(b, lot, block.bounds, parts);
-      const mesh = plain(mergeGeometries(parts, false), { smooth: true });
-      parts.forEach((p) => p.dispose());
+      // The panes go on the city's glass mesh, as in `createBuildings`, so they carry its reflection.
+      const { solid, glass } = glassMeshes(parts, 'bank');
+      const mesh = plain(mergeGeometries(solid, false), { smooth: true });
+      solid.forEach((p) => p.dispose());
       // The dome is its own glossy mesh in the city too, so the bench draws it the same way.
       const group = new THREE.Group();
-      group.add(mesh, bankDomeMesh(built.domeGeometry));
+      group.add(mesh, bankDomeMesh(built.domeGeometry), ...glass);
       return { object: landmark(block, group) };
     },
   },
@@ -376,6 +386,11 @@ export const CATALOG = [
     id: 'food', label: 'Food order', kind: 'People & props',
     source: 'src/geometry/food.js · createFoodOrder',
     build: () => ({ object: asObject(createFoodOrder()) }),
+  },
+  {
+    id: 'donut-order', label: 'Donut order', kind: 'People & props',
+    source: 'src/geometry/donutorder.js · createDonutOrder',
+    build: () => ({ object: asObject(createDonutOrder()) }),
   },
 ];
 

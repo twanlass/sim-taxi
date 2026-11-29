@@ -113,6 +113,11 @@
          and no input — the site's page is what takes the taps. */
       html.backdrop body > :not(.city-canvas) { display: none !important; }
       html.backdrop, html.backdrop * { pointer-events: none !important; }
+      /* The clean view (game/cleanview.js): Road only and the inspect freeze take every overlay off
+         but the canvas and the ⚙️ panel. `visibility`, so nothing re-lays itself out; `!important`
+         and on every descendant, because the boost flame animates its own visibility back on. */
+      body.clean-view > :not(.city-canvas):not(#dbg-toggle):not(#dbg-panel):not(#phone-frame),
+      body.clean-view > :not(.city-canvas):not(#dbg-toggle):not(#dbg-panel):not(#phone-frame) * { visibility: hidden !important; }
       /* The startup screen (game/splash.js): over everything, the menu included, until it fades. */
       #splash {
         position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 100;
@@ -1879,8 +1884,10 @@
          it was the highlighted word's yellow until then). Opaque rather than glass: the blur is
          what lets white sit over a pale street, and the purple carries itself. The dark outline is the rider pie's
          1.5px one (MARKER_OUTLINE_PX), drawn round disc and pointer together so the two read as
-         one shape against the rain-grey street. It is built in layers rather than as a filter: a
-         dark disc 1.5px proud of the purple one at the back, the pointer over it stroked in the
+         one shape against the rain-grey street (`--marker-outline`, written on the root by
+         farepointers.js). It is built in layers rather than as a filter: a dark disc that much
+         proud of the purple one at the back, the pointer over it stroked twice as wide (half of it
+         is under the fill) in the
          same dark, and the purple disc on top, which covers the pointer's sunk base and its stroke.
          It was four hard drop-shadows on the tag body until then, and Safari left the pointer out
          of them — the outline stopped at the disc's edge and the tail went bare (Tyler, 2026-10-23).
@@ -1905,11 +1912,11 @@
         isolation: isolate; filter: drop-shadow(0 2px 3px rgba(16, 18, 26, 0.35));
       }
       :is(.tag-quest, .speech-style-white) .speech-tag-pin .speech-tag-body::before {
-        content: ''; position: absolute; inset: -1.5px; border-radius: 50%; background: #121318; z-index: 0;
+        content: ''; position: absolute; inset: calc(-1 * var(--marker-outline, 1.5px)); border-radius: 50%; background: #121318; z-index: 0;
       }
       :is(.tag-quest, .speech-style-white) .speech-tag-pin .speech-pointer { z-index: 1; }
       :is(.tag-quest, .speech-style-white) .speech-tag-pin .speech-pointer path {
-        stroke: #121318; stroke-width: 3px; vector-effect: non-scaling-stroke; paint-order: stroke; stroke-linejoin: round;
+        stroke: #121318; stroke-width: calc(2 * var(--marker-outline, 1.5px)); vector-effect: non-scaling-stroke; paint-order: stroke; stroke-linejoin: round;
       }
       :is(.tag-quest, .speech-style-white) .speech-tag-pin .speech-tag { position: relative; z-index: 2; }
       /* The glass styles fade the disc and pointer themselves rather than the body, so the dark
@@ -2664,7 +2671,7 @@
       .dbg-search::-webkit-search-cancel-button { filter: invert(0.6); }
 
       .dbg-sec { border-top: 1px solid var(--dbg-line); }
-      .dbg-sec[hidden], .dbg-sec-body[hidden], .dbg-miss { display: none !important; }
+      .dbg-sec[hidden], .dbg-sec-body[hidden], .dbg-row[hidden], .dbg-miss { display: none !important; }
       .dbg-sec-head {
         display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px;
         border: 0; background: none; color: var(--dbg-text); cursor: pointer; text-align: left;
@@ -2731,6 +2738,17 @@
       /* The inspect toolbar is a .dbg-wide div of buttons, not a button: no chrome of its own. */
       div.dbg-wide { padding: 0; border: 0; background: none; }
       div.dbg-wide:hover { background: none; }
+      /* The Draw calls section (game/drawcalls.js): a per-pass line, then the biggest groups. */
+      .dbg-calls { font: 10.5px/1.45 ui-monospace, Menlo, monospace; opacity: 0.8; white-space: pre-line; }
+      .dbg-calls-head { font-size: 10.5px; opacity: 0.55; margin-bottom: 4px; }
+      .dbg-wide button.dbg-calls-row {
+        display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 2px; padding: 4px 6px;
+        text-align: left; font: 11px/1.2 system-ui, -apple-system, sans-serif;
+      }
+      .dbg-wide button.dbg-calls-row.is-active { border-color: var(--dbg-accent); }
+      .dbg-calls-row i { display: block; flex: none; width: 10px; height: 10px; border-radius: 3px; }
+      .dbg-calls-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .dbg-calls-row em { flex: none; font-style: normal; opacity: 0.6; font-variant-numeric: tabular-nums; }
       /* The primary action of a pair (Restart with these) is the one solid button in the panel. */
       .dbg-actions button { flex: 1; }
       .dbg-actions button:first-child { background: #ececee; border-color: #ececee; color: #18181b; }

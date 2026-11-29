@@ -205,6 +205,9 @@ export const PALETTE = {
   // Parapet cap, door frame, shutter drum. One dark for every piece of the building's ironwork,
   // the same argument as `rooftopIron` above.
   garageTrim: '#5E6167',
+  // The depot's roof deck inside the coping: lighter and bluer than the ironwork so the flat lid
+  // reads as its own surface (the workshop bench, 2026-11-28; was the trim shaded to 0.86).
+  garageRoof: '#686E78',
   // The shutter curtain. Pale, because the whole read of a roller door is the horizontal line
   // between one slat and the next — on a dark curtain those lines are shadow on shadow.
   garageDoor: '#B9BCC0',
@@ -272,10 +275,18 @@ export const PALETTE = {
   // Door frames, the parapet cap, the canopy's edge and the window surrounds: one dark for every
   // piece of the building's ironwork, the same argument as `rooftopIron`.
   burgerTrim: '#4F5259',
+  // The recessed roof deck inside the parapet: a cooler, lighter slate than the trim ring (was #3A3D43, darker) so the inset reads as a surface.
+  burgerRoof: '#5C6475',
+  // The glass front door: brushed aluminium frame, glass a shade lighter and bluer than `shopfront`
+  // so it reads as a door and not another pane, a pale sheen standing in for the sky's reflection
+  // (the same faux reflection the tower windows use), and a steel push bar.
+  burgerDoorFrame: '#B9BEC4',
+  burgerDoorGlass: '#6F94AA',
+  burgerPushBar: '#E8EAEC',
   // What is behind the pickup window and the menu board's panel. A warm interior glow rather than
   // the depot's `garageBay` dark: the bay is a hole the taxi is the light thing inside, and this is
   // a lit room seen through a hatch. Unlit, for the reason `garageLight` is.
-  burgerGlow: '#FFD79A',
+  burgerGlow: '#EAB362',
   // The neon tracing the roofline: a tube of it tucked under the parapet cap, on the two faces
   // this camera can ever see. Unlit for the reason the two panels above it are — it is a light —
   // which is also what makes it read as neon rather than as a painted stripe: it stays the same
@@ -307,6 +318,9 @@ export const PALETTE = {
   patty: '#54321F',
   cheese: '#F7C63C',
   lettuce: '#7FB050',
+  // A tomato slice between the cheese and the lettuce: a saturated red so the ring reads as a
+  // third filling and not a darker patty, and clear of `burgerBand`'s brick.
+  tomato: '#E0412F',
   sesame: '#F7EDD6',
 
   // The cash a getaway throws out of the back of the taxi (game/cashtrail.js). A note is two-sided:
@@ -544,7 +558,7 @@ export const PALETTE = {
   // Its ghost outline: same hue and saturation, lightness 0.45 to 0.72 (the carBodyGhost rule).
   fireTruckGhost: '#EC8883',
   fireTruckTrim: '#F3EFE6',
-  fireTruckLadder: '#C9CFD6',
+  fireTruckLadder: '#3D72AE',
   fireTruckLocker: '#9E1E18',
   flameCore: '#FFC04A',
   flameTip: '#FF6A1A',
@@ -709,6 +723,13 @@ export const PALETTE = {
   // waiting rider, and nothing else in the game should reach for it.
   foodCup: '#EFEBDF',
   foodCupLid: '#B0433B',
+
+  // The donut order's coffee (geometry/donutorder.js): the same off-white cup body as the soda, so
+  // the two orders read as one chain of takeaway, under a kraft sleeve and a dark roast lid. The lid
+  // does the soda lid's job — the part of the cup that is neither paper nor the thing beside it —
+  // and dark rather than red so a coffee is never mistaken for the burger's soda at 10px.
+  coffeeSleeve: '#A9773F',
+  coffeeLid: '#3B2A22',
 
   // Urgency, indexed by how much of the clock is left, in quarters. Deliberately not a ramp: a
   // colour that changes imperceptibly tells the player nothing, so it snaps at each quarter lost.
@@ -1048,35 +1069,56 @@ export const PALETTE = {
   garbageStripe: '#F3EFE6',
   garbageMouth: '#121417',
   garbageMetal: '#AEB4BC',
+  // The exhaust stack on the cab roof: a cool blue-grey steel, flat-shaded.
+  garbageStack: '#929FB5',
   // The car wash (city/carwash.js): a white shed with a bright blue fascia and soap bubbles on it,
   // a pale concrete lot so it reads as a different paved thing from the road, and brushes in the
   // two colours every wash in the world uses.
-  carWashBlue: '#2F7FD8',
-  carWashWall: '#E8E6E0',
-  carWashTrim: '#4F5259',
+  carWashBlue: '#F0EACC',
+  carWashWall: '#A7A4A0',
+  carWashTrim: '#72757E',
+  // The vacuum bays' parking lines (the workshop bench, 2026-11-28; were the white lane paint).
+  carWashBayLine: '#F2C230',
   carWashBubble: '#F4FAFF',
-  carWashLot: '#B9B6AE',
-  carWashFloor: '#6D6E70',
+  carWashLot: '#68727D',
+  carWashFloor: '#A8A194',
   carWashRail: '#F2C230',
-  carWashVacuum: '#C9413A',
+  carWashVacuum: '#A3A3A3',
   carWashBrushA: '#3FA3F0',
   carWashBrushB: '#F065B4',
   carWashBrushCore: '#2A2D33',
   carWashGlow: '#E9F6FF',
+  carWashSignBlue: '#2F86E0',
+  carWashSignCar: '#5CBBF5',
+  carWashSignText: '#FFF1CC',
+  carWashSignEye: '#14161A',
+  carWashSignWhite: '#FFFFFF',
+  carWashSignWood: '#EE8F2B',
+  carWashSignBristle: '#F7D24F',
+  carWashNeon: '#FF2D9B',
   // The gas station (city/gasstation.js), the roadside block's other business: a green canopy
   // with a yellow stripe — green rather than red so the red tube man in front of it still reads —
   // a cream brick store, white pumps, and the bright underside every forecourt canopy has at night.
-  gasGreen: '#1E9467',
+  gasGreen: '#2EACEA',
   gasStripe: '#F5C531',
   gasWhite: '#F1F0EA',
   gasStoreWall: '#D8C7A6',
-  gasTrim: '#3E4248',
-  gasLot: '#9C9A94',
+  gasTrim: '#637692',
+  gasLot: '#636363',
   gasIsland: '#C9C6BE',
   gasPumpScreen: '#22262C',
-  gasBollard: '#F2C230',
-  gasIce: '#5BB4E8',
-  gasGlow: '#FFF3D2',
+  gasBollard: '#FFDF3D',
+  gasGlow: '#FFD561',
+  // The store's parking lines.
+  gasParkingLine: '#FFDF3D',
+  // The pumps' lit screens: a yellow-green, so they read apart from the amber store windows.
+  gasPumpGlow: '#DDF07F',
+  // The unit on the store roof: its own entry so it can be recoloured apart from the roof (`gasTrim`).
+  // Kept a different hex from `gasTrim` on purpose: the bench's colour swatch groups surfaces by exact
+  // hex, so an identical value made the unit and the roof one group.
+  gasRoofUnit: '#666E7A',
+  // The price board's neon: the vet clinic's OPEN-sign red, on a dark board.
+  gasNeon: '#FF3348',
   // The movie theater (city/movietheater.js), workshop-only for now: a deep teal brick fly tower over a
   // cream lobby, a red marquee and carpet, a bulb-ringed sign, and posters either side of the doors.
   cinemaWall: '#2F6270',         // deep teal: the complement of the red marquee and carpet
@@ -1159,7 +1201,13 @@ export const PALETTE = {
   skaterA: '#5E7A8C',
   skaterB: '#D8D2C4',
   skaterPants: '#3A3832',
+  // The rest of the crew (`?skaters=classic` is one rider in A or B): a rust tee, denim and two
+  // more decks, so three riders on one ramp read as three people and not one person thrice.
+  skaterC: '#B5553F',
+  skaterPantsB: '#4F5F70',
   skateDeck: '#A4573C',
+  skateDeckB: '#34404A',
+  skateDeckC: '#C99A3A',
   skateTruck: '#9AA0A6',
   skateWheel: '#E5DFCF',
 
@@ -1308,6 +1356,28 @@ export const PALETTE = {
   // Rust bleeding from the window frames, and the scum line round the foot of the house.
   trashRust: '#7A4A2C',
   trashStack: '#2F3236',
+  // --- The construction crane (city/crane.js) -----------------------------------
+  //
+  // Held to the harbor's rule: warm means "act on this", and a crane is the opposite of that. So
+  // the classic tower-crane yellow goes in dusty — a mustard well under the taxi's saturation, so
+  // the eye that is scanning for the one yellow car does not snag on a girder over the rooftops.
+  // The beam is in red-oxide primer, which is what steel arrives on site wearing, held down the
+  // same way.
+  craneYellow: '#C4A456',
+  craneWeight: '#8E8B84',
+  craneGlass: '#3F5363',
+  // Steel cable in daylight is a light grey; black read as a scratch on the screen.
+  craneRope: '#9A9EA4',
+  craneLoad: '#8A5040',
+  // Unlit: a lamp, not paint. The bloom picks it up at night.
+  craneLamp: '#E04A3A',
+  // The operator's cab: blue steel, so it reads as a different thing from the yellow frame.
+  craneCab: '#4C74A0',
+  // Raw concrete, cool and a step darker than any finished wall in the city, so the new storey reads
+  // as unfinished rather than as more of the building under it (Tyler, 2026-11-23).
+  siteConcrete: '#9A9FA3',
+  siteRebar: '#6B4B3B',
+  siteFormwork: '#A88A62',
   // --- The harbor (city/harbor.js) -------------------------------------------
   //
   // Same rules as the boats: value against the water and the concrete, and no warm hue above low

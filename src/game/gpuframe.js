@@ -21,7 +21,8 @@
  * What differs from WebGL, knowingly: the estimator runs at full resolution on a depth buffer that
  * holds everything that writes depth rather than the enrolled occluders alone; the multiply lands
  * after the haze and the grade rather than before (through the display curve, so a crease is the
- * same depth of shade).
+ * same depth of shade). Landing after the fog means the fog has to scale `aoShare` by what it
+ * leaves of the surface (`createFogNode`), or a buried railing keeps its creases.
  *
  * Off with `?ao=off`, and under MSAA for now (a multisampled depth texture cannot be sampled as it
  * stands): the frame then goes straight to the canvas as it did before this file.
@@ -46,7 +47,7 @@ const MAX_RADIUS_TEXELS = 6.0;
 // by luminance band) the same number here took 2.9/255 off the mid-tones against WebGL's 2.2: the
 // depth buffer holds more than the enrolled occluders, and the estimator is not softened by a
 // half-resolution upsample. Three quarters of it lands on WebGL's figure.
-const STRENGTH = 0.45;
+export const STRENGTH = 0.45;
 
 export function createGpuFrame(renderer, { strength = STRENGTH, crt = null } = {}) {
   const depthTexture = new THREE.DepthTexture(1, 1);

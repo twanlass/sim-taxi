@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { patchWallGrain } from './wallgrain.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   FINISH, bakeColor, hash01, propMaterial, setFinish, stampEntry, unlitMaterial,
@@ -7,7 +6,7 @@ import {
 import { color, jitterColor } from '../palette.js';
 import { taxiSignGeometry } from '../geometry/taxi.js';
 import { KERB_H } from './ground.js';
-import { lippedCap } from './buildings.js';
+import { lippedCap, glaze, glassMeshes } from './buildings.js';
 import {
   DIR, GRID_I, GRID_J, HALF_ROAD, LANE, LTRAIN_NS, LTRAIN_WEST, isArterialX, isArterialZ,
   isSegmentClosed, junctionReach, laneOffZ, lineX, lineZ,
@@ -819,8 +818,12 @@ export function createGarage(block, rng, {
   // The coping, hollowed into a lip like every flat roof in the city (`lippedCap`). `deck` is the
   // floor inside it, which the pole and the plant stand on.
   const coping = [];
+  // The coping keeps the dark trim, and the deck inside it is its own `garageRoof`, a lighter,
+  // bluer grey rather than the city's `roofDeck` ladder, so the lid reads as a surface of its own.
+  // A pale gravel deck (the ladder) put the wrench and the sign over the brightest patch on the
+  // block; the trim shaded down (the first pass) read as the coping in shadow.
   const deck = lippedCap(coping, frontX - bx0 + 0.36, 0.34, bz1 - bz0 + 0.36,
-    (bx0 + frontX) / 2, top, (bz0 + bz1) / 2, color('garageTrim'));
+    (bx0 + frontX) / 2, top, (bz0 + bz1) / 2, color('garageTrim'), color('garageRoof'));
 
   // --- The pole's placement, worked out from the sign rather than chosen.
   //
@@ -868,11 +871,14 @@ export function createGarage(block, rng, {
   // Drawn here, after the wall, to keep the depot's rng stream in the order it has always been in.
   // Drawn whether or not it is used, so the stream stays put: only `?driveway=classic` lays it.
   const apronCol = jitterColor(color('asphalt'), rng, { l: 0.02 });
+  // The dropped kerb's colour was drawn here too; kept so the stream stays where it was.
+  jitterColor(color('kerb'), rng, { l: 0.02 });
   const trim = color('garageTrim');
   const bay = color('garageBay');
 
   // The office windows, shared by the glass below and the light behind it.
-  const officeWindows = [[bx0 + 3.0, bx0 + 4.6], [bx0 + 5.2, bx0 + 6.8]];
+  // One window: the second was deleted (the workshop bench, 2026-11-28).
+  const officeWindows = [[bx0 + 3.0, bx0 + 7.2]];
   const winY0 = base + 1.6;
   const winY1 = base + 2.9;
   const glassZ = bz1 + 0.05;
@@ -924,9 +930,26 @@ export function createGarage(block, rng, {
     // one-storey box it is 8 × 5 units of nothing — which at the vignette's zoom is a quarter of
     // the frame. An office door and two windows are what a depot has besides the big hole, and
     // they are also the only thing on the building giving its height a human scale.
-    span(bx0 + 1.0, bx0 + 1.9, base, base + 2.1, bz1, bz1 + 0.06, color('door')),
-    span(bx0 + 0.82, bx0 + 2.08, base, base + 2.28, bz1, bz1 + 0.03, trim),
-    ...officeWindows.map(([wx0, wx1]) => span(wx0, wx1, winY0, winY1, bz1, glassZ, color('shopfront'))),
+    // The office door is the burger joint's (the workshop bench, 2026-11-28): an aluminium frame, a
+    // reflective glass leaf (glazed below, so it draws the city's sky streaks), a push bar on two
+    // standoffs and a canopy over the head. Each layer 0.02+ proud of the one under it.
+    span(bx0 + 0.35, bx0 + 1.95, base, base + 2.9, bz1 + 0.02, bz1 + 0.1, color('burgerDoorFrame')),
+    glaze(span(bx0 + 0.5, bx0 + 1.8, base + 0.15, base + 2.75, bz1 + 0.1, bz1 + 0.12,
+      color('burgerDoorGlass'))),
+    span(bx0 + 0.65, bx0 + 1.65, base + 1.3, base + 1.38, bz1 + 0.19, bz1 + 0.25, color('burgerPushBar')),
+    span(bx0 + 0.68, bx0 + 0.74, base + 1.3, base + 1.38, bz1 + 0.12, bz1 + 0.19, color('burgerPushBar')),
+    span(bx0 + 1.56, bx0 + 1.62, base + 1.3, base + 1.38, bz1 + 0.12, bz1 + 0.19, color('burgerPushBar')),
+    span(bx0 + 0.2, bx0 + 2.1, base + 2.9, base + 3.04, bz1, bz1 + 0.75, trim),
+    // The window wears the door's reflective glass (glazed, so it moves to the glass mesh) in a
+    // trim surround 0.1 wide and standing 0.1 proud of the wall, with a deeper sill: the frame
+    // butts the pane's three other edges and the sill's top rather than overlapping either.
+    ...officeWindows.flatMap(([wx0, wx1]) => [
+      glaze(span(wx0, wx1, winY0, winY1, bz1, glassZ, color('burgerDoorGlass'))),
+      span(wx0 - 0.1, wx1 + 0.1, winY0 - 0.1, winY0, bz1, bz1 + 0.2, trim),
+      span(wx0 - 0.1, wx0, winY0, winY1 + 0.1, bz1, bz1 + 0.1, trim),
+      span(wx1, wx1 + 0.1, winY0, winY1 + 0.1, bz1, bz1 + 0.1, trim),
+      span(wx0 - 0.1, wx1 + 0.1, winY1, winY1 + 0.1, bz1, bz1 + 0.1, trim),
+    ]),
 
     // Rooftop plant, on top of the coping rather than under it. Same argument as the elevation
     // above: a flat lid reads as an unfinished box, and the city's own towers all carry some.
@@ -940,20 +963,11 @@ export function createGarage(block, rng, {
     box(1.6, 0.55, 1.2, bx0 + 1.4, deck, bz0 + 1.3, color('rooftop')),
     box(1.0, 0.42, 1.0, bx0 + 1.2, deck, bz0 + 3.4, color('rooftopIron')),
 
-    // The dropped kerb, and the rest of the forecourt over its run.
-    //
-    // The ramp itself cannot show: the pavement is a solid kerb block 0.36 tall, so a slope from
-    // its top to the road is inside that block for its whole run, and all that ever surfaced was
-    // the ramp's top edge — a hairline across the drive where it poked 0.01 through the slab
-    // (Tyler, 2026-10-26: "a strange line across it"). So by default the ramp's high end is sunk
-    // under the slab, and it stays only for its lip: the sliver past the kerb face onto the road.
-    ...(() => {
-      const kerbCol = jitterColor(color('kerb'), rng, { l: 0.02 });
-      return driveway === 'classic'
-        ? [span(kerbX - KERB_RUN, kerbX, PAVEMENT_Y - 0.01, APRON_Y, dz0 - 0.5, dz1 + 0.5, apronCol),
-          dropKerb(kerbX, doorZ, kerbCol, PAVEMENT_Y + 0.02)]
-        : [dropKerb(kerbX, doorZ, kerbCol, PAVEMENT_Y - 0.02)];
-    })(),
+    // The dropped kerb ramp is gone (the workshop bench, 2026-11-28): the kerb face meets the road
+    // plain. Only `?driveway=classic` still lays its forecourt strip over the kerb's run.
+    ...(driveway === 'classic'
+      ? [span(kerbX - KERB_RUN, kerbX, PAVEMENT_Y - 0.01, APRON_Y, dz0 - 0.5, dz1 + 0.5, apronCol)]
+      : []),
 
     // The forecourt's own paint: two guide lines out of the bay, the way any yard marks the way out
     // of a shed. Laid *on* the asphalt rather than in it — see PAINT_Y, which exists so this cannot
@@ -988,9 +1002,10 @@ export function createGarage(block, rng, {
   const stampAll = (geo) => stampEntry(geo, anchorX, anchorZ, rand);
 
   parts.forEach(stampAll);
-  // The buildings' pixel grain (city/wallgrain.js), so the garage reads like the towers round it.
-  const shell = new THREE.Mesh(mergeGeometries(parts, false), patchWallGrain(propMaterial()));
-  parts.forEach((p) => p.dispose());
+  // The door's pane goes onto the glass mesh, stamped above so it rides the entrance wave.
+  const { solid, glass: glassPanes } = glassMeshes(parts, 'garage');
+  const shell = new THREE.Mesh(mergeGeometries(solid, false), propMaterial());
+  solid.forEach((p) => p.dispose());
   shell.castShadow = true;
   shell.receiveShadow = true;
   shell.name = 'garage';
@@ -1147,7 +1162,7 @@ export function createGarage(block, rng, {
   if (neonGeo) swing();
 
   const group = new THREE.Group();
-  group.add(shell, curtain, light, signPivot);
+  group.add(shell, curtain, light, signPivot, ...glassPanes);
   if (roofNeon) group.add(roofNeon);
 
   /**
@@ -1218,7 +1233,7 @@ export function createGarage(block, rng, {
      * which is neither: the wave's vertex shader cannot reach a turning object, and a mesh whose
      * matrix changes every frame has no business writing into a screen-space occlusion buffer.
      */
-    meshes: roofNeon ? [shell, curtain, roofNeon] : [shell, curtain],
+    meshes: roofNeon ? [shell, curtain, roofNeon, ...glassPanes] : [shell, curtain, ...glassPanes],
     setDoor,
     /** ...so the sign grows on the CPU instead, on the shell's own delay. */
     entryObject: { object: signPivot, x: anchorX, z: anchorZ, rand },
@@ -1226,31 +1241,3 @@ export function createGarage(block, rng, {
   };
 }
 
-/**
- * The dropped kerb the taxi comes off.
- *
- * A rotated `BoxGeometry` rather than a hand-wound wedge, on purpose: this project has shipped a
- * ramp inside out once already (see CLAUDE.md), and a box that three wound itself cannot be wound
- * backwards by rotating it. The bulk of the box sinks under the road slab, which is opaque, so
- * only the sloped top and the two sides show.
- */
-function dropKerb(kerbX, doorZ, col, ay) {
-  // The slope, by its two endpoints: from height `ay` KERB_RUN back from the lip (a hair over the
-  // pavement under `?driveway=classic`, a hair under the kerb band that paints it otherwise), to a
-  // hair under the road just past it.
-  const ax = kerbX - KERB_RUN;
-  const bx = kerbX + 0.1;
-  const by = -0.02;
-  const theta = Math.atan2(ay - by, bx - ax);
-  const thickness = 0.5;
-
-  const geo = new THREE.BoxGeometry(Math.hypot(bx - ax, ay - by), thickness, DOOR_W + 1.2);
-  // Negative, so the box's own +x descends: (1, 0) rotates to (cos θ, −sin θ).
-  geo.rotateZ(-theta);
-  // Where the top face's centre has landed as a result, so the slope can be placed by its
-  // endpoints rather than by trial and error.
-  const cx = (thickness / 2) * Math.sin(theta);
-  const cy = (thickness / 2) * Math.cos(theta);
-  geo.translate((ax + bx) / 2 - cx, (ay + by) / 2 - cy, doorZ);
-  return bakeColor(geo, col);
-}
