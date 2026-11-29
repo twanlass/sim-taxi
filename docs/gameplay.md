@@ -1041,7 +1041,7 @@ why the cell is half a unit.
 
 ### Corners in front of a tappable building
 
-The garage and the burger joint answer a tap on their real mass, and a fare pin's corner is the one
+The garage, the burger joint and the gas station answer a tap on their real mass, and a fare pin's corner is the one
 in front of its block's door — so a rider there put two tap targets under one thumb (Tyler,
 2026-11-28: "Don't spawn riders at tappable buildings"). `onTapSite` in `game/fares.js` rules out any
 corner whose rider tap target (`PASSENGER_HIT` in `geometry/marker.js`) would overlap either
@@ -4075,8 +4075,9 @@ bar on fire end to end would read the same full as empty, and it sits under both
 
 **Every drop of it is earned, except the way back out of empty.** The run opens with **a third of a tank**, each
 successful drop-off pours in **another third**, a [delivered package](#the-rest-of-it) pours in **a
-sixth**, and a [burger run](#the-burger-run) pours in **15%** — that is the whole list of sources,
-and the first three are jobs done. The fourth is the one you buy: $10 off the counter at the window.
+sixth**, a [burger run](#the-burger-run) pours in **15%**, and [the gas station](#the-gas-station) fills it —
+that is the whole list of sources, and the first three are jobs done. The last two are bought: $10
+at the window, and up to $15 at the pump.
 A top-up that lands while you're still holding the button rolls straight back into boost rather than
 making you press again.
 
@@ -4376,6 +4377,35 @@ Two consequences worth knowing:
 - **Loco Mode is dead while the taxi is in the lot.** A gas pedal leaned on at a pickup window would pour
   the tank into a car that cannot move — fifteen seconds of it if the queue in front is two cars
   deep — so the press is refused and a held one is released for as long as the visit lasts.
+
+## The gas station
+
+**Tap the gas station.** Every city has one (it used to roll against the car wash). The taxi drives
+round to the forecourt, turns in off the street along the block's +Z edge, rolls under the canopy,
+stops beside the pump while the Loco dial fills, and leaves through the +X kerb. Ambient cars fill up
+there too, now and then (`GAS_ENTER_CHANCE` in main.js), so the pump is seen working before anyone
+thinks to try it. Tyler asked for it on 2026-11-29: "charge you, I don't know, $15 for a full tank".
+
+**It charges for what it pumps.** $15 is a full tank *from empty*; the pump fills whatever is missing
+at the moment the car stands at it and charges that share of $15, rounded up to a dollar
+(`GAS_PRICE`, `gasPriceFor` in `game/fares.js`). A flat $15 would make the
+[burger](#the-burger-run) a joke — 2.25s of Loco for $10 beside 15s for $15 — and would charge as
+much to top up a sliver as to fill a dead tank. A full tank refuses the tap, the way the garage
+refuses an undamaged car. Otherwise nothing refuses it: a rider in the back rides along on a running
+clock, which is what the stop really costs.
+
+**It undercuts a delivery, and that is the open question.** A full tank is three fares' worth of
+fuel, bought for less than one median fare. What keeps it from replacing the delivery loop is the
+detour alone. If playtesting shows players parking at the pump, the lever is the price, not the
+route.
+
+**It is the burger joint's lane.** The forecourt lane is laid out to the drive-through's numbers
+(`gasStationSite` in `city/gasstation.js`), so the lot is `game/drivethru.js` with one stop instead
+of two, and the trip there is `game/burgerrun.js` unchanged — the same lane-ending route, the same
+re-plan on a miss, the same hand-back of the job it interrupted. The taxi's ticket is served on the
+frame it stands at the pump (`serveOnArrival`), and the 2.4s there is the pour from empty plus a
+beat. There is no pump sound yet; that waits on a recording. `?gas=classic` is the scenery station,
+the coin flip with the car wash, and the old pump island.
 
 ## Repairs at the depot
 

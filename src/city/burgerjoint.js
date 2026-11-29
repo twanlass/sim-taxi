@@ -359,7 +359,7 @@ export function chooseBurgerBlock(rng, blocks) {
  * needs one — a lane is a single curve and a turn is a single Bézier. A drive-through is five
  * pieces, so this is the join: the same `at`/`tangentAt`/`length` shape, over a list.
  */
-function chainCurves(curves) {
+export function chainCurves(curves) {
   const spans = [];
   let total = 0;
   for (const curve of curves) {

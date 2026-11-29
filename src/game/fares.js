@@ -100,6 +100,22 @@ export const BURGER_PRICE = 10;
  */
 export const REPAIR_PRICE = 25;
 
+/**
+ * What a full tank of Loco costs at the gas station, from empty — and it is charged **pro rata**:
+ * the pump takes what the tank is missing and the price is that share of this, rounded up to a
+ * whole dollar (`gasPriceFor`). Tyler asked for "$15 for a full tank" (2026-11-29).
+ *
+ * Pro rata rather than flat, because a flat fifteen buys the same fill at a third of a tank as at
+ * none and the burger's 2.25s for $10 next to it would be a joke: from empty this is 15s of boost
+ * for $15, a dollar a second, against the burger's $4.44 a second. It undercuts a delivery on
+ * purpose — a full tank is three fares' worth of fuel for less than one median fare — so what keeps
+ * it from replacing the delivery loop is the same thing that prices the burger: the detour, on
+ * whatever clock is running in the back. Like the repair, refused on a tank with nothing to fill.
+ */
+export const GAS_PRICE = 15;
+/** The pump's price for `missing` (0..1) of a tank. Never less than a dollar. */
+export const gasPriceFor = (missing) => Math.max(1, Math.ceil(GAS_PRICE * missing - 1e-9));
+
 /** Blocks between two intersections. */
 export const blockDistance = (a, b) => Math.abs(a.i - b.i) + Math.abs(a.j - b.j);
 
