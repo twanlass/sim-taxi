@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, hash01, propMaterial, stampEntry, unlitMaterial } from '../util/geo.js';
 import { color, jitterColor } from '../palette.js';
+import { glaze, glassMeshes } from './buildings.js';
 import { arcCurve, lineCurve } from './curves.js';
 import { KERB_H } from './ground.js';
 import {
@@ -134,7 +135,9 @@ const PAINT_Y = APRON_Y + 0.015;
 const WALL_H = 3.4;              // eaves: the top of the street glazing
 const BAND_H = 1.0;              // the coloured mansard over it
 const HEIGHT = WALL_H + BAND_H;
-const CAP_H = 0.12;              // the parapet cap on top of that
+const CAP_H = 0.3;               // the parapet on top of that (was a 0.12 slab; now a ring round a recessed deck)
+const PARAPET_W = 0.3;           // its wall thickness
+const DECK_DROP = 0.18;          // how far the roof deck sits below the parapet's top
 /**
  * How far the mansard band oversails the walls, and how far the cap over it oversails the band.
  *
@@ -201,6 +204,8 @@ const NEON_OUT = 0.08;
 const CANOPY_Y = 3.1;
 const CANOPY_OUT = 1.45;
 const CANOPY_POST = 1.35;
+/** The order stand's offset from the lane centre, on the kerb side: past `LANE_HALF` (1.7), short of the kerb (3). */
+const ORDER_OFF = 2.05;
 
 const POLE_H = 3.6;              // parapet to the middle of the burger
 /**
@@ -486,6 +491,33 @@ function box(dx, dy, dz, x, base, z, col) {
   return bakeColor(geo, col);
 }
 
+/**
+ * The canopy's slab, sloping down away from the building (the workshop bench, 2026-11-28) so it
+ * sheds rain and reads as a roof rather than a shelf. The **outer** edge stays where it was —
+ * its soffit at `outerY` is the height `CANOPY_Y` measured the car's sightline against — and the
+ * building end comes up by `CANOPY_SLANT`, which has the room: the slab's top lands 0.3 over the
+ * eaves at the wall, inside the roof band, where it is buried.
+ *
+ * A rotated `BoxGeometry` rather than a hand-wound wedge, for the reason `dropKerb` gives.
+ */
+const CANOPY_SLANT = 0.3;
+const CANOPY_THICK = 0.22;
+function canopySlab(xIn, xOut, outerY, z0, z1, col) {
+  const run = xOut - xIn;
+  const theta = Math.atan2(CANOPY_SLANT, run);
+  const geo = new THREE.BoxGeometry(Math.hypot(run, CANOPY_SLANT), CANOPY_THICK, z1 - z0);
+  // Negative, so the box's own +x (the outer end) descends.
+  geo.rotateZ(-theta);
+  // The soffit's midpoint is half the slant above the outer edge's; the box's centre stands half a
+  // thickness off that along the slab's normal, (sin θ, cos θ).
+  geo.translate(
+    (xIn + xOut) / 2 + (CANOPY_THICK / 2) * Math.sin(theta),
+    outerY + CANOPY_SLANT / 2 + (CANOPY_THICK / 2) * Math.cos(theta),
+    (z0 + z1) / 2,
+  );
+  return bakeColor(geo, col);
+}
+
 /** A box between two corners, which is how every piece below is actually specified. */
 function span(x0, x1, y0, y1, z0, z1, col) {
   return box(x1 - x0, y1 - y0, z1 - z0, (x0 + x1) / 2, y0, (z0 + z1) / 2, col);
@@ -540,17 +572,36 @@ function dropKerb(axis, lip, sign, from, to, rng) {
 // One chevron on the lane: two bars meeting at a point, aimed the way the traffic runs (−Z).
 const CHEV_HALF = 0.9;      // half the span across the lane
 const CHEV_DROP = 0.62;     // how far the apex leads the wings
+const CHEV_W = 0.4;         // each bar's width — doubled from 0.2 so it reads from above (workshop bench, 2026-11-28)
 
 function chevron(x, z, col) {
+  // Each bar is a flat quad mitred on the chevron's centre line (x = 0), so the two meet along one
+  // shared edge and the apex is a clean point. Two overlapping rotated boxes left a blunt blob at
+  // the apex with both bars' square ends sticking out of it (the workshop bench, 2026-11-28).
+  //
+  // The bar's edges run parallel to its centreline, offset by half its width along the normal.
+  // Where they cross x = 0 is a distance `CHEV_W * len / (2 * CHEV_HALF)` either side of the apex
+  // along z — `m` — and those two points are the tip (−m, leading) and the notch (+m).
   const len = Math.hypot(CHEV_HALF, CHEV_DROP);
-  const phi = Math.atan2(CHEV_DROP, CHEV_HALF);
+  const m = (CHEV_W * len) / (2 * CHEV_HALF);
+  const nx = (-CHEV_DROP / len) * (CHEV_W / 2);   // half-width along the bar's normal
+  const nz = (CHEV_HALF / len) * (CHEV_W / 2);
   const parts = [];
   for (const side of [-1, 1]) {
-    const geo = new THREE.BoxGeometry(len, PAINT_Y - APRON_Y, 0.2);
-    // rotateY(-phi) sends +X to (cos phi, 0, sin phi), so each bar runs from the shared apex at
-    // (x, z) out to its own wing at (x ± CHEV_HALF, z + CHEV_DROP).
-    geo.rotateY(-side * phi);
-    geo.translate(x + side * CHEV_HALF / 2, (APRON_Y + PAINT_Y) / 2, z + CHEV_DROP / 2);
+    // (x, z) offsets from the apex, for the +X bar; the −X bar is its mirror.
+    const pts = [
+      [0, -m],
+      [CHEV_HALF - nx, CHEV_DROP - nz],
+      [CHEV_HALF + nx, CHEV_DROP + nz],
+      [0, m],
+    ];
+    // The shape's y becomes −z once the extrusion is stood up with rotateX(−π/2), and its depth
+    // becomes +y. ExtrudeGeometry orients its own faces from the outline, so a mirrored (reversed)
+    // outline is not a reversed face.
+    const shape = new THREE.Shape(pts.map(([px, pz]) => new THREE.Vector2(side * px, -pz)));
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: PAINT_Y - APRON_Y, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(x, APRON_Y, z);
     parts.push(bakeColor(geo, col));
   }
   return parts;
@@ -663,6 +714,11 @@ export function burgerGeometry() {
   parts.push(bakeColor(cheese, color('cheese')));
   y += R * 0.075;
 
+  // The tomato: a thin red slice, its edge between the patty's (1.08) and the lettuce's (1.20) so a
+  // ring of red shows under the green frill from this camera.
+  parts.push(disc(R * 1.14, R * 1.14, R * 0.11, y, color('tomato')));
+  y += R * 0.11;
+
   parts.push(disc(R * 1.20, R * 1.12, R * 0.14, y, color('lettuce')));
   y += R * 0.14;
 
@@ -722,50 +778,110 @@ export const LANDMARK = {
 
 export function createBurgerJoint(block, rng, { driveway = 'paved' } = {}) {
   const site = burgerSite(block);
+  // The order stand is turned 10° about its post (the workshop bench, 2026-11-28) so the menu
+  // faces a little toward the cars arriving from +Z rather than straight across the lane. The sign
+  // is "-10°" seen from above; three's +Y turn is anticlockwise from above, hence the positive
+  // angle here — it swings the lane-side face (−X) toward +Z. Clearance: the board's lane-side
+  // corner stands 1.83 off the lane centre after the turn, against a car's half-width of 0.85.
+  const ORDER_YAW = THREE.MathUtils.degToRad(10);
+  const turnOrder = (geo) => {
+    const cx = site.laneX + ORDER_OFF;
+    geo.translate(-cx, 0, -site.orderZ);
+    geo.rotateY(ORDER_YAW);
+    geo.translate(cx, 0, site.orderZ);
+    return geo;
+  };
   const { wall, apron, laneX, kerbZ, kerbX, turnZ, exitZ, orderZ, pickupZ } = site;
 
   const base = KERB_H;
   const eaves = base + WALL_H;
   const top = base + HEIGHT;
-  const roof = ROOF_Y;              // === top + CAP_H, and the one the sign is measured off
+  const deck = ROOF_Y - DECK_DROP;  // the recessed roof surface everything on the roof stands on
+  const roof = ROOF_Y;             // === top + CAP_H, and the one the sign is measured off
 
   const shellCol = jitterColor(color('burgerWall'), rng, { l: 0.02 });
   const band = color('burgerBand');
   const trim = color('burgerTrim');
-  const glass = color('shopfront');
+  const glass = color('window');
   // White lane paint on asphalt; on the paved lot white is the pavement's own value, so the lane
   // goes amber (`drivewayPaint`, which explains the arithmetic).
   const paint = color(driveway === 'classic' ? 'laneMark' : 'drivewayPaint');
 
-  const parts = [
-    // The apron: asphalt laid over the pavement from the building's near face out to both kerbs.
-    // This is what says "cars come in here" on a block that is otherwise bare paving, and it is
-    // one rectangle rather than a strip following the lane because a drive-through's lot *is* a
-    // rectangle of tarmac with a lane painted on it. Its underside sits *on* the pavement rather
-    // than sunk into it: the apron runs out to the kerb line, and a slab reaching below `KERB_H`
-    // there laid a centimetre of its own riser on the kerb's face (tools/zfight.mjs).
-    //
-    // Paved in the block's own `sidewalk` since Tyler asked for concrete (2026-10-26), so what says
-    // "cars come in here" is the lane paint and the dropped kerbs. `?driveway=classic` is asphalt.
+  // The driveway, its own mesh (the workshop bench, 2026-11-28): the apron and the chevrons painted
+  // on it. Kerb ramps at the two ends were tried and removed the same day.
+  //
+  // The apron is asphalt laid over the pavement from the building's near face out to both kerbs.
+  // This is what says "cars come in here" on a block that is otherwise bare paving, and it is
+  // one rectangle rather than a strip following the lane because a drive-through's lot *is* a
+  // rectangle of tarmac with a lane painted on it. Its underside sits *on* the pavement rather
+  // than sunk into it: the apron runs out to the kerb line, and a slab reaching below `KERB_H`
+  // there laid a centimetre of its own riser on the kerb's face (tools/zfight.mjs).
+  //
+  // Paved in the block's own `sidewalk` since Tyler asked for concrete (2026-10-26), so what says
+  // "cars come in here" is the lane paint and the dropped kerbs. `?driveway=classic` is asphalt.
+  const driveParts = [
     span(apron.x0, apron.x1, PAVEMENT_Y, APRON_Y, apron.z0, apron.z1,
       jitterColor(color(driveway === 'classic' ? 'asphalt' : 'sidewalk'), rng, { l: 0.02 })),
+  ];
 
+  const parts = [
     // The mass, the band round the top of it, and the cap on that. The band oversails the walls by
     // 0.2 on every side, which is the whole read of a mansard: a lid a size too big for the box
     // under it.
     span(wall.x0, wall.x1, base, eaves, wall.z0, wall.z1, shellCol),
     span(wall.x0 - BAND_OUT, wall.x1 + BAND_OUT, eaves, top,
       wall.z0 - BAND_OUT, wall.z1 + BAND_OUT, band),
+    // The cap is a ring with the deck recessed inside it, like the other buildings' parapets. The
+    // deck sits under the ring's inner edge so no faces tie.
     span(wall.x0 - CAP_OUT, wall.x1 + CAP_OUT, top, roof,
+      wall.z0 - CAP_OUT, wall.z0 - CAP_OUT + PARAPET_W, trim),
+    span(wall.x0 - CAP_OUT, wall.x1 + CAP_OUT, top, roof,
+      wall.z1 + CAP_OUT - PARAPET_W, wall.z1 + CAP_OUT, trim),
+    span(wall.x0 - CAP_OUT, wall.x0 - CAP_OUT + PARAPET_W, top, roof,
       wall.z0 - CAP_OUT, wall.z1 + CAP_OUT, trim),
+    span(wall.x1 + CAP_OUT - PARAPET_W, wall.x1 + CAP_OUT, top, roof,
+      wall.z0 - CAP_OUT, wall.z1 + CAP_OUT, trim),
+    span(wall.x0 - CAP_OUT + PARAPET_W / 2, wall.x1 + CAP_OUT - PARAPET_W / 2, top, deck,
+      wall.z0 - CAP_OUT + PARAPET_W / 2, wall.z1 + CAP_OUT - PARAPET_W / 2, color('burgerRoof')),
 
     // The street elevation. `+Z` is the second of the two faces this camera can ever see, and it is
     // the one somebody would walk up to — so it gets the full-height glazing a restaurant has, a
     // door, and a canopy over the door.
-    span(wall.x0 + 0.7, wall.x1 - 0.5, base + 0.5, eaves - 0.35, wall.z1, wall.z1 + 0.06, glass),
-    span(wall.x0 + 0.6, wall.x0 + 1.5, base, base + 2.1, wall.z1 + 0.02, wall.z1 + 0.1,
-      color('door')),
-    span(wall.x0 + 0.45, wall.x0 + 1.65, base + 2.1, base + 2.24, wall.z1, wall.z1 + 0.75, band),
+    // The glazing starts past the door's frame now that the door is 1.6 wide, not under it.
+    // Two windows rather than one slab: the wall shows between them and a trim sill sits under each.
+    ...[0, 1].flatMap((n) => {
+      const x0 = wall.x0 + 2.4;
+      const x1 = wall.x1 - 0.5;
+      const gap = 0.6;
+      const w = (x1 - x0 - gap) / 2;
+      const a = x0 + n * (w + gap);
+      // The window next to the door is gone (the workshop bench, 2026-11-28): bare wall there.
+      if (n === 0) return [];
+      return [
+        glaze(span(a, a + w, base + 0.7, eaves - 0.5, wall.z1, wall.z1 + 0.06, glass)),
+        span(a - 0.1, a + w + 0.1, base + 0.6, base + 0.7, wall.z1, wall.z1 + 0.14, trim),
+        // The frame (the workshop bench, 2026-11-28): the building's own colour, 0.1 wide round the
+        // glass's other three sides and standing 0.1 proud, so it reads as a surround rather than
+        // paint. It butts the glass's edges and the sill's top rather than overlapping either.
+        span(a - 0.1, a, base + 0.7, eaves - 0.4, wall.z1, wall.z1 + 0.1, shellCol),
+        span(a + w, a + w + 0.1, base + 0.7, eaves - 0.4, wall.z1, wall.z1 + 0.1, shellCol),
+        span(a - 0.1, a + w + 0.1, eaves - 0.5, eaves - 0.4, wall.z1, wall.z1 + 0.1, shellCol),
+      ];
+    }),
+    // The door: a glass leaf in an aluminium frame, each layer proud of the one under it (0.02) so
+    // nothing is coplanar. Two vertical sheen bands on the pane are the faux sky reflection; a push
+    // bar on two standoffs crosses it at hand height.
+    span(wall.x0 + 0.35, wall.x0 + 1.95, base, base + 2.9, wall.z1 + 0.02, wall.z1 + 0.1,
+      color('burgerDoorFrame')),
+    glaze(span(wall.x0 + 0.5, wall.x0 + 1.8, base + 0.15, base + 2.75, wall.z1 + 0.1, wall.z1 + 0.12,
+      color('burgerDoorGlass'))),
+    span(wall.x0 + 0.65, wall.x0 + 1.65, base + 1.3, base + 1.38, wall.z1 + 0.19, wall.z1 + 0.25,
+      color('burgerPushBar')),
+    span(wall.x0 + 0.68, wall.x0 + 0.74, base + 1.3, base + 1.38, wall.z1 + 0.12, wall.z1 + 0.19,
+      color('burgerPushBar')),
+    span(wall.x0 + 1.56, wall.x0 + 1.62, base + 1.3, base + 1.38, wall.z1 + 0.12, wall.z1 + 0.19,
+      color('burgerPushBar')),
+    span(wall.x0 + 0.2, wall.x0 + 2.1, base + 2.9, base + 3.04, wall.z1, wall.z1 + 0.75, band),
 
     // --- The drive-through elevation --------------------------------------
     // Everything on this face is aimed at a car standing in the lane, which is why both openings
@@ -775,52 +891,68 @@ export function createBurgerJoint(block, rng, { driveway = 'paved' } = {}) {
     //
     // A skirt stripe along the bottom, below everything else, so a five-by-nine blank flank has
     // something on it. Deliberately clear of the openings above — the window sill starts at 0.7.
-    span(wall.x1, wall.x1 + 0.05, base + 0.25, base + 0.5, wall.z0 + 0.3, wall.z1 - 0.3, band),
 
     // The menu board, standing proud at the height of a driver's window. Wall-mounted rather than
     // free-standing on a post, and that is clearance rather than styling: the lane centre is 1.8
     // off the façade and the asphalt is 1.7 of that, so there is a tenth of a unit of ground
     // between the two and nothing can stand in it.
-    span(wall.x1, wall.x1 + 0.28, base + 0.7, base + 2.5, orderZ - 0.85, orderZ + 0.85, trim),
 
     // The pickup window: a sill, a surround, and a canopy over the lane outside it. The canopy
     // stops `CANOPY_OUT` past the lane centre for a measured reason — a sightline leaving a car's
     // roof at 1.5 has climbed to 2.6 by the time it reaches that edge, still under the 2.9 soffit,
     // so the car at the window stays visible from this camera from under its own shade.
-    span(wall.x1, wall.x1 + 0.02, base + 0.85, base + 2.35, pickupZ - 0.78, pickupZ + 0.78, trim),
-    span(wall.x1, wall.x1 + 0.22, base + 0.7, base + 0.85, pickupZ - 0.9, pickupZ + 0.9, trim),
-    span(wall.x1, laneX + CANOPY_OUT, base + CANOPY_Y, base + CANOPY_Y + 0.22,
-      pickupZ - 1.7, pickupZ + 1.7, band),
+    span(wall.x1, wall.x1 + 0.02, base + 0.85, base + 2.35, pickupZ - 1.1, pickupZ + 1.1, trim),
+    span(wall.x1, wall.x1 + 0.22, base + 0.7, base + 0.85, pickupZ - 1.22, pickupZ + 1.22, trim),
+    // Along the lane it runs on past the window to the building's −Z end (the workshop bench,
+    // 2026-11-28): a roof stopping mid-wall read as a stub. That stretch is cantilevered — no post
+    // can stand under it, because it is over the exit turn and the run across the kerb — and it is
+    // 3.45 up against a car roof of 1.86, so nothing passing under it can reach it. It stops 0.02
+    // short of the wall's end so its −Z face never lies on the end wall's plane.
+    canopySlab(wall.x1, laneX + CANOPY_OUT, base + CANOPY_Y, wall.z0 + 0.02, pickupZ + 1.7, band),
     span(laneX + CANOPY_OUT - 0.18, laneX + CANOPY_OUT, base + CANOPY_Y - 0.3, base + CANOPY_Y,
-      pickupZ - 1.7, pickupZ + 1.7, trim),
+      wall.z0 + 0.02, pickupZ + 1.7, trim),
     // A post at each corner of the far edge. There was only the back one, and the canopy read as
     // hanging off one leg (the workshop bench, 2026-10-16). Both stand `CANOPY_POST` off the lane
     // centre, beside the car rather than ahead of it, so the front one is no more in a driver's way
     // than the back: the clearance is across the lane, and the car runs along it.
 
+    // The order stand: a menu board on a post with the speaker pod under it, on the kerb side of
+    // the lane where a driver pulls up beside it, like any drive-through's. It stands `ORDER_OFF`
+    // off the lane centre, which clears the lane's edge (`LANE_HALF`) by a hand's width, and tops
+    // out at 1.9: the view's sightline climbs 0.92 per unit of x, so over the 1.9 between this and a
+    // car's centreline it clears the stand and the car at the speaker stays visible behind it.
+    // Menu panels (glow mesh below) go on both faces — the camera only ever sees the back of a
+    // board that faces the lane, and a blank back reads as a billboard with nothing on it.
+    // The whole stand is yawed `ORDER_YAW` about its post (see `turnOrder`).
+    ...[
+      box(0.14, 0.95, 0.14, laneX + ORDER_OFF, APRON_Y, orderZ, trim),
+      box(0.22, 1.0, 1.3, laneX + ORDER_OFF, APRON_Y + 0.9, orderZ, trim),
+      box(0.34, 0.1, 1.46, laneX + ORDER_OFF, APRON_Y + 1.9, orderZ, band),
+      box(0.14, 0.4, 0.34, laneX + ORDER_OFF - 0.12, APRON_Y + 0.45, orderZ, trim),
+      box(0.02, 0.2, 0.2, laneX + ORDER_OFF - 0.2, APRON_Y + 0.55, orderZ, color('rooftopIron')),
+    ].map(turnOrder),
+
     // The pole the sign turns on, and the plinth it comes out of. Both part of the shell and not
     // part of the sign: a pole that turned with the burger would be a barber's pole.
-    box(0.9, 0.34, 0.9, site.signAt.x, roof, site.signAt.z, trim),
-    box(0.4, POLE_H, 0.4, site.signAt.x, roof, site.signAt.z, trim),
+    box(0.9, 0.34 + DECK_DROP, 0.9, site.signAt.x, deck, site.signAt.z, trim),
+    box(0.4, POLE_H + DECK_DROP, 0.4, site.signAt.x, deck, site.signAt.z, trim),
 
     // Rooftop plant. Same argument the depot's makes: a flat lid reads as an unfinished box, and
     // every tower in this city carries some.
-    box(1.3, 0.5, 0.9, wall.x0 + 1.4, roof, wall.z0 + 1.6, color('rooftop')),
-    box(0.8, 0.36, 0.8, wall.x0 + 1.3, roof, wall.z0 + 3.4, color('rooftopIron')),
+    // Over at the back of the +X side (the workshop bench, 2026-11-28), clear of the sign's pole at
+    // the front (`signAt`).
+    box(1.3, 0.5, 0.9, wall.x1 - 1.8, deck, wall.z0 + 1.5, color('rooftop')),
+    box(0.8, 0.36, 0.8, wall.x1 - 1.8, deck, wall.z0 + 3.1, color('rooftopIron')),
 
     // The two dropped kerbs the lane comes in and goes out over.
-    dropKerb('z', kerbZ, 1, laneX - RAMP_HALF, laneX + RAMP_HALF, rng),
-    dropKerb('x', kerbX, 1, exitZ - RAMP_HALF, exitZ + RAMP_HALF, rng),
 
     // Lane markings: one white edge line, on the building side only. A lane with an edge on both
     // sides reads as a road, and this is a lane inside a car park.
-    span(laneX - LANE_HALF, laneX - LANE_HALF + 0.16, APRON_Y, PAINT_Y,
-      turnZ + 0.4, kerbZ - 0.6, paint),
   ];
 
   // ...and three chevrons saying which way it runs.
   for (const at of [0.22, 0.5, 0.78]) {
-    parts.push(...chevron(laneX, kerbZ - (kerbZ - turnZ) * at, paint));
+    driveParts.push(...chevron(laneX, kerbZ - (kerbZ - turnZ) * at, paint));
   }
 
   // The entrance wave scales every vertex about its object's ground anchor. One anchor for the
@@ -842,7 +974,10 @@ export function createBurgerJoint(block, rng, { driveway = 'paved' } = {}) {
   // paved pale (Tyler, 2026-10-26). The sun shadow is what grounds them.
   const postParts = [
     box(0.2, base + CANOPY_Y - 0.3, 0.2, laneX + CANOPY_POST, 0, pickupZ + 1.55, trim),
-    box(0.2, base + CANOPY_Y - 0.3, 0.2, laneX + CANOPY_POST, 0, pickupZ - 1.55, trim),
+    // The far one stands at the canopy's extended end (the workshop bench, 2026-11-28), 0.12 in
+    // from it. Over the exit turn's inside it clears the car's envelope by a quarter unit: the
+    // turn's centreline is 2.1 past `turnZ`'s end at this x, and a car is 0.85 half-wide.
+    box(0.2, base + CANOPY_Y - 0.3, 0.2, laneX + CANOPY_POST, 0, wall.z0 + 0.12, trim),
   ];
   postParts.forEach(stampAll);
   const posts = new THREE.Mesh(mergeGeometries(postParts, false), propMaterial({ ao: false }));
@@ -851,9 +986,24 @@ export function createBurgerJoint(block, rng, { driveway = 'paved' } = {}) {
   posts.receiveShadow = true;
   posts.name = 'burger-posts';
 
+  driveParts.forEach(stampAll);
+  // The chevrons are extrusions (non-indexed) and the apron a box (indexed), and a merge takes
+  // all of one or all of the other.
+  const driveFlat = driveParts.map((p) => (p.index ? p.toNonIndexed() : p));
+  const driveway3d = new THREE.Mesh(mergeGeometries(driveFlat, false), propMaterial());
+  driveFlat.forEach((p) => p.dispose());
+  driveParts.forEach((p) => p.dispose());
+  driveway3d.castShadow = false;
+  driveway3d.receiveShadow = true;
+  driveway3d.name = 'burger-driveway';
+
   parts.forEach(stampAll);
-  const shell = new THREE.Mesh(mergeGeometries(parts, false), propMaterial());
-  parts.forEach((p) => p.dispose());
+  // The door and the two windows are glazed like every other pane in the city: moved onto the glass
+  // mesh, whose shader draws the sky-reflection streaks. Stamped above, so they ride the entrance
+  // wave with the shell; not occluders, as `glassMeshes` explains.
+  const { solid, glass: glassPanes } = glassMeshes(parts, 'burger');
+  const shell = new THREE.Mesh(mergeGeometries(solid, false), propMaterial());
+  solid.forEach((p) => p.dispose());
   shell.castShadow = true;
   shell.receiveShadow = true;
   shell.name = 'burger-joint';
@@ -869,10 +1019,16 @@ export function createBurgerJoint(block, rng, { driveway = 'paved' } = {}) {
   // dark, and what puts the neon in `meshes` below without a third entry, so the entrance wave and
   // the AO prepass both pick it up on the terms the rest of the building is already on.
   const glowParts = [
+    // The pickup window's lit room, a hair proud of its surround.
     span(wall.x1 + 0.02, wall.x1 + 0.04, base + 0.95, base + 2.25,
-      pickupZ - 0.66, pickupZ + 0.66, color('burgerGlow')),
-    span(wall.x1 + 0.28, wall.x1 + 0.30, base + 0.85, base + 2.35,
-      orderZ - 0.7, orderZ + 0.7, color('burgerGlow')),
+      pickupZ - 0.98, pickupZ + 0.98, color('burgerGlow')),
+    // The order stand's menu, lit on the lane face and on the back the camera sees.
+    ...[
+      span(laneX + ORDER_OFF - 0.13, laneX + ORDER_OFF - 0.11, APRON_Y + 1.0, APRON_Y + 1.8,
+        orderZ - 0.55, orderZ + 0.55, color('burgerGlow')),
+      span(laneX + ORDER_OFF + 0.11, laneX + ORDER_OFF + 0.13, APRON_Y + 1.0, APRON_Y + 1.8,
+        orderZ - 0.55, orderZ + 0.55, color('burgerGlow')),
+    ].map(turnOrder),
     ...neonParts(wall, color('burgerNeon')),
   ];
   glowParts.forEach(stampAll);
@@ -904,7 +1060,7 @@ export function createBurgerJoint(block, rng, { driveway = 'paved' } = {}) {
   signPivot.add(sign);
 
   const group = new THREE.Group();
-  group.add(shell, glow, posts, signPivot);
+  group.add(shell, driveway3d, glow, posts, signPivot, ...glassPanes);
 
   /** Turn the sign. One rotation and no state, so a paused frame simply stops being advanced. */
   function update(dt, spin = SIGN_SPIN) {
@@ -922,9 +1078,11 @@ export function createBurgerJoint(block, rng, { driveway = 'paved' } = {}) {
     update,
     posts,
     /** Every stamped mesh, for the city's entrance wave and its sightline field. */
-    meshes: [shell, glow, posts],
+    /** The apron and the lane paint. */
+    driveway: driveway3d,
+    meshes: [shell, driveway3d, glow, posts, ...glassPanes],
     /** ...less the canopy posts, for the AO prepass (see `posts` above). */
-    occluders: [shell, glow],
+    occluders: [shell, driveway3d, glow],
     /**
      * ...and the sign, which the wave has to grow on the CPU instead. The **pivot** goes in, not
      * the mesh: scaling it takes the burger with it and leaves the lean alone, where scaling the
