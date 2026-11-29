@@ -362,14 +362,22 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
     stroke(...seat, ...head);
     stroke(...crank, ...head);
     stroke(...head, ...front);
-    stroke(head[0] - 0.1, head[1] + up * 0.1, head[0] + 0.08, head[1] + up * 0.1);
+    // The handlebar at 0.07 above the head tube: at 0.1 its stroke reached 0.02 past the lane's edge
+    // line (bikeOut) and lay on the line's plane, a sliver of z-fight in every bike lane.
+    stroke(head[0] - 0.1, head[1] + up * 0.07, head[0] + 0.08, head[1] + up * 0.07);
   };
 
   // --- Choosing where the few go ------------------------------------------------------------
   const live = net.lanes.filter((l) => !l.degenerate && l.path && !gridOf(l).bridge);
   const nodePos = (n) => ({ x: n.x, z: n.z });
   // Crossings: at a controlled junction with at least two ordinary-street arms to lay them on.
-  const crossPool = net.nodes.filter((n) => n.signal
+  // Never the junction the garage's TAXI rank runs up to: the rank ends 0.4 short of the corner and
+  // a zebra starts 0.15 from it, so the two lay paint on one plane across the same kerb lane (seed 32
+  // has it). Every crossing would have to stop short of the rank, and the rank does not fit short of
+  // the crossing.
+  const rankNode = garage ? (n) => n.gi === garage.bi + 1 && n.z > garage.bounds.z1
+    && n.z - garage.bounds.z1 < 6 : () => false;
+  const crossPool = net.nodes.filter((n) => n.signal && !rankNode(n)
     && live.filter((l) => l.to === n.id && l.edge.klass === 'side').length >= 2);
   const crossNodes = new Set(spreadPick(rng, crossPool, CROSSING_JUNCTIONS, 30, nodePos).map((n) => n.id));
 
