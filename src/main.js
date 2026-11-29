@@ -9,7 +9,7 @@ import { installShaderText } from './util/shadertext.js';
 import { installFadeShader } from './util/fadeshader.js';
 import { installNormalShader } from './util/normalshader.js';
 import { createGpuCapture } from './game/gpucapture.js';
-import { createGpuFrame } from './game/gpuframe.js';
+import { createGpuFrame, STRENGTH as GPU_AO_STRENGTH } from './game/gpuframe.js';
 import { createGpuCrt } from './game/gpucrt.js';
 import { enableGlow } from './game/gpubloom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -325,6 +325,13 @@ const budget = {
   // The CRT screen (game/crt.js) — the game's alone, so not in the shared `renderBudget`.
   crt: getCrt(),
 };
+// The canvas is opaque unless `?opaque=classic`. Both renderers otherwise ask for a see-through
+// drawing buffer (three's WebGPU backend defaults `alpha: true`; WebGLRenderer hardcodes
+// `alpha: true` in its context attributes whatever it is passed), which makes the OS compositor blend
+// the whole canvas over the page every frame rather than handing it to the display as an opaque
+// layer. The compositor was ~28% of GPU time in a Metal trace on an iPhone (2026-11-22). The sky
+// dome covers every pixel, so nothing was meant to show through anyway.
+const OPAQUE_CANVAS = new URLSearchParams(window.location.search).get('opaque') !== 'classic';
 // The Antialiasing setting, as it stood at launch (MSAA is a context attribute). `?msaa=` beats it,
 // as `?dpr=` beats Quality, and shot mode keeps MSAA so screenshots don't depend on a saved setting.
 if (!shot && !new URLSearchParams(window.location.search).has('msaa')) {
@@ -340,7 +347,15 @@ const gpuBloom = gpuAo && budget.bloom;
 const gpuCrtOn = gpuAo && budget.crt;
 if (gpuBloom) enableGlow();
 if (GPU) Object.assign(budget, { gpu: true, ao: false, bloom: false, crt: false });
-const renderer = GPU ? new WebGPURenderer({ antialias: budget.msaa, stencil: true }) : new THREE.WebGLRenderer({
+// WebGLRenderer only honours an opaque buffer if it is handed a context made that way: it reads
+// `alpha` back off the context it is given, and asks for `alpha: true` on any it makes itself.
+const glCanvas = !GPU && OPAQUE_CANVAS ? document.createElement('canvas') : null;
+const glContext = glCanvas?.getContext('webgl2', {
+  alpha: false, depth: true, stencil: true, antialias: budget.msaa,
+  premultipliedAlpha: true, preserveDrawingBuffer: Boolean(shot), powerPreference: 'default',
+}) ?? null;
+const renderer = GPU ? new WebGPURenderer({ antialias: budget.msaa, stencil: true, alpha: !OPAQUE_CANVAS }) : new THREE.WebGLRenderer({
+  ...(glContext ? { canvas: glCanvas, context: glContext } : {}),
   antialias: budget.msaa,
   // Three defaults the stencil buffer OFF since r163. The taxi's ghost outline stamps its mask
   // into it every frame (see geometry/ghostoutline.js); without the buffer the stencil test
@@ -416,7 +431,22 @@ const renderPath = createRenderPath(renderer, budget, {
   // Shot mode pins the CRT's flicker, so a still does not depend on when it was taken.
   still: Boolean(shot),
 });
-const { ao, bloom } = renderPath;
+const { bloom } = renderPath;
+// The ⚙️ panel's AO controls, whichever renderer draws it. Under WebGPU the WebGL prepass is off
+// (`budget.ao` was cleared above) and the occlusion is gpuFrame's, so the panel was handed a dead
+// pass and greyed its slider out on every WebGPU load. `hint` is what the panel says turns it on:
+// WebGPU's occlusion is also off under MSAA, which `?ao=on` alone cannot fix.
+const ao = !GPU ? { ...renderPath.ao, hint: '?ao=on' } : (() => {
+  const state = { enabled: Boolean(gpuFrame), depth: false, strength: GPU_AO_STRENGTH };
+  return {
+    state,
+    hint: budget.msaa ? '?msaa=off' : '?ao=on',
+    setStrength(value) {
+      state.strength = value;
+      gpuFrame?.setStrength(value);
+    },
+  };
+})();
 // One interface for the panel and `__taxi.crt`, whichever renderer draws the screen.
 const crt = gpuCrt ?? renderPath.crt;
 // The weather. `?storm` runs a storm across the afternoon and back on a loop (game/storm.js);

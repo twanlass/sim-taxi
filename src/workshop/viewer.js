@@ -20,6 +20,7 @@ import { bakeColor, propMaterial, unlitMaterial, setClassicPaint, setPaintLook, 
 import { markOccluder, unmarkOccluder } from '../game/ssao.js';
 import { markEmissive, unmarkEmissive } from '../game/bloom.js';
 import { renderBudget, decideLooks, createRenderPath } from '../game/renderpath.js';
+import { getAmbientOcclusion } from '../util/shot.js';
 import { createRain } from '../game/rain.js';
 import { setCityLights } from '../game/citylights.js';
 import { setRunningLights } from '../sim/traffic.js';
@@ -66,8 +67,11 @@ const state = {
   wire: params.get('wire') === '1',
   // `lit` and `aoc`, not `ao`: `?ao=off` is already the game's own flag, read by the render path.
   lit: params.get('lit') !== '0',
-  aoc: params.get('aoc') !== '0',
+  // Follows `?ao` unless pinned: AO is off by default (util/shot.js), and a ticked box over a pass
+  // that was never compiled in would do nothing.
+  aoc: params.has('aoc') ? params.get('aoc') !== '0' : getAmbientOcclusion(),
 };
+const AOC_DEFAULT = getAmbientOcclusion();
 
 const stage = document.getElementById('stage');
 const els = {
@@ -705,7 +709,7 @@ function syncUrl() {
   if (state.spin) q.set('spin', '1'); else q.delete('spin');
   if (state.wire) q.set('wire', '1'); else q.delete('wire');
   if (state.lit) q.delete('lit'); else q.set('lit', '0');
-  if (state.aoc) q.delete('aoc'); else q.set('aoc', '0');
+  if (state.aoc === AOC_DEFAULT) q.delete('aoc'); else q.set('aoc', state.aoc ? '1' : '0');
   if (state.inset) q.delete('inset'); else q.set('inset', '0');
   window.history.replaceState(null, '', `${window.location.pathname}?${q}`);
 }
@@ -747,6 +751,14 @@ on(els.lit, 'change', () => {
   syncUrl();
 });
 on(els.aoc, 'change', () => {
+  // The pass is baked into every material at build time, so turning it on from `?ao` off is a reload.
+  if (els.aoc.checked && !renderPath.ao.state.enabled) {
+    const q = new URLSearchParams(window.location.search);
+    q.set('ao', 'on');
+    q.delete('aoc');
+    window.location.search = q.toString();
+    return;
+  }
   state.aoc = els.aoc.checked;
   applyAo();
   syncUrl();
