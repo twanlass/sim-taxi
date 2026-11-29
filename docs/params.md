@@ -163,6 +163,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?racecount=classic` | The race's three, two, one at 40px a third of the way down the screen, rather than 80px just above the middle | | [gameplay.md](gameplay.md#the-street-race) |
 | `?racecut=classic` | The race's winner brakes to a stop at the line for a second before the cut to the loser, rather than the screen cutting to black the moment it crosses | | [gameplay.md](gameplay.md#the-street-race) |
 | `?rocketstart=classic` | No rocket start: Loco pressed on the race count's "2" and held to the green is an ordinary start, with no drift-kick launch | | [gameplay.md](gameplay.md#the-street-race) |
+| `?raceask=classic` | The racer's "Wanna race?" takes no Yep / Nope bubbles and the world does not freeze: a second tap on the racer or its card takes it on, a tap anywhere else turns it down | | [gameplay.md](gameplay.md#the-street-race) |
 | `?racefishtail=classic` | No fishtail: Loco held from the race count's "3" (or from before it) to the green is an ordinary start | | [gameplay.md](gameplay.md#the-street-race) |
 | `?raceburnout=classic` | No burnout on the line: Loco held through the race count lights the tailpipe plume only, with no tyre smoke, rubber, squeal or body shake | | [gameplay.md](gameplay.md#the-street-race) |
 | `?raceflag=classic` | The race's chequered flag flies over the turnaround as well as the finish line, rather than the turnaround being the ring alone | | [gameplay.md](gameplay.md#the-street-race) |

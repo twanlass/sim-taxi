@@ -107,6 +107,8 @@ function readArcTop(vh) {
 const GROW_RATE = 14;
 // Between two docked cards stacked in the slot.
 const DOCK_GAP = 8;
+// Between a card and the reply bubbles under it (`show`'s `replies`).
+const REPLY_GAP = 8;
 // The tag: a disc this wide, with the pointer hanging off it.
 const TAG = 24;
 // How far a finger may smear and still be a tap on an edge tag, in px — the fare arrows' TAP_SLOP,
@@ -388,6 +390,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
           <div class="speech-text"></div>
           <div class="speech-media" hidden></div>
         </div>
+        <div class="speech-replies" hidden></div>
         ${POINTER_SVG}
       </div>
     </div>${tagged ? `
@@ -399,6 +402,10 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   const textEl = root.querySelector('.speech-text');
   const pointer = root.querySelector('.speech-pointer');
   const mediaEl = root.querySelector('.speech-media');
+  const repliesEl = root.querySelector('.speech-replies');
+  // The reply bubbles' height plus the gap over them, or 0 with none up: a docked card stands this
+  // much higher, so the replies take the room between it and the fuel arc rather than covering it.
+  let repliesH = 0;
   if (look === 'card') card.style.background = CARD_FILL;
   const tagPin = root.querySelector('.speech-tag-pin');
   const tagBody = root.querySelector('.speech-tag-body');
@@ -466,7 +473,8 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   };
   const measure = () => {
     size = { w: card.offsetWidth, h: card.offsetHeight };
-    slot.h = size.h;
+    repliesH = repliesEl.hidden ? 0 : repliesEl.offsetHeight + REPLY_GAP;
+    slot.h = size.h + repliesH;
     const vh = viewport ? viewport.height() : window.innerHeight;
     if (docked) floor = dockFloor ? dockFloor(vh, safe) : readArcTop(vh);
   };
@@ -549,7 +557,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
       }
       // The finished card's left edge and the card's height as it stands, so the box grows to the
       // right from where the line starts and ends centred, its bottom edge never moving.
-      const p = placeDocked(size.w, drawnH || live.h, w, floor, safe, offset);
+      const p = placeDocked(size.w, (drawnH || live.h) + repliesH, w, floor, safe, offset);
       el.style.transform = `translate(${p.left.toFixed(1)}px, ${p.top.toFixed(1)}px)`;
       placeTag(target(), w, h);
       return;
@@ -575,6 +583,34 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   function leaveDock() {
     const i = dockStack.indexOf(slot);
     if (i !== -1) dockStack.splice(i, 1);
+  }
+
+  /**
+   * One reply bubble. A button, with its label in a `pointer-events: none` span and the touch
+   * cancelled, for the reasons the Loco pill gives (CLAUDE.md, on iOS selection): a thumb on it must
+   * not pick out the word. Pressed look as a class, answered on the release, and only while the
+   * bubbles are showing — under a line still typing they are laid out but not there yet.
+   */
+  function replyBubble({ label, onTap, kind = '' }) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `speech-reply${kind ? ` is-${kind}` : ''}`;
+    const span = document.createElement('span');
+    span.textContent = label;
+    button.append(span);
+    const held = (on) => button.classList.toggle('is-held', on);
+    button.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    button.addEventListener('pointerdown', (e) => { e.preventDefault(); held(true); });
+    button.addEventListener('pointerleave', () => held(false));
+    button.addEventListener('pointercancel', () => held(false));
+    button.addEventListener('pointerup', (e) => {
+      held(false);
+      // Kept from the layer's own listener (the racer's card tap, main.js).
+      e.stopPropagation();
+      if (!open || isTyping()) return;
+      onTap();
+    });
+    return button;
   }
 
   function hide() {
@@ -604,8 +640,11 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
      * @param tag     false for a tip about a HUD control (the boost hint over the Loco pedal): the
      *                tag's dots say someone *in the city* is talking, and a button is not a talker
      *                (Tyler, 2026-10-24). The card still docks in its slot; only the tag goes.
+     * @param replies [{ label, onTap }] — answers as chat bubbles of their own under the card (the
+     *                racer's "Yep" / "Nope", main.js). They take the room under the card and wait,
+     *                unseen and untappable, for the line to finish typing, then pop in.
      */
-    show(title, line, at, media = null, { tag = true } = {}) {
+    show(title, line, at, media = null, { tag = true, replies = null } = {}) {
       if (closing) { clearTimeout(closing); closing = null; }
       root.classList.remove('tag-only', 'tag-quest');
       root.classList.toggle('no-tag', !tag);
@@ -613,6 +652,8 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
       mediaEl.replaceChildren(...(media ? [media] : []));
       mediaEl.hidden = !media;
       card.classList.toggle('has-media', Boolean(media));
+      repliesEl.replaceChildren(...(replies ?? []).map(replyBubble));
+      repliesEl.hidden = !replies?.length;
       setLine(line);
       target = at;
       // A docked card always types itself out (Tyler, 2026-10-20), even one that is not answered:
@@ -635,7 +676,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
       if (docked) {
         drawnH = live.h;
         card.style.height = `${drawnH}px`;
-        slot.h = size.h;
+        slot.h = size.h + repliesH;
         if (!dockStack.includes(slot)) dockStack.push(slot);
       }
       place();

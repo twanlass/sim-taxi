@@ -2638,9 +2638,27 @@ const raceTalk = race && raceTalkRoot ? createSpeech(raceTalkRoot, {
 // to hand over, the edge tag still asks from where it is.
 raceTalkRoot?.addEventListener('pointerup', (e) => {
   if (!e.target.closest('.speech-tag-pin, .speech-card')) return;
+  // Once it has asked, the answer is the "Yep" or the "Nope" and nothing else (`raceAsking`).
+  if (raceAsking()) return;
   if (race?.state.phase === 'ready') race.ready();
   else acceptRace();
 });
+// "Wanna race?" is answered with two reply bubbles under the card, "Yep" and "Nope" (Tyler: "that
+// becomes the only thing that you can tap to either dismiss the race or start the race"): the card,
+// the racer and the map stop answering taps while they are up. `?raceask=classic` keeps the old
+// answer — a second tap on the racer or its card takes it on, a tap anywhere else turns it down.
+const raceAskClassic = new URLSearchParams(window.location.search).get('raceask') === 'classic';
+/** Is the racer's question up, waiting on "Yep" or "Nope"? */
+const raceAsking = () => !raceAskClassic && Boolean(race?.offering() && race.state.asked);
+// And the world freezes while it waits, the way it does under the bank robber's line (Tyler: "this
+// could work like the bank robber vignette. We could just freeze frame and have you tap the
+// bubbles"): the taxi can be driving when the racer is tapped — an empty cab still has a rider to go
+// and get — and running on it would carry on into whatever is ahead, with every rider's clock
+// running down, for as long as the player takes to read two words. See the freeze in `tick`.
+const raceAskReplies = [
+  { label: 'Yep', kind: 'yes', onTap: () => acceptRace() },
+  { label: 'Nope', onTap: () => race?.decline() },
+];
 const raceTalkAt = () => {
   const at = race?.rivalAt();
   // Just over the roof: it used to clear the flag the racer flew there, which put it 3.6 up.
@@ -2686,7 +2704,8 @@ function onRaceEvent(type, detail) {
   } else if (type === 'asked') {
     haptic('snap');
     raceTalkRoot?.classList.remove('is-ellipsis');
-    raceTalk?.show('Street racer', 'Wanna {race}?', raceTalkAt);
+    raceTalk?.show('Street racer', 'Wanna {race}?', raceTalkAt, null,
+      { replies: raceAskClassic ? null : raceAskReplies });
   } else if (type === 'unavailable') {
     // Out of reach, a rider aboard, or something owning the run: gone until that changes.
     raceTalk?.hide();
@@ -3790,6 +3809,8 @@ createPicker(
     // card, which answers on its own pointerup) turns it down — "Next time, then." — and then does
     // whatever it would have done.
     // `?racetap=classic`: the start waits on a tap on the racer's "Ready?" — on its card, or the car.
+    // Nor while it waits on "Yep" or "Nope": those bubbles are the only answer (`raceAsking`).
+    if (raceAsking()) return;
     if (kind === 'racer' && race?.ready()) return;
     if (race?.locked()) return;
     if (kind !== 'racer') race?.decline();
@@ -7524,6 +7545,14 @@ function tick() {
     // pins were on the frame the world stopped (`fadePoints` in game/bankjob.js). Left as they are
     // for the robber's line after it, which is about the same cab.
     if (ltrain && !classicRobberyCam) ltrain.setFadePoints(bankJob.fadePoints());
+    renderFrame();
+    return;
+  }
+  // The racer's "Wanna race?", waiting on its "Yep" or "Nope" (`raceAsking`): the robber's freeze
+  // again, with only the card ticking so its line types out and its bubbles pop in.
+  if (raceAsking()) {
+    raceTalk.update(dt);
+    sfx?.still();
     renderFrame();
     return;
   }
