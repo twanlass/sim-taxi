@@ -329,10 +329,10 @@ thing you see is the face the player sees. There is no separate game view: the
 game-zoom inset below is the game's own `createCityCamera`, and checking anything small there
 is what it is for. The hour slider drives `game/daylight.js`, and
 the turntable spins the orbit. **Wireframe** draws the model's own materials as wires (the bench
-floor stays solid), for counting triangles and finding a stray face. **Lighting** and **AO** are on by default; unchecking
+floor stays solid), for counting triangles and finding a stray face. **Lighting** is on by default and **AO** follows `?ao` (off by default; ticking it without `?ao=on` reloads with it); unchecking
 Lighting zeroes the sun (shading and shadows go) and lifts the fill so the model reads flat rather than
 black, and unchecking AO sets the pass's strength to 0 rather than dropping it, because the rim line
-reads the same depth prepass. They are `?lit=0` and `?aoc=0` (not `ao`: `?ao=off` is the game's own flag).
+reads the same depth prepass. They are `?lit=0` and `?aoc=0`/`=1` (not `ao`: `?ao` is the game's own flag).
 
 **The game-zoom inset**, top right, is always on unless you minimize it with the – in its corner, which shows only while the pointer is over the window (the box takes no pointer events, so `:hover` can't see it: `viewer.js` sets `.hover` from the pointer's position; the + on the tab it leaves is always shown and brings it back): the game camera again, at
 the density the game plays at (7.7 px a unit, which is `PLAY_ZOOM` in an ~800 px-tall window), so

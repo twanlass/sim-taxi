@@ -1541,8 +1541,8 @@ live, with Grog's Subtle / Classic / Heavy presets.
 ## Ambient occlusion — `game/ssao.js`
 
 A soft darkening where geometry meets geometry: building bases on the pavement, kerbs against the
-road, the crease under a tower's setback, tyres on the tarmac. On by default; `?ao=off` turns it
-off, and the ⚙️ panel has the strength live.
+road, the crease under a tower's setback, tyres on the tarmac. **Off by default** since 2026-11-28
+(against the phone's frame rate); `?ao=on` turns it on, and the ⚙️ panel has the strength live.
 
 **It is not a sampled hemisphere and not a port of three's `SSAOPass`.** Two properties of this
 project make a much cheaper estimator the right one:

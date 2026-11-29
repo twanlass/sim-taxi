@@ -189,7 +189,7 @@ import {
 import { streetAt, routeDrives, STREET_TAP_MAX_DETOUR } from './game/streettap.js';
 import { createPathDrag } from './game/pathdrag.js';
 import { getActiveShot, getSeed, getRunSeed, getCarCount, getDifficultyPin, getDifficultyMode,
-  getSafeMode, safeModeSource, getPixelRatioCap, getAmbientOcclusion,
+  getSafeMode, safeModeSource, getPixelRatioCap,
   getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSquallRampClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
 import { createParcelSystem, TAP_MAX_DETOUR } from './game/parcels.js';
 import { createRobbery } from './game/robbery.js';
@@ -324,10 +324,6 @@ const budget = {
   ...renderBudget(),
   // The CRT screen (game/crt.js) — the game's alone, so not in the shared `renderBudget`.
   crt: getCrt(),
-  // AO off by default in the game, as an experiment against the phone's frame rate (Tyler,
-  // 2026-11-28). `?ao=on` brings it back. Shot mode keeps it so stills don't change under this, and
-  // the workshop and the lab read the shared default and keep it too.
-  ao: getAmbientOcclusion(Boolean(shot) && !getSafeMode()),
 };
 // The canvas is opaque unless `?opaque=classic`. Both renderers otherwise ask for a see-through
 // drawing buffer (three's WebGPU backend defaults `alpha: true`; WebGLRenderer hardcodes
