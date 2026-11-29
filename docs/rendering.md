@@ -1903,6 +1903,12 @@ change to the physics:
   position, because the material is flat-shaded anyway) to find up-facing surfaces. The asphalt
   (y below 0.08) darkens to 58%. Pavement gets about 60% of that and grass half again. A
   two-octave noise field lays puddles on the road only.
+- **Wet grass.** The parks' tufts are cards on end, so the ground patch's up-facing test would leave
+  them dry, and under a squall they stayed the palest thing under the cell (Tyler, 2026-11-29: "grass
+  looks too light in squall", the same on both renderers). `rain.wetFoliage` gives them the albedo
+  half alone: wet the moment the cell's rain is on them (`cellRain`) or wherever the trail is, a
+  touch more saturated, and down to 62% at full wet. No reflection and no glint — a blade is not a
+  mirror.
 - **The reflection.** The whole scene is drawn a second time at half resolution through the main
   camera mirrored about y = 0. Under an orthographic camera this is exact, with no reflector plane
   and no oblique clip: the ground reads the mirror back at its own `gl_FragCoord`. A mirror flips
