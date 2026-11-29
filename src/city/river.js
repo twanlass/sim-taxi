@@ -4,7 +4,7 @@ import { bakeColor, propMaterial } from '../util/geo.js';
 import { PALETTE, color, jitterColor } from '../palette.js';
 import {
   GRID_I, GRID_J, lineX, lineZ, halfRoadZ, riverBanks, riverRow, segmentKey,
-  harborBasin, coastEast, coastWest, coastNorth, isArterialZ, LTRAIN_NS, BIG_CITY,
+  harborBasin, coastEast, coastWest, coastNorth, isArterialZ, LTRAIN_NS, BIG_CITY, SIDEWALK_EXTRA,
 } from './grid.js';
 import {
   harborPiers, coastZ, seaInset, seaStartX, coastArcStart, southShore, shoreZ, seaRimSouth, southKerbZ,
@@ -66,7 +66,9 @@ const WALL_FOOT = 0.6;
 // 1.4 rather than the 1.0 a park's frontage gets (`PARK_WALK` in ground.js): this one has to hold
 // a fare marker's pin, which `cornerFor` stakes 0.5 past the kerb, and it has a railing standing on
 // its far edge.
-export const EMBANK_WALK = 1.4;
+// Plus the wider pavement (`SIDEWALK_EXTRA`, grid.js): the row grew by twice that with every other
+// block row, and it goes into the walks rather than the water, so the channel stays 15 across.
+export const EMBANK_WALK = 1.4 + SIDEWALK_EXTRA;
 
 // --- Railings ---------------------------------------------------------------
 //

@@ -19,7 +19,8 @@ import { makeRng } from '../src/util/rng.js';
 import { setCityNetwork, cityNetwork } from '../src/city/roadnet.js';
 import { createTraffic, placeCar, SPEED, MIN_GAP, laysPassRubber } from '../src/sim/traffic.js';
 import { createCollisions, TAXI_HP, penetration } from '../src/sim/collisions.js';
-import { DIR, dirSign, PITCH, HALF_ROAD, LANE, ROAD_W } from '../src/city/grid.js';
+import { DIR, dirSign, BLOCK, HALF_ROAD, LANE, ROAD_W } from '../src/city/grid.js';
+import { LAB_PITCH as PITCH } from '../src/lab/labroad.js';
 import { labNetwork, labRoadLength, labNodeX, labTreeBlocks, LAB_BLOCKS } from '../src/lab/labroad.js';
 
 const results = [];
@@ -59,8 +60,9 @@ const hands = new Set(exits.map((id) => net.turnById.get(id).hand));
 check('every junction movement is straight on',
   hands.size === 1 && hands.has('straight'), [...hands].join(', '));
 
+// A block of lane between junctions, as the city had before its pavement widened (`LAB_PITCH`).
 check('junction geometry matches the city',
-  Math.abs(east.length - (PITCH - ROAD_W)) < 1e-9
+  Math.abs(east.length - BLOCK) < 1e-9
   && Math.abs(net.turnById.get(east.exits[0]).length - ROAD_W) < 1e-9,
   `${east.length}-unit lanes, ${net.turnById.get(east.exits[0]).length}-unit junctions`);
 

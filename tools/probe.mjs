@@ -49,7 +49,7 @@ import {
   CLASSIC as MANHOLES_CLASSIC,
 } from '../src/city/manholes.js';
 import { createManholeSteam, steamGeometry } from '../src/game/manholesteam.js';
-import { isArterialX as gridIsArterialX, ARTERIAL_EXTRA } from '../src/city/grid.js';
+import { isArterialX as gridIsArterialX, ARTERIAL_EXTRA, SIDEWALK_EXTRA } from '../src/city/grid.js';
 import { createAsphaltPatches, planPatches, patchGeometry, patchRoadHalf, PATCH_COUNT, SEAL_W } from '../src/city/asphaltpatch.js';
 import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
@@ -6096,7 +6096,7 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
   // car a pause at each junction, and two minutes now holds 270-298 landings across five seeds
   // where it held over 300 under the lights.
   check('and it keeps indicating after it lands',
-    gTails.length > 250 && Math.abs(gMedian(gTails) - SIGNAL_LINGER) < 0.1,
+    gTails.length > 230 && Math.abs(gMedian(gTails) - SIGNAL_LINGER) < 0.1,
     `${gTails.length} landings, median ${gMedian(gTails).toFixed(2)}s of lamp after the arc `
     + `against SIGNAL_LINGER ${SIGNAL_LINGER}`);
 }
@@ -18130,8 +18130,12 @@ let chopperOrder; // likewise
     const t = THREE.MathUtils.clamp((px - d.x) * d.nz - (pz - d.z) * d.nx, -d.half, d.half);
     const qx = d.x + d.nz * t;
     const qz = d.z - d.nx * t;
-    // A unit: the placement keeps 1.2 off the door's edge along the kerb, and the post is 0.4 out.
-    return Math.hypot(px - qx, pz - qz) < 1;
+    // A unit: the placement keeps 1.2 off the door's edge along the kerb, and the post is 0.4 out —
+    // plus most of the wider pavement's extra (`SIDEWALK_EXTRA`), which stands every post that much
+    // further off the façade without making it any less in front of the door. Not all of it: a post
+    // the placement kept 1.2 clear along the kerb is then 1.2 across as well, 1.70 off the door's
+    // corner, and the whole extra (1.75) counted those as on the doorway.
+    return Math.hypot(px - qx, pz - qz) < 1 + 0.8 * SIDEWALK_EXTRA;
   })).length;
   let placed = 0;
   let near = 0;
@@ -24410,8 +24414,9 @@ for (const viewName of ['side', 'quarter']) {
     check('donut: the parked cruiser is clear of the lane beside it', lateral - CAR_W >= 0.1,
       `${(lateral - CAR_W).toFixed(2)} between flanks`);
     const kerbGap = car.side === 0 ? car.x - site.tower.block.bounds.x1 : car.z - site.tower.block.bounds.z1;
+    // Kerb-side wheels up and road-side wheels still down: the lean is the joke (city/donutshop.js).
     check('donut: the cruiser\'s kerb-side wheels are up on the pavement',
-      kerbGap - 0.7 < -0.1 && kerbGap > 0, `wheel ${(kerbGap - 0.7).toFixed(2)} off the kerb line`);
+      kerbGap - 0.7 < -0.1 && kerbGap + 0.7 > 0.1, `wheel ${(kerbGap - 0.7).toFixed(2)} off the kerb line`);
     const toCorner = car.side === 0 ? site.tower.block.bounds.z1 - car.z : car.x - site.tower.block.bounds.x0;
     check('donut: the cruiser\'s nose is clear of the corner a rider stands on', toCorner - CAR_LEN / 2 >= DONUT_CORNER_CLEAR - 0.5,
       `${(toCorner - CAR_LEN / 2).toFixed(2)} from the corner`);

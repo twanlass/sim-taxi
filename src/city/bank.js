@@ -248,7 +248,7 @@ export function chooseBankLot(rng, lots, buildableOf, exclude = null) {
     // A car wash's lots are still in the running (`ghost` in buildings.js): drawn among exactly as
     // they were before it existed, so the draw lands where it always did, then moved if it lands there.
     && (entry.block.type === 'built' || entry.ghost)
-    && bankSite(buildableOf(entry.lot), entry.lot, entry.block.bounds) !== null);
+    && bankSite(buildableOf(entry.lot), entry.lot, (entry.block.lotBounds ?? entry.block.bounds)) !== null);
   return options.length ? rng.pick(options) : null;
 }
 

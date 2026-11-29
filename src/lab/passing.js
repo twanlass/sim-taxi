@@ -46,11 +46,11 @@ import { setAmbientOcclusion } from '../util/geo.js';
 import {
   TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK,
 } from '../geometry/taxi.js';
-import { DIR, dirSign, dirYaw, HALF_ROAD, PITCH } from '../city/grid.js';
+import { DIR, dirSign, dirYaw, HALF_ROAD } from '../city/grid.js';
 import { PALETTE } from '../palette.js';
 import { getAmbientOcclusion, getMsaa, getPixelRatioCap, getShadowMapSize } from '../util/shot.js';
 import {
-  labNetwork, createLabGround, labTreeBlocks, labRoadLength, labNodeX, LAB_BLOCKS,
+  labNetwork, createLabGround, labTreeBlocks, labRoadLength, labNodeX, LAB_BLOCKS, LAB_PITCH,
 } from './labroad.js';
 
 // --- Knobs ------------------------------------------------------------------
@@ -229,7 +229,7 @@ function park(car) {
 function placeAtX(car, d, x) {
   // Which block of road x falls in, clamped so the ends of the road are still legal positions.
   const block = THREE.MathUtils.clamp(
-    Math.floor((x - labNodeX(0)) / PITCH), 0, LAB_BLOCKS - 1,
+    Math.floor((x - labNodeX(0)) / LAB_PITCH), 0, LAB_BLOCKS - 1,
   );
   const from = labNodeX(block) + HALF_ROAD;              // where this block's lanes begin
   const to = labNodeX(block + 1) - HALF_ROAD;            // and end
