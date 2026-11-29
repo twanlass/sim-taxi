@@ -67,7 +67,24 @@ export const ROAD_W = STREET_WIDTHS[STREETS_KEY];  // full road width (two lanes
 // on), the L train's spans, the follow-gap staging — along with the pond, the helipad's height and
 // the bank's sightline band, all sized off the block. Holding the block keeps every one of those.
 export const BLOCK = 12;             // buildable footprint between two ordinary streets
-export const PITCH = BLOCK + ROAD_W; // distance between road centrelines: 20 at classic
+// The pavement round every block is wider than it was (Tyler, 2026-11-29: "a little more sidewalk
+// size ... to allow things like this cop that's kind of in the road near the donuts, or to place
+// like a hot dog stand on the sidewalks"). A building used to stand `INSET` = 0.85 off its kerb,
+// which is narrower than a car is wide, so anything parked on the pavement had its flank in the
+// lane. `SIDEWALK_EXTRA` is added to that on each street side, **outside** the 12-unit block, so
+// the lots and every tower on them keep their size and the pitch grows instead — the same call
+// #559 made for the streets and for the same reasons. The kerb-to-kerb platform (`blockBounds`) is
+// therefore `BLOCK + 2 * SIDEWALK_EXTRA` across; the lots are carved from it inset by the extra
+// (`lotBounds` in city/layout.js).
+//
+// Why the pavement and not the street: `LANE` is a quarter of `ROAD_W`, so the kerb side of a
+// lane only gains a quarter of whatever the street does — a 9 → 9.5 street moves the lane's flank
+// 0.125 off the kerb, which is no room for anything. `?sidewalks=classic` keeps the 0.85 walk.
+const SIDEWALKS = typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('sidewalks')
+  : globalThis.process?.env?.SIDEWALKS;
+export const SIDEWALK_EXTRA = SIDEWALKS === 'classic' ? 0 : 0.75;
+export const PITCH = BLOCK + ROAD_W + 2 * SIDEWALK_EXTRA; // road centreline to centreline: 22.5
 export const LANE = ROAD_W / 4;      // lane centre offset from the road centreline (2 at classic)
 export const HALF_ROAD = ROAD_W / 2;
 export const SPAN_X = GRID_I * PITCH;
@@ -203,6 +220,21 @@ export function junctionReach(d, i, j) {
     : !(isSegmentClosed(i, j, DIR.PX) && isSegmentClosed(i, j, DIR.NX));
   if (crossOpen) return alongX ? halfRoadZ(i) : halfRoadX(j);
   return alongX ? halfRoadX(j) : halfRoadZ(i);
+}
+
+/**
+ * Block (bi, bj)'s bounds as they would stand without the wider pavement (`SIDEWALK_EXTRA`) — for
+ * the handful of draws in the layout that hash a *position* (which park district, which graveyard
+ * pair). Hashed off the real bounds, every one of those moved with the pitch and the whole city
+ * reshuffled: the same seed built a different city, which is a change to every seed rather than
+ * a wider pavement. Each grid line moves by twice the extra for every line it is from the middle.
+ */
+export function blockBoundsUnpaved(bi, bj) {
+  const b = blockBounds(bi, bj);
+  const dx = 2 * SIDEWALK_EXTRA * (bi + 0.5 - GRID_I / 2);
+  const dz = 2 * SIDEWALK_EXTRA * (bj + 0.5 - GRID_J / 2);
+  return { x0: b.x0 - dx + SIDEWALK_EXTRA, x1: b.x1 - dx - SIDEWALK_EXTRA,
+    z0: b.z0 - dz + SIDEWALK_EXTRA, z1: b.z1 - dz - SIDEWALK_EXTRA, cx: b.cx - dx, cz: b.cz - dz };
 }
 
 /** Bounds of block (bi, bj), the buildable area between four roads. */

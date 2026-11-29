@@ -252,11 +252,11 @@ export function createLeaves(parent, rng, crowns, plots, squall) {
       }
       return { falling, lying, shed };
     },
-    /** Where each live leaf is, for the checks: `{ x, y, z, lying }`. */
+    /** Where each live leaf is, for the checks: `{ slot, x, y, z, lying }`. */
     positions: () => {
       const out = [];
       for (let slot = 0; slot < MAX_LEAVES; slot++) {
-        if (alive[slot]) out.push({ x: px[slot], y: py[slot], z: pz[slot], lying: alive[slot] === 2 });
+        if (alive[slot]) out.push({ slot, x: px[slot], y: py[slot], z: pz[slot], lying: alive[slot] === 2 });
       }
       return out;
     },

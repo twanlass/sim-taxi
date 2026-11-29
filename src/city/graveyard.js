@@ -211,7 +211,7 @@ export function planGraveyardPair({ taken, isWater, arterialZ, centrality, distr
   const pool = quiet.length ? quiet : pairs;
   const inner = pool.filter((p) => p.cells.every(([i, j]) => i > 0 && i < GRID_I - 1 && j > 0 && j < GRID_J - 1));
   const from = inner.length ? inner : pool;
-  const key = districts.reduce((sum, d, k) => sum + (k + 1) * (d.bounds.cx * 39.346 + d.bounds.cz * 11.135), 7.7);
+  const key = districts.reduce((sum, d, k) => sum + (k + 1) * ((d.hashAt ?? d.bounds).cx * 39.346 + (d.hashAt ?? d.bounds).cz * 11.135), 7.7);
   const frac = Math.abs(Math.sin(key) * 43758.5453) % 1;
   const pick = from[Math.min(from.length - 1, Math.floor(frac * from.length))];
 

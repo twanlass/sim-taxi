@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ALARM_DEPTH, ALARM_H, ALARM_W, bankFrontage } from '../city/bank.js';
 import { KERB_H } from '../city/ground.js';
+import { SIDEWALK_EXTRA } from '../city/grid.js';
 import { createPerson } from '../geometry/person.js';
 import { TAXI_SCALE, TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, taxiDoorPoint, taxiSideToward } from '../geometry/taxi.js';
 import { PALETTE } from '../palette.js';
@@ -150,8 +151,10 @@ const dist = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
  * far in from the kerb the walls start for the purpose of not running through them: the lot setback
  * (`INSET` in city/buildings.js, 0.85) less a body's half-width.
  */
-const ROUND_KERB = 0.3;
-const WALL_IN = 0.55;
+// Both grow with the wider pavement (`SIDEWALK_EXTRA`, city/grid.js): the walls stand that much
+// further back, and mid-pavement moves in by half of it.
+const ROUND_KERB = 0.3 + SIDEWALK_EXTRA / 2;
+const WALL_IN = 0.55 + SIDEWALK_EXTRA;
 /**
  * A running body's half-width, added all round a car's footprint, and the further room a corner of
  * that footprint is turned at, so the turn is never itself on the edge it is going round.

@@ -1308,6 +1308,8 @@ const shiftScores = {
 };
 const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, {
   rating: ratingOn,
+  // When the next rider turns up around a drop-off — BEAT_WEIGHTS in game/fares.js.
+  beatRng: makeRng(runSeed + 57),
   shift: shiftSeconds,
   target: today?.target ?? null,
   bankOpen: () => today === null || today.bank !== 'off',

@@ -98,11 +98,15 @@ export function createFogNode(fog) {
     if (EDGE_FOG) {
       const p = positionWorld.xz;
       const t = edge.w;
-      const q = abs(p).sub(vec2(FOG_HALF_X - FOG_RADIUS, FOG_HALF_Z - FOG_RADIUS));
-      const d = length(max(q, 0)).add(min(max(q.x, q.y), 0)).sub(FOG_RADIUS);
-      // The billows are read where the sightline meets y = 0 (edgefog.js, above FLOOR_Y).
+      // The billows are read where the sightline meets y = 0 (edgefog.js, above FLOOR_Y), and
+      // below the ground the distance to the kerb is measured there too (FOG_BURIED).
       const v = cameraWorldMatrix.mul(vec4(0, 0, 1, 0)).xyz;
       const g = p.sub(v.xz.mul(positionWorld.y.div(max(v.y, 0.05)))).toVar();
+      const kerb = (at) => {
+        const q = abs(at).sub(vec2(FOG_HALF_X - FOG_RADIUS, FOG_HALF_Z - FOG_RADIUS));
+        return length(max(q, 0)).add(min(max(q.x, q.y), 0)).sub(FOG_RADIUS);
+      };
+      const d = kerb(select(positionWorld.y.lessThan(0), g, p));
       const s = g.mul(0.022).add(vec2(0, FOG_WARP_SPEED * 0.022).mul(t));
       const wn = vec2(noise(s), noise(s.yx.add(4.7))).toVar();
       const w = g.add(wn.sub(0.5).mul(2 * FOG_WARP));
@@ -123,7 +127,7 @@ export function createFogNode(fog) {
       if (FOG_SHADE) {
         const l = noise(cp.add(sun.xy.mul(FOG_LIGHT_STEP)));
         const lit = mix(FOG_RIM_LIT, clamp(nc.sub(l).mul(FOG_LIGHT_GAIN * 2).mul(sun.z).add(0.5), 0, 1),
-          smoothstep(FOG_END, FOG_END + FOG_SHADE_IN, e));
+          smoothstep(FOG_END, FOG_END + FOG_SHADE_IN, kerb(g).sub(n.mul(FOG_BILLOW))));
         color = edge.xyz.mul(n.mul(FOG_BODY[1]).add(FOG_BODY[0]))
           .mul(mix(vec3(...FOG_SHADE_DARK), vec3(...FOG_SHADE_LIT), lit))
           .mul(mix(vec3(...FOG_REGION_COOL), vec3(...FOG_REGION_WARM), smoothstep(0.25, 0.75, wn.x)));

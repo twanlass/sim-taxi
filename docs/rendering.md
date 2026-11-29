@@ -2628,8 +2628,14 @@ there under the fog, and what `?city=big` shows, since the fog is island-only.
   side by side each showed the pattern at their own spot, and the seam between them drew whatever
   was buried: the river mouth stayed in the clouds as a pale rectangle of channel, walls and
   railings, fully fogged and still visible (Tyler, 2026-11-27). Ground at y = 0 reads what it
-  always did and the floor a translation of it; the distance and the height slope still use the
-  true position, so the bank's shape is unchanged.
+  always did and the floor a translation of it. **Below the ground the distance to the kerb is
+  read there too, and the weather's fade-in is read there for everything** (`FOG_BURIED`): left on
+  the fragment's own x and z, the channel (2 down) and the floor (6 down) measured themselves 2.2
+  and 6.5 units further out than the ground beside them on screen, so they fogged harder and wore
+  the full lit-and-shaded weather where the bank next to them still wore the plain rim — a white
+  band down the west mouth into the clouds, and a hard pale edge along the end of the road where the
+  floor shows past the asphalt's skirt (Tyler, 2026-11-29). Above the ground the amount keeps the
+  true position and the height slope, so the outermost roofs still stand out of the bank.
 - **Mixed in linear light, with an unshaded rim.** Tyler, 2026-11-25: an "awkward seam between
   the end of the pavement road and the clouds" — the south coast read as the road casting a blurred
   shadow onto the bank. Two causes, both fixed. The bank's own mix ran on display values, so the
@@ -3817,8 +3823,10 @@ winding* on every triangle of both pieces, the roadworks-ramp rule.
 
 **The surface is the river's** (`patchPondWater`, `city/riverwater.js`): the same per-pixel
 ripples, glint, caustics and absorption, over a bed that shelves radially off the lobed outline, and
-the river's Fresnel lip running round the whole shore. Two things are the pond's own. The lip is
+the river's Fresnel lip running round the whole shore. Three things are the pond's own. The lip is
 narrower (0.3 rather than 0.55), because at the river's width it was a third of the pond's radius.
+It is also dimmer (0.18 of sky at the waterline rather than 0.55, its sheen 0.02 rather than 0.06):
+at the river's strength it drew a pale blue outline brighter than the lawn and the shore round it.
 And the open-water sky reflection is cut to 45%, because at full strength it lifted the middle of the
 pond from luma 80 to 98, over the lawn round it, and the pond stopped reading as a hole in the green.
 That puts the water in a mesh of its own (`pondWaterMesh`) outside the props merge. `?water=classic`
