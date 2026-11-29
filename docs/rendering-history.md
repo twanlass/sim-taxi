@@ -16,7 +16,8 @@ with one or two smaller detail-0 lobes pushed into it, all lit with smooth ellip
 dressed in leaf cards. Lit that softly, two or three overlapping balls read as one ball, and the
 cards only showed at its edge: Tyler described it as "a sphere with alphad meshes tucked in". It had
 no shade of its own inside the crown and no gaps to see into, and the trunk ended where the ball
-began. `?trees=classic` brings it back; the clumped crown that replaced it is in
+began, and every tree in the city was that one broadleaf. `?trees=classic` brings it back; the mix of
+species on clumped crowns that replaced it is in
 [city.md](city.md#the-tree--treeparts-in-citypropsjs).
 
 ## Wall detail — `city/facade.js`

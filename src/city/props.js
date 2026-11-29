@@ -79,15 +79,15 @@ export function clearPlantedCrowns() {
 
 export function treeParts(x, z, rng, options = {}) {
   if (treeStyle === 'classic') return classicTree(x, z, rng, options, true).parts;
-  return (STYLES[treeStyle] ?? STYLES.clumped)(treeKit(x, z, rng, options));
+  return (STYLES[treeStyle] ?? STYLES.species)(treeKit(x, z, rng, options));
 }
 
 // `?trees=<style>`: `classic` is the crown as two or three big lobes, and the rest are listed in
 // `STYLES` below. A switch on the module for the season's reason — five generators plant this tree
 // and the style is one fact about the whole city. Set it before the city is built.
-let treeStyle = 'clumped';
+let treeStyle = 'species';
 export function setTreeStyle({ classic = false, style = null } = {}) {
-  treeStyle = classic ? 'classic' : (style && TREE_STYLES.includes(style) ? style : 'clumped');
+  treeStyle = classic ? 'classic' : (style && TREE_STYLES.includes(style) ? style : 'species');
 }
 
 /**
@@ -263,7 +263,9 @@ function addCore(kit, crown, { frac = 0.74, shade = CORE_SHADE, record = true } 
   const tint = kit.canopy.clone().multiplyScalar(shade);
   // softCrown assumes the default lobe scale; close enough for a lobe nobody sees the edge of.
   kit.parts.push(softCrown(bakeColor(core, tint), crown.x, y, crown.z));
-  if (record) kit.record({ x: crown.x, y, z: crown.z, r, color: tint, tx: x, tz: z, fuzz: false });
+  // Recorded at its longest semi-axis, so a stretched core (a birch's column) is still wholly
+  // inside the radius anything reading the crowns takes it to have.
+  if (record) kit.record({ x: crown.x, y, z: crown.z, r: r * Math.max(...e), color: tint, tx: x, tz: z, fuzz: false });
 }
 
 /** Clump centres on a golden-angle spiral over the crown's envelope, from `top` down to `bottom`. */

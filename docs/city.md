@@ -1426,7 +1426,15 @@ spread evenly, because an even scatter reads as a texture laid over the park.
 
 ### The tree — `treeParts` in `city/props.js`
 
-Every tree in the city is one generator (`treeParts`), and its crown is **clumped**: five to nine
+Every tree in the city is one generator (`treeParts`), and a park is a **mix of species**, picked
+off each trunk's position (`speciesTree`, so the mix spends no draw): about a third **oak** (broad,
+lumpy, eleven clumps on a heavy trunk), a quarter **maple** (the round clumped crown, denser), a
+fifth **conifer** (four stacked cones, evergreen through the fall, no leaf cards — a cone's facets
+are its needles) and a fifth **birch** (a slim pale trunk under a narrow column of small clumps that
+goes gold). A park of one round crown repeated reads as one tree; at play zoom it is the outline
+that tells trees apart, not their surface.
+
+The broadleaves are **clumped**: five to nine (an oak eleven)
 small lobes on a golden-angle spiral over a crown-sized envelope, top to just under the equator,
 around a dark **core** (the canopy colour at 0.55) that fills the gaps between them, so looking
 into the tree shows its inside rather than the lawn behind it. Three things make the clumps read as
