@@ -89,6 +89,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?rimtune=width:6,strength:1.5,…` | The paint's rim-light numbers (`RIM_TUNING` in util/geo.js), applied after the look and `?rim`; the model workshop sets it on Play so the game opens on its sliders | | [workshop.md](workshop.md) |
 | `?flip=<0..1>` / `=off` | The paint's flip colour, a deeper shade of itself at grazing angles (default: 0.7 on `rim`, 1 on `real`, off elsewhere) | | [rendering.md](rendering.md#car-paint--the-layered-finish) |
 | `?carbody=smooth` | Experimental: cars with rounded body edges and soft normals instead of flat boxes | | [rendering.md](rendering.md#car-paint--the-layered-finish) |
+| `?barge=classic` | Every barge a trash barge with gulls, as before the cargo barge (default: barges alternate trash and cargo, the cargo barge carrying the flatbed's crates on a slate hull with no gulls) | | [river.md](river.md#boats) |
 | `?vehiclepaint=classic` | The plane, helicopters, boats, container ships and L train back on the plain flat material instead of the cars' paint | | [rendering.md](rendering.md#every-other-vehicle) |
 | `?classics=classic` / `=0.3` | No convertibles or camper vans / that chance per car, capped at 0.5 (default 1 in 40) | #495 | [traffic.md](traffic.md) |
 | `?damage=classic` | The taxi's damage ladder before the first-hit flash, grime and steam | #456 | [gameplay.md](gameplay.md) |

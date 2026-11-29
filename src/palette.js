@@ -1362,6 +1362,14 @@ export const PALETTE = {
   // Rust bleeding from the window frames, and the scum line round the foot of the house.
   trashRust: '#7A4A2C',
   trashStack: '#2F3236',
+  // The cargo barge, the trash barge's other half (geometry/boat.js `load: 'crates'`): the same
+  // scow carrying the flatbed's timber crates. Told apart from the trash barge at a glance by its
+  // load first and its paint second — a slate-blue hull rather than rusty brown, still dark against
+  // the water, and an off-white wheelhouse instead of hunter green, so two barges in frame never
+  // read as one boat twice.
+  cargoHull: '#3A4654',
+  cargoDeck: '#4A4F55',
+  cargoHouse: '#C9CCC4',
   // --- The construction crane (city/crane.js) -----------------------------------
   //
   // Held to the harbor's rule: warm means "act on this", and a crane is the opposite of that. So
