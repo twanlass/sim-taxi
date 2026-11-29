@@ -37,6 +37,7 @@ import { aoShare, rimShare, rimSunLuma } from '../util/gpumaterial.js';
 import { GLOSS_UNIFORMS, RIM_MAX_WORLD } from '../util/geo.js';
 import { createGlowChain, glowLight, glowState, GLOW_RANGE } from './gpubloom.js';
 import { RING_BROAD, RING_TIGHT, FALLOFF, MAX_DEPTH_DIFF } from './ssao.js';
+import { rcas } from './gpusharpen.js';
 
 // The estimator's radii are clamped in texels of the WebGL pass's half-resolution buffer; kept in
 // those units so a crease is as wide here as there.
@@ -49,7 +50,13 @@ const MAX_RADIUS_TEXELS = 6.0;
 // half-resolution upsample. Three quarters of it lands on WebGL's figure.
 export const STRENGTH = 0.45;
 
-export function createGpuFrame(renderer, { strength = STRENGTH, crt = null } = {}) {
+// The estimator at half resolution (`?aohalf=classic` runs it per pixel of the frame, as it did).
+const AO_HALF = new URLSearchParams(globalThis.location?.search ?? '').get('aohalf') !== 'classic';
+// Measurement only: `?aoest=off` keeps the frame target and its pass and skips the estimator, so
+// a GPU timing can split what the occlusion costs from what the target it rides on costs.
+const AO_ESTIMATE = new URLSearchParams(globalThis.location?.search ?? '').get('aoest') !== 'off';
+
+export function createGpuFrame(renderer, { strength = STRENGTH, crt = null, sharpen = 0 } = {}) {
   const depthTexture = new THREE.DepthTexture(1, 1);
   depthTexture.format = THREE.DepthStencilFormat;
   depthTexture.type = THREE.UnsignedInt248Type;
@@ -71,6 +78,9 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null } = {
   const broad = uniform(new THREE.Vector2());
   const depthScale = uniform(1);
   const amount = uniform(strength);
+  // One texel of the frame, and the render scale's sharpen strength (0 builds none).
+  const texel = uniform(new THREE.Vector2());
+  const sharpenAmount = uniform(sharpen);
   // The rim line (RIM_LIGHT, RIM_SKY and gRimEdge in util/geo.js): its steps across the screen
   // toward the sun and up, the sun's colour, and the panel's live numbers.
   const rimSunStep = uniform(new THREE.Vector2());
@@ -87,6 +97,54 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null } = {
   const share = texture(target.textures[1]);
   const depth = texture(depthTexture);
 
+  // The occlusion at `at`, from the frame's own depth: the depth Laplacian, clamped to its concave
+  // half (ssao.js), over a tight cross and a broad diagonal.
+  const viewDepthAt = (at, offset) => depth.sample(at.add(offset)).r.mul(depthScale);
+  const occlusionAt = (at) => {
+    const z0 = viewDepthAt(at, vec2(0, 0)).toVar();
+    const pair = (offset, radius) => {
+      const a = z0.sub(viewDepthAt(at, offset)).toVar();
+      const b = z0.sub(viewDepthAt(at, offset.negate())).toVar();
+      const valid = step(abs(a), radius * MAX_DEPTH_DIFF).mul(step(abs(b), radius * MAX_DEPTH_DIFF));
+      return valid.mul(clamp(a.add(b).mul(0.5 / (radius * FALLOFF)), 0.0, 1.0));
+    };
+    const either = (a, b) => a.add(b).sub(a.mul(b));
+    const d = broad.mul(0.70710678);
+    return either(
+      either(pair(vec2(tight.x, 0), RING_TIGHT), pair(vec2(0, tight.y), RING_TIGHT)),
+      either(pair(vec2(d.x, d.y), RING_BROAD), pair(vec2(d.x, d.y.negate()), RING_BROAD)),
+    );
+  };
+
+  // **Half resolution.** The estimator is nine depth fetches a pixel, and it ran on every pixel of
+  // a 2x frame; here it runs on a quarter of them, into one 8-bit channel the composite reads back
+  // through the hardware's bilinear filter. That is the WebGL pass's own arrangement (ssao.js:
+  // "linear filtering here *is* the blur") and its own trade: the taps are fixed, not jittered, so
+  // there is no noise for a bilateral blur to hide, and what the upsample can get wrong is half a
+  // texel of crease leaking across a silhouette — 0.07 world units at play zoom, a pixel at 2x.
+  // The radii are in texture coordinates, clamped in texels of a half-res buffer already, so a
+  // crease is the same width either way.
+  const aoTarget = AO_HALF && AO_ESTIMATE ? new THREE.RenderTarget(1, 1, {
+    format: THREE.RedFormat,
+    type: THREE.UnsignedByteType,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    depthBuffer: false,
+    generateMipmaps: false,
+  }) : null;
+  let aoQuad = null;
+  if (aoTarget) {
+    aoTarget.texture.name = 'occlusion';
+    const aoMaterial = new NodeMaterial();
+    aoMaterial.depthTest = false;
+    aoMaterial.depthWrite = false;
+    aoMaterial.fog = false;
+    aoMaterial.userData.display = true;
+    aoMaterial.fragmentNode = Fn(() => vec4(occlusionAt(uv()), 0, 0, 1))();
+    aoQuad = new QuadMesh(aoMaterial);
+  }
+  const occlusionTex = aoTarget ? texture(aoTarget.texture) : null;
+
   const material = new NodeMaterial();
   material.depthTest = false;
   material.depthWrite = false;
@@ -96,24 +154,17 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null } = {
   // The finished texel at `at`. `atR` and `atB` are where the screen wants its red and blue read
   // (the aberration): the frame's own, under the occlusion and the spill worked out at `at`.
   const finish = ({ at, atR = at, atB = at }) => {
-    const viewDepth = (offset) => depth.sample(at.add(offset)).r.mul(depthScale);
-    const z0 = viewDepth(vec2(0, 0)).toVar();
-    // One opposed pair of taps: the depth Laplacian, clamped to its concave half (ssao.js).
-    const pair = (offset, radius) => {
-      const a = z0.sub(viewDepth(offset)).toVar();
-      const b = z0.sub(viewDepth(offset.negate())).toVar();
-      const valid = step(abs(a), radius * MAX_DEPTH_DIFF).mul(step(abs(b), radius * MAX_DEPTH_DIFF));
-      return valid.mul(clamp(a.add(b).mul(0.5 / (radius * FALLOFF)), 0.0, 1.0));
-    };
-    const either = (a, b) => a.add(b).sub(a.mul(b));
-    const d = broad.mul(0.70710678);
-    const occluded = either(
-      either(pair(vec2(tight.x, 0), RING_TIGHT), pair(vec2(0, tight.y), RING_TIGHT)),
-      either(pair(vec2(d.x, d.y), RING_BROAD), pair(vec2(d.x, d.y.negate()), RING_BROAD)),
-    );
+    const viewDepth = (offset) => viewDepthAt(at, offset);
+    const occluded = !AO_ESTIMATE ? float(0) : occlusionTex ? occlusionTex.sample(at).r : occlusionAt(at);
     const colour = frame.sample(at).toVar();
     const shares = share.sample(at).toVar();
     const split = (atR === at ? colour.rgb : vec3(frame.sample(atR).r, colour.g, frame.sample(atB).b)).toVar();
+    // The render scale's sharpen (game/gpusharpen.js), as a difference on the frame's own texel so
+    // the screen's aberrated red and blue take it too.
+    if (sharpen > 0) {
+      const sharpened = rcas((x, y) => (x === 0 && y === 0 ? colour.rgb : frame.sample(at.add(texel.mul(vec2(x, y)))).rgb), sharpenAmount);
+      split.assign(clamp(split.add(sharpened.sub(colour.rgb)), 0, 1));
+    }
 
     // **The rim line**, on the pixels the paint marked (`rimShare`). One step toward the sun and
     // one up-screen across the frame's own depth: where the step lands on something further back
@@ -124,6 +175,7 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null } = {
     // own depth derivatives). The colour is the pixel's own, taken to full strength, for the
     // paint's hue. And only the sun casts a line: a cop's bar lit the edges facing it.
     If(shares.g.greaterThan(0.02), () => {
+      const z0 = viewDepth(vec2(0, 0)).toVar();
       const edge = (stride) => {
         const carried = z0.mul(2).sub(viewDepth(stride.negate()));
         return smoothstep(rimShape.x, rimShape.x.add(0.3), viewDepth(stride).sub(carried));
@@ -178,7 +230,12 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null } = {
     /** Draw `draw()` (the scene, to whatever target is current) into the frame's own target. */
     begin() {
       renderer.getDrawingBufferSize(size);
+      texel.value.set(1 / size.x, 1 / size.y);
       if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y);
+      // Rounded up, so the last column and row of the frame still have a texel of their own.
+      const halfW = Math.ceil(size.x / 2);
+      const halfH = Math.ceil(size.y / 2);
+      if (aoTarget && (aoTarget.width !== halfW || aoTarget.height !== halfH)) aoTarget.setSize(halfW, halfH);
       glowChain?.resize(size.x, size.y);
       renderer.setMRT(layout);
       renderer.setRenderTarget(target);
@@ -212,6 +269,10 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null } = {
         rimSunLuma.value = Math.max(0.2126 * rimSun.value.r + 0.7152 * rimSun.value.g + 0.0722 * rimSun.value.b, 1e-4);
       }
       depthOnly();
+      if (aoQuad) {
+        renderer.setRenderTarget(aoTarget);
+        aoQuad.render(renderer);
+      }
       glowChain?.render(target.width, target.height);
       renderer.setRenderTarget(destination);
       quad.render(renderer);

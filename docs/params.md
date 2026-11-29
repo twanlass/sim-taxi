@@ -296,7 +296,12 @@ See [rendering.md](rendering.md) for all of these.
 | `?shadowsplit=classic` | One 2048² sun shadow map with PCFSoft, redrawn every frame with every caster, instead of the standing city in a 4096² map drawn once plus a per-frame map of what moves (WebGPU; [rendering.md](rendering.md#two-shadow-maps--gamesplitshadowjs)) |
 | `?shadowcull=classic` | Every shadow caster on the island is drawn into the shadow map every frame, instead of only the ones whose shadow can reach the view ([game/shadowcull.js](../src/game/shadowcull.js), [rendering.md](rendering.md#lighting)) |
 | `?dpr=N` | Caps `devicePixelRatio` (0.5–4, default 2) and pins it against the Quality setting |
-| `?ao=on` / `=off` | Ambient occlusion on. **Off by default** everywhere — game, shot mode, workshop and lab (2026-11-28, against the phone's frame rate) |
+| `?scale=N` / `=classic` | Regular quality's render scale (0.5–2). **Default 1.7**: the canvas draws at 1.7x and the OS compositor stretches it to the screen, as it already did from 2x on a 3x iPhone. `=classic` is Regular's 2x. Ultra keeps 3x; `?dpr=` beats both ([game/gpusharpen.js](../src/game/gpusharpen.js)) |
+| `?sharpen=N` / `=off` | Strength (0–1, default 0.5) of the RCAS sharpen pass the render scale adds on WebGPU, while the scale is below 2 (inside AO's last pass when AO is on, its own pass when not) |
+| `?ao=on` / `=off` | Ambient occlusion. **On by default in the game** (2026-11-29, with the 1.7x render scale; on WebGPU its frame target also carries the bloom, CRT screen and rim line). Off by default in shot mode, the workshop and the lab (2026-11-28) |
+| `?aohalf=classic` | WebGPU: run the occlusion estimator on every pixel of the frame, as before 2026-11-29, instead of at half resolution with a bilinear upsample (game/gpuframe.js) |
+| `?aoest=off` | WebGPU, measurement only: keep the AO frame target and its pass but skip the estimator, to split the occlusion's own cost from the target's |
+| `?gputime` | WebGPU: timestamp queries on every render pass, read by `__taxi.gpuTime()`; `tools/gputime.mjs` drives it on a real GPU |
 | `?opaque=classic` | The see-through canvas: the drawing buffer keeps an alpha channel and the OS compositor blends it over the page every frame. Default is an opaque canvas |
 | `?fps=30` | Caps the frame rate, overriding the Settings choice |
 | `?governor=off` | Holds the resolution where the budget put it, instead of stepping down (never below 2x) when hot |

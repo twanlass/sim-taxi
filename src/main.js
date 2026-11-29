@@ -9,6 +9,7 @@ import { installShaderText } from './util/shadertext.js';
 import { installFadeShader } from './util/fadeshader.js';
 import { installNormalShader } from './util/normalshader.js';
 import { createGpuCapture } from './game/gpucapture.js';
+import { createGpuSharpen } from './game/gpusharpen.js';
 import { createGpuFrame, STRENGTH as GPU_AO_STRENGTH } from './game/gpuframe.js';
 import { createGpuCrt } from './game/gpucrt.js';
 import { enableGlow } from './game/gpubloom.js';
@@ -179,7 +180,7 @@ import { BACKSTORY_VOICES, backstoryMode, backstoryVoiced, tellBackstory, wantsB
 import { createTitleReel } from './game/titlereel.js';
 import { splashCovers, SPLASH_SKIP_KEY } from './game/splash.js';
 import { BACKDROP } from './game/backdrop.js';
-import { createSettings, qualityOf } from './game/settings.js';
+import { createSettings, qualityOf, QUALITIES } from './game/settings.js';
 import { createPause } from './game/pause.js';
 import { createInspect } from './game/inspect.js';
 import { tagFx, createCleanView } from './game/cleanview.js';
@@ -189,7 +190,7 @@ import {
 import { streetAt, routeDrives, STREET_TAP_MAX_DETOUR } from './game/streettap.js';
 import { createPathDrag } from './game/pathdrag.js';
 import { getActiveShot, getSeed, getRunSeed, getCarCount, getDifficultyPin, getDifficultyMode,
-  getSafeMode, safeModeSource, getPixelRatioCap,
+  getSafeMode, safeModeSource, getPixelRatioCap, getRenderScale, getSharpen,
   getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSquallRampClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
 import { createParcelSystem, TAP_MAX_DETOUR } from './game/parcels.js';
 import { createRobbery } from './game/robbery.js';
@@ -314,12 +315,19 @@ settings.onChange((v) => {
   if (!difficultyPinned && v.difficulty !== difficulty.getMode()) difficulty.setMode(v.difficulty);
 });
 const resolutionPinned = new URLSearchParams(window.location.search).has('dpr');
+// The render scale (`?scale`, util/shot.js): Regular draws at 1.7x rather than 2x, with a sharpen
+// on the way to the canvas (game/gpusharpen.js). Ultra's 3x is a look someone chose, and keeps it.
+const renderScale = getRenderScale();
+const resolutionOf = (values) => {
+  const { resolution } = qualityOf(values);
+  return renderScale && resolution === QUALITIES.regular.resolution ? renderScale : resolution;
+};
 const budget = {
   safe: getSafeMode(),
   // 'url' | 'android' | null — see `safeModeSource`. The panel reports it, because a budget the
   // player asked for and one the platform default imposed are different things to be looking at.
   safeSource: safeModeSource(),
-  pixelRatioCap: getPixelRatioCap(getSafeMode() ? 1 : shot ? 2 : qualityOf(settings.get()).resolution),
+  pixelRatioCap: getPixelRatioCap(getSafeMode() ? 1 : shot ? 2 : resolutionOf(settings.get())),
   // msaa, shadowMapSize, ao, bloom: the shared render path's (game/renderpath.js).
   ...renderBudget(),
   // The CRT screen (game/crt.js) — the game's alone, so not in the shared `renderBudget`.
@@ -337,6 +345,11 @@ const OPAQUE_CANVAS = new URLSearchParams(window.location.search).get('opaque') 
 if (!shot && !new URLSearchParams(window.location.search).has('msaa')) {
   budget.msaa = budget.msaa && settings.atLaunch().antialias;
 }
+// Occlusion is back on in the game itself (Tyler, 2026-11-29, with the render scale): the frame
+// target it draws into is also what carries the bloom, the CRT screen and the rim line on WebGPU,
+// and the 1.7x scale pays for it. Shot mode, the workshop and the lab keep #844's off; `?ao=` and
+// `?safe` still decide.
+if (!shot && !budget.safe && !new URLSearchParams(window.location.search).has('ao')) budget.ao = true;
 
 // WebGPU has its own occlusion (game/gpuframe.js); the WebGL pass and its prepass stay off.
 const gpuAo = GPU && budget.ao && !budget.msaa;
@@ -354,7 +367,10 @@ const glContext = glCanvas?.getContext('webgl2', {
   alpha: false, depth: true, stencil: true, antialias: budget.msaa,
   premultipliedAlpha: true, preserveDrawingBuffer: Boolean(shot), powerPreference: 'default',
 }) ?? null;
-const renderer = GPU ? new WebGPURenderer({ antialias: budget.msaa, stencil: true, alpha: !OPAQUE_CANVAS }) : new THREE.WebGLRenderer({
+// `?gputime`: timestamp queries on every pass, read back by `__taxi.gpuTime()` (WebGPU only). Off
+// otherwise — the queries split passes a tile-based GPU would rather have left alone.
+const GPU_TIME = GPU && new URLSearchParams(window.location.search).has('gputime');
+const renderer = GPU ? new WebGPURenderer({ antialias: budget.msaa, stencil: true, alpha: !OPAQUE_CANVAS, trackTimestamp: GPU_TIME }) : new THREE.WebGLRenderer({
   ...(glContext ? { canvas: glCanvas, context: glContext } : {}),
   antialias: budget.msaa,
   // Three defaults the stencil buffer OFF since r163. The taxi's ghost outline stamps its mask
@@ -389,7 +405,14 @@ if (GPU) {
 }
 const gpuCapture = GPU ? createGpuCapture(renderer, { samples: budget.msaa ? 4 : 0 }) : null;
 const gpuCrt = gpuCrtOn ? createGpuCrt(renderer, { still: Boolean(shot) }) : null;
-let gpuFrame = gpuAo ? createGpuFrame(renderer, { crt: gpuCrt }) : null;
+const sharpenAmount = getSharpen();
+const sharpenOn = sharpenAmount > 0 && budget.pixelRatioCap < 2;
+let gpuFrame = gpuAo ? createGpuFrame(renderer, { crt: gpuCrt, sharpen: sharpenOn ? sharpenAmount : 0 }) : null;
+// The render scale's sharpen: inside the occlusion's last pass where there is one (above), its own
+// pass where the frame goes straight to the canvas. Decided at launch; a Quality change to Ultra
+// mid-run leaves it on, which costs four taps a pixel and sharpens nothing much.
+const gpuSharpen = GPU && !gpuFrame && sharpenOn
+  ? createGpuSharpen(renderer, { amount: sharpenAmount, samples: budget.msaa ? 4 : 0 }) : null;
 // A validation error on the device does not throw: the frame is just black from then on. Before
 // the game is up the page reloads on WebGL (`fallBackToWebGL`), since a shader that failed to
 // compile leaves its material undrawn whatever happens next. After, the frame's target is the
@@ -542,7 +565,7 @@ const governor = createGovernor({
 // it. Not while `?dpr=` pins it, nor under `?safe`, whose whole point is the cheapest budget. The
 // frame-rate half needs nothing here: `frameRateCap` reads the setting every frame.
 settings.onChange((v) => {
-  const { resolution } = qualityOf(v);
+  const resolution = resolutionOf(v);
   if (shot || resolutionPinned || budget.safe || resolution === budget.pixelRatioCap) return;
   budget.pixelRatioCap = resolution;
   governor.reset();
@@ -599,7 +622,9 @@ function renderFrame(cam = camera) {
       return;
     }
     gpuCapture?.begin();
+    gpuSharpen?.begin();
     renderPath.render(scene, cam, { rain, rainLightsOn, diag });
+    gpuSharpen?.end(gpuCapture?.target ?? null);
     gpuCapture?.end();
   } finally {
     shadowCull.restore();
@@ -9774,6 +9799,59 @@ window.__taxi = {
   redraw: () => renderFrame(),
   /** Skip every draw while on (tools/trailer.mjs's fast-forward); the world still ticks. */
   holdRender: (on) => { renderHeld = Boolean(on); },
+  /**
+   * `?gputime` only: redraw the frozen frame `frames` times and answer the GPU's own time per frame
+   * (ms, first pass's start to last pass's end, from timestamp queries) as
+   * `{ median, min, sumMedian, passes }`.
+   */
+  async gpuTime(frames = 30) {
+    if (!GPU_TIME) return null;
+    // Three's own resolve *sums* each pass's begin-to-end, and on a tile-based GPU passes overlap,
+    // so a frame with more passes reads longer whether or not it is: the first Mac run put bloom at
+    // +21 ms that way. The span from the first pass's start to the last one's end is what the frame
+    // actually took, so that is read here (`span`), with the sum beside it.
+    const pool = renderer.backend.timestampQueryPool?.render;
+    if (pool && !pool.spanPatched) {
+      pool.spanPatched = true;
+      pool._resolveQueries = async function () {
+        const offsets = [...this.queryOffsets.values()];
+        const count = this.currentQueryIndex;
+        this.currentQueryIndex = 0;
+        this.queryOffsets.clear();
+        if (!count || this.resultBuffer.mapState !== 'unmapped') return this.lastValue;
+        const encoder = this.device.createCommandEncoder();
+        encoder.resolveQuerySet(this.querySet, 0, count, this.resolveBuffer, 0);
+        encoder.copyBufferToBuffer(this.resolveBuffer, 0, this.resultBuffer, 0, count * 8);
+        this.device.queue.submit([encoder.finish()]);
+        await this.resultBuffer.mapAsync(GPUMapMode.READ, 0, count * 8);
+        const times = new BigUint64Array(this.resultBuffer.getMappedRange(0, count * 8));
+        let start = null; let end = null; let sum = 0;
+        for (const at of offsets) {
+          const a = times[at]; const b = times[at + 1];
+          if (!a || !b || b < a) continue;
+          if (start === null || a < start) start = a;
+          if (end === null || b > end) end = b;
+          sum += Number(b - a) / 1e6;
+        }
+        this.resultBuffer.unmap();
+        this.lastValue = { span: start === null ? 0 : Number(end - start) / 1e6, sum, passes: offsets.length };
+        return this.lastValue;
+      };
+    }
+    // Twenty unwaited frames first, so the GPU is clocked up rather than idling into the first sample.
+    for (let i = 0; i < 20; i++) renderFrame();
+    await renderer.backend.device.queue.onSubmittedWorkDone();
+    const samples = [];
+    await renderer.resolveTimestampsAsync('render');
+    for (let i = 0; i < frames; i++) {
+      renderFrame();
+      await renderer.backend.device.queue.onSubmittedWorkDone();
+      samples.push(await renderer.resolveTimestampsAsync('render'));
+    }
+    const med = (key) => samples.map((x) => x[key]).sort((a, b) => a - b)[samples.length >> 1];
+    const min = (key) => Math.min(...samples.map((x) => x[key]));
+    return { median: med('span'), min: min('span'), sumMedian: med('sum'), passes: samples[0]?.passes };
+  },
   // The fog of war's clock, for filming its drift from a frozen shot: `edgeFogAt(12.5)` sets it and
   // redraws (game/edgefog.js).
   edgeFogAt: (seconds) => { tickEdgeFog(seconds); renderFrame(); },
