@@ -296,7 +296,8 @@ See [rendering.md](rendering.md) for all of these.
 | `?shadowsplit=classic` | One 2048² sun shadow map with PCFSoft, redrawn every frame with every caster, instead of the standing city in a 4096² map drawn once plus a per-frame map of what moves (WebGPU; [rendering.md](rendering.md#two-shadow-maps--gamesplitshadowjs)) |
 | `?shadowcull=classic` | Every shadow caster on the island is drawn into the shadow map every frame, instead of only the ones whose shadow can reach the view ([game/shadowcull.js](../src/game/shadowcull.js), [rendering.md](rendering.md#lighting)) |
 | `?dpr=N` | Caps `devicePixelRatio` (0.5–4, default 2) and pins it against the Quality setting |
-| `?ao=off` | No ambient occlusion |
+| `?ao=off` / `=on` | No ambient occlusion, or ambient occlusion on. The game defaults it **off** for now (an experiment against the phone's frame rate); shot mode, the workshop and the lab default it on |
+| `?opaque=classic` | The see-through canvas: the drawing buffer keeps an alpha channel and the OS compositor blends it over the page every frame. Default is an opaque canvas |
 | `?fps=30` | Caps the frame rate, overriding the Settings choice |
 | `?governor=off` | Holds the resolution where the budget put it, instead of stepping down (never below 2x) when hot |
 | `?diag` | The on-screen renderer readout |
