@@ -3740,6 +3740,71 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     [...vipHues].join(', '));
 }
 
+// --- The hand-off beat ---------------------------------------------------------
+// The next rider used to appear on the very frame of a drop-off, every time. Each ride now draws a
+// beat (BEAT_WEIGHTS in fares.js): a rider a moment *before* the drop-off, on it, or a moment after.
+// Play a long run that always serves the oldest rider, clocks held full so it cannot end, and read
+// each delivery's nearest spawn back. Every way this goes wrong is silent: a beat that never fires
+// looks exactly like the old game, a double spawn looks like a busy board, and a hold that never
+// lets go looks like a quiet one.
+{
+  const hScene = new THREE.Scene();
+  const hTraffic = createTraffic(makeRng(seed + 44), hScene, 24);
+  const hFares = createFareSystem(makeRng(seed + 55), hScene, { beatRng: makeRng(seed + 57) });
+  hTraffic.warmup(5);
+
+  const spawns = [];
+  const deliveries = [];
+  let elapsed = 0;
+  let emptySince = null;
+  let longestEmpty = 0;
+  let firstSpawned = false;
+  const send = (target, fare) => {
+    const r = findRoute(planOrigin(hTraffic.taxi), target);
+    if (r) { hTraffic.taxi.route = r; hTraffic.taxi.routeConsumed = false; hFares.markDirected(fare); }
+  };
+
+  while (elapsed < 900 && !hFares.state.gameOver && deliveries.length < 40) {
+    hTraffic.update(1 / 60);
+    for (const f of hFares.state.fares) f.timeLeft = f.limit;
+    const events = hFares.update(1 / 60, hTraffic.taxi);
+    elapsed += 1 / 60;
+    for (const { type, fare } of events) {
+      if (type === 'spawned') { spawns.push(elapsed); firstSpawned = true; }
+      if (type === 'delivered') deliveries.push(elapsed);
+      if (type === 'pickup') send(fare.dropoff, fare);
+    }
+    if (!hFares.state.fares.some((f) => f.stage === 'riding') && !hFares.directed()) {
+      const next = hFares.state.fares.find((f) => f.stage === 'waiting');
+      if (next) send(next.target, next);
+    }
+    if (firstSpawned && hFares.state.fares.length === 0) {
+      emptySince ??= elapsed;
+      longestEmpty = Math.max(longestEmpty, elapsed - emptySince);
+    } else emptySince = null;
+  }
+
+  // Each delivery's spawns within a few seconds either side, as offsets from the drop-off. Wide on
+  // the early side because a taxi held at a stop sign on the approach can spend a few more seconds
+  // after the rider appears (measured: -0.9s and -4.6s on this seed). On a full board the exit
+  // animation pins the freed slot for ~1.4s, so those drop-offs read late whatever they drew.
+  const near = deliveries.map((d) => spawns.map((t) => t - d).filter((o) => o > -6 && o < 2.5));
+  const nearest = near.map((os) => os.reduce((a, o) => (Math.abs(o) < Math.abs(a) ? o : a), Infinity));
+  const early = nearest.filter((o) => o < -0.5).length;
+  const on = nearest.filter((o) => Math.abs(o) <= 0.05).length;
+  const late = nearest.filter((o) => o > 0.5).length;
+  check('the hand-off beat lands riders before, on and after a drop-off',
+    deliveries.length >= 15 && early > 0 && on > 0 && late > 0,
+    `${deliveries.length} drop-offs: ${early} early, ${on} on, ${late} late`);
+  // A drop-off is owed at most one rider: an early spawn must not be followed by a second one at the
+  // drop-off itself. The ordinary spawn gap is ~20s, so two inside this window is a double.
+  const doubled = near.filter((os) => os.length > 1).length;
+  check('no drop-off brings two riders', doubled === 0, `${doubled} of ${deliveries.length}`);
+  // A late beat empties a one-rider board for at most its hold, and never strands it.
+  check('a late beat never leaves the board empty for long',
+    longestEmpty <= 1.7, `longest empty board ${longestEmpty.toFixed(2)}s`);
+}
+
 // --- One seat, said on the board ---------------------------------------------
 // You cannot take a kerbside fare while carrying one, and playtesters kept trying to. So a waiting
 // rider's mark steps back while the seat is full — half-size crystal, darkened disc, no sweep — and
