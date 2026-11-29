@@ -73,7 +73,7 @@ import { createCrushSlowMo } from './game/crushslowmo.js';
 import { createPolice, parkedCruiser } from './sim/police.js';
 import {
   createFareSystem, cornerFor, kerbFor, setFareSeconds, getFareSeconds, isFareClockPinned, BURGER_PRICE, REPAIR_PRICE,
-  gasPriceFor,
+  gasPriceFor, GAS_PRICE,
   BOARD_SECONDS, MAX_STRIKES, RATING_FLOOR, ratingFor, SHIFT_SECONDS,
   setTapSites,
 } from './game/fares.js';
@@ -1442,11 +1442,19 @@ const gasRun = gasLot
     // Fill what is missing *at the pump* — a player who boosted on the way there pays for that too —
     // and charge `gasPriceFor` it. Poured straight into the tank rather than flown in on an energy
     // bit: the car is standing at the pump, and the dial filling while it stands there is the read.
+    //
+    // **The pump pours what the till can pay for, and no more.** It first took `charge`'s
+    // empty-till rule from the burger — pay what you have, get the goods anyway — and a run opens
+    // on $0, so the first visit of every run was a free tank (Tyler, 2026-11-29: "it filled up my
+    // loco, but it didn't cost me any money"). The burger can afford that rule because 2.25s of
+    // boost is a treat; a whole tank is not. So the fill is capped at `money / GAS_PRICE` of a tank,
+    // and the tap is refused on an empty till (`canFuel`).
     onServed: () => {
-      const missing = tankMissing();
+      const money = fares.state.money;
+      const missing = Math.min(tankMissing(), money / GAS_PRICE);
       if (missing < GAS_FULL / 2) return;
       boost.topUp(missing);
-      const paid = fares.charge(gasPriceFor(missing));
+      const paid = fares.charge(Math.min(gasPriceFor(missing), money));
       if (paid > 0) popEarning(-paid);
       haptic('burger');
     },
@@ -4028,7 +4036,8 @@ function sendForGas() {
   if (gasRun.send()) haptic('pick');
 }
 /** Whether a tap on the gas station would be taken right now. */
-const canFuel = () => Boolean(gasRun) && !getaway() && !race?.busy() && tankMissing() >= GAS_FULL;
+const canFuel = () => Boolean(gasRun) && !getaway() && !race?.busy() && tankMissing() >= GAS_FULL
+  && fares.state.money >= 1;
 
 /**
  * A tap on the depot: in for repairs. Refused on an undamaged car — there is nothing to fix, and a
