@@ -24,27 +24,40 @@ export const PEDAL_SLOP = 16;
 
 /**
  * Grow each rectangle into its zone. `rects` are DOMRect-likes in any order; the result is in the
- * same order. Horizontal neighbours are clipped to the middle of their gap less half the deadband,
- * never inside their own rectangle, so two zones can never overlap.
+ * same order, and a `null` rect (a pedal not on screen) gets a `null` zone. Two neighbours side by
+ * side — apart in x, sharing some height — are clipped to the middle of their gap less half the
+ * deadband, never inside their own rectangle, so their zones can never overlap; and the same in y for
+ * two stacked one over the other (the gas pedal's Loco button sits over the gas). Two pedals apart on
+ * both axes are corner to corner and left alone.
  */
 export function pedalZones(rects, reach, deadband) {
-  const zones = rects.map((r) => ({
+  const zones = rects.map((r) => (r ? {
     left: r.left - reach, right: r.right + reach, top: r.top - reach, bottom: r.bottom + reach,
-  }));
-  const order = rects.map((r, k) => k).sort((a, b) => rects[a].left - rects[b].left);
-  for (let n = 1; n < order.length; n++) {
-    const a = order[n - 1];
-    const b = order[n];
-    const mid = (rects[a].right + rects[b].left) / 2;
-    zones[a].right = Math.max(rects[a].right, Math.min(zones[a].right, mid - deadband / 2));
-    zones[b].left = Math.min(rects[b].left, Math.max(zones[b].left, mid + deadband / 2));
+  } : null));
+  const live = rects.map((r, k) => k).filter((k) => rects[k]);
+  for (const a of live) {
+    for (const b of live) {
+      const ra = rects[a];
+      const rb = rects[b];
+      const sideBySide = ra.right <= rb.left && ra.bottom > rb.top && rb.bottom > ra.top;
+      const stacked = ra.bottom <= rb.top && ra.right > rb.left && rb.right > ra.left;
+      if (sideBySide) {
+        const mid = (ra.right + rb.left) / 2;
+        zones[a].right = Math.max(ra.right, Math.min(zones[a].right, mid - deadband / 2));
+        zones[b].left = Math.min(rb.left, Math.max(zones[b].left, mid + deadband / 2));
+      } else if (stacked) {
+        const mid = (ra.bottom + rb.top) / 2;
+        zones[a].bottom = Math.max(ra.bottom, Math.min(zones[a].bottom, mid - deadband / 2));
+        zones[b].top = Math.min(rb.top, Math.max(zones[b].top, mid + deadband / 2));
+      }
+    }
   }
   return zones;
 }
 
 /** Index of the zone the point is inside, or -1. */
 export function zoneAt(zones, x, y) {
-  return zones.findIndex((z) => x >= z.left && x <= z.right && y >= z.top && y <= z.bottom);
+  return zones.findIndex((z) => z && x >= z.left && x <= z.right && y >= z.top && y <= z.bottom);
 }
 
 /** Distance from the point to a zone, in CSS px. Zero anywhere inside it. */
@@ -63,6 +76,6 @@ export function zoneDistance(zone, x, y) {
 export function pedalAfterMove(zones, current, x, y) {
   const inside = zoneAt(zones, x, y);
   if (inside >= 0) return inside;
-  if (current >= 0 && zoneDistance(zones[current], x, y) <= PEDAL_SLOP) return current;
+  if (current >= 0 && zones[current] && zoneDistance(zones[current], x, y) <= PEDAL_SLOP) return current;
   return -1;
 }

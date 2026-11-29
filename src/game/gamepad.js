@@ -6,7 +6,7 @@
  * phone AirPlaying to it, and both of those read the pad through the Gamepad API (the iOS shell's
  * WKWebView included).
  *
- * **In a run it presses the keys the keyboard already has.** Loco is Space and the brake is B
+ * **In a run it presses the keys the keyboard already has.** Loco is Space, the gas is F and the brake is B
  * (main.js), and each of those handlers carries a stack of guards — not while paused, not behind
  * the Home Screen tip, stand down for the robber's line, which itself answers Space. The pad
  * dispatches those same key events on `document.body` rather than calling `holdLocoMode()` beside
@@ -17,7 +17,8 @@
  * |---|---|---|
  * | Left stick | Steer (free driving: the stick is a heading) | Move the focus ring |
  * | D-pad | — | Move the focus ring |
- * | ✕, R2, R1 | Loco (Space) | ✕ presses the ringed button |
+ * | ✕ | Loco (Space) | ✕ presses the ringed button |
+ * | R2, R1 | Gas (F) — free driving's gas pedal; off it, F is Loco | — |
  * | □, L2, L1 | Brake (B) | — |
  * | ○ | — | Back (Escape) |
  * | Options | Pause (Escape) | Escape (resume, or back out of Settings) |
@@ -43,7 +44,11 @@
 // Standard-mapping button indices (w3c.github.io/gamepad/#remapping).
 const B = { CROSS: 0, CIRCLE: 1, SQUARE: 2, TRIANGLE: 3, L1: 4, R1: 5, L2: 6, R2: 7, OPTIONS: 9,
   UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
-const LOCO = [B.CROSS, B.R1, B.R2];
+const LOCO = [B.CROSS];
+// The triggers are the gas: with Loco on a button of its own (game/freedrive.js, `gasPedal`) the
+// right trigger is the accelerator, the way every driving game has it. On the lanes, where there is
+// no gas pedal, main.js reads F as Loco, so R2 still boosts there.
+const GAS = [B.R2, B.R1];
 const BRAKE = [B.SQUARE, B.L1, B.L2];
 
 // A DualShock's stick rests anywhere within ~0.08 of centre and a worn one further; 0.22 is
@@ -110,7 +115,7 @@ export function createGamepad({ travel = 34, minLen = 12, onActive = () => {} } 
   let held = null;
   let heldFor = 0;
   let nextRepeat = 0;
-  let keysDown = { loco: false, brake: false };
+  let keysDown = { loco: false, brake: false, gas: false };
   let last = 0;
 
   function setActive(on) {
@@ -196,6 +201,7 @@ export function createGamepad({ travel = 34, minLen = 12, onActive = () => {} } 
   function releaseKeys() {
     if (keysDown.loco) { keysDown.loco = false; key('keyup', 'Space', ' '); }
     if (keysDown.brake) { keysDown.brake = false; key('keyup', 'KeyB', 'b'); }
+    if (keysDown.gas) { keysDown.gas = false; key('keyup', 'KeyF', 'f'); }
   }
 
   function tick(now) {
@@ -244,6 +250,8 @@ export function createGamepad({ travel = 34, minLen = 12, onActive = () => {} } 
       })() : null;
       const loco = LOCO.some((i) => now_[i]);
       const brake = BRAKE.some((i) => now_[i]);
+      const gas = GAS.some((i) => now_[i]);
+      if (gas !== keysDown.gas) { keysDown.gas = gas; key(gas ? 'keydown' : 'keyup', 'KeyF', 'f'); }
       if (loco !== keysDown.loco) { keysDown.loco = loco; key(loco ? 'keydown' : 'keyup', 'Space', ' '); }
       if (brake !== keysDown.brake) { keysDown.brake = brake; key(brake ? 'keydown' : 'keyup', 'KeyB', 'b'); }
     }

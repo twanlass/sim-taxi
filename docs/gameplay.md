@@ -1426,13 +1426,27 @@ position, a heading and a speed, off the lanes altogether. Tyler asked for "the 
 that just uses real physics... fully responsive to the joystick" after the queued-turn steering
 below still made last-minute turns hard.
 
-- **Speed: gas and brake.** No cruise: Loco's pedal is the gas, the brake is the brake, and with
-  neither down the car rolls to a stop (`ROLL`, 3 u/s², ~6s from the top). The gas pulls away at
-  `GAS_ACCEL` (12 u/s²) to Loco's top (`boostCruise()`). On the gas the pill starts no boost at all
-  (`setGasOnly` in game/boost.js): no fuel spent, no flame or wheelie, no boosted rules, and the
-  pill is never dead. Tyler: "get rid of the auto cruise... just have a simple gas brake... where
-  you're fully in control of the car". The default since 2026-11-29; `?pedals=classic` or the Drive
+- **Speed: gas, brake, and Loco on its own button.** No cruise: a green gas pedal (`#gas`, G) sits
+  bottom right where the thumb rests, the brake hangs off its left, and Loco — the orange A with its
+  fuel arc — sits over the gas at four fifths of its size, one roll of the thumb up. With neither
+  pedal down the car rolls to a stop (`roll`, 3 u/s²). The gas pulls away at `gasAccel` (16.5 u/s²)
+  to `gasTop` (16 u/s); Loco is the game's Loco again — the tank, the flame, the wheelie, the kick,
+  `taxi.boost` for the rules — and takes the car on to `loco` (24.2) at `locoAccel` (24). Letting go
+  of Loco with the gas down settles back to `gasTop` at the roll rate, and a thumb left on Loco after
+  the burn ends counts as the gas. Last pedal pressed wins between the gas and the brake, as between
+  Loco and the brake, and the slide works across all three (`pedalZones` clips stacked pedals the
+  way it clips side-by-side ones). F is the gas on a keyboard, R2/R1 on a pad. Tyler, 2026-11-29:
+  "first try a separate button for loco ... and see how that feels" — a tap-to-use Loco may follow.
+  The tank is still bottomless in Joystick mode unless `?fuel=limited`. `?pedals=classic` or the Drive
   panel's Pedals switch (`gasPedal`) puts back the model below.
+- **Traffic knows it is there** (`freeInLane` in sim/traffic.js). While the taxi is plainly in a
+  lane — within 2.2 of its line, inside its length rather than in a junction box, pointing within 40°
+  of its way — it is listed in that lane like any car, so the car behind follows it, queues behind it
+  stopped and brakes when it cuts in. Sideways, on the pavement, reversing or in a box it is in no
+  lane and unseen. It is never in the yield lists: traffic follows the car in front and does not give
+  way to a taxi that obeys no stop (the "traffic behaves consistently" rule). Before, `taxi.free` left
+  it out of the bookkeeping and a car drove into the back of a taxi stopped in its lane.
+  `?freetraffic=classic` puts that back.
 - **Speed: cruise and Loco** (`gasPedal` off). Hands off, it holds its heading and rolls at cruise
   (8.5 u/s). Loco is the game's own Loco top (`boostCruise()`); the first cut ran 15 and Tyler
   called it too slow. The brake stops it. Loco is the button itself (`locoHeld`, `boost.isActive()`): letting go is back to
@@ -1700,12 +1714,13 @@ the sofa.
 |---|---|---|
 | Left stick | Steer, as the touch stick (free driving) | Move the focus ring |
 | D-pad | | Move the focus ring |
-| ✕, R2, R1 | Loco | ✕ presses the ringed button |
+| ✕ | Loco | ✕ presses the ringed button |
+| R2, R1 | Gas (free driving's gas pedal); Loco where there is no gas pedal | |
 | □, L2, L1 | Brake | |
 | ○ | | Back |
 | Options | Pause | Back / resume |
 
-- **In a run it presses the keyboard's keys.** Loco is Space and the brake is B, and the pad
+- **In a run it presses the keyboard's keys.** Loco is Space, the gas is F and the brake is B, and the pad
   dispatches those events rather than calling the pedals itself, so it inherits every guard on them
   (paused, the Home Screen tip, the robber's line).
 - **Menus are whatever a finger could hit.** The ring's candidates are the buttons whose own centre

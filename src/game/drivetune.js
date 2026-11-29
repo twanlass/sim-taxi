@@ -29,8 +29,10 @@ const QUARTER = [
   ['Look ahead', 'lead', 0, 2, 0.05, num(2, '×'), 'How far the frame leads the taxi along its travel'],
 ];
 const SPEED = [
-  ['Top speed', 'loco', 2, 80, 0.1, mph, 'With the gas (Loco) held'],
+  ['Top speed', 'loco', 2, 80, 0.1, mph, 'With Loco burning'],
+  ['Gas top speed', 'gasTop', 2, 80, 0.1, mph, 'With the gas held and Loco off'],
   ['Gas accel', 'gasAccel', 0.5, 80, 0.5, num(1, ' u/s²'), 'Pulling away on the gas'],
+  ['Loco accel', 'locoAccel', 0.5, 80, 0.5, num(1, ' u/s²'), 'Gas: Loco pulling up to top speed'],
   ['Coast to stop', 'roll', 0, 40, 0.5, num(1, ' u/s²'), 'Gas: neither pedal down'],
   ['Brake', 'brake', 2, 120, 1, num(0, ' u/s²'), ''],
   ['Reverse speed', 'reverseSpeed', 0, 12, 0.25, mph, 'Hold the brake when stopped to back up (0 = no reverse)'],
@@ -225,7 +227,7 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
   section(null, quarter, quarterDefault, QUARTER);
   heading('Speed');
   toggleRow(car, carDefault, ['Pedals', 'gasPedal', ['Cruise + Loco', 'Gas + brake'],
-    'Gas + brake: no cruise, Loco is the gas and hands off it rolls to a stop. Cruise + Loco: hands off holds cruise, Loco boosts']);
+    'Gas + brake: no cruise, a gas pedal with Loco on its own button, and hands off it rolls to a stop. Cruise + Loco: hands off holds cruise, Loco boosts']);
   section(null, car, carDefault, SPEED, (k) => (k === 'loco' ? car.loco ?? gameLoco() : car[k]));
   heading('Steering');
   toggleRow(car, carDefault, ['¾ view steer', 'turnSteer', ['Screen', 'Turn'],

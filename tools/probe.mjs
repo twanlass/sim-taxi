@@ -23298,6 +23298,30 @@ let chopperOrder; // likewise
   check('pedal zones: sliding off the row lets go past reach + slop',
     offTop === -1 && nearTop === GAS, `off ${offTop}, just inside ${nearTop}`);
 }
+// ...and the gas pedal's three (index.html, `body.gas-pedal`): the gas bottom right, the brake off its
+// left, Loco at 80px over the gas with a 52px gap (`--loco-gap`). The two stacked ones are kept a
+// deadband apart across their gap as the side-by-side ones are; a pedal not on screen (`null`) has no
+// zone and takes nothing.
+{
+  const REACH = 20;
+  const DEADBAND = 8;
+  const gas = { left: 266, right: 366, top: 700, bottom: 800 };
+  const loco = { left: 276, right: 356, top: 568, bottom: 648 };
+  const brake = { left: 178, right: 244, top: 717, bottom: 783 };
+  const [zl, zb, zg] = pedalZones([loco, brake, gas], REACH, DEADBAND);
+  // The 52px gap is wider than two reaches, so here the two zones stop short of each other (the band
+  // between keeps whichever pedal the thumb had, on its slop) rather than being clipped.
+  check('pedal zones, gas pedal: Loco and the gas never overlap, a deadband or more apart',
+    zg.top - zl.bottom >= DEADBAND - 1e-9 && zl.bottom >= loco.bottom && zg.top <= gas.top,
+    `Loco zone ends ${zl.bottom}, gas zone starts ${zg.top}`);
+  check('pedal zones, gas pedal: the brake still meets the gas across',
+    Math.abs((zg.left - zb.right) - DEADBAND) < 1e-9, `brake ends ${zb.right}, gas starts ${zg.left}`);
+  check('pedal zones, gas pedal: rolling the thumb up from the gas takes Loco, and back down the gas',
+    pedalAfterMove([zl, zb, zg], 2, 316, 640) === 0 && pedalAfterMove([zl, zb, zg], 0, 316, 705) === 2);
+  const hidden = pedalZones([gas, brake, null], REACH, DEADBAND);
+  check('pedal zones: a pedal not on screen has no zone', hidden[2] === null
+    && pedalAfterMove(hidden, 2, 0, 0) === -1 && pedalAfterMove(hidden, -1, 316, 750) === 0);
+}
 
 // --- The elevated train (`?ltrain=on`, game/ltrain.js) -----------------------------------------
 //

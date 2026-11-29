@@ -1486,3 +1486,13 @@ things the diagonal view does to the stick (the 45° turn and the 33° squash). 
 Both went on 2026-11-25 (Tyler: "let's remove all the non 3/4 view stuff", then "square debug one
 can go too"), once the ¾ view had a tilt-corrected stick, lane assist and a zoom of its own. What
 the chase camera's steering was survives as the panel's "¾ view steer: Turn" switch (`turnSteer`).
+
+## Free driving's gas-only pill (2026-11-29, same day)
+
+When gas and brake became free driving's default, Loco's pill *was* the gas: a press set
+`boost.state.held` and started nothing (`setGasOnly` in game/boost.js) — no fuel, no flame or
+wheelie, no boosted rules, never a dead pill — and the gas pulled the car up to Loco's own top. So
+Joystick mode had no boost at all, and everything that hangs off one (the cop chase on a red, Big
+Air, the overtake) had nothing to start from. Tyler asked the same afternoon for Loco on a separate
+button "and see how that feels", which is the green gas pedal with Loco over it; `setGasOnly` went
+with it.

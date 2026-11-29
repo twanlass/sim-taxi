@@ -64,7 +64,7 @@ import {
   createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE, TRUCK_LEN, TRUCK_W, laysPassRubber, copLaysRubber, SPEED,
   ROAD_Y, CAR_LEN, CAR_W, wheelAnchors,
   boostCruise, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, LOCO_DEFAULTS, driftTaxi, kickDrift, driftHolds, DRIFT_CHAIN,
-  onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setDodge, setOvertakeStyle, setPeek, setTaxiScatter,
+  onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter,
   configureSignals, setGrip, setRunningLights, setRunningLightsAt, runningLightsAt, isLaneClosed, FISHTAIL_TIME,
 } from './sim/traffic.js';
 import { createCollisions, TAXI_HP, setCrush, setCrushSplash } from './sim/collisions.js';
@@ -1803,6 +1803,7 @@ setDodge(new URLSearchParams(window.location.search).get('swerve'));
 // A hop always comes down; `?hop=classic` lets the brake park the taxi in mid-air again.
 setHopStyle(new URLSearchParams(window.location.search).get('hop'));
 setBigAirStyle(new URLSearchParams(window.location.search).get('bigair'));
+setFreeTraffic(new URLSearchParams(window.location.search).get('freetraffic'));
 const bootleg = createBootleg({
   taxi: traffic.taxi,
   destination: () => traffic.taxi.pendingTarget ?? null,
@@ -2130,9 +2131,11 @@ const freeDrive = steerFree && stick ? createFreeDrive({
   // One box per cluster of buildings, off their height field (`buildingBoxes` in game/freedrive.js).
   boxes: buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
   locoSpeed: () => boostCruise(),
-  // The button, not `taxi.boost`: that one carries the boost's one-second tail for the rules. On the
-  // gas pedal (`gasPedal`) the pill starts no boost at all, so it is the press itself.
-  locoHeld: () => (freeDrive.tune.gasPedal ? boost.state.held : boost.isActive()) && !traffic.taxi.staged,
+  // The burn, not `taxi.boost`: that one carries the boost's one-second tail for the rules.
+  locoHeld: () => boost.isActive() && !traffic.taxi.staged,
+  // The gas pedal (`gasPedal`), Loco having a button of its own. A thumb left on Loco once the burn
+  // ends is a foot on the gas, not a car rolling to a stop.
+  gasHeld: () => (gasHeld || boost.state.held) && !traffic.taxi.staged,
   taxi: traffic.taxi,
   // The pad's left stick first, in the touch stick's own units (game/gamepad.js).
   stick: () => {
@@ -5604,7 +5607,7 @@ function updateBoostButton(dt) {
   for (const el of [boostButton, boostMeterEl]) {
     if (!el) continue;
     el.classList.toggle('is-active', mode === 'active');
-    el.classList.toggle('is-empty', mode === 'empty' && !boost.gasOnly());
+    el.classList.toggle('is-empty', mode === 'empty');
     el.classList.toggle('is-charging', charging);
     el.classList.toggle('is-filling', boostMeter.state.fill > 0);
     el.style.setProperty('--pct', `${(boostMeter.state.pct * 100).toFixed(1)}%`);
@@ -5624,8 +5627,7 @@ function updateBoostButton(dt) {
   // trickle finishing its climb to a quarter tank (game/boost.js). A pressable-looking pill over a
   // tank with a sixtieth of a second in it would be a lie, so 'empty' covers the whole recharge and
   // the bar climbing behind the dead button is what says it is coming back.
-  // ...except as free driving's gas pedal, which burns no fuel and is never dead.
-  boostButton.disabled = mode === 'empty' && !boost.gasOnly();
+  boostButton.disabled = mode === 'empty';
 }
 
 // The press itself, with no idea what pressed it — the pill, the spacebar and a thumb sliding onto
@@ -5638,9 +5640,6 @@ function updateBoostButton(dt) {
 // down, which answers the narrower "did this press *start* a boost": a re-press during a boost that
 // is already running has the pedal down and nothing to kick.
 function holdLocoMode() {
-  // Free driving's gas pedal: the pill is the accelerator and starts no boost (game/boost.js,
-  // `setGasOnly`). Decided here as well as each frame, so the very first press of a run is gas too.
-  boost.setGasOnly(Boolean(freeDrive?.tune.gasPedal));
   if (fares.state.gameOver || boostButton?.disabled) return false;
   // Not while the HUD is off its edges: the opening, the city building itself, a skip's black, a
   // repair visit. The pill is hidden then and cannot be pressed, but Space can — and it played the
@@ -5761,6 +5760,41 @@ boostButton?.addEventListener('touchstart', (event) => {
 // Kept as a plain boolean here rather than a module of its own: `game/boost.js` exists because the
 // tank is a *clock* three different systems read, and there is no equivalent state to own. What is
 // worth testing lives in the sim, where the flag actually does something.
+// --- The gas pedal ---------------------------------------------------------
+//
+// Free driving's gas and brake (game/freedrive.js, `gasPedal`) with Loco on a button of its own
+// (Tyler, 2026-11-29: "first try a separate button for loco ... and see how that feels"). The pill
+// is Loco again, tank, flame, kick and all; this pedal only says the gas is down, and the car pulls
+// up to `gasTop` on it. Shown only while `gasPedal` is on (`body.gas-pedal`), which is only ever in
+// free driving. F on a keyboard, R2 or R1 on a pad (game/gamepad.js).
+const gasButton = document.getElementById('gas');
+let gasHeld = false;
+const gasPedalOn = () => Boolean(freeDrive?.tune.gasPedal);
+
+/** The press, from the button, the F key or a thumb sliding on. Returns whether it went down. */
+function holdGas() {
+  if (!gasPedalOn()) return false;
+  if (fares.state.gameOver || !pedalsLive()) return false;
+  if (burgerRun?.holdsTaxi() || opening?.visiting()) return false;
+  tutorial?.dismiss();
+  releaseBrake();
+  // A stall waits on a pedal (sim/collisions.js BUMP_STOP); on the gas pedal this is the one.
+  traffic.taxi.stalled = false;
+  gasHeld = true;
+  gasButton?.classList.add('is-on');
+  return true;
+}
+
+/** Idempotent, like `releaseBrake`: every way out of a hold goes through it. */
+function releaseGas() {
+  gasHeld = false;
+  gasButton?.classList.remove('is-on');
+}
+
+gasButton?.addEventListener('touchstart', (event) => {
+  if (event.cancelable) event.preventDefault();
+}, { passive: false });
+
 const brakeButton = document.getElementById('brake');
 let brakeHeld = false;
 
@@ -5794,6 +5828,8 @@ let overtakesFelt = 0;
  */
 function holdBrake() {
   if (fares.state.gameOver) return false;
+  // Last pedal pressed wins, as between the pill and the brake.
+  releaseGas();
   // Same as `holdLocoMode`: B reaches this while the button is hidden, and a skid on a staged car
   // is a sound with nothing on screen making it.
   if (!pedalsLive()) return false;
@@ -5908,6 +5944,7 @@ function pedalCssPx(name, fallback) {
 const pedals = [
   { el: boostButton, hold: holdLocoMode, release: () => boost.release() },
   { el: brakeButton, hold: holdBrake, release: releaseBrake },
+  { el: gasButton, hold: holdGas, release: releaseGas },
 ].filter((pedal) => pedal.el);
 
 // The pointer that owns the row, and the pedal it has claimed. One pointer at a time on purpose: a
@@ -5967,8 +6004,9 @@ function pressPedal(event) {
   if (!pedal) return;
   event.preventDefault();
   // Measured before anything goes down, so the rectangles are the pedals at rest — see pedalZones.
+  // A pedal that is not on screen (the gas, off the gas pedal) has no zone: `null`.
   pedalZones = growPedalZones(
-    pedals.map((p) => p.el.getBoundingClientRect()),
+    pedals.map((p) => (p.el.getClientRects().length ? p.el.getBoundingClientRect() : null)),
     pedalCssPx('--pedal-reach', 20),
     pedalCssPx('--pedal-deadband', 8),
   );
@@ -6095,6 +6133,31 @@ window.addEventListener('keyup', (event) => {
   releaseBrake();
 });
 
+// F is the gas pedal, on the brake's terms. Off the gas pedal there is no gas to press, and F is
+// Loco instead — so a pad's R2, which presses F, is the boost on the lanes as it always was.
+let gasKeyHeld = false;
+let gasKeyLoco = false;
+
+window.addEventListener('keydown', (event) => {
+  if (event.code !== 'KeyF' || event.repeat) return;
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (keyIsSpokenFor(event.target, gasButton)) return;
+  if (parked() || pause?.state.paused || robberLine?.isOpen() || newMove?.isOpen()
+    || bankJob?.running()) return;
+  event.preventDefault();
+  gasKeyHeld = true;
+  gasKeyLoco = !gasPedalOn();
+  if (gasKeyLoco) holdLocoMode();
+  else holdGas();
+});
+
+window.addEventListener('keyup', (event) => {
+  if (event.code !== 'KeyF' || !gasKeyHeld) return;
+  gasKeyHeld = false;
+  if (gasKeyLoco) boost.release();
+  else releaseGas();
+});
+
 // Alt-tabbing away or switching apps mid-hold should not leave the boost stuck on — and a keyup
 // that lands on another window never reaches us at all, so this is the only end that hold gets.
 // The brake goes with it: a pedal held by a window that no longer has the keyboard is a taxi
@@ -6104,6 +6167,8 @@ window.addEventListener('blur', () => {
   boost.release();
   brakeKeyHeld = false;
   releaseBrake();
+  gasKeyHeld = false;
+  releaseGas();
   // And any thumb that was on the row. A pointer whose window has gone away never comes back up
   // either — and unlike the two keys above, a gesture left open would keep a pedal painted as held.
   dropPedalGesture();
@@ -7242,7 +7307,7 @@ const pause = shot ? null : createPause({
     // release too, and resuming onto a pedal nobody is holding is the same bug wearing red.
     // `dropPedalGesture` covers a thumb that was on the row when the veil went up; the two explicit
     // releases beside it are for the keyboard's holds, which it knows nothing about.
-    if (paused) { boost.release(); releaseBrake(); dropPedalGesture(); bootleg.reset(); overtake.reset(); }
+    if (paused) { boost.release(); releaseBrake(); releaseGas(); dropPedalGesture(); bootleg.reset(); overtake.reset(); }
   },
 });
 
@@ -7408,6 +7473,7 @@ function resetRun({ toTitle = false } = {}) {
   // The input, so nothing held through the card carries into the new run.
   boost.release();
   releaseBrake();
+  releaseGas();
   dropPedalGesture();
   bootleg.reset();
   overtake.reset();
@@ -7666,7 +7732,7 @@ function openNewMove(move = newMoveDue ?? moves.uturn) {
   if (!newMove?.open(move)) return false;
   move.seen.set();
   // Same releases as the pause, for the same reason: the card takes the release of anything held.
-  boost.release(); releaseBrake(); dropPedalGesture(); bootleg.reset(); overtake.reset();
+  boost.release(); releaseBrake(); releaseGas(); dropPedalGesture(); bootleg.reset(); overtake.reset();
   return true;
 }
 
@@ -7899,9 +7965,11 @@ function tick() {
   // press itself is refused for the same window, in `holdLocoMode`.
   // A repair visit is the same claim for longer: from the turn in off the lane until the camera
   // is handed back, the taxi is being driven by the vignette.
-  if (burgerRun?.holdsTaxi() || opening?.visiting()) boost.release();
-  // The gas pedal follows the Drive panel's switch live (game/freedrive.js, `gasPedal`).
-  boost.setGasOnly(Boolean(freeDrive?.tune.gasPedal));
+  if (burgerRun?.holdsTaxi() || opening?.visiting()) { boost.release(); releaseGas(); }
+  // The gas pedal and its own Loco button follow the Drive panel's switch live (game/freedrive.js,
+  // `gasPedal`): off, the pill is Loco on a cruise and there is no gas pedal to show.
+  document.body.classList.toggle('gas-pedal', gasPedalOn());
+  if (!gasPedalOn()) releaseGas();
   boost.update(dt);
   // Steering is on test with a bottomless tank (Tyler, 2026-11-24: "unlimited loco for now while we
   // test this mechanic"), so how much Loco the driving takes is not mixed up with how it steers.
@@ -8890,7 +8958,7 @@ const inspect = !shot && wantsDebugPanel ? createInspect({
   },
   // Same release the pause does on the way in: a held boost or brake would otherwise resume into a
   // pedal nobody is holding.
-  onChange: (on) => { if (on) { boost.release(); releaseBrake(); dropPedalGesture(); } cleanView.set('freeze', on); },
+  onChange: (on) => { if (on) { boost.release(); releaseBrake(); releaseGas(); dropPedalGesture(); } cleanView.set('freeze', on); },
 }) : null;
 // `?finishes` opens on the car finishes' false-colour view (util/geo.js) — the same switch as the
 // panel's "Show finishes", reachable from a screenshot URL, which has no panel.

@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
-import { createTraffic, boostCruise, SPEED, stageCar, releaseCar } from '../src/sim/traffic.js';
+import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic } from '../src/sim/traffic.js';
 import { createLayout } from '../src/city/layout.js';
 import { findRoute, planOrigin, allIntersections } from '../src/game/route.js';
 import { intersectionCentre, ARRIVE_RADIUS } from '../src/game/fares.js';
@@ -316,6 +316,50 @@ taxi.stickNudge = 0;
   check('free-driven, the body never leaves the island or enters the river', offRoad === 0, `${offRoad} frames`);
   check('free-driven, the taxi is off the traffic model', taxi.free === true);
 
+  // ...but traffic knows it is there (`freeInLane` in sim/traffic.js): stopped in a lane, the car
+  // coming up behind it queues rather than driving into its back. `?freetraffic=classic` is the
+  // control — the same car, the same lane, and it drives straight through the taxi.
+  {
+    const lane = net.lanes.filter((l) => l.path && l.length > 12)
+      .sort((a, b) => b.length - a.length)[0];
+    const node = net.nodeById.get(lane.to);
+    const d = net.dirOfLane(lane);
+    const sTaxi = lane.length - 3;
+    const follower = traffic.cars.find((c) => c !== taxi && !c.police && !c.isTruck && !c.crashed && !c.staged);
+    const queue = (style) => {
+      setFreeTraffic(style);
+      // Everyone else off this lane, so the follower is the first car behind the taxi.
+      for (const c of traffic.cars) if (c !== taxi && c !== follower && c.lane === lane) c.crashed = true;
+      const p = lane.path.at(sTaxi);
+      const t = lane.path.tangentAt(sTaxi);
+      free.place(p.x, p.z, Math.atan2(-t.z, t.x));
+      taxi.v = 0;
+      // Held on the brake, and with no reverse, or the brake held at a stop backs it into the follower.
+      taxi.braking = true;
+      free.tune.reverseSpeed = 0;
+      push = null;
+      aim = null;
+      placeCar(follower, d, node.gi, node.gj, lane.length - (sTaxi - 9));
+      follower.v = SPEED;
+      let closest = Infinity;
+      for (let k = 0; k < 6 / STEP; k++) {
+        tick();
+        closest = Math.min(closest, Math.hypot(follower.x - taxi.x, follower.z - taxi.z));
+      }
+      for (const c of traffic.cars) if (c.lane === lane && c !== follower && c !== taxi) c.crashed = false;
+      return { closest, v: follower.v, seen: taxi.free };
+    };
+    const seen = queue(null);
+    const blind = queue('classic');
+    setFreeTraffic(null);
+    taxi.braking = false;
+    free.tune.reverseSpeed = FREE_TUNING.reverseSpeed;
+    check('free-driven, a car behind the stopped taxi queues behind it', seen.closest > 4 && seen.v < 0.5 && seen.seen,
+      `closest ${seen.closest.toFixed(2)} units, then ${seen.v.toFixed(2)} u/s`);
+    check('...and with ?freetraffic=classic it drives into it (the control)', blind.closest < 1.5,
+      `closest ${blind.closest.toFixed(2)} units`);
+  }
+
   // Hands off: it rolls on its heading until the ground runs out.
   aim = null;
   taxi.stalled = false;
@@ -483,12 +527,13 @@ taxi.stickNudge = 0;
       check('letting go of Loco is back to cruise within half a second', top > boostCruise() - 0.5 && taxi.v < SPEED + 0.3,
         `${top.toFixed(1)} → ${taxi.v.toFixed(1)} u/s`);
     }
-    // The gas pedal: no cruise. Off the pedals it rolls to a stop, the gas takes it to the top, the
-    // brake stops it — and the gas never gets a boost involved (that is main.js and game/boost.js).
+    // The gas pedal: no cruise. Off the pedals it rolls to a stop, the gas takes it to `gasTop`, Loco
+    // (a button of its own) on to the top, the brake stops it.
     {
       let gasDown = false;
+      let locoDown = false;
       const g = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => null, net,
-        locoSpeed: () => boostCruise(), locoHeld: () => gasDown });
+        locoSpeed: () => boostCruise(), locoHeld: () => locoDown, gasHeld: () => gasDown });
       // The gas-pedal model, whichever one ships (`gasPedal`).
       g.tune.gasPedal = 1;
       // A hold before reverse, so "stopped" can be read at the end of a second of braking rather
@@ -512,6 +557,14 @@ taxi.stickNudge = 0;
       taxi.v = 0;
       for (let t = 0; t < 2.2; t += STEP) g.update(STEP);
       const floored = taxi.v;
+      g.place(0, lineZ(0) + 4, -Math.PI / 2);
+      taxi.v = g.tune.gasTop;
+      locoDown = true;
+      for (let t = 0; t < 1.2; t += STEP) g.update(STEP);
+      const burnt = taxi.v;
+      locoDown = false;
+      for (let t = 0; t < 0.5; t += STEP) g.update(STEP);
+      const settling = taxi.v;
       gasDown = false;
       g.place(0, lineZ(0) + 4, -Math.PI / 2);
       taxi.v = boostCruise();
@@ -521,9 +574,13 @@ taxi.stickNudge = 0;
       check('gas pedal: off the pedals it rolls, slowing', rolled < SPEED - 1 && rolled > SPEED - 5,
         `${SPEED.toFixed(1)} → ${rolled.toFixed(1)} in 1s`);
       check('...and comes to a stop', stopped === 0, `${stopped.toFixed(2)}`);
-      const gasTop = g.tune.loco ?? boostCruise();
-      check('...the gas takes it from a standstill to the top', Math.abs(floored - gasTop) < 0.3,
-        `${floored.toFixed(1)} of ${gasTop.toFixed(1)}`);
+      const top = g.tune.loco ?? boostCruise();
+      check('...the gas takes it from a standstill to the gas top, short of Loco\'s',
+        Math.abs(floored - g.tune.gasTop) < 0.3 && g.tune.gasTop < top - 3,
+        `${floored.toFixed(1)} of ${g.tune.gasTop.toFixed(1)}, Loco ${top.toFixed(1)}`);
+      check('...Loco takes it on to the top, and letting go with the gas down eases back toward the gas top',
+        Math.abs(burnt - top) < 0.3 && settling < burnt - 0.5 && settling > g.tune.gasTop,
+        `Loco ${burnt.toFixed(1)}, then ${settling.toFixed(1)} 0.5s after`);
       check('...and the brake stops it', taxi.v === 0, `${taxi.v.toFixed(2)}`);
       // With no hold before reverse (`reverseDelay` 0, shipped), the brake at speed is still the
       // brake: a clock that had not started once read 0 >= 0 and braked at `reverseAccel` instead.

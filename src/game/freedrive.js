@@ -7,9 +7,10 @@
  * **The taxi leaves the traffic model.** `taxi.free` takes it out of every simulation loop on a
  * staged car's terms (sim/traffic.js) and this module owns `x`, `z`, `yaw` and `v`. What it keeps:
  * the render pass (suspension, wheels, the bridge's pitch), the collision detector (which reads
- * exactly those four) and the fare loop (which arrives by position). What it gives up is everything
- * that was lane arithmetic: signals do not bind it, cars behind do not queue for it, and the lane
- * moves — the overtake, the U-turn, the drift, the bridge hop — have nothing to stand on.
+ * exactly those four), the fare loop (which arrives by position), and — while it is plainly in a
+ * lane — a place in that lane's queue, so the car behind follows it (`freeInLane` in sim/traffic.js).
+ * What it gives up is the rest of the lane arithmetic: signals do not bind it, nobody yields to it,
+ * and the lane moves — the overtake, the U-turn, the drift, the bridge hop — have nothing to stand on.
  *
  * **The stick is a heading.** Its screen direction is turned back into a ground direction through
  * the live camera, so the taxi goes where the thumb points *on screen*. Hands off, it holds its
@@ -177,6 +178,8 @@ const WALL_GLANCE = 0.5;
 // - `brake` 27, harder than the first cut's 24;
 // - the gas pedal (`gasPedal` 1): Tyler, 2026-11-29, "make that the default" — the cruise-and-Loco
 //   model went back first and comes back now with `?pedals=classic`;
+// - Loco on a button of its own (Tyler, 2026-11-29: "first try a separate button for loco"): the gas
+//   tops out at `gasTop` 16 and Loco takes it on to `loco` at `locoAccel`, burning the tank;
 // - reverse at 8 u/s with no hold (`reverseDelay` 0): stopped with the brake held, it backs at once.
 export const FREE_TUNING = Object.freeze({
   cruise: SPEED, loco: 24.2, accel: ACCEL, brake: 27, coast: COAST,
@@ -194,6 +197,11 @@ export const FREE_TUNING = Object.freeze({
   // cruise... just have a simple gas brake... where you're fully in control of the car"). Off, it
   // is the cruise-and-Loco model: hands off holds `cruise`, Loco is a boost on top.
   gasPedal: 1, gasAccel: 16.5, roll: ROLL,
+  // ...and with the gas pedal, Loco is a button of its own (main.js, `#gas` beside `#boost`): the gas
+  // tops out at `gasTop`, and Loco, which burns the tank as it does on the lanes, takes the car on to
+  // `loco` at `locoAccel`. Letting go of Loco with the gas still down settles back to `gasTop` at
+  // `roll`, the same coast as off the throttle.
+  gasTop: 16, locoAccel: 24,
   // Brake-to-reverse (`REVERSE_*`): the speed, the pull-away, and the hold before it engages.
   reverseSpeed: 8, reverseAccel: REVERSE_ACCEL, reverseDelay: 0,
   // The drift (`DRIFT_*`): 0/1 for whether a brake tap starts one, the grip while sliding, how much
@@ -462,14 +470,14 @@ export function magnet(yaw, assist = ASSIST) {
  * @param assist    the heading magnet; false drives raw
  * @param boxes     the buildings, `[{ cx, cz, hx, hz }]` — `buildingBoxes` off main.js's height field
  * @param locoSpeed () => the top speed with Loco held
- * @param locoHeld  () => boolean — Loco's button is down. Not `taxi.boost`, which is `isEngaged`
+ * @param locoHeld  () => boolean — Loco is burning. Not `taxi.boost`, which is `isEngaged`
  *                  and stays on through the boost's one-second tail (game/boost.js, BOOST_COOLDOWN):
  *                  that tail is for the rules (a crash still counts as a boosted one), not the speed
- *                  rather than naming a heading on screen
+ * @param gasHeld   () => boolean — the gas pedal is down (`gasPedal` only; Loco has its own button)
  * @param tune      the live numbers, a `FREE_TUNING` shape (default: a fresh copy of it)
  */
 export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, net = cityNetwork(),
-  boxes = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost,
+  boxes = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
   tune = { ...FREE_TUNING } }) {
   const roads = createCollider(net, boxes, () => tune.wallSmooth);
   const lanes = net.lanes.filter((l) => l.path).map((lane) => {
@@ -661,13 +669,15 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     if (reversing) taxi.stalled = false;
     const held = !reversing && (taxi.braking || taxi.stalled || taxi.stun > 0);
     const gas = Boolean(tune.gasPedal);
-    const want = reversing ? -tune.reverseSpeed : held ? 0 : locoHeld() ? top : gas ? 0 : tune.cruise;
+    const loco = !held && locoHeld();
+    const want = reversing ? -tune.reverseSpeed : held ? 0 : loco ? top
+      : gas ? (gasHeld() ? Math.min(tune.gasTop, top) : 0) : tune.cruise;
     if (reversing) {
       v = v > want ? Math.max(want, v - tune.reverseAccel * dt) : Math.min(want, v + tune.brake * dt);
     } else if (v < 0) {
       // Out of reverse: by the brake's rate when the gas is down, else rolling to a stop.
       v = Math.min(Math.max(want, 0), v + (want > 0 ? tune.brake : Math.max(tune.roll, 1)) * dt);
-    } else if (v < want) v = Math.min(want, v + (gas ? tune.gasAccel : tune.accel) * dt);
+    } else if (v < want) v = Math.min(want, v + (gas ? (loco ? tune.locoAccel : tune.gasAccel) : tune.accel) * dt);
     else v = Math.max(want, v - (held ? tune.brake : gas ? tune.roll : tune.coast) * dt);
     const backing = v < -1e-3;
 
