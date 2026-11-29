@@ -215,6 +215,10 @@
       /* The track pads the fuel's band by a rim the colour of the pedal's own outline, which keeps a
          full gold arc from melting into the orange pedal beside it. */
       #boost-meter .boost-track { fill: rgba(34, 21, 0, 0.8); }
+      /* Tap Loco's three charges (game/boost.js, LOCO_CHARGES): two cuts across the band in the
+         track's colour, drawn over the fuel so a full tank still reads as three cells. */
+      #boost-meter .boost-notch { display: none; stroke: #221500; stroke-width: 3.5; }
+      #boost-meter.is-charges .boost-notch { display: inline; }
       #boost-meter .boost-fill { fill: url(#fuel-grad); }
       /* The glint: a thin white line across the fuel at its front, always on while there is fuel
          to draw, so the level reads as a lit edge rather than the end of a coloured shape. */

@@ -76,6 +76,16 @@ export const BOOST_COOLDOWN = 1;
 export const BOOST_FLOOR_FRACTION = 1 / 4;
 export const BOOST_REGEN_SECONDS = 5;
 
+// Loco by the charge (Joystick mode's tap Loco, main.js; Tyler, 2026-11-29: "instead of loco being
+// something you hold... you hit and the car uses loco for like a boost for a short period of time...
+// imagine you start with three locos"). The same tank cut into three: a tap spends one third of it
+// at once (`burst`) and boosts for LOCO_BURST_SECONDS whether the thumb stays down or not. Everything
+// that pours fuel in pours charges in on the same scale, which is why it is a third — a drop-off pays
+// one charge, a package half of one, a gas station the lot. A tap during a burst spends another and
+// adds its seconds on, so the three can be dumped into one long run.
+export const LOCO_CHARGES = 3;
+export const LOCO_BURST_SECONDS = 2.5;
+
 export function createBoost(duration = BOOST_DURATION, startFraction = BOOST_START_FRACTION,
   cooldown = BOOST_COOLDOWN) {
   const state = {
@@ -95,6 +105,13 @@ export function createBoost(duration = BOOST_DURATION, startFraction = BOOST_STA
     // be the thing that gates the fuel.
     charging: false,
   };
+
+  // Seconds left on a tap's burst (`burst`). While it runs the tank does not drain — the charge was
+  // paid up front — and letting go of the button does not end it.
+  state.burstLeft = 0;
+  // Charges mode: the trickle out of 'empty' is off. It climbs to a quarter, which is no charge at
+  // all, so it would only grey the button for five seconds and give nothing back.
+  let charges = false;
 
   // What a run starts from, for `reset` (Play again on the same page, main.js `rerun`).
   const freshState = { ...state };
@@ -127,6 +144,28 @@ export function createBoost(duration = BOOST_DURATION, startFraction = BOOST_STA
 
   return {
     reset: () => { Object.assign(state, freshState); },
+    /** Charges mode on or off (see LOCO_CHARGES). */
+    setCharges(on) { charges = Boolean(on); },
+    charges: () => charges,
+    /** One charge's worth of fuel, in the tank's seconds. */
+    chargeFuel: () => duration / LOCO_CHARGES,
+    /** Whole charges in the tank. A sliver over counts: the tank tops out a hair short on float maths. */
+    chargesLeft: () => Math.floor((state.fuel + 1e-6) / (duration / LOCO_CHARGES)),
+    /**
+     * A tap's Loco: spend a charge and boost for `seconds`, stacking on a burst already running.
+     * Returns whether a *new* boost started (false on a stack, as on no charge), the same answer
+     * `press` gives, so the caller kicks the wheelie and flame only on the way in.
+     */
+    burst(seconds = LOCO_BURST_SECONDS) {
+      const cost = duration / LOCO_CHARGES;
+      if (state.fuel + 1e-6 < cost) return false;
+      state.fuel = Math.max(0, state.fuel - cost);
+      const fresh = state.mode !== 'active';
+      state.burstLeft += seconds;
+      state.mode = 'active';
+      state.cooldownLeft = 0;
+      return fresh;
+    },
     state,
     isActive: () => state.mode === 'active',
     isReady: () => state.mode === 'ready',
@@ -170,7 +209,8 @@ export function createBoost(duration = BOOST_DURATION, startFraction = BOOST_STA
     release() {
       state.held = false;
       state.heldFor = 0;
-      if (state.mode === 'active') enterCooldown();
+      // A burst was paid for up front and runs its time whatever the thumb does.
+      if (state.mode === 'active' && state.burstLeft <= 0) enterCooldown();
     },
 
     /**
@@ -183,6 +223,7 @@ export function createBoost(duration = BOOST_DURATION, startFraction = BOOST_STA
     cut() {
       state.held = false;
       state.heldFor = 0;
+      state.burstLeft = 0;
       if (state.mode === 'active' || state.mode === 'cooldown') {
         state.cooldownLeft = 0;
         if (state.fuel <= EMPTY_FUEL) { state.fuel = 0; state.mode = 'empty'; }
@@ -204,7 +245,12 @@ export function createBoost(duration = BOOST_DURATION, startFraction = BOOST_STA
       // straight into boost (see the 'empty' case below), and that is a hold, not a tap.
       if (state.held) state.heldFor += dt;
 
-      if (state.mode === 'active') {
+      if (state.mode === 'active' && state.burstLeft > 0) {
+        // A burst: already paid for, so it spends time rather than fuel, and ends into the same
+        // momentum tail as letting go.
+        state.burstLeft -= dt;
+        if (state.burstLeft <= 0) { state.burstLeft = 0; enterCooldown(); }
+      } else if (state.mode === 'active') {
         state.fuel -= dt;
       } else if (state.mode === 'cooldown') {
         // Frozen, same as a plain release used to leave it — the tank doesn't drain until the
@@ -234,7 +280,7 @@ export function createBoost(duration = BOOST_DURATION, startFraction = BOOST_STA
       // quarter tank from 3.75s to 15s — and not one held frozen by the 'cooldown' momentum window,
       // which a re-press would then get to spend. An arriving pour outranks it as well: earned fuel
       // is already going in, and both at once counts the frame twice.
-      state.charging = state.mode === 'empty' && !poured && state.pending <= 0
+      state.charging = !charges && state.mode === 'empty' && !poured && state.pending <= 0
         && state.fuel < FLOOR;
       if (state.charging) state.fuel = Math.min(FLOOR, state.fuel + REGEN_RATE * dt);
 
@@ -245,8 +291,8 @@ export function createBoost(duration = BOOST_DURATION, startFraction = BOOST_STA
         // was still at full tilt the frame the fuel ran out, so it still deserves the coast-down.
         // 'empty' comes after that tail, and it's where the button goes dead and grey rather than
         // looking pressable — until a delivery pours fuel in, or the trickle below gets the tank
-        // back to its floor.
-        if (state.mode === 'active') enterCooldown();
+        // back to its floor. Not on a burst: it spent its charge up front, the last one included.
+        if (state.mode === 'active' && state.burstLeft <= 0) enterCooldown();
       } else {
         if (state.fuel > duration) state.fuel = duration;
         // A top-up landed on a dead tank. If the player never let go, roll straight back into
