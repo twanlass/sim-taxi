@@ -229,6 +229,9 @@ export const PALETTE = {
   // The strip light on the bay ceiling. Unlit (see `unlitMaterial`) — it *is* a light source, and
   // a pale box standing in its own shadow reads as grey paint.
   garageLight: '#FFE7B8',
+  // The exit lamp beside the door (city/garage.js), flashing while it is open. Pushed past the
+  // wall's own #DDA62F toward orange so the two are not one colour; the trim housing does the rest.
+  garageExitLamp: '#FF8A1C',
   // The paint on the forecourt: two guide lines out of the bay, and the only thing left wearing
   // this since the envelope above went yellow. It was a fascia band over the door for a long time
   // and then a course under the coping; on a yellow wall a yellow band is not a band.

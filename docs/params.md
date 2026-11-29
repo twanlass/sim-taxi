@@ -57,6 +57,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?entry=classic` | The city grows out of the ground in a wave from the taxi when a run opens (and the L lays its track), instead of standing from the first frame | | [rendering.md](rendering.md#the-city-entrance--gamecityentryjs) |
 | `?depot=classic` / `=model` | The depot's wrench sign / a 3D taxi on its roof (default is the neon cutout) | #479 | [city.md](city.md) |
 | `?signflames=classic` | The depot's cutout taxi without its tailpipe and painted flame (default: a static hot-rod flame cut from board off the tail) | | [city.md](city.md#the-roof-sign-and-what-is-derived-from-it) |
+| `?garagelight=classic` | No amber exit lamp beside the depot's door (default flashes it while the door is open, for the drive-out and the drive back in) | | [city.md](city.md#the-livery) |
 | `?depotneon=classic` | No blue neon tube round the depot's roofline (default traces the two visible faces under the coping, like the burger joint's) | | [city.md](city.md#the-livery) |
 | `?driveway=classic` | The drive-through's lot in road asphalt with white lane paint, and the depot's forecourt in asphalt with its yellow guide lines (default: the lot paved in the sidewalk's concrete with amber paint; the forecourt plain sidewalk) | | [city.md](city.md#the-livery) |
 | `?depotwindows=classic` | The depot's office window stays dark at night and under a squall (default: they light with the city's windows) | | [city.md](city.md#the-livery) |

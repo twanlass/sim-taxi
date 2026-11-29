@@ -111,6 +111,35 @@ const TRIM_H = 0.2;              // a pixel and a half at play zoom, as the burg
 const TRIM_DROP = 0.06;          // under the coping's underside
 const TRIM_OUT = 0.14;           // proud of the wall
 
+// --- The exit lamp --------------------------------------------------------------------------------
+// A wall-mounted warning lamp on the street face beside the door, on the side the camera sees (+Z),
+// that flashes amber for as long as the curtain is off the ground — the light an underground
+// garage's exit shows the pavement while a car comes up the ramp. `?garagelight=classic` leaves it
+// off.
+//
+// **A dark housing, not a lamp on the wall.** The wall is `garageWall` (#DDA62F), which is most of
+// the way to amber already, so a bare amber lens on it reads as a slightly brighter patch of
+// building. The trim-grey box round it is what makes the lens a light at play zoom, lit or not.
+//
+// Placed in the run of wall between the door's +Z post and the corner, `LAMP_NEAR` off the post
+// where there is room — but a block beside an arterial is narrower (10.67, or 9.33 between two;
+// see `officeWindows`), and between two arterials that run is about one unit, so the lamp centres
+// itself in whatever is there instead. Below the drum's underside (`head - 0.08`), so the two never
+// meet even where the drum's 0.25 overhang reaches past the post.
+const LAMP_W = 0.56;             // the housing, along the wall
+const LAMP_H = 0.66;
+const LAMP_NEAR = 0.7;           // housing centre off the post's outer face, room permitting
+const LAMP_TOP = 3.12;           // housing top over the kerb: 0.2 under the drum
+const LAMP_PROUD = 0.12;         // housing off the wall; the lens stands LENS_PROUD off that
+const LENS_PROUD = 0.07;
+const LENS_INSET = 0.08;
+// The flash: 0.45s lit in every 0.9s, lit at the moment the door starts to lift so the first frame
+// of the reveal already says it. Dark, the lens keeps `LAMP_DIM` of its colour (a dead orange lens,
+// not a black hole) and leaves the bloom outright.
+const LAMP_PERIOD = 0.9;
+const LAMP_ON = 0.45;
+const LAMP_DIM = 0.22;
+
 // --- The office windows after dark ----------------------------------------------------------------
 // The two windows on the +Z elevation light up with the rest of the city when night or a squall
 // comes over (`switchedLights` in game/citylights.js — main.js builds the mesh, since only a city
@@ -798,12 +827,13 @@ export const LANDMARK = {
   id: 'depot',
   label: 'Taxi depot',
   create: createGarage,
-  glow: (g) => [[g.light, 'bay'], [g.neon, 'window'], [g.roofNeon, 'window']].filter(([m]) => m),
+  glow: (g) => [[g.light, 'bay'], [g.neon, 'window'], [g.roofNeon, 'window'], [g.exitLamp, 'pod']]
+    .filter(([m]) => m),
 };
 
 export function createGarage(block, rng, {
   sign: style = 'cutout', trim: withTrim = true, flames: withFlames = true,
-  driveway = 'paved',
+  driveway = 'paved', exitLamp: withLamp = true,
 } = {}) {
   const site = garageSite(block);
   const { x0, z0, z1 } = block.bounds;
@@ -999,6 +1029,21 @@ export function createGarage(block, rng, {
     ...signPole(poleX, poleZ, deck, hub),
   ];
 
+  // The exit lamp's housing and its little hood, in the shell's merge: static, stamped, and so
+  // lifted by the entrance wave with the wall it is screwed to. The lens is its own mesh below.
+  const postOut = dz1 + 0.22;
+  const lampZ = Math.min(postOut + LAMP_NEAR, (postOut + bz1) / 2);
+  const lampY1 = base + LAMP_TOP;
+  const lampY0 = lampY1 - LAMP_H;
+  if (withLamp) {
+    parts.push(
+      span(frontX, frontX + LAMP_PROUD, lampY0, lampY1, lampZ - LAMP_W / 2, lampZ + LAMP_W / 2, trim),
+      // The hood: a lip over the lens, the thing that says "signal" rather than "box".
+      span(frontX + LAMP_PROUD, frontX + LAMP_PROUD + LENS_PROUD + 0.06, lampY1 - 0.06, lampY1,
+        lampZ - LAMP_W / 2, lampZ + LAMP_W / 2, trim),
+    );
+  }
+
   // The livery, on the two elevations this camera can ever see. The +X run takes the corner — it
   // runs PAINT_PROUD past `bz1` — so the +Z run can stop dead on the wall plane and the two meet
   // without either one burying a face inside the other.
@@ -1046,6 +1091,37 @@ export function createGarage(block, rng, {
     color('garageLight'));
   const light = new THREE.Mesh(lightGeo, unlitMaterial({ vertexColors: true }));
   light.name = 'garage-light';
+
+  // --- The exit lamp's lens -------------------------------------------------
+  // Unlit and bloomed, like the crane's aircraft lamps, and blinked the same way: by scaling the
+  // material's colour, which the bloom copy re-reads every frame. Stamped and in `meshes`, because
+  // it is on the outside of the building and has to rise with it. Its top face stops under the
+  // hood's underside, so the two never share a plane.
+  let exitLamp = null;
+  if (withLamp) {
+    const lensGeo = span(frontX + LAMP_PROUD, frontX + LAMP_PROUD + LENS_PROUD,
+      lampY0 + LENS_INSET, lampY1 - 0.06 - 0.02, lampZ - LAMP_W / 2 + LENS_INSET,
+      lampZ + LAMP_W / 2 - LENS_INSET, color('garageExitLamp'));
+    stampAll(lensGeo);
+    exitLamp = new THREE.Mesh(lensGeo, unlitMaterial({ vertexColors: true }));
+    exitLamp.name = 'garage-exit-lamp';
+  }
+  // How far the curtain is up, written by `setDoor` and read by `update`: the lamp flashes while it
+  // is off the ground at all, which covers the drive-out, the drive back in for a repair, and the
+  // clip that borrows the door.
+  let doorOpen = 0;
+  let lampClock = 0;
+  function runLamp(dt) {
+    if (!exitLamp) return;
+    lampClock = doorOpen > 0.001 ? lampClock + dt : 0;
+    const lit = doorOpen > 0.001 && (lampClock % LAMP_PERIOD) < LAMP_ON;
+    exitLamp.material.color.setScalar(lit ? 1 : LAMP_DIM);
+    // Read by game/bloom.js (`refreshEmissive`) — the same field `setEmissiveScale` writes, set here
+    // because city/ may not import from game/. Zero takes it out of the pass, so a dark lens spills
+    // nothing instead of glowing a dim orange all run.
+    exitLamp.userData.bloomScale = lit ? 1 : 0;
+  }
+  runLamp(0);
 
   // --- The roofline neon ----------------------------------------------------
   // Two arms mitred the burger joint's way: the +X arm carries the corner, running on past the +Z
@@ -1175,6 +1251,7 @@ export function createGarage(block, rng, {
   const group = new THREE.Group();
   group.add(shell, curtain, light, signPivot, ...glassPanes);
   if (roofNeon) group.add(roofNeon);
+  if (exitLamp) group.add(exitLamp);
 
   /**
    * Wind the curtain up. `open` is 0 (shut) to 1 (gone).
@@ -1190,7 +1267,8 @@ export function createGarage(block, rng, {
    * attribute (see docs/rendering.md).
    */
   function setDoor(open) {
-    const travel = THREE.MathUtils.clamp(open, 0, 1) * DOOR_H;
+    doorOpen = THREE.MathUtils.clamp(open, 0, 1);
+    const travel = doorOpen * DOOR_H;
     const position = curtainGeo.attributes.position;
     const array = position.array;
     for (let i = 1; i < array.length; i += 3) array[i] = Math.min(restY[i] + travel, head);
@@ -1201,6 +1279,7 @@ export function createGarage(block, rng, {
 
   /** Turn the sign. One rotation and no state, so a paused frame simply stops being advanced. */
   function update(dt, spin = DEPOT_SPIN) {
+    runLamp(dt);
     if (neonGeo) {
       phase += CUT_SWAY_RATE * dt;
       swing();
@@ -1236,6 +1315,8 @@ export function createGarage(block, rng, {
     signFlame: flame,
     /** The roofline neon; null under `?depotneon=classic`. */
     roofNeon,
+    /** The amber lamp beside the door, flashing while it is open; null under `?garagelight=classic`. */
+    exitLamp,
     /** The sign's centre, in world y — where the pole stops. */
     hub,
     update,
@@ -1244,7 +1325,8 @@ export function createGarage(block, rng, {
      * which is neither: the wave's vertex shader cannot reach a turning object, and a mesh whose
      * matrix changes every frame has no business writing into a screen-space occlusion buffer.
      */
-    meshes: roofNeon ? [shell, curtain, roofNeon, ...glassPanes] : [shell, curtain, ...glassPanes],
+    meshes: [shell, curtain, ...(roofNeon ? [roofNeon] : []), ...(exitLamp ? [exitLamp] : []),
+      ...glassPanes],
     setDoor,
     /** ...so the sign grows on the CPU instead, on the shell's own delay. */
     entryObject: { object: signPivot, x: anchorX, z: anchorZ, rand },
