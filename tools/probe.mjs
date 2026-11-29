@@ -16922,12 +16922,23 @@ let chopperOrder; // likewise
     // The office's night panes stand off the glass rather than on it (two front faces on one plane
     // is the coplanar shimmer), and stay inside the windows they light.
     {
-      const shop = color('shopfront').getHexString();
-      let glassZ = -Infinity;
-      for (let i = 0; i < pos.count; i++) if (at(i) === shop) glassZ = Math.max(glassZ, pos.getZ(i));
+      // The window glass is the door's reflective glaze now, so it lives on the glass mesh and not
+      // in the shell: read its front plane from there.
       const lit = garage.litWindows.map(({ geo }) => { geo.computeBoundingBox(); return geo.boundingBox; });
-      check('the depot office lights two panes, proud of their glass',
-        lit.length === 2 && lit.every((b) => b.min.z >= glassZ - 1e-6 && b.max.z > glassZ + 0.005
+      // Only the vertices of the window behind each lit pane: the door's pane is on the same mesh,
+      // 0.07 proud. A pane's only vertices are its corners, and the lit pane is inset from those by
+      // LIT_INSET, so match out to the window's edge (0.5 reaches it; the door is 1.28 away).
+      let glassZ = -Infinity;
+      for (const m of garage.meshes) {
+        if (!m.name.startsWith('garage-glass')) continue;
+        const gp = m.geometry.attributes.position;
+        for (let i = 0; i < gp.count; i++) {
+          const x = gp.getX(i);
+          if (lit.some((b) => x >= b.min.x - 0.5 && x <= b.max.x + 0.5)) glassZ = Math.max(glassZ, gp.getZ(i));
+        }
+      }
+      check('the depot office lights its one pane, proud of its glass',
+        lit.length === 1 && lit.every((b) => b.min.z >= glassZ - 1e-6 && b.max.z > glassZ + 0.005
           && b.max.z < glassZ + 0.05),
         `${lit.length} panes, glass at z ${glassZ.toFixed(3)}, panes to `
         + lit.map((b) => b.max.z.toFixed(3)).join('/'));
@@ -17415,7 +17426,9 @@ let chopperOrder; // likewise
     };
 
     const groundTops = flatTops(ground, bounds);
-    const jointTops = flatTops(joint.shell, bounds);
+    // The apron and its chevrons are their own mesh now (`joint.driveway`), so read both.
+    const jointTops = [...new Set([...flatTops(joint.shell, bounds), ...flatTops(joint.driveway, bounds)])]
+      .sort((u, v) => u - v);
     let closest = Infinity;
     let pair = '';
     for (const g of groundTops) {

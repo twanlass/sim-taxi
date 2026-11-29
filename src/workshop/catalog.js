@@ -46,7 +46,7 @@ import { createParcel } from '../geometry/parcel.js';
 import { createFoodOrder } from '../geometry/food.js';
 import { createDonutOrder } from '../geometry/donutorder.js';
 import { buildBank, bankDomeMesh } from '../city/bank.js';
-import { INSET, buildLotTower } from '../city/buildings.js';
+import { INSET, buildLotTower, glassMeshes } from '../city/buildings.js';
 import { chooseVetSite, createVetClinic } from '../city/vetclinic.js';
 import { donutSignGeometry } from '../city/donutshop.js';
 import { makeRng } from '../util/rng.js';
@@ -310,11 +310,13 @@ export const CATALOG = [
       Object.assign(b, { w: b.x1 - b.x0, d: b.z1 - b.z0, cx: (b.x0 + b.x1) / 2, cz: (b.z0 + b.z1) / 2 });
       const parts = [];
       const built = buildBank(b, lot, block.bounds, parts);
-      const mesh = plain(mergeGeometries(parts, false), { smooth: true });
-      parts.forEach((p) => p.dispose());
+      // The panes go on the city's glass mesh, as in `createBuildings`, so they carry its reflection.
+      const { solid, glass } = glassMeshes(parts, 'bank');
+      const mesh = plain(mergeGeometries(solid, false), { smooth: true });
+      solid.forEach((p) => p.dispose());
       // The dome is its own glossy mesh in the city too, so the bench draws it the same way.
       const group = new THREE.Group();
-      group.add(mesh, bankDomeMesh(built.domeGeometry));
+      group.add(mesh, bankDomeMesh(built.domeGeometry), ...glass);
       return { object: landmark(block, group) };
     },
   },

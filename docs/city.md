@@ -425,7 +425,7 @@ extra width out of the blocks either side of it and `blockBounds` cannot answer 
 `city/garage.js`. One block per city is `type: 'garage'` instead of `'built'`, which takes it out
 of the tower generator's hands (`createBuildings` only walks `'built'` blocks) and leaves it for the
 taxi's own depot: a single-storey shed at the back of the block with a roller door on the street, a
-3-unit forecourt that is simply the block's own pavement, and a dropped kerb the taxi comes off in
+3-unit forecourt that is simply the block's own pavement, which the taxi drives off over the plain kerb in
 [the opening vignette](gameplay.md#the-opening-vignette). It is painted in the cab company's own
 colours and carries a neon taxi sign on its roof — see [the livery](#the-livery) and
 [the sign](#the-roof-sign-and-what-is-derived-from-it) below.
@@ -466,6 +466,9 @@ and four degrees of hue below the car, enough for the taxi to read as a separate
 own depot. The bay behind the door stays `garageBay` dark for the reason it always did: the reveal
 is a bright thing coming out of a dark hole, and the wall's colour must not become the hole.
 
+The roof is two colours: the parapet coping is `garageTrim`, the dark ironwork, and the deck inside it is
+`garageRoof`, lighter and bluer, so the flat lid reads as a surface of its own rather than the trim shaded down.
+
 Under the parapet runs one **black-and-white chequer course**, on the two elevations this camera can
 ever see. Four shapes of the same trap here, each worth knowing before moving any of it:
 
@@ -498,22 +501,35 @@ under the coping's underside, which is more than the 0.04 the lip hides. It is n
 between the dark coping and the course, a job the sliver of yellow wall used to do. Unlit and in
 the bloom (kind `window`), like the sign. `?depotneon=classic` leaves it off.
 
-**The two office windows light up after dark**, on the same switch as the city's lit windows
-(`switchedLights` in game/citylights.js): night or a squall's shade passes each pane's threshold and
-it fades on. Their thresholds sit at 0.1–0.22, early, with the shops. Only a city with weather has
+**The office window lights up after dark**, on the same switch as the city's lit windows
+(`switchedLights` in game/citylights.js): night or a squall's shade passes the pane's threshold and
+it fades on. The office has one window, 4.2 wide (`officeWindows`; it had two until the second was
+deleted at the workshop bench, and the one left was then widened from 1.6). Its threshold sits at 0.1–0.22, early, with the shops. Only a city with weather has
 the switch, so they exist only when `rain.enabled`. `?depotwindows=classic` leaves them dark.
 
+**The office door is the burger joint's** ([its door](#the-burger-joint-and-its-drive-through)): an
+aluminium frame (`burgerDoorFrame`), a reflective leaf in `burgerDoorGlass` that goes through
+`glaze` so it draws the city's sky streaks (it rides the group as its own glass mesh, listed in
+`meshes` so it still takes the entrance wave), a push bar (`burgerPushBar`) on two standoffs, and a
+trim-coloured canopy 0.75 deep over the head. Each layer is 0.02 or more proud of the one beneath, so
+nothing is coplanar. It replaced a flat `door`-coloured slab.
+
+**The office window wears the door's glass too**: a `burgerDoorGlass` pane through `glaze` (it was a
+flat `shopfront` box), in a `trim` surround 0.1 wide and 0.1 proud of the wall, with a deeper sill
+(0.2 proud). The head and jambs butt the pane's edges and sit on the sill's top rather than
+overlapping either, so nothing is coplanar.
+
 The forecourt is the block's own pavement, with no slab of its own: a slab a centimetre proud in
-`sidewalk` still drew its edges as seams. The dropped kerb under it cannot
-show for itself — the pavement is a solid 0.36 block, so a slope from its top to the road is buried
-in it for its whole run, and when its high end sat above the slab all that surfaced was its top
-edge as a hairline across the drive. It is sunk under the slab now and shows only as its lip. `?driveway=classic` is the asphalt forecourt, with the **two guide lines** out of the bay in
+`sidewalk` still drew its edges as seams. There is **no dropped-kerb
+ramp**: the pavement is a solid 0.36 block, so a slope from its top to the road was buried in it for
+its whole run and all that ever surfaced was a hairline across the drive, then just its lip. It was
+deleted (2026-11-28) and the kerb face meets the road plain; `createGarage` still draws the ramp's
+jitter colour and discards it so the depot's rng stream stays put. `?driveway=classic` is the asphalt forecourt, with the **two guide lines** out of the bay in
 `garageSign`, `taxiBody`'s own hex. The levels are a third
 storey on the block: `PAVEMENT_Y` is the paving, `APRON_Y` the forecourt slab on it, `PAINT_Y` the
 classic lines on that, named off each other the
 way [the burger joint](#the-burger-joint-and-its-drive-through) names its apron. They also stop
-`KERB_RUN` short of the lip, where the dropped kerb starts falling away — a level strip carried out
-over a ramp is buried in it at one end and hanging over it at the other.
+`KERB_RUN` short of the lip, a margin left from when a ramp fell away there.
 
 ### The roof sign, and what is derived from it
 
@@ -623,8 +639,25 @@ wrong is a run that opens with a two-second close-up of a wall.
 One block per city is `type: 'burger'`, which — exactly like the depot above it — takes it out of
 the tower generator's hands and leaves it for a single-storey roadside restaurant: a pale box under
 a coloured mansard band, a lot of asphalt, a drive-through lane down its street side with an
-illuminated menu board and a pickup window under a canopy, and **a burger turning on a pole above
+illuminated menu board and a wide pickup hatch (a trimmed frame and sill around a lit `burgerGlow` pane, 0.02 proud of the surround) under a canopy that runs on past the window to the end of the wall, over the exit turn, its slab sloping 0.3 down away from the building (the outer soffit stays at the 3.45 height the sightline was measured against; the wall end rises into the roof band, where it is buried), held at the pickup window by one post and at the far end by another, 0.12 in from the canopy's tip (3.45 up against a 1.86 car roof, and the end post clears the turn's car envelope by a quarter unit), and **a burger turning on a pole above
 the roof**.
+
+Beside the lane stands the classic **order stand**: a menu board on a post with a speaker pod under
+it, on the kerb side where a driver pulls up (`ORDER_OFF` = 2.05 off the lane centre, clear of the
+lane's edge by a hand's width). It tops out at 1.9 because the view's sightline climbs 0.92 per
+unit of x, so over the 1.9 between it and a car's centreline it clears the stand and the car at the
+speaker stays visible. The lit menu panel is on **both** faces — the camera only ever sees the back
+of a board facing the lane, and a blank back reads as a billboard with nothing on it. The whole
+stand (post, board, cap, pod and both panels) is yawed 10° about its post (`ORDER_YAW`, `turnOrder`
+in `createBurgerJoint`) so the menu angles a little toward cars arriving from +Z rather than facing
+straight across the lane; the board's lane-side corner then stands 1.83 off the lane centre against
+a car's half-width of 0.85.
+
+Its front door and the one shopfront window beside it (the other was deleted at the workshop bench, leaving bare wall; the one left has a 0.1 frame of the building's own colour up both sides and across the top, standing 0.1 proud, over the sill) are `glaze`d (from `buildings.js`) like every other pane in
+the city: `glassMeshes` moves them onto a glass mesh whose shader draws the sky-reflection streaks,
+and the joint hands those meshes back in `meshes` (so they ride the entrance wave) but not in
+`occluders`. They were once flat `shopfront` and `burgerDoorGlass` boxes with two painted sheen
+strips on the door; the strips are gone, since the shader draws the reflection itself.
 
 It is a whole block for the depot's reasons, drawn at the very end of `createLayout` for the depot's
 reasons, and `blocks.burgerBlock` may be **null** for the depot's reasons. What is different is
@@ -656,6 +689,12 @@ a block that leaves exactly one pair:
 | **in** | the +Z edge, kerbside lane runs −X | right turn into −Z, onto the lane |
 | **out** | the +X edge, kerbside lane runs +Z | right off the lane onto a short +X run over the near kerb, then right again onto the road |
 
+The driveway is its own mesh (`burger-driveway`, `joint.driveway`): the apron and the chevrons. There
+are **no kerb ramps** at either end of the lane: dropped kerbs over the +Z and +X kerbs were tried on
+the workshop bench and removed (2026-11-28), so the apron simply stops at the kerb. It rides the
+entrance wave and the AO occluders but casts no shadow. The path, not the mesh, is what `EXIT_LIFT`
+and the two quarter turns are measured against.
+
 That one-way-in is a fact the *router* has to know as well, now that the player can send the taxi in
 here: `site.approach` names the mouth's lane — direction and the junction it runs to — because a
 route planned to a junction arrives from whichever of four sides is cheapest, and three of them
@@ -684,7 +723,7 @@ building, and `tools/probe.mjs` asserts the clearance rather than trusting it.
 ### Three flat surfaces, at three different heights
 
 The lot stacks the block's own pavement, the joint's apron (paved in the same `sidewalk` concrete,
-its lane painted in `drivewayPaint` amber since white `laneMark` is the pavement's own value;
+its lane marked by three chevrons in `drivewayPaint` amber, each a pair of flat bars mitred on the chevron's centre line so they meet in one clean point (two overlapping rotated boxes left a blunt blob with both square ends showing; no edge line beside the lane — it read as a yellow strip down the lot and was deleted) since white `laneMark` is the pavement's own value;
 `?driveway=classic` is the old asphalt and white), and the paint on that apron —
 and each has to sit at a *different* height from the one under it. Coplanar is not "just touching":
 it is two polygons the depth buffer cannot separate, and it ships as the ground shimmering when the
@@ -702,8 +741,13 @@ on top of the door is fine.
 
 ### The neon on the roofline
 
-A tube of it traces the roof, tucked under the parapet cap on the mansard band's own face. It is
-part of the same unlit mesh as the pickup window and the menu panel, because it is the same kind of
+A tube of it traces the roof, tucked under the parapet cap on the mansard band's own face. (The cap
+is a 0.3-tall, 0.3-thick ring round a roof deck recessed `DECK_DROP` (0.18) below its top, like the
+other buildings' parapets, and the deck is `burgerRoof`, a cooler blue-grey and a shade lighter than the `burgerTrim` ring so
+the inset reads. The sign's pole and plinth and the rooftop plant stand on the deck, not on the
+cap's top, so the pole is lengthened by the drop and the sign's height is still measured off `ROOF_Y`. The plant's two boxes sit at the back of the +X side, clear of the
+sign's pole at the front.) It is
+part of the same unlit mesh as the menu panel, because it is the same kind of
 thing: a light. That is what makes it read as neon rather than as a painted stripe — it holds full
 brightness on whichever flank the sun has left, where the fascia around it has gone to shadow — and
 it is why the joint stays lit in one colour after dark.
@@ -760,11 +804,13 @@ taking a block at all; `tools/probe.mjs` carries the numbers next to the check t
 
 ### The sign, and why it is not in the entrance wave
 
-The burger is five slices and a scatter of seeds, every one of them a cylinder or a box, which under
+The burger is six slices and a scatter of seeds, every one of them a cylinder or a box, which under
 `flatShading` at twelve radial segments is what makes it read as a *toy* burger rather than a small
 photograph of lunch. The cheese is the only piece that is not round: a square turned 45°, so its
 corners come out past the patty and its flats tuck inside, which is the one detail that says
-*cheeseburger* rather than *bap*. Every thickness in it is a fraction of `BURGER_R`, so that one
+*cheeseburger* rather than *bap*. The tomato is a thin red slice between the cheese and the lettuce,
+its edge (1.14 R) between the patty's and the lettuce's so a ring of red shows under the green frill.
+Every thickness in it is a fraction of `BURGER_R`, so that one
 constant is the sign's whole size — it went 0.95 → 1.9 in one edit, from a warm dot at play zoom to
 **five units across, about forty pixels**, which is a car and a half.
 
@@ -773,7 +819,7 @@ settled by a screenshot rather than on paper.
 
 It mostly sees the *top* of anything on a pole, and the top of a burger is a bun, which identifies
 nothing — so the stack is bottom-heavy and each filling is wider than the piece under it, leaving a
-ring of cheese and lettuce showing all the way round. A first pass with a taller crown and narrower
+ring of cheese, tomato and lettuce showing all the way round. A first pass with a taller crown and narrower
 fillings photographed as a tan blob with a green edge.
 
 For the same reason the sign **leans away from the viewer**, which reads backwards and is not: at
@@ -879,6 +925,7 @@ than "a distinctive building" and is the whole of why it is shaped the way it is
 |---|---|
 | **Low and wide** | Roofline a flat 6.95, dome to 9.59 on average (9.39–9.73 over 40 seeds), against neighbours that run 5 to 16. The bank is a gap in the skyline before it is anything else — and the roofline is [derived rather than drawn](#the-roofline-is-derived-not-drawn). |
 | **A colonnade** | The one vertical rhythm in a city of plain boxes. `bankColumn` is a paler stone than `bankStone` for this: at play zoom a column is about three pixels, and what reads is the column against the wall rather than the shadow between them. |
+| **Three side windows** | On the +u flank (+Z for a +X-facing bank, +X for a +Z-facing one), the one side wall the camera can see either way: three panes taller than wide (0.95 × 2.0), close together on a 1.75 pitch (`WIN_PITCH`, 0.8 of stone between panes) about the middle of the mass, each over a `columnStone` sill. Panes stand 0.03 proud of the wall and sills 0.1, so nothing is coplanar with it. They are `glaze`d (exported from `buildings.js`) like every other pane in the city, so `glassMeshes` mirrors them onto the glass mesh and its shader draws the reflection streaks; the workshop bench calls `glassMeshes` too and adds the glass beside the bank. |
 | **A pediment** | The one triangle at street level. Pitched roofs exist (`pitchedRoof`) but they sit on low-rise and never at the front. |
 | **A dome** | The one curved mass in the city, in the one colour nothing else wears: verdigris (`bankDome`) on `FINISH.PATINA` (a broad green satin sheen, a faint clear shine, fine mottled sparkle) with soft normals. Each pane (a gore of a ring) gets a hash-jittered lightness and hue, darker the lower it runs and lighter on the top ring, so it streaks like weathered copper; coloured per triangle in `bank.js`. It is **not in `parts`**: `buildBank` hands it back as `site.domeGeometry` and `createBuildings` returns it as `domeMesh` (`bankDomeMesh`: a glossy `propMaterial` of its own, stamped with the lot's entry anchor so it rises with the building), which `main.js` adds, marks an occluder and puts in the entrance wave. The workshop bench draws it the same way. |
 
@@ -979,9 +1026,16 @@ somewhere to park that the camera can also see.
 one indexed torus at 44 × 18, smooth-normalled, with its colour put on per face afterwards. The
 frosting is the *same surface* lifted 0.07 where it is frosted, not a second shell, so nothing is
 coplanar and the step between the two radii is the frosting's edge; `frostReach` makes that edge
-wavy and lets it drip in a few places. The 64 sprinkles are tiny boxes half sunk into the frosting,
-in the same mesh: 768 triangles and no extra draw, where a shader fleck would cost a lookup on every
-pixel of the donut to say the same 2px thing. It faces the camera's bearing swung 0.3 rad towards
+wavy and lets it drip in a few places. A face with *any* frosted corner wears the frosting colour, so
+the riser from cake up to icing is pink too (painted cake, it read as brown notches bitten into the
+icing). The paler fried band rings the outside of the donut: it is the two faces on from the
+frosting's outer edge, found column by column from the front of the tube outward (`BAND_ROWS`), so it
+runs unbroken all the way round. Pinned to the equator instead, the drips reached past it and chopped
+it into scattered patches. The 14 sprinkles are small boxes half sunk into the frosting,
+in the same mesh: 168 triangles and no extra draw, where a shader fleck would cost a lookup on every
+pixel of the donut. They are fewer and fatter (0.7 x 0.2) than the first 64 at 0.26 x 0.065, which
+were a 2px stroke at play zoom and read as noise from afar; these are ~5px by ~1.5px, and are kept
+0.55 clear of the frosting's edge. It faces the camera's bearing swung 0.3 rad towards
 +Z — towards the golden-hour sun, so the frosting is lit rather than mauve — so the tube's flank shows, tipped back 0.28, and stands 1.75 up on two steel legs — high enough
 to clear any plant room, so only its feet need room on the roof. It is static, so unlike the dog and
 the burger it rides the entrance wave's shader as one stamped mesh, and it goes in the sightline
@@ -1090,9 +1144,10 @@ station, a coin flip off the city seed (`roadsideKind`, on a stream of its own s
 nothing else). Both stand on the same block. `?roadside=carwash` or `?roadside=gas` pins one. Tyler
 had the two built side by side to compare and then picked both (2026-10-17).
 
-**The car wash** (`city/carwash.js`) is a wash tunnel against the block's −Z edge, with its long +Z side open on posts so the brushes
-turning inside it show, a blue fascia covered in soap bubbles, a concrete lot out front with two
-vacuum bays and a pay kiosk, and a pylon sign spelling WASH in a pixel face. It is scenery only for
+**The car wash** (`city/carwash.js`) is a wash tunnel against the block's −Z edge, with its long +Z side open on posts (a pane of
+translucent reflective glass, the buildings' curtain glaze at 0.35 opacity, fills each bay between them, so the
+brushes turning inside still show through it), a plain cream fascia on three sides (`carWashBlue`, `#F0EACC` — the name outlived the colour; no box along the back, whose inside face was a cream strip across the top of the roof as the camera sees it; the back band is a single quad facing −Z, culled from the game's view and solid when the workshop orbits round behind, where its absence showed a gap under the cap ring), with a trim cap on top that is a ring rather than a lid so the roof deck shows sunk inside the parapet (a `carWashFloor` deck raised to 0.3 under the cap, since the full 0.9 of fascia made the inset too deep; it fills the band's inside faces edge to edge; the 0.3 slot between deck and cap at the back is closed by a thin `carWashFloor`-coloured parapet wall, since with no back band the game's own view looked through it at sky, and the band's blue would have brought back the strip the camera saw across the roof; it butts the cap's underside and the side bands' inner faces and stops short of the deck's back face) (the white soap-bubble discs that once ran round it are gone) with two AC units standing on that deck toward the back, so the front parapet does not hide them (wall-coloured cabinets, 1.5 and 1.1 wide, each with a dark fan grille proud of its top), a concrete lot out front (the darker tunnel floor and its two yellow guide rails run the whole width of the lot to the kerb at both ends, not just under the tunnel (the +X end stops 0.02 short, since flush its end faces shared a plane with the lot slab's), with the way-in chevrons painted on top of the floor: three of the burger's drive-through chevrons, each a pair of flat bars mitred on the centre line so the apex is a clean point, scaled to fit between the guide rails (two overlapping rotated boxes left a gap or a blunt blob at the point)) with two
+vacuum bays (their parking lines painted yellow, `carWashBayLine`; each has a mid-grey `carWashVacuum` canister (the key is from when it was red), a round drum on a dark plinth with dark bands, a lid and a dome, and a `carWashRail` hose that leaves the side of the dome, arcs out and hangs nearly straight down on the +X side with a slight wave (a tube along a spline) to a dark nozzle clip on the lot (it was an intake stub with the hose coiled flat beside it, a full ring lying level, and before that an upright arch with a hanging nozzle); the round parts are their own smooth-shaded mesh (`car-wash-canisters`), since the shell's flat shading facets a drum into slabs, and their normals are re-derived with `toCreasedNormals` at 69° (`bakeColor` gives every face its own normal, so `smooth: true` alone still facets): the drum's 12.9° (28 sides, as are the dome's and the trash can's) and the hose's 45° (8 sides) facets blend, the 90° rims of the lids and caps stay hard; every piece wider than what it stands on so no two faces share a plane; it was a bare post until the workshop bench, 2026-11-28) and a pay kiosk, with a trash can by the corner a step in from the tube man (a tapered `carWashTrim` drum, a cream band and a silver lid with a knob, in the `car-wash-canisters` smooth mesh; workshop bench, 2026-11-28). The way in is the +X end, the one the camera faces: the chevrons (pointing −X into the tunnel) and the hanging curtain stand at that mouth, while the kiosk has moved off it to stand on the lot in front of the tunnel's middle, just clear of the posts (8.9 in from the block's −X edge, 0.6 out from the open side; workshop bench, 2026-11-28), so a car runs +X to −X. A hot-pink neon strip (`carWashNeon`, 0.18 tall) runs round the roof on the same three visible faces as the fascia, 0.04 proud of the cream band so it never shares its plane; it is part of the unlit glow mesh, so it blooms (added at the workshop bench, 2026-11-28). They were at −X until the workshop bench flipped them (2026-11-28) so the entrance reads from the lot. And a pylon sign (from Tyler's picture, workshop bench, 2026-11-28): a blue banner (`carWashSignBlue`, a rounded extruded slab whose top and bottom edges sag in the middle) reading **CAR WASH** in cream bubble letters (`carWashSignText`; `bubbleWordGeometry` from the donut shop, which grew a C, R, W, H and a space for it), a happy blue car (`carWashSignCar`: a squashed sphere with eyes, a smile, cream headlamps and two wheels) sitting on it with an orange scrub brush on its roof (`carWashSignWood`, yellow `carWashSignBristle` bristles). The banner, letters and car are built in a local frame, turned 45° to face the camera and baked in world coordinates (`put`) so the entrance wave's anchor still means something; they sit in the smooth `roundParts` mesh. The sign once had soap bubbles round it (ten of them in their own `car-wash-bubbles` mesh under a soap-film `ShaderMaterial`, before that a stream of five, and before that three, on a bare pole); they are gone, and `entryObjects` now holds only the brushes and the curtain. It is scenery only for
 now: no car goes through, and nothing routes into it. Chosen last in `createLayout`, after the
 graveyard, so adding it moves nothing above; it avoids touching the other landmarks and prefers
 quiet, inner blocks, as the burger joint does.
@@ -1109,12 +1164,15 @@ vertex in place.
 per unit of z on its way out under the eaves, and the top brush sits 2 up and 1.7 in, so the eaves
 have to clear 3.56. At 3.0 the roof hid it.
 
-**The gas station** (`city/gasstation.js`) is a convenience store with lit windows and a MART band
-on the block's −X half, and a green canopy over two pump islands on its +X half, pulled back from
-the +Z kerb so the tube man's corner stays open, plus a pylon with GAS over a price board. The
-canopy's depth and height are a sightline too: the pumps sit 1.8 in from its +Z edge, so a line
-from a pump's top climbs 1.66 on its way out and clears the 3.7 underside. Deeper or lower and the
+**The gas station** (`city/gasstation.js`) is a convenience store with a glazed store window on its +X face, another on the front and a band
+of skeleton text (a long and a short white bar, left-aligned, standing 0.06 proud; lettering was unreadable at play zoom) on the block's −X half, and a green canopy over two pump islands on its +X half, level with the store front to back
+and so well back from the +Z kerb, which keeps the tube man's corner open, plus a pylon with GAS in the donut shop's smooth white bubble letters (`bubbleWordGeometry('GAS', white)`, which carries a G and an A for it, scaled 0.8 to fit the green above the stripe; the panel boxes drop their uvs to merge with the letters, which have none) over a dark price board whose two rows are red neon (`gasNeon`), drawn like the vet clinic's OPEN sign: a rounded-rectangle tube frame round the digits, a capsule bar for the grade and a capsule per digit. The neon is its own unlit mesh (`neon`, in the `LANDMARK` glow list at kind `window`) so it blooms apart from the windows. The store's door is the burger joint's at store scale: a glass leaf (`glaze`d onto the sky-streaked glass mesh via `glassMeshes`, so the group carries those panes beside `shell`) in an aluminium frame (`burgerDoorFrame`, `burgerDoorGlass`), with a push bar on two standoffs at hand height (`burgerPushBar`), kept under the green band. The +Z store window is the burger joint's too: a `glaze`d pane (sky streaks), a trim sill and a surround in the wall colour standing 0.1 proud, with the vet clinic's neon OPEN sign (`openSignParts('bar', 1.1)`, uvs dropped) hung in front of the pane and added to the `neon` mesh so it blooms. The pane and the sign share one span (`winX0..winX1`); the flat `gasGlow` panel that used to fill it is gone. The +X window (`sideZ0..sideZ1`) is dressed the same way (a `glaze`d pane, trim sill and 0.1-proud surround, no sign), and the lit `gasGlow` strip that stood there is gone too. The pumps' screens are lit too: each is a thin slab on the pump's face in `gasPumpGlow` (a pale lime, so it reads apart from the warm store windows), added to the unlit `glow` mesh rather than the shell, so it blooms. The
+canopy runs the store's own Z span, front to back (`store.z0`..`store.z1`, so 5.4 deep; it used to be 4.5 deep and pulled back), so its roof lines up with the mart's. Its height is a sightline: the pumps sit 2.25 in from its +Z edge, so a line
+from a pump's top climbs 2.07 on its way out and clears the 3.9 underside (the old 4.5-deep canopy got by on 3.7). Lower and the
 pumps vanish under their own roof; the probe fires a ray from each pump to check.
+The canopy's roof is sunken: the deck stops `CAN_DIP` (0.15) short of its full height and a `CAN_LIP` (0.35) wide lip of four boxes rings the edge, standing the 0.15 proud of the recessed panel. The deck's overall height is unchanged by the dip, so the pump sightline above is too.
+Out front of the store are three yellow parking lines (`gasParkingLine`, the bollards' `#FFDF3D`), spread evenly across its frontage so they mark two bays; they used to be four white `laneMark` stripes.
+The small unit on the store roof is `gasRoofUnit`, not `gasTrim`: a darker blue-grey (`#666E7A` against the trim's light `#7B818A`), in its own palette entry so it can be recoloured apart from the trim it used to share. It began a one-step difference off the trim (`#3F4349`, when the trim was `#3E4248`) because the workshop's colour swatch groups surfaces by exact hex and an identical value made the unit and the roof a single swatch; it is now visibly different, and must still never equal `gasTrim`.
 
 **The movie theater** (`city/movietheater.js`) is a **workshop-only** bench model for now: nothing in
 the city places it, but it exports a `LANDMARK`, so the workshop catalog finds it on its own. A deep teal
@@ -1738,7 +1796,7 @@ eight, mid-rise only — a **water tower**: tank, hoop, conical cap and four leg
 Every flat cap is hollowed into a **lip**: `lippedCap` in `city/buildings.js` builds it as a floor
 slab and a `LIP_W` (0.28) rim, with the deck sunk `ROOF_SINK` (0.22) inside, and the floor a stop
 darker than the rim so the two-pixel sink still reads at play zoom. The towers, the courtyard
-wings, the depot and the bank all go through it. The sink is cut *down* into the cap rather than
+wings, the depot, the bank and the car wash's tunnel roof all go through it. The sink is cut *down* into the cap rather than
 built up off it, so the roofline every occlusion measurement in the city was taken against does not
 move; only the deck drops, and everything on a roof stands on `deck` — the furniture, the helipad,
 the depot's sign pole, the bank's drum and the roosting pigeons go down with it. Five boxes merged

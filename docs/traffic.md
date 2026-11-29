@@ -786,6 +786,11 @@ built on its `CAR_LEN` × `CAR_W` footprint with its wheels and sill. Three thin
   (`convertibleInteriorGeometry`) ride the convertible's matrix with no instance colour, so the
   leather is brown on every car instead of the body's paint and the driver is not dyed to match.
   The seats are low and the windscreen tall so the driver's eyes sit under its top.
+- **The convertible's windscreen is a pane of building glass, still opaque.** A thin box
+  (`FINISH.WINDOW`, part `windscreen`) inside the chrome frame, so it wears the façades' streaks. It
+  is thinner than the posts and rail and sunk 0.01 into them so no face shares a plane with the
+  frame. It stays opaque like every pane in the fleet (the earlier dark glass box did, and hid the
+  driver from the two headings that look through it, which is why there was no pane at all before).
 - **A cop or a truck is never a classic** (`modelOf`): the white cab and siren bar are built to the
   sedan's roof. The Westfalia also gets no bonnet or boot lid when hit (game/cardamage.js), like a
   truck — a T3's nose is flat.

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { bakeColor, setFinish, propMaterial, FINISH } from '../util/geo.js';
 import { color } from '../palette.js';
 import { KERB_H } from './ground.js';
-import { lippedCap } from './buildings.js';
+import { lippedCap, glaze } from './buildings.js';
 
 // The city's one bank: a low, wide stone building with a colonnade under a pediment and a
 // patinated dome behind it. It is the third building the tower generator does not draw, and the
@@ -287,7 +287,20 @@ export function buildBank(b, lot, bounds, parts) {
   const slab = (su, h, sv, u, base, v, col) => {
     const p = at(u, v);
     const [sx, sz] = axis === 'x' ? [sv, su] : [su, sv];
-    parts.push(box(sx, h, sz, p.x, base, p.z, col));
+    const geo = box(sx, h, sz, p.x, base, p.z, col);
+    parts.push(geo);
+    return geo;
+  };
+
+  /** A flat pane `w` wide on the +u flank, facing out of it: +Z when `axis` is 'x', +X when 'z'. */
+  const sidePane = (w, h, u, base, v, col) => {
+    const p = at(u, v);
+    const plane = new THREE.PlaneGeometry(w, h);
+    if (axis === 'z') plane.rotateY(Math.PI / 2);
+    plane.translate(p.x, base + h / 2, p.z);
+    const geo = bakeColor(plane, col);
+    parts.push(geo);
+    return geo;
   };
 
   const stone = color('bankStone');
@@ -344,6 +357,30 @@ export function buildBank(b, lot, bounds, parts) {
   // wins is the rasteriser's rounding.
   const doorW = width * DOOR_FRACTION;
   slab(doorW, DOOR_H, 0.12, 0, PLINTH_TOP, PORTICO_DEPTH + 0.03, color('bankDoor'));
+
+  // --- Windows on the side wall -------------------------------------------------
+  //
+  // On the +u end of the mass, which is +Z for a +X-facing bank and +X for a +Z-facing one: the one
+  // flank the camera can see either way. Taller than wide, each with a stone sill. Panes stand 0.03
+  // proud of the wall and sills 0.1, so nothing is coplanar with the wall (see the doorway above).
+  const WIN_W = 0.95;
+  const WIN_H = 2.0;
+  const WIN_BASE = PLINTH_TOP + 1.9;
+  const SILL_H = 0.18;
+  const SILL_OUT = 0.1;
+  const sideU = width / 2;
+  // Close together: a 1.75 pitch (0.8 of stone between panes) about the middle of the mass.
+  const WIN_PITCH = 1.75;
+  for (let k = 0; k < 3; k++) {
+    const v = PORTICO_DEPTH + massDepth / 2 + (k - 1) * WIN_PITCH;
+    // Glazed like every other pane in the city (`glaze`): the glass mesh's shader draws the
+    // reflection streaks on it, so it is mirrored out of `parts` by `glassMeshes`. One quad facing
+    // +u, not a box: the glass mesh is vertical panes only (the probe walks it as quads), and a
+    // glazed box put its flat top and bottom faces in there too.
+    glaze(sidePane(WIN_W, WIN_H, sideU + 0.03, WIN_BASE, v, color('window')));
+    slab(SILL_OUT + 0.05, SILL_H, WIN_W + 0.3, sideU + SILL_OUT / 2 - 0.025, WIN_BASE - SILL_H, v,
+      columnStone);
+  }
 
   // --- The colonnade ----------------------------------------------------------
   const columns = Math.max(COL_MIN, Math.min(COL_MAX,
