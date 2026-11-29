@@ -1306,6 +1306,8 @@ const shiftScores = {
 };
 const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, {
   rating: ratingOn,
+  // When the next rider turns up around a drop-off — BEAT_WEIGHTS in game/fares.js.
+  beatRng: makeRng(runSeed + 57),
   shift: shiftSeconds,
   target: today?.target ?? null,
   bankOpen: () => today === null || today.bank !== 'off',
@@ -2260,6 +2262,8 @@ const garbage = createGarbage({
       ...(donutSite?.carPoints ?? []).map((p) => ({ ...p, r: PROP_KEEP_OUT }))]),
   blocked: () => Boolean(shot) || traffic.taxi.staged,
   soon: new URLSearchParams(window.location.search).get('garbage') === 'soon',
+  // Diesel puffs out of its stack, off the shared dust pool; `?truckpuff=classic` for none.
+  exhaust: { dust, rng: makeRng(runSeed + 737) },
 });
 // The beacon blooms at the cruiser's bar's strength.
 for (const mesh of garbage.emissiveMeshes ?? []) markEmissive(mesh, 'siren');
@@ -9368,7 +9372,7 @@ if (shot) {
     // for every other shot and would have put the tug down at the end of a cycle it had taken no
     // part in — parked short of a bridge that opened for nobody, which is the picture this framing
     // exists to not be.
-    boats?.settle();
+    boats?.settle(shot.onBarge === 'crates' ? { load: 'crates' } : undefined);
     drawbridge.request();
     for (let step = 0; step < Math.round(shot.drawbridgeAt * 60); step++) {
       boats?.update(1 / 60);

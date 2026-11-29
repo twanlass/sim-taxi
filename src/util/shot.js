@@ -317,6 +317,8 @@ export const SHOTS = [
   // whole of it has to read as a crane over the rooftops. `__craneStep` films it. Appended.
   { name: 'crane', description: 'the construction crane, close', target: [0, 0], zoom: 16, warmup: 12, atCrane: true },
   { name: 'crane-far', description: 'the construction crane at play zoom', target: [0, 0], zoom: 52, warmup: 12, atCrane: true },
+  // The trash barge's other half (`barge`, above), the cargo barge with the flatbed's crates, framed the same way.
+  { name: 'barge-cargo', description: 'the cargo barge and its crates', target: [0, 0], zoom: 9, warmup: 12, drawbridgeAt: 13.0, onBarge: 'crates' },
 ];
 
 export function getActiveShot() {

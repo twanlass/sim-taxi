@@ -1745,6 +1745,13 @@ never put it on the one lane beside a pile. The next pile is the nearest full on
 the taxi so the player sees it work. With nothing to collect it drives to a random junction and asks
 again.
 
+**It puffs diesel smoke.** A small dark puff out of the cab's exhaust stack every 2.4-5.5s, driving
+or parked, and a three-puff cough the moment it pulls away from a stop (its speed crossing 0.6 on the
+way up), which catches it leaving a pile and leaving a red alike. The puffs come out of the shared
+dust pool (`game/dust.js`) in `PALETTE.dieselSmoke`, so they cost no draw call of their own, and they
+time off their own run-seed stream (`runSeed + 737`) so the bags still draw what they did.
+`?truckpuff=classic` for a clean stack.
+
 **Green is the garbage truck's.** No box truck's cab is painted green (`PALETTE.truckCabBarred`,
 `truckPaint` in `sim/traffic.js`): a truck that rolls it steps on to the next paint rather than
 re-rolling, so the traffic stream is unchanged.

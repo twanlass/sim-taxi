@@ -3817,8 +3817,10 @@ winding* on every triangle of both pieces, the roadworks-ramp rule.
 
 **The surface is the river's** (`patchPondWater`, `city/riverwater.js`): the same per-pixel
 ripples, glint, caustics and absorption, over a bed that shelves radially off the lobed outline, and
-the river's Fresnel lip running round the whole shore. Two things are the pond's own. The lip is
+the river's Fresnel lip running round the whole shore. Three things are the pond's own. The lip is
 narrower (0.3 rather than 0.55), because at the river's width it was a third of the pond's radius.
+It is also dimmer (0.18 of sky at the waterline rather than 0.55, its sheen 0.02 rather than 0.06):
+at the river's strength it drew a pale blue outline brighter than the lawn and the shore round it.
 And the open-water sky reflection is cut to 45%, because at full strength it lifted the middle of the
 pond from luma 80 to 98, over the lawn round it, and the pond stopped reading as a hole in the green.
 That puts the water in a mesh of its own (`pondWaterMesh`) outside the props merge. `?water=classic`

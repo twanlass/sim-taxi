@@ -54,7 +54,11 @@ export const PALETTE = {
   hemiSky: '#F0C79B',
   hemiGround: '#6B5A48',
 
-  asphalt: '#4B525D',  // #636972 under `?roads=classic`, see ROADS_CLASSIC below
+  // Tyler's pick in ⚙️ Road paint > Asphalt colour (2026-11-29), a step lighter than the #4B525D it
+  // replaced. The colours that sit on the road with it (`asphaltEdge`, `asphaltPatch`, `manholeLid`)
+  // moved with it by the same ratio the picker applied to them live, so they ship as he saw them.
+  // #636972 under `?roads=classic`, see ROADS_CLASSIC below.
+  asphalt: '#676C74',
   // The startup screen's void (game/splash.js), and the page, the web view and the iOS launch
   // screen before it: what a cold start shows while the game loads, so it has to be the same black
   // everywhere or the hand-offs between them flash.
@@ -74,7 +78,7 @@ export const PALETTE = {
   // late-afternoon sun and the warm fill turned even pure white into cardboard tan.
   splashLogo: '#FFFFFF',
   splashLogoShade: '#4C5468',
-  asphaltEdge: '#535A65',
+  asphaltEdge: '#72767E',
   // Tyre rubber on the road. Not black: pure black over a blue-grey asphalt read as a hole cut in
   // the road rather than something lying on it, and a touch of warm brown is what rubber smeared
   // into tarmac actually is.
@@ -95,7 +99,7 @@ export const PALETTE = {
   // Manhole covers (city/manholes.js). The lid is cast iron, darker than the asphalt round it so the
   // disc reads at play zoom; the frame is the worn steel ring tyres polish, lighter than the road,
   // which is what still says "metal" once the light has gone (the shader's glint goes with the sun).
-  manholeLid: '#3B3F45',
+  manholeLid: '#494C50',
   manholeFrame: '#8C9097',
   crosswalk: '#DAD7CB',
   // A bike lane down the length of the block (city/markings.js): a dull brick red, darker than the
@@ -1077,6 +1081,11 @@ export const PALETTE = {
   garbageMetal: '#AEB4BC',
   // The exhaust stack on the cab roof: a cool blue-grey steel, flat-shaded.
   garbageStack: '#929FB5',
+  // The diesel puff out of that stack (game/garbage.js), through the Lambert dust pool. Sooty and a
+  // touch warm. Unlike `wreckSmoke` it does not have to beat the tarmac: it leaves a mouth three
+  // units up, so it is seen against the truck's own green body, a roof or the road, and on every one
+  // of those it reads as a dark puff, which is the whole point of a diesel.
+  dieselSmoke: '#4E4A46',
   // The car wash (city/carwash.js): a white shed with a bright blue fascia and soap bubbles on it,
   // a pale concrete lot so it reads as a different paved thing from the road, and brushes in the
   // two colours every wash in the world uses.
@@ -1316,7 +1325,7 @@ export const PALETTE = {
   // A mended cut in a lane (city/asphaltpatch.js): newer tarmac a step darker than the road, and the
   // crack seal poured round its edge. Tyler's reference photo puts the contrast in the seal, not the
   // patch: a tar line far darker than anything else on the street round a fill barely off the road.
-  asphaltPatch: '#3B4047',
+  asphaltPatch: '#4C5055',
   asphaltSeal: '#050506',
   bridgeApproach: '#C4C0B6',
   // The steel finger joint that replaced them (2026-11-25, Tyler: "a little transition ... a shiny
@@ -1362,6 +1371,14 @@ export const PALETTE = {
   // Rust bleeding from the window frames, and the scum line round the foot of the house.
   trashRust: '#7A4A2C',
   trashStack: '#2F3236',
+  // The cargo barge, the trash barge's other half (geometry/boat.js `load: 'crates'`): the same
+  // scow carrying the flatbed's timber crates. Told apart from the trash barge at a glance by its
+  // load first and its paint second — a slate-blue hull rather than rusty brown, still dark against
+  // the water, and an off-white wheelhouse instead of hunter green, so two barges in frame never
+  // read as one boat twice.
+  cargoHull: '#3A4654',
+  cargoDeck: '#4A4F55',
+  cargoHouse: '#C9CCC4',
   // --- The construction crane (city/crane.js) -----------------------------------
   //
   // Held to the harbor's rule: warm means "act on this", and a crane is the opposite of that. So

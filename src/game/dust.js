@@ -147,6 +147,8 @@ export function createDust(scene, camera, rng) {
   // of an impact punches away from the point and then stops, and the stop is the half that reads
   // as an impact rather than as a plume.
   const drag = new Float32Array(MAX_PUFFS);
+  // Per-puff multiplier on the alpha curve — see `opacity` on `add`.
+  const opaque = new Float32Array(MAX_PUFFS).fill(1);
 
   const dummy = new THREE.Object3D();
   const tintColor = new THREE.Color();
@@ -189,7 +191,11 @@ export function createDust(scene, camera, rng) {
   // `drift` scales the backward throw alone, leaving the rise: 1 is the trail's own, and a caller
   // whose puffs are coming off something standing still — the damaged taxi's bonnet smoke — turns
   // it down so the puffs climb as a column instead of streaming off the back of a parked car.
-  function add(x, z, yaw, scale = 1, spread = 0.35, tint = null, y = DUST_ROAD_Y, drift = 1) {
+  //
+  // `opacity` multiplies the puff's alpha curve: 1 is the pool's own START_ALPHA. The garbage
+  // truck's diesel puffs raise it, because a dark puff over its own dark green body is a value
+  // contrast of almost nothing at the pool's 0.62.
+  function add(x, z, yaw, scale = 1, spread = 0.35, tint = null, y = DUST_ROAD_Y, drift = 1, opacity = 1) {
     const slot = next;
     next = (next + 1) % MAX_PUFFS;
     mesh.setColorAt(slot, tint ? tintColor.set(tint) : WHITE);
@@ -212,7 +218,8 @@ export function createDust(scene, camera, rng) {
     grow[slot] = scale;
     from[slot] = START_SIZE;
     drag[slot] = 0;
-    alphas[slot] = START_ALPHA;
+    opaque[slot] = opacity;
+    alphas[slot] = Math.min(1, START_ALPHA * opacity);
     return slot;
   }
 
@@ -337,7 +344,7 @@ export function createDust(scene, camera, rng) {
       dummy.updateMatrix();
       mesh.setMatrixAt(slot, dummy.matrix);
 
-      alphas[slot] = Math.max(0, 1 - t) ** 1.6 * START_ALPHA;
+      alphas[slot] = Math.min(1, Math.max(0, 1 - t) ** 1.6 * START_ALPHA * opaque[slot]);
 
       if (life[slot] <= 0) {
         dummy.scale.setScalar(0);
