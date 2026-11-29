@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  bakeColor, lampOverSnow, propMaterial, unlitMaterial, setFinish, FINISH, vehiclePaintOn,
+  bakeColor, lampOverSnow, ownLamp, propMaterial, unlitMaterial, setFinish, FINISH, vehiclePaintOn,
 } from '../util/geo.js';
 import { PALETTE, color } from '../palette.js';
 import { coneGeometry, coneMaterial, coneQuat } from '../geometry/lights.js';
@@ -1151,6 +1151,7 @@ export function createLTrain(scene, rng, { sparks = null, lights = true, intro =
     tailEnd.add(tails);
     lamps.add(headEnd, tailEnd);
     const beamMaterial = coneMaterial();
+    ownLamp(beamMaterial.uniforms.uStrength);
     beamMaterial.uniforms.uStrength.value = 0;
     for (const s of [-1, 1]) {
       const beam = new THREE.Mesh(coneGeometry(), beamMaterial);

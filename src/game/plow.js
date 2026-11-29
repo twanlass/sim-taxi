@@ -52,7 +52,9 @@ const SPRAY_START = 0.9;
 const SIDE_COST = 2;
 
 export function createPlow({ rng, scene, traffic, snow, spray = null, blocked = () => false }) {
-  const none = { state: { phase: 'off', truck: null }, emissiveMeshes: [], update: () => {}, spawn: () => false };
+  const none = {
+    state: { phase: 'off', truck: null }, emissiveMeshes: [], update: () => {}, spawn: () => false, reset: () => {},
+  };
   if (!snow) return none;
   const taxi = traffic.taxi;
 
@@ -199,6 +201,17 @@ export function createPlow({ rng, scene, traffic, snow, spray = null, blocked = 
     truckMesh: rig,
     emissiveMeshes: [rig.beacon],
     update,
+    /** Off the road and back to waiting, for the next run. */
+    reset() {
+      if (state.truck) traffic.retireGuest(state.truck);
+      state.truck = null;
+      state.phase = 'off';
+      state.wait = rng.range(SPAWN_WAIT[0], SPAWN_WAIT[1]);
+      state.blade = null;
+      state.fade = 0;
+      state.fading = 0;
+      rig.shell.visible = false;
+    },
     /** Bring it on now, for the tools and `__taxi`. Answers whether it came. */
     spawn: () => (state.truck ? true : spawn()),
   };

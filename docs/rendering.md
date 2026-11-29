@@ -2177,6 +2177,31 @@ It costs less than the squall it replaces, which brings a second full render of 
 mirror: the cover is a few ALU and one texture fetch per lit fragment, the flakes are one draw, and
 the map is ~0.3 ms of JS a few times a second to fill in (not yet timed on a phone).
 
+### The weather turning — squall, freeze, snow over an Arcade run, `game/weather.js`
+
+A long Arcade run changes weather (Tyler, 2026-11-29: "if you stay alive long enough, first comes
+the squall, then maybe an icy in-between ... and then the squall turns into snow"). One clock,
+started with the squall's on the frame the pedals arrive, and only in Arcade: a Story day is 2:30,
+short of the freeze. Every stage is a function of the clock, so `?weatherat=` lands any moment.
+
+- **The squall** until `ICE_AT` (180 s), as on every other run.
+- **The freeze**, over `ICE_IN` (40 s). `squall.close` lets the crossing under way finish and starts
+  no other. The squall's wet map is held at `ICE_WET` 0.7 everywhere (`squall.setFloor`), which
+  brings the gloss and the mirror with it: glassy streets. A rime settles evenly on whatever faces
+  up (`uSnow.w` in the cover, a cold blued white mixed 45% in; a low cover depth first, which the
+  cover's noise broke into hard-edged blotches that read as early snow). Everyone brakes on
+  `ICE_GRIP` 0.5 and the taxi's tail steps out at `ICE_SLIP` 0.6 of the snow's.
+- **The snow** from `SNOW_AT` (300 s). The storm's sky (`snow.grade(look, mix)`), haze, city lights,
+  headlights and flakes come in over `SNOW_IN` (45 s) while the ice and the rime fade under it; the
+  cover builds from nothing to `SNOW_SETTLED` 0.6 over `SNOW_FAST` (50 s), then at the Snow Day's
+  rate to 1.1. The tracks start once the storm is a third in, the plow once it is half in, and the
+  route band and the ground lamps take their snow looks (`setLampSnow`) as it arrives.
+
+The Snow Day's dressing — the roof lights, the fir, the frozen rink, Santa — is not part of it and
+stays Story's (Tyler: "we could save that for story mode"). Nothing recompiles: the cover is in every
+prop shader already, idle at 0 (`snowCompiledIn`), and the flakes stay drawn at density 0 so their
+program is linked at boot. The stage times are untuned. `?weather=classic` keeps the squall all run.
+
 ### Autumn, and the leaves a squall strips — `autumnBase` in `city/props.js`, `game/leaves.js`
 
 The city is in autumn: about two thirds of the broadleaves have turned gold, orange or red, the

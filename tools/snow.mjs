@@ -5,7 +5,8 @@
  * a car driven down a street leaves two treads where its wheels are and nothing between them, a car
  * that teleports or flies leaves nothing, and snowfall fills a track back in over `REFILL`. Then
  * the shader side, as emitted source (nothing headless renders): every lit prop takes the cover,
- * and the water and the vehicles do not. Then the rink, and Story's Snow Day.
+ * and the water and the vehicles do not. Then the rink, Story's Snow Day, and the weather turning
+ * over an Arcade run (game/weather.js).
  *
  *   node tools/snow.mjs
  */
@@ -95,7 +96,7 @@ check('water does not', !water.shader.fragmentShader.includes('snowCover') && !w
 setSnow(false);
 const dry = compile(propMaterial());
 check('a dry run compiles the same program as a snowy one', dry.key === roof.key
-  && dry.shader.fragmentShader.includes('if (uSnow.x <= 0.0) return base;'), dry.key);
+  && dry.shader.fragmentShader.includes('if (uSnow.x <= 0.0 && uSnow.w <= 0.0) return base;'), dry.key);
 setSnow(false, { always: false });
 const classic = compile(propMaterial());
 check('?snowshader=classic leaves it out', !classic.shader.fragmentShader.includes('snowCover') && !classic.key.includes('snow'));
@@ -270,6 +271,59 @@ check('it snows on a Story Sunday', snowDayAtBoot('', store('story', sunday)) &&
 check('and not on Saturday, in Arcade, or with the week off', !snowDayAtBoot('', store('story', sunday - 1))
   && !snowDayAtBoot('', store('arcade', sunday)) && !snowDayAtBoot('?days=classic', store('story', sunday))
   && !snowDayAtBoot('?day=reset', store('story', sunday)));
+
+// --- The weather turning (game/weather.js) -------------------------------------------------------
+
+{
+  const { createWeatherTurn, coverAt, ICE_AT, ICE_IN, SNOW_AT, SNOW_IN, SNOW_FAST, SNOW_SETTLED } = await import('../src/game/weather.js');
+  const { createSquall, CROSS, GAP } = await import('../src/game/squall.js');
+  const turn = createWeatherTurn();
+  turn.update(1);
+  check('the weather clock waits for the pedals', turn.state.clock === 0 && turn.state.stage === 'squall');
+  turn.seek(ICE_AT - 1);
+  check('the squall alone before the freeze', turn.state.ice === 0 && turn.state.snow === 0 && turn.state.cover === 0);
+  turn.seek(ICE_AT + ICE_IN);
+  check('the freeze: ice and rime, no snow yet', turn.state.ice === 1 && turn.state.frost > 0
+    && turn.state.cover === 0 && turn.state.stage === 'ice');
+  turn.seek(SNOW_AT + SNOW_IN);
+  check('the snow: in, the ice gone under it', turn.state.snow === 1 && turn.state.ice === 0 && turn.state.frost === 0
+    && turn.state.stage === 'snow');
+  check('the cover settles after SNOW_FAST and keeps building', Math.abs(coverAt(SNOW_AT + SNOW_FAST) - SNOW_SETTLED) < 1e-9
+    && coverAt(SNOW_AT + SNOW_FAST + 60) > SNOW_SETTLED && coverAt(SNOW_AT + 3600) <= 1.1);
+  turn.reset();
+  check('a new run is back to the squall', turn.state.clock === 0 && !turn.state.running && turn.state.snow === 0);
+
+  // A closed squall finishes the crossing under way and starts no other; the floor wets everywhere.
+  const sq = createSquall({ rng: () => 0.5 });
+  sq.begin();
+  sq.update(20 + CROSS / 2);
+  const onMid = sq.cell.on;
+  sq.close(true);
+  sq.update(CROSS / 4);
+  const stillOn = sq.cell.on;
+  sq.update(CROSS / 2 + GAP + 10);
+  check('a closed squall finishes its crossing and starts no other', onMid && stillOn && !sq.cell.on);
+  sq.setFloor(0.7);
+  for (let k = 0; k < 20; k++) sq.update(1);
+  check('the freeze holds the ground wet everywhere', sq.wetAt(0, 0) > 0.65 && sq.wetAt(-40, 50) > 0.65,
+    `${sq.wetAt(0, 0).toFixed(2)}`);
+  sq.close(false);
+  sq.update(CROSS + GAP);
+  check('and opened again, the crossings resume', sq.cell.on);
+
+  // A held snow opens on bare ground with nothing falling, and the rime rides `uSnow.w`.
+  const held = createSnow({ held: true });
+  held.update(1);
+  check('a held snow opens bare and still', held.state.level === 0 && held.state.fall === 0
+    && SNOW_UNIFORMS.uSnow.value.x === 0);
+  held.state.frost = 0.8;
+  held.state.level = 0.3;
+  held.update(5);
+  check('and takes its cover and rime from outside', SNOW_UNIFORMS.uSnow.value.x === 0.3
+    && SNOW_UNIFORMS.uSnow.value.w === 0.8);
+  held.reset();
+  check('reset bares it again', SNOW_UNIFORMS.uSnow.value.x === 0 && SNOW_UNIFORMS.uSnow.value.w === 0);
+}
 
 const passed = results.filter((r) => r.pass).length;
 console.log(`\n${passed}/${results.length} checks passed`);

@@ -137,7 +137,11 @@ export function createSquall({ pin = null, rng = Math.random, ramp = RAMP } = {}
   const mask = (c, x, z, t) => cellMask(c, x, z, t, ramp);
   // `t` is the weather's own time (the ragged edge's noise), always running; `clock` is the
   // crossings', held at zero until `begin()`.
-  const state = { t: 0, clock: 0, running: false, crossing: -1, progress: 0, pinned: pin, maxWet: 0 };
+  // `closed`: no new crossing sets off (the weather turning, game/weather.js); `floor`: the ground
+  // held at least this wet everywhere (the freeze).
+  const state = {
+    t: 0, clock: 0, running: false, crossing: -1, progress: 0, pinned: pin, maxWet: 0, closed: false, floor: 0,
+  };
 
   // The grid, and the texture the ground reads it from. One channel, linear filtered, so the
   // trail's edge is smooth at ~1.8 units a texel.
@@ -180,6 +184,11 @@ export function createSquall({ pin = null, rng = Math.random, ramp = RAMP } = {}
         return;
       }
       if (n !== state.crossing) {
+        // Closed: the one under way finishes, the next never sets off.
+        if (state.closed) {
+          cell.on = false;
+          return;
+        }
         state.crossing = n;
         newCrossing();
       }
@@ -208,7 +217,7 @@ export function createSquall({ pin = null, rng = Math.random, ramp = RAMP } = {}
       for (let i = 0; i < WET_RES; i++) {
         const k = j * WET_RES + i;
         const x = (i + 0.5) * step - WET_EXTENT / 2;
-        const target = mask(cell, x, z, state.t);
+        const target = Math.max(state.floor, mask(cell, x, z, state.t));
         const w = wet[k];
         const next = target > w ? w + (target - w) * ku : w - w * kd;
         wet[k] = next;
@@ -304,6 +313,10 @@ export function createSquall({ pin = null, rng = Math.random, ramp = RAMP } = {}
     pin: (v) => { state.pinned = v; settle(); },
     /** Jump the crossing clock — `?squall` takes a while to arrive, and this is for looking at it. */
     seek: (t) => { state.clock = t; state.running = true; },
+    /** Let no new crossing set off (true) or let them again (false) — game/weather.js. */
+    close: (v) => { state.closed = v; },
+    /** Hold the ground at least `v` wet everywhere, soaked in and dried off at the usual rates. */
+    setFloor: (v) => { state.floor = v; },
     /** Start the crossing clock: the taxi is on the road. Idempotent. */
     begin: () => { state.running = true; },
   };

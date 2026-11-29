@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { color } from '../palette.js';
 import {
-  bakeColor, hash01, lampOverSnow, propMaterial, stampEntry, unlitMaterial, CLOUD_UNIFORMS, CLOUD_GLSL,
+  bakeColor, hash01, lampStrength, propMaterial, stampEntry, unlitMaterial, CLOUD_UNIFORMS, CLOUD_GLSL,
 } from '../util/geo.js';
 import { facadeQuads, setPaneSink } from '../city/buildings.js';
 import { gpuMaterials } from '../util/gpu.js';
@@ -448,7 +448,7 @@ function poolMaterial() {
 function poolGlsl() {
   return new THREE.ShaderMaterial({
     uniforms: {
-      uColor: { value: color('lampPool') }, uStrength: { value: 0.45 * lampOverSnow() }, ...litUniforms(),
+      uColor: { value: color('lampPool') }, uStrength: lampStrength(0.45), ...litUniforms(),
     },
     transparent: true,
     depthWrite: false,

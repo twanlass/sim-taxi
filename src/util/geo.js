@@ -1038,7 +1038,8 @@ if (GPU) {
  * street all take it from the same few lines, which is the whole point of doing it here.
  *
  * - `uSnow`: x the cover, 0..~1.1; y 1 while the track map is live; z the side of the square of
- *   ground the map covers, centred on the origin; w unused.
+ *   ground the map covers, centred on the origin; w the frost, 0..1: a thin even pale over whatever
+ *   faces up, with no patches, for the freeze before the snow (game/weather.js).
  * - Faces are judged by the screen-space face normal (the material is flat-shaded anyway), and by
  *   its absolute y, as the wet ground does: a face pointing down is never one the camera sees.
  * - Out of it: the vehicles (`gloss`), which move and would wear the street's tracks, and the
@@ -1079,7 +1080,30 @@ export const snowOn = () => snowEnabled;
  * headlights (Tyler, 2026-11-29). A third of it still shows on the trodden grey and the slush.
  */
 const SNOW_LAMP = 0.3;
-export const lampOverSnow = () => (snowEnabled ? SNOW_LAMP : 1);
+/** How far the snow is in, 0..1, for the lamps: 1 on a Snow Day, eased by the weather turning. */
+let lampSnow = null;
+const lamps = [];
+export const lampOverSnow = () => 1 - (1 - SNOW_LAMP) * (lampSnow ?? (snowEnabled ? 1 : 0));
+/**
+ * A lamp's strength uniform, `base` scaled by `lampOverSnow` now and again whenever the snow moves
+ * (`setLampSnow`) — for the materials built once whose strength nothing else sets per frame.
+ */
+export function lampStrength(base) {
+  const u = { value: base * lampOverSnow() };
+  lamps.push([u, base]);
+  return u;
+}
+/** Leave a strength to its owner, which sets it every frame and folds `lampOverSnow` in itself. */
+export function ownLamp(u) {
+  const at = lamps.findIndex(([v]) => v === u);
+  if (at !== -1) lamps.splice(at, 1);
+}
+export function setLampSnow(v) {
+  if (v === lampSnow) return;
+  lampSnow = v;
+  const k = lampOverSnow();
+  for (const [u, base] of lamps) u.value = base * k;
+}
 const SNOW_GLSL = /* glsl */ `
 uniform vec4 uSnow;
 uniform vec3 uSnowColor;
@@ -1098,8 +1122,12 @@ float snowNoise(vec2 p) {
 }
 vec3 snowCover(vec3 base, vec3 w, float up) {
 	// Dry: out before any of it, on a uniform, so a whole draw takes the branch the same way.
-	if (uSnow.x <= 0.0) return base;
+	if (uSnow.x <= 0.0 && uSnow.w <= 0.0) return base;
 	float face = smoothstep(0.5, 0.85, up);
+	// The frost: a cold, blued white a short way over the surface, even, so it reads as a rime rather
+	// than as the first patches of a fall. Blued because the snow's own white came out cream under
+	// the squall's warm afternoon sun, which read as dust.
+	base = mix(base, uSnowColor * vec3(0.7, 0.8, 0.95), uSnow.w * face * 0.45);
 	float n = snowNoise(w.xz * 0.21) * 0.65 + snowNoise(w.xz * 1.3 + 7.0) * 0.35;
 	float amt = face * smoothstep(0.0, 0.12, uSnow.x * 1.15 - n * 0.9);
 	float low = 1.0 - smoothstep(0.3, 0.6, w.y);

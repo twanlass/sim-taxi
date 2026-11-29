@@ -82,12 +82,22 @@ export const SNOW_HAZE = 0.3;
 
 const tmp = new THREE.Color();
 
-export function createSnow({ pin = null } = {}) {
+/**
+ * `held`: the cover is somebody else's to set (`state.level`), as the weather turning over an Arcade
+ * run does (game/weather.js); it opens on bare ground and the fall at nothing (`state.fallScale`)
+ * rather than on the Snow Day's overnight dusting.
+ */
+export function createSnow({ pin = null, held = false } = {}) {
   const state = {
     t: 0,
-    level: pin ?? START,
+    level: held ? 0 : pin ?? START,
     fall: 1,
+    /** The share of the fall that is coming down at all: 1 on a Snow Day, eased in by the weather. */
+    fallScale: held ? 0 : 1,
     pinned: pin !== null,
+    held,
+    /** The rime (`uSnow.w`), the weather turning's before the snow; 0 on a Snow Day. */
+    frost: 0,
     stamps: 0,
   };
 
@@ -271,18 +281,20 @@ export function createSnow({ pin = null } = {}) {
    * still night. Lighter than the rain's lid: snow light is soft and bright, the shadows go faint
    * rather than the whole frame going dark, and the ground throws light back up.
    */
-  function grade(look) {
+  // `mix`: how far the storm has come in, for the weather turning to it mid-run (game/weather.js).
+  function grade(look, mix = 1) {
+    if (mix <= 0) return;
     const bright = Math.min(1, look.fill / 1.2);
     const sky = (0.3 + 0.7 * bright) * 0.85;
-    look.top.lerp(tmp.copy(top).multiplyScalar(sky), 0.7);
-    look.bottom.lerp(tmp.copy(bottom).multiplyScalar(sky), 0.7);
-    look.sun.lerp(sun, 0.5);
-    look.hemiSky.lerp(tmp.copy(hemiSky).multiplyScalar(sky), 0.65);
-    look.hemiGround.lerp(tmp.copy(hemiGround).multiplyScalar(sky), 0.7);
+    look.top.lerp(tmp.copy(top).multiplyScalar(sky), 0.7 * mix);
+    look.bottom.lerp(tmp.copy(bottom).multiplyScalar(sky), 0.7 * mix);
+    look.sun.lerp(sun, 0.5 * mix);
+    look.hemiSky.lerp(tmp.copy(hemiSky).multiplyScalar(sky), 0.65 * mix);
+    look.hemiGround.lerp(tmp.copy(hemiGround).multiplyScalar(sky), 0.7 * mix);
     // Dimmed past the first cut (0.55 and 1.15, Tyler: "dim the light a lil"): a snowstorm afternoon
     // is a low, grey one, and the holiday lights want a frame they can glow against.
-    look.power *= 0.42;
-    look.fill *= 0.95;
+    look.power *= 1 - 0.58 * mix;
+    look.fill *= 1 - 0.05 * mix;
   }
 
   // --- the loop ---------------------------------------------------------------------------------
@@ -294,9 +306,12 @@ export function createSnow({ pin = null } = {}) {
 
   function update(dt, camera = null, light = 1) {
     state.t += dt;
-    state.fall = state.pinned ? 1 : gust(state.t);
-    if (!state.pinned) state.level = Math.min(LEVEL_MAX, state.level + (dt * state.fall) / BUILD);
+    state.fall = (state.pinned ? 1 : gust(state.t)) * state.fallScale;
+    // Left visible with nothing falling (every flake is thrown out of the clip volume at density 0):
+    // hidden, its program would link on the frame the snow starts rather than behind the load bar.
+    if (!state.pinned && !state.held) state.level = Math.min(LEVEL_MAX, state.level + (dt * state.fall) / BUILD);
     SNOW_UNIFORMS.uSnow.value.x = state.level;
+    SNOW_UNIFORMS.uSnow.value.w = state.frost;
     refill(dt);
     sinceUpload += dt;
     if (dirty && sinceUpload >= UPLOAD) {
@@ -335,6 +350,16 @@ export function createSnow({ pin = null } = {}) {
       state.pinned = v !== null;
       if (v !== null) state.level = v;
       SNOW_UNIFORMS.uSnow.value.x = state.level;
+    },
+    /** Back to bare ground with nothing falling — a held snow, for the next run. */
+    reset() {
+      state.level = 0;
+      state.fallScale = 0;
+      state.frost = 0;
+      SNOW_UNIFORMS.uSnow.value.x = 0;
+      SNOW_UNIFORMS.uSnow.value.w = 0;
+      data.fill(0);
+      dirty = true;
     },
     /** Fill every track in at once. */
     clearTracks() {
