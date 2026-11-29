@@ -1090,7 +1090,7 @@ function buildTower(lot, block, rng, parts, stats, { height: fixed = null, famil
   const { w, d, cx, cz } = buildableOf(lot);
   if (w < 2 || d < 2) return null;
 
-  const streetSides = streetSidesOf(lot, block.bounds);
+  const streetSides = streetSidesOf(lot, block.lotBounds ?? block.bounds);
   let front = null;
 
   // Height is driven by how central the block is — this is what produces a downtown silhouette
@@ -1273,7 +1273,7 @@ const TREE_TRUNK = 0.55;
 
 function buildCourtyard(lot, block, rng, parts) {
   const { x0, z0, x1, z1, w, d, cx, cz } = buildableOf(lot);
-  const streetSides = streetSidesOf(lot, block.bounds);
+  const streetSides = streetSidesOf(lot, block.lotBounds ?? block.bounds);
 
   const family = rng.pick(BUILDING_COLORS);
   const style = CURTAIN_WALL.has(family) ? 'curtain' : 'punched';
@@ -1451,7 +1451,7 @@ export function createBuildings(rng, blocks) {
   const lots = [];
   for (const block of blocks) {
     if (block.type !== 'built' && block.type !== 'roadside') continue;
-    const { x0, z0, x1, z1 } = block.bounds;
+    const { x0, z0, x1, z1 } = block.lotBounds ?? block.bounds;
     for (const lot of splitLot(x0, z0, x1, z1, 2, rng)) lots.push({ lot, block, ghost: block.type === 'roadside' });
   }
 
@@ -1519,7 +1519,7 @@ export function createBuildings(rng, blocks) {
       if (!entry.ghost) court = built;
     }
     else if (entry === bankLot) {
-      const built = buildBank(buildableOf(entry.lot), entry.lot, entry.block.bounds, out);
+      const built = buildBank(buildableOf(entry.lot), entry.lot, (entry.block.lotBounds ?? entry.block.bounds), out);
       if (!entry.ghost) bank = built;
     }
     else {
@@ -1537,7 +1537,7 @@ export function createBuildings(rng, blocks) {
     if (moved && entry === yardAt) {
       court = buildCourtyard(entry.lot, entry.block, makeRng(Math.floor(hash01(entry.lot.x0, entry.lot.z0) * 1e6)), parts);
     }
-    if (moved && entry === bankAt) bank = buildBank(buildableOf(entry.lot), entry.lot, entry.block.bounds, parts);
+    if (moved && entry === bankAt) bank = buildBank(buildableOf(entry.lot), entry.lot, (entry.block.lotBounds ?? entry.block.bounds), parts);
     if (parts.length === from) continue;      // a lot too narrow to build stamps nothing
     const b = buildableOf(entry.lot);
     const rand = hash01(b.cx, b.cz);

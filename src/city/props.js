@@ -455,7 +455,9 @@ function benchParts(x, z, y, yaw, rng) {
 
   // End frames, and the posts the back is bolted to.
   for (const side of [-1, 1]) {
-    box(0.09, BENCH_SEAT_Y, 0.62, side * BENCH_END_X, BENCH_SEAT_Y / 2, 0, frame);
+    // 0.60 deep, not the seat's 0.62: an end frame flush with the front slat's face shared its plane
+    // with it over the slat's bottom 0.035 (tools/zfight.mjs, a south-edge bench on city 1).
+    box(0.09, BENCH_SEAT_Y, 0.60, side * BENCH_END_X, BENCH_SEAT_Y / 2, 0, frame);
     box(0.09, 0.62, 0.08, side * BENCH_END_X, BENCH_SEAT_Y + 0.31, BENCH_BACK_Z, frame);
   }
 

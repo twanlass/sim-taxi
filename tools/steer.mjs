@@ -16,7 +16,7 @@ import { intersectionCentre, ARRIVE_RADIUS } from '../src/game/fares.js';
 import { steerPlan, readSwipe, decisionLane, exitDirs } from '../src/game/steer.js';
 import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
 import { snapStick } from '../src/game/joystick.js';
-import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J } from '../src/city/grid.js';
+import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA } from '../src/city/grid.js';
 import { createFreeDrive, roadCorridors, screenToGround, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
 // The cruise-and-Loco model, which every free-driving check here was written against. The gas
 // pedal (the default) gets its own check below.
@@ -337,7 +337,9 @@ taxi.stickNudge = 0;
   // velocity must be back on it within half a second (no ice).
   {
     const corridors = roadCorridors(net);
-    const lane = net.lanes.filter((l) => l.path && l.length > 12)[0];
+    // Longer than an ordinary block's lane (12, plus the wider pavement either end): the same lane the
+    // run was tuned on before the pitch grew.
+    const lane = net.lanes.filter((l) => l.path && l.length > 12 + 2 * SIDEWALK_EXTRA)[0];
     const p0 = lane.path.at(0);
     const p1 = lane.path.at(lane.length);
     const yaw0 = Math.atan2(-(p1.z - p0.z), p1.x - p0.x);
