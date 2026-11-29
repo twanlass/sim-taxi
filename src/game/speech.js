@@ -586,31 +586,35 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   }
 
   /**
-   * One reply bubble. A button, with its label in a `pointer-events: none` span and the touch
-   * cancelled, for the reasons the Loco pill gives (CLAUDE.md, on iOS selection): a thumb on it must
-   * not pick out the word. Pressed look as a class, answered on the release, and only while the
-   * bubbles are showing — under a line still typing they are laid out but not there yet.
+   * One reply bubble, drawn as a speech card of its own (Tyler: "style both like speech bubbles"),
+   * so it wears whatever the card wears — the liquid glass and its rim glint, the black, the classic
+   * gradient. The label goes in a `pointer-events: none` span and the touch is cancelled, for the
+   * reasons the Loco pill gives (CLAUDE.md, on iOS selection): a thumb on it must not pick out the
+   * word. Pressed look as a class, answered on the release, and only while the bubbles are showing —
+   * under a line still typing they are laid out but not there yet.
    */
-  function replyBubble({ label, onTap, kind = '' }) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = `speech-reply${kind ? ` is-${kind}` : ''}`;
+  function replyBubble({ label, onTap }) {
+    const bubble = document.createElement('div');
+    bubble.className = 'speech-card speech-reply';
+    bubble.setAttribute('role', 'button');
+    if (look === 'card') bubble.style.background = CARD_FILL;
     const span = document.createElement('span');
+    span.className = 'speech-text';
     span.textContent = label;
-    button.append(span);
-    const held = (on) => button.classList.toggle('is-held', on);
-    button.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
-    button.addEventListener('pointerdown', (e) => { e.preventDefault(); held(true); });
-    button.addEventListener('pointerleave', () => held(false));
-    button.addEventListener('pointercancel', () => held(false));
-    button.addEventListener('pointerup', (e) => {
+    bubble.append(span);
+    const held = (on) => bubble.classList.toggle('is-held', on);
+    bubble.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    bubble.addEventListener('pointerdown', (e) => { e.preventDefault(); held(true); });
+    bubble.addEventListener('pointerleave', () => held(false));
+    bubble.addEventListener('pointercancel', () => held(false));
+    bubble.addEventListener('pointerup', (e) => {
       held(false);
       // Kept from the layer's own listener (the racer's card tap, main.js).
       e.stopPropagation();
       if (!open || isTyping()) return;
       onTap();
     });
-    return button;
+    return bubble;
   }
 
   function hide() {
@@ -640,9 +644,10 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
      * @param tag     false for a tip about a HUD control (the boost hint over the Loco pedal): the
      *                tag's dots say someone *in the city* is talking, and a button is not a talker
      *                (Tyler, 2026-10-24). The card still docks in its slot; only the tag goes.
-     * @param replies [{ label, onTap }] — answers as chat bubbles of their own under the card (the
-     *                racer's "Yep" / "Nope", main.js). They take the room under the card and wait,
-     *                unseen and untappable, for the line to finish typing, then pop in.
+     * @param replies [{ label, onTap }] — answers as speech bubbles of their own, stacked under the
+     *                card and lined up with its left edge (the racer's "Yep" / "Nope", main.js). They
+     *                take the room under the card and wait, unseen and untappable, for the line to
+     *                finish typing, then pop in.
      */
     show(title, line, at, media = null, { tag = true, replies = null } = {}) {
       if (closing) { clearTimeout(closing); closing = null; }

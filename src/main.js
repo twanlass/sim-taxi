@@ -2656,7 +2656,7 @@ const raceAsking = () => !raceAskClassic && Boolean(race?.offering() && race.sta
 // and get — and running on it would carry on into whatever is ahead, with every rider's clock
 // running down, for as long as the player takes to read two words. See the freeze in `tick`.
 const raceAskReplies = [
-  { label: 'Yep', kind: 'yes', onTap: () => acceptRace() },
+  { label: 'Yep', onTap: () => acceptRace() },
   { label: 'Nope', onTap: () => race?.decline() },
 ];
 const raceTalkAt = () => {

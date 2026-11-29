@@ -3139,10 +3139,11 @@ is a tap like every other choice in the game. Ignoring it is free: the racer jus
 - **The board steps aside from the tap to the line**, exactly as for a getaway: riders hidden,
   their clocks held, no spawns, the courier's pads off the map (`setHold` in game/fares.js, read by
   `concealed`).
-- **"Yep" or "Nope", and nothing else; yes is final.** Once it has asked, two chat bubbles pop in
-  under the card as its line finishes typing (Tyler: "pop up 2 chat bubbles below it that's like a
-  yep and a nope. And that becomes the only thing that you can tap"), "Yep" in the side quest's
-  purple. While they are up the card, the racer and the map take no taps, and the world freezes the
+- **"Yep" or "Nope", and nothing else; yes is final.** Once it has asked, two reply bubbles pop in
+  as its line finishes typing (Tyler: "pop up 2 chat bubbles below it that's like a yep and a nope.
+  And that becomes the only thing that you can tap"), each a speech card of its own, stacked under
+  the card and lined up with its left edge (Tyler: "Stack em vertical, left aligned with the speech
+  bubble; style both like speech bubbles"). While they are up the card, the racer and the map take no taps, and the world freezes the
   way it does under the bank robber's line (Tyler: "We could just freeze frame and have you tap the
   bubbles"): nothing updates, the frame is still drawn, and only the card ticks. The taxi may be
   driving when the racer is tapped, and left running it would carry on into whatever is ahead, with
