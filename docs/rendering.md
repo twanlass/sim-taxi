@@ -1201,6 +1201,9 @@ What the WebGPU path draws today, and what it does not:
   twin (`routeNodeMaterial` in `game/routeline.js`); a twin keeps the GLSL material's `uniforms`
   bag and reads the same slots (`util/gpunodes.js`).
   `propMaterial()` returns a node material under WebGPU (`util/gpu.js` decides, at import).
+  `/workshop/` and `/lab/` are always WebGL: each draws with a `WebGLRenderer` of its own, which
+  cannot compile a node material (the workshop's taxi threw in its chip patch until `gpu.js` learned
+  the two paths).
 - **An `onBeforeCompile` patch is ignored**, silently, and `__taxi.unported()` only lists the ones
   on built-in materials: a patch chained onto a `propMaterial()` (a node material here) is never
   called and never reported. The L train's fade and intro went missing that way and were found
