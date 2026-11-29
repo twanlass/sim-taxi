@@ -9,6 +9,7 @@ import { installShaderText } from './util/shadertext.js';
 import { installFadeShader } from './util/fadeshader.js';
 import { installNormalShader } from './util/normalshader.js';
 import { createGpuCapture } from './game/gpucapture.js';
+import { createGpuSharpen } from './game/gpusharpen.js';
 import { createGpuFrame, STRENGTH as GPU_AO_STRENGTH } from './game/gpuframe.js';
 import { createGpuCrt } from './game/gpucrt.js';
 import { enableGlow } from './game/gpubloom.js';
@@ -179,7 +180,7 @@ import { BACKSTORY_VOICES, backstoryMode, backstoryVoiced, tellBackstory, wantsB
 import { createTitleReel } from './game/titlereel.js';
 import { splashCovers, SPLASH_SKIP_KEY } from './game/splash.js';
 import { BACKDROP } from './game/backdrop.js';
-import { createSettings, qualityOf } from './game/settings.js';
+import { createSettings, qualityOf, QUALITIES } from './game/settings.js';
 import { createPause } from './game/pause.js';
 import { createInspect } from './game/inspect.js';
 import { tagFx, createCleanView } from './game/cleanview.js';
@@ -189,7 +190,7 @@ import {
 import { streetAt, routeDrives, STREET_TAP_MAX_DETOUR } from './game/streettap.js';
 import { createPathDrag } from './game/pathdrag.js';
 import { getActiveShot, getSeed, getRunSeed, getCarCount, getDifficultyPin, getDifficultyMode,
-  getSafeMode, safeModeSource, getPixelRatioCap,
+  getSafeMode, safeModeSource, getPixelRatioCap, getRenderScale, getSharpen,
   getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSquallRampClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
 import { createParcelSystem, TAP_MAX_DETOUR } from './game/parcels.js';
 import { createRobbery } from './game/robbery.js';
@@ -314,12 +315,19 @@ settings.onChange((v) => {
   if (!difficultyPinned && v.difficulty !== difficulty.getMode()) difficulty.setMode(v.difficulty);
 });
 const resolutionPinned = new URLSearchParams(window.location.search).has('dpr');
+// The render scale (`?scale`, util/shot.js): Regular draws at 1.7x rather than 2x, with a sharpen
+// on the way to the canvas (game/gpusharpen.js). Ultra's 3x is a look someone chose, and keeps it.
+const renderScale = getRenderScale();
+const resolutionOf = (values) => {
+  const { resolution } = qualityOf(values);
+  return renderScale && resolution === QUALITIES.regular.resolution ? renderScale : resolution;
+};
 const budget = {
   safe: getSafeMode(),
   // 'url' | 'android' | null — see `safeModeSource`. The panel reports it, because a budget the
   // player asked for and one the platform default imposed are different things to be looking at.
   safeSource: safeModeSource(),
-  pixelRatioCap: getPixelRatioCap(getSafeMode() ? 1 : shot ? 2 : qualityOf(settings.get()).resolution),
+  pixelRatioCap: getPixelRatioCap(getSafeMode() ? 1 : shot ? 2 : resolutionOf(settings.get())),
   // msaa, shadowMapSize, ao, bloom: the shared render path's (game/renderpath.js).
   ...renderBudget(),
   // The CRT screen (game/crt.js) — the game's alone, so not in the shared `renderBudget`.
@@ -390,6 +398,11 @@ if (GPU) {
 const gpuCapture = GPU ? createGpuCapture(renderer, { samples: budget.msaa ? 4 : 0 }) : null;
 const gpuCrt = gpuCrtOn ? createGpuCrt(renderer, { still: Boolean(shot) }) : null;
 let gpuFrame = gpuAo ? createGpuFrame(renderer, { crt: gpuCrt }) : null;
+// The render scale's sharpen, where the frame goes straight to the canvas. Decided at launch; a
+// Quality change to Ultra mid-run leaves it on, which costs one cheap pass and sharpens nothing much.
+const sharpenAmount = getSharpen();
+const gpuSharpen = GPU && !gpuFrame && sharpenAmount > 0 && budget.pixelRatioCap < 2
+  ? createGpuSharpen(renderer, { amount: sharpenAmount, samples: budget.msaa ? 4 : 0 }) : null;
 // A validation error on the device does not throw: the frame is just black from then on. Before
 // the game is up the page reloads on WebGL (`fallBackToWebGL`), since a shader that failed to
 // compile leaves its material undrawn whatever happens next. After, the frame's target is the
@@ -542,7 +555,7 @@ const governor = createGovernor({
 // it. Not while `?dpr=` pins it, nor under `?safe`, whose whole point is the cheapest budget. The
 // frame-rate half needs nothing here: `frameRateCap` reads the setting every frame.
 settings.onChange((v) => {
-  const { resolution } = qualityOf(v);
+  const resolution = resolutionOf(v);
   if (shot || resolutionPinned || budget.safe || resolution === budget.pixelRatioCap) return;
   budget.pixelRatioCap = resolution;
   governor.reset();
@@ -594,7 +607,9 @@ function renderFrame(cam = camera) {
       return;
     }
     gpuCapture?.begin();
+    gpuSharpen?.begin();
     renderPath.render(scene, cam, { rain, rainLightsOn, diag });
+    gpuSharpen?.end(gpuCapture?.target ?? null);
     gpuCapture?.end();
   } finally {
     shadowCull.restore();

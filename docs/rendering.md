@@ -2489,6 +2489,13 @@ with 16.6% of frames late** on an unchanged scene. The phone had throttled. What
   over two seconds (the page was away). `?governor=off` holds the ratio, and `?bench` turns it off
   so its rows stay one setting each. Its moves show up in `?diag`. Why the floor is 2:
   [rendering-history.md](rendering-history.md#heat--gamegovernorjs-and-the-paused-still).
+- **Regular draws at 1.7x, not 2x** (`?scale`, 2026-11-29): 28% fewer pixels for every pass that
+  follows the drawing buffer. An iPhone is 3x, so the compositor was already stretching Regular's 2x
+  canvas by 1.5; at 1.7 the stretch is 1.76, and an RCAS sharpen (game/gpusharpen.js, `?sharpen`)
+  puts back some of the edge contrast on the way to the canvas. It sharpens at the canvas's size
+  rather than upscaling to 3x, because a 3x canvas would write 2.25 times 2x's pixels in that pass
+  alone. The governor's floor follows the scale (1.7 under Regular), which is the "budget already
+  below 2" case above; Ultra keeps 3x. `?scale=classic` is 2x.
 - **Antialiasing is a Settings switch** (`antialias`, game/settings.js), off by default since
   2026-10-26 (Tyler; it had been on). A player with a saved settings object keeps theirs. Off drops
   MSAA, which `tools/gpucost.mjs` put at 23% of a headless frame at 2x; at Ultra's 3x the stair
