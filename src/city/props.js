@@ -626,12 +626,125 @@ function cardShapeTree(kit) {
   return kit.parts;
 }
 
+// --- Crowns built from solid pieces (`?trees=cubes…`, `?trees=spheres…`) -----------------
+//
+// No cards and no alpha at all: the silhouette is a pile of cubes or spheres inside the same four
+// envelopes the species use (a broad oak, a round maple, a cone, a column). Three switches, all in
+// the style's name: the piece (`cubes` or `spheres`), how many (a handful, or `-many`), and how it
+// is lit — each piece by its own normals, or (`-soft`) every piece by the one big ellipsoid around
+// the whole crown, the usual game trick that makes a pile of parts light as one mass.
+
+/** A point inside a crown's envelope (`kind` 'cone' fills a cone instead), biased out to its skin. */
+function pointInCrown(rng, crown, kind) {
+  const e = envelope(crown);
+  if (kind === 'cone') {
+    const t = Math.pow(rng.next(), 0.8);
+    const a = rng.range(0, Math.PI * 2);
+    const d = (1 - t) * Math.sqrt(rng.range(0.3, 1));
+    return [crown.x + Math.cos(a) * d * crown.r, crown.y + (t * 2 - 1) * crown.r * e[1], crown.z + Math.sin(a) * d * crown.r];
+  }
+  const y = rng.range(-0.75, 1);
+  const a = rng.range(0, Math.PI * 2);
+  const ring = Math.sqrt(1 - y * y);
+  const d = rng.range(0.35, 0.8);
+  return [crown.x + Math.cos(a) * ring * d * crown.r * e[0], crown.y + y * d * crown.r * e[1],
+    crown.z + Math.sin(a) * ring * d * crown.r * e[2]];
+}
+
+function pieceTree(kit, { piece, many, soft }) {
+  const { rng, x, z } = kit;
+  const { height, trunkH, crownR: r, crownY: cy } = kit.shape;
+  const p = kit.pick;
+  let crown;
+  let kind = 'round';
+  let canopy = kit.canopy;
+  if (p < 0.32) crown = { x, y: cy + r * 0.05, z, r, s: [1.25, 0.8, 1.25] };
+  else if (p < 0.6) crown = { x, y: cy, z, r };
+  else if (p < 0.8) {
+    kind = 'cone';
+    crown = { x, y: KERB_H + height * 0.62, z, r: height * 0.24, s: [1, 1.9, 1] };
+    canopy = new THREE.Color(PALETTE.conifer);
+  } else crown = { x, y: cy + r * 0.4, z, r: r * 0.85, s: [0.65, 1.45, 0.65] };
+  const blocky = piece === 'cubes';
+  const bark = jitterColor(PALETTE.trunk, rng, { l: 0.05 });
+  // A square trunk under a crown of cubes, a round one under spheres.
+  const trunkTop = kind === 'cone' ? height * 0.5 : trunkH + r * 0.4;
+  const trunk = new THREE.CylinderGeometry(height * 0.035, height * 0.05, trunkTop, blocky ? 4 : 6);
+  if (blocky) trunk.rotateY(Math.PI / 4);
+  trunk.translate(x, KERB_H + trunkTop / 2, z);
+  kit.parts.push(bakeColor(trunk, bark));
+  kit.record({ x: crown.x, y: crown.y, z: crown.z, r: crown.r * Math.max(...envelope(crown)), color: canopy,
+    tx: x, tz: z, fuzz: false });
+
+  // A handful: 7 big pieces. Many: 26 small ones. Sized so either fills the same envelope.
+  const count = many ? 26 : 7;
+  const size = many ? [0.26, 0.36] : [0.5, 0.64];
+  const grid = crown.r * size[0] * 0.5;
+  const pieces = [];
+  // Always one at the heart, so a handful never leaves a hole through the middle.
+  pieces.push({ at: [crown.x, crown.y, crown.z], s: crown.r * size[1] * (kind === 'cone' ? 0.8 : 1) });
+  for (let k = 1; k < count; k++) {
+    let at = pointInCrown(rng, crown, kind);
+    // Cubes snap to a grid, so the crown reads as stacked blocks rather than a scattered pile.
+    if (blocky) at = at.map((v, i) => (i === 1 ? Math.round((v - crown.y) / grid) * grid + crown.y : Math.round((v - (i ? crown.z : crown.x)) / grid) * grid + (i ? crown.z : crown.x)));
+    let sz = crown.r * rng.range(size[0], size[1]);
+    if (kind === 'cone') sz *= 1 - 0.5 * ((at[1] - crown.y) / (crown.r * 1.9) + 1) / 2;
+    pieces.push({ at, s: sz });
+  }
+
+  const n = new THREE.Vector3();
+  const e = envelope(crown);
+  for (const piece of pieces) {
+    const [px, py, pz] = piece.at;
+    let geo;
+    if (blocky) {
+      geo = new THREE.BoxGeometry(piece.s, piece.s, piece.s);
+    } else {
+      geo = new THREE.IcosahedronGeometry(piece.s * 0.62, 1);
+    }
+    geo.translate(px, py, pz);
+    const tint = jitterColor(canopy, rng, { h: 0.02, s: 0.04, l: 0.07 });
+    const flat = bakeColor(geo, tint);
+    const pos = flat.attributes.position;
+    const col = flat.attributes.color;
+    const nrm = flat.attributes.normal;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const k = crownShade(crown, vx, vy, vz);
+      col.setXYZ(i, tint.r * k, tint.g * k, tint.b * k);
+      if (soft) {
+        // Every piece lit as the one big ellipsoid round the crown.
+        n.set((vx - crown.x) / e[0] ** 2, (vy - crown.y) / e[1] ** 2, (vz - crown.z) / e[2] ** 2).normalize();
+        nrm.setXYZ(i, n.x, n.y, n.z);
+      } else if (!blocky) {
+        // A sphere lit as its own sphere; a cube keeps the face normals bakeColor gave it.
+        n.set(vx - px, vy - py, vz - pz).normalize();
+        nrm.setXYZ(i, n.x, n.y, n.z);
+      }
+    }
+    kit.parts.push(flat);
+  }
+  return kit.parts;
+}
+
+const PIECE_STYLES = {};
+for (const piece of ['cubes', 'spheres']) {
+  for (const many of [false, true]) {
+    for (const soft of [false, true]) {
+      PIECE_STYLES[`${piece}${many ? '-many' : ''}${soft ? '-soft' : ''}`] = (kit) => pieceTree(kit, { piece, many, soft });
+    }
+  }
+}
+
 const STYLES = {
   clumped: (kit) => clumpedTree(kit),
   shapes: (kit) => shapedTree(kit),
   species: speciesTree,
   cards: cardTree,
   cardshapes: cardShapeTree,
+  ...PIECE_STYLES,
   quads: (kit) => {
     kit.mass = true;
     return cardShapeTree(kit);
