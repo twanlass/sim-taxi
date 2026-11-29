@@ -964,7 +964,8 @@ const grass = createGrass(makeRng(seed + 122), layout, props, {
   avoid: (x, z, reach) => lColumns.some((c) => Math.abs(x - c.x) < LTRAIN_DIMENSIONS.FOOTING_W / 2 + reach
     && Math.abs(z - c.z) < LTRAIN_DIMENSIONS.FOOTING_W / 2 + reach),
 }, graveyard ? { area: graveyard.grass, rng: makeRng(seed + 124) } : null);
-scene.add(grass.mesh);
+// Wet under a squall like the lawn it stands in (`wetFoliage` in game/rain.js).
+scene.add(rain.wetFoliage(grass.mesh));
 // Leaf cards round every tree crown — the parks', the medians' and the courtyard's — on the same
 // terms as the grass. See city/canopyfuzz.js.
 // Every tree in the city, whoever planted it (`plantedCrowns`, city/props.js) — so a new kind of

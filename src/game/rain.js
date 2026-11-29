@@ -159,6 +159,7 @@ const inert = {
   enabled: false,
   grade: null,
   wetGround: (mesh) => mesh,
+  wetFoliage: (mesh) => mesh,
   renderReflection: () => {},
   warmMirror: (draw) => draw(),
   renderLens: () => {},
@@ -454,6 +455,44 @@ ${WET_COMMON}`, 'ground fragment');
 ${WET_ALBEDO}`, 'ground fragment');
       shader.fragmentShader = inject(shader.fragmentShader, '#include <opaque_fragment>', `${WET_REFLECT}
 #include <opaque_fragment>`, 'ground fragment');
+    };
+    material.needsUpdate = true;
+    return mesh;
+  }
+
+  /**
+   * The parks' grass tufts, wet. `wetGround` cannot do them: everything it does is keyed off a
+   * surface facing up (`rainUp`) and lying low (`rainRoad`), and a tuft is a card standing on end
+   * whose `grass` test already halves what little wetting it would get. So under a squall the
+   * tufts stayed their dry, pale yellow-green while the lawn and the road went dark round them,
+   * and they read as lit from somewhere the cell was not — reported off a phone as "grass looks
+   * too light in squall", the same on both renderers.
+   *
+   * Only the albedo half: a tuft takes no reflection and no glint (a blade is not a mirror), and
+   * it is wet the moment rain falls on it rather than once the ground has soaked up (`cellRain`
+   * as well as the trail), so the cell's own footprint darkens it as it goes over.
+   */
+  const foliageNodes = wetNodes?.foliage;
+  function wetFoliage(mesh) {
+    const material = mesh.material;
+    if (gpu) {
+      foliageNodes(material);
+      return mesh;
+    }
+    const prevCompile = material.onBeforeCompile;
+    const prevKey = material.customProgramCacheKey();
+    material.customProgramCacheKey = () => `${prevKey}-wetleaf`;
+    material.onBeforeCompile = (shader, r) => {
+      prevCompile.call(material, shader, r);
+      Object.assign(shader.uniforms, groundUniforms);
+      shader.vertexShader = inject(shader.vertexShader, '#include <common>', `#include <common>
+varying vec3 vRainWorld;`, 'foliage vertex');
+      shader.vertexShader = inject(shader.vertexShader, '#include <project_vertex>', `#include <project_vertex>
+vRainWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`, 'foliage vertex');
+      shader.fragmentShader = inject(shader.fragmentShader, '#include <common>', `#include <common>
+${FOLIAGE_COMMON}`, 'foliage fragment');
+      shader.fragmentShader = inject(shader.fragmentShader, '#include <color_fragment>', `#include <color_fragment>
+${FOLIAGE_ALBEDO}`, 'foliage fragment');
     };
     material.needsUpdate = true;
     return mesh;
@@ -1015,6 +1054,7 @@ ${WET_ALBEDO}`, 'ground fragment');
     setWeather,
     weather,
     wetGround,
+    wetFoliage,
     renderReflection,
     /** Draw the mirror on every frame `draw` renders, dry or not (see `renderReflection`). */
     warmMirror: (draw) => {
@@ -1143,6 +1183,31 @@ float rainPuddle = smoothstep(0.62, 0.68, rainPuddleN) * rainRoad * rainUp * rai
 float rainWet = rainHere * mix(0.55, 1.0, rainUp) * mix(0.6, 1.0, rainRoad) * (1.0 - 0.5 * rainGrass);
 diffuseColor.rgb *= mix(1.0, 0.58, rainWet);
 diffuseColor.rgb *= mix(1.0, 0.7, rainPuddle);
+`;
+
+// The grass tufts' share of WET_ALBEDO (see `wetFoliage`). FOLIAGE_DARK is how far a soaked tuft
+// goes: darker than the lawn's own wetting (0.87 at full wet, the lawn's `grass` halving it),
+// because a tuft starts out lighter than the lawn it stands in — its tips are `grassTip` — and at
+// the lawn's figure it stayed the brightest thing under the cell. FOLIAGE_SAT is the wet colour's
+// saturation against its own luma: water on a leaf deepens the green as well as dimming it, and a
+// plain multiply leaves a dim tuft looking grey once the shade's blue tint is on it.
+const FOLIAGE_DARK = '0.62';
+const FOLIAGE_SAT = '1.2';
+const FOLIAGE_COMMON = /* glsl */ `
+uniform sampler2D tWetMap;
+uniform float uWetExtent;
+uniform float uRainWet;
+varying vec3 vRainWorld;
+`;
+const FOLIAGE_ALBEDO = /* glsl */ `
+{
+  float leafHere = uRainWet * texture2D(tWetMap, (vRainWorld.xz + 0.5 * uWetExtent) / uWetExtent).r;
+  float leafNow = uCell.w > 0.5 ? cellRain(vRainWorld.xz, uCell, uCellEdge, uCellTime, uCellShape, uCellLight.w) : 0.0;
+  float leafWet = clamp(max(leafHere, leafNow), 0.0, 1.0);
+  float leafLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  diffuseColor.rgb = max(mix(vec3(leafLuma), diffuseColor.rgb, mix(1.0, ${FOLIAGE_SAT}, leafWet)), 0.0);
+  diffuseColor.rgb *= mix(1.0, ${FOLIAGE_DARK}, leafWet);
+}
 `;
 
 // Before the colour is written: mix in the mirror. Sampled at 1 - u because the mirror pass was
