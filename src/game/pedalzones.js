@@ -27,7 +27,7 @@ export const PEDAL_SLOP = 16;
  * same order, and a `null` rect (a pedal not on screen) gets a `null` zone. Two neighbours side by
  * side — apart in x, sharing some height — are clipped to the middle of their gap less half the
  * deadband, never inside their own rectangle, so their zones can never overlap; and the same in y for
- * two stacked one over the other (the gas pedal's Loco button sits over the gas). Two pedals apart on
+ * two stacked one over the other. Two pedals apart on
  * both axes are corner to corner and left alone.
  */
 export function pedalZones(rects, reach, deadband) {

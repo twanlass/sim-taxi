@@ -1426,17 +1426,16 @@ position, a heading and a speed, off the lanes altogether. Tyler asked for "the 
 that just uses real physics... fully responsive to the joystick" after the queued-turn steering
 below still made last-minute turns hard.
 
-- **Speed: gas, brake, and Loco on its own button.** No cruise: a green gas pedal (`#gas`, G) sits
-  bottom right where the thumb rests, the brake hangs off its left, and Loco — the orange A with its
-  fuel arc — sits over the gas at four fifths of its size, one roll of the thumb up. With neither
-  pedal down the car rolls to a stop (`roll`, 3 u/s²). The gas pulls away at `gasAccel` (16.5 u/s²)
-  to `gasTop` (16 u/s); Loco is the game's Loco again — the tank, the flame, the wheelie, the kick,
+- **Speed: gas, brake, and Loco on its own button.** No cruise: three buttons in one row along the
+  bottom right, left to right the brake (B), a green gas pedal (`#gas`, G) and Loco (the orange A,
+  with its fuel arc, in its old place), so one thumb sweeps across them (Tyler, 2026-11-29: "put all
+  three buttons in a row so you can thumb swipe left to right easily"). With neither pedal down the
+  car rolls to a stop (`roll`, 3 u/s²). The gas pulls away at `gasAccel` (16.5 u/s²) to `gasTop`
+  (16 u/s); Loco is the game's Loco again — held, the tank, the flame, the wheelie, the kick,
   `taxi.boost` for the rules — and takes the car on to `loco` (24.2) at `locoAccel` (24). Letting go
   of Loco with the gas down settles back to `gasTop` at the roll rate, and a thumb left on Loco after
-  the burn ends counts as the gas. Last pedal pressed wins between the gas and the brake, as between
-  Loco and the brake, and the slide works across all three (`pedalZones` clips stacked pedals the
-  way it clips side-by-side ones). F is the gas on a keyboard, R2/R1 on a pad. Tyler, 2026-11-29:
-  "first try a separate button for loco ... and see how that feels" — a tap-to-use Loco may follow.
+  the burn ends counts as the gas. Last pedal pressed wins, and the slide works across all three
+  (`pedalZones`). F is the gas on a keyboard, R2/R1 on a pad.
   The tank is still bottomless in Joystick mode unless `?fuel=limited`. `?pedals=classic` or the Drive
   panel's Pedals switch (`gasPedal`) puts back the model below.
 - **Traffic knows it is there** (`freeInLane` in sim/traffic.js). While the taxi is plainly in a

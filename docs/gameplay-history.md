@@ -1496,3 +1496,12 @@ Joystick mode had no boost at all, and everything that hangs off one (the cop ch
 Air, the overtake) had nothing to start from. Tyler asked the same afternoon for Loco on a separate
 button "and see how that feels", which is the green gas pedal with Loco over it; `setGasOnly` went
 with it.
+
+## Joystick mode's tap Loco and stacked Loco button (2026-11-29, same day)
+
+Two tries at Loco on its own button before the row of three. First Loco sat over the gas pedal at
+four fifths of its size, like a pad's face buttons, one roll of the thumb up. Then Loco became a
+tap: the tank cut into three charges, a tap spending one on a 2.5s boost that ran its time whatever
+the thumb did, refilled by drop-offs, packages, gas stations and long drifts. Tyler agreed with the
+worry that a fixed burst loses the feathering a hold gives ("agree. let's go back to the way loco
+was"), and asked for brake, gas and Loco in one row instead.

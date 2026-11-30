@@ -23413,8 +23413,8 @@ let chopperOrder; // likewise
   check('pedal zones: sliding off the row lets go past reach + slop',
     offTop === -1 && nearTop === GAS, `off ${offTop}, just inside ${nearTop}`);
 }
-// ...and the gas pedal's three (index.html, `body.gas-pedal`): the gas bottom right, the brake off its
-// left, Loco at 80px over the gas with a 52px gap (`--loco-gap`). The two stacked ones are kept a
+// ...and three with one stacked over another (a layout Joystick mode tried: the gas bottom right, the
+// brake off its left, Loco at 80px over the gas with a 52px gap). The two stacked ones are kept a
 // deadband apart across their gap as the side-by-side ones are; a pedal not on screen (`null`) has no
 // zone and takes nothing.
 {
@@ -23426,13 +23426,22 @@ let chopperOrder; // likewise
   const [zl, zb, zg] = pedalZones([loco, brake, gas], REACH, DEADBAND);
   // The 52px gap is wider than two reaches, so here the two zones stop short of each other (the band
   // between keeps whichever pedal the thumb had, on its slop) rather than being clipped.
-  check('pedal zones, gas pedal: Loco and the gas never overlap, a deadband or more apart',
+  check('pedal zones, stacked: Loco and the gas never overlap, a deadband or more apart',
     zg.top - zl.bottom >= DEADBAND - 1e-9 && zl.bottom >= loco.bottom && zg.top <= gas.top,
     `Loco zone ends ${zl.bottom}, gas zone starts ${zg.top}`);
-  check('pedal zones, gas pedal: the brake still meets the gas across',
+  check('pedal zones, stacked: the brake still meets the gas across',
     Math.abs((zg.left - zb.right) - DEADBAND) < 1e-9, `brake ends ${zb.right}, gas starts ${zg.left}`);
-  check('pedal zones, gas pedal: rolling the thumb up from the gas takes Loco, and back down the gas',
+  check('pedal zones, stacked: rolling the thumb up from the gas takes Loco, and back down the gas',
     pedalAfterMove([zl, zb, zg], 2, 316, 640) === 0 && pedalAfterMove([zl, zb, zg], 0, 316, 705) === 2);
+  // Joystick mode's row (index.html, `body.gas-pedal`): brake, gas, Loco left to right, 22px apart.
+  const rowLoco = { left: 720, right: 820, top: 700, bottom: 800 };
+  const rowGas = { left: 610, right: 698, top: 706, bottom: 794 };
+  const rowBrake = { left: 522, right: 588, top: 717, bottom: 783 };
+  const [rl, rg, rb] = pedalZones([rowLoco, rowGas, rowBrake], REACH, DEADBAND);
+  check('pedal zones, row of three: each neighbour pair meets a deadband apart, none overlapping',
+    Math.abs((rl.left - rg.right) - DEADBAND) < 1e-9 && Math.abs((rg.left - rb.right) - DEADBAND) < 1e-9
+    && pedalAfterMove([rl, rg, rb], 2, 654, 750) === 1 && pedalAfterMove([rl, rg, rb], 1, 770, 750) === 0,
+    `brake ${rb.right} | ${rg.left} gas ${rg.right} | ${rl.left} Loco`);
   const hidden = pedalZones([gas, brake, null], REACH, DEADBAND);
   check('pedal zones: a pedal not on screen has no zone', hidden[2] === null
     && pedalAfterMove(hidden, 2, 0, 0) === -1 && pedalAfterMove(hidden, -1, 316, 750) === 0);
