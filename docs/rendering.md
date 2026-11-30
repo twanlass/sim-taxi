@@ -2183,37 +2183,43 @@ It costs less than the squall it replaces, which brings a second full render of 
 mirror: the cover is a few ALU and one texture fetch per lit fragment, the flakes are one draw, and
 the map is ~0.3 ms of JS a few times a second to fill in (not yet timed on a phone).
 
-### An Arcade run's weather — sunny, squall or snow, rolled each run, `game/weather.js`
+### An Arcade run's weather — a chain of rolled spells, `game/weather.js`
 
-Each Arcade run rolls its weather at the start, an even third each (Tyler, 2026-11-29: "choose from
-the start of the arcade play if it will be sunny, rainy / squall, or snow, then animate from there").
-Play again rolls again. One clock, started with the squall's on the frame the pedals arrive (and on
-Play again, once the taxi is out of the garage), and only in Arcade: Story keeps its squall and its
-Snow Day. Everything is a function of the clock, so `?weatherat=` lands any moment.
+An Arcade run's weather is a chain of spells (Tyler, 2026-11-29: "roll dice to choose which weather
+you start with, roll dice to choose if there will be a change in weather ... transition if so and so
+on"). The first spell is sun, the squall or snow, a third each; each lasts 70–130 s, then the next is
+rolled off `NEXT[kind]`, the same kind again included. A sun spell mostly stays or clouds over, a
+squall mostly breaks to sun and a third of the time turns to snow, a snow mostly clears (untuned).
+One clock, started with the squall's on the frame the pedals arrive (and on Play again, once the taxi
+is out of the garage), and only in Arcade: Story keeps its squall and its Snow Day.
 
-- **Sunny**: the squall is closed (`squall.close`) all run. Nothing comes.
-- **Squall**: the squall as on every Story day, crossing after crossing.
-- **Snow**: the squall closed, and from `SNOW_AT` (20 s, the squall's own first arrival) the snow
-  travels like the squall (Tyler: "start snowing in a certain area and accumulating and then moving
-  its way across the map"). It starts at a point 0.7 of the way out toward one corner (run seed) and
-  spreads from it at `SPREAD` 1.6 u/s, ~90 s to cross the city. Behind the edge the cover builds at
-  `RATE` 0.012 a second to 1.1, so the street nearest the start is deepest and the edge is a band of
-  first patches moving outward. One line serves the shader and the CPU: depth =
-  `min(1.1, uSnow.x − uSnowFront.z · distance)` with `uSnow.x` the depth at the start and
-  `uSnowFront.z` = `RATE / SPREAD` (`coverAt`). The flakes fall only within ~10 units ahead of the
-  edge and behind it (the same depth, in their vertex shader). The grip and the taxi's slide come off
-  the cover under the taxi, as the squall's come off the wet under it. The storm's sky
-  (`snow.grade(look, mix)`), haze, city lights and headlights come in city-wide over `SNOW_IN` (45 s);
-  the tracks start with the snow, the plow once the sky is half in, and the route band and the ground
-  lamps take their snow looks (`setLampSnow`) as it arrives.
+- **Sun**: the squall is closed (`squall.close`). A cell already crossing finishes.
+- **Squall**: the squall opened again with its clock restarted (`state.opened` counts the openings
+  and `turnWeather` restarts the squall on each), so the first cell sets off from outside a corner
+  20 s later rather than appearing mid-map.
+- **Snow**: the squall closed, and the snow travels like the squall (Tyler: "start snowing in a
+  certain area and accumulating and then moving its way across the map"). It starts at a point 0.7
+  of the way out toward one corner and spreads from it at `SPREAD` 1.6 u/s, ~90 s to cross the city:
+  the depth at the start builds at `RATE` 0.012 a second, and the cover at distance d is that less
+  `RATE / SPREAD · d`, capped at 1.1. One line serves the shader and the CPU: depth =
+  `min(1.1, uSnow.x − uSnowFront.z · distance)` (`coverAt`). When the snow moves on, the depth drains
+  at `MELT` (twice `RATE`), which pulls the same edge back in toward the start; a snow spell that
+  comes while some is still lying builds on it from the same start, and only bare ground picks a new
+  corner. The flakes fall only within ~10 units ahead of the edge and behind it, and stop over 12 s
+  when the snow moves on. The grip and the taxi's slide come off the cover under the taxi, as the
+  squall's come off the wet under it. The storm's sky (`snow.grade(look, mix)`), haze, city lights
+  and headlights come in city-wide over `SNOW_IN` (30 s); the tracks press wherever snow is lying,
+  the plow comes once the sky is half in, and the route band and the ground lamps take their snow
+  looks (`setLampSnow`) as it arrives.
 
-The Snow Day's dressing — the roof lights, the fir, the frozen rink, Santa — is not part of it and
-stays Story's (Tyler: "we could save that for story mode"). Nothing recompiles: the cover is in every
-prop shader already, idle at 0 (`snowCompiledIn`), and the flakes stay drawn at density 0 so their
-program is linked at boot. The odds are untuned. `?weather=sun|squall|snow` pins the roll and
-`?weather=classic` keeps the squall every run; the Settings page's hidden **Fast weather** row (or
-`?weatherfast`) runs the clock at 4× (`FAST`). What it replaced — every run turning squall into snow
-at four minutes — is in [history](rendering-history.md#every-arcade-run-turning-squall-into-snow-2026-11-29-one-day).
+The depth is integrated, since it has to melt, so `?weatherat=` steps the clock forward to the
+moment rather than landing on it. The Snow Day's dressing — the roof lights, the fir, the frozen
+rink, Santa — is not part of it and stays Story's (Tyler: "we could save that for story mode").
+Nothing recompiles: the cover is in every prop shader already, idle at 0 (`snowCompiledIn`), and the
+flakes stay drawn at density 0 so their program is linked at boot. `?weather=sun|squall|snow` pins
+the first spell and leaves the rolls after it alone; `?weather=classic` keeps the squall every run;
+the Settings page's hidden **Fast weather** row (or `?weatherfast`) runs the clock at 4× (`FAST`).
+What came before is in [history](rendering-history.md#every-arcade-run-turning-squall-into-snow-2026-11-29-one-day).
 
 ### Autumn, and the leaves a squall strips — `autumnBase` in `city/props.js`, `game/leaves.js`
 

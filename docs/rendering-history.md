@@ -971,6 +971,11 @@ asked for "something a little more dynamic / random": each run now rolls sunny, 
 the start, and a snow run's snow arrives when the squall would have (20 s). Fast weather went from
 "the squall lasts 30 s" to the whole clock at 4×.
 
+That lasted an hour: one weather fixed for the whole run was still static. Tyler wanted the dice to
+keep rolling — "start sunny... will there be a squall or snow storm or sun break?" — so the roll
+became the first of a chain of spells, and the snow learned to melt back so a sun break could follow
+it.
+
 ## The freeze between the squall and the snow (2026-11-29, one day)
 
 The weather turning over an Arcade run first had three stages: the squall to 3:00, a freeze to 5:00,

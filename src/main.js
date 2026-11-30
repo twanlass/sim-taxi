@@ -550,11 +550,11 @@ const squall = squallFlag ? createSquall({
 // reload (`snowMismatch`).
 const snowFlag = getSnow();
 const snowDay = Boolean(snowFlag);
-// An Arcade run's weather (game/weather.js): sunny, the squall, or snow spreading from a corner,
-// rolled each run, on a clock that starts with the pedals (and again on Play again, once out of the
-// garage). A held snow, at nothing until the clock brings it in, and no holiday dressing. Not under a
-// pinned squall (a still); `?weather=classic` keeps the squall every run, `?weather=sun|squall|snow`
-// pins the roll. `?weatherfast` or the hidden Fast weather row runs the clock at `FAST`.
+// An Arcade run's weather (game/weather.js): a chain of spells — sun, the squall, or snow spreading
+// from a corner — each rolled as the last runs out, on a clock that starts with the pedals (and again
+// on Play again, once out of the garage). A held snow, at nothing until the clock brings it in, and no
+// holiday dressing. Not under a pinned squall (a still); `?weather=classic` keeps the squall every
+// run, `?weather=sun|squall|snow` pins the first spell. `?weatherfast` or the hidden Fast weather row runs the clock at `FAST`.
 const weatherParam = new URLSearchParams(location.search).get('weather');
 const weatherFastParam = new URLSearchParams(location.search).has('weatherfast');
 // Run seed: the roll and the corner the snow sets off from are the situation.
@@ -824,20 +824,28 @@ function applySquall(dt) {
 }
 
 /**
- * An Arcade run's weather (game/weather.js), on top of the squall: the squall closed on a sunny or
- * snowy run, and on a snowy one the snow spreading out from one corner — its cover (`uSnowFront`, so the
- * shader lays it deepest where it started), flakes around its edge, tracks, sky and lights. Answers
+ * An Arcade run's weather (game/weather.js), a chain of rolled spells on top of the squall: the
+ * squall closed through sun and snow, and its clock restarted each time a squall spell begins (so the
+ * cell comes in from outside a corner); the snow spreading out from one corner and melting back — its
+ * cover (`uSnowFront`, so the shader lays it deepest where it started), flakes around its edge,
+ * tracks, sky and lights. Answers
  * what the squall's half folds in: the grip under the taxi, the headlights' level and how far the
  * snow's sky is in.
  */
 const turnOut = { grip: 1, lights: 0, snow: 0 };
+let squallOpened = 0;
 function turnWeather(dt) {
   const w = weatherTurn.update(dt);
+  if (w.running && w.opened !== squallOpened) {
+    squallOpened = w.opened;
+    squall.restart();
+    squall.begin();
+  }
   squall.close(w.closed);
   snow.state.level = w.depth;
   snow.state.fallScale = w.snow;
   SNOW_UNIFORMS.uSnowFront.value.set(w.front.x, w.front.z, SNOW_RATE / SNOW_SPREAD, SNOW_COVER_MAX);
-  if (w.stage === 'snow') snowTracks?.();
+  if (w.depth > 0) snowTracks?.();
   snow.update(dt, snowCamera, THREE.MathUtils.clamp(0.35 + 0.5 * hemi.intensity + 0.1 * sun.intensity, 0.35, 1));
   // The grip and the slide off the cover under the taxi, as the squall's are off the wet under it.
   const t = taxiNow?.();
@@ -854,8 +862,8 @@ function turnWeather(dt) {
 // The route band's snow look (set once the band exists, below), switched as the snow comes and goes.
 let snowBand = null;
 /**
- * Start the weather's clock with the squall's, in Arcade only: a Story day is two and a half
- * minutes, short of the snow, and has its own weather to keep. `?weatherat=` jumps it there.
+ * Start the weather's clock with the squall's, in Arcade only: Story has its own weather to keep.
+ * `?weatherat=` steps it forward to that many seconds.
  */
 function beginWeatherTurn() {
   if (!weatherTurn || runMode !== 'arcade' || weatherTurn.state.running) return;
@@ -7736,6 +7744,7 @@ function resetRun({ toTitle = false } = {}) {
   if (weatherTurn) {
     weatherTurn.reset();
     squall.restart();
+    squallOpened = 0;
     snow.reset();
     setSlip(0);
     setLampSnow(0);
