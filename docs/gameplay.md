@@ -80,6 +80,29 @@ game/loadbar.js, keyed by scene-child name), with `SPARE_LINES` for a slice with
 Each step is announced and *then* given two frames before its slice blocks; announced on the frame
 before, it was painted only after the slice it described had finished.
 
+**Each line pops the thing it names out of the bar, like popcorn** (game/popcorn.js; Tyler,
+2026-11-30). A toasted kernel sits jiggling on the bar's leading edge, riding it as it fills; when a
+line goes up it bursts in a few cream flecks and the model the line is about flies out — "Fuelling
+the taxi…" throws the taxi — up over the word on a real ballistic arc, tumbling, and falls out of
+the bottom of the screen, while a new kernel swells up on the tip. Each line also queues two more
+pops 1.5 s apart behind its own, called off by the next line if they have not gone, so a slice that
+blocks for seconds on a cold launch still throws something every second and a half; a warm launch's
+steps come faster and only the line's own pop shows. The models are **pictures, not meshes**: the
+load is the main thread's busiest stretch and a cold launch spends most of it compiling GPU
+pipelines, so drawing real models would queue more pipelines behind the ones being waited on and
+need script on every frame of a stretch where none can run. Instead `tools/popcorn.mjs` draws every
+model in `SPRITES` (game/popcornsprites.js) through the game's own builders onto one transparent
+sheet, `assets/loader/popcorn.webp` (~78 KB, fetched at low priority), and every motion is a Web
+Animation on `transform` or `opacity`, the same kind the bar's creep is, set off a frame before the
+slice blocks — a delayed pop is handed to the compositor in advance with its start time, so nothing
+has to run when it goes. The arc is `v·t + g·t²/2` sampled into keyframes at linear easing, on
+three nested elements for x, y and the spin. **Re-run `node tools/popcorn.mjs` after changing a
+model on the sheet**, or the loading screen keeps throwing the old one. `?popcorn=classic` is the bar
+alone, and `prefers-reduced-motion` turns it off. Headless Chromium cannot show the mid-slice pops: in a
+recording the bar, the caption's breathe and the pops all freeze together for a slice's length,
+which reads as SwiftShader's compile holding up the compositor itself, so the check for them is a
+real device.
+
 **It is built before the game is imported on purpose.** `propMaterial()` bakes the AO and
 cloud-shadow switches into the shader at creation, and `main.js` throws them as it boots: a taxi made
 afterwards would sample the city's SSAO buffer at whatever pixel it stood on. Built and compiled
