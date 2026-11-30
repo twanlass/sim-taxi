@@ -1302,7 +1302,14 @@ const onGrass = (city, i, j) => {
   const plots = parkPlots(layout).map((p) => p.bounds);
   const parkCrowns = propsBuild.crowns.filter((c) =>
     plots.some(({ x0, z0, x1, z1 }) => c.tx >= x0 && c.tx <= x1 && c.tz >= z0 && c.tz <= z1));
-  const target = parkCrowns[0];
+  // Centre the cell on the park's thickest stand of turned trees, not on whichever crown was built
+  // first. `parkCrowns[0]` sat in a good stand for as long as it happened to: the rink pond (#817)
+  // moved the park trees and the wider sidewalks (#864) moved the parks, and between them the first
+  // crown landed beside a sparse, mostly green clump that shed 14 leaves against the 20 asked for —
+  // a fact about the layout, not about the leaves. Green crowns shed a quarter as many (GREEN_SHED).
+  const sheds = (c) => (c.color.g > c.color.r * 1.15 ? 0.25 : 1);
+  const stand = (t) => parkCrowns.reduce((s, c) => s + (Math.hypot(c.x - t.x, c.z - t.z) < 30 ? sheds(c) : 0), 0);
+  const target = parkCrowns.reduce((best, c) => (stand(c) > stand(best) ? c : best), parkCrowns[0]);
   const cell = { x: target.x, z: target.z, r: 30, on: true, dirX: 1, dirZ: 0 };
   // A mask that is half-in everywhere, which is where the shedding peaks.
   const fake = { cell, rainAt: () => 0.5 };

@@ -34,7 +34,11 @@ check('the ground reads this storm\'s track map', SNOW_UNIFORMS.tSnowTracks.valu
 const car = { x: -20, z: 10, yaw: 0, isTruck: false };
 for (; car.x <= 20; car.x += 0.4) snow.stamp([car]);
 const tread = Math.min(snow.trackAt(0, 10.7), snow.trackAt(0, 9.3), snow.trackAt(7.3, 10.7));
-check('a driven street has a tread under each wheel', tread > 0.9, `min ${tread.toFixed(2)}`);
+// Read at the nearest texel, and a wheel line falls anywhere between two, so the floor here is the
+// tread's half-width in texels (its soft edge is one texel): 0.25 / TEXEL. That was 0.92 while the
+// map spanned 139 units and is 0.86 at 148, after the wider sidewalks (#864) grew the island — the
+// old `> 0.9` measured the texel size, not the tread. 0.8 still fails a missing or offset track.
+check('a driven street has a tread under each wheel', tread > 0.8, `min ${tread.toFixed(2)}`);
 check('and none between the wheels', snow.trackAt(0, 10) < 0.05, `${snow.trackAt(0, 10).toFixed(2)}`);
 check('and none a metre outside them', snow.trackAt(0, 11.8) < 0.05 && snow.trackAt(0, 8.2) < 0.05);
 check('the tread is no wider than a tyre', snow.trackAt(0, 11.15) < 0.5, `${snow.trackAt(0, 11.15).toFixed(2)} at 0.45 out`);
