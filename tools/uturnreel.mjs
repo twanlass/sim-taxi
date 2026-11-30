@@ -27,8 +27,8 @@ import { createTraffic, placeCar, SPEED } from '../src/sim/traffic.js';
 import { createBoost } from '../src/game/boost.js';
 import { createBootleg } from '../src/game/bootleg.js';
 import { createTyreTrail } from '../src/game/skidmarks.js';
-import { DIR, PITCH, HALF_ROAD, STREETS_KEY } from '../src/city/grid.js';
-import { labNetwork, labNodeX, LAB_BLOCKS } from '../src/lab/labroad.js';
+import { DIR, HALF_ROAD, STREETS_KEY } from '../src/city/grid.js';
+import { labNetwork, labNodeX, LAB_BLOCKS, LAB_PITCH } from '../src/lab/labroad.js';
 import { BOOST_ON, BOOST_OFF, TAP_1, TAP_2, TAP_LEN, CLIP_LOOP } from '../src/game/uturnclip.js';
 
 // One recording per street width (`?streets=`, city/grid.js): the corner, the lane change and the
@@ -57,7 +57,7 @@ function film(start) {
   // `placeAtX` in the lab: onto the block's lane, clamped off the junction ahead. Not off the one
   // behind: a start back in that box is placed on the lane before it (`placeCar` walks back up the
   // chain), which is what lets every width find a take — see the search below.
-  const block = Math.floor(start / PITCH);
+  const block = Math.floor(start / LAB_PITCH);
   const from = labNodeX(block) + HALF_ROAD;
   const at = Math.min(labNodeX(block + 1) - HALF_ROAD, labNodeX(0) + start);
   const lane = cityNetwork().laneByGrid(DIR.PX, block + 1);
@@ -141,8 +141,8 @@ for (let start = 30; start < 70; start += 0.25) {
   if (late > 1) continue;
   const landed = take.frames[Math.min(take.frames.length - 1, take.spunAt + Math.round(0.45 / STEP))];
   const worldX = landed[0] + labNodeX(0) + start;
-  const intoBlock = ((worldX - labNodeX(0)) % PITCH + PITCH) % PITCH;
-  const off = Math.abs(intoBlock - PITCH / 2);
+  const intoBlock = ((worldX - labNodeX(0)) % LAB_PITCH + LAB_PITCH) % LAB_PITCH;
+  const off = Math.abs(intoBlock - LAB_PITCH / 2);
   if (!best || off < best.off) best = { start, off, take };
 }
 if (!best) { console.error('uturnreel: no take spun on the tap'); process.exit(1); }

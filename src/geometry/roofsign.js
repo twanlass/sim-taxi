@@ -1,5 +1,6 @@
 // The taxi's roof sign: a topper that pops up out of the roof with a forward flip when it lights,
-// bobs and pulses on its mount while it is lit, and fades away when it goes out.
+// bobs and pulses on its mount while it is lit, and goes out the same way: up off the roof, one
+// forward flip, shrinking and fading away as it comes back down.
 //
 // **What it says.** Lit while the taxi is free, the way a real cab's roof light works (the sign is
 // the cab advertising itself to the street), and *gone* while a rider is aboard. There is no off
@@ -90,10 +91,16 @@ const POP_RISE = 1.1;
 /** What the landing hands the spring: a squash that rings out over ~0.4s. */
 const LAND_SQUASH = 0.4;
 
-// --- Going out: a puff — it swells a touch, lifts and fades -----------------------------------------
-const FADE_OUT = 0.32;
-const FADE_SWELL = 0.18;
-const FADE_RISE = 0.25;
+// --- Going out: the pop-in again — up off the roof tall and thin, one forward flip, and it shrinks
+// and fades over the way down instead of landing. It went out as a 0.32s puff (swell, lift, fade)
+// until 2026-11-29, which at ~8px read as the sign just vanishing on pickup (Tyler). The flip turns
+// the same way as the pop-in's rather than playing it backwards: a backward flip reads as rewound.
+// Same length as the pop-in, so a re-light mid-exit can carry on along the same arc (`begin`).
+const POP_OUT = POP_IN;
+/** Shrinks over the last this much of the exit — the mirror of the pop-in's grow over its first. */
+const OUT_SHRINK = 1 / 3;
+/** Fades over the last this much, so it is gone a touch before it would reach the roof. */
+const OUT_FADE = 0.45;
 
 const easeOut = (u) => 1 - (1 - u) * (1 - u);
 
@@ -154,6 +161,11 @@ export function createRoofSign({ x, y }) {
     want: SIGN_LIT_WHEN_FREE,  // lit or not, once any transition lands
     phase: null,               // 'in' | 'out' | null
     phaseT: 0,
+    // Where the phase took over from a transition in flight (a re-light mid-exit, or a pickup
+    // mid-pop): the u it picked up at, and the size and opacity it was showing, which it eases
+    // out of rather than snapping to the fresh phase's own. 0/0/0 for a pop from the roof.
+    fromU: 0, fromGrow: 0, fromOpacity: 0,
+    grow: 1, opacity: 1,       // as last drawn
     t: 0,
     squash: 0, squashV: 0,     // the spring, as Y scale − 1
     lean: 0,
@@ -166,9 +178,19 @@ export function createRoofSign({ x, y }) {
   setShown(state.want);
 
   function begin(phase) {
+    // Mid-flight, carry on along the same arc and flip from where it is, so a quick re-light during
+    // the exit (or a pickup during the pop) turns round in the air instead of snapping back to the
+    // roof. The two phases are the same length and share the arc and the flip, so only the size and
+    // the opacity differ, and those ease out of what was showing.
+    const midFlight = state.phase !== null && pop.visible;
+    const u = midFlight ? Math.min(1, state.phaseT / (state.phase === 'in' ? POP_IN : POP_OUT)) : 0;
+    state.fromU = u;
+    state.fromGrow = midFlight ? state.grow : (phase === 'in' ? 0 : 1);
+    state.fromOpacity = midFlight ? state.opacity : (phase === 'in' ? 0 : 1);
     state.phase = phase;
-    state.phaseT = 0;
-    if (phase === 'in') { setShown(true); setOpacity(1); state.squash = state.squashV = 0; }
+    state.phaseT = u * (phase === 'in' ? POP_IN : POP_OUT);
+    state.squash = state.squashV = 0;
+    setShown(true);
   }
 
   function setOccupied(occupied, instant = false) {
@@ -193,10 +215,25 @@ export function createRoofSign({ x, y }) {
     let sxzMul = 1;
     let rise = 0;
     let flip = 0;
-    if (state.phase === 'in') {
-      const u = Math.min(1, state.phaseT / POP_IN);
-      // Full size by a third of the way up, so the flip is of the whole sign, not of a speck.
-      const grow = easeOut(Math.min(1, u * 3));
+    if (state.phase) {
+      const inPhase = state.phase === 'in';
+      const u = Math.min(1, state.phaseT / (inPhase ? POP_IN : POP_OUT));
+      // From the roof, `carry` is the pop-in's own grow: full size by a third of the way up, so the
+      // flip is of the whole sign, not of a speck. Picked up mid-flight, it eases from what was
+      // showing over the next third (or whatever is left of the arc).
+      const ramp = easeOut(Math.min(1, (u - state.fromU) / Math.max(1e-3, Math.min(1 / 3, 1 - state.fromU))));
+      let grow = state.fromGrow + (1 - state.fromGrow) * ramp;
+      let opacity = state.fromOpacity + (1 - state.fromOpacity) * ramp;
+      if (inPhase) {
+        // A pop from the roof was always opaque — its grow does the appearing.
+        if (state.fromU === 0 && state.fromGrow === 0) opacity = 1;
+      } else {
+        grow = Math.min(grow, easeOut(Math.min(1, (1 - u) / OUT_SHRINK)));
+        opacity = Math.min(opacity, Math.min(1, (1 - u) / OUT_FADE));
+      }
+      state.grow = grow;
+      state.opacity = opacity;
+      setOpacity(opacity);
       // Stretched along its travel at both ends of the arc, round at the top.
       const stretch = 1 + POP_STRETCH * Math.abs(1 - 2 * u);
       sy = grow * stretch;
@@ -205,15 +242,13 @@ export function createRoofSign({ x, y }) {
       // One forward flip — negative about local Z is nose over, the taxi's own bridge flip's sign —
       // eased so it hangs at the top of the arc.
       flip = -Math.PI * 2 * u * u * (3 - 2 * u);
-    } else if (state.phase === 'out') {
-      const u = Math.min(1, state.phaseT / FADE_OUT);
-      sxzMul = 1 + FADE_SWELL * easeOut(u);
-      sy *= 1 + FADE_SWELL * 0.5 * easeOut(u);
-      rise = FADE_RISE * easeOut(u);
-      setOpacity(1 - u * u);
+    } else {
+      state.grow = 1;
+      if (state.opacity !== 1) setOpacity(1);
+      state.opacity = 1;
     }
     sy = Math.max(0.001, sy);
-    const sxz = (state.phase === 'in' ? sxzMul : sxzMul / Math.sqrt(Math.max(0.5, sy)));
+    const sxz = (state.phase ? sxzMul : sxzMul / Math.sqrt(Math.max(0.5, sy)));
     pop.scale.set(Math.max(0.001, sxz), sy, Math.max(0.001, sxz));
     pop.position.y = HALF_H * sy + rise;
     pop.rotation.set(0, 0, flip + state.lean);
@@ -239,7 +274,7 @@ export function createRoofSign({ x, y }) {
         state.phase = null;
         state.squash = -LAND_SQUASH;
         state.squashV = 0;
-      } else if (state.phase === 'out' && state.phaseT >= FADE_OUT) {
+      } else if (state.phase === 'out' && state.phaseT >= POP_OUT) {
         state.phase = null;
         setShown(false);
         setOpacity(1);
