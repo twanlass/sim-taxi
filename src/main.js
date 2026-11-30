@@ -3596,7 +3596,7 @@ collisions.onBump(({ x, z, closing, nx, nz, speed, rearEnd, other, taxiStruck, d
   if (combo.damage()) {
     comboTag.lost = true;
     haptic('perfect-lost');
-  }
+  } else haptic('bump');
   controller.kickShake(BUMP_SHAKE + closing * BUMP_SHAKE_PER_UNIT);
   // The designer's bump — light hits against other cars, a recording of its own since Block 1 —
   // scaled by the same closing speed the shake is. 0.3 at a nudge, full at a T-bone at the Loco top.
@@ -6052,6 +6052,8 @@ boostButton?.addEventListener('touchstart', (event) => {
 // free driving. F on a keyboard, R2 or R1 on a pad (game/gamepad.js).
 const gasButton = document.getElementById('gas');
 let gasHeld = false;
+// Whether the tank was dry under the gas-and-Loco pill last frame, for the `dry` haptic.
+let tankDryWas = false;
 const gasPedalOn = () => Boolean(freeDrive?.tune.gasPedal);
 // Gas and Loco in one (the default): the pill is the gas, and while there is fuel in the tank the gas
 // *is* Loco — the burn, the flame, the top speed — and once it runs dry it is plain gas at `gasTop`.
@@ -6483,6 +6485,16 @@ let wasSliding = false;
 // whether the last frame was drifting (for the screech on the first).
 const FREE_SKID_SLIP = 2.5;
 let freeDriftWas = false;
+// A free drift buzzes for as long as it slides: the skid pattern (`drift`, ComboHaptics.swift) is
+// ~0.5s, and fired again on this period it reads as one long skid. Seconds.
+const FREE_DRIFT_BUZZ = 0.48;
+let freeDriftBuzz = 0;
+// A free-driven wall or building hit (`freeWallHit`, game/freedrive.js), u/s into the wall: from
+// `FREE_SCRAPE_V` a glancing `scrape`, from `FREE_BUMP_V` a `bump`. Under a scrape it is the lane
+// assist nudging off a kerb, which happens all the time and is not news. First guesses: cruise is
+// 8, the gas top 16.
+const FREE_SCRAPE_V = 2;
+const FREE_BUMP_V = 7;
 
 /** One pair of marks under the rear wheels, at the car's current pose. */
 function stampRearRubber(car) {
@@ -6571,8 +6583,15 @@ function layRubber(dt) {
   if (car.freeDrift && !freeDriftWas) {
     sfx?.play('skid');
     haptic('drift');
+    freeDriftBuzz = FREE_DRIFT_BUZZ;
+  } else if (car.freeDrift && (freeDriftBuzz -= dt) <= 0) {
+    haptic('drift');
+    freeDriftBuzz = FREE_DRIFT_BUZZ;
   }
   freeDriftWas = Boolean(car.freeDrift);
+  const wallHit = freeDrive?.active() ? car.freeWallHit ?? 0 : 0;
+  if (wallHit >= FREE_BUMP_V) haptic('bump');
+  else if (wallHit >= FREE_SCRAPE_V) haptic('scrape');
 
   // The screech, once per slide rather than per stamp: on the frame a corner or a lane swap starts
   // breaking traction. Not the launch or the brake, which each already have a sound of their own.
@@ -8288,6 +8307,11 @@ function tick() {
   // has to be able to; `?fuel=unlimited` keeps it full there too.
   if (steerOn && (combinedGas() ? fuelUnlimited : !fuelLimited)) boost.state.fuel = BOOST_DURATION;
   boost.setTrickle(!combinedGas());
+  // The tank running dry under a held pill drops the car from Loco to gas speed (`combinedGas`);
+  // the hand is told why.
+  const dryNow = combinedGas() && boost.state.mode === 'empty';
+  if (dryNow && !tankDryWas && boost.state.held) haptic('dry');
+  tankDryWas = dryNow;
   // A stall waits on a press of the pill (sim/collisions.js BUMP_STOP), so it cannot outlast a
   // pill that will not press: a tank run dry gets driven on, rather than parked for the five
   // seconds the floor takes to come back. And a cut scene owns a staged taxi outright.

@@ -525,6 +525,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let kickLeft = 0;
   let chainTier = 0;
   let chainLapse = 0;
+  // Whether the body was against a wall last frame, so a hit is reported once, on contact.
+  let wallWas = false;
   // What the last frame decided, for the debug overlay (game/drivedebug.js): the push, its heading
   // read exactly as drawn and with the tilt correction, the street it snapped to, the lane road
   // keeping pulled toward and by how much, and the heading it finally steered for. Headings are yaw.
@@ -842,6 +844,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const speed0 = Math.hypot(wx, wz);
     const steps = Math.max(1, Math.ceil((speed0 * dt) / (R * 0.5)));
     let touched = null;
+    // The hardest the body went *into* a wall this frame, u/s — the haptic's measure of a hit.
+    let impact = 0;
     for (let k = 0; k < steps; k++) {
       x += (wx * dt) / steps;
       z += (wz * dt) / steps;
@@ -855,7 +859,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
         z += n.z * (R - d);
         // Only what is going *into* the wall goes; what runs along it is kept whole.
         const into = wx * n.x + wz * n.z;
-        if (into < 0) { wx -= into * n.x; wz -= into * n.z; }
+        if (into < 0) { wx -= into * n.x; wz -= into * n.z; impact = Math.max(impact, -into); }
         touched = n;
       }
     }
@@ -897,6 +901,10 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // For the rubber and the screech (main.js `layRubber`): sliding sideways, and drifting.
     taxi.freeSlip = slip;
     taxi.freeDrift = drifting;
+    // A wall or a building hit, on the frame of contact only (main.js turns it into a haptic): how
+    // hard the body went in, u/s, or 0. Sliding on along the wall is not news.
+    taxi.freeWallHit = touched && !wallWas ? impact : 0;
+    wallWas = Boolean(touched);
     // The kick, for the flame (main.js `locoFlame`): burning double-barrelled while it holds.
     taxi.freeKick = kickLeft;
     taxi.driftTier = chainTier;
