@@ -94,6 +94,7 @@ import { BOX_REAR as SPILL_BOX_REAR } from '../src/geometry/truckdoors.js';
 import { deckHeightAt as spillDeckHeight, BRIDGES_INLAND } from '../src/city/river.js';
 import { createFire } from '../src/game/fire.js';
 import { clearCityOccluders } from '../src/game/sightline.js';
+import { createGraffiti, planGraffiti, MAX_PIECES as GRAFFITI_MAX } from '../src/city/graffiti.js';
 import { TRUCK_LEN, TRUCK_BOX_LEN, setBridgeStunt, setMegaFlip, MEGA_AIR_HEIGHT } from '../src/sim/traffic.js';
 import { archedBodyGeometries, archOutlines, archCeiling, WHEEL_W, ARCH_R } from '../src/geometry/wheels.js';
 import { CRATE, CRATE_REST_Y, CRATE_CHIP_REST_Y, DECK_TOP, DECK_REAR } from '../src/geometry/crate.js';
@@ -2097,6 +2098,88 @@ if (GAS_MODE !== 'classic') {
   check('asphalt patches: every triangle wound to face up', down === 0, `${down}/${tri / 3} face down`);
   geo.dispose();
   check('asphalt patches: disabled builds none', createAsphaltPatches(makeRng(1), { enabled: false }) === null);
+}
+
+// --- Graffiti (city/graffiti.js) ----------------------------------------------------------------
+//
+// A handful per city, on walls the camera can see, and each a hand-written quad: so the count, the
+// sightline, the facing and the winding all get asserted rather than eyeballed. The first build
+// painted every +X piece mirrored and wound away from the camera, and stripped its own UVs — all
+// three of which render as *nothing*, which is the one result a screenshot cannot tell from "this
+// city has no graffiti".
+{
+  const counts = [];
+  let hidden = 0, facing = 0, crowded = 0, repeats = 0, blindMiss = 0, unstable = 0;
+  let backwards = 0, mirrored = 0, noUv = 0, tris = 0;
+  const kinds = { wall: 0, river: 0, skate: 0 };
+  const ra = new THREE.Vector3(), rb = new THREE.Vector3(), rc = new THREE.Vector3();
+  for (let s = 0; s < 16; s++) {
+    const gLayout = createLayout(makeRng(s));
+    const gCity = createBuildings(makeRng(s + 22), gLayout);
+    const gProps = createProps(makeRng(s + 33), gLayout);
+    setCityOccluders(gCity.mesh, gProps.mesh);
+    const args = {
+      towers: gCity.towers,
+      edges: waterEdges(),
+      bridges: bridgeLines().map((i) => { const b = bridgeSpan(i); return { x0: b.cx - b.outer, x1: b.cx + b.outer }; }),
+      skatepark: gProps.skatepark,
+      clear: sightlineClear,
+    };
+    const sites = planGraffiti(args);
+    counts.push(sites.length);
+    if (JSON.stringify(planGraffiti(args).map((c) => [c.x, c.y, c.z, c.piece]))
+      !== JSON.stringify(sites.map((c) => [c.x, c.y, c.z, c.piece]))) unstable += 1;
+    const used = new Set();
+    for (const c of sites) {
+      kinds[c.kind] += 1;
+      if (used.has(c.piece)) repeats += 1;
+      used.add(c.piece);
+      if (c.nx * VIEW_DIR.x + c.nz * VIEW_DIR.z <= 0) facing += 1;
+      if (sites.some((o) => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 14 - 1e-6)) crowded += 1;
+      // The middle of every piece, stood off its wall the way `pieceSeen` stands it. The river's are
+      // measured from the far bank (the channel itself is not in the field), so only walls here.
+      if (c.kind !== 'river' && !sightlineClear(c.x + c.nx * 0.6, c.y, c.z + c.nz * 0.6)) hidden += 1;
+      if (c.kind === 'wall') {
+        const t = gCity.towers.find((o) => Math.abs((c.nx ? o.x1 : o.z1) - (c.nx ? c.x : c.z)) < 1e-6
+          && (c.nx ? c.z > o.z0 && c.z < o.z1 : c.x > o.x0 && c.x < o.x1));
+        const side = c.nx ? 0 : 1;
+        if (!t || t.streetSides.includes(side) || c.y + c.h / 2 > t.groundTop) blindMiss += 1;
+      }
+    }
+    const mesh = sites.length ? createGraffiti(sites) : null;
+    if (mesh) {
+      const pos = mesh.geometry.attributes.position;
+      const uv = mesh.geometry.attributes.uv;
+      if (!uv || uv.count !== pos.count) noUv += 1;
+      for (let t = 0; t < pos.count; t += 3) {
+        const site = sites[Math.floor(t / 6)];
+        ra.fromBufferAttribute(pos, t); rb.fromBufferAttribute(pos, t + 1); rc.fromBufferAttribute(pos, t + 2);
+        const n = rb.clone().sub(ra).cross(rc.clone().sub(ra));
+        tris += 1;
+        if (n.x * site.nx + n.z * site.nz <= 0) backwards += 1;
+        // Left to right on screen as the atlas reads left to right: the vertex with the larger u
+        // has to be further along RIGHT.
+        if (uv && t % 6 === 0) {
+          const du = uv.getX(t + 1) - uv.getX(t);
+          const dr = rb.clone().sub(ra).dot(RIGHT);
+          if (du * dr <= 0) mirrored += 1;
+        }
+      }
+      mesh.geometry.dispose();
+    }
+  }
+  setCityOccluders();
+  createLayout(makeRng(seed));
+  const mean = counts.reduce((a, b) => a + b, 0) / counts.length;
+  check('graffiti: a few pieces per city, never more than the cap',
+    counts.every((n) => n >= 1 && n <= GRAFFITI_MAX), `${counts.join(' ')} (mean ${mean.toFixed(1)}; ${kinds.wall} wall, ${kinds.river} river, ${kinds.skate} skatepark)`);
+  check('graffiti: the same city paints the same pieces in the same places', unstable === 0, `${unstable} cities moved`);
+  check('graffiti: every piece on a wall facing the camera, and in its sight', facing === 0 && hidden === 0,
+    `${facing} facing away, ${hidden} behind something`);
+  check('graffiti: spread out, and no piece twice in one city', crowded === 0 && repeats === 0, `${crowded} crowded, ${repeats} repeats`);
+  check('graffiti: building pieces sit on a blind side, under its bottom tier\'s roofline', blindMiss === 0, `${blindMiss} off a blind wall`);
+  check('graffiti: every quad wound to face out of its wall, UV\'d, and reading left to right on screen',
+    backwards === 0 && mirrored === 0 && noUv === 0 && tris > 0, `${tris} triangles, ${backwards} wound in, ${mirrored} mirrored, ${noUv} without UVs`);
 }
 
 // --- The paved plaza's junction (placeJunctionPaving, util/geo.js) ------------------------------

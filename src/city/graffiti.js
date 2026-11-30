@@ -1,0 +1,544 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bakeColor, hash01, propMaterial, stampEntry } from '../util/geo.js';
+import { PALETTE } from '../palette.js';
+import { GRID_I, lineX } from './grid.js';
+import { KERB_H } from './ground.js';
+import { ARCH_RISE, RAIL_H, WATER_Y } from './river.js';
+import { LIP_H, SKATE_TOP_Y } from './skatepark.js';
+import { VIEW_DIR } from '../game/camera.js';
+
+// A little graffiti: a handful of flat vector pieces sprayed on walls the camera can see, and
+// nowhere else. Tyler asked for it on 2026-11-30 — "really simple vector graffiti on a few of the
+// walls. Not a lot, just in a few places" — so the whole design is about restraint and placement.
+//
+// **Where.** Three kinds of wall, each the kind a real writer goes for:
+//   - a building's **blind party wall** where it stands up over a lower neighbour or onto open
+//     ground (#870 made the off-street sides of every bottom tier blind) — the rooftop spot;
+//   - the river's **south channel wall**, the one face of the channel the camera looks into, kept
+//     east of any bridge so the deck does not hide it — the under-the-bridge spot;
+//   - the back of the skatepark's **+u quarter pipe**, which always faces the camera (the park is a
+//     rotation, city/skatepark.js, so +u is +X or +Z).
+// Only faces turned towards the camera count (+X and +Z: the view looks down the +X+Z diagonal and
+// never turns), and every piece is sightline-tested at five points through the city's height field
+// (game/sightline.js) once the city is standing, so none is painted behind a tower or a tree.
+//
+// **How many.** At most `MAX_PIECES`, at least `SPACING` apart, so a city has a few to find rather
+// than a coat of it. Which candidates win is decided by hash of where they are, never by a draw:
+// the city seed builds the same walls, so the same walls get the same pieces, and adding this moved
+// no other stream.
+//
+// **How it draws.** One mesh, one draw call: every piece is a quad standing `PROUD` off its wall
+// (proud, not flush — two surfaces on one plane is a z-fight, CLAUDE.md), all sampling one canvas
+// atlas of vector art cut out at half alpha so nothing needs sorting. It receives the sun's shadow
+// and the wall's AO like the paint on a wall would, and casts neither: it is not in the shadow map
+// or the AO prepass, so the wall behind it does all the occluding.
+
+/** `?graffiti=classic` — bare walls, as before. */
+export const GRAFFITI_CLASSIC = typeof location !== 'undefined'
+  && new URLSearchParams(location.search).get('graffiti') === 'classic';
+
+/** The most pieces one city gets. Tyler: "not a lot". */
+export const MAX_PIECES = 6;
+/** ...and the fewest it is topped up to, if the walls allow. */
+const MIN_PIECES = 3;
+/** No two pieces nearer than this (world units, centre to centre): a block and a half. */
+const SPACING = 14;
+/** Off the wall, along its outward normal. */
+export const PROUD = 0.02;
+/** Test points stand this far out from the wall before marching: see `pieceSeen`. */
+const SIGHT_OUT = 0.6;
+/** Height per unit travelled along x (and along z) towards the camera. */
+const RISE = VIEW_DIR.y / VIEW_DIR.x;
+
+// --- The art -----------------------------------------------------------------------------------
+//
+// Drawn as vector shapes on a canvas — the billboards' approach (city/billboardart.js) — into an
+// atlas of 2:1 cells. A world unit is ~7.7px at play zoom, so a throw-up three units wide is ~23
+// screen pixels: it reads as a fat blob of colour in a dark outline, which is exactly what one
+// reads as from across a street. The letters are for a player who pinches in.
+
+const CELL_W = 256;
+const CELL_H = 128;
+const COLS = 4;
+const ROWS = 2;
+const ATLAS_W = CELL_W * COLS;
+const ATLAS_H = CELL_H * ROWS;
+const FONT = '"Space Grotesk", system-ui, sans-serif';
+
+const P = PALETTE;
+/**
+ * The pieces. `throw`: bubble letters, a fat outline, a drop shadow, and the lower half of the fill
+ * in a deeper shade (a split fill, which is the one bit of shading a throw-up has). `tag`: a quick
+ * condensed handstyle in one colour with a swoosh under it. Sizes are world units on the wall.
+ */
+export const PIECES = [
+  { kind: 'throw', word: 'SKRT', fill: P.graffitiPink, deep: P.graffitiPinkDeep, line: P.graffitiInk, shadow: P.graffitiPurpleDeep, w: 3.6, h: 1.8 },
+  { kind: 'throw', word: 'ZOOM', fill: P.graffitiTeal, deep: P.graffitiTealDeep, line: P.graffitiInk, shadow: P.graffitiInk, w: 3.6, h: 1.8 },
+  { kind: 'throw', word: 'BEEP', fill: P.graffitiOrange, deep: P.graffitiOrangeDeep, line: P.graffitiCream, shadow: P.graffitiInk, w: 3.4, h: 1.7 },
+  { kind: 'throw', word: 'HONK', fill: P.graffitiPurple, deep: P.graffitiPurpleDeep, line: P.graffitiYellow, shadow: P.graffitiInk, w: 3.6, h: 1.8 },
+  { kind: 'tag', word: 'NOVA', ink: P.graffitiInk, mark: 'crown', w: 2.4, h: 1.2 },
+  { kind: 'tag', word: 'OKIE', ink: P.graffitiBlue, mark: 'star', w: 2.4, h: 1.2 },
+  { kind: 'tag', word: 'ZAP', ink: P.graffitiPinkDeep, mark: 'arrow', w: 2.2, h: 1.1 },
+  { kind: 'tag', word: 'MOLE', ink: P.graffitiInk, mark: 'arrow', w: 2.4, h: 1.2 },
+];
+
+/** A fixed wobble per letter, so the same piece is drawn the same way every load. */
+const wobble = (k, i) => hash01(k * 7.3 + i * 1.91, i * 3.7 + k) * 2 - 1;
+
+/** The word laid out letter by letter, rotated and bounced: returns each glyph's place. */
+function layout(g, word, k, track, tilt, bounce) {
+  const glyphs = [];
+  let x = 0;
+  for (let i = 0; i < word.length; i++) {
+    const ch = word[i];
+    const w = g.measureText(ch).width;
+    glyphs.push({ ch, x: x + w / 2, y: wobble(k, i) * bounce, r: wobble(k + 11, i) * tilt });
+    x += w * track;
+  }
+  const span = x - g.measureText(word[word.length - 1]).width * (track - 1);
+  for (const gl of glyphs) gl.x -= span / 2;
+  return { glyphs, span };
+}
+
+function eachGlyph(g, glyphs, draw) {
+  for (const gl of glyphs) {
+    g.save();
+    g.translate(gl.x, gl.y);
+    g.rotate(gl.r);
+    draw(gl.ch);
+    g.restore();
+  }
+}
+
+function drawThrow(g, piece, k) {
+  const size = 84;
+  g.font = `700 ${size}px ${FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  const { glyphs, span } = layout(g, piece.word, k, 0.9, 0.14, 6);
+  // Fit the outline, not just the letters, into the cell.
+  const OUT = 26;
+  const fit = Math.min(1, (CELL_W - 16) / (span + OUT + 10), (CELL_H - 12) / (size * 0.78 + OUT + 10));
+  g.translate(CELL_W / 2 - 3, CELL_H / 2 - 3);
+  g.scale(fit, fit);
+
+  // The drop shadow: the whole outlined silhouette again, down and to the right.
+  g.save();
+  g.translate(8, 8);
+  g.fillStyle = piece.shadow;
+  g.strokeStyle = piece.shadow;
+  g.lineWidth = OUT;
+  eachGlyph(g, glyphs, (ch) => { g.strokeText(ch, 0, 0); g.fillText(ch, 0, 0); });
+  g.restore();
+  // The outline, under every letter at once so overlapping letters fuse into one bubbly mass.
+  g.strokeStyle = piece.line;
+  g.fillStyle = piece.line;
+  g.lineWidth = OUT;
+  eachGlyph(g, glyphs, (ch) => { g.strokeText(ch, 0, 0); g.fillText(ch, 0, 0); });
+  // The fill, fattened by a stroke of its own colour so the letters swell into bubbles.
+  const fillPass = (col) => {
+    g.strokeStyle = col;
+    g.fillStyle = col;
+    g.lineWidth = 5;
+    eachGlyph(g, glyphs, (ch) => { g.strokeText(ch, 0, 0); g.fillText(ch, 0, 0); });
+  };
+  fillPass(piece.fill);
+  // The split fill: the same letters in the deep shade, clipped to below a slanted line.
+  g.save();
+  g.beginPath();
+  g.moveTo(-400, size * 0.06);
+  g.lineTo(400, -size * 0.04);
+  g.lineTo(400, 400);
+  g.lineTo(-400, 400);
+  g.closePath();
+  g.clip();
+  fillPass(piece.deep);
+  g.restore();
+}
+
+function drawTag(g, piece, k) {
+  const size = 70;
+  g.font = `700 ${size}px ${FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  g.translate(CELL_W / 2, CELL_H / 2 - 4);
+  // A handstyle leans and is drawn tall and narrow.
+  g.transform(0.72, 0, -0.32, 1.12, 0, 0);
+  const { glyphs, span } = layout(g, piece.word, k + 40, 0.92, 0.12, 5);
+  const fit = Math.min(1, (CELL_W - 40) / 0.72 / (span + 20));
+  g.scale(fit, fit);
+  g.fillStyle = piece.ink;
+  g.strokeStyle = piece.ink;
+  g.lineWidth = 5;
+  eachGlyph(g, glyphs, (ch) => { g.strokeText(ch, 0, 0); g.fillText(ch, 0, 0); });
+}
+
+/** The swoosh under a tag, and its mark: a crown over it, a star after it, or an arrowhead. */
+function drawTagMarks(g, piece) {
+  g.strokeStyle = piece.ink;
+  g.fillStyle = piece.ink;
+  g.lineWidth = 8;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  const y = CELL_H - 26;
+  g.beginPath();
+  g.moveTo(30, y + 6);
+  g.quadraticCurveTo(CELL_W * 0.5, y - 14, CELL_W - 44, y - 2);
+  g.stroke();
+  if (piece.mark === 'arrow') {
+    g.beginPath();
+    g.moveTo(CELL_W - 62, y - 18);
+    g.lineTo(CELL_W - 36, y - 1);
+    g.lineTo(CELL_W - 64, y + 10);
+    g.stroke();
+  } else if (piece.mark === 'crown') {
+    g.beginPath();
+    const cx = CELL_W * 0.42;
+    g.moveTo(cx - 26, 22);
+    g.lineTo(cx - 24, 6);
+    g.lineTo(cx - 10, 16);
+    g.lineTo(cx, 2);
+    g.lineTo(cx + 10, 16);
+    g.lineTo(cx + 24, 6);
+    g.lineTo(cx + 26, 22);
+    g.closePath();
+    g.fill();
+  } else if (piece.mark === 'star') {
+    const cx = CELL_W - 30;
+    const cy = 34;
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? 8 : 19;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    }
+    g.closePath();
+    g.fill();
+  }
+}
+
+/** Paint every piece into its cell. */
+function paintAtlas(g) {
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, ATLAS_W, ATLAS_H);
+  PIECES.forEach((piece, k) => {
+    const cx = (k % COLS) * CELL_W;
+    const cy = Math.floor(k / COLS) * CELL_H;
+    g.save();
+    g.beginPath();
+    g.rect(cx, cy, CELL_W, CELL_H);
+    g.clip();
+    g.translate(cx, cy);
+    g.save();
+    if (piece.kind === 'throw') drawThrow(g, piece, k);
+    else drawTag(g, piece, k);
+    g.restore();
+    if (piece.kind === 'tag') drawTagMarks(g, piece);
+    g.restore();
+  });
+}
+
+/** The atlas, or null with no canvas (the headless tools): the pieces are then not drawn at all. */
+export function graffitiAtlas() {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = ATLAS_W;
+  canvas.height = ATLAS_H;
+  const g = canvas.getContext('2d');
+  if (!g) return null;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  const paint = () => {
+    paintAtlas(g);
+    texture.needsUpdate = true;
+  };
+  paint();
+  document.fonts?.load(`700 100px ${FONT}`).then(paint, () => {});
+  return texture;
+}
+
+// --- Where ------------------------------------------------------------------------------------
+
+/**
+ * Is a piece on this wall in sight? Five points — the corners and the middle — each stood
+ * `SIGHT_OUT` off the wall and marched through `clear(x, y, z)`. Stood off because the height field
+ * holds the wall itself: a ray that starts on the face runs along it in the other axis and finds
+ * its own building. 0.6 is past the first cell (half a unit) and short of anything real.
+ */
+function pieceSeen(site, clear, open) {
+  const { x, y, z, nx, nz, tx, tz, w, h } = site;
+  for (const [a, b] of [[0, 0], [-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) {
+    const px = x + nx * SIGHT_OUT + tx * a * w;
+    const pz = z + nz * SIGHT_OUT + tz * a * w;
+    if (!clear(px, y + b * h, pz) || !open(px, y + b * h, pz)) return false;
+  }
+  return true;
+}
+
+/**
+ * Along a wall, left to right as the camera sees it, for a wall facing `(nx, nz)`. The view's
+ * screen-right is +X−Z, so a +Z face reads left to right along +X and a +X face along −Z: that
+ * is `(nz, −nx)`. It is also what makes `(R − L) × up` point out of the wall, so the quad is wound
+ * to face the camera with no special case (`pieceQuad`).
+ */
+const tangentOf = (nx, nz) => [nz, -nx];
+
+/**
+ * A per-city salt for every hash below, so two cities whose river sits in the same row do not paint
+ * the same two pieces in the same two places. Taken from the skyline, which the city seed fixes.
+ */
+let salt = 0;
+
+/** No piece is shrunk past this to fit a wall: a smaller one is not worth painting. */
+const MIN_SCALE = 0.7;
+
+/**
+ * The piece for a wall, by hash of where the wall is, sized to `room` (kept to its aspect, never
+ * grown, never shrunk past `MIN_SCALE`). Null if nothing fits.
+ */
+function pieceFor(x, z, room) {
+  const order = PIECES.map((p, k) => k);
+  const first = Math.floor(hash01(x * 0.71 + salt, z * 1.33 - salt) * PIECES.length) % PIECES.length;
+  for (let n = 0; n < PIECES.length; n++) {
+    const k = order[(first + n) % PIECES.length];
+    const p = PIECES[k];
+    const scale = Math.min(1, room.w / p.w, room.h / p.h);
+    if (scale >= MIN_SCALE) return { k, w: p.w * scale, h: p.h * scale };
+  }
+  return null;
+}
+
+/**
+ * Every wall a piece could go on, each with the one spot on it that the camera sees best: the
+ * lowest one that clears the sightline test, which on a party wall is just over the neighbour's
+ * roof and on open ground is down at the pavement.
+ */
+function buildingCandidates(towers, clear, open) {
+  const out = [];
+  for (const t of towers) {
+    if (!t.party) continue;
+    for (const s of [0, 1]) {
+      if (t.streetSides.includes(s)) continue;
+      // Side 0 is the +X face (runs along z), side 1 the +Z face (runs along x).
+      const len = s === 0 ? t.z1 - t.z0 : t.x1 - t.x0;
+      const bottom = KERB_H + 0.5;
+      const top = t.groundTop - 0.55;          // under the cornice band
+      const p = pieceFor(t.cx + s * 3.1, t.cz - s * 1.7, { w: len - 1.2, h: top - bottom });
+      if (!p) continue;
+      const nx = s === 0 ? 1 : 0;
+      const nz = s === 1 ? 1 : 0;
+      const [tx, tz] = tangentOf(nx, nz);
+      const fx = s === 0 ? t.x1 : null;
+      const fz = s === 1 ? t.z1 : null;
+      // Along the wall: the middle, then either side of it, by hash so not every piece is centred.
+      const slack = (len - p.w) / 2 - 0.5;
+      const offs = [0, -0.6, 0.6].map((f) => f * slack * hash01(t.cx, t.cz + s));
+      let found = null;
+      for (let y = bottom + p.h / 2; y + p.h / 2 <= top && !found; y += 0.5) {
+        for (const off of offs) {
+          const site = {
+            x: fx ?? t.cx + off, z: fz ?? t.cz + off, y, nx, nz, tx, tz, w: p.w, h: p.h, piece: p.k,
+            anchor: { x: t.cx, z: t.cz, rand: hash01(t.cx, t.cz) }, kind: 'wall',
+          };
+          if (pieceSeen(site, clear, open)) { found = site; break; }
+        }
+      }
+      if (found) out.push(found);
+    }
+  }
+  return out;
+}
+
+/**
+ * Spots on the south channel wall: its +Z face, which is the one the camera looks into. Kept off
+ * the island's ends (the fog has the mouths) and east of every bridge — a deck is not in the height
+ * field, so it is tested here by hand: the sightline off the wall climbs 0.92 a unit and crosses a
+ * deck's footprint below its parapet if the piece is anywhere under or just west of it.
+ */
+const RIVER_ROOM = 1.45;
+
+function riverCandidates(edges, bridges, clear, open) {
+  if (!edges) return [];
+  const out = [];
+  const z = edges.z0;
+  const y = WATER_Y + 1.12;                    // the piece's middle: clear of the water, under the walk
+  // In off the island's ends, where the edge fog (game/edgefog.js) starts eating the channel.
+  const x0 = lineX(0) + 8;
+  const x1 = lineX(GRID_I) - 8;
+  const deckClear = (px, py) => {
+    // Walk the ray across the channel and test each deck as a box from its soffit to its parapet.
+    for (let t = 0; py + t * RISE < ARCH_RISE + RAIL_H + 0.5 && z + t < edges.z1 + 3; t += 0.25) {
+      const rx = px + t;
+      for (const b of bridges) if (rx > b.x0 - 0.2 && rx < b.x1 + 0.2) return false;
+    }
+    return true;
+  };
+  for (let x = x0; x <= x1; x += 2) {
+    // Squeezed under the walk: the wall shows 2 units over the water.
+    const p = pieceFor(x, z, { w: 4, h: RIVER_ROOM });
+    const site = {
+      x, y, z, nx: 0, nz: 1, tx: 1, tz: 0, w: p.w, h: p.h, piece: p.k,
+      anchor: { x, z, rand: hash01(x, z) }, kind: 'river',
+    };
+    const ok = [-0.45, 0, 0.45].every((a) => deckClear(x + a * site.w, y - 0.45 * site.h)
+      && open(x + a * site.w, y - 0.45 * site.h, z))
+      // Past the channel the ray is over the city: the height field takes it from the far bank.
+      && [-0.45, 0, 0.45].every((a) => {
+        const lift = edges.z1 - z + 0.6;
+        return clear(x + a * site.w + lift, y - 0.45 * site.h + lift * RISE, edges.z1 + 0.6);
+      });
+    if (ok) out.push(site);
+  }
+  return out;
+}
+
+/** The back of the +u quarter pipe, which faces +X or +Z whichever way the park lies. */
+function skateCandidate(park, clear, open) {
+  if (!park) return null;
+  const { U } = park;
+  const back = park.toWorld(park.len / 2, 0);
+  const across = park.wid - 0.6;
+  const p = pieceFor(back.x, back.z, { w: across - 0.8, h: LIP_H - 0.14 });
+  if (!p) return null;
+  const site = {
+    x: back.x, y: SKATE_TOP_Y + LIP_H / 2 - 0.02, z: back.z, nx: U.x, nz: U.z,
+    tx: tangentOf(U.x, U.z)[0], tz: tangentOf(U.x, U.z)[1], w: p.w, h: p.h, piece: p.k,
+    // It rises with the skatepark, which the props stamp at the park's own middle.
+    anchor: { x: park.x, z: park.z, rand: hash01(park.x, park.z) }, kind: 'skate',
+  };
+  return pieceSeen(site, clear, open) ? site : null;
+}
+
+/**
+ * Choose the city's pieces. `clear(x, y, z)` answers whether a point is in the camera's sight
+ * (`sightlineClear`, game/sightline.js); `open(x, y, z)` the same for what that field leaves out
+ * (the L, `viaductOpen`). Deterministic in the city: no draws.
+ */
+export function planGraffiti({
+  towers = [], edges = null, bridges = [], skatepark = null, clear = () => true, open = () => true,
+} = {}) {
+  salt = towers.reduce((n, t) => n + t.cx * 0.13 + t.cz * 0.29 + t.top * 0.07, 0) % 97;
+  const chosen = [];
+  const spaced = (c) => chosen.every((o) => Math.hypot(o.x - c.x, o.z - c.z) >= SPACING);
+  const byHash = (list) => list
+    .map((c) => ({ c, r: hash01(c.x * 0.37 + c.y + salt, c.z * 0.53 - salt) }))
+    .sort((a, b) => a.r - b.r)
+    .map((e) => e.c);
+  // The skatepark first: a skatepark with no paint on it is the one wall here that looks wrong bare.
+  const skate = skateCandidate(skatepark, clear, open);
+  if (skate) chosen.push(skate);
+  // Then up to two on the river wall, then the buildings for the rest.
+  const rivers = riverCandidates(edges, bridges, clear, open);
+  for (const c of byHash(rivers)) {
+    if (chosen.filter((o) => o.kind === 'river').length >= 2) break;
+    if (spaced(c)) chosen.push(c);
+  }
+  const walls = buildingCandidates(towers, clear, open);
+  for (const c of byHash(walls)) {
+    if (chosen.length >= MAX_PIECES) break;
+    if (spaced(c)) chosen.push(c);
+  }
+  // Since #870 most of the city is one storey at one height, so a party wall standing up over its
+  // neighbour is rare (one city in three has one). A city short of pieces takes a third on the river.
+  if (chosen.length < MIN_PIECES) {
+    const extra = byHash(rivers).find((c) => !chosen.includes(c) && spaced(c));
+    if (extra) chosen.push(extra);
+  }
+  // No piece twice in one city: step a repeat along to the next unused one. Every cell is 2:1, so
+  // the site keeps its size whichever piece it ends up wearing.
+  const used = new Set();
+  for (const c of chosen) {
+    let k = c.piece;
+    for (let n = 0; n < PIECES.length && used.has(k); n++) k = (k + 1) % PIECES.length;
+    c.piece = k;
+    used.add(k);
+  }
+  return chosen;
+}
+
+/**
+ * The sightline test for the L's viaduct, which is not in the city's height field (it is not a
+ * marker occluder: the deck fades over a rider instead, game/ltrain.js) and which crosses the
+ * river on a through truss — the first river piece painted went straight in behind one. `plan` is
+ * `planLTrain()`; the ray is blocked where it passes over the line between the deck's underside
+ * and the truss's top chord.
+ */
+export function viaductOpen(plan, { under, top, half }) {
+  if (!plan) return () => true;
+  return (x, y, z) => {
+    for (let t = 0.25; y + t * RISE < top; t += 0.25) {
+      const ry = y + t * RISE;
+      if (ry < under) continue;
+      if (plan.nearest(x + t, z + t).d < half) return false;
+    }
+    return true;
+  };
+}
+
+// --- Building it -------------------------------------------------------------------------------
+
+/** One quad, wound to face out along the wall's normal, UV'd onto its atlas cell. */
+function pieceQuad(site) {
+  const { x, y, z, nx, nz, tx, tz, w, h, piece } = site;
+  const ox = x + nx * PROUD;
+  const oz = z + nz * PROUD;
+  const u0 = (piece % COLS) / COLS;
+  const v1 = 1 - Math.floor(piece / COLS) / ROWS;
+  const u1 = u0 + 1 / COLS;
+  const v0 = v1 - 1 / ROWS;
+  // Corners: left/right along the tangent, bottom/top in y.
+  const L = [ox - tx * w / 2, oz - tz * w / 2];
+  const R = [ox + tx * w / 2, oz + tz * w / 2];
+  const yb = y - h / 2;
+  const yt = y + h / 2;
+  const pos = [
+    L[0], yb, L[1], R[0], yb, R[1], R[0], yt, R[1],
+    L[0], yb, L[1], R[0], yt, R[1], L[0], yt, L[1],
+  ];
+  const uv = [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1];
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  // Wound L-bottom, R-bottom, R-top: the face normal is (R − L) × up, which `tangentOf` makes the
+  // wall's own outward normal. Asserted from the winding in tools/probe.mjs.
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * The city's graffiti as one mesh, or null if it has none. `anchor` on a site is what it rises with
+ * in the entrance wave (`stampEntry`): its building, the skatepark, or its own foot on the river. Untextured with no canvas — nothing renders in the headless tools,
+ * but the geometry is still there for the probe and the z-fight scan to check.
+ */
+export function createGraffiti(sites) {
+  if (!sites.length) return null;
+  const parts = sites.map((site) => {
+    const quad = pieceQuad(site);
+    const uv = quad.attributes.uv;
+    // `bakeColor` strips everything but position and normal, so the UVs go back on after it.
+    const geo = bakeColor(quad, new THREE.Color(0xffffff));
+    geo.setAttribute('uv', uv);
+    const a = site.anchor;
+    return stampEntry(geo, a.x, a.z, a.rand);
+  });
+  const material = propMaterial();
+  const atlas = graffitiAtlas();
+  if (atlas) {
+    material.map = atlas;
+    material.alphaTest = 0.5;
+  }
+  const mesh = new THREE.Mesh(mergeGeometries(parts, false), material);
+  parts.forEach((p) => p.dispose());
+  mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  mesh.name = 'graffiti';
+  // Decals 0.02 proud of their walls by design; see PROUD.
+  mesh.userData.sites = sites;
+  return mesh;
+}

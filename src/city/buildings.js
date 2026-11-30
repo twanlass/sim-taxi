@@ -1144,6 +1144,9 @@ function buildTower(lot, block, rng, parts, stats, { height: fixed = null, famil
   let cd = d;
   let remaining = height;
   let tier = 0;
+  // The bottom tier's roofline: the top of its blind party walls, which is the most of a wall the
+  // graffiti (city/graffiti.js) can use.
+  let groundTop = y;
 
   // Stack up to three setback tiers, each smaller than the one below.
   while (remaining > 4 && tier < 3) {
@@ -1198,6 +1201,7 @@ function buildTower(lot, block, rng, parts, stats, { height: fixed = null, famil
     }
 
     y += tierH;
+    if (tier === 0) groundTop = y;
     remaining -= tierH;
     tier += 1;
 
@@ -1226,7 +1230,9 @@ function buildTower(lot, block, rng, parts, stats, { height: fixed = null, famil
   // clinic, city/vetclinic.js). Recorded, not drawn: none of it touches `rng`.
   return {
     x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, cx, cz, w, d,
-    top: y, tiers: tier, style, streetSides, front, deck, block,
+    top: y, tiers: tier, style, streetSides, front, deck, block, groundTop,
+    // Whether the bottom tier's off-street sides are blind (`PARTY_INSET`).
+    party: PARTY_INSET !== null,
   };
 }
 
@@ -1696,6 +1702,9 @@ export function createBuildings(rng, blocks) {
     // of what stands on it. The flocks pick their rooftop roosts from these; see `chooseRoosts` in
     // game/birds.js.
     decks: stats.decks.filter((d) => d !== site && !d.ghost),
+    // Every ordinary tower, as `buildTower` records it: what the graffiti (city/graffiti.js) looks
+    // for blind walls on.
+    towers,
     pitched: stats.pitched, helipads: stats.helipads,
   };
 }

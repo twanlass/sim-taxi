@@ -1125,6 +1125,50 @@ as well. The steel and the poster go into the sightline field, so no fare is pla
 board hides. Shots `billboard`/`billboard-far` frame the first, `billboard-burger`/`billboard-burger-far`
 the second.
 
+## Graffiti
+
+A few pieces of flat vector graffiti on walls the camera can see (`city/graffiti.js`): three or
+four per city, never more than six, at least 14 units apart and no piece twice. Tyler asked for
+"really simple vector graffiti on a few of the walls. Not a lot" (2026-11-30). `?graffiti=classic`
+leaves the walls bare.
+
+**Where.** Only walls facing +X or +Z, since those are the only faces this camera sees, and only
+walls a writer would pick:
+
+- **The back of the skatepark's +u quarter pipe**, in every city that has a skatepark. The park is
+  a rotation, so +u is always +X or +Z (see `makeSkatepark`).
+- **The river's south channel wall**, two pieces (three in a city that has nothing else to offer),
+  8 units in from each end of the island. Neither the channel nor the bridges nor the L are in the
+  sightline field, so a river piece is tested by hand: its sightline walked across the channel
+  against each deck and against the L's viaduct (`viaductOpen`), then handed to the field from the
+  far bank. The first piece painted landed straight behind the L's through truss.
+- **A building's blind party wall where it stands up over its neighbour** (#870 made those walls
+  blind). Rare: since the scale pass most of the city is one storey at one height, so about one city
+  in three has one. The piece goes as low on the wall as the sightline allows, which is just over
+  the neighbour's roof.
+
+Every piece is sightline-checked at five points through the city's height field
+(`game/sightline.js`), each stood 0.6 off its wall, because a point *on* the wall marches along its
+own building in the other axis.
+
+**What.** Eight pieces in one canvas atlas, drawn as vector shapes in Space Grotesk the way the
+billboard posters are: four throw-ups (bubble letters in a fat outline with a drop shadow and a
+split fill, the lower half a deeper shade) and four tags (a leaning condensed handstyle with a
+swoosh, a crown or a star). The colours are `graffiti*` in `palette.js`: a notch under full
+saturation, and a cream rather than white light outline, with nothing drawn as a highlight. At
+play zoom a throw-up is ~25 screen pixels wide, which reads as a blob of colour in a dark outline;
+the letters are for a player who pinches in.
+
+**Which.** By hash of where each wall is, salted with the skyline, never by a draw: the same city
+paints the same pieces in the same places, and no other stream moved when this went in.
+
+**How it draws.** One mesh, one draw call. Each piece is a quad 0.02 proud of its wall (two
+surfaces on one plane would fight), cut out of the atlas at half alpha so nothing sorts. It receives
+the sun's shadow and the wall's AO and casts neither. It rises with its building in the entrance
+wave. Two things it does not do: the river's reflection mirrors the bare wall (the water shader draws
+the wall from its colour, not its geometry), and the headless tools have no canvas, so they get
+the quads with no art on them.
+
 ## The construction crane
 
 One mid-rise per city is adding floors (`city/crane.js`): its flat roof grows a bare concrete storey,
