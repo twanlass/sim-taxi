@@ -4923,16 +4923,21 @@ export function createTraffic(
    * upstream of where the engine is going, since the nearest lane in a straight line is as often
    * as not pointed the wrong way.
    */
-  function enterGuest(near, { isTruck = true, accept = null } = {}) {
+  // `tries` draws each ring that many times over: `spawnCars` samples twelve random stretches of road
+  // per car, which finds *somewhere* within a block easily and one of the four lanes into a given
+  // junction almost never (robotaxi.js `spawnBeside`, which asks for exactly that).
+  function enterGuest(near, { isTruck = true, accept = null, rings = 12, minReach = 0, tries = 1 } = {}) {
     const before = cars.length;
-    for (let ring = 0; ring < 12 && cars.length === before; ring++) {
+    for (let n = 0; n < rings * tries && cars.length === before; n++) {
+      const ring = Math.floor(n / tries);
       const reach = PITCH + ring * PITCH * 0.5;
       spawnCars(rng, 1, cars, ({ lane, s }) => {
         if (closedLanes.has(lane.id)) return false;
         if (accept && !accept(lane)) return false;
         const at = lane.path.at(s);
         if (Math.hypot(at.x - taxi.x, at.z - taxi.z) < SPAWN_CLEARANCE) return false;
-        return Math.hypot(at.x - near.x, at.z - near.z) <= reach;
+        const d = Math.hypot(at.x - near.x, at.z - near.z);
+        return d <= reach && d >= minReach;
       });
     }
     if (cars.length === before) return null;

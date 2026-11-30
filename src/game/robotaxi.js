@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { cityNetwork } from '../city/roadnet.js';
 import { KERB_H } from '../city/ground.js';
-import { lineX, lineZ } from '../city/grid.js';
+import { lineX, lineZ, PITCH } from '../city/grid.js';
 import { cloneProp, unlitMaterial } from '../util/geo.js';
 import { warmWreckOf } from './vanish.js';
 import { stripGhostOutlines } from '../geometry/ghostoutline.js';
@@ -80,6 +80,9 @@ const DROP_HOLD = 1.6;
 /** Seconds between arrivals on the map, so two do not appear together. */
 const ENTER_GAP = 8;
 
+/** Seconds the first one of a race waits for a rider to come on beside (`spawnNear`), one a try. */
+const NEAR_TRIES = 6;
+
 /** After a wreck, how long before a replacement turns up. */
 const RESPAWN_WAIT = 25;
 
@@ -122,10 +125,11 @@ const PIE_Y = MARKER_BASE + DIAMOND_HALF_H;
 export function createRoboTaxis({
   rng, scene, traffic, fares, blocked = () => false, soon = false, count = ROBO_COUNT, race = () => false,
   occupiedPie = true, fleetSize = null, spawnGap = null, onDelivered = () => {}, onSpark = () => {},
+  spawnNear = () => false,
 }) {
   // Built for the bigger of the two fleets; the race decides how many of them come on.
   const built = Math.max(count, RACE.count);
-  // In the race the fleet follows the ride-share bar when main.js hands one over (`fleetSize`,
+  // In the race the fleet follows the ride share when main.js hands one over (`fleetSize`,
   // game/rideshare.js), else the drop-off ramp. `?robotaxi=soon` is for looking at them, so it skips
   // both.
   const fleet = () => (!race() ? count
@@ -159,7 +163,7 @@ export function createRoboTaxis({
       pie, door: { side: 0, angle: 0 },
       lurch: 0, lurchV: 0, lurchSide: 1, twitch: 0, bandDown: false,
       k, rig, ring, car: null, phase: 'off', t: 0, target: null, arrived: false, fade: 0, fading: 0,
-      wait: soon ? 1 + k * 3 : k * ENTER_GAP,
+      wait: soon ? 1 + k * 3 : k * ENTER_GAP, prefer: null, nearTries: 0,
     };
   });
   const state = { robos, stolen: 0, delivered: 0, clock: 0 };
@@ -205,11 +209,52 @@ export function createRoboTaxis({
   };
 
   function spawn(robo) {
+    // The one main.js is about to show the player (`spawnNear`, the first lock-on's follow-cam):
+    // within a block of a rider and set on them, so the camera can follow it to a pickup in a few
+    // seconds rather than across town (Tyler, 2026-11-30: "spawn it a block away at most").
+    // `rings: 1` holds `enterGuest` to its first ring, PITCH from the kerb, and `minReach` keeps it
+    // to the far end of the lane: anywhere on it, one headless run had it stopped and boarding 0.9s
+    // after it appeared, before the camera had got there.
+    // No rider placed for it yet (an empty board, or every one too near the taxi): `update` asks
+    // again a second later, and after NEAR_TRIES it comes on anywhere, as any other would.
+    if (spawnNear() && robo.nearTries < NEAR_TRIES) {
+      const car = spawnBeside(robo);
+      robo.nearTries = car ? 0 : robo.nearTries + 1;
+      return car ? place(robo, car) : false;
+    }
+    robo.nearTries = 0;
+    return place(robo, spawnAnywhere());
+  }
+
+  function spawnBeside(robo) {
+    const order = fares.stealable().map((fare) => ({ fare, key: rng.next() })).sort((a, b) => a.key - b.key);
+    for (const { fare } of order) {
+      if (robos.some((r) => r.target === fare)) continue;
+      const kerb = kerbFor(fare);
+      // On a lane straight into the rider's junction, so the drive is one approach and one stop.
+      // Anywhere within the block, the first follow-cam run spawned it two legs out and it spent
+      // nine seconds at all-way stops and turns without reaching the corner.
+      const { i, j } = fare.pickup;
+      const into = (lane) => {
+        const node = cityNetwork().nodeById.get(lane.to);
+        return node?.gi === i && node?.gj === j;
+      };
+      const car = traffic.enterGuest({ x: kerb.x, z: kerb.z },
+        { isTruck: false, rings: 1, minReach: PITCH * 0.75, accept: into, tries: 80 });
+      if (car) { robo.prefer = fare; return car; }
+    }
+    return null;
+  }
+
+  function spawnAnywhere() {
     // In somewhere near a rider it could take, or anywhere in town if there is none — off screen
     // either way (`enterGuest` keeps SPAWN_CLEARANCE from the taxi).
     const riders = fares.stealable();
     const near = riders.length ? kerbFor(rng.pick(riders)) : randomJunction();
-    const car = traffic.enterGuest({ x: near.x, z: near.z }, { isTruck: false });
+    return traffic.enterGuest({ x: near.x, z: near.z }, { isTruck: false });
+  }
+
+  function place(robo, car) {
     if (!car) return false;
     car.robo = true;
     if (race()) {
@@ -266,6 +311,10 @@ export function createRoboTaxis({
   function choose(robo) {
     const car = robo.car;
     const taken = new Set(robos.filter((r) => r !== robo && r.target).map((r) => r.target));
+    // The rider it was spawned beside (`spawnBeside`), while there is still one to have.
+    const prefer = robo.prefer;
+    robo.prefer = null;
+    if (prefer && !taken.has(prefer) && fares.stealable().includes(prefer)) return prefer;
     let best = null;
     let bestLegs = Infinity;
     let bestD = Infinity;
@@ -439,7 +488,7 @@ export function createRoboTaxis({
     setPhase(robo, robo.resume ?? 'hunt');
   }
 
-  /** One too many for the bar: fade out where it is, then off the road. */
+  /** One too many for the ride share: fade out where it is, then off the road. */
   function leave(robo) {
     robo.target = null;
     robo.car.route = [];

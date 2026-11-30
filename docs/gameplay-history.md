@@ -1490,3 +1490,25 @@ things the diagonal view does to the stick (the 45° turn and the 33° squash). 
 Both went on 2026-11-25 (Tyler: "let's remove all the non 3/4 view stuff", then "square debug one
 can go too"), once the ¾ view had a tilt-corrected stick, lane assist and a zoom of its own. What
 the chase camera's steering was survives as the panel's "¾ view steer: Turn" switch (`turnSteer`).
+
+## The ride-share bar
+
+Arcade's rider race had a visible tug-of-war for a day (2026-11-29, PR #823): a bar under the cash
+row, taxi yellow from the left and robot cyan from the right, meeting at the hidden `share` the fleet
+still runs off. It appeared on the first drop-off at 50/50, knocked on every pull, and **emptying it
+ended the run as "Replaced!"**, the camera pulling in on the robo-taxi whose drop-off did it. It was
+there to give Arcade a failure mode other than a wreck and a reason to fight the robots for riders.
+Tyler cut the bar and the ending on 2026-11-30 ("Let's kill the ride share bar. Keep the logic around
+adding / removing robos for challenge"), with a better round-over mechanic, maybe timed shifts, to
+come. The fleet following the player is what stayed.
+
+## The frozen first lock-on
+
+Before the follow-cam, the first robo-taxi lock of a run froze the world and toured it (camera.js
+`tour`, since removed): out to the robo-taxi for 0.7s, across to the rider, the disc turning cyan as
+the camera landed, home to the taxi, about 3-4s on wall time (Tyler: "freeze frame like the race or
+robbery vignette that way it's consistent and always shows first robo lock"). It showed a lock, but
+never a robot doing anything with it, and the robo-taxi could be anywhere in town. Replaced on
+2026-11-30 by following a robo-taxi spawned a block from the rider to the pickup with the world
+running.
+

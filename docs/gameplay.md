@@ -2605,15 +2605,20 @@ route laid on the road as a cyan route band ("too much noise"), the robo-taxi pi
 rider's crystal ("looks too much like a real one"), and a heavy second cyan ring that snapped in on
 the claim and beat faster as the robot closed.
 
-**The first lock of a run is shown, not just painted** (`startLockBeat` in main.js, camera.js
-`tour`): the camera rides out to the robo-taxi, follows it for 0.7s, crosses to the rider it is
-after, and the disc turns cyan on the frame it lands there, then rides home to the taxi like any
-peek. Tyler asked for exactly that beat so the colour arrives with its cause on screen. Every later
-lock just paints the disc. The world freezes for it, as for the bank job's cut and the robber's
-line, and the tour runs on wall time, about 3-4s. The first build ran over live play and had to
-skip any lock that landed during Loco Mode (the boost follow cancels pans, and pulling the frame off
-a boosting taxi puts it in a wall); frozen, every run gets it, on every viewport. It still fires
-only on a fresh lock with no other cut or finger holding the camera.
+**The first lock of a run is shown, not just painted** (`startLockBeat` in main.js; Tyler,
+2026-11-30: "pan to the robo taxi and follow it for a beat and watch it pick up a rider ... just to
+comm what they are and they will pickup riders"). The first robo-taxi of a race comes on at the far
+end of a lane straight into a waiting rider's junction, within a block of them and set on them
+(`spawnNear`, `spawnBeside` in game/robotaxi.js). When it locks on, the camera rides out to it on
+the shortcuts' tracking ride (`chaseTo`), then follows it at `LOCK_WATCH_ZOOM` while it drives up,
+stops and takes the rider. The rider's disc and pie turn cyan as the rider comes into frame (once the
+camera has caught up with the robot, so a rider already on screen does not light first), and
+`LOCK_WATCH_AFTER` (0.8s) after it pulls away the camera rides home to the taxi. About 3-4s in all,
+capped at `LOCK_WATCH_MAX` (9s). The world runs, since the pickup is the point; the fare clocks hold
+and the taxi brakes to a stop with Loco Mode let go, so nothing is lost by looking away. A finger on
+the map ends it, as does the rider going any other way. Every later lock just paints the disc. If no
+rider has a lane into their corner clear of the taxi for six seconds, the first one comes on anywhere
+and the beat follows it the same way.
 
 **A locked rider never times out** (fares.js `clockHeld`, wired in main.js off
 `robotaxis.claimOf`): their clock stops where it stands for as long as a robo-taxi is after them
@@ -2650,30 +2655,29 @@ strike.
 
 ### Ride share
 
-**Arcade is a tug-of-war with the robo-taxis** (game/rideshare.js, Tyler, 2026-11-29: "almost like
-a proxy for how popular they are becoming"). Before it, a rider left on the kerb and a rider a robot
-took were both free, so ignoring the robots entirely was a strategy and Arcade had no ending but a
-wreck. Now a bar under the cash row, taxi yellow from the left and robot cyan from the right, holds
-one number, `share`, shown from the first drop-off and starting there at 0.5 (that drop-off does not
-pull, so the bar opens even):
+**How many robo-taxis are out follows how the player is doing** (game/rideshare.js, Tyler,
+2026-11-29: the robo meter as "almost like a proxy for how popular they are becoming"). A hidden
+number, `share`, starts at 0.5 on the first drop-off (which does not move it):
 
 - **Your drop-off pulls it your way** by `SHARE.you` (0.06) times that drop-off's whole multiplier,
-  so combos and moves are what win the city back — Tyler's Arcade rule that combos make a fare
-  valuable, with no price on anything.
+  so combos and moves count most — Tyler's Arcade rule that combos make a fare valuable, with no
+  price on anything.
 - **A robo-taxi's drop-off pushes it back** by `SHARE.robo` (0.12): two plain drop-offs of yours
-  undo one of theirs, one at 2x does it alone.
-- **Empty is "Replaced!"** The run ends there (`updateRideShare` in main.js, through `fares.crash`),
-  the camera pulling in on the robo-taxi whose drop-off did it. Cash is still the score.
-- **The fleet follows the bar** (`fleetFor`): three robo-taxis at 0.7 and up, two from 0.4, one
-  below, and the next one comes sooner the higher the bar (`spawnGapFor`, 20s down to 8s). A strong
-  player faces three and a struggling one faces one, so the bar settles where the player's skill
+  undo one of theirs, one at 2x does it alone. It floors at 0.
+- **The fleet follows it** (`fleetFor`): three robo-taxis at 0.7 and up, two from 0.4, one below,
+  and the next one comes sooner the higher it is (`spawnGapFor`, 20s down to 8s). A strong player
+  faces three and a struggling one faces one, so the challenge settles where the player's skill
   holds it. One too many finishes the ride it has, fades out where it is and leaves the road.
-- **Snatched! is not on the bar.** It stays a combo step, and pulls through the next drop-off.
+- **Snatched! is not in it.** It stays a combo step, and pulls through the next drop-off.
+
+It is not drawn and it does not end the run. It was a bar under the cash row that ended the run at 0
+("Replaced!"); see [the history](gameplay-history.md#the-ride-share-bar). Arcade's round-over is
+still open (Tyler, 2026-11-30: "might just be timed shifts").
 
 **Two ways to take one off the road** (Tyler, 2026-11-29), both out of moves the taxi already has:
 
 - **Big Air landing on one** crushes it like any car ([Crushin' It](#the-combo-meter)), and it stays off the
-  map for the bar's spawn gap rather than a fixed wait.
+  map for the current spawn gap rather than a fixed wait.
 - **Ramming one** — any bump — stands it down for `DOWN_SECONDS` (10) where the hit left it
   (`disable` in game/robotaxi.js): lamps and the whole belly band blinking orange
   (`PALETTE.roboDown`), a shower of sparks as it goes down and a pop every half second after, the pod

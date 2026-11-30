@@ -574,27 +574,6 @@ export function createCityCamera(aspect, { zoom = 46, target = [0, 0], fit = () 
       });
     },
     /**
-     * A peek with more than one stop: each stop is `{ at, hold, onLand }`, where `at` is a point or
-     * a getter for one that moves, and after the last stop the camera rides home to `getReturn()`
-     * exactly as a peek does. The rider race's lock-on beat (main.js, `startLockBeat`) is the one
-     * caller: out to the robo-taxi, over to the rider it is after, home to the taxi.
-     *
-     * A moving stop is followed through its hold as well as on the way in, so a robo-taxi that
-     * keeps driving during the beat stays in frame instead of sliding out of a camera parked on the
-     * road it left. Same drop rules as a peek: anything that outranks a pan ends the whole tour
-     * where it stands and `onArrive` never comes.
-     */
-    tour(stops, getReturn, onArrive) {
-      const leg = (k) => {
-        if (k >= stops.length) { armChase(getReturn, onArrive); return; }
-        const { at, hold = PEEK_HOLD, onLand = null } = stops[k];
-        const get = typeof at === 'function' ? at : null;
-        const p = get ? get() : at;
-        armGlide(p.x, p.z, { track: get, hold, onLand, next: () => leg(k + 1) });
-      };
-      leg(0);
-    },
-    /**
      * Ride to a point that is moving, and hand the framing over when you get there — the
      * taxi-finder chip's whole camera move (see game/taxifinder.js), and the same leg a peek comes
      * home on.

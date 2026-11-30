@@ -63,7 +63,7 @@ import { createFireTruckMesh } from '../src/geometry/firetruck.js';
 import { truckPaint } from '../src/sim/traffic.js';
 import { createCarWash } from '../src/city/carwash.js';
 import { createGasStation, gasStationSite } from '../src/city/gasstation.js';
-import { gasPriceFor, GAS_PRICE } from '../src/game/fares.js';
+import { gasPriceFor, GAS_PRICE, kerbFor } from '../src/game/fares.js';
 import { collectPanes, entrances, lampKeepOff, streetLamps } from '../src/game/citylights.js';
 import { GAS_MODE, LOT_Y, ROADSIDE_MODE, roadsideCorner, roadsideKind } from '../src/city/roadside.js';
 import { onLawn } from '../src/city/ground.js';
@@ -12230,38 +12230,6 @@ function rideToPickup() {
   check('a drag mid-ride cancels the trip back to the taxi',
     !cam.isGliding() && arrived === 0,
     'the ride survived a drag, or reported arriving anyway');
-
-  // --- The tour: the rider race's lock-on beat ------------------------------
-  // Out to a robo-taxi that keeps driving, followed through its hold; over to the rider, whose
-  // landing is what turns the disc cyan; home to the taxi. The order is the lesson — the colour
-  // arriving before the camera reaches the rider would show the effect without its cause.
-  arrived = 0;
-  car.x = -20; car.z = -20;
-  const robo = { x: 30, z: 30 };
-  const rider = { x: -30, z: 10 };
-  const log = [];
-  cam.cancelGlide();
-  cam.state.target.set(car.x, 0, car.z);
-  cam.tour([
-    { at: () => robo, hold: 0.7, onLand: () => log.push('robo') },
-    { at: rider, onLand: () => log.push(`rider@${cam.state.target.x.toFixed(3)},${cam.state.target.z.toFixed(3)}`) },
-  ], () => car, () => { arrived += 1; log.push('home'); });
-  // Measured over the hold only: the frames after the robo landing, short of 0.7s.
-  let roboMiss = Infinity;
-  let roboHeld = 0;
-  for (let i = 0; i < 1200 && cam.isGliding(); i++) {
-    driveCar(STEP);
-    robo.z += 6 * STEP;
-    cam.updateGlide(STEP, 1.5);
-    if (log.length === 1 && (roboHeld += 1) * STEP < 0.65) roboMiss = Math.max(roboMiss === Infinity ? 0 : roboMiss,
-      Math.hypot(cam.state.target.x - robo.x, cam.state.target.z - robo.z));
-  }
-  check('the lock-on tour visits the robo-taxi, then the rider, then comes home',
-    log.length === 3 && log[0] === 'robo' && log[1] === 'rider@-30.000,10.000' && log[2] === 'home'
-    && arrived === 1 && Math.hypot(cam.state.target.x - car.x, cam.state.target.z - car.z) < 1e-9,
-    log.join(' > '));
-  check('the tour follows a moving robo-taxi through its hold',
-    roboMiss < 1e-9, `${roboMiss.toFixed(6)} units off the robo-taxi during the hold`);
 }
 
 // --- Is the taxi off screen? ------------------------------------------------
@@ -23698,8 +23666,8 @@ let chopperOrder; // likewise
   clearCityOccluders();
 }
 
-// Ride share (game/rideshare.js): the tug-of-war on its own, then the two things it drives in
-// game/robotaxi.js — the fleet following the bar (a surplus robo-taxi leaves) and a rammed one
+// Ride share (game/rideshare.js): the hidden tally on its own, then the two things it drives in
+// game/robotaxi.js — the fleet following it (a surplus robo-taxi leaves) and a rammed one
 // standing down for DOWN_SECONDS with its rider let go.
 {
   const share = createRideShare();
@@ -23708,14 +23676,13 @@ let chopperOrder; // likewise
   const afterCombo = share.state.share;
   share.youDelivered(1);
   const afterPlain = share.state.share;
-  let replaced = false;
-  let robosToZero = 0;
-  while (!replaced && robosToZero < 50) { replaced = share.roboDelivered(); robosToZero += 1; }
+  for (let k = 0; k < 50; k++) share.roboDelivered();
+  const floored = share.state.share;
   share.youDelivered(5);
-  check('ride share: your drop-offs pull by their multiplier, theirs push back, and empty is replaced',
+  check('ride share: your drop-offs pull by their multiplier, theirs push back, and it floors at 0 and climbs out',
     Math.abs(afterCombo - start - 2 * SHARE.you) < 1e-9 && Math.abs(afterPlain - afterCombo - SHARE.you) < 1e-9
-    && replaced && share.state.lost && share.state.share === 0,
-    `${start} → ${afterCombo.toFixed(2)} (2x) → ${afterPlain.toFixed(2)} (1x), replaced after ${robosToZero} robo drop-offs`);
+    && floored === 0 && Math.abs(share.state.share - 5 * SHARE.you) < 1e-9,
+    `${start} → ${afterCombo.toFixed(2)} (2x) → ${afterPlain.toFixed(2)} (1x), 50 robo drop-offs → ${floored}, a 5x back → ${share.state.share.toFixed(2)}`);
   const fleets = [0, 0.39, 0.4, 0.69, 0.7, 1].map(fleetFor);
   const gaps = [0, 0.5, 1].map(spawnGapFor);
   check('ride share: the fleet grows with your share and the next robo-taxi comes sooner',
@@ -23764,13 +23731,51 @@ let chopperOrder; // likewise
     disabled && stillDown && upAgain && fastestDown < 0.5 && claimedDown === 0 && sparks >= 4,
     `disabled ${disabled}, down at ${DOWN_SECONDS - 1}s ${stillDown}, up after ${upAgain}, `
     + `fastest while down ${fastestDown.toFixed(2)}, ${claimedDown} frames still claiming, ${sparks} sparks`);
-  // The bar falls: the surplus finish what they are doing and leave.
+  // The share falls: the surplus finish what they are doing and leave.
   want = 1;
   run(90);
   const atOne = sRobos.cars().length;
-  check('ride share: the fleet follows the bar — down to one, the other robo-taxis leave',
+  check('ride share: the fleet follows the share — down to one, the other robo-taxis leave',
     atThree === 3 && atOne === 1, `${atThree} on at fleet 3, ${atOne} left at fleet 1`);
   for (const c of sRobos.cars()) sTraffic.retireGuest?.(c);
+
+  // The first robo-taxi of a race (`spawnNear`, main.js's first lock-on follow-cam): on the far end
+  // of a lane straight into a rider's junction, set on that rider, and boarding them within a few
+  // seconds — the camera is following it the whole way, so a slow one is a long cutscene.
+  const near = [];
+  for (let trial = 0; trial < 6; trial++) {
+    const nTraffic = createTraffic(makeRng(seed + 790 + trial), sScene, 24, 24);
+    for (let step = 0; step < 120; step++) nTraffic.update(1 / 60);
+    const nFares = createFareSystem(makeRng(seed + 800 + trial), sScene, { race: () => true });
+    nFares.state.delivered = 1;
+    const nRobos = createRoboTaxis({
+      rng: makeRng(seed + 810 + trial), scene: sScene, traffic: nTraffic, fares: nFares, race: () => true,
+      fleetSize: () => 1, spawnGap: () => 2, spawnNear: () => true,
+    });
+    const out = { spawned: false };
+    for (let step = 0; step < 60 * 30 && !out.boarded; step++) {
+      nTraffic.update(1 / 60);
+      nFares.update(1 / 60, nTraffic.taxi);
+      nRobos.update(1 / 60);
+      const robo = nRobos.state.robos[0];
+      if (!out.spawned && robo.car && robo.target) {
+        const fare = robo.target;
+        const kerb = kerbFor(fare);
+        const to = cityNetwork().nodeById.get(robo.car.lane.to);
+        out.spawned = true;
+        out.into = to.gi === fare.pickup.i && to.gj === fare.pickup.j;
+        out.d = Math.hypot(robo.car.x - kerb.x, robo.car.z - kerb.z);
+        out.at = step;
+      }
+      if (out.spawned && robo.phase === 'board') out.boarded = (step - out.at) / 60;
+    }
+    near.push(out);
+    for (const c of nRobos.cars()) nTraffic.retireGuest?.(c);
+  }
+  const placed = near.filter((o) => o.spawned && o.into && o.d >= PITCH * 0.75 - 0.01 && o.d <= PITCH + 0.01);
+  check('rider race: the first robo-taxi comes on a block from a rider, on a lane into their corner, and boards them in seconds',
+    placed.length >= 5 && placed.every((o) => o.boarded != null && o.boarded < 5),
+    near.map((o) => (o.spawned ? `${o.into ? 'into' : 'OFF'} ${o.d.toFixed(1)}u, boarded ${o.boarded?.toFixed(1) ?? 'never'}s` : 'none')).join('; '));
   clearCityOccluders();
 }
 
