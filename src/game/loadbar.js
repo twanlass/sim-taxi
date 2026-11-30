@@ -241,7 +241,7 @@ export function hideLoadBar() {
   moveTo(1, 120);
   followers.forEach((cancel) => cancel());
   followers = [];
-  stopPopcorn(FADE_MS + 120);
+  stopPopcorn();
   // From wherever the fade-in had got to, so a load quicker than `SHOW_DELAY` never flashes it.
   const shown = Number(getComputedStyle(el).opacity);
   el.animate([{ opacity: shown }, { opacity: 0 }], { duration: FADE_MS, delay: 120, fill: 'forwards' })

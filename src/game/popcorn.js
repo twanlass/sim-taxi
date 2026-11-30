@@ -1,7 +1,8 @@
 /**
- * The popcorn: a kernel sitting on the load bar's leading edge that pops into whatever the caption
- * says is being built — "Fuelling the taxi…" and a taxi bursts out, flies up, tumbles, and falls
- * off the bottom of the screen (Tyler, 2026-11-30). One pop per load step.
+ * The popcorn: whatever the caption says is being built pops out of the load bar's leading edge —
+ * "Fuelling the taxi…" and a taxi bursts out, flies up, tumbles, and falls off the bottom of the
+ * screen with a faint trail behind it (Tyler, 2026-11-30). One pop per load step. Popcorn is the
+ * motion only: there is no kernel (Tyler: "it was just reference for the motion").
  *
  * **Everything here is a compositor animation over a picture, never a mesh.** The load is the main
  * thread's busiest few seconds — the city builds in one synchronous task and every warm-up slice
@@ -15,11 +16,19 @@
  *
  * The arc is real ballistics, sampled: x is linear in time, y is `v·t + g·t²/2`, as keyframes with
  * linear easing (a cubic-bezier can only fake one half of a parabola). Three nested elements carry
- * x, y and the spin-and-scale separately, so each can have its own timing.
+ * x, y and the spin-and-scale separately, so each can have its own timing. The trail is the same
+ * flight again a few times over, each copy started a beat later and fainter (`TRAIL`): a copy
+ * delayed by `lag` is exactly where the model was `lag` ago, so it lies on the arc and turns with
+ * it, and it costs no script once it is handed over.
+ *
+ * Nothing on screen animates between pops. An endless animation is a compositor frame every vsync
+ * for the whole load, and headless — where compositing is CPU, beside SwiftShader's compiling — an
+ * endlessly jiggling kernel (the first build) measured 0.5–0.8 s slower to `taxi:ready` than
+ * `?popcorn=classic` in two batches of 5–7 (10.4 s against 9.6 s median), against 0.1 s with it
+ * still (2026-11-30).
  *
  * `?popcorn=classic` is the load bar alone. Also off under `prefers-reduced-motion`.
  */
-import { PALETTE } from '../palette.js';
 import { SPRITES, SHEET_COLS, POP_PX } from './popcornsprites.js';
 
 const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
@@ -40,21 +49,15 @@ const DRIFT_PX = [40, 170];
 const SPIN = [60, 260];
 /** Keyframes per flight: plenty for a smooth parabola at linear easing. */
 const SAMPLES = 16;
-/** The kernel's jiggle while it heats, and the pop itself. */
-const JIGGLE_MS = 220;
-/** How many jiggles a fresh kernel does before it sits still. Not forever: an endless animation is a
- * compositor frame every vsync for the whole load, and headless — where compositing is CPU, beside
- * SwiftShader's compiling — the endless one measured 0.5–0.8 s slower to `taxi:ready` than
- * `?popcorn=classic` in two batches of 5–7 (10.4 s against 9.6 s median), and no jiggle at all 0.1 s.
- * Four jiggles came out 0.47 s slower in one batch of 7 — inside a run-to-run spread of over a second
- * there. A phone composites on the GPU, where none of this should show (2026-11-30). */
-const JIGGLES = 4;
-const BURST_MS = 340;
-const PUFFS = 7;
+/** The trail: copies of the flight, `lag` ms behind the model, at `alpha` and `scale` of it. */
+const TRAIL = [
+  { lag: 40, alpha: 0.22, scale: 0.94 },
+  { lag: 80, alpha: 0.12, scale: 0.88 },
+  { lag: 120, alpha: 0.06, scale: 0.82 },
+];
 
 let layer = null;
-let kernel = null;
-let kernelX = null;
+let tipX = null;
 let tipTo = 0;
 let sheetReady = false;
 let pending = null;
@@ -63,9 +66,10 @@ const range = ([a, b]) => a + Math.random() * (b - a);
 const either = () => (Math.random() < 0.5 ? -1 : 1);
 
 /**
- * The layer the pops fly in (full screen, above the startup word and the bar) and the kernel that
- * waits on the bar's tip. `track` is the bar's track, whose left edge and width the tip is measured
- * against; `showDelay` is the bar's own fade-in delay, which the layer shares. Starts the sheet loading, at low priority so it never stands in front of main.js.
+ * The layer the pops fly in (full screen, above the startup word and the bar), and an empty marker
+ * that rides the bar's tip so a pop knows where to start. `track` is the bar's track, whose left
+ * edge and width the tip is measured against; `showDelay` is the bar's own fade-in delay, which the
+ * layer shares. Starts the sheet loading, at low priority so it never stands in front of main.js.
  */
 export function startPopcorn(track, showDelay = 0) {
   if (!POPCORN || layer) return;
@@ -79,23 +83,11 @@ export function startPopcorn(track, showDelay = 0) {
   layer.style.opacity = '0';
   layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: showDelay, fill: 'forwards' });
 
-  // The kernel rides the tip: `kernelX` carries the same translate the bar's fill carries as a scale,
-  // so the two move together (`followTip`); the kernel inside it jiggles on its own loop.
-  kernelX = document.createElement('div');
-  Object.assign(kernelX.style, { position: 'absolute', left: '0', top: '-14px', willChange: 'transform' });
-  kernel = document.createElement('div');
-  Object.assign(kernel.style, {
-    width: '11px', height: '13px', marginLeft: '-5.5px',
-    borderRadius: '50% 50% 46% 46% / 60% 60% 40% 40%',
-    background: PALETTE.popKernel,
-    boxShadow: `inset -2px -2px 0 ${PALETTE.popKernelShade}`,
-    willChange: 'transform',
-  });
-  kernelX.appendChild(kernel);
+  // Carries the same translate the bar's fill carries as a scale (`followTip`). Draws nothing.
+  tipX = document.createElement('div');
+  Object.assign(tipX.style, { position: 'absolute', left: '0', top: '50%', width: '0', height: '0' });
   track.style.position = 'relative';
-  track.style.overflow = 'visible';
-  track.appendChild(kernelX);
-  heat();
+  track.appendChild(tipX);
 
   const img = new Image();
   img.fetchPriority = 'low';
@@ -108,35 +100,16 @@ export function startPopcorn(track, showDelay = 0) {
   }, () => { pending = null; });
 }
 
-const REGROW = [{ transform: 'scale(0)' }, { transform: 'scale(1.15)', offset: 0.7 }, { transform: 'scale(1)' }];
-const REGROW_MS = 260;
-
-const JIGGLE = [
-  { transform: 'translate(0, 0) rotate(0deg)' },
-  { transform: 'translate(-1px, 0) rotate(-9deg)' },
-  { transform: 'translate(1px, -1px) rotate(8deg)' },
-  { transform: 'translate(0, 0) rotate(0deg)' },
-];
-
-/** A new kernel on the tip, `delay` ms from now: it swells up, jiggles a few times, and waits. */
-function heat(delay = 0) {
-  if (!delay) kernel.getAnimations().forEach((a) => a.cancel());
-  return [
-    kernel.animate(REGROW, { duration: REGROW_MS, delay, easing: 'ease-out' }),
-    kernel.animate(JIGGLE, { duration: JIGGLE_MS, iterations: JIGGLES, delay: delay + REGROW_MS }),
-  ];
-}
-
 /**
- * Moves the kernel to `to` (fraction of the track) from `from`, over `ms` — called beside every
+ * Moves the tip marker to `to` (fraction of the track) from `from`, over `ms` — called beside every
  * move of the bar's fill with the same arguments, so it stays on the tip.
  */
 export function followTip(from, to, ms, easing) {
-  if (!kernelX) return;
-  const w = kernelX.parentElement.clientWidth;
+  if (!tipX) return;
+  const w = tipX.parentElement.clientWidth;
   tipTo = to;
-  kernelX.getAnimations().forEach((a) => a.cancel());
-  kernelX.animate([{ transform: `translateX(${from * w}px)` }, { transform: `translateX(${to * w}px)` }], {
+  tipX.getAnimations().forEach((a) => a.cancel());
+  tipX.animate([{ transform: `translateX(${from * w}px)` }, { transform: `translateX(${to * w}px)` }], {
     duration: ms, easing, fill: 'forwards',
   });
 }
@@ -162,12 +135,12 @@ export function pop(id, delay = 0) {
     return () => {};
   }
 
-  // Where the tip will be: the kernel itself for a pop now, and for a later one the end of the
+  // Where the tip will be: the marker itself for a pop now, and for a later one the end of the
   // bar's current move, which every step reaches well inside its first second.
-  const rail = kernelX.parentElement.getBoundingClientRect();
-  const tip = kernel.getBoundingClientRect();
-  const x0 = delay ? rail.left + tipTo * rail.width : tip.left + tip.width / 2;
-  const y0 = tip.top + tip.height / 2;
+  const rail = tipX.parentElement.getBoundingClientRect();
+  const tip = tipX.getBoundingClientRect();
+  const x0 = delay ? rail.left + tipTo * rail.width : tip.left;
+  const y0 = rail.top + rail.height / 2;
   const vh = window.innerHeight;
   const size = Math.round(Math.min(POP_PX, vh * 0.12));
 
@@ -176,15 +149,34 @@ export function pop(id, delay = 0) {
   const g = GRAVITY_VH * vh;
   const drop = vh + size - y0;
   const t = (v + Math.sqrt(v * v + 2 * g * drop)) / g;
-  const vx = range(DRIFT_PX) * either();
-  const spin = range(SPIN) * either();
+  const flight = {
+    x0, y0, t, vx: range(DRIFT_PX) * either(), v, g, spin: range(SPIN) * either(), cell, size,
+  };
+
+  // The trail first, so the model draws over it.
+  const anims = [...TRAIL].reverse().map((c) => fly(flight, delay + c.lag, c.alpha, c.scale));
+  anims.push(fly(flight, delay, 1, 1));
+  const at = performance.now() + delay;
+  return () => {
+    if (performance.now() >= at) return;
+    anims.forEach((a) => a.cancel());
+  };
+}
+
+/**
+ * One copy of a flight, `delay` ms from now, at `alpha` and `scale`. Hidden until it starts by an
+ * opacity animation on its wrapper that only applies while active, so a delayed copy needs no
+ * script to appear; gone from the page when it lands. Answers its spin animation, whose cancel
+ * removes it.
+ */
+function fly({ x0, y0, t, vx, v, g, spin, cell, size }, delay, alpha, scale) {
   const ms = t * 1000;
   const timing = { duration: ms, delay, easing: 'linear' };
-
   const group = document.createElement('div');
   const flyX = document.createElement('div');
   const flyY = document.createElement('div');
   const body = document.createElement('div');
+  Object.assign(group.style, { opacity: '0' });
   Object.assign(flyX.style, { position: 'absolute', left: `${x0}px`, top: `${y0}px`, willChange: 'transform' });
   Object.assign(flyY.style, { willChange: 'transform' });
   Object.assign(body.style, {
@@ -198,13 +190,9 @@ export function pop(id, delay = 0) {
   flyY.appendChild(body);
   flyX.appendChild(flyY);
   group.appendChild(flyX);
-  burst(group, x0, y0, delay);
   layer.appendChild(group);
-  if (delay) {
-    group.style.opacity = '0';
-    group.animate([{ opacity: 1 }, { opacity: 1 }], { duration: ms, delay });
-  }
 
+  group.animate([{ opacity: alpha }, { opacity: alpha }], timing);
   flyX.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${vx * t}px)` }], timing);
   const ys = [];
   for (let k = 0; k <= SAMPLES; k++) {
@@ -212,57 +200,25 @@ export function pop(id, delay = 0) {
     ys.push({ transform: `translateY(${-v * s + 0.5 * g * s * s}px)` });
   }
   flyY.animate(ys, timing);
-  // Bursts out of the kernel small and overshoots, while it starts to tumble.
-  const flight = body.animate([
-    { transform: 'rotate(0deg) scale(0.2)' },
-    { transform: `rotate(${spin * 0.1}deg) scale(1.18)`, offset: 0.1 / t },
-    { transform: `rotate(${spin * 0.24}deg) scale(1)`, offset: 0.24 / t },
-    { transform: `rotate(${spin * t}deg) scale(1)` },
+  // Bursts out of the bar small and overshoots, while it starts to tumble.
+  const turn = body.animate([
+    { transform: `rotate(0deg) scale(${0.2 * scale})` },
+    { transform: `rotate(${spin * 0.1}deg) scale(${1.18 * scale})`, offset: 0.1 / t },
+    { transform: `rotate(${spin * 0.24}deg) scale(${scale})`, offset: 0.24 / t },
+    { transform: `rotate(${spin * t}deg) scale(${scale})` },
   ], timing);
   const gone = () => group.remove();
-  flight.finished.then(gone, gone);
-
-  // The kernel goes with it and a new one swells up in its place. A delayed regrow overrides the
-  // jiggle only while it plays, so it needs no script when it starts either.
-  const kernelAnims = heat(delay);
-  const at = performance.now() + delay;
-  return () => {
-    if (performance.now() >= at) return;
-    flight.cancel();
-    kernelAnims.forEach((a) => a.cancel());
-  };
+  turn.finished.then(gone, gone);
+  return turn;
 }
 
-/** The pop itself: a few flecks of popped corn flung out of the kernel, gone in a third of a second. */
-function burst(group, x, y, delay) {
-  for (let n = 0; n < PUFFS; n++) {
-    const fleck = document.createElement('div');
-    const r = 3 + Math.random() * 3;
-    Object.assign(fleck.style, {
-      position: 'absolute', left: `${x - r}px`, top: `${y - r}px`, width: `${2 * r}px`, height: `${2 * r}px`,
-      borderRadius: '50%', background: n % 3 ? PALETTE.popFluff : PALETTE.popKernel, opacity: '0',
-      willChange: 'transform, opacity',
-    });
-    group.appendChild(fleck);
-    const a = (n / PUFFS) * Math.PI * 2 + Math.random() * 0.6;
-    const d = 18 + Math.random() * 16;
-    fleck.animate([
-      { transform: 'translate(0, 0) scale(0.4)', opacity: 1 },
-      { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d - 6}px) scale(1)`, opacity: 0 },
-    ], { duration: BURST_MS, delay, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' });
-  }
-}
-
-/** The load is done: the kernel goes with the bar, and anything still in the air finishes falling. */
-export function stopPopcorn(fadeMs) {
+/** The load is done: anything still in the air finishes falling. */
+export function stopPopcorn() {
   if (!layer) return;
-  const k = kernelX;
-  k.animate([{ opacity: 1 }, { opacity: 0 }], { duration: fadeMs, fill: 'forwards' });
   const el = layer;
   // Long enough for the last pop to fall out of frame.
   setTimeout(() => el.remove(), 2500);
   layer = null;
-  kernel = null;
-  kernelX = null;
+  tipX = null;
   pending = null;
 }

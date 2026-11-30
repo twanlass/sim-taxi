@@ -67,11 +67,6 @@ export const PALETTE = {
   // Flat, no gloss — the HUD's rule (no white shine) holds for the one thing on screen at boot too.
   loadTrack: '#2A2A2E',
   loadFill: '#F5C130',
-  // The popcorn on the bar's tip (game/popcorn.js): a toasted kernel with a darker hull on one side,
-  // and the cream flecks it throws when it pops. Flat fills, no highlight.
-  popKernel: '#E2A43A',
-  popKernelShade: '#A86F24',
-  popFluff: '#FFF0CF',
   // The stick's debug line off the taxi's nose (game/steerline.js): the raw thumb, and the street it
   // snapped to in the taxi's yellow.
   steerLineStick: '#FFFFFF',

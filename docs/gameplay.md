@@ -81,10 +81,10 @@ Each step is announced and *then* given two frames before its slice blocks; anno
 before, it was painted only after the slice it described had finished.
 
 **Each line pops the thing it names out of the bar, like popcorn** (game/popcorn.js; Tyler,
-2026-11-30). A toasted kernel sits jiggling on the bar's leading edge, riding it as it fills; when a
-line goes up it bursts in a few cream flecks and the model the line is about flies out — "Fuelling
-the taxi…" throws the taxi — up over the word on a real ballistic arc, tumbling, and falls out of
-the bottom of the screen, while a new kernel swells up on the tip. Each line also queues two more
+2026-11-30). When a line goes up, the model the line is about bursts out of the bar's leading edge
+— "Fuelling the taxi…" throws the taxi — flies up over the word on a real ballistic arc, tumbling,
+and falls out of the bottom of the screen with a faint trail of fading copies behind it. Popcorn is
+the motion only; there is no kernel. Each line also queues two more
 pops 1.5 s apart behind its own, called off by the next line if they have not gone, so a slice that
 blocks for seconds on a cold launch still throws something every second and a half; a warm launch's
 steps come faster and only the line's own pop shows. The models are **pictures, not meshes**: the
@@ -96,11 +96,13 @@ sheet, `assets/loader/popcorn.webp` (~78 KB, fetched at low priority), and every
 Animation on `transform` or `opacity`, the same kind the bar's creep is, set off a frame before the
 slice blocks — a delayed pop is handed to the compositor in advance with its start time, so nothing
 has to run when it goes. The arc is `v·t + g·t²/2` sampled into keyframes at linear easing, on
-three nested elements for x, y and the spin. **Re-run `node tools/popcorn.mjs` after changing a
-model on the sheet**, or the loading screen keeps throwing the old one. The kernel jiggles four times after each pop rather than forever: an endless animation
-cost up to 0.8 s of a headless boot, where compositing shares the CPU with SwiftShader. The shaders
-are untouched (`tools/boottime.mjs --compare` reports the same 173 modules), so a cold launch's
-compile work is exactly what it was. `?popcorn=classic` is the bar
+three nested elements for x, y and the spin, and the trail is the same flight started 40, 80 and
+120 ms later at falling opacity, so it lies exactly on the arc. **Re-run `node tools/popcorn.mjs`
+after changing a model on the sheet**, or the loading screen keeps throwing the old one. Nothing
+animates between pops: the first build's endlessly jiggling kernel cost up to 0.8 s of a headless
+boot, where compositing shares the CPU with SwiftShader. The shaders are untouched
+(`tools/boottime.mjs --compare` reports the same 173 modules), so a cold launch's compile work is
+exactly what it was. `?popcorn=classic` is the bar
 alone, and `prefers-reduced-motion` turns it off. Headless Chromium cannot show the mid-slice pops: in a
 recording the bar, the caption's breathe and the pops all freeze together for a slice's length,
 which reads as SwiftShader's compile holding up the compositor itself, so the check for them is a
