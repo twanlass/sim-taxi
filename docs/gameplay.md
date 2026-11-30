@@ -1437,18 +1437,8 @@ below still made last-minute turns hard.
   Loco and the brake, and the slide works across all three (`pedalZones` clips stacked pedals the
   way it clips side-by-side ones). F is the gas on a keyboard, R2/R1 on a pad. Tyler, 2026-11-29:
   "first try a separate button for loco ... and see how that feels" — a tap-to-use Loco may follow.
-  `?pedals=classic` or the Drive panel's Pedals switch (`gasPedal`) puts back the model below.
-- **Loco by the charge.** On the gas pedal Loco is a tap, not a hold: the tank is cut into three
-  charges (`LOCO_CHARGES`, two dark cuts across the fuel arc) and a tap spends one at once for a
-  `LOCO_BURST_SECONDS` (2.5s) boost that runs its time whatever the thumb does (`burst` in
-  game/boost.js). A tap mid-burst spends another and adds its seconds on. Under a whole charge the
-  button is grey and dead. The run opens with all three. Refills are the tank's own pours on the
-  same scale — a drop-off is one charge, a package half, a gas station the lot — plus half a charge
-  for a free-driving drift held a second or more (`FREE_DRIFT_PAY_AFTER`). The trickle out of empty is
-  off: it climbs to a quarter, which is no charge. Tyler, 2026-11-29: "imagine you start with three
-  locos and you tap it and it boosts for a couple seconds... so it becomes a resource". The tank is
-  real here; the bottomless test tank is only for hold Loco. `?locotap=classic` makes Loco a hold on
-  its own button again (the burn, with the tank bottomless unless `?fuel=limited`).
+  The tank is still bottomless in Joystick mode unless `?fuel=limited`. `?pedals=classic` or the Drive
+  panel's Pedals switch (`gasPedal`) puts back the model below.
 - **Traffic knows it is there** (`freeInLane` in sim/traffic.js). While the taxi is plainly in a
   lane — within 2.2 of its line, inside its length rather than in a junction box, pointing within 40°
   of its way — it is listed in that lane like any car, so the car behind follows it, queues behind it

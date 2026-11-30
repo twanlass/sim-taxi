@@ -84,10 +84,10 @@ import { createDriveThru } from './game/drivethru.js';
 import { createBurgerRun } from './game/burgerrun.js';
 import { createDepotRun } from './game/depotrun.js';
 import {
-  createBoost, BOOST_FARE_REWARD, BOOST_PARCEL_REWARD, BOOST_BURGER_REWARD, BOOST_DURATION, LOCO_CHARGES,
+  createBoost, BOOST_FARE_REWARD, BOOST_PARCEL_REWARD, BOOST_BURGER_REWARD, BOOST_DURATION,
 } from './game/boost.js';
 import { createBoostMeter } from './game/boostmeter.js';
-import { pointAt as fuelPointAt, widthAt as fuelWidthAt, bandPath as fuelBandPath, frontAt as fuelFrontAt, glintAt as fuelGlintAt, RIM as FUEL_RIM, CAP as FUEL_CAP, useClassicArc as useClassicFuelArc, useClassicGap as useClassicFuelGap, flameRadius as fuelFlameRadius, bendFlame as fuelBendFlame, flameAngle as fuelFlameAngle } from './game/fuelarc.js';
+import { bandPath as fuelBandPath, frontAt as fuelFrontAt, glintAt as fuelGlintAt, RIM as FUEL_RIM, CAP as FUEL_CAP, useClassicArc as useClassicFuelArc, useClassicGap as useClassicFuelGap, flameRadius as fuelFlameRadius, bendFlame as fuelBendFlame, flameAngle as fuelFlameAngle } from './game/fuelarc.js';
 import { createImpact } from './game/impact.js';
 import { createTaxiDamage, SMOKE_FRACTION, BOOT_FRACTION } from './game/taxidamage.js';
 import { createHitCue, hitCueMode } from './game/hitcue.js';
@@ -2213,13 +2213,6 @@ const freeDrive = steerFree && stick ? createFreeDrive({
 if (freeDrive && new URLSearchParams(window.location.search).get('pedals') === 'classic') {
   freeDrive.tune.gasPedal = 0;
 }
-// Loco by the charge (game/boost.js, LOCO_CHARGES): on the gas pedal, Loco is a tap that spends one
-// of three charges on a LOCO_BURST_SECONDS boost, and the run opens with all three. Tyler,
-// 2026-11-29: "instead of loco being something you hold... you hit and the car uses loco for like a
-// boost for a short period of time, and then you have to find ways to refill it". `?locotap=classic`
-// keeps Loco a hold on its own button.
-const locoTapParam = new URLSearchParams(window.location.search).get('locotap') !== 'classic';
-const locoTapOn = () => locoTapParam && Boolean(freeDrive?.tune.gasPedal);
 
 // The steering debug overlay, a tool for tuning free driving.
 // Both tools only under `?dev` or `?debug` (or `?driveviz`, which asks for the overlay outright): a
@@ -3726,9 +3719,7 @@ function bustByPolice(ram) {
 
 // Orthographic camera: the vertical world span is exactly 2 * zoom, so world-units-per-pixel
 // falls straight out of the frustum height.
-// A full tank of three charges to open with on tap Loco; a third of a tank otherwise.
-const boost = createBoost(BOOST_DURATION, locoTapOn() ? 1 : undefined);
-boost.setCharges(locoTapOn());
+const boost = createBoost();
 const skids = tagFx(scene, () => createSkidMarks(scene));
 // The squall's tyre tracks: the rubber's streak machinery, repainted per stamp (`wetTyres` below).
 // A bigger pool than the rubber's because it is laid on every straight, not only in a slide: two
@@ -5576,24 +5567,6 @@ const fuelEdge = boostMeterEl?.querySelector('.boost-edge');
 const fuelGlint = boostMeterEl?.querySelector('.boost-glint');
 fuelTrack?.setAttribute('d', fuelBandPath(0, 1, FUEL_RIM));
 let fuelDrawn = -1;
-// The charge marks: two dark cuts straight across the band at a third and two thirds, in the track's
-// own colour, so the arc reads as three cells. Drawn once; CSS shows them on tap Loco only.
-if (boostMeterEl) {
-  const svg = boostMeterEl.querySelector('.boost-arc');
-  const before = boostMeterEl.querySelector('.boost-glint');
-  for (let k = 1; k < LOCO_CHARGES; k++) {
-    const p = fuelPointAt(k / LOCO_CHARGES);
-    const w = fuelWidthAt(k / LOCO_CHARGES);
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line.setAttribute('class', 'boost-notch');
-    line.setAttribute('x1', (p.x - p.nx * FUEL_RIM).toFixed(2));
-    line.setAttribute('y1', (p.y - p.ny * FUEL_RIM).toFixed(2));
-    line.setAttribute('x2', (p.x + p.nx * (w + FUEL_RIM)).toFixed(2));
-    line.setAttribute('y2', (p.y + p.ny * (w + FUEL_RIM)).toFixed(2));
-    svg?.insertBefore(line, before);
-  }
-}
-
 function drawFuelArc(level) {
   if (!fuelFill || Math.abs(level - fuelDrawn) < 0.0005) return;
   fuelDrawn = level;
@@ -5699,10 +5672,8 @@ function wakeLoco() {
 function updateBoostButton(dt) {
   if (!boostButton) return;
   const mode = boost.state.mode;
-  // Dead: an empty tank, or on tap Loco less than a whole charge with no burst running.
-  const locoDead = boost.charges() ? mode !== 'active' && boost.chargesLeft() < 1 : mode === 'empty';
-  if (locoWasEmpty && !locoDead && locoGrey) wakeLoco();
-  locoWasEmpty = locoDead;
+  if (locoWasEmpty && mode !== 'empty' && locoGrey) wakeLoco();
+  locoWasEmpty = mode === 'empty';
   // The recharge out of 'empty' is fed to the meter as a pour, because to the player it is one:
   // fuel is arriving and the bar is moving. That buys the climb the leading edge and the glow for
   // free, and — the part worth the reuse — the spring on the end, which fires on the frame the
@@ -5714,7 +5685,7 @@ function updateBoostButton(dt) {
   for (const el of [boostButton, boostMeterEl]) {
     if (!el) continue;
     el.classList.toggle('is-active', mode === 'active');
-    el.classList.toggle('is-empty', locoDead);
+    el.classList.toggle('is-empty', mode === 'empty');
     el.classList.toggle('is-charging', charging);
     el.classList.toggle('is-filling', boostMeter.state.fill > 0);
     el.style.setProperty('--pct', `${(boostMeter.state.pct * 100).toFixed(1)}%`);
@@ -5734,9 +5705,7 @@ function updateBoostButton(dt) {
   // trickle finishing its climb to a quarter tank (game/boost.js). A pressable-looking pill over a
   // tank with a sixtieth of a second in it would be a lie, so 'empty' covers the whole recharge and
   // the bar climbing behind the dead button is what says it is coming back.
-  boostButton.disabled = locoDead;
-  // The three charges, marked on the arc (`.boost-notch`), only on tap Loco.
-  boostMeterEl?.classList.toggle('is-charges', boost.charges());
+  boostButton.disabled = mode === 'empty';
 }
 
 // The press itself, with no idea what pressed it — the pill, the spacebar and a thumb sliding onto
@@ -5781,14 +5750,6 @@ function holdLocoMode() {
   }
   // A taxi stalled against something it hit drives on from here — and only from here.
   traffic.taxi.stalled = false;
-  if (locoTapOn()) {
-    // A tap: a charge for a burst, or another charge stacked on the one running. No charge, nothing.
-    const had = boost.chargesLeft();
-    if (boost.burst()) kickLocoMode();
-    else if (boost.chargesLeft() < had) haptic('loco');
-    else return false;
-    return true;
-  }
   if (boost.press()) {
     kickLocoMode();
   }
@@ -6309,9 +6270,6 @@ let wasSliding = false;
 // whether the last frame was drifting (for the screech on the first).
 const FREE_SKID_SLIP = 2.5;
 let freeDriftWas = false;
-// ...when it started, and how long one has to last before it pays half a charge on tap Loco.
-let freeDriftAt = 0;
-const FREE_DRIFT_PAY_AFTER = 1;
 
 /** One pair of marks under the rear wheels, at the car's current pose. */
 function stampRearRubber(car) {
@@ -6400,13 +6358,6 @@ function layRubber(dt) {
   if (car.freeDrift && !freeDriftWas) {
     sfx?.play('skid');
     haptic('drift');
-    freeDriftAt = simClock;
-  }
-  // On tap Loco a drift held long enough pays half a charge back on the way out — a package's worth
-  // (Tyler, 2026-11-29: refills from "drop-offs, drifts, other things... or gas stations").
-  if (!car.freeDrift && freeDriftWas && locoTapOn() && !car.crashed
-    && simClock - freeDriftAt >= FREE_DRIFT_PAY_AFTER) {
-    boost.topUp(BOOST_PARCEL_REWARD);
   }
   freeDriftWas = Boolean(car.freeDrift);
 
@@ -8101,9 +8052,7 @@ function tick() {
   // Steering is on test with a bottomless tank (Tyler, 2026-11-24: "unlimited loco for now while we
   // test this mechanic"), so how much Loco the driving takes is not mixed up with how it steers.
   // `?fuel=limited` puts the tank back.
-  // ...except on tap Loco, where the charges are the whole point.
-  boost.setCharges(locoTapOn());
-  if (steerOn && !fuelLimited && !locoTapOn()) boost.state.fuel = BOOST_DURATION;
+  if (steerOn && !fuelLimited) boost.state.fuel = BOOST_DURATION;
   // A stall waits on a press of the pill (sim/collisions.js BUMP_STOP), so it cannot outlast a
   // pill that will not press: a tank run dry gets driven on, rather than parked for the five
   // seconds the floor takes to come back. And a cut scene owns a staged taxi outright.

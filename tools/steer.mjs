@@ -29,7 +29,6 @@ const CRUISE = () => ({ ...FREE_TUNING, gasPedal: 0, stickCorrect: 1, magnetOnSt
   loco: null, turnTop: 19, turnGain: 8, yawLag: 0.11, relSpan: 0.6, steerCurve: 1, settle: 3, wallTurn: 7, gasAccel: 12 });
 import { cityNetwork } from '../src/city/roadnet.js';
 import { deadZone, nearestInDirection, STICK_DEAD } from '../src/game/gamepad.js';
-import { createBoost, BOOST_DURATION, BOOST_FARE_REWARD, LOCO_CHARGES, LOCO_BURST_SECONDS } from '../src/game/boost.js';
 
 let passed = 0;
 let failed = 0;
@@ -935,34 +934,6 @@ taxi.stickNudge = 0;
   check('pad: right from Play is the button beside it', nearestInDirection(play, menu, [1, 0])?.el === 'board');
   check('pad: down from the side button lands in the column', nearestInDirection(board, menu, [0, 1])?.el === 'settings');
   check('pad: up from the top stays put', nearestInDirection(play, menu, [0, -1]) === null);
-}
-
-// --- Tap Loco (game/boost.js, `burst`) ---------------------------------------------------------
-// Three charges in a full tank; a tap spends one at once and boosts for LOCO_BURST_SECONDS whether
-// the thumb stays down or not; a tap mid-burst stacks; with less than a charge nothing happens; and
-// a drop-off's third pours exactly one charge back.
-{
-  const b = createBoost(BOOST_DURATION, 1);
-  b.setCharges(true);
-  const full = b.chargesLeft();
-  const first = b.burst();
-  b.release();
-  for (let t = 0; t < LOCO_BURST_SECONDS - 0.1; t += STEP) b.update(STEP);
-  const stillOn = b.isActive();
-  for (let t = 0; t < 0.2; t += STEP) b.update(STEP);
-  const ended = !b.isActive();
-  check('tap Loco: three charges to start, a tap boosts for the burst whatever the thumb does, then stops',
-    full === LOCO_CHARGES && first && stillOn && ended, `${full} charges, on ${stillOn}, off after ${ended}`);
-  b.burst();
-  const stacked = b.burst();
-  check('...a tap mid-burst stacks another charge on the same boost', !stacked && b.state.burstLeft > LOCO_BURST_SECONDS
-    && b.chargesLeft() === 0, `${b.state.burstLeft.toFixed(2)}s, ${b.chargesLeft()} left`);
-  for (let t = 0; t < 2 * LOCO_BURST_SECONDS + 2; t += STEP) b.update(STEP);
-  const dry = b.burst();
-  b.topUp(BOOST_FARE_REWARD);
-  for (let t = 0; t < 2; t += STEP) b.update(STEP);
-  check('...with no charge a tap does nothing, and a drop-off pours one charge back',
-    !dry && b.chargesLeft() === 1, `${b.chargesLeft()} after a drop-off`);
 }
 
 console.log(`steered trips: mean ${(total / Math.max(1, arrived)).toFixed(1)}s`);
