@@ -1195,6 +1195,22 @@ export const PALETTE = {
   billboardLamp: '#FFF2CC',
   // The lamps' beams, additive: warm, and dim, because they add to whatever is behind them.
   billboardBeam: '#4A3D24',
+  // The graffiti (city/graffiti.js): spray-can colours a notch off full saturation, so a piece
+  // reads as paint on a wall in the city's own toy palette rather than as a sticker on it. Each
+  // fill has a deep partner for the lower half of its letters. No white: the light outline is a
+  // warm cream, and nothing is drawn as a highlight (no gloss, Tyler).
+  graffitiInk: '#1F2229',
+  graffitiCream: '#EDE4CF',
+  graffitiPink: '#E2679A',
+  graffitiPinkDeep: '#B2457A',
+  graffitiTeal: '#2DB0A2',
+  graffitiTealDeep: '#1C7F78',
+  graffitiOrange: '#EE8A3C',
+  graffitiOrangeDeep: '#C25E28',
+  graffitiPurple: '#7C5EC8',
+  graffitiPurpleDeep: '#55409C',
+  graffitiYellow: '#F0C04C',
+  graffitiBlue: '#3D80D6',
   // The tube man at the car wash (game/tubeman.js), off the photo Tyler sent: a fire-engine
   // red tube, a shock of yellow streamers for hair and the same yellow on the cuffs, a white
   // cartoon face, and a dark blower box under him.

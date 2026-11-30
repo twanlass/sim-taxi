@@ -40,7 +40,8 @@ import { createGround, KERB_H } from './city/ground.js';
 import { createManholes } from './city/manholes.js';
 import { createManholeSteam } from './game/manholesteam.js';
 import { createAsphaltPatches } from './city/asphaltpatch.js';
-import { createRiver, bridgeLines, bridgeSpan, deckHeightAt } from './city/river.js';
+import { createRiver, bridgeLines, bridgeSpan, deckHeightAt, waterEdges } from './city/river.js';
+import { createGraffiti, planGraffiti, viaductOpen, GRAFFITI_CLASSIC } from './city/graffiti.js';
 import { createHarbor } from './city/harbor.js';
 import { createNorthPark } from './city/northpark.js';
 import { createSouthShore } from './city/southshore.js';
@@ -63,7 +64,7 @@ import { createVetClinic, VET_CLASSIC } from './city/vetclinic.js';
 import { createDonutShop, DONUT_CLASSIC } from './city/donutshop.js';
 import { createBillboard, BILLBOARD_CLASSIC } from './city/billboard.js';
 import { createCrane, CRANE_CLASSIC } from './city/crane.js';
-import { createGraveyard, LANDMARK as GRAVEYARD_LANDMARK } from './city/graveyard.js';
+import { createGraveyard, LANDMARK as GRAVEYARD_LANDMARK, wallFaces as graveWallFaces } from './city/graveyard.js';
 import { plantedCrowns } from './city/props.js';
 import {
   createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE, TRUCK_LEN, TRUCK_W, laysPassRubber, copLaysRubber, SPEED,
@@ -1333,6 +1334,30 @@ const occluders = setCityOccluders(
 );
 // The same field is what the cars' paint reflects (`propMaterial({ gloss })`, util/geo.js).
 setGlossCity(occluders, SKYLINE_CEILING);
+// A few pieces of graffiti on walls the camera can see (city/graffiti.js), placed now because the
+// sightline field above is what says which walls those are. One mesh; null on `?graffiti=classic`.
+const graffiti = GRAFFITI_CLASSIC ? null : createGraffiti(planGraffiti({
+  towers: city.towers,
+  edges: river ? waterEdges() : null,
+  bridges: bridgeLines().map((i) => { const s = bridgeSpan(i); return { x0: s.cx - s.outer, x1: s.cx + s.outer }; }),
+  skatepark: props.skatepark,
+  graveyard: graveyard ? graveWallFaces(graveyard.site) : [],
+  columns: ltrain ? (() => {
+    const plan = planLTrain();
+    if (!plan) return [];
+    return plan.columns.map((a) => ({ ...plan.world(a), ...plan.frame(a) })).filter((c) => c.x > lineX(0) && c.x < lineX(GRID_I)
+      && c.z > lineZ(0) && c.z < lineZ(GRID_J)).map((c) => ({
+      x: c.x, z: c.z, hx: c.hx, hz: c.hz, w: LTRAIN_DIMENSIONS.COLUMN_W, base: KERB_H,
+      top: LTRAIN_DIMENSIONS.CAP_UNDERSIDE,
+    }));
+  })() : [],
+  clear: sightlineClear,
+  open: ltrain ? viaductOpen(planLTrain(), {
+    under: LTRAIN_DIMENSIONS.DECK_UNDERSIDE - 0.3, top: LTRAIN_DIMENSIONS.DECK_TOP + 3.6,
+    half: LTRAIN_DIMENSIONS.DECK_HALF_W + 0.4,
+  }) : undefined,
+}));
+if (graffiti) scene.add(graffiti);
 // Five to seven mended cuts in a side street's lane (city/asphaltpatch.js), its own stream, each one
 // where the camera can see all of it — hence here, after the sightline field. Part of the road look,
 // so `?roads=classic` leaves them out.
@@ -2463,7 +2488,7 @@ const cityEntry = createCityEntry({
     ...(vet?.meshes ?? []), ...(donut?.meshes ?? []), ...billboards.flatMap((b) => b.meshes), ...(crane?.meshes ?? []),
     ...(lamps ? [lamps.posts, lamps.heads] : []),
     ...(props.courtMesh ? [props.courtMesh] : []), ...(props.skateMesh ? [props.skateMesh] : []),
-    ...(props.pondMesh ? [props.pondMesh] : [])],
+    ...(props.pondMesh ? [props.pondMesh] : []), ...(graffiti ? [graffiti] : [])],
   // The two things in the city the wave's vertex shader cannot reach, because they turn: the
   // depot's sign and the burger over the drive-through. See the `objects` note in
   // game/cityentry.js.
@@ -10058,6 +10083,8 @@ if (!shot && wantsDebugPanel) {
 
 window.__taxi = {
   scene,
+  /** Where this city's graffiti went (city/graffiti.js): one site per piece, empty on `?graffiti=classic`. */
+  graffiti: graffiti?.userData.sites ?? [],
   drawCalls,
   unported,
   /** Pac-Man steering (game/steer.js), null under `?steer=classic`; `live()` says whether it is driving. */
