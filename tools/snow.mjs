@@ -275,35 +275,55 @@ check('and not on Saturday, in Arcade, or with the week off', !snowDayAtBoot('',
 // --- The weather turning (game/weather.js) -------------------------------------------------------
 
 {
-  const { createWeatherTurn, coverAt, SNOW_AT, SPREAD, RATE, COVER_MAX, FAST_STAGE } = await import('../src/game/weather.js');
+  const { createWeatherTurn, coverAt, SNOW_AT, SPREAD, RATE, COVER_MAX, FAST } = await import('../src/game/weather.js');
   const { createSquall, CROSS, GAP } = await import('../src/game/squall.js');
-  const turn = createWeatherTurn({ pick: () => 0 });
-  turn.update(1);
-  check('the weather clock waits for the pedals', turn.state.clock === 0 && turn.state.stage === 'squall');
-  turn.seek(SNOW_AT - CROSS - 1);
-  check('the squall alone, open, well before the snow', !turn.state.closed && turn.state.snow === 0 && turn.state.depth === 0);
-  turn.seek(SNOW_AT - CROSS + 1);
-  check('the squall closes a crossing ahead of the snow', turn.state.closed && turn.state.stage === 'squall');
+  // The roll: an even third each off the first draw, the corner off the second.
+  const rolled = (v) => createWeatherTurn({ pick: () => v }).state.kind;
+  check('the roll gives sunny, squall and snow', rolled(0.1) === 'sun' && rolled(0.5) === 'squall' && rolled(0.9) === 'snow'
+    && rolled(0.999999) === 'snow');
+  check('a pinned kind wins the roll', createWeatherTurn({ pick: () => 0.1, kind: 'snow' }).state.kind === 'snow');
+  const draws = [0.1, 0.9, 0.5, 0.2];
+  let at = 0;
+  const rerolled = createWeatherTurn({ pick: () => draws[at++ % draws.length] });
+  const first = rerolled.state.kind;
+  rerolled.reset();
+  check('Play again rolls again', first === 'sun' && rerolled.state.kind === 'squall');
+  // Before the pedals nothing closes the squall, whatever was rolled: Story never starts the clock.
+  const sunny = createWeatherTurn({ kind: 'sun' });
+  sunny.update(1);
+  check('the weather clock waits for the pedals and touches nothing until then', sunny.state.clock === 0 && !sunny.state.closed);
+  sunny.begin();
+  sunny.update(600);
+  check('a sunny run closes the squall and never snows', sunny.state.closed && sunny.state.snow === 0
+    && sunny.coverAt(0, 0) === 0);
+  const wet = createWeatherTurn({ kind: 'squall' });
+  wet.seek(600);
+  check('a squall run keeps the squall open and never snows', !wet.state.closed && wet.state.snow === 0
+    && wet.state.depth === 0 && wet.coverAt(wet.front.x, wet.front.z) === 0);
+  const turn = createWeatherTurn({ pick: () => 0, kind: 'snow' });
+  turn.seek(SNOW_AT - 1);
+  check('a snow run: the squall closed, bare until the snow', turn.state.closed && turn.state.depth === 0
+    && turn.state.stage === 'clear');
   const f = turn.front;
   turn.seek(SNOW_AT + 30);
   const here = turn.coverAt(f.x, f.z);
   const edge = SPREAD * 30;
   check('the snow starts where it starts and spreads out from there', here > 0.3
-    && turn.coverAt(f.x + edge * 0.5, f.z) > 0 && turn.coverAt(f.x + edge + 2, f.z) === 0,
-    `${here.toFixed(2)} at the start, edge ${edge} out`);
+    && turn.coverAt(f.x + edge * 0.5, f.z) > 0 && turn.coverAt(f.x + edge + 2, f.z) === 0
+    && turn.state.stage === 'snow', `${here.toFixed(2)} at the start, edge ${edge} out`);
   check('deepest where it started, shallowing toward the edge',
     turn.coverAt(f.x + 10, f.z) < here && turn.coverAt(f.x + 20, f.z) < turn.coverAt(f.x + 10, f.z));
   check('it starts near a corner of the island', Math.abs(f.x) > 20 && Math.abs(f.z) > 20, `${f.x.toFixed(1)}, ${f.z.toFixed(1)}`);
   check('the cover caps', coverAt(f, SNOW_AT + 3600, f.x, f.z) === COVER_MAX);
   check('the cover is the shader\'s line', Math.abs(coverAt(f, SNOW_AT + 100, f.x + 30, f.z)
     - (RATE * 100 - (RATE / SPREAD) * 30)) < 1e-9);
-  // Fast weather: 30 s of play to the snow.
-  const quick = createWeatherTurn({ fast: () => true });
+  // Fast weather: the clock at FAST times.
+  const quick = createWeatherTurn({ fast: () => true, kind: 'snow' });
   quick.begin();
-  for (let k = 0; k < FAST_STAGE * 10; k++) quick.update(0.1);
-  check('fast weather: the snow at 30 s', Math.abs(quick.state.clock - SNOW_AT) < 1, `${quick.state.clock.toFixed(1)}`);
+  for (let k = 0; k < 100; k++) quick.update(0.1);
+  check('fast weather runs the clock at FAST', Math.abs(quick.state.clock - 10 * FAST) < 1e-6, `${quick.state.clock.toFixed(1)}`);
   turn.reset();
-  check('a new run is back to the squall', turn.state.clock === 0 && !turn.state.running && turn.state.snow === 0
+  check('a new run is bare, clock stopped', turn.state.clock === 0 && !turn.state.running && turn.state.snow === 0
     && !turn.state.closed);
 
   // A closed squall finishes the crossing under way and starts no other.

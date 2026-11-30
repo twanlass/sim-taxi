@@ -961,6 +961,16 @@ device's clock. Tyler cut it ("Kill the device date thing", 2026-11-26): a week 
 every run looks the same is a theme, not an event, and it put a reload-sized fork in every mode.
 It became Story's Sunday, the Snow Day, with `?snow` for any other run.
 
+## Every Arcade run turning squall into snow (2026-11-29, one day)
+
+The first weather progression gave every Arcade run the same arc: the squall from the pedals, closed
+one crossing (75 s) ahead of the snow, then the snow at four minutes on the clock, spreading from a
+corner (Tyler: "if you stay alive long enough, first comes the squall ... and then the squall turns
+into snow"). Played, it was the same thing every time and most runs ended before the snow. Tyler
+asked for "something a little more dynamic / random": each run now rolls sunny, squall or snow at
+the start, and a snow run's snow arrives when the squall would have (20 s). Fast weather went from
+"the squall lasts 30 s" to the whole clock at 4×.
+
 ## The freeze between the squall and the snow (2026-11-29, one day)
 
 The weather turning over an Arcade run first had three stages: the squall to 3:00, a freeze to 5:00,

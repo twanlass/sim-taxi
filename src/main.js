@@ -550,16 +550,21 @@ const squall = squallFlag ? createSquall({
 // reload (`snowMismatch`).
 const snowFlag = getSnow();
 const snowDay = Boolean(snowFlag);
-// The weather turning over an Arcade run (game/weather.js): the squall, then snow spreading from a
-// corner, on one clock that starts with the pedals (and again on Play again, once out of the garage). A held snow, at nothing until the clock brings it in, and no
-// holiday dressing. Not under a pinned squall (a still), and `?weather=classic` keeps the squall all run.
-// `?weatherfast` or the hidden Fast weather row: 30 s of squall, then snow.
+// An Arcade run's weather (game/weather.js): sunny, the squall, or snow spreading from a corner,
+// rolled each run, on a clock that starts with the pedals (and again on Play again, once out of the
+// garage). A held snow, at nothing until the clock brings it in, and no holiday dressing. Not under a
+// pinned squall (a still); `?weather=classic` keeps the squall every run, `?weather=sun|squall|snow`
+// pins the roll. `?weatherfast` or the hidden Fast weather row runs the clock at `FAST`.
+const weatherParam = new URLSearchParams(location.search).get('weather');
 const weatherFastParam = new URLSearchParams(location.search).has('weatherfast');
-// Run seed: which corner the snow sets off from is the situation.
+// Run seed: the roll and the corner the snow sets off from are the situation.
 const weatherRng = makeRng(runSeed + 367);
-const weatherTurn = squall && squallFlag.pin === null
-  && new URLSearchParams(location.search).get('weather') !== 'classic'
-  ? createWeatherTurn({ fast: () => weatherFastParam || settings.get().fastWeather, pick: () => weatherRng.next() }) : null;
+const weatherTurn = squall && squallFlag.pin === null && weatherParam !== 'classic'
+  ? createWeatherTurn({
+    fast: () => weatherFastParam || settings.get().fastWeather,
+    pick: () => weatherRng.next(),
+    kind: weatherParam,
+  }) : null;
 const snow = snowFlag ? createSnow(snowFlag) : weatherTurn ? createSnow({ held: true }) : null;
 const rain = createRain(renderer, {
   enabled: Boolean(storm || squall),
@@ -819,8 +824,8 @@ function applySquall(dt) {
 }
 
 /**
- * The weather turning over an Arcade run (game/weather.js), on top of the squall: the squall closed
- * ahead of the snow, then the snow spreading out from one corner — its cover (`uSnowFront`, so the
+ * An Arcade run's weather (game/weather.js), on top of the squall: the squall closed on a sunny or
+ * snowy run, and on a snowy one the snow spreading out from one corner — its cover (`uSnowFront`, so the
  * shader lays it deepest where it started), flakes around its edge, tracks, sky and lights. Answers
  * what the squall's half folds in: the grip under the taxi, the headlights' level and how far the
  * snow's sky is in.
@@ -10257,7 +10262,7 @@ window.__taxi = {
   fire,
   /** The bag piles and the garbage truck. `garbage.spawn()` brings the truck on now; `piles`, `state`. */
   garbage,
-  /** The weather turning over an Arcade run (game/weather.js) — `state`, `seek(t)`. Null off it. */
+  /** An Arcade run's weather (game/weather.js) — `state` (`kind`), `seek(t)`. Null off it. */
   weather: weatherTurn,
   /** The Snow Day's snowplow (game/plow.js). `plow.spawn()` brings it on now; `state.truck`, `state.cleared`. */
   plow,

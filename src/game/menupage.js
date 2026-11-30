@@ -215,7 +215,7 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
     window.location.reload();
   });
   body.append(joystickRow.row);
-  // Fast weather (`fastWeather`, game/weather.js): an Arcade run's squall 30 s, then snow. Live.
+  // Fast weather (`fastWeather`, game/weather.js): an Arcade run's weather clock at 4x. Live.
   const fastWeatherRow = toggleRow('Fast weather', () => settings.get().fastWeather,
     (on) => settings.set({ fastWeather: on }));
   body.append(fastWeatherRow.row);
