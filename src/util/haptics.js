@@ -72,7 +72,7 @@ import { isNative } from './platform.js';
  *                  wall or a building at `FREE_BUMP_V` or more. Tyler, 2026-11-29: "we need some
  *                  feedback when you hit objects".
  * - `scrape`     — a glancing touch on a wall or a building, free driving: the same news, lighter.
- * - `dry`        — the Loco tank running out under a held gas-and-Loco pill (Joystick mode): the
+ * - `dry`        — the Loco tank running out under a held gas-and-Loco pill (Joystick mode under `?fuel=limited`): the
  *                  car drops from Loco to gas speed with nothing pressed differently, so the hand is
  *                  told why.
  * - `parcel-out` — a package delivered. The payoff, and the only one of the eight that is *earned*

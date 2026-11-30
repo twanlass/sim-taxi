@@ -342,7 +342,6 @@ askOrientation(steerOn);
 // Steered with the stick bottom left (game/joystick.js), the default; `?steer=swipe` reads swipes on
 // the map instead, the first cut of the prototype (Tyler: "No swipe", 2026-11-24).
 const fuelLimited = new URLSearchParams(window.location.search).get('fuel') === 'limited';
-const fuelUnlimited = new URLSearchParams(window.location.search).get('fuel') === 'unlimited';
 const steerStick = steerOn && new URLSearchParams(window.location.search).get('steer') !== 'swipe';
 // Free driving (game/freedrive.js): the stick is a heading and the taxi a body, off the lanes
 // altogether. The default under the stick; `?steer=rails` puts back the queued-turn steering.
@@ -8302,10 +8301,12 @@ function tick() {
   boost.update(dt);
   // Steering is on test with a bottomless tank (Tyler, 2026-11-24: "unlimited loco for now while we
   // test this mechanic"), so how much Loco the driving takes is not mixed up with how it steers.
-  // `?fuel=limited` puts the tank back.
-  // Not with gas and Loco in one, where the tank running dry is what turns Loco back into gas, so it
-  // has to be able to; `?fuel=unlimited` keeps it full there too.
-  if (steerOn && (combinedGas() ? fuelUnlimited : !fuelLimited)) boost.state.fuel = BOOST_DURATION;
+  // `?fuel=limited` puts the tank back. With gas and Loco in one pill that makes the gas Loco, all
+  // the time (Tyler, 2026-11-29: "just have loco be gas. No bar, refills etc. you just rocket around
+  // the whole time"), so the gauge is hidden (`fuel-bottomless`) and a drift kick pays no fuel.
+  const bottomless = steerOn && !fuelLimited;
+  if (bottomless) boost.state.fuel = BOOST_DURATION;
+  document.body.classList.toggle('fuel-bottomless', bottomless);
   boost.setTrickle(!combinedGas());
   // The tank running dry under a held pill drops the car from Loco to gas speed (`combinedGas`);
   // the hand is told why.
@@ -8549,7 +8550,8 @@ function tick() {
       const car = traffic.taxi;
       const tier = car.driftTier - 1;
       const fuel = DRIFT_CHAIN.fuel[tier];
-      flyEnergyToBoost({
+      // No sparks into a gauge that is not there (a bottomless tank, `fuel-bottomless`).
+      if (!document.body.classList.contains('fuel-bottomless')) flyEnergyToBoost({
         from: taxiScreenPos,
         to: fuelScreenPos,
         delay: 0,

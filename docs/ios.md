@@ -203,7 +203,7 @@ particular, because the default insets by the safe area and would double up on t
   | `parcel-out` | a package delivered | `UINotificationFeedbackGenerator` `.success` |
   | `bump` | the taxi hitting another car, or (Joystick mode) a wall or building at 7 u/s or more | `.heavy` |
   | `scrape` | a glancing wall or building touch in Joystick mode, 2 to 7 u/s | `.heavy` at 0.45 |
-  | `dry` | the Loco tank running out under a held gas-and-Loco pill (Joystick mode) | `.soft` at 0.8 |
+  | `dry` | the Loco tank running out under a held gas-and-Loco pill (Joystick mode, `?fuel=limited` only) | `.soft` at 0.8 |
 
   Four of those choices are worth defending. `brake` is `.rigid` rather than something heavier
   because rigid is the hardest, shortest transient UIKit offers and it reads as a *mechanism

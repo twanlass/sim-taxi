@@ -198,8 +198,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?swerve=classic` | The overtake combo is for a car in front only: a car stopped or creeping in the junction ahead is hit rather than swerved round | | [traffic.md](traffic.md#swerving-round-a-car-stood-in-the-junction) |
 | `?passpace=classic` | The overtaking taxi held back to the passed car's speed while it swings out, and to a truck's through every junction of the pass | #520 | [traffic.md](traffic.md) |
 | `?hop=classic` | A hop can stall in mid-air: braking (or crawling) over the hump hangs the taxi in the air | | [river.md](river.md) |
-| `?fuel=limited` | With `?locobutton=classic` (or `?pedals=classic`), steering's bottomless Loco tank back to the ordinary one that drains and refills | | [gameplay.md](gameplay.md#steering) |
-| `?fuel=unlimited` | Joystick mode's combined gas and Loco keeps the tank full, so the gas is always Loco | | [gameplay.md](gameplay.md#steering) |
+| `?fuel=limited` | Steering's bottomless Loco tank (and hidden gauge) back to the ordinary one that drains and refills: with the combined pill, gas speed once it runs dry | | [gameplay.md](gameplay.md#steering) |
 | `?locobutton=classic` | Joystick mode's row of three — brake, a green gas pedal and Loco on its own button — instead of gas and Loco in one pill | | [gameplay.md](gameplay.md#steering) |
 | `?steer=rails` | The queued-turn stick (snap to a street, turn at the next corner, flick to overtake) instead of free driving | | [gameplay.md](gameplay.md#steering) |
 | `?driveviz` | Free driving opens with the steering debug overlay on: the stick ring, magnet windows, raw/corrected/final headings and road keeping round the taxi, and the stick in the top-left corner. `V` toggles it | | [gameplay.md](gameplay.md#the-camera-in-free-driving) |

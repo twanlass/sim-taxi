@@ -296,6 +296,8 @@
         #boost-meter.is-filling .boost-arc { transform: none; }
       }
       body.shot-mode #boost-meter { display: none; }
+      /* A bottomless tank (steering without `?fuel=limited`) has nothing to show. */
+      body.fuel-bottomless #boost-meter { display: none; }
       /* A short green bump when the flying earning lands and the total ticks up, so the counter
          registers the event rather than silently changing digits. Driven from JS by toggling the
          class off/on around a reflow — CSS animations only re-fire when the class transitions. */
