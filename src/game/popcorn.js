@@ -42,6 +42,13 @@ const SPIN = [60, 260];
 const SAMPLES = 16;
 /** The kernel's jiggle while it heats, and the pop itself. */
 const JIGGLE_MS = 220;
+/** How many jiggles a fresh kernel does before it sits still. Not forever: an endless animation on
+ * screen is a compositor frame every vsync for the whole load, and headless — where compositing is
+ * CPU, beside SwiftShader's compiling — the infinite version measured 0.5–0.8 s slower to
+ * `taxi:ready` (10.4 s against 9.6 s median of 7, 2026-11-30) and four jiggles measured the same as
+ * no popcorn at all. A phone composites on the GPU and would hardly notice; there is no call to find
+ * out the hard way. */
+const JIGGLES = 4;
 const BURST_MS = 340;
 const PUFFS = 7;
 
@@ -104,15 +111,20 @@ export function startPopcorn(track, showDelay = 0) {
 const REGROW = [{ transform: 'scale(0)' }, { transform: 'scale(1.15)', offset: 0.7 }, { transform: 'scale(1)' }];
 const REGROW_MS = 260;
 
-function heat() {
-  kernel.getAnimations().forEach((a) => a.cancel());
-  kernel.animate(REGROW, { duration: REGROW_MS, easing: 'ease-out' });
-  kernel.animate([
-    { transform: 'translate(0, 0) rotate(0deg)' },
-    { transform: 'translate(-1px, 0) rotate(-9deg)' },
-    { transform: 'translate(1px, -1px) rotate(8deg)' },
-    { transform: 'translate(0, 0) rotate(0deg)' },
-  ], { duration: JIGGLE_MS, iterations: Infinity, delay: REGROW_MS });
+const JIGGLE = [
+  { transform: 'translate(0, 0) rotate(0deg)' },
+  { transform: 'translate(-1px, 0) rotate(-9deg)' },
+  { transform: 'translate(1px, -1px) rotate(8deg)' },
+  { transform: 'translate(0, 0) rotate(0deg)' },
+];
+
+/** A new kernel on the tip, `delay` ms from now: it swells up, jiggles a few times, and waits. */
+function heat(delay = 0) {
+  if (!delay) kernel.getAnimations().forEach((a) => a.cancel());
+  return [
+    kernel.animate(REGROW, { duration: REGROW_MS, delay, easing: 'ease-out' }),
+    kernel.animate(JIGGLE, { duration: JIGGLE_MS, iterations: JIGGLES, delay: delay + REGROW_MS }),
+  ];
 }
 
 /**
@@ -212,13 +224,12 @@ export function pop(id, delay = 0) {
 
   // The kernel goes with it and a new one swells up in its place. A delayed regrow overrides the
   // jiggle only while it plays, so it needs no script when it starts either.
-  const regrow = delay ? kernel.animate(REGROW, { duration: REGROW_MS, delay, easing: 'ease-out' }) : null;
-  if (!delay) heat();
+  const kernelAnims = heat(delay);
   const at = performance.now() + delay;
   return () => {
     if (performance.now() >= at) return;
     flight.cancel();
-    regrow?.cancel();
+    kernelAnims.forEach((a) => a.cancel());
   };
 }
 
