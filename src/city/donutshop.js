@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BODY_EULER_ORDER, bakeColor, hash01, propMaterial, stampEntry, unlitMaterial } from '../util/geo.js';
 import { color } from '../palette.js';
-import { GRID_I, GRID_J, LANE_TO_KERB, lineX, lineZ } from './grid.js';
+import { GRID_I, GRID_J, LANE_TO_KERB, SIDEWALK_EXTRA, lineX, lineZ } from './grid.js';
 import { KERB_H } from './ground.js';
 import { cityNetwork } from './roadnet.js';
 import { clearOf, hasWaterTower, openSignParts, preferLandmarkShops, signSpot } from './vetclinic.js';
@@ -460,11 +460,14 @@ export function glassDoorGeometry(tower, door) {
 // --- The cruiser's parking space --------------------------------------------------------------
 
 /**
- * The cruiser's centre, out from the kerb line onto the road. Its kerb-side wheels (track 1.4) are
- * then 0.35 onto the pavement and its road-side flank 1.2 out, against the 1.4 at which the flank of
- * a car driving the lane beside it passes (LANE_TO_KERB 2.25 less half of CAR_W 1.7).
+ * The cruiser's centre, out from the kerb line onto the road. On the 0.85 pavement it sat 0.35 out,
+ * kerb-side wheels (track 1.4) 0.35 onto the pavement and its road-side flank 1.2 out — most of a
+ * lane's kerb room, against the 1.4 at which the flank of a car driving the lane beside it passes
+ * (LANE_TO_KERB 2.25 less half of CAR_W 1.7). Tyler, 2026-11-29: "this cop that's kind of in the
+ * road near the donuts". The wider pavement (`SIDEWALK_EXTRA`) moves it in by all of the extra:
+ * kerb-side wheels 1.1 up, road-side wheels still on the road, flank 0.45 out.
  */
-export const CAR_OUT = 0.35;
+export const CAR_OUT = 0.35 - SIDEWALK_EXTRA;
 /** Half the wheel track (wheelAnchors at CAR_W): what the lean is worked out from. */
 const HALF_TRACK = 0.7;
 /** Kerb-side wheels up by a kerb's height over the track: about 14°. */

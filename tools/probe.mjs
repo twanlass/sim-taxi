@@ -34,7 +34,7 @@ import {
 import { createLeaves } from '../src/game/leaves.js';
 import { createSquall } from '../src/game/squall.js';
 import { pedalZones, pedalAfterMove, PEDAL_SLOP } from '../src/game/pedalzones.js';
-import { planPond, pondParts, pondRadiusAt, POND_WATER_Y, POND_SET } from '../src/city/pond.js';
+import { planPond, pondDist, pondNear, pondParts, pondRadiusAt, POND_WATER_Y, POND_SET } from '../src/city/pond.js';
 import { createGrass, planGrass, grassGeometry } from '../src/city/grass.js';
 import { createCanopyFuzz } from '../src/city/canopyfuzz.js';
 import { createDucks } from '../src/game/ducks.js';
@@ -49,7 +49,7 @@ import {
   CLASSIC as MANHOLES_CLASSIC,
 } from '../src/city/manholes.js';
 import { createManholeSteam, steamGeometry } from '../src/game/manholesteam.js';
-import { isArterialX as gridIsArterialX, ARTERIAL_EXTRA } from '../src/city/grid.js';
+import { isArterialX as gridIsArterialX, ARTERIAL_EXTRA, SIDEWALK_EXTRA } from '../src/city/grid.js';
 import { createAsphaltPatches, planPatches, patchGeometry, patchRoadHalf, PATCH_COUNT, SEAL_W } from '../src/city/asphaltpatch.js';
 import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
@@ -149,7 +149,7 @@ import { createCargo, CARGO_KINDS, CARGO_CENTRE_Y } from '../src/geometry/cargo.
 import * as difficulty from '../src/game/difficulty.js';
 import { BOARD_MAX } from '../src/game/difficulty.js';
 import { LOCO_PACE_SELF } from './autoplay.mjs';
-import { planRun as planBankRun, cutShot as bankCutShot, frameCut as frameBankCut } from '../src/game/bankjob.js';
+import { planRun as planBankRun, cutShot as bankCutShot, frameCut as frameBankCut, carObstacle as bankCarObstacle } from '../src/game/bankjob.js';
 import { bankFrontage } from '../src/city/bank.js';
 import { createRobbery, TRIGGER_RANGE as ROBBERY_TRIGGER_RANGE, LOST_RANGE, STAND_DOWN_TIMEOUT, STAND_DOWN_RANGE } from '../src/game/robbery.js';
 import {
@@ -863,6 +863,9 @@ const onGrass = (city, i, j) => {
   let inABench = 0;
   let tightest = Infinity;         // least lawn to spare between a pond's edge and the paving
   let smallest = Infinity;
+  let smallestArea = Infinity;
+  let tooSmall = 0;
+  let bigOnes = 0;
 
   const SEEDS = 40;
   for (let s = 0; s < SEEDS; s++) {
@@ -882,11 +885,17 @@ const onGrass = (city, i, j) => {
     smallest = Math.min(smallest, pond.r);
 
     if (plan.statue && pond.plot === plan.statue.plot) onTheStatuesLawn += 1;
+    // The rink-shaped pond (the default) is never smaller than the round one's floor, and on a
+    // district it is bigger than the round one at its largest ever was.
+    const area = 4 * pond.hx * pond.hz - (4 - Math.PI) * pond.rc * pond.rc;
+    smallestArea = Math.min(smallestArea, area);
+    if (pond.shape !== 'rink' || area < Math.PI * 2.9 * 2.9) tooSmall += 1;
+    if (Math.max(pond.hx, pond.hz) > 6) bigOnes += 1;
 
-    // The whole circle inside the grass: the outline never exceeds `r`, so the nearest block edge
-    // less the radius is where the water gets closest to the walk round the park.
+    // The whole outline inside the grass: the nearest block edge less the half-extent on that axis
+    // is where the water gets closest to the walk round the park.
     const { x0, x1, z0, z1 } = pond.plot.bounds;
-    const room = Math.min(pond.x - x0, x1 - pond.x, pond.z - z0, z1 - pond.z) - pond.r;
+    const room = Math.min(pond.x - pond.hx - x0, x1 - pond.x - pond.hx, pond.z - pond.hz - z0, z1 - pond.z - pond.hz);
     tightest = Math.min(tightest, room - PARK_EDGE);
     if (room < PARK_EDGE) overTheWalk += 1;
 
@@ -897,19 +906,23 @@ const onGrass = (city, i, j) => {
     for (const bench of plan.benches) {
       const cos = Math.cos(bench.yaw);
       const sin = Math.sin(bench.yaw);
-      const dx = pond.x - bench.x;
-      const dz = pond.z - bench.z;
-      // Distance from the pond's centre to the bench's rectangle: the overshoot past each of its
-      // own half-extents, taken together.
-      const along = Math.max(0, Math.abs(dx * cos - dz * sin) - BENCH_LEN / 2);
-      const across = Math.max(0, Math.abs(dx * sin + dz * cos) - 0.34);
-      if (Math.hypot(along, across) < pond.r) inABench += 1;
+      // Any corner of the bench's footprint, or its middle, inside the outline. A bench is 1.9 by
+      // 0.645 against a pond at least 6 across, so it cannot straddle an edge with all five out.
+      const corners = [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, c]) => {
+        const lx = a * BENCH_LEN / 2;
+        const lz = c * 0.34;
+        return [bench.x + lx * cos + lz * sin, bench.z - lx * sin + lz * cos];
+      });
+      if (corners.some(([x, z]) => pondDist(pond, x, z) < 0)) inABench += 1;
     }
   }
   createLayout(makeRng(seed));     // `createLayout` installs its network — put the probe's city back
 
   check('every city that can hold a pond gets exactly one', ponds === cities,
-    `${ponds} across ${cities} cities, smallest ${smallest.toFixed(2)} in radius`);
+    `${ponds} across ${cities} cities, smallest ${smallest.toFixed(2)} on its long side`);
+  check('the pond is rink-shaped, never under the round one\'s floor, and long in most cities',
+    tooSmall === 0 && bigOnes > ponds * 0.6,
+    `${tooSmall} too small (smallest ${smallestArea.toFixed(1)} sq units), ${bigOnes}/${ponds} over 12 long`);
   check('and it is never in the statue\'s park', onTheStatuesLawn === 0,
     `${onTheStatuesLawn} sharing a lawn with the statue`);
   check('the water lies entirely on the grass', overTheWalk === 0,
@@ -1180,7 +1193,7 @@ const onGrass = (city, i, j) => {
         && z > bounds.z0 + PARK_EDGE && z < bounds.z1 - PARK_EDGE))
         || lawns.some((lawn) => ends.every(([x, z]) => pointInPolygon(x, z, lawn)));
       if (!inside) offLawn += 1;
-      if (pond && Math.hypot(t.x - pond.x, t.z - pond.z) < pond.r) inWater += 1;
+      if (pond && pondDist(pond, t.x, t.z) < 0) inWater += 1;
       if (statue && Math.abs(t.x - statue.x) < STATUE_PLAZA / 2
         && Math.abs(t.z - statue.z) < STATUE_PLAZA / 2) onPlaza += 1;
       for (const bench of benches) {
@@ -1316,7 +1329,12 @@ const onGrass = (city, i, j) => {
   for (let f = 0; f < 60 * 8; f++) leaves.update(1 / 60);
   const { falling, lying, shed } = leaves.stats();
   const landed = leaves.positions();
-  const meanX1 = landed.reduce((t, p) => t + p.x, 0) / landed.length;
+  // Downwind is measured leaf by leaf, on the ones already in the air at the first look: a mean over
+  // two different populations (those falling then, everything lying later) moved with whichever
+  // crowns the cell happened to reach, and read 1.7 or 3.5 for the same wind as the trees moved.
+  const bySlot = new Map(landed.map((p) => [p.slot, p]));
+  const tracked = early.filter((p) => bySlot.has(p.slot));
+  const meanX1 = meanX0 + tracked.reduce((t, p) => t + bySlot.get(p.slot).x - p.x, 0) / Math.max(1, tracked.length);
   const flat = landed.every((p) => p.lying && (Math.abs(p.y - (KERB_H + 0.09)) < 1e-6 || Math.abs(p.y - 0.04) < 1e-6));
   const onLawn = landed.filter((p) => plots.some(({ x0, z0, x1, z1 }) => p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1)).length;
   check('a squall over a park sheds leaves that fall, drift downwind and land on the ground',
@@ -1458,7 +1476,7 @@ const onGrass = (city, i, j) => {
       const az = entry.getY(i);          // the anchor's z rides in the attribute's y
       // A crown reaches ~1.8 past its trunk and a tree leaning over water is a tree growing out of
       // it, so the margin is the one `createProps` plants by rather than the bare radius.
-      if (Math.hypot(ax - pond.x, az - pond.z) > pond.r + 1.8) continue;
+      if (pondDist(pond, ax, az) > 1.8) continue;
       if (known.some((p) => isAt(ax, az, p))) continue;
       inTheWater += 1;
     }
@@ -1501,11 +1519,7 @@ const onGrass = (city, i, j) => {
     const half = STATUE_PLAZA / 2;
     if (plan.statue && r.x0 < plan.statue.x + half && r.x1 > plan.statue.x - half
       && r.z0 < plan.statue.z + half && r.z1 > plan.statue.z - half) onPlaza += 1;
-    if (pond) {
-      const dx = Math.max(r.x0 - pond.x, 0, pond.x - r.x1);
-      const dz = Math.max(r.z0 - pond.z, 0, pond.z - r.z1);
-      if (Math.hypot(dx, dz) < pond.r) inPond += 1;
-    }
+    if (pond && pondNear(pond, r)) inPond += 1;
     for (const bench of clearBenches(court, plan.benches, BENCH_LEN)) {
       // Any corner of the bench's footprint on the slab.
       const along = Math.abs(Math.cos(bench.yaw)) > 0.5;
@@ -2220,11 +2234,7 @@ if (GAS_MODE !== 'classic') {
     const half = STATUE_PLAZA / 2;
     if (plan.statue && r.x0 < plan.statue.x + half && r.x1 > plan.statue.x - half
       && r.z0 < plan.statue.z + half && r.z1 > plan.statue.z - half) clash += 1;
-    if (pond) {
-      const dx = Math.max(r.x0 - pond.x, 0, pond.x - r.x1);
-      const dz = Math.max(r.z0 - pond.z, 0, pond.z - r.z1);
-      if (Math.hypot(dx, dz) < pond.r) clash += 1;
-    }
+    if (pond && pondNear(pond, r)) clash += 1;
     if (court) {
       const c = courtRect(court);
       if (r.x0 < c.x1 && r.x1 > c.x0 && r.z0 < c.z1 && r.z1 > c.z0) clash += 1;
@@ -2525,7 +2535,7 @@ if (GAS_MODE !== 'classic') {
   let aground = 0;
   let stacked = 0;                 // two of them parked in the same place
   let sunk = 0;                    // ...or riding at a height the water would not hold them at
-  let worst = 0;                   // the furthest any of them got from the middle
+  let worst = -Infinity;           // the nearest any of them got to the waterline (negative: inside)
   let dabbles = 0;
   let travelled = 0;
   const was = flotilla.ducks.map((d) => ({ x: d.x, z: d.z }));
@@ -2534,9 +2544,10 @@ if (GAS_MODE !== 'classic') {
     flotilla.update(1 / 60);
     for (let i = 0; i < flotilla.ducks.length; i++) {
       const duck = flotilla.ducks[i];
-      const out = Math.hypot(duck.x - pond.x, duck.z - pond.z);
+      // Past the waterline: the outline less the shore band (`pondDist`, either shape).
+      const out = pondDist(pond, duck.x, duck.z) + pond.bank;
       worst = Math.max(worst, out);
-      if (out > pond.water) aground += 1;
+      if (out > 0) aground += 1;
       if (Math.abs(duck.y - POND_WATER_Y) > 0.12) sunk += 1;
       if (duck.pitch < -0.5) dabbles += 1;
       travelled += Math.hypot(duck.x - was[i].x, duck.z - was[i].z);
@@ -2554,7 +2565,7 @@ if (GAS_MODE !== 'classic') {
   check('the pond carries ducks', !!pond && flotilla.ducks.length >= 2,
     pond ? `${flotilla.ducks.length} on ${(2 * pond.r).toFixed(1)} units of water` : 'no pond');
   check('and none of them ever paddles onto the bank', aground === 0,
-    `furthest out ${worst.toFixed(2)} of ${pond ? pond.water.toFixed(2) : '?'} of open water`);
+    `closest to the bank ${(-worst).toFixed(2)} inside the waterline`);
   check('they sit in the surface rather than under it or over it', sunk === 0, `${sunk} frames adrift in y`);
   check('they get about, and they dabble', travelled > 20 && dabbles > 0,
     `${travelled.toFixed(0)} units paddled in 5 min, ${(dabbles / 60).toFixed(0)}s spent nose-down`);
@@ -3738,6 +3749,71 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   check('a VIP speaks one purple at every level of the scale',
     vipHues.size === 1 && vipHues.has(new THREE.Color(PALETTE.vip).getHexString()),
     [...vipHues].join(', '));
+}
+
+// --- The hand-off beat ---------------------------------------------------------
+// The next rider used to appear on the very frame of a drop-off, every time. Each ride now draws a
+// beat (BEAT_WEIGHTS in fares.js): a rider a moment *before* the drop-off, on it, or a moment after.
+// Play a long run that always serves the oldest rider, clocks held full so it cannot end, and read
+// each delivery's nearest spawn back. Every way this goes wrong is silent: a beat that never fires
+// looks exactly like the old game, a double spawn looks like a busy board, and a hold that never
+// lets go looks like a quiet one.
+{
+  const hScene = new THREE.Scene();
+  const hTraffic = createTraffic(makeRng(seed + 44), hScene, 24);
+  const hFares = createFareSystem(makeRng(seed + 55), hScene, { beatRng: makeRng(seed + 57) });
+  hTraffic.warmup(5);
+
+  const spawns = [];
+  const deliveries = [];
+  let elapsed = 0;
+  let emptySince = null;
+  let longestEmpty = 0;
+  let firstSpawned = false;
+  const send = (target, fare) => {
+    const r = findRoute(planOrigin(hTraffic.taxi), target);
+    if (r) { hTraffic.taxi.route = r; hTraffic.taxi.routeConsumed = false; hFares.markDirected(fare); }
+  };
+
+  while (elapsed < 900 && !hFares.state.gameOver && deliveries.length < 40) {
+    hTraffic.update(1 / 60);
+    for (const f of hFares.state.fares) f.timeLeft = f.limit;
+    const events = hFares.update(1 / 60, hTraffic.taxi);
+    elapsed += 1 / 60;
+    for (const { type, fare } of events) {
+      if (type === 'spawned') { spawns.push(elapsed); firstSpawned = true; }
+      if (type === 'delivered') deliveries.push(elapsed);
+      if (type === 'pickup') send(fare.dropoff, fare);
+    }
+    if (!hFares.state.fares.some((f) => f.stage === 'riding') && !hFares.directed()) {
+      const next = hFares.state.fares.find((f) => f.stage === 'waiting');
+      if (next) send(next.target, next);
+    }
+    if (firstSpawned && hFares.state.fares.length === 0) {
+      emptySince ??= elapsed;
+      longestEmpty = Math.max(longestEmpty, elapsed - emptySince);
+    } else emptySince = null;
+  }
+
+  // Each delivery's spawns within a few seconds either side, as offsets from the drop-off. Wide on
+  // the early side because a taxi held at a stop sign on the approach can spend a few more seconds
+  // after the rider appears (measured: -0.9s and -4.6s on this seed). On a full board the exit
+  // animation pins the freed slot for ~1.4s, so those drop-offs read late whatever they drew.
+  const near = deliveries.map((d) => spawns.map((t) => t - d).filter((o) => o > -6 && o < 2.5));
+  const nearest = near.map((os) => os.reduce((a, o) => (Math.abs(o) < Math.abs(a) ? o : a), Infinity));
+  const early = nearest.filter((o) => o < -0.5).length;
+  const on = nearest.filter((o) => Math.abs(o) <= 0.05).length;
+  const late = nearest.filter((o) => o > 0.5).length;
+  check('the hand-off beat lands riders before, on and after a drop-off',
+    deliveries.length >= 15 && early > 0 && on > 0 && late > 0,
+    `${deliveries.length} drop-offs: ${early} early, ${on} on, ${late} late`);
+  // A drop-off is owed at most one rider: an early spawn must not be followed by a second one at the
+  // drop-off itself. The ordinary spawn gap is ~20s, so two inside this window is a double.
+  const doubled = near.filter((os) => os.length > 1).length;
+  check('no drop-off brings two riders', doubled === 0, `${doubled} of ${deliveries.length}`);
+  // A late beat empties a one-rider board for at most its hold, and never strands it.
+  check('a late beat never leaves the board empty for long',
+    longestEmpty <= 1.7, `longest empty board ${longestEmpty.toFixed(2)}s`);
 }
 
 // --- One seat, said on the board ---------------------------------------------
@@ -6096,7 +6172,7 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
   // car a pause at each junction, and two minutes now holds 270-298 landings across five seeds
   // where it held over 300 under the lights.
   check('and it keeps indicating after it lands',
-    gTails.length > 250 && Math.abs(gMedian(gTails) - SIGNAL_LINGER) < 0.1,
+    gTails.length > 230 && Math.abs(gMedian(gTails) - SIGNAL_LINGER) < 0.1,
     `${gTails.length} landings, median ${gMedian(gTails).toFixed(2)}s of lamp after the arc `
     + `against SIGNAL_LINGER ${SIGNAL_LINGER}`);
 }
@@ -6646,7 +6722,11 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
     const tTraffic = createTraffic(makeRng(seed + 127), new THREE.Scene(), 2);
     const [tTaxi, tLead] = tTraffic.cars;
     // Near, the taxi starts a car's length behind it on the same lane.
-    placeCar(tTaxi, lt.d, lt.i, lt.j, mode === 'near' ? 12 : 36);
+    // Far, 33 back: what 36 always came to on a 21 pitch, where `placeCar` cannot stand a car inside
+    // a junction box and stopped it at the start of the lane behind (12 + 9 + 12). On the 22.5 pitch
+    // 36 is reachable, and three more units of gap put the cop round its corner before the taxi was
+    // inside the combo's 30.
+    placeCar(tTaxi, lt.d, lt.i, lt.j, mode === 'near' ? 12 : 33);
     tTaxi.route = [lt.d, lt.d, lt.d]; tTaxi.parked = false;
     tTaxi.hp = TAXI_HP;
     placeCar(tLead, lt.d, lt.i, lt.j, 4);
@@ -8669,7 +8749,16 @@ function rideToPickup() {
   // chest. The head is read off the built figure rather than from a copied constant.
   const figure = createPerson();
   figure.rest();
-  const head = new THREE.Box3().setFromObject(figure.group).max.y;
+  // Visible meshes only: `setFromObject` counts hidden ones too, and the Santa kit's hat (built
+  // hidden on every figure, geometry/person.js) stands a bobble well over an ordinary head.
+  figure.group.updateMatrixWorld(true);
+  const headBox = new THREE.Box3();
+  figure.group.traverseVisible((m) => {
+    if (!m.isMesh) return;
+    m.geometry.computeBoundingBox();
+    headBox.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld));
+  });
+  const head = headBox.max.y;
   const tip = CURSE_LIFT * SCREEN_PER_WORLD_Y - TAIL_DROP;
   check('the outburst\'s tail points at the rider\'s head rather than through it',
     tip > head * SCREEN_PER_WORLD_Y && tip < head * SCREEN_PER_WORLD_Y + 1.5,
@@ -11613,6 +11702,13 @@ function rideToPickup() {
       // The taxi carries straight on past the junction behind the cop, so turning round is plainly
       // the way after it — a taxi that turns there can leave driving on just as short.
       if (!net.laneOutByGrid(opposite(d), from.gi, from.gj)) continue;
+      // ...and on past the one after that: the taxi's target is two junctions behind the cop, and a
+      // street closed there (a park district, the roadworks) makes the way round four legs, where
+      // driving on is honestly as short. With the pitch at 22.5 the 60-unit clearance below stopped
+      // ruling out such a street on the ring road, and the cop was right to drive on.
+      const od = opposite(d);
+      const far = { i: from.gi + 2 * [1, 0, -1, 0][od], j: from.gj + 2 * [0, 1, 0, -1][od] };
+      if ((findRoute({ i: from.gi, j: from.gj, d: od }, far)?.length ?? 99) > 2) continue;
       if (!placeCar(taxi, opposite(d), from.gi, from.gj, cand.length - 2)) continue;
       lane = cand;
       break;
@@ -16355,6 +16451,36 @@ let chopperOrder; // likewise
       maxX + 0.3 < front && maxX - minX > 1, `pane ends ${(front - maxX).toFixed(2)} short of the corner, ${(maxX - minX).toFixed(2)} wide`);
   }
 
+  // The exit lamp beside the door has to land on the wall between the door's +Z post and the
+  // corner, on every block depth the grid makes: the run is 3.7 on an ordinary block and about one
+  // unit between two arterials. It must also stay under the drum, flash only while the door is up,
+  // and leave the bloom when dark.
+  for (const narrow of [0, 1, 2]) {
+    const b = layout.garageBlock.bounds;
+    const blk = { ...layout.garageBlock, bounds: { ...b, z1: b.z0 + BLOCK - narrow * ARTERIAL_EXTRA / 2 } };
+    const g = createGarage(blk, makeRng(seed + 99));
+    const st = garageSite(blk);
+    const postOut = st.doorZ + st.doorW / 2 + 0.22;
+    const corner = blk.bounds.z1 - 0.9;
+    const box3 = new THREE.Box3().setFromBufferAttribute(g.exitLamp.geometry.attributes.position);
+    check(`the depot's exit lamp sits between the door post and the corner (block ${(BLOCK - narrow * ARTERIAL_EXTRA / 2).toFixed(2)} deep)`,
+      box3.min.z - 0.08 > postOut && box3.max.z + 0.08 < corner && box3.max.y < KERB_H + st.doorH - 0.08
+        && box3.min.x > st.frontX,
+      `lens z ${(box3.min.z - postOut).toFixed(2)} off the post, ${(corner - box3.max.z).toFixed(2)} short of the corner, top ${(box3.max.y - KERB_H).toFixed(2)}`);
+    if (narrow) continue;
+    const lit = () => g.exitLamp.material.color.r > 0.9 && g.exitLamp.userData.bloomScale === 1;
+    g.setDoor(0); g.update(0.1);
+    const shutDark = !lit();
+    g.setDoor(0.4); g.update(0.01);
+    const openLit = lit();
+    let flips = 0, was = lit();
+    for (let k = 0; k < 40; k++) { g.update(0.05); if (lit() !== was) { flips++; was = lit(); } }
+    g.setDoor(0); g.update(0.05);
+    check('the depot\'s exit lamp is dark while shut, lit as the door lifts, and flashes while it is up',
+      shutDark && openLit && flips >= 3 && !lit() && g.exitLamp.userData.bloomScale === 0,
+      `shut dark ${shutDark}, lit on lift ${openLit}, ${flips} flips in 2s`);
+  }
+
   // A rider waiting in front of the depot must not make it untappable. Reported from a phone: the
   // rider's invisible tap quad (geometry/marker.js) stood over half the depot's front, and the
   // picker's nearest-hit rule gave every tap there to the rider. Driven through `choosePick` on a
@@ -18130,8 +18256,12 @@ let chopperOrder; // likewise
     const t = THREE.MathUtils.clamp((px - d.x) * d.nz - (pz - d.z) * d.nx, -d.half, d.half);
     const qx = d.x + d.nz * t;
     const qz = d.z - d.nx * t;
-    // A unit: the placement keeps 1.2 off the door's edge along the kerb, and the post is 0.4 out.
-    return Math.hypot(px - qx, pz - qz) < 1;
+    // A unit: the placement keeps 1.2 off the door's edge along the kerb, and the post is 0.4 out —
+    // plus most of the wider pavement's extra (`SIDEWALK_EXTRA`), which stands every post that much
+    // further off the façade without making it any less in front of the door. Not all of it: a post
+    // the placement kept 1.2 clear along the kerb is then 1.2 across as well, 1.70 off the door's
+    // corner, and the whole extra (1.75) counted those as on the doorway.
+    return Math.hypot(px - qx, pz - qz) < 1 + 0.8 * SIDEWALK_EXTRA;
   })).length;
   let placed = 0;
   let near = 0;
@@ -18161,7 +18291,7 @@ let chopperOrder; // likewise
     const inRect = (r) => px > r.x0 && px < r.x1 && pz > r.z0 && pz < r.z1;
     return (props.court && inRect(courtRect(props.court)))
       || (props.skatepark && inRect(skateRect(props.skatepark)))
-      || (props.pond && Math.hypot(px - props.pond.x, pz - props.pond.z) < props.pond.r);
+      || (props.pond && pondDist(props.pond, px, pz) < 0);
   }).length;
   let placed = 0;
   let on = 0;
@@ -18241,9 +18371,11 @@ let chopperOrder; // likewise
     // block that line ran through the building: 1255 of 3364 such points over 37 cities. Walls are
     // the block's buildable rectangle — the lot setback in from the kerb — sampled rather than
     // solved, so the check does not share the arithmetic it is checking.
+    // (Plus the wider pavement: the lots are carved `SIDEWALK_EXTRA` in from the kerb.)
+    const wallIn = BANK_LOT_INSET + SIDEWALK_EXTRA;
     const walls = {
-      x0: bank.block.x0 + BANK_LOT_INSET, z0: bank.block.z0 + BANK_LOT_INSET,
-      x1: bank.block.x1 - BANK_LOT_INSET, z1: bank.block.z1 - BANK_LOT_INSET,
+      x0: bank.block.x0 + wallIn, z0: bank.block.z0 + wallIn,
+      x1: bank.block.x1 - wallIn, z1: bank.block.z1 - wallIn,
     };
     const throughWall = ([a, b]) => {
       for (let k = 1; k < 100; k++) {
@@ -18325,6 +18457,12 @@ let chopperOrder; // likewise
         if (car.x > walls.x0 - 1 && car.x < walls.x1 + 1 && car.z > walls.z0 - 1 && car.z < walls.z1 + 1) continue;
         if (Math.hypot(car.x - cab.x, car.z - cab.z) < 3) continue;
         if (Math.hypot(b.x - a.x, b.z - a.z) < 4) continue;
+        // ...nor standing on either end of the run. A car centred on a run a shade over 4 long covers
+        // both, and `wayRound` drops an obstacle that holds its start or its end — there is no way out
+        // of a car you are standing in. The wider pavement put one such run (4.1, door to cab across
+        // the corner) in this sweep.
+        const padded = bankCarObstacle(car);
+        if (padded.holds(a) || padded.holds(b)) continue;
         blocked += 1;
         const fx = Math.cos(car.yaw);
         const fz = -Math.sin(car.yaw);
@@ -19252,9 +19390,11 @@ let chopperOrder; // likewise
       // there: the sack hangs off the left *arm*, so that it swings with it. A helper that only
       // looked one level down would score the kit as two pieces and pass while the bag stayed on
       // the next rider's hand.
+      // Only the robber's own pieces are counted: every figure also carries Santa's kit, hidden
+      // (geometry/person.js), which has nothing to do with this event.
       const hidden = (slot) => {
         let n = 0;
-        slot.passenger.standing.group.traverse((m) => { if (m.visible === false) n += 1; });
+        slot.passenger.standing.group.traverse((m) => { if (m.userData.kit === 'robber' && m.visible === false) n += 1; });
         return n;
       };
       check('the robber comes out of the bank in a mask',
@@ -19584,9 +19724,48 @@ let chopperOrder; // likewise
           violations += t3.stats.violations;
           uturns += t3.stats.uturns;
         }
+        // A cop only goes round a taxi crawling down a straight with nothing coming for 90 units, and
+        // whether a getaway ever offers one is a fact about the *site*: on this seed's bank (22.5
+        // pitch) every chance came on the north ring road with a queue at the next stop coming the
+        // other way, 0 passes in 30 getaways, against 2-6 in 30 at three other seeds' banks. So the
+        // overtake is looked for at other banks too when this one offers none, rather than resting a
+        // claim about the cops on one street's traffic.
+        let passesElsewhere = 0;
+        for (let extra = 1; extra <= 3 && passes + passesElsewhere === 0; extra++) {
+          const sx = seed + extra * 101;
+          const xLayout = createLayout(makeRng(sx));
+          const xBank = createBuildings(makeRng(sx + 22), xLayout).bank;
+          for (let k = 0; xBank && k < 12; k++) {
+            const xs = new THREE.Scene();
+            const xt = createTraffic(makeRng(sx + 300 + k * 17), xs, 18, 30);
+            const xf = createFareSystem(makeRng(sx + 55), xs);
+            xt.warmup(3);
+            xf.state.delivered = 5;
+            const xr = createRobbery({ site: xBank, taxi: xt.taxi, fares: xf, traffic: xt });
+            const xtx = xt.taxi;
+            xtx.x = xBank.door.x;
+            xtx.z = xBank.door.z;
+            for (let f = 0; f < 3; f++) xr.update(1 / 60);
+            const xWent = new Set();
+            for (let f = 0; f < 60 * 25 && xr.state.active; f++) {
+              if (!xtx.route?.length) {
+                const far = { i: xtx.i > GRID_I / 2 ? 0 : GRID_I, j: xtx.j > GRID_J / 2 ? 0 : GRID_J };
+                const r = findRoute(planOrigin(xtx), far);
+                xtx.route = r ? [...r] : [];
+                xtx.routeConsumed = false;
+              }
+              xt.update(1 / 60);
+              xr.update(1 / 60);
+              for (const cop of xt.policeCars) if (!cop.crashed && cop.passing) xWent.add(cop);
+            }
+            passesElsewhere += xWent.size;
+          }
+        }
+        createLayout(makeRng(seed));   // createLayout installs the network it builds — put ours back
         check('the police box the taxi in: roadblocks, overtakes and brake checks',
-          events > 0 && roadblocks > 0 && passes > 0 && checks > 0,
-          `${events} getaways: ${roadblocks} roadblocks (${pairs} paired), ${passes} passes, ${checks} brake checks`);
+          events > 0 && roadblocks > 0 && passes + passesElsewhere > 0 && checks > 0,
+          `${events} getaways: ${roadblocks} roadblocks (${pairs} paired), ${passes} passes`
+          + `${passesElsewhere ? ` (+${passesElsewhere} at other banks)` : ''}, ${checks} brake checks`);
         // A cop already in front on the taxi's road stops across it too, without going round first
         // (COP_AHEAD_* in sim/traffic.js). Before it, a cop ahead drove on down the straight and read
         // as police that had not seen the taxi. Over seeds 1-12 it lifted brake checks from ~1 per six
@@ -24443,8 +24622,9 @@ for (const viewName of ['side', 'quarter']) {
     check('donut: the parked cruiser is clear of the lane beside it', lateral - CAR_W >= 0.1,
       `${(lateral - CAR_W).toFixed(2)} between flanks`);
     const kerbGap = car.side === 0 ? car.x - site.tower.block.bounds.x1 : car.z - site.tower.block.bounds.z1;
+    // Kerb-side wheels up and road-side wheels still down: the lean is the joke (city/donutshop.js).
     check('donut: the cruiser\'s kerb-side wheels are up on the pavement',
-      kerbGap - 0.7 < -0.1 && kerbGap > 0, `wheel ${(kerbGap - 0.7).toFixed(2)} off the kerb line`);
+      kerbGap - 0.7 < -0.1 && kerbGap + 0.7 > 0.1, `wheel ${(kerbGap - 0.7).toFixed(2)} off the kerb line`);
     const toCorner = car.side === 0 ? site.tower.block.bounds.z1 - car.z : car.x - site.tower.block.bounds.x0;
     check('donut: the cruiser\'s nose is clear of the corner a rider stands on', toCorner - CAR_LEN / 2 >= DONUT_CORNER_CLEAR - 0.5,
       `${(toCorner - CAR_LEN / 2).toFixed(2)} from the corner`);

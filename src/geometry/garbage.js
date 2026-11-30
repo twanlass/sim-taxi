@@ -100,11 +100,17 @@ function rakedGlass(W) {
   return setFinish(bakeColor(geometry, color('carGlass')), FINISH.GLASS);
 }
 
+const STACK_X = CAB_X - 0.55;
+const STACK_Z = -0.78;
+const STACK_H = 0.8;
+/** The mouth of the exhaust stack, in the truck's frame: where the diesel puffs come out (game/garbage.js). */
+export const STACK_MOUTH = new THREE.Vector3(STACK_X, CAB_TOP + STACK_H, STACK_Z);
+
 /** A vertical exhaust pipe standing on the cab roof's back corner on the camera's side (−Z). */
 function exhaustStack() {
-  const x = CAB_X - 0.55;
-  const z = -0.78;
-  const H = 0.8;
+  const x = STACK_X;
+  const z = STACK_Z;
+  const H = STACK_H;
   const cyl = (r, h, y) => {
     const g = new THREE.CylinderGeometry(r, r, h, 8);
     g.translate(x, y, z);

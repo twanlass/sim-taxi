@@ -24,10 +24,17 @@ import { bakeColor, propMaterial } from '../util/geo.js';
 import { PALETTE, color, jitterColor } from '../palette.js';
 import { KERB_H } from '../city/ground.js';
 import { bakeNetwork } from '../city/roadnet.js';
-import { PITCH, HALF_ROAD, DIR, isXAxis, dirSign } from '../city/grid.js';
+import { BLOCK, ROAD_W, HALF_ROAD, DIR, isXAxis, dirSign } from '../city/grid.js';
 
 /**
- * Blocks of road, at the city's own `PITCH`. Ten is 200 units end to end.
+ * The lab's junction spacing: a block and a street, *without* the city's wider pavement
+ * (`SIDEWALK_EXTRA`). The lab has no buildings to set back, and the move cards' reels
+ * (game/*reel-<width>.js) are filmed here, so its road stays the one they were tuned on.
+ */
+export const LAB_PITCH = BLOCK + ROAD_W;
+
+/**
+ * Blocks of road, at the city's own street width (`LAB_PITCH`). Ten is 200 units end to end.
  *
  * Sized from the manoeuvre rather than picked round. A pass is ~27 units of road on its own
  * (docs/traffic.md, "Sizing it to the city"), the run-up that gets the taxi from cruise to
@@ -40,10 +47,10 @@ import { PITCH, HALF_ROAD, DIR, isXAxis, dirSign } from '../city/grid.js';
 export const LAB_BLOCKS = 10;
 
 /** Total length of the carriageway, west end to east end. */
-export const labRoadLength = (blocks = LAB_BLOCKS) => blocks * PITCH;
+export const labRoadLength = (blocks = LAB_BLOCKS) => blocks * LAB_PITCH;
 
 /** World x of junction `i`. The road is centred on the origin, so it runs ±length/2. */
-export const labNodeX = (i, blocks = LAB_BLOCKS) => i * PITCH - labRoadLength(blocks) / 2;
+export const labNodeX = (i, blocks = LAB_BLOCKS) => i * LAB_PITCH - labRoadLength(blocks) / 2;
 
 const nodeId = (i) => `lab:${i}`;
 

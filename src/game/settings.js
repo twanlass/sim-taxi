@@ -51,6 +51,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // settings"). Off is the game as it is on main, tap a rider and the taxi drives. Read once at
   // boot, so the row reloads the page.
   joystick: false,
+  // Fast weather: an Arcade run's weather clock at `FAST` times (game/weather.js), so a snow
+  // run's edge crosses the city in ~25 s. A debug row, live.
+  fastWeather: false,
 });
 
 /**
@@ -92,6 +95,7 @@ export function cleanSettings(raw) {
     quality: Object.hasOwn(QUALITIES, src.quality) ? src.quality : DEFAULT_SETTINGS.quality,
     difficulty: Object.hasOwn(MODES, src.difficulty) ? src.difficulty : DEFAULT_SETTINGS.difficulty,
     joystick: typeof src.joystick === 'boolean' ? src.joystick : DEFAULT_SETTINGS.joystick,
+    fastWeather: typeof src.fastWeather === 'boolean' ? src.fastWeather : DEFAULT_SETTINGS.fastWeather,
   };
 }
 

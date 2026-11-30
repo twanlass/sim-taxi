@@ -501,6 +501,17 @@ under the coping's underside, which is more than the 0.04 the lip hides. It is n
 between the dark coping and the course, a job the sliver of yellow wall used to do. Unlit and in
 the bloom (kind `window`), like the sign. `?depotneon=classic` leaves it off.
 
+**An amber exit lamp flashes beside the door while it is open** — the light an underground garage
+shows the pavement while a car comes up the ramp. It sits on the street face in the run of wall
+between the door's +Z post and the corner, 0.7 off the post where there is room and centred in the
+run on a block narrowed by arterials (the run is about one unit between two). The lens is
+`garageExitLamp`, pushed toward orange because the wall is nearly amber already, and it stands in a
+trim-grey housing with a hood, which is what makes it read as a lamp at play zoom. `setDoor` records
+the open fraction and `update` flashes the lens (0.45s lit in 0.9s) whenever the curtain is off the
+ground at all, so it covers the opening vignette, the repair trip and the clip that borrows the door.
+Unlit and in the bloom as a `pod`; dark, its colour drops to 22% and its `bloomScale` to 0, so a shut
+door spills nothing. `?garagelight=classic` leaves it off.
+
 **The office window lights up after dark**, on the same switch as the city's lit windows
 (`switchedLights` in game/citylights.js): night or a squall's shade passes the pane's threshold and
 it fades on. The office has one window, 4.2 wide (`officeWindows`; it had two until the second was
@@ -1306,6 +1317,15 @@ never gets to spend time meshing a broken city.
 
 ### A duck pond
 
+**A rounded rectangle, up to 17 by 7.4, laid along a park district's long axis** (Tyler, 2026-11-25:
+"a larger pond that maybe more rectangular with rounded edges"). `planRink` prefers a district the
+statue did not take and fills its 12-unit short side to the same `POND_SET` from the walk the round
+pond kept; on a single block the plot clamps it back to about a square. Its shape is what lets it
+freeze into a believable ice rink at the holidays ([rendering.md](rendering.md#the-holidays--gameholidaylightsjs-the-fir-in-citypropsjs)).
+Everything that keeps off the water — the trees, the grass, the court, the skatepark, the lamps, the
+walking birds — asks `pondDist`, `pondNear` or `pondKeepOut`, which answer for either shape, rather
+than reading a radius. `?pond=classic` keeps the lobed round pond the rest of this section describes.
+
 **Exactly one a city, and never in the statue's park.** Those are the two things a municipality puts
 in the middle of a green, and standing them in the same one leaves every other park with nothing —
 the same argument that keeps the two flocks off one lawn. `planPond` (`city/pond.js`) takes a plot
@@ -1744,6 +1764,13 @@ other's). It's routed pile to pile with `findRouteOnto`, not left to the ambient
 never put it on the one lane beside a pile. The next pile is the nearest full one, weighted toward
 the taxi so the player sees it work. With nothing to collect it drives to a random junction and asks
 again.
+
+**It puffs diesel smoke.** A small dark puff out of the cab's exhaust stack every 2.4-5.5s, driving
+or parked, and a three-puff cough the moment it pulls away from a stop (its speed crossing 0.6 on the
+way up), which catches it leaving a pile and leaving a red alike. The puffs come out of the shared
+dust pool (`game/dust.js`) in `PALETTE.dieselSmoke`, so they cost no draw call of their own, and they
+time off their own run-seed stream (`runSeed + 737`) so the bags still draw what they did.
+`?truckpuff=classic` for a clean stack.
 
 **Green is the garbage truck's.** No box truck's cab is painted green (`PALETTE.truckCabBarred`,
 `truckPaint` in `sim/traffic.js`): a truck that rolls it steps on to the next paint rather than

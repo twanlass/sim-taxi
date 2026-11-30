@@ -830,7 +830,8 @@ and because the taxi has one seat, all but one of those are riders waiting on th
    them there: through the ring's junction delivers. (`?steer=classic`: the taxi **drives straight
    on to it** — see [The drop-off dispatches itself](#the-drop-off-dispatches-itself).)
 4. Deliver → the fare pays out (`FARE_BASE + FARE_PER_BLOCK × blocks`, times the shift's
-   multiplier, see [Economy](#economy)), and the board refills.
+   multiplier, see [Economy](#economy)), and the board refills — a moment before, on, or a moment
+   after the drop-off ([the hand-off beat](#the-hand-off-beat)).
 5. A rider's clock running out, on the kerb or **aboard**, is a [strike](difficulty.md#strikes):
    they get out and storm off, the taxi is freed, and the third strike ends the run.
 6. The run itself is a [shift](#the-shift): five minutes, and the score is what the taxi earns in it.
@@ -873,12 +874,19 @@ shows it. A tap skips it.
 |---|---|---|---|
 | Friday | $150 | 0 | No bank rider, no racer |
 | Saturday | $250 | 0.15 | Street race |
-| Sunday | $300 | 0.3 | Street race; the bank is shut |
+| Sunday | $300 | 0.3 | Snow Day: snowstorm, plow, Santa; street race; the bank is shut |
 | Monday | $400 | 0.4 | Street race; the bank robbery, guaranteed |
 
 Every day's clock is **2:30** (Tyler, 2026-10-31, to play it and see; the targets were guessed for
 five minutes and left as they were). A day at its own length ranks on the shift table; the targets
-are **untuned**. Only the bank robbery and the street race are events. The
+are **untuned**, Sunday's doubly so now that it snows. Only the bank robbery, the street race and
+Santa are events.
+
+**Santa** (`wantsSanta` in game/fares.js) comes out with the snow, so on the Snow Day or `?snow`:
+once a run, after the second delivery, never beside a VIP or the bank rider, a kerbside rider wears
+the coat, beard, hat and toy sack (`setSanta` in geometry/person.js) and the purple "!". He pays
+`SANTA_PAYOUT` 3x the distance price on the ordinary clock, waits without a pie, costs no strike if
+left, is never stolen by a robo-taxi, and says "Ho ho ho!" as he gets in. The
 garbage truck, the drawbridge, the fire and the patrols are the world and run every day (Tyler,
 2026-10-30). Clearing Monday clears the week and replays Monday, because the robo-taxis' days are
 not built. Off in shot and demo mode. `?days=classic` is the plain shift; `?day=sat` plays a day
@@ -1243,6 +1251,25 @@ and that the board never runs ahead of the curve.
 Widening the stagger, incidentally, does not make the game easier — it makes the *opening* more
 fragile. See [difficulty.md](difficulty.md#what-the-sweep-found).
 
+### The hand-off beat
+
+A drop-off frees a place on the board, and the refill used to take it on the very frame the taxi
+arrived, so the next rider popped in as a reflex of the last one leaving. Each ride now draws a
+beat at pickup (`BEAT_WEIGHTS` in `game/fares.js`, from its own `beatRng` stream):
+
+- **early** (35%) — the next rider appears while the taxi is 1–2.5s out from the drop-off, the
+  rider aboard counted as already gone. Only once the drop-off is the junction the taxi is driving
+  into: a straight-line ETA fired 5–6s early on routes that lap the block.
+- **on** (30%) — the same frame, as before.
+- **late** (35%) — the board holds 0.6–1.6s after the drop-off before refilling.
+
+The beat moves *when* an owed spawn lands and never adds one: an early spawn stamps the spawn gap,
+so the drop-off finds a non-empty board and does not refill again. The first drop-off of a run
+never draws early (that ride is the tutorial's). On a full board the delivered rider's exit
+already pins their slot for ~1.4s, so those refills land late whatever was drawn. `tools/probe.mjs`
+plays a run and asserts all three beats turn up, no drop-off brings two riders, and the board is
+never empty for longer than the hold.
+
 The rider *figure* is still white whatever else is on the board — see
 [The taxi's roof sign](#the-taxis-roof-sign) — so every waiting rider reads the same way, with the
 diamond over their head carrying how close each one is to giving up.
@@ -1332,8 +1359,9 @@ rider is aboard, the way a real cab's roof light says "free" — there is no off
 off is the plain chequered roof. It sits across the roof like a real cab's, in the chequer's own white
 (`taxiSign`), and its glow pulses at 1.1 Hz so it reads as a lamp rather than paint. On drop-off it
 **pops up** out of the roof, tall and thin, does one forward flip at the top of a ~1.1-unit arc and
-lands in a squash that rings out (0.5s); on pickup it **fades out**, swelling and lifting a touch as
-it goes (0.32s). While lit it breathes on its mount (a 5% volume-preserving squash at 1.5 Hz),
+lands in a squash that rings out (0.5s); on pickup it **pops out** the same way, up off the roof with
+the same forward flip, shrinking and fading over the way down instead of landing (0.5s). A re-light
+mid-exit, or a pickup mid-pop, turns round in the air and carries on along the same arc. While lit it breathes on its mount (a 5% volume-preserving squash at 1.5 Hz),
 wobbles when the taxi brakes or boosts, and leans back under acceleration.
 `?roofsign=classic` takes it off the car. History:
 [the roof sign](gameplay-history.md#the-taxis-roof-sign).
@@ -4420,7 +4448,9 @@ at the moment the car stands at it and charges that share of $15, rounded up to 
 (`GAS_PRICE`, `gasPriceFor` in `game/fares.js`). A flat $15 would make the
 [burger](#the-burger-run) a joke — 2.25s of Loco for $10 beside 15s for $15 — and would charge as
 much to top up a sliver as to fill a dead tank. A full tank refuses the tap, the way the garage
-refuses an undamaged car. Otherwise nothing refuses it: a rider in the back rides along on a running
+refuses an undamaged car, and so does an empty till: unlike the burger, the pump pours only what the
+cash can pay for (`$5` buys a third of a tank), because a run opens on $0 and the burger's "pay what
+you have" rule made the first visit of every run a free tank. Otherwise nothing refuses it: a rider in the back rides along on a running
 clock, which is what the stop really costs.
 
 **It undercuts a delivery, and that is the open question.** A full tank is three fares' worth of

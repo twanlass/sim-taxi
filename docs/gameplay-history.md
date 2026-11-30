@@ -361,6 +361,10 @@ the chequer, which reads well from the sky, so the off state went instead: the s
 lights and fades away when it goes out. Orange and a warm cream were both tried for the lens; it
 settled on the chequer's own white with a pulsing glow, and kept the flip, now inside the pop-up.
 
+Going out, it first faded as a 0.32s puff, swelling and lifting a touch. At ~8px on a phone that read
+as the sign simply vanishing on pickup, so (2026-11-29) the exit became the pop-in played out: the
+same arc and forward flip, shrinking and fading on the way down.
+
 ### The drop-off is a ring, and it wears the rider's clock
 
 Now: [The drop-off is a ring, and it wears the rider's clock](gameplay.md#the-drop-off-is-a-ring-and-it-wears-the-riders-clock).

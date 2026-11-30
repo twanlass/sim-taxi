@@ -1,7 +1,14 @@
 import {
-  GRID_I, GRID_J, blockBounds, HALF_SPAN_X, HALF_SPAN_Z, isRiverBlock, segmentKey,
+  GRID_I, GRID_J, blockBounds, blockBoundsUnpaved, HALF_SPAN_X, HALF_SPAN_Z, isRiverBlock, segmentKey,
   setArterialLines, setClosedSegments, setParkBlocks, setRiverRow, BIG_CITY, setParkwayMid,
+  SIDEWALK_EXTRA,
 } from './grid.js';
+
+/** A block's kerb-to-kerb bounds less the extra pavement (`SIDEWALK_EXTRA`): what its lots are carved from. */
+export function lotBoundsOf(b, e = SIDEWALK_EXTRA) {
+  const x0 = b.x0 + e; const x1 = b.x1 - e; const z0 = b.z0 + e; const z1 = b.z1 - e;
+  return { x0, z0, x1, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 };
+}
 import { planCentralPark } from './centralpark.js';
 import { planRiver, setRiverCrossings } from './river.js';
 import { roadNetFromGrid, setCityNetwork } from './roadnet.js';
@@ -109,6 +116,15 @@ export function createLayout(rng) {
           cx: (Math.min(ba.x0, bb.x0) + Math.max(ba.x1, bb.x1)) / 2,
           cz: (Math.min(ba.z0, bb.z0) + Math.max(ba.z1, bb.z1)) / 2,
         },
+        // What the position hashes below read, so a wider pavement does not reshuffle the city.
+        hashAt: (() => {
+          const ua = blockBoundsUnpaved(a[0], a[1]);
+          const ub = blockBoundsUnpaved(b[0], b[1]);
+          return {
+            cx: (Math.min(ua.x0, ub.x0) + Math.max(ua.x1, ub.x1)) / 2,
+            cz: (Math.min(ua.z0, ub.z0) + Math.max(ua.z1, ub.z1)) / 2,
+          };
+        })(),
       });
       break;
     }
@@ -182,6 +198,7 @@ export function createLayout(rng) {
         bi,
         bj,
         bounds: blockBounds(bi, bj),
+        lotBounds: lotBoundsOf(blockBounds(bi, bj)),
         // The graveyard's two blocks still roll for a park above, and throw it away — the river's
         // reason: the draw stays the same shape for every seed wherever the graveyard landed.
         type: water ? 'river' : graveCells.has(`${bi},${bj}`) ? 'graveyard' : isPark ? 'park' : 'built',
@@ -208,7 +225,7 @@ export function createLayout(rng) {
   const spare = blocks.filter((b) => b.type === 'built' && b.centrality < 0.6
     && ![-1, 0, 1].some((di) => [-1, 0, 1].some((dj) => isGreen(b.bi + di, b.bj + dj))));
   if (spare.length) {
-    const key = districts.reduce((sum, d, k) => sum + (k + 1) * (d.bounds.cx * 12.9898 + d.bounds.cz * 78.233), 0);
+    const key = districts.reduce((sum, d, k) => sum + (k + 1) * (d.hashAt.cx * 12.9898 + d.hashAt.cz * 78.233), 0);
     const frac = Math.abs(Math.sin(key) * 43758.5453) % 1;
     spare[Math.min(spare.length - 1, Math.floor(frac * spare.length))].type = 'park';
   }
