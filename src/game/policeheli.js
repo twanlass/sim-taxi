@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createHelicopterMesh, SEARCHLIGHT } from '../geometry/helicopter.js';
-import { BODY_EULER_ORDER } from '../util/geo.js';
+import { BODY_EULER_ORDER, lampOverSnow } from '../util/geo.js';
 import { color } from '../palette.js';
 import { CRUISE_ALT, ROTOR_FLIGHT, heading, WEST_MARGIN } from './chopper.js';
 import { WEST_CLEAR_X } from '../city/westedge.js';
@@ -493,8 +493,9 @@ export function createPoliceHeli(scene, rng, { groundY = () => 0, classic = fals
     pool.scale.set(SPOT_R * POOL_SPREAD * stretch, SPOT_R * POOL_SPREAD, 1);
     shade.scale.set(SPOT_R * stretch * SHADE_SCALE, SPOT_R * SHADE_SCALE, 1);
 
-    beam.material.uniforms.uStrength.value = lerp(BEAM.day, BEAM.night, dark) * level;
-    pool.material.uniforms.uStrength.value = lerp(POOL.day, POOL.night, dark) * level;
+    // Additive, so a third of it over snow (`lampOverSnow`); the shade darkens and keeps its strength.
+    beam.material.uniforms.uStrength.value = lerp(BEAM.day, BEAM.night, dark) * level * lampOverSnow();
+    pool.material.uniforms.uStrength.value = lerp(POOL.day, POOL.night, dark) * level * lampOverSnow();
     shade.material.uniforms.uStrength.value = lerp(SHADE.day, SHADE.night, dark) * level;
   }
 

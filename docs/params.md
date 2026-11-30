@@ -298,7 +298,14 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?storm` / `=0.6` / `=night` | The passing storm on a loop, pinned at a point, or the darker storm |
 | `?squall=off` / `=0.45` | No squall (on by default) / pinned that far along its crossing |
 | `?wet=spray` / `tracks` / `both` / `off` | What the taxi's tyres do on a wet road (default `both`) |
-| `?fall=off` | Summer trees instead of autumn |
+| `?snow` / `=0.8` / `=off` | The snowstorm, the plow and Santa on any run (on by themselves only on Story's Sunday, the Snow Day) / its cover pinned that deep (0 to 1.1) / no snow on the Snow Day. See [rendering.md](rendering.md#a-snowstorm--the-holiday-weather-gamesnowjs) |
+| `?weather=classic` | Every Arcade run gets the squall instead of a chain of rolled weather. See [rendering.md](rendering.md#an-arcade-runs-weather--a-chain-of-rolled-spells-gameweatherjs) |
+| `?weather=sun` / `=squall` / `=snow` | Pin an Arcade run's first weather spell to sun, the squall or the spreading snow; the rolls after it carry on |
+| `?weatherfast` | An Arcade run's weather clock at 4×, so each spell lasts ~18–33 s (the Settings page's hidden Fast weather row does the same) |
+| `?weatherat=` | Seconds: start an Arcade run's weather clock there, e.g. `?weather=snow&weatherat=60` for the snow a minute in (stepped forward through the rolls, so the same run seed lands the same weather) |
+| `?snowshader=classic` | The snow cover compiled into the materials only on a snow day, instead of into every prop shader and idle at cover 0. The A/B for its cost on a dry run. See [rendering.md](rendering.md#a-snowstorm--the-holiday-weather-gamesnowjs) |
+| `?pond=classic` | The lobed round duck pond instead of the rink-shaped one (which freezes into a skating rink under snow). See [city.md](city.md#a-duck-pond) |
+| `?fall=off` | Summer trees instead of autumn (under snow the trees are green unless `?fall` is given) |
 | `?finishes` | Paints each car finish a flat false colour, to check what the geometry tagged as what |
 
 See [rendering.md](rendering.md) for all of these.

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { color } from '../palette.js';
-import { bakeColor, unlitMaterial, srcTag } from '../util/geo.js';
+import { bakeColor, lampStrength, unlitMaterial, srcTag } from '../util/geo.js';
 import { CHASSIS_LIFT } from './wheels.js';
 import { gpuMaterials } from '../util/gpu.js';
 import { unlitTwin } from '../util/gpunodes.js';
@@ -267,7 +267,7 @@ function coneNodes(u) {
 
 function coneGlsl() {
   return new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: color('headlightBeam') }, uStrength: { value: 0.45 } },
+    uniforms: { uColor: { value: color('headlightBeam') }, uStrength: lampStrength(0.45) },
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,

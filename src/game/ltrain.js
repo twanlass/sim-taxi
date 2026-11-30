@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bakeColor, propMaterial, unlitMaterial, setFinish, FINISH, vehiclePaintOn } from '../util/geo.js';
+import {
+  bakeColor, lampOverSnow, ownLamp, propMaterial, unlitMaterial, setFinish, FINISH, vehiclePaintOn,
+} from '../util/geo.js';
 import { PALETTE, color } from '../palette.js';
 import { coneGeometry, coneMaterial, coneQuat } from '../geometry/lights.js';
 import {
@@ -1149,6 +1151,7 @@ export function createLTrain(scene, rng, { sparks = null, lights = true, intro =
     tailEnd.add(tails);
     lamps.add(headEnd, tailEnd);
     const beamMaterial = coneMaterial();
+    ownLamp(beamMaterial.uniforms.uStrength);
     beamMaterial.uniforms.uStrength.value = 0;
     for (const s of [-1, 1]) {
       const beam = new THREE.Mesh(coneGeometry(), beamMaterial);
@@ -1292,7 +1295,8 @@ export function createLTrain(scene, rng, { sparks = null, lights = true, intro =
     beamLevel = THREE.MathUtils.clamp(level, 0, 1);
     if (!beams.length) return;
     const nose = plan.world(state.x + state.dir * TRAIN_LEN / 2);
-    beams[0].material.uniforms.uStrength.value = BEAM_STRENGTH * beamLevel * coastKeep(nose.x, nose.z);
+    beams[0].material.uniforms.uStrength.value = BEAM_STRENGTH * beamLevel * coastKeep(nose.x, nose.z)
+      * lampOverSnow();
   }
 
   function depart() {

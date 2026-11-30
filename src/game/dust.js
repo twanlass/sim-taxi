@@ -194,8 +194,10 @@ export function createDust(scene, camera, rng) {
   //
   // `opacity` multiplies the puff's alpha curve: 1 is the pool's own START_ALPHA. The garbage
   // truck's diesel puffs raise it, because a dark puff over its own dark green body is a value
-  // contrast of almost nothing at the pool's 0.62.
-  function add(x, z, yaw, scale = 1, spread = 0.35, tint = null, y = DUST_ROAD_Y, drift = 1, opacity = 1) {
+  // contrast of almost nothing at the pool's 0.62. `startSize` is the puff's size at birth (the
+  // plow's spray starts bigger, game/plow.js).
+  function add(x, z, yaw, scale = 1, spread = 0.35, tint = null, y = DUST_ROAD_Y, drift = 1, opacity = 1,
+    startSize = START_SIZE) {
     const slot = next;
     next = (next + 1) % MAX_PUFFS;
     mesh.setColorAt(slot, tint ? tintColor.set(tint) : WHITE);
@@ -216,7 +218,7 @@ export function createDust(scene, camera, rng) {
     tilt[slot] = rng.range(-1, 1);
     wide[slot] = rng.range(0.85, 1.3);
     grow[slot] = scale;
-    from[slot] = START_SIZE;
+    from[slot] = startSize;
     drag[slot] = 0;
     opaque[slot] = opacity;
     alphas[slot] = Math.min(1, START_ALPHA * opacity);

@@ -23,6 +23,11 @@ import { createRain, GRIP } from './game/rain.js';
 import { createStorm } from './game/storm.js';
 import { createComboMeter, comboScope, comboValue, formatMult } from './game/combometer.js';
 import { createSquall, RAMP, RAMP_CLASSIC, CELL_EDGE } from './game/squall.js';
+import { createSnow, GRIP as SNOW_GRIP, SNOW_DARK, SNOW_HAZE, SNOW_ROUTE_OPACITY } from './game/snow.js';
+import {
+  createWeatherTurn, RATE as SNOW_RATE, SPREAD as SNOW_SPREAD, COVER_MAX as SNOW_COVER_MAX,
+} from './game/weather.js';
+import { createHolidayLights } from './game/holidaylights.js';
 import { pedalZones as growPedalZones, pedalAfterMove } from './game/pedalzones.js';
 import {
   collectPanes, litWindows, streetLamps, entrances, lampKeepOff, switchedLights, createTaxiHeadlights, setCityLights,
@@ -48,7 +53,7 @@ import { createBoats } from './game/boats.js';
 import { createHarborShips } from './game/harborships.js';
 import { createBridge, jointParts, BRIDGE_NORMALS_CLASSIC } from './geometry/bridge.js';
 import { createBuildings } from './city/buildings.js';
-import { createProps, parkPlots, setAutumn } from './city/props.js';
+import { createProps, parkPlots, setAutumn, setHoliday } from './city/props.js';
 import { createLeaves } from './game/leaves.js';
 import { createGrass } from './city/grass.js';
 import { createCanopyFuzz } from './city/canopyfuzz.js';
@@ -66,6 +71,7 @@ import {
   boostCruise, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, LOCO_DEFAULTS, driftTaxi, kickDrift, driftHolds, DRIFT_CHAIN,
   onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setDodge, setOvertakeStyle, setPeek, setTaxiScatter,
   configureSignals, setGrip, setRunningLights, setRunningLightsAt, runningLightsAt, isLaneClosed, FISHTAIL_TIME,
+  airborneHeight, setSlip,
 } from './sim/traffic.js';
 import { createCollisions, TAXI_HP, setCrush, setCrushSplash } from './sim/collisions.js';
 import { createVanish } from './game/vanish.js';
@@ -118,6 +124,7 @@ import { createPoliceHeli } from './game/policeheli.js';
 import { createBirds, chooseRoosts } from './game/birds.js';
 import { createDucks } from './game/ducks.js';
 import { createHoopers } from './game/hoopers.js';
+import { createRink } from './game/rink.js';
 import { createBoombox } from './game/boombox.js';
 import { createTubeMan } from './game/tubeman.js';
 import { createCarWash, LANDMARK as CARWASH_LANDMARK } from './city/carwash.js';
@@ -125,6 +132,7 @@ import { createGasStation, LANDMARK as GAS_LANDMARK } from './city/gasstation.js
 import { roadsideKind } from './city/roadside.js';
 import { createLTrain, planLTrain, LTRAIN_DIMENSIONS } from './game/ltrain.js';
 import { courtRect } from './city/blacktop.js';
+import { pondKeepOut } from './city/pond.js';
 import { createSkaters } from './game/skaters.js';
 import { createClassicSkaters } from './game/skatersclassic.js';
 import { skateRect } from './city/skatepark.js';
@@ -134,6 +142,7 @@ import { createRoadwork } from './game/roadwork.js';
 import { createStreetProps, planStreetProps } from './game/streetprops.js';
 import { createFire } from './game/fire.js';
 import { createGarbage, planTrashPiles, PROP_KEEP_OUT } from './game/garbage.js';
+import { createPlow, PLOWED } from './game/plow.js';
 import { createRoboTaxis } from './game/robotaxi.js';
 import { createRoboDebug } from './game/robodebug.js';
 import { createRace, WIN_PAY, LOSE_COST, TANK_FLOOR, COUNT_STEP, COUNTDOWN } from './game/race.js';
@@ -164,13 +173,14 @@ import { createWipe } from './game/wipe.js';
 import { createFarePointers } from './game/farepointers.js';
 import { createSirenGlow } from './game/sirenglow.js';
 import { createRobberyGlow } from './game/robberyglow.js';
-import { createRouteLine, routePath, pointAlongPath } from './game/routeline.js';
+import { createRouteLine, routePath, pointAlongPath, ROUTE_OPACITY, ROUTE_BLEND_DEFAULT } from './game/routeline.js';
 import { markOccluder } from './game/ssao.js';
 import { markEmissive } from './game/bloom.js';
 import { renderBudget, decideLooks, createRenderPath } from './game/renderpath.js';
 import {
   propMaterial, setGlossCity, setGlossGlobal, PAINT_UNIFORMS, placeJunctionPaving,
   tuneRoadTexture,
+  setLampSnow, SNOW_UNIFORMS,
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek } from './game/days.js';
@@ -192,7 +202,7 @@ import { streetAt, routeDrives, STREET_TAP_MAX_DETOUR } from './game/streettap.j
 import { createPathDrag } from './game/pathdrag.js';
 import { getActiveShot, getSeed, getRunSeed, getCarCount, getDifficultyPin, getDifficultyMode,
   getSafeMode, safeModeSource, getPixelRatioCap, getRenderScale, getSharpen,
-  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSquallRampClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
+  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSnow, snowAllowed, snowForced, getSquallRampClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
 import { createParcelSystem, TAP_MAX_DETOUR } from './game/parcels.js';
 import { createRobbery } from './game/robbery.js';
 import { createRadio, LOST_CALL, ROBBERY_CALL } from './game/radio.js';
@@ -534,6 +544,28 @@ const squallRampClassic = getSquallRampClassic();
 const squall = squallFlag ? createSquall({
   ...squallFlag, rng: () => squallRng.next(), ramp: squallRampClassic ? RAMP_CLASSIC : RAMP,
 }) : null;
+// The snowstorm (game/snow.js): in place of the squall for the whole run, on Story's Snow Day
+// (days.js `snow`) or under `?snow`. `getSquall` already stood down for it. The holiday dressing
+// comes with it and is built with the city, so crossing between a snow day and a dry one is a
+// reload (`snowMismatch`).
+const snowFlag = getSnow();
+const snowDay = Boolean(snowFlag);
+// An Arcade run's weather (game/weather.js): a chain of spells — sun, the squall, or snow spreading
+// from a corner — each rolled as the last runs out, on a clock that starts with the pedals (and again
+// on Play again, once out of the garage). A held snow, at nothing until the clock brings it in, and no
+// holiday dressing. Not under a pinned squall (a still); `?weather=classic` keeps the squall every
+// run, `?weather=sun|squall|snow` pins the first spell. `?weatherfast` or the hidden Fast weather row runs the clock at `FAST`.
+const weatherParam = new URLSearchParams(location.search).get('weather');
+const weatherFastParam = new URLSearchParams(location.search).has('weatherfast');
+// Run seed: the roll and the corner the snow sets off from are the situation.
+const weatherRng = makeRng(runSeed + 367);
+const weatherTurn = squall && squallFlag.pin === null && weatherParam !== 'classic'
+  ? createWeatherTurn({
+    fast: () => weatherFastParam || settings.get().fastWeather,
+    pick: () => weatherRng.next(),
+    kind: weatherParam,
+  }) : null;
+const snow = snowFlag ? createSnow(snowFlag) : weatherTurn ? createSnow({ held: true }) : null;
 const rain = createRain(renderer, {
   enabled: Boolean(storm || squall),
   mood: stormFlag?.mood,
@@ -589,6 +621,7 @@ renderPath.addOverlays(scene);
 
 // The falling rain, and the two overlays that must stay out of its mirror pass.
 rain.addTo(scene);
+if (snow) scene.add(snow.flakes);
 rain.hideInMirror(bloom.overlay, scene.getObjectByName('sky'));
 
 // A GPU that takes the context away gets the budget turned down rather than the player getting a
@@ -687,6 +720,9 @@ const daylight = createDaylight({ sun, hemi, sky, fog, clouds });
 daylight.setDayLength(DAY_SECONDS);
 daylight.setCycling(false);
 if (rain.grade) daylight.setGrade(rain.grade);
+if (snowDay) daylight.setGrade(snow.grade);
+// The squall's grade, and the snowstorm's laid over it as far as the weather has turned.
+else if (weatherTurn) daylight.setGrade((look) => { rain.grade?.(look); snow.grade(look, weatherTurn.state.snow); });
 
 /**
  * Hand the storm's three levels (game/storm.js) to everything that reads them. Every frame while a
@@ -756,6 +792,7 @@ function squallNearness(cell, c) {
  */
 function applySquall(dt) {
   squall.update(dt);
+  const turn = weatherTurn ? turnWeather(dt) : null;
   const { cell } = squall;
   const presence = squallRampClassic ? (cell.on ? 1 : 0) : squallNearness(cell, rain.centre);
   squallPresence += (presence - squallPresence) * Math.min(1, dt / 4);
@@ -772,16 +809,67 @@ function applySquall(dt) {
   }, dt);
   if (taxiNow) {
     const t = taxiNow();
-    setGrip(THREE.MathUtils.lerp(1, GRIP, squall.wetAt(t.x, t.z)));
-    setTaxiHeadlights(runningLightsAt(t.x, t.z));
+    setGrip(Math.min(THREE.MathUtils.lerp(1, GRIP, squall.wetAt(t.x, t.z)), turn?.grip ?? 1));
+    setTaxiHeadlights(Math.max(runningLightsAt(t.x, t.z), turn?.lights ?? 0));
   }
-  setRunningLights(0);
-  setCityLights(0, dt);
-  setHazeTop(fog, THREE.MathUtils.lerp(HAZE_TOP, rain.mood.haze, SQUALL_GREY * squallPresence));
+  runningLevel = turn?.lights ?? 0;
+  setRunningLights(runningLevel);
+  setCityLights(turn ? SNOW_DARK * turn.snow : 0, dt);
+  setHazeTop(fog, THREE.MathUtils.lerp(
+    THREE.MathUtils.lerp(HAZE_TOP, rain.mood.haze, SQUALL_GREY * squallPresence), SNOW_HAZE, turn?.snow ?? 0));
   daylight.apply();
   rain.setSunDir(sun.position);
   // Off the sun's own power, as the heli's searchlight reads night: no rays without a sun.
   rain.setSunRays(THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
+}
+
+/**
+ * An Arcade run's weather (game/weather.js), a chain of rolled spells on top of the squall: the
+ * squall closed through sun and snow, and its clock restarted each time a squall spell begins (so the
+ * cell comes in from outside a corner); the snow spreading out from one corner and melting back — its
+ * cover (`uSnowFront`, so the shader lays it deepest where it started), flakes around its edge,
+ * tracks, sky and lights. Answers
+ * what the squall's half folds in: the grip under the taxi, the headlights' level and how far the
+ * snow's sky is in.
+ */
+const turnOut = { grip: 1, lights: 0, snow: 0 };
+let squallOpened = 0;
+function turnWeather(dt) {
+  const w = weatherTurn.update(dt);
+  if (w.running && w.opened !== squallOpened) {
+    squallOpened = w.opened;
+    squall.restart();
+    squall.begin();
+  }
+  squall.close(w.closed);
+  snow.state.level = w.depth;
+  snow.state.fallScale = w.snow;
+  SNOW_UNIFORMS.uSnowFront.value.set(w.front.x, w.front.z, SNOW_RATE / SNOW_SPREAD, SNOW_COVER_MAX);
+  if (w.depth > 0) snowTracks?.();
+  snow.update(dt, snowCamera, THREE.MathUtils.clamp(0.35 + 0.5 * hemi.intensity + 0.1 * sun.intensity, 0.35, 1));
+  // The grip and the slide off the cover under the taxi, as the squall's are off the wet under it.
+  const t = taxiNow?.();
+  const deep = t ? Math.min(1, weatherTurn.coverAt(t.x, t.z)) : 0;
+  const plowed = deep > 0 && taxiPlowed();
+  setSlip(plowed ? 0 : deep);
+  turnOut.grip = THREE.MathUtils.lerp(1, SNOW_GRIP, deep);
+  turnOut.lights = THREE.MathUtils.smoothstep(SNOW_DARK * w.snow, 0.25, 0.42);
+  turnOut.snow = w.snow;
+  setLampSnow(w.snow);
+  snowBand?.(w.snow > 0.5);
+  return turnOut;
+}
+// The route band's snow look (set once the band exists, below), switched as the snow comes and goes.
+let snowBand = null;
+/**
+ * Start the weather's clock with the squall's, in Arcade only: Story has its own weather to keep.
+ * `?weatherat=` steps it forward to that many seconds.
+ */
+function beginWeatherTurn() {
+  if (!weatherTurn || runMode !== 'arcade' || weatherTurn.state.running) return;
+  weatherTurn.begin();
+  const at = Number(new URLSearchParams(location.search).get('weatherat'));
+  if (at > 0) weatherTurn.seek(at);
 }
 
 /** How far the whole sky greys while a squall's cell is on the map — the rest of the city is sunny. */
@@ -800,9 +888,38 @@ const LENS_WET = 0.5;
 const LENS_DRY_SQUALL = 5;
 const LENS_REACH = 15;
 
+/**
+ * The snowstorm's half of `applyWeather`: one city-wide overcast, so everything here is a level.
+ * The tyre tracks are pressed by `snowTracks`, which needs the traffic and so is set once it exists.
+ */
+let snowTracks = null;
+// The bulbs on the rooflines and the fir (game/holidaylights.js), once the city exists.
+let holidayLights = null;
+// The camera, once it exists: the first `applyWeather` below runs before it does.
+let snowCamera = null;
+// Whether the taxi is on a lane the snowplow has just cleared (game/plow.js), once the traffic
+// exists: no slide there.
+let taxiPlowed = () => false;
+function applySnow(dt) {
+  snowTracks?.();
+  holidayLights?.update(dt);
+  setSlip(taxiPlowed() ? 0 : Math.min(1, snow.state.level));
+  // The flakes dim with the light, so a dusk flake is not a white dot on a dark street.
+  snow.update(dt, snowCamera, THREE.MathUtils.clamp(0.35 + 0.5 * hemi.intensity + 0.1 * sun.intensity, 0.35, 1));
+  const cover = Math.min(1, snow.state.level);
+  setGrip(THREE.MathUtils.lerp(1, SNOW_GRIP, cover));
+  runningLevel = THREE.MathUtils.smoothstep(SNOW_DARK, 0.25, 0.42);
+  setRunningLights(runningLevel);
+  setTaxiHeadlights(runningLevel);
+  setCityLights(SNOW_DARK, dt);
+  setHazeTop(fog, SNOW_HAZE);
+  daylight.apply();
+}
+
 // The storm's one city-wide wetness, for the tyres (`groundWetAt`).
 let stormWet = 0;
 function applyWeather(dt = 0) {
+  if (snowDay) { applySnow(dt); return; }
   if (squall) { applySquall(dt); return; }
   if (!storm) return;
   const w = storm.update(dt);
@@ -872,6 +989,8 @@ if (river) {
     // Wet like the street either side of it, with the hump handed over so the carriageway still
     // reads as road two metres up — see `wetGround`.
     rain.wetGround(mesh, { deck: (x, z) => deckHeightAt(x, z).y });
+    // Tyre tracks in the snow up on the deck too (Tyler, 2026-11-29): read the track map at any height.
+    mesh.material.userData.snowDeck = true;
     scene.add(markOccluder(mesh));
   }
 
@@ -924,6 +1043,8 @@ const stopPanes = rain.enabled ? collectPanes() : null;
 // same broadleaf, and autumn is one fact about the whole city (`autumnBase` in city/props.js).
 const fall = getFall();
 setAutumn(fall, { classicColours: getFoliageClassic() });
+// The holidays come with the snow: the fir in the park where the statue stands (city/props.js).
+setHoliday(snowDay);
 const city = createBuildings(makeRng(seed + 22), layout);
 // The donut shop's site, or null (city/donutshop.js). Read this early because the street lamps,
 // post boxes and bag piles below keep off its parked cruiser; built further down beside the vet.
@@ -1023,6 +1144,11 @@ scene.add(canopyFuzz.mesh);
 // game/hoopers.js.
 if (props.courtMesh) scene.add(markOccluder(props.courtMesh));
 const hoopers = createHoopers(scene, makeRng(runSeed + 313), props.court);
+// At the holidays the rink-shaped pond is frozen (city/pond.js) and people skate on it instead of
+// ducks floating on it (game/rink.js). Run seed, like the ducks: who is out on the ice is the
+// situation.
+const frozenPond = snowDay && props.pond?.shape === 'rink' ? props.pond : null;
+const rink = createRink(scene, makeRng(runSeed + 353), frozenPond);
 // And the boom box on the lawn beside it, playing to them. Where it stands is the map's
 // (`planBoombox`, in the props stream without a draw); which notes it puts out is the run's.
 const boombox = createBoombox(scene, makeRng(runSeed + 317), props.boombox);
@@ -1312,6 +1438,8 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   beatRng: makeRng(runSeed + 57),
   shift: shiftSeconds,
   target: today?.target ?? null,
+  // Santa (game/fares.js, SANTA_PAYOUT) comes out with the snow: the Snow Day, or `?snow`.
+  santaOn: () => snowDay,
   bankOpen: () => today === null || today.bank !== 'off',
   // The bank rider's coin loads with every one who rides — BANK_ROBBER_STEP in game/fares.js.
   risingOdds: new URLSearchParams(window.location.search).get('robberyodds') !== 'classic',
@@ -1939,7 +2067,7 @@ for (const mesh of traffic.emissiveMeshes) markEmissive(mesh, mesh.userData.bloo
 if (litPanes) markEmissive(litPanes, 'window');
 // The taxi's own headlights and their cones, hung on its group so they ride the body. The group is
 // also what becomes the wreck (see `wreckShell` in sim/traffic.js), so they go dark while it is one.
-taxiHeadlights = rain.enabled ? createTaxiHeadlights() : null;
+taxiHeadlights = rain.enabled || snow ? createTaxiHeadlights() : null;
 if (taxiHeadlights) {
   taxiNow = () => traffic.taxi;
   setTaxiHeadlights(runningLevel);
@@ -1947,6 +2075,23 @@ if (taxiHeadlights) {
   markEmissive(taxiHeadlights.pods, 'pod');
 }
 if (lamps) markEmissive(lamps.heads, 'bay');
+// Every car's tyres in the snow, each frame (game/snow.js). Bridge decks are left clean: the map is
+// read at street level, and a deck is not.
+if (snow) {
+  const tracked = [traffic.taxi];
+  snowTracks = () => {
+    tracked.length = 1;
+    for (const car of traffic.cars) tracked.push(car);
+    // Cars on a bridge deck stamp too: the deck reads the map at its own height (`snowDeck`).
+    snow.stamp(tracked, { airborne: airborneHeight });
+  };
+}
+if (snowDay) {
+  holidayLights = createHolidayLights({ decks: city.decks, tree: props.holidayTree, crowns: plantedCrowns() });
+  scene.add(holidayLights.group);
+  for (const mesh of holidayLights.meshes) markEmissive(mesh, 'pod');
+  if (holidayLights.star) markEmissive(holidayLights.star, 'pod');
+}
 for (const mesh of cruisers.flatMap((c) => c.emissiveMeshes)) markEmissive(mesh, 'siren');
 if (ltrain?.lamps) markEmissive(ltrain.lamps, 'pod');
 // The landmarks name their own lit meshes (`LANDMARK.glow` in each module), the same list the
@@ -2010,6 +2155,7 @@ const controller = createCityCamera(aspect(), {
   fit: () => landscapeFit() * quarterScale,
 });
 const { camera } = controller;
+snowCamera = camera;
 controller.update(aspect());
 
 // Below this viewport width the frustum is sized by height, so the city runs off both sides and
@@ -2257,6 +2403,18 @@ const streetProps = createStreetProps(scene, streetPropPlan, { dust, rng: makeRn
 // props' swipe), run seed for the bags and the truck. The truck is a car in traffic like the fire
 // engine, and holds off in shot mode and through the opening vignette. `?garbage=soon` brings it on
 // a second in; `?garbage=classic` has neither.
+// The Snow Day's snowplow (game/plow.js): a car in traffic working the main roads, clearing the
+// lane behind its blade, where the taxi gets its grip back. Run seed; off the snow, nothing.
+const plow = createPlow({
+  rng: makeRng(runSeed + 359), scene, traffic, snow,
+  // Its own pool for the spray off the blade (game/plow.js, SPRAY_STEP); none on a dry day.
+  spray: snow ? tagFx(scene, () => createDust(scene, camera, makeRng(runSeed + 361))) : null,
+  // Under the weather turning, not until the snow is well in.
+  blocked: () => Boolean(shot) || traffic.taxi.staged || (weatherTurn !== null && weatherTurn.state.snow < 0.5),
+});
+for (const mesh of plow.emissiveMeshes) markEmissive(mesh, 'siren');
+if (snow) taxiPlowed = () => snow.trackAt(traffic.taxi.x, traffic.taxi.z) >= PLOWED;
+
 const garbage = createGarbage({
   rng: makeRng(runSeed + 731), scene, traffic,
   plan: planTrashPiles(makeRng(seed + 733), layout,
@@ -2312,7 +2470,7 @@ const cityEntry = createCityEntry({
   objects: [...(garage ? [garage.entryObject] : []), ...(burger ? [burger.entryObject] : []),
     ...(vet ? [vet.entryObject] : []), ...(donut?.entryObjects ?? []), ...(crane ? [crane.entryObject] : []),
     ...(graveyard ? [graveyard.entryObject] : []),
-    ...hoopers.entryObjects, ...boombox.entryObjects, ...skaters.entryObjects,
+    ...hoopers.entryObjects, ...rink.entryObjects, ...boombox.entryObjects, ...skaters.entryObjects,
     ...tubeMan.entryObjects, ...(roadside?.entryObjects ?? []), ...(ltrain?.entryObjects ?? []),
     ...streetProps.entryObjects, ...garbage.entryObjects],
   sites: [...city.entrySites, ...(garage ? [garage.entrySite] : []),
@@ -2578,7 +2736,7 @@ for (const offset of [199, 211]) {
   flocks.push(createBirds(scene, makeRng(runSeed + offset), layout, {
     avoid: (state) => flocks.filter((f) => f.state !== state).map((f) => f.state.area),
     keepOut: [
-      ...(props.pond ? [{ x: props.pond.x, z: props.pond.z, r: props.pond.r + 0.7 }] : []),
+      ...(props.pond ? [pondKeepOut(props.pond, 0.7)] : []),
       // And the basketball court, with the same bird's length to spare.
       ...(props.court ? [courtRect(props.court, 0.5)] : []),
       ...(props.skatepark ? [skateRect(props.skatepark, 0.5)] : []),
@@ -2590,7 +2748,7 @@ for (const offset of [199, 211]) {
 // And the birds that are already on it. Their own life, and a much smaller one than a flock's: they
 // paddle about, sit, dabble, and never leave. Run seed like the flocks — which park has the water
 // in it is the map, and what the birds on it are doing is the situation. See game/ducks.js.
-const ducks = createDucks(scene, makeRng(runSeed + 299), props.pond);
+const ducks = createDucks(scene, makeRng(runSeed + 299), frozenPond ? null : props.pond);
 // Leaves the squall strips off the park trees (game/leaves.js). Park crowns only — a median tree
 // shedding onto a carriageway is litter rather than autumn, and a courtyard's falls where no one
 // sees it. Run seed: which leaf comes off when is the situation, not the map.
@@ -3763,6 +3921,20 @@ if (rivalLine) {
 // ⚙️ dropdown because a screenshot has to be able to pin it: the panel doesn't exist in shot mode.
 const blendParam = new URLSearchParams(window.location.search).get('blend');
 if (blendParam) routeLine.setBlend(blendParam);
+// On snow the additive band has nothing to add to: white plus green is white, and the band washed
+// out to a glare. Painted over the snow instead, and stronger, so it reads as the clock's colour.
+else if (snow) {
+  let on = null;
+  snowBand = (v) => {
+    if (v === on) return;
+    on = v;
+    routeLine.setBlend(v ? 'normal' : ROUTE_BLEND_DEFAULT);
+    routeLine.setOpacity(v ? SNOW_ROUTE_OPACITY : ROUTE_OPACITY);
+    rivalLine?.setBlend(v ? 'normal' : ROUTE_BLEND_DEFAULT);
+    rivalLine?.setOpacity(v ? SNOW_ROUTE_OPACITY * 0.6 : RIVAL_LINE_OPACITY);
+  };
+  snowBand(snowDay);
+}
 
 /**
  * Paint the band in the clock the drive is spending, so the road ahead, the crystal at the end of
@@ -4716,6 +4888,17 @@ showModeHud();
  * The title's Story or Arcade, before the run starts: re-plan the day and the shift for it, hand
  * the fare loop its clock and target, and remember the pick for Play again.
  */
+/**
+ * Whether the run `mode` would play next disagrees with the snow this page compiled: a Snow Day on
+ * a dry page or the other way round. The snow is in every lit material's program, so the only
+ * honest way across is a reload into the run (`skipTitleNextLoad`), paid once going into Sunday and
+ * once coming out. `?snow` decides for the whole load and never reloads.
+ */
+function snowMismatch(mode) {
+  if (snowForced() || !snowAllowed()) return false;
+  return Boolean(planDay(mode)?.snow) !== snowDay;
+}
+
 function chooseMode(mode) {
   runMode = mode;
   try { weekStore?.setItem(MODE_KEY, mode); } catch { /* the pick just isn't remembered */ }
@@ -4756,7 +4939,7 @@ let dayAnnounced = false;
 function announceDay() {
   if (dayAnnounced || today === null) return;
   dayAnnounced = true;
-  showDayCard(document.body, today.name);
+  showDayCard(document.body, today.name, null, today.snow ? 'Snow Day' : null);
 }
 
 /**
@@ -7162,7 +7345,15 @@ const title = wantsTitle ? createTitleScreen(document.getElementById('title-scre
   // Story or Arcade (`chooseMode`). `?modes=classic` is the one Play, playing whichever was last
   // picked; demo mode keeps the one Play too, since it scripts a run of its own.
   onChoose: new URLSearchParams(window.location.search).get('modes') === 'classic' || demo.on()
-    ? null : chooseMode,
+    ? null : (mode) => {
+      if (snowMismatch(mode)) {
+        try { weekStore?.setItem(MODE_KEY, mode); } catch { /* the pick just isn't remembered */ }
+        skipTitleNextLoad();
+        location.reload();
+        return;
+      }
+      chooseMode(mode);
+    },
   // The first Play on a device hears dispatch out first, over the backdrop, with the gate still shut —
   // see game/backstory.js. `?intro=classic` goes straight to the garage as before.
   beforePlay: (done) => {
@@ -7442,7 +7633,7 @@ const moveExitClassic = new URLSearchParams(window.location.search).get('moveexi
 // the next; only the run is not. `?rerun=classic` is the reload, which is also a new city.
 const rerunClassic = new URLSearchParams(window.location.search).get('rerun') === 'classic';
 function playAgain() {
-  if (rerunClassic) { skipTitleNextLoad(); location.reload(); return; }
+  if (rerunClassic || snowMismatch(runMode)) { skipTitleNextLoad(); location.reload(); return; }
   rerun();
 }
 
@@ -7553,6 +7744,17 @@ function resetRun({ toTitle = false } = {}) {
   // A closure for this run too, on a fresh cooldown: without the reset the page's one zone went to
   // its first run. Before the taxi below, whose rubble jolt it would otherwise leave mid-bounce.
   roadwork.reset();
+  // The weather back to the squall, and the plow off the road.
+  if (weatherTurn) {
+    weatherTurn.reset();
+    squall.restart();
+    squallOpened = 0;
+    snow.reset();
+    setSlip(0);
+    setLampSnow(0);
+    snowBand?.(false);
+  }
+  plow.reset();
 
   // The taxi: repaired, empty, and back behind the garage door (`stageOpening` parks it there).
   const taxi = traffic.taxi;
@@ -8090,6 +8292,7 @@ function tick() {
   ducks.update(dt);
   leaves?.update(dt);
   hoopers.update(dt);
+  rink.update(dt);
   // No track yet: the box keeps its own time. Once it plays music, pass the track's playback time as
   // the second argument so the bounce and the notes land on the track's beat (game/boombox.js).
   boombox.update(dt);
@@ -8145,7 +8348,12 @@ function tick() {
   // The radio cue, if it is still up, goes first and the pedals follow `RADIO_CUE_LEAD` behind it.
   if (!pedalsShown && pedalsDue() && radioCue?.state.open) { radioCue.hide(); radioCueLeaving = RADIO_CUE_LEAD; }
   if (radioCueLeaving > 0) radioCueLeaving = Math.max(0, radioCueLeaving - dt);
-  if (!pedalsShown && pedalsDue() && radioCueLeaving <= 0) { pedalsShown = true; revealPedals(); squall?.begin(); }
+  if (!pedalsShown && pedalsDue() && radioCueLeaving <= 0) { pedalsShown = true; revealPedals(); squall?.begin(); beginWeatherTurn(); }
+  // Play again in place keeps the pedals up, so the line above never runs a second time: the weather
+  // (stopped by `resetRun`) starts once the taxi is out of the garage instead. Without this a second
+  // run's weather clock sat at zero and the squall kept crossing with no snow ever coming. Both are
+  // idempotent, so a repair visit's return does nothing.
+  else if (pedalsShown && weatherTurn && !weatherTurn.state.running && pedalsDue()) { squall.begin(); beginWeatherTurn(); }
   // ...and the HUD steps off its edges whenever the taxi is in the garage: the opening before the
   // car is out of the door, and a repair visit from the turn-in until it is back on the lane. The
   // same `release` the pedals wait on, so a run's first arrival and every return from the depot
@@ -8369,6 +8577,7 @@ function tick() {
   fire.update(dt);
   // After the traffic step for the same reason: the bags are aimed at the hopper where it now is.
   garbage.update(dt);
+  plow.update(dt);
   // After the traffic step for the same reason: the robo-taxi's skin is posed by it.
   robotaxis?.update(dt);
   roboDebug?.update();
@@ -8603,6 +8812,7 @@ function tick() {
     }
     if (type === 'pickup') {
       boardSound();
+      if (fare.santa) popLabel('Ho ho ho!');
       traffic.taxi.route = [];
       traffic.taxi.pendingTarget = null;
       // The roof sign lights up while the rider is aboard.
@@ -9215,8 +9425,10 @@ if (shot) {
   // this is one flag and not two: the question the far shot asks is whether the thing you can see
   // close up is still legible in the frame the game is actually played in, and that only means
   // anything if both are pointed at the same water.
-  if (shot.atPond && ducks.pond) {
-    controller.state.target.set(ducks.pond.x, 0, ducks.pond.z);
+  // (At the holidays the ducks have no pond — it is the rink's.)
+  const pondAt = ducks.pond ?? rink.pond;
+  if (shot.atPond && pondAt) {
+    controller.state.target.set(pondAt.x, 0, pondAt.z);
     controller.update(aspect());
   }
 
@@ -9899,6 +10111,10 @@ window.__taxi = {
   storm,
   /** The squall — its `cell`, `state`, `pin(v)`, `seek(t)`, `wetAt`, `rainAt`. Null unless `?squall`. */
   squall,
+  /** The snowstorm — `state`, `pin(v)`, `trackAt(x, z)`, `clearTracks()`. Null unless it is snowing. */
+  snow,
+  /** The holiday lights and the fir's star — `update(dt)`, `count`. Null unless it is snowing. */
+  get holidayLights() { return holidayLights; },
   /** The squall's falling leaves — `stats()`, `positions()`. Null with `?fall=off` or no squall. */
   leaves,
   /**
@@ -10031,6 +10247,8 @@ window.__taxi = {
   flocks,
   /** The birds on the park pond, and `ducks.pond` the water they are on — null if the city has none. */
   ducks,
+  /** The skaters on the frozen pond at the holidays (game/rink.js); `rink.skaters` empty otherwise. */
+  rink,
   /** The players on the basketball court, and `hoopers.court` the court — absent if the city has none. */
   hoopers,
   /** The boom box beside the court — `boombox.emitter` is where its music will play from. */
@@ -10057,6 +10275,10 @@ window.__taxi = {
   fire,
   /** The bag piles and the garbage truck. `garbage.spawn()` brings the truck on now; `piles`, `state`. */
   garbage,
+  /** An Arcade run's weather (game/weather.js) — `state` (`kind`), `seek(t)`. Null off it. */
+  weather: weatherTurn,
+  /** The Snow Day's snowplow (game/plow.js). `plow.spawn()` brings it on now; `state.truck`, `state.cleared`. */
+  plow,
   /** The robo-taxis (game/robotaxi.js): `state`, `spawnAll()`, `cars()`. Null under `?robotaxi=classic`. */
   robotaxis,
   pause,
