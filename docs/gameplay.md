@@ -97,7 +97,10 @@ Animation on `transform` or `opacity`, the same kind the bar's creep is, set off
 slice blocks — a delayed pop is handed to the compositor in advance with its start time, so nothing
 has to run when it goes. The arc is `v·t + g·t²/2` sampled into keyframes at linear easing, on
 three nested elements for x, y and the spin. **Re-run `node tools/popcorn.mjs` after changing a
-model on the sheet**, or the loading screen keeps throwing the old one. `?popcorn=classic` is the bar
+model on the sheet**, or the loading screen keeps throwing the old one. The kernel jiggles four times after each pop rather than forever: an endless animation
+cost up to 0.8 s of a headless boot, where compositing shares the CPU with SwiftShader. The shaders
+are untouched (`tools/boottime.mjs --compare` reports the same 173 modules), so a cold launch's
+compile work is exactly what it was. `?popcorn=classic` is the bar
 alone, and `prefers-reduced-motion` turns it off. Headless Chromium cannot show the mid-slice pops: in a
 recording the bar, the caption's breathe and the pops all freeze together for a slice's length,
 which reads as SwiftShader's compile holding up the compositor itself, so the check for them is a

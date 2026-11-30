@@ -42,12 +42,12 @@ const SPIN = [60, 260];
 const SAMPLES = 16;
 /** The kernel's jiggle while it heats, and the pop itself. */
 const JIGGLE_MS = 220;
-/** How many jiggles a fresh kernel does before it sits still. Not forever: an endless animation on
- * screen is a compositor frame every vsync for the whole load, and headless — where compositing is
- * CPU, beside SwiftShader's compiling — the infinite version measured 0.5–0.8 s slower to
- * `taxi:ready` (10.4 s against 9.6 s median of 7, 2026-11-30) and four jiggles measured the same as
- * no popcorn at all. A phone composites on the GPU and would hardly notice; there is no call to find
- * out the hard way. */
+/** How many jiggles a fresh kernel does before it sits still. Not forever: an endless animation is a
+ * compositor frame every vsync for the whole load, and headless — where compositing is CPU, beside
+ * SwiftShader's compiling — the endless one measured 0.5–0.8 s slower to `taxi:ready` than
+ * `?popcorn=classic` in two batches of 5–7 (10.4 s against 9.6 s median), and no jiggle at all 0.1 s.
+ * Four jiggles came out 0.47 s slower in one batch of 7 — inside a run-to-run spread of over a second
+ * there. A phone composites on the GPU, where none of this should show (2026-11-30). */
 const JIGGLES = 4;
 const BURST_MS = 340;
 const PUFFS = 7;
