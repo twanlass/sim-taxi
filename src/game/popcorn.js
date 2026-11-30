@@ -61,6 +61,29 @@ let tipX = null;
 let tipTo = 0;
 let sheetReady = false;
 let pending = null;
+let streamFrom = 0;
+let shownAt = 0;
+let slots = [];
+let topUpTimer = 0;
+let order = [];
+
+/**
+ * The stream: one pop every `BEAT_MS`, on a clock of its own and not on the load's steps (Tyler,
+ * 2026-11-30: "pace it independently of what's actually loaded so that a consistent stream is coming
+ * out"). The steps are wildly uneven — a warm launch runs ten in a second, a cold one sits in a
+ * single slice for seconds — and a pop per step came out as bursts and droughts.
+ *
+ * The catch is that the slices block the main thread, so a timer cannot fire a pop on the beat.
+ * Instead the beat is booked ahead: every pop up to `AHEAD_MS` out is built now and handed to the
+ * compositor with its start time, and the queue is topped up whenever the page is free (a timer,
+ * and every caption). A slice shorter than `AHEAD_MS` therefore never runs the stream dry.
+ */
+const BEAT_MS = 550;
+const AHEAD_MS = 6000;
+/** Never re-booked to: a slot this close is about to be handed to the compositor as it is. */
+const SWAP_MARGIN_MS = 60;
+/** The burger and the donut lead the cast (Tyler, 2026-11-30), then everything else, shuffled. */
+const FAVOURITES = ['food', 'donut-order'];
 
 const range = ([a, b]) => a + Math.random() * (b - a);
 const either = () => (Math.random() < 0.5 ? -1 : 1);
@@ -82,6 +105,7 @@ export function startPopcorn(track, showDelay = 0) {
   // In with the bar, so a quick warm load that never shows the bar never throws anything either.
   layer.style.opacity = '0';
   layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: showDelay, fill: 'forwards' });
+  shownAt = performance.now() + showDelay;
 
   // Carries the same translate the bar's fill carries as a scale (`followTip`). Draws nothing.
   tipX = document.createElement('div');
@@ -94,10 +118,67 @@ export function startPopcorn(track, showDelay = 0) {
   img.decoding = 'async';
   img.src = SHEET_URL;
   img.decode().then(() => {
+    if (!layer) return;
     sheetReady = true;
-    if (pending) pop(pending);
+    streamFrom = Math.max(performance.now(), shownAt);
+    topUp();
+    if (pending) feature(pending);
     pending = null;
+    topUpTimer = setInterval(topUp, 500);
   }, () => { pending = null; });
+}
+
+function nextSprite() {
+  if (!order.length) {
+    const rest = SPRITES.filter((id) => !FAVOURITES.includes(id));
+    for (let n = rest.length - 1; n > 0; n--) {
+      const k = Math.floor(Math.random() * (n + 1));
+      [rest[n], rest[k]] = [rest[k], rest[n]];
+    }
+    order = slots.length ? rest.concat(FAVOURITES) : FAVOURITES.concat(rest);
+  }
+  return order.shift();
+}
+
+/** Books the beat out to `AHEAD_MS` from now, and forgets the slots that have gone. */
+function topUp() {
+  if (!layer || !sheetReady) return;
+  const now = performance.now();
+  slots = slots.filter((slot) => slot.at > now - 2000);
+  // A pop starts where the tip was when it was booked; once the bar has moved on, the ones not yet
+  // handed over are re-booked from the new tip so the stream keeps coming out of the end of the bar.
+  for (const slot of slots) {
+    if (slot.tip !== tipTo && slot.at > now + SWAP_MARGIN_MS && slot.cancel()) {
+      slot.tip = tipTo;
+      slot.cancel = pop(slot.id, slot.at - now);
+    }
+  }
+  let at = slots.length ? slots[slots.length - 1].at + BEAT_MS : streamFrom;
+  while (at < now + AHEAD_MS) {
+    const id = nextSprite();
+    slots.push({ at, id, tip: tipTo, cancel: pop(id, Math.max(0, at - now)) });
+    at += BEAT_MS;
+  }
+}
+
+/**
+ * The caption's own model, on the next beat that has not been handed over yet: "Fuelling the taxi…"
+ * and the next thing out of the bar is the taxi. That beat's booked model is called off and the
+ * caption's goes in at the same moment, so the stream stays even. Before the sheet has decoded it
+ * waits for it (only the latest).
+ */
+export function feature(id) {
+  if (!layer || !SPRITES.includes(id)) return;
+  if (!sheetReady) { pending = id; return; }
+  const now = performance.now();
+  const slot = slots.find((s) => s.at > now + SWAP_MARGIN_MS);
+  if (!slot) { topUp(); return; }
+  if (slot.id !== id && slot.cancel()) {
+    slot.id = id;
+    slot.tip = tipTo;
+    slot.cancel = pop(id, slot.at - now);
+  }
+  topUp();
 }
 
 /**
@@ -112,28 +193,20 @@ export function followTip(from, to, ms, easing) {
   tipX.animate([{ transform: `translateX(${from * w}px)` }, { transform: `translateX(${to * w}px)` }], {
     duration: ms, easing, fill: 'forwards',
   });
+  topUp();
 }
 
 /**
- * Pops sprite `id` (one of SPRITES) off the tip, `delay` ms from now. Before the sheet has decoded,
- * an immediate pop waits for it and a delayed one is dropped.
- *
- * A delayed pop is how a slice that blocks for seconds still gets more than one: it is built and
- * handed to the compositor now, its animations simply start later, and nothing has to run on the
- * main thread when it goes. Hidden until then by an opacity animation on its wrapper, which only
- * applies while active. Answers a cancel for the next step to call: it removes the pop if it has not
- * gone yet, and leaves one already in the air to fall, answering whether it called it off.
+ * Pops sprite `id` (one of SPRITES) off the tip, `delay` ms from now. It is built and handed to the
+ * compositor now, its animations simply start later, and nothing has to run on the main thread when
+ * it goes. Hidden until then by an opacity animation on its wrapper, which only applies while
+ * active. Answers a cancel: it removes the pop if it has not gone yet, leaves one already in the air
+ * to fall, and answers whether it called it off.
  */
-export function pop(id, delay = 0) {
+function pop(id, delay = 0) {
   if (!layer) return () => true;
   const cell = SPRITES.indexOf(id);
   if (cell < 0) return () => true;
-  if (!sheetReady) {
-    // Only the latest: the sheet usually lands while the city is building, and two pops at once off
-    // the end of that block would be one of them for a line no longer on screen.
-    if (!delay) pending = id;
-    return () => true;
-  }
 
   // Where the tip will be: the marker itself for a pop now, and for a later one the end of the
   // bar's current move, which every step reaches well inside its first second.
@@ -218,6 +291,10 @@ export function stopPopcorn() {
   if (!layer) return;
   const el = layer;
   // Long enough for the last pop to fall out of frame.
+  // What is booked and not yet gone is called off; what is in the air finishes falling.
+  slots.forEach((slot) => slot.cancel());
+  slots = [];
+  clearInterval(topUpTimer);
   setTimeout(() => el.remove(), 2500);
   layer = null;
   tipX = null;

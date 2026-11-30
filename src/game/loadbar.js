@@ -23,8 +23,7 @@
  * in one frame.
  */
 import { PALETTE } from '../palette.js';
-import { startPopcorn, followTip, pop, stopPopcorn } from './popcorn.js';
-import { SPRITES } from './popcornsprites.js';
+import { startPopcorn, followTip, feature, stopPopcorn } from './popcorn.js';
 
 // Guarded so tools/check.mjs can import it in node, where there is no page to put a bar on.
 const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
@@ -57,10 +56,10 @@ const scale = (f) => `scaleX(${Math.max(0.0001, f)})`;
  * the slice actually being drawn (`SLICE_LINES`, keyed by the scene child's name, first match wins),
  * falling back to `SPARE_LINES` in order for a slice with nothing nameable in it.
  *
- * Each line also names the model that pops out of the bar's tip when it goes up (game/popcorn.js,
- * one of `SPRITES` in game/popcornsprites.js) — the thing the line is about where there is a model
- * of it, and something from the same street where there is not (no sprite of a pigeon, so feeding
- * them throws a burger). A model already thrown this load is swapped for the next one not yet seen.
+ * Each line also names a model (one of `SPRITES` in game/popcornsprites.js), which takes the next
+ * beat of the popcorn stream when the line goes up (game/popcorn.js) — the thing the line is about
+ * where there is a model of it, and something from the same street where there is not (no sprite of
+ * a pigeon, so feeding them throws a burger).
  */
 const CITY_LINE = ['Paving the streets…', 'truck'];
 const LINK_LINE = ['Mixing the paint…', 'convertible'];
@@ -98,43 +97,10 @@ function sliceLine(children) {
   return SPARE_LINES[spare++ % SPARE_LINES.length];
 }
 
-/** A slice can block for seconds on a cold launch (one took 4.7 s headless), so each line queues a
- * couple more pops behind its own, `FOLLOW_MS` apart, which the next line calls off if they have
- * not gone. A warm launch's steps come quicker than that, and only the line's own pop is seen. */
-const FOLLOW_MS = 1500;
-const FOLLOWS = 2;
-let followers = [];
-
-const thrown = new Set();
-/** First in line for a follower, so every load that runs long enough to throw any throws these: the
- * Dub Burger and the donut (Tyler, 2026-11-30). Most lines have a model of their own, and these two
- * otherwise only came up on a spare line or by chance. */
-const FAVOURITES = ['food', 'donut-order'];
-
-/** `sprite` unless it has been thrown this load (or is null, for a follower): then a favourite not
- * yet thrown, else any not yet thrown, and once all have been, any. */
-function fresh(sprite) {
-  if (sprite && !thrown.has(sprite)) return sprite;
-  const favourite = FAVOURITES.find((s) => !thrown.has(s));
-  if (favourite) return favourite;
-  const left = SPRITES.filter((s) => !thrown.has(s));
-  const pool = left.length ? left : SPRITES;
-  return pool[Math.floor(Math.random() * pool.length)];
-}
-
 function say([line, sprite]) {
   if (!caption || caption.textContent === line) return;
   caption.textContent = line;
-  followers.forEach((cancel) => cancel());
-  // A follower called off was never seen, so its model goes back in the queue for the next one.
-  const throwOne = (s, delay) => {
-    const id = fresh(s);
-    thrown.add(id);
-    const cancel = pop(id, delay);
-    return () => { if (cancel()) thrown.delete(id); };
-  };
-  throwOne(sprite, 0);
-  followers = Array.from({ length: FOLLOWS }, (_, n) => throwOne(null, FOLLOW_MS * (n + 1)));
+  feature(sprite);
 }
 
 /** Builds the bar and starts the creep. Call before anything blocks, and let a frame present. */
@@ -248,8 +214,6 @@ export function hideLoadBar() {
   if (!root) return;
   const el = root;
   moveTo(1, 120);
-  followers.forEach((cancel) => cancel());
-  followers = [];
   stopPopcorn();
   // From wherever the fade-in had got to, so a load quicker than `SHOW_DELAY` never flashes it.
   const shown = Number(getComputedStyle(el).opacity);
