@@ -1501,7 +1501,8 @@ below still made last-minute turns hard.
   judged in thumb degrees (`stickMagnet`), so every street gets the same width of thumb whatever the
   tilt correction.
 - **Lane assist** (`laneAssist` in game/freedrive.js) holds a car roughly lined up with a street in
-  the lane running that way, like a car's lane-keeping: hands off it will not wander onto a kerb or
+  the lane running that way, at full strength since Tyler, 2026-11-29: "turn UP lane assist" (1, up
+  to 22° of bend, `laneRate` 3.5/s, from 0.8, 15° and 2.5/s, which `?laneassist=classic` puts back), like a car's lane-keeping: hands off it will not wander onto a kerb or
   into a wall, and with the stick it is a pull the stick can overpower (Tyler: "like there is a
   subtle magnet that's pulling the car into the lane"). It aims at the lane's centre `laneLook`
   (0.9s) of travel ahead, so it closes a gap over the same time at any speed, and works within
@@ -1533,6 +1534,13 @@ below still made last-minute turns hard.
   (1.4×) as fast; lane assist is off. A brake held going straight is a brake, and turning while still
   holding it starts the slide. Off both pedals the slide runs on until the stick straightens for
   0.35s, unpaid; under 6 u/s or on a wall it ends unpaid. `?drift=classic` puts the tap back.
+- **The U-turn: gas, a sharp turn, tap the brake, tap it again, gas.** A second brake press inside
+  a drift, within 0.5s of letting go of the first (`UTURN_WINDOW`), swings the nose on round the way
+  the corner was going until it faces back the way the car came into the corner, on rails at a half
+  turn per `UTURN_TIME` (0.6s), the velocity following it: a hairpin at speed, about a lane over at
+  20 u/s. It comes out still drifting with the half turn counted, so the gas kicks it as any drift.
+  The screech, four-wheel rubber and the bootleg's chirp-and-catch haptic (`uturn`) mark it. Tyler,
+  2026-11-29: "Let's bring back the uturn now". A wall cuts it short.
 - **The drift kick** comes out at `DRIFT_CHAIN.exit` times the Loco top (1.4×, 33.9 u/s) for its
   carry. It is the game's drift reward, tiers and all: start the next drift within 2.5s of the kick
   ending (a brake press mid-kick ends the kick and starts the next slide) and it comes out a tier

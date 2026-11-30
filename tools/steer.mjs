@@ -689,6 +689,7 @@ taxi.stickNudge = 0;
       let gasDown = true;
       // `hold`: the handbrake drift (the default) — the brake held through the turn and let go,
       // instead of the tap (`?drift=classic`).
+      let uturnYaw = null;
       const corner = (tap, deg = 70, hold = false) => {
         const dr = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => stickPush, net,
           locoSpeed: () => boostCruise(), locoHeld: () => gasDown && !taxi.braking });
@@ -713,6 +714,21 @@ taxi.stickNudge = 0;
           taxi.braking = false;
         }
         if (tap && hold === true) taxi.braking = true;
+        if (tap && hold === 'uturn') {
+          // Tap, let go, tap again — off the gas throughout — then let go and back on the gas.
+          gasDown = false;
+          for (const [down, secs] of [[true, 0.1], [false, 0.15], [true, 0.1]]) {
+            taxi.braking = down;
+            for (let t = 0; t < secs; t += STEP) dr.update(STEP);
+          }
+          taxi.braking = false;
+          stickPush = null;
+          gasDown = true;
+          // The kick waits for the half turn to finish; the heading is read the moment it does,
+          // before the run on west meets the map's edge.
+          while (dr.debug.uturn > 0) dr.update(STEP);
+          uturnYaw = taxi.yaw;
+        }
         let maxSlip = 0;
         let drifted = false;
         let minV = Infinity;
@@ -733,7 +749,7 @@ taxi.stickNudge = 0;
           kick = Math.max(kick, dr.debug.kick);
           topV = Math.max(topV, taxi.v);
         }
-        return { maxSlip, drifted, minV, after: dr.debug.drifting, paid: (taxi.drifts ?? 0) - drifts0, kick, topV,
+        return { maxSlip, drifted, minV, yaw: taxi.yaw, x: taxi.x, z: taxi.z, after: dr.debug.drifting, paid: (taxi.drifts ?? 0) - drifts0, kick, topV,
           swept: dr.debug.swept };
       };
       const grip = corner(false);
@@ -772,6 +788,13 @@ taxi.stickNudge = 0;
         `${handNudge.paid} paid at ${(handNudge.swept * 180 / Math.PI).toFixed(0)}° swung`);
       // Tyler's gesture: gas into the turn, tap the handbrake, hit the gas again. And without the
       // gas again, the slide runs out unpaid.
+      // The U-turn: gas, a sharp turn, tap the brake, tap it again, gas. The nose comes round to
+      // face back the way it came, the car a lane or so over, and the gas kicks.
+      const uturn = corner(true, 70, 'uturn');
+      const facing = Math.abs(Math.abs(Math.atan2(Math.sin(uturnYaw), Math.cos(uturnYaw))) - Math.PI);
+      check('U-turn: tap, tap again, gas turns the car round and kicks', facing < 0.6 && uturn.paid === 1
+        && uturn.topV > top * 1.3,
+        `facing ${(facing * 180 / Math.PI).toFixed(0)}° off due back, ${uturn.paid} paid, top ${uturn.topV.toFixed(1)} u/s`);
       const tapped = corner(true, 70, 'tap');
       gasDown = false;
       const tapCoast = corner(true, 70, 'tap');

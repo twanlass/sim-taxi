@@ -2372,6 +2372,12 @@ const freeDrive = steerFree && stick ? createFreeDrive({
 if (freeDrive && new URLSearchParams(window.location.search).get('driftkick') === 'classic') {
   freeDrive.tune.driftKick = 0;
 }
+// Lane assist is turned up in Joystick mode (`laneAssist`, `keepMax`, `laneRate` in FREE_TUNING);
+// `?laneassist=classic` puts back the strength it had.
+const LANE_ASSIST_CLASSIC = { laneAssist: 0.8, keepMax: 15, laneRate: 2.5 };
+if (freeDrive && new URLSearchParams(window.location.search).get('laneassist') === 'classic') {
+  Object.assign(freeDrive.tune, LANE_ASSIST_CLASSIC);
+}
 // The handbrake drift (`driftHold` in game/freedrive.js): hold the brake through a turn to slide,
 // let go to kick. `?drift=classic` puts back the tap: a quick brake tap mid-turn, back on the gas,
 // straighten up.
@@ -6491,6 +6497,7 @@ let wasSliding = false;
 // whether the last frame was drifting (for the screech on the first).
 const FREE_SKID_SLIP = 2.5;
 let freeDriftWas = false;
+let freeUturnWas = false;
 // A free drift buzzes for as long as it slides: the skid pattern (`drift`, ComboHaptics.swift) is
 // ~0.5s, and fired again on this period it reads as one long skid. Seconds.
 const FREE_DRIFT_BUZZ = 0.48;
@@ -6595,6 +6602,14 @@ function layRubber(dt) {
     freeDriftBuzz = FREE_DRIFT_BUZZ;
   }
   freeDriftWas = Boolean(car.freeDrift);
+  // The free U-turn's half turn (game/freedrive.js, `UTURN_TIME`): the screech and the bootleg's own
+  // chirp-and-catch haptic, on the frame it starts.
+  if (car.freeUturn && !freeUturnWas) {
+    sfx?.play('skid');
+    haptic('uturn');
+    stampAllRubber(car);
+  }
+  freeUturnWas = Boolean(car.freeUturn);
   const wallHit = freeDrive?.active() ? car.freeWallHit ?? 0 : 0;
   if (wallHit >= FREE_BUMP_V) haptic('bump');
   else if (wallHit >= FREE_SCRAPE_V) haptic('scrape');
