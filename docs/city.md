@@ -420,6 +420,26 @@ They are decided **first**, before anything else in `createLayout`, because a wi
 extra width out of the blocks either side of it and `blockBounds` cannot answer until
 `setArterialLines` has been told.
 
+### Scale: what is oversized on purpose and what was not (`?scale2=classic`)
+
+The vehicles are drawn big and that is the design: a car is 3.68 long and 2.07 tall, the taxi 4.07
+by 2.47, and lanes, collision envelopes, the Loco moves and every tap target are built around those
+numbers. The scale pass (2026-11-30) measured everything against them and moved only what had been
+sized for a much smaller car:
+
+| | Before | Now |
+|---|---|---|
+| People (`PERSON_SCALE`, geometry/person.js) | 3.32 tall, 1.34× the taxi | 2.72, 1.10× |
+| Ground storey / shop door (`GROUND_H`) | 2.4 / 1.95, door 0.59 of a rider | 3.4 / 2.95, rider plus a tenth |
+| Least one-storey building (`ONE_STOREY_MIN`) | 3.1 (73 of 291 under the box truck's 3.5) | 4.3 |
+| Gap between neighbouring shops (`PARTY_INSET`) | 1.7, median front 3.6 against a 4.07 taxi | 0.4, party walls blind |
+
+Real-world ratios were not the target: a real shop storey is ~2.5 car heights, and every unit a
+one-storey shop gains hides 1.54 more units of street behind it from this camera. The pass goes about
+halfway, and the street-side `INSET` did not move, so every sightline measured off a street face
+(the kerb marks, the bank's band, the garage door) holds. The courtyard's front wings and trees rose
+with the ground storey so the probe's bare-trunk check still holds.
+
 ## The depot block
 
 `city/garage.js`. One block per city is `type: 'garage'` instead of `'built'`, which takes it out

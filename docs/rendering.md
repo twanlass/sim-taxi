@@ -169,7 +169,9 @@ split into bays by mullions roughly every 1.4 units and framed like a window; on
 on the ground storey (`GROUND_ROW`, tiers of 2.5 or more). Most of the city is a single storey
 under its roof, too short for `floorLines` to fit an upper row, so before this 135 of 166
 buildings (four seeds) were a shopfront on one face and three blank walls; now 51 are, and those
-are curtain walls or too narrow to take a window.
+are curtain walls or too narrow to take a window. Since the [scale pass](city.md#scale-what-is-oversized-on-purpose-and-what-was-not-scale2classic)
+neighbouring shops stand 0.4 apart instead of 1.7, and those off-street sides are party walls: blind
+on the bottom tier, because two rows of sills meeting in that gap are a coplanar fight.
 
 - **Structure, not texture.** At play zoom a unit is ~7.7px, so brick coursing or stucco noise
   is a shimmer. A line per storey and a base and a top are a pixel or two each on a phone, and they
