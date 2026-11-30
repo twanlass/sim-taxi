@@ -4,6 +4,7 @@ import { bakeColor, propMaterial } from '../util/geo.js';
 import { PALETTE } from '../palette.js';
 import { stampGhostMask } from './ghostoutline.js';
 import { alsoWarmAs } from '../util/warmvariants.js';
+import { SCALE2_CLASSIC } from '../city/grid.js';
 
 let warmedFade = false;
 
@@ -13,6 +14,15 @@ let warmedFade = false;
 // Scale is a deliberate lie: a person next to a 3.4-unit car should be about 1.3 units tall,
 // which is two pixels at play zoom. This is a bit over 3, so the figure reads as a person.
 //
+// The lie got smaller in the scale pass (city/grid.js, `SCALE2_CLASSIC`): at 3.3 the figure stood
+// 1.34 of the taxi's height and 1.7 of a shop door, and as tall as the smallest shops in the city.
+// `PERSON_SCALE` takes it to 2.72 — 1.1 of the taxi, against ~1.2 for a real person beside a real
+// sedan, and still ~18pt on a phone at play zoom. It is applied by one `rig` group between the
+// figure's `group` and its parts, so every constant below stays in the figure's own units and the
+// poses are untouched; what leaves the figure's frame (`PERSON_TOP_Y`, `handAt`, `dribbleBall`,
+// a pose's `lift`, a crouch paid back on `group`) is multiplied out on the way.
+export const PERSON_SCALE = SCALE2_CLASSIC ? 1 : 0.82;
+
 // Torso + head + hair are one merged mesh sharing a single material; the four limbs are separate
 // so the running animation can pivot each one at its hip or shoulder. The right arm's raised
 // hail-a-cab pose was the original reason for that separation — running just made it apply to the
@@ -108,7 +118,7 @@ const HAIR_H = 0.2;
  * here rather than guessing. A hard hat adds another 0.39 on top of it, and nothing needs to clear
  * that: the only figures wearing one are the road crew, who never carry a marker.
  */
-export const PERSON_TOP_Y = HAIR_Y + HAIR_H / 2;
+export const PERSON_TOP_Y = (HAIR_Y + HAIR_H / 2) * PERSON_SCALE;
 
 // --- Shooting around (game/hoopers.js) -----------------------------------------
 //
@@ -133,9 +143,9 @@ export function handAt(rx, rz, side, out = { x: 0, y: 0, z: 0 }, elbow = 0) {
   // The hand in the upper arm's frame: down to the elbow, then down the bent forearm.
   const ly = -UPPER_ARM_LEN - FOREARM_LEN * Math.cos(elbow);
   const lz = -FOREARM_LEN * Math.sin(elbow);
-  out.x = side * SHOULDER_X - ly * sz;
-  out.y = SHOULDER_Y + ly * cz * Math.cos(rx) - lz * Math.sin(rx);
-  out.z = ly * cz * Math.sin(rx) + lz * Math.cos(rx);
+  out.x = (side * SHOULDER_X - ly * sz) * PERSON_SCALE;
+  out.y = (SHOULDER_Y + ly * cz * Math.cos(rx) - lz * Math.sin(rx)) * PERSON_SCALE;
+  out.z = (ly * cz * Math.sin(rx) + lz * Math.cos(rx)) * PERSON_SCALE;
   return out;
 }
 
@@ -155,10 +165,10 @@ export function dribblePose(bounce) {
 
 /** Where the ball is in the figure's frame on a dribble: off the right hand, in front of the feet. */
 export function dribbleBall(bounce, radius, out = { x: 0, y: 0, z: 0 }) {
-  const top = 1.32;
-  out.x = 0.86;
+  const top = 1.32 * PERSON_SCALE;
+  out.x = 0.86 * PERSON_SCALE;
   out.y = radius + (top - radius) * Math.abs(Math.cos(bounce * Math.PI));
-  out.z = 0.72;
+  out.z = 0.72 * PERSON_SCALE;
   return out;
 }
 
@@ -204,7 +214,7 @@ export function shotPose(k) {
   }
   // Hands drawn in toward each other so the ball sits between them rather than in the air between
   // two arms held shoulder-width apart.
-  return { rx, rz: -0.42, elbow, lift };
+  return { rx, rz: -0.42, elbow, lift: lift * PERSON_SCALE };
 }
 
 /**
@@ -248,9 +258,12 @@ export function createPerson({
   // at the waist instead of tipping the whole figure about its feet. Identity for every pose but
   // `ride` — the skater was the one figure that read as stiff for want of it, a crouch with the
   // back held bolt upright — and `rest()` puts it back, so nothing else ever sees it move.
+  const rig = new THREE.Group();
+  rig.scale.setScalar(PERSON_SCALE);
+  group.add(rig);
   const chest = new THREE.Group();
   chest.position.y = HIP_Y;
-  group.add(chest);
+  rig.add(chest);
   torso.position.y = -HIP_Y;
   chest.add(torso);
 
@@ -272,8 +285,8 @@ export function createPerson({
     return mesh;
   };
 
-  const legL = limb(0.34, THIGH_LEN, 0.34, legs, -0.26, HIP_Y, group);
-  const legR = limb(0.34, THIGH_LEN, 0.34, legs, 0.26, HIP_Y, group);
+  const legL = limb(0.34, THIGH_LEN, 0.34, legs, -0.26, HIP_Y, rig);
+  const legR = limb(0.34, THIGH_LEN, 0.34, legs, 0.26, HIP_Y, rig);
   const armL = limb(0.26, UPPER_ARM_LEN, 0.26, body, -0.72, SHOULDER_Y - HIP_Y, chest);
   const armR = limb(0.26, UPPER_ARM_LEN, 0.26, body, 0.72, SHOULDER_Y - HIP_Y, chest);
   const shinL = limb(0.31, SHIN_LEN, 0.31, legs, 0, -THIGH_LEN, legL, JOINT_LAP);
@@ -894,7 +907,7 @@ export function createPerson({
     armR.rotation.set(-0.25 - sway * 0.3 - 0.9 * grab, 0, out - sway * 0.25 - 0.85 * grab);
     bend(2 * sink, 2 * sink, -0.45, -0.45 + 0.3 * grab);
     group.rotation.set(0.12 + 0.25 * grab, 0, sway * 0.08);
-    group.position.set(0, -d - LEG_LEN * (1 - Math.cos(SPREAD)), 0);
+    group.position.set(0, (-d - LEG_LEN * (1 - Math.cos(SPREAD))) * PERSON_SCALE, 0);
     group.scale.setScalar(1);
   }
 
@@ -935,7 +948,7 @@ export function createPerson({
     armR.rotation.set(-0.25 - 0.8 * fold - swing * 0.5 - 0.9 * grab, 0, out - lean * 0.9 - 0.85 * grab);
     bend(2 * sinkL, 2 * sinkR, -elbow - 0.25 * tuck, -elbow + 0.3 * grab);
     group.rotation.set(waist ? bow : bow + 0.25 * grab + 0.15 * tuck, waist ? 0.3 * twist : twist, -lean);
-    group.position.set(0, -d - LEG_LEN * (1 - Math.cos(SPREAD)), 0);
+    group.position.set(0, (-d - LEG_LEN * (1 - Math.cos(SPREAD))) * PERSON_SCALE, 0);
     group.scale.setScalar(1);
   }
 
@@ -972,8 +985,9 @@ export function createPerson({
     group.updateMatrix();
     legL.updateMatrix();
     shinL.updateMatrix();
+    rig.updateMatrix();
     return out.set(0, -SHIN_LEN, 0).applyMatrix4(shinL.matrix).applyMatrix4(legL.matrix)
-      .applyMatrix4(group.matrix);
+      .applyMatrix4(rig.matrix).applyMatrix4(group.matrix);
   }
 
   /**
@@ -989,7 +1003,8 @@ export function createPerson({
   const ikM = new THREE.Matrix4();
   function plantFoot(target) {
     group.updateMatrix();
-    ik.copy(target).applyMatrix4(ikM.copy(group.matrix).invert()).sub(legL.position);
+    rig.updateMatrix();
+    ik.copy(target).applyMatrix4(ikM.copy(group.matrix).multiply(rig.matrix).invert()).sub(legL.position);
     const reach = (THIGH_LEN + SHIN_LEN) * 0.999;
     const L = Math.max(0.2, Math.min(reach, ik.length()));
     ik.setLength(L);

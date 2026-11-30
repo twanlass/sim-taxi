@@ -83,7 +83,9 @@ const ISLAND_FRONT = 0.3;
 const ISLAND_SHORT = 0.3;
 
 const SIGN_IN = 1.0;
-const SIGN_H = 5.4;              // to the panel's middle
+const SIGN_H = 5.4;              // to the panel's middle, before SIGN_SCALE
+/** The whole pylon, pole and panel, scaled up about its foot (Tyler, 2026-11-29: "by 1.25"). */
+const SIGN_SCALE = 1.25;
 
 /** Every number about a gas station, derived from its block. */
 export function gasStationSite(block, mode = GAS_MODE) {
@@ -193,11 +195,11 @@ export function createGasStation(block, rng, mode = GAS_MODE) {
   const trim = color('gasTrim');
   const dark = color('gasPumpScreen');
 
-  const parts = [
-    // The forecourt: asphalt over the whole block, a shade off the road so it reads as a lot.
-    span(x0 + 0.3, x1 - 0.3, LOT_Y - 0.04, LOT_Y, z0 + 0.3, z1 - 0.3,
-      jitterColor(color('gasLot'), rng, { l: 0.02 })),
-  ];
+  // No forecourt slab: the dark asphalt that covered the block came off (Tyler, 2026-11-29: "remove
+  // dark asphalt"), so the lot is the block's own pavement. Its colour is still drawn from the rng so
+  // every jitter after it lands where it did.
+  jitterColor(color('gasLot'), rng, { l: 0.02 });
+  const parts = [];
 
   // --- The store ---------------------------------------------------------------------
   const top = base + STORE_H;
@@ -314,7 +316,7 @@ export function createGasStation(block, rng, mode = GAS_MODE) {
   // --- The pylon sign: GAS on green, and a white price board under it ---------------
   const sx = site.sign.x;
   const sz = site.sign.z;
-  parts.push(box(0.3, SIGN_H - 1.2, 0.3, sx, base, sz, trim));
+  parts.push(box(0.3 * SIGN_SCALE, (SIGN_H - 1.2) * SIGN_SCALE, 0.3 * SIGN_SCALE, sx, base, sz, trim));
   const panel = [];
   const PW = 2.4;
   panel.push(bakeColor(new THREE.BoxGeometry(PW + 0.2, 1.4, 0.2).translate(0, 0.3, -0.02), trim));
@@ -359,9 +361,9 @@ export function createGasStation(block, rng, mode = GAS_MODE) {
   }
   neonParts.forEach((g) => g.deleteAttribute('uv'));
   const toSign = new THREE.Matrix4().compose(
-    new THREE.Vector3(sx, base + SIGN_H, sz),
+    new THREE.Vector3(sx, base + SIGN_H * SIGN_SCALE, sz),
     new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 4),
-    new THREE.Vector3(1, 1, 1),
+    new THREE.Vector3(SIGN_SCALE, SIGN_SCALE, SIGN_SCALE),
   );
   // The bubble letters carry no uvs, so the boxes drop theirs to merge with them.
   for (const g of panel) {

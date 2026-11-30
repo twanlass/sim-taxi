@@ -169,7 +169,9 @@ split into bays by mullions roughly every 1.4 units and framed like a window; on
 on the ground storey (`GROUND_ROW`, tiers of 2.5 or more). Most of the city is a single storey
 under its roof, too short for `floorLines` to fit an upper row, so before this 135 of 166
 buildings (four seeds) were a shopfront on one face and three blank walls; now 51 are, and those
-are curtain walls or too narrow to take a window.
+are curtain walls or too narrow to take a window. Since the [scale pass](city.md#scale-what-is-oversized-on-purpose-and-what-was-not-scale2classic)
+neighbouring shops stand 0.4 apart instead of 1.7, and those off-street sides are party walls: blind
+on the bottom tier, because two rows of sills meeting in that gap are a coplanar fight.
 
 - **Structure, not texture.** At play zoom a unit is ~7.7px, so brick coursing or stucco noise
   is a shimmer. A line per storey and a base and a top are a pixel or two each on a phone, and they
@@ -1818,10 +1820,13 @@ for the same picture; this is one texture read on fragments the road shader alre
   and courier markers. A new effect wants wrapping there to go with them.
 - **Channel controls.** The panel shows only the selected channel's colour and amount; the
   dropdown or **1-4** swaps which.
-- **Keeping it.** Every stroke autosaves to the browser (debug mode only, and it wins over the bake
+- **Keeping it.** Every stroke and every look control autosaves to the browser (debug mode only, and it wins over the bake
   on load until Revert to repo). **Save to repo** posts the bake to the dev server
   (`tools/roadpaint-save.mjs`, loopback only), which writes `src/city/roadpaintbake.js` — commit that.
-  Away from a dev server, **Download** gives the same file.
+  Away from a dev server, **Download** gives the same file. The bake carries the whole section, not
+  just the strokes: channel colours and amounts, the street texture's box and opacity, the wear's box
+  and every wear slider, the asphalt colour and the seed lock. (The wear and the texture box were
+  live-only until 2026-11-29, and a save of a re-tuned kerb band shipped none of it.)
 - **The bake** is the painted rectangle's raw RGBA, deflated (`CompressionStream`) and base64'd, with
   its world corner, so it lands where it was painted on a city of any size. No PNG: a canvas
   premultiplies alpha and would lose every colour under a zero cool channel. An empty bake costs
@@ -1837,8 +1842,8 @@ for the same picture; this is one texture read on fragments the road shader alre
   is past the shader's ground test and the band stops at the kerb face on its own. The bridge deck
   is not ground and takes no paint, so only the road half of each joint gets grit. It means the
   texture is always allocated now (3.7 MB, one read per road fragment), bake or no bake; the panel
-  has a box to hide it and sliders for each feature's strength and reach (live, not saved — settle
-  numbers into `WEAR_DEFAULTS`). `?roadwear=classic` leaves the road clean.
+  has a box to hide it and sliders for each feature's strength and reach, saved in the bake's look
+  (`wear`, over `WEAR_DEFAULTS` key by key; Reset wear goes back to the repo bake). `?roadwear=classic` leaves the road clean.
 - It lives inside the street texture's branch, so `?roadtex=classic` shows no paint either, and it is
   held off the lawns, the lane paint and the plaza like the texture, but *not* off bright asphalt:
   sunlit road reads past the texture's 0.42 hold, and the first cut's strokes only showed in shadow. The paint is in
