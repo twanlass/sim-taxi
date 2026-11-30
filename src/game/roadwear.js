@@ -36,6 +36,9 @@ const COVER_R = 0.72;
  * peaks of 0.35-0.45, and a diff of shot 38 against `?roadwear=classic` found it only at 12x gain:
  * the band's falloff, patchiness and grain average a third of the peak, and the pixel street's
  * grey ramp rounds a small change in value away. These are Tyler's panel tuning (2026-11-27).
+ * They are the floor, not what ships: the road paint bake (city/roadpaintbake.js) carries the
+ * panel's current wear tuning and overrides these key by key (Tyler's 2026-11-29 save took the kerb
+ * band to 0.4 strength, 1.55 wide, on 45% of blocks).
  */
 export const WEAR_DEFAULTS = Object.freeze({
   kerb: 1,        // the gutter band

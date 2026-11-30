@@ -20,7 +20,7 @@ import { attachQuickTips } from './quicktips.js';
 import {
   brush as paintBrush, CHANNELS as PAINT_CHANNELS, setPaintAmount, paintAmount, undoRoadPaint, clearRoadPaint, setLockedSeed, lockedSeedValue, bakedSeed,
   encodeRoadPaint, bakeSource, revertRoadPaint, hasLocalPaint, setAlbedoView, albedoView, setPaintColor, paintColor,
-  hasWear, wearEnabled, setWearEnabled, wearParams, setWearParam, resetWear,
+  hasWear, wearEnabled, setWearEnabled, wearParams, setWearParam, resetWear, roadLookChanged,
 } from './roadpaint.js';
 
 // A small tweak panel behind a gear button.
@@ -1263,17 +1263,18 @@ export function createDebugPanel({
     texOn.type = 'checkbox';
     texOn.checked = roadTextureOn();
     row(panel, 'Street texture', texOn);
-    texOn.addEventListener('change', () => { setRoadTextureOn(texOn.checked); texOn.blur(); });
+    texOn.addEventListener('change', () => { setRoadTextureOn(texOn.checked); roadLookChanged(); texOn.blur(); });
     syncs.push(() => { texOn.checked = roadTextureOn(); });
     // How much of that texture shows: 0 is plain asphalt, past 1 exaggerates it. Saved in the bake.
     const texAmt = slider(0, 2, 0.01, roadTextureOpacity());
     const texAmtValue = row(panel, 'Street texture opacity', texAmt);
     const showTexAmt = () => { texAmt.value = String(roadTextureOpacity()); texAmtValue.textContent = roadTextureOpacity().toFixed(2); };
     texAmt.addEventListener('input', () => { setRoadTextureOpacity(Number(texAmt.value)); showTexAmt(); });
+    texAmt.addEventListener('change', roadLookChanged);
     showTexAmt();
     syncs.push(showTexAmt);
-    // The procedural wear under the brush (game/roadwear.js): live, not saved — the defaults are
-    // WEAR_DEFAULTS. It lands in channels 1 (manholes, bridge grit) and 3 (the brown dirt), so the
+    // The procedural wear under the brush (game/roadwear.js): live, and saved in the bake like the
+    // colours (WEAR_DEFAULTS fills any key the bake lacks; Reset goes back to the repo bake). It lands in channels 1 (manholes, bridge grit) and 3 (the brown dirt), so the
     // channel colours and amounts above recolour it too.
     if (hasWear()) {
       const wearOn = document.createElement('input');
@@ -1360,7 +1361,8 @@ export function createDebugPanel({
     asphaltBox.append(asphaltWell, ' ', asphaltReset);
     row(panel, 'Asphalt colour', asphaltBox);
     asphaltWell.addEventListener('input', () => setAsphaltColor(asphaltWell.value));
-    asphaltReset.addEventListener('click', () => { asphaltWell.value = setAsphaltColor(null); });
+    asphaltWell.addEventListener('change', roadLookChanged);
+    asphaltReset.addEventListener('click', () => { asphaltWell.value = setAsphaltColor(null); roadLookChanged(); });
     syncs.push(() => { asphaltWell.value = asphaltColor(); });
 
     const status = document.createElement('div');

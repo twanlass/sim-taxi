@@ -22,7 +22,7 @@
  * `/__roadpaint` endpoint (tools/roadpaint-save.mjs) writes the bake straight into the repo.
  */
 import * as THREE from 'three';
-import { PAINT_UNIFORMS, unlitMaterial, displayColor, setRoadTextureOpacity, roadTextureOpacity, setAsphaltColor, asphaltOverridden, asphaltColor } from '../util/geo.js';
+import { PAINT_UNIFORMS, unlitMaterial, displayColor, setRoadTextureOpacity, roadTextureOpacity, setRoadTextureOn, roadTextureOn, setAsphaltColor, asphaltOverridden, asphaltColor } from '../util/geo.js';
 import { coastWest, coastEast, coastNorth, coastSouth } from '../city/grid.js';
 import { ROAD_PAINT_BAKE } from '../city/roadpaintbake.js';
 import { buildRoadWear, WEAR_DEFAULTS } from './roadwear.js';
@@ -43,8 +43,11 @@ const map = {
 };
 const amounts = [1, 1, 1, 1];
 
-// The procedural wear (game/roadwear.js): its own buffer, never part of the bake. While it exists
-// the texture shows `shown`, the per-byte max of the hand paint and the wear, rebuilt on upload.
+// The procedural wear (game/roadwear.js): its own buffer, never part of the bake's bytes — it is
+// rebuilt from the city every load. Its parameters and on/off *are* in the bake's look, beside the
+// colours, so the panel's Save to repo ships the wear tuning with everything else (it did not, at
+// first, and a save of a re-tuned kerb band carried none of it). While it exists the texture shows
+// `shown`, the per-byte max of the hand paint and the wear, rebuilt on upload.
 const wear = { data: null, shown: null, inputs: null, params: { ...WEAR_DEFAULTS }, on: true };
 
 function applyAmounts() {
@@ -70,7 +73,6 @@ export function setPaintColor(c, hex) {
 }
 export const paintColor = (c) => colors[c];
 
-/** The colours and amounts a bake carries, applied (a bake from before they existed keeps the defaults). */
 /**
  * The city seed the game is locked to (null: random each load). Rides in the bake and is read by
  * `getSeed` in util/shot.js at boot, so a change takes effect after Save to repo.
@@ -81,6 +83,14 @@ export const lockedSeedValue = () => lockedSeed;
 /** The seed the repo bake locks the game to, as it stands on disk. */
 export const bakedSeed = () => (Number.isInteger(ROAD_PAINT_BAKE?.seed) ? ROAD_PAINT_BAKE.seed : null);
 
+/** The wear parameters a bake asks for, over WEAR_DEFAULTS (unknown or non-numeric keys dropped). */
+function bakedWear(saved) {
+  const out = { ...WEAR_DEFAULTS };
+  for (const [k, v] of Object.entries(saved?.wear ?? {})) if (k in WEAR_DEFAULTS && Number.isFinite(v)) out[k] = v;
+  return out;
+}
+
+/** Everything a bake carries besides its bytes, applied (a bake from before a field existed keeps its default). */
 function applyLook(saved) {
   (saved?.colors ?? PAINT_COLOR_DEFAULTS).forEach((hex, c) => {
     colors[c] = hex;
@@ -89,8 +99,12 @@ function applyLook(saved) {
   (saved?.amounts ?? [1, 1, 1, 1]).forEach((v, c) => { amounts[c] = Math.min(1, Math.max(0, Number(v) || 0)); });
   applyAmounts();
   setRoadTextureOpacity(saved?.texture ?? 1);
+  setRoadTextureOn(saved?.textureOn !== false);
   setAsphaltColor(saved?.asphalt ?? null);
   lockedSeed = Number.isInteger(saved?.seed) ? saved.seed : null;
+  Object.assign(wear.params, bakedWear(saved));
+  wear.on = saved?.wearOn !== false;
+  regenerateWear();
 }
 
 function upload() {
@@ -111,7 +125,7 @@ function regenerateWear() {
   upload();
 }
 
-/** The procedural wear's parameters (WEAR_DEFAULTS), live. Debug panel only; not saved. */
+/** The procedural wear's parameters (WEAR_DEFAULTS under the bake's `wear`), live. Debug panel; saved in the bake. */
 export const wearParams = () => wear.params;
 export const wearEnabled = () => Boolean(wear.data) && wear.on;
 export const hasWear = () => Boolean(wear.data);
@@ -119,15 +133,24 @@ export function setWearParam(key, v) {
   if (!(key in WEAR_DEFAULTS) || !Number.isFinite(v)) return;
   wear.params[key] = v;
   regenerateWear();
+  scheduleStore();
 }
 export function setWearEnabled(on) {
   wear.on = Boolean(on);
   upload();
+  scheduleStore();
 }
+/** Back to the repo bake's wear (not WEAR_DEFAULTS: the bake is what ships). */
 export function resetWear() {
-  Object.assign(wear.params, WEAR_DEFAULTS);
+  Object.assign(wear.params, bakedWear(ROAD_PAINT_BAKE));
   regenerateWear();
+  scheduleStore();
 }
+/**
+ * The look lives partly in util/geo.js (texture on/opacity, asphalt), which the panel sets directly;
+ * it calls this after, so the browser's autosave picks the change up without waiting for a stroke.
+ */
+export const roadLookChanged = () => { if (map.data) scheduleStore(); };
 
 /**
  * Size the map to the island and fill it from the bake. Called once from main.js after the layout
@@ -144,6 +167,8 @@ export function installRoadPaint({ always = false, wear: wearInputs = null } = {
   const width = Math.ceil((coastEast() - minX) / PAINT_TEXEL);
   const height = Math.ceil((coastSouth() - minZ) / PAINT_TEXEL);
   Object.assign(map, { data: new Uint8Array(width * height * 4), width, height, minX, minZ });
+  const source = stored ?? bake;
+  applyLook(source);
   if (wearInputs) {
     wear.inputs = wearInputs;
     wear.data = new Uint8Array(map.data.length);
@@ -157,8 +182,6 @@ export function installRoadPaint({ always = false, wear: wearInputs = null } = {
   tex.needsUpdate = true;
   PAINT_UNIFORMS.uRoadPaintBox.value.set(minX, minZ, 1 / (width * PAINT_TEXEL), 1 / (height * PAINT_TEXEL));
   applyAmounts();
-  const source = stored ?? bake;
-  applyLook(source);
   if (!source?.data) return Promise.resolve(true);
   return decode(source).then(() => true, (err) => { console.warn('road paint: bake did not load', err); return false; });
 }
@@ -213,7 +236,12 @@ export async function encodeRoadPaint() {
       }
     }
   }
-  const look = { colors: [...colors], amounts: [...amounts], texture: roadTextureOpacity(), ...(asphaltOverridden() ? { asphalt: asphaltColor() } : {}), ...(lockedSeed !== null ? { seed: lockedSeed } : {}) };
+  const look = {
+    colors: [...colors], amounts: [...amounts], texture: roadTextureOpacity(),
+    ...(roadTextureOn() ? {} : { textureOn: false }),
+    wear: { ...wear.params }, ...(wear.on ? {} : { wearOn: false }),
+    ...(asphaltOverridden() ? { asphalt: asphaltColor() } : {}), ...(lockedSeed !== null ? { seed: lockedSeed } : {}),
+  };
   if (x1 < 0) return { texel: PAINT_TEXEL, minX: 0, minZ: 0, width: 0, height: 0, ...look, data: '' };
   const w = x1 - x0 + 1, h = z1 - z0 + 1;
   const out = new Uint8Array(w * h * 4);
