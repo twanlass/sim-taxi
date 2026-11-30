@@ -1127,8 +1127,8 @@ the second.
 
 ## Graffiti
 
-A few pieces of flat vector graffiti on walls the camera can see (`city/graffiti.js`): three or
-four per city, never more than six, at least 14 units apart and no piece twice. Tyler asked for
+A few pieces of flat vector graffiti on walls the camera can see (`city/graffiti.js`): about five
+per city, never more than six, at least 14 units apart and no piece twice. Tyler asked for
 "really simple vector graffiti on a few of the walls. Not a lot" (2026-11-30). `?graffiti=classic`
 leaves the walls bare.
 
@@ -1142,6 +1142,11 @@ walls a writer would pick:
   sightline field, so a river piece is tested by hand: its sightline walked across the channel
   against each deck and against the L's viaduct (`viaductOpen`), then handed to the field from the
   far bank. The first piece painted landed straight behind the L's through truss.
+- **The graveyard's wall**, one small throw-up on its +Z or +X side between two piers. On the wall
+  rather than a headstone: a tagged grave reads as desecration, not as a lived-in city.
+- **One of the L's columns**, a small throw-up turned to read bottom to top, the way a tag goes up
+  a pole (`vertical` on the site rotates the UVs). Only columns on a straight piece of the line,
+  inside the island.
 - **A building's blind party wall where it stands up over its neighbour** (#870 made those walls
   blind). Rare: since the scale pass most of the city is one storey at one height, so about one city
   in three has one. The piece goes as low on the wall as the sightline allows, which is just over
@@ -1154,7 +1159,10 @@ own building in the other axis.
 **What.** Eight pieces in one canvas atlas, drawn as vector shapes in Space Grotesk the way the
 billboard posters are: four throw-ups (bubble letters in a fat outline with a drop shadow and a
 split fill, the lower half a deeper shade) and four tags (a leaning condensed handstyle with a
-swoosh, a crown or a star). The colours are `graffiti*` in `palette.js`: a notch under full
+swoosh, a crown or a star). Three of the writers are the family that designed the game, TDUB, NIA
+and ISLA, each as a throw-up and a tag (Tyler, 2026-11-30); SKRT and ZAP are the city's own. The
+graveyard and the L get throw-ups only: at that size a tag's strokes are under a pixel and it reads
+as a dark speck, where a throw-up still lands as a dot of colour. The colours are `graffiti*` in `palette.js`: a notch under full
 saturation, and a cream rather than white light outline, with nothing drawn as a highlight. At
 play zoom a throw-up is ~25 screen pixels wide, which reads as a blob of colour in a dark outline;
 the letters are for a player who pinches in.

@@ -2108,10 +2108,13 @@ if (GAS_MODE !== 'classic') {
 // three of which render as *nothing*, which is the one result a screenshot cannot tell from "this
 // city has no graffiti".
 {
+  const { planLTrain: gPlan, LTRAIN_DIMENSIONS: GL } = await import('../src/game/ltrain.js');
+  const { graveyardSite: gSite, wallFaces: gFaces } = await import('../src/city/graveyard.js');
+  const { KERB_H: gKerb } = await import('../src/city/ground.js');
   const counts = [];
   let hidden = 0, facing = 0, crowded = 0, repeats = 0, blindMiss = 0, unstable = 0;
   let backwards = 0, mirrored = 0, noUv = 0, tris = 0;
-  const kinds = { wall: 0, river: 0, skate: 0 };
+  const kinds = { wall: 0, river: 0, skate: 0, grave: 0, column: 0 };
   const ra = new THREE.Vector3(), rb = new THREE.Vector3(), rc = new THREE.Vector3();
   for (let s = 0; s < 16; s++) {
     const gLayout = createLayout(makeRng(s));
@@ -2123,6 +2126,14 @@ if (GAS_MODE !== 'classic') {
       edges: waterEdges(),
       bridges: bridgeLines().map((i) => { const b = bridgeSpan(i); return { x0: b.cx - b.outer, x1: b.cx + b.outer }; }),
       skatepark: gProps.skatepark,
+      graveyard: gLayout.graveyardBlock ? gFaces(gSite(gLayout.graveyardBlock)) : [],
+      columns: (() => {
+        const plan = gPlan();
+        if (!plan) return [];
+        return plan.columns.map((a) => ({ ...plan.world(a), ...plan.frame(a) }))
+          .filter((c) => c.x > lineX(0) && c.x < lineX(GRID_I) && c.z > lineZ(0) && c.z < lineZ(GRID_J))
+          .map((c) => ({ x: c.x, z: c.z, hx: c.hx, hz: c.hz, w: GL.COLUMN_W, base: gKerb, top: GL.CAP_UNDERSIDE }));
+      })(),
       clear: sightlineClear,
     };
     const sites = planGraffiti(args);
@@ -2159,10 +2170,15 @@ if (GAS_MODE !== 'classic') {
         if (n.x * site.nx + n.z * site.nz <= 0) backwards += 1;
         // Left to right on screen as the atlas reads left to right: the vertex with the larger u
         // has to be further along RIGHT.
+        // A vertical piece reads bottom to top instead: u has to climb with y.
         if (uv && t % 6 === 0) {
-          const du = uv.getX(t + 1) - uv.getX(t);
-          const dr = rb.clone().sub(ra).dot(RIGHT);
-          if (du * dr <= 0) mirrored += 1;
+          if (site.vertical) {
+            if ((uv.getX(t + 2) - uv.getX(t + 1)) * (pos.getY(t + 2) - pos.getY(t + 1)) <= 0) mirrored += 1;
+          } else {
+            const du = uv.getX(t + 1) - uv.getX(t);
+            const dr = rb.clone().sub(ra).dot(RIGHT);
+            if (du * dr <= 0) mirrored += 1;
+          }
         }
       }
       mesh.geometry.dispose();
@@ -2172,7 +2188,7 @@ if (GAS_MODE !== 'classic') {
   createLayout(makeRng(seed));
   const mean = counts.reduce((a, b) => a + b, 0) / counts.length;
   check('graffiti: a few pieces per city, never more than the cap',
-    counts.every((n) => n >= 1 && n <= GRAFFITI_MAX), `${counts.join(' ')} (mean ${mean.toFixed(1)}; ${kinds.wall} wall, ${kinds.river} river, ${kinds.skate} skatepark)`);
+    counts.every((n) => n >= 1 && n <= GRAFFITI_MAX), `${counts.join(' ')} (mean ${mean.toFixed(1)}; ${kinds.wall} wall, ${kinds.river} river, ${kinds.skate} skatepark, ${kinds.grave} graveyard, ${kinds.column} L column)`);
   check('graffiti: the same city paints the same pieces in the same places', unstable === 0, `${unstable} cities moved`);
   check('graffiti: every piece on a wall facing the camera, and in its sight', facing === 0 && hidden === 0,
     `${facing} facing away, ${hidden} behind something`);

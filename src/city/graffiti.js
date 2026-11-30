@@ -73,14 +73,16 @@ const P = PALETTE;
  * condensed handstyle in one colour with a swoosh under it. Sizes are world units on the wall.
  */
 export const PIECES = [
-  { kind: 'throw', word: 'SKRT', fill: P.graffitiPink, deep: P.graffitiPinkDeep, line: P.graffitiInk, shadow: P.graffitiPurpleDeep, w: 3.6, h: 1.8 },
-  { kind: 'throw', word: 'ZOOM', fill: P.graffitiTeal, deep: P.graffitiTealDeep, line: P.graffitiInk, shadow: P.graffitiInk, w: 3.6, h: 1.8 },
-  { kind: 'throw', word: 'BEEP', fill: P.graffitiOrange, deep: P.graffitiOrangeDeep, line: P.graffitiCream, shadow: P.graffitiInk, w: 3.4, h: 1.7 },
-  { kind: 'throw', word: 'HONK', fill: P.graffitiPurple, deep: P.graffitiPurpleDeep, line: P.graffitiYellow, shadow: P.graffitiInk, w: 3.6, h: 1.8 },
-  { kind: 'tag', word: 'NOVA', ink: P.graffitiInk, mark: 'crown', w: 2.4, h: 1.2 },
-  { kind: 'tag', word: 'OKIE', ink: P.graffitiBlue, mark: 'star', w: 2.4, h: 1.2 },
-  { kind: 'tag', word: 'ZAP', ink: P.graffitiPinkDeep, mark: 'arrow', w: 2.2, h: 1.1 },
-  { kind: 'tag', word: 'MOLE', ink: P.graffitiInk, mark: 'arrow', w: 2.4, h: 1.2 },
+  // Three of the writers are the family that designed the game (Tyler, 2026-11-30: make a few that
+  // say tdub, nia and Isla), each as a throw-up and a tag. SKRT and ZAP are the city's own.
+  { kind: 'throw', word: 'TDUB', fill: P.graffitiPink, deep: P.graffitiPinkDeep, line: P.graffitiInk, shadow: P.graffitiPurpleDeep, w: 3.6, h: 1.8 },
+  { kind: 'throw', word: 'ISLA', fill: P.graffitiTeal, deep: P.graffitiTealDeep, line: P.graffitiInk, shadow: P.graffitiInk, w: 3.6, h: 1.8 },
+  { kind: 'throw', word: 'NIA', fill: P.graffitiOrange, deep: P.graffitiOrangeDeep, line: P.graffitiCream, shadow: P.graffitiInk, w: 3.4, h: 1.7 },
+  { kind: 'throw', word: 'SKRT', fill: P.graffitiPurple, deep: P.graffitiPurpleDeep, line: P.graffitiYellow, shadow: P.graffitiInk, w: 3.6, h: 1.8 },
+  { kind: 'tag', word: 'tdub', ink: P.graffitiInk, mark: 'crown', w: 2.4, h: 1.2 },
+  { kind: 'tag', word: 'nia', ink: P.graffitiBlue, mark: 'star', w: 2.4, h: 1.2 },
+  { kind: 'tag', word: 'Isla', ink: P.graffitiPinkDeep, mark: 'arrow', w: 2.4, h: 1.2 },
+  { kind: 'tag', word: 'ZAP', ink: P.graffitiInk, mark: 'arrow', w: 2.2, h: 1.1 },
 ];
 
 /** A fixed wobble per letter, so the same piece is drawn the same way every load. */
@@ -398,6 +400,65 @@ function riverCandidates(edges, bridges, clear, open) {
   return out;
 }
 
+/**
+ * The throw-ups, for the small spots. A tag there is a dark speck at play zoom — its strokes are
+ * under a pixel — where a throw-up the same size still lands as a dot of colour in an outline.
+ */
+const THROWS = PIECES.map((p, k) => k).filter((k) => PIECES[k].kind === 'throw');
+/** A throw-up for a small spot, by hash, sized to `h` on the wall. */
+const smallFor = (x, z, h) => {
+  const k = THROWS[Math.floor(hash01(x * 1.17 + salt, z * 0.83 - salt) * THROWS.length) % THROWS.length];
+  return { k, h, w: h * (PIECES[k].w / PIECES[k].h) };
+};
+
+/**
+ * A piece on the graveyard's wall: a knee-high stone wall facing the street on the +Z and +X sides
+ * (`wallFaces`, city/graveyard.js), and the city's only wall at that height. On the wall and not on
+ * a headstone — a tag on a grave reads as desecration, not as a city that is lived in.
+ */
+function graveCandidates(faces, clear, open) {
+  const out = [];
+  for (const f of faces) {
+    const h = f.h - 0.1;
+    const p = smallFor(f.x, f.z, h);
+    if (p.w > f.len) continue;
+    const [tx, tz] = tangentOf(f.nx, f.nz);
+    const site = {
+      x: f.x, y: f.y0 + f.h / 2, z: f.z, nx: f.nx, nz: f.nz, tx, tz, w: p.w, h: p.h, piece: p.k,
+      anchor: { x: f.x, z: f.z, rand: hash01(f.x, f.z) }, kind: 'grave',
+    };
+    if (pieceSeen(site, clear, open)) out.push(site);
+  }
+  return out;
+}
+
+/**
+ * A piece up one of the L's columns, turned to read bottom to top (`vertical`). `columns` are
+ * `{ x, z, hx, hz, w, base, top }`: the shaft's middle, the line's heading there (only a column on
+ * a straight piece, square to the axes, is used), its width, and the shaft's foot and head.
+ */
+function columnCandidates(columns, clear, open) {
+  const out = [];
+  for (const c of columns) {
+    if (Math.abs(c.hx) < 0.999 && Math.abs(c.hz) < 0.999) continue;
+    const across = c.w - 0.06;
+    const tall = across * 2;
+    if (c.top - c.base < tall + 1.4) continue;
+    // The shaft is square, so either camera-facing side will do: +Z, or +X if that one is hidden.
+    for (const [nx, nz] of [[0, 1], [1, 0]]) {
+      const p = smallFor(c.x + nx, c.z + nz, across);
+      const [tx, tz] = tangentOf(nx, nz);
+      const site = {
+        x: c.x + nx * c.w / 2, y: c.base + 1.0 + tall / 2, z: c.z + nz * c.w / 2, nx, nz, tx, tz,
+        w: across, h: tall, piece: p.k, vertical: true,
+        anchor: { x: c.x, z: c.z, rand: hash01(c.x, c.z) }, kind: 'column',
+      };
+      if (pieceSeen(site, clear, open)) { out.push(site); break; }
+    }
+  }
+  return out;
+}
+
 /** The back of the +u quarter pipe, which faces +X or +Z whichever way the park lies. */
 function skateCandidate(park, clear, open) {
   if (!park) return null;
@@ -421,7 +482,8 @@ function skateCandidate(park, clear, open) {
  * (the L, `viaductOpen`). Deterministic in the city: no draws.
  */
 export function planGraffiti({
-  towers = [], edges = null, bridges = [], skatepark = null, clear = () => true, open = () => true,
+  towers = [], edges = null, bridges = [], skatepark = null, graveyard = [], columns = [],
+  clear = () => true, open = () => true,
 } = {}) {
   salt = towers.reduce((n, t) => n + t.cx * 0.13 + t.cz * 0.29 + t.top * 0.07, 0) % 97;
   const chosen = [];
@@ -439,6 +501,10 @@ export function planGraffiti({
     if (chosen.filter((o) => o.kind === 'river').length >= 2) break;
     if (spaced(c)) chosen.push(c);
   }
+  // One piece on the graveyard wall and one up an L column, where the city has them.
+  for (const c of [byHash(graveCandidates(graveyard, clear, open))[0], byHash(columnCandidates(columns, clear, open))[0]]) {
+    if (c && chosen.length < MAX_PIECES && spaced(c)) chosen.push(c);
+  }
   const walls = buildingCandidates(towers, clear, open);
   for (const c of byHash(walls)) {
     if (chosen.length >= MAX_PIECES) break;
@@ -453,9 +519,15 @@ export function planGraffiti({
   // No piece twice in one city: step a repeat along to the next unused one. Every cell is 2:1, so
   // the site keeps its size whichever piece it ends up wearing.
   const used = new Set();
-  for (const c of chosen) {
-    let k = c.piece;
-    for (let n = 0; n < PIECES.length && used.has(k); n++) k = (k + 1) % PIECES.length;
+  // The small spots choose first, so they are the ones that get the throw-ups.
+  const isSmall = (c) => c.kind === 'grave' || c.kind === 'column';
+  for (const c of [...chosen].sort((a, b) => isSmall(b) - isSmall(a))) {
+    // Within the kind first, so a small spot (the graveyard, a column) keeps a throw-up; a wall with
+    // room for either takes any unused piece once its own kind has run out.
+    const free = (kind) => PIECES.map((p, k) => k).filter((k) => !used.has(k) && (!kind || PIECES[k].kind === kind));
+    const small = isSmall(c);
+    const pool = used.has(c.piece) ? [...free(PIECES[c.piece].kind), ...(small ? [] : free())] : [c.piece];
+    const k = pool.length ? pool[0] : c.piece;
     c.piece = k;
     used.add(k);
   }
@@ -501,7 +573,11 @@ function pieceQuad(site) {
     L[0], yb, L[1], R[0], yb, R[1], R[0], yt, R[1],
     L[0], yb, L[1], R[0], yt, R[1], L[0], yt, L[1],
   ];
-  const uv = [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1];
+  // A vertical site (an L column) turns the art a quarter anticlockwise, so it reads bottom to top
+  // with its top towards L, the way a tag goes up a pole.
+  const uv = site.vertical
+    ? [u0, v1, u0, v0, u1, v0, u0, v1, u1, v0, u1, v1]
+    : [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1];
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));

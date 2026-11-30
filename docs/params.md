@@ -80,7 +80,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?landmarks=classic` | The vet's dog and the donut shop take any corner shop that fits, whole-block boxes and two-storey walk-ups included, rather than only a low shop sharing its block | | [city.md](city.md#the-vet-clinic) |
 | `?vet=classic` | No vet clinic: the corner shop it picks keeps a bare roof and an empty window | | [city.md](city.md#the-vet-clinic) |
 | `?donut=classic` | No donut shop: the corner shop it picks keeps a bare roof, and no cruiser parks outside | | [city.md](city.md#the-donut-shop) |
-| `?graffiti=classic` | No graffiti: the skatepark, the river wall and the blind party walls stay bare | | [city.md](city.md#graffiti) |
+| `?graffiti=classic` | No graffiti: the skatepark, the river wall, the graveyard wall, the L's columns and the blind party walls stay bare | | [city.md](city.md#graffiti) |
 | `?billboard=classic` | No rooftop billboards: the robo-taxi and Dub Burger roofs stay bare | | [city.md](city.md#the-rooftop-billboard) |
 | `?crane=classic` | No construction crane: the mid-rise it stands on keeps a plain roof | | [city.md](city.md#the-construction-crane) |
 | `?crane=shadow` | The crane's moving parts (jib, trolley, rope, beam) cast shadows too; by default only the storey and mast do | | [city.md](city.md#the-construction-crane) |

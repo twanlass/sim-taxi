@@ -64,7 +64,7 @@ import { createVetClinic, VET_CLASSIC } from './city/vetclinic.js';
 import { createDonutShop, DONUT_CLASSIC } from './city/donutshop.js';
 import { createBillboard, BILLBOARD_CLASSIC } from './city/billboard.js';
 import { createCrane, CRANE_CLASSIC } from './city/crane.js';
-import { createGraveyard, LANDMARK as GRAVEYARD_LANDMARK } from './city/graveyard.js';
+import { createGraveyard, LANDMARK as GRAVEYARD_LANDMARK, wallFaces as graveWallFaces } from './city/graveyard.js';
 import { plantedCrowns } from './city/props.js';
 import {
   createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE, TRUCK_LEN, TRUCK_W, laysPassRubber, copLaysRubber, SPEED,
@@ -1341,6 +1341,16 @@ const graffiti = GRAFFITI_CLASSIC ? null : createGraffiti(planGraffiti({
   edges: river ? waterEdges() : null,
   bridges: bridgeLines().map((i) => { const s = bridgeSpan(i); return { x0: s.cx - s.outer, x1: s.cx + s.outer }; }),
   skatepark: props.skatepark,
+  graveyard: graveyard ? graveWallFaces(graveyard.site) : [],
+  columns: ltrain ? (() => {
+    const plan = planLTrain();
+    if (!plan) return [];
+    return plan.columns.map((a) => ({ ...plan.world(a), ...plan.frame(a) })).filter((c) => c.x > lineX(0) && c.x < lineX(GRID_I)
+      && c.z > lineZ(0) && c.z < lineZ(GRID_J)).map((c) => ({
+      x: c.x, z: c.z, hx: c.hx, hz: c.hz, w: LTRAIN_DIMENSIONS.COLUMN_W, base: KERB_H,
+      top: LTRAIN_DIMENSIONS.CAP_UNDERSIDE,
+    }));
+  })() : [],
   clear: sightlineClear,
   open: ltrain ? viaductOpen(planLTrain(), {
     under: LTRAIN_DIMENSIONS.DECK_UNDERSIDE - 0.3, top: LTRAIN_DIMENSIONS.DECK_TOP + 3.6,
