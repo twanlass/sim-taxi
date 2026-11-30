@@ -122,17 +122,17 @@ export function followTip(from, to, ms, easing) {
  * handed to the compositor now, its animations simply start later, and nothing has to run on the
  * main thread when it goes. Hidden until then by an opacity animation on its wrapper, which only
  * applies while active. Answers a cancel for the next step to call: it removes the pop if it has not
- * gone yet, and leaves one already in the air to fall.
+ * gone yet, and leaves one already in the air to fall, answering whether it called it off.
  */
 export function pop(id, delay = 0) {
-  if (!layer) return () => {};
+  if (!layer) return () => true;
   const cell = SPRITES.indexOf(id);
-  if (cell < 0) return () => {};
+  if (cell < 0) return () => true;
   if (!sheetReady) {
     // Only the latest: the sheet usually lands while the city is building, and two pops at once off
     // the end of that block would be one of them for a line no longer on screen.
     if (!delay) pending = id;
-    return () => {};
+    return () => true;
   }
 
   // Where the tip will be: the marker itself for a pop now, and for a later one the end of the
@@ -158,8 +158,9 @@ export function pop(id, delay = 0) {
   anims.push(fly(flight, delay, 1, 1));
   const at = performance.now() + delay;
   return () => {
-    if (performance.now() >= at) return;
+    if (performance.now() >= at) return false;
     anims.forEach((a) => a.cancel());
+    return true;
   };
 }
 

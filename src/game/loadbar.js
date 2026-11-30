@@ -106,10 +106,17 @@ const FOLLOWS = 2;
 let followers = [];
 
 const thrown = new Set();
-/** `sprite` unless it has been thrown this load (or is null, for a follower): then one not yet
- * thrown, and once all have been, any. */
+/** First in line for a follower, so every load that runs long enough to throw any throws these: the
+ * Dub Burger and the donut (Tyler, 2026-11-30). Most lines have a model of their own, and these two
+ * otherwise only came up on a spare line or by chance. */
+const FAVOURITES = ['food', 'donut-order'];
+
+/** `sprite` unless it has been thrown this load (or is null, for a follower): then a favourite not
+ * yet thrown, else any not yet thrown, and once all have been, any. */
 function fresh(sprite) {
   if (sprite && !thrown.has(sprite)) return sprite;
+  const favourite = FAVOURITES.find((s) => !thrown.has(s));
+  if (favourite) return favourite;
   const left = SPRITES.filter((s) => !thrown.has(s));
   const pool = left.length ? left : SPRITES;
   return pool[Math.floor(Math.random() * pool.length)];
@@ -119,10 +126,12 @@ function say([line, sprite]) {
   if (!caption || caption.textContent === line) return;
   caption.textContent = line;
   followers.forEach((cancel) => cancel());
+  // A follower called off was never seen, so its model goes back in the queue for the next one.
   const throwOne = (s, delay) => {
     const id = fresh(s);
     thrown.add(id);
-    return pop(id, delay);
+    const cancel = pop(id, delay);
+    return () => { if (cancel()) thrown.delete(id); };
   };
   throwOne(sprite, 0);
   followers = Array.from({ length: FOLLOWS }, (_, n) => throwOne(null, FOLLOW_MS * (n + 1)));
