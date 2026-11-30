@@ -332,6 +332,7 @@ askOrientation(steerOn);
 // Steered with the stick bottom left (game/joystick.js), the default; `?steer=swipe` reads swipes on
 // the map instead, the first cut of the prototype (Tyler: "No swipe", 2026-11-24).
 const fuelLimited = new URLSearchParams(window.location.search).get('fuel') === 'limited';
+const fuelUnlimited = new URLSearchParams(window.location.search).get('fuel') === 'unlimited';
 const steerStick = steerOn && new URLSearchParams(window.location.search).get('steer') !== 'swipe';
 // Free driving (game/freedrive.js): the stick is a heading and the taxi a body, off the lanes
 // altogether. The default under the stick; `?steer=rails` puts back the queued-turn steering.
@@ -2208,6 +2209,11 @@ const freeDrive = steerFree && stick ? createFreeDrive({
   live: steerLive,
   assist: new URLSearchParams(window.location.search).get('freeassist') !== 'off',
 }) : null;
+// The drift's exit kick and refund (`DRIFT_KICK_DEG` in game/freedrive.js); `?driftkick=classic`
+// leaves the drift a slide that pays nothing.
+if (freeDrive && new URLSearchParams(window.location.search).get('driftkick') === 'classic') {
+  freeDrive.tune.driftKick = 0;
+}
 // Gas and brake is the default (`gasPedal` in FREE_TUNING); `?pedals=classic` puts back cruise and
 // Loco, where hands off holds cruise and Loco is a boost on top.
 if (freeDrive && new URLSearchParams(window.location.search).get('pedals') === 'classic') {
@@ -5685,7 +5691,7 @@ function updateBoostButton(dt) {
   for (const el of [boostButton, boostMeterEl]) {
     if (!el) continue;
     el.classList.toggle('is-active', mode === 'active');
-    el.classList.toggle('is-empty', mode === 'empty');
+    el.classList.toggle('is-empty', mode === 'empty' && !combinedGas());
     el.classList.toggle('is-charging', charging);
     el.classList.toggle('is-filling', boostMeter.state.fill > 0);
     el.style.setProperty('--pct', `${(boostMeter.state.pct * 100).toFixed(1)}%`);
@@ -5705,7 +5711,8 @@ function updateBoostButton(dt) {
   // trickle finishing its climb to a quarter tank (game/boost.js). A pressable-looking pill over a
   // tank with a sixtieth of a second in it would be a lie, so 'empty' covers the whole recharge and
   // the bar climbing behind the dead button is what says it is coming back.
-  boostButton.disabled = mode === 'empty';
+  // ...except as the combined gas, which an empty tank leaves a plain gas pedal.
+  boostButton.disabled = mode === 'empty' && !combinedGas();
 }
 
 // The press itself, with no idea what pressed it — the pill, the spacebar and a thumb sliding onto
@@ -5848,10 +5855,18 @@ boostButton?.addEventListener('touchstart', (event) => {
 const gasButton = document.getElementById('gas');
 let gasHeld = false;
 const gasPedalOn = () => Boolean(freeDrive?.tune.gasPedal);
+// Gas and Loco in one (the default): the pill is the gas, and while there is fuel in the tank the gas
+// *is* Loco — the burn, the flame, the top speed — and once it runs dry it is plain gas at `gasTop`.
+// Tyler, 2026-11-29: "maybe we just combine loco and gas into one... simplify and collapse this whole
+// thing into two buttons". So the green pedal stays hidden, and the pill never goes dead: an empty
+// tank is still a gas pedal. `?locobutton=classic` puts back the row of three, Loco on its own.
+const locoButtonParam = new URLSearchParams(window.location.search).get('locobutton') === 'classic';
+const separateGas = () => gasPedalOn() && locoButtonParam;
+const combinedGas = () => gasPedalOn() && !locoButtonParam;
 
 /** The press, from the button, the F key or a thumb sliding on. Returns whether it went down. */
 function holdGas() {
-  if (!gasPedalOn()) return false;
+  if (!separateGas()) return false;
   if (fares.state.gameOver || !pedalsLive()) return false;
   if (lotRunHolds() || opening?.visiting()) return false;
   tutorial?.dismiss();
@@ -6224,7 +6239,7 @@ window.addEventListener('keydown', (event) => {
     || bankJob?.running()) return;
   event.preventDefault();
   gasKeyHeld = true;
-  gasKeyLoco = !gasPedalOn();
+  gasKeyLoco = !separateGas();
   if (gasKeyLoco) holdLocoMode();
   else holdGas();
 });
@@ -8046,13 +8061,16 @@ function tick() {
   if (lotRunHolds() || opening?.visiting()) { boost.release(); releaseGas(); }
   // The gas pedal and its own Loco button follow the Drive panel's switch live (game/freedrive.js,
   // `gasPedal`): off, the pill is Loco on a cruise and there is no gas pedal to show.
-  document.body.classList.toggle('gas-pedal', gasPedalOn());
-  if (!gasPedalOn()) releaseGas();
+  document.body.classList.toggle('gas-pedal', separateGas());
+  if (!separateGas()) releaseGas();
   boost.update(dt);
   // Steering is on test with a bottomless tank (Tyler, 2026-11-24: "unlimited loco for now while we
   // test this mechanic"), so how much Loco the driving takes is not mixed up with how it steers.
   // `?fuel=limited` puts the tank back.
-  if (steerOn && !fuelLimited) boost.state.fuel = BOOST_DURATION;
+  // Not with gas and Loco in one, where the tank running dry is what turns Loco back into gas, so it
+  // has to be able to; `?fuel=unlimited` keeps it full there too.
+  if (steerOn && (combinedGas() ? fuelUnlimited : !fuelLimited)) boost.state.fuel = BOOST_DURATION;
+  boost.setTrickle(!combinedGas());
   // A stall waits on a press of the pill (sim/collisions.js BUMP_STOP), so it cannot outlast a
   // pill that will not press: a tank run dry gets driven on, rather than parked for the five
   // seconds the floor takes to come back. And a cut scene owns a staged taxi outright.
@@ -8950,7 +8968,7 @@ function tick() {
   // `traffic.update` would sit visibly off the back of the bumper the whole time it burned.
   // The drift kick burns double-barrelled for as long as it holds (`carry` in DRIFT_CHAIN), and
   // bigger the further up a chain it is.
-  locoFlame.update(dt, traffic.taxi, boost.isActive(), traffic.taxi.drift?.phase === 'carry',
+  locoFlame.update(dt, traffic.taxi, boost.isActive(), traffic.taxi.drift?.phase === 'carry' || traffic.taxi.freeKick > 0,
     DRIFT_CHAIN.flame[Math.max(0, traffic.taxi.driftTier - 1)], Math.max(0, traffic.taxi.driftTier - 1));
   const racer = race?.state.car;
   racerFlame.update(dt, racer ?? NO_CAR, Boolean(racer?.racer && racer.v > RACER_FLAME_SPEED));

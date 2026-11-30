@@ -48,7 +48,7 @@
  * on when one of those takes the wheel back (`taxi.free = false`).
  */
 import { cityNetwork } from '../city/roadnet.js';
-import { SPEED } from '../sim/traffic.js';
+import { SPEED, DRIFT_CHAIN } from '../sim/traffic.js';
 import { GRID_I, GRID_J, lineX, lineZ, riverBanks } from '../city/grid.js';
 
 // Top speed with Loco held, in u/s, when main.js does not pass the game's own (`boostCruise`). The
@@ -86,6 +86,16 @@ const DRIFT_GRIP = 9;           // u/s², against LAT_GRIP 46
 const DRIFT_TURN = 1.4;
 const DRIFT_SCRUB = 2;          // u/s²
 const DRIFT_UNWIND = 0.35;
+// The exit kick (Tyler, 2026-11-29: "how do we implement drift? Because that's the way that you get
+// your loco back"). The game's drift pays at the end of a junction turn; a free car has no junction,
+// so it pays at the end of the *slide*: a drift that unwinds on its own (the stick straightened,
+// not a wall, a brake or a crawl) with the gas still down, having swung the nose at least
+// `DRIFT_KICK_DEG`, kicks out at `DRIFT_CHAIN.exit` times the Loco top for `DRIFT_CHAIN.carry`
+// seconds and refunds `DRIFT_CHAIN.fuel` of the tank — the same tiers, chain window and refunds as
+// the game's, through the same `taxi.drifts` counter, so main.js's bark, gauge sparks, combo and
+// flame all come for free. 45° is a street corner's worth of swing with a little to spare: a lane
+// change slides some under the near-instant nose and must not pay.
+const DRIFT_KICK_DEG = 45;
 // The stick is asking for a turn: the heading it wants is this far off the nose, radians, or the
 // nose is already swinging this fast, rad/s.
 const ASK_OFF = 0.15;
@@ -206,7 +216,7 @@ export const FREE_TUNING = Object.freeze({
   reverseSpeed: 8, reverseAccel: REVERSE_ACCEL, reverseDelay: 0,
   // The drift (`DRIFT_*`): 0/1 for whether a brake tap starts one, the grip while sliding, how much
   // faster the nose may swing, and the slowest it starts at.
-  drift: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
+  drift: 1, driftKick: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
   // The ¾ view's stick: how much of the camera's tilt a push undoes — see `screenToGround`. 0 puts
   // the streets on the stick's diagonals; 1 is the push read exactly as drawn (the first cut).
   stickCorrect: 0,
@@ -508,6 +518,13 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let brakeDownAt = -1;
   let brakeWas = false;
   let clock = 0;
+  // The kick: how far this drift has swung the nose (radians), the kick's speed and seconds left,
+  // and the chain — the last kick's tier and the seconds left to start the next drift.
+  let swept = 0;
+  let kickV = 0;
+  let kickLeft = 0;
+  let chainTier = 0;
+  let chainLapse = 0;
   // What the last frame decided, for the debug overlay (game/drivedebug.js): the push, its heading
   // read exactly as drawn and with the tilt correction, the street it snapped to, the lane road
   // keeping pulled toward and by how much, and the heading it finally steered for. Headings are yaw.
@@ -653,6 +670,14 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // --- Speed along the nose. `taxi.v` is shared with the collision detector, which scrubs it.
     let v = taxi.v;
     const top = tune.loco ?? locoSpeed();
+    // The kick holds its speed for its carry, and the brake ends it.
+    if (kickLeft > 0) {
+      kickLeft -= dt;
+      if (taxi.braking || taxi.stun > 0 || kickLeft <= 0) {
+        kickLeft = 0;
+        chainLapse = DRIFT_CHAIN.window;
+      }
+    } else if (chainTier > 0 && !drifting && (chainLapse -= dt) <= 0) chainTier = 0;
     const assistRad = (tune.assistDeg * Math.PI) / 180;
     // Reverse: the brake held on a stopped car starts a clock, and once it runs out the brake backs
     // the car up instead. Letting go of the brake ends it — the car rolls to a stop, or the gas
@@ -732,12 +757,29 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       && v >= tune.driftMinV && asking && !taxi.stun) {
       drifting = true;
       unwind = 0;
+      swept = 0;
     }
     brakeWas = Boolean(taxi.braking);
     if (drifting) {
       unwind = asking ? 0 : unwind + dt;
-      if (unwind > DRIFT_UNWIND || v < DRIFT_END_V || backing) drifting = false;
+      if (v < DRIFT_END_V || backing) {
+        drifting = false;
+        chainTier = 0;
+      } else if (unwind > DRIFT_UNWIND) {
+        drifting = false;
+        // Unwound on its own: the one ending that pays.
+        const onGas = gas ? (gasHeld() || locoHeld()) : true;
+        if (tune.driftKick && onGas && swept >= (DRIFT_KICK_DEG * Math.PI) / 180 && !taxi.stun) {
+          chainTier = Math.min(chainTier + 1, DRIFT_CHAIN.exit.length);
+          kickV = top * DRIFT_CHAIN.exit[chainTier - 1];
+          kickLeft = DRIFT_CHAIN.carry[chainTier - 1];
+          v = Math.max(v, kickV);
+          taxi.driftTier = chainTier;
+          taxi.drifts = (taxi.drifts ?? 0) + 1;
+        } else chainTier = 0;
+      }
     }
+    if (kickLeft > 0 && !held) v = Math.max(v, kickV);
     const speed = Math.max(Math.abs(v), tune.turnFloorV);
     const circle = Math.max(tune.turnTight, tune.turnTop * (speed / Math.max(top, 1e-3)) ** 2);
     // (The turn rate is the speed's size, so a reversing car steers too — and a stopped one still not.)
@@ -773,6 +815,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     spin += (wantSpin - spin) * Math.min(1, dt / tune.yawLag);
     const turned = spin * dt;
     yaw = wrap(yaw + turned);
+    if (drifting) swept += Math.abs(turned);
     // Turning the nose leaves the velocity where it was: what was forward is now partly sideways.
     // (Left is +yaw; a swing to the left leaves the car sliding to its right.)
     const c = Math.cos(turned);
@@ -818,6 +861,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     }
     const step = Math.hypot(x - px, z - pz);
     if (touched) {
+      // A wall ends the drift unpaid, and the chain with it — as a hit does in the game's.
+      if (drifting) chainTier = 0;
       drifting = false;
       // Sliding: the tuned share of the speed per second (1 is ice), carried on the nose rather than
       // left as slip for the tyres to scrub — and the nose swings to follow the wall, picking
@@ -852,8 +897,13 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // For the rubber and the screech (main.js `layRubber`): sliding sideways, and drifting.
     taxi.freeSlip = slip;
     taxi.freeDrift = drifting;
+    // The kick, for the flame (main.js `locoFlame`): burning double-barrelled while it holds.
+    taxi.freeKick = kickLeft;
+    taxi.driftTier = chainTier;
     debug.slip = slip;
     debug.drifting = drifting;
+    debug.swept = swept;
+    debug.kick = kickLeft;
     taxi.travelled += step;
     project();
   }

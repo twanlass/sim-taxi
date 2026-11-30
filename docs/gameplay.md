@@ -1426,18 +1426,20 @@ position, a heading and a speed, off the lanes altogether. Tyler asked for "the 
 that just uses real physics... fully responsive to the joystick" after the queued-turn steering
 below still made last-minute turns hard.
 
-- **Speed: gas, brake, and Loco on its own button.** No cruise: three buttons in one row along the
-  bottom right, left to right the brake (B), a green gas pedal (`#gas`, G) and Loco (the orange A,
-  with its fuel arc, in its old place), so one thumb sweeps across them (Tyler, 2026-11-29: "put all
-  three buttons in a row so you can thumb swipe left to right easily"). With neither pedal down the
-  car rolls to a stop (`roll`, 3 u/s²). The gas pulls away at `gasAccel` (16.5 u/s²) to `gasTop`
-  (16 u/s); Loco is the game's Loco again — held, the tank, the flame, the wheelie, the kick,
-  `taxi.boost` for the rules — and takes the car on to `loco` (24.2) at `locoAccel` (24). Letting go
-  of Loco with the gas down settles back to `gasTop` at the roll rate, and a thumb left on Loco after
-  the burn ends counts as the gas. Last pedal pressed wins, and the slide works across all three
-  (`pedalZones`). F is the gas on a keyboard, R2/R1 on a pad.
-  The tank is still bottomless in Joystick mode unless `?fuel=limited`. `?pedals=classic` or the Drive
-  panel's Pedals switch (`gasPedal`) puts back the model below.
+- **Speed: gas and Loco in one, and the brake.** No cruise, and two buttons: the brake (B) and the
+  pill (the orange A with its fuel arc), which is the gas. Held with fuel in the tank, the gas *is*
+  Loco — the burn, the flame, the wheelie, the kick, `taxi.boost` for the rules — up to `loco` (24.2)
+  at `locoAccel` (24). Once the tank runs dry it is plain gas, to `gasTop` (16 u/s) at `gasAccel`
+  (16.5 u/s²), and the pill stays live (never grey) because it is still a gas pedal. With neither
+  pedal down the car rolls to a stop (`roll`, 3 u/s²). Tyler, 2026-11-29: "maybe we just combine loco
+  and gas into one... simplify and collapse this whole thing into two buttons". The tank is real here
+  — running dry is what turns Loco back into gas — and refills only by pours (drop-offs, packages,
+  the gas station, Big Air): the climb out of empty is off (`setTrickle`), because a thumb holding
+  the gas through it rolled straight back into Loco every nine seconds. `?fuel=unlimited` keeps it
+  full. The cost of the simplicity is that Loco spends itself on every press of the gas; there is no
+  choosing when. `?locobutton=classic` puts back the row of three: brake, a green gas pedal (`#gas`,
+  F, R2/R1) and Loco on its own button, with the tank bottomless unless `?fuel=limited`. F and R2
+  are Loco wherever there is no green pedal.
 - **Traffic knows it is there** (`freeInLane` in sim/traffic.js). While the taxi is plainly in a
   lane — within 2.2 of its line, inside its length rather than in a junction box, pointing within 40°
   of its way — it is listed in that lane like any car, so the car behind follows it, queues behind it
@@ -1495,6 +1497,17 @@ below still made last-minute turns hard.
   lane model, which a free car never has. Measured at 20 u/s, a 70° turn slides the car 6.0 units
   sideways over the next half second with the tap and 3.4 without — the shipped near-instant nose
   slides a hard turn some anyway.
+- **The drift kick: how Loco comes back.** A drift that unwinds on its own (the stick straightened,
+  not a wall, the brake or a crawl) with the pill still down, having swung the nose 45° or more
+  (`DRIFT_KICK_DEG`, a street corner's worth; a lane change must not pay), kicks out at
+  `DRIFT_CHAIN.exit` times the Loco top (1.4×, 33.9 u/s) for its carry and refunds a sixth of the
+  tank. It is the game's drift reward, tiers and all: start the next drift within 2.5s of the kick
+  ending and it comes out a tier harder (1.55×, 1.7×) for a ninth, then a twelfth; a wall or a
+  stalled drift breaks the chain. It reuses `taxi.drifts`, so the bark of fire, the sparks into the
+  gauge, the combo and the violet flame are the lane drift's own. The game's drift pays at the end
+  of a junction turn; a free car has no junction, so it pays at the end of the slide. Tyler,
+  2026-11-29: "how do we implement drift? Because that's the way that you get your loco back".
+  `?driftkick=classic` leaves the slide unpaid.
 - **Skid marks.** Free driving lays rubber off the slide itself (`taxi.freeSlip`, main.js
   `layRubber`): from the first frame of a drift to its last, and on any turn sliding faster than
   `FREE_SKID_SLIP` (2.5 u/s) sideways, with the screech on the frame it starts. Hard braking marks
@@ -1606,7 +1619,9 @@ car; only a getaway's next checkpoint replans it. The empty taxi has no band.
 
 **The tank is bottomless while this is on test** (Tyler: "unlimited loco for now while we test
 this mechanic"), so how much Loco the driving takes is not tangled up with how it steers.
-`?fuel=limited` puts the tank back.
+`?fuel=limited` puts the tank back. Joystick mode's gas-and-Loco pill is the exception: there
+the tank running dry is what drops Loco back to gas, so it drains for real (`?fuel=unlimited`
+keeps it full).
 
 **A debug line off the taxi's nose shows what the stick is saying** (`game/steerline.js`, while the
 prototype is on test; `?steerline=off` hides it). A thin white line follows the raw thumb. A thick

@@ -33,6 +33,7 @@ import { deadZone, nearestInDirection, STICK_DEAD } from '../src/game/gamepad.js
 let passed = 0;
 let failed = 0;
 const check = (name, ok, detail = '') => {
+  if (process.env.STEER_V) console.log(`  ${ok ? 'ok' : 'FAIL'}  ${name} — ${detail}`);
   if (ok) passed += 1;
   else { failed += 1; console.log(`  FAIL  ${name}${detail ? ` — ${detail}` : ''}`); }
 };
@@ -684,7 +685,7 @@ taxi.stickNudge = 0;
     {
       let stickPush = null;
       let gasDown = true;
-      const corner = (tap) => {
+      const corner = (tap, deg = 70) => {
         const dr = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => stickPush, net,
           locoSpeed: () => boostCruise(), locoHeld: () => gasDown });
         dr.update(STEP);
@@ -695,7 +696,7 @@ taxi.stickNudge = 0;
         taxi.braking = false;
         dr.update(STEP);
         // Ask for a turn to the right (south), 70° off the nose.
-        const want = -70 * (Math.PI / 180);
+        const want = -deg * (Math.PI / 180);
         const sv = toScreen(Math.cos(want), -Math.sin(want));
         stickPush = { dx: sv.x * 3, dy: sv.y * 3, len: Math.hypot(sv.x, sv.y) * 3 };
         dr.update(STEP);
@@ -713,8 +714,16 @@ taxi.stickNudge = 0;
         }
         // Straighten up: the stick let go.
         stickPush = null;
-        for (let t = 0; t < 0.8; t += STEP) dr.update(STEP);
-        return { maxSlip, drifted, after: dr.debug.drifting };
+        const drifts0 = taxi.drifts ?? 0;
+        let kick = 0;
+        let topV = 0;
+        for (let t = 0; t < 0.8; t += STEP) {
+          dr.update(STEP);
+          kick = Math.max(kick, dr.debug.kick);
+          topV = Math.max(topV, taxi.v);
+        }
+        return { maxSlip, drifted, after: dr.debug.drifting, paid: (taxi.drifts ?? 0) - drifts0, kick, topV,
+          swept: dr.debug.swept };
       };
       const grip = corner(false);
       const slide = corner(true);
@@ -724,6 +733,19 @@ taxi.stickNudge = 0;
         && slide.maxSlip > 1.5 * grip.maxSlip,
         `${slide.maxSlip.toFixed(1)} units slid sideways against ${grip.maxSlip.toFixed(1)} without the tap`);
       check('...and straightening up ends it', !slide.after, `${slide.after ? 'still drifting' : 'gripping again'}`);
+      // The exit kick: a drift that unwinds on its own with the gas down pays (`taxi.drifts`, which
+      // main.js turns into the refund) and kicks out past the Loco top; a small swing, a corner
+      // without the tap, or one with the gas let go pays nothing.
+      const top = boostCruise();
+      check('drift kick: unwinding a hard drift on the gas kicks and pays', slide.paid === 1
+        && slide.kick > 0 && slide.topV > top * 1.3,
+        `${slide.paid} paid, ${(slide.swept * 180 / Math.PI).toFixed(0)}° swung, top ${slide.topV.toFixed(1)} u/s against Loco's ${top.toFixed(1)}`);
+      const nudge = corner(true, 20);
+      gasDown = false;
+      const coasted = corner(true);
+      gasDown = true;
+      check('...and a small swing, no tap or the gas let go pays nothing', grip.paid === 0 && nudge.paid === 0 && coasted.paid === 0,
+        `paid: ${grip.paid} without the tap, ${nudge.paid} at 20° (${(nudge.swept * 180 / Math.PI).toFixed(0)}° swung), ${coasted.paid} off the gas`);
       gasDown = false;
     }
     // Brake to reverse: the brake held on a stopped car backs it up once `reverseDelay` has run,
