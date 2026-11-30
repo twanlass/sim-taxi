@@ -204,6 +204,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?steer=rails` | The queued-turn stick (snap to a street, turn at the next corner, flick to overtake) instead of free driving | | [gameplay.md](gameplay.md#steering) |
 | `?driveviz` | Free driving opens with the steering debug overlay on: the stick ring, magnet windows, raw/corrected/final headings and road keeping round the taxi, and the stick in the top-left corner. `V` toggles it | | [gameplay.md](gameplay.md#the-camera-in-free-driving) |
 | `?freeassist=off` | Free driving without the heading magnet that pulls a push within 16° of a street onto it | | [gameplay.md](gameplay.md#steering) |
+| `?drift=classic` | Joystick mode's drift back to the tap: a quick brake tap mid-turn, back on the gas, straighten up to kick, instead of the handbrake (tapped or held) then the gas | | [gameplay.md](gameplay.md#steering) |
 | `?driftkick=classic` | Joystick mode's drift is a slide that pays nothing: no exit kick, no Loco refund, no chain | | [gameplay.md](gameplay.md#steering) |
 | `?freetraffic=classic` | Traffic does not see the free-driven taxi: a car comes up behind it stopped in a lane and drives into it, instead of queuing behind it | | [gameplay.md](gameplay.md#steering) |
 | `?pedals=classic` | Free driving's cruise and Loco: hands off holds cruise and Loco is a boost on top, instead of gas and brake where hands off rolls to a stop | | [gameplay.md](gameplay.md#steering) |

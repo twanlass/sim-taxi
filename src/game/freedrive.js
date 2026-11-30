@@ -96,6 +96,22 @@ const DRIFT_UNWIND = 0.35;
 // flame all come for free. 45° is a street corner's worth of swing with a little to spare: a lane
 // change slides some under the near-instant nose and must not pay.
 const DRIFT_KICK_DEG = 45;
+// The handbrake drift (`driftHold`, the default; Tyler, 2026-11-29, of the tap: "It feels finicky /
+// hard to land. How do we simplify?", then "gas into a turn, at least 30 degree, tap hand brake,
+// hit gas again"). The tap version failed in six places: a press over 0.4s, a release a frame
+// before the stick turned, a pill not back down at the end, a stick not held straight for
+// `DRIFT_UNWIND`, a swing counted only after the tap, and the slide scrubbing the nose's speed until
+// it ended under `DRIFT_END_V` mid-corner. Now: the brake going down — tapped or held, any length —
+// while the stick asks for a turn at speed is a handbrake; the car slides and *keeps its speed*
+// while it lasts. Back on the gas, and once the nose has come round `DRIFT_HOLD_KICK_DEG` — counted
+// from the start of the corner, not from the brake (`cornerSwept`) — it kicks. A brake held going
+// straight is still a brake; turning while holding it starts the slide. Off the brake and off the
+// gas, the slide runs on until the stick straightens for `DRIFT_UNWIND`, unpaid.
+const DRIFT_HOLD_KICK_DEG = 30;
+// What counts as one corner for `cornerSwept`: the nose turning the same way, without a pause of
+// more than `CORNER_QUIET` seconds under `CORNER_SPIN` rad/s.
+const CORNER_SPIN = 0.3;
+const CORNER_QUIET = 0.3;
 // The stick is asking for a turn: the heading it wants is this far off the nose, radians, or the
 // nose is already swinging this fast, rad/s.
 const ASK_OFF = 0.15;
@@ -216,7 +232,7 @@ export const FREE_TUNING = Object.freeze({
   reverseSpeed: 8, reverseAccel: REVERSE_ACCEL, reverseDelay: 0,
   // The drift (`DRIFT_*`): 0/1 for whether a brake tap starts one, the grip while sliding, how much
   // faster the nose may swing, and the slowest it starts at.
-  drift: 1, driftKick: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
+  drift: 1, driftHold: 1, driftHoldGrip: 18, driftKick: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
   // The ¾ view's stick: how much of the camera's tilt a push undoes — see `screenToGround`. 0 puts
   // the streets on the stick's diagonals; 1 is the push read exactly as drawn (the first cut).
   stickCorrect: 0,
@@ -525,6 +541,9 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let kickLeft = 0;
   let chainTier = 0;
   let chainLapse = 0;
+  // This corner's swing so far, signed (radians), and how long the nose has been still.
+  let cornerSwept = 0;
+  let cornerQuiet = 0;
   // Whether the body was against a wall last frame, so a hit is reported once, on contact.
   let wallWas = false;
   // What the last frame decided, for the debug overlay (game/drivedebug.js): the push, its heading
@@ -694,10 +713,12 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // `brake` (27) — 22 u/s took 3.7s to stop rather than 0.8.
     const reversing = canReverse && stoppedOrBacking && reverseClock >= tune.reverseDelay;
     if (reversing) taxi.stalled = false;
-    const held = !reversing && (taxi.braking || taxi.stalled || taxi.stun > 0);
+    // A handbrake drift (`driftHold`) holds its speed under the pedal rather than stopping.
+    const handbrake = Boolean(tune.driftHold) && drifting && taxi.braking;
+    const held = !reversing && ((taxi.braking && !handbrake) || taxi.stalled || taxi.stun > 0);
     const gas = Boolean(tune.gasPedal);
     const loco = !held && locoHeld();
-    const want = reversing ? -tune.reverseSpeed : held ? 0 : loco ? top
+    const want = reversing ? -tune.reverseSpeed : held ? 0 : handbrake ? v : loco ? top
       : gas ? (gasHeld() ? Math.min(tune.gasTop, top) : 0) : tune.cruise;
     if (reversing) {
       v = v > want ? Math.max(want, v - tune.reverseAccel * dt) : Math.min(want, v + tune.brake * dt);
@@ -750,19 +771,50 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // --- The drift: started by a tap of the brake while the stick asks for a turn at speed.
     clock += dt;
     const asking = (target != null && Math.abs(wrap(target - yaw)) > ASK_OFF) || Math.abs(spin) > ASK_SPIN;
-    if (taxi.braking && !brakeWas) {
+    const hold = Boolean(tune.driftHold);
+    const kickTier = () => {
+      chainTier = Math.min(chainTier + 1, DRIFT_CHAIN.exit.length);
+      kickV = top * DRIFT_CHAIN.exit[chainTier - 1];
+      kickLeft = DRIFT_CHAIN.carry[chainTier - 1];
+      v = Math.max(v, kickV);
+      taxi.driftTier = chainTier;
+      taxi.drifts = (taxi.drifts ?? 0) + 1;
+    };
+    if (hold) {
+      // Handbrake: on with the brake, turning, at speed; back on the gas, it kicks.
+      const onGas = gas ? (gasHeld() || locoHeld()) : true;
+      if (!drifting && taxi.braking && tune.drift && v >= tune.driftMinV && asking && !taxi.stun) {
+        drifting = true;
+        unwind = 0;
+        // The corner so far counts: "gas into a turn, at least 30 degree".
+        swept = Math.abs(cornerSwept);
+      } else if (drifting && (Math.hypot(v, slip) < DRIFT_END_V || backing)) {
+        drifting = false;
+        chainTier = 0;
+      } else if (drifting && !taxi.braking) {
+        unwind = asking ? 0 : unwind + dt;
+        if (onGas && tune.driftKick && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180 && !taxi.stun) {
+          drifting = false;
+          kickTier();
+        } else if (unwind > DRIFT_UNWIND) {
+          drifting = false;
+          chainTier = 0;
+        }
+      }
+    }
+    if (!hold && taxi.braking && !brakeWas) {
       brakeDownAt = clock;
       // A second press ends a drift — braking is braking.
       drifting = false;
     }
-    if (!taxi.braking && brakeWas && tune.drift && clock - brakeDownAt <= DRIFT_TAP
+    if (!hold && !taxi.braking && brakeWas && tune.drift && clock - brakeDownAt <= DRIFT_TAP
       && v >= tune.driftMinV && asking && !taxi.stun) {
       drifting = true;
       unwind = 0;
       swept = 0;
     }
     brakeWas = Boolean(taxi.braking);
-    if (drifting) {
+    if (drifting && !hold) {
       unwind = asking ? 0 : unwind + dt;
       if (v < DRIFT_END_V || backing) {
         drifting = false;
@@ -771,14 +823,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
         drifting = false;
         // Unwound on its own: the one ending that pays.
         const onGas = gas ? (gasHeld() || locoHeld()) : true;
-        if (tune.driftKick && onGas && swept >= (DRIFT_KICK_DEG * Math.PI) / 180 && !taxi.stun) {
-          chainTier = Math.min(chainTier + 1, DRIFT_CHAIN.exit.length);
-          kickV = top * DRIFT_CHAIN.exit[chainTier - 1];
-          kickLeft = DRIFT_CHAIN.carry[chainTier - 1];
-          v = Math.max(v, kickV);
-          taxi.driftTier = chainTier;
-          taxi.drifts = (taxi.drifts ?? 0) + 1;
-        } else chainTier = 0;
+        if (tune.driftKick && onGas && swept >= (DRIFT_KICK_DEG * Math.PI) / 180 && !taxi.stun) kickTier();
+        else chainTier = 0;
       }
     }
     if (kickLeft > 0 && !held) v = Math.max(v, kickV);
@@ -818,13 +864,29 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const turned = spin * dt;
     yaw = wrap(yaw + turned);
     if (drifting) swept += Math.abs(turned);
+    // One corner: the same way round, without the nose resting in between.
+    if (Math.abs(spin) < CORNER_SPIN) cornerQuiet += dt;
+    else cornerQuiet = 0;
+    if (cornerQuiet > CORNER_QUIET
+      || (Math.abs(spin) >= CORNER_SPIN && Math.sign(turned) * Math.sign(cornerSwept) < 0)) cornerSwept = 0;
+    cornerSwept += turned;
     // Turning the nose leaves the velocity where it was: what was forward is now partly sideways.
     // (Left is +yaw; a swing to the left leaves the car sliding to its right.)
     const c = Math.cos(turned);
     const sn = Math.sin(turned);
     [v, slip] = [v * c + slip * sn, slip * c - v * sn];
     // The tyres take the sideways part back, as fast as they grip and no faster.
-    slip -= Math.sign(slip) * Math.min(Math.abs(slip), (drifting ? tune.driftGrip : tune.latGrip) * dt);
+    if (drifting && hold) {
+      // A handbrake drift carves rather than scrubs: what the tyres take back from the slide goes
+      // onto the nose, so the car keeps its speed round the corner with the tail out. Scrubbed
+      // away as below, a 70° flick at 20 u/s left 5 u/s on the nose a quarter second later and the
+      // slide ended under `DRIFT_END_V` mid-corner.
+      const sp = Math.hypot(v, slip);
+      slip -= Math.sign(slip) * Math.min(Math.abs(slip), tune.driftHoldGrip * dt);
+      v = Math.sign(v || 1) * Math.sqrt(Math.max(0, sp * sp - slip * slip));
+    } else {
+      slip -= Math.sign(slip) * Math.min(Math.abs(slip), (drifting ? tune.driftGrip : tune.latGrip) * dt);
+    }
     if (drifting) v = Math.max(0, v - DRIFT_SCRUB * dt);
     // A hard turn above cruise costs speed.
     if (v > tune.cruise) v = Math.max(tune.cruise, v - tune.turnScrub * (spin / rateCap) ** 2 * dt);

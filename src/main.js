@@ -2371,6 +2371,12 @@ const freeDrive = steerFree && stick ? createFreeDrive({
 if (freeDrive && new URLSearchParams(window.location.search).get('driftkick') === 'classic') {
   freeDrive.tune.driftKick = 0;
 }
+// The handbrake drift (`driftHold` in game/freedrive.js): hold the brake through a turn to slide,
+// let go to kick. `?drift=classic` puts back the tap: a quick brake tap mid-turn, back on the gas,
+// straighten up.
+if (freeDrive && new URLSearchParams(window.location.search).get('drift') === 'classic') {
+  freeDrive.tune.driftHold = 0;
+}
 // Gas and brake is the default (`gasPedal` in FREE_TUNING); `?pedals=classic` puts back cruise and
 // Loco, where hands off holds cruise and Loco is a boost on top.
 if (freeDrive && new URLSearchParams(window.location.search).get('pedals') === 'classic') {

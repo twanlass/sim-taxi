@@ -1515,26 +1515,27 @@ below still made last-minute turns hard.
   near-instant nose (`turnGain` 30, `yawLag` 0.01); the street magnet off, lane assist doing the
   holding; walls turning the nose at 2.5 rad/s. tools/steer.mjs checks the weight and turn mechanisms
   against the first cut's values (`CRUISE()`), and everything else against these.
-- **The drift.** Steering at speed (10 u/s and up, `driftMinV`), a tap of the brake — the game's
-  own gesture, a thumb sliding gas → brake → gas — breaks the rear loose: the tyres take a sideways
-  slide back at `driftGrip` (9 u/s² against 46), the nose may swing `driftTurn` (1.4×) as fast,
-  and it costs 2 u/s² of speed. It ends when the stick stops asking for a turn for 0.35s, under
-  6 u/s, on a wall, or on the next brake. Lane assist is off while it lasts. Tyler: "some
-  drifting?". It is free driving's own: the game's drift (`driftTaxi`) needs a junction turn in the
-  lane model, which a free car never has. Measured at 20 u/s, a 70° turn slides the car 6.0 units
-  sideways over the next half second with the tap and 3.4 without — the shipped near-instant nose
-  slides a hard turn some anyway.
-- **The drift kick.** A drift that unwinds on its own (the stick straightened, not a wall, the
-  brake or a crawl) with the pill still down, having swung the nose 45° or more (`DRIFT_KICK_DEG`, a
-  street corner's worth; a lane change must not pay), kicks out at `DRIFT_CHAIN.exit` times the Loco
-  top (1.4×, 33.9 u/s) for its carry. It is the game's drift reward, tiers and all: start the next
-  drift within 2.5s of the kick ending and it comes out a tier harder (1.55×, 1.7×); a wall or a
-  stalled drift breaks the chain. It reuses `taxi.drifts`, so the bark of fire, the combo and the
-  violet flame are the lane drift's own. With the tank bottomless the kick's fuel refund goes
-  nowhere and its sparks into the gauge are skipped; under `?fuel=limited` it refunds a sixth, a
-  ninth, a twelfth, as the game's does. The game's drift pays at the end of a junction turn; a free
-  car has no junction, so it pays at the end of the slide. Tyler, 2026-11-29: "how do we implement
-  drift?". `?driftkick=classic` leaves the slide unpaid.
+- **The drift: gas into a turn, the handbrake, gas again.** With the stick asking for a turn at
+  speed (10 u/s and up, `driftMinV`), the brake going down — tapped or held, any length — breaks the
+  rear loose, and back on the gas it kicks once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`),
+  counted from the start of the corner rather than from the brake (`cornerSwept`: the nose turning
+  the same way without resting for 0.3s). Tyler, 2026-11-29: "gas into a turn, at least 30 degree,
+  tap hand brake, hit gas again", after the tap version below "feels finicky / hard to land" — it
+  had six ways to miss ([history](gameplay-history.md#joystick-modes-tap-drift-2026-11-29-same-day)).
+  The brake does not slow a drifting car: the slide *carves*, what the tyres take back from it
+  (`driftHoldGrip`, 18 u/s²) going onto the nose rather than being scrubbed, so the car keeps its
+  speed round the corner with the tail out (20 u/s in, 18.1 slowest). The nose may swing `driftTurn`
+  (1.4×) as fast; lane assist is off. A brake held going straight is a brake, and turning while still
+  holding it starts the slide. Off both pedals the slide runs on until the stick straightens for
+  0.35s, unpaid; under 6 u/s or on a wall it ends unpaid. `?drift=classic` puts the tap back.
+- **The drift kick** comes out at `DRIFT_CHAIN.exit` times the Loco top (1.4×, 33.9 u/s) for its
+  carry. It is the game's drift reward, tiers and all: start the next drift within 2.5s of the kick
+  ending (a brake press mid-kick ends the kick and starts the next slide) and it comes out a tier
+  harder (1.55×, 1.7×); a wall or a drift that runs out breaks the chain. It reuses `taxi.drifts`, so
+  the bark of fire, the combo and the violet flame are the lane drift's own. With the tank
+  bottomless the kick's fuel refund goes nowhere and its sparks into the gauge are skipped; under
+  `?fuel=limited` it refunds a sixth, a ninth, a twelfth, as the game's does. `?driftkick=classic`
+  leaves the slide unpaid.
 - **Skid marks.** Free driving lays rubber off the slide itself (`taxi.freeSlip`, main.js
   `layRubber`): from the first frame of a drift to its last, and on any turn sliding faster than
   `FREE_SKID_SLIP` (2.5 u/s) sideways, with the screech on the frame it starts. Hard braking marks
