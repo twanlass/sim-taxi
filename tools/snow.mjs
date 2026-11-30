@@ -319,6 +319,15 @@ check('and not on Saturday, in Arcade, or with the week off', !snowDayAtBoot('',
   sq.close(false);
   sq.update(CROSS + GAP);
   check('and opened again, the crossings resume', sq.cell.on);
+  // Play again: back before the first cell with the clock stopped, then counting from begin().
+  sq.close(true);
+  sq.restart();
+  sq.update(60);
+  const quiet = !sq.cell.on && sq.state.clock === 0 && !sq.state.closed;
+  sq.begin();
+  sq.update(20 + CROSS / 2);
+  check('a restarted squall waits for begin() and opens with its first crossing', quiet && sq.cell.on
+    && sq.state.crossing === 0);
 
   // A held snow opens on bare ground with nothing falling, and takes its depth from outside.
   const held = createSnow({ held: true });

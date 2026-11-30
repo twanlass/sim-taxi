@@ -550,10 +550,10 @@ const squall = squallFlag ? createSquall({
 // reload (`snowMismatch`).
 const snowFlag = getSnow();
 const snowDay = Boolean(snowFlag);
-// The weather turning over an Arcade run (game/weather.js): the squall, a freeze, then snow, on one
-// clock that starts with the pedals. A held snow, at nothing until the clock brings it in, and no
+// The weather turning over an Arcade run (game/weather.js): the squall, then snow spreading from a
+// corner, on one clock that starts with the pedals (and again on Play again, once out of the garage). A held snow, at nothing until the clock brings it in, and no
 // holiday dressing. Not under a pinned squall (a still), and `?weather=classic` keeps the squall all run.
-// `?weatherfast` or the hidden Fast weather row: 30 s of squall, 30 s of freeze, then snow.
+// `?weatherfast` or the hidden Fast weather row: 30 s of squall, then snow.
 const weatherFastParam = new URLSearchParams(location.search).has('weatherfast');
 // Run seed: which corner the snow sets off from is the situation.
 const weatherRng = makeRng(runSeed + 367);
@@ -7730,7 +7730,7 @@ function resetRun({ toTitle = false } = {}) {
   // The weather back to the squall, and the plow off the road.
   if (weatherTurn) {
     weatherTurn.reset();
-    squall.close(false);
+    squall.restart();
     snow.reset();
     setSlip(0);
     setLampSnow(0);
@@ -8331,6 +8331,11 @@ function tick() {
   if (!pedalsShown && pedalsDue() && radioCue?.state.open) { radioCue.hide(); radioCueLeaving = RADIO_CUE_LEAD; }
   if (radioCueLeaving > 0) radioCueLeaving = Math.max(0, radioCueLeaving - dt);
   if (!pedalsShown && pedalsDue() && radioCueLeaving <= 0) { pedalsShown = true; revealPedals(); squall?.begin(); beginWeatherTurn(); }
+  // Play again in place keeps the pedals up, so the line above never runs a second time: the weather
+  // (stopped by `resetRun`) starts once the taxi is out of the garage instead. Without this a second
+  // run's weather clock sat at zero and the squall kept crossing with no snow ever coming. Both are
+  // idempotent, so a repair visit's return does nothing.
+  else if (pedalsShown && weatherTurn && !weatherTurn.state.running && pedalsDue()) { squall.begin(); beginWeatherTurn(); }
   // ...and the HUD steps off its edges whenever the taxi is in the garage: the opening before the
   // car is out of the door, and a repair visit from the turn-in until it is back on the lane. The
   // same `release` the pedals wait on, so a run's first arrival and every return from the depot

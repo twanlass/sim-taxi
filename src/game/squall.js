@@ -316,5 +316,14 @@ export function createSquall({ pin = null, rng = Math.random, ramp = RAMP } = {}
     close: (v) => { state.closed = v; },
     /** Start the crossing clock: the taxi is on the road. Idempotent. */
     begin: () => { state.running = true; },
+    /**
+     * Back to before the first crossing, clock stopped, for a run played again in place under the
+     * weather turning (game/weather.js): its clock restarts from zero, so this one has to as well, or
+     * the two disagree about which crossing is the last. The wet left behind dries on its own.
+     */
+    restart: () => {
+      if (state.pinned !== null) return;
+      state.clock = 0; state.running = false; state.crossing = -1; state.closed = false; cell.on = false;
+    },
   };
 }
