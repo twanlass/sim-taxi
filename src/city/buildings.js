@@ -4,6 +4,7 @@ import { FINISH, bakeColor, bakeColors, hash01, propMaterial, setFinish, stampEn
 import { BUILDING_COLORS, color, jitterColor } from '../palette.js';
 import { makeRng, valueNoise2D } from '../util/rng.js';
 import { KERB_H } from './ground.js';
+import { SCALE2_CLASSIC } from './grid.js';
 import { plantedCrowns, treeParts, treeShape } from './props.js';
 import { buildBank, bankDomeMesh, chooseBankLot } from './bank.js';
 import { chooseVetSite } from './vetclinic.js';
@@ -19,7 +20,26 @@ const FLOOR_H = 2.6;
 // The ground floor is its own storey height. A shopfront is taller than the flats above it, and
 // the difference is most of what makes a building read as having a *base* rather than as a box
 // with windows starting at the pavement.
-const GROUND_H = 2.4;
+//
+// 3.4 since the scale pass (grid.js, `SCALE2_CLASSIC`). At 2.4 the ground storey was 0.97 of the
+// taxi's height and its door 1.95 — 0.59 of the 3.3-unit rider walking up to it, with the person
+// shrunk to 2.72 alongside. The door is this less 0.45, so 2.95 now: the rider plus a tenth. A
+// real shopfront is ~2.5 car heights; this goes about halfway (1.38 of the taxi), because every
+// unit a one-storey shop gains is 1.54 more units of street hidden behind it from this camera.
+const GROUND_H = SCALE2_CLASSIC ? 2.4 : 3.4;
+// The least a building that never sets back stands to its roof, kerb excluded: the ground storey
+// and a parapet's worth over it. `buildTower` cut a tower's first tier to 55–80% of its drawn
+// height and threw away a remainder under 4, so a building drawn at the 5-unit floor came out at
+// 2.75–4 — under its own ground storey's string course on the low end, and 73 of 291 buildings
+// across eight seeds shorter than the 3.5-unit box truck parked in front of them. The draw itself
+// is untouched, so every other building and every `rng` call is where it was.
+const ONE_STOREY_MIN = SCALE2_CLASSIC ? 0 : GROUND_H + 0.9;
+// What a lot gives up to its neighbour on a side that is not a street. `INSET` on every side put
+// 1.7 units of alley between every pair of shops, which on lots 4.8–7.2 wide is what left the
+// median shop front at 3.6 against a 4.07 taxi. Shops on a street share walls; this keeps a hair
+// of gap so two wall planes never meet coplanar, and the street sides keep `INSET` — so the kerb
+// marks, the bank's band and every sightline measured off a street face do not move.
+const PARTY_INSET = SCALE2_CLASSIC ? null : 0.2;
 const MIN_LOT = 4.2;
 
 // Façade rhythm. At play zoom one world unit is about 7.7px (see docs/rendering.md), so a window
@@ -645,7 +665,7 @@ function groundFloor(parts, cx, cz, w, d, streetSides, rng, body = null) {
     // Off-centre on a wide façade, which is what a real entrance is: dead centre reads as a
     // symmetry the rest of the building doesn't have.
     const bay = bays > 1 ? rng.int(0, bays - 1) : 0;
-    door = { u: (bay + 0.5 - bays / 2) * pitch, w: Math.min(1.15, pitch * 0.7) };
+    door = { u: (bay + 0.5 - bays / 2) * pitch, w: Math.min(SCALE2_CLASSIC ? 1.15 : 1.35, pitch * 0.7) };
   }
 
   // Framed shopfronts (city/facade.js) on any building handed its body colour: bays split by
@@ -1076,18 +1096,24 @@ function streetSidesOf(lot, bounds) {
  * against a copy of it.
  */
 export const INSET = 0.85;
-function buildableOf(lot) {
-  const x0 = lot.x0 + INSET;
-  const z0 = lot.z0 + INSET;
-  const x1 = lot.x1 - INSET;
-  const z1 = lot.z1 - INSET;
+function buildableOf(lot, bounds = null) {
+  // With the block's bounds, a side that faces another lot rather than a street gives up only
+  // `PARTY_INSET` (above). Without them — the bank, the courtyard's candidates — every side is
+  // treated as a street, as it always was.
+  const inner = PARTY_INSET !== null && bounds;
+  const sides = inner ? streetSidesOf(lot, bounds) : [0, 1, 2, 3];
+  const off = (s) => (sides.includes(s) ? INSET : PARTY_INSET);
+  const x0 = lot.x0 + off(2);
+  const z0 = lot.z0 + off(3);
+  const x1 = lot.x1 - off(0);
+  const z1 = lot.z1 - off(1);
   return {
     x0, z0, x1, z1, w: x1 - x0, d: z1 - z0, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2,
   };
 }
 
 function buildTower(lot, block, rng, parts, stats, { height: fixed = null, families = BUILDING_COLORS } = {}) {
-  const { w, d, cx, cz } = buildableOf(lot);
+  const { w, d, cx, cz } = buildableOf(lot, block.lotBounds ?? block.bounds);
   if (w < 2 || d < 2) return null;
 
   const streetSides = streetSidesOf(lot, block.lotBounds ?? block.bounds);
@@ -1118,12 +1144,16 @@ function buildTower(lot, block, rng, parts, stats, { height: fixed = null, famil
   let cd = d;
   let remaining = height;
   let tier = 0;
+  // The bottom tier's roofline: the top of its blind party walls, which is the most of a wall the
+  // graffiti (city/graffiti.js) can use.
+  let groundTop = y;
 
   // Stack up to three setback tiers, each smaller than the one below.
   while (remaining > 4 && tier < 3) {
-    const tierH = tier === 0
+    const drawn = tier === 0
       ? Math.min(remaining, remaining * rng.range(0.55, 0.8))
       : remaining;
+    const tierH = tier === 0 ? Math.max(drawn, Math.min(ONE_STOREY_MIN, remaining)) : drawn;
 
     // The ground storey only exists on the tier that meets the pavement; everything above it
     // starts its floor lines straight off the setback.
@@ -1135,14 +1165,19 @@ function buildTower(lot, block, rng, parts, stats, { height: fixed = null, famil
     const stamp = (geo) => stampWall(geo, {
       style: wallStyle, origin: y + firstFloorH, top: y + tierH, cx, cz, w: cw, d: cd, tangents: SIDE_TAN,
     });
+    // A party wall is blind. With `PARTY_INSET` the bottom tier's off-street sides stand 0.4 from
+    // the shop next door, and two rows of sills (SILL_D 0.28 proud) meeting in that gap lie on one
+    // plane and fight (`tools/zfight.mjs` found them on six cities in eight).
+    const party = tier === 0 && PARTY_INSET !== null;
+    const faces = fullFaces(cw, cd).map((fw, s) => (party && !streetSides.includes(s) ? 0 : fw));
     if (style === 'punched') {
       parts.push(stamp(box(cw, tierH, cd, cx, y, cz, tierCol)));
-      punchedWindows(parts, cx, y, cz, cw, cd, tierH, firstFloorH, windowColor, peak, body);
+      punchedWindows(parts, cx, y, cz, cw, cd, tierH, firstFloorH, windowColor, peak, body, faces);
     } else if (canRecess(cw, cd)) {
       // A shell rather than a box, so the bands sit back in the wall (city/facade.js). The core
       // stops a hair under the skin's roof, which would otherwise be the same plane as its top.
       const openings = ribbonWindows(parts, cx, y, cz, cw, cd, tierH, firstFloorH, windowColor, peak, body,
-        fullFaces(cw, cd), { recessed: true });
+        faces, { recessed: true });
       const R2 = 2 * GLASS_RECESS;
       parts.push(stamp(box(cw - R2, tierH - 0.01, cd - R2, cx, y, cz, tierCol)));
       const { skin, reveals } = recessShell({
@@ -1151,7 +1186,7 @@ function buildTower(lot, block, rng, parts, stats, { height: fixed = null, famil
       parts.push(stamp(skin), reveals);
     } else {
       parts.push(stamp(box(cw, tierH, cd, cx, y, cz, tierCol)));
-      ribbonWindows(parts, cx, y, cz, cw, cd, tierH, firstFloorH, windowColor, peak, body);
+      ribbonWindows(parts, cx, y, cz, cw, cd, tierH, firstFloorH, windowColor, peak, body, faces);
     }
     if (tier === 0 && streetSides.length) front = groundFloor(parts, cx, cz, cw, cd, streetSides, rng, body);
     // A ground storey's blank sides — the ones off the street, with no shopfront — get a row of
@@ -1159,13 +1194,14 @@ function buildTower(lot, block, rng, parts, stats, { height: fixed = null, famil
     // short for floorLines to fit an upper row, and without these they were a shopfront on one
     // face and three bare walls: 135 of 166 buildings across four seeds (Tyler: "just freaking
     // boring boxes").
-    if (tier === 0 && style === 'punched' && !WALLS_CLASSIC && tierH >= GROUND_ROW_MIN) {
+    if (tier === 0 && style === 'punched' && !WALLS_CLASSIC && !party && tierH >= GROUND_ROW_MIN) {
       const faces = fullFaces(cw, cd).map((fw, s) => (streetSides.includes(s) ? 0 : fw));
       punchedWindows(parts, cx, y, cz, cw, cd, tierH, firstFloorH, windowColor, peak, body, faces,
         [y + GROUND_ROW]);
     }
 
     y += tierH;
+    if (tier === 0) groundTop = y;
     remaining -= tierH;
     tier += 1;
 
@@ -1194,7 +1230,9 @@ function buildTower(lot, block, rng, parts, stats, { height: fixed = null, famil
   // clinic, city/vetclinic.js). Recorded, not drawn: none of it touches `rng`.
   return {
     x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, cx, cz, w, d,
-    top: y, tiers: tier, style, streetSides, front, deck, block,
+    top: y, tiers: tier, style, streetSides, front, deck, block, groundTop,
+    // Whether the bottom tier's off-street sides are blind (`PARTY_INSET`).
+    party: PARTY_INSET !== null,
   };
 }
 
@@ -1261,15 +1299,18 @@ const COURT_MIN = 8.2;        // smallest buildable rectangle worth hollowing ou
 // yard is 5.98 across: 8.5 on the view diagonal against 4.0–4.8 of occlusion.
 const WING_MIN = 1.6;
 const WING_MAX = 2.1;
-const FRONT_H = [2.6, 3.1];   // the floor is the ground storey: GROUND_H plus its cornice
-const TREE_H = [4.4, 6];
+// the floor is the ground storey: GROUND_H plus its cornice — so it rose with the scale pass.
+const FRONT_H = SCALE2_CLASSIC ? [2.6, 3.1] : [GROUND_H + 0.2, GROUND_H + 0.7];
+// Grown with the front wings in the scale pass (`FRONT_H` rose a unit), so the bare trunk the
+// probe holds over them stays in view.
+const TREE_H = SCALE2_CLASSIC ? [4.4, 6] : [5.4, 7];
 // A courtyard tree is pruned up, and this fraction is the lever the whole thing turns on. What a
 // wing hides is measured from the *crown's underside*, and the parks' broadleaf carries that at
 // 0.37 of its height — below the 2.6–3.1 the wing in front of it stands — so the wider yard on its
 // own only got the average bare trunk to 0.41 of a unit, 23 of 91 trees still showing none. At 0.55
 // it is 0.90 and 15 of 91: six pixels of trunk at play zoom, which is the difference between a tree
 // standing in a hole and a shrub sitting on a roof. Held by `tools/probe.mjs`.
-const TREE_TRUNK = 0.55;
+const TREE_TRUNK = SCALE2_CLASSIC ? 0.55 : 0.62;
 
 function buildCourtyard(lot, block, rng, parts) {
   const { x0, z0, x1, z1, w, d, cx, cz } = buildableOf(lot);
@@ -1661,6 +1702,9 @@ export function createBuildings(rng, blocks) {
     // of what stands on it. The flocks pick their rooftop roosts from these; see `chooseRoosts` in
     // game/birds.js.
     decks: stats.decks.filter((d) => d !== site && !d.ghost),
+    // Every ordinary tower, as `buildTower` records it: what the graffiti (city/graffiti.js) looks
+    // for blind walls on.
+    towers,
     pitched: stats.pitched, helipads: stats.helipads,
   };
 }

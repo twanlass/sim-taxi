@@ -10,7 +10,8 @@ taxi you route by tapping fares.
 
 Three.js r0.180 + Vite 7. **Every mesh is generated in code** — no models, no loader. The one
 exception is **audio**: a sound designer's recordings, shipped as `assets/audio/*.m4a`
-([docs/audio.md](docs/audio.md)).
+([docs/audio.md](docs/audio.md)). The loading screen's popcorn sheet (`assets/loader/popcorn.webp`) is
+a picture *of* code-built meshes, baked by `tools/popcorn.mjs`, not a model.
 
 ## Read the docs first
 

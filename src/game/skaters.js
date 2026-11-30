@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, hash01, propMaterial } from '../util/geo.js';
 import { PALETTE } from '../palette.js';
-import { createPerson } from '../geometry/person.js';
+import { PERSON_SCALE, createPerson } from '../geometry/person.js';
 import { VIEW_DIR } from './camera.js';
 import {
   SKATE_TOP_Y, LIP_H, TRANS_RUN, TRANS_R, RAIL_H, RAIL_R, RAIL_HALF, BOX_TOP_HALF, BOX_KICK,
@@ -119,7 +119,10 @@ const FOOT_LIFT = 0.2;
 const PUSH_REACH = 0.22;
 const PUSH_RECOVER = 0.2;
 const PUSH_RETURN = 0.28;
-const PUSH_DROP = 0.42;
+// 0.6 since the scale pass: the leg is 0.82 as long in the world (geometry/person.js,
+// `PERSON_SCALE`) and the deck is not, so the hips have to come down to ~0.73 over the floor —
+// at 0.42 the planted foot stopped 0.076 short of it.
+const PUSH_DROP = PERSON_SCALE === 1 ? 0.42 : 0.6;
 const PUSH_MAX = 3;
 
 // --- The session (the default since `?skaters=classic`) ----------------------------

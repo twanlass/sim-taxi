@@ -66,6 +66,18 @@ export const ROAD_W = STREET_WIDTHS[STREETS_KEY];  // full road width (two lanes
 // launch (BARRIER_S + HOP_LEN + STOP_SETBACK = 11.0 left no lane on 10-unit streets it could land
 // on), the L train's spans, the follow-gap staging — along with the pond, the helipad's height and
 // the bank's sightline band, all sized off the block. Holding the block keeps every one of those.
+// **The scale pass** (Tyler, 2026-11-30: "between buildings, humans, and cars our scales are all
+// over the place ... the car bigger than a facade"). Measured rather than eyeballed: the vehicles
+// are oversized on purpose and everything from the lanes to the tap targets is built round them, so
+// they stay. What moved is the two things sized for a much smaller car — the shops (a 2.4 ground
+// storey, a 1.95 door, half the city 3.1–4 tall, fronts narrower than the taxi is long) and the
+// people (3.3 tall: taller than the taxi and 1.7 doors high). `?scale2=classic` keeps the old sizes.
+// (Not `?scale`, which is the render scale.)
+const SCALE2 = typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('scale2')
+  : globalThis.process?.env?.SCALE2;
+export const SCALE2_CLASSIC = SCALE2 === 'classic';
+
 export const BLOCK = 12;             // buildable footprint between two ordinary streets
 // The pavement round every block is wider than it was (Tyler, 2026-11-29: "a little more sidewalk
 // size ... to allow things like this cop that's kind of in the road near the donuts, or to place
