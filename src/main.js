@@ -2192,6 +2192,7 @@ const BOOST_FOLLOW_SMOOTHING = 3.2;
 // breathing it out and back in under the player. Earning it still takes a hold, every time: the
 // latch can only stay on through the tail, never switch on during one.
 let locoPunched = false;
+const locoZoomClassic = new URLSearchParams(window.location.search).get('locozoom') === 'classic';
 
 /**
  * What both follows aim past the taxi at — the heading it is travelling, and how much of the lead
@@ -8851,8 +8852,10 @@ function tick() {
   // permanently. And it gives way to the two claims that set the zoom
   // themselves, the opening vignette and the end-of-run focus; neither can be up while the player
   // is holding the pill, but both would fight it if they were.
+  // Not in Joystick mode, where Loco is the gas and held all the time (Tyler, 2026-11-29: "kill the
+  // loco camera zoom in"); `?locozoom=classic` puts it back there.
   const punchAllowed = isNarrow() && !fares.state.gameOver && !endSpot
-    && !opening?.holdsCamera();
+    && !opening?.holdsCamera() && !(freeDrive?.active() && !locoZoomClassic);
   controller.punchZoom(locoPunched && punchAllowed, dt, aspect());
 
   // The bank robbery, ticked **before** the fare loop rather than after it, which is the opposite

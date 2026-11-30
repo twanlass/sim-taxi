@@ -232,7 +232,7 @@ export const FREE_TUNING = Object.freeze({
   reverseSpeed: 8, reverseAccel: REVERSE_ACCEL, reverseDelay: 0,
   // The drift (`DRIFT_*`): 0/1 for whether a brake tap starts one, the grip while sliding, how much
   // faster the nose may swing, and the slowest it starts at.
-  drift: 1, driftHold: 1, driftHoldGrip: 18, driftKick: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
+  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
   // The ¾ view's stick: how much of the camera's tilt a push undoes — see `screenToGround`. 0 puts
   // the streets on the stick's diagonals; 1 is the push read exactly as drawn (the first cut).
   stickCorrect: 0,
@@ -541,6 +541,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let kickLeft = 0;
   let chainTier = 0;
   let chainLapse = 0;
+  // How long this drift has been sliding, seconds — the grip curve's clock.
+  let driftT = 0;
   // This corner's swing so far, signed (radians), and how long the nose has been still.
   let cornerSwept = 0;
   let cornerQuiet = 0;
@@ -786,6 +788,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       if (!drifting && taxi.braking && tune.drift && v >= tune.driftMinV && asking && !taxi.stun) {
         drifting = true;
         unwind = 0;
+        driftT = 0;
         // The corner so far counts: "gas into a turn, at least 30 degree".
         swept = Math.abs(cornerSwept);
       } else if (drifting && (Math.hypot(v, slip) < DRIFT_END_V || backing)) {
@@ -881,8 +884,16 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       // onto the nose, so the car keeps its speed round the corner with the tail out. Scrubbed
       // away as below, a 70° flick at 20 u/s left 5 u/s on the nose a quarter second later and the
       // slide ended under `DRIFT_END_V` mid-corner.
+      // The friction curve (Tyler, 2026-11-29: "hand brake is too slide-y. Needs a friction curve"):
+      // loose as it breaks away, then the tyres bite back, from `driftHoldGrip` to the full
+      // `latGrip` over `driftGripRamp` seconds on an ease-in — so the flick swings the tail out and
+      // the car hooks up again rather than sliding on across the road. A 70° flick at 20 u/s is
+      // sliding sideways at 6.4 u/s half a second later, against 12.4 at a flat 18.
+      driftT += dt;
+      const bite = Math.min(1, driftT / Math.max(tune.driftGripRamp, 1e-3)) ** 2;
+      const grip = tune.driftHoldGrip + (tune.latGrip - tune.driftHoldGrip) * bite;
       const sp = Math.hypot(v, slip);
-      slip -= Math.sign(slip) * Math.min(Math.abs(slip), tune.driftHoldGrip * dt);
+      slip -= Math.sign(slip) * Math.min(Math.abs(slip), grip * dt);
       v = Math.sign(v || 1) * Math.sqrt(Math.max(0, sp * sp - slip * slip));
     } else {
       slip -= Math.sign(slip) * Math.min(Math.abs(slip), (drifting ? tune.driftGrip : tune.latGrip) * dt);

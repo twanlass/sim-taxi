@@ -757,12 +757,13 @@ taxi.stickNudge = 0;
       gasDown = true;
       check('...and a small swing, no tap or the gas let go pays nothing', grip.paid === 0 && nudge.paid === 0 && coasted.paid === 0,
         `paid: ${grip.paid} without the tap, ${nudge.paid} at 20° (${(nudge.swept * 180 / Math.PI).toFixed(0)}° swung), ${coasted.paid} off the gas`);
-      // The handbrake drift: the brake held through the same corner slides as far, keeps its speed
+      // The handbrake drift: the brake held through the same corner slides further (less than the
+      // tap's, by the friction curve), keeps its speed
       // (the tap's version lost it to the pedal), and letting go kicks — with the thumb still on
       // the brake, not back on the gas. A shallow corner under `DRIFT_HOLD_KICK_DEG` does not.
       const hand = corner(true, 70, true);
       check('handbrake drift: the brake held mid-turn slides and holds its speed', hand.drifted
-        && hand.maxSlip > 1.5 * grip.maxSlip && hand.minV > 20 * 0.85,
+        && hand.maxSlip > 1.3 * grip.maxSlip && hand.minV > 20 * 0.85,
         `${hand.maxSlip.toFixed(1)} units slid against ${grip.maxSlip.toFixed(1)}, slowest ${hand.minV.toFixed(1)} u/s from 20`);
       check('...and letting go onto the gas kicks', hand.paid === 1 && hand.topV > top * 1.3 && !hand.after,
         `${hand.paid} paid, ${(hand.swept * 180 / Math.PI).toFixed(0)}° swung, top ${hand.topV.toFixed(1)} u/s`);

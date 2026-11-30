@@ -60,6 +60,8 @@ const STEERING = [
 const GRIP = [
   ['Tyre grip', 'latGrip', 3, 200, 1, num(0, ' u/s²'), 'Sideways grip before it slides'],
   ['Drift grip', 'driftGrip', 1, 60, 0.5, num(1, ' u/s²'), 'Sideways grip while drifting — lower slides further'],
+  ['Handbrake grip', 'driftHoldGrip', 1, 60, 0.5, num(1, ' u/s²'), 'Sideways grip as a handbrake drift breaks away — lower slides further'],
+  ['Grip comes back', 'driftGripRamp', 0, 2, 0.05, num(2, 's'), 'How long a handbrake drift takes to bite back to full grip — longer slides further'],
   ['Drift turn', 'driftTurn', 1, 3, 0.05, num(2, '×'), 'How much faster the nose swings while drifting'],
   ['Drift from', 'driftMinV', 0, 30, 0.5, num(1, ' u/s'), 'Slowest speed a brake tap starts a drift at'],
   ['Turn scrub', 'turnScrub', 0, 40, 0.5, num(1, ' u/s²'), 'Speed a hard turn costs above cruise'],

@@ -1467,6 +1467,9 @@ below still made last-minute turns hard.
   seconds. `?locobutton=classic` puts back the row of three: brake, a green gas pedal (`#gas`,
   F, R2/R1) and Loco on its own button, with the tank bottomless unless `?fuel=limited`. F and R2
   are Loco wherever there is no green pedal.
+- **No Loco push-in.** Loco is the gas and held all the time here, so the camera's Loco zoom
+  (`LOCO_PUNCH`) is off in Joystick mode (Tyler: "kill the loco camera zoom in");
+  `?locozoom=classic` keeps it.
 - **Traffic knows it is there** (`freeInLane` in sim/traffic.js). While the taxi is plainly in a
   lane — within 2.2 of its line, inside its length rather than in a junction box, pointing within 40°
   of its way — it is listed in that lane like any car, so the car behind follows it, queues behind it
@@ -1522,9 +1525,11 @@ below still made last-minute turns hard.
   the same way without resting for 0.3s). Tyler, 2026-11-29: "gas into a turn, at least 30 degree,
   tap hand brake, hit gas again", after the tap version below "feels finicky / hard to land" — it
   had six ways to miss ([history](gameplay-history.md#joystick-modes-tap-drift-2026-11-29-same-day)).
-  The brake does not slow a drifting car: the slide *carves*, what the tyres take back from it
-  (`driftHoldGrip`, 18 u/s²) going onto the nose rather than being scrubbed, so the car keeps its
-  speed round the corner with the tail out (20 u/s in, 18.1 slowest). The nose may swing `driftTurn`
+  The brake does not slow a drifting car: the slide *carves*, what the tyres take back from it going
+  onto the nose rather than being scrubbed, so the car keeps its speed round the corner with the tail
+  out. The grip follows a friction curve: loose as it breaks away (`driftHoldGrip`, 18 u/s²), biting
+  back to the full 46 over `driftGripRamp` (0.4s) on an ease-in, so the tail swings out and the car
+  hooks up rather than sliding on across the road (Tyler: "too slide-y. Needs a friction curve"). The nose may swing `driftTurn`
   (1.4×) as fast; lane assist is off. A brake held going straight is a brake, and turning while still
   holding it starts the slide. Off both pedals the slide runs on until the stick straightens for
   0.35s, unpaid; under 6 u/s or on a wall it ends unpaid. `?drift=classic` puts the tap back.
