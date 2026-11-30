@@ -2114,7 +2114,9 @@ if (GAS_MODE !== 'classic') {
   const counts = [];
   let hidden = 0, facing = 0, crowded = 0, repeats = 0, blindMiss = 0, unstable = 0;
   let backwards = 0, mirrored = 0, noUv = 0, tris = 0;
-  const kinds = { wall: 0, river: 0, skate: 0, grave: 0, column: 0 };
+  const kinds = { wall: 0, river: 0, skate: 0, skateside: 0, grave: 0, column: 0 };
+  // The skatepark's pieces are allowed to share it; spacing holds between everything else.
+  const inPark = (c) => c.kind === 'skate' || c.kind === 'skateside';
   const ra = new THREE.Vector3(), rb = new THREE.Vector3(), rc = new THREE.Vector3();
   for (let s = 0; s < 16; s++) {
     const gLayout = createLayout(makeRng(s));
@@ -2146,7 +2148,7 @@ if (GAS_MODE !== 'classic') {
       if (used.has(c.piece)) repeats += 1;
       used.add(c.piece);
       if (c.nx * VIEW_DIR.x + c.nz * VIEW_DIR.z <= 0) facing += 1;
-      if (sites.some((o) => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 14 - 1e-6)) crowded += 1;
+      if (sites.some((o) => o !== c && !(inPark(o) && inPark(c)) && Math.hypot(o.x - c.x, o.z - c.z) < 14 - 1e-6)) crowded += 1;
       // The middle of every piece, stood off its wall the way `pieceSeen` stands it. The river's are
       // measured from the far bank (the channel itself is not in the field), so only walls here.
       if (c.kind !== 'river' && !sightlineClear(c.x + c.nx * 0.6, c.y, c.z + c.nz * 0.6)) hidden += 1;
@@ -2188,7 +2190,7 @@ if (GAS_MODE !== 'classic') {
   createLayout(makeRng(seed));
   const mean = counts.reduce((a, b) => a + b, 0) / counts.length;
   check('graffiti: a few pieces per city, never more than the cap',
-    counts.every((n) => n >= 1 && n <= GRAFFITI_MAX), `${counts.join(' ')} (mean ${mean.toFixed(1)}; ${kinds.wall} wall, ${kinds.river} river, ${kinds.skate} skatepark, ${kinds.grave} graveyard, ${kinds.column} L column)`);
+    counts.every((n) => n >= 1 && n <= GRAFFITI_MAX), `${counts.join(' ')} (mean ${mean.toFixed(1)}; ${kinds.wall} wall, ${kinds.river} river, ${kinds.skate} skatepark back, ${kinds.skateside} ramp side, ${kinds.grave} graveyard, ${kinds.column} L column)`);
   check('graffiti: the same city paints the same pieces in the same places', unstable === 0, `${unstable} cities moved`);
   check('graffiti: every piece on a wall facing the camera, and in its sight', facing === 0 && hidden === 0,
     `${facing} facing away, ${hidden} behind something`);

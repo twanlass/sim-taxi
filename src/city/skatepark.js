@@ -52,7 +52,7 @@ export const LIP_H = TRANS_R * (1 - Math.cos(TRANS_TOP));
 export const TRANS_RUN = TRANS_R * Math.sin(TRANS_TOP);
 const DECK = 1.0;
 /** In from the slab's long edges: a strip of floor down each side so the ramp never ties with it. */
-const RAMP_SIDE = 0.18;
+export const RAMP_SIDE = 0.18;
 const TRANS_SEGS = 10;
 const COPING_R = 0.08;
 

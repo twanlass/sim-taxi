@@ -243,7 +243,8 @@ export function graveyardSite(block) {
 /**
  * The wall's two camera-facing sides as bare stretches between piers — the +Z run either side of
  * the gate and the +X run — for the graffiti (city/graffiti.js). Each is a face: its middle on the
- * wall's outer plane, its outward normal, its length clear of the piers, and its height. Empty
+ * wall's outer plane, its outward normal, its length clear of the piers, its height and its
+ * coping's. Empty
  * unless the fence is the wall: a railing has nothing to paint on.
  */
 export function wallFaces(site) {
@@ -266,6 +267,8 @@ export function wallFaces(site) {
         x: ax + (bx - ax) * u + nx * WALL_W / 2,
         z: az + (bz - az) * u + nz * WALL_W / 2,
         nx, nz, len: len / n - WALL_PIER - 0.2, y0: FOOT, h: WALL_H,
+        // The coping on top, and how far it overhangs the face.
+        cope: COPE_H, overhang: (COPE_W - WALL_W) / 2,
       });
     }
   }

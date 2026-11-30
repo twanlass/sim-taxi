@@ -5,7 +5,7 @@ import { PALETTE } from '../palette.js';
 import { GRID_I, lineX } from './grid.js';
 import { KERB_H } from './ground.js';
 import { ARCH_RISE, RAIL_H, WATER_Y } from './river.js';
-import { LIP_H, SKATE_TOP_Y } from './skatepark.js';
+import { LIP_H, RAMP_SIDE, SKATE_TOP_Y, TRANS_R } from './skatepark.js';
 import { VIEW_DIR } from '../game/camera.js';
 
 // A little graffiti: a handful of flat vector pieces sprayed on walls the camera can see, and
@@ -39,7 +39,7 @@ export const GRAFFITI_CLASSIC = typeof location !== 'undefined'
   && new URLSearchParams(location.search).get('graffiti') === 'classic';
 
 /** The most pieces one city gets. Tyler: "not a lot". */
-export const MAX_PIECES = 6;
+export const MAX_PIECES = 7;
 /** ...and the fewest it is topped up to, if the walls allow. */
 const MIN_PIECES = 3;
 /** No two pieces nearer than this (world units, centre to centre): a block and a half. */
@@ -61,7 +61,7 @@ const RISE = VIEW_DIR.y / VIEW_DIR.x;
 const CELL_W = 256;
 const CELL_H = 128;
 const COLS = 4;
-const ROWS = 2;
+const ROWS = 3;          // the third row is one long cell: the roll (`ROLL_SPAN`)
 const ATLAS_W = CELL_W * COLS;
 const ATLAS_H = CELL_H * ROWS;
 const FONT = '"Space Grotesk", system-ui, sans-serif';
@@ -83,7 +83,17 @@ export const PIECES = [
   { kind: 'tag', word: 'nia', ink: P.graffitiBlue, mark: 'star', w: 2.4, h: 1.2 },
   { kind: 'tag', word: 'Isla', ink: P.graffitiPinkDeep, mark: 'arrow', w: 2.4, h: 1.2 },
   { kind: 'tag', word: 'ZAP', ink: P.graffitiInk, mark: 'arrow', w: 2.2, h: 1.1 },
+  // The roll: all three names as one long production, 6:1, for the graveyard wall — knee-high, so
+  // the only way a piece there gets bigger is longer. Its cell spans three columns of the third row.
+  { kind: 'roll', words: [0, 2, 1], w: 5.4, h: 0.9 },
 ];
+
+/** How many atlas columns the roll's cell spans. */
+const ROLL_SPAN = 3;
+/** A piece's cell: column, row, and how many columns it spans. */
+const cellOf = (k) => (PIECES[k].kind === 'roll'
+  ? { c: 0, r: 2, span: ROLL_SPAN }
+  : { c: k % COLS, r: Math.floor(k / COLS), span: 1 });
 
 /** A fixed wobble per letter, so the same piece is drawn the same way every load. */
 const wobble = (k, i) => hash01(k * 7.3 + i * 1.91, i * 3.7 + k) * 2 - 1;
@@ -229,16 +239,28 @@ function paintAtlas(g) {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, ATLAS_W, ATLAS_H);
   PIECES.forEach((piece, k) => {
-    const cx = (k % COLS) * CELL_W;
-    const cy = Math.floor(k / COLS) * CELL_H;
+    const cell = cellOf(k);
+    const cx = cell.c * CELL_W;
+    const cy = cell.r * CELL_H;
     g.save();
     g.beginPath();
-    g.rect(cx, cy, CELL_W, CELL_H);
+    g.rect(cx, cy, CELL_W * cell.span, CELL_H);
     g.clip();
     g.translate(cx, cy);
     g.save();
     if (piece.kind === 'throw') drawThrow(g, piece, k);
-    else drawTag(g, piece, k);
+    else if (piece.kind === 'roll') {
+      // Three throw-ups shoulder to shoulder, each in its own third and its own colours, nudged
+      // in so their outlines lock together the way a production's letters do.
+      g.restore();
+      piece.words.forEach((w, i) => {
+        g.save();
+        g.translate(i * CELL_W + (1 - i) * 18, 0);
+        drawThrow(g, PIECES[w], w);
+        g.restore();
+      });
+      g.save();
+    } else drawTag(g, piece, k);
     g.restore();
     if (piece.kind === 'tag') drawTagMarks(g, piece);
     g.restore();
@@ -305,10 +327,10 @@ const MIN_SCALE = 0.7;
  * grown, never shrunk past `MIN_SCALE`). Null if nothing fits.
  */
 function pieceFor(x, z, room) {
-  const order = PIECES.map((p, k) => k);
-  const first = Math.floor(hash01(x * 0.71 + salt, z * 1.33 - salt) * PIECES.length) % PIECES.length;
-  for (let n = 0; n < PIECES.length; n++) {
-    const k = order[(first + n) % PIECES.length];
+  const order = PIECES.map((p, k) => k).filter((k) => PIECES[k].kind !== 'roll');
+  const first = Math.floor(hash01(x * 0.71 + salt, z * 1.33 - salt) * order.length) % order.length;
+  for (let n = 0; n < order.length; n++) {
+    const k = order[(first + n) % order.length];
     const p = PIECES[k];
     const scale = Math.min(1, room.w / p.w, room.h / p.h);
     if (scale >= MIN_SCALE) return { k, w: p.w * scale, h: p.h * scale };
@@ -418,13 +440,19 @@ const smallFor = (x, z, h) => {
  */
 function graveCandidates(faces, clear, open) {
   const out = [];
+  const ROLL = PIECES.findIndex((p) => p.kind === 'roll');
   for (const f of faces) {
-    const h = f.h - 0.1;
-    const p = smallFor(f.x, f.z, h);
+    // The roll, as tall as the wall and its coping together, stood just proud of the coping's
+    // overhang so it can run over both — a stretch between two piers has room for nothing else
+    // bigger. A face too short for it takes one small throw-up.
+    const tall = f.h + f.cope - 0.04;
+    const roll = { k: ROLL, h: tall, w: tall * (PIECES[ROLL].w / PIECES[ROLL].h) };
+    const p = roll.w <= f.len ? roll : smallFor(f.x, f.z, f.h - 0.1);
     if (p.w > f.len) continue;
     const [tx, tz] = tangentOf(f.nx, f.nz);
     const site = {
-      x: f.x, y: f.y0 + f.h / 2, z: f.z, nx: f.nx, nz: f.nz, tx, tz, w: p.w, h: p.h, piece: p.k,
+      x: f.x, y: f.y0 + (p === roll ? tall / 2 + 0.02 : f.h / 2), z: f.z, nx: f.nx, nz: f.nz, tx, tz,
+      w: p.w, h: p.h, piece: p.k, proud: p === roll ? f.overhang + PROUD : PROUD,
       anchor: { x: f.x, z: f.z, rand: hash01(f.x, f.z) }, kind: 'grave',
     };
     if (pieceSeen(site, clear, open)) out.push(site);
@@ -465,8 +493,9 @@ function skateCandidate(park, clear, open) {
   const { U } = park;
   const back = park.toWorld(park.len / 2, 0);
   const across = park.wid - 0.6;
-  const p = pieceFor(back.x, back.z, { w: across - 0.8, h: LIP_H - 0.14 });
-  if (!p) return null;
+  // A throw-up, always: a tag on the park's biggest wall read as a scribble across a ramp.
+  const h = Math.min(LIP_H - 0.14, (across - 0.8) / 2);
+  const p = smallFor(back.x, back.z, h);
   const site = {
     x: back.x, y: SKATE_TOP_Y + LIP_H / 2 - 0.02, z: back.z, nx: U.x, nz: U.z,
     tx: tangentOf(U.x, U.z)[0], tz: tangentOf(U.x, U.z)[1], w: p.w, h: p.h, piece: p.k,
@@ -474,6 +503,41 @@ function skateCandidate(park, clear, open) {
     anchor: { x: park.x, z: park.z, rand: hash01(park.x, park.z) }, kind: 'skate',
   };
   return pieceSeen(site, clear, open) ? site : null;
+}
+
+/**
+ * The quarter pipes' camera-facing sides: one small throw-up on each, low down at the outer end,
+ * where the profile is tall enough to hold it. The extruded side is the transition's own curve over
+ * a deck, so a rectangle `h` tall fits from the outer end in to wherever the curve falls below `h`
+ * plus its foot. +V faces +Z on an X-axis park and −V faces +X on a Z-axis one (the park's frame is
+ * a rotation, city/skatepark.js), so it is one side or the other, never both.
+ */
+function skateSideCandidates(park, clear, open) {
+  if (!park) return [];
+  const out = [];
+  const FOOT = 0.06;
+  const h = 0.7;
+  // Where the transition reaches FOOT + h + a margin, measured from the floor's end of the arc.
+  const a = Math.acos(1 - (FOOT + h + 0.05) / TRANS_R);
+  const side = park.axis === 'x' ? 1 : -1;
+  const v = side * (park.wid / 2 - RAMP_SIDE);
+  const nx = park.V.x * side;
+  const nz = park.V.z * side;
+  const [tx, tz] = tangentOf(nx, nz);
+  for (const s of [-1, 1]) {
+    const inner = park.transU + TRANS_R * Math.sin(a);
+    const room = park.len / 2 - inner - 0.08;
+    const w = Math.min(h * 2, room);
+    if (w < h * 1.6) continue;
+    const at = park.toWorld(s * (park.len / 2 - 0.04 - w / 2), v);
+    const p = smallFor(at.x, at.z, w / 2);
+    const site = {
+      x: at.x, y: SKATE_TOP_Y + FOOT + p.h / 2, z: at.z, nx, nz, tx, tz, w: p.w, h: p.h, piece: p.k,
+      anchor: { x: park.x, z: park.z, rand: hash01(park.x, park.z) }, kind: 'skateside',
+    };
+    if (pieceSeen(site, clear, open)) out.push(site);
+  }
+  return out;
 }
 
 /**
@@ -493,8 +557,11 @@ export function planGraffiti({
     .sort((a, b) => a.r - b.r)
     .map((e) => e.c);
   // The skatepark first: a skatepark with no paint on it is the one wall here that looks wrong bare.
+  // Three there at most — the back and both ramp sides — and spacing does not apply between them:
+  // a skatepark is the one place a writer paints everything.
   const skate = skateCandidate(skatepark, clear, open);
   if (skate) chosen.push(skate);
+  chosen.push(...skateSideCandidates(skatepark, clear, open));
   // Then up to two on the river wall, then the buildings for the rest.
   const rivers = riverCandidates(edges, bridges, clear, open);
   for (const c of byHash(rivers)) {
@@ -519,14 +586,15 @@ export function planGraffiti({
   // No piece twice in one city: step a repeat along to the next unused one. Every cell is 2:1, so
   // the site keeps its size whichever piece it ends up wearing.
   const used = new Set();
-  // The small spots choose first, so they are the ones that get the throw-ups.
-  const isSmall = (c) => c.kind === 'grave' || c.kind === 'column';
+  // The throw-up spots (everything but the river and the party walls) choose first.
+  const isSmall = (c) => c.kind !== 'river' && c.kind !== 'wall';
   for (const c of [...chosen].sort((a, b) => isSmall(b) - isSmall(a))) {
-    // Within the kind first, so a small spot (the graveyard, a column) keeps a throw-up; a wall with
-    // room for either takes any unused piece once its own kind has run out.
+    // Within the kind first, so a throw-up spot (the skatepark, a column) keeps one while any are
+    // left; past that a tag, rather than the same piece twice.
     const free = (kind) => PIECES.map((p, k) => k).filter((k) => !used.has(k) && (!kind || PIECES[k].kind === kind));
-    const small = isSmall(c);
-    const pool = used.has(c.piece) ? [...free(PIECES[c.piece].kind), ...(small ? [] : free())] : [c.piece];
+    const pool = used.has(c.piece)
+      ? [...free(PIECES[c.piece].kind), ...free().filter((k) => PIECES[k].kind !== 'roll')]
+      : [c.piece];
     const k = pool.length ? pool[0] : c.piece;
     c.piece = k;
     used.add(k);
@@ -558,11 +626,12 @@ export function viaductOpen(plan, { under, top, half }) {
 /** One quad, wound to face out along the wall's normal, UV'd onto its atlas cell. */
 function pieceQuad(site) {
   const { x, y, z, nx, nz, tx, tz, w, h, piece } = site;
-  const ox = x + nx * PROUD;
-  const oz = z + nz * PROUD;
-  const u0 = (piece % COLS) / COLS;
-  const v1 = 1 - Math.floor(piece / COLS) / ROWS;
-  const u1 = u0 + 1 / COLS;
+  const ox = x + nx * (site.proud ?? PROUD);
+  const oz = z + nz * (site.proud ?? PROUD);
+  const cell = cellOf(piece);
+  const u0 = cell.c / COLS;
+  const v1 = 1 - cell.r / ROWS;
+  const u1 = u0 + cell.span / COLS;
   const v0 = v1 - 1 / ROWS;
   // Corners: left/right along the tangent, bottom/top in y.
   const L = [ox - tx * w / 2, oz - tz * w / 2];
