@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { gpuCompat, unported } from './game/gpucompat.js';
 import { GPU, fallBackToWebGL, gpuNote } from './util/gpu.js';
+import { createLoadGuard, backgroundDropsGpuWork } from './game/loadguard.js';
 import { installVarsToLets } from './util/wgsllets.js';
 import { installNodeMemo } from './util/nodememo.js';
 import { installShaderText } from './util/shadertext.js';
@@ -446,6 +447,16 @@ if (GPU && new URLSearchParams(window.location.search).get('shadertext') !== 'cl
 if (GPU && new URLSearchParams(window.location.search).get('fadeshader') !== 'classic') installFadeShader();
 if (GPU && new URLSearchParams(window.location.search).get('normalshader') !== 'classic') installNormalShader(renderer);
 perfMark('renderer');
+// A switch to another app mid-load: on a phone the OS throws away the GPU work the load exists to
+// do, and the city comes up missing whatever it was drawing at the time — so the warm-up holds
+// while hidden and the page reloads on return (game/loadguard.js). A lost WebGPU device reloads the
+// same way. `afterHidden` is filled in once the static shadow map exists, further down.
+let afterHidden = () => {};
+const loadGuard = createLoadGuard({ enabled: backgroundDropsGpuWork(), onReturn: () => afterHidden() });
+if (GPU) {
+  const lose = renderer.onDeviceLost.bind(renderer);
+  renderer.onDeviceLost = (info) => { lose(info); loadGuard.deviceLost(info); };
+}
 // NOT `window.innerWidth/innerHeight`: on an installed iOS app those stop short of the physical
 // bottom of the screen, and the strip the canvas doesn't cover shows as bare sky under the game.
 // See util/viewport.js for the measurement that is actually right.
@@ -616,6 +627,8 @@ const splitShadow = GPU && sun.castShadow
   })
   : null;
 if (splitShadow) shadowCull.skipStatic(splitShadow.isStatic);
+// A frame in flight as the app left could have been the static map's one draw; see game/loadguard.js.
+if (splitShadow) afterHidden = () => splitShadow.invalidate('back from hidden');
 
 // The bloom composite, over the city and under every read-out.
 renderPath.addOverlays(scene);
@@ -9904,8 +9917,11 @@ if (shot) {
     // Two frames, not one: a rAF callback runs *before* its frame paints, so a step announced and
     // then drawn on the next callback would block before the announcement was ever presented.
     const yieldFrame = () => new Promise((resolve) => {
+      // On a phone a hidden load draws nothing at all: the OS would drop it (game/loadguard.js).
+      if (loadGuard.hold()) { loadGuard.untilVisible().then(resolve); return; }
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-      // A background tab runs no frames; don't hold its load until it is looked at.
+      // A background tab on a desktop runs no frames but still draws; don't hold its load until it
+      // is looked at.
       setTimeout(resolve, 100);
     });
     awaitPrograms(renderer, { onProgress: compileProgress, yieldFrame })
@@ -9999,6 +10015,8 @@ function stageOpening() {
 function startRun() {
   perfMark('warmup:end');
   warmedUp = true;
+  // Past here a switch to another app is just a pause (game/loadguard.js).
+  loadGuard.loaded();
   pinWarmedNodes();
   // Everything standing has been built and drawn: the static shadow map's set closes here.
   splitShadow?.settle();
