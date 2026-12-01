@@ -1536,9 +1536,12 @@ below still made last-minute turns hard.
   0.35s, unpaid; under 6 u/s or on a wall it ends unpaid. `?drift=classic` puts the tap back.
 - **The U-turn: gas, a sharp turn, tap the brake, tap it again, gas.** A second brake press inside
   a drift, within 0.5s of letting go of the first (`UTURN_WINDOW`), swings the nose on round the way
-  the corner was going until it faces back the way the car came into the corner, on rails at a half
-  turn per `UTURN_TIME` (0.6s), the velocity following it: a hairpin at speed, about a lane over at
-  20 u/s. It comes out still drifting with the half turn counted, so the gas kicks it as any drift.
+  the corner was going until it faces back the way the car came into the corner, at a half turn per
+  `UTURN_TIME` (0.6s), the velocity following it: a hairpin at speed, about a lane over at 20 u/s.
+  The stick steers it (Tyler, 2026-11-30: "I want some steering in it!"): pushed on round the way it
+  spins it turns up to 1.5× as fast (`UTURN_STEER`) and lands nearer, pushed back against it as
+  slowly as 1/1.5 and lands further over — 2.5 to 5.7 units of radius at 20 u/s. It always stops
+  facing back; the stick only decides where. It comes out still drifting with the half turn counted, so the gas kicks it as any drift.
   The screech, four-wheel rubber and the bootleg's chirp-and-catch haptic (`uturn`) mark it. Tyler,
   2026-11-29: "Let's bring back the uturn now". A wall cuts it short.
 - **The drift kick** comes out at `DRIFT_CHAIN.exit` times the Loco top (1.4×, 33.9 u/s) for its

@@ -122,6 +122,12 @@ const CORNER_SPIN = 0.3;
 // so back on the gas it kicks as any drift does. The lane game's handbrake turn is ~0.7s.
 const UTURN_WINDOW = 0.5;
 const UTURN_TIME = 0.6;
+// Steering through it (Tyler, 2026-11-30: "I want some steering in it!"): the stick pushed on round
+// the way the spin is going tightens it, up to `UTURN_STEER` times as fast, and pushed back against
+// it widens it to as little as 1 / that — the hairpin's radius is v / rate, so at 20 u/s that is
+// 2.5 to 5.7 units, landing anywhere from the near lane to the kerb beyond the far one. It still
+// ends facing back the way the car came in; the stick decides where.
+const UTURN_STEER = 1.5;
 const CORNER_QUIET = 0.3;
 // The stick is asking for a turn: the heading it wants is this far off the nose, radians, or the
 // nose is already swinging this fast, rad/s.
@@ -561,6 +567,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   // brake was last let go (-1 while it has not been).
   let uturnLeft = 0;
   let uturnDir = 1;
+  // ...and the half turn's angle still to go, radians, which is what ends it now the rate can vary.
+  let uturnRest = 0;
   let driftLetGo = -1;
   // This corner's swing so far, signed (radians), and how long the nose has been still.
   let cornerSwept = 0;
@@ -818,12 +826,11 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
         && clock - driftLetGo <= UTURN_WINDOW && tune.uturn) {
         // The second tap: the half turn, the way the corner was going.
         uturnDir = Math.sign(cornerSwept || spin) || 1;
-        const rest = Math.max(0.15 * Math.PI, Math.PI - Math.abs(cornerSwept));
-        uturnLeft = (rest / Math.PI) * UTURN_TIME;
+        uturnRest = Math.max(0.15 * Math.PI, Math.PI - Math.abs(cornerSwept));
+        uturnLeft = (uturnRest / Math.PI) * UTURN_TIME;
         taxi.freeUturns = (taxi.freeUturns ?? 0) + 1;
       } else if (drifting && uturnLeft > 0) {
-        uturnLeft -= dt;
-        if (uturnLeft <= 0) {
+        if (uturnRest <= 1e-6) {
           // Out of it still drifting, the half turn counted and the brake's second press spent.
           uturnLeft = 0;
           swept = Math.max(swept, Math.PI);
@@ -901,8 +908,16 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     debug.turnMode = turnMode;
     debug.assistRad = assistRad;
     spin += (wantSpin - spin) * Math.min(1, dt / tune.yawLag);
-    // The U-turn's half turn is on rails: π over `UTURN_TIME`, whatever the stick says.
-    if (uturnLeft > 0) spin = (uturnDir * Math.PI) / UTURN_TIME;
+    // The U-turn's half turn: π over `UTURN_TIME`, tightened or widened by the stick
+    // (`UTURN_STEER`), and stopped exactly on the heading it was going for.
+    if (uturnLeft > 0) {
+      let steer = 0;
+      if (target != null) steer = Math.max(-1, Math.min(1, (wrap(target - yaw) * uturnDir) / (Math.PI / 2)));
+      const rate = (Math.PI / UTURN_TIME) * UTURN_STEER ** steer;
+      spin = uturnDir * Math.min(rate, uturnRest / dt);
+      uturnRest -= Math.abs(spin) * dt;
+      uturnLeft = uturnRest / Math.PI * UTURN_TIME || 1e-6;
+    }
     const turned = spin * dt;
     yaw = wrap(yaw + turned);
     if (drifting) swept += Math.abs(turned);

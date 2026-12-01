@@ -690,8 +690,17 @@ taxi.stickNudge = 0;
       // `hold`: the handbrake drift (the default) — the brake held through the turn and let go,
       // instead of the tap (`?drift=classic`).
       let uturnYaw = null;
+      let uturnZ = null;
+      // Through the U-turn's half turn: the stick held off the nose by this much (radians, + to
+      // the left), turning with the car, or null to let it go.
+      let uturnSteer = null;
+      const pushAt = (h) => {
+        const sv = toScreen(Math.cos(h), -Math.sin(h));
+        return { dx: sv.x * 3, dy: sv.y * 3, len: Math.hypot(sv.x, sv.y) * 3 };
+      };
       const corner = (tap, deg = 70, hold = false) => {
-        const dr = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => stickPush, net,
+        const dr = createFreeDrive({ taxi, toScreen, live: () => true, net,
+          stick: () => (uturnSteer != null && dr.debug.uturn > 0 ? pushAt(taxi.yaw + uturnSteer) : stickPush),
           locoSpeed: () => boostCruise(), locoHeld: () => gasDown && !taxi.braking });
         dr.tune.driftHold = hold ? 1 : 0;
         dr.update(STEP);
@@ -728,6 +737,7 @@ taxi.stickNudge = 0;
           // before the run on west meets the map's edge.
           while (dr.debug.uturn > 0) dr.update(STEP);
           uturnYaw = taxi.yaw;
+          uturnZ = taxi.z;
         }
         let maxSlip = 0;
         let drifted = false;
@@ -795,6 +805,21 @@ taxi.stickNudge = 0;
       check('U-turn: tap, tap again, gas turns the car round and kicks', facing < 0.6 && uturn.paid === 1
         && uturn.topV > top * 1.3,
         `facing ${(facing * 180 / Math.PI).toFixed(0)}° off due back, ${uturn.paid} paid, top ${uturn.topV.toFixed(1)} u/s`);
+      // Steering through it: the stick on round the way it spins (right, here) tightens it and
+      // lands the car nearer; pushed back against it, wider and further over. Facing back either way.
+      const landing = (offset) => {
+        uturnSteer = offset;
+        corner(true, 70, 'uturn');
+        uturnSteer = null;
+        const off = Math.abs(Math.abs(Math.atan2(Math.sin(uturnYaw), Math.cos(uturnYaw))) - Math.PI);
+        return { z: uturnZ, off };
+      };
+      const loose = landing(null);
+      const tight = landing(-Math.PI / 2);
+      const wide = landing(Math.PI / 2);
+      check('...and the stick steers it: on round tightens, back against widens, both still facing back',
+        tight.z < loose.z - 0.5 && wide.z > loose.z + 0.5 && tight.off < 0.6 && wide.off < 0.6,
+        `landed ${tight.z.toFixed(1)} / ${loose.z.toFixed(1)} / ${wide.z.toFixed(1)} (tight / let go / wide), facing ${(tight.off * 180 / Math.PI).toFixed(0)}° and ${(wide.off * 180 / Math.PI).toFixed(0)}° off`);
       const tapped = corner(true, 70, 'tap');
       gasDown = false;
       const tapCoast = corner(true, 70, 'tap');
