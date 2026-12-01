@@ -32,6 +32,7 @@ import {
   BENCH_LEN, STATUE_PLAZA, treeParts, MEDIAN_TREE_H, MEDIAN_TREE_TRUNK, setAutumn, autumnBase,
 } from '../src/city/props.js';
 import { createLeaves } from '../src/game/leaves.js';
+import { createLoadGuard } from '../src/game/loadguard.js';
 import { createSquall } from '../src/game/squall.js';
 import { pedalZones, pedalAfterMove, PEDAL_SLOP } from '../src/game/pedalzones.js';
 import { planPond, pondDist, pondNear, pondParts, pondRadiusAt, POND_WATER_Y, POND_SET } from '../src/city/pond.js';
@@ -24761,6 +24762,68 @@ for (const viewName of ['side', 'quarter']) {
       site.door && (site.door.side === 0 || site.door.side === 1) && Math.abs(site.door.base - KERB_H) < 1e-9);
     check('donut: the shop wears an OPEN sign and the sign has its letters',
       Boolean(shop.glow) && shop.letterTris > 0);
+  }
+}
+
+// --- The load guard: a switch to another app mid-load reloads on return (game/loadguard.js) ---
+{
+  const fakeDoc = () => {
+    let fn = null;
+    return { hidden: false, addEventListener: (_, f) => { fn = f; }, flip(h) { this.hidden = h; fn(); } };
+  };
+  // Hidden mid-load, back: one reload, and the warm-up held while hidden rather than drawing.
+  {
+    const doc = fakeDoc();
+    let reloads = 0;
+    let returns = 0;
+    const g = createLoadGuard({ doc, reload: () => { reloads++; }, onReturn: () => { returns++; } });
+    doc.flip(true);
+    const held = g.hold();
+    let resumed = false;
+    g.untilVisible().then(() => { resumed = true; });
+    doc.flip(false);
+    await Promise.resolve();
+    check('loadguard: a hide mid-load holds the warm-up and reloads on return, once',
+      held && reloads === 1 && returns === 1 && !resumed && g.tainted(), `reloads ${reloads}`);
+    g.loaded();
+    check('loadguard: finishing a load that is already reloading does not reload twice', reloads === 1);
+  }
+  // Hidden after the load: a pause, not a reload; the static map is still redrawn on return.
+  {
+    const doc = fakeDoc();
+    let reloads = 0;
+    let returns = 0;
+    const g = createLoadGuard({ doc, reload: () => { reloads++; }, onReturn: () => { returns++; } });
+    g.loaded();
+    doc.flip(true);
+    doc.flip(false);
+    check('loadguard: a hide after the load is just a pause', reloads === 0 && returns === 1 && !g.hold());
+  }
+  // Off (a desktop): a hide mid-load neither holds nor reloads.
+  {
+    const doc = fakeDoc();
+    let reloads = 0;
+    const g = createLoadGuard({ enabled: false, doc, reload: () => { reloads++; } });
+    doc.flip(true);
+    const held = g.hold();
+    doc.flip(false);
+    check('loadguard: off on a desktop, a hidden load keeps going', !held && reloads === 0);
+  }
+  // A lost device reloads when it can be seen; one lost behind another app waits for the return;
+  // a device the page destroyed itself is not a loss.
+  {
+    const doc = fakeDoc();
+    let reloads = 0;
+    const g = createLoadGuard({ enabled: false, doc, reload: () => { reloads++; } });
+    g.loaded();
+    g.deviceLost({ reason: 'destroyed' });
+    const afterDestroyed = reloads;
+    doc.flip(true);
+    g.deviceLost({ reason: 'unknown' });
+    const whileHidden = reloads;
+    doc.flip(false);
+    check('loadguard: a lost device reloads on return, a destroyed one never',
+      afterDestroyed === 0 && whileHidden === 0 && reloads === 1, `reloads ${reloads}`);
   }
 }
 

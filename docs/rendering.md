@@ -2650,6 +2650,27 @@ Already in safe mode and still losing it? It stops, and leaves the mirrored `Con
 screen saying so. A reload loop is worse than a black screen, because it also takes away the panel
 that would have explained it.
 
+### Switching apps mid-load — `game/loadguard.js`
+
+iOS does not let a backgrounded app put work on the GPU: a Metal command buffer committed after
+the app leaves the foreground is aborted, and to the page the submit looks fine. The load is the
+one stretch of this game that does its GPU work *once* — the warm-up draws everything so three
+uploads every buffer and texture and builds every pipeline then, and the static shadow map is drawn
+once and kept — so whatever the OS threw away stayed thrown away. Switching apps during the shader
+build brought the title screen up over a city with flat buildings and black wedges across the ground
+(Tyler, 2026-11-30), and the warm-up's background timer (`yieldFrame` falls back to `setTimeout`
+because a hidden tab runs no frames) put most of the load inside that window.
+
+On a phone (the iOS app, iOS Safari, Android) a hide before the load has finished **taints** it:
+the warm-up stops drawing, and coming back reloads. There is no telling from the page which uploads
+were dropped, and a reload at that point is a warm boot with no run to lose. A desktop browser
+finishes a hidden tab's GPU work, so there the guard is off and a hidden load carries on.
+
+Two things ride along. A **lost WebGPU device** reloads too, once the page is visible, because three
+cannot bring one back and every render after it is a no-op (`destroyed` is the page's own teardown
+and is ignored). And every return from hidden, load or not, **redraws the static shadow map**, in
+case the frame in flight as the app left was its one draw.
+
 ### Heat — `game/governor.js`, and the paused still
 
 The first iPhone `?bench` (2026-10-10, [testing.md](testing.md#what-a-frame-costs-on-a-phone--bench))
