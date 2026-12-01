@@ -4173,6 +4173,21 @@ box). `flyEnergyToBoost` drops its sparks, so a drop-off, a package, a burger, a
 landing and the stuntman barricade pay what they pay and no fuel. [The gas station](#the-gas-station)
 has nothing to sell — the pump refuses a full tank (`canFuel`) — so it stands as scenery.
 
+**And the gas is the only thing that moves the cab.** The routed taxi still plans and steers its own
+route, but off the pill it rolls to a stop instead of cruising (Tyler, 2026-12-01: "Need to remove the
+auto drive as well. Cab only moves when gas is pressed"). main.js sets `taxi.coasting` whenever the
+burn is off (`coastOn`), and sim/traffic.js caps the taxi's speed at last frame's less `COAST_DECEL`
+(8 u/s², ~30 units and 2.8s from Loco's top) — a `min` over what the branch decided, so a red or a
+leader still brakes it harder and it can never pull away. The drift's slide and every hop fly on
+regardless, as they always have. A taxi rolled to a stop mid-box holds the cross traffic the way the
+brake does. Not while something else is driving it (a cut scene, a lot's window or pump, the depot's
+wait for a gap), not under the stick, and not in a still, the bot, the bench or the soak. So every
+metre is driven at Loco speed under Loco's rules: it runs reds, and held behind a car past the
+overtake's grace it rams. Letting go is how you wait. The tutorial's "Hold to floor it" beat comes in
+on the tap on the first rider rather than after the first drop-off (`boostEarly`), since nobody can
+make a drop-off without it. `?autodrive=classic` keeps the bottomless tank and lets the taxi cruise
+itself again.
+
 What the decision becomes is *when* and *for how long* to hold, with the cost carried by the road
 rather than a meter: Loco is what runs reds, rams cars and charges every hit. The risk Tyler was
 warned about going in is that Loco stops being a resource at all and the patrol chase, tuned against

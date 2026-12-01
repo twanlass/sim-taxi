@@ -352,6 +352,18 @@ const fuelLimited = new URLSearchParams(window.location.search).get('fuel') === 
 // `?fuel=limited`.
 const bottomlessTank = !fuelLimited
   && new URLSearchParams(window.location.search).get('locogas') !== 'classic';
+// ...and the gas is the only thing that moves the cab (Tyler, 2026-12-01: "Need to remove the auto
+// drive as well. Cab only moves when gas is pressed"). The routed taxi still plans and steers its
+// own route, but off the pill it rolls to a stop (`coasting`, COAST_DECEL in sim/traffic.js) instead
+// of cruising — so every metre it covers is at Loco speed, with Loco's rules. Not under the stick,
+// which has its own pedals, nor wherever nobody is holding the phone (a still, the bot, the bench,
+// the soak), which drive by routing. `?autodrive=classic` keeps the bottomless tank and lets the taxi
+// cruise itself again; `?locogas=classic` puts back the tank as well.
+const coastOn = (() => {
+  const params = new URLSearchParams(window.location.search);
+  if (!bottomlessTank || steerOn || shot || params.get('autodrive') === 'classic') return false;
+  return !['bot', 'bench', 'soak'].some((k) => params.has(k));
+})();
 /** The energy bits flying fuel into the gauge — or nothing, when there is no tank to fill. */
 function flyEnergyToBoost(opts) {
   if (!bottomlessTank) flyEnergyBits(opts);
@@ -4864,6 +4876,9 @@ tutorial = shot || !wantsTutorial ? null : createTutorial({
   // The third beat waits on this rather than on the dispatch: the Loco Mode hint lands a couple of
   // seconds after the first rider is actually dropped off, once the loop has closed one full turn.
   hasDelivered: () => fares.state.delivered > 0,
+  // With the gas the only thing that moves the cab (`coastOn`), the beat cannot wait for a drop-off
+  // nobody can make without it: it comes in as soon as the rider is tapped.
+  boostEarly: coastOn,
   // A player who has already *held* Loco Mode does not need the third beat pointing at it — and one
   // who has only tapped it very much does, which is the whole difference between these two.
   boostHeld: () => locoHeld,
@@ -8397,6 +8412,11 @@ function tick() {
     // collisions would otherwise charge a car a cut scene is driving over a kerb. `taxi.boost` is
     // what sim/collisions.js charges hits off; the unarmed shove is closed on `staged` there.
     traffic.taxi.boost = boost.isEngaged() && !traffic.taxi.staged;
+    // Off the gas (`coastOn`): the burn, not `taxi.boost`, whose one-second tail is for the rules —
+    // letting go starts the roll on that frame. Never while something else is driving the taxi: a
+    // cut scene, a lot's window or pump, the depot's wait for a gap.
+    traffic.taxi.coasting = coastOn && !boost.isActive() && !traffic.taxi.staged
+      && !lotRunHolds() && !opening?.visiting() && !depotRun?.holdsTaxi();
     traffic.taxi.boostEasing = boost.isCoolingDown();
     // Written every frame rather than on the press, so the flag cannot be left stuck on by a
     // pointer that never came back up — a run ending under the player's thumb takes the button off
