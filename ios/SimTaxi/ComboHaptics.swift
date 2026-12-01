@@ -90,18 +90,24 @@ final class ComboHaptics {
             }
         }
 
-        // The drift: a brake tap in Loco Mode kicks the tail out. The tyres let go with a crisp
-        // bite, then a low, grainy scrub that dies away as the slide settles — a rumble rather than
-        // a knock, which is the whole difference from pressing the brake on its own (`brake` is a
-        // single `.rigid`). The micro-ticks on top are the grain: tyre chatter, not a pulse train.
+        // The drift: a tyre skipping across the road (Tyler, 2026-11-29: "some quick pulses like a
+        // tire skidding across a surface"). A train of crisp, quick transients about 37ms apart —
+        // a little uneven, because a skid chatters rather than ticks like a clock — opening on one
+        // harder bite as the tyres let go and easing off towards the end. No rumble under it: the
+        // scrub this replaced was a continuous hum, which read as a slide but not as rubber.
+        // 0.48s long, which is `FREE_DRIFT_BUZZ` in main.js: free driving fires it again on that
+        // period for as long as the slide lasts, so it ends at ~0.55 intensity rather than 0 and
+        // the seam between two plays is one more pulse rather than a gap.
         // (Built in steps with explicit types: one long `+` of literals and maps is the kind of
         // expression Swift's type checker gives up on.)
-        var drift: [CHHapticEvent] = [tick(0, 0.85, 0.65), hum(0.02, 0.42, 0.7, 0.18)]
-        for k in 1...5 {
+        let skid: [Double] = [0, 0.036, 0.075, 0.11, 0.148, 0.186, 0.222, 0.261, 0.299, 0.335, 0.374, 0.41, 0.447]
+        var drift: [CHHapticEvent] = []
+        for (k, t) in skid.enumerated() {
             let n = Double(k)
-            drift.append(tick(0.06 * n, 0.38 - 0.05 * n, 0.35))
+            let bite = k == 0 ? 1.0 : (k % 2 == 0 ? 0.78 : 0.6) - 0.018 * n
+            drift.append(tick(t, bite, k == 0 ? 0.6 : 0.82))
         }
-        add("drift", drift, [fade(.hapticIntensityControl, [(0, 1), (0.12, 0.8), (0.44, 0)])])
+        add("drift", drift)
 
         // The exit kick: 1.4x for 0.6s, plus the fuel pouring back in. A heavy, dull thump — the
         // rear tyres finding grip — then a surge that *rises in pitch* as it fades, which is how

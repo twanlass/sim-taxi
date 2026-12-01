@@ -111,6 +111,22 @@ final class HapticsBridge: NSObject, WKScriptMessageHandler {
             // glass and one reporting news, and they cannot arrive in the same beat.
             soft.impactOccurred()
             soft.prepare()
+        case "bump":
+            // The taxi hitting something hard — a car, or (free driving) a wall or a building.
+            // `.heavy` at full: this is the one event in the file that is an actual impact, so it
+            // gets the impact transient, and it has to be felt through a thumb busy steering.
+            heavy.impactOccurred()
+            heavy.prepare()
+        case "scrape":
+            // A glancing touch on a wall. The same knock as `bump`, well under it: news that the
+            // car touched something, not that it crashed.
+            heavy.impactOccurred(intensity: 0.45)
+            heavy.prepare()
+        case "dry":
+            // The Loco tank running out under a held pill: the car drops to gas speed. `.soft` and
+            // under full — a deflation, not a hit — so it cannot be mistaken for `bump`.
+            soft.impactOccurred(intensity: 0.8)
+            soft.prepare()
         case "parcel-out":
             // Delivered. `.success` is a three-part pattern rather than a single knock, which is
             // what makes it read as a *completion*; every other case here is one event in the world.

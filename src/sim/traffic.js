@@ -1258,6 +1258,39 @@ const seesLeader = (car) => car.passOffset < Math.max(ENVELOPE, laneOffsetFor(ca
 // taxi from the oncoming lane, and the taxi must not brake for it.
 // And its overtake mid-race (`racePass`), which is the cop's pass pointed at whatever is in front.
 const outOfLane = (car) => (car.police || car.dragStart || car.racePass) && car.passing && !seesLeader(car);
+// The free-driven taxi (game/freedrive.js) in a lane, for the cars behind it to follow. Tyler,
+// 2026-11-29, on Joystick mode: "start with traffic knowing that we exist" — before this, `taxi.free`
+// took it out of the lane bookkeeping altogether, so a car came up behind a taxi stopped in its lane
+// and drove into its back bumper. Now it is listed like any car, but only while it is plainly *in*
+// the lane: its centre within FREE_LANE_LAT of the lane's line, inside the lane's length rather than
+// out in a junction box, and pointing within FREE_LANE_COS of the lane's way. Sideways across a
+// street, up on the pavement or in a box it is in no lane, and traffic does not see it — the same as
+// before, and the player's risk. It is never in the yield lists (`approaching`): traffic follows the
+// car in front of it and that is all; it does not give way to a taxi that obeys no stop.
+// `?freetraffic=classic` leaves it out of everything.
+let freeTraffic = true;
+/** `?freetraffic=classic`: the free-driven taxi stays invisible to the cars behind it. */
+export function setFreeTraffic(name) {
+  freeTraffic = name !== 'classic';
+}
+// Half a lane plus a bit: a lane is 4 wide kerb to centreline on a side street, so 2.2 off its line
+// still has most of the car in it.
+const FREE_LANE_LAT = 2.2;
+// ...and within 40° of the lane's way.
+const FREE_LANE_COS = Math.cos((40 * Math.PI) / 180);
+function freeInLane(car) {
+  if (!freeTraffic || !car.lane?.path || car.v < -0.5) return false;
+  if (car.s <= 0 || car.s >= car.lane.length) return false;
+  const p = car.lane.path.at(car.s);
+  const t = car.lane.path.tangentAt(car.s);
+  const tl = Math.hypot(t.x, t.z) || 1;
+  const dx = car.x - p.x;
+  const dz = car.z - p.z;
+  // The projection clamps at the lane's ends, so a car past one is a long way "along" from it.
+  if (Math.abs(dx * t.x + dz * t.z) / tl > 1) return false;
+  if (Math.abs(dx * t.z - dz * t.x) / tl > FREE_LANE_LAT) return false;
+  return (Math.cos(car.yaw) * t.x - Math.sin(car.yaw) * t.z) / tl >= FREE_LANE_COS;
+}
 // ...and the same goes for the cop's own following. `seesLeader` alone keeps a cop blind to the
 // car in its lane for as long as its offset is out past ENVELOPE, which is right while committed and
 // wrong on the way back in: a pass abandoned 6 units behind the taxi swung back across a junction at
@@ -5900,13 +5933,16 @@ export function createTraffic(
       // ambient car rear-ending the taxi ended the run through no fault of the player.
       //
       // A *staged* car is skipped on the crashed car's terms: it is off the network, so a queue
-      // must not form behind the lane position it happens to still be holding.
-      if (car.crashed || car.staged || car.free) continue;
+      // must not form behind the lane position it happens to still be holding. A free-driven taxi
+      // is listed while it is in a lane (`freeInLane`), for the cars behind it, and nothing else.
+      if (car.crashed || car.staged || (car.free && !freeInLane(car))) continue;
 
       let lane = car.lane;
       let laneS = car.s;
 
-      if (car.state === 'drive') {
+      if (car.free) {
+        // Its lane and arc length are written each frame by game/freedrive.js (`project`).
+      } else if (car.state === 'drive') {
         // Keyed by the lane, which already says both which junction is being approached and from
         // where — the two halves of the old `${i},${j},${d}` key.
         if (!approaching.has(car.lane.id)) approaching.set(car.lane.id, []);
