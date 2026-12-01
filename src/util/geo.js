@@ -952,6 +952,8 @@ export const CLOUD_UNIFORMS = {
   // The lights against the shade (from, over), whether the drizzle thins the drops rather than
   // fading them, and the cell's strength as it comes up and dies away.
   uCellLight: { value: new THREE.Vector4(0, 1, 0, 1) },
+  // A lightning strike's light under the cell, 0..1 (game/lightning.js): lifts what the shade took.
+  uCellFlash: { value: 0 },
 };
 
 /**
@@ -1012,8 +1014,10 @@ const CLOUD_LIGHT = /* glsl */ `
 		// a dark patch of weather moving over a sunny city. Reaches well past the rain itself — the
 		// cloud is wider than what falls out of it, and it is what arrives first.
 		float cCell = cellShade(cWorld.xz, uCell, uCellEdge, uCellTime, uCellShape, uCellLight.w);
-		reflectedLight.directDiffuse *= 1.0 - 0.88 * cCell;
-		reflectedLight.indirectDiffuse *= 1.0 - 0.3 * cCell;
+		// A lightning strike (uCellFlash, game/lightning.js) lights the same patch, past the sunny
+		// streets beside it at the peak, so the city under the storm blinks white.
+		reflectedLight.directDiffuse *= 1.0 - 0.88 * cCell + 1.3 * uCellFlash * cCell;
+		reflectedLight.indirectDiffuse *= 1.0 - 0.3 * cCell + 1.6 * uCellFlash * cCell;
 	}
 `;
 
@@ -2379,6 +2383,7 @@ uniform float uCellEdge;
 uniform float uCellTime;
 uniform vec4 uCellShape;
 uniform vec4 uCellLight;
+uniform float uCellFlash;
 ${CLOUD_GLSL}` : ''}`);
 
     if (useAO) {

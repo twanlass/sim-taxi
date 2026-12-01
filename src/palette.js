@@ -1581,6 +1581,8 @@ export const PALETTE = {
   rainSkyTop: '#5B6878',
   rainSkyBottom: '#9AA5AF',
   rainSun: '#C9CCD2',
+  // A lightning bolt in the squall (game/lightning.js): drawn additive, so a pale violet-white.
+  lightningBolt: '#E4E2FF',
   rainHemiSky: '#9FB0C4',
   rainHemiGround: '#3A3F46',
   // A snowstorm (game/snow.js). A brighter lid than the rain's: snow light is flat and pale, and
