@@ -28,6 +28,12 @@
   const heistLog = [];
   let kickBefore = null;
   let worksDelivered = null;
+  let joy = null;
+  let joyCop = -1e9;
+  const joyMiss = [];
+  let joyWhy = '';
+  // The inland box, in world units: inside the outermost ring of streets on both axes.
+  const JOY_X = 42; const JOY_Z = 46;
   let block = { seen: null, taps: null, spins: null };
   let tbone = { cop: null, at: null, j: null, closing: null };
 
@@ -104,6 +110,26 @@
       const spins = t.bootleg?.state.spins ?? 0;
       if (block.spins == null) block.spins = spins;
       return block.taps != null && spins > block.spins;
+    },
+    // Joystick mode: down a straight, a drift round the corner, through a rider's junction. The
+    // moment is the pickup, and only one with the drift in the five seconds before it counts.
+    joy() {
+      const t = T();
+      const on = Boolean(t.fares.carrying());
+      // ...and nothing else in the shot: no cop within 40 units for the five and a half seconds before it
+      // (the patrol chases a boosting taxi), no bank job on (a burning building is fine: it is rarely in frame), and the pickup inland, clear of the edge fog that a
+      // landscape frame shows a lot more of, for the whole stretch.
+      const taxi = t.traffic.taxi;
+      const why = t.patrol?.busy?.() ? 'p' : t.robbery?.state.active ? 'r'
+        : (t.policeHeli && t.policeHeli.state.mode !== 'away') ? 'h'
+        : t.traffic.cars.some((c) => c.police && Math.hypot(c.x - taxi.x, c.z - taxi.z) < 40) ? 'c'
+        : (Math.abs(taxi.x) > JOY_X + 4 || Math.abs(taxi.z) > JOY_Z + 4) ? 'e' : null;
+      if (why) { joyCop = frames; joyWhy = why; }
+      const picked = rose('j-ride', on);
+      const turned = joy?.lastTurn != null && frames - joy.lastTurn < 300;
+      const quiet = frames - joyCop > 330;
+      if (picked) joyMiss.push(`${frames}:${turned ? 'T' : '-'}${quiet ? 'Q' : joyWhy}${frames - joyCop}`);
+      return picked && turned && quiet;
     },
     mega() {
       const taxi = T().traffic.taxi;
@@ -256,6 +282,144 @@
     if (k === 6 || k === 18) window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyB', key: 'b', bubbles: true }));
   }
 
+  // --- Joystick driving: the stick by pointer events on #stick, gas on Space, brake on B ------------
+  const STEP = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  function joyNodes(t) {
+    if (joy.nodes) return joy.nodes;
+    const nodes = new Map();
+    for (let i = 0; i < 14; i++) for (let j = 0; j < 14; j++) {
+      const at = t.junctionXZ(i, j);
+      if (at) nodes.set(`${i},${j}`, { i, j, ...at });
+    }
+    return (joy.nodes = nodes);
+  }
+  const dirOfYaw = (yaw) => {
+    const fx = Math.cos(yaw); const fz = -Math.sin(yaw);
+    return Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 0 : 2) : (fz > 0 ? 1 : 3);
+  };
+  /**
+   * A route to a waiting rider, by the game's own router (so no river without a bridge, no closed
+   * road), from the next junction ahead on the heading the taxi already has. Riders reached with a
+   * single turn win: a straight, one corner, the pickup. Failing any rider, a lap toward the middle
+   * of the map, so the taxi never sits against the edge.
+   */
+  function planJoy(t) {
+    const taxi = t.traffic.taxi;
+    const nodes = joyNodes(t);
+    const d = dirOfYaw(taxi.yaw);
+    const [sx, sz] = STEP[d];
+    let start = null; let best = Infinity;
+    for (const n of nodes.values()) {
+      const along = (n.x - taxi.x) * sx + (n.z - taxi.z) * sz;
+      const across = Math.abs((n.x - taxi.x) * sz - (n.z - taxi.z) * sx);
+      if (along > 6 && across < 6 && along < best) { best = along; start = n; }
+    }
+    if (!start) return null;
+    const from = { i: start.i, j: start.j, d };
+    const turnsOf = (r) => r.reduce((n, dir, k) => n + (dir !== (k ? r[k - 1] : d) ? 1 : 0), 0);
+    let pick = null;
+    for (const f of t.fares.state.fares) {
+      if (f.stage !== 'waiting' || f.bank) continue;
+      const r = t.findRoute(from, f.target);
+      if (!r || !r.length) continue;
+      const turns = turnsOf(r);
+      const score = r.length + (turns === 1 ? 0 : 10 + turns);
+      if (!pick || score < pick.score) pick = { f, r, score };
+    }
+    if (!pick) {
+      let mid = null;
+      for (const n of nodes.values()) if (!mid || Math.hypot(n.x, n.z) < Math.hypot(mid.x, mid.z)) mid = n;
+      const r = mid && t.findRoute(from, mid);
+      if (!r || !r.length) return null;
+      pick = { f: null, r };
+    }
+    const pts = [start]; const turn = [false];
+    let cur = start; let prevDir = d;
+    for (const dir of pick.r) {
+      const [tx, tz] = STEP[dir];
+      let next = null;
+      for (let k = 1; k <= 3 && !next; k++) next = nodes.get(`${cur.i + tx * k},${cur.j + tz * k}`);
+      if (!next) break;
+      // pts[k] is reached along segment k; the segment *leaving* it turns if dir changes there.
+      turn[turn.length - 1] = dir !== prevDir;
+      pts.push(next); turn.push(false);
+      cur = next; prevDir = dir;
+    }
+    return { fare: pick.f, pts, turn, seg: 0, from: { x: taxi.x, z: taxi.z } };
+  }
+  function stickPush(dx, dy) {
+    const el = document.getElementById('stick');
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2; const cy = r.top + r.height / 2;
+    const ev = (type, x, y) => el.dispatchEvent(new PointerEvent(type, { pointerId: 7, isPrimary: true, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    if (!joy.pressed) { ev('pointerdown', cx, cy); joy.pressed = true; }
+    const len = Math.hypot(dx, dy) || 1;
+    const reach = r.width * 0.42;
+    ev('pointermove', cx + (dx / len) * reach, cy + (dy / len) * reach);
+  }
+  function driveJoy() {
+    const t = T();
+    const taxi = t.traffic.taxi;
+    joy ??= { plan: null, gas: false, pressed: false, brakeUntil: -1, lastTurn: null, plans: 0 };
+    if (frames < 90 || taxi.crashed) return;
+    if (!joy.gas) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true })); joy.gas = true; }
+    if (joy.brakeUntil >= 0 && frames >= joy.brakeUntil) {
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyB', key: 'b', bubbles: true }));
+      joy.brakeUntil = -1;
+    }
+    // Stuck against something it hit: a rammed taxi stalls until the gas is pressed again
+    // (main.js, the stall), so back off it on the brake (free drive reverses a stopped car on a
+    // held brake), then a fresh press of the gas and a fresh plan.
+    const key = (type, code, k) => window.dispatchEvent(new KeyboardEvent(type, { code, key: k, bubbles: true }));
+    if (joy.backUntil > frames) return;
+    if (joy.backUntil === frames) {
+      key('keyup', 'KeyB', 'b');
+      key('keydown', 'Space', ' ');
+      joy.plan = null; joy.stuck = 0;
+    }
+    joy.stuck = Math.abs(taxi.v) < 0.5 ? (joy.stuck ?? 0) + 1 : 0;
+    if (joy.stuck > 40) {
+      key('keyup', 'Space', ' ');
+      key('keydown', 'KeyB', 'b');
+      joy.backUntil = frames + 50; joy.brakeUntil = -1; joy.stuck = 0; joy.unsticks = (joy.unsticks ?? 0) + 1;
+      return;
+    }
+    if (joy.plan && ((joy.plan.fare && joy.plan.fare.stage !== 'waiting') || joy.plan.seg >= joy.plan.pts.length)) joy.plan = null;
+    if (!joy.plan) { joy.plan = planJoy(t); if (joy.plan) joy.plans += 1; }
+    const p = joy.plan;
+    let aim;
+    if (p) {
+      const a = p.seg === 0 ? p.from : p.pts[p.seg - 1];
+      const b = p.pts[p.seg];
+      const ux = Math.sign(Math.round(b.x - a.x)); const uz = Math.sign(Math.round(b.z - a.z));
+      // The right-hand lane: rightOf(d) is a quarter turn on in the 0..3 order (+X, +Z, -X, -Z).
+      const rx = -uz; const rz = ux;
+      const lane = 2;
+      // Pure pursuit down the segment's lane line, eight units on from the taxi's projection.
+      const along = (taxi.x - a.x) * ux + (taxi.z - a.z) * uz;
+      aim = { x: a.x + ux * (along + 8) + rx * lane, z: a.z + uz * (along + 8) + rz * lane };
+      const toB = (b.x - taxi.x) * ux + (b.z - taxi.z) * uz;
+      const isTurn = p.turn[p.seg];
+      // Into the next segment: early for the corner (the drift needs the stick asking for the turn
+      // at speed), and on the brake for a beat there — gas into a turn, handbrake, gas again.
+      if (toB < (isTurn ? Math.max(5, taxi.v * 0.45) : 2)) {
+        p.seg += 1;
+        if (isTurn && taxi.v > 10) {
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', key: 'b', bubbles: true }));
+          joy.brakeUntil = frames + 9;
+          joy.lastTurn = frames;
+        }
+      }
+    } else {
+      // No rider set up for it yet: keep on down the road.
+      const fx = Math.cos(taxi.yaw); const fz = -Math.sin(taxi.yaw);
+      aim = { x: taxi.x + fx * 10, z: taxi.z + fz * 10 };
+    }
+    const s = t.steerToScreen(aim.x - taxi.x, aim.z - taxi.z);
+    stickPush(s.x, s.y);
+  }
+
   function frame() {
     const t = T();
     if (!t?.warmedUp) return {};
@@ -263,6 +427,7 @@
     if (beat === 'mega') stageMega();
     if (beat === 'tbone') stageTbone();
     if (beat === 'block') stageBlock();
+    if (beat === 'joy') driveJoy();
     if (tbone.cop && frames - tbone.at < 120 && (frames - tbone.at) % 10 === 0) {
       const taxi = t.traffic.taxi; const c = tbone.cop;
       (tbone.trace ??= []).push([frames - tbone.at, +taxi.x.toFixed(1), +taxi.z.toFixed(1), +taxi.v.toFixed(1), taxi.state, +c.x.toFixed(1), +c.z.toFixed(1), +c.v.toFixed(1), c.state, c.crashed ? 'X' : '']);
@@ -290,7 +455,7 @@
     info: () => {
       const t = T();
       const taxi = t?.traffic?.taxi;
-      return taxi && { heist: heistLog.map(([k, f]) => `${k}@${frames - f}f ago`).join(', '), kickBefore, errand: t.perfBot?.errand?.(), block: block.taps != null ? { ...block, why: t.bootleg?.state.why } : undefined, tbone: tbone.cop && { ...tbone, cop: undefined, copAt: [+tbone.cop.x.toFixed(1), +tbone.cop.z.toFixed(1)], hit: tbone.cop.crashed, eject: taxi.ejected ?? null }, works: t.roadwork?.state.phase, delivered: t.fares.state.delivered, bot: t.perfBot?.robbery?.(), heli: t.policeHeli?.state.mode, scene: t.perfBot?.scene(), x: +taxi.x.toFixed(1), z: +taxi.z.toFixed(1), v: +taxi.v.toFixed(1), st: taxi.state, route: taxi.route?.length, mega, db: t.drawbridge?.state?.phase, span: t.drawbridge && [t.drawbridge.line, t.drawbridge.span.cx, +t.drawbridge.span.z0.toFixed(1), +t.drawbridge.span.z1.toFixed(1), t.drawbridge.span.row] };
+      return taxi && { heist: heistLog.map(([k, f]) => `${k}@${frames - f}f ago`).join(', '), kickBefore, errand: t.perfBot?.errand?.(), joy: joy && { picks: joyMiss.join(' '), plans: joy.plans, unsticks: joy.unsticks, lastTurn: joy.lastTurn, seg: joy.plan?.seg, pts: joy.plan?.pts.length }, block: block.taps != null ? { ...block, why: t.bootleg?.state.why } : undefined, tbone: tbone.cop && { ...tbone, cop: undefined, copAt: [+tbone.cop.x.toFixed(1), +tbone.cop.z.toFixed(1)], hit: tbone.cop.crashed, eject: taxi.ejected ?? null }, works: t.roadwork?.state.phase, delivered: t.fares.state.delivered, bot: t.perfBot?.robbery?.(), heli: t.policeHeli?.state.mode, scene: t.perfBot?.scene(), x: +taxi.x.toFixed(1), z: +taxi.z.toFixed(1), v: +taxi.v.toFixed(1), st: taxi.state, route: taxi.route?.length, mega, db: t.drawbridge?.state?.phase, span: t.drawbridge && [t.drawbridge.line, t.drawbridge.span.cx, +t.drawbridge.span.z0.toFixed(1), +t.drawbridge.span.z1.toFixed(1), t.drawbridge.span.row] };
     },
   };
 })();

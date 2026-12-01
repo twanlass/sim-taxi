@@ -10586,6 +10586,15 @@ window.__taxi = {
     const cop = traffic.cars[traffic.cars.length - 1];
     return cop?.police && releaseCar(cop, d, i, j, back) ? cop : null;
   },
+  /**
+   * For tools/trailer's joystick beat: a world ground vector turned into the screen vector the stick
+   * reads (`steerToScreen`), and where junction (i, j) is.
+   */
+  steerToScreen: (dx, dz) => steerToScreen(dx, dz),
+  junctionXZ: (i, j) => {
+    const node = cityNetwork().nodes.find((n) => n.gi === i && n.gj === j);
+    return node ? { x: node.x, z: node.z } : null;
+  },
   /** The run-end card's Play again, from the console or a headless check. See `rerun`. */
   playAgain: () => playAgain(),
   hurt: (damage = 24) => {

@@ -77,6 +77,9 @@ export const BEATS = [
   { name: 'tbone', query: 'bot=loco', seed: 71624, run: 1, pre: 2.5, post: 7.0, zoom: 0, max: 40, solo: true },
   // On the getaway, a roadblock ahead and the bootleg (Loco, brake-brake) out of it.
   { name: 'block', query: 'bot=robbery', seed: 71624, run: 4, pre: 3.0, post: 3.5, zoom: 0, max: 200, solo: true },
+  // Joystick mode, landscape (run with --width 960 --height 443): a straight, a drift round the
+  // corner, a pickup. No bot: director.js drives the stick (`driveJoy`).
+  { name: 'joy', query: 'steer=free', seed: 71624, run: 1, pre: 5.0, post: 2.0, zoom: 0, max: 120, solo: true },
   { name: 'mega', query: '', seed: 71624, run: 7, pre: 1.4, post: 2.6, zoom: 40, max: 70 },
   { name: 'robbery', query: 'bot=robbery', seed: 71624, run: 7, pre: 0.3, post: 3.0, zoom: 36, max: 140 },
   { name: 'cops', query: 'bot=cops', seed: 71624, run: 7, pre: 0.5, post: 2.8, zoom: 34, max: 100 },
