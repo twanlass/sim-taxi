@@ -67,19 +67,29 @@ import { isNative } from './platform.js';
  *                  shape of event as `parcel-in` — something landed in the car — and deliberately
  *                  the lightest thing in this group, because it reports the smallest reward in the
  *                  game. A paper bag, not a package.
+ * - `bump`       — the taxi hitting something hard: another car (any collision `sim/collisions.js`
+ *                  charges, unless the combo meter emptying says it louder), or, free driving, a
+ *                  wall or a building at `FREE_BUMP_V` or more. Tyler, 2026-11-29: "we need some
+ *                  feedback when you hit objects".
+ * - `scrape`     — a glancing touch on a wall or a building, free driving: the same news, lighter.
+ * - `dry`        — the Loco tank running out under a held gas-and-Loco pill (Joystick mode under `?fuel=limited`): the
+ *                  car drops from Loco to gas speed with nothing pressed differently, so the hand is
+ *                  told why.
  * - `parcel-out` — a package delivered. The payoff, and the only one of the eight that is *earned*
  *                  rather than merely done — which is why the native side answers it with a
  *                  notification pattern rather than a single knock. See `HapticsBridge.swift`.
  */
 const EVENTS = new Set(['pick', 'grab', 'snap', 'brake', 'loco', 'parcel-in', 'parcel-out',
-  'burger', ...['drift', 'drift-kick', 'uturn', 'overtake', 'perfect', 'perfect-lost']]);
+  'burger', 'bump', 'scrape', 'dry', ...['drift', 'drift-kick', 'uturn', 'overtake', 'perfect', 'perfect-lost']]);
 
 /**
  * **The combo moments** are a third kind: neither a control answering nor plain news, but a *move*
  * with a shape in time, and the native side plays each one as a Core Haptics pattern rather than a
  * single knock (`ComboHaptics.swift` has the envelopes and the reasoning).
  *
- * - `drift`        — Loco + a brake tap kicks the tail out: a bite, then a scrub that dies away.
+ * - `drift`        — Loco + a brake tap kicks the tail out: quick pulses, tyres skipping across the
+ *                    road (Tyler, 2026-11-29). Free driving fires it again every `FREE_DRIFT_BUZZ`
+ *                    seconds for as long as the slide lasts.
  * - `drift-kick`   — the drift's exit kick: a thump and a surge that rises in pitch.
  * - `uturn`        — the bootleg spin: chirps that go round, then a sharp catch.
  * - `overtake`     — the taxi pulling out round a car: a light whoosh, no knock.

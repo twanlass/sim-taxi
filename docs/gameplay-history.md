@@ -1490,3 +1490,36 @@ things the diagonal view does to the stick (the 45° turn and the 33° squash). 
 Both went on 2026-11-25 (Tyler: "let's remove all the non 3/4 view stuff", then "square debug one
 can go too"), once the ¾ view had a tilt-corrected stick, lane assist and a zoom of its own. What
 the chase camera's steering was survives as the panel's "¾ view steer: Turn" switch (`turnSteer`).
+
+## Free driving's gas-only pill (2026-11-29, same day)
+
+When gas and brake became free driving's default, Loco's pill *was* the gas: a press set
+`boost.state.held` and started nothing (`setGasOnly` in game/boost.js) — no fuel, no flame or
+wheelie, no boosted rules, never a dead pill — and the gas pulled the car up to Loco's own top. So
+Joystick mode had no boost at all, and everything that hangs off one (the cop chase on a red, Big
+Air, the overtake) had nothing to start from. Tyler asked the same afternoon for Loco on a separate
+button "and see how that feels", which is the green gas pedal with Loco over it; `setGasOnly` went
+with it.
+
+## Joystick mode's tap Loco and stacked Loco button (2026-11-29, same day)
+
+Two tries at Loco on its own button before the row of three. First Loco sat over the gas pedal at
+four fifths of its size, like a pad's face buttons, one roll of the thumb up. Then Loco became a
+tap: the tank cut into three charges, a tap spending one on a 2.5s boost that ran its time whatever
+the thumb did, refilled by drop-offs, packages, gas stations and long drifts. Tyler agreed with the
+worry that a fixed burst loses the feathering a hold gives ("agree. let's go back to the way loco
+was"), and asked for brake, gas and Loco in one row instead.
+
+## Joystick mode's tap drift (2026-11-29, same day)
+
+The free-driving drift was first the game's own gesture: steering at speed, a quick tap of the brake
+(0.4s or less, `DRIFT_TAP`) broke the rear loose, sliding at `driftGrip` (9 u/s² against 46) and
+costing 2 u/s² of speed. It ended when the stick stopped asking for a turn for 0.35s
+(`DRIFT_UNWIND`), under 6 u/s, on a wall or on the next brake, and it kicked when it unwound on its
+own with the gas down having swung 45° (`DRIFT_KICK_DEG`). Tyler: "It feels finicky / hard to land."
+It could miss in six places — a press over 0.4s, a release a frame before the stick turned, the gas
+not back down at the end, the stick not held straight long enough, a swing counted only after the
+tap, and the slide scrubbing the nose's speed away until it ended under 6 u/s mid-corner (a 70°
+flick at 20 u/s left 5 u/s on the nose a quarter second later). The handbrake replaced it.
+`?drift=classic` puts it back.
+

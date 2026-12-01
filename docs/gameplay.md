@@ -1486,13 +1486,30 @@ position, a heading and a speed, off the lanes altogether. Tyler asked for "the 
 that just uses real physics... fully responsive to the joystick" after the queued-turn steering
 below still made last-minute turns hard.
 
-- **Speed: gas and brake.** No cruise: Loco's pedal is the gas, the brake is the brake, and with
-  neither down the car rolls to a stop (`ROLL`, 3 u/s², ~6s from the top). The gas pulls away at
-  `GAS_ACCEL` (12 u/s²) to Loco's top (`boostCruise()`). On the gas the pill starts no boost at all
-  (`setGasOnly` in game/boost.js): no fuel spent, no flame or wheelie, no boosted rules, and the
-  pill is never dead. Tyler: "get rid of the auto cruise... just have a simple gas brake... where
-  you're fully in control of the car". The default since 2026-11-29; `?pedals=classic` or the Drive
-  panel's Pedals switch (`gasPedal`) puts back the model below.
+- **Speed: gas and Loco in one, and the brake.** No cruise, and two buttons: the brake (B) and the
+  pill (the orange A), which is the gas, and the gas *is* Loco — the burn, the flame, the wheelie,
+  the kick, `taxi.boost` for the rules — up to `loco` (24.2) at `locoAccel` (24), the whole time.
+  No fuel gauge and no refills: the tank is bottomless and hidden (Tyler, 2026-11-29: "just have
+  loco be gas. No bar, refills etc. you just rocket around the whole time", after "combine loco and
+  gas into one... collapse this whole thing into two buttons"). With neither pedal down the car
+  rolls to a stop (`roll`, 3 u/s²). `?fuel=limited` brings the tank back: Loco while it has fuel,
+  plain gas once dry, to `gasTop` (16 u/s) at `gasAccel` (16.5 u/s²), refilled only by pours
+  (drop-offs, packages, the gas station, Big Air, a drift kick) since the climb out of empty is off
+  (`setTrickle`) — a thumb holding the gas through it rolled straight back into Loco every nine
+  seconds. `?locobutton=classic` puts back the row of three: brake, a green gas pedal (`#gas`,
+  F, R2/R1) and Loco on its own button, with the tank bottomless unless `?fuel=limited`. F and R2
+  are Loco wherever there is no green pedal.
+- **No Loco push-in.** Loco is the gas and held all the time here, so the camera's Loco zoom
+  (`LOCO_PUNCH`) is off in Joystick mode (Tyler: "kill the loco camera zoom in");
+  `?locozoom=classic` keeps it.
+- **Traffic knows it is there** (`freeInLane` in sim/traffic.js). While the taxi is plainly in a
+  lane — within 2.2 of its line, inside its length rather than in a junction box, pointing within 40°
+  of its way — it is listed in that lane like any car, so the car behind follows it, queues behind it
+  stopped and brakes when it cuts in. Sideways, on the pavement, reversing or in a box it is in no
+  lane and unseen. It is never in the yield lists: traffic follows the car in front and does not give
+  way to a taxi that obeys no stop (the "traffic behaves consistently" rule). Before, `taxi.free` left
+  it out of the bookkeeping and a car drove into the back of a taxi stopped in its lane.
+  `?freetraffic=classic` puts that back.
 - **Speed: cruise and Loco** (`gasPedal` off). Hands off, it holds its heading and rolls at cruise
   (8.5 u/s). Loco is the game's own Loco top (`boostCruise()`); the first cut ran 15 and Tyler
   called it too slow. The brake stops it. Loco is the button itself (`locoHeld`, `boost.isActive()`): letting go is back to
@@ -1516,7 +1533,8 @@ below still made last-minute turns hard.
   judged in thumb degrees (`stickMagnet`), so every street gets the same width of thumb whatever the
   tilt correction.
 - **Lane assist** (`laneAssist` in game/freedrive.js) holds a car roughly lined up with a street in
-  the lane running that way, like a car's lane-keeping: hands off it will not wander onto a kerb or
+  the lane running that way, at full strength since Tyler, 2026-11-29: "turn UP lane assist" (1, up
+  to 22° of bend, `laneRate` 3.5/s, from 0.8, 15° and 2.5/s, which `?laneassist=classic` puts back), like a car's lane-keeping: hands off it will not wander onto a kerb or
   into a wall, and with the stick it is a pull the stick can overpower (Tyler: "like there is a
   subtle magnet that's pulling the car into the lane"). It aims at the lane's centre `laneLook`
   (0.9s) of travel ahead, so it closes a gap over the same time at any speed, and works within
@@ -1533,15 +1551,39 @@ below still made last-minute turns hard.
   near-instant nose (`turnGain` 30, `yawLag` 0.01); the street magnet off, lane assist doing the
   holding; walls turning the nose at 2.5 rad/s. tools/steer.mjs checks the weight and turn mechanisms
   against the first cut's values (`CRUISE()`), and everything else against these.
-- **The drift.** Steering at speed (10 u/s and up, `driftMinV`), a tap of the brake — the game's
-  own gesture, a thumb sliding gas → brake → gas — breaks the rear loose: the tyres take a sideways
-  slide back at `driftGrip` (9 u/s² against 46), the nose may swing `driftTurn` (1.4×) as fast,
-  and it costs 2 u/s² of speed. It ends when the stick stops asking for a turn for 0.35s, under
-  6 u/s, on a wall, or on the next brake. Lane assist is off while it lasts. Tyler: "some
-  drifting?". It is free driving's own: the game's drift (`driftTaxi`) needs a junction turn in the
-  lane model, which a free car never has. Measured at 20 u/s, a 70° turn slides the car 6.0 units
-  sideways over the next half second with the tap and 3.4 without — the shipped near-instant nose
-  slides a hard turn some anyway.
+- **The drift: gas into a turn, the handbrake, gas again.** With the stick asking for a turn at
+  speed (10 u/s and up, `driftMinV`), the brake going down — tapped or held, any length — breaks the
+  rear loose, and back on the gas it kicks once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`),
+  counted from the start of the corner rather than from the brake (`cornerSwept`: the nose turning
+  the same way without resting for 0.3s). Tyler, 2026-11-29: "gas into a turn, at least 30 degree,
+  tap hand brake, hit gas again", after the tap version below "feels finicky / hard to land" — it
+  had six ways to miss ([history](gameplay-history.md#joystick-modes-tap-drift-2026-11-29-same-day)).
+  The brake does not slow a drifting car: the slide *carves*, what the tyres take back from it going
+  onto the nose rather than being scrubbed, so the car keeps its speed round the corner with the tail
+  out. The grip follows a friction curve: loose as it breaks away (`driftHoldGrip`, 18 u/s²), biting
+  back to the full 46 over `driftGripRamp` (0.4s) on an ease-in, so the tail swings out and the car
+  hooks up rather than sliding on across the road (Tyler: "too slide-y. Needs a friction curve"). The nose may swing `driftTurn`
+  (1.4×) as fast; lane assist is off. A brake held going straight is a brake, and turning while still
+  holding it starts the slide. Off both pedals the slide runs on until the stick straightens for
+  0.35s, unpaid; under 6 u/s or on a wall it ends unpaid. `?drift=classic` puts the tap back.
+- **The U-turn: gas, a sharp turn, tap the brake, tap it again, gas.** A second brake press inside
+  a drift, within 0.5s of letting go of the first (`UTURN_WINDOW`), swings the nose on round the way
+  the corner was going until it faces back the way the car came into the corner, at a half turn per
+  `UTURN_TIME` (0.6s), the velocity following it: a hairpin at speed, about a lane over at 20 u/s.
+  The stick steers it (Tyler, 2026-11-30: "I want some steering in it!"): pushed on round the way it
+  spins it turns up to 1.5× as fast (`UTURN_STEER`) and lands nearer, pushed back against it as
+  slowly as 1/1.5 and lands further over — 2.5 to 5.7 units of radius at 20 u/s. It always stops
+  facing back; the stick only decides where. It comes out still drifting with the half turn counted, so the gas kicks it as any drift.
+  The screech, four-wheel rubber and the bootleg's chirp-and-catch haptic (`uturn`) mark it. Tyler,
+  2026-11-29: "Let's bring back the uturn now". A wall cuts it short.
+- **The drift kick** comes out at `DRIFT_CHAIN.exit` times the Loco top (1.4×, 33.9 u/s) for its
+  carry. It is the game's drift reward, tiers and all: start the next drift within 2.5s of the kick
+  ending (a brake press mid-kick ends the kick and starts the next slide) and it comes out a tier
+  harder (1.55×, 1.7×); a wall or a drift that runs out breaks the chain. It reuses `taxi.drifts`, so
+  the bark of fire, the combo and the violet flame are the lane drift's own. With the tank
+  bottomless the kick's fuel refund goes nowhere and its sparks into the gauge are skipped; under
+  `?fuel=limited` it refunds a sixth, a ninth, a twelfth, as the game's does. `?driftkick=classic`
+  leaves the slide unpaid.
 - **Skid marks.** Free driving lays rubber off the slide itself (`taxi.freeSlip`, main.js
   `layRubber`): from the first frame of a drift to its last, and on any turn sliding faster than
   `FREE_SKID_SLIP` (2.5 u/s) sideways, with the screech on the frame it starts. Hard braking marks
@@ -1653,7 +1695,8 @@ car; only a getaway's next checkpoint replans it. The empty taxi has no band.
 
 **The tank is bottomless while this is on test** (Tyler: "unlimited loco for now while we test
 this mechanic"), so how much Loco the driving takes is not tangled up with how it steers.
-`?fuel=limited` puts the tank back.
+`?fuel=limited` puts the tank back. With the gauge gone there is nothing to show, so it is hidden
+(`fuel-bottomless`).
 
 **A debug line off the taxi's nose shows what the stick is saying** (`game/steerline.js`, while the
 prototype is on test; `?steerline=off` hides it). A thin white line follows the raw thumb. A thick
@@ -1760,12 +1803,13 @@ the sofa.
 |---|---|---|
 | Left stick | Steer, as the touch stick (free driving) | Move the focus ring |
 | D-pad | | Move the focus ring |
-| ✕, R2, R1 | Loco | ✕ presses the ringed button |
+| ✕ | Loco | ✕ presses the ringed button |
+| R2, R1 | Gas (free driving's gas pedal); Loco where there is no gas pedal | |
 | □, L2, L1 | Brake | |
 | ○ | | Back |
 | Options | Pause | Back / resume |
 
-- **In a run it presses the keyboard's keys.** Loco is Space and the brake is B, and the pad
+- **In a run it presses the keyboard's keys.** Loco is Space, the gas is F and the brake is B, and the pad
   dispatches those events rather than calling the pedals itself, so it inherits every guard on them
   (paused, the Home Screen tip, the robber's line).
 - **Menus are whatever a finger could hit.** The ring's candidates are the buttons whose own centre
