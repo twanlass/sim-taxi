@@ -101,7 +101,7 @@ import { createTaxiDamage, SMOKE_FRACTION, BOOT_FRACTION } from './game/taxidama
 import { createHitCue, hitCueMode } from './game/hitcue.js';
 import { createCarDamage } from './game/cardamage.js';
 import { createTaxiDoor } from './game/taxidoor.js';
-import { flyEnergyToBoost } from './game/energybits.js';
+import { flyEnergyToBoost as flyEnergyBits } from './game/energybits.js';
 import { createSkidMarks, createTyreTrail } from './game/skidmarks.js';
 import { createDust, DUST_ROAD_Y } from './game/dust.js';
 import { createSpray } from './game/spray.js';
@@ -344,6 +344,18 @@ askOrientation(steerOn);
 // Steered with the stick bottom left (game/joystick.js), the default; `?steer=swipe` reads swipes on
 // the map instead, the first cut of the prototype (Tyler: "No swipe", 2026-11-24).
 const fuelLimited = new URLSearchParams(window.location.search).get('fuel') === 'limited';
+// Loco is the gas (Tyler, 2026-12-01: "prototype loco as gas for non-joystick mode"): the tank is
+// bottomless in every mode, the gauge is gone, and nothing pays fuel any more — the drop-off's
+// sparks, the drift kick, Big Air, the stuntman barricade, the burger. The pump has nothing to sell
+// (`canFuel` refuses a full tank), so the gas station stands as scenery. Joystick mode had this
+// first (#855); `?locogas=classic` puts the tank back everywhere, and so does Joystick mode's own
+// `?fuel=limited`.
+const bottomlessTank = !fuelLimited
+  && new URLSearchParams(window.location.search).get('locogas') !== 'classic';
+/** The energy bits flying fuel into the gauge — or nothing, when there is no tank to fill. */
+function flyEnergyToBoost(opts) {
+  if (!bottomlessTank) flyEnergyBits(opts);
+}
 const steerStick = steerOn && new URLSearchParams(window.location.search).get('steer') !== 'swipe';
 // Free driving (game/freedrive.js): the stick is a heading and the taxi a body, off the lanes
 // altogether. The default under the stick; `?steer=rails` puts back the queued-turn steering.
@@ -8353,14 +8365,13 @@ function tick() {
   document.body.classList.toggle('gas-pedal', separateGas());
   if (!separateGas()) releaseGas();
   boost.update(dt);
-  // Steering is on test with a bottomless tank (Tyler, 2026-11-24: "unlimited loco for now while we
-  // test this mechanic"), so how much Loco the driving takes is not mixed up with how it steers.
-  // `?fuel=limited` puts the tank back. With gas and Loco in one pill that makes the gas Loco, all
-  // the time (Tyler, 2026-11-29: "just have loco be gas. No bar, refills etc. you just rocket around
-  // the whole time"), so the gauge is hidden (`fuel-bottomless`) and a drift kick pays no fuel.
-  const bottomless = steerOn && !fuelLimited;
-  if (bottomless) boost.state.fuel = BOOST_DURATION;
-  document.body.classList.toggle('fuel-bottomless', bottomless);
+  // A bottomless tank (`bottomlessTank`): steering had it first (Tyler, 2026-11-29: "just have loco
+  // be gas. No bar, refills etc. you just rocket around the whole time"), and the routed game took
+  // it on 2026-12-01. Pinned full every frame rather than topped up, so the mode can never reach
+  // `empty` — which is what retires the empty-tank lockout, the dry haptic and the stall's escape
+  // hatch below without touching any of them. The gauge is hidden (`fuel-bottomless`).
+  if (bottomlessTank) boost.state.fuel = BOOST_DURATION;
+  document.body.classList.toggle('fuel-bottomless', bottomlessTank);
   boost.setTrickle(!combinedGas());
   // The tank running dry under a held pill drops the car from Loco to gas speed (`combinedGas`);
   // the hand is told why.
@@ -8604,8 +8615,8 @@ function tick() {
       const car = traffic.taxi;
       const tier = car.driftTier - 1;
       const fuel = DRIFT_CHAIN.fuel[tier];
-      // No sparks into a gauge that is not there (a bottomless tank, `fuel-bottomless`).
-      if (!document.body.classList.contains('fuel-bottomless')) flyEnergyToBoost({
+      // No sparks into a gauge that is not there: `flyEnergyToBoost` drops them (`bottomlessTank`).
+      flyEnergyToBoost({
         from: taxiScreenPos,
         to: fuelScreenPos,
         delay: 0,

@@ -1123,6 +1123,76 @@ is what the earnings pop already says; yellow says *this is boost*. Driving its 
 rather than a keyframe is also what lets it fade out cleanly however long the pour ran, instead of
 snapping off when a fixed-length animation ends.
 
+
+### The tank, before Loco became the gas
+
+Until 2026-12-01 Loco Mode ran off a tank. `?locogas=classic` puts all of this back. Now:
+[Crazy-taxi mode](gameplay.md#crazy-taxi-mode).
+
+A short tap costs a short slice, a long hold flows until the tank is
+empty. Full tank is 15 seconds of boost. The decision is *how long* to press as well as *when*.
+The fuel level is the arc gauge round the pedal (`#boost-meter`, `game/fuelarc.js`), a 140° crown
+over the top of it (~197° under `?pedals=classic`) standing 16 units of the button's 150 off its
+edge (8 under `?buttons=classic`), off a `--pct`
+CSS variable, dropping as you drain and climbing as a drop-off pours fuel in.
+
+**The bar burns like a fuse while Loco is on.** The tailpipe's own flame (`tongueOutline`, its three
+tongues and four frames at the plume's 16fps) burns off the fuel's front, lying along the bar and
+bent to it, trailing back over the fuel already spent the way the plume trails the taxi. It is
+about as wide as the bar and fades in from clear, its base starting a little way back inside the
+fuel, so it rises out of the bar rather than sitting on the end of it. It grows
+and goes out on the plume's own envelope (`locoFlame.state.heat`) and is always Loco orange
+(`drawFuseFlame` in main.js, `bendFlame`/`flameAngle` in game/fuelarc.js). Only the front burns. A
+bar on fire end to end would read the same full as empty, and it sits under both thumbs (Tyler,
+2026-10-20). `?locobar=classic` is the plain bar.
+
+**Every drop of it is earned, except the way back out of empty.** The run opens with **a third of a tank**, each
+successful drop-off pours in **another third**, a [delivered package](gameplay.md#the-rest-of-it) pours in **a
+sixth**, a [burger run](gameplay.md#the-burger-run) pours in **15%**, and [the gas station](gameplay.md#the-gas-station) fills it —
+that is the whole list of sources, and the first three are jobs done. The last two are bought: $10
+at the window, and up to $15 at the pump.
+A top-up that lands while you're still holding the button rolls straight back into boost rather than
+making you press again.
+
+**An empty tank climbs back to a quarter, so the gas pedal is never dead for good.** Spend it all and
+the gas pedal goes grey and dead (`.is-empty`, `disabled`) — and then the tank starts climbing behind it
+at `BOOST_FLOOR_FRACTION / BOOST_REGEN_SECONDS`, a quarter of a tank over **five seconds**, with the
+button coming alive on the frame it lands. Four things make it a recovery rather than a refill:
+
+- **Only `'empty'` recharges.** Not a partial tank, not a tank being spent, not one frozen inside
+  the `'cooldown'` momentum window. A player who let go with a sliver left keeps the sliver and gets
+  no trickle; the climb answers a dead button, and running the tank out is what asks the question.
+  (Spending that sliver is what runs it out, so the sliver is never a trap — just not a head start.)
+- **It stops at a quarter.** 3.75 seconds of boost, half what a fare pays and a package and a half.
+  Waiting is the worst rate in the game and it caps out immediately; deliveries are still the only
+  way to a full tank, and a tank above zero never moves on its own.
+- **The gas pedal stays dead for the whole five seconds** rather than waking on the first frame with a
+  sixtieth of a second in it and going grey again under the player's thumb. A delivery outranks the
+  climb: a pour lights the button on the frame it starts.
+- **The climb is shown, in grey.** The gas pedal greys out, and the fuel gauge carries the climb: the
+  arc fills back to a quarter in **grey** (`#fuel-grad-dead`, swapped in under
+  `#boost-meter.is-empty`), so the bar says "not yet" the same way the pedal does (Tyler,
+  2026-10-21). On the frame the pedal wakes, both snap back to colour with a half-second flash of
+  the burn's glow (`.is-woke`, `wakeLoco` in main.js), which is the moment to press.
+  `?locogrey=classic` is the muted gold and no flash. The climb rides the pour's envelope —
+  `updateBoostButton` feeds the recharge to `game/boostmeter.js` as a pour, so the climb gets that
+  envelope and the spring at the end of it for free — but not its movement or its full glow
+  (`#boost-meter.is-charging.is-filling`): a gauge bouncing on a pedal that refuses the press reads
+  as "press me". The spring fires on the frame the button wakes.
+
+Both ways out of a boost — letting go, and running the tank dry — pass through the one-second
+`'cooldown'` momentum window first, so `'empty'` is where a drained tank lands *after* that tail
+rather than the instant the fuel runs out. See
+[traffic.md](traffic.md#boost-crazy-taxi-mode) for what stays armed through it.
+
+Waiting buys back nothing above that bottom quarter, so the meter says how the run is going: all
+but the bottom quarter of it was earned by a fare, and three deliveries is a full tank. Opening with
+a third rather than empty keeps the toy in reach on the first fare — an empty start leaves the
+button dead in the hand until the first drop-off lands, which is the same reason the recharge exists
+at all: a run that has spent its tank and is between fares should still have one straightaway's
+worth of Loco Mode within five seconds of asking. History:
+[the old boost economy](gameplay-history.md#crazy-taxi-mode).
+
 ## Repairs at the depot
 
 Now: [Repairs at the depot](gameplay.md#repairs-at-the-depot).
