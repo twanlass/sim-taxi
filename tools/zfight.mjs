@@ -41,7 +41,8 @@ import { createLayout } from '../src/city/layout.js';
 import { createGround } from '../src/city/ground.js';
 import { createManholes } from '../src/city/manholes.js';
 import { createAsphaltPatches } from '../src/city/asphaltpatch.js';
-import { createRiver, bridgeLines, bridgeSpan } from '../src/city/river.js';
+import { createRiver, bridgeLines, bridgeSpan, waterEdges } from '../src/city/river.js';
+import { createGraffiti, planGraffiti } from '../src/city/graffiti.js';
 import { createHarbor } from '../src/city/harbor.js';
 import { createNorthPark } from '../src/city/northpark.js';
 import { createSouthShore } from '../src/city/southshore.js';
@@ -145,6 +146,12 @@ function buildCity(seed) {
     const create = roadsideKind(seed) === 'gas' ? createGasStation : createCarWash;
     add('roadside', create(layout.roadsideBlock, makeRng(seed + 141)).group);
   }
+  // The graffiti, on every wall it could take: placed without a sightline here, so the scan sees more
+  // of them than any one game does. Untextured in node, which is fine — the scan is about planes.
+  add('graffiti', createGraffiti(planGraffiti({
+    towers: city.towers, edges: river ? waterEdges() : null, skatepark: props.skatepark,
+    bridges: bridgeLines().map((i) => { const b = bridgeSpan(i); return { x0: b.cx - b.outer, x1: b.cx + b.outer }; }),
+  })));
   createLTrain(scene, makeRng(seed + 421), { intro: false });
   createDrawbridge(scene, makeRng(seed + 66));
   add('route-band', routeBandStandIn());
@@ -170,7 +177,7 @@ function routeBandStandIn() {
   for (let j = 0; j <= GRID_J; j++) {
     strip(-HALF_SPAN_X, HALF_SPAN_X, lineZ(j) - halfRoadX(j), lineZ(j) + halfRoadX(j));
   }
-  const mesh = new THREE.Mesh(mergeGeometries(strips), new THREE.MeshBasicMaterial({ color: 0x33ff66 }));
+  const mesh = new THREE.Mesh(mergeGeometries(strips), new THREE.MeshBasicMaterial({ color: 0x33ff66, transparent: true, depthWrite: false }));
   return mesh;
 }
 

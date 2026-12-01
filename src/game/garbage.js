@@ -14,8 +14,9 @@ import { stripGhostOutlines } from '../geometry/ghostoutline.js';
 import { markOccluder } from './ssao.js';
 import {
   createGarbageTruckMesh, bagGeometry, bagStreakGeometry, HOPPER_MOUTH, LID_OPEN, BAG_R, BAG_CENTRE_Y,
-  STREAK_OPACITY,
+  STREAK_OPACITY, STACK_MOUTH,
 } from '../geometry/garbage.js';
+import { color } from '../palette.js';
 
 // Black bags piled on the kerb at street corners, and a garbage truck that drives round town
 // collecting them (Tyler, 2026-10-24: "black trash bags piled on corners around the city, and then
@@ -51,6 +52,40 @@ const GARBAGE_PARAM = typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('garbage')
   : globalThis.process?.env?.GARBAGE;
 export const GARBAGE_MODE = GARBAGE_PARAM === 'classic' ? 'classic' : 'on';
+
+/** `'classic'` is the truck with a clean stack: `?truckpuff=classic`, `TRUCKPUFF=classic` headless. */
+const PUFF_PARAM = typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('truckpuff')
+  : globalThis.process?.env?.TRUCKPUFF;
+export const TRUCKPUFF_MODE = PUFF_PARAM === 'classic' ? 'classic' : 'on';
+
+// Diesel puffs out of the stack (Tyler, 2026-11-29: "a little puff of smoke every now and again,
+// like a classic diesel truck"). Spent out of the shared dust pool (game/dust.js), so they cost no
+// draw call, geometry or shader of their own: a handful of slots in a 200-slot ring.
+//
+// Two kinds, because a diesel does two things. **Idle**: one small puff every PUFF_GAP seconds,
+// driving or parked, so the truck has a pulse. **Pulling away**: the black cough a diesel gives when
+// the throttle goes down, CHUFF_COUNT bigger puffs CHUFF_GAP apart, fired the frame the truck's
+// speed crosses CHUFF_FROM on its way up. That catches it leaving a pile and leaving a red alike,
+// which are the two moments the player is watching it.
+//
+// Sizes are on the pool's curve, which grows a puff from 0.5 to 2.3 times `scale` over its second
+// of life (on a 0.5-radius icosahedron): 0.7 is a 0.35-unit puff at the mouth that opens to 1.6
+// across (about 12px at play zoom, at 7.7 px a unit), the chuff's 1.0 opens to 2.3. The first cut at
+// 0.38 / 0.6 was there in the data and a dot at play zoom, under the manhole steam's wisps.
+// `drift` keeps a third of the pool's backward throw: puffs are not carried with the truck, so a
+// moving truck leaves them behind on its own and a full throw stretched them into a trail.
+const PUFF_GAP = [2.4, 5.5];
+const PUFF_SIZE = 0.7;
+const PUFF_SPREAD = 0.04;
+const PUFF_DRIFT = 0.3;
+const CHUFF_FROM = 0.6;        // u/s, on the way up
+const CHUFF_COUNT = 3;
+const CHUFF_GAP = 0.13;
+const CHUFF_SIZE = 1.0;
+// On the pool's 0.62: 0.84 at birth. At 0.62 a sooty puff over the truck's dark green hopper, which is
+// what it is seen against from this camera, was a value contrast of nearly nothing.
+const PUFF_OPACITY = 1.35;
 
 const PILES = 5;
 const MIN_SEP = 18;            // between any two piles
@@ -189,8 +224,13 @@ export const PROP_KEEP_OUT = KEEP_R;
  * @param blocked  `() => boolean` — true while the truck may not come on (shot mode, the opening
  *                 vignette); the countdown holds rather than firing the moment it lifts
  * @param soon     `?garbage=soon` — the truck on a second in, headed for the pile nearest the taxi
+ * @param exhaust  `{ dust, rng }` — the dust pool the diesel puffs are spent from, and their own
+ *                 timing stream (so they draw nothing from `rng` and the bags come out of a run seed
+ *                 as they did). Left out, the stack stays clean.
  */
-export function createGarbage({ rng, scene, traffic, plan, blocked = () => false, soon = false }) {
+export function createGarbage({
+  rng, scene, traffic, plan, blocked = () => false, soon = false, exhaust = null,
+}) {
   const group = new THREE.Group();
   group.name = 'garbage';
   scene.add(group);
@@ -550,6 +590,51 @@ export function createGarbage({ rng, scene, traffic, plan, blocked = () => false
     }
   }
 
+  // The diesel puffs — see PUFF_GAP. Only once the truck has dissolved in all the way, so it does
+  // not smoke out of thin air while it fades on.
+  const puffs = TRUCKPUFF_MODE === 'classic' || !exhaust ? null : {
+    next: exhaust.rng.range(PUFF_GAP[0], PUFF_GAP[1]),
+    chuff: 0,                 // puffs left in the current cough
+    chuffIn: 0,
+    lastV: 0,
+    tint: color('dieselSmoke'),
+    at: new THREE.Vector3(),
+  };
+
+  function puff(truck, size) {
+    // Through the shell, so the slam's jolt carries the stack and its smoke together. The group is
+    // refreshed too: the traffic pass poses it, and that may not have reached its matrix yet.
+    rig.group.updateMatrixWorld(true);
+    const at = rig.shell.localToWorld(puffs.at.copy(STACK_MOUTH));
+    exhaust.dust.add(at.x, at.z, truck.yaw, size, PUFF_SPREAD, puffs.tint, at.y, PUFF_DRIFT, PUFF_OPACITY);
+  }
+
+  function smoke(dt, truck) {
+    if (!puffs) return;
+    if (!truck || state.fade < 1) { puffs.lastV = truck?.v ?? 0; puffs.chuff = 0; return; }
+    if (puffs.lastV < CHUFF_FROM && truck.v >= CHUFF_FROM) {
+      puffs.chuff = CHUFF_COUNT;
+      puffs.chuffIn = 0;
+    }
+    puffs.lastV = truck.v;
+    if (puffs.chuff > 0) {
+      puffs.chuffIn -= dt;
+      if (puffs.chuffIn <= 0) {
+        puff(truck, CHUFF_SIZE * (1 - 0.15 * (CHUFF_COUNT - puffs.chuff)));
+        puffs.chuff -= 1;
+        puffs.chuffIn = CHUFF_GAP;
+        // The cough stands in for the idle beat it lands on.
+        puffs.next = exhaust.rng.range(PUFF_GAP[0], PUFF_GAP[1]);
+      }
+      return;
+    }
+    puffs.next -= dt;
+    if (puffs.next <= 0) {
+      puff(truck, PUFF_SIZE);
+      puffs.next = exhaust.rng.range(PUFF_GAP[0], PUFF_GAP[1]);
+    }
+  }
+
   function beacon() {
     const working = Boolean(state.truck) && (state.phase === 'stopping' || state.phase === 'collecting');
     rig.beacon.visible = working && Math.floor(state.clock * BEACON_HZ * 2) % 2 === 0;
@@ -601,6 +686,7 @@ export function createGarbage({ rng, scene, traffic, plan, blocked = () => false
     for (const material of rig.faders) material.opacity = state.fade;
     if (!state.truck && state.phase === 'off') rig.shell.visible = false;
     lidAndJolt(dt, state.truck);
+    smoke(dt, state.truck);
     beacon();
   }
 
@@ -631,8 +717,15 @@ export function createGarbage({ rng, scene, traffic, plan, blocked = () => false
     }
     for (const p of piles) drawPile(p);
     for (const material of rig.faders) material.opacity = state.fade;
-    // A still always catches the beacon lit.
+    // A still always catches the beacon lit, and a puff on its way up out of the stack with the one
+    // before it fading above. Nothing steps the dust pool in a frozen frame, so it is stepped here.
     rig.beacon.visible = true;
+    if (puffs) {
+      puff(truck, CHUFF_SIZE);
+      for (let t = 0; t < 0.45; t += 1 / 60) exhaust.dust.update(1 / 60);
+      puff(truck, PUFF_SIZE);
+      for (let t = 0; t < 0.15; t += 1 / 60) exhaust.dust.update(1 / 60);
+    }
     return true;
   }
 

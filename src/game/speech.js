@@ -107,6 +107,27 @@ function readArcTop(vh) {
 const GROW_RATE = 14;
 // Between two docked cards stacked in the slot.
 const DOCK_GAP = 8;
+// Between a card and the reply bubbles under it (`show`'s `replies`).
+const REPLY_GAP = 8;
+// The replies' entrance (Tyler: "want erase pops up and then yep pops up and then nope pops up ...
+// the stack has a little bit of push and pull between the items"; then: "the Want Erase chat
+// bubble should be at the bottom, and then Yep pops up and it pushes that up, and then Nope pops
+// up and that pushes it up further"). The card types out on its own, docked where any card docks;
+// then each bubble pops in under it, REPLY_STAGGER apart, and the room it takes is added to the
+// stack's height as it lands, so the card is lifted a bubble at a time with the newest reply
+// standing on the dock. The lift is a spring rather than an ease (REPLY_LIFT_*), under-damped so
+// it carries a few px past and settles back, which is the push and pull. A bubble not yet in hangs
+// invisible under the dock with no pointer events, where the card's height does not count it.
+// The pop is Web Animations rather than CSS keyframes because the card already runs a CSS
+// animation (the liquid glass's rim glint) that a second stylesheet animation would replace.
+const REPLY_STAGGER = 260;
+const REPLY_POP_MS = 460;
+// Stiffness (1/s²) and damping ratio of the lift. Stepped at 1/120s, 0.55 carries 5px past the
+// 45 a bubble adds (37 tall plus its gap) and is back within a pixel after 0.29s: one clear bounce
+// and no wobble after it. Worked from the integrator, not filmed — headless Chromium draws this
+// scene at ~4fps, too coarse to see a bounce in.
+const REPLY_LIFT_K = 320;
+const REPLY_LIFT_ZETA = 0.55;
 // The tag: a disc this wide, with the pointer hanging off it.
 const TAG = 24;
 // How far a finger may smear and still be a tap on an edge tag, in px — the fare arrows' TAP_SLOP,
@@ -388,6 +409,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
           <div class="speech-text"></div>
           <div class="speech-media" hidden></div>
         </div>
+        <div class="speech-replies" hidden></div>
         ${POINTER_SVG}
       </div>
     </div>${tagged ? `
@@ -399,6 +421,18 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   const textEl = root.querySelector('.speech-text');
   const pointer = root.querySelector('.speech-pointer');
   const mediaEl = root.querySelector('.speech-media');
+  const repliesEl = root.querySelector('.speech-replies');
+  // The room the replies that have popped in take, gaps included, or 0 with none in: a docked card
+  // stands this much higher, so the replies sit between it and the fuel arc rather than covering it.
+  // `repliesH` is that target and `liftH` the height as drawn, sprung towards it (REPLY_LIFT_K).
+  let repliesH = 0;
+  let liftH = 0;
+  let liftV = 0;
+  const shownRepliesH = () => [...repliesEl.children]
+    .filter((b) => b.classList.contains('is-shown'))
+    .reduce((sum, b) => sum + b.offsetHeight + REPLY_GAP, 0);
+  // Have this line's replies made their entrance yet (`popReplies`)?
+  let popped = true;
   if (look === 'card') card.style.background = CARD_FILL;
   const tagPin = root.querySelector('.speech-tag-pin');
   const tagBody = root.querySelector('.speech-tag-body');
@@ -466,7 +500,8 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   };
   const measure = () => {
     size = { w: card.offsetWidth, h: card.offsetHeight };
-    slot.h = size.h;
+    repliesH = repliesEl.hidden ? 0 : shownRepliesH();
+    slot.h = size.h + liftH;
     const vh = viewport ? viewport.height() : window.innerHeight;
     if (docked) floor = dockFloor ? dockFloor(vh, safe) : readArcTop(vh);
   };
@@ -549,7 +584,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
       }
       // The finished card's left edge and the card's height as it stands, so the box grows to the
       // right from where the line starts and ends centred, its bottom edge never moving.
-      const p = placeDocked(size.w, drawnH || live.h, w, floor, safe, offset);
+      const p = placeDocked(size.w, (drawnH || live.h) + liftH, w, floor, safe, offset);
       el.style.transform = `translate(${p.left.toFixed(1)}px, ${p.top.toFixed(1)}px)`;
       placeTag(target(), w, h);
       return;
@@ -575,6 +610,62 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   function leaveDock() {
     const i = dockStack.indexOf(slot);
     if (i !== -1) dockStack.splice(i, 1);
+  }
+
+  /**
+   * One reply bubble, drawn as a speech card of its own (Tyler: "style both like speech bubbles"),
+   * so it wears whatever the card wears — the liquid glass and its rim glint, the black, the classic
+   * gradient. The label goes in a `pointer-events: none` span and the touch is cancelled, for the
+   * reasons the Loco pill gives (CLAUDE.md, on iOS selection): a thumb on it must not pick out the
+   * word. Pressed look as a class, answered on the release, and only while the bubbles are showing —
+   * under a line still typing they are laid out but not there yet.
+   */
+  function replyBubble({ label, onTap }) {
+    const bubble = document.createElement('div');
+    bubble.className = 'speech-card speech-reply';
+    bubble.setAttribute('role', 'button');
+    if (look === 'card') bubble.style.background = CARD_FILL;
+    const span = document.createElement('span');
+    span.className = 'speech-text';
+    span.textContent = label;
+    bubble.append(span);
+    const held = (on) => bubble.classList.toggle('is-held', on);
+    bubble.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    bubble.addEventListener('pointerdown', (e) => { e.preventDefault(); held(true); });
+    bubble.addEventListener('pointerleave', () => held(false));
+    bubble.addEventListener('pointercancel', () => held(false));
+    bubble.addEventListener('pointerup', (e) => {
+      held(false);
+      // Kept from the layer's own listener (the racer's card tap, main.js).
+      e.stopPropagation();
+      if (!open || isTyping()) return;
+      onTap();
+    });
+    return bubble;
+  }
+
+  /** The replies' entrance, once the line has typed out: see REPLY_STAGGER. */
+  function popReplies() {
+    popped = true;
+    const bubbles = [...repliesEl.children];
+    const still = prefersReducedMotion() || typeof Element === 'undefined' || !Element.prototype.animate;
+    const land = (bubble) => {
+      bubble.classList.add('is-shown');
+      repliesH = shownRepliesH();
+    };
+    bubbles.forEach((bubble, i) => {
+      if (still) { land(bubble); return; }
+      setTimeout(() => {
+        if (!open || !bubble.isConnected) return;
+        land(bubble);
+        bubble.animate([
+          { opacity: 0, transform: 'scale(0.6)' },
+          { opacity: 1, transform: 'scale(1.06)', offset: 0.45 },
+          { transform: 'scale(0.98)', offset: 0.72 },
+          { transform: 'none' },
+        ], { duration: REPLY_POP_MS, easing: 'ease-out' });
+      }, i * REPLY_STAGGER);
+    });
   }
 
   function hide() {
@@ -604,8 +695,12 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
      * @param tag     false for a tip about a HUD control (the boost hint over the Loco pedal): the
      *                tag's dots say someone *in the city* is talking, and a button is not a talker
      *                (Tyler, 2026-10-24). The card still docks in its slot; only the tag goes.
+     * @param replies [{ label, onTap }] — answers as speech bubbles of their own, stacked under the
+     *                card and lined up with its left edge (the racer's "Yep" / "Nope", main.js). They
+     *                take the room under the card and wait, unseen and untappable, for the line to
+     *                finish typing, then pop in.
      */
-    show(title, line, at, media = null, { tag = true } = {}) {
+    show(title, line, at, media = null, { tag = true, replies = null } = {}) {
       if (closing) { clearTimeout(closing); closing = null; }
       root.classList.remove('tag-only', 'tag-quest');
       root.classList.toggle('no-tag', !tag);
@@ -613,6 +708,10 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
       mediaEl.replaceChildren(...(media ? [media] : []));
       mediaEl.hidden = !media;
       card.classList.toggle('has-media', Boolean(media));
+      repliesEl.replaceChildren(...(replies ?? []).map(replyBubble));
+      repliesEl.hidden = !replies?.length;
+      popped = !replies?.length;
+      repliesH = liftH = liftV = 0;
       setLine(line);
       target = at;
       // A docked card always types itself out (Tyler, 2026-10-20), even one that is not answered:
@@ -635,7 +734,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
       if (docked) {
         drawnH = live.h;
         card.style.height = `${drawnH}px`;
-        slot.h = size.h;
+        slot.h = size.h + liftH;
         if (!dockStack.includes(slot)) dockStack.push(slot);
       }
       place();
@@ -700,7 +799,24 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
         if (Math.abs(live.h - drawnH) < 0.5) drawnH = live.h;
         card.style.height = `${drawnH}px`;
       }
+      if (liftH !== repliesH || liftV !== 0) {
+        if (prefersReducedMotion()) { liftH = repliesH; liftV = 0; } else {
+          // Semi-implicit Euler in steps of at most 1/120s: stable at this stiffness, and a long
+          // frame (the freeze can hand one over) cannot fling the card.
+          let left = Math.min(dt, 0.1);
+          const c = 2 * REPLY_LIFT_ZETA * Math.sqrt(REPLY_LIFT_K);
+          while (left > 0) {
+            const h = Math.min(left, 1 / 120);
+            liftV += (REPLY_LIFT_K * (repliesH - liftH) - c * liftV) * h;
+            liftH += liftV * h;
+            left -= h;
+          }
+          if (Math.abs(repliesH - liftH) < 0.3 && Math.abs(liftV) < 2) { liftH = repliesH; liftV = 0; }
+        }
+        slot.h = size.h + liftH;
+      }
       place();
+      if (open && !popped && !isTyping()) popReplies();
       if (!open || !isTyping()) return;
       if (hold > 0) { hold -= dt; return; }
       charT += dt;

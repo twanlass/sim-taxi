@@ -96,6 +96,11 @@ export function createBoost(duration = BOOST_DURATION, startFraction = BOOST_STA
     charging: false,
   };
 
+  // The climb out of 'empty' can be switched off: with gas and Loco in one (main.js, `combinedGas`)
+  // a thumb holding the gas through it would roll straight back into Loco the moment the quarter
+  // landed — a burst nobody pressed for, every nine seconds. There the tank refills only by pours.
+  let trickle = true;
+
   // What a run starts from, for `reset` (Play again on the same page, main.js `rerun`).
   const freshState = { ...state };
 
@@ -127,6 +132,8 @@ export function createBoost(duration = BOOST_DURATION, startFraction = BOOST_STA
 
   return {
     reset: () => { Object.assign(state, freshState); },
+    /** The climb out of 'empty' on or off (on by default). */
+    setTrickle(on) { trickle = Boolean(on); },
     state,
     isActive: () => state.mode === 'active',
     isReady: () => state.mode === 'ready',
@@ -234,7 +241,7 @@ export function createBoost(duration = BOOST_DURATION, startFraction = BOOST_STA
       // quarter tank from 3.75s to 15s — and not one held frozen by the 'cooldown' momentum window,
       // which a re-press would then get to spend. An arriving pour outranks it as well: earned fuel
       // is already going in, and both at once counts the frame twice.
-      state.charging = state.mode === 'empty' && !poured && state.pending <= 0
+      state.charging = trickle && state.mode === 'empty' && !poured && state.pending <= 0
         && state.fuel < FLOOR;
       if (state.charging) state.fuel = Math.min(FLOOR, state.fuel + REGEN_RATE * dt);
 

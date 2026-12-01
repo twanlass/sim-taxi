@@ -416,7 +416,7 @@ export function createTaxiMesh() {
   group.add(hit);
 
   // The roof sign (geometry/roofsign.js): lit while the taxi is free and gone while a rider is
-  // aboard — it pops up out of the roof as it lights and fades away as it goes out. `?roofsign=classic` leaves it off
+  // aboard — it pops up out of the roof as it lights and pops out (flip, shrink, fade) as it goes out. `?roofsign=classic` leaves it off
   // the car, as it was after it first came off at the workshop bench (see that file for why it came
   // back and what it does differently this time).
   const sign = ROOF_SIGN ? createRoofSign({

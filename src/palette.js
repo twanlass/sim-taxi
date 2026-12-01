@@ -54,7 +54,11 @@ export const PALETTE = {
   hemiSky: '#F0C79B',
   hemiGround: '#6B5A48',
 
-  asphalt: '#4B525D',  // #636972 under `?roads=classic`, see ROADS_CLASSIC below
+  // Tyler's pick in ⚙️ Road paint > Asphalt colour (2026-11-29), a step lighter than the #4B525D it
+  // replaced. The colours that sit on the road with it (`asphaltEdge`, `asphaltPatch`, `manholeLid`)
+  // moved with it by the same ratio the picker applied to them live, so they ship as he saw them.
+  // #636972 under `?roads=classic`, see ROADS_CLASSIC below.
+  asphalt: '#676C74',
   // The startup screen's void (game/splash.js), and the page, the web view and the iOS launch
   // screen before it: what a cold start shows while the game loads, so it has to be the same black
   // everywhere or the hand-offs between them flash.
@@ -63,12 +67,18 @@ export const PALETTE = {
   // Flat, no gloss — the HUD's rule (no white shine) holds for the one thing on screen at boot too.
   loadTrack: '#2A2A2E',
   loadFill: '#F5C130',
+  // The stick's debug line off the taxi's nose (game/steerline.js): the raw thumb, and the street it
+  // snapped to in the taxi's yellow.
+  steerLineStick: '#FFFFFF',
+  steerLineStreet: '#F5C130',
+  // …and what the taxi itself is going to do at the junction ahead.
+  steerLinePlan: '#4FD1FF',
   // The startup screen's logo (game/splashlogo.js): white faces, and the cool grey its extrusion's
   // sides fall to away from the light. Lit by its own neutral light rather than the scene's: the
   // late-afternoon sun and the warm fill turned even pure white into cardboard tan.
   splashLogo: '#FFFFFF',
   splashLogoShade: '#4C5468',
-  asphaltEdge: '#535A65',
+  asphaltEdge: '#72767E',
   // Tyre rubber on the road. Not black: pure black over a blue-grey asphalt read as a hole cut in
   // the road rather than something lying on it, and a touch of warm brown is what rubber smeared
   // into tarmac actually is.
@@ -89,7 +99,7 @@ export const PALETTE = {
   // Manhole covers (city/manholes.js). The lid is cast iron, darker than the asphalt round it so the
   // disc reads at play zoom; the frame is the worn steel ring tyres polish, lighter than the road,
   // which is what still says "metal" once the light has gone (the shader's glint goes with the sun).
-  manholeLid: '#3B3F45',
+  manholeLid: '#494C50',
   manholeFrame: '#8C9097',
   crosswalk: '#DAD7CB',
   // A bike lane down the length of the block (city/markings.js): a dull brick red, darker than the
@@ -219,6 +229,9 @@ export const PALETTE = {
   // The strip light on the bay ceiling. Unlit (see `unlitMaterial`) — it *is* a light source, and
   // a pale box standing in its own shadow reads as grey paint.
   garageLight: '#FFE7B8',
+  // The exit lamp beside the door (city/garage.js), flashing while it is open. Pushed past the
+  // wall's own #DDA62F toward orange so the two are not one colour; the trim housing does the rest.
+  garageExitLamp: '#FF8A1C',
   // The paint on the forecourt: two guide lines out of the bay, and the only thing left wearing
   // this since the envelope above went yellow. It was a fascia band over the door for a long time
   // and then a course under the coping; on a yellow wall a yellow band is not a band.
@@ -1071,6 +1084,11 @@ export const PALETTE = {
   garbageMetal: '#AEB4BC',
   // The exhaust stack on the cab roof: a cool blue-grey steel, flat-shaded.
   garbageStack: '#929FB5',
+  // The diesel puff out of that stack (game/garbage.js), through the Lambert dust pool. Sooty and a
+  // touch warm. Unlike `wreckSmoke` it does not have to beat the tarmac: it leaves a mouth three
+  // units up, so it is seen against the truck's own green body, a roof or the road, and on every one
+  // of those it reads as a dark puff, which is the whole point of a diesel.
+  dieselSmoke: '#4E4A46',
   // The car wash (city/carwash.js): a white shed with a bright blue fascia and soap bubbles on it,
   // a pale concrete lot so it reads as a different paved thing from the road, and brushes in the
   // two colours every wash in the world uses.
@@ -1099,7 +1117,7 @@ export const PALETTE = {
   // The gas station (city/gasstation.js), the roadside block's other business: a green canopy
   // with a yellow stripe — green rather than red so the red tube man in front of it still reads —
   // a cream brick store, white pumps, and the bright underside every forecourt canopy has at night.
-  gasGreen: '#2EACEA',
+  gasGreen: '#D9342B',  // red since 2026-11-29 (Tyler: "swap teal for a red"); was #2EACEA
   gasStripe: '#F5C531',
   gasWhite: '#F1F0EA',
   gasStoreWall: '#D8C7A6',
@@ -1177,6 +1195,22 @@ export const PALETTE = {
   billboardLamp: '#FFF2CC',
   // The lamps' beams, additive: warm, and dim, because they add to whatever is behind them.
   billboardBeam: '#4A3D24',
+  // The graffiti (city/graffiti.js): spray-can colours a notch off full saturation, so a piece
+  // reads as paint on a wall in the city's own toy palette rather than as a sticker on it. Each
+  // fill has a deep partner for the lower half of its letters. No white: the light outline is a
+  // warm cream, and nothing is drawn as a highlight (no gloss, Tyler).
+  graffitiInk: '#1F2229',
+  graffitiCream: '#EDE4CF',
+  graffitiPink: '#E2679A',
+  graffitiPinkDeep: '#B2457A',
+  graffitiTeal: '#2DB0A2',
+  graffitiTealDeep: '#1C7F78',
+  graffitiOrange: '#EE8A3C',
+  graffitiOrangeDeep: '#C25E28',
+  graffitiPurple: '#7C5EC8',
+  graffitiPurpleDeep: '#55409C',
+  graffitiYellow: '#F0C04C',
+  graffitiBlue: '#3D80D6',
   // The tube man at the car wash (game/tubeman.js), off the photo Tyler sent: a fire-engine
   // red tube, a shock of yellow streamers for hair and the same yellow on the cuffs, a white
   // cartoon face, and a dark blower box under him.
@@ -1310,7 +1344,7 @@ export const PALETTE = {
   // A mended cut in a lane (city/asphaltpatch.js): newer tarmac a step darker than the road, and the
   // crack seal poured round its edge. Tyler's reference photo puts the contrast in the seal, not the
   // patch: a tar line far darker than anything else on the street round a fill barely off the road.
-  asphaltPatch: '#3B4047',
+  asphaltPatch: '#4C5055',
   asphaltSeal: '#050506',
   bridgeApproach: '#C4C0B6',
   // The steel finger joint that replaced them (2026-11-25, Tyler: "a little transition ... a shiny
@@ -1356,6 +1390,14 @@ export const PALETTE = {
   // Rust bleeding from the window frames, and the scum line round the foot of the house.
   trashRust: '#7A4A2C',
   trashStack: '#2F3236',
+  // The cargo barge, the trash barge's other half (geometry/boat.js `load: 'crates'`): the same
+  // scow carrying the flatbed's timber crates. Told apart from the trash barge at a glance by its
+  // load first and its paint second — a slate-blue hull rather than rusty brown, still dark against
+  // the water, and an off-white wheelhouse instead of hunter green, so two barges in frame never
+  // read as one boat twice.
+  cargoHull: '#3A4654',
+  cargoDeck: '#4A4F55',
+  cargoHouse: '#C9CCC4',
   // --- The construction crane (city/crane.js) -----------------------------------
   //
   // Held to the harbor's rule: warm means "act on this", and a crane is the opposite of that. So
@@ -1539,8 +1581,68 @@ export const PALETTE = {
   rainSkyTop: '#5B6878',
   rainSkyBottom: '#9AA5AF',
   rainSun: '#C9CCD2',
+  // A lightning bolt in the squall (game/lightning.js): drawn additive, so a pale violet-white.
+  lightningBolt: '#E4E2FF',
   rainHemiSky: '#9FB0C4',
   rainHemiGround: '#3A3F46',
+  // A snowstorm (game/snow.js). A brighter lid than the rain's: snow light is flat and pale, and
+  // the ground bounces more of it back up (`snowHemiGround` is the snow itself, seen from below).
+  snowSkyTop: '#8E9BAA',
+  snowSkyBottom: '#C9D1D9',
+  snowSun: '#E4E8EE',
+  snowHemiSky: '#B9C6D4',
+  snowHemiGround: '#9AA3AD',
+  // The cover itself, a touch blue of white so a sunlit roof does not clip to paper; and the flakes.
+  snowCover: '#E2E8EE',
+  snowFlake: '#F2F5F8',
+  // The holidays (game/holidaylights.js): the fir in the park, its star, and the bulbs on it and on
+  // the rooflines. Saturated on purpose: they are lamps, and a lamp at 2 px has only its hue.
+  firNeedles: '#2F5A3A',
+  holidayStar: '#FFD25A',
+  holidayRed: '#FF3B3B',
+  holidayGreen: '#3BFF6A',
+  holidayGold: '#FFC23B',
+  holidayBlue: '#3B9BFF',
+  holidayWhite: '#FFF4D6',
+  // The greenery hung with them (game/holidaylights.js): fir garland in two greens, wreaths, red bows.
+  garlandDark: '#1F4A2C',
+  garlandLight: '#2E6B3A',
+  wreathGreen: '#25553A',
+  wreathBow: '#C42430',
+  // The pond frozen into a rink (game/rink.js). The ice a clear step darker and bluer than the snow
+  // round it, or the rink is a patch of the same white; the boards white with a red cap, and the
+  // skaters in winter coats.
+  rinkIce: '#AFC8DA',
+  rinkIceEdge: '#97B4CA',
+  rinkBoard: '#EEF1F4',
+  rinkBoardCap: '#C8343A',
+  skaterCoatA: '#B8323A',
+  skaterCoatB: '#2F5F8F',
+  skaterCoatC: '#3C7A4E',
+  skaterCoatD: '#D49A2A',
+  skaterCoatE: '#6A4C8C',
+  skaterTrousers: '#2C2F38',
+  // The snowplow (geometry/plow.js): a municipal orange truck with a yellow blade, the amber beacon
+  // dark in its housing and lit as it works; and Santa, the Snow Day's rider. A pure, saturated
+  // orange and not a red-orange: with an orange bed behind it the whole truck read as a fire engine
+  // at a glance (Tyler, 2026-11-29).
+  plowBody: '#F2700A',
+  plowCab: '#FF8414',
+  plowBlade: '#F2C230',
+  plowBladeEdge: '#3A3C42',
+  // The dump bed behind the cab (Tyler, 2026-11-29: "more like a dump truck"), galvanised grey so
+  // the orange is the cab's alone, its ribs a shade darker, and the red cinders heaped in it.
+  plowBed: '#C4C9CF',
+  plowBedRib: '#8E959E',
+  cinder: '#B5452A',
+  // The snow the blade throws: a shade bluer and greyer than the cover, so a puff reads over it.
+  plowSpray: '#A9B8CB',
+  cinderDark: '#8A3320',
+  plowGhost: '#F5B27A',
+  santaRed: '#C8202A',
+  santaFur: '#F4F1EA',
+  santaBelt: '#1C1A1A',
+  santaSack: '#8A5A2E',
   // The streaks and the crowns. Pale and a touch blue, never white: at 0.3 alpha over asphalt a
   // white streak reads as snow.
   rainStreak: '#C8D6E6',

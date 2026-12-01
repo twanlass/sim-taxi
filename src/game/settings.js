@@ -46,6 +46,14 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // One of `MODES` in game/difficulty.js. Easy by default: it is the curve the game shipped with
   // before the row existed, so nobody's game changes until they pick another.
   difficulty: 'easy',
+  // Joystick mode: free driving on a stick bottom left, gas and brake bottom right, and the iOS app
+  // held sideways (Tyler, 2026-11-29: "a mode that you can toggle on and off from our debug
+  // settings"). Off is the game as it is on main, tap a rider and the taxi drives. Read once at
+  // boot, so the row reloads the page.
+  joystick: false,
+  // Fast weather: an Arcade run's weather clock at `FAST` times (game/weather.js), so a snow
+  // run's edge crosses the city in ~25 s. A debug row, live.
+  fastWeather: false,
 });
 
 /**
@@ -86,6 +94,8 @@ export function cleanSettings(raw) {
     // A stored `resolution`/`frameRate` from before the toggle is dropped: the toggle starts fresh.
     quality: Object.hasOwn(QUALITIES, src.quality) ? src.quality : DEFAULT_SETTINGS.quality,
     difficulty: Object.hasOwn(MODES, src.difficulty) ? src.difficulty : DEFAULT_SETTINGS.difficulty,
+    joystick: typeof src.joystick === 'boolean' ? src.joystick : DEFAULT_SETTINGS.joystick,
+    fastWeather: typeof src.fastWeather === 'boolean' ? src.fastWeather : DEFAULT_SETTINGS.fastWeather,
   };
 }
 

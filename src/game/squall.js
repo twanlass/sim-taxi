@@ -137,7 +137,10 @@ export function createSquall({ pin = null, rng = Math.random, ramp = RAMP } = {}
   const mask = (c, x, z, t) => cellMask(c, x, z, t, ramp);
   // `t` is the weather's own time (the ragged edge's noise), always running; `clock` is the
   // crossings', held at zero until `begin()`.
-  const state = { t: 0, clock: 0, running: false, crossing: -1, progress: 0, pinned: pin, maxWet: 0 };
+  // `closed`: no new crossing sets off (the weather turning to snow, game/weather.js).
+  const state = {
+    t: 0, clock: 0, running: false, crossing: -1, progress: 0, pinned: pin, maxWet: 0, closed: false,
+  };
 
   // The grid, and the texture the ground reads it from. One channel, linear filtered, so the
   // trail's edge is smooth at ~1.8 units a texel.
@@ -180,6 +183,11 @@ export function createSquall({ pin = null, rng = Math.random, ramp = RAMP } = {}
         return;
       }
       if (n !== state.crossing) {
+        // Closed: the one under way finishes, the next never sets off.
+        if (state.closed) {
+          cell.on = false;
+          return;
+        }
         state.crossing = n;
         newCrossing();
       }
@@ -304,7 +312,18 @@ export function createSquall({ pin = null, rng = Math.random, ramp = RAMP } = {}
     pin: (v) => { state.pinned = v; settle(); },
     /** Jump the crossing clock — `?squall` takes a while to arrive, and this is for looking at it. */
     seek: (t) => { state.clock = t; state.running = true; },
+    /** Let no new crossing set off (true) or let them again (false) — game/weather.js. */
+    close: (v) => { state.closed = v; },
     /** Start the crossing clock: the taxi is on the road. Idempotent. */
     begin: () => { state.running = true; },
+    /**
+     * Back to before the first crossing, clock stopped, for a run played again in place under the
+     * weather turning (game/weather.js): its clock restarts from zero, so this one has to as well, or
+     * the two disagree about which crossing is the last. The wet left behind dries on its own.
+     */
+    restart: () => {
+      if (state.pinned !== null) return;
+      state.clock = 0; state.running = false; state.crossing = -1; state.closed = false; cell.on = false;
+    },
   };
 }

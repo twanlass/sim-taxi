@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { color } from '../palette.js';
 import {
-  bakeColor, hash01, propMaterial, stampEntry, unlitMaterial, CLOUD_UNIFORMS, CLOUD_GLSL,
+  bakeColor, hash01, lampStrength, propMaterial, stampEntry, unlitMaterial, CLOUD_UNIFORMS, CLOUD_GLSL,
 } from '../util/geo.js';
 import { facadeQuads, setPaneSink } from '../city/buildings.js';
 import { gpuMaterials } from '../util/gpu.js';
@@ -10,6 +10,7 @@ import { createLitOn, litSwitchNodes, poolTwin } from './gpulit.js';
 import { KERB_H } from '../city/ground.js';
 import { courtRect } from '../city/blacktop.js';
 import { skateRect } from '../city/skatepark.js';
+import { pondKeepOut } from '../city/pond.js';
 import { CAR_LEN, CAR_W } from '../sim/traffic.js';
 import {
   headlightGeometry, headlightAnchors, headlightMaterial, coneGeometry, coneMaterial, coneQuat,
@@ -319,7 +320,7 @@ export function lampKeepOff(props) {
   return [
     ...(props.court ? [courtRect(props.court)] : []),
     ...(props.skatepark ? [skateRect(props.skatepark)] : []),
-    ...(props.pond ? [{ x: props.pond.x, z: props.pond.z, r: props.pond.r }] : []),
+    ...(props.pond ? [pondKeepOut(props.pond)] : []),
   ];
 }
 
@@ -447,7 +448,7 @@ function poolMaterial() {
 function poolGlsl() {
   return new THREE.ShaderMaterial({
     uniforms: {
-      uColor: { value: color('lampPool') }, uStrength: { value: 0.45 }, ...litUniforms(),
+      uColor: { value: color('lampPool') }, uStrength: lampStrength(0.45), ...litUniforms(),
     },
     transparent: true,
     depthWrite: false,

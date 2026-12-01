@@ -260,7 +260,7 @@ export function waterNodeMaterial(material, N, K, still = null) {
         const body = mix(outgoingLight, under, exp(vec3(...K.ABSORB).negate().mul(s)));
         const fres = max(
           fresnel(cosT).mul(1 - K.REFLECT_FLOOR).add(K.REFLECT_FLOOR).mul(tune.reflect),
-          float(1).sub(smoothstep(0, tune.rim, edge)).mul(K.RIM_REFLECT),
+          float(1).sub(smoothstep(0, tune.rim, edge)).mul(tune.rimReflect),
         );
         outgoingLight.assign(mix(body, N.sky, fres).add(this.spec.mul(K.GLINT))
           .add(N.sky.mul(tune.glow).mul(float(1).sub(smoothstep(0, tune.glowW, edge)))));
@@ -310,6 +310,16 @@ export const pondEdgeNode = (pond) => (world) => {
   const f = float(1).sub(sin(ang.mul(2).add(l2.phase)).add(1).mul(0.5 * l2.amp))
     .sub(sin(ang.mul(3).add(l3.phase)).add(1).mul(0.5 * l3.amp));
   return max(f.mul(pond.r).sub(pond.bank).sub(length(off)), 0);
+};
+
+/** The rink-shaped pond: inside distance to the waterline's rounded rectangle. */
+export const rinkEdgeNode = (pond) => (world) => {
+  const b = pond.bank;
+  const rc = Math.max(pond.rc - b, 0.1);
+  const off = world.xz.sub(vec2(pond.x, pond.z));
+  const q = abs(off).sub(vec2(pond.hx - b, pond.hz - b)).add(rc);
+  const d = length(max(q, vec2(0))).add(min(max(q.x, q.y), 0)).sub(rc);
+  return max(d.negate(), 0);
 };
 
 /** The north park's lake: a lobed ellipse. */

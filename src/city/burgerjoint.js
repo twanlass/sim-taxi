@@ -6,7 +6,7 @@ import { glaze, glassMeshes } from './buildings.js';
 import { arcCurve, lineCurve } from './curves.js';
 import { KERB_H } from './ground.js';
 import {
-  DIR, GRID_I, GRID_J, LANE_TO_KERB, isSegmentClosed, junctionReach, lineX, lineZ,
+  DIR, GRID_I, GRID_J, LANE_TO_KERB, isSegmentClosed, junctionReach, lineX, lineZ, SIDEWALK_EXTRA,
 } from './grid.js';
 
 // The city's one burger joint: a single-storey roadside restaurant with a drive-through lane
@@ -359,7 +359,7 @@ export function chooseBurgerBlock(rng, blocks) {
  * needs one — a lane is a single curve and a turn is a single Bézier. A drive-through is five
  * pieces, so this is the join: the same `at`/`tangentAt`/`length` shape, over a list.
  */
-function chainCurves(curves) {
+export function chainCurves(curves) {
   const spans = [];
   let total = 0;
   for (const curve of curves) {
@@ -390,7 +390,10 @@ export function burgerSite(block) {
   const { x0, z0, x1, z1 } = block.bounds;
 
   const laneX = x1 - LANE_INSET;          // the lane's centreline, running −Z
-  const turnZ = z0 + EXIT_LIFT;           // where it turns out of the lot
+  // Raised by the block's extra pavement (`SIDEWALK_EXTRA`, grid.js), so the run from the kerb to
+  // the turn is the length it was on a 12-unit block: the visit is timed to the speaker's clip, and
+  // the 1.5 more lane cost it half a second (12.10s against 11.6, tools/probe.mjs).
+  const turnZ = z0 + EXIT_LIFT + 2 * SIDEWALK_EXTRA; // where it turns out of the lot
   const exitZ = turnZ - TURN_R;           // the short +X run across the near kerb
   const kerbZ = z1;                       // the +Z kerb the lane comes in over
   const kerbX = x1;                       // the +X kerb it goes out over

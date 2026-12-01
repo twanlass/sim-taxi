@@ -420,6 +420,26 @@ They are decided **first**, before anything else in `createLayout`, because a wi
 extra width out of the blocks either side of it and `blockBounds` cannot answer until
 `setArterialLines` has been told.
 
+### Scale: what is oversized on purpose and what was not (`?scale2=classic`)
+
+The vehicles are drawn big and that is the design: a car is 3.68 long and 2.07 tall, the taxi 4.07
+by 2.47, and lanes, collision envelopes, the Loco moves and every tap target are built around those
+numbers. The scale pass (2026-11-30) measured everything against them and moved only what had been
+sized for a much smaller car:
+
+| | Before | Now |
+|---|---|---|
+| People (`PERSON_SCALE`, geometry/person.js) | 3.32 tall, 1.34× the taxi | 2.72, 1.10× |
+| Ground storey / shop door (`GROUND_H`) | 2.4 / 1.95, door 0.59 of a rider | 3.4 / 2.95, rider plus a tenth |
+| Least one-storey building (`ONE_STOREY_MIN`) | 3.1 (73 of 291 under the box truck's 3.5) | 4.3 |
+| Gap between neighbouring shops (`PARTY_INSET`) | 1.7, median front 3.6 against a 4.07 taxi | 0.4, party walls blind |
+
+Real-world ratios were not the target: a real shop storey is ~2.5 car heights, and every unit a
+one-storey shop gains hides 1.54 more units of street behind it from this camera. The pass goes about
+halfway, and the street-side `INSET` did not move, so every sightline measured off a street face
+(the kerb marks, the bank's band, the garage door) holds. The courtyard's front wings and trees rose
+with the ground storey so the probe's bare-trunk check still holds.
+
 ## The depot block
 
 `city/garage.js`. One block per city is `type: 'garage'` instead of `'built'`, which takes it out
@@ -500,6 +520,17 @@ wall, inside the coping's 0.18 overhang so their outer faces are never coplanar,
 under the coping's underside, which is more than the 0.04 the lip hides. It is now the separator
 between the dark coping and the course, a job the sliver of yellow wall used to do. Unlit and in
 the bloom (kind `window`), like the sign. `?depotneon=classic` leaves it off.
+
+**An amber exit lamp flashes beside the door while it is open** — the light an underground garage
+shows the pavement while a car comes up the ramp. It sits on the street face in the run of wall
+between the door's +Z post and the corner, 0.7 off the post where there is room and centred in the
+run on a block narrowed by arterials (the run is about one unit between two). The lens is
+`garageExitLamp`, pushed toward orange because the wall is nearly amber already, and it stands in a
+trim-grey housing with a hood, which is what makes it read as a lamp at play zoom. `setDoor` records
+the open fraction and `update` flashes the lens (0.45s lit in 0.9s) whenever the curtain is off the
+ground at all, so it covers the opening vignette, the repair trip and the clip that borrows the door.
+Unlit and in the bloom as a `pod`; dark, its colour drops to 22% and its `bloomScale` to 0, so a shut
+door spills nothing. `?garagelight=classic` leaves it off.
 
 **The office window lights up after dark**, on the same switch as the city's lit windows
 (`switchedLights` in game/citylights.js): night or a squall's shade passes the pane's threshold and
@@ -1094,6 +1125,64 @@ as well. The steel and the poster go into the sightline field, so no fare is pla
 board hides. Shots `billboard`/`billboard-far` frame the first, `billboard-burger`/`billboard-burger-far`
 the second.
 
+## Graffiti
+
+Flat vector graffiti on walls the camera can see (`city/graffiti.js`): six or seven pieces per city,
+never more than seven, at least 14 units apart (except inside the skatepark) and no piece twice. Tyler asked for
+"really simple vector graffiti on a few of the walls. Not a lot" (2026-11-30). `?graffiti=classic`
+leaves the walls bare.
+
+**Where.** Only walls facing +X or +Z, since those are the only faces this camera sees, and only
+walls a writer would pick:
+
+- **The skatepark**, up to three: a throw-up across the back of the +u quarter pipe, which always
+  faces the camera (the park is a rotation, so +u is +X or +Z, see `makeSkatepark`), and a small one
+  low on each quarter pipe's camera-facing side, at the outer end where the transition is tall
+  enough to hold it. Spacing does not apply between these three. Tyler, 2026-11-30: "any in the
+  skate park?"
+- **The river's south channel wall**, two pieces (three in a city that has nothing else to offer),
+  8 units in from each end of the island. Neither the channel nor the bridges nor the L are in the
+  sightline field, so a river piece is tested by hand: its sightline walked across the channel
+  against each deck and against the L's viaduct (`viaductOpen`), then handed to the field from the
+  far bank. The first piece painted landed straight behind the L's through truss.
+- **The graveyard's wall**, on its +Z or +X side between two piers: the **roll**, all three names as
+  one 6:1 production as tall as the wall and its coping together, stood just proud of the coping's
+  overhang. The wall is knee-high, so longer was the only way to make it bigger (Tyler asked for
+  bigger). A stretch too short for it takes one small throw-up. On the wall
+  rather than a headstone: a tagged grave reads as desecration, not as a lived-in city.
+- **One of the L's columns**, a small throw-up turned to read bottom to top, the way a tag goes up
+  a pole (`vertical` on the site rotates the UVs). Only columns on a straight piece of the line,
+  inside the island.
+- **A building's blind party wall where it stands up over its neighbour** (#870 made those walls
+  blind). Rare: since the scale pass most of the city is one storey at one height, so about one city
+  in three has one. The piece goes as low on the wall as the sightline allows, which is just over
+  the neighbour's roof.
+
+Every piece is sightline-checked at five points through the city's height field
+(`game/sightline.js`), each stood 0.6 off its wall, because a point *on* the wall marches along its
+own building in the other axis.
+
+**What.** Eight pieces in one canvas atlas, drawn as vector shapes in Space Grotesk the way the
+billboard posters are: four throw-ups (bubble letters in a fat outline with a drop shadow and a
+split fill, the lower half a deeper shade) and four tags (a leaning condensed handstyle with a
+swoosh, a crown or a star), plus the roll in a long cell of its own on a third row. Three of the writers are the family that designed the game, TDUB, NIA
+and ISLA, each as a throw-up and a tag (Tyler, 2026-11-30); SKRT and ZAP are the city's own. The
+small spots (the skatepark, the L) take throw-ups first: at that size a tag's strokes are under a
+pixel and it reads as a dark speck, where a throw-up still lands as a dot of colour. The colours are `graffiti*` in `palette.js`: a notch under full
+saturation, and a cream rather than white light outline, with nothing drawn as a highlight. At
+play zoom a throw-up is ~25 screen pixels wide, which reads as a blob of colour in a dark outline;
+the letters are for a player who pinches in.
+
+**Which.** By hash of where each wall is, salted with the skyline, never by a draw: the same city
+paints the same pieces in the same places, and no other stream moved when this went in.
+
+**How it draws.** One mesh, one draw call. Each piece is a quad 0.02 proud of its wall (two
+surfaces on one plane would fight), cut out of the atlas at half alpha so nothing sorts. It receives
+the sun's shadow and the wall's AO and casts neither. It rises with its building in the entrance
+wave. Two things it does not do: the river's reflection mirrors the bare wall (the water shader draws
+the wall from its colour, not its geometry), and the headless tools have no canvas, so they get
+the quads with no art on them.
+
 ## The construction crane
 
 One mid-rise per city is adding floors (`city/crane.js`): its flat roof grows a bare concrete storey,
@@ -1139,10 +1228,16 @@ cast no shadow (`?crane=shadow` turns that on). The two red aircraft lamps bloom
 ## The roadside lot, and its tube man
 
 The fourth block taken from the tower generator (`city/roadside.js`, `?roadside=classic` to give it
-back) is a roadside business with an inflatable tube man on its corner: a car wash or a gas
-station, a coin flip off the city seed (`roadsideKind`, on a stream of its own so the flip moves
-nothing else). Both stand on the same block. `?roadside=carwash` or `?roadside=gas` pins one. Tyler
-had the two built side by side to compare and then picked both (2026-10-17).
+back) is a roadside business. It is always the gas
+station now that the taxi can fill up there ([gameplay.md](gameplay.md#the-gas-station)): its pump
+island and columns stand along the canopy's outer (+X) edge, the +X side of a lane laid to the
+burger joint's numbers, and the inflatable tube man stays with the car wash (Tyler, 2026-11-29).
+`chooseRoadsideBlock`
+prefers blocks where both of that lane's roads are open. Under `?gas=classic` it is a car wash or a
+gas station, a coin flip off the city seed (`roadsideKind`, on a stream of its own so the flip moves
+nothing else), with the old centred island. Both stand on the same block. `?roadside=carwash` or
+`?roadside=gas` pins one. Tyler had the two built side by side to compare and then picked both
+(2026-10-17).
 
 **The car wash** (`city/carwash.js`) is a wash tunnel against the block's −Z edge, with its long +Z side open on posts (a pane of
 translucent reflective glass, the buildings' curtain glaze at 0.35 opacity, fills each bay between them, so the
@@ -1299,6 +1394,15 @@ never gets to spend time meshing a broken city.
 > need a connectivity guarantee stronger than the current all-pairs check.
 
 ### A duck pond
+
+**A rounded rectangle, up to 17 by 7.4, laid along a park district's long axis** (Tyler, 2026-11-25:
+"a larger pond that maybe more rectangular with rounded edges"). `planRink` prefers a district the
+statue did not take and fills its 12-unit short side to the same `POND_SET` from the walk the round
+pond kept; on a single block the plot clamps it back to about a square. Its shape is what lets it
+freeze into a believable ice rink at the holidays ([rendering.md](rendering.md#the-holidays--gameholidaylightsjs-the-fir-in-citypropsjs)).
+Everything that keeps off the water — the trees, the grass, the court, the skatepark, the lamps, the
+walking birds — asks `pondDist`, `pondNear` or `pondKeepOut`, which answer for either shape, rather
+than reading a radius. `?pond=classic` keeps the lobed round pond the rest of this section describes.
 
 **Exactly one a city, and never in the statue's park.** Those are the two things a municipality puts
 in the middle of a green, and standing them in the same one leaves every other park with nothing —
@@ -1738,6 +1842,13 @@ other's). It's routed pile to pile with `findRouteOnto`, not left to the ambient
 never put it on the one lane beside a pile. The next pile is the nearest full one, weighted toward
 the taxi so the player sees it work. With nothing to collect it drives to a random junction and asks
 again.
+
+**It puffs diesel smoke.** A small dark puff out of the cab's exhaust stack every 2.4-5.5s, driving
+or parked, and a three-puff cough the moment it pulls away from a stop (its speed crossing 0.6 on the
+way up), which catches it leaving a pile and leaving a red alike. The puffs come out of the shared
+dust pool (`game/dust.js`) in `PALETTE.dieselSmoke`, so they cost no draw call of their own, and they
+time off their own run-seed stream (`runSeed + 737`) so the bags still draw what they did.
+`?truckpuff=classic` for a clean stack.
 
 **Green is the garbage truck's.** No box truck's cab is painted green (`PALETTE.truckCabBarred`,
 `truckPaint` in `sim/traffic.js`): a truck that rolls it steps on to the next paint rather than

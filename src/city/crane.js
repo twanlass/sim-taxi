@@ -50,7 +50,8 @@ const COUNTER = 3.6;          // counter-jib, mast to the back end
 // and the jib are four main bars each (`BAR`, 0.17: about 1.3 CSS px and 2.6 device px at play
 // zoom), tied by a ring of cross struts every `BAY` and one diagonal per face per bay.
 // Few enough members that each one reads, thick enough that none of them shimmers.
-const MAST_W = 0.95;          // the mast's square section, bar centre to bar centre
+const MAST_W = 0.95;
+const MAST_NUDGE = 0.07;     // see `chooseCraneSite`          // the mast's square section, bar centre to bar centre
 const JIB_W = 0.7;            // the jib's square section at the root, tapering to `JIB_TIP` of that
 const JIB_TIP = 0.55;
 const BAR = 0.17;             // a main bar
@@ -115,7 +116,10 @@ export function chooseCraneSite(towers, { taken = [], bank = null, pad = null, b
     if (t.top > MAX_TOP || t.top < MIN_TOP) continue;
     // Keep a helicopter's approach clear of the jib's circle.
     if (pad && Math.hypot(pad.x - deck.cx, pad.z - deck.cz) < REACH + COUNTER + 6) continue;
-    const mast = { x: deck.cx, z: deck.cz };
+    // A hair off the deck's centre: roof furniture is centred on the deck too, and a stair hut about
+    // the mast's own width put its face on the plane of a mast bar (seed 1, after the scale pass
+    // reshaped the towers' tiers) — a coplanar tie `tools/zfight.mjs` reports.
+    const mast = { x: deck.cx + MAST_NUDGE, z: deck.cz + MAST_NUDGE };
     const slabTop = t.top + STOREY;
     // The tallest thing in the circle the jib (and the counter-jib, shorter) sweeps.
     let roof = slabTop + STUB;

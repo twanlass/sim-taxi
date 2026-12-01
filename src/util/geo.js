@@ -5,6 +5,7 @@ import { bindPropNodes, PropLambertNodeMaterial } from './gpumaterial.js';
 import { bindPaint, PaintNodeMaterial } from './gpupaint.js';
 import { createCloudNodes } from './gpuclouds.js';
 import { createPaving } from './gpupaving.js';
+import { createSnowNodes } from './gpusnow.js';
 import { PALETTE, plazaLook } from '../palette.js';
 import {
   PITCH, HALF_SPAN_X, HALF_SPAN_Z, HALF_ROAD, HALF_ARTERIAL, GRID_I, GRID_J, LANE_TO_KERB, isArterialX, isArterialZ, RIVER_EXTRA,
@@ -951,6 +952,8 @@ export const CLOUD_UNIFORMS = {
   // The lights against the shade (from, over), whether the drizzle thins the drops rather than
   // fading them, and the cell's strength as it comes up and dies away.
   uCellLight: { value: new THREE.Vector4(0, 1, 0, 1) },
+  // A lightning strike's light under the cell, 0..1 (game/lightning.js): lifts what the shade took.
+  uCellFlash: { value: 0 },
 };
 
 /**
@@ -1011,8 +1014,10 @@ const CLOUD_LIGHT = /* glsl */ `
 		// a dark patch of weather moving over a sunny city. Reaches well past the rain itself — the
 		// cloud is wider than what falls out of it, and it is what arrives first.
 		float cCell = cellShade(cWorld.xz, uCell, uCellEdge, uCellTime, uCellShape, uCellLight.w);
-		reflectedLight.directDiffuse *= 1.0 - 0.88 * cCell;
-		reflectedLight.indirectDiffuse *= 1.0 - 0.3 * cCell;
+		// A lightning strike (uCellFlash, game/lightning.js) lights the same patch, past the sunny
+		// streets beside it at the peak, so the city under the storm blinks white.
+		reflectedLight.directDiffuse *= 1.0 - 0.88 * cCell + 1.3 * uCellFlash * cCell;
+		reflectedLight.indirectDiffuse *= 1.0 - 0.3 * cCell + 1.6 * uCellFlash * cCell;
 	}
 `;
 
@@ -1027,6 +1032,139 @@ export function setCloudShadows(enabled) {
 if (GPU) {
   let cloudLight = null;
   bindPropNodes({ clouds: () => (cloudsEnabled ? (cloudLight ??= createCloudNodes(CLOUD_UNIFORMS)) : null) });
+}
+
+/**
+ * Snow on the city (game/snow.js, where the reasoning lives). One multiply-and-mix on the diffuse
+ * colour of every `propMaterial()`: whatever faces up goes white, patchily while the cover is thin
+ * (`uSnow.x`), and at ground level the tyre-track map (`tSnowTracks`) cuts it back to dark slush
+ * where the cars have been. No geometry, no texture per surface: a roof, a lawn, a tree crown and a
+ * street all take it from the same few lines, which is the whole point of doing it here.
+ *
+ * - `uSnow`: x the cover, 0..~1.1; y 1 while the track map is live; z the side of the square of
+ *   ground the map covers, centred on the origin; w unused.
+ * - `uSnowFront`: a snow that spreads from a point (game/weather.js): xy where it started, z how
+ *   much shallower it lies per unit away from there, w the deepest it gets. The depth at a point is
+ *   `min(w, uSnow.x - z * distance)`; z 0 (a Snow Day) is the same depth everywhere.
+ * - Faces are judged by the screen-space face normal (the material is flat-shaded anyway), and by
+ *   its absolute y, as the wet ground does: a face pointing down is never one the camera sees.
+ * - Out of it: the vehicles (`gloss`), which move and would wear the street's tracks, and the
+ *   water (`userData.snow = false`, set by every patch in city/riverwater.js).
+ *
+ * `util/gpusnow.js` is the WebGPU twin; keep the two in step.
+ */
+export const SNOW_UNIFORMS = {
+  uSnow: { value: new THREE.Vector4(0, 0, 160, 0) },
+  uSnowColor: { value: new THREE.Color(PALETTE.snowCover) },
+  uSnowFront: { value: new THREE.Vector4(0, 0, 0, 1.1) },
+  // No tracks until game/snow.js hands its map over.
+  tSnowTracks: { value: (() => {
+    const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    t.needsUpdate = true;
+    return t;
+  })() },
+};
+let snowEnabled = false;
+/**
+ * Whether the cover is compiled into the materials on a dry run too. It is by default: snow that can
+ * arrive mid-run (the weather progression) cannot wait on a recompile of every prop shader, which is
+ * a stall of the same order as the cold boot's (~340 pipelines, ~8 s on an M-series Mac). Dry, the
+ * cover is skipped on a uniform branch at `uSnow.x <= 0`, which every fragment of a draw takes the
+ * same way. `?snowshader=classic` compiles it only on a snow day, which is the A/B for its cost.
+ */
+let snowCompiled = false;
+export function setSnow(enabled, { always = true } = {}) {
+  snowEnabled = enabled;
+  snowCompiled = enabled || always;
+}
+export const snowCompiledIn = () => snowCompiled;
+export const snowOn = () => snowEnabled;
+/**
+ * What the additive lamps on the ground (headlight cones, street-lamp pools, the L train's and the
+ * helicopter's beams) are worth over snow. They add light, and added light on a surface already near
+ * white clips: at full strength a car's beams laid two cream-white bars across a junction, brighter
+ * than the snow and warmer than anything around them, which read as a blending fault rather than as
+ * headlights (Tyler, 2026-11-29). A third of it still shows on the trodden grey and the slush.
+ */
+const SNOW_LAMP = 0.3;
+/** How far the snow is in, 0..1, for the lamps: 1 on a Snow Day, eased by the weather turning. */
+let lampSnow = null;
+const lamps = [];
+export const lampOverSnow = () => 1 - (1 - SNOW_LAMP) * (lampSnow ?? (snowEnabled ? 1 : 0));
+/**
+ * A lamp's strength uniform, `base` scaled by `lampOverSnow` now and again whenever the snow moves
+ * (`setLampSnow`) — for the materials built once whose strength nothing else sets per frame.
+ */
+export function lampStrength(base) {
+  const u = { value: base * lampOverSnow() };
+  lamps.push([u, base]);
+  return u;
+}
+/** Leave a strength to its owner, which sets it every frame and folds `lampOverSnow` in itself. */
+export function ownLamp(u) {
+  const at = lamps.findIndex(([v]) => v === u);
+  if (at !== -1) lamps.splice(at, 1);
+}
+export function setLampSnow(v) {
+  if (v === lampSnow) return;
+  lampSnow = v;
+  const k = lampOverSnow();
+  for (const [u, base] of lamps) u.value = base * k;
+}
+const SNOW_GLSL = /* glsl */ `
+uniform vec4 uSnow;
+uniform vec3 uSnowColor;
+uniform vec4 uSnowFront;
+uniform sampler2D tSnowTracks;
+float snowHash(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+float snowNoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(snowHash(i), snowHash(i + vec2(1.0, 0.0)), f.x),
+		mix(snowHash(i + vec2(0.0, 1.0)), snowHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+vec3 snowCover(vec3 base, vec3 w, float up) {
+	// Dry: out before any of it, on a uniform, so a whole draw takes the branch the same way.
+	if (uSnow.x <= 0.0) return base;
+	float face = smoothstep(0.5, 0.85, up);
+	float depth = min(uSnowFront.w, uSnow.x - uSnowFront.z * length(w.xz - uSnowFront.xy));
+	float n = snowNoise(w.xz * 0.21) * 0.65 + snowNoise(w.xz * 1.3 + 7.0) * 0.35;
+	float amt = face * smoothstep(0.0, 0.12, depth * 1.15 - n * 0.9);
+	float low = 1.0 - smoothstep(0.3, 0.6, w.y);
+	#ifdef SNOW_DECK
+	// A bridge deck (userData.snowDeck): street at any height, since the arch carries it 1-2 units up.
+	low = 1.0;
+	#endif
+	float track = uSnow.y * low * texture2D(tSnowTracks, w.xz / uSnow.z + 0.5).r;
+	// The street a shade greyer than the kerb and the roofs, so the grid still reads before a car has
+	// carved it: trodden snow, not fresh.
+	float road = 1.0 - smoothstep(0.08, 0.2, w.y);
+	#ifdef SNOW_DECK
+	road = 1.0;
+	#endif
+	vec3 snow = uSnowColor * (0.93 + 0.07 * n) * (1.0 - road * (0.08 + 0.12 * n));
+	// Slush off a surface no brighter than the asphalt: the junction cobbles and the pale setts are
+	// lighter than the road, and slush taken straight off them came out a pale band, lighter than
+	// the snow around it, wherever the plow or a car had been (Tyler, 2026-11-29). 0.085 is the
+	// asphalt's own linear luminance.
+	float baseLum = dot(base, vec3(0.299, 0.587, 0.114));
+	vec3 wet = base * min(1.0, 0.085 / max(baseLum, 0.001));
+	vec3 slush = mix(wet * 0.6, uSnowColor * 0.45, 0.3);
+	return mix(base, mix(snow, slush, smoothstep(0.05, 0.65, track)), amt);
+}
+`;
+const SNOW_FRAGMENT = /* glsl */ `
+	diffuseColor.rgb = snowCover(diffuseColor.rgb, vSnowWorld,
+		abs(normalize(cross(dFdx(vSnowWorld), dFdy(vSnowWorld))).y));
+`;
+if (GPU) {
+  let nodes = null;
+  bindPropNodes({ snow: () => (snowCompiled ? (nodes ??= createSnowNodes(SNOW_UNIFORMS)) : null) });
 }
 
 /**
@@ -2084,15 +2222,40 @@ function patchProp(material, { ao = true, gloss = null } = {}) {
     + `${cloudsEnabled ? '-clouds' : ''}${painterlyEnabled ? '-paint10' : ''}`;
   // The painterly part is read when three asks, not now: the brush is tagged on the material after
   // `propMaterial()` returns (main.js `brush`), and it decides what compiles (see `paintPlan`).
+  // Snow is read when three asks too: the water opts out on the material after it is made.
+  const snowy = () => snowCompiled && !gloss && material.userData.snow !== false;
   material.customProgramCacheKey = painterlyEnabled
-    ? () => { const p = paintPlan(material); return `${key}-b${p.kind}${p.edge ? '-edge' : ''}${p.foot ? '-foot' : ''}`; }
-    : () => key;
+    ? () => { const p = paintPlan(material); return `${key}-b${p.kind}${p.edge ? '-edge' : ''}${p.foot ? '-foot' : ''}${snowy() ? `-snow${material.userData.snowDeck ? '-deck' : ''}` : ''}`; }
+    : () => `${key}${snowy() ? `-snow${material.userData.snowDeck ? '-deck' : ''}` : ''}`;
 
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, AO_UNIFORMS, SHADOW_UNIFORMS);
     if (cloudsEnabled) Object.assign(shader.uniforms, CLOUD_UNIFORMS);
     const paint = painterlyEnabled ? paintPlan(material) : null;
     if (paint) Object.assign(shader.uniforms, PAINT_UNIFORMS);
+    const snow = snowy();
+    if (snow) {
+      Object.assign(shader.uniforms, SNOW_UNIFORMS);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+varying vec3 vSnowWorld;`)
+        .replace('#include <project_vertex>', `#include <project_vertex>
+	{
+		vec4 sw = vec4(transformed, 1.0);
+		#ifdef USE_INSTANCING
+		sw = instanceMatrix * sw;
+		#endif
+		vSnowWorld = (modelMatrix * sw).xyz;
+	}`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+varying vec3 vSnowWorld;
+${material.userData.snowDeck ? '#define SNOW_DECK\n' : ''}${SNOW_GLSL}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+${SNOW_FRAGMENT}`);
+      if (!shader.vertexShader.includes('vSnowWorld = (modelMatrix')) throw new Error('snow: vertex hook missed');
+      if (!shader.fragmentShader.includes('diffuseColor.rgb = snowCover')) throw new Error('snow: fragment hook missed');
+    }
     if (paint?.world) {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
@@ -2220,6 +2383,7 @@ uniform float uCellEdge;
 uniform float uCellTime;
 uniform vec4 uCellShape;
 uniform vec4 uCellLight;
+uniform float uCellFlash;
 ${CLOUD_GLSL}` : ''}`);
 
     if (useAO) {

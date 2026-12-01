@@ -211,7 +211,7 @@ export function planGraveyardPair({ taken, isWater, arterialZ, centrality, distr
   const pool = quiet.length ? quiet : pairs;
   const inner = pool.filter((p) => p.cells.every(([i, j]) => i > 0 && i < GRID_I - 1 && j > 0 && j < GRID_J - 1));
   const from = inner.length ? inner : pool;
-  const key = districts.reduce((sum, d, k) => sum + (k + 1) * (d.bounds.cx * 39.346 + d.bounds.cz * 11.135), 7.7);
+  const key = districts.reduce((sum, d, k) => sum + (k + 1) * ((d.hashAt ?? d.bounds).cx * 39.346 + (d.hashAt ?? d.bounds).cz * 11.135), 7.7);
   const frac = Math.abs(Math.sin(key) * 43758.5453) % 1;
   const pick = from[Math.min(from.length - 1, Math.floor(frac * from.length))];
 
@@ -239,6 +239,41 @@ export function graveyardSite(block) {
 }
 
 // --- The fence ------------------------------------------------------------------
+
+/**
+ * The wall's two camera-facing sides as bare stretches between piers — the +Z run either side of
+ * the gate and the +X run — for the graffiti (city/graffiti.js). Each is a face: its middle on the
+ * wall's outer plane, its outward normal, its length clear of the piers, its height and its
+ * coping's. Empty
+ * unless the fence is the wall: a railing has nothing to paint on.
+ */
+export function wallFaces(site) {
+  if (FENCE_MODE !== 'wall') return [];
+  const { fence, gateX } = site;
+  const gap = GATE_HALF + GATE_PIER / 2;
+  const out = [];
+  const runs = [
+    [fence.x1, fence.z0, fence.x1, fence.z1, 1, 0],
+    [fence.x0, fence.z1, gateX - gap, fence.z1, 0, 1],
+    [gateX + gap, fence.z1, fence.x1, fence.z1, 0, 1],
+  ];
+  // The same split into pier-to-pier pieces as `fenceParts`, so a face never runs through a pier.
+  for (const [ax, az, bx, bz, nx, nz] of runs) {
+    const len = Math.hypot(bx - ax, bz - az);
+    const n = Math.max(1, Math.round(len / PIER_PITCH));
+    for (let k = 0; k < n; k++) {
+      const u = (k + 0.5) / n;
+      out.push({
+        x: ax + (bx - ax) * u + nx * WALL_W / 2,
+        z: az + (bz - az) * u + nz * WALL_W / 2,
+        nx, nz, len: len / n - WALL_PIER - 0.2, y0: FOOT, h: WALL_H,
+        // The coping on top, and how far it overhangs the face.
+        cope: COPE_H, overhang: (COPE_W - WALL_W) / 2,
+      });
+    }
+  }
+  return out;
+}
 
 /** One straight run of fence from (ax, az) to (bx, bz), axis-aligned. */
 function fenceRun(ax, az, bx, bz, stone, iron, parts, cap) {

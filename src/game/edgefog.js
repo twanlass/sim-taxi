@@ -158,6 +158,22 @@ export const FOG_BODY = [0.84, 0.24];
  * of its old pattern, which is the same pattern. The distance to the kerb (`efd`) and the height
  * slope (`FOG_SLOPE`) still use the true position, so the bank's shape is unchanged.
  */
+/*
+ * **FOG_BURIED: below the ground, and for the shading everywhere, the distance is measured there
+ * too.** Moving the billows to the sightline left the bank's *shape* — how far a fragment is past
+ * the kerb — on the fragment's own x and z, and for anything below the ground that is a different
+ * place from the ground beside it on screen: the channel's water sits 2 down and the floor 6, so
+ * each read the kerb 2.2 and 6.5 units diagonally further from the camera than the bank it shows
+ * through. Two things followed, and both drew seams (Tyler, 2026-11-29, "not quite fading out the
+ * meshes from the river, and some seams … from the edge of the road in the clouds"). The water and
+ * walls at the west mouth fogged harder than the banks beside them, and — the bright part — the
+ * bank's lit and shaded sides fade in by distance (`FOG_SHADE_IN`), so the channel and the floor
+ * showing past the asphalt's skirt were already wearing full weather where the ground next to them
+ * still wore the plain rim: a white band down the river into the clouds, and a hard edge along the
+ * end of the road. So a fragment below y = 0 measures its distance at the sightline's ground point,
+ * and the shading's fade-in does for every fragment, roofs included; the amount above the ground
+ * keeps the true position and the height slope, so the outermost roofs still stand out of the bank.
+ */
 /** The floor's depth: under the river's bed (the channel is 2 down), so it never covers it. */
 export const FLOOR_Y = -6;
 
@@ -234,7 +250,7 @@ const vec3 = (a) => `vec3( ${a.map(f).join(', ')} )`;
 const SHADE_GLSL = FOG_SHADE ? /* glsl */ `
 		float efl = edgeFogNoise( efcp + edgeFogSun.xy * ${f(FOG_LIGHT_STEP)} );
 		float eflit = mix( ${f(FOG_RIM_LIT)}, clamp( 0.5 + ( efnc - efl ) * ${f(FOG_LIGHT_GAIN * 2)} * edgeFogSun.z, 0.0, 1.0 ),
-			smoothstep( ${f(FOG_END)}, ${f(FOG_END + FOG_SHADE_IN)}, efe ) );
+			smoothstep( ${f(FOG_END)}, ${f(FOG_END + FOG_SHADE_IN)}, efes ) );
 		vec3 efc = edgeFog.xyz * ( ${f(FOG_BODY[0])} + ${f(FOG_BODY[1])} * efn )
 			* mix( ${vec3(FOG_SHADE_DARK)}, ${vec3(FOG_SHADE_LIT)}, eflit )
 			* mix( ${vec3(FOG_REGION_COOL)}, ${vec3(FOG_REGION_WARM)}, smoothstep( 0.25, 0.75, efwn.x ) );` : /* glsl */ `
@@ -244,16 +260,18 @@ const FRAGMENT = /* glsl */ `
 #ifdef USE_FOG
 	if ( edgeFog.x + edgeFog.y + edgeFog.z > 0.0 ) {
 		vec2 efp = vEdgeFogWorld.xz;
-		vec2 efq = abs( efp ) - vec2( ${f(FOG_HALF_X - FOG_RADIUS)}, ${f(FOG_HALF_Z - FOG_RADIUS)} );
+		// The view axis in world space (camera +Z), so this follows a yawed camera too.
+		vec3 efv = vec3( viewMatrix[ 0 ][ 2 ], viewMatrix[ 1 ][ 2 ], viewMatrix[ 2 ][ 2 ] );
+		vec2 efg = efp - efv.xz * ( vEdgeFogWorld.y / max( efv.y, 0.05 ) );
+		// Below the ground the distance is measured where the sightline meets it too (FOG_BURIED).
+		vec2 efm = vEdgeFogWorld.y < 0.0 ? efg : efp;
+		vec2 efq = abs( efm ) - vec2( ${f(FOG_HALF_X - FOG_RADIUS)}, ${f(FOG_HALF_Z - FOG_RADIUS)} );
 		float efd = length( max( efq, 0.0 ) ) + min( max( efq.x, efq.y ), 0.0 ) - ${f(FOG_RADIUS)};
 		// The billows and the height only ever push the bank outward, so a fragment inside
 		// FOG_START is fog-free whatever the noise says — and that is most of the screen. Exact,
 		// not an approximation: it skips the five noise reads only where they could not matter.
 		if ( efd > ${f(FOG_START)} || vEdgeFogWorld.y < ${f(FLOOR_Y + 1)} ) {
 		float eft = edgeFog.w;
-		// The view axis in world space (camera +Z), so this follows a yawed camera too.
-		vec3 efv = vec3( viewMatrix[ 0 ][ 2 ], viewMatrix[ 1 ][ 2 ], viewMatrix[ 2 ][ 2 ] );
-		vec2 efg = efp - efv.xz * ( vEdgeFogWorld.y / max( efv.y, 0.05 ) );
 		vec2 efs = efg * 0.022 + vec2( 0.0, ${f(FOG_WARP_SPEED * 0.022)} ) * eft;
 		vec2 efwn = vec2( edgeFogNoise( efs ), edgeFogNoise( efs.yx + 4.7 ) );
 		vec2 efw = efg + ( efwn - 0.5 ) * ${f(2 * FOG_WARP)};
@@ -264,6 +282,9 @@ const FRAGMENT = /* glsl */ `
 		float efh = max( vEdgeFogWorld.y, 0.0 ) * ${f(FOG_SLOPE)};
 		float efe = efd - efn * ${f(FOG_BILLOW)} - efh;
 		float efa = smoothstep( ${f(FOG_START)}, ${f(FOG_END)}, efe );
+		// The shading's fade-in is a look, not a shape, so it is measured on the screen (FOG_BURIED).
+		vec2 efqg = abs( efg ) - vec2( ${f(FOG_HALF_X - FOG_RADIUS)}, ${f(FOG_HALF_Z - FOG_RADIUS)} );
+		float efes = length( max( efqg, 0.0 ) ) + min( max( efqg.x, efqg.y ), 0.0 ) - ${f(FOG_RADIUS)} - efn * ${f(FOG_BILLOW)};
 		// The floor is the fog itself, wherever it shows: through the island's feathered skirt as
 		// much as past it. Partly fogged it would show its own plain colour as a pale band.
 		if ( vEdgeFogWorld.y < ${f(FLOOR_Y + 1)} ) efa = 1.0;

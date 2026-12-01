@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, setFinish, FINISH } from '../util/geo.js';
 import { PALETTE, jitterColor } from '../palette.js';
 import { BARGE_AIR, TUG_AIR } from '../city/river.js';
+import { crateGeometry, crateLook, CRATE } from './crate.js';
 
 // Two boats, and the difference between them is the whole reason the drawbridge exists.
 //
@@ -157,16 +158,93 @@ const HOUSE_Z = -BARGE_LEN / 2 + 1.05;
 const HOUSE_D = 1.25;
 const HOUSE_W = 1.9;
 
+// --- The cargo barge's load ----------------------------------------------------
+//
+// The flatbed's timber crates (geometry/crate.js), stowed in rows: a second barge that two on the
+// river at once can be told apart by (Tyler, 2026-11-29). The same crate, same pine and the same
+// four tints, so it reads as the stuff the trucks carry round town — sized up a tenth, because a
+// truck-scale crate on a 13.75-unit hull read as gravel at play zoom.
+//
+// **One tier, and lower than the heap.** A crate is 0.95 tall at this scale, so the load tops out
+// at 1.32 — the heap's own ceiling, near enough — and the wheelhouse keeps its 0.3 of silhouette
+// over it (the house vanishing into the load is the thing Tyler pulled the funnel for). A few slots
+// hold two small crates stacked instead, 1.43 at the top, and a few are left empty, so the load is
+// a stowed deck rather than one block of pine.
+//
+// **Cheaper than the heap it replaces, by design.** A crate is 48 triangles; over ten seeds the
+// whole cargo barge is 3,000-3,550 triangles against the trash barge's 3,770-4,050, and it carries
+// no gulls — which drops the flock's draw calls in both passes for every cargo barge on the river. Merged into the hull like the heap,
+// so the load costs no draw call of its own.
+const CARGO_CRATE = 1.1;          // scale on the flatbed crate
+const CARGO_SMALL = 0.62;         // ...and on each of a stacked pair
+const CARGO_PITCH = 1.04;         // slot to slot, across and along; leaves ~0.04 for the yaw jitter
+const CARGO_YAW = 0.06;           // radians either way: hand-stowed, not machined
+const CARGO_EMPTY = 0.1;          // share of slots left bare
+const CARGO_PAIR = 0.18;          // ...and holding a stacked pair of small crates
+const CARGO_WALL_CLEAR = 0.3;     // a crate's outer face stays this far inside the hull's half-beam
+
+let crateTemplate = null;
+
+/** One crate off the template: scaled, tinted, turned and stood with its base at `y`. */
+function cargoCrate(rng, scale, x, y, z) {
+  crateTemplate ??= crateGeometry();
+  const geo = crateTemplate.clone();
+  const { tint, turn } = crateLook(rng);
+  const col = geo.attributes.color;
+  for (let i = 0; i < col.count; i++) col.setXYZ(i, col.getX(i) * tint.r, col.getY(i) * tint.g, col.getZ(i) * tint.b);
+  geo.scale(scale, scale, scale);
+  geo.rotateY(turn + rng.range(-CARGO_YAW, CARGO_YAW));
+  geo.translate(x, y + (CRATE * scale) / 2, z);
+  return setFinish(geo, FINISH.MATTE);
+}
+
+/** Rows of crates between hull-frame `z0` and `z1`, four across where the hull is wide enough. */
+function crateLoad(rng, z0, z1) {
+  const parts = [];
+  const big = CRATE * CARGO_CRATE;
+  const across = Math.floor((BARGE_BEAM - 2 * CARGO_WALL_CLEAR) / CARGO_PITCH);
+  const rows = Math.floor((z1 - z0) / CARGO_PITCH);
+  const zStart = (z0 + z1) / 2 - ((rows - 1) * CARGO_PITCH) / 2;
+  // Half the yawed crate's footprint, batten included: what has to clear the hull's side.
+  const halfFoot = (big / 2 + 0.02) * (Math.cos(CARGO_YAW) + Math.sin(CARGO_YAW));
+  for (let r = 0; r < rows; r++) {
+    const z = zStart + r * CARGO_PITCH;
+    // The forward rows run into the bow's round: the outer slots go where the hull draws in.
+    const room = Math.min(halfBeamAt(z - big / 2), halfBeamAt(z + big / 2)) - CARGO_WALL_CLEAR;
+    for (let c = 0; c < across; c++) {
+      const x = (c - (across - 1) / 2) * CARGO_PITCH;
+      if (Math.abs(x) + halfFoot > room) continue;
+      const roll = rng.next();
+      if (roll < CARGO_EMPTY) continue;
+      if (roll < CARGO_EMPTY + CARGO_PAIR) {
+        // Two small crates, the top one stood a hair off the lower lid (0.005) so the pair's
+        // touching faces — one up, one down — are never the same plane.
+        const small = CRATE * CARGO_SMALL;
+        parts.push(cargoCrate(rng, CARGO_SMALL, x + rng.jitter(0.06), BARGE_DECK_Y, z + rng.jitter(0.06)));
+        parts.push(cargoCrate(rng, CARGO_SMALL, x + rng.jitter(0.06), BARGE_DECK_Y + small + 0.005, z + rng.jitter(0.06)));
+      } else {
+        parts.push(cargoCrate(rng, CARGO_CRATE, x, BARGE_DECK_Y, z));
+      }
+    }
+  }
+  return parts;
+}
+
 /**
  * The barge: a scow, a heap and a wheelhouse, all under `BARGE_AIR`.
  *
  * Returns the geometry with `userData.perches` — points on top of the heap and on the bow, in the
  * hull's own frame (bow toward +Z), for the gulls to land on — and `userData.house`, the
  * wheelhouse's windows, which game/boats.js draws as a mesh of its own on the cars' gloss material.
+ *
+ * `load` picks what it carries: `'trash'`, the heap and the gulls' perches, or `'crates'`, the
+ * flatbed's timber crates stowed in rows on a slate-blue hull with an off-white house and no
+ * perches at all — see `crateLoad`. The trash path draws exactly what it always drew from `rng`.
  */
-export function createBargeMesh(rng) {
-  const hullCol = jitterColor(PALETTE.trashHull, rng, { l: 0.03 });
-  const deckCol = jitterColor(PALETTE.trashGrime, rng, { l: 0.03 });
+export function createBargeMesh(rng, { load = 'trash' } = {}) {
+  const crates = load === 'crates';
+  const hullCol = jitterColor(crates ? PALETTE.cargoHull : PALETTE.trashHull, rng, { l: 0.03 });
+  const deckCol = jitterColor(crates ? PALETTE.cargoDeck : PALETTE.trashGrime, rng, { l: 0.03 });
   const ceil = Math.min(BARGE_AIR - 0.02, PERCH_CEIL);
   const perches = [];
 
@@ -176,7 +254,7 @@ export function createBargeMesh(rng) {
   ];
 
   // A low bulwark round the deck, a shade darker than the hull, so the heap sits *in* something.
-  const wall = jitterColor(PALETTE.trashHull, rng, { l: 0.02 }).offsetHSL(0, 0, -0.04);
+  const wall = jitterColor(crates ? PALETTE.cargoHull : PALETTE.trashHull, rng, { l: 0.02 }).offsetHSL(0, 0, -0.04);
   // Straight down the sides, then round the bow on the hull's own curve in short pieces.
   const wallZ0 = -BARGE_LEN / 2 + 0.6;
   const wallZ1 = BARGE_LEN / 2 - BOW_ROUND;
@@ -213,9 +291,11 @@ export function createBargeMesh(rng) {
     }
   }
 
-  // --- The heap. A low mound first, so no deck shows between the pieces, then the rubbish on it.
+  // --- The load: a heap of rubbish, or rows of crates over the same stretch of deck.
   const z0 = HOUSE_Z + HOUSE_D / 2 + 0.25;
   const z1 = BARGE_LEN / 2 - 1.3;   // short of the round, where the hull is still near full beam
+  if (crates) parts.push(...crateLoad(rng, z0, z1));
+  else {
   const zc = (z0 + z1) / 2;
   const az = (z1 - z0) / 2;
   const ax = BARGE_BEAM / 2 - 0.4;
@@ -292,6 +372,7 @@ export function createBargeMesh(rng) {
       perches.push({ x, y: Math.max(BARGE_DECK_Y, y) + h, z });
     }
   }
+  }
 
   // --- The wheelhouse. Its roof stands at `BARGE_AIR` exactly, which is as tall as the flat span
   // lets anything on this boat be. It used to stop 0.3 short so the funnel could show over it, which
@@ -306,7 +387,7 @@ export function createBargeMesh(rng) {
   // its paint (Tyler, 2026-10-14: every vehicle on the cars' paint); the rust and the grime are
   // `FINISH.MATTE`, so only the paint glints. They were briefly on the gloss material before, as
   // `FINISH.TYRE`, whose diffuse of 0.64 took the green to black — which is why MATTE exists.
-  const steel = jitterColor(PALETTE.trashHouse, rng, { l: 0.03 });
+  const steel = jitterColor(crates ? PALETTE.cargoHouse : PALETTE.trashHouse, rng, { l: 0.03 });
   const rust = PALETTE.trashRust;
   parts.push(
     block(HOUSE_W, houseH, HOUSE_D, 0, BARGE_DECK_Y, HOUSE_Z, steel),
@@ -356,7 +437,8 @@ export function createBargeMesh(rng) {
   parts.push(setFinish(bakeColor(lip, PALETTE.trashTyre), FINISH.METAL));
 
   // ...and the bow, on the stem where the bulwark comes round: a bird on the very front of the boat.
-  perches.push({ x: 0, y: BARGE_DECK_Y + 0.22, z: stem });
+  // Not on the cargo barge, which carries no gulls: nothing on it to scavenge.
+  if (!crates) perches.push({ x: 0, y: BARGE_DECK_Y + 0.22, z: stem });
 
   const geo = merge(parts);
   geo.userData.perches = perches;

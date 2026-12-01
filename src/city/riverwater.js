@@ -3,7 +3,7 @@ import { PALETTE } from '../palette.js';
 import { KERB_H } from './ground.js';
 import { WATER_Y, RAIL_H, RAIL_W, DECK_THICK } from './river.js';
 import { GRIME_RISE, GRIME_DEPTH } from './grime.js';
-import { createWaterNodes, waterNodeMaterial, pondEdgeNode, lakeEdgeNode } from './gpuwater.js';
+import { createWaterNodes, waterNodeMaterial, pondEdgeNode, lakeEdgeNode, rinkEdgeNode } from './gpuwater.js';
 
 // The river's surface: facets that move, a bed you can see into, and the far wall and the bridges
 // mirrored in it.
@@ -494,6 +494,8 @@ const compose = () => /* glsl */ `
  *                  south shore's sea lies, if there is one.
  */
 export function patchRiverWater(material, { edges, banks, bridges, wall, sea = null }) {
+  // Water takes no snow (`SNOW_UNIFORMS` in util/geo.js): a white river reads as a road.
+  material.userData.snow = false;
   UNIFORMS.uWaterEdges.value.set(edges.z0, edges.z1);
   UNIFORMS.uWaterSea.value.set(sea?.x0 ?? 0, sea ? 1 : 0);
   if (sea) UNIFORMS.uWaterBasin.value.set(sea.z0, sea.z1, sea.xEnd);
@@ -564,8 +566,8 @@ function patchWater(material) {
 //   held a crown's reach back (`clearOfPond`, city/props.js), so the reflected ray only ever finds
 //   the sky. The river's wall band and bridge decks have no counterpart, which is why the pond
 //   compiles a compose of its own rather than the river's with its planes zeroed.
-// - **The lip runs all the way round**, off the same edge distance as the shelf, at the river's
-//   strength but narrower (POND_RIM_W).
+// - **The lip runs all the way round**, off the same edge distance as the shelf, narrower
+//   than the river's (POND_RIM_W) and a third of its strength (POND_RIM_REFLECT).
 //
 // The colour it is laid over is still the fan's `pondWater`/`pondShallow`: the value rule in
 // palette.js (a hole in the lawn, well under the grass) is what the absorption mixes toward, so the
@@ -581,13 +583,18 @@ const POND_BED_MID = 2.6;
 // came out pale, luma 105 against the 85 of the lawn round it, and stopped reading as a hole in
 // the green (the value rule in palette.js).
 const POND_RIM_W = 0.3;
+// And dimmer than the river's. At the river's 0.55 the lip mixed more than half of a pale sky into
+// a 0.3-unit band, so the pond wore a light-blue outline brighter than the lawn and the shore round
+// it — Tyler, 2026-11-29: "the rim on the duck pond is too bright / light". At 0.18 the edge still
+// catches a little sky, so the waterline reads, but it sits under the bank instead of glowing.
+const POND_RIM_REFLECT = 0.18;
 // How much of the river's open-water Fresnel the pond keeps. The sky term alone lifted the middle
 // of the pond by ~18 luma (80 to 98, measured on `?shot=30`) — over the lawn round it — because
 // the river is tuned to sit *lighter* than the asphalt it runs through and the pond has to sit
 // darker than grass (palette.js). A pond ringed by trees also mirrors far less open sky than a
-// river does. The lip at the shore keeps its full strength.
+// river does. The lip at the shore has its own, lower strength: POND_RIM_REFLECT.
 const POND_REFLECT = 0.45;
-const POND_RIM_GLOW = 0.06;
+const POND_RIM_GLOW = 0.02;
 const POND_RIM_GLOW_W = 0.8;
 // How far in from the waterline the shelf takes to reach full depth. Most of the pond's radius:
 // a municipal pond is a bowl, not a ledge.
@@ -602,9 +609,15 @@ const pondEdge = () => /* glsl */ `
     float edge = max(uPond.z * f - uPond.w - length(off), 0.0);
 `;
 
+const rinkEdge = () => /* glsl */ `
+    vec2 off = vWaterWorld.xz - uPond.xy;
+    vec2 q = abs(off) - uPond.zw + uPondLobes.x;
+    float edge = max(-(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uPondLobes.x), 0.0);
+`;
+
 const POND_TUNE = {
   bedEdge: POND_BED_EDGE, bedMid: POND_BED_MID, shelf: POND_SHELF_W,
-  reflect: POND_REFLECT, rim: POND_RIM_W, glow: POND_RIM_GLOW, glowW: POND_RIM_GLOW_W,
+  reflect: POND_REFLECT, rim: POND_RIM_W, rimReflect: POND_RIM_REFLECT, glow: POND_RIM_GLOW, glowW: POND_RIM_GLOW_W,
 };
 
 const stillCompose = (edgeGlsl, t) => /* glsl */ `
@@ -627,7 +640,7 @@ ${edgeGlsl}
     float cosT = saturate(dot(waterN, V));
     float fres = ${num(F0)} + ${num(1 - F0)} * pow(1.0 - cosT, 5.0);
     fres = ${num(t.reflect)} * (${num(REFLECT_FLOOR)} + ${num(1 - REFLECT_FLOOR)} * fres);
-    fres = max(fres, ${num(RIM_REFLECT)} * (1.0 - smoothstep(0.0, ${num(t.rim)}, edge)));
+    fres = max(fres, ${num(t.rimReflect)} * (1.0 - smoothstep(0.0, ${num(t.rim)}, edge)));
     vec3 water = mix(body, uWaterSky, fres) + waterSpec * ${num(GLINT)};
     water += uWaterSky * ${num(t.glow)} * (1.0 - smoothstep(0.0, ${num(t.glowW)}, edge));
     outgoingLight = water;
@@ -641,6 +654,15 @@ ${edgeGlsl}
  * @param pond      the pond as `planPond` returns it.
  */
 export function patchPondWater(material, pond) {
+  if (pond.shape === 'rink') {
+    // The rink-shaped pond (city/pond.js): the same compose, its shelf measured off a rounded
+    // rectangle — the waterline's half-extents and corner — rather than off the lobed circle.
+    const b = pond.bank;
+    return patchStillWater(material, 'rinkpond', {
+      uPond: { value: new THREE.Vector4(pond.x, pond.z, pond.hx - b, pond.hz - b) },
+      uPondLobes: { value: new THREE.Vector4(Math.max(pond.rc - b, 0.1), 0, 0, 0) },
+    }, rinkEdge(), POND_TUNE, rinkEdgeNode(pond));
+  }
   const [l2, l3] = pond.lobes;
   return patchStillWater(material, 'pond', {
     // x, z, nominal radius, shore width — `pond` as planned.
@@ -672,7 +694,7 @@ const LAKE_SHELF_W = 4;
 
 const LAKE_TUNE = {
   bedEdge: BED_EDGE, bedMid: BED_MID, shelf: LAKE_SHELF_W,
-  reflect: 1, rim: RIM_W, glow: RIM_GLOW, glowW: RIM_GLOW_W,
+  reflect: 1, rim: RIM_W, rimReflect: RIM_REFLECT, glow: RIM_GLOW, glowW: RIM_GLOW_W,
 };
 
 const lakeEdge = () => /* glsl */ `
@@ -708,6 +730,7 @@ export function patchLakeWater(material, lake) {
  * about source), so every lake shares one program.
  */
 function patchStillWater(material, kind, shape, edgeGlsl, tune, edgeNode) {
+  material.userData.snow = false;
   if (material.isNodeMaterial) {
     material.userData.sharedWater = kind;
     return waterNodeMaterial(material, nodes(), tslConstants(), { edge: edgeNode, tune });
@@ -758,6 +781,7 @@ function patchStillWater(material, kind, shape, edgeGlsl, tune, edgeNode) {
 
 /** Layer the river's surface onto the sea round the harbor (after `patchRiverWater`). */
 export function patchHarborWater(material) {
+  material.userData.snow = false;
   return patchWater(material);
 }
 

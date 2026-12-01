@@ -23,6 +23,7 @@
  * in one frame.
  */
 import { PALETTE } from '../palette.js';
+import { startPopcorn, followTip, feature, stopPopcorn } from './popcorn.js';
 
 // Guarded so tools/check.mjs can import it in node, where there is no page to put a bar on.
 const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
@@ -54,42 +55,52 @@ const scale = (f) => `scaleX(${Math.max(0.0001, f)})`;
  * sense that matters: it changes when the stage does, and during the warm-up it names something in
  * the slice actually being drawn (`SLICE_LINES`, keyed by the scene child's name, first match wins),
  * falling back to `SPARE_LINES` in order for a slice with nothing nameable in it.
+ *
+ * Each line also names a model (one of `SPRITES` in game/popcornsprites.js), which takes the next
+ * beat of the popcorn stream when the line goes up (game/popcorn.js) — the thing the line is about
+ * where there is a model of it, and something from the same street where there is not (no sprite of
+ * a pigeon, so feeding them throws a burger).
  */
-const CITY_LINE = 'Paving the streets…';
-const LINK_LINE = 'Mixing the paint…';
+const CITY_LINE = ['Paving the streets…', 'truck'];
+const LINK_LINE = ['Mixing the paint…', 'convertible'];
 const SLICE_LINES = [
-  ['buildings', 'Putting up the buildings…'],
-  ['river', 'Filling the river…'],
-  ['ground', 'Pouring the sidewalks…'],
-  ['hoopers', 'Pumping up the basketballs…'],
-  ['skaters', 'Waxing the skatepark…'],
-  ['taxi', 'Fuelling the taxi…'],
-  ['tube-man', 'Inflating the tube man…'],
-  ['ltrain', 'Running the L train…'],
-  ['cars', 'Starting the traffic…'],
-  ['garbage-truck', 'Waking the garbage truck…'],
-  ['robotaxi', 'Charging the rolling toasters…'],
-  ['drawbridge', 'Oiling the drawbridge…'],
-  ['boats', 'Launching the boats…'],
-  ['birds', 'Feeding the pigeons…'],
-  ['fire-engine', 'Polishing the fire engine…'],
-  ['race-rival', 'Tuning the street racers…'],
-  ['garbage', 'Taking out the trash…'],
+  ['buildings', 'Putting up the buildings…', 'tower'],
+  ['river', 'Filling the river…', 'tug'],
+  ['ground', 'Pouring the sidewalks…', 'rider'],
+  ['hoopers', 'Pumping up the basketballs…', 'rider'],
+  ['skaters', 'Waxing the skatepark…', 'rider'],
+  ['taxi', 'Fuelling the taxi…', 'taxi'],
+  ['tube-man', 'Inflating the tube man…', 'tree'],
+  ['ltrain', 'Running the L train…', 'ltrain'],
+  ['cars', 'Starting the traffic…', 'car'],
+  ['garbage-truck', 'Waking the garbage truck…', 'garbage'],
+  ['robotaxi', 'Charging the rolling toasters…', 'robotaxi'],
+  ['drawbridge', 'Oiling the drawbridge…', 'barge-cargo'],
+  ['boats', 'Launching the boats…', 'tug'],
+  ['birds', 'Feeding the pigeons…', 'food'],
+  ['fire-engine', 'Polishing the fire engine…', 'firetruck'],
+  ['race-rival', 'Tuning the street racers…', 'racer'],
+  ['garbage', 'Taking out the trash…', 'barge'],
 ];
-const SPARE_LINES = ['Hiding the cops…', 'Grilling the Dub Burgers…', 'Checking the mirrors…', 'Warming up the engine…'];
+const SPARE_LINES = [
+  ['Hiding the cops…', 'police'], ['Grilling the Dub Burgers…', 'food'],
+  ['Checking the mirrors…', 'westfalia'], ['Warming up the engine…', 'plane'],
+];
 const used = new Set();
 let spare = 0;
 
 function sliceLine(children) {
   const names = new Set(children.map((c) => c.name));
-  for (const [name, line] of SLICE_LINES) {
-    if (names.has(name) && !used.has(line)) { used.add(line); return line; }
+  for (const [name, line, sprite] of SLICE_LINES) {
+    if (names.has(name) && !used.has(line)) { used.add(line); return [line, sprite]; }
   }
   return SPARE_LINES[spare++ % SPARE_LINES.length];
 }
 
-function say(line) {
-  if (caption && caption.textContent !== line) caption.textContent = line;
+function say([line, sprite]) {
+  if (!caption || caption.textContent === line) return;
+  caption.textContent = line;
+  feature(sprite);
 }
 
 /** Builds the bar and starts the creep. Call before anything blocks, and let a frame present. */
@@ -147,14 +158,17 @@ export function showLoadBar() {
   caption.setAttribute('aria-live', 'polite');
   root.append(track, caption);
   document.body.appendChild(root);
+  startPopcorn(track, SHOW_DELAY);
   say(CITY_LINE);
   root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: SHOW_DELAY, fill: 'forwards' });
   caption.animate([{ opacity: 0.62 }, { opacity: 0.32 }, { opacity: 0.62 }], {
     duration: 2400, iterations: Infinity, easing: 'ease-in-out',
   });
+  const creep = 'cubic-bezier(0.15, 0.6, 0.35, 1)';
   motion = fill.animate([{ transform: scale(0.02) }, { transform: scale(CITY_SHARE * 0.95) }], {
-    duration: CREEP_MS, easing: 'cubic-bezier(0.15, 0.6, 0.35, 1)', fill: 'forwards',
+    duration: CREEP_MS, easing: creep, fill: 'forwards',
   });
+  followTip(0.02, CITY_SHARE * 0.95, CREEP_MS, creep);
 }
 
 function current() {
@@ -172,6 +186,7 @@ function moveTo(f, ms, floor = 0) {
   motion = fill.animate([{ transform: scale(from) }, { transform: scale(Math.max(from, f)) }], {
     duration: ms, easing: 'ease-out', fill: 'forwards',
   });
+  followTip(from, Math.max(from, f), ms, 'ease-out');
 }
 
 /**
@@ -199,6 +214,7 @@ export function hideLoadBar() {
   if (!root) return;
   const el = root;
   moveTo(1, 120);
+  stopPopcorn();
   // From wherever the fade-in had got to, so a load quicker than `SHOW_DELAY` never flashes it.
   const shown = Number(getComputedStyle(el).opacity);
   el.animate([{ opacity: shown }, { opacity: 0 }], { duration: FADE_MS, delay: 120, fill: 'forwards' })

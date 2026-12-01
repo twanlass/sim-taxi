@@ -179,14 +179,27 @@ const KERB_PITCH = 0.45;
 const smoothstep = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 
 /**
- * @param site  the joint's geometry — see `burgerSite` in city/burgerjoint.js
+ * @param site  the joint's geometry — see `burgerSite` in city/burgerjoint.js. Anything else laid
+ *              out the same way drives the same: the gas station's pump lane (`gasStationSite`) is
+ *              one, and names its own `stops` — one, at the pump — where the joint has two.
  * @param cars  every vehicle, for the roll at the mouth and the gap check at the exit
  * @param rng   the run's generator: who pulls in and how long they sit is part of the situation,
  *              not part of the map
+ * @param enterChance  share of passing cars that pull in — `ENTER_CHANCE` for the joint
+ * @param dwells  seconds at each stop: `{ ambient: [...], taxi: [...] }`, one per stop. The joint's
+ *                are the speaker's numbers above.
+ * @param serveOnArrival  mark the taxi's ticket served on the frame it *stands* at the last stop
+ *                        rather than when it leaves it — a pump pours while the car waits, where a
+ *                        window hands the order over at the end of its wait.
  */
-export function createDriveThru({ site, cars, rng }) {
-  const { path, enterS, exitS, holdS, orderS, pickupS, merge } = site;
-  const stops = [orderS, pickupS];
+export function createDriveThru({
+  site, cars, rng, enterChance = ENTER_CHANCE,
+  dwells = { ambient: [ORDER_DWELL, PICKUP_DWELL], taxi: [TAXI_ORDER_DWELL, TAXI_PICKUP_DWELL] },
+  serveOnArrival = false,
+}) {
+  const { path, enterS, exitS, holdS, merge } = site;
+  const stops = site.stops ?? [site.orderS, site.pickupS];
+  const lastStop = stops[stops.length - 1];
 
   /** Cars in the lot, front of the queue first. */
   const queue = [];
@@ -225,9 +238,12 @@ export function createDriveThru({ site, cars, rng }) {
     && Math.abs(car.x - merge.point.x) < MERGE_LATERAL
     && car.z > merge.point.z - MERGE_BEHIND && car.z < merge.point.z + MERGE_AHEAD);
 
-  const dwellFor = (index, taxi = false) => (taxi
-    ? (index === 0 ? TAXI_ORDER_DWELL : TAXI_PICKUP_DWELL)
-    : (index === 0 ? ORDER_DWELL : PICKUP_DWELL) + rng.range(0, DWELL_JITTER));
+  // Clamped: a car past its last stop (the shot's one pulling out) asks for one beyond the list.
+  const dwellFor = (index, taxi = false) => {
+    const list = taxi ? dwells.taxi : dwells.ambient;
+    const base = list[Math.min(index, list.length - 1)];
+    return taxi ? base : base + rng.range(0, DWELL_JITTER);
+  };
 
   /**
    * How high the body rides at this point on the path: up on the lot's asphalt between the two
@@ -345,7 +361,7 @@ export function createDriveThru({ site, cars, rng }) {
       // The lane the mouth is on runs −X, so a car short of the driveway is at a *greater* x.
       const ahead = car.x - site.entry.x;
       if (ahead > DECIDE_AHEAD || ahead < -CATCH) { decided.delete(car); continue; }
-      if (!decided.has(car)) decided.set(car, !fedRecently(car) && rng.chance(ENTER_CHANCE));
+      if (!decided.has(car)) decided.set(car, !fedRecently(car) && rng.chance(enterChance));
       if (ahead > 0) continue;
 
       const wants = decided.get(car);
@@ -402,6 +418,7 @@ export function createDriveThru({ site, cars, rng }) {
       // Sitting at a window. Keyed on being *at* the stop and stopped, not on the clock, so a car
       // held back by the one in front does not serve its own dwell from the middle of the lane.
       if (entry.next < stops.length && entry.s >= stops[entry.next] - 0.06 && entry.v < 0.25) {
+        if (serveOnArrival && entry.ticket && entry.next === stops.length - 1) entry.ticket.served = true;
         entry.wait += dt;
         if (entry.wait >= entry.dwell) {
           entry.next += 1;
@@ -466,9 +483,9 @@ export function createDriveThru({ site, cars, rng }) {
     // cars need 4.2. That is a fact about the lot rather than about the shot, and the live queue
     // meets it the same way, by waiting short of the board until the window clears.
     const at = [
-      { s: holdS - 1.2, next: 2 },
-      { s: pickupS, next: 1 },
-      { s: pickupS - GAP, next: 0 },
+      { s: holdS - 1.2, next: stops.length },
+      { s: lastStop, next: stops.length - 1 },
+      { s: lastStop - GAP, next: Math.max(0, stops.length - 2) },
     ];
     for (const spot of at) {
       // Never behind the mouth: the entry arc is on the carriageway, and a car parked there for a

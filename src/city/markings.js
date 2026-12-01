@@ -37,7 +37,7 @@ import { color } from '../palette.js';
 import { cityNetwork } from './roadnet.js';
 import {
   GRID_I, GRID_J, HALF_ROAD, MEDIAN_W, lineX, lineZ, halfRoadX, halfRoadZ,
-  coastWest, isArterialZ, isRiverGap, riverBanks, medianRuns,
+  HARBOR, coastWest, coastEast, isArterialZ, isRiverGap, riverBanks, medianRuns,
 } from './grid.js';
 
 export const MARKINGS_CLASSIC = typeof location !== 'undefined'
@@ -362,14 +362,22 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
     stroke(...seat, ...head);
     stroke(...crank, ...head);
     stroke(...head, ...front);
-    stroke(head[0] - 0.1, head[1] + up * 0.1, head[0] + 0.08, head[1] + up * 0.1);
+    // The handlebar at 0.07 above the head tube: at 0.1 its stroke reached 0.02 past the lane's edge
+    // line (bikeOut) and lay on the line's plane, a sliver of z-fight in every bike lane.
+    stroke(head[0] - 0.1, head[1] + up * 0.07, head[0] + 0.08, head[1] + up * 0.07);
   };
 
   // --- Choosing where the few go ------------------------------------------------------------
   const live = net.lanes.filter((l) => !l.degenerate && l.path && !gridOf(l).bridge);
   const nodePos = (n) => ({ x: n.x, z: n.z });
   // Crossings: at a controlled junction with at least two ordinary-street arms to lay them on.
-  const crossPool = net.nodes.filter((n) => n.signal
+  // Never the junction the garage's TAXI rank runs up to: the rank ends 0.4 short of the corner and
+  // a zebra starts 0.15 from it, so the two lay paint on one plane across the same kerb lane (seed 32
+  // has it). Every crossing would have to stop short of the rank, and the rank does not fit short of
+  // the crossing.
+  const rankNode = garage ? (n) => n.gi === garage.bi + 1 && n.z > garage.bounds.z1
+    && n.z - garage.bounds.z1 < 6 : () => false;
+  const crossPool = net.nodes.filter((n) => n.signal && !rankNode(n)
     && live.filter((l) => l.to === n.id && l.edge.klass === 'side').length >= 2);
   const crossNodes = new Set(spreadPick(rng, crossPool, CROSSING_JUNCTIONS, 30, nodePos).map((n) => n.id));
 
@@ -447,22 +455,32 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
         s1 = L + (n0.x - e.x) * t.x + (n0.z - e.z) * t.z;
       }
       const glyphS = s0 + 1.6;
-      // At the west ring road the bank road's lane carries on past the last junction, over the open
+      // At either ring road the bank road's lane carries on past the last junction, over the open
       // tarmac to the coast and into the edge fog (Tyler, 2026-11-25: "extend the bike lanes ... off
       // screen through the fog"), so it never visibly ends. It stops `COAST_AIR` short of the slab's
       // edge: past it is the feathered skirt (`asphaltFade`), and paint out there would hang over sky.
-      // Not east: past the east ring road is the harbor's quays.
+      // East only without the harbor (`?city=big`), whose quays stand past the east ring road; the
+      // 5 x 5 island's east end was missed when the west one was done (Tyler, 2026-11-29).
       const COAST_AIR = 0.3;
-      const coastX = coastWest() + COAST_AIR;
-      if (isBank && toNode.gi === 0) {
+      const coastW = coastWest() + COAST_AIR;
+      const coastE = coastEast() - COAST_AIR;
+      const runEnd = (node) => {
+        if (!isBank) return null;
+        if (node.gi === 0) return { x: coastW, out: -1 };
+        if (node.gi === GRID_I && !HARBOR) return { x: coastE, out: 1 };
+        return null;
+      };
+      const endAt = runEnd(toNode);
+      if (endAt) {
         const e = lane.path.at(L);
         const t = lane.path.tangentAt(L);
-        if (t.x < -0.9) s1 = L + (coastX - e.x) / t.x;
+        if (t.x * endAt.out > 0.9) s1 = L + (endAt.x - e.x) / t.x;
       }
-      if (isBank && fromNode.gi === 0) {
+      const startAt = runEnd(fromNode);
+      if (startAt) {
         const b = lane.path.at(0);
         const t = lane.path.tangentAt(0);
-        if (t.x > 0.9) s0 = (coastX - b.x) / t.x;
+        if (t.x * startAt.out < -0.9) s0 = (startAt.x - b.x) / t.x;
       }
       if (s1 > s0) {
         rect(lane, s0, s1, bikeIn(half), bikeOut(half), line);

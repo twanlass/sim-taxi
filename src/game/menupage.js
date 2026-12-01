@@ -208,10 +208,21 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
   // `?renderer=classic&gpuerror=` a failed WebGPU start reloads onto.
   const rendererRow = infoRow('Renderer', rendererStatus);
   body.append(rendererRow.row);
+  // Joystick mode (`joystick` in game/settings.js): steering, the stick and the pedals are put
+  // together at boot, so a flip reloads into the other game. Hidden with the rest until revealed.
+  const joystickRow = toggleRow('Joystick mode', () => settings.get().joystick, (on) => {
+    settings.set({ joystick: on });
+    window.location.reload();
+  });
+  body.append(joystickRow.row);
+  // Fast weather (`fastWeather`, game/weather.js): an Arcade run's weather clock at 4x. Live.
+  const fastWeatherRow = toggleRow('Fast weather', () => settings.get().fastWeather,
+    (on) => settings.set({ fastWeather: on }));
+  body.append(fastWeatherRow.row);
   const demoRow = demo ? toggleRow('Demo mode', () => demo.on(), (on) => demo.set(on)) : null;
   // Everything but the sound, Quality and Antialiasing rows, hidden with Demo mode's until revealed.
   // With no `demo` there are no taps to reveal them with, so they show.
-  const extraRows = [tipsRow, introRow, ...hapticRows, difficultyRow, rendererRow];
+  const extraRows = [tipsRow, introRow, ...hapticRows, difficultyRow, rendererRow, joystickRow, fastWeatherRow];
   const hideExtras = settingsLayout() === 'sound' && demo !== null;
   const paintDemo = () => {
     for (const r of extraRows) r.row.hidden = hideExtras && !demo.revealed();

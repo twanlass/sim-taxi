@@ -283,6 +283,11 @@ export const CATALOG = [
     source: 'src/geometry/boat.js · createBargeMesh',
     build: (rng) => ({ object: plain(createBargeMesh(rng)) }),
   },
+  {
+    id: 'barge-cargo', label: 'Cargo barge', kind: 'Vehicles',
+    source: 'src/geometry/boat.js · createBargeMesh',
+    build: (rng) => ({ object: plain(createBargeMesh(rng, { load: 'crates' })) }),
+  },
 
   // --- Landmarks --------------------------------------------------------------------------------
   // Every whole-block landmark module found under src/city (`LANDMARKS`, below), then the bank,

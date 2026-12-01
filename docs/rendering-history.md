@@ -953,3 +953,35 @@ noise: `fog × (0.86 + 0.2 × billow)`. On a colour that close to white that is 
 12/255, and at phone zoom it read as one flat sheet (Tyler: "so they don't read as just pure
 white"). Replaced by sun-lit billows with warm and cool regions, described in
 [rendering.md](rendering.md#the-fog-of-war--gameedgefogjs).
+
+## The snow season by the device's date (until 2026-11-26)
+
+The snowstorm first came on by itself for every run from 1 December to 6 January, read off the
+device's clock. Tyler cut it ("Kill the device date thing", 2026-11-26): a week of the year where
+every run looks the same is a theme, not an event, and it put a reload-sized fork in every mode.
+It became Story's Sunday, the Snow Day, with `?snow` for any other run.
+
+## Every Arcade run turning squall into snow (2026-11-29, one day)
+
+The first weather progression gave every Arcade run the same arc: the squall from the pedals, closed
+one crossing (75 s) ahead of the snow, then the snow at four minutes on the clock, spreading from a
+corner (Tyler: "if you stay alive long enough, first comes the squall ... and then the squall turns
+into snow"). Played, it was the same thing every time and most runs ended before the snow. Tyler
+asked for "something a little more dynamic / random": each run now rolls sunny, squall or snow at
+the start, and a snow run's snow arrives when the squall would have (20 s). Fast weather went from
+"the squall lasts 30 s" to the whole clock at 4×.
+
+That lasted an hour: one weather fixed for the whole run was still static. Tyler wanted the dice to
+keep rolling — "start sunny... will there be a squall or snow storm or sun break?" — so the roll
+became the first of a chain of spells, and the snow learned to melt back so a sun break could follow
+it.
+
+## The freeze between the squall and the snow (2026-11-29, one day)
+
+The weather turning over an Arcade run first had three stages: the squall to 3:00, a freeze to 5:00,
+then a snow that came in everywhere at once. The freeze closed the squall, held its wet map at 0.7
+across the city (glassy streets with the mirror on), laid an even blued rime over whatever faced up
+(`uSnow.w`; a low cover depth first, which the cover's noise broke into hard blotches that read as
+early snow), dropped braking to 0.5 and started the taxi's slide. Under the squall's warm afternoon
+sun it never read as ice, and Tyler cut it: "the freeze doesn't really read like freeze ... we should
+just get rid of it". The snow that replaced the city-wide one spreads from a corner instead.

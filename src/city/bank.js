@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { bakeColor, setFinish, propMaterial, FINISH } from '../util/geo.js';
 import { color } from '../palette.js';
 import { KERB_H } from './ground.js';
+import { SIDEWALK_EXTRA } from './grid.js';
 import { lippedCap, glaze } from './buildings.js';
 
 // The city's one bank: a low, wide stone building with a colonnade under a pediment and a
@@ -175,8 +176,12 @@ export function bankSite(b, lot, bounds) {
     depth,
     b,
     // The whole block, kerb to kerb. The bank all but fills it, and whatever else stands on it is
-    // still a building, so this is what a figure on foot has to go round (game/bankjob.js).
-    block: { x0: bounds.x0, z0: bounds.z0, x1: bounds.x1, z1: bounds.z1 },
+    // still a building, so this is what a figure on foot has to go round (game/bankjob.js). `bounds`
+    // are the bounds the lots were carved from, which stop `SIDEWALK_EXTRA` short of the kerb.
+    block: {
+      x0: bounds.x0 - SIDEWALK_EXTRA, z0: bounds.z0 - SIDEWALK_EXTRA,
+      x1: bounds.x1 + SIDEWALK_EXTRA, z1: bounds.z1 + SIDEWALK_EXTRA,
+    },
     front: { x: frontX, z: frontZ },
     door: {
       x: frontX + (axis === 'x' ? out : 0),
@@ -248,7 +253,7 @@ export function chooseBankLot(rng, lots, buildableOf, exclude = null) {
     // A car wash's lots are still in the running (`ghost` in buildings.js): drawn among exactly as
     // they were before it existed, so the draw lands where it always did, then moved if it lands there.
     && (entry.block.type === 'built' || entry.ghost)
-    && bankSite(buildableOf(entry.lot), entry.lot, entry.block.bounds) !== null);
+    && bankSite(buildableOf(entry.lot), entry.lot, (entry.block.lotBounds ?? entry.block.bounds)) !== null);
   return options.length ? rng.pick(options) : null;
 }
 
@@ -345,10 +350,13 @@ export function buildBank(b, lot, bounds, parts) {
   // into the top of a building.
   // Hollowed into a lip like every other flat roof (`lippedCap`), so the drum stands on the sunk
   // deck inside it. The roofline is the cornice's top either way.
+  // The deck is the walls' own stone rather than `roofDeck`'s grey: the one deliberate exception to
+  // the city's rule that a roof reads apart from its body (Tyler, 2026-11-29) — a stone building
+  // reads as one carved block, and the grey deck made the bank look like any other low-rise.
   const roofAt = at(0, PORTICO_DEPTH + massDepth / 2);
   const [roofW, roofD] = axis === 'x' ? [massDepth + 0.36, width + 0.36] : [width + 0.36, massDepth + 0.36];
   const deck = lippedCap(parts, roofW, CORNICE_H, roofD, roofAt.x, PLINTH_TOP + MASS_H, roofAt.z,
-    columnStone);
+    columnStone, stone);
 
   // The doorway. Mostly buried in the mass with 0.03 of it standing **proud** of the front face —
   // the same trick and the same order of magnitude as `EPS` in city/buildings.js, which every

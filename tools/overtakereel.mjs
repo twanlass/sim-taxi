@@ -20,8 +20,8 @@ import { createTraffic, placeCar, SPEED } from '../src/sim/traffic.js';
 import { createCollisions, TAXI_HP } from '../src/sim/collisions.js';
 import { createBoost } from '../src/game/boost.js';
 import { createOvertakeCombo } from '../src/game/overtake.js';
-import { DIR, PITCH, HALF_ROAD, STREETS_KEY } from '../src/city/grid.js';
-import { labNetwork, labNodeX, LAB_BLOCKS } from '../src/lab/labroad.js';
+import { DIR, HALF_ROAD, STREETS_KEY } from '../src/city/grid.js';
+import { labNetwork, labNodeX, LAB_BLOCKS, LAB_PITCH } from '../src/lab/labroad.js';
 import { PRE_ROLL, BLIP_OFF, BLIP_ON, CLIP_LOOP } from '../src/game/overtakeclip.js';
 
 // One recording per street width (`?streets=`, city/grid.js): the corner, the lane change and the
@@ -37,7 +37,7 @@ setCityNetwork(labNetwork(LAB_BLOCKS));
 
 /** `placeAtX` in the lab: onto the block's eastbound lane at x, clamped off the junctions. */
 function placeAt(car, x) {
-  const block = Math.floor((x - labNodeX(0)) / PITCH);
+  const block = Math.floor((x - labNodeX(0)) / LAB_PITCH);
   const from = labNodeX(block) + HALF_ROAD;
   const at = Math.min(labNodeX(block + 1) - HALF_ROAD, Math.max(from, x));
   const lane = cityNetwork().laneByGrid(DIR.PX, block + 1);
