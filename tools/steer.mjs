@@ -703,6 +703,8 @@ taxi.stickNudge = 0;
           stick: () => (uturnSteer != null && dr.debug.uturn > 0 ? pushAt(taxi.yaw + uturnSteer) : stickPush),
           locoSpeed: () => boostCruise(), locoHeld: () => gasDown && !taxi.braking });
         dr.tune.driftHold = hold ? 1 : 0;
+        // The 70° corner sits inside the turn detent's catch; the drift is measured without it.
+        dr.tune.turnDetent = 0;
         dr.update(STEP);
         // Open ground: the middle of the north edge's road, heading east, at speed.
         dr.place(lineX(0) + 6, lineZ(0), 0);
@@ -828,6 +830,43 @@ taxi.stickNudge = 0;
         && tapped.topV > top * 1.3 && tapCoast.paid === 0 && !tapCoast.after,
         `${tapped.paid} paid (top ${tapped.topV.toFixed(1)} u/s), ${tapCoast.paid} off the gas`);
       gasDown = false;
+    }
+    // The turn detent: swinging the stick past a corner's street holds the nose on the street; well
+    // past it goes through; and on a straight a small push is not held at all.
+    {
+      let stickPush = null;
+      const turn = (deg, detent = true, seconds = 1) => {
+        const dt = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => stickPush, net,
+          locoSpeed: () => boostCruise(), locoHeld: () => true });
+        dt.tune.turnDetent = detent ? 1 : 0;
+        dt.update(STEP);
+        // Into a junction from the west, heading east at the gas top.
+        dt.place(lineX(2) - 6, lineZ(2) + 2, 0);
+        taxi.v = 16;
+        taxi.stalled = false;
+        taxi.braking = false;
+        dt.update(STEP);
+        stickPush = pushTo(-deg * (Math.PI / 180));
+        for (let t = 0; t < seconds; t += STEP) dt.update(STEP);
+        stickPush = null;
+        return (-taxi.yaw * 180) / Math.PI;
+      };
+      const pushTo = (h) => {
+        const sv = toScreen(Math.cos(h), -Math.sin(h));
+        return { dx: sv.x * 3, dy: sv.y * 3, len: Math.hypot(sv.x, sv.y) * 3 };
+      };
+      // Held for 1.5s: the hold has to outlast the corner's own swing counter running out.
+      // (The ¾ view reads a push a few degrees off as drawn, so "without" is compared, not assumed.)
+      const over = turn(115, true, 1.5);
+      const loose = turn(115, false, 1.5);
+      const through = turn(150, true, 1.5);
+      const nudge = turn(18, true, 0.3);
+      const nudgeLoose = turn(18, false, 0.3);
+      check('turn detent: a right swung past the street settles on it', Math.abs(over - 90) < 4 && loose > 105,
+        `${over.toFixed(0)}° right with it, ${loose.toFixed(0)}° without`);
+      check('...pushed well past it goes through, and a small push on a straight is untouched',
+        through > 130 && Math.abs(nudge - nudgeLoose) < 0.5,
+        `${through.toFixed(0)}° at a 150° push; ${nudge.toFixed(1)}° against ${nudgeLoose.toFixed(1)}° at an 18° push`);
     }
     // Brake to reverse: the brake held on a stopped car backs it up once `reverseDelay` has run,
     // letting go rolls it to a stop, and backing up the stick aims the tail.

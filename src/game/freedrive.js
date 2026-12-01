@@ -128,6 +128,18 @@ const UTURN_TIME = 0.6;
 // 2.5 to 5.7 units, landing anywhere from the near lane to the kerb beyond the far one. It still
 // ends facing back the way the car came in; the stick decides where.
 const UTURN_STEER = 1.5;
+// The turn detent (`turnDetent`; Tyler, 2026-12-01: quick lefts and rights "oversteer and sort of do
+// a partial U-turn... there isn't any friction to the turn"). With the near-instant nose, a turn
+// stops wherever the stick is pointing, and a thumb that swings past the street swings the car past
+// it too. So once a corner has swung `DETENT_FROM` — a real turn, never a lane change or a
+// correction on a straight — a nose within `DETENT` of a street's direction is held on it, unless the
+// stick asks for more than `DETENT_BREAK` past that street, which goes straight through (a U-turn,
+// a diagonal off a corner). It acts on the turn's result only: the stick is read as it always was.
+const DETENT_FROM = (45 * Math.PI) / 180;
+const DETENT = (25 * Math.PI) / 180;
+const DETENT_BREAK = (40 * Math.PI) / 180;
+// The stick moving this far from where it was when the detent caught lets go of it.
+const DETENT_MOVE = (12 * Math.PI) / 180;
 const CORNER_QUIET = 0.3;
 // The stick is asking for a turn: the heading it wants is this far off the nose, radians, or the
 // nose is already swinging this fast, rad/s.
@@ -249,7 +261,7 @@ export const FREE_TUNING = Object.freeze({
   reverseSpeed: 8, reverseAccel: REVERSE_ACCEL, reverseDelay: 0,
   // The drift (`DRIFT_*`): 0/1 for whether a brake tap starts one, the grip while sliding, how much
   // faster the nose may swing, and the slowest it starts at.
-  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, uturn: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
+  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, uturn: 1, turnDetent: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
   // The ¾ view's stick: how much of the camera's tilt a push undoes — see `screenToGround`. 0 puts
   // the streets on the stick's diagonals; 1 is the push read exactly as drawn (the first cut).
   stickCorrect: 0,
@@ -569,6 +581,11 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let uturnDir = 1;
   // ...and the half turn's angle still to go, radians, which is what ends it now the rate can vary.
   let uturnRest = 0;
+  // The turn detent: the street heading it caught (yaw), or null, and which way the corner turned.
+  let detentAt = null;
+  let detentSign = 1;
+  // ...and where the stick was pointing when it caught (yaw).
+  let detentStick = 0;
   let driftLetGo = -1;
   // This corner's swing so far, signed (radians), and how long the nose has been still.
   let cornerSwept = 0;
@@ -767,6 +784,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     let target = null;
     let stickJudged = false;
     debug.push = push;
+    debug.detent = false;
     debug.exact = null;
     debug.corrected = null;
     debug.snapped = null;
@@ -880,11 +898,39 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // (The turn rate is the speed's size, so a reversing car steers too — and a stopped one still not.)
     const rateCap = Math.min(TURN_MAX, speed / circle) * (drifting ? tune.driftTurn : 1);
     let wantSpin = 0;
+    // Letting go of the stick lets go of the detent.
+    if (target == null) detentAt = null;
     if (target != null) {
       if (assist && !turnMode && !stickJudged) target = magnet(target, assistRad);
       if (debug.corrected != null && target !== debug.corrected) debug.snapped = target;
       // Not backing up: lane assist steers toward the lane running the way the car is *going*.
       if (assist && !backing && !drifting) target = laneAssist(target, v);
+      // The turn detent: a nose coming round onto a street is held on it (`DETENT`).
+      // Once caught it holds for as long as the stick stays put near that street — the corner's own
+      // swing counter (`cornerSwept`) runs out 0.3s after the nose settles, and letting go of the
+      // catch then swung the car on to the stick (124° on a push read as 124°, held 90° for 0.4s).
+      // Not under `turnSteer`, where a held push is a turn that keeps going, not a heading.
+      if (!tune.turnDetent || turnMode || backing || drifting || uturnLeft > 0) detentAt = null;
+      else if (detentAt == null && Math.abs(cornerSwept) >= DETENT_FROM) {
+        const street = Math.round(yaw / (Math.PI / 2)) * (Math.PI / 2);
+        if (Math.abs(wrap(yaw - street)) < DETENT) {
+          detentAt = wrap(street);
+          detentSign = Math.sign(cornerSwept);
+          detentStick = target;
+        }
+      }
+      if (detentAt != null) {
+        // How far the stick asks past the street, the way the corner was turning (negative is short).
+        const past = wrap(target - detentAt) * detentSign;
+        // A thumb that *moves* after the catch is a new instruction and is obeyed — so a held
+        // detent never stiffens the straight that follows; only the overswing it caught is ignored.
+        const moved = Math.abs(wrap(target - detentStick)) > DETENT_MOVE;
+        if (past >= DETENT_BREAK || past <= -DETENT || moved) detentAt = null;
+        else {
+          target = detentAt;
+          debug.detent = true;
+        }
+      }
       wantSpin = Math.max(-rateCap, Math.min(rateCap, wrap(target - yaw) * tune.turnGain));
     } else if (assist) {
       // Hands off: lane assist steers it into the lane at `laneRate`, or, off any lane, the street

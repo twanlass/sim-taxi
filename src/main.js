@@ -2422,6 +2422,11 @@ const LANE_ASSIST_CLASSIC = { laneAssist: 0.8, keepMax: 15, laneRate: 2.5 };
 if (freeDrive && new URLSearchParams(window.location.search).get('laneassist') === 'classic') {
   Object.assign(freeDrive.tune, LANE_ASSIST_CLASSIC);
 }
+// The turn detent (`turnDetent` in game/freedrive.js): a nose coming round a corner is held on the
+// street; `?turnassist=classic` lets it swing on wherever the stick points.
+if (freeDrive && new URLSearchParams(window.location.search).get('turnassist') === 'classic') {
+  freeDrive.tune.turnDetent = 0;
+}
 // The handbrake drift (`driftHold` in game/freedrive.js): hold the brake through a turn to slide,
 // let go to kick. `?drift=classic` puts back the tap: a quick brake tap mid-turn, back on the gas,
 // straighten up.

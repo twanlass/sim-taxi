@@ -1551,6 +1551,17 @@ below still made last-minute turns hard.
   near-instant nose (`turnGain` 30, `yawLag` 0.01); the street magnet off, lane assist doing the
   holding; walls turning the nose at 2.5 rad/s. tools/steer.mjs checks the weight and turn mechanisms
   against the first cut's values (`CRUISE()`), and everything else against these.
+- **The turn detent** (`turnDetent` in game/freedrive.js). Once a corner has swung 45°
+  (`DETENT_FROM`, so never a lane change or a correction on a straight), a nose coming within 25° of
+  a street's direction (`DETENT`) is held on that street, like a click on a dial. A stick swung on
+  past it by less than 40° (`DETENT_BREAK`) is ignored; further than that goes straight through, for
+  a U-turn or a diagonal off a corner, and a stick pulled back more than 25° short lets go too. It
+  holds only while the thumb stays put: the stick moving 12° (`DETENT_MOVE`) from where it was at
+  the catch is a new instruction and is obeyed, so the straight after the corner steers as freely
+  as ever. Measured: a right turn swung to a push that reads 124° settles at 90° (124° without).
+  Not under `turnSteer`, where a held push is a turn that keeps going. Tyler, 2026-12-01: quick
+  lefts and rights "oversteer and sort of do a partial U-turn... there isn't any friction to the
+  turn". `?turnassist=classic` turns it off.
 - **The drift: gas into a turn, the handbrake, gas again.** With the stick asking for a turn at
   speed (10 u/s and up, `driftMinV`), the brake going down — tapped or held, any length — breaks the
   rear loose, and back on the gas it kicks once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`),
