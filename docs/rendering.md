@@ -2082,6 +2082,28 @@ Everything that was a level in the storm becomes a position here:
 
 History: [the wet map's first drying rate, and windows that wiped on](rendering-history.md#a-squall--the-default-weather-gamesqualljs).
 
+### Lightning in the squall — `game/lightning.js`
+
+Some squalls are thunderstorms (Tyler, 2026-12-01: "Can you add lightning to the squall? Maybe
+random chance it happens"). Each crossing rolls once, at `CHANCE` 0.4, on its own random stream; a
+stormy one strikes every 3–9 s while its cell is at 70% strength or more, so never while it is
+fading in or out past a corner. About ten strikes a storm.
+
+A strike is a flash and a bolt, both well under a second, on a real stroke's envelope: the return
+stroke at full light, then two weaker restrikes inside a quarter second (`STROKES`).
+
+- **The flash** is in the shader. `uCellFlash` lifts the light inside the cell's own shade in
+  `CLOUD_LIGHT` (and `gpuclouds.js`), so the patch of city under the storm blinks white past the
+  sunny streets beside it, and nothing outside it changes. No light is added, since a light's
+  arrival changes every lit program's key.
+- **The bolt** is one jagged ribbon from the cloud base (46 units up) to a point in the core, with
+  a fork a third of the way down. It is a few dozen vertices rebuilt per strike, additive and
+  unfogged, and each quad's width is the segment crossed with the view, so it never shows edge on.
+  The flash alone, seen from above, read as a flicker rather than as lightning.
+
+No thunder: there is no recording of one, and stand-in sounds are not shipped. Off under a pinned
+`?squall` (a still) and under `?lightning=classic`. `__taxi.lightning.strike()` strikes now.
+
 ### A snowstorm — the holiday weather, `game/snow.js`
 
 **Story's Sunday is the Snow Day** (`snow: true` in game/days.js, read at boot by

@@ -602,6 +602,11 @@ export function getSquallRampClassic() {
   return new URLSearchParams(window.location.search).get('squallramp') === 'classic';
 }
 
+/** `?lightning=classic` — a squall with no lightning (game/lightning.js). */
+export function getLightningClassic() {
+  return new URLSearchParams(window.location.search).get('lightning') === 'classic';
+}
+
 /** `?pond=classic` — the lobed round duck pond instead of the rink-shaped one (city/pond.js). */
 export function getPondClassic() {
   return new URLSearchParams(globalThis.window?.location?.search ?? '').get('pond') === 'classic';

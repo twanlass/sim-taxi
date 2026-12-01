@@ -84,6 +84,9 @@ const TOOLS = [
   // The snowstorm's tyre tracks are a CPU map: asked directly whether a driven street has a tread
   // under each wheel and none between, and whether the snow fills it back in (game/snow.js).
   { name: 'snow',    args: ['tools/snow.mjs'],         pick: /(\d+\/\d+) checks passed/ },
+  // Lightning in the squall (game/lightning.js): the odds per crossing, where and when it strikes,
+  // and the flash in the emitted shader.
+  { name: 'lightning', args: ['tools/lightning.mjs'],   pick: /(\d+\/\d+) checks passed/ },
   // The model workshop at /workshop/, for the same reason: every model on its bench is built, so a
   // builder whose signature moved fails here rather than on the one model someone opened it for.
   { name: 'workshop', args: ['tools/workshop.mjs'],    pick: /(\d+\/\d+) checks passed/ },

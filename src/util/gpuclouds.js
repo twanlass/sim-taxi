@@ -55,6 +55,7 @@ export function createCloudNodes(U) {
   const cellTime = scalar(U.uCellTime);
   const cellShape = uniform(U.uCellShape.value);
   const cellLight = uniform(U.uCellLight.value);
+  const flash = scalar(U.uCellFlash);
 
   return function cloudLight() {
     const xz = positionWorld.xz;
@@ -71,8 +72,9 @@ export function createCloudNodes(U) {
     const shade = select(cell.w.lessThan(0.5), 0.0, cellLight.w.mul(
       float(1).sub(smoothstep(cellEdge.mul(cellShape.z), cellEdge.mul(cellShape.w), front)))).toVar();
     return {
-      sun: mix(floorLight, 1.0, sun).mul(float(1).sub(shade.mul(0.88))).toVar(),
-      sky: float(1).sub(shade.mul(0.3)).toVar(),
+      // A lightning strike lifts the same patch (CLOUD_LIGHT's uCellFlash).
+      sun: mix(floorLight, 1.0, sun).mul(float(1).sub(shade.mul(0.88)).add(flash.mul(shade).mul(1.3))).toVar(),
+      sky: float(1).sub(shade.mul(0.3)).add(flash.mul(shade).mul(1.6)).toVar(),
     };
   };
 }

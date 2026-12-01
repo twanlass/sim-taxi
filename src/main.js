@@ -23,6 +23,7 @@ import { createRain, GRIP } from './game/rain.js';
 import { createStorm } from './game/storm.js';
 import { createComboMeter, comboScope, comboValue, formatMult } from './game/combometer.js';
 import { createSquall, RAMP, RAMP_CLASSIC, CELL_EDGE } from './game/squall.js';
+import { createLightning } from './game/lightning.js';
 import { createSnow, GRIP as SNOW_GRIP, SNOW_DARK, SNOW_HAZE, SNOW_ROUTE_OPACITY } from './game/snow.js';
 import {
   createWeatherTurn, RATE as SNOW_RATE, SPREAD as SNOW_SPREAD, COVER_MAX as SNOW_COVER_MAX,
@@ -181,7 +182,7 @@ import { renderBudget, decideLooks, createRenderPath } from './game/renderpath.j
 import {
   propMaterial, setGlossCity, setGlossGlobal, PAINT_UNIFORMS, placeJunctionPaving,
   tuneRoadTexture,
-  setLampSnow, SNOW_UNIFORMS,
+  setLampSnow, SNOW_UNIFORMS, CLOUD_UNIFORMS,
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek } from './game/days.js';
@@ -203,7 +204,7 @@ import { streetAt, routeDrives, STREET_TAP_MAX_DETOUR } from './game/streettap.j
 import { createPathDrag } from './game/pathdrag.js';
 import { getActiveShot, getSeed, getRunSeed, getCarCount, getDifficultyPin, getDifficultyMode,
   getSafeMode, safeModeSource, getPixelRatioCap, getRenderScale, getSharpen,
-  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSnow, snowAllowed, snowForced, getSquallRampClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
+  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSnow, snowAllowed, snowForced, getSquallRampClassic, getLightningClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
 import { createParcelSystem, TAP_MAX_DETOUR } from './game/parcels.js';
 import { createRobbery } from './game/robbery.js';
 import { createRadio, LOST_CALL, ROBBERY_CALL } from './game/radio.js';
@@ -596,6 +597,10 @@ const diag = createDiagnostics(renderer, { enabled: getDiagnostics(), flags: GPU
 let warmedUp = false;
 
 const { scene, sun, hemi, sky, fog } = createScene({ shadowMapSize: budget.shadowMapSize });
+// Lightning in some of the squall's crossings (game/lightning.js): not under a pinned squall (a
+// still would catch it or not at random), and `?lightning=classic` has none.
+const lightning = squall && squallFlag.pin === null && !getLightningClassic()
+  ? createLightning({ squall, rng: makeRng(runSeed + 739), scene }) : null;
 gpuFrame?.setSun(sun);   // the rim line on the cars follows it (game/gpuframe.js)
 // The shadow pass draws only the casters whose shadow can reach the view, instead of every caster on
 // the island (game/shadowcull.js). `?shadowcull=classic` draws them all, as before.
@@ -793,6 +798,7 @@ function squallNearness(cell, c) {
  */
 function applySquall(dt) {
   squall.update(dt);
+  if (lightning) CLOUD_UNIFORMS.uCellFlash.value = lightning.update(dt, snowCamera).flash;
   const turn = weatherTurn ? turnWeather(dt) : null;
   const { cell } = squall;
   const presence = squallRampClassic ? (cell.on ? 1 : 0) : squallNearness(cell, rain.centre);
@@ -7773,6 +7779,7 @@ function resetRun({ toTitle = false } = {}) {
   if (weatherTurn) {
     weatherTurn.reset();
     squall.restart();
+    lightning?.reset();
     squallOpened = 0;
     snow.reset();
     setSlip(0);
@@ -10138,6 +10145,8 @@ window.__taxi = {
   storm,
   /** The squall — its `cell`, `state`, `pin(v)`, `seek(t)`, `wetAt`, `rainAt`. Null unless `?squall`. */
   squall,
+  /** Lightning in the squall (game/lightning.js): `state` (`stormy`, `flash`), `strike()`. Null off it. */
+  lightning,
   /** The snowstorm — `state`, `pin(v)`, `trackAt(x, z)`, `clearTracks()`. Null unless it is snowing. */
   snow,
   /** The holiday lights and the fir's star — `update(dt)`, `count`. Null unless it is snowing. */
