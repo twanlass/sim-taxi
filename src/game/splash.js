@@ -541,10 +541,6 @@ export function createSplash(root) {
     camera.lookAt(shakeAt);
   }
   frameCamera();
-  viewport.onChange((w, h) => {
-    renderer.setSize(w, h);
-    frameCamera();
-  });
 
   const patch = asphaltPatch();
   scene.add(patch);
@@ -608,6 +604,31 @@ export function createSplash(root) {
   let hitStop = 0;         // real seconds of slow motion left
   let done = false;
   let ready = false;
+
+  // A rotation (Joystick mode lets an iPhone go landscape) or any other resize. Three things, all
+  // needed. The camera's frustum follows the new aspect. The word moves to the new aspect's
+  // `logoBase`, because its height above the road is set per aspect (a phone's frame is taller), and
+  // it can only move while it is still whole: once the car has touched it the debris owns it.
+  // And the frame is drawn again *now*: through the load the word is one render that nothing
+  // repeats, and `setSize` alone left iOS showing that portrait frame stretched across a landscape
+  // canvas until the drop began.
+  let wordBase = logo ? logoBase(aspect()) : 0;
+  viewport.onChange((w, h) => {
+    if (done) return;
+    renderer.setSize(w, h);
+    frameCamera();
+    if (logo && clock < STAGE_IN) {
+      const dy = logoBase(aspect()) - wordBase;
+      wordBase += dy;
+      for (const letter of logo.letters) letter.centre.y += dy;
+      logo.pieces.forEach((piece, i) => {
+        piece.home.y += dy;
+        debris.state[i].pos.y += dy;
+        pieceMeshes[i].position.y += dy;
+      });
+    }
+    renderer.render(scene, camera);
+  });
   let skipped = false;
   let finishResolve;
   const finished = new Promise((resolve) => { finishResolve = resolve; });
