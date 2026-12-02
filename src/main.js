@@ -2414,6 +2414,9 @@ const freeDrive = steerFree && stick ? createFreeDrive({
   live: steerLive,
   assist: new URLSearchParams(window.location.search).get('freeassist') !== 'off',
 }) : null;
+// A free taxi can run on past the ring road into the fog (`EDGE_REACH`); the chase follows it half
+// of the way, which keeps the car framed without spending the screen on empty sky.
+if (freeDrive) controller.setFollowMargin(freeDrive.collider.edgeReach * 0.5);
 // The drift's exit kick and refund (`DRIFT_KICK_DEG` in game/freedrive.js); `?driftkick=classic`
 // leaves the drift a slide that pays nothing.
 if (freeDrive && new URLSearchParams(window.location.search).get('driftkick') === 'classic') {
@@ -2821,9 +2824,76 @@ const ducks = createDucks(scene, makeRng(runSeed + 299), frozenPond ? null : pro
 // shedding onto a carriageway is litter rather than autumn, and a courtyard's falls where no one
 // sees it. Run seed: which leaf comes off when is the situation, not the map.
 const leafPlots = parkPlots(layout).map((p) => p.bounds);
-const leaves = fall && squall ? createLeaves(scene, makeRng(runSeed + 337), props.crowns.filter((c) =>
-  leafPlots.some(({ x0, z0, x1, z1 }) => c.tx >= x0 && c.tx <= x1 && c.tz >= z0 && c.tz <= z1)), leafPlots, squall)
+// Drive-through foliage (Tyler, 2026-12-02: "we need some tree / bush vfx when you drive through"):
+// a free-driven taxi crosses lawns and medians and so goes straight through the trees and the
+// flower beds, which have no collision on purpose (main.js `FREE_SOLID_H`: "it gets stuck on
+// everything"). Driving into one throws a handful of its leaves up out of it — the squall's leaf
+// pool below, through its `burst`. Every tree the city planted (`plantedCrowns`, one entry per trunk
+// off its biggest lobe) and every median bed. `?foliagefx=classic` drives through without a leaf.
+const FOLIAGE_FX = new URLSearchParams(window.location.search).get('foliagefx') !== 'classic';
+const foliageHits = freeDrive && FOLIAGE_FX ? (() => {
+  const trees = new Map();
+  for (const c of plantedCrowns()) {
+    const key = `${c.tx},${c.tz}`;
+    const t = trees.get(key);
+    if (!t || c.r > t.r) trees.set(key, { kind: 'tree', x: c.tx, z: c.tz, y: c.y, r: c.r, color: c.color });
+  }
+  const beds = (props.beds ?? []).map((b) => ({
+    kind: 'bed', x: b.x, z: b.z, y: KERB_H + b.radius * 0.6, r: b.radius, color: new THREE.Color(PALETTE.foliage),
+  }));
+  return [...trees.values(), ...beds].map((f) => ({ ...f, inside: false }));
+})() : [];
+const leaves = (fall && squall) || foliageHits.length
+  ? createLeaves(scene, makeRng(runSeed + 337), fall && squall ? props.crowns.filter((c) =>
+    leafPlots.some(({ x0, z0, x1, z1 }) => c.tx >= x0 && c.tx <= x1 && c.tz >= z0 && c.tz <= z1)) : [],
+  leafPlots, fall ? squall : null, { burstRng: makeRng(runSeed + 383) })
   : null;
+// How close the taxi's middle has to come to a tree's trunk or a bed's middle to be "in" it: the
+// body's own radius (`bodyR`, game/freedrive.js) plus this much of the crown's. Inside the canopy,
+// not brushing its rim — a burst off a tree the car visibly missed reads as the tree exploding. It
+// fires once on the way in and re-arms `FOLIAGE_REARM` units further out, so a car parked in a
+// hedge does not keep shedding it.
+const FOLIAGE_REACH = 0.55;
+const FOLIAGE_REARM = 1.5;
+// Below this, u/s, the car rolls through a bed rather than through it — nothing comes loose.
+const FOLIAGE_MIN_V = 1.5;
+// Where a knocked-off leaf lands: on the lawn or the median's grass, both a kerb up (see
+// PARK_REST_Y in game/leaves.js).
+const FOLIAGE_GROUND_Y = KERB_H + 0.09;
+const bloomTint = new THREE.Color();
+
+function driveThroughFoliage() {
+  if (!leaves || !foliageHits.length || !freeDrive?.active()) return;
+  const car = traffic.taxi;
+  const body = freeDrive.tune.bodyR;
+  const speed = Math.abs(car.v ?? 0);
+  const vx = Math.cos(car.yaw) * (car.v ?? 0);
+  const vz = -Math.sin(car.yaw) * (car.v ?? 0);
+  for (const f of foliageHits) {
+    const reach = body + f.r * FOLIAGE_REACH;
+    const dx = car.x - f.x;
+    const dz = car.z - f.z;
+    if (Math.abs(dx) > reach + FOLIAGE_REARM || Math.abs(dz) > reach + FOLIAGE_REARM) { f.inside = false; continue; }
+    const d = Math.hypot(dx, dz);
+    if (d > reach + FOLIAGE_REARM) { f.inside = false; continue; }
+    if (f.inside || d > reach) continue;
+    f.inside = true;
+    if (car.staged || speed < FOLIAGE_MIN_V) continue;
+    if (f.kind === 'tree') {
+      // 8 at a crawl to 20 at the Loco top: a crown torn through at speed is a shower.
+      leaves.burst(f.x, f.y, f.z, f.r, f.color, Math.min(20, 6 + Math.round(speed * 0.6)),
+        { vx, vz, groundY: FOLIAGE_GROUND_Y });
+    } else {
+      // A bed is leaves and petals: half its own green, half off its blooms' palette.
+      const n = Math.min(8, 3 + Math.round(speed * 0.25));
+      leaves.burst(f.x, f.y, f.z, f.r, f.color, n, { vx, vz, groundY: FOLIAGE_GROUND_Y });
+      for (let k = 0; k < n; k++) {
+        bloomTint.set(PALETTE.bloom[(k + Math.floor(Math.abs(f.x * 7 + f.z * 13))) % PALETTE.bloom.length]);
+        leaves.burst(f.x, f.y, f.z, f.r, bloomTint, 1, { vx, vz, groundY: FOLIAGE_GROUND_Y });
+      }
+    }
+  }
+}
 
 // The one span that lifts, and the only thing in this game that changes the road network mid-run.
 // See game/drawbridge.js. `null` on a city with no river, which the chain below handles rather than
@@ -6555,6 +6625,52 @@ let freeDriftBuzz = 0;
 // 8, the gas top 16.
 const FREE_SCRAPE_V = 2;
 const FREE_BUMP_V = 7;
+// Sparks off a wall the free-driven taxi hits or slides along (Tyler, 2026-12-02: "we need some
+// spark fx when you hit objects (buildings, etc)"), off the point of contact `freeContact`
+// (game/freedrive.js) and through the landing's own pool (game/sparks.js). Two kinds, because the
+// walls are ice (`WALL_KEEP`) and most contact is a slide rather than a stop:
+//   - the **hit**, on the frame of contact from `FREE_SCRAPE_V`: two sprays fanned either side of the
+//     wall's normal, the shape a car-on-car bump throws (`bumpTaxi`), sized by how hard it went in —
+//     and from `FREE_BUMP_V` the bump's recording and shake as well, so a building answers a hit
+//     the way a car does;
+//   - the **scrape**, for as long as the body is against the wall and moving: a stream thrown back
+//     off the car's travel, the way a landing drags them, from nothing at `FREE_SPARK_MIN_V` to
+//     `FREE_SPARK_RATE` a second at `FREE_SPARK_FULL_V`. At the full rate and the spark's 0.55s life
+//     that is ~20 alive, a fifth of the pool.
+// Not off the island's rim (`wallKind` 'edge'): that wall stands in the fog where nothing is drawn,
+// and sparks off thin air would only point at it. `?wallsparks=classic` throws none.
+const WALL_SPARKS = new URLSearchParams(window.location.search).get('wallsparks') !== 'classic';
+const FREE_SPARK_RATE = 36;
+const FREE_SPARK_MIN_V = 3;
+const FREE_SPARK_FULL_V = 14;
+// Bumper height off the surface the car is on: the same 0.6 the car-on-car sparks leave from.
+const FREE_SPARK_Y = 0.6;
+let freeSparkOwed = 0;
+
+function freeWallSparks(car, hit, dt) {
+  const c = WALL_SPARKS && freeDrive?.active() ? car.freeContact : null;
+  if (!c || c.kind === 'edge') { freeSparkOwed = 0; return; }
+  const floor = ROAD_Y + (car.kerbLift ?? 0);
+  const y = floor + FREE_SPARK_Y;
+  if (hit >= FREE_SCRAPE_V) {
+    const normalYaw = Math.atan2(-c.nz, c.nx);
+    const count = Math.min(16, 5 + Math.round(hit * 0.8));
+    sparks.burst(c.x, y, c.z, normalYaw + Math.PI / 2, count, 0, { floor });
+    sparks.burst(c.x, y, c.z, normalYaw - Math.PI / 2, count, 0, { floor });
+    if (hit >= FREE_BUMP_V) {
+      sfx?.play('bump', { gain: Math.min(1, 0.3 + hit * 0.04) });
+      controller.kickShake(BUMP_SHAKE + hit * BUMP_SHAKE_PER_UNIT);
+    }
+  }
+  if (c.along < FREE_SPARK_MIN_V) { freeSparkOwed = 0; return; }
+  freeSparkOwed += FREE_SPARK_RATE * Math.min(1, (c.along - FREE_SPARK_MIN_V) / (FREE_SPARK_FULL_V - FREE_SPARK_MIN_V)) * dt;
+  const n = Math.floor(freeSparkOwed);
+  if (n <= 0) return;
+  freeSparkOwed -= n;
+  // Thrown back off the way the car is going: backing along a wall, that is off its nose.
+  const travel = (car.v ?? 0) < 0 ? car.yaw + Math.PI : car.yaw;
+  sparks.burst(c.x, y, c.z, travel, n, c.along, { floor, reach: 0.8 });
+}
 
 /** One pair of marks under the rear wheels, at the car's current pose. */
 function stampRearRubber(car) {
@@ -6660,6 +6776,7 @@ function layRubber(dt) {
   const wallHit = freeDrive?.active() ? car.freeWallHit ?? 0 : 0;
   if (wallHit >= FREE_BUMP_V) haptic('bump');
   else if (wallHit >= FREE_SCRAPE_V) haptic('scrape');
+  freeWallSparks(car, wallHit, dt);
 
   // The screech, once per slide rather than per stamp: on the frame a corner or a lane swap starts
   // breaking traction. Not the launch or the brake, which each already have a sound of their own.
@@ -8471,6 +8588,7 @@ function tick() {
   // scenery block in one place.
   for (const flock of flocks) if (flock !== holds.birds?.flock) flock.update(dt, traffic.taxi);
   ducks.update(dt);
+  driveThroughFoliage();
   leaves?.update(dt);
   hoopers.update(dt);
   rink.update(dt);

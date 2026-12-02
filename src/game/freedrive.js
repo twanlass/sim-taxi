@@ -49,7 +49,8 @@
  */
 import { cityNetwork } from '../city/roadnet.js';
 import { SPEED, DRIFT_CHAIN } from '../sim/traffic.js';
-import { GRID_I, GRID_J, lineX, lineZ, riverBanks } from '../city/grid.js';
+import { GRID_I, GRID_J, lineX, lineZ, riverBanks, SLAB_MARGIN, BIG_CITY } from '../city/grid.js';
+import { EDGE_FADE, SLAB_RADIUS } from '../city/ground.js';
 
 // Top speed with Loco held, in u/s, when main.js does not pass the game's own (`boostCruise`). The
 // first cut ran 15 on the theory that a thumb aims worse than a lane; Tyler: "too slow".
@@ -179,6 +180,20 @@ const BODY_R = 1.1;
 // How round the seams of the field are, in units (the `k` of a polynomial smooth min/max): where a
 // bridge leaves the bank, where the ring road meets the coast, between a building box and the river.
 const WALL_SMOOTH = 2;
+// How far past the ring road's centreline the island's edge stops the taxi, in units (Tyler,
+// 2026-12-02: "probably need to expand outer ring collision farther into the cloud fog"). It used to
+// be the centreline itself, which with the corridor unioned on top put the wall at the ring road's
+// outer kerb — a hard stop in plain sight, with 13.5 units of apron and the whole fade still to go.
+// Now it is halfway across the fade (`EDGE_FADE`, city/ground.js) past the slab's own edge
+// (`SLAB_MARGIN / 2`), where the asphalt is about half faded into the sky: the body stops in the
+// haze, and the drawn nose, two units further on, is mostly gone. Its corners are the slab's own
+// rounded corners grown by the same amount, so the wall follows the coast round rather than poking
+// a square corner out into the sky. The big city's coasts are the harbor, the sea, the high rises
+// and the north park, none of which this fits, so it keeps the old line; `?edgewall=classic` too.
+export const EDGE_REACH = SLAB_MARGIN / 2 + EDGE_FADE / 2;
+const EDGE_WALL_CLASSIC = typeof location !== 'undefined'
+  && new URLSearchParams(location.search).get('edgewall') === 'classic';
+const edgeReachDefault = () => (BIG_CITY || EDGE_WALL_CLASSIC ? 0 : EDGE_REACH);
 // Buildings whose footprints come within this of each other share one box, in units: an alley
 // narrower than the car is a notch to catch on, not a way through.
 const MERGE_GAP = 3;
@@ -368,7 +383,8 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
  * @param boxes   `[{ cx, cz, hx, hz }]` — `buildingBoxes`
  * @param smooth  () => the seams' rounding, in units
  */
-export function createCollider(net = cityNetwork(), boxes = [], smooth = () => WALL_SMOOTH) {
+export function createCollider(net = cityNetwork(), boxes = [], smooth = () => WALL_SMOOTH,
+  { edgeReach = edgeReachDefault() } = {}) {
   const segs = net.edges.map((e) => {
     const a = net.nodeById.get(e.a);
     const b = net.nodeById.get(e.b);
@@ -378,6 +394,20 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
   const x1 = lineX(GRID_I);
   const z0 = lineZ(0);
   const z1 = lineZ(GRID_J);
+  // The island's edge as a rounded rectangle `edgeReach` out from the ring road (`EDGE_REACH`): its
+  // centre, half-extents and corner radius. At 0 it is the old square-cornered ring line.
+  const ecx = (x0 + x1) / 2;
+  const ecz = (z0 + z1) / 2;
+  const ehx = (x1 - x0) / 2 + edgeReach;
+  const ehz = (z1 - z0) / 2 + edgeReach;
+  const er = edgeReach > 0 ? SLAB_RADIUS + edgeReach - SLAB_MARGIN / 2 : 0;
+  /** Positive inside the island's edge: how far in. */
+  const edge = (x, z) => {
+    if (er <= 0) return Math.min(x - x0, x1 - x, z - z0, z1 - z);
+    const qx = Math.abs(x - ecx) - (ehx - er);
+    const qz = Math.abs(z - ecz) - (ehz - er);
+    return er - Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) - Math.min(Math.max(qx, qz), 0);
+  };
   /** Positive inside a road corridor: how far in from its edge. */
   const road = (x, z) => {
     let best = -Infinity;
@@ -389,7 +419,7 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
   };
   function distance(x, z) {
     const k = smooth();
-    let ground = Math.min(x - x0, x1 - x, z - z0, z1 - z);
+    let ground = edge(x, z);
     const banks = riverBanks();
     if (banks) ground = smin(ground, Math.max(banks.z0 - z, z - banks.z1), k);
     let built = Infinity;
@@ -408,9 +438,25 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     const l = Math.hypot(gx, gz);
     return l > 1e-9 ? { x: gx / l, z: gz / l } : null;
   }
+  /**
+   * What the nearest wall at (x, z) is: `'building'`, `'river'` or `'edge'` (the island's rim, out
+   * in the fog). The sparks want to know: a building or the channel's stone wall throws them, and
+   * the rim is an invisible wall in the haze, where a shower off thin air would only point at it.
+   */
+  function wallKind(x, z) {
+    let built = Infinity;
+    for (const b of boxes) built = Math.min(built, boxDistance(x, z, b));
+    const banks = riverBanks();
+    const river = banks ? Math.max(banks.z0 - z, z - banks.z1) : Infinity;
+    const rim = edge(x, z);
+    if (built <= river && built <= rim) return 'building';
+    return river <= rim ? 'river' : 'edge';
+  }
   return {
     distance,
     normal,
+    wallKind,
+    edgeReach,
     onRoad: (x, z) => road(x, z) >= 0,
     inside: (x, z) => distance(x, z) >= 0,
     boxes,
@@ -690,6 +736,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
 
   function end() {
     active = false;
+    taxi.freeContact = null;
     if (!taxi.free) return;
     project();
     taxi.free = false;
@@ -975,6 +1022,9 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const speed0 = Math.hypot(wx, wz);
     const steps = Math.max(1, Math.ceil((speed0 * dt) / (R * 0.5)));
     let touched = null;
+    // Where the body last met a wall, on the wall's face: the sparks come off it.
+    let hitX = 0;
+    let hitZ = 0;
     // The hardest the body went *into* a wall this frame, u/s — the haptic's measure of a hit.
     let impact = 0;
     for (let k = 0; k < steps; k++) {
@@ -992,6 +1042,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
         const into = wx * n.x + wz * n.z;
         if (into < 0) { wx -= into * n.x; wz -= into * n.z; impact = Math.max(impact, -into); }
         touched = n;
+        hitX = x - n.x * R;
+        hitZ = z - n.z * R;
       }
     }
     const step = Math.hypot(x - px, z - pz);
@@ -1037,6 +1089,13 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // hard the body went in, u/s, or 0. Sliding on along the wall is not news.
     taxi.freeWallHit = touched && !wallWas ? impact : 0;
     wallWas = Boolean(touched);
+    // The wall it is against this frame, or null (main.js throws the sparks off it): the point of
+    // contact on the wall's face, the wall's normal (out of it, toward the car), what the wall is
+    // (`wallKind`) and how fast the car is sliding along it, u/s.
+    taxi.freeContact = touched ? {
+      x: hitX, z: hitZ, nx: touched.x, nz: touched.z, kind: roads.wallKind(hitX - touched.x * 0.3, hitZ - touched.z * 0.3),
+      along: Math.abs(v),
+    } : null;
     // The kick, for the flame (main.js `locoFlame`): burning double-barrelled while it holds.
     taxi.freeKick = kickLeft;
     taxi.freeUturn = uturnLeft > 0;

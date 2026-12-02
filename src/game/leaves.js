@@ -51,6 +51,21 @@ const TILT = 0.9;
 const REST = [5, 8];
 const SHRINK = 1.2;
 
+// Knocked loose by the taxi (`burst`; Tyler, 2026-12-02: "we need some tree / bush vfx when you
+// drive through"). The same leaf, thrown rather than shed: up out of the crown at `BURST_UP` u/s
+// against `BURST_GRAVITY`, out from the crown's middle at `BURST_OUT`, carrying `BURST_CARRY` of the
+// car's own velocity, and slowed on the horizontal by `BURST_DRAG` (1/s) until it is falling on
+// the pendulum like any other leaf. 2.5 to 5 u/s up is 0.35 to 1.4 units of rise over the crown at
+// 9 u/s² — a toss that reads at play zoom without the leaves leaving the frame. Down sooner than a
+// squall's leaf too (`BURST_REST`): there can be one of these every second of a drive across a park,
+// and the pool is the squall's as well.
+const BURST_UP = [2.5, 5];
+const BURST_GRAVITY = 9;
+const BURST_OUT = [1.2, 3.5];
+const BURST_CARRY = 0.35;
+const BURST_DRAG = 1.6;
+const BURST_REST = [2, 3.5];
+
 // Where a leaf comes to rest. In a park, clear of the lawn, the walk and the court's painted lines
 // (the highest flat surface in a park, `COURT_TOP_Y` + 0.018) by enough that nothing shimmers; off
 // it, clear of the road's own markings at 0.02.
@@ -63,9 +78,11 @@ const edgeWeight = (m) => 4 * m * (1 - m) * (1 - CORE_SHED) + CORE_SHED * m;
 /**
  * The pool. `crowns` are the parks' canopy lobes (`createProps().crowns`, filtered to park trees),
  * each `{ x, y, z, r, color }`; `plots` the parks' bounds, which say where a leaf lands on the lawn
- * rather than the road; `squall` the weather it reads (game/squall.js).
+ * rather than the road; `squall` the weather it reads (game/squall.js), or null for a pool that
+ * only ever `burst`s. `burstRng` is the stream the bursts draw from, so a drive through a tree does
+ * not reshuffle which leaf the squall takes next.
  */
-export function createLeaves(parent, rng, crowns, plots, squall) {
+export function createLeaves(parent, rng, crowns, plots, squall, { burstRng = rng } = {}) {
   // A leaf: a pointed oval, six triangles in the XZ plane, facing up. Double-sided, so the winding
   // only has to be right for the normal it carries — and it is the normal, not the winding, that
   // lights it: three flips it for the back face on the smooth path, which is why this is
@@ -142,6 +159,10 @@ export function createLeaves(parent, rng, crowns, plots, squall) {
   const age = new Float32Array(MAX_LEAVES);
   const rest = new Float32Array(MAX_LEAVES);   // seconds left on the ground
   const size = new Float32Array(MAX_LEAVES);
+  // A burst leaf's toss (u/s up, spent against BURST_GRAVITY), its horizontal drag (0 for a squall's
+  // leaf, which rides the wind), and where it lands (`restY`; −1 asks `inPark`).
+  const lift = new Float32Array(MAX_LEAVES);
+  const drag = new Float32Array(MAX_LEAVES);
 
   let next = 0;
   let live = 0;
@@ -170,16 +191,59 @@ export function createLeaves(parent, rng, crowns, plots, squall) {
     age[slot] = 0;
     rest[slot] = rng.range(REST[0], REST[1]);
     size[slot] = rng.range(0.8, 1.2);
+    lift[slot] = 0;
+    drag[slot] = 0;
+    restY[slot] = -1;
     alive[slot] = 1;
     mesh.setColorAt(slot, src.color);
     mesh.instanceColor.needsUpdate = true;
   }
 
+  const tint = new THREE.Color();
+  /**
+   * A handful of leaves knocked out of a crown or a bed the taxi drove through: a sphere of radius
+   * `r` about (x, y, z), leaves of `color`, thrown up and out and along the car's velocity
+   * (`vx`, `vz`), coming to rest at `groundY`.
+   */
+  function burst(x, y, z, r, color, count, { vx: cvx = 0, vz: cvz = 0, groundY = ROAD_REST_Y } = {}) {
+    const R = burstRng;
+    for (let k = 0; k < count; k++) {
+      const slot = next;
+      next = (next + 1) % MAX_LEAVES;
+      if (!alive[slot]) live += 1;
+      const a = R.range(0, Math.PI * 2);
+      const out = R.range(BURST_OUT[0], BURST_OUT[1]);
+      const at = r * R.range(0.3, 0.9);
+      px[slot] = x + Math.cos(a) * at;
+      pz[slot] = z + Math.sin(a) * at;
+      py[slot] = y + r * R.range(-0.4, 0.5);
+      vx[slot] = Math.cos(a) * out + cvx * BURST_CARRY;
+      vz[slot] = Math.sin(a) * out + cvz * BURST_CARRY;
+      lift[slot] = R.range(BURST_UP[0], BURST_UP[1]);
+      drag[slot] = BURST_DRAG;
+      fall[slot] = R.range(FALL[0], FALL[1]);
+      sway[slot] = R.range(SWAY[0], SWAY[1]);
+      rate[slot] = R.range(SWAY_RATE[0], SWAY_RATE[1]);
+      phase[slot] = R.range(0, Math.PI * 2);
+      yaw[slot] = R.range(0, Math.PI * 2);
+      spin[slot] = R.range(-4, 4);
+      age[slot] = 0;
+      rest[slot] = R.range(BURST_REST[0], BURST_REST[1]);
+      size[slot] = R.range(0.75, 1.15);
+      restY[slot] = groundY;
+      alive[slot] = 1;
+      // Lifted as a shed leaf's is (`sources`), and jittered leaf to leaf so a handful off one crown
+      // is a spray of greens and not a stencil.
+      mesh.setColorAt(slot, tint.copy(color).offsetHSL(R.jitter(0.015), 0.04, 0.05 + R.jitter(0.06)));
+    }
+    if (count > 0) mesh.instanceColor.needsUpdate = true;
+  }
+
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
   function update(dt) {
-    const { cell } = squall;
-    if (cell.on) {
+    const cell = squall?.cell;
+    if (cell?.on) {
       const reach = cell.r * 1.18 + CELL_EDGE * Math.max(1, squall.ramp?.drizzleReach ?? 1);
       for (const src of sources) {
         if (Math.abs(src.x - cell.x) > reach || Math.abs(src.z - cell.z) > reach) continue;
@@ -211,7 +275,18 @@ export function createLeaves(parent, rng, crowns, plots, squall) {
         pz[slot] += vz[slot] * dt + (sideZ / side) * swing;
         py[slot] -= fall[slot] * (1 - 0.6 * Math.cos(2 * s)) * dt;
         yaw[slot] += spin[slot] * dt;
-        const ground = inPark(px[slot], pz[slot]) ? PARK_REST_Y : ROAD_REST_Y;
+        // A burst leaf's toss and drag (`burst`); a shed one has neither.
+        if (lift[slot] > 0) {
+          py[slot] += lift[slot] * dt;
+          lift[slot] = Math.max(0, lift[slot] - BURST_GRAVITY * dt);
+        }
+        if (drag[slot] > 0) {
+          const keep = Math.exp(-drag[slot] * dt);
+          vx[slot] *= keep;
+          vz[slot] *= keep;
+        }
+        const ground = restY[slot] >= 0 ? restY[slot]
+          : inPark(px[slot], pz[slot]) ? PARK_REST_Y : ROAD_REST_Y;
         if (py[slot] <= ground) {
           py[slot] = ground;
           alive[slot] = 2;
@@ -242,6 +317,7 @@ export function createLeaves(parent, rng, crowns, plots, squall) {
   return {
     mesh,
     update,
+    burst,
     /** Leaves in the air or on the ground right now, and ever let go — for the checks. */
     stats: () => {
       let falling = 0;

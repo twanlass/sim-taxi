@@ -307,6 +307,7 @@ export function aimAtHeight(x, y, z) {
 export const QUARTER_VIEW = Object.freeze({ zoom: 1.6, follow: 1, lead: 1.5 });
 
 export function createCityCamera(aspect, { zoom = 46, target = [0, 0], fit = () => 1 } = {}) {
+  let followMargin = 0;
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1400);
   const state = {
     zoom,                       // the *base* half-height of the view frustum, in world units
@@ -505,10 +506,16 @@ export function createCityCamera(aspect, { zoom = 46, target = [0, 0], fit = () 
       const t = 1 - Math.exp(-dt * smoothing);
       state.target.x += (x + lead.x - state.target.x) * t;
       state.target.z += (z + lead.z - state.target.z) * t;
-      state.target.x = THREE.MathUtils.clamp(state.target.x, -HALF_SPAN_X, HALF_SPAN_X);
-      state.target.z = THREE.MathUtils.clamp(state.target.z, -HALF_SPAN_Z, HALF_SPAN_Z);
+      state.target.x = THREE.MathUtils.clamp(state.target.x, -HALF_SPAN_X - followMargin, HALF_SPAN_X + followMargin);
+      state.target.z = THREE.MathUtils.clamp(state.target.z, -HALF_SPAN_Z - followMargin, HALF_SPAN_Z + followMargin);
       apply(aspectRatio);
     },
+    /**
+     * How far past the ring road a chase may carry the camera, in units. 0 by default: a taxi on the
+     * lanes never leaves the ring. A free-driven one can run on into the fog (`EDGE_REACH` in
+     * game/freedrive.js), and a camera held at the ring line would let it drive off the screen.
+     */
+    setFollowMargin(m) { followMargin = Math.max(0, m); },
     /**
      * Ease target and zoom toward a fixed focus point — for cinematic beats like the wreck close-up
      * where both the framing *and* the zoom level need to change together. Same rate on both so a
