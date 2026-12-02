@@ -1107,6 +1107,40 @@
       #run-end.is-fit .run-end-photo { margin-bottom: clamp(12px, 2.6vh, 24px); }
       #run-end.is-fit .run-end-shot { width: clamp(88px, 18vh, 160px); }
 
+      /* The two halves of the card (runend.js): what happened, and what to do about it. One column
+         by default — the wrappers drop out of the layout — and side by side on a short landscape
+         screen, which is where Joystick mode puts the phone. Stacked there, a 390px-tall viewport
+         had the print, a three-line reason and a five-row table to fit on one axis, and the table
+         ran down under "Tap to continue" at the foot. Side by side the print and title take the
+         left half and the stats, initials and table take the right, each centred on its own. */
+      #run-end .run-end-lead, #run-end .run-end-side { display: contents; }
+      @media (orientation: landscape) and (max-height: 600px) {
+        #run-end .run-end-card {
+          flex-direction: row; align-items: center; justify-content: center;
+          max-width: min(780px, 100%); column-gap: clamp(24px, 6vw, 72px);
+        }
+        #run-end .run-end-lead, #run-end .run-end-side {
+          display: flex; flex-direction: column; align-items: center;
+          flex: 1 1 0; min-width: 0;
+        }
+        /* The right half keeps the portrait card's measure, so the ledger's label and value don't
+           drift apart across half a phone. Positioned so `?gameover=classic`'s hint, laid over the
+           pill, measures from the half it sits in. */
+        #run-end .run-end-side { max-width: 358px; position: relative; }
+        /* No longer under the reason, so no gap above it. */
+        #run-end .run-end-body,
+        #run-end.is-fit:not(.is-keyboard) .run-end-body,
+        #run-end.is-keyboard .run-end-body { margin-top: 0; }
+        /* `matchReasonWidth` (runend.js) caps the reason at the title's width so it reads as a
+           caption under a headline across a portrait card; in a half that narrow it broke "That's
+           coming out of your paycheck." into three ragged lines. The half is the measure here. */
+        #run-end .run-end-reason { max-width: 100% !important; }
+        /* The left half has the height to itself now; the print can have some of it back. */
+        #run-end .run-end-shot, #run-end.is-fit .run-end-shot { width: clamp(96px, 30vh, 190px); }
+        /* "Tap to continue" under the half it answers for, rather than under the gap between them. */
+        #run-end .run-end-continue.is-foot { left: 50%; right: var(--safe-right); }
+      }
+
       /* The Loco Mode pill and the ⚙️ tweak toggle are gameplay controls; once the run is over
          they are noise behind the retry pill. */
       body.game-over #boost, body.game-over #boost-meter, body.game-over #brake, body.game-over #gas, body.game-over #stick,
@@ -2182,6 +2216,24 @@
       #new-move .speech-title { font-size: 12px; }
       #new-move .speech-text { font-size: 22px; }
       .nm-clip[hidden], .nm-print[hidden] { display: none; }
+      /* On a short landscape screen (Joystick mode) the card's column — eyebrow, name, a 16:9 print
+         and a row of keys — ran 30px past a 390px-tall phone, its keys under "Tap to continue". So
+         there it goes side by side like the run-end card: the print on the left, the words and the
+         keys on the right. The two wrappers between the card and its parts drop out of the layout
+         so the print and the keys are grid items of the card itself. */
+      @media (orientation: landscape) and (max-height: 600px) {
+        #new-move .speech-card.has-media {
+          display: grid; grid-template-columns: auto auto; grid-template-rows: 1fr auto auto auto 1fr;
+          column-gap: clamp(20px, 4vw, 40px); align-items: center; max-width: none;
+        }
+        #new-move .speech-card.has-media .speech-media,
+        #new-move .speech-card.has-media .nm-media { display: contents; }
+        #new-move .speech-card.has-media .speech-title { grid-area: 2 / 2; }
+        #new-move .speech-card.has-media .speech-text { grid-area: 3 / 2; }
+        #new-move .speech-card.has-media .nm-print,
+        body.move-card-classic #new-move .speech-card.has-media .nm-clip { grid-area: 1 / 1 / 6 / 2; }
+        #new-move .speech-card.has-media .nm-combo { grid-area: 4 / 2; justify-self: start; margin-top: 10px; }
+      }
       /* The city as it stood when the card opened, laid over the game's canvas while the card films
          its clip through it (game/uturnclip.js). Under the HUD and the dim. */
       #freeze-frame { position: fixed; left: 0; top: 0; z-index: 1; pointer-events: none; }
