@@ -2427,6 +2427,11 @@ if (freeDrive && new URLSearchParams(window.location.search).get('laneassist') =
 if (freeDrive && new URLSearchParams(window.location.search).get('turnassist') === 'classic') {
   freeDrive.tune.turnDetent = 0;
 }
+// Off the arch (`bigAir` in game/freedrive.js): the hop, and Big Air with a kick in hand.
+// `?freeair=classic` drives over the arches flat.
+if (freeDrive && new URLSearchParams(window.location.search).get('freeair') === 'classic') {
+  freeDrive.tune.bigAir = 0;
+}
 // The handbrake drift (`driftHold` in game/freedrive.js): hold the brake through a turn to slide,
 // let go to kick. `?drift=classic` puts back the tap: a quick brake tap mid-turn, back on the gas,
 // straighten up.
@@ -2963,7 +2968,8 @@ traffic.onTaxiLand(({ x, z, yaw, v, deck, big, kind }) => {
   // helipad's downdraft is, which is what reads as weight arriving rather than exhaust.
   if (big) {
     if (!fares.state.gameOver) landCombo(kind === 'bridge' ? 'megaair' : 'launch');
-    if (bigAirFuel && !fares.state.gameOver) {
+    // Not into a bottomless tank (Joystick mode), whose gauge is hidden: the bits would fly at nothing.
+    if (bigAirFuel && !fares.state.gameOver && !document.body.classList.contains('fuel-bottomless')) {
       flyEnergyToBoost({
         from: taxiScreenPos,
         to: fuelScreenPos,

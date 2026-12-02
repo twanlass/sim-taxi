@@ -208,6 +208,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?freeassist=off` | Free driving without the heading magnet that pulls a push within 16° of a street onto it | | [gameplay.md](gameplay.md#steering) |
 | `?drift=classic` | Joystick mode's drift back to the tap: a quick brake tap mid-turn, back on the gas, straighten up to kick, instead of the handbrake (tapped or held) then the gas | | [gameplay.md](gameplay.md#steering) |
 | `?laneassist=classic` | Joystick mode's lane assist back to its old strength (0.8, 15° of bend, 2.5/s) from full (1, 22°, 3.5/s) | | [gameplay.md](gameplay.md#steering) |
+| `?freeair=classic` | Joystick mode without Big Air off the arched bridges: the taxi drives over the hump flat, kick or not | | [gameplay.md](gameplay.md#steering) |
 | `?turnassist=classic` | Joystick mode without the turn detent: a nose swung round a corner goes wherever the stick points, past the street | | [gameplay.md](gameplay.md#steering) |
 | `?locozoom=classic` | Joystick mode keeps Loco's camera push-in (off there, since Loco is the gas and always held) | | [gameplay.md](gameplay.md#steering) |
 | `?driftkick=classic` | Joystick mode's drift is a slide that pays nothing: no exit kick, no Loco refund, no chain | | [gameplay.md](gameplay.md#steering) |

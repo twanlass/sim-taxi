@@ -1595,6 +1595,17 @@ below still made last-minute turns hard.
   bottomless the kick's fuel refund goes nowhere and its sparks into the gauge are skipped; under
   `?fuel=limited` it refunds a sixth, a ninth, a twelfth, as the game's does. `?driftkick=classic`
   leaves the slide unpaid.
+- **Big Air off the arches.** On the gas over an arched bridge, within 20° of straight along it
+  (`ARCH_ALIGN`), the taxi leaves the deck `HOP_LEN / 2` short of the crest on the rails' hop, and
+  with a drift kick in hand (or one that ran out on its own within the last 12 units,
+  `DRIFT_LAUNCH_GRACE`) the hop is Big Air: 10 high, 20 long, the barrel roll, the slow-mo, the slam,
+  Crushin' It and the combo, all the traffic model's own (`launchHop`; it poses the arc off
+  `taxi.travelled` and fires the landing). The free model squares the heading onto the bridge as it
+  leaves and flies the car straight on, deaf to the stick and the brake and over the far bank's
+  walls, because only a straight line along the road it left is sure to come down in the street past
+  the far bank. So the move is the rails' one: drift out of the corner onto the bridge road and stay
+  on the gas. One launch per crossing; slower than cruise or on a slant it drives over the hump.
+  Tyler, 2026-12-01: "make ... big air work". `?freeair=classic` drives over the arches flat.
 - **Skid marks.** Free driving lays rubber off the slide itself (`taxi.freeSlip`, main.js
   `layRubber`): from the first frame of a drift to its last, and on any turn sliding faster than
   `FREE_SKID_SLIP` (2.5 u/s) sideways, with the screech on the frame it starts. Hard braking marks
@@ -1641,7 +1652,8 @@ below still made last-minute turns hard.
   take the wheel back onto a lane (`taxi.free = false`) and return it afterwards.
 - **What it gives up.** The taxi is out of the traffic model (`taxi.free`, on a staged car's terms
   in `sim/traffic.js`), so signals and stop lines don't bind it, cars behind don't queue for it,
-  and the lane moves (overtake, U-turn, drift, bridge hop, Big Air) don't exist in this mode.
+  and the rails' lane moves (overtake, U-turn, drift) don't exist in this mode: it has its own
+  drift, U-turn and Big Air, above.
 
 `?steer=rails` puts back the queued-turn stick, which the rest of this section describes.
 

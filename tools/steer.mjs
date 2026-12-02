@@ -9,14 +9,15 @@
  */
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
-import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic } from '../src/sim/traffic.js';
+import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic, airborneHeight } from '../src/sim/traffic.js';
+import { deckHeightAt } from '../src/city/river.js';
 import { createLayout } from '../src/city/layout.js';
 import { findRoute, planOrigin, allIntersections } from '../src/game/route.js';
 import { intersectionCentre, ARRIVE_RADIUS } from '../src/game/fares.js';
 import { steerPlan, readSwipe, decisionLane, exitDirs } from '../src/game/steer.js';
 import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
 import { snapStick } from '../src/game/joystick.js';
-import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA } from '../src/city/grid.js';
+import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, riverBanks } from '../src/city/grid.js';
 import { createFreeDrive, roadCorridors, screenToGround, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
 // The cruise-and-Loco model, which every free-driving check here was written against. The gas
 // pedal (the default) gets its own check below.
@@ -388,7 +389,8 @@ taxi.stickNudge = 0;
     const p0 = lane.path.at(0);
     const p1 = lane.path.at(lane.length);
     const yaw0 = Math.atan2(-(p1.z - p0.z), p1.x - p0.x);
-    const open = createFreeDrive({ tune: CRUISE(), taxi, toScreen, live: () => true, stick: () => push, net,
+    // Not off the arch: the first lane this long is a bridge's, and a hop at the crest is not weight.
+    const open = createFreeDrive({ tune: { ...CRUISE(), bigAir: 0 }, taxi, toScreen, live: () => true, stick: () => push, net,
       locoSpeed: () => boostCruise() });
     // An open plain: this instance has no `solid`, and the test is over before the island ends.
     open.update(STEP);
@@ -867,6 +869,62 @@ taxi.stickNudge = 0;
       check('...pushed well past it goes through, and a small push on a straight is untouched',
         through > 130 && Math.abs(nudge - nudgeLoose) < 0.5,
         `${through.toFixed(0)}° at a 150° push; ${nudge.toFixed(1)}° against ${nudgeLoose.toFixed(1)}° at an 18° push`);
+    }
+    // Off the arch: on the gas straight over an arched bridge the taxi hops over the crest, with a
+    // drift kick in hand it flies Big Air into the street past the far bank, and crossing the deck at
+    // a slant it does neither.
+    {
+      const banks = riverBanks();
+      let archI = -1;
+      for (let i = 0; i <= GRID_I && archI < 0; i++) {
+        if (Number.isFinite(deckHeightAt(lineX(i), (banks.z0 + banks.z1) / 2).toCrest)) archI = i;
+      }
+      const lands = [];
+      traffic.onTaxiLand((e) => lands.push(e));
+      const crestZ = (banks.z0 + banks.z1) / 2;
+      const fly = ({ kick = false, slant = 0, bigAir = 1 } = {}) => {
+        const yaw0 = -Math.PI / 2 + slant;
+        // Held on the heading it started on, so neither the magnet nor lane assist squares it up.
+        const hold = () => { const sv = toScreen(Math.cos(yaw0), -Math.sin(yaw0)); return { dx: sv.x * 3, dy: sv.y * 3, len: 3 }; };
+        const fa = createFreeDrive({ taxi, toScreen, live: () => true, stick: hold, net,
+          locoSpeed: () => boostCruise(), locoHeld: () => true });
+        fa.tune.turnDetent = 0;
+        fa.tune.laneAssist = 0;
+        fa.tune.bigAir = bigAir;
+        // The push read exactly as drawn, so the heading held is the heading meant.
+        fa.tune.stickCorrect = 1;
+        fa.tune.magnetOnStick = 0;
+        fa.update(STEP);
+        // Heading south (+z, yaw −π/2) over the bridge, aimed at the crest from 18 units out.
+        fa.place(lineX(archI) + 2 - Math.cos(yaw0) * 18, crestZ - (-Math.sin(yaw0)) * 18, yaw0);
+        taxi.v = boostCruise();
+        taxi.stalled = false;
+        taxi.braking = false;
+        if (kick) fa.kick(1.5, boostCruise() * 1.4);
+        lands.length = 0;
+        let top = 0;
+        let big = false;
+        let rolled = false;
+        for (let t = 0; t < 3 && !lands.length; t += STEP) {
+          fa.update(STEP);
+          traffic.update(STEP);
+          top = Math.max(top, airborneHeight(taxi));
+          big ||= taxi.hopBig === true;
+        }
+        for (let t = 0; t < 0.2; t += STEP) { fa.update(STEP); traffic.update(STEP); }
+        return { top, big, land: lands[0], z: taxi.z, inside: fa.drivable(taxi.x, taxi.z) };
+      };
+      const hop = fly();
+      const air = fly({ kick: true });
+      const slant = fly({ slant: (25 * Math.PI) / 180 });
+      const off = fly({ kick: true, bigAir: 0 });
+      check('off the arch: on the gas the taxi hops the crest, and with a kick it flies Big Air past the far bank',
+        archI >= 0 && hop.land && !hop.land.big && hop.top > 0.5 && hop.top < 3
+        && air.land?.big && air.top > 9 && air.land.z > banks.z1 && air.inside,
+        `hop ${hop.top.toFixed(1)} high, Big Air ${air.top.toFixed(1)} high landing at z ${air.land?.z.toFixed(1)} (far bank ${banks.z1.toFixed(1)})`);
+      check('...across the deck at a slant, or under ?freeair=classic, it does neither',
+        !slant.land && slant.top === 0 && !off.land && off.top === 0,
+        `slant ${slant.top.toFixed(1)}, classic ${off.top.toFixed(1)}`);
     }
     // Brake to reverse: the brake held on a stopped car backs it up once `reverseDelay` has run,
     // letting go rolls it to a stop, and backing up the stick aims the tail.
