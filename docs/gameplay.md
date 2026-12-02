@@ -87,7 +87,10 @@ and land on a **pile at the bottom of the screen that stays** until the city app
 2026-12-02: "they should persist, not pop out"). Each landing claims the lowest of three random
 columns, so the pile grows evenly with lumps; it never rises past the caption, and once a column
 is full the next model lands in its top layer. A landing is a small hop and a settle to a resting
-tilt; the pile fades out with the bar. Popcorn is the motion only; there is no kernel. The beat
+tilt; the pile fades out with the bar. Models are drawn **in proportion** (`SPRITE_SCALE` in
+game/popcornsprites.js; Tyler: "boats should be big"): the bake fits each to its own cell, so the
+scale puts them back, compressed so a donut stays legible beside a barge — half a car up to 1.8 of
+one, a car being 0.8 of the first build's size. Popcorn is the motion only; there is no kernel. The beat
 is the stream's own and not the load's (Tyler: "pace it independently of what's actually loaded"),
 because the steps are wildly uneven — ten in a second on a warm launch, one slice for seconds on a
 cold one — and a pop per step came out as bursts and droughts. When a line goes up, the model it is

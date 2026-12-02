@@ -29,7 +29,7 @@
  *
  * `?popcorn=classic` is the load bar alone. Also off under `prefers-reduced-motion`.
  */
-import { SPRITES, SHEET_COLS, POP_PX } from './popcornsprites.js';
+import { SPRITES, SPRITE_SCALE, SHEET_COLS, POP_PX } from './popcornsprites.js';
 
 const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
 export const POPCORN = typeof window !== 'undefined' && params.get('popcorn') !== 'classic'
@@ -50,6 +50,8 @@ const GRAVITY_VH = 2.6;
  * with some lumps. A column stops growing below the caption (and at `HEAP_MAX_VH` on a tall
  * screen); after that, models land in the top layer.
  */
+/** Every model's size against the first build's 0.12 of the screen height. */
+const MODEL_SCALE = 0.8;
 const COLUMN = 0.75;
 const STACK = 0.55;
 const HEAP_MAX_VH = 0.28;
@@ -233,7 +235,9 @@ function pop(id, delay = 0, place = null) {
   const x0 = delay ? rail.left + tipTo * rail.width : tip.left;
   const y0 = rail.top + rail.height / 2;
   const vh = window.innerHeight;
-  const size = Math.round(Math.min(POP_PX, vh * 0.12));
+  // A car-sized model, 20% under the first build's (Tyler, 2026-12-02), then each in proportion.
+  const unit = Math.min(POP_PX, vh * 0.12) * MODEL_SCALE;
+  const size = Math.round(unit * (SPRITE_SCALE[id] ?? 1));
 
   // Where it lands: the lowest of three random columns, on top of what is already there. Claimed
   // once, when the beat is first booked, and kept through any re-booking (a new start point, a
@@ -241,8 +245,9 @@ function pop(id, delay = 0, place = null) {
   // fills from the bottom with no holes.
   if (!place) {
     const vw = window.innerWidth;
-    const colW = size * COLUMN;
-    const cols = Math.max(1, Math.floor((vw - size * 0.5) / colW));
+    // Columns are cut by a car, so the grid holds still whatever lands first.
+    const colW = unit * COLUMN;
+    const cols = Math.max(1, Math.floor((vw - unit * 0.5) / colW));
     if (heap.length !== cols) heap = Array.from({ length: cols }, () => 0);
     let col = Math.floor(Math.random() * cols);
     for (let n = 0; n < 2; n++) {
@@ -257,7 +262,9 @@ function pop(id, delay = 0, place = null) {
     const rise = heap[col] < cap ? heap[col] : cap - Math.random() * size * STACK;
     heap[col] += size * STACK;
     place = {
-      xLand: (vw - cols * colW) / 2 + (col + 0.5) * colW + (Math.random() - 0.5) * colW * 0.4,
+      // A barge in an edge column is wider than the column; keep it on screen.
+      xLand: Math.min(vw - size * 0.45, Math.max(size * 0.45,
+        (vw - cols * colW) / 2 + (col + 0.5) * colW + (Math.random() - 0.5) * colW * 0.4)),
       yLand: floor - rise,
     };
   }
