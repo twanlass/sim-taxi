@@ -19,6 +19,7 @@ import {
 // past one runs the taxi straight through it. So the hit is a plain overlap of the drawn taxi with
 // the prop, asked only while the pass is carrying the taxi kerbward (`passOffset` past
 // PAVE_PASS). Nothing steers toward a prop any more. `?propsmash=classic` keeps the swipe below.
+// In Joystick mode the stick is what puts the car on the kerb, so any contact counts (`freeBump`).
 //
 // **Classic: the taxi has to be steered into them, because it never gets there on its own.** Its lane
 // centre is LANE_TO_KERB (2.25) off the kerb and its drawn half-width is 1.0, so there is 1.25 of
@@ -51,6 +52,14 @@ export const STREETPROPS_MODE = (typeof location !== 'undefined'
 export const PROPSMASH_MODE = (typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('propsmash')
   : globalThis.process?.env?.PROPSMASH) === 'classic' ? 'classic' : 'overtake';
+
+/** `?freeprops=classic`: a free-driven taxi drives through the props, as it did. See `freeBump`. */
+const FREE_PROPS = (typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('freeprops')
+  : globalThis.process?.env?.FREEPROPS) !== 'classic';
+// Below this, u/s, a free taxi nosing up to a prop leaves it standing (and passes through it): a
+// post box knocked flat by a car at walking pace reads as the box falling over on its own.
+const FREE_SMASH_V = 1;
 
 const COUNTS = { mailbox: 2, cart: 1 };
 // Drawn a quarter bigger than modelled. At 1 the cart's umbrella was a dozen pixels on a phone at
@@ -378,11 +387,42 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     }
   }
 
+  // --- The free-driven hit ----------------------------------------------------
+  // A free-driven taxi (game/freedrive.js) goes up on the pavement whenever the player steers it
+  // there, and used to drive straight through both props (Tyler, 2026-12-02: "need to make the
+  // mailbox and hot dog cart collidable"). Here the special-occurrence rule above has already been
+  // kept by the player: nothing in Joystick mode puts the car on a kerb but the stick. So any overlap
+  // of the drawn taxi with a standing prop knocks it over, at any heading — the taxi's box against
+  // the prop's, in the taxi's own frame, with the prop's longer half as its reach either way
+  // (a prop is at most 1.3 across, so the slack is a few tenths). It does not stop the car: a post
+  // box is not a wall, and the haptic and the combo say it was hit. `?freeprops=classic` drives
+  // through them.
+  function freeBump(taxi) {
+    if (!FREE_PROPS || Math.abs(taxi.v ?? 0) < FREE_SMASH_V) return;
+    const fx = Math.cos(taxi.yaw);
+    const fz = -Math.sin(taxi.yaw);
+    for (const p of props) {
+      if (p.state !== 'standing') continue;
+      const dx = p.x - taxi.x;
+      const dz = p.z - taxi.z;
+      const reach = Math.max(p.half.x, p.half.z) * PROP_SCALE;
+      if (Math.abs(dx * fx + dz * fz) < TAXI_HALF_LEN + reach
+        && Math.abs(dx * fz - dz * fx) < TAXI_HALF_W + reach) smash(p, taxi);
+    }
+  }
+
   // --- The swipe (classic) ---------------------------------------------------
   let target = null;
 
   function steer(taxi) {
     if (!taxi) return;
+    if (taxi.free) {
+      taxi.swipeOffset = 0;
+      taxi.swipeSlope = 0;
+      target = null;
+      if (!taxi.crashed && !taxi.staged) freeBump(taxi);
+      return;
+    }
     if (mode !== 'classic') {
       taxi.swipeOffset = 0;
       taxi.swipeSlope = 0;

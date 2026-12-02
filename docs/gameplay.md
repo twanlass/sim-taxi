@@ -1614,8 +1614,22 @@ below still made last-minute turns hard.
   heading that close settles onto it. `?freeassist=off` drives it raw.
 - **The ground.** The whole island is open: roads, pavements, lawns, plazas. Off the road the taxi
   rides up 0.35 (`taxi.kerbLift`). What stops it is a building, the river away from a bridge, and
-  the coast outside the ring road; trees, lamp posts and street furniture are driven through. Not
-  handled yet: the park lake and duck pond are driven over.
+  the island's edge, 21.5 units past the ring road's centreline (`EDGE_REACH`: the slab's margin and
+  half the fade, so the wall stands in the haze rather than at the ring road's kerb; the corners are
+  the slab's own, grown to match; `?edgewall=classic` puts it back at the kerb, and the big city
+  always keeps that). The chase camera follows it half that far past the ring road
+  (`setFollowMargin`). Trees, flower beds and lamp posts are driven through: a tree or a median bed
+  the car drives into (body radius plus 0.55 of the crown's) throws 6 to 20 of its own leaves up out
+  of it, and a bed half leaves and half petals, through the squall's leaf pool (`burst` in
+  game/leaves.js, main.js `driveThroughFoliage`; `?foliagefx=classic` for none). The post boxes and
+  the hot dog cart go over on any contact above 1 u/s, with their spray and their combo step
+  (`freeBump` in game/streetprops.js; `?freeprops=classic` drives through). Not handled yet: the
+  park lake and duck pond are driven over.
+- **Sparks off the walls** (main.js `freeWallSparks`, `?wallsparks=classic` for none). A hit from
+  2 u/s into a building or the river wall throws two sprays either side of the wall's normal, sized
+  by how hard it went in, and from 7 u/s adds the car bump's recording and shake. Sliding along one
+  throws a stream back off the car's travel, from nothing at 3 u/s to 36 a second at 14. The edge
+  out in the fog throws none: sparks off thin air would only point at an invisible wall.
 - **The walls are ice.** The body is a circle (`bodyR`, 1.1) against one signed distance field
   (`createCollider`): the road corridors unioned with the open ground, less one box per cluster of
   buildings (`buildingBoxes`: the buildings' height field, anything over 1.2 tall, flood-filled into

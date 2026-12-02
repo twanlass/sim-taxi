@@ -211,6 +211,10 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?laneassist=classic` | Joystick mode's lane assist back to its old strength (0.8, 15° of bend, 2.5/s) from full (1, 22°, 3.5/s) | | [gameplay.md](gameplay.md#steering) |
 | `?locozoom=classic` | Joystick mode keeps Loco's camera push-in (off there, since Loco is the gas and always held) | | [gameplay.md](gameplay.md#steering) |
 | `?driftkick=classic` | Joystick mode's drift is a slide that pays nothing: no exit kick, no Loco refund, no chain | | [gameplay.md](gameplay.md#steering) |
+| `?wallsparks=classic` | Joystick mode's walls throw no sparks: no spray on a building or river-wall hit (nor the bump sound and shake from 7 u/s) and no stream while sliding along one | | [gameplay.md](gameplay.md#steering) |
+| `?foliagefx=classic` | Joystick mode drives through trees and median flower beds without knocking any leaves or petals loose | | [gameplay.md](gameplay.md#steering) |
+| `?freeprops=classic` | Joystick mode drives straight through the post boxes and the hot dog cart instead of knocking them over | `FREEPROPS=classic` | [gameplay.md](gameplay.md#steering) |
+| `?edgewall=classic` | Joystick mode's island edge back at the ring road's outer kerb, instead of 21.5 units past the ring road's centreline, halfway into the fade (5-by-6 city only; the big city always keeps the old line) | | [gameplay.md](gameplay.md#steering) |
 | `?freetraffic=classic` | Traffic does not see the free-driven taxi: a car comes up behind it stopped in a lane and drives into it, instead of queuing behind it | | [gameplay.md](gameplay.md#steering) |
 | `?pedals=classic` | Free driving's cruise and Loco: hands off holds cruise and Loco is a boost on top, instead of gas and brake where hands off rolls to a stop | | [gameplay.md](gameplay.md#steering) |
 | `?steer=swipe` | Pac-Man steering by swiping on the map (the prototype's first cut) instead of the stick bottom left; the pedals go back to the middle and the map stops panning | | [gameplay.md](gameplay.md#steering) |

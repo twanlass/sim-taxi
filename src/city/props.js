@@ -898,7 +898,10 @@ export function createProps(rng, blocks) {
   // them. Planted last so the park draws above keep the stream they have always had — a seed's
   // parks look the same as they did before medians existed. See `flowerBedParts` for why the
   // bedding is bedding, and `MEDIAN_TREE_H` for the height a tree here is held to.
+  // Where each bed is, for the free-driven taxi's leaf burst (main.js `driveThroughFoliage`).
+  const beds = [];
   for (const bed of planMedianBeds(rng, medianRuns())) {
+    beds.push({ x: bed.x, z: bed.z, radius: bed.radius });
     const built = flowerBedParts(bed.x, bed.z, rng, bed);
     const rand = hash01(bed.x, bed.z);
     for (const part of built) stampEntry(part, bed.x, bed.z, rand);
@@ -925,6 +928,6 @@ export function createProps(rng, blocks) {
   // which one. Null on a city with no park big enough — no pond, no ducks. The benches and the
   // statue ride along for `city/grass.js`, which has to keep its tufts out of them.
   return {
-    mesh, pond, pondMesh, benches, statue, holidayTree, crowns, court, courtMesh, skatepark, skateMesh, boombox,
+    mesh, pond, pondMesh, benches, statue, holidayTree, crowns, beds, court, courtMesh, skatepark, skateMesh, boombox,
   };
 }
