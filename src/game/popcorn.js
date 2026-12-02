@@ -29,7 +29,7 @@
  *
  * `?popcorn=classic` is the load bar alone. Also off under `prefers-reduced-motion`.
  */
-import { SPRITES, SHEET_COLS, POP_PX } from './popcornsprites.js';
+import { SPRITES, SPRITE_SCALE, SHEET_COLS, POP_PX } from './popcornsprites.js';
 
 const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
 export const POPCORN = typeof window !== 'undefined' && params.get('popcorn') !== 'classic'
@@ -42,9 +42,27 @@ const ROWS = Math.ceil(SPRITES.length / SHEET_COLS);
  * on a 844-tall phone: apex ~0.21 vh above the bar at 0.4 s, gone off the bottom by ~1.3 s. */
 const LAUNCH_VH = [1.0, 1.25];
 const GRAVITY_VH = 2.6;
-/** Sideways drift, px/s, either way — enough to scatter the pops, not enough to leave the screen
- * sideways before they fall out of the bottom. */
-const DRIFT_PX = [40, 170];
+/**
+ * The heap. Every model lands at the bottom of the screen and stays there until the city appears
+ * (Tyler, 2026-12-02: "they should persist, not pop out"), so a long load builds a pile. The width
+ * is cut into columns about three quarters of a model wide; each landing goes on the lowest
+ * column of a few picked at random and raises it by `STACK` of a model, so the pile grows evenly
+ * with some lumps. A column stops growing below the caption (and at `HEAP_MAX_VH` on a tall
+ * screen); after that, models land in the top layer.
+ */
+/** Every model's size against the first build's 0.12 of the screen height. */
+const MODEL_SCALE = 0.8;
+const COLUMN = 0.75;
+const STACK = 0.55;
+const HEAP_MAX_VH = 0.28;
+/** Off the bottom edge, px, so the pile sits on the screen rather than on the home indicator. */
+const FLOOR_PX = 18;
+/** How far below the bar's centre the caption reaches; the pile never covers it. */
+const CAPTION_PX = 44;
+/** The landing: a little hop and a settle to a resting tilt, after the arc. */
+const HOP_MS = 260;
+const HOP = 0.12;
+const REST_TILT = 22;
 /** Tumble, degrees per second, either way. */
 const SPIN = [60, 260];
 /** Keyframes per flight: plenty for a smooth parabola at linear easing. */
@@ -66,6 +84,7 @@ let shownAt = 0;
 let slots = [];
 let topUpTimer = 0;
 let order = [];
+let heap = [];
 
 /**
  * The stream: one pop every `BEAT_MS`, on a clock of its own and not on the load's steps (Tyler,
@@ -79,7 +98,7 @@ let order = [];
  * and every caption). A slice shorter than `AHEAD_MS` therefore never runs the stream dry.
  */
 const BEAT_MS = 550;
-const AHEAD_MS = 6000;
+const AHEAD_MS = 4000;
 /** Never re-booked to: a slot this close is about to be handed to the compositor as it is. */
 const SWAP_MARGIN_MS = 60;
 /** The burger and the donut lead the cast (Tyler, 2026-11-30), then everything else, shuffled. */
@@ -150,13 +169,14 @@ function topUp() {
   for (const slot of slots) {
     if (slot.tip !== tipTo && slot.at > now + SWAP_MARGIN_MS && slot.cancel()) {
       slot.tip = tipTo;
-      slot.cancel = pop(slot.id, slot.at - now);
+      slot.cancel = pop(slot.id, slot.at - now, slot.place).cancel;
     }
   }
   let at = slots.length ? slots[slots.length - 1].at + BEAT_MS : streamFrom;
   while (at < now + AHEAD_MS) {
     const id = nextSprite();
-    slots.push({ at, id, tip: tipTo, cancel: pop(id, Math.max(0, at - now)) });
+    const { cancel, place } = pop(id, Math.max(0, at - now));
+    slots.push({ at, id, tip: tipTo, cancel, place });
     at += BEAT_MS;
   }
 }
@@ -176,7 +196,7 @@ export function feature(id) {
   if (slot.id !== id && slot.cancel()) {
     slot.id = id;
     slot.tip = tipTo;
-    slot.cancel = pop(id, slot.at - now);
+    slot.cancel = pop(id, slot.at - now, slot.place).cancel;
   }
   topUp();
 }
@@ -203,10 +223,10 @@ export function followTip(from, to, ms, easing) {
  * active. Answers a cancel: it removes the pop if it has not gone yet, leaves one already in the air
  * to fall, and answers whether it called it off.
  */
-function pop(id, delay = 0) {
-  if (!layer) return () => true;
+function pop(id, delay = 0, place = null) {
+  if (!layer) return { cancel: () => true, place };
   const cell = SPRITES.indexOf(id);
-  if (cell < 0) return () => true;
+  if (cell < 0) return { cancel: () => true, place };
 
   // Where the tip will be: the marker itself for a pop now, and for a later one the end of the
   // bar's current move, which every step reaches well inside its first second.
@@ -215,37 +235,74 @@ function pop(id, delay = 0) {
   const x0 = delay ? rail.left + tipTo * rail.width : tip.left;
   const y0 = rail.top + rail.height / 2;
   const vh = window.innerHeight;
-  const size = Math.round(Math.min(POP_PX, vh * 0.12));
+  // A car-sized model, 20% under the first build's (Tyler, 2026-12-02), then each in proportion.
+  const unit = Math.min(POP_PX, vh * 0.12) * MODEL_SCALE;
+  const size = Math.round(unit * (SPRITE_SCALE[id] ?? 1));
 
-  // How long until it is a whole sprite below the bottom edge: solve y0 - v·t + g·t²/2 = vh + size.
+  // Where it lands: the lowest of three random columns, on top of what is already there. Claimed
+  // once, when the beat is first booked, and kept through any re-booking (a new start point, a
+  // caption's model swapped in): the heap is claimed in beat order, which is landing order, so it
+  // fills from the bottom with no holes.
+  if (!place) {
+    const vw = window.innerWidth;
+    // Columns are cut by a car, so the grid holds still whatever lands first.
+    const colW = unit * COLUMN;
+    const cols = Math.max(1, Math.floor((vw - unit * 0.5) / colW));
+    if (heap.length !== cols) heap = Array.from({ length: cols }, () => 0);
+    let col = Math.floor(Math.random() * cols);
+    for (let n = 0; n < 2; n++) {
+      const c = Math.floor(Math.random() * cols);
+      if (heap[c] < heap[col]) col = c;
+    }
+    // The pile's top stays clear of the caption under the bar. Once a column is full, the next
+    // model lands somewhere in its top layer rather than all on one spot.
+    const floor = vh - FLOOR_PX - size * 0.4;
+    const ceiling = y0 + CAPTION_PX + size * 0.55;
+    const cap = Math.max(0, Math.min(floor - ceiling, vh * HEAP_MAX_VH));
+    const rise = heap[col] < cap ? heap[col] : cap - Math.random() * size * STACK;
+    heap[col] += size * STACK;
+    place = {
+      // A barge in an edge column is wider than the column; keep it on screen.
+      xLand: Math.min(vw - size * 0.45, Math.max(size * 0.45,
+        (vw - cols * colW) / 2 + (col + 0.5) * colW + (Math.random() - 0.5) * colW * 0.4)),
+      yLand: floor - rise,
+    };
+  }
+  const { xLand, yLand } = place;
+
+  // How long the arc takes to come down there: solve y0 - v·t + g·t²/2 = yLand.
   const v = range(LAUNCH_VH) * vh;
   const g = GRAVITY_VH * vh;
-  const drop = vh + size - y0;
-  const t = (v + Math.sqrt(v * v + 2 * g * drop)) / g;
+  const t = (v + Math.sqrt(v * v + 2 * g * (yLand - y0))) / g;
+  // The spin is a whole number of half turns plus a resting tilt, so it lands upright-ish.
+  const turns = Math.round(range(SPIN) * t / 180) * 180 * either();
   const flight = {
-    x0, y0, t, vx: range(DRIFT_PX) * either(), v, g, spin: range(SPIN) * either(), cell, size,
+    x0, y0, t, vx: (xLand - x0) / t, v, g, spin: turns, rest: (Math.random() - 0.5) * 2 * REST_TILT, cell, size,
   };
 
   // The trail first, so the model draws over it.
-  const anims = [...TRAIL].reverse().map((c) => fly(flight, delay + c.lag, c.alpha, c.scale));
-  anims.push(fly(flight, delay, 1, 1));
+  const anims = [...TRAIL].reverse().map((c) => fly(flight, delay + c.lag, c.alpha, c.scale, false));
+  anims.push(fly(flight, delay, 1, 1, true));
   const at = performance.now() + delay;
-  return () => {
+  const cancel = () => {
     if (performance.now() >= at) return false;
     anims.forEach((a) => a.cancel());
     return true;
   };
+  return { cancel, place };
 }
 
 /**
  * One copy of a flight, `delay` ms from now, at `alpha` and `scale`. Hidden until it starts by an
- * opacity animation on its wrapper that only applies while active, so a delayed copy needs no
- * script to appear; gone from the page when it lands. Answers its spin animation, whose cancel
- * removes it.
+ * opacity animation on its wrapper, so a delayed copy needs no script to appear. The model itself
+ * (`stays`) holds its last frame, resting on the heap; a trail copy fades out as it lands and is
+ * removed. Answers its spin animation; cancelling it removes the copy.
  */
-function fly({ x0, y0, t, vx, v, g, spin, cell, size }, delay, alpha, scale) {
-  const ms = t * 1000;
-  const timing = { duration: ms, delay, easing: 'linear' };
+function fly({ x0, y0, t, vx, v, g, spin, rest, cell, size }, delay, alpha, scale, stays) {
+  const flightMs = t * 1000;
+  const ms = stays ? flightMs + HOP_MS : flightMs;
+  const landAt = flightMs / ms;
+  const timing = { duration: ms, delay, easing: 'linear', fill: stays ? 'forwards' : 'none' };
   const group = document.createElement('div');
   const flyX = document.createElement('div');
   const flyY = document.createElement('div');
@@ -266,36 +323,58 @@ function fly({ x0, y0, t, vx, v, g, spin, cell, size }, delay, alpha, scale) {
   group.appendChild(flyX);
   layer.appendChild(group);
 
-  group.animate([{ opacity: alpha }, { opacity: alpha }], timing);
-  flyX.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${vx * t}px)` }], timing);
+  group.animate(stays
+    ? [{ opacity: 1 }, { opacity: 1 }]
+    : [{ opacity: alpha }, { opacity: alpha, offset: 0.85 }, { opacity: 0 }], timing);
+  const dx = vx * t;
+  flyX.animate([
+    { transform: 'translateX(0)' },
+    { transform: `translateX(${dx}px)`, offset: landAt },
+    ...(stays ? [{ transform: `translateX(${dx}px)` }] : []),
+  ], timing);
   const ys = [];
   for (let k = 0; k <= SAMPLES; k++) {
     const s = (k / SAMPLES) * t;
-    ys.push({ transform: `translateY(${-v * s + 0.5 * g * s * s}px)` });
+    ys.push({ transform: `translateY(${-v * s + 0.5 * g * s * s}px)`, offset: (k / SAMPLES) * landAt });
+  }
+  const yEnd = -v * t + 0.5 * g * t * t;
+  if (stays) {
+    ys.push({ transform: `translateY(${yEnd - size * HOP}px)`, offset: landAt + (1 - landAt) * 0.4, easing: 'ease-in' });
+    ys.push({ transform: `translateY(${yEnd}px)` });
+    // The hop's ease-out up belongs on the landing keyframe.
+    ys[SAMPLES].easing = 'ease-out';
   }
   flyY.animate(ys, timing);
-  // Bursts out of the bar small and overshoots, while it starts to tumble.
+  // Bursts out of the bar small and overshoots, tumbles, and settles at its tilt on the heap.
   const turn = body.animate([
     { transform: `rotate(0deg) scale(${0.2 * scale})` },
-    { transform: `rotate(${spin * 0.1}deg) scale(${1.18 * scale})`, offset: 0.1 / t },
-    { transform: `rotate(${spin * 0.24}deg) scale(${scale})`, offset: 0.24 / t },
-    { transform: `rotate(${spin * t}deg) scale(${scale})` },
+    { transform: `rotate(${spin * 0.1 / t}deg) scale(${1.18 * scale})`, offset: (0.1 / t) * landAt },
+    { transform: `rotate(${spin * 0.24 / t}deg) scale(${scale})`, offset: (0.24 / t) * landAt },
+    { transform: `rotate(${spin + rest * 0.6}deg) scale(${scale})`, offset: landAt },
+    ...(stays ? [{ transform: `rotate(${spin + rest}deg) scale(${scale})` }] : []),
   ], timing);
-  const gone = () => group.remove();
-  turn.finished.then(gone, gone);
+  if (!stays) {
+    const gone = () => group.remove();
+    turn.finished.then(gone, gone);
+  } else {
+    turn.finished.catch(() => group.remove());
+  }
   return turn;
 }
 
-/** The load is done: anything still in the air finishes falling. */
-export function stopPopcorn() {
+/** The load is done: the heap fades out with the load bar. */
+export function stopPopcorn(fadeMs = 400) {
   if (!layer) return;
   const el = layer;
-  // Long enough for the last pop to fall out of frame.
-  // What is booked and not yet gone is called off; what is in the air finishes falling.
+  // What is booked and not yet gone is called off, and the heap goes with the startup screen.
   slots.forEach((slot) => slot.cancel());
   slots = [];
+  heap = [];
   clearInterval(topUpTimer);
-  setTimeout(() => el.remove(), 2500);
+  el.getAnimations().forEach((a) => a.cancel());
+  el.style.opacity = '1';
+  el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: fadeMs, fill: 'forwards' })
+    .finished.then(() => el.remove(), () => el.remove());
   layer = null;
   tipX = null;
   pending = null;
