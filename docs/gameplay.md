@@ -1628,13 +1628,15 @@ below still made last-minute turns hard.
   `?freebridge=classic` drives across it whatever it is doing.
 - **The stops come to you.** A free taxi has no route for a tap to plan, so the burger joint, the
   gas station and the garage take it by driving in (`freeStops` in main.js). Within 24 units of a
-  drive-through's mouth the lot is held for the taxi (`arm` in game/burgerrun.js), and driving past
-  the mouth on its lane is the turn in: the lot's own catch, reading the lane, heading and position
-  the free model projects the taxi onto. A damaged taxi within 18 units of the garage raises its door
-  (`beckon` in game/opening.js, on the visit's own curve, and down again if it turns away); reaching
-  either driveway's mouth on its lane, or turning in off the lane within 1.6 units of the way in
-  (`nearIn`), starts the repair visit from where the car is, the door carrying on from however far up
-  it already is. Taps still work. The gas station runs in Joystick mode too, though with the tank
+  drive-through's mouth the lot is held for the taxi (`arm` in game/burgerrun.js), and it is taken
+  once it turns in through the entrance and comes over the kerb onto the lot: within 1.6 units of the
+  lot's path, from a unit short of the entrance kerb to three past it, pointing along it (`onTheLot`
+  in game/drivethru.js). A damaged taxi within 18 units of the garage raises its door (`beckon` in
+  game/opening.js, on the visit's own curve, and down again if it turns away), and being up either
+  driveway past its kerb, within 1.6 units of the way in (`nearIn`), starts the repair visit from
+  where the car is, the door carrying on from however far up it already is. Driving past either is
+  driving past: the first cut caught the taxi on the lane at the mouth, the routed taxi's catch, and
+  Tyler drove straight past the burger joint and "got sucked into it" (2026-12-02). Taps still work. The gas station runs in Joystick mode too, though with the tank
   bottomless it pours nothing and charges nothing. Tyler, 2026-12-01: "make the drive throughs work on
   drive through ... have the depot open its doors when you approach and are damaged and then trigger
   the scene when the taxi pulls up". `?freestops=classic` leaves only the taps.

@@ -1977,26 +1977,34 @@ if (GAS_MODE !== 'classic') {
     check('...paid once a visit, while the car stands at the pump', paid === trips && movingWhenPaid === 0,
       `${paid} payments over ${trips}, ${movingWhenPaid} while moving`);
 
-    // Joystick mode: no tap and no route. A free-driven taxi coming down the lane with the lot held
-    // for it (`arm`) is taken in as it passes the mouth, and comes back out onto the road.
+    // Joystick mode: no tap and no route. With the lot held for it (`arm`), a free-driven taxi driving
+    // straight past the mouth stays on the road; one turning in over the entrance kerb is taken in,
+    // and comes back out onto the road.
     {
       const free = createFreeDrive({ taxi, stick: () => null, toScreen: (dx, dz) => ({ x: dx, y: dz }),
         live: () => !taxi.staged, gasHeld: () => true, locoHeld: () => false });
       taxi.route = []; taxi.pendingTarget = null;
-      free.update(S);
-      free.place(site.entry.x + 14, site.entry.z, Math.PI);
-      taxi.v = 8;
-      let took = false, out = false;
-      for (let n = 0; n < 60 * 40 && !out; n++) {
-        run.arm(!took);
-        free.update(S); lot.update(S); run.update(S); gTraffic.update(S);
-        const inLot = lot.state.queue.some((e) => e.car === taxi);
-        took ||= inLot;
-        out = took && !inLot && !taxi.staged;
-      }
-      check('gas station: a free-driven taxi driving past the mouth is taken in, and let back out',
-        took && out, `taken ${took}, back on the road ${out}`);
-      run.arm(false);
+      const drive = (x, z, yaw, v, seconds) => {
+        free.update(S);
+        free.place(x, z, yaw);
+        taxi.v = v;
+        let took = false, out = false;
+        for (let n = 0; n < 60 * seconds && !out; n++) {
+          run.arm(!took);
+          free.update(S); lot.update(S); run.update(S); gTraffic.update(S);
+          const inLot = lot.state.queue.some((e) => e.car === taxi);
+          took ||= inLot;
+          out = took && !inLot && !taxi.staged;
+        }
+        run.arm(false);
+        return { took, out };
+      };
+      const past = drive(site.entry.x + 14, site.entry.z, Math.PI, 8, 4);
+      const inP = site.path.at(site.enterS - 2);
+      const inT = site.path.tangentAt(site.enterS - 2);
+      const turnIn = drive(inP.x, inP.z, Math.atan2(-inT.z, inT.x), 4, 40);
+      check('gas station: a free taxi driving past the mouth stays on the road; one over the entrance kerb is taken in and let out',
+        !past.took && turnIn.took && turnIn.out, `past taken ${past.took}; turned in: taken ${turnIn.took}, out ${turnIn.out}`);
     }
   }
   createLayout(makeRng(seed));

@@ -4442,11 +4442,12 @@ function sendForRepairs() {
 // burger); have the depot open its doors when you approach and are damaged and then trigger the scene
 // when the taxi pulls up"). A free taxi has no route for a tap to plan, so the stops come to it:
 //  - **The drive-throughs.** Within `FREE_LOT_NEAR` of a mouth the lot is held for the taxi
-//    (`arm` in game/burgerrun.js), and driving past the mouth on its lane is the turn in — the lot's
-//    own catch, reading the lane the free model projects the taxi onto.
+//    (`arm` in game/burgerrun.js), and turning in over the entrance kerb is the turn in (`onTheLot`
+//    in game/drivethru.js). Driving past the mouth is not (Tyler, 2026-12-02: "I just drove straight
+//    past the burger joint and got sucked into it ... have the player drive up onto the curb").
 //  - **The garage.** A damaged taxi within `FREE_BECKON` of the door raises it (`beckon` in
-//    game/opening.js), and reaching either driveway's mouth on its lane, or turning in off the lane
-//    within `FREE_CATCH_IN` of the way in (`nearIn`), starts the repair visit.
+//    game/opening.js), and being up either driveway past its kerb, within `FREE_CATCH_IN` of the way
+//    in (`nearIn`), starts the repair visit.
 // Taps still work as before. `?freestops=classic` leaves only the taps.
 const FREE_LOT_NEAR = 24;
 const FREE_BECKON = 18;
@@ -4466,7 +4467,9 @@ function freeStops() {
   depotRun.arm(close);
   if (close) {
     const n = opening.nearIn(t.x, t.z);
-    if (n && n.dist < FREE_CATCH_IN && n.s > 0.5) depotRun.arrive(n.s, n.side);
+    // Up the driveway, not just turning off the road toward it: past the kerb (Tyler, 2026-12-02:
+    // "have the player drive up onto the curb at least").
+    if (n && n.dist < FREE_CATCH_IN && n.s >= n.kerb) depotRun.arrive(n.s, n.side);
   }
 }
 

@@ -187,10 +187,8 @@ export function createBurgerRun({ site, lot, taxi, routeTo, onServed = () => {},
 
   /**
    * Free driving (game/freedrive.js): no tap and no route. While main.js says the free taxi is near,
-   * the lot is held for it, and driving past the mouth on its lane *is* the turn in — the lot's
-   * `atTheMouth` reads the lane, direction and position the free model projects the taxi onto, so
-   * the catch is the same one a routed taxi gets. `want` false lets the lot go again; a pass that
-   * missed the driveway is simply invited again, since there is no route to send round the block.
+   * the lot is held for it, and turning in over the entrance kerb is the turn in (`onTheLot` in
+   * game/drivethru.js) — driving past the mouth is not. `want` false lets the lot go again.
    */
   function arm(want) {
     if (!want) {
@@ -202,7 +200,7 @@ export function createBurgerRun({ site, lot, taxi, routeTo, onServed = () => {},
       state.stage = 'free';
     }
     if (state.stage === 'free' && (!state.ticket || state.ticket.stage === 'out' || state.ticket.missed)) {
-      state.ticket = lot.inviteTaxi(taxi);
+      state.ticket = lot.inviteTaxi(taxi, { free: true });
     }
   }
 
