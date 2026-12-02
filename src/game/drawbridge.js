@@ -150,6 +150,8 @@ const PHASES = ['open', 'clearing', 'closing', 'lifting', 'up', 'lowering', 'rai
  * span shut for two seconds after there was anything to hold it shut for.
  */
 const SHUT = new Set(['clearing', 'closing', 'lifting', 'up', 'lowering']);
+// The phases the arms bar the road to a free-driven taxi — see `barred`.
+const BARRED = new Set(['closing', 'lifting', 'up', 'lowering']);
 
 /**
  * A gate arm in diagonal black and white, built rather than painted.
@@ -549,6 +551,16 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
         if (h) state.knocked[h.end] = 0;
       },
     } : null,
+    /**
+     * For free driving (game/freedrive.js), which is off the lanes and so deaf to the closures: the
+     * road between the two arms, and whether the arms bar it. Barred from the moment they start
+     * down until they are more than half way back up — `clearing`, with the arms still up, is a
+     * road, and the cycle waits for a taxi on the deck as it waits for any car.
+     */
+    arms: { cx: span.cx, half: span.outer, z0: span.z0 - BARRIER_SETBACK, z1: span.z1 + BARRIER_SETBACK },
+    get barred() {
+      return BARRED.has(state.phase) || (state.phase === 'raising' && state.barrier > 0.5);
+    },
     /** Ask for the leaf. Idempotent while a cycle is already running. */
     request() { state.requested = true; },
     /** The boat is through; come back down. */

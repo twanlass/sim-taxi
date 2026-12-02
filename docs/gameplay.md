@@ -1553,6 +1553,17 @@ below still made last-minute turns hard.
   near-instant nose (`turnGain` 30, `yawLag` 0.01); the street magnet off, lane assist doing the
   holding; walls turning the nose at 2.5 rad/s. tools/steer.mjs checks the weight and turn mechanisms
   against the first cut's values (`CRUISE()`), and everything else against these.
+- **The turn detent** (`turnDetent` in game/freedrive.js). Once a corner has swung 45°
+  (`DETENT_FROM`, so never a lane change or a correction on a straight), a nose coming within 25° of
+  a street's direction (`DETENT`) is held on that street, like a click on a dial. A stick swung on
+  past it by less than 40° (`DETENT_BREAK`) is ignored; further than that goes straight through, for
+  a U-turn or a diagonal off a corner, and a stick pulled back more than 25° short lets go too. It
+  holds only while the thumb stays put: the stick moving 12° (`DETENT_MOVE`) from where it was at
+  the catch is a new instruction and is obeyed, so the straight after the corner steers as freely
+  as ever. Measured: a right turn swung to a push that reads 124° settles at 90° (124° without).
+  Not under `turnSteer`, where a held push is a turn that keeps going. Tyler, 2026-12-01: quick
+  lefts and rights "oversteer and sort of do a partial U-turn... there isn't any friction to the
+  turn". `?turnassist=classic` turns it off.
 - **The drift: gas into a turn, the handbrake, gas again.** With the stick asking for a turn at
   speed (10 u/s and up, `driftMinV`), the brake going down — tapped or held, any length — breaks the
   rear loose, and back on the gas it kicks once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`),
@@ -1586,6 +1597,40 @@ below still made last-minute turns hard.
   bottomless the kick's fuel refund goes nowhere and its sparks into the gauge are skipped; under
   `?fuel=limited` it refunds a sixth, a ninth, a twelfth, as the game's does. `?driftkick=classic`
   leaves the slide unpaid.
+- **Big Air off the arches.** On the gas over an arched bridge, within 20° of straight along it
+  (`ARCH_ALIGN`), the taxi leaves the deck `HOP_LEN / 2` short of the crest on the rails' hop, and
+  with a drift kick in hand (or one that ran out on its own within the last 12 units,
+  `DRIFT_LAUNCH_GRACE`) the hop is Big Air: 10 high, 20 long, the barrel roll, the slow-mo, the slam,
+  Crushin' It and the combo, all the traffic model's own (`launchHop`; it poses the arc off
+  `taxi.travelled` and fires the landing). The free model squares the heading onto the bridge as it
+  leaves and flies the car straight on, deaf to the stick and the brake and over the far bank's
+  walls, because only a straight line along the road it left is sure to come down in the street past
+  the far bank. So the move is the rails' one: drift out of the corner onto the bridge road and stay
+  on the gas. One launch per crossing; slower than cruise or on a slant it drives over the hump.
+  Tyler, 2026-12-01: "make ... big air work". `?freeair=classic` drives over the arches flat (and
+  takes Mega Air below with it).
+- **The drawbridge: a wall, or Mega Air.** Off the lanes the taxi is deaf to the closures, so the
+  arms are solid (`bridgeGate`): from when they start down until they are half way back up, the road
+  from arm to arm is a box cut out of the collision field (`arms`/`barred` in game/drawbridge.js),
+  and the taxi stops at the arm. While the lamps flash with the arms still up (`clearing`) it is a
+  road, and a taxi on the deck holds the lift there like any car. The way past is the rails' Mega
+  Air: when the drawbridge's own gate says go (on the gas, the leaves rising through 8°–45°), a taxi
+  lined up within 20° reaching within 1.5 units of the near arm (`MEGA_AIR_REACH`) knocks it and flies
+  the traffic model's bridge arc, squared onto the span: up the leaf, off the tip, the double flip and
+  the slow-mo, down past the far bank, Mega Air +3. Tyler, 2026-12-01: "do the draw bridge".
+  `?freebridge=classic` drives across it whatever it is doing.
+- **The stops come to you.** A free taxi has no route for a tap to plan, so the burger joint, the
+  gas station and the garage take it by driving in (`freeStops` in main.js). Within 24 units of a
+  drive-through's mouth the lot is held for the taxi (`arm` in game/burgerrun.js), and driving past
+  the mouth on its lane is the turn in: the lot's own catch, reading the lane, heading and position
+  the free model projects the taxi onto. A damaged taxi within 18 units of the garage raises its door
+  (`beckon` in game/opening.js, on the visit's own curve, and down again if it turns away); reaching
+  either driveway's mouth on its lane, or turning in off the lane within 1.6 units of the way in
+  (`nearIn`), starts the repair visit from where the car is, the door carrying on from however far up
+  it already is. Taps still work. The gas station runs in Joystick mode too, though with the tank
+  bottomless it pours nothing and charges nothing. Tyler, 2026-12-01: "make the drive throughs work on
+  drive through ... have the depot open its doors when you approach and are damaged and then trigger
+  the scene when the taxi pulls up". `?freestops=classic` leaves only the taps.
 - **Skid marks.** Free driving lays rubber off the slide itself (`taxi.freeSlip`, main.js
   `layRubber`): from the first frame of a drift to its last, and on any turn sliding faster than
   `FREE_SKID_SLIP` (2.5 u/s) sideways, with the screech on the frame it starts. Hard braking marks
@@ -1654,7 +1699,8 @@ below still made last-minute turns hard.
   take the wheel back onto a lane (`taxi.free = false`) and return it afterwards.
 - **What it gives up.** The taxi is out of the traffic model (`taxi.free`, on a staged car's terms
   in `sim/traffic.js`), so signals and stop lines don't bind it, cars behind don't queue for it,
-  and the lane moves (overtake, U-turn, drift, bridge hop, Big Air) don't exist in this mode.
+  and the rails' lane moves (overtake, U-turn, drift) don't exist in this mode: it has its own
+  drift, U-turn and Big Air, above.
 
 `?steer=rails` puts back the queued-turn stick, which the rest of this section describes.
 
@@ -1806,6 +1852,13 @@ snaps, dim where free), the nose, the push as drawn (grey), corrected (blue), th
 to, the final heading after lane assist (yellow), the lane lane assist pulls toward with the offset
 to it, and the city's lane (cyan). Top left, the stick itself: the same snap map in thumb angles,
 dotted rays where each street is drawn, the push, the corrected heading, and the numbers.
+The turn detent is magenta: while it holds, a thick line down the street it caught, a ring round
+the taxi, the stick window that keeps it and a white tick at the stick heading it caught (with the
+12° either side that lets go); while a swung corner is armed but the nose is not yet near a street,
+the catch window as a dim arc; a red flash on the ring the frame it lets go. A pill under the stick
+panel says the same in words (holding / armed / corner swung so far of 45°) with the last let-go's
+reason. `?driveviz=turn` shows only that layer, the nose and the final heading, with the pill
+centred at the top.
 
 **The Drive panel** (`game/drivetune.js`, the 🎛 button under pause, or `T`; it and the overlay
 exist only under `?dev`, `?debug` or `?driveviz`, so a player drives on the shipped values) tunes all of it live:

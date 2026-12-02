@@ -1666,7 +1666,13 @@ const depotRun = garage && !shot
     cars: traffic.cars,
     taxi: traffic.taxi,
     routeTo: scriptedRouteTo,
-    onArrive: (s0, handBack, side) => {
+    onArrive: (s0, handBack, side, free = false) => {
+      // Driven in by a free taxi (`freeStops`) rather than tapped: what the tap would have done.
+      if (free && opening && !opening.visiting() && opening.phase() === 'done') {
+        haptic('pick');
+        depotCall?.hide();
+        repairUsed.set();
+      }
       if (!opening?.enter(s0, {
         side,
         // Behind the shut door, so nobody sees the damage go.
@@ -2417,7 +2423,11 @@ const bigTrunks = (() => {
     return { x, z, r: TRUNK_POST_R };
   });
 })();
+// The drawbridge, once it exists (it is built further down): free driving meets its arms as a wall
+// and its rising leaves as Mega Air (`bridgeGate` in game/freedrive.js).
+let freeBridge = null;
 const freeDrive = steerFree && stick ? createFreeDrive({
+  drawbridge: () => freeBridge,
   // One box per cluster of buildings, off their height field (`buildingBoxes` in game/freedrive.js).
   boxes: [
     ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
@@ -2456,6 +2466,21 @@ const LANE_ASSIST_CLASSIC = { laneAssist: 0.8, keepMax: 15, laneRate: 2.5 };
 if (freeDrive && new URLSearchParams(window.location.search).get('laneassist') === 'classic') {
   Object.assign(freeDrive.tune, LANE_ASSIST_CLASSIC);
 }
+// The turn detent (`turnDetent` in game/freedrive.js): a nose coming round a corner is held on the
+// street; `?turnassist=classic` lets it swing on wherever the stick points.
+if (freeDrive && new URLSearchParams(window.location.search).get('turnassist') === 'classic') {
+  freeDrive.tune.turnDetent = 0;
+}
+// Off the arch (`bigAir` in game/freedrive.js): the hop, and Big Air with a kick in hand.
+// `?freeair=classic` drives over the arches flat.
+if (freeDrive && new URLSearchParams(window.location.search).get('freeair') === 'classic') {
+  freeDrive.tune.bigAir = 0;
+}
+// The drawbridge (`bridgeGate`): its arms a wall, its rising leaves Mega Air. `?freebridge=classic`
+// drives across it whatever it is doing, as free driving first did.
+if (freeDrive && new URLSearchParams(window.location.search).get('freebridge') === 'classic') {
+  freeDrive.tune.bridgeGate = 0;
+}
 // The handbrake drift (`driftHold` in game/freedrive.js): hold the brake through a turn to slide,
 // let go to kick. `?drift=classic` puts back the tap: a quick brake tap mid-turn, back on the gas,
 // straighten up.
@@ -2477,6 +2502,8 @@ const driveTools = !shot && (devMode || new URLSearchParams(window.location.sear
 const driveDebug = freeDrive && driveTools ? createDriveDebug({
   scene, taxi: traffic.taxi, freeDrive,
   on: new URLSearchParams(window.location.search).has('driveviz'),
+  // `?driveviz=turn`: only the turn detent's layer, for judging when it is holding a corner.
+  only: new URLSearchParams(window.location.search).get('driveviz') === 'turn' ? 'turn' : null,
 }) : null;
 // The Drive panel (game/drivetune.js): live sliders over `freeDrive.tune` and `quarterView`. `T`
 // or the 🎛 button opens it. Not in a still, which has no one driving.
@@ -2966,6 +2993,7 @@ const drawbridge = createDrawbridge(scene, makeRng(seed + 66), {
   },
 });
 if (drawbridge) bindRiverDrawbridge(() => drawbridge.state.lift);
+freeBridge = drawbridge;
 setBridgeStunt(drawbridge?.stunt ?? null);
 
 // Traffic on the river, and the thing that asks the span to lift — see game/boats.js. Run seed,
@@ -3061,7 +3089,8 @@ traffic.onTaxiLand(({ x, z, yaw, v, deck, big, kind }) => {
   // helipad's downdraft is, which is what reads as weight arriving rather than exhaust.
   if (big) {
     if (!fares.state.gameOver) landCombo(kind === 'bridge' ? 'megaair' : 'launch');
-    if (bigAirFuel && !fares.state.gameOver) {
+    // Not into a bottomless tank (Joystick mode), whose gauge is hidden: the bits would fly at nothing.
+    if (bigAirFuel && !fares.state.gameOver && !document.body.classList.contains('fuel-bottomless')) {
       flyEnergyToBoost({
         from: taxiScreenPos,
         to: fuelScreenPos,
@@ -4400,6 +4429,38 @@ function sendForRepairs() {
   // The tip has been taken: down now, and not again on later runs.
   depotCall?.hide();
   repairUsed.set();
+}
+
+// Joystick mode's stops (Tyler, 2026-12-01: "make the drive throughs work on drive through (gas,
+// burger); have the depot open its doors when you approach and are damaged and then trigger the scene
+// when the taxi pulls up"). A free taxi has no route for a tap to plan, so the stops come to it:
+//  - **The drive-throughs.** Within `FREE_LOT_NEAR` of a mouth the lot is held for the taxi
+//    (`arm` in game/burgerrun.js), and driving past the mouth on its lane is the turn in — the lot's
+//    own catch, reading the lane the free model projects the taxi onto.
+//  - **The garage.** A damaged taxi within `FREE_BECKON` of the door raises it (`beckon` in
+//    game/opening.js), and reaching either driveway's mouth on its lane, or turning in off the lane
+//    within `FREE_CATCH_IN` of the way in (`nearIn`), starts the repair visit.
+// Taps still work as before. `?freestops=classic` leaves only the taps.
+const FREE_LOT_NEAR = 24;
+const FREE_BECKON = 18;
+const FREE_CATCH_IN = 1.6;
+const freeStopsOn = new URLSearchParams(window.location.search).get('freestops') !== 'classic';
+function freeStops() {
+  const t = traffic.taxi;
+  const free = freeStopsOn && Boolean(freeDrive?.active()) && !t.staged && !t.crashed && !fares.state.gameOver;
+  const near = (site) => Math.hypot(t.x - site.entry.x, t.z - site.entry.z) < FREE_LOT_NEAR;
+  const lotsOpen = free && !getaway() && !race?.busy() && !lotRunActive();
+  burgerRun?.arm(lotsOpen && near(burger.site));
+  gasRun?.arm(lotsOpen && near(gasPump.site));
+  if (!depotRun || !opening) return;
+  const site = garage.site;
+  const close = free && canRepair() && Math.hypot(t.x - site.kerbX, t.z - site.doorZ) < FREE_BECKON;
+  opening.beckon(close);
+  depotRun.arm(close);
+  if (close) {
+    const n = opening.nearIn(t.x, t.z);
+    if (n && n.dist < FREE_CATCH_IN && n.s > 0.5) depotRun.arrive(n.s, n.side);
+  }
 }
 
 /** Whether a tap on the depot would be taken right now — `sendForRepairs`'s refusals, and the picker's. */
@@ -8765,6 +8826,8 @@ function tick() {
   setHudAway(!pedalsLive() || radioCueLeaving > 0);
   // ...and the drive-through is the same claim about somebody else's car: while one is in the lot
   // this is its physics, so it has to have written the position before the render pass reads it.
+  // Joystick mode drives into them rather than tapping them — before the lots, which make the catch.
+  freeStops();
   driveThru?.update(dt);
   gasLot?.update(dt);
   // After the lot, not before it: a taxi handed back to the road on this frame is released inside
