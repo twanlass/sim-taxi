@@ -334,6 +334,11 @@ export function createOpening({
   // and the two callbacks `enter` was handed.
   let sIn = 0;
   let opened = 0;
+  // The door raised for a damaged free taxi coming up the road (`beckon`), before any visit: how far
+  // up (on `opened`'s scale, so a visit carries on from it) and whether it is wanted up.
+  let beckoned = 0;
+  let beckonWant = false;
+  let doorShown = -1;
   let mounted = false;
   let climbed = false;
   let repaired = false;
@@ -519,7 +524,15 @@ export function createOpening({
   // therefore retire against *last* frame's camera — `frameCamera` runs later in the frame than
   // this does — which is one frame of lag on a move that takes a hundred of them.
   function update(dt) {
-    if (phase === 'done') return;
+    if (phase === 'done') {
+      // Between visits: the door goes up for a damaged free taxi approaching and back down if it
+      // turns away, on the visit's own curve and pace.
+      beckoned = Math.max(0, Math.min(1, beckoned + (beckonWant ? dt : -dt) / DOOR_TIME));
+      const show = 1 - (1 - beckoned) * (1 - beckoned);
+      if (show !== doorShown) { setDoor(show); doorShown = show; }
+      return;
+    }
+    doorShown = -1;
     if (phase === 'wait') {
       if (isBlocked()) return;
       phase = 'approach';
@@ -671,8 +684,13 @@ export function createOpening({
     visit = { onRepair, onRelease, onDone };
     phase = 'enter';
     clock = 0;
-    sIn = Math.min(Math.max(0, s0), inPath.fillet.length);
-    opened = 0;
+    // Up to where the car would wait for the door, not just the end of the fillet: a free-driven taxi
+    // can be caught already on the driveway (`nearIn`).
+    sIn = Math.min(Math.max(0, s0), Math.max(inPath.fillet.length, doorHoldS));
+    // A door already raised for the car (`beckon`) carries on from where it is.
+    opened = beckoned;
+    beckoned = 0;
+    beckonWant = false;
     mounted = false;
     climbed = false;
     repaired = false;
@@ -761,6 +779,25 @@ export function createOpening({
     /** A repair visit is in progress, from the turn in off the lane to the camera handed back. */
     visiting: () => mode === 'visit' && phase !== 'done',
     phase: () => phase,
+    /** Raise the door for a damaged free taxi on its way in, or let it fall (between visits only). */
+    beckon(want) { beckonWant = Boolean(want); },
+    /**
+     * The nearest point on either way in to (x, z), up to where a car waits for the door: `{ side, s,
+     * dist }`, or null. Free driving's catch for a taxi that turned in off the lane short of the mouth.
+     */
+    nearIn(x, z) {
+      let best = null;
+      for (const p of [inPaths.near, inPaths.far]) {
+        if (!p) continue;
+        const end = holdFor(p);
+        for (let s = 0; s <= end; s += 0.2) {
+          const q = p.at(s);
+          const dist = Math.hypot(q.x - x, q.z - z);
+          if (!best || dist < best.dist) best = { side: p.side, s, dist };
+        }
+      }
+      return best;
+    },
     /** Where a visit takes the car off the lane — game/depotrun.js catches the taxi here. */
     mouth: inPaths.near.mouth,
   };

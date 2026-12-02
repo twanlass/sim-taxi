@@ -78,6 +78,7 @@ import {
   createBurgerJoint, burgerSite, burgerGeometry, BURGER_R, SIGN_SPIN, VIEW_RISE, ROOF_Y, CAP_Y,
 } from '../src/city/burgerjoint.js';
 import { createDriveThru } from '../src/game/drivethru.js';
+import { createFreeDrive } from '../src/game/freedrive.js';
 import { createGraveyard, PATH_HALF as GRAVE_PATH_HALF } from '../src/city/graveyard.js';
 import { plantedCrowns } from '../src/city/props.js';
 import { createBurgerRun } from '../src/game/burgerrun.js';
@@ -1975,6 +1976,28 @@ if (GAS_MODE !== 'classic') {
       `${entered}/${trips} entered, ${badLanding} bad landings, ${finished} finished`);
     check('...paid once a visit, while the car stands at the pump', paid === trips && movingWhenPaid === 0,
       `${paid} payments over ${trips}, ${movingWhenPaid} while moving`);
+
+    // Joystick mode: no tap and no route. A free-driven taxi coming down the lane with the lot held
+    // for it (`arm`) is taken in as it passes the mouth, and comes back out onto the road.
+    {
+      const free = createFreeDrive({ taxi, stick: () => null, toScreen: (dx, dz) => ({ x: dx, y: dz }),
+        live: () => !taxi.staged, gasHeld: () => true, locoHeld: () => false });
+      taxi.route = []; taxi.pendingTarget = null;
+      free.update(S);
+      free.place(site.entry.x + 14, site.entry.z, Math.PI);
+      taxi.v = 8;
+      let took = false, out = false;
+      for (let n = 0; n < 60 * 40 && !out; n++) {
+        run.arm(!took);
+        free.update(S); lot.update(S); run.update(S); gTraffic.update(S);
+        const inLot = lot.state.queue.some((e) => e.car === taxi);
+        took ||= inLot;
+        out = took && !inLot && !taxi.staged;
+      }
+      check('gas station: a free-driven taxi driving past the mouth is taken in, and let back out',
+        took && out, `taken ${took}, back on the road ${out}`);
+      run.arm(false);
+    }
   }
   createLayout(makeRng(seed));
 }

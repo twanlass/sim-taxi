@@ -68,7 +68,7 @@ const LEFT_PENALTY = 0.25;
  * @param farMouth where the left in leaves the far lane (`entryPath(site, 'far').mouth`), or null for
  *                 no left in — a main street, or `?garageroute=classic`
  * @param cars     every vehicle, for the gap a left in waits for
- * @param onArrive `(s0, handBack, side) => boolean` — the taxi reached the mouth `s0` past it; take it
+ * @param onArrive `(s0, handBack, side, free) => boolean` — the taxi reached the mouth `s0` past it; take it
  *                 in by `side` ('near' or 'far'). Returns whether it was taken. `handBack` is the job
  *                 the tap interrupted.
  */
@@ -104,6 +104,11 @@ export function createDepotRun({
   const onLane = () => !taxi.staged && !taxi.crashed && taxi.state === 'drive'
     && taxi.d === chosen.lane.d && taxi.i === chosen.lane.i && taxi.j === chosen.lane.j
     && Math.abs(taxi.x - chosen.mouth.x) < LANE_TOL;
+
+  /** On `w`'s lane, heading its way, near its mouth. Read off the lane the free model projects too. */
+  const onWay = (w) => !taxi.staged && !taxi.crashed && taxi.state === 'drive'
+    && taxi.d === w.lane.d && taxi.i === w.lane.i && taxi.j === w.lane.j
+    && Math.abs(taxi.x - w.mouth.x) < LANE_TOL;
 
   /** Nothing on the near lane that a left in across it would be driven through by. */
   const nearX = site.kerbX + site.turnR;
@@ -170,7 +175,22 @@ export function createDepotRun({
     if (state.tries > MAX_TRIES || !plan()) reset();
   }
 
+  /**
+   * Free driving (game/freedrive.js): no tap and no route. While main.js says a damaged free taxi is
+   * near, either driveway takes it on the frame it reaches the mouth on that lane — the catch below,
+   * minus the route and the wait for a gap (a free taxi is out of the traffic it would wait for).
+   */
+  let freeArmed = false;
+  function arm(want) { freeArmed = Boolean(want) && !state.active; }
+
   function update(dt) {
+    if (freeArmed && !state.active) {
+      for (const w of ways) {
+        if (!onWay(w)) continue;
+        const ahead = w.ahead();
+        if (ahead > -CATCH && ahead <= 0 && onArrive(-ahead, null, w.side, true)) { freeArmed = false; return; }
+      }
+    }
     if (!state.active) return;
     state.clock += dt;
     if (taxi.crashed || taxi.pendingTarget !== chosen.target) { reset(); return; }
@@ -198,6 +218,11 @@ export function createDepotRun({
     state,
     send,
     update,
+    arm,
+    /** A free taxi caught `s0` along the `side` way in off the lane (main.js, `opening.nearIn`). */
+    arrive(s0, side) {
+      if (freeArmed && !state.active && onArrive(s0, null, side, true)) freeArmed = false;
+    },
     /** The route band, dragged — the waypoint plus the lane the plain re-plan would drop. */
     reroute: (via) => routeTo(chosen.target, { via, onto: chosen.lane.d }),
     active: () => state.active,

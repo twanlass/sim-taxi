@@ -1619,6 +1619,18 @@ below still made last-minute turns hard.
   the traffic model's bridge arc, squared onto the span: up the leaf, off the tip, the double flip and
   the slow-mo, down past the far bank, Mega Air +3. Tyler, 2026-12-01: "do the draw bridge".
   `?freebridge=classic` drives across it whatever it is doing.
+- **The stops come to you.** A free taxi has no route for a tap to plan, so the burger joint, the
+  gas station and the garage take it by driving in (`freeStops` in main.js). Within 24 units of a
+  drive-through's mouth the lot is held for the taxi (`arm` in game/burgerrun.js), and driving past
+  the mouth on its lane is the turn in: the lot's own catch, reading the lane, heading and position
+  the free model projects the taxi onto. A damaged taxi within 18 units of the garage raises its door
+  (`beckon` in game/opening.js, on the visit's own curve, and down again if it turns away); reaching
+  either driveway's mouth on its lane, or turning in off the lane within 1.6 units of the way in
+  (`nearIn`), starts the repair visit from where the car is, the door carrying on from however far up
+  it already is. Taps still work. The gas station runs in Joystick mode too, though with the tank
+  bottomless it pours nothing and charges nothing. Tyler, 2026-12-01: "make the drive throughs work on
+  drive through ... have the depot open its doors when you approach and are damaged and then trigger
+  the scene when the taxi pulls up". `?freestops=classic` leaves only the taps.
 - **Skid marks.** Free driving lays rubber off the slide itself (`taxi.freeSlip`, main.js
   `layRubber`): from the first frame of a drift to its last, and on any turn sliding faster than
   `FREE_SKID_SLIP` (2.5 u/s) sideways, with the screech on the frame it starts. Hard braking marks

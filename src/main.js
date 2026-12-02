@@ -1666,7 +1666,13 @@ const depotRun = garage && !shot
     cars: traffic.cars,
     taxi: traffic.taxi,
     routeTo: scriptedRouteTo,
-    onArrive: (s0, handBack, side) => {
+    onArrive: (s0, handBack, side, free = false) => {
+      // Driven in by a free taxi (`freeStops`) rather than tapped: what the tap would have done.
+      if (free && opening && !opening.visiting() && opening.phase() === 'done') {
+        haptic('pick');
+        depotCall?.hide();
+        repairUsed.set();
+      }
       if (!opening?.enter(s0, {
         side,
         // Behind the shut door, so nobody sees the damage go.
@@ -4391,6 +4397,38 @@ function sendForRepairs() {
   // The tip has been taken: down now, and not again on later runs.
   depotCall?.hide();
   repairUsed.set();
+}
+
+// Joystick mode's stops (Tyler, 2026-12-01: "make the drive throughs work on drive through (gas,
+// burger); have the depot open its doors when you approach and are damaged and then trigger the scene
+// when the taxi pulls up"). A free taxi has no route for a tap to plan, so the stops come to it:
+//  - **The drive-throughs.** Within `FREE_LOT_NEAR` of a mouth the lot is held for the taxi
+//    (`arm` in game/burgerrun.js), and driving past the mouth on its lane is the turn in — the lot's
+//    own catch, reading the lane the free model projects the taxi onto.
+//  - **The garage.** A damaged taxi within `FREE_BECKON` of the door raises it (`beckon` in
+//    game/opening.js), and reaching either driveway's mouth on its lane, or turning in off the lane
+//    within `FREE_CATCH_IN` of the way in (`nearIn`), starts the repair visit.
+// Taps still work as before. `?freestops=classic` leaves only the taps.
+const FREE_LOT_NEAR = 24;
+const FREE_BECKON = 18;
+const FREE_CATCH_IN = 1.6;
+const freeStopsOn = new URLSearchParams(window.location.search).get('freestops') !== 'classic';
+function freeStops() {
+  const t = traffic.taxi;
+  const free = freeStopsOn && Boolean(freeDrive?.active()) && !t.staged && !t.crashed && !fares.state.gameOver;
+  const near = (site) => Math.hypot(t.x - site.entry.x, t.z - site.entry.z) < FREE_LOT_NEAR;
+  const lotsOpen = free && !getaway() && !race?.busy() && !lotRunActive();
+  burgerRun?.arm(lotsOpen && near(burger.site));
+  gasRun?.arm(lotsOpen && near(gasPump.site));
+  if (!depotRun || !opening) return;
+  const site = garage.site;
+  const close = free && canRepair() && Math.hypot(t.x - site.kerbX, t.z - site.doorZ) < FREE_BECKON;
+  opening.beckon(close);
+  depotRun.arm(close);
+  if (close) {
+    const n = opening.nearIn(t.x, t.z);
+    if (n && n.dist < FREE_CATCH_IN && n.s > 0.5) depotRun.arrive(n.s, n.side);
+  }
 }
 
 /** Whether a tap on the depot would be taken right now — `sendForRepairs`'s refusals, and the picker's. */
@@ -8683,6 +8721,8 @@ function tick() {
   setHudAway(!pedalsLive() || radioCueLeaving > 0);
   // ...and the drive-through is the same claim about somebody else's car: while one is in the lot
   // this is its physics, so it has to have written the position before the render pass reads it.
+  // Joystick mode drives into them rather than tapping them — before the lots, which make the catch.
+  freeStops();
   driveThru?.update(dt);
   gasLot?.update(dt);
   // After the lot, not before it: a taxi handed back to the road on this frame is released inside
