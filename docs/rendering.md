@@ -2206,6 +2206,15 @@ gone and four to six skaters go round it (`game/rink.js`), all anticlockwise, on
 pulled in from the boards, leaning into the ends and easing behind whoever is ahead on their lane.
 They are the ordinary person posed by `iceSkate`, about a third of them at children's size.
 
+**The taxi wears a Santa hat** (`geometry/santahat.js`, `setSantaHat` from main.js beside
+`setHoliday`): an oversized one, ~14px tall at play zoom over a ~31px car, on the back of the roof
+with its tip and pom-pom flopping back over the boot. It sits *beside* the roof sign rather than
+replacing it, because the sign is the car's only fare read; the sign moves 0.32 forward to the front
+of the roof to make room. Fur band, bent red cone (a hand-wound tube the probe checks face by face)
+and pom in Santa's own `santaRed`/`santaFur`, matte. The band stays put and the cone leans on an
+underdamped spring off the car's acceleration, back under a boost and forward under a brake, with a
+slow idle sway. Two draws. `?santahat=classic` leaves it off.
+
 It costs less than the squall it replaces, which brings a second full render of the city for the
 mirror: the cover is a few ALU and one texture fetch per lit fragment, the flakes are one draw, and
 the map is ~0.3 ms of JS a few times a second to fill in (not yet timed on a phone).

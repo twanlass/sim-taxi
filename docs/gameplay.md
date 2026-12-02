@@ -1395,6 +1395,8 @@ lands in a squash that rings out (0.5s); on pickup it **pops out** the same way,
 the same forward flip, shrinking and fading over the way down instead of landing (0.5s). A re-light
 mid-exit, or a pickup mid-pop, turns round in the air and carries on along the same arc. While lit it breathes on its mount (a 5% volume-preserving squash at 1.5 Hz),
 wobbles when the taxi brakes or boosts, and leans back under acceleration.
+At the holidays it shares the roof with a Santa hat and moves up to the front of it
+([rendering.md](rendering.md#the-holidays--gameholidaylightsjs-the-fir-in-citypropsjs)).
 `?roofsign=classic` takes it off the car. History:
 [the roof sign](gameplay-history.md#the-taxis-roof-sign).
 

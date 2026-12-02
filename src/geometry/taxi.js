@@ -12,6 +12,7 @@ import {
 } from './lights.js';
 import { addGhostOutline, addGhostMask } from './ghostoutline.js';
 import { createRoofSign, ROOF_SIGN } from './roofsign.js';
+import { createSantaHat, santaHatOn, HAT_X, SIGN_FORWARD } from './santahat.js';
 import { mirrorParts, MIRRORS } from './mirrors.js';
 import { chipPaint } from './taxiscratches.js';
 import { bumperGeometry, bumperLength, BUMPER_D, BUMPER_H } from './bumpers.js';
@@ -419,8 +420,16 @@ export function createTaxiMesh() {
   // aboard — it pops up out of the roof as it lights and pops out (flip, shrink, fade) as it goes out. `?roofsign=classic` leaves it off
   // the car, as it was after it first came off at the workshop bench (see that file for why it came
   // back and what it does differently this time).
+  //
+  // At the holidays (`setSantaHat`, the snow) an oversized Santa hat takes the back of the roof and
+  // the sign moves up to the front of it to make room (geometry/santahat.js).
+  const hat = santaHatOn() ? createSantaHat({ x: HAT_X, y: 1.75 + CHASSIS_LIFT }) : null;
+  if (hat) {
+    group.add(hat.anchor);
+    for (const mesh of hat.meshes) mesh.userData.pickable = 'taxi';
+  }
   const sign = ROOF_SIGN ? createRoofSign({
-    x: -0.2 + CABIN_GROW / 2, y: 1.75 + CHASSIS_LIFT,
+    x: -0.2 + CABIN_GROW / 2 + (hat ? SIGN_FORWARD : 0), y: 1.75 + CHASSIS_LIFT,
   }) : null;
   if (sign) {
     group.add(sign.anchor);
@@ -511,7 +520,8 @@ export function createTaxiMesh() {
    * above is actually protecting.
    */
   const HIGHLIGHT = 0.32;
-  const litParts = [shell, ...steered];  // the mirrors share the shell's material
+  // The mirrors share the shell's material; the hat at the holidays lifts with the car it sits on.
+  const litParts = [shell, ...steered, ...(hat?.meshes ?? [])];
   const setHighlight = (amount) => {
     const lift = HIGHLIGHT * amount;
     for (const part of litParts) part.material.emissive.setScalar(lift);
@@ -552,13 +562,15 @@ export function createTaxiMesh() {
     /** The roof sign's lit lens, for the bloom — handed back for the reason `lights` is. */
     signLamp: sign?.lamp ?? null,
     /** Advance the roof sign's bob and hop: `(dt, speed)`, from the traffic write. */
-    updateSign: (dt, speed) => sign?.update(dt, speed),
+    updateSign: (dt, speed) => { sign?.update(dt, speed); hat?.update(dt, speed); },
     /** Land a hop that is mid-air, for shot mode (which never ticks it on). */
-    settleSign: () => sign?.settle(),
+    settleSign: () => { sign?.settle(); hat?.settle(); },
     /** Put the sign's glow out — a wreck. It stays on the roof; the next `setOccupied` relights it. */
     douseSign: () => sign?.douse(),
     /** The sign itself, for the probe and the bench. */
     sign,
+    /** The Santa hat at the holidays (geometry/santahat.js), else null. */
+    hat,
     setOccupied,
     setHighlight,
     setSteer,
