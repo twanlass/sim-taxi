@@ -5057,6 +5057,14 @@ on a shift or **Time** on the endless run), the [high-score table](#high-scores)
 The title is set by the caller, so the shift reads **Shift Over!**, a timeout **Fired!**, a
 collision **Wrecked!**, and a police bust **Busted!**.
 
+**On a short landscape screen it is two columns** (`orientation: landscape` and under 600px tall,
+which is where [Joystick mode](#steering) puts the phone): the polaroid, title and
+reason on the left, the stats, initials prompt and table on the right, with "Tap to continue" under
+the right half. Stacked, a 390px-tall phone ran the five-row table down under the hint. runend.js
+builds the card as two halves (`.run-end-lead`, `.run-end-side`) that are `display: contents` in
+portrait, so the portrait layout is unchanged. The [New Move card](#new-move-unlocked-the-overtake-u-turn-and-drift-cards) that can follow
+does the same: print on the left, eyebrow, name and keys on the right.
+
 All three also **hold the screen back for a beat** while the camera pulls into whatever ended the run
 — the wreck, the cruiser, or the corner a fare's clock ran out on. See
 [the closing shot](rendering.md#the-closing-shot) for the framing and the three sets of numbers; the
