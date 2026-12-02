@@ -35,7 +35,9 @@ import { instanceAlpha } from '../util/gpunodes.js';
 // room to spare, and a wrapped slot silently truncates a burst. The skatepark's grinds share the
 // pool (game/skaters.js): one or two sparks every ~40 ms off a truck, ~25 alive through a long
 // coping grind, so another 32 slots keep a landing on the far side of the map whole while one runs.
-const MAX_SPARKS = 96;
+// And a free-driven taxi's walls (main.js `freeWallSparks`): ~20 alive through a slide along a
+// façade and up to 32 on the frame of a hit, so another 32.
+const MAX_SPARKS = 128;
 
 const LIFE = 0.55;
 const SPARK_GRAVITY = 26;     // exaggerated, as game/blast.js's shards are: a real 9.8 arc floats

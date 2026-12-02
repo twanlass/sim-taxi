@@ -450,16 +450,30 @@ taxi.stickNudge = 0;
     const walled = roadCorridors(net, kerb ? [{ cx: kerb.x, cz: kerb.z, hx: 2, hz: 2 }] : []);
     check('a pavement is open ground', kerb && corridors.inside(kerb.x, kerb.z));
     check('...and a building standing on it is not', kerb && !walled.inside(kerb.x, kerb.z));
-    // A wall met at a slant is a scrape along it, not a stop: into the east coast at 45°.
-    open.place(lineX(GRID_I) - 1, lineZ(0) + 3, -Math.PI / 4);
+    // A wall met at a slant is a scrape along it, not a stop: into the east coast at 45°. The coast
+    // is `edgeReach` past the ring road (EDGE_REACH in game/freedrive.js), with the slab's rounded
+    // corners, so start a row in from the corner, a little short of the wall.
+    const reach = open.collider.edgeReach;
+    const z0 = reach > 0 ? lineZ(1) + 3 : lineZ(0) + 3;
+    open.place(lineX(GRID_I) + reach - 1, z0, -Math.PI / 4);
     taxi.v = SPEED;
     hold(-Math.PI / 4);
-    const z0 = lineZ(0) + 3;
     for (let t = 0; t < 1.5; t += STEP) open.update(STEP);
     push = null;
     // Ice: the slide keeps its speed. The first wall model kept half per second and ground to a halt.
     check('a wall met at a slant is a slide along it at full speed', taxi.v > 0.95 * SPEED && taxi.z - z0 > 9,
       `v ${taxi.v.toFixed(1)}, ${(taxi.z - z0).toFixed(1)} units along`);
+    // The edge stands out in the fog, not at the ring road's kerb (Tyler, 2026-12-02), and its
+    // corner follows the slab round rather than poking a square one out into the sky.
+    if (reach > 0) {
+      const midZ = lineZ(1) + 10;   // a row in from the corner, clear of the river
+      const kerb = lineX(GRID_I) + 4.5;
+      check('the island edge stands well out past the ring road\'s kerb',
+        corridors.inside(kerb + 12, midZ) && !corridors.inside(lineX(GRID_I) + reach + 0.5, midZ),
+        `reach ${reach}`);
+      const corner = { x: lineX(GRID_I) + reach - 0.5, z: lineZ(GRID_J) + reach - 0.5 };
+      check('...and its corners are rounded', !corridors.inside(corner.x, corner.z));
+    }
 
     // A building box out on open ground: a glancing slide down its face keeps its speed and never
     // goes inside, a corner clipped on the way past is ridden round rather than snagged on, and a

@@ -1640,6 +1640,9 @@ export const PALETTE = {
   cinderDark: '#8A3320',
   plowGhost: '#F5B27A',
   santaRed: '#C8202A',
+  // The taxi's Santa hat (geometry/santahat.js): a step brighter than Santa's own coat, which went
+  // maroon at ~10px under the snow's grey light and read as a brown lump on the roof.
+  santaHatRed: '#E8262E',
   santaFur: '#F4F1EA',
   santaBelt: '#1C1A1A',
   santaSack: '#8A5A2E',
