@@ -1663,13 +1663,21 @@ below still made last-minute turns hard.
   half the fade, so the wall stands in the haze rather than at the ring road's kerb; the corners are
   the slab's own, grown to match; `?edgewall=classic` puts it back at the kerb, and the big city
   always keeps that). The chase camera follows it half that far past the ring road
-  (`setFollowMargin`). Trees, flower beds and lamp posts are driven through: a tree or a median bed
-  the car drives into (body radius plus 0.55 of the crown's) throws 6 to 20 of its own leaves up out
-  of it, and a bed half leaves and half petals, through the squall's leaf pool (`burst` in
-  game/leaves.js, main.js `driveThroughFoliage`; `?foliagefx=classic` for none). The post boxes and
+  (`setFollowMargin`). So do the skatepark's two quarter pipes and its funbox (`skateSolids` in
+  city/skatepark.js, `?skatewall=classic`; the rail is driven over), and the big trees: every park
+  and courtyard tree's trunk is a post of radius 0.6 (`bigTrunks` in main.js, `posts` in
+  `createCollider`, set in hard rather than blended so two trunks a car's width apart keep their
+  gap; `?treewall=classic`). A hard hit on one is the bump's thump without sparks. The median's
+  small trees, the flower beds and the lamp posts are driven through: a tree or a median bed the
+  car drives into (body radius plus 0.55 of the crown's, or up against a big tree's trunk) throws 6
+  to 20 of its own leaves up out of it, and a bed half leaves and half petals, through the squall's
+  leaf pool (`burst` in game/leaves.js, main.js `driveThroughFoliage`; `?foliagefx=classic` for
+  none). The duck pond is driven into and splashes: a plume off all four wheels going in, then off
+  the rear pair every 0.6 units or so while in, and wet tracks up the bank after (main.js
+  `pondSplash`, `?pondsplash=classic`; not on the Snow Day rink). The post boxes and
   the hot dog cart go over on any contact above 1 u/s, with their spray and their combo step
   (`freeBump` in game/streetprops.js; `?freeprops=classic` drives through). Not handled yet: the
-  park lake and duck pond are driven over.
+  big city's park lake is driven over without a splash.
 - **Sparks off the walls** (main.js `freeWallSparks`, `?wallsparks=classic` for none). A hit from
   2 u/s into a building or the river wall throws two sprays either side of the wall's normal, sized
   by how hard it went in, and from 7 u/s adds the car bump's recording and shake. Sliding along one

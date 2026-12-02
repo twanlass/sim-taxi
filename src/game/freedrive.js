@@ -421,7 +421,7 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
  * @param extra   () => one more `{ cx, cz, hx, hz }` box that is solid this frame, or null
  */
 export function createCollider(net = cityNetwork(), boxes = [], smooth = () => WALL_SMOOTH,
-  { edgeReach = edgeReachDefault(), extra = () => null } = {}) {
+  { edgeReach = edgeReachDefault(), posts = [], extra = () => null } = {}) {
   const segs = net.edges.map((e) => {
     const a = net.nodeById.get(e.a);
     const b = net.nodeById.get(e.b);
@@ -465,6 +465,16 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
       if (d < built) built = d;
     }
     if (built < Infinity) ground = smin(ground, built, k);
+    // The posts (the big trees' trunks) go in hard, with no rounding: a smooth min against a circle
+    // this small would round it away to nothing, and two trunks a car's width apart blended into
+    // one would close the gap between them.
+    for (const p of posts) {
+      const dx = x - p.x;
+      const dz = z - p.z;
+      if (Math.abs(dx) > p.r + 4 || Math.abs(dz) > p.r + 4) continue;
+      const d = Math.hypot(dx, dz) - p.r;
+      if (d < ground) ground = d;
+    }
     let free = smax(road(x, z), ground, k);
     // Something that comes and goes — the drawbridge's arms — cut out of everything, road included.
     const gate = extra();
@@ -480,8 +490,8 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     return l > 1e-9 ? { x: gx / l, z: gz / l } : null;
   }
   /**
-   * What the nearest wall at (x, z) is: `'building'`, `'river'` or `'edge'` (the island's rim, out
-   * in the fog). The sparks want to know: a building or the channel's stone wall throws them, and
+   * What the nearest wall at (x, z) is: `'building'`, `'tree'`, `'river'` or `'edge'` (the island's
+   * rim, out in the fog). The sparks want to know: a building or the channel's stone wall throws them, and
    * the rim is an invisible wall in the haze, where a shower off thin air would only point at it.
    */
   function wallKind(x, z) {
@@ -490,6 +500,9 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     const banks = riverBanks();
     const river = banks ? Math.max(banks.z0 - z, z - banks.z1) : Infinity;
     const rim = edge(x, z);
+    let post = Infinity;
+    for (const p of posts) post = Math.min(post, Math.hypot(x - p.x, z - p.z) - p.r);
+    if (post <= built && post <= river && post <= rim) return 'tree';
     if (built <= river && built <= rim) return 'building';
     return river <= rim ? 'river' : 'edge';
   }
@@ -602,6 +615,8 @@ export function magnet(yaw, assist = ASSIST) {
  * @param live      () => boolean — the player has the wheel (not a scripted trip, a menu, a wreck)
  * @param assist    the heading magnet; false drives raw
  * @param boxes     the buildings, `[{ cx, cz, hx, hz }]` — `buildingBoxes` off main.js's height field
+ *                  (and the skatepark's ramps, `skateSolids`)
+ * @param posts     round things it stops on, `[{ x, z, r }]` — the big trees' trunks
  * @param locoSpeed () => the top speed with Loco held
  * @param locoHeld  () => boolean — Loco is burning. Not `taxi.boost`, which is `isEngaged`
  *                  and stays on through the boost's one-second tail (game/boost.js, BOOST_COOLDOWN):
@@ -610,7 +625,7 @@ export function magnet(yaw, assist = ASSIST) {
  * @param tune      the live numbers, a `FREE_TUNING` shape (default: a fresh copy of it)
  */
 export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, net = cityNetwork(),
-  boxes = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
+  boxes = [], posts = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
   drawbridge = () => null, tune = { ...FREE_TUNING } }) {
   // The drawbridge with its arms down is a wall across the road from arm to arm (`bridgeGate`).
   const gateBox = () => {
@@ -619,7 +634,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const a = b.arms;
     return { cx: a.cx, cz: (a.z0 + a.z1) / 2, hx: a.half, hz: (a.z1 - a.z0) / 2 };
   };
-  const roads = createCollider(net, boxes, () => tune.wallSmooth, { extra: gateBox });
+  const roads = createCollider(net, boxes, () => tune.wallSmooth, { posts, extra: gateBox });
   const lanes = net.lanes.filter((l) => l.path).map((lane) => {
     const p0 = lane.path.at(0);
     const p1 = lane.path.at(lane.length);
