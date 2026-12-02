@@ -59,6 +59,7 @@ import { createBridge, jointParts, BRIDGE_NORMALS_CLASSIC } from './geometry/bri
 import { createBuildings } from './city/buildings.js';
 import { createProps, parkPlots, setAutumn, setHoliday } from './city/props.js';
 import { createLeaves } from './game/leaves.js';
+import { createTreeSway, TREE_SWAY } from './game/treesway.js';
 import { createGrass } from './city/grass.js';
 import { createCanopyFuzz } from './city/canopyfuzz.js';
 import { createGarage, LANDMARK as GARAGE_LANDMARK } from './city/garage.js';
@@ -2402,14 +2403,37 @@ const freeSolid = steerFree && stick ? buildHeightField(
 // And two things smaller than a building that still stop it (Tyler, 2026-12-02: "skate park ramps
 // need collision", "big trees should prob get collision"). The skatepark's two quarter pipes and its
 // funbox, as boxes beside the buildings' (`skateSolids`, city/skatepark.js; `?skatewall=classic`
-// drives through them). And the big trees' trunks, as posts (`?treewall=classic`): every tree the
-// city planted whose biggest lobe is at least `BIG_TREE_R` across, which is every park and
-// courtyard tree (crown 1.09 and up, `treeShape` in city/props.js) and none of the median's
-// ornamentals (0.62 at most), whose beds stay a thing to drive through. A trunk is drawn 0.2 to 0.3
-// thick; `TRUNK_POST_R` is that and the slack for the drawn nose, which reaches past the body's
-// circle (`bodyR`) — at the trunk alone, the car's bonnet stopped halfway through the tree.
+// drives through them).
+//
+// The big trees are driven through and shake (game/treesway.js; Tyler, 2026-12-02: "it doesn't feel
+// good to like run into little poles"). Under `?treesway=classic` their trunks are posts again:
+// every tree the city planted whose biggest lobe is at least `BIG_TREE_R` across, which is every
+// park and courtyard tree (crown 1.09 and up, `treeShape` in city/props.js) and none of the median's
+// ornamentals (0.62 at most). A trunk is drawn 0.2 to 0.3 thick; `TRUNK_POST_R` is that and the
+// slack for the drawn nose, which reaches past the body's circle (`bodyR`).
+//
+// And the cruiser parked at the donut shop (Tyler, 2026-12-02: "give the parked cop car ... collision
+// ... a little smooth collision box around it so the taxi can kind of roll around it"): a capsule
+// down its length, `COP_CAPSULE_R` round — its 0.85 half-width and a little — so its ends are
+// round and the taxi slides off them, blended into the kerb beside it (`capsules` in
+// `createCollider`). `?copwall=classic` drives through it.
 const SKATE_WALL = new URLSearchParams(window.location.search).get('skatewall') !== 'classic';
-const TREE_WALL = new URLSearchParams(window.location.search).get('treewall') !== 'classic';
+const TREE_WALL = !TREE_SWAY;
+const COP_WALL = new URLSearchParams(window.location.search).get('copwall') !== 'classic';
+const COP_CAPSULE_R = 1.0;
+const copCapsule = (() => {
+  if (!COP_WALL || !donutSite?.carRect) return null;
+  const r = donutSite.carRect;
+  const cx = (r.x0 + r.x1) / 2;
+  const cz = (r.z0 + r.z1) / 2;
+  // The footprint is the car's length plus 0.4 at each end; the capsule's segment stops a radius
+  // short of each bumper, so its rounded ends land on them.
+  const alongX = r.x1 - r.x0 > r.z1 - r.z0;
+  const half = Math.max(0, (alongX ? r.x1 - r.x0 : r.z1 - r.z0) / 2 - 0.4 - COP_CAPSULE_R);
+  return alongX
+    ? { ax: cx - half, az: cz, bx: cx + half, bz: cz, r: COP_CAPSULE_R }
+    : { ax: cx, az: cz - half, bx: cx, bz: cz + half, r: COP_CAPSULE_R };
+})();
 const BIG_TREE_R = 0.9;
 const TRUNK_POST_R = 0.6;
 const bigTrunks = (() => {
@@ -2434,6 +2458,7 @@ const freeDrive = steerFree && stick ? createFreeDrive({
     ...(SKATE_WALL && props.skatepark ? skateSolids(props.skatepark) : []),
   ],
   posts: TREE_WALL ? bigTrunks : [],
+  capsules: copCapsule ? [copCapsule] : [],
   locoSpeed: () => boostCruise(),
   // The burn, not `taxi.boost`: that one carries the boost's one-second tail for the rules.
   locoHeld: () => boost.isActive() && !traffic.taxi.staged,
@@ -2906,6 +2931,10 @@ const foliageHits = freeDrive && FOLIAGE_FX ? (() => {
   }));
   return [...trees.values(), ...beds].map((f) => ({ ...f, inside: false }));
 })() : [];
+// The park trees shake as the car goes through them (game/treesway.js), on the two meshes every
+// park tree is drawn in: the props, and the leaf cards over them. After `cityEntry`, which may have
+// moved the same vertices already, so the shake composes on top of it.
+const treeSway = foliageHits.length && TREE_SWAY ? createTreeSway([propsMesh, canopyFuzz.mesh]) : null;
 const leaves = (fall && squall) || foliageHits.length
   ? createLeaves(scene, makeRng(runSeed + 337), fall && squall ? props.crowns.filter((c) =>
     leafPlots.some(({ x0, z0, x1, z1 }) => c.tx >= x0 && c.tx <= x1 && c.tz >= z0 && c.tz <= z1)) : [],
@@ -2946,6 +2975,10 @@ function driveThroughFoliage() {
     f.inside = true;
     if (car.staged || speed < FOLIAGE_MIN_V) continue;
     if (f.kind === 'tree') {
+      // A park tree bends away along the car's travel, harder the faster it went through: a third
+      // at a crawl, full from 16 u/s (the gas top). Only the big ones — a median tree's crown and
+      // its bed share an anchor, so the bed would bend with it.
+      if (treeSway && f.r >= BIG_TREE_R) treeSway.kick(f.x, f.z, vx, vz, Math.min(1, 0.35 + speed / 16));
       // 8 at a crawl to 20 at the Loco top: a crown torn through at speed is a shower.
       leaves.burst(f.x, f.y, f.z, f.r, f.color, Math.min(20, 6 + Math.round(speed * 0.6)),
         { vx, vz, groundY: FOLIAGE_GROUND_Y });
@@ -8762,6 +8795,7 @@ function tick() {
   for (const flock of flocks) if (flock !== holds.birds?.flock) flock.update(dt, traffic.taxi);
   ducks.update(dt);
   driveThroughFoliage();
+  treeSway?.update(dt);
   leaves?.update(dt);
   hoopers.update(dt);
   rink.update(dt);
@@ -10543,6 +10577,10 @@ window.__taxi = {
   scene,
   /** Where this city's graffiti went (city/graffiti.js): one site per piece, empty on `?graffiti=classic`. */
   graffiti: graffiti?.userData.sites ?? [],
+  /** The park trees' shake (game/treesway.js), null off Joystick mode or under `?treesway=classic`;
+   *  `kick(x, z, dx, dz, s)` shakes the tree whose trunk is at (x, z). And the trees it can shake. */
+  treeSway,
+  swayTrees: () => foliageHits.filter((f) => f.kind === 'tree' && f.r >= BIG_TREE_R).map(({ x, z }) => ({ x, z })),
   drawCalls,
   unported,
   /** Pac-Man steering (game/steer.js), null under `?steer=classic`; `live()` says whether it is driving. */

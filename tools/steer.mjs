@@ -466,6 +466,21 @@ taxi.stickNudge = 0;
       const treed = createCollider(net, [], undefined, { posts });
       check('a big tree\'s trunk stops the car', open2 && treed.distance(open2.x - 1.6, open2.z) < 0
         && treed.wallKind(open2.x - 1.6 + 0.4, open2.z) === 'tree');
+      // The donut shop's cruiser: a capsule on the road, which the corridor must not hand back.
+      const lane2 = net.lanes.find((l) => l.path && l.length > 10);
+      const mid2 = lane2.path.at(lane2.length / 2);
+      const t2 = lane2.path.tangentAt(lane2.length / 2);
+      const capped = createCollider(net, [], undefined, {
+        capsules: [{ ax: mid2.x - t2.x * 0.85, az: mid2.z - t2.z * 0.85, bx: mid2.x + t2.x * 0.85, bz: mid2.z + t2.z * 0.85, r: 1 }],
+      });
+      check('a parked car on the road stops the taxi, though the road is open there', corridors.inside(mid2.x, mid2.z)
+        && !capped.inside(mid2.x, mid2.z) && capped.wallKind(mid2.x, mid2.z) === 'car');
+      check('...and its ends are round: 45° off its nose is as far out as straight ahead', (() => {
+        const ahead = capped.distance(mid2.x + t2.x * 3, mid2.z + t2.z * 3);
+        const ox = t2.x * 0.85 + (t2.x - t2.z) * (2.15 / Math.SQRT2);
+        const oz = t2.z * 0.85 + (t2.z + t2.x) * (2.15 / Math.SQRT2);
+        return Math.abs(capped.distance(mid2.x + ox, mid2.z + oz) - ahead) < 0.15;
+      })());
       check('...and the gap between two trunks stays open', open2 && Math.abs(treed.distance(open2.x, open2.z) - 1.0) < 0.05,
         `${open2 && treed.distance(open2.x, open2.z).toFixed(2)}`);
     }

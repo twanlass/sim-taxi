@@ -339,6 +339,11 @@ function smin(a, b, k) {
 }
 const smax = (a, b, k) => -smin(-a, -b, k);
 
+/** Signed distance from (x, z) to a capsule `{ ax, az, bx, bz, r }`: negative inside. */
+function capsuleDistance(x, z, c) {
+  return toSegment(x, z, c.ax, c.az, c.bx, c.bz).dist - c.r;
+}
+
 /** Signed distance from (x, z) to an axis-aligned box: negative inside. */
 function boxDistance(x, z, b) {
   const qx = Math.abs(x - b.cx) - b.hx;
@@ -419,9 +424,11 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
  * @param boxes   `[{ cx, cz, hx, hz }]` — `buildingBoxes`
  * @param smooth  () => the seams' rounding, in units
  * @param extra   () => one more `{ cx, cz, hx, hz }` box that is solid this frame, or null
+ * @param posts   round things it stops on, hard-edged, `[{ x, z, r }]`
+ * @param capsules things standing on the road, `[{ ax, az, bx, bz, r }]` — see `distance`
  */
 export function createCollider(net = cityNetwork(), boxes = [], smooth = () => WALL_SMOOTH,
-  { edgeReach = edgeReachDefault(), posts = [], extra = () => null } = {}) {
+  { edgeReach = edgeReachDefault(), posts = [], capsules = [], extra = () => null } = {}) {
   const segs = net.edges.map((e) => {
     const a = net.nodeById.get(e.a);
     const b = net.nodeById.get(e.b);
@@ -479,6 +486,13 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     // Something that comes and goes — the drawbridge's arms — cut out of everything, road included.
     const gate = extra();
     if (gate) free = smin(free, boxDistance(x, z, gate), k);
+    // The capsules (the parked cruiser at the donut shop) stand *on* the road, so they come off
+    // after the corridors are unioned in — subtracted inside `ground` like a building, the corridor
+    // would hand the space straight back. A capsule rather than a box, and blended over the same
+    // `k`, so the car's ends are round and the crevice between it and the kerb or the façade is
+    // rounded shut rather than left as a notch to wedge in (Tyler, 2026-12-02: "so if it's boxy, it
+    // doesn't get stuck in like a little corner or crevice").
+    for (const c of capsules) free = smin(free, capsuleDistance(x, z, c), k);
     return free;
   }
   /** The field's outward normal at (x, z), by central differences. */
@@ -490,8 +504,8 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     return l > 1e-9 ? { x: gx / l, z: gz / l } : null;
   }
   /**
-   * What the nearest wall at (x, z) is: `'building'`, `'tree'`, `'river'` or `'edge'` (the island's
-   * rim, out in the fog). The sparks want to know: a building or the channel's stone wall throws them, and
+   * What the nearest wall at (x, z) is: `'building'`, `'car'`, `'tree'`, `'river'` or `'edge'` (the
+   * island's rim, out in the fog). The sparks want to know: a building or the channel's stone wall throws them, and
    * the rim is an invisible wall in the haze, where a shower off thin air would only point at it.
    */
   function wallKind(x, z) {
@@ -502,6 +516,9 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     const rim = edge(x, z);
     let post = Infinity;
     for (const p of posts) post = Math.min(post, Math.hypot(x - p.x, z - p.z) - p.r);
+    let cap = Infinity;
+    for (const c of capsules) cap = Math.min(cap, capsuleDistance(x, z, c));
+    if (cap <= post && cap <= built && cap <= river && cap <= rim) return 'car';
     if (post <= built && post <= river && post <= rim) return 'tree';
     if (built <= river && built <= rim) return 'building';
     return river <= rim ? 'river' : 'edge';
@@ -616,7 +633,9 @@ export function magnet(yaw, assist = ASSIST) {
  * @param assist    the heading magnet; false drives raw
  * @param boxes     the buildings, `[{ cx, cz, hx, hz }]` — `buildingBoxes` off main.js's height field
  *                  (and the skatepark's ramps, `skateSolids`)
- * @param posts     round things it stops on, `[{ x, z, r }]` — the big trees' trunks
+ * @param posts     round things it stops on, `[{ x, z, r }]` — the big trees' trunks, under `?treesway=classic`
+ * @param capsules  things on the road it stops on and slides round, `[{ ax, az, bx, bz, r }]` — the
+ *                  donut shop's parked cruiser
  * @param locoSpeed () => the top speed with Loco held
  * @param locoHeld  () => boolean — Loco is burning. Not `taxi.boost`, which is `isEngaged`
  *                  and stays on through the boost's one-second tail (game/boost.js, BOOST_COOLDOWN):
@@ -625,7 +644,7 @@ export function magnet(yaw, assist = ASSIST) {
  * @param tune      the live numbers, a `FREE_TUNING` shape (default: a fresh copy of it)
  */
 export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, net = cityNetwork(),
-  boxes = [], posts = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
+  boxes = [], posts = [], capsules = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
   drawbridge = () => null, tune = { ...FREE_TUNING } }) {
   // The drawbridge with its arms down is a wall across the road from arm to arm (`bridgeGate`).
   const gateBox = () => {
@@ -634,7 +653,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const a = b.arms;
     return { cx: a.cx, cz: (a.z0 + a.z1) / 2, hx: a.half, hz: (a.z1 - a.z0) / 2 };
   };
-  const roads = createCollider(net, boxes, () => tune.wallSmooth, { posts, extra: gateBox });
+  const roads = createCollider(net, boxes, () => tune.wallSmooth, { posts, capsules, extra: gateBox });
   const lanes = net.lanes.filter((l) => l.path).map((lane) => {
     const p0 = lane.path.at(0);
     const p1 = lane.path.at(lane.length);
