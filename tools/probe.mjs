@@ -181,6 +181,7 @@ import { QUESTION_GEO } from '../src/geometry/questionmark.js';
 import { createPerson, HIGHLIGHT_EMISSIVE as RIDER_HIGHLIGHT } from '../src/geometry/person.js';
 import { POP_SCALE_DIAMOND, POP_SCALE_RIDER, POP_TIME } from '../src/game/selectpop.js';
 import { createTaxiMesh, taxiSideToward, taxiDoorPoint } from '../src/geometry/taxi.js';
+import { setSantaHat, spineAt, HAT_X, CONE_BASE, BAND_R, HAT_SCALE } from '../src/geometry/santahat.js';
 import { isCarOffScreen } from '../src/game/taxifinder.js';
 import { createPlaneMesh, PLANE_SPAN, PLANE_UNDERSIDE } from '../src/geometry/plane.js';
 import { createFlyover, trailRoll, heading, PROP_SPIN } from '../src/game/flyover.js';
@@ -13698,6 +13699,72 @@ function rideToPickup() {
   const mainSource = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   check('renderer keeps its stencil buffer', /stencil:\s*true/.test(mainSource),
     'main.js constructs WebGLRenderer with stencil: true');
+}
+
+// The Santa hat (geometry/santahat.js): on the car only when the city is dressed, beside the roof
+// sign rather than over it, and its hand-written cone wound outward face by face.
+{
+  const plain = createTaxiMesh();
+  check('no Santa hat on an everyday taxi', plain.hat === null && !plain.group.getObjectByName('santaHat'));
+  setSantaHat(true);
+  const dressed = createTaxiMesh();
+  setSantaHat(false);
+  const hat = dressed.hat;
+  check('the holiday taxi wears the Santa hat', hat !== null && dressed.group.getObjectByName('santaHat') === hat.anchor);
+  if (hat) {
+    // Every triangle of the cone faces away from the spine. The tube's cross-section is convex, so the
+    // nearest spine point is inside it and an outward face has a positive dot with (face - spine).
+    const g = hat.meshes.find((m) => m.name === 'santaHatCone').geometry;
+    const pos = g.attributes.position;
+    const spine = Array.from({ length: 401 }, (_, i) => spineAt(i / 400).setY(spineAt(i / 400).y - CONE_BASE));
+    const a = new THREE.Vector3(); const b = new THREE.Vector3(); const c = new THREE.Vector3();
+    const n = new THREE.Vector3(); const e = new THREE.Vector3(); const mid = new THREE.Vector3();
+    const red = new THREE.Color(PALETTE.santaHatRed);
+    const col = g.attributes.color;
+    let faces = 0; let inward = 0;
+    for (let i = 0; i < pos.count; i += 3) {
+      if (Math.abs(col.getX(i) - red.r) > 1e-4 || Math.abs(col.getY(i) - red.g) > 1e-4) continue;
+      a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
+      n.copy(b).sub(a).cross(e.copy(c).sub(a));
+      mid.copy(a).add(b).add(c).divideScalar(3);
+      let best = null; let bd = Infinity;
+      for (const s of spine) { const d = s.distanceToSquared(mid); if (d < bd) { bd = d; best = s; } }
+      faces += 1;
+      if (n.dot(mid.clone().sub(best)) <= 0) inward += 1;
+    }
+    check('every face of the Santa hat\'s cone faces outwards', faces > 100 && inward === 0, `${faces} faces, ${inward} wound inside out`);
+    // The band clears the roof sign's trim along the car (both in car-local units, before TAXI_SCALE).
+    if (dressed.sign) {
+      dressed.group.updateMatrixWorld(true);
+      const inv = dressed.group.matrixWorld.clone().invert();
+      const box = (obj) => new THREE.Box3().setFromObject(obj).applyMatrix4(inv);
+      const hatBox = box(hat.anchor);
+      // The trim, the sign's longest part — the anchor's own box takes in its ghost rim.
+      const signBox = box(dressed.sign.parts[0]);
+      // Only the band is level with the sign; the cone rises above it.
+      const bandFront = HAT_X + BAND_R * HAT_SCALE;
+      check('the Santa hat\'s band stands clear of the roof sign', signBox.min.x - bandFront > 0.02,
+        `band front ${bandFront.toFixed(3)}, sign rear ${signBox.min.x.toFixed(3)}`);
+      check('the moved roof sign stays on the roof', signBox.max.x < 0.48, `sign front ${signBox.max.x.toFixed(3)}`);
+      check('the Santa hat sits on the roof, not in it', hatBox.min.y >= 1.75 + 0.01, `hat base ${hatBox.min.y.toFixed(3)}`);
+    }
+    // It leans back under a boost and settles upright.
+    hat.settle();
+    hat.update(1 / 60, 0);
+    for (let i = 0; i < 6; i++) hat.update(1 / 60, (i + 1) * 0.3);
+    const leaned = hat.state.lean;
+    hat.settle();
+    check('the Santa hat leans back when the taxi speeds up', leaned > 0.05 && hat.state.lean === 0, `lean ${leaned.toFixed(3)}`);
+    // A brake squashes it (one bounce while held), and it rings back to round.
+    hat.update(1 / 60, 8);
+    hat.update(1 / 60, 8 - 35 / 60);
+    let low = 0;
+    for (let i = 0; i < 20; i++) { hat.update(1 / 60, Math.max(0, 8 - 35 * (i + 2) / 60)); low = Math.min(low, hat.state.bounce); }
+    for (let i = 0; i < 180; i++) hat.update(1 / 60, 0);
+    check('the Santa hat bounces on a brake and settles', low < -0.05 && Math.abs(hat.state.bounce) < 0.01,
+      `squash ${low.toFixed(3)}, after 3s ${hat.state.bounce.toFixed(4)}`);
+    hat.settle();
+  }
 }
 
 // --- Screen-space ambient occlusion -------------------------------------------

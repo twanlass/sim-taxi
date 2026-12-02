@@ -30,6 +30,7 @@ import {
   createWeatherTurn, RATE as SNOW_RATE, SPREAD as SNOW_SPREAD, COVER_MAX as SNOW_COVER_MAX,
 } from './game/weather.js';
 import { createHolidayLights } from './game/holidaylights.js';
+import { setSantaHat } from './geometry/santahat.js';
 import { pedalZones as growPedalZones, pedalAfterMove } from './game/pedalzones.js';
 import {
   collectPanes, litWindows, streetLamps, entrances, lampKeepOff, switchedLights, createTaxiHeadlights, setCityLights,
@@ -563,6 +564,8 @@ const squall = squallFlag ? createSquall({
 // reload (`snowMismatch`).
 const snowFlag = getSnow();
 const snowDay = Boolean(snowFlag);
+// ...and the taxi wears a Santa hat for it (geometry/santahat.js), told before traffic builds the car.
+setSantaHat(snowDay);
 // An Arcade run's weather (game/weather.js): a chain of spells — sun, the squall, or snow spreading
 // from a corner — each rolled as the last runs out, on a clock that starts with the pedals (and again
 // on Play again, once out of the garage). A held snow, at nothing until the clock brings it in, and no
