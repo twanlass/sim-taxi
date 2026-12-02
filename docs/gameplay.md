@@ -82,14 +82,18 @@ before, it was painted only after the slice it described had finished.
 
 **Each line pops the thing it names out of the bar, like popcorn** (game/popcorn.js; Tyler,
 2026-11-30). Models burst out of the bar's leading edge in a steady stream, one every 0.55 s, fly up
-over the word on a real ballistic arc, tumbling, and fall out of the bottom of the screen with a
-faint trail of fading copies behind them. Popcorn is the motion only; there is no kernel. The beat
+over the word on a real ballistic arc, tumbling, with a faint trail of fading copies behind them,
+and land on a **pile at the bottom of the screen that stays** until the city appears (Tyler,
+2026-12-02: "they should persist, not pop out"). Each landing claims the lowest of three random
+columns, so the pile grows evenly with lumps; it never rises past the caption, and once a column
+is full the next model lands in its top layer. A landing is a small hop and a settle to a resting
+tilt; the pile fades out with the bar. Popcorn is the motion only; there is no kernel. The beat
 is the stream's own and not the load's (Tyler: "pace it independently of what's actually loaded"),
 because the steps are wildly uneven — ten in a second on a warm launch, one slice for seconds on a
 cold one — and a pop per step came out as bursts and droughts. When a line goes up, the model it is
 about takes the next beat — "Fuelling the taxi…" and the next thing out is the taxi — and the
 burger and donut lead the rest of the cast. Since the slices block the main thread, no timer can
-fire a pop on the beat: every pop up to 6 s out is built in advance and handed to the compositor
+fire a pop on the beat: every pop up to 4 s out is built in advance and handed to the compositor
 with its start time, and the queue is topped up whenever the page is free, so a slice shorter than
 that never runs the stream dry. The models are **pictures, not meshes**: the
 load is the main thread's busiest stretch and a cold launch spends most of it compiling GPU
