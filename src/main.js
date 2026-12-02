@@ -2390,7 +2390,11 @@ const freeSolid = steerFree && stick ? buildHeightField(
   ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
   ...(vet ? [vet.shell] : []),
 ) : null;
+// The drawbridge, once it exists (it is built further down): free driving meets its arms as a wall
+// and its rising leaves as Mega Air (`bridgeGate` in game/freedrive.js).
+let freeBridge = null;
 const freeDrive = steerFree && stick ? createFreeDrive({
+  drawbridge: () => freeBridge,
   // One box per cluster of buildings, off their height field (`buildingBoxes` in game/freedrive.js).
   boxes: buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
   locoSpeed: () => boostCruise(),
@@ -2431,6 +2435,11 @@ if (freeDrive && new URLSearchParams(window.location.search).get('turnassist') =
 // `?freeair=classic` drives over the arches flat.
 if (freeDrive && new URLSearchParams(window.location.search).get('freeair') === 'classic') {
   freeDrive.tune.bigAir = 0;
+}
+// The drawbridge (`bridgeGate`): its arms a wall, its rising leaves Mega Air. `?freebridge=classic`
+// drives across it whatever it is doing, as free driving first did.
+if (freeDrive && new URLSearchParams(window.location.search).get('freebridge') === 'classic') {
+  freeDrive.tune.bridgeGate = 0;
 }
 // The handbrake drift (`driftHold` in game/freedrive.js): hold the brake through a turn to slide,
 // let go to kick. `?drift=classic` puts back the tap: a quick brake tap mid-turn, back on the gas,
@@ -2873,6 +2882,7 @@ const drawbridge = createDrawbridge(scene, makeRng(seed + 66), {
   },
 });
 if (drawbridge) bindRiverDrawbridge(() => drawbridge.state.lift);
+freeBridge = drawbridge;
 setBridgeStunt(drawbridge?.stunt ?? null);
 
 // Traffic on the river, and the thing that asks the span to lift — see game/boats.js. Run seed,

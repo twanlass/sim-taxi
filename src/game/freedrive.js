@@ -49,7 +49,7 @@
  * on when one of those takes the wheel back (`taxi.free = false`).
  */
 import { cityNetwork } from '../city/roadnet.js';
-import { SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MIN_V, DRIFT_LAUNCH_GRACE, launchHop } from '../sim/traffic.js';
+import { SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MIN_V, DRIFT_LAUNCH_GRACE, MEGA_AIR_PAST, launchHop } from '../sim/traffic.js';
 import { deckHeightAt } from '../city/river.js';
 import { GRID_I, GRID_J, lineX, lineZ, riverBanks } from '../city/grid.js';
 
@@ -152,6 +152,16 @@ const DETENT_MOVE = (12 * Math.PI) / 180;
 // widest a thumb is off a street once the magnet has let it go; wider is a car crossing the deck
 // at an angle, which the arch does not launch.
 const ARCH_ALIGN = (20 * Math.PI) / 180;
+// The drawbridge (`bridgeGate`; Tyler, 2026-12-01: "do the draw bridge"). Free driving is off the
+// lanes and deaf to the closures, so the arms are a wall: from when they start down until they are
+// half way back up, the road from arm to arm is solid (`arms`/`barred` in game/drawbridge.js). The
+// one way past is the rails' Mega Air: when the drawbridge's own gate says go (on the gas, the
+// leaves rising through 8°–45°), a taxi lined up within `ARCH_ALIGN` reaching within
+// `MEGA_AIR_REACH` of the near arm knocks it and flies the traffic model's bridge arc. Any other
+// time it is the wall.
+// How far short of the arm the launch reaches back, past the body's own radius: a frame at Loco is
+// 0.4 units, so 1.5 is several frames' warning before the wall would have stopped it.
+const MEGA_AIR_REACH = 1.5;
 /** The detent's angles, for the steering overlay (game/drivedebug.js) to draw its windows. */
 export const DETENT_ANGLES = { from: DETENT_FROM, catch: DETENT, break: DETENT_BREAK, move: DETENT_MOVE };
 const CORNER_QUIET = 0.3;
@@ -275,7 +285,7 @@ export const FREE_TUNING = Object.freeze({
   reverseSpeed: 8, reverseAccel: REVERSE_ACCEL, reverseDelay: 0,
   // The drift (`DRIFT_*`): 0/1 for whether a brake tap starts one, the grip while sliding, how much
   // faster the nose may swing, and the slowest it starts at.
-  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, uturn: 1, turnDetent: 1, bigAir: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
+  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
   // The ¾ view's stick: how much of the camera's tilt a push undoes — see `screenToGround`. 0 puts
   // the streets on the stick's diagonals; 1 is the push read exactly as drawn (the first cut).
   stickCorrect: 0,
@@ -393,8 +403,9 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
  *
  * @param boxes   `[{ cx, cz, hx, hz }]` — `buildingBoxes`
  * @param smooth  () => the seams' rounding, in units
+ * @param extra   () => one more `{ cx, cz, hx, hz }` box that is solid this frame, or null
  */
-export function createCollider(net = cityNetwork(), boxes = [], smooth = () => WALL_SMOOTH) {
+export function createCollider(net = cityNetwork(), boxes = [], smooth = () => WALL_SMOOTH, extra = () => null) {
   const segs = net.edges.map((e) => {
     const a = net.nodeById.get(e.a);
     const b = net.nodeById.get(e.b);
@@ -424,7 +435,11 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
       if (d < built) built = d;
     }
     if (built < Infinity) ground = smin(ground, built, k);
-    return smax(road(x, z), ground, k);
+    let free = smax(road(x, z), ground, k);
+    // Something that comes and goes — the drawbridge's arms — cut out of everything, road included.
+    const gate = extra();
+    if (gate) free = smin(free, boxDistance(x, z, gate), k);
+    return free;
   }
   /** The field's outward normal at (x, z), by central differences. */
   function normal(x, z) {
@@ -550,8 +565,15 @@ export function magnet(yaw, assist = ASSIST) {
  */
 export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, net = cityNetwork(),
   boxes = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
-  tune = { ...FREE_TUNING } }) {
-  const roads = createCollider(net, boxes, () => tune.wallSmooth);
+  drawbridge = () => null, tune = { ...FREE_TUNING } }) {
+  // The drawbridge with its arms down is a wall across the road from arm to arm (`bridgeGate`).
+  const gateBox = () => {
+    const b = tune.bridgeGate ? drawbridge() : null;
+    if (!b?.barred) return null;
+    const a = b.arms;
+    return { cx: a.cx, cz: (a.z0 + a.z1) / 2, hx: a.half, hz: (a.z1 - a.z0) / 2 };
+  };
+  const roads = createCollider(net, boxes, () => tune.wallSmooth, gateBox);
   const lanes = net.lanes.filter((l) => l.path).map((lane) => {
     const p0 = lane.path.at(0);
     const p1 = lane.path.at(lane.length);
@@ -1081,6 +1103,44 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     if (drifting) v = Math.max(0, v - DRIFT_SCRUB * dt);
     // A hard turn above cruise costs speed.
     if (v > tune.cruise) v = Math.max(tune.cruise, v - tune.turnScrub * (spin / rateCap) ** 2 * dt);
+
+    // --- Up the drawbridge's rising leaf: Mega Air (`MEGA_AIR_REACH`).
+    const bridge = tune.bridgeGate && tune.bigAir ? drawbridge() : null;
+    const stunt = bridge?.stunt;
+    if (stunt && stunt.gate({ boost: loco }) === 'go' && v >= HOP_MIN_V && !drifting && uturnLeft <= 0) {
+      const along = -Math.sin(yaw);
+      const dir = Math.sign(along);
+      const arms = bridge.arms;
+      // How far short of the near arm the nose is, and how far off the span's middle the body.
+      const gap = dir > 0 ? arms.z0 - z : z - arms.z1;
+      if (Math.abs(along) >= Math.cos(ARCH_ALIGN)
+        && Math.abs(x - arms.cx) < arms.half && gap > -0.5 && gap <= tune.bodyR + MEGA_AIR_REACH) {
+        const laneId = bridge.laneIds[dir > 0 ? 0 : 1];
+        const hinge = stunt.hingeFor(laneId);
+        const lane = net.laneById.get(laneId);
+        const ahead = lane?.exits.map((id) => net.turnById.get(id)).find((tn) => tn.hand === 'straight');
+        const beyond = ahead && net.laneById.get(ahead.outLane);
+        if (hinge && beyond) {
+          yaw = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+          spin = 0;
+          slip = 0;
+          v = Math.max(v, top);
+          archV = v;
+          kickSpentAt = null;
+          // The traffic model's own arc (sim/traffic.js, `hopKind: 'bridge'`): up the leaf at its
+          // live angle, off the tip, the double flip, the slow-mo, and down past the far bank.
+          const land = beyond.path.at(0).z + hinge.dir * MEGA_AIR_PAST;
+          launchHop(taxi, true);
+          taxi.hopKind = 'bridge';
+          taxi.hopLen = Math.abs(land - z);
+          taxi.stuntHinge = hinge.z;
+          taxi.stuntDir = hinge.dir;
+          taxi.stuntLand = land;
+          taxi.stuntTip = null;
+          stunt.knock(laneId);
+        }
+      }
+    }
 
     // --- Off the arch: the hop, or Big Air with a kick in hand (`ARCH_ALIGN`).
     const deck = deckHeightAt(x, z);

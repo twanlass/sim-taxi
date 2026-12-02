@@ -387,7 +387,7 @@ const refusesLane = (car, id) => (hardClosed(id) && !stuntPass(car, id))
 export const MEGA_AIR_HEIGHT = 14;
 // Past the far bank's junction, into the next street: Big Air's landing margin, for its reason —
 // clear of the box the taxi flew over, short of the next hold line.
-const MEGA_AIR_PAST = 3.25;
+export const MEGA_AIR_PAST = 3.25;
 // The flip, as fractions of the flight off the leaf's tip (not of the whole arc, since the ramp
 // ride in front of it is a different length on every lift). Level again in time for the slam.
 const FLIP_FROM = 0.06;

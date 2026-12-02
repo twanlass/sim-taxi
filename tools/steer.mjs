@@ -9,7 +9,8 @@
  */
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
-import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic, airborneHeight } from '../src/sim/traffic.js';
+import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic, airborneHeight, setBridgeStunt } from '../src/sim/traffic.js';
+import { createDrawbridge } from '../src/game/drawbridge.js';
 import { deckHeightAt } from '../src/city/river.js';
 import { createLayout } from '../src/city/layout.js';
 import { findRoute, planOrigin, allIntersections } from '../src/game/route.js';
@@ -925,6 +926,73 @@ taxi.stickNudge = 0;
       check('...across the deck at a slant, or under ?freeair=classic, it does neither',
         !slant.land && slant.top === 0 && !off.land && off.top === 0,
         `slant ${slant.top.toFixed(1)}, classic ${off.top.toFixed(1)}`);
+    }
+    // The drawbridge: its arms down are a wall the taxi stops at; with the leaves rising through the
+    // jump window and the taxi on the gas it is Mega Air over the gap; open, it is a road.
+    {
+      const db = createDrawbridge(new THREE.Scene(), makeRng(5));
+      const lands = [];
+      traffic.onTaxiLand((e) => lands.push(e));
+      setBridgeStunt(db?.stunt ?? null);
+      const cross = ({ phase, lift = 0, gas = true, gate = 1 }) => {
+        db.state.phase = phase;
+        db.state.lift = lift;
+        db.state.knocked = [-1, -1];
+        const fb = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => null, net,
+          locoSpeed: () => boostCruise(), locoHeld: () => gas, drawbridge: () => db });
+        fb.tune.turnDetent = 0;
+        fb.tune.bridgeGate = gate;
+        fb.update(STEP);
+        fb.place(db.arms.cx + 2, db.arms.z0 - 16, -Math.PI / 2);
+        taxi.v = gas ? boostCruise() : SPEED;
+        taxi.stalled = false;
+        taxi.braking = false;
+        lands.length = 0;
+        let mega = false;
+        for (let t = 0; t < 3.5 && !lands.length; t += STEP) {
+          fb.update(STEP);
+          traffic.update(STEP);
+          mega ||= taxi.hopKind === 'bridge';
+        }
+        for (let t = 0; t < 0.3; t += STEP) { fb.update(STEP); traffic.update(STEP); }
+        return { z: taxi.z, mega, land: lands[0], knocked: db.state.knocked[0] >= 0 };
+      };
+      if (!db) check('the drawbridge builds headless', false);
+      else {
+        const up = cross({ phase: 'up', lift: 1 });
+        const jump = cross({ phase: 'lifting', lift: 0.3 });
+        const coast = cross({ phase: 'lifting', lift: 0.3, gas: false });
+        const open = cross({ phase: 'open' });
+        const classic = cross({ phase: 'up', lift: 1, gate: 0 });
+        check('drawbridge: arms down stop the taxi at them, and off the gas in the jump window too',
+          up.z < db.arms.z0 && !up.mega && coast.z < db.arms.z0 && !coast.mega,
+          `stopped at z ${up.z.toFixed(1)} and ${coast.z.toFixed(1)} against arms at ${db.arms.z0.toFixed(1)}`);
+        check('...on the gas with the leaves rising it is Mega Air, landing past the far bank with the arm knocked',
+          jump.mega && jump.land?.big && jump.land.kind === 'bridge' && jump.land.z > db.arms.z1 && jump.knocked,
+          `landed at z ${jump.land?.z.toFixed(1)} (far arm ${db.arms.z1.toFixed(1)})`);
+        check('...and open, or under ?freebridge=classic, it is a road',
+          open.z > db.arms.z1 && !open.mega && classic.z > db.arms.z1,
+          `open reached z ${open.z.toFixed(1)}, classic ${classic.z.toFixed(1)}`);
+      }
+      // A free taxi stopped on the deck holds the cycle in `clearing`, as any car does: the leaf never
+      // lifts out from under it.
+      if (db) {
+        const fs = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => null, net,
+          locoSpeed: () => boostCruise(), locoHeld: () => false, drawbridge: () => db });
+        fs.update(STEP);
+        fs.place(db.arms.cx + 2, (db.span.z0 + db.span.z1) / 2, -Math.PI / 2);
+        taxi.v = 0;
+        taxi.braking = true;
+        db.state.phase = 'open';
+        db.state.lift = 0;
+        db.request();
+        for (let t = 0; t < 1; t += STEP) { fs.update(STEP); traffic.update(STEP); db.update(STEP, traffic.cars); }
+        check('...and a taxi stopped on the deck holds the lift in clearing', db.state.phase === 'clearing',
+          `phase ${db.state.phase}, taxi lane ${taxi.lane?.id} against ${db.laneIds.join('/')}`);
+        db.release();
+        taxi.braking = false;
+      }
+      setBridgeStunt(null);
     }
     // Brake to reverse: the brake held on a stopped car backs it up once `reverseDelay` has run,
     // letting go rolls it to a stop, and backing up the stick aims the tail.

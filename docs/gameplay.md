@@ -1605,7 +1605,18 @@ below still made last-minute turns hard.
   walls, because only a straight line along the road it left is sure to come down in the street past
   the far bank. So the move is the rails' one: drift out of the corner onto the bridge road and stay
   on the gas. One launch per crossing; slower than cruise or on a slant it drives over the hump.
-  Tyler, 2026-12-01: "make ... big air work". `?freeair=classic` drives over the arches flat.
+  Tyler, 2026-12-01: "make ... big air work". `?freeair=classic` drives over the arches flat (and
+  takes Mega Air below with it).
+- **The drawbridge: a wall, or Mega Air.** Off the lanes the taxi is deaf to the closures, so the
+  arms are solid (`bridgeGate`): from when they start down until they are half way back up, the road
+  from arm to arm is a box cut out of the collision field (`arms`/`barred` in game/drawbridge.js),
+  and the taxi stops at the arm. While the lamps flash with the arms still up (`clearing`) it is a
+  road, and a taxi on the deck holds the lift there like any car. The way past is the rails' Mega
+  Air: when the drawbridge's own gate says go (on the gas, the leaves rising through 8°–45°), a taxi
+  lined up within 20° reaching within 1.5 units of the near arm (`MEGA_AIR_REACH`) knocks it and flies
+  the traffic model's bridge arc, squared onto the span: up the leaf, off the tip, the double flip and
+  the slow-mo, down past the far bank, Mega Air +3. Tyler, 2026-12-01: "do the draw bridge".
+  `?freebridge=classic` drives across it whatever it is doing.
 - **Skid marks.** Free driving lays rubber off the slide itself (`taxi.freeSlip`, main.js
   `layRubber`): from the first frame of a drift to its last, and on any turn sliding faster than
   `FREE_SKID_SLIP` (2.5 u/s) sideways, with the screech on the frame it starts. Hard braking marks
