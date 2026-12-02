@@ -105,11 +105,6 @@ export function createDepotRun({
     && taxi.d === chosen.lane.d && taxi.i === chosen.lane.i && taxi.j === chosen.lane.j
     && Math.abs(taxi.x - chosen.mouth.x) < LANE_TOL;
 
-  /** On `w`'s lane, heading its way, near its mouth. Read off the lane the free model projects too. */
-  const onWay = (w) => !taxi.staged && !taxi.crashed && taxi.state === 'drive'
-    && taxi.d === w.lane.d && taxi.i === w.lane.i && taxi.j === w.lane.j
-    && Math.abs(taxi.x - w.mouth.x) < LANE_TOL;
-
   /** Nothing on the near lane that a left in across it would be driven through by. */
   const nearX = site.kerbX + site.turnR;
   const crossClear = () => !cars.some((car) => car !== taxi && !car.crashed && !car.staged
@@ -177,20 +172,13 @@ export function createDepotRun({
 
   /**
    * Free driving (game/freedrive.js): no tap and no route. While main.js says a damaged free taxi is
-   * near, either driveway takes it on the frame it reaches the mouth on that lane — the catch below,
-   * minus the route and the wait for a gap (a free taxi is out of the traffic it would wait for).
+   * near, `arrive` takes it once it is up the driveway (main.js, `opening.nearIn`). Not on the lane at
+   * the mouth: driving past the garage is driving past (Tyler, 2026-12-02).
    */
   let freeArmed = false;
   function arm(want) { freeArmed = Boolean(want) && !state.active; }
 
   function update(dt) {
-    if (freeArmed && !state.active) {
-      for (const w of ways) {
-        if (!onWay(w)) continue;
-        const ahead = w.ahead();
-        if (ahead > -CATCH && ahead <= 0 && onArrive(-ahead, null, w.side, true)) { freeArmed = false; return; }
-      }
-    }
     if (!state.active) return;
     state.clock += dt;
     if (taxi.crashed || taxi.pendingTarget !== chosen.target) { reset(); return; }

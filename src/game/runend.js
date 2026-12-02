@@ -674,8 +674,17 @@ export function showRunEnd(root, {
   const statsScreen = buildStats(stats, statCount);
   body.append(statsScreen.node);
   const polaroid = photo ? buildPolaroid(photo) : null;
-  if (polaroid) card.append(polaroid.node);
-  card.append(heading, sub, body, retry);
+  // Two halves: what happened (print, title, reason) and what to do about it (stats, table,
+  // button). In portrait both are `display: contents` and the card is the one centred column it
+  // always was; on a short landscape screen — Joystick mode turns the phone sideways — they stand
+  // side by side, because stacked the table ran down under "Tap to continue" (`#run-end` in
+  // index.html).
+  const lead = el('div', 'run-end-lead');
+  const side = el('div', 'run-end-side');
+  if (polaroid) lead.append(polaroid.node);
+  lead.append(heading, sub);
+  side.append(body, retry);
+  card.append(lead, side);
   root.append(card);
   matchReasonWidth(heading, sub);
 
@@ -806,7 +815,7 @@ export function showRunEnd(root, {
     } else {
       hint.style.top = `${retry.offsetTop}px`;
       hint.style.height = `${retry.offsetHeight}px`;
-      card.append(hint);
+      side.append(hint);   // laid over the pill, in whichever half holds it
     }
     // Enter and Space stand in for the tap, since there is no button left to tab to and press.
     const onKey = (event) => {
@@ -869,7 +878,7 @@ export function showRunEnd(root, {
     } else {
       hint.style.top = `${retry.offsetTop}px`;
       hint.style.height = `${retry.offsetHeight}px`;
-      card.append(hint);
+      side.append(hint);   // laid over the pill, in whichever half holds it
     }
     hint.animate([{ opacity: 0 }, { opacity: 1 }],
       { duration: HINT_MS, delay: HOLD_MS, easing: 'ease-out', fill: 'backwards' });
