@@ -17,7 +17,7 @@ import { steerPlan, readSwipe, decisionLane, exitDirs } from '../src/game/steer.
 import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
 import { snapStick } from '../src/game/joystick.js';
 import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA } from '../src/city/grid.js';
-import { createFreeDrive, roadCorridors, screenToGround, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
+import { createFreeDrive, createCollider, roadCorridors, screenToGround, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
 // The cruise-and-Loco model, which every free-driving check here was written against. The gas
 // pedal (the default) gets its own check below.
 // pedal (the default) gets its own check below. They also aim the stick by projecting a heading
@@ -447,6 +447,25 @@ taxi.stickNudge = 0;
     const walled = roadCorridors(net, kerb ? [{ cx: kerb.x, cz: kerb.z, hx: 2, hz: 2 }] : []);
     check('a pavement is open ground', kerb && corridors.inside(kerb.x, kerb.z));
     check('...and a building standing on it is not', kerb && !walled.inside(kerb.x, kerb.z));
+    // A big tree's trunk is a post, set in hard: the car stops on it, and two trunks a car's width
+    // apart leave the gap between them open rather than blending into one wall.
+    {
+      // Somewhere open and well off every road, so neither the corridor nor the field's rounding
+      // has a say: a block interior on a grid line's diagonal, searched for.
+      let open2 = null;
+      for (let i = 0; i < GRID_I && !open2; i++) {
+        for (let j = 0; j < GRID_J && !open2; j++) {
+          const q = { x: (lineX(i) + lineX(i + 1)) / 2, z: (lineZ(j) + lineZ(j + 1)) / 2 };
+          if (corridors.distance(q.x, q.z) > 5) open2 = q;
+        }
+      }
+      const posts = open2 ? [{ x: open2.x - 1.6, z: open2.z, r: 0.6 }, { x: open2.x + 1.6, z: open2.z, r: 0.6 }] : [];
+      const treed = createCollider(net, [], undefined, { posts });
+      check('a big tree\'s trunk stops the car', open2 && treed.distance(open2.x - 1.6, open2.z) < 0
+        && treed.wallKind(open2.x - 1.6 + 0.4, open2.z) === 'tree');
+      check('...and the gap between two trunks stays open', open2 && Math.abs(treed.distance(open2.x, open2.z) - 1.0) < 0.05,
+        `${open2 && treed.distance(open2.x, open2.z).toFixed(2)}`);
+    }
     // A wall met at a slant is a scrape along it, not a stop: into the east coast at 45°. The coast
     // is `edgeReach` past the ring road (EDGE_REACH in game/freedrive.js), with the slab's rounded
     // corners, so start a row in from the corner, a little short of the wall.
