@@ -1793,6 +1793,13 @@ snaps, dim where free), the nose, the push as drawn (grey), corrected (blue), th
 to, the final heading after lane assist (yellow), the lane lane assist pulls toward with the offset
 to it, and the city's lane (cyan). Top left, the stick itself: the same snap map in thumb angles,
 dotted rays where each street is drawn, the push, the corrected heading, and the numbers.
+The turn detent is magenta: while it holds, a thick line down the street it caught, a ring round
+the taxi, the stick window that keeps it and a white tick at the stick heading it caught (with the
+12° either side that lets go); while a swung corner is armed but the nose is not yet near a street,
+the catch window as a dim arc; a red flash on the ring the frame it lets go. A pill under the stick
+panel says the same in words (holding / armed / corner swung so far of 45°) with the last let-go's
+reason. `?driveviz=turn` shows only that layer, the nose and the final heading, with the pill
+centred at the top.
 
 **The Drive panel** (`game/drivetune.js`, the 🎛 button under pause, or `T`; it and the overlay
 exist only under `?dev`, `?debug` or `?driveviz`, so a player drives on the shipped values) tunes all of it live:

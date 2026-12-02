@@ -2448,6 +2448,8 @@ const driveTools = !shot && (devMode || new URLSearchParams(window.location.sear
 const driveDebug = freeDrive && driveTools ? createDriveDebug({
   scene, taxi: traffic.taxi, freeDrive,
   on: new URLSearchParams(window.location.search).has('driveviz'),
+  // `?driveviz=turn`: only the turn detent's layer, for judging when it is holding a corner.
+  only: new URLSearchParams(window.location.search).get('driveviz') === 'turn' ? 'turn' : null,
 }) : null;
 // The Drive panel (game/drivetune.js): live sliders over `freeDrive.tune` and `quarterView`. `T`
 // or the 🎛 button opens it. Not in a still, which has no one driving.

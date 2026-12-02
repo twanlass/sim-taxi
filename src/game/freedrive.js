@@ -140,6 +140,8 @@ const DETENT = (25 * Math.PI) / 180;
 const DETENT_BREAK = (40 * Math.PI) / 180;
 // The stick moving this far from where it was when the detent caught lets go of it.
 const DETENT_MOVE = (12 * Math.PI) / 180;
+/** The detent's angles, for the steering overlay (game/drivedebug.js) to draw its windows. */
+export const DETENT_ANGLES = { from: DETENT_FROM, catch: DETENT, break: DETENT_BREAK, move: DETENT_MOVE };
 const CORNER_QUIET = 0.3;
 // The stick is asking for a turn: the heading it wants is this far off the nose, radians, or the
 // nose is already swinging this fast, rad/s.
@@ -596,7 +598,17 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   // read exactly as drawn and with the tilt correction, the street it snapped to, the lane road
   // keeping pulled toward and by how much, and the heading it finally steered for. Headings are yaw.
   const debug = { push: null, exact: null, corrected: null, snapped: null, keep: null, target: null,
-    turnMode: false, assistRad: ASSIST };
+    turnMode: false, assistRad: ASSIST,
+    // The turn detent, for the overlay: the street it holds (yaw or null), the stick heading it
+    // caught at, which way the corner turned; the street a swung corner is *waiting* to catch and how
+    // far the nose is off it; and the last catch or let-go, stamped with the model's `clock`.
+    detentAt: null, detentStick: null, detentSign: 1, detentArmed: null, detentOff: null, detentEvent: null,
+    cornerSwept: 0 };
+  function dropDetent(why) {
+    if (detentAt == null) return;
+    detentAt = null;
+    debug.detentEvent = { why, t: clock };
+  }
 
   /**
    * Lane assist: a car roughly lined up with a street is drawn into the lane running that way, the
@@ -785,6 +797,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     let stickJudged = false;
     debug.push = push;
     debug.detent = false;
+    debug.detentArmed = null;
+    debug.detentOff = null;
     debug.exact = null;
     debug.corrected = null;
     debug.snapped = null;
@@ -899,7 +913,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const rateCap = Math.min(TURN_MAX, speed / circle) * (drifting ? tune.driftTurn : 1);
     let wantSpin = 0;
     // Letting go of the stick lets go of the detent.
-    if (target == null) detentAt = null;
+    if (target == null) dropDetent('stick let go');
     if (target != null) {
       if (assist && !turnMode && !stickJudged) target = magnet(target, assistRad);
       if (debug.corrected != null && target !== debug.corrected) debug.snapped = target;
@@ -910,13 +924,17 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       // swing counter (`cornerSwept`) runs out 0.3s after the nose settles, and letting go of the
       // catch then swung the car on to the stick (124° on a push read as 124°, held 90° for 0.4s).
       // Not under `turnSteer`, where a held push is a turn that keeps going, not a heading.
-      if (!tune.turnDetent || turnMode || backing || drifting || uturnLeft > 0) detentAt = null;
-      else if (detentAt == null && Math.abs(cornerSwept) >= DETENT_FROM) {
+      if (!tune.turnDetent || turnMode || backing || drifting || uturnLeft > 0) {
+        dropDetent(drifting ? 'drift' : uturnLeft > 0 ? 'U-turn' : backing ? 'reversing' : 'off');
+      } else if (detentAt == null && Math.abs(cornerSwept) >= DETENT_FROM) {
         const street = Math.round(yaw / (Math.PI / 2)) * (Math.PI / 2);
+        debug.detentArmed = wrap(street);
+        debug.detentOff = wrap(yaw - street);
         if (Math.abs(wrap(yaw - street)) < DETENT) {
           detentAt = wrap(street);
           detentSign = Math.sign(cornerSwept);
           detentStick = target;
+          debug.detentEvent = { why: 'caught', t: clock };
         }
       }
       if (detentAt != null) {
@@ -925,7 +943,9 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
         // A thumb that *moves* after the catch is a new instruction and is obeyed — so a held
         // detent never stiffens the straight that follows; only the overswing it caught is ignored.
         const moved = Math.abs(wrap(target - detentStick)) > DETENT_MOVE;
-        if (past >= DETENT_BREAK || past <= -DETENT || moved) detentAt = null;
+        if (past >= DETENT_BREAK) dropDetent('pushed past');
+        else if (past <= -DETENT) dropDetent('pushed short');
+        else if (moved) dropDetent('stick moved');
         else {
           target = detentAt;
           debug.detent = true;
@@ -1090,6 +1110,11 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     debug.slip = slip;
     debug.drifting = drifting;
     debug.swept = swept;
+    debug.detentAt = detentAt;
+    debug.detentStick = detentAt == null ? null : detentStick;
+    debug.detentSign = detentSign;
+    debug.cornerSwept = cornerSwept;
+    debug.clock = clock;
     debug.kick = kickLeft;
     debug.uturn = uturnLeft;
     taxi.travelled += step;
