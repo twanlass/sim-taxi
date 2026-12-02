@@ -783,7 +783,7 @@ export function createOpening({
     beckon(want) { beckonWant = Boolean(want); },
     /**
      * The nearest point on either way in to (x, z), up to where a car waits for the door: `{ side, s,
-     * dist }`, or null. Free driving's catch for a taxi that turned in off the lane short of the mouth.
+     * dist, kerb }` (`kerb` the `s` where the road ends and the driveway starts), or null. Free driving's catch for a taxi that turned in off the lane short of the mouth.
      */
     nearIn(x, z) {
       let best = null;
@@ -793,7 +793,7 @@ export function createOpening({
         for (let s = 0; s <= end; s += 0.2) {
           const q = p.at(s);
           const dist = Math.hypot(q.x - x, q.z - z);
-          if (!best || dist < best.dist) best = { side: p.side, s, dist };
+          if (!best || dist < best.dist) best = { side: p.side, s, dist, kerb: p.fillet.length };
         }
       }
       return best;
