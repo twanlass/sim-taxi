@@ -1673,12 +1673,18 @@ below still made last-minute turns hard.
   the slab's own, grown to match; `?edgewall=classic` puts it back at the kerb, and the big city
   always keeps that). The chase camera follows it half that far past the ring road
   (`setFollowMargin`). So do the skatepark's two quarter pipes and its funbox (`skateSolids` in
-  city/skatepark.js, `?skatewall=classic`; the rail is driven over), and the big trees: every park
-  and courtyard tree's trunk is a post of radius 0.6 (`bigTrunks` in main.js, `posts` in
-  `createCollider`, set in hard rather than blended so two trunks a car's width apart keep their
-  gap; `?treewall=classic`). A hard hit on one is the bump's thump without sparks. The median's
-  small trees, the flower beds and the lamp posts are driven through: a tree or a median bed the
-  car drives into (body radius plus 0.55 of the crown's, or up against a big tree's trunk) throws 6
+  city/skatepark.js, `?skatewall=classic`; the rail is driven over), and the cruiser parked at the
+  donut shop, a capsule of radius 1 down its length blended into the kerb so the taxi slides round
+  its ends instead of wedging beside it (`capsules` in `createCollider`, `?copwall=classic`). Trees
+  are driven through: a park tree the car goes into bends away along its travel and rings down over
+  a second, its crown swinging up to 0.55 at a full-speed hit (game/treesway.js — a vertex shader on
+  the props and leaf-card meshes, matching each vertex's entrance anchor `aEntry` to the trunk;
+  up to four trees at once). Tyler had the trunks as posts for an afternoon and took them out:
+  "it doesn't feel good to like run into little poles". `?treesway=classic` puts the posts back
+  (radius 0.6, set in hard rather than blended, a hard hit the bump's thump without sparks) and
+  nothing shakes. The median's small trees, the flower beds and the lamp posts are driven through
+  too, without shaking: a tree or a median bed the car drives into (body radius plus 0.55 of the
+  crown's, or up against a big tree's trunk under the classic posts) throws 6
   to 20 of its own leaves up out of it, and a bed half leaves and half petals, through the squall's
   leaf pool (`burst` in game/leaves.js, main.js `driveThroughFoliage`; `?foliagefx=classic` for
   none). The duck pond is driven into and splashes: a plume off all four wheels going in, then off
