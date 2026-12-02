@@ -2211,9 +2211,10 @@ They are the ordinary person posed by `iceSkate`, about a third of them at child
 with its tip and pom-pom flopping back over the boot. It sits *beside* the roof sign rather than
 replacing it, because the sign is the car's only fare read; the sign moves 0.32 forward to the front
 of the roof to make room. Fur band, bent red cone (a hand-wound tube the probe checks face by face)
-and pom in Santa's own `santaRed`/`santaFur`, matte. The band stays put and the cone leans on an
+and pom in Santa's own `santaRed`/`santaFur`, matte. Smooth normals. The band stays put and the cone leans on an
 underdamped spring off the car's acceleration, back under a boost and forward under a brake, with a
-slow idle sway. Two draws. `?santahat=classic` leaves it off.
+slow idle sway; a hard speed change (Loco's kick, a brake) also knocks the whole hat into a squash
+that springs back tall and rings out, once per press. Two draws. `?santahat=classic` leaves it off.
 
 It costs less than the squall it replaces, which brings a second full render of the city for the
 mirror: the cover is a few ALU and one texture fetch per lit fragment, the flakes are one draw, and

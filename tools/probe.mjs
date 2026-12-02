@@ -13755,6 +13755,15 @@ function rideToPickup() {
     const leaned = hat.state.lean;
     hat.settle();
     check('the Santa hat leans back when the taxi speeds up', leaned > 0.05 && hat.state.lean === 0, `lean ${leaned.toFixed(3)}`);
+    // A brake squashes it (one bounce while held), and it rings back to round.
+    hat.update(1 / 60, 8);
+    hat.update(1 / 60, 8 - 35 / 60);
+    let low = 0;
+    for (let i = 0; i < 20; i++) { hat.update(1 / 60, Math.max(0, 8 - 35 * (i + 2) / 60)); low = Math.min(low, hat.state.bounce); }
+    for (let i = 0; i < 180; i++) hat.update(1 / 60, 0);
+    check('the Santa hat bounces on a brake and settles', low < -0.05 && Math.abs(hat.state.bounce) < 0.01,
+      `squash ${low.toFixed(3)}, after 3s ${hat.state.bounce.toFixed(4)}`);
+    hat.settle();
   }
 }
 
