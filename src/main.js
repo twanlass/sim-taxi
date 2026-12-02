@@ -2531,12 +2531,19 @@ const streetProps = createStreetProps(scene, streetPropPlan, { dust, rng: makeRn
 // a second in; `?garbage=classic` has neither.
 // The Snow Day's snowplow (game/plow.js): a car in traffic working the main roads, clearing the
 // lane behind its blade, where the taxi gets its grip back. Run seed; off the snow, nothing.
+// The cover it waits for: the Snow Day's settled 0.6 less a margin, well past the first patches.
+const PLOW_COVER = 0.45;
 const plow = createPlow({
   rng: makeRng(runSeed + 359), scene, traffic, snow,
   // Its own pool for the spray off the blade (game/plow.js, SPRAY_STEP); none on a dry day.
   spray: snow ? tagFx(scene, () => createDust(scene, camera, makeRng(runSeed + 361))) : null,
-  // Under the weather turning, not until the snow is well in.
-  blocked: () => Boolean(shot) || traffic.taxi.staged || (weatherTurn !== null && weatherTurn.state.snow < 0.5),
+  // Not until there is a good cover to clear (Tyler, 2026-12-02: "let's not spawn the snowplow until
+  // there's a good snow cover on the ground"). In an Arcade snow spell that is the cover at the
+  // middle of the city, so the snow has spread over about half of it: 77 s into the spell from a
+  // start 0.7 of the way to a corner (measured off `coverAt`), so a 70-130 s spell gets it about half
+  // the time and one snow spell rolled after another always does. A Snow Day opens on 0.6 and never waits.
+  blocked: () => Boolean(shot) || traffic.taxi.staged
+    || (weatherTurn !== null ? weatherTurn.coverAt(0, 0) : snow?.state.level ?? 0) < PLOW_COVER,
 });
 for (const mesh of plow.emissiveMeshes) markEmissive(mesh, 'siren');
 if (snow) taxiPlowed = () => snow.trackAt(traffic.taxi.x, traffic.taxi.z) >= PLOWED;

@@ -2171,7 +2171,10 @@ blade, an amber beacon, and an open ribbed bed in galvanised grey behind the cab
 cinders in it. Off each end of the blade it throws snow (`SPRAY_STEP`: a puff per 0.3 units
 travelled per side, the trailing end harder), in a dust pool of its own (`createDust`, one draw,
 empty on a dry day). A guest in traffic like the garbage truck: it comes on 6 to 12 s into the run,
-obeys the signals, can be wrecked (back 25 s later) and roams to a far junction each time its route
+and not before there is a good cover to clear (`PLOW_COVER` 0.45 in main.js; Tyler: "let's not spawn
+the snowplow until there's a good snow cover on the ground"). A Snow Day opens on 0.6 and never
+waits; an Arcade snow spell holds it until the cover at the middle of the city reaches 0.45, 77 s
+in (so about half of all snow spells get one), when the snow has spread over half the map. It obeys the signals, can be wrecked (back 25 s later) and roams to a far junction each time its route
 runs out, side streets costing it double so it keeps to the arterials and the ring. Its blade
 clears a 2.5-wide swath into the track map (`snow.plow`), which draws as slush and refills over
 `REFILL` like a tread. **The taxi has no slip on a plowed lane**: main.js samples the map at the
@@ -2246,7 +2249,7 @@ is out of the garage), and only in Arcade: Story keeps its squall and its Snow D
   when the snow moves on. The grip and the taxi's slide come off the cover under the taxi, as the
   squall's come off the wet under it. The storm's sky (`snow.grade(look, mix)`), haze, city lights
   and headlights come in city-wide over `SNOW_IN` (30 s); the tracks press wherever snow is lying,
-  the plow comes once the sky is half in, and the route band and the ground lamps take their snow
+  the plow comes once the cover at the middle of the city is good (77 s in), and the route band and the ground lamps take their snow
   looks (`setLampSnow`) as it arrives.
 
 The depth is integrated, since it has to melt, so `?weatherat=` steps the clock forward to the
