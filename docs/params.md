@@ -214,6 +214,9 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?wallsparks=classic` | Joystick mode's walls throw no sparks: no spray on a building or river-wall hit (nor the bump sound and shake from 7 u/s) and no stream while sliding along one | | [gameplay.md](gameplay.md#steering) |
 | `?foliagefx=classic` | Joystick mode drives through trees and median flower beds without knocking any leaves or petals loose | | [gameplay.md](gameplay.md#steering) |
 | `?freeprops=classic` | Joystick mode drives straight through the post boxes and the hot dog cart instead of knocking them over | `FREEPROPS=classic` | [gameplay.md](gameplay.md#steering) |
+| `?skatewall=classic` | Joystick mode drives through the skatepark's quarter pipes and funbox instead of stopping against them | | [gameplay.md](gameplay.md#steering) |
+| `?treewall=classic` | Joystick mode drives through the park and courtyard trees' trunks instead of stopping against them (the median's small trees are driven through either way) | | [gameplay.md](gameplay.md#steering) |
+| `?pondsplash=classic` | Joystick mode drives across the duck pond without a splash, spray or wet tracks out | | [gameplay.md](gameplay.md#steering) |
 | `?edgewall=classic` | Joystick mode's island edge back at the ring road's outer kerb, instead of 21.5 units past the ring road's centreline, halfway into the fade (5-by-6 city only; the big city always keeps the old line) | | [gameplay.md](gameplay.md#steering) |
 | `?freetraffic=classic` | Traffic does not see the free-driven taxi: a car comes up behind it stopped in a lane and drives into it, instead of queuing behind it | | [gameplay.md](gameplay.md#steering) |
 | `?pedals=classic` | Free driving's cruise and Loco: hands off holds cruise and Loco is a boost on top, instead of gas and brake where hands off rolls to a stop | | [gameplay.md](gameplay.md#steering) |

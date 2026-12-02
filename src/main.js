@@ -136,10 +136,10 @@ import { createGasStation, LANDMARK as GAS_LANDMARK } from './city/gasstation.js
 import { roadsideKind } from './city/roadside.js';
 import { createLTrain, planLTrain, LTRAIN_DIMENSIONS } from './game/ltrain.js';
 import { courtRect } from './city/blacktop.js';
-import { pondKeepOut } from './city/pond.js';
+import { pondKeepOut, pondDist, POND_WATER_Y } from './city/pond.js';
 import { createSkaters } from './game/skaters.js';
 import { createClassicSkaters } from './game/skatersclassic.js';
-import { skateRect } from './city/skatepark.js';
+import { skateRect, skateSolids } from './city/skatepark.js';
 import { createClouds } from './game/clouds.js';
 import { createCarGhosts } from './game/carghosts.js';
 import { createRoadwork } from './game/roadwork.js';
@@ -2393,9 +2393,37 @@ const freeSolid = steerFree && stick ? buildHeightField(
   ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
   ...(vet ? [vet.shell] : []),
 ) : null;
+// And two things smaller than a building that still stop it (Tyler, 2026-12-02: "skate park ramps
+// need collision", "big trees should prob get collision"). The skatepark's two quarter pipes and its
+// funbox, as boxes beside the buildings' (`skateSolids`, city/skatepark.js; `?skatewall=classic`
+// drives through them). And the big trees' trunks, as posts (`?treewall=classic`): every tree the
+// city planted whose biggest lobe is at least `BIG_TREE_R` across, which is every park and
+// courtyard tree (crown 1.09 and up, `treeShape` in city/props.js) and none of the median's
+// ornamentals (0.62 at most), whose beds stay a thing to drive through. A trunk is drawn 0.2 to 0.3
+// thick; `TRUNK_POST_R` is that and the slack for the drawn nose, which reaches past the body's
+// circle (`bodyR`) — at the trunk alone, the car's bonnet stopped halfway through the tree.
+const SKATE_WALL = new URLSearchParams(window.location.search).get('skatewall') !== 'classic';
+const TREE_WALL = new URLSearchParams(window.location.search).get('treewall') !== 'classic';
+const BIG_TREE_R = 0.9;
+const TRUNK_POST_R = 0.6;
+const bigTrunks = (() => {
+  const trunks = new Map();
+  for (const c of plantedCrowns()) {
+    const key = `${c.tx},${c.tz}`;
+    trunks.set(key, Math.max(trunks.get(key) ?? 0, c.r));
+  }
+  return [...trunks].filter(([, r]) => r >= BIG_TREE_R).map(([key]) => {
+    const [x, z] = key.split(',').map(Number);
+    return { x, z, r: TRUNK_POST_R };
+  });
+})();
 const freeDrive = steerFree && stick ? createFreeDrive({
   // One box per cluster of buildings, off their height field (`buildingBoxes` in game/freedrive.js).
-  boxes: buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
+  boxes: [
+    ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
+    ...(SKATE_WALL && props.skatepark ? skateSolids(props.skatepark) : []),
+  ],
+  posts: TREE_WALL ? bigTrunks : [],
   locoSpeed: () => boostCruise(),
   // The burn, not `taxi.boost`: that one carries the boost's one-second tail for the rules.
   locoHeld: () => boost.isActive() && !traffic.taxi.staged,
@@ -2838,6 +2866,7 @@ const foliageHits = freeDrive && FOLIAGE_FX ? (() => {
     const t = trees.get(key);
     if (!t || c.r > t.r) trees.set(key, { kind: 'tree', x: c.tx, z: c.tz, y: c.y, r: c.r, color: c.color });
   }
+  for (const t of trees.values()) t.post = TREE_WALL && t.r >= BIG_TREE_R ? TRUNK_POST_R : 0;
   const beds = (props.beds ?? []).map((b) => ({
     kind: 'bed', x: b.x, z: b.z, y: KERB_H + b.radius * 0.6, r: b.radius, color: new THREE.Color(PALETTE.foliage),
   }));
@@ -2854,6 +2883,7 @@ const leaves = (fall && squall) || foliageHits.length
 // fires once on the way in and re-arms `FOLIAGE_REARM` units further out, so a car parked in a
 // hedge does not keep shedding it.
 const FOLIAGE_REACH = 0.55;
+const FOLIAGE_TRUNK_SLACK = 0.3;
 const FOLIAGE_REARM = 1.5;
 // Below this, u/s, the car rolls through a bed rather than through it — nothing comes loose.
 const FOLIAGE_MIN_V = 1.5;
@@ -2870,7 +2900,9 @@ function driveThroughFoliage() {
   const vx = Math.cos(car.yaw) * (car.v ?? 0);
   const vz = -Math.sin(car.yaw) * (car.v ?? 0);
   for (const f of foliageHits) {
-    const reach = body + f.r * FOLIAGE_REACH;
+    // A trunk the car stops against (`bigTrunks`) is never reached by its middle: what counts there is
+    // coming up against it, `FOLIAGE_TRUNK_SLACK` past the post's own radius.
+    const reach = Math.max(body + f.r * FOLIAGE_REACH, f.post ? body + f.post + FOLIAGE_TRUNK_SLACK : 0);
     const dx = car.x - f.x;
     const dz = car.z - f.z;
     if (Math.abs(dx) > reach + FOLIAGE_REARM || Math.abs(dz) > reach + FOLIAGE_REARM) { f.inside = false; continue; }
@@ -6650,6 +6682,16 @@ let freeSparkOwed = 0;
 function freeWallSparks(car, hit, dt) {
   const c = WALL_SPARKS && freeDrive?.active() ? car.freeContact : null;
   if (!c || c.kind === 'edge') { freeSparkOwed = 0; return; }
+  // A tree is wood: no sparks, only the thump of a hard hit. Its leaves come off it in
+  // `driveThroughFoliage`.
+  if (c.kind === 'tree') {
+    freeSparkOwed = 0;
+    if (hit >= FREE_BUMP_V) {
+      sfx?.play('bump', { gain: Math.min(1, 0.3 + hit * 0.04) });
+      controller.kickShake(BUMP_SHAKE + hit * BUMP_SHAKE_PER_UNIT);
+    }
+    return;
+  }
   const floor = ROAD_Y + (car.kerbLift ?? 0);
   const y = floor + FREE_SPARK_Y;
   if (hit >= FREE_SCRAPE_V) {
@@ -6878,6 +6920,69 @@ function wetTyres() {
     }
   } else {
     lastTrackAt = car.travelled;
+  }
+}
+
+// The duck pond under a free-driven taxi (Tyler, 2026-12-02: "driving over the duck pond needs water
+// vfx"). Nothing stops a car driving into the pond, so it throws it instead, through the squall's
+// spray pool (game/spray.js): a splash off all four wheels on the frame it goes in, then a plume off
+// each rear wheel every `POND_SPLASH_STEP` of travel while it is in (longer with speed, so the rate
+// levels off: at the gas top a stamp is up to 16 particles every 1.3 units, ~175 alive out of the
+// pool's 512 — the pool the squall's road spray also draws on), harder with speed — from
+// `POND_SPLASH_MIN_V` at a quarter strength to the full `POND_SPLASH_MAX` at the gas top. The dust
+// stays off while it is in (it reads `roadWet`), and it comes out with its tyres soaked, so it
+// leaves wet tracks up the bank (`tyreWet`). "In" is the body's middle `POND_IN` inside the
+// outline: a wheel clipping the rim is not a car in the water. Not on a Snow Day's rink — that is
+// ice. `?pondsplash=classic` drives across in silence.
+const POND_SPLASH = new URLSearchParams(window.location.search).get('pondsplash') !== 'classic';
+const POND_IN = 0.4;
+const POND_SPLASH_STEP = 0.6;
+const POND_SPLASH_STEP_PER_V = 0.03;
+const POND_SPLASH_MIN_V = 1;
+const POND_SPLASH_MAX = 1.5;
+// How many plumes per wheel the splash in throws, at a moderate entry and at the gas top.
+const POND_ENTRY = [2, 5];
+let inPond = false;
+let lastPondAt = 0;
+
+function pondSplash() {
+  const pond = props.pond;
+  const car = traffic.taxi;
+  const live = POND_SPLASH && pond && !frozenPond && freeDrive?.active() && !car.staged;
+  const now = live && pondDist(pond, car.x, car.z) < -POND_IN;
+  if (!now) {
+    if (inPond) tyreWet = 1;
+    inPond = false;
+    return;
+  }
+  roadWet = 1;
+  const speed = Math.abs(car.v ?? 0);
+  const fx = Math.cos(car.yaw), fz = -Math.sin(car.yaw);
+  const rx = Math.sin(car.yaw), rz = Math.cos(car.yaw);
+  const pace = THREE.MathUtils.clamp((speed - POND_SPLASH_MIN_V) / 15, 0, 1);
+  const wheels = (fn) => {
+    for (const [along, track] of [[TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK], [-TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK]]) {
+      for (const side of [-1, 1]) fn(car.x + fx * along + rx * side * track, car.z + fz * along + rz * side * track, side);
+    }
+  };
+  if (!inPond) {
+    inPond = true;
+    lastPondAt = car.travelled;
+    if (speed >= POND_SPLASH_MIN_V) {
+      const plumes = Math.round(POND_ENTRY[0] + (POND_ENTRY[1] - POND_ENTRY[0]) * pace);
+      wheels((x, z, side) => {
+        for (let k = 0; k < plumes; k++) spray.add(x, z, car.yaw, car.v, POND_SPLASH_MAX, side, POND_WATER_Y);
+      });
+    }
+    return;
+  }
+  if (speed < POND_SPLASH_MIN_V) { lastPondAt = car.travelled; return; }
+  if (Math.abs(car.travelled - lastPondAt) < POND_SPLASH_STEP + POND_SPLASH_STEP_PER_V * speed) return;
+  lastPondAt = car.travelled;
+  const amount = POND_SPLASH_MAX * (0.25 + 0.75 * pace);
+  for (const side of [-1, 1]) {
+    spray.add(car.x - fx * TAXI_REAR_AXLE_BACK + rx * side * TAXI_REAR_TRACK,
+      car.z - fz * TAXI_REAR_AXLE_BACK + rz * side * TAXI_REAR_TRACK, car.yaw, car.v, amount, side, POND_WATER_Y);
   }
 }
 
@@ -9402,6 +9507,7 @@ function tick() {
 
   layRubber(dt);
   wetTyres(dt);
+  pondSplash();
   kickDust();
   // Down here with the rubber and the dust rather than up with `flames.update`, and for the same
   // reason both of those are: it is pinned to the car's position this frame, not emitted and left
