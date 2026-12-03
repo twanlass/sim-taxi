@@ -2414,6 +2414,8 @@ function steerGuide(dt = 0) {
       pending: null,
       held: 0,
       path: route ? routePath(taxi, route, { onward: false }) : null,
+      full: null,
+      at: 0,
     };
   } else if (GUIDE_LIVE && freeDrive?.active() && taxi.lane && !taxi.staged) {
     const origin = planOrigin(taxi);
@@ -2422,15 +2424,49 @@ function steerGuide(dt = 0) {
     else if (key !== rideGuide.pending) { rideGuide.pending = key; rideGuide.held = 0; }
     else if ((rideGuide.held += dt) >= GUIDE_SETTLE) {
       const route = findRoute(origin, riding.target);
-      if (route) { rideGuide.route = route; rideGuide.key = key; }
+      if (route) {
+        rideGuide.route = route;
+        rideGuide.key = key;
+        rideGuide.full = routePath(taxi, route, { onward: false });
+        rideGuide.at = 0;
+      }
       rideGuide.pending = null;
     }
+    // The band shrinks smoothly from the car (Tyler, 2026-12-03: the band "snaps" as chunks
+    // disappear). It was rebuilt from the taxi's projected lane each frame, which holds still while
+    // a new lane settles and then lets a whole junction go at once. Now the path laid at each plan
+    // is kept whole and cut, every frame, at the point on it nearest the car — searched forward from
+    // the last cut, so a route that passes the same corner twice cannot jump to its second visit.
     // The stand-in car keeps its `pendingTarget`, so redrawing does not replay the band's sweep.
-    if (rideGuide.route && rideGuide.key === key) {
-      rideGuide.path = routePath(taxi, rideGuide.route, { onward: false });
+    rideGuide.full ??= rideGuide.path;
+    if (rideGuide.full) {
+      const cut = trimPathFrom(rideGuide.full, taxi.x, taxi.z, rideGuide.at ?? 0);
+      rideGuide.at = cut.at;
+      rideGuide.path = cut.path;
     }
   }
   return rideGuide.path ? rideGuide : null;
+}
+// How many segments past the last cut `trimPathFrom` looks for the car: a straight is one segment
+// and a turn eight, so this is several junctions of road.
+const TRIM_LOOK = 60;
+/** `path` from the point on it nearest (x, z), looking forward from segment `from`. */
+function trimPathFrom(path, x, z, from) {
+  let best = { d: Infinity, k: from, t: 0 };
+  for (let k = from; k < Math.min(path.length - 1, from + TRIM_LOOK); k++) {
+    const a = path[k];
+    const b = path[k + 1];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / len2));
+    const d = Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
+    if (d < best.d) best = { d, k, t };
+  }
+  const a = path[best.k];
+  const b = path[best.k + 1] ?? a;
+  const head = { x: a.x + (b.x - a.x) * best.t, z: a.z + (b.z - a.z) * best.t };
+  return { at: best.k, path: [head, ...path.slice(best.k + 1)] };
 }
 const stickEl = document.getElementById('stick');
 const stick = steerStick && stickEl ? createJoystick({
