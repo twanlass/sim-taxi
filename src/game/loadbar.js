@@ -24,6 +24,8 @@
  */
 import { PALETTE } from '../palette.js';
 import { startPopcorn, followTip, feature, stopPopcorn } from './popcorn.js';
+import { logoBottom } from './splash.js';
+import { createViewport } from '../util/viewport.js';
 
 // Guarded so tools/check.mjs can import it in node, where there is no page to put a bar on.
 const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
@@ -103,18 +105,22 @@ function say([line, sprite]) {
   feature(sprite);
 }
 
+/** Clear space between the word's lowest pixel and the bar, in CSS px. */
+const LOGO_GAP = 26;
+
 /** Builds the bar and starts the creep. Call before anything blocks, and let a frame present. */
 export function showLoadBar() {
   if (!WANTED || root) return;
   // Under the word (dead centre, splash.js) with room for the logo's extrusion. Above the startup
-  // screen, which is z-index 100.
+  // screen, which is z-index 100. 64vh is the portrait spot (a 50px gap on a 390×844 phone); in
+  // landscape the word reaches 63% down, so the bar drops to sit `LOGO_GAP` under its measured
+  // bottom instead, and follows a rotation.
   root = document.createElement('div');
   root.id = 'load-bar';
   Object.assign(root.style, {
     position: 'fixed',
     left: '0',
     right: '0',
-    top: '64vh',
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
@@ -156,6 +162,13 @@ export function showLoadBar() {
     opacity: '0.62',
   });
   caption.setAttribute('aria-live', 'polite');
+  const viewport = createViewport();
+  const place = (w, h) => {
+    const below = (logoBottom(w / Math.max(1, h)) * 100).toFixed(2);
+    root.style.top = `max(64vh, calc(${below}vh + ${LOGO_GAP}px))`;
+  };
+  place(viewport.width(), viewport.height());
+  viewport.onChange(place);
   root.append(track, caption);
   document.body.appendChild(root);
   startPopcorn(track, SHOW_DELAY);
