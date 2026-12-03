@@ -545,6 +545,8 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
       angle,
       hingeFor,
       cycle: () => state.cycle,
+      /** The jump window's leaf angles, radians (`STUNT_FROM`, `STUNT_TO`). */
+      window: { from: STUNT_FROM, to: STUNT_TO },
       /** The taxi went through the arm at the bank it entered from. */
       knock(laneId) {
         const h = hingeFor(laneId);

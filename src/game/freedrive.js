@@ -75,6 +75,14 @@ const GAS_ACCEL = 12;
 const REVERSE_DELAY = 0.3;
 const REVERSE_SPEED = 4;
 const REVERSE_ACCEL = 6;
+// ...and only with the stick pulled back as well (`reverseStick`; Tyler, 2026-12-03: "let's not make
+// break alone do the reverse. I think we need to also be pulling backwards on the joystick"). The
+// brake alone stops the car and holds it there. "Back" is the stick pointing more than this far off
+// the nose — behind the car, in the ¾ views where the stick is a heading — or pulled down in Turn
+// steering. Backing up, the stick aims the tail, so the same test keeps it backing: let the stick go,
+// or swing it round in front of the nose, and the car rolls to a stop. `?reverse=classic` is the
+// brake alone (main.js).
+const REVERSE_BACK = Math.PI / 2;
 // The drift (Tyler, 2026-11-25: "some drifting?"): steering at speed, a tap of the brake — the
 // game's own drift gesture, a thumb sliding off the gas onto the brake and back (game/pedals, "The
 // pedal slide") — breaks the rear loose. While it lasts the tyres take a sideways slide back at
@@ -163,6 +171,16 @@ const ARCH_ALIGN = (20 * Math.PI) / 180;
 // How far short of the arm the launch reaches back, past the body's own radius: a frame at Loco is
 // 0.4 units, so 1.5 is several frames' warning before the wall would have stopped it.
 const MEGA_AIR_REACH = 1.5;
+// Smashing the arms (`bridgeSmash`; Tyler, 2026-12-03: "when the drawbridge is at like not its full
+// tilt ... I should be able to smash through the barricade and make the jump"). The rails' window —
+// on the way up, 8°–45° — was the only time the arms gave, and it lasts a couple of seconds of a
+// cycle the player mostly meets with the leaves already up or coming down. Now, on the gas at speed,
+// the arms give whenever the leaves are below the window's top (`STUNT_TO`, 45°), rising *or*
+// falling: up the leaf and Mega Air off it while it is above `SMASH_FLAT`, or while it is lifting at
+// all (it will be under the car in a moment); through the arms and straight across while it is flat —
+// the arms coming down before the lift, the last of the lowering, the arms going back up. Past 45°,
+// or off the gas, or slow, the arms are still the wall, and the taxi bounces off them.
+const SMASH_FLAT = (2 * Math.PI) / 180;
 /** The detent's angles, for the steering overlay (game/drivedebug.js) to draw its windows. */
 export const DETENT_ANGLES = { from: DETENT_FROM, catch: DETENT, break: DETENT_BREAK, move: DETENT_MOVE };
 const CORNER_QUIET = 0.3;
@@ -298,9 +316,11 @@ export const FREE_TUNING = Object.freeze({
   gasTop: 16, locoAccel: 24,
   // Brake-to-reverse (`REVERSE_*`): the speed, the pull-away, and the hold before it engages.
   reverseSpeed: 8, reverseAccel: REVERSE_ACCEL, reverseDelay: 0,
+  // ...and 1 for the stick having to be pulled back with the brake (`REVERSE_BACK`), 0 the brake alone.
+  reverseStick: 1,
   // The drift (`DRIFT_*`): 0/1 for whether a brake tap starts one, the grip while sliding, how much
   // faster the nose may swing, and the slowest it starts at.
-  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
+  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, bridgeSmash: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
   // The ¾ view's stick: how much of the camera's tilt a push undoes — see `screenToGround`. 0 puts
   // the streets on the stick's diagonals; 1 is the push read exactly as drawn (the first cut).
   stickCorrect: 0,
@@ -647,9 +667,12 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   boxes = [], posts = [], capsules = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
   drawbridge = () => null, tune = { ...FREE_TUNING } }) {
   // The drawbridge with its arms down is a wall across the road from arm to arm (`bridgeGate`).
+  // Set while the taxi drives through arms it smashed with the leaves flat (`SMASH_FLAT`): the wall
+  // is gone for it until it is past the far arm.
+  let smashing = null;
   const gateBox = () => {
     const b = tune.bridgeGate ? drawbridge() : null;
-    if (!b?.barred) return null;
+    if (!b?.barred || smashing) return null;
     const a = b.arms;
     return { cx: a.cx, cz: (a.z0 + a.z1) / 2, hx: a.half, hz: (a.z1 - a.z0) / 2 };
   };
@@ -675,6 +698,15 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let wasStaged = false;
   // How long the brake has been held on a stopped (or reversing) car, in seconds. See `update`.
   let reverseClock = 0;
+  /** The stick pulled back, for reverse (`REVERSE_BACK`): behind the nose, or down in Turn steering. */
+  function pulledBack() {
+    const raw = stick();
+    if (!raw) return false;
+    const p = tune.invertSteer ? { ...raw, dx: -raw.dx } : raw;
+    if (tune.turnSteer) return p.dy > Math.abs(p.dx);
+    const g = screenToGround(p.dx, p.dy, toScreen, tune.stickCorrect);
+    return Boolean(g) && Math.abs(wrap(Math.atan2(-g.z, g.x) - taxi.yaw)) > REVERSE_BACK;
+  }
   // The drift: on or not, the seconds the stick has not asked for a turn, and the brake's last
   // press — when it went down, and whether it was down last frame. See `update`.
   let drifting = false;
@@ -885,7 +917,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // the car up instead. Letting go of the brake ends it — the car rolls to a stop, or the gas
     // pulls it forward, braking out of the reverse first. A stall is no bar: backing out of what it
     // hit is the point. A stun is.
-    const canReverse = taxi.braking && !(taxi.stun > 0) && tune.reverseSpeed > 0;
+    const canReverse = taxi.braking && !(taxi.stun > 0) && tune.reverseSpeed > 0
+      && (!tune.reverseStick || pulledBack());
     const stoppedOrBacking = v < 0 || Math.abs(v) < STOPPED_V;
     if (canReverse && stoppedOrBacking) reverseClock += dt;
     else reverseClock = 0;
@@ -904,8 +937,9 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     if (reversing) {
       v = v > want ? Math.max(want, v - tune.reverseAccel * dt) : Math.min(want, v + tune.brake * dt);
     } else if (v < 0) {
-      // Out of reverse: by the brake's rate when the gas is down, else rolling to a stop.
-      v = Math.min(Math.max(want, 0), v + (want > 0 ? tune.brake : Math.max(tune.roll, 1)) * dt);
+      // Out of reverse: by the brake's rate when the gas or the brake is down (the stick let go with
+      // the brake still held), else rolling to a stop.
+      v = Math.min(Math.max(want, 0), v + (want > 0 || taxi.braking ? tune.brake : Math.max(tune.roll, 1)) * dt);
     } else if (v < want) v = Math.min(want, v + (gas ? (loco ? tune.locoAccel : tune.gasAccel) : tune.accel) * dt);
     else v = Math.max(want, v - (held ? tune.brake : gas ? tune.roll : tune.coast) * dt);
     const backing = v < -1e-3;
@@ -1188,7 +1222,22 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // --- Up the drawbridge's rising leaf: Mega Air (`MEGA_AIR_REACH`).
     const bridge = tune.bridgeGate && tune.bigAir ? drawbridge() : null;
     const stunt = bridge?.stunt;
-    if (stunt && stunt.gate({ boost: loco }) === 'go' && v >= HOP_MIN_V && !drifting && uturnLeft <= 0) {
+    if (smashing) {
+      // Through the arms on a flat deck: knock the far one on the way out, and the wall is back once
+      // the car is past it, turned round, or the arms are up.
+      const arms = bridge?.arms;
+      const past = arms && (smashing.dir > 0 ? z > arms.z1 + tune.bodyR : z < arms.z0 - tune.bodyR);
+      const back = arms && (smashing.dir > 0 ? z < arms.z0 - tune.bodyR - 1 : z > arms.z1 + tune.bodyR + 1);
+      if (past) stunt?.knock(smashing.far);
+      if (!bridge?.barred || past || back) smashing = null;
+    }
+    let verdict = null;
+    if (stunt && tune.bridgeSmash) {
+      const a = stunt.angle();
+      verdict = !bridge.barred || !loco || a > stunt.window.to ? null
+        : bridge.state?.phase === 'lifting' || a >= SMASH_FLAT ? 'go' : 'flat';
+    } else if (stunt) verdict = stunt.gate({ boost: loco }) === 'go' ? 'go' : null;
+    if (verdict && !smashing && v >= HOP_MIN_V && !drifting && uturnLeft <= 0) {
       const along = -Math.sin(yaw);
       const dir = Math.sign(along);
       const arms = bridge.arms;
@@ -1197,7 +1246,11 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       if (Math.abs(along) >= Math.cos(ARCH_ALIGN)
         && Math.abs(x - arms.cx) < arms.half && gap > -0.5 && gap <= tune.bodyR + MEGA_AIR_REACH) {
         const laneId = bridge.laneIds[dir > 0 ? 0 : 1];
-        const hinge = stunt.hingeFor(laneId);
+        if (verdict === 'flat') {
+          smashing = { dir, far: bridge.laneIds[dir > 0 ? 1 : 0] };
+          stunt.knock(laneId);
+        }
+        const hinge = verdict === 'go' && stunt.hingeFor(laneId);
         const lane = net.laneById.get(laneId);
         const ahead = lane?.exits.map((id) => net.turnById.get(id)).find((tn) => tn.hand === 'straight');
         const beyond = ahead && net.laneById.get(ahead.outLane);

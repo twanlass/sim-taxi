@@ -2501,10 +2501,21 @@ if (freeDrive && new URLSearchParams(window.location.search).get('turnassist') =
 if (freeDrive && new URLSearchParams(window.location.search).get('freeair') === 'classic') {
   freeDrive.tune.bigAir = 0;
 }
+// Reverse (`reverseStick` in game/freedrive.js): the brake with the stick pulled back.
+// `?reverse=classic` backs up on the brake alone.
+if (freeDrive && new URLSearchParams(window.location.search).get('reverse') === 'classic') {
+  freeDrive.tune.reverseStick = 0;
+}
 // The drawbridge (`bridgeGate`): its arms a wall, its rising leaves Mega Air. `?freebridge=classic`
 // drives across it whatever it is doing, as free driving first did.
 if (freeDrive && new URLSearchParams(window.location.search).get('freebridge') === 'classic') {
   freeDrive.tune.bridgeGate = 0;
+}
+// Smashing the arms (`bridgeSmash` in game/freedrive.js): on the gas, the arms give whenever the
+// leaves are below 45°, rising or falling. `?bridgesmash=classic` keeps the rails' window: rising
+// through 8°–45° only.
+if (freeDrive && new URLSearchParams(window.location.search).get('bridgesmash') === 'classic') {
+  freeDrive.tune.bridgeSmash = 0;
 }
 // The handbrake drift (`driftHold` in game/freedrive.js): hold the brake through a turn to slide,
 // let go to kick. `?drift=classic` puts back the tap: a quick brake tap mid-turn, back on the gas,
