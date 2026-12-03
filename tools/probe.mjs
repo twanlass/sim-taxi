@@ -54,8 +54,9 @@ import { isArterialX as gridIsArterialX, ARTERIAL_EXTRA, SIDEWALK_EXTRA } from '
 import { createAsphaltPatches, planPatches, patchGeometry, patchRoadHalf, PATCH_COUNT, SEAL_W } from '../src/city/asphaltpatch.js';
 import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
-import { createRoboTaxis } from '../src/game/robotaxi.js';
-import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh } from '../src/geometry/robotaxi.js';
+import { createRoboTaxis, RACE, DOWN_SECONDS } from '../src/game/robotaxi.js';
+import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
+import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
 import { ROBO_SPEED } from '../src/sim/traffic.js';
 import { HOPPER_MOUTH, createGarbageTruckMesh } from '../src/geometry/garbage.js';
@@ -63,7 +64,7 @@ import { createFireTruckMesh } from '../src/geometry/firetruck.js';
 import { truckPaint } from '../src/sim/traffic.js';
 import { createCarWash } from '../src/city/carwash.js';
 import { createGasStation, gasStationSite } from '../src/city/gasstation.js';
-import { gasPriceFor, GAS_PRICE } from '../src/game/fares.js';
+import { gasPriceFor, GAS_PRICE, kerbFor } from '../src/game/fares.js';
 import { collectPanes, entrances, lampKeepOff, streetLamps } from '../src/game/citylights.js';
 import { GAS_MODE, LOT_Y, ROADSIDE_MODE, roadsideCorner, roadsideKind } from '../src/city/roadside.js';
 import { onLawn } from '../src/city/ground.js';
@@ -127,7 +128,7 @@ import {
   stepLevel, frameWash, RISE as ROB_RISE, FALL as ROB_FALL,
 } from '../src/game/robberyglow.js';
 import {
-  createFareSystem, cornerFor, cornerSeen, setTapSites, onTapSite, intersectionCentre, blockDistance, priceFor, MAX_FARES, MAX_STRIKES, RATING_START, RATING_FLOOR, ratingFor,
+  createFareSystem, cornerFor, cornerSeen, setTapSites, onTapSite, intersectionCentre, blockDistance, priceFor, RACE_WAITING, RACE_PATIENCE, MAX_FARES, MAX_STRIKES, RATING_START, RATING_FLOOR, ratingFor,
   ROBBER_CHECKPOINTS,
   ARRIVE_RADIUS, onSameBlock, onWaterBlock, CURSE_LIFT, BURGER_PRICE, waitingTargets, stampFareMarker, BOARD_SECONDS,
 } from '../src/game/fares.js';
@@ -261,7 +262,7 @@ import {
 } from '../src/game/boost.js';
 import { createBoostMeter } from '../src/game/boostmeter.js';
 import * as fuelArc from '../src/game/fuelarc.js';
-import { createComboMeter, comboScope, COMBO_MAX } from '../src/game/combometer.js';
+import { createComboMeter, comboScope, comboValue, COMBO_MAX } from '../src/game/combometer.js';
 import { ORDER_LINES } from '../src/game/ordertalk.js';
 import { createSfx, SHIPPED_MIX, SFX_EVENTS, SOUNDS, LOOPS, RADIO, radioBetween, DRIVE_THRU_SECONDS, DRIVE_THRU_TAIL, GROUPS, BUSES, MIX_PARENT, monitorPass } from '../src/game/sfx.js';
 import MIX_FILE from '../assets/audio/mix.json' with { type: 'json' };
@@ -23537,6 +23538,49 @@ let chopperOrder; // likewise
   check('robo-taxi: the shell and its glass are wound to face out', tris > 1000 && inward / tris < 0.01,
     `${inward}/${tris} triangles face in`);
   {
+    // The gull-wing door and the opening it leaves are hand-lofted too: same test, same middle.
+    // Built for the +z flank; the other is a half turn about y (a rotation), so one side covers both.
+    let doorTris = 0;
+    let doorIn = 0;
+    const { panel, gap } = roboDoorGeometries(CAR_LEN);
+    for (const g of [panel, gap]) {
+      const p = g.attributes.position;
+      for (let f = 0; f < p.count; f += 3) {
+        a.fromBufferAttribute(p, f); b.fromBufferAttribute(p, f + 1); c.fromBufferAttribute(p, f + 2);
+        n.subVectors(c, b).cross(a.clone().sub(b));
+        if (n.lengthSq() < 1e-12) continue;
+        const out = new THREE.Vector3(0, (a.y + b.y + c.y) / 3 - 1.45, (a.z + b.z + c.z) / 3);
+        doorTris += 1;
+        if (n.dot(out) <= 0) doorIn += 1;
+      }
+      g.dispose();
+    }
+    check('robo-taxi: the gull-wing door and its opening are wound to face out',
+      doorTris > 200 && doorIn === 0, `${doorIn}/${doorTris} triangles face in`);
+    // And it opens *up and out*: the panel's lowest point, posed open, sits further out and higher.
+    const rig = createRoboTaxiMesh(CAR_LEN, CAR_W);
+    const lowest = (mesh) => {
+      rig.group.updateMatrixWorld(true);
+      const pos = mesh.geometry.attributes.position;
+      let best = null;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+        if (!best || v.y < best.y) best = v.clone();
+      }
+      return best;
+    };
+    rig.setDoor(1, 1.25);
+    const plusOpen = lowest(rig.doorPanels[1] ?? rig.doorPanels[0]);
+    rig.setDoor(-1, 1.25);
+    const minusOpen = lowest(rig.doorPanels[0]);
+    rig.setDoor(0, 0);
+    const shut = rig.doorPanels.every((m) => !m.parent.visible);
+    check('robo-taxi: the door lifts up and out on the side asked for, and is put away shut',
+      plusOpen.z > 1.2 && minusOpen.z < -1.2 && plusOpen.y > 0.9 && minusOpen.y > 0.9 && shut,
+      `+z low edge (${plusOpen.z.toFixed(2)}, ${plusOpen.y.toFixed(2)}), -z (${minusOpen.z.toFixed(2)}, ${minusOpen.y.toFixed(2)}), shut ${shut}`);
+  }
+  {
     // The belly band is indexed, so the winding is read off the index (CLAUDE.md); out is away
     // from the pod's vertical axis, which the band's outline is star-shaped about.
     const g = roboBandGeometry(CAR_LEN);
@@ -23634,6 +23678,209 @@ let chopperOrder; // likewise
   clearCityOccluders();
 }
 
+// Arcade's rider race (fares.js RACE_WAITING, robotaxi.js RACE): the same taxi standing still, on
+// real clocks this time, so every rider leaves the board by walking off or by being taken. Checked:
+// the kerb holds at three and no more, a passed-over rider is never a strike, patience is spread
+// across RACE_PATIENCE, both robots come on and neither breaks its own quicker rule.
+{
+  setCityOccluders(buildings.mesh);
+  const rScene = new THREE.Scene();
+  const rTraffic = createTraffic(makeRng(seed + 770), rScene, 24, 24);
+  for (let step = 0; step < 120; step++) rTraffic.update(1 / 60);
+  // A locked rider's clock holds (main.js wires the same thing): filled in once `robos` exists.
+  let rClaim = () => null;
+  const rFares = createFareSystem(makeRng(seed + 771), rScene, { race: () => true, clockHeld: (f) => Boolean(rClaim(f)) });
+  rFares.state.delivered = 1;
+  // The ramp first (RACE.ramp): no robot before the first drop-off, then one more at each step.
+  {
+    const rampFares = createFareSystem(makeRng(seed + 773), new THREE.Scene(), { race: () => true });
+    const ramped = createRoboTaxis({ rng: makeRng(seed + 774), scene: new THREE.Scene(), traffic: rTraffic, fares: rampFares, race: () => true });
+    const onAt = (delivered) => {
+      rampFares.state.delivered = delivered;
+      for (let step = 0; step < 60 * 30; step++) ramped.update(1 / 60);
+      return ramped.cars().length;
+    };
+    const counts = [0, 1, 3, 4, 8].map(onAt);
+    check('rider race: the robo-taxis ramp in with the drop-offs (RACE.ramp)',
+      counts.join(',') === '0,1,1,2,3', `on at 0/1/3/4/8 drop-offs: ${counts.join(',')}`);
+    for (const car of ramped.cars()) rTraffic.retireGuest?.(car);
+  }
+  const robos = createRoboTaxis({ rng: makeRng(seed + 772), scene: rScene, traffic: rTraffic, fares: rFares, soon: true, race: () => true });
+  rClaim = robos.claimOf;
+  let lockedTicked = 0;
+  let lockedFrames = 0;
+  let lockedWalked = 0;
+  let most = 0;
+  let waitingSum = 0;
+  let walked = 0;
+  let steals = 0;
+  let fastest = 0;
+  const patience = [];
+  let crowded = 0;
+  let onAtOnce = 0;
+  const seen = new Set();
+  const frames = 60 * 240;
+  for (let step = 0; step < frames; step++) {
+    rTraffic.update(1 / 60);
+    const lockedBefore = new Map(rFares.state.fares.filter((f) => f.stage === 'waiting' && robos.claimOf(f))
+      .map((f) => [f, f.timeLeft]));
+    for (const e of rFares.update(1 / 60, rTraffic.taxi)) {
+      if (e.type === 'walked') walked += 1;
+      if (e.type === 'walked' && lockedBefore.has(e.fare)) lockedWalked += 1;
+      if (e.type === 'stolen') steals += 1;
+    }
+    for (const [f, left] of lockedBefore) {
+      lockedFrames += 1;
+      if (f.timeLeft < left) lockedTicked += 1;
+    }
+    robos.update(1 / 60);
+    const kerb = rFares.state.fares.filter((f) => f.stage === 'waiting');
+    most = Math.max(most, kerb.length);
+    // Never two riders waiting at one building (Tyler, 2026-11-26).
+    if (kerb.some((a, x) => kerb.some((b, y) => y > x && onSameBlock(a.pickup, b.pickup)))) crowded += 1;
+    if (step > 60 * 20) waitingSum += kerb.length;
+    for (const f of kerb) {
+      if (seen.has(f)) continue;
+      seen.add(f);
+      if (f.patience !== undefined) patience.push(f.patience);
+    }
+    onAtOnce = Math.max(onAtOnce, robos.cars().length);
+    for (const car of robos.cars()) fastest = Math.max(fastest, car.v);
+  }
+  const meanWaiting = waitingSum / (frames - 60 * 20 - 1);
+  check('rider race: the kerb holds three riders, and one passed over walks off with no strike',
+    most === RACE_WAITING && meanWaiting > 2 && walked > 0 && rFares.state.strikes === 0,
+    `most ${most}, mean ${meanWaiting.toFixed(2)} waiting, ${walked} walked off, ${rFares.state.strikes} strikes`);
+  check('rider race: never two riders waiting on one block', crowded === 0, `${crowded} frames with two on one block`);
+  const [pLo, pHi] = [Math.min(...patience), Math.max(...patience)];
+  check('rider race: each rider waits on a patience of their own, spread across RACE_PATIENCE',
+    patience.length >= 6 && pLo >= RACE_PATIENCE[0] && pHi <= RACE_PATIENCE[1] && pHi - pLo > 0.4,
+    `${patience.length} riders, patience ${pLo.toFixed(2)}–${pHi.toFixed(2)}`);
+  check('rider race: the robo-taxis race for riders, never over their own quicker rule',
+    onAtOnce === RACE.count && steals >= 2 && fastest <= ROBO_SPEED * RACE.pace + 1e-6,
+    `${onAtOnce} on at once, ${steals} taken in 240s, fastest ${fastest.toFixed(2)} against ${(ROBO_SPEED * RACE.pace).toFixed(2)}`);
+  check('rider race: a rider a robo-taxi has locked on to never times out — their clock holds',
+    lockedFrames > 600 && lockedTicked === 0 && lockedWalked === 0,
+    `${lockedFrames} locked rider-frames, ${lockedTicked} with the clock moving, ${lockedWalked} walked off locked`);
+  clearCityOccluders();
+}
+
+// Ride share (game/rideshare.js): the hidden tally on its own, then the two things it drives in
+// game/robotaxi.js — the fleet following it (a surplus robo-taxi leaves) and a rammed one
+// standing down for DOWN_SECONDS with its rider let go.
+{
+  const share = createRideShare();
+  const start = share.state.share;
+  share.youDelivered(2);
+  const afterCombo = share.state.share;
+  share.youDelivered(1);
+  const afterPlain = share.state.share;
+  for (let k = 0; k < 50; k++) share.roboDelivered();
+  const floored = share.state.share;
+  share.youDelivered(5);
+  check('ride share: your drop-offs pull by their multiplier, theirs push back, and it floors at 0 and climbs out',
+    Math.abs(afterCombo - start - 2 * SHARE.you) < 1e-9 && Math.abs(afterPlain - afterCombo - SHARE.you) < 1e-9
+    && floored === 0 && Math.abs(share.state.share - 5 * SHARE.you) < 1e-9,
+    `${start} → ${afterCombo.toFixed(2)} (2x) → ${afterPlain.toFixed(2)} (1x), 50 robo drop-offs → ${floored}, a 5x back → ${share.state.share.toFixed(2)}`);
+  const fleets = [0, 0.39, 0.4, 0.69, 0.7, 1].map(fleetFor);
+  const gaps = [0, 0.5, 1].map(spawnGapFor);
+  check('ride share: the fleet grows with your share and the next robo-taxi comes sooner',
+    fleets.join(',') === '1,1,2,2,3,3' && gaps[0] > gaps[1] && gaps[1] > gaps[2],
+    `fleet ${fleets.join(',')}, gaps ${gaps.map((g) => g.toFixed(1)).join('/')}s`);
+
+  setCityOccluders(buildings.mesh);
+  const sScene = new THREE.Scene();
+  const sTraffic = createTraffic(makeRng(seed + 780), sScene, 24, 24);
+  for (let step = 0; step < 120; step++) sTraffic.update(1 / 60);
+  const sFares = createFareSystem(makeRng(seed + 781), sScene, { race: () => true });
+  sFares.state.delivered = 1;
+  let want = 3;
+  let sparks = 0;
+  const sRobos = createRoboTaxis({
+    rng: makeRng(seed + 782), scene: sScene, traffic: sTraffic, fares: sFares, race: () => true,
+    fleetSize: () => want, spawnGap: () => 2, onSpark: () => { sparks += 1; },
+  });
+  const run = (seconds, each = () => {}) => {
+    for (let step = 0; step < 60 * seconds; step++) {
+      sTraffic.update(1 / 60);
+      sFares.update(1 / 60, sTraffic.taxi);
+      sRobos.update(1 / 60);
+      each();
+    }
+  };
+  run(40);
+  const atThree = sRobos.cars().length;
+  // Rammed: stands where it is, lets go of its rider, sparks, and comes back up on time.
+  const car = sRobos.cars()[0];
+  const disabled = car ? sRobos.disable(car) : false;
+  let fastestDown = 0;
+  let claimedDown = 0;
+  // From a second in: it brakes to a stop where the hit left it, from whatever it was doing.
+  let downFrames = 0;
+  run(DOWN_SECONDS - 1, () => {
+    if (!sRobos.isDown(car)) return;
+    downFrames += 1;
+    if (downFrames > 60) fastestDown = Math.max(fastestDown, car.v);
+    if (sFares.state.fares.some((f) => sRobos.claimOf(f)?.car === car)) claimedDown += 1;
+  });
+  const stillDown = sRobos.isDown(car);
+  run(2);
+  const upAgain = !sRobos.isDown(car);
+  check('ride share: a rammed robo-taxi stands down for DOWN_SECONDS, sparking, its rider let go',
+    disabled && stillDown && upAgain && fastestDown < 0.5 && claimedDown === 0 && sparks >= 4,
+    `disabled ${disabled}, down at ${DOWN_SECONDS - 1}s ${stillDown}, up after ${upAgain}, `
+    + `fastest while down ${fastestDown.toFixed(2)}, ${claimedDown} frames still claiming, ${sparks} sparks`);
+  // The share falls: the surplus finish what they are doing and leave.
+  want = 1;
+  run(90);
+  const atOne = sRobos.cars().length;
+  check('ride share: the fleet follows the share — down to one, the other robo-taxis leave',
+    atThree === 3 && atOne === 1, `${atThree} on at fleet 3, ${atOne} left at fleet 1`);
+  for (const c of sRobos.cars()) sTraffic.retireGuest?.(c);
+
+  // The first robo-taxi of a race (`spawnNear`, main.js's first lock-on follow-cam): on the far half
+  // of a lane straight into a rider's junction, set on that rider, and boarding them within a few
+  // seconds — the camera is following it the whole way, so a slow one is a long cutscene.
+  const near = [];
+  for (let trial = 0; trial < 6; trial++) {
+    const nTraffic = createTraffic(makeRng(seed + 790 + trial), sScene, 24, 24);
+    for (let step = 0; step < 120; step++) nTraffic.update(1 / 60);
+    const nFares = createFareSystem(makeRng(seed + 800 + trial), sScene, { race: () => true });
+    nFares.state.delivered = 1;
+    const nRobos = createRoboTaxis({
+      rng: makeRng(seed + 810 + trial), scene: sScene, traffic: nTraffic, fares: nFares, race: () => true,
+      fleetSize: () => 1, spawnGap: () => 2, spawnNear: () => true,
+    });
+    const out = { spawned: false };
+    for (let step = 0; step < 60 * 30 && !out.boarded; step++) {
+      nTraffic.update(1 / 60);
+      nFares.update(1 / 60, nTraffic.taxi);
+      nRobos.update(1 / 60);
+      const robo = nRobos.state.robos[0];
+      if (!out.spawned && robo.car && robo.target) {
+        const fare = robo.target;
+        const kerb = kerbFor(fare);
+        const to = cityNetwork().nodeById.get(robo.car.lane.to);
+        out.spawned = true;
+        out.into = to.gi === fare.pickup.i && to.gj === fare.pickup.j;
+        out.d = Math.hypot(robo.car.x - kerb.x, robo.car.z - kerb.z);
+        out.left = robo.car.lane.length - robo.car.s;
+        out.at = step;
+      }
+      if (out.spawned && robo.phase === 'board') out.boarded = (step - out.at) / 60;
+    }
+    near.push(out);
+    for (const c of nRobos.cars()) nTraffic.retireGuest?.(c);
+  }
+  // Every trial, now that it may come on near the taxi (NEAR_CLEARANCE): with the full
+  // SPAWN_CLEARANCE one in six fell back to anywhere, and on Tyler's phone that one never arrived.
+  const placed = near.filter((o) => o.spawned && o.into && o.left >= 8.5 - 1e-6 && o.d <= PITCH + 0.01);
+  check('rider race: the first robo-taxi comes on half a block from a rider, on a lane into their corner, and boards them in seconds',
+    placed.length === near.length && placed.every((o) => o.boarded != null && o.boarded < 5),
+    near.map((o) => (o.spawned ? `${o.into ? 'into' : 'OFF'} ${o.d.toFixed(1)}u (${o.left.toFixed(1)} of lane left), boarded ${o.boarded?.toFixed(1) ?? 'never'}s` : 'none')).join('; '));
+  clearCityOccluders();
+}
+
 // --- The combo meter ------------------------------------------------------------
 //
 // game/combometer.js on its own: what steps it, what empties it, and what each scope keeps.
@@ -23678,6 +23925,10 @@ let chopperOrder; // likewise
     && !bystander.lost && bystander.mult === 3
     && !createComboMeter().walkout({ stage: 'riding' }),
     `aboard ×${aboard.mult}, en route ×${enRoute.mult}, bystander ×${bystander.mult}`);
+
+  // Beating a robo-taxi to its rider (the rider race) is a half step, like an overtake.
+  check('snatching a robo-taxi\'s rider is Snatched!, a half step',
+    comboValue('snatch')?.label === 'Snatched!' && comboValue('snatch').step === 0.5);
 
   m = createComboMeter();
   const stunt = m.land('stuntman');

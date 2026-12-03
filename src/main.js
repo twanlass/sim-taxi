@@ -149,6 +149,7 @@ import { createFire } from './game/fire.js';
 import { createGarbage, planTrashPiles, PROP_KEEP_OUT } from './game/garbage.js';
 import { createPlow, PLOWED } from './game/plow.js';
 import { createRoboTaxis } from './game/robotaxi.js';
+import { createRideShare } from './game/rideshare.js';
 import { createRoboDebug } from './game/robodebug.js';
 import { createRace, WIN_PAY, LOSE_COST, TANK_FLOOR, COUNT_STEP, COUNTDOWN } from './game/race.js';
 import { createSpeech } from './game/speech.js';
@@ -1480,7 +1481,18 @@ const shiftScores = {
   record: (run, store) => recordRun(run, store, scoreTable),
   clear: (store) => clearScores(store, scoreTable),
 };
+// Arcade's rider race (game/fares.js RACE_WAITING, Tyler, 2026-11-26): three riders on the kerb on
+// different patience, robo-taxis visibly locking on and racing for them, and a rider passed over
+// walking off free. Arcade only, live because the title picks the
+// mode after this is built; `?riders=classic` is Arcade as it was.
+const ridersClassic = new URLSearchParams(window.location.search).get('riders') === 'classic';
+const riderRace = () => !ridersClassic && runMode === 'arcade' && !shot && !demo.on();
+// Who a robo-taxi is after, filled in once the robo-taxis exist (they are built off the board, so
+// after it). A locked rider's clock holds; `?riders=classic` lets it run.
+let roboClaimOf = () => null;
 const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, {
+  race: riderRace,
+  clockHeld: (fare) => !ridersClassic && Boolean(roboClaimOf(fare)),
   rating: ratingOn,
   // When the next rider turns up around a drop-off — BEAT_WEIGHTS in game/fares.js.
   beatRng: makeRng(runSeed + 57),
@@ -2318,7 +2330,7 @@ const roadBrush = debugMode ? createRoadBrush({
  * clocks the tutorial had stopped.
  */
 function holdFareClocks() {
-  fares.setPaused(debugMode || tutorialTalking || Boolean(opening?.visiting()));
+  fares.setPaused(debugMode || tutorialTalking || Boolean(opening?.visiting()) || Boolean(lockBeat));
 }
 const releaseCameraToPlayer = () => {
   cameraTakenOver = true;
@@ -2602,6 +2614,16 @@ for (const mesh of garbage.emissiveMeshes ?? []) markEmissive(mesh, 'siren');
 // the opening vignette, like the garbage truck. `?robotaxi=soon` brings them on from the start;
 // `?robotaxi=classic` has none.
 const roboParam = new URLSearchParams(window.location.search).get('robotaxi');
+// Ride share (game/rideshare.js, Tyler, 2026-11-29): a hidden tally of how the race is going. Your
+// drop-offs pull it your way by their combo, theirs push it back, and the fleet follows it — more
+// robo-taxis out while you are winning, fewer while you are not. Ramming or Big Air takes one out
+// (`robotaxis.disable`, the crash path). It was drawn as a bar that ended the run when it emptied
+// ("Replaced!"); Tyler cut both on 2026-11-30 and kept the fleet. `?share=classic` is the race
+// without it: the drop-off ramp, and no ram-to-disable.
+const shareClassic = new URLSearchParams(window.location.search).get('share') === 'classic';
+const rideShare = createRideShare();
+const shareOn = () => riderRace() && !shareClassic && Boolean(robotaxis);
+const shareSparkRng = makeRng(runSeed + 762);
 const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   rng: makeRng(runSeed + 761), scene, traffic, fares,
   // Story keeps them off the road until a day says otherwise (days.js `robo`): they roll out at
@@ -2610,7 +2632,25 @@ const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   blocked: () => Boolean(shot) || traffic.taxi.staged
     || (today !== null && !today.robo && roboParam !== 'soon'),
   soon: roboParam === 'soon',
+  race: riderRace,
+  // The cyan pie over a car with a rider aboard; `?riders=classic` goes without, as before.
+  occupiedPie: !ridersClassic,
+  fleetSize: shareClassic ? null : () => rideShare.fleet(),
+  spawnGap: shareClassic ? null : () => rideShare.spawnGap(),
+  // The first one of a race comes on beside a rider, for the follow-cam to show it picking them up
+  // (`startLockBeat`).
+  spawnNear: () => riderRace() && !lockTaught,
+  onDelivered: () => { if (shareOn()) rideShare.roboDelivered(); },
+  // Down after a ram: a shower off the roof as it goes down, then a pop every half second or so,
+  // thrown any which way (two bursts back to back, so it reads as a short-out, not a single spit).
+  onSpark: (car, robo, big) => {
+    const yaw = shareSparkRng.next() * Math.PI * 2;
+    const count = big ? 18 : 9;
+    sparks.burst(car.x, ROAD_Y + 1.4, car.z, yaw, count, big ? 6 : 4.5);
+    sparks.burst(car.x, ROAD_Y + 1.1, car.z, yaw + Math.PI * (0.6 + 0.8 * shareSparkRng.next()), count, big ? 5 : 3.5);
+  },
 });
+if (robotaxis) roboClaimOf = robotaxis.claimOf;
 for (const mesh of robotaxis?.emissiveMeshes ?? []) markEmissive(mesh, 'siren');
 // `?robodebug`: each robo-taxi's route and goal drawn on the map (game/robodebug.js).
 const roboDebug = robotaxis && new URLSearchParams(window.location.search).has('robodebug')
@@ -3832,6 +3872,8 @@ collisions.onBump(({ x, z, closing, nx, nz, speed, rearEnd, other, taxiStruck, d
   // capture model the cop ramming a boosting taxi is the same hit, already charged here, so the
   // patrol is told either way — or it would charge the same contact a second time as its own ram.
   if (other.police && (taxiStruck || !captureClassic)) patrol.rammed(other);
+  // Ramming a robo-taxi takes it offline (game/robotaxi.js DOWN_SECONDS) and frees its rider.
+  if (other.robo && shareOn()) robotaxis.disable(other);
   // Every bump costs HP, and any HP lost empties the combo meter (game/combometer.js). When it was
   // showing a streak, the hand is told it has gone as the meter falls.
   if (combo.damage()) {
@@ -4165,6 +4207,37 @@ if (rivalLine) {
   rivalLine.setColor(PALETTE.racerBody);
   rivalLine.setOpacity(RIVAL_LINE_OPACITY);
   rain.hideInMirror(rivalLine.mesh);
+}
+
+// The robo-taxis' routes (Tyler, 2026-11-27: "a simple route line for the robo taxis ... 3-4px
+// wide ... teal, shown on pickup and dropoff just like the taxi"): the same band, one per car, in
+// the robot's cyan and thin. 0.25 half-width is 0.5 across, ~3.9px at play zoom (1 unit ~ 7.7px),
+// against the taxi's lane-wide band, so the player's own plan stays the loud one. Drawn while a car
+// drives at a claimed rider and while it carries one; not while it wanders or stands at a corner.
+// A first, lane-wide claim band was cut on 2026-11-26 as "too much noise"; this is the thin retry.
+// Opacity is higher than the racer's 0.22 because a thin line has so few pixels to carry it.
+// `?riders=classic` goes without.
+const ROBO_POINTER_COLOUR = paletteColor('roboGlow');
+const ROBO_LINE_HALF = 0.25;
+const ROBO_LINE_OPACITY = 0.7;
+const roboLines = !robotaxis || ridersClassic ? [] : robotaxis.state.robos.map(() => {
+  const line = createRouteLine(scene, { halfWidth: ROBO_LINE_HALF });
+  line.setColor(PALETTE.roboGlow);
+  line.setOpacity(ROBO_LINE_OPACITY);
+  rain.hideInMirror(line.mesh);
+  return line;
+});
+function updateRoboLines(dt) {
+  robotaxis?.state.robos.forEach((robo, k) => {
+    const line = roboLines[k];
+    if (!line) return;
+    const car = robo.car;
+    // Never while it is down after a ram (`disable`): no claim and nowhere to go.
+    const going = car && !fares.state.gameOver && car.route?.length && robo.phase !== 'down'
+      && ((robo.phase === 'hunt' && robo.target) || robo.phase === 'ride');
+    if (going) line.update(car, car.route, dt);
+    else line.hide();
+  });
 }
 
 // `?blend=additive` picks how the band combines with the road. A URL parameter as well as the
@@ -4803,6 +4876,110 @@ function panToTaxi() {
   });
 }
 
+// The rider race's lock-on, taught once a run. The first time a robo-taxi locks on to a rider, the
+// camera goes to the robo-taxi and **follows it to the pickup** (Tyler, 2026-11-30: "pan to the robo
+// taxi and follow it for a beat and watch it pick up a rider ... just to comm what they are and they
+// will pickup riders"). The rider's disc turns cyan right as the rider comes into frame ("toggle the
+// rider ring and pie to teal to draw the connection"), the robo-taxi pulls up and takes them, and
+// the camera rides home to the taxi. After that, every lock just paints the disc.
+//
+// To make that a few seconds rather than a trip across town, the first robo-taxi of a run comes on
+// within a block of a rider and set on them (`spawnNear`, game/robotaxi.js `spawnBeside`).
+//
+// **The world runs**, because the pickup is the point. The beat before this one froze everything
+// and toured robo-taxi then rider (Tyler: "freeze frame like the race or robbery vignette"), which
+// could show a lock but never a robot doing anything with it. What still holds is everything the
+// player would lose by looking away: the fare clocks (`holdFareClocks`) and the taxi, which brakes
+// to a stop (`traffic.taxi.braking`) with Loco Mode let go, so nothing drives the cab into a wall
+// while the camera is across town.
+//
+// Still only on a *fresh* lock (`lockSeen`), and not while another cut or a finger owns the
+// camera. It ends LOCK_WATCH_AFTER seconds after the robo-taxi pulls away with the rider, the moment
+// a finger touches the map,
+// if the rider goes some other way (the taxi beat it there, a ram put it down), or at
+// LOCK_WATCH_MAX whatever happens.
+//
+// "In frame" is the rider's kerb inside the viewport by LOCK_IN_VIEW of its size, and only once the
+// camera has caught up with the robo-taxi (LOCK_CAUGHT_UP): a rider already on screen at the start
+// would otherwise light up on the first frame, before the robot that claimed them has been seen.
+const LOCK_WATCH_ZOOM = 32;
+const LOCK_WATCH_AFTER = 0.8;
+const LOCK_WATCH_MAX = 9;
+const LOCK_IN_VIEW = 0.1;
+const LOCK_CAUGHT_UP = 3;
+let lockTaught = false;
+let lockBeat = null;
+let lockSeen = new WeakSet();
+function startLockBeat(fare, robo) {
+  if (fingersOnMap > 0 || controller.isGliding() || opening?.holdsCamera() || tutorial?.holdsCamera()
+    || endSpot || raceShot || raceWatch || bankJob?.running() || robberLine?.isOpen() || raceAsking()
+    || fares.state.gameOver) return;
+  lockTaught = true;
+  const beat = { fare, robo, landed: false, caughtUp: false, t: 0, rode: 0 };
+  lockBeat = beat;
+  // The zoom it eases back to afterwards: the street race's, which does the same thing.
+  raceZoomHome ??= controller.state.zoom;
+  releaseCameraToPlayer();
+  boost.release();
+  holdFareClocks();
+  // Out to it on the shortcuts' ride (`panToTaxi` uses the same one), which tracks the car as it
+  // goes: `focusOn`'s ease alone had not caught up with it 1.1s in, by which time the first
+  // headless run's robo-taxi was already boarding. From there `focusOn` follows it (the chain).
+  let last = { x: robo.car.x, z: robo.car.z };
+  controller.chaseTo(() => {
+    if (robo.car) last = { x: robo.car.x, z: robo.car.z };
+    return last;
+  }, () => { beat.caughtUp = true; });
+}
+
+function endLockBeat() {
+  if (!lockBeat) return;
+  // Never leave it parked: a drag can end the beat before the camera got there.
+  const { robo } = lockBeat;
+  if (robo.car && robo.phase === 'hunt' && !robo.arrived) robo.car.roadblock = 0;
+  lockBeat = null;
+  holdFareClocks();
+  if (!fares.state.gameOver && !endSpot) panToTaxi();
+}
+
+/** Per frame, ahead of the camera: lights the disc, and ends the beat. */
+function updateLockBeat(dt) {
+  if (!lockBeat) return;
+  const beat = lockBeat;
+  const { robo, fare } = beat;
+  beat.t += dt;
+  const car = robo.car;
+  const after = car && robo.phase === 'hunt' && robo.target === fare;
+  const boarding = car && robo.phase === 'board';
+  // Away with them: only once it has boarded *this* rider, which is the only way into `ride` from
+  // a hunt for them while the beat is running.
+  const riding = car && robo.phase === 'ride' && beat.landed;
+  if (riding) beat.rode += dt;
+  const over = !(after || boarding || riding) || fingersOnMap > 0 || beat.t > LOCK_WATCH_MAX
+    || beat.rode > LOCK_WATCH_AFTER || fares.state.gameOver || endSpot || raceShot || raceWatch
+    || bankJob?.running() || robberLine?.isOpen() || raceAsking();
+  if (over) { endLockBeat(); return; }
+  const target = controller.state.target;
+  beat.caughtUp ||= !controller.isGliding() && Math.hypot(target.x - car.x, target.z - car.z) < LOCK_CAUGHT_UP;
+  // Parked where it came on (from a standstill, robotaxi.js `spawn`) until the camera is on it, so
+  // the drive to the rider happens on screen. Let go only while it has yet to reach the corner,
+  // which sets its own roadblock for the stop.
+  if (after && !robo.arrived) car.roadblock = beat.caughtUp ? 0 : Infinity;
+  if (!beat.landed && (boarding || (beat.caughtUp && kerbInFrame(fare)))) {
+    beat.landed = true;
+    haptic('snap');
+  }
+}
+
+function kerbInFrame(fare) {
+  const k = kerbFor(fare);
+  const p = projectToScreen(k.x, ROAD_Y, k.z);
+  const w = viewport.width();
+  const h = viewport.height();
+  return p.x > w * LOCK_IN_VIEW && p.x < w * (1 - LOCK_IN_VIEW)
+    && p.y > h * LOCK_IN_VIEW && p.y < h * (1 - LOCK_IN_VIEW);
+}
+
 // The camera comes home on its own, too. A swipe hands the framing to the player, and for a long time
 // nothing took it back: on a phone the city is bigger than the frame, so a look across town ended
 // with the taxi lost somewhere in a busy frame or off it entirely, found again by dragging the map
@@ -4834,7 +5011,7 @@ function updateCameraReturn(dt) {
     if (tipLook.left <= 0 || !tipLook.stillUp()) tipLook = null;
   }
   const waiting = cameraReturns && cameraTakenOver && isNarrow() && fingersOnMap === 0 && !tipLook
-    && !fares.state.gameOver && !controller.isGliding() && !endSpot
+    && !fares.state.gameOver && !controller.isGliding() && !endSpot && !lockBeat
     && !title?.holding() && !opening?.holdsCamera() && !tutorial?.holdsCamera();
   if (!waiting) { cameraIdle = 0; return; }
   cameraIdle += dt;
@@ -8326,6 +8503,11 @@ function resetRun({ toTitle = false } = {}) {
   cameraIdle = 0;
   arrowLookOut = false;
   tipLook = null;
+  lockTaught = false;
+  lockBeat = null;
+  lockSeen = new WeakSet();
+  holdFareClocks();
+  rideShare.reset();
   dayAnnounced = false;
   repairCardIn = -1;
   newMoveIn = -1;
@@ -8759,8 +8941,9 @@ function tick() {
     // Or the street race's, for the finale: the winner pulling up and the loser skidding in. Through
     // the pedal because `parked` stops a car dead on the frame it is set (game/race.js).
     // And the depot run's, holding a left into the garage short of the driveway for a gap.
+    // And the first lock-on's follow-cam, while the camera is off watching a robo-taxi.
     traffic.taxi.braking = (bootlegBrake && !drifting) || Boolean(race?.brakesTaxi())
-      || Boolean(depotRun?.holdsTaxi());
+      || Boolean(depotRun?.holdsTaxi()) || Boolean(lockBeat);
   }
   updateBoostButton(dt);
   perfPhase('fx');
@@ -9103,6 +9286,7 @@ function tick() {
   plow.update(dt);
   // After the traffic step for the same reason: the robo-taxi's skin is posed by it.
   robotaxis?.update(dt);
+  updateLockBeat(dt);
   roboDebug?.update();
   if (fares.state.gameOver) race?.abandon();
   race?.update(dt);
@@ -9111,7 +9295,7 @@ function tick() {
   if (race?.state.phase === 'waiting' && raceTalk?.isOpen()) raceTalk.hide();
   // The faceoff's close-up walked back out to the zoom the player had, beside whichever claim owns
   // the target — the bank job's arrangement (`easeZoom`).
-  if (raceZoomHome != null && !raceShot && !raceWatch && !endSpot) {
+  if (raceZoomHome != null && !raceShot && !raceWatch && !endSpot && !lockBeat) {
     controller.easeZoom(raceZoomHome, dt, aspect());
     if (Math.abs(controller.state.zoom - raceZoomHome) < 0.05) raceZoomHome = null;
   }
@@ -9199,6 +9383,12 @@ function tick() {
     // camera leaves to look at the finish (`onRaceEvent`). The taxi is parked, so nothing below
     // has anywhere better to be.
     controller.focusOn(raceShot.x, raceShot.z, RACE_SHOT_ZOOM, dt, aspect());
+  } else if (lockBeat?.robo.car && lockBeat.caughtUp) {
+    // The rider race's first lock-on: on the robo-taxi, all the way to its pickup (`startLockBeat`).
+    controller.focusOn(lockBeat.robo.car.x, lockBeat.robo.car.z, LOCK_WATCH_ZOOM, dt, aspect());
+  } else if (lockBeat) {
+    // ...on the ride out to it, before that.
+    controller.updateGlide(dt, aspect());
   } else if (raceWatch && !fares.state.gameOver) {
     // The street race's finale: following the loser home, then holding on the line while the
     // money moves (`settleRaceWatch`). Above Loco Mode's follow, because the loser can be the taxi
@@ -9337,6 +9527,9 @@ function tick() {
     }
     if (type === 'pickup') {
       boardSound();
+      // Beat a robo-taxi to the rider it had locked on to: a combo (COMBO_STEPS.snatch). Read before
+      // the robots' next update, which is what lets go of the claim on a rider who has left the board.
+      if (riderRace() && robotaxis?.claimOf(fare)) landCombo('snatch');
       if (fare.santa) popLabel('Ho ho ho!');
       traffic.taxi.route = [];
       traffic.taxi.pendingTarget = null;
@@ -9359,6 +9552,10 @@ function tick() {
       // target and `depotRun.update` stands down on the next frame. A car already staged in the
       // driveway finishes its visit and `resumeJob` hands it the drop-off on the way out.
     } else if (type === 'delivered') {
+      // Your pull on the ride share, by the drop-off's whole multiplier (combo and all). Not the
+      // first drop-off: that is the one the robo-taxis come on after, and the tally starts there at
+      // 50/50 (Tyler, 2026-11-29).
+      if (shareOn() && fares.state.delivered > 1) rideShare.youDelivered((fare.runs ?? []).reduce((m, r) => m * (r.mult ?? 1), 1));
       if (!movesAfterRun) {
         newMoveDue = nextMove(fares.state.delivered);
         if (newMoveWanted()) newMoveIn = SHOW_DELAY;
@@ -9447,14 +9644,17 @@ function tick() {
       // A robo-taxi got to this rider first (game/robotaxi.js). No strike — the fare is the cost —
       // but the streak goes with them like any rider walking off, and a taxi on its way to collect
       // them has nobody to collect.
-      popLabel('Rider stolen!', 'is-stolen');
+      // No callout any more (Tyler, 2026-11-27: "the 'rider stolen' message is confusing"): the
+      // rider running to the robo-taxi, its door lifting and the cyan pie over it say it.
+      // `?riders=classic` keeps it.
+      if (ridersClassic) popLabel('Rider stolen!', 'is-stolen');
       haptic('perfect-lost');
       if (combo.walkout(fare)) comboTag.lost = true;
       if (fare.directed) {
         traffic.taxi.route = [];
         traffic.taxi.pendingTarget = null;
       }
-    } else if (type === 'vip-missed' || type === 'robber-missed' || type === 'missed') {
+    } else if (type === 'vip-missed' || type === 'robber-missed' || type === 'missed' || type === 'walked') {
       // The rider swearing as they storm off (geometry/cursebubble.js) — out of the cab if they
       // were aboard, off their kerb if not.
       const riding = fare.stage === 'riding';
@@ -9620,6 +9820,7 @@ function tick() {
   // Through the finale too while the racer is the one still coming home.
   // Not in the finale: what it is driving then is the staged drive-in, not a line to race.
   const rivalCar = race?.state.phase === 'racing' ? race.state.car : null;
+  updateRoboLines(dt);
   if (rivalCar && !fares.state.gameOver) rivalLine.update(rivalCar, rivalCar.route, dt);
   else rivalLine?.hide();
 
@@ -9677,7 +9878,29 @@ function tick() {
   // game/farepointers.js. The waiting riders get one too now that the chips are gone, which is
   // what keeps an off-screen fare findable at all.
   const aboard = fares.carrying();
-  farePointers.update(aboard, fares.state.gameOver ? [] : fares.waitingAll(), fares.colorOf);
+  // A rider a robo-taxi is after points in its cyan off-screen too, so a robot heading for one of
+  // your riders shows from the edge of the frame (Tyler, 2026-11-27).
+  // `farePointers` reads a THREE.Color (`getHexString`), so the cyan is one too — a palette hex
+  // string here took the whole frame loop down on the first lock (Tyler's phone, 2026-11-27).
+  const pointerColour = (f) => (f.stage === 'waiting' && riderRace() && robotaxis?.claimOf(f)
+    ? ROBO_POINTER_COLOUR : fares.colorOf(f));
+  farePointers.update(aboard, fares.state.gameOver ? [] : fares.waitingAll(), pointerColour);
+  // The race's lock-on: a rider a robo-taxi is after wears its cyan on their disc. The first lock
+  // of a run is shown rather than just painted (`startLockBeat`): the disc stays its own colour
+  // until the camera, following the robo-taxi, brings the rider into frame.
+  for (const f of fares.state.fares) {
+    // Every fare, not only the waiting ones: a rider snatched from a robo-taxi gets into the cab
+    // with their marker still painted cyan, and it has to go back to the clock's colour there
+    // (Tyler, 2026-11-27: "the pie stayed teal when it got into my cab").
+    if (f.stage !== 'waiting') { f.slot.marker.setClaimed?.(false); continue; }
+    const robo = riderRace() ? robotaxis?.claimOf(f) : null;
+    if (robo && !lockSeen.has(f)) {
+      lockSeen.add(f);
+      if (!lockTaught) startLockBeat(f, robo);
+    }
+    const held = lockBeat?.fare === f && !lockBeat.landed;
+    f.slot.marker.setClaimed?.(Boolean(robo) && !held);
+  }
   // After the police update above, so the wash is aimed at where the cruiser is this frame rather
   // than trailing it by one.
   // With more than one cruiser out, the wash warns about the nearest one with its bar up.
@@ -10820,6 +11043,9 @@ window.__taxi = {
   plow,
   /** The robo-taxis (game/robotaxi.js): `state`, `spawnAll()`, `cars()`. Null under `?robotaxi=classic`. */
   robotaxis,
+  rideShare,
+  roboLines,
+  lockBeat: () => lockBeat,
   pause,
   routeTo,
   findRoute,

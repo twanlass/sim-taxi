@@ -647,8 +647,16 @@ export function createCityCamera(aspect, { zoom = 46, target = [0, 0], fit = () 
 
       // The beat. Nothing moves — the camera just sits on the rider — so this is the one stage
       // that owns the frame without repainting anything.
+      // A tracked stop (a tour's robo-taxi) keeps following what it landed on through the beat;
+      // a peek's rider is a fixed point, so for it this stage paints nothing, as it always did.
       if (glide.hold > 0) {
         glide.hold -= dt;
+        if (glide.track) {
+          const to = glide.track();
+          state.target.x = THREE.MathUtils.clamp(to.x, -HALF_SPAN_X, HALF_SPAN_X);
+          state.target.z = THREE.MathUtils.clamp(to.z, -HALF_SPAN_Z, HALF_SPAN_Z);
+          apply(aspectRatio);
+        }
         return true;
       }
 

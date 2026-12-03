@@ -6,11 +6,13 @@ import { cloneProp, unlitMaterial } from '../util/geo.js';
 import { warmWreckOf } from './vanish.js';
 import { stripGhostOutlines } from '../geometry/ghostoutline.js';
 import { PALETTE } from '../palette.js';
-import { CAR_LEN, CAR_W, ROBO_SPEED, STOP_SETBACK, stopDistance } from '../sim/traffic.js';
+import { CAR_LEN, CAR_W, ROBO_SPEED, STOP_DWELL, STOP_SETBACK, stopDistance } from '../sim/traffic.js';
 import { createRoboTaxiMesh, ROBO_SCALE, ROBO_BAND_TIME, BALL_R } from '../geometry/robotaxi.js';
 import { findRoute, planOrigin, serviceLaneCost } from './route.js';
 import { BOARD_SECONDS, cornerFor, kerbFor } from './fares.js';
 import { markOccluder } from './ssao.js';
+import { createDiamond, DIAMOND_HALF_H } from '../geometry/diamond.js';
+import { MARKER_BASE } from './faremarker.js';
 
 // The robo-taxis: the city council's driverless cabs, arriving in town to take your riders.
 //
@@ -39,11 +41,51 @@ import { markOccluder } from './ssao.js';
 /** How many are about at once. */
 export const ROBO_COUNT = 2;
 
+/**
+ * Arcade's rider race (fares.js RACE_WAITING): quicker, so a rider one of them has claimed is a race
+ * the taxi can lose, and **ramped** rather than all at once (Tyler, 2026-11-26: "starting with a few
+ * is chaotic"): `ramp[n]` is the drop-offs it takes before the (n + 1)th comes on — one after the
+ * first, a second after the fourth, a third after the eighth. Untuned; Tyler expects to tune it. The classic robot — ROBO_SPEED with a
+ * two-second halt at every all-way stop — was so slow that "a rider marked cyan is a race the taxi
+ * nearly always wins if it goes", which made the claim something to ignore. `pace` scales its
+ * cruise and corner speed (sim/traffic.js `car.roboPace`); `dwell` is an ordinary car's halt.
+ * Every number is still a fixed rule of the car, set when it arrives: it never reacts to the taxi.
+ */
+export const RACE = Object.freeze({ count: 3, ramp: Object.freeze([1, 4, 8]), pace: 0.78 / 0.55, dwell: STOP_DWELL });
+
+/**
+ * Rammed (Tyler, 2026-11-29: "ramming one takes it offline for 10 seconds"): it stands where the
+ * hit left it with its lamps blinking orange and a spark popping off it now and then, and lets go of
+ * the rider it was after, so their clock runs again. A rider already aboard stays aboard and the
+ * ride carries on when it comes back up.
+ */
+export const DOWN_SECONDS = 10;
+// The blink: on for half of each period. And the sparks: one burst every SPARK_EVERY seconds or so,
+// jittered so three of them down at once do not pop in step.
+const DOWN_BLINK = 0.5;
+const SPARK_EVERY = 0.45;
+// The lurch (Tyler, 2026-11-29: "a little bit of a lurch to a side ... so it really looks like it's
+// out of commission"): the pod rolls onto one side about its own long axis, on a spring so it
+// overshoots and settles, twitches at every spark, and springs back upright when it comes back up.
+const LURCH_ROLL = 0.16;
+const LURCH_TWITCH = 0.06;
+const LURCH_STIFF = 260;
+const LURCH_DAMP = 9;
+const LONG_AXIS = new THREE.Vector3(1, 0, 0);
+const lurchQuat = new THREE.Quaternion();
+
 /** The robo-taxi stays stopped at the drop-off while the rider gets out and clears the car. */
 const DROP_HOLD = 1.6;
 
 /** Seconds between arrivals on the map, so two do not appear together. */
 const ENTER_GAP = 8;
+
+/** Seconds the first one of a race waits for a rider to come on beside (`spawnNear`), one a try. */
+const NEAR_TRIES = 6;
+/** Its spot: at least this much of the lane into the rider's junction ahead of it (`spawnBeside`). */
+const NEAR_LEFT = 8.5;
+/** And no nearer the taxi than this, so it never lands on the cab. */
+const NEAR_CLEARANCE = 12;
 
 /** After a wreck, how long before a replacement turns up. */
 const RESPAWN_WAIT = 25;
@@ -59,18 +101,54 @@ const CLAIM_Y = KERB_H + 0.07;
 
 const FADE_TIME = 0.8;
 
+// The gull-wing door (geometry/robotaxi.js `setDoor`), timed off the phase clock: up as the rider
+// closes in, down once they are aboard; up as the car stops at the drop-off, down once they are
+// out. ~72 degrees open. Pure flourish, so render-only: nothing waits on it.
+const DOOR_OPEN = 1.25;
+const DOOR_BOARD_FROM = 0.3 * BOARD_SECONDS;   // opening, as the rider sets off
+const DOOR_BOARD_TO = 0.6 * BOARD_SECONDS;
+const DOOR_SHUT = 0.25;                        // seconds to close
+const DOOR_DROP_OPEN = 0.25;                   // at the drop-off: open over this...
+const DOOR_DROP_SHUT_AT = 1.1;                 // ...and start closing here (DROP_HOLD 1.6)
+
+// The pie over a robo-taxi with a rider aboard (Tyler, 2026-11-27: "show when a robo is occupied.
+// maybe show the pie above them"): the taxi's own aboard marker, in the robot's cyan, at the height
+// a rider's pie hangs. **Always full.** It drained by distance to the drop-off for a build, and a
+// draining pie is this game's word for a clock running out, so it read as a robo ride that could
+// time out (Tyler, 2026-11-27: "slow down the urgency ... so that a robo dropoff never fails"). It
+// never could: a robo ride has no clock. Full and still says "occupied" and nothing else.
+const PIE_Y = MARKER_BASE + DIAMOND_HALF_H;
+
+
 /**
  * @param traffic  the sim — `enterGuest`, `retireGuest`, `wearSkin`, `taxi`
  * @param fares    the fare board — `stealable`, `steal`, `state`
  * @param blocked  () => true while nothing should come on (shot mode, the opening vignette)
  * @param soon     `?robotaxi=soon`: on the map from the start rather than after the first delivery
  */
-export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => false, soon = false, count = ROBO_COUNT }) {
+export function createRoboTaxis({
+  rng, scene, traffic, fares, blocked = () => false, soon = false, count = ROBO_COUNT, race = () => false,
+  occupiedPie = true, fleetSize = null, spawnGap = null, onDelivered = () => {}, onSpark = () => {},
+  spawnNear = () => false,
+}) {
+  // Built for the bigger of the two fleets; the race decides how many of them come on.
+  const built = Math.max(count, RACE.count);
+  // In the race the fleet follows the ride share when main.js hands one over (`fleetSize`,
+  // game/rideshare.js), else the drop-off ramp. `?robotaxi=soon` is for looking at them, so it skips
+  // both.
+  const fleet = () => (!race() ? count
+    : soon ? RACE.count
+      : fleetSize ? Math.min(built, fleetSize())
+        : RACE.ramp.filter((at) => fares.state.delivered >= at).length);
+  // How long until the next one comes on, or one written off comes back.
+  const respawnWait = () => (race() && spawnGap ? spawnGap() : RESPAWN_WAIT);
+  // Down to fewer than are out: the surplus finishes the ride it has and then leaves.
+  const surplus = (robo) => race() && Boolean(fleetSize) && !soon && robo.k >= fleet();
   const taxi = traffic.taxi;
   const ringGeo = new THREE.RingGeometry(CLAIM_R - CLAIM_W, CLAIM_R, 48);
   ringGeo.rotateX(-Math.PI / 2);
 
-  const robos = Array.from({ length: count }, (_, k) => {
+  const robos = Array.from({ length: built }, (_, k) => {
     const rig = createRoboTaxiMesh(CAR_LEN, CAR_W);
     scene.add(rig.group);
     markOccluder(rig.group);
@@ -82,9 +160,14 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
     ring.visible = false;
     ring.renderOrder = 2;
     scene.add(ring);
+    const pie = createDiamond(PALETTE.roboGlow);
+    pie.mesh.visible = false;
+    scene.add(pie.mesh);
     return {
+      pie, door: { side: 0, angle: 0 },
+      lurch: 0, lurchV: 0, lurchSide: 1, twitch: 0, bandDown: false,
       k, rig, ring, car: null, phase: 'off', t: 0, target: null, arrived: false, fade: 0, fading: 0,
-      wait: soon ? 1 + k * 3 : k * ENTER_GAP,
+      wait: soon ? 1 + k * 3 : k * ENTER_GAP, prefer: null, nearTries: 0,
     };
   });
   const state = { robos, stolen: 0, delivered: 0, clock: 0 };
@@ -94,6 +177,7 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
   const skinFor = (robo) => (pos, quat, car) => {
     robo.rig.group.position.copy(pos);
     robo.rig.group.quaternion.copy(quat);
+    if (robo.lurch) robo.rig.group.quaternion.multiply(lurchQuat.setFromAxisAngle(LONG_AXIS, robo.lurch));
     // The balls roll by the ground covered since the last frame (BALL_R per radian), forward
     // being +x, which is a turn about -z (the ball is drawn ROBO_SCALE up, so its radius is too). Measured off the pose rather than v·dt so a shove rolls
     // them too, but capped so a re-placement does not spin them into a blur.
@@ -129,15 +213,71 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
   };
 
   function spawn(robo) {
+    // The one main.js is about to show the player (`spawnNear`, the first lock-on's follow-cam):
+    // within a block of a rider and set on them, so the camera can follow it to a pickup in a few
+    // seconds rather than across town (Tyler, 2026-11-30: "spawn it a block away at most").
+    // `rings: 1` holds `enterGuest` to its first ring, PITCH from the kerb.
+    // No rider placed for it yet (an empty board, or no free lane into their corner): `update` asks
+    // again a second later, and after NEAR_TRIES it comes on anywhere, as any other would.
+    if (spawnNear() && robo.nearTries < NEAR_TRIES) {
+      const car = spawnBeside(robo);
+      robo.nearTries = car ? 0 : robo.nearTries + 1;
+      if (!car) return false;
+      place(robo, car);
+      // From a standstill, so it pulls out under the camera rather than arriving before it: at
+      // speed, half a block is under a second and it was boarding as the camera got there. main.js
+      // holds it there (`roadblock`) until the camera has caught up (`startLockBeat`).
+      car.v = 0;
+      car.prevV = 0;
+      return true;
+    }
+    robo.nearTries = 0;
+    return place(robo, spawnAnywhere());
+  }
+
+  function spawnBeside(robo) {
+    const order = fares.stealable().map((fare) => ({ fare, key: rng.next() })).sort((a, b) => a.key - b.key);
+    for (const { fare } of order) {
+      if (robos.some((r) => r.target === fare)) continue;
+      const kerb = kerbFor(fare);
+      // On a lane straight into the rider's junction, so the drive is one approach and one stop,
+      // and on its far half (NEAR_LEFT of lane still ahead of it): half a block from the rider
+      // (Tyler, 2026-12-02: "literally, half a block away from the rider"). Lanes run 12.2-15.2.
+      // Anywhere within the block, the first follow-cam run spawned it two legs out and it spent
+      // nine seconds at all-way stops and turns without reaching the corner.
+      //
+      // NEAR_CLEARANCE, not SPAWN_CLEARANCE, from the taxi: the camera is on its way to it, so
+      // appearing on screen is fine, and the full 50 units ruled out every rider near the taxi —
+      // which on Tyler's phone sent it to the anywhere fallback, a lap away and never arriving.
+      const { i, j } = fare.pickup;
+      const into = (lane, s) => {
+        const node = cityNetwork().nodeById.get(lane.to);
+        return node?.gi === i && node?.gj === j && lane.length - s >= NEAR_LEFT;
+      };
+      const car = traffic.enterGuest({ x: kerb.x, z: kerb.z },
+        { isTruck: false, rings: 1, accept: into, tries: 80, clearance: NEAR_CLEARANCE });
+      if (car) { robo.prefer = fare; return car; }
+    }
+    return null;
+  }
+
+  function spawnAnywhere() {
     // In somewhere near a rider it could take, or anywhere in town if there is none — off screen
     // either way (`enterGuest` keeps SPAWN_CLEARANCE from the taxi).
     const riders = fares.stealable();
     const near = riders.length ? kerbFor(rng.pick(riders)) : randomJunction();
-    const car = traffic.enterGuest({ x: near.x, z: near.z }, { isTruck: false });
+    return traffic.enterGuest({ x: near.x, z: near.z }, { isTruck: false });
+  }
+
+  function place(robo, car) {
     if (!car) return false;
     car.robo = true;
-    car.v = ROBO_SPEED;
-    car.prevV = ROBO_SPEED;
+    if (race()) {
+      car.roboPace = RACE.pace;
+      car.roboDwell = RACE.dwell;
+    }
+    car.v = ROBO_SPEED * (car.roboPace ?? 1);
+    car.prevV = car.v;
     car.route = [];
     traffic.wearSkin(car, skinFor(robo), robo.rig.group);
     car.guestWreck = wreckFor(robo);
@@ -186,6 +326,10 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
   function choose(robo) {
     const car = robo.car;
     const taken = new Set(robos.filter((r) => r !== robo && r.target).map((r) => r.target));
+    // The rider it was spawned beside (`spawnBeside`), while there is still one to have.
+    const prefer = robo.prefer;
+    robo.prefer = null;
+    if (prefer && !taken.has(prefer) && fares.stealable().includes(prefer)) return prefer;
     let best = null;
     let bestLegs = Infinity;
     let bestD = Infinity;
@@ -227,7 +371,12 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
       car.roadblock = 0;
       robo.arrived = false;
     }
-    if (!robo.target) robo.target = choose(robo);
+    if (!robo.target) {
+      robo.target = choose(robo);
+      // A fresh claim, for the race's claim line (main.js): the band's rollout sweep keys on this,
+      // so each new claim draws itself out from the car to the rider.
+      if (robo.target) robo.claimedAt = state.clock;
+    }
     const fare = robo.target;
     if (!fare) { wander(robo); return; }
     const { i, j } = fare.pickup;
@@ -236,6 +385,7 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
       // Standing at the corner: the rider is theirs.
       const ride = fares.steal(fare, car);
       if (ride) {
+        robo.door.side = sideToward(robo, kerbFor(fare));
         robo.target = null;
         robo.arrived = false;
         robo.ride = ride;
@@ -277,10 +427,98 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
     robo.goal = cornerFor(i, j);
     if (!stoppedAt(robo, i, j)) return;
     fares.robotDropoff(robo.ride, robo.car);
+    robo.door.side = sideToward(robo, robo.goal);
     robo.ride = null;
     robo.phase = 'drop';
     robo.t = 0;
     state.delivered += 1;
+    onDelivered(robo);
+  }
+
+  /** Which flank of the pod faces world point `p`: +1 its +z flank, -1 the other. */
+  const local = new THREE.Vector3();
+  function sideToward(robo, p) {
+    robo.rig.group.updateMatrixWorld(true);
+    return robo.rig.group.worldToLocal(local.set(p.x, 0, p.z)).z < 0 ? -1 : 1;
+  }
+
+  /** The door's angle for this frame, off the phase clock. */
+  function doorAngle(robo) {
+    const t = robo.t;
+    const ease = (u) => 1 - (1 - u) * (1 - u);
+    if (robo.phase === 'board') {
+      if (t < DOOR_BOARD_FROM) return 0;
+      if (t < BOARD_SECONDS) return DOOR_OPEN * ease(Math.min(1, (t - DOOR_BOARD_FROM) / (DOOR_BOARD_TO - DOOR_BOARD_FROM)));
+      return DOOR_OPEN * Math.max(0, 1 - (t - BOARD_SECONDS) / DOOR_SHUT) ** 2;
+    }
+    if (robo.phase === 'drop') {
+      if (t < DOOR_DROP_SHUT_AT) return DOOR_OPEN * ease(Math.min(1, t / DOOR_DROP_OPEN));
+      return DOOR_OPEN * Math.max(0, 1 - (t - DOOR_DROP_SHUT_AT) / DOOR_SHUT) ** 2;
+    }
+    return 0;
+  }
+
+  /** The cyan pie over a car with a rider aboard, from boarding to the drop-off. Always full. */
+  function poseOccupied(robo) {
+    const aboard = occupiedPie && robo.car && !fares.state.gameOver
+      && (robo.phase === 'board' || robo.phase === 'ride' || (robo.phase === 'down' && robo.ride));
+    robo.pie.mesh.visible = Boolean(aboard);
+    if (!aboard) return;
+    robo.pie.setFill(1);
+    robo.pie.mesh.position.set(robo.car.x, PIE_Y, robo.car.z);
+  }
+
+  /** Rammed: stand still for DOWN_SECONDS, letting go of any claim. See DOWN_SECONDS. */
+  function disable(car, seconds = DOWN_SECONDS) {
+    const robo = robos.find((r) => r.car === car);
+    if (!robo || car.crashed || robo.phase === 'off' || robo.phase === 'leaving') return false;
+    // Hit again while down: the clock starts over, the way a second ram should read.
+    if (robo.phase !== 'down') robo.resume = robo.ride ? 'ride' : 'hunt';
+    robo.phase = 'down';
+    robo.t = 0;
+    robo.down = seconds;
+    robo.target = null;
+    robo.arrived = false;
+    robo.sparkIn = SPARK_EVERY;
+    robo.lurchSide = rng.chance(0.5) ? 1 : -1;
+    robo.lurchV += robo.lurchSide * 2.5;
+    onSpark(car, robo, true);
+    car.route = [];
+    car.routeConsumed = false;
+    car.roadblock = Infinity;
+    return true;
+  }
+
+  function downTick(robo, dt) {
+    robo.down -= dt;
+    robo.sparkIn -= dt;
+    if (robo.sparkIn <= 0) {
+      robo.sparkIn = SPARK_EVERY * (0.5 + rng.next());
+      robo.twitch = LURCH_TWITCH * (0.5 + rng.next());
+      onSpark(robo.car, robo, false);
+    }
+    if (robo.down > 0) return;
+    robo.down = 0;
+    robo.car.roadblock = 0;
+    setPhase(robo, robo.resume ?? 'hunt');
+  }
+
+  /** One too many for the ride share: fade out where it is, then off the road. */
+  function leave(robo) {
+    robo.target = null;
+    robo.car.route = [];
+    robo.car.routeConsumed = false;
+    robo.phase = 'leaving';
+    robo.fading = -1;
+  }
+
+  function retire(robo) {
+    traffic.retireGuest(robo.car);
+    robo.car = null;
+    robo.phase = 'off';
+    robo.fading = 0;
+    robo.rig.shell.visible = false;
+    robo.wait = respawnWait();
   }
 
   function update(dt) {
@@ -295,17 +533,23 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
         robo.car = null;
         robo.target = null;
         robo.phase = 'off';
-        robo.wait = RESPAWN_WAIT;
+        robo.wait = respawnWait();
+        robo.down = 0;
       }
       if (robo.phase === 'off') {
-        const ready = soon || fares.state.delivered >= 1;
+        const ready = (soon || fares.state.delivered >= 1) && robo.k < fleet();
         if (ready && !blocked() && !fares.state.gameOver) {
           robo.wait -= dt;
           if (robo.wait <= 0 && !spawn(robo)) robo.wait = 1;
         }
       } else if (robo.car) {
         robo.t += robo.phase === 'hunt' ? 0 : dt;
-        if (robo.phase === 'hunt') hunt(robo, dt);
+        if (robo.phase === 'down') downTick(robo, dt);
+        else if (robo.phase === 'leaving') {
+          wander(robo);
+          if (robo.fade === 0) retire(robo);
+        } else if (robo.phase === 'hunt' && surplus(robo)) leave(robo);
+        else if (robo.phase === 'hunt') hunt(robo, dt);
         else if (robo.phase === 'board') {
           if (robo.t >= BOARD_HOLD) {
             robo.car.roadblock = 0;
@@ -329,14 +573,47 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
       if (robo.car) robo.car.skinLamps = robo.fade;
       if (!robo.car && robo.phase === 'off') robo.rig.shell.visible = false;
 
-      // The lamps: a slow breathe while it hunts, steady once it has someone aboard.
+      const angle = robo.car ? doorAngle(robo) : 0;
+      if (angle !== robo.door.angle) {
+        robo.door.angle = angle;
+        robo.rig.setDoor(robo.door.side, angle);
+      }
+      poseOccupied(robo);
+
+      // The lurch's spring: toward its side (plus the latest twitch) while down, upright otherwise.
+      robo.twitch *= Math.exp(-8 * dt);
+      const lean = robo.phase === 'down' ? robo.lurchSide * (LURCH_ROLL + robo.twitch) : 0;
+      robo.lurchV += (lean - robo.lurch) * LURCH_STIFF * dt;
+      robo.lurchV *= Math.exp(-LURCH_DAMP * dt);
+      robo.lurch += robo.lurchV * dt;
+      if (!robo.car || (lean === 0 && Math.abs(robo.lurch) < 1e-4 && Math.abs(robo.lurchV) < 1e-3)) {
+        robo.lurch = 0;
+        robo.lurchV = 0;
+      }
+
+      // The lamps: a slow breathe while it hunts, steady once it has someone aboard, and blinking
+      // orange while it is down.
       const hunting = robo.phase === 'hunt';
       const breathe = 0.55 + 0.45 * Math.sin(state.clock * 3 + robo.k * 1.7);
-      robo.rig.glow.material.color.set(PALETTE.roboGlow).multiplyScalar(hunting ? breathe : 0.85);
+      if (robo.phase === 'down') {
+        const on = (robo.t % (2 * DOWN_BLINK)) < DOWN_BLINK;
+        robo.rig.glow.material.color.set(PALETTE.roboDown).multiplyScalar(on ? 1 : 0.12);
+        // The belly band too, the whole strip round the car (Tyler, 2026-11-29).
+        robo.rig.band.material.color.set(PALETTE.roboDown).multiplyScalar(on ? 1 : 0.25);
+        robo.bandDown = true;
+      } else {
+        if (robo.bandDown) {
+          robo.rig.band.material.color.set(PALETTE.roboGlow);
+          robo.bandDown = false;
+        }
+        robo.rig.glow.material.color.set(PALETTE.roboGlow).multiplyScalar(hunting ? breathe : 0.85);
+      }
 
       // The ring under the claimed rider, breathing on the same beat.
       const fare = robo.phase === 'hunt' ? robo.target : null;
-      robo.ring.visible = Boolean(fare) && !fares.state.gameOver;
+      // In the race the claim is the rider's own disc turning cyan (main.js, `setClaimed` on the
+      // marker), not a second ring round it.
+      robo.ring.visible = Boolean(fare) && !fares.state.gameOver && !race();
       if (fare) {
         const kerb = kerbFor(fare);
         robo.ring.position.set(kerb.x, CLAIM_Y, kerb.z);
@@ -356,5 +633,10 @@ export function createRoboTaxis({ rng, scene, traffic, fares, blocked = () => fa
     spawnAll: () => robos.filter((r) => r.car || spawn(r)).length,
     /** The traffic cars, for the probe. */
     cars: () => robos.map((r) => r.car).filter(Boolean),
+    disable,
+    /** Whether this traffic car is a robo-taxi standing down after a ram. */
+    isDown: (car) => robos.some((r) => r.car === car && r.phase === 'down'),
+    /** The robo-taxi hunting `fare`, or null — the race's price tag wears its colour. */
+    claimOf: (fare) => robos.find((r) => r.phase === 'hunt' && r.target === fare && r.car) ?? null,
   };
 }
