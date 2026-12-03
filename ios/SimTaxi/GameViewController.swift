@@ -32,6 +32,10 @@ final class GameViewController: UIViewController {
     /// standalone object and not an extension on this class.
     private let haptics = HapticsBridge()
 
+    /// The Drive panel's Copy (`src/game/drivetune.js`): the page is served off `simtaxi://`, which
+    /// WebKit does not count as a secure context, so `navigator.clipboard` is not there to call.
+    private let clipboard = ClipboardBridge()
+
     #if DEBUG
     /// `?perf` captures, written into the app's container for `tools/ios-perf.mjs pull`.
     private let perf = PerfBridge()
@@ -113,6 +117,7 @@ final class GameViewController: UIViewController {
         #endif
         config.userContentController.add(gameCenter, name: GameCenterBridge.name)
         config.userContentController.add(orientationBridge, name: OrientationBridge.name)
+        config.userContentController.add(clipboard, name: ClipboardBridge.name)
 
         webView = WKWebView(frame: .zero, configuration: config)
         gameCenter.host = self
@@ -241,5 +246,17 @@ final class OrientationBridge: NSObject, WKScriptMessageHandler {
             UIDevice.current.setValue(want.rawValue, forKey: "orientation")
             UIViewController.attemptRotationToDeviceOrientation()
         }
+    }
+}
+
+/// Answers `window.webkit.messageHandlers.clipboard.postMessage("<text>")` from the Drive panel's
+/// Copy (`src/game/drivetune.js`) by putting the text on the pasteboard. In this file for the same
+/// reason as `OrientationBridge`: the Xcode project needs no new entry.
+final class ClipboardBridge: NSObject, WKScriptMessageHandler {
+    static let name = "clipboard"
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let text = message.body as? String else { return }
+        UIPasteboard.general.string = text
     }
 }

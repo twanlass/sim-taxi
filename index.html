@@ -2858,6 +2858,35 @@
       }
       #drive-tune .dt-bar button:hover { background: var(--dbg-fill-hi); }
       #drive-tune .dt-note { margin: 6px 0 0; color: var(--dbg-mute); font-size: 10.5px; }
+      #drive-tune [hidden] { display: none !important; }
+      #drive-tune .dt-which { margin: 8px 0 4px; }
+      #drive-tune .dt-which button { padding: 7px 6px; font-weight: 600; }
+      /* The quick set, for a thumb on a phone held sideways mid-run (Tyler, 2026-12-03: "simple and
+         usable on iPhone"): three sliders and a dead zone, each a label over a full-width track with
+         a thumb big enough to grab, in a narrow column down the right that leaves the car in the
+         middle of the frame. */
+      #drive-tune.is-quick {
+        width: min(280px, 44vw); padding: 8px 10px;
+        max-height: calc(100vh - var(--hud-top) - var(--hud-row) - 18px);
+      }
+      #drive-tune .dt-quick .dbg-row {
+        display: grid; grid-template-columns: 64px 1fr 46px; grid-template-areas: "name track value";
+        align-items: center; gap: 0 6px; padding: 1px 0;
+      }
+      #drive-tune .dt-quick .dbg-row > span { grid-area: name; font-weight: 600; }
+      #drive-tune .dt-quick .dbg-row > em { grid-area: value; font-style: normal; color: var(--dbg-mute); text-align: right; white-space: nowrap; }
+      #drive-tune .dt-quick .dbg-row > input { grid-area: track; width: 100%; height: 30px; margin: 0; }
+      #drive-tune .dt-quick input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; }
+      #drive-tune .dt-quick input[type="range"]::-webkit-slider-runnable-track {
+        height: 6px; border-radius: 3px; background: var(--dbg-fill-hi);
+      }
+      #drive-tune .dt-quick input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none; width: 26px; height: 26px; margin-top: -10px; border-radius: 50%;
+        background: var(--dbg-accent); border: 0;
+      }
+      #drive-tune .dt-quick input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--dbg-fill-hi); }
+      #drive-tune .dt-quick input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: var(--dbg-accent); border: 0; }
+      #drive-tune.is-quick .dt-bar button { flex: 1; padding: 7px 6px; }
       body.shot-mode #drive-tune-toggle, body.shot-mode #drive-tune { display: none; }
 
       /* Search, pinned to the top of the scroll so it is there from any depth. */

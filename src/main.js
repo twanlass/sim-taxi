@@ -231,7 +231,7 @@ import { createFreeDrive, FREE_TUNING, buildingBoxes } from './game/freedrive.js
 import { QUARTER_VIEW } from './game/camera.js';
 import { createDriveDebug } from './game/drivedebug.js';
 import { createDriveTune } from './game/drivetune.js';
-import { createGamepad } from './game/gamepad.js';
+import { createGamepad, STICK_DEAD as PAD_DEAD } from './game/gamepad.js';
 import { askOrientation } from './util/orientation.js';
 import { createSteerLine } from './game/steerline.js';
 import { createSteerTip } from './game/steertip.js';
@@ -2204,8 +2204,16 @@ const LANDSCAPE_MAX_H = 600;
 // the camera follows the taxi as it does on a phone. A finger on the glass hands back to touch.
 // `?padview=classic` keeps the desktop framing with a pad in hand.
 const padViewOn = new URLSearchParams(window.location.search).get('padview') !== 'classic';
+// The two sticks' dead zones, live: the Drive panel (game/drivetune.js) tunes each on its own, the
+// thumb on glass and the pad's spring being different things to tune (Tyler, 2026-12-03: "joystick
+// feels diff on mobile vs my ps4 controller"). `touch` in CSS px of knob travel, `pad` 0..1 of the
+// stick's throw.
+const STICK_DEAD_DEFAULT = Object.freeze({ touch: STICK_DEAD_ZONE, pad: PAD_DEAD });
+const stickDead = { ...STICK_DEAD_DEFAULT };
+// Tells the Drive panel which stick is steering, once the panel exists (`useInput` there).
+let useStickInput = () => {};
 const gamepad = shot ? null : createGamepad({
-  travel: STICK_TRAVEL, minLen: STICK_DEAD_ZONE,
+  travel: STICK_TRAVEL, minLen: STICK_DEAD_ZONE, dead: () => stickDead.pad,
 });
 const isCouch = () => padViewOn && Boolean(gamepad?.active()) && viewport.width() > viewport.height();
 const isLandscapePhone = () => landscapeOn && !shot
@@ -2479,11 +2487,14 @@ const freeDrive = steerFree && stick ? createFreeDrive({
   gasHeld: () => (gasHeld || boost.state.held) && !traffic.taxi.staged,
   taxi: traffic.taxi,
   // The pad's left stick first, in the touch stick's own units (game/gamepad.js).
+  // Which one last steered picks the Drive panel's steering profile (`useInput`).
   stick: () => {
     const p = gamepad?.vector();
-    if (p) return p;
+    if (p) { useStickInput('pad'); return p; }
     const v = stick.vector();
-    return v && v.len >= STICK_DEAD_ZONE ? v : null;
+    if (!v || v.len < stickDead.touch) return null;
+    useStickInput('touch');
+    return v;
   },
   toScreen: steerToScreen,
   live: steerLive,
@@ -2542,11 +2553,14 @@ if (freeDrive && new URLSearchParams(window.location.search).get('pedals') === '
 }
 
 // The steering debug overlay, a tool for tuning free driving.
-// Both tools only under `?dev` or `?debug` (or `?driveviz`, which asks for the overlay outright): a
-// player gets neither the 🎛 button nor the overlay, and drives on the shipped values — what the
-// panel saved on this device is only put back when the panel is there to show it.
+// Both tools under `?dev` or `?debug` (or `?driveviz`, which asks for the overlay outright), and
+// whenever Joystick mode is switched on in the debug settings — which is the only way to them in the
+// iOS app, where there is no URL to add a flag to (Tyler, 2026-12-03: tune the turning "while playing
+// on mobile"). A player who never turns Joystick mode on gets neither the 🎛 button nor the overlay,
+// and drives on the shipped values — what the panel saved on this device is only put back when the
+// panel is there to show it.
 const driveTools = !shot && (devMode || new URLSearchParams(window.location.search).has('debug')
-  || new URLSearchParams(window.location.search).has('driveviz'));
+  || new URLSearchParams(window.location.search).has('driveviz') || settings.get().joystick);
 const driveDebug = freeDrive && driveTools ? createDriveDebug({
   scene, taxi: traffic.taxi, freeDrive,
   on: new URLSearchParams(window.location.search).has('driveviz'),
@@ -2559,9 +2573,12 @@ const driveTune = freeDrive && driveTools ? createDriveTune({
   car: freeDrive.tune, carDefault: FREE_TUNING,
   gameLoco: () => boostCruise(),
   quarter: quarterView, quarterDefault: QUARTER_VIEW,
+  dead: stickDead, deadDefault: STICK_DEAD_DEFAULT,
+  input: gamepad?.active() ? 'pad' : 'touch',
   debugViz: { on: () => driveDebug?.on() ?? false, set: (on) => driveDebug?.set(on) },
 }) : null;
 driveDebug?.onToggle(() => driveTune?.refresh());
+if (driveTune) useStickInput = driveTune.useInput;
 const dust = tagFx(scene, () => createDust(scene, camera, makeRng(seed + 77)));
 const spray = tagFx(scene, () => createSpray(scene, makeRng(seed + 78)));
 
