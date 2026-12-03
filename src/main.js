@@ -4695,6 +4695,9 @@ function startLockBeat(fare, robo) {
 
 function endLockBeat() {
   if (!lockBeat) return;
+  // Never leave it parked: a drag can end the beat before the camera got there.
+  const { robo } = lockBeat;
+  if (robo.car && robo.phase === 'hunt' && !robo.arrived) robo.car.roadblock = 0;
   lockBeat = null;
   holdFareClocks();
   if (!fares.state.gameOver && !endSpot) panToTaxi();
@@ -4719,6 +4722,10 @@ function updateLockBeat(dt) {
   if (over) { endLockBeat(); return; }
   const target = controller.state.target;
   beat.caughtUp ||= !controller.isGliding() && Math.hypot(target.x - car.x, target.z - car.z) < LOCK_CAUGHT_UP;
+  // Parked where it came on (from a standstill, robotaxi.js `spawn`) until the camera is on it, so
+  // the drive to the rider happens on screen. Let go only while it has yet to reach the corner,
+  // which sets its own roadblock for the stop.
+  if (after && !robo.arrived) car.roadblock = beat.caughtUp ? 0 : Infinity;
   if (!beat.landed && (boarding || (beat.caughtUp && kerbInFrame(fare)))) {
     beat.landed = true;
     haptic('snap');

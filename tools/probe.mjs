@@ -23739,7 +23739,7 @@ let chopperOrder; // likewise
     atThree === 3 && atOne === 1, `${atThree} on at fleet 3, ${atOne} left at fleet 1`);
   for (const c of sRobos.cars()) sTraffic.retireGuest?.(c);
 
-  // The first robo-taxi of a race (`spawnNear`, main.js's first lock-on follow-cam): on the far end
+  // The first robo-taxi of a race (`spawnNear`, main.js's first lock-on follow-cam): on the far half
   // of a lane straight into a rider's junction, set on that rider, and boarding them within a few
   // seconds — the camera is following it the whole way, so a slow one is a long cutscene.
   const near = [];
@@ -23765,6 +23765,7 @@ let chopperOrder; // likewise
         out.spawned = true;
         out.into = to.gi === fare.pickup.i && to.gj === fare.pickup.j;
         out.d = Math.hypot(robo.car.x - kerb.x, robo.car.z - kerb.z);
+        out.left = robo.car.lane.length - robo.car.s;
         out.at = step;
       }
       if (out.spawned && robo.phase === 'board') out.boarded = (step - out.at) / 60;
@@ -23772,10 +23773,12 @@ let chopperOrder; // likewise
     near.push(out);
     for (const c of nRobos.cars()) nTraffic.retireGuest?.(c);
   }
-  const placed = near.filter((o) => o.spawned && o.into && o.d >= PITCH * 0.75 - 0.01 && o.d <= PITCH + 0.01);
-  check('rider race: the first robo-taxi comes on a block from a rider, on a lane into their corner, and boards them in seconds',
-    placed.length >= 5 && placed.every((o) => o.boarded != null && o.boarded < 5),
-    near.map((o) => (o.spawned ? `${o.into ? 'into' : 'OFF'} ${o.d.toFixed(1)}u, boarded ${o.boarded?.toFixed(1) ?? 'never'}s` : 'none')).join('; '));
+  // Every trial, now that it may come on near the taxi (NEAR_CLEARANCE): with the full
+  // SPAWN_CLEARANCE one in six fell back to anywhere, and on Tyler's phone that one never arrived.
+  const placed = near.filter((o) => o.spawned && o.into && o.left >= 8.5 - 1e-6 && o.d <= PITCH + 0.01);
+  check('rider race: the first robo-taxi comes on half a block from a rider, on a lane into their corner, and boards them in seconds',
+    placed.length === near.length && placed.every((o) => o.boarded != null && o.boarded < 5),
+    near.map((o) => (o.spawned ? `${o.into ? 'into' : 'OFF'} ${o.d.toFixed(1)}u (${o.left.toFixed(1)} of lane left), boarded ${o.boarded?.toFixed(1) ?? 'never'}s` : 'none')).join('; '));
   clearCityOccluders();
 }
 

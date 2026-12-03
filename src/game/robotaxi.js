@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { cityNetwork } from '../city/roadnet.js';
 import { KERB_H } from '../city/ground.js';
-import { lineX, lineZ, PITCH } from '../city/grid.js';
+import { lineX, lineZ } from '../city/grid.js';
 import { cloneProp, unlitMaterial } from '../util/geo.js';
 import { warmWreckOf } from './vanish.js';
 import { stripGhostOutlines } from '../geometry/ghostoutline.js';
@@ -82,6 +82,10 @@ const ENTER_GAP = 8;
 
 /** Seconds the first one of a race waits for a rider to come on beside (`spawnNear`), one a try. */
 const NEAR_TRIES = 6;
+/** Its spot: at least this much of the lane into the rider's junction ahead of it (`spawnBeside`). */
+const NEAR_LEFT = 8.5;
+/** And no nearer the taxi than this, so it never lands on the cab. */
+const NEAR_CLEARANCE = 12;
 
 /** After a wreck, how long before a replacement turns up. */
 const RESPAWN_WAIT = 25;
@@ -212,15 +216,20 @@ export function createRoboTaxis({
     // The one main.js is about to show the player (`spawnNear`, the first lock-on's follow-cam):
     // within a block of a rider and set on them, so the camera can follow it to a pickup in a few
     // seconds rather than across town (Tyler, 2026-11-30: "spawn it a block away at most").
-    // `rings: 1` holds `enterGuest` to its first ring, PITCH from the kerb, and `minReach` keeps it
-    // to the far end of the lane: anywhere on it, one headless run had it stopped and boarding 0.9s
-    // after it appeared, before the camera had got there.
-    // No rider placed for it yet (an empty board, or every one too near the taxi): `update` asks
+    // `rings: 1` holds `enterGuest` to its first ring, PITCH from the kerb.
+    // No rider placed for it yet (an empty board, or no free lane into their corner): `update` asks
     // again a second later, and after NEAR_TRIES it comes on anywhere, as any other would.
     if (spawnNear() && robo.nearTries < NEAR_TRIES) {
       const car = spawnBeside(robo);
       robo.nearTries = car ? 0 : robo.nearTries + 1;
-      return car ? place(robo, car) : false;
+      if (!car) return false;
+      place(robo, car);
+      // From a standstill, so it pulls out under the camera rather than arriving before it: at
+      // speed, half a block is under a second and it was boarding as the camera got there. main.js
+      // holds it there (`roadblock`) until the camera has caught up (`startLockBeat`).
+      car.v = 0;
+      car.prevV = 0;
+      return true;
     }
     robo.nearTries = 0;
     return place(robo, spawnAnywhere());
@@ -231,16 +240,22 @@ export function createRoboTaxis({
     for (const { fare } of order) {
       if (robos.some((r) => r.target === fare)) continue;
       const kerb = kerbFor(fare);
-      // On a lane straight into the rider's junction, so the drive is one approach and one stop.
+      // On a lane straight into the rider's junction, so the drive is one approach and one stop,
+      // and on its far half (NEAR_LEFT of lane still ahead of it): half a block from the rider
+      // (Tyler, 2026-12-02: "literally, half a block away from the rider"). Lanes run 12.2-15.2.
       // Anywhere within the block, the first follow-cam run spawned it two legs out and it spent
       // nine seconds at all-way stops and turns without reaching the corner.
+      //
+      // NEAR_CLEARANCE, not SPAWN_CLEARANCE, from the taxi: the camera is on its way to it, so
+      // appearing on screen is fine, and the full 50 units ruled out every rider near the taxi —
+      // which on Tyler's phone sent it to the anywhere fallback, a lap away and never arriving.
       const { i, j } = fare.pickup;
-      const into = (lane) => {
+      const into = (lane, s) => {
         const node = cityNetwork().nodeById.get(lane.to);
-        return node?.gi === i && node?.gj === j;
+        return node?.gi === i && node?.gj === j && lane.length - s >= NEAR_LEFT;
       };
       const car = traffic.enterGuest({ x: kerb.x, z: kerb.z },
-        { isTruck: false, rings: 1, minReach: PITCH * 0.75, accept: into, tries: 80 });
+        { isTruck: false, rings: 1, accept: into, tries: 80, clearance: NEAR_CLEARANCE });
       if (car) { robo.prefer = fare; return car; }
     }
     return null;

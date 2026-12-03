@@ -4959,16 +4959,20 @@ export function createTraffic(
   // `tries` draws each ring that many times over: `spawnCars` samples twelve random stretches of road
   // per car, which finds *somewhere* within a block easily and one of the four lanes into a given
   // junction almost never (robotaxi.js `spawnBeside`, which asks for exactly that).
-  function enterGuest(near, { isTruck = true, accept = null, rings = 12, minReach = 0, tries = 1 } = {}) {
+  // `accept(lane, s)` sees the spot as well as the lane, and `clearance` stands in for
+  // SPAWN_CLEARANCE when the caller is about to point the camera at the spawn anyway.
+  function enterGuest(near, {
+    isTruck = true, accept = null, rings = 12, minReach = 0, tries = 1, clearance = SPAWN_CLEARANCE,
+  } = {}) {
     const before = cars.length;
     for (let n = 0; n < rings * tries && cars.length === before; n++) {
       const ring = Math.floor(n / tries);
       const reach = PITCH + ring * PITCH * 0.5;
       spawnCars(rng, 1, cars, ({ lane, s }) => {
         if (closedLanes.has(lane.id)) return false;
-        if (accept && !accept(lane)) return false;
+        if (accept && !accept(lane, s)) return false;
         const at = lane.path.at(s);
-        if (Math.hypot(at.x - taxi.x, at.z - taxi.z) < SPAWN_CLEARANCE) return false;
+        if (Math.hypot(at.x - taxi.x, at.z - taxi.z) < clearance) return false;
         const d = Math.hypot(at.x - near.x, at.z - near.z);
         return d <= reach && d >= minReach;
       });
