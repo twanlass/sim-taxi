@@ -11,6 +11,7 @@ import {
   smoothstep, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { unlitTwin } from '../util/gpunodes.js';
+import { CLEAR_KEEP } from './snow.js';
 
 const OFF = vec4(2, 2, 2, 1);
 
@@ -27,12 +28,14 @@ export function flakeTwin(glsl) {
       .sub(u.uBox.xz.mul(0.5)).toVar();
     const p = vec3(xz.x, mod(raw.y, u.uBox.y), xz.y).toVar();
     const v = cameraViewMatrix.mul(vec4(p, 1.0)).toVar();
+    const clear = select(u.uClear.z.greaterThan(0),
+      smoothstep(u.uClear.z, u.uClear.w, length(v.xy.sub(u.uClear.xy))).mul(1 - CLEAR_KEEP).add(CLEAR_KEEP), float(1));
     const size = u.uSize.mul(fract(s.w.mul(13.7)).mul(0.9).add(0.55));
     const placed = cameraProjectionMatrix.mul(vec4(v.xy.add(corner.mul(size)), v.z, v.w));
     const near = select(u.uSnowFront.z.greaterThan(0),
       smoothstep(-0.12, 0.04, u.uSnow.x.sub(u.uSnowFront.z.mul(length(p.xz.sub(u.uSnowFront.xy))))), float(1));
     const off = fract(s.w.mul(91.7).add(s.x.mul(37.3))).greaterThan(u.uDensity.mul(near));
-    const alpha = varying(s.z.mul(0.4).add(0.6).mul(smoothstep(0.0, 2.5, p.y)));
+    const alpha = varying(s.z.mul(0.4).add(0.6).mul(smoothstep(0.0, 2.5, p.y)).mul(clear));
     const c = varying(corner);
     const a = float(1).sub(smoothstep(0.3, 1.0, length(c))).mul(alpha).mul(u.uOpacity);
     return {
