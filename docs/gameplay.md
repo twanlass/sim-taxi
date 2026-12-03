@@ -4785,7 +4785,7 @@ a clean car in a lit doorway, out, down the kerb and back into traffic.
 Nothing would otherwise say a repair is a tap on the depot. The car wears its damage, but a smoking
 car is a warning without an instruction, and the garage is a building like any other until you know
 what it is for. So a beat (`SHOW_DELAY`, 0.9s) after the taxi starts smoking —
-`SMOKE_FRACTION`, 34% HP, the third of the four [damage tiers](../src/game/taxidamage.js) — the depot
+`SMOKE_FRACTION`, 60% HP (34% under `?hits=classic`), the third of the four [damage tiers](../src/game/taxidamage.js) — the depot
 says so in the docked speech card: **"TAXI GARAGE / Tap the garage for repairs"**, typed out over the
 fuel arc, with the card's "…" tag on the garage door (`game/depotcall.js`). Earlier and it would be
 nagging about a swinging lamp; at the 20% plume it is one hit from too late. It is not answered and

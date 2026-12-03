@@ -112,7 +112,7 @@ import {
 import {
   findRoute as planRoute, setRoadworkLanes, setBlockedLanes, setHazardLanes, laneCost, serviceLaneCost,
 } from '../src/game/route.js';
-import { createCollisions, TAXI_HP, bumpDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
+import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
 import { createTaxiDamage } from '../src/game/taxidamage.js';
 import { createCarDamage } from '../src/game/cardamage.js';
 import { BODY_TOP } from '../src/geometry/damage.js';
@@ -9227,6 +9227,32 @@ function rideToPickup() {
     first && first.damage === bumpDamage(first.closing) && hTaxi.hp === TAXI_HP - first.damage
       && first.damage > 12,
     first && `closing ${first.closing.toFixed(1)} → ${first.damage} HP, ${hTaxi.hp} left`);
+  // Priced by kind of hit (GLANCE_* in sim/collisions.js): two staged pairs driven together until the
+  // circles first touch, priced the way `charge` prices them. Square hits keep the old price; a
+  // clip on an oncoming car's corner, which closes as fast as a head-on, costs well under half.
+  const firstTouch = (a, b) => {
+    for (let f = 0; f < 600; f++) {
+      const pen = penetration(a, b);
+      if (pen) {
+        const rvx = Math.cos(a.yaw) * a.v - Math.cos(b.yaw) * b.v;
+        const rvz = -Math.sin(a.yaw) * a.v + Math.sin(b.yaw) * b.v;
+        const closing = Math.hypot(rvx, rvz);
+        return { closing, damage: impactDamage(hitImpact(closing, Math.abs(rvx * pen.nx + rvz * pen.nz))) };
+      }
+      for (const c of [a, b]) { c.x += Math.cos(c.yaw) * c.v / 60; c.z -= Math.sin(c.yaw) * c.v / 60; }
+    }
+    return null;
+  };
+  const pair = (lat) => firstTouch({ x: -20, z: 0, yaw: 0, v: 21.5 }, { x: 20, z: -lat, yaw: Math.PI, v: 8.5 });
+  const headOn = pair(0);
+  const clip = pair(2.0);
+  const rear = firstTouch({ x: -10, z: 0, yaw: 0, v: 19 }, { x: 0, z: 0, yaw: 0, v: 8.5 });
+  check('a square hit costs what it always did, and a glance at the same closing speed far less',
+    headOn && clip && rear && headOn.damage === bumpDamage(headOn.closing) && rear.damage === bumpDamage(rear.closing)
+      && Math.abs(clip.closing - headOn.closing) < 1e-6 && clip.damage * 2 < headOn.damage,
+    headOn && clip && rear && `head-on ${headOn.damage}, mirror clip ${clip.damage} at ${clip.closing.toFixed(1)} closing, rear-end ${rear.damage}`);
+  check('a crawl into a car costs a little, not the old 12 HP floor',
+    impactDamage(2) < 8 && impactDamage(0) >= 4, `2 u/s → ${impactDamage(2)} HP`);
   // The effects fire where the bodies touch: on this T-bone that is the taxi's nose against the
   // car's door, well away from the midpoint of the two centres, which sits inside the struck car.
   const noseX = hTaxi.x + Math.cos(hTaxi.yaw) * 1.6;
@@ -9457,7 +9483,9 @@ function rideToPickup() {
     const r = { x: Math.sin(dTaxi.yaw), z: Math.cos(dTaxi.yaw) };
     dDamage.hit(dTaxi.x + f.x * a + r.x * b, dTaxi.z + f.z * a + r.z * b, opts);
   };
-  dTaxi.hp = 80;
+  // Each level sits inside its tier under the default lines (game/taxidamage.js: boot 80%, smoke
+  // 60%, plume 34%; ?hits=classic is 67 / 34 / 20).
+  dTaxi.hp = 90;
   hitAt(1.5, 0.7);
 
   // The lamp at the struck corner — the front right — is out of its socket, and the pods that live
@@ -9474,7 +9502,7 @@ function rideToPickup() {
     flashPeak = Math.max(flashPeak, body.material.emissive.r);
   }
   // The first hit has to show on its own (game/taxidamage.js, the louder ladder): a red flash that
-  // has gone again, paint already dulled, and steam off the bonnet — at 80 HP, nowhere near a tier.
+  // has gone again, paint already dulled, and steam off the bonnet — at 90 HP, nowhere near a tier.
   check('the first hit flashes the body red, and the flash goes',
     flashPeak > 0.3 && body.material.emissive.r === 0 && body.material.emissive.g < flashPeak * 0.5,
     `peak ${flashPeak.toFixed(2)}, now ${body.material.emissive.r.toFixed(2)}`);
@@ -9522,7 +9550,7 @@ function rideToPickup() {
     `up to ${Math.max(...hoods).toFixed(2)} rad, swinging ${hoodSwing.toFixed(2)} once settled`);
 
   // Amber: the boot and the bumper, sparking while the car moves.
-  dTaxi.hp = 60;
+  dTaxi.hp = 70;
   dTaxi.hopFrom = null;
   const boots = [];
   let slams = 0;
@@ -9575,7 +9603,7 @@ function rideToPickup() {
 
   // Red: smoke, and a list that does not pile up. Just above the critical line first, so the
   // plume's own check below can tell the two apart.
-  dTaxi.hp = 30;
+  dTaxi.hp = 45;
   // What the damage layer *adds* each frame, since the car underneath is still driving and rolls
   // through its own corners. With the speed it reads at zero there is no rattle, so the added roll
   // has to be the list and nothing else — the same every frame, which is also what shows it is not
@@ -9595,14 +9623,14 @@ function rideToPickup() {
 
   // Critical: a steady plume on top of the billows, standing still, every frame's worth of it.
   const beforePlume = smokes.length;
-  dTaxi.hp = 30;
+  dTaxi.hp = 45;
   for (let n = 0; n < 60; n++) { dTraffic.update(1 / 60); dTaxi.v = 0; dDamage.update(1 / 60); }
   const aboveLine = smokes.length - beforePlume;
-  dTaxi.hp = 15;
+  dTaxi.hp = 20;
   const atCritical = smokes.length;
   for (let n = 0; n < 60; n++) { dTraffic.update(1 / 60); dTaxi.v = 0; dDamage.update(1 / 60); }
   const belowLine = smokes.length - atCritical;
-  check('under a fifth of its HP the car never stops smoking, even standing still',
+  check('under a third of its HP the car never stops smoking, even standing still',
     belowLine >= aboveLine + 20, `${aboveLine} puffs a second above the line, ${belowLine} below`);
   // Off the bonnet: ahead of the car's centre and above its roofline-level deck, not inside the
   // body. The first cut spawned at road + 1.1 — inside the car — and not a puff was ever seen.

@@ -3900,6 +3900,10 @@ const STRUCK_SPIN = 1.9;
 const collisions = createCollisions(traffic.cars, traffic.taxi, {
   lethalPolice: captureClassic && new URLSearchParams(window.location.search).get('cop') !== 'classic',
   bumpStop: new URLSearchParams(window.location.search).get('bumpstop') !== 'classic',
+  // A hit is priced by how much of it lands *into* the other car, so a glance is cheap, and a glance
+  // does not stop the taxi dead (GLANCE_* in sim/collisions.js). `?hits=classic` prices off closing
+  // speed alone, with the old 12 HP floor and the old smoke lines (game/taxidamage.js).
+  hitType: new URLSearchParams(window.location.search).get('hits') !== 'classic',
 });
 
 // Hit points. Arming `hp` is what turns every contact but the last into a bump rather than the

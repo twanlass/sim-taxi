@@ -65,6 +65,40 @@ const BUMP_MAX = 60;
 export const bumpDamage = (closing) =>
   Math.round(Math.max(BUMP_MIN, Math.min(BUMP_MAX, BUMP_BASE + closing * BUMP_PER_UNIT)));
 
+// --- What kind of hit (Tyler, 2026-12-02: "a side swipe or glance vs a T-bone or rear end") ---
+//
+// Closing speed alone prices a mirror-clip on an oncoming car as a head-on: both are 30 u/s of
+// closing at boost cruise, so both cost 49 HP. What separates them is how much of that closing is
+// spent *into* the other car — along the contact normal — and how much slides past. So the hit is
+// priced off `impact = closing · f²`, where f = |relative velocity · normal| / closing. Squared so a
+// glance is cheap and a square hit is untouched. Measured off `penetration` against staged pairs
+// (boost cruise 21.5 against 8.5 oncoming, 19 against 8.5 same way and crossing):
+//   rear-end, dead centre          f 1.00   closing 10.5 → impact 10.5   24 HP (unchanged)
+//   T-bone, anywhere on the door   f 0.90–1.00   20.8 → 17–21           32–37 (was 37)
+//   head-on                        f 1.00   30.0 → 30.0                 49 (unchanged)
+//   oncoming, half a car overlap   f 0.71   30.0 → 15                   30 (was 49)
+//   oncoming, mirror clip          f 0.48   30.0 → 6.9                  19 (was 49)
+//   overtake sideswipe, clip       f 0.49   10.5 → 2.5                   7 (was 24)
+// The two-circle normal leans toward the struck car's axis on a square T-bone (see `bump`), which
+// would be a reason not to trust it here — but it leans *along the relative velocity* there, since
+// the crossing car's own speed is in it, so f stays 0.9+ wherever the nose lands.
+//
+// And a small hit is small. BUMP_MIN = 12 made a 2 u/s parking nudge cost as much as a 7 u/s one,
+// which tap mode never felt — off the pill nothing is charged, and on it the taxi is never slow —
+// but in Joystick mode the gas pill *is* Loco, so every nudge on the gas paid it. The base fades in
+// over the first SOFT_IMPACT of impact instead, from GLANCE_MIN, and meets the old line there.
+// `?hits=classic` prices off closing speed with the flat floor, as above.
+const GLANCE_MIN = 4;
+const SOFT_IMPACT = 6;           // u/s of impact by which the full BUMP_BASE applies
+export const hitImpact = (closing, along) => (closing > 1e-6 ? along * along / closing : 0);
+export const impactDamage = (impact) =>
+  Math.round(Math.max(GLANCE_MIN, Math.min(BUMP_MAX,
+    BUMP_BASE * Math.min(1, impact / SOFT_IMPACT) + impact * BUMP_PER_UNIT)));
+// Under this much impact the hit is a glance and the taxi drives on at BUMP_KEEP rather than
+// stopping dead (the bump stop, below). A rear-end at boost cruise is 10.5 and still stops it; the
+// glances in the table above all come in under it.
+const GLANCE_STALL = 8;          // u/s of impact
+
 // What a survivable hit does to the two cars. The taxi keeps under half its speed — enough that it
 // visibly *hit* something, not so much that the pill is dead under the thumb.
 //
@@ -287,7 +321,7 @@ export const crushable = (car) => !car.staged && !car.isTaxi && !car.crashed;
  *   below). Off by default for the same reason as `lethalPolice`: every tool that counts bumps off
  *   a held pill measures in the currency of a taxi that keeps driving. main.js turns it on.
  */
-export function createCollisions(cars, taxi, { lethalPolice = false, bumpStop = false } = {}) {
+export function createCollisions(cars, taxi, { lethalPolice = false, bumpStop = false, hitType = false } = {}) {
   const listeners = [];
   const bumpListeners = [];
   const onImpact = (cb) => { listeners.push(cb); };
@@ -390,12 +424,15 @@ export function createCollisions(cars, taxi, { lethalPolice = false, bumpStop = 
     const rvx = Math.cos(taxi.yaw) * taxi.v - Math.cos(other.yaw) * other.v;
     const rvz = -Math.sin(taxi.yaw) * taxi.v + Math.sin(other.yaw) * other.v;
     const closing = Math.hypot(rvx, rvz);
+    // Off the contact normal: the part of the closing speed spent into the other car (see GLANCE_*).
+    const impact = hitType ? hitImpact(closing, Math.abs(rvx * pen.nx + rvz * pen.nz)) : closing;
 
     if (taxi.hp != null) {
-      const damage = lethalPolice && other.police ? taxi.hp : bumpDamage(closing);
+      const damage = lethalPolice && other.police ? taxi.hp
+        : hitType ? impactDamage(impact) : bumpDamage(closing);
       taxi.hp = Math.max(0, taxi.hp - damage);
       if (taxi.hp > 0) {
-        bump(other, closing, damage, pen.cx, pen.cz, pen);
+        bump(other, closing, damage, pen.cx, pen.cz, pen, impact);
         return false;
       }
       // Out of hit points: this one is the wreck, through exactly the path it always was.
@@ -471,7 +508,7 @@ export function createCollisions(cars, taxi, { lethalPolice = false, bumpStop = 
     }
   }
 
-  function bump(other, closing, damage, px, pz, pen) {
+  function bump(other, closing, damage, px, pz, pen, impact = closing) {
     // Shoved along the contact normal, which gives every angle of hit the answer it wants without
     // a case per angle: a rear-end pushes the car on down its lane, a T-bone pushes it sideways
     // off its line.
@@ -516,7 +553,7 @@ export function createCollisions(cars, taxi, { lethalPolice = false, bumpStop = 
     knockCar(taxi, -nx * recoil, -nz * recoil, -side * TAXI_SPIN * mass);
     // Disarmed on the spot as well, so nothing else this frame's loop reaches is charged — main.js
     // drops the pill itself from its bump listener, and the next frame's `taxi.boost` follows it.
-    const stalled = bumpStop && taxiStruck && !other.police;
+    const stalled = bumpStop && taxiStruck && !other.police && !(hitType && impact < GLANCE_STALL);
     if (stalled) {
       stalledOn = other;
       taxi.v = 0;
