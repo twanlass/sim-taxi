@@ -1783,10 +1783,25 @@ and it read as the car stalling (Tyler: "something feels weird about the taxi no
 you've chosen a direction"). A second cut drove a rider to the drop-off on its own; Tyler meant
 "it kind of just continues forward motion", not that it navigates.
 
-**The band is a suggestion, fixed at the pickup.** On boarding, the best route to the drop-off is
-planned once and drawn as the route band (`steerGuide` in `main.js`), and then left alone — "a
-Google Maps route to your drop-off". It does not follow the player's detours or redraw from the
-car; only a getaway's next checkpoint replans it. The empty taxi has no band.
+**The band is a suggestion, re-routed from the taxi as it goes.** On boarding, the best route to
+the drop-off is planned and drawn as the route band (`steerGuide` in `main.js`) — "a Google Maps
+route to your drop-off". In free driving it follows the car, GPS-style (Tyler, 2026-12-03: "the path
+needs to route from the taxi as it moves"): the band is drawn from the taxi's own lane every frame,
+so it is trimmed behind the car, and the route under it is re-planned when the lane the taxi is on
+changes and has held for 0.35s (`GUIDE_SETTLE`), so crossing a junction box does not flick it
+between routes. It first stayed fixed from the pickup and pointed back at a corner the player had
+left; `?routelive=classic` keeps that, and the rails' steering still does. The empty taxi has no
+band.
+
+**Arrowheads flow down it toward the drop-off** (`setChevrons` in game/routeline.js; Tyler: "It's
+hard to tell where the destination is as the path has no direction"). The band's soft pulse says
+which way only to someone watching it roll; a chevron says it in a still frame. Shader-only, off a
+per-vertex `aSide` across the band. `?routedir=classic` leaves the band plain.
+
+**The off-screen arrows are bigger and further in** (`big-pointers`; Tyler: "The offscreen markers
+could also be bigger, pulled in from the edges too"): 50px, 62px for the drop-off, clamped 72px in
+from the frame edge rather than 36, inside the ring the stick and pedals make with the phone held
+sideways. `?offmarkers=classic` keeps the old size and edge.
 
 **The tank is bottomless while this is on test** (Tyler: "unlimited loco for now while we test
 this mechanic"), so how much Loco the driving takes is not tangled up with how it steers.

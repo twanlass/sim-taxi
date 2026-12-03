@@ -1521,6 +1521,9 @@
       /* The trip actually under way, drawn a size up: while carrying, several arrows can be on the
          edge at once and colour is already spoken for by the clocks. */
       .fare-pointer.is-dropoff { width: 42px; height: 42px; }
+      /* Joystick mode (src/main.js, BIG_POINTERS): bigger, and clamped further in from the edge. */
+      body.big-pointers .fare-pointer { width: 50px; height: 50px; }
+      body.big-pointers .fare-pointer.is-dropoff { width: 62px; height: 62px; }
       .fare-pointer[hidden] { display: none; }
       /* The art, in a wrapper of its own so the press dip has something to scale that JS is not
          already writing a transform to. The arrow div's `transform` carries the clamp point and the

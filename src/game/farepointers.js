@@ -143,7 +143,7 @@ const KNOCK_PEAK_AT = 0.3;
  *                  affordance is gated. See the header.
  */
 export function createFarePointers({ camera, pinLocation, viewport = null, onTap = null,
-  tappable = () => false }) {
+  tappable = () => false, edgeMargin = EDGE_MARGIN }) {
   const host = document.getElementById('fare-pointers');
   if (!host) return { update: () => {} };
   // The arrow's outline weight, from the one constant every marker is outlined by. A CSS variable
@@ -254,10 +254,10 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     const sy = (-projected.y * 0.5 + 0.5) * h;
 
     // The band the arrow may live in: the viewport, less the hardware's corners, less the margin.
-    const minX = safe.left + EDGE_MARGIN;
-    const maxX = w - safe.right - EDGE_MARGIN;
-    const minY = safe.top + EDGE_MARGIN;
-    const maxY = h - safe.bottom - EDGE_MARGIN;
+    const minX = safe.left + edgeMargin;
+    const maxX = w - safe.right - edgeMargin;
+    const minY = safe.top + edgeMargin;
+    const maxY = h - safe.bottom - edgeMargin;
 
     // Fully on-screen with a small margin: the marker itself is visible, no arrow needed.
     if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) {
