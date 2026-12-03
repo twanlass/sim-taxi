@@ -1922,8 +1922,10 @@ flip it by hand. Copy gives both, under `touch` and `pad`.
 **On a phone it opens on a quick set** (Tyler: "simple and usable on iPhone"): the stick switch, the
 steering stick's dead zone, Slow turn (`turnTight`), Fast turn (`turnTop`) and Smoothing
 (`yawLag`), each a big slider on one line, then an Assists row of two chips, Lane (`laneOn`, lane
-assist) and Turn (`turnDetent`, the turn detent), each lit while on and kept per stick. Copy, Reset
-and More sit on top; More shows everything. With a mouse it opens on everything.
+assist) and Turn (`turnDetent`, the turn detent), each lit while on and kept per stick. Copy, Reset,
+Viz (the steering overlay, so the assists can be watched working) and More sit on top; More
+shows everything. With a mouse it opens on everything. The ⚙️ panel's **Drive panel 🎛** row (`driveButton`, live)
+hides the button; `T` still opens the panel.
 
 **The turning sliders are curved toward their low end** (Tyler, 2026-12-03: "zoom them in so I can
 adjust smaller values more easily"): a row may carry a `curve` exponent, and the value is

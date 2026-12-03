@@ -298,6 +298,8 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
   const bar = document.createElement('div');
   bar.className = 'dt-bar';
   // The steering overlay: magnets, lane, assist, the stick's squash (game/drivedebug.js). `V` too.
+  // In the quick set as well (Tyler, 2026-12-03: "Need an option to show the debug viz for the drive
+  // assist features"), since a phone has no `V` and the quick set is where the assists are switched.
   const vizButton = document.createElement('button');
   vizButton.type = 'button';
   vizButton.textContent = 'Viz';
@@ -415,7 +417,6 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
   function setExpanded(on) {
     expanded = on;
     rest.hidden = !on;
-    vizButton.hidden = !on;
     panel.classList.toggle('is-quick', !on);
     more.textContent = on ? 'Less' : 'More';
   }
@@ -449,6 +450,11 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
   return {
     /** Keep the Viz button honest when `V` flips the overlay behind the panel's back. */
     refresh() { paintCam(); },
+    /** Show or hide the 🎛 button (the `driveButton` setting); hiding it shuts the panel too. */
+    setShown(on) {
+      toggle.hidden = !on;
+      if (!on && !panel.hidden) setOpen(false);
+    },
     useInput,
   };
 }
