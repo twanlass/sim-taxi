@@ -2150,6 +2150,19 @@ Three parts, none of them geometry on the city:
   dropping the flakes a gust does not need off the screen in the vertex shader. Display values like
   the rain, dimmed with the light so a dusk flake is not a white dot. `game/gpusnowfall.js` is the
   WebGPU twin.
+- **The clearing round the taxi** (`CLEAR_IN`/`CLEAR_OUT`/`CLEAR_KEEP`). The flakes fade to 15% of
+  their alpha within 0.3 of the frame's shorter half-side of the taxi and are back to full by 0.8, so
+  the car and the streets right around it read through the storm (Tyler: "a snow safe region around
+  the taxi to make seeing easier"). Measured in view space, where each flake is drawn, against the
+  taxi at roof height: a flake high in the box lands on screen far from the street under it, and it
+  is the screen the player reads. Sized off the frame rather than in world units, so it covers the
+  same share of the screen at any zoom and in portrait or Joystick mode's landscape. One uniform and a
+  smoothstep in the vertex shader.
+- **Flakes sized to the screen.** A flake keeps the px it measures on a portrait phone at play
+  zoom (`FLAKE_SIZE` at `PHONE_PX_PER_UNIT`) at any zoom. In world units they grew with every zoom
+  in, and Joystick mode plays ~1.45x closer, where they read as blobs over the taxi (Tyler: "size to
+  screen too"). A share of the frame's height was tried first and turned the flakes to specks on a
+  phone held landscape, which is less than half as tall. `?snowclear=classic` turns this and the clearing off.
 
 Around them: a pale, low overcast grade (`grade`, the `snow*` palette entries; the sun at 42% and
 the fill at 95%, dimmed from a first 55% and 115% so the holiday lights have a frame to glow

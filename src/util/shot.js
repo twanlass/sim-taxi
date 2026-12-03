@@ -607,6 +607,11 @@ export function getLightningClassic() {
   return new URLSearchParams(window.location.search).get('lightning') === 'classic';
 }
 
+/** `?snowclear=classic` — no clearing in the falling snow round the taxi (game/snow.js). */
+export function getSnowClearClassic() {
+  return new URLSearchParams(window.location.search).get('snowclear') === 'classic';
+}
+
 /** `?pond=classic` — the lobed round duck pond instead of the rink-shaped one (city/pond.js). */
 export function getPondClassic() {
   return new URLSearchParams(globalThis.window?.location?.search ?? '').get('pond') === 'classic';

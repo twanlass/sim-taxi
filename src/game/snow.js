@@ -4,6 +4,7 @@ import { SNOW_UNIFORMS } from '../util/geo.js';
 import { MAX_SPAN } from '../city/grid.js';
 import { gpuMaterials } from '../util/gpu.js';
 import { flakeTwin } from './gpusnowfall.js';
+import { PHONE_PX_PER_UNIT } from './camera.js';
 
 /**
  * A snowstorm — the holiday weather (`getSnow` in util/shot.js). It stands in for the squall for
@@ -69,6 +70,26 @@ const FALL = 3.4;
 const WIND = new THREE.Vector2(2.6, 1.3);
 const FLAKE_SIZE = 0.24;
 const FLAKE_OPACITY = 0.9;
+/**
+ * The clearing round the taxi (Tyler, 2026-12-03: "a snow safe region around the taxi to make seeing
+ * easier"): the flakes fade to `CLEAR_KEEP` of their alpha inside `CLEAR_IN` and are back to full by
+ * `CLEAR_OUT`, both as shares of the frame's shorter half-side, so it is the same patch of screen at
+ * any zoom and in either orientation. Measured in view space, where the flake is drawn, rather than
+ * on the ground: a flake 30 units up lands on screen a long way from the street below it, and it is
+ * the screen that the player is reading. Untuned past the first look.
+ */
+export const CLEAR_IN = 0.3;
+export const CLEAR_OUT = 0.8;
+export const CLEAR_KEEP = 0.15;
+/*
+ * And the flakes are sized to the screen (Tyler, 2026-12-03: "size to screen too"): the px a flake
+ * measures on a portrait phone at play zoom (`FLAKE_SIZE` at `PHONE_PX_PER_UNIT`), whatever the
+ * zoom. In world units they grew with every zoom in: Joystick mode plays ~1.45x closer (11.7 pt a
+ * unit in Tyler's still against 8.1), and that read as blobs over the taxi as much as their number
+ * did. Sizing to a share of the frame's height instead was tried first and lost the snow: a phone
+ * held landscape is less than half as tall, and the flakes went to specks. Held off with the
+ * clearing, under the same `?snowclear=classic`.
+ */
 
 /** How dark the city reads to its lights: most windows and every headlight on, the sky still day. */
 export const SNOW_DARK = 0.42;
@@ -87,7 +108,7 @@ const tmp = new THREE.Color();
  * run does (game/weather.js); it opens on bare ground and the fall at nothing (`state.fallScale`)
  * rather than on the Snow Day's overnight dusting.
  */
-export function createSnow({ pin = null, held = false } = {}) {
+export function createSnow({ pin = null, held = false, clear = true } = {}) {
   const state = {
     t: 0,
     level: held ? 0 : pin ?? START,
@@ -215,6 +236,8 @@ export function createSnow({ pin = null, held = false } = {}) {
     uDensity: { value: 1 },
     uOpacity: { value: FLAKE_OPACITY },
     uColor: { value: new THREE.Color(PALETTE.snowFlake) },
+    // The clearing: the taxi's view-space x, y, then the two radii in view units (z 0: none).
+    uClear: { value: new THREE.Vector4(0, 0, 0, 1) },
     // The cover's own, shared: a snow spreading from a point (game/weather.js) falls only around and
     // behind its edge.
     uSnow: SNOW_UNIFORMS.uSnow,
@@ -234,6 +257,7 @@ export function createSnow({ pin = null, held = false } = {}) {
       uniform float uDensity;
       uniform vec4 uSnow;
       uniform vec4 uSnowFront;
+      uniform vec4 uClear;
       attribute vec2 corner;
       attribute vec4 seed;
       varying vec2 vCorner;
@@ -247,11 +271,14 @@ export function createSnow({ pin = null, held = false } = {}) {
         vec2 xz = uCentre.xz + mod(raw.xz - uCentre.xz + 0.5 * uBox.xz, uBox.xz) - 0.5 * uBox.xz;
         vec3 p = vec3(xz.x, mod(raw.y, uBox.y), xz.y);
         vec4 v = viewMatrix * vec4(p, 1.0);
+        // Thinned round the taxi on screen (CLEAR_IN in game/snow.js); uClear.z 0 is no clearing.
+        float clear = uClear.z > 0.0
+          ? mix(${CLEAR_KEEP.toFixed(3)}, 1.0, smoothstep(uClear.z, uClear.w, length(v.xy - uClear.xy))) : 1.0;
         v.xy += corner * uSize * (0.55 + 0.9 * fract(seed.w * 13.7));
         gl_Position = projectionMatrix * v;
         vCorner = corner;
         // Thinned to the moment's share between gusts; faded into the ground rather than cut off.
-        vAlpha = (0.6 + 0.4 * seed.z) * smoothstep(0.0, 2.5, p.y);
+        vAlpha = (0.6 + 0.4 * seed.z) * smoothstep(0.0, 2.5, p.y) * clear;
         // Only around and behind a spreading snow's edge, a little ahead of where it lies (0.12 of
         // depth is 10 units at the weather's rate), so it is seen falling before it settles.
         float near = uSnowFront.z > 0.0
@@ -312,7 +339,13 @@ export function createSnow({ pin = null, held = false } = {}) {
   /** Gusts: the fall swells and thins on two slow, unrelated cycles, never quite stopping. */
   const gust = (t) => THREE.MathUtils.clamp(0.62 + 0.38 * Math.sin(t * 0.09) * Math.sin(t * 0.037 + 1.3), 0.3, 1);
 
-  function update(dt, camera = null, light = 1) {
+  const clearView = new THREE.Vector3();
+
+  /**
+   * `taxi`: where the clearing is, {x, z} on the ground (null for none). `viewH`: the canvas's CSS
+   * height, for sizing the flakes to the screen (0: world units, as the tests run).
+   */
+  function update(dt, camera = null, light = 1, taxi = null, viewH = 0) {
     state.t += dt;
     state.fall = (state.pinned ? 1 : gust(state.t)) * state.fallScale;
     // Left visible with nothing falling (every flake is thrown out of the clip volume at density 0):
@@ -336,6 +369,16 @@ export function createSnow({ pin = null, held = false } = {}) {
       camera.getWorldDirection(camDir);
       if (Math.abs(camDir.y) > 1e-4) centre.copy(camera.position).addScaledVector(camDir, -camera.position.y / camDir.y);
     }
+    const c = uniforms.uClear.value;
+    if (clear && taxi && camera?.isOrthographicCamera) {
+      // At roof height: the car the player is looking at, not the road under it.
+      clearView.set(taxi.x, 1, taxi.z).applyMatrix4(camera.matrixWorldInverse);
+      const half = Math.min(camera.right - camera.left, camera.top - camera.bottom) / (2 * camera.zoom);
+      c.set(clearView.x, clearView.y, CLEAR_IN * half, CLEAR_OUT * half);
+    } else c.z = 0;
+    // View units per CSS px, times the px a flake is on the reference phone.
+    uniforms.uSize.value = clear && viewH > 0 && camera?.isOrthographicCamera
+      ? FLAKE_SIZE * PHONE_PX_PER_UNIT * ((camera.top - camera.bottom) / camera.zoom / viewH) : FLAKE_SIZE;
   }
 
   return {

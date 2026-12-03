@@ -208,7 +208,7 @@ import { streetAt, routeDrives, STREET_TAP_MAX_DETOUR } from './game/streettap.j
 import { createPathDrag } from './game/pathdrag.js';
 import { getActiveShot, getSeed, getRunSeed, getCarCount, getDifficultyPin, getDifficultyMode,
   getSafeMode, safeModeSource, getPixelRatioCap, getRenderScale, getSharpen,
-  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSnow, snowAllowed, snowForced, getSquallRampClassic, getLightningClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
+  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSnow, snowAllowed, snowForced, getSquallRampClassic, getLightningClassic, getSnowClearClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
 import { createParcelSystem, TAP_MAX_DETOUR } from './game/parcels.js';
 import { createRobbery } from './game/robbery.js';
 import { createRadio, LOST_CALL, ROBBERY_CALL } from './game/radio.js';
@@ -583,7 +583,10 @@ const weatherTurn = squall && squallFlag.pin === null && weatherParam !== 'class
     pick: () => weatherRng.next(),
     kind: weatherParam,
   }) : null;
-const snow = snowFlag ? createSnow(snowFlag) : weatherTurn ? createSnow({ held: true }) : null;
+// `?snowclear=classic`: the flakes fall as thick round the taxi as anywhere else.
+const snowClear = !getSnowClearClassic();
+const snow = snowFlag ? createSnow({ ...snowFlag, clear: snowClear })
+  : weatherTurn ? createSnow({ held: true, clear: snowClear }) : null;
 const rain = createRain(renderer, {
   enabled: Boolean(storm || squall),
   mood: stormFlag?.mood,
@@ -871,7 +874,7 @@ function turnWeather(dt) {
   snow.state.fallScale = w.snow;
   SNOW_UNIFORMS.uSnowFront.value.set(w.front.x, w.front.z, SNOW_RATE / SNOW_SPREAD, SNOW_COVER_MAX);
   if (w.depth > 0) snowTracks?.();
-  snow.update(dt, snowCamera, THREE.MathUtils.clamp(0.35 + 0.5 * hemi.intensity + 0.1 * sun.intensity, 0.35, 1));
+  snow.update(dt, snowCamera, THREE.MathUtils.clamp(0.35 + 0.5 * hemi.intensity + 0.1 * sun.intensity, 0.35, 1), taxiNow?.(), viewport.height());
   // The grip and the slide off the cover under the taxi, as the squall's are off the wet under it.
   const t = taxiNow?.();
   const deep = t ? Math.min(1, weatherTurn.coverAt(t.x, t.z)) : 0;
@@ -930,7 +933,7 @@ function applySnow(dt) {
   holidayLights?.update(dt);
   setSlip(taxiPlowed() ? 0 : Math.min(1, snow.state.level));
   // The flakes dim with the light, so a dusk flake is not a white dot on a dark street.
-  snow.update(dt, snowCamera, THREE.MathUtils.clamp(0.35 + 0.5 * hemi.intensity + 0.1 * sun.intensity, 0.35, 1));
+  snow.update(dt, snowCamera, THREE.MathUtils.clamp(0.35 + 0.5 * hemi.intensity + 0.1 * sun.intensity, 0.35, 1), taxiNow?.(), viewport.height());
   const cover = Math.min(1, snow.state.level);
   setGrip(THREE.MathUtils.lerp(1, SNOW_GRIP, cover));
   runningLevel = THREE.MathUtils.smoothstep(SNOW_DARK, 0.25, 0.42);
