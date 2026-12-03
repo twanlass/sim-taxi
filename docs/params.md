@@ -211,6 +211,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?laneassist=classic` | Joystick mode's lane assist back to its old strength (0.8, 15° of bend, 2.5/s) from full (1, 22°, 3.5/s) | | [gameplay.md](gameplay.md#steering) |
 | `?freestops=classic` | Joystick mode without driving into the stops: the drive-throughs and the garage only take the taxi on a tap, and the garage door stays shut until the visit | | [gameplay.md](gameplay.md#steering) |
 | `?reverse=classic` | Joystick mode backs up on the brake alone once stopped, without the stick pulled back | | [gameplay.md](gameplay.md#steering) |
+| `?bridgesmash=classic` | Joystick mode's drawbridge arms give only while the leaves are rising through 8°–45°, as on the rails, rather than whenever the leaves are below 45° | | [gameplay.md](gameplay.md#steering) |
 | `?freebridge=classic` | Joystick mode drives straight across the drawbridge whatever it is doing: the arms are not a wall and there is no Mega Air | | [gameplay.md](gameplay.md#steering) |
 | `?freeair=classic` | Joystick mode without Big Air off the arched bridges (or Mega Air off the drawbridge): the taxi drives over the hump flat, kick or not | | [gameplay.md](gameplay.md#steering) |
 | `?turnassist=classic` | Joystick mode without the turn detent: a nose swung round a corner goes wherever the stick points, past the street | | [gameplay.md](gameplay.md#steering) |

@@ -993,14 +993,16 @@ taxi.stickNudge = 0;
       const lands = [];
       traffic.onTaxiLand((e) => lands.push(e));
       setBridgeStunt(db?.stunt ?? null);
-      const cross = ({ phase, lift = 0, gas = true, gate = 1 }) => {
+      const cross = ({ phase, lift = 0, gas = true, gate = 1, smash = 1, barrier = 1 }) => {
         db.state.phase = phase;
         db.state.lift = lift;
+        db.state.barrier = barrier;
         db.state.knocked = [-1, -1];
         const fb = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => null, net,
           locoSpeed: () => boostCruise(), locoHeld: () => gas, drawbridge: () => db });
         fb.tune.turnDetent = 0;
         fb.tune.bridgeGate = gate;
+        fb.tune.bridgeSmash = smash;
         fb.update(STEP);
         fb.place(db.arms.cx + 2, db.arms.z0 - 16, -Math.PI / 2);
         taxi.v = gas ? boostCruise() : SPEED;
@@ -1014,7 +1016,7 @@ taxi.stickNudge = 0;
           mega ||= taxi.hopKind === 'bridge';
         }
         for (let t = 0; t < 0.3; t += STEP) { fb.update(STEP); traffic.update(STEP); }
-        return { z: taxi.z, mega, land: lands[0], knocked: db.state.knocked[0] >= 0 };
+        return { z: taxi.z, mega, land: lands[0], knocked: db.state.knocked[0] >= 0, both: db.state.knocked.every((k) => k >= 0) };
       };
       if (!db) check('the drawbridge builds headless', false);
       else {
@@ -1023,12 +1025,28 @@ taxi.stickNudge = 0;
         const coast = cross({ phase: 'lifting', lift: 0.3, gas: false });
         const open = cross({ phase: 'open' });
         const classic = cross({ phase: 'up', lift: 1, gate: 0 });
+        // Smashing the arms (`bridgeSmash`): coming down at 21° is Mega Air too, and so is lifting at
+        // 4° (under the rails' 8°); flat with the arms down it smashes both and drives across; past
+        // 45° it is still the wall; and under `?bridgesmash=classic` the lowering leaf is a wall.
+        const falling = cross({ phase: 'lowering', lift: 0.3 });
+        const early = cross({ phase: 'lifting', lift: 4 / 70 });
+        const flat = cross({ phase: 'closing', lift: 0, barrier: 1 });
+        const steep = cross({ phase: 'lowering', lift: 50 / 70 });
+        const oldFalling = cross({ phase: 'lowering', lift: 0.3, smash: 0 });
         check('drawbridge: arms down stop the taxi at them, and off the gas in the jump window too',
           up.z < db.arms.z0 && !up.mega && coast.z < db.arms.z0 && !coast.mega,
           `stopped at z ${up.z.toFixed(1)} and ${coast.z.toFixed(1)} against arms at ${db.arms.z0.toFixed(1)}`);
         check('...on the gas with the leaves rising it is Mega Air, landing past the far bank with the arm knocked',
           jump.mega && jump.land?.big && jump.land.kind === 'bridge' && jump.land.z > db.arms.z1 && jump.knocked,
           `landed at z ${jump.land?.z.toFixed(1)} (far arm ${db.arms.z1.toFixed(1)})`);
+        check('...the leaves coming down below 45° are Mega Air as well, and so is the start of the lift',
+          falling.mega && falling.land?.z > db.arms.z1 && falling.knocked && early.mega && early.land?.z > db.arms.z1,
+          `falling landed ${falling.land?.z.toFixed(1)}, early ${early.land?.z.toFixed(1)}`);
+        check('...flat with the arms down, it smashes through both arms and drives across',
+          !flat.mega && flat.z > db.arms.z1 && flat.both, `reached z ${flat.z.toFixed(1)}, both knocked ${flat.both}`);
+        check('...past 45°, and under ?bridgesmash=classic coming down, the arms are still the wall',
+          !steep.mega && steep.z < db.arms.z0 && !oldFalling.mega && oldFalling.z < db.arms.z0,
+          `steep ${steep.z.toFixed(1)}, classic ${oldFalling.z.toFixed(1)} against ${db.arms.z0.toFixed(1)}`);
         check('...and open, or under ?freebridge=classic, it is a road',
           open.z > db.arms.z1 && !open.mega && classic.z > db.arms.z1,
           `open reached z ${open.z.toFixed(1)}, classic ${classic.z.toFixed(1)}`);

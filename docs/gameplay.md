@@ -1620,11 +1620,17 @@ below still made last-minute turns hard.
   arms are solid (`bridgeGate`): from when they start down until they are half way back up, the road
   from arm to arm is a box cut out of the collision field (`arms`/`barred` in game/drawbridge.js),
   and the taxi stops at the arm. While the lamps flash with the arms still up (`clearing`) it is a
-  road, and a taxi on the deck holds the lift there like any car. The way past is the rails' Mega
-  Air: when the drawbridge's own gate says go (on the gas, the leaves rising through 8°–45°), a taxi
-  lined up within 20° reaching within 1.5 units of the near arm (`MEGA_AIR_REACH`) knocks it and flies
-  the traffic model's bridge arc, squared onto the span: up the leaf, off the tip, the double flip and
-  the slow-mo, down past the far bank, Mega Air +3. Tyler, 2026-12-01: "do the draw bridge".
+  road, and a taxi on the deck holds the lift there like any car. The way past is to smash the arms
+  (`bridgeSmash`): on the gas at hop speed, lined up within 20° and reaching within 1.5 units of the
+  near arm (`MEGA_AIR_REACH`), the arm gives whenever the leaves are below 45°, rising or falling. With
+  the leaves up more than 2° (`SMASH_FLAT`), or lifting at all, the taxi knocks the arm and flies the
+  traffic model's bridge arc, squared onto the span: up the leaf, off the tip, the double flip and the
+  slow-mo, down past the far bank, Mega Air +3. With them flat (the arms coming down before the lift,
+  the end of the lowering, the arms going back up) it smashes through both arms and drives straight
+  across. Past 45°, off the gas or too slow, the arms are the wall. Tyler, 2026-12-01: "do the draw
+  bridge"; 2026-12-03: "when the drawbridge is at like not its full tilt ... I should be able to smash
+  through the barricade and make the jump". It first gave only where the rails' gate does, rising
+  through 8°–45°, a couple of seconds of the cycle; `?bridgesmash=classic` keeps that.
   `?freebridge=classic` drives across it whatever it is doing.
 - **The stops come to you.** A free taxi has no route for a tap to plan, so the burger joint, the
   gas station and the garage take it by driving in (`freeStops` in main.js). Within 24 units of a

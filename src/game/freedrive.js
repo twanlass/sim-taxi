@@ -171,6 +171,16 @@ const ARCH_ALIGN = (20 * Math.PI) / 180;
 // How far short of the arm the launch reaches back, past the body's own radius: a frame at Loco is
 // 0.4 units, so 1.5 is several frames' warning before the wall would have stopped it.
 const MEGA_AIR_REACH = 1.5;
+// Smashing the arms (`bridgeSmash`; Tyler, 2026-12-03: "when the drawbridge is at like not its full
+// tilt ... I should be able to smash through the barricade and make the jump"). The rails' window —
+// on the way up, 8°–45° — was the only time the arms gave, and it lasts a couple of seconds of a
+// cycle the player mostly meets with the leaves already up or coming down. Now, on the gas at speed,
+// the arms give whenever the leaves are below the window's top (`STUNT_TO`, 45°), rising *or*
+// falling: up the leaf and Mega Air off it while it is above `SMASH_FLAT`, or while it is lifting at
+// all (it will be under the car in a moment); through the arms and straight across while it is flat —
+// the arms coming down before the lift, the last of the lowering, the arms going back up. Past 45°,
+// or off the gas, or slow, the arms are still the wall, and the taxi bounces off them.
+const SMASH_FLAT = (2 * Math.PI) / 180;
 /** The detent's angles, for the steering overlay (game/drivedebug.js) to draw its windows. */
 export const DETENT_ANGLES = { from: DETENT_FROM, catch: DETENT, break: DETENT_BREAK, move: DETENT_MOVE };
 const CORNER_QUIET = 0.3;
@@ -310,7 +320,7 @@ export const FREE_TUNING = Object.freeze({
   reverseStick: 1,
   // The drift (`DRIFT_*`): 0/1 for whether a brake tap starts one, the grip while sliding, how much
   // faster the nose may swing, and the slowest it starts at.
-  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
+  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, bridgeSmash: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
   // The ¾ view's stick: how much of the camera's tilt a push undoes — see `screenToGround`. 0 puts
   // the streets on the stick's diagonals; 1 is the push read exactly as drawn (the first cut).
   stickCorrect: 0,
@@ -657,9 +667,12 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   boxes = [], posts = [], capsules = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
   drawbridge = () => null, tune = { ...FREE_TUNING } }) {
   // The drawbridge with its arms down is a wall across the road from arm to arm (`bridgeGate`).
+  // Set while the taxi drives through arms it smashed with the leaves flat (`SMASH_FLAT`): the wall
+  // is gone for it until it is past the far arm.
+  let smashing = null;
   const gateBox = () => {
     const b = tune.bridgeGate ? drawbridge() : null;
-    if (!b?.barred) return null;
+    if (!b?.barred || smashing) return null;
     const a = b.arms;
     return { cx: a.cx, cz: (a.z0 + a.z1) / 2, hx: a.half, hz: (a.z1 - a.z0) / 2 };
   };
@@ -1209,7 +1222,22 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // --- Up the drawbridge's rising leaf: Mega Air (`MEGA_AIR_REACH`).
     const bridge = tune.bridgeGate && tune.bigAir ? drawbridge() : null;
     const stunt = bridge?.stunt;
-    if (stunt && stunt.gate({ boost: loco }) === 'go' && v >= HOP_MIN_V && !drifting && uturnLeft <= 0) {
+    if (smashing) {
+      // Through the arms on a flat deck: knock the far one on the way out, and the wall is back once
+      // the car is past it, turned round, or the arms are up.
+      const arms = bridge?.arms;
+      const past = arms && (smashing.dir > 0 ? z > arms.z1 + tune.bodyR : z < arms.z0 - tune.bodyR);
+      const back = arms && (smashing.dir > 0 ? z < arms.z0 - tune.bodyR - 1 : z > arms.z1 + tune.bodyR + 1);
+      if (past) stunt?.knock(smashing.far);
+      if (!bridge?.barred || past || back) smashing = null;
+    }
+    let verdict = null;
+    if (stunt && tune.bridgeSmash) {
+      const a = stunt.angle();
+      verdict = !bridge.barred || !loco || a > stunt.window.to ? null
+        : bridge.state?.phase === 'lifting' || a >= SMASH_FLAT ? 'go' : 'flat';
+    } else if (stunt) verdict = stunt.gate({ boost: loco }) === 'go' ? 'go' : null;
+    if (verdict && !smashing && v >= HOP_MIN_V && !drifting && uturnLeft <= 0) {
       const along = -Math.sin(yaw);
       const dir = Math.sign(along);
       const arms = bridge.arms;
@@ -1218,7 +1246,11 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       if (Math.abs(along) >= Math.cos(ARCH_ALIGN)
         && Math.abs(x - arms.cx) < arms.half && gap > -0.5 && gap <= tune.bodyR + MEGA_AIR_REACH) {
         const laneId = bridge.laneIds[dir > 0 ? 0 : 1];
-        const hinge = stunt.hingeFor(laneId);
+        if (verdict === 'flat') {
+          smashing = { dir, far: bridge.laneIds[dir > 0 ? 1 : 0] };
+          stunt.knock(laneId);
+        }
+        const hinge = verdict === 'go' && stunt.hingeFor(laneId);
         const lane = net.laneById.get(laneId);
         const ahead = lane?.exits.map((id) => net.turnById.get(id)).find((tn) => tn.hand === 'straight');
         const beyond = ahead && net.laneById.get(ahead.outLane);
