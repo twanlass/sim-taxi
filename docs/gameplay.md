@@ -1921,8 +1921,15 @@ flip it by hand. Copy gives both, under `touch` and `pad`.
 
 **On a phone it opens on a quick set** (Tyler: "simple and usable on iPhone"): the stick switch, the
 steering stick's dead zone, Slow turn (`turnTight`), Fast turn (`turnTop`) and Smoothing
-(`yawLag`), each a big slider on one line, with Copy, Reset and More, which shows everything.
-With a mouse it opens on everything.
+(`yawLag`), each a big slider on one line, then an Assists row of two chips, Lane (`laneOn`, lane
+assist) and Turn (`turnDetent`, the turn detent), each lit while on and kept per stick. Copy, Reset
+and More sit on top; More shows everything. With a mouse it opens on everything.
+
+**The turning sliders are curved toward their low end** (Tyler, 2026-12-03: "zoom them in so I can
+adjust smaller values more easily"): a row may carry a `curve` exponent, and the value is
+`min + (max - min) * t^curve` of the track, rounded to the row's step. Slow turn is 2.5, Fast turn
+and Smoothing 3, the dead zones 1.6, so the values a tuned car actually sits at (3.6u, 4.5u,
+0.01s) land mid-track rather than in the first few pixels.
 
 ### A game controller
 
