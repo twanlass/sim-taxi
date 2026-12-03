@@ -2501,6 +2501,11 @@ if (freeDrive && new URLSearchParams(window.location.search).get('turnassist') =
 if (freeDrive && new URLSearchParams(window.location.search).get('freeair') === 'classic') {
   freeDrive.tune.bigAir = 0;
 }
+// Reverse (`reverseStick` in game/freedrive.js): the brake with the stick pulled back.
+// `?reverse=classic` backs up on the brake alone.
+if (freeDrive && new URLSearchParams(window.location.search).get('reverse') === 'classic') {
+  freeDrive.tune.reverseStick = 0;
+}
 // The drawbridge (`bridgeGate`): its arms a wall, its rising leaves Mega Air. `?freebridge=classic`
 // drives across it whatever it is doing, as free driving first did.
 if (freeDrive && new URLSearchParams(window.location.search).get('freebridge') === 'classic') {

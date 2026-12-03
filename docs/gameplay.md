@@ -1644,10 +1644,14 @@ below still made last-minute turns hard.
   `layRubber`): from the first frame of a drift to its last, and on any turn sliding faster than
   `FREE_SKID_SLIP` (2.5 u/s) sideways, with the screech on the frame it starts. Hard braking marks
   all four wheels as it always has.
-- **Brake to reverse.** Hold the brake once the car has stopped and after 0.3s (`reverseDelay`) it
-  backs up, to 4 u/s (`reverseSpeed`, half cruise), for getting out of a corner — Tyler, nosed into
-  a building: "I can't back up in any way". The delay keeps a brake held to stop from rolling
-  backwards the moment the car does. Letting go rolls it to a stop and the gas pulls it forward. The
+- **Brake and stick back to reverse.** Stopped, hold the brake *and* pull the stick back (pointing
+  behind the nose in the ¾ views, down in Turn steering; `reverseStick`) and it backs up, to 8 u/s
+  (`reverseSpeed`), for getting out of a corner — Tyler, nosed into a building: "I can't back up in
+  any way". The brake alone stops the car and holds it: it first backed up on the brake alone, and a
+  brake held to *stop* rolled backwards the moment the car did (Tyler, 2026-12-03: "let's not make
+  break alone do the reverse"; `?reverse=classic` puts that back). A hold before it engages was the
+  other way offered, and was passed over because it lags a reverse you do want and still surprises a
+  long stop. Letting go of the stick or the brake rolls it to a stop and the gas pulls it forward. The
   turn rate is the speed's size, so it steers backing up and still cannot pivot when stopped. In the
   ¾ views the stick aims the *tail*; in Turn steering it steers like a car's wheel in reverse (right
   swings the tail right). Against a wall it slides tail first. Lane assist is off while backing.

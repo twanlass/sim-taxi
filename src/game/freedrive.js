@@ -75,6 +75,14 @@ const GAS_ACCEL = 12;
 const REVERSE_DELAY = 0.3;
 const REVERSE_SPEED = 4;
 const REVERSE_ACCEL = 6;
+// ...and only with the stick pulled back as well (`reverseStick`; Tyler, 2026-12-03: "let's not make
+// break alone do the reverse. I think we need to also be pulling backwards on the joystick"). The
+// brake alone stops the car and holds it there. "Back" is the stick pointing more than this far off
+// the nose — behind the car, in the ¾ views where the stick is a heading — or pulled down in Turn
+// steering. Backing up, the stick aims the tail, so the same test keeps it backing: let the stick go,
+// or swing it round in front of the nose, and the car rolls to a stop. `?reverse=classic` is the
+// brake alone (main.js).
+const REVERSE_BACK = Math.PI / 2;
 // The drift (Tyler, 2026-11-25: "some drifting?"): steering at speed, a tap of the brake — the
 // game's own drift gesture, a thumb sliding off the gas onto the brake and back (game/pedals, "The
 // pedal slide") — breaks the rear loose. While it lasts the tyres take a sideways slide back at
@@ -298,6 +306,8 @@ export const FREE_TUNING = Object.freeze({
   gasTop: 16, locoAccel: 24,
   // Brake-to-reverse (`REVERSE_*`): the speed, the pull-away, and the hold before it engages.
   reverseSpeed: 8, reverseAccel: REVERSE_ACCEL, reverseDelay: 0,
+  // ...and 1 for the stick having to be pulled back with the brake (`REVERSE_BACK`), 0 the brake alone.
+  reverseStick: 1,
   // The drift (`DRIFT_*`): 0/1 for whether a brake tap starts one, the grip while sliding, how much
   // faster the nose may swing, and the slowest it starts at.
   drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
@@ -675,6 +685,15 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let wasStaged = false;
   // How long the brake has been held on a stopped (or reversing) car, in seconds. See `update`.
   let reverseClock = 0;
+  /** The stick pulled back, for reverse (`REVERSE_BACK`): behind the nose, or down in Turn steering. */
+  function pulledBack() {
+    const raw = stick();
+    if (!raw) return false;
+    const p = tune.invertSteer ? { ...raw, dx: -raw.dx } : raw;
+    if (tune.turnSteer) return p.dy > Math.abs(p.dx);
+    const g = screenToGround(p.dx, p.dy, toScreen, tune.stickCorrect);
+    return Boolean(g) && Math.abs(wrap(Math.atan2(-g.z, g.x) - taxi.yaw)) > REVERSE_BACK;
+  }
   // The drift: on or not, the seconds the stick has not asked for a turn, and the brake's last
   // press — when it went down, and whether it was down last frame. See `update`.
   let drifting = false;
@@ -885,7 +904,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // the car up instead. Letting go of the brake ends it — the car rolls to a stop, or the gas
     // pulls it forward, braking out of the reverse first. A stall is no bar: backing out of what it
     // hit is the point. A stun is.
-    const canReverse = taxi.braking && !(taxi.stun > 0) && tune.reverseSpeed > 0;
+    const canReverse = taxi.braking && !(taxi.stun > 0) && tune.reverseSpeed > 0
+      && (!tune.reverseStick || pulledBack());
     const stoppedOrBacking = v < 0 || Math.abs(v) < STOPPED_V;
     if (canReverse && stoppedOrBacking) reverseClock += dt;
     else reverseClock = 0;
@@ -904,8 +924,9 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     if (reversing) {
       v = v > want ? Math.max(want, v - tune.reverseAccel * dt) : Math.min(want, v + tune.brake * dt);
     } else if (v < 0) {
-      // Out of reverse: by the brake's rate when the gas is down, else rolling to a stop.
-      v = Math.min(Math.max(want, 0), v + (want > 0 ? tune.brake : Math.max(tune.roll, 1)) * dt);
+      // Out of reverse: by the brake's rate when the gas or the brake is down (the stick let go with
+      // the brake still held), else rolling to a stop.
+      v = Math.min(Math.max(want, 0), v + (want > 0 || taxi.braking ? tune.brake : Math.max(tune.roll, 1)) * dt);
     } else if (v < want) v = Math.min(want, v + (gas ? (loco ? tune.locoAccel : tune.gasAccel) : tune.accel) * dt);
     else v = Math.max(want, v - (held ? tune.brake : gas ? tune.roll : tune.coast) * dt);
     const backing = v < -1e-3;

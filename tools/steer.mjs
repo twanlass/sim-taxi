@@ -555,13 +555,24 @@ taxi.stickNudge = 0;
       check('a building met head-on still stops the taxi', taxi.v < 1 && taxi.x < cx - 3 - R + 0.1,
         `v ${taxi.v.toFixed(2)}`);
       push = null;
-      // ...and the brake held backs it out (brake to reverse).
+      // The brake alone holds it there (`reverseStick`)...
       const wallX = taxi.x;
       taxi.braking = true;
+      run(1);
+      check('nosed into a building, the brake alone does not back it up', wallX - taxi.x < 0.05,
+        `${(wallX - taxi.x).toFixed(2)} units back`);
+      // ...and with the stick pulled back as well, it backs out (brake to reverse).
+      hold(Math.PI);
       run(1.5);
+      const backed = wallX - taxi.x;
+      // Let the stick go and it rolls to a stop, the brake still down.
+      push = null;
+      run(1);
       taxi.braking = false;
-      check('nosed into a building, the brake held backs the taxi out', wallX - taxi.x > 2,
-        `${(wallX - taxi.x).toFixed(1)} units back off the wall`);
+      check('...the brake with the stick pulled back backs the taxi out', backed > 2,
+        `${backed.toFixed(1)} units back off the wall`);
+      check('...and letting the stick go stops it backing', Math.abs(taxi.v) < 0.05 && wallX - taxi.x < backed + 1.5,
+        `v ${taxi.v.toFixed(2)}`);
       run(2);
     }
 
@@ -1042,8 +1053,9 @@ taxi.stickNudge = 0;
       }
       setBridgeStunt(null);
     }
-    // Brake to reverse: the brake held on a stopped car backs it up once `reverseDelay` has run,
-    // letting go rolls it to a stop, and backing up the stick aims the tail.
+    // Brake to reverse: the brake held on a stopped car with the stick pulled back backs it up once
+    // `reverseDelay` has run; the brake alone does not (`reverseStick`); letting go rolls it to a
+    // stop; and backing up the stick aims the tail.
     {
       let stickPush = null;
       const rv = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => stickPush, net,
@@ -1057,6 +1069,11 @@ taxi.stickNudge = 0;
       taxi.v = 0;
       taxi.stalled = false;
       taxi.braking = true;
+      for (let t = 0; t < 1.5; t += STEP) rv.update(STEP);
+      const alone = taxi.v;
+      // Pulled back: due south, behind the nose.
+      const south = toScreen(0, 1);
+      stickPush = { dx: south.x * 30, dy: south.y * 30, len: 30 };
       for (let t = 0; t < 0.2; t += STEP) rv.update(STEP);
       const early = taxi.v;
       // Read after an update: `place` moves the model, and `taxi.z` follows on its next frame.
@@ -1065,19 +1082,28 @@ taxi.stickNudge = 0;
       const backing = taxi.v;
       const backed = taxi.z - z0;
       taxi.braking = false;
+      stickPush = null;
       for (let t = 0; t < 3; t += STEP) rv.update(STEP);
       const after = taxi.v;
-      check('brake held at a stop: nothing for the first moment, then it backs up',
+      check('the brake alone, held at a stop, does not back it up', alone === 0, `v ${alone.toFixed(2)} after 1.5s`);
+      check('brake held at a stop with the stick back: nothing for the first moment, then it backs up',
         early === 0 && Math.abs(backing + FREE_TUNING.reverseSpeed) < 0.05 && backed > 2,
         `v ${early.toFixed(2)} at 0.2s, ${backing.toFixed(2)} at 1.7s, ${backed.toFixed(1)} units backed (south)`);
       check('...and letting go of the brake rolls it to a stop', after === 0, `v ${after.toFixed(2)}`);
-      // Backing up with the stick pushed east: the tail swings east, the nose round to the west.
+      // Backing up with the stick pushed east: the tail swings east, the nose round to the west. East
+      // is square off a north nose, not behind it, so it sets off pulled back to the south-east. The
+      // stick read exactly as drawn (`stickCorrect` 1), so the push is the ground direction it names;
+      // under the shipped 0 a screen push that is drawn due east reads a few degrees north of it.
+      rv.tune.stickCorrect = 1;
       taxi.braking = true;
       rv.place(lineX(1) + 2, lineZ(GRID_J) - 40, Math.PI / 2);
       taxi.v = 0;
+      const se = toScreen(1, 1);
+      stickPush = { dx: se.x * 4, dy: se.y * 4, len: Math.hypot(se.x, se.y) * 4 };
+      for (let t = 0; t < 0.6; t += STEP) rv.update(STEP);
       const east = toScreen(1, 0);
       stickPush = { dx: east.x * 4, dy: east.y * 4, len: Math.hypot(east.x, east.y) * 4 };
-      for (let t = 0; t < 3; t += STEP) rv.update(STEP);
+      for (let t = 0; t < 2.4; t += STEP) rv.update(STEP);
       stickPush = null;
       taxi.braking = false;
       const noseOff = Math.abs(Math.atan2(Math.sin(taxi.yaw - Math.PI), Math.cos(taxi.yaw - Math.PI)));
