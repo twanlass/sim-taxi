@@ -2651,9 +2651,12 @@ the claim and beat faster as the robot closed.
 
 **The first lock of a run is shown, not just painted** (`startLockBeat` in main.js; Tyler,
 2026-11-30: "pan to the robo taxi and follow it for a beat and watch it pick up a rider ... just to
-comm what they are and they will pickup riders"). The first robo-taxi of a race comes on at the far
-end of a lane straight into a waiting rider's junction, within a block of them and set on them
-(`spawnNear`, `spawnBeside` in game/robotaxi.js). When it locks on, the camera rides out to it on
+comm what they are and they will pickup riders"). The first robo-taxi of a race comes on half a
+block from a waiting rider, on the far half of a lane straight into their junction, set on them and
+standing still (`spawnNear`, `spawnBeside` in game/robotaxi.js). It may appear as close as 12 units
+to the taxi: with the usual 50-unit spawn clearance, a rider near the cab sent it to the anywhere
+fallback, which lapped and never arrived (Tyler's phone, 2026-12-02). It is held until the camera
+is on it, then pulls out. When it locks on, the camera rides out to it on
 the shortcuts' tracking ride (`chaseTo`), then follows it at `LOCK_WATCH_ZOOM` while it drives up,
 stops and takes the rider. The rider's disc and pie turn cyan as the rider comes into frame (once the
 camera has caught up with the robot, so a rider already on screen does not light first), and
@@ -2661,8 +2664,8 @@ camera has caught up with the robot, so a rider already on screen does not light
 capped at `LOCK_WATCH_MAX` (9s). The world runs, since the pickup is the point; the fare clocks hold
 and the taxi brakes to a stop with Loco Mode let go, so nothing is lost by looking away. A finger on
 the map ends it, as does the rider going any other way. Every later lock just paints the disc. If no
-rider has a lane into their corner clear of the taxi for six seconds, the first one comes on anywhere
-and the beat follows it the same way.
+rider has a free lane into their corner for six seconds (an empty board), the first one comes on
+anywhere and the beat follows it the same way.
 
 **A locked rider never times out** (fares.js `clockHeld`, wired in main.js off
 `robotaxis.claimOf`): their clock stops where it stands for as long as a robo-taxi is after them
