@@ -874,7 +874,7 @@ function turnWeather(dt) {
   snow.state.fallScale = w.snow;
   SNOW_UNIFORMS.uSnowFront.value.set(w.front.x, w.front.z, SNOW_RATE / SNOW_SPREAD, SNOW_COVER_MAX);
   if (w.depth > 0) snowTracks?.();
-  snow.update(dt, snowCamera, THREE.MathUtils.clamp(0.35 + 0.5 * hemi.intensity + 0.1 * sun.intensity, 0.35, 1), taxiNow?.());
+  snow.update(dt, snowCamera, THREE.MathUtils.clamp(0.35 + 0.5 * hemi.intensity + 0.1 * sun.intensity, 0.35, 1), taxiNow?.(), viewport.height());
   // The grip and the slide off the cover under the taxi, as the squall's are off the wet under it.
   const t = taxiNow?.();
   const deep = t ? Math.min(1, weatherTurn.coverAt(t.x, t.z)) : 0;
@@ -933,7 +933,7 @@ function applySnow(dt) {
   holidayLights?.update(dt);
   setSlip(taxiPlowed() ? 0 : Math.min(1, snow.state.level));
   // The flakes dim with the light, so a dusk flake is not a white dot on a dark street.
-  snow.update(dt, snowCamera, THREE.MathUtils.clamp(0.35 + 0.5 * hemi.intensity + 0.1 * sun.intensity, 0.35, 1), taxiNow?.());
+  snow.update(dt, snowCamera, THREE.MathUtils.clamp(0.35 + 0.5 * hemi.intensity + 0.1 * sun.intensity, 0.35, 1), taxiNow?.(), viewport.height());
   const cover = Math.min(1, snow.state.level);
   setGrip(THREE.MathUtils.lerp(1, SNOW_GRIP, cover));
   runningLevel = THREE.MathUtils.smoothstep(SNOW_DARK, 0.25, 0.42);

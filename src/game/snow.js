@@ -4,6 +4,7 @@ import { SNOW_UNIFORMS } from '../util/geo.js';
 import { MAX_SPAN } from '../city/grid.js';
 import { gpuMaterials } from '../util/gpu.js';
 import { flakeTwin } from './gpusnowfall.js';
+import { PHONE_PX_PER_UNIT } from './camera.js';
 
 /**
  * A snowstorm — the holiday weather (`getSnow` in util/shot.js). It stands in for the squall for
@@ -80,6 +81,15 @@ const FLAKE_OPACITY = 0.9;
 export const CLEAR_IN = 0.3;
 export const CLEAR_OUT = 0.8;
 export const CLEAR_KEEP = 0.15;
+/*
+ * And the flakes are sized to the screen (Tyler, 2026-12-03: "size to screen too"): the px a flake
+ * measures on a portrait phone at play zoom (`FLAKE_SIZE` at `PHONE_PX_PER_UNIT`), whatever the
+ * zoom. In world units they grew with every zoom in: Joystick mode plays ~1.45x closer (11.7 pt a
+ * unit in Tyler's still against 8.1), and that read as blobs over the taxi as much as their number
+ * did. Sizing to a share of the frame's height instead was tried first and lost the snow: a phone
+ * held landscape is less than half as tall, and the flakes went to specks. Held off with the
+ * clearing, under the same `?snowclear=classic`.
+ */
 
 /** How dark the city reads to its lights: most windows and every headlight on, the sky still day. */
 export const SNOW_DARK = 0.42;
@@ -331,8 +341,11 @@ export function createSnow({ pin = null, held = false, clear = true } = {}) {
 
   const clearView = new THREE.Vector3();
 
-  /** `taxi`: where the clearing is, {x, z} on the ground (null for none). */
-  function update(dt, camera = null, light = 1, taxi = null) {
+  /**
+   * `taxi`: where the clearing is, {x, z} on the ground (null for none). `viewH`: the canvas's CSS
+   * height, for sizing the flakes to the screen (0: world units, as the tests run).
+   */
+  function update(dt, camera = null, light = 1, taxi = null, viewH = 0) {
     state.t += dt;
     state.fall = (state.pinned ? 1 : gust(state.t)) * state.fallScale;
     // Left visible with nothing falling (every flake is thrown out of the clip volume at density 0):
@@ -363,6 +376,9 @@ export function createSnow({ pin = null, held = false, clear = true } = {}) {
       const half = Math.min(camera.right - camera.left, camera.top - camera.bottom) / (2 * camera.zoom);
       c.set(clearView.x, clearView.y, CLEAR_IN * half, CLEAR_OUT * half);
     } else c.z = 0;
+    // View units per CSS px, times the px a flake is on the reference phone.
+    uniforms.uSize.value = clear && viewH > 0 && camera?.isOrthographicCamera
+      ? FLAKE_SIZE * PHONE_PX_PER_UNIT * ((camera.top - camera.bottom) / camera.zoom / viewH) : FLAKE_SIZE;
   }
 
   return {
