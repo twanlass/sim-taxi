@@ -1886,13 +1886,28 @@ reason. `?driveviz=turn` shows only that layer, the nose and the final heading, 
 centred at the top.
 
 **The Drive panel** (`game/drivetune.js`, the 🎛 button under pause, or `T`; it and the overlay
-exist only under `?dev`, `?debug` or `?driveviz`, so a player drives on the shipped values) tunes all of it live:
+exist under `?dev`, `?debug` or `?driveviz`, and whenever Joystick mode is on in the debug settings,
+which is the way to them in the iOS app; a player who never turns Joystick mode on drives on the
+shipped values) tunes all of it live:
 the ¾ camera (zoom, follow, look-ahead), speed (cruise,
 Loco, acceleration, brake, coast), steering (sensitivity, response curve, stiffness, inertia, turn
 rate and circle, the street magnet), grip and walls. Every slider writes straight into the object
 the simulation reads each frame (`freeDrive.tune`, the copy of `QUARTER_VIEW`), so nothing rebuilds. Moved
 values are saved per device and come back on the next load; a double-click resets one row, Reset
-resets all, and Copy puts every value on the clipboard as JSON.
+resets all, and Copy puts every value on the clipboard as JSON. In the iOS app the page is not a
+secure context, so Copy goes through the shell's `clipboard` handler (`ClipboardBridge`), then
+the web clipboard, then the share sheet.
+
+**Steering is kept per stick** (Tyler, 2026-12-03: "joystick feels diff on mobile vs my ps4
+controller"). The Steering section's sliders and switches, and each stick's dead zone, have one
+profile for the touch stick and one for a gamepad. Whichever stick last steered drives the car on
+its profile and is the one the panel edits; the Touch stick / Gamepad switch shows which and can
+flip it by hand. Copy gives both, under `touch` and `pad`.
+
+**On a phone it opens on a quick set** (Tyler: "simple and usable on iPhone"): the stick switch, the
+steering stick's dead zone, Slow turn (`turnTight`), Fast turn (`turnTop`) and Smoothing
+(`yawLag`), each a big slider on one line, with Copy, Reset and More, which shows everything.
+With a mouse it opens on everything.
 
 ### A game controller
 
