@@ -2385,17 +2385,50 @@ const steer = steerOn ? createSteer({
 // to your drop-off" (Tyler, 2026-11-24). It does not follow the player's detours; it is a
 // suggestion drawn on the city, re-planned only when the ride's target itself moves (a getaway's
 // next checkpoint). `pendingTarget` on the stand-in car is what keys the band's one rollout sweep.
+//
+// **Free driving re-routes it from the taxi, GPS-style** (Tyler, 2026-12-03: "the path needs to
+// route from the taxi as it moves"). A free taxi leaves the suggested route the moment the player
+// takes a different street, and a fixed path then pointed back at a corner the car had left. Now the
+// band is drawn from the taxi's own lane every frame (so it is trimmed behind the car), and the
+// route under it is re-planned only when the lane the taxi is on changes — keyed on the plan's
+// endpoints, not re-planned every frame (CLAUDE.md, "Re-planning a route every frame") — and only
+// once that lane has held for `GUIDE_SETTLE`, so a car crossing a junction box, where the nearest
+// lane flips between arms for a frame or two, does not flick the band between routes.
+// `?routelive=classic` keeps the fixed path.
+const GUIDE_LIVE = new URLSearchParams(window.location.search).get('routelive') !== 'classic';
+const GUIDE_SETTLE = 0.35;
+const ROUTE_CHEVRONS = new URLSearchParams(window.location.search).get('routedir') !== 'classic';
 let rideGuide = null;
-function steerGuide() {
+function steerGuide(dt = 0) {
   const riding = fares.carrying();
   if (!riding) { rideGuide = null; return null; }
+  const taxi = traffic.taxi;
   if (rideGuide?.target !== riding.target) {
-    const route = findRoute(planOrigin(traffic.taxi), riding.target);
+    const origin = planOrigin(taxi);
+    const route = findRoute(origin, riding.target);
     rideGuide = {
       target: riding.target,
       car: { pendingTarget: riding.target },
-      path: route ? routePath(traffic.taxi, route, { onward: false }) : null,
+      route,
+      key: `${origin.i},${origin.j},${origin.d}`,
+      pending: null,
+      held: 0,
+      path: route ? routePath(taxi, route, { onward: false }) : null,
     };
+  } else if (GUIDE_LIVE && freeDrive?.active() && taxi.lane && !taxi.staged) {
+    const origin = planOrigin(taxi);
+    const key = `${origin.i},${origin.j},${origin.d}`;
+    if (key === rideGuide.key) rideGuide.pending = null;
+    else if (key !== rideGuide.pending) { rideGuide.pending = key; rideGuide.held = 0; }
+    else if ((rideGuide.held += dt) >= GUIDE_SETTLE) {
+      const route = findRoute(origin, riding.target);
+      if (route) { rideGuide.route = route; rideGuide.key = key; }
+      rideGuide.pending = null;
+    }
+    // The stand-in car keeps its `pendingTarget`, so redrawing does not replay the band's sweep.
+    if (rideGuide.route && rideGuide.key === key) {
+      rideGuide.path = routePath(taxi, rideGuide.route, { onward: false });
+    }
   }
   return rideGuide.path ? rideGuide : null;
 }
@@ -5175,6 +5208,7 @@ if (hudDock) {
 // and so does the docked HUD, whose meter stands where it did.
 const chaseSiren = !hudDock && new URLSearchParams(window.location.search).get('chasesiren') !== 'classic'
   ? createChaseSiren() : null;
+const BIG_POINTERS = steerStick && new URLSearchParams(window.location.search).get('offmarkers') !== 'classic';
 const farePointers = createFarePointers({
   camera,
   // Aim at the kerb corner where the mark actually stands, not the intersection centre — a
@@ -5189,7 +5223,15 @@ const farePointers = createFarePointers({
   // frame, so no mark is ever off it and there is no pan to hand over. Passed as the predicate
   // rather than a boolean so a resize flips it without a reload.
   tappable: isNarrow,
+  // Joystick mode draws them bigger and further in (`body.big-pointers`; Tyler, 2026-12-03: "The
+  // offscreen markers could also be bigger, pulled in from the edges too"): the phone is held
+  // sideways, the thumbs are on the stick and the pedals at the two bottom corners, and an arrow
+  // hugging the frame edge was both small and under a thumb. 72px is the stick's own inset from
+  // the edge, so an arrow rides inside the ring the controls make. `?offmarkers=classic` keeps the
+  // old size and the 36px edge.
+  edgeMargin: BIG_POINTERS ? 72 : undefined,
 });
+if (BIG_POINTERS) document.body.classList.add('big-pointers');
 
 // The other half of the same problem, aimed the other way: the drop-off is somewhere the player is
 // driving to, and the police car is something driving at them. See game/sirenglow.js.
@@ -9826,10 +9868,13 @@ function tick() {
   // even though the taxi keeps driving it.
   if (selected && traffic.taxi.pendingTarget && !fares.state.gameOver) {
     paintRouteBand();
+    routeLine.setChevrons(false);
     routeLine.update(traffic.taxi, traffic.taxi.route, dt);
-  } else if (steer && steerLive() && steerGuide()) {
-    // Steered, the band is the ride's suggested route, fixed from the pickup — see `steerGuide`.
+  } else if (steer && steerLive() && steerGuide(dt)) {
+    // Steered, the band is the ride's suggested route — see `steerGuide` — with arrowheads flowing
+    // down it toward the drop-off (`setChevrons` in game/routeline.js; `?routedir=classic` is plain).
     paintRouteBand();
+    routeLine.setChevrons(ROUTE_CHEVRONS);
     routeLine.update(rideGuide.car, null, dt, rideGuide.path);
   } else {
     routeLine.hide();
