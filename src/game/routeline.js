@@ -723,7 +723,11 @@ const CHEVRON_PERIOD = 4.5;
 const CHEVRON_SWEEP = 1.3;
 const CHEVRON_WIDTH = 0.28;
 const CHEVRON_SPEED = 4;
-const CHEVRON_BOOST = 0.85;
+// A lift of the band's own paint rather than a stroke of white: at 0.85, mixed toward white with
+// the pulse, they read as a bright second object laid over the band (Tyler, 2026-12-03: "too bright
+// / contrasted"). 0.3 of alpha, a quarter of it toward white.
+const CHEVRON_BOOST = 0.3;
+const CHEVRON_WHITEN = 0.25;
 
 // A freshly routed band sweeps in from the car rather than appearing whole — the same reasoning
 // as the pulse: a static object popping into existence reads as "the UI updated", not "the taxi is
@@ -859,6 +863,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
       const float CHEVRON_WIDTH = ${CHEVRON_WIDTH.toFixed(4)};
       const float CHEVRON_SPEED = ${CHEVRON_SPEED.toFixed(4)};
       const float CHEVRON_BOOST = ${CHEVRON_BOOST.toFixed(4)};
+      const float CHEVRON_WHITEN = ${CHEVRON_WHITEN.toFixed(4)};
       const float GRAB_LIFT = ${GRAB_LIFT.toFixed(4)};
       const float GRAB_FOCUS = ${GRAB_FOCUS.toFixed(4)};
       const float GRAB_GLOW = ${GRAB_GLOW.toFixed(4)};
@@ -905,12 +910,12 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
         // Chevrons: edges swept back behind the middle, so each stripe points at the destination.
         float cp = fract((travel + abs(vSide) * CHEVRON_SWEEP - uTime * CHEVRON_SPEED) / CHEVRON_PERIOD);
         float chev = smoothstep(0.0, 0.06, cp) * (1.0 - smoothstep(CHEVRON_WIDTH, CHEVRON_WIDTH + 0.06, cp));
-        boost += uChevron * chev * envelope * CHEVRON_BOOST;
+        float chevLift = uChevron * chev * envelope * CHEVRON_BOOST;
 
         // Clamped: the lift and the pulse crest can both be on the same fragment, and together they
         // run past 1. Premultiplying an alpha over 1 paints a colour brighter than the paint.
-        float a = min(1.0, envelope + boost);
-        vec3 rgb = mix(uColor, vec3(1.0), min(1.0, boost + uGrab * focus * GRAB_WHITEN));
+        float a = min(1.0, envelope + boost + chevLift);
+        vec3 rgb = mix(uColor, vec3(1.0), min(1.0, boost + chevLift * CHEVRON_WHITEN + uGrab * focus * GRAB_WHITEN));
         gl_FragColor = vec4(rgb, a);
         #include <colorspace_fragment>
         #include <colorgrade_fragment>
@@ -1168,9 +1173,10 @@ function routeNodeMaterial(uniforms) {
   const pulseBoost = pow(max(0.0, cos(theta).mul(0.5).add(0.5)), PULSE_SHARPNESS).mul(envelope).mul(PULSE_BOOST);
   const cp = fract(dist.sub(u.uLength).add(abs(side).mul(CHEVRON_SWEEP)).sub(u.uTime.mul(CHEVRON_SPEED)).div(CHEVRON_PERIOD));
   const chev = smoothstep(0.0, 0.06, cp).mul(float(1).sub(smoothstep(CHEVRON_WIDTH, CHEVRON_WIDTH + 0.06, cp)));
-  const boost = pulseBoost.add(u.uChevron.mul(chev).mul(envelope).mul(CHEVRON_BOOST)).toVar();
+  const boost = pulseBoost.toVar();
+  const chevLift = u.uChevron.mul(chev).mul(envelope).mul(CHEVRON_BOOST).toVar();
 
-  material.colorNode = mix(u.uColor, vec3(1), min(1.0, boost.add(u.uGrab.mul(focus).mul(GRAB_WHITEN))));
-  material.opacityNode = min(float(1), envelope.add(boost));
+  material.colorNode = mix(u.uColor, vec3(1), min(1.0, boost.add(chevLift.mul(CHEVRON_WHITEN)).add(u.uGrab.mul(focus).mul(GRAB_WHITEN))));
+  material.opacityNode = min(float(1), envelope.add(boost).add(chevLift));
   return material;
 }
