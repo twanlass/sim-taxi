@@ -1018,29 +1018,42 @@ function roofFurniture(parts, cx, cz, cw, cd, deck, rng, keep = []) {
   // zoom a water tower is a 5px spike above the roofline, and on every roof that is a texture
   // rather than a landmark. Rare enough to notice one is the whole point of it.
   if (area > 12 && deck < MID_RISE && deck + TOWER_H < SKYLINE_CEILING && rng.chance(0.125)) {
-    const tx = cx + rng.jitter(Math.max(0, cw / 2 - TANK_R - 0.5));
-    const tz = cz + rng.jitter(Math.max(0, cd / 2 - TANK_R - 0.5));
-    footprint(tx, tz, TANK_R * 2, TANK_R * 2);
-    // Flagged on the keep-out itself: a tank is 3.3 tall, so a roof sign (the vet's dog, the donut)
-    // cannot share the deck with one. The dog's head went straight through it (Tyler, 2026-11-27).
-    keep[keep.length - 1].waterTower = true;
+    // Clear of the plant room and the AC drawn above. It used to be dropped wherever its jitter
+    // landed, and a leg standing inside a plant room's wall put the two front faces 0.002 apart —
+    // a z-fight `tools/zfight.mjs` found on city 7 once the courtyard rework reshuffled the
+    // stream. The drawn spot first, then the four corners of the same range; no tank if none fit.
+    const rx = Math.max(0, cw / 2 - TANK_R - 0.5);
+    const rz = Math.max(0, cd / 2 - TANK_R - 0.5);
+    const drawn = [cx + rng.jitter(rx), cz + rng.jitter(rz)];
+    const reach = TANK_R + 0.1;
+    const clear = ([x, z]) => keep.every((k) => x + reach <= k.x0 || x - reach >= k.x1
+      || z + reach <= k.z0 || z - reach >= k.z1);
+    const spot = [drawn, [cx - rx, cz - rz], [cx + rx, cz - rz], [cx - rx, cz + rz], [cx + rx, cz + rz]]
+      .find(clear);
+    if (spot) {
+      const [tx, tz] = spot;
+      footprint(tx, tz, TANK_R * 2, TANK_R * 2);
+      // Flagged on the keep-out itself: a tank is 3.3 tall, so a roof sign (the vet's dog, the donut)
+      // cannot share the deck with one. The dog's head went straight through it (Tyler, 2026-11-27).
+      keep[keep.length - 1].waterTower = true;
 
-    for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      parts.push(box(0.13, LEG_H, 0.13, tx + lx * TANK_R * 0.62, deck, tz + lz * TANK_R * 0.62,
-        color('rooftopIron')));
+      for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        parts.push(box(0.13, LEG_H, 0.13, tx + lx * TANK_R * 0.62, deck, tz + lz * TANK_R * 0.62,
+          color('rooftopIron')));
+      }
+      const tank = new THREE.CylinderGeometry(TANK_R, TANK_R * 0.94, TANK_H, 8);
+      tank.translate(tx, deck + LEG_H + TANK_H / 2, tz);
+      parts.push(bakeColor(tank, jitterColor(color('watertank'), rng, { l: 0.04 })));
+      // The hoop that holds the staves together. Two triangles' worth of ring is what stops the tank
+      // reading as a plain drum.
+      const hoop = new THREE.CylinderGeometry(TANK_R * 1.04, TANK_R * 1.02, 0.14, 8);
+      hoop.translate(tx, deck + LEG_H + TANK_H * 0.32, tz);
+      parts.push(bakeColor(hoop, color('rooftopIron')));
+      const cap = new THREE.ConeGeometry(TANK_R * 1.1, CAP_H, 8);
+      cap.translate(tx, deck + LEG_H + TANK_H + CAP_H / 2, tz);
+      parts.push(bakeColor(cap, color('roof')));
+      return;
     }
-    const tank = new THREE.CylinderGeometry(TANK_R, TANK_R * 0.94, TANK_H, 8);
-    tank.translate(tx, deck + LEG_H + TANK_H / 2, tz);
-    parts.push(bakeColor(tank, jitterColor(color('watertank'), rng, { l: 0.04 })));
-    // The hoop that holds the staves together. Two triangles' worth of ring is what stops the tank
-    // reading as a plain drum.
-    const hoop = new THREE.CylinderGeometry(TANK_R * 1.04, TANK_R * 1.02, 0.14, 8);
-    hoop.translate(tx, deck + LEG_H + TANK_H * 0.32, tz);
-    parts.push(bakeColor(hoop, color('rooftopIron')));
-    const cap = new THREE.ConeGeometry(TANK_R * 1.1, CAP_H, 8);
-    cap.translate(tx, deck + LEG_H + TANK_H + CAP_H / 2, tz);
-    parts.push(bakeColor(cap, color('roof')));
-    return;
   }
 
   // Or a mast, on the tall ones. The old threshold was `height > 22` against a ceiling of 16, so
@@ -1552,8 +1565,15 @@ function buildCourtyard(lot, block, rng, parts) {
   const peak = streakPeak(cx, cz);
 
   const t = rng.range(OPEN_WING[0], OPEN_WING[1]);
-  const hW = rng.range(5.2, 5.2 + block.centrality * 5);    // the -X wing
-  const hN = rng.range(5.2, 5.2 + block.centrality * 5);    // the -Z wing
+  // The two wings are never one height: drawn independently they often came out within a few
+  // tenths, and two cornices at nearly the same level read as one roof with a seam down it
+  // (Tyler, 2026-12-04: "making it a little bit taller would help"). One is drawn, the other
+  // stands a clear step above it, and which one is a coin.
+  const hLow = rng.range(5.2, 5.2 + block.centrality * 5);
+  const hHigh = hLow + rng.range(1.4, 2.2);
+  const westHigh = rng.chance(0.5);
+  const hW = westHigh ? hHigh : hLow;   // the -X wing
+  const hN = westHigh ? hLow : hHigh;   // the -Z wing
 
   // The open ground: everything in front of the L, out to the buildable line on the two open sides.
   const open = { x0: x0 + t, z0: z0 + t, x1, z1 };
@@ -1576,7 +1596,6 @@ function buildCourtyard(lot, block, rng, parts) {
     { x0, x1: x0 + t, z0: z0 + t, z1, h: hW, faces: [d - t, t, d - t, 0], innerSide: 0 },
     { x0, x1, z0, z1: z0 + t, h: hN, faces: [t, 0, t, w], inner: { x0: x0 + t, x1, z0, z1: z0 + t, side: 1 } },
   ];
-  const tallest = Math.max(hW, hN);
   const firstFloorH = GROUND_H;
   const glaze = (bx0, bx1, bz0, bz1, h, faces) => {
     const ww = bx1 - bx0;
@@ -1690,8 +1709,8 @@ function buildCourtyard(lot, block, rng, parts) {
     parts.push(...tree);
   }
 
-  // A bench on the front walk of each open side, its back to the bed, looking out at the gate side
-  // — which is to say at the camera. Clear of the gate's opening along that run.
+  // A bench on the front walk of each open side, its back to the railing, looking in at the trees
+  // (Tyler, 2026-12-04: facing the railing was wrong). Clear of the gate's opening along that run.
   const benchY = YARD_PAVE_Y;
   const benchAt = (lo, hi, gate) => {
     const span = hi - lo;
@@ -1701,16 +1720,27 @@ function buildCourtyard(lot, block, rng, parts) {
     return ok.length ? rng.pick(ok) : null;
   };
   const bx = benchAt(bed.z0, bed.z1, xGate);
-  if (bx != null) parts.push(...benchParts(bed.x1 + 0.45, bx, benchY, Math.PI / 2, rng));
+  if (bx != null) parts.push(...benchParts(bed.x1 + 0.55, bx, benchY, -Math.PI / 2, rng));
   const bz = benchAt(bed.x0, bed.x1, zGate);
-  if (bz != null) parts.push(...benchParts(bz, bed.z1 + 0.45, benchY, 0, rng));
+  if (bz != null) parts.push(...benchParts(bz, bed.z1 + 0.55, benchY, Math.PI, rng));
 
-  // One AC unit on one of the wings, on that wing's own deck.
-  if (rng.chance(0.5)) {
-    const wing = rng.pick(wings);
-    parts.push(box(rng.range(0.5, 0.8), 0.4, rng.range(0.45, 0.7),
-      rng.range(wing.x0 + 0.6, wing.x1 - 0.6), wing.deck ?? KERB_H + tallest + 0.26,
-      rng.range(wing.z0 + 0.6, wing.z1 - 0.6), color('rooftop')));
+  // Roof furniture on every one (Tyler, 2026-12-04: "add some more visual"): an AC unit on each
+  // wing's own deck, and a plant-room box on the lower one, set back from its open end so it reads
+  // over the cornice rather than standing on the edge of it.
+  for (const wing of wings) {
+    if (wing.deck == null) continue;
+    parts.push(box(rng.range(0.55, 0.85), 0.42, rng.range(0.5, 0.75),
+      rng.range(wing.x0 + 0.7, wing.x1 - 0.7), wing.deck,
+      rng.range(wing.z0 + 0.7, wing.z1 - 0.7), color('rooftop')));
+  }
+  const low = wings.reduce((a, b) => (b.h < a.h ? b : a));
+  if (low.deck != null) {
+    const along = low.x1 - low.x0 > low.z1 - low.z0;
+    const bw = along ? rng.range(1.3, 1.8) : rng.range(0.9, 1.2);
+    const bd = along ? rng.range(0.9, 1.2) : rng.range(1.3, 1.8);
+    const bxc = along ? low.x0 + (low.x1 - low.x0) * 0.35 : (low.x0 + low.x1) / 2;
+    const bzc = along ? (low.z0 + low.z1) / 2 : low.z0 + (low.z1 - low.z0) * 0.35;
+    parts.push(box(bw, 0.8, bd, bxc, low.deck, bzc, jitterColor(color('rooftop'), rng, { l: 0.04 })));
   }
 
   return { yard, wing: t, front: [0, 0], trees: planted, crowns, open: true };
