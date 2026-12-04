@@ -222,16 +222,16 @@ function capClearance(parts, w, h, d, x, base, z) {
   return grow;
 }
 
-export function lippedCap(parts, w, h, d, x, base, z, col, floorCol = roofDeck(col)) {
+export function lippedCap(parts, w, h, d, x, base, z, col, floorCol = roofDeck(col), { deck: stampDeck = (g) => g } = {}) {
   // `floorCol` defaults to a deck shaded off the lip; a building whose lip is cut from its body
   // passes `roofDeck(body)` instead, since the contrast that matters is against the walls.
   h += capClearance(parts, w, h, d, x, base, z);
   if (ROOFS_CLASSIC || w < 4 * LIP_W || d < 4 * LIP_W) {
-    parts.push(box(w, h, d, x, base, z, col));
+    parts.push(stampDeck(box(w, h, d, x, base, z, col)));
     return base + h;
   }
   const deck = base + h - ROOF_SINK;
-  parts.push(dropBottom(box(w, deck - base, d, x, base, z, floorCol)));
+  parts.push(stampDeck(dropBottom(box(w, deck - base, d, x, base, z, floorCol))));
   const inner = d - 2 * LIP_W;
   parts.push(dropBottom(box(w, ROOF_SINK, LIP_W, x, deck, z - (d - LIP_W) / 2, col)));
   parts.push(dropBottom(box(w, ROOF_SINK, LIP_W, x, deck, z + (d - LIP_W) / 2, col)));
@@ -950,10 +950,10 @@ function roofKit(parts, cx, cz, cw, cd, y, style, body, rng, stats) {
   const capH = 0.3;
   // Either way the cap is hollowed into a lip with the deck sunk inside it — see `lippedCap`.
   const deck = style === 'punched'
-    ? lippedCap(parts, cw + 0.36, capH, cd + 0.36, cx, y, cz, shade(body), roofDeck(body))
+    ? lippedCap(parts, cw + 0.36, capH, cd + 0.36, cx, y, cz, shade(body), roofDeck(body), { deck: roofMat(cx, cz) })
     // A curtain wall has no cornice to have — the glass runs to a flush parapet, which is the
     // whole visual difference between the two at a distance.
-    : lippedCap(parts, cw, capH, cd, cx, y, cz, color('rooftop'), roofDeck(body));
+    : lippedCap(parts, cw, capH, cd, cx, y, cz, color('rooftop'), roofDeck(body), { deck: roofMat(cx, cz) });
 
   // Every flat deck in the city, with the slice of `parts` its furniture is about to occupy. One of
   // them becomes the helipad once they are all known — see `choosePad` — and the slice is why the
@@ -1264,9 +1264,13 @@ export function wallMaterial() {
 const fillWalls = (parts) => fillMat(fillFacade(parts));
 export { fillWalls, frameMesh };
 
-// Which procedural surface an envelope family wears. The prototype covers the two families that
-// name a material outright; the rest keep their flat colour so the two can be compared side by side.
-const matOf = (family) => (family === 'brick' ? MAT.BRICK : family === 'concrete' ? MAT.CONCRETE : MAT.NONE);
+// Which procedural surface an envelope family wears: every family has one. Brick and concrete name
+// theirs outright; tan reads as dressed sandstone, pale as render, and the curtain-wall families
+// (slate, glass) as metal cladding on the piers and spandrels between the glass.
+const FAMILY_MAT = { brick: MAT.BRICK, concrete: MAT.CONCRETE, tan: MAT.ASHLAR, pale: MAT.STUCCO, slate: MAT.PANEL, glass: MAT.PANEL };
+const matOf = (family) => FAMILY_MAT[family] ?? MAT.NONE;
+// A flat roof's deck wears the membrane (city/procmat.js), seeded off where it stands.
+const roofMat = (x, z) => (geo) => stampMat(geo, { top: MAT.ROOF, x, z });
 
 // --- Courtyard blocks -------------------------------------------------------
 //
@@ -1382,7 +1386,8 @@ function buildCourtyard(lot, block, rng, parts) {
       ribbonWindows(parts, wx, KERB_H, wz, ww, wd, h, firstFloorH, windowColor, peak, body, wing.faces);
     }
     // A cornice per wing, so the stepped heights read as four buildings in a terrace.
-    const deck = lippedCap(parts, ww + 0.3, 0.26, wd + 0.3, wx, KERB_H + h, wz, shade(body), roofDeck(body));
+    const deck = lippedCap(parts, ww + 0.3, 0.26, wd + 0.3, wx, KERB_H + h, wz, shade(body), roofDeck(body),
+      { deck: roofMat(wx, wz) });
     wing.deck = deck;
   }
 

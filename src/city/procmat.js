@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
-  abs, attribute, float, floor, fract, fwidth, If, max, min, mix, normalGeometry, positionGeometry, pow,
-  smoothstep, step, uniform, vec2, vec3, dot, varying, Fn,
+  abs, attribute, diffuseColor, float, floor, fract, fwidth, If, max, min, mix, normalGeometry, positionGeometry,
+  pow, smoothstep, step, uniform, vec2, vec3, dot, varying, Fn,
 } from 'three/tsl';
 
 // Procedural surface materials: one set of pattern functions (brick, concrete) that any merged mesh
@@ -43,7 +43,7 @@ const env = globalThis.process?.env ?? {};
 export const PROCMAT_CLASSIC = params ? params.get('materials') === 'classic' : env.MATERIALS === 'classic';
 const TRI_BLEND = params ? params.get('mattri') === 'blend' : env.MATTRI === 'blend';
 
-export const MAT = { NONE: 0, BRICK: 1, CONCRETE: 2 };
+export const MAT = { NONE: 0, BRICK: 1, CONCRETE: 2, ASHLAR: 3, STUCCO: 4, PANEL: 5, ROOF: 6 };
 
 export const PROC_DEFAULTS = {
   // Brick, in world units at scale 1.
@@ -64,6 +64,35 @@ export const PROC_DEFAULTS = {
   panel: 3.2, // formwork panel width: a vertical joint every panel
   tie: 0.9, // tie-hole darkness (0 = off), a dot pair per panel per board
   mottle: 0.12, // low-frequency cloudiness
+  // Ashlar (the tan family): big dressed stone blocks, joints lighter than the stone.
+  stoneH: 0.8, // course height
+  stoneL: 1.7, // block length
+  stoneJoint: 0.12, // joint width
+  stoneJointTone: 1.2, // joint as a multiplier
+  stoneJitter: 0.09, // per-block tone wander, ±
+  // Stucco (the pale family): render with trowel cloud and rain streaks under every ledge.
+  stuccoMottle: 0.1, // trowel cloudiness
+  streak: 0.14, // rain-streak darkening
+  streakScale: 2.2, // streaks per unit across the wall
+  // Cladding (slate and glass curtain walls): metal panels with a dark seam round each.
+  panelW: 1.2, // panel width
+  panelH: 2.0, // panel height
+  panelSeam: 0.7, // seam darkness
+  panelJitter: 0.06, // per-panel tone wander, ±
+  // Roofs: membrane sheets with light welded seams, and gravel.
+  sheetW: 1.4, // sheet width
+  sheetSeam: 1.16, // seam as a multiplier (>1 = lighter)
+  sheetJitter: 0.07, // per-sheet tone wander, ±
+  gravel: 0.12, // gravel speckle
+  // The ground (WebGPU only): pavement slabs and lawn.
+  slab: 1.75, // paving slab size
+  slabJoint: 0.1, // joint width
+  slabJointTone: 0.78, // joint darkness
+  slabJitter: 0.07, // per-slab tone wander, ±
+  slabCracked: 0.07, // share of slabs replaced in a darker or lighter stone
+  lawnPatch: 0.2, // broad lawn tone patches, ±
+  lawnStripe: 0.09, // mowing stripes, ±
+  lawnStripeW: 1.6, // stripe width
   // Detail layers over any pattern.
   splotch: 0.16, // weathering stains
   splotchScale: 0.35, // their frequency, per unit
@@ -83,6 +112,12 @@ const U = {
   concrete2: uniform(new THREE.Vector4()),
   detail: uniform(new THREE.Vector4()),
   mapping: uniform(new THREE.Vector4()),
+  stone: uniform(new THREE.Vector4()),
+  stone2: uniform(new THREE.Vector4()),
+  panel: uniform(new THREE.Vector4()),
+  roof: uniform(new THREE.Vector4()),
+  slab: uniform(new THREE.Vector4()),
+  ground: uniform(new THREE.Vector4()),
 };
 function applyUniforms() {
   U.brick.value.set(PROC.brickH, PROC.brickL, PROC.mortar, PROC.mortarTone);
@@ -91,6 +126,12 @@ function applyUniforms() {
   U.concrete2.value.set(PROC.tie, PROC.mottle, Math.max(0, PROC.seamW), 0);
   U.detail.value.set(PROC.splotch, PROC.splotchScale, PROC.grain, PROC.grainScale);
   U.mapping.value.set(PROC.sharp, Math.max(0.25, PROC.fadePx), 0, 0);
+  U.stone.value.set(Math.max(0.1, PROC.stoneH), Math.max(0.1, PROC.stoneL), PROC.stoneJoint, PROC.stoneJointTone);
+  U.stone2.value.set(PROC.stoneJitter, PROC.stuccoMottle, PROC.streak, Math.max(0.1, PROC.streakScale));
+  U.panel.value.set(Math.max(0.1, PROC.panelW), Math.max(0.1, PROC.panelH), PROC.panelSeam, PROC.panelJitter);
+  U.roof.value.set(Math.max(0.1, PROC.sheetW), PROC.sheetSeam, PROC.sheetJitter, PROC.gravel);
+  U.slab.value.set(Math.max(0.2, PROC.slab), PROC.slabJoint, PROC.slabJointTone, PROC.slabJitter);
+  U.ground.value.set(PROC.slabCracked, PROC.lawnPatch, PROC.lawnStripe, Math.max(0.2, PROC.lawnStripeW));
 }
 applyUniforms();
 
@@ -207,6 +248,84 @@ function concrete(uv, aa, seed) {
   return seam.mul(tone).mul(ties).mul(mottle);
 }
 
+// A running-bond grid: the cell id, and the distance to the nearest joint on each axis. Brick,
+// ashlar and paving slabs are all this with different numbers.
+function bond(uv, h, l, offset) {
+  const row = floor(uv.y.div(h));
+  const x = uv.x.div(l).add(fract(row.mul(offset)));
+  const fx = fract(x).mul(l);
+  const fy = fract(uv.y.div(h)).mul(h);
+  return { id: vec2(floor(x), row), ex: min(fx, l.sub(fx)), ey: min(fy, h.sub(fy)) };
+}
+
+// Ashlar: tan stone in big blocks. The joints are lighter than the stone (lime mortar on a warm
+// stone), the blocks wander in tone, and the faces carry a faint tooling cloud.
+function ashlar(uv, aa, seed) {
+  const h = U.stone.x;
+  const l = U.stone.y;
+  const j = U.stone.z;
+  const { id: cell, ex, ey } = bond(uv, h, l, 0.5);
+  const id = cell.add(seed);
+  const inJ = max(joint(ex, j.mul(0.5), aa.x), joint(ey, j.mul(0.5), aa.y));
+  const share = j.div(l).add(j.div(h));
+  const m = mix(share, inJ, visible(j, max(aa.x, aa.y)));
+  const tone = h21(id).sub(0.5).mul(2).mul(U.stone2.x).mul(visible(h, aa.y)).add(1);
+  const tool = vnoise(uv.mul(2.3).add(seed)).sub(0.5).mul(0.06).add(1);
+  return mix(tone.mul(tool), U.stone.w, m);
+}
+
+// Stucco: smooth render, so the pattern is weather rather than joints. A trowel cloud at two
+// scales, and rain streaks: dark runs that hang down the wall, long in y and narrow in x, strongest
+// near the top of each storey where water comes off the ledge.
+function stucco(uv, aa, seed) {
+  const cloud = vnoise(uv.mul(0.55).add(seed)).mul(0.65).add(vnoise(uv.mul(1.9).add(seed.add(11))).mul(0.35));
+  const mottle = cloud.sub(0.5).mul(2).mul(U.stone2.y).add(1);
+  const sx = uv.x.mul(U.stone2.w);
+  const run = vnoise(vec2(sx, uv.y.mul(0.18)).add(seed.add(3)));
+  const thin = smoothstep(0.55, 0.85, vnoise(vec2(sx.mul(2.0), seed)));
+  const fromLedge = float(1).sub(fract(uv.y.div(2.6)));
+  const streak = float(1).sub(U.stone2.z.mul(smoothstep(0.45, 0.8, run)).mul(thin).mul(fromLedge.mul(0.7).add(0.3))
+    .mul(visible(float(1).div(U.stone2.w.mul(2)), aa.x)));
+  return mottle.mul(streak);
+}
+
+// Cladding: flat metal panels, a dark seam round each, and a gentle sheen down each panel so the
+// wall reads as many sheets rather than one painted surface.
+function cladding(uv, aa, seed) {
+  const w = U.panel.x;
+  const h = U.panel.y;
+  const { id: cell, ex, ey } = bond(uv, h, w, 0.0);
+  const id = cell.add(seed);
+  const seamW = float(0.07);
+  const lines = max(joint(ex, seamW.mul(0.5), aa.x), joint(ey, seamW.mul(0.5), aa.y));
+  const share = seamW.div(w).add(seamW.div(h));
+  const seam = mix(1, U.panel.z, mix(share, lines, visible(seamW, max(aa.x, aa.y))));
+  const tone = h21(id).sub(0.5).mul(2).mul(U.panel.w).add(1);
+  const sheen = fract(uv.y.div(h)).sub(0.5).mul(0.08).add(1);
+  return seam.mul(tone).mul(sheen);
+}
+
+// A roof: membrane sheets laid in strips with light welded seams, a tone per sheet, and gravel.
+function roof(uv, aa, seed) {
+  const w = U.roof.x;
+  const sx = uv.x.div(w);
+  const fx = fract(sx).mul(w);
+  const ex = min(fx, w.sub(fx));
+  // Sheets come in lengths: a cross seam every 4–7 units, staggered sheet to sheet.
+  const lane = floor(sx);
+  const len = h21(vec2(lane, seed)).mul(3).add(4);
+  const sy = uv.y.div(len).add(h21(vec2(lane.add(5), seed)));
+  const fy = fract(sy).mul(len);
+  const ey = min(fy, len.sub(fy));
+  const seamW = float(0.08);
+  const lines = max(joint(ex, seamW.mul(0.5), aa.x), joint(ey, seamW.mul(0.5), aa.y));
+  const share = seamW.div(w);
+  const seam = mix(1, U.roof.y, mix(share, lines, visible(seamW, max(aa.x, aa.y))));
+  const tone = h21(vec2(lane, floor(sy)).add(seed)).sub(0.5).mul(2).mul(U.roof.z).add(1);
+  const grit = vnoise(uv.mul(6.0).add(seed)).sub(0.5).mul(U.roof.w).mul(visible(float(0.17), max(aa.x, aa.y))).add(1);
+  return seam.mul(tone).mul(grit);
+}
+
 // The detail layers, over whatever the pattern was.
 function detail(uv, aa, seed) {
   const s = uv.mul(U.detail.y).add(seed.add(31));
@@ -222,7 +341,11 @@ function detail(uv, aa, seed) {
 const pattern = Fn(([id, uv, aa, seed]) => {
   const out = float(1).toVar();
   If(id.equal(MAT.BRICK), () => { out.assign(brick(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.CONCRETE), () => { out.assign(concrete(uv, aa, seed)); });
+    .ElseIf(id.equal(MAT.CONCRETE), () => { out.assign(concrete(uv, aa, seed)); })
+    .ElseIf(id.equal(MAT.ASHLAR), () => { out.assign(ashlar(uv, aa, seed)); })
+    .ElseIf(id.equal(MAT.STUCCO), () => { out.assign(stucco(uv, aa, seed)); })
+    .ElseIf(id.equal(MAT.PANEL), () => { out.assign(cladding(uv, aa, seed)); })
+    .ElseIf(id.equal(MAT.ROOF), () => { out.assign(roof(uv, aa, seed)); });
   return out;
 });
 
@@ -279,5 +402,66 @@ export function patchProc(material) {
     key: `procmat${TRI_BLEND ? ':blend' : ''}`,
     paint: () => procNodes(),
   }];
+  return material;
+}
+
+// --- The ground -----------------------------------------------------------------------------------
+//
+// The pavements and the lawns, on the ground mesh (city/ground.js), which carries no `aMat`: it is
+// one merged mesh of rounded shapes from a dozen builders, and what each pixel is can be told from
+// where it is and what colour it is. Up-facing at the platform height (`KERB_H + 0.01`) is either a
+// lawn (green over red and blue) or a pavement (warm: the sidewalk's red runs well over its blue,
+// where the kerb's grey rim does not). The road is left alone: it has its own texture, tuned by
+// hand (`setRoadTexture`, util/geo.js), and the painted road on top of that.
+
+const PLATFORM_Y = 0.36;
+
+function slabs(uv, aa) {
+  const size = U.slab.x;
+  const j = U.slab.y;
+  const { id, ex, ey } = bond(uv, size, size, 0.0);
+  const inJ = max(joint(ex, j.mul(0.5), aa.x), joint(ey, j.mul(0.5), aa.y));
+  const share = j.div(size).mul(2);
+  const jt = mix(1, U.slab.z, mix(share, inJ, visible(j, max(aa.x, aa.y))));
+  const h = h21(id.add(17.7));
+  const tone = h.sub(0.5).mul(2).mul(U.slab.w).add(1);
+  // The odd slab replaced: darker or lighter, never the same stone as its neighbours.
+  const odd = step(float(1).sub(U.ground.x), h21(id.add(3.1)));
+  const swap = mix(1, mix(0.82, 1.1, step(0.5, h21(id.add(9.4)))), odd);
+  const grime = vnoise(uv.mul(0.4)).sub(0.5).mul(0.1).add(1);
+  return jt.mul(tone).mul(swap).mul(grime);
+}
+
+function lawn(uv) {
+  const patch = vnoise(uv.mul(0.12)).mul(0.6).add(vnoise(uv.mul(0.37).add(9)).mul(0.4));
+  const tone = patch.sub(0.5).mul(2).mul(U.ground.y).add(1);
+  // Mowing stripes along x, alternating light and dark, softened at their edges.
+  const band = fract(uv.y.div(U.ground.w).mul(0.5));
+  const stripe = smoothstep(0.42, 0.58, band).sub(smoothstep(0.92, 1.0, band)).sub(0.5).mul(2);
+  return tone.mul(stripe.mul(U.ground.z).add(1));
+}
+
+/** The factor on the ground's diffuse colour: slabs on the pavement, patches and stripes on lawns. */
+export function groundNodes() {
+  const p = varying(positionGeometry);
+  const n = varying(normalGeometry);
+  const uv = p.xz.toVar();
+  const aa = fwidth(uv).toVar();
+  const c = diffuseColor.rgb;
+  const up = step(0.7, n.y);
+  const level = step(abs(p.y.sub(PLATFORM_Y)), 0.05);
+  const green = smoothstep(0.01, 0.04, c.g.sub(max(c.r, c.b)));
+  const warm = smoothstep(0.1, 0.16, c.r.sub(c.b)).mul(float(1).sub(green));
+  const on = up.mul(level).toVar();
+  const out = float(1).toVar();
+  If(on.mul(warm).greaterThan(0.5), () => { out.assign(slabs(uv, aa)); })
+    .ElseIf(on.mul(green).greaterThan(0.5), () => { out.assign(lawn(uv)); });
+  return out;
+}
+
+/** Put the ground layer on the ground's material (node materials only; a no-op on WebGL). */
+export function patchGroundProc(material) {
+  if (PROCMAT_CLASSIC || !material.isNodeMaterial) return material;
+  material.surfaces = [...(material.surfaces ?? []), { key: 'procground', paint: () => groundNodes() }];
   return material;
 }

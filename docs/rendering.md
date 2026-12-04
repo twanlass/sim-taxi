@@ -191,11 +191,22 @@ on the bottom tier, because two rows of sills meeting in that gap are a coplanar
 
 ### Procedural surfaces — `city/procmat.js`
 
-**A prototype, 2026-12-04.** Brick and board-formed concrete drawn in the fragment shader on the
-towers' walls, picked per vertex: `aMat` is (top id, side id, seed, scale), so any merged mesh can
-wear any pattern with no second material and no UVs, and an up-facing face can take a different
-id from its sides (the top-only mode a ground material wants). Today only the `brick` and
-`concrete` envelope families carry it, on their walls; roofs keep their grey.
+**A prototype, 2026-12-04.** Surface patterns drawn in the fragment shader, on every tower wall,
+every flat roof, the pavements and the lawns. On the towers they are picked per vertex: `aMat` is
+(top id, side id, seed, scale), so any merged mesh can wear any pattern with no second material
+and no UVs, and an up-facing face can take a different id from its sides. Each envelope family
+has one: `brick` is brick, `concrete` board-formed concrete, `tan` dressed sandstone blocks
+(ashlar, lighter joints), `pale` render with a trowel cloud and rain streaks hanging off each
+storey, and the curtain-wall families (`slate`, `glass`) metal cladding panels with dark seams on
+the piers between the glass. Every flat roof's sunk deck (`lippedCap`'s `deck` stamp, from the
+towers and courtyard wings only, so the bank, garage and car wash keep theirs) is membrane laid in
+sheets with light welded seams and gravel.
+
+**The ground** (`patchGroundProc`, on the ground mesh in main.js) carries no attribute: one merged
+mesh from a dozen builders, so each pixel is classed by where it is and its colour. Up-facing at
+the platform height, green is lawn (broad tone patches and mowing stripes) and warm is pavement
+(square slabs with dark joints, a tone per slab and the odd replaced slab in another stone). The
+road is left alone: it has its own hand-tuned texture and the painted road, below.
 
 - **A multiplier, like the wall courses.** The envelope colour is the brick; the mortar is that
   colour lifted. No new colours, no rng draw (the seed comes off the lot's position).
