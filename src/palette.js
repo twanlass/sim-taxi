@@ -1119,7 +1119,9 @@ export const PALETTE = {
   // The gas station (city/gasstation.js), the roadside block's other business: a green canopy
   // with a yellow stripe — green rather than red so the red tube man in front of it still reads —
   // a cream brick store, white pumps, and the bright underside every forecourt canopy has at night.
-  gasGreen: '#D9342B',  // red since 2026-11-29 (Tyler: "swap teal for a red"); was #2EACEA
+  // Red since 2026-11-29 (Tyler: "swap teal for a red"; was #2EACEA). Toned down 2026-12-04 from
+  // #D9342B (HSL 3/70/51), which read as neon at play zoom (Tyler), to 5/53/48: same hue, less chroma.
+  gasGreen: '#BC4639',
   gasStripe: '#F5C531',
   gasWhite: '#F1F0EA',
   gasStoreWall: '#D8C7A6',
