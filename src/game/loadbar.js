@@ -163,7 +163,10 @@ export function showLoadBar() {
   });
   caption.setAttribute('aria-live', 'polite');
   const viewport = createViewport();
+  // The viewport listener outlives the bar (it has no unsubscribe), so a resize after the bar is
+  // gone (opening the dev panel, rotating) would read a null root every change. Bail once it's gone.
   const place = (w, h) => {
+    if (!root) return;
     const below = (logoBottom(w / Math.max(1, h)) * 100).toFixed(2);
     root.style.top = `max(64vh, calc(${below}vh + ${LOGO_GAP}px))`;
   };
