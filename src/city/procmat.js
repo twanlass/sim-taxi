@@ -96,15 +96,20 @@ export const PROC_DEFAULTS = {
   // Mapping.
   sharp: 8, // triplanar blend sharpness (only read under ?mattri=blend)
   // Paving slabs, top-only on the pavements and park walks.
-  slab: 1.4, // slab size (~22 device px at play zoom)
-  slabJoint: 0.12, // joint width
-  slabJointTone: 0.8, // joint darkness, as a multiplier
-  slabJitter: 0.07, // per-slab tone wander, ±
+  // Tuned at play zoom in a 390x844 @2x frame (~15 device px a unit). At 1.4 / 0.12 / 0.8 the
+  // joints were 1.8px and so faint the pavement read flat beside `?matground=classic`; a 0.16
+  // joint is 2.4px, clear of `fadePx`, and the bigger slab keeps the grid from going busy.
+  slab: 2.0, // slab size (~30 device px at play zoom)
+  slabJoint: 0.16, // joint width (~2.4px at play zoom)
+  slabJointTone: 0.72, // joint darkness, as a multiplier
+  slabJitter: 0.09, // per-slab tone wander, ±
   // Lawn, top-only on the parks and medians. No blades: a blade is under a pixel at play zoom.
   // What reads at this scale is what a groundsman leaves: mowing stripes and patchy tone.
-  stripe: 1.6, // mowing stripe width
-  stripeAmt: 0.07, // their light/dark swing, ±
-  lawnPatch: 0.12, // low-frequency patchiness, ±
+  // At 1.6 / 0.07 the stripes were only visible pinched in (24px bands at ±7% under the grass
+  // tufts); 2.4 units (~36px) at ±11% reads at play zoom without turning the medians into barcode.
+  stripe: 2.4, // mowing stripe width
+  stripeAmt: 0.11, // their light/dark swing, ±
+  lawnPatch: 0.16, // low-frequency patchiness, ±
   lawnPatchScale: 0.22, // its frequency, per unit
   clump: 0.1, // darker clover clumps
   fadePx: 1.5, // a feature narrower than this many pixels fades to its average
