@@ -1534,6 +1534,15 @@ Tyler cut the bar and the ending on 2026-11-30 ("Let's kill the ride share bar. 
 adding / removing robos for challenge"), with a better round-over mechanic, maybe timed shifts, to
 come. The fleet following the player is what stayed.
 
+## The first-lock follow-cam
+
+From 2026-11-30 to 2026-12-04 the first robo-taxi lock of a run cut the camera out to the robo-taxi
+(spawned half a block from the rider for the purpose) and followed it to the pickup, the world
+running, fare clocks held and the taxi braked, about 3-4s, before riding home to the taxi. Tyler
+turned it off on 2026-12-04 ("Turn off the robotaxi intro for now"); the code is intact and
+`?lockbeat=classic` restores it. Its full description still sits in
+[gameplay.md](gameplay.md#the-rider-race).
+
 ## The frozen first lock-on
 
 Before the follow-cam, the first robo-taxi lock of a run froze the world and toured it (camera.js

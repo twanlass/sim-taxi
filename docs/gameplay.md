@@ -2790,9 +2790,14 @@ route laid on the road as a cyan route band ("too much noise"), the robo-taxi pi
 rider's crystal ("looks too much like a real one"), and a heavy second cyan ring that snapped in on
 the claim and beat faster as the robot closed.
 
-**The first lock of a run is shown, not just painted** (`startLockBeat` in main.js; Tyler,
-2026-11-30: "pan to the robo taxi and follow it for a beat and watch it pick up a rider ... just to
-comm what they are and they will pickup riders"). The first robo-taxi of a race comes on half a
+**Every lock, the first included, just paints the disc.** The first-lock follow-cam is off for now
+(Tyler, 2026-12-04: "Turn off the robotaxi intro for now"), and the first robo-taxi of a race comes
+on wherever the others do. `?lockbeat=classic` brings the follow-cam back, as described next; see
+[The first-lock follow-cam](gameplay-history.md#the-first-lock-follow-cam).
+
+**Under `?lockbeat=classic` the first lock of a run is shown, not just painted** (`startLockBeat`
+in main.js; Tyler, 2026-11-30: "pan to the robo taxi and follow it for a beat and watch it pick up
+a rider ... just to comm what they are and they will pickup riders"). The first robo-taxi of a race comes on half a
 block from a waiting rider, on the far half of a lane straight into their junction, set on them and
 standing still (`spawnNear`, `spawnBeside` in game/robotaxi.js). It may appear as close as 12 units
 to the taxi: with the usual 50-unit spawn clearance, a rider near the cab sent it to the anywhere
