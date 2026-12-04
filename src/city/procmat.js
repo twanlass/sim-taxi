@@ -46,8 +46,12 @@ const TRI_BLEND = params ? params.get('mattri') === 'blend' : env.MATTRI === 'bl
 // own so the two can be judged apart: `?matground=classic` (headless: `MATGROUND=classic`).
 export const GROUNDMAT_CLASSIC = PROCMAT_CLASSIC
   || (params ? params.get('matground') === 'classic' : env.MATGROUND === 'classic');
+// The road's asphalt — aggregate, crack networks, repair patches — has its own as well:
+// `?matroad=classic` (headless: `MATROAD=classic`).
+export const MATROAD_CLASSIC = PROCMAT_CLASSIC
+  || (params ? params.get('matroad') === 'classic' : env.MATROAD === 'classic');
 
-export const MAT = { NONE: 0, BRICK: 1, CONCRETE: 2, PAVING: 3, LAWN: 4, ASHLAR: 5, STUCCO: 6, PANEL: 7, ROOF: 8 };
+export const MAT = { NONE: 0, BRICK: 1, CONCRETE: 2, PAVING: 3, LAWN: 4, ASHLAR: 5, STUCCO: 6, PANEL: 7, ROOF: 8, ASPHALT: 9 };
 
 export const PROC_DEFAULTS = {
   // Brick, in world units at scale 1.
@@ -112,6 +116,19 @@ export const PROC_DEFAULTS = {
   lawnPatch: 0.16, // low-frequency patchiness, ±
   lawnPatchScale: 0.22, // its frequency, per unit
   clump: 0.1, // darker clover clumps
+  // Asphalt, top-only on the road slab. Tuned at play zoom (~15 device px a unit), where a real
+  // crack (a centimetre) is nothing: these are drawn the way the reference render draws them, as
+  // a network of dark lines ~2.5px wide, and only across a share of the road so it reads as old
+  // patches of street rather than crazy paving everywhere.
+  crackCell: 3.2, // Voronoi cell size: the spacing of the network
+  crackW: 0.17, // crack width (~2.5 device px at play zoom)
+  crackTone: 0.5, // crack darkness, as a multiplier
+  crackAmt: 0.32, // share of the road that is cracked
+  speck: 0.2, // aggregate stones' lift (a stone is 1.5-3px at play zoom, so it reads as grain there)
+  binder: 0.9, // the binder's tone under the specks, as a multiplier on the asphalt colour
+  patchAmt: 0.24, // share of repair cells holding a patch
+  patchTone: 0.74, // fresh-tar patch tone (worn ones go the other way by half as much again)
+  patchCell: 7.0, // repair grid size
   fadePx: 1.5, // a feature narrower than this many pixels fades to its average
 };
 export const PROC = { ...PROC_DEFAULTS };
@@ -131,6 +148,9 @@ const U = {
   paving: uniform(new THREE.Vector4()),
   lawn: uniform(new THREE.Vector4()),
   lawn2: uniform(new THREE.Vector4()),
+  asphalt: uniform(new THREE.Vector4()),
+  asphalt2: uniform(new THREE.Vector4()),
+  asphalt3: uniform(new THREE.Vector4()),
 };
 function applyUniforms() {
   U.brick.value.set(PROC.brickH, PROC.brickL, PROC.mortar, PROC.mortarTone);
@@ -146,6 +166,9 @@ function applyUniforms() {
   U.paving.value.set(Math.max(0.1, PROC.slab), PROC.slabJoint, PROC.slabJointTone, PROC.slabJitter);
   U.lawn.value.set(Math.max(0.1, PROC.stripe), PROC.stripeAmt, PROC.lawnPatch, PROC.lawnPatchScale);
   U.lawn2.value.set(PROC.clump, 0, 0, 0);
+  U.asphalt.value.set(Math.max(0.5, PROC.crackCell), Math.max(0, PROC.crackW), PROC.crackTone, PROC.crackAmt);
+  U.asphalt2.value.set(PROC.speck, PROC.binder, PROC.patchAmt, PROC.patchTone);
+  U.asphalt3.value.set(Math.max(1, PROC.patchCell), 0, 0, 0);
 }
 applyUniforms();
 
@@ -370,6 +393,85 @@ function lawn(uv, aa, seed) {
   return stripes.mul(patch).mul(clump);
 }
 
+// Asphalt: aggregate specks in a darker binder, a Voronoi crack network over part of the road,
+// and rectangular repair patches with a dark seal round each. Cells are found by a 3x3 search
+// written out in JS, so the shader has no loop.
+function asphalt(uv, aa, seed) {
+  const px = max(aa.x, aa.y);
+  // Aggregate: round stones on a jittered 0.3 grid, two in three cells, most lighter than the
+  // binder and a few darker. A tone per square cell read as a pixel checkerboard pinched in.
+  const sc = floor(uv.div(0.3));
+  const sf = fract(uv.div(0.3)).mul(0.3);
+  const sh = h21(sc.add(seed));
+  const sr = sh.mul(0.05).add(0.05);
+  const so = vec2(h21(sc.add(seed.add(2.7))), h21(sc.add(seed.add(6.1)))).mul(float(0.3).sub(sr.mul(2))).add(sr);
+  const sd = sf.sub(so).length();
+  const dot1 = float(1).sub(smoothstep(sr.sub(px), sr.add(px), sd)).mul(step(sh, 0.66));
+  const sTone = mix(float(-0.6), float(1.4), step(0.15, h21(sc.add(seed.add(9.9)))));
+  // Its average share is ~0.17 of the area at a mean tone of ~1.1: that is what it fades to.
+  const stone = mix(float(0.22), dot1.mul(sTone), visible(float(0.12), px)).mul(U.asphalt2.x).add(1)
+    .sub(U.asphalt2.x.mul(0.22));
+  const bleed = vnoise(uv.mul(0.45).add(seed.add(19))).sub(0.5).mul(0.1).add(1);
+  const base = stone.mul(bleed).mul(U.asphalt2.y);
+
+  // Repair patches: one candidate per patch cell, a box of its own size and place inside it.
+  const pc = U.asphalt3.x;
+  const cell = floor(uv.div(pc));
+  const f = fract(uv.div(pc)).mul(pc);
+  const ph = h21(cell.add(seed.add(41)));
+  const size = vec2(h21(cell.add(3.1)), h21(cell.add(8.7))).mul(0.45).add(0.3).mul(pc);
+  const off = vec2(h21(cell.add(5.3)), h21(cell.add(2.9))).mul(pc.sub(size));
+  const d = max(off.sub(f), f.sub(off.add(size)));  // signed distance out of the box, per axis
+  const out = max(d.x, d.y);
+  const has = step(ph, U.asphalt2.z);
+  const inPatch = float(1).sub(smoothstep(px.negate(), px, out)).mul(has);
+  const sealW = float(0.1);
+  const seal = float(1).sub(smoothstep(sealW.sub(px), sealW.add(px), abs(out))).mul(has)
+    .mul(visible(sealW.mul(2), px));
+  const fresh = step(0.5, h21(cell.add(seed.add(13))));
+  const pTone = mix(float(1).sub(U.asphalt2.w).mul(0.6).add(1), U.asphalt2.w, fresh);
+
+  // Cracks: distance to the nearest Voronoi edge (F2 - F1), on a wobbled coordinate so the
+  // edges kink like real cracks, kept only where a slow noise says this stretch is old.
+  const cs = U.asphalt.x;
+  const wob = vec2(vnoise(uv.mul(0.7).add(seed)), vnoise(uv.mul(0.7).add(seed.add(7.7)))).sub(0.5).mul(0.9);
+  const q = uv.add(wob).div(cs);
+  const qi = floor(q);
+  const qf = fract(q);
+  let f1 = float(8);
+  let f2 = float(8);
+  let id1 = vec2(0);
+  let id2 = vec2(0);
+  for (let y = -1; y <= 1; y++) {
+    for (let x = -1; x <= 1; x++) {
+      const g = vec2(x, y);
+      const c = qi.add(g);
+      const o = vec2(h21(c.add(seed)), h21(c.add(seed.add(17.3)))).mul(0.8).add(0.1);
+      const r = g.add(o).sub(qf);
+      const dd = dot(r, r);
+      const nearer = step(dd, f1);
+      const second = float(1).sub(nearer).mul(step(dd, f2));
+      f2 = mix(mix(f2, dd, second), f1, nearer);
+      id2 = mix(mix(id2, c, second), id1, nearer);
+      f1 = mix(f1, dd, nearer);
+      id1 = mix(id1, c, nearer);
+    }
+  }
+  // Half the gap between the two nearest distances, in world units: near enough the edge distance.
+  const edge = f2.sqrt().sub(f1.sqrt()).mul(0.5).mul(cs);
+  const half = U.asphalt.y.mul(0.5);
+  const line = float(1).sub(smoothstep(half.sub(px), half.add(px), edge));
+  // A network, not a net: drop some edges outright, and only crack the old stretches.
+  const keep = step(h21(id1.add(id2).add(seed.mul(0.37))), 0.72);
+  const amt = U.asphalt.w;
+  const old = smoothstep(float(1).sub(amt).sub(0.06), float(1).sub(amt).add(0.06), vnoise(uv.mul(0.07).add(seed.add(3.3))));
+  const crack = line.mul(keep).mul(old).mul(float(1).sub(inPatch)).mul(visible(U.asphalt.y, px));
+  const cracked = mix(1, U.asphalt.z, crack);
+
+  const patched = mix(base.mul(cracked), base.mul(pTone), inPatch);
+  return mix(patched, patched.mul(0.6), seal);
+}
+
 // The detail layers, over whatever the pattern was.
 function detail(uv, aa, seed) {
   const s = uv.mul(U.detail.y).add(seed.add(31));
@@ -391,7 +493,8 @@ const pattern = Fn(([id, uv, aa, seed]) => {
     .ElseIf(id.equal(MAT.PANEL), () => { out.assign(cladding(uv, aa, seed)); })
     .ElseIf(id.equal(MAT.ROOF), () => { out.assign(roof(uv, aa, seed)); })
     .ElseIf(id.equal(MAT.PAVING), () => { out.assign(paving(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.LAWN), () => { out.assign(lawn(uv, aa, seed)); });
+    .ElseIf(id.equal(MAT.LAWN), () => { out.assign(lawn(uv, aa, seed)); })
+    .ElseIf(id.equal(MAT.ASPHALT), () => { out.assign(asphalt(uv, aa, seed)); });
   return out;
 });
 
@@ -443,7 +546,8 @@ export function procNodes() {
 
 /** A ground part, top-only: `id` on its up-facing faces, its sides plain. Off under `?matground=classic`. */
 export function groundMat(geo, id) {
-  return stampMat(geo, { top: GROUNDMAT_CLASSIC ? MAT.NONE : id });
+  const off = id === MAT.ASPHALT ? MATROAD_CLASSIC : GROUNDMAT_CLASSIC;
+  return stampMat(geo, { top: off ? MAT.NONE : id });
 }
 
 /** Put the procedural layer on a `propMaterial()` (node materials only; a no-op on WebGL). */

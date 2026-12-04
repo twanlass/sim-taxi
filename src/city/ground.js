@@ -388,8 +388,11 @@ function asphaltFade(shape, x0, x1, d, radius) {
   geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 4));
   geo.rotateX(-Math.PI / 2);
   geo.computeVertexNormals();
+  // The road's procedural asphalt runs out through the fade with the slab, or its cracks and
+  // binder tone would stop on a line at the slab's edge.
+  groundMat(geo, MAT.ASPHALT);
 
-  const material = propMaterial();
+  const material = patchProc(propMaterial());
   material.transparent = true;
   // A surface you can see through has no business hiding what is drawn behind it later — the same
   // rule every other bit of translucent paint in the game follows.
@@ -423,7 +426,7 @@ export function createGround(rng, blocks) {
   // feathered rather than cut: see `asphaltFade`.
   const outlines = slabShapes(coastWest(), coastEast(), SLAB_Z, SLAB_RADIUS);
   for (const outline of outlines) {
-    parts.push(bakeColor(roundedSlab(outline), color('asphalt')));
+    parts.push(groundMat(bakeColor(roundedSlab(outline), color('asphalt')), MAT.ASPHALT));
   }
 
   // --- Park districts first: a single platform spanning both blocks and the road that used to

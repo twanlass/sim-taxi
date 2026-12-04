@@ -10,6 +10,7 @@
  * The GLSL multiplies the finished pixel in display space; `paving(display, world)` takes and
  * answers a display-space colour, and the caller does the encode and decode around it.
  */
+import { baseAlbedo } from './gpumaterial.js';
 import { abs, distance, dot, exp2, float, floor, fract, If, length, min, mix, mod, select, sin, smoothstep, sRGBTransferOETF, step, texture, uniform, vec2, vec3, vec4, diffuseColor } from 'three/tsl';
 
 const LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -111,7 +112,7 @@ export function createPaving(U) {
       });
     });
     // The asphalt colour (setAsphaltColor in util/geo.js), as in PAINT_FRAGMENT.
-    const aNear = float(1).sub(smoothstep(0.10, 0.18, distance(sRGBTransferOETF(diffuseColor.rgb), asphaltRef))).toVar();
+    const aNear = float(1).sub(smoothstep(0.10, 0.18, distance(sRGBTransferOETF(baseAlbedo), asphaltRef))).toVar();
     const aTint = mix(vec3(1), asphaltTint, aNear.mul(float(1).sub(plaza))).toVar();
     out.mulAssign(aTint);
     // The asphalt's colour variation (setRoadTexture in util/geo.js).

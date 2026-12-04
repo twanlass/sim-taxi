@@ -203,7 +203,17 @@ towers and courtyard wings only, so the bank, garage and car wash keep theirs) i
 sheets with light welded seams and gravel.
 The ground wears it top-only (`groundMat` in city/ground.js and city/centralpark.js): paving slabs
 on every pavement and park walk, mown lawn (stripes, patchiness, clumps; no blades, which are
-sub-pixel) on the parks and medians, with `?matground=classic` turning just that half off.
+sub-pixel) on the parks and medians, with `?matground=classic` turning just that half off. The
+river walks, the fixed bridges' footways and the shore and park walks are paving too; the
+drawbridge's deck moves, and a world-space pattern would slide over it, so it stays plain.
+The road slab (and its fade skirt, so nothing stops on a line at the coast) is asphalt: aggregate
+specks in a darker binder, a Voronoi crack network (F2 − F1 on a noise-wobbled coordinate, ~2.5 px
+wide at play zoom, some edges dropped) over only the old stretches a slow noise picks, and
+rectangular repair patches, fresh tar or worn, each ringed by a dark seal. `?matroad=classic`
+turns just the road off. The paved junction recognises asphalt by colour, so it now reads the
+colour from *before* the surfaces multiplied it (`baseAlbedo` in util/gpumaterial.js) — a crack
+is still asphalt and keeps the asphalt tint. Painted road replaces the albedo, so paint covers the
+cracks; snow and the wet look go on after.
 
 - **A multiplier, like the wall courses.** The envelope colour is the brick; the mortar is that
   colour lifted. No new colours, no rng draw (the seed comes off the lot's position).
