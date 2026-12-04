@@ -2824,6 +2824,7 @@
         -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
       }
       #drive-tune-toggle.is-open { background: var(--dbg-accent); }
+      #drive-tune-toggle[hidden] { display: none; }
       #drive-tune {
         position: fixed; z-index: 21; box-sizing: border-box; width: 300px;
         right: calc(var(--hud-side) + var(--safe-right) + 46px);
@@ -2865,7 +2866,7 @@
       #drive-tune .dt-which { margin: 8px 0 4px; }
       #drive-tune .dt-which button { padding: 7px 6px; font-weight: 600; }
       /* The quick set, for a thumb on a phone held sideways mid-run (Tyler, 2026-12-03: "simple and
-         usable on iPhone"): three sliders and a dead zone, each a label over a full-width track with
+         usable on iPhone"): three sliders, a dead zone and the assist switches, each a label over a full-width track with
          a thumb big enough to grab, in a narrow column down the right that leaves the car in the
          middle of the frame. */
       #drive-tune.is-quick {
@@ -2873,12 +2874,15 @@
         max-height: calc(100vh - var(--hud-top) - var(--hud-row) - 18px);
       }
       #drive-tune .dt-quick .dbg-row {
-        display: grid; grid-template-columns: 64px 1fr 46px; grid-template-areas: "name track value";
+        display: grid; grid-template-columns: 70px 1fr 52px; grid-template-areas: "name track value";
         align-items: center; gap: 0 6px; padding: 1px 0;
       }
       #drive-tune .dt-quick .dbg-row > span { grid-area: name; font-weight: 600; }
       #drive-tune .dt-quick .dbg-row > em { grid-area: value; font-style: normal; color: var(--dbg-mute); text-align: right; white-space: nowrap; }
       #drive-tune .dt-quick .dbg-row > input { grid-area: track; width: 100%; height: 30px; margin: 0; }
+      /* The assist switches sit in the slider's track column, as tall as a thumb. */
+      #drive-tune .dt-quick .dbg-row > .dt-seg { grid-area: track; margin: 3px 0; }
+      #drive-tune .dt-quick .dbg-row > .dt-seg button { padding: 6px; font-weight: 600; }
       #drive-tune .dt-quick input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; }
       #drive-tune .dt-quick input[type="range"]::-webkit-slider-runnable-track {
         height: 6px; border-radius: 3px; background: var(--dbg-fill-hi);

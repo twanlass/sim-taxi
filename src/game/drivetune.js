@@ -28,8 +28,11 @@ const deg = (r) => `${Math.round((r * 180) / Math.PI)}°`;
 const mph = (v) => `${v.toFixed(1)} u/s · ${Math.round(v * MPH_PER_UNIT)} mph`;
 const num = (digits, unit = '') => (v) => `${v.toFixed(digits)}${unit}`;
 
-// [label, key, min, max, step, readout, hint]. The ranges run well past anything shippable: the
-// question a tuning slider answers is "what does *much* more feel like".
+// [label, key, min, max, step, readout, hint, curve]. The ranges run well past anything shippable: the
+// question a tuning slider answers is "what does *much* more feel like". `curve` (optional) bends the
+// slider's travel: the value is `min + (max - min) * t^curve`, so above 1 the low end gets more of the
+// track (Tyler, 2026-12-03, tuning on a phone with every value near the bottom: "zoom them in so I can
+// adjust smaller values more easily"). At curve 3 the first third of the track covers 4% of the range.
 // The city camera in free driving (`QUARTER_VIEW` in game/camera.js).
 const QUARTER = [
   ['Zoom', 'zoom', 0.5, 3, 0.05, num(2, '×'), 'Over the game\'s play zoom — above 1 is closer'],
@@ -53,9 +56,9 @@ const STEERING = [
   ['Response curve', 'steerCurve', 0.3, 3, 0.05, num(2), '>1 soft centre, <1 twitchy centre'],
   ['¾ tilt correction', 'stickCorrect', 0, 1, 0.05, num(2), '¾ view: 0 = streets on the stick diagonals, 1 = push read exactly as drawn'],
   ['Stiffness', 'turnGain', 0.5, 30, 0.5, num(1), 'How hard the nose chases the stick'],
-  ['Swing inertia', 'yawLag', 0.01, 0.6, 0.01, num(2, 's'), 'Lag before a turn builds and dies'],
-  ['Tightest turn', 'turnTight', 0.5, 12, 0.1, num(1, 'u'), 'Turning circle (radius) when slow — smaller is sharper'],
-  ['Turn at top speed', 'turnTop', 2, 60, 0.5, num(1, 'u'), 'Turning circle (radius) flat out — smaller is sharper; widens with speed² between the two'],
+  ['Swing inertia', 'yawLag', 0.002, 0.6, 0.002, num(3, 's'), 'Lag before a turn builds and dies', 3],
+  ['Tightest turn', 'turnTight', 0.5, 12, 0.05, num(2, 'u'), 'Turning circle (radius) when slow — smaller is sharper', 2.5],
+  ['Turn at top speed', 'turnTop', 2, 60, 0.05, num(2, 'u'), 'Turning circle (radius) flat out — smaller is sharper; widens with speed² between the two', 3],
   ['Street magnet', 'assistDeg', 0, 45, 1, num(0, '°'), 'Hands off, settle onto a street this close'],
   ['Magnet pull', 'settle', 0, 15, 0.5, num(1, '/s'), ''],
   ['Lane assist', 'laneAssist', 0, 1, 0.05, num(2), 'How strongly it holds you in the lane, steering or hands off (0 = off)'],
@@ -85,9 +88,17 @@ const WALLS = [
 // circles and the swing's lag, under the steering stick's dead zone. All three are also in the full
 // Steering list below; the quick rows are the same keys.
 const QUICK = [
-  ['Slow turn', 'turnTight', 0.5, 12, 0.1, num(1, 'u'), 'Turning circle when slow — smaller turns sharper'],
-  ['Fast turn', 'turnTop', 2, 60, 0.5, num(1, 'u'), 'Turning circle flat out — smaller turns sharper'],
-  ['Smoothing', 'yawLag', 0.01, 0.6, 0.01, num(2, 's'), 'Lag before a turn builds and dies — more is smoother, less is twitchier'],
+  ['Slow turn', 'turnTight', 0.5, 12, 0.05, num(2, 'u'), 'Turning circle when slow — smaller turns sharper', 2.5],
+  ['Fast turn', 'turnTop', 2, 60, 0.05, num(2, 'u'), 'Turning circle flat out — smaller turns sharper', 3],
+  ['Smoothing', 'yawLag', 0.002, 0.6, 0.002, num(3, 's'), 'Lag before a turn builds and dies — more is smoother, less is twitchier', 3],
+];
+// ...and the assists, one row of chips under them, each lit while its assist is on (Tyler,
+// 2026-12-03: "a toggle turn on / off driving assist features"). One row rather than a switch each
+// because the quick set has to fit a phone held sideways: two switch rows put the second below the
+// fold at 342px tall. Kept per stick, like the rest of the steering. [chip, key, hint].
+const ASSISTS = [
+  ['Lane', 'laneOn', 'Lane assist: holds you in the lane, steering or hands off (strength under More)'],
+  ['Turn', 'turnDetent', 'Turn assist: catches the nose on the street a corner turns onto, so a turn stops square'],
 ];
 
 /**
@@ -108,13 +119,15 @@ async function copyOut(text) {
 }
 
 // The keys each stick keeps its own copy of: the Steering section's rows and switches.
-const PER_INPUT = [...STEERING.map((r) => r[1]), 'turnSteer', 'invertSteer', 'magnetOnStick'];
+const PER_INPUT = [...STEERING.map((r) => r[1]), ...ASSISTS.map((r) => r[1]), 'turnSteer', 'invertSteer', 'magnetOnStick'];
 const INPUTS = { touch: 'Touch stick', pad: 'Gamepad' };
 // Each stick's dead zone (main.js `stickDead`), in that stick's own units.
 const DEAD_ROWS = {
-  touch: ['Dead zone', 'touch', 0, 34, 1, num(0, ' px'), 'Touch stick: how far the thumb moves before it steers (of 34 px travel)'],
-  pad: ['Dead zone', 'pad', 0, 0.6, 0.01, num(2), 'Gamepad: how far the stick is pushed before it steers (0..1 of its throw)'],
+  touch: ['Dead zone', 'touch', 0, 34, 0.5, num(1, ' px'), 'Touch stick: how far the thumb moves before it steers (of 34 px travel)', 1.6],
+  pad: ['Dead zone', 'pad', 0, 0.6, 0.005, num(3), 'Gamepad: how far the stick is pushed before it steers (0..1 of its throw)', 1.6],
 };
+// Slider resolution: positions along the track, mapped through each row's curve.
+const TRACK = 1000;
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => k in obj).map((k) => [k, obj[k]]));
 
 function load() {
@@ -213,6 +226,34 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
     syncs.push(sync);
   }
 
+  /** A row of on/off chips over 0/1 keys: `[[chip, key, hint], ...]`, lit while on. */
+  function chipRow(target, defaults, label, chips) {
+    const wrap = document.createElement('div');
+    wrap.className = 'dbg-row';
+    const name = document.createElement('span');
+    name.textContent = label;
+    const seg = document.createElement('div');
+    seg.className = 'dt-seg dt-seg-row dt-chips';
+    const buttons = chips.map(([text, key, hint]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.title = hint;
+      b.addEventListener('click', () => { target[key] = target[key] ? 0 : 1; for (const f of syncs) f(); persist(); });
+      seg.append(b);
+      return [b, key];
+    });
+    const value = document.createElement('em');
+    wrap.append(name, seg, value);
+    host.append(wrap);
+    const sync = () => {
+      for (const [b, key] of buttons) b.classList.toggle('is-active', Boolean(target[key]));
+      value.textContent = buttons.some(([, key]) => target[key] !== defaults[key]) ? '●' : '';
+    };
+    sync();
+    syncs.push(sync);
+  }
+
   function heading(text) {
     const h = document.createElement('h4');
     h.textContent = text;
@@ -221,24 +262,30 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
 
   function section(title, target, defaults, rows, initial = (k) => target[k]) {
     if (title) heading(title);
-    for (const [label, key, min, max, step, show, hint] of rows) {
+    for (const [label, key, min, max, step, show, hint, curve = 1] of rows) {
       const wrap = document.createElement('label');
       wrap.className = 'dbg-row';
       if (hint) wrap.title = hint;
       const name = document.createElement('span');
       name.textContent = label;
       const input = document.createElement('input');
-      Object.assign(input, { type: 'range', min, max, step });
+      // The track runs 0..TRACK and maps through the curve; the value is then rounded to `step`.
+      Object.assign(input, { type: 'range', min: 0, max: TRACK, step: 1 });
+      const toValue = (t) => {
+        const raw = min + (max - min) * (t / TRACK) ** curve;
+        return Math.min(max, Math.max(min, Number((Math.round(raw / step) * step).toFixed(6))));
+      };
+      const toTrack = (v) => Math.round(TRACK * Math.max(0, Math.min(1, (v - min) / (max - min))) ** (1 / curve));
       const value = document.createElement('em');
       wrap.append(name, input, value);
       host.append(wrap);
       const sync = () => {
         const v = initial(key);
-        input.value = String(v);
+        input.value = String(toTrack(v));
         value.textContent = show(v) + (target[key] != null && target[key] !== defaults[key] ? ' ●' : '');
       };
       // Every row, not just this one: a key can have a row in the quick set and in the full list.
-      input.addEventListener('input', () => { target[key] = Number(input.value); for (const f of syncs) f(); });
+      input.addEventListener('input', () => { target[key] = toValue(Number(input.value)); for (const f of syncs) f(); });
       input.addEventListener('change', persist);
       // Back to the default on a double-click, one slider at a time.
       wrap.addEventListener('dblclick', () => { target[key] = defaults[key]; sync(); persist(); });
@@ -251,6 +298,8 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
   const bar = document.createElement('div');
   bar.className = 'dt-bar';
   // The steering overlay: magnets, lane, assist, the stick's squash (game/drivedebug.js). `V` too.
+  // In the quick set as well (Tyler, 2026-12-03: "Need an option to show the debug viz for the drive
+  // assist features"), since a phone has no `V` and the quick set is where the assists are switched.
   const vizButton = document.createElement('button');
   vizButton.type = 'button';
   vizButton.textContent = 'Viz';
@@ -323,6 +372,7 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
   }
   host = quick;
   section(null, car, carDefault, QUICK);
+  chipRow(car, carDefault, 'Assists', ASSISTS);
   const paintWhich = () => {
     for (const [b, kind] of whichButtons) b.classList.toggle('is-active', kind === active);
     for (const [kind, row] of Object.entries(deadRows)) row.hidden = kind !== active;
@@ -367,7 +417,6 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
   function setExpanded(on) {
     expanded = on;
     rest.hidden = !on;
-    vizButton.hidden = !on;
     panel.classList.toggle('is-quick', !on);
     more.textContent = on ? 'Less' : 'More';
   }
@@ -401,6 +450,11 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
   return {
     /** Keep the Viz button honest when `V` flips the overlay behind the panel's back. */
     refresh() { paintCam(); },
+    /** Show or hide the 🎛 button (the `driveButton` setting); hiding it shuts the panel too. */
+    setShown(on) {
+      toggle.hidden = !on;
+      if (!on && !panel.hidden) setOpen(false);
+    },
     useInput,
   };
 }

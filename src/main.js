@@ -2651,6 +2651,11 @@ const driveTune = freeDrive && driveTools ? createDriveTune({
 }) : null;
 driveDebug?.onToggle(() => driveTune?.refresh());
 if (driveTune) useStickInput = driveTune.useInput;
+// ...and its 🎛 button can be switched off in the ⚙️ panel (`driveButton`), live.
+if (driveTune) {
+  driveTune.setShown(settings.get().driveButton);
+  settings.onChange((v) => driveTune.setShown(v.driveButton));
+}
 const dust = tagFx(scene, () => createDust(scene, camera, makeRng(seed + 77)));
 const spray = tagFx(scene, () => createSpray(scene, makeRng(seed + 78)));
 

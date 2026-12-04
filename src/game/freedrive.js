@@ -332,7 +332,8 @@ export const FREE_TUNING = Object.freeze({
   // reaches, units; and the window round a street's direction it works in, degrees. Turned up
   // (Tyler, 2026-11-29: "turn UP lane assist") from 0.8, 15° and 2.5/s to full strength, 22° and
   // 3.5/s; `?laneassist=classic` puts the old three back (main.js, `LANE_ASSIST_CLASSIC`).
-  laneAssist: 1, laneLook: 0.9, keepMax: 22, keepReach: 6.5, laneWindow: 25,
+  // `laneOn` switches it off without losing the strength (the 🎛 panel's Lane assist switch).
+  laneOn: 1, laneAssist: 1, laneLook: 0.9, keepMax: 22, keepReach: 6.5, laneWindow: 25,
   // ...and how hard it steers for its aim with the stick let go, rad/s per radian. 2.5 was picked
   // against a `yawLag` of 0.11 (see `update`); the shipped nose is 0.01, which leaves room for more.
   laneRate: 3.5,
@@ -781,7 +782,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
    * `keepReach` of the car, measured square to it, and never more than `keepMax` of bend.
    */
   function laneAssist(heading, speed, fade = true) {
-    if (!(tune.laneAssist > 0)) return heading;
+    if (!tune.laneOn || !(tune.laneAssist > 0)) return heading;
     const quarter = Math.PI / 2;
     const axis = Math.round(heading / quarter) * quarter;
     const off = Math.abs(wrap(heading - axis));
