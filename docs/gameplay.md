@@ -1495,6 +1495,14 @@ position, a heading and a speed, off the lanes altogether. Tyler asked for "the 
 that just uses real physics... fully responsive to the joystick" after the queued-turn steering
 below still made last-minute turns hard.
 
+**The controls are translucent white glass** (`body.controls-glass` in index.html; Tyler,
+2026-12-04: "make it kind of like translucent white so that it doesn't obscure as much of the
+screen"). The stick is a pale disc with a paler knob, no blur and no outline, and it fades back while
+a thumb is on it. The brake and the gas are flat white discs at their old sizes, labelled BRAKE and
+GAS, which shrink to 0.88 on a press and spring back past full size on release. A soft dark shadow
+under each disc, and on its text, keeps the white legible over a pale road. `?controls=classic`
+puts back the dark blurred well and the NES B and A discs.
+
 - **Speed: gas and Loco in one, and the brake.** No cruise, and two buttons: the brake (B) and the
   pill (the orange A), which is the gas, and the gas *is* Loco — the burn, the flame, the wheelie,
   the kick, `taxi.boost` for the rules — up to `loco` (24.2) at `locoAccel` (24), the whole time.

@@ -1379,6 +1379,61 @@
       #boost.is-empty { cursor: default; }
       #boost.is-empty .pedal-art { filter: grayscale(1) brightness(0.9); opacity: 0.7; }
 
+      /* --- Glass controls (Joystick mode's default; `?controls=classic` is the above) -------------
+         Tyler, 2026-12-04: the dark, blurred, bordered stick and the NES discs cover too much of the
+         city, and the gas is not a Loco logo button any more — "make it kind of like translucent
+         white ... a really sort of simple button" with "a little bit of spring" on the press. So
+         every control is a flat disc of see-through white with its word on it, no blur and no
+         outline. What keeps white legible over a pale road or snow is a soft dark shadow under each
+         disc and a shadow on the text, not a border. The press is the standalone `scale` (it
+         composes with the `transform` the Loco press and its flutter animate on #boost rather than
+         fighting it): in quick, out on an overshooting curve, so a release springs back. The stick
+         fades back while a thumb is on it, so it hides less of the road being steered over. */
+      body.controls-glass #boost .pedal-art, body.controls-glass #brake .pedal-art,
+      body.controls-glass #gas .pedal-art { display: none; }
+      body.controls-glass #boost, body.controls-glass #brake, body.controls-glass #gas {
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.26);
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+        color: rgba(255, 255, 255, 0.96);
+        font: 700 15px/1 'Space Grotesk', system-ui, sans-serif; letter-spacing: 0.06em;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+        transition: scale 0.32s cubic-bezier(0.34, 1.7, 0.5, 1), background-color 0.2s ease,
+          opacity 0.7s ease, translate 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      body.controls-glass #brake { font-size: 12px; }
+      body.controls-glass #boost::after, body.controls-glass #brake::after, body.controls-glass #gas::after {
+        position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+        pointer-events: none;
+      }
+      body.controls-glass #boost::after { content: 'GAS'; }
+      body.controls-glass #brake::after { content: 'BRAKE'; }
+      body.controls-glass #gas::after { content: 'GAS'; }
+      /* Under `?locobutton=classic` the gas is #gas and #boost is Loco on its own. */
+      body.controls-glass.gas-pedal #boost::after { content: 'LOCO'; }
+      body.controls-glass #boost.is-held, body.controls-glass #boost.is-down,
+      body.controls-glass #brake.is-held, body.controls-glass #brake.is-on,
+      body.controls-glass #gas.is-held, body.controls-glass #gas.is-on {
+        scale: 0.88;
+        background: rgba(255, 255, 255, 0.44);
+        transition: scale 0.07s ease-out, background-color 0.07s ease-out,
+          opacity 0.7s ease, translate 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      body.controls-glass #boost.is-empty { opacity: 0.45; }
+      body.controls-glass #stick .stick-well {
+        background: rgba(255, 255, 255, 0.16);
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.14);
+        -webkit-backdrop-filter: none; backdrop-filter: none;
+        transition: opacity 0.25s ease;
+      }
+      body.controls-glass #stick .stick-knob {
+        background: rgba(255, 255, 255, 0.5);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+        transition: transform 0.12s ease, opacity 0.25s ease;
+      }
+      body.controls-glass #stick.is-held .stick-well { opacity: 0.45; }
+      body.controls-glass #stick.is-held .stick-knob { opacity: 0.7; transition: opacity 0.25s ease; }
+
       body.shot-mode #boost, body.shot-mode #brake, body.shot-mode #gas, body.shot-mode #stick { display: none; }
 
 
