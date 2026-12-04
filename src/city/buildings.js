@@ -907,6 +907,11 @@ export function pitchedRoof(parts, cx, cz, cw, cd, y, body, rng) {
   // terracotta hip over a concrete wall reads clearly while scoring 0.062, so a score test
   // swapped roofs that were fine. The draw is still made, so the city's `rng` stream is unchanged.
   const tile = pitchedFinish(body, rng.chance(0.45));
+  // Its pattern (city/procmat.js): clay tile on a tile roof; on a slate one, standing seam metal or
+  // shingles, picked off the lot's position so it costs no draw. Up-facing faces only, so a
+  // gable's end triangles keep the plain colour.
+  const pick = Math.abs(Math.sin(cx * 3.17 + cz * 7.31) * 4375.85) % 1;
+  const finish = (geo) => stampMat(geo, { top: tile ? MAT.TILE : pick < 0.4 ? MAT.SEAM : MAT.SHINGLE, x: cx, z: cz });
   const col = tile
     ? jitterColor(shade(color('brick'), 0.72), rng, { h: 0.012, l: 0.05 })
     : jitterColor(color('roof'), rng, { h: 0.02, l: 0.07 });
@@ -920,7 +925,7 @@ export function pitchedRoof(parts, cx, cz, cw, cd, y, body, rng) {
     geo.rotateY(Math.PI / 4);
     geo.scale(w / Math.SQRT2, rise, d / Math.SQRT2);
     geo.translate(cx, base + rise / 2, cz);
-    parts.push(bakeColor(geo, col));
+    parts.push(finish(bakeColor(geo, col)));
     return;
   }
 
@@ -936,7 +941,7 @@ export function pitchedRoof(parts, cx, cz, cw, cd, y, body, rng) {
   geo.scale(span / Math.sqrt(3), rise / 1.5, len);
   if (alongX) geo.rotateY(Math.PI / 2);
   geo.translate(cx, base + rise / 3, cz);
-  parts.push(bakeColor(geo, col));
+  parts.push(finish(bakeColor(geo, col)));
 }
 
 /**

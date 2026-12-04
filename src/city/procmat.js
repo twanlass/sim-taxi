@@ -51,7 +51,9 @@ export const GROUNDMAT_CLASSIC = PROCMAT_CLASSIC
 export const MATROAD_CLASSIC = PROCMAT_CLASSIC
   || (params ? params.get('matroad') === 'classic' : env.MATROAD === 'classic');
 
-export const MAT = { NONE: 0, BRICK: 1, CONCRETE: 2, PAVING: 3, LAWN: 4, ASHLAR: 5, STUCCO: 6, PANEL: 7, ROOF: 8, ASPHALT: 9 };
+export const MAT = { NONE: 0, BRICK: 1, CONCRETE: 2, PAVING: 3, LAWN: 4, ASHLAR: 5, STUCCO: 6, PANEL: 7, ROOF: 8, ASPHALT: 9, TILE: 10, SEAM: 11, SHINGLE: 12 };
+// The pitched roofs' ids, from here up: these are mapped onto the roof's own plane (below).
+const SLOPED = MAT.TILE;
 
 export const PROC_DEFAULTS = {
   // Brick, in world units at scale 1.
@@ -123,12 +125,23 @@ export const PROC_DEFAULTS = {
   crackCell: 3.2, // Voronoi cell size: the spacing of the network
   crackW: 0.17, // crack width (~2.5 device px at play zoom)
   crackTone: 0.5, // crack darkness, as a multiplier
-  crackAmt: 0.32, // share of the road that is cracked
+  crackAmt: 0.26, // share of the road that is cracked
   speck: 0.2, // aggregate stones' lift (a stone is 1.5-3px at play zoom, so it reads as grain there)
   binder: 0.9, // the binder's tone under the specks, as a multiplier on the asphalt colour
   patchAmt: 0.24, // share of repair cells holding a patch
   patchTone: 0.74, // fresh-tar patch tone (worn ones go the other way by half as much again)
   patchCell: 7.0, // repair grid size
+  // Pitched roofs, mapped onto the roof plane: x along the eaves, y down the fall line.
+  tileRow: 0.36, // clay tile course, down the slope (~5px at play zoom)
+  tileW: 0.42, // one tile across, so one barrel
+  tileShade: 0.3, // how dark the overlap shadow at the foot of each course goes
+  tileJitter: 0.1, // per-tile tone wander, ±
+  seamGap: 0.75, // standing seam spacing (~11px at play zoom)
+  seamLight: 1.28, // the seam's lit side, as a multiplier
+  seamDark: 0.74, // its shadow side
+  shingleRow: 0.32, // shingle course
+  shingleTab: 0.55, // shingle tab width
+  shingleJitter: 0.14, // per-tab granule tone, ±
   fadePx: 1.5, // a feature narrower than this many pixels fades to its average
 };
 export const PROC = { ...PROC_DEFAULTS };
@@ -151,6 +164,8 @@ const U = {
   asphalt: uniform(new THREE.Vector4()),
   asphalt2: uniform(new THREE.Vector4()),
   asphalt3: uniform(new THREE.Vector4()),
+  tile: uniform(new THREE.Vector4()),
+  seam: uniform(new THREE.Vector4()),
 };
 function applyUniforms() {
   U.brick.value.set(PROC.brickH, PROC.brickL, PROC.mortar, PROC.mortarTone);
@@ -168,7 +183,9 @@ function applyUniforms() {
   U.lawn2.value.set(PROC.clump, 0, 0, 0);
   U.asphalt.value.set(Math.max(0.5, PROC.crackCell), Math.max(0, PROC.crackW), PROC.crackTone, PROC.crackAmt);
   U.asphalt2.value.set(PROC.speck, PROC.binder, PROC.patchAmt, PROC.patchTone);
-  U.asphalt3.value.set(Math.max(1, PROC.patchCell), 0, 0, 0);
+  U.asphalt3.value.set(Math.max(1, PROC.patchCell), Math.max(0.05, PROC.shingleRow), Math.max(0.05, PROC.shingleTab), PROC.shingleJitter);
+  U.tile.value.set(Math.max(0.05, PROC.tileRow), Math.max(0.05, PROC.tileW), PROC.tileShade, PROC.tileJitter);
+  U.seam.value.set(Math.max(0.1, PROC.seamGap), PROC.seamLight, PROC.seamDark, 0);
 }
 applyUniforms();
 
@@ -462,7 +479,7 @@ function asphalt(uv, aa, seed) {
   const half = U.asphalt.y.mul(0.5);
   const line = float(1).sub(smoothstep(half.sub(px), half.add(px), edge));
   // A network, not a net: drop some edges outright, and only crack the old stretches.
-  const keep = step(h21(id1.add(id2).add(seed.mul(0.37))), 0.72);
+  const keep = step(h21(id1.add(id2).add(seed.mul(0.37))), 0.62);
   const amt = U.asphalt.w;
   const old = smoothstep(float(1).sub(amt).sub(0.06), float(1).sub(amt).add(0.06), vnoise(uv.mul(0.07).add(seed.add(3.3))));
   const crack = line.mul(keep).mul(old).mul(float(1).sub(inPatch)).mul(visible(U.asphalt.y, px));
@@ -470,6 +487,58 @@ function asphalt(uv, aa, seed) {
 
   const patched = mix(base.mul(cracked), base.mul(pTone), inPatch);
   return mix(patched, patched.mul(0.6), seal);
+}
+
+// Clay tile: courses across the fall line, each one lighter at its top and shadowed at its foot
+// where it laps the course below (that gradient is what reads at play zoom; a joint line would be
+// a pixel), and a barrel per tile across it, staggered course to course.
+function tile(uv, aa, seed) {
+  const h = U.tile.x;
+  const w = U.tile.y;
+  const row = floor(uv.y.div(h));
+  const fy = fract(uv.y.div(h));
+  const x = uv.x.div(w).add(fract(row.mul(0.5)));
+  const id = vec2(floor(x), row).add(seed);
+  const rowV = visible(h, aa.y);
+  // Foot shadow: ramps in over the bottom third of each course, then a hard lip back to light.
+  const lap = smoothstep(0.55, 0.97, fy).mul(U.tile.z);
+  const lapAvg = U.tile.z.mul(0.2);
+  const course = float(1.06).sub(mix(lapAvg, lap, rowV));
+  const barrel = fract(x).sub(0.5).mul(6.2832).cos().mul(0.08).mul(visible(w.mul(0.5), aa.x)).add(1);
+  const tone = h21(id).sub(0.5).mul(2).mul(U.tile.w).mul(visible(w, max(aa.x, aa.y))).add(1);
+  return course.mul(barrel).mul(tone);
+}
+
+// Standing seam metal: long pans running down the fall line, a raised seam between each that
+// catches the light on one side and shadows the other, and a faint sheen across each pan.
+function seam(uv, aa, seed) {
+  const g = U.seam.x;
+  const sx = uv.x.div(g);
+  const fx = fract(sx).mul(g);
+  // A rib 0.18 across (~2.7px at play zoom): its lit half and its shadow half.
+  const lit = float(1).sub(smoothstep(float(0.09).sub(aa.x), float(0.09).add(aa.x), fx));
+  const shadow = float(1).sub(smoothstep(float(0.18).sub(aa.x), float(0.18).add(aa.x), fx)).sub(lit).max(0);
+  const v = visible(float(0.18), aa.x);
+  const avg = float(0.09).mul(U.seam.y.sub(1).add(U.seam.z.sub(1))).div(g).add(1);
+  const ribs = mix(avg, mix(mix(1, U.seam.y, lit), U.seam.z, shadow), v);
+  const pan = h21(vec2(floor(sx), 0).add(seed)).sub(0.5).mul(0.06).add(1);
+  const sheen = fract(sx).sub(0.5).mul(0.07).add(1);
+  return ribs.mul(pan).mul(sheen);
+}
+
+// Shingles: staggered tabs in courses, a dark slot between tabs, a shadow line under each course,
+// and a strong per-tab tone, which is the granule colour varying and is what reads from far off.
+function shingle(uv, aa, seed) {
+  const h = U.asphalt3.y;
+  const w = U.asphalt3.z;
+  const { id: cell, ex, ey } = bond(uv, h, w, 0.5);
+  const fy = fract(uv.y.div(h));
+  const slot = joint(ex, float(0.03), aa.x).mul(smoothstep(0.35, 0.5, fy));
+  const foot = smoothstep(0.78, 0.98, fy);
+  const lines = max(slot, foot).mul(visible(float(0.06), max(aa.x, aa.y)));
+  const lineAvg = float(0.06).div(w).mul(0.5).add(0.1).mul(float(1).sub(visible(float(0.06), max(aa.x, aa.y))));
+  const tone = h21(cell.add(seed)).sub(0.5).mul(2).mul(U.asphalt3.w).mul(visible(h, aa.y)).add(1);
+  return tone.mul(float(1).sub(lines.add(lineAvg).mul(0.32)));
 }
 
 // The detail layers, over whatever the pattern was.
@@ -494,7 +563,10 @@ const pattern = Fn(([id, uv, aa, seed]) => {
     .ElseIf(id.equal(MAT.ROOF), () => { out.assign(roof(uv, aa, seed)); })
     .ElseIf(id.equal(MAT.PAVING), () => { out.assign(paving(uv, aa, seed)); })
     .ElseIf(id.equal(MAT.LAWN), () => { out.assign(lawn(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.ASPHALT), () => { out.assign(asphalt(uv, aa, seed)); });
+    .ElseIf(id.equal(MAT.ASPHALT), () => { out.assign(asphalt(uv, aa, seed)); })
+    .ElseIf(id.equal(MAT.TILE), () => { out.assign(tile(uv, aa, seed)); })
+    .ElseIf(id.equal(MAT.SEAM), () => { out.assign(seam(uv, aa, seed)); })
+    .ElseIf(id.equal(MAT.SHINGLE), () => { out.assign(shingle(uv, aa, seed)); });
   return out;
 });
 
@@ -523,9 +595,17 @@ export function procNodes() {
     const isZ = float(1).sub(isX).sub(isY);
     return P.zy.mul(isX).add(P.xz.mul(isY)).add(P.xy.mul(isZ));
   };
+  // A pitched roof is mapped onto its own plane: x along the eaves, y down the fall line in true
+  // slope length (a horizontal step h down the fall line is h / n.y of roof), so courses run
+  // level and seams run straight down whatever the pitch. The faces are flat-shaded and
+  // non-indexed, so the normal is constant across each one.
+  const onPlane = () => {
+    const nh = n.xz.div(n.xz.length().max(1e-4));
+    return vec2(dot(P.xz, vec2(nh.y.negate(), nh.x)), dot(P.xz, nh).div(n.y.max(0.2)));
+  };
   let factor;
   if (!TRI_BLEND) {
-    const uv = pick().toVar();
+    const uv = mix(pick(), onPlane(), step(SLOPED - 0.5, id)).toVar();
     const aa = fwidth(uv).toVar();
     factor = pattern(id, uv, aa, seed).mul(detail(uv, aa, seed));
   } else {

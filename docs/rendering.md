@@ -214,6 +214,14 @@ turns just the road off. The paved junction recognises asphalt by colour, so it 
 colour from *before* the surfaces multiplied it (`baseAlbedo` in util/gpumaterial.js) — a crack
 is still asphalt and keeps the asphalt tint. Painted road replaces the albedo, so paint covers the
 cracks; snow and the wet look go on after.
+Pitched roofs (`pitchedRoof` in city/buildings.js) wear one of three, up-facing faces only so a
+gable's end triangles keep the plain colour: a tile roof is clay tile (courses shadowed at the
+foot where they lap the next, a barrel per tile, staggered), and a slate roof is standing seam
+metal (a lit and a shadowed half to each rib) or shingles (staggered tabs, slots, a strong
+per-tab tone), picked off the lot's position so the city's `rng` stream is unchanged. These are
+mapped onto the roof's own plane rather than the dominant axis: x along the eaves, y down the
+fall line in true slope length (`onPlane` in `procNodes`), so courses run level and seams run
+straight down at any pitch, on every face of a hip.
 
 - **A multiplier, like the wall courses.** The envelope colour is the brick; the mortar is that
   colour lifted. No new colours, no rng draw (the seed comes off the lot's position).
