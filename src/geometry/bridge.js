@@ -201,14 +201,28 @@ function flankStrip(x, span, rise, top, bottom, sign, from = 0, to = 1) {
  *
  * Segments are walked between consecutive post positions, so a rail always lands on a post at both
  * ends and there is no dangling stub at the crest.
+ *
+ * `anchor` = [atFrom, atTo] pins a post exactly on that end of the range — the water's edge, where
+ * the railing turns the corner into the embankment's own (`bridgeParts`). Both pinned, the posts
+ * are spaced evenly between them so the two ends match; one pinned, the pitch walks from it.
  */
-function archRailing(x, span, rise, lift, col, from, to) {
+function archRailing(x, span, rise, lift, col, from, to, anchor = [false, false]) {
   const parts = [];
   const at = (u) => profileAt(u, span, rise);
   const step = RAIL_POST_PITCH / span;
 
   const posts = [];
-  for (let u = from + step / 2; u <= to - step / 4; u += step) posts.push(u);
+  const [atFrom, atTo] = anchor;
+  if (atFrom && atTo) {
+    const n = Math.max(1, Math.round((to - from) / step));
+    for (let k = 0; k <= n; k++) posts.push(from + (to - from) * (k / n));
+  } else if (atFrom) {
+    for (let u = from; u <= to - step / 4; u += step) posts.push(u);
+  } else if (atTo) {
+    for (let u = to; u >= from + step / 4; u -= step) posts.unshift(u);
+  } else {
+    for (let u = from + step / 2; u <= to - step / 4; u += step) posts.push(u);
+  }
   if (posts.length < 2) posts.push(from + (to - from) / 2);
 
   for (const u of posts) {
@@ -338,6 +352,12 @@ export function bridgeParts(span, rng, range = [0, 1], { capCut = false } = {}) 
     soffitStrip(-span.outer, span.outer, length, rise, DECK_THICK, from, to), soffitCol, -1,
   ));
 
+  // Where the railing runs: the range less the embankment walk at either bank (see below).
+  const bankU = DECK_OVERHANG / length;
+  const railFrom = Math.max(from, bankU);
+  const railTo = Math.min(to, 1 - bankU);
+  const step = RAIL_POST_PITCH / length;
+
   for (const sign of [-1, 1]) {
     // **A raised footway, not a shoulder.** The deck carries a pavement across at the same
     // `KERB_H` every block in the city stands its own at, so the walk running down the embankment
@@ -355,10 +375,19 @@ export function bridgeParts(span, rng, range = [0, 1], { capCut = false } = {}) 
       flankStrip(sign * span.outer, length, rise, KERB_H, DECK_THICK, sign, from, to), trimCol,
     ));
     // ...and the railing standing on the footway, set in by half its own section so the posts sit
-    // on the deck rather than overhanging the beam.
-    parts.push(...archRailing(
-      sign * (span.outer - RAIL_W), length, rise, KERB_H, trimCol, from, to,
-    ));
+    // on the deck rather than overhanging the beam. **It starts at the water's edge, not at the
+    // bank.** The deck's first `DECK_OVERHANG` either end lies over the embankment walk — the
+    // footway is that walk turning the corner onto the bridge — and a railing run bank to bank
+    // stood across it, so the corner was fenced off right out to the street kerb (Tyler,
+    // 2026-12-04: "a ped should be able to walk around that corner sidewalk smoothly"). Pinned
+    // there, its end post lands on the line of the embankment's railing (`straightRailing` at
+    // `waterEdges()`), so the two meet as one fence turning the corner.
+    if (railTo - railFrom > step) {
+      parts.push(...archRailing(
+        sign * (span.outer - RAIL_W), length, rise, KERB_H, trimCol, railFrom, railTo,
+        [railFrom > from, railTo < to],
+      ));
+    }
   }
 
   // **End caps**, where this call reaches an abutment. The deck is built as surfaces rather than as a
