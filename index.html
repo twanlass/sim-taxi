@@ -1397,7 +1397,10 @@
       body.controls-glass #boost, body.controls-glass #brake, body.controls-glass #gas {
         border-radius: 50%;
         background: rgba(255, 255, 255, 0.26);
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+        /* A 20% white ring for an edge (Tyler, 2026-12-04: "a 20% white outline around it, just to
+           give it a little bit of an edge"). A spread shadow rather than a border, so it scales with
+           the press and moves nothing. */
+        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.2), 0 2px 10px rgba(0, 0, 0, 0.16);
         transition: scale 0.32s cubic-bezier(0.34, 1.7, 0.5, 1), background-color 0.2s ease,
           opacity 0.7s ease, translate 0.85s cubic-bezier(0.22, 1, 0.36, 1);
       }
@@ -1418,7 +1421,7 @@
       }
       body.controls-glass #stick .stick-knob {
         background: rgba(255, 255, 255, 0.5);
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.2), 0 2px 8px rgba(0, 0, 0, 0.2);
         transition: transform 0.12s ease, opacity 0.25s ease;
       }
       body.controls-glass #stick.is-held .stick-well { opacity: 0.45; }
