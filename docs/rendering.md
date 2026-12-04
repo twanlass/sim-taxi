@@ -201,6 +201,9 @@ storey, and the curtain-wall families (`slate`, `glass`) metal cladding panels w
 the piers between the glass. Every flat roof's sunk deck (`lippedCap`'s `deck` stamp, from the
 towers and courtyard wings only, so the bank, garage and car wash keep theirs) is membrane laid in
 sheets with light welded seams and gravel.
+The ground wears it top-only (`groundMat` in city/ground.js and city/centralpark.js): paving slabs
+on every pavement and park walk, mown lawn (stripes, patchiness, clumps; no blades, which are
+sub-pixel) on the parks and medians, with `?matground=classic` turning just that half off.
 
 - **A multiplier, like the wall courses.** The envelope colour is the brick; the mortar is that
   colour lifted. No new colours, no rng draw (the seed comes off the lot's position).
