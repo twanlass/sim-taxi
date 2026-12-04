@@ -195,7 +195,7 @@ on the bottom tier, because two rows of sills meeting in that gap are a coplanar
 every flat roof, the pavements and the lawns. On the towers they are picked per vertex: `aMat` is
 (top id, side id, seed, scale), so any merged mesh can wear any pattern with no second material
 and no UVs, and an up-facing face can take a different id from its sides. Each envelope family
-has one: `brick` is brick, `concrete` smooth render like `pale` (board-formed concrete read wrong on a building, so the concrete pattern is on no building; its ⚙️ section stays for other surfaces), `tan` dressed sandstone blocks
+has one: `brick` is brick, `concrete` smooth render like `pale`; *cast concrete* (plain poured concrete: control joints, a cloudy pour, lift lines, bug holes) is a variant nothing is stamped with yet, there to pick in Edit mode (board-formed concrete read wrong on a building, so the concrete pattern is on no building; its ⚙️ section stays for other surfaces), `tan` dressed sandstone blocks
 (ashlar, lighter joints), `pale` render with a trowel cloud and rain streaks hanging off each
 storey, and the curtain-wall families (`slate`, `glass`) metal cladding panels with dark seams on
 the piers between the glass. Every flat roof's sunk deck (`lippedCap`'s `deck` stamp, from the
@@ -239,6 +239,12 @@ straight down at any pitch, on every face of a hip.
   the real blend for comparing cost.
 - **WebGPU only.** It is a `surfaces` entry on the wall material (util/gpumaterial.js); the WebGL
   renderer, and so the workshop, draws the walls as before.
+- **Edit mode** (dev only): the ▶ Play / ✎ Edit switch at the top of the screen freezes the game
+  in place for zoom and pan (the inspect freeze, keeping your framing), and a Cmd/Ctrl-click on a
+  surface opens a card beside it: which material that part wears, a picker to swap it (rewriting
+  that id on every vertex with the same seed in that mesh, so one building or one bridge changes as
+  a whole), and that material's levers. Variant swaps are live only; "Copy edits" hands them back,
+  with the moved levers, for baking into the builder (game/matedit.js).
 - ⚙️ **Shaders** is a tab of its own: one section per material (brick, concrete, sandstone, plaster,
   cladding, the three roof kinds, flat roofs, paving, lawn, asphalt) plus Weathering and Look & mapping,
   every lever live, a reset per section, and the look as JSON. `?materials=classic` turns it off.

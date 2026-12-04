@@ -63,7 +63,10 @@ export function createInspect({ controller, canvas, aspect, focusables, onChange
     controller.update(aspect());
   }
 
-  function set(on) {
+  const watchers = new Set();
+  // `keep` holds the framing on the way in (the dev Edit button: you were already looking at the
+  // thing you want to edit) instead of snapping to the taxi at ENTER_ZOOM.
+  function set(on, { keep = false } = {}) {
     if (on === state.on) return;
     state.on = on;
     if (on) {
@@ -75,8 +78,8 @@ export function createInspect({ controller, canvas, aspect, focusables, onChange
       // Loco Mode's push-in is a multiplier on the zoom; held at 1 so the slider reads what it says.
       controller.state.punch = 1;
       controller.state.shake = 0;
-      zoomTo(ENTER_ZOOM);
-      lookAt(0);
+      if (keep) zoomTo(controller.state.zoom);
+      else { zoomTo(ENTER_ZOOM); lookAt(0); }
     } else {
       pointers.clear();
       pinch = null;
@@ -86,6 +89,7 @@ export function createInspect({ controller, canvas, aspect, focusables, onChange
       controller.update(aspect());
     }
     onChange(on);
+    for (const fn of watchers) fn(on);
   }
 
   // Only events on the canvas: the panel, its sliders and the HUD keep working while frozen.
@@ -104,6 +108,8 @@ export function createInspect({ controller, canvas, aspect, focusables, onChange
   window.addEventListener('pointerdown', (event) => {
     if (!mine(event)) return;
     swallow(event);
+    // Cmd/Ctrl-click is a pick (the material editor, game/matedit.js), not the start of a pan.
+    if ((event.metaKey || event.ctrlKey) && api.onPick) { api.onPick(event); return; }
     canvas.setPointerCapture?.(event.pointerId);
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pointers.size === 2) {
@@ -155,10 +161,14 @@ export function createInspect({ controller, canvas, aspect, focusables, onChange
     else if (event.code === 'KeyN') lookAt(focusIndex + 1);
   });
 
-  return {
+  const api = {
     state,
     set,
     toggle: () => set(!state.on),
+    /** Hear every toggle, from the I key, the panel or the Edit button. */
+    watch: (fn) => { watchers.add(fn); },
+    /** Set by game/matedit.js: called with a Cmd/Ctrl-click on the canvas while frozen. */
+    onPick: null,
     /** Centre on the taxi. */
     focusTaxi: () => lookAt(0),
     /** Centre on the next vehicle in `focusables()`. */
@@ -167,4 +177,5 @@ export function createInspect({ controller, canvas, aspect, focusables, onChange
     zoomOut: () => zoomTo(controller.state.zoom * 1.25),
     zoom: () => controller.state.zoom,
   };
+  return api;
 }

@@ -202,6 +202,7 @@ import { BACKDROP } from './game/backdrop.js';
 import { createSettings, qualityOf, QUALITIES } from './game/settings.js';
 import { createPause } from './game/pause.js';
 import { createInspect } from './game/inspect.js';
+import { createMatEdit } from './game/matedit.js';
 import { tagFx, createCleanView } from './game/cleanview.js';
 import {
   findRoute, findRouteVia, findRouteOnto, findRouteAlong, planOrigin, crossingOrigin, carryOn, setBigAirRoute,
@@ -10067,6 +10068,9 @@ const inspect = !shot && wantsDebugPanel ? createInspect({
   // pedal nobody is holding.
   onChange: (on) => { if (on) { boost.release(); releaseBrake(); releaseGas(); dropPedalGesture(); } cleanView.set('freeze', on); },
 }) : null;
+// The dev Play / Edit switch at the top of the screen, and Cmd/Ctrl-click material editing while
+// frozen — game/matedit.js.
+if (inspect) createMatEdit({ inspect, canvas: renderer.domElement, camera: controller.camera, scene });
 // `?finishes` opens on the car finishes' false-colour view (util/geo.js) — the same switch as the
 // panel's "Show finishes", reachable from a screenshot URL, which has no panel.
 if (debugParams.has('finishes')) setGlossGlobal('showFinishes', true);

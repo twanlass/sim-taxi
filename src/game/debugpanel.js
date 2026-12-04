@@ -16,7 +16,8 @@ import {
   setGradeBypass, curveAt, lookCode, setLookCode, CURVE_CHANNELS,
 } from './colorgrade.js';
 import { buildAudioSections } from './audiopanel.js';
-import { PROC, PROC_DEFAULTS, tuneProc, procBlend, PROCMAT_CLASSIC } from '../city/procmat.js';
+import { PROC, PROC_DEFAULTS, tuneProc, procBlend, PROCMAT_CLASSIC, onProcTune } from '../city/procmat.js';
+import { PROC_GROUPS } from '../city/proclevers.js';
 import { attachQuickTips } from './quicktips.js';
 import {
   brush as paintBrush, CHANNELS as PAINT_CHANNELS, setPaintAmount, paintAmount, undoRoadPaint, clearRoadPaint, setLockedSeed, lockedSeedValue, bakedSeed,
@@ -1186,96 +1187,7 @@ export function createDebugPanel({
       const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
       for (const [k, v] of Object.entries(saved || {})) tuneProc(k, Number(v));
     } catch { /* private mode, or a look from an older build */ }
-    const GROUPS = [
-      ['Brick', [
-        ['brickH', 'Brick course height', 0.15, 1.2, 0.01],
-        ['brickL', 'Brick length', 0.3, 3, 0.01],
-        ['mortar', 'Mortar width', 0, 0.25, 0.005],
-        ['mortarTone', 'Mortar lightness', 0.6, 1.6, 0.01],
-        ['brickJitter', 'Brick tone jitter', 0, 0.3, 0.005],
-        ['accent', 'Dark brick share', 0, 1, 0.01],
-        ['accentTone', 'Dark brick tone', 0.5, 1, 0.01],
-      ]],
-      ['Concrete', [
-        ['board', 'Concrete board height', 0.1, 3, 0.01],
-        ['seam', 'Concrete seam tone', 0.5, 1.2, 0.01],
-        ['seamW', 'Concrete seam width', 0, 0.3, 0.005],
-        ['boardTone', 'Board tone jitter', 0, 0.3, 0.005],
-        ['panel', 'Formwork panel width', 0.5, 8, 0.05],
-        ['tie', 'Tie holes', 0, 1, 0.01],
-        ['mottle', 'Concrete mottle', 0, 0.4, 0.005],
-      ]],
-      ['Sandstone', [
-        ['stoneH', 'Stone course height', 0.2, 2, 0.01],
-        ['stoneL', 'Stone block length', 0.4, 4, 0.01],
-        ['stoneJoint', 'Stone joint width', 0, 0.3, 0.005],
-        ['stoneJointTone', 'Stone joint lightness', 0.6, 1.6, 0.01],
-        ['stoneJitter', 'Stone tone jitter', 0, 0.3, 0.005],
-      ]],
-      ['Plaster', [
-        ['stuccoMottle', 'Stucco cloud', 0, 0.4, 0.005],
-        ['streak', 'Rain streaks', 0, 0.5, 0.01],
-        ['streakScale', 'Streak frequency', 0.3, 6, 0.05],
-      ]],
-      ['Metal cladding', [
-        ['panelW', 'Cladding panel width', 0.3, 4, 0.05],
-        ['panelH', 'Cladding panel height', 0.3, 5, 0.05],
-        ['panelSeam', 'Cladding seam tone', 0.3, 1.2, 0.01],
-        ['panelJitter', 'Cladding tone jitter', 0, 0.3, 0.005],
-      ]],
-      ['Flat roofs', [
-        ['sheetW', 'Roof sheet width', 0.3, 4, 0.05],
-        ['sheetSeam', 'Roof seam lightness', 0.6, 1.6, 0.01],
-        ['sheetJitter', 'Roof sheet jitter', 0, 0.3, 0.005],
-        ['gravel', 'Roof gravel', 0, 0.5, 0.01],
-      ]],
-      ['Clay tile roofs', [
-        ['tileRow', 'Roof tile course', 0.1, 1, 0.01],
-        ['tileW', 'Roof tile width', 0.1, 1.5, 0.01],
-        ['tileShade', 'Roof tile lap shadow', 0, 0.6, 0.01],
-        ['tileJitter', 'Roof tile jitter', 0, 0.3, 0.005],
-      ]],
-      ['Standing seam roofs', [
-        ['seamGap', 'Standing seam spacing', 0.3, 2, 0.01],
-        ['seamLight', 'Seam lit side', 0.8, 1.6, 0.01],
-        ['seamDark', 'Seam shadow side', 0.4, 1.1, 0.01],
-      ]],
-      ['Shingle roofs', [
-        ['shingleRow', 'Shingle course', 0.1, 1, 0.01],
-        ['shingleTab', 'Shingle tab width', 0.1, 1.5, 0.01],
-        ['shingleJitter', 'Shingle tone jitter', 0, 0.4, 0.005],
-      ]],
-      ['Paving', [
-        ['slab', 'Paving slab size', 0.3, 4, 0.05],
-        ['slabJoint', 'Paving joint width', 0, 0.4, 0.005],
-        ['slabJointTone', 'Paving joint tone', 0.5, 1.3, 0.01],
-        ['slabJitter', 'Paving slab jitter', 0, 0.3, 0.005],
-      ]],
-      ['Lawn', [
-        ['stripe', 'Lawn stripe width', 0.3, 5, 0.05],
-        ['stripeAmt', 'Lawn stripe contrast', 0, 0.3, 0.005],
-        ['lawnPatch', 'Lawn patchiness', 0, 0.4, 0.005],
-        ['lawnPatchScale', 'Lawn patch frequency', 0.03, 1, 0.01],
-        ['clump', 'Lawn clumps', 0, 0.5, 0.01],
-      ]],
-      ['Asphalt', [
-        ['crackCell', 'Asphalt crack spacing', 0.8, 10, 0.05],
-        ['crackW', 'Asphalt crack width', 0, 0.5, 0.005],
-        ['crackTone', 'Asphalt crack tone', 0.2, 1, 0.01],
-        ['crackAmt', 'Asphalt cracked share', 0, 1, 0.01],
-        ['speck', 'Asphalt aggregate', 0, 0.4, 0.005],
-        ['binder', 'Asphalt binder tone', 0.6, 1.2, 0.01],
-        ['patchAmt', 'Asphalt patch share', 0, 1, 0.01],
-        ['patchTone', 'Asphalt patch tone', 0.5, 1.2, 0.01],
-        ['patchCell', 'Asphalt patch grid', 2, 20, 0.1],
-      ]],
-      ['Weathering', [
-        ['splotch', 'Splotches', 0, 0.6, 0.01],
-        ['splotchScale', 'Splotch frequency', 0.05, 2, 0.01],
-        ['grain', 'Grain', 0, 0.6, 0.01],
-        ['grainScale', 'Grain frequency', 2, 60, 0.5],
-      ]],
-    ];
+    const GROUPS = PROC_GROUPS;
     const MAPPING = [
       ['fadePx', 'Fade below (px)', 0.25, 8, 0.05],
       ...(procBlend() ? [['sharp', 'Triplanar sharpness', 1, 32, 0.5]] : []),
@@ -1337,6 +1249,8 @@ export function createDebugPanel({
     }
     heading('Look & mapping');
     MAPPING.forEach(lever);
+    // The in-world editor (game/matedit.js) tunes the same levers: follow it, and save what it sets.
+    onProcTune(() => { syncs.forEach((f) => f()); store(); });
     panel.append(code);
     const apply = (look) => {
       for (const k of Object.keys(PROC_DEFAULTS)) tuneProc(k, Number(look[k] ?? PROC_DEFAULTS[k]));

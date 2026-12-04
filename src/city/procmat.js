@@ -51,9 +51,11 @@ export const GROUNDMAT_CLASSIC = PROCMAT_CLASSIC
 export const MATROAD_CLASSIC = PROCMAT_CLASSIC
   || (params ? params.get('matroad') === 'classic' : env.MATROAD === 'classic');
 
-export const MAT = { NONE: 0, BRICK: 1, CONCRETE: 2, PAVING: 3, LAWN: 4, ASHLAR: 5, STUCCO: 6, PANEL: 7, ROOF: 8, ASPHALT: 9, TILE: 10, SEAM: 11, SHINGLE: 12 };
-// The pitched roofs' ids, from here up: these are mapped onto the roof's own plane (below).
+export const MAT = { NONE: 0, BRICK: 1, CONCRETE: 2, PAVING: 3, LAWN: 4, ASHLAR: 5, STUCCO: 6, PANEL: 7, ROOF: 8, ASPHALT: 9, TILE: 10, SEAM: 11, SHINGLE: 12, CAST: 13 };
+// The pitched roofs' ids, TILE to SHINGLE: these are mapped onto the roof's own plane (below).
+// Ids added after them (CAST) are not roofs, so the range is closed at both ends.
 const SLOPED = MAT.TILE;
+const SLOPED_LAST = MAT.SHINGLE;
 
 export const PROC_DEFAULTS = {
   // Brick, in world units at scale 1.
@@ -74,6 +76,16 @@ export const PROC_DEFAULTS = {
   panel: 3.2, // formwork panel width: a vertical joint every panel
   tie: 0.9, // tie-hole darkness (0 = off), a dot pair per panel per board
   mottle: 0.12, // low-frequency cloudiness
+  // Cast concrete: plain poured concrete, no boards. Control joints on a big grid, a cloudy pour,
+  // lift lines where one pour sat on the last, and sparse bug holes. The generic concrete for
+  // anything that is not meant to read as formwork (Tyler, 2026-12-04, on the bridges).
+  castPanel: 3.0, // control joint spacing
+  castJoint: 0.1, // joint width
+  castJointTone: 0.78, // joint darkness, as a multiplier
+  castJitter: 0.05, // per-pour tone wander, ±
+  castMottle: 0.1, // cloudiness of the pour
+  castLift: 0.06, // lift-line darkening (0 = off), one every half panel
+  castPits: 0.25, // bug holes: sparse dark pits
   // Ashlar (the tan family): big dressed stone blocks, joints lighter than the stone.
   stoneH: 0.8, // course height
   stoneL: 1.7, // block length
@@ -152,6 +164,8 @@ const U = {
   brick2: uniform(new THREE.Vector4()),
   concrete: uniform(new THREE.Vector4()),
   concrete2: uniform(new THREE.Vector4()),
+  cast: uniform(new THREE.Vector4()),
+  cast2: uniform(new THREE.Vector4()),
   detail: uniform(new THREE.Vector4()),
   mapping: uniform(new THREE.Vector4()),
   stone: uniform(new THREE.Vector4()),
@@ -172,6 +186,8 @@ function applyUniforms() {
   U.brick2.value.set(PROC.brickJitter, PROC.accent, PROC.accentTone, 0);
   U.concrete.value.set(Math.max(0.05, PROC.board), PROC.seam, PROC.boardTone, Math.max(0.1, PROC.panel));
   U.concrete2.value.set(PROC.tie, PROC.mottle, Math.max(0, PROC.seamW), 0);
+  U.cast.value.set(Math.max(0.3, PROC.castPanel), Math.max(0, PROC.castJoint), PROC.castJointTone, PROC.castJitter);
+  U.cast2.value.set(PROC.castMottle, PROC.castLift, PROC.castPits, 0);
   U.detail.value.set(PROC.splotch, PROC.splotchScale, PROC.grain, PROC.grainScale);
   U.mapping.value.set(PROC.sharp, Math.max(0.25, PROC.fadePx), 0, 0);
   U.stone.value.set(Math.max(0.1, PROC.stoneH), Math.max(0.1, PROC.stoneL), PROC.stoneJoint, PROC.stoneJointTone);
@@ -189,12 +205,16 @@ function applyUniforms() {
 }
 applyUniforms();
 
-/** Set one lever live (the ⚙️ panel). Unknown keys and non-numbers are ignored. */
+const listeners = new Set();
+/** Set one lever live (the ⚙️ panel, the in-world editor). Unknown keys and non-numbers are ignored. */
 export function tuneProc(key, value) {
   if (!(key in PROC_DEFAULTS) || !Number.isFinite(value)) return;
   PROC[key] = value;
   applyUniforms();
+  for (const fn of listeners) fn(key);
 }
+/** Hear every lever change, from whichever editor made it, so the two stay in step. */
+export function onProcTune(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 export const procBlend = () => TRI_BLEND;
 
 // A seed off the part's own position rather than an rng draw, so stamping a material never
@@ -300,6 +320,33 @@ function concrete(uv, aa, seed) {
   const ties = mix(1, float(1).sub(U.concrete2.x.mul(0.5)), mix(holeShare, hole, visible(tieR.mul(2), aa.x)));
   const mottle = vnoise(uv.mul(0.6).add(seed)).sub(0.5).mul(2).mul(U.concrete2.y).add(1);
   return seam.mul(tone).mul(ties).mul(mottle);
+}
+
+// Cast concrete: poured, not boarded. Control joints on a big square grid, a per-pour tone, a
+// cloud at two scales, faint lift lines halfway up each pour, and sparse bug holes (one cell in
+// a few holds a pit, placed off the cell's hash).
+function cast(uv, aa, seed) {
+  const size = U.cast.x;
+  const jw = U.cast.y;
+  const cell = floor(uv.div(size));
+  const f = fract(uv.div(size)).mul(size);
+  const ex = min(f.x, size.sub(f.x));
+  const ey = min(f.y, size.sub(f.y));
+  const lines = max(joint(ex, jw.mul(0.5), aa.x), joint(ey, jw.mul(0.5), aa.y));
+  const share = jw.div(size).mul(2);
+  const joints = mix(1, U.cast.z, mix(share, lines, visible(jw, max(aa.x, aa.y))));
+  const tone = h21(cell.add(seed)).sub(0.5).mul(2).mul(U.cast.w).add(1);
+  const cloud = vnoise(uv.mul(0.45).add(seed)).mul(0.6).add(vnoise(uv.mul(1.7).add(seed.add(5))).mul(0.4));
+  const mottle = cloud.sub(0.5).mul(2).mul(U.cast2.x).add(1);
+  const half = size.mul(0.5);
+  const ly = fract(uv.y.div(half)).mul(half);
+  const lift = float(1).sub(U.cast2.y.mul(joint(min(ly, half.sub(ly)), float(0.04), aa.y)).mul(visible(float(0.08), aa.y)));
+  const pitCell = floor(uv.mul(2.5));
+  const pitAt = vec2(h21(pitCell.add(seed.add(9))), h21(pitCell.add(seed.add(13)))).mul(0.6).add(0.2);
+  const pd = fract(uv.mul(2.5)).sub(pitAt).length().div(2.5);
+  const has = step(0.8, h21(pitCell.add(seed.add(21))));
+  const pit = float(1).sub(U.cast2.z.mul(has).mul(visible(float(0.06), aa.x)).mul(float(1).sub(smoothstep(0.03, float(0.03).add(aa.x), pd))));
+  return joints.mul(tone).mul(mottle).mul(lift).mul(pit);
 }
 
 // A running-bond grid: the cell id, and the distance to the nearest joint on each axis. Brick,
@@ -564,6 +611,7 @@ const pattern = Fn(([id, uv, aa, seed]) => {
   const out = float(1).toVar();
   If(id.equal(MAT.BRICK), () => { out.assign(brick(uv, aa, seed)); })
     .ElseIf(id.equal(MAT.CONCRETE), () => { out.assign(concrete(uv, aa, seed)); })
+    .ElseIf(id.equal(MAT.CAST), () => { out.assign(cast(uv, aa, seed)); })
     .ElseIf(id.equal(MAT.ASHLAR), () => { out.assign(ashlar(uv, aa, seed)); })
     .ElseIf(id.equal(MAT.STUCCO), () => { out.assign(stucco(uv, aa, seed)); })
     .ElseIf(id.equal(MAT.PANEL), () => { out.assign(cladding(uv, aa, seed)); })
@@ -612,7 +660,7 @@ export function procNodes() {
   };
   let factor;
   if (!TRI_BLEND) {
-    const uv = mix(pick(), onPlane(), step(SLOPED - 0.5, id)).toVar();
+    const uv = mix(pick(), onPlane(), step(SLOPED - 0.5, id).mul(step(id, SLOPED_LAST + 0.5))).toVar();
     const aa = fwidth(uv).toVar();
     factor = pattern(id, uv, aa, seed).mul(detail(uv, aa, seed));
   } else {
