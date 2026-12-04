@@ -200,10 +200,13 @@ id from its sides (the top-only mode a ground material wants). Today only the `b
 - **A multiplier, like the wall courses.** The envelope colour is the brick; the mortar is that
   colour lifted. No new colours, no rng draw (the seed comes off the lot's position).
 - **Storybook scale, and a fade by footprint.** At play zoom a unit is ~16 device px, so a real
-  brick course is half a pixel. Courses are 0.42 units (~7 px) and anything under `fadePx` pixels
-  fades to its own average. The camera is orthographic, so this is keyed on `fwidth` of the
+  brick course is half a pixel. Courses are 0.5 units (~8 px) and anything under `fadePx` (1.5)
+  pixels fades to its own average. The camera is orthographic, so this is keyed on `fwidth` of the
   pattern coordinate, not on distance: every pixel of the city is the same distance from the eye.
-  Mortar and seams come in as the player pinches in.
+- **Bold enough to read at play zoom.** The joints are sized to clear the fade at play zoom:
+  mortar 0.15 units (~2.4 px), concrete seams 0.13. The first cut's 0.08 mortar and fixed 0.05
+  seam were under it, faded to their averages, and the walls read as flat colour until pinched in
+  (Tyler: "Go bold so we can see it!").
 - **One sample, not three.** Every face it touches is an axis-aligned box face, so triplanar
   weights are one-hot and the default projects on the dominant axis only. `?mattri=blend` compiles
   the real blend for comparing cost.

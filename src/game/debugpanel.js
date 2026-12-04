@@ -1195,6 +1195,7 @@ export function createDebugPanel({
       ['accentTone', 'Dark brick tone', 0.5, 1, 0.01],
       ['board', 'Concrete board height', 0.1, 3, 0.01],
       ['seam', 'Concrete seam tone', 0.5, 1.2, 0.01],
+      ['seamW', 'Concrete seam width', 0, 0.3, 0.005],
       ['boardTone', 'Board tone jitter', 0, 0.3, 0.005],
       ['panel', 'Formwork panel width', 0.5, 8, 0.05],
       ['tie', 'Tie holes', 0, 1, 0.01],

@@ -23,8 +23,8 @@ import {
 // Why it is sized the way it is. At play zoom a unit is ~16 device pixels on a phone (DPR 2,
 // portrait), so a real brick (0.07 units a course) is half a pixel and its mortar is nothing. The
 // demo this came from looks at a block a unit across filling the screen; this camera looks at a
-// block from 400 units away. So the courses are drawn at storybook scale (0.42 units, ~7px) and
-// everything finer than ~2px fades to its own average by **footprint**, not distance: the camera
+// block from 400 units away. So the courses are drawn at storybook scale (0.5 units, ~8px) and
+// everything finer than ~1.5px fades to its own average by **footprint**, not distance: the camera
 // is orthographic, so every pixel of the city is the same distance from the eye and a distance fade
 // would be a constant. `fwidth` of the pattern coordinate is the pixel size in pattern units, and
 // it moves with zoom, so the mortar lines come in as the player pinches and out as the camera
@@ -47,28 +47,31 @@ export const MAT = { NONE: 0, BRICK: 1, CONCRETE: 2 };
 
 export const PROC_DEFAULTS = {
   // Brick, in world units at scale 1.
-  brickH: 0.42, // course height (~7px at play zoom)
-  brickL: 1.15, // brick length
-  mortar: 0.08, // joint width
-  mortarTone: 1.18, // mortar as a multiplier on the brick colour (>1 = lighter)
-  brickJitter: 0.06, // per-brick tone wander, ±
-  accent: 0.16, // share of bricks drawn darker
-  accentTone: 0.86, // how much darker
+  // Bold on purpose (Tyler, 2026-12-04: "Go bold so we can see it!"). The first cut's 0.08 joint
+  // was 1.3px at play zoom, under `fadePx`, so it faded to its average and the wall read flat.
+  brickH: 0.5, // course height (~8px at play zoom)
+  brickL: 1.3, // brick length
+  mortar: 0.15, // joint width (~2.4px at play zoom, so it survives the fade)
+  mortarTone: 1.45, // mortar as a multiplier on the brick colour (>1 = lighter)
+  brickJitter: 0.12, // per-brick tone wander, ±
+  accent: 0.25, // share of bricks drawn darker
+  accentTone: 0.76, // how much darker
   // Concrete.
-  board: 0.75, // board-form height: one horizontal seam per board
-  seam: 0.86, // seam darkness, as a multiplier
-  boardTone: 0.06, // per-board tone wander, ±
+  board: 0.9, // board-form height: one horizontal seam per board
+  seam: 0.68, // seam darkness, as a multiplier
+  seamW: 0.13, // seam width (was a fixed 0.05: under a pixel at play zoom, so it faded out)
+  boardTone: 0.1, // per-board tone wander, ±
   panel: 3.2, // formwork panel width: a vertical joint every panel
-  tie: 0.7, // tie-hole darkness (0 = off), a dot pair per panel per board
-  mottle: 0.07, // low-frequency cloudiness
+  tie: 0.9, // tie-hole darkness (0 = off), a dot pair per panel per board
+  mottle: 0.12, // low-frequency cloudiness
   // Detail layers over any pattern.
-  splotch: 0.08, // weathering stains
+  splotch: 0.16, // weathering stains
   splotchScale: 0.35, // their frequency, per unit
   grain: 0.0, // fine grain: sub-pixel at play zoom, so off unless pinched in
   grainScale: 18,
   // Mapping.
   sharp: 8, // triplanar blend sharpness (only read under ?mattri=blend)
-  fadePx: 2.0, // a feature narrower than this many pixels fades to its average
+  fadePx: 1.5, // a feature narrower than this many pixels fades to its average
 };
 export const PROC = { ...PROC_DEFAULTS };
 
@@ -85,7 +88,7 @@ function applyUniforms() {
   U.brick.value.set(PROC.brickH, PROC.brickL, PROC.mortar, PROC.mortarTone);
   U.brick2.value.set(PROC.brickJitter, PROC.accent, PROC.accentTone, 0);
   U.concrete.value.set(Math.max(0.05, PROC.board), PROC.seam, PROC.boardTone, Math.max(0.1, PROC.panel));
-  U.concrete2.value.set(PROC.tie, PROC.mottle, 0, 0);
+  U.concrete2.value.set(PROC.tie, PROC.mottle, Math.max(0, PROC.seamW), 0);
   U.detail.value.set(PROC.splotch, PROC.splotchScale, PROC.grain, PROC.grainScale);
   U.mapping.value.set(PROC.sharp, Math.max(0.25, PROC.fadePx), 0, 0);
 }
@@ -184,7 +187,7 @@ function concrete(uv, aa, seed) {
   const fx = fract(uv.x.div(panel)).mul(panel);
   const ey = min(fy, board.sub(fy));
   const ex = min(fx, panel.sub(fx));
-  const seamW = float(0.05);
+  const seamW = U.concrete2.z;
   const seamV = visible(seamW, max(aa.x, aa.y));
   // Board seams (horizontal) and panel joints (vertical), each faded to its average darkening.
   const lines = max(joint(ey, seamW.mul(0.5), aa.y), joint(ex, seamW.mul(0.5), aa.x));
@@ -194,7 +197,7 @@ function concrete(uv, aa, seed) {
   const tone = h21(vec2(row, col).add(seed)).sub(0.5).mul(2).mul(U.concrete.z)
     .mul(visible(board, aa.y)).add(1);
   // Tie holes: a pair per panel per board, a quarter in from each joint. Sub-pixel at play zoom.
-  const tieR = float(0.07);
+  const tieR = float(0.09);
   const tx = min(abs(fx.sub(panel.mul(0.25))), abs(fx.sub(panel.mul(0.75))));
   const ty = abs(fy.sub(board.mul(0.5)));
   const hole = float(1).sub(smoothstep(tieR.sub(aa.x), tieR.add(aa.x), max(tx, ty)));
