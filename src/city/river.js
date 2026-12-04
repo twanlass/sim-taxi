@@ -13,6 +13,8 @@ import {
 import { SLAB_X, KERB_H, PAVE_INSET, EDGE_FADE, FADE_RINGS } from './ground.js';
 import { EDGE_FOG } from '../game/edgefog.js';
 import { grimeWall } from './grime.js';
+// Used at build time only, so the cycle with geometry/bridge.js (which imports this module) is safe.
+import { DECK_SEGMENTS } from '../geometry/bridge.js';
 import { patchRiverWater, patchHarborWater, getWaterStyle, SEA_RUN_IN } from './riverwater.js';
 
 // A river running east-west through the city, and the four crossings that get over it.
@@ -355,6 +357,147 @@ function straightRailing(x0, x1, z, y, col) {
   return parts;
 }
 
+// How far along the embankment the walk takes to come up to an arched footway, from the corner.
+// The deck has already risen `archAt(EMBANK_WALK / span)` — 0.35, a whole kerb — by the water's
+// edge, so a walk that stayed flat to the corner met the footway as a wedge-shaped step (Tyler,
+// 2026-12-04: "a little bit of a raised lip"). 2.5 keeps the grade under 1 in 7 and stays well
+// inside the shortest run between a bridge and anything else on the bank.
+export const WALK_RAMP = 2.5;
+const RAMP_COLS = 6;
+const RAMP_ROWS = 6;
+
+/**
+ * The end of an embankment walk where it meets an arched span, warped up to the footway.
+ *
+ * Height is the deck's own profile along z, faded out along x with a smoothstep, so it agrees with
+ * the footway exactly along the shared edge and with the flat walk along the far one — and leaves
+ * neither with a crease, since a smoothstep has no slope at either end. Along the street kerb the
+ * profile is zero, so the kerb line the block pavements present is untouched.
+ *
+ * Laid on top of the run's own kerb box (which stays at `KERB_H`), so only the faces the box does
+ * not already have are built: the warped pavement, its water-side rim, the riser down to the box on
+ * the channel side, and a railing that climbs with it to meet the bridge's.
+ */
+function walkRamp(xa, xb, bridgeX, kerbZ, waterZ, z0, span, { kerbCol, walkCol, wallCol }) {
+  const parts = [];
+  const fade = (x) => {
+    const t = Math.min(1, Math.abs(x - bridgeX) / WALK_RAMP);
+    return 1 - t * t * (3 - 2 * t);
+  };
+  // The deck's profile **as the deck draws it**: `loftedStrip` is a chord per segment, and near
+  // the abutment a `sin^2` is convex, so the chord rides above the true curve. Sampling the curve
+  // left the footway standing proud of the ramp by a hair, and its edge beam showed as a dark line
+  // down the seam.
+  const profile = (z) => {
+    const f = Math.min(Math.max((z - z0) / span, 0), 1) * DECK_SEGMENTS;
+    const k = Math.min(Math.floor(f), DECK_SEGMENTS - 1);
+    const a = archAt(k / DECK_SEGMENTS, span).y;
+    const b = archAt((k + 1) / DECK_SEGMENTS, span).y;
+    return a + (b - a) * (f - k);
+  };
+  const rise = (x, z) => profile(z) * fade(x);
+  const towardWater = Math.sign(waterZ - kerbZ);
+  const innerZ = waterZ - towardWater * PAVE_INSET;
+
+  // Triangles wound to face `want`, checked from the winding itself rather than trusted.
+  const tris = (pos, want) => {
+    const out = [];
+    for (let k = 0; k < pos.length; k += 9) {
+      const [ax, ay, az, bx, by, bz, cx, cy, cz] = pos.slice(k, k + 9);
+      const n = new THREE.Vector3(bx - ax, by - ay, bz - az).cross(new THREE.Vector3(cx - ax, cy - ay, cz - az));
+      out.push(...(n.dot(want) >= 0 ? [ax, ay, az, bx, by, bz, cx, cy, cz] : [ax, ay, az, cx, cy, cz, bx, by, bz]));
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(out), 3));
+    geo.computeVertexNormals();
+    return geo;
+  };
+  const UP = new THREE.Vector3(0, 1, 0);
+
+  // The warped top, in two colours: the pavement, and the kerb-coloured rim the railing stands on.
+  // Rows land on the deck's own segment joints as well as on an even spacing, so the kinks in
+  // its chorded profile fall on an edge of ours rather than inside a face.
+  const knotsBetween = (za, zb) => {
+    const lo = Math.min(za, zb);
+    const hi = Math.max(za, zb);
+    const at = [...Array(RAMP_ROWS + 1).keys()].map((r) => za + ((zb - za) * r) / RAMP_ROWS);
+    for (let k = 1; k < DECK_SEGMENTS; k++) {
+      const z = z0 + (span * k) / DECK_SEGMENTS;
+      if (z > lo + 1e-3 && z < hi - 1e-3) at.push(z);
+    }
+    return at.sort((a, b) => (za < zb ? a - b : b - a));
+  };
+  const grid = (za, zb, col) => {
+    const pos = [];
+    // The 0.01 the flat walk stands above its kerb box, faded out toward the bridge so the ramp
+    // meets the footway exactly rather than a hundredth proud of it (a dotted line at the seam).
+    const y = (x, z) => KERB_H + 0.01 * (1 - fade(x)) + rise(x, z);
+    const rows = knotsBetween(za, zb);
+    for (let c = 0; c < RAMP_COLS; c++) {
+      const x0 = xa + ((xb - xa) * c) / RAMP_COLS;
+      const x1 = xa + ((xb - xa) * (c + 1)) / RAMP_COLS;
+      for (let r = 0; r < rows.length - 1; r++) {
+        const zA = rows[r];
+        const zB = rows[r + 1];
+        pos.push(
+          x0, y(x0, zA), zA, x0, y(x0, zB), zB, x1, y(x1, zB), zB,
+          x0, y(x0, zA), zA, x1, y(x1, zB), zB, x1, y(x1, zA), zA,
+        );
+      }
+    }
+    parts.push(bakeColor(tris(pos, UP), col));
+  };
+  grid(kerbZ + towardWater * PAVE_INSET, innerZ, walkCol);
+  grid(innerZ, waterZ, kerbCol);
+
+  // The riser on the channel side, from the kerb box's top up to the warped edge.
+  const riser = [];
+  for (let c = 0; c < RAMP_COLS; c++) {
+    const x0 = xa + ((xb - xa) * c) / RAMP_COLS;
+    const x1 = xa + ((xb - xa) * (c + 1)) / RAMP_COLS;
+    const y0 = KERB_H + 0.01 * (1 - fade(x0)) + rise(x0, waterZ);
+    const y1 = KERB_H + 0.01 * (1 - fade(x1)) + rise(x1, waterZ);
+    riser.push(
+      x0, KERB_H, waterZ, x1, KERB_H, waterZ, x1, y1, waterZ,
+      x0, KERB_H, waterZ, x1, y1, waterZ, x0, y0, waterZ,
+    );
+  }
+  parts.push(bakeColor(tris(riser, new THREE.Vector3(0, 0, towardWater)), kerbCol));
+
+  // The railing, climbing with it. Posts on the same world pitch as `straightRailing`, plus one
+  // at the bridge end where the flat run used to put its end post; none at the flat end, where the
+  // flat run already stands one.
+  const flatX = bridgeX === xa ? xb : xa;
+  const endX = bridgeX === xa ? xa + RAIL_W / 2 : xb - RAIL_W / 2;
+  const lo = Math.min(flatX, endX);
+  const hi = Math.max(flatX, endX);
+  const posts = [];
+  for (let x = Math.ceil(lo / RAIL_POST_PITCH) * RAIL_POST_PITCH; x < hi - RAIL_W; x += RAIL_POST_PITCH) {
+    if (x > lo + RAIL_W) posts.push(x);
+  }
+  posts.push(endX);
+  const railY = (x) => KERB_H + rise(x, waterZ);
+  for (const x of posts) {
+    const post = new THREE.BoxGeometry(RAIL_W, RAIL_H, RAIL_W);
+    post.translate(x, railY(x) + RAIL_H / 2, waterZ);
+    parts.push(bakeColor(post, wallCol));
+  }
+  const stops = [flatX, ...posts].sort((a, b) => a - b);
+  for (const [h, thick] of [[RAIL_H - RAIL_W / 2, RAIL_W], [RAIL_H * 0.5, RAIL_W * 0.7]]) {
+    for (let k = 0; k < stops.length - 1; k++) {
+      const xA = stops[k];
+      const xB = stops[k + 1];
+      const yA = railY(xA) + h;
+      const yB = railY(xB) + h;
+      const rail = new THREE.BoxGeometry(Math.hypot(xB - xA, yB - yA), thick, thick);
+      rail.rotateZ(Math.atan2(yB - yA, xB - xA));
+      rail.translate((xA + xB) / 2, (yA + yB) / 2, waterZ);
+      parts.push(bakeColor(rail, wallCol));
+    }
+  }
+  return parts;
+}
+
 /**
  * A bridge's footprint: the deck's span in z and its half-width in x.
  *
@@ -517,13 +660,25 @@ export function createRiver(rng, layout) {
     const span = bridgeSpan(i);
     return [span.cx - span.outer, span.cx + span.outer];
   });
+  // Run ends that butt against an *arched* span, which get a ramp (`walkRamp`) rather than a flat
+  // end. The drawbridge is flat, so its walk meets its footway level already.
+  const archEnds = new Set(bridgeLines().filter((i) => riverCrossing(i) === 'fixed').flatMap((i) => {
+    const span = bridgeSpan(i);
+    return [span.cx - span.outer, span.cx + span.outer];
+  }));
+  const span = banks.z1 - banks.z0;
   for (const [kerbZ, waterZ] of [[banks.z0, edges.z0], [banks.z1, edges.z1]]) {
     const mid = (kerbZ + waterZ) / 2;
-    for (const [x0, x1] of runsBetween(-bank, east, gaps)) {
+    for (const [r0, r1] of runsBetween(-bank, east, gaps)) {
+      // Split a ramp off whichever end meets an arch, so the flat walk never lies under it.
+      const rampAt0 = archEnds.has(r0) && r1 - r0 > WALK_RAMP * 2;
+      const rampAt1 = archEnds.has(r1) && r1 - r0 > WALK_RAMP * 2;
+      const x0 = rampAt0 ? r0 + WALK_RAMP : r0;
+      const x1 = rampAt1 ? r1 - WALK_RAMP : r1;
       const w = x1 - x0;
       if (w < 0.05) continue;
-      const platform = new THREE.BoxGeometry(w, KERB_H, EMBANK_WALK);
-      platform.translate((x0 + x1) / 2, KERB_H / 2, mid);
+      const platform = new THREE.BoxGeometry(r1 - r0, KERB_H, EMBANK_WALK);
+      platform.translate((r0 + r1) / 2, KERB_H / 2, mid);
       solid.push(bakeColor(platform, kerbCol));
 
       const walk = new THREE.PlaneGeometry(w, EMBANK_WALK - PAVE_INSET * 2);
@@ -532,6 +687,9 @@ export function createRiver(rng, layout) {
       solid.push(bakeColor(walk, walkCol));
 
       solid.push(...straightRailing(x0, x1, waterZ, KERB_H, wallCol));
+
+      if (rampAt0) solid.push(...walkRamp(r0, x0, r0, kerbZ, waterZ, banks.z0, span, { kerbCol, walkCol, wallCol }));
+      if (rampAt1) solid.push(...walkRamp(x1, r1, r1, kerbZ, waterZ, banks.z0, span, { kerbCol, walkCol, wallCol }));
     }
   }
 
