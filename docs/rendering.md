@@ -202,12 +202,6 @@ the piers between the glass. Every flat roof's sunk deck (`lippedCap`'s `deck` s
 towers and courtyard wings only, so the bank, garage and car wash keep theirs) is membrane laid in
 sheets with light welded seams and gravel.
 
-**The ground** (`patchGroundProc`, on the ground mesh in main.js) carries no attribute: one merged
-mesh from a dozen builders, so each pixel is classed by where it is and its colour. Up-facing at
-the platform height, green is lawn (broad tone patches and mowing stripes) and warm is pavement
-(square slabs with dark joints, a tone per slab and the odd replaced slab in another stone). The
-road is left alone: it has its own hand-tuned texture and the painted road, below.
-
 - **A multiplier, like the wall courses.** The envelope colour is the brick; the mortar is that
   colour lifted. No new colours, no rng draw (the seed comes off the lot's position).
 - **Storybook scale, and a fade by footprint.** At play zoom a unit is ~16 device px, so a real

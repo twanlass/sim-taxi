@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  abs, attribute, diffuseColor, float, floor, fract, fwidth, If, max, min, mix, normalGeometry, positionGeometry,
+  abs, attribute, float, floor, fract, fwidth, If, max, min, mix, normalGeometry, positionGeometry,
   pow, smoothstep, step, uniform, vec2, vec3, dot, varying, Fn,
 } from 'three/tsl';
 
@@ -43,7 +43,7 @@ const env = globalThis.process?.env ?? {};
 export const PROCMAT_CLASSIC = params ? params.get('materials') === 'classic' : env.MATERIALS === 'classic';
 const TRI_BLEND = params ? params.get('mattri') === 'blend' : env.MATTRI === 'blend';
 
-export const MAT = { NONE: 0, BRICK: 1, CONCRETE: 2, ASHLAR: 3, STUCCO: 4, PANEL: 5, ROOF: 6 };
+export const MAT = { NONE: 0, BRICK: 1, CONCRETE: 2, ASHLAR: 5, STUCCO: 6, PANEL: 7, ROOF: 8 };
 
 export const PROC_DEFAULTS = {
   // Brick, in world units at scale 1.
@@ -84,15 +84,6 @@ export const PROC_DEFAULTS = {
   sheetSeam: 1.16, // seam as a multiplier (>1 = lighter)
   sheetJitter: 0.07, // per-sheet tone wander, ±
   gravel: 0.12, // gravel speckle
-  // The ground (WebGPU only): pavement slabs and lawn.
-  slab: 1.75, // paving slab size
-  slabJoint: 0.1, // joint width
-  slabJointTone: 0.78, // joint darkness
-  slabJitter: 0.07, // per-slab tone wander, ±
-  slabCracked: 0.07, // share of slabs replaced in a darker or lighter stone
-  lawnPatch: 0.2, // broad lawn tone patches, ±
-  lawnStripe: 0.09, // mowing stripes, ±
-  lawnStripeW: 1.6, // stripe width
   // Detail layers over any pattern.
   splotch: 0.16, // weathering stains
   splotchScale: 0.35, // their frequency, per unit
@@ -116,8 +107,6 @@ const U = {
   stone2: uniform(new THREE.Vector4()),
   panel: uniform(new THREE.Vector4()),
   roof: uniform(new THREE.Vector4()),
-  slab: uniform(new THREE.Vector4()),
-  ground: uniform(new THREE.Vector4()),
 };
 function applyUniforms() {
   U.brick.value.set(PROC.brickH, PROC.brickL, PROC.mortar, PROC.mortarTone);
@@ -130,8 +119,7 @@ function applyUniforms() {
   U.stone2.value.set(PROC.stoneJitter, PROC.stuccoMottle, PROC.streak, Math.max(0.1, PROC.streakScale));
   U.panel.value.set(Math.max(0.1, PROC.panelW), Math.max(0.1, PROC.panelH), PROC.panelSeam, PROC.panelJitter);
   U.roof.value.set(Math.max(0.1, PROC.sheetW), PROC.sheetSeam, PROC.sheetJitter, PROC.gravel);
-  U.slab.value.set(Math.max(0.2, PROC.slab), PROC.slabJoint, PROC.slabJointTone, PROC.slabJitter);
-  U.ground.value.set(PROC.slabCracked, PROC.lawnPatch, PROC.lawnStripe, Math.max(0.2, PROC.lawnStripeW));
+
 }
 applyUniforms();
 
@@ -405,63 +393,3 @@ export function patchProc(material) {
   return material;
 }
 
-// --- The ground -----------------------------------------------------------------------------------
-//
-// The pavements and the lawns, on the ground mesh (city/ground.js), which carries no `aMat`: it is
-// one merged mesh of rounded shapes from a dozen builders, and what each pixel is can be told from
-// where it is and what colour it is. Up-facing at the platform height (`KERB_H + 0.01`) is either a
-// lawn (green over red and blue) or a pavement (warm: the sidewalk's red runs well over its blue,
-// where the kerb's grey rim does not). The road is left alone: it has its own texture, tuned by
-// hand (`setRoadTexture`, util/geo.js), and the painted road on top of that.
-
-const PLATFORM_Y = 0.36;
-
-function slabs(uv, aa) {
-  const size = U.slab.x;
-  const j = U.slab.y;
-  const { id, ex, ey } = bond(uv, size, size, 0.0);
-  const inJ = max(joint(ex, j.mul(0.5), aa.x), joint(ey, j.mul(0.5), aa.y));
-  const share = j.div(size).mul(2);
-  const jt = mix(1, U.slab.z, mix(share, inJ, visible(j, max(aa.x, aa.y))));
-  const h = h21(id.add(17.7));
-  const tone = h.sub(0.5).mul(2).mul(U.slab.w).add(1);
-  // The odd slab replaced: darker or lighter, never the same stone as its neighbours.
-  const odd = step(float(1).sub(U.ground.x), h21(id.add(3.1)));
-  const swap = mix(1, mix(0.82, 1.1, step(0.5, h21(id.add(9.4)))), odd);
-  const grime = vnoise(uv.mul(0.4)).sub(0.5).mul(0.1).add(1);
-  return jt.mul(tone).mul(swap).mul(grime);
-}
-
-function lawn(uv) {
-  const patch = vnoise(uv.mul(0.12)).mul(0.6).add(vnoise(uv.mul(0.37).add(9)).mul(0.4));
-  const tone = patch.sub(0.5).mul(2).mul(U.ground.y).add(1);
-  // Mowing stripes along x, alternating light and dark, softened at their edges.
-  const band = fract(uv.y.div(U.ground.w).mul(0.5));
-  const stripe = smoothstep(0.42, 0.58, band).sub(smoothstep(0.92, 1.0, band)).sub(0.5).mul(2);
-  return tone.mul(stripe.mul(U.ground.z).add(1));
-}
-
-/** The factor on the ground's diffuse colour: slabs on the pavement, patches and stripes on lawns. */
-export function groundNodes() {
-  const p = varying(positionGeometry);
-  const n = varying(normalGeometry);
-  const uv = p.xz.toVar();
-  const aa = fwidth(uv).toVar();
-  const c = diffuseColor.rgb;
-  const up = step(0.7, n.y);
-  const level = step(abs(p.y.sub(PLATFORM_Y)), 0.05);
-  const green = smoothstep(0.01, 0.04, c.g.sub(max(c.r, c.b)));
-  const warm = smoothstep(0.1, 0.16, c.r.sub(c.b)).mul(float(1).sub(green));
-  const on = up.mul(level).toVar();
-  const out = float(1).toVar();
-  If(on.mul(warm).greaterThan(0.5), () => { out.assign(slabs(uv, aa)); })
-    .ElseIf(on.mul(green).greaterThan(0.5), () => { out.assign(lawn(uv)); });
-  return out;
-}
-
-/** Put the ground layer on the ground's material (node materials only; a no-op on WebGL). */
-export function patchGroundProc(material) {
-  if (PROCMAT_CLASSIC || !material.isNodeMaterial) return material;
-  material.surfaces = [...(material.surfaces ?? []), { key: 'procground', paint: () => groundNodes() }];
-  return material;
-}

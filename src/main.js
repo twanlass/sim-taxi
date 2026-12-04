@@ -40,7 +40,6 @@ import {
 } from './game/camera.js';
 import { createLayout } from './city/layout.js';
 import { createGround, KERB_H } from './city/ground.js';
-import { patchGroundProc } from './city/procmat.js';
 import { createManholes } from './city/manholes.js';
 import { createManholeSteam } from './game/manholesteam.js';
 import { createAsphaltPatches } from './city/asphaltpatch.js';
@@ -973,11 +972,7 @@ applyWeather();
 // anything lit by `propMaterial()` has to be in there: a mesh that receives AO without casting it
 // samples the occlusion of whatever stands behind it. See `game/ssao.js`.
 // `roadView` keeps it on screen when the road paint's Road only hides the rest (game/roadpaint.js).
-// The pavement's slabs and the lawns' patches and stripes are a surface on its material
-// (city/procmat.js, WebGPU only; `?materials=classic` leaves them off).
-const groundMesh = createGround(makeRng(seed + 11), layout);
-patchGroundProc(groundMesh.material);
-scene.add(markOccluder(rain.wetGround(brush(roadViewKeep(groundMesh), 2))));
+scene.add(markOccluder(rain.wetGround(brush(roadViewKeep(createGround(makeRng(seed + 11), layout)), 2))));
 // A few manhole covers in the streets (city/manholes.js). City seed, its own stream. Wet in the rain
 // like the asphalt they sit in; not brushed, because iron under a road stroke reads as road.
 // Seven or eight, three of them venting steam (game/manholesteam.js); `?manholes=classic` is the
