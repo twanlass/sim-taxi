@@ -80,45 +80,6 @@ game/loadbar.js, keyed by scene-child name), with `SPARE_LINES` for a slice with
 Each step is announced and *then* given two frames before its slice blocks; announced on the frame
 before, it was painted only after the slice it described had finished.
 
-**Each line pops the thing it names out of the bar, like popcorn** (game/popcorn.js; Tyler,
-2026-11-30). Models burst out of the bar's leading edge in a steady stream, one every 0.55 s, fly up
-over the word on a real ballistic arc, tumbling, with a faint trail of fading copies behind them,
-and land on a **pile at the bottom of the screen that stays** until the city appears (Tyler,
-2026-12-02: "they should persist, not pop out"). Each landing claims the lowest of three random
-columns, so the pile grows evenly with lumps; it never rises past the caption, and once a column
-is full the next model lands in its top layer. A landing is a small hop and a settle to a resting
-tilt; the pile fades out with the bar. Models are drawn **in proportion** (`SPRITE_SCALE` in
-game/popcornsprites.js; Tyler: "boats should be big"): the bake fits each to its own cell, so the
-scale puts them back, compressed so a donut stays legible beside a barge — half a car up to 1.8 of
-one, a car being 0.8 of the first build's size. Popcorn is the motion only; there is no kernel. The beat
-is the stream's own and not the load's (Tyler: "pace it independently of what's actually loaded"),
-because the steps are wildly uneven — ten in a second on a warm launch, one slice for seconds on a
-cold one — and a pop per step came out as bursts and droughts. When a line goes up, the model it is
-about takes the next beat — "Fuelling the taxi…" and the next thing out is the taxi — and the
-burger and donut lead the rest of the cast. Since the slices block the main thread, no timer can
-fire a pop on the beat: every pop up to 4 s out is built in advance and handed to the compositor
-with its start time, and the queue is topped up whenever the page is free, so a slice shorter than
-that never runs the stream dry. The models are **pictures, not meshes**: the
-load is the main thread's busiest stretch and a cold launch spends most of it compiling GPU
-pipelines, so drawing real models would queue more pipelines behind the ones being waited on and
-need script on every frame of a stretch where none can run. Instead `tools/popcorn.mjs` draws every
-model in `SPRITES` (game/popcornsprites.js) through the game's own builders onto one transparent
-sheet, `assets/loader/popcorn.webp` (~78 KB, fetched at low priority), and every motion is a Web
-Animation on `transform` or `opacity`, the same kind the bar's creep is, set off a frame before the
-slice blocks — a delayed pop is handed to the compositor in advance with its start time, so nothing
-has to run when it goes. The arc is `v·t + g·t²/2` sampled into keyframes at linear easing, on
-three nested elements for x, y and the spin, and the trail is the same flight started 40, 80 and
-120 ms later at falling opacity, so it lies exactly on the arc. **Re-run `node tools/popcorn.mjs`
-after changing a model on the sheet**, or the loading screen keeps throwing the old one. Nothing
-animates between pops: the first build's endlessly jiggling kernel cost up to 0.8 s of a headless
-boot, where compositing shares the CPU with SwiftShader. The shaders are untouched
-(`tools/boottime.mjs --compare` reports the same 173 modules), so a cold launch's compile work is
-exactly what it was. `?popcorn=classic` is the bar
-alone, and `prefers-reduced-motion` turns it off. Headless Chromium cannot show the mid-slice pops: in a
-recording the bar, the caption's breathe and the pops all freeze together for a slice's length,
-which reads as SwiftShader's compile holding up the compositor itself, so the check for them is a
-real device.
-
 **It is built before the game is imported on purpose.** `propMaterial()` bakes the AO and
 cloud-shadow switches into the shader at creation, and `main.js` throws them as it boots: a taxi made
 afterwards would sample the city's SSAO buffer at whatever pixel it stood on. Built and compiled
