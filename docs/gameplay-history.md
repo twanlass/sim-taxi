@@ -13,6 +13,17 @@ Dates and PR numbers are given where the text or the commit log records them.
 [Now](gameplay.md#the-startup-screen): black, ROCKET RIDES in white block letters, the taxi smashing
 down through them onto a patch of asphalt and boosting off it, then the title menu.
 
+**The popcorn loader (2026-11-30 to 2026-12-04, #874, #884) was cut.** While the bar loaded, each
+loading line popped a model out of the bar on a ballistic arc with a faint trail, in a steady
+stream one every 0.55 s, landing on a pile at the bottom that stayed until the city appeared.
+The models were sprites baked from the game's own builders, and every motion was a compositor
+Web Animation booked ahead, because the warm-up slices block the main thread. It still stuttered
+on a phone (Tyler: "pretty janky"). Compositor-only was already the smoothest way a page can
+animate, and the load itself still took the frames: headless Chromium froze every CSS animation
+for the length of each slice, the bar's own creep included. So a smoother or more physics-driven
+version had nothing left to buy smoothness with. A JS physics sim would only have been worse,
+since it runs on the very thread the slices block. The cost was ~0.5 s of a headless cold boot.
+
 Before it (to 2026-10-16) a cold start showed the sky's `#DCEDF7` — the iOS launch screen, the web
 view behind the page and the page itself were all that colour, chosen so the frame before WebGL's
 first paint matched the city's horizon — for however long the game took to load, and then cut
