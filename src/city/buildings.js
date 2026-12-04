@@ -1269,10 +1269,11 @@ export function wallMaterial() {
 const fillWalls = (parts) => fillMat(fillFacade(parts));
 export { fillWalls, frameMesh };
 
-// Which procedural surface an envelope family wears: every family has one. Brick and concrete name
-// theirs outright; tan reads as dressed sandstone, pale as render, and the curtain-wall families
-// (slate, glass) as metal cladding on the piers and spandrels between the glass.
-const FAMILY_MAT = { brick: MAT.BRICK, concrete: MAT.CONCRETE, tan: MAT.ASHLAR, pale: MAT.STUCCO, slate: MAT.PANEL, glass: MAT.PANEL };
+// Which procedural surface an envelope family wears: every family has one. Brick names its own;
+// concrete wears smooth render like pale (board-formed concrete read wrong on a building, Tyler
+// 2026-12-04, so MAT.CONCRETE is on no building now); tan reads as dressed sandstone, and the
+// curtain-wall families (slate, glass) as metal cladding on the piers and spandrels between the glass.
+const FAMILY_MAT = { brick: MAT.BRICK, concrete: MAT.STUCCO, tan: MAT.ASHLAR, pale: MAT.STUCCO, slate: MAT.PANEL, glass: MAT.PANEL };
 const matOf = (family) => FAMILY_MAT[family] ?? MAT.NONE;
 // A flat roof's deck wears the membrane (city/procmat.js), seeded off where it stands.
 const roofMat = (x, z) => (geo) => stampMat(geo, { top: MAT.ROOF, x, z });

@@ -195,7 +195,7 @@ on the bottom tier, because two rows of sills meeting in that gap are a coplanar
 every flat roof, the pavements and the lawns. On the towers they are picked per vertex: `aMat` is
 (top id, side id, seed, scale), so any merged mesh can wear any pattern with no second material
 and no UVs, and an up-facing face can take a different id from its sides. Each envelope family
-has one: `brick` is brick, `concrete` board-formed concrete, `tan` dressed sandstone blocks
+has one: `brick` is brick, `concrete` smooth render like `pale` (board-formed concrete read wrong on a building, so the concrete pattern is on no building; its ⚙️ section stays for other surfaces), `tan` dressed sandstone blocks
 (ashlar, lighter joints), `pale` render with a trowel cloud and rain streaks hanging off each
 storey, and the curtain-wall families (`slate`, `glass`) metal cladding panels with dark seams on
 the piers between the glass. Every flat roof's sunk deck (`lippedCap`'s `deck` stamp, from the
@@ -226,7 +226,7 @@ straight down at any pitch, on every face of a hip.
 - **A multiplier, like the wall courses.** The envelope colour is the brick; the mortar is that
   colour lifted. No new colours, no rng draw (the seed comes off the lot's position).
 - **Storybook scale, and a fade by footprint.** At play zoom a unit is ~16 device px, so a real
-  brick course is half a pixel. Courses are 0.5 units (~8 px) and anything under `fadePx` (1.5)
+  brick course is half a pixel. Courses are 0.3 units (~5 px) and anything under `fadePx` (0.25, Tyler's pick; 1.5 was softer)
   pixels fades to its own average. The camera is orthographic, so this is keyed on `fwidth` of the
   pattern coordinate, not on distance: every pixel of the city is the same distance from the eye.
 - **Bold enough to read at play zoom.** The joints are sized to clear the fade at play zoom:

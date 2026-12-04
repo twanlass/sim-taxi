@@ -59,7 +59,7 @@ export const PROC_DEFAULTS = {
   // Brick, in world units at scale 1.
   // Bold on purpose (Tyler, 2026-12-04: "Go bold so we can see it!"). The first cut's 0.08 joint
   // was 1.3px at play zoom, under `fadePx`, so it faded to its average and the wall read flat.
-  brickH: 0.5, // course height (~8px at play zoom)
+  brickH: 0.3, // course height (~5px at play zoom); Tyler's look, 2026-12-04
   brickL: 1.3, // brick length
   mortar: 0.15, // joint width (~2.4px at play zoom, so it survives the fade)
   mortarTone: 1.45, // mortar as a multiplier on the brick colour (>1 = lighter)
@@ -81,21 +81,21 @@ export const PROC_DEFAULTS = {
   stoneJointTone: 1.2, // joint as a multiplier
   stoneJitter: 0.09, // per-block tone wander, ±
   // Stucco (the pale family): render with trowel cloud and rain streaks under every ledge.
-  stuccoMottle: 0.1, // trowel cloudiness
+  stuccoMottle: 0.185, // trowel cloudiness
   streak: 0.14, // rain-streak darkening
   streakScale: 2.2, // streaks per unit across the wall
   // Cladding (slate and glass curtain walls): metal panels with a dark seam round each.
   panelW: 1.2, // panel width
   panelH: 2.0, // panel height
-  panelSeam: 0.7, // seam darkness
+  panelSeam: 0.5, // seam darkness
   panelJitter: 0.06, // per-panel tone wander, ±
   // Roofs: membrane sheets with light welded seams, and gravel.
-  sheetW: 1.4, // sheet width
+  sheetW: 0.4, // sheet width
   sheetSeam: 1.16, // seam as a multiplier (>1 = lighter)
   sheetJitter: 0.07, // per-sheet tone wander, ±
   gravel: 0.12, // gravel speckle
   // Detail layers over any pattern.
-  splotch: 0.16, // weathering stains
+  splotch: 0.15, // weathering stains
   splotchScale: 0.35, // their frequency, per unit
   grain: 0.0, // fine grain: sub-pixel at play zoom, so off unless pinched in
   grainScale: 18,
@@ -105,7 +105,7 @@ export const PROC_DEFAULTS = {
   // Tuned at play zoom in a 390x844 @2x frame (~15 device px a unit). At 1.4 / 0.12 / 0.8 the
   // joints were 1.8px and so faint the pavement read flat beside `?matground=classic`; a 0.16
   // joint is 2.4px, clear of `fadePx`, and the bigger slab keeps the grid from going busy.
-  slab: 2.0, // slab size (~30 device px at play zoom)
+  slab: 1.5, // slab size (~23 device px at play zoom); Tyler's look, 2026-12-04
   slabJoint: 0.16, // joint width (~2.4px at play zoom)
   slabJointTone: 0.72, // joint darkness, as a multiplier
   slabJitter: 0.09, // per-slab tone wander, ±
@@ -122,15 +122,15 @@ export const PROC_DEFAULTS = {
   // crack (a centimetre) is nothing: these are drawn the way the reference render draws them, as
   // a network of dark lines ~2.5px wide, and only across a share of the road so it reads as old
   // patches of street rather than crazy paving everywhere.
-  crackCell: 3.2, // Voronoi cell size: the spacing of the network
+  crackCell: 1.6, // Voronoi cell size: the spacing of the network
   crackW: 0.17, // crack width (~2.5 device px at play zoom)
   crackTone: 0.5, // crack darkness, as a multiplier
-  crackAmt: 0.26, // share of the road that is cracked
-  speck: 0.2, // aggregate stones' lift (a stone is 1.5-3px at play zoom, so it reads as grain there)
+  crackAmt: 0.21, // share of the road that is cracked
+  speck: 0.16, // aggregate stones' lift (a stone is 1.5-3px at play zoom, so it reads as grain there)
   binder: 0.9, // the binder's tone under the specks, as a multiplier on the asphalt colour
   patchAmt: 0.24, // share of repair cells holding a patch
-  patchTone: 0.74, // fresh-tar patch tone (worn ones go the other way by half as much again)
-  patchCell: 7.0, // repair grid size
+  patchTone: 0.64, // fresh-tar patch tone (worn ones go the other way by half as much again)
+  patchCell: 10.3, // repair grid size
   // Pitched roofs, mapped onto the roof plane: x along the eaves, y down the fall line.
   tileRow: 0.36, // clay tile course, down the slope (~5px at play zoom)
   tileW: 0.42, // one tile across, so one barrel
@@ -142,7 +142,7 @@ export const PROC_DEFAULTS = {
   shingleRow: 0.32, // shingle course
   shingleTab: 0.55, // shingle tab width
   shingleJitter: 0.14, // per-tab granule tone, ±
-  fadePx: 1.5, // a feature narrower than this many pixels fades to its average
+  fadePx: 0.25, // a feature narrower than this many pixels fades to its average
 };
 export const PROC = { ...PROC_DEFAULTS };
 
