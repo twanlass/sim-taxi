@@ -238,7 +238,9 @@ straight down at any pitch, on every face of a hip.
   the real blend for comparing cost.
 - **WebGPU only.** It is a `surfaces` entry on the wall material (util/gpumaterial.js); the WebGL
   renderer, and so the workshop, draws the walls as before.
-- ⚙️ Visuals > Surfaces has every lever live; `?materials=classic` turns it off.
+- ⚙️ **Shaders** is a tab of its own: one section per material (brick, concrete, sandstone, plaster,
+  cladding, the three roof kinds, flat roofs, paving, lawn, asphalt) plus Weathering and Look & mapping,
+  every lever live, a reset per section, and the look as JSON. `?materials=classic` turns it off.
 
 ### Roofs — `roofDeck` in `city/buildings.js`
 
@@ -1930,6 +1932,8 @@ for the same picture; this is one texture read on fragments the road shader alre
   of a side street mid-block: a rounded rectangle with a slightly wobbled edge, a fill barely off the
   road, and a near-black crack-seal band round it that swells and thins as it goes. The contrast
   lives in the seal, after Tyler's reference photo: a darker fill made the outline vanish into it.
+  **Only on the WebGL renderer and under `?matroad=classic` now:** the procedural asphalt draws its
+  own repair patches in the road shader, so on WebGPU the mesh is not built (2026-12-04).
   The seal is a ring sharing the fill's edge, not a bigger shape under it, because two flat
   surfaces 0.006 apart shimmer under this camera. Gone under night rain, like the rest of the road
   detail. Each is placed only where the camera sees its whole outline (`sightlineClear`, after the

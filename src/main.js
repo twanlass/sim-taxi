@@ -40,10 +40,11 @@ import {
 } from './game/camera.js';
 import { createLayout } from './city/layout.js';
 import { createGround, KERB_H } from './city/ground.js';
-import { patchProc } from './city/procmat.js';
+import { MATROAD_CLASSIC, patchProc } from './city/procmat.js';
 import { createManholes } from './city/manholes.js';
 import { createManholeSteam } from './game/manholesteam.js';
 import { createAsphaltPatches } from './city/asphaltpatch.js';
+
 import { createRiver, bridgeLines, bridgeSpan, deckHeightAt, waterEdges } from './city/river.js';
 import { createGraffiti, planGraffiti, viaductOpen, GRAFFITI_CLASSIC } from './city/graffiti.js';
 import { createHarbor } from './city/harbor.js';
@@ -1388,9 +1389,11 @@ const graffiti = GRAFFITI_CLASSIC ? null : createGraffiti(planGraffiti({
 if (graffiti) scene.add(graffiti);
 // Five to seven mended cuts in a side street's lane (city/asphaltpatch.js), its own stream, each one
 // where the camera can see all of it — hence here, after the sightline field. Part of the road look,
-// so `?roads=classic` leaves them out.
+// so `?roads=classic` leaves them out. The procedural asphalt (city/procmat.js) draws repair patches
+// of its own in the road's shader, so where it runs (WebGPU, not `?matroad=classic`) these are left
+// out too: a mesh and a draw call fewer (Tyler, 2026-12-04). The WebGL renderer still gets them.
 const asphaltPatches = createAsphaltPatches(makeRng(seed + 197), {
-  enabled: !roadsClassic(), visible: (x, z) => sightlineClear(x, 0.05, z),
+  enabled: !roadsClassic() && !(GPU && !MATROAD_CLASSIC), visible: (x, z) => sightlineClear(x, 0.05, z),
 });
 if (asphaltPatches) scene.add(markOccluder(rain.wetGround(roadViewKeep(asphaltPatches))));
 // The paved plaza goes to a random side-street junction the camera can see, on its own stream, now
