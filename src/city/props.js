@@ -253,8 +253,8 @@ function softCrown(geo, cx, cy, cz) {
 const BED_SQUASH = 0.42;         // dome height as a fraction of its radius
 const BLOOM_R = 0.16;
 // How far `jitterVertices` can throw a mound's corners past its nominal radius. Placement has to
-// budget for it: at 0.62 of radius that is 0.09 of extra reach, which is most of the 0.15 of kerb
-// an island leaves showing — a bed placed on its nominal radius alone spills into the road.
+// budget for it: at 0.62 of radius that is 0.09 of extra reach, which is a third of the 0.3 of
+// rim an island leaves showing — a bed placed on its nominal radius alone spills into the road.
 const BED_SPREAD = 0.14;
 /** How far out on its mound a bloom may sit, and the top of its own size jitter. */
 const BLOOM_REACH = 0.82;
@@ -334,7 +334,10 @@ export function flowerBedParts(x, z, rng, { radius }) {
 // Where the grass on an island stops. Derived off the ground mesh's own inset, not copied.
 const BED_ROOM = MEDIAN_W / 2 - MEDIAN_EDGE;
 const BED_R_LOW = 0.55;
-const BED_R_HIGH = 0.80;
+// 0.78 rather than 0.80 since the island's rim widened to 0.3 (`MEDIAN_EDGE`): the widest bed's
+// footprint is 0.78 × 1.14 = 0.889 against 0.9 of grass either side of the spine, where 0.80 made
+// 0.912 and hung its jittered corners over the rim.
+const BED_R_HIGH = 0.78;
 // Beds are spaced along the island rather than scattered, for the reason the park benches are: a
 // pair of random draws puts them at the same end about as often as it spaces them. A 1.0 pitch
 // against beds 1.1–1.6 across means every one of them overlaps its neighbours, which is the point
