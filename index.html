@@ -1395,22 +1395,9 @@
         border-radius: 50%;
         background: rgba(255, 255, 255, 0.26);
         box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
-        color: rgba(255, 255, 255, 0.96);
-        font: 700 15px/1 'Space Grotesk', system-ui, sans-serif; letter-spacing: 0.06em;
-        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
         transition: scale 0.32s cubic-bezier(0.34, 1.7, 0.5, 1), background-color 0.2s ease,
           opacity 0.7s ease, translate 0.85s cubic-bezier(0.22, 1, 0.36, 1);
       }
-      body.controls-glass #brake { font-size: 12px; }
-      body.controls-glass #boost::after, body.controls-glass #brake::after, body.controls-glass #gas::after {
-        position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-        pointer-events: none;
-      }
-      body.controls-glass #boost::after { content: 'GAS'; }
-      body.controls-glass #brake::after { content: 'BRAKE'; }
-      body.controls-glass #gas::after { content: 'GAS'; }
-      /* Under `?locobutton=classic` the gas is #gas and #boost is Loco on its own. */
-      body.controls-glass.gas-pedal #boost::after { content: 'LOCO'; }
       body.controls-glass #boost.is-held, body.controls-glass #boost.is-down,
       body.controls-glass #brake.is-held, body.controls-glass #brake.is-on,
       body.controls-glass #gas.is-held, body.controls-glass #gas.is-on {

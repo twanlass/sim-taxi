@@ -163,9 +163,12 @@ export function showLoadBar() {
   });
   caption.setAttribute('aria-live', 'polite');
   const viewport = createViewport();
+  // Bound to this bar, not to `root`: the viewport has no unsubscribe, so a resize after
+  // `hideLoadBar` (which nulls `root`) still lands here, and reading `root` threw on desktop.
+  const bar = root;
   const place = (w, h) => {
     const below = (logoBottom(w / Math.max(1, h)) * 100).toFixed(2);
-    root.style.top = `max(64vh, calc(${below}vh + ${LOGO_GAP}px))`;
+    bar.style.top = `max(64vh, calc(${below}vh + ${LOGO_GAP}px))`;
   };
   place(viewport.width(), viewport.height());
   viewport.onChange(place);
