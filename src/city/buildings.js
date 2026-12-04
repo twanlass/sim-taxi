@@ -1264,9 +1264,11 @@ export function wallMaterial() {
 const fillWalls = (parts) => fillMat(fillFacade(parts));
 export { fillWalls, frameMesh };
 
-// Which procedural surface an envelope family wears. The prototype covers the two families that
-// name a material outright; the rest keep their flat colour so the two can be compared side by side.
-const matOf = (family) => (family === 'brick' ? MAT.BRICK : family === 'concrete' ? MAT.CONCRETE : MAT.NONE);
+// Which procedural surface an envelope family wears: brick and tan (buff brick) as brick, concrete
+// and pale as board-formed concrete. The curtain walls (glass, slate) stay plain: their walls are
+// mostly glass and spandrel.
+const MAT_OF = { brick: MAT.BRICK, tan: MAT.BRICK, concrete: MAT.CONCRETE, pale: MAT.CONCRETE };
+const matOf = (family) => MAT_OF[family] ?? MAT.NONE;
 
 // --- Courtyard blocks -------------------------------------------------------
 //

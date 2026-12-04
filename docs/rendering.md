@@ -194,8 +194,9 @@ on the bottom tier, because two rows of sills meeting in that gap are a coplanar
 **A prototype, 2026-12-04.** Brick and board-formed concrete drawn in the fragment shader on the
 towers' walls, picked per vertex: `aMat` is (top id, side id, seed, scale), so any merged mesh can
 wear any pattern with no second material and no UVs, and an up-facing face can take a different
-id from its sides (the top-only mode a ground material wants). Today only the `brick` and
-`concrete` envelope families carry it, on their walls; roofs keep their grey.
+id from its sides (the top-only mode a ground material wants). The `brick` and `tan` envelope
+families wear brick and `concrete` and `pale` wear concrete, on their walls; curtain walls (glass,
+slate) and roofs stay plain.
 
 - **A multiplier, like the wall courses.** The envelope colour is the brick; the mortar is that
   colour lifted. No new colours, no rng draw (the seed comes off the lot's position).
