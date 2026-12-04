@@ -365,6 +365,7 @@ function straightRailing(x0, x1, z, y, col) {
 export const WALK_RAMP = 2.5;
 const RAMP_COLS = 6;
 const RAMP_ROWS = 6;
+const SKIRT = 0.08;
 
 /**
  * The end of an embankment walk where it meets an arched span, warped up to the footway.
@@ -380,6 +381,7 @@ const RAMP_ROWS = 6;
  */
 function walkRamp(xa, xb, bridgeX, kerbZ, waterZ, z0, span, { kerbCol, walkCol, wallCol }) {
   const parts = [];
+  const smooth = [];
   const fade = (x) => {
     const t = Math.min(1, Math.abs(x - bridgeX) / WALK_RAMP);
     return 1 - t * t * (3 - 2 * t);
@@ -396,6 +398,19 @@ function walkRamp(xa, xb, bridgeX, kerbZ, waterZ, z0, span, { kerbCol, walkCol, 
     return a + (b - a) * (f - k);
   };
   const rise = (x, z) => profile(z) * fade(x);
+  // Its slope, analytically, for normals that match the deck's: `bendNormals` in
+  // geometry/bridge.js lights the footway off the true arch's slope, not off its chords, so along
+  // the shared edge this answers exactly what the footway does.
+  const fadeSlope = (x) => {
+    const d = x - bridgeX;
+    const t = Math.abs(d) / WALK_RAMP;
+    return t >= 1 ? 0 : (-6 * t * (1 - t) * Math.sign(d)) / WALK_RAMP;
+  };
+  const normalAt = (x, z) => {
+    const dx = (profile(z) - 0.01) * fadeSlope(x);
+    const dz = archAt((z - z0) / span, span).slope * fade(x);
+    return new THREE.Vector3(-dx, 1, -dz).normalize();
+  };
   const towardWater = Math.sign(waterZ - kerbZ);
   const innerZ = waterZ - towardWater * PAVE_INSET;
 
@@ -445,7 +460,18 @@ function walkRamp(xa, xb, bridgeX, kerbZ, waterZ, z0, span, { kerbCol, walkCol, 
         );
       }
     }
-    parts.push(bakeColor(tris(pos, UP), col));
+    // Smooth normals, from the surface's own slope rather than per face, so the warp reads as one
+    // curved surface rather than a fan of facets (Tyler, 2026-12-04). Set after `bakeColor`,
+    // which recomputes face normals; the winding is untouched.
+    const geo = bakeColor(tris(pos, UP), col);
+    const p = geo.attributes.position;
+    const n = geo.attributes.normal;
+    for (let k = 0; k < p.count; k++) {
+      const v = normalAt(p.getX(k), p.getZ(k));
+      n.setXYZ(k, v.x, v.y, v.z);
+    }
+    n.needsUpdate = true;
+    smooth.push(geo);
   };
   grid(kerbZ + towardWater * PAVE_INSET, innerZ, walkCol);
   grid(innerZ, waterZ, kerbCol);
@@ -463,6 +489,24 @@ function walkRamp(xa, xb, bridgeX, kerbZ, waterZ, z0, span, { kerbCol, walkCol, 
     );
   }
   parts.push(bakeColor(tris(riser, new THREE.Vector3(0, 0, towardWater)), kerbCol));
+
+  // A pavement-coloured skirt hanging under the edge it shares with the footway. The two edges
+  // agree in arithmetic but not to the last float, and the hairline between them looked down onto
+  // the dark edge beam as a dotted line along the seam. Wound both ways: the camera sees it from
+  // whichever side the crack happens to open.
+  const skirt = [];
+  const zs = knotsBetween(kerbZ, waterZ);
+  for (let r = 0; r < zs.length - 1; r++) {
+    const za = zs[r];
+    const zb = zs[r + 1];
+    const ya = KERB_H + rise(bridgeX, za);
+    const yb = KERB_H + rise(bridgeX, zb);
+    skirt.push(
+      bridgeX, ya, za, bridgeX, ya - SKIRT, za, bridgeX, yb - SKIRT, zb,
+      bridgeX, ya, za, bridgeX, yb - SKIRT, zb, bridgeX, yb, zb,
+    );
+  }
+  for (const side of [1, -1]) parts.push(bakeColor(tris(skirt, new THREE.Vector3(side, 0, 0)), walkCol));
 
   // The railing, climbing with it. Posts on the same world pitch as `straightRailing`, plus one
   // at the bridge end where the flat run used to put its end post; none at the flat end, where the
@@ -495,7 +539,7 @@ function walkRamp(xa, xb, bridgeX, kerbZ, waterZ, z0, span, { kerbCol, walkCol, 
       parts.push(bakeColor(rail, wallCol));
     }
   }
-  return parts;
+  return { parts, smooth };
 }
 
 /**
@@ -667,6 +711,11 @@ export function createRiver(rng, layout) {
     return [span.cx - span.outer, span.cx + span.outer];
   }));
   const span = banks.z1 - banks.z0;
+  const rampTops = [];
+  const addRamp = ({ parts, smooth }) => {
+    solid.push(...parts);
+    rampTops.push(...smooth);
+  };
   for (const [kerbZ, waterZ] of [[banks.z0, edges.z0], [banks.z1, edges.z1]]) {
     const mid = (kerbZ + waterZ) / 2;
     for (const [r0, r1] of runsBetween(-bank, east, gaps)) {
@@ -688,8 +737,8 @@ export function createRiver(rng, layout) {
 
       solid.push(...straightRailing(x0, x1, waterZ, KERB_H, wallCol));
 
-      if (rampAt0) solid.push(...walkRamp(r0, x0, r0, kerbZ, waterZ, banks.z0, span, { kerbCol, walkCol, wallCol }));
-      if (rampAt1) solid.push(...walkRamp(x1, r1, r1, kerbZ, waterZ, banks.z0, span, { kerbCol, walkCol, wallCol }));
+      if (rampAt0) addRamp(walkRamp(r0, x0, r0, kerbZ, waterZ, banks.z0, span, { kerbCol, walkCol, wallCol }));
+      if (rampAt1) addRamp(walkRamp(x1, r1, r1, kerbZ, waterZ, banks.z0, span, { kerbCol, walkCol, wallCol }));
     }
   }
 
@@ -699,6 +748,17 @@ export function createRiver(rng, layout) {
   shell.castShadow = true;
   shell.receiveShadow = true;
   shell.name = 'river-shell';
+
+  // The walk ramps' tops, on a smooth material of their own: under the shell's flat shading their
+  // hand-set normals would be thrown away for screen-space ones.
+  let ramps = null;
+  if (rampTops.length) {
+    ramps = new THREE.Mesh(mergeGeometries(rampTops, false), propMaterial({ smooth: true }));
+    rampTops.forEach((part) => part.dispose());
+    ramps.castShadow = true;
+    ramps.receiveShadow = true;
+    ramps.name = 'river-walk-ramps';
+  }
 
   // One pair of water colours for the river and the sea, so the two are one body of water at the
   // mouth (`seaTint`).
@@ -734,6 +794,7 @@ export function createRiver(rng, layout) {
     }),
   });
   group.add(shell);
+  if (ramps) group.add(ramps);
   group.add(water);
   if (harborPiers()) {
     const sea = seaMesh(tint);
@@ -743,7 +804,7 @@ export function createRiver(rng, layout) {
   const mouths = riverMouthFade();
   if (mouths) group.add(mouths);
 
-  return { group, shell, water, banks };
+  return { group, shell, ramps, water, banks };
 }
 
 /**
