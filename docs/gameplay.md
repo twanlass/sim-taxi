@@ -1657,7 +1657,13 @@ below still made last-minute turns hard.
   brake held to *stop* rolled backwards the moment the car did (Tyler, 2026-12-03: "let's not make
   break alone do the reverse"; `?reverse=classic` puts that back). A hold before it engages was the
   other way offered, and was passed over because it lags a reverse you do want and still surprises a
-  long stop. Letting go of the stick or the brake rolls it to a stop and the gas pulls it forward. The
+  long stop. **Braking a moving car only stops it**: it reverses on a brake press (or a stick pulled
+  back) made at a standstill, never on the frame a braked car comes to rest (`reverseArmed`). Before
+  that, braking into a sharp corner with the stick aimed at the street behind stopped and went
+  straight into reverse, and with the stick aiming the tail the nose swung *away* from the thumb
+  (Tyler, 2026-12-03: "feels like the taxi turns the opposite direction the joystick is pushing").
+  Letting go of the stick or the brake rolls it to a stop and the gas pulls it forward, steering the
+  nose from the moment the gas goes down even while the car is still rolling back. The
   turn rate is the speed's size, so it steers backing up and still cannot pivot when stopped. In the
   ¾ views the stick aims the *tail*; in Turn steering it steers like a car's wheel in reverse (right
   swings the tail right). Against a wall it slides tail first. Lane assist is off while backing.

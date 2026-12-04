@@ -699,6 +699,13 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let wasStaged = false;
   // How long the brake has been held on a stopped (or reversing) car, in seconds. See `update`.
   let reverseClock = 0;
+  // Whether a held brake may back the car up yet. Braking a car that is still rolling forward
+  // disarms it until the brake or the stick lets go at a standstill (Tyler, 2026-12-03: "it
+  // effectively feels like the taxi turns the opposite direction the joystick is pushing"). With
+  // `reverseDelay` 0 a hard stop with the stick swung more than `REVERSE_BACK` round — braking into
+  // a sharp corner, aiming at the street behind — went straight into reverse on the frame the car
+  // stopped, and backing up the stick aims the *tail*, so the nose swung away from the thumb.
+  let reverseArmed = true;
   /** The stick pulled back, for reverse (`REVERSE_BACK`): behind the nose, or down in Turn steering. */
   function pulledBack() {
     const raw = stick();
@@ -921,12 +928,14 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const canReverse = taxi.braking && !(taxi.stun > 0) && tune.reverseSpeed > 0
       && (!tune.reverseStick || pulledBack());
     const stoppedOrBacking = v < 0 || Math.abs(v) < STOPPED_V;
-    if (canReverse && stoppedOrBacking) reverseClock += dt;
+    if (v >= STOPPED_V && taxi.braking) reverseArmed = false;
+    else if (stoppedOrBacking && !canReverse) reverseArmed = true;
+    if (canReverse && stoppedOrBacking && reverseArmed) reverseClock += dt;
     else reverseClock = 0;
     // Stopped first, then the clock: with `reverseDelay` 0 (Tyler's) a clock that has not started
     // still reads 0 >= 0, and the brake at speed slowed the car at `reverseAccel` (6) instead of
     // `brake` (27) — 22 u/s took 3.7s to stop rather than 0.8.
-    const reversing = canReverse && stoppedOrBacking && reverseClock >= tune.reverseDelay;
+    const reversing = canReverse && stoppedOrBacking && reverseArmed && reverseClock >= tune.reverseDelay;
     if (reversing) taxi.stalled = false;
     // A handbrake drift (`driftHold`) holds its speed under the pedal rather than stopping.
     const handbrake = Boolean(tune.driftHold) && drifting && (taxi.braking || uturnLeft > 0);
@@ -944,6 +953,10 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     } else if (v < want) v = Math.min(want, v + (gas ? (loco ? tune.locoAccel : tune.gasAccel) : tune.accel) * dt);
     else v = Math.max(want, v - (held ? tune.brake : gas ? tune.roll : tune.coast) * dt);
     const backing = v < -1e-3;
+    // The stick aims the tail only while the car is meant to be backing. On the gas out of a reverse
+    // the car is still rolling backwards for the third of a second the brake rate takes to stop it,
+    // and aiming the tail then swung the nose away from where the stick was asking it to drive off.
+    const aimTail = backing && !(gas && (gasHeld() || locoHeld()));
 
     // --- In the air (`launchHop`): the arc is the traffic model's, paced by `taxi.travelled`, and it
     // poses the body and fires the landing. Here the car only flies on: straight, at the speed it
@@ -1005,19 +1018,19 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       // Right on the stick is a turn to the right, which is -yaw.
       // Backing up, it steers as a car's wheel does in reverse: right swings the tail right, which
       // turns the nose left.
-      if (Math.abs(k) > 0.05) target = wrap(yaw - (backing ? -k : k) * tune.relSpan);
+      if (Math.abs(k) > 0.05) target = wrap(yaw - (aimTail ? -k : k) * tune.relSpan);
     } else if (push) {
       const g = screenToGround(push.dx, push.dy, toScreen, tune.stickCorrect);
       if (g) target = Math.atan2(-g.z, g.x);
       // Backing up, the stick aims the tail: push where you want to back toward, and the nose
       // swings to point the other way. The magnet below works on either, the axes being symmetric.
-      if (g && backing) target = wrap(target + Math.PI);
+      if (g && aimTail) target = wrap(target + Math.PI);
       const e = screenToGround(push.dx, push.dy, toScreen, 1);
       debug.exact = e ? Math.atan2(-e.z, e.x) : null;
       debug.corrected = target;
       if (g && assist && tune.magnetOnStick) {
         const snap = stickMagnet(push.dx, push.dy, toScreen, tune.stickCorrect, assistRad);
-        if (snap != null) target = backing ? wrap(snap + Math.PI) : snap;
+        if (snap != null) target = aimTail ? wrap(snap + Math.PI) : snap;
         stickJudged = true;
       }
     }
