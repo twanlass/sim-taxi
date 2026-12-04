@@ -363,9 +363,13 @@ function straightRailing(x0, x1, z, y, col) {
 // 2026-12-04: "a little bit of a raised lip"). 2.5 keeps the grade under 1 in 7 and stays well
 // inside the shortest run between a bridge and anything else on the bank.
 export const WALK_RAMP = 2.5;
+
+// The embankment walk's colour as this city built it, so an arched deck's footway can wear the
+// same one: the ramp and the footway are one surface and a jitter apart reads as a seam.
+let walkColour = null;
+export const embankWalkColour = () => walkColour;
 const RAMP_COLS = 6;
 const RAMP_ROWS = 6;
-const SKIRT = 0.08;
 
 /**
  * The end of an embankment walk where it meets an arched span, warped up to the footway.
@@ -379,7 +383,7 @@ const SKIRT = 0.08;
  * not already have are built: the warped pavement, its water-side rim, the riser down to the box on
  * the channel side, and a railing that climbs with it to meet the bridge's.
  */
-function walkRamp(xa, xb, bridgeX, kerbZ, waterZ, z0, span, { kerbCol, walkCol, wallCol }) {
+function walkRamp(xa, xb, bridgeX, roadX, kerbZ, waterZ, z0, span, { kerbCol, walkCol, wallCol }) {
   const parts = [];
   const smooth = [];
   const fade = (x) => {
@@ -475,6 +479,34 @@ function walkRamp(xa, xb, bridgeX, kerbZ, waterZ, z0, span, { kerbCol, walkCol, 
   };
   grid(kerbZ + towardWater * PAVE_INSET, innerZ, walkCol);
   grid(innerZ, waterZ, kerbCol);
+  // ...and the deck's footway as far as the water, out to the road's kerb line, in the same
+  // colour with the same normals, so the walk and the footway are one surface (the bridge leaves
+  // this stretch out — `bridgeParts`). Row stations shared with the walk's, so the edge they meet
+  // on has the same vertices on both sides.
+  const footRows = [kerbZ, ...knotsBetween(kerbZ + towardWater * PAVE_INSET, innerZ),
+    ...knotsBetween(innerZ, waterZ).slice(1)];
+  {
+    const pos = [];
+    const y = (z) => KERB_H + profile(z);
+    const [fx0, fx1] = [bridgeX, roadX];
+    for (let r = 0; r < footRows.length - 1; r++) {
+      const zA = footRows[r];
+      const zB = footRows[r + 1];
+      pos.push(
+        fx0, y(zA), zA, fx0, y(zB), zB, fx1, y(zB), zB,
+        fx0, y(zA), zA, fx1, y(zB), zB, fx1, y(zA), zA,
+      );
+    }
+    const geo = bakeColor(tris(pos, UP), walkCol);
+    const p = geo.attributes.position;
+    const n = geo.attributes.normal;
+    for (let k = 0; k < p.count; k++) {
+      const v = normalAt(bridgeX, p.getZ(k));
+      n.setXYZ(k, v.x, v.y, v.z);
+    }
+    n.needsUpdate = true;
+    smooth.push(geo);
+  }
 
   // The riser on the channel side, from the kerb box's top up to the warped edge.
   const riser = [];
@@ -490,23 +522,6 @@ function walkRamp(xa, xb, bridgeX, kerbZ, waterZ, z0, span, { kerbCol, walkCol, 
   }
   parts.push(bakeColor(tris(riser, new THREE.Vector3(0, 0, towardWater)), kerbCol));
 
-  // A pavement-coloured skirt hanging under the edge it shares with the footway. The two edges
-  // agree in arithmetic but not to the last float, and the hairline between them looked down onto
-  // the dark edge beam as a dotted line along the seam. Wound both ways: the camera sees it from
-  // whichever side the crack happens to open.
-  const skirt = [];
-  const zs = knotsBetween(kerbZ, waterZ);
-  for (let r = 0; r < zs.length - 1; r++) {
-    const za = zs[r];
-    const zb = zs[r + 1];
-    const ya = KERB_H + rise(bridgeX, za);
-    const yb = KERB_H + rise(bridgeX, zb);
-    skirt.push(
-      bridgeX, ya, za, bridgeX, ya - SKIRT, za, bridgeX, yb - SKIRT, zb,
-      bridgeX, ya, za, bridgeX, yb - SKIRT, zb, bridgeX, yb, zb,
-    );
-  }
-  for (const side of [1, -1]) parts.push(bakeColor(tris(skirt, new THREE.Vector3(side, 0, 0)), walkCol));
 
   // The railing, climbing with it. Posts on the same world pitch as `straightRailing`, plus one
   // at the bridge end where the flat run used to put its end post; none at the flat end, where the
@@ -672,6 +687,7 @@ export function createRiver(rng, layout) {
 
   const kerbCol = jitterColor(PALETTE.kerb, rng, { l: 0.02 });
   const walkCol = jitterColor(PALETTE.sidewalk, rng, { l: 0.03 });
+  walkColour = walkCol;
   const edges = waterEdges();
 
   // --- The two channel walls, from ground level down past the waterline.
@@ -706,9 +722,10 @@ export function createRiver(rng, layout) {
   });
   // Run ends that butt against an *arched* span, which get a ramp (`walkRamp`) rather than a flat
   // end. The drawbridge is flat, so its walk meets its footway level already.
-  const archEnds = new Set(bridgeLines().filter((i) => riverCrossing(i) === 'fixed').flatMap((i) => {
+  // Keyed to the footway's width, signed toward the road from that end.
+  const archEnds = new Map(bridgeLines().filter((i) => riverCrossing(i) === 'fixed').flatMap((i) => {
     const span = bridgeSpan(i);
-    return [span.cx - span.outer, span.cx + span.outer];
+    return [[span.cx - span.outer, DECK_OVERHANG], [span.cx + span.outer, -DECK_OVERHANG]];
   }));
   const span = banks.z1 - banks.z0;
   const rampTops = [];
@@ -737,8 +754,8 @@ export function createRiver(rng, layout) {
 
       solid.push(...straightRailing(x0, x1, waterZ, KERB_H, wallCol));
 
-      if (rampAt0) addRamp(walkRamp(r0, x0, r0, kerbZ, waterZ, banks.z0, span, { kerbCol, walkCol, wallCol }));
-      if (rampAt1) addRamp(walkRamp(x1, r1, r1, kerbZ, waterZ, banks.z0, span, { kerbCol, walkCol, wallCol }));
+      if (rampAt0) addRamp(walkRamp(r0, x0, r0, r0 + archEnds.get(r0), kerbZ, waterZ, banks.z0, span, { kerbCol, walkCol, wallCol }));
+      if (rampAt1) addRamp(walkRamp(x1, r1, r1, r1 + archEnds.get(r1), kerbZ, waterZ, banks.z0, span, { kerbCol, walkCol, wallCol }));
     }
   }
 

@@ -4,6 +4,7 @@ import { FINISH, bakeColor, setFinish } from '../util/geo.js';
 import { PALETTE, color, jitterColor, roadsClassic } from '../palette.js';
 import {
   archAt, ARCH_RISE, DECK_THICK, DECK_OVERHANG, WATER_Y, RAIL_H, RAIL_W, RAIL_POST_PITCH,
+  embankWalkColour,
 } from '../city/river.js';
 import { KERB_H, MARK_Y } from '../city/ground.js';
 import { MARKINGS_CLASSIC } from '../city/markings.js';
@@ -363,16 +364,25 @@ export function bridgeParts(span, rng, range = [0, 1], { capCut = false } = {}) 
     // `KERB_H` every block in the city stands its own at, so the walk running down the embankment
     // arrives at the bridge at the height it left — and a car on the deck has a kerb beside it
     // rather than a painted line.
+    // **Over the embankment, the footway belongs to the walk.** On an arch, its first and last
+    // `DECK_OVERHANG` are laid by the embankment's own ramp (`walkRamp` in city/river.js) as one
+    // surface with the walk climbing to meet it, in the walk's colour, so the corner has no seam
+    // down the middle of it (Tyler, 2026-12-04). The drawbridge is flat and keeps its own.
+    const walkFrom = rise > 0 ? Math.max(from, bankU) : from;
+    const walkTo = rise > 0 ? Math.min(to, 1 - bankU) : to;
     parts.push(profiled(
-      loftedStrip(sign * span.half, sign * span.outer, length, rise, KERB_H, from, to), walkCol,
+      loftedStrip(sign * span.half, sign * span.outer, length, rise, KERB_H, walkFrom, walkTo),
+      embankWalkColour() ?? walkCol,
     ));
     // Its kerb face, turned in toward the carriageway where the driver sees it.
     parts.push(bakeColor(
       flankStrip(sign * span.half, length, rise, KERB_H, 0, -sign, from, to), kerbCol,
     ));
     // The edge beam: one face from the top of the footway all the way down to the soffit.
+    // Over the embankment it would stand between the walk and the footway, inside one surface,
+    // and its top edge drew through it as a hairline; the walk's kerb box closes that side there.
     parts.push(bakeColor(
-      flankStrip(sign * span.outer, length, rise, KERB_H, DECK_THICK, sign, from, to), trimCol,
+      flankStrip(sign * span.outer, length, rise, KERB_H, DECK_THICK, sign, walkFrom, walkTo), trimCol,
     ));
     // ...and the railing standing on the footway, set in by half its own section so the posts sit
     // on the deck rather than overhanging the beam. **It starts at the water's edge, not at the
