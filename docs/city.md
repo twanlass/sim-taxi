@@ -437,8 +437,28 @@ sized for a much smaller car:
 Real-world ratios were not the target: a real shop storey is ~2.5 car heights, and every unit a
 one-storey shop gains hides 1.54 more units of street behind it from this camera. The pass goes about
 halfway, and the street-side `INSET` did not move, so every sightline measured off a street face
-(the kerb marks, the bank's band, the garage door) holds. The courtyard's front wings and trees rose
-with the ground storey so the probe's bare-trunk check still holds.
+(the kerb marks, the bank's band, the garage door) holds. The courtyard's front wings (the `?courtyard=classic`
+ring) and trees rose with the ground storey so the probe's bare-trunk check still holds.
+
+## The courtyard block
+
+One block a city is hollowed out (`buildCourtyard` in `city/buildings.js`). Since 2026-12-04 it is
+an **L of the two back wings** (-X and -Z) round an open yard, with the two camera-facing sides
+closed by a railing on a low plinth, brick piers, and a gate on the longer run. Inside: a cooler
+grey paving (`courtPaving`), a raised lawn bed with a stone edge holding three to five trees, and a
+bench on the front walk of each open side, looking out toward the gate and the camera. The wings'
+inner faces are the building's front now, so each gets its own shopfronts and door onto the yard.
+
+Why it changed: a wing of height h hides 1.54h behind its inner face from this camera, so the old
+ring's front pair, even stepped down to one storey, hid the lawn and most of every trunk, and the
+block read as a lumpy box with a shrub on the roof (Tyler: "remove the camera facing buildings and
+just expose the courtyard"). With nothing in front of it the yard can take thicker wings
+(2.3–2.9, against the ring's 1.6–2.1 that were thin only to buy width between two pairs) and still
+be wider than the ring's ever got.
+
+The railing's top rail is at 1.29 on purpose: Joystick mode treats anything over `FREE_SOLID_H`
+(1.2, `main.js`) as a wall, so a free-driving taxi stops at the fence rather than driving into the
+flower bed. `?courtyard=classic` keeps the ring.
 
 ## The depot block
 

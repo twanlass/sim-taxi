@@ -1519,6 +1519,10 @@ export const PALETTE = {
   // in the colour of grass is a figure nobody sees.
   statueStone: '#C9C3B4',
   statuePlinth: '#8E8A80',
+  // The open courtyard's paving (city/buildings.js): a cooler, greyer stone than the block's warm
+  // `sidewalk` (#CDBFA6) outside the railing, so the yard reads as its own ground and not as the
+  // pavement carrying on through a gap in the building.
+  courtPaving: '#B4B0A6',
 
   // Roadworks. The warm end of the wheel is already spoken for twice over — the taxi owns yellow
   // outright and the urgency scale owns the ambers below it. Measured where `getHSL` measures,

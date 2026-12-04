@@ -497,7 +497,7 @@ const BENCH_END_X = BENCH_LEN / 2 - 0.09;
  * `(x, z)` on a surface at `y`. Facing is the whole point of a bench: one turned the wrong way
  * round is a bench looking into a hedge, so callers pass the direction the seat looks in.
  */
-function benchParts(x, z, y, yaw, rng) {
+export function benchParts(x, z, y, yaw, rng) {
   const parts = [];
   const slat = jitterColor(PALETTE.benchSlat, rng, { l: 0.04 });
   const frame = jitterColor(PALETTE.pole, rng, { l: 0.03 });
