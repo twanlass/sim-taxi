@@ -40,6 +40,7 @@ import {
 } from './game/camera.js';
 import { createLayout } from './city/layout.js';
 import { createGround, KERB_H } from './city/ground.js';
+import { patchProc } from './city/procmat.js';
 import { createManholes } from './city/manholes.js';
 import { createManholeSteam } from './game/manholesteam.js';
 import { createAsphaltPatches } from './city/asphaltpatch.js';
@@ -1006,7 +1007,7 @@ if (river) {
     // Smooth so the deck lights off the arch's own normals rather than facet by facet; the parts that
     // should stay hard carry face normals (`BRIDGE_NORMALS_CLASSIC` in geometry/bridge.js).
     const mesh = new THREE.Mesh(
-      createBridge(span, bridgeRng), propMaterial({ smooth: !BRIDGE_NORMALS_CLASSIC }),
+      createBridge(span, bridgeRng), patchProc(propMaterial({ smooth: !BRIDGE_NORMALS_CLASSIC })),
     );
     mesh.castShadow = true;
     mesh.receiveShadow = true;

@@ -7,6 +7,7 @@ import {
 } from '../city/river.js';
 import { KERB_H, MARK_Y } from '../city/ground.js';
 import { MARKINGS_CLASSIC } from '../city/markings.js';
+import { MAT, fillMat, groundMat } from '../city/procmat.js';
 
 // A bridge across the river: deck, edge beams, parapets, abutments and the paint down the middle.
 //
@@ -343,9 +344,11 @@ export function bridgeParts(span, rng, range = [0, 1], { capCut = false } = {}) 
     // `KERB_H` every block in the city stands its own at, so the walk running down the embankment
     // arrives at the bridge at the height it left — and a car on the deck has a kerb beside it
     // rather than a painted line.
-    parts.push(profiled(
+    // Slabbed like every pavement (city/procmat.js). Projected in plan, so on the arch the slabs
+    // stretch along the slope by at most 1/cos of its pitch rather than swimming.
+    parts.push(groundMat(profiled(
       loftedStrip(sign * span.half, sign * span.outer, length, rise, KERB_H, from, to), walkCol,
-    ));
+    ), MAT.PAVING));
     // Its kerb face, turned in toward the carriageway where the driver sees it.
     parts.push(bakeColor(
       flankStrip(sign * span.half, length, rise, KERB_H, 0, -sign, from, to), kerbCol,
@@ -640,7 +643,7 @@ export function createBridge(span, rng, { range = [0, 1], abutments = true, pivo
     if (range[0] <= 1e-9) parts.push(...abutmentParts(span, rng, 0));
     if (range[1] >= 1 - 1e-9) parts.push(...abutmentParts(span, rng, 1));
   }
-  const merged = mergeGeometries(parts, false);
+  const merged = mergeGeometries(fillMat(parts), false);
   parts.forEach((part) => part.dispose());
   if (pivotZ === null) merged.translate(span.cx, 0, span.z0);
   else merged.translate(0, 0, -pivotZ);

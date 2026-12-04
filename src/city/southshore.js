@@ -8,6 +8,7 @@ import { WATER_Y } from './river.js';
 import { wallQuad } from './harbor.js';
 import { treeParts } from './props.js';
 import { pointInPolygon } from './curves.js';
+import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
 import {
   southShore, southKerbZ, shoreZ, shorePoints, islandHalf, onShoreline, coastArcStart,
 } from './harborplan.js';
@@ -179,13 +180,14 @@ export function createSouthShore(rng) {
     [x0, kerbZ + PAVE_INSET], [kerbEnd[0] - PAVE_INSET, kerbZ + PAVE_INSET],
     [bandEnd[0] - PAVE_INSET, kerbZ + WALK], [x0, kerbZ + WALK],
   ], LAWN_Y, walkCol));
+  parts[parts.length - 1] = groundMat(parts[parts.length - 1], MAT.PAVING);
 
   // --- The walkway, from the west edge to the pavement at the corner.
   const joinX = lineX(GRID_I) + halfRoadZ(GRID_I) + 1.5;
   const path = [];
   for (let x = x0; x < joinX; x += 0.75) path.push({ x, z: pathZ(x, kerbZ, joinX) });
   path.push({ x: joinX, z: pathZ(joinX, kerbZ, joinX) });
-  parts.push(ribbon(path, PATH_W, PATH_Y, pathCol));
+  parts.push(groundMat(ribbon(path, PATH_W, PATH_Y, pathCol), MAT.PAVING));
 
   // --- The seawall along the shoreline, and the rocks against it: the harbor's shore, carried on.
   const shore = shorePoints(x0);
@@ -249,7 +251,7 @@ export function createSouthShore(rng) {
     parts.push(...treeParts(tx, tz, rng, { low: TREE_HEIGHT[0], high: TREE_HEIGHT[1], crowns }));
   }
 
-  const mesh = new THREE.Mesh(mergeGeometries(parts, false), propMaterial({ smooth: true }));
+  const mesh = new THREE.Mesh(mergeGeometries(fillMat(parts), false), patchProc(propMaterial({ smooth: true })));
   parts.forEach((p) => p.dispose());
   mesh.castShadow = true;
   mesh.receiveShadow = true;

@@ -14,6 +14,7 @@ import { SLAB_X, KERB_H, PAVE_INSET, EDGE_FADE, FADE_RINGS } from './ground.js';
 import { EDGE_FOG } from '../game/edgefog.js';
 import { grimeWall } from './grime.js';
 import { patchRiverWater, patchHarborWater, getWaterStyle, SEA_RUN_IN } from './riverwater.js';
+import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
 
 // A river running east-west through the city, and the four crossings that get over it.
 //
@@ -529,15 +530,16 @@ export function createRiver(rng, layout) {
       const walk = new THREE.PlaneGeometry(w, EMBANK_WALK - PAVE_INSET * 2);
       walk.rotateX(-Math.PI / 2);
       walk.translate((x0 + x1) / 2, KERB_H + 0.01, mid);
-      solid.push(bakeColor(walk, walkCol));
+      solid.push(groundMat(bakeColor(walk, walkCol), MAT.PAVING));
 
       solid.push(...straightRailing(x0, x1, waterZ, KERB_H, wallCol));
     }
   }
 
-  const merged = mergeGeometries(solid, false);
+  // The walks wear the pavement's slabs (city/procmat.js), so the stamp has to reach every part.
+  const merged = mergeGeometries(fillMat(solid), false);
   solid.forEach((part) => part.dispose());
-  const shell = new THREE.Mesh(merged, propMaterial());
+  const shell = new THREE.Mesh(merged, patchProc(propMaterial()));
   shell.castShadow = true;
   shell.receiveShadow = true;
   shell.name = 'river-shell';
