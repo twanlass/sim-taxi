@@ -16,6 +16,7 @@ import {
   setGradeBypass, curveAt, lookCode, setLookCode, CURVE_CHANNELS,
 } from './colorgrade.js';
 import { buildAudioSections } from './audiopanel.js';
+import { PROC, PROC_DEFAULTS, tuneProc, procBlend, PROCMAT_CLASSIC } from '../city/procmat.js';
 import { attachQuickTips } from './quicktips.js';
 import {
   brush as paintBrush, CHANNELS as PAINT_CHANNELS, setPaintAmount, paintAmount, undoRoadPaint, clearRoadPaint, setLockedSeed, lockedSeedValue, bakedSeed,
@@ -1169,6 +1170,93 @@ export function createDebugPanel({
     code.value = JSON.stringify(changed());
   }
 
+  // --- Surfaces -------------------------------------------------------------
+  // The procedural brick and concrete on the towers' walls (city/procmat.js). Every lever is a
+  // uniform, so it moves live; remembered across reloads, with the look as JSON to copy out.
+  heading('Surfaces');
+  if (PROCMAT_CLASSIC) {
+    const note = document.createElement('p');
+    note.className = 'dbg-wide';
+    note.textContent = 'Off under ?materials=classic.';
+    panel.append(note);
+  } else {
+    const KEY = 'simtaxi-procmat';
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+      for (const [k, v] of Object.entries(saved || {})) tuneProc(k, Number(v));
+    } catch { /* private mode, or a look from an older build */ }
+    const LEVERS = [
+      ['brickH', 'Brick course height', 0.15, 1.2, 0.01],
+      ['brickL', 'Brick length', 0.3, 3, 0.01],
+      ['mortar', 'Mortar width', 0, 0.25, 0.005],
+      ['mortarTone', 'Mortar lightness', 0.6, 1.6, 0.01],
+      ['brickJitter', 'Brick tone jitter', 0, 0.3, 0.005],
+      ['accent', 'Dark brick share', 0, 1, 0.01],
+      ['accentTone', 'Dark brick tone', 0.5, 1, 0.01],
+      ['board', 'Concrete board height', 0.1, 3, 0.01],
+      ['seam', 'Concrete seam tone', 0.5, 1.2, 0.01],
+      ['boardTone', 'Board tone jitter', 0, 0.3, 0.005],
+      ['panel', 'Formwork panel width', 0.5, 8, 0.05],
+      ['tie', 'Tie holes', 0, 1, 0.01],
+      ['mottle', 'Concrete mottle', 0, 0.4, 0.005],
+      ['splotch', 'Splotches', 0, 0.6, 0.01],
+      ['splotchScale', 'Splotch frequency', 0.05, 2, 0.01],
+      ['grain', 'Grain', 0, 0.6, 0.01],
+      ['grainScale', 'Grain frequency', 2, 60, 0.5],
+      ['fadePx', 'Fade below (px)', 0.25, 8, 0.05],
+      ...(procBlend() ? [['sharp', 'Triplanar sharpness', 1, 32, 0.5]] : []),
+    ];
+    const code = document.createElement('textarea');
+    code.className = 'dbg-wide';
+    code.rows = 3;
+    code.spellcheck = false;
+    const changed = () => Object.fromEntries(
+      Object.keys(PROC_DEFAULTS).filter((k) => PROC[k] !== PROC_DEFAULTS[k]).map((k) => [k, PROC[k]]),
+    );
+    const store = () => {
+      code.value = JSON.stringify(changed());
+      try { localStorage.setItem(KEY, code.value); } catch { /* private mode */ }
+    };
+    const syncs = [];
+    for (const [key, label, min, max, step] of LEVERS) {
+      const input = slider(min, max, step, PROC[key]);
+      const value = row(panel, label, input);
+      const show = () => {
+        input.value = String(PROC[key]);
+        value.textContent = PROC[key].toFixed(step < 0.01 ? 3 : 2) + (PROC[key] === PROC_DEFAULTS[key] ? '' : ' *');
+      };
+      input.addEventListener('input', () => { tuneProc(key, Number(input.value)); show(); store(); });
+      show();
+      syncs.push(show);
+    }
+    panel.append(code);
+    const apply = (look) => {
+      for (const k of Object.keys(PROC_DEFAULTS)) tuneProc(k, Number(look[k] ?? PROC_DEFAULTS[k]));
+      syncs.forEach((f) => f());
+      store();
+    };
+    code.addEventListener('change', () => {
+      try { apply(JSON.parse(code.value || '{}')); } catch { store(); }
+    });
+    const tools = document.createElement('div');
+    tools.className = 'dbg-wide';
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.textContent = 'Copy look';
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(code.value); copy.textContent = 'Copied'; }
+      catch { code.select(); copy.textContent = 'Selected above'; }
+      setTimeout(() => { copy.textContent = 'Copy look'; }, 1200);
+    });
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.textContent = 'Reset surfaces';
+    reset.addEventListener('click', () => apply({}));
+    tools.append(copy, reset);
+    panel.append(tools);
+    code.value = JSON.stringify(changed());
+  }
+
   // --- Road paint -------------------------------------------------------------
   // The brush over the splat map (game/roadpaint.js). Ticking "Paint" turns a left press on the
   // road into a stroke instead of a pan or a pick; Shift held lets a press pan again. The painting
@@ -2074,7 +2162,7 @@ const TAB_KEY = 'dbg-tab';
  */
 const TABS = [
   ['Audio', ['Audio', 'Engine sound', 'Sounds', 'Music', 'Audio export']],
-  ['Visuals', ['Light', 'Ambient occlusion', 'Car finish', 'Bloom', 'CRT', 'Colour grade', 'Street texture', 'Road paint', 'Haze', 'Clouds', 'City entrance', 'Draw calls']],
+  ['Visuals', ['Light', 'Ambient occlusion', 'Car finish', 'Bloom', 'CRT', 'Colour grade', 'Street texture', 'Surfaces', 'Road paint', 'Haze', 'Clouds', 'City entrance', 'Draw calls']],
   ['Game', ['Game', 'Loco Mode', 'Loco weave', 'Restart to apply', 'Scores', 'Export']],
 ];
 const tabOf = (title) => TABS.find(([, titles]) => titles.includes(title))?.[0] ?? 'Game';

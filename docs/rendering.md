@@ -189,6 +189,28 @@ on the bottom tier, because two rows of sills meeting in that gap are a coplanar
 
 `?walls=classic` leaves the walls flat and the windows unframed ([history](rendering-history.md#wall-detail--cityfacadejs)).
 
+### Procedural surfaces — `city/procmat.js`
+
+**A prototype, 2026-12-04.** Brick and board-formed concrete drawn in the fragment shader on the
+towers' walls, picked per vertex: `aMat` is (top id, side id, seed, scale), so any merged mesh can
+wear any pattern with no second material and no UVs, and an up-facing face can take a different
+id from its sides (the top-only mode a ground material wants). Today only the `brick` and
+`concrete` envelope families carry it, on their walls; roofs keep their grey.
+
+- **A multiplier, like the wall courses.** The envelope colour is the brick; the mortar is that
+  colour lifted. No new colours, no rng draw (the seed comes off the lot's position).
+- **Storybook scale, and a fade by footprint.** At play zoom a unit is ~16 device px, so a real
+  brick course is half a pixel. Courses are 0.42 units (~7 px) and anything under `fadePx` pixels
+  fades to its own average. The camera is orthographic, so this is keyed on `fwidth` of the
+  pattern coordinate, not on distance: every pixel of the city is the same distance from the eye.
+  Mortar and seams come in as the player pinches in.
+- **One sample, not three.** Every face it touches is an axis-aligned box face, so triplanar
+  weights are one-hot and the default projects on the dominant axis only. `?mattri=blend` compiles
+  the real blend for comparing cost.
+- **WebGPU only.** It is a `surfaces` entry on the wall material (util/gpumaterial.js); the WebGL
+  renderer, and so the workshop, draws the walls as before.
+- ⚙️ Visuals > Surfaces has every lever live; `?materials=classic` turns it off.
+
 ### Roofs — `roofDeck` in `city/buildings.js`
 
 A flat roof's lip is the body's own colour a stop darker, and the deck inside it is a neutral grey

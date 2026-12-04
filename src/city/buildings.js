@@ -12,9 +12,10 @@ import { chooseDonutSite } from './donutshop.js';
 import { chooseBillboardSite } from './billboard.js';
 import { chooseCraneSite } from './crane.js';
 import {
-  GLASS_RECESS, RECESS_PIER, WALLS_CLASSIC, WALL_STYLE, fillWalls, frameMesh, patchWalls, recessShell, stampWall,
+  GLASS_RECESS, RECESS_PIER, WALLS_CLASSIC, WALL_STYLE, fillWalls as fillFacade, frameMesh, patchWalls, recessShell, stampWall,
   windowFrames,
 } from './facade.js';
+import { MAT, fillMat, patchProc, stampMat } from './procmat.js';
 
 const FLOOR_H = 2.6;
 // The ground floor is its own storey height. A shopfront is taller than the flats above it, and
@@ -1162,9 +1163,10 @@ function buildTower(lot, block, rng, parts, stats, { height: fixed = null, famil
     // The wall's own detail (city/facade.js) is stamped on the tier's box, from the same floor
     // lines and bays the windows are laid out on.
     const tierCol = tier === 0 ? body : jitterColor(body, rng, { l: 0.04 });
-    const stamp = (geo) => stampWall(geo, {
+    // The procedural surface (city/procmat.js): on the walls only — the roof keeps its grey.
+    const stamp = (geo) => stampMat(stampWall(geo, {
       style: wallStyle, origin: y + firstFloorH, top: y + tierH, cx, cz, w: cw, d: cd, tangents: SIDE_TAN,
-    });
+    }), { side: matOf(family), x: lot.x0 ?? cx, z: lot.z0 ?? cz });
     // A party wall is blind. With `PARTY_INSET` the bottom tier's off-street sides stand 0.4 from
     // the shop next door, and two rows of sills (SILL_D 0.28 proud) meeting in that gap lie on one
     // plane and fight (`tools/zfight.mjs` found them on six cities in eight).
@@ -1254,11 +1256,17 @@ export { splitLot };
 
 /** The towers' material: `propMaterial({ smooth })` with the wall detail patched on (city/facade.js). */
 export function wallMaterial() {
-  return patchWalls(propMaterial({ smooth: true }), {
+  return patchProc(patchWalls(propMaterial({ smooth: true }), {
     floorH: FLOOR_H, groundTop: KERB_H + GROUND_H,
-  });
+  }));
 }
+/** `mergeGeometries` wants every part to carry the same attributes: the walls' and the surface's. */
+const fillWalls = (parts) => fillMat(fillFacade(parts));
 export { fillWalls, frameMesh };
+
+// Which procedural surface an envelope family wears. The prototype covers the two families that
+// name a material outright; the rest keep their flat colour so the two can be compared side by side.
+const matOf = (family) => (family === 'brick' ? MAT.BRICK : family === 'concrete' ? MAT.CONCRETE : MAT.NONE);
 
 // --- Courtyard blocks -------------------------------------------------------
 //
