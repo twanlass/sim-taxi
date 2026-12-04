@@ -10409,6 +10409,12 @@ if (shot) {
     controller.update(aspect());
   }
 
+  if (shot.atCourtyard && city.court) {
+    const { yard } = city.court;
+    controller.state.target.set((yard.x0 + yard.x1) / 2, 0, (yard.z0 + yard.z1) / 2);
+    controller.update(aspect());
+  }
+
   if (shot.atDepot && garage) {
     controller.state.target.set(garage.site.focus.x, 0, garage.site.focus.z);
     controller.update(aspect());

@@ -3143,7 +3143,7 @@ if (!WINDOWS_CLASSIC) {
         let seen = 0;
         for (let i = 0; i <= N; i++) {
           // Stood off along the ray, so the trunk's own skin isn't what the ray hits.
-          const from = new THREE.Vector3(t.x, KERB_H + (t.trunkH * i) / N, t.z)
+          const from = new THREE.Vector3(t.x, (t.base ?? KERB_H) + (t.trunkH * i) / N, t.z)
             .addScaledVector(VIEW_DIR, 0.3);
           ray.set(from, VIEW_DIR);
           if (ray.intersectObject(built.mesh, false).length === 0) seen += 1;
