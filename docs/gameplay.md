@@ -1499,7 +1499,7 @@ below still made last-minute turns hard.
 2026-12-04: "make it kind of like translucent white so that it doesn't obscure as much of the
 screen"). The stick is a pale disc with a paler knob, no blur and no outline, and it fades back while
 a thumb is on it. The brake and the gas are flat white discs at their old sizes with no label (Tyler: "remove the
-gas / brake text"; the position says which is which), which shrink to 0.88 on a press and spring back past full size on release. A soft dark shadow
+gas / brake text"; the position says which is which), set 12px apart rather than the 22px the NES discs use (flat discs have no surround to fill the gap, so the same gap read wider; Tyler: "bring the brake button a little closer to gas"), which shrink to 0.88 on a press and spring back past full size on release. A soft dark shadow
 under each disc keeps the white legible over a pale road. `?controls=classic`
 puts back the dark blurred well and the NES B and A discs.
 

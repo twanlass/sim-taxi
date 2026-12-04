@@ -1391,6 +1391,9 @@
          fades back while a thumb is on it, so it hides less of the road being steered over. */
       body.controls-glass #boost .pedal-art, body.controls-glass #brake .pedal-art,
       body.controls-glass #gas .pedal-art { display: none; }
+      /* The NES surround drew its own margin; flat discs read further apart at the same gap, so the
+         brake comes in (Tyler, 2026-12-04: "bring the brake button a little closer to gas"). */
+      body.controls-glass { --pedal-gap: 12px; }
       body.controls-glass #boost, body.controls-glass #brake, body.controls-glass #gas {
         border-radius: 50%;
         background: rgba(255, 255, 255, 0.26);
