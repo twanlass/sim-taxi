@@ -42,8 +42,12 @@ const params = typeof location !== 'undefined' ? new URLSearchParams(location.se
 const env = globalThis.process?.env ?? {};
 export const PROCMAT_CLASSIC = params ? params.get('materials') === 'classic' : env.MATERIALS === 'classic';
 const TRI_BLEND = params ? params.get('mattri') === 'blend' : env.MATTRI === 'blend';
+// The ground half of it — paving slabs on the pavements, mown lawn on the grass — has a toggle of its
+// own so the two can be judged apart: `?matground=classic` (headless: `MATGROUND=classic`).
+export const GROUNDMAT_CLASSIC = PROCMAT_CLASSIC
+  || (params ? params.get('matground') === 'classic' : env.MATGROUND === 'classic');
 
-export const MAT = { NONE: 0, BRICK: 1, CONCRETE: 2 };
+export const MAT = { NONE: 0, BRICK: 1, CONCRETE: 2, PAVING: 3, LAWN: 4 };
 
 export const PROC_DEFAULTS = {
   // Brick, in world units at scale 1.
@@ -71,6 +75,18 @@ export const PROC_DEFAULTS = {
   grainScale: 18,
   // Mapping.
   sharp: 8, // triplanar blend sharpness (only read under ?mattri=blend)
+  // Paving slabs, top-only on the pavements and park walks.
+  slab: 1.4, // slab size (~22 device px at play zoom)
+  slabJoint: 0.12, // joint width
+  slabJointTone: 0.8, // joint darkness, as a multiplier
+  slabJitter: 0.07, // per-slab tone wander, ±
+  // Lawn, top-only on the parks and medians. No blades: a blade is under a pixel at play zoom.
+  // What reads at this scale is what a groundsman leaves: mowing stripes and patchy tone.
+  stripe: 1.6, // mowing stripe width
+  stripeAmt: 0.07, // their light/dark swing, ±
+  lawnPatch: 0.12, // low-frequency patchiness, ±
+  lawnPatchScale: 0.22, // its frequency, per unit
+  clump: 0.1, // darker clover clumps
   fadePx: 1.5, // a feature narrower than this many pixels fades to its average
 };
 export const PROC = { ...PROC_DEFAULTS };
@@ -83,6 +99,9 @@ const U = {
   concrete2: uniform(new THREE.Vector4()),
   detail: uniform(new THREE.Vector4()),
   mapping: uniform(new THREE.Vector4()),
+  paving: uniform(new THREE.Vector4()),
+  lawn: uniform(new THREE.Vector4()),
+  lawn2: uniform(new THREE.Vector4()),
 };
 function applyUniforms() {
   U.brick.value.set(PROC.brickH, PROC.brickL, PROC.mortar, PROC.mortarTone);
@@ -91,6 +110,9 @@ function applyUniforms() {
   U.concrete2.value.set(PROC.tie, PROC.mottle, Math.max(0, PROC.seamW), 0);
   U.detail.value.set(PROC.splotch, PROC.splotchScale, PROC.grain, PROC.grainScale);
   U.mapping.value.set(PROC.sharp, Math.max(0.25, PROC.fadePx), 0, 0);
+  U.paving.value.set(Math.max(0.1, PROC.slab), PROC.slabJoint, PROC.slabJointTone, PROC.slabJitter);
+  U.lawn.value.set(Math.max(0.1, PROC.stripe), PROC.stripeAmt, PROC.lawnPatch, PROC.lawnPatchScale);
+  U.lawn2.value.set(PROC.clump, 0, 0, 0);
 }
 applyUniforms();
 
@@ -207,6 +229,36 @@ function concrete(uv, aa, seed) {
   return seam.mul(tone).mul(ties).mul(mottle);
 }
 
+// Square slabs in a stack bond, faded to their average joint once a joint is under `fadePx` px.
+function paving(uv, aa, seed) {
+  const size = U.paving.x;
+  const jointW = U.paving.y;
+  const cell = floor(uv.div(size));
+  const f = fract(uv.div(size)).mul(size);
+  const e = min(f, vec2(size).sub(f));
+  const half = jointW.mul(0.5);
+  const inJoint = max(joint(e.x, half, aa.x), joint(e.y, half, aa.y));
+  const share = float(1).sub(float(1).sub(jointW.div(size)).pow(2));
+  const m = mix(share, inJoint, visible(jointW, max(aa.x, aa.y)));
+  const tone = h21(cell.add(seed)).sub(0.5).mul(2).mul(U.paving.w).mul(visible(size, max(aa.x, aa.y))).add(1);
+  return mix(tone, U.paving.z, m);
+}
+
+// Mown lawn: alternating stripes along x, a slow patchiness over them, and darker clumps.
+function lawn(uv, aa, seed) {
+  const w = U.lawn.x;
+  const t = fract(uv.x.div(w.mul(2)));
+  const a = aa.x.div(w.mul(2));
+  // A square wave with both edges anti-aliased, -1..1.
+  const sq = smoothstep(float(0.5).sub(a), float(0.5).add(a), t).sub(smoothstep(float(1).sub(a), float(1).add(a), t))
+    .add(float(1).sub(smoothstep(a.negate(), a, t))).mul(2).sub(1);
+  const stripes = sq.mul(U.lawn.y).mul(visible(w, aa.x)).add(1);
+  const patch = vnoise(uv.mul(U.lawn.w).add(seed)).sub(0.5).mul(2).mul(U.lawn.z).add(1);
+  const c = vnoise(uv.mul(1.3).add(seed.add(11)));
+  const clump = float(1).sub(U.lawn2.x.mul(smoothstep(0.62, 0.8, c)).mul(visible(float(0.6), max(aa.x, aa.y))));
+  return stripes.mul(patch).mul(clump);
+}
+
 // The detail layers, over whatever the pattern was.
 function detail(uv, aa, seed) {
   const s = uv.mul(U.detail.y).add(seed.add(31));
@@ -222,7 +274,9 @@ function detail(uv, aa, seed) {
 const pattern = Fn(([id, uv, aa, seed]) => {
   const out = float(1).toVar();
   If(id.equal(MAT.BRICK), () => { out.assign(brick(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.CONCRETE), () => { out.assign(concrete(uv, aa, seed)); });
+    .ElseIf(id.equal(MAT.CONCRETE), () => { out.assign(concrete(uv, aa, seed)); })
+    .ElseIf(id.equal(MAT.PAVING), () => { out.assign(paving(uv, aa, seed)); })
+    .ElseIf(id.equal(MAT.LAWN), () => { out.assign(lawn(uv, aa, seed)); });
   return out;
 });
 
@@ -270,6 +324,11 @@ export function procNodes() {
   }
   // A part with no material on this face draws its vertex colour untouched.
   return mix(1, factor, step(0.5, id));
+}
+
+/** A ground part, top-only: `id` on its up-facing faces, its sides plain. Off under `?matground=classic`. */
+export function groundMat(geo, id) {
+  return stampMat(geo, { top: GROUNDMAT_CLASSIC ? MAT.NONE : id });
 }
 
 /** Put the procedural layer on a `propMaterial()` (node materials only; a no-op on WebGL). */

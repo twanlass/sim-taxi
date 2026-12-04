@@ -196,7 +196,9 @@ towers' walls, picked per vertex: `aMat` is (top id, side id, seed, scale), so a
 wear any pattern with no second material and no UVs, and an up-facing face can take a different
 id from its sides (the top-only mode a ground material wants). The `brick` and `tan` envelope
 families wear brick and `concrete` and `pale` wear concrete, on their walls; curtain walls (glass,
-slate) and roofs stay plain.
+slate) and roofs stay plain. The ground wears it top-only: paving slabs on every pavement and park
+walk, mown lawn (stripes, patchiness, clumps; no blades, which are sub-pixel) on the parks and
+medians, with `?matground=classic` turning just that half off.
 
 - **A multiplier, like the wall courses.** The envelope colour is the brick; the mortar is that
   colour lifted. No new colours, no rng draw (the seed comes off the lot's position).

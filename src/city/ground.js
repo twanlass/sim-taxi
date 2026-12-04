@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, propMaterial } from '../util/geo.js';
 import { PALETTE, color, jitterColor } from '../palette.js';
 import { centralParkGround } from './centralpark.js';
+import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
 import { MARKINGS_CLASSIC, keepClearBox, streetMarkings, wornPaint } from './markings.js';
 import {
   GRID_I, GRID_J, ROAD_W, SPAN_X, SPAN_Z, lineX, lineZ,
@@ -133,7 +134,7 @@ function parkSurface(w, d, x, z, walkCol, grassCol, y) {
   grass.rotateX(-Math.PI / 2);
   grass.translate(x, y, z);
 
-  return [bakeColor(paved, walkCol), bakeColor(grass, grassCol)];
+  return [groundMat(bakeColor(paved, walkCol), MAT.PAVING), groundMat(bakeColor(grass, grassCol), MAT.LAWN)];
 }
 
 // How much of the median island's kerb shows around its grass — the same 0.15 every block platform
@@ -485,8 +486,8 @@ export function createGround(rng, blocks) {
         KERB_H + 0.01,
       ));
     } else {
-      parts.push(roundedPaint(w - PAVE_INSET * 2, d - PAVE_INSET * 2, cx, cz,
-        jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }), KERB_H + 0.01));
+      parts.push(groundMat(roundedPaint(w - PAVE_INSET * 2, d - PAVE_INSET * 2, cx, cz,
+        jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }), KERB_H + 0.01), MAT.PAVING));
     }
   }
 
@@ -511,8 +512,8 @@ export function createGround(rng, blocks) {
 
     parts.push(curbBox(w, KERB_H, d, cx, 0, cz,
       jitterColor(PALETTE.kerb, rng, { l: 0.02 }), radius));
-    parts.push(roundedPaint(w - PAVE_INSET * 2, d - PAVE_INSET * 2, cx, cz,
-      jitterColor(PALETTE.park, rng, { l: 0.03 }), KERB_H + 0.01, radius - PAVE_INSET));
+    parts.push(groundMat(roundedPaint(w - PAVE_INSET * 2, d - PAVE_INSET * 2, cx, cz,
+      jitterColor(PALETTE.park, rng, { l: 0.03 }), KERB_H + 0.01, radius - PAVE_INSET), MAT.LAWN));
   }
 
   // --- Dashed centre lines, one run per gap between intersections.
@@ -648,10 +649,11 @@ export function createGround(rng, blocks) {
     }
   }
 
-  const merged = mergeGeometries(parts, false);
+  // The paving and lawn (city/procmat.js) ride on the ground's own material, top-only.
+  const merged = mergeGeometries(fillMat(parts), false);
   parts.forEach((p) => p.dispose());
 
-  const mesh = new THREE.Mesh(merged, propMaterial());
+  const mesh = new THREE.Mesh(merged, patchProc(propMaterial()));
   mesh.receiveShadow = true;
   mesh.name = 'ground';
   for (const outline of outlines) mesh.add(asphaltFade(outline, coastWest(), coastEast(), SLAB_Z, SLAB_RADIUS));
