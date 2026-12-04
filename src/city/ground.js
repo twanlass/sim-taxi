@@ -136,10 +136,20 @@ function parkSurface(w, d, x, z, walkCol, grassCol, y) {
   return [bakeColor(paved, walkCol), bakeColor(grass, grassCol)];
 }
 
-// How much of the median island's kerb shows around its grass — the same 0.15 every block platform
-// leaves. Exported for the same reason `PARK_EDGE` is: `props.js` stands flower beds on that grass
-// and has to know where it stops, and a margin copied by hand is a margin that drifts.
-export const MEDIAN_EDGE = PAVE_INSET;
+// How much of the median island's kerb shows around its grass. It used to be the same 0.15 every
+// block platform leaves, and on a block that works because the kerb sits against pale pavement; on
+// an island it sits against grass, and 0.15 is ~1px at play zoom (1 unit ≈ 7.7px), so the green
+// read as running straight to the asphalt (Tyler, 2026-12-04, circling a planter's nose). 0.3 is a
+// rim of two or three pixels that survives the CRT pass. Exported for the same reason `PARK_EDGE`
+// is: `props.js` stands flower beds on that grass and has to know where it stops, and a margin
+// copied by hand is a margin that drifts.
+export const MEDIAN_EDGE = 0.3;
+// And the rim stands proud of the grass, so the island reads as a *planter* — a concrete lip with
+// soil sunk inside it — rather than a block platform with a lawn on it. The grass stays at the
+// platform's `KERB_H + 0.01`, which is what the beds and the median trees are planted at, so the
+// lip is added on top of the island rather than raising everything standing on it. Its inner wall
+// faces the camera on the island's far side, which is the face that makes the rim visible there.
+export const MEDIAN_RIM_RISE = 0.1;
 
 // The island is a **rectangle**, not a square: the two axes carry different numbers of blocks
 // since the city grew a row for the river. Same margin off the outer roads on both, which is what
@@ -509,10 +519,26 @@ export function createGround(rng, blocks) {
     const cz = (run.z0 + run.z1) / 2;
     const radius = MEDIAN_W / 2;
 
-    parts.push(curbBox(w, KERB_H, d, cx, 0, cz,
-      jitterColor(PALETTE.kerb, rng, { l: 0.02 }), radius));
-    parts.push(roundedPaint(w - PAVE_INSET * 2, d - PAVE_INSET * 2, cx, cz,
-      jitterColor(PALETTE.park, rng, { l: 0.03 }), KERB_H + 0.01, radius - PAVE_INSET));
+    const kerb = jitterColor(PALETTE.kerb, rng, { l: 0.02 });
+    parts.push(curbBox(w, KERB_H, d, cx, 0, cz, kerb, radius));
+    // The lip: a stadium ring standing on the platform's top face. Its underside is coplanar with
+    // that face but faces down, so it is culled before it can fight anything; the grass below is
+    // cut to exactly the ring's hole, edge to edge, so the two meet at a seam rather than overlap.
+    const inW = w - MEDIAN_EDGE * 2;
+    const inD = d - MEDIAN_EDGE * 2;
+    const inR = radius - MEDIAN_EDGE;
+    if (MEDIAN_RIM_RISE > 0) {
+      const ring = roundedRectShape(w, d, radius);
+      ring.holes.push(roundedRectShape(inW, inD, inR));
+      const lip = new THREE.ExtrudeGeometry(ring, {
+        depth: MEDIAN_RIM_RISE, bevelEnabled: false, curveSegments: CURB_SEGMENTS,
+      });
+      lip.rotateX(-Math.PI / 2);
+      lip.translate(cx, KERB_H, cz);
+      parts.push(bakeColor(lip, kerb));
+    }
+    parts.push(roundedPaint(inW, inD, cx, cz,
+      jitterColor(PALETTE.park, rng, { l: 0.03 }), KERB_H + 0.01, inR));
   }
 
   // --- Dashed centre lines, one run per gap between intersections.
