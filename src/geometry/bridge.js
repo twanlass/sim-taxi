@@ -7,7 +7,7 @@ import {
 } from '../city/river.js';
 import { KERB_H, MARK_Y } from '../city/ground.js';
 import { MARKINGS_CLASSIC } from '../city/markings.js';
-import { MAT, fillMat, groundMat } from '../city/procmat.js';
+import { MAT, fillMat, groundMat, stampMat } from '../city/procmat.js';
 
 // A bridge across the river: deck, edge beams, parapets, abutments and the paint down the middle.
 //
@@ -333,11 +333,16 @@ export function bridgeParts(span, rng, range = [0, 1], { capCut = false } = {}) 
     return bend ? bendNormals(baked, length, rise, facing) : baked;
   };
 
+  // The bridge is concrete (city/procmat.js; Tyler, 2026-12-04): the running surface, the soffit,
+  // edge beams, end caps and abutments. Most of the structure is in shade or under the deck at this
+  // camera, so the deck is where it reads. The pattern reads the geometry's own position, so on the
+  // drawbridge's leaf it rides the leaf up rather than sliding.
+  const concrete = (geo) => stampMat(geo, { top: MAT.CONCRETE, side: MAT.CONCRETE, x: span.cx, z: span.z0 });
   // Running surface, and the soffit under the whole deck.
-  parts.push(profiled(loftedStrip(-span.half, span.half, length, rise, 0, from, to), deckCol));
-  parts.push(profiled(
+  parts.push(concrete(profiled(loftedStrip(-span.half, span.half, length, rise, 0, from, to), deckCol)));
+  parts.push(concrete(profiled(
     soffitStrip(-span.outer, span.outer, length, rise, DECK_THICK, from, to), soffitCol, -1,
-  ));
+  )));
 
   for (const sign of [-1, 1]) {
     // **A raised footway, not a shoulder.** The deck carries a pavement across at the same
@@ -354,9 +359,9 @@ export function bridgeParts(span, rng, range = [0, 1], { capCut = false } = {}) 
       flankStrip(sign * span.half, length, rise, KERB_H, 0, -sign, from, to), kerbCol,
     ));
     // The edge beam: one face from the top of the footway all the way down to the soffit.
-    parts.push(bakeColor(
+    parts.push(concrete(bakeColor(
       flankStrip(sign * span.outer, length, rise, KERB_H, DECK_THICK, sign, from, to), trimCol,
-    ));
+    )));
     // ...and the railing standing on the footway, set in by half its own section so the posts sit
     // on the deck rather than overhanging the beam.
     parts.push(...archRailing(
@@ -383,7 +388,7 @@ export function bridgeParts(span, rng, range = [0, 1], { capCut = false } = {}) 
     const cap = (x0, x1, y0, y1, col) => {
       const box = new THREE.BoxGeometry(x1 - x0, y1 - y0, CAP);
       box.translate((x0 + x1) / 2, (y0 + y1) / 2, zc);
-      parts.push(bakeColor(box, col));
+      parts.push(concrete(bakeColor(box, col)));
     };
     if (atBank) {
       cap(-span.half + IN, span.half - IN, -DECK_THICK + IN, -0.03, soffitCol);
@@ -508,7 +513,7 @@ export function abutmentParts(span, rng, end) {
     }
     box.computeVertexNormals();
   }
-  return [bakeColor(box, trimCol)];
+  return [stampMat(bakeColor(box, trimCol), { top: MAT.CONCRETE, side: MAT.CONCRETE, x: span.cx, z: span.z0 })];
 }
 
 // The seam where the road becomes a bridge: a steel expansion joint on the bank line and a concrete

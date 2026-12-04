@@ -204,8 +204,9 @@ sheets with light welded seams and gravel.
 The ground wears it top-only (`groundMat` in city/ground.js and city/centralpark.js): paving slabs
 on every pavement and park walk, mown lawn (stripes, patchiness, clumps; no blades, which are
 sub-pixel) on the parks and medians, with `?matground=classic` turning just that half off. The
-river walks, the fixed bridges' footways and the shore and park walks are paving too; the
-drawbridge's deck moves, and a world-space pattern would slide over it, so it stays plain.
+river walks, every bridge's footways and the shore and park walks are paving too. The bridges'
+decks and structure (soffit, edge beams, end caps, abutments) are board-formed concrete, the drawbridge's leaf
+included: the pattern reads the geometry's own position, so it rides a lifting leaf.
 The road slab (and its fade skirt, so nothing stops on a line at the coast) is asphalt: aggregate
 specks in a darker binder, a Voronoi crack network (F2 − F1 on a noise-wobbled coordinate, ~2.5 px
 wide at play zoom, some edges dropped) over only the old stretches a slow noise picks, and

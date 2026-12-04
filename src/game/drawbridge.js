@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, propMaterial, unlitMaterial } from '../util/geo.js';
+import { fillMat, patchProc } from '../city/procmat.js';
 import { PALETTE, jitterColor } from '../palette.js';
 import { cityNetwork } from '../city/roadnet.js';
 import { bridgeSpan, drawbridgeLine, WATER_Y, RAIL_W } from '../city/river.js';
@@ -220,7 +221,7 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
   for (const [from, to, pivotZ, hingeZ] of halves) {
     // Split, each leaf's tip is a free end and gets a cap like the span's ends (geometry/bridge.js).
     const geo = createBridge(span, rng, { range: [from, to], abutments: false, pivotZ, capCut: split });
-    const leaf = new THREE.Mesh(geo, propMaterial());
+    const leaf = new THREE.Mesh(geo, patchProc(propMaterial()));
     leaf.castShadow = true;
     leaf.receiveShadow = true;
     // Same shell as a fixed span — flat rather than arched, and it self-shadowed just the same, in
@@ -272,7 +273,7 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
     }
   }
 
-  const shell = new THREE.Mesh(mergeGeometries(staticParts, false), propMaterial());
+  const shell = new THREE.Mesh(mergeGeometries(fillMat(staticParts), false), patchProc(propMaterial()));
   staticParts.forEach((p) => p.dispose());
   shell.castShadow = true;
   shell.receiveShadow = true;
