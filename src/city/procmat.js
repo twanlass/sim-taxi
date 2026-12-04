@@ -414,7 +414,7 @@ function lawn(uv, aa, seed) {
 // and rectangular repair patches with a dark seal round each. Cells are found by a 3x3 search
 // written out in JS, so the shader has no loop.
 function asphalt(uv, aa, seed) {
-  const px = max(aa.x, aa.y);
+  const px = max(aa.x, aa.y).toVar();
   // Aggregate: round stones on a jittered 0.3 grid, two in three cells, most lighter than the
   // binder and a few darker. A tone per square cell read as a pixel checkerboard pinched in.
   const sc = floor(uv.div(0.3));
@@ -441,7 +441,7 @@ function asphalt(uv, aa, seed) {
   const d = max(off.sub(f), f.sub(off.add(size)));  // signed distance out of the box, per axis
   const out = max(d.x, d.y);
   const has = step(ph, U.asphalt2.z);
-  const inPatch = float(1).sub(smoothstep(px.negate(), px, out)).mul(has);
+  const inPatch = float(1).sub(smoothstep(px.negate(), px, out)).mul(has).toVar();
   const sealW = float(0.1);
   const seal = float(1).sub(smoothstep(sealW.sub(px), sealW.add(px), abs(out))).mul(has)
     .mul(visible(sealW.mul(2), px));
@@ -449,40 +449,47 @@ function asphalt(uv, aa, seed) {
   const pTone = mix(float(1).sub(U.asphalt2.w).mul(0.6).add(1), U.asphalt2.w, fresh);
 
   // Cracks: distance to the nearest Voronoi edge (F2 - F1), on a wobbled coordinate so the
-  // edges kink like real cracks, kept only where a slow noise says this stretch is old.
-  const cs = U.asphalt.x;
-  const wob = vec2(vnoise(uv.mul(0.7).add(seed)), vnoise(uv.mul(0.7).add(seed.add(7.7)))).sub(0.5).mul(0.9);
-  const q = uv.add(wob).div(cs);
-  const qi = floor(q);
-  const qf = fract(q);
-  let f1 = float(8);
-  let f2 = float(8);
-  let id1 = vec2(0);
-  let id2 = vec2(0);
-  for (let y = -1; y <= 1; y++) {
-    for (let x = -1; x <= 1; x++) {
-      const g = vec2(x, y);
-      const c = qi.add(g);
-      const o = vec2(h21(c.add(seed)), h21(c.add(seed.add(17.3)))).mul(0.8).add(0.1);
-      const r = g.add(o).sub(qf);
-      const dd = dot(r, r);
-      const nearer = step(dd, f1);
-      const second = float(1).sub(nearer).mul(step(dd, f2));
-      f2 = mix(mix(f2, dd, second), f1, nearer);
-      id2 = mix(mix(id2, c, second), id1, nearer);
-      f1 = mix(f1, dd, nearer);
-      id1 = mix(id1, c, nearer);
-    }
-  }
-  // Half the gap between the two nearest distances, in world units: near enough the edge distance.
-  const edge = f2.sqrt().sub(f1.sqrt()).mul(0.5).mul(cs);
-  const half = U.asphalt.y.mul(0.5);
-  const line = float(1).sub(smoothstep(half.sub(px), half.add(px), edge));
-  // A network, not a net: drop some edges outright, and only crack the old stretches.
-  const keep = step(h21(id1.add(id2).add(seed.mul(0.37))), 0.62);
+  // edges kink like real cracks, kept only where a slow noise says this stretch is old. The cell
+  // search is behind a branch on that mask: three quarters of the road skips it, and the mask is
+  // a low-frequency noise, so neighbouring pixels agree and the branch is coherent. (Unbranched
+  // it was ~0.36 ms of a desktop Metal frame against ~0.32 for every other surface together;
+  // branched, 0.20. `tools/gputime.mjs` with and without `matroad=classic`, 2026-12-04.)
   const amt = U.asphalt.w;
-  const old = smoothstep(float(1).sub(amt).sub(0.06), float(1).sub(amt).add(0.06), vnoise(uv.mul(0.07).add(seed.add(3.3))));
-  const crack = line.mul(keep).mul(old).mul(float(1).sub(inPatch)).mul(visible(U.asphalt.y, px));
+  const old = smoothstep(float(1).sub(amt).sub(0.06), float(1).sub(amt).add(0.06), vnoise(uv.mul(0.07).add(seed.add(3.3)))).toVar();
+  const crack = float(0).toVar();
+  If(old.greaterThan(0).and(inPatch.lessThan(1)), () => {
+    const cs = U.asphalt.x;
+    const wob = vec2(vnoise(uv.mul(0.7).add(seed)), vnoise(uv.mul(0.7).add(seed.add(7.7)))).sub(0.5).mul(0.9);
+    const q = uv.add(wob).div(cs);
+    const qi = floor(q);
+    const qf = fract(q);
+    let f1 = float(8);
+    let f2 = float(8);
+    let id1 = vec2(0);
+    let id2 = vec2(0);
+    for (let y = -1; y <= 1; y++) {
+      for (let x = -1; x <= 1; x++) {
+        const g = vec2(x, y);
+        const c = qi.add(g);
+        const o = vec2(h21(c.add(seed)), h21(c.add(seed.add(17.3)))).mul(0.8).add(0.1);
+        const r = g.add(o).sub(qf);
+        const dd = dot(r, r);
+        const nearer = step(dd, f1);
+        const second = float(1).sub(nearer).mul(step(dd, f2));
+        f2 = mix(mix(f2, dd, second), f1, nearer);
+        id2 = mix(mix(id2, c, second), id1, nearer);
+        f1 = mix(f1, dd, nearer);
+        id1 = mix(id1, c, nearer);
+      }
+    }
+    // Half the gap between the two nearest distances, in world units: near enough the edge distance.
+    const edge = f2.sqrt().sub(f1.sqrt()).mul(0.5).mul(cs);
+    const half = U.asphalt.y.mul(0.5);
+    const line = float(1).sub(smoothstep(half.sub(px), half.add(px), edge));
+    // A network, not a net: drop some edges outright.
+    const keep = step(h21(id1.add(id2).add(seed.mul(0.37))), 0.62);
+    crack.assign(line.mul(keep).mul(old).mul(float(1).sub(inPatch)).mul(visible(U.asphalt.y, px)));
+  });
   const cracked = mix(1, U.asphalt.z, crack);
 
   const patched = mix(base.mul(cracked), base.mul(pTone), inPatch);
