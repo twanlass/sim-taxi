@@ -5,7 +5,7 @@ import { BUILDING_COLORS, color, jitterColor } from '../palette.js';
 import { makeRng, valueNoise2D } from '../util/rng.js';
 import { KERB_H } from './ground.js';
 import { SCALE2_CLASSIC } from './grid.js';
-import { plantedCrowns, treeParts, treeShape } from './props.js';
+import { benchParts, plantedCrowns, treeParts, treeShape } from './props.js';
 import { buildBank, bankDomeMesh, chooseBankLot } from './bank.js';
 import { chooseVetSite } from './vetclinic.js';
 import { chooseDonutSite } from './donutshop.js';
@@ -1024,29 +1024,42 @@ function roofFurniture(parts, cx, cz, cw, cd, deck, rng, keep = []) {
   // zoom a water tower is a 5px spike above the roofline, and on every roof that is a texture
   // rather than a landmark. Rare enough to notice one is the whole point of it.
   if (area > 12 && deck < MID_RISE && deck + TOWER_H < SKYLINE_CEILING && rng.chance(0.125)) {
-    const tx = cx + rng.jitter(Math.max(0, cw / 2 - TANK_R - 0.5));
-    const tz = cz + rng.jitter(Math.max(0, cd / 2 - TANK_R - 0.5));
-    footprint(tx, tz, TANK_R * 2, TANK_R * 2);
-    // Flagged on the keep-out itself: a tank is 3.3 tall, so a roof sign (the vet's dog, the donut)
-    // cannot share the deck with one. The dog's head went straight through it (Tyler, 2026-11-27).
-    keep[keep.length - 1].waterTower = true;
+    // Clear of the plant room and the AC drawn above. It used to be dropped wherever its jitter
+    // landed, and a leg standing inside a plant room's wall put the two front faces 0.002 apart —
+    // a z-fight `tools/zfight.mjs` found on city 7 once the courtyard rework reshuffled the
+    // stream. The drawn spot first, then the four corners of the same range; no tank if none fit.
+    const rx = Math.max(0, cw / 2 - TANK_R - 0.5);
+    const rz = Math.max(0, cd / 2 - TANK_R - 0.5);
+    const drawn = [cx + rng.jitter(rx), cz + rng.jitter(rz)];
+    const reach = TANK_R + 0.1;
+    const clear = ([x, z]) => keep.every((k) => x + reach <= k.x0 || x - reach >= k.x1
+      || z + reach <= k.z0 || z - reach >= k.z1);
+    const spot = [drawn, [cx - rx, cz - rz], [cx + rx, cz - rz], [cx - rx, cz + rz], [cx + rx, cz + rz]]
+      .find(clear);
+    if (spot) {
+      const [tx, tz] = spot;
+      footprint(tx, tz, TANK_R * 2, TANK_R * 2);
+      // Flagged on the keep-out itself: a tank is 3.3 tall, so a roof sign (the vet's dog, the donut)
+      // cannot share the deck with one. The dog's head went straight through it (Tyler, 2026-11-27).
+      keep[keep.length - 1].waterTower = true;
 
-    for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      parts.push(box(0.13, LEG_H, 0.13, tx + lx * TANK_R * 0.62, deck, tz + lz * TANK_R * 0.62,
-        color('rooftopIron')));
+      for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        parts.push(box(0.13, LEG_H, 0.13, tx + lx * TANK_R * 0.62, deck, tz + lz * TANK_R * 0.62,
+          color('rooftopIron')));
+      }
+      const tank = new THREE.CylinderGeometry(TANK_R, TANK_R * 0.94, TANK_H, 8);
+      tank.translate(tx, deck + LEG_H + TANK_H / 2, tz);
+      parts.push(bakeColor(tank, jitterColor(color('watertank'), rng, { l: 0.04 })));
+      // The hoop that holds the staves together. Two triangles' worth of ring is what stops the tank
+      // reading as a plain drum.
+      const hoop = new THREE.CylinderGeometry(TANK_R * 1.04, TANK_R * 1.02, 0.14, 8);
+      hoop.translate(tx, deck + LEG_H + TANK_H * 0.32, tz);
+      parts.push(bakeColor(hoop, color('rooftopIron')));
+      const cap = new THREE.ConeGeometry(TANK_R * 1.1, CAP_H, 8);
+      cap.translate(tx, deck + LEG_H + TANK_H + CAP_H / 2, tz);
+      parts.push(bakeColor(cap, color('roof')));
+      return;
     }
-    const tank = new THREE.CylinderGeometry(TANK_R, TANK_R * 0.94, TANK_H, 8);
-    tank.translate(tx, deck + LEG_H + TANK_H / 2, tz);
-    parts.push(bakeColor(tank, jitterColor(color('watertank'), rng, { l: 0.04 })));
-    // The hoop that holds the staves together. Two triangles' worth of ring is what stops the tank
-    // reading as a plain drum.
-    const hoop = new THREE.CylinderGeometry(TANK_R * 1.04, TANK_R * 1.02, 0.14, 8);
-    hoop.translate(tx, deck + LEG_H + TANK_H * 0.32, tz);
-    parts.push(bakeColor(hoop, color('rooftopIron')));
-    const cap = new THREE.ConeGeometry(TANK_R * 1.1, CAP_H, 8);
-    cap.translate(tx, deck + LEG_H + TANK_H + CAP_H / 2, tz);
-    parts.push(bakeColor(cap, color('roof')));
-    return;
   }
 
   // Or a mast, on the tall ones. The old threshold was `height > 22` against a ceiling of 16, so
@@ -1330,7 +1343,7 @@ const TREE_H = SCALE2_CLASSIC ? [4.4, 6] : [5.4, 7];
 // standing in a hole and a shrub sitting on a roof. Held by `tools/probe.mjs`.
 const TREE_TRUNK = SCALE2_CLASSIC ? 0.55 : 0.62;
 
-function buildCourtyard(lot, block, rng, parts) {
+function buildCourtyardClassic(lot, block, rng, parts) {
   const { x0, z0, x1, z1, w, d, cx, cz } = buildableOf(lot);
   const streetSides = streetSidesOf(lot, block.lotBounds ?? block.bounds);
 
@@ -1465,6 +1478,291 @@ function buildCourtyard(lot, block, rng, parts) {
   // the wing in front of it is the whole reason the numbers above are the numbers they are, and
   // `tools/probe.mjs` holds it across seeds. See "the yard shows its trunks" there.
   return { yard, wing: t, front, trees: planted, crowns };
+}
+
+// --- The open courtyard (default) ---------------------------------------------
+//
+// The same block with its two camera-facing wings taken away (Tyler, 2026-12-04: "remove the camera
+// facing buildings and just expose the courtyard ... make the back facing buildings a touch
+// thicker"). Everything above about the 1.54h of occlusion a front wing throws is why: the low
+// front pair were the only thing between the player and the yard, and even stepped down to one
+// storey they hid the lawn and most of every trunk — the yard read as a hole with a shrub in it.
+//
+// What is left is an L of the two back wings (-X and -Z), the pair that never occluded anything,
+// and the open sides are closed with a **railing on a low plinth** with brick piers and a gate, so
+// the open side reads as a garden someone built rather than a building with two walls missing.
+// Inside, a paved walk round a raised lawn bed, the trees in the bed, and a bench or two on the
+// walk looking out toward the gate — toward the camera, the one direction anybody sees from.
+//
+// `?courtyard=classic` keeps the four-wing ring (`buildCourtyardClassic`).
+const COURTYARD_PARAM = typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('courtyard')
+  : globalThis.process?.env?.COURTYARD;
+export const COURTYARD_CLASSIC = COURTYARD_PARAM === 'classic';
+
+// "A touch thicker": the ring's wings were thin only to buy the yard width between two pairs. With
+// one wing per axis the yard is never under 8.2 − 2.9 = 5.3 across, wider than the ring's yard ever
+// got, so the back pair can be a believable building depth again.
+const OPEN_WING = [2.3, 2.9];
+// The railing. Its top rail clears 1.2 on purpose: that is `FREE_SOLID_H` in main.js, the height a
+// free-driving taxi treats as a wall, so Joystick mode stops at the fence rather than hopping into
+// the flower bed. The piers stand above the rail so the run reads as built, not strung.
+const FENCE_PLINTH_H = 0.45;
+const FENCE_PLINTH_T = 0.3;
+const FENCE_RAIL_Y = FENCE_PLINTH_H + 0.78;   // top of the bars, under the 0.06 rail
+const FENCE_PIER = 0.44;
+const FENCE_PIER_H = 1.4;
+const FENCE_PIER_PITCH = 2.8;                 // at most this far between piers
+const FENCE_BAR_PITCH = 0.34;
+const GATE_W = 1.5;
+// Levels inside the yard, named off each other rather than nudged: the paving clears the block's
+// pavement (`KERB_H + 0.01`), the bed's stone edge stands on the paving, the lawn on the edge.
+const YARD_PAVE_Y = KERB_H + 0.06;
+const BED_EDGE_H = 0.14;
+const BED_LAWN_H = 0.04;
+const OPEN_TRUNK = 0.48;
+
+/**
+ * One straight run of railing from `a` to `b` along one axis, on a line `at` across it. Piers at
+ * both ends and at most `FENCE_PIER_PITCH` apart; a gate (no plinth, taller piers) at `gate` along
+ * the run if given. Everything is laid out in run coordinates and mapped once at the end.
+ */
+function fenceRun(parts, axis, at, a, b, gate, plinthCol, pierCol, ironCol) {
+  const put = (along, across, w, h, l, base, col) => {
+    parts.push(axis === 'x'
+      ? box(l, h, w, along, base, across, col)
+      : box(w, h, l, across, base, along, col));
+  };
+  // Pier centres: the two ends, the gate's two posts, and evenly between.
+  const stops = [a + FENCE_PIER / 2, b - FENCE_PIER / 2];
+  const gateLo = gate != null ? gate - GATE_W / 2 - FENCE_PIER / 2 : null;
+  const gateHi = gate != null ? gate + GATE_W / 2 + FENCE_PIER / 2 : null;
+  const spans = gate != null ? [[stops[0], gateLo], [gateHi, stops[1]]] : [[stops[0], stops[1]]];
+  const piers = [];
+  for (const [lo, hi] of spans) {
+    const n = Math.max(1, Math.ceil((hi - lo) / FENCE_PIER_PITCH));
+    for (let i = 0; i <= n; i++) piers.push(lo + ((hi - lo) * i) / n);
+  }
+  for (const p of piers) {
+    const isGate = gate != null && (Math.abs(p - gateLo) < 1e-6 || Math.abs(p - gateHi) < 1e-6);
+    const h = isGate ? FENCE_PIER_H + 0.25 : FENCE_PIER_H;
+    put(p, at, FENCE_PIER, h, FENCE_PIER, KERB_H, pierCol);
+    // A stone cap, oversailing the pier, so it reads as a pier and not a post.
+    put(p, at, FENCE_PIER + 0.1, 0.08, FENCE_PIER + 0.1, KERB_H + h, plinthCol);
+  }
+  piers.sort((m, n) => m - n);
+  for (let i = 0; i + 1 < piers.length; i++) {
+    const lo = piers[i] + FENCE_PIER / 2;
+    const hi = piers[i + 1] - FENCE_PIER / 2;
+    const len = hi - lo;
+    if (len < 0.1) continue;
+    const mid = (lo + hi) / 2;
+    const isGate = gate != null && mid > gateLo && mid < gateHi;
+    // The gate stands on the paving with no plinth under it and its own frame; the fence on a plinth.
+    const base = isGate ? YARD_PAVE_Y : KERB_H + FENCE_PLINTH_H;
+    if (!isGate) put(mid, at, FENCE_PLINTH_T, FENCE_PLINTH_H, len, KERB_H, plinthCol);
+    const top = KERB_H + FENCE_RAIL_Y;
+    put(mid, at, 0.07, 0.06, len, top, ironCol);
+    put(mid, at, 0.06, 0.05, len, base + 0.12, ironCol);
+    const bars = Math.max(1, Math.round(len / FENCE_BAR_PITCH));
+    for (let k = 0; k < bars; k++) {
+      const u = lo + ((k + 0.5) * len) / bars;
+      put(u, at, 0.045, top - base, 0.045, base, ironCol);
+    }
+  }
+}
+
+function buildCourtyard(lot, block, rng, parts) {
+  if (COURTYARD_CLASSIC) return buildCourtyardClassic(lot, block, rng, parts);
+  const { x0, z0, x1, z1, w, d, cx, cz } = buildableOf(lot);
+  const streetSides = streetSidesOf(lot, block.lotBounds ?? block.bounds);
+
+  const family = rng.pick(BUILDING_COLORS);
+  const style = CURTAIN_WALL.has(family) ? 'curtain' : 'punched';
+  const body = jitterColor(color(family), rng, { l: 0.05 });
+  const windowColor = color('window');
+  const peak = streakPeak(cx, cz);
+
+  const t = rng.range(OPEN_WING[0], OPEN_WING[1]);
+  // The two wings are never one height: drawn independently they often came out within a few
+  // tenths, and two cornices at nearly the same level read as one roof with a seam down it
+  // (Tyler, 2026-12-04: "making it a little bit taller would help"). One is drawn, the other
+  // stands a clear step above it, and which one is a coin.
+  const hLow = rng.range(5.2, 5.2 + block.centrality * 5);
+  const hHigh = hLow + rng.range(1.4, 2.2);
+  const westHigh = rng.chance(0.5);
+  const hW = westHigh ? hHigh : hLow;   // the -X wing
+  const hN = westHigh ? hLow : hHigh;   // the -Z wing
+
+  // The open ground: everything in front of the L, out to the buildable line on the two open sides.
+  const open = { x0: x0 + t, z0: z0 + t, x1, z1 };
+  parts.push(box(open.x1 - open.x0, YARD_PAVE_Y - KERB_H, open.z1 - open.z0,
+    (open.x0 + open.x1) / 2, KERB_H, (open.z0 + open.z1) / 2,
+    jitterColor(color('courtPaving'), rng, { l: 0.03 })));
+
+  // The L. The taller wing runs the full length and takes the corner; the shorter one butts into
+  // it. Two boxes rather than three (a separate corner) because a corner at the taller wing's exact
+  // height would put two cornices on one plane, overlapping by their oversail.
+  //
+  // `faces` is glazable length per side (+X, +Z, -X, -Z). The taller wing's inner face is only
+  // exposed past the shorter one, so it is glazed through a second, virtual box over that stretch
+  // — `punchedWindows` centres its bays on the face it is given.
+  const westFull = hW >= hN;
+  const wings = westFull ? [
+    { x0, x1: x0 + t, z0, z1, h: hW, faces: [0, t, d, t], inner: { x0, x1: x0 + t, z0: z0 + t, z1, side: 0 } },
+    { x0: x0 + t, x1, z0, z1: z0 + t, h: hN, faces: [t, w - t, 0, w - t], innerSide: 1 },
+  ] : [
+    { x0, x1: x0 + t, z0: z0 + t, z1, h: hW, faces: [d - t, t, d - t, 0], innerSide: 0 },
+    { x0, x1, z0, z1: z0 + t, h: hN, faces: [t, 0, t, w], inner: { x0: x0 + t, x1, z0, z1: z0 + t, side: 1 } },
+  ];
+  const firstFloorH = GROUND_H;
+  const glaze = (bx0, bx1, bz0, bz1, h, faces) => {
+    const ww = bx1 - bx0;
+    const wd = bz1 - bz0;
+    const wx = (bx0 + bx1) / 2;
+    const wz = (bz0 + bz1) / 2;
+    if (style === 'punched') {
+      punchedWindows(parts, wx, KERB_H, wz, ww, wd, h, firstFloorH, windowColor, peak, body, faces);
+    } else {
+      ribbonWindows(parts, wx, KERB_H, wz, ww, wd, h, firstFloorH, windowColor, peak, body, faces);
+    }
+  };
+  for (const wing of wings) {
+    const ww = wing.x1 - wing.x0;
+    const wd = wing.z1 - wing.z0;
+    const wx = (wing.x0 + wing.x1) / 2;
+    const wz = (wing.z0 + wing.z1) / 2;
+    parts.push(box(ww, wing.h, wd, wx, KERB_H, wz, jitterColor(body, rng, { l: 0.03 })));
+    glaze(wing.x0, wing.x1, wing.z0, wing.z1, wing.h, wing.faces);
+    // The inner face is the building's front now — the one the camera looks straight at — so it
+    // gets a ground storey of its own: shopfronts and a door onto the yard.
+    const inner = wing.inner ?? { ...wing, side: wing.innerSide };
+    if (wing.inner) {
+      const f = [0, 0, 0, 0];
+      f[inner.side] = inner.side === 0 ? inner.z1 - inner.z0 : inner.x1 - inner.x0;
+      glaze(inner.x0, inner.x1, inner.z0, inner.z1, wing.h, f);
+    }
+    groundFloor(parts, (inner.x0 + inner.x1) / 2, (inner.z0 + inner.z1) / 2,
+      inner.x1 - inner.x0, inner.z1 - inner.z0, [inner.side], rng);
+    wing.deck = lippedCap(parts, ww + 0.3, 0.26, wd + 0.3, wx, KERB_H + wing.h, wz, shade(body), roofDeck(body));
+  }
+  // Street-level glazing on the two outer faces, which are full length whichever wing took the
+  // corner. The open sides have no wall to put a shopfront on.
+  const backStreets = streetSides.filter((s) => s === 2 || s === 3);
+  if (backStreets.length) groundFloor(parts, cx, cz, w, d, backStreets, rng);
+
+  // The railing round the two open sides, stood a hair inside the buildable line so its piers are
+  // not coplanar with the wings' end faces they line up with. The gate goes on the longer side.
+  const inset = 0.05;
+  const fx = x1 - inset - FENCE_PIER / 2;     // the +X run's centre line
+  const fz = z1 - inset - FENCE_PIER / 2;     // the +Z run's
+  const plinthCol = shade(body, 0.86);
+  const pierCol = jitterColor(body, rng, { l: 0.03 });
+  const ironCol = color('pole');
+  const runX = (z1 - inset) - (z0 + t);        // the +X side, running along Z
+  const runZ = (x1 - inset - FENCE_PIER) - (x0 + t);
+  const gateOnX = runX >= runZ;
+  const gateAt = (lo, hi) => (lo + hi) / 2 + rng.range(-0.15, 0.15) * (hi - lo);
+  // The +X run takes the corner pier; the +Z run stops short of it.
+  const xGate = gateOnX && runX > GATE_W + 3 * FENCE_PIER + 1 ? gateAt(z0 + t, z1 - inset) : null;
+  const zGate = !gateOnX && runZ > GATE_W + 3 * FENCE_PIER + 1 ? gateAt(x0 + t, x1 - inset - FENCE_PIER) : null;
+  fenceRun(parts, 'z', fx, z0 + t, z1 - inset, xGate, plinthCol, pierCol, ironCol);
+  fenceRun(parts, 'x', fz, x0 + t, x1 - inset - FENCE_PIER, zGate, plinthCol, pierCol, ironCol);
+
+  // The yard proper: inside the railing, in front of the L.
+  const yard = { x0: x0 + t, z0: z0 + t, x1: x1 - inset - FENCE_PIER, z1: z1 - inset - FENCE_PIER };
+  const yw = yard.x1 - yard.x0;
+  const yd = yard.z1 - yard.z0;
+
+  // A raised lawn bed with a stone edge, a walk all round it — wider at the front, where the
+  // benches and the gate are, than against the wings.
+  const BACK_WALK = 0.6;
+  const FRONT_WALK = 1.15;
+  const bed = { x0: yard.x0 + BACK_WALK, z0: yard.z0 + BACK_WALK, x1: yard.x1 - FRONT_WALK, z1: yard.z1 - FRONT_WALK };
+  const bw = bed.x1 - bed.x0;
+  const bd = bed.z1 - bed.z0;
+  parts.push(box(bw, BED_EDGE_H, bd, (bed.x0 + bed.x1) / 2, YARD_PAVE_Y, (bed.z0 + bed.z1) / 2,
+    jitterColor(color('statuePlinth'), rng, { l: 0.03 })));
+  parts.push(box(bw - 0.24, BED_LAWN_H, bd - 0.24, (bed.x0 + bed.x1) / 2, YARD_PAVE_Y + BED_EDGE_H,
+    (bed.z0 + bed.z1) / 2, jitterColor(color('park'), rng, { l: 0.03 })));
+  const lawnY = YARD_PAVE_Y + BED_EDGE_H + BED_LAWN_H;
+
+  // The planting, on the ring's terms: a band each down the bed's long axis, the trunk off the
+  // yard's edge by its own crown's reach so no canopy is ever in a wing, and inside the bed. With
+  // nothing in front of them the trees no longer have a wing to clear, so the height range is the
+  // ring's as it was — but carried at an ordinary trunk height. The ring's 0.62 was there to lift the
+  // crowns over a front wing; with that gone the whole trunk shows, and at 0.62 the first build was
+  // a row of poles with lollipops on. Fewer trees, too: five crowns in a 5-unit bed read as one.
+  const trees = THREE.MathUtils.clamp(Math.round((bw * bd) / 9), 2, 4);
+  const reachPerHeight = treeShape(1, OPEN_TRUNK).crownReach;
+  const room = Math.min(yw, yd) / 2 - 0.4;
+  const planted = [];
+  const crowns = [];
+  const alongX = bw > bd;
+  for (let n = 0; n < trees; n++) {
+    const height = Math.min(rng.range(TREE_H[0], TREE_H[1]), room / reachPerHeight);
+    const shape = treeShape(height, OPEN_TRUNK);
+    const r = shape.crownReach;
+    // Trunk bounds: inside the bed by a margin, and far enough off the yard's edges for the crown.
+    const lim = {
+      x0: Math.max(bed.x0 + 0.35, yard.x0 + r), x1: Math.min(bed.x1 - 0.35, yard.x1 - r),
+      z0: Math.max(bed.z0 + 0.35, yard.z0 + r), z1: Math.min(bed.z1 - 0.35, yard.z1 - r),
+    };
+    if (lim.x1 < lim.x0) lim.x0 = lim.x1 = (lim.x0 + lim.x1) / 2;
+    if (lim.z1 < lim.z0) lim.z0 = lim.z1 = (lim.z0 + lim.z1) / 2;
+    const [loA, hiA] = alongX ? [lim.x0, lim.x1] : [lim.z0, lim.z1];
+    const [loB, hiB] = alongX ? [lim.z0, lim.z1] : [lim.x0, lim.x1];
+    const band = (hiA - loA) / trees;
+    const along = rng.range(loA + band * n, loA + band * (n + 1));
+    const across = rng.range(loB, hiB);
+    const tx = alongX ? along : across;
+    const tz = alongX ? across : along;
+    planted.push({ x: tx, z: tz, ...shape, base: lawnY });
+    // Planted at the lawn's height, not the block's: the bed is raised.
+    // The lobes are the same objects `plantedCrowns()` holds, so lifting them here lifts the leaf
+    // cards with the geometry.
+    const before = crowns.length;
+    const tree = treeParts(tx, tz, rng, { height, trunk: OPEN_TRUNK, crowns });
+    for (const g of tree) g.translate(0, lawnY - KERB_H, 0);
+    for (let k = before; k < crowns.length; k++) crowns[k].y += lawnY - KERB_H;
+    parts.push(...tree);
+  }
+
+  // A bench on the front walk of each open side, its back to the railing, looking in at the trees
+  // (Tyler, 2026-12-04: facing the railing was wrong). Clear of the gate's opening along that run.
+  const benchY = YARD_PAVE_Y;
+  const benchAt = (lo, hi, gate) => {
+    const span = hi - lo;
+    if (span < 3) return null;
+    const cands = [lo + span * 0.28, lo + span * 0.72];
+    const ok = cands.filter((u) => gate == null || Math.abs(u - gate) > GATE_W / 2 + 1.2);
+    return ok.length ? rng.pick(ok) : null;
+  };
+  const bx = benchAt(bed.z0, bed.z1, xGate);
+  if (bx != null) parts.push(...benchParts(bed.x1 + 0.55, bx, benchY, -Math.PI / 2, rng));
+  const bz = benchAt(bed.x0, bed.x1, zGate);
+  if (bz != null) parts.push(...benchParts(bz, bed.z1 + 0.55, benchY, Math.PI, rng));
+
+  // Roof furniture on every one (Tyler, 2026-12-04: "add some more visual"): an AC unit on each
+  // wing's own deck, and a plant-room box on the lower one, set back from its open end so it reads
+  // over the cornice rather than standing on the edge of it.
+  for (const wing of wings) {
+    if (wing.deck == null) continue;
+    parts.push(box(rng.range(0.55, 0.85), 0.42, rng.range(0.5, 0.75),
+      rng.range(wing.x0 + 0.7, wing.x1 - 0.7), wing.deck,
+      rng.range(wing.z0 + 0.7, wing.z1 - 0.7), color('rooftop')));
+  }
+  const low = wings.reduce((a, b) => (b.h < a.h ? b : a));
+  if (low.deck != null) {
+    const along = low.x1 - low.x0 > low.z1 - low.z0;
+    const bw = along ? rng.range(1.3, 1.8) : rng.range(0.9, 1.2);
+    const bd = along ? rng.range(0.9, 1.2) : rng.range(1.3, 1.8);
+    const bxc = along ? low.x0 + (low.x1 - low.x0) * 0.35 : (low.x0 + low.x1) / 2;
+    const bzc = along ? (low.z0 + low.z1) / 2 : low.z0 + (low.z1 - low.z0) * 0.35;
+    parts.push(box(bw, 0.8, bd, bxc, low.deck, bzc, jitterColor(color('rooftop'), rng, { l: 0.04 })));
+  }
+
+  return { yard, wing: t, front: [0, 0], trees: planted, crowns, open: true };
 }
 
 /**

@@ -947,7 +947,8 @@ linear comparison sampler, so each tap is a hardware 2×2 bilinear compare, and 
 rotated grid make a smooth edge (`tapFilter`). The receivers do 8 compares a pixel across both maps,
 where they did 16 on one. A hard edge would normally shimmer; these cannot, because neither map
 moves with the camera. How soft the edge is is a look decision: ⚙️ `Shadow softness`, in world
-units so both maps match (default 0.066, one static texel; the old PCFSoft edge was about 0.4).
+units so both maps match. The default is 0, a single bilinear tap and a one-texel edge, the crispest
+the maps can draw (Tyler, 2026-12-04; it was 0.066, one static texel; the old PCFSoft edge was about 0.4).
 
 **Not fitted to the camera**, which was the obvious next step for the per-frame map: a portrait
 phone at play zoom sees about 190 units of ground down the view, most of the island, so a fitted
