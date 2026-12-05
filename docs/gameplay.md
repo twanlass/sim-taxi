@@ -2743,7 +2743,9 @@ Arcade loop was going stale with speed as its only challenge, and robo-taxis alr
 "it's not obvious though which riders they are targeting"). Kept deliberately simple — "start
 simple": nothing about prices or fare types changes, because the pick is made in a split second and
 what decides it is how long each rider will wait and which ones a robot is already after. Arcade
-only, and all of it off under `?riders=classic`:
+only, and all of it off under `?riders=classic`. The robo-taxi parts below (lock-ons, the camera
+tour, Snatched!, the hidden ride share) sleep while Arcade has no robo-taxis, which is the default
+since 2026-12-05 ([robo-taxis](#robo-taxis), `?arcaderobos=classic`):
 
 - **Three riders wait at once.** After the tutorial fare the board tops the kerb back up to three
   (`RACE_WAITING`), one every `RACE_GAP` (4 s), instead of rationing riders on the pressure curve.
@@ -2912,8 +2914,11 @@ value.
 The city council's driverless cabs (game/robotaxi.js, body in geometry/robotaxi.js): two of them,
 on the map from the first drop-off, and they **take your riders**. `?robotaxi=classic` turns them
 off; `?robotaxi=soon` brings them on from the start. In Story they stay off the road on every day of the week, because they
-roll out at Monday's buzzer ([the week](#the-week), days.js `robo`); Arcade has them, and `soon` overrides
-the day.
+roll out at Monday's buzzer ([the week](#the-week), days.js `robo`). **Arcade has none for now**
+(Tyler, 2026-12-05: "hide robos for now, keep em for story mode"), so its [rider race](#the-rider-race)
+is the kerb of three, their patience and the walk-offs, with no lock-ons, no first-lock camera tour
+and no Snatched!; `?arcaderobos=classic` puts them back as the race had them. `soon` overrides both
+the day and the mode.
 
 **What one is.** A guest car in traffic wearing a pod with no front or back, drawn at the taxi's
 size (`ROBO_SCALE`, the taxi's 1.18) so it reads as a little minivan rather than a small car: an elongated box with
