@@ -16,6 +16,7 @@ import { popEnvelope, popHighlight, POP_TIME, POP_SCALE_RIDER } from './selectpo
 import { chainSeconds, planOrigin } from './route.js';
 import * as difficulty from './difficulty.js';
 import { makeRng } from '../util/rng.js';
+import { LUGGAGE_ODDS, LUGGAGE_COLORS } from '../geometry/luggage.js';
 
 // The fare loop: a passenger waits at an intersection under a diamond coloured by how long they'll
 // keep waiting, the taxi collects them, a drop-off ring appears in that same colour, the taxi
@@ -232,6 +233,19 @@ const SANTA_PAYOUT = 3;
 const VIP_SPAWNS = typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('vip') === 'classic'
   : globalThis.process?.env?.VIP === 'classic';
+
+// --- Luggage ---------------------------------------------------------------------
+//
+// Some riders are going somewhere: a suitcase on the kerb beside them or a duffel in the hand
+// (geometry/luggage.js; Tyler, 2026-12-05). Pure scenery — the bag changes
+// neither the clock nor the pay, and goes in and comes out of the taxi with its owner. Never on the
+// bank rider, a robber or Santa, who each carry their own story already. Drawn from its own stream
+// (`luggageRng`) so handing out bags does not reshuffle where riders spawn. `?luggage=classic`
+// (`LUGGAGE=classic` headless) leaves every rider empty-handed.
+const LUGGAGE_SHARE = 0.4;
+const LUGGAGE_ON = typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('luggage') !== 'classic'
+  : globalThis.process?.env?.LUGGAGE !== 'classic';
 
 // --- The bank rider ---------------------------------------------------------------
 //
@@ -989,6 +1003,8 @@ export function createFareSystem(rng, scene, {
   clockHeld = () => false,
   // The hand-off beat's own stream — see BEAT_WEIGHTS. main.js hands in one off the run seed.
   beatRng = makeRng(57),
+  // Who carries a bag, and which — see LUGGAGE_SHARE. main.js hands in one off the run seed.
+  luggageRng = makeRng(58),
 } = {}) {
   const state = {
     // Active fares, newest last. At most MAX_FARES, and up to MAX_FARES - 1 of them can be
@@ -1664,6 +1680,13 @@ export function createFareSystem(rng, scene, {
     slot.passenger.standing?.setRobber?.(false);
     slot.passenger.standing?.setSanta?.(santa);
     if (santa) santaSeen = true;
+    // Rolled for every rider so the stream advances the same however the special cases fall.
+    const bagRoll = luggageRng.next();
+    const bagKind = luggageRng.pick(LUGGAGE_ODDS);
+    const bagColor = luggageRng.pick(LUGGAGE_COLORS);
+    const bagged = LUGGAGE_ON && !santa && !bank && !vip && bagRoll < LUGGAGE_SHARE;
+    slot.passenger.standing?.setLuggage?.(bagged ? bagKind : null, bagColor);
+    fare.luggage = bagged ? bagKind : null;
 
     // Where they're going stays theirs until they're in the car — a pin on the far kerb as well
     // turned the board into three riders and three destinations to read at once.
@@ -1791,6 +1814,7 @@ export function createFareSystem(rng, scene, {
     // the clock is what the event is about — so it goes on *after* `rest()`, which is the call
     // that would otherwise have put the last rider's pose back and this one's kit with it.
     passenger.standing?.setSanta?.(false);
+    passenger.standing?.setLuggage?.(null);
     passenger.standing?.setRobber?.(true);
 
     // ...and from here it is `beginRide`, beat for beat: the ring at the far end grows out of its
@@ -2876,6 +2900,7 @@ export function createFareSystem(rng, scene, {
       place(slot.passenger, spot.i, spot.j);
       slot.passenger.standing?.rest?.();
       slot.passenger.standing?.setRobber?.(false);
+      slot.passenger.standing?.setLuggage?.(null);
       slot.destination.group.visible = false;
       beginBail({ slot, stage: 'waiting', pickup: spot, stand: null }, null);
       return kerbFor({ stand: null, target: spot });

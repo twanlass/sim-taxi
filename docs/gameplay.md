@@ -843,6 +843,25 @@ and because the taxi has one seat, all but one of those are riders waiting on th
    they get out and storm off, the taxi is freed, and the third strike ends the run.
 6. The run itself is a [shift](#the-shift): five minutes, and the score is what the taxi earns in it.
 
+### Luggage
+
+About two in five ordinary riders are going somewhere: a wheeled suitcase standing on the kerb with
+its handle in their hand (two times in three) or a duffel hanging from it
+(`geometry/luggage.js`, `LUGGAGE_SHARE` in `game/fares.js`; Tyler, 2026-12-05). It is scenery and
+nothing else — it changes neither the clock nor the pay — and the bag goes into the taxi with its
+owner and comes out of it at the drop-off. Never on the bank rider, a robber or Santa, whose own
+kits already say what they are for.
+
+Each bag is one merged, rounded mesh per figure, hidden on everyone without one, so a rider with
+luggage costs one draw call and the rest cost nothing; its colour is the material's, picked per
+rider. Both are oversized, as the figure is, and both hang off a pivot at the left hand that `hang()` keeps plumb: rigid on the
+forearm, the run cycle's bent elbow held a suitcase out level like a tray. The choice comes from its
+own stream (`luggageRng`, run seed + 58) so it does not move where riders spawn. `?luggage=classic`
+leaves every rider empty-handed.
+
+A rucksack was the third bag and was dropped: the camera sees a waiting rider's front, and even
+grown past the shoulders with a bedroll wider than the head it was invisible at play zoom.
+
 ## The week
 
 **The title has two ways in** (Tyler, 2026-11-04): **Story** plays the week below, and **Arcade** is

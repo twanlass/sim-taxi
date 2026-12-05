@@ -5,6 +5,7 @@ import { PALETTE } from '../palette.js';
 import { stampGhostMask } from './ghostoutline.js';
 import { alsoWarmAs } from '../util/warmvariants.js';
 import { SCALE2_CLASSIC } from '../city/grid.js';
+import { LUGGAGE_KINDS, HAND_HELD, luggageGeometry } from './luggage.js';
 
 let warmedFade = false;
 
@@ -383,6 +384,47 @@ export function createPerson({
   const trouserRed = tintTo(legs, PALETTE.santaRed);
   const bootBlack = tintTo(legs, PALETTE.santaBelt);
 
+  // --- Luggage, built hidden the same way ------------------------------------
+  //
+  // A share of riders carry a bag (geometry/luggage.js, picked in game/fares.js). One merged mesh
+  // per kind, so a rider with a bag is one extra draw call. The bags hang off a `bagPivot`
+  // at the left hand rather than off the forearm itself, and `hang()` keeps that pivot plumb: the
+  // run cycle carries the elbow at −0.9 and swings the arm ±0.7, and a suitcase rigid on the
+  // forearm stood out level in front of the runner like a tray. Hung, it swings under the fist.
+  const bagPivot = new THREE.Group();
+  bagPivot.position.y = -FOREARM_LEN;
+  foreL.add(bagPivot);
+  const luggage = {};
+  for (const kind of LUGGAGE_KINDS) {
+    const mesh = new THREE.Mesh(luggageGeometry(kind), propMaterial({ smooth: true }));
+    mesh.castShadow = true;
+    mesh.visible = false;
+    mesh.userData.kit = 'luggage';
+    (HAND_HELD.has(kind) ? bagPivot : chest).add(mesh);   // every kind today is hand-held
+    luggage[kind] = mesh;
+  }
+  const luggageKit = Object.values(luggage);
+  let carrying = null;
+
+  /** Cancel the arm's swing (and most of the body's lean) on the bag, so it hangs straight down. */
+  function hang() {
+    if (!carrying || !HAND_HELD.has(carrying)) return;
+    bagPivot.rotation.x = -(group.rotation.x + chest.rotation.x + armL.rotation.x + foreL.rotation.x);
+  }
+
+  /**
+   * A bag in the rider's left hand (`'suitcase'`, `'duffel'`) in `color`, or none (`null`). Owned
+   * like the robber's and Santa's kits: set at spawn in game/fares.js, never cleared by `rest()`,
+   * so the bag that went into the taxi comes out of it again at the drop-off.
+   */
+  function setLuggage(kind = null, color = '#FFFFFF') {
+    carrying = kind && luggage[kind] ? kind : null;
+    for (const k of LUGGAGE_KINDS) luggage[k].visible = k === carrying;
+    if (carrying) luggage[carrying].material.color.set(color);
+    bagPivot.rotation.set(0, 0, 0);
+    hang();
+  }
+
   /**
    * One frame of the run cycle, returning the body bob that goes with it.
    *
@@ -417,7 +459,7 @@ export function createPerson({
   // Every mesh on the figure carries its own material (torso + four limbs), so the exit fade can
   // dim all of them together. Collected up front rather than walked from `group.children` on every
   // frame — the set is fixed for the lifetime of the person.
-  const meshes = [torso, legL, legR, armL, armR, shinL, shinR, foreL, foreR, ...robberKit, ...santaKit];
+  const meshes = [torso, legL, legR, armL, armR, shinL, shinR, foreL, foreR, ...robberKit, ...santaKit, ...luggageKit];
   // Every figure stamps the ghost mask where it draws (see stampGhostMask), so the taxi's yellow rim
   // never traces a person. A rim draws wherever something in the depth buffer sits in front of the
   // taxi, and a rider stepping up to the door, climbing out at the kerb or standing between the
@@ -1112,11 +1154,16 @@ export function createPerson({
 
   rest();
   wave(0);
+  // Every pose a rider can strike with a bag in hand re-plumbs it afterwards (see `hang`). Wrapped
+  // here rather than written into each pose, so a new pose cannot forget to.
+  const hung = (fn) => (...args) => { const r = fn(...args); hang(); return r; };
   // `meshes` is exported for anything that has to reach every material on the figure — the road
   // crew's fade does. `group.children` is not that list any more: the shins and forearms hang off
   // the limb above them.
   return {
-    group, meshes, wave, board, run, hopIn, exit, bail, rest, idle, flee, surrender, highlight, setRobber, setSanta,
+    group, meshes, highlight, setRobber, setSanta, setLuggage,
+    wave: hung(wave), board: hung(board), run: hung(run), hopIn: hung(hopIn), exit: hung(exit),
+    bail: hung(bail), rest: hung(rest), idle: hung(idle), flee: hung(flee), surrender: hung(surrender),
     setOpacity, dribble, shoot, chase, watch, tumble, skate, ride, iceSkate, footAt, plantFoot, walk, stand,
   };
 }
