@@ -142,7 +142,9 @@ const LEAN_MIN = 0.3;
 // on it a fresh charge every REHIT for as long as the thumb stayed down. So a hit the *taxi*
 // delivers stops it where it is — the recoil still bounces it back off the car, which is what
 // keeps it from sitting nose-to-door — and drops the pill, and it stays stalled (`taxi.stalled`,
-// which sim/traffic.js holds on the brake) until the player presses Loco again. A hit the taxi
+// which sim/traffic.js holds on the brake) until the player presses Loco again — or, since
+// 2026-12-05, until half a second has passed with the pedal still down (`resumeAfterBump` in
+// main.js). A hit the taxi
 // *takes* (a truck running into its flank) still leaves it driving, and so does ramming a cop: the
 // robbery's roadblocks are there to be smashed through, and a taxi stalled against a chasing cop
 // is "Busted!" under the capture model the frame its boost tail would have run out.

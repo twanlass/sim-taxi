@@ -1794,7 +1794,7 @@ the same as a head-on, and used to cost the same 49; it is now 19 for a mirror c
 car of overlap. A clip while overtaking is 7 rather than 24, and a 2 u/s nudge is 6 rather than 12 —
 the old flat floor was felt only in Joystick mode, where the gas pill is Loco and every nudge on the
 gas is charged. A glance (impact under `GLANCE_STALL`, 8) does not stop the taxi either; it keeps
-`BUMP_KEEP` of its speed and drives on, where a square hit still stalls it until the next Loco press.
+`BUMP_KEEP` of its speed and drives on, where a square hit still stalls it (below).
 `?hits=classic` prices off closing speed alone, `10 + 1.3 × closing` clamped 12–60, and stalls on
 every hit.
 
@@ -1872,8 +1872,12 @@ ram is left for a junction ahead with no straight through it, and one-way roads.
   inside a junction box holds cross traffic exactly as the brake pedal does).
 - **The taxi stops where it is** when it did the hitting, recoils a little the other way, and the
   pill drops with no momentum tail (`boost.cut`). It stays stalled (`taxi.stalled`, held on the
-  brake in `sim/traffic.js`) until the player presses Loco again; a tank that runs dry clears it
-  instead, since a dead pill cannot be pressed. The press that drives on is not charged against
+  brake in `sim/traffic.js`) for `BUMP_RESUME_PAUSE` (0.5s, `main.js`), and then drives on by
+  itself if the thumb, Space, F or the pad trigger is still down — the same hold a fresh press
+  goes through, so the pill comes back up with its wheelie. Nothing down, it waits for the next
+  press; a thumb on the brake counts as nothing down. A tank that runs dry clears it
+  instead, since a dead pill cannot be pressed. `?bumpresume=classic` is the wait for a fresh
+  press with no auto-resume. The press that drives on is not charged against
   the car the taxi stalled on until the two have come apart: `BOOST_KICK` puts ~10 u/s into a nose
   that is still touching it, which was a second full hit and, on a taxi the first had left low, the
   wreck. Before this (`?bumpstop=classic`) the taxi kept 45%

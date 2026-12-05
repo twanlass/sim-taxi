@@ -6539,6 +6539,34 @@ function holdLocoMode() {
   return true;
 }
 
+// The resume after a bump (Tyler, 2026-12-05: "give it a slight pause then resume if the gas is
+// still held"). A stall used to wait on a *fresh* press, so a thumb that never left the pill sat
+// against the car it hit until it lifted and pressed again — which reads as the controls going
+// dead. Now the thumb, key or pad trigger still down when BUMP_RESUME_PAUSE is up presses again
+// for the player, through the same hold a new press goes through. The pause is what the stall was
+// for: the recoil (TAXI_RECOIL) bounces the taxi off and the struck car is knocked clear before the
+// taxi moves, and the car it stalled on is still not charged again until the two have come apart
+// (`stalledOn` in sim/collisions.js). Nothing down, it waits for a press as before.
+// `?bumpresume=classic` keeps the wait.
+const BUMP_RESUME_PAUSE = 0.5;     // s
+const bumpResumeOn = new URLSearchParams(window.location.search).get('bumpresume') !== 'classic';
+let stalledFor = 0;
+
+function resumeAfterBump(dt) {
+  if (!bumpResumeOn || !traffic.taxi.stalled) { stalledFor = 0; return; }
+  stalledFor += dt;
+  if (stalledFor < BUMP_RESUME_PAUSE || pause?.state.paused) return;
+  // The brake is a pedal too, and a thumb on it is asking the car to stay put.
+  if (pedalOn && pedalOn.el !== brakeButton) {
+    if (pedalOn.hold()) pedalOn.el.classList.add('is-held');
+  } else if (spaceHeld) {
+    holdLocoMode();
+  } else if (gasKeyHeld) {
+    if (gasKeyLoco) holdLocoMode();
+    else holdGas();
+  }
+}
+
 // Fires only on the transition into Loco Mode — not while it's already active — so a re-press
 // during a running boost doesn't stack a fresh wheelie on top of one already animating (and
 // doesn't double-fire the flame). `boost.press()` returns true only on that transition, which is
@@ -9031,6 +9059,7 @@ function tick() {
   // pill that will not press: a tank run dry gets driven on, rather than parked for the five
   // seconds the floor takes to come back. And a cut scene owns a staged taxi outright.
   if (traffic.taxi.stalled && (boost.isEmpty() || traffic.taxi.staged)) traffic.taxi.stalled = false;
+  resumeAfterBump(dt);
   // Latched here rather than on the press, because the whole point of it is that it cannot be
   // answered by one — see `locoHeld` where it is declared. Read every frame off the same hold clock
   // the camera's push-in uses, which stops with a paused run rather than banking the pause.
