@@ -25,7 +25,7 @@
  *   go, the ring flashes red. A pill at the top of the screen says the same in words, with why it
  *   let go last. `?driveviz=turn` draws only this, the nose and the final heading.
  *
- * **On screen, top left**: the numbers, and above them, while a pad is steering, the stick itself. The ring is the same snap map in thumb angles, the
+ * **On screen, top left, while a pad is steering**: the stick itself. The ring is the same snap map in thumb angles, the
  * dotted rays are where each street is *drawn* on screen, the white dot is the push, and the blue
  * ray is where the corrected heading is drawn — the gap between the white dot and the blue ray is
  * the squash correction, in the units the thumb feels it.
@@ -300,29 +300,19 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false, only = nu
     geometry.attributes.color.needsUpdate = true;
   }
 
-  // The drawn stick only while a pad is steering (`pad-active`, game/gamepad.js). On the touch stick
-  // the real control is on screen under the thumb, so a second one up here was only in the way
-  // (Tyler, 2026-12-05: "Hide the thumb stick viz here when using touch stick"); the numbers stay,
-  // moved up into a panel cut to fit them.
-  let stickShown = null;
-  function fitPanel(shown) {
-    if (shown === stickShown) return;
-    stickShown = shown;
-    const h = shown ? SIZE + 110 : 118;
-    canvas.height = h * dpr;
-    canvas.style.height = `${h}px`;
-  }
+  // The panel only while a pad is steering (`pad-active`, game/gamepad.js). On the touch stick the
+  // real control is on screen under the thumb, so the drawn one and its numbers were only in the
+  // way (Tyler, 2026-12-05: "Hide the thumb stick viz here when using touch stick", then of the
+  // numbers left behind: "I don't need any of this").
+  const padSteering = () => document.body.classList.contains('pad-active');
 
   function drawStick() {
     const { tune, toScreen, debug: d } = freeDrive;
     const w = SIZE;
-    fitPanel(document.body.classList.contains('pad-active'));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, w + 110);
-    const top = stickShown ? w - 6 : 8;
-    const p = d.push;
-    if (stickShown) drawDial(d, tune, toScreen, w);
-    drawNumbers(d, tune, toScreen, p, top);
+    drawDial(d, tune, toScreen, w);
+    drawNumbers(d, tune, toScreen, d.push, w - 6);
   }
 
   function drawDial(d, tune, toScreen, w) {
@@ -427,12 +417,13 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false, only = nu
   function update() {
     const show = enabled && freeDrive.active() && !taxi.crashed;
     lines.visible = show;
-    canvas.style.display = show && !turnOnly ? 'block' : 'none';
+    const panel = show && !turnOnly && padSteering();
+    canvas.style.display = panel ? 'block' : 'none';
     pill.style.display = show ? 'block' : 'none';
     if (!show) return;
     drawGround();
     drawPill(freeDrive.debug);
-    if (!turnOnly) drawStick();
+    if (panel) drawStick();
   }
 
   window.addEventListener('keydown', (event) => {
