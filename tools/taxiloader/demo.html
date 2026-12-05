@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- A load played out on a free page: the loading taxi filling over a fake load, then the startup
+     screen's drop. Dev server only. The real boot freezes the page (and headless, every CSS
+     animation with it), so this is the way to film the loader's own motion. -->
+<html class="booting"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Loading taxi demo</title>
+<style>html,body{margin:0;height:100vh;background:#000;overflow:hidden;--game-font:'Space Grotesk',system-ui,sans-serif}#splash{position:fixed;inset:0;z-index:100}</style></head>
+<body><div id="splash"></div><script type="module">
+import { createSplash } from '/src/game/splash.js';
+import { showLoadBar, hideLoadBar, loadBarReady, compileProgress, warmStep } from '/src/game/loadbar.js';
+const splash = createSplash(document.getElementById('splash'));
+showLoadBar();
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const load = (async () => {
+  await loadBarReady();
+  await wait(1800);                       // the city build: the creep alone
+  for (let k = 1; k <= 6; k++) { compileProgress(k / 6); await wait(250); }
+  for (let k = 0; k < 10; k++) { warmStep(k / 10, (k + 1) / 10, []); await wait(380 + (k % 3) * 120); }
+})();
+splash.run(load.then(hideLoadBar));
+</script></body></html>
