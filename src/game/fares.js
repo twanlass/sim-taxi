@@ -979,6 +979,11 @@ export function createFareSystem(rng, scene, {
   // Arcade's rider race — see RACE_WAITING. Read live: the title's mode pick lands after this is
   // built, and Play again keeps the page.
   race = () => false,
+  // Arcade survival's waves (game/waves.js), or null for the continuous race (`?arcade=classic`,
+  // Story, the tools). Read live for the same reason `race` is. Only consulted while `race()` holds.
+  waves = () => null,
+  // The taxi's health as a 0..1 fraction, for the waves' tuner (a battered taxi eases the clocks).
+  taxiHealth = () => 1,
   // A waiting rider whose clock is held — a robo-taxi has locked on to them (main.js). Read every
   // frame; true stops their countdown where it stands, false lets it run on from there.
   clockHeld = () => false,
@@ -1610,8 +1615,33 @@ export function createFareSystem(rng, scene, {
     // The race: a patience of their own (RACE_PATIENCE). Not on the tutorial fare, nor on a pinned
     // clock, which promises every rider exactly the same.
     if (race() && !isFirstEver && !isFareClockPinned() && !vip && !bank) {
-      fare.patience = rng.range(RACE_PATIENCE[0], RACE_PATIENCE[1]);
-      fare.limit = Math.max(difficulty.getTuning().clockFloor, Math.round(fare.limit * fare.patience));
+      const wave = waves();
+      if (wave) {
+        // Survival: the wave's pace and the tuner, in place of the delivery ramp — see waves.js.
+        // And the clock covers the **queue**, not just this rider: the one aboard, then everyone
+        // already waiting in the order they turned up, then this one. Every rider let go is a strike
+        // in survival, so a served-next clock (which assumes nobody else on the kerb is served
+        // first) made the second rider on any kerb a strike in waiting — measured, a perfect player
+        // was done by wave 2 in under three minutes.
+        const tuning = difficulty.getTuning();
+        const queue = [];
+        const riding = carrying();
+        if (riding) queue.push(...(riding.checkpoints ?? []), riding.dropoff);
+        for (const other of state.fares) {
+          if (other !== fare && other.stage === 'waiting') queue.push(other.pickup, other.dropoff);
+        }
+        queue.push(spot, fare.dropoff);
+        const work = chainSeconds(planOrigin(taxiCar), queue) ?? budget.work;
+        const { patience, limit } = wave.limitFor(work, {
+          rng, reaction: tuning.reactionAllowance, floor: tuning.clockFloor,
+          ceiling: tuning.clockCeiling, hp: taxiHealth(),
+        });
+        fare.patience = patience;
+        fare.limit = limit;
+      } else {
+        fare.patience = rng.range(RACE_PATIENCE[0], RACE_PATIENCE[1]);
+        fare.limit = Math.max(difficulty.getTuning().clockFloor, Math.round(fare.limit * fare.patience));
+      }
     }
     fare.timeLeft = fare.limit;
 
@@ -2157,6 +2187,16 @@ export function createFareSystem(rng, scene, {
     // curve, which was built to ration riders for a board where every one let go was a strike —
     // and ahead of the hand-off beats, which time a lone next rider and have no say over a kerb of three.
     if (race() && state.delivered >= 1) {
+      // Survival sizes the kerb and the gap by wave, and holds the board for a cleared wave's
+      // breather — see game/waves.js.
+      const wave = waves();
+      if (wave) {
+        if (wave.holding(state.elapsed)) return false;
+        // An empty board — nobody waiting, nobody aboard — refills at once, as the ordinary loop does.
+        if (state.fares.length === 0) return true;
+        if (waitingAll().length >= wave.kerb()) return false;
+        return state.elapsed - state.lastSpawnAt >= wave.gap(taxiHealth());
+      }
       if (waitingAll().length >= RACE_WAITING) return false;
       return state.elapsed - state.lastSpawnAt >= RACE_GAP;
     }
@@ -2417,7 +2457,10 @@ export function createFareSystem(rng, scene, {
         // The race's kerb: a rider the taxi was never sent for is one the player passed over, with
         // two others beside them — they walk off, and it costs nothing but the fare. See
         // RACE_WAITING.
-        if (race() && fare.stage === 'waiting' && !fare.directed) {
+        // Not in survival (game/waves.js): there every rider let go is a strike, which is the
+        // survival (Tyler, 2026-12-05: "walkoffs should be strikes" — steered, nobody is ever
+        // `directed`, so a free walk-off left Joystick runs nothing to lose on the kerb).
+        if (race() && !waves() && fare.stage === 'waiting' && !fare.directed) {
           const missed = state.fares.indexOf(fare);
           if (missed !== -1) state.fares.splice(missed, 1);
           beginBail(fare, taxiCar);
@@ -2427,6 +2470,7 @@ export function createFareSystem(rng, scene, {
         // An ordinary rider running out, on the kerb or aboard: a strike, and the board carries on
         // exactly as it does for a missed VIP — they storm off (out of the cab, if they were in it)
         // and the taxi is freed. The third one falls through to the ending below. See MAX_STRIKES.
+        if (race()) waves()?.struck();
         if (state.strikes + 1 < MAX_STRIKES) {
           state.strikes += 1;
           const missed = state.fares.indexOf(fare);
@@ -2556,6 +2600,18 @@ export function createFareSystem(rng, scene, {
         // is going to arrest them — see `beginExit` above and game/arrest.js.
         fare.figure = beginExit(fare.slot, fare.target, taxiCar, { hold: Boolean(fare.robber) });
         emit('delivered', fare);
+        // Survival counts the drop-off toward the wave and lets the tuner read how it went — the
+        // share of the clock left and the combo it paid at. A cleared wave is its own event, after
+        // the drop-off's, so the pop lands before the banner.
+        const wave = race() ? waves() : null;
+        if (wave) {
+          const next = wave.delivered({
+            margin: fare.limit > 0 ? fare.timeLeft / fare.limit : 0,
+            mult: verdict.mult,
+            elapsed: state.elapsed,
+          });
+          if (next !== null) emit('wave', { wave: next });
+        }
       }
     }
 
@@ -2743,6 +2799,7 @@ export function createFareSystem(rng, scene, {
     lastVipAt = -Infinity;
     lastBankAt = -Infinity;
     santaSeen = false;
+    waves()?.reset();
   }
 
   /** Which fare owns a picked object, walking up from the hit the way the picker does. */
