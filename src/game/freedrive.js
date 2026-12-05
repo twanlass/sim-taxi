@@ -337,7 +337,7 @@ export const FREE_TUNING = Object.freeze({
   reverseStick: 1,
   // The drift (`DRIFT_*`): 0/1 for whether a brake tap starts one, the grip while sliding, how much
   // faster the nose may swing, and the slowest it starts at.
-  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, bridgeSmash: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
+  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, kickPower: 1, kickTime: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, bridgeSmash: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
   // The ¾ view's stick: how much of the camera's tilt a push undoes — see `screenToGround`. 0 puts
   // the streets on the stick's diagonals; 1 is the push read exactly as drawn (the first cut).
   stickCorrect: 0,
@@ -1062,8 +1062,11 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const hold = Boolean(tune.driftHold);
     const kickTier = () => {
       chainTier = Math.min(chainTier + 1, DRIFT_CHAIN.exit.length);
-      kickV = top * DRIFT_CHAIN.exit[chainTier - 1];
-      kickLeft = DRIFT_CHAIN.carry[chainTier - 1];
+      // `kickPower` scales the kick's margin over the Loco top (0 = no faster than Loco) and
+      // `kickTime` its carry (Tyler, 2026-12-05: "The drift combo kick is a little too strong in
+      // joystick mode. Add to cook panel so I can tune it"; the 🎛 panel's Drift kick rows).
+      kickV = top * (1 + (DRIFT_CHAIN.exit[chainTier - 1] - 1) * (tune.kickPower ?? 1));
+      kickLeft = DRIFT_CHAIN.carry[chainTier - 1] * (tune.kickTime ?? 1);
       v = Math.max(v, kickV);
       taxi.driftTier = chainTier;
       taxi.drifts = (taxi.drifts ?? 0) + 1;

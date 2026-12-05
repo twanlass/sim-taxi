@@ -1579,7 +1579,9 @@ puts back the dark blurred well and the NES B and A discs.
   the bark of fire, the combo and the violet flame are the lane drift's own. With the tank
   bottomless the kick's fuel refund goes nowhere and its sparks into the gauge are skipped; under
   `?fuel=limited` it refunds a sixth, a ninth, a twelfth, as the game's does. `?driftkick=classic`
-  leaves the slide unpaid.
+  leaves the slide unpaid. The 🎛 panel's **Drift kick speed** scales the kick's margin over the Loco
+  top (1 is the table above, 0 is no faster than Loco) and **Drift kick time** its carry (`kickPower`,
+  `kickTime`; Tyler: "The drift combo kick is a little too strong in joystick mode").
 - **Big Air off the arches.** On the gas over an arched bridge, within 20° of straight along it
   (`ARCH_ALIGN`), the taxi leaves the deck `HOP_LEN / 2` short of the crest on the rails' hop, and
   with a drift kick in hand (or one that ran out on its own within the last 12 units,
