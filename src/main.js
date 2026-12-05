@@ -1002,6 +1002,7 @@ const river = createRiver(makeRng(seed + 44), layout);
 if (river) {
   scene.add(river.group);
   markOccluder(river.shell);
+  if (river.ramps) markOccluder(river.ramps);
 
   const bridgeRng = makeRng(seed + 55);
   for (const line of bridgeLines()) {
@@ -2739,7 +2740,7 @@ const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   spawnGap: shareClassic ? null : () => rideShare.spawnGap(),
   // The first one of a race comes on beside a rider, for the follow-cam to show it picking them up
   // (`startLockBeat`).
-  spawnNear: () => riderRace() && !lockTaught,
+  spawnNear: () => riderRace() && lockBeatOn && !lockTaught,
   onDelivered: () => { if (shareOn()) rideShare.roboDelivered(); },
   // Down after a ram: a shower off the roof as it goes down, then a pop every half second or so,
   // thrown any which way (two bursts back to back, so it reads as a short-out, not a single spit).
@@ -5006,6 +5007,11 @@ function panToTaxi() {
 // "In frame" is the rider's kerb inside the viewport by LOCK_IN_VIEW of its size, and only once the
 // camera has caught up with the robo-taxi (LOCK_CAUGHT_UP): a rider already on screen at the start
 // would otherwise light up on the first frame, before the robot that claimed them has been seen.
+//
+// Off for now (Tyler, 2026-12-04: "Turn off the robotaxi intro for now"): every lock just paints the
+// disc, and the first robo-taxi comes on wherever the others do. `?lockbeat=classic` brings the
+// follow-cam back.
+const lockBeatOn = new URLSearchParams(window.location.search).get('lockbeat') === 'classic';
 const LOCK_WATCH_ZOOM = 32;
 const LOCK_WATCH_AFTER = 0.8;
 const LOCK_WATCH_MAX = 9;
@@ -10012,7 +10018,7 @@ function tick() {
     const robo = riderRace() ? robotaxis?.claimOf(f) : null;
     if (robo && !lockSeen.has(f)) {
       lockSeen.add(f);
-      if (!lockTaught) startLockBeat(f, robo);
+      if (lockBeatOn && !lockTaught) startLockBeat(f, robo);
     }
     const held = lockBeat?.fare === f && !lockBeat.landed;
     f.slot.marker.setClaimed?.(Boolean(robo) && !held);
@@ -10407,6 +10413,12 @@ if (shot) {
     const pile = garbage.piles.reduce((a, b) => (Math.hypot(b.x, b.z) < Math.hypot(a.x, a.z) ? b : a));
     if (shot.garbageAt != null) garbage.stage(pile, shot.garbageAt, () => traffic.update(1 / 60));
     controller.state.target.set(pile.x, 0, pile.z);
+    controller.update(aspect());
+  }
+
+  if (shot.atCourtyard && city.court) {
+    const { yard } = city.court;
+    controller.state.target.set((yard.x0 + yard.x1) / 2, 0, (yard.z0 + yard.z1) / 2);
     controller.update(aspect());
   }
 
