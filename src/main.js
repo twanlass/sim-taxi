@@ -3871,9 +3871,16 @@ const runEndFitClassic = new URLSearchParams(window.location.search).get('runend
 // under the stats and fading it once "Tap to continue" comes up.
 const musicFadeClassic = new URLSearchParams(window.location.search).get('musicfade') === 'classic';
 const snapshot = gameOverClassic || !irisClassic ? null : createSnapshot(renderer.domElement);
-// Where the iris closes: the impact point for a wreck, which `endSpot` is not when the driver was
-// thrown (it frames halfway to the landing); the closing shot's own subject for everything else.
+// Where the iris closes: on a wreck, the taxi's own mesh, read every frame (Tyler, 2026-12-05:
+// "make sure the circle cut is centered in the taxi mesh") — the impact point sat a car's length
+// off it, and the taxi slides and spins through the replay. Through the replay that is the tape's
+// pose, which is what is on screen. `endSpot` for everything else, the closing shot's subject.
 let irisSpot = null;
+const irisTaxiAt = new THREE.Vector3();
+const irisOnTaxi = () => {
+  traffic.taxiGroup.getWorldPosition(irisTaxiAt);
+  return { x: irisTaxiAt.x, y: irisTaxiAt.y + 0.6, z: irisTaxiAt.z };
+};
 // How far past the impact, in sim seconds, the replay's last cut is photographed: far enough for
 // the fireball to have bloomed over both cars, not so far that the smoke has swallowed them. Every
 // frame of that cut from the impact on is taken until one lands past this, because the cut can only
@@ -4229,7 +4236,7 @@ collisions.onImpact(({ x, z, speed, closing, other }) => {
   // the wreck and the landing each ~8 from the centre.
   const landing = ejection.active() ? ejection.landing() : null;
   endSpot = landing ? { x: (x + landing.x) / 2, z: (z + landing.z) / 2 } : { x, z };
-  irisSpot = { x, z };
+  irisSpot = irisOnTaxi;
   endZoom = WRECK_ZOOM;
   if (replay) {
     replay.arm({ t0: simClock, x, z, yaw });
@@ -6279,7 +6286,7 @@ function updateHud(dt) {
     // `frame()`); this carries on from wherever it got to — a replay tapped past early, a bust and
     // a timeout start it here from open.
     if (iris && !iris.done() && (irisSpot || endSpot) && !reducedMotion()) {
-      if (!iris.active()) iris.start({ ...(irisSpot ?? endSpot), y: 0.6 });
+      if (!iris.active()) iris.start(irisSpot ?? { ...endSpot, y: 0.6 });
       else iris.tick();
       if (!iris.done()) return;
     }
@@ -9014,7 +9021,7 @@ function tick() {
     // cut's real span, not its nominal one: a slow device records less past the hit, and an iris
     // scaled to the nominal 0.7 stalled short of the hold (and a float short of 1 stalled it too).
     if (iris && irisSpot && at && at.shot === REPLAY_SHOTS - 1 && !reducedMotion()) {
-      if (at.u < at.to) iris.track({ ...irisSpot, y: 0.6 }, (at.u - at.from) / (at.to - at.from));
+      if (at.u < at.to) iris.track(irisSpot, (at.u - at.from) / (at.to - at.from));
       else iris.tick();
     }
     if (snapshot && at && !replayPhotoDone && at.shot === REPLAY_SHOTS - 1 && at.u >= 0) {

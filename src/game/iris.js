@@ -89,7 +89,9 @@ export function createIris({ project, pxPerUnit, size, onSkip = () => {} }) {
 
   const paint = () => {
     const { width, height } = size();
-    const c = project(spot.x, spot.y ?? 0.6, spot.z);
+    // A spot may be a getter, for a subject that moves under the iris (the taxi, through the replay).
+    const at = typeof spot === 'function' ? spot() : spot;
+    const c = project(at.x, at.y ?? 0.6, at.z);
     // Far enough to clear the corner furthest from the centre, wherever on screen the centre is.
     const far = Math.hypot(Math.max(c.x, width - c.x), Math.max(c.y, height - c.y)) + 2;
     const r = irisRadius(ms, far, IRIS_HOLD_RADIUS * pxPerUnit());
@@ -104,7 +106,7 @@ export function createIris({ project, pxPerUnit, size, onSkip = () => {} }) {
   node.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 
   return {
-    /** Start closing on world point `{ x, y?, z }`, from open, on its own wall clock. */
+    /** Start closing on world point `{ x, y?, z }` (or a function answering one), from open, on its own wall clock. */
     start(at) {
       spot = at;
       ms = 0;

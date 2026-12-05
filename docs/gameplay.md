@@ -5245,7 +5245,7 @@ driven by that cut's playhead in sim time, so the circle shrinks as slowly as th
 of wall clock, most of it after the hit) while the cut's own camera pushes in from 11 to 9. It reaches
 the hold as the cut stops, and the replay holds its last frame for the iris's hold and pinch
 (`lastHold` in game/replay.js), so the cut ends on black instead of handing back to the live camera.
-The circle is on the **impact point**. A bust, a timeout, or a replay tapped past before its last cut
+The circle is centred on the **taxi's mesh**, re-read every frame, so it follows the cab as it slides and spins through the cut (the impact point sat a car's length off it). A bust, a timeout, or a replay tapped past before its last cut
 runs the same curve on its own clock instead, closing over 1800ms while the closing shot's camera
 pushes in to 0.62 of its zoom.
 
