@@ -2386,7 +2386,10 @@ export function createFareSystem(rng, scene, {
 
       // A locked rider waits for their ride (Tyler, 2026-11-27: "make sure a robo rider that's
       // locked doesn't time out"): someone is coming for them, so walking off would read as a bug.
-      const held = fare.stage === 'waiting' && clockHeld(fare);
+      // Survival's break between waves holds every clock, aboard too: it is time to get to the
+      // garage or take a quest, and a rider left on the kerb would spend it for you (game/waves.js).
+      const held = (fare.stage === 'waiting' && clockHeld(fare))
+        || (race() && Boolean(waves()?.clocksHeld(state.elapsed)));
       if (!state.paused && !fare.clockless && !(hush && fare.stage === 'waiting') && !held) fare.timeLeft -= dt;
 
       // One clock, one body, wherever the fare currently is. The seconds never reset across the

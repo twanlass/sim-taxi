@@ -2848,7 +2848,15 @@ difficulty tuner that keeps the pressure on and takes into account how the playe
 `?arcade=classic` is the continuous race above, unchanged.
 
 - **A wave is a number of drop-offs** (`quotaFor`: 3, 4, 5 … up to 8; wave 1 counts the tutorial
-  fare). Clearing one pops "Wave N", holds new riders back for `BREATHER` (4 s) and starts the next.
+  fare).
+- **Between waves there is a break** (`BREAK_SECONDS`, 20 s; Tyler, 2026-12-05: "some ui announcing
+  when a wave is complete and when the next starts. Maybe a quick cooldown between waves to hit the
+  garage and repair or do a quest"). Clearing a wave puts up "Wave 3 clear!" in the day card's big
+  type ("Break time", plus "repairs at the garage" while the taxi is damaged); the HUD row counts
+  down "Wave 4 in 14"; no new riders arrive and **every clock on the board holds**, aboard too, so
+  the time is the player's. When it runs out, "Wave 4" and its rider count come up the same way.
+  `?wavebreak=classic` is the first cut: a four-second beat with no new riders, the clocks running,
+  and a "Wave N" pop.
 - **Every rider let go is a strike** (Tyler, 2026-12-05: "walkoffs should be strikes"). In the race
   a rider passed over walks off free, and steered in Joystick mode nobody is ever "sent for", so
   Joystick runs had nothing to lose on the kerb. So a wave is "serve them all".

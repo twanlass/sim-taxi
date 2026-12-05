@@ -192,7 +192,7 @@ import {
   setLampSnow, SNOW_UNIFORMS, CLOUD_UNIFORMS,
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
-import { createWaves, quotaFor } from './game/waves.js';
+import { createWaves, quotaFor, BREATHER } from './game/waves.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek } from './game/days.js';
 import { showDayCard } from './game/daycard.js';
 import { createHomeScreenTip } from './game/homescreen.js';
@@ -1547,7 +1547,11 @@ const riderRace = () => !ridersClassic && runMode === 'arcade' && !shot && !demo
 // on a player with room and eases off one who is struggling. `?arcade=classic` is the continuous
 // race as it was.
 const arcadeClassic = new URLSearchParams(window.location.search).get('arcade') === 'classic';
-const waves = createWaves();
+// The break between waves (waves.js BREAK_SECONDS, Tyler, 2026-12-05): "Wave 3 clear!", a countdown
+// with every clock held, then "Wave 4". `?wavebreak=classic` is the first cut: a four-second beat,
+// the clocks running and a "Wave N" pop.
+const waveBreakClassic = new URLSearchParams(window.location.search).get('wavebreak') === 'classic';
+const waves = createWaves(waveBreakClassic ? { breather: BREATHER, holdClocks: false } : {});
 const wavesOn = () => riderRace() && !arcadeClassic;
 // Who a robo-taxi is after, filled in once the robo-taxis exist (they are built off the board, so
 // after it). A locked rider's clock holds; `?riders=classic` lets it run.
@@ -5646,14 +5650,35 @@ function showShiftClock(left) {
 // strike rings shown under them. Only while waves are on; the rings go back to whatever the rating
 // rule says otherwise.
 let waveHudShown = '';
+let waveOnBreak = false;
 function showWaveHud() {
   const on = wavesOn() && runBegun;
   document.body.classList.toggle('waves-on', on);
   if (hud.strikes) hud.strikes.hidden = on ? false : ratingOn;
   if (!hud.waveHud) return;
   hud.waveHud.hidden = !on;
-  if (!on) { waveHudShown = ''; return; }
+  if (!on) { waveHudShown = ''; waveOnBreak = false; return; }
   const { wave, cleared } = waves.state;
+  // The break: the row counts it down instead, and the frame it runs out says "Wave N" big.
+  const breakLeft = waveBreakClassic ? 0 : waves.breakLeft(fares.state.elapsed);
+  if (breakLeft > 0) {
+    waveOnBreak = true;
+    const secs = Math.ceil(breakLeft);
+    const key = `break/${secs}`;
+    if (key === waveHudShown) return;
+    waveHudShown = key;
+    hud.waveHud.querySelector('.wave-num').textContent = `Wave ${wave} in ${secs}`;
+    hud.waveHud.querySelector('.wave-left').textContent = 'Break';
+    hud.waveHud.setAttribute('aria-label', `Break: wave ${wave} in ${secs} seconds`);
+    return;
+  }
+  if (waveOnBreak) {
+    waveOnBreak = false;
+    if (!fares.state.gameOver) {
+      showDayCard(document.body, `Wave ${wave}`, null, `${quotaFor(wave)} riders`);
+      haptic('perfect');
+    }
+  }
   const left = quotaFor(wave) - cleared;
   const key = `${wave}/${left}`;
   if (key === waveHudShown) return;
@@ -9853,9 +9878,16 @@ function tick() {
       // target and `depotRun.update` stands down on the next frame. A car already staged in the
       // driveway finishes its visit and `resumeJob` hands it the drop-off on the way out.
     } else if (type === 'wave') {
-      // A wave cleared — see game/waves.js. The breather is already holding new riders back.
-      popLabel(`Wave ${fare.wave}`, 'is-wave');
+      // A wave cleared — see game/waves.js. The break is already holding new riders (and, by
+      // default, every clock) back; the card says so, and names the garage while there is damage
+      // to mend. "Wave N" itself lands when the break runs out (`showWaveHud`).
       haptic('perfect');
+      if (waveBreakClassic) popLabel(`Wave ${fare.wave}`, 'is-wave');
+      else {
+        const hurt = traffic.taxi.hp < TAXI_HP;
+        showDayCard(document.body, `Wave ${fare.wave - 1} clear!`, null,
+          hurt ? 'Break time · repairs at the garage' : 'Break time');
+      }
     } else if (type === 'delivered') {
       // Your pull on the ride share, by the drop-off's whole multiplier (combo and all). Not the
       // first drop-off: that is the one the robo-taxis come on after, and the tally starts there at
