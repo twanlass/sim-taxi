@@ -516,6 +516,58 @@
         #wave-hud.is-new .wave-num { animation: none; }
       }
       body.waves-on #strikes { margin-top: 8px; }
+
+      /* Arcade's shift bar (game/shiftbar.js, Tyler, 2026-12-05: "a little progress bar with like
+         notches on it, and then a little miniature taxi"): top centre, just under the cash row. A
+         small label over a notched track, the mini taxi riding the front of the yellow fill. It does
+         not fit *on* the cash row: on a 390pt phone that row's free middle is gone by four figures
+         of cash ($1,840 ends 151px in, $12,345 at 174, against a centre of 195), so it hangs below
+         it, level with the strike rings, where nothing else lives in Arcade. Colours are PALETTE's,
+         set by the module. `?shiftbar=classic` shows #wave-hud instead. */
+      #shift-bar[hidden] { display: none; }
+      #shift-bar {
+        position: absolute; top: calc(var(--hud-row) + 2px);
+        left: calc(50vw - var(--hud-side) - var(--safe-left)); translate: -50% 0;
+        width: 148px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 5px;
+      }
+      #shift-bar .shift-bar-label {
+        font-size: 13px; line-height: 14px; letter-spacing: 0.08em; text-transform: uppercase;
+        font-variant-numeric: tabular-nums; white-space: nowrap;
+      }
+      #shift-bar .shift-bar-track {
+        position: relative; width: 100%; height: 8px; border-radius: 4px;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+      }
+      #shift-bar .shift-bar-fill {
+        position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 4px;
+        transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      #shift-bar .shift-bar-notches { position: absolute; inset: 0; }
+      #shift-bar .shift-bar-notch {
+        position: absolute; top: 1px; bottom: 1px; width: 2px; translate: -50% 0; border-radius: 1px;
+        opacity: 0.7;
+      }
+      /* The taxi sits on the track with its wheels on the bar's top edge, its nose on the fill's front. */
+      #shift-bar .shift-bar-taxi {
+        position: absolute; left: 0; bottom: 3px; width: 26px; height: 15px; translate: -60% 0;
+        transition: left 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+        filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+      }
+      #shift-bar .shift-bar-taxi svg { display: block; width: 100%; height: 100%; overflow: visible; }
+      #shift-bar .shift-bar-taxi.is-hop svg { animation: shift-bar-hop 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+      @keyframes shift-bar-hop {
+        0% { transform: translateY(0); }
+        35% { transform: translateY(-5px) rotate(-6deg); }
+        70% { transform: translateY(0) rotate(0); }
+        85% { transform: translateY(-1px); }
+        100% { transform: translateY(0); }
+      }
+      #shift-bar.is-snap .shift-bar-fill, #shift-bar.is-snap .shift-bar-taxi { transition: none; }
+      #shift-bar.is-break .shift-bar-label { color: #6BE08A; }
+      @media (prefers-reduced-motion: reduce) {
+        #shift-bar .shift-bar-taxi.is-hop svg { animation: none; }
+      }
       #rating {
         display: flex; align-items: center; gap: 5px; margin-top: 4px;
         font-size: 18px; line-height: 20px; letter-spacing: 0.04em;
@@ -606,6 +658,21 @@
         animation: day-card-in 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) both;
       }
       #day-card.is-out .day-card-word { animation: day-card-out 0.42s ease-in both; }
+      /* The compact card between Arcade's shifts (Tyler, 2026-12-05: "the text is just way too big. It
+         covers up like most of the screen"). Play carries on under it, so it is a caption rather
+         than a curtain: about half the size, up in the top quarter clear of the taxi (which the
+         camera keeps near the middle), and it lets taps through to the city instead of eating
+         them. `?shiftbar=classic` keeps the full-size card. */
+      #day-card.is-compact {
+        justify-content: flex-start; padding-top: calc(var(--safe-top) + 19vh); gap: 6px;
+        pointer-events: none; cursor: default;
+      }
+      #day-card.is-compact .day-card-word {
+        font-size: clamp(26px, 8vw, 44px); -webkit-text-stroke: clamp(4px, 0.13em, 7px) #121318;
+      }
+      #day-card.is-compact .day-card-sub {
+        font-size: clamp(13px, 3.6vw, 20px); -webkit-text-stroke: clamp(3px, 0.16em, 5px) #121318;
+      }
       @keyframes day-card-in { from { transform: scale(1.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
       @keyframes day-card-out { from { transform: scale(1); opacity: 1; } to { transform: scale(0.92); opacity: 0; } }
       @media (prefers-reduced-motion: reduce) {
@@ -3328,11 +3395,13 @@
       <div class="money">$<span id="money">0</span></div>
       <!-- Riders let go on the kerb, out of MAX_STRIKES (game/fares.js). Three marks, lit one at a
            time by main.js as `missed` events land; the third never lights, because it ends the run. -->
-      <!-- Arcade survival's wave and the riders still to deliver in it (game/waves.js), above the
+      <!-- Arcade survival's shift and the riders still to deliver in it (game/waves.js), above the
            strike rings, which survival always shows. `showWaveHud` in main.js fills it. -->
-      <div id="wave-hud" role="status" aria-label="Wave 1" hidden>
-        <span class="wave-num">Wave 1</span><span class="wave-left">3 to go</span>
+      <div id="wave-hud" role="status" aria-label="Shift 1" hidden>
+        <span class="wave-num">Shift 1</span><span class="wave-left">3 to go</span>
       </div>
+      <!-- The default: the same numbers as a notched bar with a mini taxi, top centre (game/shiftbar.js). -->
+      <div id="shift-bar" role="status" aria-label="Shift 1" hidden></div>
       <div id="strikes" role="img" aria-label="No riders lost" hidden>
         <span class="strike"></span><span class="strike"></span><span class="strike"></span>
       </div>

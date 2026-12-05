@@ -12,9 +12,12 @@ const IN_MS = 380;
 const HOLD_MS = 1500;
 const OUT_MS = 420;
 
-export function showDayCard(parent, name, done, sub = null) {
+export function showDayCard(parent, name, done, sub = null, { compact = false } = {}) {
   const card = document.createElement('div');
   card.id = 'day-card';
+  // `compact`: the small caption between Arcade's shifts, up top and letting taps through
+  // (`#day-card.is-compact` in index.html), for a card that lands mid-play rather than before it.
+  if (compact) card.classList.add('is-compact');
   card.setAttribute('role', 'status');
   const word = document.createElement('span');
   word.className = 'day-card-word';
