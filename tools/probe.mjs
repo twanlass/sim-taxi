@@ -269,6 +269,7 @@ import MIX_FILE from '../assets/audio/mix.json' with { type: 'json' };
 import { createTitleReel, SHOT as REEL_SHOT } from '../src/game/titlereel.js';
 import { placeSpeech } from '../src/game/speech.js';
 import { createCrushSlowMo, CRUSH_SLOW_MIN, CRUSH_SLOW_HOLD, CRUSH_SLOW_HOLD_MAX, CRUSH_SLOW_OUT } from '../src/game/crushslowmo.js';
+import { irisRadius, irisZoom, IRIS_CLOSE_MS, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_MS, IRIS_ZOOM } from '../src/game/iris.js';
 
 const seed = Number(process.argv[2] ?? 71624);
 const CARS_DEFAULT = 7;    // low-density baseline for the fare-loop checks — keeps timing thresholds stable regardless of runtime default
@@ -25202,6 +25203,32 @@ for (const viewName of ['side', 'quarter']) {
     check('loadguard: a lost device reloads on return, a destroyed one never',
       afterDestroyed === 0 && whileHidden === 0 && reloads === 1, `reloads ${reloads}`);
   }
+}
+
+// The closing iris (game/iris.js): opens clear, closes to the hold radius and stays near it through
+// the hold (never opening back up), pinches to nothing, and shrinks monotonically all the way. The
+// camera's push ends at IRIS_ZOOM and never overshoots it.
+{
+  const far = 900;
+  const hold = 120;
+  let mono = true;
+  let prev = Infinity;
+  for (let ms = 0; ms <= IRIS_MS; ms += 5) {
+    const r = irisRadius(ms, far, hold);
+    if (r > prev + 1e-9) mono = false;
+    prev = r;
+  }
+  const atHold = irisRadius(IRIS_CLOSE_MS, far, hold);
+  const holdEnd = irisRadius(IRIS_CLOSE_MS + IRIS_HOLD_MS - 1, far, hold);
+  check('iris: clear at the start, shut at the end, shrinking the whole way',
+    irisRadius(0, far, hold) === far && irisRadius(IRIS_MS, far, hold) === 0
+      && irisRadius(IRIS_CLOSE_MS + IRIS_HOLD_MS + IRIS_SHUT_MS, far, hold) === 0 && mono);
+  check('iris: holds within 6% of the hold radius', Math.abs(atHold - hold) < 1e-6 && holdEnd >= hold * 0.94 - 1e-6,
+    `${atHold.toFixed(1)} → ${holdEnd.toFixed(1)}`);
+  let zMono = true;
+  for (let ms = 0, zp = 1; ms <= IRIS_MS; ms += 10) { const z = irisZoom(ms); if (z > zp + 1e-9 || z < IRIS_ZOOM - 1e-9) zMono = false; zp = z; }
+  check('iris: the push-in eases from 1 to IRIS_ZOOM and stops there',
+    irisZoom(0) === 1 && Math.abs(irisZoom(IRIS_MS) - IRIS_ZOOM) < 1e-9 && zMono);
 }
 
 // Average speed per car over the whole run — a stable throughput number, unlike a snapshot of
