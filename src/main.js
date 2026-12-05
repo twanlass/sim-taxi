@@ -3133,11 +3133,12 @@ function driveThroughFoliage() {
     if (car.staged || speed < FOLIAGE_MIN_V) continue;
     if (f.kind === 'tree') {
       // A park tree bends away along the car's travel, harder the faster it went through: a third
-      // at a crawl, full from 16 u/s (the gas top). Only the big ones — a median tree's crown and
-      // its bed share an anchor, so the bed would bend with it.
-      if (treeSway && f.r >= BIG_TREE_R) treeSway.kick(f.x, f.z, vx, vz, Math.min(1, 0.35 + speed / 16));
-      // 8 at a crawl to 20 at the Loco top: a crown torn through at speed is a shower.
-      leaves.burst(f.x, f.y, f.z, f.r, f.color, Math.min(20, 6 + Math.round(speed * 0.6)),
+      // at a crawl, full at 16 u/s (the gas top), and on up to `STRENGTH_MAX` at the Loco top (18.7).
+      // Only the big ones — a median tree's crown and its bed share an anchor, so the bed would bend
+      // with it.
+      if (treeSway && f.r >= BIG_TREE_R) treeSway.kick(f.x, f.z, vx, vz, 0.35 + speed / 16);
+      // 9 at a crawl to 25 at the Loco top: a crown torn through at speed is a shower.
+      leaves.burst(f.x, f.y, f.z, f.r, f.color, Math.min(25, 8 + Math.round(speed * 0.9)),
         { vx, vz, groundY: FOLIAGE_GROUND_Y });
     } else {
       // A bed is leaves and petals: half its own green, half off its blooms' palette.
