@@ -6,7 +6,8 @@
  * pressure on and takes into account how the player is doing."
  *
  * **A wave is a number of drop-offs** (`quotaFor`). Clear it and the next one starts: a beat with
- * no new riders (`BREATHER`), "Wave N" over the city, and then a bigger kerb, faster arrivals and
+ * no new riders and every clock held (`BREAK_SECONDS`, "Wave 3 clear!" then a countdown, time to hit the
+ * garage or take a quest), "Wave 4" over the city, and then a bigger kerb, faster arrivals and
  * shorter clocks. **Every rider let go is a strike** (Tyler, 2026-12-05: "walkoffs should be
  * strikes" — steered in Joystick mode nobody is ever sent for, so the race's free walk-off left those
  * runs nothing to lose on the kerb), so the wave is "serve them all": each clock is budgeted over the
@@ -90,7 +91,14 @@ export const WAVE_PATIENCE = Object.freeze([0.75, 1.35]);
 export const patienceFor = (n) =>
   [WAVE_PATIENCE[0], Math.max(0.95, WAVE_PATIENCE[1] - 0.05 * Math.max(0, n - 7))];
 
-/** Seconds with no new riders after a wave is cleared, while "Wave N" is up. */
+/**
+ * The break between waves (Tyler, 2026-12-05: "a quick cooldown between waves to hit the garage and
+ * repair or do a quest"): no new riders, and every clock on the board held, so nobody already
+ * waiting or aboard spends it. 20 s is about a cross-town drive at cruise plus the garage's own
+ * visit — time for one errand, not two.
+ */
+export const BREAK_SECONDS = 20;
+/** `?wavebreak=classic`: the first cut's four-second beat with no new riders and the clocks running. */
 export const BREATHER = 4;
 
 /**
@@ -116,7 +124,7 @@ const HEAT_STRIKE = -0.4;
 const HP_EASE_FROM = 0.6;
 const HP_EASE = 0.3;
 
-export function createWaves() {
+export function createWaves({ breather = BREAK_SECONDS, holdClocks = true } = {}) {
   const state = {
     wave: 1,
     // Drop-offs this wave.
@@ -146,6 +154,12 @@ export function createWaves() {
     /** True while a cleared wave's breather holds new riders back. */
     holding: (elapsed) => elapsed < state.holdUntil,
 
+    /** Seconds left on the break between waves, 0 outside one. */
+    breakLeft: (elapsed) => Math.max(0, state.holdUntil - elapsed),
+
+    /** True while the break holds every clock on the board — see BREAK_SECONDS. */
+    clocksHeld: (elapsed) => holdClocks && elapsed < state.holdUntil,
+
     /**
      * A new rider's clock: the trip's seconds at cruise (`work`, plus the curve's reaction
      * allowance) at the wave's pace, times a patience draw, times the tuner. Clamped to the curve's
@@ -171,7 +185,7 @@ export function createWaves() {
       state.wave += 1;
       state.best = Math.max(state.best, state.wave);
       state.cleared = 0;
-      state.holdUntil = elapsed + BREATHER;
+      state.holdUntil = elapsed + breather;
       return state.wave;
     },
 

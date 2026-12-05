@@ -56,7 +56,7 @@ import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
 import { createRoboTaxis, RACE, DOWN_SECONDS } from '../src/game/robotaxi.js';
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
-import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREATHER } from '../src/game/waves.js';
+import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS } from '../src/game/waves.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
 import { ROBO_SPEED } from '../src/sim/traffic.js';
@@ -23826,8 +23826,9 @@ let chopperOrder; // likewise
   w.delivered({ margin: 0.3, elapsed: 0 });
   const held = w.holding(0);
   for (let k = 1; k < quotaFor(1); k++) w.delivered({ margin: 0.3, elapsed: 50 });
-  check('waves: the breather holds riders back for BREATHER seconds after a clear and not before',
-    !held && w.holding(50 + BREATHER - 0.01) && !w.holding(50 + BREATHER + 0.01),
+  check('waves: the break holds riders and clocks for BREAK_SECONDS after a clear and not before',
+    !held && w.holding(50 + BREAK_SECONDS - 0.01) && w.clocksHeld(50 + BREAK_SECONDS - 0.01)
+    && !w.holding(50 + BREAK_SECONDS + 0.01) && !w.clocksHeld(50 + BREAK_SECONDS + 0.01),
     `held before clear ${held}, wave ${w.state.wave}`);
   // The tuner's whole reach: the same trip, same patience, at heat -1 and +1.
   const at = (heat) => { w.state.heat = heat; return { gap: w.gap(), k: 1 - PATIENCE_SWING * w.heat() }; };
