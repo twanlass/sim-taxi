@@ -192,6 +192,7 @@ import {
   setLampSnow, SNOW_UNIFORMS, CLOUD_UNIFORMS,
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
+import { createWaves } from './game/waves.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek } from './game/days.js';
 import { showDayCard } from './game/daycard.js';
 import { createHomeScreenTip } from './game/homescreen.js';
@@ -1503,11 +1504,20 @@ const shiftScores = {
 // mode after this is built; `?riders=classic` is Arcade as it was.
 const ridersClassic = new URLSearchParams(window.location.search).get('riders') === 'classic';
 const riderRace = () => !ridersClassic && runMode === 'arcade' && !shot && !demo.on();
+// Arcade survival (game/waves.js, Tyler, 2026-12-05): the race in waves — each a number of
+// drop-offs, each on a bigger kerb and shorter clocks than the last, with a hidden tuner that leans
+// on a player with room and eases off one who is struggling. `?arcade=classic` is the continuous
+// race as it was.
+const arcadeClassic = new URLSearchParams(window.location.search).get('arcade') === 'classic';
+const waves = createWaves();
+const wavesOn = () => riderRace() && !arcadeClassic;
 // Who a robo-taxi is after, filled in once the robo-taxis exist (they are built off the board, so
 // after it). A locked rider's clock holds; `?riders=classic` lets it run.
 let roboClaimOf = () => null;
 const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, {
   race: riderRace,
+  waves: () => (wavesOn() ? waves : null),
+  taxiHealth: () => Math.max(0, traffic.taxi.hp / TAXI_HP),
   clockHeld: (fare) => !ridersClassic && Boolean(roboClaimOf(fare)),
   rating: ratingOn,
   // When the next rider turns up around a drop-off — BEAT_WEIGHTS in game/fares.js.
@@ -6322,7 +6332,10 @@ function updateHud(dt) {
         { label: 'Max combo', value: Math.round(combo.state.best * 10), format: (n) => formatMult(Math.max(1, n / 10)), reveal: 'type' },
         // A shift is always the same length, so Time says nothing there and the riders take its
         // row: with the clock fixed, how many rides fit in it is the other half of how it went.
-        s.shiftLeft === null
+        // Survival's measure is how deep the run got; Time mostly restates it.
+        wavesOn() && s.shiftLeft === null
+          ? { label: 'Wave', value: waves.state.best, format: (n) => `${n}`, reveal: 'type' }
+          : s.shiftLeft === null
           ? { label: 'Time', value: s.elapsed, format: formatRunTime, reveal: 'type' }
           : { label: 'Rides', value: s.delivered, format: (n) => `${n}`, reveal: 'type' },
       ],
@@ -8659,6 +8672,7 @@ function resetRun({ toTitle = false } = {}) {
 
   // The run's own numbers.
   fares.reset();
+  waves.reset();
   combo.reset();
   boost.reset();
   chooseMode(runMode);
@@ -9759,6 +9773,10 @@ function tick() {
       // (`sendForRepairs`), so the pickup ends the trip — the drop-off above has replaced its
       // target and `depotRun.update` stands down on the next frame. A car already staged in the
       // driveway finishes its visit and `resumeJob` hands it the drop-off on the way out.
+    } else if (type === 'wave') {
+      // A wave cleared — see game/waves.js. The breather is already holding new riders back.
+      popLabel(`Wave ${fare.wave}`, 'is-wave');
+      haptic('perfect');
     } else if (type === 'delivered') {
       // Your pull on the ride share, by the drop-off's whole multiplier (combo and all). Not the
       // first drop-off: that is the one the robo-taxis come on after, and the tally starts there at
@@ -11032,6 +11050,8 @@ if (!shot && wantsDebugPanel) {
 
 window.__taxi = {
   scene,
+  /** Arcade survival's waves and tuner (game/waves.js); `on()` says whether this run plays them. */
+  waves: { state: waves.state, heat: () => waves.heat(Math.max(0, traffic.taxi.hp / TAXI_HP)), on: wavesOn },
   /** Where this city's graffiti went (city/graffiti.js): one site per piece, empty on `?graffiti=classic`. */
   graffiti: graffiti?.userData.sites ?? [],
   /** The park trees' shake (game/treesway.js), null off Joystick mode or under `?treesway=classic`;

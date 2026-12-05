@@ -56,6 +56,7 @@ import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
 import { createRoboTaxis, RACE, DOWN_SECONDS } from '../src/game/robotaxi.js';
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
+import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREATHER } from '../src/game/waves.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
 import { ROBO_SPEED } from '../src/sim/traffic.js';
@@ -23792,6 +23793,65 @@ let chopperOrder; // likewise
     lockedFrames > 600 && lockedTicked === 0 && lockedWalked === 0,
     `${lockedFrames} locked rider-frames, ${lockedTicked} with the clock moving, ${lockedWalked} walked off locked`);
   clearCityOccluders();
+}
+
+// Arcade survival (game/waves.js): every wave asks at least as much as the one before, the tuner
+// stays inside its swing whatever happens, and a live board actually tops up to the wave's kerb.
+{
+  const ns = [1, 2, 3, 4, 5, 6, 8, 12, 20];
+  const mono = (f, dir) => ns.every((n, k) => k === 0 || dir * (f(n) - f(ns[k - 1])) >= 0);
+  check('waves: quota and kerb never shrink, gap and pace never grow, pace stays above Loco\'s own',
+    mono(quotaFor, 1) && mono(kerbSize, 1) && mono(gapFor, -1) && mono(paceFor, -1)
+    && paceFor(99) > 0.8 && kerbSize(99) <= 5,
+    `quota ${ns.map(quotaFor).join(',')} · kerb ${ns.map(kerbSize).join(',')} · gap ${ns.map((n) => gapFor(n).toFixed(1)).join(',')} · pace ${ns.map((n) => paceFor(n).toFixed(2)).join(',')}`);
+
+  const w = createWaves();
+  let woke = null;
+  for (let k = 0; k < quotaFor(1); k++) woke = w.delivered({ margin: 0.9, mult: 3, elapsed: 10 }) ?? woke;
+  const hot = w.heat();
+  for (let k = 0; k < 40; k++) w.delivered({ margin: 1, mult: 5, elapsed: 20 });
+  const maxed = w.heat();
+  const rng = makeRng(seed + 777);
+  const opts = { rng, reaction: 2.5, floor: 1, ceiling: 1e9 };
+  const tight = w.limitFor(100, { ...opts }).limit / w.limitFor(100, { ...opts }).patience;
+  for (let k = 0; k < 40; k++) w.struck();
+  const cold = w.heat();
+  const coldBattered = w.heat(0);
+  check('waves: a quota of drop-offs clears a wave into a breather, and heat stays within [-1, 1]',
+    woke === 2 && hot > 0 && maxed === 1 && cold === -1 && coldBattered === -1,
+    `wave after ${quotaFor(1)} → ${woke}, heat ${hot.toFixed(2)} / ${maxed} / ${cold}`);
+  w.reset();
+  w.delivered({ margin: 0.3, elapsed: 0 });
+  const held = w.holding(0);
+  for (let k = 1; k < quotaFor(1); k++) w.delivered({ margin: 0.3, elapsed: 50 });
+  check('waves: the breather holds riders back for BREATHER seconds after a clear and not before',
+    !held && w.holding(50 + BREATHER - 0.01) && !w.holding(50 + BREATHER + 0.01),
+    `held before clear ${held}, wave ${w.state.wave}`);
+  // The tuner's whole reach: the same trip, same patience, at heat -1 and +1.
+  const at = (heat) => { w.state.heat = heat; return { gap: w.gap(), k: 1 - PATIENCE_SWING * w.heat() }; };
+  const lo = at(-1); const hi = at(1);
+  check('waves: the tuner moves clocks and gaps by its swing and no further',
+    Math.abs(lo.k - (1 + PATIENCE_SWING)) < 1e-9 && Math.abs(hi.k - (1 - PATIENCE_SWING)) < 1e-9
+    && Math.abs(lo.gap / hi.gap - (1 + GAP_SWING) / (1 - GAP_SWING)) < 1e-9 && tight > 0,
+    `clock ×${hi.k.toFixed(2)}..×${lo.k.toFixed(2)}, gap ${hi.gap.toFixed(2)}..${lo.gap.toFixed(2)}s`);
+
+  // Live: a fare system on survival tops the kerb up to the wave's size.
+  setCityOccluders(buildings.mesh);
+  const wScene = new THREE.Scene();
+  const wTraffic = createTraffic(makeRng(seed + 790), wScene, 24, 24);
+  for (let step = 0; step < 120; step++) wTraffic.update(1 / 60);
+  const wv = createWaves();
+  const wFares = createFareSystem(makeRng(seed + 791), wScene, { race: () => true, waves: () => wv });
+  wFares.state.delivered = 1;
+  const kerbAfter = (secs) => {
+    for (let step = 0; step < 60 * secs; step++) { wTraffic.update(1 / 60); wFares.update(1 / 60, wTraffic.taxi); }
+    return wFares.state.fares.filter((f) => f.stage === 'waiting').length;
+  };
+  const k1 = kerbAfter(12);
+  wv.state.wave = 6;
+  const k6 = kerbAfter(12);
+  check('waves: a live board tops the kerb up to the wave\'s size',
+    k1 === kerbSize(1) && k6 === kerbSize(6), `wave 1: ${k1} waiting (want ${kerbSize(1)}), wave 6: ${k6} (want ${kerbSize(6)})`);
 }
 
 // Ride share (game/rideshare.js): the hidden tally on its own, then the two things it drives in

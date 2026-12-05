@@ -2823,6 +2823,49 @@ road distance from the robot and never by anything the taxi does, and it holds u
 leaves the board. Lose the race and the rider is gone — "Rider stolen!", the streak breaks, no
 strike.
 
+### Survival waves
+
+**Arcade plays the race in waves** (game/waves.js, Tyler, 2026-12-05: "Progressive rounds where we
+spawn more and more riders with shorter and shorter urgency timers", plus "a simple dynamic
+difficulty tuner that keeps the pressure on and takes into account how the player is doing").
+`?arcade=classic` is the continuous race above, unchanged.
+
+- **A wave is a number of drop-offs** (`quotaFor`: 3, 4, 5 … up to 8; wave 1 counts the tutorial
+  fare). Clearing one pops "Wave N", holds new riders back for `BREATHER` (4 s) and starts the next.
+- **Each wave puts more riders on the kerb** (`kerbSize`: 2, 3, 3, 4, 4, 5 …) on a shorter top-up gap
+  (`gapFor`: 5 s down to 1.5 s).
+- **…on shorter clocks.** A rider's clock is their trip at cruise times the wave's pace (`paceFor`:
+  1.4, down 0.1 a wave to difficulty.js's 0.85 floor at wave 7) times a patience draw
+  (`patienceFor`: 0.75–1.35, narrower than the race's own so a late kerb is not full of riders
+  nobody can make; from wave 8 its top comes down 0.05 a wave to 0.95, so the squeeze never stops
+  and a run does end). The delivery ramp's `pace` is not used in survival; the waves replace it.
+- **The run still ends the same way**: the third strike (a rider sent for and missed, or given up
+  aboard), a wreck or a bust. Riders passed over still walk off free. The run-end card shows the
+  deepest **Wave** in place of Time.
+
+**The tuner is one hidden number, `heat`** (-1 to 1), and it only touches the *next* rider's clock
+(±`PATIENCE_SWING`, 18%) and the gap before them (±`GAP_SWING`, 30%), never a rider already on the
+kerb. It moves on what the player did and nothing about where the taxi is (traffic never reacts to
+the player). **Every drop-off pushes it up a step**, a little more with clock to spare or at 2x or
+better and a little less when it scraped in (`TARGET_MARGIN`, 15% left, the measured median); **a
+strike knocks it back** about five drop-offs' worth; a rider walking off nudges it down; and a taxi
+under 60% health eases it while the damage stands, so a repair gives that back. A player who is not
+failing keeps getting squeezed until something gives, then gets a little room. `__taxi.waves`
+reads the wave, the drop-offs toward it and the heat live.
+
+`node tools/waves.mjs 12` (the autoplay perfect player at a 1.5 s reaction; `classic` as a fourth
+argument plays the continuous race for comparison). A person is slower than this player, so these
+are ceilings:
+
+| | wave p10 / median / p90 | drop-offs median | minutes median | ended by |
+|---|---|---|---|---|
+| cruise | 3 / 4 / 6 | 15 | 13.7 | 12 strikes |
+| loco | 5 / 6 / 9 | 31 | 20.3 | 11 wrecks, 1 strikes |
+| cruise, `classic` | | 13 | 12.0 | 12 strikes |
+| loco, `classic` | | 26 | 16.7 | 12 wrecks |
+
+Every number is a first guess, for tuning by playing.
+
 ### Ride share
 
 **How many robo-taxis are out follows how the player is doing** (game/rideshare.js, Tyler,
