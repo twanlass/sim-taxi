@@ -247,7 +247,9 @@ straight down at any pitch, on every face of a hip.
   wall box, which also reaches parts never stamped), that material's colour (a picker plus how much
   of the baked vertex colour it replaces, one uniform per material, `tuneColor` in
   city/procmat.js) and its levers. Hovering lights up what a click would take; the card drags by
-  its header and stays where it was put. Swaps and colours are live only; "Copy edits" hands them
+  its header and stays where it was put. A mesh with no uber shader gets an **Add uber shader** button: a zeroed
+  `aMat` on its geometry and the procedural layer on its material (one recompile), after which its
+  parts can be picked like any other. Swaps and colours are live only; "Copy edits" hands them
   back, with the moved levers, for baking into the builder (game/matedit.js, colours into
   `PROC_COLOR_DEFAULTS`).
 - ⚙️ **Shaders** is a tab of its own: one section per material (brick, concrete, sandstone, plaster,

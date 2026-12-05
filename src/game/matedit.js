@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { MAT, PROC, PROC_DEFAULTS, PROC_COLORS, tuneProc, tuneColor, onProcTune } from '../city/procmat.js';
+import {
+  MAT, PROC, PROC_DEFAULTS, PROC_COLORS, tuneProc, tuneColor, onProcTune, fillMat, patchProc, PROCMAT_CLASSIC,
+} from '../city/procmat.js';
 import { MAT_VARIANTS, PROC_GROUPS } from '../city/proclevers.js';
 import { unlitMaterial } from '../util/geo.js';
 
@@ -87,6 +89,7 @@ export function createMatEdit({ inspect, canvas, camera, scene }) {
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const edits = [];
+  const added = new Set(); // meshes the uber shader was put on from the card
 
   function pickAt(event) {
     const rect = canvas.getBoundingClientRect();
@@ -120,7 +123,7 @@ export function createMatEdit({ inspect, canvas, camera, scene }) {
     const attr = geo.attributes.aMat;
     const procOn = (Array.isArray(mesh.material) ? mesh.material : [mesh.material])
       .some((m) => m?.surfaces?.some((s) => String(s.key).startsWith('procmat')));
-    if (!attr || !procOn) return { mesh, attr: null, part: partOf(geo, hit.faceIndex) };
+    if (!attr || !procOn) return { mesh, attr: null, part: partOf(geo, hit.faceIndex), hit };
     const v = hit.face.a;
     const top = Math.round(attr.getX(v));
     const side = Math.round(attr.getY(v));
@@ -360,6 +363,29 @@ export function createMatEdit({ inspect, canvas, camera, scene }) {
       css(p, { opacity: 0.7 });
       card.append(p);
       showGlow(pickGlow, sel);
+      // Put it on (Tyler, 2026-12-05): a zeroed `aMat` on the geometry, so every part starts on
+      // "None" and draws as before, and the procedural layer on its material, which recompiles
+      // that one material (a beat on the first click). The material may be shared, so other meshes
+      // drawing with it pick the layer up too, harmlessly: without `aMat` they read id 0.
+      const mats = Array.isArray(sel.mesh.material) ? sel.mesh.material : [sel.mesh.material];
+      const can = !PROCMAT_CLASSIC && mats.every((m) => m?.isNodeMaterial);
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.textContent = 'Add uber shader';
+      add.disabled = !can;
+      add.title = can ? 'Then pick a material for this part or the whole mesh'
+        : 'Only on the WebGPU renderer (not ?renderer=classic or ?materials=classic)';
+      css(add, { marginTop: '8px', width: '100%', padding: '5px', font: 'inherit', cursor: can ? 'pointer' : 'default' });
+      add.addEventListener('click', () => {
+        fillMat([sel.mesh.geometry]);
+        for (const m of mats) {
+          if (!m.surfaces?.some((x) => String(x.key).startsWith('procmat'))) patchProc(m);
+          m.needsUpdate = true;
+        }
+        added.add(sel.mesh.name || '(unnamed)');
+        openCard(event, selectionFrom(sel.hit));
+      });
+      card.append(add);
       document.body.append(card);
       return;
     }
@@ -542,10 +568,13 @@ export function createMatEdit({ inspect, canvas, camera, scene }) {
       mesh: e.mesh, ...(e.scope === 'part' ? { part: true } : {}), at: e.at,
       from: NAME[e.from] ?? e.from, to: NAME[e.to] ?? e.to,
     }));
+    const uber = [...added];
     const colors = Object.fromEntries(
       Object.entries(PROC_COLORS).filter(([, c]) => c.amount > 0).map(([id, c]) => [NAME[id] ?? id, [c.hex, c.amount]]),
     );
-    return JSON.stringify({ variants, look, ...(Object.keys(colors).length ? { colors } : {}) });
+    return JSON.stringify({
+      ...(uber.length ? { uberAdded: uber } : {}), variants, look, ...(Object.keys(colors).length ? { colors } : {}),
+    });
   };
 
   inspect.onPick = (event) => {
