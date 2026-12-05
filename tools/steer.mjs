@@ -9,15 +9,17 @@
  */
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
-import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic } from '../src/sim/traffic.js';
+import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic, airborneHeight, setBridgeStunt } from '../src/sim/traffic.js';
+import { createDrawbridge } from '../src/game/drawbridge.js';
+import { deckHeightAt } from '../src/city/river.js';
 import { createLayout } from '../src/city/layout.js';
 import { findRoute, planOrigin, allIntersections } from '../src/game/route.js';
 import { intersectionCentre, ARRIVE_RADIUS } from '../src/game/fares.js';
 import { steerPlan, readSwipe, decisionLane, exitDirs } from '../src/game/steer.js';
 import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
 import { snapStick } from '../src/game/joystick.js';
-import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA } from '../src/city/grid.js';
-import { createFreeDrive, roadCorridors, screenToGround, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
+import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, riverBanks } from '../src/city/grid.js';
+import { createFreeDrive, createCollider, roadCorridors, screenToGround, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
 // The cruise-and-Loco model, which every free-driving check here was written against. The gas
 // pedal (the default) gets its own check below.
 // pedal (the default) gets its own check below. They also aim the stick by projecting a heading
@@ -388,7 +390,8 @@ taxi.stickNudge = 0;
     const p0 = lane.path.at(0);
     const p1 = lane.path.at(lane.length);
     const yaw0 = Math.atan2(-(p1.z - p0.z), p1.x - p0.x);
-    const open = createFreeDrive({ tune: CRUISE(), taxi, toScreen, live: () => true, stick: () => push, net,
+    // Not off the arch: the first lane this long is a bridge's, and a hop at the crest is not weight.
+    const open = createFreeDrive({ tune: { ...CRUISE(), bigAir: 0 }, taxi, toScreen, live: () => true, stick: () => push, net,
       locoSpeed: () => boostCruise() });
     // An open plain: this instance has no `solid`, and the test is over before the island ends.
     open.update(STEP);
@@ -447,16 +450,64 @@ taxi.stickNudge = 0;
     const walled = roadCorridors(net, kerb ? [{ cx: kerb.x, cz: kerb.z, hx: 2, hz: 2 }] : []);
     check('a pavement is open ground', kerb && corridors.inside(kerb.x, kerb.z));
     check('...and a building standing on it is not', kerb && !walled.inside(kerb.x, kerb.z));
-    // A wall met at a slant is a scrape along it, not a stop: into the east coast at 45°.
-    open.place(lineX(GRID_I) - 1, lineZ(0) + 3, -Math.PI / 4);
+    // A big tree's trunk is a post, set in hard: the car stops on it, and two trunks a car's width
+    // apart leave the gap between them open rather than blending into one wall.
+    {
+      // Somewhere open and well off every road, so neither the corridor nor the field's rounding
+      // has a say: a block interior on a grid line's diagonal, searched for.
+      let open2 = null;
+      for (let i = 0; i < GRID_I && !open2; i++) {
+        for (let j = 0; j < GRID_J && !open2; j++) {
+          const q = { x: (lineX(i) + lineX(i + 1)) / 2, z: (lineZ(j) + lineZ(j + 1)) / 2 };
+          if (corridors.distance(q.x, q.z) > 5) open2 = q;
+        }
+      }
+      const posts = open2 ? [{ x: open2.x - 1.6, z: open2.z, r: 0.6 }, { x: open2.x + 1.6, z: open2.z, r: 0.6 }] : [];
+      const treed = createCollider(net, [], undefined, { posts });
+      check('a big tree\'s trunk stops the car', open2 && treed.distance(open2.x - 1.6, open2.z) < 0
+        && treed.wallKind(open2.x - 1.6 + 0.4, open2.z) === 'tree');
+      // The donut shop's cruiser: a capsule on the road, which the corridor must not hand back.
+      const lane2 = net.lanes.find((l) => l.path && l.length > 10);
+      const mid2 = lane2.path.at(lane2.length / 2);
+      const t2 = lane2.path.tangentAt(lane2.length / 2);
+      const capped = createCollider(net, [], undefined, {
+        capsules: [{ ax: mid2.x - t2.x * 0.85, az: mid2.z - t2.z * 0.85, bx: mid2.x + t2.x * 0.85, bz: mid2.z + t2.z * 0.85, r: 1 }],
+      });
+      check('a parked car on the road stops the taxi, though the road is open there', corridors.inside(mid2.x, mid2.z)
+        && !capped.inside(mid2.x, mid2.z) && capped.wallKind(mid2.x, mid2.z) === 'car');
+      check('...and its ends are round: 45° off its nose is as far out as straight ahead', (() => {
+        const ahead = capped.distance(mid2.x + t2.x * 3, mid2.z + t2.z * 3);
+        const ox = t2.x * 0.85 + (t2.x - t2.z) * (2.15 / Math.SQRT2);
+        const oz = t2.z * 0.85 + (t2.z + t2.x) * (2.15 / Math.SQRT2);
+        return Math.abs(capped.distance(mid2.x + ox, mid2.z + oz) - ahead) < 0.15;
+      })());
+      check('...and the gap between two trunks stays open', open2 && Math.abs(treed.distance(open2.x, open2.z) - 1.0) < 0.05,
+        `${open2 && treed.distance(open2.x, open2.z).toFixed(2)}`);
+    }
+    // A wall met at a slant is a scrape along it, not a stop: into the east coast at 45°. The coast
+    // is `edgeReach` past the ring road (EDGE_REACH in game/freedrive.js), with the slab's rounded
+    // corners, so start a row in from the corner, a little short of the wall.
+    const reach = open.collider.edgeReach;
+    const z0 = reach > 0 ? lineZ(1) + 3 : lineZ(0) + 3;
+    open.place(lineX(GRID_I) + reach - 1, z0, -Math.PI / 4);
     taxi.v = SPEED;
     hold(-Math.PI / 4);
-    const z0 = lineZ(0) + 3;
     for (let t = 0; t < 1.5; t += STEP) open.update(STEP);
     push = null;
     // Ice: the slide keeps its speed. The first wall model kept half per second and ground to a halt.
     check('a wall met at a slant is a slide along it at full speed', taxi.v > 0.95 * SPEED && taxi.z - z0 > 9,
       `v ${taxi.v.toFixed(1)}, ${(taxi.z - z0).toFixed(1)} units along`);
+    // The edge stands out in the fog, not at the ring road's kerb (Tyler, 2026-12-02), and its
+    // corner follows the slab round rather than poking a square one out into the sky.
+    if (reach > 0) {
+      const midZ = lineZ(1) + 10;   // a row in from the corner, clear of the river
+      const kerb = lineX(GRID_I) + 4.5;
+      check('the island edge stands well out past the ring road\'s kerb',
+        corridors.inside(kerb + 12, midZ) && !corridors.inside(lineX(GRID_I) + reach + 0.5, midZ),
+        `reach ${reach}`);
+      const corner = { x: lineX(GRID_I) + reach - 0.5, z: lineZ(GRID_J) + reach - 0.5 };
+      check('...and its corners are rounded', !corridors.inside(corner.x, corner.z));
+    }
 
     // A building box out on open ground: a glancing slide down its face keeps its speed and never
     // goes inside, a corner clipped on the way past is ridden round rather than snagged on, and a
@@ -504,13 +555,24 @@ taxi.stickNudge = 0;
       check('a building met head-on still stops the taxi', taxi.v < 1 && taxi.x < cx - 3 - R + 0.1,
         `v ${taxi.v.toFixed(2)}`);
       push = null;
-      // ...and the brake held backs it out (brake to reverse).
+      // The brake alone holds it there (`reverseStick`)...
       const wallX = taxi.x;
       taxi.braking = true;
+      run(1);
+      check('nosed into a building, the brake alone does not back it up', wallX - taxi.x < 0.05,
+        `${(wallX - taxi.x).toFixed(2)} units back`);
+      // ...and with the stick pulled back as well, it backs out (brake to reverse).
+      hold(Math.PI);
       run(1.5);
+      const backed = wallX - taxi.x;
+      // Let the stick go and it rolls to a stop, the brake still down.
+      push = null;
+      run(1);
       taxi.braking = false;
-      check('nosed into a building, the brake held backs the taxi out', wallX - taxi.x > 2,
-        `${(wallX - taxi.x).toFixed(1)} units back off the wall`);
+      check('...the brake with the stick pulled back backs the taxi out', backed > 2,
+        `${backed.toFixed(1)} units back off the wall`);
+      check('...and letting the stick go stops it backing', Math.abs(taxi.v) < 0.05 && wallX - taxi.x < backed + 1.5,
+        `v ${taxi.v.toFixed(2)}`);
       run(2);
     }
 
@@ -703,6 +765,8 @@ taxi.stickNudge = 0;
           stick: () => (uturnSteer != null && dr.debug.uturn > 0 ? pushAt(taxi.yaw + uturnSteer) : stickPush),
           locoSpeed: () => boostCruise(), locoHeld: () => gasDown && !taxi.braking });
         dr.tune.driftHold = hold ? 1 : 0;
+        // The 70° corner sits inside the turn detent's catch; the drift is measured without it.
+        dr.tune.turnDetent = 0;
         dr.update(STEP);
         // Open ground: the middle of the north edge's road, heading east, at speed.
         dr.place(lineX(0) + 6, lineZ(0), 0);
@@ -829,8 +893,187 @@ taxi.stickNudge = 0;
         `${tapped.paid} paid (top ${tapped.topV.toFixed(1)} u/s), ${tapCoast.paid} off the gas`);
       gasDown = false;
     }
-    // Brake to reverse: the brake held on a stopped car backs it up once `reverseDelay` has run,
-    // letting go rolls it to a stop, and backing up the stick aims the tail.
+    // The turn detent: swinging the stick past a corner's street holds the nose on the street; well
+    // past it goes through; and on a straight a small push is not held at all.
+    {
+      let stickPush = null;
+      const turn = (deg, detent = true, seconds = 1) => {
+        const dt = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => stickPush, net,
+          locoSpeed: () => boostCruise(), locoHeld: () => true });
+        dt.tune.turnDetent = detent ? 1 : 0;
+        dt.update(STEP);
+        // Into a junction from the west, heading east at the gas top.
+        dt.place(lineX(2) - 6, lineZ(2) + 2, 0);
+        taxi.v = 16;
+        taxi.stalled = false;
+        taxi.braking = false;
+        dt.update(STEP);
+        stickPush = pushTo(-deg * (Math.PI / 180));
+        for (let t = 0; t < seconds; t += STEP) dt.update(STEP);
+        stickPush = null;
+        return (-taxi.yaw * 180) / Math.PI;
+      };
+      const pushTo = (h) => {
+        const sv = toScreen(Math.cos(h), -Math.sin(h));
+        return { dx: sv.x * 3, dy: sv.y * 3, len: Math.hypot(sv.x, sv.y) * 3 };
+      };
+      // Held for 1.5s: the hold has to outlast the corner's own swing counter running out.
+      // (The ¾ view reads a push a few degrees off as drawn, so "without" is compared, not assumed.)
+      const over = turn(115, true, 1.5);
+      const loose = turn(115, false, 1.5);
+      const through = turn(150, true, 1.5);
+      const nudge = turn(18, true, 0.3);
+      const nudgeLoose = turn(18, false, 0.3);
+      check('turn detent: a right swung past the street settles on it', Math.abs(over - 90) < 4 && loose > 105,
+        `${over.toFixed(0)}° right with it, ${loose.toFixed(0)}° without`);
+      check('...pushed well past it goes through, and a small push on a straight is untouched',
+        through > 130 && Math.abs(nudge - nudgeLoose) < 0.5,
+        `${through.toFixed(0)}° at a 150° push; ${nudge.toFixed(1)}° against ${nudgeLoose.toFixed(1)}° at an 18° push`);
+    }
+    // Off the arch: on the gas straight over an arched bridge the taxi hops over the crest, with a
+    // drift kick in hand it flies Big Air into the street past the far bank, and crossing the deck at
+    // a slant it does neither.
+    {
+      const banks = riverBanks();
+      let archI = -1;
+      for (let i = 0; i <= GRID_I && archI < 0; i++) {
+        if (Number.isFinite(deckHeightAt(lineX(i), (banks.z0 + banks.z1) / 2).toCrest)) archI = i;
+      }
+      const lands = [];
+      traffic.onTaxiLand((e) => lands.push(e));
+      const crestZ = (banks.z0 + banks.z1) / 2;
+      const fly = ({ kick = false, slant = 0, bigAir = 1 } = {}) => {
+        const yaw0 = -Math.PI / 2 + slant;
+        // Held on the heading it started on, so neither the magnet nor lane assist squares it up.
+        const hold = () => { const sv = toScreen(Math.cos(yaw0), -Math.sin(yaw0)); return { dx: sv.x * 3, dy: sv.y * 3, len: 3 }; };
+        const fa = createFreeDrive({ taxi, toScreen, live: () => true, stick: hold, net,
+          locoSpeed: () => boostCruise(), locoHeld: () => true });
+        fa.tune.turnDetent = 0;
+        fa.tune.laneAssist = 0;
+        fa.tune.bigAir = bigAir;
+        // The push read exactly as drawn, so the heading held is the heading meant.
+        fa.tune.stickCorrect = 1;
+        fa.tune.magnetOnStick = 0;
+        fa.update(STEP);
+        // Heading south (+z, yaw −π/2) over the bridge, aimed at the crest from 18 units out.
+        fa.place(lineX(archI) + 2 - Math.cos(yaw0) * 18, crestZ - (-Math.sin(yaw0)) * 18, yaw0);
+        taxi.v = boostCruise();
+        taxi.stalled = false;
+        taxi.braking = false;
+        if (kick) fa.kick(1.5, boostCruise() * 1.4);
+        lands.length = 0;
+        let top = 0;
+        let big = false;
+        let rolled = false;
+        for (let t = 0; t < 3 && !lands.length; t += STEP) {
+          fa.update(STEP);
+          traffic.update(STEP);
+          top = Math.max(top, airborneHeight(taxi));
+          big ||= taxi.hopBig === true;
+        }
+        for (let t = 0; t < 0.2; t += STEP) { fa.update(STEP); traffic.update(STEP); }
+        return { top, big, land: lands[0], z: taxi.z, inside: fa.drivable(taxi.x, taxi.z) };
+      };
+      const hop = fly();
+      const air = fly({ kick: true });
+      const slant = fly({ slant: (25 * Math.PI) / 180 });
+      const off = fly({ kick: true, bigAir: 0 });
+      check('off the arch: on the gas the taxi hops the crest, and with a kick it flies Big Air past the far bank',
+        archI >= 0 && hop.land && !hop.land.big && hop.top > 0.5 && hop.top < 3
+        && air.land?.big && air.top > 9 && air.land.z > banks.z1 && air.inside,
+        `hop ${hop.top.toFixed(1)} high, Big Air ${air.top.toFixed(1)} high landing at z ${air.land?.z.toFixed(1)} (far bank ${banks.z1.toFixed(1)})`);
+      check('...across the deck at a slant, or under ?freeair=classic, it does neither',
+        !slant.land && slant.top === 0 && !off.land && off.top === 0,
+        `slant ${slant.top.toFixed(1)}, classic ${off.top.toFixed(1)}`);
+    }
+    // The drawbridge: its arms down are a wall the taxi stops at; with the leaves rising through the
+    // jump window and the taxi on the gas it is Mega Air over the gap; open, it is a road.
+    {
+      const db = createDrawbridge(new THREE.Scene(), makeRng(5));
+      const lands = [];
+      traffic.onTaxiLand((e) => lands.push(e));
+      setBridgeStunt(db?.stunt ?? null);
+      const cross = ({ phase, lift = 0, gas = true, gate = 1, smash = 1, barrier = 1 }) => {
+        db.state.phase = phase;
+        db.state.lift = lift;
+        db.state.barrier = barrier;
+        db.state.knocked = [-1, -1];
+        const fb = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => null, net,
+          locoSpeed: () => boostCruise(), locoHeld: () => gas, drawbridge: () => db });
+        fb.tune.turnDetent = 0;
+        fb.tune.bridgeGate = gate;
+        fb.tune.bridgeSmash = smash;
+        fb.update(STEP);
+        fb.place(db.arms.cx + 2, db.arms.z0 - 16, -Math.PI / 2);
+        taxi.v = gas ? boostCruise() : SPEED;
+        taxi.stalled = false;
+        taxi.braking = false;
+        lands.length = 0;
+        let mega = false;
+        for (let t = 0; t < 3.5 && !lands.length; t += STEP) {
+          fb.update(STEP);
+          traffic.update(STEP);
+          mega ||= taxi.hopKind === 'bridge';
+        }
+        for (let t = 0; t < 0.3; t += STEP) { fb.update(STEP); traffic.update(STEP); }
+        return { z: taxi.z, mega, land: lands[0], knocked: db.state.knocked[0] >= 0, both: db.state.knocked.every((k) => k >= 0) };
+      };
+      if (!db) check('the drawbridge builds headless', false);
+      else {
+        const up = cross({ phase: 'up', lift: 1 });
+        const jump = cross({ phase: 'lifting', lift: 0.3 });
+        const coast = cross({ phase: 'lifting', lift: 0.3, gas: false });
+        const open = cross({ phase: 'open' });
+        const classic = cross({ phase: 'up', lift: 1, gate: 0 });
+        // Smashing the arms (`bridgeSmash`): coming down at 21° is Mega Air too, and so is lifting at
+        // 4° (under the rails' 8°); flat with the arms down it smashes both and drives across; past
+        // 45° it is still the wall; and under `?bridgesmash=classic` the lowering leaf is a wall.
+        const falling = cross({ phase: 'lowering', lift: 0.3 });
+        const early = cross({ phase: 'lifting', lift: 4 / 70 });
+        const flat = cross({ phase: 'closing', lift: 0, barrier: 1 });
+        const steep = cross({ phase: 'lowering', lift: 50 / 70 });
+        const oldFalling = cross({ phase: 'lowering', lift: 0.3, smash: 0 });
+        check('drawbridge: arms down stop the taxi at them, and off the gas in the jump window too',
+          up.z < db.arms.z0 && !up.mega && coast.z < db.arms.z0 && !coast.mega,
+          `stopped at z ${up.z.toFixed(1)} and ${coast.z.toFixed(1)} against arms at ${db.arms.z0.toFixed(1)}`);
+        check('...on the gas with the leaves rising it is Mega Air, landing past the far bank with the arm knocked',
+          jump.mega && jump.land?.big && jump.land.kind === 'bridge' && jump.land.z > db.arms.z1 && jump.knocked,
+          `landed at z ${jump.land?.z.toFixed(1)} (far arm ${db.arms.z1.toFixed(1)})`);
+        check('...the leaves coming down below 45° are Mega Air as well, and so is the start of the lift',
+          falling.mega && falling.land?.z > db.arms.z1 && falling.knocked && early.mega && early.land?.z > db.arms.z1,
+          `falling landed ${falling.land?.z.toFixed(1)}, early ${early.land?.z.toFixed(1)}`);
+        check('...flat with the arms down, it smashes through both arms and drives across',
+          !flat.mega && flat.z > db.arms.z1 && flat.both, `reached z ${flat.z.toFixed(1)}, both knocked ${flat.both}`);
+        check('...past 45°, and under ?bridgesmash=classic coming down, the arms are still the wall',
+          !steep.mega && steep.z < db.arms.z0 && !oldFalling.mega && oldFalling.z < db.arms.z0,
+          `steep ${steep.z.toFixed(1)}, classic ${oldFalling.z.toFixed(1)} against ${db.arms.z0.toFixed(1)}`);
+        check('...and open, or under ?freebridge=classic, it is a road',
+          open.z > db.arms.z1 && !open.mega && classic.z > db.arms.z1,
+          `open reached z ${open.z.toFixed(1)}, classic ${classic.z.toFixed(1)}`);
+      }
+      // A free taxi stopped on the deck holds the cycle in `clearing`, as any car does: the leaf never
+      // lifts out from under it.
+      if (db) {
+        const fs = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => null, net,
+          locoSpeed: () => boostCruise(), locoHeld: () => false, drawbridge: () => db });
+        fs.update(STEP);
+        fs.place(db.arms.cx + 2, (db.span.z0 + db.span.z1) / 2, -Math.PI / 2);
+        taxi.v = 0;
+        taxi.braking = true;
+        db.state.phase = 'open';
+        db.state.lift = 0;
+        db.request();
+        for (let t = 0; t < 1; t += STEP) { fs.update(STEP); traffic.update(STEP); db.update(STEP, traffic.cars); }
+        check('...and a taxi stopped on the deck holds the lift in clearing', db.state.phase === 'clearing',
+          `phase ${db.state.phase}, taxi lane ${taxi.lane?.id} against ${db.laneIds.join('/')}`);
+        db.release();
+        taxi.braking = false;
+      }
+      setBridgeStunt(null);
+    }
+    // Brake to reverse: the brake held on a stopped car with the stick pulled back backs it up once
+    // `reverseDelay` has run; the brake alone does not (`reverseStick`); letting go rolls it to a
+    // stop; and backing up the stick aims the tail.
     {
       let stickPush = null;
       const rv = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => stickPush, net,
@@ -844,6 +1087,11 @@ taxi.stickNudge = 0;
       taxi.v = 0;
       taxi.stalled = false;
       taxi.braking = true;
+      for (let t = 0; t < 1.5; t += STEP) rv.update(STEP);
+      const alone = taxi.v;
+      // Pulled back: due south, behind the nose.
+      const south = toScreen(0, 1);
+      stickPush = { dx: south.x * 30, dy: south.y * 30, len: 30 };
       for (let t = 0; t < 0.2; t += STEP) rv.update(STEP);
       const early = taxi.v;
       // Read after an update: `place` moves the model, and `taxi.z` follows on its next frame.
@@ -852,25 +1100,84 @@ taxi.stickNudge = 0;
       const backing = taxi.v;
       const backed = taxi.z - z0;
       taxi.braking = false;
+      stickPush = null;
       for (let t = 0; t < 3; t += STEP) rv.update(STEP);
       const after = taxi.v;
-      check('brake held at a stop: nothing for the first moment, then it backs up',
+      check('the brake alone, held at a stop, does not back it up', alone === 0, `v ${alone.toFixed(2)} after 1.5s`);
+      check('brake held at a stop with the stick back: nothing for the first moment, then it backs up',
         early === 0 && Math.abs(backing + FREE_TUNING.reverseSpeed) < 0.05 && backed > 2,
         `v ${early.toFixed(2)} at 0.2s, ${backing.toFixed(2)} at 1.7s, ${backed.toFixed(1)} units backed (south)`);
       check('...and letting go of the brake rolls it to a stop', after === 0, `v ${after.toFixed(2)}`);
-      // Backing up with the stick pushed east: the tail swings east, the nose round to the west.
+      // Backing up with the stick pushed east: the tail swings east, the nose round to the west. East
+      // is square off a north nose, not behind it, so it sets off pulled back to the south-east. The
+      // stick read exactly as drawn (`stickCorrect` 1), so the push is the ground direction it names;
+      // under the shipped 0 a screen push that is drawn due east reads a few degrees north of it.
+      rv.tune.stickCorrect = 1;
       taxi.braking = true;
       rv.place(lineX(1) + 2, lineZ(GRID_J) - 40, Math.PI / 2);
       taxi.v = 0;
+      const se = toScreen(1, 1);
+      stickPush = { dx: se.x * 4, dy: se.y * 4, len: Math.hypot(se.x, se.y) * 4 };
+      for (let t = 0; t < 0.6; t += STEP) rv.update(STEP);
       const east = toScreen(1, 0);
       stickPush = { dx: east.x * 4, dy: east.y * 4, len: Math.hypot(east.x, east.y) * 4 };
-      for (let t = 0; t < 3; t += STEP) rv.update(STEP);
+      for (let t = 0; t < 2.4; t += STEP) rv.update(STEP);
       stickPush = null;
       taxi.braking = false;
       const noseOff = Math.abs(Math.atan2(Math.sin(taxi.yaw - Math.PI), Math.cos(taxi.yaw - Math.PI)));
       check('...and backing up, the stick aims the tail', noseOff < 0.3 && taxi.v < 0,
         `nose ${((taxi.yaw * 180) / Math.PI).toFixed(0)}° (west is 180°), v ${taxi.v.toFixed(2)}`);
       for (let t = 0; t < 3; t += STEP) rv.update(STEP);
+      // Tyler, 2026-12-03: "it effectively feels like the taxi turns the opposite direction the
+      // joystick is pushing". Braking a moving car to a stop with the stick swung round behind it
+      // (into a sharp corner) stops and holds; it does not drop into reverse and swing the nose away
+      // from the thumb on the frame it stops (shipped `reverseDelay` 0).
+      rv.tune.reverseDelay = 0;
+      rv.place(lineX(1) + 2, lineZ(GRID_J) - 40, Math.PI / 2);
+      for (let t = 0; t < 0.1; t += STEP) rv.update(STEP);
+      taxi.v = 6;
+      rv.update(STEP);
+      taxi.braking = true;
+      const sw = toScreen(-1, 1);
+      stickPush = { dx: sw.x * 30, dy: sw.y * 30, len: Math.hypot(sw.x, sw.y) * 30 };
+      for (let t = 0; t < 1.5; t += STEP) rv.update(STEP);
+      const heldStop = taxi.v;
+      // ...and a fresh press of the brake at the stop, stick still back, does back it up.
+      taxi.braking = false;
+      rv.update(STEP);
+      taxi.braking = true;
+      for (let t = 0; t < 1; t += STEP) rv.update(STEP);
+      const freshBack = taxi.v;
+      check('braked to a stop with the stick behind, it holds rather than reversing (nose not swung off the stick)',
+        heldStop === 0 && freshBack < -1, `v ${heldStop.toFixed(2)} held, ${freshBack.toFixed(2)} after a fresh press`);
+      // On the gas out of a reverse, the stick steers the nose while the car is still rolling back:
+      // pushed east off a north nose, the nose comes round east, not west.
+      let gasDown = false;
+      const gv = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => stickPush, net,
+        locoSpeed: () => boostCruise(), locoHeld: () => false, gasHeld: () => gasDown });
+      gv.tune.gasPedal = 1;
+      gv.tune.stickCorrect = 1;
+      gv.update(STEP);
+      gv.place(lineX(1) + 2, lineZ(GRID_J) - 40, Math.PI / 2);
+      taxi.braking = false;
+      taxi.v = -FREE_TUNING.reverseSpeed;
+      gv.update(STEP);
+      taxi.v = -FREE_TUNING.reverseSpeed;
+      const yaw0 = taxi.yaw;
+      gasDown = true;
+      const ea = toScreen(1, 0);
+      stickPush = { dx: ea.x * 30, dy: ea.y * 30, len: Math.hypot(ea.x, ea.y) * 30 };
+      let firstSwing = 0;
+      for (let t = 0; t < 0.25; t += STEP) {
+        gv.update(STEP);
+        if (!firstSwing && Math.abs(taxi.yaw - yaw0) > 1e-3) firstSwing = Math.sign(taxi.yaw - yaw0);
+      }
+      gasDown = false;
+      stickPush = null;
+      taxi.v = 0;
+      for (let t = 0; t < 1; t += STEP) gv.update(STEP);
+      check('on the gas out of a reverse, the stick steers the nose the way it points (east = clockwise)',
+        firstSwing === -1, `first swing ${firstSwing > 0 ? 'anticlockwise (west)' : firstSwing < 0 ? 'clockwise (east)' : 'none'}`);
     }
     // Lane assist: hands off, a car on a street but off its lane is drawn into the lane without
     // weaving — with the street magnet off (Tyler's own settings: magnet 0°, magnet pull 0), and

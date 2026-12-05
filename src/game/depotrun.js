@@ -68,7 +68,7 @@ const LEFT_PENALTY = 0.25;
  * @param farMouth where the left in leaves the far lane (`entryPath(site, 'far').mouth`), or null for
  *                 no left in — a main street, or `?garageroute=classic`
  * @param cars     every vehicle, for the gap a left in waits for
- * @param onArrive `(s0, handBack, side) => boolean` — the taxi reached the mouth `s0` past it; take it
+ * @param onArrive `(s0, handBack, side, free) => boolean` — the taxi reached the mouth `s0` past it; take it
  *                 in by `side` ('near' or 'far'). Returns whether it was taken. `handBack` is the job
  *                 the tap interrupted.
  */
@@ -170,6 +170,14 @@ export function createDepotRun({
     if (state.tries > MAX_TRIES || !plan()) reset();
   }
 
+  /**
+   * Free driving (game/freedrive.js): no tap and no route. While main.js says a damaged free taxi is
+   * near, `arrive` takes it once it is up the driveway (main.js, `opening.nearIn`). Not on the lane at
+   * the mouth: driving past the garage is driving past (Tyler, 2026-12-02).
+   */
+  let freeArmed = false;
+  function arm(want) { freeArmed = Boolean(want) && !state.active; }
+
   function update(dt) {
     if (!state.active) return;
     state.clock += dt;
@@ -198,6 +206,11 @@ export function createDepotRun({
     state,
     send,
     update,
+    arm,
+    /** A free taxi caught `s0` along the `side` way in off the lane (main.js, `opening.nearIn`). */
+    arrive(s0, side) {
+      if (freeArmed && !state.active && onArrive(s0, null, side, true)) freeArmed = false;
+    },
     /** The route band, dragged — the waypoint plus the lane the plain re-plan would drop. */
     reroute: (via) => routeTo(chosen.target, { via, onto: chosen.lane.d }),
     active: () => state.active,

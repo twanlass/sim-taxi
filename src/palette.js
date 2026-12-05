@@ -459,6 +459,8 @@ export const PALETTE = {
   roboGlass: '#2B3C4E',
   roboSensor: '#22262C',
   roboGlow: '#3FE9FF',
+  // A robo-taxi the taxi rammed, standing down (game/robotaxi.js DOWN_SECONDS): its lamps blink this.
+  roboDown: '#FF8A1F',
   // Ghost outline (geometry/ghostoutline.js): the silver itself, already at the lightness the
   // other vehicles' ghosts are lifted to.
   roboGhost: '#BCC2C9',
@@ -1117,7 +1119,9 @@ export const PALETTE = {
   // The gas station (city/gasstation.js), the roadside block's other business: a green canopy
   // with a yellow stripe — green rather than red so the red tube man in front of it still reads —
   // a cream brick store, white pumps, and the bright underside every forecourt canopy has at night.
-  gasGreen: '#D9342B',  // red since 2026-11-29 (Tyler: "swap teal for a red"); was #2EACEA
+  // Red since 2026-11-29 (Tyler: "swap teal for a red"; was #2EACEA). Toned down 2026-12-04 from
+  // #D9342B (HSL 3/70/51), which read as neon at play zoom (Tyler), to 5/53/48: same hue, less chroma.
+  gasGreen: '#BC4639',
   gasStripe: '#F5C531',
   gasWhite: '#F1F0EA',
   gasStoreWall: '#D8C7A6',
@@ -1515,6 +1519,10 @@ export const PALETTE = {
   // in the colour of grass is a figure nobody sees.
   statueStone: '#C9C3B4',
   statuePlinth: '#8E8A80',
+  // The open courtyard's paving (city/buildings.js): a cooler, greyer stone than the block's warm
+  // `sidewalk` (#CDBFA6) outside the railing, so the yard reads as its own ground and not as the
+  // pavement carrying on through a gap in the building.
+  courtPaving: '#B4B0A6',
 
   // Roadworks. The warm end of the wheel is already spoken for twice over — the taxi owns yellow
   // outright and the urgency scale owns the ambers below it. Measured where `getHSL` measures,
@@ -1640,6 +1648,9 @@ export const PALETTE = {
   cinderDark: '#8A3320',
   plowGhost: '#F5B27A',
   santaRed: '#C8202A',
+  // The taxi's Santa hat (geometry/santahat.js): a step brighter than Santa's own coat, which went
+  // maroon at ~10px under the snow's grey light and read as a brown lump on the roof.
+  santaHatRed: '#E8262E',
   santaFur: '#F4F1EA',
   santaBelt: '#1C1A1A',
   santaSack: '#8A5A2E',

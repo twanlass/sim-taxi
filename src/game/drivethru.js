@@ -103,6 +103,12 @@ const DECIDE_AHEAD = 6;
 const CATCH = 1.0;
 /** How far off the lane centre a car may be and still count as on it — the weave, mostly. */
 const LANE_TOL = 1.3;
+// A free-driven taxi's turn in (`onTheLot`): how close to the path, and over which stretch of it
+// around the entrance kerb (`enterS`), in units. The kerb is where "up onto the curb" starts, and a
+// unit short of it is the front wheels at the dropped kerb; past it the lot is already a queue.
+const FREE_ON_LOT = 1.6;
+const FREE_KERB_BEFORE = 1;
+const FREE_KERB_AFTER = 3;
 
 // Speeds through the lot, in u/s.
 const ENTRY_V = 4.6;      // round the turn in off the road
@@ -215,6 +221,25 @@ export function createDriveThru({
    * Everything on it is written here and nowhere else.
    */
   let ticket = null;
+
+  /**
+   * Where on the path a free-driven car is, if it is coming in over the entrance kerb: within
+   * `FREE_ON_LOT` of the path somewhere from `FREE_KERB_BEFORE` short of the kerb to `FREE_KERB_AFTER`
+   * past it, and pointing along it. Only the entrance — a car that got onto the lot some other way
+   * (over the pavement from the side) is not a car in the queue.
+   */
+  function onTheLot(car) {
+    if (car.staged || car.crashed) return null;
+    let best = null;
+    for (let s = Math.max(0, enterS - FREE_KERB_BEFORE); s <= enterS + FREE_KERB_AFTER; s += 0.1) {
+      const p = path.at(s);
+      const d = Math.hypot(p.x - car.x, p.z - car.z);
+      if (!best || d < best.d) best = { s, d };
+    }
+    if (!best || best.d > FREE_ON_LOT) return null;
+    const t = path.tangentAt(best.s);
+    return Math.cos(car.yaw) * t.x - Math.sin(car.yaw) * t.z > 0.5 ? best.s : null;
+  }
 
   /** Is this car on the mouth's own lane, in the right direction, and driveable? */
   const atTheMouth = (car) => !car.isTruck && !car.crashed && !car.staged
@@ -334,7 +359,17 @@ export function createDriveThru({
     // --- Take the player in, if they were sent ------------------------------
     // Before the ambient roll, so a car arriving on the same frame cannot take the last place in a
     // lot that is being held for the taxi.
-    if (ticket?.stage === 'invited' && atTheMouth(ticket.car)) {
+    // A free-driven taxi (`free` on the ticket) is not caught on the lane: driving past the mouth is
+    // driving past (Tyler, 2026-12-02: "I just drove straight past the burger joint and got sucked
+    // into it"). It is taken once it has turned in through the entrance and is coming over the kerb
+    // onto the lot (`onTheLot`).
+    if (ticket?.stage === 'invited' && ticket.free) {
+      const s0 = onTheLot(ticket.car);
+      if (s0 != null && queue.length < CAPACITY && (!queue.length || queue[queue.length - 1].s >= s0 + GAP)) {
+        take(ticket.car, s0, ticket);
+      }
+    }
+    if (ticket?.stage === 'invited' && !ticket.free && atTheMouth(ticket.car)) {
       // The lane the mouth is on runs −X, so a car short of the driveway is at a *greater* x.
       const ahead = ticket.car.x - site.entry.x;
       if (ahead <= DECIDE_AHEAD && ahead > -CATCH) {
@@ -522,9 +557,9 @@ export function createDriveThru({
    * stands. Only an *invited* one can be dropped, though — a taxi already in the lot is being driven
    * by this module, and there is nowhere to put it down between the two kerbs.
    */
-  function inviteTaxi(car) {
+  function inviteTaxi(car, { free = false } = {}) {
     if (ticket?.stage === 'inlot') return ticket;
-    ticket = { car, stage: 'invited', approached: false, served: false, missed: false };
+    ticket = { car, stage: 'invited', approached: false, served: false, missed: false, free };
     return ticket;
   }
 

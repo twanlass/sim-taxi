@@ -20,7 +20,7 @@ import { createLocoFlame } from './locoflame.js';
 import { createBlast } from './blast.js';
 import { createSkidMarks } from './skidmarks.js';
 import { createSplashSound } from './splashsound.js';
-import { buildLogo, createDebris, LOGO_HEIGHT } from './splashlogo.js';
+import { buildLogo, createDebris, LOGO_HEIGHT, DEPTH as LOGO_DEPTH } from './splashlogo.js';
 
 /**
  * The startup screen: ROCKET RIDES in white block letters on black (game/splashlogo.js), and the
@@ -216,6 +216,19 @@ export function splashAim(aspect) {
 /** The logo's baseline above the road, for its middle to sit on `splashAim`. */
 export function logoBase(aspect) {
   return (splashZoom(aspect) * ROAD_DOWN) / view.rise - LOGO_HEIGHT / 2;
+}
+
+/**
+ * How far down the frame the word's lowest pixel lands, as a fraction of its height: the word is
+ * centred, so it is half the frame plus the word's own drawn half-height (cap stack foreshortened
+ * by `rise`, plus the slab's depth tipped toward the camera) over the frame's. The load bar hangs off
+ * this. A phone in portrait is width-bound (half-height 10.8) and the word ends 58% down; landscape
+ * is height-bound at 6.5 and it ends 63% down, which put the bar's old fixed 64vh flush against
+ * the bottom of RIDES (Tyler, 2026-12-03).
+ */
+export function logoBottom(aspect) {
+  const half = (LOGO_HEIGHT * view.rise) / 2 + LOGO_DEPTH * view.dir.y;
+  return 0.5 + half / (2 * splashZoom(aspect));
 }
 
 /** Half the car's drawn extent across its line of travel on screen, roof and wheelie included. */

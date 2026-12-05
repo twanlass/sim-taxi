@@ -695,6 +695,9 @@ second before the slam. It shipped as one turn (to 80%), which Tyler found too s
 jump in the game; `?megaflip=classic` keeps it. main.js slows the sim to 0.28 at the apex (Big Air's
 0.4) for it, and the meter pays **Mega Air +3**.
 
+Joystick mode reaches the same arc without a lane: its arms are a wall to the free taxi and the
+gate's `go` launches it from the near arm ([gameplay.md](gameplay.md#steering), `bridgeGate`).
+
 `tools/probe.mjs` drives it end to end: held at the line with the arms down, launched inside the
 window with the arm knocked, past 90% of `MEGA_AIR_HEIGHT`, upside down twice mid-flight (once under
 `?megaflip=classic`) and upright at touchdown past the far bank on a route that wanted to turn there,

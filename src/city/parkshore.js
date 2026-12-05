@@ -6,6 +6,7 @@ import { coastNorth, harborBasin } from './grid.js';
 import { KERB_H, FADE_RINGS } from './ground.js';
 import { northParkBounds, PARK_FADE, NORTH_THIN } from './northpark.js';
 import { parkShore, seawallX } from './harborplan.js';
+import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
 
 // The park shore (`?parkshore=classic` keeps the seawall curling west under the park's corner).
 //
@@ -66,10 +67,10 @@ export function createParkShore() {
   const zN = coastNorth();
   const parts = [
     slab(strip(b.x1, zN, b.z1), KERB_H, PALETTE.kerb),
-    flat(strip(b.x1, b.z1 - WALK, b.z1), LAWN_Y, PALETTE.sidewalk),
-    flat(strip(b.x1, zN, b.z1 - WALK), LAWN_Y, PALETTE.park),
+    groundMat(flat(strip(b.x1, b.z1 - WALK, b.z1), LAWN_Y, PALETTE.sidewalk), MAT.PAVING),
+    groundMat(flat(strip(b.x1, zN, b.z1 - WALK), LAWN_Y, PALETTE.park), MAT.LAWN),
   ];
-  const mesh = new THREE.Mesh(mergeGeometries(parts, false), propMaterial());
+  const mesh = new THREE.Mesh(mergeGeometries(fillMat(parts), false), patchProc(propMaterial()));
   parts.forEach((p) => p.dispose());
   mesh.castShadow = true;
   mesh.receiveShadow = true;

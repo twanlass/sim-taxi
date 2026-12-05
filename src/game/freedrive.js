@@ -10,7 +10,8 @@
  * exactly those four), the fare loop (which arrives by position), and — while it is plainly in a
  * lane — a place in that lane's queue, so the car behind follows it (`freeInLane` in sim/traffic.js).
  * What it gives up is the rest of the lane arithmetic: signals do not bind it, nobody yields to it,
- * and the lane moves — the overtake, the U-turn, the drift, the bridge hop — have nothing to stand on.
+ * and the rails' lane moves — the overtake, the U-turn, the drift — have nothing to stand on (it has its
+ * own drift, U-turn and Big Air off the arches, below).
  *
  * **The stick is a heading.** Its screen direction is turned back into a ground direction through
  * the live camera, so the taxi goes where the thumb points *on screen*. Hands off, it holds its
@@ -48,8 +49,10 @@
  * on when one of those takes the wheel back (`taxi.free = false`).
  */
 import { cityNetwork } from '../city/roadnet.js';
-import { SPEED, DRIFT_CHAIN } from '../sim/traffic.js';
-import { GRID_I, GRID_J, lineX, lineZ, riverBanks } from '../city/grid.js';
+import { SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MIN_V, DRIFT_LAUNCH_GRACE, MEGA_AIR_PAST, launchHop } from '../sim/traffic.js';
+import { deckHeightAt } from '../city/river.js';
+import { GRID_I, GRID_J, lineX, lineZ, riverBanks, SLAB_MARGIN, BIG_CITY } from '../city/grid.js';
+import { EDGE_FADE, SLAB_RADIUS } from '../city/ground.js';
 
 // Top speed with Loco held, in u/s, when main.js does not pass the game's own (`boostCruise`). The
 // first cut ran 15 on the theory that a thumb aims worse than a lane; Tyler: "too slow".
@@ -72,6 +75,14 @@ const GAS_ACCEL = 12;
 const REVERSE_DELAY = 0.3;
 const REVERSE_SPEED = 4;
 const REVERSE_ACCEL = 6;
+// ...and only with the stick pulled back as well (`reverseStick`; Tyler, 2026-12-03: "let's not make
+// break alone do the reverse. I think we need to also be pulling backwards on the joystick"). The
+// brake alone stops the car and holds it there. "Back" is the stick pointing more than this far off
+// the nose — behind the car, in the ¾ views where the stick is a heading — or pulled down in Turn
+// steering. Backing up, the stick aims the tail, so the same test keeps it backing: let the stick go,
+// or swing it round in front of the nose, and the car rolls to a stop. `?reverse=classic` is the
+// brake alone (main.js).
+const REVERSE_BACK = Math.PI / 2;
 // The drift (Tyler, 2026-11-25: "some drifting?"): steering at speed, a tap of the brake — the
 // game's own drift gesture, a thumb sliding off the gas onto the brake and back (game/pedals, "The
 // pedal slide") — breaks the rear loose. While it lasts the tyres take a sideways slide back at
@@ -128,6 +139,50 @@ const UTURN_TIME = 0.6;
 // 2.5 to 5.7 units, landing anywhere from the near lane to the kerb beyond the far one. It still
 // ends facing back the way the car came in; the stick decides where.
 const UTURN_STEER = 1.5;
+// The turn detent (`turnDetent`; Tyler, 2026-12-01: quick lefts and rights "oversteer and sort of do
+// a partial U-turn... there isn't any friction to the turn"). With the near-instant nose, a turn
+// stops wherever the stick is pointing, and a thumb that swings past the street swings the car past
+// it too. So once a corner has swung `DETENT_FROM` — a real turn, never a lane change or a
+// correction on a straight — a nose within `DETENT` of a street's direction is held on it, unless the
+// stick asks for more than `DETENT_BREAK` past that street, which goes straight through (a U-turn,
+// a diagonal off a corner). It acts on the turn's result only: the stick is read as it always was.
+const DETENT_FROM = (45 * Math.PI) / 180;
+const DETENT = (25 * Math.PI) / 180;
+const DETENT_BREAK = (40 * Math.PI) / 180;
+// The stick moving this far from where it was when the detent caught lets go of it.
+const DETENT_MOVE = (12 * Math.PI) / 180;
+// Off the arch (`bigAir`; Tyler, 2026-12-01: "make ... big air work"). The rails' launch, on free
+// driving's terms: a taxi on the gas crossing an arched bridge within `ARCH_ALIGN` of straight
+// along it leaves the deck `HOP_LEN / 2` short of the crest (so the hop's apex lands over the top,
+// see sim/traffic.js), and with a drift kick in hand — or spent within `DRIFT_LAUNCH_GRACE` of travel
+// — that hop is Big Air. The heading is squared onto the bridge as it leaves: the flight is a
+// straight line along the road it took off from, and only a straight line along it is sure to come
+// down in the street past the far bank rather than in the river or on a roof. 20° is about the
+// widest a thumb is off a street once the magnet has let it go; wider is a car crossing the deck
+// at an angle, which the arch does not launch.
+const ARCH_ALIGN = (20 * Math.PI) / 180;
+// The drawbridge (`bridgeGate`; Tyler, 2026-12-01: "do the draw bridge"). Free driving is off the
+// lanes and deaf to the closures, so the arms are a wall: from when they start down until they are
+// half way back up, the road from arm to arm is solid (`arms`/`barred` in game/drawbridge.js). The
+// one way past is the rails' Mega Air: when the drawbridge's own gate says go (on the gas, the
+// leaves rising through 8°–45°), a taxi lined up within `ARCH_ALIGN` reaching within
+// `MEGA_AIR_REACH` of the near arm knocks it and flies the traffic model's bridge arc. Any other
+// time it is the wall.
+// How far short of the arm the launch reaches back, past the body's own radius: a frame at Loco is
+// 0.4 units, so 1.5 is several frames' warning before the wall would have stopped it.
+const MEGA_AIR_REACH = 1.5;
+// Smashing the arms (`bridgeSmash`; Tyler, 2026-12-03: "when the drawbridge is at like not its full
+// tilt ... I should be able to smash through the barricade and make the jump"). The rails' window —
+// on the way up, 8°–45° — was the only time the arms gave, and it lasts a couple of seconds of a
+// cycle the player mostly meets with the leaves already up or coming down. Now, on the gas at speed,
+// the arms give whenever the leaves are below the window's top (`STUNT_TO`, 45°), rising *or*
+// falling: up the leaf and Mega Air off it while it is above `SMASH_FLAT`, or while it is lifting at
+// all (it will be under the car in a moment); through the arms and straight across while it is flat —
+// the arms coming down before the lift, the last of the lowering, the arms going back up. Past 45°,
+// or off the gas, or slow, the arms are still the wall, and the taxi bounces off them.
+const SMASH_FLAT = (2 * Math.PI) / 180;
+/** The detent's angles, for the steering overlay (game/drivedebug.js) to draw its windows. */
+export const DETENT_ANGLES = { from: DETENT_FROM, catch: DETENT, break: DETENT_BREAK, move: DETENT_MOVE };
 const CORNER_QUIET = 0.3;
 // The stick is asking for a turn: the heading it wants is this far off the nose, radians, or the
 // nose is already swinging this fast, rad/s.
@@ -179,6 +234,20 @@ const BODY_R = 1.1;
 // How round the seams of the field are, in units (the `k` of a polynomial smooth min/max): where a
 // bridge leaves the bank, where the ring road meets the coast, between a building box and the river.
 const WALL_SMOOTH = 2;
+// How far past the ring road's centreline the island's edge stops the taxi, in units (Tyler,
+// 2026-12-02: "probably need to expand outer ring collision farther into the cloud fog"). It used to
+// be the centreline itself, which with the corridor unioned on top put the wall at the ring road's
+// outer kerb — a hard stop in plain sight, with 13.5 units of apron and the whole fade still to go.
+// Now it is halfway across the fade (`EDGE_FADE`, city/ground.js) past the slab's own edge
+// (`SLAB_MARGIN / 2`), where the asphalt is about half faded into the sky: the body stops in the
+// haze, and the drawn nose, two units further on, is mostly gone. Its corners are the slab's own
+// rounded corners grown by the same amount, so the wall follows the coast round rather than poking
+// a square corner out into the sky. The big city's coasts are the harbor, the sea, the high rises
+// and the north park, none of which this fits, so it keeps the old line; `?edgewall=classic` too.
+export const EDGE_REACH = SLAB_MARGIN / 2 + EDGE_FADE / 2;
+const EDGE_WALL_CLASSIC = typeof location !== 'undefined'
+  && new URLSearchParams(location.search).get('edgewall') === 'classic';
+const edgeReachDefault = () => (BIG_CITY || EDGE_WALL_CLASSIC ? 0 : EDGE_REACH);
 // Buildings whose footprints come within this of each other share one box, in units: an alley
 // narrower than the car is a notch to catch on, not a way through.
 const MERGE_GAP = 3;
@@ -247,9 +316,11 @@ export const FREE_TUNING = Object.freeze({
   gasTop: 16, locoAccel: 24,
   // Brake-to-reverse (`REVERSE_*`): the speed, the pull-away, and the hold before it engages.
   reverseSpeed: 8, reverseAccel: REVERSE_ACCEL, reverseDelay: 0,
+  // ...and 1 for the stick having to be pulled back with the brake (`REVERSE_BACK`), 0 the brake alone.
+  reverseStick: 1,
   // The drift (`DRIFT_*`): 0/1 for whether a brake tap starts one, the grip while sliding, how much
   // faster the nose may swing, and the slowest it starts at.
-  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, uturn: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
+  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, bridgeSmash: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
   // The ¾ view's stick: how much of the camera's tilt a push undoes — see `screenToGround`. 0 puts
   // the streets on the stick's diagonals; 1 is the push read exactly as drawn (the first cut).
   stickCorrect: 0,
@@ -261,7 +332,8 @@ export const FREE_TUNING = Object.freeze({
   // reaches, units; and the window round a street's direction it works in, degrees. Turned up
   // (Tyler, 2026-11-29: "turn UP lane assist") from 0.8, 15° and 2.5/s to full strength, 22° and
   // 3.5/s; `?laneassist=classic` puts the old three back (main.js, `LANE_ASSIST_CLASSIC`).
-  laneAssist: 1, laneLook: 0.9, keepMax: 22, keepReach: 6.5, laneWindow: 25,
+  // `laneOn` switches it off without losing the strength (the 🎛 panel's Lane assist switch).
+  laneOn: 1, laneAssist: 1, laneLook: 0.9, keepMax: 22, keepReach: 6.5, laneWindow: 25,
   // ...and how hard it steers for its aim with the stick let go, rad/s per radian. 2.5 was picked
   // against a `yawLag` of 0.11 (see `update`); the shipped nose is 0.01, which leaves room for more.
   laneRate: 3.5,
@@ -287,6 +359,11 @@ function smin(a, b, k) {
   return Math.min(a, b) - h * h * k * 0.25;
 }
 const smax = (a, b, k) => -smin(-a, -b, k);
+
+/** Signed distance from (x, z) to a capsule `{ ax, az, bx, bz, r }`: negative inside. */
+function capsuleDistance(x, z, c) {
+  return toSegment(x, z, c.ax, c.az, c.bx, c.bz).dist - c.r;
+}
 
 /** Signed distance from (x, z) to an axis-aligned box: negative inside. */
 function boxDistance(x, z, b) {
@@ -367,8 +444,12 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
  *
  * @param boxes   `[{ cx, cz, hx, hz }]` — `buildingBoxes`
  * @param smooth  () => the seams' rounding, in units
+ * @param extra   () => one more `{ cx, cz, hx, hz }` box that is solid this frame, or null
+ * @param posts   round things it stops on, hard-edged, `[{ x, z, r }]`
+ * @param capsules things standing on the road, `[{ ax, az, bx, bz, r }]` — see `distance`
  */
-export function createCollider(net = cityNetwork(), boxes = [], smooth = () => WALL_SMOOTH) {
+export function createCollider(net = cityNetwork(), boxes = [], smooth = () => WALL_SMOOTH,
+  { edgeReach = edgeReachDefault(), posts = [], capsules = [], extra = () => null } = {}) {
   const segs = net.edges.map((e) => {
     const a = net.nodeById.get(e.a);
     const b = net.nodeById.get(e.b);
@@ -378,6 +459,20 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
   const x1 = lineX(GRID_I);
   const z0 = lineZ(0);
   const z1 = lineZ(GRID_J);
+  // The island's edge as a rounded rectangle `edgeReach` out from the ring road (`EDGE_REACH`): its
+  // centre, half-extents and corner radius. At 0 it is the old square-cornered ring line.
+  const ecx = (x0 + x1) / 2;
+  const ecz = (z0 + z1) / 2;
+  const ehx = (x1 - x0) / 2 + edgeReach;
+  const ehz = (z1 - z0) / 2 + edgeReach;
+  const er = edgeReach > 0 ? SLAB_RADIUS + edgeReach - SLAB_MARGIN / 2 : 0;
+  /** Positive inside the island's edge: how far in. */
+  const edge = (x, z) => {
+    if (er <= 0) return Math.min(x - x0, x1 - x, z - z0, z1 - z);
+    const qx = Math.abs(x - ecx) - (ehx - er);
+    const qz = Math.abs(z - ecz) - (ehz - er);
+    return er - Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) - Math.min(Math.max(qx, qz), 0);
+  };
   /** Positive inside a road corridor: how far in from its edge. */
   const road = (x, z) => {
     let best = -Infinity;
@@ -389,7 +484,7 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
   };
   function distance(x, z) {
     const k = smooth();
-    let ground = Math.min(x - x0, x1 - x, z - z0, z1 - z);
+    let ground = edge(x, z);
     const banks = riverBanks();
     if (banks) ground = smin(ground, Math.max(banks.z0 - z, z - banks.z1), k);
     let built = Infinity;
@@ -398,7 +493,28 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
       if (d < built) built = d;
     }
     if (built < Infinity) ground = smin(ground, built, k);
-    return smax(road(x, z), ground, k);
+    // The posts (the big trees' trunks) go in hard, with no rounding: a smooth min against a circle
+    // this small would round it away to nothing, and two trunks a car's width apart blended into
+    // one would close the gap between them.
+    for (const p of posts) {
+      const dx = x - p.x;
+      const dz = z - p.z;
+      if (Math.abs(dx) > p.r + 4 || Math.abs(dz) > p.r + 4) continue;
+      const d = Math.hypot(dx, dz) - p.r;
+      if (d < ground) ground = d;
+    }
+    let free = smax(road(x, z), ground, k);
+    // Something that comes and goes — the drawbridge's arms — cut out of everything, road included.
+    const gate = extra();
+    if (gate) free = smin(free, boxDistance(x, z, gate), k);
+    // The capsules (the parked cruiser at the donut shop) stand *on* the road, so they come off
+    // after the corridors are unioned in — subtracted inside `ground` like a building, the corridor
+    // would hand the space straight back. A capsule rather than a box, and blended over the same
+    // `k`, so the car's ends are round and the crevice between it and the kerb or the façade is
+    // rounded shut rather than left as a notch to wedge in (Tyler, 2026-12-02: "so if it's boxy, it
+    // doesn't get stuck in like a little corner or crevice").
+    for (const c of capsules) free = smin(free, capsuleDistance(x, z, c), k);
+    return free;
   }
   /** The field's outward normal at (x, z), by central differences. */
   function normal(x, z) {
@@ -408,9 +524,31 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     const l = Math.hypot(gx, gz);
     return l > 1e-9 ? { x: gx / l, z: gz / l } : null;
   }
+  /**
+   * What the nearest wall at (x, z) is: `'building'`, `'car'`, `'tree'`, `'river'` or `'edge'` (the
+   * island's rim, out in the fog). The sparks want to know: a building or the channel's stone wall throws them, and
+   * the rim is an invisible wall in the haze, where a shower off thin air would only point at it.
+   */
+  function wallKind(x, z) {
+    let built = Infinity;
+    for (const b of boxes) built = Math.min(built, boxDistance(x, z, b));
+    const banks = riverBanks();
+    const river = banks ? Math.max(banks.z0 - z, z - banks.z1) : Infinity;
+    const rim = edge(x, z);
+    let post = Infinity;
+    for (const p of posts) post = Math.min(post, Math.hypot(x - p.x, z - p.z) - p.r);
+    let cap = Infinity;
+    for (const c of capsules) cap = Math.min(cap, capsuleDistance(x, z, c));
+    if (cap <= post && cap <= built && cap <= river && cap <= rim) return 'car';
+    if (post <= built && post <= river && post <= rim) return 'tree';
+    if (built <= river && built <= rim) return 'building';
+    return river <= rim ? 'river' : 'edge';
+  }
   return {
     distance,
     normal,
+    wallKind,
+    edgeReach,
     onRoad: (x, z) => road(x, z) >= 0,
     inside: (x, z) => distance(x, z) >= 0,
     boxes,
@@ -515,6 +653,10 @@ export function magnet(yaw, assist = ASSIST) {
  * @param live      () => boolean — the player has the wheel (not a scripted trip, a menu, a wreck)
  * @param assist    the heading magnet; false drives raw
  * @param boxes     the buildings, `[{ cx, cz, hx, hz }]` — `buildingBoxes` off main.js's height field
+ *                  (and the skatepark's ramps, `skateSolids`)
+ * @param posts     round things it stops on, `[{ x, z, r }]` — the big trees' trunks, under `?treesway=classic`
+ * @param capsules  things on the road it stops on and slides round, `[{ ax, az, bx, bz, r }]` — the
+ *                  donut shop's parked cruiser
  * @param locoSpeed () => the top speed with Loco held
  * @param locoHeld  () => boolean — Loco is burning. Not `taxi.boost`, which is `isEngaged`
  *                  and stays on through the boost's one-second tail (game/boost.js, BOOST_COOLDOWN):
@@ -523,9 +665,19 @@ export function magnet(yaw, assist = ASSIST) {
  * @param tune      the live numbers, a `FREE_TUNING` shape (default: a fresh copy of it)
  */
 export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, net = cityNetwork(),
-  boxes = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
-  tune = { ...FREE_TUNING } }) {
-  const roads = createCollider(net, boxes, () => tune.wallSmooth);
+  boxes = [], posts = [], capsules = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
+  drawbridge = () => null, tune = { ...FREE_TUNING } }) {
+  // The drawbridge with its arms down is a wall across the road from arm to arm (`bridgeGate`).
+  // Set while the taxi drives through arms it smashed with the leaves flat (`SMASH_FLAT`): the wall
+  // is gone for it until it is past the far arm.
+  let smashing = null;
+  const gateBox = () => {
+    const b = tune.bridgeGate ? drawbridge() : null;
+    if (!b?.barred || smashing) return null;
+    const a = b.arms;
+    return { cx: a.cx, cz: (a.z0 + a.z1) / 2, hx: a.half, hz: (a.z1 - a.z0) / 2 };
+  };
+  const roads = createCollider(net, boxes, () => tune.wallSmooth, { posts, capsules, extra: gateBox });
   const lanes = net.lanes.filter((l) => l.path).map((lane) => {
     const p0 = lane.path.at(0);
     const p1 = lane.path.at(lane.length);
@@ -547,6 +699,22 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let wasStaged = false;
   // How long the brake has been held on a stopped (or reversing) car, in seconds. See `update`.
   let reverseClock = 0;
+  // Whether a held brake may back the car up yet. Braking a car that is still rolling forward
+  // disarms it until the brake or the stick lets go at a standstill (Tyler, 2026-12-03: "it
+  // effectively feels like the taxi turns the opposite direction the joystick is pushing"). With
+  // `reverseDelay` 0 a hard stop with the stick swung more than `REVERSE_BACK` round — braking into
+  // a sharp corner, aiming at the street behind — went straight into reverse on the frame the car
+  // stopped, and backing up the stick aims the *tail*, so the nose swung away from the thumb.
+  let reverseArmed = true;
+  /** The stick pulled back, for reverse (`REVERSE_BACK`): behind the nose, or down in Turn steering. */
+  function pulledBack() {
+    const raw = stick();
+    if (!raw) return false;
+    const p = tune.invertSteer ? { ...raw, dx: -raw.dx } : raw;
+    if (tune.turnSteer) return p.dy > Math.abs(p.dx);
+    const g = screenToGround(p.dx, p.dy, toScreen, tune.stickCorrect);
+    return Boolean(g) && Math.abs(wrap(Math.atan2(-g.z, g.x) - taxi.yaw)) > REVERSE_BACK;
+  }
   // The drift: on or not, the seconds the stick has not asked for a turn, and the brake's last
   // press — when it went down, and whether it was down last frame. See `update`.
   let drifting = false;
@@ -559,6 +727,12 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let swept = 0;
   let kickV = 0;
   let kickLeft = 0;
+  // Where the last kick ran out on its own (`taxi.travelled`), or null; and whether this crossing has
+  // launched already — one crossing, one jump.
+  let kickSpentAt = null;
+  let archLaunched = false;
+  // The speed it left the deck at, held through the flight.
+  let archV = 0;
   let chainTier = 0;
   let chainLapse = 0;
   // How long this drift has been sliding, seconds — the grip curve's clock.
@@ -569,6 +743,11 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let uturnDir = 1;
   // ...and the half turn's angle still to go, radians, which is what ends it now the rate can vary.
   let uturnRest = 0;
+  // The turn detent: the street heading it caught (yaw), or null, and which way the corner turned.
+  let detentAt = null;
+  let detentSign = 1;
+  // ...and where the stick was pointing when it caught (yaw).
+  let detentStick = 0;
   let driftLetGo = -1;
   // This corner's swing so far, signed (radians), and how long the nose has been still.
   let cornerSwept = 0;
@@ -579,7 +758,17 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   // read exactly as drawn and with the tilt correction, the street it snapped to, the lane road
   // keeping pulled toward and by how much, and the heading it finally steered for. Headings are yaw.
   const debug = { push: null, exact: null, corrected: null, snapped: null, keep: null, target: null,
-    turnMode: false, assistRad: ASSIST };
+    turnMode: false, assistRad: ASSIST,
+    // The turn detent, for the overlay: the street it holds (yaw or null), the stick heading it
+    // caught at, which way the corner turned; the street a swung corner is *waiting* to catch and how
+    // far the nose is off it; and the last catch or let-go, stamped with the model's `clock`.
+    detentAt: null, detentStick: null, detentSign: 1, detentArmed: null, detentOff: null, detentEvent: null,
+    cornerSwept: 0 };
+  function dropDetent(why) {
+    if (detentAt == null) return;
+    detentAt = null;
+    debug.detentEvent = { why, t: clock };
+  }
 
   /**
    * Lane assist: a car roughly lined up with a street is drawn into the lane running that way, the
@@ -600,7 +789,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
    * `keepReach` of the car, measured square to it, and never more than `keepMax` of bend.
    */
   function laneAssist(heading, speed, fade = true) {
-    if (!(tune.laneAssist > 0)) return heading;
+    if (!tune.laneOn || !(tune.laneAssist > 0)) return heading;
     const quarter = Math.PI / 2;
     const axis = Math.round(heading / quarter) * quarter;
     const off = Math.abs(wrap(heading - axis));
@@ -690,6 +879,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
 
   function end() {
     active = false;
+    taxi.freeContact = null;
     if (!taxi.free) return;
     project();
     taxi.free = false;
@@ -724,6 +914,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     if (kickLeft > 0) {
       kickLeft -= dt;
       if (taxi.braking || taxi.stun > 0 || kickLeft <= 0) {
+        // Run out on its own, the kick still counts for a bridge a few units on (`DRIFT_LAUNCH_GRACE`).
+        kickSpentAt = taxi.braking || taxi.stun > 0 ? null : taxi.travelled;
         kickLeft = 0;
         chainLapse = DRIFT_CHAIN.window;
       }
@@ -733,14 +925,17 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // the car up instead. Letting go of the brake ends it — the car rolls to a stop, or the gas
     // pulls it forward, braking out of the reverse first. A stall is no bar: backing out of what it
     // hit is the point. A stun is.
-    const canReverse = taxi.braking && !(taxi.stun > 0) && tune.reverseSpeed > 0;
+    const canReverse = taxi.braking && !(taxi.stun > 0) && tune.reverseSpeed > 0
+      && (!tune.reverseStick || pulledBack());
     const stoppedOrBacking = v < 0 || Math.abs(v) < STOPPED_V;
-    if (canReverse && stoppedOrBacking) reverseClock += dt;
+    if (v >= STOPPED_V && taxi.braking) reverseArmed = false;
+    else if (stoppedOrBacking && !canReverse) reverseArmed = true;
+    if (canReverse && stoppedOrBacking && reverseArmed) reverseClock += dt;
     else reverseClock = 0;
     // Stopped first, then the clock: with `reverseDelay` 0 (Tyler's) a clock that has not started
     // still reads 0 >= 0, and the brake at speed slowed the car at `reverseAccel` (6) instead of
     // `brake` (27) — 22 u/s took 3.7s to stop rather than 0.8.
-    const reversing = canReverse && stoppedOrBacking && reverseClock >= tune.reverseDelay;
+    const reversing = canReverse && stoppedOrBacking && reverseArmed && reverseClock >= tune.reverseDelay;
     if (reversing) taxi.stalled = false;
     // A handbrake drift (`driftHold`) holds its speed under the pedal rather than stopping.
     const handbrake = Boolean(tune.driftHold) && drifting && (taxi.braking || uturnLeft > 0);
@@ -752,11 +947,52 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     if (reversing) {
       v = v > want ? Math.max(want, v - tune.reverseAccel * dt) : Math.min(want, v + tune.brake * dt);
     } else if (v < 0) {
-      // Out of reverse: by the brake's rate when the gas is down, else rolling to a stop.
-      v = Math.min(Math.max(want, 0), v + (want > 0 ? tune.brake : Math.max(tune.roll, 1)) * dt);
+      // Out of reverse: by the brake's rate when the gas or the brake is down (the stick let go with
+      // the brake still held), else rolling to a stop.
+      v = Math.min(Math.max(want, 0), v + (want > 0 || taxi.braking ? tune.brake : Math.max(tune.roll, 1)) * dt);
     } else if (v < want) v = Math.min(want, v + (gas ? (loco ? tune.locoAccel : tune.gasAccel) : tune.accel) * dt);
     else v = Math.max(want, v - (held ? tune.brake : gas ? tune.roll : tune.coast) * dt);
     const backing = v < -1e-3;
+    // The stick aims the tail only while the car is meant to be backing. On the gas out of a reverse
+    // the car is still rolling backwards for the third of a second the brake rate takes to stop it,
+    // and aiming the tail then swung the nose away from where the stick was asking it to drive off.
+    const aimTail = backing && !(gas && (gasHeld() || locoHeld()));
+
+    // --- In the air (`launchHop`): the arc is the traffic model's, paced by `taxi.travelled`, and it
+    // poses the body and fires the landing. Here the car only flies on: straight, at the speed it
+    // left with, deaf to the stick and the brake (a distance-paced arc on a car that stops is a car
+    // parked ten units up), and over whatever is under it — the far bank's walls are below it.
+    if (taxi.hopFrom != null) {
+      v = Math.max(taxi.v, archV);
+      drifting = false;
+      uturnLeft = 0;
+      detentAt = null;
+      spin = 0;
+      slip = 0;
+      const px = x;
+      const pz = z;
+      x += Math.cos(yaw) * v * dt;
+      z -= Math.sin(yaw) * v * dt;
+      taxi.x = x;
+      taxi.z = z;
+      taxi.yaw = yaw;
+      taxi.v = v;
+      taxi.speedFactor = v / SPEED;
+      taxi.freeSlip = 0;
+      taxi.freeDrift = false;
+      taxi.freeWallHit = 0;
+      wallWas = false;
+      taxi.freeKick = kickLeft;
+      taxi.freeUturn = false;
+      taxi.driftTier = chainTier;
+      debug.push = null;
+      debug.target = null;
+      debug.detentAt = null;
+      debug.clock = clock;
+      taxi.travelled += Math.hypot(x - px, z - pz);
+      project();
+      return;
+    }
 
     // --- Heading: the swing the stick asks for, capped by what the tyres can turn at this speed,
     // and reached through the swing's own inertia.
@@ -767,6 +1003,9 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     let target = null;
     let stickJudged = false;
     debug.push = push;
+    debug.detent = false;
+    debug.detentArmed = null;
+    debug.detentOff = null;
     debug.exact = null;
     debug.corrected = null;
     debug.snapped = null;
@@ -779,19 +1018,19 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       // Right on the stick is a turn to the right, which is -yaw.
       // Backing up, it steers as a car's wheel does in reverse: right swings the tail right, which
       // turns the nose left.
-      if (Math.abs(k) > 0.05) target = wrap(yaw - (backing ? -k : k) * tune.relSpan);
+      if (Math.abs(k) > 0.05) target = wrap(yaw - (aimTail ? -k : k) * tune.relSpan);
     } else if (push) {
       const g = screenToGround(push.dx, push.dy, toScreen, tune.stickCorrect);
       if (g) target = Math.atan2(-g.z, g.x);
       // Backing up, the stick aims the tail: push where you want to back toward, and the nose
       // swings to point the other way. The magnet below works on either, the axes being symmetric.
-      if (g && backing) target = wrap(target + Math.PI);
+      if (g && aimTail) target = wrap(target + Math.PI);
       const e = screenToGround(push.dx, push.dy, toScreen, 1);
       debug.exact = e ? Math.atan2(-e.z, e.x) : null;
       debug.corrected = target;
       if (g && assist && tune.magnetOnStick) {
         const snap = stickMagnet(push.dx, push.dy, toScreen, tune.stickCorrect, assistRad);
-        if (snap != null) target = backing ? wrap(snap + Math.PI) : snap;
+        if (snap != null) target = aimTail ? wrap(snap + Math.PI) : snap;
         stickJudged = true;
       }
     }
@@ -880,11 +1119,45 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // (The turn rate is the speed's size, so a reversing car steers too — and a stopped one still not.)
     const rateCap = Math.min(TURN_MAX, speed / circle) * (drifting ? tune.driftTurn : 1);
     let wantSpin = 0;
+    // Letting go of the stick lets go of the detent.
+    if (target == null) dropDetent('stick let go');
     if (target != null) {
       if (assist && !turnMode && !stickJudged) target = magnet(target, assistRad);
       if (debug.corrected != null && target !== debug.corrected) debug.snapped = target;
       // Not backing up: lane assist steers toward the lane running the way the car is *going*.
       if (assist && !backing && !drifting) target = laneAssist(target, v);
+      // The turn detent: a nose coming round onto a street is held on it (`DETENT`).
+      // Once caught it holds for as long as the stick stays put near that street — the corner's own
+      // swing counter (`cornerSwept`) runs out 0.3s after the nose settles, and letting go of the
+      // catch then swung the car on to the stick (124° on a push read as 124°, held 90° for 0.4s).
+      // Not under `turnSteer`, where a held push is a turn that keeps going, not a heading.
+      if (!tune.turnDetent || turnMode || backing || drifting || uturnLeft > 0) {
+        dropDetent(drifting ? 'drift' : uturnLeft > 0 ? 'U-turn' : backing ? 'reversing' : 'off');
+      } else if (detentAt == null && Math.abs(cornerSwept) >= DETENT_FROM) {
+        const street = Math.round(yaw / (Math.PI / 2)) * (Math.PI / 2);
+        debug.detentArmed = wrap(street);
+        debug.detentOff = wrap(yaw - street);
+        if (Math.abs(wrap(yaw - street)) < DETENT) {
+          detentAt = wrap(street);
+          detentSign = Math.sign(cornerSwept);
+          detentStick = target;
+          debug.detentEvent = { why: 'caught', t: clock };
+        }
+      }
+      if (detentAt != null) {
+        // How far the stick asks past the street, the way the corner was turning (negative is short).
+        const past = wrap(target - detentAt) * detentSign;
+        // A thumb that *moves* after the catch is a new instruction and is obeyed — so a held
+        // detent never stiffens the straight that follows; only the overswing it caught is ignored.
+        const moved = Math.abs(wrap(target - detentStick)) > DETENT_MOVE;
+        if (past >= DETENT_BREAK) dropDetent('pushed past');
+        else if (past <= -DETENT) dropDetent('pushed short');
+        else if (moved) dropDetent('stick moved');
+        else {
+          target = detentAt;
+          debug.detent = true;
+        }
+      }
       wantSpin = Math.max(-rateCap, Math.min(rateCap, wrap(target - yaw) * tune.turnGain));
     } else if (assist) {
       // Hands off: lane assist steers it into the lane at `laneRate`, or, off any lane, the street
@@ -960,6 +1233,85 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // A hard turn above cruise costs speed.
     if (v > tune.cruise) v = Math.max(tune.cruise, v - tune.turnScrub * (spin / rateCap) ** 2 * dt);
 
+    // --- Up the drawbridge's rising leaf: Mega Air (`MEGA_AIR_REACH`).
+    const bridge = tune.bridgeGate && tune.bigAir ? drawbridge() : null;
+    const stunt = bridge?.stunt;
+    if (smashing) {
+      // Through the arms on a flat deck: knock the far one on the way out, and the wall is back once
+      // the car is past it, turned round, or the arms are up.
+      const arms = bridge?.arms;
+      const past = arms && (smashing.dir > 0 ? z > arms.z1 + tune.bodyR : z < arms.z0 - tune.bodyR);
+      const back = arms && (smashing.dir > 0 ? z < arms.z0 - tune.bodyR - 1 : z > arms.z1 + tune.bodyR + 1);
+      if (past) stunt?.knock(smashing.far);
+      if (!bridge?.barred || past || back) smashing = null;
+    }
+    let verdict = null;
+    if (stunt && tune.bridgeSmash) {
+      const a = stunt.angle();
+      verdict = !bridge.barred || !loco || a > stunt.window.to ? null
+        : bridge.state?.phase === 'lifting' || a >= SMASH_FLAT ? 'go' : 'flat';
+    } else if (stunt) verdict = stunt.gate({ boost: loco }) === 'go' ? 'go' : null;
+    if (verdict && !smashing && v >= HOP_MIN_V && !drifting && uturnLeft <= 0) {
+      const along = -Math.sin(yaw);
+      const dir = Math.sign(along);
+      const arms = bridge.arms;
+      // How far short of the near arm the nose is, and how far off the span's middle the body.
+      const gap = dir > 0 ? arms.z0 - z : z - arms.z1;
+      if (Math.abs(along) >= Math.cos(ARCH_ALIGN)
+        && Math.abs(x - arms.cx) < arms.half && gap > -0.5 && gap <= tune.bodyR + MEGA_AIR_REACH) {
+        const laneId = bridge.laneIds[dir > 0 ? 0 : 1];
+        if (verdict === 'flat') {
+          smashing = { dir, far: bridge.laneIds[dir > 0 ? 1 : 0] };
+          stunt.knock(laneId);
+        }
+        const hinge = verdict === 'go' && stunt.hingeFor(laneId);
+        const lane = net.laneById.get(laneId);
+        const ahead = lane?.exits.map((id) => net.turnById.get(id)).find((tn) => tn.hand === 'straight');
+        const beyond = ahead && net.laneById.get(ahead.outLane);
+        if (hinge && beyond) {
+          yaw = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+          spin = 0;
+          slip = 0;
+          v = Math.max(v, top);
+          archV = v;
+          kickSpentAt = null;
+          // The traffic model's own arc (sim/traffic.js, `hopKind: 'bridge'`): up the leaf at its
+          // live angle, off the tip, the double flip, the slow-mo, and down past the far bank.
+          const land = beyond.path.at(0).z + hinge.dir * MEGA_AIR_PAST;
+          launchHop(taxi, true);
+          taxi.hopKind = 'bridge';
+          taxi.hopLen = Math.abs(land - z);
+          taxi.stuntHinge = hinge.z;
+          taxi.stuntDir = hinge.dir;
+          taxi.stuntLand = land;
+          taxi.stuntTip = null;
+          stunt.knock(laneId);
+        }
+      }
+    }
+
+    // --- Off the arch: the hop, or Big Air with a kick in hand (`ARCH_ALIGN`).
+    const deck = deckHeightAt(x, z);
+    if (!Number.isFinite(deck.toCrest)) archLaunched = false;
+    else if (tune.bigAir && !archLaunched && loco && v >= HOP_MIN_V && !drifting && uturnLeft <= 0) {
+      const along = -Math.sin(yaw);
+      const ahead = deck.toCrest * Math.sign(along);
+      if (Math.abs(along) >= Math.cos(ARCH_ALIGN) && ahead > 0 && ahead <= HOP_LEN / 2) {
+        archLaunched = true;
+        const kicked = kickLeft > 0 || (kickSpentAt != null && taxi.travelled - kickSpentAt <= DRIFT_LAUNCH_GRACE);
+        // Squared onto the bridge: +z is yaw −π/2.
+        yaw = along > 0 ? -Math.PI / 2 : Math.PI / 2;
+        spin = 0;
+        slip = 0;
+        if (kicked) {
+          v = Math.max(v, kickV, top);
+          kickSpentAt = null;
+        }
+        archV = v;
+        launchHop(taxi, kicked);
+      }
+    }
+
     // --- Move, then push the body back out of anything it went into. Sub-stepped so a tuned-up
     // speed cannot tunnel through a thin strip of river.
     const fx = Math.cos(yaw);
@@ -975,6 +1327,9 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const speed0 = Math.hypot(wx, wz);
     const steps = Math.max(1, Math.ceil((speed0 * dt) / (R * 0.5)));
     let touched = null;
+    // Where the body last met a wall, on the wall's face: the sparks come off it.
+    let hitX = 0;
+    let hitZ = 0;
     // The hardest the body went *into* a wall this frame, u/s — the haptic's measure of a hit.
     let impact = 0;
     for (let k = 0; k < steps; k++) {
@@ -992,6 +1347,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
         const into = wx * n.x + wz * n.z;
         if (into < 0) { wx -= into * n.x; wz -= into * n.z; impact = Math.max(impact, -into); }
         touched = n;
+        hitX = x - n.x * R;
+        hitZ = z - n.z * R;
       }
     }
     const step = Math.hypot(x - px, z - pz);
@@ -1037,6 +1394,13 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // hard the body went in, u/s, or 0. Sliding on along the wall is not news.
     taxi.freeWallHit = touched && !wallWas ? impact : 0;
     wallWas = Boolean(touched);
+    // The wall it is against this frame, or null (main.js throws the sparks off it): the point of
+    // contact on the wall's face, the wall's normal (out of it, toward the car), what the wall is
+    // (`wallKind`) and how fast the car is sliding along it, u/s.
+    taxi.freeContact = touched ? {
+      x: hitX, z: hitZ, nx: touched.x, nz: touched.z, kind: roads.wallKind(hitX - touched.x * 0.3, hitZ - touched.z * 0.3),
+      along: Math.abs(v),
+    } : null;
     // The kick, for the flame (main.js `locoFlame`): burning double-barrelled while it holds.
     taxi.freeKick = kickLeft;
     taxi.freeUturn = uturnLeft > 0;
@@ -1044,6 +1408,11 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     debug.slip = slip;
     debug.drifting = drifting;
     debug.swept = swept;
+    debug.detentAt = detentAt;
+    debug.detentStick = detentAt == null ? null : detentStick;
+    debug.detentSign = detentSign;
+    debug.cornerSwept = cornerSwept;
+    debug.clock = clock;
     debug.kick = kickLeft;
     debug.uturn = uturnLeft;
     taxi.travelled += step;
@@ -1054,7 +1423,13 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     update,
     active: () => active,
     /** Put the body somewhere by hand (the tools). */
-    place(nx, nz, nyaw) { x = nx; z = nz; yaw = nyaw; slip = 0; spin = 0; },
+    place(nx, nz, nyaw) {
+      x = nx; z = nz; yaw = nyaw; slip = 0; spin = 0;
+      // On the ground: a body put down by hand is not still flying whatever arc it was on.
+      taxi.hopFrom = null; taxi.hopBig = false; taxi.hopKind = null; archLaunched = false;
+    },
+    /** Hand the car a drift kick, as if one had just paid out (the tools). */
+    kick(seconds = DRIFT_CHAIN.carry[0], speed = 0) { kickLeft = seconds; kickV = speed; },
     /** The live numbers (`FREE_TUNING` shape): write to them and the next frame drives on them. */
     tune,
     drivable: roads.inside,

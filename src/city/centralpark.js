@@ -5,6 +5,7 @@ import {
   GRID_I, GRID_J, HALF_ROAD, blockBounds, isRiverBlock, lineX, lineZ, segmentKey,
 } from './grid.js';
 import { arcFromBulge, rightNormal } from './curves.js';
+import { MAT, groundMat } from './procmat.js';
 
 // The central park: the `?city=big` experiment's 2 × 2 green, with a road that curves through it.
 //
@@ -187,8 +188,8 @@ export function centralParkGround(park, rng, { kerbH, markY }) {
     const grass = greens[n];
     const walkShape = shapeOf(walk);
     walkShape.holes.push(new THREE.Path(grass.map((p) => new THREE.Vector2(p.x, -p.z))));
-    parts.push(flat(walkShape, kerbH + 0.01, jitterColor(PALETTE.sidewalk, rng, { l: 0.03 })));
-    parts.push(flat(shapeOf(grass), kerbH + 0.01, jitterColor(PALETTE.park, rng, { l: 0.03 })));
+    parts.push(groundMat(flat(walkShape, kerbH + 0.01, jitterColor(PALETTE.sidewalk, rng, { l: 0.03 })), MAT.PAVING));
+    parts.push(groundMat(flat(shapeOf(grass), kerbH + 0.01, jitterColor(PALETTE.park, rng, { l: 0.03 })), MAT.LAWN));
   });
 
   // No centre line: a park drive reads as a drive, not a street (Tyler's call). A one-way road

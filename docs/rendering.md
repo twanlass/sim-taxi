@@ -189,6 +189,66 @@ on the bottom tier, because two rows of sills meeting in that gap are a coplanar
 
 `?walls=classic` leaves the walls flat and the windows unframed ([history](rendering-history.md#wall-detail--cityfacadejs)).
 
+### Procedural surfaces — `city/procmat.js`
+
+**A prototype, 2026-12-04.** Surface patterns drawn in the fragment shader, on every tower wall,
+every flat roof, the pavements and the lawns. On the towers they are picked per vertex: `aMat` is
+(top id, side id, seed, scale), so any merged mesh can wear any pattern with no second material
+and no UVs, and an up-facing face can take a different id from its sides. Each envelope family
+has one: `brick` is brick, `concrete` smooth render like `pale`; *cast concrete* (plain poured concrete: control joints, a cloudy pour, lift lines, bug holes) is a variant nothing is stamped with yet, there to pick in Edit mode (board-formed concrete read wrong on a building, so the concrete pattern is on no building; its ⚙️ section stays for other surfaces), `tan` dressed sandstone blocks
+(ashlar, lighter joints), `pale` render with a trowel cloud and rain streaks hanging off each
+storey, and the curtain-wall families (`slate`, `glass`) metal cladding panels with dark seams on
+the piers between the glass. Every flat roof's sunk deck (`lippedCap`'s `deck` stamp, from the
+towers and courtyard wings only, so the bank, garage and car wash keep theirs) is membrane laid in
+sheets with light welded seams and gravel.
+The ground wears it top-only (`groundMat` in city/ground.js and city/centralpark.js): paving slabs
+on every pavement and park walk, mown lawn (stripes, patchiness, clumps; no blades, which are
+sub-pixel) on the parks and medians, with `?matground=classic` turning just that half off. The
+river walks, every bridge's footways and the shore and park walks are paving too. The bridges'
+decks and structure (soffit, edge beams, end caps, abutments) are board-formed concrete, the drawbridge's leaf
+included: the pattern reads the geometry's own position, so it rides a lifting leaf.
+The road slab (and its fade skirt, so nothing stops on a line at the coast) is asphalt: aggregate
+specks in a darker binder, a Voronoi crack network (F2 − F1 on a noise-wobbled coordinate, ~2.5 px
+wide at play zoom, some edges dropped) over only the old stretches a slow noise picks, and
+rectangular repair patches, fresh tar or worn, each ringed by a dark seal. `?matroad=classic`
+turns just the road off. The paved junction recognises asphalt by colour, so it now reads the
+colour from *before* the surfaces multiplied it (`baseAlbedo` in util/gpumaterial.js) — a crack
+is still asphalt and keeps the asphalt tint. Painted road replaces the albedo, so paint covers the
+cracks; snow and the wet look go on after.
+Pitched roofs (`pitchedRoof` in city/buildings.js) wear one of three, up-facing faces only so a
+gable's end triangles keep the plain colour: a tile roof is clay tile (courses shadowed at the
+foot where they lap the next, a barrel per tile, staggered), and a slate roof is standing seam
+metal (a lit and a shadowed half to each rib) or shingles (staggered tabs, slots, a strong
+per-tab tone), picked off the lot's position so the city's `rng` stream is unchanged. These are
+mapped onto the roof's own plane rather than the dominant axis: x along the eaves, y down the
+fall line in true slope length (`onPlane` in `procNodes`), so courses run level and seams run
+straight down at any pitch, on every face of a hip.
+
+- **A multiplier, like the wall courses.** The envelope colour is the brick; the mortar is that
+  colour lifted. No new colours, no rng draw (the seed comes off the lot's position).
+- **Storybook scale, and a fade by footprint.** At play zoom a unit is ~16 device px, so a real
+  brick course is half a pixel. Courses are 0.3 units (~5 px) and anything under `fadePx` (0.25, Tyler's pick; 1.5 was softer)
+  pixels fades to its own average. The camera is orthographic, so this is keyed on `fwidth` of the
+  pattern coordinate, not on distance: every pixel of the city is the same distance from the eye.
+- **Bold enough to read at play zoom.** The joints are sized to clear the fade at play zoom:
+  mortar 0.15 units (~2.4 px), concrete seams 0.13. The first cut's 0.08 mortar and fixed 0.05
+  seam were under it, faded to their averages, and the walls read as flat colour until pinched in
+  (Tyler: "Go bold so we can see it!").
+- **One sample, not three.** Every face it touches is an axis-aligned box face, so triplanar
+  weights are one-hot and the default projects on the dominant axis only. `?mattri=blend` compiles
+  the real blend for comparing cost.
+- **WebGPU only.** It is a `surfaces` entry on the wall material (util/gpumaterial.js); the WebGL
+  renderer, and so the workshop, draws the walls as before.
+- **Edit mode** (dev only): the ▶ Play / ✎ Edit switch at the top of the screen freezes the game
+  in place for zoom and pan (the inspect freeze, keeping your framing), and a Cmd/Ctrl-click on a
+  surface opens a card beside it: which material that part wears, a picker to swap it (rewriting
+  that id on every vertex with the same seed in that mesh, so one building or one bridge changes as
+  a whole), and that material's levers. Variant swaps are live only; "Copy edits" hands them back,
+  with the moved levers, for baking into the builder (game/matedit.js).
+- ⚙️ **Shaders** is a tab of its own: one section per material (brick, concrete, sandstone, plaster,
+  cladding, the three roof kinds, flat roofs, paving, lawn, asphalt) plus Weathering and Look & mapping,
+  every lever live, a reset per section, and the look as JSON. `?materials=classic` turns it off.
+
 ### Roofs — `roofDeck` in `city/buildings.js`
 
 A flat roof's lip is the body's own colour a stop darker, and the deck inside it is a neutral grey
@@ -894,7 +954,8 @@ linear comparison sampler, so each tap is a hardware 2×2 bilinear compare, and 
 rotated grid make a smooth edge (`tapFilter`). The receivers do 8 compares a pixel across both maps,
 where they did 16 on one. A hard edge would normally shimmer; these cannot, because neither map
 moves with the camera. How soft the edge is is a look decision: ⚙️ `Shadow softness`, in world
-units so both maps match (default 0.066, one static texel; the old PCFSoft edge was about 0.4).
+units so both maps match. The default is 0, a single bilinear tap and a one-texel edge, the crispest
+the maps can draw (Tyler, 2026-12-04; it was 0.066, one static texel; the old PCFSoft edge was about 0.4).
 
 **Not fitted to the camera**, which was the obvious next step for the per-frame map: a portrait
 phone at play zoom sees about 190 units of ground down the view, most of the island, so a fitted
@@ -1879,6 +1940,8 @@ for the same picture; this is one texture read on fragments the road shader alre
   of a side street mid-block: a rounded rectangle with a slightly wobbled edge, a fill barely off the
   road, and a near-black crack-seal band round it that swells and thins as it goes. The contrast
   lives in the seal, after Tyler's reference photo: a darker fill made the outline vanish into it.
+  **Only on the WebGL renderer and under `?matroad=classic` now:** the procedural asphalt draws its
+  own repair patches in the road shader, so on WebGPU the mesh is not built (2026-12-04).
   The seal is a ring sharing the fill's edge, not a bigger shape under it, because two flat
   surfaces 0.006 apart shimmer under this camera. Gone under night rain, like the rest of the road
   detail. Each is placed only where the camera sees its whole outline (`sightlineClear`, after the
@@ -2150,6 +2213,19 @@ Three parts, none of them geometry on the city:
   dropping the flakes a gust does not need off the screen in the vertex shader. Display values like
   the rain, dimmed with the light so a dusk flake is not a white dot. `game/gpusnowfall.js` is the
   WebGPU twin.
+- **The clearing round the taxi** (`CLEAR_IN`/`CLEAR_OUT`/`CLEAR_KEEP`). The flakes fade to 15% of
+  their alpha within 0.3 of the frame's shorter half-side of the taxi and are back to full by 0.8, so
+  the car and the streets right around it read through the storm (Tyler: "a snow safe region around
+  the taxi to make seeing easier"). Measured in view space, where each flake is drawn, against the
+  taxi at roof height: a flake high in the box lands on screen far from the street under it, and it
+  is the screen the player reads. Sized off the frame rather than in world units, so it covers the
+  same share of the screen at any zoom and in portrait or Joystick mode's landscape. One uniform and a
+  smoothstep in the vertex shader.
+- **Flakes sized to the screen.** A flake keeps the px it measures on a portrait phone at play
+  zoom (`FLAKE_SIZE` at `PHONE_PX_PER_UNIT`) at any zoom. In world units they grew with every zoom
+  in, and Joystick mode plays ~1.45x closer, where they read as blobs over the taxi (Tyler: "size to
+  screen too"). A share of the frame's height was tried first and turned the flakes to specks on a
+  phone held landscape, which is less than half as tall. `?snowclear=classic` turns this and the clearing off.
 
 Around them: a pale, low overcast grade (`grade`, the `snow*` palette entries; the sun at 42% and
 the fill at 95%, dimmed from a first 55% and 115% so the holiday lights have a frame to glow
@@ -2171,7 +2247,10 @@ blade, an amber beacon, and an open ribbed bed in galvanised grey behind the cab
 cinders in it. Off each end of the blade it throws snow (`SPRAY_STEP`: a puff per 0.3 units
 travelled per side, the trailing end harder), in a dust pool of its own (`createDust`, one draw,
 empty on a dry day). A guest in traffic like the garbage truck: it comes on 6 to 12 s into the run,
-obeys the signals, can be wrecked (back 25 s later) and roams to a far junction each time its route
+and not before there is a good cover to clear (`PLOW_COVER` 0.45 in main.js; Tyler: "let's not spawn
+the snowplow until there's a good snow cover on the ground"). A Snow Day opens on 0.6 and never
+waits; an Arcade snow spell holds it until the cover at the middle of the city reaches 0.45, 77 s
+in (so about half of all snow spells get one), when the snow has spread over half the map. It obeys the signals, can be wrecked (back 25 s later) and roams to a far junction each time its route
 runs out, side streets costing it double so it keeps to the arterials and the ring. Its blade
 clears a 2.5-wide swath into the track map (`snow.plow`), which draws as slush and refills over
 `REFILL` like a tread. **The taxi has no slip on a plowed lane**: main.js samples the map at the
@@ -2206,6 +2285,16 @@ gone and four to six skaters go round it (`game/rink.js`), all anticlockwise, on
 pulled in from the boards, leaning into the ends and easing behind whoever is ahead on their lane.
 They are the ordinary person posed by `iceSkate`, about a third of them at children's size.
 
+**The taxi wears a Santa hat** (`geometry/santahat.js`, `setSantaHat` from main.js beside
+`setHoliday`): an oversized one, ~14px tall at play zoom over a ~31px car, on the back of the roof
+with its tip and pom-pom flopping back over the boot. It sits *beside* the roof sign rather than
+replacing it, because the sign is the car's only fare read; the sign moves 0.32 forward to the front
+of the roof to make room. Fur band, bent red cone (a hand-wound tube the probe checks face by face)
+and pom in Santa's own `santaRed`/`santaFur`, matte. Smooth normals. The band stays put and the cone leans on an
+underdamped spring off the car's acceleration, back under a boost and forward under a brake, with a
+slow idle sway; a hard speed change (Loco's kick, a brake) also knocks the whole hat into a squash
+that springs back tall and rings out, once per press. Two draws. `?santahat=classic` leaves it off.
+
 It costs less than the squall it replaces, which brings a second full render of the city for the
 mirror: the cover is a few ALU and one texture fetch per lit fragment, the flakes are one draw, and
 the map is ~0.3 ms of JS a few times a second to fill in (not yet timed on a phone).
@@ -2236,7 +2325,7 @@ is out of the garage), and only in Arcade: Story keeps its squall and its Snow D
   when the snow moves on. The grip and the taxi's slide come off the cover under the taxi, as the
   squall's come off the wet under it. The storm's sky (`snow.grade(look, mix)`), haze, city lights
   and headlights come in city-wide over `SNOW_IN` (30 s); the tracks press wherever snow is lying,
-  the plow comes once the sky is half in, and the route band and the ground lamps take their snow
+  the plow comes once the cover at the middle of the city is good (77 s in), and the route band and the ground lamps take their snow
   looks (`setLampSnow`) as it arrives.
 
 The depth is integrated, since it has to melt, so `?weatherat=` steps the clock forward to the
@@ -5107,7 +5196,17 @@ first and last keyframes left implicit, so for its length it *replaces* the nudg
 to it, lifting off and handing back wherever the nudge is. A pooled arrow that has just changed
 fares, or just come back on screen, takes the count without knocking.
 
-**Two kinds, one arrow, and they are exclusive.** With the seat free, *every rider still on a kerb*
+**Two kinds, two shapes, and they are exclusive.** The drop-off is an arrow; a waiting rider is a
+**pin** (`PIN_SVG`, `.is-pin`, 40px): a round head with a nub aimed at their corner, and in the head a
+dark well holding a small copy of the rider's pie, stepping down slice by slice with the one over
+their head (`paintPie`, `pieWedge`). The head sits on the div's centre, so the rotation swings the
+nub round it, and the pie is counter-rotated so it stays upright with its first slice at twelve
+o'clock. The point of two shapes is that the frame says *what* is off it, not only where: an arrow
+is "go here", a pin is "someone is waiting here", and the pie inside is the thing the player will be
+looking for when they pan there. A rider whose mark is not a pie (the bank robber's "!") gets a full
+one. `?markers=classic` puts every rider back on the arrow (Tyler, 2026-12-05).
+
+With the seat free, *every rider still on a kerb*
 gets one — which replaced the [rider-finder chips](gameplay.md#finding-the-next-rider). With a rider
 aboard there is exactly **one** arrow on the whole frame and it is the drop-off's.
 

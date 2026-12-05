@@ -321,7 +321,10 @@ export const SHOTS = [
   { name: 'crane', description: 'the construction crane, close', target: [0, 0], zoom: 16, warmup: 12, atCrane: true },
   { name: 'crane-far', description: 'the construction crane at play zoom', target: [0, 0], zoom: 52, warmup: 12, atCrane: true },
   // The trash barge's other half (`barge`, above), the cargo barge with the flatbed's crates, framed the same way.
-  { name: 'barge-cargo', description: 'the cargo barge and its crates', target: [0, 0], zoom: 9, warmup: 12, drawbridgeAt: 13.0, onBarge: 'crates' },
+  { name: 'barge-cargo', description: 'the cargo barge and its crates', target: [0, 0], zoom: 9, warmup: 12, drawbridgeAt: 13.0, onBarge: 'crates' },  // The courtyard block (city/buildings.js `buildCourtyard`), framed on its yard: close, and at play
+  // zoom. Appended, for the index reason.
+  { name: 'courtyard', description: 'the courtyard block, close', target: [0, 0], zoom: 16, warmup: 12, atCourtyard: true },
+  { name: 'courtyard-far', description: 'the courtyard block at play zoom', target: [0, 0], zoom: 52, warmup: 12, atCourtyard: true },
 ];
 
 export function getActiveShot() {
@@ -605,6 +608,11 @@ export function getSquallRampClassic() {
 /** `?lightning=classic` — a squall with no lightning (game/lightning.js). */
 export function getLightningClassic() {
   return new URLSearchParams(window.location.search).get('lightning') === 'classic';
+}
+
+/** `?snowclear=classic` — no clearing in the falling snow round the taxi (game/snow.js). */
+export function getSnowClearClassic() {
+  return new URLSearchParams(window.location.search).get('snowclear') === 'classic';
 }
 
 /** `?pond=classic` — the lobed round duck pond instead of the rink-shaped one (city/pond.js). */

@@ -253,8 +253,8 @@ function softCrown(geo, cx, cy, cz) {
 const BED_SQUASH = 0.42;         // dome height as a fraction of its radius
 const BLOOM_R = 0.16;
 // How far `jitterVertices` can throw a mound's corners past its nominal radius. Placement has to
-// budget for it: at 0.62 of radius that is 0.09 of extra reach, which is most of the 0.15 of kerb
-// an island leaves showing — a bed placed on its nominal radius alone spills into the road.
+// budget for it: at 0.62 of radius that is 0.09 of extra reach, which is a third of the 0.3 of
+// rim an island leaves showing — a bed placed on its nominal radius alone spills into the road.
 const BED_SPREAD = 0.14;
 /** How far out on its mound a bloom may sit, and the top of its own size jitter. */
 const BLOOM_REACH = 0.82;
@@ -334,7 +334,10 @@ export function flowerBedParts(x, z, rng, { radius }) {
 // Where the grass on an island stops. Derived off the ground mesh's own inset, not copied.
 const BED_ROOM = MEDIAN_W / 2 - MEDIAN_EDGE;
 const BED_R_LOW = 0.55;
-const BED_R_HIGH = 0.80;
+// 0.78 rather than 0.80 since the island's rim widened to 0.3 (`MEDIAN_EDGE`): the widest bed's
+// footprint is 0.78 × 1.14 = 0.889 against 0.9 of grass either side of the spine, where 0.80 made
+// 0.912 and hung its jittered corners over the rim.
+const BED_R_HIGH = 0.78;
 // Beds are spaced along the island rather than scattered, for the reason the park benches are: a
 // pair of random draws puts them at the same end about as often as it spaces them. A 1.0 pitch
 // against beds 1.1–1.6 across means every one of them overlaps its neighbours, which is the point
@@ -494,7 +497,7 @@ const BENCH_END_X = BENCH_LEN / 2 - 0.09;
  * `(x, z)` on a surface at `y`. Facing is the whole point of a bench: one turned the wrong way
  * round is a bench looking into a hedge, so callers pass the direction the seat looks in.
  */
-function benchParts(x, z, y, yaw, rng) {
+export function benchParts(x, z, y, yaw, rng) {
   const parts = [];
   const slat = jitterColor(PALETTE.benchSlat, rng, { l: 0.04 });
   const frame = jitterColor(PALETTE.pole, rng, { l: 0.03 });
@@ -898,7 +901,10 @@ export function createProps(rng, blocks) {
   // them. Planted last so the park draws above keep the stream they have always had — a seed's
   // parks look the same as they did before medians existed. See `flowerBedParts` for why the
   // bedding is bedding, and `MEDIAN_TREE_H` for the height a tree here is held to.
+  // Where each bed is, for the free-driven taxi's leaf burst (main.js `driveThroughFoliage`).
+  const beds = [];
   for (const bed of planMedianBeds(rng, medianRuns())) {
+    beds.push({ x: bed.x, z: bed.z, radius: bed.radius });
     const built = flowerBedParts(bed.x, bed.z, rng, bed);
     const rand = hash01(bed.x, bed.z);
     for (const part of built) stampEntry(part, bed.x, bed.z, rand);
@@ -925,6 +931,6 @@ export function createProps(rng, blocks) {
   // which one. Null on a city with no park big enough — no pond, no ducks. The benches and the
   // statue ride along for `city/grass.js`, which has to keep its tufts out of them.
   return {
-    mesh, pond, pondMesh, benches, statue, holidayTree, crowns, court, courtMesh, skatepark, skateMesh, boombox,
+    mesh, pond, pondMesh, benches, statue, holidayTree, crowns, beds, court, courtMesh, skatepark, skateMesh, boombox,
   };
 }

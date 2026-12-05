@@ -12,6 +12,13 @@
  * `input` per pixel and `setItem` is synchronous) and are put back on the next load; Reset puts the
  * shipped numbers back. Copy puts every
  * value on the clipboard as JSON, which is the thing to paste back to Claude when a feel is right.
+ *
+ * **Steering is tuned per stick.** A thumb on glass and a PS4 pad's spring are not the same input
+ * (Tyler, 2026-12-03: "joystick feels diff on mobile vs my ps4 controller"), so the Steering section
+ * — its sliders, its three switches, and each stick's dead zone — keeps one profile for the touch
+ * stick and one for a gamepad. Whichever stick last steered is the one driving the car and the one
+ * the panel edits (`useInput`, from main.js's `stick`); the switch at the top of the section shows
+ * which, and can flip it by hand. Everything else is shared.
  */
 import { MPH_PER_UNIT } from '../sim/traffic.js';
 
@@ -21,8 +28,11 @@ const deg = (r) => `${Math.round((r * 180) / Math.PI)}°`;
 const mph = (v) => `${v.toFixed(1)} u/s · ${Math.round(v * MPH_PER_UNIT)} mph`;
 const num = (digits, unit = '') => (v) => `${v.toFixed(digits)}${unit}`;
 
-// [label, key, min, max, step, readout, hint]. The ranges run well past anything shippable: the
-// question a tuning slider answers is "what does *much* more feel like".
+// [label, key, min, max, step, readout, hint, curve]. The ranges run well past anything shippable: the
+// question a tuning slider answers is "what does *much* more feel like". `curve` (optional) bends the
+// slider's travel: the value is `min + (max - min) * t^curve`, so above 1 the low end gets more of the
+// track (Tyler, 2026-12-03, tuning on a phone with every value near the bottom: "zoom them in so I can
+// adjust smaller values more easily"). At curve 3 the first third of the track covers 4% of the range.
 // The city camera in free driving (`QUARTER_VIEW` in game/camera.js).
 const QUARTER = [
   ['Zoom', 'zoom', 0.5, 3, 0.05, num(2, '×'), 'Over the game\'s play zoom — above 1 is closer'],
@@ -46,9 +56,9 @@ const STEERING = [
   ['Response curve', 'steerCurve', 0.3, 3, 0.05, num(2), '>1 soft centre, <1 twitchy centre'],
   ['¾ tilt correction', 'stickCorrect', 0, 1, 0.05, num(2), '¾ view: 0 = streets on the stick diagonals, 1 = push read exactly as drawn'],
   ['Stiffness', 'turnGain', 0.5, 30, 0.5, num(1), 'How hard the nose chases the stick'],
-  ['Swing inertia', 'yawLag', 0.01, 0.6, 0.01, num(2, 's'), 'Lag before a turn builds and dies'],
-  ['Tightest turn', 'turnTight', 0.5, 12, 0.1, num(1, 'u'), 'Turning circle (radius) when slow — smaller is sharper'],
-  ['Turn at top speed', 'turnTop', 2, 60, 0.5, num(1, 'u'), 'Turning circle (radius) flat out — smaller is sharper; widens with speed² between the two'],
+  ['Swing inertia', 'yawLag', 0.002, 0.6, 0.002, num(3, 's'), 'Lag before a turn builds and dies', 3],
+  ['Tightest turn', 'turnTight', 0.5, 12, 0.05, num(2, 'u'), 'Turning circle (radius) when slow — smaller is sharper', 2.5],
+  ['Turn at top speed', 'turnTop', 2, 60, 0.05, num(2, 'u'), 'Turning circle (radius) flat out — smaller is sharper; widens with speed² between the two', 3],
   ['Street magnet', 'assistDeg', 0, 45, 1, num(0, '°'), 'Hands off, settle onto a street this close'],
   ['Magnet pull', 'settle', 0, 15, 0.5, num(1, '/s'), ''],
   ['Lane assist', 'laneAssist', 0, 1, 0.05, num(2), 'How strongly it holds you in the lane, steering or hands off (0 = off)'],
@@ -74,6 +84,52 @@ const WALLS = [
   ['Kerb lift', 'kerbH', 0, 1.5, 0.05, num(2), 'Ride height off the road'],
 ];
 
+// The quick set: what a phone opens on, for tuning the turn with a thumb mid-run — the two turning
+// circles and the swing's lag, under the steering stick's dead zone. All three are also in the full
+// Steering list below; the quick rows are the same keys.
+const QUICK = [
+  ['Slow turn', 'turnTight', 0.5, 12, 0.05, num(2, 'u'), 'Turning circle when slow — smaller turns sharper', 2.5],
+  ['Fast turn', 'turnTop', 2, 60, 0.05, num(2, 'u'), 'Turning circle flat out — smaller turns sharper', 3],
+  ['Smoothing', 'yawLag', 0.002, 0.6, 0.002, num(3, 's'), 'Lag before a turn builds and dies — more is smoother, less is twitchier', 3],
+];
+// ...and the assists, one row of chips under them, each lit while its assist is on (Tyler,
+// 2026-12-03: "a toggle turn on / off driving assist features"). One row rather than a switch each
+// because the quick set has to fit a phone held sideways: two switch rows put the second below the
+// fold at 342px tall. Kept per stick, like the rest of the steering. [chip, key, hint].
+const ASSISTS = [
+  ['Lane', 'laneOn', 'Lane assist: holds you in the lane, steering or hands off (strength under More)'],
+  ['Turn', 'turnDetent', 'Turn assist: catches the nose on the street a corner turns onto, so a turn stops square'],
+];
+
+/**
+ * Put `text` where a phone can paste it, and say where it went. The iOS app's page is served off
+ * `simtaxi://`, which WebKit does not count as a secure context, so `navigator.clipboard` is not
+ * there: the shell has a handler for it (`ClipboardBridge` in ios/SimTaxi/GameViewController.swift).
+ * Then the clipboard, then the share sheet, then the console.
+ */
+async function copyOut(text) {
+  const native = typeof window !== 'undefined' && window.webkit?.messageHandlers?.clipboard;
+  if (native) {
+    try { native.postMessage(text); return 'Copied'; } catch { /* an older shell */ }
+  }
+  try { await navigator.clipboard.writeText(text); return 'Copied'; } catch { /* not a secure context */ }
+  try { await navigator.share({ text }); return 'Shared'; } catch { /* no share sheet, or dismissed */ }
+  console.log(text);
+  return 'In console';
+}
+
+// The keys each stick keeps its own copy of: the Steering section's rows and switches.
+const PER_INPUT = [...STEERING.map((r) => r[1]), ...ASSISTS.map((r) => r[1]), 'turnSteer', 'invertSteer', 'magnetOnStick'];
+const INPUTS = { touch: 'Touch stick', pad: 'Gamepad' };
+// Each stick's dead zone (main.js `stickDead`), in that stick's own units.
+const DEAD_ROWS = {
+  touch: ['Dead zone', 'touch', 0, 34, 0.5, num(1, ' px'), 'Touch stick: how far the thumb moves before it steers (of 34 px travel)', 1.6],
+  pad: ['Dead zone', 'pad', 0, 0.6, 0.005, num(3), 'Gamepad: how far the stick is pushed before it steers (0..1 of its throw)', 1.6],
+};
+// Slider resolution: positions along the track, mapped through each row's curve.
+const TRACK = 1000;
+const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => k in obj).map((k) => [k, obj[k]]));
+
 function load() {
   try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; }
 }
@@ -88,15 +144,29 @@ function store(data) {
  * @param debugViz   `{ on: () => boolean, set: (on) => void }` — the steering overlay (game/drivedebug.js)
  * @param quarter    the live ¾-view camera numbers (`QUARTER_VIEW` shape)
  * @param quarterDefault their shipped values
+ * @param dead       the live stick dead zones, `{ touch, pad }` (main.js `stickDead`)
+ * @param deadDefault their shipped values
+ * @param input      which stick is steering at boot, 'touch' or 'pad'
  */
 export function createDriveTune({ car, carDefault, gameLoco, debugViz,
-  quarter, quarterDefault }) {
+  quarter, quarterDefault, dead = { touch: 0, pad: 0 }, deadDefault = dead, input = 'touch' }) {
   // Put back what was saved, over the defaults the objects arrived with.
   const saved = load();
   for (const [k, v] of Object.entries(saved.car ?? {})) if (k in carDefault && Number.isFinite(v)) car[k] = v;
   for (const [k, v] of Object.entries(saved.quarter ?? {})) {
     if (k in quarterDefault && Number.isFinite(v)) quarter[k] = v;
   }
+  for (const [k, v] of Object.entries(saved.dead ?? {})) if (k in deadDefault && Number.isFinite(v)) dead[k] = v;
+  // One steering profile per stick, each starting from the car as loaded (so steering saved before
+  // the split carries into both) with that stick's own saved changes over it.
+  const shippedSteer = pick(carDefault, PER_INPUT);
+  const profiles = {};
+  for (const kind of Object.keys(INPUTS)) {
+    profiles[kind] = pick(car, PER_INPUT);
+    for (const [k, v] of Object.entries(saved[kind] ?? {})) if (k in shippedSteer && Number.isFinite(v)) profiles[kind][k] = v;
+  }
+  let active = input in INPUTS ? input : 'touch';
+  Object.assign(car, profiles[active]);
 
   const toggle = document.createElement('button');
   toggle.id = 'drive-tune-toggle';
@@ -110,12 +180,19 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
   document.body.append(toggle, panel);
 
   const syncs = [];
+  // Where the row builders below put what they make: the panel, or one of its two parts.
+  let host = panel;
 
   function persist() {
     const changed = (live, base) => Object.fromEntries(
       Object.keys(base).filter((k) => live[k] != null && live[k] !== base[k]).map((k) => [k, live[k]]));
+    profiles[active] = pick(car, PER_INPUT);
     const data = load();
-    data.car = changed(car, carDefault);
+    const shared = Object.fromEntries(Object.entries(carDefault).filter(([k]) => !PER_INPUT.includes(k)));
+    data.car = changed(car, shared);
+    data.touch = changed(profiles.touch, shippedSteer);
+    data.pad = changed(profiles.pad, shippedSteer);
+    data.dead = changed(dead, deadDefault);
     delete data.cam;
     data.quarter = changed(quarter, quarterDefault);
     store(data);
@@ -140,7 +217,7 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
     });
     const value = document.createElement('em');
     wrap.append(name, seg, value);
-    panel.append(wrap);
+    host.append(wrap);
     const sync = () => {
       for (const [b, v] of buttons) b.classList.toggle('is-active', (target[key] ? 1 : 0) === v);
       value.textContent = target[key] !== defaults[key] ? '●' : '';
@@ -149,31 +226,66 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
     syncs.push(sync);
   }
 
+  /** A row of on/off chips over 0/1 keys: `[[chip, key, hint], ...]`, lit while on. */
+  function chipRow(target, defaults, label, chips) {
+    const wrap = document.createElement('div');
+    wrap.className = 'dbg-row';
+    const name = document.createElement('span');
+    name.textContent = label;
+    const seg = document.createElement('div');
+    seg.className = 'dt-seg dt-seg-row dt-chips';
+    const buttons = chips.map(([text, key, hint]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.title = hint;
+      b.addEventListener('click', () => { target[key] = target[key] ? 0 : 1; for (const f of syncs) f(); persist(); });
+      seg.append(b);
+      return [b, key];
+    });
+    const value = document.createElement('em');
+    wrap.append(name, seg, value);
+    host.append(wrap);
+    const sync = () => {
+      for (const [b, key] of buttons) b.classList.toggle('is-active', Boolean(target[key]));
+      value.textContent = buttons.some(([, key]) => target[key] !== defaults[key]) ? '●' : '';
+    };
+    sync();
+    syncs.push(sync);
+  }
+
   function heading(text) {
     const h = document.createElement('h4');
     h.textContent = text;
-    panel.append(h);
+    host.append(h);
   }
 
   function section(title, target, defaults, rows, initial = (k) => target[k]) {
     if (title) heading(title);
-    for (const [label, key, min, max, step, show, hint] of rows) {
+    for (const [label, key, min, max, step, show, hint, curve = 1] of rows) {
       const wrap = document.createElement('label');
       wrap.className = 'dbg-row';
       if (hint) wrap.title = hint;
       const name = document.createElement('span');
       name.textContent = label;
       const input = document.createElement('input');
-      Object.assign(input, { type: 'range', min, max, step });
+      // The track runs 0..TRACK and maps through the curve; the value is then rounded to `step`.
+      Object.assign(input, { type: 'range', min: 0, max: TRACK, step: 1 });
+      const toValue = (t) => {
+        const raw = min + (max - min) * (t / TRACK) ** curve;
+        return Math.min(max, Math.max(min, Number((Math.round(raw / step) * step).toFixed(6))));
+      };
+      const toTrack = (v) => Math.round(TRACK * Math.max(0, Math.min(1, (v - min) / (max - min))) ** (1 / curve));
       const value = document.createElement('em');
       wrap.append(name, input, value);
-      panel.append(wrap);
+      host.append(wrap);
       const sync = () => {
         const v = initial(key);
-        input.value = String(v);
+        input.value = String(toTrack(v));
         value.textContent = show(v) + (target[key] != null && target[key] !== defaults[key] ? ' ●' : '');
       };
-      input.addEventListener('input', () => { target[key] = Number(input.value); sync(); });
+      // Every row, not just this one: a key can have a row in the quick set and in the full list.
+      input.addEventListener('input', () => { target[key] = toValue(Number(input.value)); for (const f of syncs) f(); });
       input.addEventListener('change', persist);
       // Back to the default on a double-click, one slider at a time.
       wrap.addEventListener('dblclick', () => { target[key] = defaults[key]; sync(); persist(); });
@@ -186,6 +298,8 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
   const bar = document.createElement('div');
   bar.className = 'dt-bar';
   // The steering overlay: magnets, lane, assist, the stick's squash (game/drivedebug.js). `V` too.
+  // In the quick set as well (Tyler, 2026-12-03: "Need an option to show the debug viz for the drive
+  // assist features"), since a phone has no `V` and the quick set is where the assists are switched.
   const vizButton = document.createElement('button');
   vizButton.type = 'button';
   vizButton.textContent = 'Viz';
@@ -199,12 +313,16 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
   copy.textContent = 'Copy';
   copy.title = 'Copy every value as JSON';
   copy.addEventListener('click', async () => {
-    const text = JSON.stringify({ car: { ...car, loco: car.loco ?? gameLoco() }, quarter: { ...quarter } }, null, 2);
-    try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; } catch {
-      console.log(text);
-      copy.textContent = 'In console';
-    }
-    setTimeout(() => { copy.textContent = 'Copy'; }, 1200);
+    profiles[active] = pick(car, PER_INPUT);
+    const shared = Object.fromEntries(Object.entries(car).filter(([k]) => !PER_INPUT.includes(k)));
+    const text = JSON.stringify({
+      car: { ...shared, loco: car.loco ?? gameLoco() },
+      touch: { ...profiles.touch, deadZone: dead.touch },
+      pad: { ...profiles.pad, deadZone: dead.pad },
+      quarter: { ...quarter },
+    }, null, 2);
+    copy.textContent = await copyOut(text);
+    setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
   });
   const reset = document.createElement('button');
   reset.type = 'button';
@@ -213,15 +331,63 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
   reset.addEventListener('click', () => {
     Object.assign(car, carDefault);
     Object.assign(quarter, quarterDefault);
+    Object.assign(dead, deadDefault);
+    profiles.touch = { ...shippedSteer };
+    profiles.pad = { ...shippedSteer };
     persist();
     for (const s of syncs) s();
   });
-  bar.append(vizButton, copy, reset);
+  // The quick set and the rest: on a phone the panel opens on the quick set alone (Tyler,
+  // 2026-12-03: "simple and usable on iPhone"), and More shows everything.
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.addEventListener('click', () => setExpanded(!expanded));
+  bar.append(copy, reset, vizButton, more);
   panel.append(bar);
+
+  const quick = document.createElement('div');
+  quick.className = 'dt-quick';
+  panel.append(quick);
+  host = quick;
+  // Which stick's profile is driving and being edited: whichever last steered, or flipped here.
+  const which = document.createElement('div');
+  which.className = 'dt-seg-row dt-which';
+  which.title = 'Steering is kept per stick. It follows whichever stick you last steered with; tap to edit the other';
+  const whichButtons = Object.entries(INPUTS).map(([kind, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.addEventListener('click', () => useInput(kind));
+    which.append(b);
+    return [b, kind];
+  });
+  quick.append(which);
+  // Each stick's dead zone, in its own units; only the steering stick's row shows.
+  const deadRows = {};
+  for (const kind of Object.keys(INPUTS)) {
+    deadRows[kind] = document.createElement('div');
+    quick.append(deadRows[kind]);
+    host = deadRows[kind];
+    section(null, dead, deadDefault, [DEAD_ROWS[kind]]);
+  }
+  host = quick;
+  section(null, car, carDefault, QUICK);
+  chipRow(car, carDefault, 'Assists', ASSISTS);
+  const paintWhich = () => {
+    for (const [b, kind] of whichButtons) b.classList.toggle('is-active', kind === active);
+    for (const [kind, row] of Object.entries(deadRows)) row.hidden = kind !== active;
+  };
+  paintWhich();
+  syncs.push(paintWhich);
+
+  const rest = document.createElement('div');
+  rest.className = 'dt-more';
+  panel.append(rest);
+  host = rest;
   const note = document.createElement('p');
   note.className = 'dt-note';
-  note.textContent = 'Live. ● = changed, saved on this device. Double-click a row to reset it. V shows the steering overlay.';
-  panel.append(note);
+  note.textContent = 'Live. ● = changed, saved on this device. Double-click a row to reset it. V shows the steering overlay. Steering is kept per stick: touch and gamepad each have their own.';
+  rest.append(note);
 
   heading('¾ camera');
   toggleRow(quarter, quarterDefault, ['Follow taxi', 'follow', ['Off', 'On'],
@@ -240,10 +406,30 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
     '¾ view: measure the snap window in thumb degrees (same width for every street) or ground degrees']);
   toggleRow(car, carDefault, ['Drift', 'drift', ['Off', 'Brake tap'],
     'Steering at speed, tap the brake (or slide gas → brake → gas) to break the rear loose']);
-  panel.lastElementChild.style.marginBottom = '10px';
+  rest.lastElementChild.style.marginBottom = '10px';
   section(null, car, carDefault, STEERING);
   section('Grip', car, carDefault, GRIP);
   section('Walls & kerbs', car, carDefault, WALLS);
+  host = panel;
+
+  // Opens on the quick set on a touch screen, on everything with a mouse.
+  let expanded = !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+  function setExpanded(on) {
+    expanded = on;
+    rest.hidden = !on;
+    panel.classList.toggle('is-quick', !on);
+    more.textContent = on ? 'Less' : 'More';
+  }
+  setExpanded(expanded);
+
+  /** Hand the car to `kind`'s steering profile, keeping what the other one had. */
+  function useInput(kind) {
+    if (kind === active || !(kind in INPUTS)) return;
+    profiles[active] = pick(car, PER_INPUT);
+    active = kind;
+    Object.assign(car, profiles[active]);
+    if (!panel.hidden) for (const f of syncs) f();
+  }
 
   function setOpen(open) {
     panel.hidden = !open;
@@ -264,5 +450,11 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
   return {
     /** Keep the Viz button honest when `V` flips the overlay behind the panel's back. */
     refresh() { paintCam(); },
+    /** Show or hide the 🎛 button (the `driveButton` setting); hiding it shuts the panel too. */
+    setShown(on) {
+      toggle.hidden = !on;
+      if (!on && !panel.hidden) setOpen(false);
+    },
+    useInput,
   };
 }

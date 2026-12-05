@@ -101,7 +101,8 @@ export function createBurgerRun({ site, lot, taxi, routeTo, onServed = () => {},
 
   const state = {
     // 'off' — nothing running. 'driving' — on the road, heading for the mouth. 'inlot' — the
-    // drive-through has the wheel and nothing out here can help it.
+    // drive-through has the wheel and nothing out here can help it. 'free' — held open for a
+    // free-driven taxi nearby, with no route (`arm`).
     stage: 'off',
     clock: 0,
     tries: 0,
@@ -184,6 +185,25 @@ export function createBurgerRun({ site, lot, taxi, routeTo, onServed = () => {},
     return true;
   }
 
+  /**
+   * Free driving (game/freedrive.js): no tap and no route. While main.js says the free taxi is near,
+   * the lot is held for it, and turning in over the entrance kerb is the turn in (`onTheLot` in
+   * game/drivethru.js) — driving past the mouth is not. `want` false lets the lot go again.
+   */
+  function arm(want) {
+    if (!want) {
+      if (state.stage === 'free') stop(false);
+      return;
+    }
+    if (state.stage === 'off') {
+      reset();
+      state.stage = 'free';
+    }
+    if (state.stage === 'free' && (!state.ticket || state.ticket.stage === 'out' || state.ticket.missed)) {
+      state.ticket = lot.inviteTaxi(taxi, { free: true });
+    }
+  }
+
   /** Another pass at it, or give up. A missed ticket is dead, so this always takes a fresh one. */
   function retry() {
     state.tries += 1;
@@ -211,6 +231,8 @@ export function createBurgerRun({ site, lot, taxi, routeTo, onServed = () => {},
       return;
     }
     if (ticket.stage === 'out') { stop(true); return; }
+    // Held for a free taxi (`arm`): nothing to drive to, and main.js lets it go.
+    if (state.stage === 'free') return;
 
     // Everything below is about the leg that can go wrong: the drive to the mouth.
     //
@@ -227,13 +249,14 @@ export function createBurgerRun({ site, lot, taxi, routeTo, onServed = () => {},
     state,
     send,
     update,
+    arm,
     /**
      * The route band, dragged (game/pathdrag.js). Same waypoint the drag would name on any other
      * trip, and the same cap — this exists only to carry the lane the plain re-plan would drop.
      */
     reroute: (via) => routeTo(target, { via, onto: approach.d }),
-    /** Is a trip running at all? */
-    active: () => state.stage !== 'off',
+    /** Is a trip running at all? Not a lot merely held open for a free taxi (`arm`). */
+    active: () => state.stage !== 'off' && state.stage !== 'free',
     /**
      * Is the drive-through driving the taxi right now? The pill reads this: a player leaning on Loco
      * Mode at a pickup window would be pouring the tank away into a car that cannot move, and would

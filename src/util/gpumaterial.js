@@ -24,6 +24,11 @@ import {
 const shared = {
   shadowColor: null, shadowTint: null, shadeKnee: 0.45, clouds: () => null, paving: () => null, snow: () => null,
 };
+// The diffuse colour as the vertex colour left it, before `surfaces` multiplied it. The paved
+// junction recognises asphalt by its colour (util/gpupaving.js), and the road's procedural cracks
+// and patches (city/procmat.js) would otherwise read as "not asphalt" and lose its tint.
+export const baseAlbedo = property('vec3', 'BaseAlbedo');
+
 export function bindPropNodes(nodes) {
   Object.assign(shared, nodes);
 }
@@ -123,6 +128,7 @@ const propMaterial = (Base, specular) => class extends Base {
   // factor; `key` goes in the cache key, for the reason given below.
   setupDiffuseColor(builder) {
     super.setupDiffuseColor(builder);
+    baseAlbedo.assign(diffuseColor.rgb);
     for (const surface of this.surfaces ?? []) diffuseColor.rgb.mulAssign(surface.paint());
     // After the surfaces, as the GLSL runs after the facade's courses: snow covers the wall's paint.
     const snow = this.snowy() ? shared.snow() : null;

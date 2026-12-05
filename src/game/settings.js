@@ -51,6 +51,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // settings"). Off is the game as it is on main, tap a rider and the taxi drives. Read once at
   // boot, so the row reloads the page.
   joystick: false,
+  // The Drive panel's 🎛 button (game/drivetune.js), shown or hidden while Joystick mode is on (Tyler,
+  // 2026-12-03: "make the stove icon button a toggle in settings"). On by default, as it was. `T`
+  // still opens the panel either way. Live.
+  driveButton: true,
   // Fast weather: an Arcade run's weather clock at `FAST` times (game/weather.js), so a snow
   // run's edge crosses the city in ~25 s. A debug row, live.
   fastWeather: false,
@@ -95,6 +99,7 @@ export function cleanSettings(raw) {
     quality: Object.hasOwn(QUALITIES, src.quality) ? src.quality : DEFAULT_SETTINGS.quality,
     difficulty: Object.hasOwn(MODES, src.difficulty) ? src.difficulty : DEFAULT_SETTINGS.difficulty,
     joystick: typeof src.joystick === 'boolean' ? src.joystick : DEFAULT_SETTINGS.joystick,
+    driveButton: typeof src.driveButton === 'boolean' ? src.driveButton : DEFAULT_SETTINGS.driveButton,
     fastWeather: typeof src.fastWeather === 'boolean' ? src.fastWeather : DEFAULT_SETTINGS.fastWeather,
   };
 }

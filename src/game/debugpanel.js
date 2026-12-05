@@ -16,6 +16,8 @@ import {
   setGradeBypass, curveAt, lookCode, setLookCode, CURVE_CHANNELS,
 } from './colorgrade.js';
 import { buildAudioSections } from './audiopanel.js';
+import { PROC, PROC_DEFAULTS, tuneProc, procBlend, PROCMAT_CLASSIC, onProcTune } from '../city/procmat.js';
+import { PROC_GROUPS } from '../city/proclevers.js';
 import { attachQuickTips } from './quicktips.js';
 import {
   brush as paintBrush, CHANNELS as PAINT_CHANNELS, setPaintAmount, paintAmount, undoRoadPaint, clearRoadPaint, setLockedSeed, lockedSeedValue, bakedSeed,
@@ -1169,6 +1171,114 @@ export function createDebugPanel({
     code.value = JSON.stringify(changed());
   }
 
+  // --- Surfaces -------------------------------------------------------------
+  // The procedural surfaces (city/procmat.js), on a Shaders tab of their own: one section per
+  // material. Every lever is a uniform, so it moves live; remembered across reloads, with the look
+  // as JSON to copy out in the last section.
+  if (PROCMAT_CLASSIC) {
+    heading('Surfaces');
+    const note = document.createElement('p');
+    note.className = 'dbg-wide';
+    note.textContent = 'Off under ?materials=classic.';
+    panel.append(note);
+  } else {
+    const KEY = 'simtaxi-procmat';
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+      for (const [k, v] of Object.entries(saved || {})) tuneProc(k, Number(v));
+    } catch { /* private mode, or a look from an older build */ }
+    const GROUPS = PROC_GROUPS;
+    const MAPPING = [
+      ['fadePx', 'Fade below (px)', 0.25, 8, 0.05],
+      ...(procBlend() ? [['sharp', 'Triplanar sharpness', 1, 32, 0.5]] : []),
+    ];
+    const code = document.createElement('textarea');
+    code.className = 'dbg-wide';
+    code.rows = 3;
+    code.spellcheck = false;
+    const changed = () => Object.fromEntries(
+      Object.keys(PROC_DEFAULTS).filter((k) => PROC[k] !== PROC_DEFAULTS[k]).map((k) => [k, PROC[k]]),
+    );
+    const store = () => {
+      code.value = JSON.stringify(changed());
+      try { localStorage.setItem(KEY, code.value); } catch { /* private mode */ }
+    };
+    const syncs = [];
+    const lever = ([key, label, min, max, step]) => {
+      const input = slider(min, max, step, PROC[key]);
+      const value = row(panel, label, input);
+      const show = () => {
+        input.value = String(PROC[key]);
+        value.textContent = PROC[key].toFixed(step < 0.01 ? 3 : 2) + (PROC[key] === PROC_DEFAULTS[key] ? '' : ' *');
+      };
+      input.addEventListener('input', () => { tuneProc(key, Number(input.value)); show(); store(); });
+      // The panel fades while a finger is on a slider, so the surface under it can be judged as it
+      // moves (the same as Street texture).
+      input.addEventListener('pointerdown', () => {
+        panel.classList.add('dbg-scrub');
+        const holder = input.closest('.dbg-row') ?? input;
+        holder.classList.add('is-scrubbing');
+        const end = () => {
+          panel.classList.remove('dbg-scrub');
+          holder.classList.remove('is-scrubbing');
+          window.removeEventListener('pointerup', end, true);
+          window.removeEventListener('pointercancel', end, true);
+        };
+        window.addEventListener('pointerup', end, true);
+        window.addEventListener('pointercancel', end, true);
+      });
+      show();
+      syncs.push(show);
+    };
+    // One section per material, all on the Shaders tab: the walls, the roofs, the ground, then the
+    // layers every pattern shares. Each section resets only its own levers; the look box and the
+    // reset-everything button sit in the last section.
+    for (const [title, levers] of GROUPS) {
+      heading(title);
+      levers.forEach(lever);
+      const resetOne = document.createElement('button');
+      resetOne.type = 'button';
+      resetOne.className = 'dbg-wide';
+      resetOne.textContent = `Reset ${title.toLowerCase()}`;
+      resetOne.addEventListener('click', () => {
+        for (const [key] of levers) tuneProc(key, PROC_DEFAULTS[key]);
+        syncs.forEach((f) => f());
+        store();
+      });
+      panel.append(resetOne);
+    }
+    heading('Look & mapping');
+    MAPPING.forEach(lever);
+    // The in-world editor (game/matedit.js) tunes the same levers: follow it, and save what it sets.
+    onProcTune(() => { syncs.forEach((f) => f()); store(); });
+    panel.append(code);
+    const apply = (look) => {
+      for (const k of Object.keys(PROC_DEFAULTS)) tuneProc(k, Number(look[k] ?? PROC_DEFAULTS[k]));
+      syncs.forEach((f) => f());
+      store();
+    };
+    code.addEventListener('change', () => {
+      try { apply(JSON.parse(code.value || '{}')); } catch { store(); }
+    });
+    const tools = document.createElement('div');
+    tools.className = 'dbg-wide';
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.textContent = 'Copy look';
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(code.value); copy.textContent = 'Copied'; }
+      catch { code.select(); copy.textContent = 'Selected above'; }
+      setTimeout(() => { copy.textContent = 'Copy look'; }, 1200);
+    });
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.textContent = 'Reset all shaders';
+    reset.addEventListener('click', () => apply({}));
+    tools.append(copy, reset);
+    panel.append(tools);
+    code.value = JSON.stringify(changed());
+  }
+
   // --- Road paint -------------------------------------------------------------
   // The brush over the splat map (game/roadpaint.js). Ticking "Paint" turns a left press on the
   // road into a stroke instead of a pan or a pick; Shift held lets a press pan again. The painting
@@ -1764,6 +1874,11 @@ export function createDebugPanel({
   // on every draw, so it runs only while the box is ticked. The tint colours every mesh by its
   // group — same colour, same material (or same shader) — from the frame counted when it was
   // switched on; a row in the list isolates its group and greys out the rest.
+  //
+  // The debug views ride on it: group by *shader* and tint for the unique-shaders view, by *mesh*
+  // for what got merged into what, Wireframe over either, Hover for the triangles of whatever is
+  // under the pointer, and Measure cost for the red-to-green heatmap of what each group costs the
+  // GPU — measured by dropping it from a held frame, so it takes a while and freezes the game.
   heading('Draw calls');
   if (!drawCalls) {
     row(panel, 'Census', document.createTextNode('')).textContent = 'unavailable';
@@ -1771,11 +1886,63 @@ export function createDebugPanel({
     const countBox = document.createElement('input');
     countBox.type = 'checkbox';
     row(panel, 'Count draw calls', countBox);
-    const byPick = dropdown(['material', 'shader'], 'material');
+    const byPick = dropdown(['material', 'shader', 'mesh'], 'material');
     row(panel, 'Group by', byPick);
     const tintBox = document.createElement('input');
     tintBox.type = 'checkbox';
     row(panel, 'Tint by group', tintBox);
+    const wireBox = document.createElement('input');
+    wireBox.type = 'checkbox';
+    row(panel, 'Wireframe', wireBox);
+    wireBox.addEventListener('change', () => drawCalls.setWire(wireBox.checked));
+    const hoverBox = document.createElement('input');
+    hoverBox.type = 'checkbox';
+    row(panel, 'Hover readout', hoverBox);
+    const heatBox = document.createElement('input');
+    heatBox.type = 'checkbox';
+    heatBox.disabled = true;
+    row(panel, 'Cost heatmap', heatBox);
+
+    // What is under the pointer: drawn white, with its triangles beside the cursor.
+    const tip = document.createElement('div');
+    tip.className = 'dbg-hover-tip';
+    tip.hidden = true;
+    document.body.append(tip);
+    let hoverAt = 0;
+    let hoverQueued = null;
+    const doHover = (x, y) => {
+      hoverAt = performance.now();
+      const hit = drawCalls.pick(x, y);
+      drawCalls.setHover(hit?.object ?? null);
+      if (!hit) { tip.hidden = true; return; }
+      tip.hidden = false;
+      tip.textContent = `${hit.label}\n${hit.type} · ${hit.tris.toLocaleString()} tris`
+        + `${hit.instances > 1 ? ` (${hit.instances} instances)` : ''} · ${hit.draws} draws/frame`
+        + `${hit.ms != null ? ` · ${hit.ms.toFixed(3)} ms (its group)` : ''}`;
+      tip.style.left = `${Math.min(x + 14, window.innerWidth - 240)}px`;
+      tip.style.top = `${Math.max(8, y - 44)}px`;
+    };
+    // Raycasting the merged city is a few ms, so at most a dozen a second.
+    const onHoverMove = (e) => {
+      if (e.target instanceof Element && e.target.closest('#dbg-panel, #dbg-toggle, .dbg-hover-tip')) return;
+      clearTimeout(hoverQueued);
+      const wait = 80 - (performance.now() - hoverAt);
+      if (wait <= 0) doHover(e.clientX, e.clientY);
+      else hoverQueued = setTimeout(() => doHover(e.clientX, e.clientY), wait);
+    };
+    hoverBox.addEventListener('change', () => {
+      if (hoverBox.checked) {
+        if (!drawCalls.counting()) { countBox.checked = true; drawCalls.setCounting(true); setTimeout(pollCalls, 100); }
+        window.addEventListener('pointermove', onHoverMove, { passive: true });
+        window.addEventListener('pointerdown', onHoverMove, { passive: true });
+      } else {
+        window.removeEventListener('pointermove', onHoverMove);
+        window.removeEventListener('pointerdown', onHoverMove);
+        clearTimeout(hoverQueued);
+        drawCalls.setHover(null);
+        tip.hidden = true;
+      }
+    });
 
     const summary = document.createElement('div');
     summary.className = 'dbg-wide dbg-calls';
@@ -1795,9 +1962,54 @@ export function createDebugPanel({
       setTimeout(() => { copyCalls.textContent = 'Copy report'; }, 1500);
     });
     callButtons.append(copyCalls);
-    panel.append(summary, list, callButtons);
+
+    // Measure cost: holds the game and redraws the frame with and without each group (game/drawcalls.js).
+    const measure = document.createElement('button');
+    measure.type = 'button';
+    measure.textContent = 'Measure cost';
+    measure.disabled = !drawCalls.canMeasure;
+    const costStatus = document.createElement('div');
+    costStatus.className = 'dbg-wide dbg-calls';
+    costStatus.dataset.search = 'cost heatmap expense gpu ms';
+    costStatus.textContent = 'Cost: drops each group from a held frame and times the difference. Freezes the game while it runs.';
+    const costSummary = (c) => `${c.list.length} ${c.mode} groups · frame ${c.base.toFixed(2)} ms, ${c.bare.toFixed(2)} with no draws · noise ±${c.noise.toFixed(3)} ms\n`
+      + `timer: ${c.timer}${c.stopped ? ' · stopped early' : ''}. Under the noise reads as nothing.`;
+    measure.addEventListener('click', async () => {
+      if (drawCalls.measuring()) { drawCalls.stopMeasuring(); return; }
+      const mode = byPick.value;
+      measure.textContent = 'Stop';
+      const c = await drawCalls.measureCost({
+        mode,
+        onProgress: (i, n, label) => { costStatus.textContent = `Measuring ${i}/${n} · ${label}`; },
+      });
+      measure.textContent = 'Measure cost';
+      if (!c) return;
+      costStatus.textContent = costSummary(c);
+      console.log(`[drawcost]\n${drawCalls.costReport(60)}`);
+      heatBox.disabled = false;
+      heatBox.checked = true;
+      tintBox.checked = true;
+      drawCalls.setTint('cost');
+      showCalls();
+    });
+    const copyCost = document.createElement('button');
+    copyCost.type = 'button';
+    copyCost.textContent = 'Copy cost';
+    copyCost.addEventListener('click', async () => {
+      const text = drawCalls.costReport(60);
+      console.log(`[drawcost]\n${text}`);
+      try { await navigator.clipboard.writeText(text); copyCost.textContent = 'Copied'; } catch { copyCost.textContent = 'See console'; }
+      setTimeout(() => { copyCost.textContent = 'Copy cost'; }, 1500);
+    });
+    callButtons.append(measure, copyCost);
+    panel.append(summary, list, callButtons, costStatus);
+    heatBox.addEventListener('change', () => {
+      if (heatBox.checked) { tintBox.checked = true; drawCalls.setTint('cost'); } else retint();
+      showCalls();
+    });
 
     let callTimer = 0;
+    const compact = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
     const showCalls = () => {
       if (!drawCalls.counting()) {
         summary.textContent = 'Tick "Count draw calls" to start.';
@@ -1806,28 +2018,37 @@ export function createDebugPanel({
       }
       const passes = drawCalls.passes();
       const st = drawCalls.stats();
+      const tris = drawCalls.triangles();
       summary.textContent = `${drawCalls.total()} this frame · avg ${Math.round(st.avg)} · peak ${st.peak}\n`
-        + passes.map(([p, n]) => `${p} ${n}`).join(' · ');
-      const gs = drawCalls.groups(byPick.value);
+        + passes.map(([p, n]) => `${p} ${n}`).join(' · ')
+        + `\ntriangles ${tris.main.toLocaleString()} main pass · ${tris.all.toLocaleString()} all passes`;
+      const cost = drawCalls.cost();
+      const costed = cost && cost.mode === byPick.value ? cost.byKey : null;
+      let gs = drawCalls.groups(byPick.value);
+      // With a measurement for this grouping on screen, the dearest first.
+      if (costed) gs = [...gs].sort((a, b) => (costed.get(b.key) ?? -1) - (costed.get(a.key) ?? -1));
       const save = gs.reduce((a, g) => a + g.save, 0);
       const head = document.createElement('div');
       head.className = 'dbg-calls-head';
-      head.textContent = `${gs.length} groups · could save ~${save}. draws / meshes / save`;
+      head.textContent = costed ? `${gs.length} groups, dearest first. ms / draws / tris`
+        : `${gs.length} groups · could save ~${save}. draws / meshes / save`;
       const rows = gs.slice(0, 14).map((g) => {
         const r = document.createElement('button');
         r.type = 'button';
         r.className = `dbg-calls-row${drawCalls.focus() === g.key ? ' is-active' : ''}`;
-        r.title = `${g.type} · ${g.geometries} geometries · ${g.kind}${g.instanced ? ` · ${g.instanced} instanced` : ''}\n${[...g.passes].map(([p, n]) => `${p} ${n}`).join(' · ')}`;
+        r.title = `${g.type} · ${g.geometries} geometries · ${g.tris.toLocaleString()} tris · ${g.kind}${g.instanced ? ` · ${g.instanced} instanced` : ''}\n${[...g.passes].map(([p, n]) => `${p} ${n}`).join(' · ')}`;
         const chip = document.createElement('i');
         const c = drawCalls.colourOf(g.key);
         chip.style.background = c ? `#${c.getHexString()}` : 'transparent';
         const label = document.createElement('span');
         label.textContent = g.label;
         const nums = document.createElement('em');
-        nums.textContent = `${g.draws} / ${g.meshes} / ${g.save}`;
+        const ms = costed?.get(g.key);
+        nums.textContent = costed ? `${ms != null ? ms.toFixed(2) : '–'} / ${g.draws} / ${compact(g.tris)}` : `${g.draws} / ${g.meshes} / ${g.save}`;
         r.append(chip, label, nums);
         r.addEventListener('click', () => {
           if (!tintBox.checked) tintBox.checked = true;
+          heatBox.checked = false;
           drawCalls.setTint(byPick.value, drawCalls.focus() === g.key ? null : g.key);
           showCalls();
         });
@@ -1854,7 +2075,8 @@ export function createDebugPanel({
         setTimeout(retint, 100);
         return;
       }
-      drawCalls.setTint(tintBox.checked ? byPick.value : 'off');
+      heatBox.checked = tintBox.checked && heatBox.checked && drawCalls.cost()?.mode === byPick.value;
+      drawCalls.setTint(!tintBox.checked ? 'off' : heatBox.checked ? 'cost' : byPick.value);
       showCalls();
     };
     tintBox.addEventListener('change', retint);
@@ -2075,6 +2297,7 @@ const TAB_KEY = 'dbg-tab';
 const TABS = [
   ['Audio', ['Audio', 'Engine sound', 'Sounds', 'Music', 'Audio export']],
   ['Visuals', ['Light', 'Ambient occlusion', 'Car finish', 'Bloom', 'CRT', 'Colour grade', 'Street texture', 'Road paint', 'Haze', 'Clouds', 'City entrance', 'Draw calls']],
+  ['Shaders', ['Brick', 'Concrete', 'Sandstone', 'Plaster', 'Metal cladding', 'Flat roofs', 'Clay tile roofs', 'Standing seam roofs', 'Shingle roofs', 'Paving', 'Lawn', 'Asphalt', 'Weathering', 'Look & mapping', 'Surfaces']],
   ['Game', ['Game', 'Loco Mode', 'Loco weave', 'Restart to apply', 'Scores', 'Export']],
 ];
 const tabOf = (title) => TABS.find(([, titles]) => titles.includes(title))?.[0] ?? 'Game';

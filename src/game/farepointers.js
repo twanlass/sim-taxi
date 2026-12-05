@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MARKER_OUTLINE_PX } from './camera.js';
 import { sliceKnockScale } from './faremarker.js';
+import { PIE_SLICES } from '../geometry/diamond.js';
 
 // Off-screen fare pointers.
 //
@@ -8,7 +9,8 @@ import { sliceKnockScale } from './faremarker.js';
 // frame — the map is bigger than the frame on portrait and the player has been panning, so losing
 // sight of where to drive costs a beat.
 //
-// There are two kinds and they are the same arrow:
+// There are two kinds, and since 2026-12-05 two shapes — the drop-off keeps the arrow and a waiting
+// rider gets a pin with their pie in it (`PIN_SVG`; `?markers=classic` is arrows for both):
 //
 //   - **The drop-off**, while a fare is aboard. One arrow, aimed at the ring the taxi is meant to
 //     reach. The drop-off no longer floats a marker above the rooftops, so this is the only thing
@@ -112,6 +114,40 @@ function readSafeInsets() {
 // onto and `event.target` is the div the listener is on.
 const ARROW_SVG = '<span><svg viewBox="-16 -16 32 32"><polygon points="13,0 -9,-10 -4,0 -9,10" /></svg></span>';
 
+// A waiting rider's mark: a round pin with a nub aimed at the corner, and inside it a small pie
+// that drains slice by slice with the pie over the rider's head. Its head sits on the div's centre,
+// so the per-frame rotation swings the nub round the head and the head itself never moves.
+//
+// The teardrop is a circle of radius 10 with two tangents meeting at the tip, 15.5 out along +x:
+// the tangent points are at acos(10 / 15.5) = 49.8 degrees either side of the axis, so
+// (10 cos, 10 sin) = (6.45, 7.64). The large arc runs the long way round through the back.
+// The pie (`.pin-pie`) is drawn by `pieWedge` and counter-rotated every frame so it stays upright
+// with its first slice at twelve o'clock, whichever way the nub is pointing.
+const PIN_SVG = '<span><svg viewBox="-16 -16 32 32">'
+  + '<path class="pin-body" d="M15.5 0 L6.45 7.64 A10 10 0 1 1 6.45 -7.64 Z" />'
+  + '<circle class="pin-well" r="6.6" />'
+  + '<g class="pin-face"><path class="pin-pie" /></g>'
+  + '</svg></span>';
+// Radius of the pie inside the well — 0.9 of dark ring left round it at a full clock, so a full
+// pie still reads as a pie in a pin rather than a pin with no hole in it.
+const PIN_PIE_R = 5.7;
+
+// `?markers=classic`: every off-screen mark is the arrow, the drop-off's only a size up — the way
+// they were before a waiting rider got a pin of their own (Tyler, 2026-12-05: "different shaped
+// off screen markers for potential pickups and a dropoff. For dropoff the arrow works.").
+const CLASSIC_MARKERS = typeof window !== 'undefined'
+  && new URLSearchParams(window.location.search).get('markers') === 'classic';
+
+/** The pie as a path: `slices` of `total`, clockwise from twelve o'clock, in the pin's viewBox. */
+export function pieWedge(slices, total = PIE_SLICES, r = PIN_PIE_R) {
+  if (slices <= 0) return '';
+  if (slices >= total) return `M0 ${-r} A${r} ${r} 0 1 1 0 ${r} A${r} ${r} 0 1 1 0 ${-r} Z`;
+  const a = (slices / total) * 2 * Math.PI;
+  const x = (r * Math.sin(a)).toFixed(3);
+  const y = (-r * Math.cos(a)).toFixed(3);
+  return `M0 0 L0 ${-r} A${r} ${r} 0 ${slices / total > 0.5 ? 1 : 0} 1 ${x} ${y} Z`;
+}
+
 // The nudge's phase step between pooled slots, in seconds: the period (1.3s, `fare-pointer-nudge` in
 // index.html) times the golden ratio's fraction, so however many arrows are up no two land on the
 // same beat and none sits exactly half a beat off another (which reads as a see-saw, not a glance).
@@ -143,7 +179,7 @@ const KNOCK_PEAK_AT = 0.3;
  *                  affordance is gated. See the header.
  */
 export function createFarePointers({ camera, pinLocation, viewport = null, onTap = null,
-  tappable = () => false }) {
+  tappable = () => false, edgeMargin = EDGE_MARGIN }) {
   const host = document.getElementById('fare-pointers');
   if (!host) return { update: () => {} };
   // The arrow's outline weight, from the one constant every marker is outlined by. A CSS variable
@@ -183,7 +219,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     // A listener closed over whoever held the slot when it was created would ride the camera to a
     // rider who was picked up two blocks ago.
     const arrow = { el, painted: null, dropoff: null, atX: 0, atZ: 0, aimed: false,
-      marker: null, knocks: 0 };
+      marker: null, knocks: 0, pin: false, face: null, pie: -1 };
     // Not a `<button>`, and the host keeps its `aria-hidden`: a focusable control inside an
     // aria-hidden subtree is one a keyboard can reach and a screen reader cannot describe (the
     // same trap `taxifinder.js` spends a `disabled` on avoiding). This is a redundant affordance —
@@ -254,10 +290,10 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     const sy = (-projected.y * 0.5 + 0.5) * h;
 
     // The band the arrow may live in: the viewport, less the hardware's corners, less the margin.
-    const minX = safe.left + EDGE_MARGIN;
-    const maxX = w - safe.right - EDGE_MARGIN;
-    const minY = safe.top + EDGE_MARGIN;
-    const maxY = h - safe.bottom - EDGE_MARGIN;
+    const minX = safe.left + edgeMargin;
+    const maxX = w - safe.right - edgeMargin;
+    const minY = safe.top + edgeMargin;
+    const maxY = h - safe.bottom - edgeMargin;
 
     // Fully on-screen with a small margin: the marker itself is visible, no arrow needed.
     if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) {
@@ -273,6 +309,16 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     if (arrow.dropoff !== isDropoff) {
       arrow.dropoff = isDropoff;
       arrow.el.classList.toggle('is-dropoff', isDropoff);
+      // One pooled div answers for the drop-off on one trip and a rider on the next, so the art
+      // follows the kind. A swap is an innerHTML write, and it happens once per pickup or drop.
+      const pin = !isDropoff && !CLASSIC_MARKERS;
+      if (pin !== arrow.pin) {
+        arrow.pin = pin;
+        arrow.el.innerHTML = pin ? PIN_SVG : ARROW_SVG;
+        arrow.el.classList.toggle('is-pin', pin);
+        arrow.face = pin ? arrow.el.querySelector('.pin-face') : null;
+        arrow.pie = -1;
+      }
     }
     if (color) {
       const hex = `#${color.getHexString()}`;
@@ -303,6 +349,8 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     arrow.el.style.left = `${px}px`;
     arrow.el.style.top = `${py}px`;
     arrow.el.style.transform = `translate(-50%, -50%) rotate(${angleDeg.toFixed(2)}deg)`;
+    // The pie stands still while the nub swings: undo the div's rotation on the face alone.
+    if (arrow.face) arrow.face.setAttribute('transform', `rotate(${(-angleDeg).toFixed(2)})`);
     return true;
   }
 
@@ -337,6 +385,20 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     }
     arrow.marker = marker;
     arrow.knocks = count;
+  }
+
+  /**
+   * Step the pin's pie to the slices the rider's own pie is showing. A rider with no pie (the bank
+   * robber on the steps wears the quest "!" instead) gets a full one: the pin still says "a rider",
+   * and the colour still carries the clock.
+   */
+  function paintPie(arrow, fare) {
+    if (!arrow.face) return;
+    const marker = fare?.slot?.marker;
+    const left = marker?.slicesLeft ? marker.slicesLeft() : PIE_SLICES;
+    if (left === arrow.pie) return;
+    arrow.pie = left;
+    arrow.face.firstElementChild.setAttribute('d', pieWedge(left));
   }
 
   /**
@@ -382,7 +444,9 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       // The bank rider stands on the bank's steps rather than a kerb corner (`kerbFor`, game/fares.js).
       const c = fare.stand ?? pinLocation(fare.target.i, fare.target.j);
       const arrow = arrowAt(slot);
-      followKnocks(arrow, fare, aim(arrow, c, colorOf ? colorOf(fare) : null, false));
+      const shown = aim(arrow, c, colorOf ? colorOf(fare) : null, false);
+      if (shown) paintPie(arrow, fare);
+      followKnocks(arrow, fare, shown);
       slot += 1;
     }
 

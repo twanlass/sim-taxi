@@ -33,15 +33,22 @@ const TAXI_HALF_W = (CAR_W / 2) * TAXI_SCALE;
 // car is in can be read off it at a glance. All of it is render-only: the sim never learns the car is
 // damaged, so none of this can move a car off its lane or change a speed.
 
-const MID = 0.67;
+// Smoke means "the next big hit can wreck you" (Tyler, 2026-12-02: a car that looked fine died in
+// two overdrive hits, with no warning between). The worst hit is BUMP_MAX = 60 (sim/collisions.js),
+// so the smoke line sits at 60% of TAXI_HP: above it no single hit can be the wreck, at or under it
+// one can. It was 34%, which left a fresh car able to go 100 → 45 → wreck without ever smoking.
+// The boot tier moves up to stay a step ahead of it, and the plume takes the old smoke line, where
+// one ordinary T-bone (37) ends it. `?hits=classic` keeps 0.67 / 0.34 / 0.2.
+const HITS_CLASSIC = new URLSearchParams(globalThis.location?.search ?? '').get('hits') === 'classic';
+const MID = HITS_CLASSIC ? 0.67 : 0.8;
 // Exported as SMOKE_FRACTION: the depot's tip card (REPAIR in game/newmove.js) goes up a beat after
 // the car starts smoking, so the card and the car say it together.
-const LOW = 0.34;
+const LOW = HITS_CLASSIC ? 0.34 : 0.6;
 export { LOW as SMOKE_FRACTION, MID as BOOT_FRACTION };
 // The last warning. The billows above come and go in puffs; this is a stream — small, dark, one
 // every PLUME_EVERY whatever the car is doing, standing or driving — so a car that is nearly done
 // is never seen without it. The pool is 200 puffs of a second each; 25 a second is an eighth of it.
-const CRITICAL = 0.2;
+const CRITICAL = HITS_CLASSIC ? 0.2 : 0.34;
 const PLUME_EVERY = 0.04;         // s
 const PLUME_SIZE = 0.8;
 // Where the smoke comes from: just above the bonnet, which is the top of the body — TAXI_DECK_Y, 1.77

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, propMaterial, unlitMaterial } from '../util/geo.js';
+import { fillMat, patchProc } from '../city/procmat.js';
 import { PALETTE, jitterColor } from '../palette.js';
 import { cityNetwork } from '../city/roadnet.js';
 import { bridgeSpan, drawbridgeLine, WATER_Y, RAIL_W } from '../city/river.js';
@@ -150,6 +151,8 @@ const PHASES = ['open', 'clearing', 'closing', 'lifting', 'up', 'lowering', 'rai
  * span shut for two seconds after there was anything to hold it shut for.
  */
 const SHUT = new Set(['clearing', 'closing', 'lifting', 'up', 'lowering']);
+// The phases the arms bar the road to a free-driven taxi — see `barred`.
+const BARRED = new Set(['closing', 'lifting', 'up', 'lowering']);
 
 /**
  * A gate arm in diagonal black and white, built rather than painted.
@@ -218,7 +221,7 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
   for (const [from, to, pivotZ, hingeZ] of halves) {
     // Split, each leaf's tip is a free end and gets a cap like the span's ends (geometry/bridge.js).
     const geo = createBridge(span, rng, { range: [from, to], abutments: false, pivotZ, capCut: split });
-    const leaf = new THREE.Mesh(geo, propMaterial());
+    const leaf = new THREE.Mesh(geo, patchProc(propMaterial()));
     leaf.castShadow = true;
     leaf.receiveShadow = true;
     // Same shell as a fixed span — flat rather than arched, and it self-shadowed just the same, in
@@ -270,7 +273,7 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
     }
   }
 
-  const shell = new THREE.Mesh(mergeGeometries(staticParts, false), propMaterial());
+  const shell = new THREE.Mesh(mergeGeometries(fillMat(staticParts), false), patchProc(propMaterial()));
   staticParts.forEach((p) => p.dispose());
   shell.castShadow = true;
   shell.receiveShadow = true;
@@ -543,12 +546,24 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
       angle,
       hingeFor,
       cycle: () => state.cycle,
+      /** The jump window's leaf angles, radians (`STUNT_FROM`, `STUNT_TO`). */
+      window: { from: STUNT_FROM, to: STUNT_TO },
       /** The taxi went through the arm at the bank it entered from. */
       knock(laneId) {
         const h = hingeFor(laneId);
         if (h) state.knocked[h.end] = 0;
       },
     } : null,
+    /**
+     * For free driving (game/freedrive.js), which is off the lanes and so deaf to the closures: the
+     * road between the two arms, and whether the arms bar it. Barred from the moment they start
+     * down until they are more than half way back up — `clearing`, with the arms still up, is a
+     * road, and the cycle waits for a taxi on the deck as it waits for any car.
+     */
+    arms: { cx: span.cx, half: span.outer, z0: span.z0 - BARRIER_SETBACK, z1: span.z1 + BARRIER_SETBACK },
+    get barred() {
+      return BARRED.has(state.phase) || (state.phase === 'raising' && state.barrier > 0.5);
+    },
     /** Ask for the leaf. Idempotent while a cycle is already running. */
     request() { state.requested = true; },
     /** The boat is through; come back down. */

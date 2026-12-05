@@ -54,8 +54,9 @@ import { isArterialX as gridIsArterialX, ARTERIAL_EXTRA, SIDEWALK_EXTRA } from '
 import { createAsphaltPatches, planPatches, patchGeometry, patchRoadHalf, PATCH_COUNT, SEAL_W } from '../src/city/asphaltpatch.js';
 import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
-import { createRoboTaxis } from '../src/game/robotaxi.js';
-import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh } from '../src/geometry/robotaxi.js';
+import { createRoboTaxis, RACE, DOWN_SECONDS } from '../src/game/robotaxi.js';
+import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
+import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
 import { ROBO_SPEED } from '../src/sim/traffic.js';
 import { HOPPER_MOUTH, createGarbageTruckMesh } from '../src/geometry/garbage.js';
@@ -63,7 +64,7 @@ import { createFireTruckMesh } from '../src/geometry/firetruck.js';
 import { truckPaint } from '../src/sim/traffic.js';
 import { createCarWash } from '../src/city/carwash.js';
 import { createGasStation, gasStationSite } from '../src/city/gasstation.js';
-import { gasPriceFor, GAS_PRICE } from '../src/game/fares.js';
+import { gasPriceFor, GAS_PRICE, kerbFor } from '../src/game/fares.js';
 import { collectPanes, entrances, lampKeepOff, streetLamps } from '../src/game/citylights.js';
 import { GAS_MODE, LOT_Y, ROADSIDE_MODE, roadsideCorner, roadsideKind } from '../src/city/roadside.js';
 import { onLawn } from '../src/city/ground.js';
@@ -78,6 +79,7 @@ import {
   createBurgerJoint, burgerSite, burgerGeometry, BURGER_R, SIGN_SPIN, VIEW_RISE, ROOF_Y, CAP_Y,
 } from '../src/city/burgerjoint.js';
 import { createDriveThru } from '../src/game/drivethru.js';
+import { createFreeDrive } from '../src/game/freedrive.js';
 import { createGraveyard, PATH_HALF as GRAVE_PATH_HALF } from '../src/city/graveyard.js';
 import { plantedCrowns } from '../src/city/props.js';
 import { createBurgerRun } from '../src/game/burgerrun.js';
@@ -110,7 +112,7 @@ import {
 import {
   findRoute as planRoute, setRoadworkLanes, setBlockedLanes, setHazardLanes, laneCost, serviceLaneCost,
 } from '../src/game/route.js';
-import { createCollisions, TAXI_HP, bumpDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
+import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
 import { createTaxiDamage } from '../src/game/taxidamage.js';
 import { createCarDamage } from '../src/game/cardamage.js';
 import { BODY_TOP } from '../src/geometry/damage.js';
@@ -126,7 +128,7 @@ import {
   stepLevel, frameWash, RISE as ROB_RISE, FALL as ROB_FALL,
 } from '../src/game/robberyglow.js';
 import {
-  createFareSystem, cornerFor, cornerSeen, setTapSites, onTapSite, intersectionCentre, blockDistance, priceFor, MAX_FARES, MAX_STRIKES, RATING_START, RATING_FLOOR, ratingFor,
+  createFareSystem, cornerFor, cornerSeen, setTapSites, onTapSite, intersectionCentre, blockDistance, priceFor, RACE_WAITING, RACE_PATIENCE, MAX_FARES, MAX_STRIKES, RATING_START, RATING_FLOOR, ratingFor,
   ROBBER_CHECKPOINTS,
   ARRIVE_RADIUS, onSameBlock, onWaterBlock, CURSE_LIFT, BURGER_PRICE, waitingTargets, stampFareMarker, BOARD_SECONDS,
 } from '../src/game/fares.js';
@@ -181,6 +183,7 @@ import { QUESTION_GEO } from '../src/geometry/questionmark.js';
 import { createPerson, HIGHLIGHT_EMISSIVE as RIDER_HIGHLIGHT } from '../src/geometry/person.js';
 import { POP_SCALE_DIAMOND, POP_SCALE_RIDER, POP_TIME } from '../src/game/selectpop.js';
 import { createTaxiMesh, taxiSideToward, taxiDoorPoint } from '../src/geometry/taxi.js';
+import { setSantaHat, spineAt, HAT_X, CONE_BASE, BAND_R, HAT_SCALE } from '../src/geometry/santahat.js';
 import { isCarOffScreen } from '../src/game/taxifinder.js';
 import { createPlaneMesh, PLANE_SPAN, PLANE_UNDERSIDE } from '../src/geometry/plane.js';
 import { createFlyover, trailRoll, heading, PROP_SPIN } from '../src/game/flyover.js';
@@ -259,13 +262,14 @@ import {
 } from '../src/game/boost.js';
 import { createBoostMeter } from '../src/game/boostmeter.js';
 import * as fuelArc from '../src/game/fuelarc.js';
-import { createComboMeter, comboScope, COMBO_MAX } from '../src/game/combometer.js';
+import { createComboMeter, comboScope, comboValue, COMBO_MAX } from '../src/game/combometer.js';
 import { ORDER_LINES } from '../src/game/ordertalk.js';
 import { createSfx, SHIPPED_MIX, SFX_EVENTS, SOUNDS, LOOPS, RADIO, radioBetween, DRIVE_THRU_SECONDS, DRIVE_THRU_TAIL, GROUPS, BUSES, MIX_PARENT, monitorPass } from '../src/game/sfx.js';
 import MIX_FILE from '../assets/audio/mix.json' with { type: 'json' };
 import { createTitleReel, SHOT as REEL_SHOT } from '../src/game/titlereel.js';
 import { placeSpeech } from '../src/game/speech.js';
 import { createCrushSlowMo, CRUSH_SLOW_MIN, CRUSH_SLOW_HOLD, CRUSH_SLOW_HOLD_MAX, CRUSH_SLOW_OUT } from '../src/game/crushslowmo.js';
+import { irisRadius, irisZoom, IRIS_CLOSE_MS, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_MS, IRIS_ZOOM } from '../src/game/iris.js';
 
 const seed = Number(process.argv[2] ?? 71624);
 const CARS_DEFAULT = 7;    // low-density baseline for the fare-loop checks — keeps timing thresholds stable regardless of runtime default
@@ -1974,6 +1978,36 @@ if (GAS_MODE !== 'classic') {
       `${entered}/${trips} entered, ${badLanding} bad landings, ${finished} finished`);
     check('...paid once a visit, while the car stands at the pump', paid === trips && movingWhenPaid === 0,
       `${paid} payments over ${trips}, ${movingWhenPaid} while moving`);
+
+    // Joystick mode: no tap and no route. With the lot held for it (`arm`), a free-driven taxi driving
+    // straight past the mouth stays on the road; one turning in over the entrance kerb is taken in,
+    // and comes back out onto the road.
+    {
+      const free = createFreeDrive({ taxi, stick: () => null, toScreen: (dx, dz) => ({ x: dx, y: dz }),
+        live: () => !taxi.staged, gasHeld: () => true, locoHeld: () => false });
+      taxi.route = []; taxi.pendingTarget = null;
+      const drive = (x, z, yaw, v, seconds) => {
+        free.update(S);
+        free.place(x, z, yaw);
+        taxi.v = v;
+        let took = false, out = false;
+        for (let n = 0; n < 60 * seconds && !out; n++) {
+          run.arm(!took);
+          free.update(S); lot.update(S); run.update(S); gTraffic.update(S);
+          const inLot = lot.state.queue.some((e) => e.car === taxi);
+          took ||= inLot;
+          out = took && !inLot && !taxi.staged;
+        }
+        run.arm(false);
+        return { took, out };
+      };
+      const past = drive(site.entry.x + 14, site.entry.z, Math.PI, 8, 4);
+      const inP = site.path.at(site.enterS - 2);
+      const inT = site.path.tangentAt(site.enterS - 2);
+      const turnIn = drive(inP.x, inP.z, Math.atan2(-inT.z, inT.x), 4, 40);
+      check('gas station: a free taxi driving past the mouth stays on the road; one over the entrance kerb is taken in and let out',
+        !past.took && turnIn.took && turnIn.out, `past taken ${past.took}; turned in: taken ${turnIn.took}, out ${turnIn.out}`);
+    }
   }
   createLayout(makeRng(seed));
 }
@@ -3110,7 +3144,7 @@ if (!WINDOWS_CLASSIC) {
         let seen = 0;
         for (let i = 0; i <= N; i++) {
           // Stood off along the ray, so the trunk's own skin isn't what the ray hits.
-          const from = new THREE.Vector3(t.x, KERB_H + (t.trunkH * i) / N, t.z)
+          const from = new THREE.Vector3(t.x, (t.base ?? KERB_H) + (t.trunkH * i) / N, t.z)
             .addScaledVector(VIEW_DIR, 0.3);
           ray.set(from, VIEW_DIR);
           if (ray.intersectObject(built.mesh, false).length === 0) seen += 1;
@@ -9194,6 +9228,32 @@ function rideToPickup() {
     first && first.damage === bumpDamage(first.closing) && hTaxi.hp === TAXI_HP - first.damage
       && first.damage > 12,
     first && `closing ${first.closing.toFixed(1)} → ${first.damage} HP, ${hTaxi.hp} left`);
+  // Priced by kind of hit (GLANCE_* in sim/collisions.js): two staged pairs driven together until the
+  // circles first touch, priced the way `charge` prices them. Square hits keep the old price; a
+  // clip on an oncoming car's corner, which closes as fast as a head-on, costs well under half.
+  const firstTouch = (a, b) => {
+    for (let f = 0; f < 600; f++) {
+      const pen = penetration(a, b);
+      if (pen) {
+        const rvx = Math.cos(a.yaw) * a.v - Math.cos(b.yaw) * b.v;
+        const rvz = -Math.sin(a.yaw) * a.v + Math.sin(b.yaw) * b.v;
+        const closing = Math.hypot(rvx, rvz);
+        return { closing, damage: impactDamage(hitImpact(closing, Math.abs(rvx * pen.nx + rvz * pen.nz))) };
+      }
+      for (const c of [a, b]) { c.x += Math.cos(c.yaw) * c.v / 60; c.z -= Math.sin(c.yaw) * c.v / 60; }
+    }
+    return null;
+  };
+  const pair = (lat) => firstTouch({ x: -20, z: 0, yaw: 0, v: 21.5 }, { x: 20, z: -lat, yaw: Math.PI, v: 8.5 });
+  const headOn = pair(0);
+  const clip = pair(2.0);
+  const rear = firstTouch({ x: -10, z: 0, yaw: 0, v: 19 }, { x: 0, z: 0, yaw: 0, v: 8.5 });
+  check('a square hit costs what it always did, and a glance at the same closing speed far less',
+    headOn && clip && rear && headOn.damage === bumpDamage(headOn.closing) && rear.damage === bumpDamage(rear.closing)
+      && Math.abs(clip.closing - headOn.closing) < 1e-6 && clip.damage * 2 < headOn.damage,
+    headOn && clip && rear && `head-on ${headOn.damage}, mirror clip ${clip.damage} at ${clip.closing.toFixed(1)} closing, rear-end ${rear.damage}`);
+  check('a crawl into a car costs a little, not the old 12 HP floor',
+    impactDamage(2) < 8 && impactDamage(0) >= 4, `2 u/s → ${impactDamage(2)} HP`);
   // The effects fire where the bodies touch: on this T-bone that is the taxi's nose against the
   // car's door, well away from the midpoint of the two centres, which sits inside the struck car.
   const noseX = hTaxi.x + Math.cos(hTaxi.yaw) * 1.6;
@@ -9424,7 +9484,9 @@ function rideToPickup() {
     const r = { x: Math.sin(dTaxi.yaw), z: Math.cos(dTaxi.yaw) };
     dDamage.hit(dTaxi.x + f.x * a + r.x * b, dTaxi.z + f.z * a + r.z * b, opts);
   };
-  dTaxi.hp = 80;
+  // Each level sits inside its tier under the default lines (game/taxidamage.js: boot 80%, smoke
+  // 60%, plume 34%; ?hits=classic is 67 / 34 / 20).
+  dTaxi.hp = 90;
   hitAt(1.5, 0.7);
 
   // The lamp at the struck corner — the front right — is out of its socket, and the pods that live
@@ -9441,7 +9503,7 @@ function rideToPickup() {
     flashPeak = Math.max(flashPeak, body.material.emissive.r);
   }
   // The first hit has to show on its own (game/taxidamage.js, the louder ladder): a red flash that
-  // has gone again, paint already dulled, and steam off the bonnet — at 80 HP, nowhere near a tier.
+  // has gone again, paint already dulled, and steam off the bonnet — at 90 HP, nowhere near a tier.
   check('the first hit flashes the body red, and the flash goes',
     flashPeak > 0.3 && body.material.emissive.r === 0 && body.material.emissive.g < flashPeak * 0.5,
     `peak ${flashPeak.toFixed(2)}, now ${body.material.emissive.r.toFixed(2)}`);
@@ -9489,7 +9551,7 @@ function rideToPickup() {
     `up to ${Math.max(...hoods).toFixed(2)} rad, swinging ${hoodSwing.toFixed(2)} once settled`);
 
   // Amber: the boot and the bumper, sparking while the car moves.
-  dTaxi.hp = 60;
+  dTaxi.hp = 70;
   dTaxi.hopFrom = null;
   const boots = [];
   let slams = 0;
@@ -9542,7 +9604,7 @@ function rideToPickup() {
 
   // Red: smoke, and a list that does not pile up. Just above the critical line first, so the
   // plume's own check below can tell the two apart.
-  dTaxi.hp = 30;
+  dTaxi.hp = 45;
   // What the damage layer *adds* each frame, since the car underneath is still driving and rolls
   // through its own corners. With the speed it reads at zero there is no rattle, so the added roll
   // has to be the list and nothing else — the same every frame, which is also what shows it is not
@@ -9562,14 +9624,14 @@ function rideToPickup() {
 
   // Critical: a steady plume on top of the billows, standing still, every frame's worth of it.
   const beforePlume = smokes.length;
-  dTaxi.hp = 30;
+  dTaxi.hp = 45;
   for (let n = 0; n < 60; n++) { dTraffic.update(1 / 60); dTaxi.v = 0; dDamage.update(1 / 60); }
   const aboveLine = smokes.length - beforePlume;
-  dTaxi.hp = 15;
+  dTaxi.hp = 20;
   const atCritical = smokes.length;
   for (let n = 0; n < 60; n++) { dTraffic.update(1 / 60); dTaxi.v = 0; dDamage.update(1 / 60); }
   const belowLine = smokes.length - atCritical;
-  check('under a fifth of its HP the car never stops smoking, even standing still',
+  check('under a third of its HP the car never stops smoking, even standing still',
     belowLine >= aboveLine + 20, `${aboveLine} puffs a second above the line, ${belowLine} below`);
   // Off the bonnet: ahead of the car's centre and above its roofline-level deck, not inside the
   // body. The first cut spawned at road + 1.1 — inside the car — and not a puff was ever seen.
@@ -13698,6 +13760,72 @@ function rideToPickup() {
   const mainSource = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   check('renderer keeps its stencil buffer', /stencil:\s*true/.test(mainSource),
     'main.js constructs WebGLRenderer with stencil: true');
+}
+
+// The Santa hat (geometry/santahat.js): on the car only when the city is dressed, beside the roof
+// sign rather than over it, and its hand-written cone wound outward face by face.
+{
+  const plain = createTaxiMesh();
+  check('no Santa hat on an everyday taxi', plain.hat === null && !plain.group.getObjectByName('santaHat'));
+  setSantaHat(true);
+  const dressed = createTaxiMesh();
+  setSantaHat(false);
+  const hat = dressed.hat;
+  check('the holiday taxi wears the Santa hat', hat !== null && dressed.group.getObjectByName('santaHat') === hat.anchor);
+  if (hat) {
+    // Every triangle of the cone faces away from the spine. The tube's cross-section is convex, so the
+    // nearest spine point is inside it and an outward face has a positive dot with (face - spine).
+    const g = hat.meshes.find((m) => m.name === 'santaHatCone').geometry;
+    const pos = g.attributes.position;
+    const spine = Array.from({ length: 401 }, (_, i) => spineAt(i / 400).setY(spineAt(i / 400).y - CONE_BASE));
+    const a = new THREE.Vector3(); const b = new THREE.Vector3(); const c = new THREE.Vector3();
+    const n = new THREE.Vector3(); const e = new THREE.Vector3(); const mid = new THREE.Vector3();
+    const red = new THREE.Color(PALETTE.santaHatRed);
+    const col = g.attributes.color;
+    let faces = 0; let inward = 0;
+    for (let i = 0; i < pos.count; i += 3) {
+      if (Math.abs(col.getX(i) - red.r) > 1e-4 || Math.abs(col.getY(i) - red.g) > 1e-4) continue;
+      a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
+      n.copy(b).sub(a).cross(e.copy(c).sub(a));
+      mid.copy(a).add(b).add(c).divideScalar(3);
+      let best = null; let bd = Infinity;
+      for (const s of spine) { const d = s.distanceToSquared(mid); if (d < bd) { bd = d; best = s; } }
+      faces += 1;
+      if (n.dot(mid.clone().sub(best)) <= 0) inward += 1;
+    }
+    check('every face of the Santa hat\'s cone faces outwards', faces > 100 && inward === 0, `${faces} faces, ${inward} wound inside out`);
+    // The band clears the roof sign's trim along the car (both in car-local units, before TAXI_SCALE).
+    if (dressed.sign) {
+      dressed.group.updateMatrixWorld(true);
+      const inv = dressed.group.matrixWorld.clone().invert();
+      const box = (obj) => new THREE.Box3().setFromObject(obj).applyMatrix4(inv);
+      const hatBox = box(hat.anchor);
+      // The trim, the sign's longest part — the anchor's own box takes in its ghost rim.
+      const signBox = box(dressed.sign.parts[0]);
+      // Only the band is level with the sign; the cone rises above it.
+      const bandFront = HAT_X + BAND_R * HAT_SCALE;
+      check('the Santa hat\'s band stands clear of the roof sign', signBox.min.x - bandFront > 0.02,
+        `band front ${bandFront.toFixed(3)}, sign rear ${signBox.min.x.toFixed(3)}`);
+      check('the moved roof sign stays on the roof', signBox.max.x < 0.48, `sign front ${signBox.max.x.toFixed(3)}`);
+      check('the Santa hat sits on the roof, not in it', hatBox.min.y >= 1.75 + 0.01, `hat base ${hatBox.min.y.toFixed(3)}`);
+    }
+    // It leans back under a boost and settles upright.
+    hat.settle();
+    hat.update(1 / 60, 0);
+    for (let i = 0; i < 6; i++) hat.update(1 / 60, (i + 1) * 0.3);
+    const leaned = hat.state.lean;
+    hat.settle();
+    check('the Santa hat leans back when the taxi speeds up', leaned > 0.05 && hat.state.lean === 0, `lean ${leaned.toFixed(3)}`);
+    // A brake squashes it (one bounce while held), and it rings back to round.
+    hat.update(1 / 60, 8);
+    hat.update(1 / 60, 8 - 35 / 60);
+    let low = 0;
+    for (let i = 0; i < 20; i++) { hat.update(1 / 60, Math.max(0, 8 - 35 * (i + 2) / 60)); low = Math.min(low, hat.state.bounce); }
+    for (let i = 0; i < 180; i++) hat.update(1 / 60, 0);
+    check('the Santa hat bounces on a brake and settles', low < -0.05 && Math.abs(hat.state.bounce) < 0.01,
+      `squash ${low.toFixed(3)}, after 3s ${hat.state.bounce.toFixed(4)}`);
+    hat.settle();
+  }
 }
 
 // --- Screen-space ambient occlusion -------------------------------------------
@@ -23439,6 +23567,49 @@ let chopperOrder; // likewise
   check('robo-taxi: the shell and its glass are wound to face out', tris > 1000 && inward / tris < 0.01,
     `${inward}/${tris} triangles face in`);
   {
+    // The gull-wing door and the opening it leaves are hand-lofted too: same test, same middle.
+    // Built for the +z flank; the other is a half turn about y (a rotation), so one side covers both.
+    let doorTris = 0;
+    let doorIn = 0;
+    const { panel, gap } = roboDoorGeometries(CAR_LEN);
+    for (const g of [panel, gap]) {
+      const p = g.attributes.position;
+      for (let f = 0; f < p.count; f += 3) {
+        a.fromBufferAttribute(p, f); b.fromBufferAttribute(p, f + 1); c.fromBufferAttribute(p, f + 2);
+        n.subVectors(c, b).cross(a.clone().sub(b));
+        if (n.lengthSq() < 1e-12) continue;
+        const out = new THREE.Vector3(0, (a.y + b.y + c.y) / 3 - 1.45, (a.z + b.z + c.z) / 3);
+        doorTris += 1;
+        if (n.dot(out) <= 0) doorIn += 1;
+      }
+      g.dispose();
+    }
+    check('robo-taxi: the gull-wing door and its opening are wound to face out',
+      doorTris > 200 && doorIn === 0, `${doorIn}/${doorTris} triangles face in`);
+    // And it opens *up and out*: the panel's lowest point, posed open, sits further out and higher.
+    const rig = createRoboTaxiMesh(CAR_LEN, CAR_W);
+    const lowest = (mesh) => {
+      rig.group.updateMatrixWorld(true);
+      const pos = mesh.geometry.attributes.position;
+      let best = null;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+        if (!best || v.y < best.y) best = v.clone();
+      }
+      return best;
+    };
+    rig.setDoor(1, 1.25);
+    const plusOpen = lowest(rig.doorPanels[1] ?? rig.doorPanels[0]);
+    rig.setDoor(-1, 1.25);
+    const minusOpen = lowest(rig.doorPanels[0]);
+    rig.setDoor(0, 0);
+    const shut = rig.doorPanels.every((m) => !m.parent.visible);
+    check('robo-taxi: the door lifts up and out on the side asked for, and is put away shut',
+      plusOpen.z > 1.2 && minusOpen.z < -1.2 && plusOpen.y > 0.9 && minusOpen.y > 0.9 && shut,
+      `+z low edge (${plusOpen.z.toFixed(2)}, ${plusOpen.y.toFixed(2)}), -z (${minusOpen.z.toFixed(2)}, ${minusOpen.y.toFixed(2)}), shut ${shut}`);
+  }
+  {
     // The belly band is indexed, so the winding is read off the index (CLAUDE.md); out is away
     // from the pod's vertical axis, which the band's outline is star-shaped about.
     const g = roboBandGeometry(CAR_LEN);
@@ -23536,6 +23707,209 @@ let chopperOrder; // likewise
   clearCityOccluders();
 }
 
+// Arcade's rider race (fares.js RACE_WAITING, robotaxi.js RACE): the same taxi standing still, on
+// real clocks this time, so every rider leaves the board by walking off or by being taken. Checked:
+// the kerb holds at three and no more, a passed-over rider is never a strike, patience is spread
+// across RACE_PATIENCE, both robots come on and neither breaks its own quicker rule.
+{
+  setCityOccluders(buildings.mesh);
+  const rScene = new THREE.Scene();
+  const rTraffic = createTraffic(makeRng(seed + 770), rScene, 24, 24);
+  for (let step = 0; step < 120; step++) rTraffic.update(1 / 60);
+  // A locked rider's clock holds (main.js wires the same thing): filled in once `robos` exists.
+  let rClaim = () => null;
+  const rFares = createFareSystem(makeRng(seed + 771), rScene, { race: () => true, clockHeld: (f) => Boolean(rClaim(f)) });
+  rFares.state.delivered = 1;
+  // The ramp first (RACE.ramp): no robot before the first drop-off, then one more at each step.
+  {
+    const rampFares = createFareSystem(makeRng(seed + 773), new THREE.Scene(), { race: () => true });
+    const ramped = createRoboTaxis({ rng: makeRng(seed + 774), scene: new THREE.Scene(), traffic: rTraffic, fares: rampFares, race: () => true });
+    const onAt = (delivered) => {
+      rampFares.state.delivered = delivered;
+      for (let step = 0; step < 60 * 30; step++) ramped.update(1 / 60);
+      return ramped.cars().length;
+    };
+    const counts = [0, 1, 3, 4, 8].map(onAt);
+    check('rider race: the robo-taxis ramp in with the drop-offs (RACE.ramp)',
+      counts.join(',') === '0,1,1,2,3', `on at 0/1/3/4/8 drop-offs: ${counts.join(',')}`);
+    for (const car of ramped.cars()) rTraffic.retireGuest?.(car);
+  }
+  const robos = createRoboTaxis({ rng: makeRng(seed + 772), scene: rScene, traffic: rTraffic, fares: rFares, soon: true, race: () => true });
+  rClaim = robos.claimOf;
+  let lockedTicked = 0;
+  let lockedFrames = 0;
+  let lockedWalked = 0;
+  let most = 0;
+  let waitingSum = 0;
+  let walked = 0;
+  let steals = 0;
+  let fastest = 0;
+  const patience = [];
+  let crowded = 0;
+  let onAtOnce = 0;
+  const seen = new Set();
+  const frames = 60 * 240;
+  for (let step = 0; step < frames; step++) {
+    rTraffic.update(1 / 60);
+    const lockedBefore = new Map(rFares.state.fares.filter((f) => f.stage === 'waiting' && robos.claimOf(f))
+      .map((f) => [f, f.timeLeft]));
+    for (const e of rFares.update(1 / 60, rTraffic.taxi)) {
+      if (e.type === 'walked') walked += 1;
+      if (e.type === 'walked' && lockedBefore.has(e.fare)) lockedWalked += 1;
+      if (e.type === 'stolen') steals += 1;
+    }
+    for (const [f, left] of lockedBefore) {
+      lockedFrames += 1;
+      if (f.timeLeft < left) lockedTicked += 1;
+    }
+    robos.update(1 / 60);
+    const kerb = rFares.state.fares.filter((f) => f.stage === 'waiting');
+    most = Math.max(most, kerb.length);
+    // Never two riders waiting at one building (Tyler, 2026-11-26).
+    if (kerb.some((a, x) => kerb.some((b, y) => y > x && onSameBlock(a.pickup, b.pickup)))) crowded += 1;
+    if (step > 60 * 20) waitingSum += kerb.length;
+    for (const f of kerb) {
+      if (seen.has(f)) continue;
+      seen.add(f);
+      if (f.patience !== undefined) patience.push(f.patience);
+    }
+    onAtOnce = Math.max(onAtOnce, robos.cars().length);
+    for (const car of robos.cars()) fastest = Math.max(fastest, car.v);
+  }
+  const meanWaiting = waitingSum / (frames - 60 * 20 - 1);
+  check('rider race: the kerb holds three riders, and one passed over walks off with no strike',
+    most === RACE_WAITING && meanWaiting > 2 && walked > 0 && rFares.state.strikes === 0,
+    `most ${most}, mean ${meanWaiting.toFixed(2)} waiting, ${walked} walked off, ${rFares.state.strikes} strikes`);
+  check('rider race: never two riders waiting on one block', crowded === 0, `${crowded} frames with two on one block`);
+  const [pLo, pHi] = [Math.min(...patience), Math.max(...patience)];
+  check('rider race: each rider waits on a patience of their own, spread across RACE_PATIENCE',
+    patience.length >= 6 && pLo >= RACE_PATIENCE[0] && pHi <= RACE_PATIENCE[1] && pHi - pLo > 0.4,
+    `${patience.length} riders, patience ${pLo.toFixed(2)}–${pHi.toFixed(2)}`);
+  check('rider race: the robo-taxis race for riders, never over their own quicker rule',
+    onAtOnce === RACE.count && steals >= 2 && fastest <= ROBO_SPEED * RACE.pace + 1e-6,
+    `${onAtOnce} on at once, ${steals} taken in 240s, fastest ${fastest.toFixed(2)} against ${(ROBO_SPEED * RACE.pace).toFixed(2)}`);
+  check('rider race: a rider a robo-taxi has locked on to never times out — their clock holds',
+    lockedFrames > 600 && lockedTicked === 0 && lockedWalked === 0,
+    `${lockedFrames} locked rider-frames, ${lockedTicked} with the clock moving, ${lockedWalked} walked off locked`);
+  clearCityOccluders();
+}
+
+// Ride share (game/rideshare.js): the hidden tally on its own, then the two things it drives in
+// game/robotaxi.js — the fleet following it (a surplus robo-taxi leaves) and a rammed one
+// standing down for DOWN_SECONDS with its rider let go.
+{
+  const share = createRideShare();
+  const start = share.state.share;
+  share.youDelivered(2);
+  const afterCombo = share.state.share;
+  share.youDelivered(1);
+  const afterPlain = share.state.share;
+  for (let k = 0; k < 50; k++) share.roboDelivered();
+  const floored = share.state.share;
+  share.youDelivered(5);
+  check('ride share: your drop-offs pull by their multiplier, theirs push back, and it floors at 0 and climbs out',
+    Math.abs(afterCombo - start - 2 * SHARE.you) < 1e-9 && Math.abs(afterPlain - afterCombo - SHARE.you) < 1e-9
+    && floored === 0 && Math.abs(share.state.share - 5 * SHARE.you) < 1e-9,
+    `${start} → ${afterCombo.toFixed(2)} (2x) → ${afterPlain.toFixed(2)} (1x), 50 robo drop-offs → ${floored}, a 5x back → ${share.state.share.toFixed(2)}`);
+  const fleets = [0, 0.39, 0.4, 0.69, 0.7, 1].map(fleetFor);
+  const gaps = [0, 0.5, 1].map(spawnGapFor);
+  check('ride share: the fleet grows with your share and the next robo-taxi comes sooner',
+    fleets.join(',') === '1,1,2,2,3,3' && gaps[0] > gaps[1] && gaps[1] > gaps[2],
+    `fleet ${fleets.join(',')}, gaps ${gaps.map((g) => g.toFixed(1)).join('/')}s`);
+
+  setCityOccluders(buildings.mesh);
+  const sScene = new THREE.Scene();
+  const sTraffic = createTraffic(makeRng(seed + 780), sScene, 24, 24);
+  for (let step = 0; step < 120; step++) sTraffic.update(1 / 60);
+  const sFares = createFareSystem(makeRng(seed + 781), sScene, { race: () => true });
+  sFares.state.delivered = 1;
+  let want = 3;
+  let sparks = 0;
+  const sRobos = createRoboTaxis({
+    rng: makeRng(seed + 782), scene: sScene, traffic: sTraffic, fares: sFares, race: () => true,
+    fleetSize: () => want, spawnGap: () => 2, onSpark: () => { sparks += 1; },
+  });
+  const run = (seconds, each = () => {}) => {
+    for (let step = 0; step < 60 * seconds; step++) {
+      sTraffic.update(1 / 60);
+      sFares.update(1 / 60, sTraffic.taxi);
+      sRobos.update(1 / 60);
+      each();
+    }
+  };
+  run(40);
+  const atThree = sRobos.cars().length;
+  // Rammed: stands where it is, lets go of its rider, sparks, and comes back up on time.
+  const car = sRobos.cars()[0];
+  const disabled = car ? sRobos.disable(car) : false;
+  let fastestDown = 0;
+  let claimedDown = 0;
+  // From a second in: it brakes to a stop where the hit left it, from whatever it was doing.
+  let downFrames = 0;
+  run(DOWN_SECONDS - 1, () => {
+    if (!sRobos.isDown(car)) return;
+    downFrames += 1;
+    if (downFrames > 60) fastestDown = Math.max(fastestDown, car.v);
+    if (sFares.state.fares.some((f) => sRobos.claimOf(f)?.car === car)) claimedDown += 1;
+  });
+  const stillDown = sRobos.isDown(car);
+  run(2);
+  const upAgain = !sRobos.isDown(car);
+  check('ride share: a rammed robo-taxi stands down for DOWN_SECONDS, sparking, its rider let go',
+    disabled && stillDown && upAgain && fastestDown < 0.5 && claimedDown === 0 && sparks >= 4,
+    `disabled ${disabled}, down at ${DOWN_SECONDS - 1}s ${stillDown}, up after ${upAgain}, `
+    + `fastest while down ${fastestDown.toFixed(2)}, ${claimedDown} frames still claiming, ${sparks} sparks`);
+  // The share falls: the surplus finish what they are doing and leave.
+  want = 1;
+  run(90);
+  const atOne = sRobos.cars().length;
+  check('ride share: the fleet follows the share — down to one, the other robo-taxis leave',
+    atThree === 3 && atOne === 1, `${atThree} on at fleet 3, ${atOne} left at fleet 1`);
+  for (const c of sRobos.cars()) sTraffic.retireGuest?.(c);
+
+  // The first robo-taxi of a race (`spawnNear`, main.js's first lock-on follow-cam): on the far half
+  // of a lane straight into a rider's junction, set on that rider, and boarding them within a few
+  // seconds — the camera is following it the whole way, so a slow one is a long cutscene.
+  const near = [];
+  for (let trial = 0; trial < 6; trial++) {
+    const nTraffic = createTraffic(makeRng(seed + 790 + trial), sScene, 24, 24);
+    for (let step = 0; step < 120; step++) nTraffic.update(1 / 60);
+    const nFares = createFareSystem(makeRng(seed + 800 + trial), sScene, { race: () => true });
+    nFares.state.delivered = 1;
+    const nRobos = createRoboTaxis({
+      rng: makeRng(seed + 810 + trial), scene: sScene, traffic: nTraffic, fares: nFares, race: () => true,
+      fleetSize: () => 1, spawnGap: () => 2, spawnNear: () => true,
+    });
+    const out = { spawned: false };
+    for (let step = 0; step < 60 * 30 && !out.boarded; step++) {
+      nTraffic.update(1 / 60);
+      nFares.update(1 / 60, nTraffic.taxi);
+      nRobos.update(1 / 60);
+      const robo = nRobos.state.robos[0];
+      if (!out.spawned && robo.car && robo.target) {
+        const fare = robo.target;
+        const kerb = kerbFor(fare);
+        const to = cityNetwork().nodeById.get(robo.car.lane.to);
+        out.spawned = true;
+        out.into = to.gi === fare.pickup.i && to.gj === fare.pickup.j;
+        out.d = Math.hypot(robo.car.x - kerb.x, robo.car.z - kerb.z);
+        out.left = robo.car.lane.length - robo.car.s;
+        out.at = step;
+      }
+      if (out.spawned && robo.phase === 'board') out.boarded = (step - out.at) / 60;
+    }
+    near.push(out);
+    for (const c of nRobos.cars()) nTraffic.retireGuest?.(c);
+  }
+  // Every trial, now that it may come on near the taxi (NEAR_CLEARANCE): with the full
+  // SPAWN_CLEARANCE one in six fell back to anywhere, and on Tyler's phone that one never arrived.
+  const placed = near.filter((o) => o.spawned && o.into && o.left >= 8.5 - 1e-6 && o.d <= PITCH + 0.01);
+  check('rider race: the first robo-taxi comes on half a block from a rider, on a lane into their corner, and boards them in seconds',
+    placed.length === near.length && placed.every((o) => o.boarded != null && o.boarded < 5),
+    near.map((o) => (o.spawned ? `${o.into ? 'into' : 'OFF'} ${o.d.toFixed(1)}u (${o.left.toFixed(1)} of lane left), boarded ${o.boarded?.toFixed(1) ?? 'never'}s` : 'none')).join('; '));
+  clearCityOccluders();
+}
+
 // --- The combo meter ------------------------------------------------------------
 //
 // game/combometer.js on its own: what steps it, what empties it, and what each scope keeps.
@@ -23580,6 +23954,10 @@ let chopperOrder; // likewise
     && !bystander.lost && bystander.mult === 3
     && !createComboMeter().walkout({ stage: 'riding' }),
     `aboard ×${aboard.mult}, en route ×${enRoute.mult}, bystander ×${bystander.mult}`);
+
+  // Beating a robo-taxi to its rider (the rider race) is a half step, like an overtake.
+  check('snatching a robo-taxi\'s rider is Snatched!, a half step',
+    comboValue('snatch')?.label === 'Snatched!' && comboValue('snatch').step === 0.5);
 
   m = createComboMeter();
   const stunt = m.land('stuntman');
@@ -24825,6 +25203,32 @@ for (const viewName of ['side', 'quarter']) {
     check('loadguard: a lost device reloads on return, a destroyed one never',
       afterDestroyed === 0 && whileHidden === 0 && reloads === 1, `reloads ${reloads}`);
   }
+}
+
+// The closing iris (game/iris.js): opens clear, closes to the hold radius and stays near it through
+// the hold (never opening back up), pinches to nothing, and shrinks monotonically all the way. The
+// camera's push ends at IRIS_ZOOM and never overshoots it.
+{
+  const far = 900;
+  const hold = 120;
+  let mono = true;
+  let prev = Infinity;
+  for (let ms = 0; ms <= IRIS_MS; ms += 5) {
+    const r = irisRadius(ms, far, hold);
+    if (r > prev + 1e-9) mono = false;
+    prev = r;
+  }
+  const atHold = irisRadius(IRIS_CLOSE_MS, far, hold);
+  const holdEnd = irisRadius(IRIS_CLOSE_MS + IRIS_HOLD_MS - 1, far, hold);
+  check('iris: clear at the start, shut at the end, shrinking the whole way',
+    irisRadius(0, far, hold) === far && irisRadius(IRIS_MS, far, hold) === 0
+      && irisRadius(IRIS_CLOSE_MS + IRIS_HOLD_MS + IRIS_SHUT_MS, far, hold) === 0 && mono);
+  check('iris: holds within 6% of the hold radius', Math.abs(atHold - hold) < 1e-6 && holdEnd >= hold * 0.94 - 1e-6,
+    `${atHold.toFixed(1)} → ${holdEnd.toFixed(1)}`);
+  let zMono = true;
+  for (let ms = 0, zp = 1; ms <= IRIS_MS; ms += 10) { const z = irisZoom(ms); if (z > zp + 1e-9 || z < IRIS_ZOOM - 1e-9) zMono = false; zp = z; }
+  check('iris: the push-in eases from 1 to IRIS_ZOOM and stops there',
+    irisZoom(0) === 1 && Math.abs(irisZoom(IRIS_MS) - IRIS_ZOOM) < 1e-9 && zMono);
 }
 
 // Average speed per car over the whole run — a stable throughput number, unlike a snapshot of

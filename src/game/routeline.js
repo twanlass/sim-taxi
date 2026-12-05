@@ -11,7 +11,7 @@ import { turnPosition } from '../sim/traffic.js';
 import { DECK_SEGMENTS } from '../geometry/bridge.js';
 import { GRADE_UNIFORMS } from './colorgrade.js';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { attribute, cos, exp, float, fract, max, min, mix, pow, smoothstep, varying, vec3 } from 'three/tsl';
+import { abs, attribute, cos, exp, float, fract, max, min, mix, pow, smoothstep, varying, vec3 } from 'three/tsl';
 import { GPU } from '../util/gpu.js';
 import { liveUniforms } from '../util/gpunodes.js';
 
@@ -642,10 +642,11 @@ export function bandTriangles(path, halfWidth) {
   const area = (p, q, r) => (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
   const tris = [];
   for (let k = 0; k < path.length - 1; k++) {
-    const A = { k, o: offsets[k].pos };
-    const B = { k: k + 1, o: offsets[k + 1].pos };
-    const C = { k: k + 1, o: offsets[k + 1].neg };
-    const D = { k, o: offsets[k].neg };
+    // `side` is which edge a vertex is on, +1 or -1, for the chevrons' across-the-band coordinate.
+    const A = { k, o: offsets[k].pos, side: 1 };
+    const B = { k: k + 1, o: offsets[k + 1].pos, side: 1 };
+    const C = { k: k + 1, o: offsets[k + 1].neg, side: -1 };
+    const D = { k, o: offsets[k].neg, side: -1 };
     const [a, b, c, d] = [A, B, C, D].map((v) => at(v.k, v.o));
     // Split along AC when both halves agree in sign — the quad is convex there — and along BD
     // otherwise.
@@ -710,6 +711,24 @@ const PULSE_SPEED = 3;
 const PULSE_SHARPNESS = 4;
 const PULSE_BOOST = 0.5;
 
+// Chevrons: arrowheads flowing down the band toward the destination (`setChevrons`; Tyler,
+// 2026-12-03: "It's hard to tell where the destination is as the path has no direction"). The pulse
+// above says which way, but only to someone who watches it roll; a chevron says it in a still frame.
+// On for Joystick mode's ride guide, which is the band the player has to read while steering;
+// `?routedir=classic` leaves it plain. Shader-only: the band already carries its distance along, and
+// one more attribute (`aSide`, -1 to 1 across it) is all an arrowhead needs. Each one is a stripe
+// across the band swept back at its edges by CHEVRON_SWEEP, so it points along the route; one every
+// CHEVRON_PERIOD units, CHEVRON_WIDTH of a period thick, moving at CHEVRON_SPEED.
+const CHEVRON_PERIOD = 4.5;
+const CHEVRON_SWEEP = 1.3;
+const CHEVRON_WIDTH = 0.28;
+const CHEVRON_SPEED = 4;
+// A lift of the band's own paint rather than a stroke of white: at 0.85, mixed toward white with
+// the pulse, they read as a bright second object laid over the band (Tyler, 2026-12-03: "too bright
+// / contrasted"). 0.3 of alpha, a quarter of it toward white.
+const CHEVRON_BOOST = 0.3;
+const CHEVRON_WHITEN = 0.25;
+
 // A freshly routed band sweeps in from the car rather than appearing whole — the same reasoning
 // as the pulse: a static object popping into existence reads as "the UI updated", not "the taxi is
 // headed there now". A fixed *speed* rather than a fixed duration is what makes it read as one
@@ -766,13 +785,19 @@ const GRAB_WHITEN = 0.30;
 const GRAB_RISE = 0.06;
 const GRAB_FALL = 0.18;
 
-export function createRouteLine(scene) {
+/**
+ * `halfWidth` is the band's half-width in world units: lane width by default (the taxi's, the
+ * racer's), and a thin line for the robo-taxis' (main.js, ROBO_LINE_HALF).
+ */
+export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
   // Two triangles per segment of the path.
   const positions = new Float32Array(MAX_POINTS * 6 * 3);
   const dists = new Float32Array(MAX_POINTS * 6);
+  const sides = new Float32Array(MAX_POINTS * 6);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('aDist', new THREE.BufferAttribute(dists, 1));
+  geometry.setAttribute('aSide', new THREE.BufferAttribute(sides, 1));
 
   // The fade is per-fragment off a distance-along-the-path varying rather than per-vertex alpha:
   // vertex alpha would need the path re-tessellated at both fade boundaries every frame (and
@@ -793,12 +818,16 @@ export function createRouteLine(scene) {
       uGrab: { value: 0 },
       uGrabDist: { value: 0 },
       uStop: { value: 1e9 },
+      uChevron: { value: 0 },
     },
     vertexShader: /* glsl */`
       attribute float aDist;
+      attribute float aSide;
       varying float vDist;
+      varying float vSide;
       void main() {
         vDist = aDist;
+        vSide = aSide;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
@@ -821,12 +850,20 @@ export function createRouteLine(scene) {
       uniform float uGrab;
       uniform float uGrabDist;
       uniform float uStop;
+      uniform float uChevron;
       varying float vDist;
+      varying float vSide;
       #include <colorgrade_pars_fragment>
       const float PULSE_PERIOD = ${PULSE_PERIOD.toFixed(4)};
       const float PULSE_SPEED = ${PULSE_SPEED.toFixed(4)};
       const float PULSE_SHARPNESS = ${PULSE_SHARPNESS.toFixed(4)};
       const float PULSE_BOOST = ${PULSE_BOOST.toFixed(4)};
+      const float CHEVRON_PERIOD = ${CHEVRON_PERIOD.toFixed(4)};
+      const float CHEVRON_SWEEP = ${CHEVRON_SWEEP.toFixed(4)};
+      const float CHEVRON_WIDTH = ${CHEVRON_WIDTH.toFixed(4)};
+      const float CHEVRON_SPEED = ${CHEVRON_SPEED.toFixed(4)};
+      const float CHEVRON_BOOST = ${CHEVRON_BOOST.toFixed(4)};
+      const float CHEVRON_WHITEN = ${CHEVRON_WHITEN.toFixed(4)};
       const float GRAB_LIFT = ${GRAB_LIFT.toFixed(4)};
       const float GRAB_FOCUS = ${GRAB_FOCUS.toFixed(4)};
       const float GRAB_GLOW = ${GRAB_GLOW.toFixed(4)};
@@ -870,10 +907,15 @@ export function createRouteLine(scene) {
         // with the same head/tail envelope as the band itself so none rolls past its ends.
         float boost = pulse * envelope * PULSE_BOOST;
 
+        // Chevrons: edges swept back behind the middle, so each stripe points at the destination.
+        float cp = fract((travel + abs(vSide) * CHEVRON_SWEEP - uTime * CHEVRON_SPEED) / CHEVRON_PERIOD);
+        float chev = smoothstep(0.0, 0.06, cp) * (1.0 - smoothstep(CHEVRON_WIDTH, CHEVRON_WIDTH + 0.06, cp));
+        float chevLift = uChevron * chev * envelope * CHEVRON_BOOST;
+
         // Clamped: the lift and the pulse crest can both be on the same fragment, and together they
         // run past 1. Premultiplying an alpha over 1 paints a colour brighter than the paint.
-        float a = min(1.0, envelope + boost);
-        vec3 rgb = mix(uColor, vec3(1.0), min(1.0, boost + uGrab * focus * GRAB_WHITEN));
+        float a = min(1.0, envelope + boost + chevLift);
+        vec3 rgb = mix(uColor, vec3(1.0), min(1.0, boost + chevLift * CHEVRON_WHITEN + uGrab * focus * GRAB_WHITEN));
         gl_FragColor = vec4(rgb, a);
         #include <colorspace_fragment>
         #include <colorgrade_fragment>
@@ -1050,7 +1092,7 @@ export function createRouteLine(scene) {
     // at 90° corners because the corner was the notch, but obvious across a ten-step arc.
     // Thickens under a grab. Rebuilt every frame anyway, so this costs nothing beyond the multiply
     // — and the mitre keeps the swell even around a bend, which a fixed offset would not.
-    const tris = bandTriangles(path, HALF_WIDTH * (1 + GRAB_WIDEN * grab));
+    const tris = bandTriangles(path, halfWidth * (1 + GRAB_WIDEN * grab));
 
     let v = 0;
     let n = 0;
@@ -1073,12 +1115,13 @@ export function createRouteLine(scene) {
     };
 
     for (const tri of tris) {
-      for (const { k, o } of tri) push(path[k], o, s[k]);
+      for (const { k, o, side } of tri) { sides[n] = side; push(path[k], o, s[k]); }
     }
 
     geometry.setDrawRange(0, n);
     geometry.attributes.position.needsUpdate = true;
     geometry.attributes.aDist.needsUpdate = true;
+    geometry.attributes.aSide.needsUpdate = true;
     geometry.computeBoundingSphere();
     mesh.visible = n > 0;
   }
@@ -1094,6 +1137,8 @@ export function createRouteLine(scene) {
     replaySweep,
     blend: () => blendName,
     hide: () => { mesh.visible = false; },
+    /** Arrowheads flowing toward the destination, on or off (`CHEVRON_*`). */
+    setChevrons: (on) => { material.uniforms.uChevron.value = on ? 1 : 0; },
     /** How strongly the band is laid down — the street racer's ghost route wears a fainter one. */
     setOpacity: (v) => { material.uniforms.uOpacity.value = v; },
   };
@@ -1114,6 +1159,7 @@ function routeNodeMaterial(uniforms) {
   material.uniforms = uniforms;
   const u = liveUniforms(uniforms, (name) => name.startsWith('u'));
   const dist = varying(attribute('aDist', 'float'));
+  const side = varying(attribute('aSide', 'float'));
 
   const head = smoothstep(u.uHeadGap, u.uHeadGap.add(u.uFadeHead), dist);
   const tail = smoothstep(0.0, u.uFadeTail, u.uLength.sub(dist));
@@ -1124,9 +1170,13 @@ function routeNodeMaterial(uniforms) {
   const onward = mix(1.0, ONWARD_DIM, smoothstep(u.uStop.sub(ONWARD_EASE), u.uStop.add(ONWARD_EASE), dist));
   const envelope = u.uOpacity.mul(held.add(1)).mul(head).mul(tail).mul(reveal).mul(onward).toVar();
   const theta = fract(dist.sub(u.uLength).sub(u.uTime.mul(PULSE_SPEED)).div(PULSE_PERIOD)).mul(2 * Math.PI);
-  const boost = pow(max(0.0, cos(theta).mul(0.5).add(0.5)), PULSE_SHARPNESS).mul(envelope).mul(PULSE_BOOST).toVar();
+  const pulseBoost = pow(max(0.0, cos(theta).mul(0.5).add(0.5)), PULSE_SHARPNESS).mul(envelope).mul(PULSE_BOOST);
+  const cp = fract(dist.sub(u.uLength).add(abs(side).mul(CHEVRON_SWEEP)).sub(u.uTime.mul(CHEVRON_SPEED)).div(CHEVRON_PERIOD));
+  const chev = smoothstep(0.0, 0.06, cp).mul(float(1).sub(smoothstep(CHEVRON_WIDTH, CHEVRON_WIDTH + 0.06, cp)));
+  const boost = pulseBoost.toVar();
+  const chevLift = u.uChevron.mul(chev).mul(envelope).mul(CHEVRON_BOOST).toVar();
 
-  material.colorNode = mix(u.uColor, vec3(1), min(1.0, boost.add(u.uGrab.mul(focus).mul(GRAB_WHITEN))));
-  material.opacityNode = min(float(1), envelope.add(boost));
+  material.colorNode = mix(u.uColor, vec3(1), min(1.0, boost.add(chevLift.mul(CHEVRON_WHITEN)).add(u.uGrab.mul(focus).mul(GRAB_WHITEN))));
+  material.opacityNode = min(float(1), envelope.add(boost).add(chevLift));
   return material;
 }

@@ -16,6 +16,14 @@
  *   the taxi, the offset it is correcting.
  * - the lane the city thinks the taxi is on (`taxi.lane`, cyan), which the router and cops use.
  * - backing up (brake-to-reverse): a pink arrow off the tail.
+ * - the turn detent (Tyler, 2026-12-01: "hard time telling that this turn assist is on"), magenta.
+ *   While it **holds**: a thick line down the street it caught, a ring round the taxi, the stick
+ *   window that keeps it (from `DETENT` short of the street to `DETENT_BREAK` past it) as an arc,
+ *   and a white tick at the stick heading it caught with the `DETENT_MOVE` either side that lets it
+ *   go. While a corner has swung far enough to **arm** it but the nose is not yet near a street:
+ *   the catch window (`DETENT` either side of the nearest street) as a dim arc. The frame it lets
+ *   go, the ring flashes red. A pill at the top of the screen says the same in words, with why it
+ *   let go last. `?driveviz=turn` draws only this, the nose and the final heading.
  *
  * **On screen, top left**: the stick itself. The ring is the same snap map in thumb angles, the
  * dotted rays are where each street is *drawn* on screen, the white dot is the push, and the blue
@@ -23,7 +31,7 @@
  * the squash correction, in the units the thumb feels it.
  */
 import * as THREE from 'three';
-import { screenToGround, stickMagnet, magnet, viewSquash } from './freedrive.js';
+import { screenToGround, stickMagnet, magnet, viewSquash, DETENT_ANGLES } from './freedrive.js';
 
 // One colour per street direction (yaw 0 = +X, π/2 = −Z, π = −X, −π/2 = +Z), the same in both
 // halves of the overlay. Debug-only, so these stay here rather than in palette.js.
@@ -37,6 +45,11 @@ const LANE_KEEP = 0x3ddc84;
 const LANE_OFF = 0xff5a4a;
 const LANE_CITY = 0x3fd8ff;
 const REVERSE = 0xff3b6b;
+const DETENT_ON = 0xff4fd8;
+const DETENT_ARMED = 0x8a3a7c;
+const DETENT_LET_GO = 0xff3b30;
+// How long the let-go flash and the pill's last-event line stay up, seconds of model clock.
+const EVENT_SHOW = 1.2;
 
 const RING_R = 9;
 const RING_STEP = 2;            // degrees of thumb per ring sample
@@ -52,9 +65,11 @@ const quarterOf = (yaw) => ((Math.round(yaw / (Math.PI / 2)) % 4) + 4) % 4;
  * @param taxi       the traffic model's taxi (`x`, `z`, `yaw`, `lane`, `s`)
  * @param freeDrive  the free-driving model: `debug`, `tune`, `toScreen`, `active()`
  * @param on         start switched on
+ * @param only       `'turn'` draws only the turn detent (`?driveviz=turn`)
  */
-export function createDriveDebug({ scene, taxi, freeDrive, on = false }) {
+export function createDriveDebug({ scene, taxi, freeDrive, on = false, only = null }) {
   let enabled = on;
+  const turnOnly = only === 'turn';
 
   // --- The ground lines: one dynamic LineSegments, rebuilt each frame it is visible.
   const positions = new Float32Array(MAX_SEGMENTS * 2 * 3);
@@ -98,6 +113,93 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false }) {
     }
   }
 
+  // An arc round the taxi at radius `r` from heading `a0` to `a1` (radians, either order), `rings` thick.
+  function arc(a0, a1, r, hex, rings = 1) {
+    const lo = Math.min(a0, a1);
+    const hi = Math.max(a0, a1);
+    const steps = Math.max(2, Math.ceil((hi - lo) / 0.05));
+    for (let q = 0; q < rings; q++) {
+      const rr = r + q * 0.08;
+      for (let k = 0; k < steps; k++) {
+        const u0 = lo + ((hi - lo) * k) / steps;
+        const u1 = lo + ((hi - lo) * (k + 1)) / steps;
+        seg(taxi.x + Math.cos(u0) * rr, taxi.z - Math.sin(u0) * rr,
+          taxi.x + Math.cos(u1) * rr, taxi.z - Math.sin(u1) * rr, hex);
+      }
+    }
+  }
+
+  function drawDetent(d) {
+    const A = DETENT_ANGLES;
+    const since = d.detentEvent ? freeDrive.debug.clock - d.detentEvent.t : Infinity;
+    if (d.detentAt != null) {
+      const at = d.detentAt;
+      const sg = d.detentSign || 1;
+      // The street it holds: five strands down the middle of it, long enough to run past the corner.
+      const fx = Math.cos(at);
+      const fz = -Math.sin(at);
+      for (let o = -2; o <= 2; o++) {
+        const ox = -fz * 0.07 * o;
+        const oz = fx * 0.07 * o;
+        seg(taxi.x + ox, taxi.z + oz, taxi.x + fx * 16 + ox, taxi.z + fz * 16 + oz, DETENT_ON);
+      }
+      arc(0, Math.PI * 2, 2.8, DETENT_ON, 4);
+      // The stick window that keeps it.
+      arc(at - sg * A.catch, at + sg * A.break, 6.5, DETENT_ON, 5);
+      if (d.detentStick != null) {
+        arc(d.detentStick - A.move, d.detentStick + A.move, 7.4, NOSE, 3);
+        const s = d.detentStick;
+        seg(taxi.x + Math.cos(s) * 7, taxi.z - Math.sin(s) * 7, taxi.x + Math.cos(s) * 8.2, taxi.z - Math.sin(s) * 8.2, NOSE);
+      }
+    } else if (d.detentArmed != null) {
+      arc(d.detentArmed - A.catch, d.detentArmed + A.catch, 6.5, DETENT_ARMED, 3);
+    }
+    if (d.detentAt == null && d.detentEvent && d.detentEvent.why !== 'caught' && since < EVENT_SHOW * 0.5) {
+      arc(0, Math.PI * 2, 2.8, DETENT_LET_GO, 4);
+    }
+  }
+
+  // --- The turn assist pill, top centre: what the detent is doing, in words.
+  const pill = document.createElement('div');
+  pill.id = 'drive-debug-detent';
+  Object.assign(pill.style, {
+    // Centred at the top on its own; under the stick panel beside it, which a phone is too narrow to share a row with.
+    position: 'fixed', textAlign: 'center',
+    ...(turnOnly
+      ? { left: '50%', transform: 'translateX(-50%)', top: 'calc(64px + env(safe-area-inset-top, 0px))' }
+      : { left: 'calc(12px + env(safe-area-inset-left, 0px))', top: 'calc(64px + 346px + 8px + env(safe-area-inset-top, 0px))', textAlign: 'left' }),
+    padding: '6px 12px', borderRadius: '10px', pointerEvents: 'none', zIndex: 60, display: 'none',
+    font: '600 12px ui-monospace, Menlo, monospace', color: '#fff', whiteSpace: 'pre',
+    background: 'rgba(14, 16, 20, 0.72)',
+  });
+  document.body.append(pill);
+  let pillText = '';
+  let pillBg = '';
+  function drawPill(d) {
+    const deg = (a) => `${Math.round(Math.abs((a * 180) / Math.PI))}°`;
+    const from = DETENT_ANGLES.from;
+    let line;
+    let bg;
+    if (!freeDrive.tune.turnDetent) {
+      line = 'TURN ASSIST off';
+      bg = 'rgba(14, 16, 20, 0.72)';
+    } else if (d.detentAt != null) {
+      line = `TURN ASSIST  HOLDING  street ${deg(((d.detentAt % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI))}`;
+      bg = css(DETENT_ON);
+    } else if (d.detentArmed != null) {
+      line = `armed  nose ${deg(d.detentOff)} off street (catches under ${deg(DETENT_ANGLES.catch)})`;
+      bg = css(DETENT_ARMED);
+    } else {
+      line = `turn assist  corner ${deg(d.cornerSwept ?? 0)} / ${deg(from)}`;
+      bg = 'rgba(14, 16, 20, 0.72)';
+    }
+    const e = d.detentEvent;
+    const since = e ? d.clock - e.t : Infinity;
+    if (e && since < EVENT_SHOW) line += `\n${e.why === 'caught' ? 'caught' : `let go: ${e.why}`}`;
+    if (line !== pillText) { pill.textContent = line; pillText = line; }
+    if (bg !== pillBg) { pill.style.background = bg; pillBg = bg; }
+  }
+
   // --- The stick, on screen.
   const SIZE = 236;
   const canvas = document.createElement('canvas');
@@ -136,6 +238,15 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false }) {
   function drawGround() {
     n = 0;
     const d = freeDrive.debug;
+    if (turnOnly) {
+      drawDetent(d);
+      ray(taxi.yaw, 4.5, NOSE);
+      if (d.target != null) ray(d.target, 12.5, TARGET);
+      geometry.setDrawRange(0, n * 2);
+      geometry.attributes.position.needsUpdate = true;
+      geometry.attributes.color.needsUpdate = true;
+      return;
+    }
     // The stick ring — only meaningful where the stick picks a heading, not a turn.
     if (!d.turnMode) {
       let prev = null;
@@ -183,6 +294,7 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false }) {
     if (d.corrected != null) ray(d.corrected, 10, CORRECTED);
     if (d.snapped != null) ray(d.snapped, 11, STREET_COLOURS[quarterOf(d.snapped)]);
     if (d.target != null) ray(d.target, 12.5, TARGET);
+    drawDetent(d);
     geometry.setDrawRange(0, n * 2);
     geometry.attributes.position.needsUpdate = true;
     geometry.attributes.color.needsUpdate = true;
@@ -292,10 +404,12 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false }) {
   function update() {
     const show = enabled && freeDrive.active() && !taxi.crashed;
     lines.visible = show;
-    canvas.style.display = show ? 'block' : 'none';
+    canvas.style.display = show && !turnOnly ? 'block' : 'none';
+    pill.style.display = show ? 'block' : 'none';
     if (!show) return;
     drawGround();
-    drawStick();
+    drawPill(freeDrive.debug);
+    if (!turnOnly) drawStick();
   }
 
   window.addEventListener('keydown', (event) => {

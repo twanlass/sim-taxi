@@ -103,9 +103,11 @@ export function nearestInDirection(from, cands, dir) {
 /**
  * @param travel   the touch knob's travel in CSS px (the stick vector's full length)
  * @param minLen   the touch stick's dead zone in CSS px (any push past ours reads at least this)
+ * @param dead     () => the pad stick's radial dead zone, 0..1 (`STICK_DEAD`), read every poll so the
+ *                 Drive panel (game/drivetune.js) can tune it live
  * @param onActive called with true the first time the pad is used, and false when a finger is
  */
-export function createGamepad({ travel = 34, minLen = 12, onActive = () => {} } = {}) {
+export function createGamepad({ travel = 34, minLen = 12, dead = () => STICK_DEAD, onActive = () => {} } = {}) {
   const supported = typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function';
   let active = false;
   let pad = null;
@@ -214,7 +216,7 @@ export function createGamepad({ travel = 34, minLen = 12, onActive = () => {} } 
 
     const now_ = pad.buttons.map((_, i) => pressed(i));
     const edge = (i) => now_[i] && !prev[i];
-    const stick = deadZone(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
+    const stick = deadZone(pad.axes[0] ?? 0, pad.axes[1] ?? 0, dead());
     if (!active && (now_.some(Boolean) || stick)) setActive(true);
     if (!active) { prev = now_; return; }
 

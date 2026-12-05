@@ -1784,10 +1784,19 @@ had no hand in. So the only crash on offer is one the button was pressed for, an
 off boost is that bodies stop passing through each other: a car knocked spinning into the lane
 after the cooldown lapses, or a cop parked across the road.
 
-**What a hit costs is the closing speed**, not a flat count: `10 + 1.3 × closing`, clamped 12–60.
-Rear-ending a car at boost cruise closes at ~10.5 u/s and costs 24; T-boning cross traffic at boost
-cruise closes at ~21 and costs 37; anything in the overdrive band costs 49–55. So a sloppy tailgate
-is forgiven about four times and a red run flat out about twice.
+**What a hit costs is how hard it lands *into* the other car**, not a flat count and not the raw
+closing speed (`hitImpact` / `impactDamage` in `sim/collisions.js`). The impact is `closing · f²`,
+where `f` is the share of the relative velocity along the contact normal, and it costs
+`10 · min(1, impact / 6) + 1.3 × impact`, clamped 4–60. Square hits price as they always did:
+rear-ending a car at boost cruise is 24, T-boning cross traffic 32–37, a head-on in the overdrive band
+49–55. Glances are what changed. Clipping an oncoming car's corner at boost cruise closes at 30 u/s,
+the same as a head-on, and used to cost the same 49; it is now 19 for a mirror clip and 30 for half a
+car of overlap. A clip while overtaking is 7 rather than 24, and a 2 u/s nudge is 6 rather than 12 —
+the old flat floor was felt only in Joystick mode, where the gas pill is Loco and every nudge on the
+gas is charged. A glance (impact under `GLANCE_STALL`, 8) does not stop the taxi either; it keeps
+`BUMP_KEEP` of its speed and drives on, where a square hit still stalls it (below).
+`?hits=classic` prices off closing speed alone, `10 + 1.3 × closing` clamped 12–60, and stalls on
+every hit.
 
 **A police car is priced like any other.** That includes a cop ramming the taxi: under the
 [capture model](gameplay.md#getting-caught) a chasing cop that hits a taxi still doing over
@@ -1863,8 +1872,12 @@ ram is left for a junction ahead with no straight through it, and one-way roads.
   inside a junction box holds cross traffic exactly as the brake pedal does).
 - **The taxi stops where it is** when it did the hitting, recoils a little the other way, and the
   pill drops with no momentum tail (`boost.cut`). It stays stalled (`taxi.stalled`, held on the
-  brake in `sim/traffic.js`) until the player presses Loco again; a tank that runs dry clears it
-  instead, since a dead pill cannot be pressed. The press that drives on is not charged against
+  brake in `sim/traffic.js`) for `BUMP_RESUME_PAUSE` (0.5s, `main.js`), and then drives on by
+  itself if the thumb, Space, F or the pad trigger is still down — the same hold a fresh press
+  goes through, so the pill comes back up with its wheelie. Nothing down, it waits for the next
+  press; a thumb on the brake counts as nothing down. A tank that runs dry clears it
+  instead, since a dead pill cannot be pressed. `?bumpresume=classic` is the wait for a fresh
+  press with no auto-resume. The press that drives on is not charged against
   the car the taxi stalled on until the two have come apart: `BOOST_KICK` puts ~10 u/s into a nose
   that is still touching it, which was a second full hit and, on a taxi the first had left low, the
   wreck. Before this (`?bumpstop=classic`) the taxi kept 45%
@@ -1907,16 +1920,17 @@ play zoom on its own. Each adds a distinct ingredient rather than turning the la
    indicator pods at that corner ride the hanging housing, so the lamp still lights, blinks and brakes
    from down on the wire; the housing (a white lens at the front, red at the back) is what shows while
    the lamp is off, since the pods themselves only exist while lit.
-2. **≤ 67%**: the boot lid is up over a dark opening and a bumper hangs off the car, its
+2. **≤ 80%**: the boot lid is up over a dark opening and a bumper hangs off the car, its
    free end on the road throwing sparks while the car moves — at the corner that has taken the most
    hits, nose or tail, so the sparks come off where the damage is. The lid is a
    damped spring on its hinge, kicked by the road, by the car's own acceleration and by every hit;
    it slams against the body and bounces back up. A first cut that wobbled it ±0.2 rad on a sine
    read as a lid that was simply open.
-3. **≤ 34%**: smoke off the bonnet walking from steam (`damageSmokeLight`) to black
+3. **≤ 60%**: smoke off the bonnet walking from steam (`damageSmokeLight`) to black
    (`damageSmokeDark`) and getting faster, and the car sitting low on its damaged side and rattling
-   with speed. One more T-bone at boost cruise (37) is the wreck from here.
-4. **≤ 20%**: under all of that, a thin dark plume that never stops — a small puff every 0.04s,
+   with speed. The line is the worst single hit (`BUMP_MAX`, 60): above it no one hit can wreck the
+   car, and from it one can, so smoke always comes before the hit that ends it.
+4. **≤ 34%**: under all of that, a thin dark plume that never stops — a small puff every 0.04s,
    standing or driving — so a car one hit from the end is never seen without it. The billows above
    come and go; this is the one thing that is always there.
 

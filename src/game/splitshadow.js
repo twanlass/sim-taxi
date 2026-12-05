@@ -57,8 +57,9 @@ const SCAN_FRAMES = 60;
 // The city is built before the first frame, so this only has to outlast the warm-up's slices.
 const PROMOTE_FRAMES = 300;
 const MAX_TOGGLES = 4;
-// World units of filter spread. One static texel: crisp, and still smooth on a slope.
-const DEFAULT_SOFTNESS = 0.066;
+// World units of filter spread. 0 is a single hardware-bilinear tap: a one-texel edge, the
+// crispest the maps can draw (Tyler, 2026-12-04). It was 0.066, one static texel.
+const DEFAULT_SOFTNESS = 0;
 const IDENTITY_EPS = 1e-6;
 
 /**

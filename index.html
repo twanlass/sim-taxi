@@ -108,7 +108,7 @@
          with no startup screen (`bare-boot`, src/boot.js): with one, `booting` stays on through
          the splash's fade, and the fade has to reveal the menu and the city under it. `visibility`
          rather than `display`, so the pedal zones and every other measurement read the real layout. */
-      html.booting.bare-boot body > :not(canvas):not(#load-bar):not(#popcorn):not(#error):not(#diag) { visibility: hidden; }
+      html.booting.bare-boot body > :not(canvas):not(#load-bar):not(#error):not(#diag) { visibility: hidden; }
       /* `?backdrop` (game/backdrop.js): the marketing site's frame. The city canvas and nothing else,
          and no input — the site's page is what takes the taps. */
       html.backdrop body > :not(.city-canvas) { display: none !important; }
@@ -116,8 +116,8 @@
       /* The clean view (game/cleanview.js): Road only and the inspect freeze take every overlay off
          but the canvas and the ⚙️ panel. `visibility`, so nothing re-lays itself out; `!important`
          and on every descendant, because the boost flame animates its own visibility back on. */
-      body.clean-view > :not(.city-canvas):not(#dbg-toggle):not(#dbg-panel):not(#phone-frame),
-      body.clean-view > :not(.city-canvas):not(#dbg-toggle):not(#dbg-panel):not(#phone-frame) * { visibility: hidden !important; }
+      body.clean-view > :not(.city-canvas):not(#dbg-toggle):not(#dbg-panel):not(#phone-frame):not(.dbg-editbar):not(.dbg-matcard),
+      body.clean-view > :not(.city-canvas):not(#dbg-toggle):not(#dbg-panel):not(#phone-frame):not(.dbg-editbar):not(.dbg-matcard) * { visibility: hidden !important; }
       /* The startup screen (game/splash.js): over everything, the menu included, until it fades. */
       #splash {
         position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 100;
@@ -822,6 +822,14 @@
       /* `display: flex` above beats the UA stylesheet's `[hidden] { display: none }`, so without
          this the game-over overlay renders from the first frame and dims the whole game. */
       #run-end[hidden] { display: none; }
+      /* The iris that closes a run (game/iris.js): black from the edges in, a circle left on the
+         ending. Its background is written every frame. Over every HUD piece and the rider chips
+         (20), under #run-end (30), so the card fades up on its black. */
+      #iris {
+        position: fixed; inset: 0; width: 100vw; height: 100vh;
+        z-index: 29; pointer-events: auto; touch-action: none;
+      }
+      #iris[hidden] { display: none; }
 
       /* The software keyboard, on the one screen that opens one. iOS does not resize the *layout*
          viewport when the keyboard comes up, so a `position: fixed; inset: 0` overlay still spans
@@ -1107,6 +1115,40 @@
       #run-end.is-fit .run-end-photo { margin-bottom: clamp(12px, 2.6vh, 24px); }
       #run-end.is-fit .run-end-shot { width: clamp(88px, 18vh, 160px); }
 
+      /* The two halves of the card (runend.js): what happened, and what to do about it. One column
+         by default — the wrappers drop out of the layout — and side by side on a short landscape
+         screen, which is where Joystick mode puts the phone. Stacked there, a 390px-tall viewport
+         had the print, a three-line reason and a five-row table to fit on one axis, and the table
+         ran down under "Tap to continue" at the foot. Side by side the print and title take the
+         left half and the stats, initials and table take the right, each centred on its own. */
+      #run-end .run-end-lead, #run-end .run-end-side { display: contents; }
+      @media (orientation: landscape) and (max-height: 600px) {
+        #run-end .run-end-card {
+          flex-direction: row; align-items: center; justify-content: center;
+          max-width: min(780px, 100%); column-gap: clamp(24px, 6vw, 72px);
+        }
+        #run-end .run-end-lead, #run-end .run-end-side {
+          display: flex; flex-direction: column; align-items: center;
+          flex: 1 1 0; min-width: 0;
+        }
+        /* The right half keeps the portrait card's measure, so the ledger's label and value don't
+           drift apart across half a phone. Positioned so `?gameover=classic`'s hint, laid over the
+           pill, measures from the half it sits in. */
+        #run-end .run-end-side { max-width: 358px; position: relative; }
+        /* No longer under the reason, so no gap above it. */
+        #run-end .run-end-body,
+        #run-end.is-fit:not(.is-keyboard) .run-end-body,
+        #run-end.is-keyboard .run-end-body { margin-top: 0; }
+        /* `matchReasonWidth` (runend.js) caps the reason at the title's width so it reads as a
+           caption under a headline across a portrait card; in a half that narrow it broke "That's
+           coming out of your paycheck." into three ragged lines. The half is the measure here. */
+        #run-end .run-end-reason { max-width: 100% !important; }
+        /* The left half has the height to itself now; the print can have some of it back. */
+        #run-end .run-end-shot, #run-end.is-fit .run-end-shot { width: clamp(96px, 30vh, 190px); }
+        /* "Tap to continue" under the half it answers for, rather than under the gap between them. */
+        #run-end .run-end-continue.is-foot { left: 50%; right: var(--safe-right); }
+      }
+
       /* The Loco Mode pill and the ⚙️ tweak toggle are gameplay controls; once the run is over
          they are noise behind the retry pill. */
       body.game-over #boost, body.game-over #boost-meter, body.game-over #brake, body.game-over #gas, body.game-over #stick,
@@ -1345,6 +1387,54 @@
       #boost.is-empty { cursor: default; }
       #boost.is-empty .pedal-art { filter: grayscale(1) brightness(0.9); opacity: 0.7; }
 
+      /* --- Glass controls (Joystick mode's default; `?controls=classic` is the above) -------------
+         Tyler, 2026-12-04: the dark, blurred, bordered stick and the NES discs cover too much of the
+         city, and the gas is not a Loco logo button any more — "make it kind of like translucent
+         white ... a really sort of simple button" with "a little bit of spring" on the press. So
+         every control is a flat disc of see-through white with its word on it, no blur and no
+         outline. What keeps white legible over a pale road or snow is a soft dark shadow under each
+         disc and a shadow on the text, not a border. The press is the standalone `scale` (it
+         composes with the `transform` the Loco press and its flutter animate on #boost rather than
+         fighting it): in quick, out on an overshooting curve, so a release springs back. The stick
+         fades back while a thumb is on it, so it hides less of the road being steered over. */
+      body.controls-glass #boost .pedal-art, body.controls-glass #brake .pedal-art,
+      body.controls-glass #gas .pedal-art { display: none; }
+      /* The NES surround drew its own margin; flat discs read further apart at the same gap, so the
+         brake comes in (Tyler, 2026-12-04: "bring the brake button a little closer to gas"). */
+      body.controls-glass { --pedal-gap: 12px; }
+      body.controls-glass #boost, body.controls-glass #brake, body.controls-glass #gas {
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.26);
+        /* A ring brighter than the disc, for an edge (Tyler, 2026-12-04: "a couple clicks brighter
+           than the actual button"; 20% read dimmer than the 26% fill). A spread shadow rather than a
+           border, so it scales with the press and moves nothing. */
+        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45), 0 2px 10px rgba(0, 0, 0, 0.16);
+        transition: scale 0.32s cubic-bezier(0.34, 1.7, 0.5, 1), background-color 0.2s ease,
+          opacity 0.7s ease, translate 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      body.controls-glass #boost.is-held, body.controls-glass #boost.is-down,
+      body.controls-glass #brake.is-held, body.controls-glass #brake.is-on,
+      body.controls-glass #gas.is-held, body.controls-glass #gas.is-on {
+        scale: 0.88;
+        background: rgba(255, 255, 255, 0.44);
+        transition: scale 0.07s ease-out, background-color 0.07s ease-out,
+          opacity 0.7s ease, translate 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      body.controls-glass #boost.is-empty { opacity: 0.45; }
+      body.controls-glass #stick .stick-well {
+        background: rgba(255, 255, 255, 0.16);
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.14);
+        -webkit-backdrop-filter: none; backdrop-filter: none;
+        transition: opacity 0.25s ease;
+      }
+      body.controls-glass #stick .stick-knob {
+        background: rgba(255, 255, 255, 0.5);
+        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7), 0 2px 8px rgba(0, 0, 0, 0.2);
+        transition: transform 0.12s ease, opacity 0.25s ease;
+      }
+      body.controls-glass #stick.is-held .stick-well { opacity: 0.45; }
+      body.controls-glass #stick.is-held .stick-knob { opacity: 0.7; transition: opacity 0.25s ease; }
+
       body.shot-mode #boost, body.shot-mode #brake, body.shot-mode #gas, body.shot-mode #stick { display: none; }
 
 
@@ -1487,6 +1577,9 @@
       /* The trip actually under way, drawn a size up: while carrying, several arrows can be on the
          edge at once and colour is already spoken for by the clocks. */
       .fare-pointer.is-dropoff { width: 42px; height: 42px; }
+      /* Joystick mode (src/main.js, BIG_POINTERS): bigger, and clamped further in from the edge. */
+      body.big-pointers .fare-pointer { width: 50px; height: 50px; }
+      body.big-pointers .fare-pointer.is-dropoff { width: 62px; height: 62px; }
       .fare-pointer[hidden] { display: none; }
       /* The art, in a wrapper of its own so the press dip has something to scale that JS is not
          already writing a transform to. The arrow div's `transform` carries the clamp point and the
@@ -1545,12 +1638,23 @@
          it screen px rather than viewBox units, so the drop-off's bigger arrow wears the same line.
          `currentColor` is what lets one style write on the wrapper repaint it as the fare's clock
          drains. */
-      .fare-pointer polygon {
+      .fare-pointer polygon, .fare-pointer .pin-body {
         fill: currentColor;
         stroke: #0a1615; stroke-width: var(--marker-outline, 1.5px); stroke-linejoin: round;
         vector-effect: non-scaling-stroke;
       }
+      /* A waiting rider's pin (src/game/farepointers.js, PIN_SVG): the clock's colour, a dark well
+         in its head and the rider's pie draining in the well. The well is the outline's ink, not a
+         shade of the fare colour, so an emptying pie reads against it at every point on the clock.
+         The drop-off keeps the arrow — an arrow is "go here", a pin is "someone's waiting here". */
+      .fare-pointer .pin-well { fill: #0a1615; fill-opacity: 0.82; }
+      .fare-pointer .pin-pie { fill: currentColor; }
+      /* A size up on the arrow it replaces: the head is what carries the pie, and at 35px it was
+         a 22px disc with a 12px pie — legible, but the smallest thing on the HUD. */
+      .fare-pointer.is-pin { width: 40px; height: 40px; }
+      body.big-pointers .fare-pointer.is-pin { width: 56px; height: 56px; }
       body.shot-mode .fare-pointer, body.game-over .fare-pointer { display: none; }
+
 
       /* --- the off-screen police warning -------------------------------------
          Red and blue washing in over the frame edge the cruiser is coming from, strobing in step
@@ -2182,6 +2286,24 @@
       #new-move .speech-title { font-size: 12px; }
       #new-move .speech-text { font-size: 22px; }
       .nm-clip[hidden], .nm-print[hidden] { display: none; }
+      /* On a short landscape screen (Joystick mode) the card's column — eyebrow, name, a 16:9 print
+         and a row of keys — ran 30px past a 390px-tall phone, its keys under "Tap to continue". So
+         there it goes side by side like the run-end card: the print on the left, the words and the
+         keys on the right. The two wrappers between the card and its parts drop out of the layout
+         so the print and the keys are grid items of the card itself. */
+      @media (orientation: landscape) and (max-height: 600px) {
+        #new-move .speech-card.has-media {
+          display: grid; grid-template-columns: auto auto; grid-template-rows: 1fr auto auto auto 1fr;
+          column-gap: clamp(20px, 4vw, 40px); align-items: center; max-width: none;
+        }
+        #new-move .speech-card.has-media .speech-media,
+        #new-move .speech-card.has-media .nm-media { display: contents; }
+        #new-move .speech-card.has-media .speech-title { grid-area: 2 / 2; }
+        #new-move .speech-card.has-media .speech-text { grid-area: 3 / 2; }
+        #new-move .speech-card.has-media .nm-print,
+        body.move-card-classic #new-move .speech-card.has-media .nm-clip { grid-area: 1 / 1 / 6 / 2; }
+        #new-move .speech-card.has-media .nm-combo { grid-area: 4 / 2; justify-self: start; margin-top: 10px; }
+      }
       /* The city as it stood when the card opened, laid over the game's canvas while the card films
          its clip through it (game/uturnclip.js). Under the HUD and the dim. */
       #freeze-frame { position: fixed; left: 0; top: 0; z-index: 1; pointer-events: none; }
@@ -2768,6 +2890,7 @@
         -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
       }
       #drive-tune-toggle.is-open { background: var(--dbg-accent); }
+      #drive-tune-toggle[hidden] { display: none; }
       #drive-tune {
         position: fixed; z-index: 21; box-sizing: border-box; width: 300px;
         right: calc(var(--hud-side) + var(--safe-right) + 46px);
@@ -2805,6 +2928,38 @@
       }
       #drive-tune .dt-bar button:hover { background: var(--dbg-fill-hi); }
       #drive-tune .dt-note { margin: 6px 0 0; color: var(--dbg-mute); font-size: 10.5px; }
+      #drive-tune [hidden] { display: none !important; }
+      #drive-tune .dt-which { margin: 8px 0 4px; }
+      #drive-tune .dt-which button { padding: 7px 6px; font-weight: 600; }
+      /* The quick set, for a thumb on a phone held sideways mid-run (Tyler, 2026-12-03: "simple and
+         usable on iPhone"): three sliders, a dead zone and the assist switches, each a label over a full-width track with
+         a thumb big enough to grab, in a narrow column down the right that leaves the car in the
+         middle of the frame. */
+      #drive-tune.is-quick {
+        width: min(280px, 44vw); padding: 8px 10px;
+        max-height: calc(100vh - var(--hud-top) - var(--hud-row) - 18px);
+      }
+      #drive-tune .dt-quick .dbg-row {
+        display: grid; grid-template-columns: 70px 1fr 52px; grid-template-areas: "name track value";
+        align-items: center; gap: 0 6px; padding: 1px 0;
+      }
+      #drive-tune .dt-quick .dbg-row > span { grid-area: name; font-weight: 600; }
+      #drive-tune .dt-quick .dbg-row > em { grid-area: value; font-style: normal; color: var(--dbg-mute); text-align: right; white-space: nowrap; }
+      #drive-tune .dt-quick .dbg-row > input { grid-area: track; width: 100%; height: 30px; margin: 0; }
+      /* The assist switches sit in the slider's track column, as tall as a thumb. */
+      #drive-tune .dt-quick .dbg-row > .dt-seg { grid-area: track; margin: 3px 0; }
+      #drive-tune .dt-quick .dbg-row > .dt-seg button { padding: 6px; font-weight: 600; }
+      #drive-tune .dt-quick input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; }
+      #drive-tune .dt-quick input[type="range"]::-webkit-slider-runnable-track {
+        height: 6px; border-radius: 3px; background: var(--dbg-fill-hi);
+      }
+      #drive-tune .dt-quick input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none; width: 26px; height: 26px; margin-top: -10px; border-radius: 50%;
+        background: var(--dbg-accent); border: 0;
+      }
+      #drive-tune .dt-quick input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--dbg-fill-hi); }
+      #drive-tune .dt-quick input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: var(--dbg-accent); border: 0; }
+      #drive-tune.is-quick .dt-bar button { flex: 1; padding: 7px 6px; }
       body.shot-mode #drive-tune-toggle, body.shot-mode #drive-tune { display: none; }
 
       /* Search, pinned to the top of the scroll so it is there from any depth. */
@@ -2914,6 +3069,10 @@
       .dbg-wide button.dbg-calls-row.is-active { border-color: var(--dbg-accent); }
       .dbg-calls-row i { display: block; flex: none; width: 10px; height: 10px; border-radius: 3px; }
       .dbg-calls-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .dbg-hover-tip {
+        position: fixed; z-index: 100000; pointer-events: none; max-width: 230px; padding: 5px 8px; border-radius: 6px;
+        background: rgba(20, 22, 28, 0.88); color: #fff; font: 10.5px/1.4 ui-monospace, Menlo, monospace; white-space: pre-line;
+      }
       .dbg-calls-row em { flex: none; font-style: normal; opacity: 0.6; font-variant-numeric: tabular-nums; }
       /* The primary action of a pair (Restart with these) is the one solid button in the panel. */
       .dbg-actions button { flex: 1; }

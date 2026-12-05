@@ -142,6 +142,31 @@ function makeSkatepark({ plot, axis, len, wid, x, z }) {
 }
 
 /** The slab's footprint in world space, grown by `margin` on every side. */
+/**
+ * What a free-driven taxi cannot drive through (game/freedrive.js; Tyler, 2026-12-02: "skate park
+ * ramps need collision"): the two quarter pipes, each from where its transition leaves the floor to
+ * the back of its deck across the whole width, and the funbox, kick to kick. The rail is left out —
+ * at 0.6 tall and 0.12 across it is a thing to drive over, and a car-sized stop on a pipe that thin
+ * reads as an invisible wall. `[{ cx, cz, hx, hz }]`, the collider's box shape.
+ */
+export function skateSolids(park) {
+  const box = (u0, u1, v0, v1) => {
+    const a = park.toWorld(u0, v0);
+    const b = park.toWorld(u1, v1);
+    return {
+      cx: (a.x + b.x) / 2, cz: (a.z + b.z) / 2, hx: Math.abs(b.x - a.x) / 2, hz: Math.abs(b.z - a.z) / 2,
+    };
+  };
+  const half = park.wid / 2;
+  const kick = BOX_TOP_HALF + BOX_KICK;
+  const lane = park.lanes.find((l) => l.feature === 'box');
+  return [
+    box(park.transU, park.len / 2, -half, half),
+    box(-park.len / 2, -park.transU, -half, half),
+    ...(lane ? [box(-kick, kick, lane.v - BOX_W / 2, lane.v + BOX_W / 2)] : []),
+  ];
+}
+
 export function skateRect(park, margin = 0) {
   const hx = (park.axis === 'x' ? park.len : park.wid) / 2 + margin;
   const hz = (park.axis === 'x' ? park.wid : park.len) / 2 + margin;
