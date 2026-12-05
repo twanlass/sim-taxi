@@ -73,6 +73,8 @@ const GRIP = [
   ['Handbrake grip', 'driftHoldGrip', 1, 60, 0.5, num(1, ' u/s²'), 'Sideways grip as a handbrake drift breaks away — lower slides further'],
   ['Grip comes back', 'driftGripRamp', 0, 2, 0.05, num(2, 's'), 'How long a handbrake drift takes to bite back to full grip — longer slides further'],
   ['Drift turn', 'driftTurn', 1, 3, 0.05, num(2, '×'), 'How much faster the nose swings while drifting'],
+  ['Drift kick speed', 'kickPower', 0, 2, 0.05, num(2, '×'), 'How much faster than Loco a drift\'s exit kick throws you (1 = 1.4–1.7× Loco by chain tier, 0 = Loco)'],
+  ['Drift kick time', 'kickTime', 0, 2, 0.05, num(2, '×'), 'How long the kick holds its speed (1 = 0.6–0.9s by chain tier)'],
   ['Drift from', 'driftMinV', 0, 30, 0.5, num(1, ' u/s'), 'Slowest speed a brake tap starts a drift at'],
   ['Turn scrub', 'turnScrub', 0, 40, 0.5, num(1, ' u/s²'), 'Speed a hard turn costs above cruise'],
 ];

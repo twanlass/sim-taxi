@@ -169,7 +169,14 @@ const ARCH_ALIGN = (20 * Math.PI) / 180;
 // through the corner reached the crest still drifting, or with the thumb still on the brake, and
 // hopped flat or not at all. Now a slide that has swung far enough to pay (`DRIFT_HOLD_KICK_DEG`)
 // pays at the launch and flies, and since a slide comes onto the deck with its nose still swung
-// round, it is allowed `ARCH_ALIGN_SLIDE` rather than `ARCH_ALIGN` before it is squared up.
+// round, it is allowed `ARCH_ALIGN_SLIDE` rather than `ARCH_ALIGN` before it is squared up — and so
+// is a car carrying a kick, which comes out of the corner the same way.
+// Then the second half (Tyler, after the first: "Even when drifting over a bridge I get the boost
+// flames just no air"): a slide swung wide out of the corner meets the bridge's end post or railing,
+// which a street corner does not have (there the car runs up onto the pavement), and a wall ends a
+// drift unpaid. Turned in 6 units short of the junction, 7 of 24 sampled corners onto the two arches
+// lost their slide that way and hopped flat. A drift a wall ended within `DRIFT_LAUNCH_GRACE` of the
+// launch now counts as one still sliding (`wallSlideAt`).
 const ARCH_ALIGN_SLIDE = (35 * Math.PI) / 180;
 // The drawbridge (`bridgeGate`; Tyler, 2026-12-01: "do the draw bridge"). Free driving is off the
 // lanes and deaf to the closures, so the arms are a wall: from when they start down until they are
@@ -330,7 +337,7 @@ export const FREE_TUNING = Object.freeze({
   reverseStick: 1,
   // The drift (`DRIFT_*`): 0/1 for whether a brake tap starts one, the grip while sliding, how much
   // faster the nose may swing, and the slowest it starts at.
-  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, bridgeSmash: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
+  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, kickPower: 1, kickTime: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, bridgeSmash: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
   // The ¾ view's stick: how much of the camera's tilt a push undoes — see `screenToGround`. 0 puts
   // the streets on the stick's diagonals; 1 is the push read exactly as drawn (the first cut).
   stickCorrect: 0,
@@ -740,6 +747,9 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   // Where the last kick ran out on its own (`taxi.travelled`), or null; and whether this crossing has
   // launched already — one crossing, one jump.
   let kickSpentAt = null;
+  // Where a drift that had swung far enough to pay last ended on a wall (`taxi.travelled`), or null:
+  // the bridge's own railing ends the slide that was carrying the car onto it (`ARCH_ALIGN_SLIDE`).
+  let wallSlideAt = null;
   let archLaunched = false;
   // The speed it left the deck at, held through the flight.
   let archV = 0;
@@ -1052,8 +1062,11 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const hold = Boolean(tune.driftHold);
     const kickTier = () => {
       chainTier = Math.min(chainTier + 1, DRIFT_CHAIN.exit.length);
-      kickV = top * DRIFT_CHAIN.exit[chainTier - 1];
-      kickLeft = DRIFT_CHAIN.carry[chainTier - 1];
+      // `kickPower` scales the kick's margin over the Loco top (0 = no faster than Loco) and
+      // `kickTime` its carry (Tyler, 2026-12-05: "The drift combo kick is a little too strong in
+      // joystick mode. Add to cook panel so I can tune it"; the 🎛 panel's Drift kick rows).
+      kickV = top * (1 + (DRIFT_CHAIN.exit[chainTier - 1] - 1) * (tune.kickPower ?? 1));
+      kickLeft = DRIFT_CHAIN.carry[chainTier - 1] * (tune.kickTime ?? 1);
       v = Math.max(v, kickV);
       taxi.driftTier = chainTier;
       taxi.drifts = (taxi.drifts ?? 0) + 1;
@@ -1304,15 +1317,22 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const deck = deckHeightAt(x, z);
     if (!Number.isFinite(deck.toCrest)) archLaunched = false;
     else if (tune.bigAir && !archLaunched && uturnLeft <= 0) {
+      const fast = Math.hypot(v, slip) >= HOP_MIN_V;
       const sliding = drifting && tune.driftKick && !taxi.stun
-        && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180 && Math.hypot(v, slip) >= HOP_MIN_V;
+        && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180 && fast;
+      // ...or one the railing ended a few units back, with no kick paid since (see `wallSlideAt`).
+      const scraped = !sliding && wallSlideAt != null && kickLeft <= 0 && !taxi.stun && fast
+        && taxi.travelled - wallSlideAt <= DRIFT_LAUNCH_GRACE;
+      const kickedAlready = kickLeft > 0 || (kickSpentAt != null && taxi.travelled - kickSpentAt <= DRIFT_LAUNCH_GRACE);
       const along = -Math.sin(yaw);
       const ahead = deck.toCrest * Math.sign(along);
-      const go = sliding || (loco && v >= HOP_MIN_V && !drifting);
-      if (go && Math.abs(along) >= Math.cos(sliding ? ARCH_ALIGN_SLIDE : ARCH_ALIGN) && ahead > 0 && ahead <= HOP_LEN / 2) {
+      const go = sliding || scraped || (loco && v >= HOP_MIN_V && !drifting);
+      const align = sliding || scraped || kickedAlready ? ARCH_ALIGN_SLIDE : ARCH_ALIGN;
+      if (go && Math.abs(along) >= Math.cos(align) && ahead > 0 && ahead <= HOP_LEN / 2) {
         archLaunched = true;
-        if (sliding) {
+        if (sliding || scraped) {
           drifting = false;
+          wallSlideAt = null;
           kickTier();
         }
         const kicked = kickLeft > 0 || (kickSpentAt != null && taxi.travelled - kickSpentAt <= DRIFT_LAUNCH_GRACE);
@@ -1372,7 +1392,10 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     if (touched) {
       uturnLeft = 0;
       // A wall ends the drift unpaid, and the chain with it — as a hit does in the game's.
-      if (drifting) chainTier = 0;
+      if (drifting) {
+        chainTier = 0;
+        if (tune.driftKick && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180) wallSlideAt = taxi.travelled;
+      }
       drifting = false;
       // Sliding: the tuned share of the speed per second (1 is ice), carried on the nose rather than
       // left as slip for the tyres to scrub — and the nose swings to follow the wall, picking

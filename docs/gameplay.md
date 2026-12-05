@@ -1579,7 +1579,9 @@ puts back the dark blurred well and the NES B and A discs.
   the bark of fire, the combo and the violet flame are the lane drift's own. With the tank
   bottomless the kick's fuel refund goes nowhere and its sparks into the gauge are skipped; under
   `?fuel=limited` it refunds a sixth, a ninth, a twelfth, as the game's does. `?driftkick=classic`
-  leaves the slide unpaid.
+  leaves the slide unpaid. The 🎛 panel's **Drift kick speed** scales the kick's margin over the Loco
+  top (1 is the table above, 0 is no faster than Loco) and **Drift kick time** its carry (`kickPower`,
+  `kickTime`; Tyler: "The drift combo kick is a little too strong in joystick mode").
 - **Big Air off the arches.** On the gas over an arched bridge, within 20° of straight along it
   (`ARCH_ALIGN`), the taxi leaves the deck `HOP_LEN / 2` short of the crest on the rails' hop, and
   with a drift kick in hand (or one that ran out on its own within the last 12 units,
@@ -1594,8 +1596,12 @@ puts back the dark blurred well and the NES B and A discs.
   (`ARCH_ALIGN_SLIDE`) because a slide comes onto the deck with its nose still swung round. The
   arches start at the bank's junction, which leaves 9 units from the corner to the launch, and a
   drift held through it reached the crest still sliding with the thumb on the brake and hopped
-  nothing (Tyler, 2026-12-05: "drift combo isn't trigger big air when doing it over a bridge"). One
-  launch per crossing; slower than cruise or on a slant it drives over the hump.
+  nothing (Tyler, 2026-12-05: "drift combo isn't trigger big air when doing it over a bridge"). A
+  car carrying a kick gets the same 35°. And a slide turned in late swings wide onto the bridge's
+  end post or railing, which a street corner does not have, and a wall ends a drift unpaid: a drift
+  that had swung far enough and was ended by a wall within the last 12 units counts as still sliding
+  (`wallSlideAt`; Tyler, after the first fix: "Even when drifting over a bridge I get the boost flames
+  just no air"). One launch per crossing; slower than cruise or on a slant it drives over the hump.
   Tyler, 2026-12-01: "make ... big air work". `?freeair=classic` drives over the arches flat (and
   takes Mega Air below with it).
 - **The drawbridge: a wall, or Mega Air.** Off the lanes the taxi is deaf to the closures, so the
