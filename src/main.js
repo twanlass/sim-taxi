@@ -701,6 +701,44 @@ settings.onChange((v) => {
  * clip through a camera of its own (game/uturnclip.js), which wants the whole frame — the AO, the
  * bloom, the haze — and not a lesser render of its own.
  */
+/**
+ * Three's own timestamp resolve *sums* each pass's begin-to-end, and on a tile-based GPU passes
+ * overlap, so a frame with more passes reads longer whether or not it is: the first Mac run put
+ * bloom at +21 ms that way. The span from the first pass's start to the last one's end is what the
+ * frame actually took, so that is what this makes `resolveTimestampsAsync('render')` answer
+ * (`span`), with the sum beside it. `?gputime` only; once per page.
+ */
+function spanTimestamps() {
+  const pool = renderer.backend.timestampQueryPool?.render;
+  if (pool && !pool.spanPatched) {
+    pool.spanPatched = true;
+    pool._resolveQueries = async function () {
+      const offsets = [...this.queryOffsets.values()];
+      const count = this.currentQueryIndex;
+      this.currentQueryIndex = 0;
+      this.queryOffsets.clear();
+      if (!count || this.resultBuffer.mapState !== 'unmapped') return this.lastValue;
+      const encoder = this.device.createCommandEncoder();
+      encoder.resolveQuerySet(this.querySet, 0, count, this.resolveBuffer, 0);
+      encoder.copyBufferToBuffer(this.resolveBuffer, 0, this.resultBuffer, 0, count * 8);
+      this.device.queue.submit([encoder.finish()]);
+      await this.resultBuffer.mapAsync(GPUMapMode.READ, 0, count * 8);
+      const times = new BigUint64Array(this.resultBuffer.getMappedRange(0, count * 8));
+      let start = null; let end = null; let sum = 0;
+      for (const at of offsets) {
+        const a = times[at]; const b = times[at + 1];
+        if (!a || !b || b < a) continue;
+        if (start === null || a < start) start = a;
+        if (end === null || b > end) end = b;
+        sum += Number(b - a) / 1e6;
+      }
+      this.resultBuffer.unmap();
+      this.lastValue = { span: start === null ? 0 : Number(end - start) / 1e6, sum, passes: offsets.length };
+      return this.lastValue;
+    };
+  }
+}
+
 function renderFrame(cam = camera) {
   // `?perf`: everything `tick` did before this is the frame's `sim`; the passes name themselves.
   perfPhase('pre');
@@ -8823,12 +8861,17 @@ const fpsPin = Number.parseInt(new URLSearchParams(window.location.search).get('
 const frameRateCap = () => (shot ? 60 : fpsPin > 0 ? fpsPin : qualityOf(settings.get()).frameRate);
 let lastFrameAt = 0;
 
+// True while the ⚙️ panel's cost heatmap owns the frame (game/drawcalls.js); set where it is made,
+// which is after the first `frame` runs, hence a function rather than a read of `drawCalls`.
+let holdFrames = () => false;
 function frame(t) {
   requestAnimationFrame(frame);
   // The startup screen is drawing over the whole page (game/splash.js): nothing here would be seen,
   // and a city frame behind it is GPU the drop needs. The sim waits too — the dt clamp below is the
   // whole of the catch-up when it lets go, and the governor ignores a gap that long.
   if (splashCovers()) { perf.skip(); return; }
+  // The ⚙️ panel's cost heatmap is redrawing the held frame on its own clock (game/drawcalls.js).
+  if (holdFrames()) { perf.skip(); return; }
   if (frameRateCap() < 60 && t - lastFrameAt < 1000 / frameRateCap() - 4) return;
   lastFrameAt = t;
   // Only frames of live play count toward the governor: a paused or finished run is cheap and
@@ -10934,7 +10977,35 @@ function startRun() {
 
 // The ⚙️ panel's draw-call census and group tint (game/drawcalls.js). Also on `window.__taxi` for the
 // headless tools; inert until something asks it to count.
-const drawCalls = wantsDebugPanel ? createDrawCallInspector({ renderer, scene }) : null;
+//
+// `timeFrame` is what the cost heatmap times a frame with: one redraw of the held frame, closed by
+// waiting for the GPU to finish it. Under `?gputime` it reads the timestamp queries' span instead,
+// which leaves the CPU's share out entirely; without, the wall time includes the encode, which is
+// the same in both halves of each comparison and so drops out of the difference.
+const drawCallPixel = new Uint8Array(4);
+async function timeDrawCallFrame() {
+  if (GPU_TIME) {
+    spanTimestamps();
+    renderFrame();
+    await renderer.backend.device.queue.onSubmittedWorkDone();
+    const r = await renderer.resolveTimestampsAsync('render');
+    return typeof r === 'number' ? r : r?.span ?? 0;
+  }
+  const t0 = performance.now();
+  renderFrame();
+  if (GPU) await renderer.backend.device.queue.onSubmittedWorkDone();
+  else {
+    const gl = renderer.getContext();
+    renderer.setRenderTarget(null);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, drawCallPixel);
+  }
+  return performance.now() - t0;
+}
+timeDrawCallFrame.label = GPU_TIME ? 'GPU timestamps' : GPU ? 'wall, to onSubmittedWorkDone' : 'wall, to readPixels';
+const drawCalls = wantsDebugPanel ? createDrawCallInspector({
+  renderer, scene, camera, canvas: renderer.domElement, timeFrame: timeDrawCallFrame,
+}) : null;
+if (drawCalls) holdFrames = drawCalls.holding;
 
 if (!shot && wantsDebugPanel) {
   debugPanel = createDebugPanel({
@@ -11345,38 +11416,7 @@ window.__taxi = {
    */
   async gpuTime(frames = 30) {
     if (!GPU_TIME) return null;
-    // Three's own resolve *sums* each pass's begin-to-end, and on a tile-based GPU passes overlap,
-    // so a frame with more passes reads longer whether or not it is: the first Mac run put bloom at
-    // +21 ms that way. The span from the first pass's start to the last one's end is what the frame
-    // actually took, so that is read here (`span`), with the sum beside it.
-    const pool = renderer.backend.timestampQueryPool?.render;
-    if (pool && !pool.spanPatched) {
-      pool.spanPatched = true;
-      pool._resolveQueries = async function () {
-        const offsets = [...this.queryOffsets.values()];
-        const count = this.currentQueryIndex;
-        this.currentQueryIndex = 0;
-        this.queryOffsets.clear();
-        if (!count || this.resultBuffer.mapState !== 'unmapped') return this.lastValue;
-        const encoder = this.device.createCommandEncoder();
-        encoder.resolveQuerySet(this.querySet, 0, count, this.resolveBuffer, 0);
-        encoder.copyBufferToBuffer(this.resolveBuffer, 0, this.resultBuffer, 0, count * 8);
-        this.device.queue.submit([encoder.finish()]);
-        await this.resultBuffer.mapAsync(GPUMapMode.READ, 0, count * 8);
-        const times = new BigUint64Array(this.resultBuffer.getMappedRange(0, count * 8));
-        let start = null; let end = null; let sum = 0;
-        for (const at of offsets) {
-          const a = times[at]; const b = times[at + 1];
-          if (!a || !b || b < a) continue;
-          if (start === null || a < start) start = a;
-          if (end === null || b > end) end = b;
-          sum += Number(b - a) / 1e6;
-        }
-        this.resultBuffer.unmap();
-        this.lastValue = { span: start === null ? 0 : Number(end - start) / 1e6, sum, passes: offsets.length };
-        return this.lastValue;
-      };
-    }
+    spanTimestamps();
     // Twenty unwaited frames first, so the GPU is clocked up rather than idling into the first sample.
     for (let i = 0; i < 20; i++) renderFrame();
     await renderer.backend.device.queue.onSubmittedWorkDone();

@@ -217,6 +217,26 @@ recolours the main pass by group, and a row isolates its group with everything e
 report** puts the table on the clipboard. `__taxi.drawCalls` is the same object for a headless run
 (`setCounting(true)`, wait, `report('material')`).
 
+**The debug views** live in the same section. **Group by** also takes **mesh** (one colour per draw,
+which shows what the static city was merged into); with **shader** the tint is the unique-shaders
+view. **Wireframe** draws the main pass as lines, over the tint if one is on. The summary counts
+triangles for the main pass and for every pass (index count, or vertices, over three, times
+instances), and **Hover readout** names the drawn mesh under the pointer, white, with its triangles,
+instances and draws a frame (`__taxi.drawCalls.pick(x, y)`).
+
+**Measure cost** is the red-to-green heatmap, and it is *measured*, not estimated: there is no
+per-draw GPU timer (WebGPU's timestamp queries are per pass, and iOS Safari has none), so it holds
+the game loop and redraws the frozen frame, alternating between the whole frame and the frame with
+one group's draws dropped at the backend, in every pass, and charges the group the difference of
+the medians. Dropping at the backend skips the GPU work but not the CPU's encode, so this is the
+GPU side of a draw. Frames are closed by `onSubmittedWorkDone` (or a one-pixel `readPixels` on
+WebGL); under `?gputime` it reads the timestamp span instead, which is the number to trust on a
+Mac. It groups by whatever **Group by** says, takes several seconds a group (a minute or more by
+mesh), freezes the game while it runs (the button turns to Stop), and reports its own noise floor:
+anything under that reads as nothing. **Copy cost** and `__taxi.drawCalls.costReport()` give the
+table. First run, headless SwiftShader WebGL (relative only, a CPU rasteriser is not a phone): the
+ground's one draw was the dearest group by far, with noise around ±5 ms on a 560 ms frame.
+
 The saving column is an estimate, not a plan. It cannot see that fourteen tube men with fourteen
 geometries are one geometry with a phase, and it counts a still object as mergeable whatever the
 entrance wave or the static shadow map needs from it. Under `?renderer=classic` the AO prepass draws
