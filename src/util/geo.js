@@ -6,6 +6,7 @@ import { bindPaint, PaintNodeMaterial } from './gpupaint.js';
 import { createCloudNodes } from './gpuclouds.js';
 import { createPaving } from './gpupaving.js';
 import { createSnowNodes } from './gpusnow.js';
+import { MATPROPS_CLASSIC, patchProc } from '../city/procmat.js';
 import { PALETTE, plazaLook } from '../palette.js';
 import {
   PITCH, HALF_SPAN_X, HALF_SPAN_Z, HALF_ROAD, HALF_ARTERIAL, GRID_I, GRID_J, LANE_TO_KERB, isArterialX, isArterialZ, RIVER_EXTRA,
@@ -1234,6 +1235,17 @@ const SHADOW_LIGHT = /* glsl */ `
  * - `uFinishA/B/C/D` are the four finishes' own numbers, one vec4 of each per finish, indexed by the
  *   geometry's `aFinish`. See `FINISH_DEFAULTS` for what each slot is.
  */
+// The rim rows' shipped numbers that are not per look (the ⚙️ panel's Car finish section, and the
+// Save button, game/tunesave.js, writes them back here): the depth gap that starts the rim (world
+// units), the sky rim's share, the toon/rim glint and sheen cuts, and the flip colour's falloff.
+export const RIM_DEFAULTS = {
+  gap: 2,
+  sky: 2,
+  glintCut: 1.001,
+  sheenCut: 1.01,
+  flipPower: 4,
+};
+
 export const GLOSS_UNIFORMS = {
   tGlossCity: { value: null },
   uGlossCityOn: { value: 0 },
@@ -1257,14 +1269,14 @@ export const GLOSS_UNIFORMS = {
   tRimDepth: { value: null },
   uRimStep: { value: new THREE.Vector2() },
   uRimDepthScale: { value: 1 },
-  uRimShape: { value: new THREE.Vector4(2, 2, 4, 0) },
+  uRimShape: { value: new THREE.Vector4(RIM_DEFAULTS.gap, RIM_DEFAULTS.sky, 4, 0) },
   // Where the toon and rim looks' glint (x) and sheen (y) snap on, as cos(half-angle): higher is
   // a smaller shape. Were 0.982 and 0.86, which drew a sun-sized oval across the windscreen and
   // a broad lobe over the roof (Tyler, 2026-10-17: "crazy big highlights").
-  uToonCut: { value: new THREE.Vector2(1.001, 1.01) },
+  uToonCut: { value: new THREE.Vector2(RIM_DEFAULTS.glintCut, RIM_DEFAULTS.sheenCut) },
   // The flip colour: x how far the paint turns toward a deeper shade of itself at a grazing angle,
   // y the falloff's power. Per look (`PAINT_LOOK_FLIP`), `?flip=` overrides.
-  uFlip: { value: new THREE.Vector2(0, 4) },
+  uFlip: { value: new THREE.Vector2(0, RIM_DEFAULTS.flipPower) },
   // Painted reflection streaks (STREAKS): x strength, per look (`PAINT_LOOK_STREAKS`).
   uStreak: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
@@ -1660,6 +1672,13 @@ const finishDefaults = () => {
   else Object.assign(finishes.paint, PAINT_LOOK_NUMBERS[paintLook] ?? {});
   return finishes;
 };
+/**
+ * For the Save button (game/tunesave.js): the finishes as shipped for the paint look in force, and
+ * which paint keys that look sets over `FINISH_DEFAULTS.paint` (so a save lands in
+ * `PAINT_LOOK_NUMBERS` for those) — null under `?paint=classic`, which is not a look to save into.
+ */
+export const shippedFinishes = () => finishDefaults();
+export const paintLookKeys = () => (classicPaint ? null : Object.keys(PAINT_LOOK_NUMBERS[paintLook] ?? {}));
 
 /**
  * The flakes' mean lobe: what a field of flakes tilted by `tilt`, each with exponent `sharp`,
@@ -1726,6 +1745,11 @@ export function setPaintLook(look) {
   GLOSS_UNIFORMS.uStreak.value.x = PAINT_LOOK_STREAKS[paintLook] ?? 0;
   GLOSS_UNIFORMS.uRimShape.value.z = PAINT_LOOK_RIM_WIDTH[paintLook] ?? 4;
 }
+
+/** The paint look in force (`?paint=`): which key of the `PAINT_LOOK_*` tables the rim rows save to. */
+export const paintLookName = () => paintLook;
+/** Whether `?flip=` is overriding the look's flip colour, which is then not a look to save. */
+export const flipOverridden = () => flipOverride != null;
 
 /** Whether the cars wear the rim look, which reads the AO prepass's depth. */
 export const rimPaintOn = () => !classicPaint && rimLine;
@@ -2468,6 +2492,12 @@ export function propMaterial({ ao = true, gloss = null, cutout = null, smooth = 
     material.userData.unported = [];
     // Read by the lighting model as it is built: whether this surface is occluded (game/gpuframe.js).
     material.userData.ao = ao;
+    // The uber layer (city/procmat.js), so the Edit card can give any prop a material. Not on a
+    // vehicle (`gloss` has finishes of its own) or an alpha-cut card (grass and leaves, a few
+    // pixels each). Water and anything emissive come through here too, harmlessly: the layer
+    // compiles to nothing on a mesh without `aMat`, and a stamped mesh pays for a pattern only on
+    // the parts given one. Measured on a headless boot: see docs/rendering.md.
+    if (!paint && !cutout && !MATPROPS_CLASSIC) patchProc(material);
     return material;
   }
   patchProp(material, { ao, gloss: paint });

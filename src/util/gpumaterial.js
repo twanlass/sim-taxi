@@ -125,11 +125,13 @@ const propMaterial = (Base, specular) => class extends Base {
 
   // `surfaces`: `[{ key, paint }]`, each a multiply on the diffuse colour where a GLSL patch
   // after `<color_fragment>` ran (the facade courses, city/facade.js). `paint()` answers the
-  // factor; `key` goes in the cache key, for the reason given below.
+  // factor, and is handed the builder so it can ask about the geometry it is building for (the
+  // uber layer answers 1 for a mesh without `aMat`); `key` goes in the cache key, for the reason
+  // given below.
   setupDiffuseColor(builder) {
     super.setupDiffuseColor(builder);
     baseAlbedo.assign(diffuseColor.rgb);
-    for (const surface of this.surfaces ?? []) diffuseColor.rgb.mulAssign(surface.paint());
+    for (const surface of this.surfaces ?? []) diffuseColor.rgb.mulAssign(surface.paint(builder));
     // After the surfaces, as the GLSL runs after the facade's courses: snow covers the wall's paint.
     const snow = this.snowy() ? shared.snow() : null;
     if (snow) diffuseColor.rgb.assign(snow(diffuseColor.rgb, Boolean(this.userData.snowDeck)));

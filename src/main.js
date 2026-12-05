@@ -92,6 +92,7 @@ import {
 } from './game/fares.js';
 import { createDebugPanel } from './game/debugpanel.js';
 import { createDrawCallInspector } from './game/drawcalls.js';
+import { createOverdrawView } from './game/overdraw.js';
 import { createPhoneFrame } from './game/phoneframe.js';
 import { createDriveThru } from './game/drivethru.js';
 import { createBurgerRun } from './game/burgerrun.js';
@@ -111,7 +112,7 @@ import { createSkidMarks, createTyreTrail } from './game/skidmarks.js';
 import { createDust, DUST_ROAD_Y } from './game/dust.js';
 import { createSpray } from './game/spray.js';
 import { createCityEntry } from './game/cityentry.js';
-import { createBlast, WRECK_STYLES } from './game/blast.js';
+import { createBlast, WRECK_STYLES, DEFAULT_WRECK_STYLE } from './game/blast.js';
 import { createFlames } from './game/flames.js';
 import { createSparks } from './game/sparks.js';
 import { createRepairFx } from './game/repairfx.js';
@@ -205,6 +206,7 @@ import { createSettings, qualityOf, QUALITIES } from './game/settings.js';
 import { createPause } from './game/pause.js';
 import { createInspect } from './game/inspect.js';
 import { createMatEdit } from './game/matedit.js';
+import { createTuneSave } from './game/tunesave.js';
 import { tagFx, createCleanView } from './game/cleanview.js';
 import {
   findRoute, findRouteVia, findRouteOnto, findRouteAlong, planOrigin, crossingOrigin, carryOn, setBigAirRoute,
@@ -232,11 +234,12 @@ import { setCityOccluders, sightlineClear, buildHeightField } from './game/sight
 import { createBootleg, COMBO_GAP_MS as BOOTLEG_GAP_MS } from './game/bootleg.js';
 import { createSteer, decisionLane } from './game/steer.js';
 import { createJoystick, KNOB_TRAVEL as STICK_TRAVEL, DEAD_ZONE as STICK_DEAD_ZONE } from './game/joystick.js';
-import { createFreeDrive, FREE_TUNING, buildingBoxes } from './game/freedrive.js';
+import { createFreeDrive, FREE_TUNING, PAD_STEER, buildingBoxes } from './game/freedrive.js';
 import { QUARTER_VIEW } from './game/camera.js';
 import { createDriveDebug } from './game/drivedebug.js';
 import { createDriveTune } from './game/drivetune.js';
 import { createGamepad, STICK_DEAD as PAD_DEAD } from './game/gamepad.js';
+import { createKeySteer } from './game/keysteer.js';
 import { askOrientation } from './util/orientation.js';
 import { createSteerLine } from './game/steerline.js';
 import { createSteerTip } from './game/steertip.js';
@@ -627,6 +630,14 @@ const diag = createDiagnostics(renderer, { enabled: getDiagnostics(), flags: GPU
 let warmedUp = false;
 
 const { scene, sun, hemi, sky, fog } = createScene({ shadowMapSize: budget.shadowMapSize });
+// The overdraw view (game/overdraw.js): fragments shaded per pixel as a heat map, in place of the
+// frame. `?overdraw` (tiled GPU, the phone's), `?overdraw=order` or `?overdraw=all`; the ⚙️ panel's
+// Draw calls section switches it live. Inert until switched on.
+const overdraw = GPU ? createOverdrawView({ renderer, scene }) : null;
+{
+  const want = new URLSearchParams(window.location.search).get('overdraw');
+  if (overdraw && want !== null) overdraw.setMode(want === '' ? 'tiled' : want);
+}
 // Lightning in some of the squall's crossings (game/lightning.js): not under a pinned squall (a
 // still would catch it or not at random), and `?lightning=classic` has none.
 const lightning = squall && squallFlag.pin === null && !getLightningClassic()
@@ -750,6 +761,12 @@ function renderFrame(cam = camera) {
   // the diagnostics are the game's own and ride in with it.
   if (GPU) gpuCompat(scene);
   try {
+    // The overdraw view replaces the frame outright: a diagnostic picture, not an overlay.
+    if (overdraw?.on()) {
+      gpuCapture?.begin();
+      overdraw.render(cam, gpuCapture?.target ?? null);
+      return;
+    }
     // With occlusion the city goes to the frame's own target and one triangle puts it on the canvas
     // (or on the capture target, headless); without, straight to wherever it is going.
     if (gpuFrame) {
@@ -2612,6 +2629,12 @@ const bigTrunks = (() => {
 // The drawbridge, once it exists (it is built further down): free driving meets its arms as a wall
 // and its rising leaves as Mega Air (`bridgeGate` in game/freedrive.js).
 let freeBridge = null;
+// WASD for a desktop with no pad (game/keysteer.js): W gas, S brake, A/D the street to the left or
+// right. Declared before free driving so its `stick` can read it; it reads `freeDrive.tune` lazily.
+const keySteer = steerFree && stick && !shot ? createKeySteer({
+  taxi: traffic.taxi, toScreen: steerToScreen, travel: STICK_TRAVEL,
+  correct: () => freeDrive?.tune.stickCorrect ?? 0,
+}) : null;
 const freeDrive = steerFree && stick ? createFreeDrive({
   drawbridge: () => freeBridge,
   // One box per cluster of buildings, off their height field (`buildingBoxes` in game/freedrive.js).
@@ -2628,11 +2651,14 @@ const freeDrive = steerFree && stick ? createFreeDrive({
   // ends is a foot on the gas, not a car rolling to a stop.
   gasHeld: () => (gasHeld || boost.state.held) && !traffic.taxi.staged,
   taxi: traffic.taxi,
-  // The pad's left stick first, in the touch stick's own units (game/gamepad.js).
-  // Which one last steered picks the Drive panel's steering profile (`useInput`).
+  // The pad's left stick first, in the touch stick's own units (game/gamepad.js), then WASD
+  // (game/keysteer.js), then the touch stick. Which one last steered picks the Drive panel's
+  // steering profile (`useInput`); the keys drive on the pad's, both being a desk and not a thumb.
   stick: () => {
     const p = gamepad?.vector();
     if (p) { useStickInput('pad'); return p; }
+    const k = keySteer?.vector();
+    if (k) { useStickInput('pad'); return k; }
     const v = stick.vector();
     if (!v || v.len < stickDead.touch) return null;
     useStickInput('touch');
@@ -2693,6 +2719,9 @@ if (freeDrive && new URLSearchParams(window.location.search).get('drift') === 'c
 if (freeDrive && new URLSearchParams(window.location.search).get('pedals') === 'classic') {
   freeDrive.tune.gasPedal = 0;
 }
+// What the URL switched above, so the Save button (game/tunesave.js) does not bake a `?…=classic`
+// into FREE_TUNING. Read before the Drive panel puts its stash back, which is a different thing.
+const freeUrlKeys = freeDrive ? Object.keys(FREE_TUNING).filter((k) => freeDrive.tune[k] !== FREE_TUNING[k]) : [];
 
 // The steering debug overlay, a tool for tuning free driving.
 // Both tools under `?dev` or `?debug` (or `?driveviz`, which asks for the overlay outright), and
@@ -2717,6 +2746,7 @@ const driveTune = freeDrive && driveTools ? createDriveTune({
   quarter: quarterView, quarterDefault: QUARTER_VIEW,
   dead: stickDead, deadDefault: STICK_DEAD_DEFAULT,
   input: gamepad?.active() ? 'pad' : 'touch',
+  padDefault: PAD_STEER,
   debugViz: { on: () => driveDebug?.on() ?? false, set: (on) => driveDebug?.set(on) },
 }) : null;
 driveDebug?.onToggle(() => driveTune?.refresh());
@@ -2876,7 +2906,7 @@ if (litPanes || lamps || depotPanes) {
 // pool serves both cars: nothing here is re-shot from a stored position, so a second call cannot
 // drag the first car's wreckage across to the second the way the old debris pools could.
 const blast = tagFx(scene, () => createBlast(scene, makeRng(runSeed + 88)));
-blast.setStyle(getWreckStyle());
+blast.setStyle(getWreckStyle(DEFAULT_WRECK_STYLE));
 const flames = tagFx(scene, () => createFlames(scene, makeRng(runSeed + 133)));
 // Sparks off the underside of the car as it lands a jump — see game/sparks.js and `landedHard`
 // below. Run seed, like the flames: which way a shower scatters is part of the situation, and a
@@ -10295,7 +10325,7 @@ const inspect = !shot && wantsDebugPanel ? createInspect({
 }) : null;
 // The dev Play / Edit switch at the top of the screen, and Cmd/Ctrl-click material editing while
 // frozen — game/matedit.js.
-if (inspect) createMatEdit({ inspect, canvas: renderer.domElement, camera: controller.camera, scene });
+const matEdit = inspect ? createMatEdit({ inspect, canvas: renderer.domElement, camera: controller.camera, scene }) : null;
 // `?finishes` opens on the car finishes' false-colour view (util/geo.js) — the same switch as the
 // panel's "Show finishes", reachable from a screenshot URL, which has no panel.
 if (debugParams.has('finishes')) setGlossGlobal('showFinishes', true);
@@ -10323,6 +10353,7 @@ const loco = {
     return saveLocoTuning(tuning);
   },
 };
+
 
 /**
  * Restore a stashed tuning — **only under `?debug`**, and before the warmup below, so the ten sim
@@ -11186,10 +11217,24 @@ if (!shot && wantsDebugPanel) {
     soundTriggers,
     soundHolds,
     soundPlace,
-    wreck: { styles: Object.keys(WRECK_STYLES), current: getWreckStyle(), set: blast.setStyle },
+    wreck: { styles: Object.keys(WRECK_STYLES), current: blast.styleName(), set: blast.setStyle },
     roadBrush,
     drawCalls,
+    overdraw,
+    camera,
   });
+  // The Save button, top right: every tuned value written back into its default in the source,
+  // through the dev server (game/tunesave.js, tools/tune-save.mjs). Not in a production build,
+  // which has no server to write with. After the panel, so its boot snapshots see the panel's own
+  // first writes (it dispatches its sliders once on construction).
+  if (import.meta.env.DEV && inspect) {
+    createTuneSave({
+      inspect, matEdit, citySeed: seed,
+      crt, bloom, loco, daylight, sun, hemi, shadows: splitShadow, ao, gpu: Boolean(GPU),
+      routeLine, routeBlendLocked: Boolean(blendParam || snow), blast, clouds, cityEntry,
+      freeDrive, driveTune, freeUrlKeys, quarterView, stickDead, stickDeadDefault: STICK_DEAD_DEFAULT, sfx,
+    });
+  }
 }
 
 window.__taxi = {
@@ -11203,6 +11248,9 @@ window.__taxi = {
   treeSway,
   swayTrees: () => foliageHits.filter((f) => f.kind === 'tree' && f.r >= BIG_TREE_R).map(({ x, z }) => ({ x, z })),
   drawCalls,
+  /** The overdraw view (game/overdraw.js): `setMode('tiled'|'order'|'all'|'off')`, and
+   *  `stats(camera)` / `breakdown(camera)` for fragments per pixel. Null under `?renderer=classic`. */
+  overdraw: overdraw && { ...overdraw, stats: () => overdraw.stats(camera), breakdown: () => overdraw.breakdown(camera) },
   unported,
   /** Pac-Man steering (game/steer.js), null under `?steer=classic`; `live()` says whether it is driving. */
   steer: steer && { ...steer, live: steerLive,

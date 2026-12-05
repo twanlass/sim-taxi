@@ -1228,7 +1228,8 @@ function buildTower(lot, block, rng, parts, stats, { height: fixed = null, famil
     if (remaining <= 4) break;
     // A ledge where the tower steps in, so a setback reads as a setback rather than as two boxes
     // that happen to be stacked.
-    parts.push(box(cw + 0.2, 0.22, cd + 0.2, cx, y, cz, shade(body, 0.86)));
+    // Its top is a flat roof like the deck's (Tyler, 2026-12-05, from Edit mode).
+    parts.push(roofMat(cx, cz)(box(cw + 0.2, 0.22, cd + 0.2, cx, y, cz, shade(body, 0.86))));
     y += 0.22;
     const shrink = rng.range(0.62, 0.82);
     cw *= shrink;
@@ -1644,7 +1645,8 @@ function buildCourtyard(lot, block, rng, parts) {
     }
     groundFloor(parts, (inner.x0 + inner.x1) / 2, (inner.z0 + inner.z1) / 2,
       inner.x1 - inner.x0, inner.z1 - inner.z0, [inner.side], rng);
-    wing.deck = lippedCap(parts, ww + 0.3, 0.26, wd + 0.3, wx, KERB_H + wing.h, wz, shade(body), roofDeck(body));
+    wing.deck = lippedCap(parts, ww + 0.3, 0.26, wd + 0.3, wx, KERB_H + wing.h, wz, shade(body), roofDeck(body),
+      { deck: roofMat(wx, wz) });
   }
   // Street-level glazing on the two outer faces, which are full length whichever wing took the
   // corner. The open sides have no wall to put a shopfront on.

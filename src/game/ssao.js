@@ -237,6 +237,9 @@ void main() {
 }
 `;
 
+/** The WebGL pass's shipped strength (the WebGPU path's is `STRENGTH` in game/gpuframe.js). */
+export const AO_STRENGTH = 0.6;
+
 /**
  * @param renderer  the one WebGLRenderer
  * @param enabled   false leaves every method a no-op and allocates nothing. `util/geo.js` decides
@@ -259,7 +262,7 @@ void main() {
  * bookkeeping of a second code path through `render()` that nothing else would exercise.
  */
 export function createAmbientOcclusion(
-  renderer, { enabled = true, strength = 0.6, depth = false } = {}) {
+  renderer, { enabled = true, strength = AO_STRENGTH, depth = false } = {}) {
   // `enabled` stays the answer to "is there occlusion", which is what the ⚙️ panel gates its
   // strength slider on. `active` is the answer to "does the pass run".
   const active = enabled || depth;

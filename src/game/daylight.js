@@ -114,11 +114,13 @@ export function createDaylight({ sun, hemi, sky, fog = null, clouds = null }, st
     elevation: elevationAt(startHour),
   };
 
+  let lastLook = null;
   function apply(hour = state.hour) {
     state.hour = ((hour % 24) + 24) % 24;
     const look = sample(state.hour);
     // Weather, graded over the keyframe before anything reads it — `?rain`, game/rain.js.
     if (grade) grade(look);
+    lastLook = look;
 
     const e = THREE.MathUtils.degToRad(aim.pinned ? aim.elevation : elevationAt(state.hour));
     const a = THREE.MathUtils.degToRad(aim.pinned ? aim.azimuth : azimuthAt(state.hour));
@@ -159,6 +161,22 @@ export function createDaylight({ sun, hemi, sky, fog = null, clouds = null }, st
     apply,
     update,
     setCycling: (on) => { state.cycling = on; },
+    /**
+     * For the Save button (game/tunesave.js): the light the keyframes last gave, before any hand
+     * on the sliders; the keyframe row standing exactly at this hour, if there is one (the one a
+     * hand-set sun and fill can be saved into); and whether weather is moving the light off the
+     * keyframes right now. Not merely whether a grade is installed: the squall's weather turn
+     * installs one on every ordinary run and leaves the look alone until the weather turns.
+     */
+    look: () => lastLook,
+    keyIndex: () => KEYS.findIndex((k) => Math.abs(k.hour - state.hour) < 1e-6),
+    keyRow: (i) => KEYS[i],
+    graded: () => {
+      if (!grade || !lastLook) return false;
+      const raw = sample(state.hour);
+      return ['top', 'bottom', 'sun', 'hemiSky', 'hemiGround'].some((k) => !raw[k].equals(lastLook[k]))
+        || Math.abs(raw.power - lastLook.power) > 1e-6 || Math.abs(raw.fill - lastLook.fill) > 1e-6;
+    },
     /** Grade every keyframe through `fn(look)` from now on (null to stop), and re-apply. */
     setGrade: (fn) => { grade = fn; apply(); },
     setDayLength: (seconds) => { state.dayLength = Math.max(10, seconds); },

@@ -712,6 +712,19 @@ export function gradeSnapshot() {
   };
 }
 
+/**
+ * The live grade in `GRADE_DEFAULTS`' own shape, every adjustment spelled out — what the Save
+ * button (game/tunesave.js) diffs against the source. A copy: writing to it changes nothing.
+ */
+export function gradeState() {
+  return {
+    preset: state.preset,
+    strength: state.strength,
+    saturation: state.saturation,
+    adjust: cloneAdjust(state.adjust),
+  };
+}
+
 // Restore the last session's grade, or seed the shipped one. Shot mode never reads the stored one,
 // so a screenshot draws the shipped frame unless the URL asks otherwise: `?grade=<preset>` (over the
 // shipped adjustments), `?grade=classic` (the neutral frame) and `?gradesat=<0..2>` pick a look for

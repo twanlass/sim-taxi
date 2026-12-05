@@ -32,25 +32,25 @@ export const PROC_DEFAULTS = {
   castLift: 0.1, // lift-line darkening (0 = off), one every half panel
   castPits: 0.29, // bug holes: sparse dark pits
   // Ashlar (the tan family): big dressed stone blocks, joints lighter than the stone.
-  stoneH: 0.8, // course height
-  stoneL: 1.7, // block length
+  stoneH: 0.57, // course height
+  stoneL: 0.93, // block length
   stoneJoint: 0.12, // joint width
   stoneJointTone: 1.2, // joint as a multiplier
   stoneJitter: 0.09, // per-block tone wander, ±
   // Stucco (the pale family): render with trowel cloud and rain streaks under every ledge.
   stuccoMottle: 0.185, // trowel cloudiness
-  streak: 0.14, // rain-streak darkening
+  streak: 0, // rain-streak darkening
   streakScale: 2.2, // streaks per unit across the wall
   // Cladding (slate and glass curtain walls): metal panels with a dark seam round each.
-  panelW: 1.2, // panel width
-  panelH: 2.0, // panel height
-  panelSeam: 0.5, // seam darkness
-  panelJitter: 0.06, // per-panel tone wander, ±
+  panelW: 1.6, // panel width
+  panelH: 2.95, // panel height
+  panelSeam: 0.78, // seam darkness
+  panelJitter: 0.165, // per-panel tone wander, ±
   // Roofs: membrane sheets with light welded seams, and gravel.
-  sheetW: 0.4, // sheet width
-  sheetSeam: 1.16, // seam as a multiplier (>1 = lighter)
-  sheetJitter: 0.07, // per-sheet tone wander, ±
-  gravel: 0.12, // gravel speckle
+  sheetW: 1.6, // sheet width
+  sheetSeam: 0.82, // seam as a multiplier (>1 = lighter)
+  sheetJitter: 0.145, // per-sheet tone wander, ±
+  gravel: 0.1, // gravel speckle
   // Detail layers over any pattern.
   splotch: 0.02, // weathering stains
   splotchScale: 0.35, // their frequency, per unit
@@ -99,9 +99,30 @@ export const PROC_DEFAULTS = {
   shingleRow: 0.32, // shingle course
   shingleTab: 0.55, // shingle tab width
   shingleJitter: 0.14, // per-tab granule tone, ±
+  // Foliage, on every tree crown and flower-bed mound, sampled in 3D (city/procmat.js `foliage`).
+  // A crown is 1.1-1.8 units across, so a 0.5 clump puts five or six over a tree: few enough to
+  // read as lumps of leaves at play zoom (~8px each) and not as a speckle. The first cut's 0.2 / 0.1
+  // crevice and lift came out at a mean of 0.8 levels of difference on a close crop of a park tree,
+  // lost under the crown's own lighting; these (with the clump edge tightened to 0.38-0.62) measure 1.69
+  // on the same crop (shot 30, `pond`), and are bold on purpose.
+  leafSize: 0.21, // clump size
+  leafDepth: 0.24, // how dark the crevices between clumps go
+  leafLight: 0.18, // how much the clump tops are lifted
+  leafSpeck: 0.235, // the finer leaf octave, ± (fades out by play zoom, comes in pinched)
+  leafUnder: 0, // underside darkening, on the crown's own soft normal
+  // Flowers, on the flower beds' mounds (city/procmat.js `flowers`). Sized off the octahedra they
+  // replace: those were heads of radius 0.16-0.19 piled about twice over their disc, and a 0.32
+  // cell at 0.55 fill gives discs of 0.13-0.20 covering ~57% of the bed, the rest leaves.
+  bloomCell: 0.22, // scatter cell, one bloom at most per cell
+  bloomFill: 0.55, // bloom radius as a share of the cell (up to 1: overlapping heads)
+  bloomCover: 0.74, // share of cells with a bloom in them
+  bloomSkirt: 0.67, // below this normal-y the mound stays leaves (the steep rim)
+  bloomShade: 0.58, // heart-to-edge shading on each head
   fadePx: 0.25, // a feature narrower than this many pixels fades to its average
 };
 
 // Baked material colours from the Edit mode's colour picker (game/matedit.js): MAT name ->
 // [sRGB hex, share of the builder's colour it replaces]. Empty is every surface on its own colour.
-export const PROC_COLOR_DEFAULTS = {};
+export const PROC_COLOR_DEFAULTS = {
+  BRICK: ['#b2835c', 1],
+};

@@ -95,6 +95,20 @@ export const PROC_GROUPS = [
     ['patchTone', 'Asphalt patch tone', 0.5, 1.2, 0.01],
     ['patchCell', 'Asphalt patch grid', 2, 20, 0.1],
   ]],
+  ['Foliage', [
+    ['leafSize', 'Leaf clump size', 0.15, 2, 0.01],
+    ['leafDepth', 'Clump crevice darkness', 0, 0.6, 0.01],
+    ['leafLight', 'Clump top lift', 0, 0.5, 0.01],
+    ['leafSpeck', 'Leaf speckle', 0, 0.4, 0.005],
+    ['leafUnder', 'Underside shade', 0, 0.6, 0.01],
+  ]],
+  ['Flowers', [
+    ['bloomCell', 'Bloom spacing', 0.1, 1.2, 0.01],
+    ['bloomFill', 'Bloom size', 0.1, 1, 0.01],
+    ['bloomCover', 'Bloom share', 0, 1, 0.01],
+    ['bloomSkirt', 'Leafy rim', -0.2, 0.9, 0.01],
+    ['bloomShade', 'Bloom heart shading', 0, 0.6, 0.01],
+  ]],
   ['Weathering', [
     ['splotch', 'Splotches', 0, 0.6, 0.01],
     ['splotchScale', 'Splotch frequency', 0.05, 2, 0.01],
@@ -104,20 +118,23 @@ export const PROC_GROUPS = [
 ];
 
 // Which section a material id tunes, and the name the editor's variant picker shows for it.
+// The picker lists them in this order: None first, the rest alphabetical by label.
 // "Concrete" is the board-formed one; "Cast concrete" is plain poured concrete.
 export const MAT_VARIANTS = [
   [MAT.NONE, 'None (plain colour)', null],
-  [MAT.BRICK, 'Brick', 'Brick'],
-  [MAT.CONCRETE, 'Board-formed concrete', 'Concrete'],
-  [MAT.CAST, 'Cast concrete', 'Cast concrete'],
-  [MAT.ASHLAR, 'Sandstone', 'Sandstone'],
-  [MAT.STUCCO, 'Plaster', 'Plaster'],
-  [MAT.PANEL, 'Metal cladding', 'Metal cladding'],
-  [MAT.ROOF, 'Flat roof', 'Flat roofs'],
-  [MAT.TILE, 'Clay tile roof', 'Clay tile roofs'],
-  [MAT.SEAM, 'Standing seam roof', 'Standing seam roofs'],
-  [MAT.SHINGLE, 'Shingle roof', 'Shingle roofs'],
-  [MAT.PAVING, 'Paving', 'Paving'],
-  [MAT.LAWN, 'Lawn', 'Lawn'],
   [MAT.ASPHALT, 'Asphalt', 'Asphalt'],
+  [MAT.CONCRETE, 'Board-formed concrete', 'Concrete'],
+  [MAT.BRICK, 'Brick', 'Brick'],
+  [MAT.CAST, 'Cast concrete', 'Cast concrete'],
+  [MAT.TILE, 'Clay tile roof', 'Clay tile roofs'],
+  [MAT.ROOF, 'Flat roof', 'Flat roofs'],
+  [MAT.FLOWER, 'Flower bed', 'Flowers'],
+  [MAT.FOLIAGE, 'Foliage', 'Foliage'],
+  [MAT.LAWN, 'Lawn', 'Lawn'],
+  [MAT.PANEL, 'Metal cladding', 'Metal cladding'],
+  [MAT.PAVING, 'Paving', 'Paving'],
+  [MAT.STUCCO, 'Plaster', 'Plaster'],
+  [MAT.ASHLAR, 'Sandstone', 'Sandstone'],
+  [MAT.SHINGLE, 'Shingle roof', 'Shingle roofs'],
+  [MAT.SEAM, 'Standing seam roof', 'Standing seam roofs'],
 ];

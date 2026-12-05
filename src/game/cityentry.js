@@ -71,6 +71,8 @@ const JITTER = 0;
 const ENTRY_DUR = 0.3;
 // easeOutBack's overshoot parameter — see the note above; peak lands around t = 0.47 of the grow.
 const OVERSHOOT = 3.9;
+// A multiplier on the dust burst's power (`dustBoost` below).
+const DUST = 1;
 const XZ_FROM = 0.65;
 const FADE_IN = 0.3;
 
@@ -107,7 +109,7 @@ export function createCityEntry({
   // patched, stamped attributes go unread, and no transparent variant is warmed, which is where the
   // boot saving comes from. Same interface, so every caller's `running()` guard just reads false.
   if (!enabled) {
-    const levers = { wave: WAVE, jitter: JITTER, grow: ENTRY_DUR, overshoot: OVERSHOOT, dust: 1 };
+    const levers = { wave: WAVE, jitter: JITTER, grow: ENTRY_DUR, overshoot: OVERSHOOT, dust: DUST };
     return {
       update() {}, settle() {}, replay() {}, tune() {},
       tuning: () => ({ ...levers }), running: () => false, time: () => 0,
@@ -125,7 +127,7 @@ export function createCityEntry({
   const uEntryJitter = { value: JITTER };
   const uEntryDur = { value: ENTRY_DUR };
   const uEntryOver = { value: OVERSHOOT };
-  let dustBoost = 1;
+  let dustBoost = DUST;
 
   // The per-object delay, in JS for the dust schedule. The GLSL above computes the *same*
   // formula from the same stamped anchor and uniforms — change one and the dust stops meeting

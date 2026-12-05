@@ -5,6 +5,8 @@ import {
 } from 'three/tsl';
 import { PROC_DEFAULTS, PROC_COLOR_DEFAULTS } from './procdefaults.js';
 import { baseAlbedo } from '../util/gpumaterial.js';
+import { GPU } from '../util/gpu.js';
+import { PALETTE } from '../palette.js';
 
 // Procedural surface materials: one set of pattern functions (brick, concrete) that any merged mesh
 // can wear, picked per vertex by an attribute rather than per material. Inspired by the "uber
@@ -52,10 +54,31 @@ export const GROUNDMAT_CLASSIC = PROCMAT_CLASSIC
 // `?matroad=classic` (headless: `MATROAD=classic`).
 export const MATROAD_CLASSIC = PROCMAT_CLASSIC
   || (params ? params.get('matroad') === 'classic' : env.MATROAD === 'classic');
+// Every plain `propMaterial()` wears the layer too (Tyler, 2026-12-05: "put the ubershader on almost
+// everything except vehicles, water, and maybe emissive"), so any prop can be given a material from
+// the Edit card. `?matprops=classic` (headless: `MATPROPS=classic`) leaves it on the builders that
+// patch it themselves only. See `propMaterial` (util/geo.js) for what is left out.
+export const MATPROPS_CLASSIC = PROCMAT_CLASSIC
+  || (params ? params.get('matprops') === 'classic' : env.MATPROPS === 'classic');
+// Leaf clumps on the tree crowns and the flower beds' mounds (Tyler, 2026-12-05: "a new ubershader
+// type for the trees + bushes"): `?matfoliage=classic` (headless: `MATFOLIAGE=classic`) leaves the
+// greenery its plain vertex colour, while every other surface keeps its pattern.
+export const MATFOLIAGE_CLASSIC = PROCMAT_CLASSIC
+  || (params ? params.get('matfoliage') === 'classic' : env.MATFOLIAGE === 'classic');
 
-export const MAT = { NONE: 0, BRICK: 1, CONCRETE: 2, PAVING: 3, LAWN: 4, ASHLAR: 5, STUCCO: 6, PANEL: 7, ROOF: 8, ASPHALT: 9, TILE: 10, SEAM: 11, SHINGLE: 12, CAST: 13 };
+// The flower beds' blooms, painted onto a plain mound rather than built as ~25 octahedra a bed
+// (Tyler, 2026-12-05: "a flower ubershader type and replace all these tri's with a simple mound and
+// shader"): `?matflower=classic` (headless: `MATFLOWER=classic`) keeps the geometry blooms.
+// `SHADER_FLOWERS` is what `flowerBedParts` (city/props.js) asks, and it needs WebGPU too: the
+// pattern is a node-material layer, so on the WebGL renderer — and in every headless tool, which
+// is why the probe's bed checks still see the octahedra — the beds are built the old way.
+export const MATFLOWER_CLASSIC = PROCMAT_CLASSIC
+  || (params ? params.get('matflower') === 'classic' : env.MATFLOWER === 'classic');
+export const SHADER_FLOWERS = GPU && !MATFLOWER_CLASSIC;
+
+export const MAT = { NONE: 0, BRICK: 1, CONCRETE: 2, PAVING: 3, LAWN: 4, ASHLAR: 5, STUCCO: 6, PANEL: 7, ROOF: 8, ASPHALT: 9, TILE: 10, SEAM: 11, SHINGLE: 12, CAST: 13, FOLIAGE: 14, FLOWER: 15 };
 // The pitched roofs' ids, TILE to SHINGLE: these are mapped onto the roof's own plane (below).
-// Ids added after them (CAST) are not roofs, so the range is closed at both ends.
+// Ids added after them (CAST, FOLIAGE, FLOWER) are not roofs, so the range is closed at both ends.
 const SLOPED = MAT.TILE;
 const SLOPED_LAST = MAT.SHINGLE;
 
@@ -84,7 +107,19 @@ const U = {
   asphalt3: uniform(new THREE.Vector4()),
   tile: uniform(new THREE.Vector4()),
   seam: uniform(new THREE.Vector4()),
+  leaf: uniform(new THREE.Vector4()),
+  leaf2: uniform(new THREE.Vector4()),
+  flower: uniform(new THREE.Vector4()),
+  flower2: uniform(new THREE.Vector4()),
 };
+// The bed palette, linear, for `flowers` to pick from per bloom, and its mean for the far fade.
+const BLOOMS = PALETTE.bloom.map((hex) => {
+  const c = new THREE.Color(hex);
+  return new THREE.Vector4(c.r, c.g, c.b, 1);
+});
+const bloomMean = uniform(new THREE.Vector3(
+  ...['x', 'y', 'z'].map((k) => BLOOMS.reduce((sum, c) => sum + c[k], 0) / BLOOMS.length),
+));
 function applyUniforms() {
   U.brick.value.set(PROC.brickH, PROC.brickL, PROC.mortar, PROC.mortarTone);
   U.brick2.value.set(PROC.brickJitter, PROC.accent, PROC.accentTone, 0);
@@ -106,6 +141,14 @@ function applyUniforms() {
   U.asphalt3.value.set(Math.max(1, PROC.patchCell), Math.max(0.05, PROC.shingleRow), Math.max(0.05, PROC.shingleTab), PROC.shingleJitter);
   U.tile.value.set(Math.max(0.05, PROC.tileRow), Math.max(0.05, PROC.tileW), PROC.tileShade, PROC.tileJitter);
   U.seam.value.set(Math.max(0.1, PROC.seamGap), PROC.seamLight, PROC.seamDark, 0);
+  U.leaf.value.set(Math.max(0.05, PROC.leafSize), PROC.leafDepth, PROC.leafLight, PROC.leafSpeck);
+  U.leaf2.value.set(PROC.leafUnder, 0, 0, 0);
+  // The share of a bed the blooms cover, for the far fade's average: a Boolean model of discs of
+  // radius `fill · size` (size uniform 0.75-1.15, so E[size²] = 0.88) at `cover` per cell.
+  const fill = Math.max(0.05, PROC.bloomFill);
+  const covered = 1 - Math.exp(-Math.min(1, Math.max(0, PROC.bloomCover)) * Math.PI * fill * fill * 0.88);
+  U.flower.value.set(Math.max(0.05, PROC.bloomCell), fill, PROC.bloomCover, PROC.bloomSkirt);
+  U.flower2.value.set(PROC.bloomShade, covered, 0, 0);
 }
 applyUniforms();
 
@@ -157,6 +200,21 @@ export function stampMat(geo, { top = MAT.NONE, side = MAT.NONE, scale = 1, x = 
   return geo;
 }
 
+/**
+ * Stamp the foliage on a crown, a fir tier or a bush: the same id on every face, since a round
+ * crown has no "top" the up-facing test could find. Stamps NONE under `?matfoliage=classic`, so
+ * the attribute layout — and the merge every planting site does — is the same either way.
+ */
+export function foliageMat(geo, x = 0, z = 0) {
+  const id = MATFOLIAGE_CLASSIC ? MAT.NONE : MAT.FOLIAGE;
+  return stampMat(geo, { top: id, side: id, x, z });
+}
+
+/** Stamp the blooms on a flower bed's mound, every face. Only built when `SHADER_FLOWERS`. */
+export function flowerMat(geo, x = 0, z = 0) {
+  return stampMat(geo, { top: MAT.FLOWER, side: MAT.FLOWER, x, z });
+}
+
 /** `mergeGeometries` wants every part to carry the same attributes: zeros on the rest. */
 export function fillMat(parts) {
   for (const p of parts) {
@@ -175,6 +233,25 @@ const h21 = (p) => {
   const q = fract(p.mul(vec2(123.34, 456.21))).toVar();
   q.addAssign(dot(q, q.add(45.32)));
   return fract(q.x.mul(q.y));
+};
+// The 3D pair, for the one pattern that cannot be projected: foliage sits on round crowns, where
+// any plane projection seams wherever the dominant axis changes. A Hoskins hash: fract-only, and
+// scaled down by 0.1 first so world coordinates stay small inside it.
+const h31 = (p) => {
+  const q = fract(p.mul(vec3(0.1031, 0.1030, 0.0973))).toVar();
+  q.addAssign(dot(q, q.yxz.add(33.33)));
+  return fract(q.x.add(q.y).mul(q.z));
+};
+const vnoise3 = (p) => {
+  const i = floor(p);
+  const f = fract(p);
+  const u = f.mul(f).mul(f.mul(-2).add(3));
+  const at = (x, y, z) => h31(i.add(vec3(x, y, z)));
+  return mix(
+    mix(mix(at(0, 0, 0), at(1, 0, 0), u.x), mix(at(0, 1, 0), at(1, 1, 0), u.x), u.y),
+    mix(mix(at(0, 0, 1), at(1, 0, 1), u.x), mix(at(0, 1, 1), at(1, 1, 1), u.x), u.y),
+    u.z,
+  );
 };
 const vnoise = (p) => {
   const i = floor(p);
@@ -518,6 +595,80 @@ function shingle(uv, aa, seed) {
   return tone.mul(float(1).sub(lines.add(lineAvg).mul(0.32)));
 }
 
+// Foliage: leaf clumps over a crown or a bush. Sampled in 3D off the surface's own position rather
+// than through a plane projection — a crown is a sphere, and the dominant-axis pick the walls use
+// would seam it in a cross wherever two axes tie. A clump noise lifts the domes and darkens the
+// crevices between them (what reads at play zoom: a clump at 0.55 is ~8px), a finer octave breaks
+// each clump into leaves once pinched in, and the underside darkens on the crown's own soft normal
+// so a tree reads as a mass with light on top rather than a lit ball. `px` is the pixel's world
+// size off `fwidth(P)`, not off the projected uv, whose jump at the same seam would fade a line in.
+function foliage(P, n, px, seed) {
+  const size = U.leaf.x;
+  const q = P.div(size).add(seed);
+  const c = vnoise3(q);
+  const dome = smoothstep(0.38, 0.62, c);
+  const clump = mix(float(1).sub(U.leaf.y), U.leaf.z.add(1), dome);
+  const clumpAvg = float(1).sub(U.leaf.y).add(U.leaf.z.add(1)).mul(0.5);
+  const clumps = mix(clumpAvg, clump, visible(size.mul(0.5), px));
+  const leaves = vnoise3(q.mul(2.9).add(5.3)).sub(0.5).mul(2).mul(U.leaf.w)
+    .mul(visible(size.mul(0.17), px)).add(1);
+  const under = mix(float(1).sub(U.leaf2.x), float(1), smoothstep(-0.7, 0.35, n.y));
+  return clumps.mul(leaves).mul(under);
+}
+
+// Flowers: blooms scattered over a bed's mound, each a disc in one of the bed palette's colours,
+// with the foliage pattern showing between them. Unlike every other pattern this returns a
+// *colour* (as a factor on the mound's green, which is what `baseAlbedo` is here), because the
+// whole payload of a bed is that it is many colours at once and no multiplier on green gets there.
+//
+// Scattered in the **plan**, on xz, rather than in 3D like the foliage. A 3D cell scatter only puts
+// a bloom where the surface happens to slice a feature point's sphere, which caps the cover at a
+// few percent for discs that stay inside their cell; on the plane a 3×3 neighbourhood lets a disc
+// reach a whole cell and overlap its neighbours, so the heads pile the way the octahedra did. The
+// mound is a 0.42 squash and seen from 33° up, so the stretch is confined to the last sliver of
+// rim, which the skirt keeps green anyway. And unseeded: the beds overlap one another, and one
+// pattern over the whole city is what lets two mounds meet without a seam.
+//
+// Overlaps are resolved to the bloom whose *own* radius the pixel is deepest inside, which draws
+// the line between two heads where a pair of round flowers pressed together would put it.
+function flowers(P, n, px) {
+  const cell = U.flower.x;
+  const fill = U.flower.y;
+  const q = P.xz.div(cell);
+  const i = floor(q);
+  const f = fract(q);
+  const best = float(9).toVar();
+  const pick = float(0).toVar();
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const o = vec2(dx, dy);
+      const id = i.add(o);
+      const at = o.add(vec2(h21(id.add(vec2(11.7, 3.1))), h21(id.add(vec2(5.3, 17.9))))).sub(f);
+      const size = mix(0.75, 1.15, h21(id.add(29.3)));
+      const d = at.length().div(fill.mul(size));
+      const live = step(h21(id.add(0.37)), U.flower.z);
+      const dd = mix(9, d, live);
+      pick.assign(mix(pick, h21(id.add(41.1)), step(dd, best)));
+      best.assign(min(best, dd));
+    }
+  }
+  const colour = uniformArray(BLOOMS).setName('procBloom')
+    .element(floor(pick.mul(BLOOMS.length)).min(BLOOMS.length - 1).toInt()).xyz;
+  // A disc's edge anti-aliased over one pixel, in units of its own radius.
+  const aa = px.div(cell.mul(fill));
+  const inside = float(1).sub(smoothstep(float(1).sub(aa), float(1).add(aa), best));
+  // Lighter at the heart than at the edge, so two heads of one colour touching still read as two.
+  const tone = mix(U.flower2.x.mul(0.5).add(1), float(1).sub(U.flower2.x), best.min(1).mul(best.min(1)));
+  // The lower rim stays leaves: blooms grow on top of a bed, and the steep sliver at its edge is
+  // where the plan scatter would stretch them.
+  const skirt = smoothstep(U.flower.w, U.flower.w.add(0.25), n.y);
+  const base = baseAlbedo.max(vec3(1e-3));
+  const green = vec3(foliage(P, n, px, float(0)));
+  const crisp = mix(green, colour.mul(tone).div(base), inside.mul(skirt));
+  const avg = mix(green, bloomMean.div(base), U.flower2.y.mul(skirt));
+  return mix(avg, crisp, visible(cell.mul(fill).mul(1.5), px));
+}
+
 // The detail layers, over whatever the pattern was.
 function detail(uv, aa, seed) {
   const s = uv.mul(U.detail.y).add(seed.add(31));
@@ -555,7 +706,11 @@ const pattern = Fn(([id, uv, aa, seed]) => {
  * that moves would want its object-space position here instead, which is what `positionGeometry`
  * already is for a mesh with a transform of its own.
  */
-export function procNodes() {
+export function procNodes(builder) {
+  // A mesh with no `aMat` has nothing to say: draw its colour untouched and compile no pattern at
+  // all. three builds a material per geometry layout, so this decides per mesh, and it keeps
+  // `attribute()` from warning about the missing attribute on every prop that shares the material.
+  if (builder?.geometry && !builder.geometry.hasAttribute('aMat')) return vec3(1);
   const mat = varying(attribute('aMat', 'vec4'));
   const p = varying(positionGeometry);
   const n = varying(normalGeometry);
@@ -567,6 +722,10 @@ export function procNodes() {
   const ax = abs(n);
 
   // Derivatives first and outside every branch: WGSL wants `fwidth` in uniform control flow.
+  const dP = fwidth(P);
+  const pxP = max(dP.x, max(dP.y, dP.z)).toVar();
+  const leafy = id.equal(MAT.FOLIAGE);
+  const flowery = id.equal(MAT.FLOWER);
   const pick = () => {
     const isX = step(max(ax.y, ax.z), ax.x);
     const isY = float(1).sub(isX).mul(step(ax.z, ax.y));
@@ -585,7 +744,12 @@ export function procNodes() {
   if (!TRI_BLEND) {
     const uv = mix(pick(), onPlane(), step(SLOPED - 0.5, id).mul(step(id, SLOPED_LAST + 0.5))).toVar();
     const aa = fwidth(uv).toVar();
-    factor = pattern(id, uv, aa, seed).mul(detail(uv, aa, seed));
+    // Behind the id, so a part on "None" — most of a prop mesh — skips the detail noise as well as
+    // the pattern. The derivatives stay outside: WGSL wants them in uniform control flow.
+    factor = vec3(1).toVar();
+    If(leafy, () => { factor.assign(vec3(foliage(P, n, pxP, seed))); })
+      .ElseIf(flowery, () => { factor.assign(flowers(P, n, pxP)); })
+      .ElseIf(id.greaterThan(0.5), () => { factor.assign(vec3(pattern(id, uv, aa, seed).mul(detail(uv, aa, seed)))); });
   } else {
     const w = pow(ax, vec3(U.mapping.x)).toVar();
     w.divAssign(w.x.add(w.y).add(w.z));
@@ -596,7 +760,12 @@ export function procNodes() {
     const aaY = fwidth(uvY).toVar();
     const aaZ = fwidth(uvZ).toVar();
     const one = (uv, aa) => pattern(id, uv, aa, seed).mul(detail(uv, aa, seed));
-    factor = one(uvX, aaX).mul(w.x).add(one(uvY, aaY).mul(w.y)).add(one(uvZ, aaZ).mul(w.z));
+    factor = vec3(1).toVar();
+    If(leafy, () => { factor.assign(vec3(foliage(P, n, pxP, seed))); })
+      .ElseIf(flowery, () => { factor.assign(flowers(P, n, pxP)); })
+      .ElseIf(id.greaterThan(0.5), () => {
+        factor.assign(vec3(one(uvX, aaX).mul(w.x).add(one(uvY, aaY).mul(w.y)).add(one(uvZ, aaZ).mul(w.z))));
+      });
   }
   // The material's own colour, as a factor on the baked one (`surfaces` multiply). Named and made
   // per build, as the paint's finish tables are (util/gpupaint.js), so two builds compile the same
@@ -616,9 +785,12 @@ export function groundMat(geo, id) {
 /** Put the procedural layer on a `propMaterial()` (node materials only; a no-op on WebGL). */
 export function patchProc(material) {
   if (PROCMAT_CLASSIC || !material.isNodeMaterial) return material;
+  // Once: `propMaterial()` has usually put it on already, and a builder that patches its own
+  // material as well would otherwise multiply the pattern in twice.
+  if (material.surfaces?.some((s) => String(s.key).startsWith('procmat'))) return material;
   material.surfaces = [...(material.surfaces ?? []), {
     key: `procmat${TRI_BLEND ? ':blend' : ''}`,
-    paint: () => procNodes(),
+    paint: (builder) => procNodes(builder),
   }];
   return material;
 }

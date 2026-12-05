@@ -46,6 +46,7 @@ import { createParcel } from '../geometry/parcel.js';
 import { createFoodOrder } from '../geometry/food.js';
 import { createDonutOrder } from '../geometry/donutorder.js';
 import { buildBank, bankDomeMesh } from '../city/bank.js';
+import { fillMat } from '../city/procmat.js';
 import { INSET, buildLotTower, glassMeshes } from '../city/buildings.js';
 import { chooseVetSite, createVetClinic } from '../city/vetclinic.js';
 import { donutSignGeometry } from '../city/donutshop.js';
@@ -324,7 +325,8 @@ export const CATALOG = [
       const built = buildBank(b, lot, block.bounds, parts);
       // The panes go on the city's glass mesh, as in `createBuildings`, so they carry its reflection.
       const { solid, glass } = glassMeshes(parts, 'bank');
-      const mesh = plain(mergeGeometries(solid, false), { smooth: true });
+      // `fillMat`: the stone body is stamped sandstone (city/procmat.js) and the rest is not.
+      const mesh = plain(mergeGeometries(fillMat(solid), false), { smooth: true });
       solid.forEach((p) => p.dispose());
       // The dome is its own glossy mesh in the city too, so the bench draws it the same way.
       const group = new THREE.Group();

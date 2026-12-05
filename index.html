@@ -116,8 +116,8 @@
       /* The clean view (game/cleanview.js): Road only and the inspect freeze take every overlay off
          but the canvas and the ⚙️ panel. `visibility`, so nothing re-lays itself out; `!important`
          and on every descendant, because the boost flame animates its own visibility back on. */
-      body.clean-view > :not(.city-canvas):not(#dbg-toggle):not(#dbg-panel):not(#phone-frame):not(.dbg-editbar):not(.dbg-matcard),
-      body.clean-view > :not(.city-canvas):not(#dbg-toggle):not(#dbg-panel):not(#phone-frame):not(.dbg-editbar):not(.dbg-matcard) * { visibility: hidden !important; }
+      body.clean-view > :not(.city-canvas):not(#dbg-toggle):not(#dbg-panel):not(#phone-frame):not(.dbg-editbar):not(.dbg-matcard):not(.dbg-save),
+      body.clean-view > :not(.city-canvas):not(#dbg-toggle):not(#dbg-panel):not(#phone-frame):not(.dbg-editbar):not(.dbg-matcard):not(.dbg-save) * { visibility: hidden !important; }
       /* The startup screen (game/splash.js): over everything, the menu included, until it fades. */
       #splash {
         position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 100;
@@ -3090,6 +3090,16 @@
         position: fixed; z-index: 100000; pointer-events: none; max-width: 230px; padding: 5px 8px; border-radius: 6px;
         background: rgba(20, 22, 28, 0.88); color: #fff; font: 10.5px/1.4 ui-monospace, Menlo, monospace; white-space: pre-line;
       }
+      /* The overdraw view's legend (game/overdraw.js): on the page, so ?overdraw alone explains itself. */
+      .overdraw-legend {
+        position: fixed; left: 8px; bottom: calc(8px + var(--safe-bottom, 0px)); z-index: 99999; pointer-events: none;
+        max-width: min(460px, calc(100vw - 16px)); padding: 7px 9px; border-radius: 8px;
+        background: rgba(12, 12, 16, 0.86); color: #fff; font: 10.5px/1.45 ui-monospace, Menlo, monospace;
+      }
+      .overdraw-legend b { display: block; font-weight: 600; margin-bottom: 5px; }
+      .overdraw-swatches { display: flex; gap: 2px; margin-bottom: 5px; }
+      .overdraw-swatches span { flex: 1; min-width: 22px; text-align: center; padding: 2px 0; border-radius: 3px; }
+      .overdraw-stats { opacity: 0.85; }
       .dbg-calls-row em { flex: none; font-style: normal; opacity: 0.6; font-variant-numeric: tabular-nums; }
       /* The primary action of a pair (Restart with these) is the one solid button in the panel. */
       .dbg-actions button { flex: 1; }

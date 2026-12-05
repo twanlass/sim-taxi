@@ -356,6 +356,11 @@ export const FREE_TUNING = Object.freeze({
   laneRate: 3.5,
 });
 
+// The pad's steering where it differs from the thumb's: the Drive panel keeps one steering profile
+// per stick (game/drivetune.js, `PER_INPUT`), and `FREE_TUNING` above is the touch one. Empty is a
+// pad that steers exactly like the thumb. The Save button (game/tunesave.js) writes here.
+export const PAD_STEER = Object.freeze({});
+
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
@@ -632,6 +637,21 @@ function stickBasis(toScreen, correct = 1) {
     b.y *= scale;
   }
   return { a, b };
+}
+
+/**
+ * The inverse of `screenToGround`: the screen direction (unit, y down) that reads back as the
+ * heading `yaw` under `correct`. For a control that knows the heading it wants rather than where a
+ * thumb is (the keyboard, game/keysteer.js) — `toScreen` alone is off by the tilt correction.
+ */
+export function headingToStick(yaw, toScreen, correct = 1) {
+  const { a, b } = stickBasis(toScreen, correct);
+  const wx = Math.cos(yaw);
+  const wz = -Math.sin(yaw);
+  const sx = wx * a.x + wz * b.x;
+  const sy = wx * a.y + wz * b.y;
+  const l = Math.hypot(sx, sy) || 1;
+  return { x: sx / l, y: sy / l };
 }
 
 /**

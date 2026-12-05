@@ -4,6 +4,7 @@ import {
 } from '../city/procmat.js';
 import { MAT_VARIANTS, PROC_GROUPS } from '../city/proclevers.js';
 import { unlitMaterial } from '../util/geo.js';
+import { PALETTE } from '../palette.js';
 
 // The dev Play / Edit switch and the in-world material editor (Tyler, 2026-12-04: "command-click on
 // a mesh or a surface and change which Uber shader variant it's using, and also have a little panel
@@ -205,6 +206,11 @@ export function createMatEdit({ inspect, canvas, camera, scene }) {
       let hit = false;
       if (Math.round(attr.getX(i)) === from) { attr.setX(i, to); hit = true; }
       if (Math.round(attr.getY(i)) === from) { attr.setY(i, to); hit = true; }
+      // A part that was never stamped — zero-filled by `fillMat` for a merge, or by "Add uber
+      // shader" — has scale 0 as well as id 0, and the shader divides position by max(scale, 1e-3):
+      // the pattern came out 1000x too fine, faded to its own average and drew as nothing changed
+      // (Tyler, 2026-12-05: metal cladding on the burger joint's awning). Give it the stamp default.
+      if (hit && attr.getW(i) < 1e-3) attr.setW(i, 1);
       if (hit) n++;
     }
     attr.needsUpdate = true;
@@ -225,30 +231,29 @@ export function createMatEdit({ inspect, canvas, camera, scene }) {
   // --- The highlight -------------------------------------------------------------------------------
   // A see-through copy of the triangles in scope, pulled toward the camera so it wins the depth test
   // against the surface it copies. Not a raycast target, and see-through so the AO prepass skips it.
+  //
+  // **A new mesh for every highlight, never a new geometry on the old one.** WebGPURenderer caches
+  // a render object per mesh and does not notice `mesh.geometry` being replaced: the glow went on
+  // drawing the empty geometry it was first seen with, so it was built, `visible` and never drawn
+  // (Tyler, 2026-12-05: "not seeing anything"). WebGL rebinds per draw and hid it.
   function makeGlow(color, opacity) {
     const material = unlitMaterial({
       color, transparent: true, opacity, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     });
-    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
-    mesh.userData.matEditGlow = true;
-    mesh.userData.zfight = false; // a deliberate overlay, offset in depth
-    mesh.raycast = () => {};
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 10;
-    mesh.visible = false;
-    scene.add(mesh);
-    return { mesh, key: '' };
+    return { material, mesh: null, key: '' };
   }
-  const hoverGlow = makeGlow(0xffffff, 0.28);
-  const pickGlow = makeGlow(0xffd23f, 0.32);
+  const hoverGlow = makeGlow(PALETTE.matEditHover, 0.3);
+  const pickGlow = makeGlow(PALETTE.matEditPick, 0.32);
   function showGlow(glow, sel) {
     const key = sel && sel.part >= 0 ? `${sel.mesh.uuid}|${scopeOf(sel)}|${scopeOf(sel) === 'part' ? sel.part : sel.seed}` : '';
     if (key === glow.key) return;
     glow.key = key;
-    glow.mesh.geometry.dispose();
-    glow.mesh.geometry = new THREE.BufferGeometry();
-    glow.mesh.visible = false;
+    if (glow.mesh) {
+      scene.remove(glow.mesh);
+      glow.mesh.geometry.dispose();
+      glow.mesh = null;
+    }
     if (!key) return;
     const geo = sel.mesh.geometry;
     const pos = geo.attributes.position;
@@ -263,8 +268,16 @@ export function createMatEdit({ inspect, canvas, camera, scene }) {
         out[o++] = p.x; out[o++] = p.y; out[o++] = p.z;
       }
     }
-    glow.mesh.geometry.setAttribute('position', new THREE.BufferAttribute(out, 3));
-    glow.mesh.visible = true;
+    const shape = new THREE.BufferGeometry();
+    shape.setAttribute('position', new THREE.BufferAttribute(out, 3));
+    const mesh = new THREE.Mesh(shape, glow.material);
+    mesh.userData.matEditGlow = true;
+    mesh.userData.zfight = false; // a deliberate overlay, offset in depth
+    mesh.raycast = () => {};
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 10;
+    scene.add(mesh);
+    glow.mesh = mesh;
   }
 
   // Hover, while editing and no button is down: one pick per frame at most.
@@ -357,6 +370,23 @@ export function createMatEdit({ inspect, canvas, camera, scene }) {
     head.append(title, close);
     card.append(head);
 
+    // Most props wear the layer already (`propMaterial()`, util/geo.js) and only lack the
+    // attribute: zero-fill it and go straight to the picker. Adding it changes the geometry's
+    // layout, so that mesh builds its material again (a beat on the first click).
+    const wearing = (Array.isArray(sel.mesh.material) ? sel.mesh.material : [sel.mesh.material])
+      .every((m) => m?.surfaces?.some((x) => String(x.key).startsWith('procmat')));
+    if (!sel.attr && wearing && !PROCMAT_CLASSIC) {
+      fillMat([sel.mesh.geometry]);
+      // The geometry's new layout is in the render object's cache key, but WebGPURenderer only
+      // re-reads that key when the material's version moves — a new attribute alone is not seen,
+      // so the mesh kept the pipeline it compiled without `aMat` (the layer as a constant 1) and
+      // every pick drew nothing (Tyler, 2026-12-05: Flat roof on the garage). Bump it: meshes
+      // sharing the material re-check their key, find it unchanged and keep their pipeline.
+      for (const m of Array.isArray(sel.mesh.material) ? sel.mesh.material : [sel.mesh.material]) m.needsUpdate = true;
+      added.add(sel.mesh.name || '(unnamed)');
+      openCard(event, selectionFrom(sel.hit));
+      return;
+    }
     if (!sel.attr) {
       const p = document.createElement('div');
       p.textContent = 'No uber shader on this mesh.';
@@ -584,7 +614,9 @@ export function createMatEdit({ inspect, canvas, camera, scene }) {
   };
 
   syncBar();
-  const api = { edits, summary, glows: { hover: hoverGlow, pick: pickGlow } };
+  // `edits` and `added` are what the Save button (game/tunesave.js) hands off as pending variants,
+  // and empties once they are written.
+  const api = { edits, added, summary, glows: { hover: hoverGlow, pick: pickGlow } };
   window.__matEdit = api; // for headless checks of the editor
   return api;
 }

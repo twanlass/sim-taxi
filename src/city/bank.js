@@ -4,6 +4,7 @@ import { color } from '../palette.js';
 import { KERB_H } from './ground.js';
 import { SIDEWALK_EXTRA } from './grid.js';
 import { lippedCap, glaze } from './buildings.js';
+import { MAT, stampMat } from './procmat.js';
 
 // The city's one bank: a low, wide stone building with a colonnade under a pediment and a
 // patinated dome behind it. It is the third building the tower generator does not draw, and the
@@ -309,6 +310,8 @@ export function buildBank(b, lot, bounds, parts) {
   };
 
   const stone = color('bankStone');
+  // One seed for the whole stone body, hashed off the footprint's middle.
+  const bankAt = at(0, depth / 2);
   const columnStone = color('bankColumn');
   const stepStone = color('bankStep');
 
@@ -323,7 +326,10 @@ export function buildBank(b, lot, bounds, parts) {
   // coplanar rule explicitly does not cover — the two surfaces share a line and cover none of the
   // same ground.
   const plinthDepth = depth - STEP_RUN;
-  slab(width, PLINTH_H, plinthDepth, 0, KERB_H, STEP_RUN + plinthDepth / 2, stepStone);
+  // Sandstone, like the walls above (Tyler, 2026-12-05, from Edit mode: one pick took the plinth,
+  // the steps and the mass together, being one connected piece).
+  const sandstone = (geo) => stampMat(geo, { side: MAT.ASHLAR, x: bankAt.x, z: bankAt.z });
+  sandstone(slab(width, PLINTH_H, plinthDepth, 0, KERB_H, STEP_RUN + plinthDepth / 2, stepStone));
 
   // Wider than the colonnade by about a column either side, so the building is approached rather
   // than climbed, and never wider than the plinth it climbs to.
@@ -339,12 +345,14 @@ export function buildBank(b, lot, bounds, parts) {
     // tallest at the kerb: a flight that descended toward the building, seen from the other side
     // as steps that were backwards.
     const h = (PLINTH_H / STEP_COURSES) * (k + 1);
-    slab(stepWidth, h, tread, 0, KERB_H, tread * (k + 0.5), stepStone);
+    sandstone(slab(stepWidth, h, tread, 0, KERB_H, tread * (k + 0.5), stepStone));
   }
 
   // --- The mass behind the portico -------------------------------------------
   const massDepth = depth - PORTICO_DEPTH;
-  slab(width, MASS_H, massDepth, 0, PLINTH_TOP, PORTICO_DEPTH + massDepth / 2, stone);
+  // The walls too. The buildings mesh the bank is merged into zero-fills `aMat` on the rest of it
+  // (`fillWalls`).
+  sandstone(slab(width, MASS_H, massDepth, 0, PLINTH_TOP, PORTICO_DEPTH + massDepth / 2, stone));
   // A cornice, which is the cheapest thing on any building here and does the most work — see
   // `roofKit` in city/buildings.js, where the same 0.18 of ledge is what turns the top of a box
   // into the top of a building.

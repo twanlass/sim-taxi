@@ -130,6 +130,8 @@ const TUNING = {
 // The shipped tuning, kept so a mode can be laid over it rather than over whatever the last mode
 // or the ⚙️ panel left behind.
 const BASE = Object.freeze({ ...TUNING });
+/** The shipped tuning before any mode, for the Save button (game/tunesave.js). */
+export const baseTuning = () => ({ ...BASE });
 
 /**
  * The Difficulty row in Settings (Tyler, 2026-10-14): three patches over `TUNING`, each naming only

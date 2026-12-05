@@ -140,6 +140,10 @@ export function createDebugPanel({
   phoneFrame = null,
   // The draw-call census (game/drawcalls.js), or null in the boot pass, which has no renderer.
   drawCalls = null,
+  // The overdraw view (game/overdraw.js), null under `?renderer=classic`; and the city camera, for
+  // its breakdown.
+  overdraw = null,
+  camera = null,
 }) {
   const toggle = document.createElement('button');
   toggle.id = 'dbg-toggle';
@@ -1036,6 +1040,7 @@ export function createDebugPanel({
   };
   showHaze();
   haze.addEventListener('input', () => {
+    hazeTuning.top = Number(haze.value);
     if (fog) setHazeTop(fog, Number(haze.value));
     showHaze();
   });
@@ -1880,6 +1885,49 @@ export function createDebugPanel({
   // under the pointer, and Measure cost for the red-to-green heatmap of what each group costs the
   // GPU — measured by dropping it from a held frame, so it takes a while and freezes the game.
   heading('Draw calls');
+  // The overdraw view (game/overdraw.js): fragments shaded per pixel instead of the frame. Its
+  // legend and live numbers are on the page; the breakdown says which cut or blended surfaces the
+  // extra fragments belong to, one half-size render each.
+  if (!overdraw) {
+    row(panel, 'Overdraw view', document.createTextNode('')).textContent = 'WebGPU only';
+  } else {
+    const modePick = dropdown(['off', 'tiled', 'order', 'all'], overdraw.mode());
+    modePick.title = 'tiled: an iPhone or Mac GPU (opaque sorted for free, cut and blended layers each shade)\n'
+      + 'order: an immediate-mode GPU, in the order three draws\nall: every fragment, no depth test';
+    row(panel, 'Overdraw view', modePick);
+    const showPick = dropdown(['total', 'layers'], overdraw.show());
+    showPick.title = 'total: every fragment · layers: only the cut and blended ones';
+    row(panel, 'Overdraw shows', showPick);
+    modePick.addEventListener('change', () => overdraw.setMode(modePick.value));
+    showPick.addEventListener('change', () => overdraw.setShow(showPick.value));
+    const out = document.createElement('div');
+    out.className = 'dbg-wide dbg-calls';
+    out.dataset.search = 'overdraw fill fragments';
+    const breakBtn = document.createElement('button');
+    breakBtn.type = 'button';
+    breakBtn.className = 'dbg-wide';
+    breakBtn.textContent = 'Overdraw breakdown';
+    breakBtn.title = 'Fragments per screen pixel from each cut or blended surface, as a tiled GPU shades them. Also logged as [overdraw].';
+    breakBtn.addEventListener('click', async () => {
+      if (!camera) return;
+      breakBtn.disabled = true;
+      out.textContent = 'measuring…';
+      try {
+        const s = await overdraw.stats(camera);
+        const rows = await overdraw.breakdown(camera);
+        const text = `${s.perPixel.toFixed(2)} fragments / screen pixel (tiled): ${s.opaque.toFixed(2)} opaque + ${s.layers.toFixed(2)} cut/blended`
+          + `\n${rows.length} surfaces, dearest first (fragments / screen pixel)\n`
+          + rows.slice(0, 25).map((r) => `${r.fragments.toFixed(3)}  ${r.kind}  ${r.label}${r.objects > 1 ? ` ×${r.objects}` : ''}`).join('\n');
+        out.textContent = text;
+        console.log(`[overdraw]\n${text}`);
+      } catch (err) {
+        out.textContent = `failed: ${err.message}`;
+      } finally {
+        breakBtn.disabled = false;
+      }
+    });
+    panel.append(breakBtn, out);
+  }
   if (!drawCalls) {
     row(panel, 'Census', document.createTextNode('')).textContent = 'unavailable';
   } else {

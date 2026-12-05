@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, hash01, jitterVertices, propMaterial, stampEntry } from '../util/geo.js';
+import { SHADER_FLOWERS, fillMat, flowerMat, foliageMat, patchProc } from './procmat.js';
 import { PALETTE, jitterColor } from '../palette.js';
 import { makeRng } from '../util/rng.js';
 import { KERB_H, MEDIAN_EDGE, PARK_EDGE, roundedRectShape } from './ground.js';
@@ -115,7 +116,9 @@ export function treeParts(x, z, rng, {
     geo.scale(1.05, 0.9, 1.05);
     geo.translate(x + ox, base + oy, z + oz);
     const tint = jitterColor(canopy, rng, { h: 0.02, l: 0.07 });
-    parts.push(softCrown(bakeColor(geo, tint), x + ox, base + oy, z + oz));
+    // Seeded off the trunk, not the lobe: the lobes of one crown share one clump field and so
+    // run into each other without a join where they intersect.
+    parts.push(foliageMat(softCrown(bakeColor(geo, tint), x + ox, base + oy, z + oz), x, z));
     const lobe = { x: x + ox, y: base + oy, z: z + oz, r: radius, color: tint, tx: x, tz: z };
     crowns?.push(lobe);
     planted.push(lobe);
@@ -168,7 +171,7 @@ function firParts(x, z, rng, { height, crowns, canopy }) {
     const tint = jitterColor(base, rng, { h: 0.01, l: 0.04 });
     // Soft about a point low in the tier, so the normals lean out more than up and the cone lights
     // as a skirt of branches rather than as a smooth dome.
-    parts.push(softCrown(bakeColor(geo, tint), x, tier.y0 + tier.h * 0.2, z));
+    parts.push(foliageMat(softCrown(bakeColor(geo, tint), x, tier.y0 + tier.h * 0.2, z), x, z));
     // The leaf cards dress a sphere: a small one in the fat lower half of each tier.
     const lobe = { x, y: tier.y0 + tier.h * 0.32, z, r: tier.r * 0.62, color: tint, tx: x, tz: z };
     crowns?.push(lobe);
@@ -269,23 +272,15 @@ const BLOOM_R_MAX = 1.2;
  * on a mound wide enough to see and dots the blooms over it, rather than on stems nobody resolves.
  */
 export function flowerBedParts(x, z, rng, { radius }) {
-  const parts = [];
+  // Every draw first, in the order the geometry beds always took them, whichever bed gets built.
+  // The median trees are drawn from the same stream straight after their bed, so a shader bed that
+  // skipped the bloom draws would hand every tree downstream a different crown on WebGPU than on
+  // WebGL — and the city a seed builds is meant to be one city.
+  const facets = new THREE.IcosahedronGeometry(radius, 0);
+  jitterVertices(facets, rng, radius * BED_SPREAD);
+  const moundTint = jitterColor(PALETTE.foliage, rng, { l: 0.05 });
 
-  // The foliage under the flowers, in the same green the trees wear rather than the grass's own —
-  // a mound in `park` would be a bump in the lawn instead of something planted in it.
-  //
-  // Centred **on** the island's surface rather than above it, so the bottom half is buried and what
-  // shows is a dome of height `radius · BED_SQUASH`. Half a sphere of geometry goes to waste and
-  // that is the cheaper mistake: a squashed ball resting on the grass has a visible underside seam
-  // at this camera angle, and nudging it down by hand is one more number to keep in step with the
-  // bloom heights below.
-  const mound = new THREE.IcosahedronGeometry(radius, 0);
-  jitterVertices(mound, rng, radius * BED_SPREAD);
-  mound.scale(1, BED_SQUASH, 1);
-  mound.translate(x, KERB_H, z);
-  parts.push(bakeColor(mound, jitterColor(PALETTE.foliage, rng, { l: 0.05 })));
-
-  // Blooms sitting *on* that dome. Its surface height falls off as `sqrt(1 - (d/r)²)`, and getting
+  // Blooms sitting *on* the dome. Its surface height falls off as `sqrt(1 - (d/r)²)`, and getting
   // this wrong is invisible in the code and total on screen: the first version placed them at the
   // dome's *centre* height, which is below its own surface everywhere, so every bloom in the city
   // was inside the mound and the beds rendered as plain green lumps.
@@ -296,11 +291,40 @@ export function flowerBedParts(x, z, rng, { radius }) {
   // 0.16 over a disc of ~0.55 come to twice the disc's own area, so they pile over each other and
   // the green survives only where the mound shows past them. Sparser reads as a shrub with dots
   // on it, which is what the first pass at half this size and count looked like at play zoom.
+  //
+  // Drawn per bloom rather than per bed. A bed used to be one species, which is the tidier
+  // thing for a city to plant and the duller thing to look at — at this size the whole payload
+  // of a flower bed is that it is *many colours at once*, and a monochrome one is a coloured
+  // lump. Seven to draw from and twenty draws puts four or five in every bed.
+  const blooms = [];
   const count = rng.int(20, 30);
   for (let n = 0; n < count; n++) {
     const angle = rng.range(0, Math.PI * 2);
     const reach = radius * Math.sqrt(rng.next()) * BLOOM_REACH;
     const r = BLOOM_R * rng.range(0.85, BLOOM_R_MAX);
+    const tint = jitterColor(rng.pick(PALETTE.bloom), rng, { h: 0.015, l: 0.06 });
+    blooms.push({ angle, reach, r, tint });
+  }
+
+  if (SHADER_FLOWERS) {
+    facets.dispose();
+    return [flowerMat(bedMound(x, z, radius, moundTint), x, z)];
+  }
+
+  // The foliage under the flowers, in the same green the trees wear rather than the grass's own —
+  // a mound in `park` would be a bump in the lawn instead of something planted in it.
+  //
+  // Centred **on** the island's surface rather than above it, so the bottom half is buried and what
+  // shows is a dome of height `radius · BED_SQUASH`. Half a sphere of geometry goes to waste and
+  // that is the cheaper mistake: a squashed ball resting on the grass has a visible underside seam
+  // at this camera angle, and nudging it down by hand is one more number to keep in step with the
+  // bloom heights below.
+  const parts = [];
+  facets.scale(1, BED_SQUASH, 1);
+  facets.translate(x, KERB_H, z);
+  parts.push(foliageMat(bakeColor(facets, moundTint), x, z));
+
+  for (const { angle, reach, r, tint } of blooms) {
     const dome = radius * BED_SQUASH * Math.sqrt(1 - (reach / radius) ** 2);
 
     // An octahedron, not the icosahedron the mound uses: 8 triangles against 20, and at the three
@@ -320,15 +344,37 @@ export function flowerBedParts(x, z, rng, { radius }) {
       KERB_H + dome + r * 0.45,
       z + Math.sin(angle) * reach,
     );
-    // Drawn per bloom rather than per bed. A bed used to be one species, which is the tidier
-    // thing for a city to plant and the duller thing to look at — at this size the whole payload
-    // of a flower bed is that it is *many colours at once*, and a monochrome one is a coloured
-    // lump. Seven to draw from and twenty draws puts four or five in every bed.
-    const bloom = rng.pick(PALETTE.bloom);
-    parts.push(bakeColor(head, jitterColor(bloom, rng, { h: 0.015, l: 0.06 })));
+    parts.push(bakeColor(head, tint));
   }
 
   return parts;
+}
+
+/**
+ * A shader bed's mound: one smooth dome, the blooms painted on by `MAT.FLOWER` (city/procmat.js).
+ *
+ * Subdivided once (80 triangles, against the geometry bed's 20-face mound plus ~25 octahedra, ~220
+ * all told) and lit off an ellipsoid's normals rather than its faces, because the pattern is drawn
+ * *across* the surface now and a facet edge running through a field of blooms reads as a crease
+ * in the paint. Its outline is still wobbled, off a stream of its own keyed to the bed's position
+ * (the props stream's draws went to the facets above, for the reason given there), and by less
+ * than `BED_SPREAD`, so the footprint `planMedianBeds` budgets for still bounds it.
+ */
+function bedMound(x, z, radius, tint) {
+  const geo = new THREE.IcosahedronGeometry(radius, 1);
+  jitterVertices(geo, makeRng(Math.floor(hash01(x, z) * 2 ** 31)), radius * BED_SPREAD * 0.7);
+  geo.scale(1, BED_SQUASH, 1);
+  // The squashed sphere's own normal, ∇(x²/r² + y²/(sr)² + z²/r²), so the dome lights round.
+  const pos = geo.attributes.position;
+  const nrm = geo.attributes.normal;
+  const n = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    n.set(pos.getX(i), pos.getY(i) / BED_SQUASH ** 2, pos.getZ(i)).normalize();
+    nrm.setXYZ(i, n.x, n.y, n.z);
+  }
+  nrm.needsUpdate = true;
+  geo.translate(x, KERB_H, z);
+  return bakeColor(geo, tint);
 }
 
 // Where the grass on an island stops. Derived off the ground mesh's own inset, not copied.
@@ -918,11 +964,13 @@ export function createProps(rng, blocks) {
     parts.push(...tree);
   }
 
-  const merged = mergeGeometries(parts, false);
+  // The crowns and the bed mounds carry `aMat` (the foliage); everything else gets a zeroed one.
+  const merged = mergeGeometries(fillMat(parts), false);
   parts.forEach((p) => p.dispose());
 
   // Smooth for the crowns' sake; everything else here still lights flat off its own face normals.
-  const mesh = new THREE.Mesh(merged, propMaterial({ smooth: true }));
+  // Patched for the foliage even under `?matprops=classic`, which drops the layer from plain props.
+  const mesh = new THREE.Mesh(merged, patchProc(propMaterial({ smooth: true })));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.name = 'props';
