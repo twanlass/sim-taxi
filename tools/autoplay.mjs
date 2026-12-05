@@ -92,10 +92,12 @@ let acceptedSeed = null;
 export function play(runSeed, citySeed,
   {
     fares: FARES = 40, reaction: REACTION = 1.5, robbery: ROBBERY = true, loco: LOCO = false,
+    // Extra options for createFareSystem — `tools/waves.mjs` plays Arcade survival through it.
+    fareOptions = {},
   } = {}) {
   cityFor(citySeed);
   const traffic = createTraffic(makeRng(runSeed + 44), new THREE.Scene(), CARS);
-  const fares = createFareSystem(makeRng(runSeed + 55), new THREE.Scene());
+  const fares = createFareSystem(makeRng(runSeed + 55), new THREE.Scene(), fareOptions);
   const police = createPolice(new THREE.Scene());
   const taxi = traffic.taxi;
   // The patrol, which this player never boosts in front of — so it is only ever traffic to it, and
@@ -223,7 +225,7 @@ export function play(runSeed, citySeed,
 
     for (const { type, fare } of events) {
       if (type === 'pickup' || type === 'delivered') margins.push(fare.timeLeft);
-      if (type === 'missed' || type === 'vip-missed') {
+      if (type === 'missed' || type === 'vip-missed' || type === 'walked') {
         if (type === 'missed') strikes += 1;
         if (fare.directed || fare.stage === 'riding') taxi.route = [];
         if (pending === fare) pending = null;
