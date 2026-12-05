@@ -21,6 +21,13 @@ right edge of the frame. Once it is fully gone, flame and all (`exitTime`), the 
 second (`HOLD`) and then fades to the title screen. About 5.4 s on a phone; a tap anywhere skips to
 a quick fade, and a player with reduced motion gets the fade alone.
 
+**The patch is the city's own asphalt.** Aggregate, repair patches and the crack network, as the
+roads draw them, but ported to GLSL in `game/splash.js` and fed the same `PROC_DEFAULTS`
+(`city/procdefaults.js`), because the splash runs on its own small WebGL renderer before the game
+is imported and pulling TSL into the boot chunk would cost the black screen it exists to cover.
+The port has to follow `asphalt()` in `city/procmat.js` by hand (`?splashroad=classic` is the old
+grain).
+
 **The letters are the font's own outlines, cut into the pieces they break into.**
 `tools/logo-glyphs.py` bakes the shipped woff2 at weight 700 into `game/logoglyphs.js` (data, not a
 font loader, with each curve flattened to three facets). The facets are in the silhouette only: the
