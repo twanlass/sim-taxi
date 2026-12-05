@@ -11,6 +11,13 @@
  * run ends — the frame the page hitches on anyway. It sits at z-index 29, over every HUD piece and
  * under `#run-end` (30), so the card's own fade lands on top of it.
  *
+ * **In step with the crash's slow motion.** A wreck's iris closes across the replay's last cut,
+ * driven by that cut's playhead in sim time (`track`, from main.js), so it shrinks exactly as slowly
+ * as the blast plays at a quarter speed — about 3.4s of wall clock — and reaches the hold as the cut
+ * stops. The replay then holds its last frame for the iris's hold and pinch (`lastHold` in
+ * game/replay.js) and ends on black. Everything else (a bust, a timeout, a replay tapped past before
+ * its last cut) runs the same curve on its own wall clock (`start`/`tick`), at IRIS_CLOSE_MS.
+ *
  * **Centred on a world point, every frame.** The camera is still easing in while the circle
  * closes (main.js scales the closing shot's zoom by `zoom()`), so the subject moves on screen; the
  * centre is re-projected through `project` each frame rather than fixed at the start. The hold
@@ -23,18 +30,20 @@
 
 // The shape of the beat, in ms. Close onto the subject, hold there, pinch shut, and leave a few
 // frames of black so the card fades up out of it rather than over the last frame of the pinch.
-// 1.3s all told — it lands after the replay, so on a run of quick wrecks it is the price paid
-// every time; a tap anywhere skips straight to the card.
-export const IRIS_CLOSE_MS = 620;
-export const IRIS_HOLD_MS = 420;
-export const IRIS_SHUT_MS = 170;
-export const IRIS_BLACK_MS = 90;
+// The close is the slow part (Tyler, 2026-12-05: "the zoom in needs to be much slower"): 620ms
+// read as a wipe. 1800 is the pace when it runs on its own; on a wreck the replay's slow motion sets
+// it instead. A tap anywhere skips straight to the card.
+export const IRIS_CLOSE_MS = 1800;
+export const IRIS_HOLD_MS = 450;
+export const IRIS_SHUT_MS = 200;
+export const IRIS_BLACK_MS = 100;
 export const IRIS_MS = IRIS_CLOSE_MS + IRIS_HOLD_MS + IRIS_SHUT_MS + IRIS_BLACK_MS;
 
 // The circle it holds on, in world units: two crumpled cars side by side are ~6 across, so 4.4
 // leaves a margin of road round them without going back to showing the street.
 export const IRIS_HOLD_RADIUS = 4.4;
 // How far the camera pushes in over the beat, as a multiple of the closing shot's zoom: 26 → ~16.
+// Only when the iris runs on its own clock: over the replay, the replay's cut is already pushing in.
 export const IRIS_ZOOM = 0.62;
 
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -68,7 +77,7 @@ export function irisZoom(ms) {
  * `project(x, y, z)` answers CSS px on the page; `pxPerUnit()` is how many CSS px one world unit
  * measures at the current zoom; `size()` is the viewport as `{ width, height }`.
  */
-export function createIris({ project, pxPerUnit, size }) {
+export function createIris({ project, pxPerUnit, size, onSkip = () => {} }) {
   const node = document.createElement('div');
   node.id = 'iris';
   node.hidden = true;
@@ -76,6 +85,7 @@ export function createIris({ project, pxPerUnit, size }) {
 
   let spot = null;
   let ms = 0;
+  let last = 0;
 
   const paint = () => {
     const { width, height } = size();
@@ -90,21 +100,35 @@ export function createIris({ project, pxPerUnit, size }) {
   };
 
   // The whole iris is the tap target, like the replay before it: a tap is "I've seen it".
-  node.addEventListener('pointerdown', (e) => { e.preventDefault(); if (spot) ms = IRIS_MS; });
+  node.addEventListener('pointerdown', (e) => { e.preventDefault(); if (spot) { ms = IRIS_MS; onSkip(); } });
   node.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 
   return {
-    /** Start closing on world point `{ x, y?, z }`. */
+    /** Start closing on world point `{ x, y?, z }`, from open, on its own wall clock. */
     start(at) {
       spot = at;
       ms = 0;
+      last = performance.now();
       node.hidden = false;
       paint();
     },
-    /** Advance by `dtMs` of wall time and repaint. Answers true on the frame it has finished. */
-    update(dtMs) {
+    /**
+     * Close as far as `f` (0 open, 1 at the hold) of the close, on world point `at` — the replay's
+     * playhead driving it. Never opens back up, and a later `tick` carries on from here.
+     */
+    track(at, f) {
+      if (!spot) { spot = at; node.hidden = false; }
+      spot = at;
+      ms = Math.max(ms, Math.min(1, Math.max(0, f)) * IRIS_CLOSE_MS);
+      last = performance.now();
+      paint();
+    },
+    /** Advance on the wall clock since the last call and repaint. Answers true once finished. */
+    tick() {
       if (!spot) return false;
-      ms = Math.min(IRIS_MS, ms + dtMs);
+      const now = performance.now();
+      ms = Math.min(IRIS_MS, ms + (now - last));
+      last = now;
       paint();
       return ms >= IRIS_MS;
     },

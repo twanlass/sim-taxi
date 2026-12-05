@@ -5235,13 +5235,19 @@ where the taxi is standing.
 ### The iris
 
 **Every run closes on an iris** (`game/iris.js`; Tyler, 2026-12-05: "instead of a Polaroid do a looney
-toons circle zoom in"). When the closing shot's hold is up — the replay's last cut for a wreck, the
-pull-in for a bust or a timeout — the screen goes black from the edges in, leaving a circle on what
-ended the run while the camera pushes in to 0.62 of the closing shot's zoom. It closes over 620ms,
-holds on the subject for 420ms (settling 6% tighter, so it reads as a held look rather than a
-stall), pinches shut in 170ms, and the card fades up out of 90ms of black: 1.3s, and a tap anywhere
-skips to the card. A wreck's circle is on the **impact point**, not the closing shot's centre, which
-sits halfway to the landing when the driver was thrown.
+toons circle zoom in"). The screen goes black from the edges in, leaving a circle on what ended the
+run, holds on it for 450ms (settling 6% tighter, so it reads as a held look rather than a stall),
+pinches shut in 200ms, and the card fades up out of 100ms of black. A tap anywhere skips to the card.
+
+**On a wreck it closes in step with the crash's slow motion** (Tyler: "the zoom in needs to be much
+slower… sync it with the crash slow-mo"). It runs across the replay's last cut, the quarter-speed one,
+driven by that cut's playhead in sim time, so the circle shrinks as slowly as the blast plays (~3.4s
+of wall clock, most of it after the hit) while the cut's own camera pushes in from 11 to 9. It reaches
+the hold as the cut stops, and the replay holds its last frame for the iris's hold and pinch
+(`lastHold` in game/replay.js), so the cut ends on black instead of handing back to the live camera.
+The circle is on the **impact point**. A bust, a timeout, or a replay tapped past before its last cut
+runs the same curve on its own clock instead, closing over 1800ms while the closing shot's camera
+pushes in to 0.62 of its zoom.
 
 It is a CSS mask rather than geometry: one fixed `#iris` div at z-index 29 (over the HUD, under
 `#run-end`) whose background is a radial gradient written every frame — nothing in the scene, and

@@ -119,7 +119,7 @@ import {
 import { createWreckage } from './game/wreckage.js';
 import { createEjection, EJECT_CLOSING } from './game/ejection.js';
 import { createWindshield } from './game/windshield.js';
-import { createTape, createCrashReplay, REPLAY_SHOTS } from './game/replay.js';
+import { createTape, createCrashReplay, REPLAY_SHOTS, REPLAY_LAST } from './game/replay.js';
 import { CARRY_DRAG, carrySpeed, carryTravel } from './util/carry.js';
 import { createFlyover } from './game/flyover.js';
 import { createSoundRings } from './game/soundrings.js';
@@ -159,7 +159,7 @@ import { createBoxSpill } from './game/boxspill.js';
 import { showRunEnd } from './game/runend.js';
 import { initGameCenter, submitArcadeScore } from './util/gamecenter.js';
 import { createSnapshot, PHOTO } from './game/polaroid.js';
-import { createIris } from './game/iris.js';
+import { createIris, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_BLACK_MS } from './game/iris.js';
 import { recordRun, lastName, clearScores, loadScores, SHIFT_TABLE } from './game/highscores.js';
 import { loadLocoTuning, saveLocoTuning, clearLocoTuning } from './game/locostash.js';
 import {
@@ -2922,6 +2922,10 @@ const tape = shot ? null : createTape(scene, {
   exclude: (mesh) => mesh.name === 'boat-wake',
 });
 const replayOverlay = document.getElementById('replay');
+// The iris-out that closes every run (game/iris.js) took the polaroid's place (Tyler, 2026-12-05:
+// "instead of a Polaroid do a looney toons circle zoom in"). `?iris=classic` is the card with the
+// print, and no iris.
+const irisClassic = new URLSearchParams(window.location.search).get('iris') === 'classic';
 const replay = tape && createCrashReplay({
   tape, controller, aspect, wreckage, taxiGroup: traffic.taxiGroup, overlay: replayOverlay,
   // The bang again on each cut, a little under the live one: it is the same crash being shown,
@@ -2929,6 +2933,7 @@ const replay = tape && createCrashReplay({
   onImpact: () => sfx?.play('crash', { gain: 0.75 }),
   hide: [clouds.group],
   scrub: [ejection, windshield, struckGlass],
+  lastHold: irisClassic ? null : (IRIS_HOLD_MS + IRIS_SHUT_MS + IRIS_BLACK_MS) / 1000,
 });
 // A tap anywhere skips to the card, and so does any key — a replay is a reward for looking, and a
 // player who wants the retry button should not have to sit through it to get there.
@@ -3865,15 +3870,10 @@ const runEndFitClassic = new URLSearchParams(window.location.search).get('runend
 // `?musicfade=classic` fades the music as the run-end card appears, instead of letting it play
 // under the stats and fading it once "Tap to continue" comes up.
 const musicFadeClassic = new URLSearchParams(window.location.search).get('musicfade') === 'classic';
-// The iris-out that closes every run (game/iris.js) took the polaroid's place (Tyler, 2026-12-05:
-// "instead of a Polaroid do a looney toons circle zoom in"). `?iris=classic` is the card with the
-// print, and no iris.
-const irisClassic = new URLSearchParams(window.location.search).get('iris') === 'classic';
 const snapshot = gameOverClassic || !irisClassic ? null : createSnapshot(renderer.domElement);
 // Where the iris closes: the impact point for a wreck, which `endSpot` is not when the driver was
 // thrown (it frames halfway to the landing); the closing shot's own subject for everything else.
 let irisSpot = null;
-let irisLast = 0;
 // How far past the impact, in sim seconds, the replay's last cut is photographed: far enough for
 // the fireball to have bloomed over both cars, not so far that the smoke has swallowed them. Every
 // frame of that cut from the impact on is taken until one lands past this, because the cut can only
@@ -5819,6 +5819,8 @@ function inShot(x, z, margin = 6) {
 
 // The run's closing iris (see `irisClassic`). Built here, beside the projection it centres itself with.
 const iris = irisClassic ? null : createIris({
+  // A tap on the iris is a tap past the replay too, when it is closing over one.
+  onSkip: () => { if (replay?.active()) skipReplay(); },
   project: projectToScreen,
   pxPerUnit: () => viewport.height() / (2 * controller.viewZoom()),
   size: () => ({ width: viewport.width(), height: viewport.height() }),
@@ -6273,11 +6275,12 @@ function updateHud(dt) {
     // The iris closes on the ending first, and the card comes up on its black. Wall time, read here
     // rather than passed in: `dt` is the dilated one, and the iris is not part of the world.
     // Skipped under reduced motion, and for a run ended from the console with nothing to look at.
+    // A wreck's iris has usually closed already, on the replay's last cut (see the replay block in
+    // `frame()`); this carries on from wherever it got to — a replay tapped past early, a bust and
+    // a timeout start it here from open.
     if (iris && !iris.done() && (irisSpot || endSpot) && !reducedMotion()) {
-      const now = performance.now();
       if (!iris.active()) iris.start({ ...(irisSpot ?? endSpot), y: 0.6 });
-      else iris.update(now - irisLast);
-      irisLast = now;
+      else iris.tick();
       if (!iris.done()) return;
     }
     // A bust or a firing has no impact to pick a frame from: its print is the frame its pull-in
@@ -9004,6 +9007,15 @@ function tick() {
     renderFrame();
     // The polaroid: the last, tightest cut, from the impact up to the first frame past PHOTO_AFTER.
     const at = replay.progress();
+    // The iris closes across the last cut in step with its slow motion (Tyler, 2026-12-05: "sync
+    // it with the crash slow-mo"): driven by the cut's own playhead in sim time, so it closes as
+    // slowly as the blast plays, and lands on the hold as the cut stops. The replay's last hold is
+    // the iris's hold and pinch (`lastHold` above), so the cut ends on black.
+    if (iris && irisSpot && at && at.shot === REPLAY_SHOTS - 1 && !reducedMotion()) {
+      const f = (at.u + REPLAY_LAST.pre) / (REPLAY_LAST.pre + REPLAY_LAST.post);
+      if (f < 1) iris.track({ ...irisSpot, y: 0.6 }, f);
+      else iris.tick();
+    }
     if (snapshot && at && !replayPhotoDone && at.shot === REPLAY_SHOTS - 1 && at.u >= 0) {
       snapshot.grab(PHOTO.REPLAY);
       replayPhotoDone = at.u >= PHOTO_AFTER;

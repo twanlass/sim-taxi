@@ -354,6 +354,8 @@ const SHOTS = [
 export const REPLAY_POST = Math.max(...SHOTS.map((s) => s.post));
 // How many cuts there are — main.js takes the run-end polaroid off the last one.
 export const REPLAY_SHOTS = SHOTS.length;
+// The last cut's span against the impact, in sim seconds: the iris (game/iris.js) closes across it.
+export const REPLAY_LAST = Object.freeze({ pre: SHOTS.at(-1).pre, post: SHOTS.at(-1).post });
 
 // Playback rate, as a fraction of real time: near full speed into the hit, dropping over the last
 // RAMP seconds before it and holding there through the blast. At these numbers a 0.3 + 0.3 shot is
@@ -542,6 +544,9 @@ export function pickYaws(points, random = Math.random) {
  */
 export function createCrashReplay({
   tape, controller, aspect, wreckage, taxiGroup, overlay, onImpact = () => {}, hide = [], scrub = [],
+  // Wall seconds the last cut holds on its final frame, in place of its own `hold`: the iris holds
+  // and pinches shut over it, so the replay hands over on black rather than to the live camera.
+  lastHold = null,
 }) {
   let crash = null;             // { t0, x, z, yaw } — armed at the impact
   let run = null;               // the replay in progress
@@ -650,7 +655,8 @@ export function createCrashReplay({
     }
     if (run.t >= run.to && run.hit) run.held += wallDt;
     frame(wallDt);
-    if (run.t >= run.to && run.held >= (run.shot.hold ?? 0)) {
+    const last = run.index === SHOTS.length - 1;
+    if (run.t >= run.to && run.held >= ((last && lastHold != null ? lastHold : run.shot.hold) ?? 0)) {
       if (run.index + 1 < SHOTS.length) beginShot(run.index + 1);
       else finish();
     }
