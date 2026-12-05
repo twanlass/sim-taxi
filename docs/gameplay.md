@@ -1661,8 +1661,9 @@ puts back the dark blurred well and the NES B and A discs.
   city/skatepark.js, `?skatewall=classic`; the rail is driven over), and the cruiser parked at the
   donut shop, a capsule of radius 1 down its length blended into the kerb so the taxi slides round
   its ends instead of wedging beside it (`capsules` in `createCollider`, `?copwall=classic`). Trees
-  are driven through: a park tree the car goes into bends away along its travel and rings down over
-  a second, its crown swinging up to 0.55 at a full-speed hit (game/treesway.js — a vertex shader on
+  are driven through: a park tree the car goes into bends away along its travel, with a smaller quicker
+  swing across it so the crown loops and dips, and rings down over about two seconds: the crown
+  swings 2 units at a 16 u/s hit and 2.7 at the Loco top (game/treesway.js — a vertex shader on
   the props and leaf-card meshes, matching each vertex's entrance anchor `aEntry` to the trunk;
   up to four trees at once). Tyler had the trunks as posts for an afternoon and took them out:
   "it doesn't feel good to like run into little poles". `?treesway=classic` puts the posts back
