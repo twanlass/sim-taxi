@@ -1630,11 +1630,21 @@
          it screen px rather than viewBox units, so the drop-off's bigger arrow wears the same line.
          `currentColor` is what lets one style write on the wrapper repaint it as the fare's clock
          drains. */
-      .fare-pointer polygon {
+      .fare-pointer polygon, .fare-pointer .pin-body {
         fill: currentColor;
         stroke: #0a1615; stroke-width: var(--marker-outline, 1.5px); stroke-linejoin: round;
         vector-effect: non-scaling-stroke;
       }
+      /* A waiting rider's pin (src/game/farepointers.js, PIN_SVG): the clock's colour, a dark well
+         in its head and the rider's pie draining in the well. The well is the outline's ink, not a
+         shade of the fare colour, so an emptying pie reads against it at every point on the clock.
+         The drop-off keeps the arrow — an arrow is "go here", a pin is "someone's waiting here". */
+      .fare-pointer .pin-well { fill: #0a1615; fill-opacity: 0.82; }
+      .fare-pointer .pin-pie { fill: currentColor; }
+      /* A size up on the arrow it replaces: the head is what carries the pie, and at 35px it was
+         a 22px disc with a 12px pie — legible, but the smallest thing on the HUD. */
+      .fare-pointer.is-pin { width: 40px; height: 40px; }
+      body.big-pointers .fare-pointer.is-pin { width: 56px; height: 56px; }
       body.shot-mode .fare-pointer, body.game-over .fare-pointer { display: none; }
 
 
