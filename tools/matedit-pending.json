@@ -1,0 +1,10 @@
+{
+  "note": "Material variant changes from Edit mode, waiting to be baked into the builders. Ask Claude to \"bake pending material edits\"; delete entries once they are in the code.",
+  "variants": [],
+  "uberAdded": [
+    "garage",
+    "burger-joint",
+    "gas-station",
+    "crane-site"
+  ]
+}

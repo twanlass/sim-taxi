@@ -5,6 +5,7 @@ import { PALETTE, color, jitterColor } from '../palette.js';
 import { KERB_H, PARK_EDGE } from './ground.js';
 import { GRID_I, GRID_J, segmentKey } from './grid.js';
 import { STATUE_PLAZA, statueParts, treeParts } from './props.js';
+import { fillMat, patchProc } from './procmat.js';
 
 // The city's graveyard: two blocks and the street between them behind an iron fence, with rows of
 // headstones either side of a gravel path and a park statue. Scenery, on the
@@ -634,7 +635,8 @@ export function createGraveyard(block, rng) {
   parts.forEach(stampAll);
   // Smooth for the tree's crown under `?gravetree=classic`, which is how every tree in the city is
   // lit (see `treeParts`); the stones and the ironwork still light off their own face normals.
-  const shell = new THREE.Mesh(mergeGeometries(parts, false), propMaterial({ smooth: true }));
+  // `fillMat` for the crown's foliage stamp (`treeParts`); patched so it draws under `?matprops=classic`.
+  const shell = new THREE.Mesh(mergeGeometries(fillMat(parts), false), patchProc(propMaterial({ smooth: true })));
   parts.forEach((p) => p.dispose());
   shell.castShadow = true;
   shell.receiveShadow = true;

@@ -199,8 +199,12 @@ has one: `brick` is brick, `concrete` smooth render like `pale`; *cast concrete*
 (ashlar, lighter joints), `pale` render with a trowel cloud and rain streaks hanging off each
 storey, and the curtain-wall families (`slate`, `glass`) metal cladding panels with dark seams on
 the piers between the glass. Every flat roof's sunk deck (`lippedCap`'s `deck` stamp, from the
-towers and courtyard wings only, so the bank, garage and car wash keep theirs) is membrane laid in
-sheets with light welded seams and gravel.
+towers, the courtyard wings and the garage; the bank and car wash keep theirs) is membrane laid in
+sheets with light welded seams and gravel, and so is the ledge where a tower steps in. Some
+landmarks are stamped by hand, each picked in Edit mode and baked into its builder: the burger
+joint's deck (flat roof) and its drive-through canopy (standing seam), the gas station's grey roof
+panel (flat roof) and its store's walls (plaster), the bank's stone body, plinth and steps
+(sandstone), and the crane site's new storey (cast concrete on its columns, slab and stubs).
 The ground wears it top-only (`groundMat` in city/ground.js and city/centralpark.js): paving slabs
 on every pavement and park walk, mown lawn (stripes, patchiness, clumps; no blades, which are
 sub-pixel) on the parks and medians, with `?matground=classic` turning just that half off. The
@@ -239,6 +243,37 @@ straight down at any pitch, on every face of a hip.
   the real blend for comparing cost.
 - **WebGPU only.** It is a `surfaces` entry on the wall material (util/gpumaterial.js); the WebGL
   renderer, and so the workshop, draws the walls as before.
+- **On every plain prop material, used where stamped.** `propMaterial()` puts the layer on
+  everything but the vehicles (`gloss`) and the alpha-cut cards (grass, leaves); water and the
+  emissive bits come through too and are unaffected. What it draws is decided **per mesh**: a
+  geometry with no `aMat` compiles the layer to a constant 1 (`procNodes` asks the builder, and three
+  keys a build on the geometry's attribute names), and on a stamped one a part on id 0 skips the
+  pattern *and* the detail noise behind the id test. Measured on desktop Metal (`tools/gputime.mjs`,
+  shot 0, 3 rounds): 5.98 ms of GPU a frame without it against 5.53 with it, which is noise, and the
+  same 97 shader modules and 86 render pipelines at boot either way, since an unstamped prop writes
+  the same WGSL it always did. `?matprops=classic` leaves it on the stamping builders only.
+- **Foliage** (`MAT.FOLIAGE`) is on every tree crown, fir tier and flower-bed mound, stamped by
+  `foliageMat` inside `treeParts` and `flowerBedParts` (city/props.js), so a new planting site gets
+  it for free (its merge needs `fillMat`, as every stamped merge does). It is the one pattern that is
+  **not projected**: a crown is a sphere, and the dominant-axis pick seams a sphere in a cross
+  wherever two axes tie, so it samples a 3D value noise off the surface position instead and takes
+  its footprint from `fwidth` of that position rather than of the projected uv. Clumps (`leafSize`
+  0.5, ~8px at play zoom, five or six over a crown) with lit tops and dark crevices, a finer leaf
+  octave that fades in as you pinch, and an underside shade off the crown's own soft normal. Every
+  lobe of a tree is seeded off its trunk, so lobes share one clump field and meet without a join. No
+  weathering layer on top. `?matfoliage=classic` stamps the greenery `NONE` instead.
+- **Flowers** (`MAT.FLOWER`) are the flower beds' blooms, painted rather than built: on WebGPU a
+  bed is one smooth 80-triangle mound (`bedMound`, city/props.js) instead of a faceted one with
+  ~25 octahedra on it (~220 triangles), and the city's ~1,300 bloom meshes go. The pattern is the
+  one that returns a **colour** rather than a multiplier: a 3×3-neighbourhood cellular scatter on
+  the plan (xz), each cell's disc in one of `PALETTE.bloom` (a uniform array), overlaps resolved to
+  the head the pixel is deepest inside, the foliage pattern between them, and a leafy rim below
+  `bloomSkirt` on the mound's normal. Planar rather than 3D because a 3D scatter only shows a bloom
+  where the surface slices its sphere, which caps the cover at a few percent; unseeded so
+  overlapping mounds share one field and meet without a seam. `flowerBedParts` still takes every
+  rng draw the geometry bed took, so the median trees after it come out the same on both
+  renderers. The WebGL renderer and every headless tool build the geometry beds (the probe's
+  footprint checks run on those), and so does `?matflower=classic`.
 - **Edit mode** (dev only): the ▶ Play / ✎ Edit switch at the top of the screen freezes the game
   in place for zoom and pan (the inspect freeze, keeping your framing), and a Cmd/Ctrl-click on a
   surface opens a card beside it: which material that part wears, a picker to swap it (rewriting
@@ -247,11 +282,36 @@ straight down at any pitch, on every face of a hip.
   wall box, which also reaches parts never stamped), that material's colour (a picker plus how much
   of the baked vertex colour it replaces, one uniform per material, `tuneColor` in
   city/procmat.js) and its levers. Hovering lights up what a click would take; the card drags by
-  its header and stays where it was put. A mesh with no uber shader gets an **Add uber shader** button: a zeroed
-  `aMat` on its geometry and the procedural layer on its material (one recompile), after which its
-  parts can be picked like any other. Swaps and colours are live only; "Copy edits" hands them
-  back, with the moved levers, for baking into the builder (game/matedit.js, colours into
-  `PROC_COLOR_DEFAULTS`).
+  its header and stays where it was put. A prop that wears the layer but was never stamped
+  (most of them) goes straight to the picker: the card zero-fills its `aMat` on the first click, one
+  rebuild of that mesh. A mesh with no layer at all (a vehicle, or anything under
+  `?matprops=classic`) gets an **Add uber shader** button that puts both on. A part given a material
+  takes scale 1 if it had none: a zero-filled `aMat` carries scale 0, and the shader's
+  `max(scale, 1e-3)` drew the pattern 1000× too fine to see. Swaps and colours are live until
+  saved; "Copy edits" still hands them back as JSON (game/matedit.js).
+- **Save** (dev server only), top right while editing or whenever anything is unsaved: every value
+  on screen that differs from the source is written into the literal it came from, and you read the
+  `git diff` and commit it. That is the ⚙️ panel (light, shadow, haze, grade, bloom and its per-kind
+  intensities, CRT, AO strength, car finish and rim, shaders and material colours, street texture,
+  difficulty, route blend, wreck fire, Loco, clouds, the city entrance), the 🎛 Drive panel (touch
+  steering into `FREE_TUNING`, what was changed on the pad into `PAD_STEER`, the ¾ camera, the dead
+  zones) and the audio mix (`assets/audio/mix.json`). game/tunesave.js keeps one entry per system —
+  a baseline, the live value, and a route from each key to its literal — and tools/tune-save.mjs
+  edits the files: it parses each one and replaces only the value's own span, so the comment beside
+  a number stays put. A value that names a constant read nowhere else rewrites the constant; one
+  that is also read elsewhere (`brake: BRAKE`, which `HARD_BRAKE` doubles) or imported (`cruise:
+  SPEED`, every ambient car's cruise) gets the number written in its place, because that is all the
+  slider changed. Systems with a localStorage stash are diffed against the source; the rest against
+  a snapshot taken at boot, so a URL override (`?flip=`, `?pedals=classic`, `?grade=`) is never
+  baked. The sun and fill save into the keyframe row at the current hour (16.4 unless scrubbed), and
+  not while the weather is tinting the light. Not saved, because they are not looks: the time of day,
+  the day cycle and sun pin, the difficulty pin, the fare clock, the car count and the CRT/AO
+  switches. Vite is told not to reload over its own write. ⌘-click variant swaps are edits to
+  particular meshes rather than numbers, so they go to `tools/matedit-pending.json` (with the city
+  seed) for Claude to bake into the builders. Road paint and wear have their own Save to repo.
+  Its ▾ caret opens **Reset all to source**, which takes a second click within 3s: it forgets every
+  stash Save knows about (shaders, street texture, grade, Loco, the Drive panel, the audio mix) and
+  reloads, so the page comes back on the source's values and anything unsaved is gone.
 - ⚙️ **Shaders** is a tab of its own: one section per material (brick, concrete, sandstone, plaster,
   cladding, the three roof kinds, flat roofs, paving, lawn, asphalt) plus Weathering and Look & mapping,
   every lever live, a reset per section, and the look as JSON. `?materials=classic` turns it off.

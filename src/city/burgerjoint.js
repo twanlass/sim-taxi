@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, hash01, propMaterial, stampEntry, unlitMaterial } from '../util/geo.js';
 import { color, jitterColor } from '../palette.js';
 import { glaze, glassMeshes } from './buildings.js';
+import { MAT, fillMat, patchProc, stampMat } from './procmat.js';
 import { arcCurve, lineCurve } from './curves.js';
 import { KERB_H } from './ground.js';
 import {
@@ -844,8 +845,10 @@ export function createBurgerJoint(block, rng, { driveway = 'paved' } = {}) {
       wall.z0 - CAP_OUT, wall.z1 + CAP_OUT, trim),
     span(wall.x1 + CAP_OUT - PARAPET_W, wall.x1 + CAP_OUT, top, roof,
       wall.z0 - CAP_OUT, wall.z1 + CAP_OUT, trim),
-    span(wall.x0 - CAP_OUT + PARAPET_W / 2, wall.x1 + CAP_OUT - PARAPET_W / 2, top, deck,
+    // The deck wears the flat roof pattern (Tyler, 2026-12-05, Edit mode).
+    stampMat(span(wall.x0 - CAP_OUT + PARAPET_W / 2, wall.x1 + CAP_OUT - PARAPET_W / 2, top, deck,
       wall.z0 - CAP_OUT + PARAPET_W / 2, wall.z1 + CAP_OUT - PARAPET_W / 2, color('burgerRoof')),
+    { top: MAT.ROOF, x: (wall.x0 + wall.x1) / 2, z: (wall.z0 + wall.z1) / 2 }),
 
     // The street elevation. `+Z` is the second of the two faces this camera can ever see, and it is
     // the one somebody would walk up to — so it gets the full-height glazing a restaurant has, a
@@ -911,7 +914,9 @@ export function createBurgerJoint(block, rng, { driveway = 'paved' } = {}) {
     // can stand under it, because it is over the exit turn and the run across the kerb — and it is
     // 3.45 up against a car roof of 1.86, so nothing passing under it can reach it. It stops 0.02
     // short of the wall's end so its −Z face never lies on the end wall's plane.
-    canopySlab(wall.x1, laneX + CANOPY_OUT, base + CANOPY_Y, wall.z0 + 0.02, pickupZ + 1.7, band),
+    // A standing seam roof on its sloped top (Tyler, 2026-12-05, Edit mode).
+    stampMat(canopySlab(wall.x1, laneX + CANOPY_OUT, base + CANOPY_Y, wall.z0 + 0.02, pickupZ + 1.7, band),
+      { top: MAT.SEAM, x: laneX, z: wall.z0 }),
     span(laneX + CANOPY_OUT - 0.18, laneX + CANOPY_OUT, base + CANOPY_Y - 0.3, base + CANOPY_Y,
       wall.z0 + 0.02, pickupZ + 1.7, trim),
     // A post at each corner of the far edge. There was only the back one, and the canopy read as
@@ -1005,7 +1010,7 @@ export function createBurgerJoint(block, rng, { driveway = 'paved' } = {}) {
   // mesh, whose shader draws the sky-reflection streaks. Stamped above, so they ride the entrance
   // wave with the shell; not occluders, as `glassMeshes` explains.
   const { solid, glass: glassPanes } = glassMeshes(parts, 'burger');
-  const shell = new THREE.Mesh(mergeGeometries(solid, false), propMaterial());
+  const shell = new THREE.Mesh(mergeGeometries(fillMat(solid), false), patchProc(propMaterial()));
   solid.forEach((p) => p.dispose());
   shell.castShadow = true;
   shell.receiveShadow = true;

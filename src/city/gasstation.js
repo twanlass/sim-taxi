@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, hash01, propMaterial, stampEntry, unlitMaterial } from '../util/geo.js';
 import { color, jitterColor } from '../palette.js';
 import { glaze, glassMeshes } from './buildings.js';
+import { MAT, fillMat, patchProc, stampMat } from './procmat.js';
 import { openSignParts } from './vetclinic.js';
 import { bubbleWordGeometry } from './donutshop.js';
 import { GAS_MODE, LOT_Y, box, roadsideCorner, span } from './roadside.js';
@@ -205,7 +206,9 @@ export function createGasStation(block, rng, mode = GAS_MODE) {
   const top = base + STORE_H;
   const roofPanelY = top + PARAPET - CAN_DIP;   // the gray panel's level, below the lip
   parts.push(
-    span(s.x0, s.x1, base, top, s.z0, s.z1, jitterColor(color('gasStoreWall'), rng, { l: 0.03 })),
+    // Plaster walls (Tyler, 2026-12-05, Edit mode).
+    stampMat(span(s.x0, s.x1, base, top, s.z0, s.z1, jitterColor(color('gasStoreWall'), rng, { l: 0.03 })),
+      { side: MAT.STUCCO, x: s.x0, z: s.z0 }),
     // A unit on the roof, so the roof is not a blank.
     box(1.1, 0.6, 0.8, (s.x0 + s.x1) / 2 - 0.6, roofPanelY, s.z0 + 1.4, color('gasRoofUnit')),
   );
@@ -226,7 +229,9 @@ export function createGasStation(block, rng, mode = GAS_MODE) {
     span(rx0, rx0 + CAN_LIP, roofPanelY, rimY, rz0 + CAN_LIP, rz1 - CAN_LIP, green),
     span(rx1 - CAN_LIP, rx1, roofPanelY, rimY, rz0 + CAN_LIP, rz1 - CAN_LIP, green),
     // The gray panel, 0.02 over the block's top so it is not a tie with it.
-    span(rx0 + CAN_LIP, rx1 - CAN_LIP, roofPanelY, roofPanelY + 0.02, rz0 + CAN_LIP, rz1 - CAN_LIP, trim),
+    // It wears the flat roof pattern (Tyler, 2026-12-05, Edit mode).
+    stampMat(span(rx0 + CAN_LIP, rx1 - CAN_LIP, roofPanelY, roofPanelY + 0.02, rz0 + CAN_LIP, rz1 - CAN_LIP, trim),
+      { top: MAT.ROOF, x: rx0, z: rz0 }),
     // The yellow stripe along the front and the far end, at the one height all the way across.
     span(rx0, rx1 + 0.02, top + 0.12, top + 0.3, rz1, rz1 + 0.02, stripe),
     span(rx1, rx1 + 0.02, top + 0.12, top + 0.3, rz0 - 0.02, rz1 + 0.02, stripe),
@@ -380,7 +385,7 @@ export function createGasStation(block, rng, mode = GAS_MODE) {
   parts.forEach(stampAll);
   // The door's pane is glazed like the burger joint's: onto the glass mesh with the sky streaks.
   const { solid, glass: glassPanes } = glassMeshes(parts, 'gas');
-  const shell = new THREE.Mesh(mergeGeometries(solid, false), propMaterial());
+  const shell = new THREE.Mesh(mergeGeometries(fillMat(solid), false), patchProc(propMaterial()));
   solid.forEach((p) => p.dispose());
   shell.castShadow = true;
   shell.receiveShadow = true;

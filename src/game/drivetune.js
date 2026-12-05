@@ -149,9 +149,10 @@ function store(data) {
  * @param dead       the live stick dead zones, `{ touch, pad }` (main.js `stickDead`)
  * @param deadDefault their shipped values
  * @param input      which stick is steering at boot, 'touch' or 'pad'
+ * @param padDefault the pad's steering where it differs from `carDefault` (`PAD_STEER`)
  */
 export function createDriveTune({ car, carDefault, gameLoco, debugViz,
-  quarter, quarterDefault, dead = { touch: 0, pad: 0 }, deadDefault = dead, input = 'touch' }) {
+  quarter, quarterDefault, dead = { touch: 0, pad: 0 }, deadDefault = dead, input = 'touch', padDefault = {} }) {
   // Put back what was saved, over the defaults the objects arrived with.
   const saved = load();
   for (const [k, v] of Object.entries(saved.car ?? {})) if (k in carDefault && Number.isFinite(v)) car[k] = v;
@@ -162,9 +163,11 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
   // One steering profile per stick, each starting from the car as loaded (so steering saved before
   // the split carries into both) with that stick's own saved changes over it.
   const shippedSteer = pick(carDefault, PER_INPUT);
+  // Each stick's own shipped steering: the pad's is the touch one with `PAD_STEER` over it.
+  const shipped = { touch: shippedSteer, pad: { ...shippedSteer, ...pick(padDefault, PER_INPUT) } };
   const profiles = {};
   for (const kind of Object.keys(INPUTS)) {
-    profiles[kind] = pick(car, PER_INPUT);
+    profiles[kind] = { ...pick(car, PER_INPUT), ...(kind === 'pad' ? pick(padDefault, PER_INPUT) : {}) };
     for (const [k, v] of Object.entries(saved[kind] ?? {})) if (k in shippedSteer && Number.isFinite(v)) profiles[kind][k] = v;
   }
   let active = input in INPUTS ? input : 'touch';
@@ -192,8 +195,8 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
     const data = load();
     const shared = Object.fromEntries(Object.entries(carDefault).filter(([k]) => !PER_INPUT.includes(k)));
     data.car = changed(car, shared);
-    data.touch = changed(profiles.touch, shippedSteer);
-    data.pad = changed(profiles.pad, shippedSteer);
+    data.touch = changed(profiles.touch, shipped.touch);
+    data.pad = changed(profiles.pad, shipped.pad);
     data.dead = changed(dead, deadDefault);
     delete data.cam;
     data.quarter = changed(quarter, quarterDefault);
@@ -334,8 +337,8 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
     Object.assign(car, carDefault);
     Object.assign(quarter, quarterDefault);
     Object.assign(dead, deadDefault);
-    profiles.touch = { ...shippedSteer };
-    profiles.pad = { ...shippedSteer };
+    profiles.touch = { ...shipped.touch };
+    profiles.pad = { ...shipped.pad };
     persist();
     for (const s of syncs) s();
   });
@@ -458,5 +461,16 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
       if (!on && !panel.hidden) setOpen(false);
     },
     useInput,
+    /**
+     * Both sticks' steering as it stands, `{ touch, pad }`, with the active one read off the car —
+     * for the Save button (game/tunesave.js), which writes touch into `FREE_TUNING` and the pad's
+     * differences into `PAD_STEER`.
+     */
+    profiles() {
+      profiles[active] = pick(car, PER_INPUT);
+      return { touch: { ...profiles.touch }, pad: { ...profiles.pad } };
+    },
+    /** Which keys are per stick. */
+    perInput: PER_INPUT,
   };
 }

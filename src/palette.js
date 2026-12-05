@@ -467,6 +467,13 @@ export const PALETTE = {
   // `?robodebug` (game/robodebug.js): a robo-taxi's route while it hunts, and while it carries.
   roboDebugHunt: '#3FE9FF',
   roboDebugRide: '#FF4FD8',
+  // The Edit mode material editor (game/matedit.js): a soft blue over what a Cmd-click would take
+  // (Tyler, 2026-12-05: white read as nothing over pale walls), and gold over what it took.
+  matEditHover: '#4DA6FF',
+  matEditPick: '#FFD23F',
+  // Its Save button's report (game/tunesave.js): written, and refused.
+  tuneSaveOk: '#7FE08A',
+  tuneSaveError: '#FF7A6B',
   // Its frog-eye lamps: a pale glass lens in a chrome cup.
   headlightLens: '#EEF4FA',
   // A box truck's cab is painted from carBody, same colorIndex and everything — one taxi-company

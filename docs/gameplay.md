@@ -1981,6 +1981,39 @@ the sofa.
 - A hit rumbles the pad where the browser exposes its motors (Chrome does; Safari may not).
 - Browsers only expose a pad after one of its buttons is pressed with the page in front.
 
+### The keyboard
+
+With no pad, a desktop browser drives on WASD or the arrow keys (`game/keysteer.js`; Tyler,
+2026-12-05: "in case you don't have a controller connected in joystick mode").
+
+| Key | Does |
+|---|---|
+| W, ↑ | Gas (presses F) |
+| S, ↓ | Brake (presses B); stopped, it backs up |
+| A, ← / D, → | Gas, and turn onto the street to the taxi's left / right |
+| Space | Loco |
+
+- **Every key moves the car** (Tyler: "make all keys, wasd, gas + direction"): A and D hold the
+  gas while they turn, so a corner is one key, and S is the way back — brake, then reverse.
+- **The keys are car-relative, not screen-relative.** The pad's stick is a heading on screen, and
+  the streets are drawn ~29° off horizontal, so W read that way points 61° off both streets either
+  side of it and driving down one street takes two keys at once. A thumb can aim at 29°; a key
+  cannot.
+- **A turn is a heading that grows while the key is held:** 20° off the street axis nearest the
+  nose at the press, swinging out to the full quarter (the cross street) over 0.35s, and gone when
+  the key comes up, so the assists straighten the car. A tap nudges; a hold takes the corner; the
+  other turn key pressed while one is held starts the next quarter from there. The first cut
+  latched the whole quarter at the press and kept it after release, so every tap was a 90° turn
+  (Tyler: "turns too much when just tapping a or d"). The heading goes through `headingToStick` (game/freedrive.js), the inverse of the stick's
+  tilt correction, so it reads back exactly.
+- **S pulls the stick back only below 1 u/s**, where that is what makes the brake reverse
+  (`reverseStick`). At speed it is only the brake, because a stick pulled back while braking reads
+  as asking for a turn and would drift on every stop. S *with* A or D at speed is the drift, and
+  letting S go with A, D or W still down kicks out of it.
+- W and S press F and B on the body, as the pad does, so they inherit the pedals' guards. The keys
+  steer on the pad's Drive panel profile. Off free driving they do nothing here; the lane steering
+  (`?steer=rails`) reads them itself as the four screen directions.
+
 ## Routing
 
 `src/game/route.js` is Dijkstra over the road network's **lanes**, instant at this size.

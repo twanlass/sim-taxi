@@ -19,7 +19,8 @@ import { steerPlan, readSwipe, decisionLane, exitDirs } from '../src/game/steer.
 import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
 import { snapStick } from '../src/game/joystick.js';
 import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, riverBanks } from '../src/city/grid.js';
-import { createFreeDrive, createCollider, roadCorridors, screenToGround, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
+import { createFreeDrive, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
+import { turnHeading, turnReach, TAP_DEG, RAMP } from '../src/game/keysteer.js';
 // The cruise-and-Loco model, which every free-driving check here was written against. The gas
 // pedal (the default) gets its own check below.
 // pedal (the default) gets its own check below. They also aim the stick by projecting a heading
@@ -1402,6 +1403,30 @@ taxi.stickNudge = 0;
   check('pad: right from Play is the button beside it', nearestInDirection(play, menu, [1, 0])?.el === 'board');
   check('pad: down from the side button lands in the column', nearestInDirection(board, menu, [0, 1])?.el === 'settings');
   check('pad: up from the top stays put', nearestInDirection(play, menu, [0, -1]) === null);
+}
+
+// --- WASD (src/game/keysteer.js) --------------------------------------------------------------
+{
+  // A heading the keys want reads back as itself through the stick, whatever the tilt correction.
+  let worst = 0;
+  for (const c of [0, 0.5, 1]) {
+    for (let yaw = -Math.PI; yaw < Math.PI; yaw += 0.1) {
+      const s = headingToStick(yaw, toScreen, c);
+      const g = screenToGround(s.x, s.y, toScreen, c);
+      worst = Math.max(worst, Math.abs(Math.atan2(Math.sin(Math.atan2(-g.z, g.x) - yaw), Math.cos(Math.atan2(-g.z, g.x) - yaw))));
+    }
+  }
+  check('keys: a heading round-trips through the stick', worst < 1e-9, `${worst.toExponential(2)} rad`);
+  // Left is +yaw, right is -yaw (freedrive.js), off the street axis nearest the nose.
+  const Q = Math.PI / 2;
+  const near = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < 1e-9;
+  check('keys: A from east is north-ish (+yaw)', near(turnHeading(0.2, 1), Q));
+  check('keys: D from east is -yaw', near(turnHeading(-0.3, -1), -Q));
+  check('keys: two lefts are a U-turn', near(turnHeading(turnHeading(0, 1), 1), Math.PI));
+  // A tap asks for a nudge, a hold for the cross street, and never past it.
+  check('keys: a tap asks for TAP_DEG', near(turnReach(0), (TAP_DEG * Math.PI) / 180));
+  check('keys: held RAMP, the full quarter', near(turnReach(RAMP), Q) && near(turnReach(RAMP * 5), Q));
+  check('keys: the reach grows while held', turnReach(RAMP / 2) > turnReach(0) && turnReach(RAMP / 2) < Q);
 }
 
 console.log(`steered trips: mean ${(total / Math.max(1, arrived)).toFixed(1)}s`);

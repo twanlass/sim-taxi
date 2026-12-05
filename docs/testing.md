@@ -37,6 +37,7 @@ can be made and verified in a single step.
 | **routing** | `tools/taxi.mjs 30` | Given a target, the routed taxi actually **arrives** — while still stopping at every red |
 | **steer** | `tools/steer.mjs 20` | Swipes read the way they look on screen; a steered taxi (one queued turn at a time) arrives with no red run; hands off it goes straight on and holds at a dead end |
 | **scores** | `tools/scores.mjs` | The high-score table against a fake `localStorage`: ranking by score with nothing else reordering it, the five-row cap, name normalising, and every way storage misbehaves — corrupt JSON, hand-edited entries, a store that throws on read, one that throws on write |
+| **tunesave** | `tools/tunesave.mjs` | The Edit mode Save button's source rewriter (`tools/tune-save.mjs`), run against the real files in memory without writing to them: the client and server name the same targets, each `*_DEFAULTS` is still exported where the server looks, every numeric leaf rewrites and reads back without moving a line, comments stay beside their values, a constant is followed, a missing key is inserted in the object's own layout, and an expression is refused |
 | **eta** | `tools/eta.mjs 40 3` | Fits and grades the trip-time estimator every fare deadline is budgeted from. Runs before the soak: a drifted estimator makes the soak's numbers a measurement of the drift |
 | **fares** | `tools/soak.mjs 25 4 9` | Auto-plays the fare loop over **9 cities × 9 situations** with a fixed "player reaction" delay, and gates on a **band** around the median |
 | **signals** | `tools/signals.mjs` | Throughput, stationary fraction, green-wave hit rate. Informational — it reports rather than fails |
@@ -248,6 +249,59 @@ tube man (14 pieces) and each barge's gull flock (15) to one rigidly skinned mes
 the transforms are the ones the separate meshes had), and every trash pile into one instanced mesh
 for the bags and one for the sheen. Same run after: 202 on average, peak 249; the four shots of
 them (`tubeman`, `barge`, `trash-pile`, `garbage-truck`) came out pixel-identical on WebGPU.
+
+### How many times each pixel is shaded — the overdraw view
+
+On the phone the game is fill-bound ([below](#profiling-on-the-phone)): a frame costs roughly
+pixels × fragments per pixel × the shader's price per fragment. The overdraw view measures the middle
+term ([game/overdraw.js](../src/game/overdraw.js)). **Overdraw view** in ⚙️ Visuals › Draw calls, or
+`?overdraw`, replaces the frame with a heat map: blue is one fragment, the one every covered pixel
+has to cost, then green, yellow and red up to white at 8+. A legend on the page carries the live
+numbers: fragments per screen pixel, split into opaque and cut/blended, and the share of pixels at 3
+or more. It is WebGPU only.
+
+What a GPU actually shades depends on the GPU, so there are three modes:
+
+- **tiled** (the default): Apple's GPUs, so every iPhone and Mac. They sort a tile's opaque
+  triangles before shading, so an opaque surface costs one fragment where it is nearest and nothing
+  where it is covered, *whatever the draw order*. A cut (`alphaTest`) or blended surface cannot be
+  sorted out: its shader runs over its whole quad wherever it is in front of the nearest opaque
+  surface. Modelled as an opaque depth prepass, then one fragment for the nearest opaque surface and
+  one for every cut or blended layer in front of it.
+- **order**: an immediate-mode GPU (most Android, desktop NVIDIA/AMD) with early depth test, in the
+  order three draws. Opaque overdraw shows up here and nowhere else.
+- **all**: every fragment every triangle rasterises, with no depth test.
+
+**Overdraw breakdown** counts each cut or blended surface alone over the opaque prepass and lists
+them dearest first, in fragments per screen pixel, so the rows add up to the legend's cut/blended
+figure. It also logs as `[overdraw]`. `__taxi.overdraw` is the same object for a headless run:
+`setMode(...)`, `stats()`, `breakdown()`. The counts are made at half resolution: fragments per
+pixel is a ratio, and a full-size half-float readback of a 2x frame is 25–30 MB.
+
+It counts fragments, not their price, so a fragment of the asphalt's procedural shader weighs the
+same as one of a flat particle. Nor does it see the full-screen passes after the main one
+(occlusion, the bloom chain, the CRT), each about one more fragment on every pixel. The shadow map,
+the wet road's mirror and the HUD are left out too.
+
+First measurement, 2026-12-05, through `tools/shoot.mjs` (390×844 at 2x, shots 0 and 11). A count of
+fragments does not depend on the GPU drawing them, so the harness's software renderer gives the
+phone's numbers:
+
+| mode | fragments / pixel | opaque | cut + blended | pixels at 3+ |
+|---|---|---|---|---|
+| tiled | 1.16–1.17 | 0.94 | 0.22–0.23 | 3% |
+| order | 2.76–2.77 | 2.43 | 0.32–0.33 | 36% |
+| all | 4.29–4.32 | 3.87 | 0.42–0.44 | 94% |
+
+So on the phone, overdraw is not where the fill goes: the main pass shades about 1.17 fragments a
+pixel, and removing every cut and blended layer would save under a fifth of it. The price of each
+fragment is the lever, along with the full-screen passes. The cut and blended share at shot 11, by
+the breakdown: park grass 0.074, the canopy fuzz 0.048, the island's asphalt fade 0.045, the river
+0.028, the manhole steam 0.016 (by area, its sprite quads are the flat squares that show up green over
+empty road: blended, so shaded whole, however little of them is steam), everything else under 0.01.
+Hiding each in turn and re-measuring agrees with the breakdown to the third decimal. The trees are the hottest spots on screen (5–8 layers where the
+crowns overlap) but cover little of it. `order` is the number for an Android port: there the opaque
+overdraw is 2.4, and a depth prepass or a front-to-back sort would matter.
 
 ## Screenshots
 

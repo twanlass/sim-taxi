@@ -207,7 +207,9 @@ export const HAZE_SATURATION = 2.5;
  * change — so a tweak takes effect on the next frame and survives a running day cycle instead of
  * being overwritten by it.
  */
-export const hazeTuning = { skyH: HAZE_SKY_H, saturation: HAZE_SATURATION };
+export const hazeTuning = { skyH: HAZE_SKY_H, saturation: HAZE_SATURATION, top: HAZE_TOP };
+// `top` is the strength the ⚙️ panel last asked for, kept here because the weather overwrites the
+// fog's own every frame; it is what the Save button (game/tunesave.js) reads.
 
 const hazeHSL = { h: 0, s: 0, l: 0 };
 

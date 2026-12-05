@@ -7,6 +7,7 @@ import { color, jitterColor } from '../palette.js';
 import { taxiSignGeometry } from '../geometry/taxi.js';
 import { KERB_H } from './ground.js';
 import { lippedCap, glaze, glassMeshes } from './buildings.js';
+import { MAT, fillMat, patchProc, stampMat } from './procmat.js';
 import {
   DIR, GRID_I, GRID_J, HALF_ROAD, LANE, LTRAIN_NS, LTRAIN_WEST, isArterialX, isArterialZ,
   isSegmentClosed, junctionReach, laneOffZ, lineX, lineZ,
@@ -856,7 +857,9 @@ export function createGarage(block, rng, {
   // A pale gravel deck (the ladder) put the wrench and the sign over the brightest patch on the
   // block; the trim shaded down (the first pass) read as the coping in shadow.
   const deck = lippedCap(coping, frontX - bx0 + 0.36, 0.34, bz1 - bz0 + 0.36,
-    (bx0 + frontX) / 2, top, (bz0 + bz1) / 2, color('garageTrim'), color('garageRoof'));
+    (bx0 + frontX) / 2, top, (bz0 + bz1) / 2, color('garageTrim'), color('garageRoof'),
+    // A flat roof's pattern on the deck, like every other flat roof (Tyler, 2026-12-05, Edit mode).
+    { deck: (g) => stampMat(g, { top: MAT.ROOF, x: (bx0 + frontX) / 2, z: (bz0 + bz1) / 2 }) });
 
   // --- The pole's placement, worked out from the sign rather than chosen.
   //
@@ -1060,7 +1063,7 @@ export function createGarage(block, rng, {
   parts.forEach(stampAll);
   // The door's pane goes onto the glass mesh, stamped above so it rides the entrance wave.
   const { solid, glass: glassPanes } = glassMeshes(parts, 'garage');
-  const shell = new THREE.Mesh(mergeGeometries(solid, false), propMaterial());
+  const shell = new THREE.Mesh(mergeGeometries(fillMat(solid), false), patchProc(propMaterial()));
   solid.forEach((p) => p.dispose());
   shell.castShadow = true;
   shell.receiveShadow = true;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, hash01, propMaterial, stampEntry, unlitMaterial } from '../util/geo.js';
 import { color } from '../palette.js';
+import { MAT, fillMat, patchProc, stampMat } from './procmat.js';
 import { HALF_SPAN_X, HALF_SPAN_Z } from './grid.js';
 import { planLTrain, LTRAIN_DIMENSIONS } from '../game/ltrain.js';
 
@@ -245,6 +246,9 @@ export function createCrane(site, rng) {
   const stamp = (geo) => stampEntry(geo, anchor.x, anchor.z, anchor.rand);
   const yellow = color('craneYellow');
   const concrete = color('siteConcrete');
+  // The storey's concrete (columns, slab and stubs) is cast concrete all over (Tyler, 2026-12-05,
+  // Edit mode); one seed for the lot, so it reads as one pour.
+  const cast = (geo) => stampMat(geo, { top: MAT.CAST, side: MAT.CAST, x: deck.cx, z: deck.cz });
 
   // --- The static part: the new storey and the mast, in world space ---------------------------
   const parts = [];
@@ -258,18 +262,18 @@ export function createCrane(site, rng) {
   for (let k = 1; k < nz; k++) for (const s of [-1, 1]) posts.push([s * ix, -iz + (2 * iz * k) / nz]);
   const floorY = deck.y;
   for (const [px, pz] of posts) {
-    parts.push(box(COLUMN, slabTop - SLAB - floorY + 0.02, COLUMN, deck.cx + px, (floorY + slabTop - SLAB) / 2, deck.cz + pz, concrete));
+    parts.push(cast(box(COLUMN, slabTop - SLAB - floorY + 0.02, COLUMN, deck.cx + px, (floorY + slabTop - SLAB) / 2, deck.cz + pz, concrete)));
   }
   // The slab, the building's own footprint less a hair (its edge would otherwise sit flush over the
   // walls below — no shared plane, since the slab starts 2.1 above the wall's top, but there is no
   // reason to make the scan think about it).
-  parts.push(box(deck.cw - 0.1, SLAB, deck.cd - 0.1, deck.cx, slabTop - SLAB / 2, deck.cz, concrete));
+  parts.push(cast(box(deck.cw - 0.1, SLAB, deck.cd - 0.1, deck.cx, slabTop - SLAB / 2, deck.cz, concrete)));
   // The next storey begun: stubs on alternate columns, rebar out of their tops, and the timber
   // formwork for one more standing beside them.
   const rebar = color('siteRebar');
   posts.forEach(([px, pz], i) => {
     if (i % 2) return;
-    parts.push(box(COLUMN, STUB, COLUMN, deck.cx + px, slabTop + STUB / 2, deck.cz + pz, concrete));
+    parts.push(cast(box(COLUMN, STUB, COLUMN, deck.cx + px, slabTop + STUB / 2, deck.cz + pz, concrete)));
     for (const [rx, rz] of [[-0.08, -0.08], [0.08, 0.08]]) {
       parts.push(box(0.04, 0.5, 0.04, deck.cx + px + rx, slabTop + STUB + 0.25, deck.cz + pz + rz, rebar));
     }
@@ -285,7 +289,7 @@ export function createCrane(site, rng) {
   // The mast, from the deck up through the slab to the slewing ring.
   parts.push(...mastParts(mast.x, mast.z, floorY, jibY - 0.3, yellow));
   parts.forEach(stamp);
-  const storey = new THREE.Mesh(mergeGeometries(parts, false), propMaterial());
+  const storey = new THREE.Mesh(mergeGeometries(fillMat(parts), false), patchProc(propMaterial()));
   parts.forEach((p) => p.dispose());
   storey.castShadow = true;
   storey.receiveShadow = true;

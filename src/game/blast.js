@@ -1165,9 +1165,11 @@ export function createBlast(scene, rng) {
   }
 
   /** Which of WRECK_STYLES the *next* `fire` uses. Unknown names fall back to the default. */
+  let styleName = DEFAULT_WRECK_STYLE;
   function setStyle(name) {
+    styleName = name in WRECK_STYLES ? name : DEFAULT_WRECK_STYLE;
     style = WRECK_STYLES[name] ?? WRECK_STYLES[DEFAULT_WRECK_STYLE];
   }
 
-  return { fire, shock, burn, wantsCollar, update, active, tyreAt, setStyle, puffMesh, shardMesh, ringMesh, tyreMesh, glowMesh };
+  return { fire, shock, burn, wantsCollar, update, active, tyreAt, setStyle, styleName: () => styleName, puffMesh, shardMesh, ringMesh, tyreMesh, glowMesh };
 }

@@ -367,6 +367,10 @@ const YAW_JITTER = 0.22;
  * against 2.2 — and that is the right way round, since a phone's frame is mostly city.
  */
 const COUNT = 5;
+// How fast they drift, as a multiple of the wind, and how many cross over the city itself rather
+// than ringing it (the ⚙️ panel's Drift and Over the city).
+const DRIFT_SPEED = 1;
+const OVER_CITY = 0;
 const POOL = 28;
 
 // --- What colour the light is ------------------------------------------------------------------
@@ -414,7 +418,7 @@ export function createClouds(scene, rng, { count = COUNT } = {}) {
   // the other way. Off the run seed, like the aeroplane's heading: which way the sky is moving is
   // part of the situation, not part of the map.
   const drift = rng.chance(0.5) ? 1 : -1;
-  const state = { drift, count, overlap: OVERLAP, band: BAND, speed: 1, over: 0 };
+  const state = { drift, count, overlap: OVERLAP, band: BAND, speed: DRIFT_SPEED, over: OVER_CITY };
 
   const clouds = [];
   for (let i = 0; i < POOL; i++) {
