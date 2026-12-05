@@ -354,8 +354,6 @@ const SHOTS = [
 export const REPLAY_POST = Math.max(...SHOTS.map((s) => s.post));
 // How many cuts there are — main.js takes the run-end polaroid off the last one.
 export const REPLAY_SHOTS = SHOTS.length;
-// The last cut's span against the impact, in sim seconds: the iris (game/iris.js) closes across it.
-export const REPLAY_LAST = Object.freeze({ pre: SHOTS.at(-1).pre, post: SHOTS.at(-1).post });
 
 // Playback rate, as a fraction of real time: near full speed into the hit, dropping over the last
 // RAMP seconds before it and holding there through the blast. At these numbers a 0.3 + 0.3 shot is
@@ -689,6 +687,9 @@ export function createCrashReplay({
     armed: () => Boolean(crash),
     active: () => Boolean(run),
     /** For the headless check and `__taxi`: which shot, and where the playhead is against the hit. */
-    progress: () => (run ? { shot: run.index, u: run.t - crash.t0, yaw: run.yaw } : null),
+    // `from`/`to` are the shot's own span against the hit, which the tape can cut short of `post`.
+    progress: () => (run ? {
+      shot: run.index, u: run.t - crash.t0, yaw: run.yaw, from: run.from - crash.t0, to: run.to - crash.t0,
+    } : null),
   };
 }

@@ -119,7 +119,7 @@ import {
 import { createWreckage } from './game/wreckage.js';
 import { createEjection, EJECT_CLOSING } from './game/ejection.js';
 import { createWindshield } from './game/windshield.js';
-import { createTape, createCrashReplay, REPLAY_SHOTS, REPLAY_LAST } from './game/replay.js';
+import { createTape, createCrashReplay, REPLAY_SHOTS } from './game/replay.js';
 import { CARRY_DRAG, carrySpeed, carryTravel } from './util/carry.js';
 import { createFlyover } from './game/flyover.js';
 import { createSoundRings } from './game/soundrings.js';
@@ -9010,10 +9010,11 @@ function tick() {
     // The iris closes across the last cut in step with its slow motion (Tyler, 2026-12-05: "sync
     // it with the crash slow-mo"): driven by the cut's own playhead in sim time, so it closes as
     // slowly as the blast plays, and lands on the hold as the cut stops. The replay's last hold is
-    // the iris's hold and pinch (`lastHold` above), so the cut ends on black.
+    // the iris's hold and pinch (`lastHold` above), so the cut ends on black. Measured against the
+    // cut's real span, not its nominal one: a slow device records less past the hit, and an iris
+    // scaled to the nominal 0.7 stalled short of the hold (and a float short of 1 stalled it too).
     if (iris && irisSpot && at && at.shot === REPLAY_SHOTS - 1 && !reducedMotion()) {
-      const f = (at.u + REPLAY_LAST.pre) / (REPLAY_LAST.pre + REPLAY_LAST.post);
-      if (f < 1) iris.track({ ...irisSpot, y: 0.6 }, f);
+      if (at.u < at.to) iris.track({ ...irisSpot, y: 0.6 }, (at.u - at.from) / (at.to - at.from));
       else iris.tick();
     }
     if (snapshot && at && !replayPhotoDone && at.shot === REPLAY_SHOTS - 1 && at.u >= 0) {
