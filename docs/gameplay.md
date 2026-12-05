@@ -5232,10 +5232,30 @@ one thing that belongs here is that a timeout's shot is of the **drop-off the ta
 which is the only place in the game where the answer to "what went wrong" is somewhere other than
 where the taxi is standing.
 
+### The iris
+
+**Every run closes on an iris** (`game/iris.js`; Tyler, 2026-12-05: "instead of a Polaroid do a looney
+toons circle zoom in"). When the closing shot's hold is up — the replay's last cut for a wreck, the
+pull-in for a bust or a timeout — the screen goes black from the edges in, leaving a circle on what
+ended the run while the camera pushes in to 0.62 of the closing shot's zoom. It closes over 620ms,
+holds on the subject for 420ms (settling 6% tighter, so it reads as a held look rather than a
+stall), pinches shut in 170ms, and the card fades up out of 90ms of black: 1.3s, and a tap anywhere
+skips to the card. A wreck's circle is on the **impact point**, not the closing shot's centre, which
+sits halfway to the landing when the driver was thrown.
+
+It is a CSS mask rather than geometry: one fixed `#iris` div at z-index 29 (over the HUD, under
+`#run-end`) whose background is a radial gradient written every frame — nothing in the scene, and
+nothing to compile on the frame a run ends. The centre is re-projected each frame because the camera
+is still moving, and the hold radius is 4.4 **world units** rather than pixels, so it frames two
+crumpled cars the same on a portrait phone and a landscape one. Skipped under reduced motion.
+
+The card no longer carries a print. `?iris=classic` is the old ending: no iris, and the polaroid
+below over the title.
+
 ### The polaroid
 
-**Over the title sits a polaroid of the ending** (`game/polaroid.js`; `?gameover=classic` is the card
-without it). A wreck's print is a frame from the [crash replay](rendering.md#the-closing-shot)'s last
+*Under `?iris=classic`.* **Over the title sits a polaroid of the ending** (`game/polaroid.js`;
+`?gameover=classic` is the card without it). A wreck's print is a frame from the [crash replay](rendering.md#the-closing-shot)'s last
 and tightest cut, `PHOTO_AFTER` (0.14 sim seconds) past the impact, with the fireball over both
 cars — or the last frame that cut has, if the live beat recorded less than that past the hit. A
 replay tapped past before its last cut keeps the live beat's last frame instead, pulled in on the

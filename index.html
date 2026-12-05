@@ -822,6 +822,14 @@
       /* `display: flex` above beats the UA stylesheet's `[hidden] { display: none }`, so without
          this the game-over overlay renders from the first frame and dims the whole game. */
       #run-end[hidden] { display: none; }
+      /* The iris that closes a run (game/iris.js): black from the edges in, a circle left on the
+         ending. Its background is written every frame. Over every HUD piece and the rider chips
+         (20), under #run-end (30), so the card fades up on its black. */
+      #iris {
+        position: fixed; inset: 0; width: 100vw; height: 100vh;
+        z-index: 29; pointer-events: auto; touch-action: none;
+      }
+      #iris[hidden] { display: none; }
 
       /* The software keyboard, on the one screen that opens one. iOS does not resize the *layout*
          viewport when the keyboard comes up, so a `position: fixed; inset: 0` overlay still spans
