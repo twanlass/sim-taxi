@@ -192,7 +192,7 @@ import {
   setLampSnow, SNOW_UNIFORMS, CLOUD_UNIFORMS,
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
-import { createWaves } from './game/waves.js';
+import { createWaves, quotaFor } from './game/waves.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek } from './game/days.js';
 import { showDayCard } from './game/daycard.js';
 import { createHomeScreenTip } from './game/homescreen.js';
@@ -5529,6 +5529,7 @@ const hud = {
   strikes: document.getElementById('strikes'),
   rating: document.getElementById('rating'),
   shiftClock: document.getElementById('shift-clock'),
+  waveHud: document.getElementById('wave-hud'),
   dayGoal: document.getElementById('day-goal'),
   banner: document.getElementById('run-end'),
 };
@@ -5639,6 +5640,33 @@ function showShiftClock(left) {
     hud.shiftClock.classList.add('is-tick');
   }
   hud.shiftClock.setAttribute('aria-label', `Shift: ${text} left`);
+}
+
+// Arcade survival's counters (game/waves.js): the wave and the drop-offs left in it, with the
+// strike rings shown under them. Only while waves are on; the rings go back to whatever the rating
+// rule says otherwise.
+let waveHudShown = '';
+function showWaveHud() {
+  const on = wavesOn() && runBegun;
+  document.body.classList.toggle('waves-on', on);
+  if (hud.strikes) hud.strikes.hidden = on ? false : ratingOn;
+  if (!hud.waveHud) return;
+  hud.waveHud.hidden = !on;
+  if (!on) { waveHudShown = ''; return; }
+  const { wave, cleared } = waves.state;
+  const left = quotaFor(wave) - cleared;
+  const key = `${wave}/${left}`;
+  if (key === waveHudShown) return;
+  const turned = waveHudShown && !waveHudShown.startsWith(`${wave}/`);
+  waveHudShown = key;
+  hud.waveHud.querySelector('.wave-num').textContent = `Wave ${wave}`;
+  hud.waveHud.querySelector('.wave-left').textContent = `${left} to go`;
+  hud.waveHud.setAttribute('aria-label', `Wave ${wave}, ${left} ${left === 1 ? 'rider' : 'riders'} to go`);
+  if (turned) {
+    hud.waveHud.classList.remove('is-new');
+    void hud.waveHud.offsetWidth;
+    hud.waveHud.classList.add('is-new');
+  }
 }
 
 function updateRunTags() {
@@ -5797,7 +5825,9 @@ function landCombo(key, tier) {
 // Light one ring per rider let go on the kerb (see MAX_STRIKES). The newest pops, so the HUD answers
 // the rider storming off on the same frame.
 function showStrikes(count) {
-  if (ratingOn) { showRating(count); return; }
+  if (ratingOn) showRating(count);
+  // Kept current even while hidden: survival shows the rings whatever the rating says
+  // (`showWaveHud`), and can show them mid-run.
   if (!hud.strikes) return;
   const marks = hud.strikes.querySelectorAll('.strike');
   marks.forEach((mark, k) => {
@@ -6328,6 +6358,7 @@ function updateHud(dt) {
   const s = fares.state;
   updateRunTags();
   showShiftClock(s.shiftLeft);
+  showWaveHud();
   showDayGoal(s.money);
   if (!dayAnnounced && runBegun && !s.gameOver && (!opening || opening.phase() === 'done')) announceDay();
 

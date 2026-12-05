@@ -499,6 +499,23 @@
          the markup; main.js hides whichever is not in use, and `[hidden]` has to be restated
          because both rows set a `display`. */
       #strikes[hidden], #rating[hidden] { display: none; }
+
+      /* Arcade survival's counters (game/waves.js, Tyler, 2026-12-05: "simple counters for strikes
+         and riders and wave"): the wave and how many drop-offs are left in it, set like the shift
+         clock, over the strike rings. The wave number pops when it turns over. */
+      #wave-hud[hidden] { display: none; }
+      #wave-hud {
+        display: flex; align-items: baseline; gap: 8px; margin-top: 4px;
+        font-size: 18px; line-height: 20px; letter-spacing: 0.04em;
+        font-variant-numeric: tabular-nums; text-transform: uppercase;
+      }
+      #wave-hud .wave-left { font-size: 14px; opacity: 0.85; }
+      #wave-hud .wave-num { display: inline-block; transform-origin: left center; }
+      #wave-hud.is-new .wave-num { animation: strike-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+      @media (prefers-reduced-motion: reduce) {
+        #wave-hud.is-new .wave-num { animation: none; }
+      }
+      body.waves-on #strikes { margin-top: 8px; }
       #rating {
         display: flex; align-items: center; gap: 5px; margin-top: 4px;
         font-size: 18px; line-height: 20px; letter-spacing: 0.04em;
@@ -3311,6 +3328,11 @@
       <div class="money">$<span id="money">0</span></div>
       <!-- Riders let go on the kerb, out of MAX_STRIKES (game/fares.js). Three marks, lit one at a
            time by main.js as `missed` events land; the third never lights, because it ends the run. -->
+      <!-- Arcade survival's wave and the riders still to deliver in it (game/waves.js), above the
+           strike rings, which survival always shows. `showWaveHud` in main.js fills it. -->
+      <div id="wave-hud" role="status" aria-label="Wave 1" hidden>
+        <span class="wave-num">Wave 1</span><span class="wave-left">3 to go</span>
+      </div>
       <div id="strikes" role="img" aria-label="No riders lost" hidden>
         <span class="strike"></span><span class="strike"></span><span class="strike"></span>
       </div>

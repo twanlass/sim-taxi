@@ -2834,23 +2834,33 @@ difficulty tuner that keeps the pressure on and takes into account how the playe
 
 - **A wave is a number of drop-offs** (`quotaFor`: 3, 4, 5 … up to 8; wave 1 counts the tutorial
   fare). Clearing one pops "Wave N", holds new riders back for `BREATHER` (4 s) and starts the next.
-- **Each wave puts more riders on the kerb** (`kerbSize`: 2, 3, 3, 4, 4, 5 …) on a shorter top-up gap
-  (`gapFor`: 5 s down to 1.5 s).
-- **…on shorter clocks.** A rider's clock is their trip at cruise times the wave's pace (`paceFor`:
+- **Every rider let go is a strike** (Tyler, 2026-12-05: "walkoffs should be strikes"). In the race
+  a rider passed over walks off free, and steered in Joystick mode nobody is ever "sent for", so
+  Joystick runs had nothing to lose on the kerb. So a wave is "serve them all".
+- **Each wave lets more riders wait at once** (`kerbSize`: 2, 2, 3, 3, 4 at most) and brings them
+  faster (`gapFor` is `FARE_CYCLE / pressureFor`: pressure 0.75 up 0.1 a wave to 1.5, so a gap of
+  47 s down to 23 s; an empty board refills at once). Above a pressure of 1 riders arrive faster
+  than one taxi serves them, so the late waves are a matter of time.
+- **…on shorter clocks.** A rider's clock covers **the queue**: the rider aboard, everyone already
+  waiting in the order they turned up, then this one (fares.js). A served-next clock made the
+  second rider on any kerb a strike in waiting: measured, a perfect player was done by wave 2 in
+  under three minutes. That queue at cruise is multiplied by the wave's pace (`paceFor`:
   1.4, down 0.1 a wave to difficulty.js's 0.85 floor at wave 7) times a patience draw
   (`patienceFor`: 0.75–1.35, narrower than the race's own so a late kerb is not full of riders
   nobody can make; from wave 8 its top comes down 0.05 a wave to 0.95, so the squeeze never stops
   and a run does end). The delivery ramp's `pace` is not used in survival; the waves replace it.
-- **The run still ends the same way**: the third strike (a rider sent for and missed, or given up
-  aboard), a wreck or a bust. Riders passed over still walk off free. The run-end card shows the
-  deepest **Wave** in place of Time.
+- **The run ends** on the third strike, a wreck or a bust. The run-end card shows the deepest
+  **Wave** in place of Time.
+- **The HUD counts it** under the cash (`showWaveHud` in main.js, Tyler: "simple counters for
+  strikes and riders and wave"): "Wave 3" with the drop-offs left in it, "4 to go", and the three
+  strike rings under them, shown in survival whatever `?rating` says.
 
 **The tuner is one hidden number, `heat`** (-1 to 1), and it only touches the *next* rider's clock
 (±`PATIENCE_SWING`, 18%) and the gap before them (±`GAP_SWING`, 30%), never a rider already on the
 kerb. It moves on what the player did and nothing about where the taxi is (traffic never reacts to
 the player). **Every drop-off pushes it up a step**, a little more with clock to spare or at 2x or
 better and a little less when it scraped in (`TARGET_MARGIN`, 15% left, the measured median); **a
-strike knocks it back** about five drop-offs' worth; a rider walking off nudges it down; and a taxi
+strike knocks it back** about five drop-offs' worth (a walk-off is a strike); and a taxi
 under 60% health eases it while the damage stands, so a repair gives that back. A player who is not
 failing keeps getting squeezed until something gives, then gets a little room. `__taxi.waves`
 reads the wave, the drop-offs toward it and the heat live.
@@ -2861,8 +2871,8 @@ are ceilings:
 
 | | wave p10 / median / p90 | drop-offs median | minutes median | ended by |
 |---|---|---|---|---|
-| cruise | 3 / 4 / 6 | 15 | 13.7 | 12 strikes |
-| loco | 5 / 6 / 9 | 31 | 20.3 | 11 wrecks, 1 strikes |
+| cruise | 2 / 3 / 3 | 8 | 6.8 | 12 strikes |
+| loco | 4 / 4 / 5 | 17 | 11.1 | 12 strikes |
 | cruise, `classic` | | 13 | 12.0 | 12 strikes |
 | loco, `classic` | | 26 | 16.7 | 12 wrecks |
 

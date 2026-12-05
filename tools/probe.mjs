@@ -23802,7 +23802,7 @@ let chopperOrder; // likewise
   const mono = (f, dir) => ns.every((n, k) => k === 0 || dir * (f(n) - f(ns[k - 1])) >= 0);
   check('waves: quota and kerb never shrink, gap and pace never grow, pace stays above Loco\'s own',
     mono(quotaFor, 1) && mono(kerbSize, 1) && mono(gapFor, -1) && mono(paceFor, -1)
-    && paceFor(99) > 0.8 && kerbSize(99) <= 5,
+    && paceFor(99) > 0.8 && kerbSize(99) <= 4,
     `quota ${ns.map(quotaFor).join(',')} · kerb ${ns.map(kerbSize).join(',')} · gap ${ns.map((n) => gapFor(n).toFixed(1)).join(',')} · pace ${ns.map((n) => paceFor(n).toFixed(2)).join(',')}`);
 
   const w = createWaves();
@@ -23843,15 +23843,22 @@ let chopperOrder; // likewise
   const wv = createWaves();
   const wFares = createFareSystem(makeRng(seed + 791), wScene, { race: () => true, waves: () => wv });
   wFares.state.delivered = 1;
-  const kerbAfter = (secs) => {
-    for (let step = 0; step < 60 * secs; step++) { wTraffic.update(1 / 60); wFares.update(1 / 60, wTraffic.taxi); }
-    return wFares.state.fares.filter((f) => f.stage === 'waiting').length;
+  // Nobody drives the taxi here, so riders expire; held clocks keep the board about the spawner.
+  wFares.setPaused(true);
+  const kerbOver = (secs) => {
+    let most = 0;
+    for (let step = 0; step < 60 * secs; step++) {
+      wTraffic.update(1 / 60); wFares.update(1 / 60, wTraffic.taxi);
+      most = Math.max(most, wFares.state.fares.filter((f) => f.stage === 'waiting').length);
+    }
+    return most;
   };
-  const k1 = kerbAfter(12);
-  wv.state.wave = 6;
-  const k6 = kerbAfter(12);
-  check('waves: a live board tops the kerb up to the wave\'s size',
-    k1 === kerbSize(1) && k6 === kerbSize(6), `wave 1: ${k1} waiting (want ${kerbSize(1)}), wave 6: ${k6} (want ${kerbSize(6)})`);
+  const k1 = kerbOver(90);
+  wv.state.wave = 7;
+  wv.state.heat = 1;
+  const k7 = kerbOver(90);
+  check('waves: a live board tops the kerb up to the wave\'s size and no further',
+    k1 === kerbSize(1) && k7 === kerbSize(7), `wave 1: ${k1} waiting at most (want ${kerbSize(1)}), wave 7: ${k7} (want ${kerbSize(7)})`);
 }
 
 // Ride share (game/rideshare.js): the hidden tally on its own, then the two things it drives in

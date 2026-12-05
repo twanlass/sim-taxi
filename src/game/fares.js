@@ -1618,8 +1618,21 @@ export function createFareSystem(rng, scene, {
       const wave = waves();
       if (wave) {
         // Survival: the wave's pace and the tuner, in place of the delivery ramp — see waves.js.
+        // And the clock covers the **queue**, not just this rider: the one aboard, then everyone
+        // already waiting in the order they turned up, then this one. Every rider let go is a strike
+        // in survival, so a served-next clock (which assumes nobody else on the kerb is served
+        // first) made the second rider on any kerb a strike in waiting — measured, a perfect player
+        // was done by wave 2 in under three minutes.
         const tuning = difficulty.getTuning();
-        const { patience, limit } = wave.limitFor(budget.work, {
+        const queue = [];
+        const riding = carrying();
+        if (riding) queue.push(...(riding.checkpoints ?? []), riding.dropoff);
+        for (const other of state.fares) {
+          if (other !== fare && other.stage === 'waiting') queue.push(other.pickup, other.dropoff);
+        }
+        queue.push(spot, fare.dropoff);
+        const work = chainSeconds(planOrigin(taxiCar), queue) ?? budget.work;
+        const { patience, limit } = wave.limitFor(work, {
           rng, reaction: tuning.reactionAllowance, floor: tuning.clockFloor,
           ceiling: tuning.clockCeiling, hp: taxiHealth(),
         });
@@ -2179,6 +2192,8 @@ export function createFareSystem(rng, scene, {
       const wave = waves();
       if (wave) {
         if (wave.holding(state.elapsed)) return false;
+        // An empty board — nobody waiting, nobody aboard — refills at once, as the ordinary loop does.
+        if (state.fares.length === 0) return true;
         if (waitingAll().length >= wave.kerb()) return false;
         return state.elapsed - state.lastSpawnAt >= wave.gap(taxiHealth());
       }
@@ -2442,11 +2457,13 @@ export function createFareSystem(rng, scene, {
         // The race's kerb: a rider the taxi was never sent for is one the player passed over, with
         // two others beside them — they walk off, and it costs nothing but the fare. See
         // RACE_WAITING.
-        if (race() && fare.stage === 'waiting' && !fare.directed) {
+        // Not in survival (game/waves.js): there every rider let go is a strike, which is the
+        // survival (Tyler, 2026-12-05: "walkoffs should be strikes" — steered, nobody is ever
+        // `directed`, so a free walk-off left Joystick runs nothing to lose on the kerb).
+        if (race() && !waves() && fare.stage === 'waiting' && !fare.directed) {
           const missed = state.fares.indexOf(fare);
           if (missed !== -1) state.fares.splice(missed, 1);
           beginBail(fare, taxiCar);
-          waves()?.walked();
           emit('walked', fare);
           continue;
         }

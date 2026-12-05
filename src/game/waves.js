@@ -6,10 +6,12 @@
  * pressure on and takes into account how the player is doing."
  *
  * **A wave is a number of drop-offs** (`quotaFor`). Clear it and the next one starts: a beat with
- * no new riders (`BREATHER`), "Wave N" over the city, and then a bigger kerb on shorter clocks. The
- * rider race underneath is unchanged — riders passed over walk off free, a rider sent for and
- * missed is a strike — so what ends a run is what always ended one: the third strike, a wreck or a
- * bust. The waves are how far you got.
+ * no new riders (`BREATHER`), "Wave N" over the city, and then a bigger kerb, faster arrivals and
+ * shorter clocks. **Every rider let go is a strike** (Tyler, 2026-12-05: "walkoffs should be
+ * strikes" — steered in Joystick mode nobody is ever sent for, so the race's free walk-off left those
+ * runs nothing to lose on the kerb), so the wave is "serve them all": each clock is budgeted over the
+ * queue ahead of it (fares.js), and the kerb and arrivals are sized off what one taxi can serve.
+ * What ends a run: the third strike, a wreck or a bust. The waves are how far you got.
  *
  * **The tuner is one hidden number, `heat`, in [-1, 1].** It moves on things the player did, never
  * on where the taxi happens to be (Tyler's rule: traffic and the city never react "smartly" to the
@@ -21,7 +23,7 @@
  * - and a little more or less by how much clock was left (`TARGET_MARGIN`), and a little more for a
  *   drop-off at 2x or better (moves are the player saying "I have room");
  * - **a strike knocks it well back** (`HEAT_STRIKE`, about five drop-offs' worth), which is the
- *   one unambiguous sign that the clocks have got ahead of the player;
+ *   one unambiguous sign that the clocks have got ahead of the player — a rider walking off counts;
  * - and a battered taxi eases it while the damage stands (`hpEase`, read at each spawn rather than
  *   stored, so a repair gives it back).
  *
@@ -30,12 +32,14 @@
  * A strong player gets each wave's clocks a little shorter than written; a struggling one a little
  * longer. Nobody gets a wave easier than the one before it was written.
  *
- * Pure and DOM-free, like difficulty.js. fares.js drives it (spawn, refill, drop-off, walk-off,
+ * Pure and DOM-free, like difficulty.js. fares.js drives it (spawn, refill, drop-off,
  * strike) and main.js only shows the waves and resets it with the run. `?arcade=classic` turns the
  * whole thing off and plays the continuous rider race as it was.
  *
  * Every number here is a first guess, for tuning by playing.
  */
+
+import { FARE_CYCLE } from './difficulty.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -43,14 +47,22 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const quotaFor = (n) => Math.min(8, 2 + n);
 
 /**
- * Riders the kerb is topped up to in wave `n`. MAX_FARES + RACE_SPARE_SLOTS in fares.js is seven
- * slots: five on the kerb, one in the car and one climbing out still fits, and a spawn with no free
- * slot is skipped rather than wrong.
+ * Most riders the kerb holds in wave `n`. Every rider let go is a strike in survival, so this is
+ * how many the player may have to juggle at once, not how many they get to choose between: a first
+ * cut at the race's 2→5 (with walk-offs free) ended a perfect player inside three minutes once
+ * walk-offs counted.
  */
-export const kerbSize = (n) => Math.min(5, 2 + Math.floor(n / 2));
+export const kerbSize = (n) => Math.min(4, 1 + Math.ceil(n / 2));
 
-/** Seconds between top-ups in wave `n`, before the tuner. */
-export const gapFor = (n) => Math.max(1.5, 5 - 0.5 * (n - 1));
+/**
+ * Riders offered per rider one taxi can serve in wave `n` — difficulty.js's `pressure`, by wave.
+ * Below 1 the kerb drains between arrivals; above it, it fills faster than anyone can empty it,
+ * and the wave is a matter of time.
+ */
+export const pressureFor = (n) => Math.min(1.5, 0.75 + 0.1 * (n - 1));
+
+/** Seconds between arrivals in wave `n`, before the tuner: FARE_CYCLE / pressure. */
+export const gapFor = (n) => FARE_CYCLE / pressureFor(n);
 
 /**
  * The wave's clock over the trip at cruise — difficulty.js's `pace`, but stepped by wave rather
@@ -100,7 +112,6 @@ const HEAT_STEP = 0.08;
 const HEAT_PER_MARGIN = 0.2;
 const HEAT_COMBO = 0.04;
 const HEAT_STRIKE = -0.4;
-const HEAT_WALKED = -0.01;
 // Below this much health the taxi starts easing the clocks, up to HP_EASE heat at a wreck's door.
 const HP_EASE_FROM = 0.6;
 const HP_EASE = 0.3;
@@ -167,8 +178,6 @@ export function createWaves() {
     /** A rider sent for and lost: a strike. */
     struck: () => { state.heat = clamp(state.heat + HEAT_STRIKE, -1, 1); },
 
-    /** A rider passed over who walked off. */
-    walked: () => { state.heat = clamp(state.heat + HEAT_WALKED, -1, 1); },
 
     /** Heat as the next rider will see it, for the tools and `__taxi`. */
     heat: effectiveHeat,
