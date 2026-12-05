@@ -1873,8 +1873,11 @@ what the stick asked for and what the assists did to it, from `freeDrive.debug`.
 the stick ring (every thumb angle at the ground heading it asks for, solid street colour where it
 snaps, dim where free), the nose, the push as drawn (grey), corrected (blue), the street it snapped
 to, the final heading after lane assist (yellow), the lane lane assist pulls toward with the offset
-to it, and the city's lane (cyan). Top left, the stick itself: the same snap map in thumb angles,
-dotted rays where each street is drawn, the push, the corrected heading, and the numbers.
+to it, and the city's lane (cyan). Top left, the numbers, and above them, while a pad is steering,
+the stick itself: the same snap map in thumb angles, dotted rays where each street is drawn, the
+push and the corrected heading. On the touch stick that drawing is left out (Tyler: "Hide the thumb
+stick viz here when using touch stick"), since the real stick is on screen, and the panel shrinks
+to the numbers.
 The turn detent is magenta: while it holds, a thick line down the street it caught, a ring round
 the taxi, the stick window that keeps it and a white tick at the stick heading it caught (with the
 12° either side that lets go); while a swung corner is armed but the nose is not yet near a street,

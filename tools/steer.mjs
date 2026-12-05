@@ -986,6 +986,49 @@ taxi.stickNudge = 0;
         !slant.land && slant.top === 0 && !off.land && off.top === 0,
         `slant ${slant.top.toFixed(1)}, classic ${off.top.toFixed(1)}`);
     }
+    // A handbrake drift round the corner onto an arch, the brake still held into the deck, flies Big
+    // Air: the slide pays at the launch (`ARCH_ALIGN_SLIDE`). On main it hopped nothing, the car
+    // reaching the crest still drifting with the thumb on the brake (Tyler: "drift combo isn't
+    // trigger big air when doing it over a bridge").
+    {
+      const banks = riverBanks();
+      let archI = -1;
+      for (let i = 0; i <= GRID_I && archI < 0; i++) {
+        if (Number.isFinite(deckHeightAt(lineX(i), (banks.z0 + banks.z1) / 2).toCrest)) archI = i;
+      }
+      let jz = -Infinity;
+      for (let j = 0; j <= GRID_J; j++) if (lineZ(j) < banks.z0 && lineZ(j) > jz) jz = lineZ(j);
+      const lands = [];
+      traffic.onTaxiLand((e) => lands.push(e));
+      let want = Math.PI;
+      let braking = false;
+      const aim = () => { const sv = toScreen(Math.cos(want), -Math.sin(want)); return { dx: sv.x * 40, dy: sv.y * 40, len: 40 }; };
+      const fs = createFreeDrive({ taxi, toScreen, live: () => true, stick: aim, net,
+        locoSpeed: () => boostCruise(), locoHeld: () => !braking });
+      fs.update(STEP);
+      // Westbound on the north bank's street, turning south onto the arch 10 units short of it.
+      fs.place(lineX(archI) + 30, jz - 2, Math.PI);
+      taxi.v = boostCruise();
+      taxi.stalled = false;
+      taxi.braking = false;
+      // `place` lands on the next update, so the corner below is measured from where it put the car.
+      fs.update(STEP);
+      let brakeAt = null;
+      let big = false;
+      const drifts0 = taxi.drifts ?? 0;
+      for (let t = 0; t < 5 && !lands.length; t += STEP) {
+        if (want === Math.PI && taxi.x - lineX(archI) < 10) { want = -Math.PI / 2; brakeAt = t; }
+        braking = brakeAt != null && t < brakeAt + 1;
+        taxi.braking = braking;
+        fs.update(STEP);
+        traffic.update(STEP);
+        big ||= taxi.hopBig === true;
+      }
+      taxi.braking = false;
+      check('a handbrake drift held round the corner onto an arch flies Big Air, and pays its kick',
+        lands[0]?.big && big && (taxi.drifts ?? 0) > drifts0,
+        `landed ${lands.length ? (lands[0].big ? 'big' : 'hop') : 'never'}, drifts +${(taxi.drifts ?? 0) - drifts0}`);
+    }
     // The drawbridge: its arms down are a wall the taxi stops at; with the leaves rising through the
     // jump window and the taxi on the gas it is Mega Air over the gap; open, it is a road.
     {
