@@ -87,7 +87,7 @@ import { createBurgerRun } from '../src/game/burgerrun.js';
 import { createOvertakeCombo, OVERTAKE_BLIP_MS, OVERTAKE_GRACE } from '../src/game/overtake.js';
 import { createOpening, exitPath, entryPath, REPAIR_GAP } from '../src/game/opening.js';
 import { createDepotRun } from '../src/game/depotrun.js';
-import { spinTaxi, driftTaxi, kickDrift, DRIFT_KICK_WINDOW, DRIFT_MIN_V, DRIFT_ANGLE, DRIFT_EXIT, DRIFT_CHAIN, createTraffic, lightPhase, displayPhase, setPriorityJunction, isUnsignalised, ringAxisAt, placeCar, approachRoom, setClosedLanes, isLaneClosed, ROAD_Y, HOP_LEN, DRIFT_LAUNCH_LEN, DRIFT_LAUNCH_HEIGHT, onDriftLaunch, setBarrelRoll, setBigAirStyle, setHopStyle, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, HOP_MIN_V, STOP_SETBACK, SIGNAL_LEAD, SIGNAL_LINGER, wheelAnchors, WHEEL_R, STEER_MAX, SPEED, CAR_LEN, CAR_W, landingBounce, landingRoll, BOUNCE_DUR, TRUCK_W, SPAWN_CLEARANCE, POLICE_FLEET,
+import { spinTaxi, driftTaxi, kickDrift, DRIFT_KICK_WINDOW, DRIFT_MIN_V, DRIFT_ANGLE, DRIFT_EXIT, DRIFT_CHAIN, createTraffic, lightPhase, displayPhase, setPriorityJunction, isUnsignalised, ringAxisAt, placeCar, approachRoom, setClosedLanes, isLaneClosed, ROAD_Y, HOP_LEN, DRIFT_LAUNCH_LEN, DRIFT_LAUNCH_HEIGHT, onDriftLaunch, setBarrelRoll, setBigAirStyle, setAirPhysics, setHopStyle, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, HOP_MIN_V, STOP_SETBACK, SIGNAL_LEAD, SIGNAL_LINGER, wheelAnchors, WHEEL_R, STEER_MAX, SPEED, CAR_LEN, CAR_W, landingBounce, landingRoll, BOUNCE_DUR, TRUCK_W, SPAWN_CLEARANCE, POLICE_FLEET,
   LOCO_DEFAULTS, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, boostCruise, overdriveTop, MPH_PER_UNIT, locoWeave, locoWeaveFade, MIN_GAP, ENVELOPE, CIRCLE_OFFSET, DODGE_MARGIN, carGeometry, CABIN_TOP, copLaysRubber, uturnWindow } from '../src/sim/traffic.js';
 import { loadLocoTuning, saveLocoTuning, clearLocoTuning } from '../src/game/locostash.js';
 import { createRoadwork, BARRIER_S, CONE_ROW, ROADWORKS_MODE } from '../src/game/roadwork.js';
@@ -21595,7 +21595,7 @@ let chopperOrder; // likewise
   // ?bigair=classic it is the ordinary hop.
   {
     const lLine = bridgeLines().find((i) => riverCrossing(i) === 'fixed');
-    const fly = (exitDir, { release = false, carry = 3, late = null } = {}) => {
+    const fly = (exitDir, { release = false, carry = 3, late = null, v = 31 } = {}) => {
       const lScene = new THREE.Scene();
       const lTraffic = createTraffic(makeRng(seed + 96), lScene, 1);
       const lTaxi = lTraffic.taxi;
@@ -21604,9 +21604,9 @@ let chopperOrder; // likewise
       lTaxi.route = [exitDir, exitDir === DIR.PZ ? DIR.PZ : exitDir];
       lTaxi.routeConsumed = false;
       lTaxi.boost = true;
-      lTaxi.v = 31;
+      lTaxi.v = v;
       // A kick in hand, held long enough to see the whole flight out.
-      lTaxi.drift = { phase: 'carry', lane: lTaxi.lane.id, v: 31, t: 0, carry, kicked: true };
+      lTaxi.drift = { phase: 'carry', lane: lTaxi.lane.id, v, t: 0, carry, kicked: true };
       lTaxi.driftTier = 1;
       lTaxi.driftHp = lTaxi.hp ?? 0;
       let big = false;
@@ -21616,6 +21616,7 @@ let chopperOrder; // likewise
       let landS = null;
       let launchTravelled = null;
       let air = null;
+      let plan = null;
       // The barrel roll: the lowest the body's own up vector gets, and where it is on touchdown.
       let minUp = 1;
       let landUp = null;
@@ -21638,6 +21639,7 @@ let chopperOrder; // likewise
         if (before == null && lTaxi.hopFrom != null) {
           big = onDriftLaunch(lTaxi);
           launchTravelled = lTaxi.hopFrom;
+          plan = lTaxi.airPlan ?? null;
         }
         if (lTaxi.hopFrom != null) {
           peak = Math.max(peak, lTraffic.taxiGroup.position.y - ROAD_Y);
@@ -21654,7 +21656,7 @@ let chopperOrder; // likewise
       }
       const detoured = lTaxi.detoured === true;
       lTraffic.dispose?.();
-      return { big, peak, landing, landLane, landS, air, minUp, landUp, airV, detoured };
+      return { big, peak, landing, landLane, landS, air, minUp, landUp, airV, detoured, plan };
     };
     const straight = fly(DIR.PZ);
     const detour = fly(DIR.PX, { late: [DIR.PX, DIR.PX] });
@@ -21690,8 +21692,29 @@ let chopperOrder; // likewise
       straight.landing ? `down at z ${straight.landing.z.toFixed(2)} (far bank ${rBanks.z1.toFixed(2)}), `
         + `s ${straight.landS?.toFixed(2)} of ${straight.landLane?.length.toFixed(2)}` : 'never landed');
     check('with the brake held the whole way, the flight is still its full length',
-      straight.air !== null && straight.air >= DRIFT_LAUNCH_LEN && straight.air < DRIFT_LAUNCH_LEN + 1,
-      `${straight.air?.toFixed(2)} of ${DRIFT_LAUNCH_LEN}`);
+      straight.air !== null && straight.plan && straight.air >= straight.plan.len
+        && straight.air < straight.plan.len + 1,
+      `${straight.air?.toFixed(2)} of ${straight.plan?.len.toFixed(2)}`);
+    // On the physics (AIR_G): a harder kick flies further and higher, the assist still puts it on
+    // the street before the hold line, and ?airphysics=classic is the one fixed arc at any speed.
+    const fast = fly(DIR.PZ, { v: 37.6 });
+    const slow = fly(DIR.PZ, { v: 24 });
+    check('Big Air is a projectile: a faster kick flies longer and higher, and every one lands on the street',
+      slow.big && fast.big && slow.plan && fast.plan
+      && fast.plan.natural > straight.plan.natural && straight.plan.natural > slow.plan.natural
+      && fast.peak > straight.peak + 0.5 && straight.peak > slow.peak + 0.5
+      && [slow, straight, fast].every((r) => r.landLane && cityNetwork().dirOfLane(r.landLane) === DIR.PZ
+        && r.landS < r.landLane.length - STOP_SETBACK - 1),
+      [slow, straight, fast].map((r) => `${r.airV.toFixed(0)} u/s: ${r.air?.toFixed(1)} long (natural `
+        + `${r.plan?.natural.toFixed(1)}), ${r.peak.toFixed(1)} up, down at s ${r.landS?.toFixed(1)}`).join('; '));
+    setAirPhysics('classic');
+    const cSlow = fly(DIR.PZ, { v: 24 });
+    const cFast = fly(DIR.PZ, { v: 37.6 });
+    setAirPhysics();
+    check('...and under ?airphysics=classic every kick flies the one fixed arc',
+      cSlow.big && cFast.big && !cSlow.plan && !cFast.plan
+      && Math.abs(cSlow.air - cFast.air) < 1 && Math.abs(cSlow.peak - cFast.peak) < 0.3,
+      `${cSlow.air?.toFixed(1)}/${cSlow.peak.toFixed(1)} against ${cFast.air?.toFixed(1)}/${cFast.peak.toFixed(1)}`);
     check('a route turning at the far bank still flies Big Air, straight on, drops the route to re-plan and refuses the corner back',
       detour.big && detour.landing?.big === true && detour.landLane
       && cityNetwork().dirOfLane(detour.landLane) === DIR.PZ && detour.detoured,
@@ -21772,7 +21795,7 @@ let chopperOrder; // likewise
   // never sets a wheel on the deck.
   {
     const bLine = drawbridgeLine();
-    const jump = ({ press = true, classic = false, flip, letGo = null, stranded = false } = {}) => {
+    const jump = ({ press = true, classic = false, flip, letGo = null, stranded = false, at = STUNT_FROM + 0.02 } = {}) => {
       setMegaFlip(flip);
       const jScene = new THREE.Scene();
       const bridge = createDrawbridge(jScene, makeRng(seed + 837), { stunt: !classic });
@@ -21794,13 +21817,13 @@ let chopperOrder; // likewise
       bridge.request();
       const deck = new Set(bridge.laneIds);
       const out = { held: 0, early: false, kind: null, liftAt: null, peak: 0, minUp: 1, landUp: null,
-        landing: null, knocked: false, onDeck: false, inverted: 0, air: 0 };
+        landing: null, knocked: false, onDeck: false, inverted: 0, air: 0, plan: null, landLane: null, landS: null };
       let upright = true;
       const up = new THREE.Vector3();
       jTraffic.onTaxiLand((event) => { out.landing = out.landing ?? event; });
       for (let f = 0; f < 60 * 20 && !out.landing; f++) {
         const a = bridge.state.lift * BRIDGE_LIFT_ANGLE;
-        jTaxi.boost = press && bridge.state.phase === 'lifting' && a >= STUNT_FROM + 0.02;
+        jTaxi.boost = press && bridge.state.phase === 'lifting' && a >= at;
         if (letGo !== null && out.air > letGo) jTaxi.boost = false;
         bridge.update(1 / 60, jTraffic.cars);
         const before = jTaxi.hopFrom;
@@ -21815,6 +21838,8 @@ let chopperOrder; // likewise
           out.liftAt = a;
         }
         if (jTaxi.hopFrom != null) out.peak = Math.max(out.peak, jTraffic.taxiGroup.position.y - ROAD_Y);
+        if (jTaxi.megaPlan) out.plan = jTaxi.megaPlan;
+        if (out.landing && !out.landLane) { out.landLane = jTaxi.lane; out.landS = jTaxi.s; }
         if (jTaxi.hopFrom != null || before != null) out.air += 1;
         up.set(0, 1, 0).applyQuaternion(jTraffic.taxiGroup.quaternion);
         out.minUp = Math.min(out.minUp, up.y);
@@ -21859,6 +21884,25 @@ let chopperOrder; // likewise
         let0.landing && held.landing && let0.air <= held.air + 6 && let0.landing.z > far + 4,
         `${let0.air} frames in the air against ${held.air} held`
         + (let0.landing ? `, down at z ${let0.landing.z.toFixed(1)}` : ', never landed'));
+      // On the physics (MEGA_G): a jump taken late, on a steeper leaf, goes higher than one taken
+      // early, both land on the street past the far bank before its hold line, and
+      // ?airphysics=classic flies the one scripted arc either way.
+      const early = jump({ at: STUNT_FROM + 0.02 });
+      const late = jump({ at: STUNT_FROM + 0.4 });
+      check('Mega Air is a projectile: a steeper leaf throws it higher, and both land on the street',
+        early.plan && late.plan && early.liftAt < late.liftAt && late.peak > early.peak + 1
+        && [early, late].every((r) => r.landLane && r.landing.z > far + 4
+          && r.landS < r.landLane.length - STOP_SETBACK - 1),
+        [early, late].map((r) => `leaf ${((r.liftAt ?? 0) * 180 / Math.PI).toFixed(0)}°: ${r.peak.toFixed(1)} up, `
+          + `${r.plan?.len.toFixed(1)} off the tip, down at s ${r.landS?.toFixed(1)} of ${r.landLane?.length.toFixed(1)}`).join('; '));
+      setAirPhysics('classic');
+      const cEarly = jump({ at: STUNT_FROM + 0.02 });
+      const cLate = jump({ at: STUNT_FROM + 0.4 });
+      setAirPhysics();
+      check('...and under ?airphysics=classic the flight off the tip is the fixed arc',
+        !cEarly.plan && !cLate.plan && cEarly.landing && cLate.landing
+        && Math.abs(cEarly.landing.z - cLate.landing.z) < 0.5,
+        `down at z ${cEarly.landing?.z.toFixed(1)} and ${cLate.landing?.z.toFixed(1)}`);
       const shy = jump({ press: false });
       check('without Loco the taxi never drives onto the shut span', !shy.onDeck && shy.kind === null,
         `on deck ${shy.onDeck}, kind ${shy.kind}`);

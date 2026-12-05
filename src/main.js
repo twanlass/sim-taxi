@@ -76,7 +76,7 @@ import {
   createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE, TRUCK_LEN, TRUCK_W, laysPassRubber, copLaysRubber, SPEED,
   ROAD_Y, CAR_LEN, CAR_W, wheelAnchors,
   boostCruise, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, LOCO_DEFAULTS, driftTaxi, kickDrift, driftHolds, DRIFT_CHAIN,
-  onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter,
+  onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter,
   configureSignals, setGrip, setRunningLights, setRunningLightsAt, runningLightsAt, isLaneClosed, FISHTAIL_TIME,
   airborneHeight, setSlip,
 } from './sim/traffic.js';
@@ -2139,6 +2139,9 @@ setDodge(new URLSearchParams(window.location.search).get('swerve'));
 // A hop always comes down; `?hop=classic` lets the brake park the taxi in mid-air again.
 setHopStyle(new URLSearchParams(window.location.search).get('hop'));
 setBigAirStyle(new URLSearchParams(window.location.search).get('bigair'));
+// Big Air flown as a projectile off the launch speed (sim/traffic.js, AIR_G); `?airphysics=classic`
+// is the old fixed arc.
+setAirPhysics(new URLSearchParams(window.location.search).get('airphysics'));
 setFreeTraffic(new URLSearchParams(window.location.search).get('freetraffic'));
 const bootleg = createBootleg({
   taxi: traffic.taxi,

@@ -1574,3 +1574,14 @@ out to full colour. It was the only image on the card, and it was a small one �
 phone. The iris replaced it as the cartoon close a run gets (Tyler: "instead of a Polaroid do a
 looney toons circle zoom in"), trading the still on the card for a held look at the wreck itself,
 live and at the camera's own zoom, before the card. `?iris=classic` keeps it.
+
+## Big Air on a fixed arc (until 2026-12-05)
+
+Every Big Air flew the same `sin(πu)` arc, `DRIFT_LAUNCH_LEN` = 20 units long and
+`DRIFT_LAUNCH_HEIGHT` = 10 high, whatever speed the taxi hit the hump at, with the nose on a fixed
+`0.5·cos(πu)` and the barrel roll on a smoothstep between 12% and 78% of the arc. Twenty units was
+derived from the launch point to land 3.25 (or 0.6 past an arterial) into the next street. Tyler
+found it "super scripted": a tier-3 kick and a tier-1 drew identical flights. Replaced by the
+projectile and landing assist in [river.md](river.md#the-drift-launch); `?airphysics=classic` keeps it.
+Mega Air's flight off the drawbridge's tip went the same way the same day: it was a fixed `sin` to
+`MEGA_AIR_HEIGHT` = 14 landing `MEGA_AIR_PAST` into the street, whatever the leaf's angle.
