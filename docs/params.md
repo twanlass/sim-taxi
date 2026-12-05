@@ -206,6 +206,8 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?swerve=classic` | The overtake combo is for a car in front only: a car stopped or creeping in the junction ahead is hit rather than swerved round | | [traffic.md](traffic.md#swerving-round-a-car-stood-in-the-junction) |
 | `?passpace=classic` | The overtaking taxi held back to the passed car's speed while it swings out, and to a truck's through every junction of the pass | #520 | [traffic.md](traffic.md) |
 | `?hop=classic` | A hop can stall in mid-air: braking (or crawling) over the hump hangs the taxi in the air | | [river.md](river.md) |
+| `?autodrive=classic` | The routed taxi cruises itself between presses again (Loco still bottomless), rather than rolling to a stop whenever the pill is up | | [gameplay.md](gameplay.md#crazy-taxi-mode) |
+| `?locogas=classic` | Loco Mode off a tank again: the fuel gauge, fuel from drop-offs, packages, burgers, drifts, Big Air and barricades, the empty-tank lockout, and the gas station selling it | | [gameplay.md](gameplay.md#crazy-taxi-mode) |
 | `?fuel=limited` | Steering's bottomless Loco tank (and hidden gauge) back to the ordinary one that drains and refills: with the combined pill, gas speed once it runs dry | | [gameplay.md](gameplay.md#steering) |
 | `?controls=classic` | Joystick mode's stick and pedals as they were: a dark blurred well with a dark knob, and the NES B and A discs, instead of plain translucent white glass discs with a springy press | | [gameplay.md](gameplay.md#steering) |
 | `?locobutton=classic` | Joystick mode's row of three — brake, a green gas pedal and Loco on its own button — instead of gas and Loco in one pill | | [gameplay.md](gameplay.md#steering) |

@@ -2581,6 +2581,20 @@ export function driftTaxi(car) {
 
 /** Whether the drift has the car — kicked, so sliding and holding its own speed. Before the kick a
  * drift is only armed and the taxi drives (and brakes) as if there were none. */
+/**
+ * The ceiling a coasting taxi (`car.coasting`) may not rise above this frame: last frame's speed,
+ * less a roll at COAST_DECEL. Applied as a `min` over whatever the branch already decided, so it can
+ * only ever slow the car — a red or a leader still brakes it harder — and it never touches a move
+ * that owns the speed outright: the drift's slide and the hop (Big Air, the bridge) fly on regardless
+ * of the pill, as they always have (see `fullPower`).
+ */
+function coastCap(car, vWas, dt) {
+  if (!car.coasting || car.braking || driftHolds(car) || car.hopFrom != null) {
+    return Infinity;
+  }
+  return Math.max(0, vWas - COAST_DECEL * dt);
+}
+
 export function driftHolds(car) {
   return !!car.drift?.kicked;
 }
@@ -2673,6 +2687,12 @@ const BRAKE = 17.5;           // units/s^2 shedding speed; ~2.1 units to stop fr
 // car lengths of rubber from flat out, where the ordinary brake would take four times as long to
 // look like anything at all.
 const HARD_BRAKE = 2 * BRAKE;
+// Off the gas (`car.coasting`, the routed game with Loco as the gas): the taxi rolls to a stop at
+// this, in u/s², rather than braking. 8 takes 2.8s and ~30 units from Loco's top (22.1) — about a
+// block and a half, enough to read as a car carrying its speed and short enough that letting go is
+// how you stop — and 0.5s from an ordinary cruise. Free driving rolls at 3 (`ROLL` in
+// game/freedrive.js), which on rails coasts the taxi straight through the next junction.
+export const COAST_DECEL = 8;
 const CORNER_SPEED = SPEED * 0.7;
 
 /**
@@ -3660,6 +3680,10 @@ function spawnCars(rng, count, into = [], accept = null, truckChance = 0, classi
       // Set by the collision pass, cleared by main.js; while it stands the taxi is held on the
       // brake below, whatever main.js wrote into `braking` this frame.
       stalled: false,
+      // Off the gas: no pedal down in the routed game with Loco as the gas (main.js). The taxi never
+      // pulls away and rolls to a stop at COAST_DECEL — see `coastCap`. Ordinary braking for a light
+      // or a leader still applies underneath it.
+      coasting: false,
       // A survivable hit from the boosting taxi (src/sim/collisions.js, via `knockCar`). `knock` is
       // the shove — a world-space offset and a yaw offset, applied at render only — and `stun` is
       // how long the car sits on its brakes afterwards. Both clear themselves.
@@ -5925,7 +5949,9 @@ export function createTraffic(
       // pedal is derived from it further down this same frame: game/robbery.js sets the hold after
       // the step, and a taxi arriving at its line on the very next frame would otherwise be waved
       // into a box a cop has just begun to stop across.
-      if (car.turnT >= 0.95 || car.braking || car.roadblock > 0) heldAt.add(`${car.i},${car.j}`);
+      // A taxi rolled to a stop off the gas mid-box holds it the way the pedal does.
+      if (car.turnT >= 0.95 || car.braking || car.roadblock > 0
+        || (car.coasting && car.v < 1)) heldAt.add(`${car.i},${car.j}`);
     }
 
     const straightThrough = (car) => car.turn?.hand === 'straight';
@@ -7383,9 +7409,11 @@ export function createTraffic(
           swing ? Math.sqrt(UTURN_SPEED * UTURN_SPEED
             + 2 * hardBrake() * Math.max(0, swing.lo - UTURN_MARGIN / 2 - car.s)) : Infinity,
         );
+        const vWas = car.v;
         car.v = desired > car.v
           ? Math.min(desired, car.v + accel * dt)
           : Math.max(desired, car.v - (car.braking || swing ? hardBrake() : brake()) * dt);
+        car.v = Math.min(car.v, coastCap(car, vWas, dt));
 
         let step = Math.min(car.v * dt, Math.max(0, allowed));
         // Braking only asymptotes toward the line; snap the last sliver so arrival happens. Keyed
@@ -7856,9 +7884,11 @@ export function createTraffic(
         // SCATTER_SPEED and a junction is 8, so without this the cruise cap above would raise the
         // roof and the car would still cross at the speed it entered.
         const accel = fullPower || driftHolds(car) ? boostAccel(car.v) : chaseAccelFor(car);
+        const vWas = car.v;
         car.v = car.v > target
           ? Math.max(target, car.v - (car.braking ? hardBrake() : brake()) * dt)
           : Math.min(target, car.v + accel * dt);
+        car.v = Math.min(car.v, coastCap(car, vWas, dt));
         car.turnT += (car.v * dt) / car.turnLen;
         car.travelled += car.v * dt;
         car.speedFactor = car.v / SPEED;
