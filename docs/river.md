@@ -256,11 +256,28 @@ between.
 ### The drift launch
 
 A drift kick still being carried when the taxi reaches the hump (`car.drift.phase === 'carry'`)
-turns the hop into a launch: the same `hopFrom` arc and the same trigger point, but
-`DRIFT_LAUNCH_LEN` = 20 units long and `DRIFT_LAUNCH_HEIGHT` = 10 high (`car.hopBig`). The length
-is derived: from 3.25 into the deck lane it clears the rest of the deck and the whole junction on
-the far bank (8 wide, 10.67 for an arterial) and comes down 3.25 or 0.6 into the next street, five
-units clear of its hold line. So the taxi always crosses the far bank **straight on**: a route that
+turns the hop into a launch (`car.hopBig`), from the same trigger point, and the launch is a
+**projectile** (`planBigAir` in `sim/traffic.js`; Tyler, 2026-12-05: "it feels super scripted").
+Gravity is one constant, `AIR_G` = 192 u/s², and the taxi leaves the hump with its own speed and a
+vertical pop of 62·√(v/31) u/s, so the flight's length goes as v^1.5 and its apex as v. Both
+constants are pinned so a tier-1 kick (31 u/s) flies the old `DRIFT_LAUNCH_LEN` = 20 by
+`DRIFT_LAUNCH_HEIGHT` = 10; a tier-3 kick (37.6) flies ~27 by 12, a slow launch (24) ~14 by 7.7. The
+apex is held between 7 and 13. Over the arc the height is the parabola, the body points 0.45 of the
+way along its velocity (so it turns over fastest at the apex, like anything thrown), the barrel roll
+spins at a constant rate that grows with the speed and goes the way the drift threw the tail, and
+the slam's squat scales with the vertical speed it comes down at.
+
+**The landing assist** is the one thing physics does not decide. The arc is render-only, so where it
+ends is where the taxi is on its lane, and that has to be the street past the far bank: clear of the
+junction it flew over (8 wide, 10.67 for an arterial), short of the next hold line. `bigAirWindow`
+measures that window off the network at the launch, and a flight that would land outside it is
+refitted to the nearer end *keeping its apex* (a stronger or weaker gravity for that one flight),
+because the height is what reads as speed and the length is what a 3/4 camera cannot judge.
+`tools/bigair-physics.mjs` kicks a taxi onto every arched deck of six cities at 24-45 u/s: 105 of 105
+land on the street before its hold line. The fixed arc came down still inside the far bank's
+junction on 7 of every 21 decks (the southbound crossings onto an arterial), at any speed.
+`?airphysics=classic` puts the fixed `sin` arc back ([gameplay-history.md](gameplay-history.md)).
+So the taxi always crosses the far bank **straight on**: a route that
 turns there no longer cancels the launch (Tyler, 2026-11-27). The kick wins — the junction drops
 the route the way an overtake does (`car.launchDetour`, then `detoured`) and main.js re-plans from
 the street the taxi lands in, at the cost of the block or two that takes. That re-plan offers the
@@ -288,8 +305,9 @@ the slam: the squat and the pitch kick scaled by `DRIFT_SLAM`, a 1.6 shake, a bo
 dust. `tools/probe.mjs` asserts the chain, the brake, the let-go pill, the turning exit's detour and the collision
 skip.
 
-Mid-flight the taxi **barrel-rolls**: one full turn about its own long axis (`barrelRollAt` in
-`sim/traffic.js`), eased in from 12% of the arc and level again by 78%, so the takeoff still reads
+Mid-flight the taxi **barrel-rolls**: one full turn about its own long axis (`airRollAt` in
+`sim/traffic.js`; two from ~45 u/s, reachable only with the kick tuned up), spun up from 12% of the
+arc and caught level by 78%, so the takeoff still reads
 as a ramp and the slam lands on the wheels. It turns about `TAXI_ROLL_PIVOT` (half the deck height)
 rather than the origin at road level, which would swing the car round its own tyres, and the Loco
 plume (`game/locoflame.js`) swings with the tailpipe. Render-only; `?barrelroll=classic` flies it
