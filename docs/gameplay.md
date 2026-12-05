@@ -1456,6 +1456,14 @@ position, a heading and a speed, off the lanes altogether. Tyler asked for "the 
 that just uses real physics... fully responsive to the joystick" after the queued-turn steering
 below still made last-minute turns hard.
 
+**The controls are translucent white glass** (`body.controls-glass` in index.html; Tyler,
+2026-12-04: "make it kind of like translucent white so that it doesn't obscure as much of the
+screen"). The stick is a pale disc with a paler knob, no blur and no outline, and it fades back while
+a thumb is on it. The brake and the gas are flat white discs at their old sizes with no label (Tyler: "remove the
+gas / brake text"; the position says which is which), set 12px apart rather than the 22px the NES discs use (flat discs have no surround to fill the gap, so the same gap read wider; Tyler: "bring the brake button a little closer to gas"), which shrink to 0.88 on a press and spring back past full size on release. The knob, the brake and the gas each wear a 2px white ring a step brighter than their fill (45% round a 26% disc, 70% round the 50% knob) for an edge. A soft dark shadow
+under each disc keeps the white legible over a pale road. `?controls=classic`
+puts back the dark blurred well and the NES B and A discs.
+
 - **Speed: gas and Loco in one, and the brake.** No cruise, and two buttons: the brake (B) and the
   pill (the orange A), which is the gas, and the gas *is* Loco — the burn, the flame, the wheelie,
   the kick, `taxi.boost` for the rules — up to `loco` (24.2) at `locoAccel` (24), the whole time.
@@ -1618,7 +1626,13 @@ below still made last-minute turns hard.
   brake held to *stop* rolled backwards the moment the car did (Tyler, 2026-12-03: "let's not make
   break alone do the reverse"; `?reverse=classic` puts that back). A hold before it engages was the
   other way offered, and was passed over because it lags a reverse you do want and still surprises a
-  long stop. Letting go of the stick or the brake rolls it to a stop and the gas pulls it forward. The
+  long stop. **Braking a moving car only stops it**: it reverses on a brake press (or a stick pulled
+  back) made at a standstill, never on the frame a braked car comes to rest (`reverseArmed`). Before
+  that, braking into a sharp corner with the stick aimed at the street behind stopped and went
+  straight into reverse, and with the stick aiming the tail the nose swung *away* from the thumb
+  (Tyler, 2026-12-03: "feels like the taxi turns the opposite direction the joystick is pushing").
+  Letting go of the stick or the brake rolls it to a stop and the gas pulls it forward, steering the
+  nose from the moment the gas goes down even while the car is still rolling back. The
   turn rate is the speed's size, so it steers backing up and still cannot pivot when stopped. In the
   ¾ views the stick aims the *tail*; in Turn steering it steers like a car's wheel in reverse (right
   swings the tail right). Against a wall it slides tail first. Lane assist is off while backing.

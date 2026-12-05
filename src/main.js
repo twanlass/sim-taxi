@@ -353,6 +353,12 @@ const steerStick = steerOn && new URLSearchParams(window.location.search).get('s
 // altogether. The default under the stick; `?steer=rails` puts back the queued-turn steering.
 const steerFree = steerStick && new URLSearchParams(window.location.search).get('steer') !== 'rails';
 if (steerStick) document.body.classList.add('steer-stick');
+// The stick and the pedals drawn as translucent white glass (Tyler, 2026-12-04: "make it kind of like
+// translucent white so that it doesn't obscure as much of the screen"), in place of the dark blurred
+// well and the NES discs — see `body.controls-glass` in index.html. `?controls=classic` keeps those.
+if (steerStick && new URLSearchParams(window.location.search).get('controls') !== 'classic') {
+  document.body.classList.add('controls-glass');
+}
 /** `routeTo` for the trips that drive themselves even when the player steers — see `routeTo`. */
 // The trips that drive themselves hand the taxi back to the job they interrupted by routing at it
 // (`handBack` in game/burgerrun.js and game/depotrun.js); steered, that job is the player's to drive,
