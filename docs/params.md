@@ -205,6 +205,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?bigair=classic` | A route turning at an arched bridge's far bank cancels Big Air again (the ordinary hop) instead of flying straight on and re-planning | | [river.md](river.md#the-drift-launch) |
 | `?bigairroute=classic` | The router stops tipping equal-length routes toward going straight on off an arched bridge (room for Big Air) | | [gameplay.md](gameplay.md#routing) |
 | `?vip=classic` | VIP riders (the purple question mark, triple pay) spawn again; off by default | | [gameplay.md](gameplay.md#vip-pickups) |
+| `?luggage=classic` | Every rider empty-handed. Default: about two in five ordinary riders wait with luggage (a wheeled suitcase on the kerb or a duffel in the hand), which goes in and out of the taxi with them | | [gameplay.md](gameplay.md#luggage) |
 | `?bigairfuel=classic` | A Big Air landing pays no Loco back, instead of a sixth of the tank | | [gameplay.md](gameplay.md#the-combo-meter) |
 | `?crush=classic` | Big Air coming down on a car is a hit (usually the wreck) instead of Crushin' It | | [gameplay.md](gameplay.md#the-combo-meter) |
 | `?crushsplash=classic` | Crushin' It wrecks only the car landed on; no splash, no Pile-Up | | [gameplay.md](gameplay.md#the-combo-meter) |

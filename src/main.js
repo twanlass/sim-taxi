@@ -1564,6 +1564,8 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   rating: ratingOn,
   // When the next rider turns up around a drop-off — BEAT_WEIGHTS in game/fares.js.
   beatRng: makeRng(runSeed + 57),
+  // Who is carrying luggage — LUGGAGE_SHARE in game/fares.js.
+  luggageRng: makeRng(runSeed + 58),
   shift: shiftSeconds,
   target: today?.target ?? null,
   // Santa (game/fares.js, SANTA_PAYOUT) comes out with the snow: the Snow Day, or `?snow`.

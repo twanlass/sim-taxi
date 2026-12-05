@@ -1654,6 +1654,16 @@ export const PALETTE = {
   santaFur: '#F4F1EA',
   santaBelt: '#1C1A1A',
   santaSack: '#8A5A2E',
+  // Riders' luggage (geometry/luggage.js). Saturated and mid-light so a bag reads off the grey
+  // pavement at ~20px and never matches the white rider or the urgency colours on the marker.
+  luggageTeal: '#2E9AA6',
+  luggageCoral: '#E0614F',
+  luggageMustard: '#E8B03A',
+  luggageBlue: '#4A68C9',
+  luggagePlum: '#8E4FA8',
+  luggageOlive: '#6E8A3A',
+  luggageTrim: '#2A2C33',
+  luggageHandle: '#A4AAB2',
   // The streaks and the crowns. Pale and a touch blue, never white: at 0.3 alpha over asphalt a
   // white streak reads as snow.
   rainStreak: '#C8D6E6',
