@@ -2721,6 +2721,10 @@ for (const mesh of garbage.emissiveMeshes ?? []) markEmissive(mesh, 'siren');
 // the opening vignette, like the garbage truck. `?robotaxi=soon` brings them on from the start;
 // `?robotaxi=classic` has none.
 const roboParam = new URLSearchParams(window.location.search).get('robotaxi');
+// Arcade goes without them for now (Tyler, 2026-12-05: "hide robos for now, keep em for story
+// mode"), so its rider race is three riders, patience and walk-offs, with nobody to lock on.
+// `?arcaderobos=classic` puts them back on Arcade's road as the race had them.
+const arcadeRobos = new URLSearchParams(window.location.search).get('arcaderobos') === 'classic';
 // Ride share (game/rideshare.js, Tyler, 2026-11-29): a hidden tally of how the race is going. Your
 // drop-offs pull it your way by their combo, theirs push it back, and the fleet follows it — more
 // robo-taxis out while you are winning, fewer while you are not. Ramming or Big Air takes one out
@@ -2737,7 +2741,8 @@ const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   // Monday's buzzer, and no day after it is built yet. Arcade has them as before; `?robotaxi=soon`
   // brings them in on any day, for looking at them.
   blocked: () => Boolean(shot) || traffic.taxi.staged
-    || (today !== null && !today.robo && roboParam !== 'soon'),
+    || (today !== null && !today.robo && roboParam !== 'soon')
+    || (runMode === 'arcade' && !arcadeRobos && roboParam !== 'soon'),
   soon: roboParam === 'soon',
   race: riderRace,
   // The cyan pie over a car with a rider aboard; `?riders=classic` goes without, as before.
