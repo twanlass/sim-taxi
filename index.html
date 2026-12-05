@@ -3069,6 +3069,10 @@
       .dbg-wide button.dbg-calls-row.is-active { border-color: var(--dbg-accent); }
       .dbg-calls-row i { display: block; flex: none; width: 10px; height: 10px; border-radius: 3px; }
       .dbg-calls-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .dbg-hover-tip {
+        position: fixed; z-index: 100000; pointer-events: none; max-width: 230px; padding: 5px 8px; border-radius: 6px;
+        background: rgba(20, 22, 28, 0.88); color: #fff; font: 10.5px/1.4 ui-monospace, Menlo, monospace; white-space: pre-line;
+      }
       .dbg-calls-row em { flex: none; font-style: normal; opacity: 0.6; font-variant-numeric: tabular-nums; }
       /* The primary action of a pair (Restart with these) is the one solid button in the panel. */
       .dbg-actions button { flex: 1; }

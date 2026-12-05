@@ -26,6 +26,22 @@ import * as THREE from 'three';
  * **What moves.** Read off the world matrices: a mesh whose matrix changes between two samples is
  * marked moving for good. A mesh caught standing still at a red light reads static until it pulls
  * away, so give the count a few seconds of play before trusting the savings column.
+ *
+ * **The debug views** ride the same two hooks. The tint colours the main pass by group — by
+ * material, by *shader* (what compiles to one pipeline), or by *mesh* (one colour per draw, which is
+ * what shows what the static city was merged into). Wireframe swaps the tint for its wireframe twin,
+ * and the census counts triangles per draw (index count, or vertices, over three, times instances),
+ * which `pick()` reads back for whatever is under the pointer.
+ *
+ * **What a draw costs, measured.** There is no per-draw GPU timer to read: WebGPU's timestamp
+ * queries are per *pass*, and iOS Safari has none at all. So `measureCost` does it the slow honest
+ * way: it holds the game loop, then redraws the frozen frame over and over, alternating between the
+ * whole frame and the frame with one group's draws dropped at the backend (every pass, so a mesh's
+ * shadow is part of its bill), and charges the group the difference of the medians. A drop at the
+ * backend skips the GPU work and not the CPU's encoding, so this is the *GPU* side of a draw. Each
+ * frame is closed by waiting for the GPU (`onSubmittedWorkDone`, or a one-pixel `readPixels` on
+ * WebGL), or read from timestamp queries under `?gputime`; the per-frame spread is reported as the
+ * noise floor, and anything under it is noise and should be read as nothing.
  */
 
 const PASS_ORDER = ['main', 'shadow', 'post', 'other'];
@@ -89,7 +105,35 @@ function hueFor(index) {
   return c;
 }
 
-export function createDrawCallInspector({ renderer, scene }) {
+/**
+ * A depth-only stand-in rather than the object's own material. WebGL's AO prepass draws the city by
+ * swapping each mesh's material (game/ssao.js), so a mesh first met in that pass would otherwise be
+ * filed under `MeshDepthMaterial` for good: the first cost run on WebGL lumped the whole city into
+ * one such group and charged it 80% of the frame.
+ */
+const isDepth = (m) => Boolean(m?.isMeshDepthMaterial || m?.isMeshDistanceMaterial);
+
+/** Triangles one draw puts through: the index (or the vertices) over three, times its instances. */
+function trianglesOf(object, group) {
+  const g = object.geometry;
+  if (!g || !(object.isMesh)) return 0;
+  let n = g.index ? g.index.count : (g.attributes.position?.count ?? 0);
+  if (group && Number.isFinite(group.count)) n = Math.min(n, group.count);
+  if (Number.isFinite(g.drawRange?.count)) n = Math.min(n, g.drawRange.count);
+  const instances = object.isInstancedMesh ? object.count : g.isInstancedBufferGeometry ? (g.instanceCount ?? 1) : 1;
+  return Math.floor(n / 3) * Math.max(0, instances);
+}
+
+const median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? (s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0;
+};
+
+/**
+ * `camera` and `canvas` are for `pick()`; `timeFrame` is an async function that draws one frame and
+ * answers what it took in ms (main.js), and without it there is no `measureCost`.
+ */
+export function createDrawCallInspector({ renderer, scene, camera = null, canvas = null, timeFrame = null }) {
   const gpu = Boolean(renderer.backend);
   let counting = false;
   // The frame being counted, and the last one finished — the panel reads `last`.
@@ -119,32 +163,41 @@ export function createDrawCallInspector({ renderer, scene }) {
       const draw = backend.draw.bind(backend);
       backend.draw = (renderObject, info) => {
         if (counting && frame) tally(renderObject.object, renderObject.group);
+        if (skip?.has(renderObject.object)) return undefined;
         return draw(renderObject, info);
       };
     } else {
       const draw = renderer.renderBufferDirect;
       renderer.renderBufferDirect = function (cam, sc, geometry, material, object, group) {
         if (counting && frame) tally(object, group);
+        if (skip?.has(object)) return undefined;
         return draw.call(this, cam, sc, geometry, material, object, group);
       };
     }
   }
+  // The draws `measureCost` is leaving out of the frame it is timing; null the rest of the time.
+  let skip = null;
 
   function tally(object, group) {
     const pass = passOf(renderer, object);
     const material = ownMaterial(object, group);
+    const tris = trianglesOf(object, group);
     frame.total++;
+    frame.tris += tris;
+    if (pass === 'main') frame.mainTris += tris;
     frame.passes.set(pass, (frame.passes.get(pass) ?? 0) + 1);
     let rec = frame.draws.get(object);
-    if (!rec) frame.draws.set(object, rec = { object, material, passes: new Map() });
+    if (!rec) frame.draws.set(object, rec = { object, material, passes: new Map(), tris: 0 });
+    else if (isDepth(rec.material) && !isDepth(material)) rec.material = material;
     rec.passes.set(pass, (rec.passes.get(pass) ?? 0) + 1);
+    if (pass === 'main') rec.tris += tris;
   }
 
   /** Called by the render path at the top of every frame; a no-op unless counting. */
   function frameStart() {
     if (!counting) return;
     if (frame) finish();
-    frame = { total: 0, passes: new Map(), draws: new Map() };
+    frame = { total: 0, tris: 0, mainTris: 0, passes: new Map(), draws: new Map() };
   }
 
   function finish() {
@@ -156,8 +209,10 @@ export function createDrawCallInspector({ renderer, scene }) {
     stats.peak = Math.max(stats.peak, frame.total);
     for (const rec of frame.draws.values()) {
       let kept = seen.get(rec.object);
-      if (!kept) seen.set(rec.object, kept = { object: rec.object, material: rec.material, passes: new Map() });
+      if (!kept) seen.set(rec.object, kept = { object: rec.object, material: rec.material, passes: new Map(), tris: 0 });
       for (const [p, n] of rec.passes) kept.passes.set(p, Math.max(kept.passes.get(p) ?? 0, n));
+      kept.tris = Math.max(kept.tris, rec.tris);
+      if (isDepth(kept.material) && !isDepth(rec.material)) kept.material = rec.material;
       watch(rec.object, rec.object.matrixWorld.elements, lastMatrix, moving);
       watch(rec.object, rec.object.matrix.elements, lastLocal, flexing);
     }
@@ -182,6 +237,7 @@ export function createDrawCallInspector({ renderer, scene }) {
   const keyOf = {
     material: (rec) => rec.material.uuid,
     shader: (rec) => shaderKey(rec.material),
+    mesh: (rec) => rec.object.uuid,
   };
 
   /**
@@ -206,6 +262,7 @@ export function createDrawCallInspector({ renderer, scene }) {
     }
     for (const g of byKey.values()) {
       const geoms = new Set(g.recs.map((r) => r.object.geometry?.uuid));
+      g.tris = g.recs.reduce((a, r) => a + r.tris, 0);
       g.meshes = g.recs.length;
       g.geometries = geoms.size;
       g.instanced = g.recs.filter((r) => r.object.isInstancedMesh).length;
@@ -267,11 +324,40 @@ export function createDrawCallInspector({ renderer, scene }) {
   // the island. Instance colours are parked for the length of the draw, or they would multiply into
   // the group's colour and turn the traffic into mud. Masks (`colorWrite: false`, the ghost
   // outlines' stencil) draw as they are.
-  const tints = new Map();       // colour|side|transparent -> material
+  const tints = new Map();       // colour|side|transparent|wire -> material
   let tintMode = 'off';
   let focus = null;
   let colours = new Map();       // group key -> colour, fixed when the tint is applied
   const GREY = new THREE.Color(0x3a3a40);
+  const WHITE = new THREE.Color(0xffffff);
+  const WIRE = new THREE.Color(0x9fe6ff);
+  // Wireframe over whichever tint is on (or one plain colour with none); the mesh under the pointer
+  // drawn white; the last cost measurement, for the heatmap.
+  let wire = false;
+  let hover = null;
+  let cost = null;
+  const tinting = () => tintMode !== 'off' || wire || hover != null;
+  const COLD = new THREE.Color(0x2fbf4f);
+  const MID = new THREE.Color(0xf2d23c);
+  const HOT = new THREE.Color(0xe8322b);
+
+  /** Green to yellow to red on cost over the dearest group's, square-rooted so the cheap end spreads. */
+  function heat(ms) {
+    if (!cost || !(cost.max > 0)) return GREY;
+    const t = Math.sqrt(Math.min(1, Math.max(0, ms) / cost.max));
+    const c = new THREE.Color();
+    return t < 0.5 ? c.lerpColors(COLD, MID, t * 2) : c.lerpColors(MID, HOT, t * 2 - 1);
+  }
+  const heatCache = new Map();
+  function costColour(rec) {
+    // Keyed off what the census filed the object under, which is what the measurement grouped by.
+    const ms = cost.byKey.get(keyOf[cost.mode](seen.get(rec.object) ?? rec));
+    if (ms === undefined) return GREY;
+    const k = Math.round(Math.sqrt(Math.min(1, Math.max(0, ms) / cost.max)) * 32);
+    let c = heatCache.get(k);
+    if (!c) heatCache.set(k, c = heat((k / 32) ** 2 * cost.max));
+    return c;
+  }
 
   /** A group's colour, handing the next hue to a group first drawn after the tint went on. */
   function colourFor(key) {
@@ -280,15 +366,24 @@ export function createDrawCallInspector({ renderer, scene }) {
     return c;
   }
 
-  function tintFor(material) {
-    if (tintMode === 'off' || !material || material.colorWrite === false) return null;
-    const key = keyOf[tintMode]({ material });
-    const c = focus && key !== focus ? GREY : colourFor(key);
+  function tintFor(material, object) {
+    if (!tinting() || !material || material.colorWrite === false) return null;
+    const rec = { material, object };
+    let c;
+    if (object === hover) c = WHITE;
+    else if (tintMode === 'off') {
+      if (!wire) return null;
+      c = WIRE;
+    } else if (tintMode === 'cost') c = cost ? costColour(rec) : GREY;
+    else {
+      const key = keyOf[tintMode](rec);
+      c = focus && key !== focus ? GREY : colourFor(key);
+    }
     const see = material.transparent === true;
-    const k = `${c.getHexString()}|${material.side}|${see}`;
+    const k = `${c.getHexString()}|${material.side}|${see}|${wire}`;
     let m = tints.get(k);
     if (!m) {
-      m = new THREE.MeshLambertMaterial({ color: c, side: material.side, transparent: see, opacity: see ? 0.35 : 1, depthWrite: !see });
+      m = new THREE.MeshLambertMaterial({ color: c, side: material.side, transparent: see, opacity: see ? 0.35 : 1, depthWrite: !see, wireframe: wire });
       tints.set(k, m);
     }
     return m;
@@ -315,7 +410,7 @@ export function createDrawCallInspector({ renderer, scene }) {
       const prior = renderer.getRenderObjectFunction?.() ?? null;
       const base = prior ?? renderer.renderObject.bind(renderer);
       renderer.setRenderObjectFunction((object, sc, camera, geometry, material, ...rest) => {
-        const tint = object.isMesh && !object.isQuadMesh && mainPass(sc) ? tintFor(material) : null;
+        const tint = object.isMesh && !object.isQuadMesh && mainPass(sc) ? tintFor(material, object) : null;
         if (!tint) return base(object, sc, camera, geometry, material, ...rest);
         return drawTinted(object, tint, (m) => base(object, sc, camera, geometry, m, ...rest));
       });
@@ -324,21 +419,136 @@ export function createDrawCallInspector({ renderer, scene }) {
       // material either way (it keys off `object.material`, not the draw's).
       const draw = renderer.renderBufferDirect;
       renderer.renderBufferDirect = function (cam, sc, geometry, material, object, group) {
-        const tint = tintMode !== 'off' && object.isMesh && mainPass(sc) ? tintFor(material) : null;
+        const tint = tinting() && object.isMesh && mainPass(sc) ? tintFor(material, object) : null;
         if (!tint) return draw.call(this, cam, sc, geometry, material, object, group);
         return drawTinted(object, tint, (m) => draw.call(this, cam, sc, geometry, m, object, group));
       };
     }
   }
 
-  /** Tint the main pass by group, from the last counted frame; `focusKey` greys out the rest. */
+  /**
+   * Tint the main pass by group, from the last counted frame; `focusKey` greys out the rest.
+   * `mode` is 'material', 'shader', 'mesh', 'cost' (the last `measureCost`'s heatmap) or 'off'.
+   */
   function setTint(mode, focusKey = null) {
     tintMode = mode;
     focus = focusKey;
     if (mode === 'off') return;
     install();
     installTint();
-    colours = new Map(groups(mode).map((g, i) => [g.key, hueFor(i)]));
+    if (mode !== 'cost') colours = new Map(groups(mode).map((g, i) => [g.key, hueFor(i)]));
+  }
+
+  /** Draw the main pass as wireframe, over whichever tint is on. */
+  function setWire(on) {
+    wire = Boolean(on);
+    if (wire) { install(); installTint(); }
+  }
+
+  // --- what is under the pointer -----------------------------------------------------------------
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  /**
+   * The drawn mesh under a client point, from the census's own list of what the main pass drew (so
+   * hit boxes and hidden helpers, which a raycast would happily find, are not on it).
+   */
+  function pick(clientX, clientY) {
+    if (!camera || !canvas || !seen.size) return null;
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const objects = [];
+    for (const rec of seen.values()) if (rec.passes.has('main') && rec.object.visible && rec.object.isMesh) objects.push(rec.object);
+    const hit = raycaster.intersectObjects(objects, false)[0];
+    if (!hit) return null;
+    const rec = seen.get(hit.object);
+    const group = cost ? keyOf[cost.mode](rec) : null;
+    return {
+      object: hit.object,
+      label: namePath(hit.object, scene) || hit.object.name || hit.object.type,
+      type: rec.material.type.replace('Material', ''),
+      tris: rec.tris,
+      instances: hit.object.isInstancedMesh ? hit.object.count : 1,
+      draws: [...rec.passes.values()].reduce((a, n) => a + n, 0),
+      ms: group != null ? cost.byKey.get(group) ?? null : null,
+    };
+  }
+
+  function setHover(object) {
+    hover = object ?? null;
+    if (hover) { install(); installTint(); }
+  }
+
+  // --- what each group costs, measured --------------------------------------------------------------
+  let holding = false;
+  let stopAsked = false;
+
+  /**
+   * Time the frozen frame with and without each group's draws. `reps` pairs per group, in ABBA order
+   * so a GPU clocking up or down mid-pair charges neither side. Holds the game loop throughout
+   * (`holding()`, read by main.js's `frame`). Answers the measurement and keeps it for the heatmap.
+   */
+  async function measureCost({ mode = 'shader', reps = 6, onProgress = null } = {}) {
+    if (!timeFrame || holding) return null;
+    if (!counting || stats.frames < 10) {
+      setCounting(true);
+      // The groups come from what the census has seen; give it half a second of live play.
+      await new Promise((r) => setTimeout(r, 600));
+    }
+    const gs = groups(mode);
+    holding = true;
+    stopAsked = false;
+    try {
+      const time = async (without) => {
+        skip = without;
+        try { return await timeFrame(); } finally { skip = null; }
+      };
+      for (let i = 0; i < 12; i++) await time(null); // clock the GPU up first
+      const base = [];
+      const everything = new Set(seen.keys());
+      const bare = [];
+      for (let i = 0; i < reps * 2; i++) { base.push(await time(null)); bare.push(await time(everything)); }
+      const list = [];
+      for (let gi = 0; gi < gs.length && !stopAsked; gi++) {
+        const g = gs[gi];
+        const set = new Set(g.recs.map((r) => r.object));
+        const a = []; const b = [];
+        for (let r = 0; r < reps; r++) {
+          if (r % 2) { b.push(await time(set)); a.push(await time(null)); } else { a.push(await time(null)); b.push(await time(set)); }
+        }
+        base.push(...a);
+        list.push({ key: g.key, label: g.label, type: g.type, draws: g.draws, meshes: g.meshes, tris: g.tris, ms: median(a) - median(b) });
+        onProgress?.(gi + 1, gs.length, g.label);
+      }
+      const baseMs = median(base);
+      const noise = median(base.map((x) => Math.abs(x - baseMs)));
+      list.sort((x, y) => y.ms - x.ms);
+      cost = {
+        mode,
+        base: baseMs,
+        bare: median(bare),
+        noise,
+        list,
+        byKey: new Map(list.map((x) => [x.key, x.ms])),
+        max: Math.max(noise * 2, ...list.map((x) => x.ms)),
+        timer: timeFrame.label ?? 'wall',
+        stopped: stopAsked,
+      };
+      heatCache.clear();
+      return cost;
+    } finally {
+      holding = false;
+    }
+  }
+
+  /** Plain text of the last measurement, dearest first. */
+  function costReport(top = 30) {
+    if (!cost) return 'no cost measurement yet';
+    return [
+      `frame ${cost.base.toFixed(2)} ms (${cost.timer}), ${cost.bare.toFixed(2)} ms with every draw dropped · noise ±${cost.noise.toFixed(3)} ms · grouped by ${cost.mode}${cost.stopped ? ' · stopped early' : ''}`,
+      'ms\tdraws\tmeshes\ttris\ttype\tlabel',
+      ...cost.list.slice(0, top).map((x) => [x.ms.toFixed(3), x.draws, x.meshes, x.tris, x.type, x.label].join('\t')),
+    ].join('\n');
   }
 
   active = { frameStart };
@@ -347,6 +557,20 @@ export function createDrawCallInspector({ renderer, scene }) {
     setCounting,
     counting: () => counting,
     total: () => last?.total ?? 0,
+    /** Triangles last frame: every pass, and the main pass alone. */
+    triangles: () => ({ all: last?.tris ?? 0, main: last?.mainTris ?? 0 }),
+    setWire,
+    wire: () => wire,
+    pick,
+    setHover,
+    measureCost,
+    stopMeasuring: () => { stopAsked = true; },
+    measuring: () => holding,
+    /** True while `measureCost` owns the frame: main.js's loop draws nothing of its own. */
+    holding: () => holding,
+    cost: () => cost,
+    costReport,
+    canMeasure: Boolean(timeFrame),
     stats: () => ({ ...stats, avg: stats.sum / Math.max(1, stats.frames) }),
     passes: passList,
     groups,
@@ -355,6 +579,6 @@ export function createDrawCallInspector({ renderer, scene }) {
     tintMode: () => tintMode,
     focus: () => focus,
     /** The colour a group is drawn in right now, for the panel's chips. */
-    colourOf: (key) => (tintMode === 'off' ? null : colourFor(key)),
+    colourOf: (key) => (tintMode === 'off' ? null : tintMode === 'cost' ? (cost?.byKey.has(key) ? heat(cost.byKey.get(key)) : null) : colourFor(key)),
   };
 }
