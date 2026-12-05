@@ -53,7 +53,10 @@ export function flyEnergyToBoost({ from, to, onArrive, delay = HANDOFF }) {
     // The pill is `display: none` in shot mode and once the run is over, so by the time the sparks
     // are due there may be nothing to fly to. Hand the fuel over anyway and skip the flight —
     // losing earned boost to a presentation detail would be a real bug wearing a cosmetic one.
-    if (!start || !target) {
+    // Nor into a bottomless tank (Joystick mode, `fuel-bottomless`): the gauge is hidden, so the
+    // sparks fly at nothing (Tyler, 2026-12-04: "in joystick mode we can hide the loco collection
+    // effect"). One guard here rather than at each of the dozen callers.
+    if (!start || !target || document.body.classList.contains('fuel-bottomless')) {
       onArrive?.();
       return;
     }
