@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { forWebGL } from '../util/gpu.js';
 import { PALETTE, color } from '../palette.js';
+import { PROC_DEFAULTS as P } from '../city/procdefaults.js';
 import { BODY_EULER_ORDER, unlitMaterial } from '../util/geo.js';
 import { makeRng } from '../util/rng.js';
 import { cullEmptyPools } from '../util/emptypools.js';
@@ -403,7 +404,96 @@ const stillPlease = () => window.matchMedia?.('(prefers-reduced-motion: reduce)'
 /**
  * The patch of road. A disc with its own shader rather than a lit prop: it has to fade into pure
  * black at the edge whatever the light does, and it carries the one lane line the car leaves along.
+ *
+ * **It is the city's asphalt** (Tyler, 2026-12-04): aggregate, repair patches and the crack network,
+ * ported line for line from `asphalt()` in city/procmat.js and fed the same default levers
+ * (city/procdefaults.js). A port and not the node material itself because this page draws on its
+ * own WebGL renderer before the game is imported: the TSL road shader would pull `three/tsl` and
+ * the WebGPU renderer into the boot chunk and compile a pipeline behind the black screen. This is
+ * one small GLSL program on a renderer that already exists. Change the pattern there, change it
+ * here; `?splashroad=classic` draws the old grain.
  */
+const SPLASHROAD_CLASSIC = typeof window !== 'undefined'
+  && new URLSearchParams(window.location.search).get('splashroad') === 'classic';
+const ASPHALT_GLSL = /* glsl */ `
+  uniform vec4 uA1; // crackCell, crackW, crackTone, crackAmt
+  uniform vec4 uA2; // speck, binder, patchAmt, patchTone
+  uniform vec2 uA3; // patchCell, fadePx
+  float h21(vec2 p) {
+    vec2 q = fract(p * vec2(123.34, 456.21));
+    q += dot(q, q + 45.32);
+    return fract(q.x * q.y);
+  }
+  float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), u.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), u.x), u.y);
+  }
+  float visible(float width, float px) { return smoothstep(uA3.y * 0.5, uA3.y, width / max(px, 1e-5)); }
+  float asphaltTone(vec2 uv, float px) {
+    float seed = 0.0;
+    vec2 sc = floor(uv / 0.3);
+    vec2 sf = fract(uv / 0.3) * 0.3;
+    float sh = h21(sc + seed);
+    float sr = sh * 0.05 + 0.05;
+    vec2 so = vec2(h21(sc + seed + 2.7), h21(sc + seed + 6.1)) * (0.3 - sr * 2.0) + sr;
+    float sd = length(sf - so);
+    float dot1 = (1.0 - smoothstep(sr - px, sr + px, sd)) * step(sh, 0.66);
+    float sTone = mix(-0.6, 1.4, step(0.15, h21(sc + seed + 9.9)));
+    float stone = mix(0.22, dot1 * sTone, visible(0.12, px)) * uA2.x + 1.0 - uA2.x * 0.22;
+    float bleed = (vnoise(uv * 0.45 + seed + 19.0) - 0.5) * 0.1 + 1.0;
+    float base = stone * bleed * uA2.y;
+
+    float pc = uA3.x;
+    vec2 cell = floor(uv / pc);
+    vec2 f = fract(uv / pc) * pc;
+    float ph = h21(cell + seed + 41.0);
+    vec2 size = (vec2(h21(cell + 3.1), h21(cell + 8.7)) * 0.45 + 0.3) * pc;
+    vec2 off = vec2(h21(cell + 5.3), h21(cell + 2.9)) * (pc - size);
+    vec2 d = max(off - f, f - (off + size));
+    float outD = max(d.x, d.y);
+    float has = step(ph, uA2.z);
+    float inPatch = (1.0 - smoothstep(-px, px, outD)) * has;
+    float sealW = 0.1;
+    float seal = (1.0 - smoothstep(sealW - px, sealW + px, abs(outD))) * has * visible(sealW * 2.0, px);
+    float fresh = step(0.5, h21(cell + seed + 13.0));
+    float pTone = mix((1.0 - uA2.w) * 0.6 + 1.0, uA2.w, fresh);
+
+    float amt = uA1.w;
+    float old = smoothstep(1.0 - amt - 0.06, 1.0 - amt + 0.06, vnoise(uv * 0.07 + seed + 3.3));
+    float crack = 0.0;
+    if (old > 0.0 && inPatch < 1.0) {
+      float cs = uA1.x;
+      vec2 wob = (vec2(vnoise(uv * 0.7 + seed), vnoise(uv * 0.7 + seed + 7.7)) - 0.5) * 0.9;
+      vec2 q = (uv + wob) / cs;
+      vec2 qi = floor(q);
+      vec2 qf = fract(q);
+      float f1 = 8.0, f2 = 8.0;
+      vec2 id1 = vec2(0.0), id2 = vec2(0.0);
+      for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+          vec2 g = vec2(float(x), float(y));
+          vec2 c = qi + g;
+          vec2 o = vec2(h21(c + seed), h21(c + seed + 17.3)) * 0.8 + 0.1;
+          vec2 r = g + o - qf;
+          float dd = dot(r, r);
+          if (dd < f1) { f2 = f1; id2 = id1; f1 = dd; id1 = c; }
+          else if (dd < f2) { f2 = dd; id2 = c; }
+        }
+      }
+      float edge = (sqrt(f2) - sqrt(f1)) * 0.5 * cs;
+      float half_ = uA1.y * 0.5;
+      float line = 1.0 - smoothstep(half_ - px, half_ + px, edge);
+      float keep = step(h21(id1 + id2 + seed * 0.37), 0.62);
+      crack = line * keep * old * (1.0 - inPatch) * visible(uA1.y, px);
+    }
+    float cracked = mix(1.0, uA1.z, crack);
+    float patched = mix(base * cracked, base * pTone, inPatch);
+    return mix(patched, patched * 0.6, seal);
+  }
+`;
+
 function asphaltPatch() {
   const material = new THREE.ShaderMaterial({
     uniforms: {
@@ -414,7 +504,11 @@ function asphaltPatch() {
       // The car's forward and right on the ground, so the line runs the way it leaves.
       uFwd: { value: new THREE.Vector2(Math.cos(view.heading), -Math.sin(view.heading)) },
       uRight: { value: new THREE.Vector2(Math.sin(view.heading), Math.cos(view.heading)) },
+      uA1: { value: new THREE.Vector4(P.crackCell, P.crackW, P.crackTone, P.crackAmt) },
+      uA2: { value: new THREE.Vector4(P.speck, P.binder, P.patchAmt, P.patchTone) },
+      uA3: { value: new THREE.Vector2(P.patchCell, Math.max(0.25, P.fadePx)) },
     },
+    defines: SPLASHROAD_CLASSIC ? {} : { PROC_ROAD: '' },
     vertexShader: /* glsl */ `
       varying vec2 vXZ;
       void main() {
@@ -431,11 +525,19 @@ function asphaltPatch() {
       uniform vec2 uFwd;
       uniform vec2 uRight;
       varying vec2 vXZ;
+      ${ASPHALT_GLSL}
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       void main() {
+        #ifdef PROC_ROAD
+        // Offset off the origin so the patch shows a stretch of road, not the hash's corner at 0,0.
+        vec2 uv = vXZ + vec2(37.0, 11.0);
+        vec2 aa = fwidth(uv);
+        vec3 c = uAsphalt * asphaltTone(uv, max(aa.x, aa.y));
+        #else
         // Grain: two scales of stone, so the patch reads as tarmac rather than as a grey disc.
         float g = hash(floor(vXZ * 7.0)) * 0.6 + hash(floor(vXZ * 2.3)) * 0.4;
         vec3 c = uAsphalt * (0.86 + 0.22 * g);
+        #endif
         // The centre line, a lane to the car's left, dashed along its heading as every street's is.
         float a = dot(vXZ, uFwd);
         float b = dot(vXZ, uRight);

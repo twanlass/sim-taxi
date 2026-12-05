@@ -348,11 +348,12 @@ export function bridgeParts(span, rng, range = [0, 1], { capCut = false } = {}) 
     return bend ? bendNormals(baked, length, rise, facing) : baked;
   };
 
-  // The bridge is concrete (city/procmat.js; Tyler, 2026-12-04): the running surface, the soffit,
+  // The bridge is cast concrete (city/procmat.js; Tyler, 2026-12-04, swapped from board-formed in
+  // the Edit mode on 12-05): the running surface, the soffit,
   // edge beams, end caps and abutments. Most of the structure is in shade or under the deck at this
   // camera, so the deck is where it reads. The pattern reads the geometry's own position, so on the
   // drawbridge's leaf it rides the leaf up rather than sliding.
-  const concrete = (geo) => stampMat(geo, { top: MAT.CONCRETE, side: MAT.CONCRETE, x: span.cx, z: span.z0 });
+  const concrete = (geo) => stampMat(geo, { top: MAT.CAST, side: MAT.CAST, x: span.cx, z: span.z0 });
   // Running surface, and the soffit under the whole deck.
   parts.push(concrete(profiled(loftedStrip(-span.half, span.half, length, rise, 0, from, to), deckCol)));
   parts.push(concrete(profiled(
@@ -552,7 +553,7 @@ export function abutmentParts(span, rng, end) {
     }
     box.computeVertexNormals();
   }
-  return [stampMat(bakeColor(box, trimCol), { top: MAT.CONCRETE, side: MAT.CONCRETE, x: span.cx, z: span.z0 })];
+  return [stampMat(bakeColor(box, trimCol), { top: MAT.CAST, side: MAT.CAST, x: span.cx, z: span.z0 })];
 }
 
 // The seam where the road becomes a bridge: a steel expansion joint on the bank line and a concrete
