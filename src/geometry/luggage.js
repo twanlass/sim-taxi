@@ -15,7 +15,8 @@ import { PALETTE } from '../palette.js';
 // Oversized on purpose, the same lie the figure tells (geometry/person.js): at true scale beside
 // a 2.7-unit rider a carry-on is a few pixels at play zoom, and the first build, sized to the
 // figure's own proportions, measured as a teal smudge at the rider's knee on a phone. Every bag
-// here is about 1.4 times what the figure's proportions call for.
+// here is about twice what the figure's proportions call for: 1.4x still read as a smudge, and Tyler
+// asked for them "a little oversized so you can see em" (2026-12-05).
 //
 // Rounded and smooth-normalled rather than boxes (geometry we make is smooth, except for a
 // deliberate sharp corner): at ~20px a hard-cornered suitcase reads as a brick and a rounded one
@@ -75,41 +76,46 @@ const TRIM = PALETTE.luggageTrim;
 const METAL = PALETTE.luggageHandle;
 
 /**
- * A wheeled case standing on the kerb beside the rider, its handle pulled up into the hand. Narrow
- * across the figure (x) and long front to back, so it stands clear of the left leg: the hand is
- * 0.72 out, the case's inner face 0.52, the leg's outer face 0.43.
+ * A big wheeled case standing on the kerb beside the rider, as tall as the hand, with a carry grip
+ * on top in the fist. Narrow across the figure (x) and long front to back, and set 0.08 out from the
+ * hand, so it stands clear of the left leg: the hand is 0.72 out, the case's inner face 0.52, the
+ * leg's outer face 0.43.
  */
 function suitcase() {
-  const bottom = -HAND_TO_GROUND + 0.08;   // up on its wheels
-  const h = 1.0;
+  const x = -0.08;                         // out, away from the body
+  const bottom = -HAND_TO_GROUND + 0.1;    // up on its wheels
+  const h = 1.08;
   const cy = bottom + h / 2;
-  const top = bottom + h;
-  const z = -0.06;
+  const z = -0.08;
   return [
-    rounded(0.4, h, 0.74, 0.09, 0, cy, z, BODY),
+    rounded(0.56, h, 1.0, 0.12, x, cy, z, BODY),
     // A strap round the middle, 0.012 proud of the shell on every side it crosses.
-    rounded(0.424, 0.1, 0.764, 0.09, 0, cy - 0.06, z, TRIM),
+    rounded(0.584, 0.13, 1.024, 0.12, x, cy - 0.08, z, TRIM),
     // Wheels at the back corners, half into the shell.
-    rod(0.07, 0.34, 0, bottom, z - 0.31, TRIM, 'x', 8),
-    // Telescoping handle: two rods out of the top, a grip in the fist.
-    rod(0.03, -top, 0, top / 2 - 0.02, z + 0.15, METAL, 'y', 6),
-    rod(0.03, -top, 0, top / 2 - 0.02, z - 0.15, METAL, 'y', 6),
-    rounded(0.1, 0.09, 0.4, 0.04, 0, -0.04, z, TRIM),
+    rod(0.09, 0.46, x, bottom, z - 0.42, TRIM, 'x', 8),
+    // The carry grip on top, in the fist.
+    rounded(0.14, 0.12, 0.46, 0.05, x, bottom + h + 0.03, z, TRIM),
   ];
 }
 
-/** A gym duffel carried by its straps, long axis fore and aft so it swings with the arm. */
+/**
+ * A big duffel carried by its straps, long axis fore and aft. Hung 0.16 out from the hand so its
+ * 0.4 radius swings clear of the left leg.
+ */
 function duffel() {
-  const cy = -0.62;
-  const capsule = new THREE.CapsuleGeometry(0.3, 0.62, 4, 12).rotateX(Math.PI / 2).translate(0, cy, 0);
+  const x = -0.16;
+  const r = 0.4;
+  const cy = -0.8;
+  const capsule = new THREE.CapsuleGeometry(r, 0.8, 4, 14).rotateX(Math.PI / 2).translate(x, cy, 0);
+  const top = cy + r;
   return [
     paint(capsule, BODY),
-    // The zip along the top, standing 0.015 proud of the crown.
-    rounded(0.09, 0.05, 0.7, 0.02, 0, cy + 0.295, 0, TRIM),
-    // The two straps, from the bag's top up into the fist.
-    rounded(0.07, 0.42, 0.06, 0.025, 0, cy + 0.38, 0.14, TRIM),
-    rounded(0.07, 0.42, 0.06, 0.025, 0, cy + 0.38, -0.14, TRIM),
-    rounded(0.1, 0.07, 0.34, 0.03, 0, -0.03, 0, TRIM),
+    // The zip along the top, standing 0.02 proud of the crown.
+    rounded(0.11, 0.06, 0.9, 0.025, x, top - 0.01, 0, TRIM),
+    // The two straps, from the bag's top up into the fist, which is 0.16 in from the bag's centre.
+    rounded(0.08, -top + 0.04, 0.07, 0.03, x / 2, top / 2, 0.16, TRIM),
+    rounded(0.08, -top + 0.04, 0.07, 0.03, x / 2, top / 2, -0.16, TRIM),
+    rounded(0.12, 0.08, 0.4, 0.035, 0, -0.03, 0, TRIM),
   ];
 }
 

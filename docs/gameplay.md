@@ -854,7 +854,7 @@ kits already say what they are for.
 
 Each bag is one merged, rounded mesh per figure, hidden on everyone without one, so a rider with
 luggage costs one draw call and the rest cost nothing; its colour is the material's, picked per
-rider. Both are oversized, as the figure is, and both hang off a pivot at the left hand that `hang()` keeps plumb: rigid on the
+rider. Both are about twice life size, more than the figure is (at 1.4x they were a smudge at play zoom), and both hang off a pivot at the left hand that `hang()` keeps plumb: rigid on the
 forearm, the run cycle's bent elbow held a suitcase out level like a tray. The choice comes from its
 own stream (`luggageRng`, run seed + 58) so it does not move where riders spawn. `?luggage=classic`
 leaves every rider empty-handed.
