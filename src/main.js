@@ -161,6 +161,7 @@ import { createBoxSpill } from './game/boxspill.js';
 import { showRunEnd } from './game/runend.js';
 import { initGameCenter, submitArcadeScore } from './util/gamecenter.js';
 import { createSnapshot, PHOTO } from './game/polaroid.js';
+import { createIris, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_BLACK_MS } from './game/iris.js';
 import { recordRun, lastName, clearScores, loadScores, SHIFT_TABLE } from './game/highscores.js';
 import { loadLocoTuning, saveLocoTuning, clearLocoTuning } from './game/locostash.js';
 import {
@@ -2926,6 +2927,10 @@ const tape = shot ? null : createTape(scene, {
   exclude: (mesh) => mesh.name === 'boat-wake',
 });
 const replayOverlay = document.getElementById('replay');
+// The iris-out that closes every run (game/iris.js) took the polaroid's place (Tyler, 2026-12-05:
+// "instead of a Polaroid do a looney toons circle zoom in"). `?iris=classic` is the card with the
+// print, and no iris.
+const irisClassic = new URLSearchParams(window.location.search).get('iris') === 'classic';
 const replay = tape && createCrashReplay({
   tape, controller, aspect, wreckage, taxiGroup: traffic.taxiGroup, overlay: replayOverlay,
   // The bang again on each cut, a little under the live one: it is the same crash being shown,
@@ -2933,6 +2938,7 @@ const replay = tape && createCrashReplay({
   onImpact: () => sfx?.play('crash', { gain: 0.75 }),
   hide: [clouds.group],
   scrub: [ejection, windshield, struckGlass],
+  lastHold: irisClassic ? null : (IRIS_HOLD_MS + IRIS_SHUT_MS + IRIS_BLACK_MS) / 1000,
 });
 // A tap anywhere skips to the card, and so does any key — a replay is a reward for looking, and a
 // player who wants the retry button should not have to sit through it to get there.
@@ -3870,7 +3876,17 @@ const runEndFitClassic = new URLSearchParams(window.location.search).get('runend
 // `?musicfade=classic` fades the music as the run-end card appears, instead of letting it play
 // under the stats and fading it once "Tap to continue" comes up.
 const musicFadeClassic = new URLSearchParams(window.location.search).get('musicfade') === 'classic';
-const snapshot = gameOverClassic ? null : createSnapshot(renderer.domElement);
+const snapshot = gameOverClassic || !irisClassic ? null : createSnapshot(renderer.domElement);
+// Where the iris closes: on a wreck, the taxi's own mesh, read every frame (Tyler, 2026-12-05:
+// "make sure the circle cut is centered in the taxi mesh") — the impact point sat a car's length
+// off it, and the taxi slides and spins through the replay. Through the replay that is the tape's
+// pose, which is what is on screen. `endSpot` for everything else, the closing shot's subject.
+let irisSpot = null;
+const irisTaxiAt = new THREE.Vector3();
+const irisOnTaxi = () => {
+  traffic.taxiGroup.getWorldPosition(irisTaxiAt);
+  return { x: irisTaxiAt.x, y: irisTaxiAt.y + 0.6, z: irisTaxiAt.z };
+};
 // How far past the impact, in sim seconds, the replay's last cut is photographed: far enough for
 // the fireball to have bloomed over both cars, not so far that the smoke has swallowed them. Every
 // frame of that cut from the impact on is taken until one lands past this, because the cut can only
@@ -4226,6 +4242,7 @@ collisions.onImpact(({ x, z, speed, closing, other }) => {
   // the wreck and the landing each ~8 from the centre.
   const landing = ejection.active() ? ejection.landing() : null;
   endSpot = landing ? { x: (x + landing.x) / 2, z: (z + landing.z) / 2 } : { x, z };
+  irisSpot = irisOnTaxi;
   endZoom = WRECK_ZOOM;
   if (replay) {
     replay.arm({ t0: simClock, x, z, yaw });
@@ -5813,6 +5830,18 @@ function inShot(x, z, margin = 6) {
   return p.x > -m && p.x < viewport.width() + m && p.y > -m && p.y < viewport.height() + m;
 }
 
+// The run's closing iris (see `irisClassic`). Built here, beside the projection it centres itself with.
+const iris = irisClassic ? null : createIris({
+  // A tap on the iris is a tap past the replay too, when it is closing over one.
+  onSkip: () => { if (replay?.active()) skipReplay(); },
+  project: projectToScreen,
+  pxPerUnit: () => viewport.height() / (2 * controller.viewZoom()),
+  size: () => ({ width: viewport.width(), height: viewport.height() }),
+});
+function reducedMotion() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
+
 /** Screen position of the taxi, for anchoring the earnings pop. */
 function taxiScreenPos() {
   return projectToScreen(traffic.taxi.x, 1.4, traffic.taxi.z);
@@ -6256,6 +6285,17 @@ function updateHud(dt) {
     // `crashBannerAt` is null only for a run ended from outside the game (the console hook), which
     // has nothing to wait for.
     if (crashBannerAt !== null && performance.now() < crashBannerAt) return;
+    // The iris closes on the ending first, and the card comes up on its black. Wall time, read here
+    // rather than passed in: `dt` is the dilated one, and the iris is not part of the world.
+    // Skipped under reduced motion, and for a run ended from the console with nothing to look at.
+    // A wreck's iris has usually closed already, on the replay's last cut (see the replay block in
+    // `frame()`); this carries on from wherever it got to — a replay tapped past early, a bust and
+    // a timeout start it here from open.
+    if (iris && !iris.done() && (irisSpot || endSpot) && !reducedMotion()) {
+      if (!iris.active()) iris.start(irisSpot ?? { ...endSpot, y: 0.6 });
+      else iris.tick();
+      if (!iris.done()) return;
+    }
     // A bust or a firing has no impact to pick a frame from: its print is the frame its pull-in
     // ended on, drawn again here so it is in the buffer to be read.
     if (snapshot && !snapshot.photo()) {
@@ -8518,6 +8558,8 @@ function resetRun({ toTitle = false } = {}) {
   replay?.reset();
   tape?.reset();
   snapshot?.reset();
+  iris?.reset();
+  irisSpot = null;
   labelQueue.length = 0;
   clearTimeout(labelTimer);
   if (labelUp) clearLabel(labelUp);
@@ -9006,6 +9048,16 @@ function tick() {
     renderFrame();
     // The polaroid: the last, tightest cut, from the impact up to the first frame past PHOTO_AFTER.
     const at = replay.progress();
+    // The iris closes across the last cut in step with its slow motion (Tyler, 2026-12-05: "sync
+    // it with the crash slow-mo"): driven by the cut's own playhead in sim time, so it closes as
+    // slowly as the blast plays, and lands on the hold as the cut stops. The replay's last hold is
+    // the iris's hold and pinch (`lastHold` above), so the cut ends on black. Measured against the
+    // cut's real span, not its nominal one: a slow device records less past the hit, and an iris
+    // scaled to the nominal 0.7 stalled short of the hold (and a float short of 1 stalled it too).
+    if (iris && irisSpot && at && at.shot === REPLAY_SHOTS - 1 && !reducedMotion()) {
+      if (at.u < at.to) iris.track(irisSpot, (at.u - at.from) / (at.to - at.from));
+      else iris.tick();
+    }
     if (snapshot && at && !replayPhotoDone && at.shot === REPLAY_SHOTS - 1 && at.u >= 0) {
       snapshot.grab(PHOTO.REPLAY);
       replayPhotoDone = at.u >= PHOTO_AFTER;
@@ -9531,7 +9583,9 @@ function tick() {
   } else if (opening?.holdsCamera()) {
     opening.frameCamera(dt);
   } else if (endSpot) {
-    controller.focusOn(endSpot.x, endSpot.z, endZoom, dt, aspect());
+    // Pushed in under the iris (game/iris.js), and on a quicker ease so the push lands inside it.
+    controller.focusOn(endSpot.x, endSpot.z, endZoom * (iris?.zoom() ?? 1), dt, aspect(),
+      iris?.active() ? 4.5 : 2.4);
   } else if (raceShot) {
     // The street race's faceoff: the two cars side by side, close up, from the cut until the
     // camera leaves to look at the finish (`onRaceEvent`). The taxi is parked, so nothing below
@@ -11415,6 +11469,8 @@ window.__taxi = {
   }),
   /** The polaroid's print as it stands, for tools/smoke.mjs: which grab it came from, or -1. */
   photoRank: () => snapshot?.rank() ?? -1,
+  /** The closing iris: ms into its beat, or -1 when it is not up (`?iris=classic`, or no ending yet). */
+  irisAt: () => (iris && (iris.active() || iris.done()) ? iris.elapsed() : -1),
   /** Screen-space helpers so the browser smoke test can click real pixels. */
   taxiScreenPosition: taxiScreenPos,
   /**

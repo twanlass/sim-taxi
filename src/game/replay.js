@@ -542,6 +542,9 @@ export function pickYaws(points, random = Math.random) {
  */
 export function createCrashReplay({
   tape, controller, aspect, wreckage, taxiGroup, overlay, onImpact = () => {}, hide = [], scrub = [],
+  // Wall seconds the last cut holds on its final frame, in place of its own `hold`: the iris holds
+  // and pinches shut over it, so the replay hands over on black rather than to the live camera.
+  lastHold = null,
 }) {
   let crash = null;             // { t0, x, z, yaw } — armed at the impact
   let run = null;               // the replay in progress
@@ -650,7 +653,8 @@ export function createCrashReplay({
     }
     if (run.t >= run.to && run.hit) run.held += wallDt;
     frame(wallDt);
-    if (run.t >= run.to && run.held >= (run.shot.hold ?? 0)) {
+    const last = run.index === SHOTS.length - 1;
+    if (run.t >= run.to && run.held >= ((last && lastHold != null ? lastHold : run.shot.hold) ?? 0)) {
       if (run.index + 1 < SHOTS.length) beginShot(run.index + 1);
       else finish();
     }
@@ -683,6 +687,9 @@ export function createCrashReplay({
     armed: () => Boolean(crash),
     active: () => Boolean(run),
     /** For the headless check and `__taxi`: which shot, and where the playhead is against the hit. */
-    progress: () => (run ? { shot: run.index, u: run.t - crash.t0, yaw: run.yaw } : null),
+    // `from`/`to` are the shot's own span against the hit, which the tape can cut short of `post`.
+    progress: () => (run ? {
+      shot: run.index, u: run.t - crash.t0, yaw: run.yaw, from: run.from - crash.t0, to: run.to - crash.t0,
+    } : null),
   };
 }

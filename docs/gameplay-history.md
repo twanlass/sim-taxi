@@ -1564,3 +1564,13 @@ never a robot doing anything with it, and the robo-taxi could be anywhere in tow
 2026-11-30 by following a robo-taxi spawned a block from the rider to the pickup with the world
 running.
 
+
+## The run-end polaroid (until 2026-12-05)
+
+From #590 until the iris, a run ended by cutting from the closing shot straight to the card, and the
+card carried a **polaroid of the ending** over its title: a centred square of the canvas grabbed off
+the replay's last cut (or the pull-in's last frame), dropped on tipped 4° and developing from washed
+out to full colour. It was the only image on the card, and it was a small one — ~160 CSS px on a
+phone. The iris replaced it as the cartoon close a run gets (Tyler: "instead of a Polaroid do a
+looney toons circle zoom in"), trading the still on the card for a held look at the wreck itself,
+live and at the camera's own zoom, before the card. `?iris=classic` keeps it.
