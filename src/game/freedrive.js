@@ -161,6 +161,16 @@ const DETENT_MOVE = (12 * Math.PI) / 180;
 // widest a thumb is off a street once the magnet has let it go; wider is a car crossing the deck
 // at an angle, which the arch does not launch.
 const ARCH_ALIGN = (20 * Math.PI) / 180;
+// A drift still sliding when it reaches the launch counts as the kick (Tyler, 2026-12-05: "drift
+// combo isn't trigger big air when doing it over a bridge"). The arches start at the bank's
+// junction, so the corner onto a bridge leaves 9 units to the launch: at 20 u/s under half a
+// second to finish the slide, lift the thumb off the brake and get it back onto the gas, which is
+// one thumb on two buttons. Measured on the north bank's arch, a handbrake held 0.7s or more
+// through the corner reached the crest still drifting, or with the thumb still on the brake, and
+// hopped flat or not at all. Now a slide that has swung far enough to pay (`DRIFT_HOLD_KICK_DEG`)
+// pays at the launch and flies, and since a slide comes onto the deck with its nose still swung
+// round, it is allowed `ARCH_ALIGN_SLIDE` rather than `ARCH_ALIGN` before it is squared up.
+const ARCH_ALIGN_SLIDE = (35 * Math.PI) / 180;
 // The drawbridge (`bridgeGate`; Tyler, 2026-12-01: "do the draw bridge"). Free driving is off the
 // lanes and deaf to the closures, so the arms are a wall: from when they start down until they are
 // half way back up, the road from arm to arm is solid (`arms`/`barred` in game/drawbridge.js). The
@@ -1293,11 +1303,18 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // --- Off the arch: the hop, or Big Air with a kick in hand (`ARCH_ALIGN`).
     const deck = deckHeightAt(x, z);
     if (!Number.isFinite(deck.toCrest)) archLaunched = false;
-    else if (tune.bigAir && !archLaunched && loco && v >= HOP_MIN_V && !drifting && uturnLeft <= 0) {
+    else if (tune.bigAir && !archLaunched && uturnLeft <= 0) {
+      const sliding = drifting && tune.driftKick && !taxi.stun
+        && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180 && Math.hypot(v, slip) >= HOP_MIN_V;
       const along = -Math.sin(yaw);
       const ahead = deck.toCrest * Math.sign(along);
-      if (Math.abs(along) >= Math.cos(ARCH_ALIGN) && ahead > 0 && ahead <= HOP_LEN / 2) {
+      const go = sliding || (loco && v >= HOP_MIN_V && !drifting);
+      if (go && Math.abs(along) >= Math.cos(sliding ? ARCH_ALIGN_SLIDE : ARCH_ALIGN) && ahead > 0 && ahead <= HOP_LEN / 2) {
         archLaunched = true;
+        if (sliding) {
+          drifting = false;
+          kickTier();
+        }
         const kicked = kickLeft > 0 || (kickSpentAt != null && taxi.travelled - kickSpentAt <= DRIFT_LAUNCH_GRACE);
         // Squared onto the bridge: +z is yaw −π/2.
         yaw = along > 0 ? -Math.PI / 2 : Math.PI / 2;
