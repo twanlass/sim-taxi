@@ -19,9 +19,18 @@
 // #483 until Tyler took it back (2026-10-16: "The bigger map is bugging me. Can we go back to the
 // smaller 5x5 that had feathered out edges"). Read at module load because every count below is a
 // constant the rest of the city is built from; headless tools have no `location` and take
-// `CITY=big` from the environment.
+// `CITY=big` from the environment. Without `?city=` on the URL, the ⚙️ Settings page's "Big city"
+// switch decides (Tyler, 2026-12-05: "Add as a setting in settings"), stored as `bigCity` in
+// game/settings.js's payload and read straight from `localStorage` here, because this module loads
+// before anything that could hand it the settings object. `?city=small` (any value but `big`) beats
+// a stored switch the other way.
+const storedBigCity = () => {
+  try { return JSON.parse(localStorage.getItem('simTaxi.settings') ?? 'null')?.bigCity === true; } catch { return false; }
+};
 export const BIG_CITY = typeof location !== 'undefined'
-  ? new URLSearchParams(location.search).get('city') === 'big'
+  ? (new URLSearchParams(location.search).has('city')
+    ? new URLSearchParams(location.search).get('city') === 'big'
+    : storedBigCity())
   : globalThis.process?.env?.CITY === 'big';
 export const GRID_I = BIG_CITY ? 6 : 5;  // block columns
 // The L train runs north-south, down the north-south arterial (Tyler, 2026-10-13: across the river

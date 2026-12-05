@@ -12,6 +12,7 @@
 import { isNative } from '../util/platform.js';
 import { rendererStatus } from '../util/gpu.js';
 import { QUALITIES } from './settings.js';
+import { BIG_CITY } from '../city/grid.js';
 import { MODES } from './difficulty.js';
 
 /** Taps on a Settings heading that reveal the hidden rows (or hide them again), and the most time
@@ -224,10 +225,20 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
   const fastWeatherRow = toggleRow('Fast weather', () => settings.get().fastWeather,
     (on) => settings.set({ fastWeather: on }));
   body.append(fastWeatherRow.row);
+  // Big city (`bigCity`; city/grid.js reads it at load). Every count in the city is a constant built
+  // at boot, so a flip reloads into the other map. `?city=` on the URL outranks it, so then it reads
+  // as asleep and shows the map actually on screen.
+  const cityForced = new URLSearchParams(window.location.search).has('city');
+  const bigCityRow = toggleRow('Big city', () => (cityForced ? BIG_CITY : settings.get().bigCity), (on) => {
+    settings.set({ bigCity: on });
+    window.location.reload();
+  });
+  bigCityRow.row.classList.toggle('is-asleep', cityForced);
+  body.append(bigCityRow.row);
   const demoRow = demo ? toggleRow('Demo mode', () => demo.on(), (on) => demo.set(on)) : null;
   // Everything but the sound, Quality and Antialiasing rows, hidden with Demo mode's until revealed.
   // With no `demo` there are no taps to reveal them with, so they show.
-  const extraRows = [tipsRow, introRow, ...hapticRows, difficultyRow, rendererRow, joystickRow, driveButtonRow, fastWeatherRow];
+  const extraRows = [tipsRow, introRow, ...hapticRows, difficultyRow, rendererRow, joystickRow, driveButtonRow, fastWeatherRow, bigCityRow];
   const hideExtras = settingsLayout() === 'sound' && demo !== null;
   const paintDemo = () => {
     for (const r of extraRows) r.row.hidden = hideExtras && !demo.revealed();

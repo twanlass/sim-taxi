@@ -16572,7 +16572,9 @@ let chopperOrder; // likewise
         if (ea.gj !== riverRow() && ea.gj !== riverRow() + 1) continue;
         onBank += 1;
         sweepScene.updateMatrixWorld(true);
-        zone.group.traverse((o) => {
+        // Visible parts only: the hidden pipeline-warm stand-ins (`roadwork-warm`) sit at the world
+        // origin, which is mid-channel on `CITY=big` (river centred on z = 0) — 936 false hits there.
+        zone.group.traverseVisible((o) => {
           if (!o.isMesh || o.isInstancedMesh || !o.geometry?.attributes?.position) return;
           const pos = o.geometry.attributes.position;
           for (let i = 0; i < pos.count; i++) {
