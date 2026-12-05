@@ -195,7 +195,7 @@ on the bottom tier, because two rows of sills meeting in that gap are a coplanar
 every flat roof, the pavements and the lawns. On the towers they are picked per vertex: `aMat` is
 (top id, side id, seed, scale), so any merged mesh can wear any pattern with no second material
 and no UVs, and an up-facing face can take a different id from its sides. Each envelope family
-has one: `brick` is brick, `concrete` smooth render like `pale`; *cast concrete* (plain poured concrete: control joints, a cloudy pour, lift lines, bug holes) is a variant nothing is stamped with yet, there to pick in Edit mode (board-formed concrete read wrong on a building, so the concrete pattern is on no building; its ⚙️ section stays for other surfaces), `tan` dressed sandstone blocks
+has one: `brick` is brick, `concrete` smooth render like `pale`; *cast concrete* (plain poured concrete: control joints, a cloudy pour, lift lines, bug holes) is what the bridges wear (board-formed concrete read wrong on a building and on the bridges, so that pattern is stamped on nothing now; it stays in the Edit mode picker and its ⚙️ section), `tan` dressed sandstone blocks
 (ashlar, lighter joints), `pale` render with a trowel cloud and rain streaks hanging off each
 storey, and the curtain-wall families (`slate`, `glass`) metal cladding panels with dark seams on
 the piers between the glass. Every flat roof's sunk deck (`lippedCap`'s `deck` stamp, from the
@@ -205,7 +205,7 @@ The ground wears it top-only (`groundMat` in city/ground.js and city/centralpark
 on every pavement and park walk, mown lawn (stripes, patchiness, clumps; no blades, which are
 sub-pixel) on the parks and medians, with `?matground=classic` turning just that half off. The
 river walks, every bridge's footways and the shore and park walks are paving too. The bridges'
-decks and structure (soffit, edge beams, end caps, abutments) are board-formed concrete, the drawbridge's leaf
+decks and structure (soffit, edge beams, end caps, abutments) are cast concrete, the drawbridge's leaf
 included: the pattern reads the geometry's own position, so it rides a lifting leaf.
 The road slab (and its fade skirt, so nothing stops on a line at the coast) is asphalt: aggregate
 specks in a darker binder, a Voronoi crack network (F2 − F1 on a noise-wobbled coordinate, ~2.5 px
@@ -243,8 +243,13 @@ straight down at any pitch, on every face of a hip.
   in place for zoom and pan (the inspect freeze, keeping your framing), and a Cmd/Ctrl-click on a
   surface opens a card beside it: which material that part wears, a picker to swap it (rewriting
   that id on every vertex with the same seed in that mesh, so one building or one bridge changes as
-  a whole), and that material's levers. Variant swaps are live only; "Copy edits" hands them back,
-  with the moved levers, for baking into the builder (game/matedit.js).
+  a whole, or with **This part** only the connected piece under the cursor, such as a cap box on a
+  wall box, which also reaches parts never stamped), that material's colour (a picker plus how much
+  of the baked vertex colour it replaces, one uniform per material, `tuneColor` in
+  city/procmat.js) and its levers. Hovering lights up what a click would take; the card drags by
+  its header and stays where it was put. Swaps and colours are live only; "Copy edits" hands them
+  back, with the moved levers, for baking into the builder (game/matedit.js, colours into
+  `PROC_COLOR_DEFAULTS`).
 - ⚙️ **Shaders** is a tab of its own: one section per material (brick, concrete, sandstone, plaster,
   cladding, the three roof kinds, flat roofs, paving, lawn, asphalt) plus Weathering and Look & mapping,
   every lever live, a reset per section, and the look as JSON. `?materials=classic` turns it off.

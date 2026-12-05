@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import {
   abs, attribute, float, floor, fract, fwidth, If, max, min, mix, normalGeometry, positionGeometry,
-  pow, smoothstep, step, uniform, vec2, vec3, dot, varying, Fn,
+  pow, smoothstep, step, uniform, uniformArray, vec2, vec3, dot, varying, Fn,
 } from 'three/tsl';
-import { PROC_DEFAULTS } from './procdefaults.js';
+import { PROC_DEFAULTS, PROC_COLOR_DEFAULTS } from './procdefaults.js';
+import { baseAlbedo } from '../util/gpumaterial.js';
 
 // Procedural surface materials: one set of pattern functions (brick, concrete) that any merged mesh
 // can wear, picked per vertex by an attribute rather than per material. Inspired by the "uber
@@ -116,9 +117,28 @@ export function tuneProc(key, value) {
   applyUniforms();
   for (const fn of listeners) fn(key);
 }
+
+// Each material's own colour (Tyler, 2026-12-05: "adjust the color [of] the concrete or asphalt"):
+// rgb in linear, and how far it replaces the vertex colour the builder baked (0 = the builder's
+// colours untouched, 1 = every surface wearing this material is this colour). One vec4 per id in a
+// uniform array, so a colour change is a uniform write and compiles nothing.
+const TINT = Array.from({ length: 16 }, () => new THREE.Vector4(1, 1, 1, 0));
+/** The live colours, `{ [id]: { hex, amount } }` for the ones that have been set. */
+export const PROC_COLORS = {};
+const tintColor = new THREE.Color();
+/** Set a material's colour (an sRGB hex string) and how much of the baked colour it replaces. */
+export function tuneColor(id, hex, amount) {
+  if (!(id > 0 && id < TINT.length)) return;
+  tintColor.set(hex);
+  TINT[id].set(tintColor.r, tintColor.g, tintColor.b, Math.min(1, Math.max(0, amount)));
+  PROC_COLORS[id] = { hex: `#${tintColor.getHexString()}`, amount: TINT[id].w };
+  for (const fn of listeners) fn('color');
+}
+
 /** Hear every lever change, from whichever editor made it, so the two stay in step. */
 export function onProcTune(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 export const procBlend = () => TRI_BLEND;
+for (const [name, [hex, amount]] of Object.entries(PROC_COLOR_DEFAULTS)) if (MAT[name]) tuneColor(MAT[name], hex, amount);
 
 // A seed off the part's own position rather than an rng draw, so stamping a material never
 // reshuffles the city (CLAUDE.md, "Two seeds, kept separate").
@@ -578,8 +598,13 @@ export function procNodes() {
     const one = (uv, aa) => pattern(id, uv, aa, seed).mul(detail(uv, aa, seed));
     factor = one(uvX, aaX).mul(w.x).add(one(uvY, aaY).mul(w.y)).add(one(uvZ, aaZ).mul(w.z));
   }
+  // The material's own colour, as a factor on the baked one (`surfaces` multiply). Named and made
+  // per build, as the paint's finish tables are (util/gpupaint.js), so two builds compile the same
+  // source.
+  const tint = uniformArray(TINT).setName('procTint').element(id.toInt()).toVar();
+  const recolour = mix(vec3(1), tint.xyz.div(baseAlbedo.max(vec3(1e-3))), tint.w);
   // A part with no material on this face draws its vertex colour untouched.
-  return mix(1, factor, step(0.5, id));
+  return mix(vec3(1), recolour.mul(factor), step(0.5, id));
 }
 
 /** A ground part, top-only: `id` on its up-facing faces, its sides plain. Off under `?matground=classic`. */
