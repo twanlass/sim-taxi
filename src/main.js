@@ -1553,6 +1553,12 @@ const arcadeClassic = new URLSearchParams(window.location.search).get('arcade') 
 const waveBreakClassic = new URLSearchParams(window.location.search).get('wavebreak') === 'classic';
 const waves = createWaves(waveBreakClassic ? { breather: BREATHER, holdClocks: false } : {});
 const wavesOn = () => riderRace() && !arcadeClassic;
+// Story's set pieces stay in Story (Tyler, 2026-12-05: "the bank robbery and the street racer, we
+// shouldn't spawn these during arcade mode"). Arcade is the kerb and nothing else: no bank rider
+// (so no robbery), no violet racer. Live, because the title picks the mode after this is built.
+// `?arcadeevents=classic` lets both turn up in Arcade as they did.
+const arcadeEventsClassic = new URLSearchParams(window.location.search).get('arcadeevents') === 'classic';
+const storyOnlyEvents = () => runMode === 'arcade' && !arcadeEventsClassic;
 // Who a robo-taxi is after, filled in once the robo-taxis exist (they are built off the board, so
 // after it). A locked rider's clock holds; `?riders=classic` lets it run.
 let roboClaimOf = () => null;
@@ -1570,7 +1576,7 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   target: today?.target ?? null,
   // Santa (game/fares.js, SANTA_PAYOUT) comes out with the snow: the Snow Day, or `?snow`.
   santaOn: () => snowDay,
-  bankOpen: () => today === null || today.bank !== 'off',
+  bankOpen: () => !storyOnlyEvents() && (today === null || today.bank !== 'off'),
   // The bank rider's coin loads with every one who rides — BANK_ROBBER_STEP in game/fares.js.
   risingOdds: new URLSearchParams(window.location.search).get('robberyodds') !== 'classic',
   // Demo mode: every bank rider is the robbery, whatever BANK_ROBBER_ALWAYS says. Read live, since
@@ -1889,7 +1895,8 @@ const robbery = city.bank && !shot
     // The police wait for the robber's line to be cleared — see `robberLine` above.
     holdAlarm: true,
     // ...and the robbery waits for a patrol chase to be over — see `busy` in game/robbery.js.
-    busy: () => patrol.busy(),
+    // Arcade counts as busy too, which also shuts the `?bankfare=classic` drive-past (`storyOnlyEvents`).
+    busy: () => patrol.busy() || storyOnlyEvents(),
     // Demo mode waives the fairness gates, so the bank rider is the robbery every time.
     forced: () => demo.on() || Boolean(perfBot?.wantsBank()),
     // Never take a cop off the map where the player can see it — see `inShot` in game/robbery.js.
@@ -3506,7 +3513,7 @@ race = shot || raceParam === 'classic' ? null : createRace({
   bass: () => sfx?.bass?.() ?? 0,
   // Nothing turns up over anything that owns the run, or over a trip the taxi is already on to the
   // depot or the drive-through.
-  blocked: () => (today !== null && !today.race) || traffic.taxi.staged || getaway() || patrol.busy() || fares.state.gameOver
+  blocked: () => (today !== null && !today.race) || storyOnlyEvents() || traffic.taxi.staged || getaway() || patrol.busy() || fares.state.gameOver
     || fareLoopHeld() || tutorialTalking || Boolean(tutorial?.holdsCamera())
     || Boolean(lotRunActive() || depotRun?.active()),
   // ...but once one is on screen only something that owns the run outright takes it away. The tap
