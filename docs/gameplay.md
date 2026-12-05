@@ -1582,7 +1582,13 @@ puts back the dark blurred well and the NES B and A discs.
   leaves and flies the car straight on, deaf to the stick and the brake and over the far bank's
   walls, because only a straight line along the road it left is sure to come down in the street past
   the far bank. So the move is the rails' one: drift out of the corner onto the bridge road and stay
-  on the gas. One launch per crossing; slower than cruise or on a slant it drives over the hump.
+  on the gas. A slide still going when it reaches the launch counts too: having swung the 30° a
+  handbrake drift needs to pay, it pays there and flies, allowed 35° off the bridge
+  (`ARCH_ALIGN_SLIDE`) because a slide comes onto the deck with its nose still swung round. The
+  arches start at the bank's junction, which leaves 9 units from the corner to the launch, and a
+  drift held through it reached the crest still sliding with the thumb on the brake and hopped
+  nothing (Tyler, 2026-12-05: "drift combo isn't trigger big air when doing it over a bridge"). One
+  launch per crossing; slower than cruise or on a slant it drives over the hump.
   Tyler, 2026-12-01: "make ... big air work". `?freeair=classic` drives over the arches flat (and
   takes Mega Air below with it).
 - **The drawbridge: a wall, or Mega Air.** Off the lanes the taxi is deaf to the closures, so the
@@ -1867,8 +1873,10 @@ what the stick asked for and what the assists did to it, from `freeDrive.debug`.
 the stick ring (every thumb angle at the ground heading it asks for, solid street colour where it
 snaps, dim where free), the nose, the push as drawn (grey), corrected (blue), the street it snapped
 to, the final heading after lane assist (yellow), the lane lane assist pulls toward with the offset
-to it, and the city's lane (cyan). Top left, the stick itself: the same snap map in thumb angles,
-dotted rays where each street is drawn, the push, the corrected heading, and the numbers.
+to it, and the city's lane (cyan). Top left, while a pad is steering, the stick itself: the same
+snap map in thumb angles, dotted rays where each street is drawn, the push, the corrected heading,
+and the numbers. On the touch stick the whole panel is left out (Tyler: "Hide the thumb stick viz
+here when using touch stick", then "I don't need any of this"), since the real stick is on screen.
 The turn detent is magenta: while it holds, a thick line down the street it caught, a ring round
 the taxi, the stick window that keeps it and a white tick at the stick heading it caught (with the
 12° either side that lets go); while a swung corner is armed but the nose is not yet near a street,
