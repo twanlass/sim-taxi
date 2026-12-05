@@ -5196,7 +5196,17 @@ first and last keyframes left implicit, so for its length it *replaces* the nudg
 to it, lifting off and handing back wherever the nudge is. A pooled arrow that has just changed
 fares, or just come back on screen, takes the count without knocking.
 
-**Two kinds, one arrow, and they are exclusive.** With the seat free, *every rider still on a kerb*
+**Two kinds, two shapes, and they are exclusive.** The drop-off is an arrow; a waiting rider is a
+**pin** (`PIN_SVG`, `.is-pin`, 40px): a round head with a nub aimed at their corner, and in the head a
+dark well holding a small copy of the rider's pie, stepping down slice by slice with the one over
+their head (`paintPie`, `pieWedge`). The head sits on the div's centre, so the rotation swings the
+nub round it, and the pie is counter-rotated so it stays upright with its first slice at twelve
+o'clock. The point of two shapes is that the frame says *what* is off it, not only where: an arrow
+is "go here", a pin is "someone is waiting here", and the pie inside is the thing the player will be
+looking for when they pan there. A rider whose mark is not a pie (the bank robber's "!") gets a full
+one. `?markers=classic` puts every rider back on the arrow (Tyler, 2026-12-05).
+
+With the seat free, *every rider still on a kerb*
 gets one — which replaced the [rider-finder chips](gameplay.md#finding-the-next-rider). With a rider
 aboard there is exactly **one** arrow on the whole frame and it is the drop-off's.
 
