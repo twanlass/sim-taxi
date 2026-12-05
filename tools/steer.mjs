@@ -1128,6 +1128,56 @@ taxi.stickNudge = 0;
       check('...and backing up, the stick aims the tail', noseOff < 0.3 && taxi.v < 0,
         `nose ${((taxi.yaw * 180) / Math.PI).toFixed(0)}° (west is 180°), v ${taxi.v.toFixed(2)}`);
       for (let t = 0; t < 3; t += STEP) rv.update(STEP);
+      // Tyler, 2026-12-03: "it effectively feels like the taxi turns the opposite direction the
+      // joystick is pushing". Braking a moving car to a stop with the stick swung round behind it
+      // (into a sharp corner) stops and holds; it does not drop into reverse and swing the nose away
+      // from the thumb on the frame it stops (shipped `reverseDelay` 0).
+      rv.tune.reverseDelay = 0;
+      rv.place(lineX(1) + 2, lineZ(GRID_J) - 40, Math.PI / 2);
+      for (let t = 0; t < 0.1; t += STEP) rv.update(STEP);
+      taxi.v = 6;
+      rv.update(STEP);
+      taxi.braking = true;
+      const sw = toScreen(-1, 1);
+      stickPush = { dx: sw.x * 30, dy: sw.y * 30, len: Math.hypot(sw.x, sw.y) * 30 };
+      for (let t = 0; t < 1.5; t += STEP) rv.update(STEP);
+      const heldStop = taxi.v;
+      // ...and a fresh press of the brake at the stop, stick still back, does back it up.
+      taxi.braking = false;
+      rv.update(STEP);
+      taxi.braking = true;
+      for (let t = 0; t < 1; t += STEP) rv.update(STEP);
+      const freshBack = taxi.v;
+      check('braked to a stop with the stick behind, it holds rather than reversing (nose not swung off the stick)',
+        heldStop === 0 && freshBack < -1, `v ${heldStop.toFixed(2)} held, ${freshBack.toFixed(2)} after a fresh press`);
+      // On the gas out of a reverse, the stick steers the nose while the car is still rolling back:
+      // pushed east off a north nose, the nose comes round east, not west.
+      let gasDown = false;
+      const gv = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => stickPush, net,
+        locoSpeed: () => boostCruise(), locoHeld: () => false, gasHeld: () => gasDown });
+      gv.tune.gasPedal = 1;
+      gv.tune.stickCorrect = 1;
+      gv.update(STEP);
+      gv.place(lineX(1) + 2, lineZ(GRID_J) - 40, Math.PI / 2);
+      taxi.braking = false;
+      taxi.v = -FREE_TUNING.reverseSpeed;
+      gv.update(STEP);
+      taxi.v = -FREE_TUNING.reverseSpeed;
+      const yaw0 = taxi.yaw;
+      gasDown = true;
+      const ea = toScreen(1, 0);
+      stickPush = { dx: ea.x * 30, dy: ea.y * 30, len: Math.hypot(ea.x, ea.y) * 30 };
+      let firstSwing = 0;
+      for (let t = 0; t < 0.25; t += STEP) {
+        gv.update(STEP);
+        if (!firstSwing && Math.abs(taxi.yaw - yaw0) > 1e-3) firstSwing = Math.sign(taxi.yaw - yaw0);
+      }
+      gasDown = false;
+      stickPush = null;
+      taxi.v = 0;
+      for (let t = 0; t < 1; t += STEP) gv.update(STEP);
+      check('on the gas out of a reverse, the stick steers the nose the way it points (east = clockwise)',
+        firstSwing === -1, `first swing ${firstSwing > 0 ? 'anticlockwise (west)' : firstSwing < 0 ? 'clockwise (east)' : 'none'}`);
     }
     // Lane assist: hands off, a car on a street but off its lane is drawn into the lane without
     // weaving — with the street magnet off (Tyler's own settings: magnet 0°, magnet pull 0), and
