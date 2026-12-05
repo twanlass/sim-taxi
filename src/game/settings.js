@@ -58,6 +58,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // Fast weather: an Arcade run's weather clock at `FAST` times (game/weather.js), so a snow
   // run's edge crosses the city in ~25 s. A debug row, live.
   fastWeather: false,
+  // The big city (`?city=big`): the 6 × 7 map with the central park, harbor and shores. Read once at
+  // module load by city/grid.js, straight from this key's payload, so the row reloads the page. Off
+  // by default: the 5 × 5 island is the game.
+  bigCity: false,
 });
 
 /**
@@ -101,6 +105,7 @@ export function cleanSettings(raw) {
     joystick: typeof src.joystick === 'boolean' ? src.joystick : DEFAULT_SETTINGS.joystick,
     driveButton: typeof src.driveButton === 'boolean' ? src.driveButton : DEFAULT_SETTINGS.driveButton,
     fastWeather: typeof src.fastWeather === 'boolean' ? src.fastWeather : DEFAULT_SETTINGS.fastWeather,
+    bigCity: typeof src.bigCity === 'boolean' ? src.bigCity : DEFAULT_SETTINGS.bigCity,
   };
 }
 

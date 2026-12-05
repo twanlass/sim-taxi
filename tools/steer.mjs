@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
 import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic, airborneHeight, setBridgeStunt } from '../src/sim/traffic.js';
 import { createDrawbridge } from '../src/game/drawbridge.js';
-import { deckHeightAt } from '../src/city/river.js';
+import { deckHeightAt, bridgeLines, riverCrossing } from '../src/city/river.js';
 import { createLayout } from '../src/city/layout.js';
 import { findRoute, planOrigin, allIntersections } from '../src/game/route.js';
 import { intersectionCentre, ARRIVE_RADIUS } from '../src/game/fares.js';
@@ -1225,9 +1225,13 @@ taxi.stickNudge = 0;
     // Lane assist: hands off, a car on a street but off its lane is drawn into the lane without
     // weaving — with the street magnet off (Tyler's own settings: magnet 0°, magnet pull 0), and
     // from a heading drifting off the street. And a deliberate turn passes through it.
+    // Down a street that bridges the river: four seconds at Loco runs ~90 units, past the river row,
+    // and on `CITY=big` line 1 has no bridge, so the car ran into the embankment at the dead end and
+    // the test read that as lane assist letting go. Line 1 on the 5 x 5 island, line 2 on the big city.
     {
+      const LX = lineX(bridgeLines().find((i) => i > 0 && riverCrossing(i) === 'fixed'));
       const laneOf = (rk) => rk.debug.keep;
-      const drive = ({ keep = true, yaw0 = Math.PI / 2, x0 = lineX(1) - 1, stickPush = null, seconds = 4, magnet = true } = {}) => {
+      const drive = ({ keep = true, yaw0 = Math.PI / 2, x0 = LX - 1, stickPush = null, seconds = 4, magnet = true } = {}) => {
         const rk = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => stickPush, net,
           locoSpeed: () => boostCruise(), locoHeld: () => true });
         rk.tune.laneAssist = keep ? FREE_TUNING.laneAssist : 0;
@@ -1251,7 +1255,7 @@ taxi.stickNudge = 0;
           }
         }
         const k = laneOf(rk);
-        return { before, after: k ? Math.abs(k.lat) : Infinity, overshoot: worst, x: taxi.x - lineX(1), drivable: rk.drivable(taxi.x, taxi.z), yaw: taxi.yaw };
+        return { before, after: k ? Math.abs(k.lat) : Infinity, overshoot: worst, x: taxi.x - LX, drivable: rk.drivable(taxi.x, taxi.z), yaw: taxi.yaw };
       };
       const on = drive();
       check('lane assist, hands off: an off-centre car is drawn into its lane', on.after < 0.15,
@@ -1259,15 +1263,15 @@ taxi.stickNudge = 0;
       check('...without weaving', on.overshoot < 0.6, `${on.overshoot.toFixed(2)} past the centre at most`);
       const bare = drive({ magnet: false });
       check('...with the street magnet off', bare.after < 0.15, `${bare.before.toFixed(2)} → ${bare.after.toFixed(2)}`);
-      const drifting = drive({ magnet: false, yaw0: Math.PI / 2 + 0.14, x0: lineX(1) + 2 });
-      const loose = drive({ magnet: false, keep: false, yaw0: Math.PI / 2 + 0.14, x0: lineX(1) + 2, seconds: 2 });
+      const drifting = drive({ magnet: false, yaw0: Math.PI / 2 + 0.14, x0: LX + 2 });
+      const loose = drive({ magnet: false, keep: false, yaw0: Math.PI / 2 + 0.14, x0: LX + 2, seconds: 2 });
       check('...and a heading drifting 8° off the street is caught before the kerb', drifting.after < 0.3 && drifting.drivable,
         `${drifting.after.toFixed(2)} off the lane after 4s (without it: ${loose.x.toFixed(1)} off the street's centreline in 2s)`);
       // A held push 40° off the street, which is outside the window: the car goes where it is told.
       const deg = Math.PI / 180;
       const want = Math.PI / 2 + 40 * deg;
       const s2 = toScreen(Math.cos(want), -Math.sin(want));
-      const turned = drive({ stickPush: { dx: s2.x * 3, dy: s2.y * 3, len: Math.hypot(s2.x, s2.y) * 3 }, x0: lineX(1) + 2, seconds: 0.8 });
+      const turned = drive({ stickPush: { dx: s2.x * 3, dy: s2.y * 3, len: Math.hypot(s2.x, s2.y) * 3 }, x0: LX + 2, seconds: 0.8 });
       check('...and a deliberate turn passes through it', Math.abs(turned.yaw - want) < 8 * deg,
         `heading ${((turned.yaw * 180) / Math.PI).toFixed(0)}° for a push at ${((want * 180) / Math.PI).toFixed(0)}°`);
     }
