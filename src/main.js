@@ -999,6 +999,7 @@ const river = createRiver(makeRng(seed + 44), layout);
 if (river) {
   scene.add(river.group);
   markOccluder(river.shell);
+  if (river.ramps) markOccluder(river.ramps);
 
   const bridgeRng = makeRng(seed + 55);
   for (const line of bridgeLines()) {
