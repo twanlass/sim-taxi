@@ -12,9 +12,10 @@ import { chooseDonutSite } from './donutshop.js';
 import { chooseBillboardSite } from './billboard.js';
 import { chooseCraneSite } from './crane.js';
 import {
-  GLASS_RECESS, RECESS_PIER, WALLS_CLASSIC, WALL_STYLE, fillWalls, frameMesh, patchWalls, recessShell, stampWall,
+  GLASS_RECESS, RECESS_PIER, WALLS_CLASSIC, WALL_STYLE, fillWalls as fillFacade, frameMesh, patchWalls, recessShell, stampWall,
   windowFrames,
 } from './facade.js';
+import { MAT, fillMat, patchProc, stampMat } from './procmat.js';
 
 const FLOOR_H = 2.6;
 // The ground floor is its own storey height. A shopfront is taller than the flats above it, and
@@ -221,16 +222,16 @@ function capClearance(parts, w, h, d, x, base, z) {
   return grow;
 }
 
-export function lippedCap(parts, w, h, d, x, base, z, col, floorCol = roofDeck(col)) {
+export function lippedCap(parts, w, h, d, x, base, z, col, floorCol = roofDeck(col), { deck: stampDeck = (g) => g } = {}) {
   // `floorCol` defaults to a deck shaded off the lip; a building whose lip is cut from its body
   // passes `roofDeck(body)` instead, since the contrast that matters is against the walls.
   h += capClearance(parts, w, h, d, x, base, z);
   if (ROOFS_CLASSIC || w < 4 * LIP_W || d < 4 * LIP_W) {
-    parts.push(box(w, h, d, x, base, z, col));
+    parts.push(stampDeck(box(w, h, d, x, base, z, col)));
     return base + h;
   }
   const deck = base + h - ROOF_SINK;
-  parts.push(dropBottom(box(w, deck - base, d, x, base, z, floorCol)));
+  parts.push(stampDeck(dropBottom(box(w, deck - base, d, x, base, z, floorCol))));
   const inner = d - 2 * LIP_W;
   parts.push(dropBottom(box(w, ROOF_SINK, LIP_W, x, deck, z - (d - LIP_W) / 2, col)));
   parts.push(dropBottom(box(w, ROOF_SINK, LIP_W, x, deck, z + (d - LIP_W) / 2, col)));
@@ -906,6 +907,11 @@ export function pitchedRoof(parts, cx, cz, cw, cd, y, body, rng) {
   // terracotta hip over a concrete wall reads clearly while scoring 0.062, so a score test
   // swapped roofs that were fine. The draw is still made, so the city's `rng` stream is unchanged.
   const tile = pitchedFinish(body, rng.chance(0.45));
+  // Its pattern (city/procmat.js): clay tile on a tile roof; on a slate one, standing seam metal or
+  // shingles, picked off the lot's position so it costs no draw. Up-facing faces only, so a
+  // gable's end triangles keep the plain colour.
+  const pick = Math.abs(Math.sin(cx * 3.17 + cz * 7.31) * 4375.85) % 1;
+  const finish = (geo) => stampMat(geo, { top: tile ? MAT.TILE : pick < 0.4 ? MAT.SEAM : MAT.SHINGLE, x: cx, z: cz });
   const col = tile
     ? jitterColor(shade(color('brick'), 0.72), rng, { h: 0.012, l: 0.05 })
     : jitterColor(color('roof'), rng, { h: 0.02, l: 0.07 });
@@ -919,7 +925,7 @@ export function pitchedRoof(parts, cx, cz, cw, cd, y, body, rng) {
     geo.rotateY(Math.PI / 4);
     geo.scale(w / Math.SQRT2, rise, d / Math.SQRT2);
     geo.translate(cx, base + rise / 2, cz);
-    parts.push(bakeColor(geo, col));
+    parts.push(finish(bakeColor(geo, col)));
     return;
   }
 
@@ -935,7 +941,7 @@ export function pitchedRoof(parts, cx, cz, cw, cd, y, body, rng) {
   geo.scale(span / Math.sqrt(3), rise / 1.5, len);
   if (alongX) geo.rotateY(Math.PI / 2);
   geo.translate(cx, base + rise / 3, cz);
-  parts.push(bakeColor(geo, col));
+  parts.push(finish(bakeColor(geo, col)));
 }
 
 /**
@@ -949,10 +955,10 @@ function roofKit(parts, cx, cz, cw, cd, y, style, body, rng, stats) {
   const capH = 0.3;
   // Either way the cap is hollowed into a lip with the deck sunk inside it — see `lippedCap`.
   const deck = style === 'punched'
-    ? lippedCap(parts, cw + 0.36, capH, cd + 0.36, cx, y, cz, shade(body), roofDeck(body))
+    ? lippedCap(parts, cw + 0.36, capH, cd + 0.36, cx, y, cz, shade(body), roofDeck(body), { deck: roofMat(cx, cz) })
     // A curtain wall has no cornice to have — the glass runs to a flush parapet, which is the
     // whole visual difference between the two at a distance.
-    : lippedCap(parts, cw, capH, cd, cx, y, cz, color('rooftop'), roofDeck(body));
+    : lippedCap(parts, cw, capH, cd, cx, y, cz, color('rooftop'), roofDeck(body), { deck: roofMat(cx, cz) });
 
   // Every flat deck in the city, with the slice of `parts` its furniture is about to occupy. One of
   // them becomes the helipad once they are all known — see `choosePad` — and the slice is why the
@@ -1175,9 +1181,10 @@ function buildTower(lot, block, rng, parts, stats, { height: fixed = null, famil
     // The wall's own detail (city/facade.js) is stamped on the tier's box, from the same floor
     // lines and bays the windows are laid out on.
     const tierCol = tier === 0 ? body : jitterColor(body, rng, { l: 0.04 });
-    const stamp = (geo) => stampWall(geo, {
+    // The procedural surface (city/procmat.js): on the walls only — the roof keeps its grey.
+    const stamp = (geo) => stampMat(stampWall(geo, {
       style: wallStyle, origin: y + firstFloorH, top: y + tierH, cx, cz, w: cw, d: cd, tangents: SIDE_TAN,
-    });
+    }), { side: matOf(family), x: lot.x0 ?? cx, z: lot.z0 ?? cz });
     // A party wall is blind. With `PARTY_INSET` the bottom tier's off-street sides stand 0.4 from
     // the shop next door, and two rows of sills (SILL_D 0.28 proud) meeting in that gap lie on one
     // plane and fight (`tools/zfight.mjs` found them on six cities in eight).
@@ -1267,11 +1274,22 @@ export { splitLot };
 
 /** The towers' material: `propMaterial({ smooth })` with the wall detail patched on (city/facade.js). */
 export function wallMaterial() {
-  return patchWalls(propMaterial({ smooth: true }), {
+  return patchProc(patchWalls(propMaterial({ smooth: true }), {
     floorH: FLOOR_H, groundTop: KERB_H + GROUND_H,
-  });
+  }));
 }
+/** `mergeGeometries` wants every part to carry the same attributes: the walls' and the surface's. */
+const fillWalls = (parts) => fillMat(fillFacade(parts));
 export { fillWalls, frameMesh };
+
+// Which procedural surface an envelope family wears: every family has one. Brick names its own;
+// concrete wears smooth render like pale (board-formed concrete read wrong on a building, Tyler
+// 2026-12-04, so MAT.CONCRETE is on no building now); tan reads as dressed sandstone, and the
+// curtain-wall families (slate, glass) as metal cladding on the piers and spandrels between the glass.
+const FAMILY_MAT = { brick: MAT.BRICK, concrete: MAT.STUCCO, tan: MAT.ASHLAR, pale: MAT.STUCCO, slate: MAT.PANEL, glass: MAT.PANEL };
+const matOf = (family) => FAMILY_MAT[family] ?? MAT.NONE;
+// A flat roof's deck wears the membrane (city/procmat.js), seeded off where it stands.
+const roofMat = (x, z) => (geo) => stampMat(geo, { top: MAT.ROOF, x, z });
 
 // --- Courtyard blocks -------------------------------------------------------
 //
@@ -1387,7 +1405,8 @@ function buildCourtyardClassic(lot, block, rng, parts) {
       ribbonWindows(parts, wx, KERB_H, wz, ww, wd, h, firstFloorH, windowColor, peak, body, wing.faces);
     }
     // A cornice per wing, so the stepped heights read as four buildings in a terrace.
-    const deck = lippedCap(parts, ww + 0.3, 0.26, wd + 0.3, wx, KERB_H + h, wz, shade(body), roofDeck(body));
+    const deck = lippedCap(parts, ww + 0.3, 0.26, wd + 0.3, wx, KERB_H + h, wz, shade(body), roofDeck(body),
+      { deck: roofMat(wx, wz) });
     wing.deck = deck;
   }
 

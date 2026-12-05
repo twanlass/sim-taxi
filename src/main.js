@@ -40,9 +40,11 @@ import {
 } from './game/camera.js';
 import { createLayout } from './city/layout.js';
 import { createGround, KERB_H } from './city/ground.js';
+import { MATROAD_CLASSIC, patchProc } from './city/procmat.js';
 import { createManholes } from './city/manholes.js';
 import { createManholeSteam } from './game/manholesteam.js';
 import { createAsphaltPatches } from './city/asphaltpatch.js';
+
 import { createRiver, bridgeLines, bridgeSpan, deckHeightAt, waterEdges } from './city/river.js';
 import { createGraffiti, planGraffiti, viaductOpen, GRAFFITI_CLASSIC } from './city/graffiti.js';
 import { createHarbor } from './city/harbor.js';
@@ -200,6 +202,7 @@ import { BACKDROP } from './game/backdrop.js';
 import { createSettings, qualityOf, QUALITIES } from './game/settings.js';
 import { createPause } from './game/pause.js';
 import { createInspect } from './game/inspect.js';
+import { createMatEdit } from './game/matedit.js';
 import { tagFx, createCleanView } from './game/cleanview.js';
 import {
   findRoute, findRouteVia, findRouteOnto, findRouteAlong, planOrigin, crossingOrigin, carryOn, setBigAirRoute,
@@ -1013,7 +1016,7 @@ if (river) {
     // Smooth so the deck lights off the arch's own normals rather than facet by facet; the parts that
     // should stay hard carry face normals (`BRIDGE_NORMALS_CLASSIC` in geometry/bridge.js).
     const mesh = new THREE.Mesh(
-      createBridge(span, bridgeRng), propMaterial({ smooth: !BRIDGE_NORMALS_CLASSIC }),
+      createBridge(span, bridgeRng), patchProc(propMaterial({ smooth: !BRIDGE_NORMALS_CLASSIC })),
     );
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -1394,9 +1397,11 @@ const graffiti = GRAFFITI_CLASSIC ? null : createGraffiti(planGraffiti({
 if (graffiti) scene.add(graffiti);
 // Five to seven mended cuts in a side street's lane (city/asphaltpatch.js), its own stream, each one
 // where the camera can see all of it — hence here, after the sightline field. Part of the road look,
-// so `?roads=classic` leaves them out.
+// so `?roads=classic` leaves them out. The procedural asphalt (city/procmat.js) draws repair patches
+// of its own in the road's shader, so where it runs (WebGPU, not `?matroad=classic`) these are left
+// out too: a mesh and a draw call fewer (Tyler, 2026-12-04). The WebGL renderer still gets them.
 const asphaltPatches = createAsphaltPatches(makeRng(seed + 197), {
-  enabled: !roadsClassic(), visible: (x, z) => sightlineClear(x, 0.05, z),
+  enabled: !roadsClassic() && !(GPU && !MATROAD_CLASSIC), visible: (x, z) => sightlineClear(x, 0.05, z),
 });
 if (asphaltPatches) scene.add(markOccluder(rain.wetGround(roadViewKeep(asphaltPatches))));
 // The paved plaza goes to a random side-street junction the camera can see, on its own stream, now
@@ -10070,6 +10075,9 @@ const inspect = !shot && wantsDebugPanel ? createInspect({
   // pedal nobody is holding.
   onChange: (on) => { if (on) { boost.release(); releaseBrake(); releaseGas(); dropPedalGesture(); } cleanView.set('freeze', on); },
 }) : null;
+// The dev Play / Edit switch at the top of the screen, and Cmd/Ctrl-click material editing while
+// frozen — game/matedit.js.
+if (inspect) createMatEdit({ inspect, canvas: renderer.domElement, camera: controller.camera, scene });
 // `?finishes` opens on the car finishes' false-colour view (util/geo.js) — the same switch as the
 // panel's "Show finishes", reachable from a screenshot URL, which has no panel.
 if (debugParams.has('finishes')) setGlossGlobal('showFinishes', true);

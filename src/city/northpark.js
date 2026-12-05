@@ -10,6 +10,7 @@ import { KERB_H, EDGE_FADE, FADE_RINGS } from './ground.js';
 import { STATUE_PLAZA, statueParts, treeParts } from './props.js';
 import { patchLakeWater, getWaterStyle } from './riverwater.js';
 import { parkShore } from './harborplan.js';
+import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
 
 // The big park along the city's north edge (`?northpark=classic` leaves the old apron).
 //
@@ -110,11 +111,11 @@ export function createNorthPark(rng) {
     const slab = new THREE.BoxGeometry(w, TOP_Y, d);
     slab.translate((b.x0 + b.x1) / 2, TOP_Y / 2, (b.z0 + b.z1) / 2);
     parts.push(bakeColor(slab, PALETTE.kerb));
-    parts.push(flat(b.x0, b.x1, b.z1 - WALK, b.z1, LAWN_Y, PALETTE.sidewalk));
+    parts.push(groundMat(flat(b.x0, b.x1, b.z1 - WALK, b.z1, LAWN_Y, PALETTE.sidewalk), MAT.PAVING));
     // And down the west side too, when a street runs along it: the park presents the same pavement
     // and wall to it that it does to the ring road.
-    if (WEST_CORNER) parts.push(flat(b.x0, b.x0 + WALK, b.z0, b.z1 - WALK, LAWN_Y, PALETTE.sidewalk));
-    parts.push(flat(lawnX0(b), b.x1, b.z0, b.z1 - WALK, LAWN_Y, PALETTE.park));
+    if (WEST_CORNER) parts.push(groundMat(flat(b.x0, b.x0 + WALK, b.z0, b.z1 - WALK, LAWN_Y, PALETTE.sidewalk), MAT.PAVING));
+    parts.push(groundMat(flat(lawnX0(b), b.x1, b.z0, b.z1 - WALK, LAWN_Y, PALETTE.park), MAT.LAWN));
   }
 
   // --- The lake, in the middle of the lawn and nudged by the seed. An ellipse bent by two lobes,
@@ -190,7 +191,7 @@ export function createNorthPark(rng) {
   }
   parts.push(ring(lakeAt, 0, 1.1, BANK_Y, PALETTE.pondBank));
   const water = disc(lakeAt, WATER_Y, PALETTE.pondWater);
-  parts.push(ribbon(loop, PATH_W, PATH_Y, PALETTE.parkPath));
+  parts.push(groundMat(ribbon(loop, PATH_W, PATH_Y, PALETTE.parkPath), MAT.PAVING));
   const paths = [loop];
   const inDrive = (x, z, pad) => drives.some((d) => Math.abs(x - d.x) < DRIVE_R + DRIVE_W / 2 + pad
     && z > d.z - DRIVE_R - DRIVE_W / 2 - pad);
@@ -220,7 +221,7 @@ export function createNorthPark(rng) {
     }
     // A spur from a gate further along can still bend across the arch on its way to the loop.
     if (spur.some((p) => inDrive(p.x, p.z, PATH_W))) { gates.pop(); continue; }
-    parts.push(ribbon(spur, PATH_W, PATH_Y, PALETTE.parkPath));
+    parts.push(groundMat(ribbon(spur, PATH_W, PATH_Y, PALETTE.parkPath), MAT.PAVING));
     paths.push(spur);
   }
 
@@ -308,7 +309,7 @@ export function createNorthPark(rng) {
   // Built last, so that switching it off (`?parkdrive=classic`) moves no tree the gates didn't.
   for (const d of drives) parts.push(...driveParts(d, rng));
 
-  const mesh = new THREE.Mesh(mergeGeometries(parts, false), propMaterial({ smooth: true }));
+  const mesh = new THREE.Mesh(mergeGeometries(fillMat(parts), false), patchProc(propMaterial({ smooth: true })));
   parts.forEach((p) => p.dispose());
   mesh.castShadow = true;
   mesh.receiveShadow = true;

@@ -189,6 +189,66 @@ on the bottom tier, because two rows of sills meeting in that gap are a coplanar
 
 `?walls=classic` leaves the walls flat and the windows unframed ([history](rendering-history.md#wall-detail--cityfacadejs)).
 
+### Procedural surfaces — `city/procmat.js`
+
+**A prototype, 2026-12-04.** Surface patterns drawn in the fragment shader, on every tower wall,
+every flat roof, the pavements and the lawns. On the towers they are picked per vertex: `aMat` is
+(top id, side id, seed, scale), so any merged mesh can wear any pattern with no second material
+and no UVs, and an up-facing face can take a different id from its sides. Each envelope family
+has one: `brick` is brick, `concrete` smooth render like `pale`; *cast concrete* (plain poured concrete: control joints, a cloudy pour, lift lines, bug holes) is a variant nothing is stamped with yet, there to pick in Edit mode (board-formed concrete read wrong on a building, so the concrete pattern is on no building; its ⚙️ section stays for other surfaces), `tan` dressed sandstone blocks
+(ashlar, lighter joints), `pale` render with a trowel cloud and rain streaks hanging off each
+storey, and the curtain-wall families (`slate`, `glass`) metal cladding panels with dark seams on
+the piers between the glass. Every flat roof's sunk deck (`lippedCap`'s `deck` stamp, from the
+towers and courtyard wings only, so the bank, garage and car wash keep theirs) is membrane laid in
+sheets with light welded seams and gravel.
+The ground wears it top-only (`groundMat` in city/ground.js and city/centralpark.js): paving slabs
+on every pavement and park walk, mown lawn (stripes, patchiness, clumps; no blades, which are
+sub-pixel) on the parks and medians, with `?matground=classic` turning just that half off. The
+river walks, every bridge's footways and the shore and park walks are paving too. The bridges'
+decks and structure (soffit, edge beams, end caps, abutments) are board-formed concrete, the drawbridge's leaf
+included: the pattern reads the geometry's own position, so it rides a lifting leaf.
+The road slab (and its fade skirt, so nothing stops on a line at the coast) is asphalt: aggregate
+specks in a darker binder, a Voronoi crack network (F2 − F1 on a noise-wobbled coordinate, ~2.5 px
+wide at play zoom, some edges dropped) over only the old stretches a slow noise picks, and
+rectangular repair patches, fresh tar or worn, each ringed by a dark seal. `?matroad=classic`
+turns just the road off. The paved junction recognises asphalt by colour, so it now reads the
+colour from *before* the surfaces multiplied it (`baseAlbedo` in util/gpumaterial.js) — a crack
+is still asphalt and keeps the asphalt tint. Painted road replaces the albedo, so paint covers the
+cracks; snow and the wet look go on after.
+Pitched roofs (`pitchedRoof` in city/buildings.js) wear one of three, up-facing faces only so a
+gable's end triangles keep the plain colour: a tile roof is clay tile (courses shadowed at the
+foot where they lap the next, a barrel per tile, staggered), and a slate roof is standing seam
+metal (a lit and a shadowed half to each rib) or shingles (staggered tabs, slots, a strong
+per-tab tone), picked off the lot's position so the city's `rng` stream is unchanged. These are
+mapped onto the roof's own plane rather than the dominant axis: x along the eaves, y down the
+fall line in true slope length (`onPlane` in `procNodes`), so courses run level and seams run
+straight down at any pitch, on every face of a hip.
+
+- **A multiplier, like the wall courses.** The envelope colour is the brick; the mortar is that
+  colour lifted. No new colours, no rng draw (the seed comes off the lot's position).
+- **Storybook scale, and a fade by footprint.** At play zoom a unit is ~16 device px, so a real
+  brick course is half a pixel. Courses are 0.3 units (~5 px) and anything under `fadePx` (0.25, Tyler's pick; 1.5 was softer)
+  pixels fades to its own average. The camera is orthographic, so this is keyed on `fwidth` of the
+  pattern coordinate, not on distance: every pixel of the city is the same distance from the eye.
+- **Bold enough to read at play zoom.** The joints are sized to clear the fade at play zoom:
+  mortar 0.15 units (~2.4 px), concrete seams 0.13. The first cut's 0.08 mortar and fixed 0.05
+  seam were under it, faded to their averages, and the walls read as flat colour until pinched in
+  (Tyler: "Go bold so we can see it!").
+- **One sample, not three.** Every face it touches is an axis-aligned box face, so triplanar
+  weights are one-hot and the default projects on the dominant axis only. `?mattri=blend` compiles
+  the real blend for comparing cost.
+- **WebGPU only.** It is a `surfaces` entry on the wall material (util/gpumaterial.js); the WebGL
+  renderer, and so the workshop, draws the walls as before.
+- **Edit mode** (dev only): the ▶ Play / ✎ Edit switch at the top of the screen freezes the game
+  in place for zoom and pan (the inspect freeze, keeping your framing), and a Cmd/Ctrl-click on a
+  surface opens a card beside it: which material that part wears, a picker to swap it (rewriting
+  that id on every vertex with the same seed in that mesh, so one building or one bridge changes as
+  a whole), and that material's levers. Variant swaps are live only; "Copy edits" hands them back,
+  with the moved levers, for baking into the builder (game/matedit.js).
+- ⚙️ **Shaders** is a tab of its own: one section per material (brick, concrete, sandstone, plaster,
+  cladding, the three roof kinds, flat roofs, paving, lawn, asphalt) plus Weathering and Look & mapping,
+  every lever live, a reset per section, and the look as JSON. `?materials=classic` turns it off.
+
 ### Roofs — `roofDeck` in `city/buildings.js`
 
 A flat roof's lip is the body's own colour a stop darker, and the deck inside it is a neutral grey
@@ -1880,6 +1940,8 @@ for the same picture; this is one texture read on fragments the road shader alre
   of a side street mid-block: a rounded rectangle with a slightly wobbled edge, a fill barely off the
   road, and a near-black crack-seal band round it that swells and thins as it goes. The contrast
   lives in the seal, after Tyler's reference photo: a darker fill made the outline vanish into it.
+  **Only on the WebGL renderer and under `?matroad=classic` now:** the procedural asphalt draws its
+  own repair patches in the road shader, so on WebGPU the mesh is not built (2026-12-04).
   The seal is a ring sharing the fill's edge, not a bigger shape under it, because two flat
   surfaces 0.006 apart shimmer under this camera. Gone under night rain, like the rest of the road
   detail. Each is placed only where the camera sees its whole outline (`sightlineClear`, after the

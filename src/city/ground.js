@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, propMaterial } from '../util/geo.js';
 import { PALETTE, color, jitterColor } from '../palette.js';
 import { centralParkGround } from './centralpark.js';
+import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
 import { MARKINGS_CLASSIC, keepClearBox, streetMarkings, wornPaint } from './markings.js';
 import {
   GRID_I, GRID_J, ROAD_W, SPAN_X, SPAN_Z, lineX, lineZ,
@@ -133,7 +134,7 @@ function parkSurface(w, d, x, z, walkCol, grassCol, y) {
   grass.rotateX(-Math.PI / 2);
   grass.translate(x, y, z);
 
-  return [bakeColor(paved, walkCol), bakeColor(grass, grassCol)];
+  return [groundMat(bakeColor(paved, walkCol), MAT.PAVING), groundMat(bakeColor(grass, grassCol), MAT.LAWN)];
 }
 
 // How much of the median island's kerb shows around its grass. It used to be the same 0.15 every
@@ -397,8 +398,11 @@ function asphaltFade(shape, x0, x1, d, radius) {
   geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 4));
   geo.rotateX(-Math.PI / 2);
   geo.computeVertexNormals();
+  // The road's procedural asphalt runs out through the fade with the slab, or its cracks and
+  // binder tone would stop on a line at the slab's edge.
+  groundMat(geo, MAT.ASPHALT);
 
-  const material = propMaterial();
+  const material = patchProc(propMaterial());
   material.transparent = true;
   // A surface you can see through has no business hiding what is drawn behind it later — the same
   // rule every other bit of translucent paint in the game follows.
@@ -432,7 +436,7 @@ export function createGround(rng, blocks) {
   // feathered rather than cut: see `asphaltFade`.
   const outlines = slabShapes(coastWest(), coastEast(), SLAB_Z, SLAB_RADIUS);
   for (const outline of outlines) {
-    parts.push(bakeColor(roundedSlab(outline), color('asphalt')));
+    parts.push(groundMat(bakeColor(roundedSlab(outline), color('asphalt')), MAT.ASPHALT));
   }
 
   // --- Park districts first: a single platform spanning both blocks and the road that used to
@@ -495,8 +499,8 @@ export function createGround(rng, blocks) {
         KERB_H + 0.01,
       ));
     } else {
-      parts.push(roundedPaint(w - PAVE_INSET * 2, d - PAVE_INSET * 2, cx, cz,
-        jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }), KERB_H + 0.01));
+      parts.push(groundMat(roundedPaint(w - PAVE_INSET * 2, d - PAVE_INSET * 2, cx, cz,
+        jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }), KERB_H + 0.01), MAT.PAVING));
     }
   }
 
@@ -537,8 +541,8 @@ export function createGround(rng, blocks) {
       lip.translate(cx, KERB_H, cz);
       parts.push(bakeColor(lip, kerb));
     }
-    parts.push(roundedPaint(inW, inD, cx, cz,
-      jitterColor(PALETTE.park, rng, { l: 0.03 }), KERB_H + 0.01, inR));
+    parts.push(groundMat(roundedPaint(inW, inD, cx, cz,
+      jitterColor(PALETTE.park, rng, { l: 0.03 }), KERB_H + 0.01, inR), MAT.LAWN));
   }
 
   // --- Dashed centre lines, one run per gap between intersections.
@@ -674,10 +678,11 @@ export function createGround(rng, blocks) {
     }
   }
 
-  const merged = mergeGeometries(parts, false);
+  // The paving and lawn (city/procmat.js) ride on the ground's own material, top-only.
+  const merged = mergeGeometries(fillMat(parts), false);
   parts.forEach((p) => p.dispose());
 
-  const mesh = new THREE.Mesh(merged, propMaterial());
+  const mesh = new THREE.Mesh(merged, patchProc(propMaterial()));
   mesh.receiveShadow = true;
   mesh.name = 'ground';
   for (const outline of outlines) mesh.add(asphaltFade(outline, coastWest(), coastEast(), SLAB_Z, SLAB_RADIUS));

@@ -12,6 +12,7 @@ import {
 } from './ground.js';
 import { buildHighRise, fillWalls, frameMesh, glassMeshes, splitLot, wallMaterial } from './buildings.js';
 import { barricadeParts, coneGeometry } from '../geometry/roadworks.js';
+import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
 
 // The high rises past the west ring road (`?westedge=classic` leaves the old apron).
 //
@@ -150,7 +151,7 @@ export function createWestEdge(rng) {
   for (const block of blocks) {
     const { x0, x1, z0, z1, cx, cz } = block.bounds;
     ground.push(curbBox(x1 - x0, KERB_H, z1 - z0, cx, 0, cz, kerbCol()));
-    ground.push(roundedPaint(x1 - x0 - PAVE_INSET * 2, z1 - z0 - PAVE_INSET * 2, cx, cz, walkCol(), PAVE_Y));
+    ground.push(groundMat(roundedPaint(x1 - x0 - PAVE_INSET * 2, z1 - z0 - PAVE_INSET * 2, cx, cz, walkCol(), PAVE_Y), MAT.PAVING));
   }
 
   // --- The paint: the streets out here are streets, so they carry the city's centre lines. Dashes
@@ -254,7 +255,7 @@ export function createWestEdge(rng) {
   // --- The north-west corner. Built last, so the stream above is the one it always was.
   const fade = WEST_CORNER ? buildCorner(ground, towers, sites, rng, kerbCol, walkCol, run) : null;
 
-  const groundMesh = new THREE.Mesh(mergeGeometries(ground, false), propMaterial());
+  const groundMesh = new THREE.Mesh(mergeGeometries(fillMat(ground), false), patchProc(propMaterial()));
   ground.forEach((p) => p.dispose());
   groundMesh.castShadow = true;
   groundMesh.receiveShadow = true;
@@ -292,7 +293,7 @@ function buildCorner(ground, towers, sites, rng, kerbCol, walkCol, run) {
   for (const block of blocks) {
     const { x0, x1, z0, z1, cx, cz } = block.bounds;
     ground.push(curbBox(x1 - x0, KERB_H, z1 - z0, cx, 0, cz, kerbCol()));
-    ground.push(roundedPaint(x1 - x0 - PAVE_INSET * 2, z1 - z0 - PAVE_INSET * 2, cx, cz, walkCol(), PAVE_Y));
+    ground.push(groundMat(roundedPaint(x1 - x0 - PAVE_INSET * 2, z1 - z0 - PAVE_INSET * 2, cx, cz, walkCol(), PAVE_Y), MAT.PAVING));
   }
 
   // The paint, between the corner's own junctions. Not out past the outermost streets: those run on

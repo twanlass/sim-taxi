@@ -16,6 +16,8 @@ import {
   setGradeBypass, curveAt, lookCode, setLookCode, CURVE_CHANNELS,
 } from './colorgrade.js';
 import { buildAudioSections } from './audiopanel.js';
+import { PROC, PROC_DEFAULTS, tuneProc, procBlend, PROCMAT_CLASSIC, onProcTune } from '../city/procmat.js';
+import { PROC_GROUPS } from '../city/proclevers.js';
 import { attachQuickTips } from './quicktips.js';
 import {
   brush as paintBrush, CHANNELS as PAINT_CHANNELS, setPaintAmount, paintAmount, undoRoadPaint, clearRoadPaint, setLockedSeed, lockedSeedValue, bakedSeed,
@@ -1169,6 +1171,114 @@ export function createDebugPanel({
     code.value = JSON.stringify(changed());
   }
 
+  // --- Surfaces -------------------------------------------------------------
+  // The procedural surfaces (city/procmat.js), on a Shaders tab of their own: one section per
+  // material. Every lever is a uniform, so it moves live; remembered across reloads, with the look
+  // as JSON to copy out in the last section.
+  if (PROCMAT_CLASSIC) {
+    heading('Surfaces');
+    const note = document.createElement('p');
+    note.className = 'dbg-wide';
+    note.textContent = 'Off under ?materials=classic.';
+    panel.append(note);
+  } else {
+    const KEY = 'simtaxi-procmat';
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+      for (const [k, v] of Object.entries(saved || {})) tuneProc(k, Number(v));
+    } catch { /* private mode, or a look from an older build */ }
+    const GROUPS = PROC_GROUPS;
+    const MAPPING = [
+      ['fadePx', 'Fade below (px)', 0.25, 8, 0.05],
+      ...(procBlend() ? [['sharp', 'Triplanar sharpness', 1, 32, 0.5]] : []),
+    ];
+    const code = document.createElement('textarea');
+    code.className = 'dbg-wide';
+    code.rows = 3;
+    code.spellcheck = false;
+    const changed = () => Object.fromEntries(
+      Object.keys(PROC_DEFAULTS).filter((k) => PROC[k] !== PROC_DEFAULTS[k]).map((k) => [k, PROC[k]]),
+    );
+    const store = () => {
+      code.value = JSON.stringify(changed());
+      try { localStorage.setItem(KEY, code.value); } catch { /* private mode */ }
+    };
+    const syncs = [];
+    const lever = ([key, label, min, max, step]) => {
+      const input = slider(min, max, step, PROC[key]);
+      const value = row(panel, label, input);
+      const show = () => {
+        input.value = String(PROC[key]);
+        value.textContent = PROC[key].toFixed(step < 0.01 ? 3 : 2) + (PROC[key] === PROC_DEFAULTS[key] ? '' : ' *');
+      };
+      input.addEventListener('input', () => { tuneProc(key, Number(input.value)); show(); store(); });
+      // The panel fades while a finger is on a slider, so the surface under it can be judged as it
+      // moves (the same as Street texture).
+      input.addEventListener('pointerdown', () => {
+        panel.classList.add('dbg-scrub');
+        const holder = input.closest('.dbg-row') ?? input;
+        holder.classList.add('is-scrubbing');
+        const end = () => {
+          panel.classList.remove('dbg-scrub');
+          holder.classList.remove('is-scrubbing');
+          window.removeEventListener('pointerup', end, true);
+          window.removeEventListener('pointercancel', end, true);
+        };
+        window.addEventListener('pointerup', end, true);
+        window.addEventListener('pointercancel', end, true);
+      });
+      show();
+      syncs.push(show);
+    };
+    // One section per material, all on the Shaders tab: the walls, the roofs, the ground, then the
+    // layers every pattern shares. Each section resets only its own levers; the look box and the
+    // reset-everything button sit in the last section.
+    for (const [title, levers] of GROUPS) {
+      heading(title);
+      levers.forEach(lever);
+      const resetOne = document.createElement('button');
+      resetOne.type = 'button';
+      resetOne.className = 'dbg-wide';
+      resetOne.textContent = `Reset ${title.toLowerCase()}`;
+      resetOne.addEventListener('click', () => {
+        for (const [key] of levers) tuneProc(key, PROC_DEFAULTS[key]);
+        syncs.forEach((f) => f());
+        store();
+      });
+      panel.append(resetOne);
+    }
+    heading('Look & mapping');
+    MAPPING.forEach(lever);
+    // The in-world editor (game/matedit.js) tunes the same levers: follow it, and save what it sets.
+    onProcTune(() => { syncs.forEach((f) => f()); store(); });
+    panel.append(code);
+    const apply = (look) => {
+      for (const k of Object.keys(PROC_DEFAULTS)) tuneProc(k, Number(look[k] ?? PROC_DEFAULTS[k]));
+      syncs.forEach((f) => f());
+      store();
+    };
+    code.addEventListener('change', () => {
+      try { apply(JSON.parse(code.value || '{}')); } catch { store(); }
+    });
+    const tools = document.createElement('div');
+    tools.className = 'dbg-wide';
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.textContent = 'Copy look';
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(code.value); copy.textContent = 'Copied'; }
+      catch { code.select(); copy.textContent = 'Selected above'; }
+      setTimeout(() => { copy.textContent = 'Copy look'; }, 1200);
+    });
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.textContent = 'Reset all shaders';
+    reset.addEventListener('click', () => apply({}));
+    tools.append(copy, reset);
+    panel.append(tools);
+    code.value = JSON.stringify(changed());
+  }
+
   // --- Road paint -------------------------------------------------------------
   // The brush over the splat map (game/roadpaint.js). Ticking "Paint" turns a left press on the
   // road into a stroke instead of a pan or a pick; Shift held lets a press pan again. The painting
@@ -2075,6 +2185,7 @@ const TAB_KEY = 'dbg-tab';
 const TABS = [
   ['Audio', ['Audio', 'Engine sound', 'Sounds', 'Music', 'Audio export']],
   ['Visuals', ['Light', 'Ambient occlusion', 'Car finish', 'Bloom', 'CRT', 'Colour grade', 'Street texture', 'Road paint', 'Haze', 'Clouds', 'City entrance', 'Draw calls']],
+  ['Shaders', ['Brick', 'Concrete', 'Sandstone', 'Plaster', 'Metal cladding', 'Flat roofs', 'Clay tile roofs', 'Standing seam roofs', 'Shingle roofs', 'Paving', 'Lawn', 'Asphalt', 'Weathering', 'Look & mapping', 'Surfaces']],
   ['Game', ['Game', 'Loco Mode', 'Loco weave', 'Restart to apply', 'Scores', 'Export']],
 ];
 const tabOf = (title) => TABS.find(([, titles]) => titles.includes(title))?.[0] ?? 'Game';

@@ -116,8 +116,8 @@
       /* The clean view (game/cleanview.js): Road only and the inspect freeze take every overlay off
          but the canvas and the ⚙️ panel. `visibility`, so nothing re-lays itself out; `!important`
          and on every descendant, because the boost flame animates its own visibility back on. */
-      body.clean-view > :not(.city-canvas):not(#dbg-toggle):not(#dbg-panel):not(#phone-frame),
-      body.clean-view > :not(.city-canvas):not(#dbg-toggle):not(#dbg-panel):not(#phone-frame) * { visibility: hidden !important; }
+      body.clean-view > :not(.city-canvas):not(#dbg-toggle):not(#dbg-panel):not(#phone-frame):not(.dbg-editbar):not(.dbg-matcard),
+      body.clean-view > :not(.city-canvas):not(#dbg-toggle):not(#dbg-panel):not(#phone-frame):not(.dbg-editbar):not(.dbg-matcard) * { visibility: hidden !important; }
       /* The startup screen (game/splash.js): over everything, the menu included, until it fades. */
       #splash {
         position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 100;
