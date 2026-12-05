@@ -13,6 +13,12 @@ Dates and PR numbers are given where the text or the commit log records them.
 [Now](gameplay.md#the-startup-screen): black, ROCKET RIDES in white block letters, the taxi smashing
 down through them onto a patch of asphalt and boosting off it, then the title menu.
 
+**The thin load bar (2026-11-15 to 2026-12-05, #774) became the loading taxi.** A 6 px track
+`min(42vw, 200px)` wide in `loadTrack`, a `scaleX` fill in the taxi's yellow, faded out once the
+load was done while the drop started at once. Tyler's idea replaced it: paint the side-on taxi
+itself and have it hop out before the 3D one drops in. The progress, captions and stretches are
+unchanged; `?loadtaxi=classic` is the bar.
+
 **The popcorn loader (2026-11-30 to 2026-12-04, #874, #884) was cut.** While the bar loaded, each
 loading line popped a model out of the bar on a ballistic arc with a faint trail, in a steady
 stream one every 0.55 s, landing on a pile at the bottom that stayed until the city appeared.

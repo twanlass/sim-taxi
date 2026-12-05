@@ -62,12 +62,26 @@ cannot stutter anything, and then the drop plays with the city skipping its fram
 (`splashCovers()`, read at the top of `frame` in main.js). The fade reveals the last of those warm
 frames, still on the city's canvas, and the city picks up when the screen is gone.
 
-**A load bar under the word says how far the load has got** (game/loadbar.js). A first launch after
+**A taxi under the word fills with paint as the game loads** (game/loadbar.js; Tyler, 2026-12-05).
+The hero car stands side-on under ROCKET RIDES in primer grey (`loadPrimer`), seen from the startup
+screen's own camera, and is painted the taxi's yellow from the back bumper forward as the load goes.
+When the load is done the paint finishes, the car squats and hops up out of the top of the frame,
+and the drop's 3D taxi comes down through the word: the same car gone up and coming back. The cars
+are a baked two-frame sprite (`node tools/taxiloader.mjs` → assets/loader/taxi.webp; re-bake after
+changing the taxi's model or the splash camera), never the live model, and the paint is a reveal
+made of two opposed transform animations (a clip box sliding right, the painted car sliding left
+inside it on the same keyframes), so it runs on the compositor like the bar did. `boot.js` waits for
+the sprites to decode (at most 0.4 s) before importing the game, since an image arriving while
+main.js has the page frozen cannot be painted until it lets go, and the drop waits for the hop's
+launch (~0.27 s) so the two cars are never on screen together. **`?loadtaxi=classic`** is the thin
+bar it replaced, described next; the progress and captions below drive either.
+
+**The load's progress is honest about each stretch.** A first launch after
 a new build is the long one — iOS has no shader pipelines cached — and a still word reads as a hang.
 Measured headless, the boot is three stretches: the city build (~1.3 s, one synchronous task), the
 shader links `renderer.compile()` queues (2.7 s, the biggest), and the warm-up draw that builds every
-pipeline (game/warmup.js). The bar is a thin flat track in `loadTrack` filling with the taxi's
-yellow, and it is honest about each stretch the only way that stretch allows. During the city build
+pipeline (game/warmup.js). Under `?loadtaxi=classic` the gauge is a thin flat track in `loadTrack`
+filling with the taxi's yellow. Either gauge is honest about each stretch the only way that stretch allows. During the city build
 no script can run, so it gets one compositor animation before the import starts — a creep that eases
 towards a quarter and never arrives, which keeps moving because a transform animation runs off the
 main thread. The links are polled a frame at a time (`awaitPrograms`), counting programs done where
