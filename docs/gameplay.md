@@ -1582,7 +1582,13 @@ puts back the dark blurred well and the NES B and A discs.
   leaves and flies the car straight on, deaf to the stick and the brake and over the far bank's
   walls, because only a straight line along the road it left is sure to come down in the street past
   the far bank. So the move is the rails' one: drift out of the corner onto the bridge road and stay
-  on the gas. One launch per crossing; slower than cruise or on a slant it drives over the hump.
+  on the gas. A slide still going when it reaches the launch counts too: having swung the 30° a
+  handbrake drift needs to pay, it pays there and flies, allowed 35° off the bridge
+  (`ARCH_ALIGN_SLIDE`) because a slide comes onto the deck with its nose still swung round. The
+  arches start at the bank's junction, which leaves 9 units from the corner to the launch, and a
+  drift held through it reached the crest still sliding with the thumb on the brake and hopped
+  nothing (Tyler, 2026-12-05: "drift combo isn't trigger big air when doing it over a bridge"). One
+  launch per crossing; slower than cruise or on a slant it drives over the hump.
   Tyler, 2026-12-01: "make ... big air work". `?freeair=classic` drives over the arches flat (and
   takes Mega Air below with it).
 - **The drawbridge: a wall, or Mega Air.** Off the lanes the taxi is deaf to the closures, so the
