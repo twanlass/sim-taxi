@@ -1781,7 +1781,8 @@ sideways. `?offmarkers=classic` keeps the old size and edge.
 **The tank is bottomless while this is on test** (Tyler: "unlimited loco for now while we test
 this mechanic"), so how much Loco the driving takes is not tangled up with how it steers.
 `?fuel=limited` puts the tank back. With the gauge gone there is nothing to show, so it is hidden
-(`fuel-bottomless`).
+(`fuel-bottomless`), and so are the gold sparks that fly into it on a drop-off, a package, a stunt or
+a full-tank event (`flyEnergyToBoost` skips the flight and hands over at once).
 
 **A debug line off the taxi's nose shows what the stick is saying** (`game/steerline.js`, while the
 prototype is on test; `?steerline=off` hides it). A thin white line follows the raw thumb. A thick
