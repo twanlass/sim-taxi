@@ -20,7 +20,7 @@
  */
 import { createSplash, wantsSplash, WAIT_LOGO } from './game/splash.js';
 import { BACKDROP, announceReady } from './game/backdrop.js';
-import { showLoadBar, hideLoadBar, LOADER } from './game/loadbar.js';
+import { showLoadBar, hideLoadBar, loadBarReady, LOADER } from './game/loadbar.js';
 import { perfMark } from './game/perf.js';
 
 perfMark('boot');
@@ -44,10 +44,12 @@ const game = () => {
   perfMark('import:start');
   return import('./main.js').then((main) => { perfMark('import:evaluated'); return main.ready; });
 };
-const loading = (splash && WAIT_LOGO) || LOADER ? presented().then(game) : game();
-loading.then(hideLoadBar, hideLoadBar);
+const loading = (splash && WAIT_LOGO) || LOADER ? Promise.all([presented(), loadBarReady()]).then(game) : game();
+// The loading taxi hops out of frame before the startup screen's car falls in (game/loadbar.js), so
+// the drop waits on the hop's launch; with the bar it is the load itself.
+const landed = loading.then(hideLoadBar, (error) => { hideLoadBar(); throw error; });
 if (splash) {
-  splash.run(loading);
+  splash.run(landed);
 } else {
   const unblack = () => requestAnimationFrame(() => requestAnimationFrame(
     () => { document.documentElement.classList.remove('booting'); announceReady(); }));
