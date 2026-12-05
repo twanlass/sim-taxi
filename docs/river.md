@@ -699,10 +699,16 @@ comes down. On the deck lane it launches at Loco's top speed whatever it had bui
 the arc is distance-paced, and one flown at a crawl hangs over the river.
 
 The arc (`hopKind: 'bridge'`, sim/traffic.js) rides the leaf's surface at its live angle up to the
-tip, then flies an arc from the tip's height that peaks at `MEGA_AIR_HEIGHT` = 14 (~90px at play
-zoom, four over Big Air) and comes down `MEGA_AIR_PAST` into the street past the far bank. It is
-steeper than the leaf at the lip, deliberately: off a 30° ramp the true projectile apex is about 5,
-which is a hop over a river. `hopBig` stays true, so everything that treats Big Air as airborne — the
+tip, then flies off it as a **projectile** (`planMegaAir`; Tyler, 2026-12-05: "can we do the same for
+megaair?"). One gravity, `MEGA_G`, the taxi's own speed, and a vertical speed off the leaf's angle
+plus a 30° lip kick (`MEGA_KICK`: off a 30° ramp the honest apex is about 5, a hop over a river). So
+the leaf's angle as the wheels leave it sets the jump: 10.5 up (the floor, over Big Air's 10) for the
+first ~18° of the window, `MEGA_AIR_HEIGHT` = 14 at its middle, the cap of 17 from ~36°. The plan is
+made at the tip, not the launch, because the leaf is still rising under the car; the landing assist
+is Big Air's (`bigAirWindow`), measured from the tip, so it always comes down in the street past the
+far bank before its hold line. The body points part-way along its velocity, like Big Air's, and the
+slam scales with the speed it comes down at. `?airphysics=classic` is the old fixed arc to 14, down
+`MEGA_AIR_PAST` into the street. `hopBig` stays true, so everything that treats Big Air as airborne — the
 priority junction, barging through the far bank's box however Loco is held, the deaf brake, the
 collision skip, the slam — does the same here; collisions ask
 `airborneHeight` rather than assuming a sine. The trick is a **double front flip** (`megaFlipAt`),

@@ -418,6 +418,55 @@ function stuntPass(car, id) {
   return bridgeStunt != null && car.stuntLane === id && car.stuntCycle === bridgeStunt.cycle();
 }
 
+// **Off the tip on physics** (Tyler, 2026-12-05, after Big Air went the same way: "can we do the
+// same for megaair?"). The ride up the leaf was always physical; the flight off its tip was a
+// fixed `sin` to MEGA_AIR_HEIGHT landing MEGA_AIR_PAST into the street, whatever the leaf's angle.
+// Now it is a projectile under one gravity, `MEGA_G`, leaving the tip at the taxi's own speed with
+// a vertical speed set by the leaf: `sin(leaf + MEGA_KICK)`. The kick is the lip — a 30-degree
+// ramp thrown honestly peaks ~5 units up, a hop over a river (see the note at the tip below). So a
+// jump taken early on a shallow leaf is long and flat, and one taken late on a steep leaf goes
+// much higher: 10.5 up (the floor) for the first ~18 degrees of the window, 14 at its middle
+// (26.5) and the cap of 17 from ~36, with the natural length going 16.8 -> 20 -> 21.8. Both constants are pinned by the flight that used to be
+// scripted: the leaf at the middle of the window (26.5 degrees) at Loco's top (34 u/s) still
+// peaks at MEGA_AIR_HEIGHT over a ~20-unit flight from a tip ~2.7 up.
+//
+// The landing assist is Big Air's (`bigAirWindow`): measured at the tip, the street past the far
+// bank, and a flight that would come down outside it refitted to the nearer end with its apex
+// kept — a parabola through the tip, the apex and the landing point has one answer, which is
+// `k = ((sqrt(H - y0) + sqrt(H)) / L)^2` in `y = H - k (x - xp)^2`.
+const MEGA_REF_V = 34;
+const MEGA_REF_TH = (26.5 * Math.PI) / 180;
+const MEGA_REF_Y0 = 2.7;
+const MEGA_REF_LEN = 20;
+const MEGA_KICK = (30 * Math.PI) / 180;
+// The apex is held between Big Air's ceiling and a bit past it, and over Big Air's 10 at the low
+// end: Mega Air is meant to be the most the game does, and an early jump off a shallow leaf thrown
+// honestly peaked at 7 (8 degrees), which is a smaller jump than the drift launch's.
+const MEGA_APEX_MIN = 10.5;
+const MEGA_APEX_MAX = 17;
+const MEGA_REF_K = ((Math.sqrt(MEGA_AIR_HEIGHT - MEGA_REF_Y0) + Math.sqrt(MEGA_AIR_HEIGHT)) / MEGA_REF_LEN) ** 2;
+const MEGA_G = 2 * MEGA_REF_K * MEGA_REF_V ** 2;
+const MEGA_POP = 2 * Math.sqrt((MEGA_AIR_HEIGHT - MEGA_REF_Y0) * MEGA_REF_K) * MEGA_REF_V;
+// The vertical speed it comes down at, at the reference flight: the slam scales off it.
+const MEGA_REF_VY_LAND = 2 * Math.sqrt(MEGA_AIR_HEIGHT * MEGA_REF_K) * MEGA_REF_V;
+
+/**
+ * The flight off the drawbridge's tip, planned on the frame the taxi leaves it: tip height `y0`,
+ * leaf angle `th`, speed `v`, `window` from `bigAirWindow` measured from the tip (or null).
+ * `{ v, y0, apex, len, k, xp, natural, vyLand }`, heights over the road and lengths from the tip.
+ */
+export function planMegaAir(v, th, y0, window = null) {
+  v = Math.max(v, HOP_MIN_V);
+  const vy = MEGA_POP * (Math.sin(th + MEGA_KICK) / Math.sin(MEGA_REF_TH + MEGA_KICK)) * Math.sqrt(v / MEGA_REF_V);
+  const apex = Math.min(MEGA_APEX_MAX, Math.max(MEGA_APEX_MIN, y0 + (vy * vy) / (2 * MEGA_G)));
+  const a = apex - y0;
+  const natural = (Math.sqrt(a) + Math.sqrt(apex)) / Math.sqrt(MEGA_G / (2 * v * v));
+  // Less a 30 fps frame of travel off the far end, for the reason Big Air gives.
+  const len = window ? Math.max(window.min, Math.min(window.max - v / 30, natural)) : natural;
+  const k = ((Math.sqrt(a) + Math.sqrt(apex)) / len) ** 2;
+  return { v, y0, apex, len, k, xp: Math.sqrt(a / k), natural, vyLand: 2 * Math.sqrt(apex * k) * v };
+}
+
 /** The front flip's angle, in radians (negative: nose over), `v` of the way through the flight. */
 export function megaFlipAt(v) {
   if (v <= FLIP_FROM || v >= flipTo) return 0;
@@ -833,6 +882,7 @@ export function launchHop(car, big = false, { v = car.v, dz = null, spin = 1 } =
   car.hopBig = big;
   car.hopSeenAt = null;
   car.airPlan = null;
+  car.megaPlan = null;
   if (big && airPhysicsOn) {
     // Heading along the span: the caller knows (free driving squares the yaw onto it); on the rails
     // it is the lane's direction.
@@ -7539,9 +7589,10 @@ export function createTraffic(
         // `bigAirWindow`). Read as a budget, a queue at the next red held the taxi to the hop's
         // floor in mid-air and it sank onto the cars at walking pace (measured: 37.6 u/s at the
         // launch, 18 by the end of a flight that had another 4 units to go).
-        const airHold = car.hopBig === true && car.hopFrom != null && car.airPlan != null
-          && car.hopKind !== 'bridge';
-        if (airHold) car.v = Math.max(car.v, car.airPlan.v);
+        const held = car.hopFrom == null ? null
+          : car.hopKind === 'bridge' ? car.megaPlan : car.hopBig === true ? car.airPlan : null;
+        const airHold = held != null;
+        if (airHold) car.v = Math.max(car.v, held.v);
         let step = airHold ? car.v * dt : Math.min(car.v * dt, Math.max(0, allowed));
         // Braking only asymptotes toward the line; snap the last sliver so arrival happens. Keyed
         // on `stopRoom` rather than `allowed`, because "you have arrived, stop" is a statement
@@ -8610,8 +8661,11 @@ export function createTraffic(
           // with the vertical speed at touchdown, which on a parabola is the pop it left with.
           car.bounceGain = !big ? 1
             : !bridge && car.airPlan ? DRIFT_SLAM * Math.min(1.4, Math.max(0.75, car.airPlan.vy / AIR_POP))
-              : DRIFT_SLAM;
+              : bridge && car.megaPlan
+                ? DRIFT_SLAM * Math.min(1.4, Math.max(0.75, car.megaPlan.vyLand / MEGA_REF_VY_LAND))
+                : DRIFT_SLAM;
           car.airPlan = null;
+          car.megaPlan = null;
           car.pitchV -= BOUNCE_PITCH * car.bounceGain;
           // Where Big Air came down, for Crushin' It's window past it (sim/collisions.js `crushing`).
           if (big) car.slamAt = car.travelled;
@@ -8629,17 +8683,43 @@ export function createTraffic(
             // comes down at road level past the far bank. Steeper than the leaf at the lip, which
             // is the kick — on a 30-degree ramp the true projectile apex is ~5 units, and that is a
             // hop over a river rather than the biggest thing the taxi does.
-            car.stuntTip ??= { h: Math.max(reach, h), y: (bridgeStunt?.leafLen ?? 0) * Math.sin(th), th };
+            if (car.stuntTip == null) {
+              car.stuntTip = { h: Math.max(reach, h), y: (bridgeStunt?.leafLen ?? 0) * Math.sin(th), th };
+              if (airPhysicsOn) {
+                // Planned here, not at the launch: the leaf is still rising under the car, so its
+                // angle and the tip's height are only known as the wheels leave it. The landing
+                // moves with the plan, and the arc's length (`hopLen`, from the launch) with it.
+                const tip = car.stuntTip;
+                const tipZ = car.stuntHinge + car.stuntDir * tip.h;
+                const plan = planMegaAir(car.v, th, tip.y, bigAirWindow(car.x, tipZ, car.stuntDir));
+                const landH = tip.h + plan.len;
+                const was = (car.stuntLand - car.stuntHinge) * car.stuntDir;
+                car.hopLen = Math.max(1e-6, car.hopLen + landH - was);
+                car.stuntLand = car.stuntHinge + car.stuntDir * landH;
+                car.megaPlan = plan;
+              }
+            }
             const tip = car.stuntTip;
             const landH = (car.stuntLand - car.stuntHinge) * car.stuntDir;
             const span = Math.max(1e-6, landH - tip.h);
+            const uNow = Math.min(1, (car.travelled - car.hopFrom) / car.hopLen);
             // Paced by `u` where the taxi itself falls behind it. Read off `z` alone, the pose
             // ignored the floor (HOP_FLOOR_V): a taxi held to nothing in the air drew at the apex
             // while `u` walked on to touchdown, then dropped fourteen units in one frame.
-            const flown = Math.max(h, landH - car.hopLen * (1 - u));
+            const flown = Math.max(h, landH - car.hopLen * (1 - uNow));
             const v = Math.min(1, Math.max(0, (flown - tip.h) / span));
-            airY = tip.y * (1 - v) + MEGA_AIR_HEIGHT * Math.sin(Math.PI * v);
-            airPitch = tip.th * Math.cos(Math.PI * v);
+            const plan = car.megaPlan;
+            if (plan) {
+              // The projectile (see MEGA_G): one parabola through the tip, the apex and the landing,
+              // the body pointed part-way along it like Big Air's.
+              const x = v * plan.len;
+              airY = plan.apex - plan.k * (x - plan.xp) ** 2;
+              const climb = -2 * plan.k * (x - plan.xp);
+              airPitch = Math.max(-AIR_PITCH_MAX, Math.min(AIR_PITCH_MAX, AIR_PITCH_FOLLOW * Math.atan(climb)));
+            } else {
+              airY = tip.y * (1 - v) + MEGA_AIR_HEIGHT * Math.sin(Math.PI * v);
+              airPitch = tip.th * Math.cos(Math.PI * v);
+            }
             flip = megaFlipAt(v);
           }
           car.stuntAir = airY + rampY;

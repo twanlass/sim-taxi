@@ -21795,7 +21795,7 @@ let chopperOrder; // likewise
   // never sets a wheel on the deck.
   {
     const bLine = drawbridgeLine();
-    const jump = ({ press = true, classic = false, flip, letGo = null, stranded = false } = {}) => {
+    const jump = ({ press = true, classic = false, flip, letGo = null, stranded = false, at = STUNT_FROM + 0.02 } = {}) => {
       setMegaFlip(flip);
       const jScene = new THREE.Scene();
       const bridge = createDrawbridge(jScene, makeRng(seed + 837), { stunt: !classic });
@@ -21817,13 +21817,13 @@ let chopperOrder; // likewise
       bridge.request();
       const deck = new Set(bridge.laneIds);
       const out = { held: 0, early: false, kind: null, liftAt: null, peak: 0, minUp: 1, landUp: null,
-        landing: null, knocked: false, onDeck: false, inverted: 0, air: 0 };
+        landing: null, knocked: false, onDeck: false, inverted: 0, air: 0, plan: null, landLane: null, landS: null };
       let upright = true;
       const up = new THREE.Vector3();
       jTraffic.onTaxiLand((event) => { out.landing = out.landing ?? event; });
       for (let f = 0; f < 60 * 20 && !out.landing; f++) {
         const a = bridge.state.lift * BRIDGE_LIFT_ANGLE;
-        jTaxi.boost = press && bridge.state.phase === 'lifting' && a >= STUNT_FROM + 0.02;
+        jTaxi.boost = press && bridge.state.phase === 'lifting' && a >= at;
         if (letGo !== null && out.air > letGo) jTaxi.boost = false;
         bridge.update(1 / 60, jTraffic.cars);
         const before = jTaxi.hopFrom;
@@ -21838,6 +21838,8 @@ let chopperOrder; // likewise
           out.liftAt = a;
         }
         if (jTaxi.hopFrom != null) out.peak = Math.max(out.peak, jTraffic.taxiGroup.position.y - ROAD_Y);
+        if (jTaxi.megaPlan) out.plan = jTaxi.megaPlan;
+        if (out.landing && !out.landLane) { out.landLane = jTaxi.lane; out.landS = jTaxi.s; }
         if (jTaxi.hopFrom != null || before != null) out.air += 1;
         up.set(0, 1, 0).applyQuaternion(jTraffic.taxiGroup.quaternion);
         out.minUp = Math.min(out.minUp, up.y);
@@ -21882,6 +21884,25 @@ let chopperOrder; // likewise
         let0.landing && held.landing && let0.air <= held.air + 6 && let0.landing.z > far + 4,
         `${let0.air} frames in the air against ${held.air} held`
         + (let0.landing ? `, down at z ${let0.landing.z.toFixed(1)}` : ', never landed'));
+      // On the physics (MEGA_G): a jump taken late, on a steeper leaf, goes higher than one taken
+      // early, both land on the street past the far bank before its hold line, and
+      // ?airphysics=classic flies the one scripted arc either way.
+      const early = jump({ at: STUNT_FROM + 0.02 });
+      const late = jump({ at: STUNT_FROM + 0.4 });
+      check('Mega Air is a projectile: a steeper leaf throws it higher, and both land on the street',
+        early.plan && late.plan && early.liftAt < late.liftAt && late.peak > early.peak + 1
+        && [early, late].every((r) => r.landLane && r.landing.z > far + 4
+          && r.landS < r.landLane.length - STOP_SETBACK - 1),
+        [early, late].map((r) => `leaf ${((r.liftAt ?? 0) * 180 / Math.PI).toFixed(0)}°: ${r.peak.toFixed(1)} up, `
+          + `${r.plan?.len.toFixed(1)} off the tip, down at s ${r.landS?.toFixed(1)} of ${r.landLane?.length.toFixed(1)}`).join('; '));
+      setAirPhysics('classic');
+      const cEarly = jump({ at: STUNT_FROM + 0.02 });
+      const cLate = jump({ at: STUNT_FROM + 0.4 });
+      setAirPhysics();
+      check('...and under ?airphysics=classic the flight off the tip is the fixed arc',
+        !cEarly.plan && !cLate.plan && cEarly.landing && cLate.landing
+        && Math.abs(cEarly.landing.z - cLate.landing.z) < 0.5,
+        `down at z ${cEarly.landing?.z.toFixed(1)} and ${cLate.landing?.z.toFixed(1)}`);
       const shy = jump({ press: false });
       check('without Loco the taxi never drives onto the shut span', !shy.onDeck && shy.kind === null,
         `on deck ${shy.onDeck}, kind ${shy.kind}`);

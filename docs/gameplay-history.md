@@ -1583,3 +1583,5 @@ Every Big Air flew the same `sin(πu)` arc, `DRIFT_LAUNCH_LEN` = 20 units long a
 derived from the launch point to land 3.25 (or 0.6 past an arterial) into the next street. Tyler
 found it "super scripted": a tier-3 kick and a tier-1 drew identical flights. Replaced by the
 projectile and landing assist in [river.md](river.md#the-drift-launch); `?airphysics=classic` keeps it.
+Mega Air's flight off the drawbridge's tip went the same way the same day: it was a fixed `sin` to
+`MEGA_AIR_HEIGHT` = 14 landing `MEGA_AIR_PAST` into the street, whatever the leaf's angle.

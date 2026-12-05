@@ -1304,6 +1304,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
           launchHop(taxi, true);
           taxi.hopKind = 'bridge';
           taxi.airPlan = null;
+          taxi.megaPlan = null;
           taxi.hopLen = Math.abs(land - z);
           taxi.stuntHinge = hinge.z;
           taxi.stuntDir = hinge.dir;
@@ -1472,7 +1473,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     place(nx, nz, nyaw) {
       x = nx; z = nz; yaw = nyaw; slip = 0; spin = 0;
       // On the ground: a body put down by hand is not still flying whatever arc it was on.
-      taxi.hopFrom = null; taxi.hopBig = false; taxi.hopKind = null; taxi.airPlan = null; archLaunched = false;
+      taxi.hopFrom = null; taxi.hopBig = false; taxi.hopKind = null; taxi.airPlan = null; taxi.megaPlan = null; archLaunched = false;
     },
     /** Hand the car a drift kick, as if one had just paid out (the tools). */
     kick(seconds = DRIFT_CHAIN.carry[0], speed = 0) { kickLeft = seconds; kickV = speed; },
