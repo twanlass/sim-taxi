@@ -46,6 +46,10 @@ const params = typeof location !== 'undefined' ? new URLSearchParams(location.se
 const env = globalThis.process?.env ?? {};
 export const PROCMAT_CLASSIC = params ? params.get('materials') === 'classic' : env.MATERIALS === 'classic';
 const TRI_BLEND = params ? params.get('mattri') === 'blend' : env.MATTRI === 'blend';
+// Measurement only: `?matdetail=off` compiles the patterns without the detail layer on top of them
+// (the stain fbm and the grain, four value noises a pixel on every patterned surface), to split its
+// cost from the patterns' own on the phone. Not a look anyone has picked.
+const DETAIL_OFF = params ? params.get('matdetail') === 'off' : env.MATDETAIL === 'off';
 // The ground half of it — paving slabs on the pavements, mown lawn on the grass — has a toggle of its
 // own so the two can be judged apart: `?matground=classic` (headless: `MATGROUND=classic`).
 export const GROUNDMAT_CLASSIC = PROCMAT_CLASSIC
@@ -671,6 +675,7 @@ function flowers(P, n, px) {
 
 // The detail layers, over whatever the pattern was.
 function detail(uv, aa, seed) {
+  if (DETAIL_OFF) return float(1);
   const s = uv.mul(U.detail.y).add(seed.add(31));
   const fbm = vnoise(s).mul(0.57).add(vnoise(s.mul(2.03).add(17.1)).mul(0.29)).add(vnoise(s.mul(4.1).add(5.3)).mul(0.14));
   const stain = float(1).sub(U.detail.x.mul(smoothstep(0.5, 0.78, fbm)));
