@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { ShadowBaseNode, ShadowNode } from 'three/webgpu';
-import { Fn, add, min, nodeObject, reference, renderGroup, texture, vec2 } from 'three/tsl';
+import {
+  Fn, add, float, lightShadowMatrix, min, mix, nodeObject, normalWorld, reference, renderGroup,
+  shadowPositionWorld, texture, vec2, vec3,
+} from 'three/tsl';
 
 /**
  * The sun's shadow as two maps: the standing city, drawn once, and everything that moves, drawn
@@ -48,6 +51,25 @@ import { Fn, add, min, nodeObject, reference, renderGroup, texture, vec2 } from 
  * The dynamic map renders with the main camera's layers, and turns the static casters'
  * `castShadow` off for the length of its own pass (`renderShadow`), which three's shadow render
  * function checks per object.
+ *
+ * **One lookup for two maps** (`?shadowrecv=classic` is the old way). Both proxy lights stand where
+ * the sun stands with the same orthographic frustum, so a receiver's coordinate in one map is its
+ * coordinate in the other — only the texel size differs. The receivers therefore transform into
+ * shadow space once, test the frustum once, and take one hardware-bilinear compare from each depth
+ * texture: 2 texture reads a pixel. The old way ran two whole three `ShadowNode`s and `min`ed them —
+ * two matrix transforms, two frustum tests, four compare taps each even at softness 0 (the taps all
+ * land on the same spot, but the radius is a uniform, so the compiler cannot fold them) and each
+ * node's extra read of the map's *colour* attachment, the coloured-shadow mask nothing here casts:
+ * 10 reads a pixel. That code runs inside every lit surface, the uber shader included, where it costs
+ * registers on top of the heaviest pattern as well as the reads themselves. A softness above 0 (⚙️,
+ * dev only) still builds the four-tap filter, and switching between the two recompiles.
+ * The two `PartShadowNode`s still own their render targets and draw their maps; they are just no
+ * longer in the receivers' shader graph, so `SplitShadowNode.updateBefore` drives them.
+ *
+ * The colour attachment three gives every shadow map has to exist (three's render targets need one),
+ * but nothing reads it now, so it is one byte a texel (`RedFormat`) instead of four: 4 MB a frame of
+ * clear and store for the per-frame map instead of 16, and 16 MB of memory for the static one
+ * instead of 64.
  */
 
 export const STATIC_SHADOW_LAYER = 6;
@@ -61,6 +83,17 @@ const MAX_TOGGLES = 4;
 // crispest the maps can draw (Tyler, 2026-12-04). It was 0.066, one static texel.
 const DEFAULT_SOFTNESS = 0;
 const IDENTITY_EPS = 1e-6;
+
+/**
+ * Measurement knobs for the phone loop, `?shadowexp=a,b` (not features — each one loses something):
+ * `castoff` stops redrawing the per-frame map once it has drawn a few times (movers' shadows freeze),
+ * `half` redraws it every other frame, `recvoff` keeps both passes but receivers ignore them (no
+ * shadows on screen, the passes still paid), `onemap` reads only the standing city's map.
+ */
+const EXP = new Set((typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('shadowexp') ?? '')
+  .split(',').filter(Boolean));
+const RECV_CLASSIC = typeof location !== 'undefined'
+  && new URLSearchParams(location.search).get('shadowrecv') === 'classic';
 
 /**
  * Four taps on a rotated grid, each a hardware 2×2 bilinear comparison (the depth texture is
@@ -87,7 +120,18 @@ class PartShadowNode extends ShadowNode {
     const target = super.setupRenderTarget(shadow, builder);
     target.depthTexture.minFilter = THREE.LinearFilter;
     target.depthTexture.magFilter = THREE.LinearFilter;
+    if (!RECV_CLASSIC) target.shadowMap.texture.format = THREE.RedFormat;
     return target;
+  }
+
+  /** The render target alone, for a receiver that samples the depth texture itself. */
+  ensureTarget(builder) {
+    if (this.shadowMap) return this.shadowMap;
+    const { shadowMap } = this.setupRenderTarget(this.shadow, builder);
+    this.shadow.camera.updateProjectionMatrix();
+    this.shadowMap = shadowMap;
+    this.shadow.map = shadowMap;
+    return shadowMap;
   }
 
   renderShadow(frame) {
@@ -147,7 +191,15 @@ export function createSplitShadow(sun, { staticSize = 4096, dynamicSize = 2048, 
   // Redrawn whenever the sun's own map would have been: the wet-road mirror (game/rain.js) turns
   // `sun.shadow.autoUpdate` off around its pass to reuse the frame's map, and that has to reach
   // this one or the mirror pays a second shadow pass.
-  Object.defineProperty(dynamicShadow, 'autoUpdate', { get: () => sun.shadow.autoUpdate, set() {} });
+  Object.defineProperty(dynamicShadow, 'autoUpdate', {
+    get: () => {
+      if (!sun.shadow.autoUpdate) return false;
+      if (EXP.has('castoff') && stats.dynamicDraws >= 4) return false;
+      if (EXP.has('half') && stats.dynamicDraws >= 4 && frameCount % 2 === 1) return false;
+      return true;
+    },
+    set() {},
+  });
 
   /** @type {{ mesh: THREE.Mesh, matrix: THREE.Matrix4, on: boolean, toggles: number }[]} */
   let statics = [];
@@ -161,7 +213,8 @@ export function createSplitShadow(sun, { staticSize = 4096, dynamicSize = 2048, 
   let dirtyReason = 'boot';
   const sunPos = new THREE.Vector3();
   const sunAim = new THREE.Vector3();
-  const stats = { statics: 0, demoted: 0, staticDraws: 0, lastReason: '', joined: [], open: true };
+  const stats = { statics: 0, demoted: 0, staticDraws: 0, dynamicDraws: 0, lastReason: '', joined: [], open: true };
+  let frameCount = 0;
   let softness = DEFAULT_SOFTNESS;
 
   function applySoftness() {
@@ -206,6 +259,7 @@ export function createSplitShadow(sun, { staticSize = 4096, dynamicSize = 2048, 
 
   /** Once a frame: follow the sun, keep the static set honest, and say whether to redraw it. */
   function check(scene) {
+    frameCount += 1;
     scene.updateMatrixWorld();
     for (const light of [staticLight, dynamicLight]) {
       light.position.copy(sun.position);
@@ -282,12 +336,43 @@ export function createSplitShadow(sun, { staticSize = 4096, dynamicSize = 2048, 
       if (!this.parts) {
         this.parts = [
           nodeObject(new PartShadowNode(staticLight, staticShadow, { drawn: () => { stats.staticDraws += 1; } })),
-          nodeObject(new PartShadowNode(dynamicLight, dynamicShadow, { before: hideStatics, after: restoreStatics })),
+          nodeObject(new PartShadowNode(dynamicLight, dynamicShadow, {
+            before: hideStatics, after: restoreStatics, drawn: () => { stats.dynamicDraws += 1; },
+          })),
         ];
       }
+      if (builder.renderer.shadowMap.enabled === false) return null;
+      if (RECV_CLASSIC) {
+        return Fn((b) => {
+          this.setupShadowPosition(b);
+          return min(this.parts[0], this.parts[1]);
+        })();
+      }
+      const staticDepth = this.parts[0].ensureTarget(builder).depthTexture;
+      const dynamicDepth = this.parts[1].ensureTarget(builder).depthTexture;
+      const sharp = softness === 0;
       return Fn((b) => {
         this.setupShadowPosition(b);
-        return min(this.parts[0], this.parts[1]);
+        if (EXP.has('recvoff')) return float(1);
+        // One coordinate for both maps: the proxies share the sun's position, aim and frustum.
+        const normalBias = reference('normalBias', 'float', dynamicShadow).setGroup(renderGroup);
+        const bias = reference('bias', 'float', dynamicShadow).setGroup(renderGroup);
+        const intensity = reference('intensity', 'float', dynamicShadow).setGroup(renderGroup);
+        const p = lightShadowMatrix(dynamicLight).mul(shadowPositionWorld.add(normalWorld.mul(normalBias)));
+        const ndc = p.xyz.div(p.w);
+        // WebGPU depth is [0, 1]; three's coordinate convention wants it remapped like its own node.
+        const coord = vec3(ndc.x, ndc.y.oneMinus(), ndc.z.mul(2).sub(1).add(bias)).toVar();
+        const inside = coord.x.greaterThanEqual(0).and(coord.x.lessThanEqual(1))
+          .and(coord.y.greaterThanEqual(0)).and(coord.y.lessThanEqual(1))
+          .and(coord.z.lessThanEqual(1));
+        const sample = (depthTexture, shadow) => (sharp
+          ? texture(depthTexture, coord.xy).compare(coord.z)
+          : tapFilter({ depthTexture, shadowCoord: coord, shadow }));
+        const lit = EXP.has('onemap')
+          ? sample(staticDepth, staticShadow)
+          : EXP.has('dynonly') ? sample(dynamicDepth, dynamicShadow)
+          : min(sample(staticDepth, staticShadow), sample(dynamicDepth, dynamicShadow));
+        return mix(float(1), inside.select(lit, float(1)), intensity);
       })();
     }
 
@@ -296,6 +381,18 @@ export function createSplitShadow(sun, { staticSize = 4096, dynamicSize = 2048, 
       lastFrame = frame.frameId;
       sceneRef = frame.scene;
       check(frame.scene);
+      // Out of the receivers' graph, so their own updateBefore never fires: draw the maps from here.
+      // Each with the frame as it arrived: a map's pass renders through the same NodeFrame and leaves
+      // *its* shadow camera in `frame.camera`, and the per-frame map copies that camera's layers — so
+      // after a static redraw it drew the static layer alone and the movers lost their shadows.
+      if (!RECV_CLASSIC && this.parts?.[0].shadowMap) {
+        const { camera, scene, renderer } = frame;
+        for (const part of this.parts) {
+          Object.assign(frame, { camera, scene, renderer });
+          part.updateBefore(frame);
+        }
+        Object.assign(frame, { camera, scene, renderer });
+      }
     }
   }
 
@@ -305,7 +402,17 @@ export function createSplitShadow(sun, { staticSize = 4096, dynamicSize = 2048, 
 
   return {
     /** World units of edge spread, both maps. 0 is a one-texel edge. */
-    setSoftness(value) { softness = Math.max(0, value); applySoftness(); },
+    setSoftness(value) {
+      const wasSharp = softness === 0;
+      softness = Math.max(0, value);
+      applySoftness();
+      // The sharp edge is a different shader (one tap a map), so crossing zero recompiles the receivers.
+      if (!RECV_CLASSIC && wasSharp !== (softness === 0)) {
+        sceneRef?.traverse((o) => {
+          for (const m of [].concat(o.material ?? [])) m.needsUpdate = true;
+        });
+      }
+    },
     softness: () => softness,
     /** The run has started: close the static set (it closes by itself `PROMOTE_FRAMES` in otherwise). */
     settle,

@@ -1025,11 +1025,22 @@ demotions and the static map's redraws.
 
 **The filter is four taps, not PCFSoft's sixteen.** Both depth textures are sampled through a
 linear comparison sampler, so each tap is a hardware 2×2 bilinear compare, and four of them on a
-rotated grid make a smooth edge (`tapFilter`). The receivers do 8 compares a pixel across both maps,
-where they did 16 on one. A hard edge would normally shimmer; these cannot, because neither map
+rotated grid make a smooth edge (`tapFilter`) when the softness is above 0; at the default 0 it is
+one tap a map (below). A hard edge would normally shimmer; these cannot, because neither map
 moves with the camera. How soft the edge is is a look decision: ⚙️ `Shadow softness`, in world
 units so both maps match. The default is 0, a single bilinear tap and a one-texel edge, the crispest
 the maps can draw (Tyler, 2026-12-04; it was 0.066, one static texel; the old PCFSoft edge was about 0.4).
+
+**One lookup for both maps.** The two maps share the sun's position, aim and frustum, so a surface's
+coordinate in one is its coordinate in the other. Each lit pixel transforms into shadow space once,
+tests the frustum once and takes one hardware-bilinear compare from each depth texture: 2 texture
+reads. Until 2026-12-06 it ran two whole three `ShadowNode`s and took the `min`: two transforms, four
+taps each even at softness 0 (they all landed on one spot, but the radius is a uniform the compiler
+cannot fold) and each node's read of the map's colour attachment, a coloured-shadow mask nothing in
+the game casts: 10 reads, inside every lit surface including the uber shader. The look is the same
+(a still differs by at most 20/255 on ~250 silhouette-edge pixels, where the colour mask used to
+fade the edge). The colour attachment three insists on is now one byte a texel. A softness above 0
+builds the four-tap filter, and crossing zero recompiles. `?shadowrecv=classic` is the old lookup.
 
 **Not fitted to the camera**, which was the obvious next step for the per-frame map: a portrait
 phone at play zoom sees about 190 units of ground down the view, most of the island, so a fitted
