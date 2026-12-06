@@ -46,6 +46,18 @@ const params = typeof location !== 'undefined' ? new URLSearchParams(location.se
 const env = globalThis.process?.env ?? {};
 export const PROCMAT_CLASSIC = params ? params.get('materials') === 'classic' : env.MATERIALS === 'classic';
 const TRI_BLEND = params ? params.get('mattri') === 'blend' : env.MATTRI === 'blend';
+// The lighter phone tier (Tyler, 2026-12-05). The phone round that day measured the uber shader as
+// the biggest GPU cost on an iPhone: off, the landscape Joystick view at 3x went from 28-33 fps to
+// 56. Lite keeps every pattern (the asphalt cracks included, Tyler: "keep the asphalt cracks") and
+// sheds only the noise that is mostly under a pixel at play zoom: the detail layer's stain drops
+// from a three-octave fbm to one octave and its grain goes, and the second octave of the cast
+// concrete and stucco clouds and the foliage's fine leaf octave go. That is 4 value noises a pixel
+// off every patterned surface, plus 1 on cast concrete and stucco and a 3D one (8 hashes) on every
+// tree crown. On by default on a touch screen (`pointer: coarse`), off with a mouse; `?matlite=on`
+// forces it anywhere and `?matlite=classic` turns it off (headless: `MATLITE=on|classic`).
+const LITE_ASK = params ? params.get('matlite') : env.MATLITE;
+const LITE = LITE_ASK === 'classic' ? false : LITE_ASK === 'on' ? true
+  : Boolean(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 // The ground half of it — paving slabs on the pavements, mown lawn on the grass — has a toggle of its
 // own so the two can be judged apart: `?matground=classic` (headless: `MATGROUND=classic`).
 export const GROUNDMAT_CLASSIC = PROCMAT_CLASSIC
@@ -336,7 +348,8 @@ function cast(uv, aa, seed) {
   const share = jw.div(size).mul(2);
   const joints = mix(1, U.cast.z, mix(share, lines, visible(jw, max(aa.x, aa.y))));
   const tone = h21(cell.add(seed)).sub(0.5).mul(2).mul(U.cast.w).add(1);
-  const cloud = vnoise(uv.mul(0.45).add(seed)).mul(0.6).add(vnoise(uv.mul(1.7).add(seed.add(5))).mul(0.4));
+  const cloud = LITE ? vnoise(uv.mul(0.45).add(seed))
+    : vnoise(uv.mul(0.45).add(seed)).mul(0.6).add(vnoise(uv.mul(1.7).add(seed.add(5))).mul(0.4));
   const mottle = cloud.sub(0.5).mul(2).mul(U.cast2.x).add(1);
   const half = size.mul(0.5);
   const ly = fract(uv.y.div(half)).mul(half);
@@ -379,7 +392,8 @@ function ashlar(uv, aa, seed) {
 // scales, and rain streaks: dark runs that hang down the wall, long in y and narrow in x, strongest
 // near the top of each storey where water comes off the ledge.
 function stucco(uv, aa, seed) {
-  const cloud = vnoise(uv.mul(0.55).add(seed)).mul(0.65).add(vnoise(uv.mul(1.9).add(seed.add(11))).mul(0.35));
+  const cloud = LITE ? vnoise(uv.mul(0.55).add(seed))
+    : vnoise(uv.mul(0.55).add(seed)).mul(0.65).add(vnoise(uv.mul(1.9).add(seed.add(11))).mul(0.35));
   const mottle = cloud.sub(0.5).mul(2).mul(U.stone2.y).add(1);
   const sx = uv.x.mul(U.stone2.w);
   const run = vnoise(vec2(sx, uv.y.mul(0.18)).add(seed.add(3)));
@@ -610,7 +624,7 @@ function foliage(P, n, px, seed) {
   const clump = mix(float(1).sub(U.leaf.y), U.leaf.z.add(1), dome);
   const clumpAvg = float(1).sub(U.leaf.y).add(U.leaf.z.add(1)).mul(0.5);
   const clumps = mix(clumpAvg, clump, visible(size.mul(0.5), px));
-  const leaves = vnoise3(q.mul(2.9).add(5.3)).sub(0.5).mul(2).mul(U.leaf.w)
+  const leaves = LITE ? float(1) : vnoise3(q.mul(2.9).add(5.3)).sub(0.5).mul(2).mul(U.leaf.w)
     .mul(visible(size.mul(0.17), px)).add(1);
   const under = mix(float(1).sub(U.leaf2.x), float(1), smoothstep(-0.7, 0.35, n.y));
   return clumps.mul(leaves).mul(under);
@@ -672,6 +686,9 @@ function flowers(P, n, px) {
 // The detail layers, over whatever the pattern was.
 function detail(uv, aa, seed) {
   const s = uv.mul(U.detail.y).add(seed.add(31));
+  // Lite: the first octave alone, which carries 57% of the fbm and all of what reads as a stain at
+  // play zoom, and no grain.
+  if (LITE) return float(1).sub(U.detail.x.mul(smoothstep(0.5, 0.78, vnoise(s))));
   const fbm = vnoise(s).mul(0.57).add(vnoise(s.mul(2.03).add(17.1)).mul(0.29)).add(vnoise(s.mul(4.1).add(5.3)).mul(0.14));
   const stain = float(1).sub(U.detail.x.mul(smoothstep(0.5, 0.78, fbm)));
   const grainCell = float(1).div(U.detail.w.max(1));
@@ -789,7 +806,7 @@ export function patchProc(material) {
   // material as well would otherwise multiply the pattern in twice.
   if (material.surfaces?.some((s) => String(s.key).startsWith('procmat'))) return material;
   material.surfaces = [...(material.surfaces ?? []), {
-    key: `procmat${TRI_BLEND ? ':blend' : ''}`,
+    key: `procmat${TRI_BLEND ? ':blend' : ''}${LITE ? ':lite' : ''}`,
     paint: (builder) => procNodes(builder),
   }];
   return material;
