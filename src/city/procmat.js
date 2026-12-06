@@ -46,6 +46,10 @@ const params = typeof location !== 'undefined' ? new URLSearchParams(location.se
 const env = globalThis.process?.env ?? {};
 export const PROCMAT_CLASSIC = params ? params.get('materials') === 'classic' : env.MATERIALS === 'classic';
 const TRI_BLEND = params ? params.get('mattri') === 'blend' : env.MATTRI === 'blend';
+// Measurement only: `?matdetail=off` compiles the patterns without the detail layer on top of them
+// (the stain fbm and the grain, four value noises a pixel on every patterned surface), to split its
+// cost from the patterns' own on the phone. Not a look anyone has picked.
+const DETAIL_OFF = params ? params.get('matdetail') === 'off' : env.MATDETAIL === 'off';
 // The lighter phone tier (Tyler, 2026-12-05). The phone round that day measured the uber shader as
 // the biggest GPU cost on an iPhone: off, the landscape Joystick view at 3x went from 28-33 fps to
 // 56. Lite keeps every pattern (the asphalt cracks included, Tyler: "keep the asphalt cracks") and
@@ -685,6 +689,7 @@ function flowers(P, n, px) {
 
 // The detail layers, over whatever the pattern was.
 function detail(uv, aa, seed) {
+  if (DETAIL_OFF) return float(1);
   const s = uv.mul(U.detail.y).add(seed.add(31));
   // Lite: the first octave alone, which carries 57% of the fbm and all of what reads as a stain at
   // play zoom, and no grain.

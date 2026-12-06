@@ -6,6 +6,7 @@
  *   node tools/ios-perfloop.mjs --variants "webgl=renderer=classic,webgpu=" --runs 2
  *   node tools/ios-perfloop.mjs --no-build --runs 1 --cool 60         # what is already installed
  *   node tools/ios-perfloop.mjs --summarise perf-captures/loop/<dir>  # re-report a finished loop
+ *   node tools/ios-perfloop.mjs --joystick --runs 2                 # the landscape Joystick-mode view
  *
  * Each run relaunches the app (a DEBUG build, which is the only one that reads `--query` and saves
  * captures) with `?perf&bot` and pinned seeds, so every run plays the same session
@@ -235,7 +236,9 @@ async function main() {
       // Same for a variant's own `perf=` (`perf=nobackdrop`, `perf=nohud`) and `fps=` (a lower cap,
       // such as 30, to see what it does to the heat).
       // `--base` swaps the pinned base for another (say, one that keeps the squall and the title).
-      let base = value('--base', BASE);
+      // `--joystick` plays the session in the landscape Joystick-mode view (`?bot&steer=free`, which
+      // still drives by route), the game Tyler is tuning for as of 2026-12-05.
+      let base = value('--base', BASE) + (flag('--joystick') ? '&steer=free' : '');
       for (const key of ['bot', 'perf', 'fps']) {
         if (new RegExp(`(^|&)${key}=`).test(v.query ?? '')) base = base.replace(new RegExp(`(^|&)${key}(=[^&]*)?(?=&|$)`), '');
       }
