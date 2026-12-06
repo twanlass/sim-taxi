@@ -1585,3 +1585,13 @@ found it "super scripted": a tier-3 kick and a tier-1 drew identical flights. Re
 projectile and landing assist in [river.md](river.md#the-drift-launch); `?airphysics=classic` keeps it.
 Mega Air's flight off the drawbridge's tip went the same way the same day: it was a fixed `sin` to
 `MEGA_AIR_HEIGHT` = 14 landing `MEGA_AIR_PAST` into the street, whatever the leaf's angle.
+
+## Tap-a-rider by default, and portrait (until 2026-12-06)
+
+Until Tyler made it the default, Joystick mode was a hidden switch, off, and the game was tap a
+rider and the taxi drives. The iOS app launched portrait and turned sideways only once the page said
+Joystick mode was on; the web build played whichever way the phone was held. Portrait was the
+shape the HUD, the title and the App Store preview (886×1920) were first laid out for. Now the
+stick is on unless the Settings row says otherwise, and the game is landscape everywhere: the app
+launches sideways, and a phone browser held upright is asked to turn. `?steer=classic` is the
+tap-a-rider game for a load and `?orient=classic` the old orientation rule.

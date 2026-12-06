@@ -242,7 +242,7 @@ import { createDriveDebug } from './game/drivedebug.js';
 import { createDriveTune } from './game/drivetune.js';
 import { createGamepad, STICK_DEAD as PAD_DEAD } from './game/gamepad.js';
 import { createKeySteer } from './game/keysteer.js';
-import { askOrientation } from './util/orientation.js';
+import { askOrientation, orientClassic, installRotatePrompt } from './util/orientation.js';
 import { createSteerLine } from './game/steerline.js';
 import { createSteerTip } from './game/steertip.js';
 import { createOvertakeCombo, OVERTAKE_GRACE } from './game/overtake.js';
@@ -343,8 +343,8 @@ const demo = demoMode();
 const tipsOn = () => demo.on() || settings.get().tips;
 
 // Joystick mode (the Settings page's hidden rows, `joystick` in game/settings.js): the player steers
-// (game/steer.js, free driving below) rather than tapping a rider for the taxi to drive to. Off by
-// default, which is the game as it is on main. `?steer=` on the URL outranks the switch either way:
+// (game/steer.js, free driving below) rather than tapping a rider for the taxi to drive to. On by
+// default since 2026-12-06; off is tap-a-rider. `?steer=` on the URL outranks the switch either way:
 // `classic` is off, `free`, `rails` or `swipe` is on in that style. Off wherever nothing is holding
 // the phone — a still, the headless bench and soak, the perf bot — all of which drive by routing.
 // The one exception is `?bot&steer=free`: the perf bot in the landscape Joystick-mode view, still
@@ -361,8 +361,15 @@ const steerOn = (() => {
   if (['bot', 'bench', 'soak'].some((k) => params.has(k))) return false;
   return asked ? true : settings.get().joystick;
 })();
-// Held sideways in the iOS app while steering, upright otherwise (util/orientation.js).
-askOrientation(steerOn);
+// Held sideways, whichever way the taxi is driven (util/orientation.js): the iOS app locks to
+// landscape and a phone browser held upright is asked to turn. `?orient=classic` puts back the app
+// held sideways only while steering, upright otherwise, and the web either way up. Not for a
+// still or the headless bench, soak and bot, which pick their own viewport.
+askOrientation(orientClassic() ? steerOn : true);
+if (!orientClassic() && !shot
+  && !['bot', 'bench', 'soak'].some((k) => new URLSearchParams(window.location.search).has(k))) {
+  installRotatePrompt();
+}
 // Steered with the stick bottom left (game/joystick.js), the default; `?steer=swipe` reads swipes on
 // the map instead, the first cut of the prototype (Tyler: "No swipe", 2026-11-24).
 const fuelLimited = new URLSearchParams(window.location.search).get('fuel') === 'limited';

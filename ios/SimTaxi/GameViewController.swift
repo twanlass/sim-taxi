@@ -213,13 +213,13 @@ final class GameViewController: UIViewController {
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .bottom }
 
-    /// Portrait for the game on main, landscape (either way round) for Joystick mode, which puts a
-    /// stick under the left thumb and the pedals under the right like a controller (Tyler,
-    /// 2026-11-29). The page says which with `OrientationBridge` once it has read the setting, and
-    /// until then this is portrait, which is what the app always launched in. Turning the phone
-    /// mid-run within the chosen pair is fine; across it is not, since that slides the HUD out
-    /// from under the thumbs. Info.plist lists all three so either answer is allowed. Upside-down is
-    /// left out, as iOS does for Face ID phones.
+    /// Landscape, either way round (Tyler, 2026-12-06: "default and lock the game to landscape
+    /// mode"), which puts the stick under the left thumb and the pedals under the right like a
+    /// controller. The app launches that way; the page can still ask for portrait through
+    /// `OrientationBridge` under `?orient=classic` with Joystick mode off, which is the only thing
+    /// the portrait entry in Info.plist is still there for. Turning the phone mid-run within the
+    /// chosen pair is fine; across it is not, since that slides the HUD out from under the thumbs.
+    /// Upside-down is left out, as iOS does for Face ID phones.
     ///
     /// iPhone only (`TARGETED_DEVICE_FAMILY = 1`), so there is no iPad branch: on an iPad the app
     /// runs in iPhone compatibility mode, where the idiom reads `.phone` anyway.
@@ -236,7 +236,7 @@ final class OrientationBridge: NSObject, WKScriptMessageHandler {
     static let name = "orientation"
 
     weak var host: UIViewController?
-    private(set) var mask: UIInterfaceOrientationMask = .portrait
+    private(set) var mask: UIInterfaceOrientationMask = .landscape
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         let next: UIInterfaceOrientationMask = (message.body as? String) == "landscape" ? .landscape : .portrait
