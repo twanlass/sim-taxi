@@ -660,6 +660,10 @@ const splitShadow = GPU && sun.castShadow
     staticSize: Math.min(4096, budget.shadowMapSize * 2),
     dynamicSize: budget.shadowMapSize,
     busy: () => cityEntry.running() || Boolean(ltrain?.intro?.running()),
+    // Touch screens draw the movers' map every other frame, except while the taxi is fast enough
+    // for a frame-old shadow to show (above 1.25 x cruise: 2.7 px of lag at 30 fps; boost's 22.1
+    // u/s would be 5.7 px). `traffic` is declared further down too.
+    fast: () => (traffic?.taxi?.v ?? 0) > SPEED * 1.25,
   })
   : null;
 if (splitShadow) shadowCull.skipStatic(splitShadow.isStatic);
