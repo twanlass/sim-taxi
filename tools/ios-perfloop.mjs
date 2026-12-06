@@ -38,9 +38,9 @@ import { analyse, scenes } from './ios-perf.mjs';
 import { readBotScenes } from '../src/game/perfbot.js';
 
 const BUNDLE = 'com.twanlass.rocketrides';
-const BOT_SECONDS = 262;
+const BOT_SECONDS = 262;   // the sum of BOT_SCENES in src/game/perfbot.js, give or take the robbery
 // Captures whose page origins are this close are saves of one page (see `awaitCapture`).
-const SAME_PAGE_MS = 2000;   // the sum of BOT_SCENES in src/game/perfbot.js, give or take the robbery
+const SAME_PAGE_MS = 2000;
 /**
  * Pinned so every run is the same session: the city, the situation, the resolution and the cap.
  * The governor is off because a resize mid-run is itself a hitch and moves the fill cost; dpr 2 is
