@@ -6,8 +6,9 @@ import { PERSON_SCALE, createPerson } from '../geometry/person.js';
 import { VIEW_DIR } from './camera.js';
 import {
   SKATE_TOP_Y, LIP_H, TRANS_RUN, TRANS_R, RAIL_H, RAIL_R, RAIL_HALF, BOX_TOP_HALF, BOX_KICK,
-  surfaceAt,
+  surfaceAt, onSkatepark,
 } from '../city/skatepark.js';
+import { createDodger } from './scatter.js';
 
 // The riders on the skatepark (city/skatepark.js): two of them taking turns on it — see
 // "The session" below for the turn-taking, the coping grinds and sparks, the bails and the deeper
@@ -274,7 +275,15 @@ function liked(style, table) {
  *                        Off is `?skaters=classic`, the one rider before it.
  * @param options.sparks  the shared spark pool (game/sparks.js), or null headless.
  */
-export function createSkaters(scene, rng, park, { stiff = false, push = true, deep = false, sparks = null } = {}) {
+/**
+ * @param options.watch   the taxi as game/scatter.js sees it. A rider on the flat with the taxi coming
+ *                        bails — the board rolls on, the rider runs or dives clear — and walks back to
+ *                        the board once it has gone; nobody drops in while it is on or by the slab.
+ *                        Null (`?scatter=classic`) and the taxi drives through them.
+ */
+export function createSkaters(scene, rng, park, {
+  stiff = false, push = true, deep = false, sparks = null, watch = null,
+} = {}) {
   const BASE = stiff ? STIFF : LOOSE;
   const group = new THREE.Group();
   group.name = 'skaters';
@@ -682,6 +691,8 @@ export function createSkaters(scene, rng, park, { stiff = false, push = true, de
       r.u = side * (lip + reach * (1 - (1 - k) * (1 - k)));
     } else if (st.t < up + hold) {
       r.u = side * (lip + reach);
+      // Up on the deck with a taxi on or by the slab: stay up there until it has gone.
+      if (taxiNear()) st.hold = Math.max(hold, st.t - up + 0.3);
       if (st.kind === 'handover') {
         holdHandover(r, st, h);
         return;
@@ -1028,7 +1039,12 @@ export function createSkaters(scene, rng, park, { stiff = false, push = true, de
       r.u = Math.sign(r.u) * (park.lipU - 0.1);
       r.s = -0.3 * r.s;
     }
-    if (Math.abs(r.u) < park.transU && Math.abs(slope) < 1e-3 && Math.abs(r.s) < 0.12) {
+    // Stopped where friction holds it — on the flat, or just up the foot of a transition, where the
+    // slope is too slight to roll it back. That second case never came up while the only bails were
+    // over the funbox; a bail to get out of the taxi's way (game/scatter.js) left a board resting
+    // 0.02 up the curve, still `loose`, and its rider standing beside it for good.
+    const held = Math.abs(slope) < 1e-3 || G * Math.abs(Math.sin(a)) < BAIL_FRICTION * 0.5;
+    if (Math.abs(r.u) < park.transU + 0.9 && held && Math.abs(r.s) < 0.12) {
       r.s = 0;
       r.foot.loose = false;
     }
@@ -1136,7 +1152,8 @@ export function createSkaters(scene, rng, park, { stiff = false, push = true, de
   function stepSession(dt) {
     clock += dt;
     if (!deep) return;
-    if (riders.some(busy)) { idleFor = 0; return; }
+    // Nobody drops in with a taxi on the slab or beside it, or with someone still out of its way.
+    if (riders.some(busy) || taxiNear() || riders.some((q) => q.dodging)) { idleFor = 0; return; }
     idleFor += dt;
     if (idleFor < 0.7) return;
     const next = riders.filter((q) => q.mode === 'foot' && q.foot.phase === 'wait')
@@ -1758,9 +1775,9 @@ export function createSkaters(scene, rng, park, { stiff = false, push = true, de
         f.look = lerp(f.look || 0, want, 0.08);
       }
       const cheer = r.cheer > 0 ? hump(1 - r.cheer / CHEER_TIME) : 0;
-      person.stand(r.t + clock, { phase: r.style.phase, hold: 1, side: f.side, cheer });
+      person.stand(r.t + clock, { phase: r.style?.phase ?? 0, hold: 1, side: f.side, cheer });
     } else if (f.phase === 'stepoff') {
-      person.stand(clock, { phase: r.style.phase, hold: clamp(f.t / 0.32, 0, 1), side: f.side });
+      person.stand(clock, { phase: r.style?.phase ?? 0, hold: clamp(f.t / 0.32, 0, 1), side: f.side });
     } else if (f.phase === 'walk' || f.phase === 'walkboard') {
       const bob = person.walk(f.cadence, f.phase === 'walk' ? 1 : 0, f.side);
       bodyRoot.position.y += bob;
@@ -1770,21 +1787,116 @@ export function createSkaters(scene, rng, park, { stiff = false, push = true, de
     } else if (f.phase === 'stand') {
       // Hands on the head for a beat, then down.
       const hands = f.t < 1.1 ? hump(clamp(f.t / 1.1, 0, 1)) : 0;
-      person.stand(clock, { phase: r.style.phase, hands });
+      person.stand(clock, { phase: r.style?.phase ?? 0, hands });
     } else {
       // Stepping on: into the riding crouch the board will hand them.
       person.ride({ drop: T.crouch, spread: T.spread, hinge: T.hinge, elbow: T.elbow, bow: T.bow });
     }
   }
 
+  // --- Out of the taxi's way (game/scatter.js) ---------------------------------------
+
+  /** Whether the taxi is on the slab or close enough to it that dropping in would be asking for it. */
+  const TAXI_NEAR = 4;
+  const taxiNear = () => Boolean(watch?.live) && onSkatepark(park, watch.x, watch.z, TAXI_NEAR);
+
+  /**
+   * Whether the taxi could reach this rider at all. It cannot drive up a quarter pipe or onto the
+   * funbox (`skateSolids`, which free driving treats as walls), so only the flat and the floor
+   * round the slab are in play: a rider in the air off a lip or stalled on a deck is left to it.
+   */
+  function reachable(r) {
+    if (r.mode === 'foot') return Math.abs(r.foot.pos.y - SKATE_TOP_Y) < 0.15;
+    // ...and the foot of each transition, so a rider rolling down onto a flat with the taxi on it
+    // bails before reaching it rather than on the frame they arrive (0.9 up the 2.3 radius is 0.18
+    // of height, which the bail drops them through).
+    return Math.abs(r.u) < park.transU + 0.9 && (r.mode === 'ride' || r.mode === 'hop' || r.mode === 'grind');
+  }
+
+  function riderAt(r) {
+    if (r.mode === 'foot') return { x: r.bodyRoot.position.x, z: r.bodyRoot.position.z, yaw: r.foot.yaw ?? 0 };
+    return { x: r.holder.position.x, z: r.holder.position.z, yaw: 0 };
+  }
+
+  /** Off the board and into the dodge: a bail, with the board rolling on at the speed it had. */
+  function leaveBoard(r) {
+    if (r.mode !== 'foot') {
+      const s0 = r.s;
+      startBail(r, Math.sign(s0) || r.dir || 1);
+      r.s = s0;
+      r.dodgeFrom = null;
+      return;
+    }
+    const f = r.foot;
+    r.dodgeFrom = { phase: f.phase, pos: f.pos.clone(), target: f.target?.clone() ?? null, after: f.after };
+  }
+
+  /** Back from the dodge: walk to the board and get on, or back to wherever they were going. */
+  function resume(r, { x, z, yaw }) {
+    const f = r.foot;
+    const was = r.dodgeFrom;
+    r.dodgeFrom = null;
+    if (!was || ['runout', 'stand', 'mount', 'walkboard'].includes(was.phase)) {
+      f.pos.set(x, SKATE_TOP_Y, z);
+      f.phase = 'stand';
+      f.t = 0.9;
+      f.run = 0;
+      f.yaw = yaw;
+      f.look = 0;
+      f.board = 'ground';
+      return;
+    }
+    f.pos.set(x, was.pos.y, z);
+    f.target = was.phase === 'walk' && was.target ? was.target : was.pos.clone();
+    f.after = was.phase === 'walk' ? was.after : 'turn';
+    f.phase = 'walk';
+    f.t = 0;
+    f.board = 'carry';
+    f.yaw = yaw;
+    f.yaw0 = yaw;
+    r.go = false;
+  }
+
+  for (const r of riders) {
+    if (!watch) break;
+    r.dodge = createDodger({ person: r.person, onBegin: () => leaveBoard(r), onEnd: (p) => resume(r, p) });
+  }
+  // Run to the lawn round the slab rather than up a ramp: anywhere but the quarter pipes and the
+  // funbox, near enough to come back from.
+  const solidsU = park.transU;
+  const freeSpot = (x, z) => {
+    if (!onSkatepark(park, x, z, 3)) return false;
+    if (!onSkatepark(park, x, z, 0)) return true;
+    const u = uOf({ x, z });
+    return Math.abs(u) < solidsU - 0.3;
+  };
+
   function update(dt) {
+    for (const r of riders) {
+      if (!r.dodge) { r.dodging = false; continue; }
+      const at = riderAt(r);
+      r.dodging = r.dodge.update(dt, at.x, at.z, at.yaw, watch, {
+        free: freeSpot, reachable: () => reachable(r),
+      });
+    }
     // Short steps: the transition near the lip is a 72° wall, and a long frame would step a rider
     // straight through the top of it.
     const steps = Math.min(32, Math.ceil(dt / (1 / 240)));
     const h = dt / Math.max(1, steps);
-    for (let n = 0; n < steps; n++) for (const r of riders) step(r, h);
+    for (let n = 0; n < steps; n++) {
+      for (const r of riders) {
+        if (!r.dodging) step(r, h);
+        // The board a dodging rider left behind still rolls.
+        else if (r.mode === 'foot' && r.foot.loose) stepLoose(r, h);
+      }
+    }
     stepSession(dt);
-    for (const r of riders) pose(r, dt);
+    for (const r of riders) {
+      if (!r.dodging) { pose(r, dt); continue; }
+      const p = r.dodge.position();
+      r.dodge.apply(r.bodyRoot, onSkatepark(park, p.x, p.z) ? SKATE_TOP_Y : SKATE_TOP_Y - 0.05);
+      if (r.mode === 'foot' && r.foot.board === 'ground') poseBoardGround(r);
+    }
   }
 
   // Start on the deck about to drop in, and run a few seconds before anyone looks — shot mode ticks
