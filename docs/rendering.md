@@ -1042,10 +1042,17 @@ the game casts: 10 reads, inside every lit surface including the uber shader. Th
 fade the edge). The colour attachment three insists on is now one byte a texel. A softness above 0
 builds the four-tap filter, and crossing zero recompiles. `?shadowrecv=classic` is the old lookup.
 
-**Not fitted to the camera**, which was the obvious next step for the per-frame map: a portrait
-phone at play zoom sees about 190 units of ground down the view, most of the island, so a fitted
-map would have landed within a few percent of the island-wide texel and added a frustum that moves
-every frame.
+**The per-frame map is fitted to the view**, 1024² (half the budget's size). Its frustum is the
+light-space rectangle round every receiver the camera can see up to rooftop height, which is enough
+because a caster's shadow lands at its own light-space position. A portrait phone at play zoom
+needs a half-width of 56 units and the landscape Joystick view 48, against the island's 149, so the
+fitted 1024² map is *finer* than the island-wide 2048² was (0.109 and 0.094 units a texel against
+0.142) for a quarter of the fill and memory traffic. The size steps on an 8-unit ladder and the
+centre snaps to whole texels, so the edges do not crawl as the camera pans. Zoomed right out (the
+title backdrop) the rectangle caps at the island and movers' shadows go coarser, 0.29 a texel.
+This was once ruled out because a phone sees most of the island *down the view*; the rectangle
+that matters is in light space, and it is far smaller. `?movershadow=classic` is the island-wide
+map.
 
 WebGL (`?renderer=classic`) keeps the single map. `?shadowsplit=classic` puts it back under WebGPU
 too. History: [the single map](rendering-history.md#one-shadow-map-redrawn-every-frame).
