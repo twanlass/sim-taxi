@@ -46,15 +46,21 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // One of `MODES` in game/difficulty.js. Easy by default: it is the curve the game shipped with
   // before the row existed, so nobody's game changes until they pick another.
   difficulty: 'easy',
-  // Joystick mode: free driving on a stick bottom left, gas and brake bottom right, and the iOS app
-  // held sideways (Tyler, 2026-11-29: "a mode that you can toggle on and off from our debug
-  // settings"). Off is the game as it is on main, tap a rider and the taxi drives. Read once at
-  // boot, so the row reloads the page.
-  joystick: false,
+  // Joystick mode: free driving on a stick bottom left, gas and brake bottom right (Tyler,
+  // 2026-11-29: "a mode that you can toggle on and off from our debug settings"). On by default
+  // since Tyler, 2026-12-06: "Let's make joystick mode default." Off is tap a rider and the taxi
+  // drives. Read once at boot, so the row reloads the page. Every save writes the whole object, so
+  // a player who never touched the row has `joystick: false` on disk from when that was the
+  // default; only a value stored beside `joystickPicked` (set by the row) is a choice, and the
+  // rest start on the new default.
+  joystick: true,
+  joystickPicked: false,
   // The Drive panel's 🎛 button (game/drivetune.js), shown or hidden while Joystick mode is on (Tyler,
-  // 2026-12-03: "make the stove icon button a toggle in settings"). On by default, as it was. `T`
+  // 2026-12-03: "make the stove icon button a toggle in settings"). Off by default since Joystick
+  // mode became the default (2026-12-06): it is a tuning tool, and on it would sit under every new
+  // player's pause button. A phone that already saved its settings keeps whatever it had. `T`
   // still opens the panel either way. Live.
-  driveButton: true,
+  driveButton: false,
   // Fast weather: an Arcade run's weather clock at `FAST` times (game/weather.js), so a snow
   // run's edge crosses the city in ~25 s. A debug row, live.
   fastWeather: false,
@@ -102,7 +108,9 @@ export function cleanSettings(raw) {
     // A stored `resolution`/`frameRate` from before the toggle is dropped: the toggle starts fresh.
     quality: Object.hasOwn(QUALITIES, src.quality) ? src.quality : DEFAULT_SETTINGS.quality,
     difficulty: Object.hasOwn(MODES, src.difficulty) ? src.difficulty : DEFAULT_SETTINGS.difficulty,
-    joystick: typeof src.joystick === 'boolean' ? src.joystick : DEFAULT_SETTINGS.joystick,
+    joystick: src.joystickPicked === true && typeof src.joystick === 'boolean'
+      ? src.joystick : DEFAULT_SETTINGS.joystick,
+    joystickPicked: src.joystickPicked === true,
     driveButton: typeof src.driveButton === 'boolean' ? src.driveButton : DEFAULT_SETTINGS.driveButton,
     fastWeather: typeof src.fastWeather === 'boolean' ? src.fastWeather : DEFAULT_SETTINGS.fastWeather,
     bigCity: typeof src.bigCity === 'boolean' ? src.bigCity : DEFAULT_SETTINGS.bigCity,

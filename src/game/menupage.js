@@ -212,7 +212,7 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
   // Joystick mode (`joystick` in game/settings.js): steering, the stick and the pedals are put
   // together at boot, so a flip reloads into the other game. Hidden with the rest until revealed.
   const joystickRow = toggleRow('Joystick mode', () => settings.get().joystick, (on) => {
-    settings.set({ joystick: on });
+    settings.set({ joystick: on, joystickPicked: true });
     window.location.reload();
   });
   body.append(joystickRow.row);

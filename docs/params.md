@@ -260,9 +260,10 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?steer=swipe` | Pac-Man steering by swiping on the map (the prototype's first cut) instead of the stick bottom left; the pedals go back to the middle and the map stops panning | | [gameplay.md](gameplay.md#steering) |
 | `?steerline=off` | Hides the stick's debug line off the taxi's nose (thin white = raw thumb, yellow = the street it snapped to) | | [gameplay.md](gameplay.md#steering) |
 | `?stickpass=classic` | Under the stick, keeps the overtake on the Loco blip combo instead of a flick left round a car and a flick right back in | | [gameplay.md](gameplay.md#steering) |
+| `?orient=classic` | The game no longer locked to landscape: the iOS app upright unless Joystick mode is on, and a phone browser held upright plays in portrait instead of being asked to turn | | [gameplay.md](gameplay.md#steering) |
 | `?landscape=classic` | A phone held sideways frames the city the old way, the whole map squeezed into the short side, and stops panning and following | | [gameplay.md](gameplay.md#steering) |
 | `?padview=classic` | A game controller in use keeps the desktop framing (whole city, no follow) instead of the landscape phone's | | [gameplay.md](gameplay.md#a-game-controller) |
-| `?steer=classic` | Tap-a-rider auto-routing (the default while Joystick mode is off) even with Joystick mode switched on in Settings. Any other `?steer=` value (`free`, `rails`, `swipe`) turns steering on for the load regardless of the switch | | [gameplay.md](gameplay.md#steering) |
+| `?steer=classic` | Tap-a-rider auto-routing, the game before Joystick mode became the default (2026-12-06), for the load, whatever the Settings switch says. Any other `?steer=` value (`free`, `rails`, `swipe`) turns steering on for the load regardless of the switch | | [gameplay.md](gameplay.md#steering) |
 | `?route=classic` | The route stops dead at the rider's kerb, with no stub past the pickup | #480 | [gameplay.md](gameplay.md) |
 | `?newmove=classic` | New Move cards mid-run instead of after the run | #493 | [gameplay.md](gameplay.md) |
 | `?moveexit=classic` | The after-run New Move card closes back onto the run-end table and its Play again, instead of starting the next run | | [gameplay.md](gameplay.md#new-move-unlocked-the-overtake-u-turn-and-drift-cards) |

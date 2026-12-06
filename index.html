@@ -3405,6 +3405,30 @@
          least as specific as the one it is undoing — `#error[hidden]` alone loses to
          `html[data-native] #error` on the extra type selector. */
       html[data-native] #error[hidden] { display: none; }
+      /* Turn your phone (util/orientation.js): the game is landscape, and a phone browser held
+         upright can't be locked, so it is covered and asked. Only built on a touch screen outside
+         the iOS app, and only shown while that screen is taller than it is wide. Above everything,
+         the loading screen included: nothing under it can be played that way up. */
+      #rotate-prompt { display: none; }
+      @media (orientation: portrait) {
+        body.landscape-lock #rotate-prompt {
+          display: flex; position: fixed; inset: 0; height: 100vh; z-index: 200000;
+          flex-direction: column; align-items: center; justify-content: center; gap: 28px;
+          background: #14161c; color: #fff; font-family: var(--game-font); font-weight: 700;
+          font-size: 20px; text-align: center; padding: 0 40px;
+          touch-action: none; user-select: none; -webkit-user-select: none;
+        }
+        body.landscape-lock #rotate-prompt p { margin: 0; max-width: 260px; line-height: 1.3; }
+        body.landscape-lock .rotate-phone {
+          width: 54px; height: 96px; border: 5px solid #fff; border-radius: 12px; box-sizing: border-box;
+          animation: rotate-phone 2.4s ease-in-out infinite;
+        }
+      }
+      @keyframes rotate-phone {
+        0%, 20% { transform: rotate(0deg); }
+        50%, 80% { transform: rotate(-90deg); }
+        100% { transform: rotate(0deg); }
+      }
     </style>
   </head>
   <body>

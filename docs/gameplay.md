@@ -1468,12 +1468,13 @@ renderer. Flat fill in `taxiBody` with a `taxiTrim` outline and no gloss, and it
 
 ## Steering
 
-**Joystick mode, off by default.** Everything in this section is behind the Joystick mode switch on
-the Settings page, among the rows five taps on the heading reveal (`joystick` in game/settings.js).
-Off, the game is tap-a-rider auto-routing. Flipping it reloads the page, because steering, the
-stick and the pedals are put together at boot, and in the iOS app it turns the phone sideways
-(`util/orientation.js`, `OrientationBridge`). Tyler wanted to switch between the two on a phone with
-haptics. `?steer=` on the URL outranks the switch.
+**Joystick mode, on by default** (Tyler, 2026-12-06: "Let's make joystick mode default"). Everything
+in this section is behind the Joystick mode switch on the Settings page, among the rows five taps on
+the heading reveal (`joystick` in game/settings.js). Off, the game is tap-a-rider auto-routing.
+Flipping it reloads the page, because steering, the stick and the pedals are put together at boot.
+A stored setting only counts if the row wrote it (`joystickPicked`): every save writes the whole
+object, so a player who never touched the row has the old default on disk and starts on the new one.
+`?steer=` on the URL outranks the switch, and `?steer=classic` is tap-a-rider for the load.
 
 **With it on, the player drives the taxi, freely** (`src/game/freedrive.js`, on test). A virtual stick bottom
 left (`src/game/joystick.js`) is a heading: its direction on screen is turned back into a ground
@@ -1869,10 +1870,15 @@ weave peaks at 0.52.
 units (`landscapeFit` in `main.js`), so the extra width is more city on each side and not a smaller
 one. It also pans and follows like a phone. Before this, the frustum's 104 units of height were
 squeezed into ~390 px and the whole map showed at under half size. The stick stays far left and the
-pedals far right without any change. In Joystick mode the iOS app turns landscape (either way
-round, [ios.md](ios.md)): a stick under the left thumb and pedals under the right is a phone held
-like a controller. The web build can't lock orientation, so a phone held upright still plays in portrait.
-`?landscape=classic` turns the sideways framing off.
+pedals far right without any change.
+
+**The game is locked to landscape** (Tyler, 2026-12-06), Joystick mode or not: a stick under the
+left thumb and pedals under the right is a phone held like a controller. The iOS app launches
+sideways and turns between the two landscape ways only ([ios.md](ios.md)). The web build can't lock
+orientation, so a touch screen held upright gets a full-screen "Turn your phone sideways to drive"
+sheet (`#rotate-prompt`, `util/orientation.js`), gone the moment it's turned; a desktop window of any
+shape still plays. `?orient=classic` puts back the old rule: the app sideways only in Joystick mode,
+the web either way up. `?landscape=classic` turns the sideways framing off.
 
 "Steer with the stick" (`game/steertip.js`) stands on the stick until the player has pushed it
 twice ("Swipe to turn", over the taxi, under `?steer=swipe`). The map still pans with the stick;
@@ -1942,7 +1948,7 @@ steering stick's dead zone, Slow turn (`turnTight`), Fast turn (`turnTop`) and S
 assist) and Turn (`turnDetent`, the turn detent), each lit while on and kept per stick. Copy, Reset,
 Viz (the steering overlay, so the assists can be watched working) and More sit on top; More
 shows everything. With a mouse it opens on everything. The ⚙️ panel's **Drive panel 🎛** row (`driveButton`, live)
-hides the button; `T` still opens the panel.
+shows the button, off by default now that every player is in Joystick mode; `T` still opens the panel.
 
 **The turning sliders are curved toward their low end** (Tyler, 2026-12-03: "zoom them in so I can
 adjust smaller values more easily"): a row may carry a `curve` exponent, and the value is
