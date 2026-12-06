@@ -47,6 +47,26 @@ const params = typeof location !== 'undefined' ? new URLSearchParams(location.se
  * — one colour, its billows only a shade brighter at the crests. See `FOG_SHADE` below.
  */
 export const FOG_SHADE = (params ? params.get('fogshade') : globalThis.process?.env?.FOGSHADE) !== 'classic';
+/**
+ * **The early-out on WebGPU** (`?fogcost=classic`, `FOGCOST=classic` headless, puts it back the way
+ * the port had it). The GLSL below has always skipped the bank's noise for a fragment inside
+ * `FOG_START`, which is exact (see the comment on it) and is most of the screen at play zoom. The
+ * WebGPU port (game/gpufog.js) wrote the same term as a straight run of nodes ending in a `select`,
+ * so every fogged fragment on screen — the whole city, not the rim — evaluated the five
+ * self-warping noise reads, both curves and the linear-light mix, and then multiplied the answer by
+ * zero. On an iPhone 16 Pro, fill-bound, `?edgefog=classic` took a GPU-bound frame from ~36 ms to
+ * 27 ms (2026-12-05), a quarter of the frame for a fog the player only sees round the edge. With
+ * the branch the node fog does what the chunk does: a real `If`, which a GPU skips for a whole
+ * region of fragments that fail it together, and the pixels are the same (the term it skips is the
+ * one that came out multiplied by zero). WebGL is unaffected either way.
+ *
+ * Measured 2026-12-06 with tools/gputime.mjs on an Apple M5 (shot 0, play zoom, 390 × 844 at 2x,
+ * medians of three rounds): the bank cost 0.53 ms a frame unconditional and 0.14 ms behind the
+ * branch (1.875 against 2.266 and 1.732 with no bank) — three quarters of it gone. Stills of shots 0,
+ * 11 and 17, new against classic: at most 1/255 on any channel, on 0.3–0.5% of pixels, all of them
+ * inside the city where the classic path round-tripped the colour through linear for a mix of 0.
+ */
+export const FOG_COST = (params ? params.get('fogcost') : globalThis.process?.env?.FOGCOST) !== 'classic';
 
 /** The rectangle the fog is measured from: the outer kerb of the ring road, on each axis. */
 export const FOG_HALF_X = HALF_SPAN_X + HALF_ROAD;

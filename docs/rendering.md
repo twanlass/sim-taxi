@@ -2971,7 +2971,13 @@ there under the fog, and what `?city=big` shows, since the fog is island-only.
   makes an early-out exact: a fragment whose distance is inside `FOG_START` is fog-free whatever the
   noise says, so its five noise reads are skipped. That is most of the screen at play zoom (a real
   GPU skips a branch a whole region fails; SwiftShader does not, so `tools/gpucost.mjs` cannot see
-  this one).
+  this one). **Both renderers have it.** The WebGPU port (`game/gpufog.js`) first wrote the term as a
+  straight run of nodes ending in a `select`, so on the phone every fogged fragment in the city ran
+  the noise and multiplied it by zero — turning the bank off took a fill-bound iPhone 16 Pro frame
+  from ~36 ms to 27 ms (2026-12-05). It is a TSL `If` now, around the same test, and the pixels are
+  unchanged (at most 1/255, from the classic path's colour round trip). On an Apple M5 it took the
+  bank from 0.53 ms of GPU a frame to 0.14 ms (`tools/gputime.mjs`). `?fogcost=classic` puts the
+  unconditional version back (`FOG_COST`).
 - **The motion.** Two noise layers drift on headings about 100° apart at different speeds
   (`FOG_DRIFT`, `FOG_DRIFT_FINE`), and both are read through a slowly drifting warp field
   (`FOG_WARP`, up to 16 units of bend). The first cut slid one layer along one heading, which reads as
