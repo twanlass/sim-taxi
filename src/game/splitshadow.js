@@ -24,11 +24,17 @@ import {
  * camera-fitted. How wide the edge is stays a look decision — `setSoftness`, the ⚙️ panel's
  * `Shadow softness`, in world units so the two maps' edges match.
  *
- * **Why the dynamic map is not fitted to the camera.** It was the obvious second step and it buys
- * nothing here: at play zoom a portrait phone sees 104 units of view-plane height, which is ~190
- * units of ground at this 33° camera — most of the island. A camera-fitted 2048² map would have
- * landed within a few percent of the island-wide one's texel, and paid for it with a frustum that
- * moves every frame, which is what makes shadow edges crawl.
+ * **The dynamic map is fitted to the camera** (`fitDynamic`; `?movershadow=classic` is island-wide).
+ * This was once ruled out on the grounds that a portrait phone sees most of the island, which was
+ * measured from the frustum's *height*; what the map has to cover is the light-space rectangle round
+ * every receiver in view, and that is far smaller. Measured 2026-12-06 (seed 7, headless): a 390×844
+ * portrait at play zoom needs a half-width of 56 units and the landscape Joystick view 48, against
+ * the island's 149 — so a 1024² map fitted to the view lands at 0.109 and 0.094 units a texel, finer
+ * than the island-wide 2048²'s 0.142, for a quarter of the fill, clear and store. The crawl that a
+ * moving frustum causes is held off by snapping: the size steps on a ladder and the centre moves in
+ * whole texels, so every caster rasterises onto the same grid from frame to frame. Zoomed far out
+ * (the title backdrop, a whole-island still) the rectangle caps at the island and the movers' shadows
+ * go coarser than before, 0.29 a texel — small things a long way off.
  *
  * **What is static.** Classified automatically, because a hand list across 30 builders would rot:
  * a plain `Mesh` that casts, whose world matrix is the identity. Every merged city builder bakes its
@@ -94,6 +100,17 @@ const EXP = new Set((typeof location === 'undefined' ? '' : new URLSearchParams(
   .split(',').filter(Boolean));
 const RECV_CLASSIC = typeof location !== 'undefined'
   && new URLSearchParams(location.search).get('shadowrecv') === 'classic';
+// The movers' map fitted to what the camera sees (`fitDynamic`); `?movershadow=classic` is the
+// island-wide one. Needs the one-lookup receivers, which can give each map its own coordinate.
+const FIT = !RECV_CLASSIC && (typeof location === 'undefined'
+  || new URLSearchParams(location.search).get('movershadow') !== 'classic');
+// Receivers a mover's shadow can land on reach this high: rooftops, the L's deck. A caster's shadow
+// lands at its own light-space xy (the light is orthographic), so covering every *receiver* in view
+// covers every shadow in view, wherever its caster is.
+const FIT_TOP = 30;
+// World units of margin round the fitted rectangle: the edge filter's reach, and a frame of camera
+// lead (the frustum is fitted to this frame's camera, the map is read by the same frame).
+const FIT_MARGIN = 2;
 
 /**
  * Four taps on a rotated grid, each a hardware 2×2 bilinear comparison (the depth texture is
@@ -180,9 +197,11 @@ function shown(mesh) {
  *                     (the city entrance and the L's intro, both `?entry=classic` only) — the
  *                     static map is redrawn every frame until it says false
  */
-export function createSplitShadow(sun, { staticSize = 4096, dynamicSize = 2048, busy = () => false } = {}) {
+export function createSplitShadow(sun, {
+  staticSize = 4096, dynamicSize = 2048, fitSize = dynamicSize / 2, busy = () => false, viewCamera = null,
+} = {}) {
   const staticLight = proxyLight(sun, staticSize);
-  const dynamicLight = proxyLight(sun, dynamicSize);
+  const dynamicLight = proxyLight(sun, FIT ? fitSize : dynamicSize);
   const staticShadow = staticLight.shadow;
   const dynamicShadow = dynamicLight.shadow;
   staticShadow.autoUpdate = false;
@@ -218,11 +237,60 @@ export function createSplitShadow(sun, { staticSize = 4096, dynamicSize = 2048, 
   let softness = DEFAULT_SOFTNESS;
 
   function applySoftness() {
-    const extent = staticShadow.camera.right - staticShadow.camera.left;
-    staticShadow.radius = softness / (extent / staticShadow.mapSize.x);
-    dynamicShadow.radius = softness / (extent / dynamicShadow.mapSize.x);
+    const span = (shadow) => shadow.camera.right - shadow.camera.left;
+    staticShadow.radius = softness / (span(staticShadow) / staticShadow.mapSize.x);
+    dynamicShadow.radius = softness / (span(dynamicShadow) / dynamicShadow.mapSize.x);
   }
   applySoftness();
+
+  // --- the movers' map, fitted to the view -------------------------------------------------------
+  // The island-wide frustum spends most of a 2048² map on ground nobody can see: Joystick mode's
+  // close camera shows a fraction of the island. Fitted, a 1024² map covers what is on screen at the
+  // same texel or finer, for a quarter of the fill, clear and store. Two things keep its edges still:
+  // the frustum's *size* is rounded up to a ladder of steps, so it only changes when the zoom moves
+  // far enough to need the next one, and its centre is snapped to whole texels in light space, so a
+  // panning camera moves the map in steps that land every caster on the same texel grid.
+  const fitStep = 8;                  // world units: the size ladder's rung
+  const islandHalf = staticShadow.camera.right;
+  const corner = new THREE.Vector3();
+  const rayA = new THREE.Vector3();
+  const rayB = new THREE.Vector3();
+  const lightView = new THREE.Matrix4();
+  const fitted = { half: islandHalf, cx: 0, cy: 0 };
+  const NDC = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  function fitDynamic(camera) {
+    if (!FIT || !camera?.isCamera) return;
+    const cam = dynamicShadow.camera;
+    cam.position.copy(dynamicLight.position);
+    cam.lookAt(dynamicLight.target.position);
+    cam.updateMatrixWorld();
+    lightView.copy(cam.matrixWorldInverse);
+    camera.updateMatrixWorld();
+    let minX = Infinity; let maxX = -Infinity; let minY = Infinity; let maxY = -Infinity;
+    for (const [nx, ny] of NDC) {
+      rayA.set(nx, ny, -1).unproject(camera);
+      rayB.set(nx, ny, 1).unproject(camera);
+      for (const h of [0, FIT_TOP]) {
+        const t = (h - rayA.y) / (rayB.y - rayA.y);
+        corner.lerpVectors(rayA, rayB, Number.isFinite(t) ? t : 0).applyMatrix4(lightView);
+        minX = Math.min(minX, corner.x); maxX = Math.max(maxX, corner.x);
+        minY = Math.min(minY, corner.y); maxY = Math.max(maxY, corner.y);
+      }
+    }
+    const need = Math.max(maxX - minX, maxY - minY) / 2 + FIT_MARGIN;
+    const half = Math.min(islandHalf, Math.ceil(need / fitStep) * fitStep);
+    const texel = (2 * half) / dynamicShadow.mapSize.x;
+    const cx = Math.round((minX + maxX) / 2 / texel) * texel;
+    const cy = Math.round((minY + maxY) / 2 / texel) * texel;
+    if (half !== fitted.half || cx !== fitted.cx || cy !== fitted.cy) {
+      cam.left = cx - half; cam.right = cx + half;
+      cam.bottom = cy - half; cam.top = cy + half;
+      cam.updateProjectionMatrix();
+      if (half !== fitted.half) { fitted.half = half; applySoftness(); }
+      fitted.cx = cx; fitted.cy = cy;
+    }
+    stats.fit = { half, texel: +texel.toFixed(4), islandTexel: +((2 * islandHalf) / dynamicSize).toFixed(4) };
+  }
 
   function dirty(reason) {
     if (!dirtyReason) dirtyReason = reason;
@@ -358,21 +426,29 @@ export function createSplitShadow(sun, { staticSize = 4096, dynamicSize = 2048, 
         const normalBias = reference('normalBias', 'float', dynamicShadow).setGroup(renderGroup);
         const bias = reference('bias', 'float', dynamicShadow).setGroup(renderGroup);
         const intensity = reference('intensity', 'float', dynamicShadow).setGroup(renderGroup);
-        const p = lightShadowMatrix(dynamicLight).mul(shadowPositionWorld.add(normalWorld.mul(normalBias)));
-        const ndc = p.xyz.div(p.w);
-        // WebGPU depth is [0, 1]; three's coordinate convention wants it remapped like its own node.
-        const coord = vec3(ndc.x, ndc.y.oneMinus(), ndc.z.mul(2).sub(1).add(bias)).toVar();
-        const inside = coord.x.greaterThanEqual(0).and(coord.x.lessThanEqual(1))
-          .and(coord.y.greaterThanEqual(0)).and(coord.y.lessThanEqual(1))
-          .and(coord.z.lessThanEqual(1));
-        const sample = (depthTexture, shadow) => (sharp
-          ? texture(depthTexture, coord.xy).compare(coord.z)
-          : tapFilter({ depthTexture, shadowCoord: coord, shadow }));
-        const lit = EXP.has('onemap')
-          ? sample(staticDepth, staticShadow)
-          : EXP.has('dynonly') ? sample(dynamicDepth, dynamicShadow)
-          : min(sample(staticDepth, staticShadow), sample(dynamicDepth, dynamicShadow));
-        return mix(float(1), inside.select(lit, float(1)), intensity);
+        const world = shadowPositionWorld.add(normalWorld.mul(normalBias));
+        const coordOf = (light) => {
+          const p = lightShadowMatrix(light).mul(world);
+          const ndc = p.xyz.div(p.w);
+          // WebGPU depth is [0, 1]; three's convention wants it remapped like its own node.
+          return vec3(ndc.x, ndc.y.oneMinus(), ndc.z.mul(2).sub(1).add(bias)).toVar();
+        };
+        const insideOf = (c) => c.x.greaterThanEqual(0).and(c.x.lessThanEqual(1))
+          .and(c.y.greaterThanEqual(0)).and(c.y.lessThanEqual(1))
+          .and(c.z.lessThanEqual(1));
+        // Fitted, the movers' map has a frustum of its own and needs its own coordinate; outside it
+        // there is nothing in view for a mover to shadow, so it reads as lit.
+        const coord = coordOf(staticLight);
+        const dynCoord = FIT ? coordOf(dynamicLight) : coord;
+        const sample = (depthTexture, shadow, c) => (sharp
+          ? texture(depthTexture, c.xy).compare(c.z)
+          : tapFilter({ depthTexture, shadowCoord: c, shadow }));
+        const still = sample(staticDepth, staticShadow, coord);
+        const moving = FIT
+          ? insideOf(dynCoord).select(sample(dynamicDepth, dynamicShadow, dynCoord), float(1))
+          : sample(dynamicDepth, dynamicShadow, dynCoord);
+        const lit = EXP.has('onemap') ? still : EXP.has('dynonly') ? moving : min(still, moving);
+        return mix(float(1), insideOf(coord).select(lit, float(1)), intensity);
       })();
     }
 
@@ -381,6 +457,8 @@ export function createSplitShadow(sun, { staticSize = 4096, dynamicSize = 2048, 
       lastFrame = frame.frameId;
       sceneRef = frame.scene;
       check(frame.scene);
+      // The player's camera, not whichever one this frame rendered first (the wet-road mirror's).
+      fitDynamic(viewCamera?.() ?? frame.camera);
       // Out of the receivers' graph, so their own updateBefore never fires: draw the maps from here.
       // Each with the frame as it arrived: a map's pass renders through the same NodeFrame and leaves
       // *its* shadow camera in `frame.camera`, and the per-frame map copies that camera's layers — so
@@ -424,6 +502,7 @@ export function createSplitShadow(sun, { staticSize = 4096, dynamicSize = 2048, 
     /** For the probe: run one frame's bookkeeping, and the dynamic pass's hide and restore, without a GPU. */
     debug: {
       check: (scene) => { sceneRef = scene; check(scene); },
+      fit: (camera) => fitDynamic(camera),
       hide: hideStatics,
       restore: restoreStatics,
       staticShadow,

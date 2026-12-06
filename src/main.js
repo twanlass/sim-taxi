@@ -659,6 +659,7 @@ const splitShadow = GPU && sun.castShadow
   ? createSplitShadow(sun, {
     staticSize: Math.min(4096, budget.shadowMapSize * 2),
     dynamicSize: budget.shadowMapSize,
+    viewCamera: () => camera,   // declared further down
     busy: () => cityEntry.running() || Boolean(ltrain?.intro?.running()),
   })
   : null;
