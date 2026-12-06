@@ -2903,18 +2903,22 @@ strike.
 **Arcade plays the race in waves** (game/waves.js, Tyler, 2026-12-05: "Progressive rounds where we
 spawn more and more riders with shorter and shorter urgency timers", plus "a simple dynamic
 difficulty tuner that keeps the pressure on and takes into account how the player is doing").
-`?arcade=classic` is the continuous race above, unchanged.
+`?arcade=classic` is the continuous race above, unchanged. **The player calls a wave a shift**
+(Tyler, 2026-12-05: "like a taxi driver has a shift"); the code and this doc keep "wave", because
+Story already uses `shift` for its day clock (`SHIFT_SECONDS`, `#shift-clock`).
 
 - **A wave is a number of drop-offs** (`quotaFor`: 3, 4, 5 … up to 8; wave 1 counts the tutorial
   fare).
 - **Between waves there is a break** (`BREAK_SECONDS`, 20 s; Tyler, 2026-12-05: "some ui announcing
   when a wave is complete and when the next starts. Maybe a quick cooldown between waves to hit the
-  garage and repair or do a quest"). Clearing a wave puts up "Wave 3 clear!" in the day card's big
-  type ("Break time", plus "repairs at the garage" while the taxi is damaged); the HUD row counts
-  down "Wave 4 in 14"; no new riders arrive and **every clock on the board holds**, aboard too, so
-  the time is the player's. When it runs out, "Wave 4" and its rider count come up the same way.
-  `?wavebreak=classic` is the first cut: a four-second beat with no new riders, the clocks running,
-  and a "Wave N" pop.
+  garage and repair or do a quest"). Clearing a wave puts up "Shift 3 done!" as a **compact** day
+  card ("Break time", or "Break · repairs at the garage" while the taxi is damaged): half the day
+  card's size, in the top quarter of the screen, letting taps through, because play carries on
+  under it (Tyler: the full-size card "covers up like most of the screen"). The shift bar's label
+  counts down "Shift 4 in 14"; no new riders arrive and **every clock on the board holds**, aboard
+  too, so the time is the player's. When it runs out, "Shift 4" and its rider count come up the same
+  way. `?wavebreak=classic` is the first cut: a four-second beat with no new riders, the clocks
+  running, and a "Shift N" pop.
 - **Every rider let go is a strike** (Tyler, 2026-12-05: "walkoffs should be strikes"). In the race
   a rider passed over walks off free, and steered in Joystick mode nobody is ever "sent for", so
   Joystick runs had nothing to lose on the kerb. So a wave is "serve them all".
@@ -2931,10 +2935,17 @@ difficulty tuner that keeps the pressure on and takes into account how the playe
   nobody can make; from wave 8 its top comes down 0.05 a wave to 0.95, so the squeeze never stops
   and a run does end). The delivery ramp's `pace` is not used in survival; the waves replace it.
 - **The run ends** on the third strike, a wreck or a bust. The run-end card shows the deepest
-  **Wave** in place of Time.
-- **The HUD counts it** under the cash (`showWaveHud` in main.js, Tyler: "simple counters for
-  strikes and riders and wave"): "Wave 3" with the drop-offs left in it, "4 to go", and the three
-  strike rings under them, shown in survival whatever `?rating` says.
+  **Shift** in place of Time.
+- **The shift bar counts it, top centre** (game/shiftbar.js, `showWaveHud` in main.js; Tyler,
+  2026-12-05: "a little progress bar with like notches on it, and then a little miniature taxi
+  that's sort of like progressively moving left to right"). A 148 px track just under the cash row,
+  under a small "Shift 3" label, one notch per rider, filled in the taxi's yellow up to the drop-offs made,
+  with a side-on mini taxi riding the front of the fill; each drop-off slides it a notch and hops
+  it. It stays full through the break and starts the next shift empty. It hangs below the cash row
+  rather than on it because a four-figure cash total already reaches past the middle of a 390 pt
+  phone's row ($1,840 ends 151 px in, $12,345 at 174, against a centre of 195). The three strike rings stay under the cash, shown in survival whatever `?rating`
+  says. `?shiftbar=classic` is the text it replaced, "Shift 3  4 to go" under the cash (once "Wave
+  3"), with the full-size cards.
 
 **The tuner is one hidden number, `heat`** (-1 to 1), and it only touches the *next* rider's clock
 (±`PATIENCE_SWING`, 18%) and the gap before them (±`GAP_SWING`, 30%), never a rider already on the

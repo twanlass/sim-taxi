@@ -67,6 +67,14 @@ export const PALETTE = {
   // Flat, no gloss — the HUD's rule (no white shine) holds for the one thing on screen at boot too.
   loadTrack: '#2A2A2E',
   loadFill: '#F5C130',
+  // Arcade's shift bar (game/shiftbar.js): a dim, see-through track over the city, the taxi's yellow
+  // for the drop-offs made, dark notches between riders, and a mini taxi riding the front. Flat, the
+  // same no-gloss rule as the load bar.
+  shiftBarTrack: 'rgba(18, 19, 24, 0.55)',
+  shiftBarFill: '#F5C130',
+  shiftBarNotch: '#121318',
+  shiftBarTaxi: '#F5C130',
+  shiftBarInk: '#121318',
   // The stick's debug line off the taxi's nose (game/steerline.js): the raw thumb, and the street it
   // snapped to in the taxi's yellow.
   steerLineStick: '#FFFFFF',

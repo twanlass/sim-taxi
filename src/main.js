@@ -196,6 +196,7 @@ import * as difficulty from './game/difficulty.js';
 import { createWaves, quotaFor, BREATHER } from './game/waves.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek } from './game/days.js';
 import { showDayCard } from './game/daycard.js';
+import { createShiftBar } from './game/shiftbar.js';
 import { createHomeScreenTip } from './game/homescreen.js';
 import { createTitleScreen, TITLE_CAM } from './game/titlescreen.js';
 import { BACKSTORY_VOICES, backstoryMode, backstoryVoiced, tellBackstory, wantsBackstory } from './game/backstory.js';
@@ -1564,10 +1565,16 @@ const riderRace = () => !ridersClassic && runMode === 'arcade' && !shot && !demo
 // on a player with room and eases off one who is struggling. `?arcade=classic` is the continuous
 // race as it was.
 const arcadeClassic = new URLSearchParams(window.location.search).get('arcade') === 'classic';
-// The break between waves (waves.js BREAK_SECONDS, Tyler, 2026-12-05): "Wave 3 clear!", a countdown
-// with every clock held, then "Wave 4". `?wavebreak=classic` is the first cut: a four-second beat,
-// the clocks running and a "Wave N" pop.
+// The break between waves (waves.js BREAK_SECONDS, Tyler, 2026-12-05): "Shift 3 done!", a countdown
+// with every clock held, then "Shift 4". `?wavebreak=classic` is the first cut: a four-second beat,
+// the clocks running and a "Shift N" pop.
 const waveBreakClassic = new URLSearchParams(window.location.search).get('wavebreak') === 'classic';
+// Arcade's waves are *shifts* to the player (Tyler, 2026-12-05: "like a taxi driver has a shift"),
+// counted on a notched bar with a mini taxi top centre and announced by compact cards
+// (game/shiftbar.js). `?shiftbar=classic` brings back the "SHIFT 3  4 TO GO" text under the cash and
+// the full-size cards. The code keeps calling them waves: Story already owns `shift` for its clock.
+const shiftBarClassic = new URLSearchParams(window.location.search).get('shiftbar') === 'classic';
+const shiftCard = (word, sub) => showDayCard(document.body, word, null, sub, { compact: !shiftBarClassic });
 const waves = createWaves(waveBreakClassic ? { breather: BREATHER, holdClocks: false } : {});
 const wavesOn = () => riderRace() && !arcadeClassic;
 // Who a robo-taxi is after, filled in once the robo-taxis exist (they are built off the board, so
@@ -5569,6 +5576,7 @@ const hud = {
   rating: document.getElementById('rating'),
   shiftClock: document.getElementById('shift-clock'),
   waveHud: document.getElementById('wave-hud'),
+  shiftBar: document.getElementById('shift-bar'),
   dayGoal: document.getElementById('day-goal'),
   banner: document.getElementById('run-end'),
 };
@@ -5686,31 +5694,40 @@ function showShiftClock(left) {
 // rule says otherwise.
 let waveHudShown = '';
 let waveOnBreak = false;
+const shiftBar = hud.shiftBar && !shiftBarClassic ? createShiftBar(hud.shiftBar) : null;
 function showWaveHud() {
   const on = wavesOn() && runBegun;
   document.body.classList.toggle('waves-on', on);
   if (hud.strikes) hud.strikes.hidden = on ? false : ratingOn;
+  if (hud.shiftBar) hud.shiftBar.hidden = !on || !shiftBar;
   if (!hud.waveHud) return;
-  hud.waveHud.hidden = !on;
-  if (!on) { waveHudShown = ''; waveOnBreak = false; return; }
+  hud.waveHud.hidden = !on || !!shiftBar;
+  if (!on) { waveHudShown = ''; waveOnBreak = false; shiftBar?.reset(); return; }
   const { wave, cleared } = waves.state;
-  // The break: the row counts it down instead, and the frame it runs out says "Wave N" big.
+  // The break: the row counts it down instead, and the frame it runs out says "Shift N".
   const breakLeft = waveBreakClassic ? 0 : waves.breakLeft(fares.state.elapsed);
+  // The bar holds the shift just cleared full through the break, then starts the next one empty.
+  if (shiftBar) {
+    const prev = Math.max(1, wave - 1);
+    shiftBar.set(breakLeft > 0
+      ? { shift: wave, done: quotaFor(prev), quota: quotaFor(prev), breakSecs: Math.ceil(breakLeft) }
+      : { shift: wave, done: cleared, quota: quotaFor(wave) });
+  }
   if (breakLeft > 0) {
     waveOnBreak = true;
     const secs = Math.ceil(breakLeft);
     const key = `break/${secs}`;
     if (key === waveHudShown) return;
     waveHudShown = key;
-    hud.waveHud.querySelector('.wave-num').textContent = `Wave ${wave} in ${secs}`;
+    hud.waveHud.querySelector('.wave-num').textContent = `Shift ${wave} in ${secs}`;
     hud.waveHud.querySelector('.wave-left').textContent = 'Break';
-    hud.waveHud.setAttribute('aria-label', `Break: wave ${wave} in ${secs} seconds`);
+    hud.waveHud.setAttribute('aria-label', `Break: shift ${wave} in ${secs} seconds`);
     return;
   }
   if (waveOnBreak) {
     waveOnBreak = false;
     if (!fares.state.gameOver) {
-      showDayCard(document.body, `Wave ${wave}`, null, `${quotaFor(wave)} riders`);
+      shiftCard(`Shift ${wave}`, `${quotaFor(wave)} riders`);
       haptic('perfect');
     }
   }
@@ -5719,9 +5736,9 @@ function showWaveHud() {
   if (key === waveHudShown) return;
   const turned = waveHudShown && !waveHudShown.startsWith(`${wave}/`);
   waveHudShown = key;
-  hud.waveHud.querySelector('.wave-num').textContent = `Wave ${wave}`;
+  hud.waveHud.querySelector('.wave-num').textContent = `Shift ${wave}`;
   hud.waveHud.querySelector('.wave-left').textContent = `${left} to go`;
-  hud.waveHud.setAttribute('aria-label', `Wave ${wave}, ${left} ${left === 1 ? 'rider' : 'riders'} to go`);
+  hud.waveHud.setAttribute('aria-label', `Shift ${wave}, ${left} ${left === 1 ? 'rider' : 'riders'} to go`);
   if (turned) {
     hud.waveHud.classList.remove('is-new');
     void hud.waveHud.offsetWidth;
@@ -6468,7 +6485,7 @@ function updateHud(dt) {
         // row: with the clock fixed, how many rides fit in it is the other half of how it went.
         // Survival's measure is how deep the run got; Time mostly restates it.
         wavesOn() && s.shiftLeft === null
-          ? { label: 'Wave', value: waves.state.best, format: (n) => `${n}`, reveal: 'type' }
+          ? { label: 'Shift', value: waves.state.best, format: (n) => `${n}`, reveal: 'type' }
           : s.shiftLeft === null
           ? { label: 'Time', value: s.elapsed, format: formatRunTime, reveal: 'type' }
           : { label: 'Rides', value: s.delivered, format: (n) => `${n}`, reveal: 'type' },
@@ -9915,13 +9932,12 @@ function tick() {
     } else if (type === 'wave') {
       // A wave cleared — see game/waves.js. The break is already holding new riders (and, by
       // default, every clock) back; the card says so, and names the garage while there is damage
-      // to mend. "Wave N" itself lands when the break runs out (`showWaveHud`).
+      // to mend. "Shift N" itself lands when the break runs out (`showWaveHud`).
       haptic('perfect');
-      if (waveBreakClassic) popLabel(`Wave ${fare.wave}`, 'is-wave');
+      if (waveBreakClassic) popLabel(`Shift ${fare.wave}`, 'is-wave');
       else {
         const hurt = traffic.taxi.hp < TAXI_HP;
-        showDayCard(document.body, `Wave ${fare.wave - 1} clear!`, null,
-          hurt ? 'Break time · repairs at the garage' : 'Break time');
+        shiftCard(`Shift ${fare.wave - 1} done!`, hurt ? 'Break · repairs at the garage' : 'Break time');
       }
     } else if (type === 'delivered') {
       // Your pull on the ride share, by the drop-off's whole multiplier (combo and all). Not the
