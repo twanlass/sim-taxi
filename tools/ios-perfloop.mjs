@@ -40,6 +40,8 @@ import { readBotScenes } from '../src/game/perfbot.js';
 
 const BUNDLE = 'com.twanlass.rocketrides';
 const BOT_SECONDS = 262;   // the sum of BOT_SCENES in src/game/perfbot.js, give or take the robbery
+// Captures whose page origins are this close are saves of one page (see `awaitCapture`).
+const SAME_PAGE_MS = 2000;
 /**
  * Pinned so every run is the same session: the city, the situation, the resolution and the cap.
  * The governor is off because a resize mid-run is itself a hitch and moves the fill cost; dpr 2 is
@@ -151,7 +153,14 @@ async function awaitCapture(device, launchedAt, scratch, seconds = BOT_SECONDS) 
     for (const f of files) {
       const data = JSON.parse(await readFile(f, 'utf8'));
       if ((data.timeOrigin ?? 0) < launchedAt - 5000) continue;
-      if (!last || data.timeOrigin > last.data.timeOrigin || (data.timeOrigin === last.data.timeOrigin && data.frames.t.length > last.data.frames.t.length)) last = { file: f, data };
+      // One page can save under more than one name: on the phone `performance.timeOrigin`, which the
+      // file is named after, drifted by a millisecond between saves of the same page (2026-12-06), so
+      // "the newest page" picked the first, partial save and dropped the finished one — a run that
+      // played to the end reported as frozen 180 s in. Origins within `SAME_PAGE_MS` are one page,
+      // and of those the longest capture wins.
+      const samePage = last && Math.abs(data.timeOrigin - last.data.timeOrigin) < SAME_PAGE_MS;
+      if (!last || (!samePage && data.timeOrigin > last.data.timeOrigin)
+        || (samePage && data.frames.t.length > last.data.frames.t.length)) last = { file: f, data };
     }
     if (last?.data.notes.some(([, n]) => n.startsWith('bot:done'))) return last;
     await wait(20_000);

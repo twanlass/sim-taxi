@@ -188,6 +188,11 @@ export function createPerfCapture(renderer, { scene = null, cap = () => 60, prob
   let firstFrameAt = 0;
   let saves = 0;
   let savedAt = 0;
+  // Read once: WebKit answers `performance.timeOrigin` afresh from the wall clock each time it is
+  // asked, so it drifts by a millisecond or so over a run — and a name built from it on every save
+  // put one run's later saves in new files (…35-194Z, then …35-193Z, then …35-192Z on tdub,
+  // 2026-12-06), which tools/ios-perfloop.mjs then took for different pages.
+  const origin = performance.timeOrigin;
   let saving = false;
   let wasHidden = false;
   const known = new WeakSet();
@@ -359,7 +364,7 @@ export function createPerfCapture(renderer, { scene = null, cap = () => 60, prob
       version: 1,
       reason,
       savedAt: new Date().toISOString(),
-      timeOrigin: performance.timeOrigin,
+      timeOrigin: origin,
       url: window.location.href,
       native: Boolean(window.__native),
       nativeVersion: window.__nativeVersion ?? null,
@@ -400,7 +405,7 @@ export function createPerfCapture(renderer, { scene = null, cap = () => 60, prob
     savedAt = lastAt || performance.now();
     saving = true;
     const data = snapshot(reason);
-    const name = `perf-${new Date(performance.timeOrigin).toISOString().replace(/[:.]/g, '-')}`;
+    const name = `perf-${new Date(origin).toISOString().replace(/[:.]/g, '-')}`;
     const body = JSON.stringify(data);
     saves += 1;
     window.__perfCapture.last = data;
