@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   MAT, PROC, PROC_DEFAULTS, PROC_COLORS, tuneProc, tuneColor, onProcTune, fillMat, patchProc, PROCMAT_CLASSIC,
+  untagProcSet,
 } from '../city/procmat.js';
 import { MAT_VARIANTS, PROC_GROUPS } from '../city/proclevers.js';
 import { unlitMaterial } from '../util/geo.js';
@@ -197,6 +198,9 @@ export function createMatEdit({ inspect, canvas, camera, scene }) {
   function retag(sel, to) {
     const { attr, seed } = sel;
     const geo = sel.mesh.geometry;
+    // The mesh compiled only the ids it wore (`tagProcSets`, city/procmat.js); `to` may be a new
+    // one, so it goes back to the full shader before the write.
+    untagProcSet(sel.mesh);
     const from = sel.id;
     const which = scopeOf(sel);
     const verts = new Set();

@@ -55,6 +55,19 @@ const TRI_BLEND = params ? params.get('mattri') === 'blend' : env.MATTRI === 'bl
 // off every patterned surface, plus 1 on cast concrete and stucco and a 3D one (8 hashes) on every
 // tree crown. On by default on a touch screen (`pointer: coarse`), off with a mouse; `?matlite=on`
 // forces it anywhere and `?matlite=classic` turns it off (headless: `MATLITE=on|classic`).
+// One shader per mesh, holding only the patterns that mesh wears (2026-12-05). Every patterned
+// mesh used to compile the whole uber shader, fifteen branches behind an id test. The test is free
+// (the id is constant across a face), but a GPU sizes a shader's registers for its heaviest branch
+// on every pixel, so a brick wall paid occupancy for the asphalt's Voronoi search it never ran. So
+// before the first draw `tagProcSets` reads each geometry's `aMat` and marks it with the set of ids
+// it carries, and `procNodes` compiles only those. The mark is an attribute *name*
+// (`procset_1_6_9`) on a one-float attribute no shader reads: three keys a build on the material and
+// the geometry's attribute names, so that is what keeps two meshes with different sets from being
+// handed each other's shader, and meshes with the same set still share one. A geometry with no mark
+// (made after the tag pass, or un-marked by Edit mode) compiles the full shader, as before.
+// `?matsplit=classic` (headless: `MATSPLIT=classic`) tags nothing.
+const SPLIT = (params ? params.get('matsplit') : env.MATSPLIT) !== 'classic';
+const SET_PREFIX = 'procset_';
 const LITE_ASK = params ? params.get('matlite') : env.MATLITE;
 const LITE = LITE_ASK === 'classic' ? false : LITE_ASK === 'on' ? true
   : Boolean(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
@@ -697,24 +710,75 @@ function detail(uv, aa, seed) {
 }
 
 // A real branch, so a wall pays for one pattern and not every pattern: the id is constant across
-// a face, so neighbouring pixels agree and the branch costs nothing on a GPU.
-const pattern = Fn(([id, uv, aa, seed]) => {
-  const out = float(1).toVar();
-  If(id.equal(MAT.BRICK), () => { out.assign(brick(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.CONCRETE), () => { out.assign(concrete(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.CAST), () => { out.assign(cast(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.ASHLAR), () => { out.assign(ashlar(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.STUCCO), () => { out.assign(stucco(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.PANEL), () => { out.assign(cladding(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.ROOF), () => { out.assign(roof(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.PAVING), () => { out.assign(paving(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.LAWN), () => { out.assign(lawn(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.ASPHALT), () => { out.assign(asphalt(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.TILE), () => { out.assign(tile(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.SEAM), () => { out.assign(seam(uv, aa, seed)); })
-    .ElseIf(id.equal(MAT.SHINGLE), () => { out.assign(shingle(uv, aa, seed)); });
-  return out;
-});
+// a face, so neighbouring pixels agree and the branch costs nothing on a GPU. Registers are another
+// matter (see `SPLIT`), so a tagged mesh gets a chain of only its own ids.
+const PATTERNS = [
+  [MAT.BRICK, brick], [MAT.CONCRETE, concrete], [MAT.CAST, cast], [MAT.ASHLAR, ashlar],
+  [MAT.STUCCO, stucco], [MAT.PANEL, cladding], [MAT.ROOF, roof], [MAT.PAVING, paving],
+  [MAT.LAWN, lawn], [MAT.ASPHALT, asphalt], [MAT.TILE, tile], [MAT.SEAM, seam], [MAT.SHINGLE, shingle],
+];
+const patternFns = new Map();
+/** The id-switched pattern for a set of ids (null: all of them), one `Fn` per distinct set. */
+function patternFor(ids) {
+  const key = ids ? ids.join('_') : 'all';
+  if (patternFns.has(key)) return patternFns.get(key);
+  const use = PATTERNS.filter(([mid]) => !ids || ids.includes(mid));
+  const fn = Fn(([id, uv, aa, seed]) => {
+    const out = float(1).toVar();
+    let chain = null;
+    for (const [mid, paint] of use) {
+      const body = () => { out.assign(paint(uv, aa, seed)); };
+      chain = chain ? chain.ElseIf(id.equal(mid), body) : If(id.equal(mid), body);
+    }
+    return out;
+  });
+  patternFns.set(key, fn);
+  return fn;
+}
+
+/** The ids a geometry's tag names, or null for an untagged one (the full shader). */
+function taggedIds(geometry) {
+  const name = geometry && Object.keys(geometry.attributes).find((k) => k.startsWith(SET_PREFIX));
+  if (name === undefined || name === null) return null;
+  return name.slice(SET_PREFIX.length).split('_').filter(Boolean).map(Number);
+}
+
+/**
+ * Mark every patterned geometry under `root` with the ids it wears (see `SPLIT`). Must run before
+ * the first draw of what it tags: WebGPURenderer reads a render object's cache key once, and only
+ * reads it again when the material's version moves.
+ */
+export function tagProcSets(root) {
+  if (!SPLIT || PROCMAT_CLASSIC || TRI_BLEND) return 0;
+  let tagged = 0;
+  root.traverse((obj) => {
+    const geo = obj.geometry;
+    const attr = geo?.attributes?.aMat;
+    if (!attr || taggedIds(geo)) return;
+    const ids = new Set();
+    for (let i = 0; i < attr.count; i++) {
+      ids.add(Math.round(attr.getX(i)));
+      ids.add(Math.round(attr.getY(i)));
+    }
+    ids.delete(MAT.NONE);
+    geo.setAttribute(`${SET_PREFIX}${[...ids].sort((a, b) => a - b).join('_')}`, new THREE.BufferAttribute(new Float32Array(1), 1));
+    tagged += 1;
+  });
+  return tagged;
+}
+
+/**
+ * Take a geometry's tag off, so it compiles the full shader again: Edit mode calls this before it
+ * writes an id the tag may not hold. The version bump is what makes three re-read the key.
+ */
+export function untagProcSet(mesh) {
+  const geo = mesh?.geometry;
+  if (!geo) return;
+  let had = false;
+  for (const k of Object.keys(geo.attributes)) if (k.startsWith(SET_PREFIX)) { geo.deleteAttribute(k); had = true; }
+  if (!had) return;
+  for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (m) m.needsUpdate = true;
+}
 
 /**
  * The factor on the diffuse colour, for `material.surfaces` (util/gpumaterial.js). Reads the
@@ -728,6 +792,11 @@ export function procNodes(builder) {
   // all. three builds a material per geometry layout, so this decides per mesh, and it keeps
   // `attribute()` from warning about the missing attribute on every prop that shares the material.
   if (builder?.geometry && !builder.geometry.hasAttribute('aMat')) return vec3(1);
+  // Tagged with no ids at all: every part is on "None", so there is nothing to draw either.
+  const ids = taggedIds(builder?.geometry);
+  if (ids && !ids.length) return vec3(1);
+  const has = (mid) => !ids || ids.includes(mid);
+  const pattern = patternFor(ids);
   const mat = varying(attribute('aMat', 'vec4'));
   const p = varying(positionGeometry);
   const n = varying(normalGeometry);
@@ -764,9 +833,16 @@ export function procNodes(builder) {
     // Behind the id, so a part on "None" — most of a prop mesh — skips the detail noise as well as
     // the pattern. The derivatives stay outside: WGSL wants them in uniform control flow.
     factor = vec3(1).toVar();
-    If(leafy, () => { factor.assign(vec3(foliage(P, n, pxP, seed))); })
-      .ElseIf(flowery, () => { factor.assign(flowers(P, n, pxP)); })
-      .ElseIf(id.greaterThan(0.5), () => { factor.assign(vec3(pattern(id, uv, aa, seed).mul(detail(uv, aa, seed)))); });
+    // Only the branches this mesh's ids can reach (all of them when it is untagged).
+    const branches = [];
+    if (has(MAT.FOLIAGE)) branches.push([leafy, () => { factor.assign(vec3(foliage(P, n, pxP, seed))); }]);
+    if (has(MAT.FLOWER)) branches.push([flowery, () => { factor.assign(flowers(P, n, pxP)); }]);
+    if (PATTERNS.some(([mid]) => has(mid))) {
+      branches.push([id.greaterThan(0.5),
+        () => { factor.assign(vec3(pattern(id, uv, aa, seed).mul(detail(uv, aa, seed)))); }]);
+    }
+    let chain = null;
+    for (const [cond, body] of branches) chain = chain ? chain.ElseIf(cond, body) : If(cond, body);
   } else {
     const w = pow(ax, vec3(U.mapping.x)).toVar();
     w.divAssign(w.x.add(w.y).add(w.z));
