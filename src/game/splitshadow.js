@@ -89,8 +89,8 @@ const IDENTITY_EPS = 1e-6;
  * `castoff` stops redrawing the per-frame map once it has drawn a few times (movers' shadows freeze),
  * `recvoff` keeps both passes but receivers ignore them (no shadows on screen, the passes still
  * paid), `onemap` reads only the standing city's map, `dynonly` only the movers'. Every-other-frame
- * drawing started here as `half` and is a feature now, `?movershadow=` below; `half` is still
- * accepted and means `?movershadow=half`.
+ * drawing started here as `half` and is a feature now, `?shadowrate=` below; `half` is still
+ * accepted and means `?shadowrate=half`.
  */
 const EXP = new Set((typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('shadowexp') ?? '')
   .split(',').filter(Boolean));
@@ -113,11 +113,11 @@ const EXP = new Set((typeof location === 'undefined' ? '' : new URLSearchParams(
  * `fast` (main.js: the taxi above 1.25 × cruise, 10.6 u/s, 2.7 px) draws every frame while it
  * holds: the saving goes away for the seconds the taxi is boosting and stays for the rest of a run.
  *
- * `?movershadow=classic` draws every frame anywhere, `=half` turns it on with a mouse too
+ * `?shadowrate=classic` draws every frame anywhere, `=half` turns it on with a mouse too
  * (headless and the probe: off, since there is no `matchMedia`). Same touch test as procmat lite
  * (city/procmat.js): `pointer: coarse`.
  */
-const MOVER_ASK = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('movershadow');
+const MOVER_ASK = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('shadowrate');
 export const MOVER_HALF = MOVER_ASK === 'classic' ? false
   : MOVER_ASK === 'half' || EXP.has('half') ? true
     : Boolean(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);

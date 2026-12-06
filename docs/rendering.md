@@ -1013,8 +1013,8 @@ samples the map from the one before. A mover's shadow is then a frame behind it 
 at the phone's 30 fps cap that is 0.28 units (2.2 px) at cruise, the top of ambient traffic, which
 reads as nothing, but 0.74 units (5.7 px) at the boost top and 1.13 (8.7 px) in overdrive, a 15 Hz
 buzz a fifth of the taxi long. So while the taxi is above 1.25 × cruise (10.6 u/s) the map is drawn
-every frame. A mouse draws every frame; `?movershadow=classic` draws every frame on a phone too and
-`?movershadow=half` turns it on with a mouse.
+every frame. A mouse draws every frame; `?shadowrate=classic` draws every frame on a phone too and
+`?shadowrate=half` turns it on with a mouse.
 
 **What counts as static is classified, not listed:** a plain mesh that casts with an identity world
 matrix. That is the shape of every merged city builder (geometry baked in world space, which the
