@@ -150,7 +150,12 @@ async function awaitCapture(device, launchedAt, scratch, seconds = BOT_SECONDS) 
     for (const f of files) {
       const data = JSON.parse(await readFile(f, 'utf8'));
       if ((data.timeOrigin ?? 0) < launchedAt - 5000) continue;
-      if (!last || data.timeOrigin > last.data.timeOrigin || (data.timeOrigin === last.data.timeOrigin && data.frames.t.length > last.data.frames.t.length)) last = { file: f, data };
+      // Origins within 2 s are one page: builds before the fix in game/perf.js re-read WebKit's
+      // drifting `timeOrigin` on every save, so one run's saves land in several files a
+      // millisecond apart, and taking the strictly newest origin kept the *first* save of
+      // new #1 (180 s of a 304 s session) and reported a finished run as unfinished.
+      const same = last && Math.abs(data.timeOrigin - last.data.timeOrigin) <= 2000;
+      if (!last || (!same && data.timeOrigin > last.data.timeOrigin) || (same && data.frames.t.length > last.data.frames.t.length)) last = { file: f, data };
     }
     if (last?.data.notes.some(([, n]) => n.startsWith('bot:done'))) return last;
     await wait(20_000);
