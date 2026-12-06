@@ -263,6 +263,7 @@ import { LOADER, warmStep, compileProgress } from './game/loadbar.js';
 import { createBench } from './game/bench.js';
 import { createSoak } from './game/soak.js';
 import { createGovernor } from './game/governor.js';
+import { onThermal } from './util/thermal.js';
 import { createViewport } from './util/viewport.js';
 import { isNative } from './util/platform.js';
 import { tap as haptic, setHapticPrefs } from './util/haptics.js';
@@ -694,8 +695,15 @@ const governor = createGovernor({
   budget,
   enabled: !shot && new URLSearchParams(window.location.search).get('governor') !== 'off',
   lowCapSteps: new URLSearchParams(window.location.search).get('govfloor') !== 'classic',
+  thermal: new URLSearchParams(window.location.search).get('thermalgov') !== 'classic',
   onChange: (text) => diag.note(text),
   targetMs: () => 1000 / Math.min(60, frameRateCap()),
+});
+// In the iOS app, the phone's thermal state sets a floor on the governor's step (fair one step down,
+// serious two) so it sheds heat before the GPU throttles; a browser never answers. See game/governor.js.
+onThermal((state) => {
+  diag.note(`thermal ${state}`);
+  governor.heat(state);
 });
 // The Quality setting's resolution, live: the cap moves and the governor re-derives its ratio from
 // it. Not while `?dpr=` pins it, nor under `?safe`, whose whole point is the cheapest budget. The

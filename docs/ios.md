@@ -257,6 +257,15 @@ particular, because the default insets by the safe area and would double up on t
   for as long as the finger is down. The stub is torn down again with the gesture, since every
   check after it is about the web build.
 - **Game Center** — see [below](#game-center).
+- **Thermal state, for the governor.** A `thermal` script message handler (`ThermalBridge`, at the
+  foot of `GameViewController.swift`) answers the page's `subscribe` by calling
+  `window.__thermal("nominal" | "fair" | "serious" | "critical")` at once and again on every
+  `ProcessInfo.thermalStateDidChangeNotification`. [`src/util/thermal.js`](../src/util/thermal.js)
+  fans it out: the resolution governor steps down at fair to shed heat before the GPU throttles
+  ([rendering.md](rendering.md#heat--gamegovernorjs-and-the-paused-still)), and a `?perf`
+  capture notes each state. Registered in Release too; until 2026-12-05 the state came through
+  `PerfBridge` and only a DEBUG build ever heard it. In a browser nothing answers and nothing
+  listens.
 - **Profiling hooks, DEBUG only.** A `perf` script message handler (`PerfBridge.swift`) writes
   `?perf` captures to `Documents/perf/`, and a `--query` launch argument adds a query string to the
   start URL, since the app otherwise cannot take one. `tools/ios-perf.mjs` drives both from the Mac

@@ -2840,7 +2840,16 @@ with 16.6% of frames late** on an unchanged scene. The phone had throttled. What
   (1.7 → 1.49 → 1.28, sharpen on), and only while frames slip (2026-12-05: until then its cap sat
   under the 2x floor and it could never move, so a hot phone held 1.7x and dropped frames; the phone
   round that day measured the landscape frame as fill-bound). `?govfloor=classic` makes a cap under 2
-  its own floor again. Ratio is the only lever
+  its own floor again. **In the iOS app it also steps on heat** (2026-12-05): the shell reports
+  `ProcessInfo.thermalState` ([util/thermal.js](../src/util/thermal.js),
+  [ios.md](ios.md#what-the-shell-adds)) and the state sets a floor on the step — fair one step down
+  (Regular 1.49x, Ultra 2.625x), serious two (1.28x, 2.25x), critical the governor's own floor. An
+  iPhone 16 Pro held 60 fps in every run until it reached serious, 70–100 s in, then fell to
+  35–45; a run that stayed fair averaged 56 fps against 46–48 for the runs that went serious, so
+  shedding pixels at fair is meant to put serious off or avoid it. Hotter applies at the next
+  two-second window of live play (never while paused); cooler has to hold for a minute before the
+  floor lifts, and frame slips still step below it. `?thermalgov=classic` ignores the state; a
+  browser never reports one. Ratio is the only lever
   that moves on a live renderer; every target behind the drawing buffer already follows it, the
   same path recovery uses. Paused and finished runs don't count toward it, and neither does a gap
   over two seconds (the page was away). `?governor=off` holds the ratio, and `?bench` turns it off
