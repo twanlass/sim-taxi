@@ -631,7 +631,8 @@ node tools/ios-perfloop.mjs --device tdub --no-build --variants "webgpu=,webgl=r
 uncapped so headroom shows), waits for the `bot-done` save, copies it off, kills the app and lets
 the phone cool (`--cool`, 180 s, longer after a hot run). Variants interleave so heat lands on each
 alike. The shell writes the phone's **thermal state** into the capture (`thermal fair` notes, from
-`ProcessInfo.thermalState` in `PerfBridge.swift`); a run that starts above `nominal` is flagged and
+`ProcessInfo.thermalState`, through `ThermalBridge` in `GameViewController.swift` and
+`src/util/thermal.js`); a run that starts above `nominal` is flagged and
 kept out of the medians while a cool one exists. Everything lands in `perf-captures/loop/<stamp>/`
 with a `summary.md`. The phone has to stay unlocked with Auto-Lock set to Never: the app holds the
 screen on only while it is frontmost, and it is killed to cool.

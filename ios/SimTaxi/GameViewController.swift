@@ -36,6 +36,10 @@ final class GameViewController: UIViewController {
     /// WebKit does not count as a secure context, so `navigator.clipboard` is not there to call.
     private let clipboard = ClipboardBridge()
 
+    /// The phone's thermal state, for the resolution governor (`src/util/thermal.js`). Release too:
+    /// it is how a shipped build steps down before the GPU throttles rather than after.
+    private let thermal = ThermalBridge()
+
     #if DEBUG
     /// `?perf` captures, written into the app's container for `tools/ios-perf.mjs pull`.
     private let perf = PerfBridge()
@@ -118,6 +122,7 @@ final class GameViewController: UIViewController {
         config.userContentController.add(gameCenter, name: GameCenterBridge.name)
         config.userContentController.add(orientationBridge, name: OrientationBridge.name)
         config.userContentController.add(clipboard, name: ClipboardBridge.name)
+        config.userContentController.add(thermal, name: ThermalBridge.name)
 
         webView = WKWebView(frame: .zero, configuration: config)
         gameCenter.host = self
@@ -258,5 +263,53 @@ final class ClipboardBridge: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let text = message.body as? String else { return }
         UIPasteboard.general.string = text
+    }
+}
+
+/// Answers `window.webkit.messageHandlers.thermal.postMessage("subscribe")` from
+/// `src/util/thermal.js` by calling `window.__thermal("nominal" | "fair" | "serious" | "critical")`
+/// at once and again on every `thermalStateDidChangeNotification`. No web API exposes the thermal
+/// state, and it is the one early warning there is: an iPhone 16 Pro held 60 fps until the state
+/// reached serious and then fell to 35-45, so the governor (`src/game/governor.js`) steps the
+/// resolution down at fair to put that off. The `?perf` capture notes each state from the same
+/// subscription. In this file for the same reason as `OrientationBridge`.
+final class ThermalBridge: NSObject, WKScriptMessageHandler {
+    static let name = "thermal"
+
+    /// The page that subscribed. A reload subscribes again and replaces it.
+    private weak var listener: WKWebView?
+    private var observer: NSObjectProtocol?
+
+    deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    private static var stateName: String {
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: return "nominal"
+        case .fair: return "fair"
+        case .serious: return "serious"
+        case .critical: return "critical"
+        @unknown default: return "unknown"
+        }
+    }
+
+    /// The notification arrives on whatever thread changed the state; the web view wants the main one.
+    private func tell() {
+        let name = Self.stateName
+        DispatchQueue.main.async { [weak self] in
+            self?.listener?.evaluateJavaScript("window.__thermal?.('\(name)')", completionHandler: nil)
+        }
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard (message.body as? String) == "subscribe" else { return }
+        listener = message.webView
+        if observer == nil {
+            observer = NotificationCenter.default.addObserver(
+                forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: nil
+            ) { [weak self] _ in self?.tell() }
+        }
+        tell()
     }
 }
