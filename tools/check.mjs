@@ -290,11 +290,21 @@ try {
     if (ratio !== 2) throw new Error(`governor: did not bottom out at dpr 2 (${ratio})`);
     run(32);
     if (ratio !== 2.25) throw new Error(`governor: did not climb one step after 30s clean (${ratio})`);
-    // Regular's cap is already the floor: nowhere to step, so it holds.
+    // A 2x cap is already the floor: nowhere to step, so it holds.
     ratio = 2;
-    const regular = createGovernor({ renderer, budget: { pixelRatioCap: 2 } });
+    const two = createGovernor({ renderer, budget: { pixelRatioCap: 2 } });
+    for (let i = 0; i < 3600; i++) { t += i % 4 === 0 ? 34 : 1000 / 60; two.frame(t); }
+    if (ratio !== 2) throw new Error(`governor: stepped a 2x cap below 2x (dpr ${ratio})`);
+    // Regular's 1.7x steps to 0.75 of itself when hot (2026-12-05), and no further...
+    ratio = 1.7;
+    const regular = createGovernor({ renderer, budget: { pixelRatioCap: 1.7 } });
     for (let i = 0; i < 3600; i++) { t += i % 4 === 0 ? 34 : 1000 / 60; regular.frame(t); }
-    if (ratio !== 2) throw new Error(`governor: stepped Regular below 2x (dpr ${ratio})`);
+    if (Math.abs(ratio - 1.275) > 1e-9) throw new Error(`governor: Regular did not bottom out at 1.275 (dpr ${ratio})`);
+    // ...unless ?govfloor=classic, where the cap is its own floor.
+    ratio = 1.7;
+    const classic = createGovernor({ renderer, budget: { pixelRatioCap: 1.7 }, lowCapSteps: false });
+    for (let i = 0; i < 3600; i++) { t += i % 4 === 0 ? 34 : 1000 / 60; classic.frame(t); }
+    if (ratio !== 1.7) throw new Error(`governor: ?govfloor=classic stepped Regular (dpr ${ratio})`);
     globalThis.devicePixelRatio = hadDpr;
   }
 

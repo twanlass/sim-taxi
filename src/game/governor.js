@@ -2,7 +2,15 @@
  * The resolution governor: steps the pixel ratio down when frames start slipping, and back up
  * once there is room again. On by default; `?governor=off` holds the ratio where the budget put it.
  *
- * **It never goes below 2x** (`MIN_RATIO`). Its floor was 1, and on a warm iPhone it walked Ultra's
+ * **Below Regular's own cap when hot (2026-12-05).** Regular draws at 1.7x (`?scale`), which is
+ * under the 2x floor below, so until now the governor could never move Regular at all: it held and
+ * dropped frames. A phone perf round in the landscape Joystick view (2026-12-05) measured the frame
+ * as GPU-bound and fill-bound (3x drew in 31-36 ms where 1.7x held vsync), so pixels are the lever
+ * that moves live. A cap under 2 now steps to 0.875 and 0.75 of itself — 1.7 → 1.49 → 1.28 —
+ * with the RCAS sharpen already on below 2 (game/gpusharpen.js) and only while frames are slipping.
+ * Ultra keeps the 2x floor. `?govfloor=classic` restores the old rule: a cap under 2 is its own floor.
+ *
+ * **Ultra never goes below 2x** (`MIN_RATIO`). Its floor was 1, and on a warm iPhone it walked Ultra's
  * 3x down to 1.5x, softer than Regular's 2x ("while on ultra, sometimes it renders at regular").
  * Turning it off for good was tried next (2026-10-18) and was choppy and bad on a hot phone, so it
  * is back with the floor at Regular's resolution: Ultra steps 3 → 2.625 → 2.25 → 2, and Regular,
@@ -36,6 +44,8 @@
 /** Multipliers on the budget's cap, cheapest last. Never below `MIN_RATIO`, or the cap if that is lower. */
 const STEPS = [1, 0.875, 0.75, 0.625, 0.5];
 const MIN_RATIO = 2;
+/** A cap under `MIN_RATIO` (Regular's 1.7x) may step this far below itself. */
+const LOW_CAP_FLOOR = 0.75;
 /** Seconds per judgement window. */
 const WINDOW = 2;
 /** A frame this many vsyncs long is late. */
@@ -61,6 +71,8 @@ const STALL_MS = 2000;
 
 export function createGovernor({
   renderer, budget, enabled = true, onChange = () => {},
+  // `?govfloor=classic`: a cap under 2x is its own floor, as before 2026-12-05.
+  lowCapSteps = true,
   // The interval a frame is meant to take: one vsync, or two under the 30 fps cap. A capped frame
   // judged against 60 would read as late every time.
   targetMs = () => VSYNC_MS,
@@ -76,7 +88,8 @@ export function createGovernor({
   let steppedUpAt = -Infinity;
 
   const cap = () => Math.min(globalThis.devicePixelRatio ?? 1, budget.pixelRatioCap);
-  const ratioAt = (l) => Math.max(Math.min(MIN_RATIO, cap()), cap() * STEPS[l]);
+  const floor = () => (cap() >= MIN_RATIO ? MIN_RATIO : lowCapSteps ? cap() * LOW_CAP_FLOOR : cap());
+  const ratioAt = (l) => Math.max(floor(), cap() * STEPS[l]);
   // The cheapest step that still lowers the ratio: on a cap of 1 there is nowhere to go at all.
   const floorLevel = () => {
     let l = 0;

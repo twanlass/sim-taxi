@@ -345,10 +345,17 @@ const tipsOn = () => demo.on() || settings.get().tips;
 // default, which is the game as it is on main. `?steer=` on the URL outranks the switch either way:
 // `classic` is off, `free`, `rails` or `swipe` is on in that style. Off wherever nothing is holding
 // the phone — a still, the headless bench and soak, the perf bot — all of which drive by routing.
+// The one exception is `?bot&steer=free`: the perf bot in the landscape Joystick-mode view, still
+// driving by route (`botSteers` below), so a capture measures the frame a Joystick player sees.
+const botSteers = (() => {
+  const params = new URLSearchParams(window.location.search);
+  return params.has('bot') && ['free', 'rails', 'swipe', 'on'].includes(params.get('steer'));
+})();
 const steerOn = (() => {
   const params = new URLSearchParams(window.location.search);
   const asked = params.get('steer');
   if (asked === 'classic' || shot) return false;
+  if (botSteers) return true;
   if (['bot', 'bench', 'soak'].some((k) => params.has(k))) return false;
   return asked ? true : settings.get().joystick;
 })();
@@ -679,12 +686,14 @@ rain.hideInMirror(bloom.overlay, scene.getObjectByName('sky'));
 // split between them is where it is. Attached after the sun exists, since step one shrinks its
 // shadow map.
 attachContextRecovery({ renderer, sun, budget, onNotice: (text) => diag.note(text) });
-// Steps the pixel ratio down when a warm phone starts dropping frames, never below 2x, and back up
+// Steps the pixel ratio down when a warm phone starts dropping frames (Ultra never below 2x, Regular's
+// 1.7x to 0.75 of itself), and back up
 // once it can keep up again. `?governor=off` holds it where the budget put it. See game/governor.js.
 const governor = createGovernor({
   renderer,
   budget,
   enabled: !shot && new URLSearchParams(window.location.search).get('governor') !== 'off',
+  lowCapSteps: new URLSearchParams(window.location.search).get('govfloor') !== 'classic',
   onChange: (text) => diag.note(text),
   targetMs: () => 1000 / Math.min(60, frameRateCap()),
 });
@@ -4591,7 +4600,8 @@ function routeTo(target, { via = null, along = null, maxDetour, onto = target?.o
   // *scripted* trip — the garage, the drive-through, the depot, the race — which arrives by a lane
   // a thumb cannot be asked to find, and re-plans of the one already running (identified by
   // `pendingTarget`, which steering never sets).
-  if (steerOn && !scripted && !(car.pendingTarget && target === car.pendingTarget)) return true;
+  // `?bot&steer=free` has nobody on the stick, so the bot's trips route as scripted ones do.
+  if (steerOn && !scripted && !botSteers && !(car.pendingTarget && target === car.pendingTarget)) return true;
   const plan = (from) => (along
     ? findRouteAlong(from, along, target, { maxDetour })
     : via
@@ -11648,6 +11658,22 @@ window.__taxi = {
     const med = (key) => samples.map((x) => x[key]).sort((a, b) => a - b)[samples.length >> 1];
     const min = (key) => Math.min(...samples.map((x) => x[key]));
     return { median: med('span'), min: min('span'), sumMedian: med('sum'), passes: samples[0]?.passes };
+  },
+  /**
+   * Wall-clock ms a frame, with frames queued back to back and one wait at the end: the cost of
+   * whichever of CPU submission or GPU work is the longer, on any WebGPU device, with no timestamp
+   * queries (tools/gpuwall.mjs). `gpuTime` above counts only the passes three timestamps, which
+   * on the single-target frame (game/gpuframe.js) is two of them; this counts everything.
+   */
+  async gpuWall(frames = 60) {
+    const device = renderer.backend?.device;
+    if (!device) return null;
+    for (let i = 0; i < 20; i++) renderFrame();
+    await device.queue.onSubmittedWorkDone();
+    const t0 = performance.now();
+    for (let i = 0; i < frames; i++) renderFrame();
+    await device.queue.onSubmittedWorkDone();
+    return (performance.now() - t0) / frames;
   },
   // The fog of war's clock, for filming its drift from a frozen shot: `edgeFogAt(12.5)` sets it and
   // redraws (game/edgefog.js).
