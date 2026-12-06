@@ -4,6 +4,7 @@ import {
   Fn, add, float, lightShadowMatrix, min, mix, nodeObject, normalWorld, reference, renderGroup,
   shadowPositionWorld, texture, vec2, vec3,
 } from 'three/tsl';
+import { SHADOW_PROXY_LAYER, beginProxyPass, endProxyPass } from './shadowproxy.js';
 
 /**
  * The sun's shadow as two maps: the standing city, drawn once, and everything that moves, drawn
@@ -388,10 +389,16 @@ export function createSplitShadow(sun, {
     for (const { mesh } of statics) {
       if (mesh.castShadow) { mesh.castShadow = false; hidden.push(mesh); }
     }
+    // Jointed figures cast one proxy each here instead of a draw per piece (game/shadowproxy.js).
+    // The layer is added after three has copied the main camera's layers onto this map's camera,
+    // and three puts the camera's own mask back once the pass is done.
+    dynamicShadow.camera.layers.enable(SHADOW_PROXY_LAYER);
+    beginProxyPass();
   };
   const restoreStatics = () => {
     for (const mesh of hidden) mesh.castShadow = true;
     hidden.length = 0;
+    endProxyPass();
   };
 
   class SplitShadowNode extends ShadowBaseNode {

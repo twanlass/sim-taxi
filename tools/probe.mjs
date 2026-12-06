@@ -25060,6 +25060,31 @@ for (const viewName of ['side', 'quarter']) {
   check('split shadow: the static map renders only the static layer',
     debug.staticShadow.camera.layers.mask === (1 << STATIC_SHADOW_LAYER));
   check('split shadow: the static map is not redrawn every frame', debug.staticShadow.autoUpdate === false);
+  {
+    // Jointed figures: one proxy draw in the movers' pass, the pieces everywhere else.
+    const { createPerson } = await import('../src/geometry/person.js');
+    const { SHADOW_PROXY_LAYER, beginProxyPass, endProxyPass } = await import('../src/game/shadowproxy.js');
+    const fig = createPerson({ pickable: null });
+    let proxy = null;
+    fig.group.traverse((o) => { if (o.isSkinnedMesh && o.name === 'person-shadow') proxy = o; });
+    const torso = fig.meshes[0];
+    check('shadow proxy: a person carries one, on a layer only the movers\' map draws',
+      proxy && proxy.layers.mask === (1 << SHADOW_PROXY_LAYER) && !proxy.castShadow);
+    check('shadow proxy: it holds the same nine pieces', proxy?.skeleton.bones.length === 9 && proxy.skeleton.bones[0] === torso);
+    sc.add(fig.group);
+    beginProxyPass();
+    const during = proxy.castShadow && !torso.castShadow;
+    endProxyPass();
+    check('shadow proxy: inside the pass the proxy casts and the pieces do not', during);
+    check('shadow proxy: and after it the pieces are back', !proxy.castShadow && torso.castShadow);
+    torso.castShadow = false;   // culled
+    beginProxyPass();
+    const culled = !proxy.castShadow;
+    endProxyPass();
+    torso.castShadow = true;
+    check('shadow proxy: a culled figure casts nothing', culled && torso.castShadow);
+    sc.remove(fig.group);
+  }
   check('split shadow: the static map is four times the fitted per-frame one',
     split.stats().staticSize === 4096 && split.stats().dynamicSize === 1024);
   {
