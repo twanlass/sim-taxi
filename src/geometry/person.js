@@ -6,6 +6,7 @@ import { stampGhostMask } from './ghostoutline.js';
 import { alsoWarmAs } from '../util/warmvariants.js';
 import { SCALE2_CLASSIC } from '../city/grid.js';
 import { LUGGAGE_KINDS, HAND_HELD, luggageGeometry } from './luggage.js';
+import { addShadowProxy } from '../game/shadowproxy.js';
 
 let warmedFade = false;
 
@@ -1154,6 +1155,8 @@ export function createPerson({
 
   rest();
   wave(0);
+  // One shadow draw for the nine pieces in the movers' map (game/shadowproxy.js).
+  addShadowProxy([torso, legL, legR, armL, armR, shinL, shinR, foreL, foreR], group, 'person-shadow');
   // Every pose a rider can strike with a bag in hand re-plumbs it afterwards (see `hang`). Wrapped
   // here rather than written into each pose, so a new pose cannot forget to.
   const hung = (fn) => (...args) => { const r = fn(...args); hang(); return r; };

@@ -1040,6 +1040,15 @@ phone at play zoom sees about 190 units of ground down the view, most of the isl
 map would have landed within a few percent of the island-wide texel and added a frustum that moves
 every frame.
 
+**People cast one draw, not nine** (`game/shadowproxy.js`). A person is nine meshes (torso and
+eight limb halves) and a busy court of them was a third of the movers' map's draws. Each figure also
+carries a proxy: the nine pieces merged into one rigid `SkinnedMesh` whose bones are the pieces
+themselves, so it holds their pose with nothing to sync. It sits on a layer only the movers' map
+draws, and around that pass the pieces stop casting and the proxy starts (taking its cue from the
+torso, so the shadow cull's verdict and a fade carry over). Measured on the landscape Joystick view:
+80 draws in the movers' pass down to 57, and a still is pixel-identical. Everywhere else (WebGL,
+`?shadowsplit=classic`) the pieces cast as before. `?shadowproxy=classic` turns it off.
+
 WebGL (`?renderer=classic`) keeps the single map. `?shadowsplit=classic` puts it back under WebGPU
 too. History: [the single map](rendering-history.md#one-shadow-map-redrawn-every-frame).
 
