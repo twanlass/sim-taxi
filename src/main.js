@@ -107,7 +107,7 @@ import { createTaxiDamage, SMOKE_FRACTION, BOOT_FRACTION } from './game/taxidama
 import { createHitCue, hitCueMode } from './game/hitcue.js';
 import { createCarDamage } from './game/cardamage.js';
 import { createTaxiDoor } from './game/taxidoor.js';
-import { flyEnergyToBoost } from './game/energybits.js';
+import { flyEnergyToBoost as flyEnergyBits } from './game/energybits.js';
 import { createSkidMarks, createTyreTrail } from './game/skidmarks.js';
 import { createDust, DUST_ROAD_Y } from './game/dust.js';
 import { createSpray } from './game/spray.js';
@@ -358,6 +358,30 @@ askOrientation(steerOn);
 // Steered with the stick bottom left (game/joystick.js), the default; `?steer=swipe` reads swipes on
 // the map instead, the first cut of the prototype (Tyler: "No swipe", 2026-11-24).
 const fuelLimited = new URLSearchParams(window.location.search).get('fuel') === 'limited';
+// Loco is the gas (Tyler, 2026-12-01: "prototype loco as gas for non-joystick mode"): the tank is
+// bottomless in every mode, the gauge is gone, and nothing pays fuel any more — the drop-off's
+// sparks, the drift kick, Big Air, the stuntman barricade, the burger. The pump has nothing to sell
+// (`canFuel` refuses a full tank), so the gas station stands as scenery. Joystick mode had this
+// first (#855); `?locogas=classic` puts the tank back everywhere, and so does Joystick mode's own
+// `?fuel=limited`.
+const bottomlessTank = !fuelLimited
+  && new URLSearchParams(window.location.search).get('locogas') !== 'classic';
+// ...and the gas is the only thing that moves the cab (Tyler, 2026-12-01: "Need to remove the auto
+// drive as well. Cab only moves when gas is pressed"). The routed taxi still plans and steers its
+// own route, but off the pill it rolls to a stop (`coasting`, COAST_DECEL in sim/traffic.js) instead
+// of cruising — so every metre it covers is at Loco speed, with Loco's rules. Not under the stick,
+// which has its own pedals, nor wherever nobody is holding the phone (a still, the bot, the bench,
+// the soak), which drive by routing. `?autodrive=classic` keeps the bottomless tank and lets the taxi
+// cruise itself again; `?locogas=classic` puts back the tank as well.
+const coastOn = (() => {
+  const params = new URLSearchParams(window.location.search);
+  if (!bottomlessTank || steerOn || shot || params.get('autodrive') === 'classic') return false;
+  return !['bot', 'bench', 'soak'].some((k) => params.has(k));
+})();
+/** The energy bits flying fuel into the gauge — or nothing, when there is no tank to fill. */
+function flyEnergyToBoost(opts) {
+  if (!bottomlessTank) flyEnergyBits(opts);
+}
 const steerStick = steerOn && new URLSearchParams(window.location.search).get('steer') !== 'swipe';
 // Free driving (game/freedrive.js): the stick is a heading and the taxi a body, off the lanes
 // altogether. The default under the stick; `?steer=rails` puts back the queued-turn steering.
@@ -5516,6 +5540,9 @@ tutorial = shot || !wantsTutorial ? null : createTutorial({
   // The third beat waits on this rather than on the dispatch: the Loco Mode hint lands a couple of
   // seconds after the first rider is actually dropped off, once the loop has closed one full turn.
   hasDelivered: () => fares.state.delivered > 0,
+  // With the gas the only thing that moves the cab (`coastOn`), the beat cannot wait for a drop-off
+  // nobody can make without it: it comes in as soon as the rider is tapped.
+  boostEarly: coastOn,
   // A player who has already *held* Loco Mode does not need the third beat pointing at it — and one
   // who has only tapped it very much does, which is the whole difference between these two.
   boostHeld: () => locoHeld,
@@ -9276,14 +9303,13 @@ function tick() {
   document.body.classList.toggle('gas-pedal', separateGas());
   if (!separateGas()) releaseGas();
   boost.update(dt);
-  // Steering is on test with a bottomless tank (Tyler, 2026-11-24: "unlimited loco for now while we
-  // test this mechanic"), so how much Loco the driving takes is not mixed up with how it steers.
-  // `?fuel=limited` puts the tank back. With gas and Loco in one pill that makes the gas Loco, all
-  // the time (Tyler, 2026-11-29: "just have loco be gas. No bar, refills etc. you just rocket around
-  // the whole time"), so the gauge is hidden (`fuel-bottomless`) and a drift kick pays no fuel.
-  const bottomless = steerOn && !fuelLimited;
-  if (bottomless) boost.state.fuel = BOOST_DURATION;
-  document.body.classList.toggle('fuel-bottomless', bottomless);
+  // A bottomless tank (`bottomlessTank`): steering had it first (Tyler, 2026-11-29: "just have loco
+  // be gas. No bar, refills etc. you just rocket around the whole time"), and the routed game took
+  // it on 2026-12-01. Pinned full every frame rather than topped up, so the mode can never reach
+  // `empty` — which is what retires the empty-tank lockout, the dry haptic and the stall's escape
+  // hatch below without touching any of them. The gauge is hidden (`fuel-bottomless`).
+  if (bottomlessTank) boost.state.fuel = BOOST_DURATION;
+  document.body.classList.toggle('fuel-bottomless', bottomlessTank);
   boost.setTrickle(!combinedGas());
   // The tank running dry under a held pill drops the car from Loco to gas speed (`combinedGas`);
   // the hand is told why.
@@ -9310,6 +9336,11 @@ function tick() {
     // collisions would otherwise charge a car a cut scene is driving over a kerb. `taxi.boost` is
     // what sim/collisions.js charges hits off; the unarmed shove is closed on `staged` there.
     traffic.taxi.boost = boost.isEngaged() && !traffic.taxi.staged;
+    // Off the gas (`coastOn`): the burn, not `taxi.boost`, whose one-second tail is for the rules —
+    // letting go starts the roll on that frame. Never while something else is driving the taxi: a
+    // cut scene, a lot's window or pump, the depot's wait for a gap.
+    traffic.taxi.coasting = coastOn && !boost.isActive() && !traffic.taxi.staged
+      && !lotRunHolds() && !opening?.visiting() && !depotRun?.holdsTaxi();
     traffic.taxi.boostEasing = boost.isCoolingDown();
     // Written every frame rather than on the press, so the flag cannot be left stuck on by a
     // pointer that never came back up — a run ending under the player's thumb takes the button off
@@ -9534,8 +9565,8 @@ function tick() {
       const car = traffic.taxi;
       const tier = car.driftTier - 1;
       const fuel = DRIFT_CHAIN.fuel[tier];
-      // No sparks into a gauge that is not there (a bottomless tank, `fuel-bottomless`).
-      if (!document.body.classList.contains('fuel-bottomless')) flyEnergyToBoost({
+      // No sparks into a gauge that is not there: `flyEnergyToBoost` drops them (`bottomlessTank`).
+      flyEnergyToBoost({
         from: taxiScreenPos,
         to: fuelScreenPos,
         delay: 0,
