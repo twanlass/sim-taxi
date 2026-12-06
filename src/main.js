@@ -132,6 +132,7 @@ import { createPoliceHeli } from './game/policeheli.js';
 import { createBirds, chooseRoosts } from './game/birds.js';
 import { createDucks } from './game/ducks.js';
 import { createHoopers } from './game/hoopers.js';
+import { SCATTER, createTaxiWatch } from './game/scatter.js';
 import { createRink } from './game/rink.js';
 import { createBoombox } from './game/boombox.js';
 import { createTubeMan } from './game/tubeman.js';
@@ -667,7 +668,12 @@ const splitShadow = GPU && sun.castShadow
   ? createSplitShadow(sun, {
     staticSize: Math.min(4096, budget.shadowMapSize * 2),
     dynamicSize: budget.shadowMapSize,
+    viewCamera: () => camera,   // declared further down
     busy: () => cityEntry.running() || Boolean(ltrain?.intro?.running()),
+    // Touch screens draw the movers' map every other frame, except while the taxi is fast enough
+    // for a frame-old shadow to show (above 1.25 x cruise: 2.7 px of lag at 30 fps; boost's 22.1
+    // u/s would be 5.7 px). `traffic` is declared further down too.
+    fast: () => (traffic?.taxi?.v ?? 0) > SPEED * 1.25,
   })
   : null;
 if (splitShadow) shadowCull.skipStatic(splitShadow.isStatic);
@@ -1256,12 +1262,16 @@ scene.add(canopyFuzz.mesh);
 // the ducks because the entrance wave below has to be handed them. See city/blacktop.js and
 // game/hoopers.js.
 if (props.courtMesh) scene.add(markOccluder(props.courtMesh));
-const hoopers = createHoopers(scene, makeRng(runSeed + 313), props.court);
+// The people playing in the parks get out of the taxi's way (game/scatter.js): one watch on the
+// taxi, measured once a frame, shared by the hoopers, the skaters and the rink. `?scatter=classic`
+// hands them none and the taxi drives through them.
+const scatterWatch = SCATTER ? createTaxiWatch() : null;
+const hoopers = createHoopers(scene, makeRng(runSeed + 313), props.court, { watch: scatterWatch });
 // At the holidays the rink-shaped pond is frozen (city/pond.js) and people skate on it instead of
 // ducks floating on it (game/rink.js). Run seed, like the ducks: who is out on the ice is the
 // situation.
 const frozenPond = snowDay && props.pond?.shape === 'rink' ? props.pond : null;
-const rink = createRink(scene, makeRng(runSeed + 353), frozenPond);
+const rink = createRink(scene, makeRng(runSeed + 353), frozenPond, { watch: scatterWatch });
 // And the boom box on the lawn beside it, playing to them. Where it stands is the map's
 // (`planBoombox`, in the props stream without a draw); which notes it puts out is the run's.
 const boombox = createBoombox(scene, makeRng(runSeed + 317), props.boombox);
@@ -1282,6 +1292,7 @@ const skaters = (skaterFlag === 'classic' ? createClassicSkaters : createSkaters
     // Grind sparks through the shared pool, built further down — only ever called from the frame
     // loop (the skaters' own warm-up throws none), by which time it exists.
     sparks: { burst: (...args) => sparks.burst(...args) },
+    watch: scatterWatch,
   });
 
 // The elevated train down the north-south arterial's median and west along the east-west one's
@@ -9395,6 +9406,7 @@ function tick() {
   driveThroughFoliage();
   treeSway?.update(dt);
   leaves?.update(dt);
+  scatterWatch?.update(dt, traffic.taxi, airborneHeight(traffic.taxi));
   hoopers.update(dt);
   rink.update(dt);
   // No track yet: the box keeps its own time. Once it plays music, pass the track's playback time as
@@ -11486,6 +11498,8 @@ window.__taxi = {
   rink,
   /** The players on the basketball court, and `hoopers.court` the court — absent if the city has none. */
   hoopers,
+  /** The taxi as the park's people see it (game/scatter.js): `guarded`, `dives`, `runs`. Null under `?scatter=classic`. */
+  scatter: scatterWatch,
   /** The boom box beside the court — `boombox.emitter` is where its music will play from. */
   boombox,
   /** The steam out of the manhole covers — `vents` are its covers, `kick` how torn each plume is. */

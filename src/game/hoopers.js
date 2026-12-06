@@ -4,7 +4,8 @@ import { PALETTE } from '../palette.js';
 import {
   createPerson, dribbleBall, handAt, shotPose, SHOT_RELEASE,
 } from '../geometry/person.js';
-import { COURT_TOP_Y, RIM_R, RIM_Y } from '../city/blacktop.js';
+import { COURT_TOP_Y, RIM_R, RIM_Y, onCourt } from '../city/blacktop.js';
+import { createDodger } from './scatter.js';
 
 // The players on the basketball court (city/blacktop.js): one or two people shooting around, not a
 // game. Each has a ball and a hoop of their own and stays on their own half — dribble out to a
@@ -14,6 +15,10 @@ import { COURT_TOP_Y, RIM_R, RIM_Y } from '../city/blacktop.js';
 // a run seed rather than the city's, because who is out on the court is the situation and not the
 // map. Everything is worked in the court's own frame — `u` along its length, `v` across — and
 // mapped to the world by `court.toWorld` only when it is posed.
+//
+// **Except the taxi.** Handed a `watch` (game/scatter.js), each player gets out of its way: drops
+// the ball, runs or dives clear, watches it go, walks back onto the court and goes after the ball.
+// `?scatter=classic` passes none and the taxi drives through them.
 
 // One player most of the time, two now and then. Two is a court with something going on; one is a
 // court with someone on it, and both are what the brief asked for.
@@ -53,7 +58,7 @@ const TAU = Math.PI * 2;
  * @param court  the plan from city/blacktop.js, or null — in which case this is a quiet no-op,
  *               the way the ducks are on a city with no pond.
  */
-export function createHoopers(scene, rng, court) {
+export function createHoopers(scene, rng, court, { watch = null } = {}) {
   const group = new THREE.Group();
   group.name = 'hoopers';
   if (!court) return { group, players: [], entryObjects: [], update: () => {} };
@@ -95,8 +100,49 @@ export function createHoopers(scene, rng, court) {
       ball: { mode: 'held', u: 0, v: 0, y: 0, vu: 0, vv: 0, vy: 0, t: 0, flight: null },
     };
     pickSpot(player);
+    if (watch) {
+      player.dodge = createDodger({
+        person,
+        // The ball goes wherever it was going; a held one is dropped where the hand had it.
+        onBegin: () => {
+          const b = player.ball;
+          if (b.mode === 'held') {
+            b.mode = 'loose';
+            b.vu = rng.jitter(0.8);
+            b.vv = rng.jitter(0.8);
+            b.vy = 1.2;
+            b.t = 0;
+          }
+        },
+        // Back on the court at the spot they walked to, and off after the ball.
+        onEnd: ({ x, z, yaw }) => {
+          const c = toCourt(x, z);
+          player.u = c.u;
+          player.v = c.v;
+          player.yaw = yaw;
+          player.state = player.ball.mode === 'held' ? 'dribble' : 'chase';
+          player.t = 0;
+          player.cadence = 0;
+          pickSpot(player);
+        },
+      });
+    }
     return player;
   });
+
+  /** The inverse of `court.toWorld`. */
+  function toCourt(x, z) {
+    return court.axis === 'x' ? { u: x - court.x, v: z - court.z } : { u: z - court.z, v: x - court.x };
+  }
+  const LAWN_Y = COURT_TOP_Y - 0.05;
+  /** Where a player who scattered walks back to: the nearest point they could be standing on. */
+  function homeOf(player) {
+    const p = player.dodge.position();
+    const c = toCourt(p.x, p.z);
+    const eu = court.len / 2 - EDGE_ROOM;
+    const ev = court.wid / 2 - EDGE_ROOM;
+    return court.toWorld(Math.min(eu, Math.max(-eu, c.u)), Math.min(ev, Math.max(-ev, c.v)));
+  }
 
   // --- Where things are --------------------------------------------------------
 
@@ -383,18 +429,38 @@ export function createHoopers(scene, rng, court) {
     player.ballMesh.position.set(w.x, COURT_TOP_Y + b.y, w.z);
   }
 
+  const groundY = (x, z) => (onCourt(court, x, z) ? COURT_TOP_Y : LAWN_Y);
+  // Somewhere to run to: the lawn round the court, not off into the next street.
+  const free = (x, z) => onCourt(court, x, z, 3);
+
   function update(dt) {
+    // Out of the taxi's way first (game/scatter.js): a player the dodge has hold of is neither
+    // stepped nor posed here, though their ball carries on.
+    for (const player of players) {
+      if (!player.dodge) { player.dodging = false; continue; }
+      const at = court.toWorld(player.u, player.v);
+      player.dodging = player.dodge.update(dt, at.x, at.z, player.yaw, watch, {
+        free, home: () => homeOf(player),
+      });
+    }
     // A long frame (a tab coming back from the background) is spent as several short ones, so the
     // ball cannot step through the floor or the rim in one go.
     const steps = Math.min(8, Math.ceil(dt / 0.05));
     const h = dt / Math.max(1, steps);
     for (let n = 0; n < steps; n++) {
       for (const player of players) {
-        stepPlayer(player, h);
+        if (!player.dodging) stepPlayer(player, h);
         stepBall(player, h);
       }
     }
-    for (const player of players) pose(player);
+    for (const player of players) {
+      if (!player.dodging) { pose(player); continue; }
+      const p = player.dodge.position();
+      player.dodge.apply(player.holder, groundY(p.x, p.z));
+      const b = player.ball;
+      const w = court.toWorld(b.u, b.v);
+      player.ballMesh.position.set(w.x, COURT_TOP_Y + b.y, w.z);
+    }
   }
 
   // Posed at construction, not on the first frame — shot mode ticks once and freezes, and a

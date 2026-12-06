@@ -1606,6 +1606,43 @@ foot sits on the floor without sliding and leave the rider at least 1.4× faster
 is the first cut (`game/skatersclassic.js`): two riders in 75% of runs, each in its own lane, airs
 and kickturns only, and it keeps its own probe check. `?shot=skatepark` and `?shot=skatepark-far` frame it.
 
+### Out of the taxi's way
+
+**The hoopers, the skaters and a Snow Day's rink skaters scatter when the taxi comes at them**
+(default; `?scatter=classic` drives through them as it always did). They are scenery with no
+collisions, and in Joystick mode the taxi drives anywhere a building is not standing — onto the
+court, across the skatepark's flat, over the ice — so it used to go straight through them. Tyler:
+"make sure ... a player can never run over a block person". Each figure carries a dodger
+(`game/scatter.js`) fed one shared watch on the taxi, measured once a frame off its change in
+position, so it is right in every mode — the lanes, free driving, a drift, reversing, a Big Air —
+without knowing any of them.
+
+- **Run.** The taxi's path is projected 1.2 s ahead along its velocity and along its nose (a drift
+  goes one way and points another), with the strip as wide as the body *sweeps* along that line —
+  a car sliding at 40° sweeps a strip as wide as it is long, which the first cut missed and the
+  guard below had to cover on one drift pass in three. Anyone inside it runs square to the line,
+  the shortest way out, and 1.3 past its edge.
+- **Dive.** Where a sprint (5.2 u/s) cannot clear the strip before the bumper arrives — a drift
+  kick at ~28 u/s, or a car coming down out of the sky — they throw themselves flat out sideways
+  (9 u/s, `person.dive`), lie a beat, and scramble up.
+- **The guard.** Every frame, whatever the first two did, a figure whose feet are inside the drawn
+  taxi's footprint (one frame extrapolated, since the scenery steps on last frame's taxi) is put on
+  its edge and sent into a dive from there. It is what makes "never" a guarantee rather than a
+  tuning claim. `tools/scatter.mjs` drives 192 passes each through the court and the flat — four
+  speeds from a crawl to a drift kick, eight headings, dead on and offset, plain, drifting and Big
+  Air — and checks nobody is ever drawn under the car, that the guard acted on at most 5% of
+  passes (it is typically 0–2), and that everyone is back at play within 15 s. Under
+  `scatter=classic` the same passes go through them, which is the control.
+- **Back to play once it has gone.** Clear, they turn to watch it, hands to the head for a beat,
+  and stay put while it is within 5.5 of them or of where they want to be — a taxi parked on the
+  court is stared at, not walked into — then walk back and hand over to their own simulation. A
+  hooper drops the ball, walks back onto the court and goes after it. A skater on the flat bails —
+  the board rolls on, the session's own bail — and walks back to it and gets on; nobody drops in
+  with the taxi on or within 4 of the slab, and a rider resting on a deck stays up there. Riders up
+  a quarter pipe or on a deck are left alone: free driving meets the ramps as walls
+  (`skateSolids`), so they are out of reach — which is also why `?skatewall=classic` and the first
+  cut's skaters (`?skater=classic`) do not scatter.
+
 ### Long grass
 
 `city/grass.js` scatters tufts over every lawn: one alpha-cut card per tuft, cut from a small atlas
