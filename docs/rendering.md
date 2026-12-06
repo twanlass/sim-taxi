@@ -238,6 +238,13 @@ straight down at any pitch, on every face of a hip.
   mortar 0.15 units (~2.4 px), concrete seams 0.13. The first cut's 0.08 mortar and fixed 0.05
   seam were under it, faded to their averages, and the walls read as flat colour until pinched in
   (Tyler: "Go bold so we can see it!").
+- **Lighter on phones** (`?matlite`, 2026-12-05). On a touch screen the shader keeps every pattern,
+  the asphalt cracks included, and sheds the noise that is mostly under a pixel at play zoom: the
+  detail stain at one octave instead of three and no grain, one octave on the cast concrete and
+  stucco clouds, and no fine leaf octave on the crowns. That is four value noises a pixel off every
+  patterned surface. The phone round that day had the whole layer as the iPhone's biggest GPU cost
+  (off: 28-33 fps to 56 at 3x in the landscape Joystick view). `=classic` is the full shader
+  everywhere, `=on` the lite one with a mouse too.
 - **One sample, not three.** Every face it touches is an axis-aligned box face, so triplanar
   weights are one-hot and the default projects on the dominant axis only. `?mattri=blend` compiles
   the real blend for comparing cost.
@@ -1044,10 +1051,26 @@ the game casts: 10 reads, inside every lit surface including the uber shader. Th
 fade the edge). The colour attachment three insists on is now one byte a texel. A softness above 0
 builds the four-tap filter, and crossing zero recompiles. `?shadowrecv=classic` is the old lookup.
 
-**Not fitted to the camera**, which was the obvious next step for the per-frame map: a portrait
-phone at play zoom sees about 190 units of ground down the view, most of the island, so a fitted
-map would have landed within a few percent of the island-wide texel and added a frustum that moves
-every frame.
+**The per-frame map is fitted to the view**, 1024² (half the budget's size). Its frustum is the
+light-space rectangle round every receiver the camera can see up to rooftop height, which is enough
+because a caster's shadow lands at its own light-space position. A portrait phone at play zoom
+needs a half-width of 56 units and the landscape Joystick view 48, against the island's 149, so the
+fitted 1024² map is *finer* than the island-wide 2048² was (0.109 and 0.094 units a texel against
+0.142) for a quarter of the fill and memory traffic. The size steps on an 8-unit ladder and the
+centre snaps to whole texels, so the edges do not crawl as the camera pans. Zoomed right out (the
+title backdrop) the rectangle caps at the island and movers' shadows go coarser, 0.29 a texel.
+This was once ruled out because a phone sees most of the island *down the view*; the rectangle
+that matters is in light space, and it is far smaller. `?movershadow=classic` is the island-wide
+map.
+
+**People cast one draw, not nine** (`game/shadowproxy.js`). A person is nine meshes (torso and
+eight limb halves) and a busy court of them was a third of the movers' map's draws. Each figure also
+carries a proxy: the nine pieces merged into one rigid `SkinnedMesh` whose bones are the pieces
+themselves, so it holds their pose with nothing to sync. It sits on a layer only the movers' map
+draws, and around that pass the pieces stop casting and the proxy starts (taking its cue from the
+torso, so the shadow cull's verdict and a fade carry over). Measured on the landscape Joystick view:
+80 draws in the movers' pass down to 57, and a still is pixel-identical. Everywhere else (WebGL,
+`?shadowsplit=classic`) the pieces cast as before. `?shadowproxy=classic` turns it off.
 
 WebGL (`?renderer=classic`) keeps the single map. `?shadowsplit=classic` puts it back under WebGPU
 too. History: [the single map](rendering-history.md#one-shadow-map-redrawn-every-frame).
@@ -2984,7 +3007,13 @@ there under the fog, and what `?city=big` shows, since the fog is island-only.
   makes an early-out exact: a fragment whose distance is inside `FOG_START` is fog-free whatever the
   noise says, so its five noise reads are skipped. That is most of the screen at play zoom (a real
   GPU skips a branch a whole region fails; SwiftShader does not, so `tools/gpucost.mjs` cannot see
-  this one).
+  this one). **Both renderers have it.** The WebGPU port (`game/gpufog.js`) first wrote the term as a
+  straight run of nodes ending in a `select`, so on the phone every fogged fragment in the city ran
+  the noise and multiplied it by zero — turning the bank off took a fill-bound iPhone 16 Pro frame
+  from ~36 ms to 27 ms (2026-12-05). It is a TSL `If` now, around the same test, and the pixels are
+  unchanged (at most 1/255, from the classic path's colour round trip). On an Apple M5 it took the
+  bank from 0.53 ms of GPU a frame to 0.14 ms (`tools/gputime.mjs`). `?fogcost=classic` puts the
+  unconditional version back (`FOG_COST`).
 - **The motion.** Two noise layers drift on headings about 100° apart at different speeds
   (`FOG_DRIFT`, `FOG_DRIFT_FINE`), and both are read through a slowly drifting warp field
   (`FOG_WARP`, up to 16 units of bend). The first cut slid one layer along one heading, which reads as

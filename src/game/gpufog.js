@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import {
-  Fn, abs, cameraWorldMatrix, dot, float, floor, fract, length, max, min, mix, output, positionWorld, rangeFogFactor,
+  Fn, If, abs, cameraWorldMatrix, dot, float, floor, fract, length, max, min, mix, output, positionWorld, rangeFogFactor,
   reference, sRGBTransferEOTF, sRGBTransferOETF, select, sin, smoothstep, texture3D, uniform, vec2, vec3,
   vec4, clamp,
 } from 'three/tsl';
@@ -26,7 +26,7 @@ import {
   EDGE_FOG, FOG_HALF_X, FOG_HALF_Z, FOG_RADIUS, FOG_START, FOG_END, FOG_BILLOW, FOG_SLOPE, FOG_DRIFT,
   FOG_DRIFT_FINE, FOG_WARP, FOG_WARP_SPEED, FLOOR_Y, edgeFogUniform, edgeFogSun, FOG_SHADE,
   FOG_LIGHT_STEP, FOG_LIGHT_GAIN, FOG_SHADE_LIT, FOG_SHADE_DARK, FOG_REGION_COOL, FOG_REGION_WARM, FOG_BODY,
-  FOG_RIM_LIT, FOG_SHADE_IN,
+  FOG_RIM_LIT, FOG_SHADE_IN, FOG_COST,
 } from './edgefog.js';
 
 const hash = Fn(([p]) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453)));
@@ -107,34 +107,46 @@ export function createFogNode(fog) {
         return length(max(q, 0)).add(min(max(q.x, q.y), 0)).sub(FOG_RADIUS);
       };
       const d = kerb(select(positionWorld.y.lessThan(0), g, p));
-      const s = g.mul(0.022).add(vec2(0, FOG_WARP_SPEED * 0.022).mul(t));
-      const wn = vec2(noise(s), noise(s.yx.add(4.7))).toVar();
-      const w = g.add(wn.sub(0.5).mul(2 * FOG_WARP));
-      const cp = w.sub(vec2(...FOG_DRIFT).mul(t)).mul(0.06).toVar();
-      const nc = noise(cp).toVar();
-      const n = nc.mul(0.65)
-        .add(noise(w.sub(vec2(...FOG_DRIFT_FINE).mul(t)).mul(0.17).add(7.3)).mul(0.35)).toVar();
-      const h = max(positionWorld.y, 0).mul(FOG_SLOPE);
-      const e = d.sub(n.mul(FOG_BILLOW)).sub(h).toVar();
-      const rising = smoothstep(FOG_START, FOG_END, e);
-      // Below the floor plane is the bank itself, wherever it is on the map.
-      const a = select(positionWorld.y.lessThan(FLOOR_Y + 1), float(1), rising);
-      const eased = float(1).sub(float(1).sub(a).pow(3));
       // All-zero colour is the fog switched off (`?edgefog` tuning, the workshop's bench).
       const on = edge.x.add(edge.y).add(edge.z).greaterThan(0);
-      // The bank's weather: lit and shaded sides, warm and cool regions (edgefog.js, FOG_SHADE).
-      let color = edge.xyz.mul(n.mul(0.2).add(0.86));
-      if (FOG_SHADE) {
-        const l = noise(cp.add(sun.xy.mul(FOG_LIGHT_STEP)));
-        const lit = mix(FOG_RIM_LIT, clamp(nc.sub(l).mul(FOG_LIGHT_GAIN * 2).mul(sun.z).add(0.5), 0, 1),
-          smoothstep(FOG_END, FOG_END + FOG_SHADE_IN, kerb(g).sub(n.mul(FOG_BILLOW))));
-        color = edge.xyz.mul(n.mul(FOG_BODY[1]).add(FOG_BODY[0]))
-          .mul(mix(vec3(...FOG_SHADE_DARK), vec3(...FOG_SHADE_LIT), lit))
-          .mul(mix(vec3(...FOG_REGION_COOL), vec3(...FOG_REGION_WARM), smoothstep(0.25, 0.75, wn.x)));
-      }
-      // Mixed in linear light: see FOG_START in edgefog.js (the seam under the south coast).
-      const bank = select(on, eased, float(0)).toVar();
-      display.assign(sRGBTransferOETF(mix(sRGBTransferEOTF(display), sRGBTransferEOTF(color), bank)));
+      // **The early-out the GLSL chunk has always had** (FOG_COST in edgefog.js). The billows and the
+      // height only push the bank outward, so a fragment inside FOG_START is fog-free whatever the
+      // noise says; a real branch skips the five noise reads, the two curves and the linear-light mix
+      // for the whole of the city inside the ring road's kerb, which at play zoom is most of the
+      // screen. Written as a select it computed all of them everywhere and threw the answer away.
+      const fogged = on.and(d.greaterThan(FOG_START).or(positionWorld.y.lessThan(FLOOR_Y + 1)));
+      const bank = float(0).toVar();
+      const term = () => {
+        const s = g.mul(0.022).add(vec2(0, FOG_WARP_SPEED * 0.022).mul(t));
+        const wn = vec2(noise(s), noise(s.yx.add(4.7))).toVar();
+        const w = g.add(wn.sub(0.5).mul(2 * FOG_WARP));
+        const cp = w.sub(vec2(...FOG_DRIFT).mul(t)).mul(0.06).toVar();
+        const nc = noise(cp).toVar();
+        const n = nc.mul(0.65)
+          .add(noise(w.sub(vec2(...FOG_DRIFT_FINE).mul(t)).mul(0.17).add(7.3)).mul(0.35)).toVar();
+        const h = max(positionWorld.y, 0).mul(FOG_SLOPE);
+        const e = d.sub(n.mul(FOG_BILLOW)).sub(h).toVar();
+        const rising = smoothstep(FOG_START, FOG_END, e);
+        // Below the floor plane is the bank itself, wherever it is on the map.
+        const a = select(positionWorld.y.lessThan(FLOOR_Y + 1), float(1), rising);
+        const eased = float(1).sub(float(1).sub(a).pow(3));
+        // The bank's weather: lit and shaded sides, warm and cool regions (edgefog.js, FOG_SHADE).
+        let color = edge.xyz.mul(n.mul(0.2).add(0.86));
+        if (FOG_SHADE) {
+          const l = noise(cp.add(sun.xy.mul(FOG_LIGHT_STEP)));
+          const lit = mix(FOG_RIM_LIT, clamp(nc.sub(l).mul(FOG_LIGHT_GAIN * 2).mul(sun.z).add(0.5), 0, 1),
+            smoothstep(FOG_END, FOG_END + FOG_SHADE_IN, kerb(g).sub(n.mul(FOG_BILLOW))));
+          color = edge.xyz.mul(n.mul(FOG_BODY[1]).add(FOG_BODY[0]))
+            .mul(mix(vec3(...FOG_SHADE_DARK), vec3(...FOG_SHADE_LIT), lit))
+            .mul(mix(vec3(...FOG_REGION_COOL), vec3(...FOG_REGION_WARM), smoothstep(0.25, 0.75, wn.x)));
+        }
+        // Mixed in linear light: see FOG_START in edgefog.js (the seam under the south coast).
+        bank.assign(FOG_COST ? eased : select(on, eased, float(0)));
+        display.assign(sRGBTransferOETF(mix(sRGBTransferEOTF(display), sRGBTransferEOTF(color), bank)));
+      };
+      // `?fogcost=classic`: every fragment runs the whole term, as the WebGPU port first had it.
+      if (FOG_COST) If(fogged, term);
+      else term();
       clear = clear.mul(float(1).sub(bank));
     }
     aoShare.assign(aoShare.mul(clear));

@@ -563,6 +563,14 @@
         85% { transform: translateY(-1px); }
         100% { transform: translateY(0); }
       }
+      /* On a wide screen — a phone in landscape, a tablet, a desktop — the cash row's middle is
+         free whatever the total, so the bar moves up onto it, its label and track centred on the
+         same line as the cash and the pause (Tyler, 2026-12-06: "vert align this with the pause and
+         score"). 540px is the narrowest that clears it: $12,345 ends 174px in, and the bar's left
+         edge lands at 270 - 74 = 196. Portrait phones keep it under the row, for the reason above. */
+      @media (min-width: 540px) {
+        #shift-bar { top: 0; height: var(--hud-row); }
+      }
       #shift-bar.is-snap .shift-bar-fill, #shift-bar.is-snap .shift-bar-taxi { transition: none; }
       #shift-bar.is-break .shift-bar-label { color: #6BE08A; }
       @media (prefers-reduced-motion: reduce) {
