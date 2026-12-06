@@ -65,6 +65,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?depotwindows=classic` | The depot's office window stays dark at night and under a squall (default: they light with the city's windows) | | [city.md](city.md#the-livery) |
 | `?skater=classic` / `=stiff` | The first pair of skaters / the single skater before it got a waist joint | #461, #463 | [city.md](city.md) |
 | `?skaters=classic` | One skater alone, as before the session: no crew taking turns, no coping grinds, sparks or bails, and the shallower knees | — | [city.md](city.md#a-skatepark) |
+| `?scatter=classic` | The hoopers, skaters and rink skaters don't scatter: the taxi drives through them as before | — | [city.md](city.md#out-of-the-taxis-way) |
 | `?skatepush=classic` | The skater never pushes: it only pumps the ramps, as before the kick-push | #752 | [city.md](city.md#a-skatepark) |
 | `?roadside=carwash` / `=gas` | Pin the roadside lot to the car wash or the gas station; by default every city builds the gas station (under `?gas=classic` each seed rolls one). Headless tools take `ROADSIDE=` | | [city.md](city.md#the-roadside-lot-and-its-tube-man) |
 | `?gas=classic` | The gas station as scenery: not tappable, no pump lane, the old pump island, and each city rolls it against the car wash again (default: every city has one, and a tap sends the taxi through to fill the Loco tank at $15 a full tank, pro rata) | `GAS=classic` | [gameplay.md](gameplay.md#the-gas-station) |

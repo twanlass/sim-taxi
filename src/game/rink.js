@@ -3,6 +3,8 @@ import { hash01 } from '../util/geo.js';
 import { PALETTE } from '../palette.js';
 import { createPerson } from '../geometry/person.js';
 import { POND_WATER_Y, rinkSurface } from '../city/pond.js';
+import { createDodger } from './scatter.js';
+import { KERB_H } from '../city/ground.js';
 
 // The skaters on the frozen pond (city/pond.js, the holidays only): a handful of people going round
 // the rink the way people go round a rink — all one way, each on a lane of their own a little in
@@ -81,7 +83,12 @@ export function laneLength(lane) {
  * @param pond  the pond from city/pond.js, frozen — or null, or not the rink shape, in which case
  *              this is a quiet no-op the way the ducks are on a city with no pond.
  */
-export function createRink(scene, rng, pond) {
+/**
+ * @param watch  the taxi as game/scatter.js sees it: a skater in its way scrambles clear and skates
+ *               back to their place on the lane once it has gone. Null (`?scatter=classic`) and the
+ *               taxi drives through them.
+ */
+export function createRink(scene, rng, pond, { watch = null } = {}) {
   const group = new THREE.Group();
   group.name = 'rink-skaters';
   if (!pond || pond.shape !== 'rink') return { group, skaters: [], entryObjects: [], update: () => {} };
@@ -122,9 +129,29 @@ export function createRink(scene, rng, pond) {
       lean: 0,
     });
   }
+  /** On the ice, a skate's length in from the boards. */
+  const onIce = (x, z) => Math.abs(x - pond.x) < ice.hx - 0.3 && Math.abs(z - pond.z) < ice.hz - 0.3;
+  // Out of the taxi's way: the skater's place on the lane is held while they are off it, and is
+  // where they go back to.
+  for (const sk of skaters) {
+    if (!watch) break;
+    sk.dodge = createDodger({ person: sk.person });
+    sk.home = () => {
+      const p = lanePoint(sk.lane, sk.s);
+      return { x: pond.x + p.x, z: pond.z + p.z };
+    };
+  }
 
   function update(dt) {
     for (const sk of skaters) {
+      if (sk.dodge) {
+        const at = sk.home();
+        if (sk.dodge.update(dt, at.x, at.z, sk.holder.rotation.y, watch, { home: sk.home, free: onIce })) {
+          const p = sk.dodge.position();
+          sk.dodge.apply(sk.holder, onIce(p.x, p.z) ? POND_WATER_Y : KERB_H + 0.01);
+          continue;
+        }
+      }
       // Catching someone on the same lane: ease to their pace rather than skate through them, and
       // back up to your own once they pull away.
       const L = laneLength(sk.lane);
