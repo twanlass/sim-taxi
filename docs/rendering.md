@@ -238,6 +238,13 @@ straight down at any pitch, on every face of a hip.
   mortar 0.15 units (~2.4 px), concrete seams 0.13. The first cut's 0.08 mortar and fixed 0.05
   seam were under it, faded to their averages, and the walls read as flat colour until pinched in
   (Tyler: "Go bold so we can see it!").
+- **Lighter on phones** (`?matlite`, 2026-12-05). On a touch screen the shader keeps every pattern,
+  the asphalt cracks included, and sheds the noise that is mostly under a pixel at play zoom: the
+  detail stain at one octave instead of three and no grain, one octave on the cast concrete and
+  stucco clouds, and no fine leaf octave on the crowns. That is four value noises a pixel off every
+  patterned surface. The phone round that day had the whole layer as the iPhone's biggest GPU cost
+  (off: 28-33 fps to 56 at 3x in the landscape Joystick view). `=classic` is the full shader
+  everywhere, `=on` the lite one with a mouse too.
 - **One sample, not three.** Every face it touches is an axis-aligned box face, so triplanar
   weights are one-hot and the default projects on the dominant axis only. `?mattri=blend` compiles
   the real blend for comparing cost.
