@@ -40,7 +40,7 @@ import {
 } from './game/camera.js';
 import { createLayout } from './city/layout.js';
 import { createGround, KERB_H } from './city/ground.js';
-import { MATROAD_CLASSIC, patchProc } from './city/procmat.js';
+import { MATROAD_CLASSIC, patchProc, tagProcSets } from './city/procmat.js';
 import { createManholes } from './city/manholes.js';
 import { createManholeSteam } from './game/manholesteam.js';
 import { createAsphaltPatches } from './city/asphaltpatch.js';
@@ -10426,6 +10426,11 @@ if (stashedLoco) loco.set(stashedLoco);
  */
 let resolveReady;
 export const ready = new Promise((resolve) => { resolveReady = resolve; });
+
+// Every patterned mesh compiles only the uber shader's patterns it wears (`tagProcSets`,
+// city/procmat.js). Here, once the city is built and before anything draws it, because three reads
+// a render object's cache key once. `?matsplit=classic` skips it.
+if (GPU) perfMark(`procsets ${tagProcSets(scene)}`);
 
 if (shot) {
   document.body.classList.add('shot-mode');

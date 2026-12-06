@@ -238,6 +238,15 @@ straight down at any pitch, on every face of a hip.
   mortar 0.15 units (~2.4 px), concrete seams 0.13. The first cut's 0.08 mortar and fixed 0.05
   seam were under it, faded to their averages, and the walls read as flat colour until pinched in
   (Tyler: "Go bold so we can see it!").
+- **One shader per set of patterns** (`?matsplit=classic` to undo, 2026-12-05). The id test is free,
+  but a GPU sizes a shader's registers for its heaviest branch on every pixel, so one shader holding
+  every pattern made a brick wall pay for the asphalt's Voronoi search. Before the first draw
+  `tagProcSets` reads each geometry's `aMat` and names the ids it wears in an attribute
+  (`procset_3_4_9` on the ground, `procset_9` on the asphalt skirt, `procset_14_15` on the props):
+  three keys a build on attribute names, so that name is what keeps two meshes with different sets
+  apart, and meshes with the same set share one build. 17 meshes tagged, 193 → 205 pipelines at
+  boot, pixel-identical in a still. An untagged geometry (made later, or touched in Edit mode,
+  which calls `untagProcSet` before it writes an id) compiles the full shader.
 - **Lighter on phones** (`?matlite`, 2026-12-05). On a touch screen the shader keeps every pattern,
   the asphalt cracks included, and sheds the noise that is mostly under a pixel at play zoom: the
   detail stain at one octave instead of three and no grain, one octave on the cast concrete and
