@@ -94,11 +94,41 @@ const IDENTITY_EPS = 1e-6;
 /**
  * Measurement knobs for the phone loop, `?shadowexp=a,b` (not features — each one loses something):
  * `castoff` stops redrawing the per-frame map once it has drawn a few times (movers' shadows freeze),
- * `half` redraws it every other frame, `recvoff` keeps both passes but receivers ignore them (no
- * shadows on screen, the passes still paid), `onemap` reads only the standing city's map.
+ * `recvoff` keeps both passes but receivers ignore them (no shadows on screen, the passes still
+ * paid), `onemap` reads only the standing city's map, `dynonly` only the movers'. Every-other-frame
+ * drawing started here as `half` and is a feature now, `?shadowrate=` below; `half` is still
+ * accepted and means `?shadowrate=half`.
  */
 const EXP = new Set((typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('shadowexp') ?? '')
   .split(',').filter(Boolean));
+
+/**
+ * The movers' map every other frame on a touch screen (Tyler, 2026-12-06). On a skipped frame
+ * three's `ShadowNode.updateBefore` reads `autoUpdate` (the getter below) as false and the map from
+ * the frame before is sampled again, so the pass (every car, person, boat and the train, into a
+ * 1024² target fitted to the view) is paid on half the frames. That works the same under WebGPU,
+ * the phone's renderer: the getter is the only thing that node consults, and nothing here sets
+ * `needsUpdate` on this map.
+ *
+ * What it costs: on a skipped frame each mover's shadow is where the mover was one frame ago. At the
+ * phone's Regular cap of 30 fps that is 1/30 s of travel, at 1 unit ≈ 7.7 px at play zoom:
+ *   cruise (`SPEED`, 8.5 u/s, the top of ambient traffic)  0.28 u ≈ 2.2 px
+ *   boost top (22.1 u/s)                                 0.74 u ≈ 5.7 px
+ *   overdrive top (34 u/s)                               1.13 u ≈ 8.7 px
+ * and it is a judder rather than a steady lag: 0 behind, 1 frame behind, 0, at 15 Hz. At cruise it
+ * is under a third of a unit on a 4-unit taxi and reads as nothing; at boost and overdrive it is a
+ * fifth to a quarter of the drawn taxi, buzzing at 15 Hz under the one car the camera is on. So
+ * `fast` (main.js: the taxi above 1.25 × cruise, 10.6 u/s, 2.7 px) draws every frame while it
+ * holds: the saving goes away for the seconds the taxi is boosting and stays for the rest of a run.
+ *
+ * `?shadowrate=classic` draws every frame anywhere, `=half` turns it on with a mouse too
+ * (headless and the probe: off, since there is no `matchMedia`). Same touch test as procmat lite
+ * (city/procmat.js): `pointer: coarse`.
+ */
+const MOVER_ASK = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('shadowrate');
+export const MOVER_HALF = MOVER_ASK === 'classic' ? false
+  : MOVER_ASK === 'half' || EXP.has('half') ? true
+    : Boolean(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 const RECV_CLASSIC = typeof location !== 'undefined'
   && new URLSearchParams(location.search).get('shadowrecv') === 'classic';
 // The movers' map fitted to what the camera sees (`fitDynamic`); `?movershadow=classic` is the
@@ -197,9 +227,12 @@ function shown(mesh) {
  * @param busy         returns true while something animates static geometry in its vertex shader
  *                     (the city entrance and the L's intro, both `?entry=classic` only) — the
  *                     static map is redrawn every frame until it says false
+ * @param fast         returns true while the movers' map must be drawn every frame even under
+ *                     `MOVER_HALF` (the taxi at boost speed — see `MOVER_HALF`)
  */
 export function createSplitShadow(sun, {
-  staticSize = 4096, dynamicSize = 2048, fitSize = dynamicSize / 2, busy = () => false, viewCamera = null,
+  staticSize = 4096, dynamicSize = 2048, fitSize = dynamicSize / 2, busy = () => false, fast = () => false,
+  viewCamera = null,
 } = {}) {
   const staticLight = proxyLight(sun, staticSize);
   const dynamicLight = proxyLight(sun, FIT ? fitSize : dynamicSize);
@@ -215,7 +248,7 @@ export function createSplitShadow(sun, {
     get: () => {
       if (!sun.shadow.autoUpdate) return false;
       if (EXP.has('castoff') && stats.dynamicDraws >= 4) return false;
-      if (EXP.has('half') && stats.dynamicDraws >= 4 && frameCount % 2 === 1) return false;
+      if (MOVER_HALF && stats.dynamicDraws >= 4 && frameCount % 2 === 1 && !fast()) return false;
       return true;
     },
     set() {},
@@ -259,6 +292,8 @@ export function createSplitShadow(sun, {
   const lightView = new THREE.Matrix4();
   const fitted = { half: islandHalf, cx: 0, cy: 0 };
   const NDC = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  // Refitting on a frame `MOVER_HALF` skips is harmless: the receivers read `shadow.matrix`, which
+  // three only recomputes when the map is drawn, so a stale map is always read through its own frustum.
   function fitDynamic(camera) {
     if (!FIT || !camera?.isCamera) return;
     const cam = dynamicShadow.camera;
@@ -505,7 +540,9 @@ export function createSplitShadow(sun, {
     invalidate(reason = 'asked') { dirty(reason); },
     /** Whether a mesh is drawn into the static map. */
     isStatic: (mesh) => mesh.layers.isEnabled(STATIC_SHADOW_LAYER),
-    stats: () => ({ ...stats, staticSize: staticShadow.mapSize.x, dynamicSize: dynamicShadow.mapSize.x }),
+    stats: () => ({
+      ...stats, staticSize: staticShadow.mapSize.x, dynamicSize: dynamicShadow.mapSize.x, moverHalf: MOVER_HALF,
+    }),
     /** For the probe: run one frame's bookkeeping, and the dynamic pass's hide and restore, without a GPU. */
     debug: {
       check: (scene) => { sceneRef = scene; check(scene); },

@@ -1014,6 +1014,15 @@ therefore two maps, combined with a `min` in a custom `shadowNode` on the sun:
   alone, since culling one would bake its absence into a map that is not redrawn when the camera
   comes back round.
 
+**On a touch screen the movers' map is drawn every other frame** (`MOVER_HALF`; same
+`pointer: coarse` test as procmat lite), so its pass is paid on half the frames and a skipped frame
+samples the map from the one before. A mover's shadow is then a frame behind it on alternate frames:
+at the phone's 30 fps cap that is 0.28 units (2.2 px) at cruise, the top of ambient traffic, which
+reads as nothing, but 0.74 units (5.7 px) at the boost top and 1.13 (8.7 px) in overdrive, a 15 Hz
+buzz a fifth of the taxi long. So while the taxi is above 1.25 × cruise (10.6 u/s) the map is drawn
+every frame. A mouse draws every frame; `?shadowrate=classic` draws every frame on a phone too and
+`?shadowrate=half` turns it on with a mouse.
+
 **What counts as static is classified, not listed:** a plain mesh that casts with an identity world
 matrix. That is the shape of every merged city builder (geometry baked in world space, which the
 entrance wave depends on too), and nothing that moves has it. The L train's structure, which sits
