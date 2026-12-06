@@ -686,12 +686,14 @@ rain.hideInMirror(bloom.overlay, scene.getObjectByName('sky'));
 // split between them is where it is. Attached after the sun exists, since step one shrinks its
 // shadow map.
 attachContextRecovery({ renderer, sun, budget, onNotice: (text) => diag.note(text) });
-// Steps the pixel ratio down when a warm phone starts dropping frames, never below 2x, and back up
+// Steps the pixel ratio down when a warm phone starts dropping frames (Ultra never below 2x, Regular's
+// 1.7x to 0.75 of itself), and back up
 // once it can keep up again. `?governor=off` holds it where the budget put it. See game/governor.js.
 const governor = createGovernor({
   renderer,
   budget,
   enabled: !shot && new URLSearchParams(window.location.search).get('governor') !== 'off',
+  lowCapSteps: new URLSearchParams(window.location.search).get('govfloor') !== 'classic',
   onChange: (text) => diag.note(text),
   targetMs: () => 1000 / Math.min(60, frameRateCap()),
 });

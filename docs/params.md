@@ -382,7 +382,8 @@ See [rendering.md](rendering.md) for all of these.
 | `?overdraw` / `=order` / `=all` | WebGPU: draws the overdraw view instead of the frame, a heat map of fragments shaded per pixel with a legend and live numbers. Bare `?overdraw` models a tiled GPU (iPhone, Mac: opaque sorted for free, cut and blended layers each shade), `=order` an immediate-mode GPU in three's draw order, `=all` every fragment with no depth test. Also in ⚙️ Visuals › Draw calls ([game/overdraw.js](../src/game/overdraw.js), [testing.md](testing.md#how-many-times-each-pixel-is-shaded--the-overdraw-view)) |
 | `?opaque=classic` | The see-through canvas: the drawing buffer keeps an alpha channel and the OS compositor blends it over the page every frame. Default is an opaque canvas |
 | `?fps=30` | Caps the frame rate, overriding the Settings choice |
-| `?governor=off` | Holds the resolution where the budget put it, instead of stepping down (never below 2x) when hot |
+| `?governor=off` | Holds the resolution where the budget put it, instead of stepping down when hot (Ultra never below 2x, Regular's 1.7x to 1.28x) |
+| `?govfloor=classic` | The governor's floor before 2026-12-05: a cap under 2x (Regular's 1.7x) is its own floor, so Regular never steps down ([game/governor.js](../src/game/governor.js)) |
 | `?diag` | The on-screen renderer readout |
 | `?warmup=classic` | Skips the boot frame that draws every mesh once, so first draws land mid-run again ([game/warmup.js](../src/game/warmup.js)) |
 | `?hitch` | The hitch logger: late frames, how long their JS took, shader links, resizes, and hitches a minute with and without a speech card up ([game/hitch.js](../src/game/hitch.js)) |
