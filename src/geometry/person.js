@@ -122,6 +122,17 @@ const HAIR_H = 0.2;
  */
 export const PERSON_TOP_Y = (HAIR_Y + HAIR_H / 2) * PERSON_SCALE;
 
+// The dive clear of the taxi (`dive`, game/scatter.js). Pitched a little short of flat so the face
+// is not buried in the grass; lifted by half the torso's depth (0.6) so the chest lies on it.
+const DIVE_PITCH = 1.45;
+const DIVE_LIE_Y = 0.3 * PERSON_SCALE;
+const DIVE_HOP = 0.5 * PERSON_SCALE;
+const DIVE_HIP = HIP_Y * PERSON_SCALE;
+/** How far past the feet the head lands, lying down — what a dive covers beyond its own run. */
+export const DIVE_REACH = (HAIR_Y + HAIR_H / 2) * PERSON_SCALE * Math.sin(DIVE_PITCH);
+/** How far ahead of where they lay the feet end up once the figure is back on them. */
+export const DIVE_RISE_SHIFT = DIVE_HIP * Math.sin(DIVE_PITCH);
+
 // --- Shooting around (game/hoopers.js) -----------------------------------------
 //
 // The two poses a player on the basketball court is in, written as pure functions of their phase so
@@ -1153,6 +1164,57 @@ export function createPerson({
     group.scale.setScalar(1);
   }
 
+  /**
+   * Diving clear of the taxi (game/scatter.js): a flat-out dive along the figure's +Z, a beat face
+   * down on the ground, and a scramble back up. `phase` is 'fly' (`k` 0..1 through the air),
+   * 'down' (`k` seconds lying there) or 'rise' (`k` 0..1). The origin stays at the feet through the
+   * flight — whoever carries the figure moves it — and the body pitches forward over them, so the
+   * head lands `DIVE_REACH` further on than the feet. Getting up pivots about the hips rather than
+   * the feet, so the feet come forward under the body; they finish `DIVE_RISE_SHIFT` ahead of
+   * where they lay, which the caller adds to its own position when the rise ends.
+   */
+  function dive(phase, k = 0) {
+    const e = (t) => t * t * (3 - 2 * t);
+    let pitch;
+    let arms;
+    let thighs;
+    let knees = 0.15;
+    let lift;
+    let shift = 0;
+    if (phase === 'fly') {
+      const ek = e(Math.min(1, k));
+      pitch = DIVE_PITCH * ek;
+      // Arms thrown out ahead first — they lead the dive — then the body follows them down.
+      arms = -2.9 * Math.min(1, k * 2.2);
+      thighs = 0.35 * ek;
+      lift = DIVE_HOP * Math.sin(Math.PI * Math.min(1, k)) + DIVE_LIE_Y * ek;
+    } else if (phase === 'down') {
+      pitch = DIVE_PITCH;
+      // A kick of the feet on landing, settling out.
+      arms = -2.9;
+      thighs = 0.35 + 0.25 * Math.sin(k * 14) * Math.max(0, 1 - k * 2.5);
+      lift = DIVE_LIE_Y;
+    } else {
+      const ek = e(Math.min(1, k));
+      pitch = DIVE_PITCH * (1 - ek);
+      // Hands under the shoulders for the push-up, then down by the sides.
+      arms = -2.9 + 1.5 * Math.min(1, k * 3) + 1.4 * ek;
+      thighs = 0.35 * (1 - ek) - 0.9 * Math.sin(Math.PI * ek);
+      knees = 0.15 + 1.6 * Math.sin(Math.PI * ek);
+      lift = DIVE_LIE_Y * (1 - ek);
+      shift = DIVE_HIP * (Math.sin(DIVE_PITCH) - Math.sin(pitch));
+    }
+    legL.rotation.set(thighs, 0, -0.08);
+    legR.rotation.set(thighs, 0, 0.08);
+    armL.rotation.set(arms, 0, -0.18);
+    armR.rotation.set(arms, 0, 0.18);
+    bend(knees, knees, -0.1, -0.1);
+    chest.rotation.set(0, 0, 0);
+    group.rotation.set(pitch, 0, 0);
+    group.position.set(0, lift, shift);
+    group.scale.setScalar(1);
+  }
+
   rest();
   wave(0);
   // One shadow draw for the nine pieces in the movers' map (game/shadowproxy.js).
@@ -1167,6 +1229,7 @@ export function createPerson({
     group, meshes, highlight, setRobber, setSanta, setLuggage,
     wave: hung(wave), board: hung(board), run: hung(run), hopIn: hung(hopIn), exit: hung(exit),
     bail: hung(bail), rest: hung(rest), idle: hung(idle), flee: hung(flee), surrender: hung(surrender),
+    dive: hung(dive),
     setOpacity, dribble, shoot, chase, watch, tumble, skate, ride, iceSkate, footAt, plantFoot, walk, stand,
   };
 }

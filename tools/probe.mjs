@@ -25085,8 +25085,31 @@ for (const viewName of ['side', 'quarter']) {
     check('shadow proxy: a culled figure casts nothing', culled && torso.castShadow);
     sc.remove(fig.group);
   }
-  check('split shadow: the static map is twice the per-frame one',
-    split.stats().staticSize === 4096 && split.stats().dynamicSize === 2048);
+  check('split shadow: the static map is four times the fitted per-frame one',
+    split.stats().staticSize === 4096 && split.stats().dynamicSize === 1024);
+  {
+    // Fitted to a phone's view, the 1024² movers' map has to land at least as fine as the island-wide
+    // 2048² one did, or the fit has traded sharpness for speed (measured 0.109 against 0.142).
+    // The game's sun and frustum (game/scene.js), which the bare light above is not.
+    const { createCityCamera } = await import('../src/game/camera.js');
+    const { MAX_SPAN: span } = await import('../src/city/grid.js');
+    const sun2 = new THREE.DirectionalLight();
+    sun2.castShadow = true;
+    const el = THREE.MathUtils.degToRad(28.5); const az = THREE.MathUtils.degToRad(56);
+    sun2.position.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)).multiplyScalar(span * 1.2);
+    const ext = span * 1.05;
+    Object.assign(sun2.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 1, far: span * 3 });
+    const sc2 = new THREE.Scene();
+    sc2.add(sun2, sun2.target);
+    const split2fit = createSplitShadow(sun2, { staticSize: 4096, dynamicSize: 2048 });
+    const city = createCityCamera(390 / 844);
+    city.update(390 / 844);
+    split2fit.debug.check(sc2);
+    split2fit.debug.fit(city.camera);
+    const fit = split2fit.stats().fit;
+    check(`split shadow: the fitted movers' map is finer than the island-wide one at play zoom (${fit?.texel} vs ${fit?.islandTexel})`,
+      fit && fit.texel <= fit.islandTexel && fit.half < ext);
+  }
   debug.staticShadow.needsUpdate = false;
   debug.check(sc);
   check('split shadow: nothing changed, nothing redrawn', debug.staticShadow.needsUpdate === false);
