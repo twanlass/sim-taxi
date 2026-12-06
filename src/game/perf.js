@@ -36,6 +36,8 @@
  * Nothing runs without the flag — every export is a no-op — and the module imports in node.
  */
 
+import { onThermal } from '../util/thermal.js';
+
 const SAVE_EVERY_MS = 60_000;
 /** At 60 fps, twenty minutes of play. Past this the oldest frames go. */
 const MAX_FRAMES = 72_000;
@@ -423,11 +425,10 @@ export function createPerfCapture(renderer, { scene = null, cap = () => 60, prob
   document.addEventListener('visibilitychange', () => { if (document.hidden) { wasHidden = true; save('hidden'); } });
   window.addEventListener('pagehide', () => save('pagehide'));
 
-  // The phone's thermal state, as a note on every change (ios/SimTaxi/PerfBridge.swift): a run that
-  // starts warm is a few fps slower than the same build started cool, so the report has to be able
-  // to say which frames ran hot. Asked once here; the shell answers now and on each change.
-  window.__perfThermal = (state) => note(`thermal ${state}`);
-  try { window.webkit?.messageHandlers?.perf?.postMessage({ thermal: true }); } catch { /* a browser */ }
+  // The phone's thermal state, as a note on every change (util/thermal.js): a run that starts warm
+  // is a few fps slower than the same build started cool, so the report has to be able to say which
+  // frames ran hot. The shell answers on subscribe and again on each change.
+  onThermal((state) => note(`thermal ${state}`));
 
   /**
    * Who the draw calls are, for one frame. Frame time on an iPhone tracks the draw-call count more

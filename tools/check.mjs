@@ -305,6 +305,53 @@ try {
     const classic = createGovernor({ renderer, budget: { pixelRatioCap: 1.7 }, lowCapSteps: false });
     for (let i = 0; i < 3600; i++) { t += i % 4 === 0 ? 34 : 1000 / 60; classic.frame(t); }
     if (ratio !== 1.7) throw new Error(`governor: ?govfloor=classic stepped Regular (dpr ${ratio})`);
+    // The thermal floor (2026-12-05), on clean frames throughout, so every move here is heat's: fair
+    // is one step down, serious two, cooling waits a minute, and a pause does not resize.
+    {
+      const clean = (g, seconds, active = true) => {
+        for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { t += 1000 / 60; g.frame(t, active); }
+      };
+      const near = (a, b) => Math.abs(a - b) < 1e-9;
+      ratio = 1.7;
+      const hot = createGovernor({ renderer, budget: { pixelRatioCap: 1.7 } });
+      clean(hot, 4);
+      hot.heat('fair');
+      clean(hot, 30, false);
+      if (ratio !== 1.7) throw new Error(`governor: thermal stepped while paused (dpr ${ratio})`);
+      clean(hot, 4);
+      if (!near(ratio, 1.4875)) throw new Error(`governor: fair did not step Regular to 1.49 (dpr ${ratio})`);
+      hot.heat('serious');
+      clean(hot, 4);
+      if (!near(ratio, 1.275)) throw new Error(`governor: serious did not step Regular to 1.28 (dpr ${ratio})`);
+      hot.heat('critical');
+      clean(hot, 4);
+      if (!near(ratio, 1.275)) throw new Error(`governor: critical went under Regular's floor (dpr ${ratio})`);
+      hot.heat('fair');
+      clean(hot, 40);
+      if (!near(ratio, 1.275)) throw new Error(`governor: lifted the thermal floor before the hold (dpr ${ratio})`);
+      clean(hot, 30);
+      if (!near(ratio, 1.4875)) throw new Error(`governor: did not lift serious to fair after cooling (dpr ${ratio})`);
+      hot.heat('nominal');
+      clean(hot, 70);
+      if (ratio !== 1.7) throw new Error(`governor: did not climb back at nominal (dpr ${ratio})`);
+      // Ultra steps the same way, down to its 2x floor.
+      ratio = 3;
+      const ultra = createGovernor({ renderer, budget: { pixelRatioCap: 3 } });
+      ultra.heat('fair');
+      clean(ultra, 4);
+      if (ratio !== 2.625) throw new Error(`governor: fair did not step Ultra to 2.625 (dpr ${ratio})`);
+      ultra.heat('critical');
+      clean(ultra, 4);
+      if (ratio !== 2) throw new Error(`governor: critical did not take Ultra to its 2x floor (dpr ${ratio})`);
+      // ?thermalgov=classic and ?governor=off both ignore it.
+      for (const opts of [{ thermal: false }, { enabled: false }]) {
+        ratio = 1.7;
+        const off = createGovernor({ renderer, budget: { pixelRatioCap: 1.7 }, ...opts });
+        off.heat('serious');
+        clean(off, 6);
+        if (ratio !== 1.7) throw new Error(`governor: heat moved the ratio with ${JSON.stringify(opts)} (dpr ${ratio})`);
+      }
+    }
     globalThis.devicePixelRatio = hadDpr;
   }
 
