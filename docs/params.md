@@ -85,6 +85,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?garbage=classic` | No bag piles on the kerb and no garbage truck | `GARBAGE=classic` | [city.md](city.md#the-bag-piles-and-the-garbage-truck) |
 | `?truckpuff=classic` | The garbage truck with a clean exhaust stack: no diesel puffs | `TRUCKPUFF=classic` | [city.md](city.md#the-bag-piles-and-the-garbage-truck) |
 | `?arcaderobos=classic` | Robo-taxis back in Arcade, hunting the rider race's kerb as before (Arcade has none by default; Story keeps them from Monday) | | [gameplay.md](gameplay.md#robo-taxis) |
+| `?arcadeevents=classic` | Bank robberies and street races back in Arcade (by default they are Story only) | | [gameplay.md](gameplay.md#the-rider-race) |
 | `?robotaxi=classic` | No robo-taxis: nobody else in town takes your riders | | [gameplay.md](gameplay.md#robo-taxis) |
 | `?shiftbar=classic` | Arcade survival's shift count as text under the cash ("Shift 3  4 to go") instead of the notched bar with a mini taxi top centre, and the full-size clear and start cards instead of the compact ones | | [gameplay.md](gameplay.md#survival-waves) |
 | `?wavebreak=classic` | Arcade survival without the break between waves: a 4 s beat with no new riders while every clock keeps running, a small "Shift N" pop instead of the clear and start cards, and no countdown on the HUD | | [gameplay.md](gameplay.md#survival-waves) |

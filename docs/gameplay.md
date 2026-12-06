@@ -2818,7 +2818,10 @@ simple": nothing about prices or fare types changes, because the pick is made in
 what decides it is how long each rider will wait and which ones a robot is already after. Arcade
 only, and all of it off under `?riders=classic`. The robo-taxi parts below (lock-ons, the camera
 tour, Snatched!, the hidden ride share) sleep while Arcade has no robo-taxis, which is the default
-since 2026-12-05 ([robo-taxis](#robo-taxis), `?arcaderobos=classic`):
+since 2026-12-05 ([robo-taxis](#robo-taxis), `?arcaderobos=classic`). **Arcade has no bank robbery and no street race either** (Tyler, 2026-12-05: "these should
+stay in story mode only"): no bank rider spawns, so no robbery can start, and the violet racer never
+turns up (`storyOnlyEvents` in main.js). Survival waves count only ordinary drop-offs, so nothing in
+them changes. `?arcadeevents=classic` lets both back into Arcade:
 
 - **Three riders wait at once.** After the tutorial fare the board tops the kerb back up to three
   (`RACE_WAITING`), one every `RACE_GAP` (4 s), instead of rationing riders on the pressure curve.
