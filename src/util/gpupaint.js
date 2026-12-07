@@ -191,6 +191,12 @@ const paintLighting = (Base, p) => class PaintLighting extends Base {
     env.assign(mix(env, vec3(dot(env, LUMA)), p.isChrome.mul(0.8)));
     outgoingLight.assign(mix(outgoingLight, env, clamp(mirror, 0, 1)));
 
+    // WINDOW_ROOM, on the building glass only (a program of its own, keyed `|room`).
+    if (p.pane) {
+      const sky = dot(this.fill.div(max(diffuseColor.rgb, vec3(1e-3))), LUMA);
+      outgoingLight.assign(windowRoomNode(outgoingLight, sky, world, p.pane));
+    }
+
     // WINDOW_STREAKS. `this.fill` is the fill light after the shadow tint (PropLightingModel).
     const wN = normalize(cross(dFdx(obj), dFdy(obj)));
     const wT = normalize(vec2(wN.z.negate(), wN.x).add(1e-5));
@@ -201,11 +207,76 @@ const paintLighting = (Base, p) => class PaintLighting extends Base {
     const wBand = sstep(wB.add(0.12), wB.negate().add(0.12), abs(wF.sub(0.4)))
       .add(sstep(wB.mul(0.5).add(0.03), max(wB.mul(-0.5).add(0.03), 0), abs(wF.sub(0.6))).mul(0.8));
     const wIrr = this.sunlit.add(this.fill).div(max(diffuseColor.rgb, vec3(1e-3))).toVar();
-    outgoingLight.addAssign(p.isWindow.mul(p.mirror).mul(
+    outgoingLight.addAssign(p.isWindow.mul(p.mirror).mul(p.pane ? K.ROOM_REFLECT : 1).mul(
       vec3(0.55, 0.72, 0.95).mul(dot(wIrr, LUMA)).mul(K.WINDOW_SHEEN)
         .add(vec3(0.9, 0.95, 1.0).mul(wIrr).mul(clamp(wBand, 0, 1)).mul(K.WINDOW_STREAK_GAIN))));
   }
 };
+
+// WINDOW_ROOM and `windowRoom` (util/geo.js), which carry the reasoning. No derivative sits in a
+// branch here: the whole thing is selects, and it only compiles into the glass's own program.
+// `sstep` casts its upper edge to a float, so the box's two-axis edges spell it out.
+const vstep = (a, b, x) => {
+  const t = clamp(x.sub(a).div(b.sub(a)), 0, 1);
+  return t.mul(t).mul(t.mul(-2).add(3));
+};
+const roomBox = (q, lo, hi, px) => {
+  const e = vstep(lo.sub(px), lo.add(px), q).mul(vec2(1).sub(vstep(hi.sub(px), hi.add(px), q)));
+  return e.x.mul(e.y);
+};
+const roomDisc = (q, c, r, px) => float(1).sub(sstep(float(r).sub(px), float(r).add(px), length(q.sub(c))));
+
+function windowRoomNode(lit, sky, world, pane) {
+  const fwd = transformDirection(vec3(0, 0, -1), cameraViewMatrix).toVar();
+  const n0 = normalize(cross(dFdx(world), dFdy(world)));
+  const N = select(dot(n0, fwd).greaterThan(0), n0.negate(), n0).toVar();
+  const T = normalize(vec3(N.z.negate(), 0, N.x).add(1e-5)).toVar();
+  const rel = world.sub(cameraPosition).toVar();
+  const lat = rel.sub(fwd.mul(dot(rel, fwd)));
+  const V = normalize(fwd.mul(K.ROOM_EYE).add(lat)).toVar();
+  const px = length(fwidth(pane.xy)).mul(0.7).add(1e-4).toVar();
+  const along = dot(world, T);
+  const seed = floor(dot(world, N).mul(2).add(0.5)).mul(7.3).add(floor(world.y.sub(pane.y).add(0.5)).mul(3.1))
+    .add(dot(N.xz, vec2(1.3, 2.9)));
+  const d = vec3(dot(V, T), V.y, dot(V, N)).toVar();
+
+  const ny = max(1, floor(pane.w.div(K.ROOM_H).add(0.5)));
+  const cellSz = vec2(K.ROOM_W, pane.w.div(ny)).toVar();
+  const cell = vec2(floor(along.div(cellSz.x)), min(floor(pane.y.div(cellSz.y)), ny.sub(1))).toVar();
+  const q = vec2(along, pane.y).sub(cell.mul(cellSz)).toVar();
+  const h = hash3(vec3(cell, seed)).toVar();
+  const roomSz = vec2(cellSz.x, max(cellSz.y, K.ROOM_H)).toVar();
+  const lo = vec2(0, roomSz.y.sub(cellSz.y).mul(-0.6)).toVar();
+  const hi = lo.add(roomSz);
+  const depth = h.x.mul(0.5).add(0.75).mul(K.ROOM_DEPTH).toVar();
+  const dxy = mix(vec2(-1), vec2(1), step(0, d.xy)).mul(max(abs(d.xy), vec2(1e-4))).toVar();
+  const dz = min(d.z, -1e-4).toVar();
+  const tWall = mix(lo, hi, step(0, dxy)).sub(q).div(dxy).toVar();
+  const tBack = depth.div(dz.negate()).toVar();
+  const t = min(min(tWall.x, tWall.y), tBack).toVar();
+  const shade = select(tBack.lessThanEqual(t), 1.0,
+    select(tWall.x.lessThanEqual(tWall.y), 0.62, select(dxy.y.lessThan(0), 0.45, 0.8)))
+    .mul(float(1).sub(clamp(t.mul(dz).negate().div(depth), 0, 1).mul(0.45))).toVar();
+  const h2 = hash3(vec3(cell, seed.add(5))).toVar();
+  const b = q.add(dxy.mul(t)).sub(lo).toVar();
+  const bx = h2.x.mul(roomSz.x.sub(1)).toVar();
+  const back = select(h2.z.lessThan(0.5), roomBox(b, vec2(bx, 0), vec2(bx.add(0.9), 2.05), px),
+    roomBox(b, vec2(bx, 1.15), vec2(bx.add(1), 1.8), px));
+  shade.mulAssign(float(1).sub(back.mul(0.65).mul(step(tBack, t))));
+  const tc = depth.mul(h.y.mul(0.3).add(0.35)).div(dz.negate()).toVar();
+  const c = q.add(dxy.mul(tc)).sub(lo).toVar();
+  const a = h.y.mul(0.45).add(0.1).mul(roomSz.x).toVar();
+  const desk = max(roomBox(c, vec2(a, 0), vec2(a.add(1.3), 0.8), px),
+    max(roomBox(c, vec2(a.add(0.72), 0), vec2(a.add(1.18), 1.25), px), roomDisc(c, vec2(a.add(0.95), 1.47), 0.19, px)));
+  const shelf = roomBox(c, vec2(a, 0), vec2(a.add(0.9), 1.95), px)
+    .mul(float(1).sub(roomBox(vec2(c.x, fract(c.y.div(0.48))), vec2(a.add(0.08), 0.15), vec2(a.add(0.82), 0.85), px).mul(0.35)));
+  const plant = max(roomDisc(c, vec2(a.add(0.3), 1.05), 0.4, px), roomBox(c, vec2(a.add(0.12), 0), vec2(a.add(0.48), 0.6), px));
+  const m = select(h.z.lessThan(0.35), desk, select(h.z.lessThan(0.6), shelf, select(h.z.lessThan(0.9), plant, 0.0)))
+    .mul(step(tc, t)).mul(float(1).sub(sstep(0.3, 0.6, px)));
+  const room = mix(shade, K.ROOM_SILHOUETTE, m)
+    .mul(K.ROOM_LIGHT).mul(mix(vec3(0.8, 0.82, 0.9), vec3(1.15, 0.98, 0.78), step(0.6, h.x)));
+  return select(pane.z.greaterThan(0), mix(room.mul(sky), lit, K.ROOM_GLASS), lit);
+}
 
 /**
  * `gloss` is `glossShape()`'s answer (util/geo.js): where the bent normals' curve is centred and
@@ -311,12 +382,19 @@ export class PaintNodeMaterial extends PropPhongNodeMaterial {
       finA, finB, finC, finD, isPaint, isWindow: is(6), isChrome: is(7),
       specN, reflN, tint, flakeVis, flakeDisc, flakeN, obj, world: positionWorld, centre, invHalf,
       amount: own(g.amount, (o) => o.amount), mirror: own(g.mirror, (o) => o.mirror),
+      // The pane's place on itself (`stampPanes` in city/buildings.js), on the building glass only.
+      pane: g.room && geometry.hasAttribute('aPane') ? varying(attribute('aPane', 'vec4')) : null,
       // gCarSized, which is a fact about the material and needs no fragment.
       carSized: own(1, (o) => {
         const t = Math.min(Math.max(1 / Math.min(o.invHalf.x, o.invHalf.z) - 3, 0), 1);
         return 1 - t * t * (3 - 2 * t);
       }),
     };
+  }
+
+  // The glass's room is source the cars do not have, so it is a key of its own.
+  customProgramCacheKey() {
+    return `${super.customProgramCacheKey()}${this.gloss?.room ? '|room' : ''}`;
   }
 
   setupLightingModel(builder) {

@@ -129,6 +129,47 @@ Four details worth keeping:
   patches on a dark one, and takes the scale cue with it. So the punched path carries a ceiling
   (0.52 on brick, 1.0 on the pale envelopes) and the curtain-wall path does not.
 
+### Rooms behind the glass — `WINDOW_ROOM` in util/geo.js
+
+Every building window looks into a room (Tyler, 2026-12-06). It is **interior mapping**: the
+fragment shader sends a ray from the eye through the pane into a box behind it, and whichever face
+it reaches first (back wall, side wall, floor, ceiling) sets the shade. No geometry and no texture.
+`?interiors=classic` turns it off.
+
+- **What the shader knows.** `stampPanes` (city/buildings.js) gives every corner of every pane an
+  `aPane` attribute: its place on its own pane in world units and the pane's size. A pane is a
+  connected, coplanar run of triangles; thin edges and anything not vertical get size 0 and draw as
+  plain glass. Only the glass meshes carry it, and only they compile the room (`-room` in the WebGL
+  key, `|room` in the WebGPU one), so a car's paint pays nothing for it.
+- **Rooms are a grid along the façade**, `ROOM_W` (3.2) wide in the face's own world coordinate, so
+  a shopfront's bays and a row of punched windows look into the same rooms. The first build gave
+  every pane its own box and read as a row of cupboards, with a wall behind every mullion.
+  Vertically they are storeys of `ROOM_H` (2.8) cut from the pane. A pane shorter than that is a
+  hole in a room's wall, so the floor drops below the sill.
+- **What is inside.** A card part way in, parallel to the glass, carries a near-black silhouette
+  picked per room by a hash: a desk with someone at it, a shelf, a plant, or (one room in ten)
+  nothing. The back wall carries a dark doorway or a picture by a second hash. The card is at a
+  different depth from the back wall, so the two slide against each other as the angle changes.
+- **The eye is fake.** Under an orthographic camera every ray is parallel, so a true interior would
+  never move when the camera pans. It would be a perspective drawing painted on the glass. The ray
+  leaves a virtual eye `ROOM_EYE` (70) units back along the view axis instead (the real camera is
+  400 back), so a window at the left of the screen is seen from the right and its room swings as
+  the taxi drives past.
+- **Lit by the sky, not the sun.** The room is the sky light on the pane (its indirect irradiance)
+  times `ROOM_LIGHT`, so the AO reaches it but a tower's shadow does not. The first build multiplied
+  the room into the pane's own lit colour, and on a face in shade that put a dark over a dark: every
+  edge in the room disappeared. `ROOM_GLASS` (0.1) of the plain lit pane goes back over it as the
+  glass's tint. The streaks and sheen draw over that at `ROOM_REFLECT` (0.55) of their old strength,
+  because at full strength they lit a sunlit pane so far past its room that the room was gone.
+- **What reads where.** Close up (zoom 5–6) the rooms read clearly: floor, back wall, partitions and
+  silhouettes, and the swing on a pan. At the Joystick view's play zoom (about 13 CSS px a unit on
+  a landscape phone) it reads as darker glass with a floor line in the bigger panes. Most
+  silhouettes are a few pixels.
+- **What it costs.** One more program (the glass's), compiled at boot with the rest. The room runs
+  only on glass pixels. `tools/gpucost.mjs` at the Joystick framing (`--view 0,-8,15`, WebGL,
+  SwiftShader, so relative) measured it inside the run-to-run noise: 534–538 ms against 537–544 for
+  the classic glass.
+
 ### Wall detail — `city/facade.js`
 
 Every tower wall carries the structure a real one has, drawn as value changes on its own colour:
