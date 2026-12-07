@@ -173,6 +173,11 @@ export const WINDOWS_CLASSIC = typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('windows') === 'classic'
   : globalThis.process?.env?.WINDOWS === 'classic';
 
+// `?interiors=classic`: the glass as a flat tinted pane, with no room behind it (see `stampPanes`).
+export const INTERIORS_CLASSIC = typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('interiors') === 'classic'
+  : globalThis.process?.env?.INTERIORS === 'classic';
+
 // The parapet: how wide the lip is, and how far the deck inside it sits below its top. The lip is
 // cut *down* into the cap rather than standing up off it, so the roofline the city's occlusion
 // arithmetic was measured against (`cornerSeen`, the bank, the garage door) does not move — only
@@ -380,17 +385,91 @@ export function glassMeshes(parts, name) {
     if (kind) (kinds[kind] ??= []).push(part);
     else solid.push(part);
   }
+  const room = !INTERIORS_CLASSIC;
   const glass = Object.entries(kinds).map(([kind, list]) => {
-    const geometry = mergeGeometries(list, false);
+    const stamped = room ? list.map(stampPanes) : list;
+    const geometry = mergeGeometries(stamped, false);
     list.forEach((p) => p.dispose());
+    stamped.forEach((p) => p.dispose());
     const mesh = new THREE.Mesh(geometry, propMaterial({
-      gloss: { geometry, mirror: GLASS_MIRROR[kind] },
+      gloss: { geometry, mirror: GLASS_MIRROR[kind], room },
     }));
     mesh.receiveShadow = true;
     mesh.name = `${name}-glass-${kind}`;
     return mesh;
   });
   return { solid, glass };
+}
+
+// --- The room behind the glass ----------------------------------------------
+//
+// Every pane carries `aPane` = (u, v, width, height): where this corner sits on its own pane, in
+// world units from the pane's bottom-left, and the pane's size. With the fragment's world position
+// that is all the fragment shader needs to trace a ray into a box behind the glass (WINDOW_ROOM in
+// util/geo.js), so the interior is pure shader: no geometry, no texture. The shader reads `v` and
+// the height for the storeys and a non-zero width as "this is a pane"; the rooms run along the
+// façade in world units, so `u` is carried for a later use and costs nothing. `u` runs along
+// (-N.z, N.x) off the outward normal N, the tangent the shader rebuilds from the same normal.
+//
+// A pane is a connected, coplanar run of triangles: a quad's two triangles, or a curtain wall's
+// ribbon across a whole façade (which the shader then divides into rooms). A pane's thin edges, and
+// anything not vertical, get a size of 0 and draw as plain glass.
+const PANE_MIN = 0.4;
+
+function stampPanes(source) {
+  const geo = source.index ? source.toNonIndexed() : source.clone();
+  const pos = geo.attributes.position.array;
+  const verts = pos.length / 3;
+  const tris = verts / 3;
+  const pane = new Float32Array(verts * 4);
+  const normal = new Float32Array(tris * 3);
+  const parent = new Int32Array(tris).map((_, i) => i);
+  const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  const seen = new Map();
+  const a = new THREE.Vector3(); const b = new THREE.Vector3(); const c = new THREE.Vector3();
+  for (let t = 0; t < tris; t++) {
+    a.fromArray(pos, t * 9); b.fromArray(pos, t * 9 + 3); c.fromArray(pos, t * 9 + 6);
+    const n = b.sub(a).cross(c.sub(a)).normalize();
+    normal.set([n.x, n.y, n.z], t * 3);
+    const face = `${Math.round(n.x * 100)},${Math.round(n.y * 100)},${Math.round(n.z * 100)}`;
+    for (let k = 0; k < 3; k++) {
+      const o = t * 9 + k * 3;
+      const key = `${face}|${Math.round(pos[o] * 1e3)},${Math.round(pos[o + 1] * 1e3)},${Math.round(pos[o + 2] * 1e3)}`;
+      const other = seen.get(key);
+      if (other === undefined) seen.set(key, t);
+      else parent[find(t)] = find(other);
+    }
+  }
+  const groups = new Map();
+  for (let t = 0; t < tris; t++) {
+    const r = find(t);
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r).push(t);
+  }
+  for (const list of groups.values()) {
+    const nx = normal[list[0] * 3]; const ny = normal[list[0] * 3 + 1]; const nz = normal[list[0] * 3 + 2];
+    if (Math.abs(ny) > 0.3) continue;
+    const len = Math.hypot(nx, nz);
+    const tx = -nz / len; const tz = nx / len;
+    let u0 = Infinity; let u1 = -Infinity; let v0 = Infinity; let v1 = -Infinity;
+    for (const t of list) {
+      for (let k = 0; k < 3; k++) {
+        const o = t * 9 + k * 3;
+        const u = pos[o] * tx + pos[o + 2] * tz;
+        u0 = Math.min(u0, u); u1 = Math.max(u1, u);
+        v0 = Math.min(v0, pos[o + 1]); v1 = Math.max(v1, pos[o + 1]);
+      }
+    }
+    if (u1 - u0 < PANE_MIN || v1 - v0 < PANE_MIN) continue;
+    for (const t of list) {
+      for (let k = 0; k < 3; k++) {
+        const i = t * 3 + k;
+        pane.set([pos[i * 3] * tx + pos[i * 3 + 2] * tz - u0, pos[i * 3 + 1] - v0, u1 - u0, v1 - v0], i * 4);
+      }
+    }
+  }
+  geo.setAttribute('aPane', new THREE.BufferAttribute(pane, 4));
+  return geo;
 }
 
 // Vertex order within a quad, as indices into a rect's four corners: A (left, bottom), B (right,

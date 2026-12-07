@@ -2034,11 +2034,123 @@ const WINDOW_STREAKS = /* glsl */ `
 			vec3 wIrr = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse)
 				/ max(diffuseColor.rgb, vec3(1e-3));
 			float wLum = dot(wIrr, vec3(0.2126, 0.7152, 0.0722));
-			outgoingLight += uGlossMirror * (vec3(0.55, 0.72, 0.95) * wLum * ${WINDOW_SHEEN.toFixed(2)}
+			outgoingLight += uGlossMirror * WINDOW_REFLECT * (vec3(0.55, 0.72, 0.95) * wLum * ${WINDOW_SHEEN.toFixed(2)}
 				+ vec3(0.9, 0.95, 1.0) * wIrr * clamp(wBand, 0.0, 1.0) * ${WINDOW_STREAK_GAIN.toFixed(2)});
 		}`;
 
-if (GPU) bindPaint(GLOSS_UNIFORMS, { WINDOW_PAN, WINDOW_STREAK_PITCH, WINDOW_STREAK_BLUR, WINDOW_STREAK_GAIN, WINDOW_SHEEN, rimOn: () => rimPaintOn() });
+// --- The room behind the glass (WINDOW_ROOM) --------------------------------------------------
+//
+// Interior mapping: a ray from the eye goes through the pane into a box behind it, and whichever
+// face of the box it reaches first — back wall, a side wall, floor or ceiling — sets the shade.
+// One card stands part way in, parallel to the glass, carrying a dark silhouette (a desk with
+// someone at it, a shelf, a plant, or nothing) picked per room by a hash, so it slides against the
+// back wall as the angle changes; the back wall has a dark doorway or a picture on it, by another. No geometry and no texture: the pane's own position on itself
+// comes in as `aPane` (`stampPanes` in city/buildings.js) and everything else is arithmetic.
+//
+// **The eye is fake.** Under an orthographic camera every ray is parallel, so a true interior would
+// never move as the camera pans — paint with a perspective drawing on it. Instead the ray leaves a
+// virtual eye ROOM_EYE units back along the view axis (the real camera is 400 back), so a window at
+// the left of the screen is looked into from the right and its rooms swing as the taxi drives past.
+//
+// Rooms are a grid along the façade, ROOM_W wide in the face's own world coordinate rather than the
+// pane's, so a shopfront's bays and a row of punched windows look into the same rooms instead of a
+// box per pane with a wall behind every mullion (the first build, which read as a row of cupboards).
+// Vertically they are storeys cut from the pane: ROOM_H tall, and a pane shorter than that is a
+// hole in a room's wall, so the floor drops below the sill. The interior is a multiple of the glass's own lit colour, so the
+// The room is lit by the sky light reaching the pane (its indirect irradiance, so the AO reaches it
+// but the sun's shadow does not: a room is not darker because a tower shades its window), at
+// ROOM_LIGHT, and ROOM_GLASS of the plain lit pane is laid back over it as the tint of the glass.
+// The streaks then draw over the lot, as before. The first build multiplied the room into the
+// pane's own lit colour, and on a face in shade that left a dark multiplied by a dark: every room
+// edge was gone.
+const ROOM_W = 3.2;
+const ROOM_H = 2.8;
+const ROOM_DEPTH = 2.2;
+const ROOM_EYE = 70;
+const ROOM_GLASS = 0.1;
+// ...and the streaks and sheen over a room drawn at this share of their strength. At full strength
+// they lit the glass on a sunlit face so far past the room behind it that the room was gone: the
+// first close-up at zoom 6 showed no difference from the flat pane on any sunlit punched window.
+const ROOM_REFLECT = 0.55;
+const ROOM_SILHOUETTE = 0.05;
+// How bright the room is against the sky light on the glass, and its colour (a warm grey).
+const ROOM_LIGHT = 1.2;
+const ROOM_K = { ROOM_REFLECT, ROOM_LIGHT, ROOM_W, ROOM_H, ROOM_DEPTH, ROOM_EYE, ROOM_GLASS, ROOM_SILHOUETTE };
+const f1 = (x) => x.toFixed(3);
+const ROOM_DECLS = /* glsl */ `
+varying vec4 vGlossPane;
+vec3 roomHash(vec3 p) {
+	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+	p += dot(p, p.yxz + 33.33);
+	return fract((p.xxy + p.yxx) * p.zyx);
+}
+float roomBox(vec2 p, vec2 lo, vec2 hi, float px) {
+	vec2 e = smoothstep(lo - px, lo + px, p) * (1.0 - smoothstep(hi - px, hi + px, p));
+	return e.x * e.y;
+}
+float roomDisc(vec2 p, vec2 c, float r, float px) {
+	return 1.0 - smoothstep(r - px, r + px, length(p - c));
+}
+vec3 windowRoom(vec4 pane, float along, vec3 d, float seed, float px) {
+	float ny = max(1.0, floor(pane.w / ${f1(ROOM_H)} + 0.5));
+	vec2 cellSz = vec2(${f1(ROOM_W)}, pane.w / ny);
+	vec2 cell = vec2(floor(along / cellSz.x), min(floor(pane.y / cellSz.y), ny - 1.0));
+	vec2 p = vec2(along, pane.y) - cell * cellSz;
+	vec3 h = roomHash(vec3(cell, seed));
+	vec2 roomSz = vec2(cellSz.x, max(cellSz.y, ${f1(ROOM_H)}));
+	vec2 lo = vec2(0.0, -(roomSz.y - cellSz.y) * 0.6);
+	vec2 hi = lo + roomSz;
+	float depth = ${f1(ROOM_DEPTH)} * (0.75 + 0.5 * h.x);
+	vec2 dxy = mix(vec2(-1.0), vec2(1.0), step(0.0, d.xy)) * max(abs(d.xy), vec2(1e-4));
+	float dz = min(d.z, -1e-4);
+	vec2 tWall = (mix(lo, hi, step(0.0, dxy)) - p) / dxy;
+	float tBack = depth / -dz;
+	float t = min(min(tWall.x, tWall.y), tBack);
+	vec3 hit = vec3(p + dxy * t, dz * t);
+	float shade = tBack <= t ? 1.0 : (tWall.x <= tWall.y ? 0.62 : (dxy.y < 0.0 ? 0.45 : 0.8));
+	shade *= 1.0 - 0.45 * clamp(-hit.z / depth, 0.0, 1.0);
+	vec3 h2 = roomHash(vec3(cell, seed + 5.0));
+	vec2 b = hit.xy - lo;
+	float bx = h2.x * (roomSz.x - 1.0);
+	float back = h2.z < 0.5 ? roomBox(b, vec2(bx, 0.0), vec2(bx + 0.9, 2.05), px)
+		: roomBox(b, vec2(bx, 1.15), vec2(bx + 1.0, 1.8), px);
+	shade *= 1.0 - 0.65 * back * step(tBack, t);
+	float tc = depth * (0.35 + 0.3 * h.y) / -dz;
+	vec2 c = p + dxy * tc - lo;
+	float a = (0.1 + 0.45 * h.y) * roomSz.x;
+	float desk = max(roomBox(c, vec2(a, 0.0), vec2(a + 1.3, 0.8), px),
+		max(roomBox(c, vec2(a + 0.72, 0.0), vec2(a + 1.18, 1.25), px), roomDisc(c, vec2(a + 0.95, 1.47), 0.19, px)));
+	float shelf = roomBox(c, vec2(a, 0.0), vec2(a + 0.9, 1.95), px)
+		* (1.0 - 0.35 * roomBox(vec2(c.x, fract(c.y / 0.48)), vec2(a + 0.08, 0.15), vec2(a + 0.82, 0.85), px));
+	float plant = max(roomDisc(c, vec2(a + 0.3, 1.05), 0.4, px), roomBox(c, vec2(a + 0.12, 0.0), vec2(a + 0.48, 0.6), px));
+	float m = h.z < 0.35 ? desk : (h.z < 0.6 ? shelf : (h.z < 0.9 ? plant : 0.0));
+	m *= step(tc, t) * (1.0 - smoothstep(0.3, 0.6, px));
+	shade = mix(shade, ${f1(ROOM_SILHOUETTE)}, m);
+	return shade * ${f1(ROOM_LIGHT)} * mix(vec3(0.8, 0.82, 0.9), vec3(1.15, 0.98, 0.78), step(0.6, h.x));
+}`;
+// Runs before WINDOW_STREAKS, so the streaks are reflections on the glass over the room.
+const WINDOW_ROOM = /* glsl */ `
+		{
+			vec3 rN = normalize(cross(dFdx(vGlossWorld), dFdy(vGlossWorld)));
+			vec3 rF = inverseTransformDirection(vec3(0.0, 0.0, -1.0), viewMatrix);
+			rN = dot(rN, rF) > 0.0 ? -rN : rN;
+			vec3 rT = normalize(vec3(-rN.z, 0.0, rN.x) + 1e-5);
+			vec3 rL = vGlossWorld - cameraPosition;
+			rL -= rF * dot(rL, rF);
+			vec3 rV = normalize(rF * ${f1(ROOM_EYE)} + rL);
+			float rPx = length(fwidth(vGlossPane.xy)) * 0.7 + 1e-4;
+			float rAlong = dot(vGlossWorld, rT);
+			float rSeed = floor(dot(vGlossWorld, rN) * 2.0 + 0.5) * 7.3 + floor(vGlossWorld.y - vGlossPane.y + 0.5) * 3.1
+				+ dot(rN.xz, vec2(1.3, 2.9));
+			if (vGlossPane.z > 0.0) {
+				vec3 rRoom = windowRoom(vGlossPane, rAlong, vec3(dot(rV, rT), rV.y, dot(rV, rN)), rSeed, rPx);
+				vec3 rSky = reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(1e-3));
+				vec3 rIn = rRoom * dot(rSky, vec3(0.2126, 0.7152, 0.0722));
+				outgoingLight = mix(rIn, outgoingLight, ${f1(ROOM_GLASS)});
+			}
+		}`;
+
+if (GPU) bindPaint(GLOSS_UNIFORMS, { WINDOW_PAN, WINDOW_STREAK_PITCH, WINDOW_STREAK_BLUR, WINDOW_STREAK_GAIN, WINDOW_SHEEN, ...ROOM_K, rimOn: () => rimPaintOn() });
 
 const glossFragment = (classic) => /* glsl */ `
 	{
@@ -2071,6 +2183,7 @@ __LOOK_FINAL__
 		// it a pale blue car at play zoom. Brightness kept, hue mostly dropped.
 		gEnv = mix(gEnv, vec3(dot(gEnv, vec3(0.2126, 0.7152, 0.0722))), 0.8 * gIsChrome);
 		outgoingLight = mix(outgoingLight, gEnv, clamp(gMirror, 0.0, 1.0));
+__ROOM__
 ${WINDOW_STREAKS}
 		if (uGlossGlobal.z > 0.5) outgoingLight = gFinishColor;
 	}
@@ -2242,7 +2355,7 @@ function patchProp(material, { ao = true, gloss = null } = {}) {
   // Lambert — it is the same trap that once drew the diamond's fill with a building's shader.
   const useAO = aoEnabled && ao;
   const key = `prop${useAO ? '-ssao' : ''}`
-    + `${gloss ? `-gloss${classicPaint ? '-classic' : paintLook === 'layered' ? '' : `-${paintLook}`}${rimPaintOn() ? '-rim' : ''}` : ''}`
+    + `${gloss ? `-gloss${classicPaint ? '-classic' : paintLook === 'layered' ? '' : `-${paintLook}`}${rimPaintOn() ? '-rim' : ''}${gloss.room ? '-room' : ''}` : ''}`
     + `${cloudsEnabled ? '-clouds' : ''}${painterlyEnabled ? '-paint10' : ''}`;
   // The painterly part is read when three asks, not now: the brush is tagged on the material after
   // `propMaterial()` returns (main.js `brush`), and it decides what compiles (see `paintPlan`).
@@ -2313,9 +2426,11 @@ uniform vec3 uGlossInvHalf;
 varying vec3 vGlossWorld;
 varying vec3 vGlossBulge;
 varying vec3 vGlossObj;
-varying float vGlossFinish;`)
+varying float vGlossFinish;${gloss.room ? `
+attribute vec4 aPane;
+varying vec4 vGlossPane;` : ''}`)
         .replace('#include <project_vertex>', `#include <project_vertex>
-${GLOSS_VERTEX}`)
+${GLOSS_VERTEX}${gloss.room ? '\n\tvGlossPane = aPane;' : ''}`)
         .replace('#include <color_vertex>', GLOSS_COLOR_VERTEX);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
@@ -2363,7 +2478,7 @@ vec2 gZGrad;
 float gCarSized() {
 	return 1.0 - smoothstep(3.0, 4.0, 1.0 / min(uGlossInvHalf.x, uGlossInvHalf.z));
 }
-${classicPaint ? 'float gFlake;' : GLOSS_PAINT_DECLS}`)
+${classicPaint ? 'float gFlake;' : GLOSS_PAINT_DECLS}${gloss.room ? ROOM_DECLS : ''}`)
         .replace('#include <lights_phong_pars_fragment>', (rim ? RIM_EDGE_FN : '') +
           THREE.ShaderChunk.lights_phong_pars_fragment.replace(GLOSS_SPECULAR_FROM,
             classicPaint ? GLOSS_SPECULAR_CLASSIC
@@ -2376,7 +2491,10 @@ ${classicPaint ? GLOSS_NORMAL_CLASSIC : GLOSS_NORMAL.replace('__LOOK_BASE__', lo
 ${glossFragment(classicPaint || paintLook === 'toon' || paintLook === 'rim')
   .replace('__LOOK_SKY__', look.sky ?? LOOK_DEFAULT_SKY)
   .replace('__LOOK_MIRROR__', look.mirror ?? '')
-  .replace('__LOOK_FINAL__', (look.final ?? '') + (rim ? RIM_SKY : '') + STREAKS)}`);
+  .replace('__LOOK_FINAL__', (look.final ?? '') + (rim ? RIM_SKY : '') + STREAKS)
+  .replace('__ROOM__', gloss.room ? WINDOW_ROOM : '')
+  .replace('WINDOW_REFLECT', gloss.room ? f1(ROOM_REFLECT) : '1.0')}`);
+      if (gloss.room && !shader.fragmentShader.includes('windowRoom(vGlossPane')) throw new Error('gloss: room hook missed');
       // Never a blind replace (CLAUDE.md): a hook that matched nothing is a matte car and no error.
       for (const marker of ['attribute float aFinish', 'vGlossFinish = aFinish', 'aFinish > 2.5 && aFinish < 3.5']) {
         if (!shader.vertexShader.includes(marker)) throw new Error(`gloss: vertex hook missed (${marker})`);
@@ -2530,7 +2648,7 @@ export function cloneProp(material) {
  *                        than the fleet, a cargo box less.
  * @param gloss.mirror    the same for every other finish — glass, metal, tyre. 1 on every vehicle.
  */
-function glossShape({ geometry, floor = -Infinity, amount = 1, mirror = 1 }) {
+function glossShape({ geometry, floor = -Infinity, amount = 1, mirror = 1, room = false }) {
   if (!geometry.boundingBox) geometry.computeBoundingBox();
   const box = geometry.boundingBox;
   const lo = Math.max(box.min.y, floor);
@@ -2541,7 +2659,7 @@ function glossShape({ geometry, floor = -Infinity, amount = 1, mirror = 1 }) {
     2 / Math.max(box.max.y - lo, 1e-3),
     2 / Math.max(box.max.z - box.min.z, 1e-3),
   );
-  return { amount, mirror, centre, invHalf };
+  return { amount, mirror, centre, invHalf, room };
 }
 
 /**
