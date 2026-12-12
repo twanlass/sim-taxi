@@ -1526,7 +1526,13 @@ puts back the dark blurred well and the NES B and A discs.
   swing itself has inertia (`YAW_LAG`) and is capped by the turning circle at that speed (below).
   Measured: a quarter turn at full Loco takes 1.28s and carries 20.5 units before the nose is
   round, and the course is back on the nose 0.13s after that, so it does not skate. A hard turn above cruise scrubs speed
-  (`TURN_SCRUB`). Lifting off Loco or braking is how a tight corner is made.
+  (`TURN_SCRUB`). Lifting off Loco or braking is how a tight corner is made. On top of the flat
+  grip, `slipCatch` (`SLIP_CATCH`, per second, 0 by default) takes back that share of the slide as
+  well, so a turn that asks for more than the grip has slides to `(demand − grip) / catch` and no
+  further, instead of sliding wider for the whole corner. It applies in normal turning only; a drift
+  and the handbrake keep their own grip. On Tyler's tuned circles (0.5 and 2), a 90° turn at the gas
+  top of 16 u/s peaks at 12° of slip with no catch and 0° at a catch of 10 (or a grip of 65); at
+  Loco's 24.2 it is 43° against 6° (18° at grip 65).
 - **The ¾ stick ignores the camera's tilt.** The camera looks down from 33°, so streets that meet
   square on the ground are drawn 28.6° off horizontal, and reading a push exactly as drawn put the
   natural 45° diagonal just outside its street's snap window and made the stick 1.83× as sensitive
@@ -1944,7 +1950,8 @@ flip it by hand. Copy gives both, under `touch` and `pad`.
 
 **On a phone it opens on a quick set** (Tyler: "simple and usable on iPhone"): the stick switch, the
 steering stick's dead zone, Slow turn (`turnTight`), Fast turn (`turnTop`) and Smoothing
-(`yawLag`), each a big slider on one line, then an Assists row of two chips, Lane (`laneOn`, lane
+(`yawLag`), Grip (`latGrip`, read out as the speed a full turn starts to slide at, `slideOnset`)
+and Catch (`slipCatch`), each a big slider on one line, then an Assists row of two chips, Lane (`laneOn`, lane
 assist) and Turn (`turnDetent`, the turn detent), each lit while on and kept per stick. Copy, Reset,
 Viz (the steering overlay, so the assists can be watched working) and More sit on top; More
 shows everything. With a mouse it opens on everything. The ⚙️ panel's **Drive panel 🎛** row (`driveButton`, live)

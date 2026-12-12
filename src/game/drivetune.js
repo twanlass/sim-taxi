@@ -21,6 +21,7 @@
  * which, and can flip it by hand. Everything else is shared.
  */
 import { MPH_PER_UNIT } from '../sim/traffic.js';
+import { slideOnset } from './freedrive.js';
 
 const STORE_KEY = 'simTaxi.driveTune';
 
@@ -69,6 +70,7 @@ const STEERING = [
 ];
 const GRIP = [
   ['Tyre grip', 'latGrip', 3, 200, 1, num(0, ' u/s²'), 'Sideways grip before it slides'],
+  ['Slide catch', 'slipCatch', 0, 40, 0.5, num(1, '/s'), 'Extra grip that grows with the slide, so a normal turn slides less far (drifts unaffected)', 2],
   ['Drift grip', 'driftGrip', 1, 60, 0.5, num(1, ' u/s²'), 'Sideways grip while drifting — lower slides further'],
   ['Handbrake grip', 'driftHoldGrip', 1, 60, 0.5, num(1, ' u/s²'), 'Sideways grip as a handbrake drift breaks away — lower slides further'],
   ['Grip comes back', 'driftGripRamp', 0, 2, 0.05, num(2, 's'), 'How long a handbrake drift takes to bite back to full grip — longer slides further'],
@@ -93,6 +95,12 @@ const QUICK = [
   ['Slow turn', 'turnTight', 0.5, 12, 0.05, num(2, 'u'), 'Turning circle when slow — smaller turns sharper', 2.5],
   ['Fast turn', 'turnTop', 2, 60, 0.05, num(2, 'u'), 'Turning circle flat out — smaller turns sharper', 3],
   ['Smoothing', 'yawLag', 0.002, 0.6, 0.002, num(3, 's'), 'Lag before a turn builds and dies — more is smoother, less is twitchier', 3],
+  // Tyre grip in normal turning (Tyler, 2026-12-12: "a little slippery / drifts too much in normal
+  // turning"). Grip's readout is not its own number but what it buys: the speed a full turn starts
+  // to slide at, on the circles above (`slideOnset`; filled in by `createDriveTune`, which has the
+  // car). Catch is how far it slides once it does. Both are the car's, shared by both sticks.
+  ['Grip', 'latGrip', 10, 150, 1, null, 'Sideways grip in a normal turn. Shows the speed a full turn starts to slide at', 1.4],
+  ['Catch', 'slipCatch', 0, 40, 0.5, num(1, '/s'), 'How hard the tyres pull a slide back in — more slides less far. Drifts unaffected', 2],
 ];
 // ...and the assists, one row of chips under them, each lit while its assist is on (Tyler,
 // 2026-12-03: "a toggle turn on / off driving assist features"). One row rather than a switch each
@@ -376,7 +384,12 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
     section(null, dead, deadDefault, [DEAD_ROWS[kind]]);
   }
   host = quick;
-  section(null, car, carDefault, QUICK);
+  // The grip row reads out where a full turn starts sliding, which needs the live car and top speed.
+  const slideAt = () => {
+    const v = slideOnset(car, car.loco ?? gameLoco());
+    return Number.isFinite(v) ? `${Math.round(v * MPH_PER_UNIT)} mph` : 'never';
+  };
+  section(null, car, carDefault, QUICK.map((r) => (r[5] ? r : Object.assign([...r], { 5: slideAt }))));
   chipRow(car, carDefault, 'Assists', ASSISTS);
   const paintWhich = () => {
     for (const [b, kind] of whichButtons) b.classList.toggle('is-active', kind === active);
