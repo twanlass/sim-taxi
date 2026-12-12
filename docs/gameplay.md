@@ -4571,62 +4571,41 @@ as an NES pad's buttons — Loco Mode is **A**, the brake **B** — black plasti
 centre with the letter debossed in it, and no white shine: the glint, its dot and the dish's lit
 rim are hidden (`.nes-shine`; Tyler, 2026-10-20, "remove the cartoony white shine graphics").
 `?buttons=classic` puts the shine back, and `?pedals=classic` brings back the round pedals with
-lightning and stop icons from before the NES look. **Hold to
-enable, release to pause.** A short tap costs a short slice, a long hold flows until the tank is
-empty. Full tank is 15 seconds of boost. The decision is *how long* to press as well as *when*.
-The fuel level is the arc gauge round the pedal (`#boost-meter`, `game/fuelarc.js`), a 140° crown
-over the top of it (~197° under `?pedals=classic`) standing 16 units of the button's 150 off its
-edge (8 under `?buttons=classic`), off a `--pct`
-CSS variable, dropping as you drain and climbing as a drop-off pours fuel in.
+lightning and stop icons from before the NES look. **Hold to enable, release to pause.**
 
-**The bar burns like a fuse while Loco is on.** The tailpipe's own flame (`tongueOutline`, its three
-tongues and four frames at the plume's 16fps) burns off the fuel's front, lying along the bar and
-bent to it, trailing back over the fuel already spent the way the plume trails the taxi. It is
-about as wide as the bar and fades in from clear, its base starting a little way back inside the
-fuel, so it rises out of the bar rather than sitting on the end of it. It grows
-and goes out on the plume's own envelope (`locoFlame.state.heat`) and is always Loco orange
-(`drawFuseFlame` in main.js, `bendFlame`/`flameAngle` in game/fuelarc.js). Only the front burns. A
-bar on fire end to end would read the same full as empty, and it sits under both thumbs (Tyler,
-2026-10-20). `?locobar=classic` is the plain bar.
+**Loco is the gas: the tank is bottomless.** There is no fuel gauge, nothing pays fuel and nothing
+sells it (Tyler, 2026-12-01: "prototype loco as gas for non-joystick mode", after
+[Joystick mode](#steering) had it first). `boost.state.fuel` is pinned full every frame in main.js
+(`bottomlessTank`) rather than topped up, so the clock's mode can never reach `'empty'`, and
+everything that only happens on an empty tank — the grey lockout and its climb back to a quarter, the
+stall's escape hatch, the `dry` haptic — simply never fires. The arc round the pedal is hidden
+(`body.fuel-bottomless #boost-meter .boost-arc`, *visibility* rather than `display`, because the
+docked combo meter and the 🚨 live inside `#boost-meter` and the speech card docks off the arc's
+box). `flyEnergyToBoost` drops its sparks, so a drop-off, a package, a burger, a drift kick, a Big Air
+landing and the stuntman barricade pay what they pay and no fuel. [The gas station](#the-gas-station)
+has nothing to sell — the pump refuses a full tank (`canFuel`) — so it stands as scenery.
 
-**Every drop of it is earned, except the way back out of empty.** The run opens with **a third of a tank**, each
-successful drop-off pours in **another third**, a [delivered package](#the-rest-of-it) pours in **a
-sixth**, a [burger run](#the-burger-run) pours in **15%**, and [the gas station](#the-gas-station) fills it —
-that is the whole list of sources, and the first three are jobs done. The last two are bought: $10
-at the window, and up to $15 at the pump.
-A top-up that lands while you're still holding the button rolls straight back into boost rather than
-making you press again.
+**And the gas is the only thing that moves the cab.** The routed taxi still plans and steers its own
+route, but off the pill it rolls to a stop instead of cruising (Tyler, 2026-12-01: "Need to remove the
+auto drive as well. Cab only moves when gas is pressed"). main.js sets `taxi.coasting` whenever the
+burn is off (`coastOn`), and sim/traffic.js caps the taxi's speed at last frame's less `COAST_DECEL`
+(8 u/s², ~30 units and 2.8s from Loco's top) — a `min` over what the branch decided, so a red or a
+leader still brakes it harder and it can never pull away. The drift's slide and every hop fly on
+regardless, as they always have. A taxi rolled to a stop mid-box holds the cross traffic the way the
+brake does. Not while something else is driving it (a cut scene, a lot's window or pump, the depot's
+wait for a gap), not under the stick, and not in a still, the bot, the bench or the soak. So every
+metre is driven at Loco speed under Loco's rules: it runs reds, and held behind a car past the
+overtake's grace it rams. Letting go is how you wait. The tutorial's "Hold to floor it" beat comes in
+on the tap on the first rider rather than after the first drop-off (`boostEarly`), since nobody can
+make a drop-off without it. `?autodrive=classic` keeps the bottomless tank and lets the taxi cruise
+itself again.
 
-**An empty tank climbs back to a quarter, so the gas pedal is never dead for good.** Spend it all and
-the gas pedal goes grey and dead (`.is-empty`, `disabled`) — and then the tank starts climbing behind it
-at `BOOST_FLOOR_FRACTION / BOOST_REGEN_SECONDS`, a quarter of a tank over **five seconds**, with the
-button coming alive on the frame it lands. Four things make it a recovery rather than a refill:
-
-- **Only `'empty'` recharges.** Not a partial tank, not a tank being spent, not one frozen inside
-  the `'cooldown'` momentum window. A player who let go with a sliver left keeps the sliver and gets
-  no trickle; the climb answers a dead button, and running the tank out is what asks the question.
-  (Spending that sliver is what runs it out, so the sliver is never a trap — just not a head start.)
-- **It stops at a quarter.** 3.75 seconds of boost, half what a fare pays and a package and a half.
-  Waiting is the worst rate in the game and it caps out immediately; deliveries are still the only
-  way to a full tank, and a tank above zero never moves on its own.
-- **The gas pedal stays dead for the whole five seconds** rather than waking on the first frame with a
-  sixtieth of a second in it and going grey again under the player's thumb. A delivery outranks the
-  climb: a pour lights the button on the frame it starts.
-- **The climb is shown, in grey.** The gas pedal greys out, and the fuel gauge carries the climb: the
-  arc fills back to a quarter in **grey** (`#fuel-grad-dead`, swapped in under
-  `#boost-meter.is-empty`), so the bar says "not yet" the same way the pedal does (Tyler,
-  2026-10-21). On the frame the pedal wakes, both snap back to colour with a half-second flash of
-  the burn's glow (`.is-woke`, `wakeLoco` in main.js), which is the moment to press.
-  `?locogrey=classic` is the muted gold and no flash. The climb rides the pour's envelope —
-  `updateBoostButton` feeds the recharge to `game/boostmeter.js` as a pour, so the climb gets that
-  envelope and the spring at the end of it for free — but not its movement or its full glow
-  (`#boost-meter.is-charging.is-filling`): a gauge bouncing on a pedal that refuses the press reads
-  as "press me". The spring fires on the frame the button wakes.
-
-Both ways out of a boost — letting go, and running the tank dry — pass through the one-second
-`'cooldown'` momentum window first, so `'empty'` is where a drained tank lands *after* that tail
-rather than the instant the fuel runs out. See
-[traffic.md](traffic.md#boost-crazy-taxi-mode) for what stays armed through it.
+What the decision becomes is *when* and *for how long* to hold, with the cost carried by the road
+rather than a meter: Loco is what runs reds, rams cars and charges every hit. The risk Tyler was
+warned about going in is that Loco stops being a resource at all and the patrol chase, tuned against
+what a tank could carry (game/patrol.js), gets easy to lose. `?locogas=classic` (and Joystick mode's
+own `?fuel=limited`) puts the tank, the gauge and every source of fuel back:
+[the tank](gameplay-history.md#the-tank-before-loco-became-the-gas).
 
 **A tap and a hold are two different inputs, and only one of them moves the camera.** `heldSeconds()`
 on the boost clock times the current press, and past `LOCO_PUNCH_HOLD` (0.25s) the frame pushes in
@@ -4634,14 +4613,6 @@ for as long as it lasts — see
 [rendering.md](rendering.md#loco-modes-push-in). Anything else keyed on the press has the same
 question to answer: taps are frequent here by design, so a jab must be allowed to spend its slice of
 fuel without the view reacting to it.
-
-Waiting buys back nothing above that bottom quarter, so the meter says how the run is going: all
-but the bottom quarter of it was earned by a fare, and three deliveries is a full tank. Opening with
-a third rather than empty keeps the toy in reach on the first fare — an empty start leaves the
-button dead in the hand until the first drop-off lands, which is the same reason the recharge exists
-at all: a run that has spent its tank and is between fares should still have one straightaway's
-worth of Loco Mode within five seconds of asking. History:
-[the old boost economy](gameplay-history.md#crazy-taxi-mode).
 
 **There is no case where holding it does nothing.** [The drop-off dispatches
 itself](#the-drop-off-dispatches-itself), so the taxi is never `parked` with a rider aboard and
@@ -4895,6 +4866,10 @@ Two consequences worth knowing:
   deep — so the press is refused and a held one is released for as long as the visit lasts.
 
 ## The gas station
+
+**With Loco as the gas it is scenery.** A bottomless tank has nothing missing, so the pump refuses
+the tap ([Crazy-taxi mode](#crazy-taxi-mode)); ambient cars still fill up. Everything below is the
+station under `?locogas=classic`.
 
 **Tap the gas station.** Every city has one (it used to roll against the car wash). The taxi drives
 round to the forecourt, turns in off the street along the block's +Z edge, rolls under the canopy,
