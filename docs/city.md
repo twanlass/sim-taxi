@@ -290,7 +290,9 @@ north-south line it replaced, and `?lroute=classic` the east-west one before tha
   crosses it and has no truss. Under `?ltrainwest=classic` it does: the bents either side stand 34
   apart, and any straight span past `TRUSS_FROM` (20) gets a through Warren truss standing up past
   the train's roof, its own mesh on a plain material that never fades (Tyler: "don't do any truss
-  fading"). `planRiver` still keeps the drawbridge's leaf off the north-south arterial's line
+  fading"). Wherever a truss stands it casts **no shadow**: its web's diagonal bars striped the
+  garage's yellow wall in half the cities and read as z-fighting on a phone (2026-12-12). The deck and
+  columns still cast. `planRiver` still keeps the drawbridge's leaf off the north-south arterial's line
   ([river.md](river.md#which-crossings-bridge)), so the bridges are where they were.
 - **Off the north end** it runs on over the north park (`NORTH_PARK_DEPTH`, `coastNorth()`) and
   fades past it; off the west end it fades between the far column's towers.

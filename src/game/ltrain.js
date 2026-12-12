@@ -1077,9 +1077,13 @@ export function createLTrain(scene, rng, { sparks = null, lights = true, intro =
     if (intro) introMaterial(trussMaterial, { bayer: true });
     truss = new THREE.Mesh(addIntro(trussGeo), trussMaterial);
     truss.name = 'ltrain-truss';
-    truss.castShadow = true;
-    // Still for the whole run: drawn into the standing city's shadow map (game/splitshadow.js).
-    truss.userData.staticShadow = true;
+    // Casts no shadow. A Warren web's shadow is a row of diagonal bars, and the long straight that
+    // earns a truss is very often the street beside the garage: in 3 of 6 seeded cities (2, 4, 7)
+    // the bars striped the depot's yellow +Z wall from end to end, which at phone zoom reads as
+    // z-fighting and got reported as such (2026-12-12). The scan finds no coplanar pair there,
+    // and with the truss's caster switched off the wall is clean. The deck and the columns still
+    // cast, so the line keeps its band of shadow across the street.
+    truss.castShadow = false;
     truss.receiveShadow = true;
     // A node material's intro is its `positionNode`, which the shadow pass is handed too.
     if (intro && !trussMaterial.isNodeMaterial) truss.customDepthMaterial = introDepth();
