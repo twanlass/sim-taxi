@@ -210,6 +210,15 @@ const STOPPED_V = 0.3;
 // Sideways grip, in u/s² — the lateral acceleration the tyres can give before the car slides.
 // 38 took 0.98s and 15.9 units to bring a quarter turn round at full Loco; 46 takes 0.83s and 13.5.
 const LAT_GRIP = 46;
+// ...and a catch on top of it, per second: the tyres take back this share of the slide each second
+// as well as the flat `LAT_GRIP`, so a slide stops growing at `(demand − grip) / catch` instead of
+// for as long as the turn asks for more than the grip has (Tyler, 2026-12-12: "a little slippery /
+// drifts too much in normal turning"). Flat grip alone is all-or-nothing: below the threshold the
+// car never slides, above it the slide grows the whole corner. Measured on the turn loop with
+// Tyler's tuned circles (`turnTight` 0.5, `turnTop` 2, `yawLag` 0.076), a 90° turn at the gas top of
+// 16 u/s peaks at 12° of slip with no catch and 0° at 10; at Loco's 24.2, 43° against 6°. Normal
+// turning only: a drift and the handbrake keep their own grip.
+const SLIP_CATCH = 0;
 // How sharp the taxi can turn is two turning circles, in units of radius (Tyler, 2026-11-25, on the
 // five sliders that used to share the job: "can we simplify that lol"). `TURN_TIGHT` is the tightest
 // it will ever turn, which is what it does at low speed; above that the circle grows with the
@@ -312,7 +321,7 @@ const WALL_GLANCE = 0.5;
 // - reverse at 8 u/s with no hold (`reverseDelay` 0): stopped with the brake held, it backs at once.
 export const FREE_TUNING = Object.freeze({
   cruise: SPEED, loco: 24.2, accel: ACCEL, brake: 27, coast: COAST,
-  latGrip: LAT_GRIP, turnTight: 3.6, turnTop: 6.5, turnFloorV: TURN_FLOOR_V,
+  latGrip: LAT_GRIP, slipCatch: SLIP_CATCH, turnTight: 3.6, turnTop: 6.5, turnFloorV: TURN_FLOOR_V,
   turnGain: 30, yawLag: 0.01, turnScrub: TURN_SCRUB,
   relSpan: 1.6, steerCurve: 3, assistDeg: 0, settle: 0,
   wallTurn: 2.5, wallKeep: WALL_KEEP, bodyR: BODY_R, wallSmooth: WALL_SMOOTH, kerbH: KERB_H,
@@ -360,6 +369,20 @@ export const FREE_TUNING = Object.freeze({
 // per stick (game/drivetune.js, `PER_INPUT`), and `FREE_TUNING` above is the touch one. Empty is a
 // pad that steers exactly like the thumb. The Save button (game/tunesave.js) writes here.
 export const PAD_STEER = Object.freeze({});
+
+/**
+ * The slowest speed a full turn outruns the tyres at, in u/s, or `Infinity` if it never does below
+ * `top` — the Drive panel's Grip readout. A held turn asks the tyres for `v · rate` of sideways
+ * pull, the rate being the turning circles' `v / R(v)` under `TURN_MAX`, the same sum the loop
+ * does; past `latGrip` the car starts to slide. (The catch then limits how far: see `SLIP_CATCH`.)
+ */
+export function slideOnset(tune, top) {
+  for (let v = 0.5; v <= top + 1e-9; v += 0.1) {
+    const circle = Math.max(tune.turnTight, tune.turnTop * (v / Math.max(top, 1e-3)) ** 2);
+    if (v * Math.min(TURN_MAX, v / circle) > tune.latGrip) return v;
+  }
+  return Infinity;
+}
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -1270,7 +1293,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       slip -= Math.sign(slip) * Math.min(Math.abs(slip), grip * dt);
       v = Math.sign(v || 1) * Math.sqrt(Math.max(0, sp * sp - slip * slip));
     } else {
-      slip -= Math.sign(slip) * Math.min(Math.abs(slip), (drifting ? tune.driftGrip : tune.latGrip) * dt);
+      const grip = drifting ? tune.driftGrip : tune.latGrip + tune.slipCatch * Math.abs(slip);
+      slip -= Math.sign(slip) * Math.min(Math.abs(slip), grip * dt);
     }
     if (drifting) v = Math.max(0, v - DRIFT_SCRUB * dt);
     // A hard turn above cruise costs speed.
