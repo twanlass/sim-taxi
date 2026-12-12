@@ -495,6 +495,15 @@ export function createSplitShadow(sun, {
     }
 
     updateBefore(frame) {
+      // The wet-road mirror (game/rain.js) renders before the frame's own passes and turns
+      // `sun.shadow.autoUpdate` off around itself, to read the maps as they stand rather than pay
+      // to redraw them. It must not claim the frame: it used to, and since the mirror is the first
+      // render of every wet frame, the main pass then found the frame already handled and the
+      // movers' map was never drawn again for as long as the road stayed wet — every car's shadow
+      // gone, or left behind where the car had been when the rain started (measured headless,
+      // 2026-12-12: 2 draws in 20 s, 11 of 13 asks refused). The standing city's map was unhurt
+      // only because it redraws on `needsUpdate`, which the mirror does not touch.
+      if (!sun.shadow.autoUpdate) return;
       if (frame.frameId === lastFrame) return;
       lastFrame = frame.frameId;
       sceneRef = frame.scene;
@@ -541,7 +550,7 @@ export function createSplitShadow(sun, {
     /** Whether a mesh is drawn into the static map. */
     isStatic: (mesh) => mesh.layers.isEnabled(STATIC_SHADOW_LAYER),
     stats: () => ({
-      ...stats, staticSize: staticShadow.mapSize.x, dynamicSize: dynamicShadow.mapSize.x, moverHalf: MOVER_HALF,
+      ...stats, frames: frameCount, staticSize: staticShadow.mapSize.x, dynamicSize: dynamicShadow.mapSize.x, moverHalf: MOVER_HALF,
     }),
     /** For the probe: run one frame's bookkeeping, and the dynamic pass's hide and restore, without a GPU. */
     debug: {

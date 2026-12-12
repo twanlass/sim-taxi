@@ -25183,6 +25183,22 @@ for (const viewName of ['side', 'quarter']) {
   check('split shadow: the shadow cull never culls a static caster, however far off screen',
     split2.isStatic(fresh) && fresh.castShadow === true);
   cull.restore();
+
+  // The wet-road mirror renders first on a wet frame, with the sun's `autoUpdate` off so it reads the
+  // maps instead of redrawing them. It must leave the frame to the main pass: when it claimed it, the
+  // movers' map was not drawn again until the road dried, and every car lost its shadow (2026-12-12).
+  const sunM = new THREE.DirectionalLight();
+  sunM.castShadow = true;
+  const splitM = createSplitShadow(sunM, {});
+  const nodeM = sunM.shadow.shadowNode;
+  const framesBefore = splitM.stats().frames;
+  sunM.shadow.autoUpdate = false;
+  nodeM.updateBefore({ frameId: 1, scene: sc, camera: cam });
+  sunM.shadow.autoUpdate = true;
+  const afterMirror = splitM.stats().frames;
+  nodeM.updateBefore({ frameId: 1, scene: sc, camera: cam });
+  check('split shadow: a pass that reuses the maps (the wet-road mirror) leaves the frame to the main pass',
+    afterMirror === framesBefore && splitM.stats().frames === framesBefore + 1);
 }
 
 // Safari's 8 KB cap on a WGSL function's `var`s (util/wgsllets.js). The rewrite has to make a `let`
