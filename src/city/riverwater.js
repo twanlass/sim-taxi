@@ -522,9 +522,22 @@ const tslConstants = () => (tsl ??= {
   SMOOTH_AMP, SMOOTH_DETAIL, EDGE_SOFT, SEA_BED, SEA_RUN_IN, F0, REFLECT_FLOOR, ABSORB, SHINE, GLINT, CAUSTIC,
 });
 let waterNodes = null;
+
+/**
+ * The river's uniforms and constants as plain numbers, for a reader outside the shader
+ * (tools/rrsc.mjs, which hands them to the native port). Colours are linear.
+ */
+export function waterState() {
+  const plain = (v) => (typeof v === 'number' ? v : v.toArray ? v.toArray() : v.map(plain));
+  const u = {};
+  for (const [k, { value }] of Object.entries(UNIFORMS)) u[k] = plain(value);
+  return { uniforms: u, constants: { ...tslConstants() }, style };
+}
 const nodes = () => (waterNodes ??= createWaterNodes(UNIFORMS, tslConstants()));
 
 function patchWater(material) {
+  // `state` is the function, not a copy: the uniforms move every frame (tools/rrsc.mjs calls it).
+  material.userData.water = { kind: 'river', state: waterState };
   if (material.isNodeMaterial) {
     material.userData.sharedWater = 'river';
     return waterNodeMaterial(material, nodes(), tslConstants());
@@ -731,6 +744,10 @@ export function patchLakeWater(material, lake) {
  */
 function patchStillWater(material, kind, shape, edgeGlsl, tune, edgeNode) {
   material.userData.snow = false;
+  // What this body of water is, for a reader outside the shader (tools/rrsc.mjs, the native port).
+  material.userData.water = {
+    kind, pond: shape.uPond.value.toArray(), lobes: shape.uPondLobes.value.toArray(), tune: { ...tune },
+  };
   if (material.isNodeMaterial) {
     material.userData.sharedWater = kind;
     return waterNodeMaterial(material, nodes(), tslConstants(), { edge: edgeNode, tune });

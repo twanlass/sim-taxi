@@ -69,7 +69,7 @@ async function bakeOnce() {
   const keep = h.draws.filter((d) => !d.hidden);
   const header = {
     version: h.version, kind: 'city', seed: h.seed, renderer: h.renderer,
-    geometries: h.geometries, draws: keep, proc: h.proc, ao: h.ao,
+    geometries: h.geometries, draws: keep, textures: h.textures, proc: h.proc, ao: h.ao,
     movers: a.length - still.length, effectsLeftOut: h.draws.length - keep.length,
   };
   const sha = await writeRRSC(out, header, dump.blob);
@@ -94,8 +94,17 @@ async function verify(path) {
     const p = f32(g.position, g.vertices * 3);
     if (p.some((v) => !Number.isFinite(v))) fail(`geometry ${gi} has a non-finite position`);
   }
+  for (const [gi, g] of h.geometries.entries()) {
+    if (g.uv != null && (g.uv % 4 || g.uv + g.vertices * 8 > blob.length)) fail(`geometry ${gi} uv out of the blob`);
+  }
+  for (const [ti, t] of (h.textures ?? []).entries()) {
+    if (t.offset + t.width * t.height * 4 > blob.length) fail(`texture ${ti} out of the blob`);
+  }
   for (const d of h.draws) {
     if (d.instances && d.instanceMatrix + d.instances * 64 > blob.length) fail(`${d.name} instance matrices out of the blob`);
+    for (const k of ['map', 'alphaMap']) {
+      if (d[k] != null && !(d[k] < (h.textures ?? []).length)) fail(`${d.name} ${k} ${d[k]} is not a texture`);
+    }
   }
   // Landmarks every city has (main.js names them; docs/city.md).
   const tops = new Set(h.draws.map((d) => d.top));

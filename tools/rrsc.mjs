@@ -22,13 +22,19 @@ import { createHash } from 'node:crypto';
 
 export const VERSION = 3;
 
-/** Opens the game under the WebGPU renderer (SwiftShader, drawn offscreen) or WebGL. */
-export async function openGame({ base, query, width = 852, height = 393, dpr = 1, gpu = true }) {
+/**
+ * Opens the game under the WebGPU renderer (drawn offscreen) or WebGL. `adapter` picks the WebGPU
+ * adapter: `swiftshader` (the default, and the only one a cloud box has) or `hardware`, the
+ * machine's own GPU — on the Mac, Apple's, the same family the phone and the iOS Simulator draw
+ * with. Headless Chrome gets it with nothing more than `--enable-gpu`.
+ */
+export async function openGame({ base, query, width = 852, height = 393, dpr = 1, gpu = true, adapter = 'swiftshader' }) {
   // Required here rather than at the top, so the readers in this file work without a browser.
   // Playwright is not a project dependency; the cloud boxes and the Mac each have it installed globally.
   const { chromium } = createRequire(import.meta.url)('playwright');
   const browser = await chromium.launch({ args: gpu
-    ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader']
+    ? (adapter === 'hardware' ? ['--enable-unsafe-webgpu', '--enable-gpu']
+      : ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader'])
     : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr });
   // A headless page cannot present WebGPU; game/gpucapture.js draws into a target instead.
@@ -50,7 +56,72 @@ export async function lookState(page) {
     return { ringTight: s.RING_TIGHT, ringBroad: s.RING_BROAD, falloff: s.FALLOFF, maxDepthDiff: s.MAX_DEPTH_DIFF,
       strength: f.STRENGTH, minTexels: 1, maxTexels: 6, half: true };
   });
-  return { proc, ao };
+  // The look the lit materials, the haze, the fog bank, the sky and the grade read, as uniforms
+  // at this frame (util/gpumaterial.js, game/gpufog.js, game/scene.js, game/colorgrade.js). The
+  // grade's LUT goes in the blob as RGBA float32 (`lut`, an offset; `lutSize` a side).
+  const look = await page.evaluate(async () => {
+    const geo = await import('/src/util/geo.js');
+    const fog = await import('/src/game/edgefog.js');
+    const cg = await import('/src/game/colorgrade.js');
+    const { scene } = window.__taxi;
+    const sky = scene.getObjectByName('sky');
+    const su = sky?.material?.uniforms;
+    const c3 = (c) => [c.r, c.g, c.b];
+    const lights = [];
+    scene.traverseVisible((o) => {
+      if (!o.isLight) return;
+      lights.push({ type: o.type, name: o.name, color: c3(o.color).map((v) => v * o.intensity),
+        ground: o.groundColor ? c3(o.groundColor).map((v) => v * o.intensity) : null,
+        position: o.getWorldPosition(o.position.clone()).toArray(), castShadow: Boolean(o.castShadow),
+        distance: o.distance ?? null, decay: o.decay ?? null });
+    });
+    const lut = cg.GRADE_UNIFORMS.colorGradeLut.value;
+    const img = lut.image;
+    return {
+      lights,
+      shadow: { color: c3(geo.SHADOW_UNIFORMS.uShadowColor.value), tint: geo.SHADOW_UNIFORMS.uShadowTint.value, knee: 0.45,
+        bias: scene.children.find((o) => o.isDirectionalLight && o.castShadow)?.shadow.bias ?? 0,
+        normalBias: scene.children.find((o) => o.isDirectionalLight && o.castShadow)?.shadow.normalBias ?? 0 },
+      haze: scene.fog ? { color: c3(scene.fog.color), near: scene.fog.near, far: scene.fog.far } : null,
+      sky: su ? { top: c3(su.topColor.value), bottom: c3(su.bottomColor.value), exponent: su.exponent.value } : null,
+      edgeFog: fog.EDGE_FOG ? {
+        uniform: [fog.edgeFogUniform.x, fog.edgeFogUniform.y, fog.edgeFogUniform.z, fog.edgeFogUniform.w],
+        sun: [fog.edgeFogSun.x, fog.edgeFogSun.y, fog.edgeFogSun.z, fog.edgeFogSun.w],
+        shade: fog.FOG_SHADE, cost: fog.FOG_COST,
+        consts: Object.fromEntries(Object.entries(fog).filter(([k, v]) => k.startsWith('FOG_') || k === 'FLOOR_Y')
+          .filter(([, v]) => typeof v === 'number' || Array.isArray(v))),
+      } : null,
+      // The bloom's chain (game/gpubloom.js glowState): strength, the per-kind multiplier, reach.
+      glow: await import('/src/game/gpubloom.js').then((m) => ({ ...m.glowState })).catch(() => null),
+      passes: await (async () => {
+        const shot = await import('/src/util/shot.js');
+        return { ao: shot.getAmbientOcclusion(), bloom: shot.getBloom(), crt: shot.getCrt(), rim: shot.getRimColor() };
+      })(),
+      // The painterly ground's uniforms (util/geo.js PAINT_UNIFORMS, util/gpupaving.js), raw components.
+      paint: Object.fromEntries(Object.entries(geo.PAINT_UNIFORMS).flatMap(([k, u]) => {
+        const v = u.value;
+        if (typeof v === 'number') return [[k, [v]]];
+        if (v?.isColor) return [[k, [v.r, v.g, v.b]]];
+        if (v?.isVector2 || v?.isVector3 || v?.isVector4) return [[k, v.toArray()]];
+        return [];
+      })),
+      // The river's surface (city/riverwater.js): uniforms, constants, the time it stands at.
+      // Read off the river's own material rather than by importing the module: once a file has been
+      // edited under the dev server, a fresh import is a second instance with none of the city's values.
+      water: (() => {
+        let state = null;
+        window.__taxi.scene.traverse((o) => { state ??= o.material?.userData?.water?.state?.() ?? null; });
+        return state;
+      })(),
+      // On unless `?painterly=classic` (game/renderpath.js decideLooks).
+      painterly: new URLSearchParams(location.search).get('painterly') !== 'classic',
+      // The CRT's dials as the screen pass reads them (game/gpucrt.js); a shot is a still, so its clock is 0.
+      crt: window.__taxi.crt?.state ? { ...window.__taxi.crt.state, time: 0 } : null,
+      grade: { uniform: [cg.gradeUniform.x, cg.gradeUniform.y, cg.gradeUniform.z, cg.gradeUniform.w], size: cg.LUT_SIZE,
+        data: img?.data ? Array.from(img.data) : null, dataType: img?.data?.constructor?.name ?? null },
+    };
+  });
+  return { proc, ao, look };
 }
 
 /**
@@ -70,6 +141,13 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look }) {
   const stillPromise = wantStill ? (window.__taxi.gpuCapture?.() ?? Promise.resolve(document.querySelector('canvas').toDataURL('image/png'))) : null;
   const { scene } = window.__taxi;
   scene.updateMatrixWorld(true);
+  // What each mesh sends the bloom (game/gpubloom.js `levelOf`): 0 for anything not marked.
+  const bloomMod = await import('/src/game/bloom.js').catch(() => null);
+  const glowMod = await import('/src/game/gpubloom.js').catch(() => null);
+  const marked = bloomMod?.emissiveList?.() ?? new Set();
+  const bloomOf = (o) => (glowMod?.glowState.enabled && marked.has(o)
+    ? (bloomMod.BLOOM_INTENSITY[o.userData.bloomKind] ?? 1) * glowMod.glowState.intensity * (o.userData.bloomScale ?? 1)
+    : 0);
   const onlySet = only && new Set(only);
   const exceptSet = except && new Set(except);
 
@@ -145,6 +223,39 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look }) {
     if (pad) { chunks.push(new Uint8Array(pad)); bytes += pad; }
     return off;
   };
+  // Textures, whole: RGBA8 rows top first, as a canvas reads them (`flipY` says which way up three
+  // put them on the GPU). A data texture's own bytes when it has them. Null when there is nothing a
+  // canvas can draw and no bytes (a render target).
+  const textures = [];
+  const textureIndex = new Map();
+  const textureOf = (tex) => {
+    if (!tex) return null;
+    if (textureIndex.has(tex.uuid)) return textureIndex.get(tex.uuid);
+    const img = tex.image;
+    let width = 0, height = 0, data = null;
+    if (img?.data && img.width && img.height && (img.data instanceof Uint8Array || img.data instanceof Uint8ClampedArray)
+        && img.data.length === img.width * img.height * 4) {
+      width = img.width; height = img.height; data = new Uint8Array(img.data);
+    } else if (img && img.width > 0 && (typeof img.getContext === 'function' || img instanceof ImageBitmap || img instanceof HTMLImageElement)) {
+      width = img.width; height = img.height;
+      try {
+        const cv = document.createElement('canvas'); cv.width = width; cv.height = height;
+        const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0);
+        data = new Uint8Array(cx.getImageData(0, 0, width, height).data.buffer);
+      } catch { data = null; }
+    }
+    if (!data) { textureIndex.set(tex.uuid, null); return null; }
+    tex.updateMatrix?.();
+    const entry = {
+      name: tex.name || '', width, height, offset: push(data),
+      srgb: tex.colorSpace === 'srgb', flipY: Boolean(tex.flipY),
+      wrapS: tex.wrapS, wrapT: tex.wrapT, nearest: tex.magFilter === 1003,
+      matrix: Array.from(tex.matrix?.elements ?? [1, 0, 0, 0, 1, 0, 0, 0, 1]),
+    };
+    textures.push(entry);
+    textureIndex.set(tex.uuid, textures.length - 1);
+    return textures.length - 1;
+  };
   // A texture's mean colour, linear, read by drawing its image into a 16x16 canvas; null when the
   // image is not something a canvas can draw (a data texture, a render target).
   const meanColor = (tex) => {
@@ -185,6 +296,12 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look }) {
       if (g.index) I = Uint32Array.from(g.index.array);
       else { I = new Uint32Array(n); for (let i = 0; i < n; i++) I[i] = i; }
       const geo = { vertices: n, indices: I.length, position: push(P), normal: push(N), color: push(C), index: push(I) };
+      const uvAttr = g.attributes.uv;
+      if (uvAttr) {
+        const U = new Float32Array(n * 2);
+        for (let i = 0; i < n; i++) { U[i * 2] = uvAttr.getX(i); U[i * 2 + 1] = uvAttr.getY(i); }
+        geo.uv = push(U);
+      }
       const am = g.attributes.aMat;
       if (am) {
         const M = new Float32Array(n * 4);
@@ -200,9 +317,11 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look }) {
       geoIndex.set(g.uuid, gi);
     }
     let c = mat.color ?? { r: 1, g: 1, b: 1 };
-    // No textures in the app yet, so a textured surface (a billboard poster, the graffiti) gets its
-    // texture's mean colour multiplied in rather than drawing as a bare white card.
-    const mean = mat.map && meanColor(mat.map);
+    // A texture the app can sample goes over whole; one it cannot (no uvs, nothing a canvas can
+    // draw) is folded in as its mean colour rather than drawing as a bare white card.
+    const mapIndex = geometries[gi].uv != null ? textureOf(mat.map) : null;
+    const mean = mapIndex == null && mat.map && meanColor(mat.map);
+    const alphaIndex = geometries[gi].uv != null ? textureOf(mat.alphaMap) : null;
     if (mean) c = { r: c.r * mean[0], g: c.g * mean[1], b: c.b * mean[2] };
     const proc = Boolean(mat.surfaces?.some((x) => String(x.key).startsWith('procmat')));
     const draw = {
@@ -215,11 +334,17 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look }) {
       color: [c.r, c.g, c.b],
       emissive: mat.emissive ? [mat.emissive.r * (mat.emissiveIntensity ?? 1), mat.emissive.g * (mat.emissiveIntensity ?? 1), mat.emissive.b * (mat.emissiveIntensity ?? 1)] : [0, 0, 0],
       opacity: mat.opacity ?? 1,
+      bloom: bloomOf(o),
       transparent: Boolean(mat.transparent),
       lit: !mat.isMeshBasicMaterial && !mat.isMeshBasicNodeMaterial,
       cast: Boolean(o.castShadow),
       receive: Boolean(o.receiveShadow),
       doubleSided: mat.side === 2,
+      side: mat.side ?? 0,
+      // The painterly kind a material was tagged with (main.js): 2 is the ground, which wears the paving.
+      brush: mat.userData?.brush ?? 0,
+      // Which faces go into the sun's map: a prop material answers the WebGL rule (util/gpumaterial.js).
+      shadowSide: mat.shadowSide ?? mat.side ?? 0,
       depthWrite: mat.depthWrite !== false,
       renderOrder: o.renderOrder ?? 0,
       instances: 0,
@@ -231,11 +356,19 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look }) {
       specular: mat.specular ? [mat.specular.r, mat.specular.g, mat.specular.b] : [0, 0, 0],
       fog: mat.fog !== false,
       textured: Boolean(mean),
+      // The textures themselves, for a mesh the app can sample (`textures` in the header); the
+      // mean colour above stays as the fallback where it cannot.
+      map: mapIndex,
+      alphaMap: alphaIndex,
+      // A body of water (city/riverwater.js `userData.water`): its kind and, still water, its outline.
+      water: mat.userData?.water ? { ...mat.userData.water, state: undefined } : null,
+      alphaTest: mat.alphaTest ?? 0,
+      vertexColors: Boolean(mat.vertexColors),
       // Drawn for its cost but not its look: a stencil-only mask (the ghost outlines), or a blended
       // effect whose alpha or shape comes from a shader of its own (rain, shafts, a patched
       // material like the manhole steam, which billboards its puffs in the vertex shader) that the
       // app cannot draw yet. The app draws these at alpha 0.
-      hidden: mat.colorWrite === false || (Boolean(mat.transparent) && Boolean(mat.map || mat.alphaMap || mat.isShaderMaterial || Object.hasOwn(mat, 'onBeforeCompile')
+      hidden: mat.colorWrite === false || (Boolean(mat.transparent) && Boolean((mat.map && mapIndex == null) || (mat.alphaMap && alphaIndex == null) || mat.isShaderMaterial || Object.hasOwn(mat, 'onBeforeCompile')
         || (mat.isNodeMaterial && (mat.fragmentNode || mat.colorNode || mat.opacityNode || mat.outputNode || mat.positionNode || mat.vertexNode)))),
     };
     if (o.isInstancedMesh) {
@@ -250,6 +383,10 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look }) {
   const sunCam = sun?.shadow?.camera;
   // The WebGPU renderer places its own copy of the shadow camera, so this one can still be sitting
   // at the origin: put it where three's shadow pass would (LightShadow.updateMatrices).
+  // Its projection too: three only refreshes that when it allocates the map, and under WebGPU the
+  // maps are the split shadow's clones (game/splitshadow.js), so the sun's own camera still holds
+  // three's default 10-unit frustum.
+  sunCam?.updateProjectionMatrix();
   if (sun?.shadow?.updateMatrices) sun.shadow.updateMatrices(sun);
   sunCam?.updateMatrixWorld(true);
   let hemi = null;
@@ -279,12 +416,34 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look }) {
       ground: [hemi.groundColor.r * hemi.intensity, hemi.groundColor.g * hemi.intensity, hemi.groundColor.b * hemi.intensity],
     },
     geometries,
+    textures,
     draws,
     skipped,
     renderer: window.__taxi.renderer,
     proc: look?.proc ?? null,
     ao: look?.ao ?? null,
+    look: null,
   };
+  if (look?.look) {
+    const { grade, ...rest } = look.look;
+    header.look = { ...rest, grade: { uniform: grade.uniform, size: grade.size, dataType: grade.dataType } };
+    if (grade.data) {
+      // To RGBA float: the LUT may be RGB or RGBA, bytes or floats.
+      const n = grade.size ** 3;
+      const ch = grade.data.length / n;
+      // Bytes, half floats (three's HalfFloatType arrives as the raw Uint16 bits) or floats.
+      const half = (h) => {
+        const e = (h >> 10) & 31, m = h & 1023, sign = h & 32768 ? -1 : 1;
+        if (e === 0) return sign * 2 ** -14 * (m / 1024);
+        if (e === 31) return m ? NaN : sign * Infinity;
+        return sign * 2 ** (e - 15) * (1 + m / 1024);
+      };
+      const read = grade.dataType === 'Uint8Array' ? (v) => v / 255 : grade.dataType === 'Uint16Array' ? half : (v) => v;
+      const out = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) out[i * 4 + k] = k < ch ? read(grade.data[i * ch + k]) : 1;
+      header.look.grade.lut = push(out);
+    }
+  }
   const blob = new Uint8Array(bytes);
   let at = 0;
   for (const c of chunks) { blob.set(c, at); at += c.byteLength; }

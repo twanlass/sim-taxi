@@ -154,12 +154,40 @@ The first sheet, drawn with slice 2's spike shader, scores a **mean of 32.9/255*
 river 35.9, depot 24.6, pond 20.2): `shots/slice0.jpg`. The geometry lands where the web puts it.
 Everything that differs is the look, which is slice 1.
 
-### 1. The full look
+### 1. The full look: done
 
-This is the signature of the game and the highest risk, so it comes first. In scope: real lighting
-(hemisphere, Phong, shadow tint, cloud shadows), the two shadow maps, the sky, clouds, the edge fog
-and haze, the water shader, the colour grade (its LUT), bloom, AO, the rim line, lamps and emissive,
-car paint and glass, and CRT. **Target: a mean of ≤2/255 on 4 stations.**
+**A mean of 1.75/255 on the four stations** (city 0.99, river 1.78, depot 2.11, pond 2.13), against
+a target of ≤2: `shots/slice1.jpg`. What the app draws now, each from the WebGPU node files:
+
+- **Lighting**: three's Lambert terms with the `1/π` it normalises by, the hemisphere, and the prop
+  materials' shadow tint (`util/gpumaterial.js`). The shadow is one hardware-bilinear compare off a
+  normal-biased receiver (`splitshadow.js` at softness 0), each caster culled by its material's
+  `shadowSide`. One 4096 map stands in for the static 4096 and the fitted dynamic 1024.
+- **The frame in display space.** The target is `bgra8Unorm`, not sRGB, because every web material
+  ends display-encoded and blends there. The sky dome, the haze, the edge fog bank (`gpufog.js`,
+  shaded sides and regions) and the colour grade (the 33³ LUT, exported as floats) all follow.
+- **The uber layer** (`ProcMat.h`), the **painterly ground** (`util/gpupaving.js`: the paved
+  junction, the pixel asphalt; the painted road texture is zero in the shipped game and not ported),
+  **textures** (grass and leaf atlases cut at their `alphaTest`, posters), and the **water**
+  (`city/gpuwater.js`, the smooth style: the river's refraction, channel reflection, bridges and
+  caustics, and the still-water shelf for the pond, rink and lake).
+- **The last pass**: AO, the **bloom** (the glow attachment, its three-level chain, the `exp`
+  shoulder) and the **CRT** screen, at time 0 for a still.
+
+Two things the measuring taught:
+
+- **The reference has to be drawn on the same kind of GPU.** The game's noise is
+  `fract(sin(x) * 43758.5)`, and a sine that differs in its fifth decimal place gives an unrelated
+  hash. Against SwiftShader the fog bank alone was 4.7/255 of the city station's 7.7: same shape,
+  none of the same billows. `tools/stations.mjs --adapter hardware` draws the web's stills on the
+  Mac's own GPU, which is what the iOS Simulator draws on too, and the whole score fell from 6.1 to
+  2.75 with no change to the app.
+- **`tools/stations.mjs --look bare`** draws the stations with the post passes off, so the lighting
+  could be brought to parity before the look went on top of it.
+
+Left for the slices that own them: the fare marker's pie (slice 4; it draws as its black glass now),
+lit windows and interiors (`util/gpupaint.js`), cloud shadows (off in fair weather, slice 8), the
+rim line (off in shot mode).
 
 ### 2. The road network and ambient traffic
 
@@ -168,8 +196,8 @@ web's.
 
 ### 3. The taxi and Joystick-mode controls
 
-Steer, gas, brake, Loco boost, drift and Big Air, with touch input. **A build goes on tdub here**,
-so Tyler can judge feel and heat.
+Steer, gas, brake, Loco boost, drift and Big Air, with touch input. Built and checked in the
+iOS Simulator while the phone is away; feel and heat wait for it ("Waiting on the phone", below).
 
 ### 4. The fare loop
 
@@ -194,6 +222,18 @@ Title, splash, menus, settings, Story days and Arcade waves, run end, scores, sa
 
 Rain, snow, the squall, lightning, and any effects still left over.
 
+## Waiting on the phone
+
+From 2026-12-14 the slices are built and measured in the iOS Simulator only: the phone is away.
+The simulator runs on the Mac's GPU, so its stills are good for parity and its timings mean nothing.
+These are the checks that only the phone can answer, to run when it is back:
+
+- GPU ms a frame and fps at each station, against the web build's on the same phone (`?perf`).
+- Heat over a ten-minute run, and the thermal governor's steps.
+- 120 Hz: does the frame pacing hold on ProMotion.
+- Touch feel: taps on fares, the pedals, the Joystick-mode stick.
+- Cold launch to first frame (the Metal compile the web pays at boot).
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is
@@ -202,4 +242,8 @@ out of date.
 | Swift | Web source | Web commit |
 |---|---|---|
 | `Render/ProcMat.h` | `src/city/procmat.js` (lite tier) | 49b048b2 |
-| `Render/AO.metal` | `src/game/gpuframe.js`, `src/game/ssao.js` | 49b048b2 |
+| `Render/Shaders.metal`: AO, bloom chain, CRT | `src/game/gpuframe.js`, `src/game/ssao.js`, `src/game/gpubloom.js`, `src/game/gpucrt.js` | 91374738 |
+| `Render/Shaders.metal`: lighting, shadows | `src/util/gpumaterial.js`, `src/game/splitshadow.js` | 91374738 |
+| `Render/Shaders.metal`: haze, edge fog, grade, sky | `src/game/gpufog.js`, `src/game/colorgrade.js`, `src/game/scene.js` | 91374738 |
+| `Render/Shaders.metal`: painterly ground | `src/util/gpupaving.js` | 91374738 |
+| `Render/Shaders.metal`: water | `src/city/gpuwater.js`, `src/city/riverwater.js` | 91374738 |

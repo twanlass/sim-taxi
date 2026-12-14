@@ -12,6 +12,8 @@ import simd
 ///   -shadows 0|1     the sun's 2048² shadow map and the 3x3 PCF on receivers
 ///   -proc 0|1        the game's uber surface layer (lite tier) on the draws that wear it (scene v2)
 ///   -ao 0|1          the game's WebGPU ambient occlusion: frame target, half-res estimator, composite
+///                    (default: whatever the station's web frame had)
+///   -look <rung>     draw the station's `station-<rung>.bin` (tools/stations.mjs LOOKS)
 ///   -fps 30|60|120   CADisplayLink preferredFrameRateRange
 ///   -duration <s>    run this long, print a SUMMARY line, write Documents/summary-<tag>.json, quit
 ///   -tag <name>      names the log and summary files
@@ -24,7 +26,9 @@ struct Settings {
     let metalFX: Bool
     let shadows: Bool
     let proc: Bool
-    let ao: Bool
+    var ao: Bool
+    let aoForced: Bool
+    let look: String?
     let fps: Int
     let duration: Double
     let tag: String
@@ -46,18 +50,31 @@ struct Settings {
         let tag = d.string(forKey: "tag") ?? String(format: "s%.2g%@-sh%d%@%@-%d", Double(scale), metalFX ? "fx" : "", shadows ? 1 : 0,
                                                     proc ? "-proc" : "", ao ? "-ao" : "", fps)
         let size = d.object(forKey: "stillw") != nil ? (d.integer(forKey: "stillw"), d.integer(forKey: "stillh")) : nil
-        return Settings(scale: scale, metalFX: metalFX, shadows: shadows, proc: proc, ao: ao, fps: fps, duration: duration,
+        return Settings(scale: scale, metalFX: metalFX, shadows: shadows, proc: proc, ao: ao, aoForced: d.object(forKey: "ao") != nil,
+                        look: d.string(forKey: "look"), fps: fps, duration: duration,
                         tag: tag, still: d.string(forKey: "still"), stillSize: size, station: d.string(forKey: "station"))
     }
 }
 
+/// Mirrors `Frame` in Shaders.metal.
 struct FrameU {
-    var viewProj: simd_float4x4
-    var shadowVP: simd_float4x4
-    var sunDir: SIMD4<Float>
-    var sunColor: SIMD4<Float>
-    var ambient: SIMD4<Float>
-    var params: SIMD4<Float>
+    var viewProj = matrix_identity_float4x4
+    var shadowVP = matrix_identity_float4x4
+    var view = matrix_identity_float4x4
+    var sunDir = SIMD4<Float>(), sunColor = SIMD4<Float>(), hemiSky = SIMD4<Float>(), hemiGround = SIMD4<Float>()
+    var shadowColor = SIMD4<Float>(), shadowParams = SIMD4<Float>()
+    var haze = SIMD4<Float>(), haze2 = SIMD4<Float>(), skyTop = SIMD4<Float>(), skyBottom = SIMD4<Float>()
+    var grade = SIMD4<Float>(), edgeFog = SIMD4<Float>(), edgeFogSun = SIMD4<Float>(), edgeFlags = SIMD4<Float>()
+    var cameraBack = SIMD4<Float>()
+    var fogA = SIMD4<Float>(), fogB = SIMD4<Float>(), fogC = SIMD4<Float>(), fogD = SIMD4<Float>(), fogDrift = SIMD4<Float>()
+    var fogShadeLit = SIMD4<Float>(), fogShadeDark = SIMD4<Float>(), fogCool = SIMD4<Float>(), fogWarm = SIMD4<Float>()
+    var debug = SIMD4<Float>()
+    var camPos = SIMD4<Float>()
+}
+
+func v4(_ a: [Float]?, _ w: Float = 0) -> SIMD4<Float> {
+    guard let a, a.count >= 3 else { return SIMD4(0, 0, 0, w) }
+    return SIMD4(a[0], a[1], a[2], a.count > 3 ? a[3] : w)
 }
 
 struct DrawU {
@@ -65,7 +82,43 @@ struct DrawU {
     var color: SIMD4<Float>
     var emissive: SIMD4<Float>
     var flags: UInt32
-    var pad0: UInt32 = 0, pad1: UInt32 = 0, pad2: UInt32 = 0
+    var alphaTest: Float = 0
+    var water: UInt32 = 0
+    var bloom: Float = 0
+    var mapU = SIMD4<Float>(1, 0, 0, 0), mapV = SIMD4<Float>(0, 1, 0, 0)
+    var alphaU = SIMD4<Float>(1, 0, 0, 0), alphaV = SIMD4<Float>(0, 1, 0, 0)
+    var pond = SIMD4<Float>(), lobes = SIMD4<Float>(), tuneA = SIMD4<Float>(), tuneB = SIMD4<Float>()
+}
+
+/// A texture of a scene file, on the GPU, with the sampler its wrap and filter ask for and the uv
+/// transform three would apply (`texture.matrix`, then the flip three did on upload).
+struct GPUTexture {
+    let texture: MTLTexture
+    let sampler: MTLSamplerState
+    let u: SIMD4<Float>
+    let v: SIMD4<Float>
+
+    static func make(_ t: SceneFile.Texture, blob: MTLBuffer, device: MTLDevice) -> GPUTexture {
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: t.srgb ? .rgba8Unorm_srgb : .rgba8Unorm,
+                                                         width: t.width, height: t.height, mipmapped: true)
+        d.usage = .shaderRead
+        let tex = device.makeTexture(descriptor: d)!
+        tex.replace(region: MTLRegionMake2D(0, 0, t.width, t.height), mipmapLevel: 0,
+                    withBytes: blob.contents().advanced(by: t.offset), bytesPerRow: t.width * 4)
+        let sd = MTLSamplerDescriptor()
+        func mode(_ w: Int) -> MTLSamplerAddressMode { w == 1000 ? .repeat : w == 1002 ? .mirrorRepeat : .clampToEdge }
+        sd.sAddressMode = mode(t.wrapS)
+        sd.tAddressMode = mode(t.wrapT)
+        sd.magFilter = t.nearest ? .nearest : .linear
+        sd.minFilter = t.nearest ? .nearest : .linear
+        sd.mipFilter = t.nearest ? .notMipmapped : .linear
+        let m = t.matrix   // a Matrix3, column-major: u' = m0 u + m3 v + m6
+        let u = SIMD4<Float>(m[0], m[3], m[6], 0)
+        var v = SIMD4<Float>(m[1], m[4], m[7], 0)
+        // Rows are top first here; three flipped a flipY texture on upload, so v counts from the bottom.
+        if t.flipY { v = SIMD4(-v.x, -v.y, 1 - v.z, 0) }
+        return GPUTexture(texture: tex, sampler: device.makeSamplerState(descriptor: sd)!, u: u, v: v)
+    }
 }
 
 struct AOU {
@@ -77,7 +130,8 @@ struct AOU {
     var strength: Float
     var falloff: Float
     var maxDepthDiff: Float
-    var pad0: Float = 0, pad1: Float = 0
+    var glowStrength: Float = 0, pad1: Float = 0
+    var crtA = SIMD4<Float>(), crtB = SIMD4<Float>(), crtC = SIMD4<Float>()
 }
 
 /// Mirrors ProcU.h: 24 levers, 16 tints, 8 blooms, the bloom mean, the bloom count.
@@ -90,14 +144,19 @@ struct ProcUBytes {
         for i in 0..<16 { out += (p.map { i < $0.tint.count ? $0.tint[i] : [1, 1, 1, 0] } ?? [1, 1, 1, 0]) }
         for i in 0..<8 { out += (p.map { i < $0.blooms.count ? $0.blooms[i] : [1, 1, 1, 1] } ?? [1, 1, 1, 1]) }
         out += (p?.bloomMean ?? [1, 1, 1]) + [0]
-        var tail = [Int32(min(8, p?.blooms.count ?? 1)), 0, 0, 0]
-        out += withUnsafeBytes(of: &tail) { Array($0.bindMemory(to: Float.self)) }
+        // The count is an int in the struct: its bits, not its value as a float. (Was
+        // `withUnsafeBytes(of: &tail)`, which is the bytes of the Array's own reference, not its
+        // elements: every flower drew black.)
+        let tail: [Int32] = [Int32(min(8, p?.blooms.count ?? 1)), 0, 0, 0]
+        out += tail.map { Float(bitPattern: UInt32(bitPattern: $0)) }
         return out
     }
 }
 
 final class Renderer {
-    static let colorFormat = MTLPixelFormat.bgra8Unorm_srgb
+    /// Display values throughout, as the game: every material ends in display space and blends there
+    /// (`installNodeGrade`, game/gpufog.js), so the targets are plain unorm, not sRGB.
+    static let colorFormat = MTLPixelFormat.bgra8Unorm
     static let shareFormat = MTLPixelFormat.r8Unorm
     let device: MTLDevice
     let queue: MTLCommandQueue
@@ -105,19 +164,38 @@ final class Renderer {
     let station: SceneFile
     /// The station's camera, sun and viewport: the city bake has none.
     private var view: SceneFile.Header { station.header }
-    let settings: Settings
+    private(set) var settings: Settings
     private let lib: MTLLibrary
+    private var lut: MTLTexture!
+    /// The painterly ground's uniforms, as `Pave` in Shaders.metal lays them out.
+    static let paveKeys = ["uRoadTex", "uRoadTexGrid", "uRoadTexFine", "uRoadTexPixel", "uRoadTexTune", "uRoadTexDetail",
+                           "uRoadPaintBox", "uRoadPaintAmt", "uRoadPaintC0", "uRoadPaintC1", "uRoadPaintC2", "uRoadPaintC3",
+                           "uAsphaltRef", "uAsphaltTint", "uRoadGrid", "uRiverZ", "uRoadArt", "uJunctionTint", "uJunctionEdge",
+                           "uJunctionBand", "uJunctionStyle", "uJunctionMortar", "uJunctionAt", "uJunctionBrick", "uAlbedoView"]
+    private var paveBytes: [SIMD4<Float>] = []
+    /// The water's uniforms, as `Water` in Shaders.metal lays them out (city/riverwater.js `waterState`).
+    private var waterBytes: [SIMD4<Float>] = Array(repeating: SIMD4<Float>(), count: 21)
+    /// -shadowside 0|1|2: every caster drawn with that side, to test the rule (a parity aid).
+    private let shadowCullTest: Int? = UserDefaults.standard.object(forKey: "shadowside") != nil ? UserDefaults.standard.integer(forKey: "shadowside") : nil
 
     private var pipes: [String: MTLRenderPipelineState] = [:]
     private var shadowPipe: MTLRenderPipelineState!
     private var aoPipe: MTLRenderPipelineState!
     private var compositePipe: MTLRenderPipelineState!
+    /// The bloom (game/gpubloom.js): on when the station's look has it, and only through the frame target.
+    private var glow = false
+    private var glowFirstPipe: MTLRenderPipelineState!, glowDownPipe: MTLRenderPipelineState!, glowUpPipe: MTLRenderPipelineState!
+    private var glowTex: MTLTexture?, glowHalf: MTLTexture?, glowChain: [MTLTexture] = []
     private var depthWrite: MTLDepthStencilState!
     private var depthRead: MTLDepthStencilState!
     private var shadowMap: MTLTexture!
-    private struct Item { let d: SceneFile.Draw; let g: SceneFile.Geometry; let u: DrawU; let mask: UInt32; let blob: MTLBuffer }
+    private struct Item {
+        let d: SceneFile.Draw; let g: SceneFile.Geometry; let u: DrawU; let mask: UInt32; let blob: MTLBuffer
+        var map: GPUTexture? = nil; var alphaMap: GPUTexture? = nil
+    }
     private var draws: [Item] = []
-    private let mapSize = 2048
+    /// The standing city's map in the game (game/splitshadow.js); the app draws everything into it.
+    private let mapSize = 4096
     private var procBytes: [Float]
 
     // Per-size targets.
@@ -144,10 +222,14 @@ final class Renderer {
             throw NSError(domain: "RocketRides", code: 1, userInfo: [NSLocalizedDescriptionKey: "city.bin is not in the bundle: run tools/bake.mjs"])
         }
         city = try SceneFile(url: cityURL, device: device)
-        guard let stationURL = Renderer.stationURL(settings.station) else {
+        guard let stationURL = Renderer.stationURL(settings.station, look: settings.look) else {
             throw NSError(domain: "RocketRides", code: 2, userInfo: [NSLocalizedDescriptionKey: "no -station given, or it has no station.bin"])
         }
         station = try SceneFile(url: stationURL, device: device)
+        // The frame's last pass carries the occlusion and the CRT screen, so it runs if either is on.
+        // The frame target carries the AO, the CRT and the bloom, so any of them needs it.
+        if !settings.aoForced, let p = station.header.look?.passes { self.settings.ao = (p.ao || p.crt || p.bloom) && !settings.metalFX }
+        glow = settings.ao && station.header.look?.passes?.bloom == true && (station.header.look?.glow?.enabled ?? false)
         lib = device.makeDefaultLibrary()!
         procBytes = ProcUBytes.make(city.header.proc ?? station.header.proc)
         try buildFixedPipelines()
@@ -155,8 +237,17 @@ final class Renderer {
         let hideArg = (UserDefaults.standard.string(forKey: "hide") ?? "").split(separator: "-").compactMap { Int($0) }
         let hide = hideArg.count == 2 && hideArg[0] <= hideArg[1] ? hideArg[0]...hideArg[1] : -1 ... -1
         let parts = [city, station]
-        let all = parts.flatMap { part in part.header.draws.map { (part, $0) } }
-        for (di, (part, d)) in all.enumerated() {
+        let all = parts.enumerated().flatMap { pi, part in part.header.draws.map { (pi, part, $0) } }
+        let missing = Set(station.header.cityMissing ?? [])
+        let gpuTextures: [[GPUTexture?]] = parts.map { part in
+            (part.header.textures ?? []).map { GPUTexture.make($0, blob: part.blob, device: device) }
+        }
+        if let cb = queue.makeCommandBuffer(), let b = cb.makeBlitCommandEncoder() {
+            for t in gpuTextures.joined().compactMap({ $0 }) { b.generateMipmaps(for: t.texture) }
+            b.endEncoding(); cb.commit(); cb.waitUntilCompleted()
+        }
+        for (di, (pi, part, d)) in all.enumerated() {
+            if pi == 0, let k = d.key, missing.contains(k) { continue }
             let g = part.header.geometries[d.geometry]
             var flags: UInt32 = 0
             if d.lit { flags |= 1 }
@@ -164,16 +255,85 @@ final class Renderer {
             if d.instances > 0 { flags |= 4 }
             if d.instances > 0 && d.instanceColor != nil { flags |= 8 }
             if d.ao == true { flags |= 16 }
+            let m = d.material ?? ""
+            if m.hasPrefix("Prop") || m == "PaintNodeMaterial" { flags |= 64 }
+            if d.name == "sky" { flags |= 128 }
+            if d.brush == 2 { flags |= 512 }
+            if d.fog == true && !m.contains("Basic") || (d.fog == true && m == "MeshBasicMaterial") { flags |= 256 }
             if d.hidden == true || hide.contains(di) { flags |= 32 }
             var mask: UInt32 = 0
             if settings.proc, d.proc == true, g.mat != nil { for id in d.procIds ?? [] where id > 0 && id < 32 { mask |= 1 << UInt32(id) } }
-            let u = DrawU(world: mat4(d.world), color: SIMD4(d.color[0], d.color[1], d.color[2], d.opacity),
+            let map = d.map.flatMap { gpuTextures[pi][$0] }
+            let alphaMap = d.alphaMap.flatMap { gpuTextures[pi][$0] }
+            if map != nil { flags |= 1024 }
+            if alphaMap != nil { flags |= 2048 }
+            if g.uv != nil { flags |= 4096 }
+            if d.vertexColors == false { flags |= 8192 }
+            var u = DrawU(world: mat4(d.world), color: SIMD4(d.color[0], d.color[1], d.color[2], d.opacity),
                           emissive: SIMD4(d.emissive[0], d.emissive[1], d.emissive[2], 0), flags: flags)
-            draws.append(Item(d: d, g: g, u: u, mask: mask, blob: part.blob))
+            u.alphaTest = d.alphaTest ?? 0
+            u.bloom = d.bloom ?? 0
+            if let w = d.water {
+                u.water = ["river": 1, "pond": 2, "rinkpond": 3, "lake": 4][w.kind] ?? 0
+                if let p = w.pond { u.pond = v4(p) }
+                if let l = w.lobes { u.lobes = v4(l) }
+                if let t = w.tune {
+                    u.tuneA = SIMD4(t["bedEdge"] ?? 0, t["bedMid"] ?? 0, t["shelf"] ?? 1, t["reflect"] ?? 1)
+                    u.tuneB = SIMD4(t["rim"] ?? 1, t["rimReflect"] ?? 0, t["glow"] ?? 0, t["glowW"] ?? 1)
+                }
+            }
+            if let map { u.mapU = map.u; u.mapV = map.v }
+            if let alphaMap { u.alphaU = alphaMap.u; u.alphaV = alphaMap.v }
+            draws.append(Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap))
         }
-        // Opaque first, then transparent in export order (three sorts those back to front; the
-        // spike's cost is the same either way).
-        draws.sort { !$0.d.transparent && $1.d.transparent }
+        // three's order: opaque, then transparent; within each by renderOrder, and the transparent
+        // back to front by the object's own position (WebGLRenderList / RenderList `reversePainterSortStable`).
+        let vp = frameUniforms(aspect: 1).viewProj
+        func depth(_ it: Item) -> Float {
+            let p = vp * SIMD4(it.u.world.columns.3.x, it.u.world.columns.3.y, it.u.world.columns.3.z, 1)
+            return p.z / p.w
+        }
+        let indexed = draws.enumerated().map { ($0.offset, $0.element, depth($0.element)) }
+        draws = indexed.sorted { a, b in
+            let (ia, x, za) = a, (ib, y, zb) = b
+            if x.d.transparent != y.d.transparent { return !x.d.transparent }
+            let ra = x.d.renderOrder ?? 0, rb = y.d.renderOrder ?? 0
+            if ra != rb { return ra < rb }
+            if x.d.transparent && za != zb { return za > zb }
+            return ia < ib
+        }.map(\.1)
+        lut = makeLut()
+        if let w = station.header.look?.water {
+            let u = w.uniforms, k = w.constants
+            func a(_ key: String) -> [Float] { u[key]?.v ?? [] }
+            func c(_ key: String) -> Float { k[key]?.v.first ?? 0 }
+            let br = u["uWaterBridges"]?.rows ?? []
+            func row(_ i: Int) -> SIMD4<Float> { i < br.count ? v4(br[i]) : SIMD4<Float>() }
+            let edges = a("uWaterEdges"), banks = a("uWaterBanks"), sea = a("uWaterSea")
+            let absorb = k["ABSORB"]?.v ?? [0, 0, 0]
+            waterBytes = [
+                v4(a("uWaterSky")), v4(a("uWaterWall")), v4(a("uWaterGrime")), v4(a("uWaterTrim")),
+                v4(a("uWaterSoffit")), v4(a("uWaterBed")), v4(a("uWaterQuay")),
+                SIMD4(edges[0], edges[1], banks[0], banks[1]),
+                SIMD4(sea[0], sea[1], a("uWaterShore").first ?? 1e6, a("uWaterTime").first ?? 0),
+                v4(a("uWaterBasin")),
+                row(0), row(1), row(2),
+                SIMD4(c("KERB_H"), c("WATER_Y"), c("GRIME_RISE"), c("GRIME_DEPTH")),
+                SIMD4(c("RAIL_H"), c("RAIL_W"), c("DECK_THICK"), c("BED_EDGE")),
+                SIMD4(c("BED_MID"), c("RIM_W"), c("RIM_REFLECT"), c("RIM_GLOW")),
+                SIMD4(c("RIM_GLOW_W"), c("SMOOTH_AMP"), c("SMOOTH_DETAIL"), c("EDGE_SOFT")),
+                SIMD4(c("SEA_BED"), c("SEA_RUN_IN"), c("F0"), c("REFLECT_FLOOR")),
+                SIMD4(absorb[0], absorb[1], absorb[2], c("SHINE")),
+                SIMD4(c("GLINT"), c("CAUSTIC"), 0, 0),
+            ]
+            if w.style != "smooth" { print("[native] water style \(w.style ?? "?") is not ported; drawing smooth") }
+        }
+        let paint = station.header.look?.paint ?? [:]
+        paveBytes = Renderer.paveKeys.map { k in
+            let v = paint[k] ?? []
+            return SIMD4(v.count > 0 ? v[0] : 0, v.count > 1 ? v[1] : 0, v.count > 2 ? v[2] : 0, v.count > 3 ? v[3] : 0)
+        } + [SIMD4(station.header.look?.painterly == true ? 1 : 0, 0, 0, 0)]
+        if let amt = paint["uRoadPaintAmt"], amt.contains(where: { $0 != 0 }) { print("[native] the road paint texture is on and not ported") }
         // Every pipeline up front, as the game's warm-up does: none compiles mid-run.
         for it in draws { _ = try pipe(mask: it.mask, blend: it.d.transparent) }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
@@ -207,9 +367,10 @@ final class Renderer {
 
     private func constants(mask: UInt32, mrt: Bool) -> MTLFunctionConstantValues {
         let c = MTLFunctionConstantValues()
-        var m = mask, r = mrt
+        var m = mask, r = mrt, g = mrt && glow
         c.setConstantValue(&m, type: .uint, index: 0)
         c.setConstantValue(&r, type: .bool, index: 1)
+        c.setConstantValue(&g, type: .bool, index: 2)
         return c
     }
 
@@ -224,9 +385,10 @@ final class Renderer {
         p.fragmentFunction = try lib.makeFunction(name: "fs_main", constantValues: c)
         p.colorAttachments[0].pixelFormat = Renderer.colorFormat
         if mrt { p.colorAttachments[1].pixelFormat = Renderer.shareFormat }
+        if mrt && glow { p.colorAttachments[2].pixelFormat = .rgba8Unorm }
         p.depthAttachmentPixelFormat = .depth32Float
         if blend {
-            for i in 0..<(mrt ? 2 : 1) {
+            for i in 0..<(mrt ? (glow ? 3 : 2) : 1) {
                 let a = p.colorAttachments[i]!
                 a.isBlendingEnabled = true
                 a.sourceRGBBlendFactor = .sourceAlpha
@@ -257,6 +419,17 @@ final class Renderer {
         q.fragmentFunction = lib.makeFunction(name: "fs_composite")
         q.colorAttachments[0].pixelFormat = Renderer.colorFormat
         compositePipe = try device.makeRenderPipelineState(descriptor: q)
+        q.colorAttachments[0].pixelFormat = .rgba16Float
+        q.fragmentFunction = lib.makeFunction(name: "fs_glowFirst")
+        glowFirstPipe = try device.makeRenderPipelineState(descriptor: q)
+        q.fragmentFunction = lib.makeFunction(name: "fs_glowDown")
+        glowDownPipe = try device.makeRenderPipelineState(descriptor: q)
+        q.fragmentFunction = lib.makeFunction(name: "fs_glowUp")
+        let add = q.colorAttachments[0]!
+        add.isBlendingEnabled = true
+        add.sourceRGBBlendFactor = .one; add.destinationRGBBlendFactor = .one
+        add.sourceAlphaBlendFactor = .one; add.destinationAlphaBlendFactor = .one
+        glowUpPipe = try device.makeRenderPipelineState(descriptor: q)
 
         let dw = MTLDepthStencilDescriptor()
         dw.depthCompareFunction = .less
@@ -279,12 +452,71 @@ final class Renderer {
     private func frameUniforms(aspect: Float) -> FrameU {
         let h = view
         let sun = h.sun!
-        let sunVP = metalProjection(sun.shadowProjection) * mat4(sun.shadowView)
-        let sd = simd_normalize(SIMD3(sun.direction[0], sun.direction[1], sun.direction[2]))
-        return FrameU(viewProj: projection(aspect: aspect) * mat4(h.camera!.view), shadowVP: sunVP,
-                      sunDir: SIMD4(sd, 0), sunColor: SIMD4(sun.color[0], sun.color[1], sun.color[2], 0) * 0.45,
-                      ambient: SIMD4(0.55, 0.58, 0.65, 0),
-                      params: SIMD4(settings.shadows ? 1 : 0, 1 / Float(mapSize), 0.0004, 0))
+        let look = h.look
+        var f = FrameU()
+        f.view = mat4(h.camera!.view)
+        f.viewProj = projection(aspect: aspect) * f.view
+        f.shadowVP = metalProjection(sun.shadowProjection) * mat4(sun.shadowView)
+        f.sunDir = SIMD4(simd_normalize(SIMD3(sun.direction[0], sun.direction[1], sun.direction[2])), 0)
+        f.sunColor = v4(sun.color)
+        f.hemiSky = v4(h.hemi?.sky)
+        f.hemiGround = v4(h.hemi?.ground)
+        let sh = look?.shadow
+        f.shadowColor = v4(sh?.color, sh?.tint ?? 0)
+        f.shadowParams = SIMD4(settings.shadows ? 1 : 0, 1 / Float(mapSize), sh?.bias ?? -0.0002, sh?.normalBias ?? 0.045)
+        f.haze = v4(look?.haze?.color, look?.haze?.near ?? 1e6)
+        f.haze2 = SIMD4(look?.haze?.far ?? 2e6, sh?.knee ?? 0.45, 0, 0)
+        f.skyTop = v4(look?.sky?.top, look?.sky?.exponent ?? 1)
+        f.skyBottom = v4(look?.sky?.bottom)
+        f.grade = v4(look?.grade?.uniform)
+        // The camera's own +Z in the world: the inverse view's third column.
+        let inv = f.view.inverse
+        f.cameraBack = SIMD4(simd_normalize(SIMD3(inv.columns.2.x, inv.columns.2.y, inv.columns.2.z)), 0)
+        f.camPos = SIMD4(inv.columns.3.x, inv.columns.3.y, inv.columns.3.z, 1)
+        if let e = look?.edgeFog {
+            f.edgeFog = v4(e.uniform)
+            f.edgeFogSun = v4(e.sun)
+            f.edgeFlags = SIMD4(1, e.shade ? 1 : 0, e.cost ? 1 : 0, 0)
+            func c(_ k: String, _ i: Int = 0) -> Float { e.consts[k].map { i < $0.v.count ? $0.v[i] : 0 } ?? 0 }
+            f.fogA = SIMD4(c("FOG_HALF_X"), c("FOG_HALF_Z"), c("FOG_RADIUS"), c("FOG_START"))
+            f.fogB = SIMD4(c("FOG_END"), c("FOG_BILLOW"), c("FOG_SLOPE"), c("FOG_WARP"))
+            f.fogC = SIMD4(c("FOG_WARP_SPEED"), c("FOG_LIGHT_STEP"), c("FOG_LIGHT_GAIN"), c("FOG_RIM_LIT"))
+            f.fogD = SIMD4(c("FOG_SHADE_IN"), c("FLOOR_Y"), c("FOG_BODY", 0), c("FOG_BODY", 1))
+            f.fogDrift = SIMD4(c("FOG_DRIFT", 0), c("FOG_DRIFT", 1), c("FOG_DRIFT_FINE", 0), c("FOG_DRIFT_FINE", 1))
+            f.fogShadeLit = v4(e.consts["FOG_SHADE_LIT"]?.v)
+            f.fogShadeDark = v4(e.consts["FOG_SHADE_DARK"]?.v)
+            f.fogCool = v4(e.consts["FOG_REGION_COOL"]?.v)
+            f.fogWarm = v4(e.consts["FOG_REGION_WARM"]?.v)
+        }
+        // -debug shadow|normal|ndl: one term of the lighting, as grey (a parity aid).
+        f.debug.x = ["shadow": 1, "normal": 2, "ndl": 3][UserDefaults.standard.string(forKey: "debug") ?? ""] ?? 0
+        return f
+    }
+
+    /// The grade's LUT as a 3D texture (half floats: filterable everywhere). A neutral 2³ when the
+    /// station has none, so the binding always exists.
+    private func makeLut() -> MTLTexture {
+        let g = view.look?.grade
+        let n = g?.lut != nil ? (g?.size ?? 2) : 2
+        let d = MTLTextureDescriptor()
+        d.textureType = .type3D
+        d.pixelFormat = .rgba16Float
+        d.width = n; d.height = n; d.depth = n
+        d.usage = .shaderRead
+        let t = device.makeTexture(descriptor: d)!
+        var half = [Float16](repeating: 1, count: n * n * n * 4)
+        if let off = g?.lut {
+            let src = station.blob.contents().advanced(by: off).bindMemory(to: Float.self, capacity: n * n * n * 4)
+            for i in 0..<(n * n * n * 4) { half[i] = Float16(src[i]) }
+        } else {
+            for z in 0..<n { for y in 0..<n { for x in 0..<n {
+                let i = (x + y * n + z * n * n) * 4
+                half[i] = Float16(Float(x) / Float(n - 1)); half[i + 1] = Float16(Float(y) / Float(n - 1)); half[i + 2] = Float16(Float(z) / Float(n - 1))
+            } } }
+        }
+        t.replace(region: MTLRegionMake3D(0, 0, 0, n, n, n), mipmapLevel: 0, slice: 0, withBytes: half,
+                  bytesPerRow: n * 8, bytesPerImage: n * n * 8)
+        return t
     }
 
     /// The estimator's rings as uv offsets: a world radius over the frustum's span, clamped in texels
@@ -301,8 +533,17 @@ final class Renderer {
         let tight = a?.ringTight ?? 0.4, broad = a?.ringBroad ?? 1
         let cam = view.camera!
         let depthScale = (cam.far ?? 1400) - (cam.near ?? 1)
-        return AOU(tight: ring(tight), broad: ring(broad), tightWorld: tight, broadWorld: broad, depthScale: depthScale,
-                   strength: a?.strength ?? 0.45, falloff: a?.falloff ?? 1.15, maxDepthDiff: a?.maxDepthDiff ?? 2)
+        let passes = view.look?.passes
+        var u = AOU(tight: ring(tight), broad: ring(broad), tightWorld: tight, broadWorld: broad, depthScale: depthScale,
+                    strength: passes?.ao == false ? 0 : (a?.strength ?? 0.45), falloff: a?.falloff ?? 1.15, maxDepthDiff: a?.maxDepthDiff ?? 2)
+        if passes?.crt == true, let c = view.look?.crt, c.enabled != false {
+            let k = c.strength
+            u.crtA = SIMD4(c.curvature * k, c.scanline * k, c.vignette * k, c.aberration * k)
+            u.crtB = SIMD4(c.aperture * k, c.flicker * k, c.time ?? 0, 1)
+            let ratio = Float(view.pixelRatio ?? 1)
+            u.crtC = SIMD4(Float(h) / ratio, ratio, 0, 0)
+        }
+        return u
     }
 
     private func ensureTargets(w: Int, h: Int, outW: Int, outH: Int) {
@@ -332,6 +573,13 @@ final class Renderer {
             frameTex = tex(Renderer.colorFormat, w, h)
             shareTex = tex(Renderer.shareFormat, w, h)
             aoTex = tex(.r8Unorm, (w + 1) / 2, (h + 1) / 2)
+            if glow {
+                // three's RenderTarget sizes: half rounded, then each level half the last, floored.
+                let hw = max(1, Int((Double(w) / 2).rounded())), hh = max(1, Int((Double(h) / 2).rounded()))
+                glowTex = tex(.rgba8Unorm, w, h)
+                glowHalf = tex(.rgba16Float, hw, hh)
+                glowChain = (1...3).map { tex(.rgba16Float, max(1, hw >> $0), max(1, hh >> $0)) }
+            }
         }
         guard settings.metalFX else { return }
         #if canImport(MetalFX)
@@ -371,10 +619,15 @@ final class Renderer {
             e.label = "shadow"
             e.setRenderPipelineState(shadowPipe)
             e.setDepthStencilState(depthWrite)
-            e.setCullMode(.none)
-            e.setDepthBias(1, slopeScale: 2, clamp: 0.01)
+            e.setFrontFacing(.counterClockwise)
             e.setVertexBytes(&f, length: MemoryLayout<FrameU>.stride, index: 3)
-            for it in draws where it.d.cast && !it.d.transparent { drawOne(e, it) }
+            // Faces by the material's shadow side, as three draws them: a prop material puts its back
+            // faces in (util/gpumaterial.js webglShadowSide); the bias is the light's, in the receiver.
+            for it in draws where it.d.cast && !it.d.transparent {
+                let side = shadowCullTest ?? it.d.shadowSide ?? it.d.side ?? 0
+                e.setCullMode(side == 2 ? .none : side == 1 ? .front : .back)
+                drawOne(e, it)
+            }
             e.endEncoding()
         }
 
@@ -389,6 +642,12 @@ final class Renderer {
             rp.colorAttachments[1].loadAction = .clear
             rp.colorAttachments[1].storeAction = .store
             rp.colorAttachments[1].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+            if glow, let glowTex {
+                rp.colorAttachments[2].texture = glowTex
+                rp.colorAttachments[2].loadAction = .clear
+                rp.colorAttachments[2].storeAction = .store
+                rp.colorAttachments[2].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+            }
         }
         rp.depthAttachment.texture = depthTex
         rp.depthAttachment.loadAction = .clear
@@ -401,18 +660,26 @@ final class Renderer {
         e.setFragmentBytes(&f, length: MemoryLayout<FrameU>.stride, index: 0)
         procBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 2) }
         e.setFragmentTexture(shadowMap, index: 0)
+        e.setFragmentTexture(lut, index: 1)
+        paveBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
+        waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
         var current: MTLRenderPipelineState?
         var currentBlend: Bool?
         for it in draws {
             let pipe = try! self.pipe(mask: it.mask, blend: it.d.transparent)
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
-            if currentBlend != it.d.transparent {
-                e.setDepthStencilState(it.d.transparent ? depthRead : depthWrite)
-                currentBlend = it.d.transparent
+            // three writes depth from a transparent material too, unless it says not to.
+            let writes = it.d.depthWrite ?? !it.d.transparent
+            if currentBlend != writes {
+                e.setDepthStencilState(writes ? depthWrite : depthRead)
+                currentBlend = writes
             }
-            e.setCullMode(it.d.doubleSided ? .none : .back)
+            let side = it.d.side ?? (it.d.doubleSided ? 2 : 0)
+            e.setCullMode(side == 2 ? .none : side == 1 ? .front : .back)
             var uu = it.u
             e.setFragmentBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 1)
+            if let m = it.map { e.setFragmentTexture(m.texture, index: 2); e.setFragmentSamplerState(m.sampler, index: 0) }
+            if let m = it.alphaMap { e.setFragmentTexture(m.texture, index: 3); e.setFragmentSamplerState(m.sampler, index: 1) }
             drawOne(e, it)
         }
         e.endEncoding()
@@ -431,6 +698,32 @@ final class Renderer {
             ae.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             ae.endEncoding()
 
+            if glow, let glowTex, let glowHalf {
+                struct GlowU { var texel: SIMD2<Float>; var weight: Float; var pad: Float = 0 }
+                let reach = station.header.look?.glow?.reach ?? 0.55
+                func blit(_ pipe: MTLRenderPipelineState, from src: MTLTexture, into dst: MTLTexture, load: MTLLoadAction, label: String) {
+                    let gp = MTLRenderPassDescriptor()
+                    gp.colorAttachments[0].texture = dst
+                    gp.colorAttachments[0].loadAction = load
+                    gp.colorAttachments[0].storeAction = .store
+                    let ge = cb.makeRenderCommandEncoder(descriptor: gp)!
+                    ge.label = label
+                    ge.setRenderPipelineState(pipe)
+                    var g = GlowU(texel: SIMD2(1 / Float(src.width), 1 / Float(src.height)), weight: reach)
+                    ge.setFragmentBytes(&g, length: MemoryLayout<GlowU>.stride, index: 0)
+                    ge.setFragmentTexture(src, index: 0)
+                    ge.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                    ge.endEncoding()
+                }
+                blit(glowFirstPipe, from: glowTex, into: glowHalf, load: .dontCare, label: "glow half")
+                var last = glowHalf
+                for t in glowChain { blit(glowDownPipe, from: last, into: t, load: .dontCare, label: "glow down"); last = t }
+                for i in stride(from: glowChain.count - 1, to: 0, by: -1) {
+                    blit(glowUpPipe, from: glowChain[i], into: glowChain[i - 1], load: .load, label: "glow up")
+                }
+                a.glowStrength = station.header.look?.glow?.strength ?? 0.25
+            }
+
             let cp = MTLRenderPassDescriptor()
             cp.colorAttachments[0].texture = target
             cp.colorAttachments[0].loadAction = .dontCare
@@ -442,6 +735,7 @@ final class Renderer {
             ce.setFragmentTexture(frameTex, index: 0)
             ce.setFragmentTexture(shareTex, index: 1)
             ce.setFragmentTexture(aoTex, index: 2)
+            ce.setFragmentTexture(glow ? glowChain.first : aoTex, index: 3)
             ce.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             ce.endEncoding()
         }
@@ -470,6 +764,7 @@ final class Renderer {
         e.setVertexBuffer(blob, offset: it.d.instanceMatrix ?? 0, index: 5)
         e.setVertexBuffer(blob, offset: it.d.instanceColor ?? 0, index: 6)
         if it.mask != 0, let m = it.g.mat { e.setVertexBuffer(blob, offset: m, index: 7) }
+        e.setVertexBuffer(blob, offset: it.g.uv ?? 0, index: 8)
         e.drawIndexedPrimitives(type: .triangle, indexCount: it.g.indices, indexType: .uint32,
                                 indexBuffer: blob, indexBufferOffset: it.g.index, instanceCount: max(1, it.d.instances))
     }
@@ -483,14 +778,15 @@ final class Renderer {
 
     /// `-station`: a path to a station's folder (the simulator reads the Mac's disk), or a bare name
     /// under Documents/stations/ (a phone, after `devicectl device copy to`).
-    static func stationURL(_ arg: String?) -> URL? {
+    static func stationURL(_ arg: String?, look: String?) -> URL? {
         guard let arg else { return nil }
         let fm = FileManager.default
         var dir = URL(fileURLWithPath: arg)
         if !arg.hasPrefix("/") {
             dir = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("stations").appendingPathComponent(arg)
         }
-        let file = dir.hasDirectoryPath || !arg.hasSuffix(".bin") ? dir.appendingPathComponent("station.bin") : dir
+        let name = look.map { $0 == "full" ? "station.bin" : "station-\($0).bin" } ?? "station.bin"
+        let file = dir.hasDirectoryPath || !arg.hasSuffix(".bin") ? dir.appendingPathComponent(name) : dir
         return fm.fileExists(atPath: file.path) ? file : nil
     }
 

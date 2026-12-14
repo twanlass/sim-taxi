@@ -27,10 +27,12 @@ ap.add_argument('--stations', default='native/RocketRides/stations')
 ap.add_argument('--out', default='native/RocketRides/shots/sheet.jpg')
 ap.add_argument('--title', default='')
 ap.add_argument('--only', default='')
+ap.add_argument('--look', default='full', help='a rung of the ladder (tools/stations.mjs LOOKS)')
 args = ap.parse_args()
 
+sfx = '' if args.look == 'full' else '-' + args.look
 names = sorted(n for n in os.listdir(args.stations)
-               if os.path.exists(os.path.join(args.stations, n, 'web.png')))
+               if os.path.exists(os.path.join(args.stations, n, f'web{sfx}.png')))
 if args.only:
     names = [n for n in names if n in args.only.split(',')]
 order = ['city', 'river', 'depot', 'depot-far', 'pond', 'pond-far']
@@ -40,10 +42,10 @@ rows = []
 scores = []
 for n in names:
     d = os.path.join(args.stations, n)
-    web = Image.open(os.path.join(d, 'web.png')).convert('RGB')
-    app_path = os.path.join(d, 'app.png')
+    web = Image.open(os.path.join(d, f'web{sfx}.png')).convert('RGB')
+    app_path = os.path.join(d, f'app{sfx}.png')
     if not os.path.exists(app_path):
-        print(f'{n}: no app.png', file=sys.stderr)
+        print(f'{n}: no app{sfx}.png', file=sys.stderr)
         continue
     app = Image.open(app_path).convert('RGB')
     if app.size != web.size:

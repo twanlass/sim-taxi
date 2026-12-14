@@ -16,6 +16,7 @@ struct SceneFile {
         let vertices: Int; let indices: Int
         let position: Int; let normal: Int; let color: Int; let index: Int
         let mat: Int?          // v2: aMat, 4 floats a vertex
+        let uv: Int?           // 2 floats a vertex
     }
     struct Draw: Decodable {
         let name: String; let geometry: Int; let world: [Float]
@@ -26,6 +27,40 @@ struct SceneFile {
         let proc: Bool?; let procIds: [Int]?; let ao: Bool?; let hidden: Bool?
         // v3
         let top: String?; let key: String?; let depthWrite: Bool?; let renderOrder: Int?
+        let material: String?; let side: Int?; let shadowSide: Int?; let fog: Bool?; let brush: Int?
+        let map: Int?; let alphaMap: Int?; let alphaTest: Float?; let vertexColors: Bool?
+        let water: WaterDraw?
+        let bloom: Float?
+    }
+    /// A number or a list of them (the fog bank's constants are both).
+    struct Nums: Decodable {
+        let v: [Float]
+        /// An array of arrays (the river's bridges), row by row; `v` is then empty.
+        var rows: [[Float]] = []
+        init(from decoder: Decoder) throws {
+            let c = try decoder.singleValueContainer()
+            if let x = try? c.decode(Float.self) { v = [x] }
+            else if let a = try? c.decode([Float].self) { v = a }
+            else { v = []; rows = try c.decode([[Float]].self) }
+        }
+    }
+    /// The look at the station's frame (tools/rrsc.mjs `lookState`).
+    struct Look: Decodable {
+        struct Shadow: Decodable { let color: [Float]; let tint: Float; let knee: Float; let bias: Float; let normalBias: Float }
+        struct Haze: Decodable { let color: [Float]; let near: Float; let far: Float }
+        struct Sky: Decodable { let top: [Float]; let bottom: [Float]; let exponent: Float }
+        struct EdgeFog: Decodable { let uniform: [Float]; let sun: [Float]; let shade: Bool; let cost: Bool; let consts: [String: Nums] }
+        struct Grade: Decodable { let uniform: [Float]; let size: Int; let lut: Int? }
+        struct Passes: Decodable { let ao: Bool; let bloom: Bool; let crt: Bool; let rim: String? }
+        let shadow: Shadow?; let haze: Haze?; let sky: Sky?; let edgeFog: EdgeFog?; let grade: Grade?
+        struct Crt: Decodable {
+            let enabled: Bool?; let strength: Float; let curvature: Float; let scanline: Float; let vignette: Float
+            let aberration: Float; let aperture: Float; let flicker: Float; let time: Float?
+        }
+        let passes: Passes?; let rung: String?; let crt: Crt?
+        let paint: [String: [Float]]?; let painterly: Bool?; let water: WaterLook?
+        struct Glow: Decodable { let enabled: Bool; let strength: Float; let intensity: Float; let reach: Float }
+        let glow: Glow?
     }
     struct Proc: Decodable {
         let lite: Bool; let uniforms: [String: [Float]]; let tint: [[Float]]; let blooms: [[Float]]; let bloomMean: [Float]
@@ -34,13 +69,24 @@ struct SceneFile {
         let ringTight: Float; let ringBroad: Float; let falloff: Float; let maxDepthDiff: Float; let strength: Float
         let minTexels: Float; let maxTexels: Float
     }
+    /// RGBA8, rows top first; `flipY` is how three put it on the GPU (rrsc.mjs `textureOf`).
+    struct Texture: Decodable {
+        let name: String?; let width: Int; let height: Int; let offset: Int
+        let srgb: Bool; let flipY: Bool; let wrapS: Int; let wrapT: Int; let nearest: Bool; let matrix: [Float]
+    }
+    /// A body of water's own part (city/riverwater.js `userData.water`).
+    struct WaterDraw: Decodable { let kind: String; let pond: [Float]?; let lobes: [Float]?; let tune: [String: Float]? }
+    /// The river's uniforms and constants (`waterState`).
+    struct WaterLook: Decodable { let uniforms: [String: Nums]; let constants: [String: Nums]; let style: String? }
     struct Hemi: Decodable { let sky: [Float]; let ground: [Float] }
     struct Header: Decodable {
         // A city bake has no camera, sun or viewport: those belong to a station.
         let viewport: [Double]?; let pixelRatio: Double?; let camera: Camera?; let sun: Sun?; let hemi: Hemi?
-        let geometries: [Geometry]; let draws: [Draw]
+        let geometries: [Geometry]; let draws: [Draw]; let textures: [Texture]?
         let proc: Proc?; let ao: AO?; let renderer: String?
-        let kind: String?; let name: String?
+        let kind: String?; let name: String?; let look: Look?
+        /// A station's list of bake draws its frame does not have: left out.
+        let cityMissing: [String]?
     }
 
     let header: Header
