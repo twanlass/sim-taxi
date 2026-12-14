@@ -893,3 +893,20 @@ export function patchProc(material) {
   return material;
 }
 
+
+/**
+ * The layer's live numbers as plain arrays, for tools that draw the city somewhere else
+ * (tools/exportscene.mjs, for the native Metal spike): every packed vec4 lever, the per-id tints,
+ * the bloom palette and its mean, and whether this page compiled the lite tier.
+ */
+export function procState() {
+  const vec = (v) => [v.x, v.y, v.z, v.w];
+  return {
+    lite: LITE,
+    detailOff: DETAIL_OFF,
+    uniforms: Object.fromEntries(Object.entries(U).map(([k, u]) => [k, vec(u.value)])),
+    tint: TINT.map(vec),
+    blooms: BLOOMS.map(vec),
+    bloomMean: [bloomMean.value.x, bloomMean.value.y, bloomMean.value.z],
+  };
+}

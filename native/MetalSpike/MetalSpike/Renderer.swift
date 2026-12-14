@@ -10,29 +10,41 @@ import simd
 ///   -scale <float>   render scale in pixels per point (default: the screen's native scale, 3)
 ///   -metalfx 0|1     render at -scale and MetalFX-spatial-upscale to the native scale
 ///   -shadows 0|1     the sun's 2048² shadow map and the 3x3 PCF on receivers
+///   -proc 0|1        the game's uber surface layer (lite tier) on the draws that wear it (scene v2)
+///   -ao 0|1          the game's WebGPU ambient occlusion: frame target, half-res estimator, composite
 ///   -fps 30|60|120   CADisplayLink preferredFrameRateRange
 ///   -duration <s>    run this long, print a SUMMARY line, write Documents/summary-<tag>.json, quit
 ///   -tag <name>      names the log and summary files
-///   -still <path>    draw one frame offscreen at 2622x1206 and write it as a PNG, then quit
+///   -still <path>    draw one frame offscreen and write it as a PNG, then quit
+///   -stillw/-stillh  that frame's size (default 2622x1206)
 struct Settings {
     let scale: CGFloat
     let metalFX: Bool
     let shadows: Bool
+    let proc: Bool
+    let ao: Bool
     let fps: Int
     let duration: Double
     let tag: String
     let still: String?
+    let stillSize: (Int, Int)
 
     static func fromArguments(nativeScale: CGFloat) -> Settings {
         let d = UserDefaults.standard
+        func flag(_ k: String, _ def: Bool) -> Bool { d.object(forKey: k) != nil ? d.integer(forKey: k) != 0 : def }
         let scale = d.object(forKey: "scale") != nil ? CGFloat(d.double(forKey: "scale")) : nativeScale
-        let metalFX = d.object(forKey: "metalfx") != nil ? d.integer(forKey: "metalfx") != 0 : false
-        let shadows = d.object(forKey: "shadows") != nil ? d.integer(forKey: "shadows") != 0 : true
+        let metalFX = flag("metalfx", false)
+        let shadows = flag("shadows", true)
+        let proc = flag("proc", false)
+        let ao = flag("ao", false) && !metalFX
         let fps = d.object(forKey: "fps") != nil ? d.integer(forKey: "fps") : 60
         let duration = d.double(forKey: "duration")
-        let tag = d.string(forKey: "tag") ?? String(format: "s%.2g%@-sh%d-%d", Double(scale), metalFX ? "fx" : "", shadows ? 1 : 0, fps)
-        return Settings(scale: scale, metalFX: metalFX, shadows: shadows, fps: fps, duration: duration, tag: tag,
-                        still: d.string(forKey: "still"))
+        let tag = d.string(forKey: "tag") ?? String(format: "s%.2g%@-sh%d%@%@-%d", Double(scale), metalFX ? "fx" : "", shadows ? 1 : 0,
+                                                    proc ? "-proc" : "", ao ? "-ao" : "", fps)
+        let sw = d.object(forKey: "stillw") != nil ? d.integer(forKey: "stillw") : 2622
+        let shh = d.object(forKey: "stillh") != nil ? d.integer(forKey: "stillh") : 1206
+        return Settings(scale: scale, metalFX: metalFX, shadows: shadows, proc: proc, ao: ao, fps: fps, duration: duration,
+                        tag: tag, still: d.string(forKey: "still"), stillSize: (sw, shh))
     }
 }
 
@@ -53,24 +65,60 @@ struct DrawU {
     var pad0: UInt32 = 0, pad1: UInt32 = 0, pad2: UInt32 = 0
 }
 
+struct AOU {
+    var tight: SIMD2<Float>
+    var broad: SIMD2<Float>
+    var tightWorld: Float
+    var broadWorld: Float
+    var depthScale: Float
+    var strength: Float
+    var falloff: Float
+    var maxDepthDiff: Float
+    var pad0: Float = 0, pad1: Float = 0
+}
+
+/// Mirrors ProcU.h: 24 levers, 16 tints, 8 blooms, the bloom mean, the bloom count.
+struct ProcUBytes {
+    static let keys = ["brick", "brick2", "concrete", "concrete2", "cast", "cast2", "detail", "mapping", "stone", "stone2", "panel", "roof",
+                       "paving", "lawn", "lawn2", "asphalt", "asphalt2", "asphalt3", "tile", "seam", "leaf", "leaf2", "flower", "flower2"]
+    static func make(_ p: SceneFile.Proc?) -> [Float] {
+        var out = [Float]()
+        for k in keys { out += (p?.uniforms[k] ?? [0, 0, 0, 0]) }
+        for i in 0..<16 { out += (p.map { i < $0.tint.count ? $0.tint[i] : [1, 1, 1, 0] } ?? [1, 1, 1, 0]) }
+        for i in 0..<8 { out += (p.map { i < $0.blooms.count ? $0.blooms[i] : [1, 1, 1, 1] } ?? [1, 1, 1, 1]) }
+        out += (p?.bloomMean ?? [1, 1, 1]) + [0]
+        var tail = [Int32(min(8, p?.blooms.count ?? 1)), 0, 0, 0]
+        out += withUnsafeBytes(of: &tail) { Array($0.bindMemory(to: Float.self)) }
+        return out
+    }
+}
+
 final class Renderer {
     static let colorFormat = MTLPixelFormat.bgra8Unorm_srgb
+    static let shareFormat = MTLPixelFormat.r8Unorm
     let device: MTLDevice
     let queue: MTLCommandQueue
     let scene: SceneFile
     let settings: Settings
+    private let lib: MTLLibrary
 
-    private var opaquePipe: MTLRenderPipelineState!
-    private var blendPipe: MTLRenderPipelineState!
+    private var pipes: [String: MTLRenderPipelineState] = [:]
     private var shadowPipe: MTLRenderPipelineState!
+    private var aoPipe: MTLRenderPipelineState!
+    private var compositePipe: MTLRenderPipelineState!
     private var depthWrite: MTLDepthStencilState!
     private var depthRead: MTLDepthStencilState!
     private var shadowMap: MTLTexture!
-    private var draws: [(SceneFile.Draw, SceneFile.Geometry, DrawU)] = []
+    private struct Item { let d: SceneFile.Draw; let g: SceneFile.Geometry; let u: DrawU; let mask: UInt32 }
+    private var draws: [Item] = []
     private let mapSize = 2048
+    private var procBytes: [Float]
 
     // Per-size targets.
     private var depthTex: MTLTexture?
+    private var frameTex: MTLTexture?     // AO: the frame, then composited to the screen
+    private var shareTex: MTLTexture?     // AO: the fill share
+    private var aoTex: MTLTexture?        // AO: half-res occlusion
     private var lowColor: MTLTexture?      // MetalFX input
     private var upscaled: MTLTexture?      // MetalFX output, blitted to the drawable
     #if canImport(MetalFX)
@@ -88,30 +136,44 @@ final class Renderer {
         queue = device.makeCommandQueue()!
         let url = Bundle.main.url(forResource: "scene", withExtension: "bin")!
         scene = try SceneFile(url: url, device: device)
-        try buildPipelines()
-        for d in scene.header.draws {
+        lib = device.makeDefaultLibrary()!
+        procBytes = ProcUBytes.make(scene.header.proc)
+        try buildFixedPipelines()
+        // -hide lo-hi: draw those export indices at alpha 0 (a bisecting aid).
+        let hideArg = (UserDefaults.standard.string(forKey: "hide") ?? "").split(separator: "-").compactMap { Int($0) }
+        let hide = hideArg.count == 2 && hideArg[0] <= hideArg[1] ? hideArg[0]...hideArg[1] : -1 ... -1
+        for (di, d) in scene.header.draws.enumerated() {
+            let g = scene.header.geometries[d.geometry]
             var flags: UInt32 = 0
             if d.lit { flags |= 1 }
             if d.receive { flags |= 2 }
             if d.instances > 0 { flags |= 4 }
             if d.instances > 0 && d.instanceColor != nil { flags |= 8 }
+            if d.ao == true { flags |= 16 }
+            if d.hidden == true || hide.contains(di) { flags |= 32 }
+            var mask: UInt32 = 0
+            if settings.proc, d.proc == true, g.mat != nil { for id in d.procIds ?? [] where id > 0 && id < 32 { mask |= 1 << UInt32(id) } }
             let u = DrawU(world: mat4(d.world), color: SIMD4(d.color[0], d.color[1], d.color[2], d.opacity),
                           emissive: SIMD4(d.emissive[0], d.emissive[1], d.emissive[2], 0), flags: flags)
-            draws.append((d, scene.header.geometries[d.geometry], u))
+            draws.append(Item(d: d, g: g, u: u, mask: mask))
         }
         // Opaque first, then transparent in export order (three sorts those back to front; the
         // spike's cost is the same either way).
-        draws.sort { !$0.0.transparent && $1.0.transparent }
+        draws.sort { !$0.d.transparent && $1.d.transparent }
+        // Every pipeline up front, as the game's warm-up does: none compiles mid-run.
+        for it in draws { _ = try pipe(mask: it.mask, blend: it.d.transparent) }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
         sd.usage = [.renderTarget, .shaderRead]
         sd.storageMode = .private
         shadowMap = device.makeTexture(descriptor: sd)
+        let masks = Set(draws.map(\.mask)).filter { $0 != 0 }
         print("[spike] \(scene.header.draws.count) draws, \(scene.header.geometries.count) geometries, \(scene.triangles / 1000)k triangles, " +
-              "\(scene.blob.length / 1_000_000) MB; casters \(scene.header.draws.filter(\.cast).count)")
+              "\(scene.blob.length / 1_000_000) MB; casters \(scene.header.draws.filter(\.cast).count); " +
+              "uber \(settings.proc ? "on" : "off") (\(draws.filter { $0.mask != 0 }.count) patterned draws, \(masks.count) shaders, " +
+              "\(scene.header.proc?.lite == true ? "lite" : "full")); AO \(settings.ao ? "on" : "off"); \(pipes.count) pipelines")
     }
 
-    private func buildPipelines() throws {
-        let lib = device.makeDefaultLibrary()!
+    private func vertexDescriptor(proc: Bool) -> MTLVertexDescriptor {
         let vd = MTLVertexDescriptor()
         for i in 0..<3 {
             vd.attributes[i].format = .float3
@@ -119,26 +181,67 @@ final class Renderer {
             vd.attributes[i].offset = 0
             vd.layouts[i].stride = 12
         }
-        let p = MTLRenderPipelineDescriptor()
-        p.vertexDescriptor = vd
-        p.vertexFunction = lib.makeFunction(name: "vs_main")
-        p.fragmentFunction = lib.makeFunction(name: "fs_main")
-        p.colorAttachments[0].pixelFormat = Renderer.colorFormat
-        p.depthAttachmentPixelFormat = .depth32Float
-        opaquePipe = try device.makeRenderPipelineState(descriptor: p)
-        p.colorAttachments[0].isBlendingEnabled = true
-        p.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
-        p.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
-        p.colorAttachments[0].sourceAlphaBlendFactor = .one
-        p.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
-        blendPipe = try device.makeRenderPipelineState(descriptor: p)
+        if proc {
+            vd.attributes[3].format = .float4
+            vd.attributes[3].bufferIndex = 7
+            vd.attributes[3].offset = 0
+            vd.layouts[7].stride = 16
+        }
+        return vd
+    }
 
+    private func constants(mask: UInt32, mrt: Bool) -> MTLFunctionConstantValues {
+        let c = MTLFunctionConstantValues()
+        var m = mask, r = mrt
+        c.setConstantValue(&m, type: .uint, index: 0)
+        c.setConstantValue(&r, type: .bool, index: 1)
+        return c
+    }
+
+    private func pipe(mask: UInt32, blend: Bool) throws -> MTLRenderPipelineState {
+        let key = "\(mask)-\(blend)"
+        if let p = pipes[key] { return p }
+        let mrt = settings.ao
+        let c = constants(mask: mask, mrt: mrt)
+        let p = MTLRenderPipelineDescriptor()
+        p.vertexDescriptor = vertexDescriptor(proc: mask != 0)
+        p.vertexFunction = try lib.makeFunction(name: "vs_main", constantValues: c)
+        p.fragmentFunction = try lib.makeFunction(name: "fs_main", constantValues: c)
+        p.colorAttachments[0].pixelFormat = Renderer.colorFormat
+        if mrt { p.colorAttachments[1].pixelFormat = Renderer.shareFormat }
+        p.depthAttachmentPixelFormat = .depth32Float
+        if blend {
+            for i in 0..<(mrt ? 2 : 1) {
+                let a = p.colorAttachments[i]!
+                a.isBlendingEnabled = true
+                a.sourceRGBBlendFactor = .sourceAlpha
+                a.destinationRGBBlendFactor = .oneMinusSourceAlpha
+                a.sourceAlphaBlendFactor = .one
+                a.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            }
+        }
+        let state = try device.makeRenderPipelineState(descriptor: p)
+        pipes[key] = state
+        return state
+    }
+
+    private func buildFixedPipelines() throws {
+        let c = constants(mask: 0, mrt: false)
         let s = MTLRenderPipelineDescriptor()
-        s.vertexDescriptor = vd
-        s.vertexFunction = lib.makeFunction(name: "vs_shadow")
+        s.vertexDescriptor = vertexDescriptor(proc: false)
+        s.vertexFunction = try lib.makeFunction(name: "vs_shadow", constantValues: c)
         s.fragmentFunction = nil
         s.depthAttachmentPixelFormat = .depth32Float
         shadowPipe = try device.makeRenderPipelineState(descriptor: s)
+
+        let q = MTLRenderPipelineDescriptor()
+        q.vertexFunction = lib.makeFunction(name: "vs_quad")
+        q.fragmentFunction = lib.makeFunction(name: "fs_ao")
+        q.colorAttachments[0].pixelFormat = .r8Unorm
+        aoPipe = try device.makeRenderPipelineState(descriptor: q)
+        q.fragmentFunction = lib.makeFunction(name: "fs_composite")
+        q.colorAttachments[0].pixelFormat = Renderer.colorFormat
+        compositePipe = try device.makeRenderPipelineState(descriptor: q)
 
         let dw = MTLDepthStencilDescriptor()
         dw.depthCompareFunction = .less
@@ -148,31 +251,71 @@ final class Renderer {
         depthRead = device.makeDepthStencilState(descriptor: dw)
     }
 
-    private func frameUniforms(aspect: Float) -> FrameU {
+    private func projection(aspect: Float) -> simd_float4x4 {
         let h = scene.header
-        var proj = mat4(h.camera.projection)
+        var proj = metalProjection(h.camera.projection)
         // The export was taken at the bake's viewport; keep its height and refit x to this aspect.
         let bakeAspect = Float(h.viewport[0] / h.viewport[1])
         proj.columns.0.x *= bakeAspect / aspect
-        let sunVP = glToMetal * mat4(h.sun.shadowProjection) * mat4(h.sun.shadowView)
+        return proj
+    }
+
+    private func frameUniforms(aspect: Float) -> FrameU {
+        let h = scene.header
+        let sunVP = metalProjection(h.sun.shadowProjection) * mat4(h.sun.shadowView)
         let sd = simd_normalize(SIMD3(h.sun.direction[0], h.sun.direction[1], h.sun.direction[2]))
-        return FrameU(viewProj: glToMetal * proj * mat4(h.camera.view), shadowVP: sunVP,
+        return FrameU(viewProj: projection(aspect: aspect) * mat4(h.camera.view), shadowVP: sunVP,
                       sunDir: SIMD4(sd, 0), sunColor: SIMD4(h.sun.color[0], h.sun.color[1], h.sun.color[2], 0) * 0.45,
                       ambient: SIMD4(0.55, 0.58, 0.65, 0),
                       params: SIMD4(settings.shadows ? 1 : 0, 1 / Float(mapSize), 0.0004, 0))
+    }
+
+    /// The estimator's rings as uv offsets: a world radius over the frustum's span, clamped in texels
+    /// of the half-res buffer (game/gpuframe.js `ring`).
+    private func aoUniforms(w: Int, h: Int) -> AOU {
+        let a = scene.header.ao
+        let proj = projection(aspect: Float(w) / Float(h))
+        let spanX = 2 / proj.columns.0.x, spanY = 2 / proj.columns.1.y
+        let halfW = Float((w + 1) / 2), halfH = Float((h + 1) / 2)
+        let lo = a?.minTexels ?? 1, hi = a?.maxTexels ?? 6
+        func ring(_ r: Float) -> SIMD2<Float> {
+            SIMD2(min(max(r / spanX, lo / halfW), hi / halfW), min(max(r / spanY, lo / halfH), hi / halfH))
+        }
+        let tight = a?.ringTight ?? 0.4, broad = a?.ringBroad ?? 1
+        let cam = scene.header.camera
+        let depthScale = (cam.far ?? 1400) - (cam.near ?? 1)
+        return AOU(tight: ring(tight), broad: ring(broad), tightWorld: tight, broadWorld: broad, depthScale: depthScale,
+                   strength: a?.strength ?? 0.45, falloff: a?.falloff ?? 1.15, maxDepthDiff: a?.maxDepthDiff ?? 2)
     }
 
     private func ensureTargets(w: Int, h: Int, outW: Int, outH: Int) {
         guard targetSize != (w, h) || (settings.metalFX && (upscaled?.width != outW || upscaled?.height != outH)) else { return }
         targetSize = (w, h)
         let dd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: w, height: h, mipmapped: false)
-        dd.usage = .renderTarget
-        #if targetEnvironment(simulator)
-        dd.storageMode = .private
-        #else
-        dd.storageMode = .memoryless
-        #endif
+        if settings.ao {
+            // The estimator reads the frame's own depth, so it has to be kept.
+            dd.usage = [.renderTarget, .shaderRead]
+            dd.storageMode = .private
+        } else {
+            dd.usage = .renderTarget
+            #if targetEnvironment(simulator)
+            dd.storageMode = .private
+            #else
+            dd.storageMode = .memoryless
+            #endif
+        }
         depthTex = device.makeTexture(descriptor: dd)
+        if settings.ao {
+            func tex(_ f: MTLPixelFormat, _ tw: Int, _ th: Int) -> MTLTexture {
+                let t = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: tw, height: th, mipmapped: false)
+                t.usage = [.renderTarget, .shaderRead]
+                t.storageMode = .private
+                return device.makeTexture(descriptor: t)!
+            }
+            frameTex = tex(Renderer.colorFormat, w, h)
+            shareTex = tex(Renderer.shareFormat, w, h)
+            aoTex = tex(.r8Unorm, (w + 1) / 2, (h + 1) / 2)
+        }
         guard settings.metalFX else { return }
         #if canImport(MetalFX)
         let sd = MTLFXSpatialScalerDescriptor()
@@ -195,8 +338,8 @@ final class Renderer {
         #endif
     }
 
-    /// Encodes the shadow pass and the main pass into `cb`, drawing into `target`
-    /// (or into the MetalFX input, then upscaling and blitting into `target`).
+    /// Encodes the shadow pass and the main pass into `cb`, drawing into `target` — directly, or
+    /// through the AO frame target and its composite, or through MetalFX and a blit.
     func encode(_ cb: MTLCommandBuffer, target: MTLTexture, renderW: Int, renderH: Int) {
         ensureTargets(w: renderW, h: renderH, outW: target.width, outH: target.height)
         var f = frameUniforms(aspect: Float(renderW) / Float(renderH))
@@ -214,42 +357,77 @@ final class Renderer {
             e.setCullMode(.none)
             e.setDepthBias(1, slopeScale: 2, clamp: 0.01)
             e.setVertexBytes(&f, length: MemoryLayout<FrameU>.stride, index: 3)
-            for (d, g, u) in draws where d.cast && !d.transparent {
-                drawOne(e, d, g, u)
-            }
+            for it in draws where it.d.cast && !it.d.transparent { drawOne(e, it) }
             e.endEncoding()
         }
 
-        let colorTarget = (settings.metalFX && scaler != nil) ? lowColor! : target
+        let colorTarget = settings.ao ? frameTex! : (settings.metalFX && scaler != nil) ? lowColor! : target
         let rp = MTLRenderPassDescriptor()
         rp.colorAttachments[0].texture = colorTarget
         rp.colorAttachments[0].loadAction = .clear
         rp.colorAttachments[0].storeAction = .store
         rp.colorAttachments[0].clearColor = MTLClearColor(red: 0.55, green: 0.75, blue: 0.9, alpha: 1)
+        if settings.ao {
+            rp.colorAttachments[1].texture = shareTex
+            rp.colorAttachments[1].loadAction = .clear
+            rp.colorAttachments[1].storeAction = .store
+            rp.colorAttachments[1].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        }
         rp.depthAttachment.texture = depthTex
         rp.depthAttachment.loadAction = .clear
-        rp.depthAttachment.storeAction = .dontCare
+        rp.depthAttachment.storeAction = settings.ao ? .store : .dontCare
         rp.depthAttachment.clearDepth = 1
         let e = cb.makeRenderCommandEncoder(descriptor: rp)!
         e.label = "main"
         e.setFrontFacing(.counterClockwise)
         e.setVertexBytes(&f, length: MemoryLayout<FrameU>.stride, index: 3)
         e.setFragmentBytes(&f, length: MemoryLayout<FrameU>.stride, index: 0)
+        procBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 2) }
         e.setFragmentTexture(shadowMap, index: 0)
         var current: MTLRenderPipelineState?
-        for (d, g, u) in draws {
-            let pipe = d.transparent ? blendPipe! : opaquePipe!
-            if pipe !== current {
-                e.setRenderPipelineState(pipe)
-                e.setDepthStencilState(d.transparent ? depthRead : depthWrite)
-                current = pipe
+        var currentBlend: Bool?
+        for it in draws {
+            let pipe = try! self.pipe(mask: it.mask, blend: it.d.transparent)
+            if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
+            if currentBlend != it.d.transparent {
+                e.setDepthStencilState(it.d.transparent ? depthRead : depthWrite)
+                currentBlend = it.d.transparent
             }
-            e.setCullMode(d.doubleSided ? .none : .back)
-            var uu = u
+            e.setCullMode(it.d.doubleSided ? .none : .back)
+            var uu = it.u
             e.setFragmentBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 1)
-            drawOne(e, d, g, u)
+            drawOne(e, it)
         }
         e.endEncoding()
+
+        if settings.ao, let frameTex, let shareTex, let aoTex, let depthTex {
+            var a = aoUniforms(w: renderW, h: renderH)
+            let ap = MTLRenderPassDescriptor()
+            ap.colorAttachments[0].texture = aoTex
+            ap.colorAttachments[0].loadAction = .dontCare
+            ap.colorAttachments[0].storeAction = .store
+            let ae = cb.makeRenderCommandEncoder(descriptor: ap)!
+            ae.label = "ao (half)"
+            ae.setRenderPipelineState(aoPipe)
+            ae.setFragmentBytes(&a, length: MemoryLayout<AOU>.stride, index: 0)
+            ae.setFragmentTexture(depthTex, index: 0)
+            ae.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            ae.endEncoding()
+
+            let cp = MTLRenderPassDescriptor()
+            cp.colorAttachments[0].texture = target
+            cp.colorAttachments[0].loadAction = .dontCare
+            cp.colorAttachments[0].storeAction = .store
+            let ce = cb.makeRenderCommandEncoder(descriptor: cp)!
+            ce.label = "composite"
+            ce.setRenderPipelineState(compositePipe)
+            ce.setFragmentBytes(&a, length: MemoryLayout<AOU>.stride, index: 0)
+            ce.setFragmentTexture(frameTex, index: 0)
+            ce.setFragmentTexture(shareTex, index: 1)
+            ce.setFragmentTexture(aoTex, index: 2)
+            ce.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            ce.endEncoding()
+        }
 
         #if canImport(MetalFX)
         if settings.metalFX, let scaler, let lowColor, let upscaled {
@@ -265,22 +443,24 @@ final class Renderer {
         #endif
     }
 
-    private func drawOne(_ e: MTLRenderCommandEncoder, _ d: SceneFile.Draw, _ g: SceneFile.Geometry, _ u: DrawU) {
+    private func drawOne(_ e: MTLRenderCommandEncoder, _ it: Item) {
         let blob = scene.blob
-        var uu = u
-        e.setVertexBuffer(blob, offset: g.position, index: 0)
-        e.setVertexBuffer(blob, offset: g.normal, index: 1)
-        e.setVertexBuffer(blob, offset: g.color, index: 2)
+        var uu = it.u
+        e.setVertexBuffer(blob, offset: it.g.position, index: 0)
+        e.setVertexBuffer(blob, offset: it.g.normal, index: 1)
+        e.setVertexBuffer(blob, offset: it.g.color, index: 2)
         e.setVertexBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 4)
-        e.setVertexBuffer(blob, offset: d.instanceMatrix ?? 0, index: 5)
-        e.setVertexBuffer(blob, offset: d.instanceColor ?? 0, index: 6)
-        e.drawIndexedPrimitives(type: .triangle, indexCount: g.indices, indexType: .uint32,
-                                indexBuffer: blob, indexBufferOffset: g.index, instanceCount: max(1, d.instances))
+        e.setVertexBuffer(blob, offset: it.d.instanceMatrix ?? 0, index: 5)
+        e.setVertexBuffer(blob, offset: it.d.instanceColor ?? 0, index: 6)
+        if it.mask != 0, let m = it.g.mat { e.setVertexBuffer(blob, offset: m, index: 7) }
+        e.drawIndexedPrimitives(type: .triangle, indexCount: it.g.indices, indexType: .uint32,
+                                indexBuffer: blob, indexBufferOffset: it.g.index, instanceCount: max(1, it.d.instances))
     }
 
     // MARK: - Still (simulator check)
 
-    func writeStill(to path: String, width: Int = 2622, height: Int = 1206) {
+    func writeStill(to path: String) {
+        let (width, height) = settings.stillSize
         let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.colorFormat, width: width, height: height, mipmapped: false)
         td.usage = [.renderTarget, .shaderRead]
         td.storageMode = .private
@@ -299,7 +479,7 @@ final class Renderer {
         let ctx = CGContext(data: buf.contents(), width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: cs, bitmapInfo: info.rawValue)!
         let img = UIImage(cgImage: ctx.makeImage()!)
         try? img.pngData()!.write(to: URL(fileURLWithPath: path))
-        print("[spike] still \(path) \(cb.gpuEndTime - cb.gpuStartTime > 0 ? String(format: "%.2f ms", (cb.gpuEndTime - cb.gpuStartTime) * 1000) : "")")
+        print("[spike] still \(path) \(width)x\(height)" + (cb.error.map { " error \($0)" } ?? ""))
     }
 
     // MARK: - Live loop
