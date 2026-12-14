@@ -5,6 +5,13 @@ import simd
 /// a node with its local transform. The game poses nodes by name; the renderer reads each mesh's
 /// world matrix and whether its whole chain is visible. Nodes are in three's traversal order, a
 /// parent before its children, so one pass in order resolves the tree.
+/// A node as tools/kit.mjs writes it: its local transform under `parent` (-1: the scene).
+struct KitNodeData: Decodable {
+    let name: String; let type: String; let parent: Int
+    let position: [Float]; let quaternion: [Float]; let scale: [Float]
+    let visible: Bool; let renderOrder: Float?; let draw: Int?; let baked: Bool?; let shape: [Float]?
+}
+
 final class KitNode {
     let index: Int
     let name: String
@@ -24,7 +31,22 @@ final class KitNode {
     /// The pose it was baked with.
     let rest: (position: SIMD3<Float>, quaternion: simd_quatf, scale: SIMD3<Float>, visible: Bool)
 
-    init(_ i: Int, _ n: SceneFile.Node) {
+    /// A copy under another parent (a pooled thing's next member).
+    fileprivate init(_ i: Int, copying n: KitNode, parent p: Int) {
+        index = i; name = n.name; type = n.type; parent = p
+        position = n.position; quaternion = n.quaternion; scale = n.scale; visible = n.visible
+        shape = n.shape; draw = n.draw; rest = n.rest; renderOrder = n.renderOrder
+    }
+
+    let renderOrder: Float
+    /// Per-node paint, for what the web does through a material: a colour multiplier, an opacity and
+    /// an emissive scale (1 leaves the baked material alone).
+    var tint = SIMD3<Float>(1, 1, 1)
+    var opacity: Float = 1
+    var glow: Float = 1
+
+    init(_ i: Int, _ n: KitNodeData) {
+        renderOrder = n.renderOrder ?? 0
         index = i; name = n.name; type = n.type; parent = n.parent
         position = SIMD3(n.position[0], n.position[1], n.position[2])
         quaternion = simd_quatf(ix: n.quaternion[0], iy: n.quaternion[1], iz: n.quaternion[2], r: n.quaternion[3])
@@ -72,11 +94,34 @@ func kitQuaternion(euler e: SIMD3<Double>, order: String) -> simd_quatf {
 }
 
 final class Kit {
-    let nodes: [KitNode]
+    private(set) var nodes: [KitNode]
     private var byName: [String: [Int]] = [:]
     private(set) var roots: [Int] = []
 
-    init(_ list: [SceneFile.Node]) {
+    /// The kit's header alone (a command-line tool: no Metal), from an RRSC file.
+    static func load(_ url: URL) throws -> Kit {
+        struct Header: Decodable { let nodes: [KitNodeData] }
+        let data = try Data(contentsOf: url, options: .alwaysMapped)
+        let jsonBytes = Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 8, as: UInt32.self) })
+        return Kit(try JSONDecoder().decode(Header.self, from: data.subdata(in: 12..<(12 + jsonBytes))).nodes)
+    }
+
+    /// A copy of a node and everything under it, under `parent` (default: the same parent), for a
+    /// pool the web grows at run time. The copies share the original's meshes.
+    @discardableResult
+    func clone(_ root: KitNode, under parent: KitNode? = nil) -> KitNode {
+        func copy(_ n: KitNode, _ p: Int) -> KitNode {
+            let c = KitNode(nodes.count, copying: n, parent: p)
+            nodes.append(c)
+            if p >= 0 { nodes[p].children.append(c.index) } else { roots.append(c.index) }
+            if !c.name.isEmpty { byName[c.name, default: []].append(c.index) }
+            for k in n.children { _ = copy(nodes[k], c.index) }
+            return c
+        }
+        return copy(root, parent?.index ?? root.parent)
+    }
+
+    init(_ list: [KitNodeData]) {
         nodes = list.enumerated().map { KitNode($0.offset, $0.element) }
         for n in nodes {
             if n.parent >= 0 { nodes[n.parent].children.append(n.index) } else { roots.append(n.index) }

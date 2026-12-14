@@ -205,9 +205,10 @@ final class Renderer {
         /// A vehicle mesh the sim drives: its instances come from `instances` each frame.
         var dynamic: String? = nil
         /// The kit node that carries it: its world matrix and visibility are read each frame.
-        var node: Int? = nil
         var order = 0
     }
+    /// The kit's meshes by draw index: drawn once for every shown node that carries one.
+    private var kitItems: [Int: Item] = [:]
     private var opaque: [Item] = []
     private var transparent: [Item] = []
     /// Kit meshes by top-level name that nothing drives yet: left out until their slice ports them.
@@ -319,8 +320,8 @@ final class Renderer {
             if let alphaMap { u.alphaU = alphaMap.u; u.alphaV = alphaMap.v }
             // Drawn over everything (three's depthTest off: the ghost silhouettes) waits for its slice.
             if d.depthTest == false { continue }
-            draws.append(Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic,
-                              node: pi == 1 ? d.node : nil, order: di))
+            let item = Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic, order: di)
+            if pi == 1, kit != nil, d.node != nil { kitItems[di - city.header.draws.count] = item } else { draws.append(item) }
             if let dynamic, dynBuffers[dynamic] == nil {
                 dynBuffers[dynamic] = (0..<3).map { _ in
                     (device.makeBuffer(length: Renderer.dynCapacity * 64, options: .storageModeShared)!,
@@ -379,7 +380,7 @@ final class Renderer {
         } + [SIMD4(station.header.look?.painterly == true ? 1 : 0, 0, 0, 0)]
         if let amt = paint["uRoadPaintAmt"], amt.contains(where: { $0 != 0 }) { print("[native] the road paint texture is on and not ported") }
         // Every pipeline up front, as the game's warm-up does: none compiles mid-run.
-        for it in draws { _ = try pipe(mask: it.mask, blend: it.d.transparent) }
+        for it in draws + kitItems.values { _ = try pipe(mask: it.mask, blend: it.d.transparent) }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
         sd.usage = [.renderTarget, .shaderRead]
         sd.storageMode = .private
@@ -674,6 +675,7 @@ final class Renderer {
         ensureTargets(w: renderW, h: renderH, outW: target.width, outH: target.height)
         uploadInstances()
         var f = frameUniforms(aspect: Float(renderW) / Float(renderH))
+        gather(f.viewProj)
 
         if settings.shadows {
             let rp = MTLRenderPassDescriptor()
@@ -689,8 +691,7 @@ final class Renderer {
             e.setVertexBytes(&f, length: MemoryLayout<FrameU>.stride, index: 3)
             // Faces by the material's shadow side, as three draws them: a prop material puts its back
             // faces in (util/gpumaterial.js webglShadowSide); the bias is the light's, in the receiver.
-            for it in opaque where it.d.cast {
-                guard let uu = uniforms(it) else { continue }
+            for (it, uu) in frameOpaque where it.d.cast {
                 let side = shadowCullTest ?? it.d.shadowSide ?? it.d.side ?? 0
                 e.setCullMode(side == 2 ? .none : side == 1 ? .front : .back)
                 drawOne(e, it, uu)
@@ -732,8 +733,8 @@ final class Renderer {
         waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
         var current: MTLRenderPipelineState?
         var currentBlend: Bool?
-        for it in opaque + sortedTransparent(f.viewProj) {
-            guard var uu = uniforms(it) else { continue }
+        for (it, u) in frameOpaque + frameTransparent {
+            var uu = u
             let pipe = try! self.pipe(mask: it.mask, blend: it.d.transparent)
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
             // three writes depth from a transparent material too, unless it says not to.
@@ -821,34 +822,42 @@ final class Renderer {
         #endif
     }
 
-    /// This frame's uniforms for a draw, or nil when it is not drawn: a kit mesh takes its world
-    /// matrix from its node and is left out when any node above it is hidden.
-    private func uniforms(_ it: Item) -> DrawU? {
-        guard let ni = it.node, let kit else { return it.u }
-        let n = kit.nodes[ni]
-        if !n.shown || it.d.matVisible == false { return nil }
-        if let top = it.d.top, hiddenTops.contains(top) { return nil }
-        if it.d.instanced == true && it.dynamic == nil && it.d.instances == 0 { return nil }
-        var u = it.u
-        u.world = n.world
-        return u
-    }
+    private var frameOpaque: [(Item, DrawU)] = []
+    private var frameTransparent: [(Item, DrawU)] = []
 
-    /// three's transparent order, each frame: by renderOrder, then back to front by the object's own
-    /// position, then as they stand in the scene.
-    private func sortedTransparent(_ vp: simd_float4x4) -> [Item] {
-        guard kit != nil else { return transparent }
-        let keyed = transparent.map { it -> (Item, Float) in
-            let w = it.node.map { kit!.nodes[$0].world } ?? it.u.world
-            let p = vp * SIMD4(w.columns.3.x, w.columns.3.y, w.columns.3.z, 1)
-            return (it, p.z / p.w)
+    /// This frame's draws: the standing ones, then one for every shown kit node that carries a mesh,
+    /// with the node's world matrix and paint. Transparent ones in three's order: by renderOrder,
+    /// then back to front by the object's own position, then as they stand in the scene.
+    private func gather(_ vp: simd_float4x4) {
+        frameOpaque = opaque.map { ($0, $0.u) }
+        var tr: [(Item, DrawU, Float, Float, Int)] = transparent.map { it in
+            let w = it.u.world.columns.3
+            let p = vp * SIMD4(w.x, w.y, w.z, 1)
+            return (it, it.u, it.d.renderOrder ?? 0, p.z / p.w, it.order)
         }
-        return keyed.sorted { a, b in
-            let ra = a.0.d.renderOrder ?? 0, rb = b.0.d.renderOrder ?? 0
-            if ra != rb { return ra < rb }
-            if a.1 != b.1 { return a.1 > b.1 }
-            return a.0.order < b.0.order
-        }.map(\.0)
+        if let kit {
+            for n in kit.nodes {
+                guard let di = n.draw, n.shown, let it = kitItems[di] else { continue }
+                if it.d.matVisible == false || n.opacity <= 0 { continue }
+                if let top = it.d.top, hiddenTops.contains(top) { continue }
+                if it.d.instanced == true && it.dynamic == nil && it.d.instances == 0 { continue }
+                var u = it.u
+                u.world = n.world
+                u.color = SIMD4(u.color.x * n.tint.x, u.color.y * n.tint.y, u.color.z * n.tint.z, u.color.w * n.opacity)
+                u.emissive = SIMD4(u.emissive.x * n.glow, u.emissive.y * n.glow, u.emissive.z * n.glow, u.emissive.w)
+                if it.d.transparent {
+                    let p = vp * SIMD4(n.world.columns.3.x, n.world.columns.3.y, n.world.columns.3.z, 1)
+                    tr.append((it, u, n.renderOrder, p.z / p.w, it.order * 4096 + (n.index & 4095)))
+                } else {
+                    frameOpaque.append((it, u))
+                }
+            }
+        }
+        frameTransparent = tr.sorted { a, b in
+            if a.2 != b.2 { return a.2 < b.2 }
+            if a.3 != b.3 { return a.3 > b.3 }
+            return a.4 < b.4
+        }.map { ($0.0, $0.1) }
     }
 
     private func drawOne(_ e: MTLRenderCommandEncoder, _ it: Item, _ u: DrawU) {
