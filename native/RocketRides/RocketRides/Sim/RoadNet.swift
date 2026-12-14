@@ -34,7 +34,7 @@ final class Turn {
 
 struct Phase { let street: Int; let green: Double; let turns: [String] }
 struct NodeSignal { let phases: [Phase]; let cycle: Double; let yellow: Double; let offset: Double }
-struct Street { let arms: [String]; let axis: Int; let klass: String; let index: Int }
+struct Street { let arms: [String]; let axis: Double; let klass: String; let index: Int }
 
 final class Node {
     let id: String, kind: String
@@ -148,7 +148,7 @@ final class RoadNet {
             node.outbound = o["outbound"] as? [String] ?? []
             node.streets = (o["streets"] as? [[String: Any]] ?? []).map { st in
                 Street(arms: (st["arms"] as? [[String: Any]] ?? []).map { $0["edge"] as? String ?? "" },
-                       axis: st["axis"] as? Int ?? 0, klass: st["klass"] as? String ?? "side", index: st["index"] as? Int ?? 0)
+                       axis: (st["axis"] as? NSNumber)?.doubleValue ?? 0, klass: st["klass"] as? String ?? "side", index: st["index"] as? Int ?? 0)
             }
             if let sig = o["signal"] as? [String: Any] {
                 node.signal = NodeSignal(
