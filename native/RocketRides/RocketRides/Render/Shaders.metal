@@ -57,7 +57,7 @@ struct DrawU {
     float4x4 world;
     float4 color;      // rgb base, a opacity
     float4 emissive;
-    uint flags;        // 1 lit, 2 receive shadow, 4 instanced, 8 instance colour, 16 AO receiver, 32 cost only (alpha 0), 16384 instance alpha,
+    uint flags;        // 1 lit, 2 receive shadow, 4 instanced, 8 instance colour, 16 AO receiver, 32 cost only (alpha 0), 16384 instance alpha, 32768 vertex alpha,
                        // 64 prop lighting (the shadow tint), 128 the sky dome, 256 fogged, 512 the painterly ground,
                        // 1024 a colour map, 2048 an alpha map, 4096 the geometry has uvs, 8192 vertex colours off
     float alphaTest;
@@ -96,6 +96,7 @@ vertex VOut vs_main(VIn in [[stage_in]],
                     const device packed_float3* icol [[buffer(6)]],
                     const device packed_float2* uvs [[buffer(8)]],
                     const device float* ialpha [[buffer(9)]],
+                    const device float* valpha [[buffer(10)]],
                     uint iid [[instance_id]], uint vid [[vertex_id]]) {
     float4x4 M = drawMatrix(d, inst, iid);
     float3 c = ((d.flags & 8192) ? float3(1.0) : in.col) * d.color.rgb;
@@ -108,6 +109,7 @@ vertex VOut vs_main(VIn in [[stage_in]],
     o.col = c;
     o.uv = (d.flags & 4096) ? float2(uvs[vid]) : float2(0.0);
     o.ialpha = (d.flags & 16384) ? ialpha[iid] : 1.0;
+    if (d.flags & 32768) o.ialpha *= valpha[vid];
     if (hasProc) {
         o.gpos = in.pos;
         o.gnrm = in.nrm;

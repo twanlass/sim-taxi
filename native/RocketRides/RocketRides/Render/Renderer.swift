@@ -215,6 +215,8 @@ final class Renderer {
         var map: GPUTexture? = nil; var alphaMap: GPUTexture? = nil
         /// A vehicle mesh the sim drives: its instances come from `instances` each frame.
         var dynamic: String? = nil
+        /// A mesh the game rewrites: its node's name, looked up in `geometries` each frame.
+        var geo: String? = nil
         /// The kit node that carries it: its world matrix and visibility are read each frame.
         var order = 0
     }
@@ -713,6 +715,45 @@ final class Renderer {
     /// through the AO frame target and its composite, or through MetalFX and a blit.
     /// Copies this frame's vehicle instances into the slot's buffers (packed float3 colours, as the
     /// bake's are).
+    /// Meshes the game rewrites each frame, by their node's name (`DynamicGeometry`).
+    var geometries: [String: DynamicGeometry] = [:]
+    private struct GeoSlot { var buffer: MTLBuffer; var vertices = 0; var indices = 0; var nrm = 0, col = 0, alpha = 0, index = 0; var hasAlpha = false }
+    private var geoBuffers: [String: [GeoSlot?]] = [:]
+    private var geoNow: [String: GeoSlot] = [:]
+
+    private func uploadGeometries() {
+        geoNow.removeAll(keepingCapacity: true)
+        for (name, g) in geometries {
+            let nv = g.positions.count / 3
+            let ni = g.indices.isEmpty ? nv : g.indices.count
+            if nv == 0 || ni == 0 { continue }
+            let need = nv * 40 + ni * 4
+            var ring = geoBuffers[name] ?? [nil, nil, nil]
+            var slot = ring[frameSlot]
+            if slot == nil || slot!.buffer.length < need {
+                slot = GeoSlot(buffer: device.makeBuffer(length: max(need * 2, 4096), options: .storageModeShared)!)
+            }
+            var s = slot!
+            s.vertices = nv; s.indices = ni
+            s.nrm = nv * 12; s.col = nv * 24; s.alpha = nv * 36; s.index = nv * 40
+            let p = s.buffer.contents()
+            g.positions.withUnsafeBytes { p.copyMemory(from: $0.baseAddress!, byteCount: nv * 12) }
+            let f = p.bindMemory(to: Float.self, capacity: nv * 10)
+            if g.normals.count >= nv * 3 { g.normals.withUnsafeBytes { (p + s.nrm).copyMemory(from: $0.baseAddress!, byteCount: nv * 12) } }
+            else { for v in 0..<nv { f[nv * 3 + v * 3] = 0; f[nv * 3 + v * 3 + 1] = 1; f[nv * 3 + v * 3 + 2] = 0 } }
+            if g.colors.count >= nv * 3 { g.colors.withUnsafeBytes { (p + s.col).copyMemory(from: $0.baseAddress!, byteCount: nv * 12) } }
+            else { for k in 0..<(nv * 3) { f[nv * 6 + k] = 1 } }
+            s.hasAlpha = g.alphas.count >= nv
+            if s.hasAlpha { g.alphas.withUnsafeBytes { (p + s.alpha).copyMemory(from: $0.baseAddress!, byteCount: nv * 4) } }
+            let ix = (p + s.index).bindMemory(to: UInt32.self, capacity: ni)
+            if g.indices.isEmpty { for k in 0..<ni { ix[k] = UInt32(k) } }
+            else { g.indices.withUnsafeBytes { (p + s.index).copyMemory(from: $0.baseAddress!, byteCount: ni * 4) } }
+            ring[frameSlot] = s
+            geoBuffers[name] = ring
+            geoNow[name] = s
+        }
+    }
+
     private func uploadInstances() {
         frameSlot = (frameSlot + 1) % 3
         for (name, rings) in dynBuffers {
@@ -733,6 +774,7 @@ final class Renderer {
     func encode(_ cb: MTLCommandBuffer, target: MTLTexture, renderW: Int, renderH: Int) {
         ensureTargets(w: renderW, h: renderH, outW: target.width, outH: target.height)
         uploadInstances()
+        uploadGeometries()
         var f = frameUniforms(aspect: Float(renderW) / Float(renderH))
         gather(f.viewProj)
 
@@ -903,7 +945,7 @@ final class Renderer {
         }
         if let kit {
             for n in kit.nodes {
-                guard let di = n.draw, n.shown, let it = kitItems[di] else { continue }
+                guard let di = n.draw, n.shown, var it = kitItems[di] else { continue }
                 if it.d.matVisible == false || n.opacity <= 0 { continue }
                 if let top = it.d.top, hiddenTops.contains(top) { continue }
                 var u = it.u
@@ -917,6 +959,12 @@ final class Renderer {
                 } else if it.d.instanced == true {
                     if it.d.instances == 0 { continue }
                     if it.d.instanceColor == nil { u.flags &= ~UInt32(8) }
+                }
+                if geometries[n.name] != nil {
+                    guard let g = geoNow[n.name] else { continue }
+                    it.geo = n.name
+                    u.flags &= ~UInt32(32 | 4096)
+                    if g.hasAlpha { u.flags |= 32768 }
                 }
                 u.world = n.world
                 u.color = SIMD4(u.color.x * n.tint.x, u.color.y * n.tint.y, u.color.z * n.tint.z, u.color.w * n.opacity)
@@ -939,6 +987,22 @@ final class Renderer {
     private func drawOne(_ e: MTLRenderCommandEncoder, _ it: Item, _ u: DrawU) {
         let blob = it.blob
         var uu = u
+        if let name = it.geo, let g = geoNow[name] {
+            e.setVertexBuffer(g.buffer, offset: 0, index: 0)
+            e.setVertexBuffer(g.buffer, offset: g.nrm, index: 1)
+            e.setVertexBuffer(g.buffer, offset: g.col, index: 2)
+            e.setVertexBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 4)
+            e.setVertexBuffer(blob, offset: 0, index: 5)
+            e.setVertexBuffer(blob, offset: 0, index: 6)
+            if it.mask != 0 { e.setVertexBuffer(blob, offset: 0, index: 7) }
+            e.setVertexBuffer(blob, offset: 0, index: 8)
+            e.setVertexBuffer(blob, offset: 0, index: 9)
+            e.setVertexBuffer(g.buffer, offset: g.alpha, index: 10)
+            e.drawIndexedPrimitives(type: .triangle, indexCount: g.indices, indexType: .uint32,
+                                    indexBuffer: g.buffer, indexBufferOffset: g.index, instanceCount: 1)
+            return
+        }
+        e.setVertexBuffer(blob, offset: 0, index: 10)
         e.setVertexBuffer(blob, offset: it.g.position, index: 0)
         e.setVertexBuffer(blob, offset: it.g.normal, index: 1)
         e.setVertexBuffer(blob, offset: it.g.color, index: 2)
