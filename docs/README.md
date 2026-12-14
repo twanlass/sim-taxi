@@ -22,6 +22,7 @@ behind it that aren't obvious from the code.
 | [talk.md](talk.md) | The talk at `/talk/` — slides that turn into the live game, and the game's `presenter` hook | `src/talk/`, `talk/` |
 | [workshop.md](workshop.md) | The model workshop at `/workshop/` — one model on a bench, hot-reloading, with a chat panel that has Claude Code edit its source | `src/workshop/`, `workshop/`, `tools/workshop-agent.mjs` |
 | [ios.md](ios.md) | The App Store build: the WKWebView shell, why a custom URL scheme rather than `file://`, the native flag | `ios/`, `src/util/platform.js` |
+| [native.md](native.md) | The Swift + Metal port in progress: why, the survey, the playbook, the slices, the ledger of which web commit each Swift file matches | `native/RocketRides/`, `tools/bake.mjs`, `tools/stations.mjs` |
 
 ## The 60-second version
 

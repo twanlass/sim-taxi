@@ -1,0 +1,186 @@
+# The native port — Swift + Metal
+
+> **Status: in progress, on a branch (PR #941).** The web game is still the game, and the App Store
+> build is still the WKWebView shell in `ios/` ([ios.md](ios.md)). The native app lives beside it in
+> `native/RocketRides/` under its own bundle id. It replaces nothing until it is trusted.
+
+This page is the plan and the ledger for the port. Each slice ends in something that runs on a
+phone and one committed comparison sheet. When a slice lands, its section here is updated to say
+what it actually did.
+
+## Why
+
+The spike (`native/MetalSpike/`, PR #941) answered the GPU question before any of the game was
+ported. On tdub (iPhone 16 Pro) at 3x with shadows on at 60 Hz, all runs from a cool start and all
+staying cool:
+
+| | GPU ms / frame (median) |
+|---|---|
+| WebGPU build, fares scene (Metal System Trace over USB, union of GPU intervals) | ~18–19 |
+| spike: city, flat colours | 8.05 |
+| spike: + the lite uber shader, ported line for line | 10.66 |
+| spike: + the game's half-res AO | 12.06 |
+
+The WebGPU frame still draws things the spike does not: glow, the rim line, hemisphere and Phong
+lighting, fog, the colour grade and water. The honest expectation is therefore a **20–30% GPU saving
+once the look is complete**, not the 2.5x the bare spike showed.
+
+What native is expected to buy, roughly in order of how sure we are:
+
+1. **Load time.** A repeat web load spends ~70% of its ~2.8 s building WGSL in JavaScript (312 node
+   builds). A first load after an update adds ~7 s of serial Metal pipeline compiles
+   ([testing.md](testing.md#how-long-the-boot-takes--boottimemjs)). Native has none of this. Shaders
+   are compiled by Xcode into a `.metallib`, pipelines are built once from it, and the static city is
+   a baked file read straight into one `MTLBuffer` instead of being generated.
+2. **Frame pacing.** `CADisplayLink` with `preferredFrameRateRange` up to 120 Hz, and frames that are
+   not waiting on a web process and its compositor. iOS's compositor took 28–45% of GPU occupancy in
+   the web traces.
+3. **GPU time.** About 20–30% per frame, from the numbers above.
+4. **Heat.** The web build goes from nominal to serious within one run and then throttles to
+   35–45 fps. Less GPU work, and no compositor tax, should buy time before that happens. This is the
+   least certain item until slice 3 puts a playable build on tdub.
+
+## What is being ported — the survey
+
+Counted on `main` @ 49b048b2 (2026-12-14):
+
+| | |
+|---|---|
+| JavaScript under `src/` | **152,124 lines**: game 79.7k (208 files), city 24.1k (47), geometry 12.5k (39), sim 10.1k (3; `traffic.js` alone is 9.0k), util 6.5k (28), workshop/lab/talk 5.6k (not ported) |
+| `main.js` (wiring, frame loop, HUD glue) | 11,806 lines |
+| `index.html` (HUD markup + CSS) | 3,927 lines, 3,382 of them one `<style>` block |
+| URL parameters (`params.md` rows) | 371. Most are `?x=classic` toggles that the port does not carry. |
+| Hand-written GLSL (WebGL path) | 108 shader literals in 24 files, plus `onBeforeCompile` patches in 33 files |
+| TSL / WebGPU node files (the path phones run) | 40 files. **The port follows these**, not the GLSL. |
+| Post passes, WebGPU path | frame + fill share (MRT), AO estimator, AO composite, bloom (downsample chain), rim line, CRT, rain on the lens, the wet road's mirror, sharpen |
+| Off-screen maps | two shadow maps (`splitshadow.js`), the AO buffer, the bloom chain, the mirror, the rim depth, capture targets. `RenderTarget` is constructed in 12 files. |
+| Textures made in code | 9 `CanvasTexture`s (graffiti, billboard posters, labels), 10 `DataTexture`s (colour-grade LUT, noise, road paint) |
+| Sounds | 90 files, 9.8 MB of `assets/audio/*.m4a`, mixed by `game/sfx.js` ([audio.md](audio.md)) |
+| Libraries | one: three r0.180. No physics engine and no UI framework; everything else is in the repo. |
+
+## The playbook
+
+This is the one the Sheep port proved, applied here.
+
+- **The web stays the lead.** Features keep landing on the web. The port chases a named web commit,
+  and the ledger below records which one each Swift file matches.
+- **Bake what stands still, from the web's own builders.** The city is never regenerated in Swift.
+  `tools/exportscene.mjs` runs the real game headless and writes the city's meshes (positions, normals,
+  vertex colours, the uber shader's `aMat`, indices, instance matrices) into one binary file. Each
+  baked file is read back and checked against known values (vertex and draw counts, a hash), and two
+  runs must give identical hashes.
+- **Port what moves, file for file.** `src/sim/traffic.js` becomes `Sim/Traffic.swift`, with the same
+  names, the same constants (same values, same comments) and the same order of operations. A port
+  that cannot be diffed against its source by eye cannot be kept in step with it.
+- **Parity by numbers, not by eye.** Looks are compared at fixed *stations*: seeded, frozen frames
+  rendered by both the web and the app from the same camera. They are scored as a mean absolute
+  difference per channel, /255. Motion is compared by seeded traces: the web and the app step the
+  same `?seed`/`?run` at a fixed 1/60 s and dump the same state (car positions, signal phases, the
+  taxi) every N steps, and a tool diffs the two.
+- **Slices in order of risk.** Each slice ends in something that runs on the phone and a committed
+  comparison sheet: one ≤1600 px JPEG in `native/RocketRides/shots/`, small enough to open on a
+  phone.
+
+## Where things live
+
+| | |
+|---|---|
+| `native/RocketRides/` | The app. Generated by XcodeGen from `project.yml`; the `.xcodeproj` is git-ignored. |
+| bundle id | **`com.twanlass.rocketrides.native`**, a development id of its own, so the App Store / TestFlight app (`ios/`) is never touched |
+| `native/RocketRides/RocketRides/Render/` | Metal: the renderer, passes, `.metal` shaders |
+| `native/RocketRides/RocketRides/Sim/`, `Game/`, `City/` | Ported JS, one Swift file per JS file, same names |
+| `native/RocketRides/Data/` | Baked files the app ships (`city.bin`). Generated, git-ignored, rebuilt by `tools/bake.mjs`. |
+| `native/RocketRides/stations/` | **Test data: kept out of the bundle.** Station dumps and the web's own stills. Pushed to the phone at test time (`devicectl device copy to`) or read by the simulator from a path. |
+| `native/RocketRides/shots/` | The committed comparison sheets, one per slice |
+| `native/MetalSpike/` | The GPU spike. Kept as the measuring stick; not developed further. |
+
+## Launch arguments
+
+The app reads these through `UserDefaults` (`-name value`), as the spike does:
+
+| | |
+|---|---|
+| `-station <path>` | Load a station dump (camera, sun, time of day, frozen movers) instead of starting a run |
+| `-still <path>` | Render one frame offscreen to a PNG and quit. `-stillw`/`-stillh` set its size (default: the station's own). |
+| `-play` | Start a run (from slice 3) |
+| `-seed <n>`, `-run <n>` | As `?seed`/`?run` on the web |
+| `-fixedstep 1` | 1/60 s per frame whatever the display does, as `?fixedstep` |
+| `-trace <path>` | Write the motion trace (slice 2 on) |
+| `-duration <s>`, `-tag <name>` | Timed run that prints a `SUMMARY` line and writes `Documents/summary-<tag>.json`, as the spike does |
+| `-scale`, `-fps`, `-shadows`, `-ao`, `-bloom` | Render knobs for A/Bs. The defaults are the game's look. |
+
+## What the app adds that the web lacks
+
+So that a report does not call these mismatches:
+
+- an on-screen timing overlay (fps, GPU ms, thermal state) behind `-hud 1`, and the `SUMMARY` lines;
+- `-still`/`-station`, which render without a run;
+- 120 Hz when asked for (the web caps at the display's rAF rate, with `?fps` for 60);
+- memoryless depth and MSAA resolve on tile memory, which have no web equivalent and change no pixels.
+
+## The slices
+
+### 0. Harness
+
+- **Deterministic web, behind off-by-default flags.** `?seed`, `?run` and `makeRng` already exist,
+  and so does `?fixedstep` (each frame is 1/60 s of game time). Added here:
+  - `?station=<name>`: a named, frozen frame, built on shot mode;
+  - `__taxi.station()`: dumps that frame's camera, sun, hour, weather and the state of everything
+    that moves.
+- **`tools/bake.mjs`**: the static city, from the web's builders, as described above, plus a read-back
+  check.
+- **`tools/stations.mjs`**: renders each station on the web (WebGPU, headless) and writes its still
+  and dump.
+- **`tools/paritysheet.py`**: takes web and app stills, writes the mean /255 per station and a labelled
+  sheet.
+- **The app.** `-station` and `-still`. The first still is the city drawn with slice 2's shader.
+
+### 1. The full look
+
+This is the signature of the game and the highest risk, so it comes first. In scope: real lighting
+(hemisphere, Phong, shadow tint, cloud shadows), the two shadow maps, the sky, clouds, the edge fog
+and haze, the water shader, the colour grade (its LUT), bloom, AO, the rim line, lamps and emissive,
+car paint and glass, and CRT. **Target: a mean of ≤2/255 on 4 stations.**
+
+### 2. The road network and ambient traffic
+
+`city/roadnet.js`, `city/curves.js`, `sim/traffic.js`, signals. Seeded motion traces must match the
+web's.
+
+### 3. The taxi and Joystick-mode controls
+
+Steer, gas, brake, Loco boost, drift and Big Air, with touch input. **A build goes on tdub here**,
+so Tyler can judge feel and heat.
+
+### 4. The fare loop
+
+Routing, picking, markers, the timer ring, the economy and combos. The HUD becomes native
+(UIKit/SwiftUI), ported from `index.html`'s markup and CSS.
+
+### 5. The rest of the city's life
+
+Cops, the cruiser, the robbery, the street race, the drawbridge and boats, the L train, people and
+scatter, crashes, the wreck, the replay and the iris.
+
+### 6. Audio, haptics, Game Center and the thermal governor
+
+Audio is an `AVAudioEngine` player pool with `sfx.js`'s mix table, reading the same files from
+`assets/audio` by reference.
+
+### 7. The shell
+
+Title, splash, menus, settings, Story days and Arcade waves, run end, scores, saved progress.
+
+### 8. Weather
+
+Rain, snow, the squall, lightning, and any effects still left over.
+
+## Ledger
+
+Which web commit each ported file matches. A Swift file whose source has moved on since is
+out of date.
+
+| Swift | Web source | Web commit |
+|---|---|---|
+| `Render/ProcMat.h` | `src/city/procmat.js` (lite tier) | 49b048b2 |
+| `Render/AO.metal` | `src/game/gpuframe.js`, `src/game/ssao.js` | 49b048b2 |
