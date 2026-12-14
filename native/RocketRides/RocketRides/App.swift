@@ -1,5 +1,6 @@
-// The native app's entry (docs/native.md). Slice 0: draws a station (the city bake plus a frozen
-// frame's movers) live, or as one still with -still. Started from native/MetalSpike/SpikeApp.swift.
+// The native app's entry (docs/native.md). Draws a station (the city bake plus a frozen frame's
+// movers) with the ambient traffic running in the Swift sim over it (slice 2), or as one still with
+// -still. Started from native/MetalSpike/SpikeApp.swift.
 import SwiftUI
 import UIKit
 import QuartzCore
@@ -33,6 +34,8 @@ final class GameView: UIView {
     private let label = UILabel()
     private var seconds = 0
     private var logURL: URL?
+    private var game: Game?
+    private var lastStep: CFTimeInterval = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -40,6 +43,13 @@ final class GameView: UIView {
         settings = Settings.fromArguments(nativeScale: native)
         guard let device = MTLCreateSystemDefaultDevice() else { return }
         do { renderer = try Renderer(device: device, settings: settings) } catch { print("[native] load failed: \(error.localizedDescription)"); return }
+        if settings.live {
+            do {
+                game = try Game()
+                game!.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
+                renderer?.instances = game!.vehicles()
+            } catch { print("[native] sim load failed: \(error.localizedDescription)") }
+        }
 
         if let still = settings.still {
             renderer?.writeStill(to: still)
@@ -84,6 +94,11 @@ final class GameView: UIView {
 
     @objc private func step() {
         guard bounds.width > 0 else { return }
+        if let game, let link {
+            game.advance(lastStep == 0 ? 0 : link.targetTimestamp - lastStep)
+            lastStep = link.targetTimestamp
+            renderer?.instances = game.vehicles()
+        }
         renderer?.frame(layer: metalLayer)
     }
 
@@ -124,4 +139,36 @@ final class GameView: UIView {
         @unknown default: return "unknown"
         }
     }
+}
+
+/// The simulation the app runs: the baked network (Data/sim.json) and the traffic on it, stepped at
+/// the web's fixed 1/60 whatever the display does, so a run is the run `tools/trace.mjs` traces.
+final class Game {
+    let net: RoadNet
+    let rig: Rig
+    let traffic: Traffic
+    private var pending = 0.0
+    static let step = 1.0 / 60
+
+    init() throws {
+        guard let url = Bundle.main.url(forResource: "sim", withExtension: "json") else {
+            throw NSError(domain: "RocketRides", code: 3, userInfo: [NSLocalizedDescriptionKey: "sim.json is not in the bundle: run tools/simstate.mjs"])
+        }
+        net = try RoadNet.load(url)
+        cityNet = net
+        rig = try Rig.load(url)
+        // The game's own run at shot mode's seed: the city is 71624 and the traffic draws from run + 44.
+        traffic = Traffic(net: net, rng: Rng(71624 + 44), count: 24, truckChance: TRUCK_CHANCE, minTrucks: 1, classicChance: CLASSIC_CHANCE)
+    }
+
+    /// Real time in, whole sim steps out; a long hitch is not caught up on.
+    func advance(_ seconds: Double) {
+        pending = min(pending + max(0, seconds), 0.25)
+        while pending >= Game.step - 1e-9 {
+            traffic.update(Game.step)
+            pending -= Game.step
+        }
+    }
+
+    func vehicles() -> [String: InstanceSet] { traffic.vehicleInstances(rig: rig) }
 }

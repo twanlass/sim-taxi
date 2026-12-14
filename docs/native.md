@@ -89,7 +89,7 @@ This is the one the Sheep port proved, applied here.
 | bundle id | **`com.twanlass.rocketrides.native`**, a development id of its own, so the App Store / TestFlight app (`ios/`) is never touched |
 | `native/RocketRides/RocketRides/Render/` | Metal: the renderer, passes, `.metal` shaders |
 | `native/RocketRides/RocketRides/Sim/`, `Game/`, `City/` | Ported JS, one Swift file per JS file, same names |
-| `native/RocketRides/Data/` | Baked files the app ships (`city.bin`). Generated, git-ignored, rebuilt by `tools/bake.mjs`. |
+| `native/RocketRides/Data/` | Baked files the app ships: `city.bin` (`tools/bake.mjs`) and `sim.json` (`tools/simstate.mjs`). Generated and git-ignored. |
 | `native/RocketRides/stations/` | **Test data: kept out of the bundle.** Station dumps and the web's own stills. Pushed to the phone at test time (`devicectl device copy to`) or read by the simulator from a path. |
 | `native/RocketRides/shots/` | The committed comparison sheets, one per slice |
 | `native/MetalSpike/` | The GPU spike. Kept as the measuring stick; not developed further. |
@@ -105,7 +105,8 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-play` | Start a run (from slice 3) |
 | `-seed <n>`, `-run <n>` | As `?seed`/`?run` on the web |
 | `-fixedstep 1` | 1/60 s per frame whatever the display does, as `?fixedstep` |
-| `-trace <path>` | Write the motion trace (slice 2 on) |
+| `-live 0` | Draw the station's frozen frame alone. On by default except for `-still`, so the parity stills stay frozen. |
+| `-warmup <s>` | Run the traffic this long before the first frame (a live still: `-still x.png -live 1 -warmup 12`) |
 | `-duration <s>`, `-tag <name>` | Timed run that prints a `SUMMARY` line and writes `Documents/summary-<tag>.json`, as the spike does |
 | `-scale`, `-fps`, `-shadows`, `-ao`, `-bloom` | Render knobs for A/Bs. The defaults are the game's look. |
 
@@ -189,10 +190,36 @@ Left for the slices that own them: the fare marker's pie (slice 4; it draws as i
 lit windows and interiors (`util/gpupaint.js`), cloud shadows (off in fair weather, slice 8), the
 rim line (off in shot mode).
 
-### 2. The road network and ambient traffic
+### 2. The road network and ambient traffic: done
 
-`city/roadnet.js`, `city/curves.js`, `sim/traffic.js`, signals. Seeded motion traces must match the
-web's.
+**A ten-minute run of 24 vehicles traces the same to 1e-9 on both sides**, and every vehicle mesh's
+instance matrices and colours come out identical too: 24 meshes, a difference of 0. In the
+simulator the traffic drives over the city station's frozen frame (`shots/slice2.jpg`).
+
+- **The network is baked, not regenerated.** `tools/simstate.mjs` builds the layout headless and
+  writes `Data/sim.json`: the grid's state (arterials, closed segments, the river row and its
+  crossings), every node, lane and turn with its curve's own parameters, and the vehicles' rig
+  (where each wheel, lamp and bumper sits on its car, and the paint). `Sim/RoadNet.swift` reads it
+  and answers what `roadnet.js` answers (`phaseAt`, `laneSignal`, the grid adapters).
+- **`Sim/Traffic.swift` is `sim/traffic.js`'s ambient model, line for line**: spawning (the same
+  rng draws in the same order), car following, the all-way stops the signalised junctions run as by
+  default (`SIGNAL.stopSigns`), the ring roads' give-way, left-turn yielding, full exit lanes, the
+  turn through a junction, the turn signals (which draw from the rng too, so they had to be ported
+  for the trace to hold) and the pose. `Sim/Vehicles.swift` is the render pass (`writeAmbient`,
+  `writeLight`) as instance data the renderer uploads each frame.
+- **The check**: `node tools/trace.mjs --out web.jsonl --matrices web.json` runs the web's traffic
+  in Node; `native/RocketRides/tools/simtrace/build.sh` builds `Sim/` as a Mac tool that writes the
+  same (`build/simtrace Data/sim.json 600 60 native.json > native.jsonl`); `--diff` and
+  `--diff-matrices` compare.
+- Two things that had to be exactly right for the numbers to be zero rather than small: JS's sort
+  is stable and Swift's is not (the lane queues and the look-ahead sort on ties), and `Math.round`
+  rounds halves up where Swift's `.rounded()` rounds them away from zero.
+
+Not here yet, and inert in an ambient run because nothing sets them: the taxi (slice 3, and its
+frozen station copy is hidden in live mode), the boost and everything it gates, police and racers,
+U-turns, the pull-over, knocks, crashes and the wreck parts, running lights at night (`running` is
+0), the drawbridge's lane closures (`setClosedLanes`), and the difficulty's car count (the run
+keeps the 24 it starts with).
 
 ### 3. The taxi and Joystick-mode controls
 
@@ -247,3 +274,61 @@ out of date.
 | `Render/Shaders.metal`: haze, edge fog, grade, sky | `src/game/gpufog.js`, `src/game/colorgrade.js`, `src/game/scene.js` | 91374738 |
 | `Render/Shaders.metal`: painterly ground | `src/util/gpupaving.js` | 91374738 |
 | `Render/Shaders.metal`: water | `src/city/gpuwater.js`, `src/city/riverwater.js` | 91374738 |
+| `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |
+| `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | b5753cb5 |
+| `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |
+| `Sim/RoadNet.swift` | `src/city/roadnet.js` (queries; the network is baked), `src/city/river.js` (`deckHeightAt`) | b5753cb5 |
+| `Sim/Traffic.swift` | `src/sim/traffic.js` (the ambient model) | b5753cb5 |
+| `Sim/Vehicles.swift` | `src/sim/traffic.js` (`writeAmbient`, `writeLight`, the pose) | b5753cb5 |
+
+## Handoff (2026-12-14, after slice 2)
+
+Written for whoever picks the port up next. Slices 0–2 are done and pushed on
+`claude/project-thread-3h9ab3` (worktree `~/Code/sim-taxi-metal`; leave the main checkout alone).
+Next is **slice 3**, then 4–8 in order. When all eight are done: build Release and install
+`com.twanlass.rocketrides.native` on Tyler's phone (tdub). Until then, work in the iOS Simulator
+only. If the phone is locked or out of reach at that point, ask Tyler in one line. Never touch
+`ios/`.
+
+**The loop, per slice.**
+
+1. Port the JS file for file into `native/RocketRides/RocketRides/<Sim|Game|City>/`.
+2. Prove it against the web:
+   - **Motion**: extend `tools/trace.mjs` and `tools/simtrace`, and diff to zero.
+   - **Looks**: use `native/RocketRides/tools/cycle.sh <rung> [cap]` and `tools/paritysheet.py`.
+3. Commit, push, and run `npm run check` (about 100 s, all green at this handoff).
+4. Save `native/RocketRides/shots/sliceN.jpg` (≤1600 px), write this doc's section and ledger
+   rows, and send a short report.
+
+**Setup a fresh session needs.**
+
+- **The dev server:** `npx vite --port 5199 --strictPort` in the worktree. Station captures and
+  `tools/bake.mjs` read from it.
+- **Keep the Mac awake:** `caffeinate -dimsu`.
+- **Playwright** for the capture tools: `NODE_PATH=$HOME/Code/draw-ui/node_modules`.
+- **The simulator:** iPhone 17 Pro, `957AE975-4FFA-4567-9A2E-936D6C973FA6`.
+- **Build:**
+  `xcodebuild -project native/RocketRides/RocketRides.xcodeproj -scheme RocketRides -configuration Release -sdk iphonesimulator -destination 'platform=iOS Simulator,id=…' -derivedDataPath native/RocketRides/build/sim CODE_SIGNING_ALLOWED=NO build`.
+- **After adding a Swift file:** run `cd native/RocketRides && xcodegen generate`.
+- **The generated inputs:** `node tools/bake.mjs --url http://localhost:5199` and
+  `node tools/simstate.mjs` regenerate `Data/`. Both are git-ignored.
+
+**Gotchas.**
+
+- **Read the JS with its comments stripped by esbuild, not by grep.** The house style breaks long
+  expressions over lines that begin with `*`, so a `grep -v '^\s*\*'` silently deletes the
+  multiplications. Use
+  `require('esbuild').transformSync(src, {loader: 'js', legalComments: 'none'})`.
+- **`createTraffic` and `createLayout` both install global state.** `tools/simstate.mjs` calls
+  `createLayout` a second time after building the traffic for its rig.
+- **Draws are named by mesh, and `top` names the scene's top-level group.** Live mode drops the
+  station draws whose `top` is `taxi` and drives every `car*`/`truck*` mesh by name from
+  `Sim/Vehicles.swift`.
+- **The web reference must be captured with `--adapter hardware`.** Under SwiftShader the sine
+  hashes differ.
+- **Slice 3 must take the taxi's pose from the sim:** `sim/traffic.js`'s `taxiGroup` branch, built
+  from `geometry/taxi.js`. Its `taxiActive` block (the boost, the weave, the pass, the dodge) is
+  the first thing to port. `Traffic.swift` already carries every field those guards read.
+- **The app still needs `-station` for its camera, sun and look.** Before the phone build it needs
+  a camera of its own (the follow camera from `main.js`/`game/camera.js`) and the look state baked
+  rather than taken from a station.

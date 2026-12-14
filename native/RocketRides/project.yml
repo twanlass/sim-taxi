@@ -1,5 +1,6 @@
 # Rocket Rides, native (Swift + Metal). See docs/native.md. Generate with `xcodegen` in this folder.
-# Data/city.bin comes from `node tools/bake.mjs` and is git-ignored. Stations (test data) stay out
+# Data/city.bin comes from `node tools/bake.mjs` and Data/sim.json from `node tools/simstate.mjs`;
+# both are git-ignored. Stations (test data) stay out
 # of the bundle: -station takes a path (simulator) or a name under Documents/stations/ (phone).
 name: RocketRides
 options:
@@ -18,12 +19,18 @@ targets:
       - path: RocketRides
       - path: Data/city.bin
         buildPhase: resources
+      - path: Data/sim.json
+        buildPhase: resources
     preBuildScripts:
       - name: Check the bake
         basedOnDependencyAnalysis: false
         script: |
           if [ ! -f "$SRCROOT/Data/city.bin" ]; then
             echo "error: native/RocketRides/Data/city.bin is missing: run node tools/bake.mjs first"
+            exit 1
+          fi
+          if [ ! -f "$SRCROOT/Data/sim.json" ]; then
+            echo "error: native/RocketRides/Data/sim.json is missing: run node tools/simstate.mjs first"
             exit 1
           fi
     settings:

@@ -35,6 +35,9 @@ struct Settings {
     let still: String?
     let stillSize: (Int, Int)?
     let station: String?
+    /// Traffic from the Swift sim (Sim/), drawn over the station's frozen frame; `-live 0` draws
+    /// the frozen frame alone, which is what the parity stills compare.
+    let live: Bool
 
     static func fromArguments(nativeScale: CGFloat) -> Settings {
         let d = UserDefaults.standard
@@ -52,7 +55,8 @@ struct Settings {
         let size = d.object(forKey: "stillw") != nil ? (d.integer(forKey: "stillw"), d.integer(forKey: "stillh")) : nil
         return Settings(scale: scale, metalFX: metalFX, shadows: shadows, proc: proc, ao: ao, aoForced: d.object(forKey: "ao") != nil,
                         look: d.string(forKey: "look"), fps: fps, duration: duration,
-                        tag: tag, still: d.string(forKey: "still"), stillSize: size, station: d.string(forKey: "station"))
+                        tag: tag, still: d.string(forKey: "still"), stillSize: size, station: d.string(forKey: "station"),
+                        live: flag("live", d.string(forKey: "still") == nil))
     }
 }
 
@@ -192,7 +196,16 @@ final class Renderer {
     private struct Item {
         let d: SceneFile.Draw; let g: SceneFile.Geometry; let u: DrawU; let mask: UInt32; let blob: MTLBuffer
         var map: GPUTexture? = nil; var alphaMap: GPUTexture? = nil
+        /// A vehicle mesh the sim drives: its instances come from `instances` each frame.
+        var dynamic: String? = nil
     }
+    /// The vehicle meshes' instances, set by the game before each frame (Sim/Vehicles.swift).
+    var instances: [String: InstanceSet] = [:]
+    /// Three of each, one per frame in flight.
+    private var dynBuffers: [String: [(matrices: MTLBuffer, colors: MTLBuffer)]] = [:]
+    private var dynCounts: [String: Int] = [:]
+    private var frameSlot = 0
+    private static let dynCapacity = 256
     private var draws: [Item] = []
     /// The standing city's map in the game (game/splitshadow.js); the app draws everything into it.
     private let mapSize = 4096
@@ -248,12 +261,17 @@ final class Renderer {
         }
         for (di, (pi, part, d)) in all.enumerated() {
             if pi == 0, let k = d.key, missing.contains(k) { continue }
+            // Live: the frozen frame's vehicles give way to the sim's. The taxi is slice 3's; the
+            // wreck parts follow crashes, which nothing ambient has yet.
+            let isVehicle = d.name.hasPrefix("car") || d.name.hasPrefix("truck")
+            if settings.live && (d.top == "taxi" || d.name.hasPrefix("carDamage")) { continue }
+            let dynamic = settings.live && isVehicle && !d.name.hasPrefix("carDamage") ? d.name : nil
             let g = part.header.geometries[d.geometry]
             var flags: UInt32 = 0
             if d.lit { flags |= 1 }
             if d.receive { flags |= 2 }
-            if d.instances > 0 { flags |= 4 }
-            if d.instances > 0 && d.instanceColor != nil { flags |= 8 }
+            if d.instances > 0 || dynamic != nil { flags |= 4 }
+            if (d.instances > 0 && d.instanceColor != nil) || dynamic != nil { flags |= 8 }
             if d.ao == true { flags |= 16 }
             let m = d.material ?? ""
             if m.hasPrefix("Prop") || m == "PaintNodeMaterial" { flags |= 64 }
@@ -284,7 +302,13 @@ final class Renderer {
             }
             if let map { u.mapU = map.u; u.mapV = map.v }
             if let alphaMap { u.alphaU = alphaMap.u; u.alphaV = alphaMap.v }
-            draws.append(Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap))
+            draws.append(Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic))
+            if let dynamic, dynBuffers[dynamic] == nil {
+                dynBuffers[dynamic] = (0..<3).map { _ in
+                    (device.makeBuffer(length: Renderer.dynCapacity * 64, options: .storageModeShared)!,
+                     device.makeBuffer(length: Renderer.dynCapacity * 12, options: .storageModeShared)!)
+                }
+            }
         }
         // three's order: opaque, then transparent; within each by renderOrder, and the transparent
         // back to front by the object's own position (WebGLRenderList / RenderList `reversePainterSortStable`).
@@ -605,8 +629,24 @@ final class Renderer {
 
     /// Encodes the shadow pass and the main pass into `cb`, drawing into `target` — directly, or
     /// through the AO frame target and its composite, or through MetalFX and a blit.
+    /// Copies this frame's vehicle instances into the slot's buffers (packed float3 colours, as the
+    /// bake's are).
+    private func uploadInstances() {
+        frameSlot = (frameSlot + 1) % 3
+        for (name, rings) in dynBuffers {
+            guard let set = instances[name] else { dynCounts[name] = 0; continue }
+            let n = min(set.count, Renderer.dynCapacity)
+            let b = rings[frameSlot]
+            set.matrices.withUnsafeBytes { b.matrices.contents().copyMemory(from: $0.baseAddress!, byteCount: min($0.count, n * 64)) }
+            let colors = set.colors.count >= n * 3 ? set.colors : set.colors + [Float](repeating: 1, count: n * 3 - set.colors.count)
+            colors.withUnsafeBytes { b.colors.contents().copyMemory(from: $0.baseAddress!, byteCount: n * 12) }
+            dynCounts[name] = n
+        }
+    }
+
     func encode(_ cb: MTLCommandBuffer, target: MTLTexture, renderW: Int, renderH: Int) {
         ensureTargets(w: renderW, h: renderH, outW: target.width, outH: target.height)
+        uploadInstances()
         var f = frameUniforms(aspect: Float(renderW) / Float(renderH))
 
         if settings.shadows {
@@ -761,12 +801,21 @@ final class Renderer {
         e.setVertexBuffer(blob, offset: it.g.normal, index: 1)
         e.setVertexBuffer(blob, offset: it.g.color, index: 2)
         e.setVertexBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 4)
-        e.setVertexBuffer(blob, offset: it.d.instanceMatrix ?? 0, index: 5)
-        e.setVertexBuffer(blob, offset: it.d.instanceColor ?? 0, index: 6)
+        var instanceCount = max(1, it.d.instances)
+        if let name = it.dynamic {
+            instanceCount = dynCounts[name] ?? 0
+            if instanceCount == 0 { return }
+            let b = dynBuffers[name]![frameSlot]
+            e.setVertexBuffer(b.matrices, offset: 0, index: 5)
+            e.setVertexBuffer(b.colors, offset: 0, index: 6)
+        } else {
+            e.setVertexBuffer(blob, offset: it.d.instanceMatrix ?? 0, index: 5)
+            e.setVertexBuffer(blob, offset: it.d.instanceColor ?? 0, index: 6)
+        }
         if it.mask != 0, let m = it.g.mat { e.setVertexBuffer(blob, offset: m, index: 7) }
         e.setVertexBuffer(blob, offset: it.g.uv ?? 0, index: 8)
         e.drawIndexedPrimitives(type: .triangle, indexCount: it.g.indices, indexType: .uint32,
-                                indexBuffer: blob, indexBufferOffset: it.g.index, instanceCount: max(1, it.d.instances))
+                                indexBuffer: blob, indexBufferOffset: it.g.index, instanceCount: instanceCount)
     }
 
     /// The station's own frame size: its viewport in points times the pixel ratio it was taken at.
