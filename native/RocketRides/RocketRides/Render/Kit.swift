@@ -1,0 +1,126 @@
+import Foundation
+import simd
+
+/// The kit's tree (tools/kit.mjs): every object of the web scene that is not the standing city, as
+/// a node with its local transform. The game poses nodes by name; the renderer reads each mesh's
+/// world matrix and whether its whole chain is visible. Nodes are in three's traversal order, a
+/// parent before its children, so one pass in order resolves the tree.
+final class KitNode {
+    let index: Int
+    let name: String
+    let type: String
+    let parent: Int
+    var position: SIMD3<Float>
+    var quaternion: simd_quatf
+    var scale: SIMD3<Float>
+    var visible: Bool
+    /// A lamp pod's own shape, which its level scales (geometry/lights.js `userData.shape`).
+    let shape: SIMD3<Float>?
+    let draw: Int?
+    fileprivate(set) var children: [Int] = []
+    fileprivate(set) var world = matrix_identity_float4x4
+    /// Visible, and so is every node above it.
+    fileprivate(set) var shown = true
+    /// The pose it was baked with.
+    let rest: (position: SIMD3<Float>, quaternion: simd_quatf, scale: SIMD3<Float>, visible: Bool)
+
+    init(_ i: Int, _ n: SceneFile.Node) {
+        index = i; name = n.name; type = n.type; parent = n.parent
+        position = SIMD3(n.position[0], n.position[1], n.position[2])
+        quaternion = simd_quatf(ix: n.quaternion[0], iy: n.quaternion[1], iz: n.quaternion[2], r: n.quaternion[3])
+        scale = SIMD3(n.scale[0], n.scale[1], n.scale[2])
+        visible = n.visible
+        shape = n.shape.map { SIMD3($0[0], $0[1], $0[2]) }
+        draw = n.draw
+        rest = (position, quaternion, scale, visible)
+    }
+
+    func setPosition(_ x: Double, _ y: Double, _ z: Double) { position = SIMD3(Float(x), Float(y), Float(z)) }
+    func setScale(_ s: Double) { scale = SIMD3(repeating: Float(s)) }
+    /// three's `rotation.set(x, y, z)` with an Euler order ('XYZ', 'YXZ', ...).
+    func setEuler(_ x: Double, _ y: Double, _ z: Double, order: String = "XYZ") {
+        quaternion = kitQuaternion(euler: SIMD3(x, y, z), order: order)
+    }
+}
+
+/// three's Quaternion.setFromEuler.
+func kitQuaternion(euler e: SIMD3<Double>, order: String) -> simd_quatf {
+    let c1 = cos(e.x / 2), c2 = cos(e.y / 2), c3 = cos(e.z / 2)
+    let s1 = sin(e.x / 2), s2 = sin(e.y / 2), s3 = sin(e.z / 2)
+    var x = 0.0, y = 0.0, z = 0.0, w = 1.0
+    switch order {
+    case "YXZ":
+        x = s1 * c2 * c3 + c1 * s2 * s3; y = c1 * s2 * c3 - s1 * c2 * s3
+        z = c1 * c2 * s3 - s1 * s2 * c3; w = c1 * c2 * c3 + s1 * s2 * s3
+    case "ZXY":
+        x = s1 * c2 * c3 - c1 * s2 * s3; y = c1 * s2 * c3 + s1 * c2 * s3
+        z = c1 * c2 * s3 + s1 * s2 * c3; w = c1 * c2 * c3 - s1 * s2 * s3
+    case "ZYX":
+        x = s1 * c2 * c3 - c1 * s2 * s3; y = c1 * s2 * c3 + s1 * c2 * s3
+        z = c1 * c2 * s3 - s1 * s2 * c3; w = c1 * c2 * c3 + s1 * s2 * s3
+    case "YZX":
+        x = s1 * c2 * c3 + c1 * s2 * s3; y = c1 * s2 * c3 + s1 * c2 * s3
+        z = c1 * c2 * s3 - s1 * s2 * c3; w = c1 * c2 * c3 - s1 * s2 * s3
+    case "XZY":
+        x = s1 * c2 * c3 - c1 * s2 * s3; y = c1 * s2 * c3 - s1 * c2 * s3
+        z = c1 * c2 * s3 + s1 * s2 * c3; w = c1 * c2 * c3 + s1 * s2 * s3
+    default: // XYZ
+        x = s1 * c2 * c3 + c1 * s2 * s3; y = c1 * s2 * c3 - s1 * c2 * s3
+        z = c1 * c2 * s3 + s1 * s2 * c3; w = c1 * c2 * c3 - s1 * s2 * s3
+    }
+    return simd_quatf(ix: Float(x), iy: Float(y), iz: Float(z), r: Float(w))
+}
+
+final class Kit {
+    let nodes: [KitNode]
+    private var byName: [String: [Int]] = [:]
+    private(set) var roots: [Int] = []
+
+    init(_ list: [SceneFile.Node]) {
+        nodes = list.enumerated().map { KitNode($0.offset, $0.element) }
+        for n in nodes {
+            if n.parent >= 0 { nodes[n.parent].children.append(n.index) } else { roots.append(n.index) }
+            if !n.name.isEmpty { byName[n.name, default: []].append(n.index) }
+        }
+        update()
+    }
+
+    /// The first node of that name, in the scene's order.
+    func node(_ name: String) -> KitNode? { byName[name]?.first.map { nodes[$0] } }
+    func all(_ name: String) -> [KitNode] { (byName[name] ?? []).map { nodes[$0] } }
+    func children(of n: KitNode) -> [KitNode] { n.children.map { nodes[$0] } }
+
+    /// The first node of that name under `root`, at any depth.
+    func node(_ name: String, under root: KitNode) -> KitNode? {
+        for i in byName[name] ?? [] {
+            var p = nodes[i].parent
+            while p >= 0 { if p == root.index { return nodes[i] }; p = nodes[p].parent }
+        }
+        return nil
+    }
+
+    func descendants(of root: KitNode) -> [KitNode] {
+        var out: [KitNode] = []
+        func walk(_ n: KitNode) { for c in n.children { out.append(nodes[c]); walk(nodes[c]) } }
+        walk(root)
+        return out
+    }
+
+    /// World matrices and visibility, top down.
+    func update() {
+        for n in nodes {
+            let r = simd_float4x4(n.quaternion)
+            var m = r
+            m.columns.0 *= n.scale.x; m.columns.1 *= n.scale.y; m.columns.2 *= n.scale.z
+            m.columns.3 = SIMD4(n.position, 1)
+            if n.parent >= 0 {
+                let p = nodes[n.parent]
+                n.world = p.world * m
+                n.shown = n.visible && p.shown
+            } else {
+                n.world = m
+                n.shown = n.visible
+            }
+        }
+    }
+}

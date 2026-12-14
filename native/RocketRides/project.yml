@@ -21,6 +21,8 @@ targets:
         buildPhase: resources
       - path: Data/sim.json
         buildPhase: resources
+      - path: Data/kit.bin
+        buildPhase: resources
     preBuildScripts:
       - name: Check the bake
         basedOnDependencyAnalysis: false

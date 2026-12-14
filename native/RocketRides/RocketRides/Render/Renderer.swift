@@ -165,8 +165,14 @@ final class Renderer {
     let device: MTLDevice
     let queue: MTLCommandQueue
     let city: SceneFile
+    /// What is drawn over the bake: the kit (the bundle's kit.bin, posed by the game) or, with
+    /// `-station`, a station's frozen frame (the parity stills).
     let station: SceneFile
-    /// The station's camera, sun and viewport: the city bake has none.
+    /// The kit's tree, when that is what `station` is.
+    let kit: Kit?
+    /// The game's camera (Game/Camera.swift). Nil draws from the file's own (a station's).
+    var camera: (view: simd_float4x4, halfHeight: Float, near: Float, far: Float)?
+    /// The camera, sun, look and viewport: the city bake has none.
     private var view: SceneFile.Header { station.header }
     private(set) var settings: Settings
     private let lib: MTLLibrary
@@ -198,7 +204,14 @@ final class Renderer {
         var map: GPUTexture? = nil; var alphaMap: GPUTexture? = nil
         /// A vehicle mesh the sim drives: its instances come from `instances` each frame.
         var dynamic: String? = nil
+        /// The kit node that carries it: its world matrix and visibility are read each frame.
+        var node: Int? = nil
+        var order = 0
     }
+    private var opaque: [Item] = []
+    private var transparent: [Item] = []
+    /// Kit meshes by top-level name that nothing drives yet: left out until their slice ports them.
+    var hiddenTops: Set<String> = []
     /// The vehicle meshes' instances, set by the game before each frame (Sim/Vehicles.swift).
     var instances: [String: InstanceSet] = [:]
     /// Three of each, one per frame in flight.
@@ -235,10 +248,12 @@ final class Renderer {
             throw NSError(domain: "RocketRides", code: 1, userInfo: [NSLocalizedDescriptionKey: "city.bin is not in the bundle: run tools/bake.mjs"])
         }
         city = try SceneFile(url: cityURL, device: device)
-        guard let stationURL = Renderer.stationURL(settings.station, look: settings.look) else {
-            throw NSError(domain: "RocketRides", code: 2, userInfo: [NSLocalizedDescriptionKey: "no -station given, or it has no station.bin"])
+        guard let stationURL = settings.station != nil ? Renderer.stationURL(settings.station, look: settings.look)
+                : Bundle.main.url(forResource: "kit", withExtension: "bin") else {
+            throw NSError(domain: "RocketRides", code: 2, userInfo: [NSLocalizedDescriptionKey: "kit.bin is not in the bundle (tools/kit.mjs), or -station has no station.bin"])
         }
         station = try SceneFile(url: stationURL, device: device)
+        kit = station.header.nodes.map { Kit($0) }
         // The frame's last pass carries the occlusion and the CRT screen, so it runs if either is on.
         // The frame target carries the AO, the CRT and the bloom, so any of them needs it.
         if !settings.aoForced, let p = station.header.look?.passes { self.settings.ao = (p.ao || p.crt || p.bloom) && !settings.metalFX }
@@ -264,8 +279,8 @@ final class Renderer {
             // Live: the frozen frame's vehicles give way to the sim's. The taxi is slice 3's; the
             // wreck parts follow crashes, which nothing ambient has yet.
             let isVehicle = d.name.hasPrefix("car") || d.name.hasPrefix("truck")
-            if settings.live && (d.top == "taxi" || d.name.hasPrefix("carDamage")) { continue }
-            let dynamic = settings.live && isVehicle && !d.name.hasPrefix("carDamage") ? d.name : nil
+            if settings.live && kit == nil && (d.top == "taxi" || d.name.hasPrefix("carDamage")) { continue }
+            let dynamic = (settings.live || kit != nil) && isVehicle && (pi == 1) && d.instanced != false ? d.name : nil
             let g = part.header.geometries[d.geometry]
             var flags: UInt32 = 0
             if d.lit { flags |= 1 }
@@ -302,7 +317,10 @@ final class Renderer {
             }
             if let map { u.mapU = map.u; u.mapV = map.v }
             if let alphaMap { u.alphaU = alphaMap.u; u.alphaV = alphaMap.v }
-            draws.append(Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic))
+            // Drawn over everything (three's depthTest off: the ghost silhouettes) waits for its slice.
+            if d.depthTest == false { continue }
+            draws.append(Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic,
+                              node: pi == 1 ? d.node : nil, order: di))
             if let dynamic, dynBuffers[dynamic] == nil {
                 dynBuffers[dynamic] = (0..<3).map { _ in
                     (device.makeBuffer(length: Renderer.dynCapacity * 64, options: .storageModeShared)!,
@@ -326,6 +344,8 @@ final class Renderer {
             if x.d.transparent && za != zb { return za > zb }
             return ia < ib
         }.map(\.1)
+        opaque = draws.filter { !$0.d.transparent }
+        transparent = draws.filter { $0.d.transparent }
         lut = makeLut()
         if let w = station.header.look?.water {
             let u = w.uniforms, k = w.constants
@@ -464,6 +484,12 @@ final class Renderer {
     }
 
     private func projection(aspect: Float) -> simd_float4x4 {
+        if let c = camera {
+            // three's orthographic camera, in Metal's depth range.
+            let hw = c.halfHeight * aspect, d = c.far - c.near
+            return simd_float4x4(columns: (SIMD4(1 / hw, 0, 0, 0), SIMD4(0, 1 / c.halfHeight, 0, 0),
+                                           SIMD4(0, 0, -1 / d, 0), SIMD4(0, 0, -c.near / d, 1)))
+        }
         let h = view
         var proj = metalProjection(h.camera!.projection)
         // The station was taken at its viewport; keep its height and refit x to this aspect.
@@ -478,7 +504,7 @@ final class Renderer {
         let sun = h.sun!
         let look = h.look
         var f = FrameU()
-        f.view = mat4(h.camera!.view)
+        f.view = camera?.view ?? mat4(h.camera!.view)
         f.viewProj = projection(aspect: aspect) * f.view
         f.shadowVP = metalProjection(sun.shadowProjection) * mat4(sun.shadowView)
         f.sunDir = SIMD4(simd_normalize(SIMD3(sun.direction[0], sun.direction[1], sun.direction[2])), 0)
@@ -663,10 +689,11 @@ final class Renderer {
             e.setVertexBytes(&f, length: MemoryLayout<FrameU>.stride, index: 3)
             // Faces by the material's shadow side, as three draws them: a prop material puts its back
             // faces in (util/gpumaterial.js webglShadowSide); the bias is the light's, in the receiver.
-            for it in draws where it.d.cast && !it.d.transparent {
+            for it in opaque where it.d.cast {
+                guard let uu = uniforms(it) else { continue }
                 let side = shadowCullTest ?? it.d.shadowSide ?? it.d.side ?? 0
                 e.setCullMode(side == 2 ? .none : side == 1 ? .front : .back)
-                drawOne(e, it)
+                drawOne(e, it, uu)
             }
             e.endEncoding()
         }
@@ -705,7 +732,8 @@ final class Renderer {
         waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
         var current: MTLRenderPipelineState?
         var currentBlend: Bool?
-        for it in draws {
+        for it in opaque + sortedTransparent(f.viewProj) {
+            guard var uu = uniforms(it) else { continue }
             let pipe = try! self.pipe(mask: it.mask, blend: it.d.transparent)
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
             // three writes depth from a transparent material too, unless it says not to.
@@ -716,11 +744,10 @@ final class Renderer {
             }
             let side = it.d.side ?? (it.d.doubleSided ? 2 : 0)
             e.setCullMode(side == 2 ? .none : side == 1 ? .front : .back)
-            var uu = it.u
             e.setFragmentBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 1)
             if let m = it.map { e.setFragmentTexture(m.texture, index: 2); e.setFragmentSamplerState(m.sampler, index: 0) }
             if let m = it.alphaMap { e.setFragmentTexture(m.texture, index: 3); e.setFragmentSamplerState(m.sampler, index: 1) }
-            drawOne(e, it)
+            drawOne(e, it, uu)
         }
         e.endEncoding()
 
@@ -794,9 +821,39 @@ final class Renderer {
         #endif
     }
 
-    private func drawOne(_ e: MTLRenderCommandEncoder, _ it: Item) {
+    /// This frame's uniforms for a draw, or nil when it is not drawn: a kit mesh takes its world
+    /// matrix from its node and is left out when any node above it is hidden.
+    private func uniforms(_ it: Item) -> DrawU? {
+        guard let ni = it.node, let kit else { return it.u }
+        let n = kit.nodes[ni]
+        if !n.shown || it.d.matVisible == false { return nil }
+        if let top = it.d.top, hiddenTops.contains(top) { return nil }
+        if it.d.instanced == true && it.dynamic == nil && it.d.instances == 0 { return nil }
+        var u = it.u
+        u.world = n.world
+        return u
+    }
+
+    /// three's transparent order, each frame: by renderOrder, then back to front by the object's own
+    /// position, then as they stand in the scene.
+    private func sortedTransparent(_ vp: simd_float4x4) -> [Item] {
+        guard kit != nil else { return transparent }
+        let keyed = transparent.map { it -> (Item, Float) in
+            let w = it.node.map { kit!.nodes[$0].world } ?? it.u.world
+            let p = vp * SIMD4(w.columns.3.x, w.columns.3.y, w.columns.3.z, 1)
+            return (it, p.z / p.w)
+        }
+        return keyed.sorted { a, b in
+            let ra = a.0.d.renderOrder ?? 0, rb = b.0.d.renderOrder ?? 0
+            if ra != rb { return ra < rb }
+            if a.1 != b.1 { return a.1 > b.1 }
+            return a.0.order < b.0.order
+        }.map(\.0)
+    }
+
+    private func drawOne(_ e: MTLRenderCommandEncoder, _ it: Item, _ u: DrawU) {
         let blob = it.blob
-        var uu = it.u
+        var uu = u
         e.setVertexBuffer(blob, offset: it.g.position, index: 0)
         e.setVertexBuffer(blob, offset: it.g.normal, index: 1)
         e.setVertexBuffer(blob, offset: it.g.color, index: 2)

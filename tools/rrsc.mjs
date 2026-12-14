@@ -128,14 +128,14 @@ export async function lookState(page) {
  * Dumps the scene in the page. `keysOnly` returns just each draw's key (cheap, for the
  * stand-still test); `only` keeps the draws whose key is in it; `except` drops them.
  */
-export async function dumpScene(page, { only = null, except = null, keysOnly = false, still = false, look = null } = {}) {
-  const result = await page.evaluate(dumpInPage, { only, except, keysOnly, wantStill: still, look });
+export async function dumpScene(page, { only = null, except = null, keysOnly = false, still = false, look = null, tree = false } = {}) {
+  const result = await page.evaluate(dumpInPage, { only, except, keysOnly, wantStill: still, look, tree });
   if (keysOnly) return result;
   return { header: result.header, blob: Buffer.from(result.blob, 'base64'), still: result.still };
 }
 
 /* eslint-disable no-undef */
-async function dumpInPage({ only, except, keysOnly, wantStill, look }) {
+async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
   // The still is read back from the frame last drawn, and the dump is taken in the same task, so
   // the two are one frame: nothing moves between them.
   const stillPromise = wantStill ? (window.__taxi.gpuCapture?.() ?? Promise.resolve(document.querySelector('canvas').toDataURL('image/png'))) : null;
@@ -191,16 +191,32 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look }) {
   };
   const meshes = [];
   const skipped = {};
+  // `tree` (tools/kit.mjs): every object in the scene as a node with its local transform, and every
+  // mesh the bake does not hold, hidden ones and empty pools included, so the app can pose them.
+  const nodes = [];
+  const nodeIndex = new Map();
   scene.traverse((o) => {
-    if (!o.isMesh || o.isSkinnedMesh || !visibleChain(o)) return;
+    if (tree && o !== scene) {
+      nodeIndex.set(o, nodes.length);
+      nodes.push({ name: o.name || '', type: o.type, parent: o.parent === scene ? -1 : nodeIndex.get(o.parent),
+        position: o.position.toArray(), quaternion: o.quaternion.toArray(), scale: o.scale.toArray(),
+        visible: o.visible, renderOrder: o.renderOrder ?? 0, draw: null, baked: false,
+        // A lamp pod's own shape, which its level scales (geometry/lights.js).
+        shape: o.userData?.shape?.isVector3 ? o.userData.shape.toArray() : undefined });
+    }
+    if (!o.isMesh || o.isSkinnedMesh || (!tree && !visibleChain(o))) return;
     const mat = Array.isArray(o.material) ? o.material[0] : o.material;
-    if (!mat || mat.visible === false) { skipped.invisibleMat = (skipped.invisibleMat ?? 0) + 1; return; }
+    if (!mat || (!tree && mat.visible === false)) { skipped.invisibleMat = (skipped.invisibleMat ?? 0) + 1; return; }
     const pos = o.geometry.attributes.position;
     if (!pos || pos.count === 0) return;
-    if (o.isInstancedMesh && o.count === 0) return;
+    if (!tree && o.isInstancedMesh && o.count === 0) return;
     const key = keyOf(o);
     if (onlySet && !onlySet.has(key)) return;
-    if (exceptSet && exceptSet.has(key)) { skipped.baked = (skipped.baked ?? 0) + 1; return; }
+    if (exceptSet && exceptSet.has(key) && (!tree || visibleChain(o))) {
+      skipped.baked = (skipped.baked ?? 0) + 1;
+      if (tree) nodes[nodeIndex.get(o)].baked = true;
+      return;
+    }
     meshes.push({ o, mat, key });
   });
   if (keysOnly) return meshes.map(({ o, key }) => ({ key, name: o.name || o.parent?.name || '', top: topName(o) }));
@@ -376,6 +392,15 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look }) {
       draw.instanceMatrix = push(Float32Array.from(o.instanceMatrix.array.subarray(0, o.count * 16)));
       if (o.instanceColor) draw.instanceColor = push(Float32Array.from(o.instanceColor.array.subarray(0, o.count * 3)));
     }
+    if (tree) {
+      draw.node = nodeIndex.get(o);
+      draw.instanced = Boolean(o.isInstancedMesh);
+      draw.capacity = o.isInstancedMesh ? o.instanceMatrix.count : 0;
+      draw.matVisible = mat.visible !== false;
+      draw.blending = mat.blending ?? 1;
+      draw.depthTest = mat.depthTest !== false;
+      nodes[draw.node].draw = draws.length;
+    }
     draws.push(draw);
   }
 
@@ -418,6 +443,7 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look }) {
     geometries,
     textures,
     draws,
+    nodes: tree ? nodes : undefined,
     skipped,
     renderer: window.__taxi.renderer,
     proc: look?.proc ?? null,

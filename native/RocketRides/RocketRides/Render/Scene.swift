@@ -26,11 +26,19 @@ struct SceneFile {
         // v2
         let proc: Bool?; let procIds: [Int]?; let ao: Bool?; let hidden: Bool?
         // v3
-        let top: String?; let key: String?; let depthWrite: Bool?; let renderOrder: Int?
+        let top: String?; let key: String?; let depthWrite: Bool?; let renderOrder: Float?
         let material: String?; let side: Int?; let shadowSide: Int?; let fog: Bool?; let brush: Int?
         let map: Int?; let alphaMap: Int?; let alphaTest: Float?; let vertexColors: Bool?
         let water: WaterDraw?
         let bloom: Float?
+        // kit (tools/kit.mjs): the node that carries it, and what three would need to know to draw it
+        let node: Int?; let instanced: Bool?; let capacity: Int?; let matVisible: Bool?; let blending: Int?; let depthTest: Bool?
+    }
+    /// A node of the kit's tree: its local transform under `parent` (-1: the scene).
+    struct Node: Decodable {
+        let name: String; let type: String; let parent: Int
+        let position: [Float]; let quaternion: [Float]; let scale: [Float]
+        let visible: Bool; let renderOrder: Float?; let draw: Int?; let baked: Bool?; let shape: [Float]?
     }
     /// A number or a list of them (the fog bank's constants are both).
     struct Nums: Decodable {
@@ -87,6 +95,7 @@ struct SceneFile {
         let kind: String?; let name: String?; let look: Look?
         /// A station's list of bake draws its frame does not have: left out.
         let cityMissing: [String]?
+        let nodes: [Node]?
     }
 
     let header: Header

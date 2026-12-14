@@ -1,0 +1,50 @@
+/**
+ * The kit: everything the native app draws that is not the standing city (docs/native.md). The
+ * whole scene as a tree of nodes with their local transforms, and every mesh the city bake does not
+ * hold, hidden ones and empty instance pools included, with the look (sun, hemisphere, haze, fog,
+ * grade, the uber shader's state) of a fair afternoon. The app poses the nodes from its own
+ * simulation: nothing in the kit is a frozen frame.
+ *
+ *   node tools/kit.mjs [--url http://localhost:5199] [--out native/RocketRides/Data/kit.bin] [--list]
+ *
+ * Needs `node tools/bake.mjs` first (it leaves the bake's draws out by key), a dev server, and
+ * Playwright on NODE_PATH. `--list` prints the tree instead of writing it.
+ */
+import { openGame, lookState, dumpScene, writeRRSC, readRRSC } from './rrsc.mjs';
+
+function arg(name, fallback) {
+  const i = process.argv.indexOf(`--${name}`);
+  return i !== -1 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : fallback;
+}
+const base = arg('url', 'http://localhost:5199');
+const out = arg('out', 'native/RocketRides/Data/kit.bin');
+const cityPath = arg('city', 'native/RocketRides/Data/city.bin');
+const list = process.argv.includes('--list');
+export const KIT_SEED = 71624;
+
+const city = await readRRSC(cityPath);
+const cityKeys = city.header.draws.map((d) => d.key);
+// Shot mode's city and its frozen fair afternoon, but a real run rather than a shot: `?dev` goes
+// straight past the title and the opening into one, so the run's own meshes (the markers, the HUD's
+// world pieces, the pools) are built. `?hour` pins the clock where shot mode holds it.
+const query = `?seed=${KIT_SEED}&run=${KIT_SEED}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1${arg('query', '')}`;
+const { browser, page } = await openGame({ base, query, width: 852, height: 393, dpr: 2, adapter: arg('adapter', 'hardware') });
+await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000 });
+await page.waitForTimeout(Number(arg('wait', '4000')));
+const look = await lookState(page);
+const dump = await dumpScene(page, { except: cityKeys, look, tree: true });
+await browser.close();
+
+const h = dump.header;
+if (list) {
+  const depth = (n) => { let d = 0; for (let p = n.parent; p >= 0; p = h.nodes[p].parent) d += 1; return d; };
+  for (const n of h.nodes) {
+    const d = n.draw != null ? h.draws[n.draw] : null;
+    const tag = n.baked ? ' [baked]' : d ? ` [mesh ${d.material}${d.instanced ? ` x${d.instances}/${d.capacity}` : ''}${d.hidden ? ' hidden-fx' : ''}${d.transparent ? ' transp' : ''}]` : '';
+    console.log(`${'  '.repeat(depth(n))}${n.name || '·'} (${n.type})${n.visible ? '' : ' (invisible)'}${tag}`);
+  }
+} else {
+  const header = { ...h, kind: 'kit', name: 'kit' };
+  const sha = await writeRRSC(out, header, dump.blob);
+  console.log(`${out}: ${h.nodes.length} nodes, ${h.draws.length} meshes, ${h.geometries.length} geometries, ${(dump.blob.length / 1e6).toFixed(1)} MB, sha256 ${sha.slice(0, 12)}`);
+}

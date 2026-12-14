@@ -39,10 +39,11 @@ final class GameView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        setvbuf(stdout, nil, _IONBF, 0)
         let native = UIScreen.main.nativeScale
         settings = Settings.fromArguments(nativeScale: native)
         guard let device = MTLCreateSystemDefaultDevice() else { return }
-        do { renderer = try Renderer(device: device, settings: settings) } catch { print("[native] load failed: \(error.localizedDescription)"); return }
+        do { renderer = try Renderer(device: device, settings: settings) } catch { print("[native] load failed: \(error)"); return }
         if settings.live {
             do {
                 game = try Game()
@@ -51,6 +52,12 @@ final class GameView: UIView {
             } catch { print("[native] sim load failed: \(error.localizedDescription)") }
         }
 
+        if renderer?.kit != nil {
+            let cam = CityCamera(aspect: 852.0 / 393, zoom: PLAY_ZOOM, fit: { 393.0 / 844 / QUARTER_VIEW.zoom })
+            let d = UserDefaults.standard
+            cam.cutTo(d.double(forKey: "camx"), d.double(forKey: "camz"), PLAY_ZOOM, 0, 852.0 / 393)
+            renderer?.camera = (cam.viewMatrix, Float(cam.halfHeight), 1, 1400)
+        }
         if let still = settings.still {
             renderer?.writeStill(to: still)
             exit(0)

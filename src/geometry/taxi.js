@@ -338,6 +338,8 @@ export function createTaxiMesh() {
   shell.receiveShadow = true;
   // Marks this subtree as the taxi for the picker, which raycasts recursively.
   shell.userData.pickable = 'taxi';
+  // Named for the native port's kit (tools/kit.mjs), which poses the taxi's parts by name.
+  shell.name = 'taxi-shell';
   group.add(shell);
 
   // Traced outline shown only where the car is hidden behind other geometry, so the player can
@@ -356,6 +358,7 @@ export function createTaxiMesh() {
     bumper.castShadow = true;
     bumper.receiveShadow = true;
     bumper.userData.pickable = 'taxi';
+    bumper.name = end > 0 ? 'taxi-bumper-front' : 'taxi-bumper-rear';
     addGhostMask(bumper);
     group.add(bumper);
     return [end, bumper];
@@ -376,6 +379,7 @@ export function createTaxiMesh() {
     mirror.castShadow = false;
     mirror.receiveShadow = true;
     mirror.userData.pickable = 'taxi';
+    mirror.name = side > 0 ? 'taxi-mirror-right' : 'taxi-mirror-left';
     addGhostMask(mirror);
     group.add(mirror);
     return [side, mirror];
@@ -393,6 +397,7 @@ export function createTaxiMesh() {
       wheel.castShadow = true;
       wheel.receiveShadow = true;
       wheel.userData.pickable = 'taxi';
+    wheel.name = `taxi-wheel-${anchor.z > 0 ? 'right' : 'left'}`;
       // Small rim to match the part — and being in the mask is what stops the wheel occluding
       // the shell's rim (see the note above addGhostOutline(shell)). Children of the wheel, so
       // the ghost steers with it.
@@ -414,6 +419,7 @@ export function createTaxiMesh() {
   );
   hit.position.y = 1.4 + CHASSIS_LIFT;
   hit.userData.pickable = 'taxi';
+  hit.name = 'taxi-hit';
   group.add(hit);
 
   // The roof sign (geometry/roofsign.js): lit while the taxi is free and gone while a rider is
@@ -478,6 +484,9 @@ export function createTaxiMesh() {
   const turnRightLight = podPair(turnSignalAnchors(CAR_LEN, CAR_W, 1), turnSignalMaterial,
     turnSignalShapes());
   const lightPods = [...brakeLights, ...turnLeftLight, ...turnRightLight];
+  brakeLights.forEach((pod, n) => { pod.name = `taxi-brake-${n}`; });
+  turnLeftLight.forEach((pod, n) => { pod.name = `taxi-turn-left-${n}`; });
+  turnRightLight.forEach((pod, n) => { pod.name = `taxi-turn-right-${n}`; });
   for (const light of lightPods) {
     setShown(light, false);
     light.userData.pickable = 'taxi';
