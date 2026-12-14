@@ -275,6 +275,7 @@ import { installRoadPaint, createRoadBrush, brush as roadBrushState, roadViewKee
 import { cityNetwork } from './city/roadnet.js';
 import { PALETTE, color as paletteColor, roadsClassic } from './palette.js';
 import { createPerfBot } from './game/perfbot.js';
+import { FIXED_STEP, SEED_RANDOM } from './util/determinism.js';
 
 // `?bot` — the scripted session for profiling (game/perfbot.js). Declared up here, ahead of the
 // fare system and the robbery whose callbacks ask it about the bank, and built in `startRun`.
@@ -9137,6 +9138,8 @@ function tick() {
   // caps that at 0.05s — not a teleport, but still a frame of city the player never saw, and the
   // clamp is there to survive a stalled tab rather than to license stalling on purpose.
   let dt = Math.min(clock.getDelta(), 0.05);
+  // `?fixedstep`: 1/60 s a frame whatever the display does, for the native port's parity traces.
+  if (FIXED_STEP) dt = FIXED_STEP;
 
   // Paused. Nothing updates — not the traffic, not the clocks, not the sky — but the frame is still
   // drawn: with `preserveDrawingBuffer` off, a resize or a rotation with the veil up repaints the
@@ -11803,4 +11806,11 @@ console.log('[taxi] ready', {
   ...(attempts > 1 ? { seedAttempts: attempts } : {}),
 });
 window.__taxi.seed = seed;         // pin this city with ?seed=<this>
+// The native port's station dump (docs/native.md): what the frame is, beyond its meshes, so the
+// app can be put in the same place. The meshes themselves go through tools/rrsc.mjs.
+window.__taxi.station = () => ({
+  seed, runSeed, shot: shot?.name ?? null, fixedStep: FIXED_STEP, seedRandom: SEED_RANDOM,
+  hour: daylight.state.hour,
+  weather: { rain: Boolean(rain?.state?.on), snow: Boolean(snow?.state?.on), squall: squall?.state?.phase ?? null },
+});
 window.__taxi.runSeed = runSeed;   // reproduce a run with ?run=<this>

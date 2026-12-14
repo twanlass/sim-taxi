@@ -1,0 +1,58 @@
+# Rocket Rides, native (Swift + Metal). See docs/native.md. Generate with `xcodegen` in this folder.
+# Data/city.bin comes from `node tools/bake.mjs` and is git-ignored. Stations (test data) stay out
+# of the bundle: -station takes a path (simulator) or a name under Documents/stations/ (phone).
+name: RocketRides
+options:
+  bundleIdPrefix: com.twanlass
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+targets:
+  RocketRides:
+    type: application
+    platform: iOS
+    sources:
+      - path: RocketRides
+      - path: Data/city.bin
+        buildPhase: resources
+    preBuildScripts:
+      - name: Check the bake
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ ! -f "$SRCROOT/Data/city.bin" ]; then
+            echo "error: native/RocketRides/Data/city.bin is missing: run node tools/bake.mjs first"
+            exit 1
+          fi
+    settings:
+      base:
+        # A development id of its own: the App Store / TestFlight app (ios/) is never touched.
+        PRODUCT_BUNDLE_IDENTIFIER: com.twanlass.rocketrides.native
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        DEVELOPMENT_TEAM: DRQT93KRMC
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: RocketRides/Info.plist
+      properties:
+        CFBundleDisplayName: Rocket Rides Native
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UIFileSharingEnabled: true
+        CADisableMinimumFrameDurationOnPhone: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+schemes:
+  RocketRides:
+    build:
+      targets:
+        RocketRides: all
+    run:
+      config: Release

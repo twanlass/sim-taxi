@@ -120,20 +120,39 @@ So that a report does not call these mismatches:
 
 ## The slices
 
-### 0. Harness
+### 0. Harness: done
 
-- **Deterministic web, behind off-by-default flags.** `?seed`, `?run` and `makeRng` already exist,
-  and so does `?fixedstep` (each frame is 1/60 s of game time). Added here:
-  - `?station=<name>`: a named, frozen frame, built on shot mode;
-  - `__taxi.station()`: dumps that frame's camera, sun, hour, weather and the state of everything
-    that moves.
-- **`tools/bake.mjs`**: the static city, from the web's builders, as described above, plus a read-back
-  check.
-- **`tools/stations.mjs`**: renders each station on the web (WebGPU, headless) and writes its still
-  and dump.
-- **`tools/paritysheet.py`**: takes web and app stills, writes the mean /255 per station and a labelled
-  sheet.
-- **The app.** `-station` and `-still`. The first still is the city drawn with slice 2's shader.
+What it is now:
+
+- **Deterministic web, behind flags that are off by default.** `?fixedstep` makes every frame
+  exactly 1/60 s. `?seedrandom=N` swaps `Math.random` for a seeded mulberry32 before any module runs:
+  `util/determinism.js` is boot.js's first import. Shot mode already pins `?seed`/`?run`, warms the
+  sim to a set moment and holds every clock. `__taxi.station()` reports the frame's seeds, its hour
+  and its weather.
+- **`tools/rrsc.mjs`**: the scene file shared by every tool. Version 3 keys each draw by a hash of its
+  geometry, world matrix and instance matrices.
+- **`tools/bake.mjs` measures what stands still.** It runs the game at `?fixedstep` on shot mode's
+  city seed (71624) and keeps the draws whose key is unchanged at three moments, four game seconds
+  apart. It leaves out a short, commented list of things that stand still but move later (street
+  furniture a car can knock over, the drawbridge, the lamp pools) and effects with shaders of their
+  own. Result: **64 draws, 69 geometries, 104k triangles, 14.3 MB**, from 13 s of headless WebGPU.
+  Two bakes in fresh browsers give the same sha256. The file is read back and checked: every offset
+  inside the blob, every index inside its geometry, no non-finite position, and the ground,
+  buildings, river and props all present.
+- **`tools/stations.mjs`** draws four shot-mode stations on the web (WebGPU, 852x393 points at 2x,
+  phone tier, AO on): `city` (shot 0), `river` (14), `depot` (34) and `pond` (30). Each writes the
+  web's own frame (`web.png`) and a `station.bin`: camera, sun, hemisphere, clock, and the ~195 draws
+  that are not in the bake. Each station checks that it finds all 64 of the bake's draws in its own
+  scene, and every station finds 64/64.
+- **`tools/paritysheet.py`** scores each station as the mean |web − app| per channel, /255, and draws
+  the sheet: web | app | the difference amplified 4x.
+- **The app** (`native/RocketRides/`, started from the spike's renderer) reads `city.bin` from its
+  bundle and a station from `-station`. It draws it live, or as one still with `-still`.
+  `tools/stills.sh` draws every station in the simulator.
+
+The first sheet, drawn with slice 2's spike shader, scores a **mean of 32.9/255** (city 50.9,
+river 35.9, depot 24.6, pond 20.2): `shots/slice0.jpg`. The geometry lands where the web puts it.
+Everything that differs is the look, which is slice 1.
 
 ### 1. The full look
 

@@ -18,6 +18,8 @@
  * main.js freezes the page. What the import resolves to is main.js's `ready` — its warm-up is
  * spread over frames now, so the module having evaluated no longer means the city is on screen.
  */
+// First, so `?seedrandom` is in place before any other module evaluates (docs/native.md).
+import './util/determinism.js';
 import { createSplash, wantsSplash, WAIT_LOGO } from './game/splash.js';
 import { BACKDROP, announceReady } from './game/backdrop.js';
 import { showLoadBar, hideLoadBar, LOADER } from './game/loadbar.js';

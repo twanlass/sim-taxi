@@ -23,3 +23,9 @@ native/MetalSpike/scene.bin
 native/MetalSpike/*.xcodeproj/
 native/MetalSpike/build/
 native/MetalSpike/captures/
+# The native app (docs/native.md): generated project, build output, baked data, station test data.
+native/RocketRides/*.xcodeproj/
+native/RocketRides/build/
+native/RocketRides/Data/
+native/RocketRides/stations/
+native/RocketRides/captures/
