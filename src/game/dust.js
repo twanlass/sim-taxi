@@ -112,6 +112,7 @@ export function createDust(scene, camera, rng) {
 
   const mesh = skipWhenEmpty(new THREE.InstancedMesh(geometry, material, MAX_PUFFS));
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.name = 'dust';        // the native port fills this pool by name (docs/native.md)
   mesh.renderOrder = 3;      // above the rubber, below the cars and the game markers
   mesh.frustumCulled = false;
   scene.add(mesh);
