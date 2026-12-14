@@ -278,8 +278,15 @@ out of date.
 | `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | b5753cb5 |
 | `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |
 | `Sim/RoadNet.swift` | `src/city/roadnet.js` (queries; the network is baked), `src/city/river.js` (`deckHeightAt`) | b5753cb5 |
-| `Sim/Traffic.swift` | `src/sim/traffic.js` (the ambient model) | b5753cb5 |
-| `Sim/Vehicles.swift` | `src/sim/traffic.js` (`writeAmbient`, `writeLight`, the pose) | b5753cb5 |
+| `Sim/Traffic.swift` | `src/sim/traffic.js`: constants, Loco tuning, signals, closures, the `Car`, the following and passing predicates | 72f5c5c7 |
+| `Sim/Air.swift` | `src/sim/traffic.js`: hops, Big Air, Mega Air, the landing bounce | 72f5c5c7 |
+| `Sim/TrafficMoves.swift` | `src/sim/traffic.js`: U-turn, handbrake spin, drift and chain, fishtail, slip, `placeCar`/`stageCar`/`releaseCar`, knocks | 72f5c5c7 |
+| `Sim/TrafficFleet.swift` | `src/sim/traffic.js` `createTraffic`: spawning, car count, police, guests, skins, wrecks, sealing | 72f5c5c7 |
+| `Sim/TrafficUpdate.swift` | `src/sim/traffic.js` `update`: every loop, and the pose (`taxiPose`) | 72f5c5c7 |
+| `Sim/Vehicles.swift` | `src/sim/traffic.js` (`writeAmbient`, `writeLight`, `writeLamps`, `paint`, the stop bars, `wreckShell`'s collapse), `src/geometry/damage.js` (`lampSocket`, `lampHang`, `bumperHinge`) | 72f5c5c7 |
+| `Sim/Collisions.swift` | `src/sim/collisions.js` | 72f5c5c7 |
+| `Sim/Police.swift` | `src/sim/police.js` (state, pose and lamps; no meshes) | 72f5c5c7 |
+| `tools/simtrace/main.swift` | `tools/tracescenario.mjs` (the scenario runner, command for command) | 72f5c5c7 |
 
 ## Handoff (2026-12-14, after slice 2)
 

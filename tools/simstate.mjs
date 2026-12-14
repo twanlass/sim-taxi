@@ -105,6 +105,8 @@ const rig = {
   pods,
   carBody: PALETTE.carBody.map(linear),
   policeBody: linear(PALETTE.policeBody),
+  // The stop bars' paint (sim/traffic.js `barMesh`): green, yellow, red.
+  barColors: [PALETTE.lightGreen, PALETTE.lightYellow, PALETTE.lightRed].map(linear),
 };
 createLayout(makeRng(seed));   // createTraffic is no more pure than createLayout: put this city's network back
 
