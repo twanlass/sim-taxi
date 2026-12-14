@@ -57,7 +57,7 @@ struct DrawU {
     float4x4 world;
     float4 color;      // rgb base, a opacity
     float4 emissive;
-    uint flags;        // 1 lit, 2 receive shadow, 4 instanced, 8 instance colour, 16 AO receiver, 32 cost only (alpha 0),
+    uint flags;        // 1 lit, 2 receive shadow, 4 instanced, 8 instance colour, 16 AO receiver, 32 cost only (alpha 0), 16384 instance alpha,
                        // 64 prop lighting (the shadow tint), 128 the sky dome, 256 fogged, 512 the painterly ground,
                        // 1024 a colour map, 2048 an alpha map, 4096 the geometry has uvs, 8192 vertex colours off
     float alphaTest;
@@ -80,6 +80,7 @@ struct VOut {
     float3 gnrm [[function_constant(hasProc)]];
     float4 mat [[flat, function_constant(hasProc)]];
     float2 uv;
+    float ialpha;   // a pool's per-instance alpha (flag 16384), else 1
 };
 
 static float4x4 drawMatrix(constant DrawU& d, const device packed_float4* inst, uint iid) {
@@ -94,6 +95,7 @@ vertex VOut vs_main(VIn in [[stage_in]],
                     const device packed_float4* inst [[buffer(5)]],
                     const device packed_float3* icol [[buffer(6)]],
                     const device packed_float2* uvs [[buffer(8)]],
+                    const device float* ialpha [[buffer(9)]],
                     uint iid [[instance_id]], uint vid [[vertex_id]]) {
     float4x4 M = drawMatrix(d, inst, iid);
     float3 c = ((d.flags & 8192) ? float3(1.0) : in.col) * d.color.rgb;
@@ -105,6 +107,7 @@ vertex VOut vs_main(VIn in [[stage_in]],
     o.nrm = (M * float4(in.nrm, 0.0)).xyz;
     o.col = c;
     o.uv = (d.flags & 4096) ? float2(uvs[vid]) : float2(0.0);
+    o.ialpha = (d.flags & 16384) ? ialpha[iid] : 1.0;
     if (hasProc) {
         o.gpos = in.pos;
         o.gnrm = in.nrm;
@@ -542,7 +545,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         return o;
     }
     float3 base = in.col;
-    float alpha = d.color.a;
+    float alpha = d.color.a * in.ialpha;
     if (d.flags & 1024) {
         float3 uv1 = float3(in.uv, 1.0);
         float4 t = map.sample(mapSampler, float2(dot(d.mapU.xyz, uv1), dot(d.mapV.xyz, uv1)));

@@ -121,6 +121,8 @@ struct InstanceSet {
     var count = 0
     var matrices: [Float] = []
     var colors: [Float] = []
+    /// A particle pool's per-instance alpha (the web's `aAlpha`); empty for a mesh without one.
+    var alphas: [Float] = []
     mutating func put(_ slot: Int, _ m: M4) {
         let need = (slot + 1) * 16
         if matrices.count < need { matrices += [Float](repeating: 0, count: need - matrices.count) }

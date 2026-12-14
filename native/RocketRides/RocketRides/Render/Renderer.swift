@@ -216,10 +216,11 @@ final class Renderer {
     /// The vehicle meshes' instances, set by the game before each frame (Sim/Vehicles.swift).
     var instances: [String: InstanceSet] = [:]
     /// Three of each, one per frame in flight.
-    private var dynBuffers: [String: [(matrices: MTLBuffer, colors: MTLBuffer)]] = [:]
+    private var dynBuffers: [String: [(matrices: MTLBuffer, colors: MTLBuffer, alphas: MTLBuffer)]] = [:]
+    private var dynCapacity: [String: Int] = [:]
+    private var dynAlpha: [String: Bool] = [:]
     private var dynCounts: [String: Int] = [:]
     private var frameSlot = 0
-    private static let dynCapacity = 256
     private var draws: [Item] = []
     /// The standing city's map in the game (game/splitshadow.js); the app draws everything into it.
     private let mapSize = 4096
@@ -281,7 +282,9 @@ final class Renderer {
             // wreck parts follow crashes, which nothing ambient has yet.
             let isVehicle = d.name.hasPrefix("car") || d.name.hasPrefix("truck")
             if settings.live && kit == nil && (d.top == "taxi" || d.name.hasPrefix("carDamage")) { continue }
-            let dynamic = (settings.live || kit != nil) && isVehicle && (pi == 1) && d.instanced != false ? d.name : nil
+            // A kit pool is the game's to fill (`instances[name]`); a station's vehicles give way to the sim's.
+            let dynamic = kit != nil ? (pi == 1 && d.instanced == true && !d.name.isEmpty ? d.name : nil)
+                : (settings.live && isVehicle && pi == 1 ? d.name : nil)
             let g = part.header.geometries[d.geometry]
             var flags: UInt32 = 0
             if d.lit { flags |= 1 }
@@ -323,9 +326,12 @@ final class Renderer {
             let item = Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic, order: di)
             if pi == 1, kit != nil, d.node != nil { kitItems[di - city.header.draws.count] = item } else { draws.append(item) }
             if let dynamic, dynBuffers[dynamic] == nil {
+                let cap = max(d.capacity ?? 0, d.instances, kit == nil ? 256 : 1)
+                dynCapacity[dynamic] = cap
                 dynBuffers[dynamic] = (0..<3).map { _ in
-                    (device.makeBuffer(length: Renderer.dynCapacity * 64, options: .storageModeShared)!,
-                     device.makeBuffer(length: Renderer.dynCapacity * 12, options: .storageModeShared)!)
+                    (device.makeBuffer(length: cap * 64, options: .storageModeShared)!,
+                     device.makeBuffer(length: cap * 12, options: .storageModeShared)!,
+                     device.makeBuffer(length: cap * 4, options: .storageModeShared)!)
                 }
             }
         }
@@ -661,9 +667,13 @@ final class Renderer {
     private func uploadInstances() {
         frameSlot = (frameSlot + 1) % 3
         for (name, rings) in dynBuffers {
-            guard let set = instances[name] else { dynCounts[name] = 0; continue }
-            let n = min(set.count, Renderer.dynCapacity)
+            guard let set = instances[name] else { dynCounts[name] = nil; continue }
+            let n = min(set.count, dynCapacity[name] ?? 0, set.matrices.count / 16)
+            dynCounts[name] = n
+            if n == 0 { continue }
             let b = rings[frameSlot]
+            dynAlpha[name] = set.alphas.count >= n
+            if dynAlpha[name] == true { set.alphas.withUnsafeBytes { b.alphas.contents().copyMemory(from: $0.baseAddress!, byteCount: n * 4) } }
             set.matrices.withUnsafeBytes { b.matrices.contents().copyMemory(from: $0.baseAddress!, byteCount: min($0.count, n * 64)) }
             let colors = set.colors.count >= n * 3 ? set.colors : set.colors + [Float](repeating: 1, count: n * 3 - set.colors.count)
             colors.withUnsafeBytes { b.colors.contents().copyMemory(from: $0.baseAddress!, byteCount: n * 12) }
@@ -840,8 +850,18 @@ final class Renderer {
                 guard let di = n.draw, n.shown, let it = kitItems[di] else { continue }
                 if it.d.matVisible == false || n.opacity <= 0 { continue }
                 if let top = it.d.top, hiddenTops.contains(top) { continue }
-                if it.d.instanced == true && it.dynamic == nil && it.d.instances == 0 { continue }
                 var u = it.u
+                if let name = it.dynamic, let count = dynCounts[name] {
+                    // A pool the game is filling: drawn with its own look even where the web's is a
+                    // shader effect the bake marked cost-only.
+                    if count == 0 { continue }
+                    u.flags &= ~UInt32(32)
+                    u.flags |= 4 | 8
+                    if dynAlpha[name] == true { u.flags |= 16384 }
+                } else if it.d.instanced == true {
+                    if it.d.instances == 0 { continue }
+                    if it.d.instanceColor == nil { u.flags &= ~UInt32(8) }
+                }
                 u.world = n.world
                 u.color = SIMD4(u.color.x * n.tint.x, u.color.y * n.tint.y, u.color.z * n.tint.z, u.color.w * n.opacity)
                 u.emissive = SIMD4(u.emissive.x * n.glow, u.emissive.y * n.glow, u.emissive.z * n.glow, u.emissive.w)
@@ -868,18 +888,20 @@ final class Renderer {
         e.setVertexBuffer(blob, offset: it.g.color, index: 2)
         e.setVertexBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 4)
         var instanceCount = max(1, it.d.instances)
-        if let name = it.dynamic {
-            instanceCount = dynCounts[name] ?? 0
+        if let name = it.dynamic, let count = dynCounts[name] {
+            instanceCount = count
             if instanceCount == 0 { return }
             let b = dynBuffers[name]![frameSlot]
             e.setVertexBuffer(b.matrices, offset: 0, index: 5)
             e.setVertexBuffer(b.colors, offset: 0, index: 6)
+            e.setVertexBuffer(b.alphas, offset: 0, index: 9)
         } else {
             e.setVertexBuffer(blob, offset: it.d.instanceMatrix ?? 0, index: 5)
             e.setVertexBuffer(blob, offset: it.d.instanceColor ?? 0, index: 6)
         }
         if it.mask != 0, let m = it.g.mat { e.setVertexBuffer(blob, offset: m, index: 7) }
         e.setVertexBuffer(blob, offset: it.g.uv ?? 0, index: 8)
+        if it.dynamic == nil { e.setVertexBuffer(blob, offset: 0, index: 9) }
         e.drawIndexedPrimitives(type: .triangle, indexCount: it.g.indices, indexType: .uint32,
                                 indexBuffer: blob, indexBufferOffset: it.g.index, instanceCount: instanceCount)
     }
