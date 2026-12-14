@@ -63,6 +63,9 @@ struct SceneFile {
         let paint: [String: [Float]]?; let painterly: Bool?; let water: WaterLook?
         struct Glow: Decodable { let enabled: Bool; let strength: Float; let intensity: Float; let reach: Float }
         let glow: Glow?
+        /// The road's wear map (game/roadpaint.js), RGBA8 in the blob.
+        struct RoadPaint: Decodable { let width: Int; let height: Int; let offset: Int }
+        let roadPaint: RoadPaint?
     }
     struct Proc: Decodable {
         let lite: Bool; let uniforms: [String: [Float]]; let tint: [[Float]]; let blooms: [[Float]]; let bloomMean: [Float]

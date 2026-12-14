@@ -44,7 +44,8 @@ final class GameView: UIView {
         settings = Settings.fromArguments(nativeScale: native)
         guard let device = MTLCreateSystemDefaultDevice() else { return }
         do { renderer = try Renderer(device: device, settings: settings) } catch { print("[native] load failed: \(error)"); return }
-        if settings.live || renderer?.kit != nil {
+        // -frozen 1: the kit as it was baked, from the bake's own camera (the look's parity still).
+        if (settings.live || renderer?.kit != nil) && !UserDefaults.standard.bool(forKey: "frozen") {
             do {
                 game = try Game(kit: renderer?.kit)
                 game!.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
@@ -114,6 +115,8 @@ final class GameView: UIView {
         if renderer.kit != nil {
             let c = game.camera
             renderer.camera = (c.viewMatrix, Float(c.halfHeight), Float(c.near), Float(c.far))
+            renderer.waterTime = Float(game.waterTime)
+            renderer.edgeFogTime = Float(game.edgeFogTime)
         }
     }
 

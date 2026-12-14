@@ -83,3 +83,20 @@ say in your report what is traced, what the max diff is, and what is NOT covered
 
 Files created/changed; what is traced and the max diff; names added to web meshes; main.js glue the
 integrator must wire (with line refs); anything approximated, skipped or unverified.
+
+## Renderer contract (what a posed thing can use today)
+
+- A node: `position`, `quaternion`/`setEuler`, `scale`, `visible`, plus paint the web does through a
+  material: `tint` (rgb multiplier), `opacity` (multiplier on a transparent material's alpha; 0 skips
+  the draw) and `glow` (emissive multiplier).
+- An instanced pool (a web `InstancedMesh`): give it a `.name` in the web source; the app fills it by
+  that name each frame with an `InstanceSet` (Sim/Vehicles.swift: `count`, `matrices` 16 floats each
+  column-major, `colors` rgb each, `alphas` one float each for the web's per-instance `aAlpha`).
+  Your module should expose `func instances() -> [String: InstanceSet]` for its pools. Additive
+  blending and depthWrite off come from the baked material.
+- Not available yet (mark `// LOOK:` and describe exactly what the web shader does, with the
+  uniforms and their values over time, so the integrator can add it): custom shader effects
+  (onBeforeCompile / node-material patches), geometry rewritten per frame (ribbons, bands), uniforms
+  animated on a material, stencil masks, depthTest-off overlays, sprites/text textures made at run time.
+  For geometry rewritten per frame, produce the arrays (positions, colours, indices) from a function
+  so they can be uploaded.

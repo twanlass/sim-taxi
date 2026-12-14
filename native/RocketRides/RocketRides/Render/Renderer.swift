@@ -172,11 +172,16 @@ final class Renderer {
     let kit: Kit?
     /// The game's camera (Game/Camera.swift). Nil draws from the file's own (a station's).
     var camera: (view: simd_float4x4, halfHeight: Float, near: Float, far: Float)?
+    /// Clocks the game advances (main.js `tickRiverWater`, `tickEdgeFog`, the CRT's flicker). Nil
+    /// leaves the file's frozen value.
+    var waterTime: Float?
+    var edgeFogTime: Float?
     /// The camera, sun, look and viewport: the city bake has none.
     private var view: SceneFile.Header { station.header }
     private(set) var settings: Settings
     private let lib: MTLLibrary
     private var lut: MTLTexture!
+    private var roadPaint: MTLTexture!
     /// The painterly ground's uniforms, as `Pave` in Shaders.metal lays them out.
     static let paveKeys = ["uRoadTex", "uRoadTexGrid", "uRoadTexFine", "uRoadTexPixel", "uRoadTexTune", "uRoadTexDetail",
                            "uRoadPaintBox", "uRoadPaintAmt", "uRoadPaintC0", "uRoadPaintC1", "uRoadPaintC2", "uRoadPaintC3",
@@ -384,7 +389,19 @@ final class Renderer {
             let v = paint[k] ?? []
             return SIMD4(v.count > 0 ? v[0] : 0, v.count > 1 ? v[1] : 0, v.count > 2 ? v[2] : 0, v.count > 3 ? v[3] : 0)
         } + [SIMD4(station.header.look?.painterly == true ? 1 : 0, 0, 0, 0)]
-        if let amt = paint["uRoadPaintAmt"], amt.contains(where: { $0 != 0 }) { print("[native] the road paint texture is on and not ported") }
+        // The wear map, or one clear texel so the binding always exists.
+        let rp = station.header.look?.roadPaint
+        let pd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: rp?.width ?? 1, height: rp?.height ?? 1, mipmapped: false)
+        pd.usage = .shaderRead
+        roadPaint = device.makeTexture(descriptor: pd)
+        if let rp {
+            roadPaint.replace(region: MTLRegionMake2D(0, 0, rp.width, rp.height), mipmapLevel: 0,
+                              withBytes: station.blob.contents().advanced(by: rp.offset), bytesPerRow: rp.width * 4)
+        } else {
+            var zero: UInt32 = 0
+            roadPaint.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &zero, bytesPerRow: 4)
+            if let amt = paint["uRoadPaintAmt"], amt.contains(where: { $0 != 0 }) { print("[native] the road paint is on and this file has no map") }
+        }
         // Every pipeline up front, as the game's warm-up does: none compiles mid-run.
         for it in draws + kitItems.values { _ = try pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2) }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
@@ -532,6 +549,7 @@ final class Renderer {
         f.camPos = SIMD4(inv.columns.3.x, inv.columns.3.y, inv.columns.3.z, 1)
         if let e = look?.edgeFog {
             f.edgeFog = v4(e.uniform)
+            if let t = edgeFogTime { f.edgeFog.w = t }
             f.edgeFogSun = v4(e.sun)
             f.edgeFlags = SIMD4(1, e.shade ? 1 : 0, e.cost ? 1 : 0, 0)
             func c(_ k: String, _ i: Int = 0) -> Float { e.consts[k].map { i < $0.v.count ? $0.v[i] : 0 } ?? 0 }
@@ -739,7 +757,9 @@ final class Renderer {
         procBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 2) }
         e.setFragmentTexture(shadowMap, index: 0)
         e.setFragmentTexture(lut, index: 1)
+        e.setFragmentTexture(roadPaint, index: 4)
         paveBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
+        if let t = waterTime, waterBytes.count > 8 { waterBytes[8].w = t }
         waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
         var current: MTLRenderPipelineState?
         var currentBlend: Bool?
@@ -849,6 +869,8 @@ final class Renderer {
             for n in kit.nodes {
                 guard let di = n.draw, n.shown, let it = kitItems[di] else { continue }
                 if it.d.matVisible == false || n.opacity <= 0 { continue }
+                // The seen-through-buildings outlines (game/carghosts.js) need a stencil: not yet.
+                if n.name == "ghostRim" || n.name == "ghostMask" { continue }
                 if let top = it.d.top, hiddenTops.contains(top) { continue }
                 var u = it.u
                 if let name = it.dynamic, let count = dynCounts[name] {

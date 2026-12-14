@@ -32,7 +32,21 @@ const { browser, page } = await openGame({ base, query, width: 852, height: 393,
 await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000 });
 await page.waitForTimeout(Number(arg('wait', '4000')));
 const look = await lookState(page);
-const dump = await dumpScene(page, { except: cityKeys, look, tree: true });
+const dump = await dumpScene(page, { except: cityKeys, look, tree: true, still: true });
+// The road's wear (game/roadpaint.js): the splat map the ground's shader reads, as RGBA8 after the blob.
+const wear = await page.evaluate(async () => {
+  const geo = await import('/src/util/geo.js');
+  const tex = geo.PAINT_UNIFORMS.tRoadPaint.value;
+  const d = tex.image.data;
+  let bin = '';
+  for (let i = 0; i < d.length; i += 0x8000) bin += String.fromCharCode.apply(null, d.subarray(i, i + 0x8000));
+  return { width: tex.image.width, height: tex.image.height, linear: tex.magFilter === 1006, data: btoa(bin) };
+});
+if (wear.width > 1) {
+  const bytes = Buffer.from(wear.data, 'base64');
+  dump.header.look.roadPaint = { width: wear.width, height: wear.height, linear: wear.linear, offset: dump.blob.length };
+  dump.blob = Buffer.concat([dump.blob, bytes, Buffer.alloc((4 - (bytes.length % 4)) % 4)]);
+}
 await browser.close();
 
 const h = dump.header;
@@ -46,5 +60,11 @@ if (list) {
 } else {
   const header = { ...h, kind: 'kit', name: 'kit' };
   const sha = await writeRRSC(out, header, dump.blob);
+  // The web's own frame at the moment of the bake, for the frozen-kit parity still (`-frozen 1`).
+  if (dump.still) {
+    const { writeFile, mkdir } = await import('node:fs/promises');
+    await mkdir('native/RocketRides/build', { recursive: true });
+    await writeFile('native/RocketRides/build/kit-web.png', Buffer.from(dump.still.split(',')[1], 'base64'));
+  }
   console.log(`${out}: ${h.nodes.length} nodes, ${h.draws.length} meshes, ${h.geometries.length} geometries, ${(dump.blob.length / 1e6).toFixed(1)} MB, sha256 ${sha.slice(0, 12)}`);
 }

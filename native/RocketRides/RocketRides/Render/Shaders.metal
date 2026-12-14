@@ -237,7 +237,9 @@ static float2 roadTone(constant Pave& V, float2 p) {
 
 // The paved junction and the asphalt's pixel-art variation (util/gpupaving.js `paving`), on a
 // display colour. `base` is the albedo before the uber layer, `diffuse` after it.
-static float3 paving(constant Pave& V, float3 display, float3 world, float3 base, float3 diffuse) {
+constexpr sampler paintSampler(coord::normalized, filter::nearest, address::clamp_to_edge);
+
+static float3 paving(constant Pave& V, float3 display, float3 world, float3 base, float3 diffuse, texture2d<float> roadPaint) {
     float3 out = display;
     float plaza = 0.0;
     float lum = dot(display, LUMA);
@@ -314,7 +316,16 @@ static float3 paving(constant Pave& V, float3 display, float3 world, float3 base
             ratio *= 1.0 - stain * float3(0.9, 1.0, 1.15);
         }
         ratio = mix(float3(1.0), ratio, V.roadTexDetail.y);
-        // The painted road texture (paintAmt) is not ported: it is zero in the shipped game.
+        // The splat map (game/roadpaint.js: the road's wear), toward each channel's colour.
+        if (dot(V.paintAmt, float4(1.0)) > 0.0) {
+            float2 puv = (wq - V.paintBox.xy) * V.paintBox.zw;
+            float inside = step(0.0, puv.x) * step(0.0, puv.y) * step(puv.x, 0.9999) * step(puv.y, 0.9999);
+            float4 pm = roadPaint.sample(paintSampler, clamp(puv, 0.0, 1.0), level(0)) * V.paintAmt * inside;
+            pMask = clamp(max(max(pm.r, pm.g), max(pm.b, pm.a)), 0.0, 1.0);
+            float3 alb = toDisplay(diffuse) * aTint * ratio;
+            float3 painted = mix(mix(mix(mix(alb, V.paintC0.rgb, pm.r), V.paintC1.rgb, pm.g), V.paintC2.rgb, pm.b), V.paintC3.rgb, pm.a);
+            ratio *= painted / max(alb, float3(1e-3));
+        }
         if (pix > 0.5) {
             float lv = (ratio.r + ratio.g + ratio.b) / 3.0;
             ratio *= floor(lv / V.roadTexPixel.y + 0.5) * V.roadTexPixel.y / max(lv, 1e-3);
@@ -528,7 +539,8 @@ fragment FOut fs_main(VOut in [[stage_in]],
                       constant Pave& V [[buffer(3)]],
                       texture2d<float> map [[texture(2)]], texture2d<float> alphaMap [[texture(3)]],
                       sampler mapSampler [[sampler(0)]], sampler alphaSampler [[sampler(1)]],
-                      constant Water& W [[buffer(4)]]) {
+                      constant Water& W [[buffer(4)]],
+                      texture2d<float> roadPaint [[texture(4)]]) {
     FOut o;
     if (useGlow) o.glow = float4(0.0);
     if (d.flags & 32) {   // a stencil mask or a shader effect: its fill and blend, none of its look
@@ -601,7 +613,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         if ((d.flags & 512) && V.on.x > 0.5) {
             // The paved junction, on the ground only (PropLightingModel.finish): encode, pave, decode.
             lin = mix(lin, albedo, V.albedoView.x);
-            lin = toLinear(paving(V, toDisplay(lin), in.wpos, base, albedo));
+            lin = toLinear(paving(V, toDisplay(lin), in.wpos, base, albedo, roadPaint));
         }
         if (d.water != 0) {
             float3 h = normalize(f.sunDir.xyz + normalize(f.camPos.xyz - in.wpos));

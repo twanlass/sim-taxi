@@ -42,9 +42,6 @@ final class Game {
         camera = CityCamera(aspect: 874.0 / 402, zoom: PLAY_ZOOM, target: XZ(x: 0, z: 0))
         camera.fit = { [unowned self] in self.landscapeFit() * self.quarterScale }
         if let kit { taxiMesh = TaxiMesh(kit: kit) }
-        // The seen-through-buildings outlines (game/carghosts.js) need a stencil the renderer does not
-        // have yet: their meshes stay out.
-        if let kit { for n in kit.all("ghostMask") + kit.all("ghostRim") { n.visible = false } }
         camera.cutTo(traffic.taxi.x, traffic.taxi.z, PLAY_ZOOM, 0, aspect)
     }
 
@@ -63,8 +60,14 @@ final class Game {
         pose()
     }
 
+    /// main.js `tickRiverWater` and `edgeFogTime`: the water's and the fog bank's clocks.
+    private(set) var waterTime = 0.0
+    private(set) var edgeFogTime = 0.0
+
     func tick(_ dt: Double) {
         traffic.update(dt)
+        waterTime += dt
+        edgeFogTime += dt
         updateCamera(dt)
     }
 
