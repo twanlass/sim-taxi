@@ -11,6 +11,12 @@ final class Game {
     let camera: CityCamera
     let kit: Kit?
     private var taxiMesh: TaxiMesh?
+    // The world's moving parts (Data/world.json; docs/native.md).
+    private(set) var world: WorldState?
+    private(set) var drawbridge: Drawbridge?
+    private(set) var boats: Boats?
+    private(set) var ltrain: LTrain?
+    private(set) var streetProps: StreetProps?
     private var pending = 0.0
     static let step = 1.0 / 60
     /// The frame, in points: the camera's fit and the stick's projection read it.
@@ -42,6 +48,21 @@ final class Game {
         camera = CityCamera(aspect: 874.0 / 402, zoom: PLAY_ZOOM, target: XZ(x: 0, z: 0))
         camera.fit = { [unowned self] in self.landscapeFit() * self.quarterScale }
         if let kit { taxiMesh = TaxiMesh(kit: kit) }
+        if let wurl = Bundle.main.url(forResource: "world", withExtension: "json") {
+            let w = try WorldState.load(wurl)
+            let bad = w.verify(net: net)
+            if bad.isEmpty {
+                world = w
+                // main.js L3317-3348, L1316, L2815: the seeds are the web's offsets from the run seed.
+                drawbridge = Drawbridge(net: net)
+                if let drawbridge { setBridgeStunt(drawbridge.stunt) }
+                boats = Boats(rng: Rng(Int(runSeed) + 401), drawbridge: drawbridge)
+                ltrain = LTrain(rng: Rng(Int(runSeed) + 421))
+                streetProps = StreetProps(plan: w.streetProps.plan, halves: w.streetProps.halves, rng: Rng(Int(runSeed) + 212))
+            } else {
+                print("[native] world.json does not match this port: \(bad.prefix(4))")
+            }
+        }
         camera.cutTo(traffic.taxi.x, traffic.taxi.z, PLAY_ZOOM, 0, aspect)
     }
 
@@ -65,7 +86,15 @@ final class Game {
     private(set) var edgeFogTime = 0.0
 
     func tick(_ dt: Double) {
+        let taxi = traffic.taxi
+        ltrain?.update(dt)                                   // main.js L9426
+        ltrain?.setBeams(runningLightsAt(taxi.x, taxi.z))    // LOOK: the sun's share (L9430) waits on LookState
+        taxi.swipeOffset = 0; taxi.swipeSlope = 0
+        streetProps?.update(dt, StreetPropsTaxi(x: taxi.x, z: taxi.z, yaw: taxi.yaw, v: taxi.v, free: true,
+                                                crashed: taxi.crashed, staged: taxi.staged, passOffset: taxi.passOffset))  // L9515
         traffic.update(dt)
+        boats?.update(dt)                                    // L9693
+        drawbridge?.update(dt, traffic.cars)                 // L9695
         waterTime += dt
         edgeFogTime += dt
         updateCamera(dt)
@@ -90,8 +119,24 @@ final class Game {
     func pose() {
         guard let kit else { return }
         taxiMesh?.pose(traffic.taxiPose)
+        drawbridge?.pose(kit: kit, lampOn: world?.lampOn, lampOff: world?.lampOff)
+        boats?.pose(kit: kit)
+        ltrain?.pose(kit: kit)
+        streetProps?.pose(kit: kit)
         kit.update()
     }
 
-    func vehicles() -> [String: InstanceSet] { traffic.vehicleInstances(rig: rig) }
+    /// Every pool the game fills this frame, by its mesh's name.
+    func vehicles() -> [String: InstanceSet] {
+        var out = traffic.vehicleInstances(rig: rig)
+        if let wake = boats?.wake {
+            out["boat-wake"] = InstanceSet(count: wake.alphas.count, matrices: wake.matrices, colors: [], alphas: wake.alphas)
+        }
+        if let sp = streetProps {
+            for (kind, name) in [("mailbox", "streetprop-letters"), ("cart", "streetprop-hotdogs")] {
+                if let pool = sp.pools[kind] { out[name] = InstanceSet(count: pool.count, matrices: pool.matrices, colors: [], alphas: []) }
+            }
+        }
+        return out
+    }
 }

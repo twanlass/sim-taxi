@@ -23,6 +23,8 @@ targets:
         buildPhase: resources
       - path: Data/kit.bin
         buildPhase: resources
+      - path: Data/world.json
+        buildPhase: resources
     preBuildScripts:
       - name: Check the bake
         basedOnDependencyAnalysis: false
