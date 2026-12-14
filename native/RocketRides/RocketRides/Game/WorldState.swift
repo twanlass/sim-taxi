@@ -23,6 +23,7 @@ struct WorldState: Decodable {
         let lampOn: [Double], lampOff: [Double]
     }
     struct BoatsState: Decodable { let wake: [Float] }
+    struct StreetPropsState: Decodable { let plan: [StreetPropPlan]; let halves: [String: StreetPropHalf] }
     struct LTrainState: Decodable {
         let route: String; let line: Int; let x: Double, z: Double, from: Double, to: Double
         let columns: [Double]; let laneOff: Double, runTime: Double, fadeLift: Double, railTop: Double
@@ -32,6 +33,8 @@ struct WorldState: Decodable {
     let river: RiverState
     let drawbridge: DrawbridgeState
     let boats: BoatsState
+    /// Where the street props stand (the browser's plan, read back off the kit) and their footprints.
+    let streetProps: StreetPropsState
     let ltrain: LTrainState
 
     var lampOn: SIMD3<Float> { SIMD3(Float(drawbridge.lampOn[0]), Float(drawbridge.lampOn[1]), Float(drawbridge.lampOn[2])) }

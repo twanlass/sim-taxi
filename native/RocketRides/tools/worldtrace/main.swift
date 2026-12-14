@@ -58,6 +58,32 @@ let ltrain = LTrain(rng: Rng(run + 421), sparks: { s in
                        ("speed", J(s.speed)), ("reach", J(s.reach)), ("lift", J(s.lift)), ("floor", J(s.floor))]))
 })!
 
+let streetProps = StreetProps(plan: worldState.streetProps.plan, halves: worldState.streetProps.halves, rng: Rng(run + 212))
+streetProps.dust = { x, z, yaw, count, power in
+    events.append(obj([("kind", J("dust")), ("x", J(x)), ("z", J(z)), ("yaw", J(yaw)), ("count", J(count)), ("power", J(power))]))
+}
+streetProps.onSmash.append { kind, x, z in events.append(obj([("kind", J("smash")), ("prop", J(kind)), ("x", J(x)), ("z", J(z))])) }
+/// The scripted taxi of tools/worldtrace.mjs (`taxiAt`), on a 150 s loop.
+func taxiAt(_ frame: Int) -> StreetPropsTaxi? {
+    let P = streetProps.props
+    let t = Double(frame % 9000) / 60
+    func pass(_ p: StreetProp, _ t0: Double, _ v: Double, _ yaw: Double, _ dx: Double, free: Bool = true, crashed: Bool = false, passOffset: Double = 0) -> StreetPropsTaxi {
+        StreetPropsTaxi(x: p.x + dx + cos(yaw) * v * (t - t0 - 3), z: p.z - sin(yaw) * v * (t - t0 - 3), yaw: yaw, v: v,
+                        free: free, crashed: crashed, staged: false, passOffset: passOffset)
+    }
+    let away = StreetPropsTaxi(x: 1000, z: 1000, yaw: 0, v: 0)
+    if t < 10 { return pass(P[0], 0, 12, -.pi / 2, 0.4) }
+    if t < 20 { return pass(P[1], 10, 9, -.pi / 2 + 0.2, 0.3, free: false, passOffset: -1) }
+    if t < 25 { return pass(P[2], 20, 0.5, -.pi / 2, 0.2) }
+    if t < 30 { return pass(P[2], 25, 12, -.pi / 2, 0.2, crashed: true) }
+    if t < 40 { return pass(P[2], 30, 12, -.pi / 2 - 0.3, 0.2) }
+    if t < 85 { return away }
+    if t < 90 { return pass(P[0], 85, 12, -.pi / 2, -0.3) }
+    if t < 140 { return StreetPropsTaxi(x: P[0].x + 5, z: P[0].z + 5, yaw: 0, v: 0) }
+    if t < 145 { return away }
+    return nil
+}
+
 let span = drawbridge.span
 let plan = ltrain.plan
 var out = obj([
@@ -94,6 +120,7 @@ var out = obj([
 
 let bridgeNodes = drawbridge.find(kit)!
 let trainNodes = ltrain.find(kit)!
+let propNodes = streetProps.find(kit)!
 let trainGroup = kit.node("ltrain")!
 let heads = kit.node("ltrainHeadlights", under: trainGroup), tails = kit.node("ltrainTaillights", under: trainGroup)
 
@@ -101,6 +128,7 @@ func sample(_ frame: Int, _ full: Bool) -> String {
     drawbridge.pose(kit: kit, lampOn: worldState.lampOn, lampOff: worldState.lampOff)
     boats.pose(kit: kit)
     ltrain.pose(kit: kit)
+    streetProps.pose(kit: kit)
     kit.update()
     let st = drawbridge.state
     var wakeSum = 0.0
@@ -149,6 +177,17 @@ func sample(_ frame: Int, _ full: Bool) -> String {
             })),
             ("wake", obj(wake)),
         ])),
+        ("props", obj([
+            ("list", arr(streetProps.props.enumerated().map { k, p in
+                obj([("kind", J(p.kind)), ("state", J(p.state)), ("t", J(p.t)),
+                     ("hit", p.hit.map { arr([J($0.fx), J($0.fz), J($0.tx), J($0.tz), J($0.slide)]) } ?? "null"),
+                     ("holder", obj(node(propNodes[k].holder))), ("body", obj(node(propNodes[k].body)))])
+            })),
+            ("pools", arr(StreetPropsK.KINDS.map { kind in
+                let pool = streetProps.pools[kind]!
+                return obj([("count", J(pool.count)), ("m", arr(pool.matrices.prefix(pool.count * 16).map { J($0) }))])
+            })),
+        ])),
         ("ltrain", obj([
             ("phase", J(ltrain.state.phase)), ("dir", J(ltrain.state.dir)), ("x", J(ltrain.state.x)), ("t", J(ltrain.state.t)),
             ("speed", J(ltrain.state.speed)), ("wait", J(ltrain.state.wait)), ("runs", J(ltrain.state.runs)),
@@ -172,6 +211,7 @@ stdout.write(out.data(using: .utf8)!)
 for frame in 0...frames {
     if frame % every == 0 { stdout.write(sample(frame, (frame / every) % wakeEvery == 0).data(using: .utf8)!) }
     let dt = 1.0 / 60
+    streetProps.update(dt, taxiAt(frame))
     traffic.update(dt)
     ltrain.update(dt)
     let cars = traffic.cars

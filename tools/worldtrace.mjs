@@ -18,7 +18,11 @@
  *     way to the `up` phase's HOLD_SECONDS timeout;
  *   - once per lift, a second into `lifting`: `stunt.knock(laneIds[cycle % 2])`, the taxi through an arm;
  *   - every sample: `stunt.gate` for a boosting and a coasting car, and `hingeFor` both lanes;
- *   - the train's fade points are the first six cars (and a null), its beam level a sine past both clamps.
+ *   - the train's fade points are the first six cars (and a null), its beam level a sine past both clamps;
+ *   - the street props stand where Data/world.json says (`node tools/worldstate.mjs` first: the plan
+ *     needs the built city, so it is the browser's, read back off the kit), and a scripted taxi
+ *     (`taxiAt`, a 150 s loop) drives into each: free driving, a rails pass on the pavement, too slow,
+ *     crashed, then parked beside one so it cannot grow back, then gone, then no taxi at all.
  *
  * `--diff`: numbers under a key named `m` (matrices, float32 on the native side) to 1e-5, every
  * other number to 1e-9, strings and booleans exactly.
@@ -82,6 +86,8 @@ const { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, setBridgeStunt } = await im
 const { createDrawbridge } = await import('../src/game/drawbridge.js');
 const { createBoats } = await import('../src/game/boats.js');
 const { createLTrain } = await import('../src/game/ltrain.js');
+const { createStreetProps } = await import('../src/game/streetprops.js');
+const { cityNetwork } = await import('../src/city/roadnet.js');
 
 const seed = Number(arg('seed', '71624'));
 const run = Number(arg('run', String(seed)));
@@ -104,6 +110,36 @@ setBridgeStunt(drawbridge.stunt);
 const boats = createBoats(scene, makeRng(run + 401), drawbridge);
 const sparks = { burst: (x, y, z, yaw, count, speed, o) => events.push({ kind: 'sparks', x, y, z, yaw, count, speed, ...o }) };
 const ltrain = createLTrain(scene, makeRng(run + 421), { sparks, lights: true, intro: false });
+
+const baked = JSON.parse(readFileSync(arg('world', 'native/RocketRides/Data/world.json'), 'utf8'));
+const streetProps = createStreetProps(scene, baked.streetProps.plan.map((p) => ({
+  ...p, lane: cityNetwork().lanes.find((l) => l.id === p.lane), block: { type: p.type, bounds: p.bounds },
+})), {
+  rng: makeRng(run + 212),
+  dust: { burst: (x, z, yaw, count, power) => events.push({ kind: 'dust', x, z, yaw, count, power }) },
+});
+streetProps.onSmash((e) => events.push({ kind: 'smash', prop: e.kind, x: e.x, z: e.z }));
+/** The scripted taxi: what game/streetprops.js reads off `traffic.taxi`, on a 150 s loop. */
+function taxiAt(frame) {
+  const P = streetProps.props;
+  const t = (frame % 9000) / 60;
+  const base = { free: true, crashed: false, staged: false, passOffset: 0 };
+  // Through prop `p` at `t0 + 3`, heading `yaw` at `v`, `dx` off its line.
+  const pass = (p, t0, v, yaw, dx, o = {}) => ({
+    ...base, x: p.x + dx + Math.cos(yaw) * v * (t - t0 - 3), z: p.z - Math.sin(yaw) * v * (t - t0 - 3), yaw, v, ...o,
+  });
+  const away = { ...base, x: 1000, z: 1000, yaw: 0, v: 0 };
+  if (t < 10) return pass(P[0], 0, 12, -Math.PI / 2, 0.4);
+  if (t < 20) return pass(P[1], 10, 9, -Math.PI / 2 + 0.2, 0.3, { free: false, passOffset: -1 });
+  if (t < 25) return pass(P[2], 20, 0.5, -Math.PI / 2, 0.2);
+  if (t < 30) return pass(P[2], 25, 12, -Math.PI / 2, 0.2, { crashed: true });
+  if (t < 40) return pass(P[2], 30, 12, -Math.PI / 2 - 0.3, 0.2);
+  if (t < 85) return away;
+  if (t < 90) return pass(P[0], 85, 12, -Math.PI / 2, -0.3);
+  if (t < 140) return { ...base, x: P[0].x + 5, z: P[0].z + 5, yaw: 0, v: 0 };
+  if (t < 145) return away;
+  return null;
+}
 
 const world = (o) => Array.from(o.matrixWorld.elements);
 /** Visible, and so is everything above it: what the kit calls `shown`. */
@@ -186,6 +222,14 @@ function sample(frame, full) {
         ...(full ? { all: { m: Array.from(wakeM) }, alphas: { m: Array.from(alphas) } } : {}),
       },
     },
+    props: {
+      list: streetProps.props.map((p) => ({
+        kind: p.kind, state: p.state, t: p.t, hit: p.hit ? [p.hit.fx, p.hit.fz, p.hit.tx, p.hit.tz, p.hit.slide] : null,
+        holder: node(p.holder), body: node(p.body),
+      })),
+      pools: streetProps.group.children.filter((o) => o.isInstancedMesh)
+        .map((o) => ({ count: o.count, m: Array.from(o.instanceMatrix.array.subarray(0, o.count * 16)) })),
+    },
     ltrain: {
       phase: ltrain.state.phase, dir: ltrain.state.dir, x: ltrain.state.x, t: ltrain.state.t, speed: ltrain.state.speed,
       wait: ltrain.state.wait, runs: ltrain.state.runs,
@@ -208,6 +252,7 @@ for (let frame = 0; frame <= frames; frame++) {
     lines.push(JSON.stringify(sample(frame, (frame / every) % wakeEvery === 0), (k, v) => (typeof v === 'number' ? num(v) : v)));
   }
   const dt = 1 / 60;
+  streetProps.update(dt, taxiAt(frame));
   traffic.update(dt);
   ltrain.update(dt);
   ltrain.setFadePoints([...traffic.cars.slice(0, 3), null, ...traffic.cars.slice(3, 6)]
