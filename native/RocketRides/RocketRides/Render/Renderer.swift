@@ -203,6 +203,12 @@ final class Renderer {
     private var glowTex: MTLTexture?, glowHalf: MTLTexture?, glowChain: [MTLTexture] = []
     private var depthWrite: MTLDepthStencilState!
     private var depthRead: MTLDepthStencilState!
+    private var ghostMask: MTLDepthStencilState!
+    private var ghostRim: MTLDepthStencilState!
+    private var ghostStamp: MTLDepthStencilState!
+    private var depthOff: MTLDepthStencilState!
+    /// The frame's depth carries a stencil for the seen-through outlines.
+    static let depthFormat = MTLPixelFormat.depth32Float_stencil8
     private var shadowMap: MTLTexture!
     private struct Item {
         let d: SceneFile.Draw; let g: SceneFile.Geometry; let u: DrawU; let mask: UInt32; let blob: MTLBuffer
@@ -326,8 +332,6 @@ final class Renderer {
             }
             if let map { u.mapU = map.u; u.mapV = map.v }
             if let alphaMap { u.alphaU = alphaMap.u; u.alphaV = alphaMap.v }
-            // Drawn over everything (three's depthTest off: the ghost silhouettes) waits for its slice.
-            if d.depthTest == false { continue }
             let item = Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic, order: di)
             if pi == 1, kit != nil, d.node != nil { kitItems[di - city.header.draws.count] = item } else { draws.append(item) }
             if let dynamic, dynBuffers[dynamic] == nil {
@@ -442,8 +446,8 @@ final class Renderer {
         return c
     }
 
-    private func pipe(mask: UInt32, blend: Bool, additive: Bool = false) throws -> MTLRenderPipelineState {
-        let key = "\(mask)-\(blend)-\(additive)"
+    private func pipe(mask: UInt32, blend: Bool, additive: Bool = false, colorWrite: Bool = true) throws -> MTLRenderPipelineState {
+        let key = "\(mask)-\(blend)-\(additive)-\(colorWrite)"
         if let p = pipes[key] { return p }
         let mrt = settings.ao
         let c = constants(mask: mask, mrt: mrt)
@@ -454,7 +458,9 @@ final class Renderer {
         p.colorAttachments[0].pixelFormat = Renderer.colorFormat
         if mrt { p.colorAttachments[1].pixelFormat = Renderer.shareFormat }
         if mrt && glow { p.colorAttachments[2].pixelFormat = .rgba8Unorm }
-        p.depthAttachmentPixelFormat = .depth32Float
+        p.depthAttachmentPixelFormat = Renderer.depthFormat
+        p.stencilAttachmentPixelFormat = Renderer.depthFormat
+        if !colorWrite { for i in 0..<(mrt ? (glow ? 3 : 2) : 1) { p.colorAttachments[i].writeMask = [] } }
         if blend {
             for i in 0..<(mrt ? (glow ? 3 : 2) : 1) {
                 let a = p.colorAttachments[i]!
@@ -505,6 +511,31 @@ final class Renderer {
         depthWrite = device.makeDepthStencilState(descriptor: dw)
         dw.isDepthWriteEnabled = false
         depthRead = device.makeDepthStencilState(descriptor: dw)
+        // The seen-through outlines (geometry/ghostoutline.js): a mask stamps the stencil wherever its
+        // mesh is, hidden or not; a rim draws where something stands in front and the stencil is clear;
+        // a stamped material draws as itself and marks what it covers.
+        func stencil(_ compare: MTLCompareFunction, _ pass: MTLStencilOperation) -> MTLStencilDescriptor {
+            let d = MTLStencilDescriptor()
+            d.stencilCompareFunction = compare
+            d.depthStencilPassOperation = pass
+            return d
+        }
+        let gm = MTLDepthStencilDescriptor()
+        gm.depthCompareFunction = .always
+        gm.frontFaceStencil = stencil(.always, .replace); gm.backFaceStencil = stencil(.always, .replace)
+        ghostMask = device.makeDepthStencilState(descriptor: gm)
+        let gr = MTLDepthStencilDescriptor()
+        gr.depthCompareFunction = .greater
+        gr.frontFaceStencil = stencil(.notEqual, .keep); gr.backFaceStencil = stencil(.notEqual, .keep)
+        ghostRim = device.makeDepthStencilState(descriptor: gr)
+        let gs = MTLDepthStencilDescriptor()
+        gs.depthCompareFunction = .less
+        gs.isDepthWriteEnabled = true
+        gs.frontFaceStencil = stencil(.always, .replace); gs.backFaceStencil = stencil(.always, .replace)
+        ghostStamp = device.makeDepthStencilState(descriptor: gs)
+        let da = MTLDepthStencilDescriptor()
+        da.depthCompareFunction = .always
+        depthOff = device.makeDepthStencilState(descriptor: da)
     }
 
     private func projection(aspect: Float) -> simd_float4x4 {
@@ -624,7 +655,7 @@ final class Renderer {
     private func ensureTargets(w: Int, h: Int, outW: Int, outH: Int) {
         guard targetSize != (w, h) || (settings.metalFX && (upscaled?.width != outW || upscaled?.height != outH)) else { return }
         targetSize = (w, h)
-        let dd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: w, height: h, mipmapped: false)
+        let dd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.depthFormat, width: w, height: h, mipmapped: false)
         if settings.ao {
             // The estimator reads the frame's own depth, so it has to be kept.
             dd.usage = [.renderTarget, .shaderRead]
@@ -749,7 +780,12 @@ final class Renderer {
         rp.depthAttachment.loadAction = .clear
         rp.depthAttachment.storeAction = settings.ao ? .store : .dontCare
         rp.depthAttachment.clearDepth = 1
+        rp.stencilAttachment.texture = depthTex
+        rp.stencilAttachment.loadAction = .clear
+        rp.stencilAttachment.storeAction = .dontCare
+        rp.stencilAttachment.clearStencil = 0
         let e = cb.makeRenderCommandEncoder(descriptor: rp)!
+        e.setStencilReferenceValue(1)
         e.label = "main"
         e.setFrontFacing(.counterClockwise)
         e.setVertexBytes(&f, length: MemoryLayout<FrameU>.stride, index: 3)
@@ -762,17 +798,17 @@ final class Renderer {
         if let t = waterTime, waterBytes.count > 8 { waterBytes[8].w = t }
         waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
         var current: MTLRenderPipelineState?
-        var currentBlend: Bool?
+        var currentDepth: MTLDepthStencilState?
         for (it, u) in frameOpaque + frameTransparent {
             var uu = u
-            let pipe = try! self.pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2)
+            let pipe = try! self.pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
             // three writes depth from a transparent material too, unless it says not to.
             let writes = it.d.depthWrite ?? !it.d.transparent
-            if currentBlend != writes {
-                e.setDepthStencilState(writes ? depthWrite : depthRead)
-                currentBlend = writes
-            }
+            let depth: MTLDepthStencilState = it.d.stencil == 2 ? ghostRim
+                : it.d.stencil == 1 ? (it.d.colorWrite == false ? ghostMask : ghostStamp)
+                : it.d.depthTest == false ? depthOff : writes ? depthWrite : depthRead
+            if currentDepth !== depth { e.setDepthStencilState(depth); currentDepth = depth }
             let side = it.d.side ?? (it.d.doubleSided ? 2 : 0)
             e.setCullMode(side == 2 ? .none : side == 1 ? .front : .back)
             e.setFragmentBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 1)
@@ -869,8 +905,6 @@ final class Renderer {
             for n in kit.nodes {
                 guard let di = n.draw, n.shown, let it = kitItems[di] else { continue }
                 if it.d.matVisible == false || n.opacity <= 0 { continue }
-                // The seen-through-buildings outlines (game/carghosts.js) need a stencil: not yet.
-                if n.name == "ghostRim" || n.name == "ghostMask" { continue }
                 if let top = it.d.top, hiddenTops.contains(top) { continue }
                 var u = it.u
                 if let name = it.dynamic, let count = dynCounts[name] {

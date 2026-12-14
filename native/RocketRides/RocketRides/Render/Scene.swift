@@ -33,6 +33,8 @@ struct SceneFile {
         let bloom: Float?
         // kit (tools/kit.mjs): the node that carries it, and what three would need to know to draw it
         let node: Int?; let instanced: Bool?; let capacity: Int?; let matVisible: Bool?; let blending: Int?; let depthTest: Bool?
+        /// Kit: 1 stamps the stencil, 2 draws only where it is clear (geometry/ghostoutline.js).
+        let stencil: Int?; let colorWrite: Bool?; let depthGreater: Bool?
     }
     /// A number or a list of them (the fog bank's constants are both).
     struct Nums: Decodable {

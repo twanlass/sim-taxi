@@ -399,6 +399,11 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
       draw.matVisible = mat.visible !== false;
       draw.blending = mat.blending ?? 1;
       draw.depthTest = mat.depthTest !== false;
+      // The seen-through outlines (geometry/ghostoutline.js): 1 stamps the stencil where it draws,
+      // 2 draws only where the stencil is clear. 519 is AlwaysStencilFunc; 6 is GreaterDepth.
+      if (mat.stencilWrite) draw.stencil = mat.stencilFunc === 519 ? 1 : 2;
+      if (mat.colorWrite === false) draw.colorWrite = false;
+      if (mat.depthFunc === 6) draw.depthGreater = true;
       nodes[draw.node].draw = draws.length;
     }
     draws.push(draw);
