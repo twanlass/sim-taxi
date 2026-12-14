@@ -150,7 +150,7 @@ final class Traffic {
         }, truckChance: 0, classicChance: classicChance)
         if cars.count == before { return }
         let car = cars[cars.count - 1]
-        let fronts = frontCount, truckFronts = truckFrontCount
+        let truckFronts = truckFrontCount
         if car.isTruck {
             car.instanceIndex = trucks.count
             trucks.append(car)
@@ -177,7 +177,6 @@ final class Traffic {
                 ambient.append(car)
             }
             paint(car, car.instanceIndex)
-            _ = fronts
             countPolice()
         }
     }
