@@ -195,11 +195,13 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     // `holder` is where it stands and is what the city's entrance wave scales; `body` is what
     // falls over inside it.
     const holder = new THREE.Group();
+    holder.name = `streetprop-${p.kind}`;   // the native kit poses these by name (docs/native.md)
     holder.position.set(p.x, KERB_H + 0.01, p.z);
     const body = new THREE.Mesh(geos[p.kind], material);
     body.scale.setScalar(PROP_SCALE);
     body.castShadow = true;
     body.receiveShadow = true;
+    body.name = 'streetprop-body';
     holder.add(body);
     group.add(holder);
     return {
@@ -214,6 +216,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
   for (const [kind, geo] of [['mailbox', letterGeometry()], ['cart', hotDogGeometry()]]) {
     const max = SPRAY[kind].count * COUNTS[kind];
     const mesh = new THREE.InstancedMesh(geo, material, max);
+    mesh.name = kind === 'mailbox' ? 'streetprop-letters' : 'streetprop-hotdogs';
     // Moving instances: the bounding sphere three latches on the first cull would be wrong by the
     // next frame (CLAUDE.md, the box trucks).
     mesh.frustumCulled = false;
