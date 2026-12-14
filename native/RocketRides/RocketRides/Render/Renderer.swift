@@ -380,7 +380,7 @@ final class Renderer {
         } + [SIMD4(station.header.look?.painterly == true ? 1 : 0, 0, 0, 0)]
         if let amt = paint["uRoadPaintAmt"], amt.contains(where: { $0 != 0 }) { print("[native] the road paint texture is on and not ported") }
         // Every pipeline up front, as the game's warm-up does: none compiles mid-run.
-        for it in draws + kitItems.values { _ = try pipe(mask: it.mask, blend: it.d.transparent) }
+        for it in draws + kitItems.values { _ = try pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2) }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
         sd.usage = [.renderTarget, .shaderRead]
         sd.storageMode = .private
@@ -419,8 +419,8 @@ final class Renderer {
         return c
     }
 
-    private func pipe(mask: UInt32, blend: Bool) throws -> MTLRenderPipelineState {
-        let key = "\(mask)-\(blend)"
+    private func pipe(mask: UInt32, blend: Bool, additive: Bool = false) throws -> MTLRenderPipelineState {
+        let key = "\(mask)-\(blend)-\(additive)"
         if let p = pipes[key] { return p }
         let mrt = settings.ao
         let c = constants(mask: mask, mrt: mrt)
@@ -437,7 +437,7 @@ final class Renderer {
                 let a = p.colorAttachments[i]!
                 a.isBlendingEnabled = true
                 a.sourceRGBBlendFactor = .sourceAlpha
-                a.destinationRGBBlendFactor = .oneMinusSourceAlpha
+                a.destinationRGBBlendFactor = additive ? .one : .oneMinusSourceAlpha
                 a.sourceAlphaBlendFactor = .one
                 a.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             }
@@ -735,7 +735,7 @@ final class Renderer {
         var currentBlend: Bool?
         for (it, u) in frameOpaque + frameTransparent {
             var uu = u
-            let pipe = try! self.pipe(mask: it.mask, blend: it.d.transparent)
+            let pipe = try! self.pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2)
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
             // three writes depth from a transparent material too, unless it says not to.
             let writes = it.d.depthWrite ?? !it.d.transparent

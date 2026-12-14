@@ -44,20 +44,17 @@ final class GameView: UIView {
         settings = Settings.fromArguments(nativeScale: native)
         guard let device = MTLCreateSystemDefaultDevice() else { return }
         do { renderer = try Renderer(device: device, settings: settings) } catch { print("[native] load failed: \(error)"); return }
-        if settings.live {
+        if settings.live || renderer?.kit != nil {
             do {
-                game = try Game()
+                game = try Game(kit: renderer?.kit)
                 game!.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
-                renderer?.instances = game!.vehicles()
-            } catch { print("[native] sim load failed: \(error.localizedDescription)") }
+                // -steps <n>: that many fixed steps before the first frame (a still of a run under way).
+                for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game!.tick(Game.step) }
+                game!.pose()
+                syncRenderer()
+            } catch { print("[native] sim load failed: \(error)") }
         }
 
-        if renderer?.kit != nil {
-            let cam = CityCamera(aspect: 852.0 / 393, zoom: PLAY_ZOOM, fit: { 393.0 / 844 / QUARTER_VIEW.zoom })
-            let d = UserDefaults.standard
-            cam.cutTo(d.double(forKey: "camx"), d.double(forKey: "camz"), PLAY_ZOOM, 0, 852.0 / 393)
-            renderer?.camera = (cam.viewMatrix, Float(cam.halfHeight), 1, 1400)
-        }
         if let still = settings.still {
             renderer?.writeStill(to: still)
             exit(0)
@@ -102,11 +99,22 @@ final class GameView: UIView {
     @objc private func step() {
         guard bounds.width > 0 else { return }
         if let game, let link {
+            game.viewSize = SIMD2(Double(bounds.width), Double(bounds.height))
             game.advance(lastStep == 0 ? 0 : link.targetTimestamp - lastStep)
             lastStep = link.targetTimestamp
-            renderer?.instances = game.vehicles()
+            syncRenderer()
         }
         renderer?.frame(layer: metalLayer)
+    }
+
+    /// Hands the frame's state to the renderer: the vehicles' instances and the game's camera.
+    private func syncRenderer() {
+        guard let game, let renderer else { return }
+        renderer.instances = game.vehicles()
+        if renderer.kit != nil {
+            let c = game.camera
+            renderer.camera = (c.viewMatrix, Float(c.halfHeight), Float(c.near), Float(c.far))
+        }
     }
 
     private func second() {
@@ -148,34 +156,3 @@ final class GameView: UIView {
     }
 }
 
-/// The simulation the app runs: the baked network (Data/sim.json) and the traffic on it, stepped at
-/// the web's fixed 1/60 whatever the display does, so a run is the run `tools/trace.mjs` traces.
-final class Game {
-    let net: RoadNet
-    let rig: Rig
-    let traffic: Traffic
-    private var pending = 0.0
-    static let step = 1.0 / 60
-
-    init() throws {
-        guard let url = Bundle.main.url(forResource: "sim", withExtension: "json") else {
-            throw NSError(domain: "RocketRides", code: 3, userInfo: [NSLocalizedDescriptionKey: "sim.json is not in the bundle: run tools/simstate.mjs"])
-        }
-        net = try RoadNet.load(url)
-        cityNet = net
-        rig = try Rig.load(url)
-        // The game's own run at shot mode's seed: the city is 71624 and the traffic draws from run + 44.
-        traffic = Traffic(net: net, rng: Rng(71624 + 44), count: 24, truckChance: TRUCK_CHANCE, minTrucks: 1, classicChance: CLASSIC_CHANCE)
-    }
-
-    /// Real time in, whole sim steps out; a long hitch is not caught up on.
-    func advance(_ seconds: Double) {
-        pending = min(pending + max(0, seconds), 0.25)
-        while pending >= Game.step - 1e-9 {
-            traffic.update(Game.step)
-            pending -= Game.step
-        }
-    }
-
-    func vehicles() -> [String: InstanceSet] { traffic.vehicleInstances(rig: rig) }
-}
