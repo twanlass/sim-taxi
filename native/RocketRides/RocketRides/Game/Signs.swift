@@ -9,7 +9,8 @@ import simd
 // starts from is ambient.json's `signs` section (tools/ambientstate/signs.mjs).
 
 /// util/geo.js `hash01`.
-private func hash01(_ x: Double, _ z: Double) -> Double {
+/// util/geo.js `hash01`.
+func hash01(_ x: Double, _ z: Double) -> Double {
     let s = sin(x * 12.9898 + z * 78.233) * 43758.5453
     return s - s.rounded(.down)
 }
@@ -97,12 +98,23 @@ final class Garage {
     /// `garage-neon`'s colour attribute (3 floats a vertex), rewritten every frame.
     private(set) var neonColors: [Float]
 
-    init?(_ site: AmbientSection, depotNeon: V3) {
+    /// The door curtain's positions (x, y, z per vertex), rewritten by `setDoor` once `useDoor`
+    /// has handed over its rest heights (Data/opening.json); bumped `doorVersion` on each rewrite.
+    private(set) var doorPositions: [Float] = []
+    private(set) var doorVersion = 0
+    private var doorRest: [Float] = []
+    private var doorHead = 0.0
+
+    convenience init?(_ site: AmbientSection, depotNeon: V3) {
         guard site.exists else { return nil }
-        rand = site["rand"].num
         // `userData.lap` is a Float32Array; the bake wrote its values as they stand.
-        lap = site["lap"].nums
-        neonColor = depotNeon
+        self.init(rand: site["rand"].num, lap: site["lap"].nums, neonColor: depotNeon)
+    }
+
+    init(rand: Double, lap: [Double], neonColor: V3) {
+        self.rand = rand
+        self.lap = lap
+        self.neonColor = neonColor
         neonColors = [Float](repeating: 0, count: lap.count * 3)
         chase = rand
         flickerAt = threeLerp(FLICKER_GAP.0, FLICKER_GAP.1, hash01(rand, 0.5))
@@ -147,7 +159,25 @@ final class Garage {
     /// The roller door, 0 shut to 1 open (`traffic`/the depot run call this on the web).
     /// LOOK: geometry rewritten: every vertex of `garage-door` goes to
     /// `y = min(restY + doorOpen * DOOR_H, head)`, `head = base + DOOR_H` the top of the opening.
-    func setDoor(_ open: Double) { doorOpen = threeClamp(open, 0, 1) }
+    func setDoor(_ open: Double) {
+        doorOpen = threeClamp(open, 0, 1)
+        guard !doorRest.isEmpty else { return }
+        let travel = doorOpen * DOOR_H
+        var i = 1
+        while i < doorPositions.count {
+            // The web adds in double and stores to a Float32Array.
+            doorPositions[i] = Float(min(Double(doorRest[i]) + travel, doorHead))
+            i += 3
+        }
+        doorVersion += 1
+    }
+    /// The curtain's baked vertices and the lintel they stop at (opening.json `doorRest`, `doorHead`).
+    func useDoor(rest: [Float], head: Double) {
+        doorRest = rest
+        doorHead = head
+        doorPositions = rest
+        setDoor(doorOpen)
+    }
     /// The door's rise in units, for that rewrite.
     var doorTravel: Double { doorOpen * DOOR_H }
 

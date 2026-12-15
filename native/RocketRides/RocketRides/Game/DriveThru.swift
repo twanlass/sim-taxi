@@ -1,0 +1,293 @@
+import Foundation
+
+// game/drivethru.js: a lot traffic turns into, queues through and leaves (the burger joint's
+// drive-through, and the gas station's pump lane with other numbers). Cars it takes are staged
+// (the traffic model lets go) and ride the lot's baked path by arc length.
+
+private let ENTER_CHANCE = 0.4
+private let FED_COOLDOWN = 40.0
+private let CAPACITY = 3
+private let GAP = CAR_LEN + 0.8
+private let DECIDE_AHEAD = 6.0
+private let CATCH = 1.0
+private let LANE_TOL = 1.3
+private let FREE_ON_LOT = 1.6
+private let FREE_KERB_BEFORE = 1.0
+private let FREE_KERB_AFTER = 3.0
+private let ENTRY_V = 4.6
+private let LANE_V = 3.0
+private let EXIT_V = 6.0
+private let LOT_ACCEL = 4.5
+private let LOT_BRAKE = 7.0
+private let ENTRY_CAP = 5.2
+private let ORDER_DWELL = 2.6
+private let PICKUP_DWELL = 3.8
+private let DWELL_JITTER = 1.1
+private let TAXI_ORDER_DWELL = 2.6
+private let TAXI_PICKUP_DWELL = 2.0
+private let MERGE_LATERAL = 2.6
+private let MERGE_BEHIND = 10.0
+private let MERGE_AHEAD = 4.0
+private let HOLD_MAX = 8.0
+private let KERB_BEFORE = 0.4
+private let KERB_AFTER = 1.3
+private let KERB_PITCH = 0.45
+private func smoothstep(_ k: Double) -> Double { k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k) }
+
+final class DriveThru {
+    /// The player's place in the lot: `invited` (expected at the mouth), `inlot`, `out`.
+    final class Ticket {
+        let car: Car
+        var stage = "invited"
+        var approached = false
+        var served = false
+        var missed = false
+        let free: Bool
+        init(car: Car, free: Bool) { self.car = car; self.free = free }
+    }
+    final class Entry {
+        let car: Car
+        var s: Double
+        var v: Double
+        var next: Int
+        var wait = 0.0
+        var dwell: Double
+        var held = 0.0
+        var mounted: Bool
+        var dropped = false
+        var ticket: Ticket?
+        init(car: Car, s: Double, v: Double, next: Int, dwell: Double, mounted: Bool, ticket: Ticket?) {
+            self.car = car; self.s = s; self.v = v; self.next = next; self.dwell = dwell; self.mounted = mounted; self.ticket = ticket
+        }
+    }
+    struct Dwells { var ambient = [ORDER_DWELL, PICKUP_DWELL]; var taxi = [TAXI_ORDER_DWELL, TAXI_PICKUP_DWELL] }
+
+    let site: LotSite
+    let cars: () -> [Car]
+    let rng: Rng
+    let enterChance: Double
+    let dwells: Dwells
+    let serveOnArrival: Bool
+    private let APRON_Y: Double
+    private let stops: [Double]
+    private let lastStop: Double
+    private(set) var queue: [Entry] = []
+    private var decided: [ObjectIdentifier: Bool] = [:]
+    private var fed: [ObjectIdentifier: Double] = [:]
+    private(set) var served = 0
+    private(set) var clock = 0.0
+    private(set) var ticket: Ticket? = nil
+
+    /// main.js L1700 (burger: defaults, rng `run + 311`) and L1750 (gas: `enterChance: 0.2`,
+    /// `dwells: Dwells(ambient: [4.0], taxi: [2.4])`, `serveOnArrival: true`, rng `run + 319`).
+    init(site: LotSite, cars: @escaping () -> [Car], rng: Rng, enterChance: Double = ENTER_CHANCE, dwells: Dwells = Dwells(),
+         serveOnArrival: Bool = false, apronY: Double = OpeningData.shared.APRON_Y) {
+        self.site = site; self.cars = cars; self.rng = rng; self.enterChance = enterChance; self.dwells = dwells
+        self.serveOnArrival = serveOnArrival; APRON_Y = apronY
+        stops = site.stops
+        lastStop = site.stops[site.stops.count - 1]
+    }
+
+    /// A free-driven taxi that has turned in by hand: where along the path it is, or nil.
+    private func onTheLot(_ car: Car) -> Double? {
+        if car.staged || car.crashed { return nil }
+        var best: (s: Double, d: Double)? = nil
+        var s = max(0, site.enterS - FREE_KERB_BEFORE)
+        while s <= site.enterS + FREE_KERB_AFTER {
+            let p = site.path.at(s)
+            let d = hypot(p.x - car.x, p.z - car.z)
+            if best == nil || d < best!.d { best = (s, d) }
+            s += 0.1
+        }
+        guard let best, best.d <= FREE_ON_LOT else { return nil }
+        let t = site.path.tangentAt(best.s)
+        return cos(car.yaw) * t.x - sin(car.yaw) * t.z > 0.5 ? best.s : nil
+    }
+    private func atTheMouth(_ car: Car) -> Bool {
+        !car.isTruck && !car.crashed && !car.staged && car.state == "drive" && car.d == DIR.NX && abs(car.z - site.entry.z) < LANE_TOL
+    }
+    // `car.guest` (a street race's rival, a robotaxi) is not a field of the native Car: nothing on
+    // the default path sets it before the integrator's own guests exist; `isGuest` is theirs to fill.
+    var isGuest: (Car) -> Bool = { _ in false }
+    private func eligible(_ car: Car) -> Bool { !car.isTaxi && !car.police && !isGuest(car) && atTheMouth(car) }
+    private func fedRecently(_ car: Car) -> Bool { clock - (fed[ObjectIdentifier(car)] ?? -Double.infinity) < FED_COOLDOWN }
+    private func mergeClear() -> Bool {
+        let m = site.merge.point
+        return !cars().contains { car in
+            !car.crashed && !car.staged && abs(car.x - m.x) < MERGE_LATERAL && car.z > m.z - MERGE_BEHIND && car.z < m.z + MERGE_AHEAD
+        }
+    }
+    private func dwellFor(_ index: Int, _ taxi: Bool = false) -> Double {
+        let list = taxi ? dwells.taxi : dwells.ambient
+        let base = list[min(index, list.count - 1)]
+        return taxi ? base : base + rng.range(0, DWELL_JITTER)
+    }
+    private func liftAt(_ s: Double) -> Double {
+        let up = smoothstep((s - (site.enterS - KERB_BEFORE)) / (KERB_BEFORE + KERB_AFTER))
+        let down = smoothstep((s - (site.exitS - KERB_AFTER)) / (KERB_BEFORE + KERB_AFTER))
+        return APRON_Y * (up - down)
+    }
+    private func cruiseAt(_ s: Double) -> Double {
+        if s < site.enterS { return ENTRY_V }
+        if s < site.holdS { return LANE_V }
+        return EXIT_V
+    }
+    private func poseAt(_ s: Double) -> (x: Double, z: Double, yaw: Double) {
+        let p = site.path.at(s)
+        let t = site.path.tangentAt(s)
+        return (p.x, p.z, atan2(-t.z, t.x))
+    }
+    private func take(_ car: Car, _ s0: Double, _ forTicket: Ticket? = nil) {
+        let v = min(car.v, ENTRY_CAP)
+        let pose = poseAt(s0)
+        stageCar(car, pose.x, pose.z, pose.yaw)
+        car.v = v
+        car.prevV = v
+        car.stageSignal = "right"
+        queue.append(Entry(car: car, s: s0, v: v, next: 0, dwell: dwellFor(0, forTicket != nil), mounted: false, ticket: forTicket))
+        if let forTicket { forTicket.stage = "inlot" }
+    }
+    private func place(_ entry: Entry, _ dt: Double) {
+        let car = entry.car
+        let p = site.path.at(entry.s)
+        let t = site.path.tangentAt(entry.s)
+        car.x = p.x
+        car.z = p.z
+        car.yaw = atan2(-t.z, t.x)
+        car.v = entry.v
+        car.travelled += entry.v * dt
+        car.speedFactor = entry.v / SPEED
+        car.kerbLift = liftAt(entry.s)
+        car.stageSignal = entry.s < site.enterS || entry.s >= site.holdS ? "right" : nil
+        if !entry.mounted && entry.s > site.enterS {
+            entry.mounted = true
+            car.pitchV += KERB_PITCH
+        }
+        if !entry.dropped && entry.s > site.exitS {
+            entry.dropped = true
+            car.pitchV -= KERB_PITCH
+        }
+    }
+
+    /// main.js L9492, before the traffic update.
+    func update(_ dt: Double) {
+        clock += dt
+        func room() -> Bool { queue.count < CAPACITY && (queue.isEmpty || queue[queue.count - 1].s >= GAP) }
+        if let t = ticket, t.stage == "invited", t.free {
+            if let s0 = onTheLot(t.car), queue.count < CAPACITY, queue.isEmpty || queue[queue.count - 1].s >= s0 + GAP {
+                take(t.car, s0, t)
+            }
+        }
+        if let t = ticket, t.stage == "invited", !t.free, atTheMouth(t.car) {
+            let ahead = t.car.x - site.entry.x
+            if ahead <= DECIDE_AHEAD && ahead > -CATCH {
+                t.approached = true
+                if ahead <= 0 && room() { take(t.car, -ahead, t) }
+            } else if t.approached && ahead <= -CATCH {
+                t.missed = true
+                ticket = nil
+            }
+        }
+        if ticket != nil { decided.removeAll() }
+        for car in cars() {
+            if ticket != nil { break }
+            let key = ObjectIdentifier(car)
+            if !eligible(car) {
+                decided[key] = nil
+                continue
+            }
+            let ahead = car.x - site.entry.x
+            if ahead > DECIDE_AHEAD || ahead < -CATCH {
+                decided[key] = nil
+                continue
+            }
+            if decided[key] == nil { decided[key] = !fedRecently(car) && rng.chance(enterChance) }
+            if ahead > 0 { continue }
+            let wants = decided[key]!
+            decided[key] = nil
+            if !wants { continue }
+            if !room() { continue }
+            take(car, -ahead)
+        }
+        for index in 0..<queue.count {
+            let entry = queue[index]
+            if entry.car.crashed {
+                entry.v = 0
+                entry.car.v = 0
+                continue
+            }
+            var limit = site.path.total
+            if entry.next < stops.count {
+                limit = stops[entry.next]
+            } else if entry.s < site.holdS {
+                if !mergeClear() && entry.held < HOLD_MAX {
+                    entry.held += dt
+                    limit = site.holdS
+                }
+            }
+            if index > 0 { limit = min(limit, queue[index - 1].s - GAP) }
+            let room2 = max(0, limit - entry.s)
+            let cap = min(cruiseAt(entry.s), (2 * LOT_BRAKE * room2).squareRoot())
+            entry.v = cap < entry.v ? max(cap, entry.v - LOT_BRAKE * dt) : min(cap, entry.v + LOT_ACCEL * dt)
+            entry.s = min(limit, entry.s + entry.v * dt)
+            if entry.next < stops.count && entry.s >= stops[entry.next] - 0.06 && entry.v < 0.25 {
+                if serveOnArrival, let t = entry.ticket, entry.next == stops.count - 1 { t.served = true }
+                entry.wait += dt
+                if entry.wait >= entry.dwell {
+                    entry.next += 1
+                    entry.wait = 0
+                    entry.dwell = entry.next < stops.count ? dwellFor(entry.next, entry.ticket != nil) : 0
+                    if entry.next >= stops.count {
+                        served += 1
+                        entry.ticket?.served = true
+                    }
+                }
+            }
+            place(entry, dt)
+        }
+        while let entry = queue.first, entry.s >= site.path.total {
+            let v = entry.v
+            let m = site.merge
+            if !releaseCar(entry.car, m.d, m.i, m.j, m.back) { break }
+            entry.car.v = v
+            entry.car.prevV = v
+            if let t = entry.ticket {
+                t.stage = "out"
+                if ticket === t { ticket = nil }
+            } else {
+                fed[ObjectIdentifier(entry.car)] = clock
+            }
+            queue.removeFirst()
+        }
+    }
+
+    /// Shot mode's start: a lot with cars already in it (not on the default path's live run).
+    func settle() {
+        let at: [(s: Double, next: Int)] = [
+            (site.holdS - 1.2, stops.count),
+            (lastStop, stops.count - 1),
+            (lastStop - GAP, max(0, stops.count - 2)),
+        ]
+        for spot in at {
+            if spot.s < site.enterS || queue.count >= CAPACITY { break }
+            guard let car = cars().first(where: { c in
+                !c.isTaxi && !c.isTruck && !c.police && !isGuest(c) && !c.crashed && !c.staged && c.state == "drive"
+            }) else { break }
+            let pose = poseAt(spot.s)
+            stageCar(car, pose.x, pose.z, pose.yaw)
+            queue.append(Entry(car: car, s: spot.s, v: 0, next: spot.next, dwell: dwellFor(spot.next), mounted: true, ticket: nil))
+        }
+        for entry in queue { place(entry, 0) }
+    }
+    /// Expect the player's taxi at the mouth. `free`: it is being driven by hand and will turn in
+    /// itself (game/burgerrun.js `arm`).
+    func inviteTaxi(_ car: Car, free: Bool = false) -> Ticket {
+        if let t = ticket, t.stage == "inlot" { return t }
+        let t = Ticket(car: car, free: free)
+        ticket = t
+        return t
+    }
+    func dismissTaxi() {
+        if ticket?.stage == "invited" { ticket = nil }
+    }
+}

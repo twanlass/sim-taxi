@@ -377,6 +377,8 @@ export function chainCurves(curves) {
   };
   return {
     total,
+    // The pieces, in order: tools/openingstate.mjs bakes them for the native port.
+    curves,
     at(s) { const { span, u } = local(s); return span.curve.at(u); },
     tangentAt(s) { const { span, u } = local(s); return span.curve.tangentAt(u); },
   };
