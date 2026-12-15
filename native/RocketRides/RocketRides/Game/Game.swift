@@ -58,6 +58,12 @@ final class Game {
     private(set) var crash: CrashWire?
     /// What a crash asks of the sound and the hand (`sfx` and `haptic` in main.js's hooks).
     var onCrashCue: ((CrashCue) -> Void)? = nil
+    /// Everything else main.js plays or buzzes: the pedals, the picker, the street's smashes, the
+    /// story, the run flow (Game/SoundCue.swift). Fire and forget: nothing comes back.
+    var onSound: ((SoundCue) -> Void)? = nil
+    /// `sfx.bass()`: the music's low end, 0...1, for the street racer's underglow (main.js L3588).
+    /// The app sets it to the sound engine's; the trace tools leave it at 0.
+    var musicBass: () -> Double = { 0 }
     /// The opening vignette (Data/opening.json; game/opening.js): the garage door rolls up and the
     /// taxi creeps out onto the street, then hands over. `-vignette 0`, `-pickup` and `-steps` land
     /// it at once, as `?vignette=off` does.
@@ -103,10 +109,15 @@ final class Game {
         if p == "gas" {
             brakeHeld = false
             taxi.stalled = false
-            if boost.press() && !taxi.crashed { taxi.wheelieT = 0 }
+            if boost.press() {
+                onSound?(.loco(crashed: taxi.crashed))        // kickLocoMode (L6831): the buzz even wrecked
+                if !taxi.crashed { taxi.wheelieT = 0 }
+            }
             story?.locoPressed()                              // story: L6846
         } else if p == "brake" {
             brakeHeld = true
+            // holdBrake (L6992-7030): the detent always, the skid by speed. Not on a run that is over.
+            if !(fares?.state.gameOver ?? false) { onSound?(.brakePedal(v: taxi.v)) }
             boost.release()
         }
     }
@@ -212,6 +223,8 @@ final class Game {
                 boats = Boats(rng: Rng(Int(runSeed) + 401), drawbridge: drawbridge)
                 ltrain = LTrain(rng: Rng(Int(runSeed) + 421))
                 streetProps = StreetProps(plan: w.streetProps.plan, halves: w.streetProps.halves, rng: Rng(Int(runSeed) + 212))
+                // L3405-3410: the buzz and the crash of a box or a cart. Its combo step is not wired here.
+                streetProps?.onSmash.append { [unowned self] kind, _, _ in self.onSound?(.propSmash(cart: kind == "cart")) }
             } else {
                 print("[native] world.json does not match this port: \(bad.prefix(4))")
             }
@@ -250,13 +263,23 @@ final class Game {
             let rw = Roadwork(rng: Rng(run + 177), kit: kit, net: net, edges: edges, keepClear: [],
                               project: { [unowned self] p in let s = self.camera.project(p); return SIMD3(s.x, s.y, 0) },
                               setRoadworkLanes: { setRoadworkLanes($0) })
-            rw.onBump { [unowned self] amp in self.camera.kickShake(0.35 * amp) }   // L3396
+            rw.onBump { [unowned self] amp in
+                self.camera.kickShake(0.35 * amp)                                    // L3396
+                self.onSound?(.roadworkBump(amp: amp))
+            }
+            // L3373-3391: the trestle's crash, and the Stuntman's buzz once per street (not on the
+            // way out). The combo and the fuel that go with it are not wired here.
+            rw.onSmash { [unowned self] e in
+                self.onSound?(.roadworkSmash(stunt: !e.exit && !(self.fares?.state.gameOver ?? false)))
+            }
             roadwork = rw
         }
         flatbed = Flatbed(rng: Rng(run + 523), kit: kit, traffic: traffic, offScreen: { [unowned self] x, z in
             let s = self.camera.project(SIMD3(x, 1, z)); return abs(s.x) > 1.05 || abs(s.y) > 1.05
         })
+        flatbed?.onSmash { [unowned self] e in if e.byTaxi { self.onSound?(.flatbedSmash) } }   // L3521
         boxSpill = BoxSpill(rng: Rng(run + 529), traffic: traffic)
+        boxSpill?.onPunt { [unowned self] e in if e.byTaxi { self.onSound?(.boxPunt) } }        // L3539
         guard let surl = Bundle.main.url(forResource: "street", withExtension: "json"),
               let raw = try? Data(contentsOf: surl),
               let street = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any] else {
@@ -291,7 +314,8 @@ final class Game {
                           exhaustRng: Rng(run + 737))
     }
 
-    private var garageSite: GarageSite?
+    /// The depot (the sound places its door's gate there).
+    private(set) var garageSite: GarageSite?
 
     // MARK: The weather (docs/native.md slice 8)
 
@@ -491,6 +515,7 @@ final class Game {
                 }
             default: break
             }
+            if case .haptic(let name) = c { onSound?(.haptic(name)) }
             onFlow?(c)
         }
     }
@@ -517,7 +542,11 @@ final class Game {
     func frame(_ wallDt: Double) {
         // The web's timers run on the wall clock (`performance.now()`): these on the steps of it.
         timers.advance(by: wallDt * 1000)
-        if story?.frozen(wallDt) == true { return }          // story: the robber's line, the bank job's cut, the racer's question (L9185-9214)
+        if story?.frozen(wallDt) == true {                   // story: the robber's line, the bank job's cut, the racer's question (L9185-9214)
+            onSound?(.still)
+            return
+        }
+        if story?.doorSlamDue() == true { onSound?(.robberDoorSlam) }   // story: L9220
         if let flow { perform(flow.frame()) }                // L9245, before the tick
         if let crash, crash.replayFrame(wallDt) { return }
         tick(crash?.dilate(wallDt) ?? wallDt)
@@ -664,7 +693,14 @@ final class Game {
         guard let fares, !fares.state.gameOver, !(flow?.parked() ?? false) else { return false }
         if story?.tap(ndc) == true { return true }           // story: the racer (L4922-4925, L4962)
         let r = camera.ray(ndc)
-        guard let hit = pickFare(fares, at: r.point, viewDir: r.look) else { return false }
+        let hit = pickFare(fares, at: r.point, viewDir: r.look)
+        // **A tap on the taxi honks it** (L4940-4954): the picker takes the nearest hit, so the taxi
+        // wins only over a pin behind it. Not while the opening runs: a tap there is the skip.
+        if let d = taxiHitDepth(r.point, r.look), hit == nil || d < hit!.depth {
+            if !openingBusy { onSound?(.horn) }
+            return true
+        }
+        guard let hit else { return false }
         let fare = hit.fare
         if fare.stage == "waiting" && fares.carrying() != nil {
             print("[fares] tap: turned down slot \(fare.slot.index)")
@@ -672,8 +708,35 @@ final class Game {
             return true
         }
         print("[fares] tap: \(hit.kind) slot \(fare.slot.index) directed")
-        _ = fares.markDirected(fare)        // haptic('pick') is slice 6's; rideHomeAfterPick is a narrow screen's peek
+        // Joystick mode's `routeTo` answers true, so the buzz always goes (L5011). rideHomeAfterPick
+        // is a narrow screen's peek.
+        onSound?(.haptic("pick"))
+        _ = fares.markDirected(fare)
         return true
+    }
+
+    /// The picker's ray against the taxi (`traffic.taxiGroup`, L4914), as the box the drawn body
+    /// fills: `TAXI_SCALE` times the sim's car, roof included. The depth is the hit's along the
+    /// view (`dir`, the camera's), as `pickFare`'s is. APPROX: the web casts against the mesh's own
+    /// triangles; a box is a little kinder at the corners, by less than the gap to any pin beside it.
+    private func taxiHitDepth(_ o: SIMD3<Double>, _ dir: SIMD3<Double>) -> Double? {
+        let taxi = traffic.taxi
+        let c = cos(taxi.yaw), s = sin(taxi.yaw)
+        // Into the car's frame: forward is (cos yaw, -sin yaw) on the ground (main.js's convention).
+        func local(_ v: SIMD3<Double>) -> SIMD3<Double> { SIMD3(v.x * c - v.z * s, v.y, v.x * s + v.z * c) }
+        let base = deckHeightAt(taxi.x, taxi.z).y
+        let lo = local(o - SIMD3(taxi.x, base, taxi.z)), ld = local(dir)
+        let half = SIMD3(TAXI_TAILPIPE_BACK, 0, CAR_W / 2 * TAXI_SCALE)
+        let top = 1.6 * TAXI_SCALE
+        var t0 = -Double.infinity, t1 = Double.infinity
+        for (p, d, a, b) in [(lo.x, ld.x, -half.x, half.x), (lo.y, ld.y, 0.0, top), (lo.z, ld.z, -half.z, half.z)] {
+            if abs(d) < 1e-12 { if p < a || p > b { return nil }; continue }
+            let ta = (a - p) / d, tb = (b - p) / d
+            t0 = max(t0, min(ta, tb)); t1 = min(t1, max(ta, tb))
+        }
+        guard t0 <= t1 && t1 >= 0 else { return nil }
+        let at = o + dir * max(t0, 0)
+        return at.x * dir.x + at.y * dir.y + at.z * dir.z
     }
 
     /// `-pickup 1`, a test aid with no web equivalent: until a rider is aboard, the taxi hops

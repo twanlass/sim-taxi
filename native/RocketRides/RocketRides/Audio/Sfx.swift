@@ -496,6 +496,16 @@ final class Sfx {
     /// `minGap`, the file missing, or a placed sound out of earshot).
     @discardableResult
     func play(_ name: String, _ o: SfxPlayOptions = SfxPlayOptions()) -> SfxVoice? {
+        let voice = fire(name, o)
+        onPlay?(name, voice != nil)
+        return voice
+    }
+
+    /// Every `play`, as it is asked for and whether it sounded: the app's `-soundlog 1` (no web
+    /// equivalent in the game; tools put the same hook on sfx.js's `play` to compare the two).
+    var onPlay: ((_ name: String, _ played: Bool) -> Void)?
+
+    private func fire(_ name: String, _ o: SfxPlayOptions) -> SfxVoice? {
         precondition(SFX_EVENTS.contains(name), "unknown sound: \(name)")
         // Gated on the graph, not on `ready`: `ready` waits for every file, and a one-shot only needs
         // its own. The spawn is why: it has the length of the city's entrance to land in.

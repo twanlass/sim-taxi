@@ -125,6 +125,8 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-robbery <1\|now\|off>` | The bank robbery (Game/GameStory.swift). `1`: Monday's rules (`today.bank === 'force'`), so the bank rider comes after the second drop-off and is always the robbery, in any day of the week. `now`: that, and `robbery.force()` a second after the opening hands over, wherever the taxi is (the cut, the robber's line, the alarm and the getaway in the first 15 s). `off`: no bank rider. |
 | `-race <1\|classic>` | The street race. `1`: `?race=soon` (the first racer four seconds into the run, no drop-offs needed) and the day's "no racers today" lifted. `classic`: no racers, as `?race=classic`. |
 | `-heli 1` | The police helicopter flies over the taxi for the whole run, robbery or not (no web equivalent). |
+| `-soundlog 1` | A `[sound] t=… name` line for every `sfx.play` asked for (`-` where it was refused) and a `[haptic] t=… name` for every buzz, on stdout (Audio/GameSound.swift, Platform/Haptics.swift) |
+| `-soundscript <steps>` | Scripted thumbs for comparing `-soundlog` with the web's: `gas:a-b`, `brake:a-b` (held from a to b seconds after the handover), `horn:t` (a tap on the taxi), `race` (Yep whenever the racer offers), `robber` (the robber's line tapped away). Audio/SoundScript.swift |
 | `-patrol 1` | Every patrol that is out comes on duty at once (`patrol.state.cooldown = 0`) rather than 5-12 s in. |
 
 ## What the app adds that the web lacks
@@ -445,7 +447,7 @@ the names; an old kit leaves the parts undrawn and logs what it lacks.
   applied to the kit, vanish's fade, the replay's cut flash (`ReplayOverlay.cutFlash`, counted, not
   drawn), the hit cue's chip and edge (`HitCue.drawn`), the clouds' hide during the replay.
 - **Not ported in the hooks**: the patrol's and the robo-taxis' parts of `onBump`/`onImpact`, the
-  Big Air's own slow motion (`launchTimeScale`), the combo's label pops and the haptics, `RepairFx`
+  Big Air's own slow motion (`launchTimeScale`), the combo's label pops, `RepairFx`
   (the garage repair), `reducedMotion` (the iris always plays), `trimToStart`.
 - **The `dust` kit node is baked hidden** like the crash pools, and the bridge leaves it alone: if
   the wreck's smoke does not show, that is the first place to look.
@@ -461,7 +463,9 @@ them in main.js's order: the flocks and ducks before `traffic.update` (L9414), t
 (L9699-9708); each barge's gulls ride inside `Boats.update` (boats.js L398) and pose under its
 `gulls` node. `Data/street.json` (from `tools/streetstate.mjs`) is bundled and its sightline field
 installed. Wired events: the roadworks' bump shakes the camera, and the box spill's `hit` and `wreck` come
-from the crash's collision hooks (`Game/CrashWire.swift`). Not yet: the smashes' combo, sound and dust, the
+from the crash's collision hooks (`Game/CrashWire.swift`). The smashes' sounds and buzzes are wired
+(`Game.onSound`: the trestle's crash and the Stuntman's `drift-kick`, the rubble's bump, a box or a
+cart, the flatbed's crates, a punted box). Not yet: the smashes' combo and dust, the
 roadworks crew, the donut cruiser's `keepClear`, the fire's rain (slice 8) and the robbery's
 `blocked` (story). The kit must be baked after the merge (`tools/kit.mjs`) for the modules' nodes.
 Since the weather landed, the fire reads the squall's `rainAt`/`rainSoon` (main.js L3551).
@@ -606,7 +610,14 @@ the frame:
 - **For the crash slice**: `story.onPatrolRammed` is patrol.js's `onRammed` (`collisions.strike`
   on the web) and `story.copBumped(other)` is the collisions pass's `patrol.rammed(other)`
   (L4143). Neither has a caller until the collisions pass is wired.
-- **Approximated or not wired**: no sound (the cut's sounds, the race's bass and `sfx` cues), no
+- **Sound and feel** go out on `Game.onSound` as they happen (Game/SoundCue.swift): the cut's
+  `play` (the bystander's shout, the cab door), the robber's door slammed on the first unfrozen frame
+  (`doorSlamDue`, L9220), `still()` on every frozen frame, the duck under the robber's line, a
+  patrol's chirp, the bust's ram, the race's rocket start (`drift-kick` and the whoosh), fishtail
+  squeal, burnout squeal and the loser's skid, the helicopter's rotor, the sirens. The story's
+  buzzes (`cue(.haptic)`) go the same way rather than through the bridge. The racer's underglow beats
+  to the music: `bass` is `Game.musicBass`, the dash radio's low end (`SfxEngine.bass()`).
+- **Approximated or not wired**: no
   point lights (the cop lights' `coplight-*` are stepped and left unlit), the taxi's rear door in
   the cut is not drawn, the robber's hands-up `surrender` stands at rest, the cruiser has no fade
   and is not drawn once let loose off the map, `dark` is 0 for the helicopter's lamp, the robber
@@ -618,17 +629,38 @@ the frame:
   faceoff, reveal, the count, the race, the finale and "You lost!"; a forced bust ends the run with
   the `bust` ending and the taxi shoved 2.1 units to the pull-in spot.
 
-### 6. Audio, haptics, Game Center and the thermal governor: ported and traced; the sound is wired
+### 6. Audio, haptics, Game Center and the thermal governor: ported and traced; the sound and the haptics are wired
 
 Merged from `native-audio`. Everything below builds in the app and is checked on the Mac. The
-sound runs in the app through `Audio/GameSound.swift`, which hangs off `Game`'s hooks rather than
-being called from `Game.swift`: the Mac trace tools compile `Game/` without `Audio/`. It handles the
-per-step `frame` (`Game.onTick`, after the traffic moves), the trail's sounds and buzzes
-(`Game.onTaxiFx`, fanned out from `TaxiFx.onEvent` beside the camera shake), board and drop-off
-(from `onFareEvent`), and on air / new run / off air (from the flow's `goOnAir`, `newRun` and
-`offAir` commands, in `UI/GameBridge.swift`). Not yet called: `hold`/`still`, the drive-through
-speaker, the city's beds and one-shots (their systems are not handed to the sound), the pedals'
-and horn's events, settings, haptics outside the trail, and Game Center.
+sound and the haptics run in the app through `Audio/GameSound.swift`, which hangs off `Game`'s hooks
+and only reads the game: the Mac trace tools compile `Game/` without `Audio/` or UIKit, so `Game`
+names each moment and never plays it. The hooks:
+
+- `Game.onTick`, after each step: `sfx.update` with the siren, the police helicopter's rotor and the
+  city's beds (the roadworks, the court, the barge's gulls, the L, the rain), the city's one-shots
+  (the depot gate, the pigeons, the drawbridge, the plane, the rooftop chopper), and what main.js
+  catches up on beside `traffic.update`: the overtake's buzz, the spin's and the drift's kick
+  (`drift-kick` and the Loco whoosh), a cop starting to slide (`copSkid`), the race's burnout squeal.
+- `Game.onTaxiFx` (the trail: free driving's rubber, walls, landings) and `Game.onCrashCue`.
+- `Game.onSound` (`Game/SoundCue.swift`) for everything else, fired where main.js fires it: the Loco
+  pedal (`loco` and the launch), the brake (`brake` and the skid by speed), a tap on the taxi (the
+  horn), a fare tap (`pick`), the street's smashes, the story (below), `still()` on the frozen
+  frames, and the run flow's `.haptic` commands (`perfect`, `perfect-lost`).
+- The fare events from `onFareEvent`: board, drop-off, a checkpoint's `pick`, a rider storming off
+  (`angry`, from the cab or the kerb); the combo payout's tally buzz beside `popComboPayout`.
+- `display()`, every drawn frame: `hold(paused)` and the duck under the robber's line.
+- The screens (`UI/GameBridge.swift`): on air / new run / off air, the settings sheet (volumes,
+  haptics switch, also read once at boot), the Sound switch, the run end's music fade, the
+  backstory's voiced lines.
+
+**Checked against the web** with `-soundlog 1`, which prints `[sound] t=… name` for every
+`sfx.play` asked for (`-` where it was refused) and `[haptic] t=… name` for every buzz, against the
+same hook put on the web's `sfx.js` `play` and `haptics.js` `tap` through CDP while a scripted
+session runs (the app's side is scripted with `-soundscript`). Matched: Loco (`loco`, `locoLaunch`,
+`locoActivate`) and the brake; the wreck (four `crash`es, 0.0/2.0/1.0/1.2-1.5 s apart on both); the
+robbery from `force()` (`pick` 1.00/1.02 s, `angry` 1.57/1.59, `doorOpen` 4.35/4.32, the line
+tapped, `doorClose`, then the chase's `copSkid`s); the race (`snap` asked, `pick` accepted, three
+`snap`s for the count, `loco` on Go).
 
 **What is ported.**
 
@@ -695,15 +727,20 @@ bundle has no `audio/`) and calls:
 | after `opening.update` | `openDashIfDue(openingBusy:)` | L9460 |
 | every frame | `audio.driveThruSpeaker(inLot: burgerRun.holdsTaxi())` | L8202 |
 | the New Move card after the run | `cityAudio(...)` | L7841 |
-| game events | `event(.board / .delivered / .horn / .bump / .wreck / .loco / .kick / .brakePedal / .land / ...)`; each case names its line | see `GameAudio.Event` |
+| game events | `event(.board / .delivered / .horn / .bump / .wreck / .loco / .kick / .brakePedal / .land / ...)`; each case names its line. `Game` asks through `onSound` (`SoundCue`), `GameSound.cue` maps it | see `GameAudio.Event` |
 | TaxiFx's events | `taxiFx(e)` (its `.sfx` and `.haptic`; `.shake`/`.shock` stay with the caller) | L7375–7682 |
 | a bare buzz | `haptic(name)` | L4743, L9324, L9537, L9983, L10175, L10204 ... |
 | Play / play again / quit | `goOnAir()` / `newRun()` / `offAir()` | L8531, L8943, L8936 |
 | settings, Sound switch, run end | `settingsChanged(v)`, `soundChanged(on)`, `runEndStatsShown()`, `duckMusic(on)` | L2064–2074, L6558, L9160 |
 
-**Not done.** Only the calls listed above are made; not heard on a phone (the simulator's output is not the
-phone's 256-frame session, which `LEAD` is sized against); haptics need a real phone. The
-`?audio` panel's debug calls (`heldSounds`, `unloop`, the sound rings) are not ported.
+**Not done.** The drive-through's speaker and its `burger` buzz, the gas station's, the depot's
+`pick`, the parcels' (`parcel-in`/`parcel-out`), the robo-taxis' and `dry` (Joystick mode's tank is
+bottomless) wait on systems the app does not run; the city's entrance `spawn` likewise (no entrance
+wave). The walk-out's `perfect-lost` waits on `combo.walkout`, which nothing calls yet. Not heard on a
+phone (the simulator's output is not the phone's 256-frame session, which `LEAD` is sized against);
+haptics need a real phone (the Simulator has no Taptic Engine: `-soundlog` is the only way to see
+them there). The `?audio` panel's debug calls (`heldSounds`, `unloop`, the sound rings) are not
+ported.
 
 ### 7. The shell
 
@@ -1038,9 +1075,9 @@ parallel, `npm run check` once per merge.
 
 1. The other `// LOOK:` items in `FaresPose.swift` (the rings' sweep, the select pop's emissive,
    the fades). The pie, taps and the route band are done.
-2. The `APPROX`/`LOOK`/not-ported lists in the crash and story sections: the story's sounds, the
+2. The `APPROX`/`LOOK`/not-ported lists in the crash and story sections: the
    cop lights (point lights the renderer has none of), the wreck's fade and scorch mix, the robber's
-   hands-up pose, the race's underglow beat, the helicopter's `dark`.
+   hands-up pose, the helicopter's `dark`.
 3. The Release build on Tyler's phone, then a frame-time pass there (`?perf`'s native twin).
 
 When all eight slices are done: build Release and install `com.twanlass.rocketrides.native` on

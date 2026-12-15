@@ -12,6 +12,12 @@ import UIKit
 final class Haptics {
     static let shared = Haptics()
 
+    /// `-soundlog 1`: a `[haptic] name` line on stdout for every buzz asked for. The Simulator has
+    /// no Taptic Engine, so this is the only way to see one there.
+    static var log = UserDefaults.standard.bool(forKey: "soundlog")
+    /// The log's clock, in seconds: the game's (Audio/GameSound.swift sets it).
+    static var clock: () -> Double = { 0 }
+
     /// The player's switch, pushed in from Settings (`setHapticPrefs`).
     private var haptics = true
 
@@ -62,6 +68,7 @@ final class Haptics {
     /// Fire one haptic. Main thread. An unknown name is a programmer error and traps, as on the web.
     func tap(_ event: String) {
         precondition(HAPTIC_EVENTS.contains(event), "unknown haptic event: \(event)")
+        if Haptics.log { print("[haptic] t=\(String(format: "%.2f", Haptics.clock())) \(event)\(haptics ? "" : " (off)")") }
         if !haptics { return }
         if COMBO_HAPTIC_EVENTS.contains(event) {
             if playCombo(event) { return }
