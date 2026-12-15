@@ -15,7 +15,5 @@ let GAME_MODES: [(key: String, label: String)] = [("easy", "Easy"), ("regular", 
 
 func qualityOf(_ values: GameSettingsValues) -> GameQuality { GameSettings.qualityOf(values) }
 
-extension GameSettings {
-    /// The app's one settings store, on the device's own defaults.
-    static let shared = GameSettings(storage: .given(DefaultsStore.shared))
-}
+// `GameSettings.shared`, the app's one store, is in Game/Settings.swift: the game reads it, and
+// Game/ builds without UI/ (the Mac trace tools).

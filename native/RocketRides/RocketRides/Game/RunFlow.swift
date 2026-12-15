@@ -69,6 +69,7 @@ final class RunFlow {
     static let TIMEOUT_ZOOM = 30.0
     static let TIMEOUT_SLOW_MO_MIN = 0.4
     static let REPLAY_LEAD = 1550.0
+    static let REPLAY_TAIL = 350.0            // main.js L4004: a skipped replay's beat before the card
     static let SHIFT_LOW = 30.0               // main.js L5717: the clock goes red
     static let SHIFT_TICK = 10.0              // and knocks each second
     static let RERUN_HOLD_MS = 260.0          // main.js L8727: how long the wipe sits black
@@ -686,6 +687,13 @@ final class RunFlow {
     @discardableResult
     func replayStarted(_ ok: Bool) -> [Command] {
         if !ok { crashBannerAt = timers.now + RunFlow.CRASH_BANNER_DELAY - RunFlow.REPLAY_LEAD }
+        return take()
+    }
+
+    /// The replay was tapped past (main.js `skipReplay`, L3087): the card a beat later.
+    @discardableResult
+    func replaySkipped() -> [Command] {
+        crashBannerAt = timers.now + RunFlow.REPLAY_TAIL
         return take()
     }
 

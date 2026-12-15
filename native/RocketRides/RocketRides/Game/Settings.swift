@@ -149,3 +149,8 @@ final class GameSettings {
         return { [weak self] in self?.listeners.removeAll { $0.id == id } }
     }
 }
+
+extension GameSettings {
+    /// The app's one settings store, on the device's own defaults.
+    static let shared = GameSettings(storage: .given(DefaultsStore.shared))
+}

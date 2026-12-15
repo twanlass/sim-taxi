@@ -82,6 +82,9 @@ final class GameDriveActions: GameUIActions {
     /// New Move cards need their 3D clips, which are not ported: straight to the retry prompt.
     func runEndFinale() -> Bool { false }
 
+    /// The iris was tapped (iris.js `onSkip`): it jumps to black, and the card follows.
+    func skipIris() { game?.skipIris() }
+
     func playAgain() {
         guard let game, let flow = game.flow else { return }
         game.perform(flow.playAgain())
@@ -245,6 +248,16 @@ extension GameUI {
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
         model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs) })
         model.put(\.strikes, h.strikes)
+        // The crash replay hides the HUD (`body.replaying`); the iris closes over the frame.
+        model.put(\.replaying, game.replaying)
+        if let crash = game.crash, !crash.iris.hidden {
+            let p = crash.iris.painted
+            let hold = Iris.HOLD_RADIUS * size.height / (2 * game.camera.viewZoom())
+            let iris = HUDModel.IrisState(center: CGPoint(x: p.cx, y: p.cy), ms: crash.iris.elapsed(), holdRadius: CGFloat(hold))
+            if model.iris != iris { model.iris = iris }
+        } else if model.iris != nil {
+            model.iris = nil
+        }
         func screen(_ x: Double, _ y: Double, _ z: Double) -> CGPoint {
             let p = game.camera.project(SIMD3(x, y, z))
             return CGPoint(x: (p.x + 1) / 2 * size.width, y: (1 - p.y) / 2 * size.height)

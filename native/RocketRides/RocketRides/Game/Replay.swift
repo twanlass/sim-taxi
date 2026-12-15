@@ -56,8 +56,8 @@ final class TapeSetTrack: TapeTrack {
     func tapeExtra(_ k: Int) -> [Float] { read().alphas }
     func setTapeExtra(_ k: Int, _ a: [Float]) { var s = read(); s.alphas = a; put(s) }
 }
-/// A node the tape can read and pose. `CrNode` is one; the game's kit bridge (not written
-/// yet) is to make a kit node one.
+/// A node the tape can read and pose. `CrNode` is one, and the game's crash wiring
+/// (Game/CrashWire.swift) tapes the taxi as a tree of them that it copies onto the kit.
 protocol TapeNode: AnyObject {
     var tapePosition: CV3 { get set }
     var tapeQuaternion: CQ { get set }
@@ -193,6 +193,10 @@ final class Tape {
         writeSlot(head)
         head = (head + 1) % size
         filled = min(filled + 1, size)
+    }
+    /// Whether `record(t, force)` would take a sample: the caller's cue to gather what it reads.
+    func due(_ t: Double, _ force: Bool = false) -> Bool {
+        recording && (force || t - lastT >= 1 / TAPE_HZ - 1e-6)
     }
     func span() -> (start: Double, end: Double)? {
         if filled == 0 { return nil }

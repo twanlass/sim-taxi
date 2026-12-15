@@ -59,7 +59,7 @@ final class GameView: UIView {
                     game!.stick = StickVector(dx: d[0], dy: d[1], len: (d[0] * d[0] + d[1] * d[1]).squareRoot())
                     game!.setPedal("gas")
                 }
-                for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game!.tick(Game.step) }
+                for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game!.frame(Game.step) }
                 game!.pose()
                 syncRenderer()
                 GameUI.shared.attach(game!)   // the stick and the pedals drive it (UI/GameBridge.swift)
@@ -127,6 +127,7 @@ final class GameView: UIView {
         } else { game.setPedal(nil) }
     }
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let game, game.skipReplay() { return }    // a tap anywhere skips the crash replay (main.js skipReplay)
         if let game, game.skipOpening() { return }   // a tap on the city skips the vignette (main.js skipVignette)
         for t in touches {
             let p = t.location(in: self)
