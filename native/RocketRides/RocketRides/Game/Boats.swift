@@ -67,7 +67,7 @@ final class Boat {
     var y: Double
     /// `mesh.rotation.y`: the hulls are built along +Z, the river runs along X.
     var yaw: Double
-    /// LOOK: `mesh.material.opacity` (the hull's and the wheelhouse's), fading the boat out past the coast.
+    /// `mesh.material.opacity` (the hull's and the wheelhouse's), fading the boat out past the coast.
     var opacity = 1.0
     /// The clone of its specimen, once posed.
     fileprivate(set) var node: KitNode?
@@ -271,7 +271,8 @@ final class Boats {
             node.visible = true
             node.setPosition(boat.x, boat.y, boat.z)
             node.setEuler(0, boat.yaw, 0)
-            // LOOK: the web fades the hull's material and the wheelhouse's; the kit's opacity is per node.
+            // The web fades the hull's material and the wheelhouse's; the kit's opacity is per mesh, and
+            // the renderer blends an opaque one below 1.
             node.opacity = Float(boat.opacity)
             for child in kit.descendants(of: node) where child.draw != nil { child.opacity = Float(boat.opacity) }
             if let gulls = boat.gulls, let g = kit.node("gulls", under: node) { gulls.pose(kit: kit, group: g) }

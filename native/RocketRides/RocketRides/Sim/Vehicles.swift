@@ -345,7 +345,8 @@ extension Traffic {
     /// body, the wheels as they stood, the bumpers at rest, a truck's box, a cruiser's cab and
     /// housing, and no lamps) at `matrix`, its paint scaled by `keep` (game/wreckage.js's scorch).
     /// The traffic's own pass skips a crashed car, so what is written here stays until the next call.
-    func writeWreckShell(_ car: Car, _ matrix: M4, keep: Double) {
+    /// `mix` of the way to `soot` after `keep` (the scorch's `lerp(base * keep, wreckChar, mix)`).
+    func writeWreckShell(_ car: Car, _ matrix: M4, keep: Double, mix: Double = 0, soot: SIMD3<Double> = .zero) {
         guard let rig else { return }
         let slot = car.instanceIndex
         let bodyInst = bodyMeshFor(car)
@@ -365,7 +366,7 @@ extension Traffic {
             put(.carPoliceCab, slot, multiply(matrix, compose(.zero, identityQ, SIMD3(repeating: s))))
         }
         let base = modelOf(car) == "westfalia" ? SIMD3<Double>(1, 1, 1) : bodyColor(car)
-        let tint = base * keep
+        let tint = base * keep + (soot - base * keep) * mix
         buffers[bodyInst.rawValue].paint(slot, tint)
         let wheels: Mesh = car.isTruck ? .truckWheels : .carWheels
         for w in 0..<front.count { buffers[wheels.rawValue].paint(slot * front.count + w, tint) }

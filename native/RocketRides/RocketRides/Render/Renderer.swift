@@ -78,7 +78,14 @@ struct FrameU {
     var fogShadeLit = SIMD4<Float>(), fogShadeDark = SIMD4<Float>(), fogCool = SIMD4<Float>(), fogWarm = SIMD4<Float>()
     var debug = SIMD4<Float>()
     var camPos = SIMD4<Float>()
+    /// x: how many of the slots below are live (the game packs them first).
+    var lights = SIMD4<Float>()
+    /// Point lights (`PointLight.MAX` slots): xyz the position, w the cutoff distance; rgb colour x
+    /// intensity (linear), w the decay exponent.
+    var lightPos = (SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>())
+    var lightCol = (SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>())
 }
+
 
 func v4(_ a: [Float]?, _ w: Float = 0) -> SIMD4<Float> {
     guard let a, a.count >= 3 else { return SIMD4(0, 0, 0, w) }
@@ -162,6 +169,13 @@ struct ProcUBytes {
 }
 
 final class Renderer {
+    /// DrawU flags the renderer adds per frame (Shaders.metal lists the baked ones).
+    /// An `alphaHash` dissolve: alpha below a per-pixel threshold is discarded, the rest is opaque.
+    static let DISSOLVE: UInt32 = 33554432
+    /// CPU only: an opaque-baked mesh fading this frame, drawn blended with the transparent ones.
+    static let FADED: UInt32 = 67108864
+    /// The target ring's beam (geometry/targetring.js `createSweepFor`): tuneA.x uHead, tuneA.y uTail.
+    static let SWEEP: UInt32 = 134217728
     /// Display values throughout, as the game: every material ends in display space and blends there
     /// (`installNodeGrade`, game/gpufog.js), so the targets are plain unorm, not sRGB.
     static let colorFormat = MTLPixelFormat.bgra8Unorm
@@ -180,6 +194,8 @@ final class Renderer {
     /// leaves the file's frozen value.
     var waterTime: Float?
     var edgeFogTime: Float?
+    /// The frame's point lights, from the game (`Game.pointLights()`); dark ones are left out.
+    var pointLights: [PointLight] = []
     /// The camera, sun, look and viewport: the city bake has none.
     private var view: SceneFile.Header { station.header }
     /// The weather (docs/native.md slice 8): on when the game is drawn (the kit), off for a station
@@ -439,6 +455,11 @@ final class Renderer {
         for it in draws + kitItems.values { _ = try pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2) }
         // ...and the mirror's (one attachment), so the first wet frame compiles nothing either.
         if weatherOn { for it in draws + kitItems.values { _ = try pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2, mrt: false) } }
+        // ...and the blended twin of every opaque kit mesh, which a fade draws with (`FADED`).
+        for it in kitItems.values where !it.d.transparent {
+            _ = try pipe(mask: it.mask, blend: true, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
+            if weatherOn { _ = try pipe(mask: it.mask, blend: true, additive: it.d.blending == 2, mrt: false) }
+        }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
         sd.usage = [.renderTarget, .shaderRead]
         sd.storageMode = .private
@@ -627,6 +648,16 @@ final class Renderer {
             f.fogWarm = v4(e.consts["FOG_REGION_WARM"]?.v)
         }
         if let l = weather?.look { applyLook(l, to: &f) }
+        let live = pointLights.filter { simd_reduce_max($0.color) > 0 }.prefix(PointLight.MAX)
+        f.lights.x = Float(live.count)
+        withUnsafeMutableBytes(of: &f.lightPos) { pos in
+            withUnsafeMutableBytes(of: &f.lightCol) { col in
+                for (i, l) in live.enumerated() {
+                    pos.storeBytes(of: SIMD4(l.position, l.distance), toByteOffset: i * 16, as: SIMD4<Float>.self)
+                    col.storeBytes(of: SIMD4(l.color, l.decay), toByteOffset: i * 16, as: SIMD4<Float>.self)
+                }
+            }
+        }
         // -debug shadow|normal|ndl: one term of the lighting, as grey (a parity aid).
         f.debug.x = ["shadow": 1, "normal": 2, "ndl": 3][UserDefaults.standard.string(forKey: "debug") ?? ""] ?? 0
         return f
@@ -849,7 +880,9 @@ final class Renderer {
             e.setVertexBytes(&f, length: MemoryLayout<FrameU>.stride, index: 3)
             // Faces by the material's shadow side, as three draws them: a prop material puts its back
             // faces in (util/gpumaterial.js webglShadowSide); the bias is the light's, in the receiver.
-            for (it, uu) in frameOpaque where it.d.cast {
+            // A fading opaque mesh keeps its shadow (three draws a transparent caster's too), so the
+            // ones moved to the blended pass are in here as well.
+            for (it, uu) in frameOpaque + frameTransparent where it.d.cast && !it.d.transparent {
                 let side = shadowCullTest ?? it.d.shadowSide ?? it.d.side ?? 0
                 e.setCullMode(side == 2 ? .none : side == 1 ? .front : .back)
                 drawOne(e, it, uu)
@@ -910,10 +943,12 @@ final class Renderer {
         var currentDepth: MTLDepthStencilState?
         for (it, u) in frameOpaque + frameTransparent {
             var uu = u
-            let pipe = try! self.pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
+            let blended = it.d.transparent || u.flags & Renderer.FADED != 0
+            let pipe = try! self.pipe(mask: it.mask, blend: blended, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
-            // three writes depth from a transparent material too, unless it says not to.
-            let writes = it.d.depthWrite ?? !it.d.transparent
+            // three writes depth from a transparent material too, unless it says not to; a fade
+            // switches it off with `transparent`.
+            let writes = u.flags & Renderer.FADED != 0 ? false : it.d.depthWrite ?? !it.d.transparent
             let depth: MTLDepthStencilState = it.d.stencil == 2 ? ghostRim
                 : it.d.stencil == 1 ? (it.d.colorWrite == false ? ghostMask : ghostStamp)
                 : it.d.depthTest == false ? depthOff : writes ? depthWrite : depthRead
@@ -1029,7 +1064,9 @@ final class Renderer {
                     if count == 0 { continue }
                     u.flags &= ~UInt32(32)
                     u.flags |= 4 | 8
-                    if dynAlpha[name] == true { u.flags |= 16384 }
+                    // An opaque pool's per-instance alpha is a dissolve (the cruiser and a crushed
+                    // car's shell, faded in the traffic's own pools); a transparent one's a blend.
+                    if dynAlpha[name] == true { u.flags |= 16384 | (it.d.transparent ? 0 : Renderer.DISSOLVE) }
                 } else if it.d.instanced == true {
                     if it.d.instances == 0 { continue }
                     if it.d.instanceColor == nil { u.flags &= ~UInt32(8) }
@@ -1050,9 +1087,20 @@ final class Renderer {
                 // fades one is the node's, the web's alphaHash. The bake can catch a fader mid-fade at
                 // 0 (the garbage truck, the fire engine), which drew the whole truck black.
                 let base = it.d.transparent ? u.color.w : 1
-                u.color = SIMD4(u.color.x * n.tint.x, u.color.y * n.tint.y, u.color.z * n.tint.z, base * n.opacity)
-                u.emissive = SIMD4(u.emissive.x * n.glow, u.emissive.y * n.glow, u.emissive.z * n.glow, u.emissive.w)
-                if it.d.transparent {
+                var rgb = SIMD3(u.color.x, u.color.y, u.color.z) * n.tint
+                if n.toward.w > 0 { rgb += (SIMD3(n.toward.x, n.toward.y, n.toward.z) - rgb) * n.toward.w }
+                u.color = SIMD4(rgb, base * n.opacity)
+                let e = SIMD3(u.emissive.x, u.emissive.y, u.emissive.z) * n.glow + n.lift
+                u.emissive = SIMD4(e, u.emissive.w)
+                u.bloom *= n.bloom
+                // An opaque mesh fading: dissolved where the web's material is alphaHash, else moved
+                // to the transparent pass, blended and not writing depth, as three does once the
+                // fade sets `transparent`.
+                var faded = false
+                if !it.d.transparent && n.opacity < 1 {
+                    if n.dissolve { u.flags |= Renderer.DISSOLVE } else { u.flags |= Renderer.FADED; faded = true }
+                }
+                if it.d.transparent || faded {
                     let p = vp * SIMD4(n.world.columns.3.x, n.world.columns.3.y, n.world.columns.3.z, 1)
                     tr.append((it, u, n.renderOrder, p.z / p.w, it.order * 4096 + (n.index & 4095)))
                 } else {
@@ -1293,9 +1341,10 @@ final class Renderer {
             if it.d.stencil != nil || it.d.colorWrite == false { continue }
             if u.flags & (32 | 128 | 131072 | 524288) != 0 { continue }
             var uu = u
-            guard let pipe = try? self.pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2, mrt: false) else { continue }
+            let blended = it.d.transparent || u.flags & Renderer.FADED != 0
+            guard let pipe = try? self.pipe(mask: it.mask, blend: blended, additive: it.d.blending == 2, mrt: false) else { continue }
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
-            let writes = it.d.depthWrite ?? !it.d.transparent
+            let writes = u.flags & Renderer.FADED != 0 ? false : it.d.depthWrite ?? !it.d.transparent
             let ds: MTLDepthStencilState = it.d.depthTest == false ? depthOff : writes ? depthWrite : depthRead
             if currentDepth !== ds { e.setDepthStencilState(ds); currentDepth = ds }
             let side = it.d.side ?? (it.d.doubleSided ? 2 : 0)

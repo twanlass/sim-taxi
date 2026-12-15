@@ -1168,11 +1168,15 @@ final class Roadwork {
             // LOOK: `worker.opacity` belongs on every mesh of the rig (the person's own materials).
             worker.holder?.opacity = Float(worker.opacity)
         }
+        // The pools' materials carry the zone's alpha like the rest of it (baked transparent, so
+        // their own alpha is the whole of it).
+        for name in ["roadwork-cones", "roadwork-horses", "roadwork-chips"] { kit?.node(name)?.opacity = alpha }
     }
 
     /// The three pools, by their names in the scene. Their matrices are in the `roadwork` group's
     /// space (the pools hang under it while a zone stands, so they rise and sink with it).
-    // LOOK: the pools' materials carry `state.alpha` (and `opaque`) like the rest of the zone.
+    // The pools' materials carry `state.alpha` like the rest of the zone (`pose()` writes it).
+    // LOOK: and `opaque` at full alpha, which the kit cannot say: it baked them transparent.
     func instances() -> [String: InstanceSet] {
         var cone = InstanceSet(), horse = InstanceSet(), chip = InstanceSet()
         guard standing else { return ["roadwork-cones": cone, "roadwork-horses": horse, "roadwork-chips": chip] }

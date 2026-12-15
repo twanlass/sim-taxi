@@ -318,9 +318,10 @@ final class T3Object {
     var matrix = T3Mat4()
     var matrixWorld = T3Mat4()
 
-    // What the web does through the object's material, which the kit carries per node.
-    // LOOK: `tint` multiplies the baked colour (material.color), `opacity` is material.opacity and
-    // `emissive` is material.emissive's scalar (the fare highlight).
+    // What the web does through the object's material, which the kit carries per node (T3Rig.write):
+    // `tint` multiplies the baked colour (material.color), `opacity` is material.opacity (below 1
+    // the renderer blends the mesh without depth, as `transparent` does) and `emissive` is
+    // material.emissive's scalar (the fare highlight), added as the node's `lift`.
     var tint = T3Vec(1, 1, 1)
     var opacity = 1.0
     var emissive = 0.0
@@ -459,6 +460,7 @@ final class T3Rig {
             n.visible = o.visible
             n.tint = SIMD3(Float(o.tint.x), Float(o.tint.y), Float(o.tint.z))
             n.opacity = Float(o.opacity)
+            n.lift = SIMD3(repeating: Float(o.emissive))
             if n.parent >= 0, let kp = byNode[n.parent], kp !== o.parent {
                 // Re-parented on the web: the same world transform, under the kit's parent.
                 // Computed aside: the logic's own matrices go stale as three's do, and stay so.

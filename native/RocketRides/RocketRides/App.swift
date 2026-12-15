@@ -212,6 +212,7 @@ final class GameView: UIView {
         guard let game, let renderer else { return }
         renderer.instances = game.vehicles()
         renderer.geometries = game.geometries()
+        renderer.pointLights = game.pointLights()
         if let door = game.doorPatch() { renderer.patchPositions("garage-door", door.positions, version: door.version) }
         if renderer.kit != nil {
             let c = game.camera

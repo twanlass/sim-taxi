@@ -589,6 +589,11 @@ final class Game {
     private(set) var waterTime = 0.0
     private(set) var edgeFogTime = 0.0
 
+    /// Night, off the sun's own power (main.js `1 - smoothstep(sun.intensity, 0.3, 2.6)`): this
+    /// frame's, and the one before the weather stepped (what the helicopter's searchlight reads).
+    private(set) var darkNow = 0.0
+    private(set) var darkBefore = 0.0
+
     /// One step of the world at `dt` sim seconds (main.js `frame()` from L9297 on). `frame(_:)` is the
     /// way in: it runs the flow and the replay first.
     func tick(_ dt: Double) {
@@ -596,10 +601,14 @@ final class Game {
         // main.js L9408-9409: `rain.update(dt, camera)`, `applyWeather(dt)`, on last frame's camera.
         // Night, for the searchlight, the steam and the mist: off the sun's own power (L9405).
         var dark = 0.0
+        // The helicopter reads it before the weather steps (main.js L9407, ahead of `applyWeather`
+        // at L9409): last frame's sun.
+        darkBefore = darkNow
         if let w = weather {
             let look = w.update(dt, camera: weatherCamera(), taxi: XZ(x: taxi.x, z: taxi.z), viewH: viewSize.y)
             dark = 1 - wSmoothstep(look.sunIntensity, 0.3, 2.6)
         }
+        darkNow = dark
         fx?.updateEarly(dt, taxi: taxi, taxiWorld: compose(traffic.taxiPose.position, traffic.taxiPose.quaternion, SIMD3(repeating: TAXI_SCALE)),
                         free: freeDrive?.active() ?? false, dark: dark)
         crash?.updateEarly(dt)                               // L9394-9403
@@ -928,6 +937,9 @@ final class Game {
         kit.update()
     }
 
+    /// The frame's point lights (Renderer.swift `PointLight`): the cop cars' and the cruiser's.
+    func pointLights() -> [PointLight] { story?.pointLights() ?? [] }
+
     /// The meshes the game rewrites this frame, by node name.
     func geometries() -> [String: DynamicGeometry] {
         var out = fx?.geometries() ?? [:]
@@ -951,6 +963,11 @@ final class Game {
         }
         for flock in flocks { out.merge(flock.instances()) { a, _ in a } }
         if let story { out.merge(story.instances()) { a, _ in a } }   // story: the cash trail
+        // Cars fading in the traffic's own pools: a crushed car's shell (game/vanish.js) and the
+        // cruiser's skin (sim/police.js), each dissolved by instance alpha on its slots.
+        for (car, alpha) in (crash?.fadingShells() ?? []) + (story?.cruiserFades() ?? []) {
+            for (mesh, slot) in traffic.slotsOf(car) { out[mesh.name]?.fade(slot, alpha) }
+        }
         for m in [ducks?.instances(), roadwork?.instances(), flatbed?.instances(), boxSpill?.instances(),
                   fire?.instances(), garbage?.instances()] {
             if let m { out.merge(m) { a, _ in a } }
@@ -983,4 +1000,33 @@ extension FareSystem: RunFares {
     var failTitle: String { state.failTitle }
     var failReason: String? { state.failReason }
     var cleared: Bool? { state.cleared }
+}
+
+extension Traffic {
+    /// Every (pool, slot) a car's body is drawn at by `writeAmbient`/`writeWreckShell`: the body
+    /// meshes, the wheels, the bumpers and, for a car, the police cab and siren housing. The lamps
+    /// are left out: their level already carries a fade (`skinLamps`).
+    func slotsOf(_ car: Car) -> [(Mesh, Int)] {
+        let i = car.instanceIndex
+        var out: [(Mesh, Int)] = []
+        if car.isTruck {
+            out += [(.trucks, i), (.truckBoxes, i)]
+            for w in 0..<truckFrontCount { out.append((.truckWheels, i * truckFrontCount + w)) }
+            for e in 0..<2 { out.append((.truckBumpers, i * 2 + e)) }
+        } else {
+            for m in [Mesh.cars, .carConvertible, .carWestfalia, .carConvertibleInterior, .carSirenHousing, .carPoliceCab] { out.append((m, i)) }
+            for w in 0..<frontCount { out.append((.carWheels, i * frontCount + w)) }
+            for e in 0..<2 { out.append((.carBumpers, i * 2 + e)) }
+        }
+        return out
+    }
+}
+
+extension InstanceSet {
+    /// One instance's alpha, the rest left at 1: the renderer dissolves an opaque pool by it.
+    mutating func fade(_ slot: Int, _ alpha: Double) {
+        guard slot < count else { return }
+        if alphas.count < count { alphas += [Float](repeating: 1, count: count - alphas.count) }
+        alphas[slot] = Float(alpha)
+    }
 }

@@ -132,6 +132,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-depotcall 1` | The depot's repair line as if the taxi could be repaired (`canRepair`, which waits on the unported depot run), said at the handover. Needs the tutorial out of the way: `-tutorial 0`. |
 | `-ordertalk 1` | The drive-through's four subtitles from the handover on, as if the taxi stood in the lot (`holdsTaxiInLot` waits on the unported burger run). |
 | `-hitcue <chip\|edge\|both>` | As `?hitcue=`: the chip over the roof and/or the red edge on a hit. Off by default, as on the web. |
+| `-coplight 1` | A cop light's pair held at full strength 4 units either side of the taxi along x (red at +x, blue at -x), for a still of the point lights' wash. The web's twin: pin `coplight-red-0`/`coplight-blue-0`'s `intensity` at 62 and place them by hand. |
 
 ## What the app adds that the web lacks
 
@@ -300,8 +301,16 @@ waves), no bank, and Joystick mode's collect-by-driving-up (`setSteered(true)`).
   -wide 1.8`; `-wide k` draws a still k times wider).
 - **Approximated, or not yet**: the events also print as `[fares]` lines; the run's end is the
   shell's run-end card (slice 7); `failed` does not wreck the taxi (only a collision does: `Game/CrashWire.swift`); the robber's
-  and Santa's kits are not in the kit (the web builds them on demand). The other `// LOOK:` items
-  in `FaresPose.swift` (the rings' sweep, the select pop's emissive, the fades) are still open.
+  and Santa's kits are not in the kit (the web builds them on demand).
+- **The marker's looks** (`FaresPose.swift`): the rings' beam is the renderer's ring-sweep shader
+  (DrawU flag 134217728: `uHead` and `uTail` on the `ringSweep` node, each fragment faded by how far
+  it trails the head, `aAngle` read as the torus's `uv.x` a turn), on the fare board's discs and the
+  race's finish ring; the select pop lifts the rider's emissive from black (`KitNode.lift`); a fading
+  rider is drawn blended without depth (any opaque mesh whose node opacity is under 1, see "Point
+  lights and fades" below); and a marker stepped back behind the rider in the car dims its bloom
+  (`KitNode.bloom`, game/bloom.js `setEmissiveScale`) rather than its emissive. Left: the crystal's
+  emissive keeps its baked hue when `tint` recolours it, Santa's `tintTo`, and the courier pad's
+  beam (its band carries no uvs in the kit, so no `aAngle`).
 - **The crystal's pie** is drawn by the renderer itself (flag 65536 in `Shaders.metal`):
   `tools/rrsc.mjs` exports the pie geometry's `fillXY` as its uvs and `pieWall` as a float a
   vertex, and marks the draw `pie`; `FaresPose` puts `uFill` on the node (`KitNode.fill`). It is
@@ -447,10 +456,15 @@ the names; an old kit leaves the parts undrawn and logs what it lacks.
 **Approximations, and `// LOOK:` items left:**
 
 - **Looks**: blast's puffs (`fireFinish`, `aFire`), the windshield's flash (baked, so not driven),
-  the wreck's scorch is a tint (the web mixes towards `wreckChar`) and its fade (`opacity`) is not
-  applied to the kit, vanish's fade, the clouds' hide during the replay. The replay's cut flash
-  (`ReplayFlashView`, on `cutFlashes`) and the hit cue's chip and edge (`HitCueView`, from
-  `HitCue.drawn`, behind `-hitcue`) are drawn in SwiftUI, as they are DOM on the web.
+  the clouds' hide during the replay. The replay's cut flash (`ReplayFlashView`, on `cutFlashes`)
+  and the hit cue's chip and edge (`HitCueView`, from `HitCue.drawn`, behind `-hitcue`) are drawn
+  in SwiftUI, as they are DOM on the web.
+- **The scorch and the fades, drawn**: the wreck scorches as the web's does, `lerp(base * keep,
+  wreckChar, mix)` on every material: the taxi's draws through `KitNode.toward` after the `keep`
+  tint, a struck car's shell in its instance colour (`writeWreckShell(..., mix:, soot:)`). A crushed
+  car's shell (`Vanish`) and the cruiser fade in the traffic's own pools as instance alpha on the
+  car's slots (`Game.liveVehicles`, `Traffic.slotsOf`), which the renderer dissolves on an opaque
+  pool. APPROX: the web blends the crushed shell (`FADED_SHELL`); here it dissolves, for 0.34 s.
 - **Not ported in the hooks**: the patrol's and the robo-taxis' parts of `onBump`/`onImpact`, the
   Big Air's own slow motion (`launchTimeScale`), `RepairFx`
   (the garage repair), `reducedMotion` (the iris always plays), `trimToStart`.
@@ -510,11 +524,13 @@ native/RocketRides/tools/streettrace/run.sh <module>                     # web s
 
 What is not the web's, or not yet anywhere:
 
-- **Looks, marked `// LOOK:`**: the fades the web puts on a material's opacity (the flock's, the
-  roadworks zone's and its workers', the fire engine's, the garbage truck's alphaHash dissolve and
-  its bags' sheen), the fire pools' per-instance alpha, the birds' ghost-outline stamp and per-frame
-  `castShadow`, the bloom on the engine's and the truck's beacons, the roadworks' AO enrolment
-  (`markOccluder`), and the meshes a roadworks zone builds when it is
+- **Fades, drawn**: the flock's (on each pool's node), the roadworks pools' (the zone's alpha),
+  and the fire engine's and garbage truck's alphaHash dissolves (`KitNode.dissolve`); the fire pools'
+  per-instance alpha and the bags' sheen were already drawn (transparent pools, `aAlpha` as instance
+  alpha), and the engine's pods and the truck's beacon are baked into the bloom at the siren's level.
+- **Looks, marked `// LOOK:`**: the birds' ghost-outline stamp and per-frame `castShadow`, the
+  roadworks pools' `opaque` at full alpha (the kit baked them transparent), the roadworks' AO
+  enrolment (`markOccluder`), and the meshes a roadworks zone builds when it is
   placed (`Roadwork.geometries()`: the hole, the rubble and the four trestle halves, as
   non-indexed triangles; traced as sums, not yet drawn).
 - **The roadworks crew's rig** is a protocol (`RoadworkPerson`: `idle`, `flee`); `Game/Person.swift`
@@ -622,11 +638,13 @@ the frame:
   squeal, burnout squeal and the loser's skid, the helicopter's rotor, the sirens. The story's
   buzzes (`cue(.haptic)`) go the same way rather than through the bridge. The racer's underglow beats
   to the music: `bass` is `Game.musicBass`, the dash radio's low end (`SfxEngine.bass()`).
-- **Approximated or not wired**: no
-  point lights (the cop lights' `coplight-*` are stepped and left unlit), the taxi's rear door in
-  the cut is not drawn, the robber's hands-up `surrender` stands at rest, the cruiser has no fade
-  and is not drawn once let loose off the map, `dark` is 0 for the helicopter's lamp, `taxiDamage.hit` on the bust and the iris are the crash
-  slice's. A getaway taxi left parked is not caught: the cops queue rather than touch it, as on the
+- **Lit**: the cop lights and the cruiser's lamps are point lights (`StoryWire.pointLights`, see
+  "Point lights and fades" below); the cruiser dissolves in and out; the helicopter reads `dark` off
+  last frame's sun (`Game.darkBefore`, main.js L9407 runs ahead of `applyWeather`).
+- **Approximated or not wired**: the taxi's rear door in the cut is not drawn, the robber's
+  hands-up `surrender` stands at rest, the cruiser is not drawn once let loose off the map (its
+  lamps still go with it) and its shadow stays whole through the fade, `taxiDamage.hit` on the bust
+  and the iris are the crash slice's. A getaway taxi left parked is not caught: the cops queue rather than touch it, as on the
   web.
 - **Checked headless** with a scratch harness over `Game(kit: nil)`: `-robbery now` runs the cut
   (4.3 s), the robber's line, the alarm (4 cops) and dispatch's call; `-race 1` runs offer, cut,
@@ -929,8 +947,8 @@ one, which should differ only at the lamp heads.
 seed offset, and is ticked from `Game.tick` in main.js's order (`updateEarly` before the taxi
 moves, `updateLate` after); its pools and rewritten meshes go to the renderer by name, and its
 nodes are posed in `Game.pose`. A kit missing any of its names says so at launch. Shot:
-`shots/ambient.jpg` (the taxi under the Loco plume, a cloud bank off the coast). Not yet:
-`dark` is passed as 0 until the look state lands, and the `// LOOK:` items below are still open.
+`shots/ambient.jpg` (the taxi under the Loco plume, a cloud bank off the coast). `dark` comes off
+the weather's sun (slice 8); the `// LOOK:` items below are still open.
 
 Ported ahead of the slices that will draw them, because they are self-contained: each is a web
 module with a seed and an `update`, and each can be proven on its own. **Nineteen traces, every one
@@ -997,6 +1015,40 @@ Things worth knowing before wiring them:
 - **City 71624 has no tube man** (its roadside lot is the gas station), so `ambient.json`'s
   `tubeman.at` is null and the app should not build one there. The cloud shapes depend on the *run*
   seed (`tools/ambientstate.mjs --run`), so the kit's cloud meshes and this bake must use the same.
+
+## Point lights and fades (`native-gaps-looks`)
+
+What the renderer learned so the `// LOOK:` items that waited on it could be drawn:
+
+- **Point lights.** The web has six `PointLight`s, all police: the two cop cars nearest the taxi
+  carry a red/blue pair each (game/coplights.js) and the lamped cruiser two (sim/police.js); the fire
+  engine, the garbage truck, the helicopter and the blast throw none (their beacons are emissive and
+  bloomed, already baked at the siren's level). `StoryWire.pointLights()` hands the lit ones to the
+  renderer each frame (`Render/Kit.swift` `PointLight`); `FrameU` carries up to six and a live count,
+  and `fs_main` adds three's term (`dotNL * colour * 1/max(d^decay, 0.01) * saturate(1 -
+  (d/distance)^4)^2`, Lambert, no shadow) to the direct light of every lit surface, before the cloud
+  light and the prop shadow tint read it, as `directDiffuse` is on the web. The web keeps its lights
+  counted at intensity 0 because the count keys three's programs (`countInEveryPass`); here the
+  count is a uniform, so a frame with no siren pays one uniform branch per lit fragment.
+  `-coplight 1` holds a pair beside the taxi for a still: `shots/pointlights.jpg`, web | app.
+  The scorch: `shots/wreck-scorch.jpg` (web | `tools/macstill`, `-crash 2 -steps 540`); the marker's
+  sweep: `shots/marker-sweep.jpg` (web | macstill `-play story -steps 1500 -wide 1.8`).
+- **Fades.** A kit node's `opacity` under 1 on a mesh the bake drew opaque moves it to the blended
+  pass without depth writes (three's `transparent: true, depthWrite: false`, what a person's, a
+  parcel rig's, a boat's or a plane's fade switches to), keeping its shadow; with `dissolve` set it
+  stays opaque and discards under a per-pixel threshold (the web's `alphaHash`: the fire engine, the
+  garbage truck, the rival's car). An opaque instanced pool with per-instance alpha dissolves the
+  same way (the cruiser, a crushed car's shell). APPROX: the threshold is interleaved gradient noise
+  on the pixel, not three's object-space hash, so the grain does not ride on the mesh. Opacity is
+  per mesh, not inherited, as the web's is per material: a caller fading a group writes every mesh.
+  Every opaque kit mesh's blended pipeline is built up front, so the first fade compiles nothing.
+- **Paint**: `KitNode.toward` (a colour mixed in after `tint`: the scorch), `lift` (an emissive
+  added after `glow`: the select pop), `bloom` (the mesh's share of the bloom: `setEmissiveScale`).
+
+**Cost** (the simulator's numbers, which mean little; `-play arcade -vignette 0`, 15 s, the median of
+the per-second GPU medians): 0.20 and 0.22 ms before, 0.18, 0.34 and 0.53 ms after, which is the
+simulator's noise and not a cost. A frame with no light and no fade runs the same draws and
+pipelines as before; the phone's number is still to take.
 
 ## Waiting on the phone
 
@@ -1101,12 +1153,10 @@ parallel, `npm run check` once per merge.
 
 **Next, in order.**
 
-1. The other `// LOOK:` items in `FaresPose.swift` (the rings' sweep, the select pop's emissive,
-   the fades). The pie, taps and the route band are done.
-2. The `APPROX`/`LOOK`/not-ported lists in the crash and story sections: the
-   cop lights (point lights the renderer has none of), the wreck's fade and scorch mix, the robber's
-   hands-up pose, the helicopter's `dark`.
-3. The Release build on Tyler's phone, then a frame-time pass there (`?perf`'s native twin).
+1. The `APPROX`/`LOOK`/not-ported lists in the crash and story sections: the robber's hands-up
+   pose. (The marker's looks, the point lights, the wreck's scorch and fades, the helicopter's
+   `dark`, the story's sounds and the haptics are done.)
+2. The Release build on Tyler's phone, then a frame-time pass there (`?perf`'s native twin).
 
 When all eight slices are done: build Release and install `com.twanlass.rocketrides.native` on
 Tyler's phone (tdub). Until then, simulator only. Never touch `ios/`.

@@ -20,6 +20,7 @@ if UserDefaults.standard.bool(forKey: "strike") { game.strikeNow() }
 game.pose()
 renderer.instances = game.vehicles()
 renderer.geometries = game.geometries()
+renderer.pointLights = game.pointLights()
 if let door = game.doorPatch() { renderer.patchPositions("garage-door", door.positions, version: door.version) }
 let c = game.camera
 let wide = max(1, UserDefaults.standard.double(forKey: "wide"))

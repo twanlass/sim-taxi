@@ -54,11 +54,14 @@ struct RingNodes {
         fill?.opacity = Float(ring.fillOpacity / ROUTE_OPACITY)     // LOOK: baked at ROUTE_OPACITY
         sweep?.opacity = Float(ring.sweepOpacity)
         sweep?.visible = ring.sweepVisible
-        // LOOK: `ring.sweepHead` is the beam's `uHead` uniform (radians); the renderer feeds it.
+        // The beam's `uHead` and `uTail` (radians): the renderer's ring-sweep shader (DrawU flag
+        // 134217728, `Renderer.SWEEP`) fades each fragment by how far it trails the head.
+        sweep?.shade = 134217728
+        sweep?.params[0] = SIMD4(Float(ring.sweepHead), Float(SWEEP_TAIL), 0, 0)
         dot?.visible = ring.dotVisible
         dot?.setScale(ring.dotScale)
         dot?.opacity = Float(ring.dotOpacity / 0.85)                // LOOK: baked at WAYPOINT_DOT_ALPHA
-        for n in [rim, fill, sweep, dot] { n?.glow = Float(glow) }  // LOOK: `setEmissiveScale`, the bloom's share
+        for n in [rim, fill, sweep, dot] { n?.bloom = Float(glow) }  // `setEmissiveScale`: the bloom's share
     }
 }
 
@@ -150,10 +153,11 @@ final class FareSlotNodes {
             // sleeves, trousers and boots are tinted from the body's colours to his (person.js
             // `tintTo`), which needs the figure's own palette: left to the renderer.
             for n in sleeves { n.tint = SIMD3(repeating: st.robber ? 0.28 : 1) }
-            // LOOK: the exit's and the bail's fade (transparent, no depth write, below 1).
+            // The exit's and the bail's fade: below 1 the renderer blends the figure without
+            // writing depth, as the web's `setOpacity` switches its materials to.
             for n in meshes { n.opacity = Float(st.opacity) }
-            // LOOK: the select pop lifts every mesh's emissive to `st.emissive` (0...0.3) from
-            // black, which a scale on a black emissive cannot say: the renderer reads it.
+            // The select pop lifts every mesh's emissive from black to `st.emissive` (0...0.3).
+            for n in meshes { n.lift = SIMD3(repeating: Float(st.emissive)) }
         }
         if let curse {
             let c = slot.curse
@@ -181,12 +185,14 @@ final class FareSlotNodes {
             crystal.visible = m.meshVisible
             crystal.position = f3(m.meshPosition)
             crystal.setScale(m.meshScale)
-            // LOOK: colour and emissive are one hue at two strengths; the highlight lerps
-            // emissiveIntensity EMISSIVE...HIGHLIGHT_EMISSIVE; `emissiveScale` is the bloom's share.
+            // The highlight lerps emissiveIntensity EMISSIVE...HIGHLIGHT_EMISSIVE (`glow`), and
+            // `emissiveScale` is the bloom's share (`bloom`). LOOK: colour and emissive are one hue
+            // at two strengths, and `tint` moves only the colour: the emissive keeps the baked hue.
             // The pie's fill is `m.uFill`, a uniform: flag 65536 in the renderer reads it off the node.
             crystal.tint = tint(m.color, from: fareColor(URGENCY_SEGMENTS))
             crystal.fill = Float(m.uFill)
-            crystal.glow = Float((Diamond.EMISSIVE + (Diamond.HIGHLIGHT_EMISSIVE - Diamond.EMISSIVE) * m.highlight) / Diamond.EMISSIVE * m.emissiveScale)
+            crystal.glow = Float((Diamond.EMISSIVE + (Diamond.HIGHLIGHT_EMISSIVE - Diamond.EMISSIVE) * m.highlight) / Diamond.EMISSIVE)
+            crystal.bloom = Float(m.emissiveScale)
         }
         if let mystery {
             mystery.visible = m.mysteryVisible
@@ -194,7 +200,8 @@ final class FareSlotNodes {
             mystery.setScale(m.mysteryScale)
             let q = m.mysteryQuaternion
             mystery.quaternion = simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w))
-            mystery.glow = Float((Diamond.EMISSIVE + (Diamond.HIGHLIGHT_EMISSIVE - Diamond.EMISSIVE) * m.highlight) / Diamond.EMISSIVE * m.emissiveScale)
+            mystery.glow = Float((Diamond.EMISSIVE + (Diamond.HIGHLIGHT_EMISSIVE - Diamond.EMISSIVE) * m.highlight) / Diamond.EMISSIVE)
+            mystery.bloom = Float(m.emissiveScale)
         }
         kerbRing?.pose(m.ring, baked: fareColor(URGENCY_SEGMENTS), glow: m.emissiveScale)
     }

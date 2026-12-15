@@ -240,7 +240,7 @@ final class Garbage {
         var slamAt = -Double.infinity
         var joltAt = -Double.infinity
         var clock = 0.0
-        /// LOOK: the truck's dissolve, 0..1: the opacity of its four alphaHash materials (body, stack,
+        /// The truck's dissolve, 0..1: the opacity of its four alphaHash materials (body, stack,
         /// wheels, lid), which the web writes every frame (`material.opacity = state.fade`).
         var fade = 0.0
         var fading = 0.0
@@ -696,8 +696,8 @@ final class Garbage {
         for wheel in wheels { wheel.setEuler(0, wheelAngle, 0) }
         hinge?.setEuler(0, 0, hingeZ)
         beacon?.visible = beaconVisible
-        // LOOK: alphaHash on the web (a dissolve, not a blend); here the node's opacity.
-        for part in faders { part.opacity = Float(state.fade) }
+        // alphaHash on the web (a dissolve, not a blend): the node's opacity, dissolved.
+        for part in faders { part.dissolve = true; part.opacity = Float(state.fade) }
     }
 
     /// The instanced pools, by their names in the scene. Both are always full: an empty slot is a

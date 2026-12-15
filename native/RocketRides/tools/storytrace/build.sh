@@ -18,6 +18,8 @@ for f in RocketRides/Game/*.swift; do
   b=$(basename $f)
   [ "$b" = Game.swift ] && continue
   [ "$b" = GameStory.swift ] && continue   # extension-like wiring over Game: goes with it
+  [ "$b" = CrashWire.swift ] && continue   # holds a Game: the collisions' wiring
+  [ "$b" = ShellWire.swift ] && continue   # holds a Game: the tutorial's wiring
   echo "$STORY" | grep -qx "$b" && continue
   BASE="$BASE $f"
 done

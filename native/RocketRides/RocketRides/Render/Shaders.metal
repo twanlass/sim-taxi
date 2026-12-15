@@ -59,6 +59,9 @@ struct Frame {
     float4 fogWarm;
     float4 debug;        // x: 1 the shadow term, 2 the normal, 3 ndl
     float4 camPos;       // the camera's position in the world (the water's glint, three's positionViewDirection)
+    float4 lights;       // x how many point lights are live (Renderer.swift `PointLight`)
+    float4 lightPos[6];  // xyz the position, w the cutoff distance
+    float4 lightCol[6];  // rgb colour x intensity (linear), w the decay exponent
 };
 
 struct DrawU {
@@ -72,7 +75,8 @@ struct DrawU {
                        // 64 prop lighting (the shadow tint), 128 the sky dome, 256 fogged, 512 the painterly ground,
                        // 1024 a colour map, 2048 an alpha map, 4096 the geometry has uvs, 8192 vertex colours off,
                        // 65536 the fare crystal's pie (uvs are fillXY, buffer 10 pieWall, tuneA.x uFill),
-                       // 131072 the route band (colour is aDist, aSide; uniforms in tuneA, tuneB, lobes, pond)
+                       // 131072 the route band (colour is aDist, aSide; uniforms in tuneA, tuneB, lobes, pond),
+                       // 33554432 a dissolve (alphaHash), 134217728 the target ring's beam (tuneA.x uHead, .y uTail)
     float alphaTest;
     uint water;            // 0 none, 1 the river, 2 the duck pond, 3 the rink pond, 4 the lake (city/riverwater.js)
     float bloom;           // what this mesh sends the bloom (game/gpubloom.js levelOf); 0 for most
@@ -560,6 +564,22 @@ static float3 waterFinish(constant Frame& f, constant Water& W, constant DrawU& 
     return mix(outgoing, water, wet);
 }
 
+/// The irradiance of the frame's point lights at `p` facing `n` (three's getDistanceAttenuation:
+/// `1 / max(d^decay, 0.01)`, times `saturate(1 - (d / distance)^4)^2`).
+static float3 pointDirect(constant Frame& f, float3 p, float3 n) {
+    float3 sum = float3(0.0);
+    int count = min(int(f.lights.x), 6);
+    for (int i = 0; i < count; i++) {
+        float3 L = f.lightPos[i].xyz - p;
+        float d = length(L);
+        float fall = 1.0 / max(pow(d, f.lightCol[i].w), 0.01);
+        float r = saturate(1.0 - pow(d / f.lightPos[i].w, 4.0));
+        fall *= r * r;
+        sum += f.lightCol[i].rgb * (fall * max(dot(n, L / max(d, 1e-4)), 0.0));
+    }
+    return sum;
+}
+
 fragment FOut fs_main(VOut in [[stage_in]],
                       bool front [[front_facing]],
                       constant Frame& f [[buffer(0)]],
@@ -654,6 +674,22 @@ fragment FOut fs_main(VOut in [[stage_in]],
         base *= pieBelow;
         alpha = mix(0.3, 1.0, pieBelow);
     }
+    if (d.flags & 134217728u) {
+        // The ring's beam (geometry/targetring.js createSweepFor): aAngle is the torus's uv.x a turn,
+        // and each fragment's alpha falls off behind the moving head over uTail, to the 1.6.
+        float behind = d.tuneA.x - in.uv.x * 2.0 * M_PI_F;
+        behind -= 2.0 * M_PI_F * floor(behind / (2.0 * M_PI_F));
+        alpha *= pow(1.0 - smoothstep(0.0, d.tuneA.y, behind), 1.6);
+    }
+    if (d.flags & 33554432u) {
+        // alphaHash (three's `getAlphaHashThreshold`), as a fade on an opaque mesh: a share of the
+        // fragments under the opacity is discarded and the rest drawn whole. APPROX: the threshold
+        // is interleaved gradient noise on the pixel rather than three's hash of the object-space
+        // position, so the grain stays put on the screen instead of riding on the mesh.
+        float h = fract(52.9829189 * fract(dot(in.pos.xy, float2(0.06711056, 0.00583715))));
+        if (alpha <= h) discard_fragment();
+        alpha = 1.0;
+    }
     if (d.alphaTest > 0.0 && alpha < d.alphaTest) discard_fragment();
     if (useWeather && (d.flags & 262144u)) {
         // litSwitchNodes (gpulit.js): the colour times on, and an unlit pane leaves the wall alone.
@@ -711,6 +747,10 @@ fragment FOut fs_main(VOut in [[stage_in]],
             cloudSkyK = 1.0 - shade * 0.3 + flash * shade * 1.6;
         }
         float3 direct = f.sunColor.rgb * (ndl * sh * cloudSunK) * albedo * invPi;
+        // Point lights (three's PointLight on a Lambert/Phong surface: no shadow, `irradiance =
+        // dotNL * colour * falloff`, BRDF_Lambert), in the direct term, so the cloud light and the
+        // prop shadow tint read them as the web's do (they are part of `directDiffuse` there).
+        if (f.lights.x > 0.5) direct += pointDirect(f, in.wpos, n) * cloudSunK * albedo * invPi;
         float3 sky = mix(f.hemiGround.rgb, f.hemiSky.rgb, n.y * 0.5 + 0.5) * cloudSkyK;
         float3 indirect = sky * albedo * invPi;
         float3 fill = indirect;

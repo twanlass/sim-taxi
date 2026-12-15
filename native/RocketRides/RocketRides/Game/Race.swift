@@ -1290,10 +1290,12 @@ final class Race {
             for name in ["race-rival-wheel-2", "race-rival-wheel-3"] {
                 kit.node(name, under: group)?.setEuler(0, rival.wheelAngle, 0)
             }
-            // LOOK: the dissolve. The body, the stripe and the wheels are `alphaHash` materials whose
+            // The dissolve. The body, the stripe and the wheels are `alphaHash` materials whose
             // `opacity` is `state.fade` (0..1 over FADE_TIME): a dithered dissolve, not a blend.
             for name in ["race-rival-body", "race-rival-stripe", "race-rival-wheel-0", "race-rival-wheel-1", "race-rival-wheel-2", "race-rival-wheel-3"] {
-                kit.node(name, under: group)?.opacity = Float(rival.fadersOpacity)
+                guard let n = kit.node(name, under: group) else { continue }
+                n.dissolve = true
+                n.opacity = Float(rival.fadersOpacity)
             }
             if let glow = kit.node("race-rival-glow", under: group) {
                 // LOOK: the underglow's material (unlit, additive, vertex alpha, depthWrite off) is
@@ -1313,7 +1315,7 @@ final class Race {
         if let ring = kit.node("race-finish-ring") {
             // The disc and its four layers ('ringRim', 'ringFill', 'ringSweep', 'ringDot') as the fare
             // board poses its own (FaresPose.swift `RingNodes`): baked white, the checkpoint look.
-            // LOOK: 'ringSweep' turns by the uniform `uHead` (`finishRing.sweepHead`), as there.
+            // 'ringSweep' turns by the uniform `uHead` (`finishRing.sweepHead`), as there.
             RingNodes(kit, ring).pose(finishRing, baked: finishRing.color)
         }
         if let flag = kit.node("race-flag") {

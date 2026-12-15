@@ -412,8 +412,18 @@ final class CrashWire {
         taxiDamage.update(dt)
         carDamage.update(dt)
         for shell in shells + crushShells {
-            traffic.writeWreckShell(shell.car, shell.node.visible ? shell.node.matrix : zeroMatrix, keep: shell.node.tint.x)
+            traffic.writeWreckShell(shell.car, shell.node.visible ? shell.node.matrix : zeroMatrix, keep: shell.node.tint.x,
+                                    mix: scorchMix(shell.node), soot: CrashPalette.wreckChar)
         }
+    }
+
+    /// How far a shell's paint has gone toward `wreckChar` (game/wreckage.js `SCORCH_MIX * burn`).
+    private func scorchMix(_ node: CrNode) -> Double { wreckage.entries.first { $0.object === node }?.mix ?? 0 }
+
+    /// The shells fading out this frame and their opacity (game/vanish.js: a crushed car's shell,
+    /// `FADED_SHELL`), for `Game.liveVehicles` to write into the traffic's pools as instance alpha.
+    func fadingShells() -> [(Car, Double)] {
+        crushShells.compactMap { $0.node.visible && $0.node.opacity < 1 ? ($0.car, $0.node.opacity) : nil }
     }
 
     /// L9896: the hit cue, after the fare loop.
@@ -680,7 +690,9 @@ final class CrashWire {
             k.scale = v(taxiGroup.scale)
             k.visible = taxiGroup.visible
             let tint = v(taxiGroup.tint)
-            for n in kitTaxiDraws { n.tint = tint }
+            // The scorch's other half, `lerp(base * keep, wreckChar, mix)`: the node's `toward`.
+            let toward = SIMD4(v(CrashPalette.wreckChar), Float(scorchMix(taxiGroup)))
+            for n in kitTaxiDraws { n.tint = tint; n.toward = toward }
         }
         for (n, k, whole) in kitParts {
             k.visible = n.visible
