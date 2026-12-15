@@ -212,8 +212,9 @@ const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
  * `back` and `height` place the pipe on a car that is not the taxi: the street racer burns one too
  * (game/race.js), off an ordinary car body that is CAR_LEN long rather than the taxi's scaled 4.01.
  */
-export function createLocoFlame(scene, { back = TAXI_TAILPIPE_BACK, height = TAXI_TAILPIPE_HEIGHT } = {}) {
+export function createLocoFlame(scene, { back = TAXI_TAILPIPE_BACK, height = TAXI_TAILPIPE_HEIGHT, name = 'loco-flame' } = {}) {
   const group = new THREE.Group();
+  group.name = name;   // the native port poses the plume by name (docs/native.md): group, barrels, frames, layers
   group.visible = false;
   scene.add(group);
   // The plume glows — see game/bloom.js. Marked here rather than from `main.js` because this module
@@ -252,13 +253,16 @@ export function createLocoFlame(scene, { back = TAXI_TAILPIPE_BACK, height = TAX
   // One group per flipbook frame; exactly one is visible at a time. Built twice, once per barrel:
   // the second only shows during a surge, and shares every geometry and material with the first.
   const barrels = [new THREE.Group(), new THREE.Group()];
+  barrels.forEach((barrel, n) => { barrel.name = `loco-flame-barrel-${n}`; });
   barrels[1].visible = false;
   barrels.forEach((barrel) => group.add(barrel));
-  const buildFrames = (barrel) => TONGUES.map((geometry) => {
+  const buildFrames = (barrel) => TONGUES.map((geometry, f) => {
     const frame = new THREE.Group();
+    frame.name = `loco-flame-frame-${f}`;
     frame.visible = false;
     LAYERS.forEach(({ scale: [len, wide], order }, k) => {
       const mesh = new THREE.Mesh(geometry, materials[k]);
+      mesh.name = `loco-flame-layer-${k}`;
       mesh.scale.set(len, wide, 1);
       mesh.renderOrder = order;   // above the road decals, same band as the kickoff burst
       // A moving object whose bounding sphere three would latch on its first culled frame — and

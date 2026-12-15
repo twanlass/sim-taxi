@@ -94,6 +94,7 @@ export function createSparks(scene, rng) {
 
   const mesh = skipWhenEmpty(new THREE.InstancedMesh(geometry, material, MAX_SPARKS));
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.name = 'sparks';   // the native port fills this pool by name (docs/native.md)
   mesh.renderOrder = 6;      // with the flames: the brightest thing on the road
   // The pool moves and three latches an InstancedMesh's bounding sphere on the first frame it
   // culls one, from the matrices as they stood then. A pool that is empty at that moment latches a
