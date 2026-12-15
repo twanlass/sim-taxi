@@ -422,6 +422,7 @@ installed. Wired events: the roadworks' bump shakes the camera. Not yet: the box
 `wreck` (they wait on the crash slice's collision hooks), the smashes' combo, sound and dust, the
 roadworks crew, the donut cruiser's `keepClear`, the fire's rain (slice 8) and the robbery's
 `blocked` (story). The kit must be baked after the merge (`tools/kit.mjs`) for the modules' nodes.
+Since the weather landed, the fire reads the squall's `rainAt`/`rainSoon` (main.js L3551).
 **An opaque kit draw's alpha is its node's** (Renderer.swift): the bake caught the garbage truck
 and the fire engine mid-fade at a material opacity of 0, which three ignores on an opaque material
 (their dissolve is alphaHash) and the renderer had multiplied in, drawing them solid black.
