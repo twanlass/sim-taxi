@@ -1018,7 +1018,7 @@ out of date.
 | `Game/Race.swift`, `Hydraulics.swift` | `src/game/race.js`, `hydraulics.js` | 91374738 |
 | `Game/CashTrail.swift`, `CopLights.swift`, `SirenGlow.swift`, `RobberyGlow.swift`, `EffectsShared.swift` | `src/game/cashtrail.js`, `coplights.js`, `sirenglow.js`, `robberyglow.js` | 91374738 |
 
-## Handoff (2026-12-15: title, days, run end, opening and sound running)
+## Handoff (2026-12-15: every slice merged and running in the simulator)
 
 Written for whoever picks the port up next. Slices 0–3 are done; slice 5's traffic, cops,
 collisions, drawbridge, boats, L train, street props and people are merged; the effects and
@@ -1026,7 +1026,9 @@ ambient motion (`GameFx`) and the fare loop (slice 4's core) are merged, wired i
 and looked at in the simulator, with the crystal's pie, taps on riders, the route band and the
 in-run HUD (slice 7's `UI/`, merged from `native-ui`). The opening, the sound (slice 6) and the
 run flow (`native-modes`: the title, the backstory, Story days, Arcade waves, the run-end card,
-pause) are merged and wired: the app opens on the title. All on `claude/project-thread-3h9ab3` (worktree
+pause) are merged and wired: the app opens on the title. The street life, the weather, the crash
+(wreck, blast, thrown driver, replay, iris) and the story events (robbery, bank job, patrols,
+helicopter, street race) are merged and wired too, each looked at in the simulator. All on `claude/project-thread-3h9ab3` (worktree
 `~/Code/sim-taxi-metal`; leave the main checkout alone).
 
 **Budget (Tyler, 2026-12-15, later the same day): relaxed.** Up to about four porting agents in
@@ -1036,11 +1038,10 @@ parallel, `npm run check` once per merge.
 
 1. The other `// LOOK:` items in `FaresPose.swift` (the rings' sweep, the select pop's emissive,
    the fades). The pie, taps and the route band are done.
-2. The remaining `native-<topic>` branches, each in its own worktree `~/Code/sim-taxi-metal-<topic>`
-   and each to be finished, traced to zero and merged one at a time: `native-crash`, `native-story`,
-   `native-street`, `native-weather` (`native-opening`, `native-audio` and `native-modes` are
-   merged). Check each worktree's
-   `git status` first. As each lands, wire its screens in `UI/GameBridge.swift` (slice 7 above).
+2. The `APPROX`/`LOOK`/not-ported lists in the crash and story sections: the story's sounds, the
+   cop lights (point lights the renderer has none of), the wreck's fade and scorch mix, the robber's
+   hands-up pose, the race's underglow beat, the helicopter's `dark`.
+3. The Release build on Tyler's phone, then a frame-time pass there (`?perf`'s native twin).
 
 When all eight slices are done: build Release and install `com.twanlass.rocketrides.native` on
 Tyler's phone (tdub). Until then, simulator only. Never touch `ios/`.
