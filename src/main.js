@@ -3054,7 +3054,9 @@ const windshield = tagFx(scene, () => createWindshield(scene, { rng: makeRng(run
 // And the car the taxi hit loses its glass too, on every wreck rather than only an ejection: it is
 // the one that took the blow. Blown out along the taxi's heading, the way its shell slides, with no
 // flash — one burst of light per crash is the taxi's.
-const struckGlass = tagFx(scene, () => createWindshield(scene, { rng: makeRng(runSeed + 921), roadY: ROAD_Y, withFlash: false }));
+const struckGlass = tagFx(scene, () => createWindshield(scene, {
+  rng: makeRng(runSeed + 921), roadY: ROAD_Y, withFlash: false, name: 'struck-glass',
+}));
 
 // The crash replay's recording and its director — see game/replay.js, and REPLAY_LEAD for how the
 // two endings fit together. The boats' wake is left off the tape because the boats are: the world

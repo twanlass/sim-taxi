@@ -764,7 +764,9 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
   // The boot lid, on a hinge at the back of the cabin, over a dark opening that only shows when the
   // lid is up. The lid's underside sits exactly on the body's top face, and that is fine: it faces
   // down and is culled before it can fight anything (see the coplanar notes in CLAUDE.md).
+  // Every part is named for the native port's kit (docs/native.md), which poses them by name.
   const bootHinge = new THREE.Group();
+  bootHinge.name = 'taxi-boot-hinge';
   bootHinge.position.set(BOOT_HINGE_X, BODY_TOP, 0);
   const lidGeo = new THREE.BoxGeometry(BOOT_LEN, LID_T, CAR_W * 0.94);
   lidGeo.translate(-BOOT_LEN / 2, LID_T / 2, 0);
@@ -779,6 +781,7 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
   const holeGeo = new THREE.BoxGeometry(BOOT_LEN * 0.9, 0.02, CAR_W * 0.82);
   holeGeo.translate(BOOT_HINGE_X - BOOT_LEN / 2, BODY_TOP + 0.01, 0);
   const hole = new THREE.Mesh(bakeColor(holeGeo, color('taxiTrim')), propMaterial());
+  hole.name = 'taxi-boot-hole';
   hole.userData.pickable = 'taxi';
   setShown(bootHinge, false);
   setShown(hole, false);
@@ -787,6 +790,7 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
   // The bonnet, the boot's mirror image off the other end of the cabin: hinged at the foot of the
   // windscreen, running forward to the nose, over an opening of its own.
   const hoodHinge = new THREE.Group();
+  hoodHinge.name = 'taxi-hood-hinge';
   hoodHinge.position.set(HOOD_HINGE_X, BODY_TOP, 0);
   const hoodGeo = new THREE.BoxGeometry(HOOD_LEN, LID_T, CAR_W * 0.94);
   hoodGeo.translate(HOOD_LEN / 2, LID_T / 2, 0);
@@ -801,6 +805,7 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
   const bayGeo = new THREE.BoxGeometry(HOOD_LEN * 0.9, 0.02, CAR_W * 0.82);
   bayGeo.translate(HOOD_HINGE_X + HOOD_LEN / 2, BODY_TOP + 0.01, 0);
   const bay = new THREE.Mesh(bakeColor(bayGeo, color('taxiTrim')), propMaterial());
+  bay.name = 'taxi-hood-bay';
   bay.userData.pickable = 'taxi';
   setShown(hoodHinge, false);
   setShown(bay, false);
@@ -811,9 +816,10 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
   // the lid swung up, and stood 0.036 over the body's top plane — clean through the 0.02 opening
   // laid over it, so a wreck's engine bay wore the bonnet's stripe. The lids carry the same cells
   // (lidChequer), and each of these goes when its lid comes out. On the shell's own material.
-  const shutChequer = (run) => {
+  const shutChequer = (run, name) => {
     const plates = deckChequer(run);
     const mesh = new THREE.Mesh(mergeGeometries(plates), chrome);
+    mesh.name = name;
     plates.forEach((p) => p.dispose());
     // Receives but does not cast: plates 0.036 proud of a deck the shell already casts from have
     // nothing to shade but the deck under them, and a caster that thin shades itself (CLAUDE.md on
@@ -824,8 +830,8 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
     group.add(mesh);
     return mesh;
   };
-  const bonnetChequer = shutChequer(DECK_BONNET);
-  const bootChequer = shutChequer(DECK_BOOT);
+  const bonnetChequer = shutChequer(DECK_BONNET, 'taxi-bonnet-chequer');
+  const bootChequer = shutChequer(DECK_BOOT, 'taxi-boot-chequer');
 
   // Loose lamps, one per corner. Every pod hangs at one of four corners (a rear corner carries its
   // brake pod and its indicator on the same anchor), and the pods at a loose corner ride the housing
@@ -841,12 +847,15 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
       const housing = new THREE.Mesh(
         bakeColor(housingGeo, color(sx > 0 ? 'taxiSign' : 'lightRed')), propMaterial(),
       );
+      const corner = `${sx > 0 ? 'front' : 'rear'}-${sz > 0 ? 'right' : 'left'}`;
+      housing.name = `taxi-lamp-housing-${corner}`;
       housing.castShadow = true;
       housing.userData.pickable = 'taxi';
       // A thin dark bar from the socket down, scaled to the wire's length and turned with it.
       const wireGeo = new THREE.BoxGeometry(0.05, 1, 0.05);
       wireGeo.translate(0, -0.5, 0);
       const wire = new THREE.Mesh(bakeColor(wireGeo, color('taxiTrim')), propMaterial());
+      wire.name = `taxi-lamp-wire-${corner}`;
       wire.position.copy(socket);
       wire.userData.pickable = 'taxi';
       setShown(housing, false);
@@ -889,6 +898,7 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
   holeRim.translate(SCREEN_X + 0.02, SCREEN_HOLE_Y, SCREEN_HOLE_Z);
   screenParts.push(bakeColor(rakeBack(holeRim), color('taxiTrim')));
   const brokenScreen = new THREE.Mesh(mergeGeometries(screenParts.map((g) => (g.index ? g.toNonIndexed() : g))), propMaterial());
+  brokenScreen.name = 'taxi-broken-screen';
   brokenScreen.userData.pickable = 'taxi';
   setShown(brokenScreen, false);
   group.add(brokenScreen);
@@ -897,10 +907,12 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
   // runs from the hinge along −z; the other side is the same bar turned half round about the hinge,
   // which keeps the winding (a mirror by negative scale would not).
   const bumperHinge = new THREE.Group();
+  bumperHinge.name = 'taxi-bumper-hinge';
   bumperHinge.rotation.order = 'YXZ';
   const barGeo = new THREE.BoxGeometry(BUMPER_D, BUMPER_H, BUMPER_LEN);
   barGeo.translate(0, 0, -BUMPER_LEN / 2);
   const bar = new THREE.Mesh(setFinish(bakeColor(barGeo, color('bumperChrome')), FINISH.METAL), chrome);
+  bar.name = 'taxi-bumper-bar';
   bar.castShadow = true;
   bar.userData.pickable = 'taxi';
   bumperHinge.add(bar);
