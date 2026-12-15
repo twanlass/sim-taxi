@@ -64,6 +64,7 @@ export function createSpray(scene, rng) {
 
   const mesh = skipWhenEmpty(new THREE.InstancedMesh(geometry, material, MAX));
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.name = 'spray';       // the native port fills this pool by name (docs/native.md)
   mesh.renderOrder = 3;      // with the dust: above the rubber, below the cars
   mesh.frustumCulled = false;
   scene.add(mesh);

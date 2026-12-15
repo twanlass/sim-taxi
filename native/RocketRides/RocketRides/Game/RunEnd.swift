@@ -206,7 +206,7 @@ final class RunEnd {
         guard let scores, let rank = scores.rank else { return }
         committed = false
         entryLead = rank == 1 ? "New high score!" : "\(rank <= RunEnd.ORDINALS.count ? RunEnd.ORDINALS[rank - 1] : "\(rank)th") best run"
-        entryPrefill = Highscores.normaliseName(scores.name)
+        entryPrefill = HighScores.normaliseName(scores.name)
         swapBody(.entry) { [weak self] in self?.mark("entry \(rank) \(self?.entryLead ?? "")") }
     }
 

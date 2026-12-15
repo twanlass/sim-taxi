@@ -124,46 +124,46 @@ do { // progress
 
 do { // highscores
     var clock = 1765700000000.0
-    Highscores.now = { clock += 1000; return clock }
+    HighScores.now = { clock += 1000; return clock }
     let store = MemoryStore()
     func rows(_ list: [ScoreEntry]) -> String {
         list.map { "\($0.id)/\($0.name)/\(n($0.cash))/\(n($0.fares))/\(n($0.seconds))/\($0.shift)/\(n($0.at))" }.joined(separator: " ")
     }
     @discardableResult
-    func record(_ cash: Double, _ fares: Double, _ seconds: Double, _ shift: String = "", _ table: String = Highscores.KEY) -> RecordResult {
-        let r = Highscores.recordRun(cash: cash, fares: fares, seconds: seconds, shift: shift, store, table)
+    func record(_ cash: Double, _ fares: Double, _ seconds: Double, _ shift: String = "", _ table: String = HighScores.KEY) -> RecordResult {
+        let r = HighScores.recordRun(cash: cash, fares: fares, seconds: seconds, shift: shift, store, table)
         out("scores.record", [("cash", n(cash)), ("rank", r.rank.map(n) ?? "null"), ("id", o(r.id)), ("entries", rows(r.entries))])
         return r
     }
-    out("scores.empty", [("n", n(Highscores.loadScores(store).count)), ("last", Highscores.lastName(store))])
+    out("scores.empty", [("n", n(HighScores.loadScores(store).count)), ("last", HighScores.lastName(store))])
     let first = record(100, 4, 91.4, "Busy")
-    out("scores.name", [("entries", rows(first.setName("tw"))), ("last", Highscores.lastName(store))])
+    out("scores.name", [("entries", rows(first.setName("tw"))), ("last", HighScores.lastName(store))])
     let tie = record(100, 5, 80)
     record(250, 9, 200.5, "Rush Hour")
     record(50, 1, 30)
     record(60.6, 2, 40)
     record(70, 2, 44)
     let missed = record(10, 1, 9)
-    out("scores.missed", [("entries", rows(missed.setName("zzz"))), ("last", Highscores.lastName(store))])
-    out("scores.name", [("entries", rows(tie.setName(""))), ("last", Highscores.lastName(store))])
-    out("scores.name", [("entries", rows(tie.setName("zz!9x"))), ("last", Highscores.lastName(store))])
-    out("scores.name", [("entries", rows(tie.setName("  "))), ("last", Highscores.lastName(store))])
+    out("scores.missed", [("entries", rows(missed.setName("zzz"))), ("last", HighScores.lastName(store))])
+    out("scores.name", [("entries", rows(tie.setName(""))), ("last", HighScores.lastName(store))])
+    out("scores.name", [("entries", rows(tie.setName("zz!9x"))), ("last", HighScores.lastName(store))])
+    out("scores.name", [("entries", rows(tie.setName("  "))), ("last", HighScores.lastName(store))])
     out("scores.raw", [("raw", o(store.getItem("simtaxi.scores.v1")))])
     record(100, 1, 1)
     record(.nan, 1, 1)
-    record(-5, 1.5, 2.5, "", Highscores.SHIFT_TABLE)
-    record(0, 0, 0, "", Highscores.SHIFT_TABLE)
-    out("scores.raw", [("raw", o(store.getItem(Highscores.SHIFT_TABLE)))])
+    record(-5, 1.5, 2.5, "", HighScores.SHIFT_TABLE)
+    record(0, 0, 0, "", HighScores.SHIFT_TABLE)
+    out("scores.raw", [("raw", o(store.getItem(HighScores.SHIFT_TABLE)))])
     for raw in ["{bad", "{\"v\":1}", "{\"v\":1,\"entries\":\"x\"}", "[]",
                 "{\"v\":1,\"entries\":[{\"cash\":5,\"fares\":1,\"seconds\":2},{\"cash\":\"5\",\"fares\":1,\"seconds\":2},null,7,{\"id\":\"abc\",\"name\":\"q-r\",\"cash\":9.5,\"fares\":2,\"seconds\":3,\"shift\":7,\"at\":\"x\"},{\"id\":\"t1\",\"name\":\"\",\"cash\":9.5,\"fares\":2.5,\"seconds\":-3,\"at\":12},{\"id\":\"t2\",\"name\":\"lowercase\",\"cash\":10,\"fares\":0,\"seconds\":0,\"shift\":\"A very long shift name indeed, too long\"}]}"] {
         store.setItem("simtaxi.scores.v1", raw)
-        out("scores.load", [("entries", rows(Highscores.loadScores(store)))])
+        out("scores.load", [("entries", rows(HighScores.loadScores(store)))])
     }
-    Highscores.clearScores(store)
-    out("scores.cleared", [("n", n(Highscores.loadScores(store).count)), ("raw", o(store.getItem("simtaxi.scores.v1")))])
-    let none = Highscores.recordRun(cash: 5, fares: 1, seconds: 1, nil)
+    HighScores.clearScores(store)
+    out("scores.cleared", [("n", n(HighScores.loadScores(store).count)), ("raw", o(store.getItem("simtaxi.scores.v1")))])
+    let none = HighScores.recordRun(cash: 5, fares: 1, seconds: 1, nil)
     out("scores.nostore", [("rank", none.rank.map(n) ?? "null"), ("n", n(none.entries.count)), ("named", rows(none.setName("abc")))])
-    for raw: String? in ["abc", "a b", "ab1cd", "", "!!", "é9z", nil] { out("scores.norm", [("name", Highscores.normaliseName(raw))]) }
+    for raw: String? in ["abc", "a b", "ab1cd", "", "!!", "é9z", nil] { out("scores.norm", [("name", HighScores.normaliseName(raw))]) }
 }
 
 do { // settings
@@ -272,9 +272,9 @@ do { // recovery
 do { // shiftbar
     let bar = ShiftBar()
     func say() {
-        let s = bar.shown
-        out("shiftbar", [("label", s.label), ("brk", b(s.isBreak)), ("aria", s.ariaLabel), ("notches", s.notches.map { "\(n($0))%" }.joined(separator: ",")),
-                         ("pct", "\(n(s.pct))%"), ("hops", n(s.hops)), ("snaps", n(s.snaps))])
+        out("shiftbar", [("label", bar.label), ("brk", b(bar.isBreak)), ("aria", bar.accessibilityLabel),
+                         ("notches", bar.notchPcts.map { "\(n($0))%" }.joined(separator: ",")),
+                         ("pct", "\(n(bar.pct))%"), ("hops", n(bar.hops)), ("snaps", n(bar.snaps))])
     }
     for (shift, done, quota, brk) in [(1, 0, 3, 0), (1, 1, 3, 0), (1, 1, 3, 0), (1, 2, 3, 0), (2, 3, 3, 20), (2, 3, 3, 19), (2, 0, 4, 0),
                                       (2, 1, 4, 0), (2, 9, 4, 0), (7, 3, 8, 0), (1, 0, 0, 0), (1, 0, 1, 0)] {
@@ -509,7 +509,7 @@ do { // runend
             RunEndScores(entries: sc.entries, rank: sc.rank, id: sc.id, name: sc.name, onName: { typed in
                 sc.entries.map { e in
                     var e = e
-                    if e.id == sc.id { let nn = Highscores.normaliseName(typed); if !nn.isEmpty { e.name = nn } }
+                    if e.id == sc.id { let nn = HighScores.normaliseName(typed); if !nn.isEmpty { e.name = nn } }
                     return e
                 }
             })

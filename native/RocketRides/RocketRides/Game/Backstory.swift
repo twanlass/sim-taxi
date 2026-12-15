@@ -23,6 +23,10 @@ final class Backstory {
     ]
     /// One recording per line, in the same order (sfx.js).
     static let BACKSTORY_VOICES = ["dispatch1", "dispatch2", "dispatch3", "dispatch4"]
+    /// The names the title screen's view reads them by, and the card's title (speech.js).
+    static var LINES: [String] { BACKSTORY_LINES }
+    static var VOICES: [String] { BACKSTORY_VOICES }
+    static let TITLE = "Dispatch"
 
     // How long a line keeps asking for its recording: the first is asked for before sound is unlocked.
     static let VOICE_WAIT = 0.6

@@ -1115,6 +1115,7 @@ export function createLTrain(scene, rng, { sparks = null, lights = true, intro =
     const car = new THREE.Mesh(carGeo, carMaterial);
     car.castShadow = true;
     car.receiveShadow = true;
+    car.name = 'ltrain-car';   // the native kit poses it by name (docs/native.md)
     cars.push(car);
     body.add(car);
   }
@@ -1140,7 +1141,9 @@ export function createLTrain(scene, rng, { sparks = null, lights = true, intro =
     lamps = new THREE.Group();
     lamps.name = 'ltrainLamps';
     headEnd = new THREE.Group();
+    headEnd.name = 'ltrainHeadEnd';
     tailEnd = new THREE.Group();
+    tailEnd.name = 'ltrainTailEnd';
     const heads = new THREE.Mesh(lampPair(HEAD_R, LAMP_X, HEAD_Z),
       fadeMaterial(unlitMaterial({ color: color('headlight') })));
     heads.name = 'ltrainHeadlights';
@@ -1447,6 +1450,8 @@ export function createLTrain(scene, rng, { sparks = null, lights = true, intro =
       ? { ...plan.world(state.x, TRACK_OFF), y: RAIL_TOP, level: state.speed / SPEED }
       : null),
     runTime,
+    /** The fade slots as `setFadePoints` left them (x, z, strength): tools/worldtrace.mjs reads them. */
+    fadeSlots: () => FADE_UNIFORMS.uLFade.value,
     /**
      * The title screen's reel (game/titlereel.js): the train's middle at roof-rail height while it
      * is running on the island, else null...

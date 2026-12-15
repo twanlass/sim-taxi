@@ -308,9 +308,11 @@ export function createBoats(scene, rng, drawbridge) {
         house.material.transparent = true;
         house.castShadow = true;
         house.receiveShadow = true;
+        house.name = 'boat-house';
         mesh.add(house);
       }
       if (kind === 'barge') mesh.add(createGullFlock(srng, geo.userData.perches, mesh.material).group);
+      mesh.name = `boat-specimen-${kind}`;   // the native kit clones these by name (docs/native.md)
       specimens.add(mesh);
     }
     scene.add(specimens);

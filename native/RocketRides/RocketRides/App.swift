@@ -9,8 +9,10 @@ import QuartzCore
 struct RocketRidesApp: App {
     var body: some Scene {
         WindowGroup {
-            GameHost()
-                .ignoresSafeArea()
+            ZStack {
+                GameHost().ignoresSafeArea()
+                GameOverlay()   // the 2D interface (UI/GameOverlay.swift)
+            }
                 .statusBarHidden(true)
                 .persistentSystemOverlays(.hidden)
         }
@@ -50,9 +52,15 @@ final class GameView: UIView {
                 game = try Game(kit: renderer?.kit)
                 game!.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
                 // -steps <n>: that many fixed steps before the first frame (a still of a run under way).
+                // -drive "dx,dy": a thumb held on the stick at that push, with the gas down, for those steps.
+                if let d = UserDefaults.standard.string(forKey: "drive")?.split(separator: ",").compactMap({ Double($0) }), d.count == 2 {
+                    game!.stick = StickVector(dx: d[0], dy: d[1], len: (d[0] * d[0] + d[1] * d[1]).squareRoot())
+                    game!.setPedal("gas")
+                }
                 for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game!.tick(Game.step) }
                 game!.pose()
                 syncRenderer()
+                GameUI.shared.attach(game!)   // the stick and the pedals drive it (UI/GameBridge.swift)
             } catch { print("[native] sim load failed: \(error)") }
         }
 
@@ -61,6 +69,7 @@ final class GameView: UIView {
             exit(0)
         }
 
+        isMultipleTouchEnabled = true
         metalLayer.device = device
         metalLayer.pixelFormat = Renderer.colorFormat
         metalLayer.framebufferOnly = !settings.metalFX   // the MetalFX output is blitted in
@@ -73,6 +82,7 @@ final class GameView: UIView {
         label.backgroundColor = UIColor(white: 0, alpha: 0.55)
         label.numberOfLines = 2
         addSubview(label)
+        label.isHidden = !UserDefaults.standard.bool(forKey: "hud")   // -hud 1: the timing overlay (docs/native.md)
 
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         logURL = docs.appendingPathComponent("perf-\(settings.tag).log")
@@ -90,6 +100,59 @@ final class GameView: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    // The interim controls, until the HUD's own stick and pedals land (docs/native.md): a thumb
+    // anywhere on the left half is the stick, centred where it came down; the right half is the
+    // pedals, gas on its right and brake on its left, and a thumb can slide between the two.
+    private var stickTouch: UITouch?
+    private var stickCentre = CGPoint.zero
+    private var pedalTouch: UITouch?
+    /// A touch that came down on a fare: a tap, if it lifts close to where it landed.
+    private var tapTouch: (touch: UITouch, at: CGPoint)?
+
+    private func ndc(_ p: CGPoint) -> SIMD2<Double> {
+        SIMD2(Double(p.x / bounds.width) * 2 - 1, 1 - Double(p.y / bounds.height) * 2)
+    }
+
+    private func readTouches() {
+        guard let game else { return }
+        if let t = stickTouch {
+            let p = t.location(in: self)
+            let dx = Double(p.x - stickCentre.x), dy = Double(p.y - stickCentre.y)
+            game.stick = StickVector(dx: dx, dy: dy, len: (dx * dx + dy * dy).squareRoot())
+        } else { game.stick = nil }
+        if let t = pedalTouch {
+            game.setPedal(t.location(in: self).x > bounds.width * 0.78 ? "gas" : "brake")
+        } else { game.setPedal(nil) }
+    }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for t in touches {
+            let p = t.location(in: self)
+            // A rider's tap target wins over the controls under it (game/pick.js answers first on the web).
+            if tapTouch == nil, let game, let f = game.fares,
+               pickFare(f, at: game.camera.ray(ndc(p)).point, viewDir: game.camera.ray(ndc(p)).look) != nil {
+                tapTouch = (t, p)
+                continue
+            }
+            if p.x < bounds.width * 0.5 { if stickTouch == nil { stickTouch = t; stickCentre = p } }
+            else if pedalTouch == nil { pedalTouch = t }
+        }
+        readTouches()
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { readTouches() }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for t in touches {
+            if let tap = tapTouch, t === tap.touch {
+                let p = t.location(in: self)
+                if hypot(p.x - tap.at.x, p.y - tap.at.y) < 16 { _ = game?.tap(ndc(p)) }
+                tapTouch = nil
+            }
+            if t === stickTouch { stickTouch = nil }
+            if t === pedalTouch { pedalTouch = nil }
+        }
+        readTouches()
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { touchesEnded(touches, with: event) }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let s = metalLayer.contentsScale
@@ -103,6 +166,7 @@ final class GameView: UIView {
             game.viewSize = SIMD2(Double(bounds.width), Double(bounds.height))
             game.advance(lastStep == 0 ? 0 : link.targetTimestamp - lastStep)
             lastStep = link.targetTimestamp
+            GameUI.shared.feed(game, size: bounds.size)
             syncRenderer()
         }
         renderer?.frame(layer: metalLayer)
@@ -112,9 +176,12 @@ final class GameView: UIView {
     private func syncRenderer() {
         guard let game, let renderer else { return }
         renderer.instances = game.vehicles()
+        renderer.geometries = game.geometries()
         if renderer.kit != nil {
             let c = game.camera
-            renderer.camera = (c.viewMatrix, Float(c.halfHeight), Float(c.near), Float(c.far))
+            // -wide <k>: draw the same frame k times wider, to see the board around the taxi in a still.
+            let wide = max(1, UserDefaults.standard.double(forKey: "wide"))
+            renderer.camera = (c.viewMatrix, Float(c.halfHeight * wide), Float(c.near), Float(c.far))
             renderer.waterTime = Float(game.waterTime)
             renderer.edgeFogTime = Float(game.edgeFogTime)
         }

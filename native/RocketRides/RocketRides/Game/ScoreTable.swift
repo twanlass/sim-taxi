@@ -26,7 +26,9 @@ struct RecordResult {
     var setName: (String) -> [ScoreEntry]
 }
 
-enum Highscores {
+enum HighScores {
+    typealias Entry = ScoreEntry
+    typealias Recorded = RecordResult
     static let KEY = "simtaxi.scores.v1"
     /// A timed shift's table. A shift ranks cash earned inside a fixed five minutes; the survival
     /// run it replaced ranks cash earned for as long as the player lasted. Different games.

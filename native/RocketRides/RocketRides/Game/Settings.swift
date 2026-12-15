@@ -136,6 +136,11 @@ final class GameSettings {
         return values
     }
 
+    /// sfx.js `readMuted` / `writeMuted`: the Sound row's switch, its own key ('1' when muted).
+    static let MUTE_KEY = "simTaxi.muted"
+    func soundOn() -> Bool { store()?.getItem(GameSettings.MUTE_KEY) != "1" }
+    func setSound(_ on: Bool) { store()?.setItem(GameSettings.MUTE_KEY, on ? "0" : "1") }
+
     @discardableResult
     func onChange(_ fn: @escaping (SettingsValues) -> Void) -> () -> Void {
         let id = nextListener

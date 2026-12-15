@@ -1,60 +1,53 @@
 import Foundation
 
-// game/shiftbar.js: Arcade's shift counter, top centre. "Shift N" over a notched bar, with a mini
-// taxi riding the fill; during the break the label counts down to the next shift instead.
-// (Tyler, 2026-12-05: "show a progress bar with notches and a mini taxi car that moves along a
-// track as you complete riders.")
-//
-// This is the model: every value the bar shows. The web builds the DOM under `#shift-bar`; the
-// native HUD draws from `ShiftBar.shown`. Colours are the palette's (`shiftBarTrack`
-// rgba(18, 19, 24, 0.55), `shiftBarFill` #F5C130, `shiftBarNotch` #121318, `shiftBarTaxi` #F5C130,
-// `shiftBarInk` #121318), and the mini taxi is the 26 x 15 side view `miniTaxi()` draws.
+// game/shiftbar.js: Arcade's wave bar ("Shift 3", a track with a notch per rider and a little taxi
+// that hops along it). The web builds DOM; this is what that DOM is told, for a native view to
+// draw: the label, the fill, the notches, and the two one-shot animations (`snapped`: the bar
+// jumped with no transition, a new shift or a reset; `hops`: counts the taxi's hops).
 
 final class ShiftBar {
-    struct Shown: Equatable {
-        /// `.shift-bar-label`: "Shift 3", or "Shift 4 in 17" on a break.
-        var label = ""
-        /// `#shift-bar.is-break`.
-        var isBreak = false
-        var ariaLabel = ""
-        /// `.shift-bar-notch` positions, percent along the track: one between each pair of riders.
-        var notches: [Double] = []
-        /// `.shift-bar-fill` width and `.shift-bar-taxi` left, percent.
-        var pct = 0.0
-        /// The last change was a rider landing: the taxi hops (`is-hop`, retriggered). Counts hops,
-        /// so a view can tell two in a row apart.
-        var hops = 0
-        /// The last change was a new shift or a restart: the fill snaps back with no transition.
-        var snaps = 0
-    }
-    private(set) var shown = Shown()
-
+    private(set) var label = ""
+    private(set) var accessibilityLabel = ""
+    private(set) var isBreak = false
+    /// The fill's width and the taxi's place, 0...1.
+    private(set) var fraction = 0.0
+    /// Notch positions along the track, 0...1 (one between each pair of riders).
+    private(set) var notches: [Double] = []
+    /// The same two in percent, worked out the way the web's DOM is (`100 * i / quota`): what the
+    /// modes trace diffs, since `100 * (i / quota)` is not the same double.
+    private(set) var pct = 0.0
+    private(set) var notchPcts: [Double] = []
+    /// The last `set` moved the bar without a transition.
+    private(set) var snapped = false
+    /// Goes up by one each time the taxi should play its hop.
+    private(set) var hops = 0
+    /// Goes up by one each time `snapped` is set afresh (the modes trace counts these).
+    private(set) var snaps = 0
     private var shownQuota = -1
     private var shownDone = -1
-    private var shownLabel = ""
-
-    private func layNotches(_ quota: Int) {
-        shown.notches = quota > 1 ? (1..<quota).map { 100 * Double($0) / Double(quota) } : []
-    }
 
     /// `shift` 1-based, `done` drop-offs made of `quota`; `breakSecs` > 0 while the break counts
     /// down to `shift` (the bar then shows the shift just cleared, full).
     func set(shift: Int, done: Int, quota: Int, breakSecs: Int = 0) {
-        let text = breakSecs > 0 ? "Shift \(shift) in \(breakSecs)" : "Shift \(shift)"
-        if text != shownLabel { shownLabel = text; shown.label = text }
-        shown.isBreak = breakSecs > 0
-        shown.ariaLabel = breakSecs > 0
-            ? "Break: shift \(shift) in \(breakSecs) seconds"
-            : "Shift \(shift): \(done) of \(quota) riders"
+        label = breakSecs > 0 ? "Shift \(shift) in \(breakSecs)" : "Shift \(shift)"
+        isBreak = breakSecs > 0
+        accessibilityLabel = breakSecs > 0 ? "Break: shift \(shift) in \(breakSecs) seconds" : "Shift \(shift): \(done) of \(quota) riders"
         if quota == shownQuota && done == shownDone { return }
-        // A new shift, or a restart: snap back to the start rather than easing backwards.
         let fresh = quota != shownQuota || done < shownDone
-        if quota != shownQuota { layNotches(quota) }
-        shown.pct = 100 * Double(min(done, quota)) / Double(max(1, quota))
-        if !fresh { shown.hops += 1 } else { shown.snaps += 1 }
+        if quota != shownQuota {
+            notches = quota > 1 ? (1..<quota).map { Double($0) / Double(quota) } : []
+            notchPcts = quota > 1 ? (1..<quota).map { 100 * Double($0) / Double(quota) } : []
+        }
+        snapped = fresh
+        fraction = Double(min(done, quota)) / Double(max(1, quota))
+        pct = 100 * Double(min(done, quota)) / Double(max(1, quota))
+        if !fresh { hops += 1 } else { snaps += 1 }
         shownQuota = quota
         shownDone = done
     }
-
-    func reset() { shownQuota = -1; shownDone = -1; shownLabel = "" }
+    func reset() {
+        shownQuota = -1
+        shownDone = -1
+        label = ""
+    }
 }

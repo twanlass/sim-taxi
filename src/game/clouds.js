@@ -462,6 +462,7 @@ export function createClouds(scene, rng, { count = COUNT } = {}) {
     // prevent, arriving by the back door.
     mesh.castShadow = false;
     mesh.receiveShadow = false;
+    mesh.name = `cloud-${i}`;   // the native port poses each cloud by name (docs/native.md)
     group.add(mesh);
 
     clouds.push({

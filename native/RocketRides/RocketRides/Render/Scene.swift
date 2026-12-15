@@ -17,6 +17,7 @@ struct SceneFile {
         let position: Int; let normal: Int; let color: Int; let index: Int
         let mat: Int?          // v2: aMat, 4 floats a vertex
         let uv: Int?           // 2 floats a vertex
+        let wall: Int?         // the fare crystal's pieWall, 1 float a vertex
     }
     struct Draw: Decodable {
         let name: String; let geometry: Int; let world: [Float]
@@ -31,8 +32,12 @@ struct SceneFile {
         let map: Int?; let alphaMap: Int?; let alphaTest: Float?; let vertexColors: Bool?
         let water: WaterDraw?
         let bloom: Float?
+        /// The fare crystal's pie (geometry/gpumarker.js): uvs are its fillXY, `wall` its pieWall.
+        let pie: Bool?
         // kit (tools/kit.mjs): the node that carries it, and what three would need to know to draw it
         let node: Int?; let instanced: Bool?; let capacity: Int?; let matVisible: Bool?; let blending: Int?; let depthTest: Bool?
+        /// Kit: 1 stamps the stencil, 2 draws only where it is clear (geometry/ghostoutline.js).
+        let stencil: Int?; let colorWrite: Bool?; let depthGreater: Bool?
     }
     /// A number or a list of them (the fog bank's constants are both).
     struct Nums: Decodable {

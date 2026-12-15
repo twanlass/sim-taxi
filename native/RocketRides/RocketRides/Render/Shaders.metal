@@ -57,9 +57,11 @@ struct DrawU {
     float4x4 world;
     float4 color;      // rgb base, a opacity
     float4 emissive;
-    uint flags;        // 1 lit, 2 receive shadow, 4 instanced, 8 instance colour, 16 AO receiver, 32 cost only (alpha 0), 16384 instance alpha,
+    uint flags;        // 1 lit, 2 receive shadow, 4 instanced, 8 instance colour, 16 AO receiver, 32 cost only (alpha 0), 16384 instance alpha, 32768 vertex alpha,
                        // 64 prop lighting (the shadow tint), 128 the sky dome, 256 fogged, 512 the painterly ground,
-                       // 1024 a colour map, 2048 an alpha map, 4096 the geometry has uvs, 8192 vertex colours off
+                       // 1024 a colour map, 2048 an alpha map, 4096 the geometry has uvs, 8192 vertex colours off,
+                       // 65536 the fare crystal's pie (uvs are fillXY, buffer 10 pieWall, tuneA.x uFill),
+                       // 131072 the route band (colour is aDist, aSide; uniforms in tuneA, tuneB, lobes, pond)
     float alphaTest;
     uint water;            // 0 none, 1 the river, 2 the duck pond, 3 the rink pond, 4 the lake (city/riverwater.js)
     float bloom;           // what this mesh sends the bloom (game/gpubloom.js levelOf); 0 for most
@@ -81,6 +83,7 @@ struct VOut {
     float4 mat [[flat, function_constant(hasProc)]];
     float2 uv;
     float ialpha;   // a pool's per-instance alpha (flag 16384), else 1
+    float wall;     // the pie's pieWall (flag 65536), else -1
 };
 
 static float4x4 drawMatrix(constant DrawU& d, const device packed_float4* inst, uint iid) {
@@ -96,6 +99,7 @@ vertex VOut vs_main(VIn in [[stage_in]],
                     const device packed_float3* icol [[buffer(6)]],
                     const device packed_float2* uvs [[buffer(8)]],
                     const device float* ialpha [[buffer(9)]],
+                    const device float* valpha [[buffer(10)]],
                     uint iid [[instance_id]], uint vid [[vertex_id]]) {
     float4x4 M = drawMatrix(d, inst, iid);
     float3 c = ((d.flags & 8192) ? float3(1.0) : in.col) * d.color.rgb;
@@ -105,9 +109,11 @@ vertex VOut vs_main(VIn in [[stage_in]],
     o.pos = f.viewProj * w;
     o.wpos = w.xyz;
     o.nrm = (M * float4(in.nrm, 0.0)).xyz;
-    o.col = c;
+    o.col = (d.flags & 131072) ? in.col : c;
     o.uv = (d.flags & 4096) ? float2(uvs[vid]) : float2(0.0);
     o.ialpha = (d.flags & 16384) ? ialpha[iid] : 1.0;
+    if (d.flags & 32768) o.ialpha *= valpha[vid];
+    o.wall = (d.flags & 65536) ? valpha[vid] : -1.0;
     if (hasProc) {
         o.gpos = in.pos;
         o.gnrm = in.nrm;
@@ -568,13 +574,48 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float3 uv1 = float3(in.uv, 1.0);
         alpha *= alphaMap.sample(alphaSampler, float2(dot(d.alphaU.xyz, uv1), dot(d.alphaV.xyz, uv1))).g;
     }
+    // The fare crystal's pie (geometry/gpumarker.js `fillNodes`, the pie branch; its uFillLow is 0, so
+    // no meniscus and, since the eaten part is replaced whole, no glass or sheen either): what is
+    // left is the lit crystal, what is eaten a flat black at PIE_EATEN_ALPHA with no glow, and a
+    // wall draws only on the cut.
+    if (d.flags & 131072) {
+        // The route band (game/routeline.js routeNodeMaterial), with its uniforms as the game left
+        // them: tuneA uLength, uHeadGap, uFadeHead, uFadeTail; tuneB uTime, uReveal, uGrab,
+        // uGrabDist; lobes uColor, uOpacity; pond uStop, uChevron.
+        float dist = in.col.x, side = in.col.y;
+        float4 A = d.tuneA, B = d.tuneB;
+        float head = smoothstep(A.y, A.y + A.z, dist);
+        float tail = smoothstep(0.0, A.w, A.x - dist);
+        float reveal = smoothstep(0.0, A.w, B.y - dist);
+        float off = (dist - B.w) / 11.0;                                  // GRAB_GLOW
+        float focus = exp(-off * off);
+        float held = B.z * (focus * 0.5 + 0.3);                           // GRAB_FOCUS, GRAB_LIFT
+        float onward = mix(1.0, 0.5, smoothstep(d.pond.x - 2.0, d.pond.x + 2.0, dist));   // ONWARD_DIM, ONWARD_EASE
+        float envelope = d.lobes.w * (held + 1.0) * head * tail * reveal * onward;
+        float theta = fract((dist - A.x - B.x * 3.0) / 10.0) * 2.0 * M_PI_F;              // PULSE_SPEED, PULSE_PERIOD
+        float boost = pow(max(0.0, cos(theta) * 0.5 + 0.5), 4.0) * envelope * 0.5;        // PULSE_SHARPNESS, PULSE_BOOST
+        float cp = fract((dist - A.x + abs(side) * 1.3 - B.x * 4.0) / 4.5);               // CHEVRON_SWEEP, _SPEED, _PERIOD
+        float chev = smoothstep(0.0, 0.06, cp) * (1.0 - smoothstep(0.28, 0.34, cp));      // CHEVRON_WIDTH
+        float chevLift = d.pond.y * chev * envelope * 0.3;                                // CHEVRON_BOOST
+        base = mix(d.lobes.rgb, float3(1.0), min(1.0, boost + chevLift * 0.25 + B.z * focus * 0.3));
+        alpha = min(1.0, envelope + boost + chevLift);
+    }
+    float pieBelow = 1.0;
+    if (d.flags & 65536) {
+        float ang = atan2(in.uv.x, in.uv.y);
+        if (ang < 0.0) ang += 2.0 * M_PI_F;
+        pieBelow = step(d.tuneA.x, ang);
+        if (in.wall >= 0.0 && (pieBelow < 0.5 || in.wall >= d.tuneA.x)) discard_fragment();
+        base *= pieBelow;
+        alpha = mix(0.3, 1.0, pieBelow);
+    }
     if (d.alphaTest > 0.0 && alpha < d.alphaTest) discard_fragment();
     float3 albedo = base;
     if (hasProc) albedo *= procFactor(P, in.mat, in.gpos, in.gnrm, in.col, procMask);
     float3 lin;
     float share = 0.0;
     if (!(d.flags & 1)) {
-        lin = albedo + d.emissive.rgb;
+        lin = albedo + d.emissive.rgb * pieBelow;
     } else {
         float3 n = normalize(in.nrm);
         if (!front) n = -n;
@@ -622,7 +663,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
             float3 sun = lightColor * saturate(f.sunDir.y);
             lin = waterFinish(f, W, d, lin, albedo, in.wpos, n, spec, sun, wet);
         }
-        lin += d.emissive.rgb;
+        lin += d.emissive.rgb * pieBelow;
         if (f.debug.x == 1.0) { o.color = float4(sh, sh, sh, 1.0); if (useMRT) o.share = 0.0; return o; }
         if (f.debug.x == 2.0) { o.color = float4(n * 0.5 + 0.5, 1.0); if (useMRT) o.share = 0.0; return o; }
         if (f.debug.x == 3.0) { o.color = float4(ndl, ndl, ndl, 1.0); if (useMRT) o.share = 0.0; return o; }

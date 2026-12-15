@@ -29,7 +29,8 @@ final class MemoryStore: Store {
 }
 
 /// The app's store: `UserDefaults`, under the web's own key names.
-final class UserDefaultsStore: Store {
+final class DefaultsStore: Store {
+    static let shared = DefaultsStore()
     private let defaults: UserDefaults
     init(_ defaults: UserDefaults = .standard) { self.defaults = defaults }
     func getItem(_ key: String) -> String? { defaults.string(forKey: key) }
@@ -50,7 +51,7 @@ enum Progress {
     /// Where demo mode's rotation has got to, in sessionStorage: one tab, across its reloads.
     static let DEMO_TURN_KEY = "simTaxi.demo.turn"
 
-    /// `window.localStorage`. The app sets this once at launch (a `UserDefaultsStore`).
+    /// `window.localStorage`. The app sets this once at launch (`DefaultsStore.shared`).
     static var pageStore: Store? = nil
     /// `window.sessionStorage`: lives as long as the process, as the web's lives as long as the tab.
     static var sessionStore: Store? = MemoryStore()

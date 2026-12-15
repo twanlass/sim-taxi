@@ -1,0 +1,268 @@
+import Foundation
+
+// sim/collisions.js: the taxi against everything else, as circles. A hit with a health bar is a
+// bump (damage, a knock, maybe a stall); without one, or at zero, it is the crash.
+
+let TAXI_HP = 100.0
+let BUMP_BASE = 10.0
+let BUMP_PER_UNIT = 1.3
+let BUMP_MIN = 12.0
+let BUMP_MAX = 60.0
+func bumpDamage(_ closing: Double) -> Double { jsRound(max(BUMP_MIN, min(BUMP_MAX, BUMP_BASE + closing * BUMP_PER_UNIT))) }
+let GLANCE_MIN = 4.0
+let SOFT_IMPACT = 6.0
+func hitImpact(_ closing: Double, _ along: Double) -> Double { closing > 1e-6 ? along * along / closing : 0 }
+func impactDamage(_ impact: Double) -> Double {
+    jsRound(max(GLANCE_MIN, min(BUMP_MAX, BUMP_BASE * min(1, impact / SOFT_IMPACT) + impact * BUMP_PER_UNIT)))
+}
+let GLANCE_STALL = 8.0
+let BUMP_KEEP = 0.45
+let STRUCK_STUN = 1.4
+let REAR_END = 0.7
+let LAUNCH = 0.9
+let SHOVE_BASE = 2.5
+let SHOVE_PER_UNIT = 0.3
+let STRUCK_SPIN_BASE = 1.6
+let STRUCK_SPIN_PER_UNIT = 0.1
+let TAXI_RECOIL = 0.25
+let TAXI_SPIN = 0.9
+let TRUCK_MASS = 2.5
+let PUSH_V = 1.5
+let LEAN_MIN = 0.3
+
+func carCircles(_ car: Car) -> [XZ] {
+    let off = circleOffsetOf(car)
+    let fx = cos(car.yaw) * off
+    let fz = -sin(car.yaw) * off
+    var circles = [XZ(x: car.x + fx, z: car.z + fz), XZ(x: car.x - fx, z: car.z - fz)]
+    if car.isTruck { circles.append(XZ(x: car.x, z: car.z)) }
+    return circles
+}
+struct Penetration { var depth: Double, nx: Double, nz: Double, cx: Double, cz: Double }
+func penetration(_ a: Car, _ b: Car) -> Penetration? {
+    let reach = CIRCLE_R * 2
+    var best: Penetration? = nil
+    for p in carCircles(a) {
+        for q in carCircles(b) {
+            let dx = q.x - p.x
+            let dz = q.z - p.z
+            let d2 = dx * dx + dz * dz
+            if d2 >= reach * reach { continue }
+            let d = d2.squareRoot()
+            let depth = reach - d
+            if let best, depth <= best.depth { continue }
+            let nx = d > 1e-6 ? dx / d : cos(a.yaw)
+            let nz = d > 1e-6 ? dz / d : -sin(a.yaw)
+            let reachIn = CIRCLE_R - depth / 2
+            best = Penetration(depth: depth, nx: nx, nz: nz, cx: p.x + nx * reachIn, cz: p.z + nz * reachIn)
+        }
+    }
+    return best
+}
+func touching(_ a: Car, _ b: Car, _ slack: Double = 0) -> Bool {
+    let reach = CIRCLE_R * 2 + slack
+    for p in carCircles(a) {
+        for q in carCircles(b) {
+            if (q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z) < reach * reach { return true }
+        }
+    }
+    return false
+}
+struct Contact { var d: Double, nx: Double, nz: Double, cx: Double, cz: Double }
+func contact(_ a: Car, _ b: Car) -> Contact? {
+    var best: Contact? = nil
+    for p in carCircles(a) {
+        for q in carCircles(b) {
+            let dx = q.x - p.x
+            let dz = q.z - p.z
+            let d = hypot(dx, dz)
+            if let best, d >= best.d { continue }
+            let nx = d > 1e-6 ? dx / d : cos(a.yaw)
+            let nz = d > 1e-6 ? dz / d : -sin(a.yaw)
+            best = Contact(d: d, nx: nx, nz: nz, cx: (p.x + q.x) / 2, cz: (p.z + q.z) / 2)
+        }
+    }
+    return best
+}
+let REHIT = 0.35
+let CRUSH_AFTER = CAR_LEN
+var crushOn = true
+let CRUSH_SPLASH = 3 * TAXI_TAILPIPE_BACK
+var splashOn = true
+func setCrush(_ name: String) { crushOn = name != "classic" }
+func setCrushSplash(_ name: String) { splashOn = name != "classic" }
+func crushing(_ taxi: Car) -> Bool {
+    if !crushOn { return false }
+    if onDriftLaunch(taxi) { return (hopProgress(taxi) ?? 0) > 0.5 }
+    return taxi.slamAt != nil && taxi.travelled - taxi.slamAt! < CRUSH_AFTER
+}
+func crushable(_ car: Car) -> Bool { !car.staged && !car.isTaxi && !car.crashed }
+
+struct ImpactEvent { var x: Double, z: Double, speed: Double, closing: Double; var taxi: Car, other: Car }
+struct BumpEvent {
+    var x: Double, z: Double, speed: Double, closing: Double, damage: Double; var hp: Double?
+    var taxi: Car, other: Car; var nx: Double, nz: Double; var rearEnd: Bool, taxiStruck: Bool, stalled: Bool
+}
+struct CrushEvent {
+    var x: Double, z: Double, speed: Double; var taxi: Car, other: Car; var airborne: Bool
+    var splash: [(car: Car, dist: Double)]
+}
+
+/// createCollisions(cars, taxi, options). `cars` is the traffic's live list.
+final class Collisions {
+    let traffic: Traffic
+    let taxi: Car
+    let lethalPolice: Bool, bumpStop: Bool, hitType: Bool
+    private var listeners: [(ImpactEvent) -> Void] = []
+    private var bumpListeners: [(BumpEvent) -> Void] = []
+    private var crushListeners: [(CrushEvent) -> Void] = []
+    private var clock = 0.0
+    private var lastTouch: [ObjectIdentifier: (car: Car, at: Double)] = [:]   // a Map keyed on the car: it holds the car
+    private var stalledOn: Car? = nil
+
+    init(_ traffic: Traffic, lethalPolice: Bool = false, bumpStop: Bool = false, hitType: Bool = false) {
+        self.traffic = traffic; taxi = traffic.taxi
+        self.lethalPolice = lethalPolice; self.bumpStop = bumpStop; self.hitType = hitType
+    }
+    func onImpact(_ cb: @escaping (ImpactEvent) -> Void) { listeners.append(cb) }
+    func onBump(_ cb: @escaping (BumpEvent) -> Void) { bumpListeners.append(cb) }
+    func onCrush(_ cb: @escaping (CrushEvent) -> Void) { crushListeners.append(cb) }
+
+    func update(_ dt: Double = 1.0 / 60) {
+        clock += dt
+        if taxi.crashed { return }
+        let armed = taxi.boost
+        if !armed && taxi.staged { return }
+        if onDriftLaunch(taxi) && airborneHeight(taxi) > DRIFT_LAUNCH_CLEAR { return }
+        var stillOn = false
+        for other in traffic.cars {
+            if other === taxi { continue }
+            if other.crashed { continue }
+            let reach = (CAR_LEN + TRUCK_LEN) / 2 + CIRCLE_R
+            if abs(other.x - taxi.x) > reach || abs(other.z - taxi.z) > reach { continue }
+            guard let pen = penetration(taxi, other) else { continue }
+            if other === stalledOn { stillOn = true }
+            if crushing(taxi) && crushable(other) {
+                crush(other, pen)
+                continue
+            }
+            if !armed {
+                if !other.staged {
+                    shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth)
+                    lean(other, pen)
+                }
+                continue
+            }
+            let touched = lastTouch[ObjectIdentifier(other)]?.at
+            lastTouch[ObjectIdentifier(other)] = (other, clock)
+            let fresh = (touched == nil || clock - touched! > REHIT) && other !== stalledOn
+            if !fresh && taxi.hp != nil {
+                shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth)
+                lean(other, pen)
+                continue
+            }
+            if charge(other, pen) { return }
+        }
+        if !stillOn && !taxi.stalled { stalledOn = nil }
+    }
+    private func charge(_ other: Car, _ pen: Penetration) -> Bool {
+        let px = (taxi.x + other.x) / 2
+        let pz = (taxi.z + other.z) / 2
+        let speed = taxi.v
+        let rvx = cos(taxi.yaw) * taxi.v - cos(other.yaw) * other.v
+        let rvz = -sin(taxi.yaw) * taxi.v + sin(other.yaw) * other.v
+        let closing = hypot(rvx, rvz)
+        let impact = hitType ? hitImpact(closing, abs(rvx * pen.nx + rvz * pen.nz)) : closing
+        if let hp = taxi.hp {
+            let damage = lethalPolice && other.police ? hp : hitType ? impactDamage(impact) : bumpDamage(closing)
+            taxi.hp = max(0, hp - damage)
+            if taxi.hp! > 0 {
+                bump(other, closing, damage, pen.cx, pen.cz, pen, impact)
+                return false
+            }
+        }
+        taxi.crashed = true
+        taxi.boost = false
+        taxi.v = 0
+        other.crashed = true
+        other.v = 0
+        let event = ImpactEvent(x: px, z: pz, speed: speed, closing: closing, taxi: taxi, other: other)
+        for cb in listeners { cb(event) }
+        return true
+    }
+    @discardableResult func strike(_ other: Car) -> Bool {
+        if taxi.crashed || other.crashed { return false }
+        lastTouch[ObjectIdentifier(other)] = (other, clock)
+        let c = contact(taxi, other)!
+        let pen = penetration(taxi, other) ?? Penetration(depth: 0, nx: c.nx, nz: c.nz, cx: c.cx, cz: c.cz)
+        return charge(other, pen)
+    }
+    private func lean(_ other: Car, _ pen: Penetration) {
+        let along = cos(other.yaw) * pen.nx - sin(other.yaw) * pen.nz
+        let into = cos(taxi.yaw) * pen.nx - sin(taxi.yaw) * pen.nz
+        if into < LEAN_MIN { return }
+        taxi.v = min(taxi.v, (max(0, along * other.v) + PUSH_V) / into)
+    }
+    private func crush(_ other: Car, _ pen: Penetration) {
+        let speed = taxi.v
+        other.crashed = true
+        other.v = 0
+        let airborne = onDriftLaunch(taxi)
+        var splash: [(car: Car, dist: Double)] = []
+        if splashOn {
+            for car in traffic.cars {
+                if car === other || !crushable(car) { continue }
+                let dist = hypot(car.x - other.x, car.z - other.z)
+                if dist > CRUSH_SPLASH { continue }
+                splash.append((car, dist))
+            }
+            splash = splash.enumerated().sorted { a, b in
+                a.element.dist != b.element.dist ? a.element.dist < b.element.dist : a.offset < b.offset
+            }.map { $0.element }
+            for s in splash {
+                s.car.crashed = true
+                s.car.v = 0
+            }
+        }
+        let event = CrushEvent(x: pen.cx, z: pen.cz, speed: speed, taxi: taxi, other: other, airborne: airborne, splash: splash)
+        for cb in crushListeners { cb(event) }
+    }
+    private func bump(_ other: Car, _ closing: Double, _ damage: Double, _ px: Double, _ pz: Double, _ pen: Penetration, _ impact: Double) {
+        let (nx, nz) = (pen.nx, pen.nz)
+        let taxiIn = (cos(taxi.yaw) * nx - sin(taxi.yaw) * nz) * taxi.v
+        let otherIn = -(cos(other.yaw) * nx - sin(other.yaw) * nz) * other.v
+        let taxiStruck = taxiIn >= otherIn
+        shoveCar(other, nx * pen.depth, nz * pen.depth)
+        let fx = cos(taxi.yaw)
+        let fz = -sin(taxi.yaw)
+        let sg = jsSign(fx * (other.z - taxi.z) - fz * (other.x - taxi.x))
+        let side = sg != 0 ? sg : 1
+        let speed = taxi.v
+        let ofx = cos(other.yaw)
+        let ofz = -sin(other.yaw)
+        let rearEnd = fx * ofx + fz * ofz > REAR_END && (other.x - taxi.x) * ofx + (other.z - taxi.z) * ofz > 0
+        let square = max(0, nx * ofx + nz * ofz)
+        let mass = other.isTruck ? TRUCK_MASS : 1
+        if rearEnd { other.v = max(other.v, speed * LAUNCH / mass) }
+        let shove = SHOVE_BASE + closing * SHOVE_PER_UNIT
+        let lx = rearEnd ? nx - ofx * square : nx
+        let lz = rearEnd ? nz - ofz * square : nz
+        knockCar(other, lx * shove / mass, lz * shove / mass,
+                 side * (STRUCK_SPIN_BASE + closing * STRUCK_SPIN_PER_UNIT) * (rearEnd ? 0.4 : 1) / mass,
+                 rearEnd ? 0 : STRUCK_STUN)
+        let recoil = shove * TAXI_RECOIL * mass
+        knockCar(taxi, -nx * recoil, -nz * recoil, -side * TAXI_SPIN * mass)
+        let stalled = bumpStop && taxiStruck && !other.police && !(hitType && impact < GLANCE_STALL)
+        if stalled {
+            stalledOn = other
+            taxi.v = 0
+            taxi.stalled = true
+            taxi.boost = false
+        } else {
+            taxi.v *= BUMP_KEEP / mass
+        }
+        let event = BumpEvent(x: px, z: pz, speed: speed, closing: closing, damage: damage, hp: taxi.hp, taxi: taxi, other: other,
+                              nx: nx, nz: nz, rearEnd: rearEnd, taxiStruck: taxiStruck, stalled: stalled)
+        for cb in bumpListeners { cb(event) }
+    }
+}

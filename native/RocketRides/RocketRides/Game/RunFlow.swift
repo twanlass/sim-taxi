@@ -326,7 +326,7 @@ final class RunFlow {
         today = planDay(runMode)
         shiftSeconds = planShift(today, runMode)
         Difficulty.setFloor(today?.day.floor ?? 0)
-        scoreTable = shiftSeconds == nil ? nil : Highscores.SHIFT_TABLE
+        scoreTable = shiftSeconds == nil ? nil : HighScores.SHIFT_TABLE
         // main.js hands the fare loop the shift at construction (L1629+); the same numbers.
         fares.setShift(shiftSeconds, today?.day.target)
         showModeHud()
@@ -387,7 +387,7 @@ final class RunFlow {
         store?.setItem(RunFlow.MODE_KEY, mode)
         today = planDay(mode)
         shiftSeconds = planShift(today, mode)
-        scoreTable = shiftSeconds == nil ? nil : Highscores.SHIFT_TABLE
+        scoreTable = shiftSeconds == nil ? nil : HighScores.SHIFT_TABLE
         Difficulty.setFloor(today?.day.floor ?? 0)
         fares.setShift(shiftSeconds, today?.day.target)
         shiftShown = nil
@@ -705,12 +705,12 @@ final class RunFlow {
     // main.js L6446: offer the run to the table and build what the card needs to show it.
     private func collectScores() -> RunEndScores? {
         if !isRankedRun() { return nil }
-        let result = Highscores.recordRun(cash: fares.money, fares: Double(fares.delivered), seconds: fares.elapsed,
+        let result = HighScores.recordRun(cash: fares.money, fares: Double(fares.delivered), seconds: fares.elapsed,
                                           shift: Difficulty.shiftFor(Double(fares.delivered)).name,
-                                          store, scoreTable ?? Highscores.KEY)
+                                          store, scoreTable ?? HighScores.KEY)
         if result.entries.isEmpty { return nil }
         return RunEndScores(entries: result.entries, rank: result.rank, id: result.id,
-                            name: Highscores.lastName(store), onName: result.setName)
+                            name: HighScores.lastName(store), onName: result.setName)
     }
 
     // main.js L6472: Arcade alone goes to Game Center.
