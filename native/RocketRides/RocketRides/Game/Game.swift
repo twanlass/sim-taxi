@@ -216,6 +216,8 @@ final class Game {
             }
         }
         camera.cutTo(traffic.taxi.x, traffic.taxi.z, PLAY_ZOOM, 0, aspect)
+        makeWeather(snowDay: flow?.snowDay ?? false)
+        prerollWeather()
     }
 
     /// main.js's street modules, each at its own seed offset from the run (L1316-L2843, L3357).
@@ -254,9 +256,12 @@ final class Game {
         }
         flocks = box.flocks
         ducks = Ducks(rng: Rng(run + 299), pond: DuckPond.load(street))
-        // LOOK: `rainAt`/`rainSoon` wait on the squall (slice 8); `blocked` lacks the robbery (story).
+        // L3551: the squall's rain puts a fire out and keeps one from starting. LOOK: `blocked`
+        // lacks the robbery (story). The weather is built after this, so both are read late.
         fire = Fire(kit: kit, data: FireData.load(street), rng: Rng(run + 611), traffic: traffic,
-                    blocked: { [unowned self] in traffic.taxi.staged || (self.fares?.state.gameOver ?? false) })
+                    blocked: { [unowned self] in traffic.taxi.staged || (self.fares?.state.gameOver ?? false) },
+                    rainAt: { [unowned self] x, z in self.weather?.squall?.rainAt(x, z) ?? 0 },
+                    rainSoon: { [unowned self] x, z, ahead in self.weather?.squall?.rainSoon(x, z, ahead) ?? 0 })
         // LOOK: the exhaust's puffs wait on the dust pool.
         garbage = Garbage(kit: kit, rng: Rng(run + 731), traffic: traffic, plan: GarbagePlan.load(street), rig: GarbageRig.load(street),
                           routing: GarbageRouting(
@@ -268,6 +273,91 @@ final class Game {
     }
 
     private var garageSite: GarageSite?
+
+    // MARK: The weather (docs/native.md slice 8)
+
+    /// main.js's weather (Game/LookState.swift `WeatherGlue`): the squall, the rain, Arcade's
+    /// turning weather, the snow, lightning, the daylight and the city's lights. Stepped in `tick`
+    /// where main.js steps it (L9408-9409); the renderer draws its `look`.
+    private(set) var weather: WeatherGlue?
+    /// The ⚙️ panel's hidden Fast weather row (`settings.get().fastWeather`), set by the app: `Game/`
+    /// reads no settings store of its own, so the Mac trace tools build without one.
+    var fastWeatherSetting: () -> Bool = { false }
+    /// main.js `pedalsShown`'s weather half: the squall's crossings and Arcade's clock have started.
+    private var weatherBegun = false
+
+    /// Builds the weather for a Snow Day or a dry one (a boot-time decision on the web; a rebuild
+    /// here when the flow's day disagrees, as the web's `snowMismatch` reload does).
+    /// `-snow <depth>` is `?snow=0.8`: the Snow Day's snow on any run, its cover held there.
+    /// `-weather sun|squall|snow` is `?weather=`: an Arcade run's first spell pinned.
+    private func makeWeather(snowDay: Bool) {
+        let d = UserDefaults.standard
+        let pin: Double? = d.object(forKey: "snow") != nil ? d.double(forKey: "snow") : nil
+        let kind = d.string(forKey: "weather").flatMap { WEATHER_KINDS.contains($0) ? $0 : nil }
+        let w = WeatherGlue(runSeed: Int(runSeed), snowDay: snowDay || pin != nil, kind: kind, snowPin: pin)
+        let taxi = traffic.taxi
+        // main.js L2287 `snowTracks`: every car's tyres in the cover, the taxi's lifted while airborne.
+        w.snowTracks = { [unowned self, unowned w] in
+            let cars: [SnowTreader] = [taxi] + self.traffic.cars
+            w.snow?.stamp(cars, airborne: { c in c === taxi ? max(0, Double(self.traffic.taxiPose.position.y)) : 0 })
+        }
+        w.taxiPlowed = { [unowned w] in (w.snow?.trackAt(taxi.x, taxi.z) ?? 0) >= PLOWED }   // L2841
+        let fast = d.bool(forKey: "weatherfast")                                            // ?weatherfast
+        w.fastWeather = { [unowned self] in fast || self.fastWeatherSetting() }
+        weather = w
+        weatherBegun = false
+    }
+
+    /// What the renderer draws the weather from (Render/WeatherRender.swift): the look, and the
+    /// maps and the bolt only while something would read them, so a fair day hands over no bytes.
+    func weatherInputs() -> WeatherInputs? {
+        guard let w = weather else { return nil }
+        let look = w.look
+        var out = WeatherInputs(look: look)
+        if let squall = w.squall, look.wet.uRainWet > 0 || look.clouds.uCell.w > 0.5 { out.wetMap = squall.texData }
+        if let snow = w.snow, look.snow.uSnow.x > 0 { out.tracks = snow.data; out.tracksVersion = snow.uploadVersion }
+        if look.boltVisible, let l = w.lightning { out.bolt = l.positions }
+        if let rain = w.rain {
+            out.mirrorSky = SIMD3(Float(rain.skyClear.r), Float(rain.skyClear.g), Float(rain.skyClear.b))
+        }
+        return out
+    }
+
+    /// The frame's camera as the weather reads it (three's camera: last frame's, as on the web).
+    private func weatherCamera() -> WeatherCamera {
+        let p = camera.position, t = camera.state.target
+        let z = simd_normalize(p - t)
+        let x = simd_normalize(simd_cross(SIMD3<Double>(0, 1, 0), z))
+        let y = simd_cross(z, x)
+        return WeatherCamera(position: p, direction: -z, right: x, up: y,
+                             halfWidth: camera.halfHeight * camera.aspect, halfHeight: camera.halfHeight)
+    }
+
+    /// `-squall <0..1>` (`?squall=0.45`) and `-weather rain` (the same at 0.5): the cell that far
+    /// along a crossing before the first frame. The web pins the cell; here the crossing clock is
+    /// set 30 s short of it and the weather alone is run up to it, so the wet map, the lens and
+    /// the city's lights are where they would be.
+    private func prerollWeather() {
+        let d = UserDefaults.standard
+        guard let w = weather, let squall = w.squall else { return }
+        var at: Double? = d.object(forKey: "squall") != nil ? d.double(forKey: "squall") : nil
+        if d.string(forKey: "weather") == "rain" { at = at ?? 0.5 }
+        guard let at else { return }
+        let lead = 30.0
+        squall.seek(max(0, 20 + min(1, max(0, at)) * SQUALL_CROSS - lead))   // squall.js FIRST = 20
+        let cam = weatherCamera(), taxi = XZ(x: traffic.taxi.x, z: traffic.taxi.z)
+        for _ in 0..<Int(lead / Game.step) { w.update(Game.step, camera: cam, taxi: taxi, viewH: viewSize.y) }
+        weatherBegun = true   // the clock is running: the pedals do not start it again
+    }
+
+    /// `-strike 1`: lightning now (lightning.js `strike`), for a still of the bolt and its flash. The
+    /// app calls it after `-steps`, so the bolt is on the frame the still draws.
+    func strikeNow() {
+        guard let w = weather, let l = w.lightning else { return }
+        let cam = weatherCamera()
+        l.strike(cameraDirection: cam.direction)
+        w.update(Game.step, camera: cam, taxi: XZ(x: traffic.taxi.x, z: traffic.taxi.z), viewH: viewSize.y)
+    }
     /// main.js L11109 `stageOpening`, with a phone's framing (`isNarrow`): the car. At boot and
     /// again for every Play again (the flow's `stageOpening` step), which parks the taxi in the garage.
     private func stageOpening() {
@@ -318,6 +408,10 @@ final class Game {
         h.taxiCrashed = { [unowned self] in self.traffic.taxi.crashed }
         flow = RunFlow(store: Progress.pageStore, settings: GameSettings.shared, fares: fares, waves: waves, timers: timers,
                        hooks: h, skipTitle: skipTitle)
+        // The web reloads into a Snow Day (or out of one); the app rebuilds the weather instead.
+        if let w = weather, let f = flow, w.snowDay != f.snowDay, UserDefaults.standard.object(forKey: "snow") == nil {
+            makeWeather(snowDay: f.snowDay)
+        }
     }
 
     /// Whether the app opens straight into a run, with no title: `-play [story|arcade]`, and the
@@ -361,6 +455,7 @@ final class Game {
                 case .stageOpening: stageOpening()
                 case .cutToDoor: opening?.cutToDoor()
                 case .boostReset: boost.reset()
+                case .weatherTurnReset: weather?.reset()   // the tick begins it again (main.js L9482)
                 default: break
                 }
             default: break
@@ -395,14 +490,21 @@ final class Game {
         // same at 1x (the ending's slow motion is not ported) and stop while paused.
         timers.advance(by: dt * 1000)
         if let flow { perform(flow.frame()) }                // L9245, before the tick
+        // main.js L9408-9409: `rain.update(dt, camera)`, `applyWeather(dt)`, on last frame's camera.
+        // Night, for the searchlight, the steam and the mist: off the sun's own power (L9405).
+        var dark = 0.0
+        if let w = weather {
+            let look = w.update(dt, camera: weatherCamera(), taxi: XZ(x: taxi.x, z: taxi.z), viewH: viewSize.y)
+            dark = 1 - wSmoothstep(look.sunIntensity, 0.3, 2.6)
+        }
         fx?.updateEarly(dt, taxi: taxi, taxiWorld: compose(traffic.taxiPose.position, traffic.taxiPose.quaternion, SIMD3(repeating: TAXI_SCALE)),
-                        free: freeDrive?.active() ?? false, dark: 0)   // LOOK: `dark` waits on LookState
+                        free: freeDrive?.active() ?? false, dark: dark)
         watch.update(dt, taxi, max(0, traffic.taxiPose.position.y))   // main.js L9419-9425
         hoopers?.update(dt)
         boombox?.update(dt)
         skaters?.update(dt)
         ltrain?.update(dt)                                   // main.js L9426
-        ltrain?.setBeams(runningLightsAt(taxi.x, taxi.z))    // LOOK: the sun's share (L9430) waits on LookState
+        ltrain?.setBeams(max(runningLightsAt(taxi.x, taxi.z), dark))   // L9430: in the rain, and after dark
         taxi.swipeOffset = 0; taxi.swipeSlope = 0
         streetProps?.update(dt, StreetPropsTaxi(x: taxi.x, z: taxi.z, yaw: taxi.yaw, v: taxi.v, free: true,
                                                 crashed: taxi.crashed, staged: taxi.staged, passOffset: taxi.passOffset))  // L9515
@@ -415,6 +517,21 @@ final class Game {
         taxi.braking = brakeHeld
         for flock in flocks { flock.update(dt, taxi) }       // L9414, before the traffic
         ducks?.update(dt)
+        // main.js L9477-9482: the squall's crossings, and an Arcade run's weather clock, start with
+        // the pedals; after Play again (which stops them) once the taxi is out of the garage.
+        if let w = weather, pedalsDue, !(flow?.parked() ?? false) {
+            let arcade = flow?.runMode == "arcade"
+            if !weatherBegun {
+                weatherBegun = true
+                w.begin(arcade: arcade)
+                // `-weatherat <s>` (`?weatherat=`): the Arcade weather clock started that far in.
+                let at = UserDefaults.standard.double(forKey: "weatherat")
+                if at > 0 { w.weatherTurn?.seek(at) }
+            } else if let turn = w.weatherTurn, !turn.state.running {
+                w.squall?.begin()
+                w.beginWeatherTurn(arcade: arcade)
+            }
+        }
         // Before the traffic: the vignette *is* the taxi's physics while it runs (main.js L9457).
         opening?.update(dt)
         if !debugPickup { freeDrive?.update(dt) }   // -pickup drives the taxi itself until the rider boards
@@ -622,6 +739,19 @@ final class Game {
         boombox?.write()
         fx?.pose(kit: kit)
         if let fares { faresPose?.pose(fares) }
+        if let look = weather?.look {
+            // The city's lights (main.js `rainLightsOn`, L2949): the panes always, the lamps and the
+            // depot's office only in a city with rain (a Snow Day builds none of them).
+            kit.node("litWindows")?.visible = true
+            for name in ["lampPosts", "lampHeads", "lampPools", "depotWindows"] { kit.node(name)?.visible = look.rainEnabled }
+            // `setTaxiHeadlights(level)` (citylights.js L530): every part scaled by the level, hidden at
+            // 0, and the whole group off while the taxi is wrecked (main.js L9410).
+            if let group = kit.node("taxiHeadlights") {
+                group.visible = !traffic.taxi.crashed
+                let level = Float(look.taxiHeadlights)
+                for part in kit.children(of: group) { part.scale = SIMD3(repeating: level); part.visible = level > 0 }
+            }
+        }
         if let band = kit.node("route-line") {
             band.visible = routeLine.visible
             let u = routeLine.u

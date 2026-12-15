@@ -52,6 +52,7 @@ final class GameView: UIView {
         if (settings.live || renderer?.kit != nil) && !UserDefaults.standard.bool(forKey: "frozen") {
             do {
                 game = try Game(kit: renderer?.kit)
+                game!.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
                 game!.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
                 // -steps <n>: that many fixed steps before the first frame (a still of a run under way).
                 // -drive "dx,dy": a thumb held on the stick at that push, with the gas down, for those steps.
@@ -60,6 +61,7 @@ final class GameView: UIView {
                     game!.setPedal("gas")
                 }
                 for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game!.tick(Game.step) }
+                if UserDefaults.standard.bool(forKey: "strike") { game!.strikeNow() }
                 game!.pose()
                 syncRenderer()
                 GameUI.shared.attach(game!)   // the stick and the pedals drive it (UI/GameBridge.swift)
@@ -188,6 +190,10 @@ final class GameView: UIView {
             renderer.camera = (c.viewMatrix, Float(c.halfHeight * wide), Float(c.near), Float(c.far))
             renderer.waterTime = Float(game.waterTime)
             renderer.edgeFogTime = Float(game.edgeFogTime)
+            if renderer.weatherOn {
+                renderer.weather = game.weatherInputs()
+                renderer.pointsHigh = Float(bounds.height)
+            }
         }
     }
 

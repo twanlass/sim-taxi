@@ -149,3 +149,9 @@ final class GameSettings {
         return { [weak self] in self?.listeners.removeAll { $0.id == id } }
     }
 }
+
+extension GameSettings {
+    /// The app's one settings store, on the device's own defaults (Game/Progress.swift
+    /// `DefaultsStore`). Here rather than in UI/ so the Mac trace tools can compile Game/ alone.
+    static let shared = GameSettings(storage: .given(DefaultsStore.shared))
+}

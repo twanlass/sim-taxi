@@ -113,6 +113,14 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-hud 1` | The timing overlay (fps, GPU time, thermal state). Off by default now that the game's own HUD is up. |
 | `-uipreview <state>` | The 2D interface over fake data (`UI/UIPreview.swift`; states listed at its top). The game is left alone. |
 | `-pickup 1`, `-wide <k>` | Stills aids: hop the taxi to the first rider; widen the camera by `k` |
+| `-weather <sun\|squall\|snow>` | As `?weather=`: an Arcade run's first spell pinned (`WeatherTurn`'s `kind`). Story keeps its squall. |
+| `-weather rain` | Native only: `-squall 0.5`, the cell over the middle of its crossing, for a still of the rain |
+| `-weather off` | Native only: the renderer without the weather (function constant 3 off), for a cost A/B. The game still steps it. |
+| `-squall <0..1>` | As `?squall=`: the cell that far along a crossing on the first frame. The web pins it; here the crossing clock is set 30 s short and the weather alone runs up to it, so the wet map, the lens and the lights have caught up. |
+| `-snow <depth>` | As `?snow=0.8`: Snow Day's snow on any day, its cover held at that depth |
+| `-weatherat <s>` | As `?weatherat=`: an Arcade run's weather clock started that far in |
+| `-weatherfast 1` | As `?weatherfast`: Arcade's weather turns quickly (the ⚙️ panel's hidden Fast weather row) |
+| `-strike 1` | Lightning on the frame a still draws (after `-steps`) |
 
 ## What the app adds that the web lacks
 
@@ -678,9 +686,73 @@ ported (from `native-modes`, `Game/`):
   `Highscores.swift` on a case-insensitive disk), one `Backstory`, and the integration line's
   `ShiftBar` with the percentages the web's DOM carries added for the trace.
 
-### 8. Weather
+### 8. Weather: rendering wired; checked on the Mac, not yet in the simulator
 
-Rain, snow, the squall, lightning, and any effects still left over.
+**State.** `Game/LookState.swift` `WeatherGlue` is main.js's weather: the squall, the rain, Arcade's
+turning weather, the snow and plough, lightning, the daylight and the city's lights, traced against
+the web by `tools/weathertrace.mjs --all` (after merging the integration line: story 1.34e-11,
+arcade a/b/c/fast 4.55e-12, snowday 7.28e-12). `Game` owns one (`weather`), built for the flow's day
+(a Snow Day rebuilds it, where the web reloads) and stepped at the top of `tick`, where main.js
+steps `rain.update` and `applyWeather` (L9408-9409). It begins with the pedals (L9477, L9482) and
+resets on Play again (`.weatherTurnReset`). Its `dark` (`1 - smoothstep(sun intensity, 0.3, 2.6)`)
+feeds `fx.updateEarly` and the L train's beams (`max(runningLightsAt, dark)`), which closes the two
+`// LOOK:` comments that waited on it. `Game.weatherInputs()` hands the renderer the frame's
+`LookState` and, only while something reads them, the wet map, the snow's track map and the bolt.
+
+**Rendering.** The lit surface's hooks live in `fs_main` behind function constant 3, `useWeather`
+(on for the game, off for a station and `-frozen`, so the parity stills compile none of it):
+
+- the frame's sun, hemisphere, sky, haze band and fog bank's colour come from the `LookState`
+  rather than the bake's header (equal to the last digit on a fair day: checked);
+- the cloud light (`cloudSun`, the cell's shade and the lightning flash) scales the sun and sky
+  terms of every lit draw and the water's sun, each behind a uniform test;
+- wet ground (`wetAlbedo`, then `wetFinish` after the paving: the mirror, the ripples' sheen and
+  the glint) on the ground, manholes and bridges; wet leaves on the grass and the canopy fuzz; the
+  snow's cover on every `Prop*` material, the bridges as decks;
+- the switched lights: the lit panes, the lamp heads and the depot's office discard below
+  `litOn`, and the lamp pools and headlight cones draw their own display colour, additive.
+
+`Render/WeatherRender.swift` (`WeatherLayers`) packs `WeatherU` and adds the passes:
+
+- **the mirror** (rain.js L315-455), only while `LookState.mirrorOn`: the frame's draws from
+  `Rain.mirrorCamera` into a half-size target, wet level 0, no sky, pools or route band;
+- **the layers**, in the main pass after the transparents, each gated on the CPU on what it would
+  draw: streaks, splashes, the shafts (cover over 0.08), the squall's rays, the flakes, the bolt;
+- **the lens** (gpulens.js), only while `lensOn`: the composite lands in a target of the lens's own
+  and the drops copy it to the drawable. AO path only (the default).
+
+A fair day adds no pass and no draw; its cost is the branches above, and the lamp heads' and
+panes' discard. Stills from `tools/macstill` (below): `shots/slice8-rain.jpg` (`-weather rain`),
+`slice8-snow.jpg` (`-snow 0.8`), `slice8-bolt.jpg` (`-weather rain -strike 1`). Against the build
+before it, a fair-day still differs only where the lamp heads and the depot's windows were.
+
+**`tools/macstill`** (`tools/macstill/build.sh`, then `build/macstill/still -still x.png ...`) draws
+the game as one still on the Mac's GPU with the app's own launch arguments, for when another
+session owns the simulator. `Renderer.swift` builds on macOS for it (`#if canImport(UIKit)`).
+
+**Approximated.**
+
+- The kit carries no `aLitAt`/`aLitXZ` (tools/rrsc.mjs keeps position, normal, colour, uv, aMat),
+  so `Renderer.litAnchors` rebuilds them: a pane's anchor is its own centre, as the web stamps it,
+  but its threshold is a hash in `LIT_AT.punched`'s range rather than the web's rng draw; a lamp
+  head takes the nearest pool's. Which pane lights first differs; how many, and when, do not.
+- Surfaces are picked by draw name (`Renderer.weatherFlags`), and the bake merges each bridge whole,
+  so a bridge's rails get wet and snowy too. No `rainDeck` lift on the arches.
+- The cloud light is applied on every lit draw (the web leaves a few out).
+- Lamp heads and the depot's office now switch off in daylight, as on the web; the bake drew them
+  always lit.
+- `-squall` runs the weather up to the cell rather than pinning it (no pinned squall in the port).
+
+**Not done.** The plough, the rink, the holiday lights and the clouds' rain tint are traced but
+not drawn. No night: the daylight cycle is off in the game and there is no `?night` to mirror, and
+the shadow matrices are the bake's. The lens is drawn on the AO path only. `Game.swift` still
+reads `GameSettings.shared` (in `UI/`) at L165 and L342, so `swiftc` over `Sim/ Game/` alone fails;
+the weather trace builds its own file list and is unaffected.
+
+**For the simulator.** `-play story -steps 300 -still x.png` with `-weather rain`, `-snow 0.8`,
+`-squall 0.3` and `-strike 1`: the mirror's orientation, the splash crown's sign (`weather_splash_vertex`
+keeps the web's negated `corner.y`, marked UNCERTAIN), the lens; and a fair still against the last
+one, which should differ only at the lamp heads.
 
 ## Beside the slices: the particle effects and the ambient animations (wired)
 
@@ -782,6 +854,9 @@ out of date.
 | `Render/Shaders.metal`: haze, edge fog, grade, sky | `src/game/gpufog.js`, `src/game/colorgrade.js`, `src/game/scene.js` | 91374738 |
 | `Render/Shaders.metal`: painterly ground | `src/util/gpupaving.js` | 91374738 |
 | `Render/Shaders.metal`: water | `src/city/gpuwater.js`, `src/city/riverwater.js` | 91374738 |
+| `Render/Shaders.metal`: weather hooks, `Render/WeatherRender.swift` | `src/game/gpuwet.js`, `gpulit.js`, `gpurain.js`, `gpusnowfall.js`, `gpulens.js`, `rain.js` (the mirror), `src/util/gpuclouds.js`, `gpusnow.js`, `src/geometry/lights.js` (`coneMaterial`) | 91374738 |
+| `Render/Weather/*.h`, `*.metal` | the same | 91374738 |
+| `Game/LookState.swift`, `Squall.swift`, `Rain.swift`, `Snow.swift`, `Plow.swift`, `Lightning.swift`, `Weather.swift`, `Daylight.swift`, `CityLights.swift`, `HolidayLights.swift`, `Rink.swift` | `src/main.js` `applyWeather`, `src/game/squall.js`, `rain.js`, `snow.js`, `plow.js`, `lightning.js`, `weather.js`, `daylight.js`, `citylights.js`, `holidaylights.js`, `src/city/rink.js` | 91374738 |
 | `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |
 | `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | b5753cb5 |
 | `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |
