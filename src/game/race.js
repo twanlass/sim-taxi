@@ -459,6 +459,7 @@ export function createRivalMesh() {
   group.name = 'race-rival';
   group.rotation.order = BODY_EULER_ORDER;
   const shell = new THREE.Group();
+  shell.name = 'race-rival-shell';
   group.add(shell);
 
   const bodyGeo = rivalBodyGeometry();
@@ -466,19 +467,23 @@ export function createRivalMesh() {
   // hop, and `rig` carries the body on its rams over wheels that stay where they are. The glow
   // stays out of both, on the road.
   const lift = new THREE.Group();
+  lift.name = 'race-rival-lift';
   shell.add(lift);
   const rig = new THREE.Group();
+  rig.name = 'race-rival-rig';
   lift.add(rig);
   const body = new THREE.Mesh(bodyGeo, propMaterial({ gloss: { geometry: bodyGeo, floor: SILL_Y } }));
   // The body is baked white under the paint (see `carGeometry`), and the wing baked dark, so one
   // multiply paints the car and leaves the wing and the glass dark.
   body.material.color.set(color('racerBody'));
+  body.name = 'race-rival-body';
   body.castShadow = true;
   body.receiveShadow = true;
   rig.add(body);
 
   const stripeGeo = stripeGeometry();
   const stripe = new THREE.Mesh(stripeGeo, propMaterial({ gloss: { geometry: stripeGeo, floor: SILL_Y } }));
+  stripe.name = 'race-rival-stripe';
   stripe.receiveShadow = true;
   rig.add(stripe);
 
@@ -492,6 +497,7 @@ export function createRivalMesh() {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   }));
+  glow.name = 'race-rival-glow';
   glow.renderOrder = 1;
   shell.add(glow);
 
@@ -499,8 +505,9 @@ export function createRivalMesh() {
   const wheelMat = propMaterial({ gloss: { geometry: wheelGeo } });
   // All four are their own meshes rather than the rear pair baked into the body as on every other
   // car: a body that bounces on its rams has to leave its wheels behind on the road.
-  const allWheels = wheelAnchors(CAR_LEN, CAR_W).map((anchor) => {
+  const allWheels = wheelAnchors(CAR_LEN, CAR_W).map((anchor, k) => {
     const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+    wheel.name = `race-rival-wheel-${k}`;
     wheel.position.set(anchor.x, anchor.y, anchor.z);
     wheel.castShadow = true;
     wheel.userData.front = anchor.front;
@@ -584,6 +591,7 @@ export function createRace({
     new THREE.PlaneGeometry(HIT_W, HIT_H),
     new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }),
   );
+  hit.name = 'race-offer-hit';
   hit.quaternion.copy(BILLBOARD);
   hit.position.copy(VIEW_UP).multiplyScalar(HIT_H / 2 - 1.5);
   offer.add(hit);
@@ -593,6 +601,7 @@ export function createRace({
 
   // The finish: the waypoint ring on the junction, and a flag planted on its corner.
   const finishRing = createTargetRing(color('waypoint'));
+  finishRing.group.name = 'race-finish-ring';
   finishRing.setWaypoint(true);
   finishRing.group.visible = false;
   scene.add(finishRing.group);

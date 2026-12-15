@@ -230,6 +230,7 @@ export function createTargetRing(colorHex) {
     RIM_GEO,
     unlitMaterial({ color: color.clone(), depthWrite: false }),
   );
+  rim.name = 'ring-rim';
   rim.renderOrder = 4;
   // Raycast on purpose: the disc is part of its marker's tap target, and the near half of it lies
   // in front of the marker's hit quad — see `postGroup` in geometry/marker.js.
@@ -241,10 +242,12 @@ export function createTargetRing(colorHex) {
     opacity: ROUTE_OPACITY,
     depthWrite: false,
   }));
+  fill.name = 'ring-fill';
   fill.renderOrder = 3;   // under the rim, so the rim still reads as an edge
   group.add(fill);
 
   const sweep = createSweepFor(SWEEP_GEO, colorHex);
+  sweep.mesh.name = 'ring-sweep';
   group.add(sweep.mesh);
 
   // The checkpoint's ping — see WAYPOINT_DOT_R. Hidden unless `setWaypoint` turns it on. Over the
@@ -257,6 +260,7 @@ export function createTargetRing(colorHex) {
     opacity: WAYPOINT_DOT_ALPHA,
     depthWrite: false,
   }));
+  dot.name = 'ring-dot';
   dot.renderOrder = 3.5;
   dot.raycast = () => {};
   dot.visible = false;
