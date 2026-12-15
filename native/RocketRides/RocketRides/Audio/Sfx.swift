@@ -244,7 +244,7 @@ final class Sfx {
         self.radioFade = radioFade
         self.menuSongs = menuSongs
         onAir = !menuMusic
-        state.muted = store?.getItem(MUTE_KEY) == "1"
+        state.muted = store?.getItem(SFX_MUTE_KEY) == "1"
         if let text = store?.getItem(OPENERS_KEY), let data = text.data(using: .utf8),
            let list = try? JSONSerialization.jsonObject(with: data) as? [String] {
             lastOpeners = list
@@ -680,7 +680,7 @@ final class Sfx {
 
     func setMuted(_ on: Bool) {
         state.muted = on
-        store?.setItem(MUTE_KEY, on ? "1" : "0")
+        store?.setItem(SFX_MUTE_KEY, on ? "1" : "0")
         if out == nil { return }
         master.gain.setTargetAtTime(masterLevel(), ctx.currentTime, 0.02)
         musicBus.gain.setTargetAtTime(musicLevel(), ctx.currentTime, 0.02)

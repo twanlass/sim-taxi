@@ -311,10 +311,85 @@ bank, no race), with Joystick mode's collect-by-driving-up (`setSteered(true)`).
 Cops, the cruiser, the robbery, the street race, the drawbridge and boats, the L train, people and
 scatter, crashes, the wreck, the replay and the iris.
 
-### 6. Audio, haptics, Game Center and the thermal governor
+### 6. Audio, haptics, Game Center and the thermal governor: ported and traced, not yet wired
 
-Audio is an `AVAudioEngine` player pool with `sfx.js`'s mix table, reading the same files from
-`assets/audio` by reference.
+Branch `native-audio`. Everything below builds in the app and is checked on the Mac; **none of it
+is called from `Game.swift` yet** (the integrator wires it on merge: see "The entry point").
+
+**What is ported.**
+
+| Swift | What it is |
+|---|---|
+| `Audio/SfxGraph.swift` | A Web Audio shaped graph of plain objects (gain, panner, biquad, source) whose `AudioParam` is a real timeline: `setValueAtTime`, both ramps, `setTargetAtTime`, `cancelScheduledValues`, evaluated as the spec says. No audio framework in it. |
+| `Audio/Sfx.swift`, `SfxRadio.swift`, `SfxTables.swift`, `SfxMix.swift` | `src/game/sfx.js` line for line on that graph: the effects, the beds, the engine and its pitch, Loco, the siren, the rotor, the station and its queue, the dash radio's swell, mute, volumes, hold and duck. `SfxMix` reads `assets/audio/mix.json` (the mix table) as the web does. |
+| `Audio/GameAudio.swift` | main.js's sound glue: every `sfx.play` main.js makes and the haptic beside it, as one `Event` enum whose cases name their main.js lines; `placeAt`, the siren and cop-squeal levels, `ambientLevels`, `cityOneShots`, the drive-through speaker, and the per-frame `sfx.update` call. Foundation only. |
+| `Audio/SfxEngine.swift` | The backend: an `AVAudioEngine` with a pool of `AVAudioPlayerNode`s (22 plain, 10 behind a varispeed for rates off 1, 4 for the station). It plays the graph's *sources* and reads every gain on a voice's path off the params' timelines a hundred times a second. |
+| `Audio/DashRadioUnit.swift` | The dash radio (high-pass, bump, the tanh crush to 32 levels a side, low-pass) as one audio unit computed sample for sample with Web Audio's biquad formulas, plus the two synthesised sources: the AM static and the helicopter's rotor. |
+| `Audio/AppAudio.swift` | The app's one handle: builds the four pieces from the bundle and passes main.js's calls through. iOS only. |
+| `Platform/Haptics.swift`, `HapticPatterns.swift` | `util/haptics.js` on UIKit's feedback generators (held for the app's life, `prepare()`d after each fire) and Core Haptics for the combo patterns, as `ios/SimTaxi/HapticsBridge.swift` and `ComboHaptics.swift` do. |
+| `Platform/GameCenter.swift` | `util/gamecenter.js` on GameKit. Compiles and runs; reaches no leaderboard under the development bundle id (no App Store Connect record, no entitlement), and fails silent by design. |
+| `Platform/Governor.swift` | `src/game/governor.js`, the thermal governor's steps. |
+
+The files are bundled **by reference**: project.yml lists `../../assets/audio` as a folder resource,
+so the app carries the same `.m4a` masters and `mix.json` the web serves, as `audio/` (9.8 MB),
+and nothing is copied into `native/`.
+
+**Traced.** `node tools/audiotrace.mjs --all` runs `sfx.js` under node with Web Audio stubbed (every
+node, connection, param call and start/stop written down with its context time) and the Swift
+through the same scripted run (`native/RocketRides/tools/audiotrace/`, Foundation only):
+
+- the schedule: **206,302 lines, 771,446 numbers, worst difference 2.4e-15**;
+- the governor over eight scripted cases: **4,437 lines, 13,199 numbers, difference 0**;
+- haptics: all **17 events** resolve to the same knock or pattern as the web's tables.
+
+`GameAudio`'s event glue is a transcription of main.js, checked by reading against its line
+references rather than traced: it is the *calls* main.js makes, and the trace covers what each call
+does.
+
+**Played.** `native/RocketRides/tools/audiorender/build.sh && build/audio/audiorender` renders
+`SfxEngine` offline (AVAudioEngine's manual mode, no speakers) and checks what comes out against the
+files and the web's arithmetic: a horn is its file times the mix's gain to 5e-8, a delayed start lands
+on its frame, a rate of 0.7 is 1/0.7 as long, the pan gives each side the power the web's panner
+would (to 0.00 dB at -0.7, -0.35 and 0.28), the beds run 20 s without a gap, hold and mute are
+silent, the rotor chops at 11 Hz, the station crosses a join with no gap and through the dash has
+less top, the biquads hit their corners, and a 13 s scripted run peaks at 1.26 with at most 26
+voices at once and none stolen. All checks pass.
+
+**Where AVAudioEngine is not Web Audio** (each is measured in `SfxEngine.swift`'s header):
+
+- No gain nodes and no automation: a voice's level is the product of the gains on its path, sampled
+  at 100 Hz and eased by the mixer across one render block, so a curve arrives as ~10 ms straight
+  pieces (the shortest curve in the game is a 20 ms time constant).
+- A mixer input stops at 1: every player is turned down by 8 and a fixed +18.06 dB after the effects
+  mixer puts it back.
+- A volume set as a sound starts ramps from the player's last volume, so every sound is led in by
+  12 ms of silence. Everything is late by the same 12 ms, so nothing moves against anything else.
+- The pan is a balance, not a StereoPannerNode: `aimed` converts per voice from how alike the
+  file's two channels are.
+- Sounds are started ahead of the host clock by the measured render pipeline (37–43 ms on a Mac),
+  so one asked for now is in step with one scheduled behind it.
+- One-shots over 8 s are streamed from disk rather than held decoded.
+
+**The entry point.** `AppAudio` (Audio/AppAudio.swift). `Game` makes one (`AppAudio()`, nil if the
+bundle has no `audio/`) and calls:
+
+| When | Call | main.js |
+|---|---|---|
+| every live tick, after `traffic.update` | `frame(dt, GameAudio.Frame)` (taxi speed/crashed/air/blinker/boost, `boostCruise()`, holding, over, menu, sirens, rotor, the ambient beds, the city's counters) | L9603–9614 |
+| every frame, before the early returns | `hold(paused \|\| newMove mid-run \|\| ...)` | L9157 |
+| frames the world is frozen (robber's line, bank job, race ask) | `still()` | L9191, L9200, L9212 |
+| after `opening.update` | `openDashIfDue(openingBusy:)` | L9460 |
+| every frame | `audio.driveThruSpeaker(inLot: burgerRun.holdsTaxi())` | L8202 |
+| the New Move card after the run | `cityAudio(...)` | L7841 |
+| game events | `event(.board / .delivered / .horn / .bump / .wreck / .loco / .kick / .brakePedal / .land / ...)`; each case names its line | see `GameAudio.Event` |
+| TaxiFx's events | `taxiFx(e)` (its `.sfx` and `.haptic`; `.shake`/`.shock` stay with the caller) | L7375–7682 |
+| a bare buzz | `haptic(name)` | L4743, L9324, L9537, L9983, L10175, L10204 ... |
+| Play / play again / quit | `goOnAir()` / `newRun()` / `offAir()` | L8531, L8943, L8936 |
+| settings, Sound switch, run end | `settingsChanged(v)`, `soundChanged(on)`, `runEndStatsShown()`, `duckMusic(on)` | L2064–2074, L6558, L9160 |
+
+**Not done.** Not wired into `Game.swift`; not heard on a phone (the simulator's output is not the
+phone's 256-frame session, which `LEAD` is sized against); haptics need a real phone. The
+`?audio` panel's debug calls (`heldSounds`, `unloop`, the sound rings) are not ported.
 
 ### 7. The shell
 
@@ -470,6 +545,12 @@ out of date.
 | `Game/Route.swift`, `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`, `Urgency.swift`, `BoostMeter.swift`, `SelectPop.swift` | `src/game/route.js` (+ `routeline.js`'s path helpers), `difficulty.js`, `combometer.js`, `waves.js`, `sightline.js`, `urgency.js`, `boostmeter.js`, `selectpop.js` | 07397d63 |
 | `Game/Fares.swift`, `FareSystem.swift`, `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift`, `TaxiDoor.swift`, `FaresPose.swift` | `src/game/fares.js`, `faremarker.js`, `src/geometry/targetring.js`, `person.js` (the rider's poses), `cursebubble.js`, `src/game/taxidoor.js` | 07397d63 |
 | `Game/ShiftBar.swift`, `Pick.swift` (untraced) | `src/game/shiftbar.js`, `src/game/pick.js` (the fares' part) | 07397d63 |
+| `Audio/Sfx.swift`, `SfxRadio.swift`, `SfxTables.swift`, `SfxMix.swift`, `SfxGraph.swift` | `src/game/sfx.js`, `assets/audio/mix.json` | 33827121 |
+| `Audio/GameAudio.swift`, `AppAudio.swift` | `src/main.js`: every `sfx.*` call and the haptic beside it, `placeAt`, `sirenLevel`, `ambientLevels`, `cityOneShots`, `driveThruSpeaker` | ce2a023c |
+| `Audio/SfxEngine.swift`, `DashRadioUnit.swift` | the Web Audio graph `sfx.js` builds (the backend; no file of its own) | 33827121 |
+| `Platform/Haptics.swift`, `HapticPatterns.swift` | `src/util/haptics.js`, `ios/SimTaxi/HapticsBridge.swift`, `ComboHaptics.swift` | b6ab0d89 |
+| `Platform/GameCenter.swift` | `src/util/gamecenter.js`, `ios/SimTaxi/GameCenterBridge.swift` | d297ed10 |
+| `Platform/Governor.swift` | `src/game/governor.js` | 6942d3ad |
 
 ## Handoff (2026-12-15: the fare loop, taps, route band and HUD running)
 

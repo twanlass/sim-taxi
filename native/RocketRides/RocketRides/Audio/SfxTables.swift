@@ -210,7 +210,9 @@ let OPENERS_KEY = "simTaxi.openingSongs"
 let ROTOR_CHOP = 11.0
 let ROTOR_GAIN = 0.16
 let AAC_PRIMING = 2112.0 / 48000.0
-let MUTE_KEY = "simTaxi.muted"
+// sfx.js `MUTE_KEY`. UI/SettingsStore.swift has the same key as `MUTE_KEY`; this one is named apart
+// so the audio files still build on their own (tools/audiotrace, tools/audiorender).
+let SFX_MUTE_KEY = "simTaxi.muted"
 
 private func dB(_ d: Double) -> Double { pow(10, d / 20) }
 
