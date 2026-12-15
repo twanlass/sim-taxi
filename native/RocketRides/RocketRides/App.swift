@@ -112,6 +112,9 @@ final class GameView: UIView {
     private var pedalTouch: UITouch?
     /// A touch that came down on a fare: a tap, if it lifts close to where it landed.
     private var tapTouch: (touch: UITouch, at: CGPoint)?
+    /// Where every touch came down: one that lifts close by is a tap, which the tutorial answers
+    /// wherever it lands (its `click` listener on window, main.js L5571 `shouldIgnoreTap`).
+    private var touchStarts: [ObjectIdentifier: CGPoint] = [:]
 
     private func ndc(_ p: CGPoint) -> SIMD2<Double> {
         SIMD2(Double(p.x / bounds.width) * 2 - 1, 1 - Double(p.y / bounds.height) * 2)
@@ -133,6 +136,7 @@ final class GameView: UIView {
         if let game, game.skipOpening() { return }   // a tap on the city skips the vignette (main.js skipVignette)
         for t in touches {
             let p = t.location(in: self)
+            touchStarts[ObjectIdentifier(t)] = p
             // A rider's tap target wins over the controls under it (game/pick.js answers first on the web).
             if tapTouch == nil, let game, let f = game.fares,
                pickFare(f, at: game.camera.ray(ndc(p)).point, viewDir: game.camera.ray(ndc(p)).look) != nil {
@@ -147,6 +151,10 @@ final class GameView: UIView {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { readTouches() }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {
+            if let at = touchStarts.removeValue(forKey: ObjectIdentifier(t)) {
+                let p = t.location(in: self)
+                if hypot(p.x - at.x, p.y - at.y) < 16 { game?.shell?.tapped() }
+            }
             if let tap = tapTouch, t === tap.touch {
                 let p = t.location(in: self)
                 if hypot(p.x - tap.at.x, p.y - tap.at.y) < 16 { _ = game?.tap(ndc(p)) }

@@ -70,7 +70,9 @@ final class CrashWire {
     let ejection: Ejection
     let windshield: Windshield
     let struckGlass: Windshield
-    let hitCue = HitCue(maxHp: TAXI_HP, lowAt: SMOKE_FRACTION, midAt: BOOT_FRACTION)
+    /// `-hitcue chip|edge|both` is `?hitcue=`: off by default, as on the web.
+    let hitCue = HitCue(mode: HitCue.Mode(arg: UserDefaults.standard.string(forKey: "hitcue")),
+                        maxHp: TAXI_HP, lowAt: SMOKE_FRACTION, midAt: BOOT_FRACTION)
     /// `traffic.taxiGroup`: the taxi's own group, and the damage parts under it.
     let taxiGroup = CrNode("taxi")
     let taxiRig: TaxiDamageRig
@@ -208,6 +210,8 @@ final class CrashWire {
         collisions.onImpact { [unowned self] e in self.impact(e) }
         // L3438-3457: a Big Air that came down on a car pays Crushin' It on landing.
         traffic.onTaxiLand { [unowned self] e in
+            // L3438: Big Air (or Mega Air, off the rising drawbridge) lands on the combo meter first.
+            if e.big && !self.gameOver { self.game.shell?.landCombo(e.kind == "bridge" ? "megaair" : "launch") }
             guard e.big, self.crushOwed else { return }
             self.crushOwed = false
             if !self.gameOver { self.landCombo("crush") }
@@ -227,9 +231,7 @@ final class CrashWire {
 
     /// main.js `landCombo` (L5941): the meter only counts while there is a job.
     private func landCombo(_ key: String, _ tier: Int = 1) {
-        guard game.fares?.job() != nil else { return }
-        // LOOK: the meter's label (`popLabel('Crushin' It ×2')`) waits on the combo's HUD.
-        _ = game.combo.land(key, tier)
+        game.shell?.landCombo(key, tier)                     // the meter's step and its label (Game/ShellWire.swift)
     }
 
     // MARK: - The three hooks
@@ -242,6 +244,7 @@ final class CrashWire {
         if e.stalled { game.boost.cut() }
         let yaw = traffic.taxi.yaw
         let lost = game.combo.damage()
+        if lost { game.shell?.comboLost() }                  // L4151 `comboTag.lost = true`
         game.onCrashCue?(.bump(closing: e.closing, comboLost: lost))
         game.camera.kickShake(HIT_SHAKE + e.closing * HIT_SHAKE_PER_UNIT)
         if let fx = game.fx {

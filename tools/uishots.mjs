@@ -45,6 +45,18 @@ export const STATES = {
   newmove: { q: PLAY, steps: [{ wait: live }, { wait: 2500 },
     { eval: '__taxi.fares.state.shiftLeft = 0.2' }, { wait: '#run-end:not([hidden])' }, { wait: 3000 },
     { eval: 'document.body.classList.add("new-move-after-run"); __taxi.newMove.open("overtake")' }, { wait: 2500 }] },
+  // The shell's gaps (docs/native.md slice 7): the tutorial's two beats, the combo meter, the
+  // depot's line, the drive-through's subtitles and the robber's line with its pool.
+  tutorial: { q: `${RUN}&title=off&intro=classic`, steps: [{ wait: 'document.body.classList.contains("spotlight-on")' }, { wait: 2500 }] },
+  boosthint: { q: `${RUN}&title=off&intro=classic`, steps: [{ wait: 'document.body.classList.contains("spotlight-on")' }, { wait: 800 },
+    { eval: '__taxi.tutorialNow().dismiss(); __taxi.fares.state.delivered = 1' }, { wait: 'document.body.classList.contains("coach-boost")' }, { wait: 1500 }] },
+  combo: { q: PLAY, steps: [{ wait: live }, { wait: 2500 },
+    { eval: '__taxi.fares.markDirected(__taxi.fares.waiting()); const t = __taxi.traffic.taxi; t.driftTier = 3; t.drifts = (t.drifts ?? 0) + 1' },
+    { wait: 1300 }] },
+  depotcall: { q: PLAY, steps: [{ wait: live }, { wait: 2500 }, { eval: '__taxi.depotCall.show()' }, { wait: 1800 }] },
+  ordertalk: { q: PLAY, steps: [{ wait: live }, { wait: 2500 }, { eval: '__taxi.orderTalk.start()' }, { wait: 1900 }] },
+  robberline: { q: PLAY, steps: [{ wait: live }, { wait: 2500 }, { eval: '__taxi.robbery.force()' },
+    { wait: 'document.body.classList.contains("robber-talk")' }, { wait: 1800 }] },
   pausesettings: { q: PLAY, steps: [{ wait: live }, { wait: 2500 }, { eval: 'document.getElementById("pause").click()' }, { wait: 300 }, { eval: 'document.querySelector(".pause-settings").click()' }, { wait: 400 }] },
 };
 

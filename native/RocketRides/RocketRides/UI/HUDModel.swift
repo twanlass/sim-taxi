@@ -146,13 +146,27 @@ final class HUDModel: ObservableObject {
     }
     @Published var robberyGlow: RobberyGlowWash? = nil
 
-    /// tutorial.js: `#spotlight` (`--sx`, `--sy`, `--r0`, `--r1`, `body.spotlight-on`).
+    /// tutorial.js: `#spotlight` (`--sx`, `--sy`, `--r0`, `--r1`, `body.spotlight-on`), and
+    /// robberline.js's `#robber-spot`, the same gradient round the taxi.
     struct Spotlight: Equatable {
         var center: CGPoint
         var r0: CGFloat = 60
         var r1: CGFloat = 150
     }
-    @Published var spotlight: Spotlight? = nil
+    /// The pools follow what they light every frame, so they live in an object only SpotlightView
+    /// observes (as the iris does).
+    let spotLive = SpotLive()
+    var spotlight: Spotlight? {
+        get { spotLive.tutorial }
+        set { if spotLive.tutorial != newValue { spotLive.tutorial = newValue } }
+    }
+    /// Where each bubble's tag points this frame: the talker moves on screen with the camera, and
+    /// only the tags observe this (a new line, the rare change, still goes through `bubbles`).
+    let anchorLive = AnchorLive()
+    /// hitcue.js (`-hitcue`): the chip over the roof and the red edge, while one is up.
+    let hitCueLive = HitCueLive()
+    /// replay.js `cutFlash`: bumped on each of the crash replay's cuts; the white flash plays once.
+    @Published var replayFlash = 0
 
     // MARK: Speech bubbles
 
@@ -177,6 +191,11 @@ final class HUDModel: ObservableObject {
         var replies: [String] = []
         /// The slot's floor: `dockFloor` for the radio cue (`storyDockFloor`), else the default.
         var storyFloor = false
+        /// `pace(seconds)`: the seconds per character a voiced line types at (the order talk);
+        /// nil types at the house pace.
+        var perChar: Double? = nil
+        /// The game finished the line early (a tap on the tutorial's bubble): show it whole.
+        var typedOut = false
     }
     @Published var bubbles: [SpeechChannel: SpeechBubble] = [:]
 
@@ -252,6 +271,9 @@ final class HUDModel: ObservableObject {
         var hasClip = true
     }
     @Published var newMove: NewMove? = nil
+    /// The keys as they press, every frame of the card: the overtake's rings fill continuously, so
+    /// they live apart from `newMove` and only the key row observes them. Empty: use `newMove.keys`.
+    let newMoveKeys = NewMoveKeysLive()
 
     /// iris.js: the closing iris. `center` is `project(spot)`, `ms` the iris's own clock
     /// (`iris.elapsed()`), `holdRadius` = `IRIS_HOLD_RADIUS * pxPerUnit()` in points.
@@ -471,6 +493,38 @@ final class HUDModel: ObservableObject {
     var paused: Bool { screen == .paused }
     /// Is the run's own layer (HUD, controls, world pins) drawn at all?
     var inRun: Bool { screen == .playing || screen == .paused }
+}
+
+/// The New Move card's key row, observed by that row alone.
+final class NewMoveKeysLive: ObservableObject {
+    @Published var keys: [HUDModel.NewMoveKey] = []
+}
+
+/// The two pools of light (`#spotlight`, `#robber-spot`), observed by SpotlightView alone.
+final class SpotLive: ObservableObject {
+    @Published var tutorial: HUDModel.Spotlight? = nil
+    @Published var robber: HUDModel.Spotlight? = nil
+}
+
+/// Each bubble's tag, pinned to its talker, observed by the tags alone.
+final class AnchorLive: ObservableObject {
+    @Published var points: [HUDModel.SpeechChannel: CGPoint] = [:]
+    func put(_ channel: HUDModel.SpeechChannel, _ p: CGPoint?) {
+        let old = points[channel]
+        if let p, let o = old, abs(p.x - o.x) + abs(p.y - o.y) < 0.25 { return }
+        if p == nil && old == nil { return }
+        points[channel] = p
+    }
+}
+
+/// hitcue.js's two cues, observed by HitCueView alone. `chip`: where the bar's bottom-centre sits
+/// on screen, its scale and opacity, the white and the red widths (0...1), and whether it is low.
+final class HitCueLive: ObservableObject {
+    struct Chip: Equatable { var at: CGPoint; var scale: Double; var opacity: Double; var fill: Double; var lost: Double; var low: Bool }
+    @Published var chip: Chip? = nil
+    @Published var edge = 0.0
+    /// The two tick lines (`lowAt`, `midAt`).
+    var ticks: [Double] = []
 }
 
 /// HUDModel's iris, observed by IrisView alone (see `HUDModel.irisLive`).

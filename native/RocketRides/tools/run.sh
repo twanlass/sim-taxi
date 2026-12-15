@@ -2,7 +2,7 @@
 # Launches the installed app in the simulator with the given arguments, waits, prints its output.
 #   native/RocketRides/tools/run.sh <seconds> [app arguments...]
 # Files the app writes (a -still) must be under the repo: the simulator cannot write to /tmp.
-SIM=957AE975-4FFA-4567-9A2E-936D6C973FA6
+SIM=${SIM:-957AE975-4FFA-4567-9A2E-936D6C973FA6}
 O="$(cd "$(dirname "$0")/.." && pwd)/build/out"; mkdir -p $O
 W=$1; shift
 : > $O/app.out; : > $O/app.err

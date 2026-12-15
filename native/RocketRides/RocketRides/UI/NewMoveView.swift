@@ -31,15 +31,8 @@ struct NewMoveView: View {
                             .frame(height: 26.4)
                             .padding(.top, 5)
                         if !move.keys.isEmpty {
-                            HStack(spacing: 18) {
-                                ForEach(Array(move.keys.enumerated()), id: \.element.id) { i, key in
-                                    if i > 0 {
-                                        Text("+").font(.game(18, 700)).foregroundColor(.white.opacity(0.72))
-                                    }
-                                    NewMoveKeyView(key: key, holds: move.holds)
-                                }
-                            }
-                            .padding(.top, 14)
+                            NewMoveKeysRow(live: model.newMoveKeys, fallback: move.keys, holds: move.holds)
+                                .padding(.top, 14)
                         }
                     }
                 }
@@ -79,6 +72,25 @@ struct NewMoveView: View {
         .shadow(color: .black.opacity(0.6), radius: 14, x: 0, y: 10)
         .shadow(color: .black.opacity(0.45), radius: 3, x: 0, y: 2)
         .rotationEffect(.degrees(-2.5))
+    }
+}
+
+/// The keys in press order, as the game presses them this frame (`NewMoveKeysLive`).
+private struct NewMoveKeysRow: View {
+    @ObservedObject var live: NewMoveKeysLive
+    var fallback: [HUDModel.NewMoveKey]
+    var holds: Bool
+
+    var body: some View {
+        let keys = live.keys.isEmpty ? fallback : live.keys
+        HStack(spacing: 18) {
+            ForEach(Array(keys.enumerated()), id: \.element.id) { i, key in
+                if i > 0 {
+                    Text("+").font(.game(18, 700)).foregroundColor(.white.opacity(0.72))
+                }
+                NewMoveKeyView(key: key, holds: holds)
+            }
+        }
     }
 }
 

@@ -25,12 +25,12 @@ enum StoryBridge {
                 continue
             }
             let anchor = t.at().map(screen)
-            if let s = shown[name], s.story == t.id, var b = model.bubbles[channel], b.id == s.hud {
-                if let a = anchor, let old = b.anchor, abs(a.x - old.x) + abs(a.y - old.y) < 0.5 { continue }
-                b.anchor = anchor
-                model.bubbles[channel] = b
+            if let s = shown[name], s.story == t.id, model.bubbles[channel]?.id == s.hud {
+                // A moving talker moves its tag alone (AnchorLive), not every view on the model.
+                model.anchorLive.put(channel, anchor)
                 continue
             }
+            model.anchorLive.put(channel, anchor)
             var b = HUDModel.SpeechBubble(id: 0, title: t.title, line: t.line, anchor: anchor,
                                           tapDismisses: t.tapDismisses, tagOnly: t.tagOnly, quest: t.quest, replies: t.replies)
             b.id = model.nextBubbleId()
@@ -50,6 +50,17 @@ enum StoryBridge {
             case .haptic(let name):
                 Haptics.shared.tap(name)
             }
+        }
+        // robberline.js's pool (`#robber-spot`): round the taxi while the robber's line stops the
+        // world, at 1.4 up (the middle of the car's flank, the tutorial's own aim).
+        if story.robberLineOpen {
+            let taxi = game.traffic.taxi
+            let px = size.height / (2 * game.camera.viewZoom())
+            let spot = HUDModel.Spotlight(center: screen(SIMD3(taxi.x, 1.4, taxi.z)),
+                                          r0: CGFloat((Tutorial.POOL_CLEAR * px).rounded()), r1: CGFloat((Tutorial.POOL_EDGE * px).rounded()))
+            if model.spotLive.robber != spot { model.spotLive.robber = spot }
+        } else if model.spotLive.robber != nil {
+            model.spotLive.robber = nil
         }
         // The glows.
         model.put(\.sirenGlow, story.sirenGlow.visible ? story.sirenGlow.wash.map {

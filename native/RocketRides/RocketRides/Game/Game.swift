@@ -82,6 +82,12 @@ final class Game {
     var cameraTakenOver = false
     /// The story events (Game/GameStory.swift): the patrols, the robbery, the helicopter, the race.
     private(set) var story: StoryWire?
+    /// The shell's game half (Game/ShellWire.swift): the tutorial, the depot's line, the order talk,
+    /// the combo meter's lands.
+    private(set) var shell: ShellWire?
+    /// newmove.js: the cards after the run, without their clips (Game/MoveKeys.swift). None in
+    /// shot mode, as on the web (`shot ? null`).
+    private(set) var newMove: NewMove?
     /// The city seed the app ships (the bake) and this run's seed.
     static let citySeed: UInt32 = 71624
     let runSeed: UInt32
@@ -103,6 +109,7 @@ final class Game {
         if p == "gas" {
             brakeHeld = false
             taxi.stalled = false
+            shell?.gasPressed()                               // L6770: the press answers the tutorial's first beats
             if boost.press() && !taxi.crashed { taxi.wheelieT = 0 }
             story?.locoPressed()                              // story: L6846
         } else if p == "brake" {
@@ -221,6 +228,7 @@ final class Game {
         crash = CrashWire(game: self, kit: kit)
         if let ourl = Bundle.main.url(forResource: "opening", withExtension: "json") {
             let data = try OpeningData.load(ourl)
+            burgerSite = data.burger
             if let site = data.garage {
                 fx?.garage?.useDoor(rest: data.doorRest, head: data.doorHead)
                 garageSite = site
@@ -237,7 +245,15 @@ final class Game {
             story = StoryWire(game: self, story: json)
             // patrol.js `onRammed`: a cruiser that rams the taxi is a collision (main.js L2145).
             story?.onPatrolRammed = { [unowned self] cop in _ = self.crash?.collisions.strike(cop) }
+            shell = ShellWire(game: self, garage: garageSite, burger: burgerSite)
         }
+    }
+
+    private var burgerSite: LotSite?
+
+    /// main.js `holdFareClocks` (L2476): the tutorial while it talks, and a repair visit.
+    func holdFareClocks() {
+        fares?.setPaused((shell?.tutorialTalking ?? false) || (opening?.visiting() ?? false))
     }
 
     /// main.js's street modules, each at its own seed offset from the run (L1316-L2843, L3357).
@@ -423,6 +439,7 @@ final class Game {
         guard let fares else { return }
         var h = RunFlow.Hooks()
         h.comboBest = { [unowned self] in self.combo.state.best }
+        h.tutorialStep = { [unowned self] in self.shell?.tutorialStep }
         h.taxiHurt = { [unowned self] in (self.traffic.taxi.hp ?? TAXI_HP) < TAXI_HP }
         h.taxiCrashed = { [unowned self] in self.traffic.taxi.crashed }
         // L6501: the iris closes on the taxi's wreck, or on the ending's spot. LOOK: `reducedMotion`
@@ -432,8 +449,12 @@ final class Game {
         h.irisActive = { [unowned self] in self.crash?.iris.active() ?? false }
         h.irisStart = { [unowned self] in self.crash?.irisStart() }
         h.irisTick = { [unowned self] in self.crash?.irisTick() }
+        let stills = ["still", "steps", "pickup", "drive"].contains { UserDefaults.standard.object(forKey: $0) != nil }
+        newMove = stills ? nil : NewMove(timers: timers, bubble: CoachBubble(onDismiss: {}), onClose: { [unowned self] in
+            if let flow = self.flow { self.perform(flow.newMoveClosed()) }
+        }, format: formatMult, tier: { _ in 0 })
         flow = RunFlow(store: Progress.pageStore, settings: GameSettings.shared, fares: fares, waves: waves, timers: timers,
-                       hooks: h, skipTitle: skipTitle)
+                       moves: newMove == nil ? [] : MoveKeys.cards(), newMove: newMove, hooks: h, skipTitle: skipTitle)
         // The web reloads into a Snow Day (or out of one); the app rebuilds the weather instead.
         if let w = weather, let f = flow, w.snowDay != f.snowDay, UserDefaults.standard.object(forKey: "snow") == nil {
             makeWeather(snowDay: f.snowDay)
@@ -470,6 +491,8 @@ final class Game {
                 taxi.route = []; taxi.pendingTarget = nil
             case .releaseControls:
                 setPedal(nil)
+            case .dropTutorial:
+                shell?.dropTutorial()
             case .reset(let step):
                 crash?.reset(step)
                 switch step {
@@ -483,6 +506,9 @@ final class Game {
                 case .taxiVacant: traffic.setTaxiOccupied(false)
                 case .taxiHighlightOff: traffic.setTaxiHighlight(false)
                 case .comboReset: combo.reset()
+                case .holdFareClocks: holdFareClocks()
+                case .taxiRebaseline: shell?.rebaseline()
+                case .runVarsZero: shell?.resetRun()
                 case .stageOpening: stageOpening()
                 case .cutToDoor: opening?.cutToDoor()
                 case .boostReset: boost.reset()
@@ -589,6 +615,7 @@ final class Game {
         story?.beforeTraffic(dt)                             // story: the bust's shove, the race's brake, the helicopter
         traffic.update(dt)
         crash?.afterTraffic(dt)                              // L9639-9644: the collisions, the damage
+        shell?.afterTraffic()                                // L9575: a drift's kick lands on the combo meter
         story?.afterTraffic(dt)                              // story: the patrols, the getaway's pin, the cruisers (L9654-9671)
         boats?.update(dt)                                    // L9693
         drawbridge?.update(dt, traffic.cars)                 // L9695
@@ -600,6 +627,7 @@ final class Game {
         story?.afterStreet(dt)                               // story: the race (L9715)
         if debugPickup { debugDriveToRider(dt) }
         onTick?(dt)
+        shell?.update(dt)                                    // L9728, L9895-9925: the tutorial, the depot's line, the order talk
         updateFares(dt)                                      // L9941-10060
         crash?.updateLate(dt)                                // L9896
         updateRouteBand(dt)                                  // L10245-10257
@@ -636,6 +664,7 @@ final class Game {
                 traffic.setTaxiOccupied(false)
             default: break
             }
+            shell?.fareEvent(e)                              // L10089-10107: a walkout breaks the combo
             onFareEvent?(e)
             if let fe = Game.flowEvent(e) { perform(flow.fareEvent(fe)) }
             print("[fares] t=\(Int(fares.state.elapsed * 60)) \(e.type) slot \(e.fare?.slot.index ?? -1) $\(Int(fares.state.money)) delivered \(fares.state.delivered) strikes \(fares.state.strikes)")
@@ -714,7 +743,7 @@ final class Game {
             // paintRouteBand (L4545): the directed job's urgency colour, or the taxi's yellow.
             if let job = fares.directed() { routeLine.setColor(fares.colorOf(job)) } else { routeLine.setColor("#FFE873") }
             routeLine.setChevrons(true)                       // ROUTE_CHEVRONS
-            routeLine.update(pendingTarget: guide.target, path: path, dt)
+            routeLine.update(pendingTarget: guide.target, owner: guide.rider, path: path, dt)
         } else {
             routeLine.hide()
         }
@@ -724,6 +753,8 @@ final class Game {
     /// new origin for GUIDE_SETTLE, and trimmed to the taxi's place along it every frame.
     struct RideGuide {
         var target: Spot
+        /// The fare riding: the web keys the guide on `riding.target`'s identity, one object per fare.
+        var rider: Fare? = nil
         var key: String
         var pending: String? = nil
         var held = 0.0
@@ -735,10 +766,10 @@ final class Game {
     private func steerGuide(_ dt: Double) -> RideGuide? {
         guard let riding = fares?.carrying() else { rideGuide = nil; return nil }
         let taxi = traffic.taxi
-        if rideGuide == nil || rideGuide!.target != riding.target || rideGuide!.target.onto != riding.target.onto {
+        if rideGuide == nil || rideGuide!.rider !== riding || rideGuide!.target != riding.target || rideGuide!.target.onto != riding.target.onto {
             let origin = planOrigin(taxi)
             let route = findRoute(origin, (riding.target.i, riding.target.j))
-            rideGuide = RideGuide(target: riding.target, key: "\(origin.i),\(origin.j),\(origin.d)",
+            rideGuide = RideGuide(target: riding.target, rider: riding, key: "\(origin.i),\(origin.j),\(origin.d)",
                                   path: route.map { routePath(taxi, $0, onward: false) })
         } else if freeDrive?.active() ?? false, !taxi.staged, var g = rideGuide {
             let origin = planOrigin(taxi)
@@ -786,6 +817,7 @@ final class Game {
             let gain = min(taxi.v / 20, 1)
             camera.followXZ(taxi.x, taxi.z, dt, START_FOLLOW_SMOOTHING, aspect,
                             FollowAim(x: cos(taxi.yaw), z: -sin(taxi.yaw), gain: gain * QUARTER_VIEW.lead, speed: taxi.v))
+        } else if shell?.frameCamera(dt) == true {            // L9836: the tutorial, under the follow
         } else {
             camera.updateGlide(dt, aspect)
         }

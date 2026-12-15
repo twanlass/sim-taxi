@@ -54,9 +54,10 @@ struct GameOverlay: View {
                 // z-index 8, 16, 17: over the city, under the controls.
                 SirenGlowView(model: model)
                 RobberyGlowView(model: model)
+                HitCueView(live: model.hitCueLive, model: model)
                 FarePointersView(model: model, layout: layout)
                 TaxiMarkerView(model: model)
-                SpotlightView(model: model)
+                SpotlightView(live: model.spotLive, model: model)
                 // 19, 20: the controls and the top bar.
                 ControlsView(model: model, state: controls, layout: layout)
                 HUDView(model: model, layout: layout, actions: actions)
@@ -67,7 +68,7 @@ struct GameOverlay: View {
                 PopsView(model: model, layout: layout)
                 if model.inRun || model.screen == .title {
                     ForEach(HUDModel.SpeechChannel.allCases, id: \.self) { channel in
-                        SpeechBubbleView(channel: channel, bubble: model.bubbles[channel], layout: layout, actions: actions)
+                        SpeechBubbleView(channel: channel, bubble: model.bubbles[channel], anchors: model.anchorLive, layout: layout, actions: actions)
                     }
                 }
                 DayCardView(model: model, layout: layout, actions: actions)
@@ -77,6 +78,7 @@ struct GameOverlay: View {
                 }
                 PauseView(model: model, layout: layout, actions: actions, settings: ui.settings)
                 PauseButton(model: model, layout: layout, actions: actions)
+                ReplayFlashView(model: model)
                 IrisView(live: model.irisLive, layout: layout, actions: actions)
                 RunEndView(model: model, layout: layout, actions: actions)
                 NewMoveView(model: model, layout: layout, actions: actions)

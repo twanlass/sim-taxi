@@ -131,6 +131,7 @@ final class RouteLine {
     private(set) var geometry = DynamicGeometry()
     private let halfWidth: Double
     private var revealTarget: Spot? = nil
+    private var revealOwner: ObjectIdentifier? = nil
     private var revealElapsed = 0.0
     private var revealSpeed = 0.0
     private var grabWant = 0.0
@@ -146,15 +147,19 @@ final class RouteLine {
     func hide() { visible = false }
 
     /// `update(car, route, dt, fixedPath)`. `pendingTarget` is the identity the rollout sweep keys
-    /// off (the web compares objects; a Spot compares by junction, so two jobs at the same corner
-    /// in a row do not replay it). `path` is the fixed path when there is one.
-    func update(pendingTarget: Spot?, path: RoutePath, _ dt: Double) {
+    /// off. The web compares objects, and each fare carries its own target object; a Spot compares
+    /// by junction, so `owner` (the fare the target belongs to) stands in for the object: without
+    /// it two jobs to the same corner in a row did not replay the sweep. `path` is the fixed path
+    /// when there is one.
+    func update(pendingTarget: Spot?, owner: AnyObject? = nil, path: RoutePath, _ dt: Double) {
         u.time += dt
         let rate = grabWant > u.grab ? GRAB_RISE : GRAB_FALL
         u.grab += (grabWant - u.grab) * min(1, dt / rate)
         u.grabDist = grabAt
-        if pendingTarget != revealTarget {
+        let ownerId = owner.map { ObjectIdentifier($0) }
+        if pendingTarget != revealTarget || ownerId != revealOwner {
             revealTarget = pendingTarget
+            revealOwner = ownerId
             revealElapsed = 0
             revealSpeed = 0
         }

@@ -89,8 +89,17 @@ final class GameDriveActions: GameUIActions {
 
     // MARK: the run end (runend.js; main.js L6486-6562, L8717)
 
-    /// New Move cards need their 3D clips, which are not ported: straight to the retry prompt.
-    func runEndFinale() -> Bool { false }
+    /// The New Move card the run unlocked, if any (newmove.js, without the clip: the keys play on
+    /// their own). False and the view goes on to the retry prompt.
+    func runEndFinale() -> Bool {
+        guard let game, let commands = game.flow?.runEndFinale() else { return false }
+        game.perform(commands)
+        return true
+    }
+
+    /// A tap on the card (the view keeps the 300 ms guard): its `onClose` plays the next card or
+    /// the next run.
+    func newMoveClosed() { game?.newMove?.close() }
 
     /// The iris was tapped (iris.js `onSkip`): it jumps to black, and the card follows.
     func skipIris() { game?.skipIris() }
@@ -116,6 +125,7 @@ extension GameUI {
         }
         model.runMode = flow.runMode == "arcade" ? .arcade : .story
         model.resetMoney()
+        ShellBridge.attach(game, model)
         if flow.parked() {
             showTitle()
         } else {
@@ -247,7 +257,8 @@ extension GameUI {
         model.lastLayoutSize = size
         // In a run, the HUD and the pedals arrive at the vignette's handover (main.js `pedalsDue`).
         if model.screen == .playing {
-            model.put(\.hudReady, !game.openingBusy)
+            // ...and the rest of it once the tutorial has stopped talking (`revealHud` in its `onRunning`).
+            model.put(\.hudReady, !game.openingBusy && !(game.shell?.tutorialTalking ?? false))
             model.put(\.pedalsReady, game.pedalsDue)
         }
         let s = fares.state
@@ -289,6 +300,7 @@ extension GameUI {
         }
         model.put(\.farePointers, pointers)
         StoryBridge.feed(game, model, size: size)   // the story's bubbles, cues and glows
+        ShellBridge.feed(game, model, size: size)   // the tutorial, the depot's line, the order talk, the hit cue
     }
 }
 

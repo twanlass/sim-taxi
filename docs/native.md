@@ -126,6 +126,10 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-race <1\|classic>` | The street race. `1`: `?race=soon` (the first racer four seconds into the run, no drop-offs needed) and the day's "no racers today" lifted. `classic`: no racers, as `?race=classic`. |
 | `-heli 1` | The police helicopter flies over the taxi for the whole run, robbery or not (no web equivalent). |
 | `-patrol 1` | Every patrol that is out comes on duty at once (`patrol.state.cooldown = 0`) rather than 5-12 s in. |
+| `-tutorial <0\|boost>` | `0`: no tutorial (as shot mode and a player who has seen it). `boost`: the rider's beat answers itself and the first drop-off counts as made, so the third beat ("Hold to floor it") comes up 2 s after the handover, for a still. The stills aids (`-still`, `-steps`, `-pickup`, `-drive`) never run it, as shot mode doesn't on the web. |
+| `-depotcall 1` | The depot's repair line as if the taxi could be repaired (`canRepair`, which waits on the unported depot run), said at the handover. Needs the tutorial out of the way: `-tutorial 0`. |
+| `-ordertalk 1` | The drive-through's four subtitles from the handover on, as if the taxi stood in the lot (`holdsTaxiInLot` waits on the unported burger run). |
+| `-hitcue <chip\|edge\|both>` | As `?hitcue=`: the chip over the roof and/or the red edge on a hit. Off by default, as on the web. |
 
 ## What the app adds that the web lacks
 
@@ -442,10 +446,11 @@ the names; an old kit leaves the parts undrawn and logs what it lacks.
 
 - **Looks**: blast's puffs (`fireFinish`, `aFire`), the windshield's flash (baked, so not driven),
   the wreck's scorch is a tint (the web mixes towards `wreckChar`) and its fade (`opacity`) is not
-  applied to the kit, vanish's fade, the replay's cut flash (`ReplayOverlay.cutFlash`, counted, not
-  drawn), the hit cue's chip and edge (`HitCue.drawn`), the clouds' hide during the replay.
+  applied to the kit, vanish's fade, the clouds' hide during the replay. The replay's cut flash
+  (`ReplayFlashView`, on `cutFlashes`) and the hit cue's chip and edge (`HitCueView`, from
+  `HitCue.drawn`, behind `-hitcue`) are drawn in SwiftUI, as they are DOM on the web.
 - **Not ported in the hooks**: the patrol's and the robo-taxis' parts of `onBump`/`onImpact`, the
-  Big Air's own slow motion (`launchTimeScale`), the combo's label pops and the haptics, `RepairFx`
+  Big Air's own slow motion (`launchTimeScale`), the haptics, `RepairFx`
   (the garage repair), `reducedMotion` (the iris always plays), `trimToStart`.
 - **The `dust` kit node is baked hidden** like the crash pools, and the bridge leaves it alone: if
   the wreck's smoke does not show, that is the first place to look.
@@ -609,8 +614,7 @@ the frame:
 - **Approximated or not wired**: no sound (the cut's sounds, the race's bass and `sfx` cues), no
   point lights (the cop lights' `coplight-*` are stepped and left unlit), the taxi's rear door in
   the cut is not drawn, the robber's hands-up `surrender` stands at rest, the cruiser has no fade
-  and is not drawn once let loose off the map, `dark` is 0 for the helicopter's lamp, the robber
-  line's dimmed pool is not drawn, `taxiDamage.hit` on the bust and the iris are the crash
+  and is not drawn once let loose off the map, `dark` is 0 for the helicopter's lamp, `taxiDamage.hit` on the bust and the iris are the crash
   slice's. A getaway taxi left parked is not caught: the cops queue rather than touch it, as on the
   web.
 - **Checked headless** with a scratch harness over `Game(kit: nil)`: `-robbery now` runs the cut
@@ -774,11 +778,35 @@ ported (from `native-modes`, `Game/`):
   copies them into the baked blob whenever `doorVersion` moves. Traced against the web by
   `tools/openingtrace.mjs` and `native/RocketRides/tools/openingtrace` (pure, run, door and
   pointers sections): 2764 lines, worst 3.6e-15. `-vignette 0`, `-pickup` and `-steps` land it at
-  once. Not wired yet: the kerb's dust and the fender's glint, the depot call, the order talk and
-  the steer tip (ported in the branch, `DepotCall`/`OrderTalk`/`SteerTip`).
-- **Still not wired**: the tutorial and the speech bubbles, New Move cards (no clips:
-  `runEndFinale` answers false), haptics, sound, Game Center, the
-  combo meter, the cargo chip, the siren glow. The flow's own `RunEnd` card is built but the
+  once. The depot call and the order talk are wired (`Game/ShellWire.swift`, drawn by
+  `UI/ShellBridge.swift`) but wait on what nothing yet does: the depot's line on `canRepair`,
+  which is false until the depot run is ported, and the order talk on the taxi standing in the
+  burger lot, which needs the burger run. `-depotcall 1` and `-ordertalk 1` force them for a
+  still. The steer tip is not wired: the web builds it only under `steer && !steerFree`, and the
+  default is free driving, so the default path never shows it. Not wired: the kerb's dust and the
+  fender's glint.
+- **The tutorial** (`Game/ShellWire.swift` builds `Tutorial` with main.js's hooks; drawn by
+  `UI/ShellBridge.swift`) runs as the web's default path does: free driving's follow outranks the
+  glide, so the rider's "Hey! Taxi!" is up at the handover with its tag on the rider, the city
+  dims round the rider (`#spotlight`, a pool in `SpotLive`), the fare clocks hold
+  (`holdFareClocks`) and the top bar waits until it stops talking (`hudReady`). The pedals come
+  earlier, as on the web. A tap anywhere (a touch that lifts within 16 pt) finishes the line, the
+  gas dismisses it. "Hold to floor it" comes 2 s after the first drop-off, docked, and pulses the
+  Loco pill (`coachBoost`). Tags that move with the camera go through `AnchorLive`, so only the
+  tag redraws (the story's bubbles too).
+- **The combo's words**: the lands main.js makes (drift, Big Air, Mega Air, Crushin' It,
+  Stuntman, the post box and the hot dog cart) pop "Drift 1.5x" off the roof in the combo colour,
+  and a combo payout tallies up with its punch and flies home on the web's timings. The meter
+  itself is not on screen, which is right: on the default path it rides the fuel gauge, and
+  `body.fuel-bottomless` hides both. A lost combo bumps `comboBroken` for when it is.
+- **New Move cards** after the run: `runEndFinale` asks the flow (`RunFlow.runEndFinale`) for the
+  first move the run unlocked, and the card shows its name and its keys pressing in order, on
+  NewMove's idle loop (`Game/MoveKeys.swift`: the three clips' `clipKeys` and timings). No print:
+  the clips are the move filmed in the city, 3D and not ported (`hasClip` false), so the card is
+  the web's card for a clip that could not be made. The last card's tap goes straight into the
+  next run, as on the web.
+- **Still not wired**: haptics, sound, Game Center (each has a hook), the cargo chip (no parcels in
+  native), the steer tip (off on the default path), the siren glow. The flow's own `RunEnd` card is built but the
   SwiftUI `RunEndView` runs its own beats. `Timers` advance with `Game.frame`'s wall steps, before
   the slow motion dilates the sim's (the crash replay and iris are wired: see the crash section).
 - **Merge fixes**: the UI branch's `BoostMeter.swift` duplicated `Game/BoostMeter.swift` (the traced

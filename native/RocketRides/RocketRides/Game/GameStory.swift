@@ -393,7 +393,7 @@ final class StoryWire {
         if robberLineOpen { return }
         robberLineOpen = true
         let taxi = taxi
-        // LOOK: the dimmed pool round the cab (`#robber-spot`) is not drawn.
+        // The dimmed pool round the cab (`#robber-spot`) is UI/StoryBridge.swift's, on `robberLineOpen`.
         say("robberLine", "Bank robber", robberLines.pick(StoryWire.ROBBER_LINES),
             at: { SIMD3(taxi.x, StoryWire.ROBBER_TIP_Y, taxi.z) }, tapDismisses: true)
     }

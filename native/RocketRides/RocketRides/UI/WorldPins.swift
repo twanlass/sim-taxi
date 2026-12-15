@@ -159,28 +159,33 @@ struct PopsView: View {
 
     private static let RISE_MS = 560.0
     private static let FLY_MS = 380.0
-    private static let COMBO_FLY_MS = 420.0
     private static let COMBO_TALLY_MS = 520.0
 
     @ViewBuilder private func earningView(_ e: HUDModel.Earning, _ now: Date) -> some View {
         let ms = now.timeIntervalSince(e.began) * 1000
-        // A combo payout holds for the meter's flight and the tally before it leaves.
-        let hold = e.tallyTo == nil ? 0 : PopsView.COMBO_FLY_MS + PopsView.COMBO_TALLY_MS + 160
-        let flyAt = PopsView.RISE_MS + hold
+        // A combo payout (main.js `popComboPayout`, L6323): the price pops, then tallies up in the
+        // combo colour with a punch, waits 380 ms and flies home. The meter's own flight into the
+        // price comes first only when the meter is on screen, which it is not on the default path
+        // (it rides the hidden fuel gauge, `body.fuel-bottomless`), so the tally starts as the pop lands.
+        let combo = e.tallyTo != nil
+        let tallyAt = PopsView.RISE_MS
+        let flyAt = combo ? tallyAt + PopsView.COMBO_TALLY_MS + 380 : PopsView.RISE_MS
         let rise = min(1, ms / PopsView.RISE_MS)
         let fly = min(1, max(0, (ms - flyAt) / PopsView.FLY_MS))
         let flown = CubicBezier.easeInOut(fly)
         let target = e.to ?? counter
-        let opacity = ms < flyAt ? Keyframes.whole(rise, .rise, [(0, 0), (0.35, 1), (1, 1)]) : 1 - flown
-        let scale = ms < flyAt ? Keyframes.whole(rise, .rise, [(0, 0.7), (0.35, 1.12), (1, 1)]) : 1 - 0.45 * flown
-        let lift = ms < flyAt ? Keyframes.whole(rise, .rise, [(0, 10), (0.35, 0), (1, 0)]) : 0
-        let tally = min(1, max(0, (ms - PopsView.RISE_MS - PopsView.COMBO_FLY_MS) / PopsView.COMBO_TALLY_MS))
+        let tally = min(1, max(0, (ms - tallyAt) / PopsView.COMBO_TALLY_MS))
+        let punch = combo && ms >= tallyAt && ms < flyAt
+            ? Keyframes.whole(tally, .easeOut, [(0, 1), (0.18, 1.45), (0.45, 0.92), (0.7, 1.06), (1, 1)]) : 1
+        let opacity = ms < PopsView.RISE_MS ? Keyframes.whole(rise, .rise, [(0, 0), (0.35, 1), (1, 1)]) : ms < flyAt ? 1 : 1 - flown
+        let scale = (ms < PopsView.RISE_MS ? Keyframes.whole(rise, .rise, [(0, 0.7), (0.35, 1.12), (1, 1)]) : ms < flyAt ? punch : 1 - 0.45 * flown)
+        let lift = ms < PopsView.RISE_MS ? Keyframes.whole(rise, .rise, [(0, 10), (0.35, 0), (1, 0)]) : 0
         let text: String = {
-            guard let to = e.tallyTo else { return e.text }
-            let eased = 1 - (1 - tally) * (1 - tally)
+            guard let to = e.tallyTo, ms >= tallyAt else { return e.text }
+            let eased = 1 - pow(1 - tally, 3)
             return "$\(Int((Double(e.tallyFrom) + Double(to - e.tallyFrom) * eased).rounded()))"
         }()
-        let color = e.tallyTo != nil && tally > 0 ? UIPalette.combo : e.color
+        let color = combo && ms >= tallyAt ? UIPalette.combo : e.color
         StrokedText(text: text, size: 27, weight: 700, fill: Color(hex: color), width: 4.86, tabular: true)
             .scaleEffect(scale)
             .opacity(opacity)
@@ -235,27 +240,48 @@ struct SirenGlowView: View {
     }
 }
 
-/// `#spotlight`: the tutorial dims the city round one warm pool of light.
+/// `#spotlight`: the tutorial dims the city round one warm pool of light; `#robber-spot` is the same
+/// pool round the taxi while the robber's line stops the world (and hides the tutorial's meanwhile,
+/// `body.robber-talk #spotlight { visibility: hidden }`).
 struct SpotlightView: View {
+    @ObservedObject var live: SpotLive
     @ObservedObject var model: HUDModel
 
     var body: some View {
-        GeometryReader { geo in
-            let spot = model.spotlight ?? HUDModel.Spotlight(center: CGPoint(x: geo.size.width / 2, y: geo.size.height / 2))
-            let centre = UnitPoint(x: spot.center.x / max(1, geo.size.width), y: spot.center.y / max(1, geo.size.height))
-            let far = hypot(geo.size.width, geo.size.height)
-            ZStack {
-                Rectangle().fill(RadialGradient(
-                    stops: [.init(color: Color(rgb: 6, 14, 22, 0), location: 0), .init(color: Color(rgb: 6, 14, 22, 0), location: spot.r0 / far),
-                            .init(color: Color(rgb: 6, 14, 22, 0.78), location: spot.r1 / far), .init(color: Color(rgb: 6, 14, 22, 0.78), location: 1)],
-                    center: centre, startRadius: 0, endRadius: far))
-                Rectangle().fill(RadialGradient(
-                    colors: [Color(rgb: 255, 238, 198, 0.15), Color(rgb: 255, 238, 198, 0)],
-                    center: centre, startRadius: 0, endRadius: spot.r0))
-            }
+        let over = model.gameOver || model.newMove != nil
+        ZStack {
+            Pool(spot: live.tutorial)
+                .opacity(live.tutorial != nil && live.robber == nil && !over ? 1 : 0)
+                .animation(.cssEase(0.45), value: live.tutorial != nil && live.robber == nil)
+            Pool(spot: live.robber)
+                .opacity(live.robber != nil && !over ? 1 : 0)
+                .animation(.cssEase(0.45), value: live.robber != nil)
         }
-        .opacity(model.spotlight != nil && !model.gameOver && model.newMove == nil ? 1 : 0)
-        .animation(.cssEase(0.45), value: model.spotlight != nil)
         .allowsHitTesting(false)
+    }
+
+    /// Two radial gradients on one centre: the warm core over the darkening wash.
+    private struct Pool: View {
+        var spot: HUDModel.Spotlight?
+        @State private var last: HUDModel.Spotlight? = nil
+
+        var body: some View {
+            GeometryReader { geo in
+                // Kept where it was while it fades out, so it does not slide off to the middle.
+                let spot = self.spot ?? last ?? HUDModel.Spotlight(center: CGPoint(x: geo.size.width / 2, y: geo.size.height / 2))
+                let centre = UnitPoint(x: spot.center.x / max(1, geo.size.width), y: spot.center.y / max(1, geo.size.height))
+                let far = 2 * hypot(geo.size.width, geo.size.height)
+                ZStack {
+                    Rectangle().fill(RadialGradient(
+                        stops: [.init(color: Color(rgb: 6, 14, 22, 0), location: 0), .init(color: Color(rgb: 6, 14, 22, 0), location: spot.r0 / far),
+                                .init(color: Color(rgb: 6, 14, 22, 0.78), location: spot.r1 / far), .init(color: Color(rgb: 6, 14, 22, 0.78), location: 1)],
+                        center: centre, startRadius: 0, endRadius: far))
+                    Rectangle().fill(RadialGradient(
+                        colors: [Color(rgb: 255, 238, 198, 0.15), Color(rgb: 255, 238, 198, 0)],
+                        center: centre, startRadius: 0, endRadius: spot.r0))
+                }
+            }
+            .onChange(of: spot) { if let s = $0 { last = s } }
+        }
     }
 }

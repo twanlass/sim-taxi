@@ -21,7 +21,12 @@ private func hitEase(_ t: Double) -> Double { 1 - (1 - t) * (1 - t) }
 private func hitClamp01(_ t: Double) -> Double { t < 0 ? 0 : t > 1 ? 1 : t }
 
 final class HitCue {
-    struct Mode { var chip = false; var edge = false }
+    struct Mode {
+        var chip = false; var edge = false
+        /// hitcue.js `hitCueMode(params)`.
+        init(chip: Bool = false, edge: Bool = false) { self.chip = chip; self.edge = edge }
+        init(arg: String?) { chip = arg == "chip" || arg == "both"; edge = arg == "edge" || arg == "both" }
+    }
     struct Chip { var t = Double.infinity, before = 1.0, after = 1.0, x = 0.0, z = 0.0 }
     struct Edge { var t = Double.infinity, strength = 0.0 }
     /// What the HUD would draw this frame: the chip's anchor (world, at CHIP_Y), scale, opacity,

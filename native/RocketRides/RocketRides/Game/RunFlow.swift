@@ -834,6 +834,12 @@ final class RunFlow {
         return true
     }
 
+    /// The run-end card's finale, asked by the UI's own run-end view (which runs the card's beats):
+    /// the commands for the first New Move card, or nil when there is none to show.
+    func runEndFinale() -> [Command]? {
+        showUnlockedMoves() ? take() : nil
+    }
+
     /// NewMove's `onClose` (L8976).
     @discardableResult
     func newMoveClosed() -> [Command] {

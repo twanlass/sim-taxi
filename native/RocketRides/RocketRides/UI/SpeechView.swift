@@ -12,6 +12,11 @@ final class SpeechTextUIView: UIView {
     static let LINE: CGFloat = 15.5 * 1.2
     static let CAP: CGFloat = 15.5 * 0.7
     static let HL: UInt32 = 0xFFC93C
+    /// Room under the last baseline for the descenders. The box is trimmed to the baseline (the
+    /// web's `text-box: trim-both`), but a layer clips what it draws to its bounds, which cut the
+    /// tail off every "y" ("Hey!" read "Heu!"): the view is this much taller, and the card takes
+    /// it back with a negative padding, so the layout is unchanged.
+    static let DESCENT: CGFloat = ceil(-GameFont.ui(15.5, 700).descender) + 2
 
     var parsed: (text: String, runs: [Speech.Run]) = ("", []) { didSet { rebuild() } }
     var shown = 0 { didSet { if shown != oldValue { rebuild() } } }
@@ -84,7 +89,7 @@ final class SpeechTextUIView: UIView {
         let box = fills.boundingRect(with: CGSize(width: maxWidth, height: 10_000), options: [.usesLineFragmentOrigin], context: nil)
         let lines = max(1, Int((box.height / SpeechTextUIView.LINE).rounded()))
         // `text-box: trim-both cap alphabetic`: from the first line's cap height to the last baseline.
-        return CGSize(width: ceil(box.width), height: SpeechTextUIView.CAP + CGFloat(lines - 1) * SpeechTextUIView.LINE)
+        return CGSize(width: ceil(box.width), height: SpeechTextUIView.CAP + CGFloat(lines - 1) * SpeechTextUIView.LINE + SpeechTextUIView.DESCENT)
     }
 
     override var intrinsicContentSize: CGSize { measure() }
@@ -150,6 +155,7 @@ struct SpeechCard<Media: View>: View {
             if !parsed.text.isEmpty {
                 SpeechText(parsed: parsed, shown: shown, maxWidth: maxWidth - 32)
                     .fixedSize()
+                    .padding(.bottom, -SpeechTextUIView.DESCENT)
             }
         }
         .padding(.vertical, 13)
@@ -180,6 +186,20 @@ struct LiquidGlass: View {
                 .init(color: .white.opacity(0.12), location: 0.65), .init(color: .white.opacity(0.55), location: 1),
             ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
         }
+    }
+}
+
+/// A tag that follows its talker through `AnchorLive`, so a moving camera redraws the tag alone.
+private struct LiveTag: View {
+    var channel: HUDModel.SpeechChannel
+    var fallback: CGPoint
+    @ObservedObject var anchors: AnchorLive
+    var quest: Bool
+    var layout: HUDLayout
+    var open: Bool
+
+    var body: some View {
+        SpeechTag(anchor: anchors.points[channel] ?? fallback, quest: quest, layout: layout, open: open)
     }
 }
 
@@ -245,6 +265,8 @@ private struct TagPointer: Shape {
 struct SpeechBubbleView: View {
     var channel: HUDModel.SpeechChannel
     var bubble: HUDModel.SpeechBubble?
+    /// The tags' live points (the bubble's `anchor` is where the tag first stood).
+    var anchors: AnchorLive
     var layout: HUDLayout
     var actions: GameUIActions
 
@@ -253,13 +275,12 @@ struct SpeechBubbleView: View {
     @State private var open = false
     @State private var began = Date()
     @State private var finished = false
-    @State private var cardSize = CGSize(width: 200, height: 51)
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let b = live {
                 let parsed = Speech.parseLine(b.line)
-                let times = Speech.revealTimes(parsed.text)
+                let times = Speech.revealTimes(parsed.text, perChar: b.perChar ?? Speech.TYPE_PER_CHAR)
                 if b.tapDismisses {
                     // A tap anywhere: finish the line, or move on (speech.js `onDismiss`).
                     Color.clear.contentShape(Rectangle()).onTapGesture {
@@ -267,17 +288,20 @@ struct SpeechBubbleView: View {
                     }
                 }
                 if let anchor = b.anchor {
-                    SpeechTag(anchor: anchor, quest: b.quest, layout: layout, open: open)
+                    LiveTag(channel: channel, fallback: anchor, anchors: anchors, quest: b.quest, layout: layout, open: open)
                 }
                 if !b.tagOnly {
                     let floor = b.storyFloor ? Speech.storyDockFloor(layout.size.height) : Speech.defaultDockFloor(layout.size.height)
-                    let at = Speech.placeDocked(cardSize.width, cardSize.height, layout.size.width, floor, layout.safe)
+                    // Paused once typed. A line that arrives already typed out is drawn by a paused
+                    // timeline that never reports the card's size, and docks off centre at the
+                    // 200-wide default: `typedOut` is only ever set on a line already up.
                     TimelineView(.animation(paused: finished)) { ctx in
                         let t = ctx.date.timeIntervalSince(began)
                         let shown = finished ? parsed.text.count : times.filter { $0 <= t }.count
                         VStack(alignment: .leading, spacing: Speech.REPLY_GAP) {
                             SpeechCard(title: b.title, parsed: parsed, shown: shown)
-                                .background(GeometryReader { g in Color.clear.preference(key: SpeechSizeKey.self, value: g.size) })
+                                .alignmentGuide(.dockCard) { $0[HorizontalAlignment.center] }
+                                .alignmentGuide(.dockFloor) { $0[.bottom] }
                             ForEach(Array(b.replies.enumerated()), id: \.offset) { i, reply in
                                 let up = shown >= parsed.text.count
                                 Button { actions.speechReply(channel, i) } label: {
@@ -291,12 +315,16 @@ struct SpeechBubbleView: View {
                         }
                         .onChange(of: shown >= parsed.text.count) { done in if done { finished = true } }
                     }
-                    .onPreferenceChange(SpeechSizeKey.self) { cardSize = $0 }
                     // `.speech-docked > .speech > .speech-body`: up 14px into place; out 10px down.
                     .offset(y: open ? 0 : 14)
                     .opacity(open ? 1 : 0)
                     .animation(open ? .pop(0.26) : .cssEase(0.2), value: open)
-                    .offset(x: at.left, y: at.top)
+                    // `placeDocked`: the card centred, its bottom DOCK_LIFT over the floor. Laid out
+                    // by alignment rather than by a measured size: the size came back through a
+                    // preference that never left the TimelineView, so every card docked as if it
+                    // were the 200-point default (a short line sat off centre, a long one past it).
+                    .frame(width: layout.size.width, height: max(0, floor - Speech.DOCK_LIFT),
+                           alignment: Alignment(horizontal: .dockCard, vertical: .dockFloor))
                 }
             }
         }
@@ -318,6 +346,7 @@ struct SpeechBubbleView: View {
             } else {
                 open = true
             }
+            if next.typedOut { finished = true }
         } else if live != nil {
             open = false
             let id = live?.id
@@ -326,9 +355,14 @@ struct SpeechBubbleView: View {
     }
 }
 
-private struct SpeechSizeKey: PreferenceKey {
-    static var defaultValue = CGSize(width: 200, height: 51)
-    static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
+/// The docked card's centre and foot, whatever replies hang under it.
+private extension HorizontalAlignment {
+    enum DockCard: AlignmentID { static func defaultValue(in d: ViewDimensions) -> CGFloat { d[HorizontalAlignment.center] } }
+    static let dockCard = HorizontalAlignment(DockCard.self)
+}
+private extension VerticalAlignment {
+    enum DockFloor: AlignmentID { static func defaultValue(in d: ViewDimensions) -> CGFloat { d[.bottom] } }
+    static let dockFloor = VerticalAlignment(DockFloor.self)
 }
 
 private struct ReplyPress: ButtonStyle {
