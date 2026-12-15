@@ -123,6 +123,10 @@ final class StoryWire {
     private(set) var talk: [String: StoryTalk] = [:]
     private(set) var cues: [StoryCue] = []
     private var talkIds = 0
+    /// main.js `robberDoorOpen` / `robberBoarding` (L1906-1912): the cab door is open from the board
+    /// until the getaway starts, when it is slammed (`doorSlamDue`). The sound's alone.
+    private var robberDoorOpen = false
+    private var robberBoarding = false
     /// robberline.js: the robber's shout once they are in, which stops the world until it is tapped away.
     private(set) var robberLineOpen = false
     private let robberLines: Rng
@@ -182,7 +186,7 @@ final class StoryWire {
             Patrol(rng: Rng(k == 0 ? run + 66 : run + 6600 + k), police: cruiser, traffic: traffic, taxi: taxi,
                    blocked: { [unowned self] in (self.robbery?.state.active ?? false) || traffic.policeCars.contains { !$0.patrol } },
                    capture: true, resume: true,
-                   onSpotted: { [unowned self] _ in self.cue(.haptic("pick")) },
+                   onSpotted: { [unowned self] cop in self.game.onSound?(.copSpotted(x: cop.x, z: cop.z)) },   // L2136: pick and the chirp
                    onCaught: { [unowned self] _, ram in self.bust(ram) },
                    onRammed: { [unowned self] cop in self.onPatrolRammed?(cop) },
                    onLost: { _ in }, onHid: { _ in })
@@ -221,7 +225,7 @@ final class StoryWire {
             let job = BankJob(site: site, bystander: bystander, cashTrail: cashTrail, controller: camera,
                               // LOOK: the taxi's rear door is not drawn (TaxiDoor is not wired either).
                               setDoor: { side, angle in traffic.setTaxiDoor(angle) },
-                              play: { _, _ in },     // LOOK: the cut's sounds wait on GameAudio
+                              play: { [unowned self] name, at in self.game.onSound?(.play(name, x: at?.x, z: at?.z)) },   // L2992
                               scenery: false, skippable: false, classicFraming: false,
                               cars: { traffic.cars.map { BankJobCar(x: $0.x, z: $0.z, yaw: $0.yaw, isTruck: $0.isTruck, isTaxi: $0.isTaxi) } })
             bankJob = job
@@ -276,7 +280,7 @@ final class StoryWire {
             seen: { [unowned self] car, keep in self.inShot(car.x, car.z, keep ? 2 : -2) },
             delivered: { [unowned self] in self.fares.state.delivered },
             onEvent: { [unowned self] type, detail in self.onRaceEvent(type, detail) },
-            soon: debug.race == "1", bass: { 0 },       // LOOK: the underglow's beat waits on `sfx.bass`
+            soon: debug.race == "1", bass: { [unowned game] in game.musicBass() },   // L3588 `sfx.bass`
             hydraulics: true, readyGate: false, lateReveal: true, snapCut: true, firstDue: nil,
             loco: { [unowned game] in game.boost.state.held },
             rocketStart: true, fishtail: true, midFlag: false,
@@ -338,7 +342,12 @@ final class StoryWire {
 
     // MARK: the screens' part
 
-    private func cue(_ c: StoryCue) { cues.append(c) }
+    private func cue(_ c: StoryCue) {
+        // A buzz goes out on the frame it happens, beside the sounds (Game.onSound), rather than
+        // waiting for the bridge to drain the screens' cues.
+        if case .haptic(let name) = c { game.onSound?(.haptic(name)); return }
+        cues.append(c)
+    }
     func takeCues() -> [StoryCue] { defer { cues = [] }; return cues }
     private func say(_ channel: String, _ title: String, _ line: String, at: @escaping () -> SIMD3<Double>?,
                      replies: [String] = [], tagOnly: Bool = false, quest: Bool = false, tapDismisses: Bool = false) {
@@ -365,6 +374,8 @@ final class StoryWire {
         _ = fares.markDirected(fare)
         // The full tank is Joystick mode's anyway (bottomless).
         cue(.haptic("pick"))
+        robberDoorOpen = true
+        robberBoarding = true
         guard let job = bankJob else { robberIn(); return }
         let figure = Person()
         robberFigure = figure
@@ -388,6 +399,7 @@ final class StoryWire {
     /// `robberIn` (L2017): the robber is in the car. Stop the world and let them speak
     /// (`robberLine.open()`, L1915); the alarm waits for the line to be tapped away.
     private func robberIn() {
+        robberBoarding = false
         robberRig = nil
         robberFigure = nil
         if robberLineOpen { return }
@@ -408,6 +420,14 @@ final class StoryWire {
         bankJob?.release()
     }
 
+    /// L9218-9223, on the first frame nothing is frozen: slam the door the robber came in by, if
+    /// the getaway is still on. True: play it.
+    func doorSlamDue() -> Bool {
+        guard robberDoorOpen && !robberBoarding else { return false }
+        robberDoorOpen = false
+        return (robbery?.state.active ?? false) && !fares.state.gameOver
+    }
+
     /// `copNearestBank` (L6080).
     private func copNearestBank() -> Car? {
         guard let door = robbery?.site.door else { return nil }
@@ -422,6 +442,7 @@ final class StoryWire {
         if let ram {
             let closing = max(StoryWire.RAM_MIN_CLOSING, ram.closing)
             camera.kickShake(StoryWire.RAM_SHAKE)
+            game.onSound?(.bustRam)                          // L4425
             if let fx = game.fx {
                 fx.impact.fire(ram.x, ram.z, closing)
                 let normalYaw = atan2(-ram.nz, ram.nx)
@@ -701,11 +722,12 @@ final class StoryWire {
             cue(.label("Go!", cls: ["is-count", "is-countdown"], ms: nil, center: StoryWire.RACE_COUNT_Y))
             cue(.haptic("loco"))
         case "rocket-start":
-            cue(.haptic("drift-kick"))
+            game.onSound?(.kick)                             // drift-kick and `sfx.locoOn` (L3772-3774)
             camera.kickShake(0.5)
-            // LOOK: the bark of flame, the rubber and `sfx.locoOn` are the trail's and the sound's.
+            // LOOK: the bark of flame and the rubber are the trail's.
         case "fishtail":
             cue(.haptic("snap"))
+            game.onSound?(.play("skid", x: nil, z: nil))     // L3787. LOOK: the rubber and the launch window are the trail's.
         case "rounded":
             cue(.label("Head back!", cls: ["is-count"], ms: StoryWire.RACE_LABEL_MS, center: nil))
             cue(.haptic("snap"))
@@ -720,6 +742,8 @@ final class StoryWire {
                 game.cameraTakenOver = false
                 camera.cutTo(loser.x, loser.z, StoryWire.RACE_WATCH_ZOOM, camera.state.yaw, game.aspect)
             }
+        case "skid":                                         // L3812: the loser pulling up, heard from the car
+            if let car = detail.car { game.onSound?(.raceSkid(x: car.x, z: car.z)) }
         case "decided":
             let won = detail.winner == "taxi"
             cue(.label(won ? "You won!" : "You lost!", cls: ["is-count"], ms: StoryWire.RACE_LABEL_MS, center: StoryWire.RACE_COUNT_Y))
@@ -792,6 +816,8 @@ final class StoryWire {
         guard case .reset(let step) = c else { return }
         switch step {
         case .robberyReset:
+            robberBoarding = false                           // L8901-8902
+            robberDoorOpen = false
             robberLineOpen = false
             hush("robberLine")
             robbery?.reset()

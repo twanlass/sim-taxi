@@ -85,7 +85,14 @@ final class GameDriveActions: GameUIActions {
         // main.js L407: a new difficulty takes effect from the next rider to spawn.
         if values.difficulty != Difficulty.getMode() { _ = Difficulty.setMode(values.difficulty) }
         game.perform(flow.settingsChanged(values))
+        gameSound?.sound.settingsChanged(values)      // L2064-2067: the sliders and the haptics switch
     }
+
+    // MARK: the sound's part of the screens (main.js L2074, L6560, L8371)
+
+    func soundChanged(_ on: Bool) { gameSound?.sound.soundChanged(on) }
+    func runEndStatsShown() { gameSound?.sound.runEndStatsShown() }
+    func backstoryLine(_ index: Int) -> Double? { gameSound?.backstoryLine(index) }
 
     // MARK: the run end (runend.js; main.js L6486-6562, L8717)
 
@@ -142,6 +149,7 @@ extension GameUI {
             if e.type == "delivered", let fare = e.fare {
                 if let runs = fare.runs, !runs.isEmpty, let base = fare.basePay {
                     self.model.popComboPayout(base: Int(base), total: Int(fare.value), size: self.size)
+                    gameSound?.comboPayout()
                 } else {
                     self.model.popEarning(Int(fare.value), size: self.size)
                 }
@@ -301,6 +309,7 @@ extension GameUI {
         model.put(\.farePointers, pointers)
         StoryBridge.feed(game, model, size: size)   // the story's bubbles, cues and glows
         ShellBridge.feed(game, model, size: size)   // the tutorial, the depot's line, the order talk, the hit cue
+        gameSound?.display()                          // the pause's hold, the duck under the robber's line
     }
 }
 
