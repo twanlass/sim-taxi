@@ -225,6 +225,10 @@ export function createFareMarker(scene, phase = 0) {
 
   const group = new THREE.Group();
   group.visible = false;
+  // Names for the native port (docs/native.md).
+  group.name = 'fareMarker';
+  diamond.mesh.name = 'crystal';
+  mystery.mesh.name = 'mystery';
   group.add(diamond.mesh);
   // Added before `markEmissive` below, which walks the group once at construction.
   group.add(mystery.mesh);
