@@ -985,7 +985,11 @@ final class Renderer {
                     u.flags |= n.shade
                     u.tuneA = n.params[0]; u.tuneB = n.params[1]; u.lobes = n.params[2]; u.pond = n.params[3]
                 }
-                u.color = SIMD4(u.color.x * n.tint.x, u.color.y * n.tint.y, u.color.z * n.tint.z, u.color.w * n.opacity)
+                // An opaque material's opacity is not its alpha (three pins it to 1 under OPAQUE): what
+                // fades one is the node's, the web's alphaHash. The bake can catch a fader mid-fade at
+                // 0 (the garbage truck, the fire engine), which drew the whole truck black.
+                let base = it.d.transparent ? u.color.w : 1
+                u.color = SIMD4(u.color.x * n.tint.x, u.color.y * n.tint.y, u.color.z * n.tint.z, base * n.opacity)
                 u.emissive = SIMD4(u.emissive.x * n.glow, u.emissive.y * n.glow, u.emissive.z * n.glow, u.emissive.w)
                 if it.d.transparent {
                     let p = vp * SIMD4(n.world.columns.3.x, n.world.columns.3.y, n.world.columns.3.z, 1)

@@ -60,6 +60,8 @@ final class Boat {
     var perches: [BoatPerch] = []
     /// The seed of its flock's own stream (game/gulls.js), or nil with no gulls aboard.
     var gullSeed: Int?
+    /// Its flock (game/gulls.js), made on its first step from `gullSeed`.
+    var gulls: GullFlock?
 
     // The pose: what the web writes to `boat.mesh`.
     var y: Double
@@ -227,7 +229,9 @@ final class Boats {
             let before = boat.before ?? boat.x
             boat.y = River.waterHeightAt(boat.x)
             boat.opacity = Boats.fadeAt(boat.x)
-            // game/gulls.js would be stepped here: `boat.gulls.update(dt, gullsClear(boat), boat.gullLift)`.
+            // boats.js L398: `boat.gulls.update(dt, gullsClear(boat), boat.gullLift)`.
+            if boat.gulls == nil, let seed = boat.gullSeed { boat.gulls = GullFlock(rng: Rng(seed), perches: boat.perches) }
+            boat.gulls?.update(dt, clear: gullsClear(boat), liftAt: { self.gullLift(boat, $0) })
             wake.follow(boat, abs(boat.x - before))
             if abs(boat.x) > K.OFF_MAP(boat.x) {
                 boats.remove(at: k)
@@ -270,6 +274,7 @@ final class Boats {
             // LOOK: the web fades the hull's material and the wheelhouse's; the kit's opacity is per node.
             node.opacity = Float(boat.opacity)
             for child in kit.descendants(of: node) where child.draw != nil { child.opacity = Float(boat.opacity) }
+            if let gulls = boat.gulls, let g = kit.node("gulls", under: node) { gulls.pose(kit: kit, group: g) }
         }
     }
 }

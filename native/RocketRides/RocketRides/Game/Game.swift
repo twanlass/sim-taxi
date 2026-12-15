@@ -17,6 +17,15 @@ final class Game {
     private(set) var boats: Boats?
     private(set) var ltrain: LTrain?
     private(set) var streetProps: StreetProps?
+    // The street's life (Data/street.json; slice 5, native-street): the two flocks, the ducks, the
+    // roadworks, the flatbed, the box truck's spill, the building fire and the garbage round.
+    private(set) var flocks: [Birds] = []
+    private(set) var ducks: Ducks?
+    private(set) var roadwork: Roadwork?
+    private(set) var flatbed: Flatbed?
+    private(set) var boxSpill: BoxSpill?
+    private(set) var fire: Fire?
+    private(set) var garbage: Garbage?
     /// The taxi's trail and the ambient motion (Data/ambient.json).
     private(set) var fx: GameFx?
     /// The fare loop (Data/fares.json), configured by the run flow below.
@@ -197,6 +206,7 @@ final class Game {
                 print("[native] world.json does not match this port: \(bad.prefix(4))")
             }
         }
+        buildStreetLife(kit: kit, simURL: url)
         if let ourl = Bundle.main.url(forResource: "opening", withExtension: "json") {
             let data = try OpeningData.load(ourl)
             if let site = data.garage {
@@ -206,6 +216,55 @@ final class Game {
             }
         }
         camera.cutTo(traffic.taxi.x, traffic.taxi.z, PLAY_ZOOM, 0, aspect)
+    }
+
+    /// main.js's street modules, each at its own seed offset from the run (L1316-L2843, L3357).
+    private func buildStreetLife(kit: Kit?, simURL: URL) {
+        let run = Int(runSeed)
+        let traffic = traffic
+        // Roadworks reads only the network (L3357). LOOK: `keepClear` is the donut shop's parked
+        // cruiser, which is the story slice's; the crew (`makePerson`) has no nodes in the kit yet.
+        if let edges = try? RoadworkEdge.load(simURL) {
+            let rw = Roadwork(rng: Rng(run + 177), kit: kit, net: net, edges: edges, keepClear: [],
+                              project: { [unowned self] p in let s = self.camera.project(p); return SIMD3(s.x, s.y, 0) },
+                              setRoadworkLanes: { setRoadworkLanes($0) })
+            rw.onBump { [unowned self] amp in self.camera.kickShake(0.35 * amp) }   // L3396
+            roadwork = rw
+        }
+        flatbed = Flatbed(rng: Rng(run + 523), kit: kit, traffic: traffic, offScreen: { [unowned self] x, z in
+            let s = self.camera.project(SIMD3(x, 1, z)); return abs(s.x) > 1.05 || abs(s.y) > 1.05
+        })
+        boxSpill = BoxSpill(rng: Rng(run + 529), traffic: traffic)
+        guard let surl = Bundle.main.url(forResource: "street", withExtension: "json"),
+              let raw = try? Data(contentsOf: surl),
+              let street = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any] else {
+            print("[native] street.json is not in the bundle: run tools/streetstate.mjs"); return
+        }
+        if let f = street["field"] as? [String: Any], let b64 = f["heights"] as? String, let bytes = Data(base64Encoded: b64) {
+            let heights: [Float] = bytes.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            func d(_ v: Any?) -> Double { (v as? NSNumber)?.doubleValue ?? 0 }
+            Sightline.setHeightField(SightField(x0: d(f["x0"]), z0: d(f["z0"]), nx: Int(d(f["nx"])), nz: Int(d(f["nz"])), cell: d(f["cell"]), heights: heights))
+        }
+        let plan = BirdPlan.load(street)
+        final class Box { var flocks: [Birds] = [] }
+        let box = Box()
+        for (n, offset) in [199, 211].enumerated() {
+            box.flocks.append(Birds(kit: kit, index: n, rng: Rng(run + offset), plan: plan,
+                                    avoid: { state in box.flocks.filter { $0.state !== state }.map { $0.state.area } }))
+        }
+        flocks = box.flocks
+        ducks = Ducks(rng: Rng(run + 299), pond: DuckPond.load(street))
+        // LOOK: `rainAt`/`rainSoon` wait on the squall (slice 8); `blocked` lacks the robbery (story).
+        fire = Fire(kit: kit, data: FireData.load(street), rng: Rng(run + 611), traffic: traffic,
+                    blocked: { [unowned self] in traffic.taxi.staged || (self.fares?.state.gameOver ?? false) })
+        // LOOK: the exhaust's puffs wait on the dust pool.
+        garbage = Garbage(kit: kit, rng: Rng(run + 731), traffic: traffic, plan: GarbagePlan.load(street), rig: GarbageRig.load(street),
+                          routing: GarbageRouting(
+                            findRoute: { car, to in findRoute(planOrigin(car), to, .service) },
+                            findRouteOnto: { car, to, d in findRouteOnto(planOrigin(car), to, d, .service) },
+                            setHazardLanes: { setHazardLanes($0, "garbage") }),
+                          blocked: { [unowned self] in self.fares?.state.gameOver ?? false },
+                          exhaustRng: Rng(run + 737))
     }
 
     private var garageSite: GarageSite?
@@ -354,6 +413,8 @@ final class Game {
         taxi.boost = boost.isEngaged() && !taxi.staged
         taxi.boostEasing = boost.isCoolingDown()
         taxi.braking = brakeHeld
+        for flock in flocks { flock.update(dt, taxi) }       // L9414, before the traffic
+        ducks?.update(dt)
         // Before the traffic: the vignette *is* the taxi's physics while it runs (main.js L9457).
         opening?.update(dt)
         if !debugPickup { freeDrive?.update(dt) }   // -pickup drives the taxi itself until the rider boards
@@ -361,6 +422,11 @@ final class Game {
         traffic.update(dt)
         boats?.update(dt)                                    // L9693
         drawbridge?.update(dt, traffic.cars)                 // L9695
+        roadwork?.update(dt, taxi, traffic.cars, fares?.occupiedSpots().map { (i: $0.i, j: $0.j) } ?? [])   // L9699-9708
+        flatbed?.update(dt, taxi, traffic.cars)
+        boxSpill?.update(dt, traffic.cars)
+        fire?.update(dt)
+        garbage?.update(dt)
         if debugPickup { debugDriveToRider(dt) }
         onTick?(dt)
         updateFares(dt)                                      // L9941-10060
@@ -551,6 +617,7 @@ final class Game {
         boats?.pose(kit: kit)
         ltrain?.pose(kit: kit)
         streetProps?.pose(kit: kit)
+        roadwork?.pose(); flatbed?.pose(); fire?.pose(); garbage?.pose()
         peopleRig?.write()
         boombox?.write()
         fx?.pose(kit: kit)
@@ -581,6 +648,11 @@ final class Game {
         if let fx { out.merge(fx.instances()) { a, _ in a } }
         if let wake = boats?.wake {
             out["boat-wake"] = InstanceSet(count: wake.alphas.count, matrices: wake.matrices, colors: [], alphas: wake.alphas)
+        }
+        for flock in flocks { out.merge(flock.instances()) { a, _ in a } }
+        for m in [ducks?.instances(), roadwork?.instances(), flatbed?.instances(), boxSpill?.instances(),
+                  fire?.instances(), garbage?.instances()] {
+            if let m { out.merge(m) { a, _ in a } }
         }
         if let sp = streetProps {
             for (kind, name) in [("mailbox", "streetprop-letters"), ("cart", "streetprop-hotdogs")] {
