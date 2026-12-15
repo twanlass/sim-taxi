@@ -311,6 +311,39 @@ waves), no bank, and Joystick mode's collect-by-driving-up (`setSteered(true)`).
 Cops, the cruiser, the robbery, the street race, the drawbridge and boats, the L train, people and
 scatter, crashes, the wreck, the replay and the iris.
 
+**The story events (`native-story`): ported and traced, not wired.** Patrol and the getaway pin,
+the robbery, the bank job's cut, the police helicopter, the street race and its hydraulics, the
+cash trail, the cop cars' ground wash and the two frame glows. **33 scenarios, 14,003 lines, every
+one OK: worst 3.2e-12 on state** (the siren glow's analytic projection against three's matrices),
+**2.9e-8 on float32 buffers** (the cash trail's instances).
+
+- **The check**: `sh native/RocketRides/tools/storytrace/build.sh [core|effects|scene|race]`, then
+  `node tools/storytrace.mjs --all [--only <name>]`. Four sets: `core` (`patrol-*`, `pin-alone`,
+  `robbery-*`), `effects` (`cashtrail`, `coplights`, `sirenglow`, `robberyglow`), `scene`
+  (`bankjob-*`, `policeheli-sorties`), `race` (`race-won/lost/declined/void`, `hydraulics`). Each
+  drives its module's state machine through the phases the game reaches (the chase ending in a
+  catch, an escape, out of sight and CHASE_MAX; roadblocks single and paired, the drop-off, the
+  stand-down, abandon; the cut from three cab stops and a skip; a won, lost, declined and voided
+  race). `Data/story.json` (`tools/storystate.mjs`) carries the bank site, its stops and the
+  sightline field of the buildings.
+- **The arrest is stubbed on both sides** (`tools/storytrace/_arreststub.mjs`, `StubArrest`): its
+  port is on `native-crash`, so `Robbery.swift` takes it as the `RobberyArrest` protocol. The
+  robbery's own logic is traced end to end; the scene at the drop-off is not.
+- **The web car's robbery fields** (`summoned`, `blocking`, `partnerOf`, `arrest`, ...) live in a
+  side table, `CopNotes`, rather than on `Car`. Call `CopNotes.reset()` with every new traffic.
+- `jsHypot` rather than libm `hypot` in the bank job, the helicopter, the cop lights and the siren
+  glow: a 1-ulp difference flipped the robber's visibility in `hopIn` and a four-way distance tie.
+- Not ported: `robberline.js` (the robber's speech bubble; main.js `robberIn`, L2018-2022, calls
+  `raiseAlarm` when it cannot open), `chasesiren.js` and `copshout.js` (off on the default path).
+- Not traced: every `pose(kit:)` (the trace compares the state they write), main.js's
+  `heliTarget` (ported as `PoliceHeliSpotter`), the collisions pass's rams on the cruiser, and the
+  bank job freezing the world. `kit.bin` has to be re-baked from this branch's web for the names
+  it added (`bank-bystander*`, `race-rival-*`, `race-finish-ring`, `policeHelicopter-*`,
+  `cashtrail-*`, `coplight-*`).
+- **Two ports of `hydraulics.js`**: `native-crash` has its own `Game/Hydraulics.swift`. Same
+  methods and state fields; ours nests the constants (`Hydraulics.LIFT_MIN`, which `Race.swift`
+  reads). Keep ours when that branch lands.
+
 ### 6. Audio, haptics, Game Center and the thermal governor: ported and traced; the sound is wired
 
 Merged from `native-audio`. Everything below builds in the app and is checked on the Mac. The
@@ -622,6 +655,12 @@ out of date.
 | `Platform/Haptics.swift`, `HapticPatterns.swift` | `src/util/haptics.js`, `ios/SimTaxi/HapticsBridge.swift`, `ComboHaptics.swift` | b6ab0d89 |
 | `Platform/GameCenter.swift` | `src/util/gamecenter.js`, `ios/SimTaxi/GameCenterBridge.swift` | d297ed10 |
 | `Platform/Governor.swift` | `src/game/governor.js` | 6942d3ad |
+| `Game/Patrol.swift` | `src/game/patrol.js` (the cruiser's life, the pin) | 91374738 |
+| `Game/Robbery.swift` | `src/game/robbery.js` (arrest.js as a protocol) | 91374738 |
+| `Game/BankJob.swift` | `src/game/bankjob.js` (+ main.js's `fares.setBankStop` inputs) | 91374738 |
+| `Game/PoliceHeli.swift` | `src/game/policeheli.js`; main.js `heliTarget` (untraced) | 91374738 |
+| `Game/Race.swift`, `Hydraulics.swift` | `src/game/race.js`, `hydraulics.js` | 91374738 |
+| `Game/CashTrail.swift`, `CopLights.swift`, `SirenGlow.swift`, `RobberyGlow.swift`, `EffectsShared.swift` | `src/game/cashtrail.js`, `coplights.js`, `sirenglow.js`, `robberyglow.js` | 91374738 |
 
 ## Handoff (2026-12-15: title, days, run end, opening and sound running)
 
