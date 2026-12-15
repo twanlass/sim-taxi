@@ -64,6 +64,10 @@ struct WeatherU {
 
     // The lightning bolt (game/lightning.js): PALETTE.lightningBolt, material.opacity.
     float4 boltColor;      // rgb, w opacity
+
+    // The headlight cones (geometry/lights.js coneMaterial): PALETTE.headlightBeam, and the cones'
+    // uStrength, lampStrength(0.45). Drawn by fs_main (flag 16777216), not by a layer here.
+    float4 beamColor;      // rgb, w strength
 };
 
 // What a hidden instance's vertex is set to (game/gpurain.js L25): outside the clip volume.

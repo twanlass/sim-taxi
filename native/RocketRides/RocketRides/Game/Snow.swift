@@ -39,9 +39,9 @@ private let WIND = SIMD2<Double>(2.6, 1.3)
 private let FLAKE_SIZE = 0.24
 private let FLAKE_OPACITY = 0.9
 /// The clearing round the taxi: the flakes fade to CLEAR_KEEP of their alpha within CLEAR_IN of
-/// the frame's shorter half-side, and are back to full by CLEAR_OUT.
+/// the frame's shorter half-side, and are back to full by SNOW_CLEAR_OUT.
 let CLEAR_IN = 0.3
-let CLEAR_OUT = 0.8
+let SNOW_CLEAR_OUT = 0.8
 let CLEAR_KEEP = 0.15
 /// The city's lights under a snowstorm (`setCityLights`), the route band's opacity, the haze.
 let SNOW_DARK = 0.42
@@ -247,7 +247,7 @@ final class Snow {
         if clear, let taxi, let camera {
             let v = camera.viewXY(SIMD3(taxi.x, 1, taxi.z))
             let half = min(2 * camera.halfWidth, 2 * camera.halfHeight) / 2
-            uniforms.uClear = SIMD4(v.x, v.y, CLEAR_IN * half, CLEAR_OUT * half)
+            uniforms.uClear = SIMD4(v.x, v.y, CLEAR_IN * half, SNOW_CLEAR_OUT * half)
         } else { uniforms.uClear.z = 0 }
         // A flake keeps the px it measures on a portrait phone at play zoom, at any zoom.
         if clear, viewH > 0, let camera {

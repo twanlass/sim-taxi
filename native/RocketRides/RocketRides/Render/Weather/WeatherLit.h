@@ -11,7 +11,7 @@ static constant float FLICKER_SPAN = 0.14;
 // aLitXZ, `world` the draw's model matrix (identity for the merged city meshes; the pools are
 // instanced and their anchor is per instance, already in the world).
 // Game/CityLights.swift `litOn` is the CPU twin of this, traced.
-static inline float litOn(float at, float2 anchor, float4x4 world, WeatherU u) {
+static inline float litOn(float at, float2 anchor, float4x4 world, constant WeatherU &u) {
     float2 xz = (world * float4(anchor.x, 0.0, anchor.y, 1.0)).xz;
     float shade = cellShadeU(xz, u);
     // L38: the general level, or the cell's own dark over this light's anchor, whichever is deeper.
@@ -27,7 +27,7 @@ static inline float litOn(float at, float2 anchor, float4x4 world, WeatherU u) {
 // L49-55  litSwitchNodes: the windows and lamp heads. Colour times `on`; a fragment that is off is
 // discarded (maskNode), so an unlit pane leaves the wall behind it alone. These are "display"
 // colours on an unlit material: no lighting, no haze.
-static inline float4 litSwitch(float3 materialColor, float on, bool &keep) {
+static inline float4 litSwitch(float3 materialColor, float on, thread bool &keep) {
     keep = on > 0.0;
     return float4(materialColor * on, 1.0);
 }
@@ -35,7 +35,7 @@ static inline float4 litSwitch(float3 materialColor, float on, bool &keep) {
 // L58-64  poolTwin: the lamp's pool on the pavement. Additive, depthWrite off, renderOrder 1.
 // `uv` is the quad's 0..1. u.lit.w is the material's uStrength; multiply by u.lit.z (lampOverSnow)
 // where the web does (citylights.js sets uStrength = LAMP_POOL_STRENGTH * lampOverSnow()).
-static inline float3 lampPool(float2 uv, float on, WeatherU u) {
+static inline float3 lampPool(float2 uv, float on, constant WeatherU &u) {
     float d = length(uv - 0.5) * 2.0;
     float a = pow(max(1.0 - d, 0.0), 2.2) * on;
     return u.poolColor.rgb * a * u.lit.w;

@@ -25,7 +25,7 @@ struct SquallRamp {
 let SQUALL_RAMP = SquallRamp()
 // RAMP_CLASSIC (`?squallramp=classic`): dead on the default path.
 
-private let OVERSHOOT = 30.0
+private let SQUALL_OVERSHOOT = 30.0
 /// The wet map: a square of ground centred on the origin, bigger than the island's fade skirt.
 let WET_RES = 96
 let WET_EXTENT = 170.0
@@ -119,8 +119,8 @@ final class Squall {
         let (sx, sz) = CORNERS[corner]
         // A sideways slip, so two crossings from one corner do not take one line.
         let slip = (rng() - 0.5) * 40
-        from = (sx * (HALF_SPAN_X + OVERSHOOT) - sz * slip, sz * (HALF_SPAN_Z + OVERSHOOT) + sx * slip)
-        to = (-sx * (HALF_SPAN_X + OVERSHOOT) - sz * slip, -sz * (HALF_SPAN_Z + OVERSHOOT) + sx * slip)
+        from = (sx * (HALF_SPAN_X + SQUALL_OVERSHOOT) - sz * slip, sz * (HALF_SPAN_Z + SQUALL_OVERSHOOT) + sx * slip)
+        to = (-sx * (HALF_SPAN_X + SQUALL_OVERSHOOT) - sz * slip, -sz * (HALF_SPAN_Z + SQUALL_OVERSHOOT) + sx * slip)
         let len = hypot(to.0 - from.0, to.1 - from.1)
         cell.dirX = (to.0 - from.0) / len
         cell.dirZ = (to.1 - from.1) / len

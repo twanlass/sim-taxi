@@ -3,7 +3,11 @@ import Metal
 import MetalFX
 #endif
 import QuartzCore
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit   // tools/macstill: the renderer drawn by a Mac command-line tool
+#endif
 import simd
 
 /// Launch arguments (read through UserDefaults, so `-scale 1.7` works):
@@ -178,6 +182,15 @@ final class Renderer {
     var edgeFogTime: Float?
     /// The camera, sun, look and viewport: the city bake has none.
     private var view: SceneFile.Header { station.header }
+    /// The weather (docs/native.md slice 8): on when the game is drawn (the kit), off for a station
+    /// and for `-frozen` (the parity stills), which keeps their pipelines free of it.
+    let weatherOn: Bool
+    /// The frame's weather, from the game (`Game.weatherInputs()`); nil draws the bake's own look.
+    /// Taken once per frame: the maps are uploaded and the arrays let go before the game steps again.
+    var weather: WeatherInputs?
+    /// The frame's height in points, for the splashes' pixel size (`uPixelRatio`).
+    var pointsHigh: Float?
+    private var layers: WeatherLayers?
     private(set) var settings: Settings
     private let lib: MTLLibrary
     private var lut: MTLTexture!
@@ -219,6 +232,8 @@ final class Renderer {
         var geo: String? = nil
         /// The kit node that carries it: its world matrix and visibility are read each frame.
         var order = 0
+        /// A switched light's `aLitAt`/`aLitXZ` (vertex buffer 11): per vertex, or per instance for the pools.
+        var lit: MTLBuffer? = nil
     }
     /// The kit's meshes by draw index: drawn once for every shown node that carries one.
     private var kitItems: [Int: Item] = [:]
@@ -269,6 +284,7 @@ final class Renderer {
         }
         station = try SceneFile(url: stationURL, device: device)
         kit = station.header.nodes.map { Kit($0) }
+        weatherOn = kit != nil && !UserDefaults.standard.bool(forKey: "frozen") && UserDefaults.standard.string(forKey: "weather") != "off"
         // The frame's last pass carries the occlusion and the CRT screen, so it runs if either is on.
         // The frame target carries the AO, the CRT and the bloom, so any of them needs it.
         if !settings.aoForced, let p = station.header.look?.passes { self.settings.ao = (p.ao || p.crt || p.bloom) && !settings.metalFX }
@@ -320,6 +336,9 @@ final class Renderer {
             if g.uv != nil { flags |= 4096 }
             if d.vertexColors == false { flags |= 8192 }
             if d.pie == true, g.wall != nil { flags |= 65536 }
+            if weatherOn { flags |= Renderer.weatherFlags(d, standing: pi == 0) }
+            // The kit marked these shader effects (cost only); the weather draws them.
+            if flags & (524288 | 16777216) != 0 { flags &= ~UInt32(32) }
             var u = DrawU(world: mat4(d.world), color: SIMD4(d.color[0], d.color[1], d.color[2], d.opacity),
                           emissive: SIMD4(d.emissive[0], d.emissive[1], d.emissive[2], 0), flags: flags)
             u.alphaTest = d.alphaTest ?? 0
@@ -346,6 +365,13 @@ final class Renderer {
                      device.makeBuffer(length: cap * 4, options: .storageModeShared)!)
                 }
             }
+        }
+        if weatherOn {
+            for (k, it) in kitItems where it.u.flags & (262144 | 524288) != 0 {
+                kitItems[k]!.lit = litAnchors(it)
+            }
+            let extra: [MTLPixelFormat] = settings.ao ? (glow ? [Renderer.shareFormat, .rgba8Unorm] : [Renderer.shareFormat]) : []
+            layers = try WeatherLayers(device: device, lib: lib, colorFormat: Renderer.colorFormat, depthFormat: Renderer.depthFormat, extra: extra)
         }
         // three's order: opaque, then transparent; within each by renderOrder, and the transparent
         // back to front by the object's own position (WebGLRenderList / RenderList `reversePainterSortStable`).
@@ -411,6 +437,8 @@ final class Renderer {
         }
         // Every pipeline up front, as the game's warm-up does: none compiles mid-run.
         for it in draws + kitItems.values { _ = try pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2) }
+        // ...and the mirror's (one attachment), so the first wet frame compiles nothing either.
+        if weatherOn { for it in draws + kitItems.values { _ = try pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2, mrt: false) } }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
         sd.usage = [.renderTarget, .shaderRead]
         sd.storageMode = .private
@@ -442,17 +470,18 @@ final class Renderer {
 
     private func constants(mask: UInt32, mrt: Bool) -> MTLFunctionConstantValues {
         let c = MTLFunctionConstantValues()
-        var m = mask, r = mrt, g = mrt && glow
+        var m = mask, r = mrt, g = mrt && glow, w = weatherOn
         c.setConstantValue(&m, type: .uint, index: 0)
         c.setConstantValue(&r, type: .bool, index: 1)
         c.setConstantValue(&g, type: .bool, index: 2)
+        c.setConstantValue(&w, type: .bool, index: 3)
         return c
     }
 
-    private func pipe(mask: UInt32, blend: Bool, additive: Bool = false, colorWrite: Bool = true) throws -> MTLRenderPipelineState {
-        let key = "\(mask)-\(blend)-\(additive)-\(colorWrite)"
+    private func pipe(mask: UInt32, blend: Bool, additive: Bool = false, colorWrite: Bool = true, mrt mrtOverride: Bool? = nil) throws -> MTLRenderPipelineState {
+        let mrt = mrtOverride ?? settings.ao
+        let key = "\(mask)-\(blend)-\(additive)-\(colorWrite)-\(mrt)"
         if let p = pipes[key] { return p }
-        let mrt = settings.ao
         let c = constants(mask: mask, mrt: mrt)
         let p = MTLRenderPipelineDescriptor()
         p.vertexDescriptor = vertexDescriptor(proc: mask != 0)
@@ -597,6 +626,7 @@ final class Renderer {
             f.fogCool = v4(e.consts["FOG_REGION_COOL"]?.v)
             f.fogWarm = v4(e.consts["FOG_REGION_WARM"]?.v)
         }
+        if let l = weather?.look { applyLook(l, to: &f) }
         // -debug shadow|normal|ndl: one term of the lighting, as grey (a parity aid).
         f.debug.x = ["shadow": 1, "normal": 2, "ndl": 3][UserDefaults.standard.string(forKey: "debug") ?? ""] ?? 0
         return f
@@ -790,6 +820,20 @@ final class Renderer {
         uploadGeometries()
         var f = frameUniforms(aspect: Float(renderW) / Float(renderH))
         gather(f.viewProj)
+        // The weather's block and maps for this frame (nil off, or before the game has handed any).
+        let inputs = weatherOn ? weather : nil
+        var wu = inputs.map { WeatherUBytes($0.look) }
+        var maps: (wet: MTLTexture, tracks: MTLTexture)?
+        if let inputs, let layers, wu != nil {
+            maps = layers.upload(inputs, slot: frameSlot)
+            wu!.view = f.view
+            wu!.proj = projection(aspect: Float(renderW) / Float(renderH))
+            wu!.screenSize = SIMD4(Float(renderW), Float(renderH), 0, 0)
+            wu!.lens.z = Float(renderW) / Float(renderH)
+            if let ph = pointsHigh, ph > 0 { wu!.splashB.z = Float(renderH) / ph }
+            // Let go of the game's arrays now they are on the GPU, so its next write copies nothing.
+            weather!.wetMap = []; weather!.tracks = []
+        }
 
         if settings.shadows {
             let rp = MTLRenderPassDescriptor()
@@ -811,6 +855,13 @@ final class Renderer {
                 drawOne(e, it, uu)
             }
             e.endEncoding()
+        }
+
+        // The wet ground's mirror (game/rain.js L315-400): the scene reflected in y = 0 at half size.
+        var mirrored = false
+        if let inputs, inputs.look.mirrorOn, let wuNow = wu, let maps {
+            encodeMirror(cb, f, wuNow, maps, sky: inputs.mirrorSky, w: renderW, h: renderH)
+            mirrored = true
         }
 
         let colorTarget = settings.ao ? frameTex! : (settings.metalFX && scaler != nil) ? lowColor! : target
@@ -852,6 +903,9 @@ final class Renderer {
         paveBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
         if let t = waterTime, waterBytes.count > 8 { waterBytes[8].w = t }
         waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
+        if weatherOn, let layers {
+            bindWeather(e, wu: &wu, maps: maps, mirror: mirrored ? layers.mirror : nil)
+        }
         var current: MTLRenderPipelineState?
         var currentDepth: MTLDepthStencilState?
         for (it, u) in frameOpaque + frameTransparent {
@@ -870,6 +924,9 @@ final class Renderer {
             if let m = it.map { e.setFragmentTexture(m.texture, index: 2); e.setFragmentSamplerState(m.sampler, index: 0) }
             if let m = it.alphaMap { e.setFragmentTexture(m.texture, index: 3); e.setFragmentSamplerState(m.sampler, index: 1) }
             drawOne(e, it, uu)
+        }
+        if let inputs, let layers, var w = wu, let maps {
+            layers.draw(e, wu: &w, look: inputs.look, bolt: inputs.bolt, wet: maps.wet, depth: depthRead)
         }
         e.endEncoding()
 
@@ -913,8 +970,11 @@ final class Renderer {
                 a.glowStrength = station.header.look?.glow?.strength ?? 0.25
             }
 
+            // While the glass is wet the frame ends in a target of the lens's own (main.js L809-817).
+            let lens = inputs?.look.lensOn == true && wu != nil ? layers : nil
+            let finished = lens?.ensureLensSource(w: target.width, h: target.height, color: Renderer.colorFormat) ?? target
             let cp = MTLRenderPassDescriptor()
-            cp.colorAttachments[0].texture = target
+            cp.colorAttachments[0].texture = finished
             cp.colorAttachments[0].loadAction = .dontCare
             cp.colorAttachments[0].storeAction = .store
             let ce = cb.makeRenderCommandEncoder(descriptor: cp)!
@@ -927,6 +987,7 @@ final class Renderer {
             ce.setFragmentTexture(glow ? glowChain.first : aoTex, index: 3)
             ce.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             ce.endEncoding()
+            if let lens, var w = wu { lens.drawLens(cb, source: finished, target: target, wu: &w) }
         }
 
         #if canImport(MetalFX)
@@ -1005,6 +1066,7 @@ final class Renderer {
     private func drawOne(_ e: MTLRenderCommandEncoder, _ it: Item, _ u: DrawU) {
         let blob = it.blob
         var uu = u
+        if let lit = it.lit { e.setVertexBuffer(lit, offset: 0, index: 11) }
         if let name = it.geo, let g = geoNow[name] {
             e.setVertexBuffer(g.buffer, offset: 0, index: 0)
             e.setVertexBuffer(g.buffer, offset: g.nrm, index: 1)
@@ -1065,6 +1127,183 @@ final class Renderer {
         return fm.fileExists(atPath: file.path) ? file : nil
     }
 
+    // MARK: - Weather (slice 8; the shaders are Render/Weather/, the rest WeatherRender.swift)
+
+    /// Which of the weather's surface hooks a draw wears, by the mesh the web wraps (README.md in
+    /// Render/Weather/). The bake has no material keys for these, so they go by name:
+    ///  - wet ground (`rain.wetGround`, main.js L1073-1137): the ground, the manholes, the bridges
+    ///    (the bake merges each bridge whole, so its rails get wet too) and their joints;
+    ///  - wet foliage (`rain.wetFoliage`, L1260): the grass tufts and the canopy's leaf cards (the
+    ///    crowns themselves are merged into `props`, which the web leaves dry);
+    ///  - snowy (gpumaterial.js L141): every prop material but the water's (gloss paint is
+    ///    `PaintNodeMaterial` and stays bare), the bridges' decks as decks;
+    ///  - switched lights (citylights.js `litSwitch`): the lit panes, the lamp heads, the depot's
+    ///    office windows; and the lamps' pools.
+    static func weatherFlags(_ d: SceneFile.Draw, standing: Bool) -> UInt32 {
+        var f: UInt32 = 0
+        let m = d.material ?? ""
+        if standing {
+            if d.name == "ground" || d.name == "manholes" || d.name.hasPrefix("bridge-") { f |= 1048576 }
+            if d.name.hasPrefix("bridge-") && d.name != "bridge-joints" { f |= 8388608 }
+            if d.name == "grass" || d.name == "canopy-fuzz" { f |= 2097152 }
+        } else {
+            if ["litWindows", "lampHeads", "depotWindows"].contains(d.name) { f |= 262144 }
+            if d.name == "lampPools" { f |= 524288 }
+            if d.name.hasSuffix("HeadlightCones") || d.name == "taxiHeadlightCone" { f |= 16777216 }
+        }
+        if m.hasPrefix("Prop") && d.water == nil { f |= 4194304 }
+        return f
+    }
+
+    /// `aLitAt` and `aLitXZ` for a switched light. The kit does not carry them (tools/rrsc.mjs keeps
+    /// position, normal, colour, uv and aMat), so they are rebuilt from the geometry: a pane is six
+    /// vertices (`facadeQuads`) and its anchor its own centre, exactly as citylights.js stamps it; a
+    /// lamp head is 36 (a box) and takes the anchor and threshold of the pool nearest it, as the web
+    /// gives a head and its pool the same pair. APPROX: the thresholds are the web's ranges
+    /// (`LIT_AT.punched`, `LAMP_LIT_AT`) drawn from a hash of the anchor, not its rng's draws, so
+    /// which pane lights first differs; the order lights come on in, and the flicker, do not.
+    private func litAnchors(_ it: Item) -> MTLBuffer {
+        func hash(_ x: Float, _ z: Float) -> Float { let v = sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - v.rounded(.down) }
+        let blob = it.blob.contents()
+        func positions(_ g: SceneFile.Geometry) -> UnsafeBufferPointer<Float> {
+            UnsafeBufferPointer(start: blob.advanced(by: g.position).bindMemory(to: Float.self, capacity: g.vertices * 3), count: g.vertices * 3)
+        }
+        // The pools: one anchor a lamp, its instance's place.
+        var pools: [SIMD4<Float>] = []
+        if let pi = kitItems.values.first(where: { $0.d.name == "lampPools" }), let m = pi.d.instanceMatrix {
+            let mats = pi.blob.contents().advanced(by: m).bindMemory(to: Float.self, capacity: pi.d.instances * 16)
+            for i in 0..<pi.d.instances {
+                let x = mats[i * 16 + 12], z = mats[i * 16 + 14]
+                pools.append(SIMD4(Float(LAMP_LIT_AT.0) + Float(LAMP_LIT_AT.1 - LAMP_LIT_AT.0) * hash(x, z), x, z, 0))
+            }
+        }
+        var out: [SIMD4<Float>] = []
+        if it.d.name == "lampPools" {
+            out = pools
+        } else {
+            let p = positions(it.g)
+            let n = it.g.vertices
+            let group = it.d.name == "lampHeads" ? 36 : 6
+            out.reserveCapacity(n)
+            var v = 0
+            while v < n {
+                let k = min(group, n - v)
+                var cx: Float = 0, cz: Float = 0
+                for i in v..<(v + k) { cx += p[i * 3]; cz += p[i * 3 + 2] }
+                cx /= Float(k); cz /= Float(k)
+                var rec = SIMD4<Float>(0.2 + 0.72 * hash(cx, cz), cx, cz, 0)   // LIT_AT.punched
+                if group == 36, let near = pools.min(by: { simd_distance_squared(SIMD2($0.y, $0.z), SIMD2(cx, cz)) < simd_distance_squared(SIMD2($1.y, $1.z), SIMD2(cx, cz)) }) {
+                    rec = near
+                }
+                for _ in 0..<k { out.append(rec) }
+                v += k
+            }
+        }
+        if out.isEmpty { out = [SIMD4<Float>()] }
+        return device.makeBuffer(bytes: out, length: out.count * 16, options: .storageModeShared)!
+    }
+
+    /// The frame's look from the weather (LookState's table says which header field each replaces):
+    /// the sun, the hemisphere, the sky, the haze and its band, the fog bank's colour and its sun. On
+    /// a fair day every one of these is the bake's own value to the last digit.
+    private func applyLook(_ l: LookState, to f: inout FrameU) {
+        func c(_ w: WColor, _ a: Float) -> SIMD4<Float> { SIMD4(Float(w.r), Float(w.g), Float(w.b), a) }
+        let d = l.sunDirection
+        f.sunDir = SIMD4(Float(d.x), Float(d.y), Float(d.z), 0)
+        f.sunColor = c(l.sunLight, 0)
+        f.hemiSky = c(l.hemiSkyLight, 0)
+        f.hemiGround = c(l.hemiGroundLight, 0)
+        f.skyTop = c(l.skyTop, f.skyTop.w)
+        f.skyBottom = c(l.skyBottom, 0)
+        f.haze = c(l.hazeColor, Float(l.hazeNear))
+        f.haze2.x = Float(l.hazeFar)
+        if f.edgeFlags.x > 0.5 {
+            f.edgeFog = c(l.edgeFogColor, f.edgeFog.w)
+            f.edgeFogSun = SIMD4(Float(l.edgeFogSun.x), Float(l.edgeFogSun.y), Float(l.edgeFogSun.z), f.edgeFogSun.w)
+        }
+    }
+
+    /// Every weather binding a lit pipeline declares, so none is ever missing: the block (or a
+    /// neutral one before the game has handed any), the maps, the mirror (or a blank texel).
+    private func bindWeather(_ e: MTLRenderCommandEncoder, wu: inout WeatherUBytes?, maps: (wet: MTLTexture, tracks: MTLTexture)?, mirror: MTLTexture?) {
+        guard let layers else { return }
+        var block = wu ?? WeatherUBytes(LookState())
+        e.setVertexBytes(&block, length: MemoryLayout<WeatherUBytes>.stride, index: 12)
+        e.setFragmentBytes(&block, length: MemoryLayout<WeatherUBytes>.stride, index: 5)
+        e.setVertexBuffer(layers.blankLit, offset: 0, index: 11)
+        e.setFragmentTexture(maps?.wet ?? layers.blank, index: 5)
+        e.setFragmentTexture(mirror ?? layers.blank, index: 6)
+        e.setFragmentTexture(maps?.tracks ?? layers.blank, index: 7)
+    }
+
+    /// The mirror (rain.js L437-455): the frame's draws from `Rain.mirrorCamera`, into a target half
+    /// the frame's size, cleared to the mood's sky. The sky dome, the lamp pools, the route band and
+    /// the seen-through outlines are left out; the wet level is 0 so the mirror has no mirror in it;
+    /// the shadow map is this frame's; no AO and no bloom (one attachment).
+    private func encodeMirror(_ cb: MTLCommandBuffer, _ f: FrameU, _ wuIn: WeatherUBytes, _ maps: (wet: MTLTexture, tracks: MTLTexture),
+                              sky: SIMD3<Float>, w: Int, h: Int) {
+        guard let layers else { return }
+        let (tex, depth) = layers.ensureMirror(w: w, h: h, color: Renderer.colorFormat, depth: Renderer.depthFormat)
+        func dbl(_ m: simd_float4x4) -> simd_double4x4 {
+            simd_double4x4(columns: (SIMD4<Double>(m.columns.0), SIMD4<Double>(m.columns.1), SIMD4<Double>(m.columns.2), SIMD4<Double>(m.columns.3)))
+        }
+        func flt(_ m: simd_double4x4) -> simd_float4x4 {
+            simd_float4x4(columns: (SIMD4<Float>(m.columns.0), SIMD4<Float>(m.columns.1), SIMD4<Float>(m.columns.2), SIMD4<Float>(m.columns.3)))
+        }
+        let cam = Rain.mirrorCamera(cameraWorld: dbl(f.view).inverse, projection: dbl(projection(aspect: Float(w) / Float(h))))
+        var mf = f
+        mf.view = flt(cam.view)
+        mf.viewProj = flt(cam.projection * cam.view)
+        let back = simd_normalize(SIMD3(cam.world.columns.2.x, cam.world.columns.2.y, cam.world.columns.2.z))
+        mf.cameraBack = SIMD4(Float(back.x), Float(back.y), Float(back.z), 0)
+        mf.camPos = SIMD4(Float(cam.world.columns.3.x), Float(cam.world.columns.3.y), Float(cam.world.columns.3.z), 1)
+        var mwu: WeatherUBytes? = wuIn
+        mwu!.rainGround.x = 0
+        let rp = MTLRenderPassDescriptor()
+        rp.colorAttachments[0].texture = tex
+        rp.colorAttachments[0].loadAction = .clear
+        rp.colorAttachments[0].storeAction = .store
+        rp.colorAttachments[0].clearColor = MTLClearColor(red: Double(sky.x), green: Double(sky.y), blue: Double(sky.z), alpha: 1)
+        rp.depthAttachment.texture = depth
+        rp.depthAttachment.loadAction = .clear
+        rp.depthAttachment.storeAction = .dontCare
+        rp.depthAttachment.clearDepth = 1
+        rp.stencilAttachment.texture = depth
+        rp.stencilAttachment.loadAction = .clear
+        rp.stencilAttachment.storeAction = .dontCare
+        guard let e = cb.makeRenderCommandEncoder(descriptor: rp) else { return }
+        e.label = "mirror"
+        e.setFrontFacing(.counterClockwise)
+        e.setVertexBytes(&mf, length: MemoryLayout<FrameU>.stride, index: 3)
+        e.setFragmentBytes(&mf, length: MemoryLayout<FrameU>.stride, index: 0)
+        procBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 2) }
+        e.setFragmentTexture(shadowMap, index: 0)
+        e.setFragmentTexture(lut, index: 1)
+        e.setFragmentTexture(roadPaint, index: 4)
+        paveBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
+        waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
+        bindWeather(e, wu: &mwu, maps: maps, mirror: nil)
+        var current: MTLRenderPipelineState?
+        var currentDepth: MTLDepthStencilState?
+        for (it, u) in frameOpaque + frameTransparent {
+            if it.d.stencil != nil || it.d.colorWrite == false { continue }
+            if u.flags & (32 | 128 | 131072 | 524288) != 0 { continue }
+            var uu = u
+            guard let pipe = try? self.pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2, mrt: false) else { continue }
+            if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
+            let writes = it.d.depthWrite ?? !it.d.transparent
+            let ds: MTLDepthStencilState = it.d.depthTest == false ? depthOff : writes ? depthWrite : depthRead
+            if currentDepth !== ds { e.setDepthStencilState(ds); currentDepth = ds }
+            let side = it.d.side ?? (it.d.doubleSided ? 2 : 0)
+            e.setCullMode(side == 2 ? .none : side == 1 ? .front : .back)
+            e.setFragmentBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 1)
+            if let m = it.map { e.setFragmentTexture(m.texture, index: 2); e.setFragmentSamplerState(m.sampler, index: 0) }
+            if let m = it.alphaMap { e.setFragmentTexture(m.texture, index: 3); e.setFragmentSamplerState(m.sampler, index: 1) }
+            drawOne(e, it, uu)
+        }
+        e.endEncoding()
+    }
+
     // MARK: - Still (simulator check)
 
     func writeStill(to path: String) {
@@ -1085,8 +1324,12 @@ final class Renderer {
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!
         let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         let ctx = CGContext(data: buf.contents(), width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: cs, bitmapInfo: info.rawValue)!
-        let img = UIImage(cgImage: ctx.makeImage()!)
-        try? img.pngData()!.write(to: URL(fileURLWithPath: path))
+        #if canImport(UIKit)
+        let png = UIImage(cgImage: ctx.makeImage()!).pngData()
+        #else
+        let png = NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])
+        #endif
+        try? png!.write(to: URL(fileURLWithPath: path))
         print("[spike] still \(path) \(width)x\(height)" + (cb.error.map { " error \($0)" } ?? ""))
     }
 

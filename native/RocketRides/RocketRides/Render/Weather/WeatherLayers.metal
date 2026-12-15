@@ -7,8 +7,9 @@ using namespace metal;
 
 // The weather's own draws: the rain's streaks and splashes, the sun's shafts and the squall's rays,
 // the snowflakes, the lamp pools, the lightning bolt. Ports of game/gpurain.js, game/gpusnowfall.js
-// and game/gpulit.js's poolTwin, line for line; each cites its source. Not referenced by the
-// renderer yet: README.md says where each goes in the frame.
+// and game/gpulit.js's poolTwin, line for line; each cites its source. Drawn by
+// Render/WeatherRender.swift (`WeatherLayers`); the pool and lit entry points are unused there
+// (the kit's own draws carry those, through fs_main), README.md says why.
 //
 // All of these are "display" materials on the web (unlitTwin's { display: true }): the colour is
 // written to the frame as it stands, with no lighting, no haze and no grade.
@@ -25,10 +26,10 @@ struct WeatherQuadIn {
 struct WeatherSeed { float4 seed; };          // per instance: buffer(2)[instance_id]
 struct WeatherSlot { packed_float3 slot; float pad; };
 
-static inline float4 weatherView(float3 p, WeatherU u) { return u.view * float4(p, 1.0); }
+static inline float4 weatherView(float3 p, constant WeatherU &u) { return u.view * float4(p, 1.0); }
 
 // gpurain.js L31-36  ribbon: a quad from one view-space point to another, facing the camera.
-static inline float4 weatherRibbon(float4 from, float4 to, float width, float2 corner, WeatherU u) {
+static inline float4 weatherRibbon(float4 from, float4 to, float width, float2 corner, constant WeatherU &u) {
     float3 axis = normalize(to.xyz - from.xyz);
     float3 side = normalize(cross(axis, float3(0, 0, 1)));
     float4 v = mix(from, to, corner.y);

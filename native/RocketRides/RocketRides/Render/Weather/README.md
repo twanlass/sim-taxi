@@ -1,8 +1,13 @@
 # Render/Weather
 
 The weather's shaders, ported from the web's TSL node code to MSL, with the web source cited line
-for line. **Nothing here is wired in.** `Shaders.metal` and `Renderer.swift` do not reference any of
-it; this file says where each piece goes. The values that drive them come from
+for line. **Wired in (slice 8, docs/native.md):** `Shaders.metal`'s `fs_main`/`vs_main` include the
+three hook headers behind function constant 3 (`useWeather`), and `Render/WeatherRender.swift` draws
+the layers and the lens and packs `WeatherU` from the frame's `LookState`. What follows is the plan
+those were built from, kept for its reasoning; where the wiring departs from it (the lamp pools
+and the lit windows are the kit's own draws with `aLitAt`/`aLitXZ` rebuilt on the CPU, so
+`weather_pool_*` and `weather_lit_*` are unused; the helpers take `constant WeatherU &`), the code
+and docs/native.md are right. The values that drive them come from
 `Game/LookState.swift` (`WeatherGlue.update` returns one `LookState` a frame), traced against the
 web to 1.4e-11 (`tools/weathertrace.mjs --all`).
 

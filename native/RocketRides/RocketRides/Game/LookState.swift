@@ -152,12 +152,14 @@ final class WeatherGlue {
     var fastWeather: () -> Bool = { false }
 
     /// `runSeed` is `?run=`: the squall draws `runSeed + 733`, the weather turn `+ 367`, lightning `+ 739`.
-    init(runSeed: Int, snowDay: Bool = false, pixelRatio: Double = 1) {
+    /// `kind` is `?weather=` (an Arcade run's first spell pinned), `snowPin` `?snow=0.8` (a Snow
+    /// Day's cover held at that depth); both nil on the default path.
+    init(runSeed: Int, snowDay: Bool = false, pixelRatio: Double = 1, kind: String? = nil, snowPin: Double? = nil) {
         self.snowDay = snowDay
         if snowDay {
             // getSquall() stands down for snow: no squall, an inert rain, no turn, no lightning.
             squall = nil; weatherTurn = nil; rain = nil; lightning = nil
-            snow = Snow(pin: nil, held: false, clear: true)
+            snow = Snow(pin: snowPin, held: false, clear: true)
             holidayLights = HolidayLights()
             cityLights.snowEnabled = true
         } else {
@@ -166,7 +168,7 @@ final class WeatherGlue {
             squall = sq
             let weatherRng = Rng(runSeed + 367)
             var fast: () -> Bool = { false }
-            weatherTurn = WeatherTurn(fast: { fast() }, pick: { weatherRng.next() }, kind: nil)
+            weatherTurn = WeatherTurn(fast: { fast() }, pick: { weatherRng.next() }, kind: kind)
             snow = Snow(held: true, clear: true)
             let r = Rain(mood: "shower", pixelRatio: pixelRatio)
             r.attachSquall(sq, sunRays: true)

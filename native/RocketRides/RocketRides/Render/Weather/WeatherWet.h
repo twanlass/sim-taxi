@@ -54,8 +54,8 @@ struct WetTerms { float here, up, road, grass, puddle; };
 //   diffuse        the diffuse colour so far (the grass test reads it)
 //   lift           the rainDeck attribute (0 off a bridge): how high the deck is here
 //   wetMap         the squall's 96x96 R8 map, linear filter, clamp to edge
-static inline float wetAlbedo(float3 positionWorld, float3 diffuse, float lift, WeatherU u,
-                              texture2d<float> wetMap, sampler linearClamp, WetTerms &t) {
+static inline float wetAlbedo(float3 positionWorld, float3 diffuse, float lift, constant WeatherU &u,
+                              texture2d<float> wetMap, sampler linearClamp, thread WetTerms &t) {
     float2 xz = positionWorld.xz;
     float level = u.rainGround.x, extent = u.rainGround.z;
     t.here = level * wetMap.sample(linearClamp, (xz + extent * 0.5) / extent).r;
@@ -80,7 +80,7 @@ static inline float3 wetSRGBToLinear(float3 c) {
 //   sunlit    the direct sun term as PropLightingModel leaves it (directDiffuse x cloudLight.sun)
 //   mirror    the half-resolution reflection target's colour (see README: the mirror pass)
 static inline float3 wetFinish(float3 outgoingLight, float3 positionWorld, float2 screenUV, float3 sunlit,
-                               WetTerms t, WeatherU u, texture2d<float> mirror, sampler linearClamp) {
+                               WetTerms t, constant WeatherU &u, texture2d<float> mirror, sampler linearClamp) {
     float2 xz = positionWorld.xz;
     float time = u.rainGround.y;
     // L130: under a cell the rings follow its rain; with no cell on, everywhere.
@@ -108,7 +108,7 @@ static inline float3 wetFinish(float3 outgoingLight, float3 positionWorld, float
 
 // L85-97  foliage: a FACTOR on the diffuse colour of the tree crowns and leaf cards
 // (`rain.wetFoliage`): darker and more saturated where it has rained or is raining.
-static inline float3 wetFoliage(float3 positionWorld, float3 diffuse, WeatherU u,
+static inline float3 wetFoliage(float3 positionWorld, float3 diffuse, constant WeatherU &u,
                                 texture2d<float> wetMap, sampler linearClamp) {
     float2 xz = positionWorld.xz;
     float extent = u.rainGround.z;

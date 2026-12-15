@@ -41,10 +41,10 @@ static inline float cloudSun(float2 xz, float t, float cover, float scale, float
 }
 
 // The two wrappers the callers use: the cell's own uniforms in.
-static inline float cellRainU(float2 xz, WeatherU u) {
+static inline float cellRainU(float2 xz, constant WeatherU &u) {
     return cellRain(xz, u.cell, u.cellMisc.x, u.cellMisc.y, u.cellShape, u.cellLight.w);
 }
-static inline float cellShadeU(float2 xz, WeatherU u) {
+static inline float cellShadeU(float2 xz, constant WeatherU &u) {
     return cellShade(xz, u.cell, u.cellMisc.x, u.cellMisc.y, u.cellShape, u.cellLight.w);
 }
 
@@ -53,7 +53,7 @@ static inline float cellShadeU(float2 xz, WeatherU u) {
 //   sun: multiplies the direct (shadowed) sun term      (gpumaterial.js L71-75)
 //   sky: multiplies the hemisphere/indirect term
 struct CloudLight { float sun; float sky; };
-static inline CloudLight cloudLight(float3 positionWorld, WeatherU u) {
+static inline CloudLight cloudLight(float3 positionWorld, constant WeatherU &u) {
     float2 xz = positionWorld.xz;
     float sun = cloudSun(xz, u.cloud.z, u.cloud.x, u.cloud.w, u.cloudDrift.xy);
     float shade = cellShadeU(xz, u);

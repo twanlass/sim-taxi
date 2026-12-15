@@ -1,6 +1,9 @@
 #include <metal_stdlib>
 using namespace metal;
 #include "ProcMat.h"
+#include "Weather/WeatherWet.h"
+#include "Weather/WeatherSnow.h"
+#include "Weather/WeatherLit.h"
 
 // The spike's one lit + shadowed shader, now optionally wearing the game's real surface layer
 // (ProcMat.h, the uber shader's lite tier) and writing the fill share ambient occlusion reads.
@@ -12,6 +15,11 @@ using namespace metal;
 constant uint procMask [[function_constant(0)]];
 constant bool useMRT [[function_constant(1)]];
 constant bool useGlow [[function_constant(2)]];   // a third attachment: the light sent to the bloom
+// The weather (Render/Weather/, driven by Game/LookState.swift): the cloud and squall light on every
+// lit surface, the wet ground, the snow's cover, the switched city lights. Off for a station (the
+// parity stills), on for the game. Every part is behind a uniform test, so a fair day pays a few
+// branches a fragment and nothing else.
+constant bool useWeather [[function_constant(3)]];
 constant bool hasProc = procMask != 0u;
 
 struct VIn {
@@ -57,7 +65,10 @@ struct DrawU {
     float4x4 world;
     float4 color;      // rgb base, a opacity
     float4 emissive;
-    uint flags;        // 1 lit, 2 receive shadow, 4 instanced, 8 instance colour, 16 AO receiver, 32 cost only (alpha 0), 16384 instance alpha, 32768 vertex alpha,
+    uint flags;        // weather (useWeather): 262144 a switched light (windows, lamp heads; buffer 11 per vertex),
+                       // 524288 a lamp's pool (buffer 11 per instance), 1048576 wet ground, 2097152 wet foliage,
+                       // 4194304 snowy, 8388608 a snowy bridge deck, 16777216 a headlight cone;
+                       // 1 lit, 2 receive shadow, 4 instanced, 8 instance colour, 16 AO receiver, 32 cost only (alpha 0), 16384 instance alpha, 32768 vertex alpha,
                        // 64 prop lighting (the shadow tint), 128 the sky dome, 256 fogged, 512 the painterly ground,
                        // 1024 a colour map, 2048 an alpha map, 4096 the geometry has uvs, 8192 vertex colours off,
                        // 65536 the fare crystal's pie (uvs are fillXY, buffer 10 pieWall, tuneA.x uFill),
@@ -84,6 +95,7 @@ struct VOut {
     float2 uv;
     float ialpha;   // a pool's per-instance alpha (flag 16384), else 1
     float wall;     // the pie's pieWall (flag 65536), else -1
+    float lit;      // a switched light's `litOn` (flags 262144, 524288), else 1
 };
 
 static float4x4 drawMatrix(constant DrawU& d, const device packed_float4* inst, uint iid) {
@@ -100,6 +112,8 @@ vertex VOut vs_main(VIn in [[stage_in]],
                     const device packed_float2* uvs [[buffer(8)]],
                     const device float* ialpha [[buffer(9)]],
                     const device float* valpha [[buffer(10)]],
+                    const device packed_float4* litData [[buffer(11), function_constant(useWeather)]],
+                    constant WeatherU& wu [[buffer(12), function_constant(useWeather)]],
                     uint iid [[instance_id]], uint vid [[vertex_id]]) {
     float4x4 M = drawMatrix(d, inst, iid);
     float3 c = ((d.flags & 8192) ? float3(1.0) : in.col) * d.color.rgb;
@@ -114,6 +128,16 @@ vertex VOut vs_main(VIn in [[stage_in]],
     o.ialpha = (d.flags & 16384) ? ialpha[iid] : 1.0;
     if (d.flags & 32768) o.ialpha *= valpha[vid];
     o.wall = (d.flags & 65536) ? valpha[vid] : -1.0;
+    o.lit = 1.0;
+    // A headlight cone's `along` (lights.js coneGeometry): the bake leaves the attribute out, and it
+    // is the geometry's own x over CONE_LEN (4.6), before any instance transform.
+    if (useWeather && (d.flags & 16777216u)) o.lit = in.pos.x / 4.6;
+    if (useWeather && (d.flags & (262144u | 524288u))) {
+        // aLitAt, aLitXZ (game/gpulit.js litOn, a varying on the web): per vertex for the windows
+        // and lamp heads, per instance for the pools. The anchors are world positions already.
+        float4 L = float4(litData[(d.flags & 524288u) ? iid : vid]);
+        o.lit = litOn(L.x, L.yz, float4x4(1.0), wu);
+    }
     if (hasProc) {
         o.gpos = in.pos;
         o.gnrm = in.nrm;
@@ -133,6 +157,7 @@ vertex float4 vs_shadow(VIn in [[stage_in]],
 constexpr sampler shadowSampler(coord::normalized, filter::linear, address::clamp_to_edge,
                                 compare_func::less_equal);
 constexpr sampler lutSampler(coord::normalized, filter::linear, address::clamp_to_edge);
+constexpr sampler weatherClamp(coord::normalized, filter::linear, address::clamp_to_edge);
 
 struct FOut {
     float4 color [[color(0)]];
@@ -546,11 +571,31 @@ fragment FOut fs_main(VOut in [[stage_in]],
                       texture2d<float> map [[texture(2)]], texture2d<float> alphaMap [[texture(3)]],
                       sampler mapSampler [[sampler(0)]], sampler alphaSampler [[sampler(1)]],
                       constant Water& W [[buffer(4)]],
-                      texture2d<float> roadPaint [[texture(4)]]) {
+                      texture2d<float> roadPaint [[texture(4)]],
+                      constant WeatherU& wu [[buffer(5), function_constant(useWeather)]],
+                      texture2d<float> wetMap [[texture(5), function_constant(useWeather)]],
+                      texture2d<float> mirror [[texture(6), function_constant(useWeather)]],
+                      texture2d<float> tracks [[texture(7), function_constant(useWeather)]]) {
     FOut o;
     if (useGlow) o.glow = float4(0.0);
     if (d.flags & 32) {   // a stencil mask or a shader effect: its fill and blend, none of its look
         o.color = float4(0.0);
+        if (useMRT) o.share = float4(0.0);
+        return o;
+    }
+    if (useWeather && (d.flags & 16777216u)) {
+        // The beam (lights.js coneNodes): brightest where the view looks through most of it, soft at
+        // the silhouette, faded along its length. Additive, display, ungraded.
+        float along = in.lit;
+        float facing = abs(normalize((f.view * float4(in.nrm, 0.0)).xyz).z);
+        float a = pow(max(1.0 - along, 0.0), 1.6) * smoothstep(0.0, 0.1, along) * facing;
+        o.color = float4(wu.beamColor.rgb * a * wu.beamColor.w, 1.0);
+        if (useMRT) o.share = float4(0.0);
+        return o;
+    }
+    if (useWeather && (d.flags & 524288u)) {
+        // A street lamp's pool (gpulit.js poolTwin): additive, display, ungraded.
+        o.color = float4(lampPool(in.uv, in.lit, wu), 1.0);
         if (useMRT) o.share = float4(0.0);
         return o;
     }
@@ -610,8 +655,24 @@ fragment FOut fs_main(VOut in [[stage_in]],
         alpha = mix(0.3, 1.0, pieBelow);
     }
     if (d.alphaTest > 0.0 && alpha < d.alphaTest) discard_fragment();
+    if (useWeather && (d.flags & 262144u)) {
+        // litSwitchNodes (gpulit.js): the colour times on, and an unlit pane leaves the wall alone.
+        if (in.lit <= 0.0) discard_fragment();
+        base *= in.lit;
+    }
     float3 albedo = base;
     if (hasProc) albedo *= procFactor(P, in.mat, in.gpos, in.gnrm, in.col, procMask);
+    // The weather's diffuse hooks, in gpumaterial.js setupDiffuseColor's order: the wet ground's
+    // factor, the wet leaves', then the snow's cover. Lit surfaces only, as on the web.
+    WetTerms wt = { 0.0, 0.0, 0.0, 0.0, 0.0 };
+    if (useWeather && (d.flags & 1)) {
+        if ((d.flags & 1048576u) && wu.rainGround.x > 0.0)
+            albedo *= wetAlbedo(in.wpos, albedo, 0.0, wu, wetMap, weatherClamp, wt);
+        if ((d.flags & 2097152u) && (wu.rainGround.x > 0.0 || wu.cell.w > 0.5))
+            albedo *= wetFoliage(in.wpos, albedo, wu, wetMap, weatherClamp);
+        if ((d.flags & 4194304u) && wu.snow.x > 0.0)
+            albedo = snowCover(albedo, in.wpos, (d.flags & 8388608u) != 0u, wu, tracks, weatherClamp);
+    }
     float3 lin;
     float share = 0.0;
     if (!(d.flags & 1)) {
@@ -638,8 +699,19 @@ fragment FOut fs_main(VOut in [[stage_in]],
             if (inside) sh = shadowMap.sample_compare(shadowSampler, uv, z);
         }
         const float invPi = 1.0 / M_PI_F;
-        float3 direct = f.sunColor.rgb * (ndl * sh) * albedo * invPi;
-        float3 sky = mix(f.hemiGround.rgb, f.hemiSky.rgb, n.y * 0.5 + 0.5);
+        // The day's drifting cloud and the squall's cell (gpuclouds.js cloudLight): the sun term by
+        // `cloudSun`, both by the cell's shade, both lifted under it by a lightning flash. Written
+        // out rather than calling cloudLight so a clear sky or an absent cell skips its noise.
+        float cloudSunK = 1.0, cloudSkyK = 1.0;
+        if (useWeather) {
+            float share = wu.cloud.x > 0.0 ? cloudSun(in.wpos.xz, wu.cloud.z, wu.cloud.x, wu.cloud.w, wu.cloudDrift.xy) : 1.0;
+            float shade = wu.cell.w > 0.5 ? cellShadeU(in.wpos.xz, wu) : 0.0;
+            float flash = wu.cellMisc.z;
+            cloudSunK = mix(wu.cloud.y, 1.0, share) * (1.0 - shade * 0.88 + flash * shade * 1.3);
+            cloudSkyK = 1.0 - shade * 0.3 + flash * shade * 1.6;
+        }
+        float3 direct = f.sunColor.rgb * (ndl * sh * cloudSunK) * albedo * invPi;
+        float3 sky = mix(f.hemiGround.rgb, f.hemiSky.rgb, n.y * 0.5 + 0.5) * cloudSkyK;
         float3 indirect = sky * albedo * invPi;
         float3 fill = indirect;
         if (d.flags & 64) {
@@ -656,9 +728,13 @@ fragment FOut fs_main(VOut in [[stage_in]],
             lin = mix(lin, albedo, V.albedoView.x);
             lin = toLinear(paving(V, toDisplay(lin), in.wpos, base, albedo, roadPaint));
         }
+        // WetLighting.finish (gpuwet.js): the mirror, the ripples' sheen and the glint, after the
+        // shadow tint and the paving, before the haze. Only where the map says it has rained.
+        if (useWeather && wt.here > 0.0)
+            lin = wetFinish(lin, in.wpos, in.pos.xy / wu.screenSize.xy, direct, wt, wu, mirror, weatherClamp);
         if (d.water != 0) {
             float3 h = normalize(f.sunDir.xyz + normalize(f.camPos.xyz - in.wpos));
-            float3 lightColor = f.sunColor.rgb * sh;
+            float3 lightColor = f.sunColor.rgb * sh * cloudSunK;
             float3 spec = lightColor * pow(saturate(dot(n, h)), W.k5.w);
             float3 sun = lightColor * saturate(f.sunDir.y);
             lin = waterFinish(f, W, d, lin, albedo, in.wpos, n, spec, sun, wet);

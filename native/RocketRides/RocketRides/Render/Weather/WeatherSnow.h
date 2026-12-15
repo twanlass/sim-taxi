@@ -22,7 +22,7 @@ static inline float snowNoise(float2 p) {
 // L32-53  cover. `deck` is the material's userData.snowDeck (a bridge deck: the tracks and the
 // road's grey are not gated on height). `tracks` is the 512x512 R8 map Game/Snow.swift keeps
 // (`data`, re-uploaded when `uploadVersion` moves), linear filter, clamp to edge.
-static inline float3 snowCover(float3 base, float3 w, bool deck, WeatherU u,
+static inline float3 snowCover(float3 base, float3 w, bool deck, constant WeatherU &u,
                                texture2d<float> tracks, sampler linearClamp) {
     float up = abs(normalize(cross(dfdx(w), dfdy(w))).y);
     float3 out = base;
