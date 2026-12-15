@@ -277,7 +277,7 @@ export function createGarbage({
 
   const piles = plan.map((p, n) => {
     const anchor = new THREE.Object3D();
-    anchor.name = 'trash-pile-anchor';
+    anchor.name = `trash-pile-anchor-${n}`;
     anchor.position.set(p.x, KERB_H + 0.01, p.z);
     group.add(anchor);
     const count = rng.int(BAGS[0], BAGS[1]);

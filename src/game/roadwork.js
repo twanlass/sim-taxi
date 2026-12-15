@@ -300,6 +300,8 @@ export function createRoadwork(rng, scene, camera = null, { keepClear = [] } = {
       horses: pool(sawhorseGeometry(), MAX_HORSES),
       chips: pool(splinterGeometry(), CHIPS),
     };
+    // Named from the start: the native port's kit is baked before any zone is placed.
+    for (const [key, mesh] of Object.entries(premade)) mesh.name = `roadwork-${key}`;
     scene.add(specimens);
   }
 
@@ -485,6 +487,7 @@ export function createRoadwork(rng, scene, camera = null, { keepClear = [] } = {
       // frame and the group carries the placement, which is what lets the flight below be written
       // in "across / up / downfield" rather than in world axes.
       const holder = new THREE.Group();
+      holder.name = `roadwork-barrier-${barriers.length}`;   // posed by name in the native port (docs/native.md)
       holder.applyMatrix4(frame.matrix);
       group.add(holder);
 
@@ -497,6 +500,7 @@ export function createRoadwork(rng, scene, camera = null, { keepClear = [] } = {
       const pieces = [];
       const addPiece = (geos, x, z, yaw) => {
         const mesh = new THREE.Mesh(mergeAll(geos), propMaterial());
+        mesh.name = `roadwork-trestle-${pieces.length}`;
         mesh.castShadow = true;
         mesh.position.set(x, 0, z);
         mesh.rotation.y = yaw;
@@ -615,6 +619,7 @@ export function createRoadwork(rng, scene, camera = null, { keepClear = [] } = {
   function buildCones(edge) {
     const geometry = coneGeometry();
     coneMesh = premade?.cones ?? new THREE.InstancedMesh(geometry, propMaterial(), CONES);
+    coneMesh.name = 'roadwork-cones';
     coneMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     // Three caches an InstancedMesh's bounding sphere once, and this pool's slots move a long way
     // from where they started when the taxi arrives. Same reason every pool in game/ turns it off.
@@ -659,6 +664,7 @@ export function createRoadwork(rng, scene, camera = null, { keepClear = [] } = {
   function buildHorses(spots) {
     if (!spots.length) return;
     horseMesh = (spots.length <= MAX_HORSES ? premade?.horses : null) ?? new THREE.InstancedMesh(sawhorseGeometry(), propMaterial(), spots.length);
+    horseMesh.name = 'roadwork-horses';
     horseMesh.count = spots.length;
     horseMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     horseMesh.frustumCulled = false;   // same reason as the cones
@@ -690,6 +696,7 @@ export function createRoadwork(rng, scene, camera = null, { keepClear = [] } = {
    */
   function buildChips() {
     chipMesh = premade?.chips ?? new THREE.InstancedMesh(splinterGeometry(), propMaterial(), CHIPS);
+    chipMesh.name = 'roadwork-chips';
     chipMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     chipMesh.frustumCulled = false;   // same reason as the cones: these leave their bounding sphere
     chipMesh.castShadow = true;
@@ -723,6 +730,7 @@ export function createRoadwork(rng, scene, camera = null, { keepClear = [] } = {
       // runs to a kerb that is nowhere near the one they are standing beside.
       const side = site.off + (n === 0 ? 1 : -1) * rng.range(1.4, 2.1);
       const spot = roadPoint(edge, site.u + rng.jitter(0.04), side);
+      holder.name = `roadwork-worker-${n}`;
       holder.position.set(spot.x, 0, spot.z);
       holder.add(person.group);
       group.add(holder);
@@ -1464,6 +1472,8 @@ export function createRoadwork(rng, scene, camera = null, { keepClear = [] } = {
     horses,
     chips,
     barriers,
+    /** The crew, for the native port's trace (tools/streettrace/roadwork.mjs). */
+    workers,
     /** How many workers are running or have run. For tools/probe.mjs. */
     workersFleeing: () => workers.filter((w) => w.fleeing > 0).length,
     /** ...how many have finished the run and are standing at the kerb. */

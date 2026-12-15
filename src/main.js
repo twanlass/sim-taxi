@@ -11797,6 +11797,12 @@ window.__taxi = {
     return projectToScreen(c.x, KERB_H, c.z);
   },
 };
+// The native port's street-life bake (tools/streetstate.mjs) reads what the built city planned for
+// the street modules from here: a test hook, read by nothing in the game.
+window.__taxi.street = {
+  layout, city, props, harbor, lampSpots, donutSite, streetPropPlan, streetProps, roosts, boats, harborShips,
+  frozenPond, boxSpill, flatbed,
+};
 
 // The city is random by default now, so surface the seed prominently — a player who wants that
 // map back needs `?seed=<this>`. `attempts > 1` means the guard rerolled a disconnected layout.
