@@ -1,0 +1,348 @@
+import Foundation
+import simd
+
+// game/streetprops.js: a post box or two and a hot dog cart on the kerb, which the taxi knocks over.
+// What is here is the run-time half: the hit test, the fall, the lie, the sink into the pavement and
+// the rise back, and the spray of letters or hot dogs each one throws. Where they stand is
+// `planStreetProps`, which needs the built city (the sightline field, the lamps), so the plan is
+// baked: Data/world.json `streetProps.plan` (tools/worldstate.mjs reads it back off the kit).
+// The meshes are the kit's (`streetProps`): one holder group per prop with its body under it, and
+// two instance pools (letters, hot dogs).
+//
+// Default path: free driving (`taxi.free`), where anything driven into at more than a crawl goes
+// over (`freeBump`), and the rails' `overtake` mode (a pass up onto the pavement, `bump`).
+// `?propsmash=classic` (the Loco swipe that steers the taxi into the prop) and
+// `?streetprops=classic` / `?freeprops=classic` are not ported.
+
+enum StreetPropsK {
+    static let FREE_SMASH_V = 1.0
+    static let COUNTS = ["mailbox": 2, "cart": 1]
+    static let PROP_SCALE = 1.25
+    static let TAXI_HALF_LEN = 2.0
+    static let TAXI_HALF_W = 1.0
+    static let PAVE_PASS = 0.5
+    static let FALL = 0.55
+    static let LIE = 7.0
+    static let SINK = 0.8
+    static let RESPAWN = 35.0
+    static let RESPAWN_CLEAR = 28.0
+    static let RISE = 0.6
+    static let BURY = 1.6
+    struct Spray { let count: Int; let gravity: Double, terminal: Double; let up: [Double]; let out: Double, carry: Double, spin: Double, bounce: Double }
+    /// Letters flutter down (a low terminal speed, no bounce); hot dogs drop and bounce once.
+    static let SPRAY: [String: Spray] = [
+        "mailbox": Spray(count: 22, gravity: 11, terminal: 2.6, up: [4.5, 8], out: 3.2, carry: 0.35, spin: 9, bounce: 0),
+        "cart": Spray(count: 16, gravity: 26, terminal: 99, up: [5, 9], out: 2.6, carry: 0.4, spin: 14, bounce: 0.35),
+    ]
+    static let PIECE_LIE = 4.0
+    static let PIECE_FADE = 0.5
+    /// The pools, in the order the web builds (and steps) them.
+    static let KINDS = ["mailbox", "cart"]
+}
+private typealias K = StreetPropsK
+
+/// One prop of the plan (`planStreetProps`), as Data/world.json carries it.
+struct StreetPropPlan: Decodable {
+    struct Bounds: Decodable { let x0: Double, x1: Double, z0: Double, z1: Double }
+    let kind: String            // "mailbox" | "cart"
+    let x: Double, z: Double
+    let lane: String
+    let s: Double
+    let kerb: Double
+    /// The block it stands on: its pavement is where a piece lands a kerb higher.
+    let bounds: Bounds
+}
+struct StreetPropHalf: Decodable { let x: Double, z: Double }
+
+/// What `update` reads off the taxi (`traffic.taxi`).
+struct StreetPropsTaxi {
+    var x: Double, z: Double, yaw: Double, v: Double
+    var free = true
+    var crashed = false
+    var staged = false
+    var passOffset = 0.0
+}
+
+final class StreetProp {
+    let plan: StreetPropPlan
+    var kind: String { plan.kind }
+    var x: Double { plan.x }
+    var z: Double { plan.z }
+    let half: StreetPropHalf
+    var state = "standing"      // standing | falling | lying | sinking | gone | rising
+    var t = 0.0
+    var hit: (fx: Double, fz: Double, tx: Double, tz: Double, slide: Double)?
+    // The pose: the holder's height, and the body's place and turn under it.
+    var holderY = KERB_H + 0.01
+    var bodyPos = SIMD3<Double>(0, 0, 0)
+    var bodyQuat = SIMD4<Double>(0, 0, 0, 1)
+    var bodyVisible = true
+    fileprivate init(_ plan: StreetPropPlan, _ half: StreetPropHalf) { self.plan = plan; self.half = half }
+}
+
+private struct StreetPiece {
+    var x: Double, y: Double, z: Double
+    var vx: Double, vz: Double, vy: Double
+    var rx: Double, ry: Double, rz: Double
+    var wx: Double, wy: Double, wz: Double
+    var age = 0.0
+    var rest: Double? = nil
+    var bounced = false
+    var phase: Double
+}
+
+/// One spray's instances, as the web's InstancedMesh holds them: `count` live, 16 floats each.
+struct StreetPropPool {
+    let max: Int
+    fileprivate var pieces: [StreetPiece] = []
+    private(set) var matrices: [Float]
+    var count: Int { pieces.count }
+    fileprivate init(max: Int) { self.max = max; matrices = [Float](repeating: 0, count: max * 16) }
+    fileprivate mutating func put(_ slot: Int, _ m: M4) { for k in 0..<16 { matrices[slot * 16 + k] = Float(m[k]) } }
+}
+
+final class StreetProps {
+    let props: [StreetProp]
+    private let rng: Rng
+    /// `dust.burst(x, z, yaw, count, power)` (game/dust.js).
+    var dust: ((Double, Double, Double, Int, Double) -> Void)?
+    /// `onSmash` listeners: main.js lands the combo, the haptic, the shake and the crash sound.
+    var onSmash: [(_ kind: String, _ x: Double, _ z: Double) -> Void] = []
+    /// The two sprays' instances, by kind: the renderer uploads them to `streetprop-letters` / `-hotdogs`.
+    private(set) var pools: [String: StreetPropPool] = [:]
+    private var lastOfKind: [String: StreetProp] = [:]
+
+    /// `createStreetProps(scene, plan, { dust, rng })`, in the default `overtake` mode.
+    init(plan: [StreetPropPlan], halves: [String: StreetPropHalf], rng: Rng) {
+        self.rng = rng
+        props = plan.map { StreetProp($0, halves[$0.kind]!) }
+        for kind in K.KINDS { pools[kind] = StreetPropPool(max: K.SPRAY[kind]!.count * K.COUNTS[kind]!) }
+    }
+
+    private func spray(_ prop: StreetProp, _ taxi: StreetPropsTaxi) {
+        let cfg = K.SPRAY[prop.kind]!
+        let fx = cos(taxi.yaw)
+        let fz = -sin(taxi.yaw)
+        let speed = min(taxi.v, 20)
+        for _ in 0..<cfg.count {
+            let a = rng.range(-.pi, .pi)
+            let out = cfg.out * rng.range(0.4, 1)
+            let x = prop.x + rng.range(-0.2, 0.2)
+            let y = KERB_H + 0.6 + rng.range(0, 0.4)
+            let z = prop.z + rng.range(-0.3, 0.3)
+            // The car's momentum, a burst in every direction, and a push out over the road (+X): the
+            // first cut pushed it onto the pavement and half of it flew into the façade behind.
+            let vx = fx * speed * cfg.carry + cos(a) * out + 1.4
+            let vz = fz * speed * cfg.carry + sin(a) * out
+            let vy = rng.range(cfg.up[0], cfg.up[1])
+            let rx = rng.range(0, 6), ry = rng.range(0, 6), rz = rng.range(0, 6)
+            let wx = rng.range(-cfg.spin, cfg.spin), wy = rng.range(-cfg.spin, cfg.spin), wz = rng.range(-cfg.spin, cfg.spin)
+            let piece = StreetPiece(x: x, y: y, z: z, vx: vx, vz: vz, vy: vy, rx: rx, ry: ry, rz: rz, wx: wx, wy: wy, wz: wz, phase: rng.range(0, 6))
+            if pools[prop.kind]!.pieces.count >= pools[prop.kind]!.max { pools[prop.kind]!.pieces.removeFirst() }
+            pools[prop.kind]!.pieces.append(piece)
+        }
+    }
+
+    private func groundAt(_ prop: StreetProp, _ x: Double, _ z: Double) -> Double {
+        let b = prop.plan.bounds
+        return (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 ? KERB_H + 0.01 : 0) + 0.02
+    }
+
+    private static let zero: M4 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+    /// three's Quaternion.setFromEuler, 'XYZ'.
+    private func quatXYZ(_ x: Double, _ y: Double, _ z: Double) -> SIMD4<Double> {
+        let c1 = cos(x / 2), c2 = cos(y / 2), c3 = cos(z / 2)
+        let s1 = sin(x / 2), s2 = sin(y / 2), s3 = sin(z / 2)
+        return SIMD4(s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3, c1 * c2 * s3 + s1 * s2 * c3, c1 * c2 * c3 - s1 * s2 * s3)
+    }
+
+    private func stepPieces(_ dt: Double) {
+        for kind in K.KINDS {
+            var pool = pools[kind]!
+            let cfg = K.SPRAY[kind]!
+            pool.pieces = pool.pieces.filter { $0.age < K.PIECE_LIE + K.PIECE_FADE + 3 }
+            for i in pool.pieces.indices {
+                var p = pool.pieces[i]
+                p.age += dt
+                if p.rest == nil {
+                    p.vy = max(p.vy - cfg.gravity * dt, -cfg.terminal)
+                    // A letter is paper: it slows sideways and rocks on the way down.
+                    let flutter = cfg.terminal < 10 && p.vy < 0 ? sin(p.age * 7 + p.phase) * 1.6 : 0
+                    let drag = cfg.terminal < 10 ? exp(-1.8 * dt) : 1
+                    p.vx *= drag
+                    p.vz *= drag
+                    p.x += (p.vx + flutter) * dt
+                    p.z += p.vz * dt
+                    p.y += p.vy * dt
+                    p.rx += p.wx * dt
+                    p.ry += p.wy * dt
+                    p.rz += p.wz * dt
+                    let g = groundAt(lastOfKind[kind]!, p.x, p.z)
+                    if p.y <= g {
+                        p.y = g
+                        if !p.bounced && cfg.bounce > 0 && p.vy < -3 {
+                            p.bounced = true
+                            p.vy = -p.vy * cfg.bounce
+                            p.vx *= 0.5
+                            p.vz *= 0.5
+                            p.wx *= 0.5
+                            p.wz *= 0.5
+                        } else {
+                            p.rest = p.age
+                            p.rx = 0
+                            p.rz = 0
+                        }
+                    }
+                }
+                pool.pieces[i] = p
+                let left = p.rest == nil ? 1 : 1 - max(0, (p.age - p.rest! - K.PIECE_LIE) / K.PIECE_FADE)
+                if left <= 0 {
+                    pool.put(i, StreetProps.zero)
+                    continue
+                }
+                pool.put(i, compose(SIMD3(p.x, p.y, p.z), quatXYZ(p.rx, p.ry, p.rz), SIMD3(left, left, left)))
+            }
+            pools[kind] = pool
+        }
+    }
+
+    /// Knock one over, as if `taxi` had just hit it.
+    func smash(_ prop: StreetProp, _ taxi: StreetPropsTaxi) {
+        prop.state = "falling"
+        prop.t = 0
+        let fx = cos(taxi.yaw)
+        let fz = -sin(taxi.yaw)
+        // It topples away from the car and out over the road, never back into the wall behind it.
+        let tx = 1 + 0.6 * fx
+        let tz = 0.6 * fz
+        let tl = hypot(tx, tz)
+        prop.hit = (fx, fz, tx / tl, tz / tl, min(taxi.v, 20) * 0.12)
+        lastOfKind[prop.kind] = prop
+        spray(prop, taxi)
+        dust?(prop.x, prop.z, taxi.yaw, 10, 0.55)
+        for fn in onSmash { fn(prop.kind, prop.x, prop.z) }
+    }
+
+    private func smoothstep(_ t: Double) -> Double {
+        let c = min(1, max(0, t))
+        return c * c * (3 - 2 * c)
+    }
+
+    private func stepProp(_ prop: StreetProp, _ dt: Double, _ taxi: StreetPropsTaxi?) {
+        prop.t += dt
+        if prop.state == "falling" || prop.state == "lying" || prop.state == "sinking" {
+            let k = min(1, prop.t / K.FALL)
+            let h = prop.hit!
+            let ease = 1 - (1 - k) * (1 - k)
+            // setFromAxisAngle about the horizontal axis square to the way it falls.
+            let len = (h.tz * h.tz + 0 + h.tx * h.tx).squareRoot()
+            let inv = 1 / (len == 0 ? 1 : len)
+            let ax = h.tz * inv, az = -h.tx * inv
+            let halfAngle = ease * .pi / 2 / 2
+            let s = sin(halfAngle)
+            prop.bodyQuat = SIMD4(ax * s, 0 * inv * s, az * s, cos(halfAngle))
+            prop.bodyPos = SIMD3(h.fx * h.slide * ease + h.tx * 0.25 * ease,
+                                 sin(k * .pi) * 0.35 + prop.half.x * K.PROP_SCALE * ease,
+                                 h.fz * h.slide * ease)
+            if prop.state == "falling" && k >= 1 {
+                prop.state = "lying"
+                prop.t = 0
+            }
+            if prop.state == "lying" && prop.t > K.LIE {
+                prop.state = "sinking"
+                prop.t = 0
+            }
+            if prop.state == "sinking" {
+                prop.holderY = KERB_H + 0.01 - K.BURY * min(1, prop.t / K.SINK)
+                if prop.t >= K.SINK {
+                    prop.state = "gone"
+                    prop.t = 0
+                    prop.bodyVisible = false
+                }
+            }
+        } else if prop.state == "gone" {
+            // It does not grow back under the player's nose.
+            let far = taxi == nil || hypot(taxi!.x - prop.x, taxi!.z - prop.z) > K.RESPAWN_CLEAR
+            if prop.t > K.RESPAWN && far {
+                prop.state = "rising"
+                prop.t = 0
+                prop.bodyQuat = SIMD4(0, 0, 0, 1)
+                prop.bodyPos = SIMD3(0, 0, 0)
+                prop.bodyVisible = true
+            }
+        } else if prop.state == "rising" {
+            let k = min(1, prop.t / K.RISE)
+            prop.holderY = KERB_H + 0.01 - K.BURY * (1 - smoothstep(k))
+            if k >= 1 {
+                prop.state = "standing"
+                prop.t = 0
+            }
+        }
+    }
+
+    /// On the rails: the taxi is passing up on the pavement and its box is over a prop.
+    private func bump(_ taxi: StreetPropsTaxi) {
+        if taxi.crashed || taxi.staged { return }
+        if !(taxi.passOffset < -K.PAVE_PASS) { return }
+        for p in props where p.state == "standing" {
+            if abs(taxi.x - p.x) < K.TAXI_HALF_W + p.half.x * K.PROP_SCALE && abs(taxi.z - p.z) < K.TAXI_HALF_LEN + p.half.z * K.PROP_SCALE { smash(p, taxi) }
+        }
+    }
+    /// Free driving: the taxi's own oriented box, at anything over a crawl.
+    private func freeBump(_ taxi: StreetPropsTaxi) {
+        if abs(taxi.v) < K.FREE_SMASH_V { return }
+        let fx = cos(taxi.yaw)
+        let fz = -sin(taxi.yaw)
+        for p in props where p.state == "standing" {
+            let dx = p.x - taxi.x
+            let dz = p.z - taxi.z
+            let reach = max(p.half.x, p.half.z) * K.PROP_SCALE
+            if abs(dx * fx + dz * fz) < K.TAXI_HALF_LEN + reach && abs(dx * fz - dz * fx) < K.TAXI_HALF_W + reach { smash(p, taxi) }
+        }
+    }
+
+    /// The web also zeroes `taxi.swipeOffset` and `taxi.swipeSlope` here every frame (the classic
+    /// swipe's levers): the caller owns the taxi, so that is its to do.
+    private func steer(_ taxi: StreetPropsTaxi?) {
+        guard let taxi else { return }
+        if taxi.free {
+            if !taxi.crashed && !taxi.staged { freeBump(taxi) }
+            return
+        }
+        bump(taxi)
+    }
+
+    /// Before `traffic.update`.
+    func update(_ dt: Double, _ taxi: StreetPropsTaxi?) {
+        steer(taxi)
+        for p in props { stepProp(p, dt, taxi) }
+        stepPieces(dt)
+    }
+
+    // --- The pose ---------------------------------------------------------------------------------
+
+    private var nodes: [(holder: KitNode, body: KitNode)]?
+    /// The holders under `streetProps`, in plan order, each with its body.
+    func find(_ kit: Kit) -> [(holder: KitNode, body: KitNode)]? {
+        guard let group = kit.node("streetProps") else { return nil }
+        let holders = kit.children(of: group).filter { $0.type == "Group" }
+        if holders.count != props.count { return nil }
+        var out: [(holder: KitNode, body: KitNode)] = []
+        for h in holders {
+            guard let body = kit.children(of: h).first else { return nil }
+            out.append((h, body))
+        }
+        return out
+    }
+    func pose(kit: Kit) {
+        if nodes == nil { nodes = find(kit) }
+        guard let nodes else { return }
+        for (k, prop) in props.enumerated() {
+            nodes[k].holder.position.y = Float(prop.holderY)
+            let b = nodes[k].body
+            b.setPosition(prop.bodyPos.x, prop.bodyPos.y, prop.bodyPos.z)
+            b.quaternion = simd_quatf(ix: Float(prop.bodyQuat.x), iy: Float(prop.bodyQuat.y), iz: Float(prop.bodyQuat.z), r: Float(prop.bodyQuat.w))
+            b.visible = prop.bodyVisible
+        }
+    }
+}

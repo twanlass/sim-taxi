@@ -318,6 +318,16 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
         for (let i = 0; i < n; i++) { U[i * 2] = uvAttr.getX(i); U[i * 2 + 1] = uvAttr.getY(i); }
         geo.uv = push(U);
       }
+      // The fare crystal's pie (geometry/diamond.js, geometry/gpumarker.js): its fillXY goes over as
+      // the uvs, which it has none of, and pieWall as one float a vertex.
+      const fxy = g.attributes.fillXY;
+      if (fxy && !uvAttr) {
+        const U = new Float32Array(n * 2);
+        for (let i = 0; i < n; i++) { U[i * 2] = fxy.getX(i); U[i * 2 + 1] = fxy.getY(i); }
+        geo.uv = push(U);
+      }
+      const pw = g.attributes.pieWall;
+      if (pw) geo.wall = push(Float32Array.from({ length: n }, (_, i) => pw.getX(i)));
       const am = g.attributes.aMat;
       if (am) {
         const M = new Float32Array(n * 4);
@@ -378,14 +388,16 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
       alphaMap: alphaIndex,
       // A body of water (city/riverwater.js `userData.water`): its kind and, still water, its outline.
       water: mat.userData?.water ? { ...mat.userData.water, state: undefined } : null,
+      // The pie's fill shader (gpumarker.js `fillNodesOn`): the app draws it itself (flag 65536).
+      pie: Boolean(mat.userData?.fill && geometries[gi].wall != null),
       alphaTest: mat.alphaTest ?? 0,
       vertexColors: Boolean(mat.vertexColors),
       // Drawn for its cost but not its look: a stencil-only mask (the ghost outlines), or a blended
       // effect whose alpha or shape comes from a shader of its own (rain, shafts, a patched
       // material like the manhole steam, which billboards its puffs in the vertex shader) that the
       // app cannot draw yet. The app draws these at alpha 0.
-      hidden: mat.colorWrite === false || (Boolean(mat.transparent) && Boolean((mat.map && mapIndex == null) || (mat.alphaMap && alphaIndex == null) || mat.isShaderMaterial || Object.hasOwn(mat, 'onBeforeCompile')
-        || (mat.isNodeMaterial && (mat.fragmentNode || mat.colorNode || mat.opacityNode || mat.outputNode || mat.positionNode || mat.vertexNode)))),
+      hidden: mat.colorWrite === false || (!(mat.userData?.fill && geometries[gi].wall != null) && (Boolean(mat.transparent) && Boolean((mat.map && mapIndex == null) || (mat.alphaMap && alphaIndex == null) || mat.isShaderMaterial || Object.hasOwn(mat, 'onBeforeCompile')
+        || (mat.isNodeMaterial && (mat.fragmentNode || mat.colorNode || mat.opacityNode || mat.outputNode || mat.positionNode || mat.vertexNode))))),
     };
     if (o.isInstancedMesh) {
       draw.instances = o.count;
@@ -399,6 +411,11 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
       draw.matVisible = mat.visible !== false;
       draw.blending = mat.blending ?? 1;
       draw.depthTest = mat.depthTest !== false;
+      // The seen-through outlines (geometry/ghostoutline.js): 1 stamps the stencil where it draws,
+      // 2 draws only where the stencil is clear. 519 is AlwaysStencilFunc; 6 is GreaterDepth.
+      if (mat.stencilWrite) draw.stencil = mat.stencilFunc === 519 ? 1 : 2;
+      if (mat.colorWrite === false) draw.colorWrite = false;
+      if (mat.depthFunc === 6) draw.depthGreater = true;
       nodes[draw.node].draw = draws.length;
     }
     draws.push(draw);

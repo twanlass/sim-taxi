@@ -494,6 +494,7 @@ function createMist(site, rng) {
   const count = Math.round(MIST_PUFFS * Math.max(1, (4 * hx * hz) / BLOCK_AREA));
   for (let k = 0; k < count; k++) {
     const mesh = new THREE.Mesh(geo, material);
+    mesh.name = `graveyard-mist-puff-${k}`;   // named for the native port, which poses it (docs/native.md)
     const s = rng.range(1.0, 1.7);
     mesh.scale.set(s * rng.range(1.2, 1.6), 0.22, s);
     mesh.renderOrder = 2;
@@ -506,6 +507,8 @@ function createMist(site, rng) {
       phase: rng.range(0, Math.PI * 2),
     });
   }
+  // What the native port's bake reads (tools/ambientstate/signs.mjs): the drift's own constants.
+  group.userData.mist = { hx, puffs };
   let time = 0;
   const place = () => {
     for (const p of puffs) {

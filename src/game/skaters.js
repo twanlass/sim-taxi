@@ -318,6 +318,16 @@ export function createSkaters(scene, rng, park, {
     tiltInner.add(boardPivot, stance);
     tiltPivot.add(tiltInner);
     holder.add(tiltPivot);
+    // Named for the native port's kit (docs/native.md). `bodyRoot` carries its rider's number as
+    // well, because the session re-parents it to `group` beside the holders.
+    const n = group.children.length;
+    holder.name = `skater-${n}`;
+    tiltPivot.name = 'tiltPivot';
+    tiltInner.name = 'tiltInner';
+    boardPivot.name = 'boardPivot';
+    board.name = 'board';
+    stance.name = 'stance';
+    bodyRoot.name = `skater-body-${n}`;
     group.add(holder);
     return { person, holder, tiltPivot, tiltInner, boardPivot, board, stance, bodyRoot };
   }

@@ -90,6 +90,11 @@ export function trailRoll(yaw) {
 
 export function createFlyover(scene, rng) {
   const plane = createPlaneMesh();
+  // Names for the native port, which poses these by name (docs/native.md). The group is `plane`.
+  plane.group.children[0].name = 'plane-body';
+  plane.blade.name = 'plane-blade';
+  plane.group.children[2].name = 'plane-disc';
+  plane.trails.name = 'plane-trails';
   plane.group.visible = false;
   scene.add(plane.group);
 

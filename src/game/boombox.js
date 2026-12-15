@@ -76,6 +76,8 @@ export function createBoombox(scene, rng, plan) {
   holder.position.set(plan.x, plan.y, plan.z);
   holder.rotation.y = plan.yaw;
   const body = new THREE.Group();
+  holder.name = 'boombox-holder';   // named for the native port's kit (docs/native.md)
+  body.name = 'boombox-body';
   holder.add(body);
   group.add(holder);
 
@@ -105,6 +107,7 @@ export function createBoombox(scene, rng, plan) {
   for (let k = 0; k < 4; k++) box(0.05, 0.04, 0.07, -0.09 + k * 0.06, H + 0.02, front - 0.06, PALETTE.boomboxTrim);
   const shell = new THREE.Mesh(mergeGeometries(parts, false), propMaterial());
   parts.forEach((p) => p.dispose());
+  shell.name = 'boombox-shell';
   shell.castShadow = true;
   shell.receiveShadow = true;
   body.add(shell);
@@ -118,6 +121,7 @@ export function createBoombox(scene, rng, plan) {
   const coneMaterial = propMaterial();
   const cones = [-1, 1].map((s) => {
     const cone = new THREE.Mesh(coneGeometry, coneMaterial);
+    cone.name = `boombox-cone-${s < 0 ? 'l' : 'r'}`;
     cone.position.set(s * SPK_X, SPK_Y, front + 0.05);
     body.add(cone);
     return cone;
@@ -142,10 +146,23 @@ export function createBoombox(scene, rng, plan) {
   const notes = [];
   for (let n = 0; n < NOTE_POOL; n++) {
     const mesh = new THREE.Mesh(geometries[0], materials[0]);
+    mesh.name = `boombox-note-${n}`;
     mesh.visible = false;
     group.add(mesh);
     notes.push({ mesh, age: NOTE_LIFE, x: 0, z: 0, y: 0, phase: 0, tilt: 0 });
   }
+  // The native port's kit bakes one geometry and one material a mesh (docs/native.md), and a note
+  // swaps both as it is emitted: a hidden prototype of each of the four, for it to clone. Never
+  // drawn here.
+  const protos = new THREE.Group();
+  protos.name = 'boombox-note-protos';
+  protos.visible = false;
+  geometries.forEach((geometry, g) => materials.forEach((material, m) => {
+    const proto = new THREE.Mesh(geometry, material);
+    proto.name = `boombox-note-${g ? 'pair' : 'quaver'}-${m ? 'b' : 'a'}`;
+    protos.add(proto);
+  }));
+  group.add(protos);
   const spin = new THREE.Quaternion();
   const Z = new THREE.Vector3(0, 0, 1);
 

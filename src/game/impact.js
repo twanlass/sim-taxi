@@ -55,6 +55,9 @@ export function createImpact(scene, camera) {
   for (let n = 0; n < POOL; n++) {
     const group = new THREE.Group();
     const spin = new THREE.Group();
+    // Names for the native port, which poses these by name (docs/native.md).
+    group.name = `impact-${n}`;
+    spin.name = 'impact-spin';
     group.add(spin);
     const materials = [];
     layers.forEach(({ geometry, tint, z }, order) => {
@@ -64,6 +67,7 @@ export function createImpact(scene, camera) {
       });
       const mesh = new THREE.Mesh(geometry, material);
       mesh.position.z = z;
+      mesh.name = `impact-layer-${order}`;
       mesh.renderOrder = 20 + order;
       mesh.frustumCulled = false;
       spin.add(mesh);

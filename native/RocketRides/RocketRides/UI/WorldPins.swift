@@ -1,0 +1,261 @@
+// The HUD pieces that follow something in the world, placed from screen points the game projects:
+// the marker over the taxi (src/game/taximarker.js), the off-screen fare pointers
+// (src/game/farepointers.js), the "$12" and "BIG AIR 2x" pops (main.js `popEarning`, `popLabel`),
+// the siren glow and the tutorial's spotlight.
+import SwiftUI
+
+/// `#taxi-marker`: a yellow triangle bobbing over the cab's roof.
+struct TaxiMarkerView: View {
+    @ObservedObject var model: HUDModel
+    static let W: CGFloat = 18
+    static let H: CGFloat = 15
+    static let STROKE: CGFloat = 1.5
+    static let GAP_PX: CGFloat = 10
+
+    var body: some View {
+        if let at = model.taxiMarker, model.inRun, !model.replaying {
+            let vh = TaxiMarkerView.H + 2 * TaxiMarkerView.STROKE
+            TimelineView(.animation) { ctx in
+                // `taxi-marker-bob 1.1s ease-in-out infinite alternate`: 0 → -4px and back.
+                let phase = (ctx.date.timeIntervalSinceReferenceDate / 1.1).truncatingRemainder(dividingBy: 2)
+                let u = phase < 1 ? phase : 2 - phase
+                MarkerTriangle()
+                    .fill(Color(hex: UIPalette.taxiBody))
+                    .overlay(MarkerTriangle().stroke(Color(hex: UIPalette.taxiTrim), style: StrokeStyle(lineWidth: TaxiMarkerView.STROKE, lineJoin: .round)))
+                    .frame(width: TaxiMarkerView.W, height: TaxiMarkerView.H)
+                    .shadow(color: .black.opacity(0.35), radius: 0.75, x: 0, y: 1)
+                    .position(x: at.x, y: at.y - TaxiMarkerView.GAP_PX - vh / 2 - 4 * CubicBezier.easeInOut(u))
+            }
+            .opacity(model.taxiMarkerOn ? 1 : 0)
+            .animation(.cssEase(0.25), value: model.taxiMarkerOn)
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+private struct MarkerTriangle: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.midX, y: r.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// `#fare-pointers`: an arrow on the screen edge for the drop-off, a pin with its countdown pie for
+/// each rider waiting out of frame.
+struct FarePointersView: View {
+    @ObservedObject var model: HUDModel
+    var layout: HUDLayout
+
+    var body: some View {
+        if model.inRun && !model.replaying {
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(model.farePointers.enumerated()), id: \.element.id) { index, pointer in
+                    if let aim = FarePointers.aim(sx: pointer.screen.x, sy: pointer.screen.y, w: layout.size.width, h: layout.size.height, safe: layout.safe) {
+                        FarePointerView(pointer: pointer, aim: aim, index: index)
+                    }
+                }
+            }
+            .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+private struct FarePointerView: View {
+    var pointer: HUDModel.FarePointer
+    var aim: FarePointers.Aim
+    var index: Int
+    @State private var knockAt = Date.distantPast
+
+    var body: some View {
+        let d = pointer.dropoff ? FarePointers.DROPOFF_SIZE : FarePointers.PIN_SIZE
+        TimelineView(.animation) { ctx in
+            // `fare-pointer-nudge 1.3s ease-in-out infinite`, each pointer a golden-ratio step out of phase.
+            let t = ctx.date.timeIntervalSinceReferenceDate + Double(index) * FarePointers.NUDGE_PHASE_STEP
+            let half = (t / 0.65).truncatingRemainder(dividingBy: 2)
+            let n = CubicBezier.easeInOut(half < 1 ? half : 2 - half)
+            let since = ctx.date.timeIntervalSince(knockAt) * 1000
+            let knock = since < FarePointers.KNOCK_MS
+                ? Keyframes.perSpan(since / FarePointers.KNOCK_MS, .easeInOut, [(0, 1), (FarePointers.KNOCK_PEAK_AT, pointer.knockPeak), (1, 1)])
+                : 1
+            Canvas { g, size in
+                g.translateBy(x: size.width / 2, y: size.height / 2)
+                g.scaleBy(x: d / 32, y: d / 32)
+                let ink = Color(hex: 0x0A1615)
+                let paint = Color(hex: pointer.color)
+                // `vector-effect: non-scaling-stroke`: 1.5 on screen whatever the pointer's size.
+                let line = StrokeStyle(lineWidth: 1.5 * 32 / d, lineJoin: .round)
+                if pointer.dropoff {
+                    var p = Path()
+                    p.move(to: CGPoint(x: 13, y: 0)); p.addLine(to: CGPoint(x: -9, y: -10))
+                    p.addLine(to: CGPoint(x: -4, y: 0)); p.addLine(to: CGPoint(x: -9, y: 10)); p.closeSubpath()
+                    g.fill(p, with: .color(paint))
+                    g.stroke(p, with: .color(ink), style: line)
+                } else {
+                    // "M15.5 0 L6.45 7.64 A10 10 0 1 1 6.45 -7.64 Z": a disc of 10 with a nose to 15.5.
+                    var p = Path()
+                    let a = atan2(7.64, 6.45)
+                    p.move(to: CGPoint(x: 15.5, y: 0))
+                    p.addLine(to: CGPoint(x: 6.45, y: 7.64))
+                    p.addArc(center: .zero, radius: 10, startAngle: .radians(a), endAngle: .radians(-a), clockwise: false)
+                    p.closeSubpath()
+                    g.fill(p, with: .color(paint))
+                    g.stroke(p, with: .color(ink), style: line)
+                    g.fill(Path(ellipseIn: CGRect(x: -6.6, y: -6.6, width: 13.2, height: 13.2)), with: .color(ink.opacity(0.82)))
+                    // The pie stays upright: `.pin-face` is turned back by the pointer's own angle.
+                    g.rotate(by: .degrees(-aim.angleDeg))
+                    let sweep = FarePointers.pieSweep(pointer.slicesLeft)
+                    let r = FarePointers.PIN_PIE_R
+                    if sweep >= 2 * .pi - 1e-6 {
+                        g.fill(Path(ellipseIn: CGRect(x: -r, y: -r, width: 2 * r, height: 2 * r)), with: .color(paint))
+                    } else if sweep > 0 {
+                        var pie = Path()
+                        pie.move(to: .zero)
+                        pie.addArc(center: .zero, radius: r, startAngle: .radians(-.pi / 2), endAngle: .radians(-.pi / 2 + sweep), clockwise: false)
+                        pie.closeSubpath()
+                        g.fill(pie, with: .color(paint))
+                    }
+                }
+            }
+            .frame(width: d * 1.5, height: d * 1.5)
+            .shadow(color: Color(rgb: 10, 20, 30, 0.45), radius: 2, x: 0, y: 2)
+            .scaleEffect((1 + 0.06 * n) * knock)
+            .offset(x: 3 * n)
+            .rotationEffect(.degrees(aim.angleDeg))
+            .position(x: aim.x, y: aim.y)
+        }
+        .onChange(of: pointer.knocks) { _ in knockAt = Date() }
+    }
+}
+
+/// `.earning`: the pops. A payout appears mid-screen, holds, and flies to the cash counter; a label
+/// rises off the taxi and fades where it is.
+struct PopsView: View {
+    @ObservedObject var model: HUDModel
+    var layout: HUDLayout
+
+    /// main.js `counterScreenPos()`: the middle of `.money`.
+    private var counter: CGPoint {
+        let digits = CGFloat(String(model.shownMoney).count + 1)
+        return CGPoint(x: layout.hudLeft + digits * 22.5 / 2, y: layout.hudTop + HUDLayout.HUD_ROW / 2)
+    }
+
+    var body: some View {
+        if !model.earnings.isEmpty || !model.labels.isEmpty {
+            TimelineView(.animation) { ctx in
+                ZStack(alignment: .topLeading) {
+                    ForEach(model.labels) { label in labelView(label, ctx.date) }
+                    ForEach(model.earnings) { earning in earningView(earning, ctx.date) }
+                }
+                .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
+    private static let RISE_MS = 560.0
+    private static let FLY_MS = 380.0
+    private static let COMBO_FLY_MS = 420.0
+    private static let COMBO_TALLY_MS = 520.0
+
+    @ViewBuilder private func earningView(_ e: HUDModel.Earning, _ now: Date) -> some View {
+        let ms = now.timeIntervalSince(e.began) * 1000
+        // A combo payout holds for the meter's flight and the tally before it leaves.
+        let hold = e.tallyTo == nil ? 0 : PopsView.COMBO_FLY_MS + PopsView.COMBO_TALLY_MS + 160
+        let flyAt = PopsView.RISE_MS + hold
+        let rise = min(1, ms / PopsView.RISE_MS)
+        let fly = min(1, max(0, (ms - flyAt) / PopsView.FLY_MS))
+        let flown = CubicBezier.easeInOut(fly)
+        let target = e.to ?? counter
+        let opacity = ms < flyAt ? Keyframes.whole(rise, .rise, [(0, 0), (0.35, 1), (1, 1)]) : 1 - flown
+        let scale = ms < flyAt ? Keyframes.whole(rise, .rise, [(0, 0.7), (0.35, 1.12), (1, 1)]) : 1 - 0.45 * flown
+        let lift = ms < flyAt ? Keyframes.whole(rise, .rise, [(0, 10), (0.35, 0), (1, 0)]) : 0
+        let tally = min(1, max(0, (ms - PopsView.RISE_MS - PopsView.COMBO_FLY_MS) / PopsView.COMBO_TALLY_MS))
+        let text: String = {
+            guard let to = e.tallyTo else { return e.text }
+            let eased = 1 - (1 - tally) * (1 - tally)
+            return "$\(Int((Double(e.tallyFrom) + Double(to - e.tallyFrom) * eased).rounded()))"
+        }()
+        let color = e.tallyTo != nil && tally > 0 ? UIPalette.combo : e.color
+        StrokedText(text: text, size: 27, weight: 700, fill: Color(hex: color), width: 4.86, tabular: true)
+            .scaleEffect(scale)
+            .opacity(opacity)
+            .position(x: e.start.x + (target.x - e.start.x) * flown, y: e.start.y + lift + (target.y - e.start.y) * flown)
+            .onChange(of: ms >= flyAt + PopsView.FLY_MS) { done in
+                if done {
+                    model.removeEarning(e.id)
+                    model.rollMoney(up: e.up)
+                }
+            }
+    }
+
+    @ViewBuilder private func labelView(_ l: HUDModel.Label, _ now: Date) -> some View {
+        let ms = now.timeIntervalSince(l.began) * 1000
+        let p = min(1, ms / l.ms)
+        let a = 420 / l.ms, b = 1 - 350 / l.ms
+        let cleared = l.clearedAt.map { min(1, now.timeIntervalSince($0) * 1000 / HUDModel.LABEL_CLEAR_MS) } ?? 0
+        let size: CGFloat = l.cls.contains("is-countdown") ? 80 : l.cls.contains("is-count") ? 40 : 20
+        let fill = l.cls.contains("run-combo") ? UIPalette.combo : l.cls.contains("is-stolen") ? UIPalette.stolen : 0xFFFFFF
+        StrokedText(text: l.text.uppercased(), size: size, weight: 700, fill: Color(hex: fill),
+                    width: min(10, max(3.5, 0.18 * size)), tracking: 0.04 * size, tabular: l.cls.contains("is-count"))
+            .scaleEffect(Keyframes.whole(p, .rise, [(0, 0.8), (a, 1.06), (b, 1), (1, 1)]))
+            .opacity(Keyframes.whole(p, .rise, [(0, 0), (a, 1), (b, 1), (1, 0)]) * (1 - cleared))
+            .position(x: l.start.x, y: l.start.y + Keyframes.whole(p, .rise, [(0, 4), (a, -26), (b, -34), (1, -44)]))
+            .onChange(of: p >= 1 || cleared >= 1) { done in if done { model.removeLabel(l.id) } }
+    }
+}
+
+/// `#siren-glow`: the cruiser's lights blooming on the glass, red and blue, blended as `screen`.
+struct SirenGlowView: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        if let glow = model.sirenGlow, model.inRun {
+            GeometryReader { geo in
+                ZStack {
+                    lamp(glow, 226, 75, 60, glow.red, geo.size)
+                    lamp(glow, 77, 155, 255, glow.blue, geo.size)
+                }
+            }
+            .blendMode(.screen)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func lamp(_ glow: HUDModel.SirenGlow, _ r: Double, _ g: Double, _ b: Double, _ k: Double, _ size: CGSize) -> some View {
+        Rectangle().fill(RadialGradient(
+            stops: [.init(color: Color(rgb: r, g, b, k), location: 0), .init(color: Color(rgb: r, g, b, k * 0.45), location: 0.45),
+                    .init(color: Color(rgb: r, g, b, 0), location: 1)],
+            center: UnitPoint(x: glow.center.x / max(1, size.width), y: glow.center.y / max(1, size.height)),
+            startRadius: 0, endRadius: glow.radius))
+    }
+}
+
+/// `#spotlight`: the tutorial dims the city round one warm pool of light.
+struct SpotlightView: View {
+    @ObservedObject var model: HUDModel
+
+    var body: some View {
+        GeometryReader { geo in
+            let spot = model.spotlight ?? HUDModel.Spotlight(center: CGPoint(x: geo.size.width / 2, y: geo.size.height / 2))
+            let centre = UnitPoint(x: spot.center.x / max(1, geo.size.width), y: spot.center.y / max(1, geo.size.height))
+            let far = hypot(geo.size.width, geo.size.height)
+            ZStack {
+                Rectangle().fill(RadialGradient(
+                    stops: [.init(color: Color(rgb: 6, 14, 22, 0), location: 0), .init(color: Color(rgb: 6, 14, 22, 0), location: spot.r0 / far),
+                            .init(color: Color(rgb: 6, 14, 22, 0.78), location: spot.r1 / far), .init(color: Color(rgb: 6, 14, 22, 0.78), location: 1)],
+                    center: centre, startRadius: 0, endRadius: far))
+                Rectangle().fill(RadialGradient(
+                    colors: [Color(rgb: 255, 238, 198, 0.15), Color(rgb: 255, 238, 198, 0)],
+                    center: centre, startRadius: 0, endRadius: spot.r0))
+            }
+        }
+        .opacity(model.spotlight != nil && !model.gameOver && model.newMove == nil ? 1 : 0)
+        .animation(.cssEase(0.45), value: model.spotlight != nil)
+        .allowsHitTesting(false)
+    }
+}

@@ -141,6 +141,7 @@ const SWEEP_GEO = (() => {
  */
 export function createParcelPad(colorHex) {
   const group = new THREE.Group();
+  group.name = 'parcel-pad';
   const color = new THREE.Color(colorHex);
 
   const rim = new THREE.Mesh(
@@ -148,6 +149,7 @@ export function createParcelPad(colorHex) {
     unlitMaterial({ color: color.clone(), depthWrite: false }),
   );
   rim.renderOrder = 4;
+  rim.name = 'pad-rim';
   // Raycast on purpose: the disc is part of its marker's tap target, and the near half of it lies
   // in front of the marker's hit quad — see `postGroup` in geometry/marker.js.
   group.add(rim);
@@ -159,9 +161,11 @@ export function createParcelPad(colorHex) {
     depthWrite: false,
   }));
   fill.renderOrder = 3;   // under the rim, so the rim still reads as an edge
+  fill.name = 'pad-fill';
   group.add(fill);
 
   const sweep = createSweepFor(SWEEP_GEO, colorHex);
+  sweep.mesh.name = 'pad-sweep';
   group.add(sweep.mesh);
 
   // Arrival and exit, exactly the fare disc's — see the note above `RING_GROW_TIME` in

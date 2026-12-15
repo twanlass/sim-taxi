@@ -1,0 +1,274 @@
+// The UI wired to the game, the way main.js wires the web's DOM: the stick and the pedals drive
+// `Game` (Game/Game.swift), and the run flow (Game/RunFlow.swift) drives the screens. The flow's
+// commands arrive through `game.onFlow` after the game has done its own part of them; this file
+// does the screens' part. Taps on the screens go back to the flow as the web's handlers do.
+import Foundation
+
+final class GameDriveActions: GameUIActions {
+    private weak var game: Game?
+    private let model: HUDModel
+    private var down: Pedal?
+
+    init(game: Game, model: HUDModel) { self.game = game; self.model = model }
+
+    func stick(_ vector: StickVector?) { game?.stick = vector }
+
+    /// main.js `holdLocoMode` / `holdBrake` through `game.setPedal`. The press always takes here:
+    /// Joystick mode's tank is bottomless, so there is no dead pill to report.
+    func pedalHold(_ pedal: Pedal) -> Bool {
+        down = pedal
+        game?.setPedal(pedal == .boost ? "gas" : "brake")
+        return true
+    }
+
+    func pedalRelease(_ pedal: Pedal) {
+        guard down == pedal else { return }
+        down = nil
+        game?.setPedal(nil)
+    }
+
+    // MARK: the title (titlescreen.js; main.js L8421-8470)
+
+    /// Story / Arcade: `onChoose` and `beforePlay` in one (`RunFlow.titlePick`). With no backstory
+    /// to tell, the run begins here and the title's own `play()` that follows finds it begun.
+    func chooseMode(_ mode: RunMode) {
+        guard let game, let flow = game.flow else { return }
+        model.runMode = mode
+        game.perform(flow.titlePick(mode.rawValue))
+    }
+
+    /// The flow decided it in `titlePick`: the title asks straight after.
+    func wantsBackstory() -> Bool { game?.flow?.telling ?? false }
+
+    /// The backstory's `done`, or the title's `go()` with none to tell.
+    func play() {
+        // A Snow Day mismatch has the cut down and a fresh flow coming at its black.
+        guard let game, let flow = game.flow, !model.wipeCovering else { return }
+        if flow.telling { Backstory.markSeen() }
+        game.perform(flow.backstoryDone())
+    }
+
+    // MARK: pause (pause.js; main.js L8587-8600)
+
+    func pause() {
+        guard let game, let flow = game.flow, model.screen == .playing, flow.canPause() else { return }
+        game.paused = true
+        game.setPedal(nil)
+        game.stick = nil
+        model.pausePage = .menu
+        model.screen = .paused
+    }
+
+    func resume() {
+        guard model.screen == .paused else { return }
+        game?.paused = false
+        model.screen = .playing
+    }
+
+    func quitToTitle() {
+        guard let game, let flow = game.flow else { return }
+        game.perform(flow.quit())
+    }
+
+    func settingsChanged(_ values: GameSettingsValues) {
+        guard let game, let flow = game.flow else { return }
+        // main.js L407: a new difficulty takes effect from the next rider to spawn.
+        if values.difficulty != Difficulty.getMode() { _ = Difficulty.setMode(values.difficulty) }
+        game.perform(flow.settingsChanged(values))
+    }
+
+    // MARK: the run end (runend.js; main.js L6486-6562, L8717)
+
+    /// New Move cards need their 3D clips, which are not ported: straight to the retry prompt.
+    func runEndFinale() -> Bool { false }
+
+    func playAgain() {
+        guard let game, let flow = game.flow else { return }
+        game.perform(flow.playAgain())
+    }
+}
+
+extension GameUI {
+    /// Called once the game exists (App.swift): the controls come up and drive it, and the screen
+    /// is whatever the flow is on (the title, unless a launch argument skipped it). Under
+    /// `-uipreview` the preview keeps the overlay and the game is left alone.
+    func attach(_ game: Game) {
+        guard preview == nil, let flow = game.flow else { return }
+        actions = GameDriveActions(game: game, model: model)
+        gameSound = GameSound(game: game)
+        game.wipeCovering = { [weak self] in self?.model.wipeCovering ?? false }
+        game.onFlow = { [weak self, weak game] c in
+            guard let self, let game else { return }
+            self.answer(c, game)
+        }
+        model.runMode = flow.runMode == "arcade" ? .arcade : .story
+        model.resetMoney()
+        if flow.parked() {
+            showTitle()
+        } else {
+            onAir()
+            gameSound?.sound.goOnAir()         // the run began before the UI was attached
+            if flow.runEndCard != nil { showRunEnd(flow) }
+        }
+        game.onFareEvent = { [weak self, weak game] e in
+            guard let self, let game, let fares = game.fares else { return }
+            gameSound?.fareEvent(e)
+            self.model.money = Int(fares.state.money)
+            // main.js L9989-10003: a delivery pops its pay, a combo's as a tally; the counter rolls
+            // when the pop lands (the earnings layer calls rollMoney).
+            if e.type == "delivered", let fare = e.fare {
+                if let runs = fare.runs, !runs.isEmpty, let base = fare.basePay {
+                    self.model.popComboPayout(base: Int(base), total: Int(fare.value), size: self.size)
+                } else {
+                    self.model.popEarning(Int(fare.value), size: self.size)
+                }
+            }
+        }
+    }
+
+    /// The flow's commands, the screens' part (main.js's DOM calls at each one).
+    private func answer(_ c: RunFlow.Command, _ game: Game) {
+        guard let flow = game.flow else { return }
+        switch c {
+        case .goOnAir:                                   // beginRun (L8529): the HUD arrives, the radio starts
+            onAir()
+            gameSound?.sound.goOnAir()
+        case .dayCard(let word, let sub, let compact):   // showDayCard / shiftCard
+            model.showDayCard(word, sub: sub, compact: compact)
+        case .popLabel(let text):
+            model.popLabel(text)
+        case .showRunEnd:
+            showRunEnd(flow)
+        case .wipeCut(let holdMs, let toTitle):          // rerun (L8743)
+            model.cut(holdMs: holdMs) { [weak game] in
+                guard let game, let flow = game.flow else { return }
+                game.perform(flow.resetRun(toTitle: toTitle, paused: game.paused))
+            }
+        case .rebuildForSnow:
+            // The web stores the pick and reloads into the run, so the boot can build (or drop)
+            // the snow. The app has no snow to build yet, so the "reload" is a fresh flow over
+            // the same game, begun at once; a run under way is reset at the cut's black first.
+            model.cut { [weak game] in
+                guard let game, let old = game.flow else { return }
+                if old.runBegun { game.perform(old.resetRun(toTitle: false, paused: game.paused)) }
+                game.makeFlow(skipTitle: true)
+                game.perform(game.flow?.take() ?? [])
+            }
+        case .reset(let step):
+            switch step {
+            case .pauseOff: game.paused = false
+            case .bannerClear:
+                model.runEnd = nil
+                model.onScoreName = nil
+            case .bodyClasses: model.hudAway = false
+            case .labelsClear: model.clearPops()
+            case .moneyZero:
+                model.money = 0
+                model.resetMoney()
+            case .titleReopen: showTitle()
+            case .offAir: gameSound?.sound.offAir()
+            case .newRun:
+                onAir()
+                gameSound?.newRun()
+            default: break
+            }
+        // Not ported yet, so nothing to answer: the backstory's camera (the title tells it), the
+        // tutorial, haptics, sound, the crash replay, Game Center, the New Move cards.
+        default: break
+        }
+    }
+
+    private func showTitle() {
+        model.hudReady = false
+        model.pedalsReady = false
+        model.hudAway = false
+        model.titlePage = .menu
+        model.screen = .title
+    }
+
+    /// `revealHud` and the run's screen: the controls and the top bar are live.
+    private func onAir() {
+        model.screen = .playing
+        model.hudReady = true
+        model.pedalsReady = true
+        model.hudAway = false
+    }
+
+    /// `showRunEnd(root, {...})` (L6486-6562) from the flow's card: its words, its three stats,
+    /// and the table. The view runs the card's beats itself and answers through the actions.
+    private func showRunEnd(_ flow: RunFlow) {
+        guard let card = flow.runEndCard else { return }
+        runEndCards += 1
+        let stats = card.stats.map { s -> HUDModel.RunEndStat in
+            let format: HUDModel.RunEndStat.Format =
+                s.label == "Cash" ? .cash : s.label == "Max combo" ? .mult : s.label == "Time" ? .time : .plain
+            return .init(label: s.label, value: Int(s.value.rounded()), format: format, typed: s.reveal == .type)
+        }
+        var end = HUDModel.RunEnd(id: runEndCards, title: card.title, reason: card.reason, stats: stats, retryLabel: card.retryLabel)
+        if let scores = card.scores {
+            end.scoreRank = scores.rank
+            end.scoreId = scores.id
+            end.scoreEntries = scores.entries
+            end.scoreName = scores.name
+            model.onScoreName = scores.onName
+        } else {
+            model.onScoreName = nil
+        }
+        model.runEnd = end
+        model.hudAway = true
+        model.screen = .runEnd
+    }
+
+    /// The view's size in points, for the pops' placement; App.swift keeps it current.
+    var size: CGSize {
+        get { CGSize(width: lastSize.width, height: lastSize.height) }
+    }
+
+    /// Each frame, after the game stepped: the flow's HUD (`showModeHud`, `showShiftClock`,
+    /// `showDayGoal`, `showWaveHud`, `showStrikes`), the money, the taxi's place on screen, and the
+    /// fare pointers (main.js `updateFarePointers`: a waiting rider's kerb, or the drop-off of the
+    /// one aboard).
+    func feed(_ game: Game, size: CGSize) {
+        guard preview == nil, let fares = game.fares, let flow = game.flow else { return }
+        lastSize = size
+        // In a run, the HUD and the pedals arrive at the vignette's handover (main.js `pedalsDue`).
+        if model.screen == .playing {
+            model.put(\.hudReady, !game.openingBusy)
+            model.put(\.pedalsReady, game.pedalsDue)
+        }
+        let s = fares.state
+        let h = flow.hud
+        model.put(\.runMode, flow.runMode == "arcade" ? .arcade : .story)
+        model.put(\.money, Int(s.money))
+        model.put(\.dayName, h.dayGoalHidden ? nil : h.dayName)
+        model.put(\.dayTarget, Int(flow.today?.day.target ?? 0))
+        model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
+        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs) })
+        model.put(\.strikes, h.strikes)
+        func screen(_ x: Double, _ y: Double, _ z: Double) -> CGPoint {
+            let p = game.camera.project(SIMD3(x, y, z))
+            return CGPoint(x: (p.x + 1) / 2 * size.width, y: (1 - p.y) / 2 * size.height)
+        }
+        let taxi = game.traffic.taxi
+        model.put(\.taxiScreen, screen(taxi.x, 0, taxi.z))
+        var pointers: [HUDModel.FarePointer] = []
+        for f in fares.waitingAll() {
+            let k = kerbFor(f)
+            pointers.append(.init(id: f.slot.index, screen: screen(k.x, 0, k.z), dropoff: false,
+                                  color: UInt32(fares.colorOf(f).dropFirst(), radix: 16) ?? 0xFFFFFF,
+                                  slicesLeft: f.slot.marker.slicesLeft(), knocks: f.slot.marker.knockCount()))
+        }
+        if let r = fares.carrying() {
+            let c = cornerFor(r.target.i, r.target.j)
+            pointers.append(.init(id: r.slot.index, screen: screen(c.x, 0, c.z), dropoff: true,
+                                  color: UInt32(fares.colorOf(r).dropFirst(), radix: 16) ?? 0xFFFFFF))
+        }
+        model.put(\.farePointers, pointers)
+    }
+}
+
+private var lastSize = CGSize(width: 874, height: 402)
+/// The game's sound (Audio/GameSound.swift), once the game exists; nil without `audio/` in the bundle.
+private var gameSound: GameSound?
+/// Gives each run-end card its own id, so the view opens it afresh.
+private var runEndCards = 0
