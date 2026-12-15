@@ -48,40 +48,7 @@ enum FarePointers {
     }
 }
 
-/// src/game/iris.js: the closing iris at the end of a run. `irisRadius(ms, far, hold)` in points.
-enum Iris {
-    static let CLOSE_MS = 1800.0
-    static let HOLD_MS = 450.0
-    static let SHUT_MS = 200.0
-    static let BLACK_MS = 100.0
-    static let MS = CLOSE_MS + HOLD_MS + SHUT_MS + BLACK_MS
-    /// World units; times the camera's points per unit.
-    static let HOLD_RADIUS = 4.4
-    static let ZOOM = 0.62
-
-    private static func easeInOut(_ t: Double) -> Double { t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2 }
-    private static func easeIn(_ t: Double) -> Double { t * t * t }
-
-    static func irisRadius(_ ms: Double, _ far: Double, _ hold: Double) -> Double {
-        if ms <= 0 { return far }
-        if ms < CLOSE_MS { return far + (hold - far) * easeInOut(ms / CLOSE_MS) }
-        let held = ms - CLOSE_MS
-        if held < HOLD_MS { return hold * (1 - 0.06 * sin(held / HOLD_MS * Double.pi * 0.5)) }
-        let shut = held - HOLD_MS
-        if shut < SHUT_MS { return hold * 0.94 * (1 - easeIn(shut / SHUT_MS)) }
-        return 0
-    }
-
-    static func irisZoom(_ ms: Double) -> Double {
-        let t = min(1, max(0, ms / (CLOSE_MS + HOLD_MS)))
-        return 1 + (ZOOM - 1) * (1 - (1 - t) * (1 - t))
-    }
-
-    /// The radius that clears the screen from `(cx, cy)`.
-    static func far(cx: Double, cy: Double, width: Double, height: Double) -> Double {
-        hypot(max(cx, width - cx), max(cy, height - cy)) + 2
-    }
-}
+// `Iris` (game/iris.js's curve) lives in Game/IrisOut.swift, beside the stateful half.
 
 /// src/game/wipe.js and src/game/daycard.js: their beats, in ms.
 enum Wipe {
