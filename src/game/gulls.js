@@ -103,15 +103,19 @@ export function gullHeight() {
 // are bones now and the whole flock is one rigidly skinned mesh (util/rigidskin.js) — the same
 // transforms, one draw. A wing's bone stands where its mesh stood and takes the same scale and
 // rotation; it is still called `mesh` below because it is posed exactly as one was.
-function makeBird(pieces) {
+function makeBird(pieces, k) {
   const g = gullGeometry();
   const root = new THREE.Group();
+  // Named for the native port, which poses nodes by name (docs/native.md).
+  root.name = `gull-${k}`;
   const body = new THREE.Bone();
+  body.name = 'gull-body';
   root.add(body);
   pieces.push({ geo: g.body, bone: body });
   const wings = [];
   for (const [geo, side] of [[g.left, -1], [g.right, 1]]) {
     const w = new THREE.Bone();
+    w.name = side < 0 ? 'gull-wing-left' : 'gull-wing-right';
     w.position.set(side * SHOULDER.x, SHOULDER.y, SHOULDER.z);
     root.add(w);
     pieces.push({ geo, bone: w });
@@ -149,7 +153,7 @@ export function createGullFlock(rng, perches, material, count = 5) {
   const birds = [];
   const pieces = [];
   for (let k = 0; k < count; k++) {
-    const bird = makeBird(pieces);
+    const bird = makeBird(pieces, k);
     const b = {
       ...bird,
       state: 'fly',
