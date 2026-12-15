@@ -148,6 +148,7 @@ export function createDucks(scene, rng, pond) {
   // material anyway — and unlike the flock this one needs no transparency, since a duck never fades.
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const mesh = new THREE.InstancedMesh(birdBodyGeometry(), material, count);
+  mesh.name = 'ducks-body';   // filled by name in the native port (docs/native.md)
   // A moving InstancedMesh must not be frustum-culled: Three computes its bounding sphere once,
   // from the matrices as they stood on the first culled frame, and never again. These move over a
   // couple of units rather than across the map, so the failure would be subtler than the trucks'
