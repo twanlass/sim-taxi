@@ -287,9 +287,9 @@ bank, no race), with Joystick mode's collect-by-driving-up (`setSteered(true)`).
   `geometry/gpumarker.js`'s pie branch with `uFillLow` at 0, which is all the pie ever sets: the
   part left is the lit crystal, the eaten part a flat black at `PIE_EATEN_ALPHA` with no glow, and
   a wall draws only on the cut. Checked by eye against a web still of the same rider.
-- **Seen in the comparison, not yet explained**: under `?dev` the web's first rider waited 25 s
-  with a full clock (`timeLeft` 60), where the app's ran down. Something in main.js holds the
-  first rider's clock (the tutorial or the opening, most likely); find it before the HUD lands.
+- **A web still under `?dev` has the clocks stopped**: main.js L2481 pauses the board for
+  `debugMode`, the tutorial's lines, the opening's visit and the lock beat. The app has none of
+  those yet, so its clocks run from the first frame; wire `setPaused` the same way when they land.
 
 ### 5. The rest of the city's life
 
