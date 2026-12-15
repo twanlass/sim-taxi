@@ -10,7 +10,7 @@ func traceMain(_ ctx: TraceContext) {
     let f = J.o(ctx.street["field"])
     let raw = Data(base64Encoded: J.s(f["heights"])) ?? Data()
     let heights: [Float] = raw.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
-    Sightline.setHeightField(HeightField(x0: J.d(f["x0"]), z0: J.d(f["z0"]), nx: J.i(f["nx"]), nz: J.i(f["nz"]), cell: J.d(f["cell"]), heights: heights))
+    Sightline.setHeightField(SightField(x0: J.d(f["x0"]), z0: J.d(f["z0"]), nx: J.i(f["nx"]), nz: J.i(f["nz"]), cell: J.d(f["cell"]), heights: heights))
 
     let traffic = Traffic(net: ctx.net, rng: Rng(ctx.seed + 44), count: 24, truckChance: TRUCK_CHANCE, minTrucks: 1, classicChance: CLASSIC_CHANCE)
     let steps = ctx.steps, every = ctx.every, dt = ctx.dt

@@ -50,8 +50,8 @@ func crateLook(_ rng: Rng) -> (tint: SIMD3<Double>, turn: Double) {
 
 // --- geometry/truckdoors.js ----------------------------------------------------------------------
 let CRATE_BOX_REAR = CRATE_TRUCK_BOX_X - CRATE_TRUCK_BOX_LEN / 2
-private let BOX_H = 2.0
-let CRATE_BOX_MID_Y = CRATE_TRUCK_CHASSIS_TOP + BOX_H / 2
+private let CRATE_BOX_H = 2.0
+let CRATE_BOX_MID_Y = CRATE_TRUCK_CHASSIS_TOP + CRATE_BOX_H / 2
 // Stood off the rear face rather than laid on it: two faces in one plane is a shimmer.
 private let HOLD_T = 0.03
 private let HOLD_PROUD = 0.005

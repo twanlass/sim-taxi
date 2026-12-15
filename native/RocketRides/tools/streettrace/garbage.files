@@ -1,4 +1,4 @@
-# game/garbage.js: the module, and the router it is handed through closures (a trace-only snapshot
-# of the fare loop's Game/Route.swift, from the native-fares worktree, unedited).
+# game/garbage.js: the module, and the router it is handed through closures (the fare loop's
+# Game/Route.swift).
 RocketRides/Game/Garbage.swift
-tools/streettrace/vendor/garbage/Route.swift
+RocketRides/Game/Route.swift

@@ -48,7 +48,7 @@ private let SLOTS: [GarbageSlot] = [
 private let SPAWN_WAIT = (8.0, 16.0)
 private let SOON_WAIT = 1.0
 private let RESPAWN_WAIT = 30.0
-private let FADE_TIME = 0.8
+private let GARBAGE_FADE_TIME = 0.8
 private let GIVE_UP = 70.0
 private let WANDER_RETRY = 3.0
 private let LID_UP = 0.45
@@ -665,7 +665,7 @@ final class Garbage {
         refill(dt)
         for pile in piles { drawPile(pile) }
         if state.fading != 0 {
-            state.fade = min(1, max(0, state.fade + state.fading * dt / FADE_TIME))
+            state.fade = min(1, max(0, state.fade + state.fading * dt / GARBAGE_FADE_TIME))
             if state.fade == 1 { state.fading = 0 }
         }
         if state.truck == nil && state.phase == "off" { shellVisible = false }

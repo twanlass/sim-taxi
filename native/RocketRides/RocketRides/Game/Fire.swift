@@ -30,7 +30,7 @@ private let EXTINGUISH = 7.0
 private let SMOULDER = 3.2
 private let EXIT_REACH = 8.0
 private let LEAVE_MAX = 30.0
-private let FADE_TIME = 0.8
+private let FIRE_FADE_TIME = 0.8
 // The squall: no fire where rain is due within RAIN_LEAD seconds, and rain over RAIN_CLEAR douses
 // one, a full downpour in RAIN_DOUSE seconds.
 private let RAIN_LEAD = 20.0
@@ -723,7 +723,7 @@ final class Fire {
         }
 
         if state.fading != 0 {
-            state.fade = clamp01(state.fade + state.fading * dt / FADE_TIME)
+            state.fade = clamp01(state.fade + state.fading * dt / FIRE_FADE_TIME)
             if state.fade == 1 && state.fading > 0 { state.fading = 0 }
         }
         let r = smoothstep(state.rig)
