@@ -1,0 +1,658 @@
+import Foundation
+
+// game/robbery.js: the bank robbery. A robber boards at the bank, the police come out for it, and
+// the getaway is a run of checkpoints to a drop-off with a fleet of cruisers steering to cut the
+// taxi off, throwing junction roadblocks (alone and in pairs) and being recycled from behind.
+//
+// The scene at the drop-off (game/arrest.js) is the crash agent's port: it is handed in as
+// `RobberyArrest`. The fields the web hangs on a cop car for the robbery alone (`summoned`,
+// `blocking`, `blockSpent`, `partnerOf`, `partnerStop`, `partnerYaw`, and arrest.js's `arrest`) are
+// not on `Car`: they live in `CopNotes`, keyed by the car.
+
+let TRIGGER_RANGE = 12.0
+private let COOLDOWN = 70.0
+private let CALM_LEVEL = URGENCY_SEGMENTS / 2 + 1
+private let MIN_DELIVERED = 2
+private let POLICE_CARS = POLICE_FLEET
+let LOST_RANGE = 56.0
+private let REENTRY_GAP = 1.1
+let STAND_DOWN_RANGE = 62.0
+let STAND_DOWN_TIMEOUT = 12.0
+private let BLOCK_AHEAD = 4
+private let BLOCK_REACH = 60.0
+private let BLOCK_NEAR = 12.0
+private let BLOCK_HOLD = 4.0
+private let BLOCK_ACROSS = 1.0
+private let BLOCK_GAP = 5.0
+private let PAIR_REACH = 80.0
+private let PAIR_WAIT = 3.0
+private let PAIR_MARGIN = 0.6
+private let PAIR_OVERSHOOT = 0.75
+private let ARREST_REACH = 6 * PITCH
+private let ARREST_CREW = 3
+private let ARREST_MIN = 2
+private let CUT_OFF_AHEAD = [0, 0, 3, 5]
+private let ROBBERY_UTURN_REACH = 2 * PITCH
+private let ROBBERY_UTURN_SETTLE = 4.0
+
+/// What the web keeps on a cop car object for the robbery and the arrest scene.
+final class CopNote {
+    /// The junction key a partner has been called to.
+    var summoned: String? = nil
+    /// The junction key this cop is standing across.
+    var blocking: String? = nil
+    /// The junction it has already had its one chance to block.
+    var blockSpent: String? = nil
+    /// The lead a partner stands beside.
+    var partnerOf: Car? = nil
+    var partnerStop: Double? = nil
+    var partnerYaw: Double? = nil
+    /// game/arrest.js: this car belongs to the scene at the drop-off.
+    var arrest = false
+    /// `turning` (a WeakMap in the JS): the U-turn memo.
+    var turnAt = -Double.infinity
+    var turnKey: String? = nil
+    var turnAnswer = false
+}
+enum CopNotes {
+    private static var table: [ObjectIdentifier: (car: Car, note: CopNote)] = [:]
+    static func of(_ car: Car) -> CopNote {
+        if let e = table[ObjectIdentifier(car)] { return e.note }
+        let note = CopNote()
+        table[ObjectIdentifier(car)] = (car, note)
+        return note
+    }
+    /// Drop the notes of cars that have left the road (a JS car object simply goes away).
+    static func prune(_ live: [Car]) {
+        if table.count <= live.count { return }
+        let keep = Set(live.map { ObjectIdentifier($0) })
+        table = table.filter { keep.contains($0.key) }
+    }
+    static func reset() { table = [:] }
+}
+
+/// game/arrest.js, as game/robbery.js uses it.
+protocol RobberyArrest: AnyObject {
+    func abandon()
+    func begin(_ at: Spot, _ figure: FareFigure, _ crew: [Car])
+    func active() -> Bool
+    func update(_ dt: Double)
+}
+
+/// `city.bank` as the robbery reads it (city/bank.js `bankSite`; baked by tools/storystate.mjs).
+struct RobberySite { var door: XZ }
+
+private struct RobberyPose { var x: Double, z: Double, yaw: Double; var travelled = 0.0 }
+
+/// Two cars' circles further apart than `margin`?
+private func apart(_ a: RobberyPose, _ b: RobberyPose, _ margin: Double) -> Bool {
+    let reach = 2 * CIRCLE_R + margin
+    for sa in [1.0, -1.0] {
+        for sb in [1.0, -1.0] {
+            let dx = b.x + sb * cos(b.yaw) * CIRCLE_OFFSET - (a.x + sa * cos(a.yaw) * CIRCLE_OFFSET)
+            let dz = b.z - sb * sin(b.yaw) * CIRCLE_OFFSET - (a.z - sa * sin(a.yaw) * CIRCLE_OFFSET)
+            if dx * dx + dz * dz < reach * reach { return false }
+        }
+    }
+    return true
+}
+func robberyNearestJunction(_ x: Double, _ z: Double) -> Spot {
+    var best = Spot(i: 0, j: 0)
+    var bestD = Double.infinity
+    for i in 0...GRID_I {
+        for j in 0...GRID_J {
+            let d = abs(lineX(i) - x) + abs(lineZ(j) - z)
+            if d < bestD {
+                bestD = d
+                best = Spot(i: i, j: j)
+            }
+        }
+    }
+    return best
+}
+
+final class Robbery {
+    struct State {
+        /// Is one running right now?
+        var active = false
+        /// ...and are the police out for it yet? Lags `active` by the robber's line (holdAlarm).
+        var alarmed = false
+        /// Sim seconds since the last one ended. Starts clear.
+        var since = COOLDOWN
+        /// Seconds since a cop last came onto the map (REENTRY_GAP).
+        var sinceEntry = 0.0
+        /// Seconds since the last event ended, while its cop cars are still driving off.
+        var standingDown = 0.0
+        var count = 0
+        var roadblocks = 0
+        /// Seconds since a roadblock last went up (BLOCK_GAP). Starts clear.
+        var sinceBlock = BLOCK_GAP
+        var pairs = 0
+    }
+    var state = State()
+    let site: RobberySite
+    let junction: Spot
+    let arrest: RobberyArrest?
+    private let taxi: Car
+    private let fares: FareSystem
+    private let traffic: Traffic
+    private let onBoard: (Fare) -> Void
+    private let holdAlarm: Bool
+    private let busy: () -> Bool
+    private let handOff: ([Car]) -> Void
+    private let inShot: ((Double, Double) -> Bool)?
+    private let scripted: Bool
+    private let trigger: String
+    private let forced: () -> Bool
+    private var partner: Car? = nil
+    private var partnerLead: Car? = nil
+    private var robber: Fare? = nil
+    private struct Aim: Equatable { var i: Int, j: Int; var plan: String }
+    private var aimedAt: Aim? = nil
+    private var clock = 0.0
+
+    /// main.js L1946: `createRobbery({site: city.bank, taxi, fares, traffic, scripted: true, trigger: 'fare',
+    /// holdAlarm: true, busy, forced, inShot, handOff, onBoard})`.
+    init(site: RobberySite, taxi: Car, fares: FareSystem, traffic: Traffic, arrest: RobberyArrest? = nil,
+         onBoard: @escaping (Fare) -> Void = { _ in }, holdAlarm: Bool = false, busy: @escaping () -> Bool = { false },
+         handOff: @escaping ([Car]) -> Void = { _ in }, inShot: ((Double, Double) -> Bool)? = nil,
+         scripted: Bool = false, trigger: String = "drive", forced: @escaping () -> Bool = { false }) {
+        self.site = site; self.taxi = taxi; self.fares = fares; self.traffic = traffic; self.arrest = arrest
+        self.onBoard = onBoard; self.holdAlarm = holdAlarm; self.busy = busy; self.handOff = handOff
+        self.inShot = inShot; self.scripted = scripted; self.trigger = trigger; self.forced = forced
+        junction = robberyNearestJunction(site.door.x, site.door.z)
+    }
+
+    /// The robbery's own cars: every cop that is not a patrol's.
+    func fleet() -> [Car] { traffic.policeCars.filter { !$0.patrol } }
+    private func clearFleet() {
+        arrest?.abandon()
+        for cop in fleet() { traffic.retirePolice(cop) }
+        CopNotes.prune(traffic.policeCars)
+    }
+    private func seen(_ car: Car) -> Bool { inShot?(car.x, car.z) ?? false }
+    func range() -> Double { hypot(taxi.x - site.door.x, taxi.z - site.door.z) }
+
+    /// The junction `steps` of the taxi's plan ahead of it.
+    private func cutOffFor(_ steps: Int) -> (i: Int, j: Int) {
+        let route = taxi.route
+        if steps <= 0 || route.isEmpty { return (taxi.i, taxi.j) }
+        var i = taxi.i, j = taxi.j
+        for k in 0..<min(steps, route.count) {
+            let d = route[k]
+            if isXAxis(d) { i += Int(dirSign(d)) } else { j += Int(dirSign(d)) }
+        }
+        return (max(0, min(GRID_I, i)), max(0, min(GRID_J, j)))
+    }
+
+    private func wantsToTurnRound(_ car: Car, _ steps: Int) -> Bool {
+        let note = CopNotes.of(car)
+        if car.state != "drive" || car.uturn != nil {
+            if car.uturn != nil { note.turnAt = clock }
+            return false
+        }
+        if note.summoned != nil || car.roadblock > 0 || note.blocking != nil || car.joinBlock != nil || note.partnerStop != nil { return false }
+        if hypot(car.x - taxi.x, car.z - taxi.z) > ROBBERY_UTURN_REACH { return false }
+        if clock - note.turnAt < ROBBERY_UTURN_SETTLE { return false }
+        let target = junctionAhead(taxi, max(1, steps))
+        let key = "\(car.lane.id)|\(target.i),\(target.j)"
+        if note.turnKey != key {
+            note.turnKey = key
+            note.turnAnswer = turnsRound(car, target)
+        }
+        return note.turnAnswer
+    }
+
+    /// Each cop is routed at a junction a different number of steps down the taxi's plan, re-planned
+    /// only when the taxi's junction or plan moves.
+    private func steerChase() {
+        let at = Aim(i: taxi.i, j: taxi.j, plan: taxi.route.prefix(CUT_OFF_AHEAD.max()!).map(String.init).joined(separator: ","))
+        let moved = aimedAt == nil || aimedAt != at
+        var nth = 0
+        for car in fleet() {
+            if car.crashed { continue }
+            car.chase = 1
+            let steps = CUT_OFF_AHEAD[nth % CUT_OFF_AHEAD.count]
+            nth += 1
+            car.uturnWanted = wantsToTurnRound(car, steps)
+            if !moved && !car.route.isEmpty { continue }
+            if car.pass > 0 { continue }
+            if CopNotes.of(car).summoned != nil { continue }
+            var route = findRoute(planOrigin(car), cutOffFor(steps), .service)
+            if let r = route, r.isEmpty {
+                route = findRoute(planOrigin(car), cutOffFor(steps + CUT_OFF_AHEAD.count), .service)
+            }
+            if let route, !route.isEmpty { car.route = route }
+            car.routeConsumed = false
+        }
+        aimedAt = at
+    }
+
+    private struct PathAt { var i: Int, j: Int, enter: Int, inside: Bool }
+    /// The junctions the taxi is about to cross, with the heading it enters each on.
+    private func upcoming() -> [PathAt] {
+        var i = taxi.i, j = taxi.j
+        var out = [PathAt(i: i, j: j, enter: taxi.d, inside: taxi.state == "turn")]
+        var steps: [Int] = []
+        if taxi.state == "turn" { steps.append(taxi.dOut) }
+        steps += taxi.route
+        for k in 0..<min(BLOCK_AHEAD, steps.count) {
+            let d = steps[k]
+            if isXAxis(d) { i += Int(dirSign(d)) } else { j += Int(dirSign(d)) }
+            out.append(PathAt(i: i, j: j, enter: d, inside: false))
+        }
+        return out
+    }
+    /// How far along its turn `cop` is square across the lane the taxi comes in on, or nil.
+    private func acrossPoint(_ cop: Car, _ at: PathAt) -> Double? {
+        guard let lane = cityNet.laneByGrid(at.enter, at.i, at.j) else { return nil }
+        let end = lane.path.at(lane.length)
+        let centre = isXAxis(at.enter) ? lineZ(at.j) : lineX(at.i)
+        let laneLine = isXAxis(at.enter) ? end.z : end.x
+        let mid = laneOffsetFor(at.enter, at.i, at.j) <= LANE + 1e-9 ? centre : (laneLine + centre) / 2
+        var best: (off: Double, travelled: Double)? = nil
+        for n in 1...11 {
+            let p = turnPointAt(cop, Double(n) / 16)
+            let off = abs(isXAxis(at.enter) ? p.z - mid : p.x - mid)
+            if best == nil || off < best!.off { best = (off, p.travelled) }
+        }
+        return best != nil && best!.off <= BLOCK_ACROSS ? best!.travelled : nil
+    }
+    private func key(_ car: Car) -> String { "\(car.i),\(car.j)" }
+    private func inBox(_ car: Car, _ k: String) -> Bool { !car.crashed && car.state == "turn" && key(car) == k }
+
+    private func holdRoadblocks(_ dt: Double) {
+        state.sinceBlock += dt
+        let path = upcoming()
+        var onPath: [String: PathAt] = [:]
+        for at in path { onPath["\(at.i),\(at.j)"] = at }
+        for cop in fleet() {
+            if cop.crashed { continue }
+            let note = CopNotes.of(cop)
+            if let blocking = note.blocking {
+                let lead = note.partnerOf
+                let over = onPath[blocking] == nil || cop.roadblock <= 0 || taxi.crashed || cop.state != "turn"
+                    || (lead != nil && CopNotes.of(lead!).blocking == nil)
+                if over, let lead, cop.state == "turn", inBox(lead, blocking) {
+                    // A partner holds for as long as its lead is still in the box.
+                    cop.roadblock = max(cop.roadblock, 2 * dt)
+                } else if over {
+                    cop.roadblock = 0
+                    note.blocking = nil
+                    note.partnerOf = nil
+                }
+                continue
+            }
+            if note.summoned != nil { continue }
+            if cop.state != "turn" {
+                note.blockSpent = nil
+                continue
+            }
+            let k = key(cop)
+            if note.blockSpent == k || cop.roadblock > 0 { continue }
+            if state.sinceBlock < BLOCK_GAP || fleet().contains(where: { CopNotes.of($0).blocking != nil }) { continue }
+            guard let at = onPath[k], !at.inside else { continue }
+            if cop.turn?.hand == "straight" && cop.d == opposite(at.enter) { continue }
+            if cop.d == at.enter { continue }
+            if cop.pass > 0 { continue }
+            let reach = abs(lineX(at.i) - taxi.x) + abs(lineZ(at.j) - taxi.z)
+            if reach > BLOCK_REACH || reach < BLOCK_NEAR { continue }
+            let stopAt = acrossPoint(cop, at)
+            let travelled = cop.turnT * cop.turnLen
+            let late = travelled + stopDistance(cop.v) - (stopAt ?? 0)
+            if stopAt == nil || late > 2 * cop.v * dt {
+                note.blockSpent = k
+                continue
+            }
+            if late < 0 { continue }
+            if traffic.cars.contains(where: { $0 !== cop && !$0.crashed && $0.state == "turn" && $0.i == cop.i && $0.j == cop.j }) { continue }
+            let cx = lineX(cop.i)
+            let cz = lineZ(cop.j)
+            if traffic.cars.contains(where: { $0 !== cop && !$0.crashed && abs($0.x - cx) < halfRoadZ(cop.i) + CAR_LEN / 2 && abs($0.z - cz) < halfRoadX(cop.j) + CAR_LEN / 2 }) { continue }
+            cop.roadblock = BLOCK_HOLD
+            cop.blockAxis = at.enter
+            note.blocking = k
+            note.blockSpent = k
+            note.partnerOf = nil
+            state.roadblocks += 1
+            state.sinceBlock = 0
+            summonPartner(cop, at)
+        }
+        pairUp(onPath)
+    }
+    private func turnYaw(_ d: Int, _ dOut: Int, _ t: Double) -> Double {
+        let a = dirYaw(d)
+        let delta = (dirYaw(dOut) - a + .pi * 3).truncatingRemainder(dividingBy: .pi * 2) - .pi
+        return a + delta * t
+    }
+    private func dismiss(_ cop: Car) {
+        let note = CopNotes.of(cop)
+        note.summoned = nil
+        cop.joinBlock = nil
+        note.partnerStop = nil
+        if partner === cop {
+            partner = nil
+            partnerLead = nil
+        }
+        aimedAt = nil
+    }
+    /// A second cop for the roadblock `lead` has just thrown: the nearest free one that can reach the
+    /// junction by another arm and carry on out of it.
+    private func summonPartner(_ lead: Car, _ at: PathAt) {
+        let J = (i: at.i, j: at.j)
+        let jx = lineX(J.i)
+        let jz = lineZ(J.j)
+        let free = fleet()
+            .filter { c in c !== lead && !c.crashed && CopNotes.of(c).blocking == nil && !c.passing && c.pass == 0 && c.roadblock == 0 && c.state == "drive" }
+            .map { (c: $0, d: abs($0.x - jx) + abs($0.z - jz)) }
+            .filter { $0.d <= PAIR_REACH }
+            .enumerated().sorted { $0.element.d != $1.element.d ? $0.element.d < $1.element.d : $0.offset < $1.offset }
+            .map { $0.element }
+        for (c, _) in free {
+            let from = planOrigin(c)
+            var best: (toJ: [Int], last: Int)? = nil
+            for last2 in [0, 1, 2, 3] {
+                if last2 == at.enter || cityNet.laneByGrid(last2, J.i, J.j) == nil { continue }
+                let toJ2: [Int]? = from.i == J.i && from.j == J.j && from.d == last2 ? [] : findRouteOnto(from, J, last2, .service)
+                if let toJ2, best == nil || toJ2.count < best!.toJ.count { best = (toJ2, last2) }
+            }
+            guard let best else { continue }
+            for e in [best.last, leftOf(best.last), rightOf(best.last)] {
+                let nb = (i: J.i + (isXAxis(e) ? Int(dirSign(e)) : 0), j: J.j + (isXAxis(e) ? 0 : Int(dirSign(e))))
+                if nb.i < 0 || nb.i > GRID_I || nb.j < 0 || nb.j > GRID_J { continue }
+                let onward = findRoute(RouteFrom(i: J.i, j: J.j, d: best.last), nb, .service)
+                if onward?.first != e { continue }
+                c.route = best.toJ + onward!
+                c.routeConsumed = false
+                CopNotes.of(c).summoned = CopNotes.of(lead).blocking
+                lead.roadblock += PAIR_WAIT
+                partner = c
+                partnerLead = lead
+                return
+            }
+        }
+    }
+    /// Where on its coming turn the partner can stand across the other lane without touching the lead.
+    private func partnerStop(_ g: PlannedTurn?, _ lead: Car, _ at: PathAt, _ d: Int) -> (travelled: Double, yaw: Double)? {
+        guard let g else { return nil }
+        let x = isXAxis(at.enter)
+        let centre = x ? lineZ(at.j) : lineX(at.i)
+        func lat(_ px: Double, _ pz: Double) -> Double { (x ? pz : px) - centre }
+        let aLat = lat(lead.x, lead.z)
+        let laneOff = laneOffsetFor(at.enter, at.i, at.j)
+        let lines = abs(aLat) < 0.5 ? [laneOff, -laneOff] : [-aLat]
+        let dOut = cityNet.dirOfLane(cityNet.laneById[g.turn.outLane]!)
+        func poseLead(_ t: Double) -> RobberyPose {
+            let p = turnPointAt(lead, t)
+            return RobberyPose(x: p.x, z: p.z, yaw: turnYaw(lead.d, lead.dOut, t), travelled: p.travelled)
+        }
+        // `{ ...g, d, dOut }`: the planned turn standing in for a car mid-turn.
+        func poseArc(_ t: Double) -> RobberyPose {
+            let p = curvedTurn(g.turn) ? g.turn.path.at(t * g.turn.path.length) : bezier(g.entry, g.control, g.exit, t)
+            return RobberyPose(x: p.x, z: p.z, yaw: turnYaw(d, dOut, t), travelled: g.leadIn + t * (g.turnLen - g.leadIn))
+        }
+        let road = dirYaw(at.enter)
+        let diagonals = [road + .pi / 4, road - .pi / 4]
+        func hits(_ a: RobberyPose, _ b: RobberyPose) -> Bool { !apart(a, b, PAIR_MARGIN) }
+        let leadAt = (lead.slewTarget != nil ? [lead.slewTarget!] : diagonals).map { RobberyPose(x: lead.x, z: lead.z, yaw: $0) }
+        let span = lead.turnLen - lead.leadIn
+        let from = max(0, (lead.turnT * lead.turnLen - lead.leadIn) / span)
+        var leadOut: [RobberyPose] = []
+        for k in 0...16 { leadOut.append(poseLead(from + (1 - from) * (Double(k) / 16))) }
+        for n in 1...22 {
+            let p = poseArc(Double(n) / 32)
+            if leadAt.contains(where: { hits(p, $0) }) { return nil }
+            let off = lines.map { abs(lat(p.x, p.z) - $0) }.min()!
+            if off > BLOCK_ACROSS { continue }
+            let past = poseArc(Double(n) / 32 + PAIR_OVERSHOOT / (g.turnLen - g.leadIn))
+            for yaw in diagonals {
+                let stood = [RobberyPose(x: p.x, z: p.z, yaw: yaw), RobberyPose(x: past.x, z: past.z, yaw: yaw)]
+                if stood.contains(where: { a in leadAt.contains { hits(a, $0) } || leadOut.contains { hits(a, $0) } }) { continue }
+                func off2(_ b: Double) -> Double { abs(atan2(sin(b - p.yaw), cos(b - p.yaw))) }
+                var toward = yaw
+                for k in 1...3 {
+                    let b = yaw + Double(k) * .pi
+                    if off2(b) < off2(toward) { toward = b }
+                }
+                return (p.travelled, toward)
+            }
+        }
+        return nil
+    }
+    private func pairUp(_ onPath: [String: PathAt]) {
+        guard let cop = partner else { return }
+        let note = CopNotes.of(cop)
+        let key = note.summoned
+        guard traffic.policeCars.contains(where: { $0 === cop }), !cop.crashed, let lead = partnerLead, !taxi.crashed else {
+            dismiss(cop)
+            return
+        }
+        let leadNote = CopNotes.of(lead)
+        let at = key != nil ? onPath[key!] : nil
+        if cop.state == "drive" {
+            if leadNote.blocking == nil || leadNote.blocking != key || at == nil || !inBox(lead, key!) {
+                dismiss(cop)
+                return
+            }
+            if cop.joinBlock != nil || self.key(cop) != key || lead.v > 0.05 { return }
+            let stop2 = cop.d == at!.enter ? nil : partnerStop(plannedTurn(cop), lead, at!, cop.d)
+            guard let stop2 else {
+                dismiss(cop)
+                return
+            }
+            note.partnerStop = stop2.travelled
+            note.partnerYaw = stop2.yaw
+            cop.joinBlock = key
+            return
+        }
+        if self.key(cop) != key {
+            if leadNote.blocking == nil || leadNote.blocking != key { dismiss(cop) }
+            return
+        }
+        guard let stopAt = note.partnerStop else {
+            dismiss(cop)
+            return
+        }
+        let travelled = cop.turnT * cop.turnLen
+        if travelled + stopDistance(cop.v) < stopAt { return }
+        cop.roadblock = max(lead.roadblock, 1)
+        cop.blockAxis = lead.blockAxis
+        cop.slewTarget = note.partnerYaw
+        cop.slewLat = 0
+        note.blocking = key
+        note.blockSpent = key
+        note.partnerOf = lead
+        state.pairs += 1
+        dismiss(cop)
+    }
+
+    private func eligible(_ promised: Bool = false) -> Bool {
+        if state.active || fares.state.gameOver { return false }
+        if forced() || promised {
+            return fares.carrying() == nil && !taxi.crashed && !taxi.staged && !busy() && (trigger == "fare" || range() <= TRIGGER_RANGE)
+        }
+        if state.since < COOLDOWN { return false }
+        if fares.state.delivered < MIN_DELIVERED { return false }
+        if fares.carrying() != nil { return false }
+        if fares.state.fares.contains(where: { $0.vip }) { return false }
+        if fares.state.fares.contains(where: { $0.stage == "waiting" && !$0.bank && urgencyLevel($0.timeLeft / $0.limit) < CALM_LEVEL }) { return false }
+        if taxi.crashed || taxi.staged { return false }
+        if busy() { return false }
+        return trigger == "fare" || range() <= TRIGGER_RANGE
+    }
+    private func start() {
+        guard let fare = fares.spawnRobber(taxi, junction, site.door, scripted: scripted) else { return }
+        state.active = true
+        state.alarmed = false
+        state.count += 1
+        robber = fare
+        state.sinceEntry = 0
+        state.standingDown = 0
+        onBoard(fare)
+        if !holdAlarm { raiseAlarm() }
+    }
+    /// The police come out: main.js calls this when the robber's line closes (`robberLine.onDone`).
+    func raiseAlarm() {
+        if !state.active || state.alarmed { return }
+        state.alarmed = true
+        state.sinceEntry = 0
+        clearFleet()
+        traffic.enterPolice(POLICE_CARS, near: site.door)
+        steerChase()
+    }
+    private func stop() {
+        if !state.active { return }
+        state.active = false
+        state.alarmed = false
+        state.since = 0
+        state.standingDown = 0
+        aimedAt = nil
+        partner = nil
+        partnerLead = nil
+        let out = (i: Double(taxi.i) > Double(GRID_I) / 2 ? 0 : GRID_I, j: Double(taxi.j) > Double(GRID_J) / 2 ? 0 : GRID_J)
+        let drop: (at: Spot, figure: FareFigure)? = robber?.figure != nil ? (robber!.target, robber!.figure!) : nil
+        robber = nil
+        for cop in fleet() {
+            let note = CopNotes.of(cop)
+            cop.roadblock = 0
+            note.blocking = nil
+            note.partnerOf = nil
+            note.summoned = nil
+            cop.joinBlock = nil
+            note.partnerStop = nil
+            cop.uturnWanted = false
+        }
+        if let drop, !taxi.crashed {
+            // One of the cars that was after the robber comes after the taxi (patrol.pursueNearest);
+            // the nearest of the rest make the arrest.
+            handOff(fleet())
+            let at = XZ(x: lineX(drop.at.i), z: lineZ(drop.at.j))
+            var crew = Array(fleet()
+                .filter { !$0.crashed && hypot($0.x - at.x, $0.z - at.z) <= ARREST_REACH }
+                .enumerated().sorted {
+                    let a = hypot($0.element.x - at.x, $0.element.z - at.z), b = hypot($1.element.x - at.x, $1.element.z - at.z)
+                    return a != b ? a < b : $0.offset < $1.offset
+                }
+                .map { $0.element }.prefix(ARREST_CREW))
+            if crew.count < ARREST_MIN {
+                let n = traffic.enterPolice(ARREST_MIN - crew.count, near: at)
+                crew += traffic.policeCars.suffix(n)
+            }
+            arrest?.begin(drop.at, drop.figure, crew)
+        } else {
+            drop?.figure.release(fade: true)
+        }
+        for cop in fleet() {
+            if CopNotes.of(cop).arrest { continue }
+            cop.siren = false
+            cop.chase = 0
+            let route = findRoute(planOrigin(cop), out, .service)
+            cop.route = route ?? []
+            cop.routeConsumed = false
+        }
+    }
+    /// After the event: each cop goes once it is STAND_DOWN_RANGE from the taxi and out of shot.
+    private func driveOff(_ dt: Double) {
+        state.standingDown += dt
+        let bar = state.standingDown >= STAND_DOWN_TIMEOUT ? SPAWN_CLEARANCE : STAND_DOWN_RANGE
+        for cop in fleet() {
+            if CopNotes.of(cop).arrest { continue }
+            if hypot(cop.x - taxi.x, cop.z - taxi.z) < bar || seen(cop) { continue }
+            traffic.retirePolice(cop)
+        }
+        if state.standingDown >= STAND_DOWN_TIMEOUT {
+            for cop in fleet() {
+                if !cop.route.isEmpty || cop.crashed || CopNotes.of(cop).arrest { continue }
+                let out = (i: Double(cop.i) > Double(GRID_I) / 2 ? 0 : GRID_I, j: Double(cop.j) > Double(GRID_J) / 2 ? 0 : GRID_J)
+                if let route = findRoute(planOrigin(cop), out, .service), !route.isEmpty {
+                    cop.route = route
+                    cop.routeConsumed = false
+                }
+            }
+        }
+        CopNotes.prune(traffic.policeCars)
+    }
+    /// A cop wrecked, or LOST_RANGE behind and out of shot, is swapped for one entering behind the taxi.
+    private func recyclePolice() {
+        if state.sinceEntry < REENTRY_GAP { return }
+        var worst: Car? = nil
+        var worstD = LOST_RANGE
+        for cop in fleet() {
+            let d = hypot(cop.x - taxi.x, cop.z - taxi.z)
+            if cop.crashed || (d > worstD && !seen(cop)) {
+                worst = cop
+                worstD = cop.crashed ? .infinity : d
+            }
+        }
+        guard let worst else { return }
+        if !traffic.retirePolice(worst) { return }
+        state.sinceEntry = 0
+        traffic.enterPolice(1, near: XZ(x: taxi.x, z: taxi.z), behind: true)
+        aimedAt = nil
+    }
+    /// The fleet grows by one for each checkpoint made, up to POLICE_REINFORCEMENTS more.
+    private func wanted() -> Int {
+        let reached = robber != nil ? robber!.checkpointsTotal - (robber!.checkpoints?.count ?? 0) : 0
+        return POLICE_CARS + min(POLICE_REINFORCEMENTS, max(0, reached))
+    }
+
+    /// main.js L9889: `if (!fareLoopHeld()) robbery.update(dt)`, before `fares.update`.
+    func update(_ dt: Double) {
+        state.since += dt
+        clock += dt
+        if state.active {
+            if !fares.robbing() {
+                stop()
+                return
+            }
+            if !state.alarmed { return }
+            state.sinceEntry += dt
+            if fleet().count < wanted() && state.sinceEntry >= REENTRY_GAP {
+                if traffic.enterPolice(1, near: XZ(x: taxi.x, z: taxi.z), behind: true) != 0 {
+                    state.sinceEntry = 0
+                    aimedAt = nil
+                }
+            }
+            recyclePolice()
+            steerChase()
+            holdRoadblocks(dt)
+            return
+        }
+        if let arrest, arrest.active() {
+            arrest.update(dt)
+            state.standingDown = 0
+        }
+        if !fleet().isEmpty { driveOff(dt) }
+        if trigger == "drive" && eligible() { start() }   // dead on the default path (trigger 'fare')
+    }
+
+    /// May the robbery take the arriving bank rider's seat? Every gate the drive-past had but the range.
+    func swapReady(promised: Bool = false) -> Bool { trigger == "fare" && eligible(promised) }
+    /// May a bank rider who is the robbery turn up now?
+    func canOffer() -> Bool { !state.active && !busy() && (forced() || state.since >= COOLDOWN) }
+    /// ...and this starts it, once the fare loop has taken the rider off the board (the `swapped` event).
+    @discardableResult func swap() -> Bool {
+        if !state.active && fares.carrying() == nil && !taxi.crashed { start() }
+        return state.active
+    }
+    /// For the tools: start one now, past the cooldown and the delivered count.
+    @discardableResult func force() -> Bool {
+        if !state.active && fares.carrying() == nil && !taxi.crashed { start() }
+        return state.active
+    }
+    /// Called off a run ending. Immediate, unlike `stop`: a retry screen is over the city.
+    func abandon() {
+        stop()
+        clearFleet()
+    }
+    /// Play again on the same page (main.js `rerun`).
+    func reset() {
+        stop()
+        clearFleet()
+        state = State()
+        robber = nil
+        aimedAt = nil
+        partner = nil
+        partnerLead = nil
+    }
+}
