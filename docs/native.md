@@ -404,7 +404,20 @@ strings compare as numbers).
 - *Reset* (L8807-8888): `crushSlowMo.reset`, burn the blast and impact out (`BURN_OUT_STEP`),
   `carDamage.reset`, `replay.reset`, `tape.reset`, `hitCue.clear`.
 
-**The street's life (branch `native-street`): ported and traced, not yet wired.** Eight web modules,
+**The street's life (merged from `native-street`): ported, traced and running.** `Game` builds
+each module in `buildStreetLife` at main.js's seed offset (the flocks run+199/211, ducks +299,
+roadworks +177, flatbed +523, box spill +529, fire +611, garbage +731, its exhaust +737) and steps
+them in main.js's order: the flocks and ducks before `traffic.update` (L9414), the rest after it
+(L9699-9708); each barge's gulls ride inside `Boats.update` (boats.js L398) and pose under its
+`gulls` node. `Data/street.json` (from `tools/streetstate.mjs`) is bundled and its sightline field
+installed. Wired events: the roadworks' bump shakes the camera. Not yet: the box spill's `hit` and
+`wreck` (they wait on the crash slice's collision hooks), the smashes' combo, sound and dust, the
+roadworks crew, the donut cruiser's `keepClear`, the fire's rain (slice 8) and the robbery's
+`blocked` (story). The kit must be baked after the merge (`tools/kit.mjs`) for the modules' nodes.
+**An opaque kit draw's alpha is its node's** (Renderer.swift): the bake caught the garbage truck
+and the fire engine mid-fade at a material opacity of 0, which three ignores on an opaque material
+(their dissolve is alphaHash) and the renderer had multiplied in, drawing them solid black.
+Eight web modules, Eight web modules,
 each a Swift file of the same name in `Game/`, each traced against the web to zero:
 
 | Module | Swift | Trace (lines) | State max diff | Nodes and pools max diff |
