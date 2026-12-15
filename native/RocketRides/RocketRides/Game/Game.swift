@@ -17,6 +17,12 @@ final class Game {
     private(set) var boats: Boats?
     private(set) var ltrain: LTrain?
     private(set) var streetProps: StreetProps?
+    // The people (Data/people.json): the taxi watch they scatter from, the court, the boombox, the park.
+    private let watch = createTaxiWatch()
+    private(set) var hoopers: Hoopers?
+    private(set) var boombox: Boombox?
+    private(set) var skaters: Skaters?
+    private var peopleRig: T3Rig?
     // Free driving (Joystick mode, the default): game/freedrive.js, game/boost.js.
     private(set) var freeDrive: FreeDrive?
     let boost = Boost()
@@ -93,6 +99,17 @@ final class Game {
                 drawbridge: { [unowned self] in self.drawbridge })
             camera.setFollowMargin(g.edgeReach * 0.5)   // L2723
         }
+        if let kit, let purl = Bundle.main.url(forResource: "people", withExtension: "json") {
+            let people = try PeopleState.load(purl)
+            // main.js L1276-1304.
+            let h = Hoopers(Rng(Int(runSeed) + 313), people.court, watch: watch)
+            let b = Boombox(Rng(Int(runSeed) + 317), people.boombox)
+            let k = Skaters(Rng(Int(runSeed) + 349), people.skatepark, stiff: false, push: true, deep: true, watch: watch)
+            let rig = T3Rig(kit: kit)
+            let missing = h.bind(rig) + b.bind(rig) + k.bind(rig)
+            if !missing.isEmpty { print("[native] people: the kit lacks \(missing.prefix(6)) (\(missing.count)): re-bake it") }
+            hoopers = h; boombox = b; skaters = k; peopleRig = rig
+        }
         if let wurl = Bundle.main.url(forResource: "world", withExtension: "json") {
             let w = try WorldState.load(wurl)
             let bad = w.verify(net: net)
@@ -132,6 +149,10 @@ final class Game {
 
     func tick(_ dt: Double) {
         let taxi = traffic.taxi
+        watch.update(dt, taxi, max(0, traffic.taxiPose.position.y))   // main.js L9419-9425
+        hoopers?.update(dt)
+        boombox?.update(dt)
+        skaters?.update(dt)
         ltrain?.update(dt)                                   // main.js L9426
         ltrain?.setBeams(runningLightsAt(taxi.x, taxi.z))    // LOOK: the sun's share (L9430) waits on LookState
         taxi.swipeOffset = 0; taxi.swipeSlope = 0
@@ -177,6 +198,8 @@ final class Game {
         boats?.pose(kit: kit)
         ltrain?.pose(kit: kit)
         streetProps?.pose(kit: kit)
+        peopleRig?.write()
+        boombox?.write()
         kit.update()
     }
 
