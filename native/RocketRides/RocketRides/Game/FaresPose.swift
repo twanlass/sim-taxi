@@ -96,8 +96,11 @@ final class FareSlotNodes {
         shinL = part("shinL"); shinR = part("shinR"); foreL = part("foreL"); foreR = part("foreR"); bagPivot = part("bagPivot")
         let under = kit.descendants(of: person)
         meshes = under.filter { $0.draw != nil && $0.name != "person-shadow" }
-        robberKit = under.filter { $0.name.hasPrefix("robber-") }
-        santaKit = under.filter { $0.name.hasPrefix("santa-") }
+        // geometry/person.js names the kits' parts plainly ('mask', 'coat'...), as Person.swift does.
+        let robberParts: Set<String> = ["mask", "cap", "jacket", "sackBag", "sackNeck"]
+        let santaParts: Set<String> = ["coat", "belt", "coatTrim", "beard", "hatBrim", "hatCrown", "hatTip", "bobble", "toySack", "toyNeck"]
+        robberKit = under.filter { $0.name.hasPrefix("robber-") || robberParts.contains($0.name) }
+        santaKit = under.filter { $0.name.hasPrefix("santa-") || santaParts.contains($0.name) }
         var bags: [String: KitNode] = [:]
         for n in under where n.name.hasPrefix("luggage-") { bags[String(n.name.dropFirst(8))] = n }
         luggage = bags

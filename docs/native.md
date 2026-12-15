@@ -113,6 +113,10 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-hud 1` | The timing overlay (fps, GPU time, thermal state). Off by default now that the game's own HUD is up. |
 | `-uipreview <state>` | The 2D interface over fake data (`UI/UIPreview.swift`; states listed at its top). The game is left alone. |
 | `-pickup 1`, `-wide <k>` | Stills aids: hop the taxi to the first rider; widen the camera by `k` |
+| `-robbery <1\|now\|off>` | The bank robbery (Game/GameStory.swift). `1`: Monday's rules (`today.bank === 'force'`), so the bank rider comes after the second drop-off and is always the robbery, in any day of the week. `now`: that, and `robbery.force()` a second after the opening hands over, wherever the taxi is (the cut, the robber's line, the alarm and the getaway in the first 15 s). `off`: no bank rider. |
+| `-race <1\|classic>` | The street race. `1`: `?race=soon` (the first racer four seconds into the run, no drop-offs needed) and the day's "no racers today" lifted. `classic`: no racers, as `?race=classic`. |
+| `-heli 1` | The police helicopter flies over the taxi for the whole run, robbery or not (no web equivalent). |
+| `-patrol 1` | Every patrol that is out comes on duty at once (`patrol.state.cooldown = 0`) rather than 5-12 s in. |
 
 ## What the app adds that the web lacks
 
@@ -473,7 +477,7 @@ What is not the web's, or not yet anywhere:
   its `workers` for the trace. Nothing behaves differently. The kit has to be baked again to carry
   the names.
 
-**The story events (`native-story`): ported and traced, not wired.** Patrol and the getaway pin,
+**The story events (`native-story`): ported, traced and wired.** Patrol and the getaway pin,
 the robbery, the bank job's cut, the police helicopter, the street race and its hydraulics, the
 cash trail, the cop cars' ground wash and the two frame glows. **33 scenarios, 14,003 lines, every
 one OK: worst 3.2e-12 on state** (the siren glow's analytic projection against three's matrices),
@@ -495,8 +499,8 @@ one OK: worst 3.2e-12 on state** (the siren glow's analytic projection against t
   side table, `CopNotes`, rather than on `Car`. Call `CopNotes.reset()` with every new traffic.
 - `jsHypot` rather than libm `hypot` in the bank job, the helicopter, the cop lights and the siren
   glow: a 1-ulp difference flipped the robber's visibility in `hopIn` and a four-way distance tie.
-- Not ported: `robberline.js` (the robber's speech bubble; main.js `robberIn`, L2018-2022, calls
-  `raiseAlarm` when it cannot open), `chasesiren.js` and `copshout.js` (off on the default path).
+- Not ported: `chasesiren.js` and `copshout.js` (off on the default path). The robber's line
+  (`robberline.js`) is wired in GameStory.swift rather than ported as a module; see below.
 - Not traced: every `pose(kit:)` (the trace compares the state they write), main.js's
   `heliTarget` (ported as `PoliceHeliSpotter`), the collisions pass's rams on the cruiser, and the
   bank job freezing the world. `kit.bin` has to be re-baked from this branch's web for the names
@@ -505,6 +509,67 @@ one OK: worst 3.2e-12 on state** (the siren glow's analytic projection against t
 - **One port of `hydraulics.js`**: `native-crash` and this branch each had one; the merge kept
   this branch's (the constants nested, `Hydraulics.LIFT_MIN`, which `Race.swift` reads). The crash
   trace's hydraulics scenario runs against it.
+
+**Wiring them into the game (`native-storywire`).** `Game/GameStory.swift` is one class,
+`StoryWire`, that `Game` holds as `story` and calls from hook lines in Game.swift, each marked
+`// story:`. It builds what main.js builds, at the web's seeds, and runs it at the web's places in
+the frame:
+
+- **Built** (main.js L1915-2180, L2979-3014, L3125-3171, L3557-3600): the cruisers and one
+  `Patrol` each (seeds run+66, run+6600+k; extras 12 s apart; `patrolOut` gates the extras by
+  `Difficulty.patrolCount()`), the getaway's `Pin`, `Robbery` (trigger `fare`, scripted, holding
+  the alarm for the robber's line) over the real `Arrest` scene (`StoryArrest` adapts it and keeps
+  `CopNotes.arrest` in step), `BankJob` from `Data/story.json`'s `bankjob` with the bank stop it hands
+  `FareSystem.setBankStop`, `PoliceHeli` (run+457) with `PoliceHeliSpotter` as `heliTarget`,
+  `Race` (run+743) on the default path, `CashTrail` (run+211), `CopLights`, `SirenGlow`,
+  `RobberyGlow`. The fare loop's `bankOpen`/`forceRob`/`forceBank` (L1639-1647) answer through it.
+- **Gates**: Arcade has no bank rider and no racer (`storyOnlyEvents`, commit 7b38f00a); a day with
+  `bank: 'off'` shuts the bank, `'force'` (Monday) forces it; a day with `race: false` has no
+  racers. Web defaults ship; the launch arguments above only bring the events forward.
+- **The frame** (`tick`): the robber's line, the bank job's cut and the racer's question stop the
+  world before anything else (L9185-9214); the bust's shove, the race's brake and the helicopter
+  before `traffic.update` (L9367, L9405, L9504); the patrols, the getaway's pin and the cruisers
+  after it (L9654-9671); the race after the street's modules (L9715); the robbery and dispatch's
+  call before `fares.update`, inside the fare loop's hold (L9889), with `swapped` going to
+  `robbery.swap()` (L9945), `robber-missed` counting as a miss and `delivered` re-reading
+  `policeCooldown`; the cop lights, the cash trail and the glows late (L10286-10348); the bank job
+  on game time after the camera (L9851). The Loco press kicks the cash trail (L6846).
+- **The bust** is `bustByPolice` (L4416-4448): the ram's shake, impact, sparks and smoke, the
+  shove (`carryTravel`), and `flow.busted()` for the hold, `fares.crash(..., 'Busted!')` and the
+  ending. The camera pulls in on where the shove leaves the taxi (`endSpot`, WRECK_ZOOM).
+- **The camera**: the bust's pull-in, the race's staged shot (zoom 22) and its watch of the loser
+  (zoom 30), the peek at the finish line before the count, and the ease back to the zoom the race
+  found (L9721, L9806-9824).
+- **Taps**: a tap while the robber's line is up clears it; the racer's hit quad (HIT_W x HIT_H in
+  the screen plane over the rival's feet) asks, then accepts; a tap elsewhere turns an asked race
+  down (L4922-4964). The question's Yep / Nope are the bubble's replies (`speechReply`).
+- **The screens** (`UI/StoryBridge.swift`): the story leaves its bubbles on `story.talk` (the
+  racer on `raceTalk`, dispatch's 10-65 call on `radio` pinned over the cop nearest the bank, the
+  bank rider's "!" and then the robber's line on `robberTalk`) and its one-shots on
+  `story.takeCues()` (the countdown and the race's labels, its win and loss, its two wipe cuts);
+  the bridge reads both each frame, with the siren wash into the existing `SirenGlowView` and the
+  robbery's six edge blooms into `RobberyGlowView`.
+- **Drawn**: the bank job, the helicopter and the race pose their own kit nodes; the bystander is
+  a `Person` bound to `bank-bystander-figure`, and the robber in the cut a `Person` bound over the
+  robber's fare slot (`fareSlot<k>/passenger/post/person`), written after the board's own pose.
+  The cruiser has no shell in the kit, so its car is drawn as the ordinary police instance traffic
+  left a hole for (`writeAmbient` with the skin's matrix, and its own lamp level). The fare
+  board's robber kit (`mask`, `cap`, `jacket`, `sackBag`, `sackNeck`) and Santa's are matched by
+  the names the kit actually uses, so the robber now shows his mask on the board too.
+- **For the crash slice**: `story.onPatrolRammed` is patrol.js's `onRammed` (`collisions.strike`
+  on the web) and `story.copBumped(other)` is the collisions pass's `patrol.rammed(other)`
+  (L4143). Neither has a caller until the collisions pass is wired.
+- **Approximated or not wired**: no sound (the cut's sounds, the race's bass and `sfx` cues), no
+  point lights (the cop lights' `coplight-*` are stepped and left unlit), the taxi's rear door in
+  the cut is not drawn, the robber's hands-up `surrender` stands at rest, the cruiser has no fade
+  and is not drawn once let loose off the map, `dark` is 0 for the helicopter's lamp, the robber
+  line's dimmed pool is not drawn, `taxiDamage.hit` on the bust and the iris are the crash
+  slice's. A getaway taxi left parked is not caught: the cops queue rather than touch it, as on the
+  web.
+- **Checked headless** with a scratch harness over `Game(kit: nil)`: `-robbery now` runs the cut
+  (4.3 s), the robber's line, the alarm (4 cops) and dispatch's call; `-race 1` runs offer, cut,
+  faceoff, reveal, the count, the race, the finale and "You lost!"; a forced bust ends the run with
+  the `bust` ending and the taxi shoved 2.1 units to the pull-in spot.
 
 ### 6. Audio, haptics, Game Center and the thermal governor: ported and traced; the sound is wired
 

@@ -75,7 +75,9 @@ final class Game {
     var aspect: Double { viewSize.x / viewSize.y }
     /// main.js `quarterScale`: the 3/4 views' zoom, eased in while the taxi is driven freely.
     private var quarterScale = 1.0
-    private var cameraTakenOver = false
+    var cameraTakenOver = false
+    /// The story events (Game/GameStory.swift): the patrols, the robbery, the helicopter, the race.
+    private(set) var story: StoryWire?
     /// The city seed the app ships (the bake) and this run's seed.
     static let citySeed: UInt32 = 71624
     let runSeed: UInt32
@@ -98,6 +100,7 @@ final class Game {
             brakeHeld = false
             taxi.stalled = false
             if boost.press() && !taxi.crashed { taxi.wheelieT = 0 }
+            story?.locoPressed()                              // story: L6846
         } else if p == "brake" {
             brakeHeld = true
             boost.release()
@@ -169,15 +172,18 @@ final class Game {
         if let furl = Bundle.main.url(forResource: "fares", withExtension: "json") {
             try FareCity.load(furl)
             // main.js L403 and L1625-1650. The shift, the target and the floor are the run flow's
-            // (it plans the day at boot, and again on each pick and reset). No bank (the robbery is
-            // not ported), no parcels, no robo-taxis. Joystick mode collects by driving up.
+            // (it plans the day at boot, and again on each pick and reset). The bank rider is the
+            // story's (GameStory.swift); no parcels, no robo-taxis. Joystick mode collects by driving up.
             _ = Difficulty.setMode(GameSettings.shared.get().difficulty)
             var o = FareSystem.Options()
             o.taxiHealth = { [unowned self] in max(0, (self.traffic.taxi.hp ?? TAXI_HP) / TAXI_HP) }
             o.rating = true
             o.beatRng = Rng(Int(runSeed) + 57)
             o.luggageRng = Rng(Int(runSeed) + 58)
-            o.bankOpen = { false }
+            // story: the bank rider (L1639-1647), behind GameStory's gates.
+            o.bankOpen = { [unowned self] in self.story?.bankOpen() ?? false }
+            o.forceRob = { [unowned self] in self.story?.bankForced() ?? false }
+            o.forceBank = { [unowned self] in self.story?.bankForced() ?? false }
             o.race = { [unowned self] in self.flow?.riderRace() ?? false }       // L1626
             o.waves = { [unowned self] in self.flow?.wavesForFares() }
             o.judgeRun = { [unowned self] _ in self.combo.judge() }
@@ -216,6 +222,12 @@ final class Game {
             }
         }
         camera.cutTo(traffic.taxi.x, traffic.taxi.z, PLAY_ZOOM, 0, aspect)
+        // story: built last, over the fare loop, the flow and the camera.
+        if fares != nil {
+            let surl = Bundle.main.url(forResource: "story", withExtension: "json")
+            let json = surl.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+            story = StoryWire(game: self, story: json)
+        }
     }
 
     /// main.js's street modules, each at its own seed offset from the run (L1316-L2843, L3357).
@@ -254,9 +266,9 @@ final class Game {
         }
         flocks = box.flocks
         ducks = Ducks(rng: Rng(run + 299), pond: DuckPond.load(street))
-        // LOOK: `rainAt`/`rainSoon` wait on the squall (slice 8); `blocked` lacks the robbery (story).
+        // LOOK: `rainAt`/`rainSoon` wait on the squall (slice 8).
         fire = Fire(kit: kit, data: FireData.load(street), rng: Rng(run + 611), traffic: traffic,
-                    blocked: { [unowned self] in traffic.taxi.staged || (self.fares?.state.gameOver ?? false) })
+                    blocked: { [unowned self] in traffic.taxi.staged || (self.story?.getaway() ?? false) || (self.fares?.state.gameOver ?? false) })
         // LOOK: the exhaust's puffs wait on the dust pool.
         garbage = Garbage(kit: kit, rng: Rng(run + 731), traffic: traffic, plan: GarbagePlan.load(street), rig: GarbageRig.load(street),
                           routing: GarbageRouting(
@@ -336,6 +348,7 @@ final class Game {
     func perform(_ commands: [RunFlow.Command]) {
         let taxi = traffic.taxi
         for c in commands {
+            story?.perform(c)                                // story: its reset steps
             switch c {
             case .end(_, let vacate):
                 taxi.crashed = true
@@ -394,6 +407,7 @@ final class Game {
         // APPROX: the web's timers run on the wall clock; these on the sim's steps, which are the
         // same at 1x (the ending's slow motion is not ported) and stop while paused.
         timers.advance(by: dt * 1000)
+        if story?.frozen(dt) == true { return }              // story: the bank job's cut, the racer's question (L9185-9214)
         if let flow { perform(flow.frame()) }                // L9245, before the tick
         fx?.updateEarly(dt, taxi: taxi, taxiWorld: compose(traffic.taxiPose.position, traffic.taxiPose.quaternion, SIMD3(repeating: TAXI_SCALE)),
                         free: freeDrive?.active() ?? false, dark: 0)   // LOOK: `dark` waits on LookState
@@ -419,7 +433,9 @@ final class Game {
         opening?.update(dt)
         if !debugPickup { freeDrive?.update(dt) }   // -pickup drives the taxi itself until the rider boards
         taxi.stickNudge = 0
+        story?.beforeTraffic(dt)                             // story: the bust's shove, the race's brake, the helicopter
         traffic.update(dt)
+        story?.afterTraffic(dt)                              // story: the patrols, the getaway's pin, the cruisers (L9654-9671)
         boats?.update(dt)                                    // L9693
         drawbridge?.update(dt, traffic.cars)                 // L9695
         roadwork?.update(dt, taxi, traffic.cars, fares?.occupiedSpots().map { (i: $0.i, j: $0.j) } ?? [])   // L9699-9708
@@ -427,14 +443,17 @@ final class Game {
         boxSpill?.update(dt, traffic.cars)
         fire?.update(dt)
         garbage?.update(dt)
+        story?.afterStreet(dt)                               // story: the race (L9715)
         if debugPickup { debugDriveToRider(dt) }
         onTick?(dt)
         updateFares(dt)                                      // L9941-10060
         updateRouteBand(dt)                                  // L10245-10257
+        story?.lateFx(dt)                                    // story: cop lights, cash trail, glows (L10286-10348)
         fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive())
         waterTime += dt
         edgeFogTime += dt
         updateCamera(dt)
+        story?.afterCamera(dt)                               // story: the bank job on game time (L9851)
     }
 
     /// main.js L9941-10060, the part of each event that is the game's rather than the sound's
@@ -445,7 +464,9 @@ final class Game {
         guard let fares, let flow else { return }
         let taxi = traffic.taxi
         if flow.fareLoopHeld(openingRunning: openingBusy, wipeCovering: wipeCovering()) { return }
+        story?.beforeFares(dt)                               // story: the robbery, before the board (L9889)
         for e in fares.update(dt, taxi) {
+            if story?.fareEvent(e) == true { continue }      // story: `swapped`
             switch e.type {
             case "pickup":
                 taxi.route = []; taxi.pendingTarget = nil
@@ -485,6 +506,7 @@ final class Game {
     /// a waiting rider with someone aboard turns them down. Answers whether the tap hit a fare.
     func tap(_ ndc: SIMD2<Double>) -> Bool {
         guard let fares, !fares.state.gameOver, !(flow?.parked() ?? false) else { return false }
+        if story?.tap(ndc) == true { return true }           // story: the racer (L4922-4925, L4962)
         let r = camera.ray(ndc)
         guard let hit = pickFare(fares, at: r.point, viewDir: r.look) else { return false }
         let fare = hit.fare
@@ -599,6 +621,10 @@ final class Game {
             camera.updateShake(dt, aspect)
             return
         }
+        if story?.frameCamera(dt) == true {                  // story: the bust's pull-in, the race's shots
+            camera.updateShake(dt, aspect)
+            return
+        }
         if free && !cameraTakenOver {
             let gain = min(taxi.v / 20, 1)
             camera.followXZ(taxi.x, taxi.z, dt, START_FOLLOW_SMOOTHING, aspect,
@@ -622,6 +648,7 @@ final class Game {
         boombox?.write()
         fx?.pose(kit: kit)
         if let fares { faresPose?.pose(fares) }
+        story?.pose(kit: kit)                                // story: after the board, which it overrides in the cut
         if let band = kit.node("route-line") {
             band.visible = routeLine.visible
             let u = routeLine.u
@@ -650,6 +677,7 @@ final class Game {
             out["boat-wake"] = InstanceSet(count: wake.alphas.count, matrices: wake.matrices, colors: [], alphas: wake.alphas)
         }
         for flock in flocks { out.merge(flock.instances()) { a, _ in a } }
+        if let story { out.merge(story.instances()) { a, _ in a } }   // story: the cash trail
         for m in [ducks?.instances(), roadwork?.instances(), flatbed?.instances(), boxSpill?.instances(),
                   fire?.instances(), garbage?.instances()] {
             if let m { out.merge(m) { a, _ in a } }

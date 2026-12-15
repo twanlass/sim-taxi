@@ -137,6 +137,13 @@ final class HUDModel: ObservableObject {
     }
     @Published var sirenGlow: SirenGlow? = nil
 
+    /// `robberyGlow.update` (L10348): `--rob-w` and the two alternating sets' red and blue, 0..1.
+    struct RobberyGlowWash: Equatable {
+        var radius: CGFloat
+        var aRed: Double, aBlue: Double, bRed: Double, bBlue: Double
+    }
+    @Published var robberyGlow: RobberyGlowWash? = nil
+
     /// tutorial.js: `#spotlight` (`--sx`, `--sy`, `--r0`, `--r1`, `body.spotlight-on`).
     struct Spotlight: Equatable {
         var center: CGPoint
@@ -320,6 +327,8 @@ final class HUDModel: ObservableObject {
 
     private var serial = 0
     private func nextId() -> Int { serial += 1; return serial }
+    /// An id for a bubble put up from outside (UI/StoryBridge.swift), so it can tell its own apart.
+    func nextBubbleId() -> Int { nextId() }
 
     /// Assign only when the value changed.
     func put<T: Equatable>(_ path: ReferenceWritableKeyPath<HUDModel, T>, _ value: T) {

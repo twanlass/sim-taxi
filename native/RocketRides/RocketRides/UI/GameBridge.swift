@@ -13,6 +13,16 @@ final class GameDriveActions: GameUIActions {
 
     func stick(_ vector: StickVector?) { game?.stick = vector }
 
+    /// The racer's "Yep" / "Nope" (main.js `raceTalk` replies, L3700).
+    func speechReply(_ channel: HUDModel.SpeechChannel, _ index: Int) {
+        if channel == .raceTalk { game?.story?.raceReply(index) }
+    }
+
+    /// The robber's line tapped away (robberline.js `onDismiss`).
+    func speechDismissed(_ channel: HUDModel.SpeechChannel) {
+        if channel == .robberTalk { game?.story?.closeRobberLine() }
+    }
+
     /// main.js `holdLocoMode` / `holdBrake` through `game.setPedal`. The press always takes here:
     /// Joystick mode's tank is bottomless, so there is no dead pill to report.
     func pedalHold(_ pedal: Pedal) -> Bool {
@@ -264,6 +274,7 @@ extension GameUI {
                                   color: UInt32(fares.colorOf(r).dropFirst(), radix: 16) ?? 0xFFFFFF))
         }
         model.put(\.farePointers, pointers)
+        StoryBridge.feed(game, model, size: size)   // the story's bubbles, cues and glows
     }
 }
 

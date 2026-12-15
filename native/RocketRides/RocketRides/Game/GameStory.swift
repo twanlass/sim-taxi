@@ -1,0 +1,840 @@
+import Foundation
+import simd
+
+// The story events wired into the game (docs/native.md, "The story events"): main.js's wiring of the
+// patrol cruisers and the getaway pin (L2083-2180, L9645-9671), the bank robbery and its cut
+// (L1859-2022, L2979-3014, L9185-9205, L9851, L9889-9936), the police helicopter (L3125-3171,
+// L9405), the street race (L3557-3900, L9715-9724), the cash trail, the cop lights and the two
+// glows (L10286-10348), and `bustByPolice` (L4416-4448). `Game` holds one `StoryWire` and calls it
+// from a handful of hook lines in Game.swift, each marked `// story:`.
+//
+// Foundation only, like the rest of Game/: what the screens need (the racer's and dispatch's
+// bubbles, the labels, the money, the wipe, the glows) is left on `talk`, `cues` and the two glows
+// for UI/StoryBridge.swift to read each frame.
+
+/// A bubble the story wants up: the racer's (`raceTalk`), dispatch's (`radio`) or the bank rider's
+/// "!" (`bankMark`). `at` is the world point its tag pins to, read again every frame.
+struct StoryTalk {
+    var id: Int
+    var title: String
+    var line: String
+    var at: () -> SIMD3<Double>?
+    var tagOnly = false
+    var quest = false
+    var replies: [String] = []
+    /// `typing: true`: a tap clears it (the robber's line).
+    var tapDismisses = false
+}
+
+/// The one-shot things the screens do for the story, drained by the bridge each frame.
+enum StoryCue {
+    /// popLabel(text, cls, ms, at): `center` is the label's height as a fraction of the screen,
+    /// centred across it; nil pops it where labels go.
+    case label(String, cls: Set<String>, ms: Double?, center: Double?)
+    /// popEarning: a positive pay rises to the counter, a negative charge flies to `at` (a world point).
+    case earning(Int, at: SIMD3<Double>?)
+    /// wipe.cut(atBlack, holdMs).
+    case wipe(holdMs: Double, atBlack: () -> Void)
+    case haptic(String)
+}
+
+/// The arrest scene (Game/Arrest.swift) as game/robbery.js holds it. Also keeps the cop notes'
+/// `arrest` flag (`car.arrest` on the web) in step with the scene's own tags.
+final class StoryArrest: RobberyArrest {
+    let scene: Arrest
+    private let traffic: Traffic
+    init(_ scene: Arrest, traffic: Traffic) { self.scene = scene; self.traffic = traffic }
+    func abandon() { scene.abandon(); sync() }
+    func begin(_ at: Spot, _ figure: FareFigure, _ crew: [Car]) {
+        scene.begin((at.i, at.j), StoryArrestFigure(figure), crew)
+        sync()
+    }
+    func active() -> Bool { scene.active() }
+    func update(_ dt: Double) { scene.update(dt); sync() }
+    private func sync() { for cop in traffic.policeCars { CopNotes.of(cop).arrest = scene.holds(cop) } }
+}
+
+/// The robber at the drop-off, as the arrest scene asks for them.
+final class StoryArrestFigure: ArrestFigure, ArrestStanding {
+    let figure: FareFigure
+    init(_ figure: FareFigure) { self.figure = figure }
+    var x: Double { figure.x }
+    var z: Double { figure.z }
+    func settled() -> Bool { figure.settled() }
+    func release(fade: Bool) { figure.release(fade: fade) }
+    var standing: ArrestStanding? { figure.standing == nil ? nil : self }
+    // APPROX: geometry/person.js `surrender` (hands up) is not on FarePerson: the robber stands at rest.
+    func surrender(_ t: Double, _ dx: Double, _ dz: Double) { figure.standing?.rest() }
+    func board(_ t: Double, _ dx: Double, _ dz: Double, _ inX: Double, _ inZ: Double) { figure.standing?.board(t, dx, dz, inX, inZ) }
+}
+
+/// Launch arguments that bring each event on soon after a run starts, for stills (docs/native.md).
+struct StoryDebug {
+    /// `-robbery 1`: Monday's rules (`today.bank === 'force'`): the bank rider comes after the second
+    /// drop-off and is always the robbery. `-robbery now`: that, and the robbery starts a second
+    /// after the opening hands over, wherever the taxi is. `-robbery off`: no bank rider at all.
+    var robbery: String?
+    /// `-race 1`: `?race=soon` (the first racer four seconds in, no drop-offs needed), and the day's
+    /// "no racers today" lifted. `-race classic`: no racers (`?race=classic`).
+    var race: String?
+    /// `-heli 1`: the police helicopter flies over the taxi for the whole run (no web equivalent).
+    var heli: Bool
+    /// `-patrol 1`: every patrol that is out comes on at once (`patrol.state.cooldown = 0`).
+    var patrol: Bool
+    static func read() -> StoryDebug {
+        let d = UserDefaults.standard
+        return StoryDebug(robbery: d.string(forKey: "robbery"), race: d.string(forKey: "race"),
+                          heli: d.bool(forKey: "heli"), patrol: d.bool(forKey: "patrol"))
+    }
+}
+
+final class StoryWire {
+    private unowned let game: Game
+    let debug = StoryDebug.read()
+    private var traffic: Traffic { game.traffic }
+    private var taxi: Car { game.traffic.taxi }
+    private var fares: FareSystem { game.fares! }
+    private var flow: RunFlow? { game.flow }
+    private var camera: CityCamera { game.camera }
+
+    // The patrols (main.js L2083-2180): the cruisers, one patrol each, and the getaway's pin.
+    let cruisers: [Police]
+    private(set) var patrols: [Patrol] = []
+    let getawayPin: Pin
+    // The robbery and its cut, the helicopter, the race and the effects.
+    private(set) var robbery: Robbery? = nil
+    private(set) var arrest: StoryArrest? = nil
+    private(set) var bankJob: BankJob? = nil
+    private(set) var heli: PoliceHeli? = nil
+    private var spotter: PoliceHeliSpotter? = nil
+    private(set) var race: Race? = nil
+    let cashTrail: CashTrail
+    let copLights = CopLights(enabled: true)
+    let sirenGlow: SirenGlow
+    let robberyGlow: RobberyGlow
+    // The bank job's two figures: the bystander (bound to 'bank-bystander-figure') and the robber,
+    // posed over the robber's fare slot for the length of the cut.
+    private let bystander = Person()
+    private var bystanderRig: T3Rig? = nil
+    private var robberFigure: Person? = nil
+    private var robberRig: T3Rig? = nil
+
+    /// The screens' part, read by UI/StoryBridge.swift.
+    private(set) var talk: [String: StoryTalk] = [:]
+    private(set) var cues: [StoryCue] = []
+    private var talkIds = 0
+    /// robberline.js: the robber's shout once they are in, which stops the world until it is tapped away.
+    private(set) var robberLineOpen = false
+    private let robberLines: Rng
+    static let ROBBER_LINES = ["Get me outta here!!!", "LET'S GO! COPS ARE EVERYWHERE!",
+                               "Drive! DRIVE! Step on it!", "Don't just sit there — floor it!"]
+    static let ROBBER_TIP_Y = 2.8
+
+    // main.js's loose state.
+    private var radioIn = 0.0
+    private var radioLeft = 0.0
+    private var raceShot: XZ? = nil
+    private var raceWatch: Car? = nil
+    private var raceZoomHome: Double? = nil
+    private var raceWatchAt: Double? = nil
+    private var raceAfter: [(at: Double, fn: () -> Void)] = []
+    /// `ramShove` and `endSpot` for a bust (`bustByPolice`).
+    private var ramShove: (x: Double, z: Double, vx: Double, vz: Double, age: Double)? = nil
+    private(set) var bustSpot: XZ? = nil
+    private var debugT = 0.0
+    private var debugDone = false
+    /// The crash slice's collision pass, when it is wired: patrol.js `onRammed` is `collisions.strike(cop)`.
+    var onPatrolRammed: ((Car) -> Void)? = nil
+
+    // main.js's constants for these.
+    static let RADIO_DELAY = 1.5
+    static let RADIO_LINGER = 3.2
+    static let RADIO_TIP_Y = 2.6
+    static let RAM_MIN_CLOSING = 10.0
+    static let RAM_SHAKE = 1.2
+    static let RAM_SHOVE = 0.3
+    static let RACE_CUT_HOLD = 90.0
+    static let RACE_CUT_DELAY = 500.0
+    static let RACE_LABEL_MS = 2800.0
+    static let RACE_COUNT_Y = 0.4
+    static let RACE_PEEK_HOLD = 1.4
+    static let RACE_DECLINE_MS = 1800.0
+    static let RACE_SHOT_ZOOM = 22.0
+    static let RACE_WATCH_ZOOM = 30.0
+    static let RACE_MONEY_MS = 940.0
+    static let MAX_EXTRA_PATROLS = 2       // max(extraPatrols) over Difficulty.MODES
+
+    init(game: Game, story: [String: Any]?) {
+        self.game = game
+        let run = Int(game.runSeed)
+        let traffic = game.traffic
+        let taxi = traffic.taxi
+        cashTrail = CashTrail(Rng(run + 211))
+        robberLines = Rng(run + 419)
+        sirenGlow = SirenGlow(camera: game.camera, viewport: { [unowned game] in (game.viewSize.x, game.viewSize.y) })
+        robberyGlow = RobberyGlow(viewport: { [unowned game] in (game.viewSize.x, game.viewSize.y) })
+        // `createPolice(scene, { patrolLights })` and the extra cruisers, lampless (L2087-2096).
+        cruisers = [Police(lamps: true, patrolLights: false)]
+            + (0..<StoryWire.MAX_EXTRA_PATROLS).map { _ in Police(lamps: false, patrolLights: false) }
+        getawayPin = Pin(taxi)
+        CopNotes.reset()
+        patrols = cruisers.enumerated().map { k, cruiser in
+            Patrol(rng: Rng(k == 0 ? run + 66 : run + 6600 + k), police: cruiser, traffic: traffic, taxi: taxi,
+                   blocked: { [unowned self] in (self.robbery?.state.active ?? false) || traffic.policeCars.contains { !$0.patrol } },
+                   capture: true, resume: true,
+                   onSpotted: { [unowned self] _ in self.cue(.haptic("pick")) },
+                   onCaught: { [unowned self] _, ram in self.bust(ram) },
+                   onRammed: { [unowned self] cop in self.onPatrolRammed?(cop) },
+                   onLost: { _ in }, onHid: { _ in })
+        }
+        for (k, p) in patrols.enumerated() { p.state.cooldown += Double(k) * 12 }
+        guard let story, let bank = story["bank"] as? [String: Any], let door = bank["door"] as? [String: Double] else {
+            print("[native] story.json is not in the bundle: no robbery (run tools/storystate.mjs)")
+            buildRace(story)
+            return
+        }
+        if debug.robbery != "off" { buildRobbery(story, door: XZ(x: door["x"]!, z: door["z"]!)) }
+        buildRace(story)
+    }
+
+    // MARK: building
+
+    private func buildRobbery(_ story: [String: Any], door: XZ) {
+        let traffic = traffic, taxi = taxi, fares = fares
+        let arrest = StoryArrest(Arrest(traffic: traffic, taxi: taxi, inShot: { [unowned self] x, z in self.inShot(x, z) },
+                                        planOrigin: { car in let o = planOrigin(car); return ArrestOrigin(i: o.i, j: o.j, d: o.d) },
+                                        findRoute: { from, i, j in findRoute(RouteFrom(i: from.i, j: from.j, d: from.d), (i, j), .service) }),
+                                 traffic: traffic)
+        self.arrest = arrest
+        // main.js L1946.
+        let robbery = Robbery(site: RobberySite(door: door), taxi: taxi, fares: fares, traffic: traffic, arrest: arrest,
+            onBoard: { [unowned self] fare in self.robberBoarded(fare) },
+            holdAlarm: true,
+            busy: { [unowned self] in self.patrolBusy() || self.storyOnly() },
+            handOff: { [unowned self] cops in _ = self.pursueNearest(cops) },
+            inShot: { [unowned self] x, z in self.inShot(x, z) },
+            scripted: true, trigger: "fare",
+            forced: { [unowned self] in self.debug.robbery == "1" || self.debug.robbery == "now" })
+        self.robbery = robbery
+        // The cut (L2986) and the bank stop it hands the fare loop (L3000).
+        if let url = Bundle.main.url(forResource: "story", withExtension: "json"), let site = BankJobSite.load(url) {
+            let job = BankJob(site: site, bystander: bystander, cashTrail: cashTrail, controller: camera,
+                              // LOOK: the taxi's rear door is not drawn (TaxiDoor is not wired either).
+                              setDoor: { side, angle in traffic.setTaxiDoor(angle) },
+                              play: { _, _ in },     // LOOK: the cut's sounds wait on GameAudio
+                              scenery: false, skippable: false, classicFraming: false,
+                              cars: { traffic.cars.map { BankJobCar(x: $0.x, z: $0.z, yaw: $0.yaw, isTruck: $0.isTruck, isTaxi: $0.isTaxi) } })
+            bankJob = job
+            fares.setBankStop(BankStop(junction: robbery.junction, x: job.home.x, z: job.home.z, away: job.along,
+                                       swapReady: { fare in robbery.swapReady(promised: fare.quest) },
+                                       canOffer: { robbery.canOffer() }, tight: true))
+            if let kit = game.kit, let node = kit.node("bank-bystander-figure") {
+                let rig = T3Rig(kit: kit)
+                let missing = rig.bind(bystander.group, to: node)
+                if !missing.isEmpty { print("[native] story: the bystander lacks \(missing.prefix(4))") }
+                bystanderRig = rig
+            }
+        }
+        // The helicopter (L3129) and main.js `heliTarget`.
+        var westClear = -Double.infinity
+        if let ph = (try? JSONSerialization.jsonObject(with: Data(contentsOf: Bundle.main.url(forResource: "story", withExtension: "json")!))) as? [String: Any],
+           let v = (ph["policeheli"] as? [String: Any])?["WEST_CLEAR_X"] as? NSNumber { westClear = v.doubleValue }
+        heli = PoliceHeli(rng: Rng(Int(game.runSeed) + 457), groundY: { x, z in deckHeightAt(x, z).y }, westClearX: westClear)
+        spotter = PoliceHeliSpotter(.init(
+            off: { [unowned self] in self.robbery == nil || fares.state.gameOver },
+            active: { robbery.state.active },
+            alarmed: { robbery.state.alarmed },
+            riding: { fares.state.fares.first { $0.robber && $0.stage == "riding" }.map { (checkpointsTotal: $0.checkpointsTotal, checkpointsLeft: $0.checkpoints?.count ?? 0) } },
+            taxi: { PoliceHeliSpotter.Car(x: taxi.x, z: taxi.z, yaw: taxi.yaw, v: taxi.v, crashed: taxi.crashed) },
+            arrestActive: { arrest.active() },
+            figure: { arrest.scene.figure() },
+            boarder: { arrest.scene.boarder() },
+            convergeJunction: { arrest.scene.state.phase == "converge" ? arrest.scene.junction().map { XZ(x: lineX($0.i), z: lineZ($0.j)) } : nil },
+            car: { o in let c = o as! Car; return PoliceHeliSpotter.Car(x: c.x, z: c.z, yaw: c.yaw, v: c.v, crashed: c.crashed) },
+            inFleet: { o in traffic.policeCars.contains { $0 === (o as! Car) } }))
+    }
+
+    private func buildRace(_ story: [String: Any]?) {
+        if debug.race == "classic" { return }
+        let r = story?["race"] as? [String: Any]
+        let traffic = traffic, taxi = taxi
+        // main.js L3565, on the default path.
+        let race = Race(
+            rng: Rng(Int(game.runSeed) + 743), traffic: traffic,
+            // `scriptedRouteTo`: the race's trips are scripted ones, so they route even steered.
+            routeTo: { target in
+                guard let route = findRoute(planOrigin(taxi), (target.i, target.j)) else { return false }
+                taxi.route = route
+                taxi.routeConsumed = false
+                taxi.pendingTarget = target
+                taxi.parked = false
+                return true
+            },
+            blocked: { [unowned self] in self.raceBlocked() },
+            interrupted: { [unowned self] in taxi.staged || self.getaway() || self.patrolBusy() || self.fares.state.gameOver },
+            canStart: { [unowned self] in self.fares.carrying() == nil },
+            seen: { [unowned self] car, keep in self.inShot(car.x, car.z, keep ? 2 : -2) },
+            delivered: { [unowned self] in self.fares.state.delivered },
+            onEvent: { [unowned self] type, detail in self.onRaceEvent(type, detail) },
+            soon: debug.race == "1", bass: { 0 },       // LOOK: the underglow's beat waits on `sfx.bass`
+            hydraulics: true, readyGate: false, lateReveal: true, snapCut: true, firstDue: nil,
+            loco: { [unowned game] in game.boost.state.held },
+            rocketStart: true, fishtail: true, midFlag: false,
+            racerGlow: r?["racerGlow"] as? String ?? "#2FE6FF", waypoint: r?["waypoint"] as? String ?? "#FFFFFF")
+        self.race = race
+        fares.setHold { race.holdsBoard() }
+    }
+
+    // MARK: main.js's gates
+
+    /// `storyOnlyEvents()` (L1621): Arcade has no bank rider and no racer.
+    func storyOnly() -> Bool { flow?.storyOnlyEvents() ?? false }
+    /// `getaway()` (L2108).
+    func getaway() -> Bool { robbery?.state.active ?? false }
+    private func patrolOut(_ k: Int) -> Bool { k < Difficulty.patrolCount() || patrols[k].state.phase != "off" }
+    /// `patrol.busy`.
+    func patrolBusy() -> Bool { patrols.contains { $0.busy() } }
+    /// `patrol.state`: the busy patrol's, else the first's.
+    var patrolState: Patrol.State { (patrols.first { $0.busy() } ?? patrols[0]).state }
+    /// `patrol.pursueNearest` (L2170): a patrol with no car of its own first.
+    @discardableResult func pursueNearest(_ cops: [Car]) -> Car? {
+        let free = patrols.indices.filter { patrolOut($0) && patrols[$0].state.cop == nil }
+        for k in free.isEmpty ? [0] : free { if let cop = patrols[k].pursueNearest(cops) { return cop } }
+        return nil
+    }
+    /// The collision pass's bump on a cop (main.js L4143, `onBump`): `patrol.rammed(other)`. For the
+    /// crash slice to call when it wires `collisions.onBump`.
+    func copBumped(_ other: Car) { if other.police { for p in patrols { p.rammed(other) } } }
+    /// The depot's `patrol.hideout()` (L1853).
+    @discardableResult func hideout() -> Bool { patrols.map { $0.hideout() }.contains(true) }
+
+    /// fares.js `bankOpen` (L1639): Story, and not on a day the bank is shut.
+    func bankOpen() -> Bool {
+        if robbery == nil || storyOnly() { return false }
+        if debug.robbery == "1" || debug.robbery == "now" { return true }
+        return flow?.today.map { $0.day.bank != "off" } ?? true
+    }
+    /// `forceRob` / `forceBank` (L1644-1647): Monday, or the launch argument.
+    func bankForced() -> Bool {
+        debug.robbery == "1" || debug.robbery == "now" || flow?.today?.day.bank == "force"
+    }
+    private func raceBlocked() -> Bool {
+        let dayOff = !(debug.race == "1") && (flow?.today.map { !$0.day.race } ?? false)
+        return dayOff || storyOnly() || taxi.staged || getaway() || patrolBusy() || fares.state.gameOver
+            || (flow?.fareLoopHeld(openingRunning: game.openingBusy, wipeCovering: game.wipeCovering()) ?? false)
+    }
+    /// `raceAsking()` (L3635): "Wanna race?" is up, waiting on its "Yep" or "Nope".
+    func raceAsking() -> Bool { (race?.offering() ?? false) && (race?.state.asked ?? false) }
+    func brakesTaxi() -> Bool { race?.brakesTaxi() ?? false }
+
+    /// main.js `inShot` (L6031): could the player be looking at (x, z), give or take `margin`?
+    func inShot(_ x: Double, _ z: Double, _ margin: Double = 6) -> Bool {
+        let p = camera.project(SIMD3(x, 0, z))
+        let w = game.viewSize.x, h = game.viewSize.y
+        let sx = (p.x + 1) / 2 * w, sy = (1 - p.y) / 2 * h
+        let m = margin * h / (2 * camera.viewZoom())
+        return sx > -m && sx < w + m && sy > -m && sy < h + m
+    }
+
+    // MARK: the screens' part
+
+    private func cue(_ c: StoryCue) { cues.append(c) }
+    func takeCues() -> [StoryCue] { defer { cues = [] }; return cues }
+    private func say(_ channel: String, _ title: String, _ line: String, at: @escaping () -> SIMD3<Double>?,
+                     replies: [String] = [], tagOnly: Bool = false, quest: Bool = false, tapDismisses: Bool = false) {
+        talkIds += 1
+        talk[channel] = StoryTalk(id: talkIds, title: title, line: line, at: at, tagOnly: tagOnly, quest: quest,
+                                  replies: replies, tapDismisses: tapDismisses)
+    }
+    private func hush(_ channel: String) { talk[channel] = nil }
+    private func raceTalkAt() -> SIMD3<Double>? { race?.rivalAt().map { SIMD3($0.x, 2.2, $0.z) } }
+
+    /// A sim-time setTimeout for the race's beats (`game.timers` would do, but the race's own are
+    /// cancelled by a reset as `raceWatchTimer` is).
+    private func after(_ ms: Double, _ fn: @escaping () -> Void) { raceAfter.append((game.timers.now + ms, fn)) }
+
+    // MARK: the robbery
+
+    /// `onBoard` (L1974): the robber took the seat. The bank job's cut plays first, with the world
+    /// stopped, and opens the door itself as the robber reaches it.
+    private func robberBoarded(_ fare: Fare) {
+        taxi.route = []
+        taxi.pendingTarget = nil
+        traffic.setTaxiOccupied(true)
+        // `dispatchToDropoff`: steered, the drop-off is marked and the driving is the player's.
+        _ = fares.markDirected(fare)
+        // The full tank is Joystick mode's anyway (bottomless).
+        cue(.haptic("pick"))
+        guard let job = bankJob else { robberIn(); return }
+        let figure = Person()
+        robberFigure = figure
+        if let kit = game.kit, let slot = kit.node("fareSlot\(fare.slot.index)"),
+           let passenger = kit.node("passenger", under: slot), let post = kit.node("post", under: passenger),
+           let node = kit.node("person", under: post) {
+            let rig = T3Rig(kit: kit)
+            rig.bind(figure.group, to: node)
+            robberRig = rig
+        }
+        let p = fare.slot.passenger
+        let fares = fares
+        job.begin(BankJobFare(origin: { p.groupPosition }, setVisible: { p.groupVisible = $0 }, standing: figure,
+                              setBoardingSide: { fare.boardingSide = $0 }),
+                  BankJobCar(x: taxi.x, z: taxi.z, yaw: taxi.yaw, isTaxi: true)) { [unowned self] at in
+            fares.boardScripted(fare, at.x, at.z)
+            self.robberIn()
+        }
+    }
+
+    /// `robberIn` (L2017): the robber is in the car. Stop the world and let them speak
+    /// (`robberLine.open()`, L1915); the alarm waits for the line to be tapped away.
+    private func robberIn() {
+        robberRig = nil
+        robberFigure = nil
+        if robberLineOpen { return }
+        robberLineOpen = true
+        let taxi = taxi
+        // LOOK: the dimmed pool round the cab (`#robber-spot`) is not drawn.
+        say("robberLine", "Bank robber", robberLines.pick(StoryWire.ROBBER_LINES),
+            at: { SIMD3(taxi.x, StoryWire.ROBBER_TIP_Y, taxi.z) }, tapDismisses: true)
+    }
+
+    /// robberline.js `close` and its `onDone` (L1925): the getaway starts.
+    func closeRobberLine() {
+        guard robberLineOpen else { return }
+        robberLineOpen = false
+        hush("robberLine")
+        robbery?.raiseAlarm()
+        radioIn = StoryWire.RADIO_DELAY
+        bankJob?.release()
+    }
+
+    /// `copNearestBank` (L6080).
+    private func copNearestBank() -> Car? {
+        guard let door = robbery?.site.door else { return nil }
+        return traffic.policeCars.filter { !$0.patrol }.min { hypot($0.x - door.x, $0.z - door.z) < hypot($1.x - door.x, $1.z - door.z) }
+    }
+
+    // MARK: the bust
+
+    /// `bustByPolice(ram)` (L4416): the catch is a ram played as a bump, then the bust's ending.
+    func bust(_ ram: Ram?) {
+        guard let flow, !fares.state.gameOver, !taxi.crashed else { return }
+        if let ram {
+            let closing = max(StoryWire.RAM_MIN_CLOSING, ram.closing)
+            camera.kickShake(StoryWire.RAM_SHAKE)
+            if let fx = game.fx {
+                fx.impact.fire(ram.x, ram.z, closing)
+                let normalYaw = atan2(-ram.nz, ram.nx)
+                let count = 8 + Int((closing * 0.5).rounded())
+                fx.sparks.burst(ram.x, ROAD_Y + 0.6, ram.z, normalYaw + Double.pi / 2, count, closing * 0.5)
+                fx.sparks.burst(ram.x, ROAD_Y + 0.6, ram.z, normalYaw - Double.pi / 2, count, closing * 0.5)
+                fx.dust.burst(ram.x, ram.z, taxi.yaw, 8, 0.5, tint: fx.dust.wreckSmokeTint, linger: 0.7)
+            }
+            // LOOK: `taxiDamage.hit` (the dent) is the crash slice's.
+            let v = closing * StoryWire.RAM_SHOVE
+            ramShove = (taxi.x, taxi.z, ram.nx * v, ram.nz * v, 0)
+        } else {
+            camera.kickShake(0.9)
+        }
+        bustSpot = ramShove.map { XZ(x: $0.x + $0.vx / CARRY_DRAG, z: $0.z + $0.vz / CARRY_DRAG) } ?? XZ(x: taxi.x, z: taxi.z)
+        // The flow's bust: the hold, `fares.crash("The fuzz caught you slippin'.", 'Busted!')`, and
+        // `.end`, which stops the taxi and lets go of the boost.
+        game.perform(flow.busted())
+    }
+
+    // MARK: the frame
+
+    /// The freezes in `frame()` (L9185-9214): the bank job's cut and the racer's question stop the
+    /// world, and only they tick. True: the rest of the tick is skipped.
+    func frozen(_ dt: Double) -> Bool {
+        if robberLineOpen { return true }
+        if let job = bankJob, job.running() {
+            job.update(dt, game.aspect)
+            return true
+        }
+        if raceAsking() { return true }
+        return false
+    }
+
+    /// Before `traffic.update`: the bust's shove (L9504), the race's brake (L9367) and the helicopter (L9405).
+    func beforeTraffic(_ dt: Double) {
+        if var s = ramShove {
+            s.age += dt
+            let k = carryTravel(s.age)
+            taxi.x = s.x + s.vx * k
+            taxi.z = s.z + s.vz * k
+            ramShove = s
+        }
+        if brakesTaxi() { taxi.braking = true }
+        if let heli {
+            var target = spotter?.heliTarget(dt)
+            if debug.heli && !fares.state.gameOver && !(flow?.parked() ?? true) {
+                target = PoliceHeliTarget(x: taxi.x, z: taxi.z, yaw: taxi.yaw, moving: taxi.v > 1)
+            }
+            heli.update(dt, target, dark: 0)    // LOOK: `dark` waits on the sun (LookState)
+        }
+        debugStart(dt)
+    }
+
+    /// After `traffic.update` (L9654-9671): the patrols, the getaway's pin, the cruisers.
+    func afterTraffic(_ dt: Double) {
+        let over = fares.state.gameOver
+        for (k, p) in patrols.enumerated() where patrolOut(k) { p.update(dt, boosting: game.boost.isEngaged() && !over) }
+        if getaway() && (robbery?.state.alarmed ?? false) && !over {
+            let cops = traffic.policeCars.filter { !$0.patrol && !CopNotes.of($0).arrest && !$0.staged }
+            if let cop = getawayPin.update(dt, cops) {
+                let ram = ramOf(cop, taxi)
+                holdArrest(cop)
+                getawayPin.reset()
+                bust(ram)
+            }
+        } else {
+            getawayPin.reset()
+        }
+        for cruiser in cruisers {
+            cruiser.update(dt)
+            // The cruiser's own shell (sim/police.js's group) is not in the kit: the car it wears is
+            // drawn as the ordinary police car it is, where traffic left a hole for the skin.
+            // APPROX: no fade in or out, and nothing drawn once it is let loose off the map.
+            if let cop = cruiser.state.cop, cruiser.shellVisible, let m = cop.skinMatrix, cruiser.opacity > 0.5 {
+                traffic.writeAmbient(cop, m)
+                // writeAmbient lights the lamps full; the skin's own level (the cruiser's lamps) wins.
+                traffic.writeLamps(cop, cop.skinLamps, m)
+            }
+        }
+    }
+
+    /// After the street's modules (L9715-9719): the race.
+    func afterStreet(_ dt: Double) {
+        guard let race else { return }
+        if fares.state.gameOver { race.abandon() }
+        race.update(dt)
+        if race.state.phase == "waiting" && talk["raceTalk"] != nil { hush("raceTalk") }
+        let now = game.timers.now
+        let due = raceAfter.filter { $0.at <= now }
+        raceAfter.removeAll { $0.at <= now }
+        for d in due { d.fn() }
+        if let at = raceWatchAt, now >= at { raceWatch = nil; raceWatchAt = nil }
+    }
+
+    /// Before `fares.update`, inside the fare loop's own hold (L9889): the robbery, and dispatch's call.
+    func beforeFares(_ dt: Double) {
+        robbery?.update(dt)
+        if radioLeft > 0 {
+            radioLeft -= dt
+            if radioLeft <= 0 || fares.state.gameOver { hush("radio") }
+        }
+        if radioIn > 0 {
+            radioIn -= dt
+            if radioIn <= 0, robbery?.state.alarmed == true, !fares.state.gameOver, let cop = copNearestBank() {
+                // radio.js `show(ROBBERY_CALL, cop)`: pinned over the cop, where it last was a cop.
+                var last = SIMD3(cop.x, StoryWire.RADIO_TIP_Y, cop.z)
+                say("radio", "Police dispatch", "{10-65} in progress!", at: {
+                    if cop.police { last = SIMD3(cop.x, StoryWire.RADIO_TIP_Y, cop.z) }
+                    return last
+                })
+                radioLeft = StoryWire.RADIO_LINGER
+            }
+        }
+        updateBankMark()
+    }
+
+    /// One fare event, before the game's own handling. True: the event is the story's alone (`swapped`).
+    func fareEvent(_ e: FareEvent) -> Bool {
+        switch e.type {
+        case "swapped":                                      // L9945
+            robbery?.swap()
+            updateBankMark()
+            return true
+        case "robber-missed":                                // L10092: a strike, as `missed` is
+            if let flow { game.perform(flow.fareEvent(.missed)) }
+        case "delivered":                                    // applyWorldPressure (L6406)
+            applyPressure()
+        default: break
+        }
+        return false
+    }
+
+    /// `patrol.setCooldownRange(difficulty.policeCooldown(delivered))`.
+    func applyPressure() {
+        let r = Difficulty.policeCooldown(Double(fares.state.delivered))
+        for p in patrols { p.setCooldownRange(r.0, r.1) }
+    }
+
+    /// The "!" over the bank rider while they wait (`updateBankMark`, L3655).
+    private func updateBankMark() {
+        let fare = fares.waitingAll().first { $0.quest && $0.slot.marker.groupVisible }
+        if let fare {
+            if talk["bankMark"] == nil {
+                let m = fare.slot.marker
+                say("bankMark", "", "", at: { SIMD3(m.groupPosition.x, FareMarkerConsts.MARKER_BASE, m.groupPosition.z) }, tagOnly: true, quest: true)
+            }
+        } else if talk["bankMark"] != nil { hush("bankMark") }
+    }
+
+    /// The press of Loco Mode (`holdLocoMode`, L6846): a fistful of notes off a getaway.
+    func locoPressed() {
+        if fares.robbing() { cashTrail.kick(taxi, TAXI_TAILPIPE_HEIGHT + deckHeightAt(taxi.x, taxi.z).y) }
+    }
+
+    /// Late in the frame (L10286-10348): the cop lights, the cash trail, the two glows.
+    func lateFx(_ dt: Double) {
+        copLights.update(traffic.policeCars, XZ(x: taxi.x, z: taxi.z), traffic.stats.time)
+        let spilling = game.boost.isActive() && fares.robbing() && !fares.state.gameOver
+        cashTrail.feed(dt, spilling, taxi, TAXI_TAILPIPE_HEIGHT + deckHeightAt(taxi.x, taxi.z).y)
+        cashTrail.update(dt)
+        sirenGlow.update(nearestLitCruiser().map { SirenGlowCruiser($0) }, XZ(x: taxi.x, z: taxi.z))
+        robberyGlow.update(dt, (robbery?.state.alarmed ?? false) && !fares.state.gameOver, traffic.stats.time)
+    }
+
+    /// `nearestLitCruiser` (L5465): the first cruiser when none is lit.
+    private func nearestLitCruiser() -> Police? {
+        var best = cruisers[0]
+        var bestD = Double.infinity
+        for c in cruisers where c.state.lit {
+            let d = hypot(c.position.x - taxi.x, c.position.z - taxi.z)
+            if d < bestD { best = c; bestD = d }
+        }
+        return best
+    }
+
+    /// The camera's claims (L9721-9824) that are the story's: the bust's pull-in (`endSpot`), the
+    /// faceoff and the race's finale. True: the camera is taken this frame.
+    func frameCamera(_ dt: Double) -> Bool {
+        if let home = raceZoomHome, raceShot == nil, raceWatch == nil, bustSpot == nil {
+            camera.easeZoom(home, dt, game.aspect)
+            if abs(camera.state.zoom - home) < 0.05 { raceZoomHome = nil }
+        }
+        if let s = bustSpot {
+            // LOOK: `* iris.zoom()` and the iris's quicker ease are the crash slice's.
+            camera.focusOn(s.x, s.z, RunFlow.WRECK_ZOOM, dt, game.aspect, 2.4)
+            return true
+        }
+        if let s = raceShot {
+            camera.focusOn(s.x, s.z, StoryWire.RACE_SHOT_ZOOM, dt, game.aspect)
+            return true
+        }
+        if let c = raceWatch, !fares.state.gameOver {
+            camera.focusOn(c.x, c.z, StoryWire.RACE_WATCH_ZOOM, dt, game.aspect)
+            return true
+        }
+        return false
+    }
+
+    /// After the camera (L9851): the bank job on game time.
+    func afterCamera(_ dt: Double) {
+        bankJob?.tick(dt, alarm: getaway() && !fares.state.gameOver, aspectRatio: game.aspect, narrow: true)
+    }
+
+    // MARK: launch arguments
+
+    private func debugStart(_ dt: Double) {
+        guard !debugDone, let flow, !flow.parked(), !game.openingBusy else { return }
+        debugT += dt
+        if debug.patrol {
+            for (k, p) in patrols.enumerated() where patrolOut(k) && p.state.phase == "off" { p.state.cooldown = 0 }
+        }
+        if debug.robbery == "now" && debugT < 1 { return }
+        if debug.robbery == "now" { robbery?.force() }
+        debugDone = true
+    }
+
+    // MARK: the race's words and beats (`onRaceEvent`, L3677-3866)
+
+    private func onRaceEvent(_ type: String, _ detail: RaceDetail) {
+        let at = { [weak self] in self?.raceTalkAt() }
+        switch type {
+        case "available":
+            say("raceTalk", "", "", at: at, tagOnly: true, quest: true)
+        case "asked":
+            cue(.haptic("snap"))
+            say("raceTalk", "Street racer", "Wanna {race}?", at: at, replies: ["Yep", "Nope"])
+        case "unavailable":
+            hush("raceTalk")
+        case "accepted":
+            fares.undirect()
+            cue(.haptic("pick"))
+            say("raceTalk", "Street racer", "You're on!", at: at)
+            after(StoryWire.RACE_CUT_DELAY) { [weak self] in
+                guard let self, let race = self.race, race.state.phase == "cut" else { return }
+                self.cue(.wipe(holdMs: StoryWire.RACE_CUT_HOLD, atBlack: { [weak self] in self?.race?.stage() }))
+            }
+        case "staged":
+            if let x = detail.x, let z = detail.z {
+                raceShot = XZ(x: x, z: z)
+                if raceZoomHome == nil { raceZoomHome = camera.state.zoom }
+                camera.cutTo(x, z, StoryWire.RACE_SHOT_ZOOM, camera.state.yaw, game.aspect)
+            }
+            say("raceTalk", "Street racer", "Round the flag and back.", at: at)
+        case "declined":
+            raceShot = nil
+            say("raceTalk", "Street racer", "Next time, then.", at: at)
+            after(StoryWire.RACE_DECLINE_MS) { [weak self] in
+                guard let self, let race = self.race, !race.offering(), !race.busy() else { return }
+                self.hush("raceTalk")
+            }
+        case "lined-up":
+            raceShot = nil
+            hush("raceTalk")
+            game.cameraTakenOver = true
+            if let x = detail.x, let z = detail.z {
+                let taxi = taxi
+                camera.peekAt(x, z, { XZ(x: taxi.x, z: taxi.z) }, { [weak self] in
+                    self?.game.cameraTakenOver = false
+                    self?.race?.countIn()
+                }, onLook: { [weak self] in self?.race?.revealFinish() }, hold: StoryWire.RACE_PEEK_HOLD)
+            }
+        case "ready":
+            cue(.haptic("snap"))
+            say("raceTalk", "Street racer", "{Ready}?", at: at)
+        case "ready-nag":
+            say("raceTalk", "Street racer", "Tap me when you're {ready}!", at: at)
+        case "readied":
+            cue(.haptic("pick"))
+            hush("raceTalk")
+        case "count":
+            hush("raceTalk")
+            cue(.label(String(detail.n ?? 0), cls: ["is-count", "is-countdown"], ms: RaceK.COUNT_STEP * 1000, center: StoryWire.RACE_COUNT_Y))
+            cue(.haptic("snap"))
+            // The full tank on the "3" is Joystick mode's anyway.
+        case "go":
+            cue(.label("Go!", cls: ["is-count", "is-countdown"], ms: nil, center: StoryWire.RACE_COUNT_Y))
+            cue(.haptic("loco"))
+        case "rocket-start":
+            cue(.haptic("drift-kick"))
+            camera.kickShake(0.5)
+            // LOOK: the bark of flame, the rubber and `sfx.locoOn` are the trail's and the sound's.
+        case "fishtail":
+            cue(.haptic("snap"))
+        case "rounded":
+            cue(.label("Head back!", cls: ["is-count"], ms: StoryWire.RACE_LABEL_MS, center: nil))
+            cue(.haptic("snap"))
+        case "home":
+            cue(.haptic("snap"))
+        case "arrival-cut":
+            cue(.wipe(holdMs: StoryWire.RACE_CUT_HOLD, atBlack: { [weak self] in self?.race?.stageArrival() }))
+        case "arrival":
+            if let loser = detail.loser {
+                raceWatch = loser
+                if raceZoomHome == nil { raceZoomHome = camera.state.zoom }
+                game.cameraTakenOver = false
+                camera.cutTo(loser.x, loser.z, StoryWire.RACE_WATCH_ZOOM, camera.state.yaw, game.aspect)
+            }
+        case "decided":
+            let won = detail.winner == "taxi"
+            cue(.label(won ? "You won!" : "You lost!", cls: ["is-count"], ms: StoryWire.RACE_LABEL_MS, center: StoryWire.RACE_COUNT_Y))
+            cue(.haptic(won ? "pick" : "snap"))
+            if raceWatch == nil { raceWatch = detail.loser }
+            if raceZoomHome == nil { raceZoomHome = camera.state.zoom }
+        case "won":
+            fares.credit(RaceK.WIN_PAY)
+            cue(.earning(Int(RaceK.WIN_PAY), at: nil))
+            cue(.haptic("pick"))
+            raceWatchAt = game.timers.now + StoryWire.RACE_MONEY_MS
+        case "lost":
+            let paid = fares.charge(RaceK.LOSE_COST)
+            if paid > 0 { cue(.earning(-Int(paid), at: detail.car.map { SIMD3($0.x, 1, $0.z) })) }
+            raceWatchAt = game.timers.now + StoryWire.RACE_MONEY_MS
+        case "void":
+            raceShot = nil
+            raceWatch = nil
+            cue(.label("Race off", cls: [], ms: nil, center: nil))
+        default: break
+        }
+    }
+
+    /// "Yep" (0) or "Nope" (1) under the racer's question.
+    func raceReply(_ index: Int) {
+        if index == 0 { acceptRace() } else { race?.decline() }
+    }
+
+    /// `acceptRace` (L3892): the first tap asks, the second takes it on.
+    private func acceptRace() {
+        guard let race, !fares.state.gameOver, race.offering() else { return }
+        if fares.carrying() != nil {
+            say("raceTalk", "Street racer", "Drop your fare off first.", at: { [weak self] in self?.raceTalkAt() })
+            return
+        }
+        if !race.state.asked { race.ask() } else { race.accept() }
+    }
+
+    /// The picker's race rules (L4922-4925, L4962): answers true if the tap was the race's. A tap on
+    /// anything else turns an asked race down and goes on to the rest of the picker.
+    func tap(_ ndc: SIMD2<Double>) -> Bool {
+        // The robber's line is a full-screen catcher: a tap anywhere clears it.
+        if robberLineOpen { closeRobberLine(); return true }
+        guard let race else { return false }
+        if raceAsking() { return true }
+        let onRacer = racerHit(ndc)
+        if onRacer && race.ready() { return true }
+        if race.locked() { return true }
+        if !onRacer { race.decline(); return false }
+        acceptRace()
+        return true
+    }
+
+    /// The 'race-offer' quad (HIT_W x HIT_H in the screen plane, centred VIEW_UP * (HIT_H / 2 - 1.5)
+    /// over the racer's feet), tested in screen units since the quad faces the camera.
+    private func racerHit(_ ndc: SIMD2<Double>) -> Bool {
+        guard let race, race.pickables(), let at = race.rivalAt() else { return false }
+        let p = camera.project(SIMD3(at.x, 0, at.z))
+        let h = game.viewSize.y, w = game.viewSize.x
+        let ppu = h / (2 * camera.viewZoom())
+        let sx = (p.x + 1) / 2 * w, sy = (1 - p.y) / 2 * h - (RaceK.HIT_H / 2 - 1.5) * ppu
+        let tx = (ndc.x + 1) / 2 * w, ty = (1 - ndc.y) / 2 * h
+        return abs(tx - sx) <= RaceK.HIT_W / 2 * ppu && abs(ty - sy) <= RaceK.HIT_H / 2 * ppu
+    }
+
+    // MARK: resets (rerun, L8790-8905)
+
+    /// The run flow's commands, the story's part.
+    func perform(_ c: RunFlow.Command) {
+        guard case .reset(let step) = c else { return }
+        switch step {
+        case .robberyReset:
+            robberLineOpen = false
+            hush("robberLine")
+            robbery?.reset()
+            robberRig = nil
+            robberFigure = nil
+        case .raceReset: race?.reset()
+        case .raceTalkHide: hush("raceTalk")
+        case .patrolsReset:
+            for (k, p) in patrols.enumerated() { p.reset(); p.state.cooldown += Double(k) * 12 }
+            applyPressure()
+        case .clearPolice: traffic.clearPolice()
+        case .getawayPinReset: getawayPin.reset()
+        case .fxBurnOut: for _ in 0..<4 { cashTrail.update(15) }
+        case .runVarsZero:
+            raceShot = nil; raceZoomHome = nil; raceWatch = nil; raceWatchAt = nil; raceAfter = []
+            radioIn = 0; radioLeft = 0
+            ramShove = nil; bustSpot = nil
+            talk = [:]
+            debugDone = false; debugT = 0
+        default: break
+        }
+    }
+
+    // MARK: drawing
+
+    func pose(kit: Kit) {
+        bankJob?.pose(kit: kit)
+        bystanderRig?.write()
+        // Over the fare board's own pose of the robber's slot, for as long as the cut has them.
+        if bankJob?.running() == true { robberRig?.write() }
+        heli?.pose(kit: kit)
+        race?.pose(kit: kit)
+        // The tap target is a hit quad, never drawn.
+        kit.node("race-offer-hit")?.visible = false
+        kit.node("cashtrail-notes")?.visible = cashTrail.live() > 0
+        kit.node("cashtrail-bundles")?.visible = cashTrail.bundles() > 0
+        // LOOK: the cop lights are two pairs of point lights (`coplight-*`), and the renderer has none:
+        // `copLights` is stepped and its lamps are left unlit.
+    }
+
+    func instances() -> [String: InstanceSet] {
+        var out = cashTrail.instances()
+        if let race { out.merge(race.instances()) { a, _ in a } }
+        return out
+    }
+}

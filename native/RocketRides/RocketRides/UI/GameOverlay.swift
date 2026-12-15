@@ -53,6 +53,7 @@ struct GameOverlay: View {
                 if let bg = ui.preview?.backdrop { bg.allowsHitTesting(false) }
                 // z-index 8, 16, 17: over the city, under the controls.
                 SirenGlowView(model: model)
+                RobberyGlowView(model: model)
                 FarePointersView(model: model, layout: layout)
                 TaxiMarkerView(model: model)
                 SpotlightView(model: model)

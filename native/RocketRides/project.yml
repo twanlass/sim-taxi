@@ -37,6 +37,8 @@ targets:
         buildPhase: resources
       - path: Data/street.json
         buildPhase: resources
+      - path: Data/story.json
+        buildPhase: resources
       # The sound designer's files, bundled by reference as the folder `audio/` (docs/audio.md):
       # the same .m4a files and mix.json the web serves, never copied into native/.
       - path: ../../assets/audio
