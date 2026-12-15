@@ -221,10 +221,34 @@ U-turns, the pull-over, knocks, crashes and the wreck parts, running lights at n
 0), the drawbridge's lane closures (`setClosedLanes`), and the difficulty's car count (the run
 keeps the 24 it starts with).
 
-### 3. The taxi and Joystick-mode controls
+### 3. The taxi and Joystick-mode controls: done
 
-Steer, gas, brake, Loco boost, drift and Big Air, with touch input. Built and checked in the
-iOS Simulator while the phone is away; feel and heat wait for it ("Waiting on the phone", below).
+The app runs the game's own loop now, with no `-station`: `Game/Game.swift` is main.js's `tick()`
+in the web's order, stepped at a fixed 1/60, over the baked network and **the kit**.
+
+- **The kit** (`tools/kit.mjs` → `Data/kit.bin`): the whole scene as a node tree, with every mesh
+  the city bake does not hold, hidden ones and empty pools included. `Render/Kit.swift` is its scene
+  graph: game code poses nodes by the `.name` the web gives them, clones pooled ones, and paints
+  them through `tint`, `opacity` and `glow`. Regenerate it whenever a `.name` is added on the web.
+- **What the renderer gained for it**: one draw per shown node; pools the game fills by name
+  (`InstanceSet`: matrices, colours, per-instance alpha); meshes rewritten each frame
+  (`DynamicGeometry`, with vertex alpha); additive blending; the seen-through outlines (a stencil
+  in the frame's depth: mask, rim and stamp states); the road's wear map; the water's and the fog
+  bank's clocks. `docs/native-porting.md` states the contract a ported module can rely on.
+- **Driving**: `Game/FreeDrive.swift`, `FreeCollider.swift`, `Boost.swift`, `Joystick.swift`,
+  `PedalZones.swift`, with the collider's boxes and edges baked by `tools/gamestate.mjs` into
+  `Data/game.json`. Trig goes through `Game/JSMath.swift`: Apple's libm differs from V8 in the last
+  bit often enough to end a drift on one side only.
+- **The camera**: `Game/Camera.swift` is `createCityCamera` whole; the follow rung of main.js runs.
+- **Controls**: an interim touch layer in `App.swift` (left half the stick, right half the pedals)
+  until the HUD's own stick and pedals land with slice 7.
+- **Proof**: `tools/freetrace.mjs` against `native/RocketRides/tools/freetrace`: ten scripted drives
+  (straight, corners, walls, drift, U-turns, Big Air, Mega Air over the drawbridge, reverse, the fog
+  edge, hand-offs), every frame, worst difference 1.8e-15. The collider agrees with the live game on
+  3,710 distance probes. The frozen kit against the web's own frame at the bake: 4.68/255
+  (`-frozen 1`, `build/kit-web.png`).
+- **Approximated**: one baked city (seed 71624) and one baked look; the traces drive a scripted
+  drawbridge, not the real cycle; canvas-made textures (the garage's sign, a billboard) are blank.
 
 ### 4. The fare loop
 
@@ -288,11 +312,16 @@ out of date.
 | `Sim/Police.swift` | `src/sim/police.js` (state, pose and lamps; no meshes) | 72f5c5c7 |
 | `tools/simtrace/main.swift` | `tools/tracescenario.mjs` (the scenario runner, command for command) | 72f5c5c7 |
 
-## Handoff (2026-12-14, after slice 2)
+## Handoff (2026-12-14, slice 3 done, 4–8 in flight)
 
-Written for whoever picks the port up next. Slices 0–2 are done and pushed on
+Written for whoever picks the port up next. Slices 0–3 are done and pushed on
 `claude/project-thread-3h9ab3` (worktree `~/Code/sim-taxi-metal`; leave the main checkout alone).
-Next is **slice 3**, then 4–8 in order. When all eight are done: build Release and install
+Slice 5's traffic, cops, collisions, drawbridge, boats, L train and street props are merged too.
+The rest is being ported module by module on branches `native-<topic>`, each in its own worktree
+`~/Code/sim-taxi-metal-<topic>` (fares, people, audio, ui, ambient, modes, weather, crash, story,
+street, opening), under the rules in `docs/native-porting.md`: merge a branch when its trace is
+zero, run `tools/build.sh gen`, and wire the module into `Game.tick`/`pose` in main.js's order.
+When all eight slices are done: build Release and install
 `com.twanlass.rocketrides.native` on Tyler's phone (tdub). Until then, work in the iOS Simulator
 only. If the phone is locked or out of reach at that point, ask Tyler in one line. Never touch
 `ios/`.
