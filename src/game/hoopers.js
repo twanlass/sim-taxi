@@ -79,10 +79,12 @@ export function createHoopers(scene, rng, court, { watch = null } = {}) {
   const players = ends.map((s, i) => {
     const person = createPerson({ ...looks[i], pickable: null });
     const holder = new THREE.Group();
+    holder.name = `hooper-${i}`;   // named for the native port's kit (docs/native.md)
     holder.add(person.group);
     group.add(holder);
 
     const ball = new THREE.Mesh(ballGeometry, ballMaterial);
+    ball.name = `hooper-ball-${i}`;
     ball.castShadow = true;
     group.add(ball);
 
