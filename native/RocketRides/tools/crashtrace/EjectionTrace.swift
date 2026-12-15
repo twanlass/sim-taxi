@@ -11,7 +11,7 @@ func traceEjection(_ t: TraceOut) {
     var frame = 0
     func sample(_ extra: [(String, J)] = []) {
         let l = ejection.limbs
-        let limbs: [J] = [l.legL, l.legR, l.armL, l.armR].map { .v3($0) } + [l.kneeL, l.kneeR, l.elbowL, l.elbowR].map { .nums([$0, 0, 0]) }
+        let limbs: [J] = [l.legL, l.legR, l.armL, l.armR, l.shinL, l.shinR, l.foreL, l.foreR].map { .v3($0) }
         let r = ejection.root, p = ejection.pivot
         t.emit(frame, state: .o(extra + [
             ("active", .b(ejection.active())),
@@ -19,7 +19,7 @@ func traceEjection(_ t: TraceOut) {
             ("throwScale", .n(ejection.throwScale())), ("air", .n(ejection.airTime())),
             ("root", traceNode(p: r.position, q: r.quaternion, s: r.scale, visible: r.visible)),
             ("pivot", traceNode(p: p.position, q: p.quaternion, s: p.scale, visible: p.visible)),
-            ("limbs", frame > 0 ? .a(limbs) : .null), ("lands", .a(lands)),
+            ("limbs", .a(limbs)), ("lands", .a(lands)),
         ]))
         frame += 1
         lands = []

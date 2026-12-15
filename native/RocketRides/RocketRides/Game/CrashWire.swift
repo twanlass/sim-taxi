@@ -697,22 +697,18 @@ final class CrashWire {
             k.scale = v(n.scale)
             k.visible = n.visible
         }
-        if ejection.active() {
-            if let p = kitPerson {
-                // person.js `tumble` zeroes the figure's own rotation and position, at scale 1.
-                p.position = .zero
-                p.quaternion = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
-                p.scale = SIMD3(1, 1, 1)
-            }
-            let l = ejection.limbs
-            kitLimbs["legL"]?.setEuler(l.legL.x, l.legL.y, l.legL.z)
-            kitLimbs["legR"]?.setEuler(l.legR.x, l.legR.y, l.legR.z)
-            kitLimbs["armL"]?.setEuler(l.armL.x, l.armL.y, l.armL.z)
-            kitLimbs["armR"]?.setEuler(l.armR.x, l.armR.y, l.armR.z)
-            kitLimbs["shinL"]?.setEuler(l.kneeL, 0, 0)
-            kitLimbs["shinR"]?.setEuler(l.kneeR, 0, 0)
-            kitLimbs["foreL"]?.setEuler(l.elbowL, 0, 0)
-            kitLimbs["foreR"]?.setEuler(l.elbowR, 0, 0)
+        // The figure's own group stays where `createPerson` and `tumble` both leave it (identity at
+        // scale 1: `wave(0)`'s sway is sin(0)), and every joint is written whether or not it is in
+        // the air, from createPerson's default pose until the first throw (Ejection.Limbs).
+        if let p = kitPerson {
+            p.position = .zero
+            p.quaternion = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+            p.scale = SIMD3(1, 1, 1)
+        }
+        let l = ejection.limbs
+        for (name, e) in [("legL", l.legL), ("legR", l.legR), ("armL", l.armL), ("armR", l.armR),
+                          ("shinL", l.shinL), ("shinR", l.shinR), ("foreL", l.foreL), ("foreR", l.foreR)] {
+            kitLimbs[name]?.setEuler(e.x, e.y, e.z)
         }
     }
 }

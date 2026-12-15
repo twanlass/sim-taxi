@@ -305,7 +305,33 @@ private func scHeliSorties(_ ctx: TraceCtx) {
     }
 }
 
+/// 'fare-poses': the fare board's figure through the robber's `surrender`, as scene.mjs plays it.
+private func scFarePoses(_ ctx: TraceCtx) {
+    let p = FarePerson()
+    func out(_ k: Int, _ call: String) {
+        ctx.emit([("k", J.num(Double(k))), ("call", .s(call)),
+                  ("group", .o([("p", J.v3(p.position)), ("r", J.v3(p.rotation)), ("s", J.num(p.scale)), ("v", .b(p.visible))])),
+                  ("joints", .a([p.chest, p.legL, p.legR, p.armL, p.armR, p.shinL, p.shinR, p.foreL, p.foreR, p.bagPivot].map { J.v3($0) })),
+                  ("opacity", J.num(p.opacity))])
+    }
+    out(0, "create")
+    var k = 1
+    for bag in [nil, "duffel"] as [String?] {
+        p.setLuggage(bag)
+        for n in 0..<90 {
+            let t = Double(n) * 0.0731
+            let a = Double(n) * 0.53
+            p.surrender(t, sin(a) * (1 + Double(n) * 0.1), cos(a) * 2 - 0.4)
+            out(k, "surrender"); k += 1
+        }
+        p.rest(); out(k, "rest"); k += 1
+        p.wave(1.3); out(k, "wave"); k += 1
+        p.surrender(0.4, -1, 0); out(k, "surrender"); k += 1
+    }
+}
+
 let sceneScenarios: [String: Scenario] = [
+    "fare-poses": scFarePoses,
     "bankjob-plan": scBankPlan,
     "bankjob-toward": { scCutFrom("toward", $0) },
     "bankjob-away": { scCutFrom("away", $0) },

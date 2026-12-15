@@ -1,7 +1,8 @@
 import Foundation
 
 // geometry/person.js, the rider's part of it (`FarePerson`, beside the people rig's `Person`): the jointed figure's poses the fare board plays
-// (`wave` on the kerb, `board` into the cab, `exit` back out, `bail` storming off, `rest`) and its
+// (`wave` on the kerb, `board` into the cab, `exit` back out, `bail` storming off, `rest`, and the
+// robber's `surrender` when the cops close in) and its
 // dress (robber kit, Santa kit, a bag). The mesh is the kit's; this is the rig's state, joint by
 // joint, exactly as the web leaves its Object3Ds, so `pose(kit:)` (FaresPose.swift) can copy it
 // across. The other poses in person.js (idle, flee, dribble, skate, ...) belong to the bystanders
@@ -120,6 +121,23 @@ final class FarePerson {
             position = SIMD3(dx + (inX - dx) * jump, arcY, dz + (inZ - dz) * jump)
             scale = 1 - jump * 0.7
         }
+        hang()
+    }
+    /// Hands up, facing `dx, dz` with a nervous sway: the robber when the cops have the drop-off
+    /// surrounded (game/arrest.js). Opacity back to 1, as person.js does.
+    func surrender(_ t: Double, _ dx: Double, _ dz: Double) {
+        legL = Euler(0, 0, 0)
+        legR = Euler(0, 0, 0)
+        armR = Euler(0, 0, 2.45 + sin(t * 13) * 0.06)
+        armL = Euler(0, 0, -2.45 - sin(t * 11 + 1) * 0.06)
+        bend(0.1, 0.1, 0, 0)
+        foreR.z = 0.55
+        foreL.z = -0.55
+        rotation.x = 0
+        rotation.y = atan2(dx, dz) + sin(t * 1.7) * 0.45
+        position = SIMD3(0, abs(sin(t * 5)) * 0.04, 0)
+        scale = 1
+        setOpacity(1)
         hang()
     }
     /// Out of the cab (at `dx, dz` from the figure's own origin) and back to the kerb, then a fade.

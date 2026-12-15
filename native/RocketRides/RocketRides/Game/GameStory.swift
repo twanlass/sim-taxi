@@ -63,8 +63,7 @@ final class StoryArrestFigure: ArrestFigure, ArrestStanding {
     func settled() -> Bool { figure.settled() }
     func release(fade: Bool) { figure.release(fade: fade) }
     var standing: ArrestStanding? { figure.standing == nil ? nil : self }
-    // APPROX: geometry/person.js `surrender` (hands up) is not on FarePerson: the robber stands at rest.
-    func surrender(_ t: Double, _ dx: Double, _ dz: Double) { figure.standing?.rest() }
+    func surrender(_ t: Double, _ dx: Double, _ dz: Double) { figure.standing?.surrender(t, dx, dz) }
     func board(_ t: Double, _ dx: Double, _ dz: Double, _ inX: Double, _ inZ: Double) { figure.standing?.board(t, dx, dz, inX, inZ) }
 }
 
