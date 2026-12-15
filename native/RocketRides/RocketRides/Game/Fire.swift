@@ -744,10 +744,11 @@ final class Fire {
         ladderYaw?.setEuler(0, ladderYawY, 0)
         ladderPitch?.setEuler(0, 0, ladderPitchZ)
         for (k, pod) in pods.enumerated() { pod.visible = podVisible[k] }
-        // LOOK: the engine dissolves in and out through `material.opacity = state.fade` on its
-        // alpha-hashed materials (body, wheels, ladder, both pods): a hashed dither, not a blend.
-        // LOOK: the pods are in the bloom as 'siren' (main.js L3554, `markEmissive`).
-        for node in faders { node.opacity = Float(state.fade) }
+        // The engine dissolves in and out through `material.opacity = state.fade` on its
+        // alpha-hashed materials (body, wheels, ladder, both pods): a hashed dither, not a blend,
+        // which the node's `dissolve` asks the renderer for. The pods are in the bloom as 'siren'
+        // (main.js L3554, `markEmissive`): the kit bakes them with the siren's level.
+        for node in faders { node.dissolve = true; node.opacity = Float(state.fade) }
     }
 
     /// The instanced pools, by their names in the scene.

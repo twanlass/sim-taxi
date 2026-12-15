@@ -25,9 +25,10 @@ final class Vanish {
     }
     private(set) var entries: [Entry] = []
 
-    /// LOOK: the web switches every visible material under the shell to FADED_SHELL
+    /// The web switches every visible material under the shell to FADED_SHELL
     /// (`transparent: true, depthWrite: false`) here and then writes `material.opacity` each
-    /// frame; `object.opacity` carries that value.
+    /// frame; `object.opacity` carries that value, which `CrashWire.fadingShells` hands on as the
+    /// car's instance alpha. APPROX: the renderer dissolves an opaque pool rather than blending it.
     func take(_ object: CrNode?, duration: Double = VANISH_TIME, driftX: Double = 0, driftZ: Double = 0, spin: Double = 0) {
         guard let object else { return }
         entries.append(Entry(object, duration, driftX, driftZ, spin))

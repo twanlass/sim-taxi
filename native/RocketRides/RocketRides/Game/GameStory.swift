@@ -81,10 +81,14 @@ struct StoryDebug {
     var heli: Bool
     /// `-patrol 1`: every patrol that is out comes on at once (`patrol.state.cooldown = 0`).
     var patrol: Bool
+    /// `-coplight 1`: a cop light's pair held at PEAK 4 units either side of the taxi along x (red
+    /// at +x, blue at -x), whatever traffic is doing: the wash on a still. The web's twin is setting
+    /// `coplight-red-0`/`coplight-blue-0` there by hand (with their intensity pinned).
+    var coplight: Bool
     static func read() -> StoryDebug {
         let d = UserDefaults.standard
         return StoryDebug(robbery: d.string(forKey: "robbery"), race: d.string(forKey: "race"),
-                          heli: d.bool(forKey: "heli"), patrol: d.bool(forKey: "patrol"))
+                          heli: d.bool(forKey: "heli"), patrol: d.bool(forKey: "patrol"), coplight: d.bool(forKey: "coplight"))
     }
 }
 
@@ -471,7 +475,7 @@ final class StoryWire {
             if debug.heli && !fares.state.gameOver && !(flow?.parked() ?? true) {
                 target = PoliceHeliTarget(x: taxi.x, z: taxi.z, yaw: taxi.yaw, moving: taxi.v > 1)
             }
-            heli.update(dt, target, dark: 0)    // LOOK: `dark` waits on the sun (LookState)
+            heli.update(dt, target, dark: game.darkBefore)
         }
         debugStart(dt)
     }
@@ -494,9 +498,11 @@ final class StoryWire {
         for cruiser in cruisers {
             cruiser.update(dt)
             // The cruiser's own shell (sim/police.js's group) is not in the kit: the car it wears is
-            // drawn as the ordinary police car it is, where traffic left a hole for the skin.
-            // APPROX: no fade in or out, and nothing drawn once it is let loose off the map.
-            if let cop = cruiser.state.cop, cruiser.shellVisible, let m = cop.skinMatrix, cruiser.opacity > 0.5 {
+            // drawn as the ordinary police car it is, where traffic left a hole for the skin, and its
+            // fade is that car's instance alpha (`cruiserFades`, a dissolve as the web's alphaHash).
+            // APPROX: nothing drawn once it is let loose off the map, and its shadow stays whole
+            // through the fade (the web drops `castShadow` under half).
+            if let cop = cruiser.state.cop, cruiser.shellVisible, let m = cop.skinMatrix, cruiser.opacity > 0 {
                 traffic.writeAmbient(cop, m)
                 // writeAmbient lights the lamps full; the skin's own level (the cruiser's lamps) wins.
                 traffic.writeLamps(cop, cop.skinLamps, m)
@@ -828,8 +834,43 @@ final class StoryWire {
         kit.node("race-offer-hit")?.visible = false
         kit.node("cashtrail-notes")?.visible = cashTrail.live() > 0
         kit.node("cashtrail-bundles")?.visible = cashTrail.bundles() > 0
-        // LOOK: the cop lights are two pairs of point lights (`coplight-*`), and the renderer has none:
-        // `copLights` is stepped and its lamps are left unlit.
+    }
+
+    /// The cruisers' cars mid-fade, and how far (sim/police.js `opacity`, its alphaHash dissolve).
+    func cruiserFades() -> [(Car, Double)] {
+        cruisers.compactMap { c in
+            guard let cop = c.state.cop, c.shellVisible, c.opacity > 0, c.opacity < 1 else { return nil }
+            return (cop, c.opacity)
+        }
+    }
+
+    /// The point lights (`coplight-*`, game/coplights.js, and sim/police.js's `lamp`): the two cop
+    /// cars nearest the taxi, a pair each, and the lamped cruiser's two. Dark ones are left out.
+    func pointLights() -> [PointLight] {
+        var out: [PointLight] = []
+        func add(_ p: SIMD3<Double>, _ c: V3, _ intensity: Double, _ distance: Double, _ decay: Double) {
+            guard intensity > 0 else { return }
+            out.append(PointLight(position: SIMD3(Float(p.x), Float(p.y), Float(p.z)),
+                                  color: SIMD3(Float(c.x * intensity), Float(c.y * intensity), Float(c.z * intensity)),
+                                  distance: Float(distance), decay: Float(decay)))
+        }
+        if debug.coplight {
+            add(SIMD3(taxi.x + 4, copLights.LAMP_Y, taxi.z), copLights.RED, copLights.PEAK, copLights.RANGE, copLights.DECAY)
+            add(SIMD3(taxi.x - 4, copLights.LAMP_Y, taxi.z), copLights.BLUE, copLights.PEAK, copLights.RANGE, copLights.DECAY)
+        }
+        for lamp in copLights.lights {
+            add(lamp.redPosition, copLights.RED, lamp.redIntensity, copLights.RANGE, copLights.DECAY)
+            add(lamp.bluePosition, copLights.BLUE, lamp.blueIntensity, copLights.RANGE, copLights.DECAY)
+        }
+        // The cruiser's lamps hang on its carrier group at (CABIN_X, 2.1 + CHASSIS_LIFT, -/+0.42)
+        // (`lightBar`), PALETTE.lightRed / sirenBlue, distance 34, decay 1.7.
+        for c in cruisers where c.lamps && (c.redLamp > 0 || c.blueLamp > 0) {
+            let q = simd_quatd(ix: c.quaternion.x, iy: c.quaternion.y, iz: c.quaternion.z, r: c.quaternion.w)
+            func at(_ z: Double) -> SIMD3<Double> { c.position + q.act(SIMD3(CABIN_X, 2.1 + CHASSIS_LIFT, z)) }
+            add(at(-0.42), copLights.RED, c.redLamp, 34, 1.7)
+            add(at(0.42), copLights.BLUE, c.blueLamp, 34, 1.7)
+        }
+        return out
     }
 
     func instances() -> [String: InstanceSet] {

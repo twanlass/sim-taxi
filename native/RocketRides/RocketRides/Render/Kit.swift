@@ -12,6 +12,23 @@ struct KitNodeData: Decodable {
     let visible: Bool; let renderOrder: Float?; let draw: Int?; let baked: Bool?; let shape: [Float]?
 }
 
+/// A three.js `PointLight` as the frame sees it: no shadow, three's distance falloff
+/// (`getDistanceAttenuation`: `1 / max(d^decay, 0.01)`, faded to 0 at `distance`).
+///
+/// The web has six in the scene: the two cop-car pairs (game/coplights.js) and the cruiser's two
+/// lamps (sim/police.js). It keeps them counted at intensity 0 when dark, because three keys every
+/// lit program on the light count and a light that comes and goes relinks the city
+/// (`countInEveryPass`). Metal has no such key: the count is a uniform and the loop runs over the
+/// live ones only, so a frame with no siren in it pays one uniform branch a lit fragment.
+struct PointLight {
+    static let MAX = 6
+    var position: SIMD3<Float>
+    /// colour x intensity, linear (three's `light.color` times `light.intensity`).
+    var color: SIMD3<Float>
+    var distance: Float
+    var decay: Float
+}
+
 final class KitNode {
     let index: Int
     let name: String
@@ -36,14 +53,30 @@ final class KitNode {
         index = i; name = n.name; type = n.type; parent = p
         position = n.position; quaternion = n.quaternion; scale = n.scale; visible = n.visible
         shape = n.shape; draw = n.draw; rest = n.rest; renderOrder = n.renderOrder
+        dissolve = n.dissolve
     }
 
     let renderOrder: Float
     /// Per-node paint, for what the web does through a material: a colour multiplier, an opacity and
     /// an emissive scale (1 leaves the baked material alone).
     var tint = SIMD3<Float>(1, 1, 1)
+    /// Below 1 on a mesh the bake drew opaque, the renderer fades it the way the web's material does:
+    /// by default a blend (three's `transparent: true, depthWrite: false`, what the people, the boats
+    /// and the planes switch to), or a dissolve when `dissolve` is set (an `alphaHash` material: the
+    /// fire engine, the garbage truck, the rival's car). Not inherited: a fade is per mesh, as the
+    /// web's is per material, so a caller fading a group writes every mesh under it.
     var opacity: Float = 1
+    var dissolve = false
     var glow: Float = 1
+    /// Added to the material's emissive after `glow` scales it (`material.emissive.setScalar(lift)`,
+    /// the select pop on a rider: an emissive that starts black, which no scale can lift).
+    var lift = SIMD3<Float>(0, 0, 0)
+    /// Scales what the mesh sends the bloom (game/bloom.js `setEmissiveScale`, `userData.bloomScale`:
+    /// a fare marker stepped back behind the rider in the car).
+    var bloom: Float = 1
+    /// The colour mixed `toward.w` of the way to `toward.rgb` after `tint` (game/wreckage.js's
+    /// scorch: `lerp(base * keep, wreckChar, mix)` on every material of the shell).
+    var toward = SIMD4<Float>(0, 0, 0, 0)
     /// The fare crystal's `uFill` (radians eaten), for a draw the bake marked `pie`.
     var fill: Float = 0
     /// A shader of the game's own on this node's draw (a DrawU flag, e.g. 131072 the route band) and

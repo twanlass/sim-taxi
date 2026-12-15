@@ -196,6 +196,9 @@ final class Birds {
     private var body = InstanceSet()
     private var wings = [InstanceSet(), InstanceSet()]   // side -1, then +1
     private var group: KitNode?
+    /// The three pools' nodes under `group`: a fade is per mesh in the renderer, as the web's is
+    /// per material (the flock's one material, shared by all three).
+    private var poolNodes: [KitNode] = []
 
     /// `createBirds(scene, rng, layout, { avoid, keepOut, roosts })`. `index` is the order the
     /// flocks are built in (the pools' names, and which `birds` group of the kit is this one's);
@@ -209,6 +212,7 @@ final class Birds {
         names = ["birds-\(index)-body", "birds-\(index)-wing-left", "birds-\(index)-wing-right"]
         let groups = kit?.all("birds") ?? []
         group = index < groups.count ? groups[index] : nil
+        if let kit, let group { poolNodes = kit.descendants(of: group).filter { $0.draw != nil } }
         if parks.isEmpty { return }
         let count = rng.int(FLOCK.0, FLOCK.1)
         var tints: [SIMD3<Double>] = []
@@ -393,12 +397,12 @@ final class Birds {
             }
         }
         castShadow = highest < birdShadowCeiling(state.area)
-        // LOOK: `material.opacity = state.fade` on the flock's ONE material, a transparent flat-shaded
+        // `material.opacity = state.fade` on the flock's ONE material, a transparent flat-shaded
         // vertex-coloured Lambert shared by all three pools (so the whole flock fades as one, and a
         // pool is drawn in the transparent pass even at fade 1). 1 on the ground; on the way out
         // 1 → 0 as the flock's centre goes from 17 to 42 units from `state.launch`; on the way in
-        // 0 → 1 as it comes from 62 to 40 units of its area's middle. Written to the `birds` group
-        // node's `opacity` here; pools drawn by name want `fade` (the same number) as their alpha.
+        // 0 → 1 as it comes from 62 to 40 units of its area's middle. Written to every pool's node
+        // (and the `birds` group's, for the tools that read it there).
         // LOOK: `stampGhostMask(material)` (geometry/ghostoutline.js): the birds write the ghost
         // outline's stencil mask, so the taxi's seen-through rim is not drawn over a bird crossing it.
         // LOOK: `mesh.castShadow` is switched per frame on all three pools: `castShadow` here (true
@@ -406,6 +410,7 @@ final class Birds {
         // `receiveShadow` is always on; `frustumCulled` is off.
         group?.visible = groupVisible
         group?.opacity = Float(state.fade)
+        for n in poolNodes { n.opacity = Float(state.fade) }
     }
 
     private func walk(_ i: Int, _ dt: Double) {

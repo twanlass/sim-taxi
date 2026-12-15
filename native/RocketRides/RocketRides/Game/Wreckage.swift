@@ -132,9 +132,10 @@ final class Wreckage {
         for k in entry.materials.indices {
             entry.colors[k] = CM.lerp(entry.materials[k] * keep, soot, SCORCH_MIX * burn)
         }
-        // LOOK: the web writes each shell material's `color` (entry.colors, in the order of
-        // entry.materials). A node-level tint can only multiply, so it carries the `keep` share;
-        // the `mix` toward wreckChar (#3A322C, at most 0.18) needs the material colour itself.
+        // The web writes each shell material's `color` (entry.colors, in the order of
+        // entry.materials). A node-level tint can only multiply, so it carries the `keep` share and
+        // `entry.mix` the way toward wreckChar (#3A322C, at most 0.18): CrashWire hands both on
+        // (`KitNode.toward` on the taxi, `writeWreckShell(mix:)` on a struck car).
         object.tint = CV3(repeating: keep)
     }
     func pending() -> Int { entries.count }

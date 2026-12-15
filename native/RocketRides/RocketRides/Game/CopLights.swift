@@ -39,11 +39,11 @@ final class CopLights {
     /// Where the lamp sits above the car's origin, level with the bar it stands in for.
     let LAMP_Y = 2.1 + CHASSIS_LIFT
 
-    /// LOOK: each lamp is a pair of three `PointLight`s ('coplight-red-k', 'coplight-blue-k', k = 0, 1),
+    /// Each lamp is a pair of three `PointLight`s ('coplight-red-k', 'coplight-blue-k', k = 0, 1),
     /// colour `PALETTE.lightRed` #E24B3C / `PALETTE.sirenBlue` #4D9BFF (linear below), distance RANGE,
     /// decay DECAY, no shadows, on every layer (`countInEveryPass`) and always in the scene: only
-    /// `intensity` and `position` change. The renderer needs two extra point-light pairs at these
-    /// positions and intensities each frame.
+    /// `intensity` and `position` change. `StoryWire.pointLights` hands the lit ones to the renderer
+    /// (Render/Kit.swift `PointLight`).
     let RED = colorHex(0xE24B3C)
     let BLUE = colorHex(0x4D9BFF)
 

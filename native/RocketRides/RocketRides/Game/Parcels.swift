@@ -60,7 +60,8 @@ final class Cargo {
         for (name, rig) in [("parcel", "parcel"), ("food", "food-order"), ("donut", "donut-order")] {
             kit.node(rig, under: g)?.visible = name == kind
         }
-        // LOOK: the web fades each rig's materials (`setOpacity`: transparent, depthWrite off below 1).
+        // The web fades each rig's materials (`setOpacity`: transparent, depthWrite off below 1): every
+        // mesh's node, which the renderer blends below 1 the same way.
         for n in kit.descendants(of: g) { n.opacity = Float(opacity) }
     }
 }

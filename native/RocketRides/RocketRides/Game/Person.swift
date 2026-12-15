@@ -235,12 +235,12 @@ final class Person {
         return abs(sin(cadence)) * 0.18
     }
 
-    /// LOOK: material.opacity (and transparent / depthWrite with it) on every mesh.
+    /// material.opacity (and transparent / depthWrite with it) on every mesh: the kit node's opacity.
     func setOpacity(_ a: Double) {
         for mesh in meshes { mesh.opacity = a }
     }
 
-    /// LOOK: material.emissive on every mesh, the fare highlight.
+    /// material.emissive on every mesh, the fare highlight: the kit node's `lift`.
     func highlight(_ amount: Double) {
         let lift = HIGHLIGHT_EMISSIVE * amount
         for mesh in meshes { mesh.emissive = lift }
