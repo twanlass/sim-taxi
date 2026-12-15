@@ -109,6 +109,9 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-warmup <s>` | Run the traffic this long before the first frame (a live still: `-still x.png -live 1 -warmup 12`) |
 | `-duration <s>`, `-tag <name>` | Timed run that prints a `SUMMARY` line and writes `Documents/summary-<tag>.json`, as the spike does |
 | `-scale`, `-fps`, `-shadows`, `-ao`, `-bloom` | Render knobs for A/Bs. The defaults are the game's look. |
+| `-hud 1` | The timing overlay (fps, GPU time, thermal state). Off by default now that the game's own HUD is up. |
+| `-uipreview <state>` | The 2D interface over fake data (`UI/UIPreview.swift`; states listed at its top). The game is left alone. |
+| `-pickup 1`, `-wide <k>` | Stills aids: hop the taxi to the first rider; widen the camera by `k` |
 
 ## What the app adds that the web lacks
 
@@ -317,6 +320,26 @@ Audio is an `AVAudioEngine` player pool with `sfx.js`'s mix table, reading the s
 
 Title, splash, menus, settings, Story days and Arcade waves, run end, scores, saved progress.
 
+**The 2D interface is merged (from `native-ui`) and the in-run HUD is wired.** `UI/` is SwiftUI
+over the Metal view (`GameOverlay`), driven by one `HUDModel`; `-uipreview <state>` shows every
+screen over fake data, and `shots/ui-*.jpg` are those screens. What reads the live game
+(`UI/GameBridge.swift`):
+
+- **Controls:** the HUD's stick and pedals drive `Game` (`GameDriveActions`), and replace the
+  interim halves-of-the-screen layer except for taps on riders, which App.swift still takes first.
+- **HUD:** a Story run on Friday is assumed (`startRun`: `Fri`, $150 goal, 2:30 shift), as the
+  fare loop is configured. Each frame `feed` puts money, the shift clock, strikes, the taxi's place
+  on screen and the fare pointers (a waiting rider's kerb with its pie, or the drop-off of the one
+  aboard, in `fares.colorOf`). A delivery pops its pay (`popEarning`, or `popComboPayout` when the
+  combo paid) and the counter rolls when the pop lands. `shots/hud.jpg` is one after an $11 drop.
+- **Not yet wired:** the title, backstory, day cards, pause, run end and scores (the game still
+  restarts by itself 4 s after a game over), speech bubbles, the combo meter, the cargo chip, the
+  siren glow. These wait on the opening, modes and story ports that own the events behind them.
+- **Merge fixes:** the UI branch's `BoostMeter.swift` duplicated `Game/BoostMeter.swift` (the traced
+  one, kept; its `State` is now `Equatable`), and its `ComboMeter.swift` is `ComboMeterDisplay.swift`
+  so the two file names don't collide. `project.yml` turns off the app icon, as the asset catalog
+  holds only the two HUD pictures (`tools/uiassets.mjs`).
+
 ### 8. Weather
 
 Rain, snow, the squall, lightning, and any effects still left over.
@@ -448,12 +471,13 @@ out of date.
 | `Game/Fares.swift`, `FareSystem.swift`, `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift`, `TaxiDoor.swift`, `FaresPose.swift` | `src/game/fares.js`, `faremarker.js`, `src/geometry/targetring.js`, `person.js` (the rider's poses), `cursebubble.js`, `src/game/taxidoor.js` | 07397d63 |
 | `Game/ShiftBar.swift`, `Pick.swift` (untraced) | `src/game/shiftbar.js`, `src/game/pick.js` (the fares' part) | 07397d63 |
 
-## Handoff (2026-12-15: effects and the fare loop merged and running)
+## Handoff (2026-12-15: the fare loop, taps, route band and HUD running)
 
 Written for whoever picks the port up next. Slices 0–3 are done; slice 5's traffic, cops,
 collisions, drawbridge, boats, L train, street props and people are merged; the effects and
 ambient motion (`GameFx`) and the fare loop (slice 4's core) are merged, wired into `Game.tick`
-and looked at in the simulator. All on `claude/project-thread-3h9ab3` (worktree
+and looked at in the simulator, with the crystal's pie, taps on riders, the route band and the
+in-run HUD (slice 7's `UI/`, merged from `native-ui`). All on `claude/project-thread-3h9ab3` (worktree
 `~/Code/sim-taxi-metal`; leave the main checkout alone).
 
 **Budget rule from Tyler (2026-12-15): don't burn all the credits in a day.** One port at a time,
@@ -464,11 +488,11 @@ merged ports.
 
 1. The other `// LOOK:` items in `FaresPose.swift` (the rings' sweep, the select pop's emissive,
    the fades). The pie, taps and the route band are done.
-3. The remaining `native-<topic>` branches, each in its own worktree `~/Code/sim-taxi-metal-<topic>`
-   and each to be finished, traced to zero and merged one at a time: `native-opening`, `native-ui`
-   (the HUD, which the fare loop is waiting on), `native-crash`, `native-story`, `native-street`,
-   `native-audio`, `native-modes`, `native-weather`. Check each worktree's `git status` first: the
-   fares one had uncommitted, finished work.
+2. The remaining `native-<topic>` branches, each in its own worktree `~/Code/sim-taxi-metal-<topic>`
+   and each to be finished, traced to zero and merged one at a time: `native-opening` (its worktree
+   has uncommitted edits and an untraced `tools/openingtrace.mjs`), `native-crash`, `native-story`,
+   `native-street`, `native-audio`, `native-modes`, `native-weather`. Check each worktree's
+   `git status` first. As each lands, wire its screens in `UI/GameBridge.swift` (slice 7 above).
 
 When all eight slices are done: build Release and install `com.twanlass.rocketrides.native` on
 Tyler's phone (tdub). Until then, simulator only. Never touch `ios/`.

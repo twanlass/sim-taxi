@@ -16,7 +16,7 @@ private let PULSE_HZ = 4.0
 
 final class BoostMeter {
     /// `pct` the level to draw (0...1), `fill` the pouring glow's weight, `pulse` its throb.
-    struct State { var pct = 0.0, fill = 0.0, pulse = 0.0 }
+    struct State: Equatable { var pct = 0.0, fill = 0.0, pulse = 0.0 }
     private(set) var state = State()
     private var bounceT = -1.0
     private var wasPouring = false

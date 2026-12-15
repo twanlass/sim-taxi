@@ -28,6 +28,9 @@ final class Game {
     private var rideGuide: RideGuide? = nil
     /// Seconds since the run ended; the run-end card is the shell's (slice 7), so for now a new run follows.
     private var overFor = 0.0
+    /// The HUD's hooks (UI/GameBridge.swift): each fare event as main.js's loop meets it, and a new run.
+    var onFareEvent: ((FareEvent) -> Void)? = nil
+    var onNewRun: (() -> Void)? = nil
     // The people (Data/people.json): the taxi watch they scatter from, the court, the boombox, the park.
     private let watch = createTaxiWatch()
     private(set) var hoopers: Hoopers?
@@ -234,7 +237,7 @@ final class Game {
         let taxi = traffic.taxi
         if fares.state.gameOver {
             overFor += dt
-            if overFor > 4 { fares.reset(); combo.reset(); overFor = 0; print("[fares] new run") }
+            if overFor > 4 { fares.reset(); combo.reset(); overFor = 0; print("[fares] new run"); onNewRun?() }
             return
         }
         for e in fares.update(dt, taxi) {
@@ -251,6 +254,7 @@ final class Game {
                 traffic.setTaxiOccupied(false)
             default: break
             }
+            onFareEvent?(e)
             print("[fares] t=\(Int(fares.state.elapsed * 60)) \(e.type) slot \(e.fare?.slot.index ?? -1) $\(Int(fares.state.money)) delivered \(fares.state.delivered) strikes \(fares.state.strikes)")
         }
     }

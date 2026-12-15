@@ -82,6 +82,7 @@ final class GameView: UIView {
         label.backgroundColor = UIColor(white: 0, alpha: 0.55)
         label.numberOfLines = 2
         addSubview(label)
+        label.isHidden = !UserDefaults.standard.bool(forKey: "hud")   // -hud 1: the timing overlay (docs/native.md)
 
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         logURL = docs.appendingPathComponent("perf-\(settings.tag).log")
@@ -165,6 +166,7 @@ final class GameView: UIView {
             game.viewSize = SIMD2(Double(bounds.width), Double(bounds.height))
             game.advance(lastStep == 0 ? 0 : link.targetTimestamp - lastStep)
             lastStep = link.targetTimestamp
+            GameUI.shared.feed(game, size: bounds.size)
             syncRenderer()
         }
         renderer?.frame(layer: metalLayer)
