@@ -272,7 +272,7 @@ final class PoliceHeli {
         state.x += state.vx * dt
         state.z += state.vz * dt
 
-        let speed = hypot(state.vx, state.vz)
+        let speed = jsHypot(state.vx, state.vz)
         let turn = phClamp(phWrapAngle(wantYaw - state.yaw), -PH_TURN_RATE * dt, PH_TURN_RATE * dt)
         state.yaw = phWrapAngle(state.yaw + turn)
 
@@ -294,19 +294,19 @@ final class PoliceHeli {
         let at = station(target)
         let dx = at.x - state.x
         let dz = at.z - state.z
-        let dist = hypot(dx, dz)
+        let dist = jsHypot(dx, dz)
         let v = min(PH_MAX_SPEED, dist * PH_GAIN)
         let wantVx = dist > 1e-6 ? (dx / dist) * v : 0
         let wantVz = dist > 1e-6 ? (dz / dist) * v : 0
         // Nose down the way it is going while it is going somewhere; turned toward what it is
         // watching once it is holding station over it (the pedal turn that says *helicopter*).
-        let speed = hypot(state.vx, state.vz)
+        let speed = jsHypot(state.vx, state.vz)
         let travel = atan2(-state.vz, state.vx)
         let look = atan2(-(target.z - state.z), target.x - state.x)
         fly(dt, wantVx, wantVz, speed > 6 ? travel : look)
 
         // The light: on once it is near enough to have found what it is looking for.
-        let near = hypot(target.x - state.x, target.z - state.z) < PH_LIGHT_RANGE
+        let near = jsHypot(target.x - state.x, target.z - state.z) < PH_LIGHT_RANGE
         state.light = phClamp(state.light + (near ? 1 : -1) * PH_LIGHT_EASE * dt, 0, 1)
         let kAim = 1 - exp(-dt * PH_AIM_RATE)
         state.aim.x += (target.x - state.aim.x) * kAim
@@ -315,7 +315,7 @@ final class PoliceHeli {
 
     private func updateOut(_ dt: Double) {
         // Away from the middle of the island, accelerating, turning onto it as it goes.
-        let h = hypot(state.x, state.z)
+        let h = jsHypot(state.x, state.z)
         let r = h == 0 ? 1 : h
         var ox = state.x / r
         var oz = state.z / r
@@ -400,7 +400,7 @@ final class PoliceHeli {
         beam.scale = SIMD3(len, PH_SPOT_R, PH_SPOT_R)
 
         // The pool, stretched along the beam's horizontal run by how far off vertical it comes in.
-        let h = hypot(dir.x, dir.z)
+        let h = jsHypot(dir.x, dir.z)
         let stretch = 1 / max(0.35, -dir.y)
         let yaw = h > 1e-4 ? atan2(-dir.z, dir.x) : 0
         // 'YXZ' is Ry·Rx: laid flat first, then turned about the vertical, so the circle's local X
@@ -440,7 +440,7 @@ final class PoliceHeli {
         if state.mode == "out" { updateOut(dt) }
         if state.mode == "away" { return }
 
-        state.fade = phRamp(hypot(state.x, state.z), PH_FADE.0, PH_FADE.1)
+        state.fade = phRamp(jsHypot(state.x, state.z), PH_FADE.0, PH_FADE.1)
         poseHeli()
         poseLight()
     }
@@ -451,7 +451,7 @@ final class PoliceHeli {
     /// 0..1 how loud the rotor is from `(x, z)`: the listener is the taxi.
     func loudness(_ x: Double, _ z: Double) -> Double {
         if state.mode == "away" { return 0 }
-        let d = hypot(state.x - x, state.z - z)
+        let d = jsHypot(state.x - x, state.z - z)
         return state.fade * (0.3 + 0.7 * phRamp(d, 20, 80))
     }
 

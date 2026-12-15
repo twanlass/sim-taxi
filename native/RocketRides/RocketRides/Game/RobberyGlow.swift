@@ -49,8 +49,8 @@ final class RobberyGlow {
     }
 
     private let viewport: () -> (width: Double, height: Double)
-    private let red = effectsColor(0xE24B3C)      // PALETTE.lightRed
-    private let blue = effectsColor(0x4D9BFF)     // PALETTE.sirenBlue
+    private let red = colorHex(0xE24B3C)      // PALETTE.lightRed
+    private let blue = colorHex(0x4D9BFF)     // PALETTE.sirenBlue
     private(set) var level = 0.0
     /// `!el.hidden`.
     private(set) var visible = false

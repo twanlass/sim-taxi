@@ -115,14 +115,9 @@ final class CashTrail {
     let FLOP = 16.0
     let SLIDE = 5.0
 
-    // util/carry.js `CARRY_CAP`, geometry/taxi.js `TAXI_TAILPIPE_HEIGHT`: what the callers add the
-    // surface height to before passing `y` (main.js L6846, L7726; bankjob.js L739).
-    private let CARRY_CAP = 26.0
-    static let TAILPIPE_HEIGHT = 0.42 + CHASSIS_LIFT
-
     // palette.js, as three holds them (linear).
-    private let FACE = effectsColor(0x5FD182)      // cashNote
-    private let SHADE = effectsColor(0x3C9A5E)     // cashShade
+    private let FACE = colorHex(0x5FD182)      // cashNote
+    private let SHADE = colorHex(0x3C9A5E)     // cashShade
     /// LOOK: the notes' material. A white, transparent, depthWrite-off, DoubleSide Lambert (not
     /// flat-shaded: real per-face normals, flipped by three on the back face), renderOrder 5, not
     /// frustum-culled, not in the bloom's list, casting no shadow. Its colour node (WebGPU) is
@@ -132,7 +127,7 @@ final class CashTrail {
     /// fragment alpha is multiplied by the per-instance `aAlpha` (`instanceAlpha`, util/gpunodes.js).
     /// The bundles are an opaque `propMaterial({ ao: false })` with baked vertex colours (cashNote
     /// brick, cashBand band), no shadow, no instance colour, no alpha.
-    let BACK_COL = effectsColor(0xEDE9CF)          // cashBack
+    let BACK_COL = colorHex(0xEDE9CF)          // cashBack
 
     private let rng: Rng
 
@@ -231,9 +226,8 @@ final class CashTrail {
         (cos(carYaw), -sin(carYaw), sin(carYaw), cos(carYaw))
     }
     /// `y` is the tailpipe height over the surface the car is on; the floor is recovered from it.
-    private func floorFrom(_ y: Double) -> Double { y - CashTrail.TAILPIPE_HEIGHT + ROAD_Y + SETTLE }
-    /// util/carry.js `carrySpeed`.
-    private func carrySpeed(_ speed: Double) -> Double { min(abs(speed), CARRY_CAP) }
+    /// (`TAXI_TAILPIPE_HEIGHT` is what the callers add the surface height to before passing `y`.)
+    private func floorFrom(_ y: Double) -> Double { y - TAXI_TAILPIPE_HEIGHT + ROAD_Y + SETTLE }
 
     /// One note, thrown out of the back of a car at (x, y, z) heading `carYaw` at `speed` u/s.
     private func emit(_ x: Double, _ y: Double, _ z: Double, _ carYaw: Double, _ speed: Double) {
@@ -307,7 +301,7 @@ final class CashTrail {
 
     /// The burst the press throws, on top of whatever the hold goes on to feed. From
     /// `kickLocoMode` (main.js L6846) alongside the tailpipe flame and the launch rubber, and once
-    /// from the bank job's cut as the robber sets off (bankjob.js L739).
+    /// from the bank job's cut as the robber sets off (bankjob.js L742; it feeds at L746).
     func kick(_ car: CashTrailCar?, _ y: Double) {
         guard let car, !car.crashed else { return }
         for _ in 0..<KICK { emit(car.x, y, car.z, car.yaw, car.v) }
@@ -426,35 +420,6 @@ final class CashTrail {
         }
     }
 
-    /// Quaternion.slerp (three r180).
-    private func slerp(_ a: SIMD4<Double>, _ qb: SIMD4<Double>, _ t: Double) -> SIMD4<Double> {
-        if t == 0 { return a }
-        if t == 1 { return qb }
-        let (x, y, z, w) = (a.x, a.y, a.z, a.w)
-        var cosHalfTheta = w * qb.w + x * qb.x + y * qb.y + z * qb.z
-        var q = qb
-        if cosHalfTheta < 0 {
-            q = SIMD4(-qb.x, -qb.y, -qb.z, -qb.w)
-            cosHalfTheta = -cosHalfTheta
-        }
-        if cosHalfTheta >= 1.0 { return a }
-        let sqrSinHalfTheta = 1.0 - cosHalfTheta * cosHalfTheta
-        if sqrSinHalfTheta <= Double.ulpOfOne {
-            let s = 1 - t
-            var r = SIMD4(s * x + t * q.x, s * y + t * q.y, s * z + t * q.z, s * w + t * q.w)
-            var l = (r.x * r.x + r.y * r.y + r.z * r.z + r.w * r.w).squareRoot()
-            if l == 0 { return identityQ }
-            l = 1 / l
-            r = SIMD4(r.x * l, r.y * l, r.z * l, r.w * l)
-            return r
-        }
-        let sinHalfTheta = sqrSinHalfTheta.squareRoot()
-        let halfTheta = atan2(sinHalfTheta, cosHalfTheta)
-        let ratioA = sin((1 - t) * halfTheta) / sinHalfTheta
-        let ratioB = sin(t * halfTheta) / sinHalfTheta
-        return SIMD4(x * ratioA + q.x * ratioB, y * ratioA + q.y * ratioB, z * ratioA + q.z * ratioB, w * ratioA + q.w * ratioB)
-    }
-
     private func updateBundles(_ dt: Double) {
         for slot in 0..<MAX_BUNDLES {
             if bLife[slot] <= 0 { continue }
@@ -471,7 +436,7 @@ final class CashTrail {
                 let keep = exp(-SLIDE * dt)
                 bvx[slot] = Float(Double(bvx[slot]) * keep)
                 bvz[slot] = Float(Double(bvz[slot]) * keep)
-                bQuat[slot] = slerp(bQuat[slot], bFlat[slot], 1 - exp(-FLOP * dt))
+                bQuat[slot] = quatSlerp(bQuat[slot], bFlat[slot], 1 - exp(-FLOP * dt))
                 bLife[slot] = Float(Double(bLife[slot]) - dt)           // the clock only runs once it is on the road
             }
 
@@ -504,7 +469,7 @@ final class CashTrail {
     }
 
     /// Every tick (main.js L10291, after `spillCash`), by the bank job's cut on its own clock
-    /// (bankjob.js L744), and 4 × 15 s by the burn-out (main.js L8819).
+    /// (bankjob.js L747), and 4 × 15 s by the burn-out (main.js L8819).
     func update(_ dt: Double) {
         updateNotes(dt)
         updateBundles(dt)

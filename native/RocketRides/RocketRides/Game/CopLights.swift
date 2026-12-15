@@ -44,8 +44,8 @@ final class CopLights {
     /// decay DECAY, no shadows, on every layer (`countInEveryPass`) and always in the scene: only
     /// `intensity` and `position` change. The renderer needs two extra point-light pairs at these
     /// positions and intensities each frame.
-    let RED = effectsColor(0xE24B3C)
-    let BLUE = effectsColor(0x4D9BFF)
+    let RED = colorHex(0xE24B3C)
+    let BLUE = colorHex(0x4D9BFF)
 
     struct Lamp {
         var redPosition = SIMD3<Double>(0, 0, 0), bluePosition = SIMD3<Double>(0, 0, 0)
@@ -82,7 +82,7 @@ final class CopLights {
         // (Array.sort is stable: equal distances keep their order in `policeCars`.)
         let near = cars.enumerated()
             .filter { !$0.element.crashed && $0.element.siren && !$0.element.wearsSkin }
-            .map { (k: $0.offset, car: $0.element, d: hypot($0.element.x - taxi.x, $0.element.z - taxi.z)) }
+            .map { (k: $0.offset, car: $0.element, d: jsHypot($0.element.x - taxi.x, $0.element.z - taxi.z)) }
             .sorted { $0.d != $1.d ? $0.d < $1.d : $0.k < $1.k }
             .prefix(LIGHTS)
             .map { $0.car }

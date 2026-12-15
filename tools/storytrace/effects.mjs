@@ -1,41 +1,10 @@
 /**
  * The effects set of tools/storytrace.mjs: the banknotes (game/cashtrail.js), the cop cars' ground
- * wash (game/coplights.js), the two frame glows (game/sirenglow.js, game/robberyglow.js), the
- * robber's line (game/robberline.js), and the two that are off on the default path
- * (game/chasesiren.js, game/copshout.js). The Swift twin is
- * native/RocketRides/tools/storytrace/EffectsTrace.swift; every script below is written there again
- * line for line.
- *
- * Three things are swapped for the trace, the same way on both sides:
- *  - game/speech.js (the UI port's bubble) is `_speechstub.mjs`, a recorder, for robberline.js and
- *    copshout.js only;
- *  - chasesiren.js's `new THREE.WebGLRenderer(` is a fake that keeps the scene it is asked to draw
- *    (no GL under node), by a load hook that asserts its match;
- *  - `performance.now()` is a scripted clock while the chase siren runs.
+ * wash (game/coplights.js) and the two frame glows (game/sirenglow.js, game/robberyglow.js). The
+ * Swift twin is native/RocketRides/tools/storytrace/EffectsTrace.swift; every script below is
+ * written there again line for line.
  */
-import { registerHooks } from 'node:module';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { THREE, num, f32, instances, stubDom } from './_common.mjs';
-
-const STUB = new URL('./_speechstub.mjs', import.meta.url).href;
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier === './speech.js' && /\/src\/game\/(robberline|copshout)\.js$/.test(context.parentURL ?? '')) {
-      return { url: STUB, shortCircuit: true };
-    }
-    return nextResolve(specifier, context);
-  },
-  load(url, context, nextLoad) {
-    if (url.endsWith('/src/game/chasesiren.js')) {
-      const source = readFileSync(fileURLToPath(url), 'utf8');
-      const from = 'new THREE.WebGLRenderer(';
-      if (source.split(from).length !== 2) throw new Error('effects trace: NO MATCH for the chase siren renderer');
-      return { format: 'module', shortCircuit: true, source: source.replace(from, 'new globalThis.__traceRenderer(') };
-    }
-    return nextLoad(url, context);
-  },
-});
 
 const DT = 1 / 60;
 const within = (n, a, b) => n >= a && n < b;
@@ -194,6 +163,7 @@ export const scenarios = {
     const { createSirenGlow, sirenWash } = await import('../../src/game/sirenglow.js');
     const { size, viewport, aspect, controller, camera, project } = await phoneCamera();
     const el = mkEl();
+    el.hidden = true; // index.html: <div id="siren-glow" hidden>
     const glow = withEls({ 'siren-glow': el }, () => createSirenGlow({ camera, viewport }));
     const police = { state: { lit: false, chasing: false, flash: 0, fade: 1 }, group: { position: new THREE.Vector3() } };
     const taxi = { x: 0, z: 0 };
@@ -208,7 +178,8 @@ export const scenarios = {
       police.state.flash += DT;
       police.state.lit = n >= 30 && !within(n, 400, 460);
       police.state.chasing = within(n, 200, 400) || n >= 650;
-      police.state.fade = within(n, 500, 560) ? (n - 500) / 60 : within(n, 560, 600) ? undefined : 1;
+      // The fade (a cruiser dissolving on at the map edge, then `fade` unset) while it is off screen on patrol.
+      police.state.fade = within(n, 100, 160) ? (n - 100) / 60 : within(n, 160, 200) ? undefined : 1;
       const cop = within(n, 700, 720) ? null : police;
       const cab = within(n, 730, 735) ? null : taxi;
       glow.update(cop, cab);
@@ -233,6 +204,7 @@ export const scenarios = {
     const size = { w: 852, h: 393 };
     const viewport = { width: () => size.w, height: () => size.h };
     const el = mkEl();
+    el.hidden = true; // index.html: <div id="robbery-glow" hidden>
     const glow = withEls({ 'robbery-glow': el }, () => createRobberyGlow({ viewport }));
     let time = 0;
     let level = 0;
@@ -253,170 +225,5 @@ export const scenarios = {
         style: ['--rob-w', '--rob-a', '--rob-b', '--rob-a2', '--rob-b2'].map((k) => el.props[k] ?? null),
       });
     }
-  },
-
-  /** The robber's line: open, read, tap through, done; the keys; a cancel; the markup missing. */
-  robberline: async ({ run, emit }) => {
-    stubDom();
-    const { createRobberLine, ROBBER_LINES } = await import('../../src/game/robberline.js');
-    const { speechLog } = await import('./_speechstub.mjs');
-    const { makeRng } = await import('../../src/util/rng.js');
-    const { size, viewport, controller, aspect, project } = await phoneCamera();
-    const taxi = { x: 12, z: -7 };
-    controller.cutTo(8, -4, controller.state.zoom, 0, aspect());
-    const root = mkEl();
-    const spot = mkEl();
-    const body = mkEl();
-    const keys = [];
-    let done = 0;
-    const wasBody = document.body;
-    const wasListen = window.addEventListener;
-    document.body = body;
-    window.addEventListener = (type, fn) => { if (type === 'keydown') keys.push(fn); };
-    const make = (els) => withEls(els, () => createRobberLine({
-      viewport,
-      taxi,
-      project,
-      pixelsPerUnit: () => viewport.height() / (2 * controller.viewZoom()),
-      pickLine: (() => {
-        const rng = makeRng(run + 419);
-        return () => rng.pick(ROBBER_LINES);
-      })(),
-      onDone: () => { done += 1; },
-    }));
-    const line = make({ 'robber-talk': root, 'robber-spot': spot });
-    const key = (code, repeat = false) => {
-      let prevented = 0;
-      keys[0]({ code, repeat, preventDefault() { prevented += 1; } });
-      return prevented;
-    };
-    const act = (name, fn) => {
-      const ret = fn() ?? null;
-      emit({
-        act: name,
-        ret,
-        open: line.isOpen(),
-        body: body.classes.has('robber-talk'),
-        spot: ['--sx', '--sy', '--r0', '--r1'].map((k) => spot.props[k] ?? null),
-        done,
-        speech: speechLog.splice(0).map((e) => ({ ...e, dt: e.dt === undefined ? null : num(e.dt), at: e.at ? e.at.map(num) : null })),
-      });
-    };
-    const frames = (count, name) => { for (let k = 0; k < count; k++) act(name, () => line.update(DT)); };
-
-    act('lines', () => ROBBER_LINES.join('|'));
-    act('update-closed', () => line.update(DT));
-    act('tap-closed', () => root.listeners.click());
-    act('open', () => line.open());
-    act('open-again', () => line.open());
-    frames(30, 'update');
-    act('tap-skip', () => root.listeners.click());
-    frames(10, 'update');
-    act('key-repeat', () => key('Space', true));
-    act('key-other', () => key('KeyA'));
-    act('resize', () => { size.w = 932; size.h = 430; controller.update(aspect()); });
-    frames(3, 'update');
-    act('key-enter', () => key('Enter'));
-    act('update-after', () => line.update(DT));
-    act('key-closed', () => key('Space'));
-
-    taxi.x = -31; taxi.z = 22;
-    act('open-2', () => line.open());
-    frames(5, 'update');
-    act('cancel', () => line.cancel());
-    act('cancel-again', () => line.cancel());
-    act('tap-after-cancel', () => root.listeners.click());
-
-    taxi.x = 3; taxi.z = 40;
-    controller.cutTo(0, 30, controller.state.zoom, 0, aspect());
-    act('open-3', () => line.open());
-    act('tap-skip', () => root.listeners.click());
-    act('tap-dismiss', () => root.listeners.click());
-    act('open-4', () => line.open());
-    act('key-space', () => key('Space'));
-    frames(2, 'update');
-    act('key-space-2', () => key('Space'));
-
-    // Its markup missing: every method a no-op and `open` answers false, which main.js reads as
-    // "raise the alarm now" (L2018).
-    const idle = make({});
-    emit({ act: 'idle', open: idle.open(), isOpen: idle.isOpen(), update: idle.update(DT) ?? null, cancel: idle.cancel() ?? null, done });
-    document.body = wasBody;
-    window.addEventListener = wasListen;
-  },
-
-  /** The chase icon's model (not live under the docked HUD): up, cooling as the cop loses them, lost, up again, caught. */
-  chasesiren: async ({ emit }) => {
-    stubDom();
-    let drawn = null;
-    let draws = 0;
-    globalThis.__traceRenderer = class {
-      setPixelRatio() {} setSize() {} setClearColor() {}
-      render(scene) { drawn = scene; draws += 1; }
-    };
-    let clock = 1000;
-    const wasNow = performance.now;
-    performance.now = () => clock;
-    const { createChaseSiren } = await import('../../src/game/chasesiren.js');
-    const el = mkEl();
-    const siren = withEls({ 'chase-siren': el }, () => createChaseSiren());
-    const canvas = el.children[0];
-    siren.update(false);
-    for (let n = 0; n < 400; n++) {
-      clock += n === 60 ? 250 : n % 9 === 4 ? 33.4 : 16.7;
-      const active = within(n, 10, 150) || within(n, 260, 330);
-      const losing = within(n, 60, 120) ? (n - 60) / 60 : within(n, 120, 150) ? 1.2 : 0;
-      siren.update(active, { losing, caught: n >= 330 });
-      const group = drawn?.children.find((c) => c.isGroup) ?? null;
-      const dome = group?.children[2].material.uniforms;
-      const rays = group?.children[4];
-      emit({
-        n,
-        on: siren.isOn(),
-        classes: [el.classes.has('is-on'), el.classes.has('is-cooling')],
-        aria: el.attributes['aria-hidden'] ?? null,
-        opacity: canvas.style.opacity === undefined || canvas.style.opacity === '' ? null : num(Number(canvas.style.opacity)),
-        draws,
-        yaw: dome ? num(dome.uYaw.value) : null,
-        flash: dome ? num(dome.uFlash.value) : null,
-        rayOpacity: rays ? num(rays.children[0].children[0].material.opacity) : null,
-        rayScale: rays ? rays.children.map((p) => num(p.scale.x)) : null,
-        rotZ: group ? num(group.rotation.z) : null,
-      });
-    }
-    performance.now = wasNow;
-  },
-
-  /** The cop's shout (not live: `copChat` is false): times out, loses its car, the run ends under it, a second cop. */
-  copshout: async ({ emit }) => {
-    stubDom();
-    const { createCopShout, SHOUT_TITLE, SHOUT_LINE, SHOUT_SECONDS } = await import('../../src/game/copshout.js');
-    const { speechLog } = await import('./_speechstub.mjs');
-    const { viewport, project } = await phoneCamera();
-    const root = mkEl();
-    const shout = withEls({ 'cop-shout': root }, () => createCopShout({ project, viewport }));
-    const out = (name) => emit({
-      act: name,
-      open: shout.state.open,
-      left: num(shout.state.left),
-      speech: speechLog.splice(0).map((e) => ({ ...e, dt: e.dt === undefined ? null : num(e.dt), at: e.at ? e.at.map(num) : null })),
-    });
-    emit({ consts: [SHOUT_TITLE, SHOUT_LINE, SHOUT_SECONDS] });
-    const cop = { police: true, x: 5, z: 3 };
-    const other = { police: true, x: -20, z: 14 };
-    shout.update(DT); out('update-closed');
-    shout.show(cop); out('show');
-    for (let k = 0; k < 140; k++) { cop.x += 0.2; cop.z -= 0.05; shout.update(DT); out('update'); }
-    shout.show(cop); out('show-2');
-    for (let k = 0; k < 10; k++) { cop.x += 0.2; shout.update(DT); out('update'); }
-    cop.police = false; cop.x = 400;
-    shout.update(DT); out('recycled');
-    cop.police = true; cop.x = 9;
-    shout.show(cop); out('show-3');
-    for (let k = 0; k < 5; k++) { shout.update(DT); out('update'); }
-    shout.show(other); out('show-other');
-    for (let k = 0; k < 5; k++) { other.z += 0.3; shout.update(DT); out('update'); }
-    shout.update(DT, { over: true }); out('over');
-    shout.update(DT); out('update-after');
   },
 };

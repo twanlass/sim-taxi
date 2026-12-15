@@ -1311,22 +1311,10 @@ final class Race {
             offer.setPosition(offerPosition.x, offerPosition.y, offerPosition.z)
         }
         if let ring = kit.node("race-finish-ring") {
-            ring.visible = finishRing.visible
-            ring.setPosition(finishRing.position.x, finishRing.position.y, finishRing.position.z)
-            ring.setScale(finishRing.scale)
-            // LOOK: the ring's paint is TargetRing's (geometry/targetring.js): 'ring-sweep' turns by
-            // the uniform `uHead` (`finishRing.sweepHead`, tail SWEEP_TAIL), 'ring-fill' has
-            // `fillOpacity`, and the checkpoint's 'ring-dot' pulses by scale and opacity.
-            if let dot = kit.node("ring-dot", under: ring) {
-                dot.visible = finishRing.dotVisible
-                dot.setScale(finishRing.dotScale)
-                dot.opacity = Float(finishRing.dotOpacity)
-            }
-            if let sweep = kit.node("ring-sweep", under: ring) {
-                sweep.visible = finishRing.sweepVisible
-                sweep.opacity = Float(finishRing.sweepOpacity)
-            }
-            kit.node("ring-fill", under: ring)?.opacity = Float(finishRing.fillOpacity)
+            // The disc and its four layers ('ringRim', 'ringFill', 'ringSweep', 'ringDot') as the fare
+            // board poses its own (FaresPose.swift `RingNodes`): baked white, the checkpoint look.
+            // LOOK: 'ringSweep' turns by the uniform `uHead` (`finishRing.sweepHead`), as there.
+            RingNodes(kit, ring).pose(finishRing, baked: finishRing.color)
         }
         if let flag = kit.node("race-flag") {
             flag.visible = flagVisible

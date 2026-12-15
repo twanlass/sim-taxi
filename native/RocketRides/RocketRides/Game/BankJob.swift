@@ -104,7 +104,7 @@ private let BJ_CORNER_ROOM = 0.25
 private let BJ_CAR_REACH = 8.0
 
 private func bjLerp(_ a: Double, _ b: Double, _ t: Double) -> Double { a + (b - a) * t }
-private func bjDist(_ a: XZ, _ b: XZ) -> Double { hypot(b.x - a.x, b.z - a.z) }
+private func bjDist(_ a: XZ, _ b: XZ) -> Double { jsHypot(b.x - a.x, b.z - a.z) }
 
 /// A point with a height (`{x, y, z}` in the web's frontage and the cut's frame).
 struct BankJobPoint { var x: Double; var y: Double; var z: Double; var xz: XZ { XZ(x: x, z: z) } }
@@ -174,19 +174,9 @@ struct BankJobCar {
     var wid: Double? = nil
 }
 
-/// The stand-in car the cash trail is fed from: the sack is what sheds the notes, so the "tailpipe"
-/// is the robber.
-struct BankJobSack { var x: Double, z: Double, yaw: Double, v: Double, crashed: Bool }
-
-/// game/cashtrail.js as the cut calls it (`kick(car, y)`, `feed(dt, on, car, y)`, `update(dt)`).
-struct BankJobCashTrail {
-    var kick: (BankJobSack, Double) -> Void
-    var feed: (Double, Bool, BankJobSack, Double) -> Void
-    var update: (Double) -> Void
-}
-
 /// geometry/person.js's figure as the cut poses one: `group.position`, `group.rotation` (Euler XYZ),
-/// and the poses it plays. `Person` gives all of them.
+/// and the poses it plays. `Person` (the people rig) gives all of them; the fare board's
+/// `FarePerson` has no `run`/`hopIn`/`idle`/`tumble`, so the robber is a `Person` too.
 protocol BankJobFigure: AnyObject {
     var position: SIMD3<Double> { get set }
     var rotation: SIMD3<Double> { get set }
@@ -196,6 +186,11 @@ protocol BankJobFigure: AnyObject {
     func tumble(_ t: Double, _ limp: Double)
     func run(_ cadence: Double, _ shove: Double) -> Double
     func hopIn(_ k: Double, _ fromX: Double, _ fromZ: Double, _ inX: Double, _ inZ: Double)
+}
+
+extension Person: BankJobFigure {
+    var position: SIMD3<Double> { get { group.position } set { group.position = newValue } }
+    var rotation: SIMD3<Double> { get { group.rotation } set { group.rotation = newValue } }
 }
 
 /// The robber's fare, as far as the cut touches it: `fare.slot.passenger.group` (its position is
@@ -385,7 +380,7 @@ final class BankJob {
         let inside = taxiDoorPoint(site, taxi, side, -BJ_DOOR_REACH)
         // The shove: the robber passes the bystander at arm's length on the side they came from.
         let toBy = XZ(x: home.x - steps.x, z: home.z - steps.z)
-        let h = hypot(toBy.x, toBy.z)
+        let h = jsHypot(toBy.x, toBy.z)
         let l = h == 0 ? 1 : h
         let contact = XZ(x: home.x - (toBy.x / l) * BJ_SHOVE_GAP, z: home.z - (toBy.z / l) * BJ_SHOVE_GAP)
         let reach = bjDist(contact, run) / 2 + BJ_CAR_REACH
@@ -416,9 +411,9 @@ final class BankJob {
         let home = plan.home
         let push = shovePush(site, plan.toBy)
         // ...but never into the cab: the landing is pulled short of the taxi's body.
-        let pl = hypot(push.x, push.z)
+        let pl = jsHypot(push.x, push.z)
         var slide = BJ_FALL_SLIDE
-        while slide > 0.4 && hypot(home.x + (push.x / pl) * slide - taxi.x, home.z + (push.z / pl) * slide - taxi.z) < BJ_TAXI_CLEAR { slide -= 0.1 }
+        while slide > 0.4 && jsHypot(home.x + (push.x / pl) * slide - taxi.x, home.z + (push.z / pl) * slide - taxi.z) < BJ_TAXI_CLEAR { slide -= 0.1 }
         let landing = XZ(x: home.x + (push.x / pl) * slide, z: home.z + (push.z / pl) * slide)
         let fwd = XZ(x: cos(taxi.yaw), z: -sin(taxi.yaw))
         var frame = [
@@ -440,7 +435,7 @@ final class BankJob {
     // --- the module ----------------------------------------------------------------------------
 
     let site: BankJobSite
-    private let cashTrail: BankJobCashTrail
+    private let cashTrail: CashTrail
     private let controller: CityCamera
     private let setDoor: (Double, Double) -> Void
     /// `(name, x?, z?)`: a one-shot, placed where given. The cut plays 'angry' at the bystander's
@@ -502,13 +497,15 @@ final class BankJob {
         var shoved = false
         var doorOpened = false
         var done = false
-        var sack: BankJobSack
+        // A stand-in car for the cash trail: the sack is what is shedding notes, so the "tailpipe"
+        // is the robber.
+        var sack: CashTrailSack
         var landing = XZ(x: 0, z: 0)
         var frame: [BankJobPoint] = []
         var focus: (x: Double, z: Double, zoom: Double)? = nil
         var onIn: ((XZ) -> Void)? = nil
         init(fare: BankJobFare, taxi: BankJobCar, side: Double, run: XZ, inside: XZ, legs: [(a: XZ, b: XZ)],
-             length: Double, speed: Double, contactAt: Double, runFor: Double, sack: BankJobSack) {
+             length: Double, speed: Double, contactAt: Double, runFor: Double, sack: CashTrailSack) {
             self.fare = fare; self.taxi = taxi; self.side = side; self.run = run; self.inside = inside; self.legs = legs
             self.length = length; self.speed = speed; self.contactAt = contactAt; self.runFor = runFor; self.sack = sack
         }
@@ -534,7 +531,7 @@ final class BankJob {
     ///   - scenery / skippable / classicFraming: `?bankfare=classic`, `?robberyskip=classic`,
     ///     `?robberycam=classic`; all false on the default path
     ///   - cars: the traffic, stopped with the world for the cut, so the robber runs round them
-    init(site: BankJobSite, bystander: BankJobFigure, cashTrail: BankJobCashTrail, controller: CityCamera,
+    init(site: BankJobSite, bystander: BankJobFigure, cashTrail: CashTrail, controller: CityCamera,
          setDoor: @escaping (Double, Double) -> Void, play: @escaping (String, XZ?) -> Void = { _, _ in },
          scenery: Bool = false, skippable: Bool = false, classicFraming: Bool = false,
          cars: @escaping () -> [BankJobCar] = { [] }) {
@@ -719,7 +716,7 @@ final class BankJob {
                     length: length, speed: speed,
                     contactAt: (bjDist(site.doorway.xz, site.steps.xz) + bjDist(site.steps.xz, plan.contact)) / speed,
                     runFor: length / speed,
-                    sack: BankJobSack(x: site.doorway.x, z: site.doorway.z, yaw: 0, v: speed, crashed: false))
+                    sack: CashTrailSack(x: site.doorway.x, z: site.doorway.z, yaw: 0, v: speed, crashed: false))
         cut = c
         by.yaw = atan2(push.x, push.z)
         // Where they land (pulled short of the cab), and everything the camera has to hold.

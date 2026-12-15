@@ -217,7 +217,44 @@ const beat = (frame) => (frame % 30 < 4 ? 0.9 : 0.1);
 const silent = () => 0;
 const idleAgain = (n) => (ctl, race) => race.state.phase === 'waiting' && race.state.offers >= n;
 
+// hydraulics.js driven directly: every kick, the rest poses, the hop and its rebound, the stroke's
+// ends, a long frame's substeps, a kick it does not know, reset. [frame, action, args]
+const HYD_PLAN = [
+  [5, 'hop'], [6, 'hop'], [70, 'pump'], [90, 'bigPump'], [92, 'bigPump'], [94, 'bigPump'],
+  [140, 'nose'], [150, 'tail'], [160, 'left'], [170, 'right'], [175, 'left'],
+  [200, 'rest', ['LIFT_MIN', -0.08]], [205, 'tail'], [260, 'rest', [-0.5, 0.3, -0.3]],
+  [300, 'rest', [0.6, -0.4, 0.4]], [302, 'pump'], [340, 'rest', []], [345, 'hop'], [360, 'hop'],
+  [400, 'nope'], [420, 'reset'], [425, 'hop'], [430, 'long', [1 / 15]], [431, 'long', [0.2]],
+  [432, 'long', [0.001]],
+];
+async function hydraulics({ every, emit }) {
+  const { createHydraulics, LIFT_MIN } = await import('../../src/game/hydraulics.js');
+  const hyd = createHydraulics();
+  for (let frame = 0; frame < 520; frame++) {
+    const did = [];
+    let dt = 1 / 60;
+    for (const [at, name, args = []] of HYD_PLAN) {
+      if (at !== frame) continue;
+      did.push(name);
+      const a = args.map((x) => (x === 'LIFT_MIN' ? LIFT_MIN : x));
+      if (name === 'rest') hyd.setRest(...a);
+      else if (name === 'reset') hyd.reset();
+      else if (name === 'long') dt = a[0];
+      else hyd.kick(name);
+    }
+    hyd.update(dt);
+    const s = hyd.state;
+    if (frame % every === 0 || did.length || (s.hop > 0 && frame % 2 === 0)) {
+      emit({
+        frame, did, s: [s.lift, s.pitch, s.roll, s.hop, s.vLift, s.vPitch, s.vRoll, s.vHop].map(num),
+        rest: [s.rest.lift, s.rest.pitch, s.rest.roll].map(num), busy: hyd.busy(),
+      });
+    }
+  }
+}
+
 export const scenarios = {
+  hydraulics,
   // Asked, taken, staged, the look at the finish, the count with the pill down on the "2" (the rocket
   // start), the race on Loco, the taxi home first, the rival driven in beside it, the pay, the rival off.
   'race-won': (ctx) => play(ctx, {
@@ -228,11 +265,17 @@ export const scenarios = {
   'race-lost': (ctx) => play(ctx, {
     bass: silent, answer: () => 'accept', loco: 'fishtail', boost: false, hold: 300, done: idleAgain(1),
   }),
-  // "Nope"; the rest; asked again and taken; something that owns the run turns up in the look at the
-  // finish (`interrupted`): void, the racer back to offering; then the run ends (`abandon`) and it leaves.
+  // "Nope"; the rest; offered again, a rider aboard before the tap (`canStart`, 'unavailable') and
+  // off again; asked and taken; something that owns the run turns up in the look at the finish
+  // (`interrupted`): void, the racer back to offering; then the run ends (`abandon`) and it leaves.
   'race-declined': (ctx) => play(ctx, {
     bass: beat, answer: (n) => (n === 1 ? 'decline' : 'accept'), loco: null, boost: false,
     on: (type, detail, ctl) => {
+      if (type === 'available' && ctl.asks === 1 && !ctl.flicked) {
+        ctl.flicked = true;
+        ctl.at(10, 'carry', () => { ctl.carrying = true; });
+        ctl.at(30, 'drop', () => { ctl.carrying = false; });
+      }
       if (type === 'lined-up') ctl.at(90, 'interrupt', () => { ctl.interrupted = true; });
       if (type === 'void') {
         ctl.at(30, 'uninterrupt', () => { ctl.interrupted = false; });

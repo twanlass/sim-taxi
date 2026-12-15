@@ -149,7 +149,7 @@ final class SirenGlow {
                                         (projected.x * 0.5 + 0.5) * w,
                                         (-projected.y * 0.5 + 0.5) * h,
                                         w, h,
-                                        hypot(taxi.x - car.x, taxi.z - car.z))
+                                        jsHypot(taxi.x - car.x, taxi.z - car.z))
         guard let found else {
             visible = false
             return
