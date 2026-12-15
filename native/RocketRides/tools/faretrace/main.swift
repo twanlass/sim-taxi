@@ -171,6 +171,20 @@ do {
     }
 }
 
+// --- boost meter -----------------------------------------------------------------------------
+do {
+    let rng = Rng(906)
+    let meter = BoostMeter()
+    var pouring = false
+    var level = 0.4
+    for n in 0..<1500 {
+        if rng.chance(0.02) { pouring.toggle() }
+        level = max(0, min(1, level + (pouring ? 0.01 : -0.002)))
+        meter.update(rng.pick([1.0 / 60, 1.0 / 30, 1.0 / 120]), level, pouring)
+        emit([("sec", .s("boostmeter")), ("n", .i(n)), ("state", .a([r(meter.state.pct), r(meter.state.fill), r(meter.state.pulse)]))])
+    }
+}
+
 // --- sight -----------------------------------------------------------------------------------
 do {
     let rng = Rng(903)

@@ -13,6 +13,7 @@
  *   difficulty  the curve's every reader, over modes, floors and a pin
  *   combo       a scripted run of lands, damage, walk-outs and verdicts
  *   waves       the wave tables, then a scripted run of clocks, drop-offs and strikes
+ *   boostmeter  the gauge's level, glow and throb through seeded top-ups
  *   sight       `sightlineClear` / `heightAt` / `groundLineClear` at seeded points, and every
  *               junction's `cornerSeen` and `onTapSite`
  *   routes      seeded origin/target pairs through every find* function, under changing sets of
@@ -39,6 +40,7 @@ import { routePath, nearestOnPath, pointAlongPath } from '../src/game/routeline.
 import * as diff from '../src/game/difficulty.js';
 import { createComboMeter, COMBO_STEPS, comboValue, formatMult } from '../src/game/combometer.js';
 import * as wavesMod from '../src/game/waves.js';
+import { createBoostMeter } from '../src/game/boostmeter.js';
 import { setHeightField, sightlineClear, heightAt, groundLineClear } from '../src/game/sightline.js';
 import {
   createFareSystem, cornerSeen, onTapSite, setTapSites, cornerFor, intersectionCentre, ratingFor, gasPriceFor, setFareSeconds,
@@ -222,6 +224,20 @@ for (let n = 1; n <= 14; n++) {
     row.state = [s.wave, s.cleared, r(s.heat), r(s.holdUntil), s.best];
     row.read = [waves.kerb(), r(waves.gap(hp)), waves.holding(elapsed), r(waves.breakLeft(elapsed)), waves.clocksHeld(elapsed), r(waves.heat(hp))];
     emit(row);
+  }
+}
+
+// --- boost meter -----------------------------------------------------------------------------
+{
+  const rng = makeRng(906);
+  const meter = createBoostMeter();
+  let pouring = false;
+  let level = 0.4;
+  for (let n = 0; n < 1500; n++) {
+    if (rng.chance(0.02)) pouring = !pouring;
+    level = Math.max(0, Math.min(1, level + (pouring ? 0.01 : -0.002)));
+    meter.update(rng.pick([1 / 60, 1 / 30, 1 / 120]), level, pouring);
+    emit({ sec: 'boostmeter', n, state: [r(meter.state.pct), r(meter.state.fill), r(meter.state.pulse)] });
   }
 }
 
