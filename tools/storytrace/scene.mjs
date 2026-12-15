@@ -182,6 +182,39 @@ export const scenarios = {
     }
   },
 
+  /**
+   * The fare board's figure (Game/FarePerson.swift) through the poses the story asks of it: the
+   * robber's hands-up `surrender` at the drop-off (game/arrest.js) facing every way, with a duffel
+   * hung and without, between a `rest` and a `wave`. Euler angles as the web leaves them.
+   */
+  'fare-poses': async ({ emit }) => {
+    stubDom();
+    const { createPerson } = await import('../../src/geometry/person.js');
+    const p = createPerson();
+    const e = (o) => o.rotation.toArray().slice(0, 3).map(num);
+    const at = (n) => p.group.getObjectByName(n);
+    const out = (k, call) => emit({
+      k, call,
+      group: { p: p.group.position.toArray().map(num), r: e(p.group), s: num(p.group.scale.x), v: p.group.visible },
+      joints: ['chest', 'legL', 'legR', 'armL', 'armR', 'shinL', 'shinR', 'foreL', 'foreR', 'bagPivot'].map((n) => e(at(n))),
+      opacity: num(p.meshes[0].material.opacity),
+    });
+    out(0, 'create');
+    let k = 1;
+    for (const bag of [null, 'duffel']) {
+      p.setLuggage(bag);
+      for (let n = 0; n < 90; n++, k++) {
+        const t = n * 0.0731;
+        const a = n * 0.53;
+        p.surrender(t, Math.sin(a) * (1 + n * 0.1), Math.cos(a) * 2 - 0.4);
+        out(k, 'surrender');
+      }
+      p.rest(); out(k++, 'rest');
+      p.wave(1.3); out(k++, 'wave');
+      p.surrender(0.4, -1, 0); out(k++, 'surrender');
+    }
+  },
+
   /** The cut from the cab stopped short of the junction, in the lane toward it. */
   'bankjob-toward': async ({ run, emit, every }) => cutFrom('toward', { run, emit, every }),
   /** ...in the lane away from it: the landing is pulled short of the cab. */

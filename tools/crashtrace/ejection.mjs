@@ -38,11 +38,10 @@ export default function run(t) {
   t.input({ throws: list });
   let frame = 0;
   const sample = (extra = {}) => {
-    const first = frame === 0;
     t.emit(frame++, {
       ...extra, active: ejection.active(), landing: ejection.landing(), throwScale: ejection.throwScale(), air: ejection.airTime(),
-      root: t.node(root), pivot: t.node(pivot), // The figure's pose before the first throw is createPerson's own, which the port has no part of.
-      limbs: !first ? limbs.map((l) => [l.rotation.x, l.rotation.y, l.rotation.z]) : null, lands,
+      root: t.node(root), pivot: t.node(pivot),
+      limbs: limbs.map((l) => [l.rotation.x, l.rotation.y, l.rotation.z]), lands,
     });
     lands = [];
   };

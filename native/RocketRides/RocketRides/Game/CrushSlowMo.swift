@@ -38,3 +38,14 @@ final class CrushSlowMo {
     func reset() { startAt = nil; releaseAt = nil }
     func active() -> Bool { startAt != nil }
 }
+
+/// main.js L3976-3985: the drift launch's hang (sim/traffic.js DRIFT_LAUNCH_LEN). Twenty units at a
+/// 31 u/s kick is 0.65 s of flight, over before it reads as one; slowed toward the apex it is ~1.1 s
+/// on the clock. Keyed to how far through the arc the taxi is (`hopProgress`), so it cannot outlive
+/// the flight, and at full speed at both ends. Mega Air, off the drawbridge, dips lower instead of
+/// lasting longer. `CrashWire.dilate` takes the slower of this and the crush's beat.
+let LAUNCH_SLOW_MO_MIN = 0.4
+let MEGA_SLOW_MO_MIN = 0.28
+func launchTimeScale(_ u: Double, _ min: Double = LAUNCH_SLOW_MO_MIN) -> Double {
+    1 - (1 - min) * pow(sin(Double.pi * u), 2)
+}

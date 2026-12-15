@@ -233,6 +233,15 @@ export function createPolice(scene, { lamps = true, patrolLights = false } = {})
   shell.add(body);
   const lights = lightBar(shell, group, lamps);
   const wheels = steeredWheels(shell);
+  // Named for the native kit (docs/native.md): every cruiser answers to the same names, in the
+  // order main.js builds them (the one with lamps first).
+  group.name = 'police-cruiser';
+  shell.name = 'police-cruiser-shell';
+  body.name = 'police-cruiser-body';
+  lights.housing.name = 'police-cruiser-housing';
+  lights.red.name = 'police-cruiser-red';
+  lights.blue.name = 'police-cruiser-blue';
+  for (const wheel of wheels) wheel.name = 'police-cruiser-wheel';
   /**
    * Everything that has to fade, dissolved rather than blended: `alphaHash` discards a noise-ordered
    * share of fragments below the opacity, so the car stays in the opaque pass — it keeps its place

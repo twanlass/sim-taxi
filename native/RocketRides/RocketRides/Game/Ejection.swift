@@ -59,11 +59,15 @@ final class Ejection {
         var scale: Double
         var seat: CV3
     }
-    /// person.js `tumble`: the Euler (XYZ) of each joint. legL/legR/armL/armR at the hip and
-    /// shoulder; shinL/shinR/foreL/foreR are `bend(kneeL, kneeR, elbowL, elbowR)`.
+    /// The figure's joints, the Euler (XYZ) of each: legL/legR/armL/armR at the hip and shoulder,
+    /// shinL/shinR/foreL/foreR at the knee and elbow. They start at `createPerson`'s own pose, which
+    /// is `rest()` then `wave(0)` (person.js L740): everything zero but the right arm, raised at
+    /// z 1.95 with its forearm at x -0.15 and z 0.25. That is what the figure wears until the first
+    /// throw, and `tumble` writes every joint from then on (its `bend` zeroes the forearms' z), so the
+    /// web's figure keeps its last tumble after `clear()` hides it, and so does this.
     struct Limbs {
-        var legL = CV3(), legR = CV3(), armL = CV3(), armR = CV3()
-        var kneeL = 0.0, kneeR = 0.0, elbowL = 0.0, elbowR = 0.0
+        var legL = CV3(), legR = CV3(), armL = CV3(), armR = CV3(0, 0, 1.95)
+        var shinL = CV3(), shinR = CV3(), foreL = CV3(-0.15, 0, 0), foreR = CV3(0, 0, 0.25)
     }
     let root = CrNode("ejection")
     let pivot = CrNode("ejection-pivot")
@@ -208,10 +212,11 @@ final class Ejection {
         limbs.legR = CV3(-1.1 * pedal * live, 0, 0.35 + 0.25 * limp)
         limbs.armL = CV3(2.6 * mill * live, 0, -0.5 - 2.3 * limp)
         limbs.armR = CV3(-2.6 * mill * live, 0, 0.5 + 2.3 * limp)
-        limbs.kneeL = (0.75 + 0.6 * pump) * live + 0.15 * limp
-        limbs.kneeR = (0.75 - 0.6 * pump) * live + 0.15 * limp
-        limbs.elbowL = -0.6 * live
-        limbs.elbowR = -0.6 * live
+        // bend(kneeL, kneeR, elbowL, elbowR): `rotation.set(k, 0, 0)` on each.
+        limbs.shinL = CV3((0.75 + 0.6 * pump) * live + 0.15 * limp, 0, 0)
+        limbs.shinR = CV3((0.75 - 0.6 * pump) * live + 0.15 * limp, 0, 0)
+        limbs.foreL = CV3(-0.6 * live, 0, 0)
+        limbs.foreR = CV3(-0.6 * live, 0, 0)
     }
     func update(_ dt: Double) {
         guard let flight else { return }

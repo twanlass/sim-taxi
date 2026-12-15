@@ -243,8 +243,13 @@ final class Clouds {
     func setOver(_ n: Double) { state.over = Int(max(0, min(Double(Clouds.POOL), jsRound(n)))); place() }
 
     /// The web's meshes are `cloud-<i>` under the `clouds` group; each keeps its built `rotation.y`.
+    /// `clouds.group.visible`: the crash replay hides the whole group while it plays (main.js L3083),
+    /// as its cuts frame the wreck from low angles the clouds would otherwise cross.
+    var groupVisible = true
+
     func pose(kit: Kit) {
         guard let group = kit.node("clouds") else { return }
+        group.visible = groupVisible
         for (i, cloud) in clouds.enumerated() {
             guard let node = kit.node("cloud-\(i)", under: group) else { continue }
             node.visible = cloud.visible

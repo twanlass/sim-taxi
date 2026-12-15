@@ -63,8 +63,7 @@ final class StoryArrestFigure: ArrestFigure, ArrestStanding {
     func settled() -> Bool { figure.settled() }
     func release(fade: Bool) { figure.release(fade: fade) }
     var standing: ArrestStanding? { figure.standing == nil ? nil : self }
-    // APPROX: geometry/person.js `surrender` (hands up) is not on FarePerson: the robber stands at rest.
-    func surrender(_ t: Double, _ dx: Double, _ dz: Double) { figure.standing?.rest() }
+    func surrender(_ t: Double, _ dx: Double, _ dz: Double) { figure.standing?.surrender(t, dx, dz) }
     func board(_ t: Double, _ dx: Double, _ dz: Double, _ inX: Double, _ inZ: Double) { figure.standing?.board(t, dx, dz, inX, inZ) }
 }
 
@@ -227,8 +226,7 @@ final class StoryWire {
         // The cut (L2986) and the bank stop it hands the fare loop (L3000).
         if let url = Bundle.main.url(forResource: "story", withExtension: "json"), let site = BankJobSite.load(url) {
             let job = BankJob(site: site, bystander: bystander, cashTrail: cashTrail, controller: camera,
-                              // LOOK: the taxi's rear door is not drawn (TaxiDoor is not wired either).
-                              setDoor: { side, angle in traffic.setTaxiDoor(angle) },
+                              setDoor: { side, angle in traffic.setTaxiDoor(side, angle) },
                               play: { [unowned self] name, at in self.game.onSound?(.play(name, x: at?.x, z: at?.z)) },   // L2992
                               scenery: false, skippable: false, classicFraming: false,
                               cars: { traffic.cars.map { BankJobCar(x: $0.x, z: $0.z, yaw: $0.yaw, isTruck: $0.isTruck, isTaxi: $0.isTaxi) } })
@@ -518,11 +516,12 @@ final class StoryWire {
         }
         for cruiser in cruisers {
             cruiser.update(dt)
-            // The cruiser's own shell (sim/police.js's group) is not in the kit: the car it wears is
-            // drawn as the ordinary police car it is, where traffic left a hole for the skin, and its
-            // fade is that car's instance alpha (`cruiserFades`, a dissolve as the web's alphaHash).
-            // APPROX: nothing drawn once it is let loose off the map, and its shadow stays whole
-            // through the fade (the web drops `castShadow` under half).
+            // While it wears a traffic car, the car is drawn as the ordinary police car it is, where
+            // traffic left a hole for the skin, and its fade is that car's instance alpha
+            // (`cruiserFades`, a dissolve as the web's alphaHash). Once it is let loose off the map the
+            // traffic car is retired and the cruiser's own shell drives on: `pose(kit:)` draws that
+            // from the kit. APPROX: its shadow stays whole through the fade (the web drops
+            // `castShadow` under half), and the loose shell has no fade.
             if let cop = cruiser.state.cop, cruiser.shellVisible, let m = cop.skinMatrix, cruiser.opacity > 0 {
                 traffic.writeAmbient(cop, m)
                 // writeAmbient lights the lamps full; the skin's own level (the cruiser's lamps) wins.
@@ -851,6 +850,7 @@ final class StoryWire {
 
     func pose(kit: Kit) {
         bankJob?.pose(kit: kit)
+        poseLooseCruisers(kit)
         bystanderRig?.write()
         // Over the fare board's own pose of the robber's slot, for as long as the cut has them.
         if bankJob?.running() == true { robberRig?.write() }
@@ -897,6 +897,50 @@ final class StoryWire {
             add(at(0.42), copLights.BLUE, c.blueLamp, 34, 1.7)
         }
         return out
+    }
+
+    /// sim/police.js's own group, one per cruiser in main.js's order (`police-cruiser`, its shell,
+    /// body, housing, two pods and two front wheels), shown only for a cruiser let loose: the group at
+    /// the cruiser's own position and quaternion, wheels straight (`release` zeroes them), the bar's
+    /// pods as `update` leaves them.
+    private struct CruiserShell { let group: KitNode, shell: KitNode, red: KitNode?, blue: KitNode?, wheels: [KitNode] }
+    private var cruiserShells: [CruiserShell]? = nil
+    private func findCruiserShells(_ kit: Kit) -> [CruiserShell] {
+        var groups = kit.all("police-cruiser")
+        if groups.isEmpty {
+            // A kit baked before the names: the cruisers are the scene's unnamed top-level groups
+            // whose one shell group holds six meshes (body, housing, red, blue and two wheels).
+            groups = kit.roots.map { kit.nodes[$0] }.filter { g in
+                guard g.name.isEmpty, g.type == "Group", let first = kit.children(of: g).first else { return false }
+                let parts = kit.children(of: first)
+                return first.name.isEmpty && first.type == "Group" && parts.count == 6 && parts.allSatisfy { $0.type == "Mesh" }
+            }
+        }
+        let found: [CruiserShell] = groups.compactMap { g in
+            guard let shell = kit.children(of: g).first else { return nil }
+            let parts = kit.children(of: shell)
+            guard parts.count == 6 else { return nil }
+            return CruiserShell(group: g, shell: shell, red: parts[2], blue: parts[3], wheels: [parts[4], parts[5]])
+        }
+        if found.count < cruisers.count { print("[native] story: the kit has \(found.count) cruiser shells for \(cruisers.count) cruisers: re-bake it") }
+        return found
+    }
+    private func poseLooseCruisers(_ kit: Kit) {
+        if cruiserShells == nil { cruiserShells = findCruiserShells(kit) }
+        for (k, c) in cruiserShells!.enumerated() {
+            guard k < cruisers.count else { c.shell.visible = false; continue }
+            let cruiser = cruisers[k]
+            let loose = cruiser.state.loose.map { !$0.done } ?? false
+            let shown = loose && cruiser.state.cop == nil && cruiser.shellVisible && cruiser.opacity > 0.5
+            c.shell.visible = shown
+            guard shown else { continue }
+            c.group.position = SIMD3(Float(cruiser.position.x), Float(cruiser.position.y), Float(cruiser.position.z))
+            let q = cruiser.quaternion
+            c.group.quaternion = simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w))
+            for w in c.wheels { w.setEuler(0, cruiser.wheelAngle, 0) }
+            c.red?.visible = cruiser.redVisible
+            c.blue?.visible = cruiser.blueVisible
+        }
     }
 
     func instances() -> [String: InstanceSet] {

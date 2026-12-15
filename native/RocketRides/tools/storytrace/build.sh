@@ -5,7 +5,7 @@
 # files are listed, one name per line, in tools/storytrace/<set>.files. No set builds all four.
 # Every other Game/*.swift (the integration line's) is compiled in too, as the other trace CLIs do,
 # except Game.swift, which reads UI/ (GameSettings.shared) and so cannot build without it, and
-# GameStory.swift, the story's wiring into Game.
+# GameStory.swift and CrashWire.swift, the story's and the crash's wiring into Game.
 cd "$(dirname "$0")/../.." || exit 1
 SETS="core effects scene race"; OUT=build/story/storytrace
 case "$1" in core|effects|scene|race) SETS=$1; OUT=build/story/storytrace-$1; shift ;; esac
@@ -18,8 +18,7 @@ for f in RocketRides/Game/*.swift; do
   b=$(basename $f)
   [ "$b" = Game.swift ] && continue
   [ "$b" = GameStory.swift ] && continue   # extension-like wiring over Game: goes with it
-  [ "$b" = CrashWire.swift ] && continue   # holds a Game: the collisions' wiring
-  [ "$b" = ShellWire.swift ] && continue   # holds a Game: the tutorial's wiring
+  [ "$b" = CrashWire.swift ] && continue   # the crash's wiring over Game, the same
   echo "$STORY" | grep -qx "$b" && continue
   BASE="$BASE $f"
 done

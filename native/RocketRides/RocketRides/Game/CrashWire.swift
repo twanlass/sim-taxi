@@ -193,8 +193,7 @@ final class CrashWire {
                              wreckage: wreckage, taxiGroup: taxiGroup,
                              overlay: { [unowned self] o in self.overlay(o) },
                              onImpact: { [unowned game] _ in game.onCrashCue?(.replayImpact) },
-                             // LOOK: `hide: [clouds.group]`: the clouds stay up through the replay.
-                             hide: [], scrub: [ejection, windshield, struckGlass],
+                             hide: game.fx.map { [CloudsGroup($0.clouds)] } ?? [], scrub: [ejection, windshield, struckGlass],
                              lastHold: (Iris.HOLD_MS + Iris.SHUT_MS + Iris.BLACK_MS) / 1000,
                              heightAt: Sightline.heightAt)
         // The iris (L3072): the frame in points, as the HUD's IrisView draws it.
@@ -442,7 +441,7 @@ final class CrashWire {
         }
     }
 
-    /// L9287-9297: the crush's slow motion, under the ending's when there is one. Answers the sim
+    /// L9287-9297: the crush's slow motion, the Big Air's hang, under the ending's when there is one. Answers the sim
     /// seconds this wall step is worth, and stamps them on `simClock`.
     func dilate(_ wallDt: Double) -> Double {
         let now = nowMs
@@ -451,8 +450,11 @@ final class CrashWire {
         if let e = game.flow?.ending, now < e.slowMoUntil {
             let t = 1 - (e.slowMoUntil - now) / RunFlow.SLOW_MO_DURATION
             dt *= min(crushScale, e.slowMoMin + (1 - e.slowMoMin) * t)
+        } else if onDriftLaunch(game.traffic.taxi), let u = hopProgress(game.traffic.taxi) {
+            // The drift launch's hang (L9292): slowed toward the apex, full speed at both ends.
+            let taxi = game.traffic.taxi
+            dt *= min(crushScale, launchTimeScale(u, taxi.hopKind == "bridge" ? MEGA_SLOW_MO_MIN : LAUNCH_SLOW_MO_MIN))
         } else {
-            // APPROX: the Big Air's own slow motion (`launchTimeScale`, L9292) is not ported.
             dt *= crushScale
         }
         simClock += dt
@@ -466,7 +468,7 @@ final class CrashWire {
         replay.update(wallDt)
         if !replay.active() {
             if let flow = game.flow { game.perform(flow.replayEnded()) }
-        } else if irisOnTaxi, let at = replay.progress(), at.shot == REPLAY_SHOTS - 1 {
+        } else if irisOnTaxi, !Game.reducedMotion(), let at = replay.progress(), at.shot == REPLAY_SHOTS - 1 {
             if at.u < at.to { iris.track(irisSpot, (at.u - at.from) / (at.to - at.from), now: nowMs) }
             else { iris.tick(now: nowMs) }
         }
@@ -712,22 +714,29 @@ final class CrashWire {
             k.scale = v(n.scale)
             k.visible = n.visible
         }
-        if ejection.active() {
-            if let p = kitPerson {
-                // person.js `tumble` zeroes the figure's own rotation and position, at scale 1.
-                p.position = .zero
-                p.quaternion = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
-                p.scale = SIMD3(1, 1, 1)
-            }
-            let l = ejection.limbs
-            kitLimbs["legL"]?.setEuler(l.legL.x, l.legL.y, l.legL.z)
-            kitLimbs["legR"]?.setEuler(l.legR.x, l.legR.y, l.legR.z)
-            kitLimbs["armL"]?.setEuler(l.armL.x, l.armL.y, l.armL.z)
-            kitLimbs["armR"]?.setEuler(l.armR.x, l.armR.y, l.armR.z)
-            kitLimbs["shinL"]?.setEuler(l.kneeL, 0, 0)
-            kitLimbs["shinR"]?.setEuler(l.kneeR, 0, 0)
-            kitLimbs["foreL"]?.setEuler(l.elbowL, 0, 0)
-            kitLimbs["foreR"]?.setEuler(l.elbowR, 0, 0)
+        // The figure's own group stays where `createPerson` and `tumble` both leave it (identity at
+        // scale 1: `wave(0)`'s sway is sin(0)), and every joint is written whether or not it is in
+        // the air, from createPerson's default pose until the first throw (Ejection.Limbs).
+        if let p = kitPerson {
+            p.position = .zero
+            p.quaternion = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+            p.scale = SIMD3(1, 1, 1)
+        }
+        let l = ejection.limbs
+        for (name, e) in [("legL", l.legL), ("legR", l.legR), ("armL", l.armL), ("armR", l.armR),
+                          ("shinL", l.shinL), ("shinR", l.shinR), ("foreL", l.foreL), ("foreR", l.foreR)] {
+            kitLimbs[name]?.setEuler(e.x, e.y, e.z)
         }
     }
+}
+
+/// `clouds.group` as the replay's `hide` list holds it (main.js L3083): only its visibility is read
+/// and written.
+private final class CloudsGroup: TapeNode {
+    let clouds: Clouds
+    init(_ clouds: Clouds) { self.clouds = clouds }
+    var tapePosition: CV3 { get { CV3(0, 0, 0) } set {} }
+    var tapeQuaternion: CQ { get { CQ(0, 0, 0, 1) } set {} }
+    var tapeScale: CV3 { get { CV3(1, 1, 1) } set {} }
+    var tapeVisible: Bool { get { clouds.groupVisible } set { clouds.groupVisible = newValue } }
 }

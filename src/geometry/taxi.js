@@ -675,6 +675,9 @@ function buildDoors(group) {
     const gap = new THREE.Mesh(bakeColor(gapGeo, color('taxiTrim')), propMaterial());
     gap.userData.pickable = 'taxi';
 
+    // Named for the native kit (docs/native.md), the way the mirrors are: +z is the right flank.
+    hinge.name = side > 0 ? 'taxi-door-hinge-right' : 'taxi-door-hinge-left';
+    gap.name = side > 0 ? 'taxi-door-gap-right' : 'taxi-door-gap-left';
     setShown(hinge, false);
     setShown(gap, false);
     group.add(hinge, gap);

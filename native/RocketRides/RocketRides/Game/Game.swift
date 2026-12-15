@@ -1,5 +1,8 @@
 import Foundation
 import simd
+#if canImport(UIKit)
+import UIKit      // UIAccessibility.isReduceMotionEnabled, for `reducedMotion()` alone
+#endif
 
 /// The game the app runs: main.js's `tick()` in the web's order (docs/native.md), over the baked
 /// network (Data/sim.json) and the kit's nodes. Stepped at the web's fixed 1/60 whatever the display
@@ -11,6 +14,9 @@ final class Game {
     let camera: CityCamera
     let kit: Kit?
     private var taxiMesh: TaxiMesh?
+    /// game/taxidoor.js (main.js L4120): the rear door a rider climbs in through, swung on the flank
+    /// the fare loop latched and slammed behind them; drawn by `TaxiMesh.setDoor`.
+    private lazy var taxiDoor = TaxiDoor(setDoor: { [unowned self] side, angle in self.traffic.setTaxiDoor(side, angle) })
     // The world's moving parts (Data/world.json; docs/native.md).
     private(set) var world: WorldState?
     private(set) var drawbridge: Drawbridge?
@@ -245,6 +251,17 @@ final class Game {
             if let site = data.garage {
                 fx?.garage?.useDoor(rest: data.doorRest, head: data.doorHead)
                 garageSite = site
+                // main.js L2968: the welder behind the shut door on a repair visit, off the same
+                // dust and sparks as everything else. city/garage.js APRON_Y is PAVEMENT_Y + 0.01.
+                if let fx {
+                    fx.repairFx = RepairFx(site: RepairFx.Site(curtainX: site.curtainX, doorZ: site.doorZ, doorW: site.doorW),
+                                           apronY: data.PAVEMENT_Y + 0.01,
+                                           fx: CrashFx(dustAdd: { x, z, yaw, scale, spread, tint, y, drift in
+                                                           fx.dust.add(x, z, yaw, scale, spread, tint: tint, y: y, drift: drift ?? 1) },
+                                                       sparksBurst: { x, y, z, yaw, count, speed, reach, lift in
+                                                           fx.sparks.burst(x, y, z, yaw, count, speed, reach: reach ?? 1, lift: lift ?? 1) }),
+                                           rng: Rng(Int(runSeed) + 135))
+                }
                 stageOpening()
             }
         }
@@ -428,12 +445,20 @@ final class Game {
                         restFraming: { XZ(x: taxi.x, z: taxi.z) },
                         // The title (and the backstory) go first: `parked()`.
                         isBlocked: { [unowned self] in self.flow?.parked() ?? false },
-                        // LOOK: the kerb's dust (`dust.burst`) and the fender's glint wait on their effects.
+                        // Off the kerb: the boost trail's pool and call at about half a barricade's
+                        // power (main.js L11132), then the day's name as it lands.
                         onDrop: { [unowned self] in
+                            self.fx?.dust.burst(taxi.x, taxi.z, taxi.yaw, 7, 0.5)
                             if self.opening?.running() == true, let flow = self.flow { self.perform(flow.openingDropped()) }
-                        }, onClear: {})
+                        },
+                        // The nose out into daylight: the fender catches the sun (game/glint.js).
+                        onClear: { [unowned self] in self.fx?.glint.fire() },
+                        // What a repair visit shows while the door is down to its gap (game/repairfx.js).
+                        workshop: fx?.repairFx.map { r in (start: { r.start() }, stop: { r.stop() }) })
         let d = UserDefaults.standard
-        if d.string(forKey: "vignette") == "0" || debugPickup || d.integer(forKey: "steps") > 0 { o.settle() }
+        // `-vignette 1` with `-steps` keeps it running, for a still partway through it (the dust, the glint).
+        let keep = d.string(forKey: "vignette") == "1"
+        if d.string(forKey: "vignette") == "0" || debugPickup || (d.integer(forKey: "steps") > 0 && !keep) { o.settle() }
         opening = o
     }
 
@@ -466,9 +491,8 @@ final class Game {
         h.tutorialStep = { [unowned self] in self.shell?.tutorialStep }
         h.taxiHurt = { [unowned self] in (self.traffic.taxi.hp ?? TAXI_HP) < TAXI_HP }
         h.taxiCrashed = { [unowned self] in self.traffic.taxi.crashed }
-        // L6501: the iris closes on the taxi's wreck, or on the ending's spot. LOOK: `reducedMotion`
-        // (the OS setting) is not read, so it always plays.
-        h.irisWanted = { [unowned self] in self.crash?.irisWanted ?? false }
+        // L6501: the iris closes on the taxi's wreck, or on the ending's spot; not under reduced motion.
+        h.irisWanted = { [unowned self] in !Game.reducedMotion() && (self.crash?.irisWanted ?? false) }
         h.irisDone = { [unowned self] in self.crash?.iris.done() ?? true }
         h.irisActive = { [unowned self] in self.crash?.iris.active() ?? false }
         h.irisStart = { [unowned self] in self.crash?.irisStart() }
@@ -483,6 +507,18 @@ final class Game {
         if let w = weather, let f = flow, w.snowDay != f.snowDay, UserDefaults.standard.object(forKey: "snow") == nil {
             makeWeather(snowDay: f.snowDay)
         }
+    }
+
+    /// main.js `reducedMotion()`: `prefers-reduced-motion: reduce`, which a WKWebView answers from the
+    /// system's Reduce Motion (Settings > Accessibility > Motion). Under it the iris never closes:
+    /// the card comes straight up. `-reducedmotion 1` forces it on for a still.
+    static func reducedMotion() -> Bool {
+        if UserDefaults.standard.bool(forKey: "reducedmotion") { return true }
+        #if canImport(UIKit)
+        return UIAccessibility.isReduceMotionEnabled
+        #else
+        return false
+        #endif
     }
 
     /// Whether the app opens straight into a run, with no title: `-play [story|arcade]`, and the
@@ -537,6 +573,10 @@ final class Game {
                 case .cutToDoor: opening?.cutToDoor()
                 case .boostReset: boost.reset()
                 case .weatherTurnReset: weather?.reset()   // the tick begins it again (main.js L9482)
+                // main.js L8830-8833: the cars the run spawned (the extra cruisers, the guests' ambient
+                // and trucks) off the map, then the page's roadworks zone back on a fresh cooldown.
+                case .trimToStart: traffic.trimToStart()
+                case .roadworkReset: roadwork?.reset()
                 default: break
                 }
             default: break
@@ -654,6 +694,7 @@ final class Game {
         traffic.update(dt)
         crash?.afterTraffic(dt)                              // L9639-9644: the collisions, the damage
         shell?.afterTraffic()                                // L9575: a drift's kick lands on the combo meter
+        taxiDoor.update(dt, fares?.state.fares.first { $0.boarding != nil })   // L9645
         story?.afterTraffic(dt)                              // story: the patrols, the getaway's pin, the cruisers (L9654-9671)
         boats?.update(dt)                                    // L9693
         drawbridge?.update(dt, traffic.cars)                 // L9695
@@ -899,7 +940,7 @@ final class Game {
     /// Writes the frame's state to the kit's nodes.
     func pose() {
         guard let kit else { return }
-        taxiMesh?.pose(traffic.taxiPose)
+        taxiMesh?.pose(traffic.taxiPose, doorSide: traffic.taxiDoorSide, door: traffic.taxiDoor)
         crash?.pose(kit: kit)                // the taxi's group off the wreck's stand-in, its parts, the driver
         drawbridge?.pose(kit: kit, lampOn: world?.lampOn, lampOff: world?.lampOff)
         boats?.pose(kit: kit)
@@ -943,6 +984,7 @@ final class Game {
     /// The meshes the game rewrites this frame, by node name.
     func geometries() -> [String: DynamicGeometry] {
         var out = fx?.geometries() ?? [:]
+        if let roadwork { out.merge(roadwork.drawGeometries()) { a, _ in a } }
         if routeLine.visible { out["route-line"] = routeLine.geometry }
         return out
     }

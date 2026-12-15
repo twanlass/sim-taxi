@@ -280,8 +280,12 @@ export function createRoadwork(rng, scene, camera = null, { keepClear = [] } = {
       specimens.add(mesh);
       return mesh;
     };
-    fades(new THREE.Mesh(geometry, propMaterial()));
-    fades(new THREE.Mesh(geometry, propMaterial())).receiveShadow = true;
+    // Named for the native port's kit, which draws a zone's placed meshes through these two (the
+    // trestles cast only, the hole and rubble receive too): see docs/native.md.
+    fades(new THREE.Mesh(geometry, propMaterial())).name = 'roadwork-specimen-trestles';
+    const ground = fades(new THREE.Mesh(geometry, propMaterial()));
+    ground.receiveShadow = true;
+    ground.name = 'roadwork-specimen-static';
     // The three instanced pools are not stand-ins, they are the **real meshes**, made now and
     // adopted by `build`. A stand-in cannot warm an InstancedMesh: three puts the object's uuid in
     // the key its node builds are cached under (`RenderObject.getMaterialCacheKey`), so every
