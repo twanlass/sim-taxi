@@ -311,6 +311,62 @@ bank, no race), with Joystick mode's collect-by-driving-up (`setSteered(true)`).
 Cops, the cruiser, the robbery, the street race, the drawbridge and boats, the L train, people and
 scatter, crashes, the wreck, the replay and the iris.
 
+**The street's life (branch `native-street`): ported and traced, not yet wired.** Eight web modules,
+each a Swift file of the same name in `Game/`, each traced against the web to zero:
+
+| Module | Swift | Trace (lines) | State max diff | Nodes and pools max diff |
+|---|---|---|---|---|
+| `game/birds.js` (the two flocks) | `Birds.swift` | 137 212 | 4.6e-13 | 1.1e-16 |
+| `game/ducks.js` (the rink, and a round pond made up beside it) | `Ducks.swift` | 57 602 | 1.1e-13 | 1.0e-17 |
+| `game/gulls.js` (a barge's flock, the boat scripted) | `Gulls.swift` | 354 002 | 1.4e-13 | 2.4e-7 |
+| `game/roadwork.js` (six zones' lives, + the meshes a zone builds, summed) | `Roadwork.swift` | 90 034 | 1.4e-14 | 1.1e-16 |
+| `game/flatbed.js` + `geometry/crate.js` | `Flatbed.swift`, `Crate.swift` | 87 488 | 7.1e-15 | 3.7e-8 |
+| `game/boxspill.js` + `geometry/truckdoors.js` | `BoxSpill.swift` (+ `Crate.swift`) | 117 992 | 2.8e-14 | 1.1e-16 |
+| `game/fire.js` (seven fires, the engine, a rain-out) | `Fire.swift` | 390 315 | 0 | 1.9e-6 |
+| `game/garbage.js` (the round, two wrecks, every lane shut) | `Garbage.swift` | 849 773 | 8.9e-16 | 3.8e-6 |
+
+Node and pool diffs are float32 (the kit's precision); the tolerance is 1e-9 for state and 1e-5 for
+nodes and pools. The knock-over props (`game/streetprops.js`) came in on the integration line as
+`StreetProps.swift`.
+
+How each is proven: `tools/streettrace/<module>.mjs` builds the web module under Node at main.js's
+seed offset against the game's own city (the sightline field and whatever else only the built city
+knows, baked by `tools/streetstate.mjs` into `Data/street.json`), drives it through a scripted run
+(the taxi, the boat or the knocks decided as the run goes and written into the scenario), and
+`native/RocketRides/tools/streettrace/Trace<Module>.swift` replays the scenario against the port,
+built as a Mac tool from `Sim/`, `Render/Kit.swift`, `Game/StreetMath.swift` and the files in
+`<module>.files`:
+
+```
+NODE_PATH=$HOME/Code/draw-ui/node_modules node tools/streetstate.mjs   # Data/street.json (needs the dev server on 5199)
+native/RocketRides/tools/streettrace/run.sh <module>                     # web side, Swift side, diff
+```
+
+What is not the web's, or not yet anywhere:
+
+- **Looks, marked `// LOOK:`**: the fades the web puts on a material's opacity (the flock's, the
+  roadworks zone's and its workers', the fire engine's, the garbage truck's alphaHash dissolve and
+  its bags' sheen), the fire pools' per-instance alpha, the birds' ghost-outline stamp and per-frame
+  `castShadow`, the bloom on the engine's and the truck's beacons, the roadworks' AO enrolment
+  (`markOccluder`), and the meshes a roadworks zone builds when it is
+  placed (`Roadwork.geometries()`: the hole, the rubble and the four trestle halves, as
+  non-indexed triangles; traced as sums, not yet drawn).
+- **The roadworks crew's rig** is a protocol (`RoadworkPerson`: `idle`, `flee`); `Game/Person.swift`
+  has both methods, so `extension Person: RoadworkPerson {}` and a `makePerson` that builds one with
+  `PALETTE.hiVis` and `PALETTE.hardHat` is what is left. The trace records the poses asked for.
+- **`?roadworks=classic`**, the WebGL warm-up stand-ins (`roadwork-warm`) and the zone's nodes:
+  barrier holders and trestle halves are created per zone on the web, after the kit is baked, so
+  `Roadwork.pose()` finds no node for them until the renderer can add nodes at run time.
+- **Ducks and gulls carry no geometry of their own**: the duck pool is the flock's bird body
+  (`ducks-body`), and the gulls are the `gull-<k>` nodes (with `gull-body`, `gull-wing-left`,
+  `gull-wing-right`) under each barge's `gulls` group. `Boats.swift` still leaves the gulls out; it
+  keeps `gullSeed`, `gullsClear` and `gullLift` for them.
+- **`src/` edits, names only**: the meshes and nodes these modules fill are named on the web (the
+  fire's pools, the engine's parts, the garbage truck's parts and each bag pile's anchor, the
+  roadworks' pools, holders and trestles, the ducks' pool, the gulls' bones), and roadwork.js returns
+  its `workers` for the trace. Nothing behaves differently. The kit has to be baked again to carry
+  the names.
+
 ### 6. Audio, haptics, Game Center and the thermal governor: ported and traced, not yet wired
 
 Branch `native-audio`. Everything below builds in the app and is checked on the Mac; **none of it
@@ -551,6 +607,12 @@ out of date.
 | `Platform/Haptics.swift`, `HapticPatterns.swift` | `src/util/haptics.js`, `ios/SimTaxi/HapticsBridge.swift`, `ComboHaptics.swift` | b6ab0d89 |
 | `Platform/GameCenter.swift` | `src/util/gamecenter.js`, `ios/SimTaxi/GameCenterBridge.swift` | d297ed10 |
 | `Platform/Governor.swift` | `src/game/governor.js` | 6942d3ad |
+| `Game/StreetMath.swift` | three r0.180 (`Euler` to `Quaternion` on any order, `setFromAxisAngle`, `slerp`) | 07397d63 |
+| `Game/Birds.swift`, `Ducks.swift`, `Gulls.swift` | `src/game/birds.js`, `ducks.js`, `gulls.js` (+ `src/geometry/bird.js`'s numbers) | 07397d63 |
+| `Game/Roadwork.swift` | `src/game/roadwork.js`, `src/geometry/roadworks.js` | 07397d63 |
+| `Game/Flatbed.swift`, `Crate.swift`, `BoxSpill.swift` | `src/game/flatbed.js`, `src/geometry/crate.js`, `src/geometry/truckdoors.js`, `src/game/boxspill.js` | 07397d63 |
+| `Game/Fire.swift` | `src/game/fire.js`, `src/geometry/firetruck.js` (the ladder's numbers) | 07397d63 |
+| `Game/Garbage.swift` | `src/game/garbage.js`, `src/geometry/garbage.js` (the truck's numbers) | 07397d63 |
 
 ## Handoff (2026-12-15: the fare loop, taps, route band and HUD running)
 

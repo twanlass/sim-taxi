@@ -6,7 +6,7 @@ import simd
 // to burn are scripted off `state.fires` and the step, exactly as the web side scripts them.
 func traceMain(_ ctx: TraceContext) {
     typealias J = StreetJSON
-    // The game's sightline field (Data/street.json `field`), for the vendored Sightline.swift.
+    // The game's sightline field (Data/street.json `field`), for Game/Sightline.swift.
     let f = J.o(ctx.street["field"])
     let raw = Data(base64Encoded: J.s(f["heights"])) ?? Data()
     let heights: [Float] = raw.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
