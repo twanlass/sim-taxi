@@ -12,15 +12,15 @@ let DEPOT_CALL_SECONDS = 4.5
 final class DepotCall {
     struct State { var open = false; var marked = false; var left = 0.0 }
     private(set) var state = State()
-    let bubble: Speech
+    let bubble: SpeechModel
     /// Where the tag points, in the world: the middle of the door (the UI's `project` puts it on screen).
     let anchor: SIMD3<Double>
     private let at: () -> SIMD2<Double>?
 
     /// `project`: main.js `projectToScreen`. `onEdgeTap`/`edgeTappable`: main.js L1885 (`lookAtTalker`, `isNarrow`).
-    init(project: @escaping (Double, Double, Double) -> SIMD2<Double>, host: Speech.Host = Speech.Host(), site: GarageSite,
+    init(project: @escaping (Double, Double, Double) -> SIMD2<Double>, host: SpeechModel.Host = SpeechModel.Host(), site: GarageSite,
          onEdgeTap: (() -> Bool)? = nil, edgeTappable: @escaping () -> Bool = { true }) {
-        bubble = Speech(host: host, onEdgeTap: onEdgeTap, edgeTappable: edgeTappable)
+        bubble = SpeechModel(host: host, onEdgeTap: onEdgeTap, edgeTappable: edgeTappable)
         let a = SIMD3(site.curtainX, site.focus.y + site.doorH / 2, site.doorZ)
         anchor = a
         at = { project(a.x, a.y, a.z) }

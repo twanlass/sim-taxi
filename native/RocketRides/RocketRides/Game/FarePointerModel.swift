@@ -23,7 +23,7 @@ func pieWedge(_ slices: Int, _ total: Int = Diamond.PIE_SLICES, _ r: Double = PI
     return "M0 0 L0 \(jsNumber(-r)) A\(rs) \(rs) 0 \(Double(slices) / Double(total) > 0.5 ? 1 : 0) 1 \(x) \(y) Z"
 }
 
-final class FarePointers {
+final class FarePointerModel {
     final class Arrow {
         /// Not drawn: the mark is on screen, or the slot is unused.
         fileprivate(set) var hidden = true

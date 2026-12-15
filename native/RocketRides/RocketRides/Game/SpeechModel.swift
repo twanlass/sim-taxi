@@ -174,7 +174,7 @@ func cardColourAt(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> [Int] {
 private final class DockSlot { var h = 0.0 }
 private var dockStack: [DockSlot] = []
 
-final class Speech {
+final class SpeechModel {
     /// What the UI must provide. Defaults stand in for a card nobody has measured.
     struct Host {
         /// The frame, in points (main.js `viewport`).

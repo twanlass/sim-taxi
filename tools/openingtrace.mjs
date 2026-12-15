@@ -400,7 +400,8 @@ for (; frame < 60 * 900 && phase < 7; frame++) {
   const n = band.visible ? band.geometry.drawRange.count : 0;
   const u = band.material.uniforms;
   const slot = parcels.slots[0];
-  const mp = px(marker.el.style.transform);
+  // `translate3d` carries a digit of its own: read the numbers inside the brackets.
+  const mp = px(marker.el.style.transform?.replace('translate3d', 'translate'));
   emit({
     sec: 'run', f: frame, phase,
     taxi: { x: taxi.x, z: taxi.z, yaw: taxi.yaw, v: taxi.v, kerbLift: taxi.kerbLift ?? 0, staged: Boolean(taxi.staged), signal: taxi.stageSignal ?? null,
@@ -477,7 +478,7 @@ emit({ sec: 'run', f: frame, end: true, phase });
     fares.forEach((fare, k) => fare.slot.marker.setFill(Math.max(0, 1 - f / (300 + 100 * k))));
     if (f === 400) fares[1].stage = 'riding';
     const aboard = fares.find((fare) => fare.stage === 'riding') ?? null;
-    pointers.update(aboard, fares.filter((fare) => fare.stage === 'waiting'), (fare) => `#c${fare.slot.index}`);
+    pointers.update(aboard, fares.filter((fare) => fare.stage === 'waiting'), (fare) => new THREE.Color(`#c00${fare.slot.index}0${fare.slot.index}`));
     if (f % 3) continue;
     emit({ sec: 'pointers', f, knocks: animations - before, canTap: host.classes.has('can-tap'),
       arrows: host.children.map((el) => ({

@@ -16,15 +16,15 @@ let ORDER_TITLE = "Dub Burger"
 
 final class OrderTalk {
     private(set) var open = false
-    let bubble: Speech
+    let bubble: SpeechModel
     /// Where each tag points, in the world.
     let anchors: [String: SIMD3<Double>]
     private let project: (Double, Double, Double) -> SIMD2<Double>
     private var t: Double? = nil
     private(set) var showing = -1
 
-    init(project: @escaping (Double, Double, Double) -> SIMD2<Double>, host: Speech.Host = Speech.Host(), site: LotSite) {
-        bubble = Speech(host: host)
+    init(project: @escaping (Double, Double, Double) -> SIMD2<Double>, host: SpeechModel.Host = SpeechModel.Host(), site: LotSite) {
+        bubble = SpeechModel(host: host)
         self.project = project
         let TAG_Y = KERB_H + 1.6
         anchors = [

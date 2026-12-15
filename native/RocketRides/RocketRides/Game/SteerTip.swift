@@ -11,7 +11,7 @@ private let OVER_ROOF = 3.2
 private let TEACH_SWIPES = 2
 
 final class SteerTip {
-    let bubble: Speech
+    let bubble: SpeechModel
     private let at: () -> SIMD2<Double>?
     private let line: String
     private let tagged: Bool
@@ -20,9 +20,9 @@ final class SteerTip {
     private(set) var open = false
 
     /// `stickTop`: the joystick's top in viewport points, when the tip is about the stick (no tag).
-    init(project: @escaping (Double, Double, Double) -> SIMD2<Double>, host: Speech.Host = Speech.Host(), taxi: Car,
+    init(project: @escaping (Double, Double, Double) -> SIMD2<Double>, host: SpeechModel.Host = SpeechModel.Host(), taxi: Car,
          swipes: @escaping () -> Int, canShow: @escaping () -> Bool, stickTop: (() -> SIMD2<Double>?)? = nil) {
-        bubble = Speech(host: host)
+        bubble = SpeechModel(host: host)
         at = stickTop ?? { project(taxi.x, OVER_ROOF, taxi.z) }
         line = stickTop != nil ? STICK_LINE : TIP_LINE
         tagged = stickTop == nil
