@@ -287,6 +287,13 @@ bank, no race), with Joystick mode's collect-by-driving-up (`setSteered(true)`).
   `geometry/gpumarker.js`'s pie branch with `uFillLow` at 0, which is all the pie ever sets: the
   part left is the lit crystal, the eaten part a flat black at `PIE_EATEN_ALPHA` with no glow, and
   a wall draws only on the cut. Checked by eye against a web still of the same rider.
+- **The route band** (`Game/RouteLine.swift`, game/routeline.js): `bandTriangles` and the band's
+  update, traced with the paths (`faretrace`'s `path` section now carries every path's triangles
+  at both widths, exact), and main.js's `steerGuide`, so in Joystick mode the band runs from the
+  taxi to the drop-off while a rider is aboard. The web's `aDist`/`aSide` ride in the
+  DynamicGeometry's colour channel and its shader is `Shaders.metal`'s flag 131072, with the
+  uniforms on the `route-line` node (`KitNode.shade`, `params`). `-pickup 1` (a test aid) hops the
+  taxi to the first rider so a still can show a ride: `shots/route.jpg` (`-steps 100 -wide 1.3`).
 - **A web still under `?dev` has the clocks stopped**: main.js L2481 pauses the board for
   `debugMode`, the tutorial's lines, the opening's visit and the lock beat. The app has none of
   those yet, so its clocks run from the first frame; wire `setPaused` the same way when they land.

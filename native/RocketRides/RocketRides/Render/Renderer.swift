@@ -969,6 +969,10 @@ final class Renderer {
                 }
                 u.world = n.world
                 if u.flags & 65536 != 0 { u.tuneA.x = n.fill }
+                if n.shade != 0 {
+                    u.flags |= n.shade
+                    u.tuneA = n.params[0]; u.tuneB = n.params[1]; u.lobes = n.params[2]; u.pond = n.params[3]
+                }
                 u.color = SIMD4(u.color.x * n.tint.x, u.color.y * n.tint.y, u.color.z * n.tint.z, u.color.w * n.opacity)
                 u.emissive = SIMD4(u.emissive.x * n.glow, u.emissive.y * n.glow, u.emissive.z * n.glow, u.emissive.w)
                 if it.d.transparent {

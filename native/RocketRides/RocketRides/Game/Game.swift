@@ -23,6 +23,9 @@ final class Game {
     private(set) var fares: FareSystem?
     private var faresPose: FaresPose?
     let combo = ComboMeter()
+    /// The route band (game/routeline.js) and Joystick mode's guide to the drop-off (main.js `steerGuide`).
+    let routeLine = RouteLine()
+    private var rideGuide: RideGuide? = nil
     /// Seconds since the run ended; the run-end card is the shell's (slice 7), so for now a new run follows.
     private var overFor = 0.0
     // The people (Data/people.json): the taxi watch they scatter from, the court, the boombox, the park.
@@ -209,12 +212,14 @@ final class Game {
         taxi.boost = boost.isEngaged() && !taxi.staged
         taxi.boostEasing = boost.isCoolingDown()
         taxi.braking = brakeHeld
-        freeDrive?.update(dt)
+        if !debugPickup { freeDrive?.update(dt) }   // -pickup drives the taxi itself until the rider boards
         taxi.stickNudge = 0
         traffic.update(dt)
         boats?.update(dt)                                    // L9693
         drawbridge?.update(dt, traffic.cars)                 // L9695
+        if debugPickup { debugDriveToRider(dt) }
         updateFares(dt)                                      // L9941-10060
+        updateRouteBand(dt)                                  // L10245-10257
         fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive())
         waterTime += dt
         edgeFogTime += dt
@@ -246,8 +251,99 @@ final class Game {
                 traffic.setTaxiOccupied(false)
             default: break
             }
-            print("[fares] \(e.type) slot \(e.fare?.slot.index ?? -1) $\(Int(fares.state.money)) delivered \(fares.state.delivered) strikes \(fares.state.strikes)")
+            print("[fares] t=\(Int(fares.state.elapsed * 60)) \(e.type) slot \(e.fare?.slot.index ?? -1) $\(Int(fares.state.money)) delivered \(fares.state.delivered) strikes \(fares.state.strikes)")
         }
+    }
+
+    /// `-pickup 1`, a test aid with no web equivalent: until a rider is aboard, the taxi hops
+    /// junction to junction toward the first waiting one, the way tools/faretrace's scripted driver
+    /// does, so a still can show a ride under way. Off once the rider boards.
+    var debugPickup = UserDefaults.standard.bool(forKey: "pickup")
+    private var debugHop = 0.0
+    private func debugDriveToRider(_ dt: Double) {
+        guard let fares, fares.carrying() == nil, let job = fares.waitingAll().first else {
+            if fares?.carrying() != nil { debugPickup = false }
+            return
+        }
+        let taxi = traffic.taxi
+        let hop = 0.5
+        debugHop += dt
+        var d = taxi.d, at = (i: taxi.i, j: taxi.j)
+        if debugHop >= hop {
+            debugHop -= hop
+            let way = findRoute(planOrigin(taxi), (job.target.i, job.target.j))
+            if let way, !way.isEmpty, let next = nextIntersection(way[0], taxi.i, taxi.j) { d = way[0]; at = next }
+        }
+        let back = max(1, 14 - 13 * (debugHop / hop))
+        placeCar(taxi, d, at.i, at.j, back)
+        let e = entryPoint(d, at.i, at.j)
+        taxi.x = e.x - (isXAxis(d) ? dirSign(d) * back : 0)
+        taxi.z = e.z - (isXAxis(d) ? 0 : dirSign(d) * back)
+        taxi.yaw = dirYaw(d)
+        taxi.v = 13 / hop
+    }
+
+    /// main.js L10245-10257, Joystick mode's branch: the band runs from the taxi to the drop-off
+    /// while a rider is aboard. The tapped-route branch above it waits on taps (`selected`).
+    private func updateRouteBand(_ dt: Double) {
+        guard let fares else { routeLine.hide(); return }
+        let taxi = traffic.taxi
+        let live = !fares.state.gameOver && taxi.pendingTarget == nil   // steerLive (L2514), the parts that exist
+        if live, let guide = steerGuide(dt), let path = guide.path {
+            // paintRouteBand (L4545): the directed job's urgency colour, or the taxi's yellow.
+            if let job = fares.directed() { routeLine.setColor(fares.colorOf(job)) } else { routeLine.setColor("#FFE873") }
+            routeLine.setChevrons(true)                       // ROUTE_CHEVRONS
+            routeLine.update(pendingTarget: guide.target, path: path, dt)
+        } else {
+            routeLine.hide()
+        }
+    }
+
+    /// main.js `steerGuide` (L2542): the route to the drop-off, re-planned once the taxi has held a
+    /// new origin for GUIDE_SETTLE, and trimmed to the taxi's place along it every frame.
+    struct RideGuide {
+        var target: Spot
+        var key: String
+        var pending: String? = nil
+        var held = 0.0
+        var path: RoutePath?
+        var full: RoutePath? = nil
+        var at = 0
+    }
+    private static let GUIDE_SETTLE = 0.35
+    private func steerGuide(_ dt: Double) -> RideGuide? {
+        guard let riding = fares?.carrying() else { rideGuide = nil; return nil }
+        let taxi = traffic.taxi
+        if rideGuide == nil || rideGuide!.target != riding.target || rideGuide!.target.onto != riding.target.onto {
+            let origin = planOrigin(taxi)
+            let route = findRoute(origin, (riding.target.i, riding.target.j))
+            rideGuide = RideGuide(target: riding.target, key: "\(origin.i),\(origin.j),\(origin.d)",
+                                  path: route.map { routePath(taxi, $0, onward: false) })
+        } else if freeDrive?.active() ?? false, !taxi.staged, var g = rideGuide {
+            let origin = planOrigin(taxi)
+            let key = "\(origin.i),\(origin.j),\(origin.d)"
+            if key == g.key { g.pending = nil }
+            else if key != g.pending { g.pending = key; g.held = 0 }
+            else {
+                g.held += dt
+                if g.held >= Game.GUIDE_SETTLE {
+                    if let route = findRoute(origin, (riding.target.i, riding.target.j)) {
+                        g.key = key
+                        g.full = routePath(taxi, route, onward: false)
+                        g.at = 0
+                    }
+                    g.pending = nil
+                }
+            }
+            if g.full == nil { g.full = g.path }
+            if let full = g.full {
+                let cut = trimPathFrom(full.pts, taxi.x, taxi.z, g.at)
+                g.at = cut.at
+                g.path = RoutePath(pts: cut.path)
+            }
+            rideGuide = g
+        }
+        return rideGuide?.path != nil ? rideGuide : nil
     }
 
     /// main.js L9775-9847, the rungs that exist so far: free driving's follow.
@@ -277,11 +373,25 @@ final class Game {
         boombox?.write()
         fx?.pose(kit: kit)
         if let fares { faresPose?.pose(fares) }
+        if let band = kit.node("route-line") {
+            band.visible = routeLine.visible
+            let u = routeLine.u
+            band.shade = 131072
+            let a = SIMD4<Float>(Float(u.length), Float(u.headGap), Float(u.fadeHead), Float(u.fadeTail))
+            let b = SIMD4<Float>(Float(u.time), Float(u.reveal), Float(u.grab), Float(u.grabDist))
+            let c = SIMD4<Float>(u.color, Float(u.opacity))
+            let d = SIMD4<Float>(Float(u.stop), Float(u.chevron), 0, 0)
+            band.params = [a, b, c, d]
+        }
         kit.update()
     }
 
     /// The meshes the game rewrites this frame, by node name.
-    func geometries() -> [String: DynamicGeometry] { fx?.geometries() ?? [:] }
+    func geometries() -> [String: DynamicGeometry] {
+        var out = fx?.geometries() ?? [:]
+        if routeLine.visible { out["route-line"] = routeLine.geometry }
+        return out
+    }
 
     /// Every pool the game fills this frame, by its mesh's name.
     func vehicles() -> [String: InstanceSet] {

@@ -36,7 +36,7 @@ import { cityNetwork } from '../src/city/roadnet.js';
 import { GRID_I, GRID_J, nextIntersection, entryPoint, isXAxis, dirSign, dirYaw } from '../src/city/grid.js';
 import { createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE } from '../src/sim/traffic.js';
 import * as route from '../src/game/route.js';
-import { routePath, nearestOnPath, pointAlongPath } from '../src/game/routeline.js';
+import { routePath, nearestOnPath, pointAlongPath, bandTriangles, BAND_HALF_WIDTHS } from '../src/game/routeline.js';
 import * as diff from '../src/game/difficulty.js';
 import { createComboMeter, COMBO_STEPS, comboValue, formatMult } from '../src/game/combometer.js';
 import * as wavesMod from '../src/game/waves.js';
@@ -362,6 +362,9 @@ const traffic = createTraffic(makeRng(seed + 44), scene, 24, 24, TRUCK_CHANCE, 1
             near: near ? [r(near.dist), r(near.along), r(near.x), r(near.z), r(near.total)] : null,
             at: [r(at.x), r(at.z), r(at.along), r(at.total)],
             cut: cut ? [cut.at, cut.path.length, r(cut.path[0].x), r(cut.path[0].z)] : null,
+            // The band's triangles at both widths (resting and grabbed): each vertex's point index,
+            // its offset and its side.
+            tris: BAND_HALF_WIDTHS.map((w) => bandTriangles(pts, w).flat().map((v) => [v.k, r(v.o.x), r(v.o.z), r(v.side)])),
           };
         }
         emit(row);

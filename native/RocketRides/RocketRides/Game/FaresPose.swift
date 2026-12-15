@@ -12,7 +12,7 @@ import simd
 // the crystal) and the beam's head (`ring.sweepHead`, on each disc's sweep).
 
 /// '#RRGGBB' as linear RGB, the space three keeps a material's colour in.
-private func linear(_ hex: String) -> SIMD3<Float> {
+func hexLinear(_ hex: String) -> SIMD3<Float> {
     let v = UInt32(hex.dropFirst(), radix: 16) ?? 0xFFFFFF
     func ch(_ shift: UInt32) -> Float {
         let c = Double((v >> shift) & 0xFF) / 255
@@ -22,8 +22,8 @@ private func linear(_ hex: String) -> SIMD3<Float> {
 }
 /// The multiplier that turns the colour a node was baked with into `hex`.
 private func tint(_ hex: String, from baked: String, scale: Double = 1) -> SIMD3<Float> {
-    let a = linear(baked)
-    let b = linear(hex)
+    let a = hexLinear(baked)
+    let b = hexLinear(hex)
     return SIMD3(b.x / max(a.x, 1e-3), b.y / max(a.y, 1e-3), b.z / max(a.z, 1e-3)) * Float(scale)
 }
 private func f3(_ p: SIMD3<Double>) -> SIMD3<Float> { SIMD3(Float(p.x), Float(p.y), Float(p.z)) }
@@ -141,7 +141,7 @@ final class FareSlotNodes {
             for (kind, n) in luggage {
                 n.visible = kind == st.carrying
                 // LOOK: `material.color.set(color)` on a white bag.
-                if kind == st.carrying { n.tint = linear(st.luggageColor) }
+                if kind == st.carrying { n.tint = hexLinear(st.luggageColor) }
             }
             // LOOK: the robber's sleeves go dark (SLEEVE_TINT 0.28 on the vertex colours). Santa's
             // sleeves, trousers and boots are tinted from the body's colours to his (person.js

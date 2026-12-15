@@ -60,7 +60,8 @@ struct DrawU {
     uint flags;        // 1 lit, 2 receive shadow, 4 instanced, 8 instance colour, 16 AO receiver, 32 cost only (alpha 0), 16384 instance alpha, 32768 vertex alpha,
                        // 64 prop lighting (the shadow tint), 128 the sky dome, 256 fogged, 512 the painterly ground,
                        // 1024 a colour map, 2048 an alpha map, 4096 the geometry has uvs, 8192 vertex colours off,
-                       // 65536 the fare crystal's pie (uvs are fillXY, buffer 10 pieWall, tuneA.x uFill)
+                       // 65536 the fare crystal's pie (uvs are fillXY, buffer 10 pieWall, tuneA.x uFill),
+                       // 131072 the route band (colour is aDist, aSide; uniforms in tuneA, tuneB, lobes, pond)
     float alphaTest;
     uint water;            // 0 none, 1 the river, 2 the duck pond, 3 the rink pond, 4 the lake (city/riverwater.js)
     float bloom;           // what this mesh sends the bloom (game/gpubloom.js levelOf); 0 for most
@@ -108,7 +109,7 @@ vertex VOut vs_main(VIn in [[stage_in]],
     o.pos = f.viewProj * w;
     o.wpos = w.xyz;
     o.nrm = (M * float4(in.nrm, 0.0)).xyz;
-    o.col = c;
+    o.col = (d.flags & 131072) ? in.col : c;
     o.uv = (d.flags & 4096) ? float2(uvs[vid]) : float2(0.0);
     o.ialpha = (d.flags & 16384) ? ialpha[iid] : 1.0;
     if (d.flags & 32768) o.ialpha *= valpha[vid];
@@ -577,6 +578,28 @@ fragment FOut fs_main(VOut in [[stage_in]],
     // no meniscus and, since the eaten part is replaced whole, no glass or sheen either): what is
     // left is the lit crystal, what is eaten a flat black at PIE_EATEN_ALPHA with no glow, and a
     // wall draws only on the cut.
+    if (d.flags & 131072) {
+        // The route band (game/routeline.js routeNodeMaterial), with its uniforms as the game left
+        // them: tuneA uLength, uHeadGap, uFadeHead, uFadeTail; tuneB uTime, uReveal, uGrab,
+        // uGrabDist; lobes uColor, uOpacity; pond uStop, uChevron.
+        float dist = in.col.x, side = in.col.y;
+        float4 A = d.tuneA, B = d.tuneB;
+        float head = smoothstep(A.y, A.y + A.z, dist);
+        float tail = smoothstep(0.0, A.w, A.x - dist);
+        float reveal = smoothstep(0.0, A.w, B.y - dist);
+        float off = (dist - B.w) / 11.0;                                  // GRAB_GLOW
+        float focus = exp(-off * off);
+        float held = B.z * (focus * 0.5 + 0.3);                           // GRAB_FOCUS, GRAB_LIFT
+        float onward = mix(1.0, 0.5, smoothstep(d.pond.x - 2.0, d.pond.x + 2.0, dist));   // ONWARD_DIM, ONWARD_EASE
+        float envelope = d.lobes.w * (held + 1.0) * head * tail * reveal * onward;
+        float theta = fract((dist - A.x - B.x * 3.0) / 10.0) * 2.0 * M_PI_F;              // PULSE_SPEED, PULSE_PERIOD
+        float boost = pow(max(0.0, cos(theta) * 0.5 + 0.5), 4.0) * envelope * 0.5;        // PULSE_SHARPNESS, PULSE_BOOST
+        float cp = fract((dist - A.x + abs(side) * 1.3 - B.x * 4.0) / 4.5);               // CHEVRON_SWEEP, _SPEED, _PERIOD
+        float chev = smoothstep(0.0, 0.06, cp) * (1.0 - smoothstep(0.28, 0.34, cp));      // CHEVRON_WIDTH
+        float chevLift = d.pond.y * chev * envelope * 0.3;                                // CHEVRON_BOOST
+        base = mix(d.lobes.rgb, float3(1.0), min(1.0, boost + chevLift * 0.25 + B.z * focus * 0.3));
+        alpha = min(1.0, envelope + boost + chevLift);
+    }
     float pieBelow = 1.0;
     if (d.flags & 65536) {
         float ang = atan2(in.uv.x, in.uv.y);
