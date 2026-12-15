@@ -98,23 +98,84 @@ struct WipeView: View {
 }
 
 /// `#iris`: black with a round hole closing on the taxi; a tap skips it.
+///
+/// Drawn by moving layers, never by painting: the first cut filled a full-screen `Canvas` with an
+/// even-odd path every frame, which is a CPU raster of the whole screen (3.2 Mpx on tdub at 3x) for
+/// every frame of the 2.5 s close, and the frame rate fell to 38 for the second it ran while the GPU
+/// sat at 10 ms. Now a ring is painted once and only its transform and four black bands move.
 struct IrisView: View {
-    @ObservedObject var model: HUDModel
+    @ObservedObject var live: IrisLive
     var layout: HUDLayout
     var actions: GameUIActions
 
     var body: some View {
-        if let iris = model.iris {
+        if let iris = live.state {
             let far = Iris.far(cx: iris.center.x, cy: iris.center.y, width: layout.size.width, height: layout.size.height)
             let r = Iris.irisRadius(iris.ms, far, iris.holdRadius)
-            Canvas { g, size in
-                var p = Path(CGRect(origin: .zero, size: size))
-                if r > 0.5 { p.addEllipse(in: CGRect(x: iris.center.x - r, y: iris.center.y - r, width: 2 * r, height: 2 * r)) }
-                g.fill(p, with: .color(.black), style: FillStyle(eoFill: true))
-            }
-            .contentShape(Rectangle())
-            .onTapGesture { actions.skipIris() }
+            IrisLayers(center: iris.center, radius: r)
+                .allowsHitTesting(false)
+                .overlay(Color.clear.contentShape(Rectangle()).onTapGesture { actions.skipIris() })
         }
+    }
+}
+
+/// The iris's layers: a black square with a round hole (`IrisLayerView.ring`, painted once at
+/// `HOLE` points and scaled to the radius) and four black bands covering everything outside it.
+private struct IrisLayers: UIViewRepresentable {
+    var center: CGPoint
+    var radius: CGFloat
+    func makeUIView(context: Context) -> IrisLayerView { IrisLayerView() }
+    func updateUIView(_ v: IrisLayerView, context: Context) { v.set(center: center, radius: radius) }
+}
+
+final class IrisLayerView: UIView {
+    /// The ring's hole radius as painted, and the black margin round it. Painted at 2x: it is only
+    /// ever magnified at the start of the close, where the edge is moving fast and mostly off screen.
+    static let HOLE: CGFloat = 256, PAD: CGFloat = 4
+    private static let ring: CGImage? = {
+        let side = 2 * (HOLE + PAD)
+        let f = UIGraphicsImageRendererFormat(); f.scale = 2; f.opaque = false
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: f).image { c in
+            let p = UIBezierPath(rect: CGRect(x: 0, y: 0, width: side, height: side))
+            p.append(UIBezierPath(ovalIn: CGRect(x: PAD, y: PAD, width: 2 * HOLE, height: 2 * HOLE)))
+            p.usesEvenOddFillRule = true
+            UIColor.black.setFill(); p.fill()
+        }.cgImage
+    }()
+    private let ringLayer = CALayer()
+    private let bands = (0..<4).map { _ in CALayer() }
+    private var hole = CGPoint.zero, radius: CGFloat = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        ringLayer.contents = Self.ring
+        layer.addSublayer(ringLayer)
+        for b in bands { b.backgroundColor = UIColor.black.cgColor; layer.addSublayer(b) }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func set(center: CGPoint, radius: CGFloat) {
+        self.hole = center; self.radius = radius
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let w = bounds.width, h = bounds.height
+        // Shut is a hole too small to see; App.swift stops drawing the city underneath.
+        let r = max(radius, 0.05)
+        let half = (Self.HOLE + Self.PAD) * r / Self.HOLE
+        let x0 = hole.x - half, x1 = hole.x + half, y0 = hole.y - half, y1 = hole.y + half
+        ringLayer.frame = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+        // Each band overlaps the ring's black margin by half a point, so no seam shows.
+        let e: CGFloat = 0.5
+        bands[0].frame = CGRect(x: 0, y: 0, width: w, height: max(0, y0 + e))                 // above
+        bands[1].frame = CGRect(x: 0, y: y1 - e, width: w, height: max(0, h - y1 + e))        // below
+        bands[2].frame = CGRect(x: 0, y: y0, width: max(0, x0 + e), height: y1 - y0)          // left
+        bands[3].frame = CGRect(x: x1 - e, y: y0, width: max(0, w - x1 + e), height: y1 - y0) // right
     }
 }
 

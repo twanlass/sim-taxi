@@ -106,8 +106,10 @@ final class HUDModel: ObservableObject {
     /// by the UI at the title, the run end and in the replay.
     @Published var taxiMarker: CGPoint? = nil
     @Published var taxiMarkerOn = false
-    /// main.js `taxiScreenPos()` (`project(taxi.x, 1.4, taxi.z)`): where labels rise from.
-    @Published var taxiScreen = CGPoint(x: 437, y: 201)
+    /// main.js `taxiScreenPos()` (`project(taxi.x, 1.4, taxi.z)`): where labels rise from. Not
+    /// published: it moves every frame and is only read when a label pops, and publishing it re-ran
+    /// every view observing this model, every frame the taxi moved.
+    var taxiScreen = CGPoint(x: 437, y: 201)
 
     /// farepointers.js `update(aboard, waiting, colourOf)` (L10325). One per waiting rider (a pin with
     /// its pie), or one drop-off arrow while a rider is aboard. `screen` is the **unclamped**
@@ -258,7 +260,22 @@ final class HUDModel: ObservableObject {
         var ms: Double
         var holdRadius: CGFloat
     }
-    @Published var iris: IrisState? = nil
+    /// The iris changes every frame it is up, so it lives in an object of its own that only
+    /// IrisView observes: published here, it re-ran all the HUD's views on each of those frames.
+    let irisLive = IrisLive()
+    /// The iris is shut: the screen is black, so the city need not be drawn (App.swift skips the
+    /// renderer). Not published; nothing on screen reads it.
+    var irisShut: Bool {
+        guard let i = iris else { return false }
+        let far = Iris.far(cx: i.center.x, cy: i.center.y, width: lastLayoutSize.width, height: lastLayoutSize.height)
+        return Iris.irisRadius(i.ms, far, i.holdRadius) <= 0.5
+    }
+    /// The overlay's size, as the iris measures `far` against it.
+    var lastLayoutSize = CGSize(width: 874, height: 402)
+    var iris: IrisState? {
+        get { irisLive.state }
+        set { if irisLive.state != newValue { irisLive.state = newValue } }
+    }
 
     // MARK: One-off calls (the web's function calls, kept as calls)
 
@@ -454,4 +471,9 @@ final class HUDModel: ObservableObject {
     var paused: Bool { screen == .paused }
     /// Is the run's own layer (HUD, controls, world pins) drawn at all?
     var inRun: Bool { screen == .playing || screen == .paused }
+}
+
+/// HUDModel's iris, observed by IrisView alone (see `HUDModel.irisLive`).
+final class IrisLive: ObservableObject {
+    @Published var state: HUDModel.IrisState? = nil
 }

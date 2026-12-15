@@ -168,14 +168,35 @@ final class GameView: UIView {
 
     @objc private func step() {
         guard bounds.width > 0 else { return }
+        let t0 = CACurrentMediaTime()
+        var t1 = t0, t2 = t0, t3 = t0
         if let game, let link {
             game.viewSize = SIMD2(Double(bounds.width), Double(bounds.height))
             game.advance(lastStep == 0 ? 0 : link.targetTimestamp - lastStep)
             lastStep = link.targetTimestamp
+            t1 = CACurrentMediaTime()
             GameUI.shared.feed(game, size: bounds.size)
+            t2 = CACurrentMediaTime()
             syncRenderer()
+            t3 = CACurrentMediaTime()
         }
-        renderer?.frame(layer: metalLayer)
+        // Under a shut iris the screen is black: draw nothing. Asking for a drawable there is also
+        // what stalled — the black covers the layer, Core Animation stops handing drawables back,
+        // and `nextDrawable()` waited out its full second, twice per run end.
+        if !GameUI.shared.model.irisShut { renderer?.frame(layer: metalLayer) }
+        noteHitch(t0, t1, t2, t3, CACurrentMediaTime())
+    }
+
+    /// A frame whose main-thread time, or gap since the last one (SwiftUI's layout and commit run
+    /// between our callbacks), is over 25 ms: logged with where it went, and what screen was up.
+    private var lastStepEnd = 0.0
+    private func noteHitch(_ t0: Double, _ t1: Double, _ t2: Double, _ t3: Double, _ t4: Double) {
+        defer { lastStepEnd = t4 }
+        let outside = lastStepEnd == 0 ? 0 : t0 - lastStepEnd
+        guard t4 - t0 > 0.025 || outside > 0.025 else { return }
+        log(String(format: "[hitch] t=%.2f game %.1f feed %.1f sync %.1f encode %.1f between %.1f ms screen %@",
+                   t0, (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, (t4 - t3) * 1000, outside * 1000,
+                   "\(GameUI.shared.model.screen)"))
     }
 
     /// Hands the frame's state to the renderer: the vehicles' instances and the game's camera.

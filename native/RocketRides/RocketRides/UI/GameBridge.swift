@@ -244,6 +244,7 @@ extension GameUI {
     func feed(_ game: Game, size: CGSize) {
         guard preview == nil, let fares = game.fares, let flow = game.flow else { return }
         lastSize = size
+        model.lastLayoutSize = size
         // In a run, the HUD and the pedals arrive at the vignette's handover (main.js `pedalsDue`).
         if model.screen == .playing {
             model.put(\.hudReady, !game.openingBusy)
