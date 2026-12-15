@@ -154,6 +154,7 @@ final class GameView: UIView {
     private func syncRenderer() {
         guard let game, let renderer else { return }
         renderer.instances = game.vehicles()
+        renderer.geometries = game.geometries()
         if renderer.kit != nil {
             let c = game.camera
             renderer.camera = (c.viewMatrix, Float(c.halfHeight), Float(c.near), Float(c.far))

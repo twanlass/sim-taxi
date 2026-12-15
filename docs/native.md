@@ -273,7 +273,14 @@ Title, splash, menus, settings, Story days and Arcade waves, run end, scores, sa
 
 Rain, snow, the squall, lightning, and any effects still left over.
 
-## Beside the slices: the particle effects and the ambient animations (logic done, not yet drawn)
+## Beside the slices: the particle effects and the ambient animations (wired)
+
+**Wired into the game (2026-12-15)**: `Game/GameFx.swift` owns the lot, builds each at main.js's
+seed offset, and is ticked from `Game.tick` in main.js's order (`updateEarly` before the taxi
+moves, `updateLate` after); its pools and rewritten meshes go to the renderer by name, and its
+nodes are posed in `Game.pose`. A kit missing any of its names says so at launch. Shot:
+`shots/ambient.jpg` (the taxi under the Loco plume, a cloud bank off the coast). Not yet:
+`dark` is passed as 0 until the look state lands, and the `// LOOK:` items below are still open.
 
 Ported ahead of the slices that will draw them, because they are self-contained: each is a web
 module with a seed and an `update`, and each can be proven on its own. **Nineteen traces, every one

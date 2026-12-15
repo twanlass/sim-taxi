@@ -29,6 +29,8 @@ targets:
         buildPhase: resources
       - path: Data/people.json
         buildPhase: resources
+      - path: Data/ambient.json
+        buildPhase: resources
     preBuildScripts:
       - name: Check the bake
         basedOnDependencyAnalysis: false

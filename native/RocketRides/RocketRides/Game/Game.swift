@@ -17,6 +17,8 @@ final class Game {
     private(set) var boats: Boats?
     private(set) var ltrain: LTrain?
     private(set) var streetProps: StreetProps?
+    /// The taxi's trail and the ambient motion (Data/ambient.json).
+    private(set) var fx: GameFx?
     // The people (Data/people.json): the taxi watch they scatter from, the court, the boombox, the park.
     private let watch = createTaxiWatch()
     private(set) var hoopers: Hoopers?
@@ -110,6 +112,15 @@ final class Game {
             if !missing.isEmpty { print("[native] people: the kit lacks \(missing.prefix(6)) (\(missing.count)): re-bake it") }
             hoopers = h; boombox = b; skaters = k; peopleRig = rig
         }
+        if let aurl = Bundle.main.url(forResource: "ambient", withExtension: "json") {
+            let f = try GameFx(url: aurl, citySeed: Int(Game.citySeed), runSeed: Int(runSeed))
+            f.taxiFx.freeDriveActive = { [unowned self] in self.freeDrive?.active() ?? false }
+            f.onShake = { [unowned self] k in self.camera.kickShake(k) }
+            // main.js L3424: a landing's dust and marks.
+            traffic.onTaxiLand { e in f.taxiFx.landed(x: e.x, z: e.z, yaw: e.yaw, v: e.v, deck: e.deck, big: e.big) }
+            if let kit { let m = f.missing(kit: kit); if !m.isEmpty { print("[native] fx: the kit lacks \(m): re-bake it") } }
+            fx = f
+        }
         if let wurl = Bundle.main.url(forResource: "world", withExtension: "json") {
             let w = try WorldState.load(wurl)
             let bad = w.verify(net: net)
@@ -149,6 +160,8 @@ final class Game {
 
     func tick(_ dt: Double) {
         let taxi = traffic.taxi
+        fx?.updateEarly(dt, taxi: taxi, taxiWorld: compose(traffic.taxiPose.position, traffic.taxiPose.quaternion, SIMD3(repeating: TAXI_SCALE)),
+                        free: freeDrive?.active() ?? false, dark: 0)   // LOOK: `dark` waits on LookState
         watch.update(dt, taxi, max(0, traffic.taxiPose.position.y))   // main.js L9419-9425
         hoopers?.update(dt)
         boombox?.update(dt)
@@ -170,6 +183,7 @@ final class Game {
         traffic.update(dt)
         boats?.update(dt)                                    // L9693
         drawbridge?.update(dt, traffic.cars)                 // L9695
+        fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive())
         waterTime += dt
         edgeFogTime += dt
         updateCamera(dt)
@@ -200,12 +214,17 @@ final class Game {
         streetProps?.pose(kit: kit)
         peopleRig?.write()
         boombox?.write()
+        fx?.pose(kit: kit)
         kit.update()
     }
+
+    /// The meshes the game rewrites this frame, by node name.
+    func geometries() -> [String: DynamicGeometry] { fx?.geometries() ?? [:] }
 
     /// Every pool the game fills this frame, by its mesh's name.
     func vehicles() -> [String: InstanceSet] {
         var out = traffic.vehicleInstances(rig: rig)
+        if let fx { out.merge(fx.instances()) { a, _ in a } }
         if let wake = boats?.wake {
             out["boat-wake"] = InstanceSet(count: wake.alphas.count, matrices: wake.matrices, colors: [], alphas: wake.alphas)
         }
