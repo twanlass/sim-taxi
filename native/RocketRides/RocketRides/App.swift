@@ -42,6 +42,8 @@ final class GameView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         setvbuf(stdout, nil, _IONBF, 0)
+        // The web's localStorage: the week, the mode, the scores, the flags (Game/Progress.swift).
+        Progress.pageStore = DefaultsStore.shared
         let native = UIScreen.main.nativeScale
         settings = Settings.fromArguments(nativeScale: native)
         guard let device = MTLCreateSystemDefaultDevice() else { return }

@@ -154,7 +154,7 @@ final class UIPreview: GameUIActions {
 
     private func endRun(cash: Int) {
         HighScores.clearScores(store, HighScores.SHIFT_TABLE)
-        let rec = HighScores.recordRun(cash: cash, fares: 3, seconds: 150, shift: "Friday", store, HighScores.SHIFT_TABLE)
+        let rec = HighScores.recordRun(cash: Double(cash), fares: 3, seconds: 150, shift: "Friday", store, HighScores.SHIFT_TABLE)
         recorded = rec
         model.onScoreName = { rec.setName($0) }
         model.runEnd = .init(id: Int(Date().timeIntervalSince1970), title: "Came Up Short!", reason: "$\(cash) of the $150 you needed.",
@@ -279,15 +279,15 @@ enum UISelfTest {
 
         // The stores.
         let store = MemoryStore()
-        let settings = GameSettings(storage: store)
+        let settings = GameSettings(storage: .given(store))
         check("settings defaults", settings.get() == GameSettingsValues())
         settings.set { $0.music = 0.4; $0.quality = "ultra" }
-        check("settings persist", GameSettings(storage: store).get().music == 0.4 && GameSettings(storage: store).get().quality == "ultra")
+        check("settings persist", GameSettings(storage: .given(store)).get().music == 0.4 && GameSettings(storage: .given(store)).get().quality == "ultra")
         store.setItem(SETTINGS_KEY, "{\"music\":7,\"quality\":\"nope\",\"joystick\":false}")
-        let cleaned = GameSettings(storage: store).get()
+        let cleaned = GameSettings(storage: .given(store)).get()
         check("settings cleaned", cleaned.music == 1 && cleaned.quality == "regular" && cleaned.joystick == true, "\(cleaned)")
         var last: HighScores.Recorded?
-        for cash in [50, 120, 80, 10, 200, 90] { last = HighScores.recordRun(cash: cash, fares: 1, seconds: 60, store) }
+        for cash in [50, 120, 80, 10, 200, 90] { last = HighScores.recordRun(cash: Double(cash), fares: 1, seconds: 60, store) }
         let table = HighScores.loadScores(store)
         check("scores ranked, five kept", table.map(\.cash) == [200, 120, 90, 80, 50], "\(table.map(\.cash))")
         check("rank of the last run", last?.rank == 3)

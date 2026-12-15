@@ -12,7 +12,6 @@ final class GameSound {
         guard let sound = AppAudio() else { return nil }
         self.sound = sound
         self.game = game
-        sound.goOnAir()                         // Play (L8531): the station and the dash radio start
         game.onTick = { [weak self] dt in self?.frame(dt) }
         game.onTaxiFx = { [weak self] e in self?.sound.taxiFx(e) }
     }
@@ -30,6 +29,7 @@ final class GameSound {
         f.top = boostCruise()
         f.holding = game.boost.isEngaged() && !game.boost.isCoolingDown()
         f.over = game.fares?.state.gameOver ?? false
+        f.menu = game.flow?.parked() ?? false          // `!runBegun`
         f.sirens = game.traffic.cars.filter { $0.siren && !$0.crashed }.map { (x: $0.x, z: $0.z) }
         f.city.openingPhase = game.opening?.phase()
         // LOOK: the ambient beds' places (works, court, gulls, the L, rain) and the city's one-shots

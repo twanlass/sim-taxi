@@ -19,18 +19,28 @@ final class Game {
     private(set) var streetProps: StreetProps?
     /// The taxi's trail and the ambient motion (Data/ambient.json).
     private(set) var fx: GameFx?
-    /// The fare loop (Data/fares.json): Story's Friday, as a fresh install opens on.
+    /// The fare loop (Data/fares.json), configured by the run flow below.
     private(set) var fares: FareSystem?
+    /// The run's flow (Game/RunFlow.swift): the mode, Story's day or Arcade's waves, the title, the
+    /// run's end and the restart. It drives the fare loop's shift; the commands it queues are
+    /// answered here (the taxi's part) and handed on through `onFlow` (the screens' part).
+    private(set) var flow: RunFlow?
+    let waves = Waves()
+    /// setTimeout's clock for the flow and its cards: ms, advanced by the sim's own steps.
+    let timers = Timers()
+    /// The pause screen is up: nothing steps (main.js's loop skips the tick while paused).
+    var paused = false
+    /// wipe.js `covering()`, from the UI: the fare loop holds while a cut is black.
+    var wipeCovering: () -> Bool = { false }
+    /// Every command the flow queued, after the game has done its part of it (UI/GameBridge.swift).
+    var onFlow: ((RunFlow.Command) -> Void)? = nil
     private var faresPose: FaresPose?
     let combo = ComboMeter()
     /// The route band (game/routeline.js) and Joystick mode's guide to the drop-off (main.js `steerGuide`).
     let routeLine = RouteLine()
     private var rideGuide: RideGuide? = nil
-    /// Seconds since the run ended; the run-end card is the shell's (slice 7), so for now a new run follows.
-    private var overFor = 0.0
-    /// The HUD's hooks (UI/GameBridge.swift): each fare event as main.js's loop meets it, and a new run.
+    /// The HUD's hook (UI/GameBridge.swift): each fare event as main.js's loop meets it.
     var onFareEvent: ((FareEvent) -> Void)? = nil
-    var onNewRun: (() -> Void)? = nil
     /// After each sim step, once the traffic has moved (the sound's frame, UI/GameSound.swift).
     var onTick: ((Double) -> Void)? = nil
     /// The taxi trail's sounds and buzzes (game/taxifx.js's `sfx`/`haptic` calls), for the sound.
@@ -70,6 +80,7 @@ final class Game {
     /// thumb slides between the two, so pressing one lets go of the other.
     func setPedal(_ p: String?) {
         if p == pedal { return }
+        if p != nil && (flow?.parked() ?? false) { return }      // the title is up: pedalsLive() is false
         let taxi = traffic.taxi
         if pedal == "gas" { boost.release() }
         if pedal == "brake" { brakeHeld = false }
@@ -112,7 +123,8 @@ final class Game {
             // main.js L2688.
             freeDrive = FreeDrive(
                 taxi: taxi,
-                stick: { [unowned self] in self.stick == nil || self.stick!.len < STICK_DEAD_ZONE ? nil : self.stick },
+                stick: { [unowned self] in
+                    self.stick == nil || self.stick!.len < STICK_DEAD_ZONE || (self.flow?.parked() ?? false) ? nil : self.stick },
                 toScreen: { [unowned self] dx, dz in self.steerToScreen(dx, dz) },
                 live: { taxi.pendingTarget == nil && !taxi.crashed },
                 assist: true, net: net, edges: g.edges, boxes: g.boxes, posts: g.posts, capsules: g.capsules,
@@ -147,23 +159,23 @@ final class Game {
         }
         if let furl = Bundle.main.url(forResource: "fares", withExtension: "json") {
             try FareCity.load(furl)
-            // main.js L1564-1586 and L1625-1650, for Story's first day (game/days.js DAYS[0]): no
-            // bank, no race, no waves, no parcels, no robo-taxis. Joystick mode collects by driving up.
-            let day = (seconds: 150.0, target: 150.0, floor: 0.0)
-            _ = Difficulty.setMode("regular")
-            Difficulty.setFloor(day.floor)
+            // main.js L403 and L1625-1650. The shift, the target and the floor are the run flow's
+            // (it plans the day at boot, and again on each pick and reset). No bank (the robbery is
+            // not ported), no parcels, no robo-taxis. Joystick mode collects by driving up.
+            _ = Difficulty.setMode(GameSettings.shared.get().difficulty)
             var o = FareSystem.Options()
             o.taxiHealth = { [unowned self] in max(0, (self.traffic.taxi.hp ?? TAXI_HP) / TAXI_HP) }
             o.rating = true
             o.beatRng = Rng(Int(runSeed) + 57)
             o.luggageRng = Rng(Int(runSeed) + 58)
-            o.shift = day.seconds
-            o.target = day.target
             o.bankOpen = { false }
+            o.race = { [unowned self] in self.flow?.riderRace() ?? false }       // L1626
+            o.waves = { [unowned self] in self.flow?.wavesForFares() }
             o.judgeRun = { [unowned self] _ in self.combo.judge() }
             let f = FareSystem(Rng(Int(runSeed) + 55), o)
             f.setSteered(true)                                     // L2622
             fares = f
+            makeFlow(skipTitle: Game.skipsTitle())
             if let kit {
                 let p = FaresPose(kit: kit)
                 if !p.missing.isEmpty { print("[native] fares: the kit lacks slots \(p.missing): re-bake it") }
@@ -189,21 +201,32 @@ final class Game {
             let data = try OpeningData.load(ourl)
             if let site = data.garage {
                 fx?.garage?.useDoor(rest: data.doorRest, head: data.doorHead)
-                let taxi = traffic.taxi
-                // main.js L11109 `stageOpening`, with a phone's framing (`isNarrow`): the car.
-                let o = Opening(site: site, setDoor: { [unowned self] in self.fx?.garage?.setDoor($0) }, taxi: taxi,
-                                cars: { [unowned self] in self.traffic.cars }, controller: camera,
-                                aspect: { [unowned self] in self.aspect }, playZoom: PLAY_ZOOM,
-                                restFraming: { XZ(x: taxi.x, z: taxi.z) },
-                                // LOOK: the kerb's dust (`dust.burst`) and the fender's glint wait on their effects.
-                                onDrop: {}, onClear: {})
-                let d = UserDefaults.standard
-                if d.string(forKey: "vignette") == "0" || debugPickup || d.integer(forKey: "steps") > 0 { o.settle() }
-                opening = o
+                garageSite = site
+                stageOpening()
             }
         }
         camera.cutTo(traffic.taxi.x, traffic.taxi.z, PLAY_ZOOM, 0, aspect)
-        if let opening, opening.running() { opening.cutToDoor() }
+    }
+
+    private var garageSite: GarageSite?
+    /// main.js L11109 `stageOpening`, with a phone's framing (`isNarrow`): the car. At boot and
+    /// again for every Play again (the flow's `stageOpening` step), which parks the taxi in the garage.
+    private func stageOpening() {
+        guard let site = garageSite else { return }
+        let taxi = traffic.taxi
+        let o = Opening(site: site, setDoor: { [unowned self] in self.fx?.garage?.setDoor($0) }, taxi: taxi,
+                        cars: { [unowned self] in self.traffic.cars }, controller: camera,
+                        aspect: { [unowned self] in self.aspect }, playZoom: PLAY_ZOOM,
+                        restFraming: { XZ(x: taxi.x, z: taxi.z) },
+                        // The title (and the backstory) go first: `parked()`.
+                        isBlocked: { [unowned self] in self.flow?.parked() ?? false },
+                        // LOOK: the kerb's dust (`dust.burst`) and the fender's glint wait on their effects.
+                        onDrop: { [unowned self] in
+                            if self.opening?.running() == true, let flow = self.flow { self.perform(flow.openingDropped()) }
+                        }, onClear: {})
+        let d = UserDefaults.standard
+        if d.string(forKey: "vignette") == "0" || debugPickup || d.integer(forKey: "steps") > 0 { o.settle() }
+        opening = o
     }
 
     /// Is the vignette still the taxi's? main.js `fareLoopHeld`'s opening half: the board stays
@@ -226,6 +249,67 @@ final class Game {
         return (g.doorPositions, g.doorVersion)
     }
 
+    /// Builds the run flow over the fare loop: boot (main.js L1562-1590), or the web's reload into
+    /// the run after a Snow Day mismatch (`skipTitle`).
+    func makeFlow(skipTitle: Bool) {
+        guard let fares else { return }
+        var h = RunFlow.Hooks()
+        h.comboBest = { [unowned self] in self.combo.state.best }
+        h.taxiHurt = { [unowned self] in (self.traffic.taxi.hp ?? TAXI_HP) < TAXI_HP }
+        h.taxiCrashed = { [unowned self] in self.traffic.taxi.crashed }
+        flow = RunFlow(store: Progress.pageStore, settings: GameSettings.shared, fares: fares, waves: waves, timers: timers,
+                       hooks: h, skipTitle: skipTitle)
+    }
+
+    /// Whether the app opens straight into a run, with no title: `-play [story|arcade]`, and the
+    /// stills aids (`-still`, `-steps`, `-pickup`, `-drive`), which want a run under way. `-play`
+    /// with a mode stores it as the title's pick would (`simtaxi.mode`).
+    static func skipsTitle() -> Bool {
+        let d = UserDefaults.standard
+        if let mode = d.string(forKey: "play"), mode == "story" || mode == "arcade" { Progress.pageStore?.setItem(RunFlow.MODE_KEY, mode) }
+        return d.object(forKey: "play") != nil || d.string(forKey: "still") != nil || d.integer(forKey: "steps") > 0
+            || d.bool(forKey: "pickup") || d.string(forKey: "drive") != nil
+    }
+
+    /// The game's part of each command (the taxi, the boost, the combo), then the UI's through `onFlow`.
+    /// The systems a reset step names that are not ported yet (the replay, the events, the wrecks,
+    /// the weather, the opening) have nothing to reset.
+    func perform(_ commands: [RunFlow.Command]) {
+        let taxi = traffic.taxi
+        for c in commands {
+            switch c {
+            case .end(_, let vacate):
+                taxi.crashed = true
+                taxi.v = 0
+                boost.release()
+                if vacate { traffic.setTaxiOccupied(false) }
+            case .clearRoute:
+                taxi.route = []; taxi.pendingTarget = nil
+            case .releaseControls:
+                setPedal(nil)
+            case .reset(let step):
+                switch step {
+                case .boostRelease: boost.release()
+                case .releaseBrake, .releaseGas, .dropPedalGesture: setPedal(nil); stick = nil
+                case .taxiReset:
+                    taxi.crashed = false; taxi.boost = false; taxi.boostEasing = false; taxi.braking = false
+                    taxi.stalled = false; taxi.hp = TAXI_HP; taxi.pendingTarget = nil; taxi.route = []
+                    rideGuide = nil
+                    routeLine.hide()
+                case .taxiVacant: traffic.setTaxiOccupied(false)
+                case .taxiHighlightOff: traffic.setTaxiHighlight(false)
+                case .comboReset: combo.reset()
+                case .stageOpening: stageOpening()
+                case .cutToDoor: opening?.cutToDoor()
+                case .boostReset: boost.reset()
+                default: break
+                }
+            default: break
+            }
+            onFlow?(c)
+        }
+    }
+
     /// main.js `landscapeFit`: a phone held sideways frames the same slice of city as one held upright.
     func landscapeFit() -> Double {
         viewSize.x > viewSize.y && viewSize.y < LANDSCAPE_MAX_H ? viewSize.y / (2 * PLAY_ZOOM * PHONE_PX_PER_UNIT) : 1
@@ -233,6 +317,7 @@ final class Game {
 
     /// Real time in, whole sim steps out; a long hitch is not caught up on.
     func advance(_ seconds: Double) {
+        if paused { pose(); return }
         pending = min(pending + max(0, seconds), 0.25)
         while pending >= Game.step - 1e-9 {
             tick(Game.step)
@@ -247,6 +332,10 @@ final class Game {
 
     func tick(_ dt: Double) {
         let taxi = traffic.taxi
+        // APPROX: the web's timers run on the wall clock; these on the sim's steps, which are the
+        // same at 1x (the ending's slow motion is not ported) and stop while paused.
+        timers.advance(by: dt * 1000)
+        if let flow { perform(flow.frame()) }                // L9245, before the tick
         fx?.updateEarly(dt, taxi: taxi, taxiWorld: compose(traffic.taxiPose.position, traffic.taxiPose.quaternion, SIMD3(repeating: TAXI_SCALE)),
                         free: freeDrive?.active() ?? false, dark: 0)   // LOOK: `dark` waits on LookState
         watch.update(dt, taxi, max(0, traffic.taxiPose.position.y))   // main.js L9419-9425
@@ -274,7 +363,7 @@ final class Game {
         drawbridge?.update(dt, traffic.cars)                 // L9695
         if debugPickup { debugDriveToRider(dt) }
         onTick?(dt)
-        if !openingBusy { updateFares(dt) }                  // L9941-10060; held through the vignette
+        updateFares(dt)                                      // L9941-10060
         updateRouteBand(dt)                                  // L10245-10257
         fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive())
         waterTime += dt
@@ -282,17 +371,14 @@ final class Game {
         updateCamera(dt)
     }
 
-    /// main.js L9941-10060, the part of each event that is the game's rather than the HUD's or the
-    /// sound's (those land with slices 6 and 7). `failed` does not wreck the taxi yet: the crash
-    /// sequence is slice 5's. The run end is the shell's, so a run that ends starts again 4 s later.
+    /// main.js L9941-10060, the part of each event that is the game's rather than the sound's
+    /// (slice 6); the flow answers the events that end or shape the run, and `updateHud` (L10292)
+    /// follows, which puts the day card up and, once an ending has played, the run-end card.
+    /// The fare loop holds while the title is up or a cut is black (`fareLoopHeld`, L8580).
     private func updateFares(_ dt: Double) {
-        guard let fares else { return }
+        guard let fares, let flow else { return }
         let taxi = traffic.taxi
-        if fares.state.gameOver {
-            overFor += dt
-            if overFor > 4 { fares.reset(); combo.reset(); overFor = 0; print("[fares] new run"); onNewRun?() }
-            return
-        }
+        if flow.fareLoopHeld(openingRunning: openingBusy, wipeCovering: wipeCovering()) { return }
         for e in fares.update(dt, taxi) {
             switch e.type {
             case "pickup":
@@ -308,7 +394,22 @@ final class Game {
             default: break
             }
             onFareEvent?(e)
+            if let fe = Game.flowEvent(e) { perform(flow.fareEvent(fe)) }
             print("[fares] t=\(Int(fares.state.elapsed * 60)) \(e.type) slot \(e.fare?.slot.index ?? -1) $\(Int(fares.state.money)) delivered \(fares.state.delivered) strikes \(fares.state.strikes)")
+        }
+        perform(flow.updateHud(openingDone: opening == nil || opening!.phase() == "done"))
+    }
+
+    /// The events the flow answers, as it takes them (main.js L9979-10094).
+    private static func flowEvent(_ e: FareEvent) -> RunFlow.FareEvent? {
+        switch e.type {
+        case "wave": return e.wave.map { .wave(next: $0) }
+        case "delivered": return .delivered(mults: e.fare?.runs?.map(\.mult) ?? [])
+        case "failed": return .failed
+        case "missed": return .missed
+        case "shift-buzzer": return .shiftBuzzer(carrying: e.fare != nil)
+        case "shift-over": return .shiftOver
+        default: return nil
         }
     }
 
@@ -317,7 +418,7 @@ final class Game {
     /// directs them (the select pop, the band's colour) and the driving stays the player's; a tap on
     /// a waiting rider with someone aboard turns them down. Answers whether the tap hit a fare.
     func tap(_ ndc: SIMD2<Double>) -> Bool {
-        guard let fares, !fares.state.gameOver else { return false }
+        guard let fares, !fares.state.gameOver, !(flow?.parked() ?? false) else { return false }
         let r = camera.ray(ndc)
         guard let hit = pickFare(fares, at: r.point, viewDir: r.look) else { return false }
         let fare = hit.fare
@@ -497,3 +598,16 @@ extension Drawbridge: FreeDrawbridge {
     var freeStunt: FreeBridgeStunt? { stuntObject }
 }
 extension DrawbridgeStunt: FreeBridgeStunt {}
+
+/// The fare loop as the run flow reads and drives it (RunFlow.swift `RunFares`).
+extension FareSystem: RunFares {
+    var money: Double { state.money }
+    var delivered: Int { state.delivered }
+    var elapsed: Double { state.elapsed }
+    var strikes: Int { state.strikes }
+    var shiftLeft: Double? { state.shiftLeft }
+    var gameOver: Bool { state.gameOver }
+    var failTitle: String { state.failTitle }
+    var failReason: String? { state.failReason }
+    var cleared: Bool? { state.cleared }
+}

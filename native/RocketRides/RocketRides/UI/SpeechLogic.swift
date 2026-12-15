@@ -225,30 +225,7 @@ enum Speech {
     }
 }
 
-/// src/game/backstory.js, the script and its beats.
-enum Backstory {
-    static let LINES = [
-        "Dispatch to Car 9. You there?",
-        "City council signed that {robo-taxi} deal. They'll be on the streets by Monday.",
-        "Those rolling toasters {:robotaxi} brake for pigeons. I have no idea why people like 'em.",
-        "Let's get out there and show people what a rocket-powered cab ride is all about.",
-    ]
-    static let VOICES = ["dispatch1", "dispatch2", "dispatch3", "dispatch4"]
-    static let TITLE = "Dispatch"
-    static let VOICE_TAIL = 0.3
-    /// The card hops when a finished line has waited this long for a tap.
-    static let NUDGE_AFTER = 3.0
-    static let NUDGE_HOPS: [Double] = [0, -12, 0, -5, 0]
-    static let NUDGE_MS = 650.0
-    /// Line index → the word that gets punched once the line is typed.
-    static let PUNCH: [Int: String] = [3: "rocket-powered"]
-    static let PUNCH_MS = 700.0
-    /// (scaleX, scaleY, degrees) keys, evenly spaced.
-    static let PUNCH_KEYS: [(Double, Double, Double)] = [
-        (1, 1, 0), (1.03, 1.4, -3), (1.025, 1.32, 2.5), (1.03, 1.35, -2), (1.02, 1.25, 1.5), (1.01, 1.1, -1), (1, 1, 0),
-    ]
-    static let SEEN_KEY = "simTaxi.backstorySeen"
-}
+// src/game/backstory.js's script and beats are Game/Backstory.swift's (one `Backstory`).
 
 /// src/game/radiocue.js.
 enum RadioCue {

@@ -246,7 +246,7 @@ struct RunEndView: View {
                         Text("\(i + 1).").foregroundColor(you ? Color(hex: UIPalette.taxiBody, 0.7) : .white.opacity(0.4))
                         Text(row.name).tracking(0.06 * size).foregroundColor(ink)
                         Spacer(minLength: 0)
-                        Text("$\(row.cash)").font(.game(size, 700, tabular: true)).foregroundColor(ink)
+                        Text("$\(Int(row.cash))").font(.game(size, 700, tabular: true)).foregroundColor(ink)
                     }
                     .font(.game(size, 700))
                     .frame(height: 1.2 * size)
