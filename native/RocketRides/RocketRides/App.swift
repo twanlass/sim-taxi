@@ -62,6 +62,17 @@ final class GameView: UIView {
                 }
                 for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game!.frame(Game.step) }
                 if UserDefaults.standard.bool(forKey: "strike") { game!.strikeNow() }
+                // -close "zoom[,x,z]": a stills aid, the camera cut onto the taxi (or onto x, z) at that zoom
+                // (PLAY_ZOOM is 52; smaller is closer), as the web's `__taxi.controller.cutTo`.
+                if let c = UserDefaults.standard.string(forKey: "close")?.split(separator: ",").compactMap({ Double($0) }), let zoom = c.first, zoom > 0 {
+                    let t = game!.traffic.taxi
+                    game!.camera.cutTo(c.count == 3 ? c[1] : t.x, c.count == 3 ? c[2] : t.z, zoom, 0, game!.aspect)
+                }
+                // -door "side,angle": the taxi's rear door held open (+1 right flank, -1 left), as the web's
+                // `__taxi.traffic.setTaxiDoor(side, angle)`, for a still of the door against the web's.
+                if let d = UserDefaults.standard.string(forKey: "door")?.split(separator: ",").compactMap({ Double($0) }), d.count == 2 {
+                    game!.traffic.setTaxiDoor(d[0], d[1])
+                }
                 game!.pose()
                 syncRenderer()
                 GameUI.shared.attach(game!)   // the stick and the pedals drive it (UI/GameBridge.swift)

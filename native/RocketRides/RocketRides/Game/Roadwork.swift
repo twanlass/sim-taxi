@@ -300,6 +300,10 @@ final class Roadwork {
     /// person's rig), and the pools `roadwork-cones`, `roadwork-horses`, `roadwork-chips`.
     let group: KitNode?
     private var staticNode: KitNode?
+    /// `roadwork-specimens`: the three pools and the two meshes `drawGeometries()` hands the renderer
+    /// (`roadwork-specimen-static`, `roadwork-specimen-trestles`). Baked hidden at the top level; while
+    /// a zone stands it is shown at the `roadwork` group's height, standing in for it.
+    private let specimens: KitNode?
     /// The static mesh (the hole and the rubble), built at placement. World space.
     private(set) var staticGeometry = RoadworkGeometry()
     /// Counts the zones built, so whoever uploads `geometries()` knows when they changed.
@@ -348,6 +352,7 @@ final class Roadwork {
         self.project = project; self.setRoadworkLanes = setRoadworkLanes; self.makePerson = makePerson
         group = kit?.node("roadwork")
         group?.visible = false
+        specimens = kit?.node("roadwork-specimens")
         // WebGL's warm-up stand-ins (`roadwork-warm`) are not ported: the default look is WebGPU,
         // whose `roadwork-specimens` group holds the three pools from load (named `roadwork-cones`,
         // `roadwork-horses`, `roadwork-chips`); a zone adopts them and `reset` parks them back.
@@ -1148,6 +1153,10 @@ final class Roadwork {
     /// The state written to the kit's nodes: the group (shown, risen or sunk), each barrier's holder
     /// and its two halves, each worker's holder, and the opacities a node can carry.
     func pose() {
+        if let specimens {
+            specimens.visible = groupVisible && standing
+            specimens.streetSet(position: SIMD3(0, groupY, 0))
+        }
         guard let group else { return }
         group.visible = groupVisible
         group.streetSet(position: SIMD3(0, groupY, 0))
@@ -1206,6 +1215,51 @@ final class Roadwork {
         for (n, barrier) in barriers.enumerated() {
             for (k, piece) in barrier.pieces.enumerated() { out["roadwork-barrier-\(n)/roadwork-trestle-\(k)"] = piece.geometry }
         }
+        return out
+    }
+}
+
+extension Roadwork {
+    /// The zone's placed meshes as the renderer takes them (`Game.geometries()`), each on a kit mesh
+    /// the web names for it under `roadwork-specimens`, in the `roadwork` group's space (`pose` sets
+    /// the specimens group where the group would be): `roadwork-specimen-static` is the hole and the
+    /// rubble as built; `roadwork-specimen-trestles` is every trestle half, each moved by its holder
+    /// and its own transform (as `pose` would move its node), merged into one. The zone's fade rides
+    /// as a per-vertex alpha while it is off the opaque path.
+    /// LOOK: the specimens are baked `transparent` (they warm the fade first), so the renderer draws
+    /// these on its transparent path even at full alpha; the web flips the real zone opaque.
+    func drawGeometries() -> [String: DynamicGeometry] {
+        guard standing, groupVisible else { return [:] }
+        let alpha = Float(state.alpha)
+        func dyn(_ g: RoadworkGeometry) -> DynamicGeometry {
+            var d = DynamicGeometry(positions: g.positions, normals: g.normals, colors: g.colors)
+            if !opaque { d.alphas = [Float](repeating: alpha, count: g.positions.count / 3) }
+            return d
+        }
+        var trestles = RoadworkGeometry()
+        for barrier in barriers {
+            let holder = compose(barrier.holderPosition, barrier.holderQuaternion, SIMD3(1, 1, 1))
+            for piece in barrier.pieces {
+                let r = piece.rotation
+                let m = multiply(holder, compose(piece.position, streetQuat(r.x, r.y, r.z), SIMD3(1, 1, 1)))
+                let g = piece.geometry
+                for v in 0..<(g.positions.count / 3) {
+                    let x = Double(g.positions[v * 3]), y = Double(g.positions[v * 3 + 1]), z = Double(g.positions[v * 3 + 2])
+                    trestles.positions += [Float(m[0] * x + m[4] * y + m[8] * z + m[12]),
+                                           Float(m[1] * x + m[5] * y + m[9] * z + m[13]),
+                                           Float(m[2] * x + m[6] * y + m[10] * z + m[14])]
+                    if g.normals.count >= (v + 1) * 3 {
+                        let nx = Double(g.normals[v * 3]), ny = Double(g.normals[v * 3 + 1]), nz = Double(g.normals[v * 3 + 2])
+                        trestles.normals += [Float(m[0] * nx + m[4] * ny + m[8] * nz),
+                                             Float(m[1] * nx + m[5] * ny + m[9] * nz),
+                                             Float(m[2] * nx + m[6] * ny + m[10] * nz)]
+                    }
+                }
+                trestles.colors += g.colors
+            }
+        }
+        var out = ["roadwork-specimen-static": dyn(staticGeometry)]
+        if !trestles.positions.isEmpty { out["roadwork-specimen-trestles"] = dyn(trestles) }
         return out
     }
 }

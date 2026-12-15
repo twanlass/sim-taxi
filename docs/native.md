@@ -102,7 +102,8 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 |---|---|
 | `-station <path>` | Load a station dump (camera, sun, time of day, frozen movers) instead of starting a run |
 | `-still <path>` | Render one frame offscreen to a PNG and quit. `-stillw`/`-stillh` set its size (default: the station's own). |
-| `-vignette 0` | Land the opening vignette at once (`?vignette=off`): the taxi starts on the street with the door up. `-pickup` and `-steps` do the same. |
+| `-vignette 0` | Land the opening vignette at once (`?vignette=off`): the taxi starts on the street with the door up. `-pickup` and `-steps` do the same, unless `-vignette 1` keeps it running for a still partway through. |
+| `-close "zoom[,x,z]"`, `-door "side,angle"` | Stills aids: the camera cut onto the taxi (or onto x, z) at that zoom, as `__taxi.controller.cutTo`; the taxi's rear door held open on one flank, as `__taxi.traffic.setTaxiDoor`. |
 | `-play <story\|arcade\|1>` | Skip the title and begin a run at once (`RunFlow`'s `skipTitle`, the web's reload into the run). `story`/`arcade` also store the mode, as the title's pick does; any other value keeps the saved one. `-still`, `-steps`, `-pickup` and `-drive` skip the title too, so the stills aids still show a run under way. |
 | `-seed <n>`, `-run <n>` | As `?seed`/`?run` on the web |
 | `-fixedstep 1` | 1/60 s per frame whatever the display does, as `?fixedstep` |
@@ -126,6 +127,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-race <1\|classic>` | The street race. `1`: `?race=soon` (the first racer four seconds into the run, no drop-offs needed) and the day's "no racers today" lifted. `classic`: no racers, as `?race=classic`. |
 | `-heli 1` | The police helicopter flies over the taxi for the whole run, robbery or not (no web equivalent). |
 | `-patrol 1` | Every patrol that is out comes on duty at once (`patrol.state.cooldown = 0`) rather than 5-12 s in. |
+| `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up. |
 
 ## What the app adds that the web lacks
 
@@ -335,7 +337,7 @@ main.js's places, and poses what they move onto the kit.
 |---|---|---|---|
 | `Blast.swift` | `game/blast.js` | 184 samples: every style (and an unknown name), fires with and without paint, at rest and at speed, landing shocks, burns on moving shells past `MAX_BURNS`, every pool wrapped, `tyreAt` | 3.6e-15 / 1.4e-16 |
 | `Wreckage.swift` | `game/wreckage.js` | 281: four shells (taxi, struck copy with `hideBefore`, a truck, level), scrubbed like the replay, smoulder puffs, `clear` | 8.9e-16 / 0 |
-| `Ejection.swift` | `game/ejection.js` | 2097: a throw from every junction of the real city (blocks, edge, river all hit; `throwScale` below 1 covered) | 4.4e-16 / 0 |
+| `Ejection.swift` | `game/ejection.js` | 2097: a throw from every junction of the real city (blocks, edge, river all hit; `throwScale` below 1 covered); every joint's Euler from frame 0 (`createPerson`'s own pose before the first throw) | 4.4e-16 / 0 |
 | `Windshield.swift` | `game/windshield.js` | 149: the taxi's (runSeed+919, flash) and the struck car's (runSeed+921, no flash) | 0 / 0 |
 | `Replay.swift` (`Tape`, `CrashReplay`) | `game/replay.js` | 331: the tape over pools that come, go, park and jump, a pool only a rescan finds, `boat-wake` excluded, a late child node; start refused twice; three cuts played out on uneven wall steps over the real sightline field; a second crash skipped mid-cut; `reset` | 0 / 8.9e-16 |
 | `IrisOut.swift` (`IrisOut`, `enum Iris`) | `game/iris.js` | 279 | 1.1e-13 / 0 |
@@ -344,7 +346,7 @@ main.js's places, and poses what they move onto the kit.
 | `CarDamage.swift` | `game/cardamage.js` | 431: 24 cars, 322 spark calls, the pool full, bumpers, boots | 1.8e-15 / 3.3e-16 |
 | `RepairFx.swift` | `game/repairfx.js` | 901: on the real garage site (runSeed+135) | 0 / 0 |
 | `Vanish.swift` | `game/vanish.js` | 91 | 8.9e-16 / 0 |
-| `CrushSlowMo.swift` | `game/crushslowmo.js` | 401 | 0 / 0 |
+| `CrushSlowMo.swift` | `game/crushslowmo.js`, and main.js's `launchTimeScale` (cut from its source text) | 401: the crush's beat, and the Big Air and Mega Air hang through the arc taken with it | 1.1e-16 / 0 |
 | `Hydraulics.swift` | `game/hydraulics.js` (the street racer's bounce) | 601 | 0 / 0 |
 
 `Impact.swift` and `Arrest.swift` came in with the integration line and are traced there
@@ -395,7 +397,8 @@ strings compare as numbers).
 - *The frame.* `Game.frame(wallDt)` is main.js `frame()`'s head: the flow's timers and its cue, then
   the replay's block on the wall clock (L9248-9284; while it plays nothing else steps, and the iris
   tracks the taxi through the last cut), then the step dilated by the ending's slow motion and the
-  crush's (L9289) and stamped on `simClock`. `Game.tick(dt)` is the rest: the wreck's effects after
+  crush's, or the Big Air's hang (`launchTimeScale(hopProgress(taxi))`, Mega Air's lower off the
+  drawbridge, L9289-9295, in `CrushSlowMo.swift`), and stamped on `simClock`. `Game.tick(dt)` is the rest: the wreck's effects after
   the dust (L9394-9403), the taxi's group posed and the collisions, `taxiDamage` and `carDamage`
   after `traffic.update` (L9639-9644), `hitCue` after the fares (L9896), and last the tape
   (L10353). `App`'s `-steps` and `advance` both go through `frame`.
@@ -407,7 +410,8 @@ strings compare as numbers).
 - *Reset* (L8768-8892), as `RunFlow`'s steps: the replay, the tape, the iris, the wreckage (the
   taxi's group comes back), the crush, the effects burnt out four times by `BURN_OUT_STEP`, the
   thrown driver, both windscreens, `carDamage`, the wrecks revived (and their paint put back),
-  `taxiDamage`, the hit cue, the run's variables. `trimToStart` is not.
+  `taxiDamage`, the hit cue, the run's variables, `traffic.trimToStart()` (the cars the run added)
+  and the roadworks' `reset`.
 - *Sound.* `Game.onCrashCue` (`.bump`, `.wreck`, `.crushBang`, `.replayImpact`, `.ejectionLand`);
   `Audio/GameSound.swift` sends each to `sound.event`.
 
@@ -429,7 +433,9 @@ strings compare as numbers).
   (f18cf74e) and filled by name in `Game.vehicles()`; the bake hides them (they were empty), so
   `bind` shows them once and an empty one costs nothing.
 - *The thrown driver*: `ejection` > `ejection-pivot` > `ejection-holder` posed from the stand-ins,
-  the person at rest under them and its limbs from `Ejection.limbs`.
+  the person at rest under them and every joint from `Ejection.limbs`, every frame: `createPerson`'s
+  own pose (`rest()` then `wave(0)`, the right arm up) until the first throw, `tumble` from then
+  on, and the last tumble kept after `clear()` hides it, as the web's figure keeps it.
 - *The replay* plays the tape back into a store of instance sets and the stand-ins: while it plays,
   `Game.vehicles()` hands the renderer that store (with the two windscreens the director scrubs),
   so nothing live is written. The store is only refreshed on a frame the tape samples (30 Hz).
@@ -443,14 +449,24 @@ the names; an old kit leaves the parts undrawn and logs what it lacks.
 - **Looks**: blast's puffs (`fireFinish`, `aFire`), the windshield's flash (baked, so not driven),
   the wreck's scorch is a tint (the web mixes towards `wreckChar`) and its fade (`opacity`) is not
   applied to the kit, vanish's fade, the replay's cut flash (`ReplayOverlay.cutFlash`, counted, not
-  drawn), the hit cue's chip and edge (`HitCue.drawn`), the clouds' hide during the replay.
+  drawn), the hit cue's chip and edge (`HitCue.drawn`).
+- **The clouds hide during the replay** (main.js L3083, `hide: [clouds.group]`): `CrashWire` hands
+  the replay a `TapeNode` over `Clouds.groupVisible`, which `Clouds.pose` writes to the kit's
+  `clouds` group.
+- **`reducedMotion`** is `Game.reducedMotion()`: the system's Reduce Motion
+  (`UIAccessibility.isReduceMotionEnabled`, what a WKWebView answers `prefers-reduced-motion` from),
+  or `-reducedmotion 1`. Under it the iris does not close, on the replay's last cut or on the
+  ending: the card comes straight up.
+- **`RepairFx`** (the welder behind the shut door on a repair visit, main.js L2968) is built once the
+  garage's site is read, stepped where main.js steps it (L9397, beside the glint) and handed to the
+  opening as its `workshop`; `GameFx.pose` writes `repair-glow-pool`/`-gap`'s visibility and opacity.
+  It only shows on a repair visit (`Opening.enter`), and the depot run that starts one
+  (`game/depotrun.js`, main.js L1801-1830) is not wired yet. LOOK: both quads are additive and
+  vertex-coloured on the web; the kit draws them with their baked material at the node's opacity.
 - **Not ported in the hooks**: the patrol's and the robo-taxis' parts of `onBump`/`onImpact`, the
-  Big Air's own slow motion (`launchTimeScale`), the combo's label pops and the haptics, `RepairFx`
-  (the garage repair), `reducedMotion` (the iris always plays), `trimToStart`.
+  combo's label pops and the haptics.
 - **The `dust` kit node is baked hidden** like the crash pools, and the bridge leaves it alone: if
   the wreck's smoke does not show, that is the first place to look.
-- **The ejected driver's own rest pose** (`createPerson`'s default limbs) is not ported, so the
-  limbs are written only while the driver is in the air.
 - The replay's yaw picker uses `REPLAY_SKYLINE_CEILING` (20.5, `city/buildings.js`), not
   `Sightline.CEILING`; they are the same number.
 
@@ -504,10 +520,20 @@ What is not the web's, or not yet anywhere:
 - **Looks, marked `// LOOK:`**: the fades the web puts on a material's opacity (the flock's, the
   roadworks zone's and its workers', the fire engine's, the garbage truck's alphaHash dissolve and
   its bags' sheen), the fire pools' per-instance alpha, the birds' ghost-outline stamp and per-frame
-  `castShadow`, the bloom on the engine's and the truck's beacons, the roadworks' AO enrolment
-  (`markOccluder`), and the meshes a roadworks zone builds when it is
-  placed (`Roadwork.geometries()`: the hole, the rubble and the four trestle halves, as
-  non-indexed triangles; traced as sums, not yet drawn).
+  `castShadow`, the bloom on the engine's and the truck's beacons, and the roadworks' AO enrolment
+  (`markOccluder`).
+- **The meshes a roadworks zone builds when it is placed** (the hole, the rubble and the trestle
+  halves; `Roadwork.geometries()`, traced as sums) are drawn through the renderer's dynamic-geometry
+  path, on the two warm-up specimens the web keeps under `roadwork-specimens` and now names for the
+  kit (`roadwork-specimen-static`, which receives shadows, and `roadwork-specimen-trestles`, which
+  only casts). `Roadwork.drawGeometries()` hands them over in the `roadwork` group's space: the
+  static mesh as built, and every trestle half moved by its holder and its own transform (as `pose`
+  moves its node) and merged into one, with the zone's fade as a per-vertex alpha while it is off
+  the opaque path. While a zone stands `pose` shows the specimens group at the `roadwork` group's
+  height, which also shows the three pools that live in it (`roadwork-cones`, `-horses`, `-chips`).
+  LOOK: the specimens are baked `transparent` (they warm the fade first), so the zone draws on the
+  transparent path even at full alpha, where the web flips the real meshes opaque. A kit baked before
+  the names draws none of it.
 - **The roadworks crew's rig** is a protocol (`RoadworkPerson`: `idle`, `flee`); `Game/Person.swift`
   has both methods, so `extension Person: RoadworkPerson {}` and a `makePerson` that builds one with
   `PALETTE.hiVis` and `PALETTE.hardHat` is what is left. The trace records the poses asked for.
@@ -596,6 +622,22 @@ the frame:
   `story.takeCues()` (the countdown and the race's labels, its win and loss, its two wipe cuts);
   the bridge reads both each frame, with the siren wash into the existing `SirenGlowView` and the
   robbery's six edge blooms into `RobberyGlowView`.
+- **The robber's hands-up `surrender`** at the drop-off (game/arrest.js) is `FarePerson.surrender`,
+  person.js's, played on the fare figure the arrest scene holds. Traced by `tools/storytrace.mjs`'s
+  `fare-poses` (the figure through 180 surrenders facing every way, with a duffel hung and
+  without, between a `rest` and a `wave`): 187 lines, worst 4.4e-16.
+- **The taxi's rear door** (geometry/taxi.js `buildDoors`) is drawn: `traffic.setTaxiDoor(side,
+  angle)` keeps both, and `TaxiMesh.setDoor` shows the hinge and the dark gap on that flank
+  (`taxi-door-hinge-left`/`-right`, `taxi-door-gap-left`/`-right`, named on the web for the kit; an
+  older kit's four unnamed children of `taxi` are taken in the same order) and swings the hinge.
+  The bank job's cut drives it, and so does `TaxiDoor` (game/taxidoor.js, traced in the opening's
+  `door` section), now stepped where main.js steps it (L9645) for every rider who boards.
+- **The cruiser let loose off the map** drives on as its own shell: once `crossOut` retires the
+  traffic car the cruiser wore, `StoryWire.pose` shows that cruiser's own group from the kit
+  (`police-cruiser`, `-shell`, `-body`, `-housing`, `-red`, `-blue`, `-wheel`, named on the web; an
+  older kit's unnamed top-level groups of the same shape are taken in the same order) at the
+  cruiser's position and quaternion, wheels straight, its bar's two pods as `update` leaves them,
+  until the fade passes half.
 - **Drawn**: the bank job, the helicopter and the race pose their own kit nodes; the bystander is
   a `Person` bound to `bank-bystander-figure`, and the robber in the cut a `Person` bound over the
   robber's fare slot (`fareSlot<k>/passenger/post/person`), written after the board's own pose.
@@ -607,9 +649,8 @@ the frame:
   on the web) and `story.copBumped(other)` is the collisions pass's `patrol.rammed(other)`
   (L4143). Neither has a caller until the collisions pass is wired.
 - **Approximated or not wired**: no sound (the cut's sounds, the race's bass and `sfx` cues), no
-  point lights (the cop lights' `coplight-*` are stepped and left unlit), the taxi's rear door in
-  the cut is not drawn, the robber's hands-up `surrender` stands at rest, the cruiser has no fade
-  and is not drawn once let loose off the map, `dark` is 0 for the helicopter's lamp, the robber
+  point lights (the cop lights' `coplight-*` are stepped and left unlit), the cruiser has no fade
+  (it is drawn while its fade is past half), `dark` is 0 for the helicopter's lamp, the robber
   line's dimmed pool is not drawn, `taxiDamage.hit` on the bust and the iris are the crash
   slice's. A getaway taxi left parked is not caught: the cops queue rather than touch it, as on the
   web.
@@ -774,8 +815,13 @@ ported (from `native-modes`, `Game/`):
   copies them into the baked blob whenever `doorVersion` moves. Traced against the web by
   `tools/openingtrace.mjs` and `native/RocketRides/tools/openingtrace` (pure, run, door and
   pointers sections): 2764 lines, worst 3.6e-15. `-vignette 0`, `-pickup` and `-steps` land it at
-  once. Not wired yet: the kerb's dust and the fender's glint, the depot call, the order talk and
-  the steer tip (ported in the branch, `DepotCall`/`OrderTalk`/`SteerTip`).
+  once. The kerb drop throws the boost trail's dust (`dust.burst(x, z, yaw, 7, 0.5)`, main.js
+  L11132) and the nose clearing the door fires the fender's glint (`glint.fire()`, L11137). Both land on the
+  web's frames (the opening trace's run section: clear at f217, drop at f301 on both sides), but
+  neither reads in a still yet: the three `taxi-glint-*` stars draw nothing visible without the
+  glint's shader, and the dust burst is lost at play zoom (LOOK, for the renderer); the welder (`RepairFx`)
+  is the opening's `workshop`. Not wired yet: the depot call and the repair visit it starts, the
+  order talk and the steer tip (ported in the branch, `DepotCall`/`OrderTalk`/`SteerTip`).
 - **Still not wired**: the tutorial and the speech bubbles, New Move cards (no clips:
   `runEndFinale` answers false), haptics, sound, Game Center, the
   combo meter, the cargo chip, the siren glow. The flow's own `RunEnd` card is built but the

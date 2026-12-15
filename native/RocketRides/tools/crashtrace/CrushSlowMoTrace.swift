@@ -11,6 +11,11 @@ func traceCrushSlowMo(_ t: TraceOut) {
         if frame == 260 { on.reset() }
         let holding = frame >= 120 && frame < 190
         let scale = on.scale(now, holding)
-        t.emit(frame, state: .o([("scale", .n(scale)), ("active", .b(on.active())), ("off", .n(off.scale(now))), ("offActive", .b(off.active()))]))
+        let u = Double(frame % 80) / 79
+        let big = launchTimeScale(u, LAUNCH_SLOW_MO_MIN)
+        let mega = launchTimeScale(u, MEGA_SLOW_MO_MIN)
+        t.emit(frame, state: .o([("scale", .n(scale)), ("active", .b(on.active())), ("off", .n(off.scale(now))), ("offActive", .b(off.active())),
+                                 ("launch", .o([("u", .n(u)), ("big", .n(big)), ("mega", .n(mega)), ("plain", .n(launchTimeScale(u))),
+                                                ("hang", .n(min(scale, frame % 2 == 1 ? mega : big)))]))]))
     }
 }

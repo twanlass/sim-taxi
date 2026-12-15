@@ -11,6 +11,9 @@ final class GameFx {
     let locoFlame: LocoFlame
     let impact = Impact()
     let glint = Glint()
+    /// game/repairfx.js (main.js L2968): built by `Game` once the garage's site is known, and handed
+    /// to the opening as its `workshop`.
+    var repairFx: RepairFx?
     let clouds: Clouds
     let flyover: Flyover
     let chopper: Chopper
@@ -61,6 +64,7 @@ final class GameFx {
     func updateEarly(_ dt: Double, taxi: Car, taxiWorld: M4, free: Bool, dark: Double) {
         skids.update(dt); wetTracks.update(dt)
         dust.update(dt); spray.update(dt); flames.update(dt); sparks.update(dt)
+        repairFx?.update(dt)                            // L9397
         glint.update(dt, taxiWorld: taxiWorld)
         flyover.update(dt)
         chopper.update(dt)
@@ -91,6 +95,14 @@ final class GameFx {
         locoFlame.pose(kit: kit)
         impact.pose(kit: kit)
         glint.pose(kit: kit)
+        if let r = repairFx {
+            for n in [r.pool, r.gap] {
+                guard let k = kit.node(n.name) else { continue }
+                k.visible = n.visible
+                // LOOK: additive, vertex-coloured; `opacity` is the arc's level (see RepairFx.swift).
+                k.opacity = Float(n.opacity)
+            }
+        }
         clouds.pose(kit: kit)
         flyover.pose(kit: kit)
         chopper.pose(kit: kit)

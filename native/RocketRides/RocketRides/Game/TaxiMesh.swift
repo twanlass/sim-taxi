@@ -11,6 +11,9 @@ final class TaxiMesh {
     private let brakeLights: [KitNode]
     private let turnLeftLight: [KitNode]
     private let turnRightLight: [KitNode]
+    /// The rear doors, by flank (+1 right, -1 left): the hinge group (the panel under it) and the
+    /// dark opening it leaves in the flank. Both are baked shut (`setShown(false)`: scale 0, hidden).
+    private var doors: [(side: Double, hinge: KitNode, gap: KitNode)] = []
 
     init?(kit: Kit) {
         guard let g = kit.node("taxi") else { return nil }
@@ -19,6 +22,26 @@ final class TaxiMesh {
         brakeLights = (0..<2).compactMap { kit.node("taxi-brake-\($0)", under: g) }
         turnLeftLight = (0..<2).compactMap { kit.node("taxi-turn-left-\($0)", under: g) }
         turnRightLight = (0..<2).compactMap { kit.node("taxi-turn-right-\($0)", under: g) }
+        if let l = kit.node("taxi-door-hinge-left", under: g), let lg = kit.node("taxi-door-gap-left", under: g),
+           let r = kit.node("taxi-door-hinge-right", under: g), let rg = kit.node("taxi-door-gap-right", under: g) {
+            doors = [(-1, l, lg), (1, r, rg)]
+        } else {
+            // A kit baked before the doors were named: `buildDoors` adds hinge, gap for side -1, then
+            // for +1, and they are the taxi group's only unnamed children (the bumper's hinge is named).
+            let loose = kit.children(of: g).filter { $0.name.isEmpty }
+            if loose.count == 4 { doors = [(-1, loose[0], loose[1]), (1, loose[2], loose[3])] }
+            else { print("[native] taxi: the kit has no rear doors (\(loose.count) unnamed parts): re-bake it") }
+        }
+    }
+
+    /// `door.set(side, angle)`: the door on `side` open by `angle` (its free edge swinging out),
+    /// the other shut away; side 0 or angle 0 shuts both.
+    func setDoor(_ side: Double, _ angle: Double) {
+        for d in doors {
+            let open = d.side == side && angle > 0
+            for n in [d.hinge, d.gap] { n.visible = open; n.scale = SIMD3(repeating: open ? 1 : 0) }
+            if open { d.hinge.setEuler(0, d.side * angle, 0) }
+        }
     }
 
     func setSteer(_ angle: Double) {
@@ -36,10 +59,11 @@ final class TaxiMesh {
     }
 
     /// The traffic write's last step for the taxi (sim/traffic.js, the render pass).
-    func pose(_ p: TaxiPose) {
+    func pose(_ p: TaxiPose, doorSide: Double = 0, door: Double = 0) {
         group.position = SIMD3(Float(p.position.x), Float(p.position.y), Float(p.position.z))
         group.quaternion = simd_quatf(ix: Float(p.quaternion.x), iy: Float(p.quaternion.y), iz: Float(p.quaternion.z), r: Float(p.quaternion.w))
         setSteer(p.steer)
         setLights(p.brake, p.turnLeft, p.turnRight)
+        setDoor(doorSide, door)
     }
 }

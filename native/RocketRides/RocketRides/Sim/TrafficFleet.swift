@@ -42,12 +42,15 @@ final class Traffic {
     var taxiPose = TaxiPose()
     var taxiOccupied = false
     var taxiHighlight = false
+    /// `setTaxiDoor(side, angle)` (geometry/taxi.js `buildDoors().set`): which flank's rear door is
+    /// open (+1 the car's +z, the right; -1 the left; 0 neither) and by how many radians.
+    var taxiDoorSide = 0.0
     var taxiDoor = 0.0
     var taxiSignDoused = false
     var taxiSignSettled = 0
     func setTaxiOccupied(_ on: Bool) { taxiOccupied = on }
     func setTaxiHighlight(_ on: Bool) { taxiHighlight = on }
-    func setTaxiDoor(_ open: Double) { taxiDoor = open }
+    func setTaxiDoor(_ side: Double, _ angle: Double) { taxiDoorSide = side; taxiDoor = angle }
     func settleTaxiSign() { taxiSignSettled += 1; taxiSignDoused = false }
 
     // The frame's lane membership (`lanes`, `approaching`, `heldAt` inside the JS update).
