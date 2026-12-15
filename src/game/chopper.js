@@ -236,6 +236,17 @@ export function createChopper(scene, rng, pad, { onWash = () => {} } = {}) {
   }
 
   const heli = createHelicopterMesh();
+  // Names for the native port, which poses these by name (docs/native.md). The group is `helicopter`.
+  heli.body.name = 'helicopter-body';
+  heli.mainHub.name = 'helicopter-main-hub';
+  heli.mainHub.children[0].name = 'helicopter-main-blade';
+  heli.mainHub.children[1].name = 'helicopter-main-disc';
+  heli.tailHub.name = 'helicopter-tail-hub';
+  heli.tailHub.children[0].name = 'helicopter-tail-blade';
+  heli.tailHub.children[1].name = 'helicopter-tail-disc';
+  heli.beacon.name = 'helicopter-beacon';
+  heli.beacon.children[0].name = 'helicopter-beacon-lamp';
+  heli.beacon.children[1].name = 'helicopter-beacon-halo';
   heli.group.visible = false;
   heli.group.rotation.order = BODY_EULER_ORDER;
   scene.add(heli.group);

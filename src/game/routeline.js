@@ -957,6 +957,8 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
   setBlend(ROUTE_BLEND_DEFAULT);
 
   const mesh = new THREE.Mesh(geometry, material);
+  // Named for the native port, which rewrites this geometry by name (docs/native.md).
+  mesh.name = 'route-line';
   mesh.renderOrder = 4;   // under the fare rings (7-9)
   mesh.frustumCulled = false;
   mesh.visible = false;

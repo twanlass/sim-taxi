@@ -1,0 +1,209 @@
+import Foundation
+import simd
+
+// The fare board's meshes: each slot's state (Fares.swift `FareSlot`, FareMarker.swift,
+// TargetRing.swift, Person.swift) written to the kit's nodes. Nothing here decides anything; it
+// copies. The nodes are found by the names the web gives them (see `FareSlotNodes`), all seven
+// slots are in the scene from load, so nothing is cloned.
+//
+// What the web does through a material is written to the node's paint (`tint`, `opacity`, `glow`)
+// where that can say it, and marked `// LOOK:` either way. Two things are shader uniforms with no
+// node to carry them, and the renderer has to be handed them: the pie's fill (`marker.uFill`, on
+// the crystal) and the beam's head (`ring.sweepHead`, on each disc's sweep).
+
+/// '#RRGGBB' as linear RGB, the space three keeps a material's colour in.
+func hexLinear(_ hex: String) -> SIMD3<Float> {
+    let v = UInt32(hex.dropFirst(), radix: 16) ?? 0xFFFFFF
+    func ch(_ shift: UInt32) -> Float {
+        let c = Double((v >> shift) & 0xFF) / 255
+        return Float(c < 0.04045 ? c * 0.0773993808 : pow(c * 0.9478672986 + 0.0521327014, 2.4))
+    }
+    return SIMD3(ch(16), ch(8), ch(0))
+}
+/// The multiplier that turns the colour a node was baked with into `hex`.
+private func tint(_ hex: String, from baked: String, scale: Double = 1) -> SIMD3<Float> {
+    let a = hexLinear(baked)
+    let b = hexLinear(hex)
+    return SIMD3(b.x / max(a.x, 1e-3), b.y / max(a.y, 1e-3), b.z / max(a.z, 1e-3)) * Float(scale)
+}
+private func f3(_ p: SIMD3<Double>) -> SIMD3<Float> { SIMD3(Float(p.x), Float(p.y), Float(p.z)) }
+
+/// A disc's nodes: geometry/targetring.js `group` ('targetRing') and its four layers.
+struct RingNodes {
+    let group: KitNode
+    let rim: KitNode?, fill: KitNode?, sweep: KitNode?, dot: KitNode?
+    init(_ kit: Kit, _ group: KitNode) {
+        self.group = group
+        rim = kit.node("ringRim", under: group)
+        fill = kit.node("ringFill", under: group)
+        sweep = kit.node("ringSweep", under: group)
+        dot = kit.node("ringDot", under: group)
+    }
+    /// `baked` is the colour the kit baked this disc at.
+    func pose(_ ring: TargetRing, baked: String, glow: Double = 1) {
+        group.visible = ring.visible
+        group.position = f3(ring.position)
+        group.setScale(ring.scale)
+        // LOOK: rim and fill are the base colour times `colorScale` (the step back behind the fare
+        // in the car); the sweep and the dot stay at full strength. A checkpoint is white.
+        let base = ring.isWaypoint() ? "#FFFFFF" : ring.color
+        rim?.tint = tint(base, from: baked, scale: ring.colorScale)
+        fill?.tint = tint(base, from: baked, scale: ring.colorScale)
+        sweep?.tint = tint(base, from: baked)
+        dot?.tint = tint(base, from: baked)
+        fill?.opacity = Float(ring.fillOpacity / ROUTE_OPACITY)     // LOOK: baked at ROUTE_OPACITY
+        sweep?.opacity = Float(ring.sweepOpacity)
+        sweep?.visible = ring.sweepVisible
+        // LOOK: `ring.sweepHead` is the beam's `uHead` uniform (radians); the renderer feeds it.
+        dot?.visible = ring.dotVisible
+        dot?.setScale(ring.dotScale)
+        dot?.opacity = Float(ring.dotOpacity / 0.85)                // LOOK: baked at WAYPOINT_DOT_ALPHA
+        for n in [rim, fill, sweep, dot] { n?.glow = Float(glow) }  // LOOK: `setEmissiveScale`, the bloom's share
+    }
+}
+
+/// One slot's nodes, by the names game/fares.js `createSlot` and the builders under it give them.
+final class FareSlotNodes {
+    let root: KitNode
+    // The rider's pin: 'passenger' > 'post' > 'person' (geometry/marker.js, geometry/person.js).
+    let passenger: KitNode, passPost: KitNode, person: KitNode
+    let chest: KitNode?, legL: KitNode?, legR: KitNode?, armL: KitNode?, armR: KitNode?
+    let shinL: KitNode?, shinR: KitNode?, foreL: KitNode?, foreR: KitNode?, bagPivot: KitNode?
+    /// Every mesh of the figure, for the fade and the select pop's lift.
+    let meshes: [KitNode]
+    let robberKit: [KitNode], santaKit: [KitNode]
+    let luggage: [String: KitNode]
+    let sleeves: [KitNode], thighs: [KitNode], shins: [KitNode]
+    let curse: KitNode?
+    let curseLayers: [KitNode]
+    // The drop-off's pin: 'destination' > 'post' > 'targetRing'.
+    let destination: KitNode, destPost: KitNode
+    let destRing: RingNodes?
+    // The crystal ('fareMarker' > 'crystal' / 'mystery') and the kerb disc under it.
+    let marker: KitNode, crystal: KitNode?, mystery: KitNode?
+    let kerbRing: RingNodes?
+
+    init?(_ kit: Kit, index: Int) {
+        guard let root = kit.node("fareSlot\(index)"),
+              let passenger = kit.node("passenger", under: root), let passPost = kit.node("post", under: passenger),
+              let person = kit.node("person", under: passPost),
+              let destination = kit.node("destination", under: root), let destPost = kit.node("post", under: destination),
+              let marker = kit.node("fareMarker", under: root) else { return nil }
+        self.root = root; self.passenger = passenger; self.passPost = passPost; self.person = person
+        self.destination = destination; self.destPost = destPost; self.marker = marker
+        let part = { (name: String) in kit.node(name, under: person) }
+        chest = part("chest"); legL = part("legL"); legR = part("legR"); armL = part("armL"); armR = part("armR")
+        shinL = part("shinL"); shinR = part("shinR"); foreL = part("foreL"); foreR = part("foreR"); bagPivot = part("bagPivot")
+        let under = kit.descendants(of: person)
+        meshes = under.filter { $0.draw != nil && $0.name != "person-shadow" }
+        robberKit = under.filter { $0.name.hasPrefix("robber-") }
+        santaKit = under.filter { $0.name.hasPrefix("santa-") }
+        var bags: [String: KitNode] = [:]
+        for n in under where n.name.hasPrefix("luggage-") { bags[String(n.name.dropFirst(8))] = n }
+        luggage = bags
+        sleeves = [armL, armR, foreL, foreR].compactMap { $0 }
+        thighs = [legL, legR].compactMap { $0 }
+        shins = [shinL, shinR].compactMap { $0 }
+        curse = kit.node("curseBubble", under: passPost)
+        curseLayers = curse.map { kit.descendants(of: $0) } ?? []
+        destRing = kit.node("targetRing", under: destination).map { RingNodes(kit, $0) }
+        crystal = kit.node("crystal", under: marker)
+        mystery = kit.node("mystery", under: marker)
+        // The marker's own disc sits on the slot's root, beside the pins.
+        kerbRing = kit.children(of: root).first { $0.name == "targetRing" }.map { RingNodes(kit, $0) }
+    }
+
+    func pose(_ slot: FareSlot) {
+        root.visible = slot.rootVisible
+        // --- the rider ---
+        let p = slot.passenger
+        passenger.visible = p.groupVisible
+        passenger.position = f3(p.groupPosition)
+        passPost.position = f3(p.postPosition)
+        passPost.setScale(p.postScale)
+        if let st = p.standing {
+            person.position = f3(st.position)
+            person.setEuler(st.rotation.x, st.rotation.y, st.rotation.z)
+            person.setScale(st.scale)
+            person.visible = st.visible
+            chest?.setEuler(st.chest.x, st.chest.y, st.chest.z)
+            legL?.setEuler(st.legL.x, st.legL.y, st.legL.z)
+            legR?.setEuler(st.legR.x, st.legR.y, st.legR.z)
+            armL?.setEuler(st.armL.x, st.armL.y, st.armL.z)
+            armR?.setEuler(st.armR.x, st.armR.y, st.armR.z)
+            shinL?.setEuler(st.shinL.x, st.shinL.y, st.shinL.z)
+            shinR?.setEuler(st.shinR.x, st.shinR.y, st.shinR.z)
+            foreL?.setEuler(st.foreL.x, st.foreL.y, st.foreL.z)
+            foreR?.setEuler(st.foreR.x, st.foreR.y, st.foreR.z)
+            bagPivot?.setEuler(st.bagPivot.x, st.bagPivot.y, st.bagPivot.z)
+            for n in robberKit { n.visible = st.robber }
+            for n in santaKit { n.visible = st.santa }
+            for (kind, n) in luggage {
+                n.visible = kind == st.carrying
+                // LOOK: `material.color.set(color)` on a white bag.
+                if kind == st.carrying { n.tint = hexLinear(st.luggageColor) }
+            }
+            // LOOK: the robber's sleeves go dark (SLEEVE_TINT 0.28 on the vertex colours). Santa's
+            // sleeves, trousers and boots are tinted from the body's colours to his (person.js
+            // `tintTo`), which needs the figure's own palette: left to the renderer.
+            for n in sleeves { n.tint = SIMD3(repeating: st.robber ? 0.28 : 1) }
+            // LOOK: the exit's and the bail's fade (transparent, no depth write, below 1).
+            for n in meshes { n.opacity = Float(st.opacity) }
+            // LOOK: the select pop lifts every mesh's emissive to `st.emissive` (0...0.3) from
+            // black, which a scale on a black emissive cannot say: the renderer reads it.
+        }
+        if let curse {
+            let c = slot.curse
+            curse.visible = c.visible
+            curse.position = f3(c.position)
+            curse.setScale(c.scale)
+            // `group.quaternion.copy(BILLBOARD); group.rotateZ(roll)`: BILLBOARD * rotZ(roll).
+            let q = FareMarkerConsts.BILLBOARD
+            let b = simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w))
+            curse.quaternion = b * simd_quatf(angle: Float(c.roll), axis: SIMD3(0, 0, 1))
+            for n in curseLayers { n.opacity = Float(c.opacity) }   // LOOK: all three layers' opacity
+        }
+        // --- the drop-off ---
+        let d = slot.destination
+        destination.visible = d.groupVisible
+        destination.position = f3(d.groupPosition)
+        destPost.position = f3(d.postPosition)
+        destPost.setScale(d.postScale)
+        if let ring = d.ring { destRing?.pose(ring, baked: fareColor(URGENCY_SEGMENTS)) }
+        // --- the crystal and its disc ---
+        let m = slot.marker
+        marker.visible = m.groupVisible
+        marker.position = f3(m.groupPosition)
+        if let crystal {
+            crystal.visible = m.meshVisible
+            crystal.position = f3(m.meshPosition)
+            crystal.setScale(m.meshScale)
+            // LOOK: colour and emissive are one hue at two strengths; the highlight lerps
+            // emissiveIntensity EMISSIVE...HIGHLIGHT_EMISSIVE; `emissiveScale` is the bloom's share.
+            // The pie's fill is `m.uFill`, a uniform: flag 65536 in the renderer reads it off the node.
+            crystal.tint = tint(m.color, from: fareColor(URGENCY_SEGMENTS))
+            crystal.fill = Float(m.uFill)
+            crystal.glow = Float((Diamond.EMISSIVE + (Diamond.HIGHLIGHT_EMISSIVE - Diamond.EMISSIVE) * m.highlight) / Diamond.EMISSIVE * m.emissiveScale)
+        }
+        if let mystery {
+            mystery.visible = m.mysteryVisible
+            mystery.position = f3(m.mysteryPosition)
+            mystery.setScale(m.mysteryScale)
+            let q = m.mysteryQuaternion
+            mystery.quaternion = simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w))
+            mystery.glow = Float((Diamond.EMISSIVE + (Diamond.HIGHLIGHT_EMISSIVE - Diamond.EMISSIVE) * m.highlight) / Diamond.EMISSIVE * m.emissiveScale)
+        }
+        kerbRing?.pose(m.ring, baked: fareColor(URGENCY_SEGMENTS), glow: m.emissiveScale)
+    }
+}
+
+/// The board's meshes. Build once the kit is loaded; call `pose` after each `fares.update`.
+final class FaresPose {
+    let nodes: [FareSlotNodes?]
+    init(kit: Kit, slots: Int = MAX_FARES + RACE_SPARE_SLOTS) { nodes = (0..<slots).map { FareSlotNodes(kit, index: $0) } }
+    /// Slots whose nodes the kit did not hold (a kit baked before the web names existed).
+    var missing: [Int] { nodes.enumerated().filter { $0.element == nil }.map { $0.offset } }
+    func pose(_ fares: FareSystem) {
+        for slot in fares.slots { nodes[slot.index]?.pose(slot) }
+    }
+}

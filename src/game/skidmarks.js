@@ -63,6 +63,7 @@ const RUBBER = color('skidRubber');
  */
 export function createSkidMarks(scene, {
   tint = RUBBER, max: MAX_MARKS = RUBBER_MAX, life: LIFE = RUBBER_LIFE, alpha: STAMP_ALPHA = RUBBER_ALPHA, width: MARK_WIDTH = RUBBER_WIDTH,
+  name = 'skid-marks',     // the native port finds each pool by name (docs/native.md)
 } = {}) {
   const positions = new Float32Array(MAX_MARKS * VERTS * 3);
   const colors = new Float32Array(MAX_MARKS * VERTS * 4);
@@ -111,6 +112,7 @@ export function createSkidMarks(scene, {
       forceSinglePass: true,
     }),
   );
+  mesh.name = name;
   mesh.renderOrder = 2;   // over the tarmac, under the cars and every game marker
   mesh.frustumCulled = false;
   scene.add(mesh);

@@ -914,6 +914,8 @@ function createSlot(scene, index) {
   // places that show and hide the pieces themselves. No lights live under it — see CLAUDE.md on
   // what a hidden group does to a light.
   const root = new THREE.Group();
+  // Named for the native port, which finds each slot's meshes under it (docs/native.md).
+  root.name = `fareSlot${index}`;
   scene.add(root);
   const passenger = createPassengerPin(createPerson);
   const destination = createDestinationPin();

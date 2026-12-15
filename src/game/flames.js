@@ -48,6 +48,7 @@ export function createFlames(scene, rng) {
 
   const mesh = skipWhenEmpty(new THREE.InstancedMesh(geometry, material, MAX_FLAMES));
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.name = 'flames';   // the native port fills this pool by name (docs/native.md)
   mesh.renderOrder = 6;     // above the road decals — the flame is the brightest thing on screen
   mesh.frustumCulled = false;
   scene.add(mesh);
