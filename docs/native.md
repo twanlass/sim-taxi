@@ -311,6 +311,99 @@ bank, no race), with Joystick mode's collect-by-driving-up (`setSteered(true)`).
 Cops, the cruiser, the robbery, the street race, the drawbridge and boats, the L train, people and
 scatter, crashes, the wreck, the replay and the iris.
 
+#### Crashes, the wreck, the replay and the iris (`native-crash`): ported and traced, not wired
+
+Thirteen crash modules, each a file-for-file port of the web's, **every one agreeing with the web to
+1.2e-13 or better** (state) and 9e-16 (Float32 buffers). Not called from `Game.tick` yet: wiring is
+below.
+
+| Swift (`Game/`) | Web | Trace | Worst diff (state / buf) |
+|---|---|---|---|
+| `Blast.swift` | `game/blast.js` | 184 samples: every style (and an unknown name), fires with and without paint, at rest and at speed, landing shocks, burns on moving shells past `MAX_BURNS`, every pool wrapped, `tyreAt` | 3.6e-15 / 1.4e-16 |
+| `Wreckage.swift` | `game/wreckage.js` | 281: four shells (taxi, struck copy with `hideBefore`, a truck, level), scrubbed like the replay, smoulder puffs, `clear` | 8.9e-16 / 0 |
+| `Ejection.swift` | `game/ejection.js` | 2097: a throw from every junction of the real city (blocks, edge, river all hit; `throwScale` below 1 covered) | 4.4e-16 / 0 |
+| `Windshield.swift` | `game/windshield.js` | 149: the taxi's (runSeed+919, flash) and the struck car's (runSeed+921, no flash) | 0 / 0 |
+| `Replay.swift` (`Tape`, `CrashReplay`) | `game/replay.js` | 331: the tape over pools that come, go, park and jump, a pool only a rescan finds, `boat-wake` excluded, a late child node; start refused twice; three cuts played out on uneven wall steps over the real sightline field; a second crash skipped mid-cut; `reset` | 0 / 8.9e-16 |
+| `IrisOut.swift` (`IrisOut`, `enum Iris`) | `game/iris.js` | 279 | 1.1e-13 / 0 |
+| `HitCue.swift` | `game/hitcue.js` | 1044: every `?hitcue` mode | 0 / 0 |
+| `TaxiDamage.swift`, `TaxiDamageRig.swift` | `game/taxidamage.js`, `geometry/damage.js`, `geometry/taxi.js` `buildDamage` | 305: tiers 0 to 3, sparks, dust, the hood, both mirrors | 2.2e-16 / 0 |
+| `CarDamage.swift` | `game/cardamage.js` | 431: 24 cars, 322 spark calls, the pool full, bumpers, boots | 1.8e-15 / 3.3e-16 |
+| `RepairFx.swift` | `game/repairfx.js` | 901: on the real garage site (runSeed+135) | 0 / 0 |
+| `Vanish.swift` | `game/vanish.js` | 91 | 8.9e-16 / 0 |
+| `CrushSlowMo.swift` | `game/crushslowmo.js` | 401 | 0 / 0 |
+| `Hydraulics.swift` | `game/hydraulics.js` (the street racer's bounce) | 601 | 0 / 0 |
+
+`Impact.swift` and `Arrest.swift` came in with the integration line and are traced there
+(`ambienttrace`, `arresttrace`: zero). `Game/CrashMath.swift` is what the crash modules share:
+`CrNode` (an `Object3D` stand-in with `tint` and `opacity` for what the web writes through a
+material), `CrashPool` (an `InstancedMesh`: Float32 matrices, colours and named extra attributes,
+`set()` for the renderer), `CrDummy`, `CrF32` and `CrashPalette`.
+
+```
+node tools/crashtrace.mjs                              # the web side, into native/RocketRides/build/crash/
+native/RocketRides/tools/crashtrace/build.sh           # the Swift side (build.sh Blast Replay: just those)
+(cd native/RocketRides && build/crash/crashtrace build/crash)
+node tools/crashtrace.mjs --diff                       # one line per module
+```
+
+The harness is `ambienttrace`'s (main.swift, TraceOut.swift, `t.input` → `<module>.in.json`); a
+Swift trace names the files it needs on `// deps:` lines. `tools/crashtrace/lib/dom.mjs` is the
+fake page hitcue and iris need (elements, `performance.now`, and `toFixed` recorded so CSS
+strings compare as numbers).
+
+**Approximations and gaps:**
+
+- **No kit bridge yet.** Shells, the taxi's damage parts and the ejected driver are `CrNode`s;
+  nothing copies a `CrNode` tree onto kit nodes yet (comments that used to call it `CrashKit` now
+  say so). `traffic.wreckShell` returns a `WreckShell` (pose + car), not a group: the integrator
+  builds the `CrNode` from it, with the car's paints as `materials:` for `Wreckage.take`.
+- **The ejected driver's own rest pose** (`createPerson`'s default limbs) is not ported, so the
+  trace emits the limbs from the second sample on.
+- **`game/boxspill.js` is not ported** (a wrecked box truck's cargo, `boxSpill.wreck` in
+  `onImpact`, `boxSpill.hit` in `onBump`).
+- **Looks are `// LOOK:` notes**, as with the ambient effects: blast's five pools (the puffs'
+  `fireFinish` shader and `aFire`), the windshield's flash, the wreck's scorch (`CrNode.tint`) and
+  fade (`opacity`), the iris's mask (`IrisOut.painted`: centre, radius, black), the hit cue's chip
+  and edge (`HitCue.drawn`), the replay's cut flash (`ReplayOverlay.cutFlash`), vanish's fade.
+- The replay's yaw picker uses `REPLAY_SKYLINE_CEILING` (20.5, `city/buildings.js`), not
+  `Sightline.CEILING`; they are the same number.
+- **The taxi's group is posed from `traffic.taxiPose` only while `!taxi.crashed`**; the web's
+  traffic stops writing it then and `TaxiDamage.update` and the wreck own it. A port that poses it
+  every frame moves the wreck (the trace caught 0.059 on frame 840).
+
+**Wiring (main.js, in its order):**
+
+- *Construction* (main.js L2958-3087, L4095-4203): `Blast(Rng(runSeed + 88))` then
+  `setStyle(DEFAULT_WRECK_STYLE)`; `RepairFx` with `garage.site`, `Rng(runSeed + 135)`, the
+  sparks and dust; `Wreckage(smoke:)` → `dust.add(x, z, taxi.yaw, 0.5, 0.45, wreckSmoke, y)`;
+  `Ejection`; `Windshield` twice (runSeed+919 with flash, +921 without); `Tape(pools:roots:)` over
+  every dynamic pool but `boat-wake` and `traffic.drawnRoots`; `CrashReplay` with `hide: [clouds]`,
+  `scrub: [ejection, windshield, struckGlass]`, `onImpact: sfx crash 0.75`, `lastHold: (Iris.HOLD_MS
+  + Iris.SHUT_MS + Iris.BLACK_MS) / 1000`, `heightAt: Sightline.heightAt`; `TaxiDamage` (rng is
+  `Math.random`); `CarDamage(Rng(runSeed + 137))`; `HitCue` only under `?hitcue`; `Vanish` and
+  `CrushSlowMo` for the crush; `IrisOut` unless `?iris=classic`.
+- *`collisions.onBump`* (L4133-4170): `hitCue.hit`, combo, shake, sfx, `impact.fire(x, z,
+  closing)`, the sparks and dust bursts, `taxiDamage.hit(x, z, rearEnd:)`, `carDamage.hit(other, x,
+  z, closing:)`, `boxSpill.hit`.
+- *`collisions.onImpact`* (L4279-4400): `blast.fire` for the taxi (taxiBody paint, its yaw and
+  speed) and the struck car (`speed * STRUCK_SHOVE`), `dust.wreckSmoke` only if
+  `blast.wantsCollar()`, `taxiDamage.scuff`, `wreckShell` + `wreckage.take` for both, ejection +
+  windshield + `breakScreen` when `closing >= EJECT_CLOSING`, the struck car's glass, `blast.burn`
+  on both shells (0.85 for the struck one), then `replay.arm(t0: simClock, x, z, yaw)` and a forced
+  tape sample this frame.
+- *Crush landings* (L4203-4270): `crushBang` per car, `crushSlowMo.start`, the pops,
+  `crushVanish.update(dt)`; `crushSlowMo.scale(now, pops)` multiplies the sim dt (L9287).
+- *Frame loop:* the replay block first, on the wall clock (L9255-9275: `replay.start()` once
+  `REPLAY_LEAD` has passed, `replay.update(wallDt)`, the iris tracking the taxi through the last
+  cut); then in the sim step `blast.update`, `repairFx.update`, `wreckage.update`,
+  `ejection.update`, `windshield.update` ×2 (L9392-9401), later `impact.update`,
+  `taxiDamage.update`, `carDamage.update` (L9638-9642), `hitCue.update(dt, taxi)` (L9896), and
+  last `tape.record(simClock, tapeImpact)` while the run is on or a replay is armed (L10351).
+- *The fare loop:* a `failed` strike does not wreck the taxi yet (slice 4's note); when it does,
+  it goes through the same `onImpact` path. `IrisOut.start` comes from the run-end beat (L6500).
+- *Reset* (L8807-8888): `crushSlowMo.reset`, burn the blast and impact out (`BURN_OUT_STEP`),
+  `carDamage.reset`, `replay.reset`, `tape.reset`, `hitCue.clear`.
+
 ### 6. Audio, haptics, Game Center and the thermal governor
 
 Audio is an `AVAudioEngine` player pool with `sfx.js`'s mix table, reading the same files from
@@ -470,6 +563,15 @@ out of date.
 | `Game/Route.swift`, `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`, `Urgency.swift`, `BoostMeter.swift`, `SelectPop.swift` | `src/game/route.js` (+ `routeline.js`'s path helpers), `difficulty.js`, `combometer.js`, `waves.js`, `sightline.js`, `urgency.js`, `boostmeter.js`, `selectpop.js` | 07397d63 |
 | `Game/Fares.swift`, `FareSystem.swift`, `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift`, `TaxiDoor.swift`, `FaresPose.swift` | `src/game/fares.js`, `faremarker.js`, `src/geometry/targetring.js`, `person.js` (the rider's poses), `cursebubble.js`, `src/game/taxidoor.js` | 07397d63 |
 | `Game/ShiftBar.swift`, `Pick.swift` (untraced) | `src/game/shiftbar.js`, `src/game/pick.js` (the fares' part) | 07397d63 |
+| `Game/Blast.swift` | `src/game/blast.js` | 2ef0e832 |
+| `Game/Wreckage.swift`, `Ejection.swift`, `Windshield.swift` | `src/game/wreckage.js`, `ejection.js`, `windshield.js` | 33827121 |
+| `Game/Replay.swift` | `src/game/replay.js` | f0dfa372 |
+| `Game/IrisOut.swift` | `src/game/iris.js` | c0e48ea1 |
+| `Game/HitCue.swift` | `src/game/hitcue.js` | 7019369e |
+| `Game/TaxiDamage.swift`, `TaxiDamageRig.swift` | `src/game/taxidamage.js`, `src/geometry/damage.js`, `src/geometry/taxi.js` (`buildDamage`) | 784eae1f, 69b1f907 |
+| `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
+| `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
+| `Game/Hydraulics.swift`, `Vanish.swift`, `CrushSlowMo.swift` | `src/game/hydraulics.js`, `vanish.js`, `crushslowmo.js` | 820c970f, 0d6711e8, 5c415377 |
 
 ## Handoff (2026-12-15: the fare loop, taps, route band and HUD running)
 

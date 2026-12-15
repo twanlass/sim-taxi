@@ -163,9 +163,9 @@ enum CrashPalette {
 }
 
 /// A three.js `Object3D`, as much of one as the crash modules touch: a local transform, a parent,
-/// and the two things the wreck writes through a material (`tint`, `opacity`; see the renderer
-/// contract in PORTING.md). Doubles, as three keeps them; a kit node is posed from one by
-/// `CrashKit.apply` (Game/CrashKit.swift). The transforms compose exactly as `updateMatrixWorld`
+/// and the two things the wreck writes through a material (`tint`, `opacity`: the renderer
+/// contract is in docs/native.md's crash section). Doubles, as three keeps them; a kit node is to be posed from one by
+/// the game's kit bridge (not written yet: docs/native.md, the crash section). The transforms compose exactly as `updateMatrixWorld`
 /// does: `world = parent.world * compose(position, quaternion, scale)`.
 final class CrNode {
     var name: String

@@ -56,7 +56,8 @@ final class TapeSetTrack: TapeTrack {
     func tapeExtra(_ k: Int) -> [Float] { read().alphas }
     func setTapeExtra(_ k: Int, _ a: [Float]) { var s = read(); s.alphas = a; put(s) }
 }
-/// A node the tape can read and pose. `CrNode` is one; `CrashKit` makes a kit node one.
+/// A node the tape can read and pose. `CrNode` is one; the game's kit bridge (not written
+/// yet) is to make a kit node one.
 protocol TapeNode: AnyObject {
     var tapePosition: CV3 { get set }
     var tapeQuaternion: CQ { get set }

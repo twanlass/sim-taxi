@@ -4,7 +4,8 @@ import simd
 // geometry/damage.js (the parts' dimensions, shared by the taxi and the ambient cars) and
 // geometry/taxi.js `buildDamage`: the handle game/taxidamage.js drives (`traffic.taxiDamage` on
 // the web). The parts are nodes of the kit's `taxi` group, by the names the web source gives
-// them; this keeps their transforms and visibility as `CrNode`s for `CrashKit` to copy across.
+// them; this keeps their transforms and visibility as `CrNode`s for the game's kit bridge (not
+// written yet) to copy across.
 
 // geometry/damage.js
 let DMG_BOOT_HINGE_X = -0.2 - CAR_LEN * 0.25
