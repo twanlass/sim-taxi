@@ -54,10 +54,10 @@ export class Trace {
     });
   }
 
-  /** Every named instanced pool under `roots`, sorted by name. */
-  pools(step, roots) {
+  /** Every named instanced pool under `roots` (that `keep` keeps), sorted by name. */
+  pools(step, roots, keep = () => true) {
     const meshes = [];
-    for (const root of roots) root.traverse((o) => { if (o.isInstancedMesh && o.name) meshes.push(o); });
+    for (const root of roots) root.traverse((o) => { if (o.isInstancedMesh && o.name && keep(o)) meshes.push(o); });
     meshes.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const o of meshes) {
       this.line(step, 'I', o.name, o.count);
