@@ -18,7 +18,7 @@ let PLOW_BLADE_ANGLE = 0.32
 /// Seconds into the run before it comes on, and before it comes back after a wreck.
 private let SPAWN_WAIT = (6.0, 12.0)
 private let RESPAWN_WAIT = 25.0
-private let FADE_TIME = 0.8
+private let PLOW_FADE_TIME = 0.8
 /// The swath the angled blade clears, and how far ahead of the truck's middle it rides.
 private let SWATH = PLOW_BLADE_W * cos(PLOW_BLADE_ANGLE) * 0.92
 private let BLADE_AHEAD = PLOW_LEN / 2 + 0.55
@@ -64,7 +64,7 @@ final class Plow {
     private(set) var state: State
     private(set) var truck: PlowTruck?
     /// POSE: `rig.shell.visible` (kit `snowplow` > shell), `rig.beacon.visible`, and the faders'
-    /// `material.opacity` = `state.fade` (LOOK: the shell fades in over FADE_TIME).
+    /// `material.opacity` = `state.fade` (LOOK: the shell fades in over PLOW_FADE_TIME).
     private(set) var shellVisible = false
     private(set) var beaconVisible = false
 
@@ -164,7 +164,7 @@ final class Plow {
             clear(t)
         }
         if state.fading != 0 {
-            state.fade = min(1, max(0, state.fade + (state.fading * dt) / FADE_TIME))
+            state.fade = min(1, max(0, state.fade + (state.fading * dt) / PLOW_FADE_TIME))
             if state.fade == 1 { state.fading = 0 }
         }
         if truck == nil && state.phase == "off" { shellVisible = false }
