@@ -172,11 +172,16 @@ final class Renderer {
     let kit: Kit?
     /// The game's camera (Game/Camera.swift). Nil draws from the file's own (a station's).
     var camera: (view: simd_float4x4, halfHeight: Float, near: Float, far: Float)?
+    /// Clocks the game advances (main.js `tickRiverWater`, `tickEdgeFog`, the CRT's flicker). Nil
+    /// leaves the file's frozen value.
+    var waterTime: Float?
+    var edgeFogTime: Float?
     /// The camera, sun, look and viewport: the city bake has none.
     private var view: SceneFile.Header { station.header }
     private(set) var settings: Settings
     private let lib: MTLLibrary
     private var lut: MTLTexture!
+    private var roadPaint: MTLTexture!
     /// The painterly ground's uniforms, as `Pave` in Shaders.metal lays them out.
     static let paveKeys = ["uRoadTex", "uRoadTexGrid", "uRoadTexFine", "uRoadTexPixel", "uRoadTexTune", "uRoadTexDetail",
                            "uRoadPaintBox", "uRoadPaintAmt", "uRoadPaintC0", "uRoadPaintC1", "uRoadPaintC2", "uRoadPaintC3",
@@ -198,12 +203,20 @@ final class Renderer {
     private var glowTex: MTLTexture?, glowHalf: MTLTexture?, glowChain: [MTLTexture] = []
     private var depthWrite: MTLDepthStencilState!
     private var depthRead: MTLDepthStencilState!
+    private var ghostMask: MTLDepthStencilState!
+    private var ghostRim: MTLDepthStencilState!
+    private var ghostStamp: MTLDepthStencilState!
+    private var depthOff: MTLDepthStencilState!
+    /// The frame's depth carries a stencil for the seen-through outlines.
+    static let depthFormat = MTLPixelFormat.depth32Float_stencil8
     private var shadowMap: MTLTexture!
     private struct Item {
         let d: SceneFile.Draw; let g: SceneFile.Geometry; let u: DrawU; let mask: UInt32; let blob: MTLBuffer
         var map: GPUTexture? = nil; var alphaMap: GPUTexture? = nil
         /// A vehicle mesh the sim drives: its instances come from `instances` each frame.
         var dynamic: String? = nil
+        /// A mesh the game rewrites: its node's name, looked up in `geometries` each frame.
+        var geo: String? = nil
         /// The kit node that carries it: its world matrix and visibility are read each frame.
         var order = 0
     }
@@ -216,10 +229,11 @@ final class Renderer {
     /// The vehicle meshes' instances, set by the game before each frame (Sim/Vehicles.swift).
     var instances: [String: InstanceSet] = [:]
     /// Three of each, one per frame in flight.
-    private var dynBuffers: [String: [(matrices: MTLBuffer, colors: MTLBuffer)]] = [:]
+    private var dynBuffers: [String: [(matrices: MTLBuffer, colors: MTLBuffer, alphas: MTLBuffer)]] = [:]
+    private var dynCapacity: [String: Int] = [:]
+    private var dynAlpha: [String: Bool] = [:]
     private var dynCounts: [String: Int] = [:]
     private var frameSlot = 0
-    private static let dynCapacity = 256
     private var draws: [Item] = []
     /// The standing city's map in the game (game/splitshadow.js); the app draws everything into it.
     private let mapSize = 4096
@@ -281,7 +295,9 @@ final class Renderer {
             // wreck parts follow crashes, which nothing ambient has yet.
             let isVehicle = d.name.hasPrefix("car") || d.name.hasPrefix("truck")
             if settings.live && kit == nil && (d.top == "taxi" || d.name.hasPrefix("carDamage")) { continue }
-            let dynamic = (settings.live || kit != nil) && isVehicle && (pi == 1) && d.instanced != false ? d.name : nil
+            // A kit pool is the game's to fill (`instances[name]`); a station's vehicles give way to the sim's.
+            let dynamic = kit != nil ? (pi == 1 && d.instanced == true && !d.name.isEmpty ? d.name : nil)
+                : (settings.live && isVehicle && pi == 1 ? d.name : nil)
             let g = part.header.geometries[d.geometry]
             var flags: UInt32 = 0
             if d.lit { flags |= 1 }
@@ -303,6 +319,7 @@ final class Renderer {
             if alphaMap != nil { flags |= 2048 }
             if g.uv != nil { flags |= 4096 }
             if d.vertexColors == false { flags |= 8192 }
+            if d.pie == true, g.wall != nil { flags |= 65536 }
             var u = DrawU(world: mat4(d.world), color: SIMD4(d.color[0], d.color[1], d.color[2], d.opacity),
                           emissive: SIMD4(d.emissive[0], d.emissive[1], d.emissive[2], 0), flags: flags)
             u.alphaTest = d.alphaTest ?? 0
@@ -318,14 +335,15 @@ final class Renderer {
             }
             if let map { u.mapU = map.u; u.mapV = map.v }
             if let alphaMap { u.alphaU = alphaMap.u; u.alphaV = alphaMap.v }
-            // Drawn over everything (three's depthTest off: the ghost silhouettes) waits for its slice.
-            if d.depthTest == false { continue }
             let item = Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic, order: di)
             if pi == 1, kit != nil, d.node != nil { kitItems[di - city.header.draws.count] = item } else { draws.append(item) }
             if let dynamic, dynBuffers[dynamic] == nil {
+                let cap = max(d.capacity ?? 0, d.instances, kit == nil ? 256 : 1)
+                dynCapacity[dynamic] = cap
                 dynBuffers[dynamic] = (0..<3).map { _ in
-                    (device.makeBuffer(length: Renderer.dynCapacity * 64, options: .storageModeShared)!,
-                     device.makeBuffer(length: Renderer.dynCapacity * 12, options: .storageModeShared)!)
+                    (device.makeBuffer(length: cap * 64, options: .storageModeShared)!,
+                     device.makeBuffer(length: cap * 12, options: .storageModeShared)!,
+                     device.makeBuffer(length: cap * 4, options: .storageModeShared)!)
                 }
             }
         }
@@ -378,9 +396,21 @@ final class Renderer {
             let v = paint[k] ?? []
             return SIMD4(v.count > 0 ? v[0] : 0, v.count > 1 ? v[1] : 0, v.count > 2 ? v[2] : 0, v.count > 3 ? v[3] : 0)
         } + [SIMD4(station.header.look?.painterly == true ? 1 : 0, 0, 0, 0)]
-        if let amt = paint["uRoadPaintAmt"], amt.contains(where: { $0 != 0 }) { print("[native] the road paint texture is on and not ported") }
+        // The wear map, or one clear texel so the binding always exists.
+        let rp = station.header.look?.roadPaint
+        let pd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: rp?.width ?? 1, height: rp?.height ?? 1, mipmapped: false)
+        pd.usage = .shaderRead
+        roadPaint = device.makeTexture(descriptor: pd)
+        if let rp {
+            roadPaint.replace(region: MTLRegionMake2D(0, 0, rp.width, rp.height), mipmapLevel: 0,
+                              withBytes: station.blob.contents().advanced(by: rp.offset), bytesPerRow: rp.width * 4)
+        } else {
+            var zero: UInt32 = 0
+            roadPaint.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &zero, bytesPerRow: 4)
+            if let amt = paint["uRoadPaintAmt"], amt.contains(where: { $0 != 0 }) { print("[native] the road paint is on and this file has no map") }
+        }
         // Every pipeline up front, as the game's warm-up does: none compiles mid-run.
-        for it in draws + kitItems.values { _ = try pipe(mask: it.mask, blend: it.d.transparent) }
+        for it in draws + kitItems.values { _ = try pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2) }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
         sd.usage = [.renderTarget, .shaderRead]
         sd.storageMode = .private
@@ -419,8 +449,8 @@ final class Renderer {
         return c
     }
 
-    private func pipe(mask: UInt32, blend: Bool) throws -> MTLRenderPipelineState {
-        let key = "\(mask)-\(blend)"
+    private func pipe(mask: UInt32, blend: Bool, additive: Bool = false, colorWrite: Bool = true) throws -> MTLRenderPipelineState {
+        let key = "\(mask)-\(blend)-\(additive)-\(colorWrite)"
         if let p = pipes[key] { return p }
         let mrt = settings.ao
         let c = constants(mask: mask, mrt: mrt)
@@ -431,13 +461,15 @@ final class Renderer {
         p.colorAttachments[0].pixelFormat = Renderer.colorFormat
         if mrt { p.colorAttachments[1].pixelFormat = Renderer.shareFormat }
         if mrt && glow { p.colorAttachments[2].pixelFormat = .rgba8Unorm }
-        p.depthAttachmentPixelFormat = .depth32Float
+        p.depthAttachmentPixelFormat = Renderer.depthFormat
+        p.stencilAttachmentPixelFormat = Renderer.depthFormat
+        if !colorWrite { for i in 0..<(mrt ? (glow ? 3 : 2) : 1) { p.colorAttachments[i].writeMask = [] } }
         if blend {
             for i in 0..<(mrt ? (glow ? 3 : 2) : 1) {
                 let a = p.colorAttachments[i]!
                 a.isBlendingEnabled = true
                 a.sourceRGBBlendFactor = .sourceAlpha
-                a.destinationRGBBlendFactor = .oneMinusSourceAlpha
+                a.destinationRGBBlendFactor = additive ? .one : .oneMinusSourceAlpha
                 a.sourceAlphaBlendFactor = .one
                 a.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             }
@@ -482,6 +514,31 @@ final class Renderer {
         depthWrite = device.makeDepthStencilState(descriptor: dw)
         dw.isDepthWriteEnabled = false
         depthRead = device.makeDepthStencilState(descriptor: dw)
+        // The seen-through outlines (geometry/ghostoutline.js): a mask stamps the stencil wherever its
+        // mesh is, hidden or not; a rim draws where something stands in front and the stencil is clear;
+        // a stamped material draws as itself and marks what it covers.
+        func stencil(_ compare: MTLCompareFunction, _ pass: MTLStencilOperation) -> MTLStencilDescriptor {
+            let d = MTLStencilDescriptor()
+            d.stencilCompareFunction = compare
+            d.depthStencilPassOperation = pass
+            return d
+        }
+        let gm = MTLDepthStencilDescriptor()
+        gm.depthCompareFunction = .always
+        gm.frontFaceStencil = stencil(.always, .replace); gm.backFaceStencil = stencil(.always, .replace)
+        ghostMask = device.makeDepthStencilState(descriptor: gm)
+        let gr = MTLDepthStencilDescriptor()
+        gr.depthCompareFunction = .greater
+        gr.frontFaceStencil = stencil(.notEqual, .keep); gr.backFaceStencil = stencil(.notEqual, .keep)
+        ghostRim = device.makeDepthStencilState(descriptor: gr)
+        let gs = MTLDepthStencilDescriptor()
+        gs.depthCompareFunction = .less
+        gs.isDepthWriteEnabled = true
+        gs.frontFaceStencil = stencil(.always, .replace); gs.backFaceStencil = stencil(.always, .replace)
+        ghostStamp = device.makeDepthStencilState(descriptor: gs)
+        let da = MTLDepthStencilDescriptor()
+        da.depthCompareFunction = .always
+        depthOff = device.makeDepthStencilState(descriptor: da)
     }
 
     private func projection(aspect: Float) -> simd_float4x4 {
@@ -526,6 +583,7 @@ final class Renderer {
         f.camPos = SIMD4(inv.columns.3.x, inv.columns.3.y, inv.columns.3.z, 1)
         if let e = look?.edgeFog {
             f.edgeFog = v4(e.uniform)
+            if let t = edgeFogTime { f.edgeFog.w = t }
             f.edgeFogSun = v4(e.sun)
             f.edgeFlags = SIMD4(1, e.shade ? 1 : 0, e.cost ? 1 : 0, 0)
             func c(_ k: String, _ i: Int = 0) -> Float { e.consts[k].map { i < $0.v.count ? $0.v[i] : 0 } ?? 0 }
@@ -600,7 +658,7 @@ final class Renderer {
     private func ensureTargets(w: Int, h: Int, outW: Int, outH: Int) {
         guard targetSize != (w, h) || (settings.metalFX && (upscaled?.width != outW || upscaled?.height != outH)) else { return }
         targetSize = (w, h)
-        let dd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: w, height: h, mipmapped: false)
+        let dd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.depthFormat, width: w, height: h, mipmapped: false)
         if settings.ao {
             // The estimator reads the frame's own depth, so it has to be kept.
             dd.usage = [.renderTarget, .shaderRead]
@@ -658,12 +716,55 @@ final class Renderer {
     /// through the AO frame target and its composite, or through MetalFX and a blit.
     /// Copies this frame's vehicle instances into the slot's buffers (packed float3 colours, as the
     /// bake's are).
+    /// Meshes the game rewrites each frame, by their node's name (`DynamicGeometry`).
+    var geometries: [String: DynamicGeometry] = [:]
+    private struct GeoSlot { var buffer: MTLBuffer; var vertices = 0; var indices = 0; var nrm = 0, col = 0, alpha = 0, index = 0; var hasAlpha = false }
+    private var geoBuffers: [String: [GeoSlot?]] = [:]
+    private var geoNow: [String: GeoSlot] = [:]
+
+    private func uploadGeometries() {
+        geoNow.removeAll(keepingCapacity: true)
+        for (name, g) in geometries {
+            let nv = g.positions.count / 3
+            let ni = g.indices.isEmpty ? nv : g.indices.count
+            if nv == 0 || ni == 0 { continue }
+            let need = nv * 40 + ni * 4
+            var ring = geoBuffers[name] ?? [nil, nil, nil]
+            var slot = ring[frameSlot]
+            if slot == nil || slot!.buffer.length < need {
+                slot = GeoSlot(buffer: device.makeBuffer(length: max(need * 2, 4096), options: .storageModeShared)!)
+            }
+            var s = slot!
+            s.vertices = nv; s.indices = ni
+            s.nrm = nv * 12; s.col = nv * 24; s.alpha = nv * 36; s.index = nv * 40
+            let p = s.buffer.contents()
+            g.positions.withUnsafeBytes { p.copyMemory(from: $0.baseAddress!, byteCount: nv * 12) }
+            let f = p.bindMemory(to: Float.self, capacity: nv * 10)
+            if g.normals.count >= nv * 3 { g.normals.withUnsafeBytes { (p + s.nrm).copyMemory(from: $0.baseAddress!, byteCount: nv * 12) } }
+            else { for v in 0..<nv { f[nv * 3 + v * 3] = 0; f[nv * 3 + v * 3 + 1] = 1; f[nv * 3 + v * 3 + 2] = 0 } }
+            if g.colors.count >= nv * 3 { g.colors.withUnsafeBytes { (p + s.col).copyMemory(from: $0.baseAddress!, byteCount: nv * 12) } }
+            else { for k in 0..<(nv * 3) { f[nv * 6 + k] = 1 } }
+            s.hasAlpha = g.alphas.count >= nv
+            if s.hasAlpha { g.alphas.withUnsafeBytes { (p + s.alpha).copyMemory(from: $0.baseAddress!, byteCount: nv * 4) } }
+            let ix = (p + s.index).bindMemory(to: UInt32.self, capacity: ni)
+            if g.indices.isEmpty { for k in 0..<ni { ix[k] = UInt32(k) } }
+            else { g.indices.withUnsafeBytes { (p + s.index).copyMemory(from: $0.baseAddress!, byteCount: ni * 4) } }
+            ring[frameSlot] = s
+            geoBuffers[name] = ring
+            geoNow[name] = s
+        }
+    }
+
     private func uploadInstances() {
         frameSlot = (frameSlot + 1) % 3
         for (name, rings) in dynBuffers {
-            guard let set = instances[name] else { dynCounts[name] = 0; continue }
-            let n = min(set.count, Renderer.dynCapacity)
+            guard let set = instances[name] else { dynCounts[name] = nil; continue }
+            let n = min(set.count, dynCapacity[name] ?? 0, set.matrices.count / 16)
+            dynCounts[name] = n
+            if n == 0 { continue }
             let b = rings[frameSlot]
+            dynAlpha[name] = set.alphas.count >= n
+            if dynAlpha[name] == true { set.alphas.withUnsafeBytes { b.alphas.contents().copyMemory(from: $0.baseAddress!, byteCount: n * 4) } }
             set.matrices.withUnsafeBytes { b.matrices.contents().copyMemory(from: $0.baseAddress!, byteCount: min($0.count, n * 64)) }
             let colors = set.colors.count >= n * 3 ? set.colors : set.colors + [Float](repeating: 1, count: n * 3 - set.colors.count)
             colors.withUnsafeBytes { b.colors.contents().copyMemory(from: $0.baseAddress!, byteCount: n * 12) }
@@ -674,6 +775,7 @@ final class Renderer {
     func encode(_ cb: MTLCommandBuffer, target: MTLTexture, renderW: Int, renderH: Int) {
         ensureTargets(w: renderW, h: renderH, outW: target.width, outH: target.height)
         uploadInstances()
+        uploadGeometries()
         var f = frameUniforms(aspect: Float(renderW) / Float(renderH))
         gather(f.viewProj)
 
@@ -721,7 +823,12 @@ final class Renderer {
         rp.depthAttachment.loadAction = .clear
         rp.depthAttachment.storeAction = settings.ao ? .store : .dontCare
         rp.depthAttachment.clearDepth = 1
+        rp.stencilAttachment.texture = depthTex
+        rp.stencilAttachment.loadAction = .clear
+        rp.stencilAttachment.storeAction = .dontCare
+        rp.stencilAttachment.clearStencil = 0
         let e = cb.makeRenderCommandEncoder(descriptor: rp)!
+        e.setStencilReferenceValue(1)
         e.label = "main"
         e.setFrontFacing(.counterClockwise)
         e.setVertexBytes(&f, length: MemoryLayout<FrameU>.stride, index: 3)
@@ -729,20 +836,22 @@ final class Renderer {
         procBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 2) }
         e.setFragmentTexture(shadowMap, index: 0)
         e.setFragmentTexture(lut, index: 1)
+        e.setFragmentTexture(roadPaint, index: 4)
         paveBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
+        if let t = waterTime, waterBytes.count > 8 { waterBytes[8].w = t }
         waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
         var current: MTLRenderPipelineState?
-        var currentBlend: Bool?
+        var currentDepth: MTLDepthStencilState?
         for (it, u) in frameOpaque + frameTransparent {
             var uu = u
-            let pipe = try! self.pipe(mask: it.mask, blend: it.d.transparent)
+            let pipe = try! self.pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
             // three writes depth from a transparent material too, unless it says not to.
             let writes = it.d.depthWrite ?? !it.d.transparent
-            if currentBlend != writes {
-                e.setDepthStencilState(writes ? depthWrite : depthRead)
-                currentBlend = writes
-            }
+            let depth: MTLDepthStencilState = it.d.stencil == 2 ? ghostRim
+                : it.d.stencil == 1 ? (it.d.colorWrite == false ? ghostMask : ghostStamp)
+                : it.d.depthTest == false ? depthOff : writes ? depthWrite : depthRead
+            if currentDepth !== depth { e.setDepthStencilState(depth); currentDepth = depth }
             let side = it.d.side ?? (it.d.doubleSided ? 2 : 0)
             e.setCullMode(side == 2 ? .none : side == 1 ? .front : .back)
             e.setFragmentBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 1)
@@ -837,12 +946,33 @@ final class Renderer {
         }
         if let kit {
             for n in kit.nodes {
-                guard let di = n.draw, n.shown, let it = kitItems[di] else { continue }
+                guard let di = n.draw, n.shown, var it = kitItems[di] else { continue }
                 if it.d.matVisible == false || n.opacity <= 0 { continue }
                 if let top = it.d.top, hiddenTops.contains(top) { continue }
-                if it.d.instanced == true && it.dynamic == nil && it.d.instances == 0 { continue }
                 var u = it.u
+                if let name = it.dynamic, let count = dynCounts[name] {
+                    // A pool the game is filling: drawn with its own look even where the web's is a
+                    // shader effect the bake marked cost-only.
+                    if count == 0 { continue }
+                    u.flags &= ~UInt32(32)
+                    u.flags |= 4 | 8
+                    if dynAlpha[name] == true { u.flags |= 16384 }
+                } else if it.d.instanced == true {
+                    if it.d.instances == 0 { continue }
+                    if it.d.instanceColor == nil { u.flags &= ~UInt32(8) }
+                }
+                if geometries[n.name] != nil {
+                    guard let g = geoNow[n.name] else { continue }
+                    it.geo = n.name
+                    u.flags &= ~UInt32(32 | 4096)
+                    if g.hasAlpha { u.flags |= 32768 }
+                }
                 u.world = n.world
+                if u.flags & 65536 != 0 { u.tuneA.x = n.fill }
+                if n.shade != 0 {
+                    u.flags |= n.shade
+                    u.tuneA = n.params[0]; u.tuneB = n.params[1]; u.lobes = n.params[2]; u.pond = n.params[3]
+                }
                 u.color = SIMD4(u.color.x * n.tint.x, u.color.y * n.tint.y, u.color.z * n.tint.z, u.color.w * n.opacity)
                 u.emissive = SIMD4(u.emissive.x * n.glow, u.emissive.y * n.glow, u.emissive.z * n.glow, u.emissive.w)
                 if it.d.transparent {
@@ -863,23 +993,41 @@ final class Renderer {
     private func drawOne(_ e: MTLRenderCommandEncoder, _ it: Item, _ u: DrawU) {
         let blob = it.blob
         var uu = u
+        if let name = it.geo, let g = geoNow[name] {
+            e.setVertexBuffer(g.buffer, offset: 0, index: 0)
+            e.setVertexBuffer(g.buffer, offset: g.nrm, index: 1)
+            e.setVertexBuffer(g.buffer, offset: g.col, index: 2)
+            e.setVertexBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 4)
+            e.setVertexBuffer(blob, offset: 0, index: 5)
+            e.setVertexBuffer(blob, offset: 0, index: 6)
+            if it.mask != 0 { e.setVertexBuffer(blob, offset: 0, index: 7) }
+            e.setVertexBuffer(blob, offset: 0, index: 8)
+            e.setVertexBuffer(blob, offset: 0, index: 9)
+            e.setVertexBuffer(g.buffer, offset: g.alpha, index: 10)
+            e.drawIndexedPrimitives(type: .triangle, indexCount: g.indices, indexType: .uint32,
+                                    indexBuffer: g.buffer, indexBufferOffset: g.index, instanceCount: 1)
+            return
+        }
+        e.setVertexBuffer(blob, offset: it.g.wall ?? 0, index: 10)
         e.setVertexBuffer(blob, offset: it.g.position, index: 0)
         e.setVertexBuffer(blob, offset: it.g.normal, index: 1)
         e.setVertexBuffer(blob, offset: it.g.color, index: 2)
         e.setVertexBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 4)
         var instanceCount = max(1, it.d.instances)
-        if let name = it.dynamic {
-            instanceCount = dynCounts[name] ?? 0
+        if let name = it.dynamic, let count = dynCounts[name] {
+            instanceCount = count
             if instanceCount == 0 { return }
             let b = dynBuffers[name]![frameSlot]
             e.setVertexBuffer(b.matrices, offset: 0, index: 5)
             e.setVertexBuffer(b.colors, offset: 0, index: 6)
+            e.setVertexBuffer(b.alphas, offset: 0, index: 9)
         } else {
             e.setVertexBuffer(blob, offset: it.d.instanceMatrix ?? 0, index: 5)
             e.setVertexBuffer(blob, offset: it.d.instanceColor ?? 0, index: 6)
         }
         if it.mask != 0, let m = it.g.mat { e.setVertexBuffer(blob, offset: m, index: 7) }
         e.setVertexBuffer(blob, offset: it.g.uv ?? 0, index: 8)
+        if it.dynamic == nil { e.setVertexBuffer(blob, offset: 0, index: 9) }
         e.drawIndexedPrimitives(type: .triangle, indexCount: it.g.indices, indexType: .uint32,
                                 indexBuffer: blob, indexBufferOffset: it.g.index, instanceCount: instanceCount)
     }

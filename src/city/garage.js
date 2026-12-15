@@ -1175,6 +1175,7 @@ export function createGarage(block, rng, {
   // Seeded rather than zero, the same as the burger's: shot mode ticks once and freezes, so a
   // sign that started edge-on would be edge-on in every screenshot of every city.
   signPivot.rotation.y = rand * Math.PI * 2;
+  signPivot.userData.rand = rand;   // for the native port's bake (tools/ambientstate/signs.mjs)
   signPivot.add(sign);
 
   // The cutout's board, on its own material for one reason: a lift of its own yellow. Facing the

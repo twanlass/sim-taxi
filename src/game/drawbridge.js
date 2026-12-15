@@ -235,6 +235,7 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
     // The pivot carries the leaf; the leaf's own geometry is built with its hinge on the origin.
     const pivot = new THREE.Group();
     pivot.position.set(span.cx, 0, hingeZ);
+    pivot.name = 'drawbridge-pivot';   // the native kit poses it by name (docs/native.md)
     pivot.add(leaf);
     group.add(pivot);
     leaves.push(leaf);
@@ -292,6 +293,7 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
   for (const end of [0, 1]) {
     const z = end === 0 ? span.z0 - BARRIER_SETBACK : span.z1 + BARRIER_SETBACK;
     const arm = new THREE.Group();
+    arm.name = 'drawbridge-gate';
     arm.position.set(span.cx - span.half, BARRIER_POST_H * 0.72, z);
     // Across the whole carriageway rather than one lane of it. A barrier that covered only the
     // approach would be the truthful thing and the unreadable one: at play zoom the road is 62px
@@ -322,6 +324,7 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
     const post = new THREE.BoxGeometry(0.28, BARRIER_POST_H, 0.28);
     post.translate(span.cx - span.half, BARRIER_POST_H / 2, z);
     const postMesh = new THREE.Mesh(bakeColor(post, trimCol), propMaterial());
+    postMesh.name = 'drawbridge-post';
     postMesh.castShadow = true;
     group.add(postMesh);
 

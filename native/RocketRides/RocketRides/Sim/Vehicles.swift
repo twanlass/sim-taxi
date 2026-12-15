@@ -116,11 +116,24 @@ func sirenOn(_ flash: Double, _ hunting: Bool = false) -> Bool {
 func patrolSwing(_ flash: Double) -> Double { 0.5 + 0.5 * sin(2 * Double.pi * PATROL_SWING_HZ * flash) }
 func bumperLength(_ width: Double) -> Double { width * 0.9 }
 
+/// A mesh the game rewrites each frame (the web's dynamic BufferGeometry: skid marks, the route
+/// band): 3 floats a vertex for positions, normals (empty: straight up) and colours (empty: white),
+/// one for alphas (empty: opaque), and triangle indices (empty: the vertices in order).
+struct DynamicGeometry {
+    var positions: [Float] = []
+    var normals: [Float] = []
+    var colors: [Float] = []
+    var alphas: [Float] = []
+    var indices: [UInt32] = []
+}
+
 /// One instanced mesh's state: `count` instances, 16 floats and (for a painted mesh) 3 floats each.
 struct InstanceSet {
     var count = 0
     var matrices: [Float] = []
     var colors: [Float] = []
+    /// A particle pool's per-instance alpha (the web's `aAlpha`); empty for a mesh without one.
+    var alphas: [Float] = []
     mutating func put(_ slot: Int, _ m: M4) {
         let need = (slot + 1) * 16
         if matrices.count < need { matrices += [Float](repeating: 0, count: need - matrices.count) }
