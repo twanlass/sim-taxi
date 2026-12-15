@@ -8,35 +8,45 @@ import Foundation
 // position (CSS px) of the spot and r `irisRadius(ms, far, IRIS_HOLD_RADIUS * pxPerUnit)`; plain
 // black once r <= 0.5. `paint()` answers (cx, cy, r) for the frame. A tap on it skips to the end.
 
-let IRIS_CLOSE_MS = 1800.0
-let IRIS_HOLD_MS = 450.0
-let IRIS_SHUT_MS = 200.0
-let IRIS_BLACK_MS = 100.0
-let IRIS_MS = IRIS_CLOSE_MS + IRIS_HOLD_MS + IRIS_SHUT_MS + IRIS_BLACK_MS
-let IRIS_HOLD_RADIUS = 4.4
-let IRIS_ZOOM = 0.62
-private func irisEaseInOut(_ t: Double) -> Double { t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2 }
-private func irisEaseIn(_ t: Double) -> Double { t * t * t }
+// `Iris` is the curve (`irisRadius`, `irisZoom`, the beats), which the HUD's IrisView draws from;
+// `IrisOut` is the stateful half (iris.js's createIris).
 
-/// The hole's radius in px at `ms`: from `far` (off every corner) in to `hold`, a breath there,
-/// then pinched shut.
-func irisRadius(_ ms: Double, _ far: Double, _ hold: Double) -> Double {
-    if ms <= 0 { return far }
-    if ms < IRIS_CLOSE_MS { return far + (hold - far) * irisEaseInOut(ms / IRIS_CLOSE_MS) }
-    let held = ms - IRIS_CLOSE_MS
-    if held < IRIS_HOLD_MS {
-        return hold * (1 - 0.06 * sin(held / IRIS_HOLD_MS * Double.pi * 0.5))
+/// src/game/iris.js: the closing iris at the end of a run. `irisRadius(ms, far, hold)` in points.
+enum Iris {
+    static let CLOSE_MS = 1800.0
+    static let HOLD_MS = 450.0
+    static let SHUT_MS = 200.0
+    static let BLACK_MS = 100.0
+    static let MS = CLOSE_MS + HOLD_MS + SHUT_MS + BLACK_MS
+    /// World units; times the camera's points per unit.
+    static let HOLD_RADIUS = 4.4
+    static let ZOOM = 0.62
+
+    private static func easeInOut(_ t: Double) -> Double { t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2 }
+    private static func easeIn(_ t: Double) -> Double { t * t * t }
+
+    static func irisRadius(_ ms: Double, _ far: Double, _ hold: Double) -> Double {
+        if ms <= 0 { return far }
+        if ms < CLOSE_MS { return far + (hold - far) * easeInOut(ms / CLOSE_MS) }
+        let held = ms - CLOSE_MS
+        if held < HOLD_MS { return hold * (1 - 0.06 * sin(held / HOLD_MS * Double.pi * 0.5)) }
+        let shut = held - HOLD_MS
+        if shut < SHUT_MS { return hold * 0.94 * (1 - easeIn(shut / SHUT_MS)) }
+        return 0
     }
-    let shut = held - IRIS_HOLD_MS
-    if shut < IRIS_SHUT_MS { return hold * 0.94 * (1 - irisEaseIn(shut / IRIS_SHUT_MS)) }
-    return 0
-}
-func irisZoom(_ ms: Double) -> Double {
-    let t = min(1, max(0, ms / (IRIS_CLOSE_MS + IRIS_HOLD_MS)))
-    return 1 + (IRIS_ZOOM - 1) * (1 - pow(1 - t, 2))
+
+    static func irisZoom(_ ms: Double) -> Double {
+        let t = min(1, max(0, ms / (CLOSE_MS + HOLD_MS)))
+        return 1 + (ZOOM - 1) * (1 - (1 - t) * (1 - t))
+    }
+
+    /// The radius that clears the screen from `(cx, cy)`.
+    static func far(cx: Double, cy: Double, width: Double, height: Double) -> Double {
+        hypot(max(cx, width - cx), max(cy, height - cy)) + 2
+    }
 }
 
-final class Iris {
+final class IrisOut {
     struct Spot { var x: Double; var y: Double?; var z: Double }
     struct Painted { var cx = 0.0, cy = 0.0, r = 0.0; var black = false }
     /// World point to screen px; px per world unit; the screen's size in px.
@@ -59,13 +69,13 @@ final class Iris {
         let at = spot!()
         let c = project(at.x, at.y ?? 0.6, at.z)
         let far = hypot(max(c.x, width - c.x), max(c.y, height - c.y)) + 2
-        let r = irisRadius(ms, far, IRIS_HOLD_RADIUS * pxPerUnit())
+        let r = Iris.irisRadius(ms, far, Iris.HOLD_RADIUS * pxPerUnit())
         painted = Painted(cx: c.x, cy: c.y, r: r, black: r <= 0.5)
     }
     /// A tap on the overlay (`pointerdown`).
     func tap() {
         if spot != nil {
-            ms = IRIS_MS
+            ms = Iris.MS
             onSkip()
         }
     }
@@ -83,24 +93,24 @@ final class Iris {
     func track(_ at: @escaping () -> Spot, _ f: Double, now: Double) {
         if spot == nil { hidden = false }
         spot = at
-        ms = max(ms, min(1, max(0, f)) * IRIS_CLOSE_MS)
+        ms = max(ms, min(1, max(0, f)) * Iris.CLOSE_MS)
         last = now
         paint()
     }
     /// Advance on the wall clock since the last call and repaint. True once finished.
     @discardableResult func tick(now: Double) -> Bool {
         if spot == nil { return false }
-        ms = min(IRIS_MS, ms + (now - last))
+        ms = min(Iris.MS, ms + (now - last))
         last = now
         paint()
-        return ms >= IRIS_MS
+        return ms >= Iris.MS
     }
     /// Running (closing, holding or shut), and not yet handed over.
-    func active() -> Bool { spot != nil && ms < IRIS_MS }
+    func active() -> Bool { spot != nil && ms < Iris.MS }
     /// Has run to the end and is holding the screen black.
-    func done() -> Bool { spot != nil && ms >= IRIS_MS }
+    func done() -> Bool { spot != nil && ms >= Iris.MS }
     /// The closing shot's zoom multiplier for this frame: 1 when not running.
-    func zoom() -> Double { spot != nil ? irisZoom(ms) : 1 }
+    func zoom() -> Double { spot != nil ? Iris.irisZoom(ms) : 1 }
     /// Take it down: the next run starts with the screen clear.
     func reset() {
         spot = nil

@@ -1,6 +1,3 @@
-// STAND-IN, for the arrest trace only: a snapshot (2026-12-14) of the fares branch's uncommitted
-// Game/Route.swift (game/route.js), copied so tools/arresttrace builds in this worktree. The app
-// uses the real Game/Route.swift once native-fares is merged; delete this copy then.
 import Foundation
 
 // game/route.js: routing over the road network. Dijkstra over lanes with a per-class edge cost,

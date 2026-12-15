@@ -122,6 +122,7 @@ function marker(kind, {
   // Everything that stands on the corner lives in here, so the caller can shift it to a pavement
   // corner as a single unit.
   const postGroup = new THREE.Group();
+  postGroup.name = 'post';
   group.add(postGroup);
 
   // On postGroup, so the disc follows the same kerb corner as whatever stands on it instead of

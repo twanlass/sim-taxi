@@ -1,0 +1,270 @@
+// The menu furniture the title screen and the pause menu share (index.html `.title-view`,
+// src/game/menupage.js): the big left-aligned items, a page with a Back button and a header, and
+// the settings rows.
+import SwiftUI
+
+/// `.title-view`'s text shadow.
+extension View {
+    func menuShadow() -> some View { shadow(color: .black.opacity(0.35), radius: 4, x: 0, y: 2) }
+}
+
+/// `.title-view`: a column at the left, centred in the height the safe area leaves.
+struct MenuColumn<Content: View>: View {
+    var layout: HUDLayout
+    var spacing: CGFloat = 0
+    @ViewBuilder var content: () -> Content
+
+    /// `clamp(24px, 7vw, 72px) + safe-left`.
+    static func left(_ layout: HUDLayout) -> CGFloat { min(72, max(24, 0.07 * layout.size.width)) + layout.safe.left }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing, content: content)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(.top, 24 + layout.safe.top)
+            .padding(.bottom, 24 + layout.safe.bottom)
+            .padding(.leading, MenuColumn.left(layout))
+            .padding(.trailing, 24 + layout.safe.right)
+            .frame(width: layout.size.width, height: layout.size.height)
+            .foregroundColor(.white)
+    }
+}
+
+/// `.title-item`: 36px at this height (`clamp(36px, 8.5vh, 64px)`), dipping to 0.96 under a thumb.
+struct MenuItem: View {
+    var label: String
+    var layout: HUDLayout
+    var action: () -> Void
+
+    static func size(_ layout: HUDLayout) -> CGFloat { min(64, max(36, 0.085 * layout.size.height)) }
+
+    var body: some View {
+        let size = MenuItem.size(layout)
+        Button(action: action) {
+            Text(label)
+                .font(.game(size, 700)).tracking(-0.02 * size)
+                .menuShadow()
+                .fixedSize()
+                // `line-height: 1.05` and `padding: 4px 0`.
+                .frame(height: (1.05 * size).rounded(.up) + 8)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(MenuPress())
+    }
+}
+
+struct MenuPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1, anchor: .leading)
+            .animation(.cssEase(0.12), value: configuration.isPressed)
+    }
+}
+
+/// menupage.js `REVEAL_TAPS`, `TAP_GAP_MS`.
+private let MENU_REVEAL_TAPS = 5
+private let MENU_TAP_GAP_MS = 1000.0
+
+/// `.title-page`: "‹ Back", a header, and a 380-wide body. Five taps on the header inside a second
+/// of each other call `onHeaderTaps` (menupage.js `REVEAL_TAPS`).
+struct MenuPageView<Body: View>: View {
+    var title: String
+    var layout: HUDLayout
+    /// `.title-header`'s margin: 16 at this height on Settings; Credits sits lower.
+    var headerGap: CGFloat? = nil
+    var backGap: CGFloat = 2
+    var onBack: () -> Void
+    var onHeaderTaps: (() -> Void)? = nil
+    @ViewBuilder var content: () -> Body
+    @State private var taps = 0
+    @State private var lastTap = Date.distantPast
+
+
+    var body: some View {
+        let head = min(52, max(34, 0.07 * layout.size.height))
+        ScrollView(.vertical, showsIndicators: false) {
+            MenuColumn(layout: layout) {
+                Button(action: onBack) {
+                    HStack(spacing: 6) {
+                        Text("‹").font(.game(26, 500)).offset(y: -1).frame(height: 20.8)
+                        Text("Back").font(.game(18, 500))
+                    }
+                    .frame(height: 39)
+                    .opacity(0.85)
+                    .menuShadow()
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(MenuPress())
+                .padding(.bottom, backGap)
+                Text(title)
+                    .font(.game(head, 700)).tracking(-0.02 * head)
+                    .menuShadow()
+                    .frame(height: 1.05 * head)
+                    .padding(.bottom, headerGap ?? min(30, max(16, 0.036 * layout.size.height)))
+                    .onTapGesture {
+                        let now = Date()
+                        taps = now.timeIntervalSince(lastTap) * 1000 <= MENU_TAP_GAP_MS ? taps + 1 : 1
+                        lastTap = now
+                        if taps >= MENU_REVEAL_TAPS {
+                            taps = 0
+                            onHeaderTaps?()
+                        }
+                    }
+                content().frame(width: min(380, layout.size.width - MenuColumn<EmptyView>.left(layout) - 24 - layout.safe.right), alignment: .leading)
+            }
+            .frame(minHeight: layout.size.height)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(width: layout.size.width, height: layout.size.height)
+    }
+}
+
+/// `.title-row`: a label at the left, its control at the right, 52 tall, a hairline between rows.
+private struct SettingsRow<Control: View>: View {
+    var label: String
+    var first: Bool
+    var asleep = false
+    @ViewBuilder var control: () -> Control
+
+    var body: some View {
+        HStack(spacing: 20) {
+            Text(label).font(.game(18, 500)).menuShadow()
+            Spacer(minLength: 0)
+            control().opacity(asleep ? 0.4 : 1)
+        }
+        .frame(minHeight: 52)
+        .overlay(Rectangle().fill(Color.white.opacity(first ? 0 : 0.16)).frame(height: 1), alignment: .top)
+        .foregroundColor(.white)
+    }
+}
+
+/// `.title-switch`: 50 × 30, taxi yellow when on, the dot sliding 20.
+private struct MenuSwitch: View {
+    var on: Bool
+
+    var body: some View {
+        Capsule().fill(on ? Color(hex: UIPalette.taxiBody) : Color.white.opacity(0.28))
+            .frame(width: 50, height: 30)
+            .overlay(
+                Circle().fill(Color.white).frame(width: 24, height: 24)
+                    .shadow(color: .black.opacity(0.3), radius: 1.5, x: 0, y: 1)
+                    .offset(x: on ? 10 : -10)
+            )
+            .animation(.cssEase(0.18), value: on)
+    }
+}
+
+/// `input[type=range]`: a 6px track filled yellow up to a 24px white thumb, 150 wide.
+private struct MenuSlider: View {
+    @Binding var value: Double
+    static let W: CGFloat = 150
+    static let THUMB: CGFloat = 24
+
+    var body: some View {
+        let travel = MenuSlider.W - MenuSlider.THUMB
+        let x = CGFloat(value) * travel
+        ZStack(alignment: .leading) {
+            Capsule().fill(Color.white.opacity(0.28)).frame(height: 6)
+            Capsule().fill(Color(hex: UIPalette.taxiBody)).frame(width: x + MenuSlider.THUMB / 2, height: 6)
+            Circle().fill(Color.white).frame(width: MenuSlider.THUMB, height: MenuSlider.THUMB)
+                .shadow(color: .black.opacity(0.3), radius: 1.5, x: 0, y: 1)
+                .offset(x: x)
+        }
+        .frame(width: MenuSlider.W, height: 30)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+            // menupage.js: the range steps by 0.05.
+            let raw = Double((g.location.x - MenuSlider.THUMB / 2) / travel)
+            value = min(1, max(0, (raw * 20).rounded() / 20))
+        })
+    }
+}
+
+/// `.title-segments`: a pill of choices, the picked one yellow.
+private struct MenuSegments: View {
+    var options: [(key: String, label: String)]
+    var picked: String
+    var pick: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.key) { option in
+                let on = option.key == picked
+                Button { pick(option.key) } label: {
+                    Text(option.label)
+                        .font(.game(16, 600))
+                        .foregroundColor(on ? Color(hex: 0x1A1A1A) : .white)
+                        .shadow(color: .black.opacity(on ? 0 : 0.35), radius: 4, x: 0, y: 2)
+                        .padding(.horizontal, 10)
+                        .frame(minWidth: 50, minHeight: 33)
+                        .background(Capsule().fill(on ? Color(hex: UIPalette.taxiBody) : .clear))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .animation(.cssEase(0.18), value: on)
+            }
+        }
+        .padding(3)
+        .background(Capsule().fill(Color.white.opacity(0.18)))
+    }
+}
+
+/// menupage.js `settingsRows`: Sound, the two volumes, Quality and Antialiasing; five taps on the
+/// page's header bring out the rest. Each change is written to the store, then told to the game.
+struct SettingsRows: View {
+    var settings: GameSettings
+    var actions: GameUIActions
+    var extras: Bool
+    @State private var values = GameSettingsValues()
+    @State private var soundOn = true
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SettingsRow(label: "Sound", first: true) {
+                Button {
+                    soundOn.toggle()
+                    settings.setSound(soundOn)
+                    actions.soundChanged(soundOn)
+                } label: { MenuSwitch(on: soundOn) }.buttonStyle(.plain)
+            }
+            SettingsRow(label: "Music volume", first: false, asleep: !soundOn) {
+                MenuSlider(value: Binding(get: { values.music }, set: { v in change { $0.music = v } }))
+            }
+            SettingsRow(label: "SFX volume", first: false, asleep: !soundOn) {
+                MenuSlider(value: Binding(get: { values.effects }, set: { v in change { $0.effects = v } }))
+            }
+            if extras {
+                toggle("Tutorial tips", values.tips) { $0.tips.toggle() }
+                toggle("Always show intro story", values.introAlways) { $0.introAlways.toggle() }
+                toggle("Haptics", values.haptics) { $0.haptics.toggle() }
+            }
+            SettingsRow(label: "Quality", first: false) {
+                MenuSegments(options: QUALITIES.map { ($0.key, $0.value.label) }, picked: values.quality) { key in change { $0.quality = key } }
+            }
+            toggle(values.antialias != settings.atLaunch().antialias ? "Antialiasing (next launch)" : "Antialiasing", values.antialias) { $0.antialias.toggle() }
+            if extras {
+                SettingsRow(label: "Difficulty", first: false) {
+                    MenuSegments(options: GAME_MODES, picked: values.difficulty) { key in change { $0.difficulty = key } }
+                }
+                // Renderer, Joystick mode, the Drive panel and Demo mode are the web build's own
+                // switches (they reload the page or open its debug panels) and are not ported.
+                toggle("Fast weather", values.fastWeather) { $0.fastWeather.toggle() }
+                toggle("Big city", values.bigCity) { $0.bigCity.toggle() }
+            }
+        }
+        .onAppear {
+            values = settings.get()
+            soundOn = settings.soundOn()
+        }
+    }
+
+    private func toggle(_ label: String, _ on: Bool, _ edit: @escaping (inout GameSettingsValues) -> Void) -> some View {
+        SettingsRow(label: label, first: false) {
+            Button { change(edit) } label: { MenuSwitch(on: on) }.buttonStyle(.plain)
+        }
+    }
+
+    private func change(_ edit: (inout GameSettingsValues) -> Void) {
+        values = settings.set(edit)
+        actions.settingsChanged(values)
+    }
+}

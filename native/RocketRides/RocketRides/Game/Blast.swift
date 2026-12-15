@@ -37,7 +37,7 @@ private let TYRE_CARRY = 0.28
 private let RING_LIFE = 0.45
 private let RING_START = 1.2
 private let RING_END = 5.5
-private let RING_Y = 0.06
+private let BLAST_RING_Y = 0.06
 private let LAND_RING_END = 4.6
 private let LAND_RING_LIFE = 0.38
 
@@ -529,7 +529,7 @@ final class Blast {
             let t = min(1, age / ring.life0[slot])
             let spread = RING_START + (ring.end[slot] - RING_START) * (1 - pow(1 - t, 2.6))
             let drift = crashCarryTravel(age)
-            dummy.position = CV3(ring.ox[slot] + ring.cx[slot] * drift, ring.y[slot] + RING_Y, ring.oz[slot] + ring.cz[slot] * drift)
+            dummy.position = CV3(ring.ox[slot] + ring.cx[slot] * drift, ring.y[slot] + BLAST_RING_Y, ring.oz[slot] + ring.cz[slot] * drift)
             dummy.rotationSet(0, 0, 0)
             dummy.scale = CV3(spread, 1, spread)
             ringMesh.setMatrixAt(slot, dummy.matrix)

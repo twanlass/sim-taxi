@@ -289,6 +289,8 @@ export function createManholeSteam(scene, spots, rng) {
   }), uniforms);
   const mesh = new THREE.Mesh(geo, material);
   mesh.name = 'manhole-steam';
+  // For the native port's trace (tools/ambienttrace/manholesteam.mjs): the clock and the wind.
+  mesh.userData.steam = { uniforms, wind };
   mesh.renderOrder = 5;
   // Static quads: the bounding sphere three works out once is the right one.
   scene.add(mesh);

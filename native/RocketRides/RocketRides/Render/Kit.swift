@@ -44,6 +44,12 @@ final class KitNode {
     var tint = SIMD3<Float>(1, 1, 1)
     var opacity: Float = 1
     var glow: Float = 1
+    /// The fare crystal's `uFill` (radians eaten), for a draw the bake marked `pie`.
+    var fill: Float = 0
+    /// A shader of the game's own on this node's draw (a DrawU flag, e.g. 131072 the route band) and
+    /// its uniforms, written over the draw's tuneA, tuneB, lobes and pond.
+    var shade: UInt32 = 0
+    var params = [SIMD4<Float>](repeating: .zero, count: 4)
 
     init(_ i: Int, _ n: KitNodeData) {
         renderOrder = n.renderOrder ?? 0

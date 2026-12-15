@@ -244,6 +244,7 @@ function popIn(u) {
  */
 export function createCurseBubble() {
   const group = new THREE.Group();
+  group.name = 'curseBubble';
   group.visible = false;
   // The whole point of the module: face the camera, once, forever.
   group.quaternion.copy(BILLBOARD);

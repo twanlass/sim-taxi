@@ -5,14 +5,14 @@ import Foundation
 // `hit`, `update` and `clear` do nothing. The model is here so the HUD can draw it if it is ever
 // switched on; the DOM writes are described, not ported.
 
-let CHIP_POP = 0.12
-let CHIP_DRAIN_AT = 0.28
-let CHIP_DRAIN = 0.35
-let CHIP_HOLD = 1.2
-let CHIP_FADE = 0.35
+private let CHIP_POP = 0.12
+private let CHIP_DRAIN_AT = 0.28
+private let CHIP_DRAIN = 0.35
+private let CHIP_HOLD = 1.2
+private let CHIP_FADE = 0.35
 private let CHIP_Y = 3.4
-let EDGE_HOLD = 0.08
-let EDGE_FADE = 0.9
+private let EDGE_HOLD = 0.08
+private let CUE_EDGE_FADE = 0.9
 func edgeStrength(_ damage: Double, _ hpFraction: Double) -> Double {
     let s = 0.3 + 0.35 * min(1, damage / 60) + 0.35 * (1 - hpFraction)
     return max(0, min(1, s))
@@ -41,7 +41,7 @@ final class HitCue {
     init(mode: Mode = Mode(), maxHp: Double, lowAt: Double, midAt: Double) {
         self.mode = mode; self.maxHp = maxHp; self.lowAt = lowAt; self.midAt = midAt
     }
-    private func fadeOf(_ t: Double) -> Double { t <= EDGE_HOLD ? 1 : 1 - hitClamp01((t - EDGE_HOLD) / EDGE_FADE) }
+    private func fadeOf(_ t: Double) -> Double { t <= EDGE_HOLD ? 1 : 1 - hitClamp01((t - EDGE_HOLD) / CUE_EDGE_FADE) }
 
     func hit(damage: Double, hp: Double, taxiX: Double, taxiZ: Double) {
         if !mode.chip && !mode.edge { return }
@@ -75,11 +75,11 @@ final class HitCue {
             drawn.lost = c.before + (c.after - c.before) * drain
             if c.t >= CHIP_HOLD + CHIP_FADE { drawn.chipShown = false }
         }
-        if mode.edge && e.t < EDGE_HOLD + EDGE_FADE {
+        if mode.edge && e.t < EDGE_HOLD + CUE_EDGE_FADE {
             e.t += dt
             // LOOK: #hit-edge's `--hit-a` custom property (a red vignette's alpha).
             drawn.edge = e.strength * fadeOf(e.t)
-            if e.t >= EDGE_HOLD + EDGE_FADE {
+            if e.t >= EDGE_HOLD + CUE_EDGE_FADE {
                 e.strength = 0
                 drawn.edge = 0
             }
