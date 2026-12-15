@@ -262,8 +262,8 @@ bank, no race), with Joystick mode's collect-by-driving-up (`setSteered(true)`).
   system), `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift` (the rider's poses and the
   curse bubble; the people rig's figure is `Person.swift`), `TaxiDoor.swift`, `SelectPop.swift`,
   `BoostMeter.swift`, and the pose side, `FaresPose.swift`, which finds each slot's meshes under
-  `fareSlot<n>` in the kit. `ShiftBar.swift` (Arcade's wave bar, as state) and `Pick.swift` (a
-  tap on a fare, as a screen-plane rectangle test) are ported but untraced and not yet wired.
+  `fareSlot<n>` in the kit. `ShiftBar.swift` (Arcade's wave bar, as state) is ported but untraced and not yet wired;
+  `Pick.swift` (a tap on a fare, as a screen-plane rectangle test) is wired, below.
 - **`tools/farestate.mjs` → `Data/fares.json`**: what the board asks of the built city: the park
   and river blocks, the sightline height field `cornerSeen` reads, the three tap sites' boxes, and
   the constants the fare modules derive from mesh builders Swift does not port.
@@ -277,8 +277,7 @@ bank, no race), with Joystick mode's collect-by-driving-up (`setSteered(true)`).
   -wide 1.8`; `-wide k` draws a still k times wider).
 - **Approximated, or not yet**: the HUD (money, clock, strikes, combo) is slice 7's, so the
   events print as `[fares]` lines; the run end is the shell's, so a run that ends starts again
-  4 s later; `failed` does not wreck the taxi (the crash sequence is slice 5's); taps on fares
-  and the route band are not wired (the interim touch layer owns the whole screen); the robber's
+  4 s later; `failed` does not wreck the taxi (the crash sequence is slice 5's); the robber's
   and Santa's kits are not in the kit (the web builds them on demand). The other `// LOOK:` items
   in `FaresPose.swift` (the rings' sweep, the select pop's emissive, the fades) are still open.
 - **The crystal's pie** is drawn by the renderer itself (flag 65536 in `Shaders.metal`):
@@ -287,6 +286,12 @@ bank, no race), with Joystick mode's collect-by-driving-up (`setSteered(true)`).
   `geometry/gpumarker.js`'s pie branch with `uFillLow` at 0, which is all the pie ever sets: the
   part left is the lit crystal, the eaten part a flat black at `PIE_EATEN_ALPHA` with no glow, and
   a wall draws only on the cut. Checked by eye against a web still of the same rider.
+- **Taps on riders** (`Game.tap`, `Pick.swift`): a touch that lands on a fare's tap target is a
+  tap rather than the stick or a pedal, and runs main.js's pick handler for fares (L4945-5014). In
+  Joystick mode `routeTo` answers true without routing, so a tap directs the rider (the select
+  pop, the band's colour) and a tap on a waiting rider with someone aboard turns them down. The
+  ray comes from `CityCamera.ray`. Checked by tapping a rider in the simulator. Untraced: the
+  web orders a fare's hit against every other pickable (parcels, the depot, the burger joint).
 - **The route band** (`Game/RouteLine.swift`, game/routeline.js): `bandTriangles` and the band's
   update, traced with the paths (`faretrace`'s `path` section now carries every path's triangles
   at both widths, exact), and main.js's `steerGuide`, so in Joystick mode the band runs from the
@@ -457,11 +462,8 @@ merged ports.
 
 **Next, in order.**
 
-1. **The crystal's pie** (slice 4's look): `geometry/gpumarker.js`'s fill shader in Metal, with the
-   bake exporting `fillXY`/`pieWall` (`tools/rrsc.mjs`), then the other `// LOOK:` items in
-   `FaresPose.swift`. Compare against a web still of the same `-steps`.
-2. **Taps and the route band**: wire `Pick.swift` into the touch layer and port `routeline.js`'s
-   band, so a tapped rider is directed as on the web.
+1. The other `// LOOK:` items in `FaresPose.swift` (the rings' sweep, the select pop's emissive,
+   the fades). The pie, taps and the route band are done.
 3. The remaining `native-<topic>` branches, each in its own worktree `~/Code/sim-taxi-metal-<topic>`
    and each to be finished, traced to zero and merged one at a time: `native-opening`, `native-ui`
    (the HUD, which the fare loop is waiting on), `native-crash`, `native-story`, `native-street`,

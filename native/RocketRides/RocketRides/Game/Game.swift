@@ -255,6 +255,25 @@ final class Game {
         }
     }
 
+    /// A tap at a point of the frame (-1...1, y up): main.js's pick handler (L4945-5014), the fares'
+    /// branches. In Joystick mode `routeTo` answers true without routing (L4623), so a tap on a rider
+    /// directs them (the select pop, the band's colour) and the driving stays the player's; a tap on
+    /// a waiting rider with someone aboard turns them down. Answers whether the tap hit a fare.
+    func tap(_ ndc: SIMD2<Double>) -> Bool {
+        guard let fares, !fares.state.gameOver else { return false }
+        let r = camera.ray(ndc)
+        guard let hit = pickFare(fares, at: r.point, viewDir: r.look) else { return false }
+        let fare = hit.fare
+        if fare.stage == "waiting" && fares.carrying() != nil {
+            print("[fares] tap: turned down slot \(fare.slot.index)")
+            _ = fares.refuse(fare)
+            return true
+        }
+        print("[fares] tap: \(hit.kind) slot \(fare.slot.index) directed")
+        _ = fares.markDirected(fare)        // haptic('pick') is slice 6's; rideHomeAfterPick is a narrow screen's peek
+        return true
+    }
+
     /// `-pickup 1`, a test aid with no web equivalent: until a rider is aboard, the taxi hops
     /// junction to junction toward the first waiting one, the way tools/faretrace's scripted driver
     /// does, so a still can show a ride under way. Off once the rider boards.

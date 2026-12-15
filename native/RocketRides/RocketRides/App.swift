@@ -102,6 +102,12 @@ final class GameView: UIView {
     private var stickTouch: UITouch?
     private var stickCentre = CGPoint.zero
     private var pedalTouch: UITouch?
+    /// A touch that came down on a fare: a tap, if it lifts close to where it landed.
+    private var tapTouch: (touch: UITouch, at: CGPoint)?
+
+    private func ndc(_ p: CGPoint) -> SIMD2<Double> {
+        SIMD2(Double(p.x / bounds.width) * 2 - 1, 1 - Double(p.y / bounds.height) * 2)
+    }
 
     private func readTouches() {
         guard let game else { return }
@@ -117,6 +123,12 @@ final class GameView: UIView {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {
             let p = t.location(in: self)
+            // A rider's tap target wins over the controls under it (game/pick.js answers first on the web).
+            if tapTouch == nil, let game, let f = game.fares,
+               pickFare(f, at: game.camera.ray(ndc(p)).point, viewDir: game.camera.ray(ndc(p)).look) != nil {
+                tapTouch = (t, p)
+                continue
+            }
             if p.x < bounds.width * 0.5 { if stickTouch == nil { stickTouch = t; stickCentre = p } }
             else if pedalTouch == nil { pedalTouch = t }
         }
@@ -125,6 +137,11 @@ final class GameView: UIView {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { readTouches() }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {
+            if let tap = tapTouch, t === tap.touch {
+                let p = t.location(in: self)
+                if hypot(p.x - tap.at.x, p.y - tap.at.y) < 16 { _ = game?.tap(ndc(p)) }
+                tapTouch = nil
+            }
             if t === stickTouch { stickTouch = nil }
             if t === pedalTouch { pedalTouch = nil }
         }
