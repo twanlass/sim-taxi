@@ -131,7 +131,7 @@ final class ScriptedBridge: FreeDrawbridge {
         for b in timeline where b.f == f { stunt.cur = b }
     }
     var barred: Bool { stunt.cur.barred }
-    var arms: (cx: Double, half: Double, z0: Double, z1: Double) { stunt.geo.arms }
+    var freeArms: (cx: Double, half: Double, z0: Double, z1: Double) { stunt.geo.arms }
     var laneIds: [String] { stunt.geo.laneIds }
     var phase: String { stunt.cur.phase }
     var freeStunt: FreeBridgeStunt? { stunt }

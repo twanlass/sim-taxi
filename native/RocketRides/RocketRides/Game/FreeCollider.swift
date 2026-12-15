@@ -14,8 +14,7 @@ import Foundation
 private let WALL_SMOOTH = 2.0
 // The edge fog's reach (city/grid.js `SLAB_MARGIN`, city/ground.js `EDGE_FADE`, `SLAB_RADIUS`): a
 // free taxi can run on past the ring road into the fog, half way out to the island's faded rim.
-let SLAB_MARGIN = ROAD_W * 3
-let EDGE_FADE = 16.0
+// Both live in Game/WorldGrid.swift.
 private let SLAB_RADIUS = 22.0
 let EDGE_REACH = SLAB_MARGIN / 2 + EDGE_FADE / 2
 // `?edgewall=classic` and the big city put the wall back on the ring road: neither is ported.

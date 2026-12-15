@@ -25,6 +25,8 @@ targets:
         buildPhase: resources
       - path: Data/world.json
         buildPhase: resources
+      - path: Data/game.json
+        buildPhase: resources
     preBuildScripts:
       - name: Check the bake
         basedOnDependencyAnalysis: false

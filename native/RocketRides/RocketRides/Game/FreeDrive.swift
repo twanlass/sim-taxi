@@ -199,7 +199,7 @@ protocol FreeBridgeStunt: BridgeStunt {
 /// whether the arms bar it, the cycle's phase, the two lanes across (`laneIds[0]` runs +z).
 protocol FreeDrawbridge: AnyObject {
     var barred: Bool { get }
-    var arms: (cx: Double, half: Double, z0: Double, z1: Double) { get }
+    var freeArms: (cx: Double, half: Double, z0: Double, z1: Double) { get }
     var laneIds: [String] { get }
     var phase: String { get }
     var freeStunt: FreeBridgeStunt? { get }
@@ -323,7 +323,7 @@ final class FreeDrive {
     /// The drawbridge's arms as one box across the road, while they bar it and are not being smashed.
     private func gateBox() -> FreeBox? {
         guard tune.bridgeGate != 0, let b = drawbridge(), b.barred, smashing == nil else { return nil }
-        let a = b.arms
+        let a = b.freeArms
         return FreeBox(cx: a.cx, cz: (a.z0 + a.z1) / 2, hx: a.half, hz: (a.z1 - a.z0) / 2)
     }
 
@@ -693,7 +693,7 @@ final class FreeDrive {
         let bridge = tune.bridgeGate != 0 && tune.bigAir != 0 ? drawbridge() : nil
         let stunt = bridge?.freeStunt
         if let sm = smashing {
-            let arms = bridge?.arms
+            let arms = bridge?.freeArms
             let past = arms != nil && (sm.dir > 0 ? z > arms!.z1 + tune.bodyR : z < arms!.z0 - tune.bodyR)
             let back = arms != nil && (sm.dir > 0 ? z < arms!.z0 - tune.bodyR - 1 : z > arms!.z1 + tune.bodyR + 1)
             if past { stunt?.knock(sm.far) }
@@ -709,7 +709,7 @@ final class FreeDrive {
         if let verdict, let stunt, let bridge, smashing == nil, v >= HOP_MIN_V, !drifting, uturnLeft <= 0 {
             let along = -jsSin(yaw)
             let dir = jsSign(along)
-            let arms = bridge.arms
+            let arms = bridge.freeArms
             let gap = dir > 0 ? arms.z0 - z : z - arms.z1
             if abs(along) >= jsCos(ARCH_ALIGN) && abs(x - arms.cx) < arms.half && gap > -0.5 && gap <= tune.bodyR + MEGA_AIR_REACH {
                 let laneId = bridge.laneIds[dir > 0 ? 0 : 1]

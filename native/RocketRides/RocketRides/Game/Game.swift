@@ -17,6 +17,10 @@ final class Game {
     private(set) var boats: Boats?
     private(set) var ltrain: LTrain?
     private(set) var streetProps: StreetProps?
+    // Free driving (Joystick mode, the default): game/freedrive.js, game/boost.js.
+    private(set) var freeDrive: FreeDrive?
+    let boost = Boost()
+    private var pedal: String?
     private var pending = 0.0
     static let step = 1.0 / 60
     /// The frame, in points: the camera's fit and the stick's projection read it.
@@ -30,9 +34,35 @@ final class Game {
     let runSeed: UInt32
 
     // Input, set by the controls.
-    var stick: (dx: Double, dy: Double, len: Double)?
-    var gasHeld = false
-    var brakeHeld = false
+    /// The knob's push from the stick's centre in points, or nil with no thumb down.
+    var stick: StickVector?
+    private(set) var brakeHeld = false
+
+    /// The pedals, as main.js `holdLocoMode` / `holdBrake` take them: "gas", "brake" or nil. One
+    /// thumb slides between the two, so pressing one lets go of the other.
+    func setPedal(_ p: String?) {
+        if p == pedal { return }
+        let taxi = traffic.taxi
+        if pedal == "gas" { boost.release() }
+        if pedal == "brake" { brakeHeld = false }
+        pedal = p
+        if p == "gas" {
+            brakeHeld = false
+            taxi.stalled = false
+            if boost.press() && !taxi.crashed { taxi.wheelieT = 0 }
+        } else if p == "brake" {
+            brakeHeld = true
+            boost.release()
+        }
+    }
+
+    /// main.js `steerToScreen` in closed form (tools/freetrace.mjs): a ground offset as it lies on screen, in points.
+    private func steerToScreen(_ dx: Double, _ dz: Double) -> ScreenXY {
+        let inv = 1 / 2.0.squareRoot()
+        let sinElev = 0.92 / (1 + 0.92 * 0.92 + 1).squareRoot()
+        let ppu = viewSize.y / (2 * camera.viewZoom())
+        return ScreenXY(x: (dx - dz) * inv * ppu, y: (dx + dz) * (sinElev * inv) * ppu)
+    }
 
     init(kit: Kit?, runSeed: UInt32 = Game.citySeed) throws {
         guard let url = Bundle.main.url(forResource: "sim", withExtension: "json") else {
@@ -48,6 +78,21 @@ final class Game {
         camera = CityCamera(aspect: 874.0 / 402, zoom: PLAY_ZOOM, target: XZ(x: 0, z: 0))
         camera.fit = { [unowned self] in self.landscapeFit() * self.quarterScale }
         if let kit { taxiMesh = TaxiMesh(kit: kit) }
+        if let gurl = Bundle.main.url(forResource: "game", withExtension: "json") {
+            let g = try GameData.load(gurl)
+            let taxi = traffic.taxi
+            // main.js L2688.
+            freeDrive = FreeDrive(
+                taxi: taxi,
+                stick: { [unowned self] in self.stick == nil || self.stick!.len < STICK_DEAD_ZONE ? nil : self.stick },
+                toScreen: { [unowned self] dx, dz in self.steerToScreen(dx, dz) },
+                live: { taxi.pendingTarget == nil && !taxi.crashed },
+                assist: true, net: net, edges: g.edges, boxes: g.boxes, posts: g.posts, capsules: g.capsules,
+                locoHeld: { [unowned self] in self.boost.isActive() && !taxi.staged },
+                gasHeld: { [unowned self] in self.boost.state.held && !taxi.staged },
+                drawbridge: { [unowned self] in self.drawbridge })
+            camera.setFollowMargin(g.edgeReach * 0.5)   // L2723
+        }
         if let wurl = Bundle.main.url(forResource: "world", withExtension: "json") {
             let w = try WorldState.load(wurl)
             let bad = w.verify(net: net)
@@ -92,6 +137,15 @@ final class Game {
         taxi.swipeOffset = 0; taxi.swipeSlope = 0
         streetProps?.update(dt, StreetPropsTaxi(x: taxi.x, z: taxi.z, yaw: taxi.yaw, v: taxi.v, free: true,
                                                 crashed: taxi.crashed, staged: taxi.staged, passOffset: taxi.passOffset))  // L9515
+        // main.js L9306-9535: the pedals, then the taxi's flags, then the wheel.
+        boost.update(dt)
+        boost.state.fuel = BOOST_DURATION     // Joystick mode's tank is bottomless
+        boost.setTrickle(false)
+        taxi.boost = boost.isEngaged() && !taxi.staged
+        taxi.boostEasing = boost.isCoolingDown()
+        taxi.braking = brakeHeld
+        freeDrive?.update(dt)
+        taxi.stickNudge = 0
         traffic.update(dt)
         boats?.update(dt)                                    // L9693
         drawbridge?.update(dt, traffic.cars)                 // L9695
@@ -140,3 +194,11 @@ final class Game {
         return out
     }
 }
+
+/// The drawbridge as free driving meets it (main.js L3342 `freeBridge = drawbridge`).
+extension Drawbridge: FreeDrawbridge {
+    var phase: String { state.phase }
+    var freeArms: (cx: Double, half: Double, z0: Double, z1: Double) { (arms.cx, arms.half, arms.z0, arms.z1) }
+    var freeStunt: FreeBridgeStunt? { stuntObject }
+}
+extension DrawbridgeStunt: FreeBridgeStunt {}
