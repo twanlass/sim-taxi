@@ -65,6 +65,23 @@ let net = try RoadNet.load(URL(fileURLWithPath: args.count > 1 ? args[1] : "Data
 cityNet = net
 try FareCity.load(URL(fileURLWithPath: args.count > 2 ? args[2] : "Data/fares.json"))
 let seed = 71624
+// A third argument, a kit: check the fare board's nodes are all in it by name, pose one frame, stop.
+if args.count > 3 {
+    let kit = try Kit.load(URL(fileURLWithPath: args[3]))
+    let pose = FaresPose(kit: kit)
+    let fares = FareSystem(Rng(seed + 55))
+    let car = Traffic(net: net, rng: Rng(seed + 44), count: 1).taxi
+    _ = fares.update(1.0 / 60, car)
+    pose.pose(fares)
+    let parts = pose.nodes.compactMap { $0 }.map { n in
+        [n.chest, n.legL, n.legR, n.armL, n.armR, n.shinL, n.shinR, n.foreL, n.foreR, n.bagPivot, n.curse, n.crystal, n.mystery,
+         n.destRing?.rim, n.destRing?.fill, n.destRing?.sweep, n.destRing?.dot, n.kerbRing?.rim, n.kerbRing?.fill, n.kerbRing?.sweep, n.kerbRing?.dot]
+            .filter { $0 == nil }.count
+    }
+    let n0 = pose.nodes[0]
+    print("kit: slots missing \(pose.missing), parts missing per slot \(parts), figure meshes \(n0?.meshes.count ?? -1), robber kit \(n0?.robberKit.count ?? -1), santa kit \(n0?.santaKit.count ?? -1), luggage \(n0?.luggage.keys.sorted() ?? []), curse layers \(n0?.curseLayers.count ?? -1)")
+    exit(0)
+}
 
 // --- difficulty ------------------------------------------------------------------------------
 for mode in ["easy", "regular", "hard"] {

@@ -279,6 +279,11 @@ export function createPerson({
   rig.add(chest);
   torso.position.y = -HIP_Y;
   chest.add(torso);
+  // Names for the native port, which poses these nodes by name out of the kit (docs/native.md).
+  group.name = 'person';
+  rig.name = 'rig';
+  chest.name = 'chest';
+  torso.name = 'torso';
 
   // Each limb hangs *below* its own origin, so the mesh pivots at the top (hip or shoulder) when
   // rotated. Same trick the old right arm used for its hail-a-cab swing; the other three now share
@@ -306,6 +311,7 @@ export function createPerson({
   const shinR = limb(0.31, SHIN_LEN, 0.31, legs, 0, -THIGH_LEN, legR, JOINT_LAP);
   const foreL = limb(0.235, FOREARM_LEN, 0.235, body, 0, -UPPER_ARM_LEN, armL, JOINT_LAP);
   const foreR = limb(0.235, FOREARM_LEN, 0.235, body, 0, -UPPER_ARM_LEN, armR, JOINT_LAP);
+  for (const [name, mesh] of Object.entries({ legL, legR, armL, armR, shinL, shinR, foreL, foreR })) mesh.name = name;
 
   /** Knee and elbow bends in one call, so no pose can forget to set one and inherit the last. */
   function bend(kneeL, kneeR, elbowL, elbowR) {
@@ -361,6 +367,7 @@ export function createPerson({
   const sackNeck = kit(0.20, 0.18, 0.20, 0, -FOREARM_LEN + 0.04, 0.08, SACK, foreL);
   const robberKit = [mask, cap, jacket, sackBag, sackNeck];
   for (const mesh of robberKit) mesh.userData.kit = 'robber';
+  for (const [name, mesh] of Object.entries({ mask, cap, jacket, sackBag, sackNeck })) mesh.name = `robber-${name}`;
 
   // --- Santa's kit, built hidden the same way -------------------------------
   //
@@ -384,6 +391,7 @@ export function createPerson({
   const toyNeck = kit(0.24, 0.2, 0.24, 0, -FOREARM_LEN + 0.06, 0.1, PALETTE.santaSack, foreL);
   const santaKit = [coat, belt, coatTrim, beard, hatBrim, hatCrown, hatTip, bobble, toySack, toyNeck];
   for (const mesh of santaKit) mesh.userData.kit = 'santa';
+  for (const [name, mesh] of Object.entries({ coat, belt, coatTrim, beard, hatBrim, hatCrown, hatTip, bobble, toySack, toyNeck })) mesh.name = `santa-${name}`;
   // Sleeves red and boots black, as a multiply on each limb's own baked colour (see `setRobber`):
   // the ratio of the colour wanted to the colour it was built in, so the arm comes out exactly
   // santaRed whatever `body` this figure wears.
@@ -405,6 +413,7 @@ export function createPerson({
   // forearm stood out level in front of the runner like a tray. Hung, it swings under the fist.
   const bagPivot = new THREE.Group();
   bagPivot.position.y = -FOREARM_LEN;
+  bagPivot.name = 'bagPivot';
   foreL.add(bagPivot);
   const luggage = {};
   for (const kind of LUGGAGE_KINDS) {
@@ -412,6 +421,7 @@ export function createPerson({
     mesh.castShadow = true;
     mesh.visible = false;
     mesh.userData.kit = 'luggage';
+    mesh.name = `luggage-${kind}`;
     (HAND_HELD.has(kind) ? bagPivot : chest).add(mesh);   // every kind today is hand-held
     luggage[kind] = mesh;
   }
