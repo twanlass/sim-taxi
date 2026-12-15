@@ -91,6 +91,7 @@ export function createLightning({ squall, rng, scene = null }) {
   const bolt = new THREE.Mesh(geometry, material);
   bolt.frustumCulled = false;
   bolt.renderOrder = 5;
+  bolt.name = 'lightning-bolt';   // the native port poses it by name (Game/Lightning.swift)
   bolt.visible = false;
   if (scene) scene.add(bolt);
 

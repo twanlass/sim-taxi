@@ -200,6 +200,7 @@ export function createHolidayLights({ decks = [], tree = null, crowns = [] } = {
   const colour = new THREE.Color();
   const meshes = sets.filter((set) => set.length).map((set, i) => {
     const mesh = new THREE.InstancedMesh(geometry, unlitMaterial({ color: 0xffffff }), set.length);
+    mesh.name = `holiday-bulbs-${i}`;   // the native port tints the two sets by name (Game/HolidayLights.swift)
     set.forEach((b, j) => {
       matrix.makeScale(b.size, b.size * 1.3, b.size).setPosition(b.x, b.y, b.z);
       mesh.setMatrixAt(j, matrix);
