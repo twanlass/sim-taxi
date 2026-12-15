@@ -243,7 +243,7 @@ final class WeatherGlue {
     private func applyWeather(_ dt: Double, camera: WeatherCamera?, taxi: XZ?, viewH: Double) {
         if snowDay { applySnow(dt, camera: camera, taxi: taxi, viewH: viewH) }
         else { applySquall(dt, camera: camera, taxi: taxi, viewH: viewH) }
-        // `?storm`'s branch (game/storm.js): dead on the default path.
+        // `?storm`'s branch (game/storm.js) and its soaking fares (game/soak.js): dead on the default path, not ported.
         publish()
     }
 
