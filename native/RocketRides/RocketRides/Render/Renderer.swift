@@ -718,6 +718,18 @@ final class Renderer {
     /// bake's are).
     /// Meshes the game rewrites each frame, by their node's name (`DynamicGeometry`).
     var geometries: [String: DynamicGeometry] = [:]
+    private var patched: [String: Int] = [:]
+    /// A baked mesh whose positions the game rewrites in place, by its draw's name (the garage's
+    /// door curtain, city/garage.js `setDoor`): written into the shared blob when `version` moves.
+    /// Same vertex count and order as the bake; normals, colours and indices stay the bake's.
+    func patchPositions(_ name: String, _ positions: [Float], version: Int) {
+        if patched[name] == version { return }
+        patched[name] = version
+        for it in draws + Array(kitItems.values) where it.d.name == name {
+            let n = min(positions.count, it.g.vertices * 3)
+            positions.withUnsafeBytes { it.blob.contents().advanced(by: it.g.position).copyMemory(from: $0.baseAddress!, byteCount: n * 4) }
+        }
+    }
     private struct GeoSlot { var buffer: MTLBuffer; var vertices = 0; var indices = 0; var nrm = 0, col = 0, alpha = 0, index = 0; var hasAlpha = false }
     private var geoBuffers: [String: [GeoSlot?]] = [:]
     private var geoNow: [String: GeoSlot] = [:]

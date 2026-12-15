@@ -125,6 +125,7 @@ final class GameView: UIView {
         } else { game.setPedal(nil) }
     }
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let game, game.skipOpening() { return }   // a tap on the city skips the vignette (main.js skipVignette)
         for t in touches {
             let p = t.location(in: self)
             // A rider's tap target wins over the controls under it (game/pick.js answers first on the web).
@@ -177,6 +178,7 @@ final class GameView: UIView {
         guard let game, let renderer else { return }
         renderer.instances = game.vehicles()
         renderer.geometries = game.geometries()
+        if let door = game.doorPatch() { renderer.patchPositions("garage-door", door.positions, version: door.version) }
         if renderer.kit != nil {
             let c = game.camera
             // -wide <k>: draw the same frame k times wider, to see the board around the taxi in a still.

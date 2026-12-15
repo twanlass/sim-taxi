@@ -35,9 +35,11 @@ extension GameUI {
         model.screen = .playing
         model.pedalsReady = true
         startRun()
-        game.onNewRun = { [weak self] in self?.startRun() }
+        gameSound = GameSound(game: game)
+        game.onNewRun = { [weak self] in self?.startRun(); gameSound?.newRun() }
         game.onFareEvent = { [weak self, weak game] e in
             guard let self, let game, let fares = game.fares else { return }
+            gameSound?.fareEvent(e)
             self.model.money = Int(fares.state.money)
             // main.js L9989-10003: a delivery pops its pay, a combo's as a tally; the counter rolls
             // when the pop lands (the earnings layer calls rollMoney).
@@ -77,6 +79,9 @@ extension GameUI {
     func feed(_ game: Game, size: CGSize) {
         guard preview == nil, let fares = game.fares else { return }
         lastSize = size
+        // The HUD and the pedals arrive at the vignette's handover (main.js `pedalsDue`).
+        model.put(\.hudReady, !game.openingBusy)
+        model.put(\.pedalsReady, game.pedalsDue)
         let s = fares.state
         model.put(\.money, Int(s.money))
         model.put(\.shiftLeft, s.shiftLeft)
@@ -104,3 +109,5 @@ extension GameUI {
 }
 
 private var lastSize = CGSize(width: 874, height: 402)
+/// The game's sound (Audio/GameSound.swift), once the game exists; nil without `audio/` in the bundle.
+private var gameSound: GameSound?

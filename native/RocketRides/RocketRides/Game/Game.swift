@@ -31,6 +31,14 @@ final class Game {
     /// The HUD's hooks (UI/GameBridge.swift): each fare event as main.js's loop meets it, and a new run.
     var onFareEvent: ((FareEvent) -> Void)? = nil
     var onNewRun: (() -> Void)? = nil
+    /// After each sim step, once the traffic has moved (the sound's frame, UI/GameSound.swift).
+    var onTick: ((Double) -> Void)? = nil
+    /// The taxi trail's sounds and buzzes (game/taxifx.js's `sfx`/`haptic` calls), for the sound.
+    var onTaxiFx: ((TaxiFxEvent) -> Void)? = nil
+    /// The opening vignette (Data/opening.json; game/opening.js): the garage door rolls up and the
+    /// taxi creeps out onto the street, then hands over. `-vignette 0`, `-pickup` and `-steps` land
+    /// it at once, as `?vignette=off` does.
+    private(set) var opening: Opening?
     // The people (Data/people.json): the taxi watch they scatter from, the court, the boombox, the park.
     private let watch = createTaxiWatch()
     private(set) var hoopers: Hoopers?
@@ -128,6 +136,10 @@ final class Game {
             let f = try GameFx(url: aurl, citySeed: Int(Game.citySeed), runSeed: Int(runSeed))
             f.taxiFx.freeDriveActive = { [unowned self] in self.freeDrive?.active() ?? false }
             f.onShake = { [unowned self] k in self.camera.kickShake(k) }
+            f.taxiFx.onEvent = { [unowned self] e in
+                if case .shake(let k) = e { self.camera.kickShake(k) }
+                self.onTaxiFx?(e)
+            }
             // main.js L3424: a landing's dust and marks.
             traffic.onTaxiLand { e in f.taxiFx.landed(x: e.x, z: e.z, yaw: e.yaw, v: e.v, deck: e.deck, big: e.big) }
             if let kit { let m = f.missing(kit: kit); if !m.isEmpty { print("[native] fx: the kit lacks \(m): re-bake it") } }
@@ -173,7 +185,45 @@ final class Game {
                 print("[native] world.json does not match this port: \(bad.prefix(4))")
             }
         }
+        if let ourl = Bundle.main.url(forResource: "opening", withExtension: "json") {
+            let data = try OpeningData.load(ourl)
+            if let site = data.garage {
+                fx?.garage?.useDoor(rest: data.doorRest, head: data.doorHead)
+                let taxi = traffic.taxi
+                // main.js L11109 `stageOpening`, with a phone's framing (`isNarrow`): the car.
+                let o = Opening(site: site, setDoor: { [unowned self] in self.fx?.garage?.setDoor($0) }, taxi: taxi,
+                                cars: { [unowned self] in self.traffic.cars }, controller: camera,
+                                aspect: { [unowned self] in self.aspect }, playZoom: PLAY_ZOOM,
+                                restFraming: { XZ(x: taxi.x, z: taxi.z) },
+                                // LOOK: the kerb's dust (`dust.burst`) and the fender's glint wait on their effects.
+                                onDrop: {}, onClear: {})
+                let d = UserDefaults.standard
+                if d.string(forKey: "vignette") == "0" || debugPickup || d.integer(forKey: "steps") > 0 { o.settle() }
+                opening = o
+            }
+        }
         camera.cutTo(traffic.taxi.x, traffic.taxi.z, PLAY_ZOOM, 0, aspect)
+        if let opening, opening.running() { opening.cutToDoor() }
+    }
+
+    /// Is the vignette still the taxi's? main.js `fareLoopHeld`'s opening half: the board stays
+    /// empty and the clocks still while it runs.
+    var openingBusy: Bool { opening?.running() ?? false }
+    /// main.js `pedalsDue`'s opening half: the pedals come up at the handover.
+    var pedalsDue: Bool { !(opening?.running() ?? false) || opening?.phase() == "release" }
+
+    /// A tap on the city while the vignette owns the camera skips it (main.js `skipVignette`).
+    /// Answers whether it took the tap.
+    func skipOpening() -> Bool {
+        guard let opening, opening.running(), opening.holdsCamera() else { return false }
+        opening.skip()
+        return true
+    }
+
+    /// The garage door's rewritten vertices, and a version that moves when they do.
+    func doorPatch() -> (positions: [Float], version: Int)? {
+        guard let g = fx?.garage, !g.doorPositions.isEmpty else { return nil }
+        return (g.doorPositions, g.doorVersion)
     }
 
     /// main.js `landscapeFit`: a phone held sideways frames the same slice of city as one held upright.
@@ -215,13 +265,16 @@ final class Game {
         taxi.boost = boost.isEngaged() && !taxi.staged
         taxi.boostEasing = boost.isCoolingDown()
         taxi.braking = brakeHeld
+        // Before the traffic: the vignette *is* the taxi's physics while it runs (main.js L9457).
+        opening?.update(dt)
         if !debugPickup { freeDrive?.update(dt) }   // -pickup drives the taxi itself until the rider boards
         taxi.stickNudge = 0
         traffic.update(dt)
         boats?.update(dt)                                    // L9693
         drawbridge?.update(dt, traffic.cars)                 // L9695
         if debugPickup { debugDriveToRider(dt) }
-        updateFares(dt)                                      // L9941-10060
+        onTick?(dt)
+        if !openingBusy { updateFares(dt) }                  // L9941-10060; held through the vignette
         updateRouteBand(dt)                                  // L10245-10257
         fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive())
         waterTime += dt
@@ -374,6 +427,11 @@ final class Game {
         let taxi = traffic.taxi
         let free = !taxi.crashed
         quarterScale += ((free ? 1 / QUARTER_VIEW.zoom : 1) - quarterScale) * min(1, dt * 4)
+        if let opening, opening.holdsCamera() {           // main.js L9800
+            opening.frameCamera(dt)
+            camera.updateShake(dt, aspect)
+            return
+        }
         if free && !cameraTakenOver {
             let gain = min(taxi.v / 20, 1)
             camera.followXZ(taxi.x, taxi.z, dt, START_FOLLOW_SMOOTHING, aspect,
