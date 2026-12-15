@@ -1,0 +1,30 @@
+#!/bin/sh
+# Builds the story events as a Mac command-line tool, for diffing against tools/storytrace.mjs.
+#   sh native/RocketRides/tools/storytrace/build.sh [set] [-O]    build build/story/storytrace[-set]
+# A set is one trace file and the story's Game files it needs: core, effects, scene or race. Its
+# files are listed, one name per line, in tools/storytrace/<set>.files. No set builds all four.
+# Every other Game/*.swift (the integration line's) is compiled in too, as the other trace CLIs do,
+# except Game.swift, which reads UI/ (GameSettings.shared) and so cannot build without it.
+cd "$(dirname "$0")/../.." || exit 1
+SETS="core effects scene race"; OUT=build/story/storytrace
+case "$1" in core|effects|scene|race) SETS=$1; OUT=build/story/storytrace-$1; shift ;; esac
+OPT=${1:--Onone}
+G=build/story/gen-$(echo $SETS | tr ' ' '-'); mkdir -p $G
+# Every story file, of every set: left out of the base, put back by the set that wants it.
+STORY=$(cat tools/storytrace/*.files | sort -u)
+BASE=""
+for f in RocketRides/Game/*.swift; do
+  b=$(basename $f)
+  [ "$b" = Game.swift ] && continue
+  echo "$STORY" | grep -qx "$b" && continue
+  BASE="$BASE $f"
+done
+OWN=""; TR=""; TABLES=""
+for s in $SETS; do
+  cap=$(echo $s | awk '{print toupper(substr($0,1,1)) substr($0,2)}')
+  TR="$TR tools/storytrace/${cap}Trace.swift"; TABLES="$TABLES${TABLES:+, }${s}Scenarios"
+  for f in $(cat tools/storytrace/$s.files); do case " $OWN " in *" RocketRides/Game/$f "*) ;; *) OWN="$OWN RocketRides/Game/$f" ;; esac; done
+done
+echo "func allScenarioTables() -> [[String: Scenario]] { [$TABLES] }" > $G/Tables.swift
+swiftc $OPT -o $OUT RocketRides/Render/Kit.swift RocketRides/Sim/*.swift $BASE $OWN \
+  tools/storytrace/Trace.swift tools/storytrace/main.swift $TR $G/Tables.swift

@@ -79,6 +79,8 @@ export function createCopLights(scene, { enabled = true } = {}) {
     // shadow-casting point light is six more render passes for something nothing is lit by.
     // On every layer, or the prepasses' light count differs from the main render's and every lit
     // program in the city is re-resolved each frame — see countInEveryPass.
+    red.name = `coplight-red-${k}`;
+    blue.name = `coplight-blue-${k}`;
     scene.add(countInEveryPass(red));
     scene.add(countInEveryPass(blue));
     lamps.push({ red, blue });

@@ -311,6 +311,25 @@ export function createPoliceHeli(scene, rng, { groundY = () => 0, classic = fals
   for (const core of heli.tailCores) markEmissive(core, 'siren');
   heli.group.visible = false;
   heli.group.rotation.order = BODY_EULER_ORDER;
+  // Names for the native kit (docs/native.md), as game/chopper.js names the civil machine's.
+  heli.body.name = 'policeHelicopter-body';
+  heli.mainHub.name = 'policeHelicopter-main-hub';
+  heli.mainHub.children[0].name = 'policeHelicopter-main-blade';
+  heli.mainHub.children[1].name = 'policeHelicopter-main-disc';
+  heli.tailHub.name = 'policeHelicopter-tail-hub';
+  heli.tailHub.children[0].name = 'policeHelicopter-tail-blade';
+  heli.tailHub.children[1].name = 'policeHelicopter-tail-disc';
+  heli.beacon.name = 'policeHelicopter-beacon';
+  heli.beacon.children[0].name = 'policeHelicopter-beacon-lamp';
+  heli.beacon.children[1].name = 'policeHelicopter-beacon-halo';
+  const lensMesh = heli.group.children.find((child) => child.isMesh && child !== heli.body);
+  if (lensMesh) lensMesh.name = 'policeHelicopter-lens';
+  heli.tailCores.forEach((core, k) => {
+    const side = k === 0 ? 'red' : 'blue';
+    core.parent.name = `policeHelicopter-tail-lamp-${side}`;
+    core.name = `policeHelicopter-tail-lamp-${side}-core`;
+    core.parent.children[1].name = `policeHelicopter-tail-lamp-${side}-glow`;
+  });
   scene.add(heli.group);
 
   const beam = new THREE.Mesh(beamGeometry(), twin(beamMaterial(), NODES.beam));

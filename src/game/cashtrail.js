@@ -408,6 +408,7 @@ export function createCashTrail(scene, rng) {
   // this one always is at boot: no robbery has happened) latches a radius of -1 at the origin and
   // never draws again.
   mesh.frustumCulled = false;
+  mesh.name = 'cashtrail-notes';
   scene.add(mesh);
 
   const life = new Float32Array(MAX_NOTES);
@@ -456,6 +457,7 @@ export function createCashTrail(scene, rng) {
   // **No shadow**, and that was tried. A brick is 0.26 tall, so at golden hour its shadow lands
   // most of two units off its own base, detached by the sun's `normalBias`: a dark smudge on the
   // road with nothing visibly above it, which reads as a rendering fault rather than as weight.
+  bundleMesh.name = 'cashtrail-bundles';
   scene.add(bundleMesh);
 
   const bLife = new Float32Array(MAX_BUNDLES);

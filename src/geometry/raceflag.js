@@ -41,11 +41,13 @@ export function createRaceFlag({ pole = 2.6 } = {}) {
     box(POLE_W, pole, POLE_W, 0, pole / 2, 0, 'raceFlagPole'),
     propMaterial(),
   );
+  stick.name = 'race-flag-pole';
   stick.castShadow = true;
   group.add(stick);
 
   // The cloth hangs from a hinge at the top of the pole so a yaw about it reads as the flag flying.
   const hinge = new THREE.Group();
+  hinge.name = 'race-flag-hinge';
   hinge.position.set(POLE_W / 2, pole, 0);
   const cw = FLAG_W / COLS;
   const ch = FLAG_H / ROWS;
@@ -60,6 +62,7 @@ export function createRaceFlag({ pole = 2.6 } = {}) {
   const clothGeometry = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
   const cloth = new THREE.Mesh(clothGeometry, propMaterial());
+  cloth.name = 'race-flag-cloth';
   cloth.castShadow = true;
   hinge.add(cloth);
   group.add(hinge);
