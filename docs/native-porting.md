@@ -100,3 +100,7 @@ integrator must wire (with line refs); anything approximated, skipped or unverif
   animated on a material, stencil masks, depthTest-off overlays, sprites/text textures made at run time.
   For geometry rewritten per frame, produce the arrays (positions, colours, indices) from a function
   so they can be uploaded.
+- Update: geometry rewritten per frame IS available: `DynamicGeometry` (Sim/Vehicles.swift:
+  `positions`, `normals`, `colors` 3 floats a vertex, `alphas` one, `indices`), handed to the
+  renderer by the mesh's node name. Expose `func geometries() -> [String: DynamicGeometry]`.
+  Stencil outlines and depthTest-off overlays from the baked material are also drawn now.

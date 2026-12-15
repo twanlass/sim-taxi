@@ -21,6 +21,21 @@ const arg = (name, fallback) => {
   return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
 
+// The scripted scenarios (tools/tracescenario.mjs): --scenario, --diff-deep, --diff-frames, --coverage.
+if (process.argv.includes('--scenario')) {
+  const { runScenario } = await import('./tracescenario.mjs');
+  const seed = Number(arg('seed', '71624'));
+  runScenario({ file: arg('scenario'), seed, run: Number(arg('run', String(seed))), out: arg('out', 'trace-web.jsonl'), matricesOut: arg('matrices', null),
+    everyOverride: arg('every', null) && Number(arg('every')), from: Number(arg('from', '0')) });
+  process.exit(0);
+}
+for (const [flag, fn] of [['--diff-deep', 'diffDeep'], ['--diff-frames', 'diffFrames'], ['--coverage', 'coverage']]) {
+  if (!process.argv.includes(flag)) continue;
+  const at = process.argv.indexOf(flag);
+  const mod = await import('./tracescenario.mjs');
+  const ok = mod[fn](process.argv[at + 1], process.argv[at + 2]);
+  process.exit(ok === false ? 1 : 0);
+}
 if (process.argv.includes('--diff-matrices')) {
   const i = process.argv.indexOf('--diff-matrices');
   const a = JSON.parse(readFileSync(process.argv[i + 1], 'utf8'));
