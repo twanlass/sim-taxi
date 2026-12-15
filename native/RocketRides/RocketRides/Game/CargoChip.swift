@@ -11,7 +11,7 @@ private let SPIN_MS = 2e4
 private let BOB_MS = 4600.0
 private let FLY_MS = 460.0
 private let DRIFT_FRACTION = 0.26
-private let DRIFT_MAX = 120.0
+private let CHIP_DRIFT_MAX = 120.0
 private let START_SCALE = 0.45
 
 final class CargoChip {
@@ -80,7 +80,7 @@ final class CargoChip {
         let dx = x - (home.left + home.width / 2)
         let dy = y - (home.top + home.height / 2)
         let h = hypot(dx, dy)
-        let reach = min(DRIFT_FRACTION, DRIFT_MAX / (h != 0 ? h : 1))
+        let reach = min(DRIFT_FRACTION, CHIP_DRIFT_MAX / (h != 0 ? h : 1))
         flight = Flight(ox: dx * reach, oy: dy * reach, at: now)
         let QUARTER = Double.pi / 2
         let settled = -yaw - jsRound(-yaw / QUARTER) * QUARTER

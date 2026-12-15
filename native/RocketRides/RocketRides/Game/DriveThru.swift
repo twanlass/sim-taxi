@@ -17,8 +17,8 @@ private let FREE_KERB_AFTER = 3.0
 private let ENTRY_V = 4.6
 private let LANE_V = 3.0
 private let EXIT_V = 6.0
-private let ACCEL = 4.5
-private let BRAKE = 7.0
+private let LOT_ACCEL = 4.5
+private let LOT_BRAKE = 7.0
 private let ENTRY_CAP = 5.2
 private let ORDER_DWELL = 2.6
 private let PICKUP_DWELL = 3.8
@@ -227,8 +227,8 @@ final class DriveThru {
             }
             if index > 0 { limit = min(limit, queue[index - 1].s - GAP) }
             let room2 = max(0, limit - entry.s)
-            let cap = min(cruiseAt(entry.s), (2 * BRAKE * room2).squareRoot())
-            entry.v = cap < entry.v ? max(cap, entry.v - BRAKE * dt) : min(cap, entry.v + ACCEL * dt)
+            let cap = min(cruiseAt(entry.s), (2 * LOT_BRAKE * room2).squareRoot())
+            entry.v = cap < entry.v ? max(cap, entry.v - LOT_BRAKE * dt) : min(cap, entry.v + LOT_ACCEL * dt)
             entry.s = min(limit, entry.s + entry.v * dt)
             if entry.next < stops.count && entry.s >= stops[entry.next] - 0.06 && entry.v < 0.25 {
                 if serveOnArrival, let t = entry.ticket, entry.next == stops.count - 1 { t.served = true }

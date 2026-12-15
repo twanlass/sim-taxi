@@ -33,7 +33,6 @@ let ACK_SWELL = 0.22
 let ACK_FLINCH = -0.12
 let FOOD_KINDS = ["food", "donut"]
 let CARGO_KINDS = ["parcel", "food", "donut"]
-private let RING_Y = 0.2                            // geometry/targetring.js
 private let PAD_SWEEP_SPEED = Double.pi * 2 / 3.2   // geometry/targetring.js SWEEP_SPEED
 
 /// geometry/cargo.js `createCargo`: whichever load, turning and bobbing in place.

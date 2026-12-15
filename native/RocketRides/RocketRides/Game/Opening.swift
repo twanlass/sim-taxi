@@ -16,8 +16,8 @@ private let DOOR_TIME = 0.95
 private let DOOR_CLOSE_TIME = 1.4
 private let REVEAL = 0.35
 let REVEAL_HOLD_MAX = 8.0
-private let ACCEL = 5.0
-private let BRAKE = 8.0
+private let OPEN_ACCEL = 5.0
+private let OPEN_BRAKE = 8.0
 private let CREEP = 3.4
 private let TURN_V = 4.6
 private let MERGE_V = 8.5
@@ -44,7 +44,7 @@ private let DOOR_SHUT = 0.9
 let REPAIR_GAP = 0.2
 private let REPAIR = 2.4
 /// The visit's numbers, for the clip that borrows them (game/repairclip.js; dead on the default path).
-let VISIT = (ACCEL: ACCEL, BRAKE: BRAKE, CREEP: CREEP, TURN_V: TURN_V, MERGE_V: MERGE_V, ENTER_V: ENTER_V, IN_CREEP: IN_CREEP,
+let VISIT = (ACCEL: OPEN_ACCEL, BRAKE: OPEN_BRAKE, CREEP: CREEP, TURN_V: TURN_V, MERGE_V: MERGE_V, ENTER_V: ENTER_V, IN_CREEP: IN_CREEP,
              DOOR_TIME: DOOR_TIME, DOOR_SHUT: DOOR_SHUT, DOOR_CLOSE_TIME: DOOR_CLOSE_TIME, REVEAL: REVEAL, REPAIR: REPAIR,
              DROP_FROM: DROP_FROM, DROP_TO: DROP_TO, DROP_PITCH: DROP_PITCH, RISE_PITCH: RISE_PITCH,
              MOUNT_PITCH: MOUNT_PITCH, MOUNT_SETTLE: MOUNT_SETTLE)
@@ -209,14 +209,14 @@ final class Opening {
         taxi.speedFactor = taxi.v / SPEED
     }
     private func drive(_ target: Double, _ dt: Double) {
-        taxi.v = target < taxi.v ? max(target, taxi.v - BRAKE * dt) : min(target, taxi.v + ACCEL * dt)
+        taxi.v = target < taxi.v ? max(target, taxi.v - OPEN_BRAKE * dt) : min(target, taxi.v + OPEN_ACCEL * dt)
     }
     /// The way in. Waits short of the door while it is still coming up.
     private func rollIn(_ dt: Double) -> Bool {
         let stopAt = opened < 1 ? doorHoldS : inPath.total
         let room = max(0, stopAt - sIn)
         let cruise = sIn < inPath.filletLength ? ENTER_V : IN_CREEP
-        drive(min(cruise, (2 * BRAKE * room).squareRoot()), dt)
+        drive(min(cruise, (2 * OPEN_BRAKE * room).squareRoot()), dt)
         sIn = min(sIn + taxi.v * dt, stopAt)
         place(inPath.at(sIn), inPath.tangentAt(sIn), dt)
         taxi.stageSignal = sIn < inPath.filletLength ? inPath.signal : nil
@@ -257,7 +257,7 @@ final class Opening {
         let blocked = s > holdAt - 3.4 && s <= holdAt && !mergeClear() && held < HOLD_MAX
         if blocked { held += dt }
         let target = blocked ? 0 : s < path.run.length ? CREEP : s < path.total - 0.4 ? TURN_V : MERGE_V
-        let rate = target < taxi.v ? BRAKE : ACCEL
+        let rate = target < taxi.v ? OPEN_BRAKE : OPEN_ACCEL
         taxi.v = target < taxi.v ? max(target, taxi.v - rate * dt) : min(target, taxi.v + rate * dt)
         s += taxi.v * dt
         if blocked { s = min(s, holdAt) }
