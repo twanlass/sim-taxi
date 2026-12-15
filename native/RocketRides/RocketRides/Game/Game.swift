@@ -19,6 +19,12 @@ final class Game {
     private(set) var streetProps: StreetProps?
     /// The taxi's trail and the ambient motion (Data/ambient.json).
     private(set) var fx: GameFx?
+    /// The fare loop (Data/fares.json): Story's Friday, as a fresh install opens on.
+    private(set) var fares: FareSystem?
+    private var faresPose: FaresPose?
+    let combo = ComboMeter()
+    /// Seconds since the run ended; the run-end card is the shell's (slice 7), so for now a new run follows.
+    private var overFor = 0.0
     // The people (Data/people.json): the taxi watch they scatter from, the court, the boombox, the park.
     private let watch = createTaxiWatch()
     private(set) var hoopers: Hoopers?
@@ -121,6 +127,31 @@ final class Game {
             if let kit { let m = f.missing(kit: kit); if !m.isEmpty { print("[native] fx: the kit lacks \(m): re-bake it") } }
             fx = f
         }
+        if let furl = Bundle.main.url(forResource: "fares", withExtension: "json") {
+            try FareCity.load(furl)
+            // main.js L1564-1586 and L1625-1650, for Story's first day (game/days.js DAYS[0]): no
+            // bank, no race, no waves, no parcels, no robo-taxis. Joystick mode collects by driving up.
+            let day = (seconds: 150.0, target: 150.0, floor: 0.0)
+            _ = Difficulty.setMode("regular")
+            Difficulty.setFloor(day.floor)
+            var o = FareSystem.Options()
+            o.taxiHealth = { [unowned self] in max(0, (self.traffic.taxi.hp ?? TAXI_HP) / TAXI_HP) }
+            o.rating = true
+            o.beatRng = Rng(Int(runSeed) + 57)
+            o.luggageRng = Rng(Int(runSeed) + 58)
+            o.shift = day.seconds
+            o.target = day.target
+            o.bankOpen = { false }
+            o.judgeRun = { [unowned self] _ in self.combo.judge() }
+            let f = FareSystem(Rng(Int(runSeed) + 55), o)
+            f.setSteered(true)                                     // L2622
+            fares = f
+            if let kit {
+                let p = FaresPose(kit: kit)
+                if !p.missing.isEmpty { print("[native] fares: the kit lacks slots \(p.missing): re-bake it") }
+                faresPose = p
+            }
+        }
         if let wurl = Bundle.main.url(forResource: "world", withExtension: "json") {
             let w = try WorldState.load(wurl)
             let bad = w.verify(net: net)
@@ -183,10 +214,40 @@ final class Game {
         traffic.update(dt)
         boats?.update(dt)                                    // L9693
         drawbridge?.update(dt, traffic.cars)                 // L9695
+        updateFares(dt)                                      // L9941-10060
         fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive())
         waterTime += dt
         edgeFogTime += dt
         updateCamera(dt)
+    }
+
+    /// main.js L9941-10060, the part of each event that is the game's rather than the HUD's or the
+    /// sound's (those land with slices 6 and 7). `failed` does not wreck the taxi yet: the crash
+    /// sequence is slice 5's. The run end is the shell's, so a run that ends starts again 4 s later.
+    private func updateFares(_ dt: Double) {
+        guard let fares else { return }
+        let taxi = traffic.taxi
+        if fares.state.gameOver {
+            overFor += dt
+            if overFor > 4 { fares.reset(); combo.reset(); overFor = 0; print("[fares] new run") }
+            return
+        }
+        for e in fares.update(dt, taxi) {
+            switch e.type {
+            case "pickup":
+                taxi.route = []; taxi.pendingTarget = nil
+                traffic.setTaxiOccupied(true)
+            case "delivered":
+                taxi.route = []; taxi.pendingTarget = nil
+                traffic.setTaxiOccupied(false)
+            case "checkpoint":
+                taxi.route = []; taxi.pendingTarget = nil
+            case "failed":
+                traffic.setTaxiOccupied(false)
+            default: break
+            }
+            print("[fares] \(e.type) slot \(e.fare?.slot.index ?? -1) $\(Int(fares.state.money)) delivered \(fares.state.delivered) strikes \(fares.state.strikes)")
+        }
     }
 
     /// main.js L9775-9847, the rungs that exist so far: free driving's follow.
@@ -215,6 +276,7 @@ final class Game {
         peopleRig?.write()
         boombox?.write()
         fx?.pose(kit: kit)
+        if let fares { faresPose?.pose(fares) }
         kit.update()
     }
 

@@ -157,7 +157,9 @@ final class GameView: UIView {
         renderer.geometries = game.geometries()
         if renderer.kit != nil {
             let c = game.camera
-            renderer.camera = (c.viewMatrix, Float(c.halfHeight), Float(c.near), Float(c.far))
+            // -wide <k>: draw the same frame k times wider, to see the board around the taxi in a still.
+            let wide = max(1, UserDefaults.standard.double(forKey: "wide"))
+            renderer.camera = (c.viewMatrix, Float(c.halfHeight * wide), Float(c.near), Float(c.far))
             renderer.waterTime = Float(game.waterTime)
             renderer.edgeFogTime = Float(game.edgeFogTime)
         }

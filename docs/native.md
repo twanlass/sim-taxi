@@ -250,10 +250,40 @@ in the web's order, stepped at a fixed 1/60, over the baked network and **the ki
 - **Approximated**: one baked city (seed 71624) and one baked look; the traces drive a scripted
   drawbridge, not the real cycle; canvas-made textures (the garage's sign, a billboard) are blank.
 
-### 4. The fare loop
+### 4. The fare loop: the loop runs; the HUD and the marker's look are still to come
 
-Routing, picking, markers, the timer ring, the economy and combos. The HUD becomes native
-(UIKit/SwiftUI), ported from `index.html`'s markup and CSS.
+The fare board runs in the app, in main.js's order (`Game.updateFares`, after the drawbridge),
+over Story's Friday as a fresh install opens on it (`game/days.js` `DAYS[0]`: 150 s, $150, no
+bank, no race), with Joystick mode's collect-by-driving-up (`setSteered(true)`).
+
+- **Ported, file for file** (`Game/`): `Route.swift` (every `find*`, `planOrigin`, the path
+  helpers), `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`,
+  `Urgency.swift`, `Fares.swift` (the module level and the types) and `FareSystem.swift` (the
+  system), `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift` (the rider's poses and the
+  curse bubble; the people rig's figure is `Person.swift`), `TaxiDoor.swift`, `SelectPop.swift`,
+  `BoostMeter.swift`, and the pose side, `FaresPose.swift`, which finds each slot's meshes under
+  `fareSlot<n>` in the kit. `ShiftBar.swift` (Arcade's wave bar, as state) and `Pick.swift` (a
+  tap on a fare, as a screen-plane rectangle test) are ported but untraced and not yet wired.
+- **`tools/farestate.mjs` → `Data/fares.json`**: what the board asks of the built city: the park
+  and river blocks, the sightline height field `cornerSeen` reads, the three tap sites' boxes, and
+  the constants the fare modules derive from mesh builders Swift does not port.
+- **Proof**: `tools/faretrace.mjs` against `native/RocketRides/tools/faretrace` (its header has the
+  commands): difficulty, combos, waves, the boost gauge, sightlines, routes, paths, and 25
+  scripted runs of the whole board (Story's four days, Arcade, the classic race, endless, idle,
+  tapped, wrecked, pinned clocks, naps, the bank) at 1/30 — **32 sections, every one exact (worst
+  difference 0)**. Run against the merged tree, 2026-12-15.
+- **In the app**: riders spawn, their discs run green to red, a rider let go is a strike, the
+  third ends the run (`build/out` from `-steps 10000`). Shot: `shots/fares.jpg` (`-steps 1500
+  -wide 1.8`; `-wide k` draws a still k times wider).
+- **Approximated, or not yet**: the HUD (money, clock, strikes, combo) is slice 7's, so the
+  events print as `[fares]` lines; the run end is the shell's, so a run that ends starts again
+  4 s later; `failed` does not wreck the taxi (the crash sequence is slice 5's); taps on fares
+  and the route band are not wired (the interim touch layer owns the whole screen); the robber's
+  and Santa's kits are not in the kit (the web builds them on demand). **The crystal draws as its
+  outline alone**: its pie is `geometry/gpumarker.js`'s fill shader (`uFill`, the `fillXY` and
+  `pieWall` attributes), which the bake does not export and the renderer does not have yet. That,
+  and the other `// LOOK:` items in `FaresPose.swift` (the rings' sweep, the select pop's
+  emissive, the fades), are the next renderer job.
 
 ### 5. The rest of the city's life
 
@@ -396,20 +426,37 @@ out of date.
 | `Game/Crane.swift` | `src/city/crane.js` (`update`) | 8f2ea6a5 |
 | `Game/Signs.swift` | the `update`s of `src/city/burgerjoint.js`, `vetclinic.js`, `garage.js`, `graveyard.js`, `roadside.js` | 8f2ea6a5 |
 | `Game/Foliage.swift` | `src/main.js`: `foliageHits`, `driveThroughFoliage` | 8f2ea6a5 |
+| `Game/Route.swift`, `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`, `Urgency.swift`, `BoostMeter.swift`, `SelectPop.swift` | `src/game/route.js` (+ `routeline.js`'s path helpers), `difficulty.js`, `combometer.js`, `waves.js`, `sightline.js`, `urgency.js`, `boostmeter.js`, `selectpop.js` | 07397d63 |
+| `Game/Fares.swift`, `FareSystem.swift`, `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift`, `TaxiDoor.swift`, `FaresPose.swift` | `src/game/fares.js`, `faremarker.js`, `src/geometry/targetring.js`, `person.js` (the rider's poses), `cursebubble.js`, `src/game/taxidoor.js` | 07397d63 |
+| `Game/ShiftBar.swift`, `Pick.swift` (untraced) | `src/game/shiftbar.js`, `src/game/pick.js` (the fares' part) | 07397d63 |
 
-## Handoff (2026-12-14, slice 3 done, 4–8 in flight)
+## Handoff (2026-12-15: effects and the fare loop merged and running)
 
-Written for whoever picks the port up next. Slices 0–3 are done and pushed on
-`claude/project-thread-3h9ab3` (worktree `~/Code/sim-taxi-metal`; leave the main checkout alone).
-Slice 5's traffic, cops, collisions, drawbridge, boats, L train and street props are merged too.
-The rest is being ported module by module on branches `native-<topic>`, each in its own worktree
-`~/Code/sim-taxi-metal-<topic>` (fares, people, audio, ui, ambient, modes, weather, crash, story,
-street, opening), under the rules in `docs/native-porting.md`: merge a branch when its trace is
-zero, run `tools/build.sh gen`, and wire the module into `Game.tick`/`pose` in main.js's order.
-When all eight slices are done: build Release and install
-`com.twanlass.rocketrides.native` on Tyler's phone (tdub). Until then, work in the iOS Simulator
-only. If the phone is locked or out of reach at that point, ask Tyler in one line. Never touch
-`ios/`.
+Written for whoever picks the port up next. Slices 0–3 are done; slice 5's traffic, cops,
+collisions, drawbridge, boats, L train, street props and people are merged; the effects and
+ambient motion (`GameFx`) and the fare loop (slice 4's core) are merged, wired into `Game.tick`
+and looked at in the simulator. All on `claude/project-thread-3h9ab3` (worktree
+`~/Code/sim-taxi-metal`; leave the main checkout alone).
+
+**Budget rule from Tyler (2026-12-15): don't burn all the credits in a day.** One port at a time,
+no parallel agents, `npm run check` once per merged port, and stop after about three hours or two
+merged ports.
+
+**Next, in order.**
+
+1. **The crystal's pie** (slice 4's look): `geometry/gpumarker.js`'s fill shader in Metal, with the
+   bake exporting `fillXY`/`pieWall` (`tools/rrsc.mjs`), then the other `// LOOK:` items in
+   `FaresPose.swift`. Compare against a web still of the same `-steps`.
+2. **Taps and the route band**: wire `Pick.swift` into the touch layer and port `routeline.js`'s
+   band, so a tapped rider is directed as on the web.
+3. The remaining `native-<topic>` branches, each in its own worktree `~/Code/sim-taxi-metal-<topic>`
+   and each to be finished, traced to zero and merged one at a time: `native-opening`, `native-ui`
+   (the HUD, which the fare loop is waiting on), `native-crash`, `native-story`, `native-street`,
+   `native-audio`, `native-modes`, `native-weather`. Check each worktree's `git status` first: the
+   fares one had uncommitted, finished work.
+
+When all eight slices are done: build Release and install `com.twanlass.rocketrides.native` on
+Tyler's phone (tdub). Until then, simulator only. Never touch `ios/`.
 
 **The loop, per slice.**
 
