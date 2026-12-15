@@ -102,6 +102,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 |---|---|
 | `-station <path>` | Load a station dump (camera, sun, time of day, frozen movers) instead of starting a run |
 | `-still <path>` | Render one frame offscreen to a PNG and quit. `-stillw`/`-stillh` set its size (default: the station's own). |
+| `-vignette 0` | Land the opening vignette at once (`?vignette=off`): the taxi starts on the street with the door up. `-pickup` and `-steps` do the same. |
 | `-play <story\|arcade\|1>` | Skip the title and begin a run at once (`RunFlow`'s `skipTitle`, the web's reload into the run). `story`/`arcade` also store the mode, as the title's pick does; any other value keeps the saved one. `-still`, `-steps`, `-pickup` and `-drive` skip the title too, so the stills aids still show a run under way. |
 | `-seed <n>`, `-run <n>` | As `?seed`/`?run` on the web |
 | `-fixedstep 1` | 1/60 s per frame whatever the display does, as `?fixedstep` |
@@ -310,10 +311,17 @@ waves), no bank, and Joystick mode's collect-by-driving-up (`setSteered(true)`).
 Cops, the cruiser, the robbery, the street race, the drawbridge and boats, the L train, people and
 scatter, crashes, the wreck, the replay and the iris.
 
-### 6. Audio, haptics, Game Center and the thermal governor: ported and traced, not yet wired
+### 6. Audio, haptics, Game Center and the thermal governor: ported and traced; the sound is wired
 
-Branch `native-audio`. Everything below builds in the app and is checked on the Mac; **none of it
-is called from `Game.swift` yet** (the integrator wires it on merge: see "The entry point").
+Merged from `native-audio`. Everything below builds in the app and is checked on the Mac. The
+sound runs in the app through `Audio/GameSound.swift`, which hangs off `Game`'s hooks rather than
+being called from `Game.swift`: the Mac trace tools compile `Game/` without `Audio/`. It handles the
+per-step `frame` (`Game.onTick`, after the traffic moves), the trail's sounds and buzzes
+(`Game.onTaxiFx`, fanned out from `TaxiFx.onEvent` beside the camera shake), board and drop-off
+(from `onFareEvent`), and on air / new run / off air (from the flow's `goOnAir`, `newRun` and
+`offAir` commands, in `UI/GameBridge.swift`). Not yet called: `hold`/`still`, the drive-through
+speaker, the city's beds and one-shots (their systems are not handed to the sound), the pedals'
+and horn's events, settings, haptics outside the trail, and Game Center.
 
 **What is ported.**
 
@@ -386,7 +394,7 @@ bundle has no `audio/`) and calls:
 | Play / play again / quit | `goOnAir()` / `newRun()` / `offAir()` | L8531, L8943, L8936 |
 | settings, Sound switch, run end | `settingsChanged(v)`, `soundChanged(on)`, `runEndStatsShown()`, `duckMusic(on)` | L2064–2074, L6558, L9160 |
 
-**Not done.** Not wired into `Game.swift`; not heard on a phone (the simulator's output is not the
+**Not done.** Only the calls listed above are made; not heard on a phone (the simulator's output is not the
 phone's 256-frame session, which `LEAD` is sized against); haptics need a real phone. The
 `?audio` panel's debug calls (`heldSounds`, `unloop`, the sound rings) are not ported.
 
@@ -447,8 +455,21 @@ ported (from `native-modes`, `Game/`):
 - **Snow Day**: the web reloads into the run when the day about to be played disagrees with the
   snow built at boot. The app has no snow to build, so `rebuildForSnow` makes a fresh flow over the
   same game behind a cut (resetting a run under way first), begun at once.
-- **Still not wired**: the opening vignette (the run begins where the taxi stands, and
-  `cutToDoor` does nothing), the tutorial and the speech bubbles, New Move cards (no clips:
+- **The opening vignette** (merged from `native-opening`; `Game/Opening.swift`,
+  `OpeningData.swift`, read from `Data/opening.json`): the garage door rolls up, the taxi creeps
+  out and drops off the kerb, then hands over. Each run stages it again (the flow's `stageOpening`
+  step), and `cutToDoor` frames the door. It waits behind the title (`isBlocked: flow.parked()`).
+  While it runs the fare loop holds (`fareLoopHeld(openingRunning:)`), the camera is its own
+  (`frameCamera`), and the HUD and pedals stay down until the handover (`pedalsDue`). The kerb
+  drop announces the day (`openingDropped`). A tap on the city while it holds the camera skips it.
+  The door curtain is rewritten in place: `Garage.useDoor` takes the bake's rest and head heights,
+  `setDoor` rewrites the curtain's vertices, and `Renderer.patchPositions("garage-door", ...)`
+  copies them into the baked blob whenever `doorVersion` moves. Traced against the web by
+  `tools/openingtrace.mjs` and `native/RocketRides/tools/openingtrace` (pure, run, door and
+  pointers sections): 2764 lines, worst 3.6e-15. `-vignette 0`, `-pickup` and `-steps` land it at
+  once. Not wired yet: the kerb's dust and the fender's glint, the depot call, the order talk and
+  the steer tip (ported in the branch, `DepotCall`/`OrderTalk`/`SteerTip`).
+- **Still not wired**: the tutorial and the speech bubbles, New Move cards (no clips:
   `runEndFinale` answers false), haptics, sound, Game Center, the crash replay and iris, the
   combo meter, the cargo chip, the siren glow. The flow's own `RunEnd` card is built but the
   SwiftUI `RunEndView` runs its own beats. `Timers` advance with the sim's steps rather than the
@@ -602,27 +623,28 @@ out of date.
 | `Platform/GameCenter.swift` | `src/util/gamecenter.js`, `ios/SimTaxi/GameCenterBridge.swift` | d297ed10 |
 | `Platform/Governor.swift` | `src/game/governor.js` | 6942d3ad |
 
-## Handoff (2026-12-15: the fare loop, taps, route band and HUD running)
+## Handoff (2026-12-15: title, days, run end, opening and sound running)
 
 Written for whoever picks the port up next. Slices 0–3 are done; slice 5's traffic, cops,
 collisions, drawbridge, boats, L train, street props and people are merged; the effects and
 ambient motion (`GameFx`) and the fare loop (slice 4's core) are merged, wired into `Game.tick`
 and looked at in the simulator, with the crystal's pie, taps on riders, the route band and the
-in-run HUD (slice 7's `UI/`, merged from `native-ui`). All on `claude/project-thread-3h9ab3` (worktree
+in-run HUD (slice 7's `UI/`, merged from `native-ui`). The opening, the sound (slice 6) and the
+run flow (`native-modes`: the title, the backstory, Story days, Arcade waves, the run-end card,
+pause) are merged and wired: the app opens on the title. All on `claude/project-thread-3h9ab3` (worktree
 `~/Code/sim-taxi-metal`; leave the main checkout alone).
 
-**Budget rule from Tyler (2026-12-15): don't burn all the credits in a day.** One port at a time,
-no parallel agents, `npm run check` once per merged port, and stop after about three hours or two
-merged ports.
+**Budget (Tyler, 2026-12-15, later the same day): relaxed.** Up to about four porting agents in
+parallel, `npm run check` once per merge.
 
 **Next, in order.**
 
 1. The other `// LOOK:` items in `FaresPose.swift` (the rings' sweep, the select pop's emissive,
    the fades). The pie, taps and the route band are done.
 2. The remaining `native-<topic>` branches, each in its own worktree `~/Code/sim-taxi-metal-<topic>`
-   and each to be finished, traced to zero and merged one at a time: `native-opening` (its worktree
-   has uncommitted edits and an untraced `tools/openingtrace.mjs`), `native-crash`, `native-story`,
-   `native-street`, `native-audio`, `native-modes`, `native-weather`. Check each worktree's
+   and each to be finished, traced to zero and merged one at a time: `native-crash`, `native-story`,
+   `native-street`, `native-weather` (`native-opening`, `native-audio` and `native-modes` are
+   merged). Check each worktree's
    `git status` first. As each lands, wire its screens in `UI/GameBridge.swift` (slice 7 above).
 
 When all eight slices are done: build Release and install `com.twanlass.rocketrides.native` on
