@@ -44,6 +44,8 @@ final class KitNode {
     var tint = SIMD3<Float>(1, 1, 1)
     var opacity: Float = 1
     var glow: Float = 1
+    /// The fare crystal's `uFill` (radians eaten), for a draw the bake marked `pie`.
+    var fill: Float = 0
 
     init(_ i: Int, _ n: KitNodeData) {
         renderOrder = n.renderOrder ?? 0

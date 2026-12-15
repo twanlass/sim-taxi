@@ -319,6 +319,7 @@ final class Renderer {
             if alphaMap != nil { flags |= 2048 }
             if g.uv != nil { flags |= 4096 }
             if d.vertexColors == false { flags |= 8192 }
+            if d.pie == true, g.wall != nil { flags |= 65536 }
             var u = DrawU(world: mat4(d.world), color: SIMD4(d.color[0], d.color[1], d.color[2], d.opacity),
                           emissive: SIMD4(d.emissive[0], d.emissive[1], d.emissive[2], 0), flags: flags)
             u.alphaTest = d.alphaTest ?? 0
@@ -967,6 +968,7 @@ final class Renderer {
                     if g.hasAlpha { u.flags |= 32768 }
                 }
                 u.world = n.world
+                if u.flags & 65536 != 0 { u.tuneA.x = n.fill }
                 u.color = SIMD4(u.color.x * n.tint.x, u.color.y * n.tint.y, u.color.z * n.tint.z, u.color.w * n.opacity)
                 u.emissive = SIMD4(u.emissive.x * n.glow, u.emissive.y * n.glow, u.emissive.z * n.glow, u.emissive.w)
                 if it.d.transparent {
@@ -1002,7 +1004,7 @@ final class Renderer {
                                     indexBuffer: g.buffer, indexBufferOffset: g.index, instanceCount: 1)
             return
         }
-        e.setVertexBuffer(blob, offset: 0, index: 10)
+        e.setVertexBuffer(blob, offset: it.g.wall ?? 0, index: 10)
         e.setVertexBuffer(blob, offset: it.g.position, index: 0)
         e.setVertexBuffer(blob, offset: it.g.normal, index: 1)
         e.setVertexBuffer(blob, offset: it.g.color, index: 2)

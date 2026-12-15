@@ -180,8 +180,9 @@ final class FareSlotNodes {
             crystal.setScale(m.meshScale)
             // LOOK: colour and emissive are one hue at two strengths; the highlight lerps
             // emissiveIntensity EMISSIVE...HIGHLIGHT_EMISSIVE; `emissiveScale` is the bloom's share.
-            // The pie's fill is `m.uFill`, a uniform: the renderer feeds it.
+            // The pie's fill is `m.uFill`, a uniform: flag 65536 in the renderer reads it off the node.
             crystal.tint = tint(m.color, from: fareColor(URGENCY_SEGMENTS))
+            crystal.fill = Float(m.uFill)
             crystal.glow = Float((Diamond.EMISSIVE + (Diamond.HIGHLIGHT_EMISSIVE - Diamond.EMISSIVE) * m.highlight) / Diamond.EMISSIVE * m.emissiveScale)
         }
         if let mystery {

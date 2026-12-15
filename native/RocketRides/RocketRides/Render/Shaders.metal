@@ -59,7 +59,8 @@ struct DrawU {
     float4 emissive;
     uint flags;        // 1 lit, 2 receive shadow, 4 instanced, 8 instance colour, 16 AO receiver, 32 cost only (alpha 0), 16384 instance alpha, 32768 vertex alpha,
                        // 64 prop lighting (the shadow tint), 128 the sky dome, 256 fogged, 512 the painterly ground,
-                       // 1024 a colour map, 2048 an alpha map, 4096 the geometry has uvs, 8192 vertex colours off
+                       // 1024 a colour map, 2048 an alpha map, 4096 the geometry has uvs, 8192 vertex colours off,
+                       // 65536 the fare crystal's pie (uvs are fillXY, buffer 10 pieWall, tuneA.x uFill)
     float alphaTest;
     uint water;            // 0 none, 1 the river, 2 the duck pond, 3 the rink pond, 4 the lake (city/riverwater.js)
     float bloom;           // what this mesh sends the bloom (game/gpubloom.js levelOf); 0 for most
@@ -81,6 +82,7 @@ struct VOut {
     float4 mat [[flat, function_constant(hasProc)]];
     float2 uv;
     float ialpha;   // a pool's per-instance alpha (flag 16384), else 1
+    float wall;     // the pie's pieWall (flag 65536), else -1
 };
 
 static float4x4 drawMatrix(constant DrawU& d, const device packed_float4* inst, uint iid) {
@@ -110,6 +112,7 @@ vertex VOut vs_main(VIn in [[stage_in]],
     o.uv = (d.flags & 4096) ? float2(uvs[vid]) : float2(0.0);
     o.ialpha = (d.flags & 16384) ? ialpha[iid] : 1.0;
     if (d.flags & 32768) o.ialpha *= valpha[vid];
+    o.wall = (d.flags & 65536) ? valpha[vid] : -1.0;
     if (hasProc) {
         o.gpos = in.pos;
         o.gnrm = in.nrm;
@@ -570,13 +573,26 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float3 uv1 = float3(in.uv, 1.0);
         alpha *= alphaMap.sample(alphaSampler, float2(dot(d.alphaU.xyz, uv1), dot(d.alphaV.xyz, uv1))).g;
     }
+    // The fare crystal's pie (geometry/gpumarker.js `fillNodes`, the pie branch; its uFillLow is 0, so
+    // no meniscus and, since the eaten part is replaced whole, no glass or sheen either): what is
+    // left is the lit crystal, what is eaten a flat black at PIE_EATEN_ALPHA with no glow, and a
+    // wall draws only on the cut.
+    float pieBelow = 1.0;
+    if (d.flags & 65536) {
+        float ang = atan2(in.uv.x, in.uv.y);
+        if (ang < 0.0) ang += 2.0 * M_PI_F;
+        pieBelow = step(d.tuneA.x, ang);
+        if (in.wall >= 0.0 && (pieBelow < 0.5 || in.wall >= d.tuneA.x)) discard_fragment();
+        base *= pieBelow;
+        alpha = mix(0.3, 1.0, pieBelow);
+    }
     if (d.alphaTest > 0.0 && alpha < d.alphaTest) discard_fragment();
     float3 albedo = base;
     if (hasProc) albedo *= procFactor(P, in.mat, in.gpos, in.gnrm, in.col, procMask);
     float3 lin;
     float share = 0.0;
     if (!(d.flags & 1)) {
-        lin = albedo + d.emissive.rgb;
+        lin = albedo + d.emissive.rgb * pieBelow;
     } else {
         float3 n = normalize(in.nrm);
         if (!front) n = -n;
@@ -624,7 +640,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
             float3 sun = lightColor * saturate(f.sunDir.y);
             lin = waterFinish(f, W, d, lin, albedo, in.wpos, n, spec, sun, wet);
         }
-        lin += d.emissive.rgb;
+        lin += d.emissive.rgb * pieBelow;
         if (f.debug.x == 1.0) { o.color = float4(sh, sh, sh, 1.0); if (useMRT) o.share = 0.0; return o; }
         if (f.debug.x == 2.0) { o.color = float4(n * 0.5 + 0.5, 1.0); if (useMRT) o.share = 0.0; return o; }
         if (f.debug.x == 3.0) { o.color = float4(ndl, ndl, ndl, 1.0); if (useMRT) o.share = 0.0; return o; }

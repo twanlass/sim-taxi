@@ -279,11 +279,17 @@ bank, no race), with Joystick mode's collect-by-driving-up (`setSteered(true)`).
   events print as `[fares]` lines; the run end is the shell's, so a run that ends starts again
   4 s later; `failed` does not wreck the taxi (the crash sequence is slice 5's); taps on fares
   and the route band are not wired (the interim touch layer owns the whole screen); the robber's
-  and Santa's kits are not in the kit (the web builds them on demand). **The crystal draws as its
-  outline alone**: its pie is `geometry/gpumarker.js`'s fill shader (`uFill`, the `fillXY` and
-  `pieWall` attributes), which the bake does not export and the renderer does not have yet. That,
-  and the other `// LOOK:` items in `FaresPose.swift` (the rings' sweep, the select pop's
-  emissive, the fades), are the next renderer job.
+  and Santa's kits are not in the kit (the web builds them on demand). The other `// LOOK:` items
+  in `FaresPose.swift` (the rings' sweep, the select pop's emissive, the fades) are still open.
+- **The crystal's pie** is drawn by the renderer itself (flag 65536 in `Shaders.metal`):
+  `tools/rrsc.mjs` exports the pie geometry's `fillXY` as its uvs and `pieWall` as a float a
+  vertex, and marks the draw `pie`; `FaresPose` puts `uFill` on the node (`KitNode.fill`). It is
+  `geometry/gpumarker.js`'s pie branch with `uFillLow` at 0, which is all the pie ever sets: the
+  part left is the lit crystal, the eaten part a flat black at `PIE_EATEN_ALPHA` with no glow, and
+  a wall draws only on the cut. Checked by eye against a web still of the same rider.
+- **Seen in the comparison, not yet explained**: under `?dev` the web's first rider waited 25 s
+  with a full clock (`timeLeft` 60), where the app's ran down. Something in main.js holds the
+  first rider's clock (the tutorial or the opening, most likely); find it before the HUD lands.
 
 ### 5. The rest of the city's life
 
