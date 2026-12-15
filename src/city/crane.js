@@ -356,8 +356,10 @@ export function createCrane(site, rng) {
   }
 
   const pendulum = new THREE.Group();
+  pendulum.name = 'crane-pendulum';   // named for the native port, which poses it (docs/native.md)
   pendulum.add(rope, load);
   const trolleyGroup = new THREE.Group();
+  trolleyGroup.name = 'crane-trolley-group';
   trolleyGroup.add(trolley, pendulum);
   const slew = new THREE.Group();
   slew.name = 'crane-slew';

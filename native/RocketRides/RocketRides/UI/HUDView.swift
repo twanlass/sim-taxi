@@ -1,0 +1,367 @@
+// The top bar and the things pinned beside the controls (index.html `#hud`, `#pause`,
+// `#cargo-dock`): the cash counter, Story's shift clock and day goal, Arcade's shift bar and
+// strikes. Laid out as `body.hud-dock` lays them: cash at the left, the clock or the bar centred on
+// the screen, the pause button at the right, all on one 41px row.
+import SwiftUI
+
+struct HUDView: View {
+    @ObservedObject var model: HUDModel
+    var layout: HUDLayout
+    var actions: GameUIActions
+
+    var body: some View {
+        let shown = model.hudReady && !model.hudAway && !model.replaying && !model.gameOver
+        ZStack(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 0) {
+                MoneyView(model: model)
+                if model.shiftBar != nil {
+                    StrikesView(used: model.strikes).padding(.top, 8)
+                } else if let name = model.dayName {
+                    DayGoalView(name: name, money: model.money, target: model.dayTarget).padding(.top, 4)
+                }
+            }
+            .offset(x: layout.hudLeft, y: layout.hudTop)
+
+            Group {
+                if let bar = model.shiftBar {
+                    ShiftBarView(bar: bar)
+                } else if let left = model.shiftLeft {
+                    ShiftClockView(left: left)
+                }
+            }
+            .frame(height: HUDLayout.HUD_ROW)
+            .position(x: layout.size.width / 2, y: layout.hudTop + HUDLayout.HUD_ROW / 2)
+        }
+        .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+        .foregroundColor(.white)
+        // `#hud`: in from `translate: 0 -160%` of its own height (66), opacity 0.7s, slide 0.85s.
+        .opacity(shown ? 1 : 0)
+        .offset(y: shown ? 0 : -1.6 * 66)
+        .animation(.rise(0.85), value: shown)
+        .allowsHitTesting(false)
+    }
+}
+
+/// `.money`: "$" and the count, 34px, rolling to each new total and bumping as it lands.
+private struct MoneyView: View {
+    @ObservedObject var model: HUDModel
+    @State private var rolling = false
+
+    var body: some View {
+        let roll = model.moneyRoll
+        TimelineView(.animation(paused: !rolling)) { ctx in
+            let since = ctx.date.timeIntervalSince(roll.began)
+            // money-bump / money-charge: 0.32s, scale to 1.14 (or 0.92) at 40% in the pop's colour.
+            let p = roll.snap ? 1 : min(1, max(0, since / 0.32))
+            let k = Keyframes.perSpan(p, .rise, [(0, 0), (0.4, 1), (1, 0)])
+            let tint = Color(hex: roll.up ? UIPalette.earn : UIPalette.charge)
+            Text("$\(model.currentShownMoney(at: ctx.date))")
+                .font(.game(HUDLayout.HUD_COUNT_SIZE, 700, tabular: true))
+                .tracking(1.7)
+                .foregroundColor(.white)
+                .colorMultiply(k > 0 ? blend(k, tint) : .white)
+                .hudShadow()
+                .fixedSize()
+                .frame(height: HUDLayout.HUD_ROW)
+                .scaleEffect(1 + (roll.up ? 0.14 : -0.08) * k)
+        }
+        .onChange(of: roll.id) { _ in
+            rolling = true
+            let dur = max(0.32, MoneyRoll.duration(roll.to - roll.from) / 1000) + 0.1
+            let id = roll.id
+            DispatchQueue.main.asyncAfter(deadline: .now() + dur) { if model.moneyRoll.id == id { rolling = false } }
+        }
+    }
+
+    private func blend(_ k: Double, _ c: Color) -> Color {
+        let u = UIColor(c)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        u.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return Color(.sRGB, red: 1 + (Double(r) - 1) * k, green: 1 + (Double(g) - 1) * k, blue: 1 + (Double(b) - 1) * k, opacity: 1)
+    }
+}
+
+/// `#day-goal`: "FRI  $0 / $150", green once the day's target is made.
+private struct DayGoalView: View {
+    var name: String
+    var money: Int
+    var target: Int
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(name.uppercased()).font(.game(12, 700)).tracking(0.64).opacity(0.75)
+            Text("$\(money) / $\(target)").font(.game(16, 700)).tracking(0.64)
+                .foregroundColor(money >= target ? Color(hex: UIPalette.made) : .white)
+                .animation(.cssEase(0.3), value: money >= target)
+        }
+        .hudShadow()
+        .frame(height: 21)
+    }
+}
+
+/// `#strikes`: three rings, each crossed out in red as a fare is lost.
+private struct StrikesView: View {
+    var used: Int
+
+    var body: some View {
+        HStack(spacing: 9) {
+            ForEach(0..<HUDModel.MAX_STRIKES, id: \.self) { i in
+                StrikeMark(on: i < used)
+            }
+        }
+    }
+}
+
+private struct StrikeMark: View {
+    var on: Bool
+    @State private var pop = Date.distantPast
+
+    var body: some View {
+        TimelineView(.animation(paused: Date().timeIntervalSince(pop) > 0.5)) { ctx in
+            let p = min(1, max(0, ctx.date.timeIntervalSince(pop) / 0.45))
+            Circle().strokeBorder(Color.white.opacity(0.85), lineWidth: 2)
+                .frame(width: 12, height: 12)
+                .hudShadow()
+                .overlay(
+                    ZStack {
+                        Capsule().frame(width: 24, height: 3).rotationEffect(.degrees(40))
+                        Capsule().frame(width: 20, height: 3).rotationEffect(.degrees(-50))
+                    }
+                    .foregroundColor(Color(hex: UIPalette.alarm))
+                    .opacity(on ? 1 : 0)
+                    .animation(.cssEase(0.2), value: on)
+                )
+                .scaleEffect(Keyframes.perSpan(p, .rise, [(0, 1), (0.4, 1.7), (1, 1)]))
+        }
+        .onChange(of: on) { now in if now { pop = Date() } }
+    }
+}
+
+/// `#shift-clock`: a stopwatch and `m:ss`, red under 30s, ticking under 10.
+private struct ShiftClockView: View {
+    var left: Double
+    static let SHIFT_LOW = 30
+    static let SHIFT_TICK = 10
+    @State private var tick = Date.distantPast
+
+    var body: some View {
+        let whole = Int(left.rounded(.up))
+        let low = whole <= ShiftClockView.SHIFT_LOW
+        let ink = low ? Color(hex: UIPalette.alarm) : Color.white
+        HStack(spacing: 5) {
+            StopwatchIcon()
+                .stroke(ink, style: StrokeStyle(lineWidth: 2.4 * 22 / 24, lineCap: .round, lineJoin: .round))
+                .frame(width: 22, height: 22)
+                .shadow(color: .black.opacity(0.45), radius: 1, x: 0, y: 1)
+            TimelineView(.animation(paused: Date().timeIntervalSince(tick) > 0.45)) { ctx in
+                let p = min(1, max(0, ctx.date.timeIntervalSince(tick) / 0.4))
+                Text(formatRunTime(Double(whole)))
+                    .font(.game(22, 700, tabular: true)).tracking(0.88)
+                    .foregroundColor(ink)
+                    .hudShadow()
+                    .fixedSize()
+                    .frame(height: 20)
+                    .scaleEffect(1.35 - 0.35 * CubicBezier.pop(p))
+            }
+        }
+        .animation(.cssEase(0.3), value: low)
+        .onChange(of: whole) { now in if now <= ShiftClockView.SHIFT_TICK { tick = Date() } }
+    }
+}
+
+/// `<circle cx=12 cy=13.5 r=7.5/><path d="M12 9.5v4l2.6 2M9.5 3h5M12 3v3"/>` in a 24 box.
+private struct StopwatchIcon: Shape {
+    func path(in rect: CGRect) -> Path {
+        let k = rect.width / 24
+        var p = Path()
+        p.addEllipse(in: CGRect(x: 4.5 * k, y: 6 * k, width: 15 * k, height: 15 * k))
+        p.move(to: CGPoint(x: 12 * k, y: 9.5 * k))
+        p.addLine(to: CGPoint(x: 12 * k, y: 13.5 * k))
+        p.addLine(to: CGPoint(x: 14.6 * k, y: 15.5 * k))
+        p.move(to: CGPoint(x: 9.5 * k, y: 3 * k))
+        p.addLine(to: CGPoint(x: 14.5 * k, y: 3 * k))
+        p.move(to: CGPoint(x: 12 * k, y: 3 * k))
+        p.addLine(to: CGPoint(x: 12 * k, y: 6 * k))
+        return p
+    }
+}
+
+/// src/game/shiftbar.js: "SHIFT 1" over a bar the little taxi drives along, one notch per drop-off.
+private struct ShiftBarView: View {
+    var bar: HUDModel.ShiftBarState
+    static let WIDTH: CGFloat = 148
+    @State private var hop = Date.distantPast
+
+    var body: some View {
+        let onBreak = bar.breakSecs > 0
+        let frac = CGFloat(bar.quota > 0 ? min(1, max(0, Double(bar.done) / Double(bar.quota))) : 0)
+        VStack(spacing: 5) {
+            Text((onBreak ? "Shift \(bar.shift) in \(bar.breakSecs)" : "Shift \(bar.shift)").uppercased())
+                .font(.game(13, 700, tabular: true)).tracking(1.04)
+                .foregroundColor(onBreak ? Color(hex: UIPalette.earn) : .white)
+                .hudShadow()
+                .fixedSize()
+                .frame(height: 14)
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color(rgb: 18, 19, 24, 0.55))
+                    .shadow(color: .black.opacity(0.25), radius: 1, x: 0, y: 1)
+                Capsule().fill(Color(hex: UIPalette.taxiBody)).frame(width: ShiftBarView.WIDTH * frac)
+                ForEach(1..<max(1, bar.quota), id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 1).fill(Color(hex: UIPalette.ink, 0.7))
+                        .frame(width: 2, height: 6)
+                        .offset(x: ShiftBarView.WIDTH * CGFloat(i) / CGFloat(bar.quota) - 1)
+                }
+                TimelineView(.animation(paused: Date().timeIntervalSince(hop) > 0.6)) { ctx in
+                    let p = min(1, max(0, ctx.date.timeIntervalSince(hop) / 0.55))
+                    MiniTaxi()
+                        .frame(width: 26, height: 15)
+                        .rotationEffect(.degrees(Keyframes.perSpan(p, .rise, [(0, 0), (0.35, -6), (0.7, 0), (1, 0)])))
+                        .offset(y: Keyframes.perSpan(p, .rise, [(0, 0), (0.35, -5), (0.7, 0), (0.85, -1), (1, 0)]))
+                        .shadow(color: .black.opacity(0.35), radius: 0.5, x: 0, y: 1)
+                }
+                // `left: pct; bottom: 3px; translate: -60% 0` on a 26 × 15 box over the 8px track.
+                .offset(x: ShiftBarView.WIDTH * frac - 0.6 * 26, y: -(15 - 8) / 2 - 3)
+            }
+            .frame(width: ShiftBarView.WIDTH, height: 8)
+            .animation(.rise(0.55), value: frac)
+        }
+        .onChange(of: bar.done) { now in if now > 0 { hop = Date() } }
+    }
+}
+
+/// shiftbar.js `miniTaxi()`: the side-on cab, drawn in its 26 × 15 viewBox.
+struct MiniTaxi: View {
+    var body: some View {
+        Canvas { ctx, size in
+            ctx.scaleBy(x: size.width / 26, y: size.height / 15)
+            let ink = Color(hex: UIPalette.ink)
+            let paint = Color(hex: UIPalette.taxiBody)
+            let line = StrokeStyle(lineWidth: 1.3, lineJoin: .round)
+            func body(_ p: Path) {
+                ctx.fill(p, with: .color(paint))
+                ctx.stroke(p, with: .color(ink), style: line)
+            }
+            body(Path(roundedRect: CGRect(x: 10.8, y: 0.9, width: 4.4, height: 2.2), cornerRadius: 0.6))
+            var roof = Path()
+            roof.move(to: CGPoint(x: 6, y: 7))
+            roof.addLine(to: CGPoint(x: 8.8, y: 3))
+            roof.addQuadCurve(to: CGPoint(x: 9.8, y: 2.6), control: CGPoint(x: 9.2, y: 2.6))
+            roof.addLine(to: CGPoint(x: 16.6, y: 2.6))
+            roof.addQuadCurve(to: CGPoint(x: 17.6, y: 3), control: CGPoint(x: 17.2, y: 2.6))
+            roof.addLine(to: CGPoint(x: 21, y: 7))
+            roof.closeSubpath()
+            body(roof)
+            var hull = Path()
+            hull.move(to: CGPoint(x: 1.6, y: 7.6))
+            hull.addQuadCurve(to: CGPoint(x: 2.6, y: 6.6), control: CGPoint(x: 1.6, y: 6.6))
+            hull.addLine(to: CGPoint(x: 23, y: 6.6))
+            hull.addQuadCurve(to: CGPoint(x: 24.4, y: 8), control: CGPoint(x: 24.4, y: 6.6))
+            hull.addLine(to: CGPoint(x: 24.4, y: 11.2))
+            hull.addQuadCurve(to: CGPoint(x: 23.6, y: 12), control: CGPoint(x: 24.4, y: 12))
+            hull.addLine(to: CGPoint(x: 2.4, y: 12))
+            hull.addQuadCurve(to: CGPoint(x: 1.6, y: 11.2), control: CGPoint(x: 1.6, y: 12))
+            hull.closeSubpath()
+            body(hull)
+            var w1 = Path()
+            w1.move(to: CGPoint(x: 8.6, y: 6.4)); w1.addLine(to: CGPoint(x: 10.2, y: 4))
+            w1.addLine(to: CGPoint(x: 12.6, y: 4)); w1.addLine(to: CGPoint(x: 12.6, y: 6.4)); w1.closeSubpath()
+            var w2 = Path()
+            w2.move(to: CGPoint(x: 13.8, y: 6.4)); w2.addLine(to: CGPoint(x: 13.8, y: 4))
+            w2.addLine(to: CGPoint(x: 16.2, y: 4)); w2.addLine(to: CGPoint(x: 18.4, y: 6.4)); w2.closeSubpath()
+            ctx.fill(w1, with: .color(ink))
+            ctx.fill(w2, with: .color(ink))
+            ctx.fill(Path(ellipseIn: CGRect(x: 4.6, y: 9.8, width: 4.8, height: 4.8)), with: .color(ink))
+            ctx.fill(Path(ellipseIn: CGRect(x: 16.8, y: 9.8, width: 4.8, height: 4.8)), with: .color(ink))
+        }
+    }
+}
+
+/// `#pause`: the ⏸ at the top right, a ▶ while paused. Lives above the pause veil.
+struct PauseButton: View {
+    @ObservedObject var model: HUDModel
+    var layout: HUDLayout
+    var actions: GameUIActions
+
+    var body: some View {
+        // Shown with the HUD and kept up over the pause menu; off at the title and the run end.
+        let shown = (model.hudReady && !model.hudAway && !model.replaying && model.screen == .playing) || model.paused
+        Button {
+            if model.paused { actions.resume() } else { actions.pause() }
+        } label: {
+            ZStack {
+                if model.paused {
+                    PlayGlyph().fill(Color.white).frame(width: 20, height: 22)
+                } else {
+                    PauseGlyph().fill(Color.white).frame(width: 18, height: 23)
+                }
+            }
+            .hudShadow()
+            .frame(width: HUDLayout.PAUSE_W, height: HUDLayout.PAUSE_W)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .position(layout.pause.mid)
+        .opacity(shown ? 1 : 0)
+        .offset(y: shown ? 0 : -(HUDLayout.PAUSE_W + layout.hudTop + 8))
+        .animation(.rise(0.85), value: shown)
+        .allowsHitTesting(shown)
+    }
+}
+
+/// assets/hud/pause.svg: two slabs with a slanted end each, in a 28 × 36 box.
+private struct PauseGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        let kx = rect.width / 28, ky = rect.height / 36
+        var p = Path()
+        p.move(to: CGPoint(x: 12 * kx, y: 36 * ky))
+        p.addLine(to: CGPoint(x: 0, y: 34.4913 * ky))
+        p.addLine(to: CGPoint(x: 0, y: 0))
+        p.addLine(to: CGPoint(x: 12 * kx, y: 0))
+        p.closeSubpath()
+        p.move(to: CGPoint(x: 16 * kx, y: 0))
+        p.addLine(to: CGPoint(x: 28 * kx, y: 1.5087 * ky))
+        p.addLine(to: CGPoint(x: 28 * kx, y: 36 * ky))
+        p.addLine(to: CGPoint(x: 16 * kx, y: 36 * ky))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// `.glyph-play`: `<polygon points="6,2.4 20.6,12 6,21.6"/>` in a 24 box.
+private struct PlayGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        let kx = rect.width / 24, ky = rect.height / 24
+        var p = Path()
+        p.move(to: CGPoint(x: 6 * kx, y: 2.4 * ky))
+        p.addLine(to: CGPoint(x: 20.6 * kx, y: 12 * ky))
+        p.addLine(to: CGPoint(x: 6 * kx, y: 21.6 * ky))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// `#cargo-dock`: the parcel aboard. A spinning 3D parcel on the web (cargochip.js, its own small
+/// WebGL canvas); a baked still of it here until the renderer draws the chip.
+struct CargoDock: View {
+    @ObservedObject var model: HUDModel
+    var layout: HUDLayout
+
+    var body: some View {
+        let shown = model.cargoKind != nil && model.hudReady && !model.hudAway && !model.replaying && !model.gameOver
+        Group {
+            if UIImage(named: "cargo-chip") != nil {
+                Image("cargo-chip").resizable()
+            } else {
+                RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0xC8935A))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: UIPalette.ink), lineWidth: 2))
+                    .padding(8)
+            }
+        }
+        .frame(width: HUDLayout.CARGO_D, height: HUDLayout.CARGO_D)
+        .position(layout.cargoDock.mid)
+        .opacity(shown ? 1 : 0)
+        .scaleEffect(shown ? 1 : 0.6, anchor: UnitPoint(x: layout.cargoDock.midX / max(1, layout.size.width), y: layout.cargoDock.midY / max(1, layout.size.height)))
+        .animation(.pop(0.3), value: shown)
+        .allowsHitTesting(false)
+    }
+}

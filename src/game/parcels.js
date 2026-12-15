@@ -448,6 +448,7 @@ function createSlot(scene, index, board = scene) {
   // bobbing in local space, so the two concerns never fight over one transform.
   const flightBox = createCargo({ pickable: null });
   const flight = new THREE.Group();
+  flight.name = 'parcel-flight';
   flight.add(flightBox.group);
   flight.visible = false;
   scene.add(flight);
@@ -508,6 +509,7 @@ export function createParcelSystem(rng, scene, { foodPickups = {}, towardHud = n
   // one switch — see `concealed` in `update`. The flying box stays outside it (`createSlot` puts it
   // on the scene): a package already on its way into the taxi finishes the trip.
   const board = new THREE.Group();
+  board.name = 'parcel-board';
   scene.add(board);
   const slots = Array.from({ length: MAX_PARCELS }, (_, index) => createSlot(scene, index, board));
 
