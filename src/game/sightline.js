@@ -91,6 +91,15 @@ export function setCityOccluders(...meshes) {
 }
 
 /**
+ * Install a field that was built elsewhere: the native port's proof (tools/faretrace.mjs) hands the
+ * web code the same baked field the Swift side reads (tools/farestate.mjs), so both ask one city.
+ */
+export function setHeightField(f) {
+  field = f;
+  return field;
+}
+
+/**
  * The rasteriser on its own: a height field of these meshes, without making it the city's. Free
  * driving (game/freedrive.js) builds a second one of the buildings alone, with no trees or lamp
  * posts in it, to ask what the taxi cannot drive through. Read it with `fieldHeight`.

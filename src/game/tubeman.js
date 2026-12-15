@@ -107,6 +107,7 @@ export function createTubeMan(scene, rng, spot, anchor = null) {
 
   const at = { x: spot.x, y: spot.y, z: spot.z };
   const holder = new THREE.Group();
+  holder.name = 'tube-man-holder';   // named for the native port, which poses it (docs/native.md)
   holder.position.set(at.x, at.y, at.z);
   // Face the camera: local +Z onto (1, 0, 1), which leaves local X across the screen.
   holder.rotation.y = Math.PI / 4;
@@ -127,6 +128,7 @@ export function createTubeMan(scene, rng, spot, anchor = null) {
     const geo = mergeGeometries(parts, false);
     parts.forEach((p) => p.dispose());
     const bone = new THREE.Bone();
+    bone.name = `tube-man-bone-${pieces.length}`;   // 0 the blower, 1-7 the body, 8-10 and 11-13 the arms
     pieces.push({ geo, bone });
     return bone;
   };
@@ -153,6 +155,7 @@ export function createTubeMan(scene, rng, spot, anchor = null) {
   let parent = holder;
   for (let k = 0; k < SEGS; k++) {
     const joint = new THREE.Group();
+    joint.name = `tube-man-joint-${k}`;
     joint.position.y = k === 0 ? BLOWER.h : SEG;
     parent.add(joint);
     const parts = [capsule(R, SEG, red)];
@@ -208,12 +211,14 @@ export function createTubeMan(scene, rng, spot, anchor = null) {
   const shoulderJoint = joints[SHOULDER + 1];
   const arms = [-1, 1].map((side) => {
     const root = new THREE.Group();
+    root.name = `tube-man-arm-${side < 0 ? 0 : 1}`;
     root.position.set(side * (R - 0.05), -0.08, 0);
     shoulderJoint.add(root);
     const chain = [];
     let p = root;
     for (let k = 0; k < ARM_SEGS; k++) {
       const joint = new THREE.Group();
+      joint.name = `tube-man-arm-${side < 0 ? 0 : 1}-${k}`;
       if (k > 0) joint.position.y = -ARM_SEG;
       p.add(joint);
       const geo = new THREE.CapsuleGeometry(ARM_R, ARM_SEG, 2, 8);

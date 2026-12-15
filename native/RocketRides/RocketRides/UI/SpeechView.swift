@@ -1,0 +1,338 @@
+// src/game/speech.js as it looks on the default path: a white liquid-glass card docked in one slot
+// low in the frame (`speech-docked speech-style-white speech-glass speech-liquid`), typing its line
+// out, with a small tag pinned over whoever is talking. The tutorial, the dispatch radio, the radio
+// cue and the racer all speak through it.
+import SwiftUI
+import UIKit
+
+/// `.speech-text`: the line, laid out whole from the first frame (so the card never reflows) and
+/// revealed a character at a time. Highlights are yellow with a 3.5px ink outline under the fill.
+final class SpeechTextUIView: UIView {
+    static let SIZE: CGFloat = 15.5
+    static let LINE: CGFloat = 15.5 * 1.2
+    static let CAP: CGFloat = 15.5 * 0.7
+    static let HL: UInt32 = 0xFFC93C
+
+    var parsed: (text: String, runs: [Speech.Run]) = ("", []) { didSet { rebuild() } }
+    var shown = 0 { didSet { if shown != oldValue { rebuild() } } }
+    var maxWidth: CGFloat = 268 { didSet { if maxWidth != oldValue { invalidateIntrinsicContentSize() } } }
+    var ink = UIColor(hex: UIPalette.ink)
+    private var fills = NSAttributedString()
+    private var strokes = NSAttributedString()
+    private var hasStroke = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = false
+        backgroundColor = .clear
+        contentMode = .redraw
+        clipsToBounds = false
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func rebuild() {
+        let font = GameFont.ui(SpeechTextUIView.SIZE, 700)
+        let para = NSMutableParagraphStyle()
+        para.minimumLineHeight = SpeechTextUIView.LINE
+        para.maximumLineHeight = SpeechTextUIView.LINE
+        para.lineBreakMode = .byWordWrapping
+        let fill = NSMutableAttributedString()
+        let stroke = NSMutableAttributedString()
+        let chars = Array(parsed.text)
+        hasStroke = false
+        for run in parsed.runs where run.e > run.s {
+            for i in run.s..<min(run.e, chars.count) {
+                let said = i < shown
+                var piece = String(chars[i])
+                var attrs: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: para, .kern: 0.155]
+                var under = attrs
+                if run.icon != nil {
+                    // The inline icon: 1.5em wide, sitting on the baseline (`.speech-icon img`).
+                    let pic = NSTextAttachment()
+                    pic.image = said ? UIImage(named: "inline-" + (run.icon ?? "")) : nil
+                    pic.bounds = CGRect(x: 0, y: -4, width: 31, height: 19)
+                    let a = NSMutableAttributedString(attachment: pic)
+                    a.addAttributes([.paragraphStyle: para], range: NSRange(location: 0, length: a.length))
+                    fill.append(a)
+                    let blank = NSTextAttachment()
+                    blank.bounds = pic.bounds
+                    let b = NSMutableAttributedString(attachment: blank)
+                    b.addAttributes([.paragraphStyle: para], range: NSRange(location: 0, length: b.length))
+                    stroke.append(b)
+                    continue
+                }
+                if piece == "\u{FFFC}" { piece = " " }
+                attrs[.foregroundColor] = !said ? UIColor.clear : run.hl ? UIColor(hex: SpeechTextUIView.HL) : ink
+                under[.foregroundColor] = UIColor.clear
+                if run.hl && said {
+                    hasStroke = true
+                    under[.strokeColor] = UIColor(hex: UIPalette.ink)
+                    under[.strokeWidth] = 3.5 / SpeechTextUIView.SIZE * 100
+                    under[.foregroundColor] = nil
+                }
+                fill.append(NSAttributedString(string: piece, attributes: attrs))
+                stroke.append(NSAttributedString(string: piece, attributes: under))
+            }
+        }
+        fills = fill
+        strokes = stroke
+        invalidateIntrinsicContentSize()
+        setNeedsDisplay()
+    }
+
+    private func measure() -> CGSize {
+        let box = fills.boundingRect(with: CGSize(width: maxWidth, height: 10_000), options: [.usesLineFragmentOrigin], context: nil)
+        let lines = max(1, Int((box.height / SpeechTextUIView.LINE).rounded()))
+        // `text-box: trim-both cap alphabetic`: from the first line's cap height to the last baseline.
+        return CGSize(width: ceil(box.width), height: SpeechTextUIView.CAP + CGFloat(lines - 1) * SpeechTextUIView.LINE)
+    }
+
+    override var intrinsicContentSize: CGSize { measure() }
+    override func sizeThatFits(_ size: CGSize) -> CGSize { measure() }
+
+    override func draw(_ rect: CGRect) {
+        // A fixed line height puts the baseline `LINE - descent` under the line's top.
+        let font = GameFont.ui(SpeechTextUIView.SIZE, 700)
+        let baseline = SpeechTextUIView.LINE + font.descender
+        let box = CGRect(x: 0, y: SpeechTextUIView.CAP - baseline, width: maxWidth + 2, height: 10_000)
+        if hasStroke {
+            UIGraphicsGetCurrentContext()?.setLineJoin(.round)
+            strokes.draw(with: box, options: [.usesLineFragmentOrigin], context: nil)
+        }
+        fills.draw(with: box, options: [.usesLineFragmentOrigin], context: nil)
+    }
+}
+
+struct SpeechText: UIViewRepresentable {
+    var parsed: (text: String, runs: [Speech.Run])
+    var shown: Int
+    var maxWidth: CGFloat
+    var ink: UIColor = UIColor(hex: UIPalette.ink)
+
+    func makeUIView(context: Context) -> SpeechTextUIView {
+        let v = SpeechTextUIView(frame: .zero)
+        v.setContentHuggingPriority(.required, for: .horizontal)
+        v.setContentHuggingPriority(.required, for: .vertical)
+        v.setContentCompressionResistancePriority(.required, for: .horizontal)
+        v.setContentCompressionResistancePriority(.required, for: .vertical)
+        return v
+    }
+    func updateUIView(_ v: SpeechTextUIView, context: Context) {
+        v.ink = ink
+        v.maxWidth = maxWidth
+        if v.parsed.text != parsed.text || v.parsed.runs != parsed.runs { v.parsed = parsed }
+        v.shown = shown
+    }
+}
+
+/// `.speech-card` in the white liquid style: 14px corners, 13/16 of padding (the 1px rim included),
+/// the title in small caps over the line, `media` above them when the card carries a picture.
+struct SpeechCard<Media: View>: View {
+    var title: String
+    var parsed: (text: String, runs: [Speech.Run])
+    var shown: Int
+    var maxWidth: CGFloat = 300
+    var centred = false
+    @ViewBuilder var media: () -> Media
+
+    var body: some View {
+        VStack(alignment: centred ? .center : .leading, spacing: 6.5) {
+            media()
+            if !title.isEmpty {
+                // Trimmed to the cap height: 7.35 of a 13.4 line box whose baseline is 10.33 down.
+                Text(title.uppercased())
+                    .font(.game(10.5, 600)).tracking(0.105)
+                    .foregroundColor(Color(rgb: 16, 18, 26, 0.58))
+                    .fixedSize()
+                    .offset(y: -2.98)
+                    .frame(height: 7.35, alignment: .top)
+            }
+            if !parsed.text.isEmpty {
+                SpeechText(parsed: parsed, shown: shown, maxWidth: maxWidth - 32)
+                    .fixedSize()
+            }
+        }
+        .padding(.vertical, 13)
+        .padding(.horizontal, 16)
+        .background(LiquidGlass(cornerRadius: 14))
+    }
+}
+
+extension SpeechCard where Media == EmptyView {
+    init(title: String, parsed: (text: String, runs: [Speech.Run]), shown: Int, maxWidth: CGFloat = 300) {
+        self.init(title: title, parsed: parsed, shown: shown, maxWidth: maxWidth, media: { EmptyView() })
+    }
+}
+
+/// `.speech-style-white.speech-liquid .speech-card`: the city blurred behind 58% white, a bright
+/// rim that catches the light at two corners, a soft shadow underneath.
+struct LiquidGlass: View {
+    var cornerRadius: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .circular)
+        ZStack {
+            OuterShadow(color: Color(rgb: 16, 18, 26, 0.24), blur: 20, y: 6, cornerRadius: cornerRadius)
+            shape.fill(.ultraThinMaterial).environment(\.colorScheme, .light)
+            shape.fill(Color.white.opacity(0.58))
+            shape.strokeBorder(LinearGradient(stops: [
+                .init(color: .white.opacity(0.95), location: 0), .init(color: .white.opacity(0.2), location: 0.3),
+                .init(color: .white.opacity(0.12), location: 0.65), .init(color: .white.opacity(0.55), location: 1),
+            ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+        }
+    }
+}
+
+/// `.speech-tag-pin`: the 24px tag over the talker, three dots bobbing, its point toward them.
+struct SpeechTag: View {
+    var anchor: CGPoint
+    var quest: Bool
+    var layout: HUDLayout
+    var open: Bool
+
+    var body: some View {
+        let place = Speech.placeSpeech(tx: anchor.x, ty: anchor.y, Speech.TAG, Speech.TAG, layout.size.width, layout.size.height, layout.safe, tag: true)
+        let paint = quest ? Color(hex: 0xA64DFF) : Color.white
+        let ink = Color(hex: UIPalette.ink)
+        ZStack {
+            // The pointer: an 11.4 × 9.2 wedge from the tag's edge toward the talker.
+            TagPointer()
+                .fill(paint)
+                .background(TagPointer().stroke(ink, style: StrokeStyle(lineWidth: 3, lineJoin: .round)))
+                .frame(width: 11.4, height: Speech.POINTER_H)
+                .offset(y: Speech.POINTER_H / 2 - Speech.POINTER_SINK)
+                .rotationEffect(.radians(place.angle - .pi / 2), anchor: .center)
+                .offset(x: place.px - Speech.TAG / 2, y: place.py - Speech.TAG / 2)
+            Circle().fill(ink).padding(-1.5)
+            Circle().fill(paint)
+            if quest {
+                Text("!").font(.game(16, 700)).foregroundColor(.white)
+            } else {
+                TimelineView(.animation) { ctx in
+                    HStack(spacing: 2.5) {
+                        ForEach(0..<3, id: \.self) { i in
+                            // `speech-tag-dot 1.1s ease-in-out infinite`, 0.15s apart: up 2.5px at 30%.
+                            let t = ((ctx.date.timeIntervalSinceReferenceDate - 0.15 * Double(i)) / 1.1).truncatingRemainder(dividingBy: 1)
+                            Circle().fill(ink).frame(width: 3.5, height: 3.5)
+                                .offset(y: Keyframes.perSpan(t < 0 ? t + 1 : t, .easeInOut, [(0, 0), (0.3, -2.5), (0.6, 0), (1, 0)]))
+                        }
+                    }
+                }
+            }
+        }
+        .frame(width: Speech.TAG, height: Speech.TAG)
+        .shadow(color: Color(rgb: 16, 18, 26, 0.35), radius: 1.5, x: 0, y: 2)
+        .scaleEffect(open ? 1 : 0.5)
+        .opacity(open ? 1 : 0)
+        .animation(open ? .pop(0.26) : .cssEase(0.2), value: open)
+        .position(x: place.left + Speech.TAG / 2, y: place.top + Speech.TAG / 2)
+    }
+}
+
+private struct TagPointer: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.midX, y: r.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// One bubble root (`#coach`, `#radio`, `#radio-cue`, `#race-talk`…): the docked card, its tag,
+/// its reply bubbles, the typewriter and the open and close.
+struct SpeechBubbleView: View {
+    var channel: HUDModel.SpeechChannel
+    var bubble: HUDModel.SpeechBubble?
+    var layout: HUDLayout
+    var actions: GameUIActions
+
+    /// The bubble on screen: kept through the 200ms close after the model lets go of it.
+    @State private var live: HUDModel.SpeechBubble? = nil
+    @State private var open = false
+    @State private var began = Date()
+    @State private var finished = false
+    @State private var cardSize = CGSize(width: 200, height: 51)
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if let b = live {
+                let parsed = Speech.parseLine(b.line)
+                let times = Speech.revealTimes(parsed.text)
+                if b.tapDismisses {
+                    // A tap anywhere: finish the line, or move on (speech.js `onDismiss`).
+                    Color.clear.contentShape(Rectangle()).onTapGesture {
+                        if !finished && Date().timeIntervalSince(began) < (times.last ?? 0) { finished = true } else { actions.speechDismissed(channel) }
+                    }
+                }
+                if let anchor = b.anchor {
+                    SpeechTag(anchor: anchor, quest: b.quest, layout: layout, open: open)
+                }
+                if !b.tagOnly {
+                    let floor = b.storyFloor ? Speech.storyDockFloor(layout.size.height) : Speech.defaultDockFloor(layout.size.height)
+                    let at = Speech.placeDocked(cardSize.width, cardSize.height, layout.size.width, floor, layout.safe)
+                    TimelineView(.animation(paused: finished)) { ctx in
+                        let t = ctx.date.timeIntervalSince(began)
+                        let shown = finished ? parsed.text.count : times.filter { $0 <= t }.count
+                        VStack(alignment: .leading, spacing: Speech.REPLY_GAP) {
+                            SpeechCard(title: b.title, parsed: parsed, shown: shown)
+                                .background(GeometryReader { g in Color.clear.preference(key: SpeechSizeKey.self, value: g.size) })
+                            ForEach(Array(b.replies.enumerated()), id: \.offset) { i, reply in
+                                let up = shown >= parsed.text.count
+                                Button { actions.speechReply(channel, i) } label: {
+                                    SpeechCard(title: "", parsed: Speech.parseLine(reply), shown: reply.count)
+                                }
+                                .buttonStyle(ReplyPress())
+                                .opacity(up && open ? 1 : 0)
+                                .scaleEffect(up ? 1 : 0.6, anchor: UnitPoint(x: 0.3, y: 1))
+                                .animation(.pop(Speech.REPLY_POP_MS / 1000).delay(Double(i) * Speech.REPLY_STAGGER / 1000), value: up)
+                            }
+                        }
+                        .onChange(of: shown >= parsed.text.count) { done in if done { finished = true } }
+                    }
+                    .onPreferenceChange(SpeechSizeKey.self) { cardSize = $0 }
+                    // `.speech-docked > .speech > .speech-body`: up 14px into place; out 10px down.
+                    .offset(y: open ? 0 : 14)
+                    .opacity(open ? 1 : 0)
+                    .animation(open ? .pop(0.26) : .cssEase(0.2), value: open)
+                    .offset(x: at.left, y: at.top)
+                }
+            }
+        }
+        .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+        .allowsHitTesting(live != nil && (live!.tapDismisses || !live!.replies.isEmpty))
+        .onAppear { take(bubble) }
+        .onChange(of: bubble) { take($0) }
+    }
+
+    private func take(_ next: HUDModel.SpeechBubble?) {
+        if let next {
+            let fresh = live?.id != next.id
+            live = next
+            if fresh {
+                began = Date()
+                finished = false
+                open = false
+                DispatchQueue.main.async { open = true }
+            } else {
+                open = true
+            }
+        } else if live != nil {
+            open = false
+            let id = live?.id
+            DispatchQueue.main.asyncAfter(deadline: .now() + Speech.CLOSE_MS / 1000) { if live?.id == id && bubble == nil { live = nil } }
+        }
+    }
+}
+
+private struct SpeechSizeKey: PreferenceKey {
+    static var defaultValue = CGSize(width: 200, height: 51)
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
+}
+
+private struct ReplyPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.scaleEffect(configuration.isPressed ? 0.94 : 1).animation(.cssEase(0.08), value: configuration.isPressed)
+    }
+}

@@ -89,7 +89,7 @@ This is the one the Sheep port proved, applied here.
 | bundle id | **`com.twanlass.rocketrides.native`**, a development id of its own, so the App Store / TestFlight app (`ios/`) is never touched |
 | `native/RocketRides/RocketRides/Render/` | Metal: the renderer, passes, `.metal` shaders |
 | `native/RocketRides/RocketRides/Sim/`, `Game/`, `City/` | Ported JS, one Swift file per JS file, same names |
-| `native/RocketRides/Data/` | Baked files the app ships: `city.bin` (`tools/bake.mjs`) and `sim.json` (`tools/simstate.mjs`). Generated and git-ignored. |
+| `native/RocketRides/Data/` | Baked files the app ships: `city.bin` (`tools/bake.mjs`), `sim.json` (`tools/simstate.mjs`) and `ambient.json` (`tools/ambientstate.mjs`). Generated and git-ignored. |
 | `native/RocketRides/stations/` | **Test data: kept out of the bundle.** Station dumps and the web's own stills. Pushed to the phone at test time (`devicectl device copy to`) or read by the simulator from a path. |
 | `native/RocketRides/shots/` | The committed comparison sheets, one per slice |
 | `native/MetalSpike/` | The GPU spike. Kept as the measuring stick; not developed further. |
@@ -109,6 +109,9 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-warmup <s>` | Run the traffic this long before the first frame (a live still: `-still x.png -live 1 -warmup 12`) |
 | `-duration <s>`, `-tag <name>` | Timed run that prints a `SUMMARY` line and writes `Documents/summary-<tag>.json`, as the spike does |
 | `-scale`, `-fps`, `-shadows`, `-ao`, `-bloom` | Render knobs for A/Bs. The defaults are the game's look. |
+| `-hud 1` | The timing overlay (fps, GPU time, thermal state). Off by default now that the game's own HUD is up. |
+| `-uipreview <state>` | The 2D interface over fake data (`UI/UIPreview.swift`; states listed at its top). The game is left alone. |
+| `-pickup 1`, `-wide <k>` | Stills aids: hop the taxi to the first rider; widen the camera by `k` |
 
 ## What the app adds that the web lacks
 
@@ -221,15 +224,87 @@ U-turns, the pull-over, knocks, crashes and the wreck parts, running lights at n
 0), the drawbridge's lane closures (`setClosedLanes`), and the difficulty's car count (the run
 keeps the 24 it starts with).
 
-### 3. The taxi and Joystick-mode controls
+### 3. The taxi and Joystick-mode controls: done
 
-Steer, gas, brake, Loco boost, drift and Big Air, with touch input. Built and checked in the
-iOS Simulator while the phone is away; feel and heat wait for it ("Waiting on the phone", below).
+The app runs the game's own loop now, with no `-station`: `Game/Game.swift` is main.js's `tick()`
+in the web's order, stepped at a fixed 1/60, over the baked network and **the kit**.
 
-### 4. The fare loop
+- **The kit** (`tools/kit.mjs` → `Data/kit.bin`): the whole scene as a node tree, with every mesh
+  the city bake does not hold, hidden ones and empty pools included. `Render/Kit.swift` is its scene
+  graph: game code poses nodes by the `.name` the web gives them, clones pooled ones, and paints
+  them through `tint`, `opacity` and `glow`. Regenerate it whenever a `.name` is added on the web.
+- **What the renderer gained for it**: one draw per shown node; pools the game fills by name
+  (`InstanceSet`: matrices, colours, per-instance alpha); meshes rewritten each frame
+  (`DynamicGeometry`, with vertex alpha); additive blending; the seen-through outlines (a stencil
+  in the frame's depth: mask, rim and stamp states); the road's wear map; the water's and the fog
+  bank's clocks. `docs/native-porting.md` states the contract a ported module can rely on.
+- **Driving**: `Game/FreeDrive.swift`, `FreeCollider.swift`, `Boost.swift`, `Joystick.swift`,
+  `PedalZones.swift`, with the collider's boxes and edges baked by `tools/gamestate.mjs` into
+  `Data/game.json`. Trig goes through `Game/JSMath.swift`: Apple's libm differs from V8 in the last
+  bit often enough to end a drift on one side only.
+- **The camera**: `Game/Camera.swift` is `createCityCamera` whole; the follow rung of main.js runs.
+- **Controls**: an interim touch layer in `App.swift` (left half the stick, right half the pedals)
+  until the HUD's own stick and pedals land with slice 7.
+- **Proof**: `tools/freetrace.mjs` against `native/RocketRides/tools/freetrace`: ten scripted drives
+  (straight, corners, walls, drift, U-turns, Big Air, Mega Air over the drawbridge, reverse, the fog
+  edge, hand-offs), every frame, worst difference 1.8e-15. The collider agrees with the live game on
+  3,710 distance probes. The frozen kit against the web's own frame at the bake: 4.68/255
+  (`-frozen 1`, `build/kit-web.png`).
+- **Approximated**: one baked city (seed 71624) and one baked look; the traces drive a scripted
+  drawbridge, not the real cycle; canvas-made textures (the garage's sign, a billboard) are blank.
 
-Routing, picking, markers, the timer ring, the economy and combos. The HUD becomes native
-(UIKit/SwiftUI), ported from `index.html`'s markup and CSS.
+### 4. The fare loop: the loop runs; the HUD and the marker's look are still to come
+
+The fare board runs in the app, in main.js's order (`Game.updateFares`, after the drawbridge),
+over Story's Friday as a fresh install opens on it (`game/days.js` `DAYS[0]`: 150 s, $150, no
+bank, no race), with Joystick mode's collect-by-driving-up (`setSteered(true)`).
+
+- **Ported, file for file** (`Game/`): `Route.swift` (every `find*`, `planOrigin`, the path
+  helpers), `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`,
+  `Urgency.swift`, `Fares.swift` (the module level and the types) and `FareSystem.swift` (the
+  system), `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift` (the rider's poses and the
+  curse bubble; the people rig's figure is `Person.swift`), `TaxiDoor.swift`, `SelectPop.swift`,
+  `BoostMeter.swift`, and the pose side, `FaresPose.swift`, which finds each slot's meshes under
+  `fareSlot<n>` in the kit. `ShiftBar.swift` (Arcade's wave bar, as state) is ported but untraced and not yet wired;
+  `Pick.swift` (a tap on a fare, as a screen-plane rectangle test) is wired, below.
+- **`tools/farestate.mjs` → `Data/fares.json`**: what the board asks of the built city: the park
+  and river blocks, the sightline height field `cornerSeen` reads, the three tap sites' boxes, and
+  the constants the fare modules derive from mesh builders Swift does not port.
+- **Proof**: `tools/faretrace.mjs` against `native/RocketRides/tools/faretrace` (its header has the
+  commands): difficulty, combos, waves, the boost gauge, sightlines, routes, paths, and 25
+  scripted runs of the whole board (Story's four days, Arcade, the classic race, endless, idle,
+  tapped, wrecked, pinned clocks, naps, the bank) at 1/30 — **32 sections, every one exact (worst
+  difference 0)**. Run against the merged tree, 2026-12-15.
+- **In the app**: riders spawn, their discs run green to red, a rider let go is a strike, the
+  third ends the run (`build/out` from `-steps 10000`). Shot: `shots/fares.jpg` (`-steps 1500
+  -wide 1.8`; `-wide k` draws a still k times wider).
+- **Approximated, or not yet**: the HUD (money, clock, strikes, combo) is slice 7's, so the
+  events print as `[fares]` lines; the run end is the shell's, so a run that ends starts again
+  4 s later; `failed` does not wreck the taxi (the crash sequence is slice 5's); the robber's
+  and Santa's kits are not in the kit (the web builds them on demand). The other `// LOOK:` items
+  in `FaresPose.swift` (the rings' sweep, the select pop's emissive, the fades) are still open.
+- **The crystal's pie** is drawn by the renderer itself (flag 65536 in `Shaders.metal`):
+  `tools/rrsc.mjs` exports the pie geometry's `fillXY` as its uvs and `pieWall` as a float a
+  vertex, and marks the draw `pie`; `FaresPose` puts `uFill` on the node (`KitNode.fill`). It is
+  `geometry/gpumarker.js`'s pie branch with `uFillLow` at 0, which is all the pie ever sets: the
+  part left is the lit crystal, the eaten part a flat black at `PIE_EATEN_ALPHA` with no glow, and
+  a wall draws only on the cut. Checked by eye against a web still of the same rider.
+- **Taps on riders** (`Game.tap`, `Pick.swift`): a touch that lands on a fare's tap target is a
+  tap rather than the stick or a pedal, and runs main.js's pick handler for fares (L4945-5014). In
+  Joystick mode `routeTo` answers true without routing, so a tap directs the rider (the select
+  pop, the band's colour) and a tap on a waiting rider with someone aboard turns them down. The
+  ray comes from `CityCamera.ray`. Checked by tapping a rider in the simulator. Untraced: the
+  web orders a fare's hit against every other pickable (parcels, the depot, the burger joint).
+- **The route band** (`Game/RouteLine.swift`, game/routeline.js): `bandTriangles` and the band's
+  update, traced with the paths (`faretrace`'s `path` section now carries every path's triangles
+  at both widths, exact), and main.js's `steerGuide`, so in Joystick mode the band runs from the
+  taxi to the drop-off while a rider is aboard. The web's `aDist`/`aSide` ride in the
+  DynamicGeometry's colour channel and its shader is `Shaders.metal`'s flag 131072, with the
+  uniforms on the `route-line` node (`KitNode.shade`, `params`). `-pickup 1` (a test aid) hops the
+  taxi to the first rider so a still can show a ride: `shots/route.jpg` (`-steps 100 -wide 1.3`).
+- **A web still under `?dev` has the clocks stopped**: main.js L2481 pauses the board for
+  `debugMode`, the tutorial's lines, the opening's visit and the lock beat. The app has none of
+  those yet, so its clocks run from the first frame; wire `setPaused` the same way when they land.
 
 ### 5. The rest of the city's life
 
@@ -245,9 +320,104 @@ Audio is an `AVAudioEngine` player pool with `sfx.js`'s mix table, reading the s
 
 Title, splash, menus, settings, Story days and Arcade waves, run end, scores, saved progress.
 
+**The 2D interface is merged (from `native-ui`) and the in-run HUD is wired.** `UI/` is SwiftUI
+over the Metal view (`GameOverlay`), driven by one `HUDModel`; `-uipreview <state>` shows every
+screen over fake data, and `shots/ui-*.jpg` are those screens. What reads the live game
+(`UI/GameBridge.swift`):
+
+- **Controls:** the HUD's stick and pedals drive `Game` (`GameDriveActions`), and replace the
+  interim halves-of-the-screen layer except for taps on riders, which App.swift still takes first.
+- **HUD:** a Story run on Friday is assumed (`startRun`: `Fri`, $150 goal, 2:30 shift), as the
+  fare loop is configured. Each frame `feed` puts money, the shift clock, strikes, the taxi's place
+  on screen and the fare pointers (a waiting rider's kerb with its pie, or the drop-off of the one
+  aboard, in `fares.colorOf`). A delivery pops its pay (`popEarning`, or `popComboPayout` when the
+  combo paid) and the counter rolls when the pop lands. `shots/hud.jpg` is one after an $11 drop.
+- **Not yet wired:** the title, backstory, day cards, pause, run end and scores (the game still
+  restarts by itself 4 s after a game over), speech bubbles, the combo meter, the cargo chip, the
+  siren glow. These wait on the opening, modes and story ports that own the events behind them.
+- **Merge fixes:** the UI branch's `BoostMeter.swift` duplicated `Game/BoostMeter.swift` (the traced
+  one, kept; its `State` is now `Equatable`), and its `ComboMeter.swift` is `ComboMeterDisplay.swift`
+  so the two file names don't collide. `project.yml` turns off the app icon, as the asset catalog
+  holds only the two HUD pictures (`tools/uiassets.mjs`).
+
 ### 8. Weather
 
 Rain, snow, the squall, lightning, and any effects still left over.
+
+## Beside the slices: the particle effects and the ambient animations (wired)
+
+**Wired into the game (2026-12-15)**: `Game/GameFx.swift` owns the lot, builds each at main.js's
+seed offset, and is ticked from `Game.tick` in main.js's order (`updateEarly` before the taxi
+moves, `updateLate` after); its pools and rewritten meshes go to the renderer by name, and its
+nodes are posed in `Game.pose`. A kit missing any of its names says so at launch. Shot:
+`shots/ambient.jpg` (the taxi under the Loco plume, a cloud bank off the coast). Not yet:
+`dark` is passed as 0 until the look state lands, and the `// LOOK:` items below are still open.
+
+Ported ahead of the slices that will draw them, because they are self-contained: each is a web
+module with a seed and an `update`, and each can be proven on its own. **Nineteen traces, every one
+agreeing with the web to 3e-14 or better** (state) and to 2e-16 (what three holds in
+Float32Arrays): `node tools/ambienttrace.mjs --diff`.
+
+- **The taxi's trail** (`Game/`): `Skidmarks.swift` (both pools, as the vertex arrays the web
+  rewrites), `Dust.swift`, `Spray.swift`, `Flames.swift`, `Sparks.swift`, `LocoFlame.swift`,
+  `Impact.swift`, `Glint.swift`, `Carry.swift`, and **`TaxiFx.swift`**: main.js's own glue
+  (`layRubber`, `stampRearRubber`/`stampAllRubber`, `freeWallSparks`, `wetTyres`, `pondSplash`,
+  `kickDust`, and the effects half of `traffic.onTaxiLand`), which reads the taxi `Car` and calls the
+  effects. Where main.js plays a sound, buzzes or shakes the camera, `TaxiFx.onEvent` is called
+  with the same arguments.
+- **The ambient city**: `Clouds.swift`, `Flyover.swift`, `Chopper.swift`, `TubeMan.swift`,
+  `Crane.swift`, `Signs.swift` (the burger sign, the vet's, the depot's neon, door and lamp, the
+  graveyard's mist, the roadside lot), `ManholeSteam.swift`, `Leaves.swift`, `TreeSway.swift`, and
+  `Foliage.swift` (main.js's `driveThroughFoliage`).
+- **`Game/ThreeMath.swift`** is the three.js maths these lean on, operation for operation:
+  `Object3D.updateMatrix` on any Euler order (`Dummy`), `Quaternion.setFromUnitVectors`,
+  `setFromRotationMatrix`, `slerp`, `Matrix4.lookAt`, `Color.lerp`, the sRGB transfer, and
+  `F32Array`, which reads as a double and stores as a float the way a `Float32Array` does.
+- **`tools/ambientstate.mjs` → `Data/ambient.json`**: what an effect reads off the built city and
+  Swift cannot regenerate. One section per module (`tools/ambientstate/<module>.mjs`): the clouds'
+  shapes and lanes, the helipad, the crane's site, the signs' pivots, the manholes, the park's tree
+  crowns, every tree and flower bed the taxi can drive through, the taxi's axles and the pond. The
+  whole palette goes in as three holds it (linear rgb), so no colour is retyped.
+  `Game/AmbientData.swift` reads it.
+
+How each is proven: `tools/ambienttrace/<module>.mjs` builds the real web module in Node at the
+web's seed offset and drives it through a scripted sequence at 1/60 (bursts with every option
+main.js passes, slow-motion steps, pools wrapping, several minutes of the ambient ones);
+`native/RocketRides/tools/ambienttrace/<Module>Trace.swift` does the same with the Swift port;
+both write the state and the instance matrices, colours and alphas (or node transforms) every few
+steps.
+
+```
+node tools/ambientstate.mjs                            # Data/ambient.json
+node tools/ambienttrace.mjs                            # the web side, into native/RocketRides/build/ambient/
+native/RocketRides/tools/ambienttrace/build.sh         # the Swift side as a Mac tool (about 50 s)
+(cd native/RocketRides && build/ambient/ambienttrace build/ambient)
+node tools/ambienttrace.mjs --diff                     # one line per module: ok / FAIL, max diffs
+```
+
+Things worth knowing before wiring them:
+
+- **The glue traces run main.js's own text.** main.js boots a page and cannot be imported, so
+  `taxifx.mjs` and `foliage.mjs` cut the functions out of its source (each cut asserts its
+  anchors) and evaluate them over stand-ins. Nothing is retyped, so a change to the glue shows up
+  as a failing diff rather than as a stale copy.
+- **`Math.random` has to be seeded after the scene is built** in a trace: three draws every
+  object's uuid from it. (Skid marks jitter off `Math.random`; so does the impact's spin.)
+- **A pool is filled by name**: `dust`, `spray`, `sparks`, `flames`, `leaves`. Each class has
+  `instances() -> [String: InstanceSet]`. Geometry the web rewrites is handed over the same
+  way, as `geometries() -> [String: DynamicGeometry]`: `skid-marks` and `wet-tracks`
+  (`TaxiFx.geometries()`), and `plane-trails`. Things that are posed nodes have `pose(kit:)`; those
+  compile but have not run against a kit, because the names this slice added to the web
+  (below) are not in `kit.bin` until it is baked again.
+- **Looks the renderer does not have yet are marked `// LOOK:`** in the Swift, each with what the
+  web shader or material does: the skid marks' rewritten geometry (`positions`, `colors`,
+  `indices`), the plane's streamers, the depot's neon colours and door, tree sway's vertex offset
+  (four `sway` slots and `swayDir`, keyed on `aEntry.xy`; needed in both depth passes too), manhole
+  steam's fragment shader, the glint's shader, the tube man's skinned body, and every opacity or
+  colour the web sets on a shared material.
+- **City 71624 has no tube man** (its roadside lot is the gas station), so `ambient.json`'s
+  `tubeman.at` is null and the app should not build one there. The cloud shapes depend on the *run*
+  seed (`tools/ambientstate.mjs --run`), so the kit's cloud meshes and this bake must use the same.
 
 ## Waiting on the phone
 
@@ -287,15 +457,45 @@ out of date.
 | `Sim/Collisions.swift` | `src/sim/collisions.js` | 72f5c5c7 |
 | `Sim/Police.swift` | `src/sim/police.js` (state, pose and lamps; no meshes) | 72f5c5c7 |
 | `tools/simtrace/main.swift` | `tools/tracescenario.mjs` (the scenario runner, command for command) | 72f5c5c7 |
+| `Sim/Traffic.swift` | `src/sim/traffic.js` (the ambient model) | b5753cb5 |
+| `Sim/Vehicles.swift` | `src/sim/traffic.js` (`writeAmbient`, `writeLight`, the pose) | b5753cb5 |
+| `Game/ThreeMath.swift` | three r0.180 `math/` (`Quaternion`, `Matrix4`, `Euler`, `Color`, `MathUtils`) | 8f2ea6a5 |
+| `Game/Skidmarks.swift`, `Dust.swift`, `Spray.swift`, `Flames.swift`, `Sparks.swift`, `LocoFlame.swift`, `Impact.swift`, `Glint.swift` | `src/game/` files of the same names | 8f2ea6a5 |
+| `Game/Carry.swift` | `src/util/carry.js` | 8f2ea6a5 |
+| `Game/TaxiFx.swift` | `src/main.js`: `layRubber`, `stampRearRubber`, `stampAllRubber`, `freeWallSparks`, `wetTyres`, `pondSplash`, `kickDust`, `traffic.onTaxiLand` (effects); `src/city/pond.js` (`pondDist`) | 8f2ea6a5 |
+| `Game/Clouds.swift`, `Flyover.swift`, `Chopper.swift`, `TubeMan.swift`, `ManholeSteam.swift`, `Leaves.swift`, `TreeSway.swift` | `src/game/` files of the same names | 8f2ea6a5 |
+| `Game/Crane.swift` | `src/city/crane.js` (`update`) | 8f2ea6a5 |
+| `Game/Signs.swift` | the `update`s of `src/city/burgerjoint.js`, `vetclinic.js`, `garage.js`, `graveyard.js`, `roadside.js` | 8f2ea6a5 |
+| `Game/Foliage.swift` | `src/main.js`: `foliageHits`, `driveThroughFoliage` | 8f2ea6a5 |
+| `Game/Route.swift`, `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`, `Urgency.swift`, `BoostMeter.swift`, `SelectPop.swift` | `src/game/route.js` (+ `routeline.js`'s path helpers), `difficulty.js`, `combometer.js`, `waves.js`, `sightline.js`, `urgency.js`, `boostmeter.js`, `selectpop.js` | 07397d63 |
+| `Game/Fares.swift`, `FareSystem.swift`, `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift`, `TaxiDoor.swift`, `FaresPose.swift` | `src/game/fares.js`, `faremarker.js`, `src/geometry/targetring.js`, `person.js` (the rider's poses), `cursebubble.js`, `src/game/taxidoor.js` | 07397d63 |
+| `Game/ShiftBar.swift`, `Pick.swift` (untraced) | `src/game/shiftbar.js`, `src/game/pick.js` (the fares' part) | 07397d63 |
 
-## Handoff (2026-12-14, after slice 2)
+## Handoff (2026-12-15: the fare loop, taps, route band and HUD running)
 
-Written for whoever picks the port up next. Slices 0–2 are done and pushed on
-`claude/project-thread-3h9ab3` (worktree `~/Code/sim-taxi-metal`; leave the main checkout alone).
-Next is **slice 3**, then 4–8 in order. When all eight are done: build Release and install
-`com.twanlass.rocketrides.native` on Tyler's phone (tdub). Until then, work in the iOS Simulator
-only. If the phone is locked or out of reach at that point, ask Tyler in one line. Never touch
-`ios/`.
+Written for whoever picks the port up next. Slices 0–3 are done; slice 5's traffic, cops,
+collisions, drawbridge, boats, L train, street props and people are merged; the effects and
+ambient motion (`GameFx`) and the fare loop (slice 4's core) are merged, wired into `Game.tick`
+and looked at in the simulator, with the crystal's pie, taps on riders, the route band and the
+in-run HUD (slice 7's `UI/`, merged from `native-ui`). All on `claude/project-thread-3h9ab3` (worktree
+`~/Code/sim-taxi-metal`; leave the main checkout alone).
+
+**Budget rule from Tyler (2026-12-15): don't burn all the credits in a day.** One port at a time,
+no parallel agents, `npm run check` once per merged port, and stop after about three hours or two
+merged ports.
+
+**Next, in order.**
+
+1. The other `// LOOK:` items in `FaresPose.swift` (the rings' sweep, the select pop's emissive,
+   the fades). The pie, taps and the route band are done.
+2. The remaining `native-<topic>` branches, each in its own worktree `~/Code/sim-taxi-metal-<topic>`
+   and each to be finished, traced to zero and merged one at a time: `native-opening` (its worktree
+   has uncommitted edits and an untraced `tools/openingtrace.mjs`), `native-crash`, `native-story`,
+   `native-street`, `native-audio`, `native-modes`, `native-weather`. Check each worktree's
+   `git status` first. As each lands, wire its screens in `UI/GameBridge.swift` (slice 7 above).
+
+When all eight slices are done: build Release and install `com.twanlass.rocketrides.native` on
+Tyler's phone (tdub). Until then, simulator only. Never touch `ios/`.
 
 **The loop, per slice.**
 

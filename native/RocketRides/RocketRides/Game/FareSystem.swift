@@ -1,0 +1,945 @@
+import Foundation
+
+// game/fares.js `createFareSystem`: the board itself. See Fares.swift for the module level.
+// Function for function and in the JS's order; every rng draw is where the JS makes it.
+
+final class FareSystem {
+    /// `createFareSystem`'s options. main.js L1625-1650 says what the game passes for each.
+    struct Options {
+        /// Junctions someone else has staked (the courier's parcels).
+        var reserved: () -> [Spot] = { [] }
+        /// The combo meter's verdict at a drop-off (`combo.judge()`).
+        var judgeRun: (Fare) -> (runs: [ComboRun], mult: Double) = { _ in ([], 1) }
+        /// The hidden five-star rating's wording at the run end, rather than "Three riders gave up".
+        var rating = true
+        var risingOdds = true
+        var alwaysRob = BANK_ROBBER_ALWAYS
+        var forceRob: () -> Bool = { false }
+        var forceBank: () -> Bool = { false }
+        /// Is Santa about today (Story's Snow Day)?
+        var santaOn: () -> Bool = { false }
+        /// The purple "!" (`?questmark=classic` turns it off; on by default in the browser).
+        var quest: () -> Bool = { true }
+        /// Seconds, or nil for no shift. The day's earnings target, or nil for a shift with none.
+        var shift: Double? = nil
+        var target: Double? = nil
+        /// Whether a bank rider may turn up at all.
+        var bankOpen: () -> Bool = { true }
+        /// Arcade's rider race, read live.
+        var race: () -> Bool = { false }
+        /// Arcade survival's waves, or nil. Only consulted while `race()` holds.
+        var waves: () -> Waves? = { nil }
+        /// The taxi's health as a 0..1 fraction, for the waves' tuner.
+        var taxiHealth: () -> Double = { 1 }
+        /// A waiting rider whose clock is held: a robo-taxi has locked on to them.
+        var clockHeld: (Fare) -> Bool = { _ in false }
+        /// The hand-off beat's own stream (run seed + 57) and the luggage's (run seed + 58).
+        var beatRng = Rng(57)
+        var luggageRng = Rng(58)
+    }
+
+    var state: FareState
+    private let freshState: FareState
+    let slots: [FareSlot]
+    private let rng: Rng
+    private let o: Options
+    private var exits: [FareExit] = []
+    private var pendingEvents: [FareEvent] = []
+    private var dropoffHint: [Spot]? = nil
+    private var steered = false
+    private var held: () -> Bool = { false }
+    private var lastVipAt = -Double.infinity
+    private var santaSeen = false
+    private var bankStop: BankStop? = nil
+    private var lastBankAt = -Double.infinity
+
+    init(_ rng: Rng, _ options: Options = Options()) {
+        self.rng = rng
+        o = options
+        var s = FareState()
+        s.shiftLeft = options.shift
+        s.target = options.shift == nil ? nil : options.target
+        state = s
+        freshState = s
+        slots = (0..<(MAX_FARES + RACE_SPARE_SLOTS)).map { FareSlot(index: $0) }
+    }
+
+    /// The pin's group at the junction's centre, its post at the kerb corner.
+    private func place(_ pin: PinView, _ i: Int, _ j: Int) {
+        let centre = intersectionCentre(i, j)
+        let corner = cornerFor(i, j)
+        pin.groupPosition = SIMD3(centre.x, 0.12, centre.z)
+        pin.postPosition = SIMD3(corner.x - centre.x, FareConsts.KERB_H, corner.z - centre.z)
+        pin.postScale = 1
+        pin.groupVisible = true
+    }
+
+    private func pickIntersection(_ taxiCar: Car, _ near: Spot? = nil, _ maxBlocks: Int? = nil, _ avoidBlockOf: Spot? = nil) -> Spot {
+        let free = freeCorner(taxiCar, avoidBlockOf)
+        if let near {
+            var options: [Spot] = []
+            let radius = SPAWN_RADIUS
+            let lo = { (v: Int) in max(0, v - radius) }
+            let hi = { (v: Int, top: Int) in min(top, v + radius) }
+            var i = lo(near.i)
+            while i <= hi(near.i, GRID_I) {
+                var j = lo(near.j)
+                while j <= hi(near.j, GRID_J) {
+                    defer { j += 1 }
+                    if !free(i, j) { continue }
+                    if let maxBlocks, blockDistance(Spot(i: i, j: j), near) > maxBlocks { continue }
+                    options.append(Spot(i: i, j: j))
+                }
+                i += 1
+            }
+            if !options.isEmpty { return options[rng.int(0, options.count - 1)] }
+        }
+        for _ in 0..<60 {
+            let i = rng.int(0, GRID_I)
+            let j = rng.int(0, GRID_J)
+            if free(i, j) { return Spot(i: i, j: j) }
+        }
+        for i in 0...GRID_I { for j in 0...GRID_J where free(i, j) { return Spot(i: i, j: j) } }
+        let held2 = o.reserved()
+        let avoid = spokenFor(taxiCar)
+        for i in 0...GRID_I {
+            for j in 0...GRID_J {
+                if !avoid.contains(where: { $0.i == i && $0.j == j })
+                    && !held2.contains(where: { $0.i == i && $0.j == j || onSameBlock(Spot(i: i, j: j), $0) }) { return Spot(i: i, j: j) }
+            }
+        }
+        return Spot(i: 0, j: 0)
+    }
+    /// The robber's drop-off: as far from the bank as the map goes, within `spread` blocks of that.
+    private func pickFarthest(_ taxiCar: Car, _ from: Spot, _ spread: Int = 0) -> Spot? {
+        let free = freeCorner(taxiCar, from)
+        var options: [(spot: Spot, d: Int)] = []
+        for i2 in 0...GRID_I { for j2 in 0...GRID_J where free(i2, j2) { options.append((Spot(i: i2, j: j2), blockDistance(Spot(i: i2, j: j2), from))) } }
+        if options.isEmpty { return nil }
+        let far = options.map { $0.d }.max()!
+        let pool = options.filter { $0.d >= far - spread }
+        return pool[rng.int(0, pool.count - 1)].spot
+    }
+    /// The getaway's checkpoints: `n` junctions, each a real leg from the last, inside a budget of
+    /// extra blocks over the direct run; fewer when the map cannot fit that many.
+    private func pickCheckpoints(_ taxiCar: Car, _ from: Spot, _ to: Spot, _ n: Int) -> [Spot] {
+        let free = freeCorner(taxiCar, from)
+        var options: [Spot] = []
+        for i in 0...GRID_I {
+            for j in 0...GRID_J {
+                let at = Spot(i: i, j: j)
+                if free(i, j) && !onSameBlock(at, to) && !(i == to.i && j == to.j) { options.append(at) }
+            }
+        }
+        let direct = blockDistance(from, to)
+        var k = n
+        while k > 0 {
+            let budget = direct + CHECKPOINT_EXTRA_EACH * k
+            for _ in 0..<400 {
+                var chain: [Spot] = []
+                var at = from
+                var total = 0
+                for c in 0..<k {
+                    let reach = options.filter { opt in
+                        !chain.contains(opt) && !chain.contains(where: { onSameBlock($0, opt) })
+                            && blockDistance(at, opt) >= CHECKPOINT_MIN_LEG
+                            && total + blockDistance(at, opt) + CHECKPOINT_MIN_LEG * (k - c - 1) + max(CHECKPOINT_MIN_LEG, blockDistance(opt, to)) <= budget
+                    }
+                    if reach.isEmpty { break }
+                    let next = reach[rng.int(0, reach.count - 1)]
+                    total += blockDistance(at, next)
+                    chain.append(next)
+                    at = next
+                }
+                if chain.count == k && blockDistance(at, to) >= CHECKPOINT_MIN_LEG && total + blockDistance(at, to) <= budget { return chain }
+            }
+            k -= 1
+        }
+        return []
+    }
+    private func spokenFor(_ taxiCar: Car) -> [Spot] {
+        var avoid = [Spot(i: taxiCar.i, j: taxiCar.j)]
+        for f in state.fares {
+            avoid.append(f.target)
+            if let d = f.dropoff { avoid.append(d) }
+            if let c = f.checkpoints { avoid.append(contentsOf: c) }
+        }
+        return avoid
+    }
+    /// Is a junction free to stake a pin on? Not spoken for, not reserved (or on a reserved block),
+    /// not on a block a rider already waits on, not on the water, not mid-parkway, and seen.
+    private func freeCorner(_ taxiCar: Car, _ avoidBlockOf: Spot? = nil) -> (Int, Int) -> Bool {
+        let avoid = spokenFor(taxiCar)
+        let held2 = o.reserved()
+        let taken = state.fares.filter { $0.stage == "waiting" }.map(riderBlock)
+        let onTaken = { (i: Int, j: Int) in taken.contains(blockFor(i, j)) }
+        return { i, j in
+            !avoid.contains(where: { $0.i == i && $0.j == j })
+                && !held2.contains(where: { $0.i == i && $0.j == j || onSameBlock(Spot(i: i, j: j), $0) })
+                && (avoidBlockOf == nil || !onSameBlock(Spot(i: i, j: j), avoidBlockOf!))
+                && !onTaken(i, j) && !onWaterBlock(Spot(i: i, j: j)) && !FareCity.isParkwayMid(i, j)
+                && cornerSeen(i, j) && !onTapSite(i, j)
+        }
+    }
+    /// The roadworks ask for the next drop-off beyond them (`aimNextDropoff`), once.
+    private func takeDropoffHint(_ taxiCar: Car, _ spot: Spot) -> Spot? {
+        let hint = dropoffHint
+        dropoffHint = nil
+        guard let hint else { return nil }
+        let avoid = spokenFor(taxiCar)
+        let onMap = { (at: Spot) in at.i >= 0 && at.i <= GRID_I && at.j >= 0 && at.j <= GRID_J }
+        let usable = hint.filter { at in
+            onMap(at) && !avoid.contains(where: { $0.i == at.i && $0.j == at.j }) && !onSameBlock(at, spot)
+                && cornerSeen(at.i, at.j) && !onTapSite(at.i, at.j)
+        }
+        if usable.isEmpty { return nil }
+        var best = usable[0]
+        for at in usable.dropFirst() where blockDistance(at, spot) > blockDistance(best, spot) { best = at }
+        return best
+    }
+
+    func carrying() -> Fare? { state.fares.first { $0.stage == "riding" } }
+    /// A getaway is running (or the street race holds the board): the rest of the board is off the map.
+    func concealed() -> Bool { state.fares.contains { $0.robber && $0.stage == "riding" } || held() }
+    /// The most urgent waiting rider.
+    func waiting() -> Fare? {
+        var best: Fare? = nil
+        for f in state.fares where f.stage == "waiting" {
+            if best == nil || urgencyOf(f) < urgencyOf(best!) { best = f }
+        }
+        return best
+    }
+    func waitingAll() -> [Fare] { concealed() ? [] : state.fares.filter { $0.stage == "waiting" } }
+    func occupiedSpots() -> [Spot] {
+        state.fares.flatMap { f in [f.target] + (f.dropoff != nil ? [f.dropoff!] : []) + (f.checkpoints ?? []) }
+    }
+    func focus() -> Fare? { state.fares.first { $0.directed } ?? carrying() ?? waiting() }
+
+    private func bankApproach() -> Int {
+        let stop = bankStop!
+        let c = intersectionCentre(stop.junction.i, stop.junction.j)
+        let away = stop.away
+        let dotv = (c.x - stop.x) * away.x + (c.z - stop.z) * away.z
+        let sign: Double = dotv > 0 ? 1 : dotv < 0 ? -1 : 1         // `Math.sign(..) || 1`
+        let hx = away.x * sign
+        let hz = away.z * sign
+        return abs(hx) > abs(hz) ? (hx > 0 ? 0 : 2) : (hz > 0 ? 1 : 3)
+    }
+    private func atBankSteps(_ taxiCar: Car) -> Bool {
+        let stop = bankStop!
+        let dx = taxiCar.x - stop.x
+        let dz = taxiCar.z - stop.z
+        let u = dx * stop.away.x + dz * stop.away.z
+        let v = dx * stop.away.z - dz * stop.away.x
+        return abs(u) <= BANK_REACH_ALONG && abs(v) <= BANK_REACH_ACROSS
+    }
+    func robberOdds() -> Double {
+        o.alwaysRob || o.forceRob() ? 1 : min(BANK_ROBBER_MAX, BANK_ROBBER_ODDS + BANK_ROBBER_STEP * Double(state.bankRides))
+    }
+    private func wantsBank(_ taxiCar: Car, _ near: Spot) -> Bool {
+        guard let stop = bankStop, o.bankOpen(), state.delivered >= BANK_MIN_DELIVERED else { return false }
+        if state.fares.contains(where: { $0.bank || $0.robber }) { return false }
+        if state.elapsed - lastBankAt < BANK_COOLDOWN { return false }
+        if let canOffer = stop.canOffer, !canOffer() { return false }
+        let junction = stop.junction
+        let forced = o.forceBank()
+        if !forced && (abs(junction.i - near.i) > SPAWN_RADIUS || abs(junction.j - near.j) > SPAWN_RADIUS) { return false }
+        if spokenFor(taxiCar).contains(where: { $0.i == junction.i && $0.j == junction.j }) { return false }
+        if o.reserved().contains(where: { $0.i == junction.i && $0.j == junction.j || onSameBlock(junction, $0) }) { return false }
+        let bank = blockAt(stop.x, stop.z)
+        if state.fares.contains(where: { $0.stage == "waiting" && riderBlock($0) == bank }) { return false }
+        return forced || rng.chance(BANK_CHANCE)
+    }
+    private func wantsSanta() -> Bool {
+        if santaSeen || !o.santaOn() { return false }
+        if state.delivered < SANTA_MIN_DELIVERED { return false }
+        if state.fares.contains(where: { $0.vip || $0.bank || $0.robber }) { return false }
+        return rng.chance(SANTA_CHANCE)
+    }
+    private func wantsVip() -> Bool {
+        if !VIP_SPAWNS { return false }       // `?vip=classic`: off on the default path
+        if state.delivered < VIP_MIN_DELIVERED { return false }
+        if state.fares.contains(where: { $0.vip }) { return false }
+        if state.elapsed - lastVipAt < VIP_COOLDOWN { return false }
+        return rng.chance(VIP_CHANCE)
+    }
+    private func vipLimitFor(_ work: Double) -> Double {
+        let mul = max(VIP_MIN_PACE, Difficulty.pace(Double(state.delivered)) * VIP_PACE_FACTOR)
+        let reaction = Difficulty.getTuning().reactionAllowance
+        return max(VIP_CLOCK_FLOOR, ((work + reaction) * mul).rounded(.up))
+    }
+    private func robberLimitFor(_ work: Double) -> Double {
+        let mul = max(ROBBER_MIN_PACE, Difficulty.pace(Double(state.delivered)) * ROBBER_PACE_FACTOR)
+        let reaction = Difficulty.getTuning().reactionAllowance
+        return max(ROBBER_CLOCK_FLOOR, ((work + reaction) * mul).rounded(.up))
+    }
+    private func stop(_ s: Spot) -> (i: Int, j: Int, onto: Int?) { (s.i, s.j, s.onto) }
+    /// A clock budgeted from the trip's own driving: whatever is aboard first, then this rider.
+    private func budgetFor(_ taxiCar: Car, _ pickup: Spot, _ dropoff: Spot, vip: Bool = false, via: [Spot] = []) -> (work: Double, limit: Double) {
+        var stops: [Spot] = []
+        if let riding = carrying() { stops.append(contentsOf: riding.checkpoints ?? []); stops.append(riding.dropoff!) }
+        stops.append(pickup)
+        stops.append(contentsOf: via)
+        stops.append(dropoff)
+        let work = chainSeconds(planOrigin(taxiCar), stops.map(stop)) ?? FARE_SECONDS
+        let limit = isFareClockPinned() ? getFareSeconds() : vip ? vipLimitFor(work) : Difficulty.fareLimit(work, Double(state.delivered))
+        return (work, limit)
+    }
+    private func freeSlot() -> FareSlot? {
+        slots.first { s in !state.fares.contains { $0.slot === s } && !exits.contains { $0.slot === s } }
+    }
+
+    private func spawnFare(_ taxiCar: Car, _ near: Spot? = nil, _ vip: Bool = false, _ bank: Bool = false, _ santa: Bool = false) -> Fare? {
+        guard let slot = freeSlot() else { return nil }
+        let isFirstEver = state.lastSpawnAt == -Double.infinity
+        let spot: Spot = bank
+            ? Spot(i: bankStop!.junction.i, j: bankStop!.junction.j, onto: bankStop!.tight ? bankApproach() : nil)
+            : pickIntersection(taxiCar, near, isFirstEver ? FIRST_FARE_MAX_BLOCKS : nil)
+        let robberRoll = bank && rng.chance(robberOdds())
+        let fare = Fare(slot: slot, stage: "waiting", target: spot, pickup: spot)
+        fare.vip = vip
+        fare.bank = bank
+        fare.stand = bank ? XZ(x: bankStop!.x, z: bankStop!.z) : nil
+        fare.robberRoll = robberRoll
+        fare.quest = (robberRoll || santa) && o.quest()
+        fare.santa = santa
+        state.fares.append(fare)
+        fare.dropoff = takeDropoffHint(taxiCar, spot)
+            ?? pickIntersection(taxiCar, isFirstEver ? spot : nil, isFirstEver ? FIRST_FARE_MAX_TRIP_BLOCKS : nil, spot)
+        fare.blocks = blockDistance(spot, fare.dropoff!)
+        fare.vipMultiplier = vip ? VIP_PAYOUT : santa ? SANTA_PAYOUT : 1
+        fare.value = jsRound(priceFor(spot, fare.dropoff!) * fare.vipMultiplier)
+        let budget = budgetFor(taxiCar, spot, fare.dropoff!, vip: vip)
+        fare.work = budget.work
+        // The very first rider is never a panic: at least FIRST_FARE_MIN_CLOCK.
+        fare.limit = isFirstEver && !isFareClockPinned() ? max(budget.limit, FIRST_FARE_MIN_CLOCK) : budget.limit
+        if o.race() && !isFirstEver && !isFareClockPinned() && !vip && !bank {
+            if let wave = o.waves() {
+                // A wave's clock covers the whole queue in front of this rider.
+                let tuning = Difficulty.getTuning()
+                var queue: [Spot] = []
+                if let riding = carrying() { queue.append(contentsOf: riding.checkpoints ?? []); queue.append(riding.dropoff!) }
+                for other in state.fares where other !== fare && other.stage == "waiting" {
+                    queue.append(other.pickup)
+                    queue.append(other.dropoff!)
+                }
+                queue.append(spot)
+                queue.append(fare.dropoff!)
+                let work = chainSeconds(planOrigin(taxiCar), queue.map(stop)) ?? budget.work
+                let r = wave.limitFor(work, rng: rng, reaction: tuning.reactionAllowance, floor: tuning.clockFloor,
+                                      ceiling: tuning.clockCeiling, hp: o.taxiHealth())
+                fare.patience = r.patience
+                fare.limit = r.limit
+            } else {
+                fare.patience = rng.range(RACE_PATIENCE.0, RACE_PATIENCE.1)
+                fare.limit = max(Difficulty.getTuning().clockFloor, jsRound(fare.limit * fare.patience!))
+            }
+        }
+        fare.timeLeft = fare.limit
+        if bank {
+            slot.passenger.groupPosition = SIMD3(fare.stand!.x, 0.12, fare.stand!.z)
+            slot.passenger.postPosition = SIMD3(0, FareConsts.KERB_H, 0)
+            slot.passenger.postScale = 1
+            slot.passenger.groupVisible = true
+            lastBankAt = state.elapsed
+        } else { place(slot.passenger, spot.i, spot.j) }
+        slot.passenger.standing?.rest()
+        slot.passenger.standing?.setRobber(false)
+        slot.passenger.standing?.setSanta(santa)
+        if santa { santaSeen = true }
+        // Three draws whoever the rider is, so the bag stream does not shift with the board.
+        let bagRoll = o.luggageRng.next()
+        let bagKind = o.luggageRng.pick(FareConsts.LUGGAGE_ODDS)
+        let bagColor = o.luggageRng.pick(FareConsts.LUGGAGE_COLORS)
+        let bagged = LUGGAGE_ON && !santa && !bank && !vip && bagRoll < LUGGAGE_SHARE
+        slot.passenger.standing?.setLuggage(bagged ? bagKind : nil, bagColor)
+        fare.luggage = bagged ? bagKind : nil
+        slot.destination.groupVisible = false
+        let corner = kerbFor(fare)
+        slot.marker.showAt(URGENCY_SEGMENTS, corner.x, corner.z, vip, carrying() != nil, fare.quest)
+        return fare
+    }
+
+    /// A robber gets into the taxi outside the bank (game/robbery.js): a fare that starts riding,
+    /// with checkpoints to touch on the way to a far drop-off and, by default, no clock.
+    @discardableResult
+    func spawnRobber(_ taxiCar: Car, _ at: Spot, _ from: XZ, scripted: Bool = false) -> Fare? {
+        if carrying() != nil || state.gameOver { return nil }
+        guard let slot = freeSlot() else { return nil }
+        let dropoff = pickFarthest(taxiCar, at, ROBBER_DROPOFF_SPREAD) ?? pickIntersection(taxiCar, nil, nil, at)
+        let checkpoints = pickCheckpoints(taxiCar, at, dropoff, ROBBER_CHECKPOINTS)
+        let budget = budgetFor(taxiCar, at, dropoff, via: checkpoints)
+        let fare = Fare(slot: slot, stage: "riding", target: checkpoints.first ?? dropoff, pickup: at)
+        fare.robber = true
+        // No clock (`?robberclock=classic` gives it one): the seconds stay full, so the bonus pays
+        // in full and the timeout branch never sees them.
+        fare.clockless = true
+        fare.checkpoints = checkpoints
+        fare.checkpointsTotal = checkpoints.count
+        fare.dropoff = dropoff
+        fare.blocks = blockDistance(at, dropoff)
+        fare.work = budget.work
+        fare.limit = isFareClockPinned() ? budget.limit : robberLimitFor(budget.work)
+        // True from the first frame: the player has a rider aboard and the drop-off dispatches itself.
+        fare.directed = true
+        fare.vipMultiplier = 1
+        fare.value = ROBBER_PAYOUT
+        fare.bonusMax = ROBBER_BONUS
+        fare.boardingFrom = XZ(x: from.x, z: from.z)
+        fare.boarding = 0
+        fare.scripted = scripted
+        fare.ringLevel = nil
+        fare.timeLeft = fare.limit
+        for other in state.fares { other.directed = false }
+        state.fares.append(fare)
+        let passenger = slot.passenger, destination = slot.destination
+        passenger.groupPosition = SIMD3(from.x, 0.12, from.z)
+        passenger.postPosition = SIMD3(0, FareConsts.KERB_H, 0)
+        passenger.postScale = 1
+        passenger.groupVisible = true
+        passenger.standing?.rest()
+        passenger.standing?.setSanta(false)
+        passenger.standing?.setLuggage(nil)
+        passenger.standing?.setRobber(true)
+        paintDropoff(fare, urgencyLevel(1))
+        place(destination, fare.target.i, fare.target.j)
+        destination.ring!.setWaypoint(!checkpoints.isEmpty)
+        destination.ring!.appear()
+        // `!scripted && !fare.clockless`: never on the default path (clockless), kept for the pin.
+        if !scripted && !fare.clockless {
+            slot.marker.showAt(URGENCY_SEGMENTS, from.x, from.z, false, false)
+            slot.marker.beginTransfer()
+        }
+        return fare
+    }
+    /// The bank job's robber is in: the figure and the crystal are handed back.
+    func boardScripted(_ fare: Fare?, _ x: Double, _ z: Double) {
+        guard let fare, fare.scripted else { return }
+        fare.scripted = false
+        fare.boarding = nil
+        fare.slot.passenger.groupVisible = false
+        if fare.clockless { return }
+        fare.slot.marker.showAt(URGENCY_SEGMENTS, x, z, false, false)
+        fare.slot.marker.beginTransfer()
+    }
+    private func urgencyOf(_ fare: Fare) -> Double { max(0, min(1, fare.timeLeft / fare.limit)) }
+    func colorOf(_ fare: Fare) -> String { fareColor(urgencyLevel(urgencyOf(fare)), fare.vip) }
+    private func paintDropoff(_ fare: Fare, _ level: Int) {
+        if fare.ringLevel == level { return }
+        fare.ringLevel = level
+        fare.slot.destination.ring!.setColor(fareColor(level, fare.vip))
+    }
+    private func beginRide(_ fare: Fare) {
+        fare.boardingFrom = kerbFor(fare)
+        fare.stand = nil
+        fare.boarding = 0
+        fare.popAt = nil
+        fare.popPending = false
+        fare.slot.passenger.postScale = 1
+        fare.slot.passenger.standing?.highlight(0)
+        fare.stage = "riding"
+        fare.target = fare.dropoff!
+        fare.directed = false
+        fare.ridingFor = 0
+        fare.beat = drawBeat()
+        fare.beatSpent = false
+        fare.ringLevel = nil
+        paintDropoff(fare, urgencyLevel(urgencyOf(fare)))
+        place(fare.slot.destination, fare.dropoff!.i, fare.dropoff!.j)
+        fare.slot.destination.ring!.setWaypoint(false)
+        fare.slot.destination.ring!.appear()
+        fare.slot.marker.beginTransfer()
+    }
+
+    // --- the robo-taxis' side of the board (Arcade's rider race). Inert on the default path: no
+    // robo-taxi ever spawns (`robotaxis.blocked()` is always true), so nothing calls these.
+    func stealable() -> [Fare] {
+        if state.gameOver || concealed() || state.delivered < 1 { return [] }
+        return state.fares.filter { $0.stage == "waiting" && !$0.vip && !$0.bank && !$0.robber && !$0.quest && $0.stand == nil && !$0.scripted }
+    }
+    func steal(_ fare: Fare, _ car: Car) -> FareRide? {
+        guard let at = state.fares.firstIndex(where: { $0 === fare }), fare.stage == "waiting" else { return nil }
+        state.fares.remove(at: at)
+        let slot = fare.slot
+        let kerb = kerbFor(fare)
+        slot.marker.hide()
+        slot.destination.groupVisible = false
+        slot.passenger.postScale = 1
+        slot.passenger.standing?.highlight(0)
+        slot.passenger.standing?.rest()
+        let dx = car.x - kerb.x
+        let dz = car.z - kerb.z
+        let h = hypot(dx, dz)
+        let len = h == 0 ? 1 : h
+        let run = max(0, len - 1.3) / len
+        let hop = max(0, len - 0.4) / len
+        let ride = FareRide(fare: fare, dropoff: fare.dropoff!)
+        let e = FareExit(slot: slot)
+        e.stolen = (dx * run, dz * run, dx * hop, dz * hop)
+        e.ride = ride
+        exits.append(e)
+        pendingEvents.append(FareEvent(type: "stolen", fare: fare))
+        return ride
+    }
+    @discardableResult
+    func robotDropoff(_ ride: FareRide, _ car: Car) -> Bool {
+        guard let at = exits.firstIndex(where: { $0.ride === ride }) else { return false }
+        let slot = exits[at].slot
+        exits.remove(at: at)
+        _ = beginExit(slot, ride.dropoff, car)
+        return true
+    }
+    func robotLose(_ ride: FareRide) {
+        guard let at = exits.firstIndex(where: { $0.ride === ride }) else { return }
+        let slot = exits[at].slot
+        slot.passenger.groupVisible = false
+        slot.passenger.standing?.rest()
+        exits.remove(at: at)
+    }
+
+    private func clear(_ fare: Fare) {
+        fare.slot.passenger.groupVisible = false
+        fare.slot.destination.groupVisible = false
+        fare.slot.marker.hide()
+        if let at = state.fares.firstIndex(where: { $0 === fare }) { state.fares.remove(at: at) }
+    }
+    /// The rider gets out at the drop-off and walks to the kerb; a robber (`hold`) stays there.
+    private func beginExit(_ slot: FareSlot, _ target2: Spot, _ taxiCar: Car, hold: Bool = false) -> FareFigure? {
+        place(slot.passenger, target2.i, target2.j)
+        slot.passenger.standing?.rest()
+        slot.passenger.groupVisible = true
+        slot.destination.groupVisible = false
+        slot.marker.hide()
+        let kerb = cornerFor(target2.i, target2.j)
+        let entry = FareExit(slot: slot)
+        // Captured now: the taxi is about to drive off, and the rider lands where the drop-off happened.
+        entry.run = (taxiCar.x - kerb.x, taxiCar.z - kerb.z)
+        entry.hold = hold ? (false, false, false, 0) : nil
+        exits.append(entry)
+        if !hold { return nil }
+        return FareFigure(standing: slot.passenger.standing, x: kerb.x, z: kerb.z, entry: entry)
+    }
+    /// A rider who gave up storms off swearing: out of the cab toward the kerb, or along the kerb.
+    private func beginBail(_ fare: Fare, _ taxiCar: Car, keepDestination: Bool = false) {
+        let slot = fare.slot
+        let run: (dx: Double, dz: Double)
+        if fare.stage == "riding" {
+            slot.passenger.groupPosition = SIMD3(taxiCar.x, 0.12, taxiCar.z)
+            slot.passenger.postPosition = SIMD3(0, 0, 0)
+            slot.passenger.postScale = 1
+            slot.passenger.groupVisible = true
+            let kerb = cornerFor(taxiCar.i, taxiCar.j)
+            let dx = kerb.x - taxiCar.x
+            let dz = kerb.z - taxiCar.z
+            let h = hypot(dx, dz)
+            let len = h == 0 ? 1 : h
+            let reach = min(BAIL_RUN, len)
+            run = (dx / len * reach, dz / len * reach)
+        } else {
+            let centre = intersectionCentre(fare.pickup.i, fare.pickup.j)
+            let corner = cornerFor(fare.pickup.i, fare.pickup.j)
+            if fare.stand != nil, let stop = bankStop { run = (stop.away.x * BAIL_RUN, stop.away.z * BAIL_RUN) }
+            else {
+                let sgn = { (v: Double) -> Double in v > 0 ? 1 : v < 0 ? -1 : v }
+                run = (fare.pickup.i + fare.pickup.j) % 2 == 0
+                    ? (sgn(corner.x - centre.x) * BAIL_RUN, 0)
+                    : (0, sgn(corner.z - centre.z) * BAIL_RUN)
+            }
+        }
+        slot.passenger.standing?.rest()
+        if !keepDestination { slot.destination.groupVisible = false }
+        slot.marker.hide()
+        slot.curse.show()
+        let e = FareExit(slot: slot)
+        e.bail = true
+        e.run = run
+        exits.append(e)
+    }
+    private func updateExits(_ dt: Double) {
+        var i = exits.count - 1
+        while i >= 0 {
+            defer { i -= 1 }
+            let e = exits[i]
+            e.elapsed += dt
+            let t = min(1, e.elapsed / (e.bail ? BAIL_SECONDS : e.stolen != nil ? BOARD_SECONDS : EXIT_SECONDS))
+            let standing = e.slot.passenger.standing
+            if e.ride?.aboard == true { continue }
+            if let s = e.stolen {
+                standing?.board(t, s.rx, s.rz, s.ix, s.iz)
+                if t >= 1, let ride = e.ride {
+                    e.slot.passenger.groupVisible = false
+                    standing?.rest()
+                    ride.aboard = true
+                    continue
+                }
+            } else if e.bail {
+                standing?.bail(t, e.run.dx, e.run.dz)
+                if let at = standing?.position { e.slot.curse.position = SIMD3(at.x, CURSE_LIFT, at.z) }
+                e.slot.curse.update(t)
+            } else if e.hold != nil && !e.hold!.fade {
+                let at = min(t, EXIT_HOLD_AT)
+                if !e.hold!.settled { standing?.exit(at, e.run.dx, e.run.dz) }
+                if t >= EXIT_HOLD_AT { e.hold!.settled = true }
+                e.hold!.since += dt
+                if e.hold!.since > EXIT_HOLD_MAX { e.hold!.done = true }
+                if !e.hold!.done { continue }
+            } else {
+                standing?.exit(t, e.run.dx, e.run.dz)
+            }
+            if t >= 1 || e.hold?.done == true {
+                e.slot.passenger.groupVisible = false
+                e.slot.curse.hide()
+                standing?.rest()
+                exits.remove(at: i)
+            }
+        }
+    }
+    private func distanceToTarget(_ fare: Fare, _ taxiCar: Car) -> Double {
+        let c = intersectionCentre(fare.target.i, fare.target.j)
+        return hypot(taxiCar.x - c.x, taxiCar.z - c.z)
+    }
+    private func shouldRefill(_ taxiCar: Car) -> Bool {
+        if state.closing { return false }
+        if concealed() { return false }
+        if o.race() && state.delivered >= 1 {
+            if let wave = o.waves() {
+                if wave.holding(state.elapsed) { return false }
+                if state.fares.isEmpty { return true }
+                if waitingAll().count >= wave.kerb() { return false }
+                return state.elapsed - state.lastSpawnAt >= wave.gap(o.taxiHealth())
+            }
+            if waitingAll().count >= RACE_WAITING { return false }
+            return state.elapsed - state.lastSpawnAt >= RACE_GAP
+        }
+        if state.elapsed < state.refillHold { return false }
+        let count = state.fares.count - (leavingSoon(taxiCar) ? 1 : 0)
+        if count == 0 { return true }
+        if count >= min(MAX_FARES, Difficulty.maxFares(Double(state.delivered))) { return false }
+        return state.elapsed - state.lastSpawnAt >= Difficulty.spawnGap(Double(state.delivered))
+    }
+    private func drawBeat() -> FareBeat {
+        let roll = o.beatRng.next()
+        var kind = roll < BEAT_WEIGHTS.early ? "early" : roll < BEAT_WEIGHTS.early + BEAT_WEIGHTS.on ? "on" : "late"
+        if kind == "early" && state.delivered < 1 { kind = "on" }
+        let (lo, hi) = kind == "early" ? BEAT_EARLY_ETA : BEAT_LATE_HOLD
+        return FareBeat(kind: kind, secs: kind == "on" ? 0 : o.beatRng.range(lo, hi))
+    }
+    /// An `early` beat: the next rider appears a second or two before the drop-off lands.
+    private func leavingSoon(_ taxiCar: Car) -> Bool {
+        guard let riding = carrying(), !riding.beatSpent, riding.beat?.kind == "early" else { return false }
+        if !(riding.checkpoints ?? []).isEmpty { return false }
+        if taxiCar.i != riding.target.i || taxiCar.j != riding.target.j { return false }
+        let speed = max(BEAT_ETA_MIN_SPEED, abs(taxiCar.v))
+        return (distanceToTarget(riding, taxiCar) - ARRIVE_RADIUS) / speed <= riding.beat!.secs
+    }
+    /// Where the next rider should appear near: the drop-off the taxi is headed for, once the ride
+    /// is settled and close; else the taxi.
+    private func spawnBias(_ taxiCar: Car) -> Spot {
+        if let riding = state.fares.first(where: { $0.stage == "riding" }),
+           riding.ridingFor >= SECOND_FARE_DELAY, distanceToTarget(riding, taxiCar) <= SECOND_FARE_RANGE, riding.timeLeft > SECOND_FARE_MIN_CLOCK {
+            return riding.target
+        }
+        return Spot(i: taxiCar.i, j: taxiCar.j)
+    }
+
+    /// One step of the fare loop. Returns the frame's events, in order.
+    func update(_ dt: Double, _ taxiCar: Car) -> [FareEvent] {
+        if state.gameOver {
+            updateExits(dt)
+            return []
+        }
+        var events: [FareEvent] = []
+        func emit(_ type: String, _ fare: Fare?) { events.append(FareEvent(type: type, fare: fare)) }
+        while !pendingEvents.isEmpty { events.append(pendingEvents.removeFirst()) }
+        let live = state.fares
+        let occupied = carrying() != nil
+        let hush = concealed()
+        for slot in slots {
+            slot.rootVisible = !(hush && state.fares.contains { $0.slot === slot && $0.stage == "waiting" })
+        }
+        if shouldRefill(taxiCar) {
+            let early = leavingSoon(taxiCar)
+            let near = spawnBias(taxiCar)
+            let bank = wantsBank(taxiCar, near)
+            let vip = !bank && wantsVip()
+            let santa = !bank && !vip && wantsSanta()
+            if let spawned = spawnFare(taxiCar, near, vip, bank, santa) {
+                state.lastSpawnAt = state.elapsed
+                if early { carrying()!.beatSpent = true }
+                if spawned.vip { lastVipAt = state.elapsed }
+                emit("spawned", spawned)
+            }
+        }
+        state.elapsed += dt
+        for fare in live {
+            let passenger = fare.slot.passenger, marker = fare.slot.marker
+            if fare.stage == "waiting", let standing = passenger.standing {
+                standing.wave(state.elapsed)
+                if fare.popPending {
+                    fare.popAt = state.elapsed
+                    fare.popPending = false
+                }
+                var pop = 0.0
+                var glow = 0.0
+                if let at = fare.popAt {
+                    let since = state.elapsed - at
+                    if since >= POP_TIME { fare.popAt = nil }
+                    else {
+                        pop = popEnvelope(since)
+                        glow = popHighlight(since)
+                    }
+                }
+                passenger.postScale = 1 + pop * POP_SCALE_RIDER
+                standing.highlight(glow)
+            }
+            if fare.stage == "riding" {
+                fare.slot.destination.ring!.update(state.elapsed)
+                fare.ridingFor += dt
+                if fare.boarding != nil, !fare.scripted, let standing = passenger.standing {
+                    fare.boarding! += dt
+                    let t = min(1, fare.boarding! / BOARD_SECONDS)
+                    let kerb = fare.boardingFrom!
+                    // Latched once, so the figure and the door it climbs through agree (TaxiDoor.swift).
+                    if fare.boardingSide == nil { fare.boardingSide = taxiSideToward(taxiCar, kerb.x, kerb.z) }
+                    let doorRun = taxiDoorPoint(taxiCar, fare.boardingSide!, DOOR_STANDOFF)
+                    let doorIn = taxiDoorPoint(taxiCar, fare.boardingSide!, -DOOR_REACH)
+                    standing.board(t, doorRun.x - kerb.x, doorRun.z - kerb.z, doorIn.x - kerb.x, doorIn.z - kerb.z)
+                    if t >= 1 {
+                        passenger.groupVisible = false
+                        fare.boarding = nil
+                    }
+                }
+            }
+            let held2 = fare.stage == "waiting" && o.clockHeld(fare) || o.race() && (o.waves()?.clocksHeld(state.elapsed) ?? false)
+            if !state.paused && !fare.clockless && !(hush && fare.stage == "waiting") && !held2 { fare.timeLeft -= dt }
+            let left = urgencyOf(fare)
+            let level = urgencyLevel(left)
+            marker.setUrgency(level)
+            marker.setFill(left)
+            if fare.stage == "riding" { paintDropoff(fare, level) }
+            marker.setBackgrounded(occupied && fare.stage == "waiting")
+            if fare.stage == "waiting" {
+                marker.update(state.elapsed, nil, fare.timeLeft)
+            } else {
+                marker.update(state.elapsed, XZ(x: taxiCar.x, z: taxiCar.z), fare.timeLeft)
+            }
+            if fare.timeLeft <= 0 {
+                let drop = { if let missed = self.state.fares.firstIndex(where: { $0 === fare }) { self.state.fares.remove(at: missed) } }
+                if fare.robber {
+                    drop()
+                    beginBail(fare, taxiCar)
+                    emit("robber-missed", fare)
+                    continue
+                }
+                if fare.vip || fare.quest && fare.stage == "waiting" {
+                    drop()
+                    beginBail(fare, taxiCar)
+                    emit("vip-missed", fare)
+                    continue
+                }
+                // The continuous rider race (`?arcade=classic`): an untapped rider just walks.
+                if o.race() && o.waves() == nil && fare.stage == "waiting" && !fare.directed {
+                    drop()
+                    beginBail(fare, taxiCar)
+                    emit("walked", fare)
+                    continue
+                }
+                if o.race() { o.waves()?.struck() }
+                if state.strikes + 1 < MAX_STRIKES {
+                    state.strikes += 1
+                    drop()
+                    beginBail(fare, taxiCar)
+                    emit("missed", fare)
+                    continue
+                }
+                state.strikes += 1
+                state.gameOver = true
+                if o.rating {
+                    state.failTitle = "Fired!"
+                    state.failReason = "Your rating fell to \(String(format: "%.1f", ratingFor(state.strikes))) stars."
+                } else {
+                    state.failReason = "Three riders gave up on you."
+                }
+                state.failSpot = fare.stage == "riding" ? XZ(x: taxiCar.x, z: taxiCar.z) : kerbFor(fare)
+                for other in state.fares where other !== fare { clear(other) }
+                drop()
+                for e in exits {
+                    e.slot.passenger.groupVisible = false
+                    e.slot.passenger.standing?.rest()
+                }
+                exits.removeAll()
+                beginBail(fare, taxiCar, keepDestination: true)
+                emit("failed", fare)
+                return events
+            }
+            if !fare.directed && !(steered && (fare.stage == "riding" || carrying() == nil)) { continue }
+            if fare.stage == "waiting" && fare.stand != nil && bankStop?.tight == true {
+                if !atBankSteps(taxiCar) { continue }
+            } else if distanceToTarget(fare, taxiCar) >= ARRIVE_RADIUS { continue }
+            if fare.stage == "waiting" {
+                if fare.robberRoll, let stop = bankStop, stop.swapReady(fare) {
+                    clear(fare)
+                    lastBankAt = state.elapsed
+                    state.bankRides = 0
+                    emit("swapped", fare)
+                    continue
+                }
+                if fare.bank && o.risingOdds { state.bankRides += 1 }
+                beginRide(fare)
+                emit("pickup", fare)
+            } else if !(fare.checkpoints ?? []).isEmpty {
+                fare.checkpoints!.removeFirst()
+                fare.target = fare.checkpoints!.first ?? fare.dropoff!
+                place(fare.slot.destination, fare.target.i, fare.target.j)
+                fare.slot.destination.ring!.setWaypoint(!fare.checkpoints!.isEmpty)
+                fare.slot.destination.ring!.appear()
+                emit("checkpoint", fare)
+            } else {
+                if let bonus = fare.bonusMax, bonus != 0 { fare.value += jsRound(bonus * urgencyOf(fare)) }
+                let verdict = o.judgeRun(fare)
+                fare.runs = verdict.runs
+                fare.basePay = fare.value
+                fare.value = jsRound(fare.value * verdict.mult)
+                state.money += fare.value
+                state.delivered += 1
+                if let at = state.fares.firstIndex(where: { $0 === fare }) { state.fares.remove(at: at) }
+                if fare.beat?.kind == "late" { state.refillHold = state.elapsed + fare.beat!.secs }
+                fare.figure = beginExit(fare.slot, fare.target, taxiCar, hold: fare.robber)
+                emit("delivered", fare)
+                if let wave = o.race() ? o.waves() : nil {
+                    let next = wave.delivered(margin: fare.limit > 0 ? fare.timeLeft / fare.limit : 0, mult: verdict.mult, elapsed: state.elapsed)
+                    if let next { events.append(FareEvent(type: "wave", fare: nil, wave: next)) }
+                }
+            }
+        }
+        if state.shiftLeft != nil && !state.closing && !state.paused {
+            state.shiftLeft = max(0, state.shiftLeft! - dt)
+            if state.shiftLeft == 0 { closeShift(emit) }
+        }
+        if state.closing && !state.gameOver && carrying() == nil {
+            state.gameOver = true
+            if let target = state.target {
+                state.cleared = state.money >= target
+                state.failTitle = state.cleared! ? "Day Cleared!" : "Came Up Short!"
+                state.failReason = state.cleared!
+                    ? "$\(jsNumber(state.money)) against a $\(jsNumber(target)) target."
+                    : "$\(jsNumber(state.money)) of the $\(jsNumber(target)) you needed."
+            } else {
+                state.failTitle = "Shift Over!"
+                state.failReason = "You drove \(state.delivered) \(state.delivered == 1 ? "rider" : "riders") this shift."
+            }
+            emit("shift-over", nil)
+        }
+        updateExits(dt)
+        return events
+    }
+    /// The buzzer: nobody new appears, the kerb empties, and the shift ends when the seat is empty.
+    private func closeShift(_ emit: (String, Fare?) -> Void) {
+        state.closing = true
+        for fare in state.fares where fare.stage == "waiting" { clear(fare) }
+        emit("shift-buzzer", carrying())
+    }
+    /// The player has sent the taxi at this fare (a tap; `dispatchToDropoff` after a pickup).
+    @discardableResult
+    func markDirected(_ fare: Fare? = nil, pop: Bool = true) -> Bool {
+        guard let fare = fare ?? focus(), state.fares.contains(where: { $0 === fare }) else { return false }
+        if fare.stage == "waiting" && carrying() != nil { return false }
+        for other in state.fares where other !== fare && other.directed { other.directed = false }
+        fare.directed = true
+        if pop && fare.stage == "waiting" {
+            fare.popPending = true
+            fare.slot.marker.pop()
+        }
+        return true
+    }
+    /// A tap on a kerbside rider while carrying: shake their crystal, swell the drop-off's disc.
+    @discardableResult
+    func refuse(_ fare: Fare?) -> Bool {
+        guard let fare, state.fares.contains(where: { $0 === fare }), fare.stage == "waiting" else { return false }
+        guard let riding = carrying() else { return false }
+        fare.slot.marker.refuse()
+        riding.slot.destination.ring!.pulse()
+        return true
+    }
+    /// What a tap can land on: a waiting rider's pin, crystal and disc (none while concealed), a
+    /// riding fare's drop-off pin. As slots and kinds, for Pick.swift.
+    func pickables() -> [(slot: FareSlot, kind: String)] {
+        let hush = concealed()
+        return state.fares.flatMap { f -> [(slot: FareSlot, kind: String)] in
+            f.stage == "waiting" ? (hush ? [] : [(f.slot, "passenger")]) : [(f.slot, "destination")]
+        }
+    }
+    /// The run ends on a wreck (the default wording) or a bust.
+    func crash(_ reason: String = "That's coming out of your paycheck.", _ title: String = "Wrecked!") {
+        if state.gameOver { return }
+        state.gameOver = true
+        state.failTitle = title
+        state.failReason = reason
+        for other in state.fares { clear(other) }
+        for e in exits {
+            e.slot.passenger.groupVisible = false
+            e.slot.passenger.standing?.rest()
+        }
+        exits.removeAll()
+        pendingEvents.removeAll()
+    }
+    func reset() {
+        for slot in slots {
+            slot.passenger.groupVisible = false
+            slot.destination.groupVisible = false
+            slot.passenger.postScale = 1
+            slot.passenger.standing?.highlight(0)
+            slot.passenger.standing?.rest()
+            slot.marker.hide()
+            slot.curse.hide()
+        }
+        exits.removeAll()
+        pendingEvents.removeAll()
+        state = freshState
+        dropoffHint = nil
+        lastVipAt = -Double.infinity
+        lastBankAt = -Double.infinity
+        santaSeen = false
+        o.waves()?.reset()
+    }
+    /// `fareFor(object)`: the fare a picked slot belongs to.
+    func fareFor(slot index: Int) -> Fare? { state.fares.first { $0.slot.index == index } }
+
+    /// Freeze/unfreeze every fare's countdown (the tutorial talking, a repair visit).
+    func setPaused(_ paused: Bool) { state.paused = paused }
+    /// Re-plan the shift before the run starts (main.js `chooseMode`): seconds or nil for the endless run.
+    func setShift(_ seconds: Double?, _ target2: Double? = nil) {
+        state.shiftLeft = seconds
+        state.target = seconds == nil ? nil : target2
+    }
+    /// Add to the run's cash without a fare behind it: the courier's payout, a race won.
+    func credit(_ amount: Double) { state.money += amount }
+    /// Take money back out (the burger run, gas, repairs, a race lost). Clamped at the till;
+    /// returns what was actually taken.
+    @discardableResult
+    func charge(_ amount: Double) -> Double {
+        let taken = min(amount, state.money)
+        state.money -= taken
+        return taken
+    }
+    // demoBail (the ⚙️ panel's ⚡ on `angry`) and settleMarkers (shot mode) are not ported.
+    /// Arcade's rider race is on.
+    func racing() -> Bool { o.race() }
+    func setBankStop(_ stop: BankStop?) { bankStop = stop }
+    /// Is a robber in the car right now?
+    func robbing() -> Bool { state.fares.contains { $0.robber } }
+    /// The fare the taxi has actually been sent at, if any: the one the route band belongs to.
+    func directed() -> Fare? { state.fares.first { $0.directed } }
+    /// The job in hand: the rider the taxi has been sent at, or the one it is carrying.
+    func job() -> Fare? { state.fares.first { $0.directed } ?? carrying() }
+    /// Hold the board the way a getaway does, while `fn()` says so (the street race).
+    func setHold(_ fn: (() -> Bool)?) { held = fn ?? { false } }
+    /// Nobody is the taxi's errand any more (the street race taking it, on the tap).
+    func undirect() { for f in state.fares { f.directed = false } }
+    /// Steering mode: any rider the taxi drives past is collected, and any drop-off delivered.
+    func setSteered(_ on: Bool) { steered = on }
+    /// Aim the next drop-off at one of `spots`, if either is free (the roadworks' ends).
+    func aimNextDropoff(_ spots: [Spot]?) { dropoffHint = (spots?.isEmpty ?? true) ? nil : spots }
+    /// For a tool: the exits in flight (riders walking off, bailing).
+    var exitCount: Int { exits.count }
+}

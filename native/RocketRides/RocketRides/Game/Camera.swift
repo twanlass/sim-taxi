@@ -162,6 +162,15 @@ final class CityCamera {
         return SIMD2(simd_dot(d, x) / (halfHeight * aspect), simd_dot(d, y) / halfHeight)
     }
 
+    /// A point on the ray through a point of the frame given in -1...1, and the way the camera looks
+    /// (into the scene): what a tap's raycast needs under an orthographic camera.
+    func ray(_ ndc: SIMD2<Double>) -> (point: SIMD3<Double>, look: SIMD3<Double>) {
+        let z = simd_normalize(position - state.target)
+        let x = simd_normalize(simd_cross(SIMD3<Double>(0, 1, 0), z))
+        let y = simd_cross(z, x)
+        return (position + x * (ndc.x * halfHeight * aspect) + y * (ndc.y * halfHeight), -z)
+    }
+
     /// The ground point (y = 0) under a point of the frame given in -1...1.
     func ground(_ ndc: SIMD2<Double>) -> XZ {
         let z = simd_normalize(position - state.target)

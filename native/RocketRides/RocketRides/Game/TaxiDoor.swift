@@ -1,7 +1,9 @@
 import Foundation
 
-// game/taxidoor.js: the rear door's swing while a rider boards. Open over the middle of the
-// boarding, pulled shut from wherever it was, with a small rebound off the latch.
+// game/taxidoor.js: the taxi's rear door for a rider climbing in. It swings open as the figure
+// reaches the flank (OPEN_FROM..OPEN_TO of the boarding run), then slams behind them with a small
+// rebound. The side is the one the fare loop latched (`fare.boardingSide`), so the door and the
+// figure going through it always agree.
 
 private let OPEN_FROM = 0.4
 private let OPEN_TO = 0.68
@@ -11,23 +13,20 @@ private let REBOUND = 0.12
 private let REBOUND_TIME = 0.12
 
 final class TaxiDoor {
-    /// geometry/taxi.js `setDoor(side, angle)` (sim/traffic.js `setTaxiDoor`): which flank's rear
-    /// door (1 or -1) and its hinge angle, radians.
-    let setDoor: (Double, Double) -> Void
+    /// `traffic.setTaxiDoor(side, angle)` on the web: which flank (-1 / 1) and how far open, radians.
+    private let setDoor: (Double, Double) -> Void
     private var fare: Fare? = nil
     private(set) var side = 0.0
     private(set) var angle = 0.0
     private var closing = -1.0
     private var closeFrom = 0.0
-
     init(setDoor: @escaping (Double, Double) -> Void) { self.setDoor = setDoor }
 
-    /// `boarding`: the fare with `boarding !== undefined`, or nil (main.js L9643).
+    /// `boarding` is main.js's `fares.state.fares.find((f) => f.boarding !== undefined)`.
     func update(_ dt: Double, _ boarding: Fare?) {
         if let boarding, let at = boarding.boarding {
             let p = at / BOARD_SECONDS
             if boarding !== fare {
-                // Not yet at the door: finish closing behind the last rider first.
                 if p < OPEN_FROM {
                     tick(dt)
                     return
