@@ -121,6 +121,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-weatherat <s>` | As `?weatherat=`: an Arcade run's weather clock started that far in |
 | `-weatherfast 1` | As `?weatherfast`: Arcade's weather turns quickly (the ⚙️ panel's hidden Fast weather row) |
 | `-strike 1` | Lightning on the frame a still draws (after `-steps`) |
+| `-crash <s>` | A crash on demand: `s` seconds into the run (counted once the vignette is done and the taxi is free driving), the taxi is put 9 units in front of the nearest car that has that much lane left and is off the bridges, facing it at 20 u/s with the gas held and 1 hit point left. The collision check then wrecks it for real, through `onImpact`: the blast, the shells, the driver (if the closing speed reaches `EJECT_CLOSING`), the replay, the iris and the card. The web has no such parameter; `__taxi.wreck()` in the console is the nearest thing. It fires again on every run after Play Again. `-crash 1 -play arcade -vignette 0` is the quick way to watch it. |
 
 ## What the app adds that the web lacks
 
@@ -288,7 +289,7 @@ waves), no bank, and Joystick mode's collect-by-driving-up (`setSteered(true)`).
   third ends the run (`build/out` from `-steps 10000`). Shot: `shots/fares.jpg` (`-steps 1500
   -wide 1.8`; `-wide k` draws a still k times wider).
 - **Approximated, or not yet**: the events also print as `[fares]` lines; the run's end is the
-  shell's run-end card (slice 7); `failed` does not wreck the taxi (the crash sequence is slice 5's); the robber's
+  shell's run-end card (slice 7); `failed` does not wreck the taxi (only a collision does: `Game/CrashWire.swift`); the robber's
   and Santa's kits are not in the kit (the web builds them on demand). The other `// LOOK:` items
   in `FaresPose.swift` (the rings' sweep, the select pop's emissive, the fades) are still open.
 - **The crystal's pie** is drawn by the renderer itself (flag 65536 in `Shaders.metal`):
@@ -319,11 +320,12 @@ waves), no bank, and Joystick mode's collect-by-driving-up (`setSteered(true)`).
 Cops, the cruiser, the robbery, the street race, the drawbridge and boats, the L train, people and
 scatter, crashes, the wreck, the replay and the iris.
 
-#### Crashes, the wreck, the replay and the iris (`native-crash`): ported and traced, not wired
+#### Crashes, the wreck, the replay and the iris (`native-crash`, wired in `native-crashwire`)
 
 Thirteen crash modules, each a file-for-file port of the web's, **every one agreeing with the web to
-1.2e-13 or better** (state) and 9e-16 (Float32 buffers). Not called from `Game.tick` yet: wiring is
-below.
+1.2e-13 or better** (state) and 9e-16 (Float32 buffers), and all of them running in the app:
+`Game/CrashWire.swift` builds them, hooks the taxi's collisions to them, steps and resets them at
+main.js's places, and poses what they move onto the kit.
 
 | Swift (`Game/`) | Web | Trace | Worst diff (state / buf) |
 |---|---|---|---|
@@ -359,58 +361,94 @@ Swift trace names the files it needs on `// deps:` lines. `tools/crashtrace/lib/
 fake page hitcue and iris need (elements, `performance.now`, and `toFixed` recorded so CSS
 strings compare as numbers).
 
-**Approximations and gaps:**
+**What is wired, in main.js's order** (`CrashWire`, called from `Game`):
 
-- **No kit bridge yet.** Shells, the taxi's damage parts and the ejected driver are `CrNode`s;
-  nothing copies a `CrNode` tree onto kit nodes yet (comments that used to call it `CrashKit` now
-  say so). `traffic.wreckShell` returns a `WreckShell` (pose + car), not a group: the integrator
-  builds the `CrNode` from it, with the car's paints as `materials:` for `Wreckage.take`.
+- *Construction* (main.js L2958-3087, L4074-4112), after the effects and the box spill:
+  `Collisions(traffic, lethalPolice: false, bumpStop: true, hitType: true)` and `taxi.hp = TAXI_HP`;
+  `Blast(Rng(run + 88))` with `DEFAULT_WRECK_STYLE`; `Wreckage(smoke:)` → `dust.add(..., wreckSmoke,
+  y)`; `Ejection` (its landing → a dust burst and `.ejectionLand`); `Windshield` twice (run+919 with
+  the flash, run+921 without); `TaxiDamage` over a `TaxiDamageRig` whose pods are the kit's
+  `taxi-brake-*`/`taxi-turn-*` rest positions; `CarDamage(Rng(run + 137))`; `HitCue` (on, as
+  `?hitcue`'s default); `Vanish` and `CrushSlowMo` for Crushin' It; `Tape` over every pool but
+  `boat-wake` and the taxi's `CrNode` tree; `CrashReplay` with `scrub: [ejection, windshield,
+  struckGlass]`, `lastHold` the iris's three beats, `heightAt: Sightline.heightAt`, and
+  `CityCamera` as its `ReplayCamera` (the extension is in CrashWire.swift, so the replay's trace
+  keeps its own camera); `IrisOut` projecting through `CityCamera.project` into the view's points.
+- *`collisions.onBump`* (L4135-4173): `hitCue.hit`, `boost.cut()` when stalled, `combo.damage()`
+  (whether the meter emptied rides out on `.bump` for the sound), the shake, `impact.fire`, the
+  two spark fans and the dust, `taxiDamage.hit`, `carDamage.hit`, and `boxSpill.hit` when the
+  other car struck the taxi.
+- *`collisions.onImpact`* (L4281-4404): `boxSpill.wreck`, both blasts, the collar, `taxiDamage.scuff`,
+  `wreckShell` + `wreckage.take` for the taxi and the struck car, the throw + windshield +
+  `breakScreen` at `closing >= EJECT_CLOSING`, the struck car's glass, `blast.burn` on both shells,
+  the ending's spot and zoom, `replay.arm`, a forced tape sample, then `RunFlow.wrecked` (the
+  replay's lead, the banner, the slow motion, `fares.crash`). **Only a collision wrecks the
+  taxi**: a failed fare ends the run through `RunFlow`'s timeout, which stops the taxi without a
+  blast, a shell or a replay.
+- *Crush landings* (L4195-4279): `crushLanding` (Crushin' It owed to the landing when airborne,
+  paid by a `traffic.onTaxiLand` `big` landing), `crushSlowMo.start`, `crushBang` for the car
+  landed on and the splash's pops one by one, each shell vanished by `Vanish`.
+- *The frame.* `Game.frame(wallDt)` is main.js `frame()`'s head: the flow's timers and its cue, then
+  the replay's block on the wall clock (L9248-9284; while it plays nothing else steps, and the iris
+  tracks the taxi through the last cut), then the step dilated by the ending's slow motion and the
+  crush's (L9289) and stamped on `simClock`. `Game.tick(dt)` is the rest: the wreck's effects after
+  the dust (L9394-9403), the taxi's group posed and the collisions, `taxiDamage` and `carDamage`
+  after `traffic.update` (L9639-9644), `hitCue` after the fares (L9896), and last the tape
+  (L10353). `App`'s `-steps` and `advance` both go through `frame`.
+- *The ending.* `.startReplay` refreshes the tape's store and starts the replay; its end (or a tap,
+  `skipReplay`, with `REPLAY_TAIL`) goes back to the flow. The camera's ending rung (L9804)
+  settles on the ending's spot at `endZoom × iris.zoom()`; a timeout looks at the lost fare's
+  corner and the shift's end at the taxi, both at `TIMEOUT_ZOOM`. The flow's iris hooks start and
+  tick the iris; the HUD's `IrisView` draws `iris.painted` and a tap on it calls `iris.tap()`.
+- *Reset* (L8768-8892), as `RunFlow`'s steps: the replay, the tape, the iris, the wreckage (the
+  taxi's group comes back), the crush, the effects burnt out four times by `BURN_OUT_STEP`, the
+  thrown driver, both windscreens, `carDamage`, the wrecks revived (and their paint put back),
+  `taxiDamage`, the hit cue, the run's variables. `trimToStart` is not.
+- *Sound.* `Game.onCrashCue` (`.bump`, `.wreck`, `.crushBang`, `.replayImpact`, `.ejectionLand`);
+  `Audio/GameSound.swift` sends each to `sound.event`.
+
+**The kit bridge.** The modules move `CrNode` stand-ins and fill `CrashPool`s, as their traces do;
+`CrashWire.pose(kit:)` runs after `TaxiMesh.pose` and copies them over:
+
+- *The taxi* is a `CrNode` tree (`taxiGroup`, the rig's parts under it), posed from
+  `traffic.taxiPose` **only while the taxi is not crashed**; from then on the wreckage owns it. It
+  goes onto the kit's `taxi` group (position, rotation, scale, visibility), its tint (the scorch) onto
+  every draw under it but the ghost outline, and the damage parts by name (`taxi-boot-hinge`,
+  `taxi-hood-bay`, `taxi-bumper-hinge` > `taxi-bumper-bar`, the lamp housings and wires, the
+  broken screen, ...; the bumpers and mirrors are shown or hidden). The lamp pods' hang is written
+  over `TaxiMesh`'s.
+- *A struck car* stays in the traffic's own pools. The traffic's render pass skips a crashed car, so
+  after it `traffic.writeWreckShell(car, shell.matrix, keep:)` writes the car's body, wheels and
+  parts at its shell's pose, darkened by the shell's scorch; a vanished crush shell writes zeros.
+  No new mesh, and the tape records it with everything else.
+- *The pools* (`blast-*`, `windscreen-glass`, `struck-glass`, `carDamage*`) are named on the web
+  (f18cf74e) and filled by name in `Game.vehicles()`; the bake hides them (they were empty), so
+  `bind` shows them once and an empty one costs nothing.
+- *The thrown driver*: `ejection` > `ejection-pivot` > `ejection-holder` posed from the stand-ins,
+  the person at rest under them and its limbs from `Ejection.limbs`.
+- *The replay* plays the tape back into a store of instance sets and the stand-ins: while it plays,
+  `Game.vehicles()` hands the renderer that store (with the two windscreens the director scrubs),
+  so nothing live is written. The store is only refreshed on a frame the tape samples (30 Hz).
+
+The per-frame cost is a few dozen node copies and, on a sampled frame, one more pass over the pools
+the renderer reads anyway. **The kit has to be baked again** (`tools/kit.mjs`) after f18cf74e for
+the names; an old kit leaves the parts undrawn and logs what it lacks.
+
+**Approximations, and `// LOOK:` items left:**
+
+- **Looks**: blast's puffs (`fireFinish`, `aFire`), the windshield's flash (baked, so not driven),
+  the wreck's scorch is a tint (the web mixes towards `wreckChar`) and its fade (`opacity`) is not
+  applied to the kit, vanish's fade, the replay's cut flash (`ReplayOverlay.cutFlash`, counted, not
+  drawn), the hit cue's chip and edge (`HitCue.drawn`), the clouds' hide during the replay.
+- **Not ported in the hooks**: the patrol's and the robo-taxis' parts of `onBump`/`onImpact`, the
+  Big Air's own slow motion (`launchTimeScale`), the combo's label pops and the haptics, `RepairFx`
+  (the garage repair), `reducedMotion` (the iris always plays), `trimToStart`.
+- **The `dust` kit node is baked hidden** like the crash pools, and the bridge leaves it alone: if
+  the wreck's smoke does not show, that is the first place to look.
 - **The ejected driver's own rest pose** (`createPerson`'s default limbs) is not ported, so the
-  trace emits the limbs from the second sample on.
-- **`game/boxspill.js` is not ported** (a wrecked box truck's cargo, `boxSpill.wreck` in
-  `onImpact`, `boxSpill.hit` in `onBump`).
-- **Looks are `// LOOK:` notes**, as with the ambient effects: blast's five pools (the puffs'
-  `fireFinish` shader and `aFire`), the windshield's flash, the wreck's scorch (`CrNode.tint`) and
-  fade (`opacity`), the iris's mask (`IrisOut.painted`: centre, radius, black), the hit cue's chip
-  and edge (`HitCue.drawn`), the replay's cut flash (`ReplayOverlay.cutFlash`), vanish's fade.
+  limbs are written only while the driver is in the air.
 - The replay's yaw picker uses `REPLAY_SKYLINE_CEILING` (20.5, `city/buildings.js`), not
   `Sightline.CEILING`; they are the same number.
-- **The taxi's group is posed from `traffic.taxiPose` only while `!taxi.crashed`**; the web's
-  traffic stops writing it then and `TaxiDamage.update` and the wreck own it. A port that poses it
-  every frame moves the wreck (the trace caught 0.059 on frame 840).
-
-**Wiring (main.js, in its order):**
-
-- *Construction* (main.js L2958-3087, L4095-4203): `Blast(Rng(runSeed + 88))` then
-  `setStyle(DEFAULT_WRECK_STYLE)`; `RepairFx` with `garage.site`, `Rng(runSeed + 135)`, the
-  sparks and dust; `Wreckage(smoke:)` → `dust.add(x, z, taxi.yaw, 0.5, 0.45, wreckSmoke, y)`;
-  `Ejection`; `Windshield` twice (runSeed+919 with flash, +921 without); `Tape(pools:roots:)` over
-  every dynamic pool but `boat-wake` and `traffic.drawnRoots`; `CrashReplay` with `hide: [clouds]`,
-  `scrub: [ejection, windshield, struckGlass]`, `onImpact: sfx crash 0.75`, `lastHold: (Iris.HOLD_MS
-  + Iris.SHUT_MS + Iris.BLACK_MS) / 1000`, `heightAt: Sightline.heightAt`; `TaxiDamage` (rng is
-  `Math.random`); `CarDamage(Rng(runSeed + 137))`; `HitCue` only under `?hitcue`; `Vanish` and
-  `CrushSlowMo` for the crush; `IrisOut` unless `?iris=classic`.
-- *`collisions.onBump`* (L4133-4170): `hitCue.hit`, combo, shake, sfx, `impact.fire(x, z,
-  closing)`, the sparks and dust bursts, `taxiDamage.hit(x, z, rearEnd:)`, `carDamage.hit(other, x,
-  z, closing:)`, `boxSpill.hit`.
-- *`collisions.onImpact`* (L4279-4400): `blast.fire` for the taxi (taxiBody paint, its yaw and
-  speed) and the struck car (`speed * STRUCK_SHOVE`), `dust.wreckSmoke` only if
-  `blast.wantsCollar()`, `taxiDamage.scuff`, `wreckShell` + `wreckage.take` for both, ejection +
-  windshield + `breakScreen` when `closing >= EJECT_CLOSING`, the struck car's glass, `blast.burn`
-  on both shells (0.85 for the struck one), then `replay.arm(t0: simClock, x, z, yaw)` and a forced
-  tape sample this frame.
-- *Crush landings* (L4203-4270): `crushBang` per car, `crushSlowMo.start`, the pops,
-  `crushVanish.update(dt)`; `crushSlowMo.scale(now, pops)` multiplies the sim dt (L9287).
-- *Frame loop:* the replay block first, on the wall clock (L9255-9275: `replay.start()` once
-  `REPLAY_LEAD` has passed, `replay.update(wallDt)`, the iris tracking the taxi through the last
-  cut); then in the sim step `blast.update`, `repairFx.update`, `wreckage.update`,
-  `ejection.update`, `windshield.update` ×2 (L9392-9401), later `impact.update`,
-  `taxiDamage.update`, `carDamage.update` (L9638-9642), `hitCue.update(dt, taxi)` (L9896), and
-  last `tape.record(simClock, tapeImpact)` while the run is on or a replay is armed (L10351).
-- *The fare loop:* a `failed` strike does not wreck the taxi yet (slice 4's note); when it does,
-  it goes through the same `onImpact` path. `IrisOut.start` comes from the run-end beat (L6500).
-- *Reset* (L8807-8888): `crushSlowMo.reset`, burn the blast and impact out (`BURN_OUT_STEP`),
-  `carDamage.reset`, `replay.reset`, `tape.reset`, `hitCue.clear`.
 
 **The street's life (merged from `native-street`): ported, traced and running.** `Game` builds
 each module in `buildStreetLife` at main.js's seed offset (the flocks run+199/211, ducks +299,
@@ -418,8 +456,8 @@ roadworks +177, flatbed +523, box spill +529, fire +611, garbage +731, its exhau
 them in main.js's order: the flocks and ducks before `traffic.update` (L9414), the rest after it
 (L9699-9708); each barge's gulls ride inside `Boats.update` (boats.js L398) and pose under its
 `gulls` node. `Data/street.json` (from `tools/streetstate.mjs`) is bundled and its sightline field
-installed. Wired events: the roadworks' bump shakes the camera. Not yet: the box spill's `hit` and
-`wreck` (they wait on the crash slice's collision hooks), the smashes' combo, sound and dust, the
+installed. Wired events: the roadworks' bump shakes the camera, and the box spill's `hit` and `wreck` come
+from the crash's collision hooks (`Game/CrashWire.swift`). Not yet: the smashes' combo, sound and dust, the
 roadworks crew, the donut cruiser's `keepClear`, the fire's rain (slice 8) and the robbery's
 `blocked` (story). The kit must be baked after the merge (`tools/kit.mjs`) for the modules' nodes.
 Since the weather landed, the fire reads the squall's `rainAt`/`rainSoon` (main.js L3551).
@@ -674,10 +712,10 @@ ported (from `native-modes`, `Game/`):
   once. Not wired yet: the kerb's dust and the fender's glint, the depot call, the order talk and
   the steer tip (ported in the branch, `DepotCall`/`OrderTalk`/`SteerTip`).
 - **Still not wired**: the tutorial and the speech bubbles, New Move cards (no clips:
-  `runEndFinale` answers false), haptics, sound, Game Center, the crash replay and iris, the
+  `runEndFinale` answers false), haptics, sound, Game Center, the
   combo meter, the cargo chip, the siren glow. The flow's own `RunEnd` card is built but the
-  SwiftUI `RunEndView` runs its own beats. `Timers` advance with the sim's steps rather than the
-  wall clock, which agree while there is no slow motion.
+  SwiftUI `RunEndView` runs its own beats. `Timers` advance with `Game.frame`'s wall steps, before
+  the slow motion dilates the sim's (the crash replay and iris are wired: see the crash section).
 - **Merge fixes**: the UI branch's `BoostMeter.swift` duplicated `Game/BoostMeter.swift` (the traced
   one, kept; its `State` is now `Equatable`), and its `ComboMeter.swift` is `ComboMeterDisplay.swift`
   so the two file names don't collide. `project.yml` turns off the app icon, as the asset catalog

@@ -54,6 +54,10 @@ final class Game {
     var onTick: ((Double) -> Void)? = nil
     /// The taxi trail's sounds and buzzes (game/taxifx.js's `sfx`/`haptic` calls), for the sound.
     var onTaxiFx: ((TaxiFxEvent) -> Void)? = nil
+    /// The crash: the collisions, the wreck, the replay and the iris (Game/CrashWire.swift).
+    private(set) var crash: CrashWire?
+    /// What a crash asks of the sound and the hand (`sfx` and `haptic` in main.js's hooks).
+    var onCrashCue: ((CrashCue) -> Void)? = nil
     /// The opening vignette (Data/opening.json; game/opening.js): the garage door rolls up and the
     /// taxi creeps out onto the street, then hands over. `-vignette 0`, `-pickup` and `-steps` land
     /// it at once, as `?vignette=off` does.
@@ -207,6 +211,8 @@ final class Game {
             }
         }
         buildStreetLife(kit: kit, simURL: url)
+        // After the effects and the box spill, which its hooks fire (main.js L2958-3087, L4074-4404).
+        crash = CrashWire(game: self, kit: kit)
         if let ourl = Bundle.main.url(forResource: "opening", withExtension: "json") {
             let data = try OpeningData.load(ourl)
             if let site = data.garage {
@@ -406,6 +412,13 @@ final class Game {
         h.comboBest = { [unowned self] in self.combo.state.best }
         h.taxiHurt = { [unowned self] in (self.traffic.taxi.hp ?? TAXI_HP) < TAXI_HP }
         h.taxiCrashed = { [unowned self] in self.traffic.taxi.crashed }
+        // L6501: the iris closes on the taxi's wreck, or on the ending's spot. LOOK: `reducedMotion`
+        // (the OS setting) is not read, so it always plays.
+        h.irisWanted = { [unowned self] in self.crash?.irisWanted ?? false }
+        h.irisDone = { [unowned self] in self.crash?.iris.done() ?? true }
+        h.irisActive = { [unowned self] in self.crash?.iris.active() ?? false }
+        h.irisStart = { [unowned self] in self.crash?.irisStart() }
+        h.irisTick = { [unowned self] in self.crash?.irisTick() }
         flow = RunFlow(store: Progress.pageStore, settings: GameSettings.shared, fares: fares, waves: waves, timers: timers,
                        hooks: h, skipTitle: skipTitle)
         // The web reloads into a Snow Day (or out of one); the app rebuilds the weather instead.
@@ -424,23 +437,27 @@ final class Game {
             || d.bool(forKey: "pickup") || d.string(forKey: "drive") != nil
     }
 
-    /// The game's part of each command (the taxi, the boost, the combo), then the UI's through `onFlow`.
-    /// The systems a reset step names that are not ported yet (the replay, the events, the wrecks,
-    /// the weather, the opening) have nothing to reset.
+    /// The game's part of each command (the taxi, the boost, the combo, the crash), then the UI's
+    /// through `onFlow`. The systems a reset step names that are not ported yet (the events, the
+    /// weather) have nothing to reset.
     func perform(_ commands: [RunFlow.Command]) {
         let taxi = traffic.taxi
         for c in commands {
             switch c {
-            case .end(_, let vacate):
+            case .end(let ending, let vacate):
                 taxi.crashed = true
                 taxi.v = 0
                 boost.release()
                 if vacate { traffic.setTaxiOccupied(false) }
+                crash?.ended(ending)
+            case .startReplay:
+                crash?.startReplay()
             case .clearRoute:
                 taxi.route = []; taxi.pendingTarget = nil
             case .releaseControls:
                 setPedal(nil)
             case .reset(let step):
+                crash?.reset(step)
                 switch step {
                 case .boostRelease: boost.release()
                 case .releaseBrake, .releaseGas, .dropPedalGesture: setPedal(nil); stick = nil
@@ -474,22 +491,38 @@ final class Game {
         if paused { pose(); return }
         pending = min(pending + max(0, seconds), 0.25)
         while pending >= Game.step - 1e-9 {
-            tick(Game.step)
+            frame(Game.step)
             pending -= Game.step
         }
         pose()
     }
 
+    /// main.js `frame()`'s head (L9238-9297), one fixed step of wall time: the flow's timers and its
+    /// cue, then the crash replay (which holds the frame outright: nothing steps under it), then the
+    /// slow motion, which hands `tick` fewer sim seconds than the wall step.
+    func frame(_ wallDt: Double) {
+        // The web's timers run on the wall clock (`performance.now()`): these on the steps of it.
+        timers.advance(by: wallDt * 1000)
+        if let flow { perform(flow.frame()) }                // L9245, before the tick
+        if let crash, crash.replayFrame(wallDt) { return }
+        tick(crash?.dilate(wallDt) ?? wallDt)
+    }
+
+    /// A tap while the crash replay plays skips it (main.js `skipReplay`). Answers whether it took it.
+    func skipReplay() -> Bool { crash?.skipReplay() ?? false }
+    /// The iris was tapped (iris.js `onSkip`): straight to its end.
+    func skipIris() { crash?.iris.tap() }
+    /// `body.replaying`.
+    var replaying: Bool { crash?.replaying ?? false }
+
     /// main.js `tickRiverWater` and `edgeFogTime`: the water's and the fog bank's clocks.
     private(set) var waterTime = 0.0
     private(set) var edgeFogTime = 0.0
 
+    /// One step of the world at `dt` sim seconds (main.js `frame()` from L9297 on). `frame(_:)` is the
+    /// way in: it runs the flow and the replay first.
     func tick(_ dt: Double) {
         let taxi = traffic.taxi
-        // APPROX: the web's timers run on the wall clock; these on the sim's steps, which are the
-        // same at 1x (the ending's slow motion is not ported) and stop while paused.
-        timers.advance(by: dt * 1000)
-        if let flow { perform(flow.frame()) }                // L9245, before the tick
         // main.js L9408-9409: `rain.update(dt, camera)`, `applyWeather(dt)`, on last frame's camera.
         // Night, for the searchlight, the steam and the mist: off the sun's own power (L9405).
         var dark = 0.0
@@ -499,6 +532,7 @@ final class Game {
         }
         fx?.updateEarly(dt, taxi: taxi, taxiWorld: compose(traffic.taxiPose.position, traffic.taxiPose.quaternion, SIMD3(repeating: TAXI_SCALE)),
                         free: freeDrive?.active() ?? false, dark: dark)
+        crash?.updateEarly(dt)                               // L9394-9403
         watch.update(dt, taxi, max(0, traffic.taxiPose.position.y))   // main.js L9419-9425
         hoopers?.update(dt)
         boombox?.update(dt)
@@ -535,8 +569,10 @@ final class Game {
         // Before the traffic: the vignette *is* the taxi's physics while it runs (main.js L9457).
         opening?.update(dt)
         if !debugPickup { freeDrive?.update(dt) }   // -pickup drives the taxi itself until the rider boards
+        crash?.forceCrash(dt)                                // -crash
         taxi.stickNudge = 0
         traffic.update(dt)
+        crash?.afterTraffic(dt)                              // L9639-9644: the collisions, the damage
         boats?.update(dt)                                    // L9693
         drawbridge?.update(dt, traffic.cars)                 // L9695
         roadwork?.update(dt, taxi, traffic.cars, fares?.occupiedSpots().map { (i: $0.i, j: $0.j) } ?? [])   // L9699-9708
@@ -547,11 +583,13 @@ final class Game {
         if debugPickup { debugDriveToRider(dt) }
         onTick?(dt)
         updateFares(dt)                                      // L9941-10060
+        crash?.updateLate(dt)                                // L9896
         updateRouteBand(dt)                                  // L10245-10257
         fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive())
         waterTime += dt
         edgeFogTime += dt
         updateCamera(dt)
+        crash?.record()                                      // L10353
     }
 
     /// main.js L9941-10060, the part of each event that is the game's rather than the sound's
@@ -706,7 +744,7 @@ final class Game {
         return rideGuide?.path != nil ? rideGuide : nil
     }
 
-    /// main.js L9775-9847, the rungs that exist so far: free driving's follow.
+    /// main.js L9775-9847, the rungs that exist so far: the vignette, the ending, free driving's follow.
     private func updateCamera(_ dt: Double) {
         let taxi = traffic.taxi
         let free = !taxi.crashed
@@ -716,7 +754,9 @@ final class Game {
             camera.updateShake(dt, aspect)
             return
         }
-        if free && !cameraTakenOver {
+        if let crash, let spot = crash.endSpot {               // L9804: the ending, closing with the iris
+            camera.focusOn(spot.x, spot.z, crash.endZoom * crash.iris.zoom(), dt, aspect, crash.iris.active() ? 4.5 : 2.4)
+        } else if free && !cameraTakenOver {
             let gain = min(taxi.v / 20, 1)
             camera.followXZ(taxi.x, taxi.z, dt, START_FOLLOW_SMOOTHING, aspect,
                             FollowAim(x: cos(taxi.yaw), z: -sin(taxi.yaw), gain: gain * QUARTER_VIEW.lead, speed: taxi.v))
@@ -730,6 +770,7 @@ final class Game {
     func pose() {
         guard let kit else { return }
         taxiMesh?.pose(traffic.taxiPose)
+        crash?.pose(kit: kit)                // the taxi's group off the wreck's stand-in, its parts, the driver
         drawbridge?.pose(kit: kit, lampOn: world?.lampOn, lampOff: world?.lampOff)
         boats?.pose(kit: kit)
         ltrain?.pose(kit: kit)
@@ -772,9 +813,16 @@ final class Game {
         return out
     }
 
-    /// Every pool the game fills this frame, by its mesh's name.
+    /// Every pool the game fills this frame, by its mesh's name: the replay's frame while it plays.
     func vehicles() -> [String: InstanceSet] {
+        if let crash, crash.replaying { return crash.replayVehicles() }
+        return liveVehicles()
+    }
+
+    /// The live pools, as the tape samples them.
+    func liveVehicles() -> [String: InstanceSet] {
         var out = traffic.vehicleInstances(rig: rig)
+        if let crash { out.merge(crash.instances()) { a, _ in a } }
         if let fx { out.merge(fx.instances()) { a, _ in a } }
         if let wake = boats?.wake {
             out["boat-wake"] = InstanceSet(count: wake.alphas.count, matrices: wake.matrices, colors: [], alphas: wake.alphas)

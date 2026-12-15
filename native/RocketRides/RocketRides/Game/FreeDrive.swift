@@ -429,6 +429,15 @@ final class FreeDrive {
         taxi.kerbLift = 0
     }
 
+    /// Put the taxi somewhere by hand mid-drive (`-crash`, Game/CrashWire.swift): the body and this
+    /// module's own copy of where it is, so the next step carries on from there. Not in the web.
+    func place(x: Double, z: Double, yaw: Double, v: Double) {
+        self.x = x; self.z = z; self.yaw = yaw
+        slip = 0; spin = 0
+        taxi.x = x; taxi.z = z; taxi.yaw = yaw; taxi.v = v
+        taxi.prevSteerYaw = yaw
+    }
+
     func update(_ dt: Double) {
         if wasStaged && !taxi.staged { unstagedAt = XZ(x: taxi.x, z: taxi.z) }
         wasStaged = taxi.staged

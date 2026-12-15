@@ -341,6 +341,39 @@ extension Traffic {
         }
         if car.isTruck { put(.truckBoxes, car.instanceIndex, matrix) }
     }
+    /// A struck car's wreck shell as the game draws it (main.js `traffic.wreckShell`'s copy: the
+    /// body, the wheels as they stood, the bumpers at rest, a truck's box, a cruiser's cab and
+    /// housing, and no lamps) at `matrix`, its paint scaled by `keep` (game/wreckage.js's scorch).
+    /// The traffic's own pass skips a crashed car, so what is written here stays until the next call.
+    func writeWreckShell(_ car: Car, _ matrix: M4, keep: Double) {
+        guard let rig else { return }
+        let slot = car.instanceIndex
+        let bodyInst = bodyMeshFor(car)
+        put(bodyInst, slot, matrix)
+        if !car.isTruck { put(.carConvertibleInterior, slot, bodyInst == .carConvertible ? matrix : zeroMatrix) }
+        if car.isTruck { put(.truckBoxes, slot, car.flatbed ? zeroMatrix : matrix) }
+        let front = car.isTruck ? rig.truckFront : rig.front
+        let wq = axisAngle(SIMD3(0, 1, 0), car.wheelAngle)
+        for (w, anchor) in front.enumerated() {
+            put(car.isTruck ? .truckWheels : .carWheels, slot * front.count + w, multiply(matrix, compose(anchor, wq, one)))
+        }
+        let ends = car.isTruck ? rig.truckBumpers : rig.bumpers
+        for e in 0..<2 { put(car.isTruck ? .truckBumpers : .carBumpers, slot * 2 + e, multiply(matrix, compose(ends[e], identityQ, one))) }
+        if !car.isTruck {
+            let s = car.police ? 1.0 : 0.0
+            put(.carSirenHousing, slot, multiply(matrix, compose(rig.sirenHousing, identityQ, SIMD3(repeating: s))))
+            put(.carPoliceCab, slot, multiply(matrix, compose(.zero, identityQ, SIMD3(repeating: s))))
+        }
+        let base = modelOf(car) == "westfalia" ? SIMD3<Double>(1, 1, 1) : bodyColor(car)
+        let tint = base * keep
+        buffers[bodyInst.rawValue].paint(slot, tint)
+        let wheels: Mesh = car.isTruck ? .truckWheels : .carWheels
+        for w in 0..<front.count { buffers[wheels.rawValue].paint(slot * front.count + w, tint) }
+    }
+    /// The paint `buildBuffers` gave the car, after a wreck shell scorched it.
+    func restorePaint(_ car: Car) {
+        if car.isTruck { paintTruck(car, car.instanceIndex) } else { paint(car, car.instanceIndex) }
+    }
     /// The end of the render pass: the headlights' counts follow the brake lights'.
     func syncLampCounts() {
         setCount(.carHeadlights, buffers[Mesh.carBrakeLights.rawValue].count)

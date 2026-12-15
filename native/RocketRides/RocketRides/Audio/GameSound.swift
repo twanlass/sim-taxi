@@ -3,7 +3,8 @@ import Foundation
 // The game's sound, wired: main.js's sfx calls for what the app runs today (docs/native.md, slice 6).
 // `Game` knows nothing of audio (the Mac trace tools compile Game/ without Audio/), so this hangs off
 // its hooks: `onTick` for the per-step frame (L9603-9614), `onTaxiFx` for the trail's sounds and
-// buzzes (L7375-7682) and the fare events (L9941-10060).
+// buzzes (L7375-7682), `onCrashCue` for the crash's (Game/CrashWire.swift) and the fare events
+// (L9941-10060).
 final class GameSound {
     let sound: AppAudio
     private weak var game: Game?
@@ -14,6 +15,18 @@ final class GameSound {
         self.game = game
         game.onTick = { [weak self] dt in self?.frame(dt) }
         game.onTaxiFx = { [weak self] e in self?.sound.taxiFx(e) }
+        game.onCrashCue = { [weak self] c in self?.crashCue(c) }
+    }
+
+    /// The crash's sounds and buzzes (main.js L3048, L3080, L4150-4157, L4216, L4297).
+    private func crashCue(_ c: CrashCue) {
+        switch c {
+        case .bump(let closing, let lost): sound.event(.bump(closing: closing, comboLost: lost))
+        case .wreck: sound.event(.wreck)
+        case .crushBang(let gain, let rate): sound.event(.crushBang(gain: gain, rate: rate))
+        case .replayImpact: sound.event(.replayImpact)
+        case .ejectionLand(let hard): sound.event(.ejectionLand(hard: hard))
+        }
     }
 
     /// main.js L9460 and L9603-9614.

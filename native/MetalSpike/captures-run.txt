@@ -1,0 +1,12 @@
+08:40:26 s3-sh1-60 probe: thermal nominal
+08:41:30 SUMMARY s3-sh1-60 {"fps":59.983333333333334,"seconds":60,"medianGpuMs":8.633791585452855,"p95GpuMs":8.81537504028529,"frames":3599} thermal nominal
+08:41:55 s3-sh0-60 probe: thermal nominal
+08:42:59 SUMMARY s3-sh0-60 {"seconds":60,"p95GpuMs":3.9567500352859497,"fps":59.983333333333334,"medianGpuMs":3.8575000362470746,"frames":3599} thermal nominal
+08:43:25 s1.7-sh1-60 probe: thermal nominal
+08:44:30 SUMMARY s1.7-sh1-60 {"fps":60,"medianGpuMs":5.59149996843189,"frames":3600,"p95GpuMs":5.656874971464276,"seconds":60} thermal nominal
+08:44:55 fx1.5-sh1-60 probe: thermal nominal
+08:45:59 SUMMARY fx1.5-sh1-60 {"frames":3600,"seconds":60,"medianGpuMs":11.057208408601582,"p95GpuMs":11.227083276025951,"fps":60} thermal nominal
+08:46:24 fx1-sh1-60 probe: thermal nominal
+08:47:28 SUMMARY fx1-sh1-60 {"p95GpuMs":11.844458291307092,"seconds":60,"medianGpuMs":10.390875046141446,"frames":3599,"fps":59.983333333333334} thermal nominal
+08:47:53 s3-sh1-120 probe: thermal nominal
+08:48:58 SUMMARY s3-sh1-120 {"medianGpuMs":6.69025001116097,"fps":119.98333333333333,"p95GpuMs":7.2988750180229545,"frames":7199,"seconds":60} thermal nominal

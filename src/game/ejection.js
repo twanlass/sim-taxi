@@ -157,8 +157,12 @@ export function createEjection(scene, { roadY = 0, onLand = null } = {}) {
   // root: position on the road and facing. pivot: the tumble, about the middle of the body.
   const root = new THREE.Group();
   const pivot = new THREE.Group();
+  // Named for the native port's kit (docs/native.md), which poses them by name.
+  root.name = 'ejection';
+  pivot.name = 'ejection-pivot';
   root.scale.setScalar(SCALE);
   const holder = new THREE.Group();
+  holder.name = 'ejection-holder';
   holder.position.y = -CENTRE;
   holder.add(person.group);
   pivot.add(holder);
