@@ -1215,6 +1215,19 @@ export function createPerson({
     group.scale.setScalar(1);
   }
 
+  // Names for the native port's kit (docs/native.md): every joint a pose turns is addressable there.
+  group.name = 'person';
+  rig.name = 'person-rig';
+  chest.name = 'chest';
+  torso.name = 'torso';
+  bagPivot.name = 'bagPivot';
+  for (const [name, mesh] of Object.entries({
+    legL, legR, armL, armR, shinL, shinR, foreL, foreR,
+    mask, cap, jacket, sackBag, sackNeck,
+    coat, belt, coatTrim, beard, hatBrim, hatCrown, hatTip, bobble, toySack, toyNeck,
+  })) mesh.name = name;
+  for (const kind of LUGGAGE_KINDS) luggage[kind].name = `luggage-${kind}`;
+
   rest();
   wave(0);
   // One shadow draw for the nine pieces in the movers' map (game/shadowproxy.js).
