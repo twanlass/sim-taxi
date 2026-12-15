@@ -9,8 +9,10 @@ import QuartzCore
 struct RocketRidesApp: App {
     var body: some Scene {
         WindowGroup {
-            GameHost()
-                .ignoresSafeArea()
+            ZStack {
+                GameHost().ignoresSafeArea()
+                GameOverlay()   // the 2D interface (UI/GameOverlay.swift)
+            }
                 .statusBarHidden(true)
                 .persistentSystemOverlays(.hidden)
         }
@@ -58,6 +60,7 @@ final class GameView: UIView {
                 for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game!.tick(Game.step) }
                 game!.pose()
                 syncRenderer()
+                GameUI.shared.attach(game!)   // the stick and the pedals drive it (UI/GameBridge.swift)
             } catch { print("[native] sim load failed: \(error)") }
         }
 
