@@ -173,6 +173,8 @@ final class CrashWire {
             }
         }
         taxiGroup.scale = CV3(repeating: TAXI_SCALE)
+        taxiGroup.position = traffic.taxiPose.position                    // for a frame drawn before the first step
+        taxiGroup.quaternion = traffic.taxiPose.quaternion
         taxiRig = TaxiDamageRig(group: taxiGroup, pods: pods)
         taxiDamage = TaxiDamage(damage: taxiRig, taxi: traffic.taxi, maxHp: TAXI_HP, fx: crashFx, roadY: ROAD_Y)
         let carDamageRng = Rng(run + 137)
@@ -595,7 +597,8 @@ final class CrashWire {
     // MARK: - `-crash`
 
     /// `-crash <seconds>`: that long into the run (the vignette done, free driving), the taxi is put
-    /// FORCE_GAP in front of the nearest car still on a straight, facing it at FORCE_SPEED with the
+    /// FORCE_GAP in front of the nearest car with that much of its lane left, off the bridges,
+    /// facing it at FORCE_SPEED with the
     /// gas down and one hit point left. The collision check does the rest: the crash is a real
     /// impact, so the closing speed (and so whether the driver is thrown) is the run's own.
     func forceCrash(_ dt: Double) {
@@ -607,7 +610,10 @@ final class CrashWire {
         var best: Car? = nil
         var bestD = Double.infinity
         for car in game.traffic.cars where car !== taxi && !car.crashed && !car.staged && car.state == "drive" {
-            if car.lane.length - car.s < FORCE_GAP + 6 { continue }     // room ahead of it on its own lane
+            if car.lane.length - car.s < FORCE_GAP { continue }         // room ahead of it on its own lane
+            // On the flat: an arched bridge's deck would put the wreck four units up in the air.
+            let ax = car.x + cos(car.yaw) * FORCE_GAP, az = car.z - sin(car.yaw) * FORCE_GAP
+            if abs(deckHeightAt(car.x, car.z).y) > 0.01 || abs(deckHeightAt(ax, az).y) > 0.01 { continue }
             let d = hypot(car.x - taxi.x, car.z - taxi.z)
             if d < bestD { bestD = d; best = car }
         }
