@@ -24,5 +24,5 @@ done
 printf ']\n' >> "$reg"
 deps=$(for d in $deps; do echo "RocketRides/$d"; done | sort -u | tr '\n' ' ')
 exec swiftc ${OPT:--O} -o "$out" RocketRides/Sim/*.swift RocketRides/Render/Kit.swift \
-  RocketRides/Game/ThreeMath.swift RocketRides/Game/AmbientData.swift $deps \
+  RocketRides/Game/ThreeMath.swift RocketRides/Game/JSMath.swift RocketRides/Game/AmbientData.swift $deps \
   tools/ambienttrace/main.swift tools/ambienttrace/TraceOut.swift "$reg" $files

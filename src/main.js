@@ -3018,7 +3018,7 @@ const locoFlame = tagFx(scene, () => createLocoFlame(scene));
 // its own (`RIVAL_CHASE`, a lifted cruise ceiling), so what it shows is when it is spending it: lit
 // above RACER_FLAME_SPEED, out as it brakes for a corner, the way the player's thumb goes on and off
 // the pill. Off an ordinary car body, so the pipe is at the back of CAR_LEN rather than the taxi's.
-const racerFlame = tagFx(scene, () => createLocoFlame(scene, { back: CAR_LEN / 2 + 0.05 }));
+const racerFlame = tagFx(scene, () => createLocoFlame(scene, { back: CAR_LEN / 2 + 0.05, name: 'racer-flame' }));
 // 1.5× ordinary cruise (8.5): well clear of anything traffic does, and reached a second or so off
 // every corner on the racer's 21.7 ceiling.
 const RACER_FLAME_SPEED = 12.75;
@@ -4456,7 +4456,7 @@ const skids = tagFx(scene, () => createSkidMarks(scene));
 // A bigger pool than the rubber's because it is laid on every straight, not only in a slide: two
 // stamps per TRACK_STEP at the 34 u/s Loco top is ~162 a second, ~450 alive across a 2.8s life.
 const wetTracks = tagFx(scene, () => createSkidMarks(scene, {
-  tint: paletteColor('wetTrack'), max: 512, life: 2.8, alpha: 0.5, width: 0.55,
+  tint: paletteColor('wetTrack'), max: 512, life: 2.8, alpha: 0.5, width: 0.55, name: 'wet-tracks',
 }));
 
 // Lane-width, so it is sized in world units and needs no pixel factor: it is paint on the road

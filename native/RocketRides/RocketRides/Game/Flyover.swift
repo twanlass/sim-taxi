@@ -96,6 +96,9 @@ final class Flyover {
     private(set) var trailPositions = planeTrailPositions(0)
     /// Bumped when `trailPositions` changes, so the renderer uploads it once per flight.
     private(set) var trailVersion = 0
+    /// The streamers as the renderer uploads them, by node name: positions only (unindexed, white;
+    /// the fade is the node's opacity). Normals are left empty, the material is unlit.
+    func geometries() -> [String: DynamicGeometry] { ["plane-trails": DynamicGeometry(positions: trailPositions)] }
     /// What `plane.setFade` last left on the materials (they start opaque). `state.fade` is zeroed
     /// when a flight ends; the materials are not touched then, the group is just hidden.
     private(set) var placedFade = 1.0

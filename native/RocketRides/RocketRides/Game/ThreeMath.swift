@@ -37,9 +37,8 @@ func threeEuclideanModulo(_ n: Double, _ m: Double) -> Double { ((n.truncatingRe
 /// JS `%` on doubles.
 func jsFmod(_ a: Double, _ b: Double) -> Double { a.truncatingRemainder(dividingBy: b) }
 // `Math.sign` is `jsSign` (Sim/Traffic.swift).
-/// `Math.hypot` for two and three terms (V8 scales by the largest term; for the magnitudes here the
-/// result agrees with sqrt of the sum to an ulp, which is inside the trace's tolerance).
-func jsHypot(_ a: Double, _ b: Double) -> Double { (a * a + b * b).squareRoot() }
+/// `Math.hypot` of three terms (V8 scales by the largest term; for the magnitudes here the result
+/// agrees with sqrt of the sum to an ulp, inside the trace's tolerance). Two terms: Game/JSMath.swift.
 func jsHypot(_ a: Double, _ b: Double, _ c: Double) -> Double { (a * a + b * b + c * c).squareRoot() }
 
 /// Quaternion.setFromEuler, any order.

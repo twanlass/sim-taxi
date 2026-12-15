@@ -89,7 +89,7 @@ This is the one the Sheep port proved, applied here.
 | bundle id | **`com.twanlass.rocketrides.native`**, a development id of its own, so the App Store / TestFlight app (`ios/`) is never touched |
 | `native/RocketRides/RocketRides/Render/` | Metal: the renderer, passes, `.metal` shaders |
 | `native/RocketRides/RocketRides/Sim/`, `Game/`, `City/` | Ported JS, one Swift file per JS file, same names |
-| `native/RocketRides/Data/` | Baked files the app ships: `city.bin` (`tools/bake.mjs`) and `sim.json` (`tools/simstate.mjs`). Generated and git-ignored. |
+| `native/RocketRides/Data/` | Baked files the app ships: `city.bin` (`tools/bake.mjs`), `sim.json` (`tools/simstate.mjs`) and `ambient.json` (`tools/ambientstate.mjs`). Generated and git-ignored. |
 | `native/RocketRides/stations/` | **Test data: kept out of the bundle.** Station dumps and the web's own stills. Pushed to the phone at test time (`devicectl device copy to`) or read by the simulator from a path. |
 | `native/RocketRides/shots/` | The committed comparison sheets, one per slice |
 | `native/MetalSpike/` | The GPU spike. Kept as the measuring stick; not developed further. |
@@ -249,6 +249,74 @@ Title, splash, menus, settings, Story days and Arcade waves, run end, scores, sa
 
 Rain, snow, the squall, lightning, and any effects still left over.
 
+## Beside the slices: the particle effects and the ambient animations (logic done, not yet drawn)
+
+Ported ahead of the slices that will draw them, because they are self-contained: each is a web
+module with a seed and an `update`, and each can be proven on its own. **Nineteen traces, every one
+agreeing with the web to 3e-14 or better** (state) and to 2e-16 (what three holds in
+Float32Arrays): `node tools/ambienttrace.mjs --diff`.
+
+- **The taxi's trail** (`Game/`): `Skidmarks.swift` (both pools, as the vertex arrays the web
+  rewrites), `Dust.swift`, `Spray.swift`, `Flames.swift`, `Sparks.swift`, `LocoFlame.swift`,
+  `Impact.swift`, `Glint.swift`, `Carry.swift`, and **`TaxiFx.swift`**: main.js's own glue
+  (`layRubber`, `stampRearRubber`/`stampAllRubber`, `freeWallSparks`, `wetTyres`, `pondSplash`,
+  `kickDust`, and the effects half of `traffic.onTaxiLand`), which reads the taxi `Car` and calls the
+  effects. Where main.js plays a sound, buzzes or shakes the camera, `TaxiFx.onEvent` is called
+  with the same arguments.
+- **The ambient city**: `Clouds.swift`, `Flyover.swift`, `Chopper.swift`, `TubeMan.swift`,
+  `Crane.swift`, `Signs.swift` (the burger sign, the vet's, the depot's neon, door and lamp, the
+  graveyard's mist, the roadside lot), `ManholeSteam.swift`, `Leaves.swift`, `TreeSway.swift`, and
+  `Foliage.swift` (main.js's `driveThroughFoliage`).
+- **`Game/ThreeMath.swift`** is the three.js maths these lean on, operation for operation:
+  `Object3D.updateMatrix` on any Euler order (`Dummy`), `Quaternion.setFromUnitVectors`,
+  `setFromRotationMatrix`, `slerp`, `Matrix4.lookAt`, `Color.lerp`, the sRGB transfer, and
+  `F32Array`, which reads as a double and stores as a float the way a `Float32Array` does.
+- **`tools/ambientstate.mjs` → `Data/ambient.json`**: what an effect reads off the built city and
+  Swift cannot regenerate. One section per module (`tools/ambientstate/<module>.mjs`): the clouds'
+  shapes and lanes, the helipad, the crane's site, the signs' pivots, the manholes, the park's tree
+  crowns, every tree and flower bed the taxi can drive through, the taxi's axles and the pond. The
+  whole palette goes in as three holds it (linear rgb), so no colour is retyped.
+  `Game/AmbientData.swift` reads it.
+
+How each is proven: `tools/ambienttrace/<module>.mjs` builds the real web module in Node at the
+web's seed offset and drives it through a scripted sequence at 1/60 (bursts with every option
+main.js passes, slow-motion steps, pools wrapping, several minutes of the ambient ones);
+`native/RocketRides/tools/ambienttrace/<Module>Trace.swift` does the same with the Swift port;
+both write the state and the instance matrices, colours and alphas (or node transforms) every few
+steps.
+
+```
+node tools/ambientstate.mjs                            # Data/ambient.json
+node tools/ambienttrace.mjs                            # the web side, into native/RocketRides/build/ambient/
+native/RocketRides/tools/ambienttrace/build.sh         # the Swift side as a Mac tool (about 50 s)
+(cd native/RocketRides && build/ambient/ambienttrace build/ambient)
+node tools/ambienttrace.mjs --diff                     # one line per module: ok / FAIL, max diffs
+```
+
+Things worth knowing before wiring them:
+
+- **The glue traces run main.js's own text.** main.js boots a page and cannot be imported, so
+  `taxifx.mjs` and `foliage.mjs` cut the functions out of its source (each cut asserts its
+  anchors) and evaluate them over stand-ins. Nothing is retyped, so a change to the glue shows up
+  as a failing diff rather than as a stale copy.
+- **`Math.random` has to be seeded after the scene is built** in a trace: three draws every
+  object's uuid from it. (Skid marks jitter off `Math.random`; so does the impact's spin.)
+- **A pool is filled by name**: `dust`, `spray`, `sparks`, `flames`, `leaves`. Each class has
+  `instances() -> [String: InstanceSet]`. Geometry the web rewrites is handed over the same
+  way, as `geometries() -> [String: DynamicGeometry]`: `skid-marks` and `wet-tracks`
+  (`TaxiFx.geometries()`), and `plane-trails`. Things that are posed nodes have `pose(kit:)`; those
+  compile but have not run against a kit, because the names this slice added to the web
+  (below) are not in `kit.bin` until it is baked again.
+- **Looks the renderer does not have yet are marked `// LOOK:`** in the Swift, each with what the
+  web shader or material does: the skid marks' rewritten geometry (`positions`, `colors`,
+  `indices`), the plane's streamers, the depot's neon colours and door, tree sway's vertex offset
+  (four `sway` slots and `swayDir`, keyed on `aEntry.xy`; needed in both depth passes too), manhole
+  steam's fragment shader, the glint's shader, the tube man's skinned body, and every opacity or
+  colour the web sets on a shared material.
+- **City 71624 has no tube man** (its roadside lot is the gas station), so `ambient.json`'s
+  `tubeman.at` is null and the app should not build one there. The cloud shapes depend on the *run*
+  seed (`tools/ambientstate.mjs --run`), so the kit's cloud meshes and this bake must use the same.
+
 ## Waiting on the phone
 
 From 2026-12-14 the slices are built and measured in the iOS Simulator only: the phone is away.
@@ -280,6 +348,14 @@ out of date.
 | `Sim/RoadNet.swift` | `src/city/roadnet.js` (queries; the network is baked), `src/city/river.js` (`deckHeightAt`) | b5753cb5 |
 | `Sim/Traffic.swift` | `src/sim/traffic.js` (the ambient model) | b5753cb5 |
 | `Sim/Vehicles.swift` | `src/sim/traffic.js` (`writeAmbient`, `writeLight`, the pose) | b5753cb5 |
+| `Game/ThreeMath.swift` | three r0.180 `math/` (`Quaternion`, `Matrix4`, `Euler`, `Color`, `MathUtils`) | 8f2ea6a5 |
+| `Game/Skidmarks.swift`, `Dust.swift`, `Spray.swift`, `Flames.swift`, `Sparks.swift`, `LocoFlame.swift`, `Impact.swift`, `Glint.swift` | `src/game/` files of the same names | 8f2ea6a5 |
+| `Game/Carry.swift` | `src/util/carry.js` | 8f2ea6a5 |
+| `Game/TaxiFx.swift` | `src/main.js`: `layRubber`, `stampRearRubber`, `stampAllRubber`, `freeWallSparks`, `wetTyres`, `pondSplash`, `kickDust`, `traffic.onTaxiLand` (effects); `src/city/pond.js` (`pondDist`) | 8f2ea6a5 |
+| `Game/Clouds.swift`, `Flyover.swift`, `Chopper.swift`, `TubeMan.swift`, `ManholeSteam.swift`, `Leaves.swift`, `TreeSway.swift` | `src/game/` files of the same names | 8f2ea6a5 |
+| `Game/Crane.swift` | `src/city/crane.js` (`update`) | 8f2ea6a5 |
+| `Game/Signs.swift` | the `update`s of `src/city/burgerjoint.js`, `vetclinic.js`, `garage.js`, `graveyard.js`, `roadside.js` | 8f2ea6a5 |
+| `Game/Foliage.swift` | `src/main.js`: `foliageHits`, `driveThroughFoliage` | 8f2ea6a5 |
 
 ## Handoff (2026-12-14, after slice 2)
 

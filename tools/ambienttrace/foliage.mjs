@@ -1,10 +1,12 @@
 // main.js's drive-through foliage: `foliageHits` (L3226) and `driveThroughFoliage()` (L3263) over
 // the real city's trees and beds, with the real leaves and tree sway. main.js boots a page and
-// cannot be imported, so the function below is a copy of it (as tools/zfight.mjs copies
-// `buildCity`); keep the two in step. The taxi is scripted: straight passes through big trees,
+// cannot be imported, so the function is cut out of its source text and evaluated here (the cut
+// asserts its anchors): nothing is retyped. The taxi is scripted: straight passes through big trees,
 // small trees and flower beds at speeds either side of FOLIAGE_MIN_V, in reverse, staged, with free
 // driving off, and one that stops inside, backs off short of the re-arm and comes back. The path is
 // handed to the Swift side as it was driven (`foliage.in.json`).
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { makeRng } from '../../src/util/rng.js';
 import { PALETTE } from '../../src/palette.js';
@@ -17,11 +19,6 @@ import { foliageCity } from '../ambientstate/foliagecity.js';
 
 // main.js L2666, L3250–L3260.
 const BIG_TREE_R = 0.9;
-const FOLIAGE_REACH = 0.55;
-const FOLIAGE_TRUNK_SLACK = 0.3;
-const FOLIAGE_REARM = 1.5;
-const FOLIAGE_MIN_V = 1.5;
-const FOLIAGE_GROUND_Y = KERB_H + 0.09;
 
 export default function run(t) {
   const layout = createLayout(makeRng(t.SEED));
@@ -40,41 +37,17 @@ export default function run(t) {
   let active = true;
   const freeDrive = { active: () => active, tune: { bodyR: FREE_TUNING.bodyR } };
   const traffic = { taxi: car };
-  const bloomTint = new THREE.Color();
 
-  // ---- main.js L3263, verbatim ----
-  function driveThroughFoliage() {
-    if (!leaves || !foliageHits.length || !freeDrive?.active()) return;
-    const car = traffic.taxi;
-    const body = freeDrive.tune.bodyR;
-    const speed = Math.abs(car.v ?? 0);
-    const vx = Math.cos(car.yaw) * (car.v ?? 0);
-    const vz = -Math.sin(car.yaw) * (car.v ?? 0);
-    for (const f of foliageHits) {
-      const reach = Math.max(body + f.r * FOLIAGE_REACH, f.post ? body + f.post + FOLIAGE_TRUNK_SLACK : 0);
-      const dx = car.x - f.x;
-      const dz = car.z - f.z;
-      if (Math.abs(dx) > reach + FOLIAGE_REARM || Math.abs(dz) > reach + FOLIAGE_REARM) { f.inside = false; continue; }
-      const d = Math.hypot(dx, dz);
-      if (d > reach + FOLIAGE_REARM) { f.inside = false; continue; }
-      if (f.inside || d > reach) continue;
-      f.inside = true;
-      if (car.staged || speed < FOLIAGE_MIN_V) continue;
-      if (f.kind === 'tree') {
-        if (treeSway && f.r >= BIG_TREE_R) treeSway.kick(f.x, f.z, vx, vz, 0.35 + speed / 16);
-        leaves.burst(f.x, f.y, f.z, f.r, f.color, Math.min(25, 8 + Math.round(speed * 0.9)),
-          { vx, vz, groundY: FOLIAGE_GROUND_Y });
-      } else {
-        const n = Math.min(8, 3 + Math.round(speed * 0.25));
-        leaves.burst(f.x, f.y, f.z, f.r, f.color, n, { vx, vz, groundY: FOLIAGE_GROUND_Y });
-        for (let k = 0; k < n; k++) {
-          bloomTint.set(PALETTE.bloom[(k + Math.floor(Math.abs(f.x * 7 + f.z * 13))) % PALETTE.bloom.length]);
-          leaves.burst(f.x, f.y, f.z, f.r, bloomTint, 1, { vx, vz, groundY: FOLIAGE_GROUND_Y });
-        }
-      }
-    }
-  }
-  // ---- end of the copy ----
+  // ---- main.js's own text: its constants and `driveThroughFoliage`, evaluated over the stand-ins above ----
+  const main = readFileSync(fileURLToPath(new URL('../../src/main.js', import.meta.url)), 'utf8');
+  const from = main.indexOf('\nconst FOLIAGE_REACH = 0.55;');
+  const to = main.indexOf('\n// The one span that lifts,', from);
+  if (from === -1 || to === -1 || !main.slice(from, to).includes('function driveThroughFoliage() {')) throw new Error('foliage: main.js anchors moved');
+  if (!/\nconst BIG_TREE_R = 0\.9;/.test(main)) throw new Error('foliage: main.js BIG_TREE_R is no longer 0.9');
+  // eslint-disable-next-line no-new-func
+  const driveThroughFoliage = new Function('deps', `with (deps) {${main.slice(from, to)}\nreturn driveThroughFoliage;\n}`)({
+    THREE, Math, PALETTE, KERB_H, BIG_TREE_R, leaves, foliageHits, freeDrive, traffic, treeSway,
+  });
 
   // The script: [x, z, yaw, v, staged, active] per frame.
   const big = foliageHits.filter((f) => f.kind === 'tree' && f.r >= BIG_TREE_R);
