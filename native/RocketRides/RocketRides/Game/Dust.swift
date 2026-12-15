@@ -29,7 +29,7 @@ let DUST_ROAD_Y = 0.3
 final class Dust {
     static let poolName = "dust"
     let rng: Rng
-    private let wreckSmokeTint: V3
+    let wreckSmokeTint: V3
     private(set) var set = InstanceSet()
     private var life = F32Array(MAX_PUFFS), span = F32Array(MAX_PUFFS)
     // Public so a burst's caller can push a puff it just added (the JS closes over these arrays).

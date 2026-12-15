@@ -234,10 +234,11 @@ final class CrashWire {
 
     // MARK: - The three hooks
 
-    /// `collisions.onBump` (L4135-4173), the parts that are ported: no patrol, no robo-taxis.
+    /// `collisions.onBump` (L4135-4173), the parts that are ported: no robo-taxis.
     private func bumped(_ e: BumpEvent) {
         let traffic = game.traffic
         hitCue.hit(damage: e.damage, hp: e.hp ?? 0, taxiX: e.taxi.x, taxiZ: e.taxi.z)
+        game.story?.copBumped(e.other)                       // L4143 `patrol.rammed(other)`
         if e.stalled { game.boost.cut() }
         let yaw = traffic.taxi.yaw
         let lost = game.combo.damage()
