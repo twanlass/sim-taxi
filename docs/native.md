@@ -102,7 +102,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 |---|---|
 | `-station <path>` | Load a station dump (camera, sun, time of day, frozen movers) instead of starting a run |
 | `-still <path>` | Render one frame offscreen to a PNG and quit. `-stillw`/`-stillh` set its size (default: the station's own). |
-| `-play` | Start a run (from slice 3) |
+| `-play <story\|arcade\|1>` | Skip the title and begin a run at once (`RunFlow`'s `skipTitle`, the web's reload into the run). `story`/`arcade` also store the mode, as the title's pick does; any other value keeps the saved one. `-still`, `-steps`, `-pickup` and `-drive` skip the title too, so the stills aids still show a run under way. |
 | `-seed <n>`, `-run <n>` | As `?seed`/`?run` on the web |
 | `-fixedstep 1` | 1/60 s per frame whatever the display does, as `?fixedstep` |
 | `-live 0` | Draw the station's frozen frame alone. On by default except for `-still`, so the parity stills stay frozen. |
@@ -256,8 +256,8 @@ in the web's order, stepped at a fixed 1/60, over the baked network and **the ki
 ### 4. The fare loop: the loop runs; the HUD and the marker's look are still to come
 
 The fare board runs in the app, in main.js's order (`Game.updateFares`, after the drawbridge),
-over Story's Friday as a fresh install opens on it (`game/days.js` `DAYS[0]`: 150 s, $150, no
-bank, no race), with Joystick mode's collect-by-driving-up (`setSteered(true)`).
+with the shift, target and difficulty floor the run flow plans (slice 7: Story's day, or Arcade's
+waves), no bank, and Joystick mode's collect-by-driving-up (`setSteered(true)`).
 
 - **Ported, file for file** (`Game/`): `Route.swift` (every `find*`, `planOrigin`, the path
   helpers), `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`,
@@ -278,9 +278,8 @@ bank, no race), with Joystick mode's collect-by-driving-up (`setSteered(true)`).
 - **In the app**: riders spawn, their discs run green to red, a rider let go is a strike, the
   third ends the run (`build/out` from `-steps 10000`). Shot: `shots/fares.jpg` (`-steps 1500
   -wide 1.8`; `-wide k` draws a still k times wider).
-- **Approximated, or not yet**: the HUD (money, clock, strikes, combo) is slice 7's, so the
-  events print as `[fares]` lines; the run end is the shell's, so a run that ends starts again
-  4 s later; `failed` does not wreck the taxi (the crash sequence is slice 5's); the robber's
+- **Approximated, or not yet**: the events also print as `[fares]` lines; the run's end is the
+  shell's run-end card (slice 7); `failed` does not wreck the taxi (the crash sequence is slice 5's); the robber's
   and Santa's kits are not in the kit (the web builds them on demand). The other `// LOOK:` items
   in `FaresPose.swift` (the rings' sweep, the select pop's emissive, the fades) are still open.
 - **The crystal's pie** is drawn by the renderer itself (flag 65536 in `Shaders.metal`):
@@ -320,25 +319,73 @@ Audio is an `AVAudioEngine` player pool with `sfx.js`'s mix table, reading the s
 
 Title, splash, menus, settings, Story days and Arcade waves, run end, scores, saved progress.
 
-**The 2D interface is merged (from `native-ui`) and the in-run HUD is wired.** `UI/` is SwiftUI
+**The 2D interface is merged (from `native-ui`), and the run flow drives it.** `UI/` is SwiftUI
 over the Metal view (`GameOverlay`), driven by one `HUDModel`; `-uipreview <state>` shows every
-screen over fake data, and `shots/ui-*.jpg` are those screens. What reads the live game
-(`UI/GameBridge.swift`):
+screen over fake data, and `shots/ui-*.jpg` are those screens. The modes and the run flow are
+ported (from `native-modes`, `Game/`):
 
-- **Controls:** the HUD's stick and pedals drive `Game` (`GameDriveActions`), and replace the
-  interim halves-of-the-screen layer except for taps on riders, which App.swift still takes first.
-- **HUD:** a Story run on Friday is assumed (`startRun`: `Fri`, $150 goal, 2:30 shift), as the
-  fare loop is configured. Each frame `feed` puts money, the shift clock, strikes, the taxi's place
-  on screen and the fare pointers (a waiting rider's kerb with its pie, or the drop-off of the one
-  aboard, in `fares.colorOf`). A delivery pops its pay (`popEarning`, or `popComboPayout` when the
-  combo paid) and the counter rolls when the pop lands. `shots/hud.jpg` is one after an $11 drop.
-- **Not yet wired:** the title, backstory, day cards, pause, run end and scores (the game still
-  restarts by itself 4 s after a game over), speech bubbles, the combo meter, the cargo chip, the
-  siren glow. These wait on the opening, modes and story ports that own the events behind them.
-- **Merge fixes:** the UI branch's `BoostMeter.swift` duplicated `Game/BoostMeter.swift` (the traced
+- **Pure modules**, file for file: `Days.swift` (the week, its save), `Progress.swift` (the seen,
+  unlock and demo flags, and the one key-value `Store`: `MemoryStore`, `DefaultsStore`),
+  `ScoreTable.swift` (highscores.js, `HighScores`), `Settings.swift` (settings.js, the one
+  `GameSettings`), `LocoStash.swift`, `RideShare.swift`, `GameCenter.swift`, `Recovery.swift`,
+  `QuickTips.swift`, `JSValue.swift` (JSON as the web reads and writes it), `Timers.swift`
+  (`setTimeout` on a clock the game advances).
+- **Screens as state**: `ShiftBar.swift`, `DayCard.swift`, `Backstory.swift`, `Tutorial.swift`,
+  `NewMove.swift`, `RunEnd.swift`, `Speech.swift` (a scripted bubble). The SwiftUI views draw the
+  same screens with beats of their own; these are the web's sequences, traced.
+- **`RunFlow.swift`**: main.js's closures that make the run (no state enum on the web: the mode,
+  `planDay`, `chooseMode`, the HUD's `show*`, what ends a run, `updateHud`'s run-end card,
+  `collectScores`, `closeDay`, `playAgain`, `rerun`, `resetRun`), as one class that is told what
+  happened and queues `Command`s for everything that is someone else's. Its header is the
+  integrator's contract.
+- **Proof**: `tools/modestrace.mjs` against `native/RocketRides/tools/modestrace` (the header of
+  each has the commands). Parts A (the pure modules) and B (the screens, on a fake DOM with
+  virtual timers) are **623 lines, every one exact**, re-run after the merge with the integration
+  line. Part C, `RunFlow` against main.js's own closures, is a stub on both sides
+  (`tools/modestrace-flow.mjs`, `tools/modestrace/Flow.swift`): **the flow is untraced**, checked
+  only by a scripted walk (title, backstory, Friday cleared, Saturday, the Snow Day rebuild, quit
+  to the title).
+
+**How the flow is wired** (`Game/Game.swift`, `UI/GameBridge.swift`, `App.swift`):
+
+- `Game` builds the `RunFlow` over the fare loop at boot (`makeFlow`) and answers its commands'
+  game side in `perform`: an ending stops the taxi (`crashed`, `v = 0`, the boost let go, the seat
+  emptied on a lost rider), and `resetRun`'s steps reset the taxi, the boost and the combo. Every
+  command then goes to `onFlow`, which `GameBridge` answers on the screens. The fare loop's shift,
+  target, race and waves are the flow's (`setShift`, `riderRace`, `wavesForFares`); the fare loop
+  holds while the title is up or a cut is black (`fareLoopHeld`), and the stick and pedals are dead
+  at the title. Each tick feeds the fare events the flow answers (`wave`, `delivered`, `failed`,
+  `missed`, `shift-buzzer`, `shift-over`) and then `updateHud`, as main.js L10292 does. The pause
+  screen stops the steps (`Game.paused`).
+- **The title is the first screen.** Story or Arcade calls `titlePick`; the backstory is the
+  flow's decision (`wantsBackstory` answers `flow.telling`), told by the title's own view and
+  marked seen when it ends; `goOnAir` brings the HUD and controls up. The day card ("Friday", or
+  "Sunday / Snow Day") goes up on the first tick of the run, as it does when the opening is
+  skipped. Arcade's shift bar, strikes and break cards follow `flow.hud` and `shiftBarArgs`.
+- **The run's end**: the shift's buzzer or the third lost rider ends the run; once the ending's
+  hold has played (`crashBannerAt`, on `Timers`) the flow builds its card (`closeDay` banks a
+  cleared day and moves the week on; `collectScores` records the run on Story's or Arcade's table)
+  and `showRunEnd` puts `HUDModel.runEnd` up: title, reason, the three stats, the initials and the
+  board (`onScoreName` is the table's `setName`), and "Play Saturday" / "Replay Friday". Its tap
+  calls `playAgain`: the wipe cuts to black, `resetRun` runs at the black, and the next day's card
+  follows. Pause's Quit is the same cut to the title.
+- **Snow Day**: the web reloads into the run when the day about to be played disagrees with the
+  snow built at boot. The app has no snow to build, so `rebuildForSnow` makes a fresh flow over the
+  same game behind a cut (resetting a run under way first), begun at once.
+- **Still not wired**: the opening vignette (the run begins where the taxi stands, and
+  `cutToDoor` does nothing), the tutorial and the speech bubbles, New Move cards (no clips:
+  `runEndFinale` answers false), haptics, sound, Game Center, the crash replay and iris, the
+  combo meter, the cargo chip, the siren glow. The flow's own `RunEnd` card is built but the
+  SwiftUI `RunEndView` runs its own beats. `Timers` advance with the sim's steps rather than the
+  wall clock, which agree while there is no slow motion.
+- **Merge fixes**: the UI branch's `BoostMeter.swift` duplicated `Game/BoostMeter.swift` (the traced
   one, kept; its `State` is now `Equatable`), and its `ComboMeter.swift` is `ComboMeterDisplay.swift`
   so the two file names don't collide. `project.yml` turns off the app icon, as the asset catalog
-  holds only the two HUD pictures (`tools/uiassets.mjs`).
+  holds only the two HUD pictures (`tools/uiassets.mjs`). From `native-modes`: one `GameSettings`
+  (the traced one; `UI/SettingsStore.swift` keeps the UI's names as aliases), one `HighScores`
+  (`Game/ScoreTable.swift`; the UI's copy is gone, and `UI/HighScores.swift` would collide with
+  `Highscores.swift` on a case-insensitive disk), one `Backstory`, and the integration line's
+  `ShiftBar` with the percentages the web's DOM carries added for the trace.
 
 ### 8. Weather
 
@@ -469,7 +516,10 @@ out of date.
 | `Game/Foliage.swift` | `src/main.js`: `foliageHits`, `driveThroughFoliage` | 8f2ea6a5 |
 | `Game/Route.swift`, `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`, `Urgency.swift`, `BoostMeter.swift`, `SelectPop.swift` | `src/game/route.js` (+ `routeline.js`'s path helpers), `difficulty.js`, `combometer.js`, `waves.js`, `sightline.js`, `urgency.js`, `boostmeter.js`, `selectpop.js` | 07397d63 |
 | `Game/Fares.swift`, `FareSystem.swift`, `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift`, `TaxiDoor.swift`, `FaresPose.swift` | `src/game/fares.js`, `faremarker.js`, `src/geometry/targetring.js`, `person.js` (the rider's poses), `cursebubble.js`, `src/game/taxidoor.js` | 07397d63 |
-| `Game/ShiftBar.swift`, `Pick.swift` (untraced) | `src/game/shiftbar.js`, `src/game/pick.js` (the fares' part) | 07397d63 |
+| `Game/Pick.swift` (untraced) | `src/game/pick.js` (the fares' part) | 07397d63 |
+| `Game/Days.swift`, `Progress.swift`, `ScoreTable.swift`, `Settings.swift`, `LocoStash.swift`, `RideShare.swift`, `GameCenter.swift`, `Recovery.swift`, `QuickTips.swift` | `src/game/days.js`, `progress.js`, `highscores.js`, `settings.js`, `locostash.js`, `rideshare.js`, `recovery.js`, `quicktips.js`, `src/util/gamecenter.js` | c148fa49 |
+| `Game/ShiftBar.swift`, `DayCard.swift`, `Backstory.swift`, `Tutorial.swift`, `NewMove.swift`, `RunEnd.swift` | `src/game/shiftbar.js`, `daycard.js`, `backstory.js`, `tutorial.js`, `newmove.js`, `runend.js` | c148fa49 |
+| `Game/RunFlow.swift` (untraced) | `src/main.js`: the mode and day (L1562-1650), the mode HUD (L5627-5990), the run-end card (L6413-6562), the title and pause (L8358-8600), `playAgain`/`rerun`/`resetRun` (L8717-8945), New Move after a run (L8988-9058), the fare events (L9941-10124) | c148fa49 |
 
 ## Handoff (2026-12-15: the fare loop, taps, route band and HUD running)
 

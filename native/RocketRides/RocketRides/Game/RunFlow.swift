@@ -282,6 +282,9 @@ final class RunFlow {
     private(set) var runEndCard: RunEnd? = nil
     private(set) var hud = Hud()
     let shiftBar = ShiftBar()
+    /// What `shiftBar.set` was last handed, for a view that draws from the numbers; nil while the
+    /// bar is hidden.
+    private(set) var shiftBarArgs: (shift: Int, done: Int, quota: Int, breakSecs: Int)? = nil
     let waves: Waves
     let rideShare = RideShare()
 
@@ -454,13 +457,13 @@ final class RunFlow {
         hud.wavesOn = on
         hud.strikesHidden = on ? false : ratingOn
         hud.shiftBarHidden = !on
-        if !on { waveHudShown = ""; waveOnBreak = false; shiftBar.reset(); return }
+        if !on { waveHudShown = ""; waveOnBreak = false; shiftBar.reset(); shiftBarArgs = nil; return }
         let wave = waves.state.wave, cleared = waves.state.cleared
         let breakLeft = waves.breakLeft(fares.elapsed)
         // The bar holds the shift just cleared full through the break, then starts the next one empty.
         let prev = max(1, wave - 1)
-        if breakLeft > 0 { shiftBar.set(shift: wave, done: quotaFor(prev), quota: quotaFor(prev), breakSecs: Int(breakLeft.rounded(.up))) }
-        else { shiftBar.set(shift: wave, done: cleared, quota: quotaFor(wave)) }
+        shiftBarArgs = breakLeft > 0 ? (wave, quotaFor(prev), quotaFor(prev), Int(breakLeft.rounded(.up))) : (wave, cleared, quotaFor(wave), 0)
+        if let a = shiftBarArgs { shiftBar.set(shift: a.shift, done: a.done, quota: a.quota, breakSecs: a.breakSecs) }
         if breakLeft > 0 {
             waveOnBreak = true
             let secs = Int(breakLeft.rounded(.up))

@@ -55,6 +55,8 @@ final class Backstory {
     }
     /// For a trace that swaps the page store.
     static func forgetSeen() { seenFlag = nil }
+    /// The dispatch call has been told (the app's title screen tells it with its own view).
+    static func markSeen() { seen().set() }
 
     /// `?introvo=classic` is not ported: the lines are voiced.
     static func backstoryVoiced() -> Bool { true }
