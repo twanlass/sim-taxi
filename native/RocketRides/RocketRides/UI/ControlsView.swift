@@ -182,6 +182,10 @@ final class ControlsRecognizer: UIGestureRecognizer {
         }
     }
 
+    /// Is this touch a control's? The city (App.swift's `GameView`) leaves those alone: on the web
+    /// the stick and the pedals are elements over the canvas, and a press on them never reaches it.
+    func owns(_ touch: UITouch) -> Bool { mine.contains(touch) }
+
     override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
     override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
 }

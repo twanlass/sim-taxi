@@ -40,6 +40,21 @@ enum FarePointers {
         return Aim(x: cx + dx * scale, y: cy + dy * scale, angleDeg: atan2(dy, dx) * 180 / Double.pi)
     }
 
+    /// The pointer under a finger, if the pointers take taps (`#fare-pointers.can-tap`, narrow only,
+    /// and not under `hud-away`): each one's `::before` pad, `inset: -8px` round its box, turned with
+    /// it. Last drawn is on top, so searched from the end.
+    static func hit(_ p: CGPoint, _ pointers: [HUDModel.FarePointer], w: Double, h: Double, safe: Speech.Insets) -> HUDModel.FarePointer? {
+        for pointer in pointers.reversed() {
+            guard let aim = aim(sx: pointer.screen.x, sy: pointer.screen.y, w: w, h: h, safe: safe) else { continue }
+            let half = (pointer.dropoff ? DROPOFF_SIZE : PIN_SIZE) / 2 + 8
+            let a = -aim.angleDeg * Double.pi / 180
+            let dx = Double(p.x) - aim.x, dy = Double(p.y) - aim.y
+            let lx = dx * cos(a) - dy * sin(a), ly = dx * sin(a) + dy * cos(a)
+            if abs(lx) <= half && abs(ly) <= half { return pointer }
+        }
+        return nil
+    }
+
     /// `pieWedge`: the sweep of the pin's pie in radians, clockwise from 12 o'clock.
     static func pieSweep(_ slices: Int, total: Int = PIE_SLICES) -> Double {
         if slices <= 0 { return 0 }

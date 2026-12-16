@@ -357,17 +357,21 @@ extension GameUI {
         }
         let taxi = game.traffic.taxi
         model.put(\.taxiScreen, screen(taxi.x, 0, taxi.z))
+        // farepointers.js `update(aboard, gameOver ? [] : waitingAll())`: while a rider is aboard the
+        // drop-off's arrow is the only one (an arrow is a *go here*, and a rider waiting while the seat
+        // is taken is not somewhere to go), and none at all once the run is over.
         var pointers: [HUDModel.FarePointer] = []
-        for f in fares.waitingAll() {
-            let k = kerbFor(f)
-            pointers.append(.init(id: f.slot.index, screen: screen(k.x, 0, k.z), dropoff: false,
-                                  color: UInt32(fares.colorOf(f).dropFirst(), radix: 16) ?? 0xFFFFFF,
-                                  slicesLeft: f.slot.marker.slicesLeft(), knocks: f.slot.marker.knockCount()))
-        }
-        if let r = fares.carrying() {
+        if let r = fares.carrying(), r.stage == "riding" {
             let c = cornerFor(r.target.i, r.target.j)
-            pointers.append(.init(id: r.slot.index, screen: screen(c.x, 0, c.z), dropoff: true,
-                                  color: UInt32(fares.colorOf(r).dropFirst(), radix: 16) ?? 0xFFFFFF))
+            pointers.append(.init(id: r.slot.index, screen: screen(c.x, 0.1, c.z), dropoff: true,
+                                  color: UInt32(fares.colorOf(r).dropFirst(), radix: 16) ?? 0xFFFFFF, world: SIMD2(c.x, c.z)))
+        } else if !s.gameOver {
+            for f in fares.waitingAll().sorted(by: { $0.slot.index < $1.slot.index }) {
+                let k = kerbFor(f)
+                pointers.append(.init(id: f.slot.index, screen: screen(k.x, 0.1, k.z), dropoff: false,
+                                      color: UInt32(fares.colorOf(f).dropFirst(), radix: 16) ?? 0xFFFFFF,
+                                      slicesLeft: f.slot.marker.slicesLeft(), knocks: f.slot.marker.knockCount(), world: SIMD2(k.x, k.z)))
+            }
         }
         model.put(\.farePointers, pointers)
         StoryBridge.feed(game, model, size: size)   // the story's bubbles, cues and glows

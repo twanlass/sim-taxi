@@ -123,8 +123,13 @@ final class HUDModel: ObservableObject {
         var slicesLeft = FarePointers.PIE_SLICES   // `marker.slicesLeft()`, pins only
         var knocks = 0              // `marker.knockCount()`: a change pulses the pointer
         var knockPeak = 1.0         // `1 + sliceKnockScale(slicesLeft)`
+        /// The mark's ground point (`arrow.atX`, `atZ`): where a tap on the pointer rides the camera.
+        var world = SIMD2<Double>(0, 0)
     }
     @Published var farePointers: [FarePointer] = []
+    /// `.fare-pointer.is-held`: the pointer a finger is pressing (by `id`), dipped until it lifts or
+    /// slides past TAP_SLOP. Published on the press and the release only.
+    @Published var heldPointer: Int? = nil
 
     /// cargochip.js: a load aboard. The chip itself is a small 3D render on the web; here the slot
     /// shows a baked still of the load (`cargo-chip`, `cargo-chip-food`, `cargo-chip-donut`).

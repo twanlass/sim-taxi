@@ -8,8 +8,8 @@ import Foundation
 //
 // The web fires it from four places: a package collected (the courier's `'pickup'`), a tap on the
 // taxi (with the horn), and the two camera rides home (`panToTaxi`'s landing, and the peek after an
-// edge arrow's pick, `rideHomeAfterPick`). The app has the first two; the camera's return and the
-// arrow's look-out are not ported, and whoever ports them calls `flash()` where main.js does.
+// edge arrow's pick, `rideHomeAfterPick`). All four are wired; the rides home fire it through
+// `MapCamera.flashTaxi` (Game/MapPan.swift), on the frame the camera lands, as main.js does.
 //
 // Sim time, as the web's: `dt` is the frame's, after the slow motion.
 final class TaxiFlash {
