@@ -112,6 +112,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-duration <s>`, `-tag <name>` | Timed run that prints a `SUMMARY` line and writes `Documents/summary-<tag>.json`, as the spike does |
 | `-scale`, `-fps`, `-shadows`, `-ao`, `-bloom` | Render knobs for A/Bs. The defaults are the game's look. |
 | `-hud 1` | The timing overlay (fps, GPU time, thermal state). Off by default now that the game's own HUD is up. |
+| `-newmove <move>[,t]` | Stills aid: that move's New Move card opened three seconds in, whatever the gates say (`__taxi.newMove.open(name)`), its clip held at `t` s (`newMove.seek(t)`) |
 | `-uipreview <state>` | The 2D interface over fake data (`UI/UIPreview.swift`; states listed at its top). The game is left alone. |
 | `-pickup 1`, `-wide <k>` | Stills aids: hop the taxi to the first rider; widen the camera by `k` |
 | `-weather <sun\|squall\|snow>` | As `?weather=`: an Arcade run's first spell pinned (`WeatherTurn`'s `kind`). Story keeps its squall. |
@@ -529,7 +530,12 @@ the names; an old kit leaves the parts undrawn and logs what it lacks.
   It shows on a repair visit (`Opening.enter`, started by the depot run: see "The errands"
   above). LOOK: both quads are additive and
   vertex-coloured on the web; the kit draws them with their baked material at the node's opacity.
-- **Not ported in the hooks**: the patrol's and the robo-taxis' parts of `onBump`/`onImpact`.
+- **The patrol's part of the hooks is wired**: `CrashWire.bumped` hands the other car to
+  `story.copBumped` (main.js L4143 `patrol.rammed`) before the boost cut, and `story.onPatrolRammed`
+  is `collisions.strike` (Game.swift); storytrace's `patrol-rammed` covers it. The **robo-taxis'**
+  part is not ported, and need not be on the default path: every day in days.js is `robo: false`,
+  Arcade keeps them out unless `?arcaderobos=classic` or `?robotaxi=soon`, and `shareOn()` needs
+  the rider race, which is Arcade's.
 - **The `dust` kit node is baked hidden** like the crash pools (`skipWhenEmpty` caught it empty);
   `GameFx.pose` shows it once, with `spray`, `sparks`, `flames` and `leaves`, and the renderer skips
   a pool whose count is 0, which is the web's skip. Only the first `dust`: the snowplow's spray pool
@@ -649,6 +655,15 @@ cash trail, the cop cars' ground wash and the two frame glows. **33 scenarios, 1
 one OK: worst 3.2e-12 on state** (the siren glow's analytic projection against three's matrices),
 **2.9e-8 on float32 buffers** (the cash trail's instances).
 
+- **The New Move clips' check**: `node tools/cliptrace.mjs --reels` writes `Data/reels.json` (the
+  three reels and the street list the app reads; re-run it when a clip's timing changes), then
+  `sh native/RocketRides/tools/cliptrace/build.sh`, `(cd native/RocketRides && build/clip/cliptrace
+  Data/sim.json Data/fares.json Data/reels.json > build/clip/clip-native.jsonl)`, `node
+  tools/cliptrace.mjs --out native/RocketRides/build/clip/clip-web.jsonl` and `--diff` the two. It
+  asks each move's picker four ways (an empty city, a car parked on the pick, 40 scattered cars,
+  the lanes within 30 closed) and plays each clip 2.5 loops at 1/60 plus 90 uneven steps: the
+  car, the lead, the camera, the seam, the roof anchor, the rubber and the bursts, to 1e-9.
+  Measured: 1845 lines, 38265 numbers, worst 1.3e-13.
 - **The check**: `sh native/RocketRides/tools/storytrace/build.sh [core|effects|scene|race]`, then
   `node tools/storytrace.mjs --all [--only <name>]`. Four sets: `core` (`patrol-*`, `pin-alone`,
   `robbery-*`), `effects` (`cashtrail`, `coplights`, `sirenglow`, `robberyglow`), `scene`
@@ -740,7 +755,7 @@ the frame:
   the names the kit actually uses, so the robber now shows his mask on the board too.
 - **For the crash slice**: `story.onPatrolRammed` is patrol.js's `onRammed` (`collisions.strike`
   on the web) and `story.copBumped(other)` is the collisions pass's `patrol.rammed(other)`
-  (L4143). Neither has a caller until the collisions pass is wired.
+  (L4143). Both are called now (see the hooks note above).
 - **Sound and feel** go out on `Game.onSound` as they happen (Game/SoundCue.swift): the cut's
   `play` (the bystander's shout, the cab door), the robber's door slammed on the first unfrozen frame
   (`doorSlamDue`, L9220), `still()` on every frozen frame, the duck under the robber's line, a
@@ -970,11 +985,26 @@ ported (from `native-modes`, `Game/`):
   itself is not on screen, which is right: on the default path it rides the fuel gauge, and
   `body.fuel-bottomless` hides both. A lost combo bumps `comboBroken` for when it is.
 - **New Move cards** after the run: `runEndFinale` asks the flow (`RunFlow.runEndFinale`) for the
-  first move the run unlocked, and the card shows its name and its keys pressing in order, on
-  NewMove's idle loop (`Game/MoveKeys.swift`: the three clips' `clipKeys` and timings). No print:
-  the clips are the move filmed in the city, 3D and not ported (`hasClip` false), so the card is
-  the web's card for a clip that could not be made. The last card's tap goes straight into the
-  next run, as on the web.
+  first move the run unlocked, and the card shows its name, its keys pressing in order
+  (`Game/MoveKeys.swift`) and **its clip**: the move filmed in the city, as moveclip.js does it.
+  `Game/MoveClip.swift` is the clock and the framing (the reels, `pickCorner`/`pickStreet`,
+  `frameRun`, the seam), traced by `tools/cliptrace.mjs` (below); `Game/MoveClipFilm.swift` puts the
+  stand-in (a `Kit.clone` of `taxi`, reset to its baked pose), its flame (the game's own
+  `loco-flame` node: the player's is out under the card), its bursts and its rubber (merged into the
+  game's `flames` and `skid-marks`) and the overtake's lead car (one more instance on the traffic's
+  body and wheel pools); `Game/MoveClipWire.swift` is main.js's `clipSite`/`filmMove`, the traffic
+  hidden when no street is clear. **Drawing differs from the web on purpose**: the web renders the
+  whole screen through the clip camera and copies the middle crop onto the card's 2D canvas; here
+  the renderer draws the city through the same camera, frustum sized to the card at the framing's
+  pixels per unit, straight into the card's own `CAMetalLayer` (`UI/NewMoveView.swift`
+  `ClipLayerView`), and the game's layer is not presented at all, so it keeps the frame the card
+  found (the web's `#freeze-frame` still). Same pixels per world unit, a card's worth of fragments
+  rather than a screen's. The seam is the layer's opacity over the print's white. The world holds
+  still under the card (`Game.frame` returns after the door slam, L9224) with the city's beds
+  going on (`onCardFrame` → `cityAudio`). The last card's tap goes straight into the next run, as
+  on the web. `-newmove <drift|uturn|overtake>[,t]` opens a card on demand, its clip held at `t`.
+  **Not ported**: the `.nm-combo` meter beside the keys and the word over the clip, and the repair
+  card's clip (repairclip.js).
 - **Still not wired**: Game Center (it has a hook), the cargo chip's fly-in (it appears in its
   dock), the steer tip (off on the default path), the siren glow. The flow's own `RunEnd` card is built but the
   SwiftUI `RunEndView` runs its own beats. `Timers` advance with `Game.frame`'s wall steps, before
@@ -1255,6 +1285,7 @@ out of date.
 | `Game/Pick.swift` (untraced) | `src/game/pick.js` (the fares' part) | 07397d63 |
 | `Game/Days.swift`, `Progress.swift`, `ScoreTable.swift`, `Settings.swift`, `LocoStash.swift`, `RideShare.swift`, `GameCenter.swift`, `Recovery.swift`, `QuickTips.swift` | `src/game/days.js`, `progress.js`, `highscores.js`, `settings.js`, `locostash.js`, `rideshare.js`, `recovery.js`, `quicktips.js`, `src/util/gamecenter.js` | c148fa49 |
 | `Game/ShiftBar.swift`, `DayCard.swift`, `Backstory.swift`, `Tutorial.swift`, `NewMove.swift`, `RunEnd.swift` | `src/game/shiftbar.js`, `daycard.js`, `backstory.js`, `tutorial.js`, `newmove.js`, `runend.js` | c148fa49 |
+| `Game/MoveClip.swift` (traced: `tools/cliptrace.mjs`), `MoveClipFilm.swift`, `MoveClipWire.swift` | `src/game/moveclip.js`, `driftclip.js`, `uturnclip.js`, `overtakeclip.js`; `src/main.js` `clipSite`/`filmMove`/`moves` (L8616-8700) | 275f61bb |
 | `Game/RunFlow.swift` (untraced) | `src/main.js`: the mode and day (L1562-1650), the mode HUD (L5627-5990), the run-end card (L6413-6562), the title and pause (L8358-8600), `playAgain`/`rerun`/`resetRun` (L8717-8945), New Move after a run (L8988-9058), the fare events (L9941-10124) | c148fa49 |
 | `Audio/Sfx.swift`, `SfxRadio.swift`, `SfxTables.swift`, `SfxMix.swift`, `SfxGraph.swift` | `src/game/sfx.js`, `assets/audio/mix.json` | 33827121 |
 | `Audio/GameAudio.swift`, `AppAudio.swift` | `src/main.js`: every `sfx.*` call and the haptic beside it, `placeAt`, `sirenLevel`, `ambientLevels`, `cityOneShots`, `driveThruSpeaker` | ce2a023c |

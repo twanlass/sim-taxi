@@ -1,9 +1,8 @@
 import Foundation
 
 // The key rows of the New Move cards: driftclip.js, overtakeclip.js and uturnclip.js `clipKeys(t)`
-// and their timings. The clips themselves (the move filmed in the city) are 3D and not ported, so
-// the card plays these on NewMove's idle loop (`IDLE_KEYS_LOOP`), as the web does when a clip
-// cannot be made: the keys still press in order, over a card with no print.
+// and their timings. The keys press off the clip's clock (Game/MoveClip.swift), or on NewMove's idle
+// loop (`IDLE_KEYS_LOOP`) when a clip cannot be made, as the web's do.
 enum MoveKeys {
     // driftclip.js L25-31.
     static let DRIFT_BOOST_ON = 0.5, DRIFT_TAP = 1.2, DRIFT_TAP_LEN = 0.13, DRIFT_KICK_ON = 1.6, DRIFT_KEYS_OFF = 2.7
@@ -41,10 +40,13 @@ enum MoveKeys {
     }
 
     /// main.js `moves` (L8669), in teaching order, without their clips.
-    static func cards() -> [MoveCard] {
+    /// `makeClip(key)` films the move in the city (Game/MoveClipWire.swift); nil, or a clip it cannot
+    /// make, leaves the card its keys on NewMove's idle loop.
+    static func cards(makeClip: ((String) -> () -> MoveClip?)? = nil) -> [MoveCard] {
         let keys: [String: (Double) -> [String: MoveKeyState]] = ["drift": drift, "overtake": overtake, "uturn": uturn]
         return NewMove.MOVES.map { m in
-            MoveCard(key: m.key, def: m.def, seen: SeenFlag(key: m.def.seenKey), clipKeys: keys[m.key] ?? { _ in [:] })
+            MoveCard(key: m.key, def: m.def, seen: SeenFlag(key: m.def.seenKey), clipKeys: keys[m.key] ?? { _ in [:] },
+                     makeClip: makeClip?(m.key) ?? { nil })
         }
     }
 }

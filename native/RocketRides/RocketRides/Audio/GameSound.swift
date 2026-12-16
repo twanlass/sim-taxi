@@ -49,6 +49,13 @@ final class GameSound {
         }
         audio.screenX = { [weak game] x, y, z in game?.camera.project(SIMD3(x, y, z)).x ?? 0 }
         game.onTick = { [weak self] dt in self?.frame(dt) }
+        // main.js L7841 `cityAudio`: the beds go on under the New Move card, which holds the world.
+        game.onCardFrame = { [weak self, weak game] dt in
+            guard let self, let game else { return }
+            let t = game.traffic.taxi
+            self.sound.cityAudio(dt, taxi: SfxTaxi(v: t.v, crashed: t.crashed, air: t.hopFrom != nil, signalHand: nil, boost: t.boost),
+                                 top: boostCruise(), ambient: self.ambient(game))
+        }
         game.onTaxiFx = { [weak self] e in self?.sound.taxiFx(e) }
         game.onCrashCue = { [weak self] c in self?.crashCue(c) }
         game.onSound = { [weak self] c in self?.cue(c) }

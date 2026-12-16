@@ -100,6 +100,10 @@ final class Game {
     /// newmove.js: the cards after the run, without their clips (Game/MoveKeys.swift). None in
     /// shot mode, as on the web (`shot ? null`).
     private(set) var newMove: NewMove?
+    /// The New Move cards' clips (Game/MoveClipWire.swift): the reels, the stand-in, the clip filming.
+    let clips = MoveClips()
+    /// A frame the New Move card holds the world still under (main.js L9224): `cityAudio` (L7841).
+    var onCardFrame: ((Double) -> Void)? = nil
     /// The city seed the app ships (the bake) and this run's seed.
     static let citySeed: UInt32 = 71624
     let runSeed: UInt32
@@ -582,7 +586,7 @@ final class Game {
             if let flow = self.flow { self.perform(flow.newMoveClosed()) }
         }, format: formatMult, tier: { _ in 0 })
         flow = RunFlow(store: Progress.pageStore, settings: GameSettings.shared, fares: fares, waves: waves, timers: timers,
-                       moves: newMove == nil ? [] : MoveKeys.cards(), newMove: newMove, hooks: h, skipTitle: skipTitle)
+                       moves: newMove == nil ? [] : MoveKeys.cards(makeClip: makeMoveClip), newMove: newMove, hooks: h, skipTitle: skipTitle)
         // The web reloads into a Snow Day (or out of one); the app rebuilds the weather instead.
         if let w = weather, let f = flow, w.snowDay != f.snowDay, UserDefaults.standard.object(forKey: "snow") == nil {
             makeWeather(snowDay: f.snowDay)
@@ -697,6 +701,8 @@ final class Game {
             return
         }
         if story?.doorSlamDue() == true { onSound?(.robberDoorSlam) }   // story: L9220
+        // L9224: the New Move card holds the world still; the clip ticks on the card's own clock.
+        if newMove?.isOpen() == true { onCardFrame?(wallDt); return }
         if let flow { perform(flow.frame()) }                // L9245, before the tick
         if let crash, crash.replayFrame(wallDt) { return }
         tick(crash?.dilate(wallDt) ?? wallDt)
@@ -1084,6 +1090,7 @@ final class Game {
             }
         }
         story?.pose(kit: kit)                                // story: after the board, which it overrides in the cut
+        poseClip(kit)                                        // the New Move card's stand-in
         if let band = kit.node("route-line") {
             band.visible = routeLine.visible
             let u = routeLine.u
@@ -1105,13 +1112,16 @@ final class Game {
         var out = fx?.geometries() ?? [:]
         if let roadwork { out.merge(roadwork.drawGeometries()) { a, _ in a } }
         if routeLine.visible { out["route-line"] = routeLine.geometry }
+        clipGeometries(&out)
         return out
     }
 
     /// Every pool the game fills this frame, by its mesh's name: the replay's frame while it plays.
     func vehicles() -> [String: InstanceSet] {
         if let crash, crash.replaying { return crash.replayVehicles() }
-        return liveVehicles()
+        var out = liveVehicles()
+        clipVehicles(&out)
+        return out
     }
 
     /// The live pools, as the tape samples them.

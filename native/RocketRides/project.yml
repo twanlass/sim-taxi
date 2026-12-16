@@ -39,6 +39,11 @@ targets:
         buildPhase: resources
       - path: Data/story.json
         buildPhase: resources
+      # The New Move clips' reels (`node tools/cliptrace.mjs --reels`). Optional: without it the cards
+      # show their keys alone.
+      - path: Data/reels.json
+        buildPhase: resources
+        optional: true
       # The sound designer's files, bundled by reference as the folder `audio/` (docs/audio.md):
       # the same .m4a files and mix.json the web serves, never copied into native/.
       - path: ../../assets/audio
