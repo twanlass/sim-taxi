@@ -6,6 +6,8 @@
 //   cargo-chip       the load beside the pedals: a spinning 3D model on the web (game/cargochip.js),
 //                    one still of each kind here (cargo-chip for the parcel, cargo-chip-food,
 //                    cargo-chip-donut: the chip is told the kind, `flyIn`), off its own canvas
+//   cargo-spin       the same chip's whole turn, 72 frames to a sheet per kind (cargo-spin,
+//                    cargo-spin-food, cargo-spin-donut), which the app plays as the web's turn
 //
 // Needs a dev server of this checkout (npx vite --port 5202 --strictPort) and Playwright:
 //   NODE_PATH=$HOME/Code/draw-ui/node_modules node tools/uiassets.mjs [--base http://localhost:5202]
@@ -72,5 +74,45 @@ for (const kind of ['parcel', 'food', 'donut']) {
   const name = kind === 'parcel' ? 'cargo-chip' : `cargo-chip-${kind}`;
   fs.rmSync(path.join(out, `${name}.imageset`), { recursive: true, force: true });
   imageset(name, { [`${shot.scale}x`]: Buffer.from(shot.png, 'base64') });
+}
+// The turn (cargochip.js `render`: a whole turn every SPIN_MS, from the moment the load came aboard),
+// as a sheet per kind: SPIN_FRAMES frames, frame k at k/SPIN_FRAMES of a turn, SPIN_COLS to a row,
+// read off the same canvas with the page's clock pinned to each frame's moment. The app plays it
+// (UI/CargoSpin.swift), cross-fading neighbours. The bob (BOB_MS, 4.6 s) rides in the frames as the
+// web drew it; it does not divide the turn, so the sheet's loop steps it by under a device pixel
+// once every 20 s, where the web's would have carried on.
+const SPIN_FRAMES = 72;
+const SPIN_COLS = 12;
+const SPIN_MS = 20000;
+for (const kind of ['parcel', 'food', 'donut']) {
+  const sheet = await page.evaluate(({ k, frames, cols, spinMs }) => {
+    const chip = window.__taxi?.cargoChip;
+    if (!chip) return null;
+    const real = performance.now.bind(performance);
+    const base = real();
+    let at = base;
+    performance.now = () => at;
+    try {
+      chip.setCarrying(false);
+      chip.setCarrying(true, k);
+      const c = document.querySelector('#cargo-chip canvas');
+      const rows = Math.ceil(frames / cols);
+      const t = document.createElement('canvas');
+      t.width = c.width * cols; t.height = c.height * rows;
+      const g = t.getContext('2d');
+      for (let f = 0; f < frames; f++) {
+        at = base + (f / frames) * spinMs;
+        chip.render();
+        g.drawImage(c, (f % cols) * c.width, Math.floor(f / cols) * c.height);
+      }
+      return { scale: Math.round(c.width / 42), png: t.toDataURL('image/png').split(',')[1] };
+    } finally {
+      performance.now = real;
+    }
+  }, { k: kind, frames: SPIN_FRAMES, cols: SPIN_COLS, spinMs: SPIN_MS });
+  if (!sheet) break;
+  const name = kind === 'parcel' ? 'cargo-spin' : `cargo-spin-${kind}`;
+  fs.rmSync(path.join(out, `${name}.imageset`), { recursive: true, force: true });
+  imageset(name, { [`${sheet.scale}x`]: Buffer.from(sheet.png, 'base64') });
 }
 await browser.close();

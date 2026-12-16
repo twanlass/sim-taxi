@@ -341,7 +341,8 @@ private struct PlayGlyph: Shape {
 }
 
 /// `#cargo-dock`: the load aboard. A spinning 3D model on the web (cargochip.js, its own small WebGL
-/// canvas); a baked still of each kind here (tools/uiassets.mjs). It comes up two ways, as the web's
+/// canvas); its turn baked into a sheet per kind here (UI/CargoSpin.swift, tools/uiassets.mjs), with
+/// the still of each kind as the fallback. It comes up two ways, as the web's
 /// does: `flyIn` (a pickup) grows it from 0.45 and fades it up while it slides the last of the way
 /// from where the lifted box faded, and anything else (a chip raised with nothing to fly from, and
 /// every exit) is the stylesheet's pop.
@@ -350,12 +351,14 @@ struct CargoDock: View {
     var layout: HUDLayout
     /// The flight's progress, 0 to 1 on cargochip.js's curve (it overshoots a hair on the way in).
     @State private var flight = 1.0
+    /// When the load came aboard (cargochip.js `carryAt`): the turn starts square from here.
+    @State private var aboardAt = Date()
 
     var body: some View {
         let shown = model.cargoKind != nil && model.hudReady && !model.hudAway && !model.replaying && !model.gameOver
         let name = model.cargoKind == "food" ? "cargo-chip-food" : model.cargoKind == "donut" ? "cargo-chip-donut" : "cargo-chip"
         let fly = model.cargoFlight
-        Group {
+        CargoSpinView(kind: model.cargoKind, since: aboardAt) { Group {
             if UIImage(named: name) != nil {
                 Image(name).resizable()
             } else if UIImage(named: "cargo-chip") != nil {
@@ -365,7 +368,7 @@ struct CargoDock: View {
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: UIPalette.ink), lineWidth: 2))
                     .padding(8)
             }
-        }
+        } }
         .frame(width: HUDLayout.CARGO_D, height: HUDLayout.CARGO_D)
         // `#cargo-chip`'s `filter: drop-shadow(0 2px 6px rgba(20, 40, 55, 0.65))`, `#hud`'s own lift.
         .shadow(color: Color(red: 20 / 255, green: 40 / 255, blue: 55 / 255).opacity(0.65), radius: 3, x: 0, y: 2)
@@ -381,6 +384,7 @@ struct CargoDock: View {
             // `-cargoflyat <p>`: a stills aid, the flight held at progress p (with `-uipreview cargofly`).
             if fly != nil, UserDefaults.standard.object(forKey: "cargoflyat") != nil { flight = UserDefaults.standard.double(forKey: "cargoflyat") }
         }
+        .onChange(of: model.cargoKind != nil) { on in if on { aboardAt = Date() } }
         .onChange(of: fly?.id) { id in
             guard id != nil else { flight = 1; return }
             if UserDefaults.standard.object(forKey: "cargoflyat") != nil { flight = UserDefaults.standard.double(forKey: "cargoflyat"); return }
