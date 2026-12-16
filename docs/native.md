@@ -1147,8 +1147,10 @@ pipelines as before; the phone's number is still to take.
   draw, as on the web. The simulator's number, as a sanity check only (`-play arcade -vignette 0
   -duration 15`): GPU median 0.34 ms, p95 0.51 ms, inside the 0.18-0.53 ms the run before this one
   measured. The phone's is still to take.
-- **Seen and not this slice's**: in the opening the app draws a yellow band arcing round the door
-  and yellow bars at the taxi's flanks that the web does not (both in the before still too).
+- **Fixed since**: the yellow band arcing round the door and the yellow bars at the taxi's flanks
+  in the opening were the taxi's seen-through outline (`ghostRim`) tracing it through the garage:
+  the opening's `setGhostOutlines` hook was never handed anything. `TaxiMesh.setGhostOutlines` now
+  shows and hides every `ghostMask`/`ghostRim` under the taxi, as game/opening.js does.
 - **Parity**: the opening trace (2764 lines, worst 3.6e-15), the crash traces and the ambient traces
   (the glint and the dust among them) unchanged.
 

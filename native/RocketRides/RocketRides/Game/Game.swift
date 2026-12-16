@@ -460,7 +460,9 @@ final class Game {
                         // The nose out into daylight: the fender catches the sun (game/glint.js).
                         onClear: { [unowned self] in self.fx?.glint.fire() },
                         // What a repair visit shows while the door is down to its gap (game/repairfx.js).
-                        workshop: fx?.repairFx.map { r in (start: { r.start() }, stop: { r.stop() }) })
+                        workshop: fx?.repairFx.map { r in (start: { r.start() }, stop: { r.stop() }) },
+                        // game/opening.js: the taxi's seen-through outline is off in the garage.
+                        setGhostOutlines: { [unowned self] in self.taxiMesh?.setGhostOutlines($0) })
         let d = UserDefaults.standard
         // `-vignette 1` with `-steps` keeps it running, for a still partway through it (the dust, the glint).
         let keep = d.string(forKey: "vignette") == "1"

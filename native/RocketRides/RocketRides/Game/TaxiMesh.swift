@@ -14,6 +14,9 @@ final class TaxiMesh {
     /// The rear doors, by flank (+1 right, -1 left): the hinge group (the panel under it) and the
     /// dark opening it leaves in the flank. Both are baked shut (`setShown(false)`: scale 0, hidden).
     private var doors: [(side: Double, hinge: KitNode, gap: KitNode)] = []
+    /// The seen-through outline's parts (geometry/ghostoutline.js): every `ghostMask` and `ghostRim`
+    /// under the taxi, which `setGhostOutlines` shows and hides together.
+    private let ghosts: [KitNode]
 
     init?(kit: Kit) {
         guard let g = kit.node("taxi") else { return nil }
@@ -22,6 +25,7 @@ final class TaxiMesh {
         brakeLights = (0..<2).compactMap { kit.node("taxi-brake-\($0)", under: g) }
         turnLeftLight = (0..<2).compactMap { kit.node("taxi-turn-left-\($0)", under: g) }
         turnRightLight = (0..<2).compactMap { kit.node("taxi-turn-right-\($0)", under: g) }
+        ghosts = kit.descendants(of: g).filter { $0.name == "ghostMask" || $0.name == "ghostRim" }
         if let l = kit.node("taxi-door-hinge-left", under: g), let lg = kit.node("taxi-door-gap-left", under: g),
            let r = kit.node("taxi-door-hinge-right", under: g), let rg = kit.node("taxi-door-gap-right", under: g) {
             doors = [(-1, l, lg), (1, r, rg)]
@@ -42,6 +46,13 @@ final class TaxiMesh {
             for n in [d.hinge, d.gap] { n.visible = open; n.scale = SIMD3(repeating: open ? 1 : 0) }
             if open { d.hinge.setEuler(0, d.side * angle, 0) }
         }
+    }
+
+    /// geometry/ghostoutline.js `setGhostOutlines(taxi.group, on)`. The opening turns the outline off
+    /// while the taxi is in the garage and on the kerb (game/opening.js): the garage stands in front
+    /// of it the whole time, so left on it traces the cab through the door in the taxi's yellow.
+    func setGhostOutlines(_ on: Bool) {
+        for n in ghosts { n.visible = on }
     }
 
     func setSteer(_ angle: Double) {
