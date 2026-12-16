@@ -578,6 +578,8 @@ final class Game {
         h.irisStart = { [unowned self] in self.crash?.irisStart() }
         h.irisTick = { [unowned self] in self.crash?.irisTick() }
         let stills = ["still", "steps", "pickup", "drive"].contains { UserDefaults.standard.object(forKey: $0) != nil }
+        // The stills aids stand in for the web's shot mode, which is unranked: no Game Center score.
+        h.unranked = { stills }
         newMove = stills ? nil : NewMove(timers: timers, bubble: CoachBubble(onDismiss: {}), onClose: { [unowned self] in
             if let flow = self.flow { self.perform(flow.newMoveClosed()) }
         }, format: formatMult, tier: { _ in 0 })

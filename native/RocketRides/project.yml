@@ -66,15 +66,16 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         DEVELOPMENT_TEAM: DRQT93KRMC
         CODE_SIGN_STYLE: Automatic
-    # Game Center (Platform/GameCenter.swift), as ios/SimTaxi/SimTaxi.entitlements. A device build
+        # Game Center off by default: signing it needs Xcode signed in to the team (see below and
+        # docs/native.md, "Game Center"), and without that every device build fails. Turn it on with
+        # CODE_SIGN_ENTITLEMENTS=RocketRides/RocketRides.entitlements once that is done.
+        CODE_SIGN_ENTITLEMENTS: NoGameCenter.entitlements
+    # Game Center (Platform/GameCenter.swift), as ios/SimTaxi/SimTaxi.entitlements. Signing it
     # needs Xcode signed in to the team's account, so that automatic signing can register this id
-    # as an explicit App ID with Game Center: the wildcard profile cannot carry it. Until then, build
-    # for the phone with CODE_SIGN_ENTITLEMENTS=NoGameCenter.entitlements. The leaderboard itself
-    # needs an App Store Connect record for this bundle id. Both in docs/native.md, "Game Center".
-    entitlements:
-      path: RocketRides/RocketRides.entitlements
-      properties:
-        com.apple.developer.game-center: true
+    # as an explicit App ID with Game Center: the wildcard profile cannot carry it. The leaderboard
+    # itself needs an App Store Connect record for this bundle id. Both in docs/native.md, "Game Center".
+    # (RocketRides/RocketRides.entitlements is committed rather than generated here: xcodegen's
+    # `entitlements:` would set CODE_SIGN_ENTITLEMENTS and override the default above.)
     info:
       path: RocketRides/Info.plist
       properties:

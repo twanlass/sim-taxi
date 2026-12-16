@@ -1241,10 +1241,14 @@ signs and succeeds. To get it signed:
    High to Low: [ios.md](ios.md#game-center)). Until then, a signed-in player is still told nothing:
    `submit` fails silently, and Apple's board opens empty.
 
-Until step 1, a device build that should skip Game Center takes
-`CODE_SIGN_ENTITLEMENTS=NoGameCenter.entitlements` (a committed plist with no keys, in
-`native/RocketRides/`). An empty `CODE_SIGN_ENTITLEMENTS=` does **not** work: automatic signing
-still asks the profile for Game Center. Neither does `CODE_SIGN_STYLE=Manual`.
+So the entitlement is **off by default**: project.yml signs with `NoGameCenter.entitlements` (a
+committed plist with no keys, in `native/RocketRides/`), and every device build signs as before.
+After step 1, build with `CODE_SIGN_ENTITLEMENTS=RocketRides/RocketRides.entitlements` (or make it
+the default in project.yml). Without the entitlement GameKit's sign-in fails, which the app hears
+as signed out: no Scores row and nothing submitted. (An empty `CODE_SIGN_ENTITLEMENTS=` does not
+work as an off switch: automatic signing still asks the profile for Game Center; neither does
+`CODE_SIGN_STYLE=Manual`.) Runs started with the stills aids (`-still`, `-steps`, `-pickup`,
+`-drive`) are unranked, as the web's shot mode is.
 
 ## Waiting on the phone
 
