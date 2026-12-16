@@ -139,7 +139,9 @@ extension GameUI {
         ShellBridge.attach(game, model)
         attachGameCenter()
         if flow.parked() {
-            showTitle()
+            // Under the startup screen the title waits for its fade (`releaseTitle`), as the web's is
+            // held while `splashCovers()`.
+            if SplashDirector.shared.covering { model.screen = .splash; titleHeld = true } else { showTitle() }
         } else {
             onAir()
             gameSound?.sound.goOnAir()         // the run began before the UI was attached
@@ -257,6 +259,13 @@ extension GameUI {
         // shows nothing for it.
         default: break
         }
+    }
+
+    /// The splash's fade has begun: the title goes up under it.
+    func releaseTitle() {
+        guard titleHeld else { return }
+        titleHeld = false
+        showTitle()
     }
 
     private func showTitle() {

@@ -399,6 +399,18 @@ export function wantsSplash() {
   return true;
 }
 
+/**
+ * `?splashat=<t>`: a stills aid for the native port's parity sheet (docs/native.md, "The startup
+ * screen"). Once the game is up the drop is stepped at a fixed 1/60 from `WAIT_START` to timeline
+ * time `t`, drawn once and held there: no fade, no title. `window.__splashHeld` is then the time it
+ * reached. The app's twin is `-splash <t>`.
+ */
+const SPLASH_AT = (() => {
+  if (typeof window === 'undefined') return null;
+  const v = new URLSearchParams(window.location.search).get('splashat');
+  return v === null || !Number.isFinite(Number(v)) ? null : Number(v);
+})();
+
 const stillPlease = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 /**
@@ -616,6 +628,182 @@ function blobShadow() {
 }
 
 /**
+ * The drop as a simulation: the timeline's clock with its hit-stop, the car's pose, the debris, and
+ * every burst, mark and sound the timeline fires, in the order the frame fires them. Nothing here
+ * draws: `createSplash` poses its meshes off what this leaves (`car`, `state.pose`, the debris'
+ * state, `state.patch`) and takes the camera's shake from `state.shakeRight`/`shakeUp`. Split out of
+ * `createSplash` so the native port can trace it headless against its own (docs/native.md, "The
+ * startup screen"), with the effect pools built on a bare scene. `aspect` is a function: a rotation
+ * mid-drop moves the frame under it.
+ */
+export function createSplashSim({ aspect, debris = null, dust, sparks, flames, plume, blast, skids, sound, rng }) {
+  const car = { x: 0, z: 0, yaw: view.heading, crashed: false, shownPitch: 0, shownLift: 0, shownBarrel: 0 };
+  const state = {
+    clock: -1,          // < 0: not started
+    touched: 0,         // touchdowns already spent
+    ignited: false,
+    lastSkid: -1,
+    burning: false,
+    burnPuff: 0,
+    burnRubber: 0,
+    shake: 0,
+    hitStop: 0,         // real seconds of slow motion left
+    pose: null,         // the car's `splashPose` this frame
+    patch: 0,           // the asphalt's opacity
+    shakeRight: 0,      // the camera's shake this frame, along view.right and view.up
+    shakeUp: 0,
+  };
+
+  function wheelPoints(pose) {
+    const fx = Math.cos(pose.yaw);
+    const fz = -Math.sin(pose.yaw);
+    const rx = Math.sin(pose.yaw);
+    const rz = Math.cos(pose.yaw);
+    const out = [];
+    for (const [along, track, rear] of [[TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, false],
+      [-TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK, true]]) {
+      for (const side of [-1, 1]) {
+        out.push({ x: pose.x + fx * along + rx * side * track, z: pose.z + fz * along + rz * side * track, rear });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * What each touchdown throws: the slam is the Big Air landing — the ring of dust, the shockwave,
+   * sparks off all four wheels — and the bounces less of it. The dust is the landing's shape at a
+   * fraction of its size: a puff's size and throw both scale on `power`, and this camera is four
+   * times closer than play's, so the landing's own 30 at 1.2 buried the car in a sandstorm.
+   */
+  function touchdown(n, pose) {
+    if (n === 0) {
+      dust.burst(pose.x, pose.z, pose.yaw, 18, 0.42, { ring: 1.7, linger: 0.8 });
+      blast.shock(pose.x, pose.z, { tint: PALETTE.landRing, yaw: pose.yaw });
+      for (const w of wheelPoints(pose)) sparks.burst(w.x, 0, w.z, pose.yaw + rng.jitter(Math.PI), 12, 14);
+      state.shake = 0.55;
+      sound.play('land');
+    } else {
+      dust.burst(pose.x, pose.z, pose.yaw, n === 1 ? 8 : 4, n === 1 ? 0.3 : 0.2, { linger: 0.6 });
+      if (n === 1) for (const w of wheelPoints(pose)) sparks.burst(w.x, 0, w.z, pose.yaw, 3, 6);
+      state.shake = Math.max(state.shake, n === 1 ? 0.18 : 0.06);
+      sound.play('bump', n === 1 ? 0.6 : 0.3);
+    }
+  }
+
+  /**
+   * The burnout's smoke, rubber and squeal. Puffs at the splash's scale rather than the race's — this
+   * camera is four times closer — and thickening as the tyres spin up.
+   */
+  function burn(dtl, p, t) {
+    if (!state.burning) {
+      state.burning = true;
+      sound.play('skid', 0.9);
+    }
+    const k = Math.min(1, (t - BURN_FROM) / 0.25);
+    state.shake = Math.max(state.shake, 0.05 * k);
+    state.burnPuff -= dtl;
+    if (state.burnPuff <= 0) {
+      state.burnPuff += 0.05;
+      for (const w of wheelPoints(p)) {
+        if (w.rear) dust.burst(w.x, w.z, p.yaw + Math.PI, 1, 0.25 + 0.2 * k, { linger: 1.1 });
+      }
+    }
+    state.burnRubber -= dtl;
+    if (state.burnRubber <= 0) {
+      state.burnRubber += 0.1;
+      for (const w of wheelPoints(p)) if (w.rear) skids.add(w.x, w.z, p.yaw, 1);
+      state.lastSkid = p.along;
+    }
+  }
+
+  /** The debris: the car's own strike, the landing's blast, the wreckage it drives out through. */
+  function stepDebris(t, dtl, p) {
+    const events = debris.update(dtl, {
+      x: p.x, y: p.y, z: p.z, landed: t >= LAND, speed: t >= IGNITE ? LAUNCH_ACCEL * (t - IGNITE) : 0,
+    });
+    if (events.contact) {
+      state.hitStop = HIT_STOP;
+      state.shake = Math.max(state.shake, 0.35);
+      const c = events.contact;
+      sparks.burst(c.x, c.y, c.z, p.yaw + Math.PI / 2, 10, 8, { floor: 0 });
+      sparks.burst(c.x, c.y, c.z, p.yaw - Math.PI / 2, 10, 8, { floor: 0 });
+      sound.play('crash');
+    }
+    for (const thud of events.thuds) {
+      if (rng.chance(0.6)) dust.burst(thud.x, thud.z, rng.range(0, Math.PI * 2), 2, 0.2 + 0.15 * thud.strength, { linger: 0.5 });
+    }
+  }
+
+  /** One frame of `dt` real seconds. Returns the timeline time it reached. */
+  function step(dt) {
+    // Everything below runs on timeline time: the hit-stop slows the car, the debris and the effects
+    // together.
+    const rate = state.hitStop > 0 ? HIT_STOP_RATE : 1;
+    state.hitStop -= dt;
+    const dtl = dt * rate;
+    state.clock += dtl;
+    const t = state.clock;
+
+    state.patch = THREE.MathUtils.clamp((t - PATCH_FROM) / PATCH_IN, 0, 1);
+    const p = splashPose(t, aspect());
+    state.pose = p;
+    car.x = p.x;
+    car.z = p.z;
+    car.yaw = p.yaw;
+    car.shownPitch = p.pitch;
+    car.shownLift = p.y;
+    if (debris && t >= STAGE_IN) stepDebris(t, dtl, p);
+
+    while (state.touched < TOUCHDOWNS.length && t >= TOUCHDOWNS[state.touched]) {
+      touchdown(state.touched, splashPose(TOUCHDOWNS[state.touched], aspect()));
+      state.touched += 1;
+    }
+    if (BURNOUT > 0 && t >= BURN_FROM && t < IGNITE) burn(dtl, p, t);
+    if (!state.ignited && t >= IGNITE) {
+      state.ignited = true;
+      flames.burst(
+        p.x - Math.cos(p.yaw) * TAXI_TAILPIPE_BACK,
+        TAXI_TAILPIPE_HEIGHT,
+        p.z + Math.sin(p.yaw) * TAXI_TAILPIPE_BACK,
+        p.yaw,
+      );
+      state.shake = Math.max(state.shake, 0.2);
+      // The Loco press, as the game plays it, and the back tyres spinning up under it.
+      sound.play('locoLaunch');
+      sound.play('locoActivate');
+      sound.play('skid', 0.7);
+    }
+    if (state.ignited && t >= exitTime(aspect())) sound.fadeLoco(0.5);
+    // The burnout: rubber laid and dust kicked off the back tyres for the first few metres, while
+    // they are still on the patch and spinning up rather than gripping. Not past it: the marks are
+    // not faded with the patch, and side-on, rubber laid out to 9 drew two lines across the black.
+    if (state.ignited && p.along < DISC_R) {
+      for (const w of wheelPoints(p)) {
+        if (!w.rear) continue;
+        if (p.along - state.lastSkid > 0.35 || state.lastSkid < 0) skids.add(w.x, w.z, p.yaw, 1);
+        if (rng.chance(0.5)) dust.burst(w.x, w.z, p.yaw, 1, 0.28, { linger: 0.6 });
+      }
+      if (p.along - state.lastSkid > 0.35 || state.lastSkid < 0) state.lastSkid = p.along;
+    }
+    plume.update(dtl, car, state.ignited && t < exitTime(aspect()));
+
+    dust.update(dtl);
+    sparks.update(dtl);
+    flames.update(dtl);
+    blast.update?.(dtl);
+    skids.update(dtl);
+
+    state.shake *= Math.exp(-dtl * 9);
+    // Shaken in the screen plane (`frameCamera`): right first, then up, off the timeline's own rng.
+    state.shakeRight = rng.jitter(state.shake);
+    state.shakeUp = rng.jitter(state.shake);
+    return t;
+  }
+
+  return { car, state, step, wheelPoints };
+}
+
+/**
  * @param {HTMLElement} root  `#splash`. The canvas goes in it, and it fades out with it.
  * @returns the startup screen, or null when this load doesn't get one.
  */
@@ -642,7 +830,7 @@ export function createSplash(root) {
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, DISTANCE * 2);
   const shakeAt = new THREE.Vector3();
-  function frameCamera(shake = 0, rng = null) {
+  function frameCamera(shakeRight = 0, shakeUp = 0) {
     const zoom = splashZoom(aspect());
     camera.left = -zoom * aspect();
     camera.right = zoom * aspect();
@@ -651,7 +839,7 @@ export function createSplash(root) {
     camera.updateProjectionMatrix();
     // Shaken in the screen plane: a jitter along the view axis is invisible under an ortho camera.
     shakeAt.copy(splashAim(aspect()));
-    if (rng) shakeAt.addScaledVector(view.right, rng.jitter(shake)).addScaledVector(view.up, rng.jitter(shake));
+    shakeAt.addScaledVector(view.right, shakeRight).addScaledVector(view.up, shakeUp);
     camera.position.copy(view.dir).multiplyScalar(DISTANCE).add(shakeAt);
     camera.lookAt(shakeAt);
   }
@@ -703,20 +891,11 @@ export function createSplash(root) {
   for (const mesh of pieceMeshes) mesh.visible = WAIT_LOGO;
   renderer.render(scene, camera);
 
-  const car = { x: 0, z: 0, yaw: view.heading, crashed: false, shownPitch: 0, shownLift: 0, shownBarrel: 0 };
-  let clock = -1;          // < 0: not started
+  const sim = createSplashSim({ aspect, debris, dust, sparks, flames, plume, blast, skids, sound, rng });
   let fadeFrom = Infinity; // timeline time the fade began
   let fadeLength = FADE;
-  let touched = 0;         // touchdowns already spent
-  let ignited = false;
-  let lastSkid = -1;
-  let burning = false;
-  let burnPuff = 0;
-  let burnRubber = 0;
-  let shake = 0;
   let raf = 0;
   let last = 0;
-  let hitStop = 0;         // real seconds of slow motion left
   let done = false;
   let ready = false;
 
@@ -732,7 +911,7 @@ export function createSplash(root) {
     if (done) return;
     renderer.setSize(w, h);
     frameCamera();
-    if (logo && clock < STAGE_IN) {
+    if (logo && sim.state.clock < STAGE_IN) {
       const dy = logoBase(aspect()) - wordBase;
       wordBase += dy;
       for (const letter of logo.letters) letter.centre.y += dy;
@@ -748,70 +927,8 @@ export function createSplash(root) {
   let finishResolve;
   const finished = new Promise((resolve) => { finishResolve = resolve; });
 
-  function wheelPoints(pose) {
-    const fx = Math.cos(pose.yaw);
-    const fz = -Math.sin(pose.yaw);
-    const rx = Math.sin(pose.yaw);
-    const rz = Math.cos(pose.yaw);
-    const out = [];
-    for (const [along, track, rear] of [[TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, false],
-      [-TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK, true]]) {
-      for (const side of [-1, 1]) {
-        out.push({ x: pose.x + fx * along + rx * side * track, z: pose.z + fz * along + rz * side * track, rear });
-      }
-    }
-    return out;
-  }
-
-  /**
-   * What each touchdown throws: the slam is the Big Air landing — the ring of dust, the shockwave,
-   * sparks off all four wheels — and the bounces less of it. The dust is the landing's shape at a
-   * fraction of its size: a puff's size and throw both scale on `power`, and this camera is four
-   * times closer than play's, so the landing's own 30 at 1.2 buried the car in a sandstorm.
-   */
-  function touchdown(n, pose) {
-    if (n === 0) {
-      dust.burst(pose.x, pose.z, pose.yaw, 18, 0.42, { ring: 1.7, linger: 0.8 });
-      blast.shock(pose.x, pose.z, { tint: PALETTE.landRing, yaw: pose.yaw });
-      for (const w of wheelPoints(pose)) sparks.burst(w.x, 0, w.z, pose.yaw + rng.jitter(Math.PI), 12, 14);
-      shake = 0.55;
-      sound.play('land');
-    } else {
-      dust.burst(pose.x, pose.z, pose.yaw, n === 1 ? 8 : 4, n === 1 ? 0.3 : 0.2, { linger: 0.6 });
-      if (n === 1) for (const w of wheelPoints(pose)) sparks.burst(w.x, 0, w.z, pose.yaw, 3, 6);
-      shake = Math.max(shake, n === 1 ? 0.18 : 0.06);
-      sound.play('bump', n === 1 ? 0.6 : 0.3);
-    }
-  }
-
-  /**
-   * The burnout's smoke, rubber and squeal. Puffs at the splash's scale rather than the race's — this
-   * camera is four times closer — and thickening as the tyres spin up.
-   */
-  function burn(dtl, p, t) {
-    if (!burning) {
-      burning = true;
-      sound.play('skid', 0.9);
-    }
-    const k = Math.min(1, (t - BURN_FROM) / 0.25);
-    shake = Math.max(shake, 0.05 * k);
-    burnPuff -= dtl;
-    if (burnPuff <= 0) {
-      burnPuff += 0.05;
-      for (const w of wheelPoints(p)) {
-        if (w.rear) dust.burst(w.x, w.z, p.yaw + Math.PI, 1, 0.25 + 0.2 * k, { linger: 1.1 });
-      }
-    }
-    burnRubber -= dtl;
-    if (burnRubber <= 0) {
-      burnRubber += 0.1;
-      for (const w of wheelPoints(p)) if (w.rear) skids.add(w.x, w.z, p.yaw, 1);
-      lastSkid = p.along;
-    }
-  }
-
-  function pose(t) {
-    const p = splashPose(t, aspect());
+  /** The car and its shadow, posed off the sim's `splashPose` for this frame. */
+  function pose(t, p) {
     taxi.group.visible = t >= STAGE_IN;
     taxi.group.position.set(p.x, p.y, p.z);
     taxi.group.rotation.set(p.roll, p.yaw, p.pitch, BODY_EULER_ORDER);
@@ -824,19 +941,14 @@ export function createSplash(root) {
     shadow.position.z = p.z;
     shadow.rotation.y = p.yaw;
     shadow.material.opacity = t < STAGE_IN ? 0 : (1 - high * 0.7) * Math.min(1, (t - STAGE_IN) / 0.15);
-    car.x = p.x;
-    car.z = p.z;
-    car.yaw = p.yaw;
-    car.shownPitch = p.pitch;
-    car.shownLift = p.y;
-    return p;
   }
 
   /**
    * The word: popping in letter by letter, standing whole until the car reaches it, then the
-   * debris — the car's own strike, the landing's blast, the wreckage it drives out through.
+   * debris the sim moves — the car's own strike, the landing's blast, the wreckage it drives out
+   * through.
    */
-  function stepLogo(t, dtl, p) {
+  function poseLogo(t) {
     if (t < STAGE_IN) {
       for (const letter of logo.letters) {
         const k = THREE.MathUtils.clamp((t - LOGO_POP_FROM - letter.index * LOGO_POP_STAGGER) / LOGO_POP, 0, 1);
@@ -851,20 +963,6 @@ export function createSplash(root) {
       }
       return;
     }
-    const events = debris.update(dtl, {
-      x: p.x, y: p.y, z: p.z, landed: t >= LAND, speed: t >= IGNITE ? LAUNCH_ACCEL * (t - IGNITE) : 0,
-    });
-    if (events.contact) {
-      hitStop = HIT_STOP;
-      shake = Math.max(shake, 0.35);
-      const c = events.contact;
-      sparks.burst(c.x, c.y, c.z, p.yaw + Math.PI / 2, 10, 8, { floor: 0 });
-      sparks.burst(c.x, c.y, c.z, p.yaw - Math.PI / 2, 10, 8, { floor: 0 });
-      sound.play('crash');
-    }
-    for (const thud of events.thuds) {
-      if (rng.chance(0.6)) dust.burst(thud.x, thud.z, rng.range(0, Math.PI * 2), 2, 0.2 + 0.15 * thud.strength, { linger: 0.5 });
-    }
     debris.state.forEach((s, i) => {
       const mesh = pieceMeshes[i];
       mesh.visible = true;
@@ -874,67 +972,25 @@ export function createSplash(root) {
     });
   }
 
+  /** Draws the frame the sim has reached. */
+  function draw() {
+    const t = sim.state.clock;
+    patch.material.uniforms.uOpacity.value = sim.state.patch;
+    if (sim.state.pose) pose(t, sim.state.pose);
+    if (logo) poseLogo(t);
+    // The pools hide themselves while empty, and the switch is global (util/emptypools.js): main.js
+    // throws it every frame for every pool, these included, and it is not drawing frames now.
+    cullEmptyPools();
+    frameCamera(sim.state.shakeRight, sim.state.shakeUp);
+    renderer.render(scene, camera);
+  }
+
   function step(now) {
     raf = requestAnimationFrame(step);
     const dt = Math.min(1 / 30, last ? (now - last) / 1000 : 1 / 60);
     last = now;
-    // Everything below runs on timeline time: the hit-stop slows the car, the debris and the effects
-    // together.
-    const rate = hitStop > 0 ? HIT_STOP_RATE : 1;
-    hitStop -= dt;
-    const dtl = dt * rate;
-    clock += dtl;
-    const t = clock;
-
-    patch.material.uniforms.uOpacity.value = THREE.MathUtils.clamp((t - PATCH_FROM) / PATCH_IN, 0, 1);
-    const p = pose(t);
-    if (logo) stepLogo(t, dtl, p);
-
-    while (touched < TOUCHDOWNS.length && t >= TOUCHDOWNS[touched]) {
-      touchdown(touched, splashPose(TOUCHDOWNS[touched], aspect()));
-      touched += 1;
-    }
-    if (BURNOUT > 0 && t >= BURN_FROM && t < IGNITE) burn(dtl, p, t);
-    if (!ignited && t >= IGNITE) {
-      ignited = true;
-      flames.burst(
-        p.x - Math.cos(p.yaw) * TAXI_TAILPIPE_BACK,
-        TAXI_TAILPIPE_HEIGHT,
-        p.z + Math.sin(p.yaw) * TAXI_TAILPIPE_BACK,
-        p.yaw,
-      );
-      shake = Math.max(shake, 0.2);
-      // The Loco press, as the game plays it, and the back tyres spinning up under it.
-      sound.play('locoLaunch');
-      sound.play('locoActivate');
-      sound.play('skid', 0.7);
-    }
-    if (ignited && t >= exitTime(aspect())) sound.fadeLoco(0.5);
-    // The burnout: rubber laid and dust kicked off the back tyres for the first few metres, while
-    // they are still on the patch and spinning up rather than gripping. Not past it: the marks are
-    // not faded with the patch, and side-on, rubber laid out to 9 drew two lines across the black.
-    if (ignited && p.along < DISC_R) {
-      for (const w of wheelPoints(p)) {
-        if (!w.rear) continue;
-        if (p.along - lastSkid > 0.35 || lastSkid < 0) skids.add(w.x, w.z, p.yaw, 1);
-        if (rng.chance(0.5)) dust.burst(w.x, w.z, p.yaw, 1, 0.28, { linger: 0.6 });
-      }
-      if (p.along - lastSkid > 0.35 || lastSkid < 0) lastSkid = p.along;
-    }
-    plume.update(dtl, car, ignited && t < exitTime(aspect()));
-
-    dust.update(dtl);
-    sparks.update(dtl);
-    flames.update(dtl);
-    blast.update?.(dtl);
-    skids.update(dtl);
-
-    // The pools hide themselves while empty, and the switch is global (util/emptypools.js): main.js
-    // throws it every frame for every pool, these included, and it is not drawing frames now.
-    cullEmptyPools();
-    shake *= Math.exp(-dtl * 9);
-    frameCamera(shake, rng);
-    renderer.render(scene, camera);
+    const t = sim.step(dt);
+    draw();
 
     if (t >= fadeAt(aspect()) && fadeFrom === Infinity) beginFade(FADE);
     if (t >= fadeFrom + fadeLength) finish();
@@ -942,7 +998,7 @@ export function createSplash(root) {
 
   function beginFade(length) {
     if (fadeFrom !== Infinity) return;
-    fadeFrom = Math.max(0, clock);
+    fadeFrom = Math.max(0, sim.state.clock);
     fadeLength = length;
     // The city stays held through the fade: what it reveals is the frame the city drew while warming
     // up behind the black, still on its canvas. Letting it draw again here was tried, and its first
@@ -986,14 +1042,23 @@ export function createSplash(root) {
         const wait = () => {
           if (++warm < WARM_FRAMES) { requestAnimationFrame(wait); return; }
           ready = true;
+          if (SPLASH_AT !== null) {
+            // `?splashat=t`: the drop stepped at a fixed 1/60 to `t` and held there, drawn once.
+            covering = true;
+            sim.state.clock = WAIT_START;
+            while (sim.state.clock < SPLASH_AT - 1e-9) sim.step(1 / 60);
+            draw();
+            window.__splashHeld = sim.state.clock;
+            return;
+          }
           if (skipped || stillPlease()) {
-            clock = WAIT_START;
+            sim.state.clock = WAIT_START;
             raf = requestAnimationFrame(step);
             beginFade(SKIP_FADE);
             return;
           }
           covering = true;
-          clock = WAIT_START;
+          sim.state.clock = WAIT_START;
           raf = requestAnimationFrame(step);
         };
         requestAnimationFrame(wait);

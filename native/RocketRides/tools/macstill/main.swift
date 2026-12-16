@@ -11,6 +11,23 @@ setvbuf(stdout, nil, _IONBF, 0)
 Progress.pageStore = DefaultsStore.shared
 let settings = Settings.fromArguments(nativeScale: 3)
 guard let device = MTLCreateSystemDefaultDevice() else { print("no Metal device"); exit(1) }
+// -splash <t>: the startup screen held at timeline time t (docs/native.md, "The startup screen"),
+// drawn by its own renderer at -stillw x -stillh (default 1704 x 786, the web's 852 x 393 at dpr 2).
+if let at = UserDefaults.standard.string(forKey: "splash").flatMap(Double.init) {
+    let w = settings.stillSize?.0 ?? 1704, h = settings.stillSize?.1 ?? 786
+    let data = try SplashData.load(Bundle.main.url(forResource: "splash", withExtension: "json")!)
+    let splash = try SplashRenderer(device: device, data: data)
+    let player = SplashPlayer(data: data, aspect: Double(w) / Double(h))
+    let ambient = try AmbientData(Bundle.main.url(forResource: "ambient", withExtension: "json")!)
+    let pools = SplashPools(ambient: ambient)
+    splash.attachScene(try SplashSceneFile.load(Bundle.main.url(forResource: "splashscene", withExtension: "json")!), skids: pools.skids)
+    player.attach(pools: pools)
+    // Before WAIT_START (0, say): the word standing through the load, before the drop has a clock.
+    if at >= SPLASH_WAIT_START { player.hold(at: at) }
+    print("[splash] held at \(player.clock)")
+    splash.writeStill(to: settings.still ?? "splash.png", width: w, height: h, player.drawState())
+    exit(0)
+}
 let renderer = try Renderer(device: device, settings: settings)
 let game = try Game(kit: renderer.kit)
 game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }

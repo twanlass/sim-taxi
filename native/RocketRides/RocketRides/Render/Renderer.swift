@@ -315,7 +315,10 @@ final class Renderer {
 
     private let inFlight = DispatchSemaphore(value: 3)
 
-    init(device: MTLDevice, settings: Settings) throws {
+    /// `progress` hears how far the load has got, for the load bar (App.swift maps it onto
+    /// `LoadBar`'s shares): ("city", 1) once the bake is read, then ("compile", fraction) as the
+    /// pipelines build. Called on the thread building the renderer.
+    init(device: MTLDevice, settings: Settings, progress: ((String, Double) -> Void)? = nil) throws {
         self.device = device
         self.settings = settings
         queue = device.makeCommandQueue()!
@@ -328,6 +331,7 @@ final class Renderer {
             throw NSError(domain: "RocketRides", code: 2, userInfo: [NSLocalizedDescriptionKey: "kit.bin is not in the bundle (tools/kit.mjs), or -station has no station.bin"])
         }
         station = try SceneFile(url: stationURL, device: device)
+        progress?("city", 1)
         kit = station.header.nodes.map { Kit($0) }
         weatherOn = kit != nil && !UserDefaults.standard.bool(forKey: "frozen") && UserDefaults.standard.string(forKey: "weather") != "off"
         // The frame's last pass carries the occlusion and the CRT screen, so it runs if either is on.
@@ -509,7 +513,11 @@ final class Renderer {
             if let amt = paint["uRoadPaintAmt"], amt.contains(where: { $0 != 0 }) { print("[native] the road paint is on and this file has no map") }
         }
         // Every pipeline up front, as the game's warm-up does: none compiles mid-run.
-        for it in draws + kitItems.values { _ = try pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2) }
+        let every = draws + Array(kitItems.values)
+        for (k, it) in every.enumerated() {
+            _ = try pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2)
+            if k % 16 == 0 { progress?("compile", Double(k) / Double(max(1, every.count))) }
+        }
         // ...and the mirror's (one attachment), so the first wet frame compiles nothing either.
         if weatherOn { for it in draws + kitItems.values { _ = try pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2, mrt: false) } }
         // ...and the blended twin of every opaque kit mesh, which a fade draws with (`FADED`).

@@ -14,6 +14,8 @@ final class GameUI: ObservableObject {
     let settings = GameSettings.shared
     /// `-uipreview <state>`: the overlay driven by fake data (UIPreview.swift).
     private(set) var preview: UIPreview?
+    /// The title held under the startup screen until its fade (`releaseTitle`, UI/GameBridge.swift).
+    var titleHeld = false
 
     private init() {
         GameFont.register()
@@ -29,6 +31,7 @@ struct GameOverlay: View {
     @ObservedObject private var ui = GameUI.shared
     @ObservedObject private var model = GameUI.shared.model
     @StateObject private var controls = ControlsState()
+    @ObservedObject private var splash = SplashDirector.shared
 
     var body: some View {
         GeometryReader { outer in
@@ -83,7 +86,9 @@ struct GameOverlay: View {
                 RunEndView(model: model, layout: layout, actions: actions)
                 NewMoveView(model: model, layout: layout, actions: actions)
                 WipeView(model: model)
-                SplashView(model: model, layout: layout)
+                // The startup screen over everything (UI/SplashHost.swift), its load bar over that.
+                if splash.covering { SplashHost().ignoresSafeArea() }
+                SplashView(model: model, layout: layout, overMetal: splash.covering)
             }
         }
     }

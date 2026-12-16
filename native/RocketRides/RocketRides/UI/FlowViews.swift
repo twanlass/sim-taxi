@@ -184,15 +184,22 @@ final class IrisLayerView: UIView {
 struct SplashView: View {
     @ObservedObject var model: HUDModel
     var layout: HUDLayout
+    /// The startup screen's Metal view is under it (UI/SplashHost.swift), drawing the black and the
+    /// word; without one (`-uipreview splash`) this draws the black itself.
+    var overMetal = false
 
     var body: some View {
         let shown = model.screen == .splash
+        let h = layout.size.height
+        // loadbar.js: `top: max(64vh, logoBottom vh + LOGO_GAP px)`, the track over the caption.
+        let top = max(0.64 * h, CGFloat(splashLogoBottom(Double(layout.size.width / max(1, h)), logoHeight: SPLASH_LOGO_HEIGHT,
+                                                          depth: SPLASH_LOGO_DEPTH)) * h + CGFloat(LoadBar.LOGO_GAP))
         ZStack {
-            Color.black
+            if !overMetal { Color.black }
             if let progress = model.loadProgress {
                 let w = min(0.42 * layout.size.width, 200)
-                let caption: CGFloat = min(17, max(14, 0.04 * layout.size.height))
-                VStack(spacing: 12) {
+                let caption: CGFloat = min(17, max(14, 0.026 * h))
+                VStack(spacing: 14) {
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color(hex: UIPalette.loadTrack))
                         Capsule().fill(Color(hex: UIPalette.loadFill)).frame(width: max(6, w * CGFloat(min(1, max(0, progress)))))
@@ -205,13 +212,14 @@ struct SplashView: View {
                         Text(model.loadCaption).font(.game(caption, 500)).foregroundColor(.white).opacity(0.62 - 0.3 * k)
                     }
                 }
-                .position(x: layout.size.width / 2, y: 0.64 * layout.size.height + 20)
-                .transition(.opacity)
+                .fixedSize()
+                .position(x: layout.size.width / 2, y: top + (6 + 14 + caption * 1.2) / 2)
+                .transition(.opacity.animation(.easeInOut(duration: LoadBar.FADE_MS / 1000)))
             }
         }
         .frame(width: layout.size.width, height: layout.size.height)
         .opacity(shown ? 1 : 0)
         .animation(.cssEaseOut(0.6), value: shown)
-        .allowsHitTesting(shown)
+        .allowsHitTesting(shown && !overMetal)
     }
 }
