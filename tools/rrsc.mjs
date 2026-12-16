@@ -432,6 +432,9 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
       if (mat.stencilWrite) draw.stencil = mat.stencilFunc === 519 ? 1 : 2;
       if (mat.colorWrite === false) draw.colorWrite = false;
       if (mat.depthFunc === 6) draw.depthGreater = true;
+      // Out of the snow's cover (util/gpumaterial.js `snowy`): the rink's ice, the holiday greenery,
+      // the Santa hat. Kit only, so the city's bake and its hash are untouched.
+      if (mat.userData?.snow === false) draw.snow = false;
       nodes[draw.node].draw = draws.length;
     }
     draws.push(draw);

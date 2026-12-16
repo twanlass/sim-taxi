@@ -91,6 +91,11 @@ final class Game {
     private(set) var boombox: Boombox?
     private(set) var skaters: Skaters?
     private var peopleRig: T3Rig?
+    /// The Snow Day's city, rink, plow and lights (Game/SnowDay.swift), rebuilt with the weather.
+    private(set) var snowScene: SnowDay?
+    private var people: PeopleState?
+    /// The pond TaxiFx splashes through on a dry day; a Snow Day's is ice (main.js `pondSplash`).
+    private var dryPond: PondShape?
     // Free driving (Joystick mode, the default): game/freedrive.js, game/boost.js.
     private(set) var freeDrive: FreeDrive?
     let boost = Boost()
@@ -197,7 +202,7 @@ final class Game {
             let rig = T3Rig(kit: kit)
             let missing = h.bind(rig) + b.bind(rig) + k.bind(rig)
             if !missing.isEmpty { print("[native] people: the kit lacks \(missing.prefix(6)) (\(missing.count)): re-bake it") }
-            hoopers = h; boombox = b; skaters = k; peopleRig = rig
+            hoopers = h; boombox = b; skaters = k; peopleRig = rig; self.people = people
         }
         if let aurl = Bundle.main.url(forResource: "ambient", withExtension: "json") {
             let f = try GameFx(url: aurl, citySeed: Int(Game.citySeed), runSeed: Int(runSeed))
@@ -231,6 +236,7 @@ final class Game {
             o.waves = { [unowned self] in self.flow?.wavesForFares() }
             o.judgeRun = { [unowned self] _ in self.combo.judge() }
             o.reserved = { [unowned self] in self.errands?.parcels.occupiedSpots() ?? [] }   // L1648
+            o.santaOn = { [unowned self] in self.weather?.snowDay ?? false }                  // L1638
             let f = FareSystem(Rng(Int(runSeed) + 55), o)
             f.setSteered(true)                                     // L2622
             fares = f
@@ -476,6 +482,18 @@ final class Game {
         w.fastWeather = { [unowned self] in fast || self.fastWeatherSetting() }
         weather = w
         weatherBegun = false
+        // The Snow Day's half of the boot (main.js L1282 the rink, L2827 the plow): no ducks on the ice
+        // (L1418 `frozenPond ? null`) and no splash through it.
+        snowScene?.reset()
+        if let fx {
+            if dryPond == nil { dryPond = fx.taxiFx.pond }
+            fx.taxiFx.pond = w.snowDay ? nil : dryPond
+        }
+        snowScene = SnowDay(kit: kit, weather: w, runSeed: Int(runSeed), traffic: traffic, watch: watch,
+                          pond: people?.pond, waterY: people?.constants["POND_WATER_Y"] ?? 0.367,
+                          plowSpray: fx?.ambient.color("plowSpray") ?? V3(1, 1, 1),
+                          wreckSmoke: fx?.ambient.color("wreckSmoke") ?? V3(1, 1, 1),
+                          blocked: { taxi.staged })
     }
 
     /// What the renderer draws the weather from (Render/WeatherRender.swift): the look, and the
@@ -490,6 +508,7 @@ final class Game {
         if let rain = w.rain {
             out.mirrorSky = SIMD3(Float(rain.skyClear.r), Float(rain.skyClear.g), Float(rain.skyClear.b))
         }
+        out.snowCity = w.snowDay
         return out
     }
 
@@ -692,6 +711,7 @@ final class Game {
                 case .cutToDoor: opening?.cutToDoor()
                 case .boostReset: boost.reset()
                 case .weatherTurnReset: weather?.reset()   // the tick begins it again (main.js L9482)
+                case .plowReset: snowScene?.reset()
                 // main.js L8830-8833: the cars the run spawned (the extra cruisers, the guests' ambient
                 // and trucks) off the map, then the page's roadworks zone back on a fresh cooldown.
                 case .trimToStart: traffic.trimToStart()
@@ -781,6 +801,7 @@ final class Game {
         hoopers?.update(dt)
         boombox?.update(dt)
         skaters?.update(dt)
+        snowScene?.updatePeople(dt)                            // the rink (L9422 on a Snow Day)
         ltrain?.update(dt)                                   // main.js L9426
         ltrain?.setBeams(max(runningLightsAt(taxi.x, taxi.z), dark))   // L9430: in the rain, and after dark
         taxi.swipeOffset = 0; taxi.swipeSlope = 0
@@ -794,7 +815,7 @@ final class Game {
         taxi.boostEasing = boost.isCoolingDown()
         taxi.braking = brakeHeld || (errands?.depotHoldsTaxi() ?? false)   // L9370: the depot run's hold too
         for flock in flocks { flock.update(dt, taxi) }       // L9414, before the traffic
-        ducks?.update(dt)
+        if !(weather?.snowDay ?? false) { ducks?.update(dt) }
         // main.js L9477-9482: the squall's crossings, and an Arcade run's weather clock, start with
         // the pedals; after Play again (which stops them) once the taxi is out of the garage.
         if let w = weather, pedalsDue, !(flow?.parked() ?? false) {
@@ -830,6 +851,7 @@ final class Game {
         boxSpill?.update(dt, traffic.cars)
         fire?.update(dt)
         garbage?.update(dt)
+        snowScene?.updatePlow(dt)                              // L9716
         story?.afterStreet(dt)                               // story: the race (L9715)
         if debugPickup { debugDriveToRider(dt) }
         onTick?(dt)
@@ -1111,6 +1133,12 @@ final class Game {
         roadwork?.pose(); flatbed?.pose(); fire?.pose(); garbage?.pose()
         peopleRig?.write()
         boombox?.write()
+        if let look = weather?.look {
+            snowScene?.pose(look: look)
+            // daylight.js `apply` -> `clouds.setLight(top, bottom)`: the clouds take the sky's colour,
+            // the squall's grey included.
+            fx?.clouds.setTint(V3(look.cloudTint.r, look.cloudTint.g, look.cloudTint.b))
+        }
         fx?.pose(kit: kit)
         if let fares { faresPose?.pose(fares) }
         errands?.pose(kit: kit)
@@ -1182,7 +1210,9 @@ final class Game {
         for (car, alpha) in story?.cruiserFades() ?? [] {
             for (mesh, slot) in traffic.slotsOf(car) { out[mesh.name]?.fade(slot, alpha, cast: alpha >= 0.5) }
         }
-        for m in [ducks?.instances(), roadwork?.instances(), flatbed?.instances(), boxSpill?.instances(),
+        // No ducks on the ice: an empty set rather than none, which would draw the baked flock.
+        let frozen = (weather?.snowDay ?? false) ? ["ducks-body": InstanceSet()] : nil
+        for m in [frozen ?? ducks?.instances(), snowScene?.instances(), roadwork?.instances(), flatbed?.instances(), boxSpill?.instances(),
                   fire?.instances(), garbage?.instances()] {
             if let m { out.merge(m) { a, _ in a } }
         }

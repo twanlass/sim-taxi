@@ -1,0 +1,187 @@
+import Foundation
+import simd
+
+// What a Snow Day (Story's Sunday, days.js `snow: true`) draws over the weather WeatherGlue already
+// runs: the city it stands in, the skaters on the frozen pond, the snowplow and the holiday lights.
+//
+// The city: the kit's hidden top-level `snowday` group (tools/kit.mjs) holds the meshes a Snow Day
+// builds differently from the bake: the props (the fir where the statue stood, the crowns green
+// rather than autumn's, the rink's boards), the canopy fuzz over those crowns, the buildings (their
+// colours), the rink's ice in place of the pond's water, and the holiday lights. Showing it is half
+// the swap; the other half is the renderer leaving out the bake's draws it replaces (the kit's
+// `snowHides`, `WeatherInputs.snowCity`).
+//
+// The skaters are Game/Rink.swift (traced); the plow is Game/Plow.swift (traced), driven here as a
+// traffic guest the way Game/Garbage.swift drives the garbage truck; the twinkle and the star are
+// Game/HolidayLights.swift, whose numbers WeatherGlue's look carries.
+//
+// No `Game` in here, so the story trace builds it with the rest of Game/.
+
+final class SnowDay {
+    /// main.js L1282: on a Snow Day only.
+    let rink: Rink?
+    private let rinkRig: T3Rig?
+    /// main.js L2827 `createPlow`: wherever there is snow to clear (a Snow Day, or an Arcade run's
+    /// weather), nil without.
+    let plow: Plow?
+    /// The plow's own `createDust` (seeded `runSeed + 361`), drawn as the kit's `plow-spray`.
+    let spray: Dust?
+    private let sprayTint: V3
+    private var truck: Car?
+    private let snowDay: Bool
+
+    // The kit's nodes.
+    private let city: KitNode?
+    private let plowGroup: KitNode?, plowShell: KitNode?, plowBeacon: KitNode?
+    private let plowWheels: [KitNode], plowFaders: [KitNode]
+    private let sprayNode: KitNode?
+    private let bulbs: [KitNode]
+    private let star: KitNode?
+    private var rigPosition = SIMD3<Double>(0, 0, 0)
+    private var rigQuaternion = SIMD4<Double>(0, 0, 0, 1)
+    private var wheelAngle = 0.0
+
+    /// `plowSpray` and `wreckSmoke` are ambient.json's palette (`PALETTE.plowSpray`; the dust pool's
+    /// own smoke tint). `pond` and `waterY` are Data/people.json's pond and `POND_WATER_Y`.
+    init(kit: Kit?, weather: WeatherGlue, runSeed: Int, traffic: Traffic, watch: TaxiWatch?,
+         pond: PondPlan?, waterY: Double, plowSpray: V3, wreckSmoke: V3, blocked: @escaping () -> Bool) {
+        snowDay = weather.snowDay
+        sprayTint = plowSpray
+        city = kit?.node("snowday")
+        let group = kit?.node("snowplow")
+        plowGroup = group
+        func part(_ name: String) -> KitNode? { group.flatMap { kit?.node(name, under: $0) } }
+        plowShell = part("snowplow-shell")
+        plowBeacon = part("snowplow-beacon")
+        plowWheels = (0..<2).compactMap { part("snowplow-wheel-\($0)") }
+        // geometry/plow.js `faders`: the alphaHash materials the dissolve writes (body, blade, wheels).
+        plowFaders = ["snowplow-body", "snowplow-blade", "snowplow-wheel-0", "snowplow-wheel-1"].compactMap(part)
+        sprayNode = kit?.node("plow-spray")
+        let lights = kit?.node("holiday-lights")
+        bulbs = (0..<2).compactMap { k in lights.flatMap { kit?.node("holiday-bulbs-\(k)", under: $0) } }
+        star = lights.flatMap { kit?.node("holiday-star", under: $0) }
+
+        if snowDay, let pond, pond.shape == "rink", let hx = pond.hx, let hz = pond.hz, let rc = pond.rc, let bank = pond.bank {
+            let r = Rink(rng: Rng(runSeed + 353), pondX: pond.x, pondZ: pond.z,
+                         ice: rinkSurface(hx: hx, hz: hz, rc: rc, bank: bank), waterY: waterY, watch: watch)
+            rink = r
+            if let kit {
+                let rig = T3Rig(kit: kit)
+                let missing = r.bind(rig)
+                if !missing.isEmpty { print("[native] rink: the kit lacks \(missing.prefix(6)): re-bake it") }
+                rinkRig = rig
+            } else {
+                rinkRig = nil
+            }
+        } else {
+            rink = nil; rinkRig = nil
+        }
+
+        if let snow = weather.snow {
+            let p = Plow(rng: Rng(runSeed + 359), snow: snow, blocked: { blocked() || weather.plowCoverTooThin() })
+            let d = Dust(rng: Rng(runSeed + 361), wreckSmoke: wreckSmoke)
+            spray = d
+            plow = p
+            // `cityNetwork().nodes.filter((n) => n.gi != null)`: RoadNet loads a null as -1.
+            let nodes = traffic.net.nodes.filter { $0.gi >= 0 }
+            p.nodes = nodes.map { XZ(x: $0.x, z: $0.z) }
+            // game/plow.js `cost`: the service lanes, a side street at twice the price.
+            let cost = RouteCost.custom { lane in serviceLaneCost(lane) * (lane.klass == "side" ? PLOW_SIDE_COST : 1) }
+            p.routeTo = { [unowned self] _, k in
+                guard let car = self.truck else { return false }
+                guard let route = findRoute(planOrigin(car), (nodes[k].gi, nodes[k].gj), cost), !route.isEmpty else { return false }
+                car.route = route
+                car.routeConsumed = false
+                return true
+            }
+            p.enterGuest = { [unowned self] in
+                let taxi = traffic.taxi
+                guard let car = traffic.enterGuest(near: XZ(x: taxi.x, z: taxi.z)) else { return nil }
+                traffic.wearSkin(car, { [unowned self] pos, quat, c in
+                    self.rigPosition = pos; self.rigQuaternion = quat; self.wheelAngle = c.wheelAngle
+                }, group ?? self)
+                car.guestWreck = { [unowned self] in self.wreck() }
+                car.route = []
+                self.truck = car
+                self.rigPosition = SIMD3(car.x, 0, car.z)
+                return car
+            }
+            p.retireGuest = { [unowned self] _ in
+                traffic.retireGuest(self.truck)
+                self.truck = nil
+            }
+            p.addSpray = { [unowned d] puff in
+                d.add(puff.x, puff.z, puff.yaw, puff.scale, 0.25, tint: plowSpray, y: PLOW_SPRAY_Y, drift: puff.drift,
+                      opacity: 1, startSize: PLOW_SPRAY_START)
+            }
+        } else {
+            plow = nil; spray = nil
+        }
+    }
+
+    /// `guestWreck`: the web clones the shell for the crash to keep and hides the live one; the app
+    /// keeps no clone (as Game/Garbage.swift), so the shell hides where it stood.
+    private func wreck() -> GarbageWreck {
+        let shell = GarbageWreck(rigPosition, rigQuaternion)
+        plowShell?.visible = false
+        return shell
+    }
+
+    /// The rink after the hoopers (main.js L9422); the plow after the garbage truck (L9716).
+    func updatePeople(_ dt: Double) { rink?.update(dt) }
+
+    /// `-plow 1` (a stills aid, docs/native.md): the plow brought on at the first chance, as the
+    /// web's `__taxi.plow.spawn()` from the console, its place printed for `-close`.
+    static var spawnAid: Bool { UserDefaults.standard.bool(forKey: "plow") }
+    private var aidSaid = false
+
+    func updatePlow(_ dt: Double) {
+        if SnowDay.spawnAid, let plow, plow.truck == nil, !aidSaid, plow.spawn(), let t = truck {
+            print("[native] plow: truck at \(String(format: "%.1f, %.1f", t.x, t.z))")
+            aidSaid = true
+        }
+        spray?.update(dt)            // `spray?.update(dt)`, the first thing `plow.update` does
+        plow?.update(dt)
+        if plow?.truck == nil { truck = nil }   // wrecked: the plow has let go of it
+    }
+
+    /// The plow back to waiting (RunFlow `.plowReset`, main.js L8850).
+    func reset() { plow?.reset() }
+
+    /// The kit's nodes for this frame. `look` carries the twinkle and the star.
+    func pose(look: LookState) {
+        city?.visible = snowDay
+        rinkRig?.write()
+        for (k, node) in bulbs.enumerated() {
+            let s = Float(k == 0 ? look.holidayTint.x : look.holidayTint.y)
+            node.tint = SIMD3(s, s, s)
+        }
+        star?.setEuler(0, look.holidayStarYaw, 0)
+        if let plow {
+            plowGroup?.streetSet(position: rigPosition)
+            plowGroup?.streetSet(quaternion: rigQuaternion)
+            // `wreck()` hides the shell the frame the crash takes it; the plow's own flag follows a frame on.
+            if truck != nil || !plow.shellVisible { plowShell?.visible = plow.shellVisible }
+            for wheel in plowWheels { wheel.setEuler(0, wheelAngle, 0) }
+            plowBeacon?.visible = plow.beaconVisible
+            // alphaHash on the web (a dissolve, not a blend): the node's opacity, dissolved.
+            for part in plowFaders { part.dissolve = true; part.opacity = Float(plow.state.fade) }
+            sprayNode?.visible = true
+        }
+    }
+
+    /// The spray's pool under its own name: the taxi's `dust` is the other `createDust` (GameFx).
+    func instances() -> [String: InstanceSet] {
+        guard let spray, let set = spray.instances()[Dust.poolName] else { return [:] }
+        return ["plow-spray": set]
+    }
+}
+
+/// The plow's truck is a traffic guest (`traffic.enterGuest`).
+extension Car: PlowTruck {
+    var hasRoute: Bool { !route.isEmpty }
+}
+
+/// game/plow.js `SPRAY_Y`, `SPRAY_START` (Game/Plow.swift keeps its own private copies, traced).
+private let PLOW_SPRAY_Y = 0.45
+private let PLOW_SPRAY_START = 0.9

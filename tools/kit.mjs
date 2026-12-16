@@ -5,7 +5,9 @@
  * grade, the uber shader's state) of a fair afternoon. The app poses the nodes from its own
  * simulation: nothing in the kit is a frozen frame.
  *
- *   node tools/kit.mjs [--url http://localhost:5199] [--out native/RocketRides/Data/kit.bin] [--list]
+ *   node tools/kit.mjs [--url http://localhost:5199] [--out native/RocketRides/Data/kit.bin] [--list] [--nosnow]
+ *
+ * `--nosnow` leaves out the Snow Day's city (the `snowday` graft below), which loads the game twice.
  *
  * Needs `node tools/bake.mjs` first (it leaves the bake's draws out by key), a dev server, and
  * Playwright on NODE_PATH. `--list` prints the tree instead of writing it.
@@ -24,6 +26,7 @@ export const KIT_SEED = 71624;
 
 const city = await readRRSC(cityPath);
 const cityKeys = city.header.draws.map((d) => d.key);
+const cityKeySet = new Set(cityKeys);
 // Shot mode's city and its frozen fair afternoon, but a real run rather than a shot: `?dev` goes
 // straight past the title and the opening into one, so the run's own meshes (the markers, the HUD's
 // world pieces, the pools) are built. `?hour` pins the clock where shot mode holds it.
@@ -46,8 +49,51 @@ await page.evaluate(async () => {
   holder.add(person.group);
   window.__taxi.scene.add(holder);
 });
+// The rink's skaters (game/rink.js) are a Snow Day's, so the scene never has one at the bake. Each is
+// `createPerson` in one of five coats and one of five heads of hair, and the colours are baked into
+// the torso's vertices, so the app draws a skater by cloning the specimen in its coat and hair
+// (Game/SnowDay.swift): all 25 here, in hidden holders under `rink-specimens`, and an empty
+// `rink-skaters` group for the clones to go under, as the web's skaters do.
+await page.evaluate(async () => {
+  const { createPerson } = await import('/src/geometry/person.js');
+  const { PALETTE } = await import('/src/palette.js');
+  // game/rink.js COATS and HAIR, in its order.
+  const coats = ['skaterCoatA', 'skaterCoatB', 'skaterCoatC', 'skaterCoatD', 'skaterCoatE'];
+  const hair = ['#2E2520', '#6B4A33', '#B8863B', '#1C1A1A', '#8C5A3C'];
+  const { scene } = window.__taxi;
+  // three's Group, without importing three a second time into the page.
+  const GroupOf = createPerson({ pickable: null }).group.constructor;
+  const make = () => new GroupOf();
+  const specimens = make();
+  specimens.name = 'rink-specimens';
+  specimens.visible = false;
+  coats.forEach((coat, c) => hair.forEach((h, k) => {
+    const person = createPerson({ body: PALETTE[coat], legs: PALETTE.skaterTrousers, hair: h, pickable: null });
+    const holder = make();
+    holder.name = `rink-specimen-${c}-${k}`;
+    holder.add(person.group);
+    specimens.add(holder);
+  }));
+  // Twenty-five people are twenty-five copies of the same limbs and kits: only the torso (coat and
+  // hair) and the arms (coat) differ. The dump writes a geometry once however many meshes share it,
+  // so the copies are pointed at one geometry each, which takes the specimens from 8 MB to well
+  // under one.
+  const shared = new Map();
+  specimens.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry;
+    const sig = ['position', 'normal', 'color'].map((k) => (g.attributes[k] ? Array.from(g.attributes[k].array).join(',') : '')).join('|')
+      + `|${g.index ? Array.from(g.index.array).join(',') : ''}`;
+    if (shared.has(sig)) o.geometry = shared.get(sig); else shared.set(sig, g);
+  });
+  scene.add(specimens);
+  const skaters = make();
+  skaters.name = 'rink-skaters';
+  scene.add(skaters);
+});
 const look = await lookState(page);
 const dump = await dumpScene(page, { except: cityKeys, look, tree: true, still: true });
+const baseSigs = await signatures(page);
 // The road's wear (game/roadpaint.js): the splat map the ground's shader reads, as RGBA8 after the blob.
 const wear = await page.evaluate(async () => {
   const geo = await import('/src/util/geo.js');
@@ -63,6 +109,53 @@ if (wear.width > 1) {
   dump.blob = Buffer.concat([dump.blob, bytes, Buffer.alloc((4 - (bytes.length % 4)) % 4)]);
 }
 await browser.close();
+
+// --- The Snow Day's city ---------------------------------------------------------------------------
+// Story's Sunday builds a different standing city (main.js `snowDay`): the fir where the statue
+// stood and green crowns in place of autumn's (`setHoliday`, `getFall`), the pond frozen into a rink
+// with boards round it, and the holiday lights. The bake holds the dry city, so the kit carries the
+// difference: the same page loaded with `?snow`, every standing mesh compared with the bake by key
+// and by content (colours, the uber layer, the material), and what differs grafted in under a hidden
+// top-level `snowday` group the app shows on a Snow Day (Game/SnowDay.swift). The bake's draws it
+// replaces are listed as `snowHides`, which the renderer leaves out on that day.
+if (!process.argv.includes('--nosnow')) {
+  const snowPage = await openGame({ base, query: `${query}&snow`, width: 852, height: 393, dpr: 2, adapter: arg('adapter', 'hardware') });
+  await snowPage.page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000 });
+  await snowPage.page.waitForTimeout(Number(arg('wait', '4000')));
+  const snowSigs = await signatures(snowPage.page);
+  const baseContent = new Map(baseSigs.filter((m) => cityKeySet.has(m.key)).map((m) => [m.key, m.content]));
+  const snowContent = new Map(snowSigs.map((m) => [m.key, m.content]));
+  const same = cityKeys.filter((k) => snowContent.has(k) && baseContent.has(k) && snowContent.get(k) === baseContent.get(k));
+  const sameSet = new Set(same);
+  const hides = cityKeys.filter((k) => !sameSet.has(k));
+  const hiddenNames = new Set(city.header.draws.filter((d) => !sameSet.has(d.key)).map((d) => d.name));
+  // The bulbs' twinkle is a grey scalar on each set's material (`holidayLights.update`): caught at 1,
+  // so the app's node tint is the web's scalar itself (Game/SnowDay.swift).
+  await snowPage.page.evaluate(() => {
+    for (const m of window.__taxi.scene.getObjectByName('holiday-lights')?.children ?? []) {
+      if (m.name.startsWith('holiday-bulbs-')) m.material.color.setScalar(1);
+    }
+  });
+  const snowDump = await dumpScene(snowPage.page, { except: same, tree: true });
+  await snowPage.browser.close();
+  const sh = snowDump.header;
+  const roots = [];
+  sh.nodes.forEach((n, i) => {
+    if (n.parent !== -1) return;
+    if (n.name === 'holiday-lights') { roots.push(i); return; }
+    if (n.draw == null) return;
+    const d = sh.draws[n.draw];
+    if ((cityKeySet.has(d.key) && !sameSet.has(d.key)) || (!cityKeySet.has(d.key) && hiddenNames.has(d.name))) roots.push(i);
+  });
+  // A replaced draw nested under a group would need its world matrix carried over; none is.
+  for (const d of city.header.draws.filter((x) => !sameSet.has(x.key))) {
+    if (d.top !== d.name) console.warn(`snowday: ${d.name} (under ${d.top}) differs on a Snow Day and is not a top-level mesh: left as the dry day's`);
+  }
+  const blob = snowDump.blob;
+  const added = graft(dump, roots.map((i) => ({ header: sh, blob, root: i })), 'snowday');
+  dump.header.snowHides = hides;
+  console.log(`snowday: ${added} draws grafted (${roots.map((i) => sh.nodes[i].name).join(', ')}), ${hides.length} bake draws hidden (${[...hiddenNames].join(', ')})`);
+}
 
 const h = dump.header;
 if (list) {
@@ -82,4 +175,113 @@ if (list) {
     await writeFile('native/RocketRides/build/kit-web.png', Buffer.from(dump.still.split(',')[1], 'base64'));
   }
   console.log(`${out}: ${h.nodes.length} nodes, ${h.draws.length} meshes, ${h.geometries.length} geometries, ${(dump.blob.length / 1e6).toFixed(1)} MB, sha256 ${sha.slice(0, 12)}`);
+}
+
+/**
+ * Every mesh's key (tools/rrsc.mjs `keyOf`: geometry and matrices) and its content: what the key
+ * leaves out and a Snow Day changes, the vertex colours, the uber layer's ids, the material.
+ */
+async function signatures(page) {
+  return page.evaluate(() => {
+    const { scene } = window.__taxi;
+    scene.updateMatrixWorld(true);
+    const fnv = (h, arr) => {
+      const u = new Uint32Array(arr.buffer, arr.byteOffset, arr.byteLength >> 2);
+      let a = h[0], b = h[1];
+      for (let i = 0; i < u.length; i++) {
+        a = Math.imul(a ^ u[i], 16777619) >>> 0;
+        b = Math.imul(b ^ (u[i] + i), 2246822519) >>> 0;
+      }
+      return [a, b];
+    };
+    const rounded = (els) => Float32Array.from(els, (v) => Math.round(v * 1e4) / 1e4);
+    const hex = (h) => h[0].toString(16).padStart(8, '0') + h[1].toString(16).padStart(8, '0');
+    const out = [];
+    scene.traverse((o) => {
+      if (!o.isMesh || o.isSkinnedMesh) return;
+      const g = o.geometry;
+      if (!g.attributes.position?.count) return;
+      let h = [2166136261, 84696351];
+      h = fnv(h, Float32Array.from(g.attributes.position.array));
+      if (g.attributes.normal) h = fnv(h, Float32Array.from(g.attributes.normal.array));
+      if (g.index) h = fnv(h, Uint32Array.from(g.index.array));
+      h = fnv(h, rounded(o.matrixWorld.elements));
+      if (o.isInstancedMesh) h = fnv(h, rounded(o.instanceMatrix.array.subarray(0, o.count * 16)));
+      let c = [2166136261, 84696351];
+      for (const name of ['color', 'aMat', 'uv']) if (g.attributes[name]) c = fnv(c, Float32Array.from(g.attributes[name].array));
+      if (o.isInstancedMesh && o.instanceColor) c = fnv(c, Float32Array.from(o.instanceColor.array.subarray(0, o.count * 3)));
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      const look = [m?.type, m?.color?.getHexString?.(), m?.userData?.water?.kind ?? null, m?.userData?.snow ?? null, Boolean(m?.map)];
+      out.push({ key: hex(h), name: o.name || '', content: `${hex(c)}|${JSON.stringify(look)}` });
+    });
+    return out;
+  });
+}
+
+/**
+ * Copies subtrees of other dumps into `dump` (header and blob as `dumpScene` returns them),
+ * under a new hidden top-level group `name`: their nodes, their draws, and only the bytes those
+ * draws read. Answers how many draws went in.
+ */
+function graft(dump, parts, name) {
+  const h = dump.header;
+  const chunks = [dump.blob];
+  let size = chunks[0].length;
+  const put = (buf) => {
+    const at = size;
+    chunks.push(buf);
+    size += buf.length;
+    const pad = (4 - (size % 4)) % 4;
+    if (pad) { chunks.push(Buffer.alloc(pad)); size += pad; }
+    return at;
+  };
+  const group = h.nodes.length;
+  h.nodes.push({ name, type: 'Group', parent: -1, position: [0, 0, 0], quaternion: [0, 0, 0, 1], scale: [1, 1, 1],
+    visible: false, renderOrder: 0, draw: null, baked: false });
+  let added = 0;
+  for (const { header: sh, blob, root } of parts) {
+    const geoMap = new Map();
+    const texMap = new Map();
+    const copy = (off, bytes) => put(Buffer.from(blob.subarray(off, off + bytes)));
+    const geometry = (gi) => {
+      if (geoMap.has(gi)) return geoMap.get(gi);
+      const g = sh.geometries[gi];
+      const n = g.vertices;
+      const out = { ...g, position: copy(g.position, n * 12), normal: copy(g.normal, n * 12), color: copy(g.color, n * 12),
+        index: copy(g.index, g.indices * 4) };
+      if (g.uv != null) out.uv = copy(g.uv, n * 8);
+      if (g.wall != null) out.wall = copy(g.wall, n * 4);
+      if (g.mat != null) out.mat = copy(g.mat, n * 16);
+      geoMap.set(gi, h.geometries.length);
+      h.geometries.push(out);
+      return h.geometries.length - 1;
+    };
+    const texture = (ti) => {
+      if (ti == null) return ti;
+      if (texMap.has(ti)) return texMap.get(ti);
+      const t = sh.textures[ti];
+      h.textures.push({ ...t, offset: copy(t.offset, t.width * t.height * 4) });
+      texMap.set(ti, h.textures.length - 1);
+      return h.textures.length - 1;
+    };
+    // Nodes are in traversal order, a parent before its children, so one pass maps the subtree.
+    const nodeMap = new Map([[root, -2]]);
+    sh.nodes.forEach((n, i) => {
+      if (i !== root && !nodeMap.has(n.parent)) return;
+      const at = h.nodes.length;
+      nodeMap.set(i, at);
+      const node = { ...n, parent: i === root ? group : nodeMap.get(n.parent), draw: null };
+      h.nodes.push(node);
+      if (n.draw == null || n.baked) return;
+      const d = sh.draws[n.draw];
+      const draw = { ...d, top: name, node: at, geometry: geometry(d.geometry), map: texture(d.map), alphaMap: texture(d.alphaMap) };
+      if (d.instanceMatrix != null) draw.instanceMatrix = copy(d.instanceMatrix, d.instances * 64);
+      if (d.instanceColor != null) draw.instanceColor = copy(d.instanceColor, d.instances * 12);
+      node.draw = h.draws.length;
+      h.draws.push(draw);
+      added += 1;
+    });
+  }
+  dump.blob = Buffer.concat(chunks, size);
+  return added;
 }

@@ -100,10 +100,8 @@ final class GameFx {
             // The pools were baked hidden: util/emptypools.js `skipWhenEmpty` hides a pool with no
             // live slot, and the bake caught them empty, so they never drew here, however much the
             // game filled them (the opening's kerb dust, a landing's ring, the wreck's collar). The
-            // renderer already skips a pool whose count is 0, which is the web's skip. Only the
-            // *first* `dust`: the snowplow's spray pool is a second createDust of the same name
-            // (main.js L2831), which nothing here fills, and showing it would draw the trail's
-            // puffs twice over (the renderer fills pools by name).
+            // renderer already skips a pool whose count is 0, which is the web's skip. The snowplow's
+            // spray is a second createDust, `plow-spray` (main.js L2831): Game/SnowDay.swift's.
             for name in [Dust.poolName, Spray.poolName, "sparks", "flames", "leaves"] { kit.node(name)?.visible = true }
             poolsShown = true
         }

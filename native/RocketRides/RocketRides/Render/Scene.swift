@@ -42,6 +42,8 @@ struct SceneFile {
         let node: Int?; let instanced: Bool?; let capacity: Int?; let matVisible: Bool?; let blending: Int?; let depthTest: Bool?
         /// Kit: 1 stamps the stencil, 2 draws only where it is clear (geometry/ghostoutline.js).
         let stencil: Int?; let colorWrite: Bool?; let depthGreater: Bool?
+        /// Kit: false where the material stays out of the snow's cover (`userData.snow === false`).
+        let snow: Bool?
     }
     /// A number or a list of them (the fog bank's constants are both).
     struct Nums: Decodable {
@@ -102,6 +104,8 @@ struct SceneFile {
         /// A station's list of bake draws its frame does not have: left out.
         let cityMissing: [String]?
         let nodes: [KitNodeData]?
+        /// Kit: the bake's draws a Snow Day's city replaces (tools/kit.mjs `snowday`), left out that day.
+        let snowHides: [String]?
     }
 
     let header: Header

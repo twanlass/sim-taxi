@@ -130,16 +130,20 @@ export function createPlowMesh() {
   group.name = 'snowplow';
   group.rotation.order = BODY_EULER_ORDER;
   const shell = new THREE.Group();
+  // Named for the native port, which poses them by name (Game/SnowDay.swift).
+  shell.name = 'snowplow-shell';
   group.add(shell);
 
   const bodyGeo = bodyGeometry();
   const body = new THREE.Mesh(bodyGeo, propMaterial({ gloss: { geometry: bodyGeo, floor: SILL_Y } }));
+  body.name = 'snowplow-body';
   body.castShadow = true;
   body.receiveShadow = true;
   shell.add(body);
 
   const bladeGeo = bladeGeometry();
   const blade = new THREE.Mesh(bladeGeo, propMaterial({ gloss: { geometry: bladeGeo } }));
+  blade.name = 'snowplow-blade';
   blade.castShadow = true;
   blade.receiveShadow = true;
   shell.add(blade);
@@ -149,8 +153,9 @@ export function createPlowMesh() {
   wheelMat.color.set(color('plowBody'));
   const wheels = wheelAnchors(PLOW_LEN, PLOW_W)
     .filter((anchor) => anchor.front)
-    .map((anchor) => {
+    .map((anchor, i) => {
       const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+      wheel.name = `snowplow-wheel-${i}`;
       wheel.position.set(anchor.x, anchor.y, anchor.z);
       wheel.castShadow = true;
       shell.add(wheel);
@@ -160,6 +165,7 @@ export function createPlowMesh() {
   const beaconGeo = new THREE.BoxGeometry(BEACON.w + 0.04, BEACON.h + 0.02, BEACON.d + 0.04);
   const beacon = new THREE.Mesh(beaconGeo, unlitMaterial({ color: color('garbageBeaconLit') }));
   beacon.position.set(BEACON.x, CAB_TOP + BEACON.h / 2 + 0.01, 0);
+  beacon.name = 'snowplow-beacon';
   beacon.visible = false;
   shell.add(beacon);
 

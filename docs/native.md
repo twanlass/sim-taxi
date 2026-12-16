@@ -139,6 +139,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-hitcue <chip\|edge\|both>` | As `?hitcue=`: the chip over the roof and/or the red edge on a hit. Off by default, as on the web. |
 | `-coplight 1` | A cop light's pair held at full strength 4 units either side of the taxi along x (red at +x, blue at -x), for a still of the point lights' wash. The web's twin: pin `coplight-red-0`/`coplight-blue-0`'s `intensity` at 62 and place them by hand. |
 | `-gamecenter 0` | No Game Center: GameKit is never attached, as the web outside the app, so there is no sign-in sheet over an automated session, no Scores row, and nothing is submitted. On by default. |
+| `-plow 1` | Stills aid: the snowplow brought on at the first chance wherever there is snow (`-snow 0.6`), as the web's `__taxi.plow.spawn()` from the console; prints `[native] plow: truck at x, z` for `-close` (Game/SnowDay.swift). |
 | `-santa 1` | Stills aid: every ordinary rider dressed as Santa (FaresPose.swift), the web's `__taxi.fares.slots[k].passenger.standing.setSanta(true)` from the console; prints the first one's place as `[native] santa: rider at x, z` for `-close`. `tools/macstill` reads `-close` too. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up. |
 
@@ -580,8 +581,8 @@ the names; an old kit leaves the parts undrawn and logs what it lacks.
   the rider race, which is Arcade's.
 - **The `dust` kit node is baked hidden** like the crash pools (`skipWhenEmpty` caught it empty);
   `GameFx.pose` shows it once, with `spray`, `sparks`, `flames` and `leaves`, and the renderer skips
-  a pool whose count is 0, which is the web's skip. Only the first `dust`: the snowplow's spray pool
-  is a second `createDust`, of the same name, that nothing fills yet.
+  a pool whose count is 0, which is the web's skip. The snowplow's spray is a second `createDust`,
+  named `plow-spray` on the web for the port, filled and shown by `Game/SnowDay.swift`.
 - The replay's yaw picker uses `REPLAY_SKYLINE_CEILING` (20.5, `city/buildings.js`), not
   `Sightline.CEILING`; they are the same number.
 
@@ -1118,8 +1119,40 @@ session owns the simulator. `Renderer.swift` builds on macOS for it (`#if canImp
   always lit.
 - `-squall` runs the weather up to the cell rather than pinning it (no pinned squall in the port).
 
-**Not done.** The plough, the rink, the holiday lights and the clouds' rain tint are traced but
-not drawn. No night: the daylight cycle is off in the game and there is no `?night` to mirror, and
+**The Snow Day** (`Game/SnowDay.swift`, built with the weather). Story's Sunday stands in a
+different city from the bake's, so the kit carries the difference: `tools/kit.mjs` loads its page a
+second time with `&snow`, compares every standing mesh with the bake by key and by content (vertex
+colours, the uber layer, the material) and grafts what differs under a hidden top-level `snowday`
+group: the props (the fir in place of the statue, green crowns rather than autumn's, the rink's
+boards), the canopy fuzz over them, the buildings (their colours), the rink's ice in place of the
+pond's water, and the holiday lights. The bake's draws they replace are the kit's `snowHides`,
+which the renderer leaves out while `WeatherInputs.snowCity` is set; the grafted draws are standing
+for the snow's cover, and a material the web keeps out of the cover (`userData.snow === false`: the
+ice, the wreaths, the garland) carries `snow: false`. On it:
+
+- the skaters (`Game/Rink.swift`): each a clone of `rink-specimen-<coat>-<hair>` (25 specimens the
+  kit builds hidden, since the web bakes coat and hair into the torso's colours) under
+  `rink-skaters`, posed by the person rig, with a dodger each out of the taxi's way
+  (`game/scatter.js`, #923), stepped after the hoopers as main.js L9422 has it;
+- the snowplow (`Game/Plow.swift`), a traffic guest like the garbage truck, routed by the service
+  lanes with a side street at twice the price, posed by the web's names (`snowplow-shell`, `-body`,
+  `-blade`, `-wheel-0/1`, `-beacon`), dissolving in and out; its spray is the kit's `plow-spray`, a
+  dust pool of its own seeded `runSeed + 361`;
+- the holiday lights: the two bulb sets' twinkle as their nodes' tint (the kit catches both at 1) and
+  the star's turn;
+- no ducks on the ice and no splash through it; Santa among the riders (`santaOn`), with "Ho ho ho!"
+  as he gets in.
+
+The clouds take the sky's colour every frame (`clouds.setLight`, the squall's grey included).
+
+Proven by stills web | app at the rink and over the middle of the city (`shots/snowday-rink.jpg`,
+`shots/snowday-city.jpg`, `-play story -snow 0.6 -close ...` from `tools/macstill`), the plow at
+work with its swath and spray (`shots/snowday-plow.jpg`, `-plow 1`), and by the people trace,
+which now runs the rink with its scatter (below).
+
+**Not done.** The taxi's Santa hat (geometry/santahat.js): the taxi is the base page's, the hat is
+part of its mesh with the roof sign moved forward for it, and its cone leans on a spring; it wants
+the taxi's subtree grafted and the spring ported, and the wreck's clone taught about it. No night: the daylight cycle is off in the game and there is no `?night` to mirror, and
 the shadow matrices are the bake's. The lens is drawn on the AO path only. `Game.swift` still
 reads `GameSettings.shared` (in `UI/`) at L165 and L342, so `swiftc` over `Sim/ Game/` alone fails;
 the weather trace builds its own file list and is unaffected.
@@ -1404,7 +1437,7 @@ WebGL/WebGPU renderer's own bookkeeping or a tool. Every row they touched now re
 
 | Commit | Decision | How proven |
 |---|---|---|
-| 05e03db3 scatter (#923) | Already in: `Game/Scatter.swift`, the hoopers' and skaters' dodgers, wired in `Game.tick` after the watch (main.js L9421). The rink's share is not: the rink is traced but not drawn (slice 8), and its dodger goes in with its figures. | `tools/peopletrace`: 180 s, 63 runs and 24 dives, state within 1e-9 (max 8.9e-15), nodes within 1e-5 (max 6.2e-6) |
+| 05e03db3 scatter (#923) | In: `Game/Scatter.swift`, the hoopers', skaters' and the rink's dodgers, wired in `Game.tick` after the watch (main.js L9421); the rink's with its figures (`Game/Rink.swift`, `Game/SnowDay.swift`). | `tools/peopletrace` (every third pass at the rink): 180 s, 83 runs and 47 dives, state within 1e-9 (max 7.8e-15), nodes within 1e-5 (max 7.9e-6) |
 | 892053a0 Joystick and landscape by default (#936) | Already in: `Settings.swift` has `joystick: true` with `joystickPicked`, `driveButton: false`; the app is landscape-only (`project.yml`). The turn-your-phone sheet is for a browser, not applicable. | Read against `settings.js`/`cleanSettings` |
 | 6942d3ad thermal governor (#931) | Already in: `Platform/Governor.swift` (its row was already this commit) | `node tools/audiotrace.mjs --all`: the governor's 4437 lines the same, max difference 0 |
 | f1b5b198 Regular steps below 1.7x (#924) | Already in `Governor.swift` (`LOW_CAP_FLOOR`); the rest is perf tooling (`?bot&steer=free`, `?matdetail=off`, `gpuWall`): not applicable | The same run (`lowCapSteps` and `LOW_CAP_FLOOR` are in the scripted cases) |
@@ -1470,6 +1503,7 @@ clone could not resolve the older commits.
 | `Render/Shaders.metal`: weather hooks, `Render/WeatherRender.swift` | `src/game/gpuwet.js`, `gpulit.js`, `gpurain.js`, `gpusnowfall.js`, `gpulens.js`, `rain.js` (the mirror), `src/util/gpuclouds.js`, `gpusnow.js`, `src/geometry/lights.js` (`coneMaterial`) | 91374738 |
 | `Render/Weather/*.h`, `*.metal` | the same | 91374738 |
 | `Game/LookState.swift`, `Squall.swift`, `Rain.swift`, `Snow.swift`, `Plow.swift`, `Lightning.swift`, `Weather.swift`, `Daylight.swift`, `CityLights.swift`, `HolidayLights.swift`, `Rink.swift` | `src/main.js` `applyWeather`, `src/game/squall.js`, `rain.js`, `snow.js`, `plow.js`, `lightning.js`, `weather.js`, `daylight.js`, `citylights.js`, `holidaylights.js`, `rink.js` | f18cf74e |
+| `Game/SnowDay.swift`, `Game/Rink.swift` (the figures and dodgers), `tools/kit.mjs` (`snowday`) | `src/main.js` (the rink, the plow, the holiday lights, `santaOn`, the ducks off the ice), `src/game/rink.js`, `plow.js`, `src/geometry/plow.js` | 91374738 |
 | `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |
 | `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | b5753cb5 |
 | `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |

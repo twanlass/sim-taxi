@@ -240,6 +240,8 @@ final class Clouds {
     func setSpeed(_ scale: Double) { state.speed = scale }
     /// game/daylight.js `apply()`: the sky's two colours, linear.
     func setLight(_ top: V3, _ bottom: V3) { tint = cloudTint(top, bottom) }
+    /// The tint as Game/Daylight.swift already worked it out (`LookState.cloudTint`).
+    func setTint(_ t: V3) { tint = t }
     func setOver(_ n: Double) { state.over = Int(max(0, min(Double(Clouds.POOL), jsRound(n)))); place() }
 
     /// The web's meshes are `cloud-<i>` under the `clouds` group; each keeps its built `rotation.y`.
