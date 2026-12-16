@@ -135,6 +135,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-ordertalk 1` | The drive-through's four subtitles from the handover on, as if the taxi stood in the lot (they otherwise start when the burger lot takes the taxi). |
 | `-hitcue <chip\|edge\|both>` | As `?hitcue=`: the chip over the roof and/or the red edge on a hit. Off by default, as on the web. |
 | `-coplight 1` | A cop light's pair held at full strength 4 units either side of the taxi along x (red at +x, blue at -x), for a still of the point lights' wash. The web's twin: pin `coplight-red-0`/`coplight-blue-0`'s `intensity` at 62 and place them by hand. |
+| `-gamecenter 0` | No Game Center: GameKit is never attached, as the web outside the app, so there is no sign-in sheet over an automated session, no Scores row, and nothing is submitted. On by default. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up. |
 
 ## What the app adds that the web lacks
@@ -804,7 +805,7 @@ tapped, `doorClose`, then the chase's `copSkid`s); the race (`snap` asked, `pick
 | `Audio/DashRadioUnit.swift` | The dash radio (high-pass, bump, the tanh crush to 32 levels a side, low-pass) as one audio unit computed sample for sample with Web Audio's biquad formulas, plus the two synthesised sources: the AM static and the helicopter's rotor. |
 | `Audio/AppAudio.swift` | The app's one handle: builds the four pieces from the bundle and passes main.js's calls through. iOS only. |
 | `Platform/Haptics.swift`, `HapticPatterns.swift` | `util/haptics.js` on UIKit's feedback generators (held for the app's life, `prepare()`d after each fire) and Core Haptics for the combo patterns, as `ios/SimTaxi/HapticsBridge.swift` and `ComboHaptics.swift` do. |
-| `Platform/GameCenter.swift` | `util/gamecenter.js` on GameKit. Compiles and runs; reaches no leaderboard under the development bundle id (no App Store Connect record, no entitlement), and fails silent by design. |
+| `Platform/GameCenter.swift` | `ios/SimTaxi/GameCenterBridge.swift` on GameKit, as the `GameCenterShell` behind `Game/GameCenterLink.swift` (`util/gamecenter.js`). Wired: see [Game Center](#game-center). |
 | `Platform/Governor.swift` | `src/game/governor.js`, the thermal governor's steps. |
 
 The files are bundled **by reference**: project.yml lists `../../assets/audio` as a folder resource,
@@ -975,7 +976,7 @@ ported (from `native-modes`, `Game/`):
   the clips are the move filmed in the city, 3D and not ported (`hasClip` false), so the card is
   the web's card for a clip that could not be made. The last card's tap goes straight into the
   next run, as on the web.
-- **Still not wired**: Game Center (it has a hook), the cargo chip's fly-in (it appears in its
+- **Still not wired**: the cargo chip's fly-in (it appears in its
   dock), the steer tip (off on the default path), the siren glow. The flow's own `RunEnd` card is built but the
   SwiftUI `RunEndView` runs its own beats. `Timers` advance with `Game.frame`'s wall steps, before
   the slow motion dilates the sim's (the crash replay and iris are wired: see the crash section).
@@ -1199,6 +1200,52 @@ pipelines as before; the phone's number is still to take.
 - **Parity**: the opening trace (2764 lines, worst 3.6e-15), the crash traces and the ambient traces
   (the glint and the dust among them) unchanged.
 
+## Game Center
+
+Wired as the web's App Store build has it ([ios.md](ios.md#game-center)): one leaderboard,
+`rocketrides.arcade.cash`, Arcade's cash per run, all-time.
+
+| | |
+|---|---|
+| The terms | `RunFlow.submitArcadeRun` (main.js `submitArcadeRun`): on the frame the run-end card is built, Arcade only, no Story day and no pinned shift, `isRankedRun`, never in demo mode; the link floors the cash and sends nothing for zero or less, or while signed out. Every such run is sent: Game Center keeps each player's best. |
+| The link | `Game/GameCenterLink.swift` (util/gamecenter.js), one for the app's life as `Game.gameCenter`, handed to every `RunFlow`. No GameKit, so the trace tools build it (`tools/modestrace` traces it). |
+| The shell | `Platform/GameCenter.swift` (GameCenterBridge.swift): `hello` sets `authenticateHandler` once and reports the state back, `submit` is `GKLeaderboard.submitScore`, `show` presents `GKGameCenterViewController` on the key window's top controller. Attached in `GameUI.attach` (UI/GameBridge.swift), the web's `initGameCenter()` at boot. |
+| The title | **Scores** shows only while signed in (`model.scoresRow` follows `onGameCenterChange`), and opens Apple's board. |
+| The sign-in sheet | Presented over the title only. The web shell presents it at `viewDidAppear`, when the title is all there is; here `-play` can launch straight into a run, so a sheet GameKit offers then waits for the title (`titleShown`). GameKit decides whether to offer again after a cancel. |
+| Failure | Silent and never waited on: sign-in and submit are asynchronous and their answers only print a `[gamecenter]` line on stdout. |
+| Entitlement | `com.apple.developer.game-center`, from project.yml's `entitlements:` (XcodeGen writes `RocketRides/RocketRides.entitlements`). |
+
+**Checked in the simulator (2026-12-15).** The title came up with no Scores row and no sheet,
+and the log read `[gamecenter] sign-in failed: GKErrorDomain 6 … local player has not been
+authenticated` (the simulator has no Game Center account signed in). `-play arcade -vignette 0
+-crash 1` wrecked and went straight to the run-end card: the run did not wait. A real sign-in and a
+real submit were not tested. They need a Game Center account in the simulator's Settings, and
+then, under this bundle id, the App Store Connect record below.
+
+**The device build cannot be signed with the entitlement yet.** Run with `-allowProvisioningUpdates`,
+the Release device build fails in `GatherProvisioningInputs` with `No Accounts: Add a new account
+in Accounts settings` and `Provisioning profile "iOS Team Provisioning Profile: *" doesn't include
+the Game Center capability` (and `… the com.apple.developer.game-center entitlement`). Xcode has
+no developer account signed in, so it cannot register `com.twanlass.rocketrides.native` as an
+explicit App ID with Game Center or make a profile for it. It falls back to the team's wildcard
+profile, and a wildcard App ID cannot carry Game Center. The same build without the entitlement
+signs and succeeds. To get it signed:
+
+1. Xcode ▸ Settings ▸ Accounts: sign in to the team's account (DRQT93KRMC). The next
+   `-allowProvisioningUpdates` build then registers the explicit App ID with Game Center and makes
+   its development profile. (Or by hand in the developer portal: an explicit App ID
+   `com.twanlass.rocketrides.native` with Game Center ticked, plus a development profile for it.)
+2. For the leaderboard to exist under this id: an App Store Connect app record for
+   `com.twanlass.rocketrides.native`, then Features ▸ Game Center ▸ Leaderboards ▸ + with the same
+   settings as the shipping app's (ID `rocketrides.arcade.cash`, Classic, Integer, Best Score,
+   High to Low: [ios.md](ios.md#game-center)). Until then, a signed-in player is still told nothing:
+   `submit` fails silently, and Apple's board opens empty.
+
+Until step 1, a device build that should skip Game Center takes
+`CODE_SIGN_ENTITLEMENTS=NoGameCenter.entitlements` (a committed plist with no keys, in
+`native/RocketRides/`). An empty `CODE_SIGN_ENTITLEMENTS=` does **not** work: automatic signing
+still asks the profile for Game Center. Neither does `CODE_SIGN_STYLE=Manual`.
+
 ## Waiting on the phone
 
 From 2026-12-14 the slices are built and measured in the iOS Simulator only: the phone is away.
@@ -1260,7 +1307,7 @@ out of date.
 | `Audio/GameAudio.swift`, `AppAudio.swift` | `src/main.js`: every `sfx.*` call and the haptic beside it, `placeAt`, `sirenLevel`, `ambientLevels`, `cityOneShots`, `driveThruSpeaker` | ce2a023c |
 | `Audio/SfxEngine.swift`, `DashRadioUnit.swift` | the Web Audio graph `sfx.js` builds (the backend; no file of its own) | 33827121 |
 | `Platform/Haptics.swift`, `HapticPatterns.swift` | `src/util/haptics.js`, `ios/SimTaxi/HapticsBridge.swift`, `ComboHaptics.swift` | b6ab0d89 |
-| `Platform/GameCenter.swift` | `src/util/gamecenter.js`, `ios/SimTaxi/GameCenterBridge.swift` | d297ed10 |
+| `Platform/GameCenter.swift`, `UI/GameBridge.swift` (`attachGameCenter`, `showScores`) | `src/util/gamecenter.js`, `src/game/titlescreen.js` (the Scores row), `src/main.js` (`submitArcadeRun`, `initGameCenter`), `ios/SimTaxi/GameCenterBridge.swift` | 91374738 |
 | `Platform/Governor.swift` | `src/game/governor.js` | 6942d3ad |
 | `Game/StreetMath.swift` | three r0.180 (`Euler` to `Quaternion` on any order, `setFromAxisAngle`, `slerp`) | 07397d63 |
 | `Game/Birds.swift`, `Ducks.swift`, `Gulls.swift` | `src/game/birds.js`, `ducks.js`, `gulls.js` (+ `src/geometry/bird.js`'s numbers) | 07397d63 |

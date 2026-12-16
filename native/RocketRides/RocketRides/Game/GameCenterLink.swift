@@ -2,9 +2,11 @@ import Foundation
 
 // util/gamecenter.js: Arcade's online leaderboard. This is the only remote score path the game has:
 // the web posts three messages to the iOS shell (`hello`, `submit {score}`, `show`) and hears one
-// back (`__gameCenterState(on)`). Here the shell is a protocol; the GameKit side behind it
-// (authenticating the local player, `GKLeaderboard.submitScore`, the board's view controller) is
-// OPEN: nothing in this branch implements `GameCenterShell`.
+// back (`__gameCenterState(on)`). Here the shell is a protocol, so this file and the run flow that
+// calls it build without GameKit for the Mac trace tools; the GameKit side behind it (signing in the
+// local player, `GKLeaderboard.submitScore`, Apple's board) is Platform/GameCenter.swift, which the
+// app attaches as `shell` at launch. One link for the app's life (`Game.gameCenter`), as the web's
+// module-level state is one per page.
 
 /// The three things the web asks of the shell (`window.webkit.messageHandlers.gamecenter`).
 /// Each answers whether the message could be posted at all.
@@ -20,7 +22,9 @@ protocol GameCenterShell: AnyObject {
 final class GameCenterLink {
     private var ready = false
     private var listeners: [(Bool) -> Void] = []
-    private weak var shell: GameCenterShell?
+    /// Weak, as the web's handler lookup is: the shell is the app's (`GameCenter.shared`), and with
+    /// none attached (the trace tools, `-gamecenter 0`) every call is the web's no-op outside the app.
+    weak var shell: GameCenterShell?
 
     init(shell: GameCenterShell? = nil) { self.shell = shell }
 

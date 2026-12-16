@@ -115,6 +115,9 @@ final class GameDriveActions: GameUIActions {
         guard let game, let flow = game.flow else { return }
         game.perform(flow.playAgain())
     }
+
+    /// The title's Scores row: `showGameCenterBoard()` (titlescreen.js), Apple's own board.
+    func showScores() { Game.gameCenter.showGameCenterBoard() }
 }
 
 extension GameUI {
@@ -133,6 +136,7 @@ extension GameUI {
         model.runMode = flow.runMode == "arcade" ? .arcade : .story
         model.resetMoney()
         ShellBridge.attach(game, model)
+        attachGameCenter()
         if flow.parked() {
             showTitle()
         } else {
@@ -216,7 +220,9 @@ extension GameUI {
             default: break
             }
         // Not ported yet, so nothing to answer: the backstory's camera (the title tells it), the
-        // tutorial, haptics, sound, the crash replay, Game Center, the New Move cards.
+        // tutorial, haptics, sound, the crash replay, the New Move cards. `.submittedArcadeScore`
+        // needs nothing either: the score already went (Platform/GameCenter.swift), and the web
+        // shows nothing for it.
         default: break
         }
     }
@@ -227,6 +233,20 @@ extension GameUI {
         model.hudAway = false
         model.titlePage = .menu
         model.screen = .title
+        GameCenter.shared.titleShown()   // a sign-in sheet offered mid-run goes up now
+    }
+
+    /// main.js L8422 `initGameCenter()` and titlescreen.js's Scores row (L241-243): GameKit attached
+    /// to the game's link (Platform/GameCenter.swift), and the row shown only while signed in.
+    /// `-gamecenter 0` leaves it unattached, as the web outside the app: no sign-in sheet over an
+    /// automated session, no row, and `submitArcadeRun` sends nothing.
+    private func attachGameCenter() {
+        let link = Game.gameCenter
+        model.scoresRow = link.gameCenterReady()
+        link.onGameCenterChange { [weak model] on in model?.scoresRow = on }
+        if UserDefaults.standard.string(forKey: "gamecenter") == "0" { return }
+        GameCenter.shared.titleUp = { [weak model] in model?.screen == .title }
+        GameCenter.shared.attach(link)
     }
 
     /// `revealHud` and the run's screen: the controls and the top bar are live.

@@ -582,12 +582,18 @@ final class Game {
             if let flow = self.flow { self.perform(flow.newMoveClosed()) }
         }, format: formatMult, tier: { _ in 0 })
         flow = RunFlow(store: Progress.pageStore, settings: GameSettings.shared, fares: fares, waves: waves, timers: timers,
+                       gameCenter: Game.gameCenter,
                        moves: newMove == nil ? [] : MoveKeys.cards(), newMove: newMove, hooks: h, skipTitle: skipTitle)
         // The web reloads into a Snow Day (or out of one); the app rebuilds the weather instead.
         if let w = weather, let f = flow, w.snowDay != f.snowDay, UserDefaults.standard.object(forKey: "snow") == nil {
             makeWeather(snowDay: f.snowDay)
         }
     }
+
+    /// util/gamecenter.js's state: one for the app's life, as the web's is one per page, so a fresh
+    /// flow (Play Again, a Snow Day rebuild) keeps the sign-in it already heard. The app attaches
+    /// GameKit to it (Platform/GameCenter.swift); with nothing attached `submitArcadeRun` sends nothing.
+    static let gameCenter = GameCenterLink()
 
     /// main.js `reducedMotion()`: `prefers-reduced-motion: reduce`, which a WKWebView answers from the
     /// system's Reduce Motion (Settings > Accessibility > Motion). Under it the iris never closes:
