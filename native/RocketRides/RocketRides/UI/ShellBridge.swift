@@ -96,6 +96,7 @@ enum ShellBridge {
             lastCard = nil
             if model.newMove != nil, model.screen != .newMove { model.newMove = nil }
             if !model.newMoveKeys.keys.isEmpty { model.newMoveKeys.keys = [] }
+            if model.newMoveCombo.state.on { model.newMoveCombo.state = .init() }
             return
         }
         let now = Date()
@@ -110,6 +111,16 @@ enum ShellBridge {
         if model.newMove?.line != shown.line || model.newMove?.title != shown.title { model.newMove = shown }
         if model.screen != .newMove { model.screen = .newMove }
         if model.newMoveKeys.keys != keys { model.newMoveKeys.keys = keys }
+        // The combo over the clip: published only when it changes (a landing, the loop's reset).
+        let c = nm.combo
+        var combo = NewMoveComboLive.State(on: c.on, text: c.text, flameSize: c.flameSize, rolls: c.rolls, leaving: c.leaving,
+                                           word: c.word, held: game.clips.film?.held ?? false)
+        if let at = c.wordAt { combo.wordAt = CGPoint(x: at.x, y: at.y) }
+        let live = model.newMoveCombo
+        if live.state != combo {
+            if combo.rolls != live.state.rolls { live.landedAt = now }
+            live.state = combo
+        }
     }
 
     private static func say(_ model: HUDModel, _ channel: HUDModel.SpeechChannel, key: String, title: String, line: String,

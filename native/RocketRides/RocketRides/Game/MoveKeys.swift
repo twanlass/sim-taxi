@@ -39,14 +39,22 @@ enum MoveKeys {
         ]
     }
 
+    /// `LANDS_AT`: when each clip's game would land its combo (driftclip.js: the exit kick; overtakeclip.js:
+    /// the blip back on; uturnclip.js: the second tap, which starts the spin).
+    static let DRIFT_LANDS_AT = DRIFT_KICK_ON, OVERTAKE_LANDS_AT = OVERTAKE_BLIP_ON, UTURN_LANDS_AT = UTURN_TAP_2
+
     /// main.js `moves` (L8669), in teaching order, without their clips.
     /// `makeClip(key)` films the move in the city (Game/MoveClipWire.swift); nil, or a clip it cannot
     /// make, leaves the card its keys on NewMove's idle loop.
     static func cards(makeClip: ((String) -> () -> MoveClip?)? = nil) -> [MoveCard] {
         let keys: [String: (Double) -> [String: MoveKeyState]] = ["drift": drift, "overtake": overtake, "uturn": uturn]
+        // main.js `combo: { ...comboValue(key), at: LANDS_AT }`: the word and the step the card's
+        // meter rolls on, at the clip second the game would land it.
+        let lands: [String: Double] = ["drift": DRIFT_LANDS_AT, "overtake": OVERTAKE_LANDS_AT, "uturn": UTURN_LANDS_AT]
         return NewMove.MOVES.map { m in
-            MoveCard(key: m.key, def: m.def, seen: SeenFlag(key: m.def.seenKey), clipKeys: keys[m.key] ?? { _ in [:] },
-                     makeClip: makeClip?(m.key) ?? { nil })
+            let combo = comboValue(m.key).flatMap { v in lands[m.key].map { (label: v.label, step: v.step, at: $0) } }
+            return MoveCard(key: m.key, def: m.def, seen: SeenFlag(key: m.def.seenKey), clipKeys: keys[m.key] ?? { _ in [:] },
+                            combo: combo, makeClip: makeClip?(m.key) ?? { nil })
         }
     }
 }

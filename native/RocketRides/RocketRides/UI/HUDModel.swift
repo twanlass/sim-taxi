@@ -286,6 +286,8 @@ final class HUDModel: ObservableObject {
     /// The keys as they press, every frame of the card: the overtake's rings fill continuously, so
     /// they live apart from `newMove` and only the key row observes them. Empty: use `newMove.keys`.
     let newMoveKeys = NewMoveKeysLive()
+    /// The combo meter and word over the card's clip (UI/NewMoveCombo.swift), observed by that overlay alone.
+    let newMoveCombo = NewMoveComboLive()
 
     /// iris.js: the closing iris. `center` is `project(spot)`, `ms` the iris's own clock
     /// (`iris.elapsed()`), `holdRadius` = `IRIS_HOLD_RADIUS * pxPerUnit()` in points.

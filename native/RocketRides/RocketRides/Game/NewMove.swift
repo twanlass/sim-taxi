@@ -38,6 +38,8 @@ protocol MoveClip: AnyObject {
     func dispose()
     /// Where the taxi's roof is in the clip's frame, 0...1 each way, for the combo word.
     func taxiAt() -> (x: Double, y: Double)?
+    /// The clock stopped for a still (`-newmove name,t`): the combo word stays up rather than fading.
+    var held: Bool { get }
 }
 
 /// One of main.js's `moves` entries (L8667): the table row plus what main.js adds to it.
@@ -108,10 +110,12 @@ final class NewMove {
         var text = "1"              // `.combo-num`: the multiplier without its "x"
         var flameSize = 1.0         // `--flame-size`
         var rolls = 0               // counts landings: the number rolls and the flame flares
+        var leaving: String? = nil  // the count a roll pushed out of the top (`.combo-count.is-leaving`)
         var word: String? = nil     // "Drift 1.5x", popped over the taxi on a landing
         var wordAt: (x: Double, y: Double)? = nil     // the roof, 0...1 of the clip (0.5, 0.5 without one)
         static func == (a: ComboView, b: ComboView) -> Bool {
             a.on == b.on && a.mult == b.mult && a.text == b.text && a.flameSize == b.flameSize && a.rolls == b.rolls && a.word == b.word
+                && a.leaving == b.leaving
         }
     }
 
@@ -166,6 +170,8 @@ final class NewMove {
     }
 
     private func meterCount(_ mult: Double, _ roll: Bool) {
+        // A roll pushes the old count out of the top; a reset (the loop) just replaces it.
+        combo.leaving = roll ? combo.text : nil
         combo.mult = mult
         combo.text = String(format(mult).dropLast())
         combo.flameSize = 1 + 0.12 * Double(tier(mult))
@@ -195,7 +201,9 @@ final class NewMove {
         combo.word = "\(c.label) \(format(mult))"
         combo.wordAt = clip.taxiAt() ?? (0.5, 0.5)
         // The word rises and fades over WORD_MS of wall time, then is gone (newmove.js `playCombo`).
+        // A held clip (a still) keeps it.
         wordToken += 1
+        if clip.held { return }
         let token = wordToken
         _ = timers.setTimeout({ [weak self] in
             guard let self, self.wordToken == token else { return }
