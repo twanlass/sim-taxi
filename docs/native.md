@@ -1396,6 +1396,27 @@ These are the checks that only the phone can answer, to run when it is back:
 - Touch feel: taps on fares, the pedals, the Joystick-mode stick.
 - Cold launch to first frame (the Metal compile the web pays at boot).
 
+## Carried over (`native-carryover`, 2026-12-15)
+
+The twelve web commits `websince.mjs --web-only` listed against the ledger, each read and decided.
+None needed new Swift: the two gameplay changes were already ported, and everything else is the
+WebGL/WebGPU renderer's own bookkeeping or a tool. Every row they touched now reads `f18cf74e`.
+
+| Commit | Decision | How proven |
+|---|---|---|
+| 05e03db3 scatter (#923) | Already in: `Game/Scatter.swift`, the hoopers' and skaters' dodgers, wired in `Game.tick` after the watch (main.js L9421). The rink's share is not: the rink is traced but not drawn (slice 8), and its dodger goes in with its figures. | `tools/peopletrace`: 180 s, 63 runs and 24 dives, state within 1e-9 (max 8.9e-15), nodes within 1e-5 (max 6.2e-6) |
+| 892053a0 Joystick and landscape by default (#936) | Already in: `Settings.swift` has `joystick: true` with `joystickPicked`, `driveButton: false`; the app is landscape-only (`project.yml`). The turn-your-phone sheet is for a browser, not applicable. | Read against `settings.js`/`cleanSettings` |
+| 6942d3ad thermal governor (#931) | Already in: `Platform/Governor.swift` (its row was already this commit) | `node tools/audiotrace.mjs --all`: the governor's 4437 lines the same, max difference 0 |
+| f1b5b198 Regular steps below 1.7x (#924) | Already in `Governor.swift` (`LOW_CAP_FLOOR`); the rest is perf tooling (`?bot&steer=free`, `?matdetail=off`, `gpuWall`): not applicable | The same run (`lowCapSteps` and `LOW_CAP_FLOOR` are in the scripted cases) |
+| c9b4912d edge fog early-out (#935) | Already in: `fogDisplay` in `Shaders.metal` branches on the same `fogged` test (`edgeFlags.z`) | Read |
+| 8f0ba470 fitted movers' map (#932) | Web renderer only: the port draws one 4096 map for the city and the movers, no second map to fit | — |
+| 1c8c554f movers' map every other frame (#930) | Web renderer only (same reason) | — |
+| 6f629360 both maps in one lookup | Web renderer only (one map, one lookup already) | — |
+| 039a9a74 people's shadow proxy (#934) | Web renderer only: a draw-count saving in the movers' map | — |
+| 49b048b2 movers' shadows on a wet road (#940) | Web renderer only: a three `autoUpdate` bookkeeping bug between the mirror and the movers' map; the port's mirror reads the one map as drawn that frame | — |
+| 2ef0e832 Edit mode Save (#920) | Not applicable for the ledger rows it was listed against (`baseTuning`, `blast.styleName`: the Save button). Its look changes (roofs, materials, flower beds) reach the port through the kit and `ProcMat.h` | — |
+| f18cf74e names for the crash's meshes | Already in: made for the port; `Blast`, `Ejection`, `Windshield`, `TaxiDamageRig`, `CrashWire` bind these names from the kit | Read (no behaviour; the web's draw is unchanged) |
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is
@@ -1442,13 +1463,13 @@ clone could not resolve the older commits.
 |---|---|---|
 | `Render/ProcMat.h` | `src/city/procmat.js` (lite tier) | 49b048b2 |
 | `Render/Shaders.metal`: AO, bloom chain, CRT | `src/game/gpuframe.js`, `src/game/ssao.js`, `src/game/gpubloom.js`, `src/game/gpucrt.js` | 91374738 |
-| `Render/Shaders.metal`: lighting, shadows | `src/util/gpumaterial.js`, `src/game/splitshadow.js` | 91374738 |
-| `Render/Shaders.metal`: haze, edge fog, grade, sky | `src/game/gpufog.js`, `src/game/colorgrade.js`, `src/game/scene.js` | 91374738 |
+| `Render/Shaders.metal`: lighting, shadows | `src/util/gpumaterial.js`, `src/game/splitshadow.js` | f18cf74e |
+| `Render/Shaders.metal`: haze, edge fog, grade, sky | `src/game/gpufog.js`, `src/game/colorgrade.js`, `src/game/scene.js` | f18cf74e |
 | `Render/Shaders.metal`: painterly ground | `src/util/gpupaving.js` | 91374738 |
 | `Render/Shaders.metal`: water | `src/city/gpuwater.js`, `src/city/riverwater.js` | 91374738 |
 | `Render/Shaders.metal`: weather hooks, `Render/WeatherRender.swift` | `src/game/gpuwet.js`, `gpulit.js`, `gpurain.js`, `gpusnowfall.js`, `gpulens.js`, `rain.js` (the mirror), `src/util/gpuclouds.js`, `gpusnow.js`, `src/geometry/lights.js` (`coneMaterial`) | 91374738 |
 | `Render/Weather/*.h`, `*.metal` | the same | 91374738 |
-| `Game/LookState.swift`, `Squall.swift`, `Rain.swift`, `Snow.swift`, `Plow.swift`, `Lightning.swift`, `Weather.swift`, `Daylight.swift`, `CityLights.swift`, `HolidayLights.swift`, `Rink.swift` | `src/main.js` `applyWeather`, `src/game/squall.js`, `rain.js`, `snow.js`, `plow.js`, `lightning.js`, `weather.js`, `daylight.js`, `citylights.js`, `holidaylights.js`, `rink.js` | 91374738 |
+| `Game/LookState.swift`, `Squall.swift`, `Rain.swift`, `Snow.swift`, `Plow.swift`, `Lightning.swift`, `Weather.swift`, `Daylight.swift`, `CityLights.swift`, `HolidayLights.swift`, `Rink.swift` | `src/main.js` `applyWeather`, `src/game/squall.js`, `rain.js`, `snow.js`, `plow.js`, `lightning.js`, `weather.js`, `daylight.js`, `citylights.js`, `holidaylights.js`, `rink.js` | f18cf74e |
 | `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |
 | `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | b5753cb5 |
 | `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |
@@ -1467,20 +1488,20 @@ clone could not resolve the older commits.
 | `Game/ThreeMath.swift` | three r0.180 `math/` (`Quaternion`, `Matrix4`, `Euler`, `Color`, `MathUtils`) | 8f2ea6a5 |
 | `Game/Skidmarks.swift`, `Dust.swift`, `Spray.swift`, `Flames.swift`, `Sparks.swift`, `LocoFlame.swift`, `Impact.swift`, `Glint.swift` | `src/game/` files of the same names | 8f2ea6a5 |
 | `Game/Carry.swift` | `src/util/carry.js` | 8f2ea6a5 |
-| `Game/TaxiFx.swift` | `src/main.js`: `layRubber`, `stampRearRubber`, `stampAllRubber`, `freeWallSparks`, `wetTyres`, `pondSplash`, `kickDust`, `traffic.onTaxiLand` (effects); `src/city/pond.js` (`pondDist`) | 8f2ea6a5 |
+| `Game/TaxiFx.swift` | `src/main.js`: `layRubber`, `stampRearRubber`, `stampAllRubber`, `freeWallSparks`, `wetTyres`, `pondSplash`, `kickDust`, `traffic.onTaxiLand` (effects); `src/city/pond.js` (`pondDist`) | f18cf74e |
 | `Game/Clouds.swift`, `Flyover.swift`, `Chopper.swift`, `TubeMan.swift`, `ManholeSteam.swift`, `Leaves.swift`, `TreeSway.swift` | `src/game/` files of the same names | 8f2ea6a5 |
 | `Game/Crane.swift` | `src/city/crane.js` (`update`) | 8f2ea6a5 |
 | `Game/Signs.swift` | the `update`s of `src/city/burgerjoint.js`, `vetclinic.js`, `garage.js`, `graveyard.js`, `roadside.js` | 8f2ea6a5 |
-| `Game/Foliage.swift` | `src/main.js`: `foliageHits`, `driveThroughFoliage` | 8f2ea6a5 |
-| `Game/Route.swift`, `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`, `Urgency.swift`, `BoostMeter.swift`, `SelectPop.swift` | `src/game/route.js` (+ `routeline.js`'s path helpers), `difficulty.js`, `combometer.js`, `waves.js`, `sightline.js`, `urgency.js`, `boostmeter.js`, `selectpop.js` | 07397d63 |
-| `Game/Fares.swift`, `FareSystem.swift`, `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift`, `TaxiDoor.swift`, `FaresPose.swift` | `src/game/fares.js`, `faremarker.js`, `src/geometry/targetring.js`, `person.js` (the rider's poses), `cursebubble.js`, `src/game/taxidoor.js` | 07397d63 |
+| `Game/Foliage.swift` | `src/main.js`: `foliageHits`, `driveThroughFoliage` | f18cf74e |
+| `Game/Route.swift`, `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`, `Urgency.swift`, `BoostMeter.swift`, `SelectPop.swift` | `src/game/route.js` (+ `routeline.js`'s path helpers), `difficulty.js`, `combometer.js`, `waves.js`, `sightline.js`, `urgency.js`, `boostmeter.js`, `selectpop.js` | f18cf74e |
+| `Game/Fares.swift`, `FareSystem.swift`, `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift`, `TaxiDoor.swift`, `FaresPose.swift` | `src/game/fares.js`, `faremarker.js`, `src/geometry/targetring.js`, `person.js` (the rider's poses), `cursebubble.js`, `src/game/taxidoor.js` | f18cf74e |
 | `Game/Pick.swift` (untraced) | `src/game/pick.js` (the fares' part) | 07397d63 |
 | `Game/Days.swift`, `Progress.swift`, `ScoreTable.swift`, `Settings.swift`, `LocoStash.swift`, `RideShare.swift`, `GameCenter.swift`, `Recovery.swift`, `QuickTips.swift` | `src/game/days.js`, `progress.js`, `highscores.js`, `settings.js`, `locostash.js`, `rideshare.js`, `recovery.js`, `quicktips.js`, `src/util/gamecenter.js` | c148fa49 |
 | `Game/ShiftBar.swift`, `DayCard.swift`, `Backstory.swift`, `Tutorial.swift`, `NewMove.swift`, `RunEnd.swift` | `src/game/shiftbar.js`, `daycard.js`, `backstory.js`, `tutorial.js`, `newmove.js`, `runend.js` | c148fa49 |
 | `Game/MoveClip.swift` (traced: `tools/cliptrace.mjs`), `MoveClipFilm.swift`, `MoveClipWire.swift` | `src/game/moveclip.js`, `driftclip.js`, `uturnclip.js`, `overtakeclip.js`; `src/main.js` `clipSite`/`filmMove`/`moves` (L8616-8700) | 275f61bb |
-| `Game/RunFlow.swift` (untraced) | `src/main.js`: the mode and day (L1562-1650), the mode HUD (L5627-5990), the run-end card (L6413-6562), the title and pause (L8358-8600), `playAgain`/`rerun`/`resetRun` (L8717-8945), New Move after a run (L8988-9058), the fare events (L9941-10124) | c148fa49 |
+| `Game/RunFlow.swift` (untraced) | `src/main.js`: the mode and day (L1562-1650), the mode HUD (L5627-5990), the run-end card (L6413-6562), the title and pause (L8358-8600), `playAgain`/`rerun`/`resetRun` (L8717-8945), New Move after a run (L8988-9058), the fare events (L9941-10124) | f18cf74e |
 | `Audio/Sfx.swift`, `SfxRadio.swift`, `SfxTables.swift`, `SfxMix.swift`, `SfxGraph.swift` | `src/game/sfx.js`, `assets/audio/mix.json` | 33827121 |
-| `Audio/GameAudio.swift`, `AppAudio.swift` | `src/main.js`: every `sfx.*` call and the haptic beside it, `placeAt`, `sirenLevel`, `ambientLevels`, `cityOneShots`, `driveThruSpeaker` | ce2a023c |
+| `Audio/GameAudio.swift`, `AppAudio.swift` | `src/main.js`: every `sfx.*` call and the haptic beside it, `placeAt`, `sirenLevel`, `ambientLevels`, `cityOneShots`, `driveThruSpeaker` | f18cf74e |
 | `Audio/SfxEngine.swift`, `DashRadioUnit.swift` | the Web Audio graph `sfx.js` builds (the backend; no file of its own) | 33827121 |
 | `Platform/Haptics.swift`, `HapticPatterns.swift` | `src/util/haptics.js`, `ios/SimTaxi/HapticsBridge.swift`, `ComboHaptics.swift` | b6ab0d89 |
 | `Platform/GameCenter.swift`, `UI/GameBridge.swift` (`attachGameCenter`, `showScores`) | `src/util/gamecenter.js`, `src/game/titlescreen.js` (the Scores row), `src/main.js` (`submitArcadeRun`, `initGameCenter`), `ios/SimTaxi/GameCenterBridge.swift` | 275f61bb |
@@ -1488,16 +1509,16 @@ clone could not resolve the older commits.
 | `Game/StreetMath.swift` | three r0.180 (`Euler` to `Quaternion` on any order, `setFromAxisAngle`, `slerp`) | 07397d63 |
 | `Game/Birds.swift`, `Ducks.swift`, `Gulls.swift` | `src/game/birds.js`, `ducks.js`, `gulls.js` (+ `src/geometry/bird.js`'s numbers) | 07397d63 |
 | `Game/Roadwork.swift` | `src/game/roadwork.js`, `src/geometry/roadworks.js` | 07397d63 |
-| `Game/RoadworkCrew.swift` | `src/game/roadwork.js` (`buildWorkers`), `src/geometry/person.js` | 07397d63 |
+| `Game/RoadworkCrew.swift` | `src/game/roadwork.js` (`buildWorkers`), `src/geometry/person.js` | f18cf74e |
 | `Game/Flatbed.swift`, `Crate.swift`, `BoxSpill.swift` | `src/game/flatbed.js`, `src/geometry/crate.js`, `src/geometry/truckdoors.js`, `src/game/boxspill.js` | 07397d63 |
 | `Game/Fire.swift` | `src/game/fire.js`, `src/geometry/firetruck.js` (the ladder's numbers) | 07397d63 |
 | `Game/Garbage.swift` | `src/game/garbage.js`, `src/geometry/garbage.js` (the truck's numbers) | 07397d63 |
-| `Game/Blast.swift` | `src/game/blast.js` | 2ef0e832 |
-| `Game/Wreckage.swift`, `Ejection.swift`, `Windshield.swift` | `src/game/wreckage.js`, `ejection.js`, `windshield.js` | 33827121 |
+| `Game/Blast.swift` | `src/game/blast.js` | f18cf74e |
+| `Game/Wreckage.swift`, `Ejection.swift`, `Windshield.swift` | `src/game/wreckage.js`, `ejection.js`, `windshield.js` | f18cf74e |
 | `Game/Replay.swift` | `src/game/replay.js` | f0dfa372 |
 | `Game/IrisOut.swift` | `src/game/iris.js` | c0e48ea1 |
 | `Game/HitCue.swift` | `src/game/hitcue.js` | 7019369e |
-| `Game/TaxiDamage.swift`, `TaxiDamageRig.swift` | `src/game/taxidamage.js`, `src/geometry/damage.js`, `src/geometry/taxi.js` (`buildDamage`) | 784eae1f, 69b1f907 |
+| `Game/TaxiDamage.swift`, `TaxiDamageRig.swift` | `src/game/taxidamage.js`, `src/geometry/damage.js`, `src/geometry/taxi.js` (`buildDamage`) | f18cf74e |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
 | `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, `sendFor*`, the depot run's and the lots' hooks (L1669-1855), the picker's errand branches and `claims`, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
