@@ -362,6 +362,10 @@ for them beside the `.xcodeproj`:
 Build numbers need nothing: Xcode Cloud stamps its own over `CURRENT_PROJECT_VERSION`, which is why
 that can stay at `1`.
 
+The native app (`native/RocketRides/`) has a workflow of its own into the same app record, as
+version 2.0 beside this shell's 1.0, with its own `ci_scripts/` beside its own project:
+[native.md](native.md#testflight).
+
 A TestFlight build is **Release**, so Safari Web Inspector cannot attach to it (`isInspectable` is
 `#if DEBUG`). Debugging on a device is still a `push:ios` job.
 

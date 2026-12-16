@@ -23,9 +23,12 @@ native/MetalSpike/scene.bin
 native/MetalSpike/*.xcodeproj/
 native/MetalSpike/build/
 native/MetalSpike/captures/
-# The native app (docs/native.md): generated project, build output, baked data, station test data.
-native/RocketRides/*.xcodeproj/
+# The native app (docs/native.md): build output and station test data. The generated project and the
+# baked data (Data/) are committed, so Xcode Cloud can archive a clean clone ("TestFlight"); the
+# TestFlight identity is copied into Cloud.xcconfig on Apple's machines only.
 native/RocketRides/build/
-native/RocketRides/Data/
+native/RocketRides/Config/Cloud.xcconfig
+native/RocketRides/RocketRides.xcodeproj/xcuserdata/
+native/RocketRides/RocketRides.xcodeproj/project.xcworkspace/xcuserdata/
 native/RocketRides/stations/
 native/RocketRides/captures/
