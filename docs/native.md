@@ -112,7 +112,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-duration <s>`, `-tag <name>` | Timed run that prints a `SUMMARY` line and writes `Documents/summary-<tag>.json`, as the spike does |
 | `-scale`, `-fps`, `-shadows`, `-ao`, `-bloom` | Render knobs for A/Bs. The defaults are the game's look. |
 | `-hud 1` | The timing overlay (fps, GPU time, thermal state). Off by default now that the game's own HUD is up. |
-| `-newmove <move>[,t]` | Stills aid: that move's New Move card opened three seconds in, whatever the gates say (`__taxi.newMove.open(name)`), its clip held at `t` s (`newMove.seek(t)`) |
+| `-newmove <move>[,t]` | Stills aid (`drift`, `uturn`, `overtake` or `repair`, the depot's card): that move's New Move card opened three seconds in, whatever the gates say (`__taxi.newMove.open(name)`), its clip held at `t` s (`newMove.seek(t)`) |
 | `-uipreview <state>` | The 2D interface over fake data (`UI/UIPreview.swift`; states listed at its top). The game is left alone. |
 | `-pickup 1`, `-wide <k>` | Stills aids: hop the taxi to the first rider; widen the camera by `k` |
 | `-weather <sun\|squall\|snow>` | As `?weather=`: an Arcade run's first spell pinned (`WeatherTurn`'s `kind`). Story keeps its squall. |
@@ -388,7 +388,10 @@ where main.js does (`beforeTraffic` after `opening.update`, `afterTraffic` after
   the loose bumper bar; the steered wheels'; the hat's), through `KitNode.lift`. Fired by a
   collected package and a tap on the taxi; the web's other two, the camera's rides home
   (`panToTaxi`, `rideHomeAfterPick`), wait on the camera return and the arrow's look-out, which
-  are not ported. Off at the run reset (`taxiHighlightOff`).
+  are not ported: there is no drag-to-pan on the app yet, so nothing takes the camera off the
+  taxi for an idle return (`CAMERA_RETURN_IDLE`) to bring back, and the edge arrows' `lookAtMark`
+  tap is not wired (`FarePointerModel.onTap` is nil), so there is no look-out to ride home from. The
+  flash is one line in each once they are (`Camera.chaseTo`/`peekAt` are ported). Off at the run reset (`taxiHighlightOff`).
 - **The cargo chip's fly-in** (`UI/GameBridge.swift`, `CargoDock` in `UI/HUDView.swift`): the
   `loaded` cue's point is projected (`Game.screenPoint`) and handed to `CargoChip.flyIn` (the
   traced model), whose slide (26% of the way, capped at 120 pt) the dock plays as cargochip.js's
@@ -398,7 +401,16 @@ where main.js does (`beforeTraffic` after `opening.update`, `afterTraffic` after
   wired too (main.js `towardCargoDock`, `Game.cargoDockCentre` off the overlay's layout), so the
   lifted box sets off toward the dock and the chip arrives from that side. The still is the kind's
   (`cargo-chip`, `cargo-chip-food`, `cargo-chip-donut`, `tools/uiassets.mjs`, at 2x off the chip's
-  own canvas, with `#cargo-chip`'s drop shadow drawn by SwiftUI). Until this the one still was a
+  own canvas, with `#cargo-chip`'s drop shadow drawn by SwiftUI). **It turns**, as the web's live
+  chip does (a turn every 20 s and a half-pixel bob): `tools/uiassets.mjs` also reads that canvas at
+  72 moments of one turn, the page's clock pinned to each, into a sheet per kind (`cargo-spin`,
+  `-food`, `-donut`, about 600 KB the three), and `UI/CargoSpin.swift` plays it on wall time from
+  the moment the load came aboard, cross-fading neighbours, at 30 Hz. A sheet rather than a tiny
+  live render because it is the same mesh, view and light every time and the renderer has no
+  second scene to put it in: two image draws a frame, no pass, no pipeline, the web's own pixels.
+  It gives up the web's per-frame re-light from the city's sun (the ⚙️ day/night cycle) and the
+  fly-in's inherited extra spin; the bob rides in the frames and slips under a device pixel at the
+  sheet's 20 s seam. Reduce Motion parks it on frame 0, as on the web. Until this the one still was a
   transparent square: the bake screenshotted a dock the page had not shown yet, so the app's chip
   had never drawn anything. `shots/cargo-fly.jpg`: the three stills on the web's own canvas, and
   the app's food order at progress 0.25, 0.6 and landed (`-uipreview cargofly -cargoflyat p`).
@@ -706,7 +718,10 @@ one OK: worst 3.2e-12 on state** (the siren glow's analytic projection against t
   asks each move's picker four ways (an empty city, a car parked on the pick, 40 scattered cars,
   the lanes within 30 closed) and plays each clip 2.5 loops at 1/60 plus 90 uneven steps: the
   car, the lead, the camera, the seam, the roof anchor, the rubber and the bursts, to 1e-9.
-  Measured: 1845 lines, 38265 numbers, worst 1.3e-13.
+  Measured: 1845 lines, 38265 numbers, worst 1.3e-13. With `Data/opening.json` as the native
+  binary's fourth argument it also traces the repair card's clip (the `repair` rows): every frame of
+  `scriptVisit` on the bake's depot, the framing, and 2.5 loops of the clock at 1/60 plus the uneven
+  steps. Measured with them: 3869 lines, 49676 numbers, worst 1.3e-13.
 - **The check**: `sh native/RocketRides/tools/storytrace/build.sh [core|effects|scene|race]`, then
   `node tools/storytrace.mjs --all [--only <name>]`. Four sets: `core` (`patrol-*`, `pin-alone`,
   `robbery-*`), `effects` (`cashtrail`, `coplights`, `sirenglow`, `robberyglow`), `scene`
@@ -1046,16 +1061,38 @@ ported (from `native-modes`, `Game/`):
   rather than a screen's. The seam is the layer's opacity over the print's white. The world holds
   still under the card (`Game.frame` returns after the door slam, L9224) with the city's beds
   going on (`onCardFrame` → `cityAudio`). The last card's tap goes straight into the next run, as
-  on the web. `-newmove <drift|uturn|overtake>[,t]` opens a card on demand, its clip held at `t`.
-  **Not ported**: the `.nm-combo` meter beside the keys and the word over the clip, and the repair
-  card's clip (repairclip.js).
+  on the web. `-newmove <drift|uturn|overtake|repair>[,t]` opens a card on demand, its clip held at `t`.
+  **The combo over the clip** (newmove.js `comboOverlay`/`playCombo`, `.nm-overlay`): the cards carry
+  main.js's `combo` (`comboValue(key)` and each clip's `LANDS_AT`, `MoveKeys.cards`), and NewMove's
+  traced state (the meter's count, its flame tier off `comboFlameTier`, the roll, the word and the
+  roof it pops off) is drawn by `UI/NewMoveCombo.swift`: the HUD's `.combo-meter` at 0.8 at the top
+  of the print (Loco's tongue, `tongueOutline`, as a 16 fps flipbook in the three flame colours with
+  its glow; the count rolling in on `cubic-bezier(0.34, 1.7, 0.64, 1)` as the old one slides out;
+  the flare) and the purple word rising off the roof on `showLabel`'s 1400 ms, kept whole inside the
+  print and clear of the meter. Its own `NewMoveComboLive`, published only on a landing or the
+  loop's reset; the motion between is a TimelineView. A held clip (`-newmove name,t`) holds the word
+  risen. The app draws no meter in play (it rides the hidden fuel gauge on the default path), so the
+  card is the only place it is seen. `shots/newmove-combo.jpg`.
+  **The repair card's clip** (repairclip.js): `Game/RepairClip.swift` is `scriptVisit` (the opening's
+  own script, run again off `entryPath`/`exitPath`/VISIT, CLIP_REPAIR of shop work, no wait at the
+  kerb), `framePoses` (the car's swept box plus the door's top) and the clip's clock and seam
+  (`RepairClipRun`); `Game/RepairClipFilm.swift` films it: the move clips' stand-in with a
+  `TaxiDamageRig`/`TaxiDamage` of its own (hp 0.3 of 1, `Rng(7)`, knocked about on every loop and
+  healed behind the door), copied onto the clone's parts as CrashWire copies the player's; the
+  depot's own door and welder (`Garage.setDoor`, `RepairFx`), put back shut and quiet on close; the
+  city's dust and sparks ticked by the clip (the frame is frozen); the traffic and the player's taxi
+  out of shot. `MoveClips.film` is a `ClipFilm` (a move's or the depot's) for App.swift and
+  `Game.pose`. APPROX: the stand-in has no chipped paint or hit flash (material-level on the web).
+  The card itself never goes up on the default path (the depot's line took its trigger;
+  `?repairtip=classic` is not ported), so `-newmove repair[,t]` (`__taxi.newMove.open('repair')`)
+  is the way to see it. `shots/repair-clip.jpg`.
 - **Still not wired**: the steer tip (off on the default path), the siren glow. The flow's own `RunEnd` card is built but the
   SwiftUI `RunEndView` runs its own beats. `Timers` advance with `Game.frame`'s wall steps, before
   the slow motion dilates the sim's (the crash replay and iris are wired: see the crash section).
 - **Merge fixes**: the UI branch's `BoostMeter.swift` duplicated `Game/BoostMeter.swift` (the traced
   one, kept; its `State` is now `Equatable`), and its `ComboMeter.swift` is `ComboMeterDisplay.swift`
   so the two file names don't collide. `project.yml` turns off the app icon, as the asset catalog
-  holds only the HUD pictures (`tools/uiassets.mjs`: the inline robotaxi and the three cargo stills). From `native-modes`: one `GameSettings`
+  holds only the HUD pictures (`tools/uiassets.mjs`: the inline robotaxi, the three cargo stills and the three cargo turn sheets). From `native-modes`: one `GameSettings`
   (the traced one; `UI/SettingsStore.swift` keeps the UI's names as aliases), one `HighScores`
   (`Game/ScoreTable.swift`; the UI's copy is gone, and `UI/HighScores.swift` would collide with
   `Highscores.swift` on a case-insensitive disk), one `Backstory`, and the integration line's
@@ -1498,7 +1535,8 @@ clone could not resolve the older commits.
 | `Game/Pick.swift` (untraced) | `src/game/pick.js` (the fares' part) | 07397d63 |
 | `Game/Days.swift`, `Progress.swift`, `ScoreTable.swift`, `Settings.swift`, `LocoStash.swift`, `RideShare.swift`, `GameCenter.swift`, `Recovery.swift`, `QuickTips.swift` | `src/game/days.js`, `progress.js`, `highscores.js`, `settings.js`, `locostash.js`, `rideshare.js`, `recovery.js`, `quicktips.js`, `src/util/gamecenter.js` | c148fa49 |
 | `Game/ShiftBar.swift`, `DayCard.swift`, `Backstory.swift`, `Tutorial.swift`, `NewMove.swift`, `RunEnd.swift` | `src/game/shiftbar.js`, `daycard.js`, `backstory.js`, `tutorial.js`, `newmove.js`, `runend.js` | c148fa49 |
-| `Game/MoveClip.swift` (traced: `tools/cliptrace.mjs`), `MoveClipFilm.swift`, `MoveClipWire.swift` | `src/game/moveclip.js`, `driftclip.js`, `uturnclip.js`, `overtakeclip.js`; `src/main.js` `clipSite`/`filmMove`/`moves` (L8616-8700) | 275f61bb |
+| `Game/MoveClip.swift` (traced: `tools/cliptrace.mjs`), `MoveClipFilm.swift`, `MoveClipWire.swift`, `RepairClip.swift` (traced: the same), `RepairClipFilm.swift` | `src/game/moveclip.js`, `driftclip.js`, `uturnclip.js`, `overtakeclip.js`, `repairclip.js`; `src/main.js` `clipSite`/`filmMove`/`moves`/`repairCard` (L8616-8700) | 07397d63 |
+| `UI/NewMoveCombo.swift`, `UI/CargoSpin.swift` (looks) | `src/game/newmove.js` `comboOverlay`/`playCombo`, main.js `comboFlameSvg`/`updateComboTag`, `index.html` `.combo-meter`/`.nm-overlay`; `src/game/cargochip.js` `render` | 07397d63 |
 | `Game/RunFlow.swift` (untraced) | `src/main.js`: the mode and day (L1562-1650), the mode HUD (L5627-5990), the run-end card (L6413-6562), the title and pause (L8358-8600), `playAgain`/`rerun`/`resetRun` (L8717-8945), New Move after a run (L8988-9058), the fare events (L9941-10124) | f18cf74e |
 | `Audio/Sfx.swift`, `SfxRadio.swift`, `SfxTables.swift`, `SfxMix.swift`, `SfxGraph.swift` | `src/game/sfx.js`, `assets/audio/mix.json` | 33827121 |
 | `Audio/GameAudio.swift`, `AppAudio.swift` | `src/main.js`: every `sfx.*` call and the haptic beside it, `placeAt`, `sirenLevel`, `ambientLevels`, `cityOneShots`, `driveThruSpeaker` | f18cf74e |

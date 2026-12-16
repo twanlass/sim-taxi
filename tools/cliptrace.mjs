@@ -16,7 +16,9 @@
  * field). Each picker is asked four ways: an empty city, the empty city's pick parked on, a scatter
  * of 40 cars over the lanes (makeRng(5)), and the empty city's pick with its lanes closed. Then each
  * move's clip runs two and a half loops on the empty city's pick, at 1/60 and then at an uneven
- * step, with the card the native print's size (284 x 159.75).
+ * step, with the card the native print's size (284 x 159.75). Last, the repair card's clip
+ * (game/repairclip.js): `scriptVisit` on the bake's depot, frame by frame, its framing (`framePoses`)
+ * and its clock; the native binary writes those rows when handed Data/opening.json as well.
  *
  * `--diff`: every number to 1e-9, strings and booleans exactly.
  */
@@ -83,7 +85,9 @@ const { STREETS_KEY } = await import('../src/city/grid.js');
 const { setHeightField, sightlineClear } = await import('../src/game/sightline.js');
 const { VIEW_DIR, DISTANCE } = await import('../src/game/camera.js');
 const { TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK } = await import('../src/geometry/taxi.js');
-const { reelPlayer, frameRun, onStreet } = await import('../src/game/moveclip.js');
+const { reelPlayer, frameRun, onStreet, framePoses } = await import('../src/game/moveclip.js');
+const { scriptVisit } = await import('../src/game/repairclip.js');
+const { garageSite } = await import('../src/city/garage.js');
 const drift = await import('../src/game/driftclip.js');
 const uturn = await import('../src/game/uturnclip.js');
 const overtake = await import('../src/game/overtakeclip.js');
@@ -109,7 +113,7 @@ const CARD = { w: 284, h: 159.75 };           // UI/NewMoveView.swift's print: `
 const FRAME_MARGIN = 1.15;                    // game/moveclip.js
 const SEAM = 0.25;
 
-createLayout(makeRng(SEED));
+const layout = createLayout(makeRng(SEED));
 {
   const fares0 = JSON.parse(readFileSync('native/RocketRides/Data/fares.json', 'utf8'));
   const raw = Buffer.from(fares0.field.heights, 'base64');
@@ -259,6 +263,44 @@ for (const move of ['drift', 'uturn', 'overtake']) {
       roof: [(roof.x + 1) / 2, (1 - roof.y) / 2],
       skids, bursts,
     });
+  });
+}
+
+// --- The repair card's clip (game/repairclip.js) ---------------------------------------------------
+// `scriptVisit` on the bake's depot, every frame of it; then `createRepairClip`'s framing (aimed at
+// the depot's focus, `framePoses` over every third frame and the door's top) and its clock, two and a
+// half loops at 1/60 and the same uneven steps: the frame on show, the wrap (the stand-in knocked
+// about again) and the seam.
+{
+  const site = garageSite(layout.garageBlock);
+  const script = scriptVisit(site);
+  const { frames, step, loop } = script;
+  emit({ move: 'repair', frames: frames.length, step, loop });
+  frames.forEach((fr, n) => emit({
+    move: 'repair', n, car: [fr.x, fr.z, fr.yaw, fr.lift, fr.pitch, fr.v], phase: fr.phase,
+    lamps: [fr.brake, fr.signal], door: fr.door, work: fr.work, repaired: fr.repaired,
+  }));
+  const clipCam = new THREE.OrthographicCamera();
+  const target = new THREE.Vector3(site.focus.x, 0, site.focus.z);
+  clipCam.position.copy(target).add(VIEW_DIR.clone().multiplyScalar(DISTANCE));
+  clipCam.lookAt(target);
+  clipCam.updateMatrixWorld(true);
+  const run = framePoses(clipCam, frames.filter((_, n) => n % 3 === 0), [{ x: site.frontX, y: site.doorH + 1, z: site.doorZ }]);
+  clipCam.position
+    .add(new THREE.Vector3().setFromMatrixColumn(clipCam.matrixWorld, 0).multiplyScalar(run.cx))
+    .add(new THREE.Vector3().setFromMatrixColumn(clipCam.matrixWorld, 1).multiplyScalar(run.cy));
+  const ppu = Math.min(CARD.w / (run.w * FRAME_MARGIN), CARD.h / (run.h * FRAME_MARGIN));
+  emit({ move: 'repair', run: [run.cx, run.cy, run.w, run.h], cam: [clipCam.position.x, clipCam.position.y, clipCam.position.z], ppu });
+  let t = 0;
+  const steps = [];
+  for (let k = 0; k < Math.ceil(loop * 2.5 * 60); k++) steps.push(1 / 60);
+  for (let k = 0; k < 90; k++) steps.push([0.021, 0.007, 0.0333, 0.05][k % 4]);
+  steps.forEach((dt, f) => {
+    t += dt;
+    let wrapped = false;
+    if (t >= loop) { t %= loop; wrapped = true; }
+    emit({ move: 'repair', f, t, wrapped, frame: Math.min(frames.length - 1, Math.floor(t / step)),
+      alpha: Math.min(1, t / SEAM, (loop - t) / SEAM) });
   });
 }
 

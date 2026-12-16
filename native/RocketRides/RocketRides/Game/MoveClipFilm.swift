@@ -15,7 +15,26 @@ import simd
 //   `createSkidMarks(scene)`), drawn through the game's `flames` and `skid-marks` meshes with the
 //   game's own appended (`Game.vehicles`, `Game.geometries`), so the city's rubber stays on the road
 //   behind the clip as it does on the web.
-final class MoveClipFilm: MoveClip {
+/// What the card's layer films (App.swift) and the game poses: a move's clip or the depot's.
+protocol ClipFilm: MoveClip {
+    /// The card's size in points: what the frame is fitted to.
+    var card: (w: Double, h: Double) { get }
+    /// The traffic and the player's taxi go out of shot while it films.
+    var hidesTraffic: Bool { get }
+    var held: Bool { get set }
+    /// The seam's fade, for the card layer's opacity.
+    var alpha: Double { get }
+    func pose(kit: Kit)
+    /// Its pools, merged after the game's own (`Game.vehicles`).
+    func instances() -> [String: InstanceSet]
+    /// Its rubber, appended to the city's (`Game.geometries`).
+    func rubber() -> [String: DynamicGeometry]
+    /// The car being passed (the overtake's), drawn on the traffic's pools.
+    func leadCar() -> (x: Double, z: Double, yaw: Double, brake: Double)?
+    func camera(near: Double, far: Double) -> (view: simd_float4x4, halfHeight: Float, near: Float, far: Float)
+}
+
+final class MoveClipFilm: ClipFilm {
     let clip: MoveClipRun
     /// The card's size in points (UI/NewMoveView.swift `CLIP`): what the frame is fitted to.
     let card: (w: Double, h: Double)
@@ -82,6 +101,8 @@ final class MoveClipFilm: MoveClip {
     }
 
     func instances() -> [String: InstanceSet] { flames?.instances() ?? [:] }
+    func rubber() -> [String: DynamicGeometry] { skids.geometries() }
+    func leadCar() -> (x: Double, z: Double, yaw: Double, brake: Double)? { clip.lead() }
 
     /// The camera the card is drawn through: the clip camera, its frustum the card's own size at the
     /// framing's pixels per unit (moveclip.js `frame`, without the off-card part of the screen).

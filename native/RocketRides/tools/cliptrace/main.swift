@@ -101,4 +101,22 @@ for move in moves {
               ("bursts", .a(s.bursts.map { nums([$0.x, $0.y, $0.z, $0.yaw]) }))])
     }
 }
+// The repair card's clip (Game/RepairClip.swift): the script, the framing, the clock.
+if args.count > 4, let site = try OpeningData.load(URL(fileURLWithPath: args[4])).garage, let clip = RepairClipRun(site: site) {
+    let sc = clip.script
+    emit([("move", .s("repair")), ("frames", .i(sc.frames.count)), ("step", .n(sc.step)), ("loop", .n(sc.loop))])
+    for (n, fr) in sc.frames.enumerated() {
+        emit([("move", .s("repair")), ("n", .i(n)), ("car", nums([fr.x, fr.z, fr.yaw, fr.lift, fr.pitch, fr.v])), ("phase", .s(fr.phase)),
+              ("lamps", nums([fr.brake, fr.signal])), ("door", .n(fr.door)), ("work", .b(fr.work)), ("repaired", .b(fr.repaired))])
+    }
+    emit([("move", .s("repair")), ("run", nums([clip.run.cx, clip.run.cy, clip.run.w, clip.run.h])),
+          ("cam", nums([clip.eye.x, clip.eye.y, clip.eye.z])), ("ppu", .n(clip.ppu(cardW: CARD.w, cardH: CARD.h)))])
+    var steps: [Double] = Array(repeating: 1.0 / 60, count: Int((sc.loop * 2.5 * 60).rounded(.up)))
+    for k in 0..<90 { steps.append([0.021, 0.007, 0.0333, 0.05][k % 4]) }
+    for (f, dt) in steps.enumerated() {
+        let wrapped = clip.advance(dt)
+        emit([("move", .s("repair")), ("f", .i(f)), ("t", .n(clip.t)), ("wrapped", .b(wrapped)),
+              ("frame", .i(min(sc.frames.count - 1, Int((clip.t / sc.step).rounded(.down))))), ("alpha", .n(clip.alpha))])
+    }
+}
 FileHandle.standardOutput.write(buffer.data(using: .utf8)!)

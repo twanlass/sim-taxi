@@ -613,7 +613,7 @@ final class Game {
         h.unranked = { stills }
         newMove = stills ? nil : NewMove(timers: timers, bubble: CoachBubble(onDismiss: {}), onClose: { [unowned self] in
             if let flow = self.flow { self.perform(flow.newMoveClosed()) }
-        }, format: formatMult, tier: { _ in 0 })
+        }, format: formatMult, tier: { max(0, min(4, Int($0.rounded(.down)) - 1)) })   // main.js `comboFlameTier`
         flow = RunFlow(store: Progress.pageStore, settings: GameSettings.shared, fares: fares, waves: waves, timers: timers,
                        gameCenter: Game.gameCenter,
                        moves: newMove == nil ? [] : MoveKeys.cards(makeClip: makeMoveClip), newMove: newMove, hooks: h, skipTitle: skipTitle)

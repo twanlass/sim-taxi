@@ -19,8 +19,8 @@ final class MoveClips {
     /// The stand-in: a clone of the kit's taxi, made on the first card.
     var standin: TaxiMesh?
     /// The clip on the card now.
-    private(set) var film: MoveClipFilm?
-    fileprivate func set(_ f: MoveClipFilm?) { film = f }
+    private(set) var film: ClipFilm?
+    fileprivate func set(_ f: ClipFilm?) { film = f }
 }
 
 /// UI/NewMoveView.swift's print: `.nm-clip` at 284 wide, 16:9 (index.html).
@@ -32,6 +32,35 @@ extension Game {
     /// traffic out of shot, put back when the card closes.
     func makeMoveClip(_ key: String) -> () -> MoveClip? {
         { [unowned self] in self.filmMove(key) }
+    }
+
+    /// main.js `repairCard.makeClip`: the depot's visit filmed on the player's own depot
+    /// (Game/RepairClip.swift), the player's taxi and the traffic out of shot.
+    func makeRepairClip() -> MoveClip? {
+        guard let kit, let site = garageSite, let fx, let garage = fx.garage, let lane = net.lanes.first,
+              let run = RepairClipRun(site: site) else { return nil }
+        if clips.standin == nil, let taxi = kit.node("taxi") {
+            clips.standin = TaxiMesh(kit: kit, group: kit.clone(taxi))
+        }
+        guard let standin = clips.standin else { return nil }
+        kitRestore(kit, standin.group)
+        let crashFx = CrashFx(
+            dustAdd: { x, z, yaw, scale, spread, tint, y, drift in fx.dust.add(x, z, yaw, scale, spread, tint: tint, y: y, drift: drift ?? 1) },
+            sparksBurst: { x, y, z, yaw, count, speed, reach, lift in
+                fx.sparks.burst(x, y, z, yaw, count, speed, reach: reach ?? 1, lift: lift ?? 1) })
+        let film = RepairClipFilm(clip: run, card: CLIP_CARD, standin: standin, kit: kit, lane: lane,
+                                  setDoor: { garage.setDoor($0) }, workshop: fx.repairFx, fx: crashFx,
+                                  tick: { dt in fx.dust.update(dt); fx.sparks.update(dt) })
+        film.onDispose = { [unowned self] in self.clips.set(nil) }
+        clips.set(film)
+        print("[clips] repair at the depot (\(site.frontX), \(site.doorZ)), loop \(run.script.loop) s")
+        return film
+    }
+
+    /// main.js `repairCard`: the depot's tip card, keys none, the clip the visit.
+    func repairCard() -> MoveCard {
+        MoveCard(key: "repair", def: NewMove.REPAIR, seen: SeenFlag(key: NewMove.REPAIR.seenKey), clipKeys: { _ in [:] },
+                 makeClip: { [unowned self] in self.makeRepairClip() })
     }
 
     private func filmMove(_ key: String) -> MoveClip? {
@@ -79,7 +108,7 @@ extension Game {
         // The car being passed (the overtake's): moveclip.js builds it the way the fleet's wreck shells
         // are, the body (rear wheels baked in) and the front pair in one paint, `carBody[1]`. Here it
         // is one more instance on the end of the traffic's own body and wheel pools.
-        if let lead = film.clip.lead(), rig.carBody.count > 1 {
+        if let lead = film.leadCar(), rig.carBody.count > 1 {
             let paint = rig.carBody[1]
             let m = compose(SIMD3(lead.x, ROAD_Y, lead.z), axisAngle(SIMD3(0, 1, 0), lead.yaw), SIMD3(1, 1, 1))
             func append(_ name: String, _ m: M4) {
@@ -112,7 +141,7 @@ extension Game {
     /// `Game.geometries`'s part: the clip's rubber appended to the city's, in the one `skid-marks` mesh.
     func clipGeometries(_ out: inout [String: DynamicGeometry]) {
         guard let film = clips.film else { return }
-        for (name, g) in film.skids.geometries() {
+        for (name, g) in film.rubber() {
             guard var mine = out[name] else { out[name] = g; continue }
             let base = UInt32(mine.positions.count / 3)
             mine.positions += g.positions
@@ -125,7 +154,7 @@ extension Game {
     }
 }
 
-/// `-newmove <drift|uturn|overtake>[,t]`: a stills aid, the web's `__taxi.newMove.open(name)` (and
+/// `-newmove <drift|uturn|overtake|repair>[,t]`: a stills aid, the web's `__taxi.newMove.open(name)` (and
 /// `seek(t)`): that move's card opened three seconds into the app, whatever the gates say, its clip
 /// held at `t` seconds when one is given. A frame counter rather than the run's clock, so it works
 /// under the title as well as in a run.
@@ -140,7 +169,8 @@ enum ClipStillsAid {
         let parts = arg.split(separator: ",")
         let key = String(parts[0])
         guard let nm = game.newMove,
-              let card = MoveKeys.cards(makeClip: game.makeMoveClip).first(where: { $0.key == key }) else { return }
+              let card = key == "repair" ? game.repairCard() : MoveKeys.cards(makeClip: game.makeMoveClip).first(where: { $0.key == key })
+        else { return }
         nm.open(card)
         if parts.count > 1, let t = Double(parts[1]), let film = game.clips.film {
             film.update(t)

@@ -68,7 +68,11 @@ struct NewMoveView: View {
     private var print: some View {
         VStack(spacing: 0) {
             // `.nm-clip { background: #fff }` after the run: the seam fades the clip over white.
-            ZStack { Color.white; ClipLayerView() }
+            ZStack {
+                Color.white
+                ClipLayerView()
+                NewMoveComboOverlay(live: model.newMoveCombo, size: NewMoveView.CLIP)
+            }
                 .frame(width: NewMoveView.CLIP.width, height: NewMoveView.CLIP.height)
                 .padding(EdgeInsets(top: 8, leading: 8, bottom: 30, trailing: 8))
         }
