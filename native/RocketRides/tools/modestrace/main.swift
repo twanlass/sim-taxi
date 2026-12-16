@@ -432,6 +432,7 @@ final class TraceClip: MoveClip {
     func restart() { time = 0 }
     func dispose() { out("newmove.dispose", [("t", n(now()))]) }
     func taxiAt() -> (x: Double, y: Double)? { (0.4, 0.6) }
+    var held: Bool { false }
 }
 do { // newmove
     for (key, m) in NewMove.MOVES {
