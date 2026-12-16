@@ -23,10 +23,37 @@ final class TaxiMesh {
     /// meshes wearing the three it lifts (geometry/taxi.js `litParts`).
     private let lit: [KitNode]
 
+    /// geometry/santahat.js `setSantaHat(on)`: whether the city is dressed for the holidays (a Snow
+    /// Day, or `-snow`), which every taxi wears, the clips' stand-ins too, as every `createTaxiMesh`
+    /// on the web reads the module's flag. Game sets it with the weather (`makeWeather`).
+    static var holiday = false
+    /// geometry/santahat.js `SIGN_FORWARD`: how far up the roof the sign moves to make room for the hat.
+    static let SIGN_FORWARD: Float = 0.32
+    /// The hat's parts (the kit's `taxi-santa-hat`, cloned onto the taxi) and the sign it shares the
+    /// roof with; nil where the kit has no hat.
+    private var hat: (anchor: KitNode, body: KitNode, pivot: KitNode)?
+    private let roofSign: KitNode?
+    /// The hat's spring: the game's taxi steps it (`traffic.updateSign`); a stand-in never does, so
+    /// it wears a fresh hat's pose, as the web's fresh `createTaxiMesh` in a clip does.
+    let santaHat = SantaHat()
+
     /// `group`: another taxi in the kit (the New Move clip's stand-in, a clone of `taxi`).
     init?(kit: Kit, group other: KitNode? = nil) {
         guard let g = other ?? kit.node("taxi") else { return nil }
         group = g
+        // The hat goes onto the kit's own taxi once, before anything walks it (the ghost outlines and
+        // the highlight below, the wreck's scorch in CrashWire, the clips' clones of the taxi), and
+        // stays there hidden on a dry day. A clone of the taxi carries its own.
+        if kit.node("santaHat", under: g) == nil, other == nil, let spec = kit.node("santaHat", under: kit.node("taxi-santa-hat") ?? g) {
+            kit.clone(spec, under: g).visible = false
+        }
+        if let a = kit.node("santaHat", under: g), let band = kit.node("santaHatBand", under: a),
+           let cone = kit.node("santaHatCone", under: a) {
+            // santahat.js: anchor > body (the squash) > band, pivot (the lean) > cone. Both groups are
+            // unnamed on the web, so they are found as the meshes' parents.
+            hat = (a, kit.nodes[band.parent], kit.nodes[cone.parent])
+        }
+        roofSign = kit.node("roofSign", under: g)
         steered = ["taxi-wheel-right", "taxi-wheel-left"].compactMap { kit.node($0, under: g) }
         brakeLights = (0..<2).compactMap { kit.node("taxi-brake-\($0)", under: g) }
         turnLeftLight = (0..<2).compactMap { kit.node("taxi-turn-left-\($0)", under: g) }
@@ -86,8 +113,24 @@ final class TaxiMesh {
         for pod in turnRightLight { level(pod, turnRightLevel) }
     }
 
+    /// The hat on (a holiday) or off, and the roof sign forward of it or back in its place
+    /// (geometry/taxi.js: the sign at `x + SIGN_FORWARD` while there is a hat), posed off the spring:
+    /// the cone's lean and sway about its pivot, the body's squash. Every frame the taxi is drawn,
+    /// since a clip's stand-in is put back to its baked pose between takes (`kitRestore`).
+    func poseHat() {
+        let on = TaxiMesh.holiday && hat != nil
+        if let sign = roofSign { sign.position.x = sign.rest.position.x + (on ? TaxiMesh.SIGN_FORWARD : 0) }
+        guard let hat else { return }
+        hat.anchor.visible = on
+        guard on else { return }
+        hat.pivot.setEuler(0, 0, santaHat.coneTilt)
+        let s = santaHat.bodyScale
+        hat.body.scale = SIMD3(Float(s.xz), Float(s.y), Float(s.xz))
+    }
+
     /// The traffic write's last step for the taxi (sim/traffic.js, the render pass).
     func pose(_ p: TaxiPose, doorSide: Double = 0, door: Double = 0) {
+        poseHat()
         group.position = SIMD3(Float(p.position.x), Float(p.position.y), Float(p.position.z))
         group.quaternion = simd_quatf(ix: Float(p.quaternion.x), iy: Float(p.quaternion.y), iz: Float(p.quaternion.z), r: Float(p.quaternion.w))
         setSteer(p.steer)

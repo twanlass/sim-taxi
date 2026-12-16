@@ -135,6 +135,7 @@ final class RepairClipFilm: ClipFilm {
             k.setEuler(0, 0, lamp.podRotZ)
         }
         standin.setLights(f.brake, 0, f.signal)
+        standin.poseHat()                // the Santa hat on a Snow Day, as a fresh createTaxiMesh wears it
     }
 
     func instances() -> [String: InstanceSet] { [:] }

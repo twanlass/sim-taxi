@@ -28,6 +28,9 @@ final class Traffic {
     var policeCars: [Car] = []
     var stats = TrafficStats()
     var sealed = Set<String>()
+    /// geometry/taxi.js `updateSign(dt, speed)` as the render pass calls it (L8828), once per taxi
+    /// write: the roof sign's bob and the Santa hat's spring (Game/SantaHat.swift) hang off it.
+    var updateSign: ((Double, Double) -> Void)? = nil
     let MAX_CARS: Int
     let MAX_AMBIENT: Int
     let classicChance: Double

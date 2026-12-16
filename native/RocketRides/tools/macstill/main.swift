@@ -20,6 +20,7 @@ if UserDefaults.standard.bool(forKey: "strike") { game.strikeNow() }
 // -close "zoom[,x,z]", as App.swift reads it: the camera cut onto the taxi (or onto x, z).
 if let cl = UserDefaults.standard.string(forKey: "close")?.split(separator: ",").compactMap({ Double($0) }), let zoom = cl.first, zoom > 0 {
     let t = game.traffic.taxi
+    print("[native] close: taxi at \(t.x), \(t.z)")
     game.camera.cutTo(cl.count == 3 ? cl[1] : t.x, cl.count == 3 ? cl[2] : t.z, zoom, 0, game.aspect)
 }
 // -weld <level>: the depot's weld glow held at that level (game/repairfx.js `setGlow`), as the web's

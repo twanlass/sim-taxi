@@ -351,8 +351,12 @@ final class Renderer {
             for t in gpuTextures.joined().compactMap({ $0 }) { b.generateMipmaps(for: t.texture) }
             b.endEncoding(); cb.commit(); cb.waitUntilCompleted()
         }
-        for (di, (pi, part, d)) in all.enumerated() {
+        let cityBlending = station.header.cityBlending ?? [:]
+        let cityEmissiveMap = Set(station.header.cityEmissiveMap ?? [])
+        for (di, (pi, part, dBaked)) in all.enumerated() {
+            var d = dBaked
             if pi == 0, let k = d.key, missing.contains(k) { continue }
+            if pi == 0, let k = d.key, let b = cityBlending[k] { d.blending = b }
             // Live: the frozen frame's vehicles give way to the sim's. The taxi is slice 3's; the
             // wreck parts follow crashes, which nothing ambient has yet.
             let isVehicle = d.name.hasPrefix("car") || d.name.hasPrefix("truck")
@@ -395,6 +399,7 @@ final class Renderer {
             var u = DrawU(world: mat4(d.world), color: SIMD4(d.color[0], d.color[1], d.color[2], d.opacity),
                           emissive: SIMD4(d.emissive[0], d.emissive[1], d.emissive[2], 0), flags: flags)
             u.alphaTest = d.alphaTest ?? 0
+            if pi == 0, let k = d.key, cityEmissiveMap.contains(k) { u.emissive.w = 1 }   // emissive x map (Shaders.metal `emap`)
             u.bloom = d.bloom ?? 0
             if let w = d.water {
                 u.water = ["river": 1, "pond": 2, "rinkpond": 3, "lake": 4][w.kind] ?? 0
@@ -422,8 +427,10 @@ final class Renderer {
         }
         // The tree sway's anchors: the kit carries aEntry.xy for the two meshes as runs of vertices
         // (tools/kit.mjs), checked against the bake's own vertex count.
-        for it in draws where it.order < city.header.draws.count {
-            guard let runs = station.header.treeSway?[it.d.name] else { continue }
+        // A Snow Day's props and fuzz are the kit's `snowday` copies, with anchors of their own.
+        let snowSway = kitItems.values.filter { $0.d.top == "snowday" }.compactMap { it in station.header.snowTreeSway?[it.d.name].map { (it, $0) } }
+        let citySway = draws.filter { $0.order < city.header.draws.count }.compactMap { it in station.header.treeSway?[it.d.name].map { (it, $0) } }
+        for (it, runs) in citySway + snowSway {
             if runs.vertices != it.g.vertices { print("[native] tree sway: \(it.d.name) has \(it.g.vertices) vertices, the kit \(runs.vertices): re-bake"); continue }
             var a = [Float](repeating: 1e6, count: it.g.vertices * 2)
             for r in runs.runs where r.count == 4 {
@@ -1151,6 +1158,8 @@ final class Renderer {
                     if g.hasAlpha { u.flags |= 32768 }
                 }
                 u.world = n.world
+                // The Snow Day's grafted props and fuzz sway as the bake's do (their own anchors).
+                if sway && swayAnchors[it.order] != nil { u.flags |= Renderer.SWAY }
                 if u.flags & 65536 != 0 { u.tuneA.x = n.fill }
                 if n.shade != 0 {
                     u.flags |= n.shade
@@ -1286,14 +1295,31 @@ final class Renderer {
         return f
     }
 
-    /// `aLitAt` and `aLitXZ` for a switched light. The kit does not carry them (tools/rrsc.mjs keeps
-    /// position, normal, colour, uv and aMat), so they are rebuilt from the geometry: a pane is six
+    /// `aLitAt` and `aLitXZ` for a switched light: the web's own, from the kit's `litRuns`. A kit
+    /// baked before those carries none (tools/rrsc.mjs keeps position, normal, colour, uv and aMat),
+    /// and then they are rebuilt from the geometry, as they were at first: a pane is six
     /// vertices (`facadeQuads`) and its anchor its own centre, exactly as citylights.js stamps it; a
     /// lamp head is 36 (a box) and takes the anchor and threshold of the pool nearest it, as the web
     /// gives a head and its pool the same pair. APPROX: the thresholds are the web's ranges
     /// (`LIT_AT.punched`, `LAMP_LIT_AT`) drawn from a hash of the anchor, not its rng's draws, so
-    /// which pane lights first differs; the order lights come on in, and the flicker, do not.
+    /// which pane lights first differs. That was not harmless: every shop pane drew a threshold in
+    /// the punched panes' 0.2..0.92 rather than the shops' 0.08..0.5, and a Snow Day holds the level
+    /// at SNOW_DARK (0.42), so the wrong panes stood lit all day.
     private func litAnchors(_ it: Item) -> MTLBuffer {
+        // The web's own, where the kit carries them (tools/kit.mjs `litRuns`): exact, so the panes
+        // that are on are the web's. The rebuild below is for a kit baked before that.
+        let count = it.d.instanced == true ? max(it.d.capacity ?? 0, it.d.instances) : it.g.vertices
+        if let runs = station.header.litRuns?[it.d.name] {
+            if runs.vertices == (it.d.instanced == true ? it.d.instances : it.g.vertices) {
+                var out = [SIMD4<Float>](repeating: SIMD4(2, 0, 0, 0), count: max(count, 1))   // at 2: never on
+                for r in runs.runs where r.count == 5 {
+                    let start = Int(r[0]), n = Int(r[1])
+                    for v in start..<min(start + n, out.count) { out[v] = SIMD4(Float(r[2]), Float(r[3]), Float(r[4]), 0) }
+                }
+                return device.makeBuffer(bytes: out, length: out.count * 16, options: .storageModeShared)!
+            }
+            print("[native] lit: \(it.d.name) has \(it.g.vertices) vertices, the kit \(runs.vertices): re-bake")
+        }
         func hash(_ x: Float, _ z: Float) -> Float { let v = sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - v.rounded(.down) }
         let blob = it.blob.contents()
         func positions(_ g: SceneFile.Geometry) -> UnsafeBufferPointer<Float> {

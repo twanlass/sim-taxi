@@ -834,6 +834,10 @@ fragment FOut fs_main(VOut in [[stage_in]],
     // The steam: the Lambert's colour, glow and alpha, shaded by the plume (vs_main put the vent's
     // seed and kick where the colour goes, so the base is the material's own).
     float emissiveK = 1.0;
+    // The emissive's map (three's emissiveMap), where the bake says it is the colour map itself
+    // (emissive.w = 1: the billboard's poster, art glowing at POSTER_GLOW). Flat, it washed the
+    // whole poster pale under a white sheet.
+    float3 emap = float3(1.0);
     if (effect == EFFECT_STEAM) {
         float2 st = steamPuffs(in.uv, in.col, d.tuneA.y);
         base = d.color.rgb * st.x;
@@ -845,6 +849,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float4 t = map.sample(mapSampler, float2(dot(d.mapU.xyz, uv1), dot(d.mapV.xyz, uv1)));
         base *= t.rgb;
         alpha *= t.a;
+        if (d.emissive.w > 0.5) emap = t.rgb;
     }
     if (d.flags & 2048) {
         float3 uv1 = float3(in.uv, 1.0);
@@ -927,7 +932,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
     float3 lin;
     float share = 0.0;
     if (!(d.flags & 1)) {
-        lin = albedo + d.emissive.rgb * pieBelow * emissiveK;
+        lin = albedo + d.emissive.rgb * emap * pieBelow * emissiveK;
     } else {
         float3 n = normalize(in.nrm);
         if (!front) n = -n;
@@ -994,7 +999,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
             float3 sun = lightColor * saturate(f.sunDir.y);
             lin = waterFinish(f, W, d, lin, albedo, in.wpos, n, spec, sun, wet);
         }
-        lin += d.emissive.rgb * pieBelow * emissiveK;
+        lin += d.emissive.rgb * emap * pieBelow * emissiveK;
         if (f.debug.x == 1.0) { o.color = float4(sh, sh, sh, 1.0); if (useMRT) o.share = 0.0; return o; }
         if (f.debug.x == 2.0) { o.color = float4(n * 0.5 + 0.5, 1.0); if (useMRT) o.share = 0.0; return o; }
         if (f.debug.x == 3.0) { o.color = float4(ndl, ndl, ndl, 1.0); if (useMRT) o.share = 0.0; return o; }

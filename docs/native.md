@@ -1141,14 +1141,16 @@ before it, a fair-day still differs only where the lamp heads and the depot's wi
 
 **`tools/macstill`** (`tools/macstill/build.sh`, then `build/macstill/still -still x.png ...`) draws
 the game as one still on the Mac's GPU with the app's own launch arguments, for when another
-session owns the simulator. `Renderer.swift` builds on macOS for it (`#if canImport(UIKit)`).
+session owns the simulator. `Renderer.swift` builds on macOS for it (`#if canImport(UIKit)`). A
+`-close` prints `[native] close: taxi at x, z`, so a web still can be cut onto the same spot.
 
 **Approximated.**
 
-- The kit carries no `aLitAt`/`aLitXZ` (tools/rrsc.mjs keeps position, normal, colour, uv, aMat),
-  so `Renderer.litAnchors` rebuilds them: a pane's anchor is its own centre, as the web stamps it,
-  but its threshold is a hash in `LIT_AT.punched`'s range rather than the web's rng draw; a lamp
-  head takes the nearest pool's. Which pane lights first differs; how many, and when, do not.
+- ~~The switched lights' thresholds~~: the kit now carries the web's own `aLitAt`/`aLitXZ` for the
+  panes, the lamp heads, the depot's office and the pools (`litRuns`, runs of [start, count, at, x,
+  z]), so the panes that are on are the web's. The hashed rebuild in `Renderer.litAnchors` is left
+  for an older kit only: it drew every pane's threshold from the punched range (0.2..0.92) where
+  the shops' is 0.08..0.5, which is not harmless (below).
 - Surfaces are picked by draw name (`Renderer.weatherFlags`), and the bake merges each bridge whole,
   so a bridge's rails get wet and snowy too. No `rainDeck` lift on the arches.
 - The cloud light is applied on every lit draw (the web leaves a few out).
@@ -1179,6 +1181,25 @@ ice, the wreaths, the garland) carries `snow: false`. On it:
   the star's turn;
 - no ducks on the ice and no splash through it; Santa among the riders (`santaOn`), with "Ho ho ho!"
   as he gets in.
+- the taxi's Santa hat (geometry/santahat.js): the kit grafts the snow page's own `santaHat` under
+  a hidden `taxi-santa-hat`, posed as a fresh hat (no lean, sway or squash), and `TaxiMesh` clones
+  it onto the kit's taxi once, hidden, before anything walks the taxi, so the wreck's scorch
+  (`CrashWire`, every draw under the taxi), the highlight, the ghost outlines and the clips'
+  stand-ins (clones of the taxi) all carry it. `TaxiMesh.holiday` is santahat.js's `setSantaHat`
+  flag, set with the weather: it shows the hat and moves the roof sign up `SIGN_FORWARD` (0.32).
+  The spring is `Game/SantaHat.swift`, stepped where traffic.js steps it (`Traffic.updateSign`,
+  L8828, off the taxi's speed); a stand-in never steps, as the web's fresh `createTaxiMesh` in a
+  clip never does. Traced: `tools/freetrace.mjs` dresses its taxi (`setSantaHat(true)`) and writes
+  the pivot's turn and the body's squash every frame (`hat`); all ten scripts at zero (worst
+  1.4e-17 on the hat, which reaches 0.28 rad of lean and 0.14 of squash);
+- no city lights: main.js builds the panes, the lamps and the depot's office only under
+  `rain.enabled`, which a Snow Day is not (L1168, L1218, L1358). The app had the panes always on
+  show, and a Snow Day holds the lights' level at `SNOW_DARK` (0.42), so every pane under it stood
+  lit at noon (`shots/snowday-hat.jpg`, top: the shop front on the right). On a dry Story day the
+  panes are there on both sides and now light where the web's do;
+- the tree sway on the Snow Day's own props and fuzz: the kit carries their anchors too
+  (`snowTreeSway`, from the snow page), and the renderer sets the sway on those kit draws as on
+  the bake's (`shots/snowday-sway.jpg`, web top, app below, `-swaykick "32.35,-16.07,1,0,1.3,0.25"`).
 
 The clouds take the sky's colour every frame (`clouds.setLight`, the squall's grey included).
 
@@ -1187,9 +1208,20 @@ Proven by stills web | app at the rink and over the middle of the city (`shots/s
 work with its swath and spray (`shots/snowday-plow.jpg`, `-plow 1`), and by the people trace,
 which now runs the rink with its scatter (below).
 
-**Not done.** The taxi's Santa hat (geometry/santahat.js): the taxi is the base page's, the hat is
-part of its mesh with the roof sign moved forward for it, and its cone leans on a spring; it wants
-the taxi's subtree grafted and the spring ported, and the wreck's clone taught about it. No night: the daylight cycle is off in the game and there is no `?night` to mirror, and
+The hat: `shots/snowday-hat.jpg` (web | app over the court, the hat close, the wreck wearing it
+under `-crash 1`, and a dry day beside a Snow Day). The roof sign's own bob and hop are still not
+ported (the sign stands at its baked pose), so the hat's bounce is the only thing on the roof that
+moves.
+
+**The billboard** (city/billboard.js). Its lamp beams are additive, and the city bake records no
+blending (tools/rrsc.mjs writes it for the kit only, so the bake's hash is untouched): blended as
+ordinary transparents, their black far ends drew three solid black cones over the poster. The
+poster's emissive is mapped by its own art (`emissiveMap`, at `POSTER_GLOW` 0.22) and drew flat,
+which washed it pale. The kit now carries both for the bake's draws, by key (`cityBlending`,
+`cityEmissiveMap`); `Renderer` writes the blending over the bake's and sets `emissive.w`, which
+`fs_main` reads as "emissive times the map" (`emap`). `shots/billboard-beams.jpg`.
+
+**Not done.** No night: the daylight cycle is off in the game and there is no `?night` to mirror, and
 the shadow matrices are the bake's. The lens is drawn on the AO path only. `Game.swift` still
 reads `GameSettings.shared` (in `UI/`) at L165 and L342, so `swiftc` over `Sim/ Game/` alone fails;
 the weather trace builds its own file list and is unaffected.
@@ -1597,6 +1629,7 @@ clone could not resolve the older commits.
 | `Render/Weather/*.h`, `*.metal` | the same | 91374738 |
 | `Game/LookState.swift`, `Squall.swift`, `Rain.swift`, `Snow.swift`, `Plow.swift`, `Lightning.swift`, `Weather.swift`, `Daylight.swift`, `CityLights.swift`, `HolidayLights.swift`, `Rink.swift` | `src/main.js` `applyWeather`, `src/game/squall.js`, `rain.js`, `snow.js`, `plow.js`, `lightning.js`, `weather.js`, `daylight.js`, `citylights.js`, `holidaylights.js`, `rink.js` | f18cf74e |
 | `Game/SnowDay.swift`, `Game/Rink.swift` (the figures and dodgers), `tools/kit.mjs` (`snowday`) | `src/main.js` (the rink, the plow, the holiday lights, `santaOn`, the ducks off the ice), `src/game/rink.js`, `plow.js`, `src/geometry/plow.js` | 91374738 |
+| `Game/SantaHat.swift`, `Game/TaxiMesh.swift` (the hat, the sign forward), `tools/kit.mjs` (`taxi-santa-hat`) | `src/geometry/santahat.js`, `src/geometry/taxi.js` (`SIGN_FORWARD`) | 91374738 |
 | `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |
 | `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | b5753cb5 |
 | `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |

@@ -23,6 +23,7 @@ struct SceneFile {
     /// The tree sway's anchors (tools/kit.mjs): a mesh's vertex count, and its runs of vertices that
     /// share one `aEntry.xy`, as [start, count, x, z].
     struct SwayRuns: Decodable { let vertices: Int; let runs: [[Double]] }
+    struct LitRuns: Decodable { let vertices: Int; let runs: [[Double]] }
     struct Draw: Decodable {
         let name: String; let geometry: Int; let world: [Float]
         let color: [Float]; let emissive: [Float]; let opacity: Float
@@ -43,7 +44,9 @@ struct SceneFile {
         /// The fare crystal's pie (geometry/gpumarker.js): uvs are its fillXY, `wall` its pieWall.
         let pie: Bool?
         // kit (tools/kit.mjs): the node that carries it, and what three would need to know to draw it
-        let node: Int?; let instanced: Bool?; let capacity: Int?; let matVisible: Bool?; let blending: Int?; let depthTest: Bool?
+        let node: Int?; let instanced: Bool?; let capacity: Int?; let matVisible: Bool?; let depthTest: Bool?
+        /// three's blending (2 additive). A var: the kit's `cityBlending` writes it over a bake draw's.
+        var blending: Int?
         /// Kit: 1 stamps the stencil, 2 draws only where it is clear (geometry/ghostoutline.js).
         let stencil: Int?; let colorWrite: Bool?; let depthGreater: Bool?
         /// Kit: false where the material stays out of the snow's cover (`userData.snow === false`).
@@ -112,6 +115,16 @@ struct SceneFile {
         let snowHides: [String]?
         /// The kit's: aEntry for the meshes the tree sway moves, by draw name.
         let treeSway: [String: SwayRuns]?
+        /// The kit's: the switched lights' `aLitAt`, `aLitXZ` by draw name, as runs of [start, count,
+        /// at, x, z] (per vertex; per instance for the pools).
+        let litRuns: [String: LitRuns]?
+        /// The kit's: the same for the Snow Day's own props and canopy fuzz (its `snowday` copies).
+        let snowTreeSway: [String: SwayRuns]?
+        /// The kit's: the bake's draws whose blending is not normal (the billboard's additive beams),
+        /// by key, since the city bake records none.
+        let cityBlending: [String: Int]?
+        /// The kit's: the bake's draws whose emissive is mapped by their colour map, by key.
+        let cityEmissiveMap: [String]?
     }
 
     let header: Header

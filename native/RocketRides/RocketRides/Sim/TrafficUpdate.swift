@@ -1277,6 +1277,7 @@ extension Traffic {
                 taxiPose.steer = car.driftAmt != 0 ? car.driftSteer : car.wheelAngle
                 taxiPose.signDt = dt
                 taxiPose.signV = car.v
+                updateSign?(dt, car.v)                              // updateTaxiSign(dt, car.v)
                 taxiPose.brake = max(car.brakeLevel, runningFor(car) * TAIL_FLOOR)
                 taxiPose.turnLeft = car.turnLeftLevel
                 taxiPose.turnRight = car.turnRightLevel

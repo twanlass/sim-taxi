@@ -101,24 +101,43 @@ const look = await lookState(page);
 // The tree sway's anchors (game/treesway.js reads \`aEntry.xy\` off the two meshes it moves, the
 // props and the canopy fuzz, both standing city): runs of vertices sharing one, as
 // [start, count, x, z]. A hundred-odd runs between them; the app checks the vertex counts.
-const treeSway = await page.evaluate(() => {
+const treeSway = await swayRuns(page);
+// The switched lights' own `aLitAt` and `aLitXZ` (game/citylights.js: the lit panes, the lamp heads,
+// the depot's office, the lamps' pools; one value per vertex, per instance for the pools), as runs of
+// [start, count, at, x, z]. The dump keeps position, normal, colour, uv and aMat only, and the app
+// first rebuilt these from the geometry with a hashed threshold in the punched panes' range: that
+// lit the wrong panes, and a Snow Day's level (SNOW_DARK 0.42) lit whole shop fronts at noon where
+// the web's own draws left them dark.
+const litRuns = await page.evaluate(() => {
   const out = {};
-  for (const name of ['props', 'canopy-fuzz']) {
-    const a = window.__taxi.scene.getObjectByName(name)?.geometry?.attributes?.aEntry;
-    if (!a) continue;
+  for (const name of ['litWindows', 'lampHeads', 'depotWindows', 'lampPools']) {
+    const g = window.__taxi.scene.getObjectByName(name)?.geometry;
+    const at = g?.attributes?.aLitAt;
+    const xz = g?.attributes?.aLitXZ;
+    if (!at || !xz) continue;
     const runs = [];
-    for (let i = 0; i < a.count; i++) {
+    for (let i = 0; i < at.count; i++) {
       const last = runs[runs.length - 1];
-      if (last && last[2] === a.getX(i) && last[3] === a.getY(i)) last[1] += 1;
-      else runs.push([i, 1, a.getX(i), a.getY(i)]);
+      const v = [at.getX(i), xz.getX(i), xz.getY(i)];
+      if (last && last[2] === v[0] && last[3] === v[1] && last[4] === v[2]) last[1] += 1;
+      else runs.push([i, 1, ...v]);
     }
-    out[name] = { vertices: a.count, runs };
+    out[name] = { vertices: at.count, runs };
   }
   return out;
 });
 const dump = await dumpScene(page, { except: cityKeys, look, tree: true, still: true });
 dump.header.treeSway = treeSway;
+dump.header.litRuns = litRuns;
 const baseSigs = await signatures(page);
+// The bake records no blending (rrsc.mjs writes it for the kit only, so the city's bake and its hash
+// are untouched), and the billboard's lamp beams are standing city and additive: blended as ordinary
+// transparents, their black far ends drew as solid black cones. Every bake draw that is not normal
+// blending, by key, for the renderer to read over the bake's (Render/Renderer.swift).
+dump.header.cityBlending = Object.fromEntries(baseSigs.filter((m) => cityKeySet.has(m.key) && m.blending !== 1).map((m) => [m.key, m.blending]));
+// Likewise the bake's draws whose emissive is mapped by their own colour map (the billboard's poster:
+// its art glows at POSTER_GLOW). Drawn flat, the emissive washed the whole poster pale.
+dump.header.cityEmissiveMap = baseSigs.filter((m) => cityKeySet.has(m.key) && m.emissiveMapped).map((m) => m.key);
 // The road's wear (game/roadpaint.js): the splat map the ground's shader reads, as RGBA8 after the blob.
 const wear = await page.evaluate(async () => {
   const geo = await import('/src/util/geo.js');
@@ -161,6 +180,20 @@ if (!process.argv.includes('--nosnow')) {
       if (m.name.startsWith('holiday-bulbs-')) m.material.color.setScalar(1);
     }
   });
+  // The Snow Day's own props and canopy fuzz are other meshes than the bake's (the fir, green
+  // crowns), so their sway anchors are their own: the app's grafted copies sway by these.
+  const snowSway = await swayRuns(snowPage.page);
+  // The taxi's Santa hat (geometry/santahat.js), grafted below on its own: its pose at rest is a
+  // fresh hat's (`createSantaHat` before its first update: no lean, no sway, no squash), which is
+  // what a car that has not been stepped wears (the New Move clip's stand-in, as the web's own
+  // fresh `createTaxiMesh`); the game's taxi steps it from there (Game/SantaHat.swift).
+  await snowPage.page.evaluate(() => {
+    const hat = window.__taxi.traffic.taxiGroup.getObjectByName('santaHat');
+    if (!hat) return;
+    const body = hat.children[0];
+    body.scale.set(1, 1, 1);
+    body.children.find((c) => !c.isMesh)?.rotation.set(0, 0, 0);
+  });
   const snowDump = await dumpScene(snowPage.page, { except: same, tree: true });
   await snowPage.browser.close();
   const sh = snowDump.header;
@@ -179,6 +212,12 @@ if (!process.argv.includes('--nosnow')) {
   const blob = snowDump.blob;
   const added = graft(dump, roots.map((i) => ({ header: sh, blob, root: i })), 'snowday');
   dump.header.snowHides = hides;
+  dump.header.snowTreeSway = snowSway;
+  // The hat under a hidden top-level `taxi-santa-hat` of its own, its anchor's transform the one it
+  // has on the taxi; Game/TaxiMesh.swift clones it onto the kit's taxi (and so onto every copy of it).
+  const hatAt = sh.nodes.findIndex((n) => n.name === 'santaHat');
+  if (hatAt >= 0) graft(dump, [{ header: sh, blob, root: hatAt }], 'taxi-santa-hat');
+  else console.warn('snowday: the taxi wears no santaHat (?santahat=classic?): the app\'s taxi goes bare');
   console.log(`snowday: ${added} draws grafted (${roots.map((i) => sh.nodes[i].name).join(', ')}), ${hides.length} bake draws hidden (${[...hiddenNames].join(', ')})`);
 }
 
@@ -200,6 +239,25 @@ if (list) {
     await writeFile('native/RocketRides/build/kit-web.png', Buffer.from(dump.still.split(',')[1], 'base64'));
   }
   console.log(`${out}: ${h.nodes.length} nodes, ${h.draws.length} meshes, ${h.geometries.length} geometries, ${(dump.blob.length / 1e6).toFixed(1)} MB, sha256 ${sha.slice(0, 12)}`);
+}
+
+/** The tree sway's anchors on `page` (above): `{ name: { vertices, runs } }`. */
+async function swayRuns(page) {
+  return page.evaluate(() => {
+    const out = {};
+    for (const name of ['props', 'canopy-fuzz']) {
+      const a = window.__taxi.scene.getObjectByName(name)?.geometry?.attributes?.aEntry;
+      if (!a) continue;
+      const runs = [];
+      for (let i = 0; i < a.count; i++) {
+        const last = runs[runs.length - 1];
+        if (last && last[2] === a.getX(i) && last[3] === a.getY(i)) last[1] += 1;
+        else runs.push([i, 1, a.getX(i), a.getY(i)]);
+      }
+      out[name] = { vertices: a.count, runs };
+    }
+    return out;
+  });
 }
 
 /**
@@ -237,7 +295,8 @@ async function signatures(page) {
       if (o.isInstancedMesh && o.instanceColor) c = fnv(c, Float32Array.from(o.instanceColor.array.subarray(0, o.count * 3)));
       const m = Array.isArray(o.material) ? o.material[0] : o.material;
       const look = [m?.type, m?.color?.getHexString?.(), m?.userData?.water?.kind ?? null, m?.userData?.snow ?? null, Boolean(m?.map)];
-      out.push({ key: hex(h), name: o.name || '', content: `${hex(c)}|${JSON.stringify(look)}` });
+      out.push({ key: hex(h), name: o.name || '', content: `${hex(c)}|${JSON.stringify(look)}`, blending: m?.blending ?? 1,
+        emissiveMapped: Boolean(m?.emissiveMap && m.emissiveMap === m.map) });
     });
     return out;
   });

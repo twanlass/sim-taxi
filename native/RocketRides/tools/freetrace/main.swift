@@ -147,6 +147,9 @@ func q(_ s: String?) -> String { s.map { "\"\($0)\"" } ?? "null" }
 func run(_ script: Script) -> String {
     let traffic = Traffic(net: net, rng: Rng(SEED + 44), count: 24, truckChance: TRUCK_CHANCE, minTrucks: 1, classicChance: CLASSIC_CHANCE)
     let taxi = traffic.taxi
+    // The Santa hat's spring (Game/SantaHat.swift), stepped where traffic.js steps the web's.
+    let hat = SantaHat()
+    traffic.updateSign = { dt, v in hat.update(dt, v) }
     let boost = Boost()
     let bridge = game.drawbridge.map { ScriptedBridge($0, script.bridge) }
     setBridgeStunt(bridge?.stunt)
@@ -223,6 +226,7 @@ func run(_ script: Script) -> String {
             + "\"pose\":[\(r(p.x)),\(r(p.y)),\(r(p.z)),\(r(qt.x)),\(r(qt.y)),\(r(qt.z)),\(r(qt.w))],"
             + "\"boost\":\"\(boost.state.mode)\",\"fuel\":\(r(boost.state.fuel)),\"heldFor\":\(r(boost.heldSeconds())),"
             + "\"knocks\":\(bridge?.stunt.knocks.count ?? 0),"
+            + "\"hat\":[\(r(hat.coneTilt)),\(r(hat.bodyScale.xz)),\(r(hat.bodyScale.y))],"
             + "\"amb\":\(r(amb))}\n"
     }
     return out

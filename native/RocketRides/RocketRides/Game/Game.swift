@@ -177,6 +177,8 @@ final class Game {
         camera = CityCamera(aspect: 874.0 / 402, zoom: PLAY_ZOOM, target: XZ(x: 0, z: 0))
         camera.fit = { [unowned self] in self.landscapeFit() * self.quarterScale }
         if let kit { taxiMesh = TaxiMesh(kit: kit) }
+        // traffic.js L8828 `updateTaxiSign(dt, car.v)`: the Santa hat's spring (geometry/santahat.js).
+        traffic.updateSign = { [weak m = taxiMesh] dt, v in if TaxiMesh.holiday { m?.santaHat.update(dt, v) } }
         if let gurl = Bundle.main.url(forResource: "game", withExtension: "json") {
             let g = try GameData.load(gurl)
             let taxi = traffic.taxi
@@ -482,6 +484,10 @@ final class Game {
         w.fastWeather = { [unowned self] in fast || self.fastWeatherSetting() }
         weather = w
         weatherBegun = false
+        // main.js L602 `setSantaHat(snowDay)`: the taxi dressed for the day. The web reloads into a
+        // fresh hat; a day turned here settles it.
+        if TaxiMesh.holiday != w.snowDay { taxiMesh?.santaHat.settle() }
+        TaxiMesh.holiday = w.snowDay
         // The Snow Day's half of the boot (main.js L1282 the rink, L2827 the plow): no ducks on the ice
         // (L1418 `frozenPond ? null`) and no splash through it.
         snowScene?.reset()
@@ -1147,10 +1153,10 @@ final class Game {
         if let fares { faresPose?.pose(fares) }
         errands?.pose(kit: kit)
         if let look = weather?.look {
-            // The city's lights (main.js `rainLightsOn`, L2949): the panes always, the lamps and the
-            // depot's office only in a city with rain (a Snow Day builds none of them).
-            kit.node("litWindows")?.visible = true
-            for name in ["lampPosts", "lampHeads", "lampPools", "depotWindows"] { kit.node(name)?.visible = look.rainEnabled }
+            // The city's lights (main.js `rainLightsOn`, L2949), the panes included: only in a city with
+            // rain. A Snow Day builds none of them (`collectPanes` runs only under `rain.enabled`,
+            // L1168), and the panes left standing there lit at noon under its SNOW_DARK level.
+            for name in ["litWindows", "lampPosts", "lampHeads", "lampPools", "depotWindows"] { kit.node(name)?.visible = look.rainEnabled }
             // `setTaxiHeadlights(level)` (citylights.js L530): every part scaled by the level, hidden at
             // 0, and the whole group off while the taxi is wrecked (main.js L9410).
             if let group = kit.node("taxiHeadlights") {

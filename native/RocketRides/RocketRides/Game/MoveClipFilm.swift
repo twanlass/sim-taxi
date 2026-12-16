@@ -97,6 +97,7 @@ final class MoveClipFilm: ClipFilm {
         g.quaternion = kitQuaternion(euler: SIMD3(p.roll, clip.car.yaw, p.pitch), order: "YXZ")   // BODY_EULER_ORDER
         standin.setSteer(p.wheel)
         standin.setLights(p.brake, 0, 0)
+        standin.poseHat()                // the Santa hat on a Snow Day, as a fresh createTaxiMesh wears it
         flame.pose(kit: kit)
     }
 

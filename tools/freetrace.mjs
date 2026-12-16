@@ -33,6 +33,7 @@ import { createLayout } from '../src/city/layout.js';
 import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, setBridgeStunt } from '../src/sim/traffic.js';
 import { createFreeDrive, headingToStick } from '../src/game/freedrive.js';
 import { createBoost, BOOST_DURATION } from '../src/game/boost.js';
+import { setSantaHat } from '../src/geometry/santahat.js';
 import { DEAD_ZONE as STICK_DEAD_ZONE } from '../src/game/joystick.js';
 import { createCityCamera, PLAY_ZOOM, PHONE_PX_PER_UNIT, QUARTER_VIEW } from '../src/game/camera.js';
 
@@ -481,8 +482,14 @@ function run(script, { summary = false, pilot = null } = {}) {
   const game = JSON.parse(readFileSync(GAME, 'utf8'));
   createLayout(makeRng(SEED));
   const scene = new THREE.Scene();
+  // The taxi dressed for a Snow Day (main.js L602), so the trace carries the Santa hat's spring,
+  // which the render pass steps off the taxi's speed (`updateTaxiSign`). Looks only: no sim effect.
+  setSantaHat(true);
   const traffic = createTraffic(makeRng(SEED + 44), scene, 24, 24, TRUCK_CHANCE, 1, CLASSIC_CHANCE);
   const taxi = traffic.taxi;
+  // geometry/santahat.js: anchor > body (the squash) > [band, pivot (the lean) > cone].
+  const hatBody = traffic.taxiGroup.getObjectByName('santaHat').children[0];
+  const hatPivot = hatBody.children.find((c) => !c.isMesh);
   const boost = createBoost();
   const bridge = game.drawbridge ? scriptedBridge(game.drawbridge, script.bridge) : null;
   setBridgeStunt(bridge?.stunt ?? null);
@@ -574,6 +581,7 @@ function run(script, { summary = false, pilot = null } = {}) {
       pose: [r(p.x), r(p.y), r(p.z), r(q.x), r(q.y), r(q.z), r(q.w)],
       boost: boost.state.mode, fuel: r(boost.state.fuel), heldFor: r(boost.heldSeconds()),
       knocks: bridge ? bridge.knocks.length : 0,
+      hat: [r(hatPivot.rotation.z), r(hatBody.scale.x), r(hatBody.scale.y)],
       amb: r(amb),
     }));
     if (summary) {
