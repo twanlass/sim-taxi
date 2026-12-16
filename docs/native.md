@@ -150,6 +150,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-uipreview sirenglow\|robberyglow\|replayflash`, `-flashat <p>` | The screen's washes alone over `-uibg black` (the HUD away): a lit cruiser off the right edge, the getaway's six blooms at full strength (`RobberyGlow.update(1, true, 0.05)`), the replay's white flash held at progress `p` (default 0.25). `shots/small-looks-2.jpg`. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up, the startup screen is its quick fade alone. |
+| `-uipreview credits -eggat <ms>` | The Credits page's easter egg ([below](#the-credit-egg-native-creditegg)) started by itself once the page has laid out and held at `ms` after the tap, silent: 0 is at rest, 400 the taxi arriving, 900 the hop, 1200 the rev, 1700 the boost. The web's twin is `tools/eggtrace.mjs --shots`. `shots/credit-egg.jpg`. |
 | `-splash <t\|off>` | The startup screen ([below](#the-startup-screen-native-splash)): `t` holds it at timeline time t once the game is ready (stepped at 1/60, as the web's `?splashat=<t>`; the word stands at 1.05, the car lands at 1.77), with no fade; `off` launches without it. `tools/macstill` takes `-splash <t>` too and writes the splash alone at `-stillw`×`-stillh` (default 1704×786); a t under 1.05 (`0`) is the word standing through the load. |
 
 ## What the app adds that the web lacks
@@ -1717,6 +1718,49 @@ reboot). Measured in the simulator, Release: first launch after install word up 
 pipelines compiled 23.4 s (the simulator's cold compile), game ready 24.7 s; second launch word up
 1.46 s, pipelines 1.64 s, game ready 3.0 s, title 7.9 s.
 
+## The credit egg (`native-creditegg`)
+
+The pixel Claude after his name on the Credits page is a button, as on the web (game/creditegg.js):
+tap him and a pixel taxi pulls up, he hops in through the front window, it shudders as the Loco
+flame lights and boosts off the right of the screen, and he pops back into his spot 0.7 s later.
+
+- **`UI/CreditEgg.swift`** is the part with no view: the four grids and their palette colours
+  character for character, the timings (650 / 420 / 380 / 520 / 700 ms, the 260 ms pop), the
+  placement measured off the mark's box at the tap, and `pose(at: ms)`. The web's run is setTimeouts
+  that start Web Animations with `fill: forwards`, each one overriding the last; here it is one
+  function of the time since the tap that evaluates whichever animation the web would have running,
+  with the effect easing over the whole iteration and linear keyframes between (`Keyframes.whole`).
+  The flame's CSS flicker (`120ms steps(2)`, scaleX 1 then 1.25 about its right edge) runs from the
+  tap, as the CSS animation starts with the layer.
+- **`UI/CreditEggView.swift`**: `ClaudeMark` (the sprite, 8 after the name with 6 points of slop
+  round it, outside the text's shadow as the SVG is on the web), `CreditEggLayer` (the taxi, flame
+  and rider over the whole title screen, clipped, no hits), and `CreditEggRun`, the clock. Grids
+  draw as one `Canvas` path a colour at 2 points a cell. Leaving Credits mid-run cancels it.
+- **The sound** is `SplashSound` at the tap: the Loco launch as the flame lights, the activate's
+  roar as it boosts, the roar faded over 0.4 s as it leaves, closed 0.8 s after he is back. It is
+  nil when muted or with the effects slider at zero, and plays at the mix's gain times the slider
+  squared, as the splash does. Leaving the page mid-run fades whatever is playing over 50 ms (the
+  web closes its context, which is a cut).
+- **Reduce Motion** (or `-reducedmotion 1`): the tap does nothing, as `stillPlease()` on the web.
+
+**The proof.** The timeline is computed (easings, keyframe offsets), so it is traced:
+`NODE_PATH=$HOME/Code/draw-ui/node_modules node tools/eggtrace.mjs --trace native/RocketRides/build/egg/egg-web.json`
+taps the mark in Chrome in the simulator's 874×402 frame with the egg on a clock of its own (its
+timers queued and run in order, every Web Animation paused at `T − its start`, so the browser
+interpolates), and records the taxi, flame, rider and Claude every 10 ms from 0 to 2950 plus either
+side of each boundary; `sh native/RocketRides/tools/eggtrace/build.sh` builds the Swift side, which
+reads the web's mark box and screen width and writes the same samples; `node tools/eggtrace.mjs
+--diff` compares them. **308 samples, every visibility flag the same, worst difference 0.0021
+points** (the web's computed matrix printed to six figures). `shots/credit-egg.jpg` is the web
+(`--shots 0,400,900,1200,1700`) beside the app (`-uipreview credits -uibg black -eggat <ms>`) at
+rest, arriving, the hop, the rev and the boost, both on black: the sprite lands within ⅓ point
+of the web's (204.3, 344.3 against 203.9, 344.3; the web snaps its box to a pixel), mean |web −
+app| 2.7–3.4 /255 over the crop, most of it the text's antialiasing.
+
+LOOKs: none in the motion. The sound has the splash's own (an AVAudioPlayer per take, so a gain
+over 1 plays at 1). A tap during the 260 ms pop restarts the run, where the web would leave the
+pop running under the new hop.
+
 ## The map in the hand (`native-pan`)
 
 The web's default player (a landscape phone, Joystick mode) can drag the map, and the camera finds
@@ -1815,7 +1859,7 @@ The web's default player is a landscape phone in Joystick mode, not in debug or 
 | Pause, the pause menu, Settings (Sound is the mute), the hidden rows (five taps on the heading) | Had them |
 | Title (Story, Arcade, Scores, Settings, Credits), backstory, day card, robber line, New Move card, iris skip, run end (skip, initials, OK, retry), the race's Yep/Nope | Had them |
 | The splash's tap to skip (splash.js) | **Ported** (UI/SplashHost.swift): a tap during the load asks for the quick fade once the game is up, after it is the quick fade |
-| The Claude credit egg (creditegg.js, on the Credits page) | Left: an animation and a sound of its own; Credits shows the name as text |
+| The Claude credit egg (creditegg.js, on the Credits page) | **Ported** ([The credit egg](#the-credit-egg-native-creditegg)) |
 | Keyboard (WASD/arrows, Space/B/F pedals, M mute, Esc/P pause, the cards' keys) | Left: a desktop's input. No hardware keyboard on the phone |
 | Gamepad (gamepad.js) | Left: live only with a pad connected; a `GCController` port is its own slice |
 | Audio unlock on the first gesture, contextmenu and `touchstart` guards | Not applicable (AVAudio, UIKit) |
@@ -2020,6 +2064,7 @@ clone could not resolve the older commits.
 | `Game/Splash.swift`, `SplashPlayer.swift`, `Render/SplashRenderer.swift`, `Render/Splash.metal`, `UI/SplashHost.swift` | `src/game/splash.js`, `src/boot.js`, `src/game/loadbar.js` | 8adf26b7 |
 | `Game/SplashLogo.swift` | `src/game/splashlogo.js`, `src/game/logoglyphs.js` | 8adf26b7 |
 | `Audio/SplashSound.swift` | `src/game/splashsound.js` | 8adf26b7 |
+| `UI/CreditEgg.swift`, `UI/CreditEggView.swift` | `src/game/creditegg.js`, `index.html` (`.title-credit-claude`, `.title-egg*`, `title-egg-flicker`) | 8adf26b7 |
 
 ## Handoff (2026-12-15: every slice merged and running in the simulator)
 
