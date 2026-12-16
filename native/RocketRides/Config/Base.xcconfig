@@ -1,0 +1,13 @@
+// The native app's identity, for every build made on the Mac: a development id of its own, so a
+// simulator run or a device install never touches the TestFlight app (com.twanlass.rocketrides),
+// and Game Center off, because signing it needs Xcode signed in to the team (docs/native.md,
+// "Game Center"). Set here and not in project.yml's target settings, because a target setting
+// outranks every xcconfig and the TestFlight values below could not replace it.
+PRODUCT_BUNDLE_IDENTIFIER = com.twanlass.rocketrides.native
+CODE_SIGN_ENTITLEMENTS = NoGameCenter.entitlements
+RR_DISPLAY_NAME = Rocket Rides Native
+MARKETING_VERSION = 0.1
+
+// Xcode Cloud's build: ci_scripts/ci_post_clone.sh copies TestFlight.xcconfig here before it
+// builds. Git-ignored, and absent on the Mac, which is what keeps the values above.
+#include? "Cloud.xcconfig"

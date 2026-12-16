@@ -1,0 +1,15 @@
+// The TestFlight build (docs/native.md, "TestFlight"): the App Store's own id, so it lands in the
+// same app record as the web shell (ios/) and Game Center's leaderboard rocketrides.arcade.cash is
+// this app's, with the Game Center entitlement on. Xcode Cloud's cloud signing makes the profile.
+//
+// MARKETING_VERSION 2.0 keeps the native builds in a TestFlight version of their own: an App Store
+// submission of the web shell's 1.0 can only pick a 1.0 build, so a native build cannot be sent for
+// review by mistake. The build number is Xcode Cloud's (CI_BUILD_NUMBER, stamped over
+// CURRENT_PROJECT_VERSION), shared across the product's workflows, so the two never collide.
+//
+// ci_scripts/ci_post_clone.sh copies this file to Config/Cloud.xcconfig, which Base.xcconfig
+// includes last. To archive the same thing on the Mac: copy it there by hand, and delete it after.
+PRODUCT_BUNDLE_IDENTIFIER = com.twanlass.rocketrides
+CODE_SIGN_ENTITLEMENTS = RocketRides/RocketRides.entitlements
+RR_DISPLAY_NAME = Rocket Rides
+MARKETING_VERSION = 2.0
