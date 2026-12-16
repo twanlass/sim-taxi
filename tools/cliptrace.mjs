@@ -16,7 +16,9 @@
  * field). Each picker is asked four ways: an empty city, the empty city's pick parked on, a scatter
  * of 40 cars over the lanes (makeRng(5)), and the empty city's pick with its lanes closed. Then each
  * move's clip runs two and a half loops on the empty city's pick, at 1/60 and then at an uneven
- * step, with the card the native print's size (284 x 159.75).
+ * step, with the card the native print's size (284 x 159.75). Last, the repair card's clip
+ * (game/repairclip.js): `scriptVisit` on the bake's depot, frame by frame, its framing (`framePoses`)
+ * and its clock; the native binary writes those rows when handed Data/opening.json as well.
  *
  * `--diff`: every number to 1e-9, strings and booleans exactly.
  */
