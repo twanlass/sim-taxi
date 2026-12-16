@@ -26,7 +26,7 @@ final class Errands {
         case earning(Double)
         /// `cargoChip.flyIn` (with where the lifted load had got to) / `setCarrying(false)`.
         case cargo(kind: String?, from: ParcelSystem.Landed?)
-        /// `flashTaxi()`: a package collected. LOOK: the app draws no taxi highlight yet.
+        /// `flashTaxi()`: a package collected (`TaxiFlash`).
         case flash
         /// `depotCall.hide(); repairUsed.set()`: the repair tip has been taken.
         case repairTaken
@@ -56,9 +56,22 @@ final class Errands {
         var raceBusy: () -> Bool = { false }
         /// The opening, which the run flow builds again for every run.
         var opening: () -> Opening? = { nil }
-        /// `tankMissing()`, and `boost.topUp` (the gas station's fill).
+        /// `tankMissing()`, and `boost.topUp` (the gas station's fill, poured straight in at the pump).
         var tankMissing: () -> Double = { 0 }
         var topUp: (Double) -> Void = { _ in }
+        /// `flyEnergyToBoost({ onArrive: () => boost.topUp(amount) })` (game/energybits.js): the
+        /// burger's and a delivered package's fuel. Into a bottomless tank (the default path,
+        /// `fuel-bottomless`) the web flies no sparks, since the gauge they fly at is hidden: it
+        /// waits out the payout's `HANDOFF` (1 s of wall time) and hands the fuel over. The app is
+        /// always bottomless, so its hook is that timer and nothing is drawn.
+        var flyEnergy: (Double) -> Void = { _ in }
+        /// main.js `towardCargoDock(x, y, z)`: the screen direction (x right, y down, points) from a
+        /// world point to the cargo dock's resting centre, or nil (no dock laid out: the courier's
+        /// own down-and-right). Asked once per pickup, when the lifted box sets off.
+        var towardHud: (Double, Double, Double) -> SIMD2<Double>? = { _, _, _ in nil }
+        /// Where a building's mesh stands now, by name (its kit node's world matrix), and whether it
+        /// is drawn; nil keeps the bake's matrix (no kit: the trace tools).
+        var tapMeshPlace: (String) -> (world: simd_double4x4, shown: Bool)? = { _ in nil }
         /// The repair itself, beyond the hp (`taxiDamage.reset()`, `hitCue.clear()`).
         var repaired: () -> Void = {}
         /// `holdFareClocks()`: a visit holds every clock on the board.
@@ -69,7 +82,10 @@ final class Errands {
 
     let taxi: Car
     var board = Board()
-    var hooks = Hooks()
+    var hooks = Hooks() { didSet { towardBox.fn = hooks.towardHud } }
+    /// The courier's `towardHud`, late-bound (the parcels are built before the hooks are set).
+    private final class TowardBox { var fn: (Double, Double, Double) -> SIMD2<Double>? = { _, _, _ in nil } }
+    private let towardBox: TowardBox
     var onCue: (Cue) -> Void = { _ in }
 
     let burgerLot: DriveThru?
@@ -101,7 +117,10 @@ final class Errands {
         garageSite = garage
         burgerSite = burger
         gasSite = gas
-        parcels = ParcelSystem(rng: Rng(runSeed + 255), foodPickups: foodPickups)
+        // `towardHud` is read through `hooks` when a box lifts, so it can be set after this.
+        let toward = TowardBox()
+        towardBox = toward
+        parcels = ParcelSystem(rng: Rng(runSeed + 255), foodPickups: foodPickups, towardHud: { toward.fn($0, $1, $2) })
         burgerLot = burger.map { DriveThru(site: $0, cars: cars, rng: Rng(runSeed + 311)) }
         gasLot = gas.map {
             DriveThru(site: $0, cars: cars, rng: Rng(runSeed + 319), enterChance: Errands.GAS_ENTER_CHANCE,
@@ -110,9 +129,9 @@ final class Errands {
         let routed: RouteTo = { [unowned self] target, onto, via in self.scriptedRouteTo(target, onto: onto, via: via) }
         if let burger, let lot = burgerLot {
             burgerRun = BurgerRun(site: burger, lot: lot, taxi: taxi, routeTo: routed, onServed: { [unowned self] in
-                // L1712: a burger is a tenth of a tank and ten dollars. The energy's flight to the
-                // tank is skipped: Joystick mode's tank is bottomless.
-                self.hooks.topUp(BOOST_BURGER_REWARD)
+                // L1712: a burger is a tenth of a tank and ten dollars, the fuel on the energy's
+                // flight (`flyEnergy`: on the default path, its delay and no sparks).
+                self.hooks.flyEnergy(BOOST_BURGER_REWARD)
                 let paid = self.board.charge(BURGER_PRICE)
                 if paid > 0 { self.onCue(.earning(-paid)) }
                 self.onCue(.haptic("burger"))
@@ -290,8 +309,8 @@ final class Errands {
                 onCue(.haptic("parcel-out"))
                 board.credit(parcel.value)
                 onCue(.earning(parcel.value))
-                // Half a fare's fuel (BOOST_PARCEL_REWARD); its flight to the bottomless tank is skipped.
-                hooks.topUp(BOOST_PARCEL_REWARD)
+                // Half a fare's fuel (BOOST_PARCEL_REWARD), on the energy's flight (`flyEnergy`).
+                hooks.flyEnergy(BOOST_PARCEL_REWARD)
             }
         }
     }
@@ -309,18 +328,28 @@ final class Errands {
     struct Hit { let kind: String; let depth: Double; let parcel: ParcelSystem.Parcel?; var drawn: Bool { parcel == nil } }
 
     /// The errand pickables under a tap's ray (`p` any point on it, `look` the camera's unit
-    /// direction), nearest first. APPROX: the web casts against the buildings' own meshes; here a
-    /// building is its baked box (Data/fares.json `tapBoxes`, the same boxes the fare board keeps
-    /// its pins off), a little kinder at the corners. A package's pin is the same billboard quad a
-    /// drop-off pin is (geometry/marker.js, `HIT_TOP_BARE`), tested as Pick.swift tests a fare's.
+    /// direction), nearest first. A building is hit on its own meshes, as the web's picker casts
+    /// against the groups (Data/fares.json `tapMeshes`, each placed by `hooks.tapMeshPlace`: the
+    /// raised door and the turning burger are hit where they are drawn), one hit per building at its
+    /// nearest face. A data file with no meshes falls back to the baked boxes (`tapBoxes`). A
+    /// package's pin is the same billboard quad a drop-off pin is (geometry/marker.js,
+    /// `HIT_TOP_BARE`), tested as Pick.swift tests a fare's.
     func hits(at p: SIMD3<Double>, look: SIMD3<Double>) -> [Hit] {
         var out: [Hit] = []
         func dot(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { a.x * b.x + a.y * b.y + a.z * b.z }
-        for box in FareCity.tapBoxes {
-            guard let kind = box.kind, let t = rayBox(p, look, box.min, box.max) else { continue }
-            if kind == "burger" && burgerRun == nil || kind == "gas" && gasRun == nil || kind == "depot" && depotRun == nil { continue }
-            let at = p + look * t
-            out.append(Hit(kind: kind, depth: dot(at, look), parcel: nil))
+        func open(_ kind: String) -> Bool {
+            !(kind == "burger" && burgerRun == nil || kind == "gas" && gasRun == nil || kind == "depot" && depotRun == nil)
+        }
+        if FareCity.tapMeshes.isEmpty {
+            for box in FareCity.tapBoxes {
+                guard let kind = box.kind, open(kind), let t = rayBox(p, look, box.min, box.max) else { continue }
+                let at = p + look * t
+                out.append(Hit(kind: kind, depth: dot(at, look), parcel: nil))
+            }
+        } else {
+            for (kind, depth) in Errands.buildingHits(p, look, place: hooks.tapMeshPlace) where open(kind) {
+                out.append(Hit(kind: kind, depth: depth, parcel: nil))
+            }
         }
         let right = FareMarkerConsts.RIGHT, up = FareConsts.VIEW_UP
         let sx = dot(p, right), sy = dot(p, up)
@@ -384,6 +413,48 @@ final class Errands {
 
     /// The kit's courier nodes (`ParcelSystem.pose`).
     func pose(kit: Kit) { parcels.pose(kit: kit) }
+}
+
+extension Errands {
+    /// The three buildings' meshes under a ray, as three's `Mesh.raycast` takes them: a FrontSide
+    /// triangle only from the side its winding faces (`Ray.intersectTriangle(a, b, c, true)`),
+    /// nearest first by depth along `look`; one entry per building. A mesh that is not drawn is
+    /// skipped (APPROX: three's Raycaster hits hidden meshes too and the picker's stand-in rule
+    /// then sorts them out; every mesh of these three is drawn on the default path).
+    static func buildingHits(_ o: SIMD3<Double>, _ d: SIMD3<Double>,
+                             place: (String) -> (world: simd_double4x4, shown: Bool)? = { _ in nil }) -> [(kind: String, depth: Double)] {
+        var best: [String: Double] = [:]
+        for m in FareCity.tapMeshes {
+            let at = place(m.name)
+            if let at, !at.shown { continue }
+            let w = at?.world ?? m.world
+            func world(_ v: SIMD3<Double>) -> SIMD3<Double> { let r = w * SIMD4(v, 1); return SIMD3(r.x, r.y, r.z) }
+            var near = best[m.kind] ?? .infinity
+            var k = 0
+            while k + 2 < m.tris.count {
+                defer { k += 3 }
+                let a = world(m.tris[k]), b = world(m.tris[k + 1]), c = world(m.tris[k + 2])
+                // three's Ray.intersectTriangle, backface culled.
+                let e1 = b - a, e2 = c - a, n = simd_cross(e1, e2)
+                let dn = simd_dot(d, n)
+                if !(dn < 0) { continue }
+                let diff = o - a
+                // Written out as three does, with its sign convention (sign = -1, DdN = -dn).
+                let DdN = -dn
+                let DdQxE2 = -simd_dot(d, simd_cross(diff, e2))
+                if DdQxE2 < 0 { continue }
+                let DdE1xQ = -simd_dot(d, simd_cross(e1, diff))
+                if DdE1xQ < 0 || DdQxE2 + DdE1xQ > DdN { continue }
+                let QdN = simd_dot(diff, n)       // -sign * QdN = QdN
+                if QdN < 0 { continue }
+                let t = QdN / DdN
+                let depth = simd_dot(o + d * t, d)
+                if depth < near { near = depth }
+            }
+            if near.isFinite { best[m.kind] = near }
+        }
+        return best.map { (kind: $0.key, depth: $0.value) }.sorted { $0.depth < $1.depth }
+    }
 }
 
 /// The slab method: where a ray first enters an axis-aligned box, or nil.

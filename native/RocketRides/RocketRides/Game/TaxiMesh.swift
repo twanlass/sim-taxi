@@ -17,6 +17,11 @@ final class TaxiMesh {
     /// The seen-through outline's parts (geometry/ghostoutline.js): every `ghostMask` and `ghostRim`
     /// under the taxi, which `setGhostOutlines` shows and hides together.
     private let ghosts: [KitNode]
+    /// What `setHighlight` lights: every mesh on the shell's material (the shell, both bumpers, both
+    /// mirrors, the shut bonnet's and boot's chequer, the loose bumper bar), both steered wheels
+    /// (their own material) and the holiday hat. The web lifts *materials*, so this is the list of
+    /// meshes wearing the three it lifts (geometry/taxi.js `litParts`).
+    private let lit: [KitNode]
 
     init?(kit: Kit) {
         guard let g = kit.node("taxi") else { return nil }
@@ -26,6 +31,9 @@ final class TaxiMesh {
         turnLeftLight = (0..<2).compactMap { kit.node("taxi-turn-left-\($0)", under: g) }
         turnRightLight = (0..<2).compactMap { kit.node("taxi-turn-right-\($0)", under: g) }
         ghosts = kit.descendants(of: g).filter { $0.name == "ghostMask" || $0.name == "ghostRim" }
+        lit = ["taxi-shell", "taxi-bumper-front", "taxi-bumper-rear", "taxi-mirror-right", "taxi-mirror-left",
+               "taxi-bonnet-chequer", "taxi-boot-chequer", "taxi-bumper-bar", "taxi-wheel-right", "taxi-wheel-left",
+               "santaHatBand", "santaHatCone"].compactMap { kit.node($0, under: g) }
         if let l = kit.node("taxi-door-hinge-left", under: g), let lg = kit.node("taxi-door-gap-left", under: g),
            let r = kit.node("taxi-door-hinge-right", under: g), let rg = kit.node("taxi-door-gap-right", under: g) {
             doors = [(-1, l, lg), (1, r, rg)]
@@ -53,6 +61,14 @@ final class TaxiMesh {
     /// of it the whole time, so left on it traces the cab through the door in the taxi's yellow.
     func setGhostOutlines(_ on: Bool) {
         for n in ghosts { n.visible = on }
+    }
+
+    /// geometry/taxi.js `setHighlight(amount)`: the whole car lit, 0...1, as a white emissive lift of
+    /// `HIGHLIGHT` (0.32) x amount (`material.emissive.setScalar`). The flourish: `TaxiFlash`.
+    static let HIGHLIGHT = 0.32
+    func setHighlight(_ amount: Double) {
+        let lift = SIMD3<Float>(repeating: Float(TaxiMesh.HIGHLIGHT * amount))
+        for part in lit where part.lift != lift { part.lift = lift }
     }
 
     func setSteer(_ angle: Double) {

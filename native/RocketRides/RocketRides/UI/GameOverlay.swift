@@ -40,8 +40,8 @@ struct GameOverlay: View {
                 .frame(width: layout.size.width, height: layout.size.height)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .ignoresSafeArea()
-                .onAppear { ui.preview?.begin(layout: layout, controls: controls) }
-                .onChange(of: layout) { _ in ui.preview?.begin(layout: layout, controls: controls) }
+                .onAppear { model.layout = layout; ui.preview?.begin(layout: layout, controls: controls) }
+                .onChange(of: layout) { _ in model.layout = layout; ui.preview?.begin(layout: layout, controls: controls) }
         }
     }
 

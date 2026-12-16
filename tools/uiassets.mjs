@@ -3,8 +3,9 @@
 // interface is drawn in code; these two are art the web makes some other way:
 //
 //   inline-robotaxi  the little robotaxi set into the backstory's third line (assets/hud, copied)
-//   cargo-chip       the parcel beside the pedals: a spinning 3D model on the web (game/cargochip.js),
-//                    one still of it here, at 3x with a transparent background
+//   cargo-chip       the load beside the pedals: a spinning 3D model on the web (game/cargochip.js),
+//                    one still of each kind here (cargo-chip for the parcel, cargo-chip-food,
+//                    cargo-chip-donut: the chip is told the kind, `flyIn`), off its own canvas
 //
 // Needs a dev server of this checkout (npx vite --port 5202 --strictPort) and Playwright:
 //   NODE_PATH=$HOME/Code/draw-ui/node_modules node tools/uiassets.mjs [--base http://localhost:5202]
@@ -45,17 +46,31 @@ await page.addInitScript(() => { window.__native = true; });
 await page.goto(`${base}/?renderer=classic&seed=7&run=1&splash=classic&title=off&intro=classic&tutorial=off`);
 await page.waitForFunction('document.body.classList.contains("hud-ready")', null, { timeout: 180000 });
 await page.waitForTimeout(1500);
-const ok = await page.evaluate(() => {
-  const chip = window.__taxi?.cargoChip;
-  if (!chip) return false;
-  chip.setCarrying(true, 'parcel');
-  return true;
-});
-if (!ok) {
-  console.error('no cargo chip on this page (parcels off?): cargo-chip not baked');
-} else {
-  await page.waitForTimeout(900);
-  const dock = page.locator('#cargo-dock');
-  imageset('cargo-chip', { '3x': await dock.screenshot({ omitBackground: true }) });
+// Read off the chip's own canvas, in the same task as a `render()`: the frame loop on this page is
+// not drawing the HUD yet (the dock is still `visibility: hidden`), and a screenshot of the dock
+// came back as a transparent square — which is what the app shipped until 2026-12-15. The canvas
+// is the chip's 42px at the page's capped pixel ratio, so the image's scale is read off its width.
+// The CSS drop shadow (`#cargo-chip`'s filter) is not in it: the app draws that itself.
+for (const kind of ['parcel', 'food', 'donut']) {
+  const shot = await page.evaluate((k) => {
+    const chip = window.__taxi?.cargoChip;
+    if (!chip) return null;
+    // Put down and raised again, so each kind is caught at the same point of its turn.
+    chip.setCarrying(false);
+    chip.setCarrying(true, k);
+    chip.render();
+    const c = document.querySelector('#cargo-chip canvas');
+    const t = document.createElement('canvas');
+    t.width = c.width; t.height = c.height;
+    t.getContext('2d').drawImage(c, 0, 0);
+    return { scale: Math.round(c.width / 42), png: t.toDataURL('image/png').split(',')[1] };
+  }, kind);
+  if (!shot) {
+    console.error('no cargo chip on this page (parcels off?): cargo-chip not baked');
+    break;
+  }
+  const name = kind === 'parcel' ? 'cargo-chip' : `cargo-chip-${kind}`;
+  fs.rmSync(path.join(out, `${name}.imageset`), { recursive: true, force: true });
+  imageset(name, { [`${shot.scale}x`]: Buffer.from(shot.png, 'base64') });
 }
 await browser.close();

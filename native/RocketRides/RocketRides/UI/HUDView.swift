@@ -340,16 +340,25 @@ private struct PlayGlyph: Shape {
     }
 }
 
-/// `#cargo-dock`: the parcel aboard. A spinning 3D parcel on the web (cargochip.js, its own small
-/// WebGL canvas); a baked still of it here until the renderer draws the chip.
+/// `#cargo-dock`: the load aboard. A spinning 3D model on the web (cargochip.js, its own small WebGL
+/// canvas); a baked still of each kind here (tools/uiassets.mjs). It comes up two ways, as the web's
+/// does: `flyIn` (a pickup) grows it from 0.45 and fades it up while it slides the last of the way
+/// from where the lifted box faded, and anything else (a chip raised with nothing to fly from, and
+/// every exit) is the stylesheet's pop.
 struct CargoDock: View {
     @ObservedObject var model: HUDModel
     var layout: HUDLayout
+    /// The flight's progress, 0 to 1 on cargochip.js's curve (it overshoots a hair on the way in).
+    @State private var flight = 1.0
 
     var body: some View {
         let shown = model.cargoKind != nil && model.hudReady && !model.hudAway && !model.replaying && !model.gameOver
+        let name = model.cargoKind == "food" ? "cargo-chip-food" : model.cargoKind == "donut" ? "cargo-chip-donut" : "cargo-chip"
+        let fly = model.cargoFlight
         Group {
-            if UIImage(named: "cargo-chip") != nil {
+            if UIImage(named: name) != nil {
+                Image(name).resizable()
+            } else if UIImage(named: "cargo-chip") != nil {
                 Image("cargo-chip").resizable()
             } else {
                 RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0xC8935A))
@@ -358,10 +367,52 @@ struct CargoDock: View {
             }
         }
         .frame(width: HUDLayout.CARGO_D, height: HUDLayout.CARGO_D)
+        // `#cargo-chip`'s `filter: drop-shadow(0 2px 6px rgba(20, 40, 55, 0.65))`, `#hud`'s own lift.
+        .shadow(color: Color(red: 20 / 255, green: 40 / 255, blue: 55 / 255).opacity(0.65), radius: 3, x: 0, y: 2)
+        .modifier(CargoFlightEffect(p: flight, ox: fly?.ox ?? 0, oy: fly?.oy ?? 0))
         .position(layout.cargoDock.mid)
         .opacity(shown ? 1 : 0)
-        .scaleEffect(shown ? 1 : 0.6, anchor: UnitPoint(x: layout.cargoDock.midX / max(1, layout.size.width), y: layout.cargoDock.midY / max(1, layout.size.height)))
-        .animation(.pop(0.3), value: shown)
+        .scaleEffect(shown || fly != nil ? 1 : 0.6, anchor: UnitPoint(x: layout.cargoDock.midX / max(1, layout.size.width), y: layout.cargoDock.midY / max(1, layout.size.height)))
+        // `.is-flying` kills the transition: the flight is the arrival, and a pop under it would be a
+        // second fade on the same property.
+        .animation(fly != nil ? nil : .pop(0.3), value: shown)
         .allowsHitTesting(false)
+        .onAppear {
+            // `-cargoflyat <p>`: a stills aid, the flight held at progress p (with `-uipreview cargofly`).
+            if fly != nil, UserDefaults.standard.object(forKey: "cargoflyat") != nil { flight = UserDefaults.standard.double(forKey: "cargoflyat") }
+        }
+        .onChange(of: fly?.id) { id in
+            guard id != nil else { flight = 1; return }
+            if UserDefaults.standard.object(forKey: "cargoflyat") != nil { flight = UserDefaults.standard.double(forKey: "cargoflyat"); return }
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { flight = 0 }
+            DispatchQueue.main.async {
+                withAnimation(.timingCurve(0.22, 1.12, 0.36, 1, duration: CargoFlightEffect.FLY_MS / 1000)) { flight = 1 }
+            }
+        }
+    }
+}
+
+/// cargochip.js `flyIn`'s keyframes on one progress `p` (the option easing is the whole
+/// animation's, as a Web Animation's is): from `translate(ox, oy) scale(0.45)` at opacity 0, opaque
+/// by 45%, to home at scale 1. Transform runs the whole way (keyframe 2 names none); opacity is
+/// linear in `p` up to 0.45 and stays 1 after it, overshoot included.
+struct CargoFlightEffect: ViewModifier, Animatable {
+    static let FLY_MS = 460.0
+    static let START_SCALE = 0.45
+    static let OPAQUE_AT = 0.45
+    var p: Double
+    var ox: Double
+    var oy: Double
+    var animatableData: Double {
+        get { p }
+        set { p = newValue }
+    }
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(CargoFlightEffect.START_SCALE + (1 - CargoFlightEffect.START_SCALE) * p)   // about its centre
+            .offset(x: ox * (1 - p), y: oy * (1 - p))
+            .opacity(min(1, max(0, p / CargoFlightEffect.OPAQUE_AT)))
     }
 }

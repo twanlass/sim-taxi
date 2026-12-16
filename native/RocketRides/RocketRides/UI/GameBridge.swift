@@ -3,6 +3,7 @@
 // commands arrive through `game.onFlow` after the game has done its own part of them; this file
 // does the screens' part. Taps on the screens go back to the flow as the web's handlers do.
 import Foundation
+import UIKit
 
 final class GameDriveActions: GameUIActions {
     private weak var game: Game?
@@ -142,13 +143,42 @@ extension GameUI {
         }
         // The errands' part of the HUD (Game/Errands.swift): the burger's, the fill's and the repair's
         // charge and a package's pay pop off the middle as a fare's do (`popEarning`), and the cargo
-        // chip goes up and down with the load. APPROX: the chip appears in its dock rather than flying
-        // in from where the lifted box faded (`cargoChip.flyIn`).
-        game.onErrandCue = { [weak self] c in
-            guard let self else { return }
+        // chip goes up and down with the load, flying in from where the lifted box faded
+        // (`cargoChip.flyIn`, main.js L10183-10191) and put down on a delivery.
+        let model = model
+        // `towardCargoDock` (L6018) measures the dock's resting box; no layout, no direction.
+        game.cargoDockCentre = { [weak model] in
+            guard let d = model?.layout?.cargoDock else { return nil }
+            return SIMD2(Double(d.midX), Double(d.midY))
+        }
+        model.cargoChip.home = { [weak model] in
+            guard let model, let layout = model.layout else { return (CargoChip.Rect(left: 0, top: 0, width: 0, height: 0), false) }
+            let d = layout.cargoDock
+            // `away`: the dock is off the screen (the HUD not up yet, or slid away for a visit or
+            // the run's end), where a slide would play unseen; the chip pops up with the HUD instead.
+            let away = !model.hudReady || model.hudAway || model.replaying || model.gameOver
+            return (CargoChip.Rect(left: Double(d.minX), top: Double(d.minY), width: Double(d.width), height: Double(d.height)), away)
+        }
+        model.cargoChip.reducedMotion = { UIAccessibility.isReduceMotionEnabled }
+        game.onErrandCue = { [weak self, weak game] c in
+            guard let self, let game else { return }
             switch c {
             case .earning(let amount): self.model.popEarning(Int(amount.rounded()), size: self.size)
-            case .cargo(let kind, _): self.model.put(\.cargoKind, kind)
+            case .cargo(let kind, let at):
+                let chip = self.model.cargoChip
+                let now = CACurrentMediaTime() * 1000
+                if let at {
+                    // The projection is main.js's half of the job: where the box had got to, this frame.
+                    let p = game.screenPoint(at.x, at.y, at.z)
+                    chip.flyIn(x: p.x, y: p.y, yaw: at.yaw, kind: at.cargo, now: now)
+                    if let f = chip.flight {
+                        self.model.cargoFlight = HUDModel.CargoFlight(id: (self.model.cargoFlight?.id ?? 0) + 1, ox: f.ox, oy: f.oy)
+                    }
+                } else {
+                    chip.setCarrying(kind != nil, kind, now: now)
+                    self.model.put(\.cargoFlight, nil)
+                }
+                self.model.put(\.cargoKind, chip.carrying ? chip.kind : nil)
             default: break
             }
         }

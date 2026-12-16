@@ -132,6 +132,8 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-tutorial <0\|boost>` | `0`: no tutorial (as shot mode and a player who has seen it). `boost`: the rider's beat answers itself and the first drop-off counts as made, so the third beat ("Hold to floor it") comes up 2 s after the handover, for a still. The stills aids (`-still`, `-steps`, `-pickup`, `-drive`) never run it, as shot mode doesn't on the web. |
 | `-depotcall 1` | The depot's repair line as if the taxi could be repaired (`canRepair`, which otherwise waits for a damaged taxi), said at the handover. Needs the tutorial out of the way: `-tutorial 0`. |
 | `-parcel 1` | The courier's gate opened at once (shot mode's `untilParcel`: the board's drop-offs read as at least 9), so a package goes up on a corner on the first frame of the fare loop; its corner prints as a `[parcels]` line. `shots/parcel.jpg` is the web's `?shot=parcel&parcels=1` beside `-play story -vignette 0 -parcel 1 -steps 30 -close "34,-17.583,41.5"` (the shot's corner; 34 rather than the shot's 11 because a `-still` frames through the phone's `landscapeFit`, which shot mode doesn't). |
+| `-taxiflash <level>` | Stills aid: the taxi's highlight held at that level (`TaxiFlash`; the flash peaks at 0.944), as `__taxi.traffic.setTaxiHighlight(0.944)` on the web. `shots/taxi-flash.jpg`. |
+| `-uipreview cargofly`, `-cargoflyat <p>` | The cargo chip arriving (a food order, from up-left), its fly-in held at progress `p` (0 to 1 on cargochip.js's curve) for a still. `shots/cargo-fly.jpg`. |
 | `-ordertalk 1` | The drive-through's four subtitles from the handover on, as if the taxi stood in the lot (they otherwise start when the burger lot takes the taxi). |
 | `-hitcue <chip\|edge\|both>` | As `?hitcue=`: the chip over the roof and/or the red edge on a hit. Off by default, as on the web. |
 | `-coplight 1` | A cop light's pair held at full strength 4 units either side of the taxi along x (red at +x, blue at -x), for a still of the point lights' wash. The web's twin: pin `coplight-red-0`/`coplight-blue-0`'s `intensity` at 62 and place them by hand. |
@@ -360,10 +362,12 @@ where main.js does (`beforeTraffic` after `opening.update`, `afterTraffic` after
   welder, `RepairFx`, behind the shut door), the car comes out repaired and "−$25" pops; the
   depot's line comes up the first time the car smokes, and goes for good once it has been sent in
   (`simTaxi.used.repair`). Packages appear after the first drop-off; driving over one collects it
-  (`parcel-in`, the cargo chip), over its pad delivers it (`parcel-out`, its pay). Taps work as on
-  the web: a package's pin answers before the stick (as a rider's does), and a short touch on the
+  (`parcel-in`, the taxi's flash, the box lifting toward the cargo dock and the chip flying in
+  from where it faded), over its pad delivers it (`parcel-out`, its pay). Taps work as on the
+  web: a package's pin answers before the stick (as a rider's does), and a short touch on the
   depot, the joint or the station is a tap on the building (`Game.tap(_:buildingsOnly:)`), with
-  the stand-in rule (`claims`) deciding between a building and a pin in front of it. A repair
+  the stand-in rule (`claims`) deciding between a building and a pin in front of it. A tap on the
+  taxi honks it and flashes it. A repair
   visit takes the HUD and the pedals away until it hands the car back (`visitAway`), and a tap
   skips it unless it lands on a rider or a package.
 - **Proof**: `tools/errandtrace.mjs` against `native/RocketRides/tools/errandtrace` (the commands
@@ -371,13 +375,49 @@ where main.js does (`beforeTraffic` after `opening.update`, `afterTraffic` after
   (`tools/errandtrace/script.json`, 478 steps), replayed open loop on both sides: a package
   collected and delivered, the drive-through, the pump, then a knock to 30 hp and the depot's
   driveway, the visit and the drive back out, 4665 frames at 1/60 through the real `FreeDrive`,
-  `Opening`, traffic and courier. **1568 lines, 67,582 numbers, worst 7.1e-15, no divergence.**
-  Re-author the script (`--write-script`) only when the web's driving changes under it.
-- **Approximated**: the buildings' tap targets are their baked boxes (`Data/fares.json`
-  `tapBoxes`), not their meshes; the cargo chip appears in its dock rather than flying in from the
-  lifted box (`cargoChip.flyIn`); the taxi's flash on a collection is not drawn (no highlight
-  pass); the energy's flight to the tank is skipped (the tank is bottomless, so the gas station's
-  fill never charges: its lane still runs); the parcels' `towardHud` is the default direction;
+  `Opening`, traffic and courier, and the taxi's flash level every row (`flash`, `TaxiFlash`).
+  **1568 lines, 69,150 numbers, worst 7.1e-15, no divergence.** Re-author the script
+  (`--write-script`) only when the web's driving changes under it.
+- **The taxi's flash** (`Game/TaxiFlash.swift`, main.js `flashTaxi`/`taxiFlashAge`): the select
+  pop's `popHighlight` envelope, stepped on sim time after the fare loop, held or not (L10230),
+  drawn by `TaxiMesh.setHighlight` as geometry/taxi.js's white emissive lift of 0.32 on every mesh
+  wearing the three materials it lifts (the shell's: shell, bumpers, mirrors, the shut chequers,
+  the loose bumper bar; the steered wheels'; the hat's), through `KitNode.lift`. Fired by a
+  collected package and a tap on the taxi; the web's other two, the camera's rides home
+  (`panToTaxi`, `rideHomeAfterPick`), wait on the camera return and the arrow's look-out, which
+  are not ported. Off at the run reset (`taxiHighlightOff`).
+- **The cargo chip's fly-in** (`UI/GameBridge.swift`, `CargoDock` in `UI/HUDView.swift`): the
+  `loaded` cue's point is projected (`Game.screenPoint`) and handed to `CargoChip.flyIn` (the
+  traced model), whose slide (26% of the way, capped at 120 pt) the dock plays as cargochip.js's
+  Web Animation does: one progress on `cubic-bezier(0.22, 1.12, 0.36, 1)` over 460 ms, scale 0.45
+  to 1, opaque by 45%, the pop transition off while it flies. A chip raised with nothing to fly
+  from (the HUD away, reduced motion) and every exit keep the pop. The courier's `towardHud` is
+  wired too (main.js `towardCargoDock`, `Game.cargoDockCentre` off the overlay's layout), so the
+  lifted box sets off toward the dock and the chip arrives from that side. The still is the kind's
+  (`cargo-chip`, `cargo-chip-food`, `cargo-chip-donut`, `tools/uiassets.mjs`, at 2x off the chip's
+  own canvas, with `#cargo-chip`'s drop shadow drawn by SwiftUI). Until this the one still was a
+  transparent square: the bake screenshotted a dock the page had not shown yet, so the app's chip
+  had never drawn anything. `shots/cargo-fly.jpg`: the three stills on the web's own canvas, and
+  the app's food order at progress 0.25, 0.6 and landed (`-uipreview cargofly -cargoflyat p`).
+- **The energy's flight** (`Errands.Hooks.flyEnergy`): the burger's and a delivered package's
+  fuel go through it, as main.js sends them through `flyEnergyToBoost`; the pump's fill is poured
+  straight in, as on the web. Into a bottomless tank (the default path, `fuel-bottomless`) the web
+  draws no sparks (energybits.js: the gauge they fly at is hidden) and only waits out `HANDOFF`
+  before the top-up, so the app does exactly that: `boost.topUp` 1 s of wall time later on
+  `Game.timers`, nothing drawn. Sparks would only be owed with a limited tank, which the app has no
+  path to.
+- **Building taps on the meshes**: `tools/farestate.mjs` bakes the three tappable groups' meshes
+  into `Data/fares.json` (`tapMeshes`: each mesh's triangles in its own space, its baked world
+  matrix, its name; 9,258 triangles, about 450 KB), and `Errands.buildingHits` casts against them
+  as three's `Mesh.raycast` does (`Ray.intersectTriangle`, FrontSide culled), each mesh placed by
+  its kit node of the same name when the kit draws it (the garage door raised, the burger turned)
+  and the bake's matrix otherwise. The proof is `tapProbe` in the same file: 2,034 rays down the
+  view through a grid over each building with three's own Raycaster's first building and depth;
+  the errandtrace binary checks the cast against it and prints `tap probe: 2034 rays, 0 on a
+  different building, worst depth …` to stderr. A file without `tapMeshes` falls back to the boxes.
+- **Approximated**: a hidden building mesh is skipped rather than hit and sorted out by the
+  stand-in rule (every one of them is drawn on the default path); the chip is a still, so it does
+  not turn or bob, nor carry the arrival's excess spin;
   the street tap and the band drag (both off on the default path) are not ported, so a lot run
   only ever comes from a tap.
 
@@ -975,14 +1015,13 @@ ported (from `native-modes`, `Game/`):
   the clips are the move filmed in the city, 3D and not ported (`hasClip` false), so the card is
   the web's card for a clip that could not be made. The last card's tap goes straight into the
   next run, as on the web.
-- **Still not wired**: Game Center (it has a hook), the cargo chip's fly-in (it appears in its
-  dock), the steer tip (off on the default path), the siren glow. The flow's own `RunEnd` card is built but the
+- **Still not wired**: Game Center (it has a hook), the steer tip (off on the default path), the siren glow. The flow's own `RunEnd` card is built but the
   SwiftUI `RunEndView` runs its own beats. `Timers` advance with `Game.frame`'s wall steps, before
   the slow motion dilates the sim's (the crash replay and iris are wired: see the crash section).
 - **Merge fixes**: the UI branch's `BoostMeter.swift` duplicated `Game/BoostMeter.swift` (the traced
   one, kept; its `State` is now `Equatable`), and its `ComboMeter.swift` is `ComboMeterDisplay.swift`
   so the two file names don't collide. `project.yml` turns off the app icon, as the asset catalog
-  holds only the two HUD pictures (`tools/uiassets.mjs`). From `native-modes`: one `GameSettings`
+  holds only the HUD pictures (`tools/uiassets.mjs`: the inline robotaxi and the three cargo stills). From `native-modes`: one `GameSettings`
   (the traced one; `UI/SettingsStore.swift` keeps the UI's names as aliases), one `HighScores`
   (`Game/ScoreTable.swift`; the UI's copy is gone, and `UI/HighScores.swift` would collide with
   `Highscores.swift` on a case-insensitive disk), one `Backstory`, and the integration line's
@@ -1278,6 +1317,7 @@ out of date.
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
 | `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, `sendFor*`, the depot run's and the lots' hooks (L1669-1855), the picker's errand branches and `claims`, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
+| `Game/TaxiFlash.swift` | `src/main.js` `flashTaxi`, `taxiFlashAge` (L1691, L10230); drawn by `TaxiMesh.setHighlight` (geometry/taxi.js `setHighlight`) | 275f61bb |
 | `Game/Hydraulics.swift`, `Vanish.swift`, `CrushSlowMo.swift` | `src/game/hydraulics.js`, `vanish.js`, `crushslowmo.js` | 820c970f, 0d6711e8, 5c415377 |
 | `Game/Patrol.swift` | `src/game/patrol.js` (the cruiser's life, the pin) | 91374738 |
 | `Game/Robbery.swift` | `src/game/robbery.js` (arrest.js as a protocol) | 91374738 |

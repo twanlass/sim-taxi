@@ -126,9 +126,21 @@ final class HUDModel: ObservableObject {
     }
     @Published var farePointers: [FarePointer] = []
 
-    /// cargochip.js: a parcel aboard. The chip itself is a small 3D render on the web; here the slot
-    /// shows a baked still until the renderer fills it. `kind` is `cargo.setKind`'s argument.
+    /// cargochip.js: a load aboard. The chip itself is a small 3D render on the web; here the slot
+    /// shows a baked still of the load (`cargo-chip`, `cargo-chip-food`, `cargo-chip-donut`).
+    /// `kind` is `cargo.setKind`'s argument.
     @Published var cargoKind: String? = nil
+    /// `cargoChip.flyIn`'s slide, while it is the way the chip came up: the offset it starts from
+    /// (points, toward where the lifted box faded) and a serial so a second arrival restarts it.
+    /// Nil once the load is put down, and for a chip raised with nothing to fly from (the pop).
+    /// Set on events only, never per frame.
+    struct CargoFlight: Equatable { var id: Int; var ox: Double; var oy: Double }
+    @Published var cargoFlight: CargoFlight? = nil
+    /// cargochip.js's model (Game/CargoChip.swift): whether a load is up, and the flight's numbers.
+    let cargoChip = CargoChip()
+    /// The overlay's layout as it last laid out (GameOverlay), for what the game measures against
+    /// the HUD: the cargo dock's resting box (main.js `towardCargoDock`, `flyIn`'s `home`).
+    var layout: HUDLayout? = nil
 
     /// `sirenGlow.update` (L10345): the police lights' bloom on the screen, strengths 0..1.
     struct SirenGlow: Equatable {
