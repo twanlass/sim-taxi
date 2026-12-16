@@ -140,6 +140,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-coplight 1` | A cop light's pair held at full strength 4 units either side of the taxi along x (red at +x, blue at -x), for a still of the point lights' wash. The web's twin: pin `coplight-red-0`/`coplight-blue-0`'s `intensity` at 62 and place them by hand. |
 | `-gamecenter 0` | No Game Center: GameKit is never attached, as the web outside the app, so there is no sign-in sheet over an automated session, no Scores row, and nothing is submitted. On by default. |
 | `-santa 1` | Stills aid: every ordinary rider dressed as Santa (FaresPose.swift), the web's `__taxi.fares.slots[k].passenger.standing.setSanta(true)` from the console; prints the first one's place as `[native] santa: rider at x, z` for `-close`. `tools/macstill` reads `-close` too. |
+| `-drag "x0,y0,x1,y1[,at[,dur]]"` | Stills and test aid (the simulator cannot be dragged from the command line): one finger down at (x0, y0) in the frame's points `at` s of game time after the handover (default 1), drawn to (x1, y1) over `dur` s (default 0.5) and lifted, through the map's own listeners (`Game/MapPan.swift` `DragAid`). Prints `[pan]` lines, as the camera's rides home do. Points rather than a delta because an argument starting with "-" reads as a key. `shots/drag-pan.jpg`. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up. |
 
 ## What the app adds that the web lacks
@@ -272,8 +273,9 @@ in the web's order, stepped at a fixed 1/60, over the baked network and **the ki
   `Data/game.json`. Trig goes through `Game/JSMath.swift`: Apple's libm differs from V8 in the last
   bit often enough to end a drift on one side only.
 - **The camera**: `Game/Camera.swift` is `createCityCamera` whole; the follow rung of main.js runs.
-- **Controls**: an interim touch layer in `App.swift` (left half the stick, right half the pedals)
-  until the HUD's own stick and pedals land with slice 7.
+- **Controls**: the HUD's own stick and pedals (`UI/ControlsView.swift`, slice 7). The interim
+  layer that once made the left half of the screen a stick and the right half the pedals is gone:
+  every touch the controls do not claim is the map's (see "The map in the hand" below).
 - **Proof**: `tools/freetrace.mjs` against `native/RocketRides/tools/freetrace`: ten scripted drives
   (straight, corners, walls, drift, U-turns, Big Air, Mega Air over the drawbridge, reverse, the fog
   edge, hand-offs), every frame, worst difference 1.8e-15. The collider agrees with the live game on
@@ -382,16 +384,12 @@ where main.js does (`beforeTraffic` after `opening.update`, `afterTraffic` after
   **1568 lines, 69,150 numbers, worst 7.1e-15, no divergence.** Re-author the script
   (`--write-script`) only when the web's driving changes under it.
 - **The taxi's flash** (`Game/TaxiFlash.swift`, main.js `flashTaxi`/`taxiFlashAge`): the select
-  pop's `popHighlight` envelope, stepped on sim time after the fare loop, held or not (L10230),
+  pop's `popHighlight` envelope, stepped on sim time after the camera (L10230), held fare loop or not,
   drawn by `TaxiMesh.setHighlight` as geometry/taxi.js's white emissive lift of 0.32 on every mesh
   wearing the three materials it lifts (the shell's: shell, bumpers, mirrors, the shut chequers,
   the loose bumper bar; the steered wheels'; the hat's), through `KitNode.lift`. Fired by a
-  collected package and a tap on the taxi; the web's other two, the camera's rides home
-  (`panToTaxi`, `rideHomeAfterPick`), wait on the camera return and the arrow's look-out, which
-  are not ported: there is no drag-to-pan on the app yet, so nothing takes the camera off the
-  taxi for an idle return (`CAMERA_RETURN_IDLE`) to bring back, and the edge arrows' `lookAtMark`
-  tap is not wired (`FarePointerModel.onTap` is nil), so there is no look-out to ride home from. The
-  flash is one line in each once they are (`Camera.chaseTo`/`peekAt` are ported). Off at the run reset (`taxiHighlightOff`).
+  collected package, a tap on the taxi, and the camera's two rides home (`panToTaxi`'s landing and
+  `rideHomeAfterPick`'s), wired with the drag pan (see "The map in the hand"). Off at the run reset (`taxiHighlightOff`).
 - **The cargo chip's fly-in** (`UI/GameBridge.swift`, `CargoDock` in `UI/HUDView.swift`): the
   `loaded` cue's point is projected (`Game.screenPoint`) and handed to `CargoChip.flyIn` (the
   traced model), whose slide (26% of the way, capped at 120 pt) the dock plays as cargochip.js's
@@ -1421,6 +1419,109 @@ with instance alpha. Simulator only, as a sanity check.
   shadow pass unless its node says otherwise; the web's boats, blast shards and tyres cast. A
   per-kit decision, not made here.
 
+## The map in the hand (`native-pan`)
+
+The web's default player (a landscape phone, Joystick mode) can drag the map, and the camera finds
+its own way back. The app now does the same, from the same code.
+
+- **`Game/MapPan.swift`** holds two web pieces. `DragPan` is game/camera.js `attachDragPan`: one
+  finger pans past the 8 px `PAN_SLOP`, clamped per axis (`PAN_LIMIT_*`, the half spans here, since
+  the app's city has no harbor and no west edge), and the finger's touch stops a glide.
+  `MapCamera` is main.js's glue round it:
+  - `cameraTakenOver` and `releaseCameraToPlayer`, which also releases the tutorial's framing.
+  - The idle return and the canvas listeners behind it (`fingersOnMap`, `CAMERA_RETURN_IDLE`).
+  - `panToTaxi`, `lookAtMark`, `rideHomeAfterPick` and `lookAtTalker` (with `tipLook`).
+  - The camera list from `updateCameraReturn` down: Loco's follow (which ignores a drag, and whose
+    press hands the camera back), the momentum chase, free driving's follow, the tutorial, the
+    opening follow, the glide. The Loco punch comes after it.
+  - The rungs above Loco's follow (the vignette, the ending, the story's shots) stay in
+    `Game.updateCamera` as `upper`, so the list keeps the web's order.
+
+  This replaced a simplified chain that had only free driving's follow (with a `v / 20` gain): Loco's
+  3.2 chase while the gas is held, the momentum tail and the punch are all new. No UIKit. `Game`
+  keeps `cameraTakenOver` as a property over `mapCamera.takenOver` for the story's race peek. The
+  taxi's flash now steps after the camera (L10230 follows the list on the web), so a ride home
+  lights the car on the frame it lands.
+- **Who gets a touch.** The stick and the pedals are `ControlsRecognizer`'s, as they are elements
+  over the canvas on the web. `GameView` (App.swift) skips any touch the recognizer `owns`. Every
+  other touch is the city's:
+  - A fare pointer on the frame's edge (`FarePointers.hit`: the box `inset: -8px`, turned with the
+    arrow) is a press on the arrow. It dips while held (`HUDModel.heldPointer`, published on the
+    press and the release only) and rides the camera to the mark (`lookAtMark`) if it lifts within
+    `TAP_SLOP`.
+  - A talker's tag is the racer's (always) or the depot line's (only while it waits at the edge),
+    with a `-12px` pad. See below.
+  - Anything else goes to `MapCamera`'s listeners in main.js's order: the drag pan, the picker's
+    tap test, the camera return. A lift that did not slide and did not drag picks
+    (`Game.tap`: riders, packages, the three buildings, the taxi's horn, the racer). The tutorial
+    takes the tap as before. Nothing is published per move.
+  - `isPrimary` is kept: a finger that lands while another is down anywhere (a thumb on the stick
+    or the gas) is a second touch. It never pans, as on the web, and it is not taken as an arrow's
+    or a tag's press either. A second-finger tap on the map still picks, because the web's `click`
+    path picks it.
+  - `panned` survives the lift's own tap and is cleared right after it (`settle()`, the web's
+    `setTimeout(0)`), so a drag from minutes ago cannot swallow a later tap.
+- **Fare pointers** now follow farepointers.js `update(aboard, gameOver ? [] : waiting)`. While a
+  rider is aboard, the drop-off arrow is the only one, and there are no rider pins once the run is
+  over. The app had been drawing both. Pointers are aimed at y = 0.1 and carry the mark's ground
+  point for the tap.
+- **Talkers' tags** (main.js `onEdgeTap`, `lookAtTalker`). The depot line's tag at the edge rides
+  the camera to the garage and tops up the line (`ShellWire.depotEdgeTap`). The racer's tag at the
+  edge chases the racer while it offers, and the first tap asks (`StoryWire.raceEdgeTapped`).
+  Otherwise a press on the racer's tag is `raceTalkRoot`'s `pointerup`: it readies at the line, or
+  takes the race on (`raceTalkTapped`). Whether a tag is at the edge is decided from the frame the
+  UI draws, because `SpeechModel`'s own host has no safe area.
+- **No pinch.** The web has no pinch zoom (the iOS shell turns the page's off, and `attachDragPan`
+  only steps aside for a second finger). The wheel zoom and the WASD pan are
+  `attachCameraControls`, a desktop debug tool.
+- **Proof**: `tools/pantrace.mjs` against `native/RocketRides/tools/pantrace` (the commands are in
+  their headers). The web side is the real `attachDragPan`, `createCityCamera`, `createBoost` and
+  `popHighlight`, under main.js's glue written out line for line, with scripted pointer events
+  dispatched into a stand-in canvas in main.js's listener order. Its `setTimeout` is the page's
+  task queue. The Swift side runs the same scripts through `MapPan.swift`. The taxi is a kinematic
+  stand-in on both sides. Five scenarios:
+  - `drag`: Loco held through a drag, a fresh press handing the camera back, a held finger holding
+    the return, a sub-slop smear as a tap.
+  - `second`: a second touch that never pans, and any pointer's release ending the drag.
+  - `arrow`: a look-out, its pick, the peek and the ride home; a look-out left alone; a drag
+    mid-ride dropping the flash.
+  - `talker`: the hold while the tag is up, and a touch ending it.
+  - `staged`: off free driving, the punch, a drift's carry, the opening follow under a drag, the
+    run over, the reset.
+
+  Every frame records the camera target, zoom, punch, `cameraTakenOver`, the idle clock, the
+  fingers, the glide, `panned` and the flash. **4320 lines, worst 8.5e-14 (a chase's x), no
+  divergence.**
+- **In the app**: checked in the simulator with real drags (the iOS Simulator tool): the map pans,
+  1.5 s later the camera rides home and the taxi flashes; a tap on a rider's edge pin rides out to
+  them and back. `shots/drag-pan.jpg`: the follow, a `-drag`, the ride home and the landing's
+  flash (`-play arcade -vignette 0 -tutorial 0 -drag "697,201,437,311,1,0.5" -steps 150 / 196 / 207`).
+
+### The survey: every default-on input on the web, and the app
+
+The web's default player is a landscape phone in Joystick mode, not in debug or shot mode.
+
+| Input (web) | App |
+|---|---|
+| The stick (joystick.js), the pedals and their slide (main.js L7195, pedalzones.js) | Had them (`UI/ControlsView.swift`). The interim half-screen stick and pedals under them are gone. |
+| Drag to pan (camera.js `attachDragPan`, main.js L2495), the idle return (L5265) | **Ported** (above) |
+| Tap a rider, a drop-off, a package, a building; refuse a second rider (pick.js, main.js L4909-5022) | Had them, but only for a touch that came down on a rider or a package, or on the left half for a building. **Every map tap now picks.** |
+| Horn: tap the taxi (L4946) | Was unreachable (a left-half touch asked for buildings only, a right-half touch was a pedal). **Now reachable.** |
+| The racer: tap the car to ask, take it on, ready (L4922, L4966) | Was unreachable the same way. **Now reachable.** |
+| The racer's tag tapped (`raceTalkRoot` pointerup, L3624) | **Ported** for the tag. Not for the card: SwiftUI lays the docked card out by alignment, so its frame is not known to the touch layer. The car itself answers the same taps. |
+| A talker's edge tag (`onEdgeTap` → `lookAtTalker`: the depot line L1887, the racer L3612) | **Ported** |
+| Fare pointer tap → `lookAtMark` (farepointers.js, L5449), `rideHomeAfterPick` (L5014) | **Ported**, with the press dip |
+| The taxi's flash on the rides home | **Ported** |
+| Replay skip, vignette skip, a repair visit skipped, the tutorial's tap | Had them |
+| Pause, the pause menu, Settings (Sound is the mute), the hidden rows (five taps on the heading) | Had them |
+| Title (Story, Arcade, Scores, Settings, Credits), backstory, day card, robber line, New Move card, iris skip, run end (skip, initials, OK, retry), the race's Yep/Nope | Had them |
+| The splash's tap to skip (splash.js) | Left: the app has a load bar, not the animated splash, so there is nothing to skip |
+| The Claude credit egg (creditegg.js, on the Credits page) | Left: an animation and a sound of its own; Credits shows the name as text |
+| Keyboard (WASD/arrows, Space/B/F pedals, M mute, Esc/P pause, the cards' keys) | Left: a desktop's input. No hardware keyboard on the phone |
+| Gamepad (gamepad.js) | Left: live only with a pad connected; a `GCController` port is its own slice |
+| Audio unlock on the first gesture, contextmenu and `touchstart` guards | Not applicable (AVAudio, UIKit) |
+| Off by default on the web, so not ported: rider chips (`?chips=on`), the taxi finder (`?taxifinder=classic`), swipe steering, the route-band drag and its double-tap (`?drag=on`), the street tap (a no-op in Joystick mode), the bank job's skip, the lock beat. There are no long-presses on the default path. | — |
+
 ## Waiting on the phone
 
 From 2026-12-14 the slices are built and measured in the iOS Simulator only: the phone is away.
@@ -1561,6 +1662,7 @@ clone could not resolve the older commits.
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
 | `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, `sendFor*`, the depot run's and the lots' hooks (L1669-1855), the picker's errand branches and `claims`, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
 | `Game/TaxiFlash.swift` | `src/main.js` `flashTaxi`, `taxiFlashAge` (L1691, L10230); drawn by `TaxiMesh.setHighlight` (geometry/taxi.js `setHighlight`) | 275f61bb |
+| `Game/MapPan.swift` | `src/game/camera.js` (`attachDragPan`, `PAN_SLOP`, `PAN_LIMIT_*`); `src/main.js` `cameraTakenOver`, `releaseCameraToPlayer`, the camera return, `panToTaxi`, `lookAtMark`, `lookAtTalker`, `rideHomeAfterPick`, the camera list from `updateCameraReturn` down and the Loco punch (L2432-2499, L5129-5370, L9758-9864); `src/game/pick.js` (the tap's slop); `src/game/farepointers.js` (the pointer's press) | f18cf74e |
 | `Game/Hydraulics.swift`, `Vanish.swift`, `CrushSlowMo.swift` | `src/game/hydraulics.js`, `vanish.js`, `crushslowmo.js` | 820c970f, 0d6711e8, 5c415377 |
 | `Game/Patrol.swift` | `src/game/patrol.js` (the cruiser's life, the pin) | 91374738 |
 | `Game/Robbery.swift` | `src/game/robbery.js` (arrest.js as a protocol) | 91374738 |
