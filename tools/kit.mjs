@@ -30,7 +30,9 @@ const city = await readRRSC(cityPath);
 // city's copy, at zero scale, draws nothing).
 const KIT_TOO = new Set(['windscreen-flash']);
 const cityKeys = city.header.draws.filter((d) => !KIT_TOO.has(d.name)).map((d) => d.key);
-const cityKeySet = new Set(cityKeys);
+// Every bake draw, the kit-too ones included: the Snow Day pass compares against the whole bake, so
+// the windscreen's flash is the same draw on both days and is neither grafted nor hidden.
+const cityKeySet = new Set(city.header.draws.map((d) => d.key));
 // Shot mode's city and its frozen fair afternoon, but a real run rather than a shot: `?dev` goes
 // straight past the title and the opening into one, so the run's own meshes (the markers, the HUD's
 // world pieces, the pools) are built. `?hour` pins the clock where shot mode holds it.
@@ -148,9 +150,9 @@ if (!process.argv.includes('--nosnow')) {
   const snowSigs = await signatures(snowPage.page);
   const baseContent = new Map(baseSigs.filter((m) => cityKeySet.has(m.key)).map((m) => [m.key, m.content]));
   const snowContent = new Map(snowSigs.map((m) => [m.key, m.content]));
-  const same = cityKeys.filter((k) => snowContent.has(k) && baseContent.has(k) && snowContent.get(k) === baseContent.get(k));
+  const same = [...cityKeySet].filter((k) => snowContent.has(k) && baseContent.has(k) && snowContent.get(k) === baseContent.get(k));
   const sameSet = new Set(same);
-  const hides = cityKeys.filter((k) => !sameSet.has(k));
+  const hides = [...cityKeySet].filter((k) => !sameSet.has(k));
   const hiddenNames = new Set(city.header.draws.filter((d) => !sameSet.has(d.key)).map((d) => d.name));
   // The bulbs' twinkle is a grey scalar on each set's material (`holidayLights.update`): caught at 1,
   // so the app's node tint is the web's scalar itself (Game/SnowDay.swift).
