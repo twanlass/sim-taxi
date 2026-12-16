@@ -275,6 +275,11 @@ final class Boats {
             // the renderer blends an opaque one below 1.
             node.opacity = Float(boat.opacity)
             for child in kit.descendants(of: node) where child.draw != nil { child.opacity = Float(boat.opacity) }
+            // The hull and the wheelhouse cast (boats.js `castShadow`), though their materials are
+            // transparent for the fade: three's shadow map draws them whatever their opacity.
+            for child in [node] + kit.descendants(of: node) where child.name.hasPrefix("boat-specimen-") || child.name == "boat-house" {
+                child.castShadow = true
+            }
             if let gulls = boat.gulls, let g = kit.node("gulls", under: node) { gulls.pose(kit: kit, group: g) }
         }
     }

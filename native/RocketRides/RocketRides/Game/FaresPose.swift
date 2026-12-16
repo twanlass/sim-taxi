@@ -11,15 +11,6 @@ import simd
 // node to carry them, and the renderer has to be handed them: the pie's fill (`marker.uFill`, on
 // the crystal) and the beam's head (`ring.sweepHead`, on each disc's sweep).
 
-/// '#RRGGBB' as linear RGB, the space three keeps a material's colour in.
-func hexLinear(_ hex: String) -> SIMD3<Float> {
-    let v = UInt32(hex.dropFirst(), radix: 16) ?? 0xFFFFFF
-    func ch(_ shift: UInt32) -> Float {
-        let c = Double((v >> shift) & 0xFF) / 255
-        return Float(c < 0.04045 ? c * 0.0773993808 : pow(c * 0.9478672986 + 0.0521327014, 2.4))
-    }
-    return SIMD3(ch(16), ch(8), ch(0))
-}
 /// The multiplier that turns the colour a node was baked with into `hex`.
 private func tint(_ hex: String, from baked: String, scale: Double = 1) -> SIMD3<Float> {
     let a = hexLinear(baked)

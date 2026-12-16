@@ -231,12 +231,13 @@ final class LTrain {
     private(set) var headPos = SIMD3<Double>(0, 0, 0), headYaw = 0.0
     private(set) var tailPos = SIMD3<Double>(0, 0, 0), tailYaw = 0.0
 
-    /// LOOK: the beams' `uStrength` uniform (both `ltrainBeam` cones share one material).
+    /// The beams' `uStrength` uniform (both `ltrainBeam` cones share one material): the renderer's
+    /// cone (`ShaderFX.Kind.cone`), written in `pose`.
     private(set) var beamStrength = 0.0
     private(set) var beamLevel = 0.0
-    /// LOOK: `uLFade`, the shader's eight slots (x, z, strength; 0 for an empty one): the structure and
+    /// `uLFade`, the shader's eight slots (x, z, strength; 0 for an empty one): the structure and
     /// the train dither down to FADE_FLOOR within FADE_IN..FADE_OUT of each, and past the coast
-    /// (`LTrainK.uLCoast`, `COAST_BAND`).
+    /// (`LTrainK.uLCoast`, `COAST_BAND`). The renderer reads them through `shaderFade()`.
     private(set) var fadeSlots = [SIMD3<Double>](repeating: SIMD3(0, 0, 0), count: LTrainK.FADE_SLOTS)
 
     private var sparkWait: Double
@@ -437,6 +438,23 @@ final class LTrain {
         nodes.head?.setEuler(0, headYaw, 0)
         nodes.tail?.setPosition(tailPos.x, tailPos.y, tailPos.z)
         nodes.tail?.setEuler(0, tailYaw, 0)
-        // LOOK: `beamStrength` is the two cones' shared `uStrength`; the kit has no lever for it yet.
+        // The two cones' shared material: `uColor` PALETTE.headlightBeam, `uStrength` beamStrength.
+        for b in nodes.beams {
+            b.shade = ShaderFX.EFFECT
+            b.params[0] = SIMD4(ShaderFX.Kind.cone.rawValue, 0, 0, 0)
+            b.params[1] = SIMD4(LTrain.beamColor, Float(beamStrength))
+        }
+    }
+
+    /// PALETTE.headlightBeam (#FFE2A6), linear, as three holds the uniform.
+    static let beamColor = hexLinear("#FFE2A6")
+
+    /// FADE_UNIFORMS as the renderer takes them (`ShaderState`): the slots, `uLCoast`, and
+    /// `uLRadius` with `uLCoastBand` in w.
+    func shaderFade() -> (slots: [SIMD3<Float>], coast: SIMD4<Float>, radius: SIMD4<Float>) {
+        let c = K.uLCoast
+        return (fadeSlots.map { SIMD3(Float($0.x), Float($0.y), Float($0.z)) },
+                SIMD4(Float(c.0), Float(c.1), Float(c.2), Float(c.3)),
+                SIMD4(Float(K.FADE_IN), Float(K.FADE_OUT), Float(K.FADE_FLOOR), Float(K.COAST_BAND)))
     }
 }

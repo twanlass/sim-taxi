@@ -25,7 +25,11 @@ const list = process.argv.includes('--list');
 export const KIT_SEED = 71624;
 
 const city = await readRRSC(cityPath);
-const cityKeys = city.header.draws.map((d) => d.key);
+// The windscreen's flash (game/windshield.js \`makeFlash\`) is parked at zero scale from the start, so
+// the bake took it for standing city; the game moves it on a crash, so the kit holds it too (the
+// city's copy, at zero scale, draws nothing).
+const KIT_TOO = new Set(['windscreen-flash']);
+const cityKeys = city.header.draws.filter((d) => !KIT_TOO.has(d.name)).map((d) => d.key);
 const cityKeySet = new Set(cityKeys);
 // Shot mode's city and its frozen fair afternoon, but a real run rather than a shot: `?dev` goes
 // straight past the title and the opening into one, so the run's own meshes (the markers, the HUD's
@@ -92,7 +96,26 @@ await page.evaluate(async () => {
   scene.add(skaters);
 });
 const look = await lookState(page);
+// The tree sway's anchors (game/treesway.js reads \`aEntry.xy\` off the two meshes it moves, the
+// props and the canopy fuzz, both standing city): runs of vertices sharing one, as
+// [start, count, x, z]. A hundred-odd runs between them; the app checks the vertex counts.
+const treeSway = await page.evaluate(() => {
+  const out = {};
+  for (const name of ['props', 'canopy-fuzz']) {
+    const a = window.__taxi.scene.getObjectByName(name)?.geometry?.attributes?.aEntry;
+    if (!a) continue;
+    const runs = [];
+    for (let i = 0; i < a.count; i++) {
+      const last = runs[runs.length - 1];
+      if (last && last[2] === a.getX(i) && last[3] === a.getY(i)) last[1] += 1;
+      else runs.push([i, 1, a.getX(i), a.getY(i)]);
+    }
+    out[name] = { vertices: a.count, runs };
+  }
+  return out;
+});
 const dump = await dumpScene(page, { except: cityKeys, look, tree: true, still: true });
+dump.header.treeSway = treeSway;
 const baseSigs = await signatures(page);
 // The road's wear (game/roadpaint.js): the splat map the ground's shader reads, as RGBA8 after the blob.
 const wear = await page.evaluate(async () => {

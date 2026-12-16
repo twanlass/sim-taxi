@@ -1439,20 +1439,76 @@ with instance alpha. Simulator only, as a sanity check.
 
 **Still open** (`grep -rn "LOOK:" native/RocketRides/RocketRides`), and why:
 
-- Shaders of their own, not small: the L train's beams (`uStrength`) and its fade slots
-  (`uLFade`), the police helicopter's beam, pool and shade (`uStrength`, `glow` stands in), the
-  manhole steam (billboarded in the vertex shader), the tree sway (a vertex shader over every
-  tree), the race rival's underglow (vertex alpha, additive).
-- Meshes the kit does not hold: the windscreen's starburst flash (built on the first crash), the
-  race rival's clone for its wreck.
+- The race rival's clone for its wreck (`raceRivalWreckWarm` is in the kit, unposed).
 - Screen overlays (UI, not the renderer): `#siren-glow`, `#robbery-glow`, the replay's white flash.
 - Other slices': the taxi's highlight flash (errand polish), the dent on a bust, the iris zoom and
   the trail's rubber and flame (the crash slice's), `keepClear` for the donut shop's cruiser.
-- Descriptive notes that are drawn as written (the effects' materials, the clouds, the fare
-  board's paint): left as the record of what the web does.
-- Transparent casters in general: the renderer still leaves a transparent material out of the
-  shadow pass unless its node says otherwise; the web's boats, blast shards and tyres cast. A
-  per-kit decision, not made here.
+- Descriptive notes that are drawn as written (the effects' materials, the fare board's paint):
+  left as the record of what the web does.
+- The L train's fade in the title reel: the reel is not ported, so its slot list is the board's.
+
+## The effects' own shaders (`native-shaders`)
+
+The looks the web draws with a shader of their own, each ported from its node or GLSL twin into the
+uber shader (`Render/Shaders.metal`). No new pipeline: each rides a pipeline it already had (the
+transparent or the additive one, `vs_shadow` for the sway), behind one of the three DrawU flag bits
+left (`ShaderFX` in Render/Kit.swift, where the game modules can set them from the Mac traces):
+
+- **`EFFECT`** (bit 29, kind in `tuneA.x`, uniforms in the node's `params`). The fragment returns
+  early for the additive kinds, written raw as the web's `display` twins are (no grade, no haze):
+  - *the L train's beams* (geometry/lights.js `coneNodes`): along = local x / CONE_LEN, the
+    facing term off the view-space normal, `uColor` headlightBeam and `uStrength` from `setBeams`
+    (the train's own position, as main.js passes it, not the taxi's);
+  - *the helicopter's beam, pool and shade* (game/policeheli.js NODES, the soft look): the beam's
+    along is the cone's local x, the discs' radius `length(local.xy)`. The beam is scaled
+    (length, R, R), so the effect kinds take the normal through `M · n / s²` (three's
+    `normalMatrix`); with the plain model matrix the facing term doubled and the beam drew twice
+    as bright as the web's;
+  - *the manhole steam* (game/manholesteam.js `steamNodes`): the twelve-puff fbm column on its
+    fixed quad, the plume coordinate from the vertex index (six a vent) and the wind's winding,
+    each vent's seed and kick in `params` (three vents in this city; more would need a buffer,
+    and `ManholeSteam.pose` says so), and the Lambert modifiers on base, alpha and emissive.
+- **`LFADE`** (bit 30): the deck, the bents and the cars dither out over the board's pins
+  (game/gpultrain.js `fadeNodesOn`): eight slots, the coast band, the WebGPU Bayer with rows
+  counted down the screen, a discard before the alpha test. Set at load on the draws by name;
+  the sun's map has no discard, as on the web. `Game.ltrainFadePoints()` is main.js's list (the
+  visible pins and drop-offs); the bank job's cut hands over its own.
+- **`SWAY`** (bit 31): game/treesway.js `nodes()` in `vs_main` and `vs_shadow`, over the city's
+  `props` and `canopy-fuzz` draws. Each vertex's trunk (`aEntry.xy`) is baked as runs in the
+  kit's header (`treeSway`, tools/kit.mjs: 101 and 34 runs over 33 177 and 6 426 vertices),
+  expanded to a float2 buffer at load (`[[buffer(13)]]`). The flag is set **only while a slot
+  rings** (`TreeSway.live() > 0`), so an idle frame runs those vertices exactly as before.
+
+Three smaller things came with it:
+
+- **Vertex alpha** (DrawU 32768, `valpha` at buffer 10): a colour baked with itemSize 4 now gives
+  the kit its fourth component (`tools/rrsc.mjs`, `alpha`), applied where the material has
+  `vertexColors`, as three does. That is the race rival's underglow (now `materialColor` and
+  `materialOpacity`, for a mesh the bake caught at 0 and mid-kick) and also **the clouds' rim
+  fade** (geometry/cloud.js bakes it per vertex), which had been drawing hard-edged.
+- **The windscreen's starburst** (game/windshield.js `makeFlash`): the bake holds it as standing
+  city parked at zero scale, so tools/kit.mjs now dumps it into the kit too (`KIT_TOO`), and
+  `CrashWire` poses it from `Windshield.flash` (position, scale, `materialOpacity`).
+- **Transparent casters**, decided per kit: the blast's shards and tyres cast (blast.js: the
+  shadow is half of what sells the bounce), and so do the boats' hulls and wheelhouses
+  (boats.js `castShadow`, their materials transparent only for the coast fade). Everything else
+  transparent stays out, as before.
+
+**Proof**: web | app stills (`tools/macstill`, which now reads `-ltrain " x,z"` (train parked at
+cruise there), `-lfade " x,z"` (one more fade point), `-steamtime <s>` and `-swaykick
+"x,z,dx,dz,strength,age"`; a value starting with a minus needs the leading space):
+`shots/shaders-ltrain.jpg` (beams in the rain, the deck dithering over a point),
+`shaders-heli.jpg`, `shaders-steam.jpg` (vent at 12.56, 26.54, clock 40), `shaders-sway.jpg` (web
+top, app below; unkicked left, kicked right), `shaders-clouds.jpg` (web top), `shaders-flash.jpg`
+(app, four frames of a crash: the starburst fading over the windscreen). The underglow has no
+still: `?race=soon` did not bring a racer within a minute of headless play. Traces at zero:
+ambient (all 19), world, story (all 34).
+
+**Cost** (simulator, median GPU ms, a sanity check only): arcade 0.23 before, 0.21 after; story
+with the helicopter up in the rain 0.240 before, 0.244 after. On the phone, two things to watch:
+the **sway**, one more branch and a four-slot loop per vertex over 40k vertices in two passes, but
+only on frames a tree is ringing; and the **steam**, twelve noise lookups per fragment over three
+quads, the most expensive fragment of this slice per pixel, at a few thousand pixels a vent.
 
 ## Waiting on the phone
 
@@ -1600,6 +1656,7 @@ clone could not resolve the older commits.
 | `Game/Robbery.swift` | `src/game/robbery.js` (arrest.js as a protocol) | 91374738 |
 | `Game/BankJob.swift` | `src/game/bankjob.js` (+ main.js's `fares.setBankStop` inputs) | 91374738 |
 | `Game/PoliceHeli.swift` | `src/game/policeheli.js`; main.js `heliTarget` (untraced) | 91374738 |
+| `Game/GameShaders.swift`, `Render/Shaders.metal`: effects, L fade, tree sway | `src/game/gpultrain.js`, `policeheli.js`, `manholesteam.js`, `treesway.js`, `windshield.js`, `src/geometry/lights.js` (`coneNodes`) | 5228e06f |
 | `Game/Race.swift`, `Hydraulics.swift` | `src/game/race.js`, `hydraulics.js` | 91374738 |
 | `Game/CashTrail.swift`, `CopLights.swift`, `SirenGlow.swift`, `RobberyGlow.swift`, `EffectsShared.swift` | `src/game/cashtrail.js`, `coplights.js`, `sirenglow.js`, `robberyglow.js` | 91374738 |
 

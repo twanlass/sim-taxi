@@ -1298,14 +1298,16 @@ final class Race {
                 n.opacity = Float(rival.fadersOpacity)
             }
             if let glow = kit.node("race-rival-glow", under: group) {
-                // LOOK: the underglow's material (unlit, additive, vertex alpha, depthWrite off) is
-                // built with `opacity: 0`, and each frame the web sets `material.opacity =
-                // glowOpacity` (absolute: fade * (GLOW_REST + (1 - GLOW_REST) * beat)) and
-                // `material.color = racerGlow * (1 + GLOW_HOT * beat)` (linear, over 1 on a kick).
-                // Here: opacity as the absolute value, tint as the colour's multiplier.
+                // The underglow's material (unlit, additive, vertex alpha, depthWrite off) is built
+                // with `opacity: 0`, and each frame the web sets `material.opacity = glowOpacity`
+                // (absolute: fade * (GLOW_REST + (1 - GLOW_REST) * beat)) and `material.color =
+                // racerGlow * (1 + GLOW_HOT * beat)` (linear, over 1 on a kick). The kit caught the
+                // material at 0, so the opacity goes in whole (`materialOpacity`); the vertex alpha
+                // (the colour's fourth component: solid under the car, 0 at the rim) is the bake's.
+                // The colour goes in whole too (`materialColor`): the kit caught it on a kick.
                 glow.scale = SIMD3(Float(rival.glowScale), 1, Float(rival.glowScale))
-                glow.opacity = Float(rival.glowOpacity)
-                glow.tint = SIMD3(repeating: Float(glowColor.x != 0 ? rival.glowColor.x / glowColor.x : 1))
+                glow.materialOpacity = Float(rival.glowOpacity)
+                glow.materialColor = SIMD3(Float(rival.glowColor.x), Float(rival.glowColor.y), Float(rival.glowColor.z))
             }
         }
         if let offer = kit.node("race-offer") {

@@ -139,6 +139,9 @@ final class CrashWire {
     private var kitPods: [(lamp: TaxiDamageRig.Lamp, node: KitNode)] = []
     private var kitEjection: [(CrNode, KitNode)] = []
     private var kitPerson: KitNode?
+    /// The windscreen's starburst (windshield.js `makeFlash`): standing city in the bake (it is
+    /// parked at zero scale from load), so the kit holds a copy of its own to move (tools/kit.mjs).
+    private var kitFlash: KitNode?
     private var kitLimbs: [String: KitNode] = [:]
 
     init(game: Game, kit: Kit?) {
@@ -679,6 +682,13 @@ final class CrashWire {
                      "struck-glass", "carDamageLids", "carDamageOpenings", "carDamageLamps", "carDamageWires"] {
             if let n = kit.node(name) { n.visible = true } else { missing.append(name) }
         }
+        kitFlash = kit.node("windscreen-flash")
+        if kitFlash?.draw == nil { missing.append("windscreen-flash") }
+        // Transparent casters: three's shadow map draws a caster whatever its material's opacity,
+        // and the web's shards and tyres cast (blast.js: "the shadow is half of what sells the
+        // bounce"). The renderer leaves a transparent material out unless its node says so; a slot
+        // emptied to alpha 0 is parked at zero scale, so it casts nothing.
+        for name in ["blast-shards", "blast-tyres"] { kit.node(name)?.castShadow = true }
         if !missing.isEmpty { print("[native] crash: the kit lacks \(missing.prefix(6)) (\(missing.count)): re-bake it") }
     }
 
@@ -707,6 +717,14 @@ final class CrashWire {
         for (lamp, k) in kitPods {
             k.position = v(lamp.podPosition)
             k.setEuler(0, 0, lamp.podRotZ)
+        }
+        if let k = kitFlash, let f = windshield.flash {
+            // Unlit, additive, no depth test (drawn over the cab it came out of); its material's
+            // opacity is FLASH_PEAK x (1 - f)^2, which the kit caught at 1.
+            k.position = v(f.position)
+            k.scale = v(f.scale)
+            k.visible = f.visible && f.scale.x > 0
+            k.materialOpacity = Float(f.opacity)
         }
         for (n, k) in kitEjection {
             k.position = v(n.position)

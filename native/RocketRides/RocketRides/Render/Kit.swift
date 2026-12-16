@@ -55,6 +55,7 @@ final class KitNode {
         shape = n.shape; draw = n.draw; rest = n.rest; renderOrder = n.renderOrder
         dissolve = n.dissolve; opaque = n.opaque; tintsEmissive = n.tintsEmissive
         castShadow = n.castShadow; materialOpacity = n.materialOpacity; bloomScale = n.bloomScale
+        materialColor = n.materialColor
     }
 
     let renderOrder: Float
@@ -77,6 +78,10 @@ final class KitNode {
     /// transparent material the bake caught at 0 (the depot's weld glow, `opacity` = the arc's level),
     /// which no multiplier (`opacity` above) can lift. `opacity` still multiplies it.
     var materialOpacity: Float? = nil
+    /// The material's own `color` (linear) as the web sets it at run time, in place of the baked
+    /// one, for a material the bake caught mid-change (the race rival's underglow, caught on a
+    /// kick at 1.9x its colour). `tint` still multiplies it.
+    var materialColor: SIMD3<Float>? = nil
     /// True draws a mesh the bake caught `transparent` as an opaque one (depth written, in the shadow
     /// pass, below 1 faded like any opaque mesh): three's `transparent = false` at run time, which a
     /// kit cannot carry. The roadworks zone's pools and placed meshes, baked mid-warm-up.
@@ -229,4 +234,52 @@ final class Kit {
             }
         }
     }
+}
+
+// The uber shader's own effects (Render/Shaders.metal), here rather than in Renderer.swift so the
+// game modules that set them build into the Mac traces, which take Kit.swift and leave Metal out.
+
+/// '#RRGGBB' as linear RGB, the space three keeps a material's colour in.
+func hexLinear(_ hex: String) -> SIMD3<Float> {
+    let v = UInt32(hex.dropFirst(), radix: 16) ?? 0xFFFFFF
+    func ch(_ shift: UInt32) -> Float {
+        let c = Double((v >> shift) & 0xFF) / 255
+        return Float(c < 0.04045 ? c * 0.0773993808 : pow(c * 0.9478672986 + 0.0521327014, 2.4))
+    }
+    return SIMD3(ch(16), ch(8), ch(0))
+}
+
+/// DrawU flag bits 29-31 (a node's `shade`).
+enum ShaderFX {
+    /// An effect of the game's own, a shader per kind (`Kind`), its uniforms in the node's params:
+    /// tuneA.x the kind. Like the glint, it draws its look where the bake marked the mesh cost only.
+    static let EFFECT: UInt32 = 536870912
+    /// The L train's dither (game/gpultrain.js `fadeNodesOn`): set at load on the draws that wear it,
+    /// read off `ShaderState.ltrainFade`. The sun's map has no discard, as on the web.
+    static let LFADE: UInt32 = 1073741824
+    /// The tree sway's vertex offset (game/treesway.js), per frame on the two meshes with anchors,
+    /// only while a slot rings: an idle frame runs their vertices exactly as before.
+    static let SWAY: UInt32 = 2147483648
+    /// The effects' kinds (Shaders.metal `EFFECT_*`).
+    enum Kind: Float {
+        case cone = 1, heliBeam = 2, heliPool = 3, heliShade = 4, steam = 5
+    }
+}
+
+/// The game's shader uniforms that are not a node's: the L train's fade (game/ltrain.js
+/// FADE_UNIFORMS) and the tree sway's slots (game/treesway.js). Handed over each frame
+/// (`Game.shaderState()`); the defaults fade nothing and sway nothing.
+struct ShaderState {
+    /// `uLFade`: (x, z, strength) for each of the eight slots, 0 strength empty.
+    var ltrainFade = [SIMD3<Float>](repeating: .zero, count: 8)
+    /// `uLCoast`, and (FADE_IN, FADE_OUT, FADE_FLOOR, COAST_BAND). Far coasts fade nothing.
+    var ltrainCoast = SIMD4<Float>(repeating: 1e6)
+    var ltrainRadius = SIMD4<Float>(1, 2, 1, 1)
+    /// True while a slot is ringing (`TreeSway.live() > 0`): the two meshes take the vertex code only then.
+    var swayLive = false
+    /// `uSway` (x, z, t0, strength) and `uSwayDir`, four each; (time, KERB_H, MATCH2, LIFE);
+    /// (DECAY, K, FREQ, CROSS_FREQ); CROSS_AMP.
+    var sway = [SIMD4<Float>](repeating: SIMD4(0, 0, -99, 0), count: 4)
+    var swayDir = [SIMD2<Float>](repeating: SIMD2(1, 0), count: 4)
+    var swayT = SIMD4<Float>(), swayK = SIMD4<Float>(), swayC = SIMD4<Float>()
 }

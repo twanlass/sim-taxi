@@ -188,7 +188,7 @@ final class PoliceHeli {
     private(set) var beam = PoliceHeliNode()
     private(set) var pool = PoliceHeliNode()
     private(set) var shade = PoliceHeliNode()
-    /// LOOK: the three materials' `uStrength` uniform (`uColor` is PALETTE.headlightBeam #FFE2A6 on
+    /// The three materials' `uStrength` uniform (`uColor` is PALETTE.headlightBeam #FFE2A6 on
     /// the beam and pool; the shade ignores it). All three are transparent, depthWrite off; beam and
     /// pool additive (renderOrder 2), shade normal blending (renderOrder 1); the beam is double-sided
     /// and never frustum-culled. Written every frame the light is visible:
@@ -497,11 +497,16 @@ final class PoliceHeli {
         if let light = kit.node("heliSearchlight") {
             light.visible = lightVisible
             if !lightVisible { return }
-            // LOOK: `uStrength` on each of the three (see `beamStrength`); `glow` carries it until the
-            // three shaders exist natively.
-            if let n = kit.node("heliBeam", under: light) { put(n, beam); n.glow = Float(beamStrength) }
-            if let n = kit.node("heliPool", under: light) { put(n, pool); n.glow = Float(poolStrength) }
-            if let n = kit.node("heliShade", under: light) { put(n, shade); n.opacity = Float(shadeStrength) }
+            // The three shaders (the renderer's `Effect.heliBeam`, `.heliPool`, `.heliShade`, the
+            // soft look), each with its `uColor` and `uStrength` (see `beamStrength`).
+            func paint(_ n: KitNode, _ kind: ShaderFX.Kind, _ strength: Double) {
+                n.shade = ShaderFX.EFFECT
+                n.params[0] = SIMD4(kind.rawValue, 0, 0, 0)
+                n.params[1] = SIMD4(LTrain.beamColor, Float(strength))
+            }
+            if let n = kit.node("heliBeam", under: light) { put(n, beam); paint(n, .heliBeam, beamStrength) }
+            if let n = kit.node("heliPool", under: light) { put(n, pool); paint(n, .heliPool, poolStrength) }
+            if let n = kit.node("heliShade", under: light) { put(n, shade); paint(n, .heliShade, shadeStrength) }
         }
     }
 }
