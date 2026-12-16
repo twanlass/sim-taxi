@@ -1668,7 +1668,7 @@ Now (boot.js's order):
 - `Game/Splash.swift` is splash.js's timeline and its new `createSplashSim` (the drop pulled out of
   `createSplash` into a sim with no WebGL in it, so it can be traced): `splashPose`, the touchdowns,
   the burnout, the launch, `exitTime`, the hit-stop, the shake, every burst and every sound.
-  `Game/SplashLogo.swift` is splashlogo.js's debris. `Game/SplashPlayer.swift` runs them and turns
+  `Game/SplashLogo.swift` is splashlogo.js's debris. `Render/SplashPlayer.swift` (beside the renderer it drives, so the trace tools that compile `Game/*.swift` stay renderer-free) runs them and turns
   them into a frame. The effects are the game's own pools (`Dust`, `Sparks`, `Flames`, `LocoFlame`,
   `Blast`, `SkidMarks`) at the splash's seeds.
 - The letters are **baked**, not re-derived (`node tools/splashbake.mjs`): the web cuts each glyph
