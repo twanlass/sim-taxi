@@ -337,15 +337,15 @@ func pickClipPlace(_ move: String, _ s: ClipSite, _ book: ReelBook, _ player: Re
 /// moveclip.js's measured frame. The drawn taxi is a lot more car than CAR_LEN: 4.1 long, 2.4 across
 /// the mirrors and 3.1 to the top of the roof sign, and framing that by hand cut the roof off on the
 /// spin, so the frame is the box swept over the whole loop, projected.
-private let BODY_HALF_W = 1.2
-private let BODY_TOP = 3.1
+let BODY_HALF_W = 1.2
+let BODY_TOP = 3.1
 let CLIP_FRAME_MARGIN = 1.15
-private let CLIP_SEAM = 0.25
+let CLIP_SEAM = 0.25
 
 /// The clip camera's axes: three's `lookAt` from VIEW_DIR (the city camera never turns in play).
-private let CLIP_Z = simd_normalize(VIEW_DIR)
-private let CLIP_X = simd_normalize(simd_cross(SIMD3<Double>(0, 1, 0), CLIP_Z))
-private let CLIP_Y = simd_cross(CLIP_Z, CLIP_X)
+let CLIP_Z = simd_normalize(VIEW_DIR)
+let CLIP_X = simd_normalize(simd_cross(SIMD3<Double>(0, 1, 0), CLIP_Z))
+let CLIP_Y = simd_cross(CLIP_Z, CLIP_X)
 
 /// moveclip.js `frameRun`: the box the car (and the car being passed) sweeps over one loop, in the
 /// clip camera's view space from `eye`, measured relative to the camera's track.
@@ -490,12 +490,15 @@ final class MoveClipRun {
     }
 
     /// The view matrix of the camera now (three's `lookAt`, as Camera.swift builds it).
-    var viewMatrix: simd_float4x4 {
-        let p = eye, x = CLIP_X, y = CLIP_Y, z = CLIP_Z
+    var viewMatrix: simd_float4x4 { clipViewMatrix(eye) }
+}
+
+/// The clip camera's view matrix from `p` (three's `lookAt` down VIEW_DIR, as Camera.swift builds it).
+func clipViewMatrix(_ p: SIMD3<Double>) -> simd_float4x4 {
+        let x = CLIP_X, y = CLIP_Y, z = CLIP_Z
         return simd_float4x4(columns: (
             SIMD4(Float(x.x), Float(y.x), Float(z.x), 0),
             SIMD4(Float(x.y), Float(y.y), Float(z.y), 0),
             SIMD4(Float(x.z), Float(y.z), Float(z.z), 0),
             SIMD4(Float(-simd_dot(x, p)), Float(-simd_dot(y, p)), Float(-simd_dot(z, p)), 1)))
-    }
 }
