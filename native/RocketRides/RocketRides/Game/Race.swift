@@ -266,6 +266,13 @@ struct RaceRivalMesh {
 final class RaceWreck {
     let position: SIMD3<Double>, quaternion: SIMD4<Double>
     let mesh: RaceRivalMesh
+    /// The shell as the crash's wreckage leaves it this frame (Game/CrashWire.swift writes it from
+    /// its stand-in): the pose, and the scorch's `tint` and `toward` (game/wreckage.js).
+    struct Draw {
+        var position: SIMD3<Float>, quaternion: simd_quatf, scale: SIMD3<Float>, visible: Bool
+        var tint: SIMD3<Float>, toward: SIMD4<Float>
+    }
+    var draw: Draw? = nil
     init(position: SIMD3<Double>, quaternion: SIMD4<Double>, mesh: RaceRivalMesh) {
         self.position = position; self.quaternion = quaternion; self.mesh = mesh
     }
@@ -1061,9 +1068,11 @@ final class Race {
     }
 
     /// The racer written off: its shell handed to the wreck path as it stands, and the live one hidden.
-    /// LOOK: the web clones `rival.shell` (ghost outlines stripped, materials cloned with
-    /// `alphaHash = false` and `opacity = 1`) at the group's world transform; `warmWreckOf(scene,
-    /// rival.shell, 'raceRival')` has a hidden prototype of each part in the scene at load ('raceRivalWreckWarm').
+    /// The web clones `rival.shell` (ghost outlines stripped, materials cloned with `alphaHash = false`
+    /// and `opacity = 1`) at the group's world transform. The app has no clone: the clone is drawn by
+    /// the live group itself, which nothing else needs until the run resets (`pose(kit:)`, while
+    /// `lastWreck.draw` is set). `warmWreckOf`'s hidden prototype ('raceRivalWreckWarm') is three's
+    /// shader warm-up and has nothing to do on Metal, whose pipelines are built at launch.
     private func wreck() -> AnyObject? {
         let shell = RaceWreck(position: rival.position, quaternion: rival.quaternion, mesh: rival)
         rival.shellVisible = false
@@ -1254,6 +1263,7 @@ final class Race {
     /// Play again: the racer off the road on the spot, whatever the race was doing, and the run's
     /// tallies and first-race countdown as the system was built.
     func reset() {
+        lastWreck = nil         // the crash's reset took its shell off the scene
         if state.phase != "waiting" && state.phase != "leaving" { leave() }
         taxi.parked = false
         retire()
@@ -1270,6 +1280,41 @@ final class Race {
 
     /// The web has no InstancedMesh here.
     func instances() -> [String: InstanceSet] { [:] }
+
+    /// Whether the live group was last posed as the wreck, so the paint and outlines go back once.
+    private var wreckPosed = false
+
+    /// The wreck's clone, drawn by the live group: at the shell's pose, the shell shown, the dissolve
+    /// off (`alphaHash = false`, `opacity = 1`), the glow at full (its cloned material's `opacity = 1`;
+    /// nothing writes it again), the ghost outlines stripped, and the wreckage's scorch on every draw.
+    private func poseWreck(_ kit: Kit) {
+        guard let group = kit.node("race-rival") else { return }
+        let draws = kit.descendants(of: group).filter { $0.draw != nil }
+        guard let w = lastWreck?.draw else {
+            if wreckPosed {
+                for n in draws {
+                    n.tint = SIMD3(1, 1, 1); n.toward = .zero
+                    if n.name.hasPrefix("ghost") { n.visible = true }
+                }
+                wreckPosed = false
+            }
+            return
+        }
+        wreckPosed = true
+        group.position = w.position
+        group.quaternion = w.quaternion
+        group.scale = w.scale
+        group.visible = true
+        kit.node("race-rival-shell", under: group)?.visible = w.visible
+        for n in draws {
+            if n.name.hasPrefix("ghost") { n.visible = false; continue }
+            n.dissolve = false
+            n.opacity = 1
+            n.tint = w.tint
+            n.toward = w.toward
+        }
+        kit.node("race-rival-glow", under: group)?.materialOpacity = 1
+    }
 
     /// Write the kit's nodes as the web leaves its meshes after `update`.
     func pose(kit: Kit) {
@@ -1310,6 +1355,7 @@ final class Race {
                 glow.materialColor = SIMD3(Float(rival.glowColor.x), Float(rival.glowColor.y), Float(rival.glowColor.z))
             }
         }
+        poseWreck(kit)
         if let offer = kit.node("race-offer") {
             offer.visible = offerVisible
             offer.setPosition(offerPosition.x, offerPosition.y, offerPosition.z)

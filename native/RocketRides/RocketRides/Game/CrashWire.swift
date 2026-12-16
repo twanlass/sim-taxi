@@ -96,6 +96,8 @@ final class CrashWire {
     private final class Shell {
         let car: Car
         let node: CrNode
+        /// What a guest's owner handed over (`guestWreck`): the racer's draws its own shell.
+        var guest: AnyObject? = nil
         init(car: Car, node: CrNode) { self.car = car; self.node = node }
     }
     /// The struck cars' shells under the wreckage, and the ones Crushin' It is vanishing.
@@ -129,6 +131,8 @@ final class CrashWire {
 
     /// `-crash <seconds>`: that long into the run, drive the taxi into the nearest car.
     private var forceAt: Double?
+    /// `-crashguest 1`: `-crash` picks only a guest car (the street racer, with `-race 1`).
+    private var forceGuest = false
     private var runTime = 0.0
     private var forced = false
 
@@ -225,6 +229,7 @@ final class CrashWire {
 
         let d = UserDefaults.standard
         if d.object(forKey: "crash") != nil { forceAt = max(0, d.double(forKey: "crash")) }
+        forceGuest = d.bool(forKey: "crashguest")
         if let kit { bind(kit) }
     }
 
@@ -322,7 +327,9 @@ final class CrashWire {
         node.position = ws.position
         node.quaternion = ws.quaternion
         if !scorched.contains(where: { $0 === car }) { scorched.append(car) }
-        return Shell(car: car, node: node)
+        let shell = Shell(car: car, node: node)
+        shell.guest = ws.guest
+        return shell
     }
 
     /// `crushLanding` (L4222-4255): Big Air came down on a car.
@@ -414,6 +421,18 @@ final class CrashWire {
         taxiDamage.update(dt)
         carDamage.update(dt)
         for shell in shells + crushShells {
+            if let rw = shell.guest as? RaceWreck {
+                // The racer's wreck is its own group (Race.poseWreck): a guest has no ambient slot
+                // to write, so the stand-in's pose and scorch go to the racer.
+                let n = shell.node
+                rw.draw = RaceWreck.Draw(
+                    position: SIMD3(Float(n.position.x), Float(n.position.y), Float(n.position.z)),
+                    quaternion: simd_quatf(ix: Float(n.quaternion.x), iy: Float(n.quaternion.y), iz: Float(n.quaternion.z), r: Float(n.quaternion.w)),
+                    scale: SIMD3(Float(n.scale.x), Float(n.scale.y), Float(n.scale.z)), visible: n.visible,
+                    tint: SIMD3(Float(n.tint.x), Float(n.tint.y), Float(n.tint.z)),
+                    toward: SIMD4(Float(CrashPalette.wreckChar.x), Float(CrashPalette.wreckChar.y), Float(CrashPalette.wreckChar.z), Float(scorchMix(n))))
+                continue
+            }
             traffic.writeWreckShell(shell.car, shell.node.visible ? shell.node.matrix : zeroMatrix, keep: shell.node.tint.x,
                                     mix: scorchMix(shell.node), soot: CrashPalette.wreckChar)
         }
@@ -513,6 +532,13 @@ final class CrashWire {
         else if let s = endSpot { iris.start({ IrisOut.Spot(x: s.x, y: 0.6, z: s.z) }, now: nowMs) }
     }
     func irisTick() { iris.tick(now: nowMs) }
+
+    /// `bustByPolice` (L4444-4447): the bust's ending looks at where the ram's shove leaves the taxi,
+    /// at WRECK_ZOOM, as a wreck's does.
+    func bustEnding(_ spot: XZ) {
+        endSpot = spot
+        endZoom = RunFlow.WRECK_ZOOM
+    }
 
     /// The run ended (the flow's `.end`): a timeout looks at the corner the fare was lost on, the
     /// shift's end at the taxi (L10050, L10074); the wreck set its own spot in `impact`.
@@ -628,7 +654,7 @@ final class CrashWire {
         if runTime < at { return }
         var best: Car? = nil
         var bestD = Double.infinity
-        for car in game.traffic.cars where car !== taxi && !car.crashed && !car.staged && car.state == "drive" {
+        for car in game.traffic.cars where car !== taxi && !car.crashed && !car.staged && car.state == "drive" && (!forceGuest || car.guest) {
             if car.lane.length - car.s < FORCE_GAP { continue }         // room ahead of it on its own lane
             // On the flat: an arched bridge's deck would put the wreck four units up in the air.
             let ax = car.x + cos(car.yaw) * FORCE_GAP, az = car.z - sin(car.yaw) * FORCE_GAP

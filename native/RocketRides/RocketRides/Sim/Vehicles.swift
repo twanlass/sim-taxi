@@ -314,6 +314,9 @@ extension Traffic {
     }
     /// What wreckShell does to the wreck's own instances: collapsed where it stood.
     func collapseWreck(_ car: Car) {
+        // A guest (the racer, the garbage truck, the fire engine, the plow) has no slot: -1. The web's
+        // typed-array writes at a negative index are no-ops; here they would land outside the buffer.
+        guard car.instanceIndex >= 0 else { return }
         let bodyInst = bodyMeshFor(car)
         let fronts = car.isTruck ? truckFrontCount : frontCount
         let matrix = compose(SIMD3(car.x, ROAD_Y, car.z), identityQ, .zero)
@@ -347,7 +350,7 @@ extension Traffic {
     /// The traffic's own pass skips a crashed car, so what is written here stays until the next call.
     /// `mix` of the way to `soot` after `keep` (the scorch's `lerp(base * keep, wreckChar, mix)`).
     func writeWreckShell(_ car: Car, _ matrix: M4, keep: Double, mix: Double = 0, soot: SIMD3<Double> = .zero) {
-        guard let rig else { return }
+        guard let rig, car.instanceIndex >= 0 else { return }     // a guest has no slot (collapseWreck)
         let slot = car.instanceIndex
         let bodyInst = bodyMeshFor(car)
         put(bodyInst, slot, matrix)

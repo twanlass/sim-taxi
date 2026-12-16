@@ -487,8 +487,9 @@ enum ReplayOverlay {
     /// `#replay` shown and `body.replaying` set (the HUD hides; a tap anywhere skips).
     case show
     case hide
-    // LOOK: `.replay-flash`, a full-screen white layer: opacity 0.85 to 0 over REPLAY_FLASH_MS
-    // (260 ms), ease-out, restarted on every cut and on the hand-back.
+    // `.replay-flash`, a full-screen white layer: opacity 0.85 to 0 over REPLAY_FLASH_MS (260 ms),
+    // ease-out, restarted on every cut and on the hand-back. Drawn by UI/ShellBridge.swift's
+    // `ReplayFlashView` (CrashWire counts the cuts into `cutFlashes`).
     case cutFlash
 }
 

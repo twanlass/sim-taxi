@@ -156,10 +156,12 @@ final class HUDModel: ObservableObject {
     }
     @Published var sirenGlow: SirenGlow? = nil
 
-    /// `robberyGlow.update` (L10348): `--rob-w` and the two alternating sets' red and blue, 0..1.
+    /// `robberyGlow.update` (L10348): `--rob-w`, and `--rob-a`/`--rob-a2`/`--rob-b`/`--rob-b2`, the
+    /// two alternating sets' colour at the centre and at the 45% shoulder, as the web writes them:
+    /// one rgba each, red and blue already mixed (robberyglow.js `mix`), channels 0..255.
     struct RobberyGlowWash: Equatable {
         var radius: CGFloat
-        var aRed: Double, aBlue: Double, bRed: Double, bBlue: Double
+        var a: SIMD4<Double>, a2: SIMD4<Double>, b: SIMD4<Double>, b2: SIMD4<Double>
     }
     @Published var robberyGlow: RobberyGlowWash? = nil
 
