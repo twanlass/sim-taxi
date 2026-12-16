@@ -84,7 +84,15 @@ struct FrameU {
     /// intensity (linear), w the decay exponent.
     var lightPos = (SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>())
     var lightCol = (SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>())
+    /// The L train's dither (`ShaderState`): eight slots, the coasts, the radii and the band.
+    var lfade = (SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>())
+    var lcoast = SIMD4<Float>(repeating: 1e6), lradius = SIMD4<Float>(1, 2, 1, 1)
+    /// The tree sway's four slots, their headings, and its clock and constants.
+    var sway = (SIMD4<Float>(0, 0, -99, 0), SIMD4<Float>(0, 0, -99, 0), SIMD4<Float>(0, 0, -99, 0), SIMD4<Float>(0, 0, -99, 0))
+    var swayDir = (SIMD4<Float>(1, 0, 0, 0), SIMD4<Float>(1, 0, 0, 0), SIMD4<Float>(1, 0, 0, 0), SIMD4<Float>(1, 0, 0, 0))
+    var swayT = SIMD4<Float>(), swayK = SIMD4<Float>(), swayC = SIMD4<Float>()
 }
+
 
 
 func v4(_ a: [Float]?, _ w: Float = 0) -> SIMD4<Float> {
@@ -180,6 +188,19 @@ final class Renderer {
     /// `material.visible`, which the bake caught false, so a node carrying this draws whatever the
     /// baked material said: the game's node visibility is the switch.
     static let GLINT: UInt32 = 268435456
+    /// Bits 29-31 and the effects' kinds live in Kit.swift (`ShaderFX`), where the game modules
+    /// that set them can reach them from the Mac traces, which build without Metal.
+    static let EFFECT = ShaderFX.EFFECT, LFADE = ShaderFX.LFADE, SWAY = ShaderFX.SWAY
+    typealias Effect = ShaderFX.Kind
+    /// The L's own draws that wear `fadeMaterial` (game/ltrain.js): the deck and bents in the
+    /// standing city, and the cars and their lamp pods in the kit. (The truss wears only the intro,
+    /// and the beams are cones.)
+    static let lfadeStanding: Set<String> = ["ltrain"]
+    static let lfadeKit: Set<String> = ["ltrain-car", "ltrainHeadlights", "ltrainTaillights"]
+    /// The frame's uniforms for the L's fade and the tree sway, from the game.
+    var shared = ShaderState()
+    /// Per vertex `aEntry.xy` for the swaying meshes (the kit's `treeSway`), by item order.
+    private var swayAnchors: [Int: MTLBuffer] = [:]
     /// Display values throughout, as the game: every material ends in display space and blends there
     /// (`installNodeGrade`, game/gpufog.js), so the targets are plain unorm, not sRGB.
     static let colorFormat = MTLPixelFormat.bgra8Unorm
@@ -358,6 +379,12 @@ final class Renderer {
             if g.uv != nil { flags |= 4096 }
             if d.vertexColors == false { flags |= 8192 }
             if d.pie == true, g.wall != nil { flags |= 65536 }
+            // A colour with an alpha (itemSize 4: the race rival's underglow, the clouds' rims):
+            // three multiplies the material's opacity by it under `vertexColors`, as a vertex alpha.
+            if g.alpha != nil && d.vertexColors == true { flags |= 32768 }
+            if (pi == 0 && Renderer.lfadeStanding.contains(d.name)) || (pi == 1 && kit != nil && Renderer.lfadeKit.contains(d.name)) {
+                flags |= Renderer.LFADE
+            }
             if weatherOn { flags |= Renderer.weatherFlags(d, standing: pi == 0) }
             // The kit marked these shader effects (cost only); the weather draws them.
             if flags & (524288 | 16777216) != 0 { flags &= ~UInt32(32) }
@@ -387,6 +414,18 @@ final class Renderer {
                      device.makeBuffer(length: cap * 4, options: .storageModeShared)!)
                 }
             }
+        }
+        // The tree sway's anchors: the kit carries aEntry.xy for the two meshes as runs of vertices
+        // (tools/kit.mjs), checked against the bake's own vertex count.
+        for it in draws where it.order < city.header.draws.count {
+            guard let runs = station.header.treeSway?[it.d.name] else { continue }
+            if runs.vertices != it.g.vertices { print("[native] tree sway: \(it.d.name) has \(it.g.vertices) vertices, the kit \(runs.vertices): re-bake"); continue }
+            var a = [Float](repeating: 1e6, count: it.g.vertices * 2)
+            for r in runs.runs where r.count == 4 {
+                let start = Int(r[0]), n = Int(r[1])
+                for v in start..<min(start + n, it.g.vertices) { a[v * 2] = Float(r[2]); a[v * 2 + 1] = Float(r[3]) }
+            }
+            swayAnchors[it.order] = device.makeBuffer(bytes: a, length: a.count * 4, options: .storageModeShared)
         }
         if weatherOn {
             for (k, it) in kitItems where it.u.flags & (262144 | 524288) != 0 {
@@ -664,6 +703,19 @@ final class Renderer {
                 }
             }
         }
+        let st = shared
+        withUnsafeMutableBytes(of: &f.lfade) { b in
+            for (i, s) in st.ltrainFade.prefix(8).enumerated() { b.storeBytes(of: SIMD4(s, 0), toByteOffset: i * 16, as: SIMD4<Float>.self) }
+        }
+        f.lcoast = st.ltrainCoast
+        f.lradius = st.ltrainRadius
+        withUnsafeMutableBytes(of: &f.sway) { b in
+            for (i, s) in st.sway.prefix(4).enumerated() { b.storeBytes(of: s, toByteOffset: i * 16, as: SIMD4<Float>.self) }
+        }
+        withUnsafeMutableBytes(of: &f.swayDir) { b in
+            for (i, s) in st.swayDir.prefix(4).enumerated() { b.storeBytes(of: SIMD4(s.x, s.y, 0, 0), toByteOffset: i * 16, as: SIMD4<Float>.self) }
+        }
+        f.swayT = st.swayT; f.swayK = st.swayK; f.swayC = st.swayC
         // -debug shadow|normal|ndl: one term of the lighting, as grey (a parity aid).
         f.debug.x = ["shadow": 1, "normal": 2, "ndl": 3][UserDefaults.standard.string(forKey: "debug") ?? ""] ?? 0
         return f
@@ -1052,11 +1104,17 @@ final class Renderer {
     /// with the node's world matrix and paint. Transparent ones in three's order: by renderOrder,
     /// then back to front by the object's own position, then as they stand in the scene.
     private func gather(_ vp: simd_float4x4) {
-        frameOpaque = opaque.map { ($0, $0.u) }
+        let sway = shared.swayLive && !swayAnchors.isEmpty
+        func swaying(_ it: Item) -> DrawU {
+            var u = it.u
+            if sway && swayAnchors[it.order] != nil { u.flags |= Renderer.SWAY }
+            return u
+        }
+        frameOpaque = opaque.map { ($0, swaying($0)) }
         var tr: [(Item, DrawU, Float, Float, Int)] = transparent.map { it in
             let w = it.u.world.columns.3
             let p = vp * SIMD4(w.x, w.y, w.z, 1)
-            return (it, it.u, it.d.renderOrder ?? 0, p.z / p.w, it.order)
+            return (it, swaying(it), it.d.renderOrder ?? 0, p.z / p.w, it.order)
         }
         if let kit {
             for n in kit.nodes {
@@ -1082,7 +1140,7 @@ final class Renderer {
                 if geometries[n.name] != nil {
                     guard let g = geoNow[n.name] else { continue }
                     it.geo = n.name
-                    u.flags &= ~UInt32(32 | 4096)
+                    u.flags &= ~UInt32(32 | 4096 | 32768)
                     if g.hasAlpha { u.flags |= 32768 }
                 }
                 u.world = n.world
@@ -1091,14 +1149,14 @@ final class Renderer {
                     u.flags |= n.shade
                     // A shader of the game's own draws its look even where the bake marked the mesh
                     // cost only (the glint: hidden by material at the bake).
-                    if n.shade & Renderer.GLINT != 0 { u.flags &= ~UInt32(32) }
+                    if n.shade & (Renderer.GLINT | Renderer.EFFECT) != 0 { u.flags &= ~UInt32(32) }
                     u.tuneA = n.params[0]; u.tuneB = n.params[1]; u.lobes = n.params[2]; u.pond = n.params[3]
                 }
                 // An opaque material's opacity is not its alpha (three pins it to 1 under OPAQUE): what
                 // fades one is the node's, the web's alphaHash. The bake can catch a fader mid-fade at
                 // 0 (the garbage truck, the fire engine), which drew the whole truck black.
                 let base = it.d.transparent ? n.materialOpacity ?? u.color.w : 1
-                var rgb = SIMD3(u.color.x, u.color.y, u.color.z) * n.tint
+                var rgb = (n.materialColor ?? SIMD3(u.color.x, u.color.y, u.color.z)) * n.tint
                 if n.toward.w > 0 { rgb += (SIMD3(n.toward.x, n.toward.y, n.toward.z) - rgb) * n.toward.w }
                 u.color = SIMD4(rgb, base * n.opacity)
                 let e = SIMD3(u.emissive.x, u.emissive.y, u.emissive.z) * (n.tintsEmissive ? n.tint : SIMD3(repeating: 1)) * n.glow + n.lift
@@ -1131,6 +1189,8 @@ final class Renderer {
         let blob = it.blob
         var uu = u
         if let lit = it.lit { e.setVertexBuffer(lit, offset: 0, index: 11) }
+        // The sway's anchors, or the blob where a draw has none (the shader reads them only under SWAY).
+        e.setVertexBuffer(swayAnchors[it.order] ?? blob, offset: 0, index: 13)
         if let name = it.geo, let g = geoNow[name] {
             e.setVertexBuffer(g.buffer, offset: 0, index: 0)
             e.setVertexBuffer(g.buffer, offset: g.nrm, index: 1)
@@ -1146,7 +1206,7 @@ final class Renderer {
                                     indexBuffer: g.buffer, indexBufferOffset: g.index, instanceCount: 1)
             return
         }
-        e.setVertexBuffer(blob, offset: it.g.wall ?? 0, index: 10)
+        e.setVertexBuffer(blob, offset: it.g.wall ?? it.g.alpha ?? 0, index: 10)
         e.setVertexBuffer(blob, offset: it.g.position, index: 0)
         e.setVertexBuffer(blob, offset: it.g.normal, index: 1)
         e.setVertexBuffer(blob, offset: it.g.color, index: 2)

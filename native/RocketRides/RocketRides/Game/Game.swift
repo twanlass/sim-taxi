@@ -782,7 +782,11 @@ final class Game {
         boombox?.update(dt)
         skaters?.update(dt)
         ltrain?.update(dt)                                   // main.js L9426
-        ltrain?.setBeams(max(runningLightsAt(taxi.x, taxi.z), dark))   // L9430: in the rain, and after dark
+        ltrain?.setFadePoints(ltrainFadePoints())            // L9431 (GameShaders.swift)
+        if let l = ltrain {                                  // L9433: in the rain, and after dark, where the train is
+            let at = l.plan.world(l.state.x)
+            l.setBeams(max(runningLightsAt(at.x, at.z), dark))
+        }
         taxi.swipeOffset = 0; taxi.swipeSlope = 0
         streetProps?.update(dt, StreetPropsTaxi(x: taxi.x, z: taxi.z, yaw: taxi.yaw, v: taxi.v, free: true,
                                                 crashed: taxi.crashed, staged: taxi.staged, passOffset: taxi.passOffset))  // L9515

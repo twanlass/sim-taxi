@@ -7,7 +7,7 @@ import simd
 // covers vent is the city's (ambient.json `manholesteam.vents`); the wind and the clock's start are
 // `makeRng(seed + 194)`, drawn here in the web's order.
 //
-// LOOK: `manhole-steam` is ONE mesh (not an instanced pool): 6 vertices a vent, built by
+// Drawn by the renderer's steam shader (`pose`). `manhole-steam` is ONE mesh (not an instanced pool): 6 vertices a vent, built by
 // `steamGeometry(vents, wind)` with attributes `aPlume` (u, v across the quad), `aSeed`
 // (n * 1.618 + x * 0.013 + z * 0.007) and `aKick` (amount, dir), MeshLambertMaterial with
 // color = steam * 0.5 (LIT), emissive = steam * `glow`, transparent, depthWrite off, renderOrder 5.
@@ -45,8 +45,8 @@ final class ManholeSteam {
     let vents: [XZ]
     /// +1 or -1: which way across the screen the wind leans the plumes (and winds the quads).
     let wind: Double
-    /// `uniforms.uSteamTime.value`.
-    private(set) var time: Double
+    /// `uniforms.uSteamTime.value` (settable for a still: tools/macstill `-steamtime`).
+    var time: Double
     /// `material.emissive`.
     private(set) var emissive: V3
     private(set) var kick: [Kick]
@@ -110,7 +110,21 @@ final class ManholeSteam {
         kickDirty = true
     }
 
+    /// The mesh stands still; its shader (the renderer's `Effect.steam`, `steamPuffs` in
+    /// Shaders.metal) is handed the clock, the wind, and per vent `aSeed` and `aKick`, which on the
+    /// web are vertex attributes and here go in the node's params, three vents to a draw (the city
+    /// has three: `spot.steam`). The vertex shader finds a vertex's vent as its index over six.
     func pose(kit: Kit) {
-        // Nothing to pose: the mesh stands still. See the LOOK note above for what to upload.
+        guard let n = kit.node("manhole-steam") else { return }
+        if vents.count > 3 && !warned { print("[native] manhole steam: \(vents.count) vents, the shader takes 3"); warned = true }
+        n.shade = ShaderFX.EFFECT
+        n.params[0] = SIMD4(ShaderFX.Kind.steam.rawValue, Float(time), Float(wind), Float(vents.count))
+        for (k, v) in vents.prefix(3).enumerated() {
+            let seed = Double(k) * 1.618 + v.x * 0.013 + v.z * 0.007
+            n.params[1 + k] = SIMD4(Float(seed), kickAttr[k * 12], kickAttr[k * 12 + 1], 0)
+        }
+        // `material.emissive` over the colour the kit caught it at (steam x GLOW, the day's).
+        n.glow = Float(emissive.x / max(steamColor.x * GLOW, 1e-6))
     }
+    private var warned = false
 }

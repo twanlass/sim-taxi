@@ -62,6 +62,17 @@ struct Frame {
     float4 lights;       // x how many point lights are live (Renderer.swift `PointLight`)
     float4 lightPos[6];  // xyz the position, w the cutoff distance
     float4 lightCol[6];  // rgb colour x intensity (linear), w the decay exponent
+    // The L train's dither (game/gpultrain.js `fadeNodesOn`, FADE_UNIFORMS), on the draws flagged
+    // 1073741824: eight points the deck thins over and the coast it dissolves past.
+    float4 lfade[8];     // x, z, strength (0 an empty slot)
+    float4 lcoast;       // uLCoast: the west, east, north and south coasts' distances from the origin
+    float4 lradius;      // uLRadius (FADE_IN, FADE_OUT, FADE_FLOOR), w uLCoastBand
+    // The tree sway (game/treesway.js `nodes`), on the draws flagged 2147483648.
+    float4 sway[4];      // x, z, the clock it was kicked at, strength
+    float4 swayDir[4];   // xy the car's heading (unit)
+    float4 swayT;        // the clock, KERB_H, MATCH2, LIFE
+    float4 swayK;        // SWAY_DECAY, SWAY_K, SWAY_FREQ, SWAY_FREQ * CROSS_RATIO
+    float4 swayC;        // x CROSS_AMP
 };
 
 struct DrawU {
@@ -77,7 +88,9 @@ struct DrawU {
                        // 65536 the fare crystal's pie (uvs are fillXY, buffer 10 pieWall, tuneA.x uFill),
                        // 131072 the route band (colour is aDist, aSide; uniforms in tuneA, tuneB, lobes, pond),
                        // 33554432 a dissolve (alphaHash), 134217728 the target ring's beam (tuneA.x uHead, .y uTail),
-                       // 268435456 the fender's glint (game/glint.js; tuneA rgb uColor, a uStrength)
+                       // 268435456 the fender's glint (game/glint.js; tuneA rgb uColor, a uStrength),
+                       // 536870912 an effect of the game's own (tuneA.x its kind, EFFECT_* below),
+                       // 1073741824 the L train's dither (Frame lfade), 2147483648 the tree sway (Frame sway)
     float alphaTest;
     uint water;            // 0 none, 1 the river, 2 the duck pond, 3 the rink pond, 4 the lake (city/riverwater.js)
     float bloom;           // what this mesh sends the bloom (game/gpubloom.js levelOf); 0 for most
@@ -103,6 +116,36 @@ struct VOut {
     float lit;      // a switched light's `litOn` (flags 262144, 524288), else 1
 };
 
+// The effects flag 536870912 draws (Renderer.swift `Effect`), by tuneA.x.
+constant uint EFFECT_CONE = 1u;       // the L train's beams (geometry/lights.js coneNodes): tuneB rgb uColor, w uStrength
+constant uint EFFECT_HELI_BEAM = 2u;  // the police helicopter's searchlight (game/policeheli.js NODES.beam)
+constant uint EFFECT_HELI_POOL = 3u;  // ...its pool on the street (NODES.pool.soft)
+constant uint EFFECT_HELI_SHADE = 4u; // ...and the dark ring round it (NODES.shade.soft): tuneB.w uStrength
+constant uint EFFECT_STEAM = 5u;      // the manhole steam (game/manholesteam.js steamNodes): tuneA.y the clock,
+                                      // .z the wind; tuneB, lobes, pond each vent's (aSeed, aKick)
+
+// game/treesway.js `nodes()`: the crown thrown along the car's heading and swinging back, decaying,
+// a smaller swing across it at another rate, and the dip a stem of fixed length makes as it leans.
+// `anchor` is the vertex's aEntry.xy (its trunk); only a slot kicked at that trunk moves it.
+static float3 treeSwayed(constant Frame& f, float3 P, float2 anchor) {
+    float h = max(P.y - f.swayT.y, 0.0);
+    float2 off = float2(0.0);
+    for (int i = 0; i < 4; i++) {
+        float4 w = f.sway[i];
+        float2 dir = f.swayDir[i].xy;
+        float age = f.swayT.x - w.z;
+        float2 dd = anchor - w.xy;
+        float near = step(dot(dd, dd), f.swayT.z);
+        float live = step(0.0, age) * step(age, f.swayT.w);
+        float amp = exp(-age * f.swayK.x) * w.w * h * h * f.swayK.y * near * live;
+        float s = sin(age * f.swayK.z) * amp;
+        float c = sin(age * f.swayK.w) * amp * f.swayC.x;
+        off += float2(dir.x * s - dir.y * c, dir.y * s + dir.x * c);
+    }
+    float drop = dot(off, off) * 0.5 / max(h, 0.5);
+    return P + float3(off.x, -drop, off.y);
+}
+
 static float4x4 drawMatrix(constant DrawU& d, const device packed_float4* inst, uint iid) {
     if (!(d.flags & 4)) return d.world;
     uint b = iid * 4;
@@ -119,15 +162,27 @@ vertex VOut vs_main(VIn in [[stage_in]],
                     const device float* valpha [[buffer(10)]],
                     const device packed_float4* litData [[buffer(11), function_constant(useWeather)]],
                     constant WeatherU& wu [[buffer(12), function_constant(useWeather)]],
+                    const device packed_float2* anchors [[buffer(13)]],
                     uint iid [[instance_id]], uint vid [[vertex_id]]) {
     float4x4 M = drawMatrix(d, inst, iid);
     float3 c = ((d.flags & 8192) ? float3(1.0) : in.col) * d.color.rgb;
     if (d.flags & 8) c *= float3(icol[iid]);
-    float4 w = M * float4(in.pos, 1.0);
+    // The sway moves the vertex before anything else does (`positionNode` over positionLocal); the
+    // two meshes it is on stand at the identity.
+    float3 P = (d.flags & 2147483648u) ? treeSwayed(f, in.pos, float2(anchors[vid])) : in.pos;
+    float4 w = M * float4(P, 1.0);
     VOut o;
     o.pos = f.viewProj * w;
     o.wpos = w.xyz;
     o.nrm = (M * float4(in.nrm, 0.0)).xyz;
+    // The effects' facing terms want the true normal, and their meshes are scaled unevenly (the
+    // heli's beam is (length, R, R): 21.7 by 3.2): the model matrix tilts a cone's side normals
+    // toward its axis, so the beam came out twice as bright as three's (normalMatrix, the inverse
+    // transpose). For M = T R S that is M applied to n / s^2.
+    if (d.flags & 536870912u) {
+        float3 s2 = float3(length_squared(M[0].xyz), length_squared(M[1].xyz), length_squared(M[2].xyz));
+        o.nrm = (M * float4(in.nrm / max(s2, float3(1e-8)), 0.0)).xyz;
+    }
     o.col = (d.flags & 131072) ? in.col : c;
     o.uv = (d.flags & 4096) ? float2(uvs[vid]) : float2(0.0);
     // A negative instance alpha is drawn at its size and casts no shadow (vs_shadow): the patrol
@@ -145,6 +200,23 @@ vertex VOut vs_main(VIn in [[stage_in]],
         float4 L = float4(litData[(d.flags & 524288u) ? iid : vid]);
         o.lit = litOn(L.x, L.yz, float4x4(1.0), wu);
     }
+    if (d.flags & 536870912u) {
+        uint kind = uint(d.tuneA.x);
+        if (kind == EFFECT_STEAM) {
+            // A vent is six vertices (steamGeometry), wound one way or the other by the wind; its
+            // aPlume corner by the vertex's place in the six, its aSeed and aKick by the vent.
+            uint n = vid / 6u, k = vid % 6u;
+            const float2 east[6] = { float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 0), float2(1, 1), float2(0, 1) };
+            const float2 west[6] = { float2(0, 0), float2(1, 1), float2(1, 0), float2(0, 0), float2(0, 1), float2(1, 1) };
+            o.uv = d.tuneA.z > 0.0 ? east[k] : west[k];
+            float4 vent = n == 0u ? d.tuneB : n == 1u ? d.lobes : d.pond;
+            o.col = vent.xyz;
+        } else {
+            // The cones and discs read their own local position: `along` is the cone's x (over its
+            // length), the discs' radius length(position.xy).
+            o.uv = in.pos.xy;
+        }
+    }
     if (hasProc) {
         o.gpos = in.pos;
         o.gnrm = in.nrm;
@@ -158,11 +230,14 @@ vertex float4 vs_shadow(VIn in [[stage_in]],
                         constant DrawU& d [[buffer(4)]],
                         const device packed_float4* inst [[buffer(5)]],
                         const device float* ialpha [[buffer(9)]],
-                        uint iid [[instance_id]]) {
+                        const device packed_float2* anchors [[buffer(13)]],
+                        uint iid [[instance_id]], uint vid [[vertex_id]]) {
     // An instance whose alpha is negative casts nothing (see vs_main): every vertex of it lands on
     // one point outside the map, so its triangles have no area.
     if ((d.flags & 16384) && ialpha[iid] < 0.0) return float4(2.0, 2.0, 2.0, 1.0);
-    return f.shadowVP * (drawMatrix(d, inst, iid) * float4(in.pos, 1.0));
+    // The sway is in the sun's map too (a `positionNode` is in every pass three draws the mesh in).
+    float3 P = (d.flags & 2147483648u) ? treeSwayed(f, in.pos, float2(anchors[vid])) : in.pos;
+    return f.shadowVP * (drawMatrix(d, inst, iid) * float4(P, 1.0));
 }
 
 constexpr sampler shadowSampler(coord::normalized, filter::linear, address::clamp_to_edge,
@@ -595,6 +670,71 @@ static float glintStreak(float2 q, float len, float width) {
     return along * along * across;
 }
 
+// game/gpultrain.js `dither`: the 4x4 ordered threshold in (0, 1) at this pixel, as WebGPU counts
+// rows (down the screen), which Metal does too.
+static float lBayer(float2 at) {
+    float2 p = floor(at);
+    float x0 = fmod(p.x, 2.0), x1 = floor(fmod(p.x, 4.0) / 2.0);
+    float y0 = fmod(p.y, 2.0), y1 = floor(fmod(p.y, 4.0) / 2.0);
+    return (abs(x0 - y0) * 8.0 + y0 * 4.0 + abs(x1 - y1) * 2.0 + y1 + 0.5) / 16.0;
+}
+
+// game/gpultrain.js `fadeNodesOn`: how much of the L is kept here, 1 solid. Off the island past
+// whichever coast is nearest, and down to FADE_FLOOR within FADE_IN..FADE_OUT of each subject.
+static float lKeep(constant Frame& f, float3 at) {
+    float4 c = f.lcoast;
+    float past = max(max(-at.x - c.x, at.x - c.y), max(-at.z - c.z, at.z - c.w));
+    float edge = clamp(past / f.lradius.w, 0.0, 1.0);
+    float keep = 1.0 - edge * edge * (3.0 - 2.0 * edge);
+    for (int k = 0; k < 8; k++) {
+        float4 s = f.lfade[k];
+        float fall = 1.0 - smoothstep(f.lradius.x, f.lradius.y, length(at.xz - s.xy));
+        keep = min(keep, mix(1.0, f.lradius.z, fall * s.z));
+    }
+    return keep;
+}
+
+// game/manholesteam.js steamNodes: the plume in a vent's quad, as PUFFS soft puffs on a staggered
+// loop plus the one sitting on the lid. x: the shade the colour and the glow take, y: what the
+// alpha is multiplied by. `plume` is aPlume, `vent` (aSeed, aKick.x, aKick.y).
+static float2 steamPuffs(float2 plume, float3 vent, float time) {
+    const float BASE_U = 0.35, PLUME_W = 7.0, PLUME_H = 8.5, LEAN = 2.4, WISP_RISE = 3.4;
+    const float PUFFS = 12.0, PUFF_LIFE = 3.6, OPACITY = 0.7;
+    float seed = vent.x;
+    float2 kick = vent.yz;
+    float t = time + seed * 37.0;
+    float2 p = float2((plume.x - BASE_U) * PLUME_W, plume.y * PLUME_H);
+    float breath = sin(t * 0.55) * 0.12 + sin(t * 1.7 + 1.3) * 0.08 + 0.8;
+    float cover = 0.0, shade = 0.0;
+    for (int k = 0; k < 12; k++) {
+        float fk = float(k);
+        float cyc = t * (1.0 / PUFF_LIFE) + fk / PUFFS + fhash(float2(fk, seed)) * 0.13;
+        float fr = fract(cyc);
+        float gen = floor(cyc);
+        float gust = fhash(float2(gen * 13.0 + fk, seed + 1.0));
+        float drift = fhash(float2(gen * 7.0 + fk, seed + 2.0)) - 0.5;
+        float rise = 1.0 - pow(1.0 - fr, 1.4);
+        float y = rise * WISP_RISE + 0.25;
+        float h = y / PLUME_H;
+        float x = pow(rise, 1.2) * LEAN + drift * 1.6 * rise + rise * 0.5 * sin(t * 0.9 + fk * 2.4)
+            + kick.x * kick.y * 1.8 * sqrt(rise);
+        float r = mix(0.55, 1.7, pow(fr, 0.7)) * (kick.x * 0.3 + 1.0);
+        float2 d = (p - float2(x, y)) / float2(r * mix(1.0, 1.5, fr), r * mix(0.8, 0.45, fr));
+        float rim = (pnoise(p * 1.9 + float2(fk * 7.3, t * -0.8 + fk * 3.1)) - 0.5) * 0.7;
+        float a = (1.0 - smoothstep(0.0, 1.0, length(d) + rim)) * smoothstep(0.0, 0.08, fr)
+            * (1.0 - smoothstep(0.1, 0.85, fr)) * mix(0.35, 0.8, gust)
+            * (1.0 - kick.x * 0.9 * (1.0 - smoothstep(0.15, 0.55, h)));
+        float lit = clamp(d.y * 0.45 + 0.55, 0.0, 1.0);
+        shade += lit * a * (1.0 - cover);
+        cover += a * (1.0 - cover);
+    }
+    float2 dl = (p - float2(0.0, 0.45)) / float2(0.85, 0.55);
+    float foot = (1.0 - smoothstep(0.2, 1.0, length(dl))) * 0.45 * (1.0 - kick.x * 0.9);
+    shade += 0.8 * foot * (1.0 - cover);
+    cover += foot * (1.0 - cover);
+    return float2(mix(0.78, 1.0, shade / max(cover, 1e-3)), cover * breath * OPACITY);
+}
+
 fragment FOut fs_main(VOut in [[stage_in]],
                       bool front [[front_facing]],
                       constant Frame& f [[buffer(0)]],
@@ -644,6 +784,37 @@ fragment FOut fs_main(VOut in [[stage_in]],
         if (useMRT) o.share = float4(0.0);
         return o;
     }
+    uint effect = (d.flags & 536870912u) ? uint(d.tuneA.x) : 0u;
+    if (effect != 0u && effect != EFFECT_STEAM) {
+        // The beams, the pool and the shade: unlit twins that write their numbers to the canvas as
+        // they stand (`display: true`): no grade, no haze, no bloom. tuneB rgb uColor, w uStrength.
+        float3 uColor = d.tuneB.rgb;
+        float uStrength = d.tuneB.w;
+        float4 c = float4(0.0, 0.0, 0.0, 1.0);
+        if (effect == EFFECT_CONE) {
+            // Orthographic: the view direction is view-space +Z everywhere. `along` is the cone's
+            // local x over CONE_LEN (4.6), before the beam's own scale.
+            float along = in.uv.x / 4.6;
+            float facing = abs(normalize((f.view * float4(in.nrm, 0.0)).xyz).z);
+            float a = pow(max(1.0 - along, 0.0), 1.6) * smoothstep(0.0, 0.1, along) * facing;
+            c.rgb = uColor * a * uStrength;
+        } else if (effect == EFFECT_HELI_BEAM) {
+            float along = in.uv.x;
+            float facing = abs(normalize((f.view * float4(in.nrm, 0.0)).xyz).z);
+            float a = smoothstep(0.0, 0.12, along) * (1.0 - along * 0.45) * facing * facing;
+            c.rgb = uColor * a * uStrength;
+        } else if (effect == EFFECT_HELI_POOL) {
+            float a = 1.0 - smoothstep(0.3, 1.0, length(in.uv));
+            c.rgb = uColor * (a * a * (3.0 - 2.0 * a)) * uStrength;
+        } else if (effect == EFFECT_HELI_SHADE) {
+            float r = length(in.uv) * 2.4;
+            float a = smoothstep(0.75, 1.4, r) * (1.0 - smoothstep(1.4, 2.4, r));
+            c = float4(0.02, 0.03, 0.06, a * uStrength);
+        }
+        o.color = c;
+        if (useMRT) o.share = float4(0.0, 0.0, 0.0, c.a);
+        return o;
+    }
     if (useWeather && (d.flags & 524288u)) {
         // A street lamp's pool (gpulit.js poolTwin): additive, display, ungraded.
         o.color = float4(lampPool(in.uv, in.lit, wu), 1.0);
@@ -660,6 +831,15 @@ fragment FOut fs_main(VOut in [[stage_in]],
     }
     float3 base = in.col;
     float alpha = d.color.a * in.ialpha;
+    // The steam: the Lambert's colour, glow and alpha, shaded by the plume (vs_main put the vent's
+    // seed and kick where the colour goes, so the base is the material's own).
+    float emissiveK = 1.0;
+    if (effect == EFFECT_STEAM) {
+        float2 st = steamPuffs(in.uv, in.col, d.tuneA.y);
+        base = d.color.rgb * st.x;
+        emissiveK = st.x;
+        alpha *= st.y;
+    }
     if (d.flags & 1024) {
         float3 uv1 = float3(in.uv, 1.0);
         float4 t = map.sample(mapSampler, float2(dot(d.mapU.xyz, uv1), dot(d.mapV.xyz, uv1)));
@@ -721,6 +901,10 @@ fragment FOut fs_main(VOut in [[stage_in]],
         if (alpha <= h) discard_fragment();
         alpha = 1.0;
     }
+    if (d.flags & 1073741824u) {
+        float keep = lKeep(f, in.wpos);
+        if (keep < 0.999 && keep < lBayer(in.pos.xy)) discard_fragment();
+    }
     if (d.alphaTest > 0.0 && alpha < d.alphaTest) discard_fragment();
     if (useWeather && (d.flags & 262144u)) {
         // litSwitchNodes (gpulit.js): the colour times on, and an unlit pane leaves the wall alone.
@@ -743,7 +927,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
     float3 lin;
     float share = 0.0;
     if (!(d.flags & 1)) {
-        lin = albedo + d.emissive.rgb * pieBelow;
+        lin = albedo + d.emissive.rgb * pieBelow * emissiveK;
     } else {
         float3 n = normalize(in.nrm);
         if (!front) n = -n;
@@ -810,7 +994,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
             float3 sun = lightColor * saturate(f.sunDir.y);
             lin = waterFinish(f, W, d, lin, albedo, in.wpos, n, spec, sun, wet);
         }
-        lin += d.emissive.rgb * pieBelow;
+        lin += d.emissive.rgb * pieBelow * emissiveK;
         if (f.debug.x == 1.0) { o.color = float4(sh, sh, sh, 1.0); if (useMRT) o.share = 0.0; return o; }
         if (f.debug.x == 2.0) { o.color = float4(n * 0.5 + 0.5, 1.0); if (useMRT) o.share = 0.0; return o; }
         if (f.debug.x == 3.0) { o.color = float4(ndl, ndl, ndl, 1.0); if (useMRT) o.share = 0.0; return o; }

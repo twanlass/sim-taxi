@@ -249,6 +249,7 @@ final class GameView: UIView {
         renderer.instances = game.vehicles()
         renderer.geometries = game.geometries()
         renderer.pointLights = game.pointLights()
+        renderer.shared = game.shaderState()
         if let door = game.doorPatch() { renderer.patchPositions("garage-door", door.positions, version: door.version) }
         if let film = game.clips.film {
             renderer.camera = film.camera(near: game.camera.near, far: game.camera.far)

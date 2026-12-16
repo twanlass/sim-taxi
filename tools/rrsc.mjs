@@ -341,6 +341,10 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
         for (let i = 0; i < n; i++) U[i * 2] = aa.getX(i) / (Math.PI * 2);
         geo.uv = push(U);
       }
+      // A colour with an alpha (itemSize 4: the race rival's underglow, game/race.js
+      // underglowGeometry), whose fourth component three multiplies the opacity by: one float a
+      // vertex. Kit only (\`tree\`), so the city's bake and its hash are untouched.
+      if (tree && col && col.itemSize === 4) geo.alpha = push(Float32Array.from({ length: n }, (_, i) => col.getW(i)));
       const pw = g.attributes.pieWall;
       if (pw) geo.wall = push(Float32Array.from({ length: n }, (_, i) => pw.getX(i)));
       const am = g.attributes.aMat;

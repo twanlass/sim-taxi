@@ -18,7 +18,11 @@ struct SceneFile {
         let mat: Int?          // v2: aMat, 4 floats a vertex
         let uv: Int?           // 2 floats a vertex
         let wall: Int?         // the fare crystal's pieWall, 1 float a vertex
+        let alpha: Int?        // a colour attribute's fourth component (itemSize 4), 1 float a vertex
     }
+    /// The tree sway's anchors (tools/kit.mjs): a mesh's vertex count, and its runs of vertices that
+    /// share one `aEntry.xy`, as [start, count, x, z].
+    struct SwayRuns: Decodable { let vertices: Int; let runs: [[Double]] }
     struct Draw: Decodable {
         let name: String; let geometry: Int; let world: [Float]
         let color: [Float]; let emissive: [Float]; let opacity: Float
@@ -102,6 +106,8 @@ struct SceneFile {
         /// A station's list of bake draws its frame does not have: left out.
         let cityMissing: [String]?
         let nodes: [KitNodeData]?
+        /// The kit's: aEntry for the meshes the tree sway moves, by draw name.
+        let treeSway: [String: SwayRuns]?
     }
 
     let header: Header

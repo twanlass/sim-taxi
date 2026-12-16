@@ -473,6 +473,8 @@ final class StoryWire {
         if robberLineOpen { return true }
         if let job = bankJob, job.running() {
             job.update(dt, game.aspect)
+            // main.js L9206: the L's deck thins over the cut's own subjects (`fadePoints`).
+            game.ltrain?.setFadePoints(job.fadePoints().map { ($0.x, $0.z, nil) })
             return true
         }
         if raceAsking() { return true }
