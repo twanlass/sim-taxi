@@ -240,7 +240,7 @@ final class Renderer {
     static let depthFormat = MTLPixelFormat.depth32Float_stencil8
     private var shadowMap: MTLTexture!
     private struct Item {
-        let d: SceneFile.Draw; let g: SceneFile.Geometry; let u: DrawU; let mask: UInt32; let blob: MTLBuffer
+        var d: SceneFile.Draw; let g: SceneFile.Geometry; let u: DrawU; let mask: UInt32; let blob: MTLBuffer
         var map: GPUTexture? = nil; var alphaMap: GPUTexture? = nil
         /// A vehicle mesh the sim drives: its instances come from `instances` each frame.
         var dynamic: String? = nil
@@ -1057,6 +1057,7 @@ final class Renderer {
                 guard let di = n.draw, n.shown, var it = kitItems[di] else { continue }
                 if it.d.matVisible == false || n.opacity <= 0 { continue }
                 if let top = it.d.top, hiddenTops.contains(top) { continue }
+                if n.opaque && it.d.transparent { it.d.transparent = false; it.d.depthWrite = nil }
                 var u = it.u
                 if let name = it.dynamic, let count = dynCounts[name] {
                     // A pool the game is filling: drawn with its own look even where the web's is a

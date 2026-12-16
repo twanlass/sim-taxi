@@ -1,2 +1,5 @@
 # game/roadwork.js: the module (its geometry builders from geometry/roadworks.js included)
 RocketRides/Game/Roadwork.swift
+RocketRides/Game/RoadworkCrew.swift
+RocketRides/Game/Person.swift
+RocketRides/Game/Obj3.swift

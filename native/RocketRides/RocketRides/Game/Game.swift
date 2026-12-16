@@ -291,11 +291,12 @@ final class Game {
         let run = Int(runSeed)
         let traffic = traffic
         // Roadworks reads only the network (L3357). LOOK: `keepClear` is the donut shop's parked
-        // cruiser, which is the story slice's; the crew (`makePerson`) has no nodes in the kit yet.
+        // cruiser, which is the story slice's. The crew is Game/RoadworkCrew.swift.
         if let edges = try? RoadworkEdge.load(simURL) {
             let rw = Roadwork(rng: Rng(run + 177), kit: kit, net: net, edges: edges, keepClear: [],
                               project: { [unowned self] p in let s = self.camera.project(p); return SIMD3(s.x, s.y, 0) },
-                              setRoadworkLanes: { setRoadworkLanes($0) })
+                              setRoadworkLanes: { setRoadworkLanes($0) },
+                              makePerson: { _, holder in RoadworkFigure(kit: kit, holder: holder) })
             rw.onBump { [unowned self] amp in
                 self.camera.kickShake(0.35 * amp)                                    // L3396
                 self.onSound?(.roadworkBump(amp: amp))
@@ -304,6 +305,11 @@ final class Game {
             // way out). The combo and the fuel that go with it are not wired here.
             rw.onSmash { [unowned self] e in
                 self.onSound?(.roadworkSmash(stunt: !e.exit && !(self.fares?.state.gameOver ?? false)))
+            }
+            // For stills (`-close`): where the zone went and where its crew stands.
+            rw.onPlaced { [unowned rw] e in
+                let crew = rw.workers.map { String(format: "%.2f,%.2f", $0.x, $0.z) }.joined(separator: " ")
+                print("[native] roadworks placed on \(e.edge.id); crew at \(crew)")
             }
             roadwork = rw
         }

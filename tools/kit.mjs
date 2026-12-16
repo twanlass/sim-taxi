@@ -31,6 +31,21 @@ const query = `?seed=${KIT_SEED}&run=${KIT_SEED}&dev&matlite=on&msaa=off&ao=on&g
 const { browser, page } = await openGame({ base, query, width: 852, height: 393, dpr: 2, adapter: arg('adapter', 'hardware') });
 await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000 });
 await page.waitForTimeout(Number(arg('wait', '4000')));
+// The roadworks crew (game/roadwork.js `buildWorkers`) is built per zone, a minute or more into a
+// run, so the scene never has a worker in it at the bake. The native app draws them by cloning this
+// one (Game/Roadwork.swift `workerHolder`): the same `createPerson` call, in a hidden holder at the
+// top of the scene. It is the bake's alone; the game never builds it. The hi-vis and the hard hat
+// are baked into the torso's vertex colours, which is why no other figure in the kit will do.
+await page.evaluate(async () => {
+  const { createPerson } = await import('/src/geometry/person.js');
+  const { PALETTE } = await import('/src/palette.js');
+  const person = createPerson({ body: PALETTE.hiVis, hat: PALETTE.hardHat, pickable: null });
+  const holder = new person.group.constructor();
+  holder.name = 'roadwork-specimen-worker';
+  holder.visible = false;
+  holder.add(person.group);
+  window.__taxi.scene.add(holder);
+});
 const look = await lookState(page);
 const dump = await dumpScene(page, { except: cityKeys, look, tree: true, still: true });
 // The road's wear (game/roadpaint.js): the splat map the ground's shader reads, as RGBA8 after the blob.

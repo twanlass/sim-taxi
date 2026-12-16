@@ -22,12 +22,13 @@ struct SceneFile {
     struct Draw: Decodable {
         let name: String; let geometry: Int; let world: [Float]
         let color: [Float]; let emissive: [Float]; let opacity: Float
-        let transparent: Bool; let lit: Bool; let cast: Bool; let receive: Bool; let doubleSided: Bool
+        // `transparent` and `depthWrite` are vars for the renderer's per-node override (KitNode.opaque).
+        var transparent: Bool; let lit: Bool; let cast: Bool; let receive: Bool; let doubleSided: Bool
         let instances: Int; let instanceMatrix: Int?; let instanceColor: Int?
         // v2
         let proc: Bool?; let procIds: [Int]?; let ao: Bool?; let hidden: Bool?
         // v3
-        let top: String?; let key: String?; let depthWrite: Bool?; let renderOrder: Float?
+        let top: String?; let key: String?; var depthWrite: Bool?; let renderOrder: Float?
         let material: String?; let side: Int?; let shadowSide: Int?; let fog: Bool?; let brush: Int?
         let map: Int?; let alphaMap: Int?; let alphaTest: Float?; let vertexColors: Bool?
         let water: WaterDraw?

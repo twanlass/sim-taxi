@@ -3,13 +3,15 @@ import simd
 
 // game/roadwork.js traced: the Swift side of tools/streettrace/roadwork.mjs. The taxi, the cars and
 // the busy corners are replayed step by step from the scenario's `path`, as the web script drove
-// them; `reset` on the steps the script reset the zone. The crew's rig is a recorder of the last
-// pose the zone asked for (the rig itself is the people slice's proof).
+// them; `reset` on the steps the script reset the zone. The crew is the game's own figure
+// (Game/RoadworkCrew.swift, with no kit), wrapped to record the last pose the zone asked for.
 
 private final class PoseRecorder: RoadworkPerson {
+    let figure = RoadworkFigure(kit: nil, holder: nil)
     var last: [Any?] = ["none"]
-    func idle(_ t: Double, _ phase: Double) { last = ["idle", t, phase] }
-    func flee(_ t: Double, _ dx: Double, _ dz: Double) { last = ["flee", t, dx, dz] }
+    func idle(_ t: Double, _ phase: Double) { last = ["idle", t, phase]; figure.idle(t, phase) }
+    func flee(_ t: Double, _ dx: Double, _ dz: Double) { last = ["flee", t, dx, dz]; figure.flee(t, dx, dz) }
+    func draw(_ opacity: Double) { figure.draw(opacity) }
 }
 
 func traceMain(_ ctx: TraceContext) {
@@ -125,6 +127,12 @@ func traceMain(_ ctx: TraceContext) {
         for (n, w) in roadwork.workers.enumerated() {
             trace.line(step, "W", n, w.fleeing, w.held, w.fade, w.dx, w.dz, w.phase, n < recorders.count ? recorders[n].last : ["none"])
             node(step, "roadwork/roadwork-worker-\(n)", gv, true, SIMD3(w.x, 0, w.z), SIMD4(0, 0, 0, 1))
+            guard n < recorders.count else { continue }
+            let p = recorders[n].figure.person
+            for o in [p.group, p.rig, p.chest, p.torso, p.legL, p.legR, p.armL, p.armR, p.shinL, p.shinR, p.foreL, p.foreR] {
+                trace.line(step, "P", "\(n).\(o.name)", o.visible, [o.position.x, o.position.y, o.position.z],
+                           [o.quaternion.x, o.quaternion.y, o.quaternion.z, o.quaternion.w], [o.scale.x, o.scale.y, o.scale.z])
+            }
         }
         trace.line(step, "M", "opacity", roadwork.state.alpha, roadwork.opaque, roadwork.workers.map { $0.opacity } as [Double])
         var pools = roadwork.instances()

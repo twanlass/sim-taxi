@@ -500,7 +500,7 @@ installed. Wired events: the roadworks' bump shakes the camera, and the box spil
 from the crash's collision hooks (`Game/CrashWire.swift`). The smashes' sounds and buzzes are wired
 (`Game.onSound`: the trestle's crash and the Stuntman's `drift-kick`, the rubble's bump, a box or a
 cart, the flatbed's crates, a punted box). Not yet: the smashes' combo and dust, the
-roadworks crew, the donut cruiser's `keepClear`, the fire's rain (slice 8) and the robbery's
+donut cruiser's `keepClear`, the fire's rain (slice 8) and the robbery's
 `blocked` (story). The kit must be baked after the merge (`tools/kit.mjs`) for the modules' nodes.
 Since the weather landed, the fire reads the squall's `rainAt`/`rainSoon` (main.js L3551).
 **An opaque kit draw's alpha is its node's** (Renderer.swift): the bake caught the garbage truck
@@ -514,7 +514,7 @@ each a Swift file of the same name in `Game/`, each traced against the web to ze
 | `game/birds.js` (the two flocks) | `Birds.swift` | 137 212 | 4.6e-13 | 1.1e-16 |
 | `game/ducks.js` (the rink, and a round pond made up beside it) | `Ducks.swift` | 57 602 | 1.1e-13 | 1.0e-17 |
 | `game/gulls.js` (a barge's flock, the boat scripted) | `Gulls.swift` | 354 002 | 1.4e-13 | 2.4e-7 |
-| `game/roadwork.js` (six zones' lives, + the meshes a zone builds, summed) | `Roadwork.swift` | 90 034 | 1.4e-14 | 1.1e-16 |
+| `game/roadwork.js` (six zones' lives, + the meshes a zone builds, summed, + the crew's rigs) | `Roadwork.swift`, `RoadworkCrew.swift` (+ `Person.swift`) | 122 506 | 1.4e-14 | 1.1e-16 |
 | `game/flatbed.js` + `geometry/crate.js` | `Flatbed.swift`, `Crate.swift` | 87 488 | 7.1e-15 | 3.7e-8 |
 | `game/boxspill.js` + `geometry/truckdoors.js` | `BoxSpill.swift` (+ `Crate.swift`) | 117 992 | 2.8e-14 | 1.1e-16 |
 | `game/fire.js` (seven fires, the engine, a rain-out) | `Fire.swift` | 390 315 | 0 | 1.9e-6 |
@@ -543,9 +543,16 @@ What is not the web's, or not yet anywhere:
   and the fire engine's and garbage truck's alphaHash dissolves (`KitNode.dissolve`); the fire pools'
   per-instance alpha and the bags' sheen were already drawn (transparent pools, `aAlpha` as instance
   alpha), and the engine's pods and the truck's beacon are baked into the bloom at the siren's level.
-- **Looks, marked `// LOOK:`**: the birds' ghost-outline stamp and per-frame `castShadow`, the
-  roadworks pools' `opaque` at full alpha (the kit baked them transparent), the roadworks' AO
-  enrolment (`markOccluder`).
+- **Looks, marked `// LOOK:`**: the birds' ghost-outline stamp and per-frame `castShadow`.
+- **The roadworks zone draws opaque at full alpha**, as the web flips its materials
+  (`setAlpha`): the specimens and the three pools were baked `transparent` (they warm the fade
+  first), so `pose()` sets `KitNode.opaque` on every mesh under `roadwork-specimens` while
+  `Roadwork.opaque` holds, and the renderer then draws them as an opaque mesh (depth written, in
+  the shadow pass, faded like one below 1). That is also the web's AO enrolment
+  (`markOccluder(group)` once the fade-in has made the zone opaque): Metal's AO is read off the main
+  pass's depth, so a mesh that writes depth occludes. One difference: the web keeps the zone
+  enrolled while the crew fades (the zone goes transparent for that half second); here it leaves
+  the AO for that half second.
 - **The meshes a roadworks zone builds when it is placed** (the hole, the rubble and the trestle
   halves; `Roadwork.geometries()`, traced as sums) are drawn through the renderer's dynamic-geometry
   path, on the two warm-up specimens the web keeps under `roadwork-specimens` and now names for the
@@ -558,9 +565,24 @@ What is not the web's, or not yet anywhere:
   LOOK: the specimens are baked `transparent` (they warm the fade first), so the zone draws on the
   transparent path even at full alpha, where the web flips the real meshes opaque. A kit baked before
   the names draws none of it.
-- **The roadworks crew's rig** is a protocol (`RoadworkPerson`: `idle`, `flee`); `Game/Person.swift`
-  has both methods, so `extension Person: RoadworkPerson {}` and a `makePerson` that builds one with
-  `PALETTE.hiVis` and `PALETTE.hardHat` is what is left. The trace records the poses asked for.
+- **The roadworks crew is drawn** (`Game/RoadworkCrew.swift`): each worker is a `Person` posed by
+  the zone (`RoadworkPerson`: `idle` while the taxi is away, `flee` once it comes down the closed
+  lane within `FLEE_R`, the hold at the kerb and the fade after it) and written onto its nodes by a
+  `T3Rig` in `pose()`, the worker's fade on every mesh of the figure. The web builds its workers per
+  zone, long after the kit is baked, and their hi-vis and hard hat are baked into the torso's
+  vertex colours, so no other figure in the kit can stand in: **tools/kit.mjs builds one for the
+  bake**, `roadwork-specimen-worker` (the same `createPerson({ body: PALETTE.hiVis, hat:
+  PALETTE.hardHat, pickable: null })`, in a hidden holder at the top of the scene; the game never
+  builds it), and `Roadwork.workerHolder` clones it under the `roadwork` group once per worker slot
+  and reuses the clones for every later zone. A kit baked before that draws no crew. The trace
+  carries the rigs: `P` lines, each worker's figure, rig, chest and the nine pieces (position,
+  quaternion, scale, in doubles) after every step's poses, against the web's `createPerson` posed by
+  the module itself; 32 472 of the 122 506 lines, zero diff. Shot: `shots/roadwork-crew.jpg` (web |
+  native, the zone on 1,5-2,5 at seed and run 71624: the app's `-play story -seed 71624 -run 71624
+  -steps 5400 -close "16,-22.25,46"`; the web's zone placed on that edge with `roadwork.place` and the
+  camera cut there, which draws the same crew to the centimetre because the run's stream is the
+  same). The app logs `[native] roadworks placed on <edge>; crew at x,z x,z` for framing such a
+  still.
 - **`?roadworks=classic`**, the WebGL warm-up stand-ins (`roadwork-warm`) and the zone's nodes:
   barrier holders and trestle halves are created per zone on the web, after the kit is baked, so
   `Roadwork.pose()` finds no node for them until the renderer can add nodes at run time.
@@ -1160,6 +1182,7 @@ out of date.
 | `Game/StreetMath.swift` | three r0.180 (`Euler` to `Quaternion` on any order, `setFromAxisAngle`, `slerp`) | 07397d63 |
 | `Game/Birds.swift`, `Ducks.swift`, `Gulls.swift` | `src/game/birds.js`, `ducks.js`, `gulls.js` (+ `src/geometry/bird.js`'s numbers) | 07397d63 |
 | `Game/Roadwork.swift` | `src/game/roadwork.js`, `src/geometry/roadworks.js` | 07397d63 |
+| `Game/RoadworkCrew.swift` | `src/game/roadwork.js` (`buildWorkers`), `src/geometry/person.js` | 07397d63 |
 | `Game/Flatbed.swift`, `Crate.swift`, `BoxSpill.swift` | `src/game/flatbed.js`, `src/geometry/crate.js`, `src/geometry/truckdoors.js`, `src/game/boxspill.js` | 07397d63 |
 | `Game/Fire.swift` | `src/game/fire.js`, `src/geometry/firetruck.js` (the ladder's numbers) | 07397d63 |
 | `Game/Garbage.swift` | `src/game/garbage.js`, `src/geometry/garbage.js` (the truck's numbers) | 07397d63 |
@@ -1197,7 +1220,7 @@ parallel, `npm run check` once per merge.
 
 **Next, in order.**
 
-1. The LOOKs left: the glint's and the dust's shaders, the roadworks' workers, the courier pad's
+1. The LOOKs left: the glint's and the dust's shaders, the courier pad's
    sweep. Then the unported runs (depot, burger, parcels) that the depot call, the order talk and
    RepairFx wait on.
 2. The Release build on Tyler's phone, then a frame-time pass there (`?perf`'s native twin).

@@ -19,6 +19,7 @@
  *
  * Lines: `S` the zone's state, `G` the group, `T` the taxi's jolt, `B` a barrier, `C`/`H` a cone or
  * sawhorse, `K` a splinter, `R` a rubble pile, `W` a worker with the last pose it was asked for,
+ * `P` a worker's rig as that pose left it (the figure's group, rig, chest and the nine pieces),
  * `M` the opacities, `E` an event, `Q` the meshes built on placement (attribute sums), `N` the transforms the zone poses (the group, each barrier's
  * holder and its two halves, each worker's holder), `I*` the three pools.
  */
@@ -27,6 +28,9 @@ import { makeRng } from '../../src/util/rng.js';
 import { cityNetwork } from '../../src/city/roadnet.js';
 import { createRoadwork } from '../../src/game/roadwork.js';
 import { DT, buildWorld, kitTree, writeScenario } from './common.mjs';
+
+/** The figure's parts the crew's poses move, in Game/Person.swift's names. */
+const RIG = ['person', 'person-rig', 'chest', 'torso', 'legL', 'legR', 'armL', 'armR', 'shinL', 'shinR', 'foreL', 'foreR'];
 
 export function run({ seed, run, seconds = 520, every = 3, street, trace, scenarioPath }) {
   buildWorld(seed, street);
@@ -175,7 +179,7 @@ export function run({ seed, run, seconds = 520, every = 3, street, trace, scenar
   }
 
   // --- Run it ----------------------------------------------------------------------------------
-  // The crew's poses, recorded as they are asked for (the rig itself is the people slice's proof).
+  // The crew's poses, recorded as they are asked for, and the rig they leave (`P`, below).
   const lastPose = [];
   let wrapped = null;
   const wrapWorkers = () => {
@@ -253,6 +257,13 @@ export function run({ seed, run, seconds = 520, every = 3, street, trace, scenar
     roadwork.workers.forEach((w, n) => {
       trace.line(step, 'W', n, w.fleeing, w.held, w.fade, w.dx, w.dz, w.phase, lastPose[n]);
       node(step, `roadwork/${w.holder.name}`, w.holder, g.visible);
+      // The rig the poses left, in doubles: the native figure is Game/Person.swift posed by
+      // Game/RoadworkCrew.swift, the same functions on the same numbers.
+      const fig = w.person.group;
+      for (const part of RIG) {
+        const o = part === 'person' ? fig : fig.getObjectByName(part);
+        trace.line(step, 'P', `${n}.${part}`, o.visible, o.position.toArray(), o.quaternion.toArray(), o.scale.toArray());
+      }
     });
     // The opacities: the zone's own (its static mesh), each worker's, and whether it draws opaque.
     const stat = g.children.find((c) => c.name === 'roadwork-static');

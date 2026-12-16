@@ -53,7 +53,7 @@ final class KitNode {
         index = i; name = n.name; type = n.type; parent = p
         position = n.position; quaternion = n.quaternion; scale = n.scale; visible = n.visible
         shape = n.shape; draw = n.draw; rest = n.rest; renderOrder = n.renderOrder
-        dissolve = n.dissolve
+        dissolve = n.dissolve; opaque = n.opaque
     }
 
     let renderOrder: Float
@@ -67,6 +67,10 @@ final class KitNode {
     /// web's is per material, so a caller fading a group writes every mesh under it.
     var opacity: Float = 1
     var dissolve = false
+    /// True draws a mesh the bake caught `transparent` as an opaque one (depth written, in the shadow
+    /// pass, below 1 faded like any opaque mesh): three's `transparent = false` at run time, which a
+    /// kit cannot carry. The roadworks zone's pools and placed meshes, baked mid-warm-up.
+    var opaque = false
     var glow: Float = 1
     /// Added to the material's emissive after `glow` scales it (`material.emissive.setScalar(lift)`,
     /// the select pop on a rider: an emissive that starts black, which no scale can lift).

@@ -152,11 +152,13 @@ struct RoadworkEdge {
 }
 
 /// A worker's rig (geometry/person.js `createPerson({ body: PALETTE.hiVis, hat: PALETTE.hardHat,
-/// pickable: null })`), as the zone drives it. The rig itself is the people slice's
-/// (Game/Person.swift on its own branch); the zone only ever asks it for these two poses.
+/// pickable: null })`), as the zone drives it: the two poses it asks for, and `draw`, which `pose()`
+/// calls with the worker's opacity (the web's `material.opacity` on every mesh of the figure) to
+/// put the rig on its nodes. `RoadworkFigure` (Game/RoadworkCrew.swift) is the game's.
 protocol RoadworkPerson: AnyObject {
     func idle(_ t: Double, _ phase: Double)
     func flee(_ t: Double, _ dx: Double, _ dz: Double)
+    func draw(_ opacity: Double)
 }
 
 /// One mesh the zone builds when it is placed (a trestle half, the static mesh): non-indexed
@@ -297,13 +299,20 @@ final class Roadwork {
 
     /// The `roadwork` group. Under it, once a zone is placed: `roadwork-barrier-<n>` (a holder) with
     /// `roadwork-trestle-<k>` halves, `roadwork-static`, `roadwork-worker-<n>` (a holder with the
-    /// person's rig), and the pools `roadwork-cones`, `roadwork-horses`, `roadwork-chips`.
+    /// person's rig; here a clone of `roadwork-specimen-worker`, see `workerHolder`), and the pools
+    /// `roadwork-cones`, `roadwork-horses`, `roadwork-chips`.
     let group: KitNode?
     private var staticNode: KitNode?
     /// `roadwork-specimens`: the three pools and the two meshes `drawGeometries()` hands the renderer
     /// (`roadwork-specimen-static`, `roadwork-specimen-trestles`). Baked hidden at the top level; while
     /// a zone stands it is shown at the `roadwork` group's height, standing in for it.
     private let specimens: KitNode?
+    /// `roadwork-specimen-worker`: a hidden holder with a hi-vis, hard-hatted figure in it, at the top
+    /// of the scene. The web builds its workers per zone, long after the kit is baked, so tools/kit.mjs
+    /// builds one of its own for the bake (the same `createPerson` call as `buildWorkers`); a zone
+    /// clones it under the `roadwork` group once per worker slot and keeps the clones for the next.
+    private let workerSpecimen: KitNode?
+    private var workerNodes: [KitNode] = []
     /// The static mesh (the hole and the rubble), built at placement. World space.
     private(set) var staticGeometry = RoadworkGeometry()
     /// Counts the zones built, so whoever uploads `geometries()` knows when they changed.
@@ -353,6 +362,7 @@ final class Roadwork {
         group = kit?.node("roadwork")
         group?.visible = false
         specimens = kit?.node("roadwork-specimens")
+        workerSpecimen = kit?.node("roadwork-specimen-worker")
         // WebGL's warm-up stand-ins (`roadwork-warm`) are not ported: the default look is WebGPU,
         // whose `roadwork-specimens` group holds the three pools from load (named `roadwork-cones`,
         // `roadwork-horses`, `roadwork-chips`); a zone adopts them and `reset` parks them back.
@@ -600,10 +610,23 @@ final class Roadwork {
             let travel = RWK.KERB_OUT * outward - side
             let worker = RoadworkWorker(x: spot.x, z: spot.z, dx: spot.ax * travel, dz: spot.az * travel,
                                         phase: rng.range(0, Double.pi * 2))
-            if let kit, let group { worker.holder = kit.node("roadwork-worker-\(n)", under: group) }
+            worker.holder = workerHolder(n)
             worker.person = makePerson?(n, worker.holder)
             workers.append(worker)
         }
+    }
+
+    /// Worker `n`'s holder: the kit's `roadwork-worker-<n>` if the bake caught a zone standing, else
+    /// the n-th clone of `roadwork-specimen-worker` under the group (made the first time it is asked
+    /// for, reused by every zone after).
+    private func workerHolder(_ n: Int) -> KitNode? {
+        guard let kit, let group else { return nil }
+        if let named = kit.node("roadwork-worker-\(n)", under: group) { return named }
+        guard let workerSpecimen else { return nil }
+        while workerNodes.count <= n { workerNodes.append(kit.clone(workerSpecimen, under: group)) }
+        let holder = workerNodes[n]
+        holder.visible = true   // the specimen is baked hidden; its clones show with the group
+        return holder
     }
 
     /// Stand a zone on `edge`.
@@ -653,11 +676,12 @@ final class Roadwork {
     // --- Fading in --------------------------------------------------------------
 
     /// Ramp the whole zone's opacity together.
-    // LOOK: every material of the zone (the static mesh, the four trestle halves, the three pools,
-    // every mesh of both workers) gets `opacity = a`; a worker whose own `fade` is under 1 gets
-    // `a * fade` on its materials instead. `transparent`/`depthWrite` flip together on the
-    // transitions only: opaque (transparent off, depthWrite on) exactly when `a >= 1` and no worker
-    // is fading, transparent (depthWrite off) otherwise. `pose()` writes the node opacities it can.
+    // Every material of the zone (the static mesh, the four trestle halves, the three pools, every
+    // mesh of both workers) gets `opacity = a`; a worker whose own `fade` is under 1 gets `a * fade`
+    // on its materials instead. `transparent`/`depthWrite` flip together on the transitions only:
+    // opaque (transparent off, depthWrite on) exactly when `a >= 1` and no worker is fading,
+    // transparent (depthWrite off) otherwise. `pose()` writes the opacities and `opaque` to the nodes
+    // (the figures' meshes are baked opaque, so theirs fade like any opaque mesh below 1).
     private func setAlpha(_ a: Double) {
         state.alpha = a
         // A fading worker forces the whole zone onto the transparent path even at full zone alpha.
@@ -1098,8 +1122,10 @@ final class Roadwork {
             return
         }
 
-        // LOOK: `markOccluder(group)` here, once (the zone's meshes join the AO depth prepass once
-        // their materials are opaque again; `unmarkOccluder(group)` at teardown and reset).
+        // The web's `markOccluder(group)` here, once (the zone's meshes join the AO depth prepass
+        // once their materials are opaque again; `unmarkOccluder(group)` at teardown and reset).
+        // Metal's AO reads the main pass's depth, so what enrols a mesh is drawing it opaque:
+        // `pose()` does that with `opaque`.
         if !state.occluded { state.occluded = true }
 
         if taxi.crashed {
@@ -1174,18 +1200,27 @@ final class Roadwork {
         }
         for worker in workers {
             worker.holder?.streetSet(position: SIMD3(worker.x, 0, worker.z))
-            // LOOK: `worker.opacity` belongs on every mesh of the rig (the person's own materials).
-            worker.holder?.opacity = Float(worker.opacity)
+            // The fade is on every mesh of the figure (the web's `mats`), not on the holder: a kit
+            // node's opacity is per mesh and not inherited.
+            worker.person?.draw(worker.opacity)
         }
         // The pools' materials carry the zone's alpha like the rest of it (baked transparent, so
-        // their own alpha is the whole of it).
+        // their own alpha is the whole of it), and the web flips them and the placed meshes opaque
+        // at full alpha (`setAlpha`): depth-writing, in the shadow pass, and so in the AO, which on
+        // Metal is read off the main pass's depth. That is the web's `markOccluder(group)` too: it
+        // enrols the zone once the fade-in has made it opaque, and skips it while transparent.
+        // (The web keeps it enrolled through the crew's fade, which turns the zone transparent for
+        // half a second; here it leaves the AO for that half second.)
         for name in ["roadwork-cones", "roadwork-horses", "roadwork-chips"] { kit?.node(name)?.opacity = alpha }
+        if let kit, let specimens {
+            for node in [specimens] + kit.descendants(of: specimens) where node.draw != nil { node.opaque = opaque }
+        }
     }
 
     /// The three pools, by their names in the scene. Their matrices are in the `roadwork` group's
     /// space (the pools hang under it while a zone stands, so they rise and sink with it).
-    // The pools' materials carry `state.alpha` like the rest of the zone (`pose()` writes it).
-    // LOOK: and `opaque` at full alpha, which the kit cannot say: it baked them transparent.
+    // The pools' materials carry `state.alpha` like the rest of the zone, and `opaque` at full
+    // alpha (`pose()` writes both).
     func instances() -> [String: InstanceSet] {
         var cone = InstanceSet(), horse = InstanceSet(), chip = InstanceSet()
         guard standing else { return ["roadwork-cones": cone, "roadwork-horses": horse, "roadwork-chips": chip] }
@@ -1230,8 +1265,8 @@ extension Roadwork {
     /// rubble as built; `roadwork-specimen-trestles` is every trestle half, each moved by its holder
     /// and its own transform (as `pose` would move its node), merged into one. The zone's fade rides
     /// as a per-vertex alpha while it is off the opaque path.
-    /// LOOK: the specimens are baked `transparent` (they warm the fade first), so the renderer draws
-    /// these on its transparent path even at full alpha; the web flips the real zone opaque.
+    /// The specimens are baked `transparent` (they warm the fade first); `pose()` sets their nodes'
+    /// `opaque` while the zone is (KitNode.opaque), so at full alpha these draw opaque as the web's.
     func drawGeometries() -> [String: DynamicGeometry] {
         guard standing, groupVisible else { return [:] }
         let alpha = Float(state.alpha)
