@@ -16,6 +16,7 @@ let game = try Game(kit: renderer.kit)
 game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
 game.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
 for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game.tick(Game.step) }
+game.titleAid()   // -titleat <t> [-titleplay <p>]: the title's slide, and Play's ease onto the door
 if UserDefaults.standard.bool(forKey: "strike") { game.strikeNow() }
 // -close "zoom[,x,z]", as App.swift reads it: the camera cut onto the taxi (or onto x, z).
 if let cl = UserDefaults.standard.string(forKey: "close")?.split(separator: ",").compactMap({ Double($0) }), let zoom = cl.first, zoom > 0 {

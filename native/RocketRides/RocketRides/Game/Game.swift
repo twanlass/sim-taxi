@@ -109,6 +109,8 @@ final class Game {
     private var quarterScale = 1.0
     /// The player's hand on the map and the camera's way back from it (Game/MapPan.swift): the drag
     /// pan, `cameraTakenOver`, the idle return, the rides home and the lower rungs of the camera list.
+    /// main.js's title rungs: the slide behind the menu and the backstory's shot (Game/TitleCam.swift).
+    let titleCam = TitleCam()
     private(set) lazy var mapCamera = MapCamera(
         controller: camera, clientHeight: { [unowned self] in self.viewSize.y }, aspect: { [unowned self] in self.aspect },
         taxi: { [unowned self] in XZ(x: self.traffic.taxi.x, z: self.traffic.taxi.z) },
@@ -690,11 +692,40 @@ final class Game {
         #endif
     }
 
+    /// Stills aid: `-titleat <t>` runs the title's first `t` seconds (fixed steps, the slide's clock at
+    /// t, the traffic running), and `-titleplay <p>` then presses Arcade (with no backstory) and runs
+    /// the camera's ease from the slide down onto the depot door until it has covered `p` of the
+    /// distance (0 to 1), or until the opening's approach hands over, whichever comes first. The web's
+    /// twin is tools/titlestills.mjs, which counts frames the same way. Prints a `[title]` line.
+    func titleAid() {
+        let d = UserDefaults.standard
+        guard let t = d.string(forKey: "titleat").flatMap(Double.init), let flow, flow.parked() else { return }
+        for _ in 0..<Int((t * 60).rounded()) { frame(Game.step) }
+        func say(_ what: String) {
+            let s = camera.state
+            print("[title] \(what) clock \(titleCam.title.clock) cam \(s.target.x), \(s.target.z) zoom \(s.zoom) phase \(opening?.phase() ?? "-") cars \(traffic.cars.count) first \(traffic.cars[0].x), \(traffic.cars[0].z)")
+        }
+        guard let p = d.string(forKey: "titleplay").flatMap(Double.init), let opening else { say("at"); return }
+        perform(flow.titlePick("arcade"))
+        if flow.telling { perform(flow.backstoryDone()) }
+        let door = opening.doorAt()
+        let dist = { hypot(self.camera.state.target.x - door.x, self.camera.state.target.z - door.z) }
+        let d0 = dist()
+        var n = 0
+        repeat {
+            frame(Game.step)
+            n += 1
+        } while d0 > 0 && 1 - dist() / d0 < p && opening.phase() == "approach" && n < 600
+        say("play +\(n) progress \(d0 > 0 ? 1 - dist() / d0 : 1)")
+    }
+
     /// Whether the app opens straight into a run, with no title: `-play [story|arcade]`, and the
     /// stills aids (`-still`, `-steps`, `-pickup`, `-drive`), which want a run under way. `-play`
     /// with a mode stores it as the title's pick would (`simtaxi.mode`).
     static func skipsTitle() -> Bool {
         let d = UserDefaults.standard
+        // `-titleat` is a still of the title itself.
+        if d.object(forKey: "titleat") != nil { return false }
         if let mode = d.string(forKey: "play"), mode == "story" || mode == "arcade" { Progress.pageStore?.setItem(RunFlow.MODE_KEY, mode) }
         return d.object(forKey: "play") != nil || d.string(forKey: "still") != nil || d.integer(forKey: "steps") > 0
             || d.bool(forKey: "pickup") || d.string(forKey: "drive") != nil
@@ -708,6 +739,10 @@ final class Game {
         for c in commands {
             story?.perform(c)                                // story: its reset steps
             switch c {
+            case .startBackstory:                            // L8386 `startBackstory`: the camera to the garage
+                titleCam.startBackstory(camera, hasOpening: opening != nil, reducedMotion: Game.reducedMotion())
+            case .storyCamOff:                               // L8461 `onPlay`: the approach eases in from the story's shot
+                titleCam.storyOff()
             case .end(let ending, let vacate):
                 taxi.crashed = true
                 taxi.v = 0
@@ -740,6 +775,8 @@ final class Game {
                 case .runVarsZero: shell?.resetRun(); mapCamera.reset()
                 case .stageOpening: stageOpening()
                 case .cutToDoor: opening?.cutToDoor()
+                case .offAir: titleCam.backToTitle()         // L8941: `titleFramed = false; storyCam = null`
+                case .titleReopen: titleCam.title.reopen()   // titlescreen.js `reopen`: the drift's clock from 0
                 case .boostReset: boost.reset()
                 case .weatherTurnReset: weather?.reset()   // the tick begins it again (main.js L9482)
                 case .plowReset: snowScene?.reset()
@@ -1131,12 +1168,14 @@ final class Game {
         return rideGuide?.path != nil ? rideGuide : nil
     }
 
-    /// main.js L9758-9864: the idle return, then the camera's priority list. The vignette, the
-    /// ending and the story's shots are the rungs above Loco's follow; the rest is
-    /// `MapCamera.frame` (Game/MapPan.swift). There is no title rung: the title holds the opening.
+    /// main.js L9758-9864: the idle return, then the camera's priority list. The title's slide and
+    /// the backstory's shot (Game/TitleCam.swift), the vignette, the ending and the story's shots are
+    /// the rungs above Loco's follow; the rest is `MapCamera.frame` (Game/MapPan.swift).
     private func updateCamera(_ dt: Double) {
         let taxi = traffic.taxi
-        let free = !taxi.crashed
+        // L9779: `freeDrive?.active() && !crashed`. Not while the taxi is staged: the title, the story
+        // and the vignette frame at the zoom they name, and the 3/4 view's eases in at the handover.
+        let free = (freeDrive?.active() ?? false) && !taxi.crashed
         quarterScale += ((free ? 1 / QUARTER_VIEW.zoom : 1) - quarterScale) * min(1, dt * 4)
         let openingHolds = opening?.holdsCamera() ?? false
         let endSpot = crash?.endSpot
@@ -1152,6 +1191,10 @@ final class Game {
         f.returnBlocked = endSpot != nil || (flow?.parked() ?? false) || openingHolds || (shell?.tutorialHoldsCamera ?? false)
         f.punchBlocked = endSpot != nil || openingHolds
         mapCamera.frame(dt, aspect, f, upper: {
+            // L9782-9806: the title's drift, or the backstory's shot, above even the vignette.
+            if self.titleCam.frame(dt, self.aspect, holding: self.flow?.parked() ?? false, opening: self.opening, controller: self.camera) {
+                return true
+            }
             if let opening, opening.holdsCamera() {           // main.js L9800
                 opening.frameCamera(dt)
                 return true

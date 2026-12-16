@@ -1,19 +1,12 @@
 // src/game/titlescreen.js: the menu over the live city (Story, Arcade, Settings, Credits), its two
-// pages, and the dispatch backstory told before a first run (src/game/backstory.js).
+// pages, and the dispatch backstory told before a first run (src/game/backstory.js). The screen's
+// numbers and its backdrop's slide are Game/TitleScreen.swift; the camera is Game/TitleCam.swift.
 import SwiftUI
 
-enum TitleScreen {
-    /// titlescreen.js `CREDITS`.
-    static let CREDITS: [(role: String, name: String)] = [
-        ("Game design", "Tyler, Nia, and Isla Wanlass"),
-        ("Art direction", "Tyler Wanlass"),
-        ("Music + sound design", "Nicolás J. Infantas Jamett"),
-        ("Programming", "Claude"),
-    ]
-    static let LEAVE_MS = 260.0
-    /// `INTRO`: the menu fades in 0.6s, starting 0.25s in.
-    static let INTRO_MENU = 0.6
-    static let INTRO_MENU_AT = 0.25
+extension TitleScreen {
+    /// `playIntro` runs once, on the first launch's title: `reopen()` (Quit) brings the menu back
+    /// without it, since this player has seen it.
+    static var introPlayed = false
 }
 
 struct TitleView: View {
@@ -22,7 +15,17 @@ struct TitleView: View {
     var actions: GameUIActions
     var settings: GameSettings
 
-    @State private var arrived = false
+    /// `playIntro`'s clock: when the menu's fade began, nil once it is over (or never played). Set
+    /// from the first frame, so the menu is never seen up before its fade.
+    @State private var introStart: Date?
+
+    init(model: HUDModel, layout: HUDLayout, actions: GameUIActions, settings: GameSettings) {
+        self.model = model
+        self.layout = layout
+        self.actions = actions
+        self.settings = settings
+        _introStart = State(initialValue: TitleScreen.introPlayed || Game.reducedMotion() ? nil : Date())
+    }
     @State private var leaving = false
     @State private var extras = false
     /// `telling` in titlescreen.js: a mode is picked and the menu is on its way out.
@@ -34,8 +37,9 @@ struct TitleView: View {
             // `#title-screen::before`: a soft dark edge behind the menu, gone for the story.
             LinearGradient(stops: [.init(color: Color(rgb: 6, 14, 22, 0.42), location: 0), .init(color: Color(rgb: 6, 14, 22, 0), location: 1)],
                            startPoint: .leading, endPoint: UnitPoint(x: min(0.7 * layout.size.width, 520) / max(1, layout.size.width), y: 0))
-                .opacity(story || !arrived ? 0 : 1)
+                .opacity(story ? 0 : 1)
                 .animation(.cssEase(0.25), value: story)
+                .modifier(IntroFade(start: introStart))
                 .allowsHitTesting(false)
             Color.black.opacity(0.5)
                 .opacity(model.titlePage == .menu || story ? 0 : 1)
@@ -63,7 +67,15 @@ struct TitleView: View {
         .onAppear {
             leaving = false
             telling = false
-            withAnimation(.cssEaseOut(TitleScreen.INTRO_MENU).delay(TitleScreen.INTRO_MENU_AT)) { arrived = true }
+            // `playIntro`: the menu (and the shade behind it) out, then faded in over the city, which
+            // is sharp from the first frame. Not under reduced motion (`stillPlease`), and not on a
+            // `reopen`. The web starts it when the page's black lifts; here, when the title appears.
+            TitleScreen.introPlayed = true
+            if let start = introStart {
+                DispatchQueue.main.asyncAfter(deadline: .now() + max(0, TitleScreen.INTRO_LENGTH - Date().timeIntervalSince(start))) {
+                    if introStart == start { introStart = nil }
+                }
+            }
         }
     }
 
@@ -87,7 +99,7 @@ struct TitleView: View {
                 .opacity(telling ? 0 : 1)
                 .allowsHitTesting(false)
         }
-        .opacity(arrived ? 1 : 0)
+        .modifier(IntroFade(start: introStart))
     }
 
     private var credits: some View {
@@ -106,6 +118,7 @@ struct TitleView: View {
     /// titlescreen.js `play()`: tell the game the mode, then either the story or straight out.
     private func play(_ mode: RunMode) {
         if telling || leaving { return }
+        introStart = nil                 // `endIntro()`: Play mid-fade puts the menu straight up
         actions.chooseMode(mode)
         if actions.wantsBackstory() {
             withAnimation(.cssEaseIn(TitleScreen.LEAVE_MS / 1000)) { telling = true }
@@ -206,6 +219,21 @@ struct BackstoryView: View {
         } else {
             at += 1
             say()
+        }
+    }
+}
+
+/// The intro's fade on the menu and its shade (index.html `.title-intro` / `.title-intro-go`): opacity
+/// 0, then `ease-out` from `menuAt` over `menu`. With no intro running, fully up.
+private struct IntroFade: ViewModifier {
+    var start: Date?
+    func body(content: Content) -> some View {
+        if let start {
+            TimelineView(.animation) { ctx in
+                content.opacity(TitleScreen.introMenuOpacity(ctx.date.timeIntervalSince(start), ease: { CubicBezier.easeOut($0) }))
+            }
+        } else {
+            content
         }
     }
 }

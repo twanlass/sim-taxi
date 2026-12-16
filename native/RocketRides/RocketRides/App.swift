@@ -61,6 +61,7 @@ final class GameView: UIView {
                     game!.setPedal("gas")
                 }
                 for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game!.frame(Game.step) }
+                game!.titleAid()                 // -titleat <t> [-titleplay <p>]: a still of the title's backdrop
                 if UserDefaults.standard.bool(forKey: "strike") { game!.strikeNow() }
                 // -close "zoom[,x,z]": a stills aid, the camera cut onto the taxi (or onto x, z) at that zoom
                 // (PLAY_ZOOM is 52; smaller is closer), as the web's `__taxi.controller.cutTo`.
