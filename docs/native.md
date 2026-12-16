@@ -310,9 +310,11 @@ waves), no bank, and Joystick mode's collect-by-driving-up (`setSteered(true)`).
   race's finish ring; the select pop lifts the rider's emissive from black (`KitNode.lift`); a fading
   rider is drawn blended without depth (any opaque mesh whose node opacity is under 1, see "Point
   lights and fades" below); and a marker stepped back behind the rider in the car dims its bloom
-  (`KitNode.bloom`, game/bloom.js `setEmissiveScale`) rather than its emissive. Left: the crystal's
-  emissive keeps its baked hue when `tint` recolours it, Santa's `tintTo`, and the courier pad's
-  beam (its band carries no uvs in the kit, so no `aAngle`).
+  (`KitNode.bloom`, game/bloom.js `setEmissiveScale`) rather than its emissive. The crystal's
+  emissive follows its tint (`KitNode.tintsEmissive`: colour and emissive are one hue at two
+  strengths, the bake's emissive is its colour x 0.35, so the ratio recolours both exactly), and a
+  bag's colour is the tint on a bag baked white. Left: Santa's `tintTo` and the courier pad's beam
+  (its band carries no uvs in the kit, so no `aAngle`).
 - **The crystal's pie** is drawn by the renderer itself (flag 65536 in `Shaders.metal`):
   `tools/rrsc.mjs` exports the pie geometry's `fillXY` as its uvs and `pieWall` as a float a
   vertex, and marks the draw `pie`; `FaresPose` puts `uFill` on the node (`KitNode.fill`). It is
@@ -485,8 +487,10 @@ the names; an old kit leaves the parts undrawn and logs what it lacks.
   (`game/depotrun.js`, main.js L1801-1830) is not wired yet. LOOK: both quads are additive and
   vertex-coloured on the web; the kit draws them with their baked material at the node's opacity.
 - **Not ported in the hooks**: the patrol's and the robo-taxis' parts of `onBump`/`onImpact`.
-- **The `dust` kit node is baked hidden** like the crash pools, and the bridge leaves it alone: if
-  the wreck's smoke does not show, that is the first place to look.
+- **The `dust` kit node is baked hidden** like the crash pools (`skipWhenEmpty` caught it empty);
+  `GameFx.pose` shows it once, with `spray`, `sparks`, `flames` and `leaves`, and the renderer skips
+  a pool whose count is 0, which is the web's skip. Only the first `dust`: the snowplow's spray pool
+  is a second `createDust`, of the same name, that nothing fills yet.
 - The replay's yaw picker uses `REPLAY_SKYLINE_CEILING` (20.5, `city/buildings.js`), not
   `Sightline.CEILING`; they are the same number.
 
@@ -881,9 +885,9 @@ ported (from `native-modes`, `Game/`):
   default is free driving, so the default path never shows it.
   The kerb drop throws the boost trail's dust (`dust.burst(x, z, yaw, 7, 0.5)`, main.js L11132) and
   the nose clearing the door fires the fender's glint (`glint.fire()`, L11137), on the web's frames
-  (the opening trace: clear at f217, drop at f301 on both sides), but neither reads in a still yet:
-  the three `taxi-glint-*` stars draw nothing visible without the glint's shader, and the dust burst
-  is lost at play zoom (LOOK, for the renderer). The welder (`RepairFx`) is the opening's `workshop`.
+  (the opening trace: clear at f217, drop at f301 on both sides), and both draw: the glint's stars
+  through the renderer's glint shader and the dust through the pool it shares with the boost trail
+  (see "The glint and the pools" below). The welder (`RepairFx`) is the opening's `workshop`.
 - **The tutorial** (`Game/ShellWire.swift` builds `Tutorial` with main.js's hooks; drawn by
   `UI/ShellBridge.swift`) runs as the web's default path does: free driving's follow outranks the
   glide, so the rider's "Hey! Taxi!" is up at the handover with its tag on the rider, the city
@@ -1054,7 +1058,7 @@ Things worth knowing before wiring them:
   web shader or material does: the skid marks' rewritten geometry (`positions`, `colors`,
   `indices`), the plane's streamers, the depot's neon colours and door, tree sway's vertex offset
   (four `sway` slots and `swayDir`, keyed on `aEntry.xy`; needed in both depth passes too), manhole
-  steam's fragment shader, the glint's shader, the tube man's skinned body, and every opacity or
+  steam's fragment shader, the tube man's skinned body, and every opacity or
   colour the web sets on a shared material.
 - **City 71624 has no tube man** (its roadside lot is the gas station), so `ambient.json`'s
   `tubeman.at` is null and the app should not build one there. The cloud shapes depend on the *run*
@@ -1093,6 +1097,38 @@ What the renderer learned so the `// LOOK:` items that waited on it could be dra
 the per-second GPU medians): 0.20 and 0.22 ms before, 0.18, 0.34 and 0.53 ms after, which is the
 simulator's noise and not a cost. A frame with no light and no fade runs the same draws and
 pipelines as before; the phone's number is still to take.
+
+## The glint and the pools (`native-glint`)
+
+- **The fender's glint** (game/glint.js) is a shader of the renderer's own, DrawU flag 268435456
+  (`Renderer.GLINT`, `glintStreak` in Shaders.metal): the web's `FRAG` line for line (two long
+  streaks on the quad's axes, a diagonal pair at 0.55, a hot core), additive, no depth write,
+  written raw in display space as the web's `userData.display` twin is (no grade, no haze, bloom
+  level 0). `Glint.pose` puts `uColor` (`color('glint')`, linear, as the uniform holds it) and
+  `uStrength` (the star's level) in the node's params. The web hides a star by `material.visible`,
+  which the bake caught false, so a node carrying the flag draws whatever the baked material said
+  and the node's `visible` is the switch. Its pipeline is the additive one every transparent kit
+  mesh already builds up front.
+- **The pools were never drawn.** `dust`, `spray`, `flames` and `leaves` were baked with their nodes
+  hidden (`skipWhenEmpty` had them empty), so nothing the game threw into them showed: the kerb
+  drop's puffs, a landing's ring, the thrown driver's landing, a barricade's wall of dust, the
+  tailpipe's flames, a puddle's spray, the leaves off a tree. Not a shader problem: their baked
+  materials (Lambert with per-instance colour and alpha, additive basic) are what the renderer
+  already draws. `GameFx.pose` shows them once.
+- **Proof**: `shots/glint-dust.jpg`, web | app (`tools/macstill`) at the opening's own frames,
+  matched on the taxi's x from the opening trace (f228: the glint's first star; f318: the kerb
+  drop's puff to the taxi's left, one puff in frame on both sides), then the app before | after on
+  the thrown driver's landing (`-crash 2 -play arcade -vignette 0 -steps 215`). The framing
+  differs: the app's still is tighter than the web's at the same `zoom` (`camera.top` 6.99 on the
+  web against the same `viewZoom` here), which is not this slice's and wants a look.
+- **Cost**: no new pipeline, and no draw for a pool with nothing in it; a live pool is one instanced
+  draw, as on the web. The simulator's number, as a sanity check only (`-play arcade -vignette 0
+  -duration 15`): GPU median 0.34 ms, p95 0.51 ms, inside the 0.18-0.53 ms the run before this one
+  measured. The phone's is still to take.
+- **Seen and not this slice's**: in the opening the app draws a yellow band arcing round the door
+  and yellow bars at the taxi's flanks that the web does not (both in the before still too).
+- **Parity**: the opening trace (2764 lines, worst 3.6e-15), the crash traces and the ambient traces
+  (the glint and the dust among them) unchanged.
 
 ## Waiting on the phone
 
@@ -1197,8 +1233,7 @@ parallel, `npm run check` once per merge.
 
 **Next, in order.**
 
-1. The LOOKs left: the glint's and the dust's shaders, the roadworks' workers, the courier pad's
-   sweep. Then the unported runs (depot, burger, parcels) that the depot call, the order talk and
+1. The LOOKs left: the roadworks' workers, the courier pad's sweep, Santa's `tintTo`. Then the unported runs (depot, burger, parcels) that the depot call, the order talk and
    RepairFx wait on.
 2. The Release build on Tyler's phone, then a frame-time pass there (`?perf`'s native twin).
 

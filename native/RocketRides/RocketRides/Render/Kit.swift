@@ -53,7 +53,7 @@ final class KitNode {
         index = i; name = n.name; type = n.type; parent = p
         position = n.position; quaternion = n.quaternion; scale = n.scale; visible = n.visible
         shape = n.shape; draw = n.draw; rest = n.rest; renderOrder = n.renderOrder
-        dissolve = n.dissolve
+        dissolve = n.dissolve; tintsEmissive = n.tintsEmissive
     }
 
     let renderOrder: Float
@@ -68,6 +68,10 @@ final class KitNode {
     var opacity: Float = 1
     var dissolve = false
     var glow: Float = 1
+    /// `tint` scales the emissive too, for a material whose emissive is its colour at another
+    /// strength (the fare crystal: `emissive` = `color` x 0.35, both set from one hex), where the web
+    /// recolours both and a tint of the colour alone left the glow on the baked hue.
+    var tintsEmissive = false
     /// Added to the material's emissive after `glow` scales it (`material.emissive.setScalar(lift)`,
     /// the select pop on a rider: an emissive that starts black, which no scale can lift).
     var lift = SIMD3<Float>(0, 0, 0)

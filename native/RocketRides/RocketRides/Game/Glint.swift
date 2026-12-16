@@ -9,18 +9,11 @@ import simd
 // The kit holds the three quads (`taxi-glint-0...2`, a 2x2 PlaneGeometry each), at the scene's top
 // level.
 //
-// LOOK: a shader of its own (ShaderMaterial / its TSL twin `glintNodes`), transparent, depthWrite
-// off, AdditiveBlending, renderOrder 6, output in display space. With p = uv * 2 - 1 and
-// d = (p.x - p.y, p.x + p.y) * 0.7071:
-//   streak(q, len, width) = along^2 * across,
-//     along  = 1 - smoothstep(0, len, |q.x|),
-//     across = 1 - smoothstep(0, max(width * (1 - |q.x| / len), 1e-5), |q.y|)
-//   a = streak(p, 1, 0.07) + streak(p.yx, 1, 0.07) + 0.55 * (streak(d, 0.45, 0.05) + streak(d.yx, 0.45, 0.05))
-//     + 0.9 * (1 - smoothstep(0, 0.16, |p|)) + 0.25 * (1 - smoothstep(0, 0.42, |p|))
-//   colour = uColor * min(a, 1.4) * uStrength, alpha 1 (additive)
-// `uColor` is `color('glint')`; `uStrength` is the star's `level` below, 0...1 over its life.
-// `material.visible` is `level > 0` (`visible` below). `pose` writes the level as the node's `tint`
-// until the renderer has the shader.
+// The look is the renderer's (DrawU flag 268435456, `Renderer.GLINT`; Shaders.metal `glintStreak`):
+// the web's ShaderMaterial / its TSL twin `glintNodes`, transparent, depthWrite off, additive,
+// renderOrder 6, written in display space. `pose` hands it `uColor` (`color('glint')`) and
+// `uStrength` (the star's `level`, 0...1 over its life) as the node's params; the star's
+// `material.visible` is the node's `visible`.
 
 private struct GlintStar { let at: V3; let delay: Double; let size: Double }
 private let STARS = [
@@ -42,7 +35,7 @@ final class Glint {
         var position = V3(0, 0, 0)
         var quaternion = identityQ
         var scale = 1.0
-        /// uStrength. LOOK: see the header.
+        /// uStrength.
         var level = 0.0
     }
     private(set) var stars = [Star](repeating: Star(), count: STARS.count)
@@ -50,7 +43,10 @@ final class Glint {
     private var t = Double.infinity
     private static let axis = V3(0, 0, 1)
 
-    init() {}
+    /// `color('glint')`, linear, as the uniform holds it (the shader writes it raw).
+    let color: SIMD3<Double>
+
+    init(color: SIMD3<Double> = SIMD3(1, 0.9046611743890203, 0.6724431569510133)) { self.color = color }
 
     func fire() { t = 0 }
 
@@ -88,7 +84,8 @@ final class Glint {
             mesh.setPosition(star.position.x, star.position.y, star.position.z)
             mesh.quaternion = simd_quatf(ix: Float(star.quaternion.x), iy: Float(star.quaternion.y), iz: Float(star.quaternion.z), r: Float(star.quaternion.w))
             mesh.setScale(star.scale)
-            mesh.tint = SIMD3(repeating: Float(star.level))
+            mesh.shade = 268435456           // Renderer.GLINT (the trace tools build without Render/)
+            mesh.params[0] = SIMD4(Float(color.x), Float(color.y), Float(color.z), Float(star.level))
         }
     }
 }

@@ -10,7 +10,7 @@ final class GameFx {
     let taxiFx: TaxiFx
     let locoFlame: LocoFlame
     let impact = Impact()
-    let glint = Glint()
+    let glint: Glint
     /// game/repairfx.js (main.js L2968): built by `Game` once the garage's site is known, and handed
     /// to the opening as its `workshop`.
     var repairFx: RepairFx?
@@ -37,6 +37,7 @@ final class GameFx {
         flames = Flames(rng: Rng(runSeed + 133))
         taxiFx = TaxiFx(skids: skids, wetTracks: wetTracks, dust: dust, spray: spray, sparks: sparks, ambient: a)
         locoFlame = LocoFlame(palette: a)
+        glint = Glint(color: a.color("glint"))
         clouds = Clouds(a.section("clouds"))
         flyover = Flyover(rng: Rng(runSeed + 155))
         let padR = a.section("chopper")["pad"]["r"].num
@@ -91,7 +92,21 @@ final class GameFx {
         locoFlame.update(dt, taxi, boosting, taxi.drift?.phase == "carry" || taxi.freeKick > 0, DRIFT_CHAIN.flame[tier], Double(tier))
     }
 
+    /// The pools' nodes are shown once (`pose`).
+    private var poolsShown = false
+
     func pose(kit: Kit) {
+        if !poolsShown {
+            // The pools were baked hidden: util/emptypools.js `skipWhenEmpty` hides a pool with no
+            // live slot, and the bake caught them empty, so they never drew here, however much the
+            // game filled them (the opening's kerb dust, a landing's ring, the wreck's collar). The
+            // renderer already skips a pool whose count is 0, which is the web's skip. Only the
+            // *first* `dust`: the snowplow's spray pool is a second createDust of the same name
+            // (main.js L2831), which nothing here fills, and showing it would draw the trail's
+            // puffs twice over (the renderer fills pools by name).
+            for name in [Dust.poolName, Spray.poolName, "sparks", "flames", "leaves"] { kit.node(name)?.visible = true }
+            poolsShown = true
+        }
         locoFlame.pose(kit: kit)
         impact.pose(kit: kit)
         glint.pose(kit: kit)

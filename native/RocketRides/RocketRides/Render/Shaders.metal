@@ -76,7 +76,8 @@ struct DrawU {
                        // 1024 a colour map, 2048 an alpha map, 4096 the geometry has uvs, 8192 vertex colours off,
                        // 65536 the fare crystal's pie (uvs are fillXY, buffer 10 pieWall, tuneA.x uFill),
                        // 131072 the route band (colour is aDist, aSide; uniforms in tuneA, tuneB, lobes, pond),
-                       // 33554432 a dissolve (alphaHash), 134217728 the target ring's beam (tuneA.x uHead, .y uTail)
+                       // 33554432 a dissolve (alphaHash), 134217728 the target ring's beam (tuneA.x uHead, .y uTail),
+                       // 268435456 the fender's glint (game/glint.js; tuneA rgb uColor, a uStrength)
     float alphaTest;
     uint water;            // 0 none, 1 the river, 2 the duck pond, 3 the rink pond, 4 the lake (city/riverwater.js)
     float bloom;           // what this mesh sends the bloom (game/gpubloom.js levelOf); 0 for most
@@ -580,6 +581,14 @@ static float3 pointDirect(constant Frame& f, float3 p, float3 n) {
     return sum;
 }
 
+// game/glint.js `streak`: a falloff along q.x to `len`, squared, times a thin one across that
+// narrows toward the tip. The width is floored as glintNodes floors it (a zero-width smoothstep).
+static float glintStreak(float2 q, float len, float width) {
+    float along = 1.0 - smoothstep(0.0, len, abs(q.x));
+    float across = 1.0 - smoothstep(0.0, max(width * (1.0 - abs(q.x) / len), 1e-5), abs(q.y));
+    return along * along * across;
+}
+
 fragment FOut fs_main(VOut in [[stage_in]],
                       bool front [[front_facing]],
                       constant Frame& f [[buffer(0)]],
@@ -610,6 +619,22 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float facing = abs(normalize((f.view * float4(in.nrm, 0.0)).xyz).z);
         float a = pow(max(1.0 - along, 0.0), 1.6) * smoothstep(0.0, 0.1, along) * facing;
         o.color = float4(wu.beamColor.rgb * a * wu.beamColor.w, 1.0);
+        if (useMRT) o.share = float4(0.0);
+        return o;
+    }
+    if (d.flags & 268435456u) {
+        // The fender's glint (game/glint.js FRAG, its TSL twin glintNodes): two long thin streaks on
+        // the quad's axes, a shorter diagonal pair at 0.55, and a hot core. A shader material that
+        // writes display values raw (`userData.display`): no grade, no haze, no bloom (its bloom
+        // level is 0). Additive, so colour times strength is the light.
+        float2 p = in.uv * 2.0 - 1.0;
+        float2 q = float2(p.x - p.y, p.x + p.y) * 0.7071;
+        float a = glintStreak(p, 1.0, 0.07) + glintStreak(p.yx, 1.0, 0.07)
+            + 0.55 * (glintStreak(q, 0.45, 0.05) + glintStreak(q.yx, 0.45, 0.05));
+        float r = length(p);
+        a += 0.9 * (1.0 - smoothstep(0.0, 0.16, r));
+        a += 0.25 * (1.0 - smoothstep(0.0, 0.42, r));
+        o.color = float4(d.tuneA.rgb * min(a, 1.4) * d.tuneA.w, 1.0);
         if (useMRT) o.share = float4(0.0);
         return o;
     }
