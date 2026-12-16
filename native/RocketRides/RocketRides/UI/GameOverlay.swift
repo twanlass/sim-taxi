@@ -1,0 +1,96 @@
+// The 2D interface, one SwiftUI tree laid over the Metal view (docs/native.md): the web's DOM HUD,
+// controls, menus and cards. It draws `GameUI.shared.model` and reports through
+// `GameUI.shared.actions`; with nothing driving the model (`screen == .inert`) it draws nothing and
+// takes no touches.
+import SwiftUI
+import UIKit
+
+/// The UI's two ends, where the app can reach them.
+final class GameUI: ObservableObject {
+    static let shared = GameUI()
+    let model = HUDModel()
+    /// Whoever answers the UI. Set it before or after the overlay is up; the tree follows.
+    @Published var actions: GameUIActions = NoActions()
+    let settings = GameSettings.shared
+    /// `-uipreview <state>`: the overlay driven by fake data (UIPreview.swift).
+    private(set) var preview: UIPreview?
+
+    private init() {
+        GameFont.register()
+        if let state = UserDefaults.standard.string(forKey: "uipreview") {
+            let preview = UIPreview(model: model, state: state)
+            self.preview = preview
+            actions = preview
+        }
+    }
+}
+
+struct GameOverlay: View {
+    @ObservedObject private var ui = GameUI.shared
+    @ObservedObject private var model = GameUI.shared.model
+    @StateObject private var controls = ControlsState()
+
+    var body: some View {
+        GeometryReader { outer in
+            let i = outer.safeAreaInsets
+            let layout = HUDLayout(
+                size: CGSize(width: outer.size.width + i.leading + i.trailing, height: outer.size.height + i.top + i.bottom),
+                safe: Speech.Insets(top: i.top, right: i.trailing, bottom: i.bottom, left: i.leading))
+            layers(layout)
+                .frame(width: layout.size.width, height: layout.size.height)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea()
+                .onAppear { model.layout = layout; ui.preview?.begin(layout: layout, controls: controls) }
+                .onChange(of: layout) { _ in model.layout = layout; ui.preview?.begin(layout: layout, controls: controls) }
+        }
+    }
+
+    @ViewBuilder private func layers(_ layout: HUDLayout) -> some View {
+        let actions = ui.actions
+        if model.screen != .inert {
+            ZStack {
+                // -uibg black: the web's headless reference frames have a black canvas behind the HUD.
+                if let bg = ui.preview?.backdrop { bg.allowsHitTesting(false) }
+                // z-index 8, 16, 17: over the city, under the controls.
+                SirenGlowView(model: model)
+                RobberyGlowView(model: model)
+                HitCueView(live: model.hitCueLive, model: model)
+                FarePointersView(model: model, layout: layout)
+                TaxiMarkerView(model: model)
+                SpotlightView(live: model.spotLive, model: model)
+                // 19, 20: the controls and the top bar.
+                ControlsView(model: model, state: controls, layout: layout)
+                HUDView(model: model, layout: layout, actions: actions)
+                CargoDock(model: model, layout: layout)
+                ControlsTouchLayer(layout: layout, live: controlsLive, actions: actions, state: controls)
+                    .frame(width: 0, height: 0)
+                // 25 and up: the pops, the talk, the cards.
+                PopsView(model: model, layout: layout)
+                if model.inRun || model.screen == .title {
+                    ForEach(HUDModel.SpeechChannel.allCases, id: \.self) { channel in
+                        SpeechBubbleView(channel: channel, bubble: model.bubbles[channel], anchors: model.anchorLive, layout: layout, actions: actions)
+                    }
+                }
+                DayCardView(model: model, layout: layout, actions: actions)
+                if model.titleUp && model.screen != .splash {
+                    TitleView(model: model, layout: layout, actions: actions, settings: ui.settings)
+                        .transition(.opacity.animation(.cssEaseIn(TitleScreen.LEAVE_MS / 1000)))
+                }
+                PauseView(model: model, layout: layout, actions: actions, settings: ui.settings)
+                PauseButton(model: model, layout: layout, actions: actions)
+                ReplayFlashView(model: model)
+                IrisView(live: model.irisLive, layout: layout, actions: actions)
+                RunEndView(model: model, layout: layout, actions: actions)
+                NewMoveView(model: model, layout: layout, actions: actions)
+                WipeView(model: model)
+                SplashView(model: model, layout: layout)
+            }
+        }
+    }
+
+    /// main.js `pedalsLive()` as far as the UI can see it: in a run, on screen, nothing over them.
+    private var controlsLive: Bool {
+        model.screen == .playing && (model.pedalsReady || model.hudReady) && !model.hudAway && !model.replaying
+            && model.newMove == nil && !model.wipeCovering
+    }
+}

@@ -259,6 +259,7 @@ export function createFire({
     },
   });
   markEmissive(flames.mesh, 'flame');
+  flames.mesh.name = 'fire-flames';   // the native port fills its pools by name (docs/native.md)
 
   // Smoke: lit, soft, growing as it climbs, and paler the more of it is steam (kind 1).
   const smoke = createPool(scene, rng, {
@@ -294,6 +295,8 @@ export function createFire({
   });
 
   // --- State -----------------------------------------------------------------
+  smoke.mesh.name = 'fire-smoke';
+  water.mesh.name = 'fire-water';
   const state = {
     /**
      * waiting   counting down to the next fire

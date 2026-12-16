@@ -1,0 +1,57 @@
+# The native Metal spike (slice 1 GPU checkpoint): draws the baked city from scene.bin with one
+# lean lit + shadowed shader, and logs GPU time. Generate with `xcodegen` in this folder.
+# scene.bin comes from `node tools/exportscene.mjs --out native/MetalSpike/scene.bin`.
+name: MetalSpike
+options:
+  bundleIdPrefix: com.twanlass
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+targets:
+  MetalSpike:
+    type: application
+    platform: iOS
+    sources:
+      - path: MetalSpike
+      - path: scene.bin
+        buildPhase: resources
+    preBuildScripts:
+      - name: Check the bake
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ ! -f "$SRCROOT/scene.bin" ]; then
+            echo "error: native/MetalSpike/scene.bin is missing: run node tools/exportscene.mjs first"
+            exit 1
+          fi
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.twanlass.rocketrides.metalspike
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        DEVELOPMENT_TEAM: DRQT93KRMC
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: MetalSpike/Info.plist
+      properties:
+        CFBundleDisplayName: Metal Spike
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UIFileSharingEnabled: true
+        CADisableMinimumFrameDurationOnPhone: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+schemes:
+  MetalSpike:
+    build:
+      targets:
+        MetalSpike: all
+    run:
+      config: Release

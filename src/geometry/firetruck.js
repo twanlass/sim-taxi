@@ -140,10 +140,13 @@ export function createFireTruckMesh() {
   group.name = 'fire-engine';
   group.rotation.order = BODY_EULER_ORDER;
   const shell = new THREE.Group();
+  // Named for the native port, which poses these by name (docs/native.md).
+  shell.name = 'fire-engine-shell';
   group.add(shell);
 
   const bodyGeo = bodyGeometry();
   const body = new THREE.Mesh(bodyGeo, propMaterial({ gloss: { geometry: bodyGeo, floor: SILL_Y } }));
+  body.name = 'fire-engine-body';
   body.castShadow = true;
   body.receiveShadow = true;
   shell.add(body);
@@ -156,6 +159,7 @@ export function createFireTruckMesh() {
     .filter((anchor) => anchor.front)
     .map((anchor) => {
       const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+      wheel.name = `fire-engine-wheel-${anchor.z < 0 ? 0 : 1}`;
       wheel.position.set(anchor.x, anchor.y, anchor.z);
       wheel.castShadow = true;
       shell.add(wheel);
@@ -164,22 +168,27 @@ export function createFireTruckMesh() {
 
   // The ladder: yaw about the turntable, then pitch about its heel.
   const ladderYaw = new THREE.Group();
+  ladderYaw.name = 'fire-ladder-yaw';
   ladderYaw.position.set(TURNTABLE_X, PIVOT_Y, 0);
   const ladderPitch = new THREE.Group();
+  ladderPitch.name = 'fire-ladder-pitch';
   ladderYaw.add(ladderPitch);
   const ladderGeo = ladderGeometry();
   const ladder = new THREE.Mesh(ladderGeo, propMaterial({ gloss: { geometry: ladderGeo } }));
+  ladder.name = 'fire-ladder';
   ladder.castShadow = true;
   ladder.receiveShadow = true;
   ladderPitch.add(ladder);
   shell.add(ladderYaw);
   const nozzle = new THREE.Object3D();
+  nozzle.name = 'fire-nozzle';
   nozzle.position.copy(NOZZLE_LOCAL);
   ladderPitch.add(nozzle);
 
   // Two red lamps on the bar, lit alternately. Switched by `visible`, never a scale — see lights.js.
   const pod = (z) => {
     const mesh = new THREE.Mesh(sirenPodGeometry(), sirenRedMaterial());
+    mesh.name = `fire-engine-pod-${z < 0 ? 0 : 1}`;
     mesh.position.set(BAR_X, CAB_TOP + 0.12 + 0.1, z);
     mesh.visible = false;
     shell.add(mesh);

@@ -1,0 +1,125 @@
+import SwiftUI
+import UIKit
+import QuartzCore
+
+@main
+struct SpikeApp: App {
+    var body: some Scene {
+        WindowGroup {
+            SpikeHost()
+                .ignoresSafeArea()
+                .statusBarHidden(true)
+                .persistentSystemOverlays(.hidden)
+        }
+    }
+}
+
+struct SpikeHost: UIViewRepresentable {
+    func makeUIView(context: Context) -> SpikeView { SpikeView(frame: .zero) }
+    func updateUIView(_ uiView: SpikeView, context: Context) {}
+}
+
+/// A CAMetalLayer driven by a CADisplayLink at the requested rate, with a one-line overlay of the
+/// stats the renderer logs once a second.
+final class SpikeView: UIView {
+    override class var layerClass: AnyClass { CAMetalLayer.self }
+    private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+    private var renderer: Renderer?
+    private var settings: Settings!
+    private var link: CADisplayLink?
+    private var timer: Timer?
+    private let label = UILabel()
+    private var seconds = 0
+    private var logURL: URL?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        let native = UIScreen.main.nativeScale
+        settings = Settings.fromArguments(nativeScale: native)
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        do { renderer = try Renderer(device: device, settings: settings) } catch { print("[spike] scene load failed: \(error)"); return }
+
+        if let still = settings.still {
+            renderer?.writeStill(to: still)
+            exit(0)
+        }
+
+        metalLayer.device = device
+        metalLayer.pixelFormat = Renderer.colorFormat
+        metalLayer.framebufferOnly = !settings.metalFX   // the MetalFX output is blitted in
+        metalLayer.maximumDrawableCount = 3
+        metalLayer.contentsScale = settings.metalFX ? native : settings.scale
+        contentScaleFactor = metalLayer.contentsScale
+
+        label.font = .monospacedSystemFont(ofSize: 11, weight: .medium)
+        label.textColor = .white
+        label.backgroundColor = UIColor(white: 0, alpha: 0.55)
+        label.numberOfLines = 2
+        addSubview(label)
+
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        logURL = docs.appendingPathComponent("perf-\(settings.tag).log")
+        try? "".write(to: logURL!, atomically: true, encoding: .utf8)
+        log("[spike] config \(settings.tag): scale \(settings.scale) metalfx \(settings.metalFX) shadows \(settings.shadows) fps \(settings.fps) " +
+            "thermal \(thermalName())")
+
+        let link = CADisplayLink(target: self, selector: #selector(step))
+        let r = Float(settings.fps)
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: r, maximum: r, preferred: r)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.second() }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let s = metalLayer.contentsScale
+        metalLayer.drawableSize = CGSize(width: (bounds.width * s).rounded(), height: (bounds.height * s).rounded())
+        label.frame = CGRect(x: safeAreaInsets.left + 8, y: 8, width: 520, height: 32)
+    }
+
+    @objc private func step() {
+        guard bounds.width > 0 else { return }
+        renderer?.frame(layer: metalLayer)
+    }
+
+    private func second() {
+        guard let renderer else { return }
+        seconds += 1
+        let s = renderer.tick()
+        let ds = metalLayer.drawableSize
+        let line = String(format: "[spike] t=%d fps %.0f gpu med %.2f ms p95 %.2f ms thermal %@ drawable %dx%d",
+                          seconds, s.fps, s.median, s.p95, thermalName(), Int(ds.width), Int(ds.height))
+        log(line)
+        label.text = String(format: " %@  %.0f fps\n GPU med %.2f p95 %.2f ms  %@", settings.tag, s.fps, s.median, s.p95, thermalName())
+        if settings.duration > 0 && Double(seconds) >= settings.duration {
+            let sum = renderer.summary()
+            let json = String(data: try! JSONEncoder().encode(sum), encoding: .utf8)!
+            log("SUMMARY \(settings.tag) \(json) thermal \(thermalName())")
+            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            try? json.write(to: docs.appendingPathComponent("summary-\(settings.tag).json"), atomically: true, encoding: .utf8)
+            exit(0)
+        }
+    }
+
+    private func log(_ line: String) {
+        print(line)
+        fflush(stdout)
+        guard let logURL, let h = try? FileHandle(forWritingTo: logURL) else { return }
+        h.seekToEndOfFile()
+        h.write((line + "\n").data(using: .utf8)!)
+        try? h.close()
+    }
+
+    private func thermalName() -> String {
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: return "nominal"
+        case .fair: return "fair"
+        case .serious: return "serious"
+        case .critical: return "critical"
+        @unknown default: return "unknown"
+        }
+    }
+}

@@ -456,10 +456,13 @@ export function createBankJob({
   const { home } = planRun(site, { x: 0, z: 0, yaw: 0 });
   const facing = Math.atan2(f.out.x, f.out.z);
   const spot = new THREE.Group();
+  spot.name = 'bank-bystander';
   spot.position.set(home.x, PAVEMENT, home.z);
   const tilt = new THREE.Group();
+  tilt.name = 'bank-bystander-tilt';
   spot.add(tilt);
   const bystander = createPerson({ pickable: null });
+  bystander.group.name = 'bank-bystander-figure';
   tilt.add(bystander.group);
   spot.visible = scenery;
   scene.add(spot);

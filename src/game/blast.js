@@ -340,6 +340,7 @@ export function createBlast(scene, rng) {
   // Render orders 4/5/6 — the band the four retired effects occupied, so the crash still sits
   // above the road decals (rubber 2, dust 3) and tops out level with the tailpipe flame.
   const ringMesh = makePool(scene, ringGeo, ringMat, MAX_RINGS, 4);
+  ringMesh.name = 'blast-rings';
   // Seeded now rather than on the first `setColorAt`: that call is what creates `instanceColor`,
   // and `USE_INSTANCING_COLOR` is part of the program, so leaving it lazy would relink the ring's
   // shader on the frame of the first wreck or landing — a stall exactly when something happens.
@@ -380,6 +381,7 @@ export function createBlast(scene, rng) {
   }
   // Under the ring and the fire, over the rubber.
   const glowMesh = makePool(scene, glowGeo, glowMat, MAX_GLOWS, 3);
+  glowMesh.name = 'blast-glows';
   const glowColor = color('blastGlow');
   for (let slot = 0; slot < MAX_GLOWS; slot++) glowMesh.setColorAt(slot, glowColor);
 
@@ -394,6 +396,7 @@ export function createBlast(scene, rng) {
   });
   const shardAlpha = withInstanceAlpha(shardGeo, shardMat, MAX_SHARDS);
   const shardMesh = makePool(scene, shardGeo, shardMat, MAX_SHARDS, 5);
+  shardMesh.name = 'blast-shards';
   // Seeded for the ring's reason (above): every shard is painted with `setColorAt` as it flies,
   // and leaving that lazy would link its program on the frame of the first wreck.
   for (let slot = 0; slot < MAX_SHARDS; slot++) shardMesh.setColorAt(slot, WHITE);
@@ -413,6 +416,7 @@ export function createBlast(scene, rng) {
   });
   const tyreAlpha = withInstanceAlpha(tyreGeo, tyreMat, MAX_TYRES);
   const tyreMesh = makePool(scene, tyreGeo, tyreMat, MAX_TYRES, 5);
+  tyreMesh.name = 'blast-tyres';
   // The shadow is half of what sells the bounce: a hop is about a unit of altitude, which at this
   // camera is a couple of dozen pixels of gap opening between the tyre and its own shadow and
   // closing again. Without it the arc reads as a tyre sliding up-screen.
@@ -429,6 +433,7 @@ export function createBlast(scene, rng) {
   });
   const { alphas: puffAlpha, fire: puffFire } = withFireShading(puffGeo, puffMat, MAX_PUFFS);
   const puffMesh = makePool(scene, puffGeo, puffMat, MAX_PUFFS, 6);
+  puffMesh.name = 'blast-puffs';
   // Seeded for the ring's reason (above), and this was the costly one: the RAMP is written per puff
   // with `setColorAt`, so `instanceColor` used to be born on the first wreck, and with it a new
   // program for the fireball *and* one for its bloom copy. On an iPhone 16 Pro that was the

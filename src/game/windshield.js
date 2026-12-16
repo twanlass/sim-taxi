@@ -129,13 +129,13 @@ function makeFlash() {
  * @param rng    util/rng.js — the spray's own stream, so drawing it reshuffles nothing else
  * @param roadY  road surface height
  */
-export function createWindshield(scene, { rng, roadY = 0, withFlash = true } = {}) {
+export function createWindshield(scene, { rng, roadY = 0, withFlash = true, name = 'windscreen-glass' } = {}) {
   // A tetrahedron squashed flat is a triangular plate that has a face from every side, so there
   // is no winding to get wrong and a shard turning edge-on thins out instead of vanishing.
   const geo = new THREE.TetrahedronGeometry(1, 0);
   const mat = unlitMaterial({ transparent: true, opacity: 0.92, depthWrite: false });
   const mesh = skipWhenEmpty(new THREE.InstancedMesh(geo, mat, COUNT));
-  mesh.name = 'windscreen-glass';
+  mesh.name = name;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;
   // Over the fireball (blast.js draws it at 6, without depth): the spray leaves the cab inside the

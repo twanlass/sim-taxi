@@ -1,0 +1,76 @@
+import Foundation
+import Metal
+import simd
+
+/// The RRSC file tools/exportscene.mjs writes: "RRSC", u32 version, u32 jsonBytes, the JSON header
+/// (padded to 4), then the blob the header's byte offsets point into. The blob goes into one
+/// MTLBuffer whole and every draw binds into it at its offsets — positions, normals and colours
+/// are packed float3, indices u32, instance matrices 16 floats column-major, instance colours float3.
+struct SceneFile {
+    struct Camera: Decodable { let view: [Float]; let projection: [Float]; let near: Float?; let far: Float? }
+    struct Sun: Decodable {
+        let direction: [Float]; let color: [Float]
+        let shadowView: [Float]; let shadowProjection: [Float]; let mapSize: Int
+    }
+    struct Geometry: Decodable {
+        let vertices: Int; let indices: Int
+        let position: Int; let normal: Int; let color: Int; let index: Int
+        let mat: Int?          // v2: aMat, 4 floats a vertex
+    }
+    struct Draw: Decodable {
+        let name: String; let geometry: Int; let world: [Float]
+        let color: [Float]; let emissive: [Float]; let opacity: Float
+        let transparent: Bool; let lit: Bool; let cast: Bool; let receive: Bool; let doubleSided: Bool
+        let instances: Int; let instanceMatrix: Int?; let instanceColor: Int?
+        // v2
+        let proc: Bool?; let procIds: [Int]?; let ao: Bool?; let hidden: Bool?
+    }
+    struct Proc: Decodable {
+        let lite: Bool; let uniforms: [String: [Float]]; let tint: [[Float]]; let blooms: [[Float]]; let bloomMean: [Float]
+    }
+    struct AO: Decodable {
+        let ringTight: Float; let ringBroad: Float; let falloff: Float; let maxDepthDiff: Float; let strength: Float
+        let minTexels: Float; let maxTexels: Float
+    }
+    struct Header: Decodable {
+        let viewport: [Double]; let camera: Camera; let sun: Sun
+        let geometries: [Geometry]; let draws: [Draw]
+        let proc: Proc?; let ao: AO?; let renderer: String?
+    }
+
+    let header: Header
+    let blob: MTLBuffer
+
+    init(url: URL, device: MTLDevice) throws {
+        let data = try Data(contentsOf: url, options: .alwaysMapped)
+        guard data.count > 12, data.prefix(4) == Data("RRSC".utf8) else { throw NSError(domain: "RRSC", code: 1) }
+        let jsonBytes = Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 8, as: UInt32.self) })
+        header = try JSONDecoder().decode(Header.self, from: data.subdata(in: 12..<(12 + jsonBytes)))
+        let start = 12 + jsonBytes
+        blob = data.withUnsafeBytes { raw in
+            device.makeBuffer(bytes: raw.baseAddress! + start, length: data.count - start, options: .storageModeShared)!
+        }
+        blob.label = "scene blob"
+    }
+
+    var triangles: Int {
+        header.draws.reduce(0) { $0 + header.geometries[$1.geometry].indices / 3 * max(1, $1.instances) }
+    }
+}
+
+func mat4(_ a: [Float]) -> simd_float4x4 {
+    simd_float4x4(columns: (SIMD4(a[0], a[1], a[2], a[3]), SIMD4(a[4], a[5], a[6], a[7]),
+                            SIMD4(a[8], a[9], a[10], a[11]), SIMD4(a[12], a[13], a[14], a[15])))
+}
+
+/// three's WebGL projections put z in [-1, 1]; Metal's clip space wants [0, 1].
+let glToMetal = simd_float4x4(columns: (SIMD4(1, 0, 0, 0), SIMD4(0, 1, 0, 0), SIMD4(0, 0, 0.5, 0), SIMD4(0, 0, 0.5, 1)))
+
+/// An orthographic projection in Metal's depth range, whichever convention three wrote it in. Under
+/// WebGPU the main camera is already [0, 1] while the shadow camera is still [-1, 1] (an RRSC v2
+/// export holds both), and they differ in the z translation: -(f+n)/(f-n), about -1, against
+/// -n/(f-n), about 0.
+func metalProjection(_ a: [Float]) -> simd_float4x4 {
+    let p = mat4(a)
+    return p.columns.3.z < -0.5 ? glToMetal * p : p
+}

@@ -206,16 +206,20 @@ export function createGarbageTruckMesh() {
   group.name = 'garbage-truck';
   group.rotation.order = BODY_EULER_ORDER;
   const shell = new THREE.Group();
+  // The parts are named for the native port, which poses them by name (docs/native.md).
+  shell.name = 'garbage-truck-shell';
   group.add(shell);
 
   const bodyGeo = bodyGeometry();
   const body = new THREE.Mesh(bodyGeo, propMaterial({ gloss: { geometry: bodyGeo, floor: SILL_Y } }));
+  body.name = 'garbage-truck-body';
   body.castShadow = true;
   body.receiveShadow = true;
   shell.add(body);
 
   const stackGeo = exhaustStack();
   const stack = new THREE.Mesh(stackGeo, propMaterial());  // no gloss pass: a flat colour
+  stack.name = 'garbage-truck-stack';
   stack.castShadow = true;
   stack.receiveShadow = true;
   shell.add(stack);
@@ -225,8 +229,9 @@ export function createGarbageTruckMesh() {
   wheelMat.color.set(PALETTE.garbageHopper);
   const wheels = wheelAnchors(GARBAGE_LEN, GARBAGE_W)
     .filter((anchor) => anchor.front)
-    .map((anchor) => {
+    .map((anchor, n) => {
       const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+      wheel.name = `garbage-truck-wheel-${n}`;
       wheel.position.set(anchor.x, anchor.y, anchor.z);
       wheel.castShadow = true;
       shell.add(wheel);
@@ -235,9 +240,11 @@ export function createGarbageTruckMesh() {
 
   // The lid hinges on the top of the hopper's front edge, against the body.
   const hinge = new THREE.Group();
+  hinge.name = 'garbage-truck-hinge';
   hinge.position.set(HOPPER_X1, HOPPER_TOP, 0);
   const lidGeo = lidGeometry();
   const lid = new THREE.Mesh(lidGeo, propMaterial({ gloss: { geometry: lidGeo } }));
+  lid.name = 'garbage-truck-lid';
   lid.castShadow = true;
   lid.receiveShadow = true;
   hinge.add(lid);
@@ -248,6 +255,7 @@ export function createGarbageTruckMesh() {
   // and at night, and main.js puts it in the bloom.
   const beaconGeo = new THREE.BoxGeometry(BEACON.w + 0.04, BEACON.h + 0.02, BEACON.d + 0.04);
   const beacon = new THREE.Mesh(beaconGeo, unlitMaterial({ color: PALETTE.garbageBeaconLit }));
+  beacon.name = 'garbage-truck-beacon';
   beacon.position.set(BEACON.x, CAB_TOP + BEACON.h / 2 + 0.01, 0);
   beacon.visible = false;
   shell.add(beacon);

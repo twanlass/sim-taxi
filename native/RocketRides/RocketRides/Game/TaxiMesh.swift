@@ -1,0 +1,140 @@
+import Foundation
+import simd
+
+// geometry/taxi.js `createTaxiMesh`, the part that moves: the kit holds the taxi's group and its
+// named parts, and this poses them the way the web's handle does (setSteer, setLights, setDoor)
+// from the pose the traffic write leaves (`Traffic.taxiPose`).
+
+final class TaxiMesh {
+    let group: KitNode
+    private let steered: [KitNode]
+    private let brakeLights: [KitNode]
+    private let turnLeftLight: [KitNode]
+    private let turnRightLight: [KitNode]
+    /// The rear doors, by flank (+1 right, -1 left): the hinge group (the panel under it) and the
+    /// dark opening it leaves in the flank. Both are baked shut (`setShown(false)`: scale 0, hidden).
+    private var doors: [(side: Double, hinge: KitNode, gap: KitNode)] = []
+    /// The seen-through outline's parts (geometry/ghostoutline.js): every `ghostMask` and `ghostRim`
+    /// under the taxi, which `setGhostOutlines` shows and hides together.
+    private let ghosts: [KitNode]
+    /// What `setHighlight` lights: every mesh on the shell's material (the shell, both bumpers, both
+    /// mirrors, the shut bonnet's and boot's chequer, the loose bumper bar), both steered wheels
+    /// (their own material) and the holiday hat. The web lifts *materials*, so this is the list of
+    /// meshes wearing the three it lifts (geometry/taxi.js `litParts`).
+    private let lit: [KitNode]
+
+    /// geometry/santahat.js `setSantaHat(on)`: whether the city is dressed for the holidays (a Snow
+    /// Day, or `-snow`), which every taxi wears, the clips' stand-ins too, as every `createTaxiMesh`
+    /// on the web reads the module's flag. Game sets it with the weather (`makeWeather`).
+    static var holiday = false
+    /// geometry/santahat.js `SIGN_FORWARD`: how far up the roof the sign moves to make room for the hat.
+    static let SIGN_FORWARD: Float = 0.32
+    /// The hat's parts (the kit's `taxi-santa-hat`, cloned onto the taxi) and the sign it shares the
+    /// roof with; nil where the kit has no hat.
+    private var hat: (anchor: KitNode, body: KitNode, pivot: KitNode)?
+    private let roofSign: KitNode?
+    /// The hat's spring: the game's taxi steps it (`traffic.updateSign`); a stand-in never does, so
+    /// it wears a fresh hat's pose, as the web's fresh `createTaxiMesh` in a clip does.
+    let santaHat = SantaHat()
+
+    /// `group`: another taxi in the kit (the New Move clip's stand-in, a clone of `taxi`).
+    init?(kit: Kit, group other: KitNode? = nil) {
+        guard let g = other ?? kit.node("taxi") else { return nil }
+        group = g
+        // The hat goes onto the kit's own taxi once, before anything walks it (the ghost outlines and
+        // the highlight below, the wreck's scorch in CrashWire, the clips' clones of the taxi), and
+        // stays there hidden on a dry day. A clone of the taxi carries its own.
+        if kit.node("santaHat", under: g) == nil, other == nil, let spec = kit.node("santaHat", under: kit.node("taxi-santa-hat") ?? g) {
+            kit.clone(spec, under: g).visible = false
+        }
+        if let a = kit.node("santaHat", under: g), let band = kit.node("santaHatBand", under: a),
+           let cone = kit.node("santaHatCone", under: a) {
+            // santahat.js: anchor > body (the squash) > band, pivot (the lean) > cone. Both groups are
+            // unnamed on the web, so they are found as the meshes' parents.
+            hat = (a, kit.nodes[band.parent], kit.nodes[cone.parent])
+        }
+        roofSign = kit.node("roofSign", under: g)
+        steered = ["taxi-wheel-right", "taxi-wheel-left"].compactMap { kit.node($0, under: g) }
+        brakeLights = (0..<2).compactMap { kit.node("taxi-brake-\($0)", under: g) }
+        turnLeftLight = (0..<2).compactMap { kit.node("taxi-turn-left-\($0)", under: g) }
+        turnRightLight = (0..<2).compactMap { kit.node("taxi-turn-right-\($0)", under: g) }
+        ghosts = kit.descendants(of: g).filter { $0.name == "ghostMask" || $0.name == "ghostRim" }
+        lit = ["taxi-shell", "taxi-bumper-front", "taxi-bumper-rear", "taxi-mirror-right", "taxi-mirror-left",
+               "taxi-bonnet-chequer", "taxi-boot-chequer", "taxi-bumper-bar", "taxi-wheel-right", "taxi-wheel-left",
+               "santaHatBand", "santaHatCone"].compactMap { kit.node($0, under: g) }
+        if let l = kit.node("taxi-door-hinge-left", under: g), let lg = kit.node("taxi-door-gap-left", under: g),
+           let r = kit.node("taxi-door-hinge-right", under: g), let rg = kit.node("taxi-door-gap-right", under: g) {
+            doors = [(-1, l, lg), (1, r, rg)]
+        } else {
+            // A kit baked before the doors were named: `buildDoors` adds hinge, gap for side -1, then
+            // for +1, and they are the taxi group's only unnamed children (the bumper's hinge is named).
+            let loose = kit.children(of: g).filter { $0.name.isEmpty }
+            if loose.count == 4 { doors = [(-1, loose[0], loose[1]), (1, loose[2], loose[3])] }
+            else { print("[native] taxi: the kit has no rear doors (\(loose.count) unnamed parts): re-bake it") }
+        }
+    }
+
+    /// `door.set(side, angle)`: the door on `side` open by `angle` (its free edge swinging out),
+    /// the other shut away; side 0 or angle 0 shuts both.
+    func setDoor(_ side: Double, _ angle: Double) {
+        for d in doors {
+            let open = d.side == side && angle > 0
+            for n in [d.hinge, d.gap] { n.visible = open; n.scale = SIMD3(repeating: open ? 1 : 0) }
+            if open { d.hinge.setEuler(0, d.side * angle, 0) }
+        }
+    }
+
+    /// geometry/ghostoutline.js `setGhostOutlines(taxi.group, on)`. The opening turns the outline off
+    /// while the taxi is in the garage and on the kerb (game/opening.js): the garage stands in front
+    /// of it the whole time, so left on it traces the cab through the door in the taxi's yellow.
+    func setGhostOutlines(_ on: Bool) {
+        for n in ghosts { n.visible = on }
+    }
+
+    /// geometry/taxi.js `setHighlight(amount)`: the whole car lit, 0...1, as a white emissive lift of
+    /// `HIGHLIGHT` (0.32) x amount (`material.emissive.setScalar`). The flourish: `TaxiFlash`.
+    static let HIGHLIGHT = 0.32
+    func setHighlight(_ amount: Double) {
+        let lift = SIMD3<Float>(repeating: Float(TaxiMesh.HIGHLIGHT * amount))
+        for part in lit where part.lift != lift { part.lift = lift }
+    }
+
+    func setSteer(_ angle: Double) {
+        for wheel in steered { wheel.setEuler(0, angle, 0) }
+    }
+
+    func setLights(_ brakeLevel: Double, _ turnLeftLevel: Double, _ turnRightLevel: Double) {
+        func level(_ pod: KitNode, _ amount: Double) {
+            pod.scale = (pod.shape ?? SIMD3(1, 1, 1)) * Float(amount)
+            pod.visible = amount > 0
+        }
+        for pod in brakeLights { level(pod, brakeLevel) }
+        for pod in turnLeftLight { level(pod, turnLeftLevel) }
+        for pod in turnRightLight { level(pod, turnRightLevel) }
+    }
+
+    /// The hat on (a holiday) or off, and the roof sign forward of it or back in its place
+    /// (geometry/taxi.js: the sign at `x + SIGN_FORWARD` while there is a hat), posed off the spring:
+    /// the cone's lean and sway about its pivot, the body's squash. Every frame the taxi is drawn,
+    /// since a clip's stand-in is put back to its baked pose between takes (`kitRestore`).
+    func poseHat() {
+        let on = TaxiMesh.holiday && hat != nil
+        if let sign = roofSign { sign.position.x = sign.rest.position.x + (on ? TaxiMesh.SIGN_FORWARD : 0) }
+        guard let hat else { return }
+        hat.anchor.visible = on
+        guard on else { return }
+        hat.pivot.setEuler(0, 0, santaHat.coneTilt)
+        let s = santaHat.bodyScale
+        hat.body.scale = SIMD3(Float(s.xz), Float(s.y), Float(s.xz))
+    }
+
+    /// The traffic write's last step for the taxi (sim/traffic.js, the render pass).
+    func pose(_ p: TaxiPose, doorSide: Double = 0, door: Double = 0) {
+        poseHat()
+        group.position = SIMD3(Float(p.position.x), Float(p.position.y), Float(p.position.z))
+        group.quaternion = simd_quatf(ix: Float(p.quaternion.x), iy: Float(p.quaternion.y), iz: Float(p.quaternion.z), r: Float(p.quaternion.w))
+        setSteer(p.steer)
+        setLights(p.brake, p.turnLeft, p.turnRight)
+        setDoor(doorSide, door)
+    }
+}

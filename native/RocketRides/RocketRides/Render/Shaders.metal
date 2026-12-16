@@ -1,0 +1,1149 @@
+#include <metal_stdlib>
+using namespace metal;
+#include "ProcMat.h"
+#include "Weather/WeatherWet.h"
+#include "Weather/WeatherSnow.h"
+#include "Weather/WeatherLit.h"
+
+// The spike's one lit + shadowed shader, now optionally wearing the game's real surface layer
+// (ProcMat.h, the uber shader's lite tier) and writing the fill share ambient occlusion reads.
+//
+// Function constants, one pipeline per combination (Renderer.swift caches them):
+//   procMask  the uber ids this draw's geometry carries (bit per MAT id), 0 = no pattern code at all;
+//             the game compiles one shader per id set the same way (`tagProcSets`, procmat.js)
+//   useMRT    the frame goes to a target with a second attachment, the AO share (game/gpuframe.js)
+constant uint procMask [[function_constant(0)]];
+constant bool useMRT [[function_constant(1)]];
+constant bool useGlow [[function_constant(2)]];   // a third attachment: the light sent to the bloom
+// The weather (Render/Weather/, driven by Game/LookState.swift): the cloud and squall light on every
+// lit surface, the wet ground, the snow's cover, the switched city lights. Off for a station (the
+// parity stills), on for the game. Every part is behind a uniform test, so a fair day pays a few
+// branches a fragment and nothing else.
+constant bool useWeather [[function_constant(3)]];
+constant bool hasProc = procMask != 0u;
+
+struct VIn {
+    float3 pos [[attribute(0)]];
+    float3 nrm [[attribute(1)]];
+    float3 col [[attribute(2)]];
+    float4 mat [[attribute(3), function_constant(hasProc)]];
+};
+
+struct Frame {
+    float4x4 viewProj;
+    float4x4 shadowVP;
+    float4x4 view;
+    float4 sunDir;       // xyz towards the sun
+    float4 sunColor;     // colour x intensity, linear
+    float4 hemiSky;      // the hemisphere light, colour x intensity
+    float4 hemiGround;
+    float4 shadowColor;  // rgb the tint's colour (pre-scaled), w how far
+    float4 shadowParams; // x shadows on, y texel, z bias (map depth), w normal bias (world)
+    float4 haze;         // rgb the haze colour (linear), w near
+    float4 haze2;        // x far, y the tint's knee
+    float4 skyTop;       // rgb, w the gradient's exponent
+    float4 skyBottom;
+    float4 grade;        // game/colorgrade.js gradeUniform: x saturation, y strength, w on
+    float4 edgeFog;      // rgb the bank's colour, w its clock
+    float4 edgeFogSun;   // xy the sun's heading, z its strength
+    float4 edgeFlags;    // x the bank on, y lit and shaded sides, z the early-out
+    float4 cameraBack;   // xyz the camera's +Z in the world (towards the eye)
+    float4 fogA;         // HALF_X, HALF_Z, RADIUS, START
+    float4 fogB;         // END, BILLOW, SLOPE, WARP
+    float4 fogC;         // WARP_SPEED, LIGHT_STEP, LIGHT_GAIN, RIM_LIT
+    float4 fogD;         // SHADE_IN, FLOOR_Y, BODY0, BODY1
+    float4 fogDrift;     // DRIFT xy, DRIFT_FINE zw
+    float4 fogShadeLit;
+    float4 fogShadeDark;
+    float4 fogCool;
+    float4 fogWarm;
+    float4 debug;        // x: 1 the shadow term, 2 the normal, 3 ndl
+    float4 camPos;       // the camera's position in the world (the water's glint, three's positionViewDirection)
+    float4 lights;       // x how many point lights are live (Renderer.swift `PointLight`)
+    float4 lightPos[6];  // xyz the position, w the cutoff distance
+    float4 lightCol[6];  // rgb colour x intensity (linear), w the decay exponent
+    // The L train's dither (game/gpultrain.js `fadeNodesOn`, FADE_UNIFORMS), on the draws flagged
+    // 1073741824: eight points the deck thins over and the coast it dissolves past.
+    float4 lfade[8];     // x, z, strength (0 an empty slot)
+    float4 lcoast;       // uLCoast: the west, east, north and south coasts' distances from the origin
+    float4 lradius;      // uLRadius (FADE_IN, FADE_OUT, FADE_FLOOR), w uLCoastBand
+    // The tree sway (game/treesway.js `nodes`), on the draws flagged 2147483648.
+    float4 sway[4];      // x, z, the clock it was kicked at, strength
+    float4 swayDir[4];   // xy the car's heading (unit)
+    float4 swayT;        // the clock, KERB_H, MATCH2, LIFE
+    float4 swayK;        // SWAY_DECAY, SWAY_K, SWAY_FREQ, SWAY_FREQ * CROSS_RATIO
+    float4 swayC;        // x CROSS_AMP
+};
+
+struct DrawU {
+    float4x4 world;
+    float4 color;      // rgb base, a opacity
+    float4 emissive;
+    uint flags;        // weather (useWeather): 262144 a switched light (windows, lamp heads; buffer 11 per vertex),
+                       // 524288 a lamp's pool (buffer 11 per instance), 1048576 wet ground, 2097152 wet foliage,
+                       // 4194304 snowy, 8388608 a snowy bridge deck, 16777216 a headlight cone;
+                       // 1 lit, 2 receive shadow, 4 instanced, 8 instance colour, 16 AO receiver, 32 cost only (alpha 0), 16384 instance alpha, 32768 vertex alpha,
+                       // 64 prop lighting (the shadow tint), 128 the sky dome, 256 fogged, 512 the painterly ground,
+                       // 1024 a colour map, 2048 an alpha map, 4096 the geometry has uvs, 8192 vertex colours off,
+                       // 65536 the fare crystal's pie (uvs are fillXY, buffer 10 pieWall, tuneA.x uFill),
+                       // 131072 the route band (colour is aDist, aSide; uniforms in tuneA, tuneB, lobes, pond),
+                       // 33554432 a dissolve (alphaHash), 134217728 the target ring's beam (tuneA.x uHead, .y uTail),
+                       // 268435456 the fender's glint (game/glint.js; tuneA rgb uColor, a uStrength),
+                       // 536870912 an effect of the game's own (tuneA.x its kind, EFFECT_* below),
+                       // 1073741824 the L train's dither (Frame lfade), 2147483648 the tree sway (Frame sway)
+    float alphaTest;
+    uint water;            // 0 none, 1 the river, 2 the duck pond, 3 the rink pond, 4 the lake (city/riverwater.js)
+    float bloom;           // what this mesh sends the bloom (game/gpubloom.js levelOf); 0 for most
+    float4 mapU, mapV;     // the map's uv transform (texture.matrix), rows
+    float4 alphaU, alphaV; // the alpha map's
+    float4 pond, lobes;    // still water: its outline (riverwater.js `uPond`, `uPondLobes`)
+    float4 tuneA, tuneB;   // still water: bedEdge, bedMid, shelf, reflect; rim, rimReflect, glow, glowW
+};
+
+struct VOut {
+    float4 pos [[position]];
+    float3 wpos;
+    float3 nrm;
+    float3 col;
+    // The uber layer's inputs: geometry-space position and normal (positionGeometry,
+    // normalGeometry) and aMat.
+    float3 gpos [[function_constant(hasProc)]];
+    float3 gnrm [[function_constant(hasProc)]];
+    float4 mat [[flat, function_constant(hasProc)]];
+    float2 uv;
+    float ialpha;   // a pool's per-instance alpha (flag 16384), else 1
+    float wall;     // the pie's pieWall (flag 65536), else -1
+    float lit;      // a switched light's `litOn` (flags 262144, 524288), else 1
+};
+
+// The effects flag 536870912 draws (Renderer.swift `Effect`), by tuneA.x.
+constant uint EFFECT_CONE = 1u;       // the L train's beams (geometry/lights.js coneNodes): tuneB rgb uColor, w uStrength
+constant uint EFFECT_HELI_BEAM = 2u;  // the police helicopter's searchlight (game/policeheli.js NODES.beam)
+constant uint EFFECT_HELI_POOL = 3u;  // ...its pool on the street (NODES.pool.soft)
+constant uint EFFECT_HELI_SHADE = 4u; // ...and the dark ring round it (NODES.shade.soft): tuneB.w uStrength
+constant uint EFFECT_STEAM = 5u;      // the manhole steam (game/manholesteam.js steamNodes): tuneA.y the clock,
+                                      // .z the wind; tuneB, lobes, pond each vent's (aSeed, aKick)
+
+// game/treesway.js `nodes()`: the crown thrown along the car's heading and swinging back, decaying,
+// a smaller swing across it at another rate, and the dip a stem of fixed length makes as it leans.
+// `anchor` is the vertex's aEntry.xy (its trunk); only a slot kicked at that trunk moves it.
+static float3 treeSwayed(constant Frame& f, float3 P, float2 anchor) {
+    float h = max(P.y - f.swayT.y, 0.0);
+    float2 off = float2(0.0);
+    for (int i = 0; i < 4; i++) {
+        float4 w = f.sway[i];
+        float2 dir = f.swayDir[i].xy;
+        float age = f.swayT.x - w.z;
+        float2 dd = anchor - w.xy;
+        float near = step(dot(dd, dd), f.swayT.z);
+        float live = step(0.0, age) * step(age, f.swayT.w);
+        float amp = exp(-age * f.swayK.x) * w.w * h * h * f.swayK.y * near * live;
+        float s = sin(age * f.swayK.z) * amp;
+        float c = sin(age * f.swayK.w) * amp * f.swayC.x;
+        off += float2(dir.x * s - dir.y * c, dir.y * s + dir.x * c);
+    }
+    float drop = dot(off, off) * 0.5 / max(h, 0.5);
+    return P + float3(off.x, -drop, off.y);
+}
+
+static float4x4 drawMatrix(constant DrawU& d, const device packed_float4* inst, uint iid) {
+    if (!(d.flags & 4)) return d.world;
+    uint b = iid * 4;
+    return d.world * float4x4(float4(inst[b]), float4(inst[b + 1]), float4(inst[b + 2]), float4(inst[b + 3]));
+}
+
+vertex VOut vs_main(VIn in [[stage_in]],
+                    constant Frame& f [[buffer(3)]],
+                    constant DrawU& d [[buffer(4)]],
+                    const device packed_float4* inst [[buffer(5)]],
+                    const device packed_float3* icol [[buffer(6)]],
+                    const device packed_float2* uvs [[buffer(8)]],
+                    const device float* ialpha [[buffer(9)]],
+                    const device float* valpha [[buffer(10)]],
+                    const device packed_float4* litData [[buffer(11), function_constant(useWeather)]],
+                    constant WeatherU& wu [[buffer(12), function_constant(useWeather)]],
+                    const device packed_float2* anchors [[buffer(13)]],
+                    uint iid [[instance_id]], uint vid [[vertex_id]]) {
+    float4x4 M = drawMatrix(d, inst, iid);
+    float3 c = ((d.flags & 8192) ? float3(1.0) : in.col) * d.color.rgb;
+    if (d.flags & 8) c *= float3(icol[iid]);
+    // The sway moves the vertex before anything else does (`positionNode` over positionLocal); the
+    // two meshes it is on stand at the identity.
+    float3 P = (d.flags & 2147483648u) ? treeSwayed(f, in.pos, float2(anchors[vid])) : in.pos;
+    float4 w = M * float4(P, 1.0);
+    VOut o;
+    o.pos = f.viewProj * w;
+    o.wpos = w.xyz;
+    o.nrm = (M * float4(in.nrm, 0.0)).xyz;
+    // The effects' facing terms want the true normal, and their meshes are scaled unevenly (the
+    // heli's beam is (length, R, R): 21.7 by 3.2): the model matrix tilts a cone's side normals
+    // toward its axis, so the beam came out twice as bright as three's (normalMatrix, the inverse
+    // transpose). For M = T R S that is M applied to n / s^2.
+    if (d.flags & 536870912u) {
+        float3 s2 = float3(length_squared(M[0].xyz), length_squared(M[1].xyz), length_squared(M[2].xyz));
+        o.nrm = (M * float4(in.nrm / max(s2, float3(1e-8)), 0.0)).xyz;
+    }
+    o.col = (d.flags & 131072) ? in.col : c;
+    o.uv = (d.flags & 4096) ? float2(uvs[vid]) : float2(0.0);
+    // A negative instance alpha is drawn at its size and casts no shadow (vs_shadow): the patrol
+    // cruiser's skin under half its fade (sim/police.js drops `castShadow` there).
+    o.ialpha = (d.flags & 16384) ? abs(ialpha[iid]) : 1.0;
+    if (d.flags & 32768) o.ialpha *= valpha[vid];
+    o.wall = (d.flags & 65536) ? valpha[vid] : -1.0;
+    o.lit = 1.0;
+    // A headlight cone's `along` (lights.js coneGeometry): the bake leaves the attribute out, and it
+    // is the geometry's own x over CONE_LEN (4.6), before any instance transform.
+    if (useWeather && (d.flags & 16777216u)) o.lit = in.pos.x / 4.6;
+    if (useWeather && (d.flags & (262144u | 524288u))) {
+        // aLitAt, aLitXZ (game/gpulit.js litOn, a varying on the web): per vertex for the windows
+        // and lamp heads, per instance for the pools. The anchors are world positions already.
+        float4 L = float4(litData[(d.flags & 524288u) ? iid : vid]);
+        o.lit = litOn(L.x, L.yz, float4x4(1.0), wu);
+    }
+    if (d.flags & 536870912u) {
+        uint kind = uint(d.tuneA.x);
+        if (kind == EFFECT_STEAM) {
+            // A vent is six vertices (steamGeometry), wound one way or the other by the wind; its
+            // aPlume corner by the vertex's place in the six, its aSeed and aKick by the vent.
+            uint n = vid / 6u, k = vid % 6u;
+            const float2 east[6] = { float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 0), float2(1, 1), float2(0, 1) };
+            const float2 west[6] = { float2(0, 0), float2(1, 1), float2(1, 0), float2(0, 0), float2(0, 1), float2(1, 1) };
+            o.uv = d.tuneA.z > 0.0 ? east[k] : west[k];
+            float4 vent = n == 0u ? d.tuneB : n == 1u ? d.lobes : d.pond;
+            o.col = vent.xyz;
+        } else {
+            // The cones and discs read their own local position: `along` is the cone's x (over its
+            // length), the discs' radius length(position.xy).
+            o.uv = in.pos.xy;
+        }
+    }
+    if (hasProc) {
+        o.gpos = in.pos;
+        o.gnrm = in.nrm;
+        o.mat = in.mat;
+    }
+    return o;
+}
+
+vertex float4 vs_shadow(VIn in [[stage_in]],
+                        constant Frame& f [[buffer(3)]],
+                        constant DrawU& d [[buffer(4)]],
+                        const device packed_float4* inst [[buffer(5)]],
+                        const device float* ialpha [[buffer(9)]],
+                        const device packed_float2* anchors [[buffer(13)]],
+                        uint iid [[instance_id]], uint vid [[vertex_id]]) {
+    // An instance whose alpha is negative casts nothing (see vs_main): every vertex of it lands on
+    // one point outside the map, so its triangles have no area.
+    if ((d.flags & 16384) && ialpha[iid] < 0.0) return float4(2.0, 2.0, 2.0, 1.0);
+    // The sway is in the sun's map too (a `positionNode` is in every pass three draws the mesh in).
+    float3 P = (d.flags & 2147483648u) ? treeSwayed(f, in.pos, float2(anchors[vid])) : in.pos;
+    return f.shadowVP * (drawMatrix(d, inst, iid) * float4(P, 1.0));
+}
+
+constexpr sampler shadowSampler(coord::normalized, filter::linear, address::clamp_to_edge,
+                                compare_func::less_equal);
+constexpr sampler lutSampler(coord::normalized, filter::linear, address::clamp_to_edge);
+constexpr sampler weatherClamp(coord::normalized, filter::linear, address::clamp_to_edge);
+
+struct FOut {
+    float4 color [[color(0)]];
+    float4 share [[color(1), function_constant(useMRT)]];
+    float4 glow [[color(2), function_constant(useGlow)]];
+};
+
+static float3 toDisplay(float3 c) { return select(1.055 * pow(max(c, 0.0), 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308); }
+static float3 toLinear(float3 c) { return select(pow((max(c, 0.0) + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045); }
+constant float3 LUMA = float3(0.2126, 0.7152, 0.0722);
+
+// The colour grade on a display colour (gradeDisplay, game/gpufog.js).
+static float3 gradeDisplay(constant Frame& f, texture3d<float> lut, float3 display) {
+    if (f.grade.w <= 0.5) return display;
+    const float n = 33.0;
+    float3 c = clamp(display, 0.0, 1.0);
+    float3 looked = mix(c, lut.sample(lutSampler, c * ((n - 1.0) / n) + 0.5 / n).rgb, f.grade.y);
+    return max(mix(float3(dot(looked, LUMA)), looked, f.grade.x), 0.0);
+}
+
+// Value noise off the sine hash, as the fog bank's GLSL and nodes have it.
+static float fhash(float2 p) { return fract(precise::sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+static float fnoise(float2 p) {
+    float2 i = floor(p), fr = fract(p);
+    float2 u = fr * fr * (3.0 - 2.0 * fr);
+    return mix(mix(fhash(i), fhash(i + float2(1, 0)), u.x), mix(fhash(i + float2(0, 1)), fhash(i + float2(1, 1)), u.x), u.y);
+}
+static float kerb(constant Frame& f, float2 at) {
+    float2 q = abs(at) - float2(f.fogA.x - f.fogA.z, f.fogA.y - f.fogA.z);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - f.fogA.z;
+}
+
+// The haze, the fog bank and the grade (createFogNode, game/gpufog.js), on a linear colour. Returns
+// the finished display colour; `clear` is what is left of the surface, for the occlusion.
+static float3 fogDisplay(constant Frame& f, texture3d<float> lut, float3 lin, float3 wpos, float viewZ, thread float& clear) {
+    float3 display = toDisplay(lin);
+    float haze = smoothstep(f.haze.w, f.haze2.x, viewZ);
+    display = mix(display, toDisplay(f.haze.rgb), haze);
+    clear = 1.0 - haze;
+    if (f.edgeFlags.x > 0.5) {
+        float2 p = wpos.xz;
+        float t = f.edgeFog.w;
+        float3 v = f.cameraBack.xyz;
+        float2 g = p - v.xz * (wpos.y / max(v.y, 0.05));
+        float floorY = f.fogD.y;
+        float d = kerb(f, wpos.y < 0.0 ? g : p);
+        bool on = f.edgeFog.x + f.edgeFog.y + f.edgeFog.z > 0.0;
+        bool fogged = on && (d > f.fogA.w || wpos.y < floorY + 1.0);
+        float bank = 0.0;
+        if (fogged || f.edgeFlags.z < 0.5) {
+            float2 s = g * 0.022 + float2(0.0, f.fogC.x * 0.022) * t;
+            float2 wn = float2(fnoise(s), fnoise(s.yx + 4.7));
+            float2 w = g + (wn - 0.5) * (2.0 * f.fogB.w);
+            float2 cp = (w - f.fogDrift.xy * t) * 0.06;
+            float nc = fnoise(cp);
+            float n = nc * 0.65 + fnoise((w - f.fogDrift.zw * t) * 0.17 + 7.3) * 0.35;
+            float h = max(wpos.y, 0.0) * f.fogB.z;
+            float e = d - n * f.fogB.y - h;
+            float rising = smoothstep(f.fogA.w, f.fogB.x, e);
+            float a = wpos.y < floorY + 1.0 ? 1.0 : rising;
+            float eased = 1.0 - pow(1.0 - a, 3.0);
+            float3 color = f.edgeFog.rgb * (n * 0.2 + 0.86);
+            if (f.edgeFlags.y > 0.5) {
+                float l = fnoise(cp + f.edgeFogSun.xy * f.fogC.y);
+                float lit = mix(f.fogC.w, clamp((nc - l) * f.fogC.z * 2.0 * f.edgeFogSun.z + 0.5, 0.0, 1.0),
+                                smoothstep(f.fogB.x, f.fogB.x + f.fogD.x, kerb(f, g) - n * f.fogB.y));
+                color = f.edgeFog.rgb * (n * f.fogD.w + f.fogD.z) * mix(f.fogShadeDark.rgb, f.fogShadeLit.rgb, lit)
+                      * mix(f.fogCool.rgb, f.fogWarm.rgb, smoothstep(0.25, 0.75, wn.x));
+            }
+            bank = f.edgeFlags.z > 0.5 ? eased : (on ? eased : 0.0);
+            display = toDisplay(mix(toLinear(display), toLinear(color), bank));
+        }
+        clear *= 1.0 - bank;
+    }
+    return gradeDisplay(f, lut, display);
+}
+
+// The painterly ground's uniforms (util/geo.js PAINT_UNIFORMS), in Renderer.swift's `PaveKeys` order.
+struct Pave {
+    float4 roadTex, roadTexGrid, roadTexFine, roadTexPixel, roadTexTune, roadTexDetail, paintBox, paintAmt;
+    float4 paintC0, paintC1, paintC2, paintC3, asphaltRef, asphaltTint, grid, riverZ, art;
+    float4 tint, edge, band, style, mortar, at, brick, albedoView, on;
+};
+
+static float pnoise(float2 p) {   // util/gpupaving.js `noise`: the same lattice, smoothstep written out
+    float2 i = floor(p), f0 = fract(p);
+    float2 f = f0 * f0 * (f0 * -2.0 + 3.0);
+    return mix(mix(fhash(i), fhash(i + float2(1, 0)), f.x), mix(fhash(i + float2(0, 1)), fhash(i + float2(1, 1)), f.x), f.y);
+}
+
+static float roadStain(constant Pave& V, float2 p, float lane, float chew) {
+    float2 g = p / 3.2;
+    float h = fhash(floor(g) + V.roadTex.w * 3.1);
+    float2 o = float2(fract(h * 91.7), fract(h * 513.3)) * 0.4 + 0.3;
+    float r = fract(h * 7919.0) * 0.13 + 0.07;
+    float d = length(fract(g) - o) / r + (chew - 0.5) * 0.9;
+    return step(1.0 - V.roadTexDetail.x - lane * 0.25, h) * (1.0 - smoothstep(0.5, 1.0, d));
+}
+
+static float2 roadTone(constant Pave& V, float2 p) {
+    float2 q = p / V.roadTexTune.x;
+    float a = pnoise(q / 31.0 + V.roadTex.w * 1.7);
+    float b = pnoise(q / 13.0 + V.roadTex.w * 2.9 + 40.0);
+    float c = pnoise(q / 47.0 + V.roadTex.w * 0.7 + 90.0);
+    float t = smoothstep(0.5 - V.roadTexTune.z, 0.5 + V.roadTexTune.z, a * 0.7 + b * 0.3) - 0.5;
+    return float2(t, t * V.roadTexTune.y + (c - 0.5) * 0.6);
+}
+
+// The paved junction and the asphalt's pixel-art variation (util/gpupaving.js `paving`), on a
+// display colour. `base` is the albedo before the uber layer, `diffuse` after it.
+constexpr sampler paintSampler(coord::normalized, filter::nearest, address::clamp_to_edge);
+
+static float3 paving(constant Pave& V, float3 display, float3 world, float3 base, float3 diffuse, texture2d<float> roadPaint) {
+    float3 out = display;
+    float plaza = 0.0;
+    float lum = dot(display, LUMA);
+    float grassy = smoothstep(0.015, 0.06, display.g - max(display.r, display.b));
+    if (V.tint.w > 0.0 && world.y < 0.1) {
+        float2 jp = world.xz - float2(0.0, world.z > V.riverZ.x ? V.riverZ.y : 0.0);
+        float2 jl = floor((jp + V.grid.xy) / V.grid.z + 0.5);
+        float2 jd = abs(jp + V.grid.xy - jl * V.grid.z);
+        float hx = mix(V.art.z, V.art.w, fmod(floor(V.art.y / exp2(jl.x)), 2.0));
+        float hz = mix(V.art.z, V.art.w, fmod(floor(V.art.x / exp2(jl.y)), 2.0));
+        float2 jin = float2(hx, hz) - jd;
+        float jn = min(jin.x, jin.y);
+        float box = smoothstep(-0.06, 0.06, jn) * step(length(jl - V.at.xy), 0.5);
+        if (box > 0.0) {
+            float2 bp0 = jp / V.brick.xy;
+            float course = floor(bp0.y);
+            float2 bp = float2(bp0.x + fmod(course, 2.0) * 0.5, bp0.y);
+            float2 gap = V.brick.xy * 0.5 - abs(fract(bp) - 0.5) * V.brick.xy;
+            float mortar = 1.0 - smoothstep(V.brick.z * 0.5, V.brick.z, min(gap.x, gap.y));
+            float shade = fhash(float2(floor(bp.x), course) + jl * 31.0) * 0.3 + 0.84;
+            float3 field = mix(V.tint.rgb * shade, V.mortar.rgb, mortar);
+            float3 plain = mix(field, V.edge.rgb, 1.0 - smoothstep(V.edge.w - 0.05, V.edge.w + 0.05, jn));
+            bool alongX = jin.x < jin.y;
+            float t = alongX ? jp.y : jp.x;
+            float sn = jn - V.band.w;
+            float sa = abs(fract(t / V.brick.y) - 0.5) * V.brick.y;
+            float sGap = min(V.brick.y * 0.5 - sa, min(sn, V.edge.w - sn));
+            float sMortar = 1.0 - smoothstep(V.brick.z * 0.5, V.brick.z, sGap);
+            float sShade = fhash(float2(floor(t / V.brick.y), alongX ? 1.0 : 2.0) + jl * 31.0) * 0.2 + 0.9;
+            float3 soldier = mix(V.edge.rgb * sShade, V.mortar.rgb, sMortar * 0.35);
+            float3 framed = mix(mix(soldier, V.band.rgb, 1.0 - smoothstep(-0.02, 0.02, sn)), field,
+                                smoothstep(V.edge.w - 0.02, V.edge.w + 0.02, sn));
+            float wet = 1.0 - smoothstep(0.42, 0.7, dot(display, LUMA));
+            out *= mix(float3(1.0), V.style.x > 0.5 ? framed : plain, box * V.tint.w * wet);
+            plaza = box * V.tint.w;
+        }
+    }
+    float aNear = 1.0 - smoothstep(0.10, 0.18, distance(toDisplay(base), V.asphaltRef.rgb));
+    float3 aTint = mix(float3(1.0), V.asphaltTint.rgb, aNear * (1.0 - plaza));
+    out *= aTint;
+    float hold = (1.0 - grassy) * (1.0 - smoothstep(0.42, 0.7, lum)) * (1.0 - plaza);
+    float pHold = dot(V.paintAmt, float4(1.0)) > 0.0 ? (1.0 - grassy) * (1.0 - plaza) : 0.0;
+    float pMask = 0.0;
+    if ((V.roadTex.x + V.roadTex.y + V.roadTex.z > 0.0 || pHold > 0.0) && abs(world.y) < 0.1 && max(hold, pHold) > 0.0) {
+        float pix = step(1e-4, V.roadTexPixel.x);
+        float texel = max(V.roadTexPixel.x, 1e-4);
+        float2 wq = mix(world.xz, (floor(world.xz / texel) + 0.5) * texel, pix);
+        float2 tp = wq - float2(0.0, wq.y > V.riverZ.x ? V.riverZ.y : 0.0);
+        float2 tl = floor((tp + V.grid.xy) / V.grid.z + 0.5);
+        float2 td = abs(tp + V.grid.xy - tl * V.grid.z);
+        float aX = fmod(floor(V.art.x / exp2(tl.y)), 2.0);
+        float aZ = fmod(floor(V.art.y / exp2(tl.x)), 2.0);
+        float hX = mix(V.art.z, V.art.w, aX);
+        float hZ = mix(V.art.z, V.art.w, aZ);
+        float realX = step(-0.5, tl.y) * step(tl.y, V.roadTexGrid.y + 0.5);
+        float realZ = step(-0.5, tl.x) * step(tl.x, V.roadTexGrid.x + 0.5);
+        float inX = smoothstep(-0.12, 0.12, hX - td.y) * realX;
+        float inZ = smoothstep(-0.12, 0.12, hZ - td.x) * realZ;
+        float tn = pnoise(wq / 11.0 + V.roadTex.w);
+        float2 run = roadTone(V, wq);
+        float tv = (run.x + V.roadTexTune.w) * V.roadTex.x + (tn - 0.35) * V.roadTex.y;
+        float3 ratio = (tv + 1.0) * (float3(1.0, 0.1, -1.0) * (run.y * V.roadTex.x * 0.6) + 1.0);
+        if (V.roadTexFine.x + V.roadTexFine.y > 0.0) {
+            float g1 = pnoise(wq / 1.3 + 7.0);
+            float sp = fhash(wq * 7.31 + 3.0);
+            float g2 = mix(pnoise(wq / 0.45 + 31.0), (step(1.0 - V.roadTexDetail.w, sp) - step(sp, V.roadTexDetail.w)) * 0.9 + 0.5, pix);
+            float lx = (1.0 - smoothstep(0.2, 0.9, abs(td.y - (hX - V.roadTexGrid.z)))) * inX
+                     * (1.0 - smoothstep(1.0, 8.0, mix(9.0, td.x - hZ, realZ)));
+            float lz = (1.0 - smoothstep(0.2, 0.9, abs(td.x - (hZ - V.roadTexGrid.z)))) * inZ
+                     * (1.0 - smoothstep(1.0, 8.0, mix(9.0, td.y - hX, realX)));
+            float soft = roadStain(V, wq, max(lx, lz), g1);
+            float stain = mix(soft, step(0.4, soft), pix) * max(inX, inZ) * V.roadTexFine.x;
+            ratio *= ((g1 - 0.5) * 0.6 * (1.0 - pix) + (g2 - 0.5) * 0.4) * V.roadTexFine.y * 2.0 + 1.0;
+            ratio *= 1.0 - stain * float3(0.9, 1.0, 1.15);
+        }
+        ratio = mix(float3(1.0), ratio, V.roadTexDetail.y);
+        // The splat map (game/roadpaint.js: the road's wear), toward each channel's colour.
+        if (dot(V.paintAmt, float4(1.0)) > 0.0) {
+            float2 puv = (wq - V.paintBox.xy) * V.paintBox.zw;
+            float inside = step(0.0, puv.x) * step(0.0, puv.y) * step(puv.x, 0.9999) * step(puv.y, 0.9999);
+            float4 pm = roadPaint.sample(paintSampler, clamp(puv, 0.0, 1.0), level(0)) * V.paintAmt * inside;
+            pMask = clamp(max(max(pm.r, pm.g), max(pm.b, pm.a)), 0.0, 1.0);
+            float3 alb = toDisplay(diffuse) * aTint * ratio;
+            float3 painted = mix(mix(mix(mix(alb, V.paintC0.rgb, pm.r), V.paintC1.rgb, pm.g), V.paintC2.rgb, pm.b), V.paintC3.rgb, pm.a);
+            ratio *= painted / max(alb, float3(1e-3));
+        }
+        if (pix > 0.5) {
+            float lv = (ratio.r + ratio.g + ratio.b) / 3.0;
+            ratio *= floor(lv / V.roadTexPixel.y + 0.5) * V.roadTexPixel.y / max(lv, 1e-3);
+        }
+        out *= mix(float3(1.0), ratio, max(hold, pMask * pHold));
+    }
+    return out;
+}
+
+// --- The water (city/gpuwater.js), the smooth style ------------------------------------------------
+// One set of river uniforms and constants for every body of water; still water adds its outline
+// and its tuning per draw.
+struct Water {
+    float4 sky, wall, grime, trim, soffit, bed, quay;  // linear rgb
+    float4 edges;    // xy the water's two edges (z), zw the kerb lines a bridge spans
+    float4 sea;      // x the mouth, y 1 with a sea, z the south shore, w the clock
+    float4 basin;    // the basin's quay lines (z) and where its piers end (x)
+    float4 bridges[3];
+    float4 k0;       // KERB_H, WATER_Y, GRIME_RISE, GRIME_DEPTH
+    float4 k1;       // RAIL_H, RAIL_W, DECK_THICK, BED_EDGE
+    float4 k2;       // BED_MID, RIM_W, RIM_REFLECT, RIM_GLOW
+    float4 k3;       // RIM_GLOW_W, SMOOTH_AMP, SMOOTH_DETAIL, EDGE_SOFT
+    float4 k4;       // SEA_BED, SEA_RUN_IN, F0, REFLECT_FLOOR
+    float4 k5;       // ABSORB, SHINE
+    float4 k6;       // GLINT, CAUSTIC
+};
+
+static float2 whash2(float2 c) {
+    return fract(sin(float2(dot(c, float2(127.1, 311.7)), dot(c, float2(269.5, 183.3)))) * 43758.5453);
+}
+
+static float2 wave(float2 p, float t, float kx, float kz, float w, float a, float sign) {
+    return cos(dot(p, float2(kx, kz)) + t * (w * sign)) * a * float2(kx, kz);
+}
+
+static float3 waterSmooth(constant Water& W, float2 p, float amp) {
+    float t = W.sea.w;
+    float2 g = wave(p, t, 0.78, 0.22, 1.25, 0.50, -1) + wave(p, t, 0.52, -0.98, 1.65, 0.35, -1)
+             + wave(p, t, -0.64, 0.92, 1.05, 0.30, 1) + wave(p, t, 1.55, 0.58, 2.2, 0.20, -1);
+    float2 dd = wave(p, t, 2.1, 0.9, 2.6, 0.50, -1) + wave(p, t, -1.3, 2.3, 2.9, 0.40, -1)
+              + wave(p, t, 2.7, -1.6, 3.4, 0.30, -1) + wave(p, t, 0.6, 3.1, 2.3, 0.25, 1);
+    float2 slope = (g + dd * W.k3.z) * amp;
+    return normalize(float3(-slope.x, 1.0, -slope.y));
+}
+
+static float caustic(constant Water& W, float2 p) {
+    float t = W.sea.w * 0.7;
+    float2 q = p * 0.95;
+    float c = sin(q.x * 2.1 + sin(q.y * 1.7 + t) * 1.3 + t * 0.6) + sin(q.y * 2.4 + sin(q.x * 1.9 - t * 1.1) * 1.2 - t * 0.4);
+    return pow(1.0 - abs(c * 0.5), 6.0);
+}
+
+static float3 wlit(constant Frame& f, float3 albedo, float3 n) {
+    float3 irr = mix(f.hemiGround.rgb, f.hemiSky.rgb, n.y * 0.5 + 0.5) + f.sunColor.rgb * saturate(dot(n, f.sunDir.xyz));
+    return albedo * irr / M_PI_F;
+}
+
+static float wallAt(constant Water& W, float x) { return W.sea.y > 0.0 ? step(x, W.sea.x) : 1.0; }
+
+static int basinHit(constant Water& W, float3 p, float3 d, thread float& best) {
+    int face = 0;
+    if (W.sea.y > 0.0) {
+        if (p.x > W.sea.x && d.x < 0.0) {
+            float sb = (p.x - W.sea.x) / -d.x;
+            float zb = p.z + d.z * sb;
+            if (sb < best && zb > W.basin.x && zb < W.basin.y && (zb < W.edges.x || zb > W.edges.y)) { best = sb; face = 1; }
+        }
+        if (p.z > W.basin.x && d.z < 0.0) {
+            float sq = (p.z - W.basin.x) / -d.z;
+            float xq = p.x + d.x * sq;
+            if (sq < best && xq > W.sea.x && xq < W.basin.z) { best = sq; face = 2; }
+        }
+    }
+    return face;
+}
+
+static float edgeDist(constant Water& W, float2 p) {
+    float d = min(p.y - W.edges.x, W.edges.y - p.y);
+    bool atSea = W.sea.y > 0.0;
+    if (atSea && p.x <= W.sea.x && d < 0.0) return 1e3;
+    if (atSea && p.x > W.sea.x) {
+        if (p.y < W.basin.x || p.y > W.basin.y) return 1e3;
+        d = (p.y > W.edges.x && p.y < W.edges.y)
+            ? min(length(p - float2(W.sea.x, W.edges.x)), length(p - float2(W.sea.x, W.edges.y)))
+            : p.x - W.sea.x;
+        if (p.x < W.basin.z) d = min(d, min(p.y - W.basin.x, W.basin.y - p.y));
+        return max(d, 0.0);
+    }
+    return max(d, 0.0);
+}
+
+static float deckAt(constant Water& W, float z, float rise) {
+    float u = clamp((z - W.edges.z) / (W.edges.w - W.edges.z), 0.0, 1.0);
+    float s = sin(u * M_PI_F);
+    return rise * s * s;
+}
+
+static float3 reflectChannel(constant Frame& f, constant Water& W, float3 p, float3 r) {
+    float kerbH = W.k0.x, waterY = W.k0.y;
+    float best = (p.z - W.edges.x) / max(-r.z, 1e-3);
+    float wallHere = best > 0.0 ? wallAt(W, p.x + r.x * best) : 0.0;
+    if (wallHere <= 0.0) best = 1e6;
+    int face = basinHit(W, p, r, best);
+    if (face > 0) wallHere = 1.0;
+    float y = p.y + r.y * best;
+    float grimeT = 1.0 - clamp((y - waterY) / W.k0.z, 0.0, 1.0);
+    float grimeW = grimeT * grimeT * W.k0.w;
+    float3 wallG = mix(W.wall.rgb, W.grime.rgb, grimeW);
+    float3 quayG = mix(W.quay.rgb, W.grime.rgb, grimeW);
+    float3 wall = face == 0 ? wlit(f, wallG, float3(0, 0, 1)) : face == 1 ? wlit(f, quayG, float3(1, 0, 0)) : wlit(f, quayG, float3(0, 0, 1));
+    float3 col = mix(wall, W.sky.rgb, smoothstep(kerbH - W.k3.w, kerbH + W.k3.w, y));
+    float up = y - kerbH;
+    float aa = max(fwidth(up), 1e-4);
+    float railH = W.k1.x, railW = W.k1.y;
+    float rail = (1.0 - smoothstep(-aa + railW, aa + railW, abs(up - (railH - railW / 2.0))))
+               + (1.0 - smoothstep(-aa + railW * 0.7, aa + railW * 0.7, abs(up - railH * 0.5)));
+    col = mix(col, wall, face == 0 ? clamp(rail, 0.0, 1.0) * 0.6 : 0.0);
+    col = mix(W.sky.rgb, col, wallHere);
+    for (int k = 0; k < 3; k++) {
+        float4 b = W.bridges[k];
+        if (b.w > 0.0) {
+            float sIn = max(0.0, (p.x - b.y) / -r.x);
+            float sOut = min((p.x - b.x) / -r.x, best);
+            if (sOut > sIn) {
+                float yIn = p.y + r.y * sIn;
+                float top = deckAt(W, p.z + r.z * sIn, b.z);
+                if (yIn >= top - W.k1.z && yIn <= top + kerbH) {
+                    col = mix(col, wlit(f, W.trim.rgb, float3(1, 0, 0)), b.w);
+                    best = sIn;
+                } else if (yIn < top - W.k1.z) {
+                    float yOut = p.y + r.y * sOut;
+                    if (yOut >= deckAt(W, p.z + r.z * sOut, b.z) - W.k1.z) {
+                        col = mix(col, wlit(f, W.soffit.rgb, float3(0, -1, 0)), b.w);
+                        best = sIn;
+                    }
+                }
+            }
+        }
+    }
+    return p.z > W.sea.z ? W.sky.rgb : col;
+}
+
+static float stillEdge(constant DrawU& d, float3 world) {
+    float2 off = world.xz - d.pond.xy;
+    if (d.water == 3) {   // the rink: inside distance to a rounded rectangle
+        float rc = d.lobes.x;
+        float2 q = abs(off) - d.pond.zw + rc;
+        return max(-(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rc), 0.0);
+    }
+    if (d.water == 4) {   // the lake: a lobed ellipse
+        float2 n = off / d.pond.zw;
+        float ang = atan2(n.y, n.x);
+        float k = 1.0 + sin(ang * 2.0 + d.lobes.y) * d.lobes.x + sin(ang * 3.0 + d.lobes.w) * d.lobes.z;
+        float t = max(length(n), 1e-4);
+        return max(length(off) * (k / t - 1.0), 0.0);
+    }
+    float ang = atan2(off.y, off.x);   // the duck pond: a lobed circle
+    float fr = 1.0 - (sin(ang * 2.0 + d.lobes.y) + 1.0) * (0.5 * d.lobes.x) - (sin(ang * 3.0 + d.lobes.w) + 1.0) * (0.5 * d.lobes.z);
+    return max(fr * d.pond.z - d.pond.w - length(off), 0.0);
+}
+
+/// WaterLighting.finish: the lit surface (`outgoing`, lit off the wave normal) into the water.
+static float3 waterFinish(constant Frame& f, constant Water& W, constant DrawU& d, float3 outgoing, float3 diffuse,
+                          float3 world, float3 waterN, float3 spec, float3 sun, float wet) {
+    float3 V = f.cameraBack.xyz;
+    float3 rd = refract(-V, waterN, 0.7518797);
+    float3 irr = outgoing / max(diffuse, float3(0.02));
+    float cosT = saturate(dot(waterN, V));
+    float F0 = W.k4.z, floor_ = W.k4.w;
+    float fresnel = F0 + pow(1.0 - cosT, 5.0) * (1.0 - F0);
+    float3 absorb = W.k5.xyz;
+    float glint = W.k6.x, causticK = W.k6.y / M_PI_F;
+    if (d.water >= 2) {
+        float edge = stillEdge(d, world);
+        float depth = mix(d.tuneA.x, d.tuneA.y, smoothstep(0.0, d.tuneA.z, edge));
+        float s = depth / max(-rd.y, 1e-3);
+        float3 seen = world + rd * s;
+        float3 under = W.bed.rgb * (whash2(floor(seen.xz * 1.3)).x * 0.5 + 0.75) * (irr + sun * causticK * caustic(W, seen.xz));
+        float3 body = mix(outgoing, under, exp(-absorb * s));
+        float fres = max((fresnel * (1.0 - floor_) + floor_) * d.tuneA.w, (1.0 - smoothstep(0.0, d.tuneB.x, edge)) * d.tuneB.y);
+        return mix(body, W.sky.rgb, fres) + spec * glint + W.sky.rgb * d.tuneB.z * (1.0 - smoothstep(0.0, d.tuneB.w, edge));
+    }
+    float across = clamp((world.z - W.edges.x) / (W.edges.y - W.edges.x), 0.0, 1.0);
+    float seaward = max(W.sea.y > 0.0 ? smoothstep(W.sea.x - W.k4.y, W.sea.x, world.x) : 0.0, step(W.sea.z, world.z));
+    float depth = mix(mix(W.k1.w, W.k2.x, sin(across * M_PI_F)), W.k4.x, seaward) * wet;
+    float sBed = depth / max(-rd.y, 1e-3);
+    float sWall = (rd.z < 0.0 && world.z > W.edges.x && world.z < W.sea.z) ? (world.z - W.edges.x) / -rd.z : 1e6;
+    if (wallAt(W, world.x + rd.x * sWall) < 0.5) sWall = 1e6;
+    int sunk = basinHit(W, world, rd, sWall);
+    float s = min(sBed, sWall);
+    float3 seen = world + rd * s;
+    float3 under = (sWall < sBed
+        ? mix(sunk == 0 ? W.wall.rgb : W.quay.rgb, W.grime.rgb, W.k0.w) * (step(0.5, fract(seen.y * 1.6)) * 0.18 + 0.82)
+        : W.bed.rgb * (whash2(floor(seen.xz * 1.3)).x * 0.5 + 0.75))
+        * (irr + sun * causticK * caustic(W, seen.xz));
+    float3 body = mix(outgoing, under, exp(-absorb * s));
+    float3 refl = reflectChannel(f, W, world, reflect(-V, waterN));
+    float edge = edgeDist(W, world.xz);
+    float fres = max(fresnel * (1.0 - floor_) + floor_, (1.0 - smoothstep(0.0, W.k2.y, edge)) * W.k2.z);
+    float3 water = mix(body, refl, fres) + spec * glint + W.sky.rgb * W.k2.w * (1.0 - smoothstep(0.0, W.k3.x, edge));
+    return mix(outgoing, water, wet);
+}
+
+/// The irradiance of the frame's point lights at `p` facing `n` (three's getDistanceAttenuation:
+/// `1 / max(d^decay, 0.01)`, times `saturate(1 - (d / distance)^4)^2`).
+static float3 pointDirect(constant Frame& f, float3 p, float3 n) {
+    float3 sum = float3(0.0);
+    int count = min(int(f.lights.x), 6);
+    for (int i = 0; i < count; i++) {
+        float3 L = f.lightPos[i].xyz - p;
+        float d = length(L);
+        float fall = 1.0 / max(pow(d, f.lightCol[i].w), 0.01);
+        float r = saturate(1.0 - pow(d / f.lightPos[i].w, 4.0));
+        fall *= r * r;
+        sum += f.lightCol[i].rgb * (fall * max(dot(n, L / max(d, 1e-4)), 0.0));
+    }
+    return sum;
+}
+
+// game/glint.js `streak`: a falloff along q.x to `len`, squared, times a thin one across that
+// narrows toward the tip. The width is floored as glintNodes floors it (a zero-width smoothstep).
+static float glintStreak(float2 q, float len, float width) {
+    float along = 1.0 - smoothstep(0.0, len, abs(q.x));
+    float across = 1.0 - smoothstep(0.0, max(width * (1.0 - abs(q.x) / len), 1e-5), abs(q.y));
+    return along * along * across;
+}
+
+// game/gpultrain.js `dither`: the 4x4 ordered threshold in (0, 1) at this pixel, as WebGPU counts
+// rows (down the screen), which Metal does too.
+static float lBayer(float2 at) {
+    float2 p = floor(at);
+    float x0 = fmod(p.x, 2.0), x1 = floor(fmod(p.x, 4.0) / 2.0);
+    float y0 = fmod(p.y, 2.0), y1 = floor(fmod(p.y, 4.0) / 2.0);
+    return (abs(x0 - y0) * 8.0 + y0 * 4.0 + abs(x1 - y1) * 2.0 + y1 + 0.5) / 16.0;
+}
+
+// game/gpultrain.js `fadeNodesOn`: how much of the L is kept here, 1 solid. Off the island past
+// whichever coast is nearest, and down to FADE_FLOOR within FADE_IN..FADE_OUT of each subject.
+static float lKeep(constant Frame& f, float3 at) {
+    float4 c = f.lcoast;
+    float past = max(max(-at.x - c.x, at.x - c.y), max(-at.z - c.z, at.z - c.w));
+    float edge = clamp(past / f.lradius.w, 0.0, 1.0);
+    float keep = 1.0 - edge * edge * (3.0 - 2.0 * edge);
+    for (int k = 0; k < 8; k++) {
+        float4 s = f.lfade[k];
+        float fall = 1.0 - smoothstep(f.lradius.x, f.lradius.y, length(at.xz - s.xy));
+        keep = min(keep, mix(1.0, f.lradius.z, fall * s.z));
+    }
+    return keep;
+}
+
+// game/manholesteam.js steamNodes: the plume in a vent's quad, as PUFFS soft puffs on a staggered
+// loop plus the one sitting on the lid. x: the shade the colour and the glow take, y: what the
+// alpha is multiplied by. `plume` is aPlume, `vent` (aSeed, aKick.x, aKick.y).
+static float2 steamPuffs(float2 plume, float3 vent, float time) {
+    const float BASE_U = 0.35, PLUME_W = 7.0, PLUME_H = 8.5, LEAN = 2.4, WISP_RISE = 3.4;
+    const float PUFFS = 12.0, PUFF_LIFE = 3.6, OPACITY = 0.7;
+    float seed = vent.x;
+    float2 kick = vent.yz;
+    float t = time + seed * 37.0;
+    float2 p = float2((plume.x - BASE_U) * PLUME_W, plume.y * PLUME_H);
+    float breath = sin(t * 0.55) * 0.12 + sin(t * 1.7 + 1.3) * 0.08 + 0.8;
+    float cover = 0.0, shade = 0.0;
+    for (int k = 0; k < 12; k++) {
+        float fk = float(k);
+        float cyc = t * (1.0 / PUFF_LIFE) + fk / PUFFS + fhash(float2(fk, seed)) * 0.13;
+        float fr = fract(cyc);
+        float gen = floor(cyc);
+        float gust = fhash(float2(gen * 13.0 + fk, seed + 1.0));
+        float drift = fhash(float2(gen * 7.0 + fk, seed + 2.0)) - 0.5;
+        float rise = 1.0 - pow(1.0 - fr, 1.4);
+        float y = rise * WISP_RISE + 0.25;
+        float h = y / PLUME_H;
+        float x = pow(rise, 1.2) * LEAN + drift * 1.6 * rise + rise * 0.5 * sin(t * 0.9 + fk * 2.4)
+            + kick.x * kick.y * 1.8 * sqrt(rise);
+        float r = mix(0.55, 1.7, pow(fr, 0.7)) * (kick.x * 0.3 + 1.0);
+        float2 d = (p - float2(x, y)) / float2(r * mix(1.0, 1.5, fr), r * mix(0.8, 0.45, fr));
+        float rim = (pnoise(p * 1.9 + float2(fk * 7.3, t * -0.8 + fk * 3.1)) - 0.5) * 0.7;
+        float a = (1.0 - smoothstep(0.0, 1.0, length(d) + rim)) * smoothstep(0.0, 0.08, fr)
+            * (1.0 - smoothstep(0.1, 0.85, fr)) * mix(0.35, 0.8, gust)
+            * (1.0 - kick.x * 0.9 * (1.0 - smoothstep(0.15, 0.55, h)));
+        float lit = clamp(d.y * 0.45 + 0.55, 0.0, 1.0);
+        shade += lit * a * (1.0 - cover);
+        cover += a * (1.0 - cover);
+    }
+    float2 dl = (p - float2(0.0, 0.45)) / float2(0.85, 0.55);
+    float foot = (1.0 - smoothstep(0.2, 1.0, length(dl))) * 0.45 * (1.0 - kick.x * 0.9);
+    shade += 0.8 * foot * (1.0 - cover);
+    cover += foot * (1.0 - cover);
+    return float2(mix(0.78, 1.0, shade / max(cover, 1e-3)), cover * breath * OPACITY);
+}
+
+fragment FOut fs_main(VOut in [[stage_in]],
+                      bool front [[front_facing]],
+                      constant Frame& f [[buffer(0)]],
+                      constant DrawU& d [[buffer(1)]],
+                      constant ProcU& P [[buffer(2)]],
+                      depth2d<float> shadowMap [[texture(0)]],
+                      texture3d<float> lut [[texture(1)]],
+                      constant Pave& V [[buffer(3)]],
+                      texture2d<float> map [[texture(2)]], texture2d<float> alphaMap [[texture(3)]],
+                      sampler mapSampler [[sampler(0)]], sampler alphaSampler [[sampler(1)]],
+                      constant Water& W [[buffer(4)]],
+                      texture2d<float> roadPaint [[texture(4)]],
+                      constant WeatherU& wu [[buffer(5), function_constant(useWeather)]],
+                      texture2d<float> wetMap [[texture(5), function_constant(useWeather)]],
+                      texture2d<float> mirror [[texture(6), function_constant(useWeather)]],
+                      texture2d<float> tracks [[texture(7), function_constant(useWeather)]]) {
+    FOut o;
+    if (useGlow) o.glow = float4(0.0);
+    if (d.flags & 32) {   // a stencil mask or a shader effect: its fill and blend, none of its look
+        o.color = float4(0.0);
+        if (useMRT) o.share = float4(0.0);
+        return o;
+    }
+    if (useWeather && (d.flags & 16777216u)) {
+        // The beam (lights.js coneNodes): brightest where the view looks through most of it, soft at
+        // the silhouette, faded along its length. Additive, display, ungraded.
+        float along = in.lit;
+        float facing = abs(normalize((f.view * float4(in.nrm, 0.0)).xyz).z);
+        float a = pow(max(1.0 - along, 0.0), 1.6) * smoothstep(0.0, 0.1, along) * facing;
+        o.color = float4(wu.beamColor.rgb * a * wu.beamColor.w, 1.0);
+        if (useMRT) o.share = float4(0.0);
+        return o;
+    }
+    if (d.flags & 268435456u) {
+        // The fender's glint (game/glint.js FRAG, its TSL twin glintNodes): two long thin streaks on
+        // the quad's axes, a shorter diagonal pair at 0.55, and a hot core. A shader material that
+        // writes display values raw (`userData.display`): no grade, no haze, no bloom (its bloom
+        // level is 0). Additive, so colour times strength is the light.
+        float2 p = in.uv * 2.0 - 1.0;
+        float2 q = float2(p.x - p.y, p.x + p.y) * 0.7071;
+        float a = glintStreak(p, 1.0, 0.07) + glintStreak(p.yx, 1.0, 0.07)
+            + 0.55 * (glintStreak(q, 0.45, 0.05) + glintStreak(q.yx, 0.45, 0.05));
+        float r = length(p);
+        a += 0.9 * (1.0 - smoothstep(0.0, 0.16, r));
+        a += 0.25 * (1.0 - smoothstep(0.0, 0.42, r));
+        o.color = float4(d.tuneA.rgb * min(a, 1.4) * d.tuneA.w, 1.0);
+        if (useMRT) o.share = float4(0.0);
+        return o;
+    }
+    uint effect = (d.flags & 536870912u) ? uint(d.tuneA.x) : 0u;
+    if (effect != 0u && effect != EFFECT_STEAM) {
+        // The beams, the pool and the shade: unlit twins that write their numbers to the canvas as
+        // they stand (`display: true`): no grade, no haze, no bloom. tuneB rgb uColor, w uStrength.
+        float3 uColor = d.tuneB.rgb;
+        float uStrength = d.tuneB.w;
+        float4 c = float4(0.0, 0.0, 0.0, 1.0);
+        if (effect == EFFECT_CONE) {
+            // Orthographic: the view direction is view-space +Z everywhere. `along` is the cone's
+            // local x over CONE_LEN (4.6), before the beam's own scale.
+            float along = in.uv.x / 4.6;
+            float facing = abs(normalize((f.view * float4(in.nrm, 0.0)).xyz).z);
+            float a = pow(max(1.0 - along, 0.0), 1.6) * smoothstep(0.0, 0.1, along) * facing;
+            c.rgb = uColor * a * uStrength;
+        } else if (effect == EFFECT_HELI_BEAM) {
+            float along = in.uv.x;
+            float facing = abs(normalize((f.view * float4(in.nrm, 0.0)).xyz).z);
+            float a = smoothstep(0.0, 0.12, along) * (1.0 - along * 0.45) * facing * facing;
+            c.rgb = uColor * a * uStrength;
+        } else if (effect == EFFECT_HELI_POOL) {
+            float a = 1.0 - smoothstep(0.3, 1.0, length(in.uv));
+            c.rgb = uColor * (a * a * (3.0 - 2.0 * a)) * uStrength;
+        } else if (effect == EFFECT_HELI_SHADE) {
+            float r = length(in.uv) * 2.4;
+            float a = smoothstep(0.75, 1.4, r) * (1.0 - smoothstep(1.4, 2.4, r));
+            c = float4(0.02, 0.03, 0.06, a * uStrength);
+        }
+        o.color = c;
+        if (useMRT) o.share = float4(0.0, 0.0, 0.0, c.a);
+        return o;
+    }
+    if (useWeather && (d.flags & 524288u)) {
+        // A street lamp's pool (gpulit.js poolTwin): additive, display, ungraded.
+        o.color = float4(lampPool(in.uv, in.lit, wu), 1.0);
+        if (useMRT) o.share = float4(0.0);
+        return o;
+    }
+    float viewZ = -(f.view * float4(in.wpos, 1.0)).z;
+    if (d.flags & 128) {  // the sky dome: a display-space gradient, graded (game/scene.js)
+        float h = normalize(in.wpos + float3(0.0, 90.0, 0.0)).y;
+        float3 c = mix(f.skyBottom.rgb, f.skyTop.rgb, pow(max(h, 0.0), f.skyTop.w));
+        o.color = float4(gradeDisplay(f, lut, c), 1.0);
+        if (useMRT) o.share = float4(0.0, 0.0, 0.0, 1.0);
+        return o;
+    }
+    float3 base = in.col;
+    float alpha = d.color.a * in.ialpha;
+    // The steam: the Lambert's colour, glow and alpha, shaded by the plume (vs_main put the vent's
+    // seed and kick where the colour goes, so the base is the material's own).
+    float emissiveK = 1.0;
+    // The emissive's map (three's emissiveMap), where the bake says it is the colour map itself
+    // (emissive.w = 1: the billboard's poster, art glowing at POSTER_GLOW). Flat, it washed the
+    // whole poster pale under a white sheet.
+    float3 emap = float3(1.0);
+    if (effect == EFFECT_STEAM) {
+        float2 st = steamPuffs(in.uv, in.col, d.tuneA.y);
+        base = d.color.rgb * st.x;
+        emissiveK = st.x;
+        alpha *= st.y;
+    }
+    if (d.flags & 1024) {
+        float3 uv1 = float3(in.uv, 1.0);
+        float4 t = map.sample(mapSampler, float2(dot(d.mapU.xyz, uv1), dot(d.mapV.xyz, uv1)));
+        base *= t.rgb;
+        alpha *= t.a;
+        if (d.emissive.w > 0.5) emap = t.rgb;
+    }
+    if (d.flags & 2048) {
+        float3 uv1 = float3(in.uv, 1.0);
+        alpha *= alphaMap.sample(alphaSampler, float2(dot(d.alphaU.xyz, uv1), dot(d.alphaV.xyz, uv1))).g;
+    }
+    // The fare crystal's pie (geometry/gpumarker.js `fillNodes`, the pie branch; its uFillLow is 0, so
+    // no meniscus and, since the eaten part is replaced whole, no glass or sheen either): what is
+    // left is the lit crystal, what is eaten a flat black at PIE_EATEN_ALPHA with no glow, and a
+    // wall draws only on the cut.
+    if (d.flags & 131072) {
+        // The route band (game/routeline.js routeNodeMaterial), with its uniforms as the game left
+        // them: tuneA uLength, uHeadGap, uFadeHead, uFadeTail; tuneB uTime, uReveal, uGrab,
+        // uGrabDist; lobes uColor, uOpacity; pond uStop, uChevron.
+        float dist = in.col.x, side = in.col.y;
+        float4 A = d.tuneA, B = d.tuneB;
+        float head = smoothstep(A.y, A.y + A.z, dist);
+        float tail = smoothstep(0.0, A.w, A.x - dist);
+        float reveal = smoothstep(0.0, A.w, B.y - dist);
+        float off = (dist - B.w) / 11.0;                                  // GRAB_GLOW
+        float focus = exp(-off * off);
+        float held = B.z * (focus * 0.5 + 0.3);                           // GRAB_FOCUS, GRAB_LIFT
+        float onward = mix(1.0, 0.5, smoothstep(d.pond.x - 2.0, d.pond.x + 2.0, dist));   // ONWARD_DIM, ONWARD_EASE
+        float envelope = d.lobes.w * (held + 1.0) * head * tail * reveal * onward;
+        float theta = fract((dist - A.x - B.x * 3.0) / 10.0) * 2.0 * M_PI_F;              // PULSE_SPEED, PULSE_PERIOD
+        float boost = pow(max(0.0, cos(theta) * 0.5 + 0.5), 4.0) * envelope * 0.5;        // PULSE_SHARPNESS, PULSE_BOOST
+        float cp = fract((dist - A.x + abs(side) * 1.3 - B.x * 4.0) / 4.5);               // CHEVRON_SWEEP, _SPEED, _PERIOD
+        float chev = smoothstep(0.0, 0.06, cp) * (1.0 - smoothstep(0.28, 0.34, cp));      // CHEVRON_WIDTH
+        float chevLift = d.pond.y * chev * envelope * 0.3;                                // CHEVRON_BOOST
+        base = mix(d.lobes.rgb, float3(1.0), min(1.0, boost + chevLift * 0.25 + B.z * focus * 0.3));
+        alpha = min(1.0, envelope + boost + chevLift);
+    }
+    float pieBelow = 1.0;
+    if (d.flags & 65536) {
+        float ang = atan2(in.uv.x, in.uv.y);
+        if (ang < 0.0) ang += 2.0 * M_PI_F;
+        pieBelow = step(d.tuneA.x, ang);
+        if (in.wall >= 0.0 && (pieBelow < 0.5 || in.wall >= d.tuneA.x)) discard_fragment();
+        base *= pieBelow;
+        alpha = mix(0.3, 1.0, pieBelow);
+    }
+    if (d.flags & 134217728u) {
+        // The ring's beam (geometry/targetring.js createSweepFor): aAngle is the torus's uv.x a turn,
+        // and each fragment's alpha falls off behind the moving head over uTail, to the 1.6.
+        float behind = d.tuneA.x - in.uv.x * 2.0 * M_PI_F;
+        behind -= 2.0 * M_PI_F * floor(behind / (2.0 * M_PI_F));
+        alpha *= pow(1.0 - smoothstep(0.0, d.tuneA.y, behind), 1.6);
+    }
+    if (d.flags & 33554432u) {
+        // alphaHash (three's `getAlphaHashThreshold`), as a fade on an opaque mesh: a share of the
+        // fragments under the opacity is discarded and the rest drawn whole. APPROX: the threshold
+        // is interleaved gradient noise on the pixel rather than three's hash of the object-space
+        // position, so the grain stays put on the screen instead of riding on the mesh.
+        float h = fract(52.9829189 * fract(dot(in.pos.xy, float2(0.06711056, 0.00583715))));
+        if (alpha <= h) discard_fragment();
+        alpha = 1.0;
+    }
+    if (d.flags & 1073741824u) {
+        float keep = lKeep(f, in.wpos);
+        if (keep < 0.999 && keep < lBayer(in.pos.xy)) discard_fragment();
+    }
+    if (d.alphaTest > 0.0 && alpha < d.alphaTest) discard_fragment();
+    if (useWeather && (d.flags & 262144u)) {
+        // litSwitchNodes (gpulit.js): the colour times on, and an unlit pane leaves the wall alone.
+        if (in.lit <= 0.0) discard_fragment();
+        base *= in.lit;
+    }
+    float3 albedo = base;
+    if (hasProc) albedo *= procFactor(P, in.mat, in.gpos, in.gnrm, in.col, procMask);
+    // The weather's diffuse hooks, in gpumaterial.js setupDiffuseColor's order: the wet ground's
+    // factor, the wet leaves', then the snow's cover. Lit surfaces only, as on the web.
+    WetTerms wt = { 0.0, 0.0, 0.0, 0.0, 0.0 };
+    if (useWeather && (d.flags & 1)) {
+        if ((d.flags & 1048576u) && wu.rainGround.x > 0.0)
+            albedo *= wetAlbedo(in.wpos, albedo, 0.0, wu, wetMap, weatherClamp, wt);
+        if ((d.flags & 2097152u) && (wu.rainGround.x > 0.0 || wu.cell.w > 0.5))
+            albedo *= wetFoliage(in.wpos, albedo, wu, wetMap, weatherClamp);
+        if ((d.flags & 4194304u) && wu.snow.x > 0.0)
+            albedo = snowCover(albedo, in.wpos, (d.flags & 8388608u) != 0u, wu, tracks, weatherClamp);
+    }
+    float3 lin;
+    float share = 0.0;
+    if (!(d.flags & 1)) {
+        lin = albedo + d.emissive.rgb * emap * pieBelow * emissiveK;
+    } else {
+        float3 n = normalize(in.nrm);
+        if (!front) n = -n;
+        float wet = 0.0;
+        if (d.water != 0) {
+            // The wave normal stands in for the mesh's, for the surface's own light too (normalNode).
+            wet = d.water >= 2 ? 1.0 : pow(clamp(in.wpos.y / W.k0.y, 0.0, 1.0), 3.0);
+            n = waterSmooth(W, in.wpos.xz, wet * W.k3.y);
+        }
+        float ndl = max(dot(n, f.sunDir.xyz), 0.0);
+        float sh = 1.0;
+        if ((d.flags & 2) && f.shadowParams.x > 0.5) {
+            // One hardware-bilinear compare (game/splitshadow.js at softness 0), off the position
+            // pushed out along the normal by the light's normal bias.
+            float4 sp = f.shadowVP * float4(in.wpos + n * f.shadowParams.w, 1.0);
+            float3 p = sp.xyz / sp.w;
+            float2 uv = float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+            float z = p.z + f.shadowParams.z;
+            bool inside = all(uv >= 0.0) && all(uv <= 1.0) && z <= 1.0;
+            if (inside) sh = shadowMap.sample_compare(shadowSampler, uv, z);
+        }
+        const float invPi = 1.0 / M_PI_F;
+        // The day's drifting cloud and the squall's cell (gpuclouds.js cloudLight): the sun term by
+        // `cloudSun`, both by the cell's shade, both lifted under it by a lightning flash. Written
+        // out rather than calling cloudLight so a clear sky or an absent cell skips its noise.
+        float cloudSunK = 1.0, cloudSkyK = 1.0;
+        if (useWeather) {
+            float share = wu.cloud.x > 0.0 ? cloudSun(in.wpos.xz, wu.cloud.z, wu.cloud.x, wu.cloud.w, wu.cloudDrift.xy) : 1.0;
+            float shade = wu.cell.w > 0.5 ? cellShadeU(in.wpos.xz, wu) : 0.0;
+            float flash = wu.cellMisc.z;
+            cloudSunK = mix(wu.cloud.y, 1.0, share) * (1.0 - shade * 0.88 + flash * shade * 1.3);
+            cloudSkyK = 1.0 - shade * 0.3 + flash * shade * 1.6;
+        }
+        float3 direct = f.sunColor.rgb * (ndl * sh * cloudSunK) * albedo * invPi;
+        // Point lights (three's PointLight on a Lambert/Phong surface: no shadow, `irradiance =
+        // dotNL * colour * falloff`, BRDF_Lambert), in the direct term, so the cloud light and the
+        // prop shadow tint read them as the web's do (they are part of `directDiffuse` there).
+        if (f.lights.x > 0.5) direct += pointDirect(f, in.wpos, n) * cloudSunK * albedo * invPi;
+        float3 sky = mix(f.hemiGround.rgb, f.hemiSky.rgb, n.y * 0.5 + 0.5) * cloudSkyK;
+        float3 indirect = sky * albedo * invPi;
+        float3 fill = indirect;
+        if (d.flags & 64) {
+            // The shadow tint (util/gpumaterial.js PropLightingModel.finish).
+            float dl = dot(direct, LUMA), il = dot(indirect, LUMA);
+            float fillShare = il / max(dl + il, 1e-4);
+            if (d.flags & 16) share = fillShare;
+            float shade = smoothstep(f.haze2.y, 1.0, fillShare);
+            fill = mix(indirect, f.shadowColor.rgb * il, shade * f.shadowColor.w);
+        }
+        lin = direct + fill;
+        if ((d.flags & 512) && V.on.x > 0.5) {
+            // The paved junction, on the ground only (PropLightingModel.finish): encode, pave, decode.
+            lin = mix(lin, albedo, V.albedoView.x);
+            lin = toLinear(paving(V, toDisplay(lin), in.wpos, base, albedo, roadPaint));
+        }
+        // WetLighting.finish (gpuwet.js): the mirror, the ripples' sheen and the glint, after the
+        // shadow tint and the paving, before the haze. Only where the map says it has rained.
+        if (useWeather && wt.here > 0.0)
+            lin = wetFinish(lin, in.wpos, in.pos.xy / wu.screenSize.xy, direct, wt, wu, mirror, weatherClamp);
+        if (d.water != 0) {
+            float3 h = normalize(f.sunDir.xyz + normalize(f.camPos.xyz - in.wpos));
+            float3 lightColor = f.sunColor.rgb * sh * cloudSunK;
+            float3 spec = lightColor * pow(saturate(dot(n, h)), W.k5.w);
+            float3 sun = lightColor * saturate(f.sunDir.y);
+            lin = waterFinish(f, W, d, lin, albedo, in.wpos, n, spec, sun, wet);
+        }
+        lin += d.emissive.rgb * emap * pieBelow * emissiveK;
+        if (f.debug.x == 1.0) { o.color = float4(sh, sh, sh, 1.0); if (useMRT) o.share = 0.0; return o; }
+        if (f.debug.x == 2.0) { o.color = float4(n * 0.5 + 0.5, 1.0); if (useMRT) o.share = 0.0; return o; }
+        if (f.debug.x == 3.0) { o.color = float4(ndl, ndl, ndl, 1.0); if (useMRT) o.share = 0.0; return o; }
+    }
+    float3 display;
+    float clear = 1.0;
+    if (d.flags & 256) display = fogDisplay(f, lut, lin, in.wpos, viewZ, clear);
+    else display = gradeDisplay(f, lut, toDisplay(lin));
+    o.color = float4(display, alpha);
+    if (useMRT) o.share = float4(share * clear, 0.0, 0.0, alpha);
+    // The bloom's share (game/gpubloom.js writeGlow): the light before the haze, graded, a quarter of
+    // it to fit the 8-bit attachment (GLOW_RANGE), blended by the fragment's own alpha.
+    if (useGlow) o.glow = float4(d.bloom > 0.0 ? gradeDisplay(f, lut, lin * d.bloom) / 4.0 : float3(0.0), alpha);
+    return o;
+}
+
+// --- Ambient occlusion, the game's WebGPU arrangement (game/gpuframe.js) --------------------------
+// The frame is drawn once into a target with its depth kept; a half-resolution pass runs the depth
+// Laplacian (game/ssao.js: opposed pairs over a tight cross and a broad diagonal, no blur, the
+// bilinear upsample is the softening); a full-screen pass multiplies the fill share down.
+
+struct AOU {
+    float2 tight;       // uv offsets of the two rings
+    float2 broad;
+    float tightWorld;
+    float broadWorld;
+    float depthScale;   // far - near: depth [0,1] times this is a world distance (orthographic)
+    float strength;
+    float falloff;
+    float maxDepthDiff;
+    float glowStrength; // the bloom's composite (game/gpubloom.js), 0 off
+    float pad1;
+    // The CRT screen (game/gpucrt.js), each dial already times its strength; 0 is off.
+    float4 crtA;        // curvature, scanline, vignette, aberration
+    float4 crtB;        // aperture, flicker, time, on
+    float4 crtC;        // css height, css scale (the pixel ratio)
+};
+
+struct QOut { float4 pos [[position]]; float2 uv; };
+
+vertex QOut vs_quad(uint vid [[vertex_id]]) {
+    float2 p = float2((vid << 1) & 2, vid & 2);
+    QOut o;
+    o.pos = float4(p * 2.0 - 1.0, 0.0, 1.0);
+    o.uv = float2(p.x, 1.0 - p.y);
+    return o;
+}
+
+constexpr sampler nearestClamp(coord::normalized, filter::nearest, address::clamp_to_edge);
+constexpr sampler linearClamp(coord::normalized, filter::linear, address::clamp_to_edge);
+
+static float viewDepthAt(depth2d<float> depth, constant AOU& a, float2 at) {
+    return depth.sample(nearestClamp, at) * a.depthScale;
+}
+
+static float pairAO(depth2d<float> depth, constant AOU& a, float2 at, float z0, float2 offset, float radius) {
+    float pa = z0 - viewDepthAt(depth, a, at + offset);
+    float pb = z0 - viewDepthAt(depth, a, at - offset);
+    float valid = step(abs(pa), radius * a.maxDepthDiff) * step(abs(pb), radius * a.maxDepthDiff);
+    return valid * clamp((pa + pb) * 0.5 / (radius * a.falloff), 0.0, 1.0);
+}
+
+static float either(float x, float y) { return x + y - x * y; }
+
+fragment float4 fs_ao(QOut in [[stage_in]], constant AOU& a [[buffer(0)]], depth2d<float> depth [[texture(0)]]) {
+    float z0 = viewDepthAt(depth, a, in.uv);
+    float2 dd = a.broad * 0.70710678;
+    float occ = either(
+        either(pairAO(depth, a, in.uv, z0, float2(a.tight.x, 0.0), a.tightWorld),
+               pairAO(depth, a, in.uv, z0, float2(0.0, a.tight.y), a.tightWorld)),
+        either(pairAO(depth, a, in.uv, z0, float2(dd.x, dd.y), a.broadWorld),
+               pairAO(depth, a, in.uv, z0, float2(dd.x, -dd.y), a.broadWorld)));
+    return float4(occ, 0.0, 0.0, 1.0);
+}
+
+
+// The frame's last pass (game/gpuframe.js `finish`), inside the CRT screen when it is on
+// (game/gpucrt.js `screen`): the glass bends the lookup, red and blue split at the edges, then the
+// scanlines, the aperture grille, the vignette and the flicker.
+static float3 finishAt(constant AOU& a, texture2d<float> frame, texture2d<float> share, texture2d<float> occlusion,
+                       texture2d<float> spill, float2 at, float2 atR, float2 atB, thread float& alpha) {
+    float4 colour = frame.sample(linearClamp, at);
+    float s = share.sample(linearClamp, at).r;
+    float occ = occlusion.sample(linearClamp, at).r;
+    float3 split = float3(frame.sample(linearClamp, atR).r, colour.g, frame.sample(linearClamp, atB).b);
+    float keep = 1.0 - s * a.strength * occ;
+    alpha = colour.a;
+    // The game multiplies in display space; done the same way so a crease is the same shade.
+    float3 out = split * pow(max(keep, 0.05), 1.0 / 2.2);
+    // The spill through a shoulder, display-encoded, added in display space (gpubloom.js composite).
+    if (a.glowStrength > 0.0) out += toDisplay(1.0 - exp(-spill.sample(linearClamp, at).rgb * (a.glowStrength * 4.0)));
+    return out;
+}
+
+static float2 yflip(float2 p) { return float2(p.x, 1.0 - p.y); }
+
+fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]],
+                             texture2d<float> frame [[texture(0)]], texture2d<float> share [[texture(1)]],
+                             texture2d<float> occlusion [[texture(2)]], texture2d<float> spill [[texture(3)]]) {
+    float alpha;
+    float on = a.crtB.w;
+    if (on < 0.5) return float4(finishAt(a, frame, share, occlusion, spill, in.uv, in.uv, in.uv, alpha), 1.0);
+    float2 flipped = float2(in.uv.x, 1.0 - in.uv.y);          // y up, as screenUV flipped
+    float2 centred = flipped * 2.0 - 1.0;
+    float2 bow = abs(centred.yx) * a.crtA.x;
+    float2 glass = (centred + centred * bow * bow) * 0.5 + 0.5;
+    float inside = step(0.0, glass.x) * step(glass.x, 1.0) * step(0.0, glass.y) * step(glass.y, 1.0);
+    float2 centre = glass - 0.5;
+    float2 dir = normalize(centre + 0.0001);
+    float2 ab = dir * (a.crtA.w * (dot(centre, centre) * 6.0 + 1.0));
+    float3 texel = finishAt(a, frame, share, occlusion, spill, yflip(glass), yflip(glass - ab), yflip(glass + ab), alpha);
+    float lines = a.crtA.y;
+    float scan = sin(glass.y * a.crtC.x * M_PI_F) * 0.5 + 0.5;
+    float stripe = fmod(floor(in.pos.x / a.crtC.y), 3.0);
+    float3 mask = float3(step(stripe, 0.5), step(0.5, stripe) * step(stripe, 1.5), step(1.5, stripe)) * 0.3 + 0.85;
+    float2 corner = glass * (1.0 - glass.yx);
+    float vig = clamp(pow(max(corner.x * corner.y * 15.0, 0.0), 0.3), 0.0, 1.0);
+    float wobble = a.crtB.y;
+    float3 colour = texel * mix(1.0, scan, lines) * mix(float3(1.0), mask, a.crtB.x) * mix(1.0, vig, a.crtA.z)
+                  * ((sin(a.crtB.z * 8.0) * 0.5 + 0.5) * wobble - wobble * 0.5 + 1.0) / (1.0 - lines * 0.5);
+    return mix(float4(0, 0, 0, 1), float4(min(colour, float3(alpha)), alpha), inside);
+}
+
+// --- The bloom's chain (game/gpubloom.js createGlowChain) ------------------------------------------
+// Half resolution, then three levels each half the last, box-filtered down; tent-filtered back up
+// into the level above at `reach` each. The composite reads the finest level.
+struct GlowU { float2 texel; float weight; float pad; };
+
+static float4 gtap(texture2d<float> t, float2 at, float2 texel, float x, float y) {
+    return t.sample(linearClamp, at + texel * float2(x, y));
+}
+static float4 gbox(texture2d<float> t, float2 at, float2 texel) {
+    return (gtap(t, at, texel, -1, -1) + gtap(t, at, texel, 1, -1) + gtap(t, at, texel, -1, 1) + gtap(t, at, texel, 1, 1)) * 0.25;
+}
+fragment float4 fs_glowFirst(QOut in [[stage_in]], constant GlowU& g [[buffer(0)]], texture2d<float> src [[texture(0)]]) {
+    return float4(gbox(src, in.uv, g.texel).rgb, 1.0);
+}
+fragment float4 fs_glowDown(QOut in [[stage_in]], constant GlowU& g [[buffer(0)]], texture2d<float> src [[texture(0)]]) {
+    return gbox(src, in.uv, g.texel);
+}
+fragment float4 fs_glowUp(QOut in [[stage_in]], constant GlowU& g [[buffer(0)]], texture2d<float> src [[texture(0)]]) {
+    float2 at = in.uv, t = g.texel;
+    float4 tent = gtap(src, at, t, -1, -1) + gtap(src, at, t, 0, -1) * 2.0 + gtap(src, at, t, 1, -1)
+                + gtap(src, at, t, -1, 0) * 2.0 + gtap(src, at, t, 0, 0) * 4.0 + gtap(src, at, t, 1, 0) * 2.0
+                + gtap(src, at, t, -1, 1) + gtap(src, at, t, 0, 1) * 2.0 + gtap(src, at, t, 1, 1);
+    return tent * (g.weight / 16.0);
+}

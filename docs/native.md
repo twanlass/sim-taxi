@@ -1,0 +1,1864 @@
+# The native port — Swift + Metal
+
+> **Status: in progress, on a branch (PR #941).** The web game is still the game, and the App Store
+> build is still the WKWebView shell in `ios/` ([ios.md](ios.md)). The native app lives beside it in
+> `native/RocketRides/` under its own bundle id. It replaces nothing until it is trusted.
+
+This page is the plan and the ledger for the port. Each slice ends in something that runs on a
+phone and one committed comparison sheet. When a slice lands, its section here is updated to say
+what it actually did.
+
+## Why
+
+The spike (`native/MetalSpike/`, PR #941) answered the GPU question before any of the game was
+ported. On tdub (iPhone 16 Pro) at 3x with shadows on at 60 Hz, all runs from a cool start and all
+staying cool:
+
+| | GPU ms / frame (median) |
+|---|---|
+| WebGPU build, fares scene (Metal System Trace over USB, union of GPU intervals) | ~18–19 |
+| spike: city, flat colours | 8.05 |
+| spike: + the lite uber shader, ported line for line | 10.66 |
+| spike: + the game's half-res AO | 12.06 |
+
+The WebGPU frame still draws things the spike does not: glow, the rim line, hemisphere and Phong
+lighting, fog, the colour grade and water. The honest expectation is therefore a **20–30% GPU saving
+once the look is complete**, not the 2.5x the bare spike showed.
+
+What native is expected to buy, roughly in order of how sure we are:
+
+1. **Load time.** A repeat web load spends ~70% of its ~2.8 s building WGSL in JavaScript (312 node
+   builds). A first load after an update adds ~7 s of serial Metal pipeline compiles
+   ([testing.md](testing.md#how-long-the-boot-takes--boottimemjs)). Native has none of this. Shaders
+   are compiled by Xcode into a `.metallib`, pipelines are built once from it, and the static city is
+   a baked file read straight into one `MTLBuffer` instead of being generated.
+2. **Frame pacing.** `CADisplayLink` with `preferredFrameRateRange` up to 120 Hz, and frames that are
+   not waiting on a web process and its compositor. iOS's compositor took 28–45% of GPU occupancy in
+   the web traces.
+3. **GPU time.** About 20–30% per frame, from the numbers above.
+4. **Heat.** The web build goes from nominal to serious within one run and then throttles to
+   35–45 fps. Less GPU work, and no compositor tax, should buy time before that happens. This is the
+   least certain item until slice 3 puts a playable build on tdub.
+
+## What is being ported — the survey
+
+Counted on `main` @ 49b048b2 (2026-12-14):
+
+| | |
+|---|---|
+| JavaScript under `src/` | **152,124 lines**: game 79.7k (208 files), city 24.1k (47), geometry 12.5k (39), sim 10.1k (3; `traffic.js` alone is 9.0k), util 6.5k (28), workshop/lab/talk 5.6k (not ported) |
+| `main.js` (wiring, frame loop, HUD glue) | 11,806 lines |
+| `index.html` (HUD markup + CSS) | 3,927 lines, 3,382 of them one `<style>` block |
+| URL parameters (`params.md` rows) | 371. Most are `?x=classic` toggles that the port does not carry. |
+| Hand-written GLSL (WebGL path) | 108 shader literals in 24 files, plus `onBeforeCompile` patches in 33 files |
+| TSL / WebGPU node files (the path phones run) | 40 files. **The port follows these**, not the GLSL. |
+| Post passes, WebGPU path | frame + fill share (MRT), AO estimator, AO composite, bloom (downsample chain), rim line, CRT, rain on the lens, the wet road's mirror, sharpen |
+| Off-screen maps | two shadow maps (`splitshadow.js`), the AO buffer, the bloom chain, the mirror, the rim depth, capture targets. `RenderTarget` is constructed in 12 files. |
+| Textures made in code | 9 `CanvasTexture`s (graffiti, billboard posters, labels), 10 `DataTexture`s (colour-grade LUT, noise, road paint) |
+| Sounds | 90 files, 9.8 MB of `assets/audio/*.m4a`, mixed by `game/sfx.js` ([audio.md](audio.md)) |
+| Libraries | one: three r0.180. No physics engine and no UI framework; everything else is in the repo. |
+
+## The playbook
+
+This is the one the Sheep port proved, applied here.
+
+- **The web stays the lead.** Features keep landing on the web. The port chases a named web commit,
+  and the ledger below records which one each Swift file matches.
+- **Bake what stands still, from the web's own builders.** The city is never regenerated in Swift.
+  `tools/exportscene.mjs` runs the real game headless and writes the city's meshes (positions, normals,
+  vertex colours, the uber shader's `aMat`, indices, instance matrices) into one binary file. Each
+  baked file is read back and checked against known values (vertex and draw counts, a hash), and two
+  runs must give identical hashes.
+- **Port what moves, file for file.** `src/sim/traffic.js` becomes `Sim/Traffic.swift`, with the same
+  names, the same constants (same values, same comments) and the same order of operations. A port
+  that cannot be diffed against its source by eye cannot be kept in step with it.
+- **Parity by numbers, not by eye.** Looks are compared at fixed *stations*: seeded, frozen frames
+  rendered by both the web and the app from the same camera. They are scored as a mean absolute
+  difference per channel, /255. Motion is compared by seeded traces: the web and the app step the
+  same `?seed`/`?run` at a fixed 1/60 s and dump the same state (car positions, signal phases, the
+  taxi) every N steps, and a tool diffs the two.
+- **Slices in order of risk.** Each slice ends in something that runs on the phone and a committed
+  comparison sheet: one ≤1600 px JPEG in `native/RocketRides/shots/`, small enough to open on a
+  phone.
+
+## Where things live
+
+| | |
+|---|---|
+| `native/RocketRides/` | The app. Generated by XcodeGen from `project.yml`; the `.xcodeproj` is git-ignored. |
+| bundle id | **`com.twanlass.rocketrides.native`**, a development id of its own, so the App Store / TestFlight app (`ios/`) is never touched |
+| `native/RocketRides/RocketRides/Render/` | Metal: the renderer, passes, `.metal` shaders |
+| `native/RocketRides/RocketRides/Sim/`, `Game/`, `City/` | Ported JS, one Swift file per JS file, same names |
+| `native/RocketRides/Data/` | Baked files the app ships: `city.bin` (`tools/bake.mjs`), `sim.json` (`tools/simstate.mjs`) and `ambient.json` (`tools/ambientstate.mjs`). Generated and git-ignored. |
+| `native/RocketRides/stations/` | **Test data: kept out of the bundle.** Station dumps and the web's own stills. Pushed to the phone at test time (`devicectl device copy to`) or read by the simulator from a path. |
+| `native/RocketRides/shots/` | The committed comparison sheets, one per slice |
+| `native/MetalSpike/` | The GPU spike. Kept as the measuring stick; not developed further. |
+
+## Launch arguments
+
+The app reads these through `UserDefaults` (`-name value`), as the spike does:
+
+| | |
+|---|---|
+| `-station <path>` | Load a station dump (camera, sun, time of day, frozen movers) instead of starting a run |
+| `-still <path>` | Render one frame offscreen to a PNG and quit. `-stillw`/`-stillh` set its size (default: the station's own). |
+| `-vignette 0` | Land the opening vignette at once (`?vignette=off`): the taxi starts on the street with the door up. `-pickup` and `-steps` do the same, unless `-vignette 1` keeps it running for a still partway through. |
+| `-close "zoom[,x,z]"`, `-door "side,angle"` | Stills aids: the camera cut onto the taxi (or onto x, z) at that zoom, as `__taxi.controller.cutTo`; the taxi's rear door held open on one flank, as `__taxi.traffic.setTaxiDoor`. |
+| `-play <story\|arcade\|1>` | Skip the title and begin a run at once (`RunFlow`'s `skipTitle`, the web's reload into the run). `story`/`arcade` also store the mode, as the title's pick does; any other value keeps the saved one. `-still`, `-steps`, `-pickup` and `-drive` skip the title too, so the stills aids still show a run under way. |
+| `-seed <n>`, `-run <n>` | As `?seed`/`?run` on the web |
+| `-fixedstep 1` | 1/60 s per frame whatever the display does, as `?fixedstep` |
+| `-live 0` | Draw the station's frozen frame alone. On by default except for `-still`, so the parity stills stay frozen. |
+| `-warmup <s>` | Run the traffic this long before the first frame (a live still: `-still x.png -live 1 -warmup 12`) |
+| `-duration <s>`, `-tag <name>` | Timed run that prints a `SUMMARY` line and writes `Documents/summary-<tag>.json`, as the spike does |
+| `-scale`, `-fps`, `-shadows`, `-ao`, `-bloom` | Render knobs for A/Bs. The defaults are the game's look. |
+| `-hud 1` | The timing overlay (fps, GPU time, thermal state). Off by default now that the game's own HUD is up. |
+| `-newmove <move>[,t]` | Stills aid (`drift`, `uturn`, `overtake` or `repair`, the depot's card): that move's New Move card opened three seconds in, whatever the gates say (`__taxi.newMove.open(name)`), its clip held at `t` s (`newMove.seek(t)`) |
+| `-uipreview <state>` | The 2D interface over fake data (`UI/UIPreview.swift`; states listed at its top). The game is left alone. |
+| `-pickup 1`, `-wide <k>` | Stills aids: hop the taxi to the first rider; widen the camera by `k` |
+| `-weather <sun\|squall\|snow>` | As `?weather=`: an Arcade run's first spell pinned (`WeatherTurn`'s `kind`). Story keeps its squall. |
+| `-weather rain` | Native only: `-squall 0.5`, the cell over the middle of its crossing, for a still of the rain |
+| `-weather off` | Native only: the renderer without the weather (function constant 3 off), for a cost A/B. The game still steps it. |
+| `-squall <0..1>` | As `?squall=`: the cell that far along a crossing on the first frame. The web pins it; here the crossing clock is set 30 s short and the weather alone runs up to it, so the wet map, the lens and the lights have caught up. |
+| `-snow <depth>` | As `?snow=0.8`: Snow Day's snow on any day, its cover held at that depth |
+| `-weatherat <s>` | As `?weatherat=`: an Arcade run's weather clock started that far in |
+| `-weatherfast 1` | As `?weatherfast`: Arcade's weather turns quickly (the ⚙️ panel's hidden Fast weather row) |
+| `-strike 1` | Lightning on the frame a still draws (after `-steps`) |
+| `-crash <s>` | A crash on demand: `s` seconds into the run (counted once the vignette is done and the taxi is free driving), the taxi is put 9 units in front of the nearest car that has that much lane left and is off the bridges, facing it at 20 u/s with the gas held and 1 hit point left. The collision check then wrecks it for real, through `onImpact`: the blast, the shells, the driver (if the closing speed reaches `EJECT_CLOSING`), the replay, the iris and the card. The web has no such parameter; `__taxi.wreck()` in the console is the nearest thing. It fires again on every run after Play Again. `-crash 1 -play arcade -vignette 0` is the quick way to watch it. |
+| `-robbery <1\|now\|off>` | The bank robbery (Game/GameStory.swift). `1`: Monday's rules (`today.bank === 'force'`), so the bank rider comes after the second drop-off and is always the robbery, in any day of the week. `now`: that, and `robbery.force()` a second after the opening hands over, wherever the taxi is (the cut, the robber's line, the alarm and the getaway in the first 15 s). `off`: no bank rider. |
+| `-race <1\|classic>` | The street race. `1`: `?race=soon` (the first racer four seconds into the run, no drop-offs needed) and the day's "no racers today" lifted. `classic`: no racers, as `?race=classic`. |
+| `-heli 1` | The police helicopter flies over the taxi for the whole run, robbery or not (no web equivalent). |
+| `-soundlog 1` | A `[sound] t=… name` line for every `sfx.play` asked for (`-` where it was refused) and a `[haptic] t=… name` for every buzz, on stdout (Audio/GameSound.swift, Platform/Haptics.swift) |
+| `-soundscript <steps>` | Scripted thumbs for comparing `-soundlog` with the web's: `gas:a-b`, `brake:a-b` (held from a to b seconds after the handover), `horn:t` (a tap on the taxi), `race` (Yep whenever the racer offers), `robber` (the robber's line tapped away). Audio/SoundScript.swift |
+| `-patrol 1` | Every patrol that is out comes on duty at once (`patrol.state.cooldown = 0`) rather than 5-12 s in. |
+| `-tutorial <0\|boost>` | `0`: no tutorial (as shot mode and a player who has seen it). `boost`: the rider's beat answers itself and the first drop-off counts as made, so the third beat ("Hold to floor it") comes up 2 s after the handover, for a still. The stills aids (`-still`, `-steps`, `-pickup`, `-drive`) never run it, as shot mode doesn't on the web. |
+| `-depotcall 1` | The depot's repair line as if the taxi could be repaired (`canRepair`, which otherwise waits for a damaged taxi), said at the handover. Needs the tutorial out of the way: `-tutorial 0`. |
+| `-parcel 1` | The courier's gate opened at once (shot mode's `untilParcel`: the board's drop-offs read as at least 9), so a package goes up on a corner on the first frame of the fare loop; its corner prints as a `[parcels]` line. `shots/parcel.jpg` is the web's `?shot=parcel&parcels=1` beside `-play story -vignette 0 -parcel 1 -steps 30 -close "34,-17.583,41.5"` (the shot's corner; 34 rather than the shot's 11 because a `-still` frames through the phone's `landscapeFit`, which shot mode doesn't). |
+| `-taxiflash <level>` | Stills aid: the taxi's highlight held at that level (`TaxiFlash`; the flash peaks at 0.944), as `__taxi.traffic.setTaxiHighlight(0.944)` on the web. `shots/taxi-flash.jpg`. |
+| `-uipreview cargofly`, `-cargoflyat <p>` | The cargo chip arriving (a food order, from up-left), its fly-in held at progress `p` (0 to 1 on cargochip.js's curve) for a still. `shots/cargo-fly.jpg`. |
+| `-ordertalk 1` | The drive-through's four subtitles from the handover on, as if the taxi stood in the lot (they otherwise start when the burger lot takes the taxi). |
+| `-hitcue <chip\|edge\|both>` | As `?hitcue=`: the chip over the roof and/or the red edge on a hit. Off by default, as on the web. |
+| `-coplight 1` | A cop light's pair held at full strength 4 units either side of the taxi along x (red at +x, blue at -x), for a still of the point lights' wash. The web's twin: pin `coplight-red-0`/`coplight-blue-0`'s `intensity` at 62 and place them by hand. |
+| `-gamecenter 0` | No Game Center: GameKit is never attached, as the web outside the app, so there is no sign-in sheet over an automated session, no Scores row, and nothing is submitted. On by default. |
+| `-plow 1` | Stills aid: the snowplow brought on at the first chance wherever there is snow (`-snow 0.6`), as the web's `__taxi.plow.spawn()` from the console; prints `[native] plow: truck at x, z` for `-close` (Game/SnowDay.swift). |
+| `-santa 1` | Stills aid: every ordinary rider dressed as Santa (FaresPose.swift), the web's `__taxi.fares.slots[k].passenger.standing.setSanta(true)` from the console; prints the first one's place as `[native] santa: rider at x, z` for `-close`. `tools/macstill` reads `-close` too. |
+| `-drag "x0,y0,x1,y1[,at[,dur]]"` | Stills and test aid (the simulator cannot be dragged from the command line): one finger down at (x0, y0) in the frame's points `at` s of game time after the handover (default 1), drawn to (x1, y1) over `dur` s (default 0.5) and lifted, through the map's own listeners (`Game/MapPan.swift` `DragAid`). Prints `[pan]` lines, as the camera's rides home do. Points rather than a delta because an argument starting with "-" reads as a key. `shots/drag-pan.jpg`. |
+| `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up. |
+
+## What the app adds that the web lacks
+
+So that a report does not call these mismatches:
+
+- an on-screen timing overlay (fps, GPU ms, thermal state) behind `-hud 1`, and the `SUMMARY` lines;
+- `-still`/`-station`, which render without a run;
+- 120 Hz when asked for (the web caps at the display's rAF rate, with `?fps` for 60);
+- memoryless depth and MSAA resolve on tile memory, which have no web equivalent and change no pixels.
+
+## The slices
+
+### 0. Harness: done
+
+What it is now:
+
+- **Deterministic web, behind flags that are off by default.** `?fixedstep` makes every frame
+  exactly 1/60 s. `?seedrandom=N` swaps `Math.random` for a seeded mulberry32 before any module runs:
+  `util/determinism.js` is boot.js's first import. Shot mode already pins `?seed`/`?run`, warms the
+  sim to a set moment and holds every clock. `__taxi.station()` reports the frame's seeds, its hour
+  and its weather.
+- **`tools/rrsc.mjs`**: the scene file shared by every tool. Version 3 keys each draw by a hash of its
+  geometry, world matrix and instance matrices.
+- **`tools/bake.mjs` measures what stands still.** It runs the game at `?fixedstep` on shot mode's
+  city seed (71624) and keeps the draws whose key is unchanged at three moments, four game seconds
+  apart. It leaves out a short, commented list of things that stand still but move later (street
+  furniture a car can knock over, the drawbridge, the lamp pools) and effects with shaders of their
+  own. Result: **64 draws, 69 geometries, 104k triangles, 14.3 MB**, from 13 s of headless WebGPU.
+  Two bakes in fresh browsers give the same sha256. The file is read back and checked: every offset
+  inside the blob, every index inside its geometry, no non-finite position, and the ground,
+  buildings, river and props all present.
+- **`tools/stations.mjs`** draws four shot-mode stations on the web (WebGPU, 852x393 points at 2x,
+  phone tier, AO on): `city` (shot 0), `river` (14), `depot` (34) and `pond` (30). Each writes the
+  web's own frame (`web.png`) and a `station.bin`: camera, sun, hemisphere, clock, and the ~195 draws
+  that are not in the bake. Each station checks that it finds all 64 of the bake's draws in its own
+  scene, and every station finds 64/64.
+- **`tools/paritysheet.py`** scores each station as the mean |web − app| per channel, /255, and draws
+  the sheet: web | app | the difference amplified 4x.
+- **The app** (`native/RocketRides/`, started from the spike's renderer) reads `city.bin` from its
+  bundle and a station from `-station`. It draws it live, or as one still with `-still`.
+  `tools/stills.sh` draws every station in the simulator.
+
+The first sheet, drawn with slice 2's spike shader, scores a **mean of 32.9/255** (city 50.9,
+river 35.9, depot 24.6, pond 20.2): `shots/slice0.jpg`. The geometry lands where the web puts it.
+Everything that differs is the look, which is slice 1.
+
+### 1. The full look: done
+
+**A mean of 1.75/255 on the four stations** (city 0.99, river 1.78, depot 2.11, pond 2.13), against
+a target of ≤2: `shots/slice1.jpg`. What the app draws now, each from the WebGPU node files:
+
+- **Lighting**: three's Lambert terms with the `1/π` it normalises by, the hemisphere, and the prop
+  materials' shadow tint (`util/gpumaterial.js`). The shadow is one hardware-bilinear compare off a
+  normal-biased receiver (`splitshadow.js` at softness 0), each caster culled by its material's
+  `shadowSide`. One 4096 map stands in for the static 4096 and the fitted dynamic 1024.
+- **The frame in display space.** The target is `bgra8Unorm`, not sRGB, because every web material
+  ends display-encoded and blends there. The sky dome, the haze, the edge fog bank (`gpufog.js`,
+  shaded sides and regions) and the colour grade (the 33³ LUT, exported as floats) all follow.
+- **The uber layer** (`ProcMat.h`), the **painterly ground** (`util/gpupaving.js`: the paved
+  junction, the pixel asphalt; the painted road texture is zero in the shipped game and not ported),
+  **textures** (grass and leaf atlases cut at their `alphaTest`, posters), and the **water**
+  (`city/gpuwater.js`, the smooth style: the river's refraction, channel reflection, bridges and
+  caustics, and the still-water shelf for the pond, rink and lake).
+- **The last pass**: AO, the **bloom** (the glow attachment, its three-level chain, the `exp`
+  shoulder) and the **CRT** screen, at time 0 for a still.
+
+Two things the measuring taught:
+
+- **The reference has to be drawn on the same kind of GPU.** The game's noise is
+  `fract(sin(x) * 43758.5)`, and a sine that differs in its fifth decimal place gives an unrelated
+  hash. Against SwiftShader the fog bank alone was 4.7/255 of the city station's 7.7: same shape,
+  none of the same billows. `tools/stations.mjs --adapter hardware` draws the web's stills on the
+  Mac's own GPU, which is what the iOS Simulator draws on too, and the whole score fell from 6.1 to
+  2.75 with no change to the app.
+- **`tools/stations.mjs --look bare`** draws the stations with the post passes off, so the lighting
+  could be brought to parity before the look went on top of it.
+
+Left for the slices that own them: the fare marker's pie (slice 4; it draws as its black glass now),
+lit windows and interiors (`util/gpupaint.js`), cloud shadows (off in fair weather, slice 8), the
+rim line (off in shot mode).
+
+### 2. The road network and ambient traffic: done
+
+**A ten-minute run of 24 vehicles traces the same to 1e-9 on both sides**, and every vehicle mesh's
+instance matrices and colours come out identical too: 24 meshes, a difference of 0. In the
+simulator the traffic drives over the city station's frozen frame (`shots/slice2.jpg`).
+
+- **The network is baked, not regenerated.** `tools/simstate.mjs` builds the layout headless and
+  writes `Data/sim.json`: the grid's state (arterials, closed segments, the river row and its
+  crossings), every node, lane and turn with its curve's own parameters, and the vehicles' rig
+  (where each wheel, lamp and bumper sits on its car, and the paint). `Sim/RoadNet.swift` reads it
+  and answers what `roadnet.js` answers (`phaseAt`, `laneSignal`, the grid adapters).
+- **`Sim/Traffic.swift` is `sim/traffic.js`'s ambient model, line for line**: spawning (the same
+  rng draws in the same order), car following, the all-way stops the signalised junctions run as by
+  default (`SIGNAL.stopSigns`), the ring roads' give-way, left-turn yielding, full exit lanes, the
+  turn through a junction, the turn signals (which draw from the rng too, so they had to be ported
+  for the trace to hold) and the pose. `Sim/Vehicles.swift` is the render pass (`writeAmbient`,
+  `writeLight`) as instance data the renderer uploads each frame.
+- **The check**: `node tools/trace.mjs --out web.jsonl --matrices web.json` runs the web's traffic
+  in Node; `native/RocketRides/tools/simtrace/build.sh` builds `Sim/` as a Mac tool that writes the
+  same (`build/simtrace Data/sim.json 600 60 native.json > native.jsonl`); `--diff` and
+  `--diff-matrices` compare.
+- Two things that had to be exactly right for the numbers to be zero rather than small: JS's sort
+  is stable and Swift's is not (the lane queues and the look-ahead sort on ties), and `Math.round`
+  rounds halves up where Swift's `.rounded()` rounds them away from zero.
+
+Not here yet, and inert in an ambient run because nothing sets them: the taxi (slice 3, and its
+frozen station copy is hidden in live mode), the boost and everything it gates, police and racers,
+U-turns, the pull-over, knocks, crashes and the wreck parts, running lights at night (`running` is
+0), the drawbridge's lane closures (`setClosedLanes`), and the difficulty's car count (the run
+keeps the 24 it starts with).
+
+### 3. The taxi and Joystick-mode controls: done
+
+The app runs the game's own loop now, with no `-station`: `Game/Game.swift` is main.js's `tick()`
+in the web's order, stepped at a fixed 1/60, over the baked network and **the kit**.
+
+- **The kit** (`tools/kit.mjs` → `Data/kit.bin`): the whole scene as a node tree, with every mesh
+  the city bake does not hold, hidden ones and empty pools included. `Render/Kit.swift` is its scene
+  graph: game code poses nodes by the `.name` the web gives them, clones pooled ones, and paints
+  them through `tint`, `opacity` and `glow`. Regenerate it whenever a `.name` is added on the web.
+- **What the renderer gained for it**: one draw per shown node; pools the game fills by name
+  (`InstanceSet`: matrices, colours, per-instance alpha); meshes rewritten each frame
+  (`DynamicGeometry`, with vertex alpha); additive blending; the seen-through outlines (a stencil
+  in the frame's depth: mask, rim and stamp states); the road's wear map; the water's and the fog
+  bank's clocks. `docs/native-porting.md` states the contract a ported module can rely on.
+- **Driving**: `Game/FreeDrive.swift`, `FreeCollider.swift`, `Boost.swift`, `Joystick.swift`,
+  `PedalZones.swift`, with the collider's boxes and edges baked by `tools/gamestate.mjs` into
+  `Data/game.json`. Trig goes through `Game/JSMath.swift`: Apple's libm differs from V8 in the last
+  bit often enough to end a drift on one side only.
+- **The camera**: `Game/Camera.swift` is `createCityCamera` whole; the follow rung of main.js runs.
+- **Controls**: the HUD's own stick and pedals (`UI/ControlsView.swift`, slice 7). The interim
+  layer that once made the left half of the screen a stick and the right half the pedals is gone:
+  every touch the controls do not claim is the map's (see "The map in the hand" below).
+- **Proof**: `tools/freetrace.mjs` against `native/RocketRides/tools/freetrace`: ten scripted drives
+  (straight, corners, walls, drift, U-turns, Big Air, Mega Air over the drawbridge, reverse, the fog
+  edge, hand-offs), every frame, worst difference 1.8e-15. The collider agrees with the live game on
+  3,710 distance probes. The frozen kit against the web's own frame at the bake: 4.68/255
+  (`-frozen 1`, `build/kit-web.png`).
+- **Approximated**: one baked city (seed 71624) and one baked look; the traces drive a scripted
+  drawbridge, not the real cycle; canvas-made textures (the garage's sign, a billboard) are blank.
+
+### 4. The fare loop: the loop runs; the HUD and the marker's look are still to come
+
+The fare board runs in the app, in main.js's order (`Game.updateFares`, after the drawbridge),
+with the shift, target and difficulty floor the run flow plans (slice 7: Story's day, or Arcade's
+waves), no bank, and Joystick mode's collect-by-driving-up (`setSteered(true)`).
+
+- **Ported, file for file** (`Game/`): `Route.swift` (every `find*`, `planOrigin`, the path
+  helpers), `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`,
+  `Urgency.swift`, `Fares.swift` (the module level and the types) and `FareSystem.swift` (the
+  system), `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift` (the rider's poses and the
+  curse bubble; the people rig's figure is `Person.swift`), `TaxiDoor.swift`, `SelectPop.swift`,
+  `BoostMeter.swift`, and the pose side, `FaresPose.swift`, which finds each slot's meshes under
+  `fareSlot<n>` in the kit. `ShiftBar.swift` (Arcade's wave bar, as state) is ported but untraced and not yet wired;
+  `Pick.swift` (a tap on a fare, as a screen-plane rectangle test) is wired, below.
+- **`tools/farestate.mjs` → `Data/fares.json`**: what the board asks of the built city: the park
+  and river blocks, the sightline height field `cornerSeen` reads, the three tap sites' boxes, and
+  the constants the fare modules derive from mesh builders Swift does not port.
+- **Proof**: `tools/faretrace.mjs` against `native/RocketRides/tools/faretrace` (its header has the
+  commands): difficulty, combos, waves, the boost gauge, sightlines, routes, paths, and 25
+  scripted runs of the whole board (Story's four days, Arcade, the classic race, endless, idle,
+  tapped, wrecked, pinned clocks, naps, the bank) at 1/30 — **32 sections, every one exact (worst
+  difference 0)**. Run against the merged tree, 2026-12-15.
+- **In the app**: riders spawn, their discs run green to red, a rider let go is a strike, the
+  third ends the run (`build/out` from `-steps 10000`). Shot: `shots/fares.jpg` (`-steps 1500
+  -wide 1.8`; `-wide k` draws a still k times wider).
+- **Approximated, or not yet**: the events also print as `[fares]` lines; the run's end is the
+  shell's run-end card (slice 7); `failed` does not wreck the taxi (only a collision does: `Game/CrashWire.swift`); the robber's
+  and Santa's kits are not in the kit (the web builds them on demand).
+- **The marker's looks** (`FaresPose.swift`): the rings' beam is the renderer's ring-sweep shader
+  (DrawU flag 134217728: `uHead` and `uTail` on the `ringSweep` node, each fragment faded by how far
+  it trails the head, `aAngle` read as the torus's `uv.x` a turn), on the fare board's discs and the
+  race's finish ring; the select pop lifts the rider's emissive from black (`KitNode.lift`); a fading
+  rider is drawn blended without depth (any opaque mesh whose node opacity is under 1, see "Point
+  lights and fades" below); and a marker stepped back behind the rider in the car dims its bloom
+  (`KitNode.bloom`, game/bloom.js `setEmissiveScale`) rather than its emissive. The crystal's
+  emissive follows its tint (`KitNode.tintsEmissive`: colour and emissive are one hue at two
+  strengths, the bake's emissive is its colour x 0.35, so the ratio recolours both exactly), and a
+  bag's colour is the tint on a bag baked white. Santa's `tintTo` and the courier pad's beam are
+  drawn too (see "The small looks" below).
+- **The crystal's pie** is drawn by the renderer itself (flag 65536 in `Shaders.metal`):
+  `tools/rrsc.mjs` exports the pie geometry's `fillXY` as its uvs and `pieWall` as a float a
+  vertex, and marks the draw `pie`; `FaresPose` puts `uFill` on the node (`KitNode.fill`). It is
+  `geometry/gpumarker.js`'s pie branch with `uFillLow` at 0, which is all the pie ever sets: the
+  part left is the lit crystal, the eaten part a flat black at `PIE_EATEN_ALPHA` with no glow, and
+  a wall draws only on the cut. Checked by eye against a web still of the same rider.
+- **Taps on riders** (`Game.tap`, `Pick.swift`): a touch that lands on a fare's tap target is a
+  tap rather than the stick or a pedal, and runs main.js's pick handler for fares (L4945-5014). In
+  Joystick mode `routeTo` answers true without routing, so a tap directs the rider (the select
+  pop, the band's colour) and a tap on a waiting rider with someone aboard turns them down. The
+  ray comes from `CityCamera.ray`. Checked by tapping a rider in the simulator. The errands'
+  pickables (a package's pin, the depot, the burger joint, the gas station) are in the same pick:
+  see "The errands" below. Untraced, like the rest of the picker.
+- **The route band** (`Game/RouteLine.swift`, game/routeline.js): `bandTriangles` and the band's
+  update, traced with the paths (`faretrace`'s `path` section now carries every path's triangles
+  at both widths, exact), and main.js's `steerGuide`, so in Joystick mode the band runs from the
+  taxi to the drop-off while a rider is aboard. The web's `aDist`/`aSide` ride in the
+  DynamicGeometry's colour channel and its shader is `Shaders.metal`'s flag 131072, with the
+  uniforms on the `route-line` node (`KitNode.shade`, `params`). `-pickup 1` (a test aid) hops the
+  taxi to the first rider so a still can show a ride: `shots/route.jpg` (`-steps 100 -wide 1.3`).
+- **A web still under `?dev` has the clocks stopped**: main.js L2481 pauses the board for
+  `debugMode`, the tutorial's lines, the opening's visit and the lock beat. The app has none of
+  those yet, so its clocks run from the first frame; wire `setPaused` the same way when they land.
+
+### The errands: the drive-through, the pump, the depot's visit and the courier
+
+`Game/Errands.swift` is main.js's glue round the errands, line for line where its comments give
+the line: `routeTo` (with Joystick mode's shortcut) and `scriptedRouteTo`, `freeStops`,
+`canRepair`, `canFuel`, `resumeJob`, the depot run's `onArrive` (into `opening.enter`, the
+repair, the $25 on the way out, the held clocks, the patrol's `hideout`), the lots' `onServed`
+(the burger's $10 and its top-up, the fill), the `detoured` re-plan, a lot trip laid again when a
+rider boards, the courier's event block, and the pick handler's errand branches. The modules
+under it (`DriveThru`, `BurgerRun`, `DepotRun`, `Parcels`, `CargoChip`) were ported and traced
+earlier by `openingtrace`; this wires them. `Game` builds it with the opening's data and steps it
+where main.js does (`beforeTraffic` after `opening.update`, `afterTraffic` after the collisions,
+`afterFares` after the board); the run flow's reset steps (`lotRunsAbandon`, `depotRunAbandon`,
+`parcelsReset`, `cargoChipOff`) reach it.
+
+- **What comes alive**: drive up onto the burger joint's or the gas station's entrance kerb and
+  the lot takes the wheel (the speaker and its subtitles, the radio's duck, the `burger` buzz,
+  "−$10"); drive a damaged taxi up the depot's driveway and the door rises, the visit plays (the
+  welder, `RepairFx`, behind the shut door), the car comes out repaired and "−$25" pops; the
+  depot's line comes up the first time the car smokes, and goes for good once it has been sent in
+  (`simTaxi.used.repair`). Packages appear after the first drop-off; driving over one collects it
+  (`parcel-in`, the taxi's flash, the box lifting toward the cargo dock and the chip flying in
+  from where it faded), over its pad delivers it (`parcel-out`, its pay). Taps work as on the
+  web: a package's pin answers before the stick (as a rider's does), and a short touch on the
+  depot, the joint or the station is a tap on the building (`Game.tap(_:buildingsOnly:)`), with
+  the stand-in rule (`claims`) deciding between a building and a pin in front of it. A tap on the
+  taxi honks it and flashes it. A repair
+  visit takes the HUD and the pedals away until it hands the car back (`visitAway`), and a tap
+  skips it unless it lands on a rider or a package.
+- **Proof**: `tools/errandtrace.mjs` against `native/RocketRides/tools/errandtrace` (the commands
+  are in their headers). A pilot drove the web once and its thumb is the script
+  (`tools/errandtrace/script.json`, 478 steps), replayed open loop on both sides: a package
+  collected and delivered, the drive-through, the pump, then a knock to 30 hp and the depot's
+  driveway, the visit and the drive back out, 4665 frames at 1/60 through the real `FreeDrive`,
+  `Opening`, traffic and courier, and the taxi's flash level every row (`flash`, `TaxiFlash`).
+  **1568 lines, 69,150 numbers, worst 7.1e-15, no divergence.** Re-author the script
+  (`--write-script`) only when the web's driving changes under it.
+- **The taxi's flash** (`Game/TaxiFlash.swift`, main.js `flashTaxi`/`taxiFlashAge`): the select
+  pop's `popHighlight` envelope, stepped on sim time after the camera (L10230), held fare loop or not,
+  drawn by `TaxiMesh.setHighlight` as geometry/taxi.js's white emissive lift of 0.32 on every mesh
+  wearing the three materials it lifts (the shell's: shell, bumpers, mirrors, the shut chequers,
+  the loose bumper bar; the steered wheels'; the hat's), through `KitNode.lift`. Fired by a
+  collected package, a tap on the taxi, and the camera's two rides home (`panToTaxi`'s landing and
+  `rideHomeAfterPick`'s), wired with the drag pan (see "The map in the hand"). Off at the run reset (`taxiHighlightOff`).
+- **The cargo chip's fly-in** (`UI/GameBridge.swift`, `CargoDock` in `UI/HUDView.swift`): the
+  `loaded` cue's point is projected (`Game.screenPoint`) and handed to `CargoChip.flyIn` (the
+  traced model), whose slide (26% of the way, capped at 120 pt) the dock plays as cargochip.js's
+  Web Animation does: one progress on `cubic-bezier(0.22, 1.12, 0.36, 1)` over 460 ms, scale 0.45
+  to 1, opaque by 45%, the pop transition off while it flies. A chip raised with nothing to fly
+  from (the HUD away, reduced motion) and every exit keep the pop. The courier's `towardHud` is
+  wired too (main.js `towardCargoDock`, `Game.cargoDockCentre` off the overlay's layout), so the
+  lifted box sets off toward the dock and the chip arrives from that side. The still is the kind's
+  (`cargo-chip`, `cargo-chip-food`, `cargo-chip-donut`, `tools/uiassets.mjs`, at 2x off the chip's
+  own canvas, with `#cargo-chip`'s drop shadow drawn by SwiftUI). **It turns**, as the web's live
+  chip does (a turn every 20 s and a half-pixel bob): `tools/uiassets.mjs` also reads that canvas at
+  72 moments of one turn, the page's clock pinned to each, into a sheet per kind (`cargo-spin`,
+  `-food`, `-donut`, about 600 KB the three), and `UI/CargoSpin.swift` plays it on wall time from
+  the moment the load came aboard, cross-fading neighbours, at 30 Hz. A sheet rather than a tiny
+  live render because it is the same mesh, view and light every time and the renderer has no
+  second scene to put it in: two image draws a frame, no pass, no pipeline, the web's own pixels.
+  It gives up the web's per-frame re-light from the city's sun (the ⚙️ day/night cycle) and the
+  fly-in's inherited extra spin; the bob rides in the frames and slips under a device pixel at the
+  sheet's 20 s seam. Reduce Motion parks it on frame 0, as on the web. Until this the one still was a
+  transparent square: the bake screenshotted a dock the page had not shown yet, so the app's chip
+  had never drawn anything. `shots/cargo-fly.jpg`: the three stills on the web's own canvas, and
+  the app's food order at progress 0.25, 0.6 and landed (`-uipreview cargofly -cargoflyat p`).
+- **The energy's flight** (`Errands.Hooks.flyEnergy`): the burger's and a delivered package's
+  fuel go through it, as main.js sends them through `flyEnergyToBoost`; the pump's fill is poured
+  straight in, as on the web. Into a bottomless tank (the default path, `fuel-bottomless`) the web
+  draws no sparks (energybits.js: the gauge they fly at is hidden) and only waits out `HANDOFF`
+  before the top-up, so the app does exactly that: `boost.topUp` 1 s of wall time later on
+  `Game.timers`, nothing drawn. Sparks would only be owed with a limited tank, which the app has no
+  path to.
+- **Building taps on the meshes**: `tools/farestate.mjs` bakes the three tappable groups' meshes
+  into `Data/fares.json` (`tapMeshes`: each mesh's triangles in its own space, its baked world
+  matrix, its name; 9,258 triangles, about 450 KB), and `Errands.buildingHits` casts against them
+  as three's `Mesh.raycast` does (`Ray.intersectTriangle`, FrontSide culled), each mesh placed by
+  its kit node of the same name when the kit draws it (the garage door raised, the burger turned)
+  and the bake's matrix otherwise. The proof is `tapProbe` in the same file: 2,034 rays down the
+  view through a grid over each building with three's own Raycaster's first building and depth;
+  the errandtrace binary checks the cast against it and prints `tap probe: 2034 rays, 0 on a
+  different building, worst depth …` to stderr. A file without `tapMeshes` falls back to the boxes.
+- **Approximated**: a hidden building mesh is skipped rather than hit and sorted out by the
+  stand-in rule (every one of them is drawn on the default path); the chip is a still, so it does
+  not turn or bob, nor carry the arrival's excess spin;
+  the street tap and the band drag (both off on the default path) are not ported, so a lot run
+  only ever comes from a tap.
+
+### 5. The rest of the city's life
+
+Cops, the cruiser, the robbery, the street race, the drawbridge and boats, the L train, people and
+scatter, crashes, the wreck, the replay and the iris.
+
+#### Crashes, the wreck, the replay and the iris (`native-crash`, wired in `native-crashwire`)
+
+Thirteen crash modules, each a file-for-file port of the web's, **every one agreeing with the web to
+1.2e-13 or better** (state) and 9e-16 (Float32 buffers), and all of them running in the app:
+`Game/CrashWire.swift` builds them, hooks the taxi's collisions to them, steps and resets them at
+main.js's places, and poses what they move onto the kit.
+
+| Swift (`Game/`) | Web | Trace | Worst diff (state / buf) |
+|---|---|---|---|
+| `Blast.swift` | `game/blast.js` | 184 samples: every style (and an unknown name), fires with and without paint, at rest and at speed, landing shocks, burns on moving shells past `MAX_BURNS`, every pool wrapped, `tyreAt` | 3.6e-15 / 1.4e-16 |
+| `Wreckage.swift` | `game/wreckage.js` | 281: four shells (taxi, struck copy with `hideBefore`, a truck, level), scrubbed like the replay, smoulder puffs, `clear` | 8.9e-16 / 0 |
+| `Ejection.swift` | `game/ejection.js` | 2097: a throw from every junction of the real city (blocks, edge, river all hit; `throwScale` below 1 covered); every joint's Euler from frame 0 (`createPerson`'s own pose before the first throw) | 4.4e-16 / 0 |
+| `Windshield.swift` | `game/windshield.js` | 149: the taxi's (runSeed+919, flash) and the struck car's (runSeed+921, no flash) | 0 / 0 |
+| `Replay.swift` (`Tape`, `CrashReplay`) | `game/replay.js` | 331: the tape over pools that come, go, park and jump, a pool only a rescan finds, `boat-wake` excluded, a late child node; start refused twice; three cuts played out on uneven wall steps over the real sightline field; a second crash skipped mid-cut; `reset` | 0 / 8.9e-16 |
+| `IrisOut.swift` (`IrisOut`, `enum Iris`) | `game/iris.js` | 279 | 1.1e-13 / 0 |
+| `HitCue.swift` | `game/hitcue.js` | 1044: every `?hitcue` mode | 0 / 0 |
+| `TaxiDamage.swift`, `TaxiDamageRig.swift` | `game/taxidamage.js`, `geometry/damage.js`, `geometry/taxi.js` `buildDamage` | 305: tiers 0 to 3, sparks, dust, the hood, both mirrors | 2.2e-16 / 0 |
+| `CarDamage.swift` | `game/cardamage.js` | 431: 24 cars, 322 spark calls, the pool full, bumpers, boots | 1.8e-15 / 3.3e-16 |
+| `RepairFx.swift` | `game/repairfx.js` | 901: on the real garage site (runSeed+135) | 0 / 0 |
+| `Vanish.swift` | `game/vanish.js` | 91 | 8.9e-16 / 0 |
+| `CrushSlowMo.swift` | `game/crushslowmo.js`, and main.js's `launchTimeScale` (cut from its source text) | 401: the crush's beat, and the Big Air and Mega Air hang through the arc taken with it | 1.1e-16 / 0 |
+| `Hydraulics.swift` | `game/hydraulics.js` (the street racer's bounce) | 601 | 0 / 0 |
+
+`Impact.swift` and `Arrest.swift` came in with the integration line and are traced there
+(`ambienttrace`, `arresttrace`: zero). `Game/CrashMath.swift` is what the crash modules share:
+`CrNode` (an `Object3D` stand-in with `tint` and `opacity` for what the web writes through a
+material), `CrashPool` (an `InstancedMesh`: Float32 matrices, colours and named extra attributes,
+`set()` for the renderer), `CrDummy`, `CrF32` and `CrashPalette`.
+
+```
+node tools/crashtrace.mjs                              # the web side, into native/RocketRides/build/crash/
+native/RocketRides/tools/crashtrace/build.sh           # the Swift side (build.sh Blast Replay: just those)
+(cd native/RocketRides && build/crash/crashtrace build/crash)
+node tools/crashtrace.mjs --diff                       # one line per module
+```
+
+The harness is `ambienttrace`'s (main.swift, TraceOut.swift, `t.input` → `<module>.in.json`); a
+Swift trace names the files it needs on `// deps:` lines. `tools/crashtrace/lib/dom.mjs` is the
+fake page hitcue and iris need (elements, `performance.now`, and `toFixed` recorded so CSS
+strings compare as numbers).
+
+**What is wired, in main.js's order** (`CrashWire`, called from `Game`):
+
+- *Construction* (main.js L2958-3087, L4074-4112), after the effects and the box spill:
+  `Collisions(traffic, lethalPolice: false, bumpStop: true, hitType: true)` and `taxi.hp = TAXI_HP`;
+  `Blast(Rng(run + 88))` with `DEFAULT_WRECK_STYLE`; `Wreckage(smoke:)` → `dust.add(..., wreckSmoke,
+  y)`; `Ejection` (its landing → a dust burst and `.ejectionLand`); `Windshield` twice (run+919 with
+  the flash, run+921 without); `TaxiDamage` over a `TaxiDamageRig` whose pods are the kit's
+  `taxi-brake-*`/`taxi-turn-*` rest positions; `CarDamage(Rng(run + 137))`; `HitCue` (on, as
+  `?hitcue`'s default); `Vanish` and `CrushSlowMo` for Crushin' It; `Tape` over every pool but
+  `boat-wake` and the taxi's `CrNode` tree; `CrashReplay` with `scrub: [ejection, windshield,
+  struckGlass]`, `lastHold` the iris's three beats, `heightAt: Sightline.heightAt`, and
+  `CityCamera` as its `ReplayCamera` (the extension is in CrashWire.swift, so the replay's trace
+  keeps its own camera); `IrisOut` projecting through `CityCamera.project` into the view's points.
+- *`collisions.onBump`* (L4135-4173): `hitCue.hit`, `boost.cut()` when stalled, `combo.damage()`
+  (whether the meter emptied rides out on `.bump` for the sound), the shake, `impact.fire`, the
+  two spark fans and the dust, `taxiDamage.hit`, `carDamage.hit`, and `boxSpill.hit` when the
+  other car struck the taxi.
+- *`collisions.onImpact`* (L4281-4404): `boxSpill.wreck`, both blasts, the collar, `taxiDamage.scuff`,
+  `wreckShell` + `wreckage.take` for the taxi and the struck car, the throw + windshield +
+  `breakScreen` at `closing >= EJECT_CLOSING`, the struck car's glass, `blast.burn` on both shells,
+  the ending's spot and zoom, `replay.arm`, a forced tape sample, then `RunFlow.wrecked` (the
+  replay's lead, the banner, the slow motion, `fares.crash`). **Only a collision wrecks the
+  taxi**: a failed fare ends the run through `RunFlow`'s timeout, which stops the taxi without a
+  blast, a shell or a replay.
+- *Crush landings* (L4195-4279): `crushLanding` (Crushin' It owed to the landing when airborne,
+  paid by a `traffic.onTaxiLand` `big` landing), `crushSlowMo.start`, `crushBang` for the car
+  landed on and the splash's pops one by one, each shell vanished by `Vanish`.
+- *The frame.* `Game.frame(wallDt)` is main.js `frame()`'s head: the flow's timers and its cue, then
+  the replay's block on the wall clock (L9248-9284; while it plays nothing else steps, and the iris
+  tracks the taxi through the last cut), then the step dilated by the ending's slow motion and the
+  crush's, or the Big Air's hang (`launchTimeScale(hopProgress(taxi))`, Mega Air's lower off the
+  drawbridge, L9289-9295, in `CrushSlowMo.swift`), and stamped on `simClock`. `Game.tick(dt)` is the rest: the wreck's effects after
+  the dust (L9394-9403), the taxi's group posed and the collisions, `taxiDamage` and `carDamage`
+  after `traffic.update` (L9639-9644), `hitCue` after the fares (L9896), and last the tape
+  (L10353). `App`'s `-steps` and `advance` both go through `frame`.
+- *The ending.* `.startReplay` refreshes the tape's store and starts the replay; its end (or a tap,
+  `skipReplay`, with `REPLAY_TAIL`) goes back to the flow. The camera's ending rung (L9804)
+  settles on the ending's spot at `endZoom × iris.zoom()`; a timeout looks at the lost fare's
+  corner and the shift's end at the taxi, both at `TIMEOUT_ZOOM`. The flow's iris hooks start and
+  tick the iris; the HUD's `IrisView` draws `iris.painted` and a tap on it calls `iris.tap()`.
+- *Reset* (L8768-8892), as `RunFlow`'s steps: the replay, the tape, the iris, the wreckage (the
+  taxi's group comes back), the crush, the effects burnt out four times by `BURN_OUT_STEP`, the
+  thrown driver, both windscreens, `carDamage`, the wrecks revived (and their paint put back),
+  `taxiDamage`, the hit cue, the run's variables, `traffic.trimToStart()` (the cars the run added)
+  and the roadworks' `reset`.
+- *Sound.* `Game.onCrashCue` (`.bump`, `.wreck`, `.crushBang`, `.replayImpact`, `.ejectionLand`);
+  `Audio/GameSound.swift` sends each to `sound.event`.
+
+**The kit bridge.** The modules move `CrNode` stand-ins and fill `CrashPool`s, as their traces do;
+`CrashWire.pose(kit:)` runs after `TaxiMesh.pose` and copies them over:
+
+- *The taxi* is a `CrNode` tree (`taxiGroup`, the rig's parts under it), posed from
+  `traffic.taxiPose` **only while the taxi is not crashed**; from then on the wreckage owns it. It
+  goes onto the kit's `taxi` group (position, rotation, scale, visibility), its tint (the scorch) onto
+  every draw under it but the ghost outline, and the damage parts by name (`taxi-boot-hinge`,
+  `taxi-hood-bay`, `taxi-bumper-hinge` > `taxi-bumper-bar`, the lamp housings and wires, the
+  broken screen, ...; the bumpers and mirrors are shown or hidden). The lamp pods' hang is written
+  over `TaxiMesh`'s.
+- *A struck car* stays in the traffic's own pools. The traffic's render pass skips a crashed car, so
+  after it `traffic.writeWreckShell(car, shell.matrix, keep:)` writes the car's body, wheels and
+  parts at its shell's pose, darkened by the shell's scorch; a vanished crush shell writes zeros.
+  No new mesh, and the tape records it with everything else.
+- *The pools* (`blast-*`, `windscreen-glass`, `struck-glass`, `carDamage*`) are named on the web
+  (f18cf74e) and filled by name in `Game.vehicles()`; the bake hides them (they were empty), so
+  `bind` shows them once and an empty one costs nothing.
+- *The thrown driver*: `ejection` > `ejection-pivot` > `ejection-holder` posed from the stand-ins,
+  the person at rest under them and every joint from `Ejection.limbs`, every frame: `createPerson`'s
+  own pose (`rest()` then `wave(0)`, the right arm up) until the first throw, `tumble` from then
+  on, and the last tumble kept after `clear()` hides it, as the web's figure keeps it.
+- *The replay* plays the tape back into a store of instance sets and the stand-ins: while it plays,
+  `Game.vehicles()` hands the renderer that store (with the two windscreens the director scrubs),
+  so nothing live is written. The store is only refreshed on a frame the tape samples (30 Hz).
+
+The per-frame cost is a few dozen node copies and, on a sampled frame, one more pass over the pools
+the renderer reads anyway. **The kit has to be baked again** (`tools/kit.mjs`) after f18cf74e for
+the names; an old kit leaves the parts undrawn and logs what it lacks.
+
+**Approximations, and `// LOOK:` items left:**
+
+- **Looks**: blast's puffs (`fireFinish`, `aFire`), the windshield's flash (baked, so not driven).
+  The replay's cut flash (`ReplayFlashView`, on `cutFlashes`)
+  and the hit cue's chip and edge (`HitCueView`, from `HitCue.drawn`, behind `-hitcue`) are drawn
+  in SwiftUI, as they are DOM on the web.
+- **The scorch and the fades, drawn**: the wreck scorches as the web's does, `lerp(base * keep,
+  wreckChar, mix)` on every material: the taxi's draws through `KitNode.toward` after the `keep`
+  tint, a struck car's shell in its instance colour (`writeWreckShell(..., mix:, soot:)`). A crushed
+  car's shell (`Vanish`) and the cruiser fade in the traffic's own pools as instance alpha on the
+  car's slots (`Game.liveVehicles`, `Traffic.slotsOf`), which the renderer dissolves on an opaque
+  pool. APPROX: the web blends the crushed shell (`FADED_SHELL`); here it dissolves, for 0.34 s.
+- **The clouds hide during the replay** (main.js L3083, `hide: [clouds.group]`): `CrashWire` hands
+  the replay a `TapeNode` over `Clouds.groupVisible`, which `Clouds.pose` writes to the kit's
+  `clouds` group.
+- **`reducedMotion`** is `Game.reducedMotion()`: the system's Reduce Motion
+  (`UIAccessibility.isReduceMotionEnabled`, what a WKWebView answers `prefers-reduced-motion` from),
+  or `-reducedmotion 1`. Under it the iris does not close, on the replay's last cut or on the
+  ending: the card comes straight up.
+- **`RepairFx`** (the welder behind the shut door on a repair visit, main.js L2968) is built once the
+  garage's site is read, stepped where main.js steps it (L9397, beside the glint) and handed to the
+  opening as its `workshop`; `GameFx.pose` writes `repair-glow-pool`/`-gap`'s visibility and opacity.
+  It shows on a repair visit (`Opening.enter`, started by the depot run: see "The errands"
+  above). Both quads are additive and vertex-coloured, as the bake carries them; the arc's level is
+  the node's `materialOpacity` (the bake caught the material at 0, see "The small looks" below).
+- **The patrol's part of the hooks is wired**: `CrashWire.bumped` hands the other car to
+  `story.copBumped` (main.js L4143 `patrol.rammed`) before the boost cut, and `story.onPatrolRammed`
+  is `collisions.strike` (Game.swift); storytrace's `patrol-rammed` covers it. The **robo-taxis'**
+  part is not ported, and need not be on the default path: every day in days.js is `robo: false`,
+  Arcade keeps them out unless `?arcaderobos=classic` or `?robotaxi=soon`, and `shareOn()` needs
+  the rider race, which is Arcade's.
+- **The `dust` kit node is baked hidden** like the crash pools (`skipWhenEmpty` caught it empty);
+  `GameFx.pose` shows it once, with `spray`, `sparks`, `flames` and `leaves`, and the renderer skips
+  a pool whose count is 0, which is the web's skip. The snowplow's spray is a second `createDust`,
+  named `plow-spray` on the web for the port, filled and shown by `Game/SnowDay.swift`.
+- The replay's yaw picker uses `REPLAY_SKYLINE_CEILING` (20.5, `city/buildings.js`), not
+  `Sightline.CEILING`; they are the same number.
+
+**The street's life (merged from `native-street`): ported, traced and running.** `Game` builds
+each module in `buildStreetLife` at main.js's seed offset (the flocks run+199/211, ducks +299,
+roadworks +177, flatbed +523, box spill +529, fire +611, garbage +731, its exhaust +737) and steps
+them in main.js's order: the flocks and ducks before `traffic.update` (L9414), the rest after it
+(L9699-9708); each barge's gulls ride inside `Boats.update` (boats.js L398) and pose under its
+`gulls` node. `Data/street.json` (from `tools/streetstate.mjs`) is bundled and its sightline field
+installed. Wired events: the roadworks' bump shakes the camera, and the box spill's `hit` and `wreck` come
+from the crash's collision hooks (`Game/CrashWire.swift`). The smashes' sounds and buzzes are wired
+(`Game.onSound`: the trestle's crash and the Stuntman's `drift-kick`, the rubble's bump, a box or a
+cart, the flatbed's crates, a punted box). Not yet: the smashes' combo and dust, the
+donut cruiser's `keepClear`, the fire's rain (slice 8) and the robbery's
+`blocked` (story). The kit must be baked after the merge (`tools/kit.mjs`) for the modules' nodes.
+Since the weather landed, the fire reads the squall's `rainAt`/`rainSoon` (main.js L3551).
+**An opaque kit draw's alpha is its node's** (Renderer.swift): the bake caught the garbage truck
+and the fire engine mid-fade at a material opacity of 0, which three ignores on an opaque material
+(their dissolve is alphaHash) and the renderer had multiplied in, drawing them solid black.
+Eight web modules, Eight web modules,
+each a Swift file of the same name in `Game/`, each traced against the web to zero:
+
+| Module | Swift | Trace (lines) | State max diff | Nodes and pools max diff |
+|---|---|---|---|---|
+| `game/birds.js` (the two flocks) | `Birds.swift` | 137 212 | 4.6e-13 | 1.1e-16 |
+| `game/ducks.js` (the rink, and a round pond made up beside it) | `Ducks.swift` | 57 602 | 1.1e-13 | 1.0e-17 |
+| `game/gulls.js` (a barge's flock, the boat scripted) | `Gulls.swift` | 354 002 | 1.4e-13 | 2.4e-7 |
+| `game/roadwork.js` (six zones' lives, + the meshes a zone builds, summed, + the crew's rigs) | `Roadwork.swift`, `RoadworkCrew.swift` (+ `Person.swift`) | 122 506 | 1.4e-14 | 1.1e-16 |
+| `game/flatbed.js` + `geometry/crate.js` | `Flatbed.swift`, `Crate.swift` | 87 488 | 7.1e-15 | 3.7e-8 |
+| `game/boxspill.js` + `geometry/truckdoors.js` | `BoxSpill.swift` (+ `Crate.swift`) | 117 992 | 2.8e-14 | 1.1e-16 |
+| `game/fire.js` (seven fires, the engine, a rain-out) | `Fire.swift` | 390 315 | 0 | 1.9e-6 |
+| `game/garbage.js` (the round, two wrecks, every lane shut) | `Garbage.swift` | 849 773 | 8.9e-16 | 3.8e-6 |
+
+Node and pool diffs are float32 (the kit's precision); the tolerance is 1e-9 for state and 1e-5 for
+nodes and pools. The knock-over props (`game/streetprops.js`) came in on the integration line as
+`StreetProps.swift`.
+
+How each is proven: `tools/streettrace/<module>.mjs` builds the web module under Node at main.js's
+seed offset against the game's own city (the sightline field and whatever else only the built city
+knows, baked by `tools/streetstate.mjs` into `Data/street.json`), drives it through a scripted run
+(the taxi, the boat or the knocks decided as the run goes and written into the scenario), and
+`native/RocketRides/tools/streettrace/Trace<Module>.swift` replays the scenario against the port,
+built as a Mac tool from `Sim/`, `Render/Kit.swift`, `Game/StreetMath.swift` and the files in
+`<module>.files`:
+
+```
+NODE_PATH=$HOME/Code/draw-ui/node_modules node tools/streetstate.mjs   # Data/street.json (needs the dev server on 5199)
+native/RocketRides/tools/streettrace/run.sh <module>                     # web side, Swift side, diff
+```
+
+What is not the web's, or not yet anywhere:
+
+- **Fades, drawn**: the flock's (on each pool's node), the roadworks pools' (the zone's alpha),
+  and the fire engine's and garbage truck's alphaHash dissolves (`KitNode.dissolve`); the fire pools'
+  per-instance alpha and the bags' sheen were already drawn (transparent pools, `aAlpha` as instance
+  alpha), and the engine's pods and the truck's beacon are baked into the bloom at the siren's level.
+- **The birds' ghost-outline stamp and per-frame `castShadow`** are drawn (see "The small looks"
+  below).
+- **The roadworks zone draws opaque at full alpha**, as the web flips its materials
+  (`setAlpha`): the specimens and the three pools were baked `transparent` (they warm the fade
+  first), so `pose()` sets `KitNode.opaque` on every mesh under `roadwork-specimens` while
+  `Roadwork.opaque` holds, and the renderer then draws them as an opaque mesh (depth written, in
+  the shadow pass, faded like one below 1). That is also the web's AO enrolment
+  (`markOccluder(group)` once the fade-in has made the zone opaque): Metal's AO is read off the main
+  pass's depth, so a mesh that writes depth occludes. One difference: the web keeps the zone
+  enrolled while the crew fades (the zone goes transparent for that half second); here it leaves
+  the AO for that half second.
+- **The meshes a roadworks zone builds when it is placed** (the hole, the rubble and the trestle
+  halves; `Roadwork.geometries()`, traced as sums) are drawn through the renderer's dynamic-geometry
+  path, on the two warm-up specimens the web keeps under `roadwork-specimens` and now names for the
+  kit (`roadwork-specimen-static`, which receives shadows, and `roadwork-specimen-trestles`, which
+  only casts). `Roadwork.drawGeometries()` hands them over in the `roadwork` group's space: the
+  static mesh as built, and every trestle half moved by its holder and its own transform (as `pose`
+  moves its node) and merged into one, with the zone's fade as a per-vertex alpha while it is off
+  the opaque path. While a zone stands `pose` shows the specimens group at the `roadwork` group's
+  height, which also shows the three pools that live in it (`roadwork-cones`, `-horses`, `-chips`).
+  LOOK: the specimens are baked `transparent` (they warm the fade first), so the zone draws on the
+  transparent path even at full alpha, where the web flips the real meshes opaque. A kit baked before
+  the names draws none of it.
+- **The roadworks crew is drawn** (`Game/RoadworkCrew.swift`): each worker is a `Person` posed by
+  the zone (`RoadworkPerson`: `idle` while the taxi is away, `flee` once it comes down the closed
+  lane within `FLEE_R`, the hold at the kerb and the fade after it) and written onto its nodes by a
+  `T3Rig` in `pose()`, the worker's fade on every mesh of the figure. The web builds its workers per
+  zone, long after the kit is baked, and their hi-vis and hard hat are baked into the torso's
+  vertex colours, so no other figure in the kit can stand in: **tools/kit.mjs builds one for the
+  bake**, `roadwork-specimen-worker` (the same `createPerson({ body: PALETTE.hiVis, hat:
+  PALETTE.hardHat, pickable: null })`, in a hidden holder at the top of the scene; the game never
+  builds it), and `Roadwork.workerHolder` clones it under the `roadwork` group once per worker slot
+  and reuses the clones for every later zone. A kit baked before that draws no crew. The trace
+  carries the rigs: `P` lines, each worker's figure, rig, chest and the nine pieces (position,
+  quaternion, scale, in doubles) after every step's poses, against the web's `createPerson` posed by
+  the module itself; 32 472 of the 122 506 lines, zero diff. Shot: `shots/roadwork-crew.jpg` (web |
+  native, the zone on 1,5-2,5 at seed and run 71624: the app's `-play story -seed 71624 -run 71624
+  -steps 5400 -close "16,-22.25,46"`; the web's zone placed on that edge with `roadwork.place` and the
+  camera cut there, which draws the same crew to the centimetre because the run's stream is the
+  same). The app logs `[native] roadworks placed on <edge>; crew at x,z x,z` for framing such a
+  still.
+- **`?roadworks=classic`**, the WebGL warm-up stand-ins (`roadwork-warm`) and the zone's nodes:
+  barrier holders and trestle halves are created per zone on the web, after the kit is baked, so
+  `Roadwork.pose()` finds no node for them until the renderer can add nodes at run time.
+- **Ducks and gulls carry no geometry of their own**: the duck pool is the flock's bird body
+  (`ducks-body`), and the gulls are the `gull-<k>` nodes (with `gull-body`, `gull-wing-left`,
+  `gull-wing-right`) under each barge's `gulls` group. `Boats.swift` still leaves the gulls out; it
+  keeps `gullSeed`, `gullsClear` and `gullLift` for them.
+- **`src/` edits, names only**: the meshes and nodes these modules fill are named on the web (the
+  fire's pools, the engine's parts, the garbage truck's parts and each bag pile's anchor, the
+  roadworks' pools, holders and trestles, the ducks' pool, the gulls' bones), and roadwork.js returns
+  its `workers` for the trace. Nothing behaves differently. The kit has to be baked again to carry
+  the names.
+
+**The story events (`native-story`): ported, traced and wired.** Patrol and the getaway pin,
+the robbery, the bank job's cut, the police helicopter, the street race and its hydraulics, the
+cash trail, the cop cars' ground wash and the two frame glows. **33 scenarios, 14,003 lines, every
+one OK: worst 3.2e-12 on state** (the siren glow's analytic projection against three's matrices),
+**2.9e-8 on float32 buffers** (the cash trail's instances).
+
+- **The New Move clips' check**: `node tools/cliptrace.mjs --reels` writes `Data/reels.json` (the
+  three reels and the street list the app reads; re-run it when a clip's timing changes), then
+  `sh native/RocketRides/tools/cliptrace/build.sh`, `(cd native/RocketRides && build/clip/cliptrace
+  Data/sim.json Data/fares.json Data/reels.json > build/clip/clip-native.jsonl)`, `node
+  tools/cliptrace.mjs --out native/RocketRides/build/clip/clip-web.jsonl` and `--diff` the two. It
+  asks each move's picker four ways (an empty city, a car parked on the pick, 40 scattered cars,
+  the lanes within 30 closed) and plays each clip 2.5 loops at 1/60 plus 90 uneven steps: the
+  car, the lead, the camera, the seam, the roof anchor, the rubber and the bursts, to 1e-9.
+  Measured: 1845 lines, 38265 numbers, worst 1.3e-13. With `Data/opening.json` as the native
+  binary's fourth argument it also traces the repair card's clip (the `repair` rows): every frame of
+  `scriptVisit` on the bake's depot, the framing, and 2.5 loops of the clock at 1/60 plus the uneven
+  steps. Measured with them: 3869 lines, 49676 numbers, worst 1.3e-13.
+- **The check**: `sh native/RocketRides/tools/storytrace/build.sh [core|effects|scene|race]`, then
+  `node tools/storytrace.mjs --all [--only <name>]`. Four sets: `core` (`patrol-*`, `pin-alone`,
+  `robbery-*`), `effects` (`cashtrail`, `coplights`, `sirenglow`, `robberyglow`), `scene`
+  (`bankjob-*`, `policeheli-sorties`), `race` (`race-won/lost/declined/void`, `hydraulics`). Each
+  drives its module's state machine through the phases the game reaches (the chase ending in a
+  catch, an escape, out of sight and CHASE_MAX; roadblocks single and paired, the drop-off, the
+  stand-down, abandon; the cut from three cab stops and a skip; a won, lost, declined and voided
+  race). `Data/story.json` (`tools/storystate.mjs`) carries the bank site, its stops and the
+  sightline field of the buildings.
+- **The arrest is stubbed on both sides** (`tools/storytrace/_arreststub.mjs`, `StubArrest`): its
+  port is on `native-crash`, so `Robbery.swift` takes it as the `RobberyArrest` protocol. The
+  robbery's own logic is traced end to end; the scene at the drop-off is not.
+- **The web car's robbery fields** (`summoned`, `blocking`, `partnerOf`, `arrest`, ...) live in a
+  side table, `CopNotes`, rather than on `Car`. Call `CopNotes.reset()` with every new traffic.
+- `jsHypot` rather than libm `hypot` in the bank job, the helicopter, the cop lights and the siren
+  glow: a 1-ulp difference flipped the robber's visibility in `hopIn` and a four-way distance tie.
+- Not ported: `chasesiren.js` and `copshout.js` (off on the default path). The robber's line
+  (`robberline.js`) is wired in GameStory.swift rather than ported as a module; see below.
+- Not traced: every `pose(kit:)` (the trace compares the state they write), main.js's
+  `heliTarget` (ported as `PoliceHeliSpotter`), the collisions pass's rams on the cruiser, and the
+  bank job freezing the world. `kit.bin` has to be re-baked from this branch's web for the names
+  it added (`bank-bystander*`, `race-rival-*`, `race-finish-ring`, `policeHelicopter-*`,
+  `cashtrail-*`, `coplight-*`).
+- **One port of `hydraulics.js`**: `native-crash` and this branch each had one; the merge kept
+  this branch's (the constants nested, `Hydraulics.LIFT_MIN`, which `Race.swift` reads). The crash
+  trace's hydraulics scenario runs against it.
+
+**Wiring them into the game (`native-storywire`).** `Game/GameStory.swift` is one class,
+`StoryWire`, that `Game` holds as `story` and calls from hook lines in Game.swift, each marked
+`// story:`. It builds what main.js builds, at the web's seeds, and runs it at the web's places in
+the frame:
+
+- **Built** (main.js L1915-2180, L2979-3014, L3125-3171, L3557-3600): the cruisers and one
+  `Patrol` each (seeds run+66, run+6600+k; extras 12 s apart; `patrolOut` gates the extras by
+  `Difficulty.patrolCount()`), the getaway's `Pin`, `Robbery` (trigger `fare`, scripted, holding
+  the alarm for the robber's line) over the real `Arrest` scene (`StoryArrest` adapts it and keeps
+  `CopNotes.arrest` in step), `BankJob` from `Data/story.json`'s `bankjob` with the bank stop it hands
+  `FareSystem.setBankStop`, `PoliceHeli` (run+457) with `PoliceHeliSpotter` as `heliTarget`,
+  `Race` (run+743) on the default path, `CashTrail` (run+211), `CopLights`, `SirenGlow`,
+  `RobberyGlow`. The fare loop's `bankOpen`/`forceRob`/`forceBank` (L1639-1647) answer through it.
+- **Gates**: Arcade has no bank rider and no racer (`storyOnlyEvents`, commit 7b38f00a); a day with
+  `bank: 'off'` shuts the bank, `'force'` (Monday) forces it; a day with `race: false` has no
+  racers. Web defaults ship; the launch arguments above only bring the events forward.
+- **The frame** (`tick`): the robber's line, the bank job's cut and the racer's question stop the
+  world before anything else (L9185-9214); the bust's shove, the race's brake and the helicopter
+  before `traffic.update` (L9367, L9405, L9504); the patrols, the getaway's pin and the cruisers
+  after it (L9654-9671); the race after the street's modules (L9715); the robbery and dispatch's
+  call before `fares.update`, inside the fare loop's hold (L9889), with `swapped` going to
+  `robbery.swap()` (L9945), `robber-missed` counting as a miss and `delivered` re-reading
+  `policeCooldown`; the cop lights, the cash trail and the glows late (L10286-10348); the bank job
+  on game time after the camera (L9851). The Loco press kicks the cash trail (L6846).
+- **The bust** is `bustByPolice` (L4416-4448): the ram's shake, impact, sparks and smoke, the
+  shove (`carryTravel`), and `flow.busted()` for the hold, `fares.crash(..., 'Busted!')` and the
+  ending. The camera pulls in on where the shove leaves the taxi (`endSpot`, WRECK_ZOOM).
+- **The camera**: the bust's pull-in, the race's staged shot (zoom 22) and its watch of the loser
+  (zoom 30), the peek at the finish line before the count, and the ease back to the zoom the race
+  found (L9721, L9806-9824).
+- **Taps**: a tap while the robber's line is up clears it; the racer's hit quad (HIT_W x HIT_H in
+  the screen plane over the rival's feet) asks, then accepts; a tap elsewhere turns an asked race
+  down (L4922-4964). The question's Yep / Nope are the bubble's replies (`speechReply`).
+- **The screens** (`UI/StoryBridge.swift`): the story leaves its bubbles on `story.talk` (the
+  racer on `raceTalk`, dispatch's 10-65 call on `radio` pinned over the cop nearest the bank, the
+  bank rider's "!" and then the robber's line on `robberTalk`) and its one-shots on
+  `story.takeCues()` (the countdown and the race's labels, its win and loss, its two wipe cuts);
+  the bridge reads both each frame, with the siren wash into the existing `SirenGlowView` and the
+  robbery's six edge blooms into `RobberyGlowView`.
+- **The robber's hands-up `surrender`** at the drop-off (game/arrest.js) is `FarePerson.surrender`,
+  person.js's, played on the fare figure the arrest scene holds. Traced by `tools/storytrace.mjs`'s
+  `fare-poses` (the figure through 180 surrenders facing every way, with a duffel hung and
+  without, between a `rest` and a `wave`): 187 lines, worst 4.4e-16.
+- **The taxi's rear door** (geometry/taxi.js `buildDoors`) is drawn: `traffic.setTaxiDoor(side,
+  angle)` keeps both, and `TaxiMesh.setDoor` shows the hinge and the dark gap on that flank
+  (`taxi-door-hinge-left`/`-right`, `taxi-door-gap-left`/`-right`, named on the web for the kit; an
+  older kit's four unnamed children of `taxi` are taken in the same order) and swings the hinge.
+  The bank job's cut drives it, and so does `TaxiDoor` (game/taxidoor.js, traced in the opening's
+  `door` section), now stepped where main.js steps it (L9645) for every rider who boards.
+- **The cruiser let loose off the map** drives on as its own shell: once `crossOut` retires the
+  traffic car the cruiser wore, `StoryWire.pose` shows that cruiser's own group from the kit
+  (`police-cruiser`, `-shell`, `-body`, `-housing`, `-red`, `-blue`, `-wheel`, named on the web; an
+  older kit's unnamed top-level groups of the same shape are taken in the same order) at the
+  cruiser's position and quaternion, wheels straight, its bar's two pods as `update` leaves them,
+  until the fade passes half.
+- **Drawn**: the bank job, the helicopter and the race pose their own kit nodes; the bystander is
+  a `Person` bound to `bank-bystander-figure`, and the robber in the cut a `Person` bound over the
+  robber's fare slot (`fareSlot<k>/passenger/post/person`), written after the board's own pose.
+  The cruiser has no shell in the kit, so its car is drawn as the ordinary police instance traffic
+  left a hole for (`writeAmbient` with the skin's matrix, and its own lamp level). The fare
+  board's robber kit (`mask`, `cap`, `jacket`, `sackBag`, `sackNeck`) and Santa's are matched by
+  the names the kit actually uses, so the robber now shows his mask on the board too.
+- **For the crash slice**: `story.onPatrolRammed` is patrol.js's `onRammed` (`collisions.strike`
+  on the web) and `story.copBumped(other)` is the collisions pass's `patrol.rammed(other)`
+  (L4143). Both are called now (see the hooks note above).
+- **Sound and feel** go out on `Game.onSound` as they happen (Game/SoundCue.swift): the cut's
+  `play` (the bystander's shout, the cab door), the robber's door slammed on the first unfrozen frame
+  (`doorSlamDue`, L9220), `still()` on every frozen frame, the duck under the robber's line, a
+  patrol's chirp, the bust's ram, the race's rocket start (`drift-kick` and the whoosh), fishtail
+  squeal, burnout squeal and the loser's skid, the helicopter's rotor, the sirens. The story's
+  buzzes (`cue(.haptic)`) go the same way rather than through the bridge. The racer's underglow beats
+  to the music: `bass` is `Game.musicBass`, the dash radio's low end (`SfxEngine.bass()`).
+- **Lit**: the cop lights and the cruiser's lamps are point lights (`StoryWire.pointLights`, see
+  "Point lights and fades" below); the cruiser dissolves in and out; the helicopter reads `dark` off
+  last frame's sun (`Game.darkBefore`, main.js L9407 runs ahead of `applyWeather`).
+- **The cruiser's fade and shadow**: its skin dissolves on the traffic car's instance alpha and its
+  shadow goes at half, and the loose shell dissolves the same way (see "The small looks" below).
+- **Approximated or not wired**: `taxiDamage.hit` on the bust
+  and the iris are the crash slice's. A getaway taxi left parked is not caught: the cops queue rather than touch it, as on the
+  web.
+- **Checked headless** with a scratch harness over `Game(kit: nil)`: `-robbery now` runs the cut
+  (4.3 s), the robber's line, the alarm (4 cops) and dispatch's call; `-race 1` runs offer, cut,
+  faceoff, reveal, the count, the race, the finale and "You lost!"; a forced bust ends the run with
+  the `bust` ending and the taxi shoved 2.1 units to the pull-in spot.
+
+### 6. Audio, haptics, Game Center and the thermal governor: ported and traced; the sound and the haptics are wired
+
+Merged from `native-audio`. Everything below builds in the app and is checked on the Mac. The
+sound and the haptics run in the app through `Audio/GameSound.swift`, which hangs off `Game`'s hooks
+and only reads the game: the Mac trace tools compile `Game/` without `Audio/` or UIKit, so `Game`
+names each moment and never plays it. The hooks:
+
+- `Game.onTick`, after each step: `sfx.update` with the siren, the police helicopter's rotor and the
+  city's beds (the roadworks, the court, the barge's gulls, the L, the rain), the city's one-shots
+  (the depot gate, the pigeons, the drawbridge, the plane, the rooftop chopper), and what main.js
+  catches up on beside `traffic.update`: the overtake's buzz, the spin's and the drift's kick
+  (`drift-kick` and the Loco whoosh), a cop starting to slide (`copSkid`), the race's burnout squeal.
+- `Game.onTaxiFx` (the trail: free driving's rubber, walls, landings) and `Game.onCrashCue`.
+- `Game.onSound` (`Game/SoundCue.swift`) for everything else, fired where main.js fires it: the Loco
+  pedal (`loco` and the launch), the brake (`brake` and the skid by speed), a tap on the taxi (the
+  horn), a fare tap (`pick`), the street's smashes, the story (below), `still()` on the frozen
+  frames, and the run flow's `.haptic` commands (`perfect`, `perfect-lost`).
+- The fare events from `onFareEvent`: board, drop-off, a checkpoint's `pick`, a rider storming off
+  (`angry`, from the cab or the kerb); the combo payout's tally buzz beside `popComboPayout`.
+- `display()`, every drawn frame: `hold(paused)` and the duck under the robber's line.
+- The screens (`UI/GameBridge.swift`): on air / new run / off air, the settings sheet (volumes,
+  haptics switch, also read once at boot), the Sound switch, the run end's music fade, the
+  backstory's voiced lines.
+
+**Checked against the web** with `-soundlog 1`, which prints `[sound] t=… name` for every
+`sfx.play` asked for (`-` where it was refused) and `[haptic] t=… name` for every buzz, against the
+same hook put on the web's `sfx.js` `play` and `haptics.js` `tap` through CDP while a scripted
+session runs (the app's side is scripted with `-soundscript`). Matched: Loco (`loco`, `locoLaunch`,
+`locoActivate`) and the brake; the wreck (four `crash`es, 0.0/2.0/1.0/1.2-1.5 s apart on both); the
+robbery from `force()` (`pick` 1.00/1.02 s, `angry` 1.57/1.59, `doorOpen` 4.35/4.32, the line
+tapped, `doorClose`, then the chase's `copSkid`s); the race (`snap` asked, `pick` accepted, three
+`snap`s for the count, `loco` on Go).
+
+**What is ported.**
+
+| Swift | What it is |
+|---|---|
+| `Audio/SfxGraph.swift` | A Web Audio shaped graph of plain objects (gain, panner, biquad, source) whose `AudioParam` is a real timeline: `setValueAtTime`, both ramps, `setTargetAtTime`, `cancelScheduledValues`, evaluated as the spec says. No audio framework in it. |
+| `Audio/Sfx.swift`, `SfxRadio.swift`, `SfxTables.swift`, `SfxMix.swift` | `src/game/sfx.js` line for line on that graph: the effects, the beds, the engine and its pitch, Loco, the siren, the rotor, the station and its queue, the dash radio's swell, mute, volumes, hold and duck. `SfxMix` reads `assets/audio/mix.json` (the mix table) as the web does. |
+| `Audio/GameAudio.swift` | main.js's sound glue: every `sfx.play` main.js makes and the haptic beside it, as one `Event` enum whose cases name their main.js lines; `placeAt`, the siren and cop-squeal levels, `ambientLevels`, `cityOneShots`, the drive-through speaker, and the per-frame `sfx.update` call. Foundation only. |
+| `Audio/SfxEngine.swift` | The backend: an `AVAudioEngine` with a pool of `AVAudioPlayerNode`s (22 plain, 10 behind a varispeed for rates off 1, 4 for the station). It plays the graph's *sources* and reads every gain on a voice's path off the params' timelines a hundred times a second. |
+| `Audio/DashRadioUnit.swift` | The dash radio (high-pass, bump, the tanh crush to 32 levels a side, low-pass) as one audio unit computed sample for sample with Web Audio's biquad formulas, plus the two synthesised sources: the AM static and the helicopter's rotor. |
+| `Audio/AppAudio.swift` | The app's one handle: builds the four pieces from the bundle and passes main.js's calls through. iOS only. |
+| `Platform/Haptics.swift`, `HapticPatterns.swift` | `util/haptics.js` on UIKit's feedback generators (held for the app's life, `prepare()`d after each fire) and Core Haptics for the combo patterns, as `ios/SimTaxi/HapticsBridge.swift` and `ComboHaptics.swift` do. |
+| `Platform/GameCenter.swift` | `ios/SimTaxi/GameCenterBridge.swift` on GameKit, as the `GameCenterShell` behind `Game/GameCenterLink.swift` (`util/gamecenter.js`). Wired: see [Game Center](#game-center). |
+| `Platform/Governor.swift` | `src/game/governor.js`, the thermal governor's steps. |
+
+The files are bundled **by reference**: project.yml lists `../../assets/audio` as a folder resource,
+so the app carries the same `.m4a` masters and `mix.json` the web serves, as `audio/` (9.8 MB),
+and nothing is copied into `native/`.
+
+**Traced.** `node tools/audiotrace.mjs --all` runs `sfx.js` under node with Web Audio stubbed (every
+node, connection, param call and start/stop written down with its context time) and the Swift
+through the same scripted run (`native/RocketRides/tools/audiotrace/`, Foundation only):
+
+- the schedule: **206,302 lines, 771,446 numbers, worst difference 2.4e-15**;
+- the governor over eight scripted cases: **4,437 lines, 13,199 numbers, difference 0**;
+- haptics: all **17 events** resolve to the same knock or pattern as the web's tables.
+
+`GameAudio`'s event glue is a transcription of main.js, checked by reading against its line
+references rather than traced: it is the *calls* main.js makes, and the trace covers what each call
+does.
+
+**Played.** `native/RocketRides/tools/audiorender/build.sh && build/audio/audiorender` renders
+`SfxEngine` offline (AVAudioEngine's manual mode, no speakers) and checks what comes out against the
+files and the web's arithmetic: a horn is its file times the mix's gain to 5e-8, a delayed start lands
+on its frame, a rate of 0.7 is 1/0.7 as long, the pan gives each side the power the web's panner
+would (to 0.00 dB at -0.7, -0.35 and 0.28), the beds run 20 s without a gap, hold and mute are
+silent, the rotor chops at 11 Hz, the station crosses a join with no gap and through the dash has
+less top, the biquads hit their corners, and a 13 s scripted run peaks at 1.26 with at most 26
+voices at once and none stolen. All checks pass.
+
+**Where AVAudioEngine is not Web Audio** (each is measured in `SfxEngine.swift`'s header):
+
+- No gain nodes and no automation: a voice's level is the product of the gains on its path, sampled
+  at 100 Hz and eased by the mixer across one render block, so a curve arrives as ~10 ms straight
+  pieces (the shortest curve in the game is a 20 ms time constant).
+- A mixer input stops at 1: every player is turned down by 8 and a fixed +18.06 dB after the effects
+  mixer puts it back.
+- A volume set as a sound starts ramps from the player's last volume, so every sound is led in by
+  12 ms of silence. Everything is late by the same 12 ms, so nothing moves against anything else.
+- The pan is a balance, not a StereoPannerNode: `aimed` converts per voice from how alike the
+  file's two channels are.
+- Sounds are started ahead of the host clock by the measured render pipeline (37–43 ms on a Mac),
+  so one asked for now is in step with one scheduled behind it.
+- One-shots over 8 s are streamed from disk rather than held decoded.
+
+**The entry point.** `AppAudio` (Audio/AppAudio.swift). `Game` makes one (`AppAudio()`, nil if the
+bundle has no `audio/`) and calls:
+
+| When | Call | main.js |
+|---|---|---|
+| every live tick, after `traffic.update` | `frame(dt, GameAudio.Frame)` (taxi speed/crashed/air/blinker/boost, `boostCruise()`, holding, over, menu, sirens, rotor, the ambient beds, the city's counters) | L9603–9614 |
+| every frame, before the early returns | `hold(paused \|\| newMove mid-run \|\| ...)` | L9157 |
+| frames the world is frozen (robber's line, bank job, race ask) | `still()` | L9191, L9200, L9212 |
+| after `opening.update` | `openDashIfDue(openingBusy:)` | L9460 |
+| every frame | `audio.driveThruSpeaker(inLot: burgerRun.holdsTaxi())` | L8202 |
+| the New Move card after the run | `cityAudio(...)` | L7841 |
+| game events | `event(.board / .delivered / .horn / .bump / .wreck / .loco / .kick / .brakePedal / .land / ...)`; each case names its line. `Game` asks through `onSound` (`SoundCue`), `GameSound.cue` maps it | see `GameAudio.Event` |
+| TaxiFx's events | `taxiFx(e)` (its `.sfx` and `.haptic`; `.shake`/`.shock` stay with the caller) | L7375–7682 |
+| a bare buzz | `haptic(name)` | L4743, L9324, L9537, L9983, L10175, L10204 ... |
+| Play / play again / quit | `goOnAir()` / `newRun()` / `offAir()` | L8531, L8943, L8936 |
+| settings, Sound switch, run end | `settingsChanged(v)`, `soundChanged(on)`, `runEndStatsShown()`, `duckMusic(on)` | L2064–2074, L6558, L9160 |
+
+The errands' sounds are wired with them (`Game/Errands.swift`): the drive-through's speaker and
+the radio's duck (`GameAudio.driveThruSpeaker`, from `GameSound.frame`), the `burger` buzz (the
+burger and the fill), `pick` (a stop taken, by tap or by driving in), `parcel-in` and `parcel-out`.
+
+**Not done.** The robo-taxis' sounds and `dry` (Joystick mode's tank is bottomless) wait on
+systems the app does not run; the city's entrance `spawn` likewise (no entrance
+wave). The walk-out's `perfect-lost` waits on `combo.walkout`, which nothing calls yet. Not heard on a
+phone (the simulator's output is not the phone's 256-frame session, which `LEAD` is sized against);
+haptics need a real phone (the Simulator has no Taptic Engine: `-soundlog` is the only way to see
+them there). The `?audio` panel's debug calls (`heldSounds`, `unloop`, the sound rings) are not
+ported.
+
+### 7. The shell
+
+Title, splash, menus, settings, Story days and Arcade waves, run end, scores, saved progress.
+
+**The 2D interface is merged (from `native-ui`), and the run flow drives it.** `UI/` is SwiftUI
+over the Metal view (`GameOverlay`), driven by one `HUDModel`; `-uipreview <state>` shows every
+screen over fake data, and `shots/ui-*.jpg` are those screens. The modes and the run flow are
+ported (from `native-modes`, `Game/`):
+
+- **Pure modules**, file for file: `Days.swift` (the week, its save), `Progress.swift` (the seen,
+  unlock and demo flags, and the one key-value `Store`: `MemoryStore`, `DefaultsStore`),
+  `ScoreTable.swift` (highscores.js, `HighScores`), `Settings.swift` (settings.js, the one
+  `GameSettings`), `LocoStash.swift`, `RideShare.swift`, `GameCenter.swift`, `Recovery.swift`,
+  `QuickTips.swift`, `JSValue.swift` (JSON as the web reads and writes it), `Timers.swift`
+  (`setTimeout` on a clock the game advances).
+- **Screens as state**: `ShiftBar.swift`, `DayCard.swift`, `Backstory.swift`, `Tutorial.swift`,
+  `NewMove.swift`, `RunEnd.swift`, `Speech.swift` (a scripted bubble). The SwiftUI views draw the
+  same screens with beats of their own; these are the web's sequences, traced.
+- **`RunFlow.swift`**: main.js's closures that make the run (no state enum on the web: the mode,
+  `planDay`, `chooseMode`, the HUD's `show*`, what ends a run, `updateHud`'s run-end card,
+  `collectScores`, `closeDay`, `playAgain`, `rerun`, `resetRun`), as one class that is told what
+  happened and queues `Command`s for everything that is someone else's. Its header is the
+  integrator's contract.
+- **Proof**: `tools/modestrace.mjs` against `native/RocketRides/tools/modestrace` (the header of
+  each has the commands). Parts A (the pure modules) and B (the screens, on a fake DOM with
+  virtual timers) are **623 lines, every one exact**, re-run after the merge with the integration
+  line. Part C, `RunFlow` against main.js's own closures, is a stub on both sides
+  (`tools/modestrace-flow.mjs`, `tools/modestrace/Flow.swift`): **the flow is untraced**, checked
+  only by a scripted walk (title, backstory, Friday cleared, Saturday, the Snow Day rebuild, quit
+  to the title).
+
+**How the flow is wired** (`Game/Game.swift`, `UI/GameBridge.swift`, `App.swift`):
+
+- `Game` builds the `RunFlow` over the fare loop at boot (`makeFlow`) and answers its commands'
+  game side in `perform`: an ending stops the taxi (`crashed`, `v = 0`, the boost let go, the seat
+  emptied on a lost rider), and `resetRun`'s steps reset the taxi, the boost and the combo. Every
+  command then goes to `onFlow`, which `GameBridge` answers on the screens. The fare loop's shift,
+  target, race and waves are the flow's (`setShift`, `riderRace`, `wavesForFares`); the fare loop
+  holds while the title is up or a cut is black (`fareLoopHeld`), and the stick and pedals are dead
+  at the title. Each tick feeds the fare events the flow answers (`wave`, `delivered`, `failed`,
+  `missed`, `shift-buzzer`, `shift-over`) and then `updateHud`, as main.js L10292 does. The pause
+  screen stops the steps (`Game.paused`).
+- **The title is the first screen.** Story or Arcade calls `titlePick`; the backstory is the
+  flow's decision (`wantsBackstory` answers `flow.telling`), told by the title's own view and
+  marked seen when it ends; `goOnAir` brings the HUD and controls up. The day card ("Friday", or
+  "Sunday / Snow Day") goes up on the first tick of the run, as it does when the opening is
+  skipped. Arcade's shift bar, strikes and break cards follow `flow.hud` and `shiftBarArgs`.
+- **The run's end**: the shift's buzzer or the third lost rider ends the run; once the ending's
+  hold has played (`crashBannerAt`, on `Timers`) the flow builds its card (`closeDay` banks a
+  cleared day and moves the week on; `collectScores` records the run on Story's or Arcade's table)
+  and `showRunEnd` puts `HUDModel.runEnd` up: title, reason, the three stats, the initials and the
+  board (`onScoreName` is the table's `setName`), and "Play Saturday" / "Replay Friday". Its tap
+  calls `playAgain`: the wipe cuts to black, `resetRun` runs at the black, and the next day's card
+  follows. Pause's Quit is the same cut to the title.
+- **Snow Day**: the web reloads into the run when the day about to be played disagrees with the
+  snow built at boot. The app has no snow to build, so `rebuildForSnow` makes a fresh flow over the
+  same game behind a cut (resetting a run under way first), begun at once.
+- **The opening vignette** (merged from `native-opening`; `Game/Opening.swift`,
+  `OpeningData.swift`, read from `Data/opening.json`): the garage door rolls up, the taxi creeps
+  out and drops off the kerb, then hands over. Each run stages it again (the flow's `stageOpening`
+  step), and `cutToDoor` frames the door. It waits behind the title (`isBlocked: flow.parked()`).
+  While it runs the fare loop holds (`fareLoopHeld(openingRunning:)`), the camera is its own
+  (`frameCamera`), and the HUD and pedals stay down until the handover (`pedalsDue`). The kerb
+  drop announces the day (`openingDropped`). A tap on the city while it holds the camera skips it.
+  The door curtain is rewritten in place: `Garage.useDoor` takes the bake's rest and head heights,
+  `setDoor` rewrites the curtain's vertices, and `Renderer.patchPositions("garage-door", ...)`
+  copies them into the baked blob whenever `doorVersion` moves. Traced against the web by
+  `tools/openingtrace.mjs` and `native/RocketRides/tools/openingtrace` (pure, run, door and
+  pointers sections): 2764 lines, worst 3.6e-15. `-vignette 0`, `-pickup` and `-steps` land it at
+  once. The depot call and the order talk are wired (`Game/ShellWire.swift`, drawn by
+  `UI/ShellBridge.swift`): the depot's line on `canRepair` and the order talk on the burger lot
+  holding the taxi, both `Game/Errands.swift`'s. `-depotcall 1` and `-ordertalk 1` force them for
+  a still. The steer tip is not wired: the web builds it only under `steer && !steerFree`, and the
+  default is free driving, so the default path never shows it.
+  The kerb drop throws the boost trail's dust (`dust.burst(x, z, yaw, 7, 0.5)`, main.js L11132) and
+  the nose clearing the door fires the fender's glint (`glint.fire()`, L11137), on the web's frames
+  (the opening trace: clear at f217, drop at f301 on both sides), and both draw: the glint's stars
+  through the renderer's glint shader and the dust through the pool it shares with the boost trail
+  (see "The glint and the pools" below). The welder (`RepairFx`) is the opening's `workshop`.
+- **The tutorial** (`Game/ShellWire.swift` builds `Tutorial` with main.js's hooks; drawn by
+  `UI/ShellBridge.swift`) runs as the web's default path does: free driving's follow outranks the
+  glide, so the rider's "Hey! Taxi!" is up at the handover with its tag on the rider, the city
+  dims round the rider (`#spotlight`, a pool in `SpotLive`), the fare clocks hold
+  (`holdFareClocks`) and the top bar waits until it stops talking (`hudReady`). The pedals come
+  earlier, as on the web. A tap anywhere (a touch that lifts within 16 pt) finishes the line, the
+  gas dismisses it. "Hold to floor it" comes 2 s after the first drop-off, docked, and pulses the
+  Loco pill (`coachBoost`). Tags that move with the camera go through `AnchorLive`, so only the
+  tag redraws (the story's bubbles too).
+- **The combo's words**: the lands main.js makes (drift, Big Air, Mega Air, Crushin' It,
+  Stuntman, the post box and the hot dog cart) pop "Drift 1.5x" off the roof in the combo colour,
+  and a combo payout tallies up with its punch and flies home on the web's timings. The meter
+  itself is not on screen, which is right: on the default path it rides the fuel gauge, and
+  `body.fuel-bottomless` hides both. A lost combo bumps `comboBroken` for when it is.
+- **New Move cards** after the run: `runEndFinale` asks the flow (`RunFlow.runEndFinale`) for the
+  first move the run unlocked, and the card shows its name, its keys pressing in order
+  (`Game/MoveKeys.swift`) and **its clip**: the move filmed in the city, as moveclip.js does it.
+  `Game/MoveClip.swift` is the clock and the framing (the reels, `pickCorner`/`pickStreet`,
+  `frameRun`, the seam), traced by `tools/cliptrace.mjs` (below); `Game/MoveClipFilm.swift` puts the
+  stand-in (a `Kit.clone` of `taxi`, reset to its baked pose), its flame (the game's own
+  `loco-flame` node: the player's is out under the card), its bursts and its rubber (merged into the
+  game's `flames` and `skid-marks`) and the overtake's lead car (one more instance on the traffic's
+  body and wheel pools); `Game/MoveClipWire.swift` is main.js's `clipSite`/`filmMove`, the traffic
+  hidden when no street is clear. **Drawing differs from the web on purpose**: the web renders the
+  whole screen through the clip camera and copies the middle crop onto the card's 2D canvas; here
+  the renderer draws the city through the same camera, frustum sized to the card at the framing's
+  pixels per unit, straight into the card's own `CAMetalLayer` (`UI/NewMoveView.swift`
+  `ClipLayerView`), and the game's layer is not presented at all, so it keeps the frame the card
+  found (the web's `#freeze-frame` still). Same pixels per world unit, a card's worth of fragments
+  rather than a screen's. The seam is the layer's opacity over the print's white. The world holds
+  still under the card (`Game.frame` returns after the door slam, L9224) with the city's beds
+  going on (`onCardFrame` → `cityAudio`). The last card's tap goes straight into the next run, as
+  on the web. `-newmove <drift|uturn|overtake|repair>[,t]` opens a card on demand, its clip held at `t`.
+  **The combo over the clip** (newmove.js `comboOverlay`/`playCombo`, `.nm-overlay`): the cards carry
+  main.js's `combo` (`comboValue(key)` and each clip's `LANDS_AT`, `MoveKeys.cards`), and NewMove's
+  traced state (the meter's count, its flame tier off `comboFlameTier`, the roll, the word and the
+  roof it pops off) is drawn by `UI/NewMoveCombo.swift`: the HUD's `.combo-meter` at 0.8 at the top
+  of the print (Loco's tongue, `tongueOutline`, as a 16 fps flipbook in the three flame colours with
+  its glow; the count rolling in on `cubic-bezier(0.34, 1.7, 0.64, 1)` as the old one slides out;
+  the flare) and the purple word rising off the roof on `showLabel`'s 1400 ms, kept whole inside the
+  print and clear of the meter. Its own `NewMoveComboLive`, published only on a landing or the
+  loop's reset; the motion between is a TimelineView. A held clip (`-newmove name,t`) holds the word
+  risen. The app draws no meter in play (it rides the hidden fuel gauge on the default path), so the
+  card is the only place it is seen. `shots/newmove-combo.jpg`.
+  **The repair card's clip** (repairclip.js): `Game/RepairClip.swift` is `scriptVisit` (the opening's
+  own script, run again off `entryPath`/`exitPath`/VISIT, CLIP_REPAIR of shop work, no wait at the
+  kerb), `framePoses` (the car's swept box plus the door's top) and the clip's clock and seam
+  (`RepairClipRun`); `Game/RepairClipFilm.swift` films it: the move clips' stand-in with a
+  `TaxiDamageRig`/`TaxiDamage` of its own (hp 0.3 of 1, `Rng(7)`, knocked about on every loop and
+  healed behind the door), copied onto the clone's parts as CrashWire copies the player's; the
+  depot's own door and welder (`Garage.setDoor`, `RepairFx`), put back shut and quiet on close; the
+  city's dust and sparks ticked by the clip (the frame is frozen); the traffic and the player's taxi
+  out of shot. `MoveClips.film` is a `ClipFilm` (a move's or the depot's) for App.swift and
+  `Game.pose`. APPROX: the stand-in has no chipped paint or hit flash (material-level on the web).
+  The card itself never goes up on the default path (the depot's line took its trigger;
+  `?repairtip=classic` is not ported), so `-newmove repair[,t]` (`__taxi.newMove.open('repair')`)
+  is the way to see it. `shots/repair-clip.jpg`.
+- **Still not wired**: the steer tip (off on the default path), the siren glow. The flow's own `RunEnd` card is built but the
+  SwiftUI `RunEndView` runs its own beats. `Timers` advance with `Game.frame`'s wall steps, before
+  the slow motion dilates the sim's (the crash replay and iris are wired: see the crash section).
+- **Merge fixes**: the UI branch's `BoostMeter.swift` duplicated `Game/BoostMeter.swift` (the traced
+  one, kept; its `State` is now `Equatable`), and its `ComboMeter.swift` is `ComboMeterDisplay.swift`
+  so the two file names don't collide. `project.yml` turns off the app icon, as the asset catalog
+  holds only the HUD pictures (`tools/uiassets.mjs`: the inline robotaxi, the three cargo stills and the three cargo turn sheets). From `native-modes`: one `GameSettings`
+  (the traced one; `UI/SettingsStore.swift` keeps the UI's names as aliases), one `HighScores`
+  (`Game/ScoreTable.swift`; the UI's copy is gone, and `UI/HighScores.swift` would collide with
+  `Highscores.swift` on a case-insensitive disk), one `Backstory`, and the integration line's
+  `ShiftBar` with the percentages the web's DOM carries added for the trace.
+
+### 8. Weather: rendering wired; checked on the Mac, not yet in the simulator
+
+**State.** `Game/LookState.swift` `WeatherGlue` is main.js's weather: the squall, the rain, Arcade's
+turning weather, the snow and plough, lightning, the daylight and the city's lights, traced against
+the web by `tools/weathertrace.mjs --all` (after merging the integration line: story 1.34e-11,
+arcade a/b/c/fast 4.55e-12, snowday 7.28e-12). `Game` owns one (`weather`), built for the flow's day
+(a Snow Day rebuilds it, where the web reloads) and stepped at the top of `tick`, where main.js
+steps `rain.update` and `applyWeather` (L9408-9409). It begins with the pedals (L9477, L9482) and
+resets on Play again (`.weatherTurnReset`). Its `dark` (`1 - smoothstep(sun intensity, 0.3, 2.6)`)
+feeds `fx.updateEarly` and the L train's beams (`max(runningLightsAt, dark)`), which closes the two
+`// LOOK:` comments that waited on it. `Game.weatherInputs()` hands the renderer the frame's
+`LookState` and, only while something reads them, the wet map, the snow's track map and the bolt.
+
+**Rendering.** The lit surface's hooks live in `fs_main` behind function constant 3, `useWeather`
+(on for the game, off for a station and `-frozen`, so the parity stills compile none of it):
+
+- the frame's sun, hemisphere, sky, haze band and fog bank's colour come from the `LookState`
+  rather than the bake's header (equal to the last digit on a fair day: checked);
+- the cloud light (`cloudSun`, the cell's shade and the lightning flash) scales the sun and sky
+  terms of every lit draw and the water's sun, each behind a uniform test;
+- wet ground (`wetAlbedo`, then `wetFinish` after the paving: the mirror, the ripples' sheen and
+  the glint) on the ground, manholes and bridges; wet leaves on the grass and the canopy fuzz; the
+  snow's cover on every `Prop*` material, the bridges as decks;
+- the switched lights: the lit panes, the lamp heads and the depot's office discard below
+  `litOn`, and the lamp pools and headlight cones draw their own display colour, additive.
+
+`Render/WeatherRender.swift` (`WeatherLayers`) packs `WeatherU` and adds the passes:
+
+- **the mirror** (rain.js L315-455), only while `LookState.mirrorOn`: the frame's draws from
+  `Rain.mirrorCamera` into a half-size target, wet level 0, no sky, pools or route band;
+- **the layers**, in the main pass after the transparents, each gated on the CPU on what it would
+  draw: streaks, splashes, the shafts (cover over 0.08), the squall's rays, the flakes, the bolt;
+- **the lens** (gpulens.js), only while `lensOn`: the composite lands in a target of the lens's own
+  and the drops copy it to the drawable. AO path only (the default).
+
+A fair day adds no pass and no draw; its cost is the branches above, and the lamp heads' and
+panes' discard. Stills from `tools/macstill` (below): `shots/slice8-rain.jpg` (`-weather rain`),
+`slice8-snow.jpg` (`-snow 0.8`), `slice8-bolt.jpg` (`-weather rain -strike 1`). Against the build
+before it, a fair-day still differs only where the lamp heads and the depot's windows were.
+
+**`tools/macstill`** (`tools/macstill/build.sh`, then `build/macstill/still -still x.png ...`) draws
+the game as one still on the Mac's GPU with the app's own launch arguments, for when another
+session owns the simulator. `Renderer.swift` builds on macOS for it (`#if canImport(UIKit)`). A
+`-close` prints `[native] close: taxi at x, z`, so a web still can be cut onto the same spot.
+
+**Approximated.**
+
+- ~~The switched lights' thresholds~~: the kit now carries the web's own `aLitAt`/`aLitXZ` for the
+  panes, the lamp heads, the depot's office and the pools (`litRuns`, runs of [start, count, at, x,
+  z]), so the panes that are on are the web's. The hashed rebuild in `Renderer.litAnchors` is left
+  for an older kit only: it drew every pane's threshold from the punched range (0.2..0.92) where
+  the shops' is 0.08..0.5, which is not harmless (below).
+- Surfaces are picked by draw name (`Renderer.weatherFlags`), and the bake merges each bridge whole,
+  so a bridge's rails get wet and snowy too. No `rainDeck` lift on the arches.
+- The cloud light is applied on every lit draw (the web leaves a few out).
+- Lamp heads and the depot's office now switch off in daylight, as on the web; the bake drew them
+  always lit.
+- `-squall` runs the weather up to the cell rather than pinning it (no pinned squall in the port).
+
+**The Snow Day** (`Game/SnowDay.swift`, built with the weather). Story's Sunday stands in a
+different city from the bake's, so the kit carries the difference: `tools/kit.mjs` loads its page a
+second time with `&snow`, compares every standing mesh with the bake by key and by content (vertex
+colours, the uber layer, the material) and grafts what differs under a hidden top-level `snowday`
+group: the props (the fir in place of the statue, green crowns rather than autumn's, the rink's
+boards), the canopy fuzz over them, the buildings (their colours), the rink's ice in place of the
+pond's water, and the holiday lights. The bake's draws they replace are the kit's `snowHides`,
+which the renderer leaves out while `WeatherInputs.snowCity` is set; the grafted draws are standing
+for the snow's cover, and a material the web keeps out of the cover (`userData.snow === false`: the
+ice, the wreaths, the garland) carries `snow: false`. On it:
+
+- the skaters (`Game/Rink.swift`): each a clone of `rink-specimen-<coat>-<hair>` (25 specimens the
+  kit builds hidden, since the web bakes coat and hair into the torso's colours) under
+  `rink-skaters`, posed by the person rig, with a dodger each out of the taxi's way
+  (`game/scatter.js`, #923), stepped after the hoopers as main.js L9422 has it;
+- the snowplow (`Game/Plow.swift`), a traffic guest like the garbage truck, routed by the service
+  lanes with a side street at twice the price, posed by the web's names (`snowplow-shell`, `-body`,
+  `-blade`, `-wheel-0/1`, `-beacon`), dissolving in and out; its spray is the kit's `plow-spray`, a
+  dust pool of its own seeded `runSeed + 361`;
+- the holiday lights: the two bulb sets' twinkle as their nodes' tint (the kit catches both at 1) and
+  the star's turn;
+- no ducks on the ice and no splash through it; Santa among the riders (`santaOn`), with "Ho ho ho!"
+  as he gets in.
+- the taxi's Santa hat (geometry/santahat.js): the kit grafts the snow page's own `santaHat` under
+  a hidden `taxi-santa-hat`, posed as a fresh hat (no lean, sway or squash), and `TaxiMesh` clones
+  it onto the kit's taxi once, hidden, before anything walks the taxi, so the wreck's scorch
+  (`CrashWire`, every draw under the taxi), the highlight, the ghost outlines and the clips'
+  stand-ins (clones of the taxi) all carry it. `TaxiMesh.holiday` is santahat.js's `setSantaHat`
+  flag, set with the weather: it shows the hat and moves the roof sign up `SIGN_FORWARD` (0.32).
+  The spring is `Game/SantaHat.swift`, stepped where traffic.js steps it (`Traffic.updateSign`,
+  L8828, off the taxi's speed); a stand-in never steps, as the web's fresh `createTaxiMesh` in a
+  clip never does. Traced: `tools/freetrace.mjs` dresses its taxi (`setSantaHat(true)`) and writes
+  the pivot's turn and the body's squash every frame (`hat`); all ten scripts at zero (worst
+  1.4e-17 on the hat, which reaches 0.28 rad of lean and 0.14 of squash);
+- no city lights: main.js builds the panes, the lamps and the depot's office only under
+  `rain.enabled`, which a Snow Day is not (L1168, L1218, L1358). The app had the panes always on
+  show, and a Snow Day holds the lights' level at `SNOW_DARK` (0.42), so every pane under it stood
+  lit at noon (`shots/snowday-hat.jpg`, top: the shop front on the right). On a dry Story day the
+  panes are there on both sides and now light where the web's do;
+- the tree sway on the Snow Day's own props and fuzz: the kit carries their anchors too
+  (`snowTreeSway`, from the snow page), and the renderer sets the sway on those kit draws as on
+  the bake's (`shots/snowday-sway.jpg`, web top, app below, `-swaykick "32.35,-16.07,1,0,1.3,0.25"`).
+
+The clouds take the sky's colour every frame (`clouds.setLight`, the squall's grey included).
+
+Proven by stills web | app at the rink and over the middle of the city (`shots/snowday-rink.jpg`,
+`shots/snowday-city.jpg`, `-play story -snow 0.6 -close ...` from `tools/macstill`), the plow at
+work with its swath and spray (`shots/snowday-plow.jpg`, `-plow 1`), and by the people trace,
+which now runs the rink with its scatter (below).
+
+The hat: `shots/snowday-hat.jpg` (web | app over the court, the hat close, the wreck wearing it
+under `-crash 1`, and a dry day beside a Snow Day). The roof sign's own bob and hop are still not
+ported (the sign stands at its baked pose), so the hat's bounce is the only thing on the roof that
+moves.
+
+**The billboard** (city/billboard.js). Its lamp beams are additive, and the city bake records no
+blending (tools/rrsc.mjs writes it for the kit only, so the bake's hash is untouched): blended as
+ordinary transparents, their black far ends drew three solid black cones over the poster. The
+poster's emissive is mapped by its own art (`emissiveMap`, at `POSTER_GLOW` 0.22) and drew flat,
+which washed it pale. The kit now carries both for the bake's draws, by key (`cityBlending`,
+`cityEmissiveMap`); `Renderer` writes the blending over the bake's and sets `emissive.w`, which
+`fs_main` reads as "emissive times the map" (`emap`). `shots/billboard-beams.jpg`.
+
+**Not done.** No night: the daylight cycle is off in the game and there is no `?night` to mirror, and
+the shadow matrices are the bake's. The lens is drawn on the AO path only. `Game.swift` still
+reads `GameSettings.shared` (in `UI/`) at L165 and L342, so `swiftc` over `Sim/ Game/` alone fails;
+the weather trace builds its own file list and is unaffected.
+
+**For the simulator.** `-play story -steps 300 -still x.png` with `-weather rain`, `-snow 0.8`,
+`-squall 0.3` and `-strike 1`: the mirror's orientation, the splash crown's sign (`weather_splash_vertex`
+keeps the web's negated `corner.y`, marked UNCERTAIN), the lens; and a fair still against the last
+one, which should differ only at the lamp heads.
+
+## Beside the slices: the particle effects and the ambient animations (wired)
+
+**Wired into the game (2026-12-15)**: `Game/GameFx.swift` owns the lot, builds each at main.js's
+seed offset, and is ticked from `Game.tick` in main.js's order (`updateEarly` before the taxi
+moves, `updateLate` after); its pools and rewritten meshes go to the renderer by name, and its
+nodes are posed in `Game.pose`. A kit missing any of its names says so at launch. Shot:
+`shots/ambient.jpg` (the taxi under the Loco plume, a cloud bank off the coast). `dark` comes off
+the weather's sun (slice 8); the `// LOOK:` items below are still open.
+
+Ported ahead of the slices that will draw them, because they are self-contained: each is a web
+module with a seed and an `update`, and each can be proven on its own. **Nineteen traces, every one
+agreeing with the web to 3e-14 or better** (state) and to 2e-16 (what three holds in
+Float32Arrays): `node tools/ambienttrace.mjs --diff`.
+
+- **The taxi's trail** (`Game/`): `Skidmarks.swift` (both pools, as the vertex arrays the web
+  rewrites), `Dust.swift`, `Spray.swift`, `Flames.swift`, `Sparks.swift`, `LocoFlame.swift`,
+  `Impact.swift`, `Glint.swift`, `Carry.swift`, and **`TaxiFx.swift`**: main.js's own glue
+  (`layRubber`, `stampRearRubber`/`stampAllRubber`, `freeWallSparks`, `wetTyres`, `pondSplash`,
+  `kickDust`, and the effects half of `traffic.onTaxiLand`), which reads the taxi `Car` and calls the
+  effects. Where main.js plays a sound, buzzes or shakes the camera, `TaxiFx.onEvent` is called
+  with the same arguments.
+- **The ambient city**: `Clouds.swift`, `Flyover.swift`, `Chopper.swift`, `TubeMan.swift`,
+  `Crane.swift`, `Signs.swift` (the burger sign, the vet's, the depot's neon, door and lamp, the
+  graveyard's mist, the roadside lot), `ManholeSteam.swift`, `Leaves.swift`, `TreeSway.swift`, and
+  `Foliage.swift` (main.js's `driveThroughFoliage`).
+- **`Game/ThreeMath.swift`** is the three.js maths these lean on, operation for operation:
+  `Object3D.updateMatrix` on any Euler order (`Dummy`), `Quaternion.setFromUnitVectors`,
+  `setFromRotationMatrix`, `slerp`, `Matrix4.lookAt`, `Color.lerp`, the sRGB transfer, and
+  `F32Array`, which reads as a double and stores as a float the way a `Float32Array` does.
+- **`tools/ambientstate.mjs` → `Data/ambient.json`**: what an effect reads off the built city and
+  Swift cannot regenerate. One section per module (`tools/ambientstate/<module>.mjs`): the clouds'
+  shapes and lanes, the helipad, the crane's site, the signs' pivots, the manholes, the park's tree
+  crowns, every tree and flower bed the taxi can drive through, the taxi's axles and the pond. The
+  whole palette goes in as three holds it (linear rgb), so no colour is retyped.
+  `Game/AmbientData.swift` reads it.
+
+How each is proven: `tools/ambienttrace/<module>.mjs` builds the real web module in Node at the
+web's seed offset and drives it through a scripted sequence at 1/60 (bursts with every option
+main.js passes, slow-motion steps, pools wrapping, several minutes of the ambient ones);
+`native/RocketRides/tools/ambienttrace/<Module>Trace.swift` does the same with the Swift port;
+both write the state and the instance matrices, colours and alphas (or node transforms) every few
+steps.
+
+```
+node tools/ambientstate.mjs                            # Data/ambient.json
+node tools/ambienttrace.mjs                            # the web side, into native/RocketRides/build/ambient/
+native/RocketRides/tools/ambienttrace/build.sh         # the Swift side as a Mac tool (about 50 s)
+(cd native/RocketRides && build/ambient/ambienttrace build/ambient)
+node tools/ambienttrace.mjs --diff                     # one line per module: ok / FAIL, max diffs
+```
+
+Things worth knowing before wiring them:
+
+- **The glue traces run main.js's own text.** main.js boots a page and cannot be imported, so
+  `taxifx.mjs` and `foliage.mjs` cut the functions out of its source (each cut asserts its
+  anchors) and evaluate them over stand-ins. Nothing is retyped, so a change to the glue shows up
+  as a failing diff rather than as a stale copy.
+- **`Math.random` has to be seeded after the scene is built** in a trace: three draws every
+  object's uuid from it. (Skid marks jitter off `Math.random`; so does the impact's spin.)
+- **A pool is filled by name**: `dust`, `spray`, `sparks`, `flames`, `leaves`. Each class has
+  `instances() -> [String: InstanceSet]`. Geometry the web rewrites is handed over the same
+  way, as `geometries() -> [String: DynamicGeometry]`: `skid-marks` and `wet-tracks`
+  (`TaxiFx.geometries()`), and `plane-trails`. Things that are posed nodes have `pose(kit:)`; those
+  compile but have not run against a kit, because the names this slice added to the web
+  (below) are not in `kit.bin` until it is baked again.
+- **Looks the renderer does not have yet are marked `// LOOK:`** in the Swift, each with what the
+  web shader or material does: the skid marks' rewritten geometry (`positions`, `colors`,
+  `indices`), the plane's streamers, the depot's neon colours and door, tree sway's vertex offset
+  (four `sway` slots and `swayDir`, keyed on `aEntry.xy`; needed in both depth passes too), manhole
+  steam's fragment shader, the tube man's skinned body, and every opacity or
+  colour the web sets on a shared material.
+- **City 71624 has no tube man** (its roadside lot is the gas station), so `ambient.json`'s
+  `tubeman.at` is null and the app should not build one there. The cloud shapes depend on the *run*
+  seed (`tools/ambientstate.mjs --run`), so the kit's cloud meshes and this bake must use the same.
+
+## Point lights and fades (`native-gaps-looks`)
+
+What the renderer learned so the `// LOOK:` items that waited on it could be drawn:
+
+- **Point lights.** The web has six `PointLight`s, all police: the two cop cars nearest the taxi
+  carry a red/blue pair each (game/coplights.js) and the lamped cruiser two (sim/police.js); the fire
+  engine, the garbage truck, the helicopter and the blast throw none (their beacons are emissive and
+  bloomed, already baked at the siren's level). `StoryWire.pointLights()` hands the lit ones to the
+  renderer each frame (`Render/Kit.swift` `PointLight`); `FrameU` carries up to six and a live count,
+  and `fs_main` adds three's term (`dotNL * colour * 1/max(d^decay, 0.01) * saturate(1 -
+  (d/distance)^4)^2`, Lambert, no shadow) to the direct light of every lit surface, before the cloud
+  light and the prop shadow tint read it, as `directDiffuse` is on the web. The web keeps its lights
+  counted at intensity 0 because the count keys three's programs (`countInEveryPass`); here the
+  count is a uniform, so a frame with no siren pays one uniform branch per lit fragment.
+  `-coplight 1` holds a pair beside the taxi for a still: `shots/pointlights.jpg`, web | app.
+  The scorch: `shots/wreck-scorch.jpg` (web | `tools/macstill`, `-crash 2 -steps 540`); the marker's
+  sweep: `shots/marker-sweep.jpg` (web | macstill `-play story -steps 1500 -wide 1.8`).
+- **Fades.** A kit node's `opacity` under 1 on a mesh the bake drew opaque moves it to the blended
+  pass without depth writes (three's `transparent: true, depthWrite: false`, what a person's, a
+  parcel rig's, a boat's or a plane's fade switches to), keeping its shadow; with `dissolve` set it
+  stays opaque and discards under a per-pixel threshold (the web's `alphaHash`: the fire engine, the
+  garbage truck, the rival's car). An opaque instanced pool with per-instance alpha dissolves the
+  same way (the cruiser, a crushed car's shell). APPROX: the threshold is interleaved gradient noise
+  on the pixel, not three's object-space hash, so the grain does not ride on the mesh. Opacity is
+  per mesh, not inherited, as the web's is per material: a caller fading a group writes every mesh.
+  Every opaque kit mesh's blended pipeline is built up front, so the first fade compiles nothing.
+- **Paint**: `KitNode.toward` (a colour mixed in after `tint`: the scorch), `lift` (an emissive
+  added after `glow`: the select pop), `bloom` (the mesh's share of the bloom: `setEmissiveScale`).
+
+**Cost** (the simulator's numbers, which mean little; `-play arcade -vignette 0`, 15 s, the median of
+the per-second GPU medians): 0.20 and 0.22 ms before, 0.18, 0.34 and 0.53 ms after, which is the
+simulator's noise and not a cost. A frame with no light and no fade runs the same draws and
+pipelines as before; the phone's number is still to take.
+
+## The glint and the pools (`native-glint`)
+
+- **The fender's glint** (game/glint.js) is a shader of the renderer's own, DrawU flag 268435456
+  (`Renderer.GLINT`, `glintStreak` in Shaders.metal): the web's `FRAG` line for line (two long
+  streaks on the quad's axes, a diagonal pair at 0.55, a hot core), additive, no depth write,
+  written raw in display space as the web's `userData.display` twin is (no grade, no haze, bloom
+  level 0). `Glint.pose` puts `uColor` (`color('glint')`, linear, as the uniform holds it) and
+  `uStrength` (the star's level) in the node's params. The web hides a star by `material.visible`,
+  which the bake caught false, so a node carrying the flag draws whatever the baked material said
+  and the node's `visible` is the switch. Its pipeline is the additive one every transparent kit
+  mesh already builds up front.
+- **The pools were never drawn.** `dust`, `spray`, `flames` and `leaves` were baked with their nodes
+  hidden (`skipWhenEmpty` had them empty), so nothing the game threw into them showed: the kerb
+  drop's puffs, a landing's ring, the thrown driver's landing, a barricade's wall of dust, the
+  tailpipe's flames, a puddle's spray, the leaves off a tree. Not a shader problem: their baked
+  materials (Lambert with per-instance colour and alpha, additive basic) are what the renderer
+  already draws. `GameFx.pose` shows them once.
+- **Proof**: `shots/glint-dust.jpg`, web | app (`tools/macstill`) at the opening's own frames,
+  matched on the taxi's x from the opening trace (f228: the glint's first star; f318: the kerb
+  drop's puff to the taxi's left, one puff in frame on both sides), then the app before | after on
+  the thrown driver's landing (`-crash 2 -play arcade -vignette 0 -steps 215`). The framing
+  differs: the app's still is tighter than the web's at the same `zoom` (`camera.top` 6.99 on the
+  web against the same `viewZoom` here), which is not this slice's and wants a look.
+- **Cost**: no new pipeline, and no draw for a pool with nothing in it; a live pool is one instanced
+  draw, as on the web. The simulator's number, as a sanity check only (`-play arcade -vignette 0
+  -duration 15`): GPU median 0.34 ms, p95 0.51 ms, inside the 0.18-0.53 ms the run before this one
+  measured. The phone's is still to take.
+- **Fixed since**: the yellow band arcing round the door and the yellow bars at the taxi's flanks
+  in the opening were the taxi's seen-through outline (`ghostRim`) tracing it through the garage:
+  the opening's `setGhostOutlines` hook was never handed anything. `TaxiMesh.setGhostOutlines` now
+  shows and hides every `ghostMask`/`ghostRim` under the taxi, as game/opening.js does.
+- **Parity**: the opening trace (2764 lines, worst 3.6e-15), the crash traces and the ambient traces
+  (the glint and the dust among them) unchanged.
+
+## Game Center
+
+Wired as the web's App Store build has it ([ios.md](ios.md#game-center)): one leaderboard,
+`rocketrides.arcade.cash`, Arcade's cash per run, all-time.
+
+| | |
+|---|---|
+| The terms | `RunFlow.submitArcadeRun` (main.js `submitArcadeRun`): on the frame the run-end card is built, Arcade only, no Story day and no pinned shift, `isRankedRun`, never in demo mode; the link floors the cash and sends nothing for zero or less, or while signed out. Every such run is sent: Game Center keeps each player's best. |
+| The link | `Game/GameCenterLink.swift` (util/gamecenter.js), one for the app's life as `Game.gameCenter`, handed to every `RunFlow`. No GameKit, so the trace tools build it (`tools/modestrace` traces it). |
+| The shell | `Platform/GameCenter.swift` (GameCenterBridge.swift): `hello` sets `authenticateHandler` once and reports the state back, `submit` is `GKLeaderboard.submitScore`, `show` presents `GKGameCenterViewController` on the key window's top controller. Attached in `GameUI.attach` (UI/GameBridge.swift), the web's `initGameCenter()` at boot. |
+| The title | **Scores** shows only while signed in (`model.scoresRow` follows `onGameCenterChange`), and opens Apple's board. |
+| The sign-in sheet | Presented over the title only. The web shell presents it at `viewDidAppear`, when the title is all there is; here `-play` can launch straight into a run, so a sheet GameKit offers then waits for the title (`titleShown`). GameKit decides whether to offer again after a cancel. |
+| Failure | Silent and never waited on: sign-in and submit are asynchronous and their answers only print a `[gamecenter]` line on stdout. |
+| Entitlement | `com.apple.developer.game-center`, in the committed `RocketRides/RocketRides.entitlements`; **off by default** (project.yml signs with `NoGameCenter.entitlements`, below). |
+
+**Checked in the simulator (2026-12-15).** The title came up with no Scores row and no sheet,
+and the log read `[gamecenter] sign-in failed: GKErrorDomain 6 … local player has not been
+authenticated` (the simulator has no Game Center account signed in). `-play arcade -vignette 0
+-crash 1` wrecked and went straight to the run-end card: the run did not wait. A real sign-in and a
+real submit were not tested. They need a Game Center account in the simulator's Settings, and
+then, under this bundle id, the App Store Connect record below.
+
+**The device build cannot be signed with the entitlement yet.** Run with `-allowProvisioningUpdates`,
+the Release device build fails in `GatherProvisioningInputs` with `No Accounts: Add a new account
+in Accounts settings` and `Provisioning profile "iOS Team Provisioning Profile: *" doesn't include
+the Game Center capability` (and `… the com.apple.developer.game-center entitlement`). Xcode has
+no developer account signed in, so it cannot register `com.twanlass.rocketrides.native` as an
+explicit App ID with Game Center or make a profile for it. It falls back to the team's wildcard
+profile, and a wildcard App ID cannot carry Game Center. The same build without the entitlement
+signs and succeeds. To get it signed:
+
+1. Xcode ▸ Settings ▸ Accounts: sign in to the team's account (DRQT93KRMC). The next
+   `-allowProvisioningUpdates` build then registers the explicit App ID with Game Center and makes
+   its development profile. (Or by hand in the developer portal: an explicit App ID
+   `com.twanlass.rocketrides.native` with Game Center ticked, plus a development profile for it.)
+2. For the leaderboard to exist under this id: an App Store Connect app record for
+   `com.twanlass.rocketrides.native`, then Features ▸ Game Center ▸ Leaderboards ▸ + with the same
+   settings as the shipping app's (ID `rocketrides.arcade.cash`, Classic, Integer, Best Score,
+   High to Low: [ios.md](ios.md#game-center)). Until then, a signed-in player is still told nothing:
+   `submit` fails silently, and Apple's board opens empty.
+
+So the entitlement is **off by default**: project.yml signs with `NoGameCenter.entitlements` (a
+committed plist with no keys, in `native/RocketRides/`), and every device build signs as before.
+After step 1, build with `CODE_SIGN_ENTITLEMENTS=RocketRides/RocketRides.entitlements` (or make it
+the default in project.yml). Without the entitlement GameKit's sign-in fails, which the app hears
+as signed out: no Scores row and nothing submitted. (An empty `CODE_SIGN_ENTITLEMENTS=` does not
+work as an off switch: automatic signing still asks the profile for Game Center; neither does
+`CODE_SIGN_STYLE=Manual`.) Runs started with the stills aids (`-still`, `-steps`, `-pickup`,
+`-drive`) are unranked, as the web's shot mode is.
+
+## The small looks (`native-small-looks`)
+
+What the renderer and the kit learned so the last small `// LOOK:` items could be drawn:
+
+- **Santa's `tintTo`** (geometry/person.js): the sleeves, trousers and boots multiplied by the
+  ratio of his colour to the colour the limb was built in. Every rider is `createPerson` with the
+  defaults, so the ratios are fixed: santaRed over PALETTE.passenger on the arms, santaRed and
+  santaBelt over `LEGS` below (`FaresPose`, beside the robber's 0.28 sleeves; a robber's spawn
+  clears Santa first, so the two never meet). `-santa 1` dresses every rider for a still.
+- **The courier pad's beam**: its band (geometry/parcelpad.js `SWEEP_GEO`) carries `aAngle`, arc
+  length round the rounded square, and no uvs. `tools/rrsc.mjs` now bakes `aAngle / 2π` as uv.x,
+  which is what the ring's torus carries there, so `pad-sweep` wears the ring's own sweep shader
+  (DrawU 134217728) with `ParcelPad.sweepHead`.
+- **`castShadow` at run time** (`KitNode.castShadow`, nil keeps the bake's). True puts a
+  transparent material in the shadow pass, as three's shadow map draws any caster whatever its
+  opacity, which the renderer otherwise leaves out: the birds while they stand on the deck (all
+  three pools, per frame). False takes a mesh out: the loose cruiser under half its fade, and the
+  helicopter's body above WASH_H. The birds' ghost-outline stamp needed nothing: the bake already
+  marks their draws `stencil` 1 and the rims sort after them.
+- **The cruiser's fade**: on a traffic car, its skin's shadow goes at half (sim/police.js: the
+  shadow pass cannot dissolve). Per instance, so a **negative instance alpha** means "drawn at its
+  magnitude, casts nothing" (`InstanceSet.fade(slot, alpha, cast:)`; `vs_shadow` collapses the
+  instance, `vs_main` takes `abs`). A crushed shell's shadow stays whole, as the web's does. Let
+  loose, the shell dissolves on its own (every fader `dissolve`, `opacity` = the fade) and drops
+  its shadow at half; it used to stay whole to 0.5 and then vanish.
+- **`materialOpacity`**: a transparent material's own opacity set at run time, for one the bake
+  caught at 0, which no multiplier lifts: the depot's weld glow (`repair-glow-pool`, `-gap`,
+  already additive and vertex-coloured in the kit), which therefore never drew.
+- **`bloomScale`**: `setEmissiveScale` over the level a mesh is marked at, for a mesh the bake
+  caught scaled. `tools/rrsc.mjs` writes `bloomBase` (the kit's draws only, so the city's bake and
+  hash are untouched) where `bloomScale` was not 1: the drawbridge's gate lamps and the bank's
+  alarm, both baked dark at 0. Their `glow` (an unlit material has no emissive) did nothing.
+- **The garbage truck's diesel puffs** are spent from the dust pool (`exhaust`, main.js L2850), now
+  that the pool is drawn.
+
+**Proof**: `shots/small-looks.jpg`, web | app (`tools/macstill`, which now reads `-close`, and
+`-weld <level>` for the glow): the pad's beam (`-play story -vignette 0 -parcel 1 -steps 30`),
+Santa at the kerb (`-santa 1`) and the weld glow. The web's side is the console's own pin:
+`setSanta(true)` on the rider, `material.opacity = 1` on the two glow quads. Traces unchanged:
+street (birds, garbage), opening, errand, fares, story, ambient, crash.
+
+**Cost**: no new pipeline (the sweep and the dissolve are existing flags, a transparent caster
+uses the shadow pipeline every opaque one does); one branch per vertex in `vs_shadow` on a pool
+with instance alpha. Simulator only, as a sanity check.
+
+**Still open** (`grep -rn "LOOK:" native/RocketRides/RocketRides`), and why:
+
+- The race rival's clone for its wreck (`raceRivalWreckWarm` is in the kit, unposed).
+- Screen overlays (UI, not the renderer): `#siren-glow`, `#robbery-glow`, the replay's white flash.
+- Other slices': the taxi's highlight flash (errand polish), the dent on a bust, the iris zoom and
+  the trail's rubber and flame (the crash slice's), `keepClear` for the donut shop's cruiser.
+- Descriptive notes that are drawn as written (the effects' materials, the fare board's paint):
+  left as the record of what the web does.
+- The L train's fade in the title reel: the reel is not ported, so its slot list is the board's.
+
+## The effects' own shaders (`native-shaders`)
+
+The looks the web draws with a shader of their own, each ported from its node or GLSL twin into the
+uber shader (`Render/Shaders.metal`). No new pipeline: each rides a pipeline it already had (the
+transparent or the additive one, `vs_shadow` for the sway), behind one of the three DrawU flag bits
+left (`ShaderFX` in Render/Kit.swift, where the game modules can set them from the Mac traces):
+
+- **`EFFECT`** (bit 29, kind in `tuneA.x`, uniforms in the node's `params`). The fragment returns
+  early for the additive kinds, written raw as the web's `display` twins are (no grade, no haze):
+  - *the L train's beams* (geometry/lights.js `coneNodes`): along = local x / CONE_LEN, the
+    facing term off the view-space normal, `uColor` headlightBeam and `uStrength` from `setBeams`
+    (the train's own position, as main.js passes it, not the taxi's);
+  - *the helicopter's beam, pool and shade* (game/policeheli.js NODES, the soft look): the beam's
+    along is the cone's local x, the discs' radius `length(local.xy)`. The beam is scaled
+    (length, R, R), so the effect kinds take the normal through `M · n / s²` (three's
+    `normalMatrix`); with the plain model matrix the facing term doubled and the beam drew twice
+    as bright as the web's;
+  - *the manhole steam* (game/manholesteam.js `steamNodes`): the twelve-puff fbm column on its
+    fixed quad, the plume coordinate from the vertex index (six a vent) and the wind's winding,
+    each vent's seed and kick in `params` (three vents in this city; more would need a buffer,
+    and `ManholeSteam.pose` says so), and the Lambert modifiers on base, alpha and emissive.
+- **`LFADE`** (bit 30): the deck, the bents and the cars dither out over the board's pins
+  (game/gpultrain.js `fadeNodesOn`): eight slots, the coast band, the WebGPU Bayer with rows
+  counted down the screen, a discard before the alpha test. Set at load on the draws by name;
+  the sun's map has no discard, as on the web. `Game.ltrainFadePoints()` is main.js's list (the
+  visible pins and drop-offs); the bank job's cut hands over its own.
+- **`SWAY`** (bit 31): game/treesway.js `nodes()` in `vs_main` and `vs_shadow`, over the city's
+  `props` and `canopy-fuzz` draws. Each vertex's trunk (`aEntry.xy`) is baked as runs in the
+  kit's header (`treeSway`, tools/kit.mjs: 101 and 34 runs over 33 177 and 6 426 vertices),
+  expanded to a float2 buffer at load (`[[buffer(13)]]`). The flag is set **only while a slot
+  rings** (`TreeSway.live() > 0`), so an idle frame runs those vertices exactly as before.
+
+Three smaller things came with it:
+
+- **Vertex alpha** (DrawU 32768, `valpha` at buffer 10): a colour baked with itemSize 4 now gives
+  the kit its fourth component (`tools/rrsc.mjs`, `alpha`), applied where the material has
+  `vertexColors`, as three does. That is the race rival's underglow (now `materialColor` and
+  `materialOpacity`, for a mesh the bake caught at 0 and mid-kick) and also **the clouds' rim
+  fade** (geometry/cloud.js bakes it per vertex), which had been drawing hard-edged.
+- **The windscreen's starburst** (game/windshield.js `makeFlash`): the bake holds it as standing
+  city parked at zero scale, so tools/kit.mjs now dumps it into the kit too (`KIT_TOO`), and
+  `CrashWire` poses it from `Windshield.flash` (position, scale, `materialOpacity`).
+- **Transparent casters**, decided per kit: the blast's shards and tyres cast (blast.js: the
+  shadow is half of what sells the bounce), and so do the boats' hulls and wheelhouses
+  (boats.js `castShadow`, their materials transparent only for the coast fade). Everything else
+  transparent stays out, as before.
+
+**Proof**: web | app stills (`tools/macstill`, which now reads `-ltrain " x,z"` (train parked at
+cruise there), `-lfade " x,z"` (one more fade point), `-steamtime <s>` and `-swaykick
+"x,z,dx,dz,strength,age"`; a value starting with a minus needs the leading space):
+`shots/shaders-ltrain.jpg` (beams in the rain, the deck dithering over a point),
+`shaders-heli.jpg`, `shaders-steam.jpg` (vent at 12.56, 26.54, clock 40), `shaders-sway.jpg` (web
+top, app below; unkicked left, kicked right), `shaders-clouds.jpg` (web top), `shaders-flash.jpg`
+(app, four frames of a crash: the starburst fading over the windscreen). The underglow has no
+still: `?race=soon` did not bring a racer within a minute of headless play. Traces at zero:
+ambient (all 19), world, story (all 34).
+
+**Cost** (simulator, median GPU ms, a sanity check only): arcade 0.23 before, 0.21 after; story
+with the helicopter up in the rain 0.240 before, 0.244 after. On the phone, two things to watch:
+the **sway**, one more branch and a four-slot loop per vertex over 40k vertices in two passes, but
+only on frames a tree is ringing; and the **steam**, twelve noise lookups per fragment over three
+quads, the most expensive fragment of this slice per pixel, at a few thousand pixels a vent.
+
+## The map in the hand (`native-pan`)
+
+The web's default player (a landscape phone, Joystick mode) can drag the map, and the camera finds
+its own way back. The app now does the same, from the same code.
+
+- **`Game/MapPan.swift`** holds two web pieces. `DragPan` is game/camera.js `attachDragPan`: one
+  finger pans past the 8 px `PAN_SLOP`, clamped per axis (`PAN_LIMIT_*`, the half spans here, since
+  the app's city has no harbor and no west edge), and the finger's touch stops a glide.
+  `MapCamera` is main.js's glue round it:
+  - `cameraTakenOver` and `releaseCameraToPlayer`, which also releases the tutorial's framing.
+  - The idle return and the canvas listeners behind it (`fingersOnMap`, `CAMERA_RETURN_IDLE`).
+  - `panToTaxi`, `lookAtMark`, `rideHomeAfterPick` and `lookAtTalker` (with `tipLook`).
+  - The camera list from `updateCameraReturn` down: Loco's follow (which ignores a drag, and whose
+    press hands the camera back), the momentum chase, free driving's follow, the tutorial, the
+    opening follow, the glide. The Loco punch comes after it.
+  - The rungs above Loco's follow (the vignette, the ending, the story's shots) stay in
+    `Game.updateCamera` as `upper`, so the list keeps the web's order.
+
+  This replaced a simplified chain that had only free driving's follow (with a `v / 20` gain): Loco's
+  3.2 chase while the gas is held, the momentum tail and the punch are all new. No UIKit. `Game`
+  keeps `cameraTakenOver` as a property over `mapCamera.takenOver` for the story's race peek. The
+  taxi's flash now steps after the camera (L10230 follows the list on the web), so a ride home
+  lights the car on the frame it lands.
+- **Who gets a touch.** The stick and the pedals are `ControlsRecognizer`'s, as they are elements
+  over the canvas on the web. `GameView` (App.swift) skips any touch the recognizer `owns`. Every
+  other touch is the city's:
+  - A fare pointer on the frame's edge (`FarePointers.hit`: the box `inset: -8px`, turned with the
+    arrow) is a press on the arrow. It dips while held (`HUDModel.heldPointer`, published on the
+    press and the release only) and rides the camera to the mark (`lookAtMark`) if it lifts within
+    `TAP_SLOP`.
+  - A talker's tag is the racer's (always) or the depot line's (only while it waits at the edge),
+    with a `-12px` pad. See below.
+  - Anything else goes to `MapCamera`'s listeners in main.js's order: the drag pan, the picker's
+    tap test, the camera return. A lift that did not slide and did not drag picks
+    (`Game.tap`: riders, packages, the three buildings, the taxi's horn, the racer). The tutorial
+    takes the tap as before. Nothing is published per move.
+  - `isPrimary` is kept: a finger that lands while another is down anywhere (a thumb on the stick
+    or the gas) is a second touch. It never pans, as on the web, and it is not taken as an arrow's
+    or a tag's press either. A second-finger tap on the map still picks, because the web's `click`
+    path picks it.
+  - `panned` survives the lift's own tap and is cleared right after it (`settle()`, the web's
+    `setTimeout(0)`), so a drag from minutes ago cannot swallow a later tap.
+- **Fare pointers** now follow farepointers.js `update(aboard, gameOver ? [] : waiting)`. While a
+  rider is aboard, the drop-off arrow is the only one, and there are no rider pins once the run is
+  over. The app had been drawing both. Pointers are aimed at y = 0.1 and carry the mark's ground
+  point for the tap.
+- **Talkers' tags** (main.js `onEdgeTap`, `lookAtTalker`). The depot line's tag at the edge rides
+  the camera to the garage and tops up the line (`ShellWire.depotEdgeTap`). The racer's tag at the
+  edge chases the racer while it offers, and the first tap asks (`StoryWire.raceEdgeTapped`).
+  Otherwise a press on the racer's tag is `raceTalkRoot`'s `pointerup`: it readies at the line, or
+  takes the race on (`raceTalkTapped`). Whether a tag is at the edge is decided from the frame the
+  UI draws, because `SpeechModel`'s own host has no safe area.
+- **No pinch.** The web has no pinch zoom (the iOS shell turns the page's off, and `attachDragPan`
+  only steps aside for a second finger). The wheel zoom and the WASD pan are
+  `attachCameraControls`, a desktop debug tool.
+- **Proof**: `tools/pantrace.mjs` against `native/RocketRides/tools/pantrace` (the commands are in
+  their headers). The web side is the real `attachDragPan`, `createCityCamera`, `createBoost` and
+  `popHighlight`, under main.js's glue written out line for line, with scripted pointer events
+  dispatched into a stand-in canvas in main.js's listener order. Its `setTimeout` is the page's
+  task queue. The Swift side runs the same scripts through `MapPan.swift`. The taxi is a kinematic
+  stand-in on both sides. Five scenarios:
+  - `drag`: Loco held through a drag, a fresh press handing the camera back, a held finger holding
+    the return, a sub-slop smear as a tap.
+  - `second`: a second touch that never pans, and any pointer's release ending the drag.
+  - `arrow`: a look-out, its pick, the peek and the ride home; a look-out left alone; a drag
+    mid-ride dropping the flash.
+  - `talker`: the hold while the tag is up, and a touch ending it.
+  - `staged`: off free driving, the punch, a drift's carry, the opening follow under a drag, the
+    run over, the reset.
+
+  Every frame records the camera target, zoom, punch, `cameraTakenOver`, the idle clock, the
+  fingers, the glide, `panned` and the flash. **4320 lines, worst 8.5e-14 (a chase's x), no
+  divergence.**
+- **In the app**: checked in the simulator with real drags (the iOS Simulator tool): the map pans,
+  1.5 s later the camera rides home and the taxi flashes; a tap on a rider's edge pin rides out to
+  them and back. `shots/drag-pan.jpg`: the follow, a `-drag`, the ride home and the landing's
+  flash (`-play arcade -vignette 0 -tutorial 0 -drag "697,201,437,311,1,0.5" -steps 150 / 196 / 207`).
+
+### The survey: every default-on input on the web, and the app
+
+The web's default player is a landscape phone in Joystick mode, not in debug or shot mode.
+
+| Input (web) | App |
+|---|---|
+| The stick (joystick.js), the pedals and their slide (main.js L7195, pedalzones.js) | Had them (`UI/ControlsView.swift`). The interim half-screen stick and pedals under them are gone. |
+| Drag to pan (camera.js `attachDragPan`, main.js L2495), the idle return (L5265) | **Ported** (above) |
+| Tap a rider, a drop-off, a package, a building; refuse a second rider (pick.js, main.js L4909-5022) | Had them, but only for a touch that came down on a rider or a package, or on the left half for a building. **Every map tap now picks.** |
+| Horn: tap the taxi (L4946) | Was unreachable (a left-half touch asked for buildings only, a right-half touch was a pedal). **Now reachable.** |
+| The racer: tap the car to ask, take it on, ready (L4922, L4966) | Was unreachable the same way. **Now reachable.** |
+| The racer's tag tapped (`raceTalkRoot` pointerup, L3624) | **Ported** for the tag. Not for the card: SwiftUI lays the docked card out by alignment, so its frame is not known to the touch layer. The car itself answers the same taps. |
+| A talker's edge tag (`onEdgeTap` → `lookAtTalker`: the depot line L1887, the racer L3612) | **Ported** |
+| Fare pointer tap → `lookAtMark` (farepointers.js, L5449), `rideHomeAfterPick` (L5014) | **Ported**, with the press dip |
+| The taxi's flash on the rides home | **Ported** |
+| Replay skip, vignette skip, a repair visit skipped, the tutorial's tap | Had them |
+| Pause, the pause menu, Settings (Sound is the mute), the hidden rows (five taps on the heading) | Had them |
+| Title (Story, Arcade, Scores, Settings, Credits), backstory, day card, robber line, New Move card, iris skip, run end (skip, initials, OK, retry), the race's Yep/Nope | Had them |
+| The splash's tap to skip (splash.js) | Left: the app has a load bar, not the animated splash, so there is nothing to skip |
+| The Claude credit egg (creditegg.js, on the Credits page) | Left: an animation and a sound of its own; Credits shows the name as text |
+| Keyboard (WASD/arrows, Space/B/F pedals, M mute, Esc/P pause, the cards' keys) | Left: a desktop's input. No hardware keyboard on the phone |
+| Gamepad (gamepad.js) | Left: live only with a pad connected; a `GCController` port is its own slice |
+| Audio unlock on the first gesture, contextmenu and `touchstart` guards | Not applicable (AVAudio, UIKit) |
+| Off by default on the web, so not ported: rider chips (`?chips=on`), the taxi finder (`?taxifinder=classic`), swipe steering, the route-band drag and its double-tap (`?drag=on`), the street tap (a no-op in Joystick mode), the bank job's skip, the lock beat. There are no long-presses on the default path. | — |
+
+## Waiting on the phone
+
+From 2026-12-14 the slices are built and measured in the iOS Simulator only: the phone is away.
+The simulator runs on the Mac's GPU, so its stills are good for parity and its timings mean nothing.
+These are the checks that only the phone can answer, to run when it is back:
+
+- GPU ms a frame and fps at each station, against the web build's on the same phone (`?perf`).
+- Heat over a ten-minute run, and the thermal governor's steps.
+- 120 Hz: does the frame pacing hold on ProMotion.
+- Touch feel: taps on fares, the pedals, the Joystick-mode stick.
+- Cold launch to first frame (the Metal compile the web pays at boot).
+
+## Carried over (`native-carryover`, 2026-12-15)
+
+The twelve web commits `websince.mjs --web-only` listed against the ledger, each read and decided.
+None needed new Swift: the two gameplay changes were already ported, and everything else is the
+WebGL/WebGPU renderer's own bookkeeping or a tool. Every row they touched now reads `f18cf74e`.
+
+| Commit | Decision | How proven |
+|---|---|---|
+| 05e03db3 scatter (#923) | In: `Game/Scatter.swift`, the hoopers', skaters' and the rink's dodgers, wired in `Game.tick` after the watch (main.js L9421); the rink's with its figures (`Game/Rink.swift`, `Game/SnowDay.swift`). | `tools/peopletrace` (every third pass at the rink): 180 s, 83 runs and 47 dives, state within 1e-9 (max 7.8e-15), nodes within 1e-5 (max 7.9e-6) |
+| 892053a0 Joystick and landscape by default (#936) | Already in: `Settings.swift` has `joystick: true` with `joystickPicked`, `driveButton: false`; the app is landscape-only (`project.yml`). The turn-your-phone sheet is for a browser, not applicable. | Read against `settings.js`/`cleanSettings` |
+| 6942d3ad thermal governor (#931) | Already in: `Platform/Governor.swift` (its row was already this commit) | `node tools/audiotrace.mjs --all`: the governor's 4437 lines the same, max difference 0 |
+| f1b5b198 Regular steps below 1.7x (#924) | Already in `Governor.swift` (`LOW_CAP_FLOOR`); the rest is perf tooling (`?bot&steer=free`, `?matdetail=off`, `gpuWall`): not applicable | The same run (`lowCapSteps` and `LOW_CAP_FLOOR` are in the scripted cases) |
+| c9b4912d edge fog early-out (#935) | Already in: `fogDisplay` in `Shaders.metal` branches on the same `fogged` test (`edgeFlags.z`) | Read |
+| 8f0ba470 fitted movers' map (#932) | Web renderer only: the port draws one 4096 map for the city and the movers, no second map to fit | — |
+| 1c8c554f movers' map every other frame (#930) | Web renderer only (same reason) | — |
+| 6f629360 both maps in one lookup | Web renderer only (one map, one lookup already) | — |
+| 039a9a74 people's shadow proxy (#934) | Web renderer only: a draw-count saving in the movers' map | — |
+| 49b048b2 movers' shadows on a wet road (#940) | Web renderer only: a three `autoUpdate` bookkeeping bug between the mirror and the movers' map; the port's mirror reads the one map as drawn that frame | — |
+| 2ef0e832 Edit mode Save (#920) | Not applicable for the ledger rows it was listed against (`baseTuning`, `blast.styleName`: the Save button). Its look changes (roofs, materials, flower beds) reach the port through the kit and `ProcMat.h` | — |
+| f18cf74e names for the crash's meshes | Already in: made for the port; `Blast`, `Ejection`, `Windshield`, `TaxiDamageRig`, `CrashWire` bind these names from the kit | Read (no behaviour; the web's draw is unchanged) |
+
+## Ledger
+
+Which web commit each ported file matches. A Swift file whose source has moved on since is
+out of date.
+
+**What has moved on: `node native/RocketRides/tools/websince.mjs`.** It reads this table and
+lists, for each Swift file, the commits since its row's commit that touched the row's web sources
+(`git log <commit>..HEAD -- <sources>`), with the date, the subject and which of the sources each
+one touched, then a count:
+
+```
+Game/Fares.swift  (since 07397d63; 2 commits)
+  039a9a74  2026-12-06  People cast one shadow draw instead of nine (rigid-skinned proxy in the movers' map) (#934)
+      src/geometry/person.js
+  05e03db3  2026-12-05  Court players and skaters scatter from the taxi (?scatter=classic drives through) (#923)
+      src/geometry/person.js
+
+1 of 1 ported Swift file have web commits to carry over: 2 distinct commits since their ledger entries, up to 5d983a5e (port commits left out).
+```
+
+`--file <name>` keeps the rows whose Swift names contain it, `--since <rev>` measures every file
+from one commit instead of its own row's, `--to <rev>` stops there instead of HEAD, `--all`
+lists the up-to-date files too, and `--web-only` drops `[port]` commits (ones that also touched
+`native/`: the port's own trace hooks in `src/`, usually nothing to carry over). It warns on
+a source that is not a file at `--to` (moved, removed, or misread) and on a commit that does
+not resolve.
+
+To keep it reading the table right, write rows the way they are written now. Put every file
+in backticks. A bare name (`progress.js`) belongs to the folder of the name before it in the same
+cell. A backticked word without a file extension (`applyWeather`) is ignored. A row whose source
+is "the same" uses the row above's sources, and "`src/game/` files of the same names" means each
+Swift name lower-cased as `.js`. A row with one commit per Swift file and per source pairs them
+in order. Any other row with several commits is measured from its oldest. When a file is checked
+again, update its commit here. That is what clears it from the list.
+
+Two things about the answer. The commit range is git's, so a row's commit on a side branch
+(91374738 is the procmat branch, which forked before some of `main`'s December commits) also lists
+the `main` commits that branch didn't have. They are real differences from the source the row was
+checked against, but they may already be in the Swift. And the tool is not part of `npm run check`:
+its answer changes with every web commit, so as a check it would fail for no fault, and a shallow
+clone could not resolve the older commits.
+
+| Swift | Web source | Web commit |
+|---|---|---|
+| `Render/ProcMat.h` | `src/city/procmat.js` (lite tier) | 49b048b2 |
+| `Render/Shaders.metal`: AO, bloom chain, CRT | `src/game/gpuframe.js`, `src/game/ssao.js`, `src/game/gpubloom.js`, `src/game/gpucrt.js` | 91374738 |
+| `Render/Shaders.metal`: lighting, shadows | `src/util/gpumaterial.js`, `src/game/splitshadow.js` | f18cf74e |
+| `Render/Shaders.metal`: haze, edge fog, grade, sky | `src/game/gpufog.js`, `src/game/colorgrade.js`, `src/game/scene.js` | f18cf74e |
+| `Render/Shaders.metal`: painterly ground | `src/util/gpupaving.js` | 91374738 |
+| `Render/Shaders.metal`: water | `src/city/gpuwater.js`, `src/city/riverwater.js` | 91374738 |
+| `Render/Shaders.metal`: weather hooks, `Render/WeatherRender.swift` | `src/game/gpuwet.js`, `gpulit.js`, `gpurain.js`, `gpusnowfall.js`, `gpulens.js`, `rain.js` (the mirror), `src/util/gpuclouds.js`, `gpusnow.js`, `src/geometry/lights.js` (`coneMaterial`) | 91374738 |
+| `Render/Weather/*.h`, `*.metal` | the same | 91374738 |
+| `Game/LookState.swift`, `Squall.swift`, `Rain.swift`, `Snow.swift`, `Plow.swift`, `Lightning.swift`, `Weather.swift`, `Daylight.swift`, `CityLights.swift`, `HolidayLights.swift`, `Rink.swift` | `src/main.js` `applyWeather`, `src/game/squall.js`, `rain.js`, `snow.js`, `plow.js`, `lightning.js`, `weather.js`, `daylight.js`, `citylights.js`, `holidaylights.js`, `rink.js` | f18cf74e |
+| `Game/SnowDay.swift`, `Game/Rink.swift` (the figures and dodgers), `tools/kit.mjs` (`snowday`) | `src/main.js` (the rink, the plow, the holiday lights, `santaOn`, the ducks off the ice), `src/game/rink.js`, `plow.js`, `src/geometry/plow.js` | 91374738 |
+| `Game/SantaHat.swift`, `Game/TaxiMesh.swift` (the hat, the sign forward), `tools/kit.mjs` (`taxi-santa-hat`) | `src/geometry/santahat.js`, `src/geometry/taxi.js` (`SIGN_FORWARD`) | 91374738 |
+| `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |
+| `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | b5753cb5 |
+| `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |
+| `Sim/RoadNet.swift` | `src/city/roadnet.js` (queries; the network is baked), `src/city/river.js` (`deckHeightAt`) | b5753cb5 |
+| `Sim/Traffic.swift` | `src/sim/traffic.js`: constants, Loco tuning, signals, closures, the `Car`, the following and passing predicates | 72f5c5c7 |
+| `Sim/Air.swift` | `src/sim/traffic.js`: hops, Big Air, Mega Air, the landing bounce | 72f5c5c7 |
+| `Sim/TrafficMoves.swift` | `src/sim/traffic.js`: U-turn, handbrake spin, drift and chain, fishtail, slip, `placeCar`/`stageCar`/`releaseCar`, knocks | 72f5c5c7 |
+| `Sim/TrafficFleet.swift` | `src/sim/traffic.js` `createTraffic`: spawning, car count, police, guests, skins, wrecks, sealing | 72f5c5c7 |
+| `Sim/TrafficUpdate.swift` | `src/sim/traffic.js` `update`: every loop, and the pose (`taxiPose`) | 72f5c5c7 |
+| `Sim/Vehicles.swift` | `src/sim/traffic.js` (`writeAmbient`, `writeLight`, `writeLamps`, `paint`, the stop bars, `wreckShell`'s collapse), `src/geometry/damage.js` (`lampSocket`, `lampHang`, `bumperHinge`) | 72f5c5c7 |
+| `Sim/Collisions.swift` | `src/sim/collisions.js` | 72f5c5c7 |
+| `Sim/Police.swift` | `src/sim/police.js` (state, pose and lamps; no meshes) | 72f5c5c7 |
+| `tools/simtrace/main.swift` | `tools/tracescenario.mjs` (the scenario runner, command for command) | 72f5c5c7 |
+| `Sim/Traffic.swift` | `src/sim/traffic.js` (the ambient model) | b5753cb5 |
+| `Sim/Vehicles.swift` | `src/sim/traffic.js` (`writeAmbient`, `writeLight`, the pose) | b5753cb5 |
+| `Game/ThreeMath.swift` | three r0.180 `math/` (`Quaternion`, `Matrix4`, `Euler`, `Color`, `MathUtils`) | 8f2ea6a5 |
+| `Game/Skidmarks.swift`, `Dust.swift`, `Spray.swift`, `Flames.swift`, `Sparks.swift`, `LocoFlame.swift`, `Impact.swift`, `Glint.swift` | `src/game/` files of the same names | 8f2ea6a5 |
+| `Game/Carry.swift` | `src/util/carry.js` | 8f2ea6a5 |
+| `Game/TaxiFx.swift` | `src/main.js`: `layRubber`, `stampRearRubber`, `stampAllRubber`, `freeWallSparks`, `wetTyres`, `pondSplash`, `kickDust`, `traffic.onTaxiLand` (effects); `src/city/pond.js` (`pondDist`) | f18cf74e |
+| `Game/Clouds.swift`, `Flyover.swift`, `Chopper.swift`, `TubeMan.swift`, `ManholeSteam.swift`, `Leaves.swift`, `TreeSway.swift` | `src/game/` files of the same names | 8f2ea6a5 |
+| `Game/Crane.swift` | `src/city/crane.js` (`update`) | 8f2ea6a5 |
+| `Game/Signs.swift` | the `update`s of `src/city/burgerjoint.js`, `vetclinic.js`, `garage.js`, `graveyard.js`, `roadside.js` | 8f2ea6a5 |
+| `Game/Foliage.swift` | `src/main.js`: `foliageHits`, `driveThroughFoliage` | f18cf74e |
+| `Game/Route.swift`, `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`, `Urgency.swift`, `BoostMeter.swift`, `SelectPop.swift` | `src/game/route.js` (+ `routeline.js`'s path helpers), `difficulty.js`, `combometer.js`, `waves.js`, `sightline.js`, `urgency.js`, `boostmeter.js`, `selectpop.js` | f18cf74e |
+| `Game/Fares.swift`, `FareSystem.swift`, `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift`, `TaxiDoor.swift`, `FaresPose.swift` | `src/game/fares.js`, `faremarker.js`, `src/geometry/targetring.js`, `person.js` (the rider's poses), `cursebubble.js`, `src/game/taxidoor.js` | f18cf74e |
+| `Game/Pick.swift` (untraced) | `src/game/pick.js` (the fares' part) | 07397d63 |
+| `Game/Days.swift`, `Progress.swift`, `ScoreTable.swift`, `Settings.swift`, `LocoStash.swift`, `RideShare.swift`, `GameCenter.swift`, `Recovery.swift`, `QuickTips.swift` | `src/game/days.js`, `progress.js`, `highscores.js`, `settings.js`, `locostash.js`, `rideshare.js`, `recovery.js`, `quicktips.js`, `src/util/gamecenter.js` | c148fa49 |
+| `Game/ShiftBar.swift`, `DayCard.swift`, `Backstory.swift`, `Tutorial.swift`, `NewMove.swift`, `RunEnd.swift` | `src/game/shiftbar.js`, `daycard.js`, `backstory.js`, `tutorial.js`, `newmove.js`, `runend.js` | c148fa49 |
+| `Game/MoveClip.swift` (traced: `tools/cliptrace.mjs`), `MoveClipFilm.swift`, `MoveClipWire.swift`, `RepairClip.swift` (traced: the same), `RepairClipFilm.swift` | `src/game/moveclip.js`, `driftclip.js`, `uturnclip.js`, `overtakeclip.js`, `repairclip.js`; `src/main.js` `clipSite`/`filmMove`/`moves`/`repairCard` (L8616-8700) | f18cf74e |
+| `UI/NewMoveCombo.swift`, `UI/CargoSpin.swift` (looks) | `src/game/newmove.js` `comboOverlay`/`playCombo`, main.js `comboFlameSvg`/`updateComboTag`, `index.html` `.combo-meter`/`.nm-overlay`; `src/game/cargochip.js` `render` | f18cf74e |
+| `Game/RunFlow.swift` (untraced) | `src/main.js`: the mode and day (L1562-1650), the mode HUD (L5627-5990), the run-end card (L6413-6562), the title and pause (L8358-8600), `playAgain`/`rerun`/`resetRun` (L8717-8945), New Move after a run (L8988-9058), the fare events (L9941-10124) | f18cf74e |
+| `Audio/Sfx.swift`, `SfxRadio.swift`, `SfxTables.swift`, `SfxMix.swift`, `SfxGraph.swift` | `src/game/sfx.js`, `assets/audio/mix.json` | 33827121 |
+| `Audio/GameAudio.swift`, `AppAudio.swift` | `src/main.js`: every `sfx.*` call and the haptic beside it, `placeAt`, `sirenLevel`, `ambientLevels`, `cityOneShots`, `driveThruSpeaker` | f18cf74e |
+| `Audio/SfxEngine.swift`, `DashRadioUnit.swift` | the Web Audio graph `sfx.js` builds (the backend; no file of its own) | 33827121 |
+| `Platform/Haptics.swift`, `HapticPatterns.swift` | `src/util/haptics.js`, `ios/SimTaxi/HapticsBridge.swift`, `ComboHaptics.swift` | b6ab0d89 |
+| `Platform/GameCenter.swift`, `UI/GameBridge.swift` (`attachGameCenter`, `showScores`) | `src/util/gamecenter.js`, `src/game/titlescreen.js` (the Scores row), `src/main.js` (`submitArcadeRun`, `initGameCenter`), `ios/SimTaxi/GameCenterBridge.swift` | 275f61bb |
+| `Platform/Governor.swift` | `src/game/governor.js` | 6942d3ad |
+| `Game/StreetMath.swift` | three r0.180 (`Euler` to `Quaternion` on any order, `setFromAxisAngle`, `slerp`) | 07397d63 |
+| `Game/Birds.swift`, `Ducks.swift`, `Gulls.swift` | `src/game/birds.js`, `ducks.js`, `gulls.js` (+ `src/geometry/bird.js`'s numbers) | 07397d63 |
+| `Game/Roadwork.swift` | `src/game/roadwork.js`, `src/geometry/roadworks.js` | 07397d63 |
+| `Game/RoadworkCrew.swift` | `src/game/roadwork.js` (`buildWorkers`), `src/geometry/person.js` | f18cf74e |
+| `Game/Flatbed.swift`, `Crate.swift`, `BoxSpill.swift` | `src/game/flatbed.js`, `src/geometry/crate.js`, `src/geometry/truckdoors.js`, `src/game/boxspill.js` | 07397d63 |
+| `Game/Fire.swift` | `src/game/fire.js`, `src/geometry/firetruck.js` (the ladder's numbers) | 07397d63 |
+| `Game/Garbage.swift` | `src/game/garbage.js`, `src/geometry/garbage.js` (the truck's numbers) | 07397d63 |
+| `Game/Blast.swift` | `src/game/blast.js` | f18cf74e |
+| `Game/Wreckage.swift`, `Ejection.swift`, `Windshield.swift` | `src/game/wreckage.js`, `ejection.js`, `windshield.js` | f18cf74e |
+| `Game/Replay.swift` | `src/game/replay.js` | f0dfa372 |
+| `Game/IrisOut.swift` | `src/game/iris.js` | c0e48ea1 |
+| `Game/HitCue.swift` | `src/game/hitcue.js` | 7019369e |
+| `Game/TaxiDamage.swift`, `TaxiDamageRig.swift` | `src/game/taxidamage.js`, `src/geometry/damage.js`, `src/geometry/taxi.js` (`buildDamage`) | f18cf74e |
+| `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
+| `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
+| `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, `sendFor*`, the depot run's and the lots' hooks (L1669-1855), the picker's errand branches and `claims`, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
+| `Game/TaxiFlash.swift` | `src/main.js` `flashTaxi`, `taxiFlashAge` (L1691, L10230); drawn by `TaxiMesh.setHighlight` (geometry/taxi.js `setHighlight`) | 275f61bb |
+| `Game/MapPan.swift` | `src/game/camera.js` (`attachDragPan`, `PAN_SLOP`, `PAN_LIMIT_*`); `src/main.js` `cameraTakenOver`, `releaseCameraToPlayer`, the camera return, `panToTaxi`, `lookAtMark`, `lookAtTalker`, `rideHomeAfterPick`, the camera list from `updateCameraReturn` down and the Loco punch (L2432-2499, L5129-5370, L9758-9864); `src/game/pick.js` (the tap's slop); `src/game/farepointers.js` (the pointer's press) | f18cf74e |
+| `Game/Hydraulics.swift`, `Vanish.swift`, `CrushSlowMo.swift` | `src/game/hydraulics.js`, `vanish.js`, `crushslowmo.js` | 820c970f, 0d6711e8, 5c415377 |
+| `Game/Patrol.swift` | `src/game/patrol.js` (the cruiser's life, the pin) | 91374738 |
+| `Game/Robbery.swift` | `src/game/robbery.js` (arrest.js as a protocol) | 91374738 |
+| `Game/BankJob.swift` | `src/game/bankjob.js` (+ main.js's `fares.setBankStop` inputs) | 91374738 |
+| `Game/PoliceHeli.swift` | `src/game/policeheli.js`; main.js `heliTarget` (untraced) | 91374738 |
+| `Game/GameShaders.swift`, `Render/Shaders.metal`: effects, L fade, tree sway | `src/game/gpultrain.js`, `policeheli.js`, `manholesteam.js`, `treesway.js`, `windshield.js`, `src/geometry/lights.js` (`coneNodes`) | 5228e06f |
+| `Game/Race.swift`, `Hydraulics.swift` | `src/game/race.js`, `hydraulics.js` | 91374738 |
+| `Game/CashTrail.swift`, `CopLights.swift`, `SirenGlow.swift`, `RobberyGlow.swift`, `EffectsShared.swift` | `src/game/cashtrail.js`, `coplights.js`, `sirenglow.js`, `robberyglow.js` | 91374738 |
+
+## Handoff (2026-12-15: every slice merged and running in the simulator)
+
+Written for whoever picks the port up next. Slices 0–3 are done; slice 5's traffic, cops,
+collisions, drawbridge, boats, L train, street props and people are merged; the effects and
+ambient motion (`GameFx`) and the fare loop (slice 4's core) are merged, wired into `Game.tick`
+and looked at in the simulator, with the crystal's pie, taps on riders, the route band and the
+in-run HUD (slice 7's `UI/`, merged from `native-ui`). The opening, the sound (slice 6) and the
+run flow (`native-modes`: the title, the backstory, Story days, Arcade waves, the run-end card,
+pause) are merged and wired: the app opens on the title. The street life, the weather, the crash
+(wreck, blast, thrown driver, replay, iris) and the story events (robbery, bank job, patrols,
+helicopter, street race) are merged and wired too, each looked at in the simulator. All on `claude/project-thread-3h9ab3` (worktree
+`~/Code/sim-taxi-metal`; leave the main checkout alone).
+
+**Budget (Tyler, 2026-12-15, later the same day): relaxed.** Up to about four porting agents in
+parallel, `npm run check` once per merge.
+
+**Next, in order.**
+
+1. The LOOKs left (see "The small looks" for the list and why each is still open). (The errands
+   are wired: `Game/Errands.swift`.)
+2. The Release build on Tyler's phone, then a frame-time pass there (`?perf`'s native twin).
+
+When all eight slices are done: build Release and install `com.twanlass.rocketrides.native` on
+Tyler's phone (tdub). Until then, simulator only. Never touch `ios/`.
+
+**The loop, per slice.**
+
+1. Port the JS file for file into `native/RocketRides/RocketRides/<Sim|Game|City>/`.
+2. Prove it against the web:
+   - **Motion**: extend `tools/trace.mjs` and `tools/simtrace`, and diff to zero.
+   - **Looks**: use `native/RocketRides/tools/cycle.sh <rung> [cap]` and `tools/paritysheet.py`.
+3. Commit, push, and run `npm run check` (about 100 s, all green at this handoff).
+4. Save `native/RocketRides/shots/sliceN.jpg` (≤1600 px), write this doc's section and ledger
+   rows, and send a short report.
+
+**Setup a fresh session needs.**
+
+- **The dev server:** `npx vite --port 5199 --strictPort` in the worktree. Station captures and
+  `tools/bake.mjs` read from it.
+- **Keep the Mac awake:** `caffeinate -dimsu`.
+- **Playwright** for the capture tools: `NODE_PATH=$HOME/Code/draw-ui/node_modules`.
+- **The simulator:** iPhone 17 Pro, `957AE975-4FFA-4567-9A2E-936D6C973FA6`.
+- **Build:**
+  `xcodebuild -project native/RocketRides/RocketRides.xcodeproj -scheme RocketRides -configuration Release -sdk iphonesimulator -destination 'platform=iOS Simulator,id=…' -derivedDataPath native/RocketRides/build/sim CODE_SIGNING_ALLOWED=NO build`.
+- **After adding a Swift file:** run `cd native/RocketRides && xcodegen generate`.
+- **The generated inputs:** `node tools/bake.mjs --url http://localhost:5199` and
+  `node tools/simstate.mjs` regenerate `Data/`. Both are git-ignored.
+
+**Gotchas.**
+
+- **Read the JS with its comments stripped by esbuild, not by grep.** The house style breaks long
+  expressions over lines that begin with `*`, so a `grep -v '^\s*\*'` silently deletes the
+  multiplications. Use
+  `require('esbuild').transformSync(src, {loader: 'js', legalComments: 'none'})`.
+- **`createTraffic` and `createLayout` both install global state.** `tools/simstate.mjs` calls
+  `createLayout` a second time after building the traffic for its rig.
+- **Draws are named by mesh, and `top` names the scene's top-level group.** Live mode drops the
+  station draws whose `top` is `taxi` and drives every `car*`/`truck*` mesh by name from
+  `Sim/Vehicles.swift`.
+- **The web reference must be captured with `--adapter hardware`.** Under SwiftShader the sine
+  hashes differ.
+- **Slice 3 must take the taxi's pose from the sim:** `sim/traffic.js`'s `taxiGroup` branch, built
+  from `geometry/taxi.js`. Its `taxiActive` block (the boost, the weave, the pass, the dodge) is
+  the first thing to port. `Traffic.swift` already carries every field those guards read.
+- **The app still needs `-station` for its camera, sun and look.** Before the phone build it needs
+  a camera of its own (the follow camera from `main.js`/`game/camera.js`) and the look state baked
+  rather than taken from a station.

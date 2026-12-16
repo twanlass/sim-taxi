@@ -275,6 +275,7 @@ import { installRoadPaint, createRoadBrush, brush as roadBrushState, roadViewKee
 import { cityNetwork } from './city/roadnet.js';
 import { PALETTE, color as paletteColor, roadsClassic } from './palette.js';
 import { createPerfBot } from './game/perfbot.js';
+import { FIXED_STEP, SEED_RANDOM } from './util/determinism.js';
 
 // `?bot` — the scripted session for profiling (game/perfbot.js). Declared up here, ahead of the
 // fare system and the robbery whose callbacks ask it about the bank, and built in `startRun`.
@@ -2827,7 +2828,12 @@ const PLOW_COVER = 0.45;
 const plow = createPlow({
   rng: makeRng(runSeed + 359), scene, traffic, snow,
   // Its own pool for the spray off the blade (game/plow.js, SPRAY_STEP); none on a dry day.
-  spray: snow ? tagFx(scene, () => createDust(scene, camera, makeRng(runSeed + 361))) : null,
+  // Named apart from the taxi's `dust`, which the native port fills by name (docs/native.md).
+  spray: snow ? tagFx(scene, () => {
+    const pool = createDust(scene, camera, makeRng(runSeed + 361));
+    pool.mesh.name = 'plow-spray';
+    return pool;
+  }) : null,
   // Not until there is a good cover to clear (Tyler, 2026-12-02: "let's not spawn the snowplow until
   // there's a good snow cover on the ground"). In an Arcade snow spell that is the cover at the
   // middle of the city, so the snow has spread over about half of it: 77 s into the spell from a
@@ -3017,7 +3023,7 @@ const locoFlame = tagFx(scene, () => createLocoFlame(scene));
 // its own (`RIVAL_CHASE`, a lifted cruise ceiling), so what it shows is when it is spending it: lit
 // above RACER_FLAME_SPEED, out as it brakes for a corner, the way the player's thumb goes on and off
 // the pill. Off an ordinary car body, so the pipe is at the back of CAR_LEN rather than the taxi's.
-const racerFlame = tagFx(scene, () => createLocoFlame(scene, { back: CAR_LEN / 2 + 0.05 }));
+const racerFlame = tagFx(scene, () => createLocoFlame(scene, { back: CAR_LEN / 2 + 0.05, name: 'racer-flame' }));
 // 1.5× ordinary cruise (8.5): well clear of anything traffic does, and reached a second or so off
 // every corner on the racer's 21.7 ceiling.
 const RACER_FLAME_SPEED = 12.75;
@@ -3053,7 +3059,9 @@ const windshield = tagFx(scene, () => createWindshield(scene, { rng: makeRng(run
 // And the car the taxi hit loses its glass too, on every wreck rather than only an ejection: it is
 // the one that took the blow. Blown out along the taxi's heading, the way its shell slides, with no
 // flash — one burst of light per crash is the taxi's.
-const struckGlass = tagFx(scene, () => createWindshield(scene, { rng: makeRng(runSeed + 921), roadY: ROAD_Y, withFlash: false }));
+const struckGlass = tagFx(scene, () => createWindshield(scene, {
+  rng: makeRng(runSeed + 921), roadY: ROAD_Y, withFlash: false, name: 'struck-glass',
+}));
 
 // The crash replay's recording and its director — see game/replay.js, and REPLAY_LEAD for how the
 // two endings fit together. The boats' wake is left off the tape because the boats are: the world
@@ -4455,7 +4463,7 @@ const skids = tagFx(scene, () => createSkidMarks(scene));
 // A bigger pool than the rubber's because it is laid on every straight, not only in a slide: two
 // stamps per TRACK_STEP at the 34 u/s Loco top is ~162 a second, ~450 alive across a 2.8s life.
 const wetTracks = tagFx(scene, () => createSkidMarks(scene, {
-  tint: paletteColor('wetTrack'), max: 512, life: 2.8, alpha: 0.5, width: 0.55,
+  tint: paletteColor('wetTrack'), max: 512, life: 2.8, alpha: 0.5, width: 0.55, name: 'wet-tracks',
 }));
 
 // Lane-width, so it is sized in world units and needs no pixel factor: it is paint on the road
@@ -9137,6 +9145,8 @@ function tick() {
   // caps that at 0.05s — not a teleport, but still a frame of city the player never saw, and the
   // clamp is there to survive a stalled tab rather than to license stalling on purpose.
   let dt = Math.min(clock.getDelta(), 0.05);
+  // `?fixedstep`: 1/60 s a frame whatever the display does, for the native port's parity traces.
+  if (FIXED_STEP) dt = FIXED_STEP;
 
   // Paused. Nothing updates — not the traffic, not the clocks, not the sky — but the frame is still
   // drawn: with `preserveDrawingBuffer` off, a resize or a rotation with the veil up repaints the
@@ -11794,6 +11804,12 @@ window.__taxi = {
     return projectToScreen(c.x, KERB_H, c.z);
   },
 };
+// The native port's street-life bake (tools/streetstate.mjs) reads what the built city planned for
+// the street modules from here: a test hook, read by nothing in the game.
+window.__taxi.street = {
+  layout, city, props, harbor, lampSpots, donutSite, streetPropPlan, streetProps, roosts, boats, harborShips,
+  frozenPond, boxSpill, flatbed,
+};
 
 // The city is random by default now, so surface the seed prominently — a player who wants that
 // map back needs `?seed=<this>`. `attempts > 1` means the guard rerolled a disconnected layout.
@@ -11803,4 +11819,11 @@ console.log('[taxi] ready', {
   ...(attempts > 1 ? { seedAttempts: attempts } : {}),
 });
 window.__taxi.seed = seed;         // pin this city with ?seed=<this>
+// The native port's station dump (docs/native.md): what the frame is, beyond its meshes, so the
+// app can be put in the same place. The meshes themselves go through tools/rrsc.mjs.
+window.__taxi.station = () => ({
+  seed, runSeed, shot: shot?.name ?? null, fixedStep: FIXED_STEP, seedRandom: SEED_RANDOM,
+  hour: daylight.state.hour,
+  weather: { rain: Boolean(rain?.state?.on), snow: Boolean(snow?.state?.on), squall: squall?.state?.phase ?? null },
+});
 window.__taxi.runSeed = runSeed;   // reproduce a run with ?run=<this>

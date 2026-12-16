@@ -1,0 +1,77 @@
+import Foundation
+import Metal
+
+// The game drawn as one still on the Mac's own GPU, with no simulator: the renderer, the game and
+// the kit as the app builds them (App.swift `GameView.init` and `syncRenderer`), then `-still`.
+// The same launch arguments as the app, e.g.
+//   build/macstill/still -still /tmp/rain.png -play story -steps 300 -weather rain
+// For looking at a change while another session owns the simulator. It is not a parity tool: the
+// stills tools (tools/stills.sh, cycle.sh) are, and they run in the simulator.
+setvbuf(stdout, nil, _IONBF, 0)
+Progress.pageStore = DefaultsStore.shared
+let settings = Settings.fromArguments(nativeScale: 3)
+guard let device = MTLCreateSystemDefaultDevice() else { print("no Metal device"); exit(1) }
+let renderer = try Renderer(device: device, settings: settings)
+let game = try Game(kit: renderer.kit)
+game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
+game.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
+for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game.tick(Game.step) }
+if UserDefaults.standard.bool(forKey: "strike") { game.strikeNow() }
+// -close "zoom[,x,z]", as App.swift reads it: the camera cut onto the taxi (or onto x, z).
+if let cl = UserDefaults.standard.string(forKey: "close")?.split(separator: ",").compactMap({ Double($0) }), let zoom = cl.first, zoom > 0 {
+    let t = game.traffic.taxi
+    print("[native] close: taxi at \(t.x), \(t.z)")
+    game.camera.cutTo(cl.count == 3 ? cl[1] : t.x, cl.count == 3 ? cl[2] : t.z, zoom, 0, game.aspect)
+}
+// -weld <level>: the depot's weld glow held at that level (game/repairfx.js `setGlow`), as the web's
+// `repair-glow-pool`/`-gap` with `material.opacity` pinned by hand, for a still of the two quads.
+if let w = UserDefaults.standard.string(forKey: "weld").flatMap(Double.init), let r = game.fx?.repairFx {
+    for n in [r.pool, r.gap] { n.opacity = w; n.visible = w > 0.01 }
+}
+// -ltrain "x,z": a train parked at cruise where the line passes (x, z), as shot mode's
+// `ltrain.settle(target)`; its fade points and beams as the last tick left them, then re-run for it.
+// A value that starts with a minus is read by UserDefaults as the next flag: lead with a space
+// (`-ltrain " -11.25,-22"`), which is trimmed here.
+func numbers(_ key: String) -> [Double] {
+    UserDefaults.standard.string(forKey: key)?.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) } ?? []
+}
+// -lfade "x,z": one more point the deck thins over, after the board's own (the web's twin: wrap
+// `__taxi.ltrain.setFadePoints` to append it).
+let lfade = numbers("lfade")
+if let l = game.ltrain {
+    let at = numbers("ltrain")
+    if at.count == 2 {
+        l.settle(XZ(x: at[0], z: at[1]))
+        print("[macstill] ltrain settled at \(l.plan.world(l.state.x))")
+    }
+    if at.count == 2 || lfade.count == 2 {
+        l.setFadePoints(game.ltrainFadePoints() + (lfade.count == 2 ? [(lfade[0], lfade[1], nil)] : []))
+        let w = l.plan.world(l.state.x)
+        l.setBeams(max(runningLightsAt(w.x, w.z), game.darkNow))
+    }
+}
+// -steamtime <s>: the manhole steam's clock (`uniforms.uSteamTime.value` on the web).
+if let t = UserDefaults.standard.string(forKey: "steamtime").flatMap(Double.init) { game.fx?.manholeSteam?.time = t }
+// -swaykick "x,z,dirX,dirZ,strength,age": a tree kicked `age` seconds ago (`__taxi.treeSway.kick`, then
+// `update(age)`), for a still of the sway.
+let kick = numbers("swaykick")
+if kick.count == 6, let sway = game.fx?.treeSway {
+    sway.kick(kick[0], kick[1], kick[2], kick[3], kick[4])
+    sway.update(kick[5])
+}
+game.pose()
+renderer.instances = game.vehicles()
+renderer.geometries = game.geometries()
+renderer.pointLights = game.pointLights()
+renderer.shared = game.shaderState()
+if let door = game.doorPatch() { renderer.patchPositions("garage-door", door.positions, version: door.version) }
+let c = game.camera
+let wide = max(1, UserDefaults.standard.double(forKey: "wide"))
+renderer.camera = (c.viewMatrix, Float(c.halfHeight * wide), Float(c.near), Float(c.far))
+renderer.waterTime = Float(game.waterTime)
+renderer.edgeFogTime = Float(game.edgeFogTime)
+if renderer.weatherOn {
+    renderer.weather = game.weatherInputs()
+    renderer.pointsHigh = Float(game.viewSize.y)
+}
+renderer.writeStill(to: settings.still ?? "still.png")

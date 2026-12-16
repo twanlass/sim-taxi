@@ -1,0 +1,365 @@
+// The native app's entry (docs/native.md). Draws a station (the city bake plus a frozen frame's
+// movers) with the ambient traffic running in the Swift sim over it (slice 2), or as one still with
+// -still. Started from native/MetalSpike/SpikeApp.swift.
+import SwiftUI
+import UIKit
+import QuartzCore
+
+@main
+struct RocketRidesApp: App {
+    var body: some Scene {
+        WindowGroup {
+            ZStack {
+                GameHost().ignoresSafeArea()
+                GameOverlay()   // the 2D interface (UI/GameOverlay.swift)
+            }
+                .statusBarHidden(true)
+                .persistentSystemOverlays(.hidden)
+        }
+    }
+}
+
+struct GameHost: UIViewRepresentable {
+    func makeUIView(context: Context) -> GameView { GameView(frame: .zero) }
+    func updateUIView(_ uiView: GameView, context: Context) {}
+}
+
+/// A CAMetalLayer driven by a CADisplayLink at the requested rate, with a one-line overlay of the
+/// stats the renderer logs once a second.
+final class GameView: UIView {
+    override class var layerClass: AnyClass { CAMetalLayer.self }
+    private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+    private var renderer: Renderer?
+    private var settings: Settings!
+    private var link: CADisplayLink?
+    private var timer: Timer?
+    private let label = UILabel()
+    private var seconds = 0
+    private var logURL: URL?
+    private var game: Game?
+    private var lastStep: CFTimeInterval = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        setvbuf(stdout, nil, _IONBF, 0)
+        // The web's localStorage: the week, the mode, the scores, the flags (Game/Progress.swift).
+        Progress.pageStore = DefaultsStore.shared
+        let native = UIScreen.main.nativeScale
+        settings = Settings.fromArguments(nativeScale: native)
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        do { renderer = try Renderer(device: device, settings: settings) } catch { print("[native] load failed: \(error)"); return }
+        // -frozen 1: the kit as it was baked, from the bake's own camera (the look's parity still).
+        if (settings.live || renderer?.kit != nil) && !UserDefaults.standard.bool(forKey: "frozen") {
+            do {
+                game = try Game(kit: renderer?.kit)
+                game!.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
+                game!.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
+                // -steps <n>: that many fixed steps before the first frame (a still of a run under way).
+                // -drive "dx,dy": a thumb held on the stick at that push, with the gas down, for those steps.
+                if let d = UserDefaults.standard.string(forKey: "drive")?.split(separator: ",").compactMap({ Double($0) }), d.count == 2 {
+                    game!.stick = StickVector(dx: d[0], dy: d[1], len: (d[0] * d[0] + d[1] * d[1]).squareRoot())
+                    game!.setPedal("gas")
+                }
+                for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game!.frame(Game.step) }
+                if UserDefaults.standard.bool(forKey: "strike") { game!.strikeNow() }
+                // -close "zoom[,x,z]": a stills aid, the camera cut onto the taxi (or onto x, z) at that zoom
+                // (PLAY_ZOOM is 52; smaller is closer), as the web's `__taxi.controller.cutTo`.
+                if let c = UserDefaults.standard.string(forKey: "close")?.split(separator: ",").compactMap({ Double($0) }), let zoom = c.first, zoom > 0 {
+                    let t = game!.traffic.taxi
+                    game!.camera.cutTo(c.count == 3 ? c[1] : t.x, c.count == 3 ? c[2] : t.z, zoom, 0, game!.aspect)
+                }
+                // -door "side,angle": the taxi's rear door held open (+1 right flank, -1 left), as the web's
+                // `__taxi.traffic.setTaxiDoor(side, angle)`, for a still of the door against the web's.
+                if let d = UserDefaults.standard.string(forKey: "door")?.split(separator: ",").compactMap({ Double($0) }), d.count == 2 {
+                    game!.traffic.setTaxiDoor(d[0], d[1])
+                }
+                game!.pose()
+                syncRenderer()
+                GameUI.shared.attach(game!)   // the stick and the pedals drive it (UI/GameBridge.swift)
+            } catch { print("[native] sim load failed: \(error)") }
+        }
+
+        if let still = settings.still {
+            renderer?.writeStill(to: still)
+            exit(0)
+        }
+
+        isMultipleTouchEnabled = true
+        metalLayer.device = device
+        metalLayer.pixelFormat = Renderer.colorFormat
+        metalLayer.framebufferOnly = !settings.metalFX   // the MetalFX output is blitted in
+        metalLayer.maximumDrawableCount = 3
+        metalLayer.contentsScale = settings.metalFX ? native : settings.scale
+        contentScaleFactor = metalLayer.contentsScale
+        ClipLayerUIView.scale = metalLayer.contentsScale   // the New Move clip at the city's own density
+
+        label.font = .monospacedSystemFont(ofSize: 11, weight: .medium)
+        label.textColor = .white
+        label.backgroundColor = UIColor(white: 0, alpha: 0.55)
+        label.numberOfLines = 2
+        addSubview(label)
+        label.isHidden = !UserDefaults.standard.bool(forKey: "hud")   // -hud 1: the timing overlay (docs/native.md)
+
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        logURL = docs.appendingPathComponent("perf-\(settings.tag).log")
+        try? "".write(to: logURL!, atomically: true, encoding: .utf8)
+        log("[native] config \(settings.tag): scale \(settings.scale) metalfx \(settings.metalFX) shadows \(settings.shadows) fps \(settings.fps) " +
+            "thermal \(thermalName())")
+
+        let link = CADisplayLink(target: self, selector: #selector(step))
+        let r = Float(settings.fps)
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: r, maximum: r, preferred: r)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.second() }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    // The map under the controls (docs/native.md, "The map in the hand"). The stick and the pedals
+    // are `ControlsRecognizer`'s (UI/ControlsView.swift), as they are elements over the canvas on
+    // the web; every other touch lands here, on the city, and is what the web's canvas listeners
+    // make of it: a drag pans the map (game/camera.js `attachDragPan`), a lift that did not slide is
+    // a tap on whatever is under it (game/pick.js), and any touch holds the camera's idle return
+    // (main.js L5279). The fare pointers on the frame's edge sit over the city and take their own
+    // presses (farepointers.js): a tap there rides the camera out to the mark (`lookAtMark`).
+    private struct MapTouch {
+        var id: Int; var at: CGPoint; var primary: Bool
+        var pointer: (id: Int, world: SIMD2<Double>)? = nil
+        /// On a talker's tag: the depot line's while it waits at the screen edge, the racer's always.
+        var tag: (channel: HUDModel.SpeechChannel, atEdge: Bool)? = nil
+    }
+    private var mapTouches: [ObjectIdentifier: MapTouch] = [:]
+
+    private func ndc(_ p: CGPoint) -> SIMD2<Double> {
+        SIMD2(Double(p.x / bounds.width) * 2 - 1, 1 - Double(p.y / bounds.height) * 2)
+    }
+    private func controls() -> ControlsRecognizer? {
+        window?.gestureRecognizers?.lazy.compactMap { $0 as? ControlsRecognizer }.first
+    }
+    /// A pointer under the finger, while they take taps: on screen, in a run, the HUD not away.
+    private func pointerAt(_ p: CGPoint) -> HUDModel.FarePointer? {
+        let m = GameUI.shared.model
+        guard m.inRun, !m.replaying, !m.hudAway, !m.gameOver, let layout = m.layout else { return nil }
+        return FarePointers.hit(p, m.farePointers, w: layout.size.width, h: layout.size.height, safe: layout.safe)
+    }
+
+    /// A talker's tag under the finger, placed as SpeechView draws it, with its `::before { inset:
+    /// -12px }` pad: the racer's always (`#race-talk .speech-tag-pin`), the depot line's only while
+    /// it waits at the screen edge (`.can-edge-tap`, speech.js `onEdgeTap`).
+    private func tagAt(_ p: CGPoint) -> (channel: HUDModel.SpeechChannel, atEdge: Bool)? {
+        let m = GameUI.shared.model
+        guard let layout = m.layout, !m.gameOver else { return nil }
+        for channel in [HUDModel.SpeechChannel.raceTalk, .depotCall] {
+            guard let b = m.bubbles[channel], let anchor = m.anchorLive.points[channel] ?? b.anchor else { continue }
+            let place = Speech.placeSpeech(tx: anchor.x, ty: anchor.y, Speech.TAG, Speech.TAG, layout.size.width, layout.size.height, layout.safe, tag: true)
+            if channel == .depotCall && (place.onScreen || game?.shell?.depotEdgeTap == nil) { continue }
+            if CGRect(x: place.left - 12, y: place.top - 12, width: Speech.TAG + 24, height: Speech.TAG + 24).contains(p) {
+                return (channel, !place.onScreen)
+            }
+        }
+        return nil
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let game, game.skipReplay() { return }    // a tap anywhere skips the crash replay (main.js skipReplay)
+        // A tap on the city skips the vignette (main.js skipVignette), and a repair visit unless it
+        // lands on a rider or a package.
+        if let game, game.skipOpening(at: touches.first.map { ndc($0.location(in: self)) }) { return }
+        guard let game else { return }
+        let ours = controls()
+        // `isPrimary`: the first finger down when no other is (anywhere: a thumb on the stick or a
+        // pedal makes a map finger a second touch, and a second touch never pans).
+        let others = (event?.allTouches ?? []).filter { !touches.contains($0) && $0.phase != .ended && $0.phase != .cancelled }
+        var first = others.isEmpty
+        for t in touches.sorted(by: { $0.timestamp < $1.timestamp }) {
+            if ours?.owns(t) == true { continue }
+            let p = t.location(in: self)
+            let id = ObjectIdentifier(t).hashValue
+            if let tag = tagAt(p) {
+                mapTouches[ObjectIdentifier(t)] = MapTouch(id: id, at: p, primary: first, tag: tag)
+            } else if let pointer = pointerAt(p) {
+                mapTouches[ObjectIdentifier(t)] = MapTouch(id: id, at: p, primary: first, pointer: (pointer.id, pointer.world))
+                if first { GameUI.shared.model.heldPointer = pointer.id }
+            } else {
+                mapTouches[ObjectIdentifier(t)] = MapTouch(id: id, at: p, primary: first, pointer: nil)
+                game.mapCamera.fingerDown(id: id, primary: first, x: Double(p.x), y: Double(p.y))
+            }
+            first = false
+        }
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let game else { return }
+        for t in touches {
+            guard let m = mapTouches[ObjectIdentifier(t)] else { continue }
+            let p = t.location(in: self)
+            if m.tag != nil { continue }
+            if let pointer = m.pointer {
+                // The dip lets go the moment the press has slid too far to act (farepointers.js `hold`).
+                if hypot(p.x - m.at.x, p.y - m.at.y) > TAP_SLOP, GameUI.shared.model.heldPointer == pointer.id {
+                    GameUI.shared.model.heldPointer = nil
+                }
+            } else {
+                game.mapCamera.fingerMove(id: m.id, primary: m.primary, x: Double(p.x), y: Double(p.y))
+            }
+        }
+    }
+    private func lifted(_ touches: Set<UITouch>, cancelled: Bool) {
+        guard let game else { return }
+        for t in touches {
+            guard let m = mapTouches.removeValue(forKey: ObjectIdentifier(t)) else { continue }
+            let p = t.location(in: self)
+            let still = hypot(p.x - m.at.x, p.y - m.at.y)
+            if let tag = m.tag {
+                // speech.js's edge press: the primary pointer, not slid past TAP_SLOP. The racer's
+                // tag is the root's `pointerup` too (main.js L3624) when the edge press is not taken.
+                let pressed = !cancelled && m.primary && still <= TAP_SLOP
+                if tag.channel == .depotCall {
+                    if pressed { _ = game.shell?.depotEdgeTap?() }
+                } else if !cancelled {
+                    if !(pressed && tag.atEdge && game.story?.raceEdgeTapped() == true) { game.story?.raceTalkTapped() }
+                }
+                continue
+            }
+            if let pointer = m.pointer {
+                if GameUI.shared.model.heldPointer == pointer.id { GameUI.shared.model.heldPointer = nil }
+                // farepointers.js takes the primary pointer's press only, as the map's drag does.
+                if !cancelled && m.primary && still <= TAP_SLOP { game.lookAtMark(pointer.world.x, pointer.world.y) }
+                if !cancelled && still < 16 { game.shell?.tapped() }
+                continue
+            }
+            let tap = game.mapCamera.fingerUp(id: m.id, x: Double(p.x), y: Double(p.y), cancelled: cancelled)
+            // The tutorial answers a tap anywhere (its `click` on window, `shouldIgnoreTap`: not a drag).
+            if !cancelled && still < 16 && !game.mapCamera.pan.didPan() { game.shell?.tapped() }
+            // pick.js answers the primary finger that lifts where it landed (`tap`); its `click` (iOS
+            // sends one for a tap even with a thumb on the gas) answers a second finger the same way.
+            let clicked = !m.primary && !cancelled && still <= TAP_SLOP && !game.mapCamera.pan.didPan()
+            if tap || clicked { _ = game.tap(ndc(p)) }
+            game.mapCamera.settle()
+        }
+    }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { lifted(touches, cancelled: false) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { lifted(touches, cancelled: true) }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let s = metalLayer.contentsScale
+        metalLayer.drawableSize = CGSize(width: (bounds.width * s).rounded(), height: (bounds.height * s).rounded())
+        label.frame = CGRect(x: safeAreaInsets.left + 8, y: 8, width: 520, height: 32)
+    }
+
+    @objc private func step() {
+        guard bounds.width > 0 else { return }
+        let t0 = CACurrentMediaTime()
+        var t1 = t0, t2 = t0, t3 = t0
+        if let game, let link {
+            game.viewSize = SIMD2(Double(bounds.width), Double(bounds.height))
+            game.advance(lastStep == 0 ? 0 : link.targetTimestamp - lastStep)
+            lastStep = link.targetTimestamp
+            t1 = CACurrentMediaTime()
+            ClipStillsAid.step(game)                   // -newmove: a New Move card on demand
+            GameUI.shared.feed(game, size: bounds.size)
+            t2 = CACurrentMediaTime()
+            syncRenderer()
+            t3 = CACurrentMediaTime()
+        }
+        // Under a shut iris the screen is black: draw nothing. Asking for a drawable there is also
+        // what stalled — the black covers the layer, Core Animation stops handing drawables back,
+        // and `nextDrawable()` waited out its full second, twice per run end.
+        if let film = game?.clips.film {
+            // A New Move card is filming its clip (Game/MoveClip.swift): the city through the clip's
+            // camera into the card's own layer, and this layer not presented at all, so it holds its
+            // last frame, the city as the card found it (moveclip.js's `#freeze-frame` still). Nothing
+            // until SwiftUI has put the card's layer up.
+            if let card = ClipLayerUIView.current, card.ready {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                card.metalLayer.opacity = Float(film.alpha)     // the loop's seam, over the print's white
+                CATransaction.commit()
+                renderer?.frame(layer: card.metalLayer)
+            }
+        } else if !GameUI.shared.model.irisShut { renderer?.frame(layer: metalLayer) }
+        noteHitch(t0, t1, t2, t3, CACurrentMediaTime())
+    }
+
+    /// A frame whose main-thread time, or gap since the last one (SwiftUI's layout and commit run
+    /// between our callbacks), is over 25 ms: logged with where it went, and what screen was up.
+    private var lastStepEnd = 0.0
+    private func noteHitch(_ t0: Double, _ t1: Double, _ t2: Double, _ t3: Double, _ t4: Double) {
+        defer { lastStepEnd = t4 }
+        let outside = lastStepEnd == 0 ? 0 : t0 - lastStepEnd
+        guard t4 - t0 > 0.025 || outside > 0.025 else { return }
+        log(String(format: "[hitch] t=%.2f game %.1f feed %.1f sync %.1f encode %.1f between %.1f ms screen %@",
+                   t0, (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, (t4 - t3) * 1000, outside * 1000,
+                   "\(GameUI.shared.model.screen)"))
+    }
+
+    /// Hands the frame's state to the renderer: the vehicles' instances and the game's camera.
+    private func syncRenderer() {
+        guard let game, let renderer else { return }
+        renderer.instances = game.vehicles()
+        renderer.geometries = game.geometries()
+        renderer.pointLights = game.pointLights()
+        renderer.shared = game.shaderState()
+        if let door = game.doorPatch() { renderer.patchPositions("garage-door", door.positions, version: door.version) }
+        if let film = game.clips.film {
+            renderer.camera = film.camera(near: game.camera.near, far: game.camera.far)
+            renderer.waterTime = Float(game.waterTime)
+            renderer.edgeFogTime = Float(game.edgeFogTime)
+            if renderer.weatherOn {
+                renderer.weather = game.weatherInputs()
+                renderer.pointsHigh = Float(film.card.h)
+            }
+        } else if renderer.kit != nil {
+            let c = game.camera
+            // -wide <k>: draw the same frame k times wider, to see the board around the taxi in a still.
+            let wide = max(1, UserDefaults.standard.double(forKey: "wide"))
+            renderer.camera = (c.viewMatrix, Float(c.halfHeight * wide), Float(c.near), Float(c.far))
+            renderer.waterTime = Float(game.waterTime)
+            renderer.edgeFogTime = Float(game.edgeFogTime)
+            if renderer.weatherOn {
+                renderer.weather = game.weatherInputs()
+                renderer.pointsHigh = Float(bounds.height)
+            }
+        }
+    }
+
+    private func second() {
+        guard let renderer else { return }
+        seconds += 1
+        let s = renderer.tick()
+        let ds = metalLayer.drawableSize
+        let line = String(format: "[native] t=%d fps %.0f gpu med %.2f ms p95 %.2f ms thermal %@ drawable %dx%d",
+                          seconds, s.fps, s.median, s.p95, thermalName(), Int(ds.width), Int(ds.height))
+        log(line)
+        label.text = String(format: " %@  %.0f fps\n GPU med %.2f p95 %.2f ms  %@", settings.tag, s.fps, s.median, s.p95, thermalName())
+        if settings.duration > 0 && Double(seconds) >= settings.duration {
+            let sum = renderer.summary()
+            let json = String(data: try! JSONEncoder().encode(sum), encoding: .utf8)!
+            log("SUMMARY \(settings.tag) \(json) thermal \(thermalName())")
+            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            try? json.write(to: docs.appendingPathComponent("summary-\(settings.tag).json"), atomically: true, encoding: .utf8)
+            exit(0)
+        }
+    }
+
+    private func log(_ line: String) {
+        print(line)
+        fflush(stdout)
+        guard let logURL, let h = try? FileHandle(forWritingTo: logURL) else { return }
+        h.seekToEndOfFile()
+        h.write((line + "\n").data(using: .utf8)!)
+        try? h.close()
+    }
+
+    private func thermalName() -> String {
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: return "nominal"
+        case .fair: return "fair"
+        case .serious: return "serious"
+        case .critical: return "critical"
+        @unknown default: return "unknown"
+        }
+    }
+}
+

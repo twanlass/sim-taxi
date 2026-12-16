@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  No entitlements: a device build of the native app without Game Center, for while Xcode has no
+  developer account signed in (docs/native.md, "Game Center"). Pass it as
+  CODE_SIGN_ENTITLEMENTS=NoGameCenter.entitlements. An empty CODE_SIGN_ENTITLEMENTS= does not work:
+  automatic signing still asks the profile for Game Center.
+-->
+<plist version="1.0">
+<dict/>
+</plist>

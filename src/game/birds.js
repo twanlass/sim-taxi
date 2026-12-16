@@ -290,6 +290,10 @@ export function parkAreas(layout) {
   return areas.filter((a) => a.x1 - a.x0 > PARK_INSET * 2.5 && a.z1 - a.z0 > PARK_INSET * 2.5);
 }
 
+// Each flock's pools are named by the order the flocks were built in (`birds-0-body`, ...): the
+// native port fills an instanced pool by its name (docs/native.md).
+let flockCount = 0;
+
 /**
  * One flock, settled in a park and left to get on with it.
  *
@@ -357,10 +361,13 @@ export function createBirds(scene, rng, layout, { avoid = () => [], keepOut = []
   // without this, every one traced a bird-shaped stroke of yellow. See stampGhostMask.
   stampGhostMask(material);
 
+  const flockName = `birds-${flockCount++}`;
   const body = new THREE.InstancedMesh(birdBodyGeometry(), material, count);
+  body.name = `${flockName}-body`;
   const wings = [-1, 1].map((side) => {
     const mesh = new THREE.InstancedMesh(birdWingGeometry(side), material, count);
     mesh.userData.side = side;
+    mesh.name = `${flockName}-wing-${side < 0 ? 'left' : 'right'}`;
     return mesh;
   });
   const meshes = [body, ...wings];
