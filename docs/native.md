@@ -1263,6 +1263,43 @@ These are the checks that only the phone can answer, to run when it is back:
 Which web commit each ported file matches. A Swift file whose source has moved on since is
 out of date.
 
+**What has moved on: `node native/RocketRides/tools/websince.mjs`.** It reads this table and
+lists, for each Swift file, the commits since its row's commit that touched the row's web sources
+(`git log <commit>..HEAD -- <sources>`), with the date, the subject and which of the sources each
+one touched, then a count:
+
+```
+Game/Fares.swift  (since 07397d63; 2 commits)
+  039a9a74  2026-12-06  People cast one shadow draw instead of nine (rigid-skinned proxy in the movers' map) (#934)
+      src/geometry/person.js
+  05e03db3  2026-12-05  Court players and skaters scatter from the taxi (?scatter=classic drives through) (#923)
+      src/geometry/person.js
+
+1 of 1 ported Swift file have web commits to carry over: 2 distinct commits since their ledger entries, up to 5d983a5e (port commits left out).
+```
+
+`--file <name>` keeps the rows whose Swift names contain it, `--since <rev>` measures every file
+from one commit instead of its own row's, `--to <rev>` stops there instead of HEAD, `--all`
+lists the up-to-date files too, and `--web-only` drops `[port]` commits (ones that also touched
+`native/`: the port's own trace hooks in `src/`, usually nothing to carry over). It warns on
+a source that is not a file at `--to` (moved, removed, or misread) and on a commit that does
+not resolve.
+
+To keep it reading the table right, write rows the way they are written now. Put every file
+in backticks. A bare name (`progress.js`) belongs to the folder of the name before it in the same
+cell. A backticked word without a file extension (`applyWeather`) is ignored. A row whose source
+is "the same" uses the row above's sources, and "`src/game/` files of the same names" means each
+Swift name lower-cased as `.js`. A row with one commit per Swift file and per source pairs them
+in order. Any other row with several commits is measured from its oldest. When a file is checked
+again, update its commit here. That is what clears it from the list.
+
+Two things about the answer. The commit range is git's, so a row's commit on a side branch
+(91374738 is the procmat branch, which forked before some of `main`'s December commits) also lists
+the `main` commits that branch didn't have. They are real differences from the source the row was
+checked against, but they may already be in the Swift. And the tool is not part of `npm run check`:
+its answer changes with every web commit, so as a check it would fail for no fault, and a shallow
+clone could not resolve the older commits.
+
 | Swift | Web source | Web commit |
 |---|---|---|
 | `Render/ProcMat.h` | `src/city/procmat.js` (lite tier) | 49b048b2 |
@@ -1273,7 +1310,7 @@ out of date.
 | `Render/Shaders.metal`: water | `src/city/gpuwater.js`, `src/city/riverwater.js` | 91374738 |
 | `Render/Shaders.metal`: weather hooks, `Render/WeatherRender.swift` | `src/game/gpuwet.js`, `gpulit.js`, `gpurain.js`, `gpusnowfall.js`, `gpulens.js`, `rain.js` (the mirror), `src/util/gpuclouds.js`, `gpusnow.js`, `src/geometry/lights.js` (`coneMaterial`) | 91374738 |
 | `Render/Weather/*.h`, `*.metal` | the same | 91374738 |
-| `Game/LookState.swift`, `Squall.swift`, `Rain.swift`, `Snow.swift`, `Plow.swift`, `Lightning.swift`, `Weather.swift`, `Daylight.swift`, `CityLights.swift`, `HolidayLights.swift`, `Rink.swift` | `src/main.js` `applyWeather`, `src/game/squall.js`, `rain.js`, `snow.js`, `plow.js`, `lightning.js`, `weather.js`, `daylight.js`, `citylights.js`, `holidaylights.js`, `src/city/rink.js` | 91374738 |
+| `Game/LookState.swift`, `Squall.swift`, `Rain.swift`, `Snow.swift`, `Plow.swift`, `Lightning.swift`, `Weather.swift`, `Daylight.swift`, `CityLights.swift`, `HolidayLights.swift`, `Rink.swift` | `src/main.js` `applyWeather`, `src/game/squall.js`, `rain.js`, `snow.js`, `plow.js`, `lightning.js`, `weather.js`, `daylight.js`, `citylights.js`, `holidaylights.js`, `rink.js` | 91374738 |
 | `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |
 | `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | b5753cb5 |
 | `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |
@@ -1307,7 +1344,7 @@ out of date.
 | `Audio/GameAudio.swift`, `AppAudio.swift` | `src/main.js`: every `sfx.*` call and the haptic beside it, `placeAt`, `sirenLevel`, `ambientLevels`, `cityOneShots`, `driveThruSpeaker` | ce2a023c |
 | `Audio/SfxEngine.swift`, `DashRadioUnit.swift` | the Web Audio graph `sfx.js` builds (the backend; no file of its own) | 33827121 |
 | `Platform/Haptics.swift`, `HapticPatterns.swift` | `src/util/haptics.js`, `ios/SimTaxi/HapticsBridge.swift`, `ComboHaptics.swift` | b6ab0d89 |
-| `Platform/GameCenter.swift`, `UI/GameBridge.swift` (`attachGameCenter`, `showScores`) | `src/util/gamecenter.js`, `src/game/titlescreen.js` (the Scores row), `src/main.js` (`submitArcadeRun`, `initGameCenter`), `ios/SimTaxi/GameCenterBridge.swift` | 91374738 |
+| `Platform/GameCenter.swift`, `UI/GameBridge.swift` (`attachGameCenter`, `showScores`) | `src/util/gamecenter.js`, `src/game/titlescreen.js` (the Scores row), `src/main.js` (`submitArcadeRun`, `initGameCenter`), `ios/SimTaxi/GameCenterBridge.swift` | 275f61bb |
 | `Platform/Governor.swift` | `src/game/governor.js` | 6942d3ad |
 | `Game/StreetMath.swift` | three r0.180 (`Euler` to `Quaternion` on any order, `setFromAxisAngle`, `slerp`) | 07397d63 |
 | `Game/Birds.swift`, `Ducks.swift`, `Gulls.swift` | `src/game/birds.js`, `ducks.js`, `gulls.js` (+ `src/geometry/bird.js`'s numbers) | 07397d63 |
