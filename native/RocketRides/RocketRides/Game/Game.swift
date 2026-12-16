@@ -41,6 +41,8 @@ final class Game {
     private(set) var roadwork: Roadwork?
     private(set) var flatbed: Flatbed?
     private(set) var boxSpill: BoxSpill?
+    /// main.js's glue round the street's smashes: the combo, the fuel, the shake, the dust (Game/SmashWire.swift).
+    private(set) lazy var smashPay = makeSmashPay()
     private(set) var fire: Fire?
     private(set) var garbage: Garbage?
     /// The taxi's trail and the ambient motion (Data/ambient.json).
@@ -273,8 +275,13 @@ final class Game {
                 boats = Boats(rng: Rng(Int(runSeed) + 401), drawbridge: drawbridge)
                 ltrain = LTrain(rng: Rng(Int(runSeed) + 421))
                 streetProps = StreetProps(plan: w.streetProps.plan, halves: w.streetProps.halves, rng: Rng(Int(runSeed) + 212))
-                // L3405-3410: the buzz and the crash of a box or a cart. Its combo step is not wired here.
-                streetProps?.onSmash.append { [unowned self] kind, _, _ in self.onSound?(.propSmash(cart: kind == "cart")) }
+                // L2817 `{ dust }`, and L3405-3414: the buzz and the crash of a box or a cart, its half
+                // step on the meter and its shake (Game/SmashPay.swift).
+                streetProps?.dust = { [unowned self] x, z, yaw, count, power in self.fx?.dust.burst(x, z, yaw, count, power) }
+                streetProps?.onSmash.append { [unowned self] kind, _, _ in
+                    self.onSound?(.propSmash(cart: kind == "cart"))
+                    self.smashPay.propSmash(kind: kind)
+                }
             } else {
                 print("[native] world.json does not match this port: \(bad.prefix(4))")
             }
@@ -403,10 +410,11 @@ final class Game {
                 self.camera.kickShake(0.35 * amp)                                    // L3396
                 self.onSound?(.roadworkBump(amp: amp))
             }
-            // L3373-3391: the trestle's crash, and the Stuntman's buzz once per street (not on the
-            // way out). The combo and the fuel that go with it are not wired here.
+            // L3376-3392: the trestle's crash, and the Stuntman's buzz once per street (not on the
+            // way out); its combo step, its fuel, the shake and the dust are Game/SmashPay.swift's.
             rw.onSmash { [unowned self] e in
                 self.onSound?(.roadworkSmash(stunt: !e.exit && !(self.fares?.state.gameOver ?? false)))
+                self.smashPay.roadworkSmash(e)
             }
             // For stills (`-close`): where the zone went and where its crew stands.
             rw.onPlaced { [unowned rw] e in
@@ -418,9 +426,17 @@ final class Game {
         flatbed = Flatbed(rng: Rng(run + 523), kit: kit, traffic: traffic, offScreen: { [unowned self] x, z in
             let s = self.camera.project(SIMD3(x, 1, z)); return abs(s.x) > 1.05 || abs(s.y) > 1.05
         })
-        flatbed?.onSmash { [unowned self] e in if e.byTaxi { self.onSound?(.flatbedSmash) } }   // L3521
+        flatbed?.onSmash { [unowned self] e in                                                  // L3521
+            if e.byTaxi { self.onSound?(.flatbedSmash) }
+            self.smashPay.flatbedSmash(e)
+        }
+        flatbed?.onLand { [unowned self] e in self.smashPay.flatbedLand(e) }                    // L3532
         boxSpill = BoxSpill(rng: Rng(run + 529), traffic: traffic)
-        boxSpill?.onPunt { [unowned self] e in if e.byTaxi { self.onSound?(.boxPunt) } }        // L3539
+        boxSpill?.onLand { [unowned self] e in self.smashPay.boxLand(e) }                       // L3538
+        boxSpill?.onPunt { [unowned self] e in                                                  // L3539
+            if e.byTaxi { self.onSound?(.boxPunt) }
+            self.smashPay.boxPunt(e)
+        }
         guard let surl = Bundle.main.url(forResource: "street", withExtension: "json"),
               let raw = try? Data(contentsOf: surl),
               let street = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any] else {
@@ -842,6 +858,7 @@ final class Game {
         taxi.swipeOffset = 0; taxi.swipeSlope = 0
         streetProps?.update(dt, StreetPropsTaxi(x: taxi.x, z: taxi.z, yaw: taxi.yaw, v: taxi.v, free: true,
                                                 crashed: taxi.crashed, staged: taxi.staged, passOffset: taxi.passOffset))  // L9515
+        smashAid(dt)                                         // `-smash <s>` (Game/SmashWire.swift)
         // main.js L9306-9535: the pedals, then the taxi's flags, then the wheel.
         boost.update(dt)
         boost.state.fuel = BOOST_DURATION     // Joystick mode's tank is bottomless
