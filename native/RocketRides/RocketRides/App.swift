@@ -7,6 +7,10 @@ import QuartzCore
 
 @main
 struct RocketRidesApp: App {
+    /// The startup screen's word before anything else (UI/SplashHost.swift): read and ready before
+    /// SwiftUI's first layout, so the first frame it presents already has ROCKET RIDES on it.
+    init() { SplashDirector.shared.launch() }
+
     var body: some Scene {
         WindowGroup {
             ZStack {
@@ -47,44 +51,76 @@ final class GameView: UIView {
         let native = UIScreen.main.nativeScale
         settings = Settings.fromArguments(nativeScale: native)
         guard let device = MTLCreateSystemDefaultDevice() else { return }
-        do { renderer = try Renderer(device: device, settings: settings) } catch { print("[native] load failed: \(error)"); return }
-        // -frozen 1: the kit as it was baked, from the bake's own camera (the look's parity still).
-        if (settings.live || renderer?.kit != nil) && !UserDefaults.standard.bool(forKey: "frozen") {
-            do {
-                game = try Game(kit: renderer?.kit)
-                game!.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
-                game!.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
-                // -steps <n>: that many fixed steps before the first frame (a still of a run under way).
-                // -drive "dx,dy": a thumb held on the stick at that push, with the gas down, for those steps.
-                if let d = UserDefaults.standard.string(forKey: "drive")?.split(separator: ",").compactMap({ Double($0) }), d.count == 2 {
-                    game!.stick = StickVector(dx: d[0], dy: d[1], len: (d[0] * d[0] + d[1] * d[1]).squareRoot())
-                    game!.setPedal("gas")
-                }
-                for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game!.frame(Game.step) }
-                game!.titleAid()                 // -titleat <t> [-titleplay <p>]: a still of the title's backdrop
-                if UserDefaults.standard.bool(forKey: "strike") { game!.strikeNow() }
-                // -close "zoom[,x,z]": a stills aid, the camera cut onto the taxi (or onto x, z) at that zoom
-                // (PLAY_ZOOM is 52; smaller is closer), as the web's `__taxi.controller.cutTo`.
-                if let c = UserDefaults.standard.string(forKey: "close")?.split(separator: ",").compactMap({ Double($0) }), let zoom = c.first, zoom > 0 {
-                    let t = game!.traffic.taxi
-                    game!.camera.cutTo(c.count == 3 ? c[1] : t.x, c.count == 3 ? c[2] : t.z, zoom, 0, game!.aspect)
-                }
-                // -door "side,angle": the taxi's rear door held open (+1 right flank, -1 left), as the web's
-                // `__taxi.traffic.setTaxiDoor(side, angle)`, for a still of the door against the web's.
-                if let d = UserDefaults.standard.string(forKey: "door")?.split(separator: ",").compactMap({ Double($0) }), d.count == 2 {
-                    game!.traffic.setTaxiDoor(d[0], d[1])
-                }
-                game!.pose()
-                syncRenderer()
-                GameUI.shared.attach(game!)   // the stick and the pedals drive it (UI/GameBridge.swift)
-            } catch { print("[native] sim load failed: \(error)") }
-        }
-
+        // -still: one frame written and out, synchronously, as the stills tools expect.
         if let still = settings.still {
+            install(GameView.build(device: device, settings: settings, progress: nil))
             renderer?.writeStill(to: still)
             exit(0)
         }
+        // Everything else loads off the main thread, behind the startup screen's word (boot.js's
+        // order: the word first, then the game's import). Before this ran here, synchronously inside
+        // SwiftUI's first layout, and a cold launch showed nothing at all until the city was read and
+        // every pipeline compiled (docs/native.md, "The startup screen").
+        let settings = self.settings!
+        let splash = SplashDirector.shared
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            splash.mark("load start")
+            let built = GameView.build(device: device, settings: settings, progress: splash.progress)
+            splash.loadScene()
+            DispatchQueue.main.async { self?.install(built) }
+        }
+        setUpLayer(device: device, native: native)
+    }
 
+    /// What loads off the main thread: the renderer (the city and kit read, every pipeline compiled)
+    /// and the game, with the steps a launch argument asks for. Touches no view.
+    private static func build(device: MTLDevice, settings: Settings, progress: ((String, Double) -> Void)?) -> (Renderer?, Game?) {
+        let renderer: Renderer
+        do { renderer = try Renderer(device: device, settings: settings, progress: progress) } catch { print("[native] load failed: \(error)"); return (nil, nil) }
+        progress?("game", 0)
+        // -frozen 1: the kit as it was baked, from the bake's own camera (the look's parity still).
+        guard (settings.live || renderer.kit != nil) && !UserDefaults.standard.bool(forKey: "frozen") else { return (renderer, nil) }
+        do {
+            let game = try Game(kit: renderer.kit)
+            progress?("traffic", 0)
+            game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
+            game.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
+            // -steps <n>: that many fixed steps before the first frame (a still of a run under way).
+            // -drive "dx,dy": a thumb held on the stick at that push, with the gas down, for those steps.
+            if let d = UserDefaults.standard.string(forKey: "drive")?.split(separator: ",").compactMap({ Double($0) }), d.count == 2 {
+                game.stick = StickVector(dx: d[0], dy: d[1], len: (d[0] * d[0] + d[1] * d[1]).squareRoot())
+                game.setPedal("gas")
+            }
+            for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game.frame(Game.step) }
+            game.titleAid()                 // -titleat <t> [-titleplay <p>]: a still of the title's backdrop
+            return (renderer, game)
+        } catch { print("[native] sim load failed: \(error)"); return (renderer, nil) }
+    }
+
+    /// The loaded renderer and game, on the main thread: the last launch arguments, then the UI.
+    private func install(_ built: (Renderer?, Game?)) {
+        renderer = built.0
+        game = built.1
+        guard let game else { return }
+        if UserDefaults.standard.bool(forKey: "strike") { game.strikeNow() }
+        // -close "zoom[,x,z]": a stills aid, the camera cut onto the taxi (or onto x, z) at that zoom
+        // (PLAY_ZOOM is 52; smaller is closer), as the web's `__taxi.controller.cutTo`.
+        if let c = UserDefaults.standard.string(forKey: "close")?.split(separator: ",").compactMap({ Double($0) }), let zoom = c.first, zoom > 0 {
+            let t = game.traffic.taxi
+            game.camera.cutTo(c.count == 3 ? c[1] : t.x, c.count == 3 ? c[2] : t.z, zoom, 0, game.aspect)
+        }
+        // -door "side,angle": the taxi's rear door held open (+1 right flank, -1 left), as the web's
+        // `__taxi.traffic.setTaxiDoor(side, angle)`, for a still of the door against the web's.
+        if let d = UserDefaults.standard.string(forKey: "door")?.split(separator: ",").compactMap({ Double($0) }), d.count == 2 {
+            game.traffic.setTaxiDoor(d[0], d[1])
+        }
+        game.pose()
+        syncRenderer()
+        GameUI.shared.attach(game)   // the stick and the pedals drive it (UI/GameBridge.swift)
+        SplashDirector.shared.gameAttached { GameUI.shared.releaseTitle() }
+    }
+
+    private func setUpLayer(device: MTLDevice, native: CGFloat) {
         isMultipleTouchEnabled = true
         metalLayer.device = device
         metalLayer.pixelFormat = Renderer.colorFormat
@@ -279,7 +315,10 @@ final class GameView: UIView {
                 CATransaction.commit()
                 renderer?.frame(layer: card.metalLayer)
             }
-        } else if !GameUI.shared.model.irisShut { renderer?.frame(layer: metalLayer) }
+        } else if !GameUI.shared.model.irisShut && !SplashDirector.shared.hidesGame {
+            // Under the startup screen's opaque black, once its warm frames are drawn, nothing.
+            renderer?.frame(layer: metalLayer)
+        }
         noteHitch(t0, t1, t2, t3, CACurrentMediaTime())
     }
 

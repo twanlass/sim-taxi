@@ -41,6 +41,12 @@ targets:
         buildPhase: resources
       - path: Data/story.json
         buildPhase: resources
+      # The startup screen (`node tools/splashbake.mjs`): the word, read before anything else, and
+      # the taxi and effect pools it drops, read behind the word with the game.
+      - path: Data/splash.json
+        buildPhase: resources
+      - path: Data/splashscene.json
+        buildPhase: resources
       # The New Move clips' reels (`node tools/cliptrace.mjs --reels`). Optional: without it the cards
       # show their keys alone.
       - path: Data/reels.json
@@ -92,7 +98,10 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # As ios/SimTaxi/Info.plist: no export-compliance question on every TestFlight upload.
         ITSAppUsesNonExemptEncryption: false
-        UILaunchScreen: {}
+        # Black, as the startup screen's void (palette.js splashVoid): a cold start goes launch screen,
+        # word, game without a flash of the system background (docs/native.md, "The startup screen").
+        UILaunchScreen:
+          UIColorName: SplashVoid
         UIRequiresFullScreen: true
         UIStatusBarHidden: true
         UIFileSharingEnabled: true

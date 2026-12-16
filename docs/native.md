@@ -146,6 +146,8 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-titleat <t>` | Stills aid: the title's first `t` seconds run in fixed steps (the slide's clock at exactly t after round(60 t) frames, the traffic running behind it), whatever `-still` says about skipping the title. Prints a `[title]` line with the clock and the camera. The web's twin is `tools/titlestills.mjs`, which holds every `requestAnimationFrame` and hands them out one at a time. `shots/title.jpg`. |
 | `-titleplay <p>` | With `-titleat`: then Arcade is pressed (no backstory), and the frames run until the camera has covered `p` (0 to 1) of the way from where the slide had it to the depot door, or until the opening's approach hands over, whichever is first. `[title] play +n progress …` says where it stopped. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up. |
+| `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up, the startup screen is its quick fade alone. |
+| `-splash <t\|off>` | The startup screen ([below](#the-startup-screen-native-splash)): `t` holds it at timeline time t once the game is ready (stepped at 1/60, as the web's `?splashat=<t>`; the word stands at 1.05, the car lands at 1.77), with no fade; `off` launches without it. `tools/macstill` takes `-splash <t>` too and writes the splash alone at `-stillw`×`-stillh` (default 1704×786); a t under 1.05 (`0`) is the word standing through the load. |
 
 ## What the app adds that the web lacks
 
@@ -1537,6 +1539,7 @@ with instance alpha. Simulator only, as a sanity check.
 - Descriptive notes that are drawn as written (the effects' materials, the fare board's paint):
   left as the record of what the web does.
 - The L train's fade in the title reel: the reel is not ported, so its slot list is the board's.
+- The startup screen's taxi gloss and its sounds' ceiling ([The startup screen](#the-startup-screen-native-splash)).
 
 ## The effects' own shaders (`native-shaders`)
 
@@ -1600,6 +1603,92 @@ with the helicopter up in the rain 0.240 before, 0.244 after. On the phone, two 
 the **sway**, one more branch and a four-slot loop per vertex over 40k vertices in two passes, but
 only on frames a tree is ringing; and the **steam**, twelve noise lookups per fragment over three
 quads, the most expensive fragment of this slice per pixel, at a few thousand pixels a vent.
+
+## The startup screen (`native-splash`)
+
+The app opens the way the web does: ROCKET RIDES standing in the black while the game loads, a load
+bar under it, then the taxi slamming down through the word, two bounces, a burnout, Loco Mode and
+off the right of the frame, and a fade to the title. A tap skips to a quick fade (during the load
+it asks for one as soon as the game is up); Reduce Motion (or `-reducedmotion 1`) is the quick fade
+alone. The splash's sounds play under the effects slider and not at all when muted.
+
+**Why there was a black screen.** Tyler's TestFlight report (a cold launch showed nothing, with no
+load bar) had one cause: `GameView.init` built the `Renderer` (the city and kit read, every
+pipeline compiled) and the `Game` synchronously on the main thread, inside SwiftUI's first layout,
+so nothing presented until all of it was done, and `HUDModel.loadProgress` was never driven by
+anything outside `-uipreview`. The launch screen was `UILaunchScreen: {}`, the system background.
+Now (boot.js's order):
+
+1. `RocketRidesApp.init` calls `SplashDirector.launch()` (`UI/SplashHost.swift`) before the first
+   body: it reads `Data/splash.json` (the word, 0.4 MB), builds the splash's own pipelines
+   (`Render/SplashRenderer.swift`, `Render/Splash.metal`) and puts the HUD on `.splash`, so the
+   first layout already holds the splash's Metal view and its first tick draws the word. The launch
+   screen before it is the same black (`UILaunchScreen.UIColorName` = `SplashVoid`).
+2. `GameView` loads off the main thread (`GameView.build`): `Renderer.init` reports `("city", 1)`
+   and `("compile", f)` through its new `progress` hook, the game build reports `game`/`traffic`,
+   and those drive the bar (`LoadBar`'s shares and captions; the creep before the city is read is
+   loadbar.js's). The splash's own scene (`Data/splashscene.json`) is read there too.
+3. On the main thread: the launch arguments' last steps, `GameUI.attach` (which holds the title,
+   `titleHeld`, while the splash covers), three warm frames of the game under the word
+   (`WARM_FRAMES`), then the drop. The title goes up as the splash's fade starts, under it; the
+   game's own frame is not drawn under the opaque splash once warm.
+
+`-still` stays synchronous, so the stills tools are untouched; `-play`, `-steps`, `-still`,
+`-uipreview`, `-frozen` and `-splash off` launch without the splash.
+
+**What is ported, and how it is proved.**
+
+- `Game/Splash.swift` is splash.js's timeline and its new `createSplashSim` (the drop pulled out of
+  `createSplash` into a sim with no WebGL in it, so it can be traced): `splashPose`, the touchdowns,
+  the burnout, the launch, `exitTime`, the hit-stop, the shake, every burst and every sound.
+  `Game/SplashLogo.swift` is splashlogo.js's debris. `Game/SplashPlayer.swift` runs them and turns
+  them into a frame. The effects are the game's own pools (`Dust`, `Sparks`, `Flames`, `LocoFlame`,
+  `Blast`, `SkidMarks`) at the splash's seeds.
+- The letters are **baked**, not re-derived (`node tools/splashbake.mjs`): the web cuts each glyph
+  and triangulates it with three's earcut, and the bake is `buildLogo(0)` (slabs as float32, hulls,
+  homes and turns as doubles), with the taxi and the pools' meshes as a kit-style node tree and the
+  constants and palette the splash reads from other modules.
+- The trace: `node tools/splashtrace.mjs`, then `native/RocketRides/tools/splashtrace/build.sh &&
+  (cd native/RocketRides && build/splash/splashtrace)`, then `node tools/splashtrace.mjs --diff`.
+  Three cases (a phone, a square frame, a phone with a hitch frame every 37), fixed 1/60 from
+  `WAIT_START` to past the fade: the clock, hit-stop, shake and its jitters, the pose, every
+  debris piece (position, turn, velocity, spin, flags), the sounds asked for, and every third frame
+  the pools as three holds them. **Worst difference: 1.8e-15 in state, 1.2e-16 in the buffers.**
+  Two things had to be right for that: Math.random seeded after the scene is built (three draws
+  every object's uuid off it, and the rubber jitters off it), and the debris's axis-angle and
+  lay-flat slerp on `jsSin`/`jsCos`/`jsAtan2` (libm's last bit there, through the slerp's
+  `1 - cos²`, came out as 3e-9 in where a settled piece lies).
+- The look: `shots/splash.jpg`, the web (`?splashat=<t>`, WebGL on the Mac's GPU, 852×393 at dpr 2)
+  beside the app (`tools/macstill/build.sh && build/macstill/still -splash <t> -still x.png`) at
+  the word (1.05), the hit (1.62), the landing (1.8), the burnout (3.0) and the exit (3.5). Mean
+  |web − app| over the frame: 0.04, 0.32, 0.36, 0.35, 0.31 /255; over the lit pixels alone (the
+  frame is mostly black): 1.1, 3.1, 3.8, 3.8, 3.3 /255, nearly all of it on the taxi's paint.
+
+**LOOKs and what is left.**
+
+- The taxi's gloss (util/geo.js) is its diffuse darkening and its glint and sheen lobes off the
+  flat normal: no bulge, flake, coat, flop or reflection. That is the yellow difference on the sheet.
+- The sounds are an AVAudioPlayer each (the game's SfxEngine is being built behind the splash), so
+  a take whose gain under the master is over 1 plays at 1. The web plays its sounds only when its
+  AudioContext is running, which a browser allows only after a gesture; the app always can.
+- The fade is the splash view's alpha on UIKit's ease-in over real time (the web's CSS
+  transition); the finish is on the timeline's clock, as the web's.
+- Default path only: `?splashlogo`, `?splashwait`, `?splashburnout`, `?splashcam`, `?splashroad`
+  and `?splashsound` `=classic` are not ported.
+
+### Reading a cold launch
+
+Every launch logs `[launch]` lines, timed from the process's own start (the kernel's
+`p_starttime`, so dyld and the Swift runtime count): `app init`, `splash ready` (the word's data
+and pipelines), `load start`, `word up` (the first splash frame done on the GPU), `city read`,
+`pipelines compiled`, `game ready`, `drop`, `fade` and `title`. They go through `NSLog`, so on a
+phone they are in the unified log (Console.app filtered on `[launch]`, or `idevicesyslog | grep
+'\[launch\]'`), and in the simulator on `simctl launch --console-pty`. `word up` is the number
+that says whether anything is on screen; `pipelines compiled` minus `city read` is the Metal
+compile, which is what a true cold start pays (the shader cache empty after an install or a
+reboot). Measured in the simulator, Release: first launch after install word up 1.86 s,
+pipelines compiled 23.4 s (the simulator's cold compile), game ready 24.7 s; second launch word up
+1.46 s, pipelines 1.64 s, game ready 3.0 s, title 7.9 s.
 
 ## The map in the hand (`native-pan`)
 
@@ -1698,7 +1787,7 @@ The web's default player is a landscape phone in Joystick mode, not in debug or 
 | Replay skip, vignette skip, a repair visit skipped, the tutorial's tap | Had them |
 | Pause, the pause menu, Settings (Sound is the mute), the hidden rows (five taps on the heading) | Had them |
 | Title (Story, Arcade, Scores, Settings, Credits), backstory, day card, robber line, New Move card, iris skip, run end (skip, initials, OK, retry), the race's Yep/Nope | Had them |
-| The splash's tap to skip (splash.js) | Left: the app has a load bar, not the animated splash, so there is nothing to skip |
+| The splash's tap to skip (splash.js) | **Ported** (UI/SplashHost.swift): a tap during the load asks for the quick fade once the game is up, after it is the quick fade |
 | The Claude credit egg (creditegg.js, on the Credits page) | Left: an animation and a sound of its own; Credits shows the name as text |
 | Keyboard (WASD/arrows, Space/B/F pedals, M mute, Esc/P pause, the cards' keys) | Left: a desktop's input. No hardware keyboard on the phone |
 | Gamepad (gamepad.js) | Left: live only with a pad connected; a `GCController` port is its own slice |
@@ -1901,6 +1990,9 @@ clone could not resolve the older commits.
 | `Game/GameShaders.swift`, `Render/Shaders.metal`: effects, L fade, tree sway | `src/game/gpultrain.js`, `policeheli.js`, `manholesteam.js`, `treesway.js`, `windshield.js`, `src/geometry/lights.js` (`coneNodes`) | 5228e06f |
 | `Game/Race.swift`, `Hydraulics.swift` | `src/game/race.js`, `hydraulics.js` | 91374738 |
 | `Game/CashTrail.swift`, `CopLights.swift`, `SirenGlow.swift`, `RobberyGlow.swift`, `EffectsShared.swift` | `src/game/cashtrail.js`, `coplights.js`, `sirenglow.js`, `robberyglow.js` | 91374738 |
+| `Game/Splash.swift`, `SplashPlayer.swift`, `Render/SplashRenderer.swift`, `Render/Splash.metal`, `UI/SplashHost.swift` | `src/game/splash.js`, `src/boot.js`, `src/game/loadbar.js` | 8adf26b7 |
+| `Game/SplashLogo.swift` | `src/game/splashlogo.js`, `src/game/logoglyphs.js` | 8adf26b7 |
+| `Audio/SplashSound.swift` | `src/game/splashsound.js` | 8adf26b7 |
 
 ## Handoff (2026-12-15: every slice merged and running in the simulator)
 
