@@ -143,6 +143,8 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-santa 1` | Stills aid: every ordinary rider dressed as Santa (FaresPose.swift), the web's `__taxi.fares.slots[k].passenger.standing.setSanta(true)` from the console; prints the first one's place as `[native] santa: rider at x, z` for `-close`. `tools/macstill` reads `-close` too. |
 | `-drag "x0,y0,x1,y1[,at[,dur]]"` | Stills and test aid (the simulator cannot be dragged from the command line): one finger down at (x0, y0) in the frame's points `at` s of game time after the handover (default 1), drawn to (x1, y1) over `dur` s (default 0.5) and lifted, through the map's own listeners (`Game/MapPan.swift` `DragAid`). Prints `[pan]` lines, as the camera's rides home do. Points rather than a delta because an argument starting with "-" reads as a key. `shots/drag-pan.jpg`. |
 | `-smash <s>` | Test aid (Game/SmashWire.swift): `s` seconds into free driving, the taxi is set down beside the nearest standing post box or cart and it is knocked over as if hit at 12 u/s, so the whole smash runs (dust, shake, sound, buzz, and with a job on, `-pickup 1`, the half step and its word). Prints `[smash]` with the meter before and after. `shots/smash-payout.jpg`. |
+| `-titleat <t>` | Stills aid: the title's first `t` seconds run in fixed steps (the slide's clock at exactly t after round(60 t) frames, the traffic running behind it), whatever `-still` says about skipping the title. Prints a `[title]` line with the clock and the camera. The web's twin is `tools/titlestills.mjs`, which holds every `requestAnimationFrame` and hands them out one at a time. `shots/title.jpg`. |
+| `-titleplay <p>` | With `-titleat`: then Arcade is pressed (no backstory), and the frames run until the camera has covered `p` (0 to 1) of the way from where the slide had it to the depot door, or until the opening's approach hands over, whichever is first. `[title] play +n progress …` says where it stopped. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up. |
 
 ## What the app adds that the web lacks
@@ -1012,7 +1014,43 @@ ported (from `native-modes`, `Game/`):
   at the title. Each tick feeds the fare events the flow answers (`wave`, `delivered`, `failed`,
   `missed`, `shift-buzzer`, `shift-over`) and then `updateHud`, as main.js L10292 does. The pause
   screen stops the steps (`Game.paused`).
-- **The title is the first screen.** Story or Arcade calls `titlePick`; the backstory is the
+- **The title is the first screen, over the city on a slow slide** (`Game/TitleScreen.swift`,
+  `Game/TitleCam.swift`; the web's default `?titlecam=slide`). While the title holds, the top rung of
+  the camera list (main.js L9782-9806) is the title's: the camera cuts onto `panAt` on the first
+  frame (`titleFramed`) and then trails it on a 0.8 ease. The slide is SLIDE_REACH 32 either side of
+  the origin along screen-right at PAN_ZOOM 34, a cosine with a SLIDE_PERIOD of 160 s, starting 0.7 of
+  the reach left of centre (`SLIDE_PHASE = acos(0.7)`). The city behind it is parked as the web's is:
+  the traffic runs, the board is not seeded and the clocks hold (`fareLoopHeld`), the opening waits
+  (`isBlocked`), the pedals, the weather's turn and the HUD wait for the run. Play with no story lets
+  go of the rung, and the opening's approach (the next rung) eases from wherever the slide was onto
+  the depot door: one continuous shot that hands into the vignette. With the backstory, Play first
+  flies the camera from the slide to the story's own drift past the door (`storyCam`, `STORY_GLIDE`
+  3.5 s on a smootherstep blend of the two moving frames; a cut under reduced motion), and the
+  story's last tap lets the approach ease in from there. Quit to the title (`offAir`, `titleReopen`)
+  clears `titleFramed` and `storyCam` and starts the slide's clock again. The menu's way in
+  (`playIntro`, the default `'fade'`) is `UI/TitleView.swift`'s: the city sharp from the first frame,
+  the menu and its shade at 0 and then up over 0.6 s ease-out from 0.25 s; Play mid-fade puts the
+  menu straight up before the screen's own 260 ms fade takes it; reduced motion skips it, and so
+  does a reopen. The web starts that timeline when the page's black lifts; here it starts when the
+  title appears. Not ported: `?titlecam=reel` and `classic`, `?titleintro=blur`, `?backdrop`, demo
+  mode's preamble hold.
+  **Traced** by `tools/titletrace.mjs` against `native/RocketRides/tools/titletrace` (the web's own
+  `createTitleScreen`, `createOpening` and `createCityCamera` under main.js's glue line for line; one
+  session at 1/60 with the traffic running: the title held 170 s, a whole lap, then Play; back to
+  the title and Play at 5 s and at 97 s; the backstory's glide, 8 s of story, then the last tap; the
+  same under reduced motion; each down to the opening's handover to the door and 30 frames on):
+  4376 lines, worst 5.7e-14. **Looked at**: `shots/title.jpg`, the web (`tools/titlestills.mjs`,
+  `--adapter hardware`'s GPU) beside `tools/macstill` at slide times 40 s and 120 s and partway down
+  Play's ease (`-titleplay 0.5`), scored with `tools/paritysheet.py`: slide 40 s 7.80/255, slide 120 s
+  6.30/255, Play half way 7.72/255 (mean 7.27). The camera agrees to four decimals in all three
+  (40 s: target 15.3501, -15.3501 at zoom 34; half way: 8.0988, -16.3141 at zoom 24.2483). What
+  differs is not the title's: the traffic is in other places (the web's `?cars=24` builds the same
+  count but not the same cars), the L train is elsewhere on its line, and more of the app's panes
+  are lit.
+  **Fixed on the way**: `quarterScale` (the 3/4 view's zoom) eased in whenever the taxi was not
+  wrecked; the web eases it in only while free driving is `active()`, which it is not while the taxi
+  is staged, so the title, the story and the vignette framed 1.6 times too tight.
+  Story or Arcade calls `titlePick`; the backstory is the
   flow's decision (`wantsBackstory` answers `flow.telling`), told by the title's own view and
   marked seen when it ends; `goOnAir` brings the HUD and controls up. The day card ("Friday", or
   "Sunday / Snow Day") goes up on the first tick of the run, as it does when the opening is
@@ -1030,7 +1068,8 @@ ported (from `native-modes`, `Game/`):
 - **The opening vignette** (merged from `native-opening`; `Game/Opening.swift`,
   `OpeningData.swift`, read from `Data/opening.json`): the garage door rolls up, the taxi creeps
   out and drops off the kerb, then hands over. Each run stages it again (the flow's `stageOpening`
-  step), and `cutToDoor` frames the door. It waits behind the title (`isBlocked: flow.parked()`).
+  step), and `cutToDoor` frames the door. It waits behind the title (`isBlocked: flow.parked()`),
+  whose slide holds the camera; Play hands it to the opening's approach from wherever the slide is.
   While it runs the fare loop holds (`fareLoopHeld(openingRunning:)`), the camera is its own
   (`frameCamera`), and the HUD and pedals stay down until the handover (`pedalsDue`). The kerb
   drop announces the day (`openingDropped`). A tap on the city while it holds the camera skips it.
@@ -1577,7 +1616,8 @@ its own way back. The app now does the same, from the same code.
   - The camera list from `updateCameraReturn` down: Loco's follow (which ignores a drag, and whose
     press hands the camera back), the momentum chase, free driving's follow, the tutorial, the
     opening follow, the glide. The Loco punch comes after it.
-  - The rungs above Loco's follow (the vignette, the ending, the story's shots) stay in
+  - The rungs above Loco's follow (the title's slide and the backstory's shot, the vignette, the
+    ending, the story's shots) stay in
     `Game.updateCamera` as `upper`, so the list keeps the web's order.
 
   This replaced a simplified chain that had only free driving's follow (with a `v / 20` gain): Loco's
@@ -1826,6 +1866,7 @@ clone could not resolve the older commits.
 | `Game/ShiftBar.swift`, `DayCard.swift`, `Backstory.swift`, `Tutorial.swift`, `NewMove.swift`, `RunEnd.swift` | `src/game/shiftbar.js`, `daycard.js`, `backstory.js`, `tutorial.js`, `newmove.js`, `runend.js` | c148fa49 |
 | `Game/MoveClip.swift` (traced: `tools/cliptrace.mjs`), `MoveClipFilm.swift`, `MoveClipWire.swift`, `RepairClip.swift` (traced: the same), `RepairClipFilm.swift` | `src/game/moveclip.js`, `driftclip.js`, `uturnclip.js`, `overtakeclip.js`, `repairclip.js`; `src/main.js` `clipSite`/`filmMove`/`moves`/`repairCard` (L8616-8700) | f18cf74e |
 | `UI/NewMoveCombo.swift`, `UI/CargoSpin.swift` (looks) | `src/game/newmove.js` `comboOverlay`/`playCombo`, main.js `comboFlameSvg`/`updateComboTag`, `index.html` `.combo-meter`/`.nm-overlay`; `src/game/cargochip.js` `render` | f18cf74e |
+| `Game/TitleScreen.swift`, `Game/TitleCam.swift` (traced: `tools/titletrace.mjs`), `UI/TitleView.swift` (the intro) | `src/game/titlescreen.js` (`panAt`, the slide's constants, `INTRO`, `playIntro`, `pan`/`reopen`); `src/main.js` `startBackstory`'s camera, `onPlay`, `storyCam`/`storyFrame`, `titleFramed`, the title's rungs (L8386-8523, L8941, L9782-9806), `quarterScale` (L9779); `index.html` `.title-intro` | 8adf26b7 |
 | `Game/RunFlow.swift` (untraced) | `src/main.js`: the mode and day (L1562-1650), the mode HUD (L5627-5990), the run-end card (L6413-6562), the title and pause (L8358-8600), `playAgain`/`rerun`/`resetRun` (L8717-8945), New Move after a run (L8988-9058), the fare events (L9941-10124) | f18cf74e |
 | `Audio/Sfx.swift`, `SfxRadio.swift`, `SfxTables.swift`, `SfxMix.swift`, `SfxGraph.swift` | `src/game/sfx.js`, `assets/audio/mix.json` | 33827121 |
 | `Audio/GameAudio.swift`, `AppAudio.swift` | `src/main.js`: every `sfx.*` call and the haptic beside it, `placeAt`, `sirenLevel`, `ambientLevels`, `cityOneShots`, `driveThruSpeaker` | f18cf74e |

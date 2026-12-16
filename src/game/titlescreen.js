@@ -372,6 +372,8 @@ export function createTitleScreen(root, { sound, settings, demo = null, onPlay, 
     cover,
     show,
     play,
+    /** Seconds the drift has run: a test hook, for the native port's title stills (tools/titlestills.mjs). */
+    clock: () => clock,
     /** Advance the drift's clock and say where the camera wants to be. */
     pan(dt) {
       clock += dt;
