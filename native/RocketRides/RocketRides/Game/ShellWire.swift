@@ -99,7 +99,17 @@ final class ShellWire {
         let wantsTutorial = !shot && d.string(forKey: "tutorial") != "0"
         if wantsTutorial { buildTutorial(project) }
         if let garage {
-            depotCall = DepotCall(project: project, site: garage)
+            // Its tag at the screen edge rides the camera to the garage, which is then there to tap
+            // (main.js L1887): held while the line or its mark is up, the line's clock topped up.
+            let focus = XZ(x: garage.focus.x, z: garage.focus.z)
+            let edgeTap: () -> Bool = { [unowned self] in
+                guard let call = self.depotCall else { return false }
+                return self.game.lookAtTalker(focus, stillUp: { [unowned call] in call.state.open || call.state.marked }) {
+                    call.extend()
+                }
+            }
+            depotEdgeTap = edgeTap
+            depotCall = DepotCall(project: project, site: garage, onEdgeTap: edgeTap, edgeTappable: { true })
             if d.bool(forKey: "depotcall") { canRepair = { true } }
         }
         if let burger { orderTalk = OrderTalk(project: project, site: burger) }
@@ -169,11 +179,18 @@ final class ShellWire {
     func gasPressed() { tutorial?.dismiss() }
     /// A tap anywhere (the tutorial's `click` on window).
     func tapped() { tutorial?.tap() }
+    /// The depot line's tag tapped while it waits at the screen edge (the UI decides it is at the
+    /// edge, from the frame it draws: `SpeechModel`'s own host has no safe area).
+    private(set) var depotEdgeTap: (() -> Bool)? = nil
     /// The tutorial's step, for the flow's New Move gate (`tutorial.state.step`).
     var tutorialStep: String? { tutorial?.state.step }
 
     /// The camera's priority list (L9836): below the free-drive follow, which on the default path
     /// is almost always the one that wins.
+    /// main.js `tutorial?.releaseCamera()` (in `releaseCameraToPlayer`): a swipe takes the framing off it.
+    func releaseTutorialCamera() { tutorial?.releaseCamera() }
+    var tutorialHoldsCamera: Bool { tutorial?.holdsCamera() ?? false }
+
     func frameCamera(_ dt: Double) -> Bool {
         guard let t = tutorial, t.holdsCamera() else { return false }
         _ = t.frameCamera(dt)

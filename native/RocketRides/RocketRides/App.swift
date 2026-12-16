@@ -116,79 +116,130 @@ final class GameView: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    // The interim controls, until the HUD's own stick and pedals land (docs/native.md): a thumb
-    // anywhere on the left half is the stick, centred where it came down; the right half is the
-    // pedals, gas on its right and brake on its left, and a thumb can slide between the two.
-    private var stickTouch: UITouch?
-    private var stickCentre = CGPoint.zero
-    private var pedalTouch: UITouch?
-    /// A touch that came down on a fare: a tap, if it lifts close to where it landed.
-    private var tapTouch: (touch: UITouch, at: CGPoint)?
-    /// Where every touch came down: one that lifts close by is a tap, which the tutorial answers
-    /// wherever it lands (its `click` listener on window, main.js L5571 `shouldIgnoreTap`).
-    private var touchStarts: [ObjectIdentifier: CGPoint] = [:]
+    // The map under the controls (docs/native.md, "The map in the hand"). The stick and the pedals
+    // are `ControlsRecognizer`'s (UI/ControlsView.swift), as they are elements over the canvas on
+    // the web; every other touch lands here, on the city, and is what the web's canvas listeners
+    // make of it: a drag pans the map (game/camera.js `attachDragPan`), a lift that did not slide is
+    // a tap on whatever is under it (game/pick.js), and any touch holds the camera's idle return
+    // (main.js L5279). The fare pointers on the frame's edge sit over the city and take their own
+    // presses (farepointers.js): a tap there rides the camera out to the mark (`lookAtMark`).
+    private struct MapTouch {
+        var id: Int; var at: CGPoint; var primary: Bool
+        var pointer: (id: Int, world: SIMD2<Double>)? = nil
+        /// On a talker's tag: the depot line's while it waits at the screen edge, the racer's always.
+        var tag: (channel: HUDModel.SpeechChannel, atEdge: Bool)? = nil
+    }
+    private var mapTouches: [ObjectIdentifier: MapTouch] = [:]
 
     private func ndc(_ p: CGPoint) -> SIMD2<Double> {
         SIMD2(Double(p.x / bounds.width) * 2 - 1, 1 - Double(p.y / bounds.height) * 2)
     }
-
-    private func readTouches() {
-        guard let game else { return }
-        if let t = stickTouch {
-            let p = t.location(in: self)
-            let dx = Double(p.x - stickCentre.x), dy = Double(p.y - stickCentre.y)
-            game.stick = StickVector(dx: dx, dy: dy, len: (dx * dx + dy * dy).squareRoot())
-        } else { game.stick = nil }
-        if let t = pedalTouch {
-            game.setPedal(t.location(in: self).x > bounds.width * 0.78 ? "gas" : "brake")
-        } else { game.setPedal(nil) }
+    private func controls() -> ControlsRecognizer? {
+        window?.gestureRecognizers?.lazy.compactMap { $0 as? ControlsRecognizer }.first
     }
+    /// A pointer under the finger, while they take taps: on screen, in a run, the HUD not away.
+    private func pointerAt(_ p: CGPoint) -> HUDModel.FarePointer? {
+        let m = GameUI.shared.model
+        guard m.inRun, !m.replaying, !m.hudAway, !m.gameOver, let layout = m.layout else { return nil }
+        return FarePointers.hit(p, m.farePointers, w: layout.size.width, h: layout.size.height, safe: layout.safe)
+    }
+
+    /// A talker's tag under the finger, placed as SpeechView draws it, with its `::before { inset:
+    /// -12px }` pad: the racer's always (`#race-talk .speech-tag-pin`), the depot line's only while
+    /// it waits at the screen edge (`.can-edge-tap`, speech.js `onEdgeTap`).
+    private func tagAt(_ p: CGPoint) -> (channel: HUDModel.SpeechChannel, atEdge: Bool)? {
+        let m = GameUI.shared.model
+        guard let layout = m.layout, !m.gameOver else { return nil }
+        for channel in [HUDModel.SpeechChannel.raceTalk, .depotCall] {
+            guard let b = m.bubbles[channel], let anchor = m.anchorLive.points[channel] ?? b.anchor else { continue }
+            let place = Speech.placeSpeech(tx: anchor.x, ty: anchor.y, Speech.TAG, Speech.TAG, layout.size.width, layout.size.height, layout.safe, tag: true)
+            if channel == .depotCall && (place.onScreen || game?.shell?.depotEdgeTap == nil) { continue }
+            if CGRect(x: place.left - 12, y: place.top - 12, width: Speech.TAG + 24, height: Speech.TAG + 24).contains(p) {
+                return (channel, !place.onScreen)
+            }
+        }
+        return nil
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         if let game, game.skipReplay() { return }    // a tap anywhere skips the crash replay (main.js skipReplay)
         // A tap on the city skips the vignette (main.js skipVignette), and a repair visit unless it
         // lands on a rider or a package.
         if let game, game.skipOpening(at: touches.first.map { ndc($0.location(in: self)) }) { return }
-        for t in touches {
+        guard let game else { return }
+        let ours = controls()
+        // `isPrimary`: the first finger down when no other is (anywhere: a thumb on the stick or a
+        // pedal makes a map finger a second touch, and a second touch never pans).
+        let others = (event?.allTouches ?? []).filter { !touches.contains($0) && $0.phase != .ended && $0.phase != .cancelled }
+        var first = others.isEmpty
+        for t in touches.sorted(by: { $0.timestamp < $1.timestamp }) {
+            if ours?.owns(t) == true { continue }
             let p = t.location(in: self)
-            touchStarts[ObjectIdentifier(t)] = p
-            // A rider's or a package's tap target wins over the controls under it (game/pick.js
-            // answers first on the web).
-            if tapTouch == nil, let game, game.isJobTap(ndc(p)) {
-                tapTouch = (t, p)
+            let id = ObjectIdentifier(t).hashValue
+            if let tag = tagAt(p) {
+                mapTouches[ObjectIdentifier(t)] = MapTouch(id: id, at: p, primary: first, tag: tag)
+            } else if let pointer = pointerAt(p) {
+                mapTouches[ObjectIdentifier(t)] = MapTouch(id: id, at: p, primary: first, pointer: (pointer.id, pointer.world))
+                if first { GameUI.shared.model.heldPointer = pointer.id }
+            } else {
+                mapTouches[ObjectIdentifier(t)] = MapTouch(id: id, at: p, primary: first, pointer: nil)
+                game.mapCamera.fingerDown(id: id, primary: first, x: Double(p.x), y: Double(p.y))
+            }
+            first = false
+        }
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let game else { return }
+        for t in touches {
+            guard let m = mapTouches[ObjectIdentifier(t)] else { continue }
+            let p = t.location(in: self)
+            if m.tag != nil { continue }
+            if let pointer = m.pointer {
+                // The dip lets go the moment the press has slid too far to act (farepointers.js `hold`).
+                if hypot(p.x - m.at.x, p.y - m.at.y) > TAP_SLOP, GameUI.shared.model.heldPointer == pointer.id {
+                    GameUI.shared.model.heldPointer = nil
+                }
+            } else {
+                game.mapCamera.fingerMove(id: m.id, primary: m.primary, x: Double(p.x), y: Double(p.y))
+            }
+        }
+    }
+    private func lifted(_ touches: Set<UITouch>, cancelled: Bool) {
+        guard let game else { return }
+        for t in touches {
+            guard let m = mapTouches.removeValue(forKey: ObjectIdentifier(t)) else { continue }
+            let p = t.location(in: self)
+            let still = hypot(p.x - m.at.x, p.y - m.at.y)
+            if let tag = m.tag {
+                // speech.js's edge press: the primary pointer, not slid past TAP_SLOP. The racer's
+                // tag is the root's `pointerup` too (main.js L3624) when the edge press is not taken.
+                let pressed = !cancelled && m.primary && still <= TAP_SLOP
+                if tag.channel == .depotCall {
+                    if pressed { _ = game.shell?.depotEdgeTap?() }
+                } else if !cancelled {
+                    if !(pressed && tag.atEdge && game.story?.raceEdgeTapped() == true) { game.story?.raceTalkTapped() }
+                }
                 continue
             }
-            if p.x < bounds.width * 0.5 { if stickTouch == nil { stickTouch = t; stickCentre = p } }
-            else if pedalTouch == nil { pedalTouch = t }
+            if let pointer = m.pointer {
+                if GameUI.shared.model.heldPointer == pointer.id { GameUI.shared.model.heldPointer = nil }
+                // farepointers.js takes the primary pointer's press only, as the map's drag does.
+                if !cancelled && m.primary && still <= TAP_SLOP { game.lookAtMark(pointer.world.x, pointer.world.y) }
+                if !cancelled && still < 16 { game.shell?.tapped() }
+                continue
+            }
+            let tap = game.mapCamera.fingerUp(id: m.id, x: Double(p.x), y: Double(p.y), cancelled: cancelled)
+            // The tutorial answers a tap anywhere (its `click` on window, `shouldIgnoreTap`: not a drag).
+            if !cancelled && still < 16 && !game.mapCamera.pan.didPan() { game.shell?.tapped() }
+            // pick.js answers the primary finger that lifts where it landed (`tap`); its `click` (iOS
+            // sends one for a tap even with a thumb on the gas) answers a second finger the same way.
+            let clicked = !m.primary && !cancelled && still <= TAP_SLOP && !game.mapCamera.pan.didPan()
+            if tap || clicked { _ = game.tap(ndc(p)) }
+            game.mapCamera.settle()
         }
-        readTouches()
     }
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { readTouches() }
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for t in touches {
-            if let at = touchStarts.removeValue(forKey: ObjectIdentifier(t)) {
-                let p = t.location(in: self)
-                if hypot(p.x - at.x, p.y - at.y) < 16 { game?.shell?.tapped() }
-            }
-            if let tap = tapTouch, t === tap.touch {
-                let p = t.location(in: self)
-                if hypot(p.x - tap.at.x, p.y - tap.at.y) < 16 { _ = game?.tap(ndc(p)) }
-                tapTouch = nil
-            }
-            if t === stickTouch {
-                // A touch the stick had that never left its spot is a tap on whatever building is
-                // under it (the depot, the burger joint, the gas station): on the web the picker
-                // answers any tap the stick did not swipe.
-                let at = stickCentre
-                if hypot(t.location(in: self).x - at.x, t.location(in: self).y - at.y) < 16 {
-                    _ = game?.tap(ndc(t.location(in: self)), buildingsOnly: true)
-                }
-                stickTouch = nil
-            }
-            if t === pedalTouch { pedalTouch = nil }
-        }
-        readTouches()
-    }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { touchesEnded(touches, with: event) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { lifted(touches, cancelled: false) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { lifted(touches, cancelled: true) }
 
     override func layoutSubviews() {
         super.layoutSubviews()

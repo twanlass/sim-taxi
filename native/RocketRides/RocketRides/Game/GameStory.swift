@@ -703,7 +703,7 @@ final class StoryWire {
         case "lined-up":
             raceShot = nil
             hush("raceTalk")
-            game.cameraTakenOver = true
+            game.mapCamera.releaseCameraToPlayer()           // L3733, the tutorial's framing with it
             if let x = detail.x, let z = detail.z {
                 let taxi = taxi
                 camera.peekAt(x, z, { XZ(x: taxi.x, z: taxi.z) }, { [weak self] in
@@ -786,6 +786,26 @@ final class StoryWire {
             return
         }
         if !race.state.asked { race.ask() } else { race.accept() }
+    }
+
+    /// A tap on the racer's tag or card (main.js L3624, `raceTalkRoot`'s pointerup): once it has
+    /// asked, only "Yep" or "Nope" answer; at the line it readies, otherwise it takes the race on.
+    func raceTalkTapped() {
+        guard let race, !raceAsking() else { return }
+        if race.state.phase == "ready" { _ = race.ready() } else { acceptRace() }
+    }
+
+    /// The racer's tag waiting at the screen edge, tapped (main.js L3612 `onEdgeTap`): the camera
+    /// chases the racer and holds on it while it offers, and the first tap asks. False hands the
+    /// press on to `raceTalkTapped`, as the web's listener does when this one does not stop it.
+    func raceEdgeTapped() -> Bool {
+        guard let race, race.offering(), !(game.fares?.state.gameOver ?? false), var last = race.rivalAt() else { return false }
+        return game.lookAtTalker(last, chase: { [weak self] in
+            if let at = self?.race?.rivalAt() { last = at }
+            return last
+        }, stillUp: { [weak self] in self?.race?.offering() ?? false }) {
+            if !race.state.asked { race.ask() }
+        }
     }
 
     /// The picker's race rules (L4922-4925, L4962): answers true if the tap was the race's. A tap on

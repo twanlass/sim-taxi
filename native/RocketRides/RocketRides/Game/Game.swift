@@ -107,7 +107,20 @@ final class Game {
     var aspect: Double { viewSize.x / viewSize.y }
     /// main.js `quarterScale`: the 3/4 views' zoom, eased in while the taxi is driven freely.
     private var quarterScale = 1.0
-    var cameraTakenOver = false
+    /// The player's hand on the map and the camera's way back from it (Game/MapPan.swift): the drag
+    /// pan, `cameraTakenOver`, the idle return, the rides home and the lower rungs of the camera list.
+    private(set) lazy var mapCamera = MapCamera(
+        controller: camera, clientHeight: { [unowned self] in self.viewSize.y }, aspect: { [unowned self] in self.aspect },
+        taxi: { [unowned self] in XZ(x: self.traffic.taxi.x, z: self.traffic.taxi.z) },
+        flashTaxi: { [unowned self] in self.taxiFlash.flash() },
+        releaseTutorial: { [unowned self] in self.shell?.releaseTutorialCamera() })
+    /// `-drag "x0,y0,x1,y1[,at[,dur]]"`: a scripted finger on the map (Game/MapPan.swift `DragAid`).
+    private let dragAid = DragAid(UserDefaults.standard.string(forKey: "drag"))
+    /// main.js `cameraTakenOver` (the story's race peek sets it too).
+    var cameraTakenOver: Bool {
+        get { mapCamera.takenOver }
+        set { mapCamera.takenOver = newValue }
+    }
     /// The story events (Game/GameStory.swift): the patrols, the robbery, the helicopter, the race.
     private(set) var story: StoryWire?
     /// The shell's game half (Game/ShellWire.swift): the tutorial, the depot's line, the order talk,
@@ -604,6 +617,18 @@ final class Game {
         return true
     }
 
+    /// main.js `lookAtTalker` (L5340): a talker's tag tapped at the screen edge. Not once the run is over.
+    @discardableResult
+    func lookAtTalker(_ at: XZ, chase: (() -> XZ)? = nil, stillUp: @escaping () -> Bool, then: () -> Void = {}) -> Bool {
+        if fares?.state.gameOver ?? false { return false }
+        if !mapCamera.lookAtTalker(at, chase: chase, stillUp: stillUp) { return false }
+        then()
+        return true
+    }
+
+    /// main.js `lookAtMark` (L5317), the fare pointers' `onTap`: the camera rides out to the mark.
+    func lookAtMark(_ x: Double, _ z: Double) { mapCamera.lookAtMark(x, z) }
+
     /// Whether a touch going down here is a tap on a rider or a package (`pickFare`, or a package's
     /// pin): those win over the controls under them, as game/pick.js answers first on the web.
     func isJobTap(_ ndc: SIMD2<Double>) -> Bool {
@@ -712,7 +737,7 @@ final class Game {
                 case .comboReset: combo.reset()
                 case .holdFareClocks: holdFareClocks()
                 case .taxiRebaseline: shell?.rebaseline()
-                case .runVarsZero: shell?.resetRun()
+                case .runVarsZero: shell?.resetRun(); mapCamera.reset()
                 case .stageOpening: stageOpening()
                 case .cutToDoor: opening?.cutToDoor()
                 case .boostReset: boost.reset()
@@ -867,7 +892,6 @@ final class Game {
         onTick?(dt)
         shell?.update(dt)                                    // L9728, L9895-9925: the tutorial, the depot's line, the order talk
         updateFares(dt)                                      // L9941-10060
-        taxiFlash.update(dt)                                 // L10230, held fare loop or not
         crash?.updateLate(dt)                                // L9896
         updateRouteBand(dt)                                  // L10245-10257
         story?.lateFx(dt)                                    // story: cop lights, cash trail, glows (L10286-10348)
@@ -875,6 +899,9 @@ final class Game {
         waterTime += dt
         edgeFogTime += dt
         updateCamera(dt)
+        // L10230, held fare loop or not: after the camera (L9760), whose rides home fire it on the
+        // frame they land, as the web's does.
+        taxiFlash.update(dt)
         story?.afterCamera(dt)                               // story: the bank job on game time (L9851)
         crash?.record()                                      // L10353, last
     }
@@ -980,10 +1007,10 @@ final class Game {
             return true
         }
         print("[fares] tap: \(hit.kind) slot \(fare.slot.index) directed")
-        // Joystick mode's `routeTo` answers true, so the buzz always goes (L5011). rideHomeAfterPick
-        // is a narrow screen's peek.
+        // Joystick mode's `routeTo` answers true, so the buzz always goes (L5011).
         onSound?(.haptic("pick"))
         _ = fares.markDirected(fare)
+        if fare.stage == "waiting" { mapCamera.rideHomeAfterPick() }   // L5014: an arrow's look-out rides home
         return true
     }
 
@@ -1104,29 +1131,37 @@ final class Game {
         return rideGuide?.path != nil ? rideGuide : nil
     }
 
-    /// main.js L9775-9847, the rungs that exist so far: the vignette, the ending, free driving's follow.
+    /// main.js L9758-9864: the idle return, then the camera's priority list. The vignette, the
+    /// ending and the story's shots are the rungs above Loco's follow; the rest is
+    /// `MapCamera.frame` (Game/MapPan.swift). There is no title rung: the title holds the opening.
     private func updateCamera(_ dt: Double) {
         let taxi = traffic.taxi
         let free = !taxi.crashed
         quarterScale += ((free ? 1 / QUARTER_VIEW.zoom : 1) - quarterScale) * min(1, dt * 4)
-        if let opening, opening.holdsCamera() {           // main.js L9800
-            opening.frameCamera(dt)
-            camera.updateShake(dt, aspect)
-            return
-        }
-        if let crash, let spot = crash.endSpot {               // L9804: the ending, closing with the iris
-            camera.focusOn(spot.x, spot.z, crash.endZoom * crash.iris.zoom(), dt, aspect, crash.iris.active() ? 4.5 : 2.4)
-        } else if story?.frameCamera(dt) == true {            // story: the bust's pull-in, the race's shots
-            camera.updateShake(dt, aspect)
-            return
-        } else if free && !cameraTakenOver {
-            let gain = min(taxi.v / 20, 1)
-            camera.followXZ(taxi.x, taxi.z, dt, START_FOLLOW_SMOOTHING, aspect,
-                            FollowAim(x: cos(taxi.yaw), z: -sin(taxi.yaw), gain: gain * QUARTER_VIEW.lead, speed: taxi.v))
-        } else if shell?.frameCamera(dt) == true {            // L9836: the tutorial, under the follow
-        } else {
-            camera.updateGlide(dt, aspect)
-        }
+        let openingHolds = opening?.holdsCamera() ?? false
+        let endSpot = crash?.endSpot
+        if pedalsDue && !(flow?.parked() ?? false) { dragAid?.step(dt, mapCamera) }
+        var f = MapCamera.Frame()
+        f.taxiX = taxi.x; f.taxiZ = taxi.z; f.taxiYaw = taxi.yaw; f.taxiV = taxi.v
+        f.cruise = boostCruise()
+        f.boosting = boost.isActive(); f.engaged = boost.isEngaged(); f.heldSeconds = boost.heldSeconds()
+        f.carry = taxi.drift?.phase == "carry"
+        f.freeActive = freeDrive?.active() ?? false
+        f.crashed = taxi.crashed
+        f.gameOver = fares?.state.gameOver ?? false
+        f.returnBlocked = endSpot != nil || (flow?.parked() ?? false) || openingHolds || (shell?.tutorialHoldsCamera ?? false)
+        f.punchBlocked = endSpot != nil || openingHolds
+        mapCamera.frame(dt, aspect, f, upper: {
+            if let opening, opening.holdsCamera() {           // main.js L9800
+                opening.frameCamera(dt)
+                return true
+            }
+            if let crash, let spot = endSpot {                 // L9804: the ending, closing with the iris
+                camera.focusOn(spot.x, spot.z, crash.endZoom * crash.iris.zoom(), dt, aspect, crash.iris.active() ? 4.5 : 2.4)
+                return true
+            }
+            return story?.frameCamera(dt) == true             // story: the bust's pull-in, the race's shots
+        }, tutorial: { shell?.frameCamera(dt) == true })      // L9836: the tutorial, under free driving's follow
         camera.updateShake(dt, aspect)
     }
 

@@ -55,7 +55,7 @@ struct FarePointersView: View {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(model.farePointers.enumerated()), id: \.element.id) { index, pointer in
                     if let aim = FarePointers.aim(sx: pointer.screen.x, sy: pointer.screen.y, w: layout.size.width, h: layout.size.height, safe: layout.safe) {
-                        FarePointerView(pointer: pointer, aim: aim, index: index)
+                        FarePointerView(pointer: pointer, aim: aim, index: index, held: model.heldPointer == pointer.id)
                     }
                 }
             }
@@ -69,6 +69,8 @@ private struct FarePointerView: View {
     var pointer: HUDModel.FarePointer
     var aim: FarePointers.Aim
     var index: Int
+    /// `.is-held > span { scale: 0.86 }`, eased over 0.09s: the press dip (farepointers.js `hold`).
+    var held = false
     @State private var knockAt = Date.distantPast
 
     var body: some View {
@@ -122,6 +124,8 @@ private struct FarePointerView: View {
                 }
             }
             .frame(width: d * 1.5, height: d * 1.5)
+            .scaleEffect(held ? 0.86 : 1)
+            .animation(.cssEase(0.09), value: held)
             .shadow(color: Color(rgb: 10, 20, 30, 0.45), radius: 2, x: 0, y: 2)
             .scaleEffect((1 + 0.06 * n) * knock)
             .offset(x: 3 * n)
