@@ -142,6 +142,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-plow 1` | Stills aid: the snowplow brought on at the first chance wherever there is snow (`-snow 0.6`), as the web's `__taxi.plow.spawn()` from the console; prints `[native] plow: truck at x, z` for `-close` (Game/SnowDay.swift). |
 | `-santa 1` | Stills aid: every ordinary rider dressed as Santa (FaresPose.swift), the web's `__taxi.fares.slots[k].passenger.standing.setSanta(true)` from the console; prints the first one's place as `[native] santa: rider at x, z` for `-close`. `tools/macstill` reads `-close` too. |
 | `-drag "x0,y0,x1,y1[,at[,dur]]"` | Stills and test aid (the simulator cannot be dragged from the command line): one finger down at (x0, y0) in the frame's points `at` s of game time after the handover (default 1), drawn to (x1, y1) over `dur` s (default 0.5) and lifted, through the map's own listeners (`Game/MapPan.swift` `DragAid`). Prints `[pan]` lines, as the camera's rides home do. Points rather than a delta because an argument starting with "-" reads as a key. `shots/drag-pan.jpg`. |
+| `-smash <s>` | Test aid (Game/SmashWire.swift): `s` seconds into free driving, the taxi is set down beside the nearest standing post box or cart and it is knocked over as if hit at 12 u/s, so the whole smash runs (dust, shake, sound, buzz, and with a job on, `-pickup 1`, the half step and its word). Prints `[smash]` with the meter before and after. `shots/smash-payout.jpg`. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up. |
 
 ## What the app adds that the web lacks
@@ -605,10 +606,30 @@ them in main.js's order: the flocks and ducks before `traffic.update` (L9414), t
 installed. Wired events: the roadworks' bump shakes the camera, and the box spill's `hit` and `wreck` come
 from the crash's collision hooks (`Game/CrashWire.swift`). The smashes' sounds and buzzes are wired
 (`Game.onSound`: the trestle's crash and the Stuntman's `drift-kick`, the rubble's bump, a box or a
-cart, the flatbed's crates, a punted box). Not yet: the smashes' combo and dust, the
+cart, the flatbed's crates, a punted box), and so is what each smash pays (below). Not yet: the
 donut cruiser's `keepClear`, the fire's rain (slice 8) and the robbery's
 `blocked` (story). The kit must be baked after the merge (`tools/kit.mjs`) for the modules' nodes.
 Since the weather landed, the fire reads the squall's `rainAt`/`rainSoon` (main.js L3551).
+**What a smash pays** (`Game/SmashPay.swift`, main.js's glue, wired by `Game/SmashWire.swift`):
+the roadworks' trestle is the Stuntman — a combo step and `STUNTMAN_FUEL` (a drift's first kick,
+a sixth of a tank, through the energy's flight: on the bottomless tank no bits, `boost.topUp` on the
+next turn of `Game.timers`), once per street (the far trestle smashed from behind pays nothing) and
+not once the run is over — then a 1.1 shake and a full dust burst; a post box or a hot dog cart is
+half a step ("Return to Sender", "Hot Diggity") and a 0.7 shake, and the props' own dust
+(`StreetProps.dust`) is wired; the flatbed's crates (by the taxi: a 0.45 shake and 12 puffs; by a
+car: 6) and their landings, and the box spill's hard landings and punts, are dust. The meter's step
+goes through `ShellWire.landCombo` (only on a job; the word off the roof), which no longer hooks the
+smashes itself. Big Air's fuel is off the default path (main.js gates it on a tank that is not
+bottomless). **Proof**: `tools/streettrace/run.sh smashpay` (`tools/streettrace/smashpay.mjs`
+against `tools/streettrace/TraceSmashPay.swift`): the real roadworks, props, meter and tank under a
+scripted taxi with main.js's glue copied on the web side — three props (on a job, on a job, off
+it), a drop-off paid at the meter, the flatbed's and box spill's six events, then three closed
+streets driven end to end (on a job: Stuntman 2x and its fuel arriving a frame later, the exit
+trestle paying nothing, a drop-off at 2x; off the job: the fuel without the combo; run over:
+neither, and a prop knocked over with no step) — **3,360 lines, every number exact (worst
+difference 0)**. In the app: `-smash <s>` (below); `shots/smash-payout.jpg` is
+`-play story -vignette 0 -tutorial 0 -pickup 1 -smash 6`, "Return to Sender 1.5x" off the roof and
+the letters in the air, the log's `[smash] … meter 1x -> 1.5x, job true`.
 **An opaque kit draw's alpha is its node's** (Renderer.swift): the bake caught the garbage truck
 and the fire engine mid-fade at a material opacity of 0, which three ignores on an opaque material
 (their dissolve is alphaHash) and the renderer had multiplied in, drawing them solid black.
@@ -1828,6 +1849,7 @@ clone could not resolve the older commits.
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
 | `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, `sendFor*`, the depot run's and the lots' hooks (L1669-1855), the picker's errand branches and `claims`, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
+| `Game/SmashPay.swift` | `src/main.js`: `roadwork.onSmash` (L3365-3392), `streetProps.onSmash` (L3405-3414), the flatbed's `onSmash`/`onLand` and the box spill's `onLand`/`onPunt` (L3521-3541) | 8adf26b7 |
 | `Game/TaxiFlash.swift` | `src/main.js` `flashTaxi`, `taxiFlashAge` (L1691, L10230); drawn by `TaxiMesh.setHighlight` (geometry/taxi.js `setHighlight`) | 275f61bb |
 | `Game/MapPan.swift` | `src/game/camera.js` (`attachDragPan`, `PAN_SLOP`, `PAN_LIMIT_*`); `src/main.js` `cameraTakenOver`, `releaseCameraToPlayer`, the camera return, `panToTaxi`, `lookAtMark`, `lookAtTalker`, `rideHomeAfterPick`, the camera list from `updateCameraReturn` down and the Loco punch (L2432-2499, L5129-5370, L9758-9864); `src/game/pick.js` (the tap's slop); `src/game/farepointers.js` (the pointer's press) | f18cf74e |
 | `Game/Hydraulics.swift`, `Vanish.swift`, `CrushSlowMo.swift` | `src/game/hydraulics.js`, `vanish.js`, `crushslowmo.js` | 820c970f, 0d6711e8, 5c415377 |

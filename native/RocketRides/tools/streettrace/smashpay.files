@@ -1,0 +1,13 @@
+# main.js's smash glue (Game/SmashPay.swift) over the roadworks, the props, the meter, the tank and the timers
+RocketRides/Game/SmashPay.swift
+RocketRides/Game/Roadwork.swift
+RocketRides/Game/RoadworkCrew.swift
+RocketRides/Game/Person.swift
+RocketRides/Game/Obj3.swift
+RocketRides/Game/StreetProps.swift
+RocketRides/Game/ComboMeter.swift
+RocketRides/Game/Boost.swift
+RocketRides/Game/Timers.swift
+RocketRides/Game/Flatbed.swift
+RocketRides/Game/BoxSpill.swift
+RocketRides/Game/Crate.swift
