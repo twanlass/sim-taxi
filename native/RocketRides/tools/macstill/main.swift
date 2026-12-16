@@ -17,6 +17,16 @@ game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
 game.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
 for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game.tick(Game.step) }
 if UserDefaults.standard.bool(forKey: "strike") { game.strikeNow() }
+// -close "zoom[,x,z]", as App.swift reads it: the camera cut onto the taxi (or onto x, z).
+if let cl = UserDefaults.standard.string(forKey: "close")?.split(separator: ",").compactMap({ Double($0) }), let zoom = cl.first, zoom > 0 {
+    let t = game.traffic.taxi
+    game.camera.cutTo(cl.count == 3 ? cl[1] : t.x, cl.count == 3 ? cl[2] : t.z, zoom, 0, game.aspect)
+}
+// -weld <level>: the depot's weld glow held at that level (game/repairfx.js `setGlow`), as the web's
+// `repair-glow-pool`/`-gap` with `material.opacity` pinned by hand, for a still of the two quads.
+if let w = UserDefaults.standard.string(forKey: "weld").flatMap(Double.init), let r = game.fx?.repairFx {
+    for n in [r.pool, r.gap] { n.opacity = w; n.visible = w > 0.01 }
+}
 game.pose()
 renderer.instances = game.vehicles()
 renderer.geometries = game.geometries()

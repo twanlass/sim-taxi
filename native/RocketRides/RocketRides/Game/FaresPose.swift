@@ -27,6 +27,10 @@ private func tint(_ hex: String, from baked: String, scale: Double = 1) -> SIMD3
     return SIMD3(b.x / max(a.x, 1e-3), b.y / max(a.y, 1e-3), b.z / max(a.z, 1e-3)) * Float(scale)
 }
 private func f3(_ p: SIMD3<Double>) -> SIMD3<Float> { SIMD3(Float(p.x), Float(p.y), Float(p.z)) }
+// palette.js `santaRed`, `santaBelt`; geometry/person.js `LEGS`, the rider's trousers.
+private let SANTA_RED_HEX = "#C8202A"
+private let SANTA_BELT_HEX = "#1C1A1A"
+private let RIDER_LEGS_HEX = "#3C3A45"
 
 /// A disc's nodes: geometry/targetring.js `group` ('targetRing') and its four layers.
 struct RingNodes {
@@ -142,17 +146,30 @@ final class FareSlotNodes {
             foreL?.setEuler(st.foreL.x, st.foreL.y, st.foreL.z)
             foreR?.setEuler(st.foreR.x, st.foreR.y, st.foreR.z)
             bagPivot?.setEuler(st.bagPivot.x, st.bagPivot.y, st.bagPivot.z)
+            // `-santa 1` (a stills aid, docs/native.md): every ordinary rider dressed as Santa, the
+            // web's `slot.passenger.standing.setSanta(true)` from the console.
+            let santa = st.santa || (FaresPose.santaAid && !st.robber)
+            if santa && FaresPose.santaAid && !FaresPose.santaSaid {
+                FaresPose.santaSaid = true
+                print("[native] santa: rider at \(passenger.position.x + passPost.position.x), \(passenger.position.z + passPost.position.z)")
+            }
             for n in robberKit { n.visible = st.robber }
-            for n in santaKit { n.visible = st.santa }
+            for n in santaKit { n.visible = santa }
             for (kind, n) in luggage {
                 n.visible = kind == st.carrying
                 // `material.color.set(color)` on a bag baked white: the tint is the colour itself.
                 if kind == st.carrying { n.tint = hexLinear(st.luggageColor) }
             }
-            // LOOK: the robber's sleeves go dark (SLEEVE_TINT 0.28 on the vertex colours). Santa's
-            // sleeves, trousers and boots are tinted from the body's colours to his (person.js
-            // `tintTo`), which needs the figure's own palette: left to the renderer.
-            for n in sleeves { n.tint = SIMD3(repeating: st.robber ? 0.28 : 1) }
+            // The robber's sleeves go dark (SLEEVE_TINT 0.28 on the vertex colours). Santa's sleeves,
+            // trousers and boots are person.js's `tintTo`: the ratio of his colour to the one the
+            // limb was built in. Every rider is `createPerson` with the defaults (game/fares.js
+            // `createPassengerPin`), so the figure's palette is PALETTE.passenger (#FFFFFF) on the
+            // arms and LEGS (#3C3A45) below. The two kits never meet: a robber's spawn clears Santa
+            // first (fares.js `spawnRobber`), which is why the robber's 0.28 wins here.
+            let one = SIMD3<Float>(repeating: 1)
+            for n in sleeves { n.tint = st.robber ? SIMD3(repeating: 0.28) : santa ? tint(SANTA_RED_HEX, from: "#FFFFFF") : one }
+            for n in thighs { n.tint = santa ? tint(SANTA_RED_HEX, from: RIDER_LEGS_HEX) : one }
+            for n in shins { n.tint = santa ? tint(SANTA_BELT_HEX, from: RIDER_LEGS_HEX) : one }
             // The exit's and the bail's fade: below 1 the renderer blends the figure without
             // writing depth, as the web's `setOpacity` switches its materials to.
             for n in meshes { n.opacity = Float(st.opacity) }
@@ -211,6 +228,8 @@ final class FareSlotNodes {
 
 /// The board's meshes. Build once the kit is loaded; call `pose` after each `fares.update`.
 final class FaresPose {
+    static let santaAid = UserDefaults.standard.bool(forKey: "santa")
+    fileprivate static var santaSaid = false
     let nodes: [FareSlotNodes?]
     init(kit: Kit, slots: Int = MAX_FARES + RACE_SPARE_SLOTS) { nodes = (0..<slots).map { FareSlotNodes(kit, index: $0) } }
     /// Slots whose nodes the kit did not hold (a kit baked before the web names existed).

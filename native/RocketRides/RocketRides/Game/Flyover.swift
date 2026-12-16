@@ -6,7 +6,7 @@ import simd
 // little, fades in and out at the ends of its run, and waits a random while before the next one.
 // The mesh is geometry/plane.js's (`plane` in the kit); this is its state and its pose.
 //
-// LOOK: `setFade(fade)` sets `material.opacity = fade` on the body, the blade and the trails, and
+// `setFade(fade)` sets `material.opacity = fade` on the body, the blade and the trails, and
 // `DISC_ALPHA (0.11) * fade` on the prop disc (`discOpacity`). `setTrailRoll(roll)` rewrites the two
 // wing-tip streamers' position buffer once per launch: `trailPositions` is that buffer
 // (geometry/plane.js `writeTrails`), 24 quads as 144 unindexed vertices; its colour buffer is fixed.

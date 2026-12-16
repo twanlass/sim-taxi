@@ -114,8 +114,10 @@ final class GameFx {
             for n in [r.pool, r.gap] {
                 guard let k = kit.node(n.name) else { continue }
                 k.visible = n.visible
-                // LOOK: additive, vertex-coloured; `opacity` is the arc's level (see RepairFx.swift).
-                k.opacity = Float(n.opacity)
+                // Additive and vertex-coloured, as the bake carries them (blending 2, vertexColors);
+                // the web's `material.opacity` is the arc's level, and the bake caught it at 0, so it
+                // goes in as the material's own opacity rather than a multiplier of nothing.
+                k.materialOpacity = Float(n.opacity)
             }
         }
         clouds.pose(kit: kit)

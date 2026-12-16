@@ -130,7 +130,9 @@ vertex VOut vs_main(VIn in [[stage_in]],
     o.nrm = (M * float4(in.nrm, 0.0)).xyz;
     o.col = (d.flags & 131072) ? in.col : c;
     o.uv = (d.flags & 4096) ? float2(uvs[vid]) : float2(0.0);
-    o.ialpha = (d.flags & 16384) ? ialpha[iid] : 1.0;
+    // A negative instance alpha is drawn at its size and casts no shadow (vs_shadow): the patrol
+    // cruiser's skin under half its fade (sim/police.js drops `castShadow` there).
+    o.ialpha = (d.flags & 16384) ? abs(ialpha[iid]) : 1.0;
     if (d.flags & 32768) o.ialpha *= valpha[vid];
     o.wall = (d.flags & 65536) ? valpha[vid] : -1.0;
     o.lit = 1.0;
@@ -155,7 +157,11 @@ vertex float4 vs_shadow(VIn in [[stage_in]],
                         constant Frame& f [[buffer(3)]],
                         constant DrawU& d [[buffer(4)]],
                         const device packed_float4* inst [[buffer(5)]],
+                        const device float* ialpha [[buffer(9)]],
                         uint iid [[instance_id]]) {
+    // An instance whose alpha is negative casts nothing (see vs_main): every vertex of it lands on
+    // one point outside the map, so its triangles have no area.
+    if ((d.flags & 16384) && ialpha[iid] < 0.0) return float4(2.0, 2.0, 2.0, 1.0);
     return f.shadowVP * (drawMatrix(d, inst, iid) * float4(in.pos, 1.0));
 }
 

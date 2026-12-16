@@ -395,13 +395,15 @@ final class Game {
                     blocked: { [unowned self] in traffic.taxi.staged || (self.story?.getaway() ?? false) || (self.fares?.state.gameOver ?? false) },
                     rainAt: { [unowned self] x, z in self.weather?.squall?.rainAt(x, z) ?? 0 },
                     rainSoon: { [unowned self] x, z, ahead in self.weather?.squall?.rainSoon(x, z, ahead) ?? 0 })
-        // LOOK: the exhaust's puffs wait on the dust pool.
+        // main.js L2850: the diesel puffs out of the stack, off the shared dust pool (its own stream).
         garbage = Garbage(kit: kit, rng: Rng(run + 731), traffic: traffic, plan: GarbagePlan.load(street), rig: GarbageRig.load(street),
                           routing: GarbageRouting(
                             findRoute: { car, to in findRoute(planOrigin(car), to, .service) },
                             findRouteOnto: { car, to, d in findRouteOnto(planOrigin(car), to, d, .service) },
                             setHazardLanes: { setHazardLanes($0, "garbage") }),
                           blocked: { [unowned self] in self.fares?.state.gameOver ?? false },
+                          exhaust: { [unowned self] x, z, yaw, size, spread, y, drift, opacity in
+                              self.fx?.dust.add(x, z, yaw, size, spread, tint: colorHex(GARBAGE_PUFF_TINT), y: y, drift: drift, opacity: opacity) },
                           exhaustRng: Rng(run + 737))
     }
 
@@ -1126,8 +1128,13 @@ final class Game {
         if let story { out.merge(story.instances()) { a, _ in a } }   // story: the cash trail
         // Cars fading in the traffic's own pools: a crushed car's shell (game/vanish.js) and the
         // cruiser's skin (sim/police.js), each dissolved by instance alpha on its slots.
-        for (car, alpha) in (crash?.fadingShells() ?? []) + (story?.cruiserFades() ?? []) {
+        // The cruiser's shadow goes at half (sim/police.js: the shadow pass cannot dissolve); a
+        // crushed shell's stays whole, as the web's does (three's shadow map ignores opacity).
+        for (car, alpha) in crash?.fadingShells() ?? [] {
             for (mesh, slot) in traffic.slotsOf(car) { out[mesh.name]?.fade(slot, alpha) }
+        }
+        for (car, alpha) in story?.cruiserFades() ?? [] {
+            for (mesh, slot) in traffic.slotsOf(car) { out[mesh.name]?.fade(slot, alpha, cast: alpha >= 0.5) }
         }
         for m in [ducks?.instances(), roadwork?.instances(), flatbed?.instances(), boxSpill?.instances(),
                   fire?.instances(), garbage?.instances()] {
@@ -1185,9 +1192,11 @@ extension Traffic {
 
 extension InstanceSet {
     /// One instance's alpha, the rest left at 1: the renderer dissolves an opaque pool by it.
-    mutating func fade(_ slot: Int, _ alpha: Double) {
+    /// `cast: false` keeps the slot out of the shadow pass: the renderer reads a negative alpha as
+    /// that (Shaders.metal `vs_shadow`) and draws its magnitude.
+    mutating func fade(_ slot: Int, _ alpha: Double, cast: Bool = true) {
         guard slot < count else { return }
         if alphas.count < count { alphas += [Float](repeating: 1, count: count - alphas.count) }
-        alphas[slot] = Float(alpha)
+        alphas[slot] = Float(cast ? alpha : -alpha)
     }
 }

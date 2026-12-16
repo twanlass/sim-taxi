@@ -254,10 +254,11 @@ final class Drawbridge {
         for (k, arm) in nodes.arms.enumerated() { arm.setEuler(0, 0, armAngle(k)) }
         for (i, lamp) in nodes.lamps.enumerated() {
             let lit = lampLit(i)
-            // LOOK: the web swaps the unlit material's colour (lightYellow / gateLampOff) and sets the
-            // bloom's emissive scale to 1 / 0. The kit bakes the lamp dark, so the tint is the ratio.
+            // The web swaps the unlit material's colour (lightYellow / gateLampOff) and sets the
+            // bloom's emissive scale to 1 / 0. The kit bakes the lamp dark, so the tint is the ratio
+            // and the bloom is the marked level (`bloomBase`) scaled.
             if let lampOn, let lampOff { lamp.tint = lit ? lampOn / simd_max(lampOff, SIMD3(repeating: 1e-6)) : SIMD3(1, 1, 1) }
-            lamp.glow = lit ? 1 : 0
+            lamp.bloomScale = lit ? 1 : 0
         }
     }
 }

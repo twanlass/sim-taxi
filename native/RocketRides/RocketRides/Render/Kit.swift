@@ -54,6 +54,7 @@ final class KitNode {
         position = n.position; quaternion = n.quaternion; scale = n.scale; visible = n.visible
         shape = n.shape; draw = n.draw; rest = n.rest; renderOrder = n.renderOrder
         dissolve = n.dissolve; opaque = n.opaque; tintsEmissive = n.tintsEmissive
+        castShadow = n.castShadow; materialOpacity = n.materialOpacity; bloomScale = n.bloomScale
     }
 
     let renderOrder: Float
@@ -67,6 +68,15 @@ final class KitNode {
     /// web's is per material, so a caller fading a group writes every mesh under it.
     var opacity: Float = 1
     var dissolve = false
+    /// three's `mesh.castShadow` set at run time, in place of the bake's (nil keeps it). True puts the
+    /// mesh in the shadow pass even where its material is transparent, as three's shadow map does (it
+    /// draws any caster, whatever its opacity): the birds while they stand on the deck. False takes
+    /// it out: the cruiser's shell under half its fade.
+    var castShadow: Bool? = nil
+    /// The material's own `opacity` as the web sets it at run time, in place of the baked one, for a
+    /// transparent material the bake caught at 0 (the depot's weld glow, `opacity` = the arc's level),
+    /// which no multiplier (`opacity` above) can lift. `opacity` still multiplies it.
+    var materialOpacity: Float? = nil
     /// True draws a mesh the bake caught `transparent` as an opaque one (depth written, in the shadow
     /// pass, below 1 faded like any opaque mesh): three's `transparent = false` at run time, which a
     /// kit cannot carry. The roadworks zone's pools and placed meshes, baked mid-warm-up.
@@ -82,6 +92,10 @@ final class KitNode {
     /// Scales what the mesh sends the bloom (game/bloom.js `setEmissiveScale`, `userData.bloomScale`:
     /// a fare marker stepped back behind the rider in the car).
     var bloom: Float = 1
+    /// `setEmissiveScale(mesh, s)` as the web writes it, over the level the mesh is marked at, for a
+    /// mesh the bake caught at another scale (a gate lamp or the bank's alarm, baked dark at 0, which
+    /// `bloom` cannot lift). nil keeps the baked level; `bloom` still multiplies it.
+    var bloomScale: Float? = nil
     /// The colour mixed `toward.w` of the way to `toward.rgb` after `tint` (game/wreckage.js's
     /// scorch: `lerp(base * keep, wreckChar, mix)` on every material of the shell).
     var toward = SIMD4<Float>(0, 0, 0, 0)

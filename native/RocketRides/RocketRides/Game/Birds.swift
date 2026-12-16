@@ -403,14 +403,18 @@ final class Birds {
         // 1 → 0 as the flock's centre goes from 17 to 42 units from `state.launch`; on the way in
         // 0 → 1 as it comes from 62 to 40 units of its area's middle. Written to every pool's node
         // (and the `birds` group's, for the tools that read it there).
-        // LOOK: `stampGhostMask(material)` (geometry/ghostoutline.js): the birds write the ghost
-        // outline's stencil mask, so the taxi's seen-through rim is not drawn over a bird crossing it.
-        // LOOK: `mesh.castShadow` is switched per frame on all three pools: `castShadow` here (true
-        // only while the highest bird is under 0.9 above the ground the flock stands on).
+        // `stampGhostMask(material)` (geometry/ghostoutline.js): the birds write the ghost outline's
+        // stencil, so the taxi's seen-through rim is not drawn over a bird crossing it. The bake
+        // carries that (the pools' draws are `stencil` 1, drawn through the renderer's ghost stamp,
+        // and the rims sort after them on GHOST_RIM_ORDER), so nothing is set here.
+        // `mesh.castShadow` is switched per frame on all three pools: `castShadow` here (true only
+        // while the highest bird is under 0.9 above the ground the flock stands on). The material is
+        // transparent, which the renderer otherwise leaves out of the shadow pass; the node's
+        // `castShadow` puts it in, as three's shadow map draws any caster whatever its opacity.
         // `receiveShadow` is always on; `frustumCulled` is off.
         group?.visible = groupVisible
         group?.opacity = Float(state.fade)
-        for n in poolNodes { n.opacity = Float(state.fade) }
+        for n in poolNodes { n.opacity = Float(state.fade); n.castShadow = castShadow }
     }
 
     private func walk(_ i: Int, _ dt: Double) {

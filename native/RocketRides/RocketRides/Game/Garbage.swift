@@ -154,7 +154,7 @@ struct GarbageRig {
     var LID_OPEN = 1.2
     var BAG_R = 0.42
     var BAG_CENTRE_Y = 0.252
-    /// LOOK: the sheen pool's material opacity (unlit white, transparent, depthWrite off).
+    /// The sheen pool's material opacity (unlit white, transparent, depthWrite off): the kit bakes it.
     var STREAK_OPACITY = 0.35
 
     static func load(_ street: [String: Any]) -> GarbageRig {
@@ -701,7 +701,7 @@ final class Garbage {
     }
 
     /// The instanced pools, by their names in the scene. Both are always full: an empty slot is a
-    /// scale-0 instance. LOOK: `trash-pile-sheen` is unlit white at STREAK_OPACITY, depthWrite off.
+    /// scale-0 instance. `trash-pile-sheen` is unlit white at STREAK_OPACITY, depthWrite off, as baked.
     func instances() -> [String: InstanceSet] {
         ["trash-pile": bagPool, "trash-pile-sheen": streakPool]
     }

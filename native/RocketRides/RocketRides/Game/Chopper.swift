@@ -7,7 +7,7 @@ import simd
 // the way it came. The mesh is geometry/helicopter.js's (`helicopter` in the kit); this is its
 // state and its pose. The pad (`city.pad`) is baked (tools/ambientstate/chopper.mjs).
 //
-// LOOK: `heli.setFade(fade)` sets `material.opacity = fade` on the body and both blades and on the
+// `heli.setFade(fade)` sets `material.opacity = fade` on the body and both blades and on the
 // beacon's lamp, and `HALO_ALPHA (0.33) * fade` on its halo; `setRotorBlur(blur)` puts
 // `DISC_ALPHA (0.05) * blur * fade` on the main disc and `TAIL_DISC_ALPHA (0.1) * blur * fade` on
 // the tail disc (`mainDiscOpacity`, `tailDiscOpacity`); `heli.body.castShadow` is `castsShadow`
@@ -346,7 +346,10 @@ final class Chopper {
         group.setPosition(position.x, position.y, position.z)
         group.quaternion = simd_quatf(ix: Float(quaternion.x), iy: Float(quaternion.y), iz: Float(quaternion.z), r: Float(quaternion.w))
         let fade = Float(shownFade)
-        kit.node("helicopter-body", under: group)?.opacity = fade
+        if let body = kit.node("helicopter-body", under: group) {
+            body.opacity = fade
+            body.castShadow = castsShadow       // only within WASH_H of the pad (chopper.js L308)
+        }
         if let hub = kit.node("helicopter-main-hub", under: group) {
             hub.setEuler(0, mainHubRotationY, 0)
             kit.node("helicopter-main-blade", under: hub)?.opacity = fade

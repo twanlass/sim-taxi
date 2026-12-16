@@ -70,7 +70,7 @@ final class Cargo {
 final class ParcelPad {
     private(set) var visible = true
     private(set) var scale = 1.0
-    /// LOOK: the sweep's `uHead` (its `uTail` is SWEEP_TAIL): the beam circling the rim, additive.
+    /// The sweep's `uHead` (its `uTail` is SWEEP_TAIL): the beam circling the rim, additive.
     private(set) var sweepHead = 0.0
     private var grewAt: Double? = nil
     private var goneAt: Double? = nil
@@ -519,7 +519,14 @@ final class ParcelSystem {
             if let pad = kit.node("parcel-pad", under: post) {
                 pad.visible = pin.ring.visible
                 pad.setScale(pin.ring.scale)
-                // LOOK: `pad-sweep` reads `pin.ring.sweepHead` as its shader's uHead.
+                // The beam round the rim: the ring's own sweep shader (DrawU 134217728,
+                // `Renderer.SWEEP`), uHead and uTail in radians. The pad's band carries its
+                // `aAngle` (arc length round the square) as uv.x a turn, which tools/rrsc.mjs
+                // bakes for it as it does the torus's own uv.
+                if let sweep = kit.node("pad-sweep", under: pad) {
+                    sweep.shade = 134217728          // Renderer.SWEEP (the trace tools build without Render/)
+                    sweep.params[0] = SIMD4(Float(pin.ring.sweepHead), Float(SWEEP_TAIL), 0, 0)
+                }
             }
             pin.standing?.pose(kit: kit, under: post)
         }
