@@ -6,8 +6,8 @@ import Foundation
 //
 // The DOM, the pedal art and the clip's rendering are out; this is the table of moves, the card's
 // open/close with its tap guard, and what the keys and the combo meter show as the clip plays.
-// The clips themselves (game/moveclip.js and friends) are not ported here: a clip is anything that
-// answers `MoveClip`.
+// The clips themselves (game/moveclip.js and friends) are Game/MoveClip.swift and MoveClipFilm.swift:
+// a clip is anything that answers `MoveClip`.
 
 struct MoveDef {
     var seenKey: String
@@ -30,7 +30,7 @@ struct MoveKeyState {
     var hold: Double? = nil
 }
 
-/// The move acted out (game/moveclip.js, repairclip.js). Not ported in this branch.
+/// The move acted out (game/moveclip.js: Game/MoveClipFilm.swift; repairclip.js is not ported).
 protocol MoveClip: AnyObject {
     var time: Double { get }
     func update(_ dt: Double)

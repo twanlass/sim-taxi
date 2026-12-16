@@ -1,8 +1,10 @@
 // src/game/newmove.js as it shows on the default path: after the run, over the run-end card
 // (`body.new-move-after-run`), a tilted print of the move being done beside its name and the keys
-// that throw it. The clip in the print is a 3D render on the web; the frame is here, empty and dark,
-// for the renderer to fill.
+// that throw it. The clip in the print is the city drawn through the clip's camera (Game/MoveClip.swift)
+// into a CAMetalLayer of its own (`ClipLayerView`), which App.swift renders into while a clip films.
 import SwiftUI
+import UIKit
+import QuartzCore
 
 struct NewMoveView: View {
     @ObservedObject var model: HUDModel
@@ -10,8 +12,9 @@ struct NewMoveView: View {
     var actions: GameUIActions
     @State private var openedAt = Date()
     static let TAP_GUARD_MS = 300.0
-    /// `.nm-clip` is 284 wide at 16:9.46 (the web's canvas is 290.7 × 172 inside the tilt).
-    static let CLIP = CGSize(width: 284, height: 168)
+    /// `.nm-clip`: 284 wide at 16:9 (index.html; 290.7 × 172 is its box once tilted). Game/MoveClipWire.swift
+    /// `CLIP_CARD` frames the clip to the same size.
+    static let CLIP = CGSize(width: 284, height: 159.75)
 
     var body: some View {
         let shown = model.screen == .newMove && model.newMove != nil
@@ -64,7 +67,8 @@ struct NewMoveView: View {
     /// `.nm-print`: an instant photo, cream border (8 all round, 30 at the foot), tilted -2.5°.
     private var print: some View {
         VStack(spacing: 0) {
-            Rectangle().fill(Color.black)
+            // `.nm-clip { background: #fff }` after the run: the seam fades the clip over white.
+            ZStack { Color.white; ClipLayerView() }
                 .frame(width: NewMoveView.CLIP.width, height: NewMoveView.CLIP.height)
                 .padding(EdgeInsets(top: 8, leading: 8, bottom: 30, trailing: 8))
         }
@@ -120,5 +124,47 @@ private struct NewMoveKeyView: View {
         .scaleEffect(key.down ? 0.88 : 1)
         .opacity(holds || key.lit ? 1 : 0.55)
         .animation(.cssEaseOut(0.07), value: key.down)
+    }
+}
+
+/// The print's picture: a CAMetalLayer the renderer draws the clip into (App.swift, while
+/// `game.clips.film` is set). The latest one on screen is `ClipLayerUIView.current`.
+struct ClipLayerView: UIViewRepresentable {
+    func makeUIView(context: Context) -> ClipLayerUIView { ClipLayerUIView(frame: .zero) }
+    func updateUIView(_ uiView: ClipLayerUIView, context: Context) {}
+}
+
+final class ClipLayerUIView: UIView {
+    /// The card's layer on screen now, if any.
+    static weak var current: ClipLayerUIView?
+    /// Device pixels per point: the game layer's (App.swift sets it), so the clip is drawn at the
+    /// city's own density, as the web copies its middle crop 1:1.
+    static var scale: CGFloat = UIScreen.main.nativeScale
+    override class var layerClass: AnyClass { CAMetalLayer.self }
+    var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        metalLayer.device = MTLCreateSystemDefaultDevice()
+        metalLayer.pixelFormat = Renderer.colorFormat
+        metalLayer.framebufferOnly = false
+        metalLayer.maximumDrawableCount = 3
+        metalLayer.opacity = 0           // until the first frame is drawn into it
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Has a size to draw at.
+    var ready: Bool { metalLayer.drawableSize.width > 0 && metalLayer.drawableSize.height > 0 }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { ClipLayerUIView.current = self } else if ClipLayerUIView.current === self { ClipLayerUIView.current = nil }
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let s = ClipLayerUIView.scale
+        metalLayer.contentsScale = s
+        metalLayer.drawableSize = CGSize(width: (bounds.width * s).rounded(), height: (bounds.height * s).rounded())
     }
 }

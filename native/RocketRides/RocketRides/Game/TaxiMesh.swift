@@ -18,8 +18,9 @@ final class TaxiMesh {
     /// under the taxi, which `setGhostOutlines` shows and hides together.
     private let ghosts: [KitNode]
 
-    init?(kit: Kit) {
-        guard let g = kit.node("taxi") else { return nil }
+    /// `group`: another taxi in the kit (the New Move clip's stand-in, a clone of `taxi`).
+    init?(kit: Kit, group other: KitNode? = nil) {
+        guard let g = other ?? kit.node("taxi") else { return nil }
         group = g
         steered = ["taxi-wheel-right", "taxi-wheel-left"].compactMap { kit.node($0, under: g) }
         brakeLights = (0..<2).compactMap { kit.node("taxi-brake-\($0)", under: g) }

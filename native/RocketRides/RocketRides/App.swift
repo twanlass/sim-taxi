@@ -91,6 +91,7 @@ final class GameView: UIView {
         metalLayer.maximumDrawableCount = 3
         metalLayer.contentsScale = settings.metalFX ? native : settings.scale
         contentScaleFactor = metalLayer.contentsScale
+        ClipLayerUIView.scale = metalLayer.contentsScale   // the New Move clip at the city's own density
 
         label.font = .monospacedSystemFont(ofSize: 11, weight: .medium)
         label.textColor = .white
@@ -205,6 +206,7 @@ final class GameView: UIView {
             game.advance(lastStep == 0 ? 0 : link.targetTimestamp - lastStep)
             lastStep = link.targetTimestamp
             t1 = CACurrentMediaTime()
+            ClipStillsAid.step(game)                   // -newmove: a New Move card on demand
             GameUI.shared.feed(game, size: bounds.size)
             t2 = CACurrentMediaTime()
             syncRenderer()
@@ -213,7 +215,19 @@ final class GameView: UIView {
         // Under a shut iris the screen is black: draw nothing. Asking for a drawable there is also
         // what stalled — the black covers the layer, Core Animation stops handing drawables back,
         // and `nextDrawable()` waited out its full second, twice per run end.
-        if !GameUI.shared.model.irisShut { renderer?.frame(layer: metalLayer) }
+        if let film = game?.clips.film {
+            // A New Move card is filming its clip (Game/MoveClip.swift): the city through the clip's
+            // camera into the card's own layer, and this layer not presented at all, so it holds its
+            // last frame, the city as the card found it (moveclip.js's `#freeze-frame` still). Nothing
+            // until SwiftUI has put the card's layer up.
+            if let card = ClipLayerUIView.current, card.ready {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                card.metalLayer.opacity = Float(film.alpha)     // the loop's seam, over the print's white
+                CATransaction.commit()
+                renderer?.frame(layer: card.metalLayer)
+            }
+        } else if !GameUI.shared.model.irisShut { renderer?.frame(layer: metalLayer) }
         noteHitch(t0, t1, t2, t3, CACurrentMediaTime())
     }
 
@@ -236,7 +250,15 @@ final class GameView: UIView {
         renderer.geometries = game.geometries()
         renderer.pointLights = game.pointLights()
         if let door = game.doorPatch() { renderer.patchPositions("garage-door", door.positions, version: door.version) }
-        if renderer.kit != nil {
+        if let film = game.clips.film {
+            renderer.camera = film.camera(near: game.camera.near, far: game.camera.far)
+            renderer.waterTime = Float(game.waterTime)
+            renderer.edgeFogTime = Float(game.edgeFogTime)
+            if renderer.weatherOn {
+                renderer.weather = game.weatherInputs()
+                renderer.pointsHigh = Float(film.card.h)
+            }
+        } else if renderer.kit != nil {
             let c = game.camera
             // -wide <k>: draw the same frame k times wider, to see the board around the taxi in a still.
             let wide = max(1, UserDefaults.standard.double(forKey: "wide"))
