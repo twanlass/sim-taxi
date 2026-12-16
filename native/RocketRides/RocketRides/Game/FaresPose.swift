@@ -146,7 +146,7 @@ final class FareSlotNodes {
             for n in santaKit { n.visible = st.santa }
             for (kind, n) in luggage {
                 n.visible = kind == st.carrying
-                // LOOK: `material.color.set(color)` on a white bag.
+                // `material.color.set(color)` on a bag baked white: the tint is the colour itself.
                 if kind == st.carrying { n.tint = hexLinear(st.luggageColor) }
             }
             // LOOK: the robber's sleeves go dark (SLEEVE_TINT 0.28 on the vertex colours). Santa's
@@ -186,10 +186,12 @@ final class FareSlotNodes {
             crystal.position = f3(m.meshPosition)
             crystal.setScale(m.meshScale)
             // The highlight lerps emissiveIntensity EMISSIVE...HIGHLIGHT_EMISSIVE (`glow`), and
-            // `emissiveScale` is the bloom's share (`bloom`). LOOK: colour and emissive are one hue
-            // at two strengths, and `tint` moves only the colour: the emissive keeps the baked hue.
+            // `emissiveScale` is the bloom's share (`bloom`). Colour and emissive are one hue at two
+            // strengths (gpumarker.js sets both from `color`), so the tint recolours both
+            // (`tintsEmissive`); the baked emissive is the baked colour x 0.35, so the ratio is exact.
             // The pie's fill is `m.uFill`, a uniform: flag 65536 in the renderer reads it off the node.
             crystal.tint = tint(m.color, from: fareColor(URGENCY_SEGMENTS))
+            crystal.tintsEmissive = true
             crystal.fill = Float(m.uFill)
             crystal.glow = Float((Diamond.EMISSIVE + (Diamond.HIGHLIGHT_EMISSIVE - Diamond.EMISSIVE) * m.highlight) / Diamond.EMISSIVE)
             crystal.bloom = Float(m.emissiveScale)

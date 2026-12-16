@@ -176,6 +176,10 @@ final class Renderer {
     static let FADED: UInt32 = 67108864
     /// The target ring's beam (geometry/targetring.js `createSweepFor`): tuneA.x uHead, tuneA.y uTail.
     static let SWEEP: UInt32 = 134217728
+    /// The fender's glint (game/glint.js): tuneA rgb uColor, a uStrength. The web hides each star by
+    /// `material.visible`, which the bake caught false, so a node carrying this draws whatever the
+    /// baked material said: the game's node visibility is the switch.
+    static let GLINT: UInt32 = 268435456
     /// Display values throughout, as the game: every material ends in display space and blends there
     /// (`installNodeGrade`, game/gpufog.js), so the targets are plain unorm, not sRGB.
     static let colorFormat = MTLPixelFormat.bgra8Unorm
@@ -1055,7 +1059,7 @@ final class Renderer {
         if let kit {
             for n in kit.nodes {
                 guard let di = n.draw, n.shown, var it = kitItems[di] else { continue }
-                if it.d.matVisible == false || n.opacity <= 0 { continue }
+                if (it.d.matVisible == false && n.shade & Renderer.GLINT == 0) || n.opacity <= 0 { continue }
                 if let top = it.d.top, hiddenTops.contains(top) { continue }
                 if n.opaque && it.d.transparent { it.d.transparent = false; it.d.depthWrite = nil }
                 var u = it.u
@@ -1082,6 +1086,9 @@ final class Renderer {
                 if u.flags & 65536 != 0 { u.tuneA.x = n.fill }
                 if n.shade != 0 {
                     u.flags |= n.shade
+                    // A shader of the game's own draws its look even where the bake marked the mesh
+                    // cost only (the glint: hidden by material at the bake).
+                    if n.shade & Renderer.GLINT != 0 { u.flags &= ~UInt32(32) }
                     u.tuneA = n.params[0]; u.tuneB = n.params[1]; u.lobes = n.params[2]; u.pond = n.params[3]
                 }
                 // An opaque material's opacity is not its alpha (three pins it to 1 under OPAQUE): what
@@ -1091,7 +1098,7 @@ final class Renderer {
                 var rgb = SIMD3(u.color.x, u.color.y, u.color.z) * n.tint
                 if n.toward.w > 0 { rgb += (SIMD3(n.toward.x, n.toward.y, n.toward.z) - rgb) * n.toward.w }
                 u.color = SIMD4(rgb, base * n.opacity)
-                let e = SIMD3(u.emissive.x, u.emissive.y, u.emissive.z) * n.glow + n.lift
+                let e = SIMD3(u.emissive.x, u.emissive.y, u.emissive.z) * (n.tintsEmissive ? n.tint : SIMD3(repeating: 1)) * n.glow + n.lift
                 u.emissive = SIMD4(e, u.emissive.w)
                 u.bloom *= n.bloom
                 // An opaque mesh fading: dissolved where the web's material is alphaHash, else moved
