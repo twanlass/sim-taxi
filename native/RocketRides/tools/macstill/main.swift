@@ -32,6 +32,11 @@ let renderer = try Renderer(device: device, settings: settings)
 let game = try Game(kit: renderer.kit)
 game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
 game.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
+// -drive "dx,dy", as App.swift reads it: a thumb on the stick with the gas down, for those steps.
+if let d = UserDefaults.standard.string(forKey: "drive")?.split(separator: ",").compactMap({ Double($0) }), d.count == 2 {
+    game.stick = StickVector(dx: d[0], dy: d[1], len: (d[0] * d[0] + d[1] * d[1]).squareRoot())
+    game.setPedal("gas")
+}
 for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game.tick(Game.step) }
 game.titleAid()   // -titleat <t> [-titleplay <p>]: the title's slide, and Play's ease onto the door
 if UserDefaults.standard.bool(forKey: "strike") { game.strikeNow() }

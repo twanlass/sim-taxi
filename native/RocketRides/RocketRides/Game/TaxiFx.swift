@@ -82,7 +82,7 @@ final class TaxiFx {
     var pond: PondShape?
     /// `freeDrive?.active()`.
     var freeDriveActive: () -> Bool = { true }
-    /// `groundWetAt(x, z)`: `squall.wetAt` on the default path. 0 until the weather is ported.
+    /// `groundWetAt(x, z)`: `squall.wetAt` on the default path (set by `Game`).
     var groundWetAt: (Double, Double) -> Double = { _, _ in 0 }
     var onEvent: (TaxiFxEvent) -> Void = { _ in }
 

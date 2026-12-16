@@ -226,6 +226,9 @@ final class Game {
         if let aurl = Bundle.main.url(forResource: "ambient", withExtension: "json") {
             let f = try GameFx(url: aurl, citySeed: Int(Game.citySeed), runSeed: Int(runSeed))
             f.taxiFx.freeDriveActive = { [unowned self] in self.freeDrive?.active() ?? false }
+            // main.js `groundWetAt`: the squall's wet trail under the taxi (`?storm` is not ported).
+            // Left at its stub (always 0) the wet tracks and the spray never laid a mark.
+            f.taxiFx.groundWetAt = { [unowned self] x, z in self.weather?.squall?.wetAt(x, z) ?? 0 }
             f.onShake = { [unowned self] k in self.camera.kickShake(k) }
             f.taxiFx.onEvent = { [unowned self] e in
                 if case .shake(let k) = e { self.camera.kickShake(k) }
