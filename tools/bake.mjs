@@ -37,7 +37,10 @@ const GAP_FRAMES = 240; // 4 s at ?fixedstep
 // one; posts and heads are instance pools), the depot's windows, and the anonymous top-level
 // meshes, which are effect pools and stand-ins. Found by the stations: each of these was in the first
 // bake and then turned up somewhere else in a shot-mode frame (`cityFound` short of the bake).
-const MOVES_LATER = new Set(['truckBoxes', 'streetProps', 'garbage', 'drawbridge', 'lampPosts', 'lampHeads', 'depotWindows', 'Mesh']);
+// The tyre and wet-road trails are pools the game fills in play (native: TaxiFx's dynamic
+// geometries in the kit): empty at the bake, so they measure as standing, and a bake that kept them
+// would take them out of the kit (66 draws against 64, 2026-12-15).
+const MOVES_LATER = new Set(['truckBoxes', 'streetProps', 'garbage', 'drawbridge', 'lampPosts', 'lampHeads', 'depotWindows', 'Mesh', 'skid-marks', 'wet-tracks']);
 // The phone's tier (lite patterns, no MSAA), occlusion on as the game has it, the clocks
 // deterministic. `run` is pinned to the seed, as shot mode does.
 const query = `?seed=${seed}&run=${seed}&title=off&intro=classic&tutorial=off&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1`;
