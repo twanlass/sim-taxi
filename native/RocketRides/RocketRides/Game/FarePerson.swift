@@ -83,8 +83,9 @@ final class FarePerson {
         highlight(0)
         hang()
     }
-    func setRobber(_ on: Bool) { robber = on }      // LOOK: also tints the sleeves by SLEEVE_TINT 0.28
-    func setSanta(_ on: Bool) { santa = on }        // LOOK: also tints sleeves, trousers and boots
+    // The sleeves' SLEEVE_TINT and Santa's `tintTo` are painted from these by FaresPose.swift.
+    func setRobber(_ on: Bool) { robber = on }
+    func setSanta(_ on: Bool) { santa = on }
     func wave(_ t: Double) {
         legL = Euler(0, 0, 0)
         legR = Euler(0, 0, 0)

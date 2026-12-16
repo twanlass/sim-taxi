@@ -33,6 +33,9 @@ struct SceneFile {
         let map: Int?; let alphaMap: Int?; let alphaTest: Float?; let vertexColors: Bool?
         let water: WaterDraw?
         let bloom: Float?
+        /// Kit: the bloom's level at a `setEmissiveScale` of 1, where the bake caught the mesh scaled
+        /// (tools/rrsc.mjs `bloomBaseOf`); `KitNode.bloomScale` scales it.
+        let bloomBase: Float?
         /// The fare crystal's pie (geometry/gpumarker.js): uvs are its fillXY, `wall` its pieWall.
         let pie: Bool?
         // kit (tools/kit.mjs): the node that carries it, and what three would need to know to draw it

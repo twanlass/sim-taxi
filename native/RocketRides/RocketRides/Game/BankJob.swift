@@ -920,9 +920,10 @@ final class BankJob {
             alarm.visible = alarmVisible
             // The kit bakes the lamp in `lampOff` (its colour at load): the tint is the ratio.
             alarm.tint = SIMD3(Float(alarmColor.x / site.lampOff.x), Float(alarmColor.y / site.lampOff.y), Float(alarmColor.z / site.lampOff.z))
-            // LOOK: `setEmissiveScale(alarm, lit ? 1 : 0)` scales the lamp in the bloom pass only
+            // `setEmissiveScale(alarm, lit ? 1 : 0)` scales the lamp in the bloom pass only
             // (`userData.bloomScale`, kind 'pod', intensity 3.4): the base draw is the unlit colour.
-            alarm.glow = Float(alarmGlow)
+            // The kit caught it dark (`bloomBase` is the marked level).
+            alarm.bloomScale = Float(alarmGlow)
         }
         if let spot = kit.node("bank-bystander") {
             spot.visible = spotVisible

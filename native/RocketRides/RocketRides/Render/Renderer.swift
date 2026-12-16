@@ -254,6 +254,8 @@ final class Renderer {
         var order = 0
         /// A switched light's `aLitAt`/`aLitXZ` (vertex buffer 11): per vertex, or per instance for the pools.
         var lit: MTLBuffer? = nil
+        /// Its node's `castShadow` (KitNode), where the game sets it.
+        var castOverride: Bool? = nil
     }
     /// The kit's meshes by draw index: drawn once for every shown node that carries one.
     private var kitItems: [Int: Item] = [:]
@@ -886,7 +888,7 @@ final class Renderer {
             // faces in (util/gpumaterial.js webglShadowSide); the bias is the light's, in the receiver.
             // A fading opaque mesh keeps its shadow (three draws a transparent caster's too), so the
             // ones moved to the blended pass are in here as well.
-            for (it, uu) in frameOpaque + frameTransparent where it.d.cast && !it.d.transparent {
+            for (it, uu) in frameOpaque + frameTransparent where it.castOverride ?? (it.d.cast && !it.d.transparent) {
                 let side = shadowCullTest ?? it.d.shadowSide ?? it.d.side ?? 0
                 e.setCullMode(side == 2 ? .none : side == 1 ? .front : .back)
                 drawOne(e, it, uu)
@@ -1062,6 +1064,7 @@ final class Renderer {
                 if (it.d.matVisible == false && n.shade & Renderer.GLINT == 0) || n.opacity <= 0 { continue }
                 if let top = it.d.top, hiddenTops.contains(top) { continue }
                 if n.opaque && it.d.transparent { it.d.transparent = false; it.d.depthWrite = nil }
+                it.castOverride = n.castShadow
                 var u = it.u
                 if let name = it.dynamic, let count = dynCounts[name] {
                     // A pool the game is filling: drawn with its own look even where the web's is a
@@ -1094,12 +1097,13 @@ final class Renderer {
                 // An opaque material's opacity is not its alpha (three pins it to 1 under OPAQUE): what
                 // fades one is the node's, the web's alphaHash. The bake can catch a fader mid-fade at
                 // 0 (the garbage truck, the fire engine), which drew the whole truck black.
-                let base = it.d.transparent ? u.color.w : 1
+                let base = it.d.transparent ? n.materialOpacity ?? u.color.w : 1
                 var rgb = SIMD3(u.color.x, u.color.y, u.color.z) * n.tint
                 if n.toward.w > 0 { rgb += (SIMD3(n.toward.x, n.toward.y, n.toward.z) - rgb) * n.toward.w }
                 u.color = SIMD4(rgb, base * n.opacity)
                 let e = SIMD3(u.emissive.x, u.emissive.y, u.emissive.z) * (n.tintsEmissive ? n.tint : SIMD3(repeating: 1)) * n.glow + n.lift
                 u.emissive = SIMD4(e, u.emissive.w)
+                if let s = n.bloomScale, let b = it.d.bloomBase { u.bloom = b * s }
                 u.bloom *= n.bloom
                 // An opaque mesh fading: dissolved where the web's material is alphaHash, else moved
                 // to the transparent pass, blended and not writing depth, as three does once the

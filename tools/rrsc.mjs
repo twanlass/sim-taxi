@@ -148,6 +148,12 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
   const bloomOf = (o) => (glowMod?.glowState.enabled && marked.has(o)
     ? (bloomMod.BLOOM_INTENSITY[o.userData.bloomKind] ?? 1) * glowMod.glowState.intensity * (o.userData.bloomScale ?? 1)
     : 0);
+  // ...and at a `setEmissiveScale` of 1, for a mesh the bake caught scaled (a drawbridge gate lamp
+  // or the bank's alarm, caught dark at 0), so the app can scale it at run time as the web does.
+  // Kit only (`tree`), so the city's bake and its hash are untouched.
+  const bloomBaseOf = (o) => (tree && glowMod?.glowState.enabled && marked.has(o) && (o.userData.bloomScale ?? 1) !== 1
+    ? (bloomMod.BLOOM_INTENSITY[o.userData.bloomKind] ?? 1) * glowMod.glowState.intensity
+    : undefined);
   const onlySet = only && new Set(only);
   const exceptSet = except && new Set(except);
 
@@ -326,6 +332,15 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
         for (let i = 0; i < n; i++) { U[i * 2] = fxy.getX(i); U[i * 2 + 1] = fxy.getY(i); }
         geo.uv = push(U);
       }
+      // A beam band with no uvs of its own (the courier pad's rounded square, geometry/parcelpad.js
+      // SWEEP_GEO): its `aAngle` (normalised arc length, 0..2π) goes over as uv.x a turn, which is
+      // what the ring's torus carries there and what the renderer's sweep (DrawU 134217728) reads.
+      const aa = g.attributes.aAngle;
+      if (aa && !uvAttr && !fxy) {
+        const U = new Float32Array(n * 2);
+        for (let i = 0; i < n; i++) U[i * 2] = aa.getX(i) / (Math.PI * 2);
+        geo.uv = push(U);
+      }
       const pw = g.attributes.pieWall;
       if (pw) geo.wall = push(Float32Array.from({ length: n }, (_, i) => pw.getX(i)));
       const am = g.attributes.aMat;
@@ -361,6 +376,7 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
       emissive: mat.emissive ? [mat.emissive.r * (mat.emissiveIntensity ?? 1), mat.emissive.g * (mat.emissiveIntensity ?? 1), mat.emissive.b * (mat.emissiveIntensity ?? 1)] : [0, 0, 0],
       opacity: mat.opacity ?? 1,
       bloom: bloomOf(o),
+      bloomBase: bloomBaseOf(o),
       transparent: Boolean(mat.transparent),
       lit: !mat.isMeshBasicMaterial && !mat.isMeshBasicNodeMaterial,
       cast: Boolean(o.castShadow),

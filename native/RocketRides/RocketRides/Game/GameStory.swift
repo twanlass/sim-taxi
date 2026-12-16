@@ -520,8 +520,7 @@ final class StoryWire {
             // traffic left a hole for the skin, and its fade is that car's instance alpha
             // (`cruiserFades`, a dissolve as the web's alphaHash). Once it is let loose off the map the
             // traffic car is retired and the cruiser's own shell drives on: `pose(kit:)` draws that
-            // from the kit. APPROX: its shadow stays whole through the fade (the web drops
-            // `castShadow` under half), and the loose shell has no fade.
+            // from the kit, dissolving and dropping its shadow at half as this skin does.
             if let cop = cruiser.state.cop, cruiser.shellVisible, let m = cop.skinMatrix, cruiser.opacity > 0 {
                 traffic.writeAmbient(cop, m)
                 // writeAmbient lights the lamps full; the skin's own level (the cruiser's lamps) wins.
@@ -903,7 +902,13 @@ final class StoryWire {
     /// body, housing, two pods and two front wheels), shown only for a cruiser let loose: the group at
     /// the cruiser's own position and quaternion, wheels straight (`release` zeroes them), the bar's
     /// pods as `update` leaves them.
-    private struct CruiserShell { let group: KitNode, shell: KitNode, red: KitNode?, blue: KitNode?, wheels: [KitNode] }
+    private struct CruiserShell {
+        let group: KitNode, shell: KitNode, red: KitNode?, blue: KitNode?, wheels: [KitNode]
+        /// body, housing, the two pods and the wheels: sim/police.js's `faders`, all dissolved.
+        let parts: [KitNode]
+        /// body, housing and the wheels: what drops `castShadow` under half.
+        let casters: [KitNode]
+    }
     private var cruiserShells: [CruiserShell]? = nil
     private func findCruiserShells(_ kit: Kit) -> [CruiserShell] {
         var groups = kit.all("police-cruiser")
@@ -920,7 +925,8 @@ final class StoryWire {
             guard let shell = kit.children(of: g).first else { return nil }
             let parts = kit.children(of: shell)
             guard parts.count == 6 else { return nil }
-            return CruiserShell(group: g, shell: shell, red: parts[2], blue: parts[3], wheels: [parts[4], parts[5]])
+            return CruiserShell(group: g, shell: shell, red: parts[2], blue: parts[3], wheels: [parts[4], parts[5]],
+                                parts: parts, casters: [parts[0], parts[1], parts[4], parts[5]])
         }
         if found.count < cruisers.count { print("[native] story: the kit has \(found.count) cruiser shells for \(cruisers.count) cruisers: re-bake it") }
         return found
@@ -931,9 +937,13 @@ final class StoryWire {
             guard k < cruisers.count else { c.shell.visible = false; continue }
             let cruiser = cruisers[k]
             let loose = cruiser.state.loose.map { !$0.done } ?? false
-            let shown = loose && cruiser.state.cop == nil && cruiser.shellVisible && cruiser.opacity > 0.5
+            let shown = loose && cruiser.state.cop == nil && cruiser.shellVisible && cruiser.opacity > 0
             c.shell.visible = shown
             guard shown else { continue }
+            // The fade off the map's edge: every fader's `opacity`, an alphaHash dissolve, and the
+            // shadow dropped at half because the shadow pass cannot dissolve (sim/police.js).
+            for n in c.parts { n.opacity = Float(cruiser.opacity); n.dissolve = true }
+            for n in c.casters { n.castShadow = cruiser.opacity >= 0.5 }
             c.group.position = SIMD3(Float(cruiser.position.x), Float(cruiser.position.y), Float(cruiser.position.z))
             let q = cruiser.quaternion
             c.group.quaternion = simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w))

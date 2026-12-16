@@ -136,6 +136,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-hitcue <chip\|edge\|both>` | As `?hitcue=`: the chip over the roof and/or the red edge on a hit. Off by default, as on the web. |
 | `-coplight 1` | A cop light's pair held at full strength 4 units either side of the taxi along x (red at +x, blue at -x), for a still of the point lights' wash. The web's twin: pin `coplight-red-0`/`coplight-blue-0`'s `intensity` at 62 and place them by hand. |
 | `-gamecenter 0` | No Game Center: GameKit is never attached, as the web outside the app, so there is no sign-in sheet over an automated session, no Scores row, and nothing is submitted. On by default. |
+| `-santa 1` | Stills aid: every ordinary rider dressed as Santa (FaresPose.swift), the web's `__taxi.fares.slots[k].passenger.standing.setSanta(true)` from the console; prints the first one's place as `[native] santa: rider at x, z` for `-close`. `tools/macstill` reads `-close` too. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up. |
 
 ## What the app adds that the web lacks
@@ -315,8 +316,8 @@ waves), no bank, and Joystick mode's collect-by-driving-up (`setSteered(true)`).
   (`KitNode.bloom`, game/bloom.js `setEmissiveScale`) rather than its emissive. The crystal's
   emissive follows its tint (`KitNode.tintsEmissive`: colour and emissive are one hue at two
   strengths, the bake's emissive is its colour x 0.35, so the ratio recolours both exactly), and a
-  bag's colour is the tint on a bag baked white. Left: Santa's `tintTo` and the courier pad's beam
-  (its band carries no uvs in the kit, so no `aAngle`).
+  bag's colour is the tint on a bag baked white. Santa's `tintTo` and the courier pad's beam are
+  drawn too (see "The small looks" below).
 - **The crystal's pie** is drawn by the renderer itself (flag 65536 in `Shaders.metal`):
   `tools/rrsc.mjs` exports the pie geometry's `fillXY` as its uvs and `pieWall` as a float a
   vertex, and marks the draw `pie`; `FaresPose` puts `uFill` on the node (`KitNode.fill`). It is
@@ -528,8 +529,8 @@ the names; an old kit leaves the parts undrawn and logs what it lacks.
   garage's site is read, stepped where main.js steps it (L9397, beside the glint) and handed to the
   opening as its `workshop`; `GameFx.pose` writes `repair-glow-pool`/`-gap`'s visibility and opacity.
   It shows on a repair visit (`Opening.enter`, started by the depot run: see "The errands"
-  above). LOOK: both quads are additive and
-  vertex-coloured on the web; the kit draws them with their baked material at the node's opacity.
+  above). Both quads are additive and vertex-coloured, as the bake carries them; the arc's level is
+  the node's `materialOpacity` (the bake caught the material at 0, see "The small looks" below).
 - **Not ported in the hooks**: the patrol's and the robo-taxis' parts of `onBump`/`onImpact`.
 - **The `dust` kit node is baked hidden** like the crash pools (`skipWhenEmpty` caught it empty);
   `GameFx.pose` shows it once, with `spray`, `sparks`, `flames` and `leaves`, and the renderer skips
@@ -591,7 +592,8 @@ What is not the web's, or not yet anywhere:
   and the fire engine's and garbage truck's alphaHash dissolves (`KitNode.dissolve`); the fire pools'
   per-instance alpha and the bags' sheen were already drawn (transparent pools, `aAlpha` as instance
   alpha), and the engine's pods and the truck's beacon are baked into the bloom at the siren's level.
-- **Looks, marked `// LOOK:`**: the birds' ghost-outline stamp and per-frame `castShadow`.
+- **The birds' ghost-outline stamp and per-frame `castShadow`** are drawn (see "The small looks"
+  below).
 - **The roadworks zone draws opaque at full alpha**, as the web flips its materials
   (`setAlpha`): the specimens and the three pools were baked `transparent` (they warm the fade
   first), so `pose()` sets `KitNode.opaque` on every mesh under `roadwork-specimens` while
@@ -752,8 +754,9 @@ the frame:
 - **Lit**: the cop lights and the cruiser's lamps are point lights (`StoryWire.pointLights`, see
   "Point lights and fades" below); the cruiser dissolves in and out; the helicopter reads `dark` off
   last frame's sun (`Game.darkBefore`, main.js L9407 runs ahead of `applyWeather`).
-- **Approximated or not wired**: the cruiser's shadow stays whole through its fade and its loose
-  shell has no fade, `taxiDamage.hit` on the bust
+- **The cruiser's fade and shadow**: its skin dissolves on the traffic car's instance alpha and its
+  shadow goes at half, and the loose shell dissolves the same way (see "The small looks" below).
+- **Approximated or not wired**: `taxiDamage.hit` on the bust
   and the iris are the crash slice's. A getaway taxi left parked is not caught: the cops queue rather than touch it, as on the
   web.
 - **Checked headless** with a scratch harness over `Game(kit: nil)`: `-robbery now` runs the cut
@@ -1213,7 +1216,7 @@ Wired as the web's App Store build has it ([ios.md](ios.md#game-center)): one le
 | The title | **Scores** shows only while signed in (`model.scoresRow` follows `onGameCenterChange`), and opens Apple's board. |
 | The sign-in sheet | Presented over the title only. The web shell presents it at `viewDidAppear`, when the title is all there is; here `-play` can launch straight into a run, so a sheet GameKit offers then waits for the title (`titleShown`). GameKit decides whether to offer again after a cancel. |
 | Failure | Silent and never waited on: sign-in and submit are asynchronous and their answers only print a `[gamecenter]` line on stdout. |
-| Entitlement | `com.apple.developer.game-center`, from project.yml's `entitlements:` (XcodeGen writes `RocketRides/RocketRides.entitlements`). |
+| Entitlement | `com.apple.developer.game-center`, in the committed `RocketRides/RocketRides.entitlements`; **off by default** (project.yml signs with `NoGameCenter.entitlements`, below). |
 
 **Checked in the simulator (2026-12-15).** The title came up with no Scores row and no sheet,
 and the log read `[gamecenter] sign-in failed: GKErrorDomain 6 … local player has not been
@@ -1249,6 +1252,68 @@ as signed out: no Scores row and nothing submitted. (An empty `CODE_SIGN_ENTITLE
 work as an off switch: automatic signing still asks the profile for Game Center; neither does
 `CODE_SIGN_STYLE=Manual`.) Runs started with the stills aids (`-still`, `-steps`, `-pickup`,
 `-drive`) are unranked, as the web's shot mode is.
+
+## The small looks (`native-small-looks`)
+
+What the renderer and the kit learned so the last small `// LOOK:` items could be drawn:
+
+- **Santa's `tintTo`** (geometry/person.js): the sleeves, trousers and boots multiplied by the
+  ratio of his colour to the colour the limb was built in. Every rider is `createPerson` with the
+  defaults, so the ratios are fixed: santaRed over PALETTE.passenger on the arms, santaRed and
+  santaBelt over `LEGS` below (`FaresPose`, beside the robber's 0.28 sleeves; a robber's spawn
+  clears Santa first, so the two never meet). `-santa 1` dresses every rider for a still.
+- **The courier pad's beam**: its band (geometry/parcelpad.js `SWEEP_GEO`) carries `aAngle`, arc
+  length round the rounded square, and no uvs. `tools/rrsc.mjs` now bakes `aAngle / 2π` as uv.x,
+  which is what the ring's torus carries there, so `pad-sweep` wears the ring's own sweep shader
+  (DrawU 134217728) with `ParcelPad.sweepHead`.
+- **`castShadow` at run time** (`KitNode.castShadow`, nil keeps the bake's). True puts a
+  transparent material in the shadow pass, as three's shadow map draws any caster whatever its
+  opacity, which the renderer otherwise leaves out: the birds while they stand on the deck (all
+  three pools, per frame). False takes a mesh out: the loose cruiser under half its fade, and the
+  helicopter's body above WASH_H. The birds' ghost-outline stamp needed nothing: the bake already
+  marks their draws `stencil` 1 and the rims sort after them.
+- **The cruiser's fade**: on a traffic car, its skin's shadow goes at half (sim/police.js: the
+  shadow pass cannot dissolve). Per instance, so a **negative instance alpha** means "drawn at its
+  magnitude, casts nothing" (`InstanceSet.fade(slot, alpha, cast:)`; `vs_shadow` collapses the
+  instance, `vs_main` takes `abs`). A crushed shell's shadow stays whole, as the web's does. Let
+  loose, the shell dissolves on its own (every fader `dissolve`, `opacity` = the fade) and drops
+  its shadow at half; it used to stay whole to 0.5 and then vanish.
+- **`materialOpacity`**: a transparent material's own opacity set at run time, for one the bake
+  caught at 0, which no multiplier lifts: the depot's weld glow (`repair-glow-pool`, `-gap`,
+  already additive and vertex-coloured in the kit), which therefore never drew.
+- **`bloomScale`**: `setEmissiveScale` over the level a mesh is marked at, for a mesh the bake
+  caught scaled. `tools/rrsc.mjs` writes `bloomBase` (the kit's draws only, so the city's bake and
+  hash are untouched) where `bloomScale` was not 1: the drawbridge's gate lamps and the bank's
+  alarm, both baked dark at 0. Their `glow` (an unlit material has no emissive) did nothing.
+- **The garbage truck's diesel puffs** are spent from the dust pool (`exhaust`, main.js L2850), now
+  that the pool is drawn.
+
+**Proof**: `shots/small-looks.jpg`, web | app (`tools/macstill`, which now reads `-close`, and
+`-weld <level>` for the glow): the pad's beam (`-play story -vignette 0 -parcel 1 -steps 30`),
+Santa at the kerb (`-santa 1`) and the weld glow. The web's side is the console's own pin:
+`setSanta(true)` on the rider, `material.opacity = 1` on the two glow quads. Traces unchanged:
+street (birds, garbage), opening, errand, fares, story, ambient, crash.
+
+**Cost**: no new pipeline (the sweep and the dissolve are existing flags, a transparent caster
+uses the shadow pipeline every opaque one does); one branch per vertex in `vs_shadow` on a pool
+with instance alpha. Simulator only, as a sanity check.
+
+**Still open** (`grep -rn "LOOK:" native/RocketRides/RocketRides`), and why:
+
+- Shaders of their own, not small: the L train's beams (`uStrength`) and its fade slots
+  (`uLFade`), the police helicopter's beam, pool and shade (`uStrength`, `glow` stands in), the
+  manhole steam (billboarded in the vertex shader), the tree sway (a vertex shader over every
+  tree), the race rival's underglow (vertex alpha, additive).
+- Meshes the kit does not hold: the windscreen's starburst flash (built on the first crash), the
+  race rival's clone for its wreck.
+- Screen overlays (UI, not the renderer): `#siren-glow`, `#robbery-glow`, the replay's white flash.
+- Other slices': the taxi's highlight flash (errand polish), the dent on a bust, the iris zoom and
+  the trail's rubber and flame (the crash slice's), `keepClear` for the donut shop's cruiser.
+- Descriptive notes that are drawn as written (the effects' materials, the clouds, the fare
+  board's paint): left as the record of what the web does.
+- Transparent casters in general: the renderer still leaves a transparent material out of the
+  shadow pass unless its node says otherwise; the web's boats, blast shards and tyres cast. A
+  per-kit decision, not made here.
 
 ## Waiting on the phone
 
@@ -1392,8 +1457,8 @@ parallel, `npm run check` once per merge.
 
 **Next, in order.**
 
-1. The LOOKs left: the courier pad's sweep, Santa's `tintTo`. (The errands are wired:
-   `Game/Errands.swift`.)
+1. The LOOKs left (see "The small looks" for the list and why each is still open). (The errands
+   are wired: `Game/Errands.swift`.)
 2. The Release build on Tyler's phone, then a frame-time pass there (`?perf`'s native twin).
 
 When all eight slices are done: build Release and install `com.twanlass.rocketrides.native` on

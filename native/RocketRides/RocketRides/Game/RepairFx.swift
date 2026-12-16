@@ -6,9 +6,10 @@ import simd
 // apron, `repair-glow-pool`, and the gap under the door, `repair-glow-gap`), throws sparks out
 // under the door and kicks up grit.
 //
-// LOOK: both quads are unlit, vertexColors (weldFlash scaled per vertex: the pool fades out from
-// the door and to its sides, the gap is brighter low), transparent, depthWrite off,
-// AdditiveBlending, renderOrder 6. `opacity` is the arc's level and they are hidden under 0.01.
+// Both quads are unlit, vertexColors (weldFlash scaled per vertex: the pool fades out from the door
+// and to its sides, the gap is brighter low), transparent, depthWrite off, AdditiveBlending,
+// renderOrder 6, all of which the kit's draws carry. `opacity` is the arc's level, written as the
+// node's `materialOpacity` (GameFx.pose: the bake caught it at 0), and they are hidden under 0.01.
 // The gap is in the bloom's emissive set as 'bay'. Their geometry is static (baked in the kit).
 
 private let ARC_MIN = 0.35
