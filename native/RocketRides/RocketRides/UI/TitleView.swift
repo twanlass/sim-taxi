@@ -30,6 +30,8 @@ struct TitleView: View {
     @State private var extras = false
     /// `telling` in titlescreen.js: a mode is picked and the menu is on its way out.
     @State private var telling = false
+    /// The Credits page's easter egg (game/creditegg.js).
+    @StateObject private var egg = CreditEggRun()
 
     var body: some View {
         let story = model.screen == .backstory
@@ -61,8 +63,15 @@ struct TitleView: View {
                     }
                 }
             }
+            // `.title-egg`: over the page, the taxi's road across the whole screen.
+            if !story && model.titlePage == .credits {
+                CreditEggLayer(egg: egg, size: layout.size)
+            }
         }
         .frame(width: layout.size.width, height: layout.size.height)
+        .coordinateSpace(name: CreditEggLayer.SPACE)
+        // `show()`: leaving the credits mid-run stops it (`claudeMark.cancel()`).
+        .onChange(of: model.titlePage) { if $0 != .credits { egg.cancel() } }
         .opacity(leaving ? 0 : 1)
         .onAppear {
             leaving = false
@@ -106,10 +115,18 @@ struct TitleView: View {
         VStack(alignment: .leading, spacing: min(20, max(12, 0.026 * layout.size.height))) {
             ForEach(TitleScreen.CREDITS, id: \.role) { credit in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(credit.role).font(.game(15, 500)).opacity(0.75).frame(height: 19)
-                    Text(credit.name).font(.game(22, 700)).frame(height: 28)
+                    Text(credit.role).font(.game(15, 500)).opacity(0.75).frame(height: 19).menuShadow()
+                    HStack(alignment: .top, spacing: 0) {
+                        Text(credit.name).font(.game(22, 700)).frame(height: 28).menuShadow()
+                        // `.title-credit-claude`: 8 after the text (margin 2 + padding 6), its foot 5
+                        // above the foot of the name's 28-tall box (measured on the web,
+                        // tools/eggtrace.mjs prints both boxes). Not under the text's shadow, which
+                        // the web's SVG never takes.
+                        if credit.mark == "claude" {
+                            ClaudeMark(egg: egg).padding(.leading, 8).padding(.top, 28 - 5 - 16)
+                        }
+                    }
                 }
-                .menuShadow()
             }
         }
         .foregroundColor(.white)

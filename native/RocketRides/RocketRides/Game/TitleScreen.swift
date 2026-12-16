@@ -12,12 +12,13 @@
 import Foundation
 
 enum TitleScreen {
-    /// `CREDITS`.
-    static let CREDITS: [(role: String, name: String)] = [
-        ("Game design", "Tyler, Nia, and Isla Wanlass"),
-        ("Art direction", "Tyler Wanlass"),
-        ("Music + sound design", "Nicolás J. Infantas Jamett"),
-        ("Programming", "Claude"),
+    /// `CREDITS`. The third field names a mark to set after the name: only Claude's, which is also
+    /// a button (UI/CreditEggView.swift).
+    static let CREDITS: [(role: String, name: String, mark: String?)] = [
+        ("Game design", "Tyler, Nia, and Isla Wanlass", nil),
+        ("Art direction", "Tyler Wanlass", nil),
+        ("Music + sound design", "Nicolás J. Infantas Jamett", nil),
+        ("Programming", "Claude", "claude"),
     ]
     /// `go()` and `play()`'s fades: the menu (or the whole screen) out over 260 ms, ease-in.
     static let LEAVE_MS = 260.0
