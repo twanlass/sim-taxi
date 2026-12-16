@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 // game/fares.js: the fare loop. Riders appear on kerb corners with a clock budgeted from their own
 // trip; the taxi collects them by driving up (Joystick mode is `steered`: any rider driven past is
@@ -142,6 +143,14 @@ enum FareCity {
     /// The three tap sites' boxes, by the building they are (`depot`, `burger`, `gas`): the errands'
     /// taps hit them as the buildings (Game/Errands.swift).
     static var tapBoxes: [(kind: String?, min: SIMD3<Double>, max: SIMD3<Double>)] = []
+    /// The same three buildings as the picker casts against them (main.js L4912): every mesh, its
+    /// triangles in its own space in winding order (all FrontSide), the world matrix it stood at in
+    /// the bake, and its name, which is its kit node's (so the app can place it where it is drawn).
+    struct TapMesh { let kind: String; let name: String; let world: simd_double4x4; let tris: [SIMD3<Double>] }
+    static var tapMeshes: [TapMesh] = []
+    /// Rays down the view through each building and what three's Raycaster hit first among them
+    /// (the kind, and the hit's depth along `look`), for checking the port's cast (tools/farestate.mjs).
+    static var tapProbe: [(o: SIMD3<Double>, kind: String?, depth: Double?)] = []
 
     /// Reads tools/farestate.mjs's file: installs the sightline field, the tap sites, the layout
     /// facts and the constants. Needs the road network (`cityNet`, Grid) loaded first.
@@ -180,6 +189,18 @@ enum FareCity {
         seenCache = [:]
         tapBoxes = (root["tapBoxes"] as! [[String: Any]]).map { (kind: $0["kind"] as? String, min: v3($0["min"]), max: v3($0["max"])) }
         setTapSites(tapBoxes.map { (min: $0.min, max: $0.max) })
+        tapMeshes = (root["tapMeshes"] as? [[String: Any]] ?? []).map { m in
+            let w = (m["world"] as! [NSNumber]).map(\.doubleValue)
+            let world = simd_double4x4(columns: (SIMD4(w[0], w[1], w[2], w[3]), SIMD4(w[4], w[5], w[6], w[7]),
+                                                 SIMD4(w[8], w[9], w[10], w[11]), SIMD4(w[12], w[13], w[14], w[15])))
+            let raw = Data(base64Encoded: m["tris"] as! String)!
+            let f = raw.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            let tris = stride(from: 0, to: f.count, by: 3).map { SIMD3(Double(f[$0]), Double(f[$0 + 1]), Double(f[$0 + 2])) }
+            return TapMesh(kind: m["kind"] as! String, name: m["name"] as! String, world: world, tris: tris)
+        }
+        tapProbe = (root["tapProbe"] as? [[String: Any]] ?? []).map { r in
+            (o: v3(r["o"]), kind: r["kind"] as? String, depth: (r["depth"] as? NSNumber)?.doubleValue)
+        }
         parkBlocks = Set((root["parkBlocks"] as! [[Int]]).map { $0[0] * 100 + $0[1] })
         if let mid = root["parkwayMid"] as? [String: Any] { parkwayMid = (mid["i"] as! Int, mid["j"] as! Int) } else { parkwayMid = nil }
         bakedSeen = root["cornerSeen"] as? [[Bool]] ?? []

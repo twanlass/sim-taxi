@@ -39,6 +39,18 @@ let args = CommandLine.arguments
 let net = try RoadNet.load(URL(fileURLWithPath: args[1]))
 cityNet = net
 try FareCity.load(URL(fileURLWithPath: args[2]))
+// The buildings' tap cast against three's (Data/fares.json `tapProbe`, tools/farestate.mjs): every
+// ray's first building and its depth. To stderr, so the trace itself is unchanged.
+do {
+    let look = -simd_normalize(SIMD3<Double>(1, 0.92, 1))
+    var wrong = 0, worst = 0.0
+    for r in FareCity.tapProbe {
+        let first = Errands.buildingHits(r.o, look).first
+        if first?.kind != r.kind { wrong += 1; continue }
+        if let a = first?.depth, let b = r.depth { worst = max(worst, abs(a - b)) }
+    }
+    FileHandle.standardError.write("tap probe: \(FareCity.tapProbe.count) rays, \(wrong) on a different building, worst depth \(worst)\n".data(using: .utf8)!)
+}
 let data = try OpeningData.load(URL(fileURLWithPath: args[3]))
 let game = try GameData.load(URL(fileURLWithPath: args[4]))
 
@@ -119,6 +131,7 @@ errands.hooks = Errands.Hooks(
     freeActive: { freeDrive.active() }, getaway: { false }, raceBusy: { false }, opening: { opening },
     tankMissing: { max(0, 1 - (boost.state.fuel + boost.state.pending) / BOOST_DURATION) },
     topUp: { ev("topup", [("amount", .n($0))]) },
+    flyEnergy: { ev("topup", [("amount", .n($0))]) },
     repaired: { ev("repaired") },
     holdFareClocks: { ev("hold-clocks", [("held", .b(opening.visiting()))]) },
     hideout: { ev("hideout") })
@@ -132,7 +145,7 @@ errands.onCue = { c in
     case .earning(let amount): ev("earning", [("amount", .n(amount))])
     case .cargo(let kind, let at):
         ev("cargo", [("kind", kind == nil ? .null : .s(kind!)), ("at", at == nil ? .null : .a([.n(at!.x), .n(at!.y), .n(at!.z), .n(at!.yaw)]))])
-    case .flash: ev("flash")
+    case .flash: ev("flash"); taxiFlash.flash()
     case .repairTaken: ev("depot-call-hide"); repairUsed = true
     case .spawned(let p): ev("spawned", [("p", parcelJ(p))])
     }
@@ -153,6 +166,7 @@ func pinOut(_ pin: ParcelPin) -> J {
 }
 
 var driveThruVoice = false
+let taxiFlash = TaxiFlash()
 for f in 0..<frames {
     for s in stepsAt[f] ?? [] {
         if let st = s.stick { stick = st }
@@ -188,6 +202,7 @@ for f in 0..<frames {
     if taxi.detoured && taxi.pendingTarget != nil { ev("detoured") }
     errands.afterTraffic()
     if !opening.running() { errands.afterFares(dt) }
+    taxiFlash.update(dt)
     if opening.holdsCamera() { opening.frameCamera(dt) } else { controller.followXZ(taxi.x, taxi.z, dt, 3.2, aspect) }
     controller.apply(aspect)
 
@@ -213,6 +228,7 @@ for f in 0..<frames {
                         ("next", .n(parcels.state.nextSpawnAt)), ("list", .a(parcels.state.parcels.map(parcelJ))),
                         ("pickup", pinOut(parcels.slots[0].pickup)), ("dropoff", pinOut(parcels.slots[0].dropoff))])),
         ("money", .n(money)),
+        ("flash", .n(taxiFlash.level)),
         ("events", .a(evLog)),
     ]
     let any = !evLog.isEmpty

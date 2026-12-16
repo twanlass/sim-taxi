@@ -106,6 +106,7 @@ const { createBoost, BOOST_DURATION, BOOST_BURGER_REWARD, BOOST_PARCEL_REWARD } 
 const { DEAD_ZONE: STICK_DEAD_ZONE } = await import('../src/game/joystick.js');
 const { setTapSites, intersectionCentre, BURGER_PRICE, REPAIR_PRICE, GAS_PRICE, gasPriceFor } = await import('../src/game/fares.js');
 const { setHeightField } = await import('../src/game/sightline.js');
+const { popHighlight, POP_TIME } = await import('../src/game/selectpop.js');
 
 const SEED = 71624;
 const RUN = SEED;
@@ -345,6 +346,9 @@ function run({ pilot = null, steps = [], summary = false } = {}) {
     }
   }
   let driveThruVoice = null;
+  // main.js L1691: `flashTaxi()`'s age, and the level it hands `setTaxiHighlight`.
+  let taxiFlashAge = null;
+  let taxiFlash = 0;
   const lotOut = (lot) => ({
     clock: lot.state.clock(), served: lot.state.served(), ticket: lot.state.ticket()?.stage ?? null,
     queue: lot.state.queue.map((q) => ({ s: q.s, v: q.v, next: q.next, wait: q.wait, dwell: q.dwell, held: q.held, taxi: q.car === taxi })),
@@ -426,6 +430,7 @@ function run({ pilot = null, steps = [], summary = false } = {}) {
           traffic.taxi.pendingTarget = null;
         }
         ev('flash');
+        taxiFlashAge = 0;
         haptic('parcel-in');
       } else if (type === 'loaded') {
         ev('cargo', { kind: at?.cargo ?? null, at: at ? [at.x, at.y, at.z, at.yaw] : null });
@@ -439,6 +444,16 @@ function run({ pilot = null, steps = [], summary = false } = {}) {
         fares.credit(parcel.value);
         popEarning(parcel.value);
         ev('topup', { amount: BOOST_PARCEL_REWARD });
+      }
+    }
+    // L10230: the taxi's flourish, on the select pop's envelope (`flashTaxi` above).
+    if (taxiFlashAge !== null) {
+      if (taxiFlashAge >= POP_TIME) {
+        taxiFlash = 0;
+        taxiFlashAge = null;
+      } else {
+        taxiFlash = popHighlight(taxiFlashAge);
+        taxiFlashAge += dt;
       }
     }
     // L9800: the camera, the vignette's while it holds it.
@@ -459,6 +474,7 @@ function run({ pilot = null, steps = [], summary = false } = {}) {
       parcels: { elapsed: parcels.state.elapsed, delivered: parcels.state.delivered, earned: parcels.state.earned, next: parcels.state.nextSpawnAt,
         list: parcels.state.parcels.map(parcelOut), pickup: pinOut(parcels.slots[0].pickup), dropoff: pinOut(parcels.slots[0].dropoff) },
       money: fares.state.money,
+      flash: taxiFlash,
       events: log.splice(0),
     };
     if (f % 3 === 0 || o.events.length) lines.push(JSON.stringify(o));

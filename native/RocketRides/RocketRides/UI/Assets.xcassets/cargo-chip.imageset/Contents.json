@@ -2,8 +2,8 @@
   "images": [
     {
       "idiom": "universal",
-      "scale": "3x",
-      "filename": "cargo-chip@3x.png"
+      "scale": "2x",
+      "filename": "cargo-chip@2x.png"
     }
   ],
   "info": {

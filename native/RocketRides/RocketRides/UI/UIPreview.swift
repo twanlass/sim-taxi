@@ -4,7 +4,7 @@
 // title → backstory → day card → playing → pause, and a run end with its initials and board.
 // `-uibg black` puts the web reference's black canvas behind it.
 //
-// States: splash title settings credits backstory daycard playing held arcade cargo pops radio coach
+// States: splash title settings credits backstory daycard playing held arcade cargo cargofly pops radio coach
 //         paused pausesettings iris runend runend-entry runend-board newmove selftest
 import SwiftUI
 
@@ -60,6 +60,11 @@ final class UIPreview: GameUIActions {
             run(.story)
             model.cargoKind = "parcel"
             model.farePointers.append(.init(id: 9, screen: CGPoint(x: size.width + 300, y: 260), dropoff: true, color: 0xE9B44C))
+        case "cargofly":
+            // A food order flying in from up-left (`-cargoflyat <p>` holds the flight at that progress).
+            run(.story)
+            model.cargoFlight = .init(id: 1, ox: -110, oy: -48)
+            model.cargoKind = "food"
         case "pops":
             run(.story)
             model.money = 62

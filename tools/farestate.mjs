@@ -72,6 +72,9 @@ page.on('request', (r) => { const u = new URL(r.url()); if (!loaded.has(u.pathna
 await page.goto(base.replace(/\/$/, '') + '/' + query);
 await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000 });
 const urls = Object.fromEntries(['/src/game/sightline.js', '/src/game/fares.js', '/src/util/geo.js'].map((p) => [p, loaded.get(p) ?? p]));
+// The page's own three, for its Raycaster (the probe below asks three, not a copy of its maths).
+urls.three = [...loaded.values()].find((u) => /\/\.vite\/deps\/three(\.module)?\.js/.test(u));
+if (!urls.three) throw new Error('could not find the page\'s three module');
 const live = await page.evaluate(async ({ GI, GJ, urls }) => {
   const sight = await import(urls['/src/game/sightline.js']);
   const fares = await import(urls['/src/game/fares.js']);
@@ -118,13 +121,64 @@ const live = await page.evaluate(async ({ GI, GJ, urls }) => {
       }).filter((k) => Number.isFinite(k.min[0])) });
     });
   }
+  // ...and their meshes, which is what the picker actually casts against (main.js L4912: the groups
+  // themselves go to `createPicker`, and three walks every mesh under them). Each mesh's triangles
+  // in its own space, in winding order (every one is FrontSide, so a ray only takes a face turned
+  // toward it), under the mesh's name: the app places them with the kit node of that name, so the
+  // door it raises and the burger it turns are hit where they are drawn.
+  const tapMeshes = [];
+  for (const kind of ['depot', 'burger', 'gas']) {
+    let root = null;
+    window.__taxi.scene.traverse((o) => { if (!root && o.userData?.pickable === kind) root = o; });
+    root?.traverse((m) => {
+      if (!m.isMesh || m.isInstancedMesh) return;
+      if (m.material.side !== 0) throw new Error(`${m.name}: a tap mesh that is not FrontSide`);
+      if (!m.name) throw new Error(`a ${kind} mesh with no name: the app finds its kit node by name`);
+      const pos = m.geometry.attributes.position;
+      const idx = m.geometry.index;
+      const n = idx ? idx.count : pos.count;
+      const tris = new Float32Array(n * 3);
+      for (let k = 0; k < n; k++) {
+        const v = idx ? idx.getX(k) : k;
+        tris[k * 3] = pos.getX(v); tris[k * 3 + 1] = pos.getY(v); tris[k * 3 + 2] = pos.getZ(v);
+      }
+      const b = new Uint8Array(tris.buffer);
+      let s = '';
+      for (let k = 0; k < b.length; k++) s += String.fromCharCode(b[k]);
+      tapMeshes.push({ kind, name: m.name, world: m.matrixWorld.elements.slice(), tris: btoa(s) });
+    });
+  }
+  // A probe of the same, for the app to check its own cast against: rays down the game's view through
+  // a grid over each building (one unit apart on the ground, at three heights), and what three's
+  // Raycaster says each one hits first among the three groups — the kind and the hit's depth along
+  // the view (`dot(point, look)`), or null for a ray that misses them all.
+  const THREE = await import(urls.three);
+  const look = new THREE.Vector3(1, 0.92, 1).normalize().negate();
+  const groups = [];
+  window.__taxi.scene.traverse((o) => { if (['depot', 'burger', 'gas'].includes(o.userData?.pickable)) groups.push(o); });
+  const caster = new THREE.Raycaster();
+  const kindOf = (o) => { for (let n = o; n; n = n.parent) if (n.userData?.pickable) return n.userData.pickable; return null; };
+  const tapProbe = [];
+  for (const g of groups) {
+    const b = new THREE.Box3().setFromObject(g);
+    for (let x = Math.floor(b.min.x) - 1; x <= b.max.x + 1; x += 1) {
+      for (let z = Math.floor(b.min.z) - 1; z <= b.max.z + 1; z += 1) {
+        for (const y of [0.3, (b.min.y + b.max.y) / 2, b.max.y - 0.3]) {
+          const o = new THREE.Vector3(x + 0.37, y, z + 0.61).addScaledVector(look, -300);
+          caster.set(o, look);
+          const hit = caster.intersectObjects(groups, true)[0];
+          tapProbe.push({ o: o.toArray(), kind: hit ? kindOf(hit.object) : null, depth: hit ? hit.point.dot(look) : null });
+        }
+      }
+    }
+  }
   const seen = [];
   const tap = [];
   for (let i = 0; i <= GI; i++) {
     seen.push([]); tap.push([]);
     for (let j = 0; j <= GJ; j++) { seen[i].push(fares.cornerSeen(i, j)); tap[i].push(fares.onTapSite(i, j)); }
   }
-  return { field: { x0, z0, nx, nz, cell, heights: btoa(bin) }, outside, boxes, seen, tap, seed: window.__taxi.seed };
+  return { field: { x0, z0, nx, nz, cell, heights: btoa(bin) }, outside, boxes, tapMeshes, tapProbe, seen, tap, seed: window.__taxi.seed };
 }, { GI: GRID_I, GJ: GRID_J, urls });
 await browser.close();
 if (live.seed !== seed) throw new Error(`the page built city ${live.seed}, not ${seed}`);
@@ -188,6 +242,8 @@ const state = {
   seed, GRID_I, GRID_J,
   field: live.field,
   tapBoxes,
+  tapMeshes: live.tapMeshes,
+  tapProbe: live.tapProbe,
   cornerSeen: live.seen,
   onTapSite: live.tap,
   parkBlocks, parkwayMid, riverBlocks,

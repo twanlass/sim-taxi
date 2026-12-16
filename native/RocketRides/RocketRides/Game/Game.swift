@@ -14,6 +14,17 @@ final class Game {
     let camera: CityCamera
     let kit: Kit?
     private var taxiMesh: TaxiMesh?
+    /// The cargo dock's resting centre in viewport points (the UI's layout), or nil with no HUD.
+    var cargoDockCentre: () -> SIMD2<Double>? = { nil }
+    /// main.js `projectToScreen(x, y, z)`: a world point in viewport points (y down).
+    func screenPoint(_ x: Double, _ y: Double, _ z: Double) -> SIMD2<Double> {
+        let p = camera.project(SIMD3(x, y, z))
+        return SIMD2((p.x + 1) / 2 * viewSize.x, (1 - p.y) / 2 * viewSize.y)
+    }
+    /// main.js `flashTaxi()` (L1691): a package collected, a tap on the car.
+    let taxiFlash = TaxiFlash()
+    /// `-taxiflash <level>`: a stills aid, the highlight held there (`__taxi.traffic.setTaxiHighlight`).
+    private let taxiFlashPin: Double? = UserDefaults.standard.object(forKey: "taxiflash").map { _ in UserDefaults.standard.double(forKey: "taxiflash") }
     /// game/taxidoor.js (main.js L4120): the rear door a rider climbs in through, swung on the flank
     /// the fare loop latched and slammed behind them; drawn by `TaxiMesh.setDoor`.
     private lazy var taxiDoor = TaxiDoor(setDoor: { [unowned self] side, angle in self.traffic.setTaxiDoor(side, angle) })
@@ -315,6 +326,20 @@ final class Game {
             opening: { [unowned self] in self.opening },
             tankMissing: { [unowned self] in max(0, 1 - (self.boost.state.fuel + self.boost.state.pending) / BOOST_DURATION) },
             topUp: { [unowned self] in self.boost.topUp($0) },
+            flyEnergy: { [unowned self] amount in       // energybits.js HANDOFF, no sparks (bottomless)
+                _ = self.timers.setTimeout({ [weak self] in self?.boost.topUp(amount) }, 1000)
+            },
+            towardHud: { [unowned self] x, y, z in      // main.js towardCargoDock (L6018)
+                guard let dock = self.cargoDockCentre() else { return nil }
+                let p = self.screenPoint(x, y, z)
+                return SIMD2(dock.x - p.x, dock.y - p.y)
+            },
+            tapMeshPlace: { [unowned self] name in      // a building's mesh where the kit draws it
+                guard let n = self.kit?.all(name).first(where: { $0.draw != nil }) else { return nil }
+                let w = n.world
+                func c(_ v: SIMD4<Float>) -> SIMD4<Double> { SIMD4(Double(v.x), Double(v.y), Double(v.z), Double(v.w)) }
+                return (simd_double4x4(columns: (c(w.columns.0), c(w.columns.1), c(w.columns.2), c(w.columns.3))), n.shown)
+            },
             repaired: { [unowned self] in                       // L1830-1834
                 self.crash?.taxiDamage.reset()
                 self.crash?.hitCue.clear()
@@ -331,7 +356,7 @@ final class Game {
             case .spawned(let p):
                 let c = cornerFor(p.pickup.i, p.pickup.j)
                 print("[parcels] t=\(Int((self.errands?.parcels.state.elapsed ?? 0) * 60)) \(p.kind) at \(p.pickup.i),\(p.pickup.j) (kerb \(Int(c.x)),\(Int(c.z))) to \(p.dropoff.i),\(p.dropoff.j) $\(Int(p.value))")
-            case .flash: break                                  // LOOK: no taxi highlight is drawn yet
+            case .flash: self.taxiFlash.flash()
             }
         }
         errands = e
@@ -658,7 +683,7 @@ final class Game {
                     rideGuide = nil
                     routeLine.hide()
                 case .taxiVacant: traffic.setTaxiOccupied(false)
-                case .taxiHighlightOff: traffic.setTaxiHighlight(false)
+                case .taxiHighlightOff: traffic.setTaxiHighlight(false); taxiFlash.off()
                 case .comboReset: combo.reset()
                 case .holdFareClocks: holdFareClocks()
                 case .taxiRebaseline: shell?.rebaseline()
@@ -810,6 +835,7 @@ final class Game {
         onTick?(dt)
         shell?.update(dt)                                    // L9728, L9895-9925: the tutorial, the depot's line, the order talk
         updateFares(dt)                                      // L9941-10060
+        taxiFlash.update(dt)                                 // L10230, held fare loop or not
         crash?.updateLate(dt)                                // L9896
         updateRouteBand(dt)                                  // L10245-10257
         story?.lateFx(dt)                                    // story: cop lights, cash trail, glows (L10286-10348)
@@ -906,10 +932,11 @@ final class Game {
             return true
         }
         if buildingsOnly { return false }
-        // **A tap on the taxi honks it** (L4940-4954): the picker takes the nearest hit, so the taxi
-        // wins only over a pin behind it. Not while the opening runs: a tap there is the skip.
+        // **A tap on the taxi honks it** (L4940-4954), and the car flashes the way a tapped rider
+        // does: the picker takes the nearest hit, so the taxi wins only over a pin behind it. Not
+        // while the opening runs: a tap there is the skip.
         if drawnTaxi, let d = taxiDepth, standDepth == nil || d < standDepth! {
-            if !openingBusy { onSound?(.horn) }
+            if !openingBusy { onSound?(.horn); taxiFlash.flash() }
             return true
         }
         if let p = parcel { errands?.tapped(p); return true }  // L4977: `divertToParcel`
@@ -1075,6 +1102,7 @@ final class Game {
     func pose() {
         guard let kit else { return }
         taxiMesh?.pose(traffic.taxiPose, doorSide: traffic.taxiDoorSide, door: traffic.taxiDoor)
+        taxiMesh?.setHighlight(taxiFlashPin ?? taxiFlash.level)
         crash?.pose(kit: kit)                // the taxi's group off the wreck's stand-in, its parts, the driver
         drawbridge?.pose(kit: kit, lampOn: world?.lampOn, lampOff: world?.lampOff)
         boats?.pose(kit: kit)
