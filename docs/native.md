@@ -145,6 +145,9 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-smash <s>` | Test aid (Game/SmashWire.swift): `s` seconds into free driving, the taxi is set down beside the nearest standing post box or cart and it is knocked over as if hit at 12 u/s, so the whole smash runs (dust, shake, sound, buzz, and with a job on, `-pickup 1`, the half step and its word). Prints `[smash]` with the meter before and after. `shots/smash-payout.jpg`. |
 | `-titleat <t>` | Stills aid: the title's first `t` seconds run in fixed steps (the slide's clock at exactly t after round(60 t) frames, the traffic running behind it), whatever `-still` says about skipping the title. Prints a `[title]` line with the clock and the camera. The web's twin is `tools/titlestills.mjs`, which holds every `requestAnimationFrame` and hands them out one at a time. `shots/title.jpg`. |
 | `-titleplay <p>` | With `-titleat`: then Arcade is pressed (no backstory), and the frames run until the camera has covered `p` (0 to 1) of the way from where the slide had it to the depot door, or until the opening's approach hands over, whichever is first. `[title] play +n progress …` says where it stopped. |
+| `-bust <s>` | Test aid (Game/GameStory.swift `StoryDebug`): `s` seconds after the handover, `bustByPolice` as if a cruiser had rammed the taxi's right flank at 12 u/s: the dent, the shove, the pull-in under the iris and the Busted! ending. Prints `[story] -bust`. No web twin (`bustByPolice` is not on `__taxi`). |
+| `-crashguest 1` | With `-crash`: the taxi is driven into a guest car only (the street racer with `-race 1`), for a still of the racer's wreck. |
+| `-uipreview sirenglow\|robberyglow\|replayflash`, `-flashat <p>` | The screen's washes alone over `-uibg black` (the HUD away): a lit cruiser off the right edge, the getaway's six blooms at full strength (`RobberyGlow.update(1, true, 0.05)`), the replay's white flash held at progress `p` (default 0.25). `shots/small-looks-2.jpg`. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up, the startup screen is its quick fade alone. |
 | `-splash <t\|off>` | The startup screen ([below](#the-startup-screen-native-splash)): `t` holds it at timeline time t once the game is ready (stepped at 1/60, as the web's `?splashat=<t>`; the word stands at 1.05, the car lands at 1.77), with no fade; `off` launches without it. `tools/macstill` takes `-splash <t>` too and writes the splash alone at `-stillw`×`-stillh` (default 1704×786); a t under 1.05 (`0`) is the word standing through the load. |
@@ -610,9 +613,9 @@ them in main.js's order: the flocks and ducks before `traffic.update` (L9414), t
 installed. Wired events: the roadworks' bump shakes the camera, and the box spill's `hit` and `wreck` come
 from the crash's collision hooks (`Game/CrashWire.swift`). The smashes' sounds and buzzes are wired
 (`Game.onSound`: the trestle's crash and the Stuntman's `drift-kick`, the rubble's bump, a box or a
-cart, the flatbed's crates, a punted box), and so is what each smash pays (below). Not yet: the
-donut cruiser's `keepClear`, the fire's rain (slice 8) and the robbery's
-`blocked` (story). The kit must be baked after the merge (`tools/kit.mjs`) for the modules' nodes.
+cart, the flatbed's crates, a punted box), and so is what each smash pays (below). The donut
+cruiser's `keepClear` is wired (`native-looks2`, see "The small looks, the second round"); the
+fire's rain and the robbery's `blocked` came in with the weather and the story. The kit must be baked after the merge (`tools/kit.mjs`) for the modules' nodes.
 Since the weather landed, the fire reads the squall's `rainAt`/`rainSoon` (main.js L3551).
 **What a smash pays** (`Game/SmashPay.swift`, main.js's glue, wired by `Game/SmashWire.swift`):
 the roadworks' trestle is the Stuntman — a combo step and `STUNTMAN_FUEL` (a drift's first kick,
@@ -1530,16 +1533,40 @@ street (birds, garbage), opening, errand, fares, story, ambient, crash.
 uses the shadow pipeline every opaque one does); one branch per vertex in `vs_shadow` on a pool
 with instance alpha. Simulator only, as a sanity check.
 
-**Still open** (`grep -rn "LOOK:" native/RocketRides/RocketRides`), and why:
+**Still open** (`grep -rn "LOOK:" native/RocketRides/RocketRides`), and why. The items this list
+used to carry (the racer's wreck, the three screen washes, the taxi's flash, the bust's dent and
+iris zoom, the race start's rubber and flame, the donut cruiser's `keepClear`) are closed in the
+next section.
 
-- The race rival's clone for its wreck (`raceRivalWreckWarm` is in the kit, unposed).
-- Screen overlays (UI, not the renderer): `#siren-glow`, `#robbery-glow`, the replay's white flash.
-- Other slices': the taxi's highlight flash (errand polish), the dent on a bust, the iris zoom and
-  the trail's rubber and flame (the crash slice's), `keepClear` for the donut shop's cruiser.
 - Descriptive notes that are drawn as written (the effects' materials, the fare board's paint):
   left as the record of what the web does.
 - The L train's fade in the title reel: the reel is not ported, so its slot list is the board's.
 - The startup screen's taxi gloss and its sounds' ceiling ([The startup screen](#the-startup-screen-native-splash)).
+
+## The small looks, the second round (`native-looks2`)
+
+Each checked against rule zero first (on the web's default path, and reachable in city 71624):
+
+| Item | Decision | How proven |
+|---|---|---|
+| The car wash (city/carwash.js: brushes, round sign, curtain) | **Skipped: not on the default path.** `roadsideKind` answers `'gas'` whatever the seed now that the gas station sells Loco; the car wash comes only under `?gas=classic` (a seeded coin flip, which for 71624 is also gas) or `?roadside=carwash`. Not in the bake or the kit. | `roadsideKind(71624)` under Node: `gas` |
+| The replay's white flash (`.replay-flash`) | Already wired (`ReplayFlashView`, bumped by `CrashWire.cutFlashes`); the LOOK note was stale. A cut's flash inside `#replay`, so the hand-back's (after `#replay` is hidden) shows on neither side. `-flashat` pins it for a still. | Sheet row 3: web `.replay-flash` paused at 65 ms against `-uipreview replayflash`, **MAD 0.0039/255** (16 differing pixels, all in the simulator's rounded corner) |
+| `#siren-glow` | Already wired (`SirenGlowView` from `StoryWire.sirenGlow`, traced in storytrace `effects`). Fixed: the two gradients now composite normally inside one group and the group blends `screen`, red on top, as CSS layers do (they were each blended separately, blue over red). | Sheet row 1: the custom properties pinned on both sides, **MAD 0.0002** |
+| `#robbery-glow` | Wired, but drawn wrong: the view stacked a red and a blue gradient per bloom at the siren colours, where the web draws **one** gradient per bloom in the mixed colour robberyglow.js writes (`--rob-a`, `--rob-a2`, ...; three's linear channels written straight into CSS). `RobberyGlowView` now draws those strings (`RobberyGlowView.wash`), layered in CSS order, composited, then `screen`. | Sheet row 2: the web's own `createRobberyGlow().update(1, true, 0.05)` against the port's, **MAD 0.0005** |
+| The taxi's highlight flash | Already wired at all four of `flashTaxi()`'s sites (the tap on the taxi, both rides home in `MapPan`, a package collected in `Errands`); stale item. | `shots/taxi-flash.jpg` (earlier) |
+| The dent on a bust | Wired: `bustByPolice`'s `taxiDamage.hit(ram.x, ram.z)` (L4436) in `StoryWire.bust`. | `TaxiDamage` is crashtrace's (unchanged, all OK). Sheet row 4 right: `-bust 2`, the dented taxi shoved onto the kerb |
+| The iris zoom on a bust | Fixed, and more than a zoom: the bust kept its spot on `StoryWire` (`bustSpot`), so `CrashWire.irisWanted` was false and **the iris never closed on a bust**. main.js has one `endSpot` for every ending, so the bust now hands it to `CrashWire.bustEnding` (WRECK_ZOOM): the ending's camera rung pushes in at `endZoom × iris.zoom()` on the quicker ease, and the iris starts on it. | Iris is crashtrace's (OK). Sheet row 4 right: the pull-in at WRECK_ZOOM |
+| The race start's rubber and flame | Wired (`onRaceEvent`): `rocket-start` stamps all four tyres and bursts the flame at the tailpipe (L3780-3786), `fishtail` stamps the rear pair and holds `launchSkidT` open to `FISHTAIL_TIME` (L3793-3794), through `TaxiFx` and `Flames`. | Those functions are the free-drive trace's; storytrace `race` unchanged (4 scenarios, worst 7.1e-15). No still: a rocket start needs the Loco pill held from the "2". |
+| The racer's wreck | Ported. The web clones `rival.shell` for the wreckage; the app draws the wreck with the live `race-rival` group, which nothing else needs until the run resets: `CrashWire` writes its stand-in's pose and scorch into `RaceWreck.draw` and `Race.poseWreck` places the group there, the dissolve off, the glow at the clone's opacity 1, the ghost outlines hidden, `tint`/`toward` on every draw; `Race.reset` puts it all back. `raceRivalWreckWarm` stays unused: it is three's shader warm-up. **And a crash fix**: a guest car has `instanceIndex` -1, and `writeWreckShell`/`collapseWreck` wrote at that slot through an unsafe pointer, so wrecking the taxi into *any* guest (the racer, the garbage truck, the fire engine, the plow) trapped the app; both now return for a guest, as the web's negative typed-array writes do nothing. | Sheet row 4 left: `-race 1 -crash 7 -crashguest 1 -steps 720 -close 14` (it trapped before the guard). App only: the web has no hook to wreck into the racer |
+| `keepClear` for the donut cruiser | Wired: `tools/streetstate/donut.mjs` bakes `donutSite.carPoints` into `Data/street.json` (`donut`; five points at x 6.35, z -58.85 to -52.85 in 71624), and `Game.buildStreetLife` hands them to `Roadwork`. | `keepClear`'s test is in streettrace `roadwork` (scripted points, exact); the bake re-ran with `--only donut`, every other section unchanged |
+
+**Still not drawn**: the garbage truck's, fire engine's and plow's own wrecks (their `guestWreck`
+returns a pose and hides the live shell; the web clones the shell) — the same `poseWreck` trick
+would serve each. And the replay tapes only the taxi's tree, not the guests' skin roots
+(`traffic.drawnRoots` on the web), so a guest is missing from a crash replay.
+
+`tools/storytrace/build.sh` now leaves out `SmashWire.swift` (an extension over `Game`, which the
+trace cannot build), which had broken every storytrace build since `native-smashpay`.
 
 ## The effects' own shaders (`native-shaders`)
 

@@ -84,10 +84,15 @@ struct StoryDebug {
     /// at +x, blue at -x), whatever traffic is doing: the wash on a still. The web's twin is setting
     /// `coplight-red-0`/`coplight-blue-0` there by hand (with their intensity pinned).
     var coplight: Bool
+    /// `-bust <s>`: `s` seconds after the opening hands over, the taxi is busted as if a cruiser had
+    /// rammed its right flank at 12 u/s (`bustByPolice(ram)`): the dent, the shove, the pull-in under
+    /// the iris. No web equivalent (bustByPolice is not on `__taxi`).
+    var bust: Double?
     static func read() -> StoryDebug {
         let d = UserDefaults.standard
         return StoryDebug(robbery: d.string(forKey: "robbery"), race: d.string(forKey: "race"),
-                          heli: d.bool(forKey: "heli"), patrol: d.bool(forKey: "patrol"), coplight: d.bool(forKey: "coplight"))
+                          heli: d.bool(forKey: "heli"), patrol: d.bool(forKey: "patrol"), coplight: d.bool(forKey: "coplight"),
+                          bust: d.object(forKey: "bust") != nil ? d.double(forKey: "bust") : nil)
     }
 }
 
@@ -453,13 +458,16 @@ final class StoryWire {
                 fx.sparks.burst(ram.x, ROAD_Y + 0.6, ram.z, normalYaw - Double.pi / 2, count, closing * 0.5)
                 fx.dust.burst(ram.x, ram.z, taxi.yaw, 8, 0.5, tint: fx.dust.wreckSmokeTint, linger: 0.7)
             }
-            // LOOK: `taxiDamage.hit` (the dent) is the crash slice's.
+            game.crash?.taxiDamage.hit(ram.x, ram.z)         // L4436: the dent
             let v = closing * StoryWire.RAM_SHOVE
             ramShove = (taxi.x, taxi.z, ram.nx * v, ram.nz * v, 0)
         } else {
             camera.kickShake(0.9)
         }
         bustSpot = ramShove.map { XZ(x: $0.x + $0.vx / CARRY_DRAG, z: $0.z + $0.vz / CARRY_DRAG) } ?? XZ(x: taxi.x, z: taxi.z)
+        // main.js has one `endSpot` for every ending: handing it to the crash wire is what puts the
+        // pull-in under the iris (`* iris.zoom()`, its quicker ease) and lets the iris close on it.
+        game.crash?.bustEnding(bustSpot!)
         // The flow's bust: the hold, `fares.crash("The fuzz caught you slippin'.", 'Busted!')`, and
         // `.end`, which stops the taxi and lets go of the boost.
         game.perform(flow.busted())
@@ -633,7 +641,8 @@ final class StoryWire {
             if abs(camera.state.zoom - home) < 0.05 { raceZoomHome = nil }
         }
         if let s = bustSpot {
-            // LOOK: `* iris.zoom()` and the iris's quicker ease are the crash slice's.
+            // Only without the crash wire: with it, the bust's spot is the crash wire's `endSpot`, whose
+            // rung (Game.updateCamera, L9809) comes first and pushes in under the iris.
             camera.focusOn(s.x, s.z, RunFlow.WRECK_ZOOM, dt, game.aspect, 2.4)
             return true
         }
@@ -660,6 +669,13 @@ final class StoryWire {
         debugT += dt
         if debug.patrol {
             for (k, p) in patrols.enumerated() where patrolOut(k) && p.state.phase == "off" { p.state.cooldown = 0 }
+        }
+        if let at = debug.bust {
+            if debugT < at { return }
+            // Struck on the right flank (the side `stampRearRubber`'s +sin/+cos offset reaches), shoved left.
+            let rx = sin(taxi.yaw), rz = cos(taxi.yaw)
+            bust(Ram(x: taxi.x + rx * 1.1, z: taxi.z + rz * 1.1, nx: -rx, nz: -rz, closing: 12))
+            print("[story] -bust: busted at \(String(format: "%.2f, %.2f", taxi.x, taxi.z))")
         }
         if debug.robbery == "now" && debugT < 1 { return }
         if debug.robbery == "now" { robbery?.force() }
@@ -730,10 +746,18 @@ final class StoryWire {
         case "rocket-start":
             game.onSound?(.kick)                             // drift-kick and `sfx.locoOn` (L3772-3774)
             camera.kickShake(0.5)
-            // LOOK: the bark of flame and the rubber are the trail's.
+            if let fx = game.fx {                            // L3780-3786: all four tyres' rubber, the bark of flame
+                fx.taxiFx.stampAllRubber(taxi)
+                let p = taxiTailpipe(taxi)
+                fx.flames.burst(p.x, p.y, p.z, p.yaw)
+            }
         case "fishtail":
             cue(.haptic("snap"))
-            game.onSound?(.play("skid", x: nil, z: nil))     // L3787. LOOK: the rubber and the launch window are the trail's.
+            game.onSound?(.play("skid", x: nil, z: nil))     // L3792
+            if let fx = game.fx {                            // L3793-3794: the rear pair's rubber, the launch window held open
+                fx.taxiFx.stampRearRubber(taxi)
+                fx.taxiFx.launchSkidT = max(fx.taxiFx.launchSkidT, FISHTAIL_TIME)
+            }
         case "rounded":
             cue(.label("Head back!", cls: ["is-count"], ms: StoryWire.RACE_LABEL_MS, center: nil))
             cue(.haptic("snap"))

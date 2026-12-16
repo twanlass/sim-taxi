@@ -401,10 +401,15 @@ final class Game {
     private func buildStreetLife(kit: Kit?, simURL: URL) {
         let run = Int(runSeed)
         let traffic = traffic
-        // Roadworks reads only the network (L3357). LOOK: `keepClear` is the donut shop's parked
-        // cruiser, which is the story slice's. The crew is Game/RoadworkCrew.swift.
+        let street: [String: Any]? = Bundle.main.url(forResource: "street", withExtension: "json")
+            .flatMap { try? Data(contentsOf: $0) }.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
+        // Roadworks reads the network and keeps off the donut shop's parked cruiser (L3364,
+        // `donutSite.carPoints`, Data/street.json `donut`). The crew is Game/RoadworkCrew.swift.
+        let keepClear = ((street?["donut"] as? [String: Any])?["carPoints"] as? [[String: Any]] ?? []).map {
+            XZ(x: ($0["x"] as? NSNumber)?.doubleValue ?? 0, z: ($0["z"] as? NSNumber)?.doubleValue ?? 0)
+        }
         if let edges = try? RoadworkEdge.load(simURL) {
-            let rw = Roadwork(rng: Rng(run + 177), kit: kit, net: net, edges: edges, keepClear: [],
+            let rw = Roadwork(rng: Rng(run + 177), kit: kit, net: net, edges: edges, keepClear: keepClear,
                               project: { [unowned self] p in let s = self.camera.project(p); return SIMD3(s.x, s.y, 0) },
                               setRoadworkLanes: { setRoadworkLanes($0) },
                               makePerson: { _, holder in RoadworkFigure(kit: kit, holder: holder) })
@@ -439,9 +444,7 @@ final class Game {
             if e.byTaxi { self.onSound?(.boxPunt) }
             self.smashPay.boxPunt(e)
         }
-        guard let surl = Bundle.main.url(forResource: "street", withExtension: "json"),
-              let raw = try? Data(contentsOf: surl),
-              let street = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any] else {
+        guard let street else {
             print("[native] street.json is not in the bundle: run tools/streetstate.mjs"); return
         }
         if let f = street["field"] as? [String: Any], let b64 = f["heights"] as? String, let bytes = Data(base64Encoded: b64) {
