@@ -118,6 +118,9 @@ final class GameSound {
         raceBurnout(dt, game, over: over)
 
         sound.openDashIfDue(openingBusy: game.openingBusy)
+        // `driveThruSpeaker` (L8204): the speaker and the radio's duck while the lot has the taxi.
+        // (Its subtitles are the shell's, off the same `burgerHoldsTaxi`.)
+        sound.audio.driveThruSpeaker(inLot: game.errands?.burgerHoldsTaxi() ?? false)
         var f = GameAudio.Frame()
         f.taxi = SfxTaxi(v: taxi.v, crashed: taxi.crashed, air: taxi.hopFrom != nil,
                          signalHand: taxi.signalHand.flatMap { $0 == .straight ? nil : $0.rawValue }, boost: taxi.boost)

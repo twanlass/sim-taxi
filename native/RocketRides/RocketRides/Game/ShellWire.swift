@@ -66,11 +66,11 @@ final class ShellWire {
     private var repairCardIn = -1.0
     /// main.js `driveThruVoice != null`: the taxi is in the lot and the speaker is talking.
     private var inLot = false
-    /// The depot repair (`canRepair()`, game/depotrun.js) is not wired in the app yet, and the line
-    /// says "Tap the garage for repairs": it waits for it. `-depotcall 1` shows it anyway, for a still.
+    /// `canRepair()` (Game/Errands.swift, set by `Game`): the line says "Tap the garage for
+    /// repairs", so it waits for a repair to be on offer. `-depotcall 1` shows it anyway, for a still.
     var canRepair: () -> Bool = { false }
-    /// The drive-through run (`burgerRun.holdsTaxi()`) is not wired yet: until it is, the subtitles
-    /// only run under `-ordertalk 1`, which starts them as the opening hands over.
+    /// `burgerRun.holdsTaxi()` (Game/Errands.swift, set by `Game`): the drive-through has the taxi.
+    /// `-ordertalk 1` also starts the subtitles as the opening hands over, for a still.
     var holdsTaxiInLot: () -> Bool = { false }
 
     // MARK: The combo meter's beats, for the HUD (main.js `comboTag`)

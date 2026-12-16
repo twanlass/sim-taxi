@@ -125,8 +125,9 @@ final class BurgerRun {
         }
         if ticket.missed || state.clock > TRIP_MAX { retry() }
     }
-    /// The route band, dragged (game/pathdrag.js; dead on the default path).
-    func reroute(_ via: (i: Int, j: Int)) -> Bool { routeTo(target, site.approach.d, via) }
+    /// The route band, dragged (game/pathdrag.js; dead on the default path), or with no `via` the
+    /// trip laid again after a detour (main.js L9597, `activeLotRun().reroute(null)`).
+    @discardableResult func reroute(_ via: (i: Int, j: Int)?) -> Bool { routeTo(target, site.approach.d, via) }
     /// Is a trip running at all? Not a lot merely held open for a free taxi (`arm`).
     func active() -> Bool { state.stage != "off" && state.stage != "free" }
     /// Is the lot driving the taxi right now? The Loco pill reads this.
