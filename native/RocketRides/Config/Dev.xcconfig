@@ -1,0 +1,9 @@
+// Every build made on the Mac: `xcodebuild … -xcconfig Config/Dev.xcconfig` (a command-line xcconfig
+// outranks the project's own, Base.xcconfig included). A development id of its own, so a simulator
+// run or a device install never replaces the TestFlight app (com.twanlass.rocketrides), and Game
+// Center off, because signing it for this id needs an explicit App ID with Game Center registered
+// to the team (docs/native.md, "Game Center"). tools/run.sh and tools/stills.sh launch this id.
+PRODUCT_BUNDLE_IDENTIFIER = com.twanlass.rocketrides.native
+CODE_SIGN_ENTITLEMENTS = NoGameCenter.entitlements
+RR_DISPLAY_NAME = Rocket Rides Native
+MARKETING_VERSION = 0.1

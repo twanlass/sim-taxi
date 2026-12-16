@@ -4,7 +4,7 @@
 # writes native/RocketRides/stations/<name>/app.png (app-<rung>.png for a rung of the ladder,
 # tools/stations.mjs LOOKS). Build for the simulator first:
 #   xcodebuild -project native/RocketRides/RocketRides.xcodeproj -scheme RocketRides -configuration Release \
-#     -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+#     -xcconfig native/RocketRides/Config/Dev.xcconfig -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
 #     -derivedDataPath native/RocketRides/build/sim CODE_SIGNING_ALLOWED=NO build
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

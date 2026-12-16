@@ -7,6 +7,6 @@ set -e
 cd ~/Code/sim-taxi-metal
 RUNG=${1:-full}
 if [ "$2" = "cap" ]; then NODE_PATH=$HOME/Code/draw-ui/node_modules node tools/stations.mjs --url http://localhost:5199 --look $RUNG --adapter hardware 2>&1 | grep -v "GL Driver\|Dawn\|WebGPU\|^\s*$" | tail -4; fi
-(cd native/RocketRides && xcodebuild -project RocketRides.xcodeproj -scheme RocketRides -configuration Release -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD FAIL" | head -5)
+(cd native/RocketRides && xcodebuild -project RocketRides.xcodeproj -scheme RocketRides -configuration Release -xcconfig Config/Dev.xcconfig -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD FAIL" | head -5)
 native/RocketRides/tools/stills.sh 957AE975-4FFA-4567-9A2E-936D6C973FA6 $RUNG
 python3 tools/paritysheet.py --look $RUNG --title $RUNG --out ${3:-/tmp/parity-$RUNG.jpg}

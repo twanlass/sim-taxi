@@ -63,10 +63,10 @@ targets:
             echo "error: native/RocketRides/Data/sim.json is missing: run node tools/simstate.mjs first"
             exit 1
           fi
-    # The bundle id, the entitlements, the display name and the version live in Config/Base.xcconfig:
-    # a development id with Game Center off on the Mac, the App Store's id with Game Center on in
-    # Xcode Cloud (Config/TestFlight.xcconfig, switched in by ci_scripts/ci_post_clone.sh). A target
-    # setting would outrank both, so none of the four is set here.
+    # The bundle id, the entitlements, the display name and the version live in Config/Base.xcconfig
+    # (the App Store's id with Game Center on, what Xcode Cloud builds and what its workflow links to)
+    # and Config/Dev.xcconfig (the development id with Game Center off, passed on the command line by
+    # every build on the Mac). A target setting would outrank both, so none of the four is set here.
     configFiles:
       Debug: Config/Base.xcconfig
       Release: Config/Base.xcconfig

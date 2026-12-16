@@ -1,13 +1,17 @@
-// The native app's identity, for every build made on the Mac: a development id of its own, so a
-// simulator run or a device install never touches the TestFlight app (com.twanlass.rocketrides),
-// and Game Center off, because signing it needs Xcode signed in to the team (docs/native.md,
-// "Game Center"). Set here and not in project.yml's target settings, because a target setting
-// outranks every xcconfig and the TestFlight values below could not replace it.
-PRODUCT_BUNDLE_IDENTIFIER = com.twanlass.rocketrides.native
-CODE_SIGN_ENTITLEMENTS = NoGameCenter.entitlements
-RR_DISPLAY_NAME = Rocket Rides Native
-MARKETING_VERSION = 0.1
-
-// Xcode Cloud's build: ci_scripts/ci_post_clone.sh copies TestFlight.xcconfig here before it
-// builds. Git-ignored, and absent on the Mac, which is what keeps the values above.
-#include? "Cloud.xcconfig"
+// The native app's identity as it ships: the App Store's id, so Xcode Cloud's workflow links to the
+// existing Rocket Rides app record (it reads the id from the project as Xcode sees it on the Mac,
+// and offered to create a new app for the development id when that was the default), with Game
+// Center on, whose leaderboard rocketrides.arcade.cash is this id's. Set here and not in
+// project.yml's target settings, because a target setting outranks an xcconfig.
+//
+// MARKETING_VERSION 2.0 keeps the native builds in a TestFlight version of their own: an App Store
+// submission of the web shell's 1.0 can only pick a 1.0 build, so a native build cannot be sent for
+// review by mistake. The build number is Xcode Cloud's (CI_BUILD_NUMBER, stamped over
+// CURRENT_PROJECT_VERSION), shared across the product's workflows, so the two never collide.
+//
+// Builds on the Mac pass `-xcconfig Config/Dev.xcconfig`, which outranks this file: the development
+// id, so a simulator run or a device install never replaces the TestFlight app on a phone.
+PRODUCT_BUNDLE_IDENTIFIER = com.twanlass.rocketrides
+CODE_SIGN_ENTITLEMENTS = RocketRides/RocketRides.entitlements
+RR_DISPLAY_NAME = Rocket Rides
+MARKETING_VERSION = 2.0

@@ -11,7 +11,7 @@ fail() { echo "error: $*" >&2; exit 1; }
 
 [ -d "$app" ] || fail "$app is missing"
 id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
-[ "$id" = "com.twanlass.rocketrides" ] || fail "bundle id is $id, not com.twanlass.rocketrides: Config/Cloud.xcconfig was not used"
+[ "$id" = "com.twanlass.rocketrides" ] || fail "bundle id is $id, not com.twanlass.rocketrides: was Config/Dev.xcconfig passed?"
 for f in city.bin kit.bin sim.json fares.json story.json reels.json; do
   [ -s "$app/$f" ] || fail "$f is not in the app"
 done
