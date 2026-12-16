@@ -2828,7 +2828,12 @@ const PLOW_COVER = 0.45;
 const plow = createPlow({
   rng: makeRng(runSeed + 359), scene, traffic, snow,
   // Its own pool for the spray off the blade (game/plow.js, SPRAY_STEP); none on a dry day.
-  spray: snow ? tagFx(scene, () => createDust(scene, camera, makeRng(runSeed + 361))) : null,
+  // Named apart from the taxi's `dust`, which the native port fills by name (docs/native.md).
+  spray: snow ? tagFx(scene, () => {
+    const pool = createDust(scene, camera, makeRng(runSeed + 361));
+    pool.mesh.name = 'plow-spray';
+    return pool;
+  }) : null,
   // Not until there is a good cover to clear (Tyler, 2026-12-02: "let's not spawn the snowplow until
   // there's a good snow cover on the ground"). In an Arcade snow spell that is the cover at the
   // middle of the city, so the snow has spread over about half of it: 77 s into the spell from a

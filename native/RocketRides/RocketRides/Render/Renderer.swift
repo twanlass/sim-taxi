@@ -256,6 +256,8 @@ final class Renderer {
         var lit: MTLBuffer? = nil
         /// Its node's `castShadow` (KitNode), where the game sets it.
         var castOverride: Bool? = nil
+        /// A bake draw the Snow Day's city replaces (the kit's `snowHides`): left out on that day.
+        var dryOnly = false
     }
     /// The kit's meshes by draw index: drawn once for every shown node that carries one.
     private var kitItems: [Int: Item] = [:]
@@ -320,6 +322,7 @@ final class Renderer {
         let parts = [city, station]
         let all = parts.enumerated().flatMap { pi, part in part.header.draws.map { (pi, part, $0) } }
         let missing = Set(station.header.cityMissing ?? [])
+        let snowHides = Set(station.header.snowHides ?? [])
         let gpuTextures: [[GPUTexture?]] = parts.map { part in
             (part.header.textures ?? []).map { GPUTexture.make($0, blob: part.blob, device: device) }
         }
@@ -358,7 +361,8 @@ final class Renderer {
             if g.uv != nil { flags |= 4096 }
             if d.vertexColors == false { flags |= 8192 }
             if d.pie == true, g.wall != nil { flags |= 65536 }
-            if weatherOn { flags |= Renderer.weatherFlags(d, standing: pi == 0) }
+            // The Snow Day's city (the kit's `snowday` group) stands in for bake draws: standing too.
+            if weatherOn { flags |= Renderer.weatherFlags(d, standing: pi == 0 || d.top == "snowday") }
             // The kit marked these shader effects (cost only); the weather draws them.
             if flags & (524288 | 16777216) != 0 { flags &= ~UInt32(32) }
             var u = DrawU(world: mat4(d.world), color: SIMD4(d.color[0], d.color[1], d.color[2], d.opacity),
@@ -376,7 +380,8 @@ final class Renderer {
             }
             if let map { u.mapU = map.u; u.mapV = map.v }
             if let alphaMap { u.alphaU = alphaMap.u; u.alphaV = alphaMap.v }
-            let item = Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic, order: di)
+            var item = Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic, order: di)
+            if pi == 0, let k = d.key, snowHides.contains(k) { item.dryOnly = true }
             if pi == 1, kit != nil, d.node != nil { kitItems[di - city.header.draws.count] = item } else { draws.append(item) }
             if let dynamic, dynBuffers[dynamic] == nil {
                 let cap = max(d.capacity ?? 0, d.instances, kit == nil ? 256 : 1)
@@ -1052,8 +1057,10 @@ final class Renderer {
     /// with the node's world matrix and paint. Transparent ones in three's order: by renderOrder,
     /// then back to front by the object's own position, then as they stand in the scene.
     private func gather(_ vp: simd_float4x4) {
-        frameOpaque = opaque.map { ($0, $0.u) }
-        var tr: [(Item, DrawU, Float, Float, Int)] = transparent.map { it in
+        // A Snow Day draws the kit's `snowday` city in place of these (the game shows that group).
+        let snowCity = weather?.snowCity ?? false
+        frameOpaque = opaque.compactMap { snowCity && $0.dryOnly ? nil : ($0, $0.u) }
+        var tr: [(Item, DrawU, Float, Float, Int)] = transparent.filter { !(snowCity && $0.dryOnly) }.map { it in
             let w = it.u.world.columns.3
             let p = vp * SIMD4(w.x, w.y, w.z, 1)
             return (it, it.u, it.d.renderOrder ?? 0, p.z / p.w, it.order)
@@ -1215,7 +1222,7 @@ final class Renderer {
             if d.name == "lampPools" { f |= 524288 }
             if d.name.hasSuffix("HeadlightCones") || d.name == "taxiHeadlightCone" { f |= 16777216 }
         }
-        if m.hasPrefix("Prop") && d.water == nil { f |= 4194304 }
+        if m.hasPrefix("Prop") && d.water == nil && d.snow != false { f |= 4194304 }
         return f
     }
 

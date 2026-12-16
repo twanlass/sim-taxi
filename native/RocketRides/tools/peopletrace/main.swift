@@ -48,10 +48,15 @@ let hoopers = Hoopers(Rng(run + 313), people.court, watch: watch)
 let boombox = Boombox(Rng(run + 317), people.boombox)
 let skaters = Skaters(Rng(run + 349), people.skatepark, stiff: false, push: true, deep: true,
                       sparks: { bursts.append($0) }, watch: watch)
+// main.js L1282 on a Snow Day: the rink-shaped pond frozen, people skating on it.
+let pond = people.pond!
+let rink = Rink(rng: Rng(run + 353), pondX: pond.x, pondZ: pond.z,
+                ice: rinkSurface(hx: pond.hx!, hz: pond.hz!, rc: pond.rc!, bank: pond.bank!),
+                waterY: people.constants["POND_WATER_Y"]!, watch: watch)
 let rig = T3Rig(kit: kit)
-var missing = hoopers.bind(rig) + boombox.bind(rig) + skaters.bind(rig)
+var missing = hoopers.bind(rig) + boombox.bind(rig) + skaters.bind(rig) + rink.bind(rig)
 if !missing.isEmpty { FileHandle.standardError.write("not in the kit: \(missing)\n".data(using: .utf8)!) }
-let groups = [hoopers.group, boombox.group, skaters.group].filter { $0.node != nil && !$0.children.isEmpty }
+let groups = [hoopers.group, boombox.group, skaters.group, rink.group].filter { $0.node != nil && !$0.children.isEmpty }
 
 func pose() {
     rig.write()
@@ -82,7 +87,8 @@ func traceNodes(_ step: Int) {
     for g in groups {
         func walk(_ o: T3Object, _ path: String) {
             emit(step, "N", [path] + kitLocal(o))
-            for c in o.children { walk(c, path + "/" + c.name) }
+            // An unnamed object is `#` and its place among its siblings, as the web's `nodePath`.
+            for (k, c) in o.children.enumerated() { walk(c, path + "/" + (c.name.isEmpty ? "#\(k)" : c.name)) }
         }
         walk(g, g.name)
     }
@@ -108,12 +114,16 @@ func trace(_ step: Int) {
         emit(step, "BN\(i)", [f(n.age), f(n.x), f(n.y), f(n.z), f(n.phase), f(n.tilt), f(n.geometry), f(n.material)])
     }
     for (i, r) in skaters.riders.enumerated() { traceSkater(step, i, r) }
+    for (i, sk) in rink.skaters.enumerated() {
+        emit(step, "R\(i)", [f(sk.s), f(sk.speed), f(sk.phase), f(sk.lean), f(sk.x), f(sk.y), f(sk.z), f(sk.yaw)])
+        traceDodger(step, "D:R\(i)", sk.dodge)
+    }
     traceNodes(step)
 }
 
 pose()
 for (i, r) in skaters.riders.enumerated() { traceStyle(i, r) }
-emit(0, "COUNT", [f(hoopers.players.count), f(boombox.notes.count), f(skaters.riders.count)])
+emit(0, "COUNT", [f(hoopers.players.count), f(boombox.notes.count), f(skaters.riders.count), f(rink.skaters.count)])
 trace(0)
 for n in 1...scenario.steps {
     // main.js L9419-9425, in order.
@@ -123,6 +133,7 @@ for n in 1...scenario.steps {
         watch.update(scenario.dt, Optional<(x: Double, z: Double, yaw: Double)>.none, 0)
     }
     hoopers.update(scenario.dt)
+    rink.update(scenario.dt)
     boombox.update(scenario.dt)
     skaters.update(scenario.dt)
     for b in bursts {

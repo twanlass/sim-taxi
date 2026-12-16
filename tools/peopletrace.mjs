@@ -1,7 +1,8 @@
 /**
  * The park's people, traced for the native port (docs/native.md): game/scatter.js, game/hoopers.js,
- * game/boombox.js and game/skaters.js run from the web's own code under Node, with a scripted taxi
- * that drives through the court and the skatepark again and again (plain, drifting, crawling,
+ * game/boombox.js, game/skaters.js and game/rink.js (the Snow Day's skaters, on the pond frozen) run
+ * from the web's own code under Node, with a scripted taxi that drives through the court, the
+ * skatepark and the rink again and again (plain, drifting, crawling,
  * stopping on them, flying over them, vanishing) and stays away in between.
  *
  *   node tools/peopletrace.mjs [--seed 71624] [--run 71624] [--seconds 180] [--every 6]
@@ -14,7 +15,7 @@
  *
  * The trace is lines of `step key values...`. `W` is the watch, `H`/`HB`/`D:H` a hooper, its ball
  * and its dodger, `B`/`BN` the boom box and its notes, `S...` a skater and everything it is in the
- * middle of, `X` a spark burst, and `N` a node of the scene graph: its local position, quaternion,
+ * middle of, `R`/`D:R` a skater on the rink and its dodger, `X` a spark burst, and `N` a node of the scene graph: its local position, quaternion,
  * scale and visibility, for every object under the three groups. State is compared to 1e-9 and
  * nodes to 1e-5 (the kit poses in float32).
  */
@@ -25,6 +26,7 @@ import { makeRng } from '../src/util/rng.js';
 import { createHoopers } from '../src/game/hoopers.js';
 import { createBoombox } from '../src/game/boombox.js';
 import { createSkaters } from '../src/game/skaters.js';
+import { createRink } from '../src/game/rink.js';
 import { createTaxiWatch } from '../src/game/scatter.js';
 import { buildProps } from './peoplestate.mjs';
 import { SKATE_TOP_Y } from '../src/city/skatepark.js';
@@ -86,6 +88,12 @@ const drive = (to, speed, { slip = 0, height = 0 } = {}) => {
 function plan() {
   const rng = scriptRng;
   pass += 1;
+  // Every third pass is at the rink: a skater where they are, on the ice or off it dodging.
+  if (rink.skaters.length && pass % 3 === 0) {
+    const sk = rng.pick(rink.skaters);
+    approach({ x: sk.holder.position.x + rng.range(-0.4, 0.4), z: sk.holder.position.z + rng.range(-0.4, 0.4) });
+    return;
+  }
   const onCourt = court && hoopers.players.length && (!park || pass % 2 === 1);
   const place = onCourt ? court : park;
   if (!place) { hold(600); return; }
@@ -101,6 +109,11 @@ function plan() {
       ? { x: r.foot.pos.x + rng.range(-0.4, 0.4), z: r.foot.pos.z + rng.range(-0.4, 0.4) }
       : park.toWorld(rng.range(-2.4, 2.4), r.v + rng.range(-0.4, 0.4));
   }
+  approach(target);
+}
+/** One pass at `target`, of a kind the script draws. */
+function approach(target) {
+  const rng = scriptRng;
   const head = rng.range(0, Math.PI * 2);
   const speed = rng.pick([3, 6, 9, 9, 14, 18, 22]);
   const kind = rng.pick(['plain', 'plain', 'plain', 'drift', 'drift', 'air', 'park', 'gone', 'pounce', 'pounce', 'drop']);
@@ -148,7 +161,9 @@ const watch = createTaxiWatch();
 const hoopers = createHoopers(scene, makeRng(run + 313), court, { watch });
 const boombox = createBoombox(scene, makeRng(run + 317), props.boombox);
 const skaters = createSkaters(scene, makeRng(run + 349), park, { stiff: false, push: true, deep: true, sparks, watch });
-const groups = [hoopers.group, boombox.group, skaters.group].filter((g) => g.parent);
+// main.js L1282 on a Snow Day: the rink-shaped pond frozen, people skating on it.
+const rink = createRink(scene, makeRng(run + 353), props.pond, { watch });
+const groups = [hoopers.group, boombox.group, skaters.group, rink.group].filter((g) => g.parent);
 
 // The node trees, as tools/rrsc.mjs writes the kit's (`dumpInPage`, `tree`).
 function tree() {
@@ -260,17 +275,22 @@ function trace(step) {
   });
   (boombox.notes ?? []).forEach((n, i) => emit(step, `BN${i}`, n.age, n.x, n.y, n.z, n.phase, n.tilt, ...noteLook(n.mesh)));
   (skaters.riders ?? []).forEach((r, i) => traceSkater(step, i, r));
+  rink.skaters.forEach((sk, i) => {
+    emit(step, `R${i}`, sk.s, sk.speed, sk.phase, sk.lean, ...sk.holder.position.toArray(), sk.holder.rotation.y);
+    traceDodger(step, `D:R${i}`, sk.dodge);
+  });
   traceNodes(step);
 }
 
 (skaters.riders ?? []).forEach((r, i) => traceStyle(i, r));
-emit(0, 'COUNT', hoopers.players.length, (boombox.notes ?? []).length, (skaters.riders ?? []).length);
+emit(0, 'COUNT', hoopers.players.length, (boombox.notes ?? []).length, (skaters.riders ?? []).length, rink.skaters.length);
 trace(0);
 for (let n = 1; n <= steps; n++) {
   const t = nextTaxi();
   // main.js L9419-9425, in order.
   watch.update(DT, t ? { x: t[0], z: t[1], yaw: t[2] } : null, t ? t[3] : 0);
   hoopers.update(DT);
+  rink.update(DT);
   boombox.update(DT);
   skaters.update(DT);
   for (const b of bursts) emit(n, 'X', b[0], b[1], b[2], b[3], b[4], b[5], b[6].reach, b[6].lift, b[6].floor);
@@ -280,7 +300,7 @@ for (let n = 1; n <= steps; n++) {
 await new Promise((resolve) => stream.end(resolve));
 writeFileSync(scenarioPath, JSON.stringify({ seed, run, steps, every, dt: DT, path, nodes }));
 console.log(`${out}: ${steps} steps, ${lines} lines · watch: ${watch.runs} runs, ${watch.dives} dives, ${watch.guarded} guarded · ` +
-  `${hoopers.players.length} hoopers, ${(skaters.riders ?? []).length} skaters`);
+  `${hoopers.players.length} hoopers, ${(skaters.riders ?? []).length} skaters, ${rink.skaters.length} on the rink`);
 
 // --- The diff -------------------------------------------------------------------------------------
 function diff(aPath, bPath) {
