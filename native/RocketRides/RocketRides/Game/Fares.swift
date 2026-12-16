@@ -139,6 +139,9 @@ enum FareCity {
     /// kept so a loader can check the port against them.
     static var bakedSeen: [[Bool]] = []
     static var bakedTap: [[Bool]] = []
+    /// The three tap sites' boxes, by the building they are (`depot`, `burger`, `gas`): the errands'
+    /// taps hit them as the buildings (Game/Errands.swift).
+    static var tapBoxes: [(kind: String?, min: SIMD3<Double>, max: SIMD3<Double>)] = []
 
     /// Reads tools/farestate.mjs's file: installs the sightline field, the tap sites, the layout
     /// facts and the constants. Needs the road network (`cityNet`, Grid) loaded first.
@@ -175,7 +178,8 @@ enum FareCity {
         let heights = raw.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
         Sightline.setHeightField(SightField(x0: d(f["x0"]), z0: d(f["z0"]), nx: f["nx"] as! Int, nz: f["nz"] as! Int, cell: d(f["cell"]), heights: heights))
         seenCache = [:]
-        setTapSites((root["tapBoxes"] as! [[String: Any]]).map { (min: v3($0["min"]), max: v3($0["max"])) })
+        tapBoxes = (root["tapBoxes"] as! [[String: Any]]).map { (kind: $0["kind"] as? String, min: v3($0["min"]), max: v3($0["max"])) }
+        setTapSites(tapBoxes.map { (min: $0.min, max: $0.max) })
         parkBlocks = Set((root["parkBlocks"] as! [[Int]]).map { $0[0] * 100 + $0[1] })
         if let mid = root["parkwayMid"] as? [String: Any] { parkwayMid = (mid["i"] as! Int, mid["j"] as! Int) } else { parkwayMid = nil }
         bakedSeen = root["cornerSeen"] as? [[Bool]] ?? []

@@ -130,8 +130,9 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-soundscript <steps>` | Scripted thumbs for comparing `-soundlog` with the web's: `gas:a-b`, `brake:a-b` (held from a to b seconds after the handover), `horn:t` (a tap on the taxi), `race` (Yep whenever the racer offers), `robber` (the robber's line tapped away). Audio/SoundScript.swift |
 | `-patrol 1` | Every patrol that is out comes on duty at once (`patrol.state.cooldown = 0`) rather than 5-12 s in. |
 | `-tutorial <0\|boost>` | `0`: no tutorial (as shot mode and a player who has seen it). `boost`: the rider's beat answers itself and the first drop-off counts as made, so the third beat ("Hold to floor it") comes up 2 s after the handover, for a still. The stills aids (`-still`, `-steps`, `-pickup`, `-drive`) never run it, as shot mode doesn't on the web. |
-| `-depotcall 1` | The depot's repair line as if the taxi could be repaired (`canRepair`, which waits on the unported depot run), said at the handover. Needs the tutorial out of the way: `-tutorial 0`. |
-| `-ordertalk 1` | The drive-through's four subtitles from the handover on, as if the taxi stood in the lot (`holdsTaxiInLot` waits on the unported burger run). |
+| `-depotcall 1` | The depot's repair line as if the taxi could be repaired (`canRepair`, which otherwise waits for a damaged taxi), said at the handover. Needs the tutorial out of the way: `-tutorial 0`. |
+| `-parcel 1` | The courier's gate opened at once (shot mode's `untilParcel`: the board's drop-offs read as at least 9), so a package goes up on a corner on the first frame of the fare loop; its corner prints as a `[parcels]` line. `shots/parcel.jpg` is the web's `?shot=parcel&parcels=1` beside `-play story -vignette 0 -parcel 1 -steps 30 -close "34,-17.583,41.5"` (the shot's corner; 34 rather than the shot's 11 because a `-still` frames through the phone's `landscapeFit`, which shot mode doesn't). |
+| `-ordertalk 1` | The drive-through's four subtitles from the handover on, as if the taxi stood in the lot (they otherwise start when the burger lot takes the taxi). |
 | `-hitcue <chip\|edge\|both>` | As `?hitcue=`: the chip over the roof and/or the red edge on a hit. Off by default, as on the web. |
 | `-coplight 1` | A cop light's pair held at full strength 4 units either side of the taxi along x (red at +x, blue at -x), for a still of the point lights' wash. The web's twin: pin `coplight-red-0`/`coplight-blue-0`'s `intensity` at 62 and place them by hand. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up. |
@@ -325,8 +326,9 @@ waves), no bank, and Joystick mode's collect-by-driving-up (`setSteered(true)`).
   tap rather than the stick or a pedal, and runs main.js's pick handler for fares (L4945-5014). In
   Joystick mode `routeTo` answers true without routing, so a tap directs the rider (the select
   pop, the band's colour) and a tap on a waiting rider with someone aboard turns them down. The
-  ray comes from `CityCamera.ray`. Checked by tapping a rider in the simulator. Untraced: the
-  web orders a fare's hit against every other pickable (parcels, the depot, the burger joint).
+  ray comes from `CityCamera.ray`. Checked by tapping a rider in the simulator. The errands'
+  pickables (a package's pin, the depot, the burger joint, the gas station) are in the same pick:
+  see "The errands" below. Untraced, like the rest of the picker.
 - **The route band** (`Game/RouteLine.swift`, game/routeline.js): `bandTriangles` and the band's
   update, traced with the paths (`faretrace`'s `path` section now carries every path's triangles
   at both widths, exact), and main.js's `steerGuide`, so in Joystick mode the band runs from the
@@ -337,6 +339,47 @@ waves), no bank, and Joystick mode's collect-by-driving-up (`setSteered(true)`).
 - **A web still under `?dev` has the clocks stopped**: main.js L2481 pauses the board for
   `debugMode`, the tutorial's lines, the opening's visit and the lock beat. The app has none of
   those yet, so its clocks run from the first frame; wire `setPaused` the same way when they land.
+
+### The errands: the drive-through, the pump, the depot's visit and the courier
+
+`Game/Errands.swift` is main.js's glue round the errands, line for line where its comments give
+the line: `routeTo` (with Joystick mode's shortcut) and `scriptedRouteTo`, `freeStops`,
+`canRepair`, `canFuel`, `resumeJob`, the depot run's `onArrive` (into `opening.enter`, the
+repair, the $25 on the way out, the held clocks, the patrol's `hideout`), the lots' `onServed`
+(the burger's $10 and its top-up, the fill), the `detoured` re-plan, a lot trip laid again when a
+rider boards, the courier's event block, and the pick handler's errand branches. The modules
+under it (`DriveThru`, `BurgerRun`, `DepotRun`, `Parcels`, `CargoChip`) were ported and traced
+earlier by `openingtrace`; this wires them. `Game` builds it with the opening's data and steps it
+where main.js does (`beforeTraffic` after `opening.update`, `afterTraffic` after the collisions,
+`afterFares` after the board); the run flow's reset steps (`lotRunsAbandon`, `depotRunAbandon`,
+`parcelsReset`, `cargoChipOff`) reach it.
+
+- **What comes alive**: drive up onto the burger joint's or the gas station's entrance kerb and
+  the lot takes the wheel (the speaker and its subtitles, the radio's duck, the `burger` buzz,
+  "−$10"); drive a damaged taxi up the depot's driveway and the door rises, the visit plays (the
+  welder, `RepairFx`, behind the shut door), the car comes out repaired and "−$25" pops; the
+  depot's line comes up the first time the car smokes, and goes for good once it has been sent in
+  (`simTaxi.used.repair`). Packages appear after the first drop-off; driving over one collects it
+  (`parcel-in`, the cargo chip), over its pad delivers it (`parcel-out`, its pay). Taps work as on
+  the web: a package's pin answers before the stick (as a rider's does), and a short touch on the
+  depot, the joint or the station is a tap on the building (`Game.tap(_:buildingsOnly:)`), with
+  the stand-in rule (`claims`) deciding between a building and a pin in front of it. A repair
+  visit takes the HUD and the pedals away until it hands the car back (`visitAway`), and a tap
+  skips it unless it lands on a rider or a package.
+- **Proof**: `tools/errandtrace.mjs` against `native/RocketRides/tools/errandtrace` (the commands
+  are in their headers). A pilot drove the web once and its thumb is the script
+  (`tools/errandtrace/script.json`, 478 steps), replayed open loop on both sides: a package
+  collected and delivered, the drive-through, the pump, then a knock to 30 hp and the depot's
+  driveway, the visit and the drive back out, 4665 frames at 1/60 through the real `FreeDrive`,
+  `Opening`, traffic and courier. **1568 lines, 67,582 numbers, worst 7.1e-15, no divergence.**
+  Re-author the script (`--write-script`) only when the web's driving changes under it.
+- **Approximated**: the buildings' tap targets are their baked boxes (`Data/fares.json`
+  `tapBoxes`), not their meshes; the cargo chip appears in its dock rather than flying in from the
+  lifted box (`cargoChip.flyIn`); the taxi's flash on a collection is not drawn (no highlight
+  pass); the energy's flight to the tank is skipped (the tank is bottomless, so the gas station's
+  fill never charges: its lane still runs); the parcels' `towardHud` is the default direction;
+  the street tap and the band drag (both off on the default path) are not ported, so a lot run
+  only ever comes from a tap.
 
 ### 5. The rest of the city's life
 
@@ -483,8 +526,8 @@ the names; an old kit leaves the parts undrawn and logs what it lacks.
 - **`RepairFx`** (the welder behind the shut door on a repair visit, main.js L2968) is built once the
   garage's site is read, stepped where main.js steps it (L9397, beside the glint) and handed to the
   opening as its `workshop`; `GameFx.pose` writes `repair-glow-pool`/`-gap`'s visibility and opacity.
-  It only shows on a repair visit (`Opening.enter`), and the depot run that starts one
-  (`game/depotrun.js`, main.js L1801-1830) is not wired yet. LOOK: both quads are additive and
+  It shows on a repair visit (`Opening.enter`, started by the depot run: see "The errands"
+  above). LOOK: both quads are additive and
   vertex-coloured on the web; the kit draws them with their baked material at the node's opacity.
 - **Not ported in the hooks**: the patrol's and the robo-taxis' parts of `onBump`/`onImpact`.
 - **The `dust` kit node is baked hidden** like the crash pools (`skipWhenEmpty` caught it empty);
@@ -821,9 +864,12 @@ bundle has no `audio/`) and calls:
 | Play / play again / quit | `goOnAir()` / `newRun()` / `offAir()` | L8531, L8943, L8936 |
 | settings, Sound switch, run end | `settingsChanged(v)`, `soundChanged(on)`, `runEndStatsShown()`, `duckMusic(on)` | L2064–2074, L6558, L9160 |
 
-**Not done.** The drive-through's speaker and its `burger` buzz, the gas station's, the depot's
-`pick`, the parcels' (`parcel-in`/`parcel-out`), the robo-taxis' and `dry` (Joystick mode's tank is
-bottomless) wait on systems the app does not run; the city's entrance `spawn` likewise (no entrance
+The errands' sounds are wired with them (`Game/Errands.swift`): the drive-through's speaker and
+the radio's duck (`GameAudio.driveThruSpeaker`, from `GameSound.frame`), the `burger` buzz (the
+burger and the fill), `pick` (a stop taken, by tap or by driving in), `parcel-in` and `parcel-out`.
+
+**Not done.** The robo-taxis' sounds and `dry` (Joystick mode's tank is bottomless) wait on
+systems the app does not run; the city's entrance `spawn` likewise (no entrance
 wave). The walk-out's `perfect-lost` waits on `combo.walkout`, which nothing calls yet. Not heard on a
 phone (the simulator's output is not the phone's 256-frame session, which `LEAD` is sized against);
 haptics need a real phone (the Simulator has no Taptic Engine: `-soundlog` is the only way to see
@@ -900,10 +946,9 @@ ported (from `native-modes`, `Game/`):
   `tools/openingtrace.mjs` and `native/RocketRides/tools/openingtrace` (pure, run, door and
   pointers sections): 2764 lines, worst 3.6e-15. `-vignette 0`, `-pickup` and `-steps` land it at
   once. The depot call and the order talk are wired (`Game/ShellWire.swift`, drawn by
-  `UI/ShellBridge.swift`) but wait on what nothing yet does: the depot's line on `canRepair`,
-  which is false until the depot run is ported, and the order talk on the taxi standing in the
-  burger lot, which needs the burger run. `-depotcall 1` and `-ordertalk 1` force them for a
-  still. The steer tip is not wired: the web builds it only under `steer && !steerFree`, and the
+  `UI/ShellBridge.swift`): the depot's line on `canRepair` and the order talk on the burger lot
+  holding the taxi, both `Game/Errands.swift`'s. `-depotcall 1` and `-ordertalk 1` force them for
+  a still. The steer tip is not wired: the web builds it only under `steer && !steerFree`, and the
   default is free driving, so the default path never shows it.
   The kerb drop throws the boost trail's dust (`dust.burst(x, z, yaw, 7, 0.5)`, main.js L11132) and
   the nose clearing the door fires the fender's glint (`glint.fire()`, L11137), on the web's frames
@@ -930,8 +975,8 @@ ported (from `native-modes`, `Game/`):
   the clips are the move filmed in the city, 3D and not ported (`hasClip` false), so the card is
   the web's card for a clip that could not be made. The last card's tap goes straight into the
   next run, as on the web.
-- **Still not wired**: Game Center (it has a hook), the cargo chip (no parcels in
-  native), the steer tip (off on the default path), the siren glow. The flow's own `RunEnd` card is built but the
+- **Still not wired**: Game Center (it has a hook), the cargo chip's fly-in (it appears in its
+  dock), the steer tip (off on the default path), the siren glow. The flow's own `RunEnd` card is built but the
   SwiftUI `RunEndView` runs its own beats. `Timers` advance with `Game.frame`'s wall steps, before
   the slow motion dilates the sim's (the crash replay and iris are wired: see the crash section).
 - **Merge fixes**: the UI branch's `BoostMeter.swift` duplicated `Game/BoostMeter.swift` (the traced
@@ -1232,6 +1277,7 @@ out of date.
 | `Game/TaxiDamage.swift`, `TaxiDamageRig.swift` | `src/game/taxidamage.js`, `src/geometry/damage.js`, `src/geometry/taxi.js` (`buildDamage`) | 784eae1f, 69b1f907 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
+| `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, `sendFor*`, the depot run's and the lots' hooks (L1669-1855), the picker's errand branches and `claims`, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
 | `Game/Hydraulics.swift`, `Vanish.swift`, `CrushSlowMo.swift` | `src/game/hydraulics.js`, `vanish.js`, `crushslowmo.js` | 820c970f, 0d6711e8, 5c415377 |
 | `Game/Patrol.swift` | `src/game/patrol.js` (the cruiser's life, the pin) | 91374738 |
 | `Game/Robbery.swift` | `src/game/robbery.js` (arrest.js as a protocol) | 91374738 |
@@ -1258,8 +1304,8 @@ parallel, `npm run check` once per merge.
 
 **Next, in order.**
 
-1. The LOOKs left: the courier pad's sweep, Santa's `tintTo`. Then the unported runs (depot, burger, parcels) that the depot call, the order talk and
-   RepairFx wait on.
+1. The LOOKs left: the courier pad's sweep, Santa's `tintTo`. (The errands are wired:
+   `Game/Errands.swift`.)
 2. The Release build on Tyler's phone, then a frame-time pass there (`?perf`'s native twin).
 
 When all eight slices are done: build Release and install `com.twanlass.rocketrides.native` on

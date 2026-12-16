@@ -144,13 +144,15 @@ final class GameView: UIView {
     }
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         if let game, game.skipReplay() { return }    // a tap anywhere skips the crash replay (main.js skipReplay)
-        if let game, game.skipOpening() { return }   // a tap on the city skips the vignette (main.js skipVignette)
+        // A tap on the city skips the vignette (main.js skipVignette), and a repair visit unless it
+        // lands on a rider or a package.
+        if let game, game.skipOpening(at: touches.first.map { ndc($0.location(in: self)) }) { return }
         for t in touches {
             let p = t.location(in: self)
             touchStarts[ObjectIdentifier(t)] = p
-            // A rider's tap target wins over the controls under it (game/pick.js answers first on the web).
-            if tapTouch == nil, let game, let f = game.fares,
-               pickFare(f, at: game.camera.ray(ndc(p)).point, viewDir: game.camera.ray(ndc(p)).look) != nil {
+            // A rider's or a package's tap target wins over the controls under it (game/pick.js
+            // answers first on the web).
+            if tapTouch == nil, let game, game.isJobTap(ndc(p)) {
                 tapTouch = (t, p)
                 continue
             }
@@ -171,7 +173,16 @@ final class GameView: UIView {
                 if hypot(p.x - tap.at.x, p.y - tap.at.y) < 16 { _ = game?.tap(ndc(p)) }
                 tapTouch = nil
             }
-            if t === stickTouch { stickTouch = nil }
+            if t === stickTouch {
+                // A touch the stick had that never left its spot is a tap on whatever building is
+                // under it (the depot, the burger joint, the gas station): on the web the picker
+                // answers any tap the stick did not swipe.
+                let at = stickCentre
+                if hypot(t.location(in: self).x - at.x, t.location(in: self).y - at.y) < 16 {
+                    _ = game?.tap(ndc(t.location(in: self)), buildingsOnly: true)
+                }
+                stickTouch = nil
+            }
             if t === pedalTouch { pedalTouch = nil }
         }
         readTouches()

@@ -177,8 +177,9 @@ final class DepotRun {
     func arrive(_ s0: Double, _ side: String) {
         if freeArmed && !state.active && onArrive(s0, nil, side, true) { freeArmed = false }
     }
-    /// The route band, dragged (dead on the default path).
-    func reroute(_ via: (i: Int, j: Int)) -> Bool { routeTo(chosen.target, chosen.lane.d, via) }
+    /// The route band, dragged (dead on the default path), or with no `via` the trip laid again
+    /// after a detour (main.js L9597).
+    @discardableResult func reroute(_ via: (i: Int, j: Int)?) -> Bool { routeTo(chosen.target, chosen.lane.d, via) }
     func active() -> Bool { state.active }
     /// Holding the taxi short of the far mouth for a gap: main.js puts it on the brake.
     func holdsTaxi() -> Bool { state.active && state.holding }

@@ -201,7 +201,7 @@ final class Game {
             try FareCity.load(furl)
             // main.js L403 and L1625-1650. The shift, the target and the floor are the run flow's
             // (it plans the day at boot, and again on each pick and reset). The bank rider is the
-            // story's (GameStory.swift); no parcels, no robo-taxis. Joystick mode collects by driving up.
+            // story's (GameStory.swift); the courier's corners are reserved (Errands); no robo-taxis. Joystick mode collects by driving up.
             _ = Difficulty.setMode(GameSettings.shared.get().difficulty)
             var o = FareSystem.Options()
             o.taxiHealth = { [unowned self] in max(0, (self.traffic.taxi.hp ?? TAXI_HP) / TAXI_HP) }
@@ -215,6 +215,7 @@ final class Game {
             o.race = { [unowned self] in self.flow?.riderRace() ?? false }       // L1626
             o.waves = { [unowned self] in self.flow?.wavesForFares() }
             o.judgeRun = { [unowned self] _ in self.combo.judge() }
+            o.reserved = { [unowned self] in self.errands?.parcels.occupiedSpots() ?? [] }   // L1648
             let f = FareSystem(Rng(Int(runSeed) + 55), o)
             f.setSteered(true)                                     // L2622
             fares = f
@@ -264,6 +265,7 @@ final class Game {
                 }
                 stageOpening()
             }
+            makeErrands(data)
         }
         camera.cutTo(traffic.taxi.x, traffic.taxi.z, PLAY_ZOOM, 0, aspect)
         makeWeather(snowDay: flow?.snowDay ?? false)
@@ -276,10 +278,60 @@ final class Game {
             // patrol.js `onRammed`: a cruiser that rams the taxi is a collision (main.js L2145).
             story?.onPatrolRammed = { [unowned self] cop in _ = self.crash?.collisions.strike(cop) }
             shell = ShellWire(game: self, garage: garageSite, burger: burgerSite)
+            // The depot's line waits on `canRepair`, the order's subtitles on the lot holding the taxi
+            // (`-depotcall 1` keeps the line forced, for a still).
+            if let errands, let shell {
+                if !UserDefaults.standard.bool(forKey: "depotcall") { shell.canRepair = { errands.canRepair() } }
+                shell.holdsTaxiInLot = { errands.burgerHoldsTaxi() }
+            }
         }
     }
 
     private var burgerSite: LotSite?
+
+    /// main.js L1669-1855: the courier, the two lots and their trips, the depot run, over the fare
+    /// board and the opening (which `stageOpening` builds again every run, so it is read late).
+    private func makeErrands(_ data: OpeningData) {
+        guard let fares else { return }
+        let taxi = traffic.taxi
+        let e = Errands(runSeed: Int(runSeed), taxi: taxi, cars: { [unowned self] in self.traffic.cars }, garage: data.garage,
+                        burger: data.burger, gas: data.gas, foodPickups: data.foodPickups)
+        e.board = Errands.Board(
+            money: { fares.state.money }, delivered: { fares.state.delivered }, over: { fares.state.gameOver },
+            concealed: { fares.concealed() }, fareSpots: { fares.occupiedSpots() },
+            charge: { fares.charge($0) }, credit: { fares.credit($0) }, riding: { fares.carrying() != nil },
+            directRider: { _ = fares.markDirected(fares.carrying(), pop: false) })
+        // `-parcel 1`: the courier's gate opened at once, as shot mode's `untilParcel` does
+        // (`delivered` faked past PARCEL_MIN_DELIVERED), for a still of a package on its pad.
+        if UserDefaults.standard.bool(forKey: "parcel") { e.board.delivered = { max(9, fares.state.delivered) } }
+        e.hooks = Errands.Hooks(
+            freeActive: { [unowned self] in self.freeDrive?.active() ?? false },
+            getaway: { [unowned self] in self.story?.getaway() ?? false },
+            raceBusy: { [unowned self] in self.story?.race?.busy() ?? false },
+            opening: { [unowned self] in self.opening },
+            tankMissing: { [unowned self] in max(0, 1 - (self.boost.state.fuel + self.boost.state.pending) / BOOST_DURATION) },
+            topUp: { [unowned self] in self.boost.topUp($0) },
+            repaired: { [unowned self] in                       // L1830-1834
+                self.crash?.taxiDamage.reset()
+                self.crash?.hitCue.clear()
+            },
+            holdFareClocks: { [unowned self] in self.holdFareClocks() },
+            hideout: { [unowned self] in self.story?.hideout() })
+        e.onCue = { [unowned self] c in
+            switch c {
+            case .haptic(let name): self.onSound?(.haptic(name))
+            case .repairTaken:                                  // depotCall.hide(); repairUsed.set() (L4826)
+                self.shell?.depotCall?.hide()
+                Progress.pageStore?.setItem("simTaxi.used.repair", "1")
+            case .earning, .cargo: self.onErrandCue?(c)
+            case .spawned(let p):
+                let c = cornerFor(p.pickup.i, p.pickup.j)
+                print("[parcels] t=\(Int((self.errands?.parcels.state.elapsed ?? 0) * 60)) \(p.kind) at \(p.pickup.i),\(p.pickup.j) (kerb \(Int(c.x)),\(Int(c.z))) to \(p.dropoff.i),\(p.dropoff.j) $\(Int(p.value))")
+            case .flash: break                                  // LOOK: no taxi highlight is drawn yet
+            }
+        }
+        errands = e
+    }
 
     /// main.js `holdFareClocks` (L2476): the tutorial while it talks, and a repair visit.
     func holdFareClocks() {
@@ -355,6 +407,11 @@ final class Game {
 
     /// The depot (the sound places its door's gate there).
     private(set) var garageSite: GarageSite?
+    /// The errands (Game/Errands.swift): the drive-through, the pump, the depot's repair visit and
+    /// the courier, and main.js's glue round them.
+    private(set) var errands: Errands?
+    /// What the errands ask of the HUD: an earning or a charge to pop, the cargo chip (UI/GameBridge.swift).
+    var onErrandCue: ((Errands.Cue) -> Void)? = nil
 
     // MARK: The weather (docs/native.md slice 8)
 
@@ -475,13 +532,28 @@ final class Game {
     var openingBusy: Bool { opening?.running() ?? false }
     /// main.js `pedalsDue`'s opening half: the pedals come up at the handover.
     var pedalsDue: Bool { !(opening?.running() ?? false) || opening?.phase() == "release" }
+    /// main.js `pedalsLive`'s visit half: a repair visit takes the pedals and the HUD away until it
+    /// hands the car back (`setHudAway(!pedalsLive())`, L9489).
+    var visitAway: Bool { (opening?.visiting() ?? false) && opening?.phase() != "release" }
 
     /// A tap on the city while the vignette owns the camera skips it (main.js `skipVignette`).
     /// Answers whether it took the tap.
-    func skipOpening() -> Bool {
-        guard let opening, opening.running(), opening.holdsCamera() else { return false }
+    /// A repair visit is skipped the same way once it holds the camera, unless the tap lands on a
+    /// rider or a package (`JOB_KINDS`, L4934): the board is live through a visit.
+    func skipOpening(at ndc: SIMD2<Double>? = nil) -> Bool {
+        guard let opening, opening.holdsCamera() else { return false }
+        if opening.visiting(), let ndc, isJobTap(ndc) { return false }
+        guard opening.running() || opening.visiting() else { return false }
         opening.skip()
         return true
+    }
+
+    /// Whether a touch going down here is a tap on a rider or a package (`pickFare`, or a package's
+    /// pin): those win over the controls under them, as game/pick.js answers first on the web.
+    func isJobTap(_ ndc: SIMD2<Double>) -> Bool {
+        let r = camera.ray(ndc)
+        if let fares, pickFare(fares, at: r.point, viewDir: r.look) != nil { return true }
+        return errands?.hits(at: r.point, look: r.look).contains { !$0.drawn } ?? false
     }
 
     /// The garage door's rewritten vertices, and a version that moves when they do.
@@ -585,6 +657,10 @@ final class Game {
                 // and trucks) off the map, then the page's roadworks zone back on a fresh cooldown.
                 case .trimToStart: traffic.trimToStart()
                 case .roadworkReset: roadwork?.reset()
+                case .lotRunsAbandon: errands?.abandonLots()
+                case .depotRunAbandon: errands?.abandonDepot()
+                case .parcelsReset: errands?.resetParcels()
+                case .cargoChipOff: errands?.cargoOff()
                 default: break
                 }
             default: break
@@ -675,7 +751,7 @@ final class Game {
         boost.setTrickle(false)
         taxi.boost = boost.isEngaged() && !taxi.staged
         taxi.boostEasing = boost.isCoolingDown()
-        taxi.braking = brakeHeld
+        taxi.braking = brakeHeld || (errands?.depotHoldsTaxi() ?? false)   // L9370: the depot run's hold too
         for flock in flocks { flock.update(dt, taxi) }       // L9414, before the traffic
         ducks?.update(dt)
         // main.js L9477-9482: the squall's crossings, and an Arcade run's weather clock, start with
@@ -695,6 +771,7 @@ final class Game {
         }
         // Before the traffic: the vignette *is* the taxi's physics while it runs (main.js L9457).
         opening?.update(dt)
+        errands?.beforeTraffic(dt)                           // L9493-9504: freeStops, the lots, the trips
         if !debugPickup { freeDrive?.update(dt) }   // -pickup drives the taxi itself until the rider boards
         crash?.forceCrash(dt)                                // -crash
         taxi.stickNudge = 0
@@ -702,6 +779,7 @@ final class Game {
         traffic.update(dt)
         crash?.afterTraffic(dt)                              // L9639-9644: the collisions, the damage
         shell?.afterTraffic()                                // L9575: a drift's kick lands on the combo meter
+        errands?.afterTraffic()                              // L9597: a detour re-planned by its owner
         taxiDoor.update(dt, fares?.state.fares.first { $0.boarding != nil })   // L9645
         story?.afterTraffic(dt)                              // story: the patrols, the getaway's pin, the cruisers (L9654-9671)
         boats?.update(dt)                                    // L9693
@@ -742,6 +820,7 @@ final class Game {
             case "pickup":
                 taxi.route = []; taxi.pendingTarget = nil
                 traffic.setTaxiOccupied(true)
+                errands?.fareBoarded()                       // L9975: a trip to a lot, laid again from here
             case "delivered":
                 taxi.route = []; taxi.pendingTarget = nil
                 traffic.setTaxiOccupied(false)
@@ -756,6 +835,7 @@ final class Game {
             if let fe = Game.flowEvent(e) { perform(flow.fareEvent(fe)) }
             print("[fares] t=\(Int(fares.state.elapsed * 60)) \(e.type) slot \(e.fare?.slot.index ?? -1) $\(Int(fares.state.money)) delivered \(fares.state.delivered) strikes \(fares.state.strikes)")
         }
+        errands?.afterFares(dt)                              // L10148: the courier
         perform(flow.updateHud(openingDone: opening == nil || opening!.phase() == "done"))
     }
 
@@ -776,17 +856,47 @@ final class Game {
     /// branches. In Joystick mode `routeTo` answers true without routing (L4623), so a tap on a rider
     /// directs them (the select pop, the band's colour) and the driving stays the player's; a tap on
     /// a waiting rider with someone aboard turns them down. Answers whether the tap hit a fare.
-    func tap(_ ndc: SIMD2<Double>) -> Bool {
+    ///
+    /// The errands' pickables are in the same pick (L4912): a package's pin is a stand-in quad like
+    /// a rider's, the depot, the burger joint and the gas station are drawn and outrank a stand-in in
+    /// front of them while they would take the tap (`claims`, the stand-in rule in game/pick.js).
+    /// `buildingsOnly`: a short touch the stick had (App.swift), which answers only a building,
+    /// since a rider or a package under it would have been taken as a tap when it went down.
+    func tap(_ ndc: SIMD2<Double>, buildingsOnly: Bool = false) -> Bool {
         guard let fares, !fares.state.gameOver, !(flow?.parked() ?? false) else { return false }
-        if story?.tap(ndc) == true { return true }           // story: the racer (L4922-4925, L4962)
+        if !buildingsOnly, story?.tap(ndc) == true { return true }   // story: the racer (L4922-4925, L4962)
         let r = camera.ray(ndc)
-        let hit = pickFare(fares, at: r.point, viewDir: r.look)
+        var hit = pickFare(fares, at: r.point, viewDir: r.look)
+        let errandHits = errands?.hits(at: r.point, look: r.look) ?? []
+        var parcel = errandHits.first { !$0.drawn }
+        let building = errandHits.first { $0.drawn }
+        let taxiDepth = taxiHitDepth(r.point, r.look)
+        // The nearest stand-in (a rider's quad or a package's), and the nearest drawn thing.
+        if let p = parcel, let h = hit { if p.depth < h.depth { hit = nil } else { parcel = nil } }
+        let standDepth = hit?.depth ?? parcel?.depth
+        let drawnTaxi = taxiDepth != nil && (building == nil || taxiDepth! < building!.depth)
+        let drawnDepth = drawnTaxi ? taxiDepth : building?.depth
+        var pickBuilding = false
+        if let d = drawnDepth, standDepth == nil || d < standDepth! {
+            pickBuilding = !drawnTaxi
+        } else if standDepth != nil, !drawnTaxi, let b = building, errands!.claims(b.kind) {
+            pickBuilding = true
+        } else if standDepth == nil {
+            return false
+        }
+        if pickBuilding, let b = building {
+            if opening?.running() ?? false { return true }  // a tap there is the skip
+            errands?.tapped(b)
+            return true
+        }
+        if buildingsOnly { return false }
         // **A tap on the taxi honks it** (L4940-4954): the picker takes the nearest hit, so the taxi
         // wins only over a pin behind it. Not while the opening runs: a tap there is the skip.
-        if let d = taxiHitDepth(r.point, r.look), hit == nil || d < hit!.depth {
+        if drawnTaxi, let d = taxiDepth, standDepth == nil || d < standDepth! {
             if !openingBusy { onSound?(.horn) }
             return true
         }
+        if let p = parcel { errands?.tapped(p); return true }  // L4977: `divertToParcel`
         guard let hit else { return false }
         let fare = hit.fare
         if fare.stage == "waiting" && fares.carrying() != nil {
@@ -959,6 +1069,7 @@ final class Game {
         boombox?.write()
         fx?.pose(kit: kit)
         if let fares { faresPose?.pose(fares) }
+        errands?.pose(kit: kit)
         if let look = weather?.look {
             // The city's lights (main.js `rainLightsOn`, L2949): the panes always, the lamps and the
             // depot's office only in a city with rain (a Snow Day builds none of them).

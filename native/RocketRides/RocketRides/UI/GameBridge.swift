@@ -140,6 +140,18 @@ extension GameUI {
             gameSound?.sound.goOnAir()         // the run began before the UI was attached
             if flow.runEndCard != nil { showRunEnd(flow) }
         }
+        // The errands' part of the HUD (Game/Errands.swift): the burger's, the fill's and the repair's
+        // charge and a package's pay pop off the middle as a fare's do (`popEarning`), and the cargo
+        // chip goes up and down with the load. APPROX: the chip appears in its dock rather than flying
+        // in from where the lifted box faded (`cargoChip.flyIn`).
+        game.onErrandCue = { [weak self] c in
+            guard let self else { return }
+            switch c {
+            case .earning(let amount): self.model.popEarning(Int(amount.rounded()), size: self.size)
+            case .cargo(let kind, _): self.model.put(\.cargoKind, kind)
+            default: break
+            }
+        }
         game.onFareEvent = { [weak self, weak game] e in
             guard let self, let game, let fares = game.fares else { return }
             gameSound?.fareEvent(e)
@@ -266,8 +278,9 @@ extension GameUI {
         // In a run, the HUD and the pedals arrive at the vignette's handover (main.js `pedalsDue`).
         if model.screen == .playing {
             // ...and the rest of it once the tutorial has stopped talking (`revealHud` in its `onRunning`).
-            model.put(\.hudReady, !game.openingBusy && !(game.shell?.tutorialTalking ?? false))
-            model.put(\.pedalsReady, game.pedalsDue)
+            // A repair visit takes both away until it hands the car back (`setHudAway(!pedalsLive())`).
+            model.put(\.hudReady, !game.openingBusy && !(game.shell?.tutorialTalking ?? false) && !game.visitAway)
+            model.put(\.pedalsReady, game.pedalsDue && !game.visitAway)
         }
         let s = fares.state
         let h = flow.hud
