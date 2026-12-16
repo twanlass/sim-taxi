@@ -6,17 +6,15 @@
 #
 # No Node and no bake here: the project and the baked data (Data/) are committed, because the bake
 # drives the web game in a headless browser that an Xcode Cloud image cannot be relied on to run.
-# What this does is switch the build to the TestFlight identity and check the inputs are all there,
-# so a clone missing one fails here, by name, instead of shipping an app that dies at launch.
+# The identity needs nothing either: the project's own (Config/Base.xcconfig) is the App Store's.
+# What this does is check the inputs are all there, so a clone missing one fails here, by name,
+# instead of shipping an app that dies at launch.
 set -eu
 
 step() { echo "ci_post_clone: $*"; }
 
 root="${CI_PRIMARY_REPOSITORY_PATH:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 app="$root/native/RocketRides"
-
-step "TestFlight identity"
-cp "$app/Config/TestFlight.xcconfig" "$app/Config/Cloud.xcconfig"
 
 step "baked data"
 for f in city.bin kit.bin sim.json world.json game.json people.json ambient.json fares.json \
