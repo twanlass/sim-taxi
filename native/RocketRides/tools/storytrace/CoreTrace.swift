@@ -164,6 +164,15 @@ private func corePlay(_ ctx: TraceCtx, _ script: CoreScript) {
     let W = CoreWorld(traffic: traffic, police: police, ctl: ctl, story: story)
     let taxi = traffic.taxi
     let inShot = { (x: Double, z: Double) -> Bool in abs(x - taxi.x) < CT_SHOT_X && abs(z - taxi.z) < CT_SHOT_Z }
+    // `copRubber` (core.mjs), late in the frame: the marks recorded, not drawn.
+    let rubber = StreetRubber()
+    var copLaid: [J] = []
+    var laidBy: Car? = nil
+    rubber.skid = { x, z, yaw in copLaid.append(.a([W.carIndex(laidBy)] + [x, z, yaw].map { J.num($0) })) }
+    func copRubber() {
+        // One car at a time, so each mark knows whose it is.
+        for car in traffic.policeCars { laidBy = car; rubber.copRubber([car]) }
+    }
 
     func bust() {
         if ctl.gameOver || taxi.crashed { return }
@@ -255,7 +264,7 @@ private func corePlay(_ ctx: TraceCtx, _ script: CoreScript) {
         for c in traffic.cars { sum = sum + c.x + c.z + c.v }
         var out: [(String, J)] = [
             ("frame", J.num(ctl.frame)), ("events", .a(ctl.events)), ("did", .a(ctl.did.map { J.s($0) })),
-            ("arrest", .a(W.arrest?.log ?? [])),
+            ("arrest", .a(W.arrest?.log ?? [])), ("copLaid", .a(copLaid)),
             ("patrol", .o([
                 ("phase", .s(s.phase)), ("cooldown", J.num(s.cooldown)), ("range", ctNums([s.cooldownRange.0, s.cooldownRange.1])),
                 ("legTime", J.num(s.legTime)), ("leg", .s(s.leg)), ("entry", spot2J(s.entry)), ("exit", spot2J(s.exit)),
@@ -276,6 +285,7 @@ private func corePlay(_ ctx: TraceCtx, _ script: CoreScript) {
             ("cars", J.num(traffic.cars.count)), ("carsSum", J.num(sum)),
         ]
         W.arrest?.log = []
+        copLaid = []
         if let robbery = W.robbery, let fares = W.fares {
             let r = robbery.state
             out.append(("robbery", .o([
@@ -365,6 +375,7 @@ private func corePlay(_ ctx: TraceCtx, _ script: CoreScript) {
                 }
             }
         }
+        copRubber()
         script.after?(W)
         if stopAt == nil && script.done(W) { stopAt = frame + script.tail }
         if frame % ctx.every == 0 || !ctl.events.isEmpty || !ctl.did.isEmpty { ctx.emit(snapshot()) }

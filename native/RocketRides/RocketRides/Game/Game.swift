@@ -66,6 +66,12 @@ final class Game {
     let combo = ComboMeter()
     /// The route band (game/routeline.js) and Joystick mode's guide to the drop-off (main.js `steerGuide`).
     let routeLine = RouteLine()
+    /// The street racer's route (main.js L4482 `rivalLine`): the same band in the racer's violet at
+    /// RIVAL_LINE_OPACITY 0.22, drawn by a clone of the kit's `route-line` (the bake has one).
+    let rivalLine: RouteLine = { let l = RouteLine(); l.setColor("#7B3CFF"); l.setOpacity(0.22); return l }()
+    private var rivalLineNode: KitNode? = nil
+    /// game/carghosts.js (main.js L3912): the occluded traffic near the taxi, outlined.
+    private(set) lazy var carGhosts = CarGhosts(wheelsPerCar: traffic.frontCount, truckWheelsPerCar: traffic.truckFrontCount)
     private var rideGuide: RideGuide? = nil
     /// The HUD's hook (UI/GameBridge.swift): each fare event as main.js's loop meets it.
     var onFareEvent: ((FareEvent) -> Void)? = nil
@@ -760,8 +766,8 @@ final class Game {
     }
 
     /// The game's part of each command (the taxi, the boost, the combo, the crash), then the UI's
-    /// through `onFlow`. The systems a reset step names that are not ported yet (the events, the
-    /// weather) have nothing to reset.
+    /// through `onFlow`. The story's and the crash's reset steps are theirs (`story.perform`,
+    /// `crash.reset`); a step nothing here names is the UI's, or has nothing in the app to reset.
     func perform(_ commands: [RunFlow.Command]) {
         let taxi = traffic.taxi
         for c in commands {
@@ -948,6 +954,7 @@ final class Game {
         errands?.afterTraffic()                              // L9597: a detour re-planned by its owner
         taxiDoor.update(dt, fares?.state.fares.first { $0.boarding != nil })   // L9645
         story?.afterTraffic(dt)                              // story: the patrols, the getaway's pin, the cruisers (L9654-9671)
+        carGhosts.update(dt, traffic)                        // L9683: last of the three, off this frame's matrices
         boats?.update(dt)                                    // L9693
         drawbridge?.update(dt, traffic.cars)                 // L9695
         roadwork?.update(dt, taxi, traffic.cars, fares?.occupiedSpots().map { (i: $0.i, j: $0.j) } ?? [])   // L9699-9708
@@ -965,6 +972,7 @@ final class Game {
         updateRouteBand(dt)                                  // L10245-10257
         story?.lateFx(dt)                                    // story: cop lights, cash trail, glows (L10286-10348)
         fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive())
+        story?.streetFx(dt)                                  // L10284-10288: the racer's plume, the cops' and the race's rubber
         waterTime += dt
         edgeFogTime += dt
         updateCamera(dt)
@@ -1149,6 +1157,12 @@ final class Game {
         } else {
             routeLine.hide()
         }
+        // L10266-10269: the racer's line while it races, not in the finale.
+        if let race = story?.race, race.state.phase == "racing", let rival = race.state.car, !fares.state.gameOver {
+            rivalLine.update(pendingTarget: rival.pendingTarget.map { Spot(i: $0.i, j: $0.j) }, path: routePath(rival, rival.route), dt)
+        } else {
+            rivalLine.hide()
+        }
     }
 
     /// main.js `steerGuide` (L2542): the route to the drop-off, re-planned once the taxi has held a
@@ -1277,9 +1291,9 @@ final class Game {
         }
         story?.pose(kit: kit)                                // story: after the board, which it overrides in the cut
         poseClip(kit)                                        // the New Move card's stand-in
-        if let band = kit.node("route-line") {
-            band.visible = routeLine.visible
-            let u = routeLine.u
+        func poseBand(_ band: KitNode, _ line: RouteLine) {
+            band.visible = line.visible
+            let u = line.u
             band.shade = 131072
             let a = SIMD4<Float>(Float(u.length), Float(u.headGap), Float(u.fadeHead), Float(u.fadeTail))
             let b = SIMD4<Float>(Float(u.time), Float(u.reveal), Float(u.grab), Float(u.grabDist))
@@ -1287,6 +1301,21 @@ final class Game {
             let d = SIMD4<Float>(Float(u.stop), Float(u.chevron), 0, 0)
             band.params = [a, b, c, d]
         }
+        if let band = kit.node("route-line") {
+            poseBand(band, routeLine)
+            if rivalLineNode == nil, story?.race != nil {
+                rivalLineNode = kit.clone(band)
+                rivalLineNode!.geometryKey = "rival-line"
+            }
+        }
+        if let band = rivalLineNode { poseBand(band, rivalLine) }
+        // The skins' outlines (carghosts.js `updateSkins`), after every owner's and wreck's pose.
+        var ghostGroups: [(root: AnyObject, group: KitNode)] = []
+        if let r = story?.race, let g = kit.node("race-rival") { ghostGroups.append((r.tapeRoot, g)) }
+        if let o = garbage, let g = kit.node("garbage-truck") { ghostGroups.append((o.tapeRoot, g)) }
+        if let o = fire, let g = kit.node("fire-engine") { ghostGroups.append((o.tapeRoot, g)) }
+        if let o = snowScene, let g = kit.node("snowplow") { ghostGroups.append((o.tapeRoot, g)) }
+        carGhosts.pose(kit: kit, groups: ghostGroups)
         kit.update()
     }
 
@@ -1298,6 +1327,7 @@ final class Game {
         var out = fx?.geometries() ?? [:]
         if let roadwork { out.merge(roadwork.drawGeometries()) { a, _ in a } }
         if routeLine.visible { out["route-line"] = routeLine.geometry }
+        if rivalLine.visible { out["rival-line"] = rivalLine.geometry }
         clipGeometries(&out)
         return out
     }
@@ -1320,6 +1350,7 @@ final class Game {
         }
         for flock in flocks { out.merge(flock.instances()) { a, _ in a } }
         if let story { out.merge(story.instances()) { a, _ in a } }   // story: the cash trail
+        out.merge(carGhosts.instances()) { a, _ in a }
         // Cars fading in the traffic's own pools: a crushed car's shell (game/vanish.js) and the
         // cruiser's skin (sim/police.js), each dissolved by instance alpha on its slots.
         // The cruiser's shadow goes at half (sim/police.js: the shadow pass cannot dissolve); a

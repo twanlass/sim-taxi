@@ -9,6 +9,9 @@ final class GameFx {
     let dust: Dust, spray: Spray, sparks: Sparks, flames: Flames
     let taxiFx: TaxiFx
     let locoFlame: LocoFlame
+    /// The street racer's plume (main.js L3026 `racerFlame`): off an ordinary car body, so the pipe
+    /// is at the back of CAR_LEN. Ticked by the story (`StoryWire.streetFx`), drawn here.
+    let racerFlame: LocoFlame
     let impact = Impact()
     let glint: Glint
     /// game/repairfx.js (main.js L2968): built by `Game` once the garage's site is known, and handed
@@ -37,6 +40,7 @@ final class GameFx {
         flames = Flames(rng: Rng(runSeed + 133))
         taxiFx = TaxiFx(skids: skids, wetTracks: wetTracks, dust: dust, spray: spray, sparks: sparks, ambient: a)
         locoFlame = LocoFlame(palette: a)
+        racerFlame = LocoFlame(palette: a, back: CAR_LEN / 2 + 0.05, name: "racer-flame")
         glint = Glint(color: a.color("glint"))
         clouds = Clouds(a.section("clouds"))
         flyover = Flyover(rng: Rng(runSeed + 155))
@@ -106,6 +110,7 @@ final class GameFx {
             poolsShown = true
         }
         locoFlame.pose(kit: kit)
+        racerFlame.pose(kit: kit)
         impact.pose(kit: kit)
         glint.pose(kit: kit)
         if let r = repairFx {

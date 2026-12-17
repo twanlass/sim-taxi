@@ -36,8 +36,9 @@ private func raceWorld(_ ctx: TraceCtx) -> (RaceData, Traffic) {
     Sightline.setHeightField(SightField(x0: d(f["x0"]), z0: d(f["z0"]), nx: f["nx"] as! Int, nz: f["nz"] as! Int, cell: d(f["cell"]), heights: heights))
     Sightline.CEILING = d(r["ceiling"])
     setClosedLanes([], "race")
+    // With the rig, so the pools hold this frame's matrices for the ghost outlines to read back.
     let traffic = Traffic(net: net, rng: Rng(Int(ctx.run) + 44), count: 24, maxCars: 24, truckChance: TRUCK_CHANCE, minTrucks: 1,
-                          classicChance: CLASSIC_CHANCE)
+                          classicChance: CLASSIC_CHANCE, rig: try! Rig.load(ctx.data.appendingPathComponent("sim.json")))
     return (RaceData(racerGlow: r["racerGlow"] as! String, waypoint: r["waypoint"] as! String), traffic)
 }
 
@@ -114,6 +115,25 @@ private func racePlay(_ ctx: TraceCtx, _ script: RaceScript) {
         }
     }
 
+    // main.js's glue round the race (race.mjs): the ghost outlines, the rival's band, the racer's
+    // plume, the rubber and the smoke, with the pools they write to recorded.
+    let ambientData = try! AmbientData(ctx.data.appendingPathComponent("ambient.json"))
+    let carGhosts = CarGhosts(wheelsPerCar: traffic.frontCount, truckWheelsPerCar: traffic.truckFrontCount)
+    let racerFlame = LocoFlame(palette: ambientData, back: CAR_LEN / 2 + 0.05, name: "racer-flame")
+    let rivalLine = RouteLine()
+    rivalLine.setColor("#7B3CFF")
+    rivalLine.setOpacity(0.22)
+    let rubber = StreetRubber()
+    var laid: [J] = [], puffs: [J] = [], rears: [J] = []
+    rubber.skid = { x, z, yaw in laid.append(J.nums([x, z, yaw])) }
+    rubber.puff = { x, z, yaw, scale, spread in puffs.append(J.nums([x, z, yaw, scale, spread])) }
+    rubber.rearRubber = { car in rears.append(J.nums([car.x, car.z, car.yaw])) }
+    // geometry/taxi.js TAXI_REAR_AXLE_BACK / TAXI_REAR_TRACK: the rear anchor under TAXI_SCALE.
+    rubber.rearAxleBack = -COP_REAR.x * TAXI_SCALE
+    rubber.rearTrack = COP_REAR.z * TAXI_SCALE
+    var rivalRimOpacity = 0.85
+    let noCar: LocoFlameCar = { var c = LocoFlameCar(); c.crashed = true; return c }()
+
     race = Race(
         rng: Rng(Int(ctx.run) + 743), traffic: traffic, routeTo: routeTo,
         blocked: { ctl.blocked }, interrupted: { ctl.interrupted }, canStart: { !ctl.carrying },
@@ -147,6 +167,7 @@ private func racePlay(_ ctx: TraceCtx, _ script: RaceScript) {
             } else if type == "arrival-cut" {
                 ctl.at(RT_ARRIVAL_AFTER, "stageArrival") { race.stageArrival() }
             }
+            if type == "skid" { rubber.raceSkid = detail.car } else if type == "decided" || type == "void" { rubber.raceSkid = nil }
             script.on?(type, detail, ctl, race, traffic)
         },
         soon: false, bass: { script.bass(ctl.frame) }, hydraulics: true, readyGate: false, lateReveal: true, snapCut: true,
@@ -219,6 +240,36 @@ private func racePlay(_ ctx: TraceCtx, _ script: RaceScript) {
             ("cloth", rtPose(SIMD3(0.12 / 2, 1.2, 0), raceQuatXYZ(0, race.clothYaw, 0), one, true)),
         ])
     }
+    func glue() -> J {
+        let g = carGhosts.state
+        let pools = carGhosts.instances().sorted { $0.key < $1.key }.map { ($0.key, J.instances($0.value)) }
+        let alpha = carGhosts.skinAlpha[ObjectIdentifier(race.rivalRoot)] ?? 0
+        let f = racerFlame.state
+        let line: J
+        if rivalLine.visible {
+            let u = rivalLine.u
+            line = .o([("u", J.nums([u.length, u.headGap, u.fadeHead, u.fadeTail, u.time, u.reveal, u.stop, u.opacity])),
+                       ("color", J.f32([Double(u.color.x), Double(u.color.y), Double(u.color.z)])),
+                       ("p", J.f32(rivalLine.geometry.positions))])
+        } else { line = .null }
+        let out: J = .o([
+            ("ghosts", .o([
+                ("state", J.nums([g.strength, Double(g.active), Double(g.cars), Double(g.trucks), Double(g.skins)])),
+                ("pools", .o(pools)),
+                ("rival", .o([("v", .b(alpha > 0.002)), ("o", J.num(rivalRimOpacity))])),
+            ])),
+            ("flame", .o([
+                ("state", .o([("heat", J.num(f.heat)), ("frame", J.num(f.frame)), ("split", J.num(f.split)), ("size", J.num(f.size)), ("tier", J.num(f.tier))])),
+                ("group", rtPose(racerFlame.groupPosition, racerFlame.groupQuaternion, racerFlame.groupScale, racerFlame.groupVisible)),
+                ("frames", .a(racerFlame.frameVisible.map { .b($0) })),
+                ("opacity", J.num(racerFlame.opacity)),
+            ])),
+            ("line", line),
+            ("laid", .a(laid)), ("puffs", .a(puffs)), ("rears", .a(rears)), ("jolt", J.nums([taxi.joltPitch, taxi.joltRoll])),
+        ])
+        laid = []; puffs = []; rears = []
+        return out
+    }
     func snapshot() -> J {
         let at = race.rivalAt()
         let api: J = .o([
@@ -232,7 +283,7 @@ private func racePlay(_ ctx: TraceCtx, _ script: RaceScript) {
         return .o([
             ("frame", J.num(ctl.frame)), ("events", .a(events)), ("did", .a(ctl.did.map { .s($0) })),
             ("state", stateOf(race.state)), ("api", api), ("rival", carOf(race.state.car)), ("taxi", carOf(taxi)),
-            ("cars", J.num(traffic.cars.count)), ("carsSum", J.num(sum)), ("mesh", meshOf()),
+            ("cars", J.num(traffic.cars.count)), ("carsSum", J.num(sum)), ("mesh", meshOf()), ("glue", glue()),
         ])
     }
 
@@ -262,8 +313,20 @@ private func racePlay(_ ctx: TraceCtx, _ script: RaceScript) {
             taxi.boost = ctl.boost && phase == "racing"
             taxi.braking = frame < ctl.brakeUntil || race.brakesTaxi()
             traffic.update(RT_DT)
+            carGhosts.update(RT_DT, traffic)
+            // The rim's opacity is left where it was last set while the outline is off (`ghost.set`).
+            if let a = carGhosts.skinAlpha[ObjectIdentifier(race.rivalRoot)], a > 0.002 { rivalRimOpacity = a }
             if ctl.gameOver { race.abandon() }
             race.update(RT_DT)
+            if race.state.phase == "racing", let rival = race.state.car, !ctl.gameOver {
+                rivalLine.update(pendingTarget: rival.pendingTarget.map { Spot(i: $0.i, j: $0.j) }, path: routePath(rival, rival.route), RT_DT)
+            } else {
+                rivalLine.hide()
+            }
+            let racer = race.state.car
+            racerFlame.update(RT_DT, racer.map { LocoFlameCar($0) } ?? noCar, racer.map { $0.racer && $0.v > 12.75 } ?? false)
+            rubber.raceRubber()
+            rubber.raceBurnout(RT_DT, taxi, race.burningOut() && !ctl.gameOver)
         }
         if ctl.stopAt == nil && script.done(ctl, race) { ctl.stopAt = frame + RT_TAIL }
         if frame % ctx.every == 0 || !events.isEmpty || !ctl.did.isEmpty { ctx.emit(snapshot()) }

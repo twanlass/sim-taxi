@@ -110,6 +110,10 @@ final class KitNode {
     /// its uniforms, written over the draw's tuneA, tuneB, lobes and pond.
     var shade: UInt32 = 0
     var params = [SIMD4<Float>](repeating: .zero, count: 4)
+    /// The key the game's rewritten geometry for this node goes under (`Game.geometries()`), where
+    /// two nodes share a name: a clone of a mesh the web builds twice (the race rival's route band,
+    /// a second `route-line`). nil: the node's name.
+    var geometryKey: String? = nil
 
     init(_ i: Int, _ n: KitNodeData) {
         renderOrder = n.renderOrder ?? 0

@@ -118,6 +118,8 @@ final class StoryWire {
     private(set) var race: Race? = nil
     let cashTrail: CashTrail
     let copLights = CopLights(enabled: true)
+    /// `copRubber`, `raceRubber`, `raceBurnout` (L8224-8340): what the cops and the race lay on the road.
+    let rubber = StreetRubber()
     let sirenGlow: SirenGlow
     let robberyGlow: RobberyGlow
     // The bank job's two figures: the bystander (bound to 'bank-bystander-figure') and the robber,
@@ -622,6 +624,31 @@ final class StoryWire {
         robberyGlow.update(dt, (robbery?.state.alarmed ?? false) && !fares.state.gameOver, traffic.stats.time)
     }
 
+    /// L10284-10288, after the taxi's own rubber and plume (`fx.updateLate`): the racer's tailpipe
+    /// flame (`racerFlame`, lit above RACER_FLAME_SPEED), the cops' rubber, the race loser's and the
+    /// burnout on the line.
+    func streetFx(_ dt: Double) {
+        guard let fx = game.fx else { return }
+        if !rubberWired {
+            rubberWired = true
+            rubber.skid = { [unowned fx] x, z, yaw in fx.skids.add(x, z, yaw) }
+            rubber.puff = { [unowned fx] x, z, yaw, scale, spread in fx.dust.add(x, z, yaw, scale, spread) }
+            rubber.rearRubber = { [unowned fx] car in fx.taxiFx.stampRearRubber(car) }
+            rubber.rearAxleBack = fx.taxiFx.axles.rearAxleBack
+            rubber.rearTrack = fx.taxiFx.axles.rearTrack
+        }
+        let racer = race?.state.car
+        fx.racerFlame.update(dt, racer.map { LocoFlameCar($0) } ?? StoryWire.noCar, racer.map { $0.racer && $0.v > StoryWire.RACER_FLAME_SPEED } ?? false)
+        rubber.copRubber(traffic.policeCars)
+        rubber.raceRubber()
+        rubber.raceBurnout(dt, taxi, (race?.burningOut() ?? false) && !fares.state.gameOver)
+    }
+    private var rubberWired = false
+    /// 1.5x ordinary cruise (8.5): reached a second or so off every corner on the racer's 21.7 ceiling.
+    static let RACER_FLAME_SPEED = 12.75
+    /// main.js `NO_CAR`: the plume's car when there is no racer, crashed so it goes out.
+    private static let noCar: LocoFlameCar = { var c = LocoFlameCar(); c.crashed = true; return c }()
+
     /// `nearestLitCruiser` (L5465): the first cruiser when none is lit.
     private func nearestLitCruiser() -> Police? {
         var best = cruisers[0]
@@ -773,8 +800,10 @@ final class StoryWire {
                 camera.cutTo(loser.x, loser.z, StoryWire.RACE_WATCH_ZOOM, camera.state.yaw, game.aspect)
             }
         case "skid":                                         // L3812: the loser pulling up, heard from the car
+            rubber.raceSkid = detail.car                     // L3816: and rubber off its back wheels (`raceRubber`)
             if let car = detail.car { game.onSound?(.raceSkid(x: car.x, z: car.z)) }
         case "decided":
+            rubber.raceSkid = nil                            // L3820
             let won = detail.winner == "taxi"
             cue(.label(won ? "You won!" : "You lost!", cls: ["is-count"], ms: StoryWire.RACE_LABEL_MS, center: StoryWire.RACE_COUNT_Y))
             cue(.haptic(won ? "pick" : "snap"))
@@ -792,6 +821,7 @@ final class StoryWire {
         case "void":
             raceShot = nil
             raceWatch = nil
+            rubber.raceSkid = nil                            // L3845
             cue(.label("Race off", cls: [], ms: nil, center: nil))
         default: break
         }
@@ -885,6 +915,7 @@ final class StoryWire {
             raceShot = nil; raceZoomHome = nil; raceWatch = nil; raceWatchAt = nil; raceAfter = []
             radioIn = 0; radioLeft = 0
             ramShove = nil; bustSpot = nil
+            rubber.reset()                                   // L8903-8904 `raceSkid`, `raceSkidAt`
             talk = [:]
             debugDone = false; debugT = 0
         default: break
