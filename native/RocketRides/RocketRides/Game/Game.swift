@@ -190,7 +190,11 @@ final class Game {
         cityNet = net
         rig = try Rig.load(url)
         // The traffic draws from run + 44 (main.js L1512).
-        traffic = Traffic(net: net, rng: Rng(Int(runSeed) + 44), count: 24, truckChance: TRUCK_CHANCE, minTrucks: 1, classicChance: CLASSIC_CHANCE)
+        // Density is on the difficulty curve (main.js L1507-1523): the run opens at its bottom and the
+        // pools are sized for its top. Read before the run flow sets the day's floor, as the web's
+        // construction is, so this is 12 and 22 whatever the day; `applyCarRamp` grows it from there.
+        traffic = Traffic(net: net, rng: Rng(Int(runSeed) + 44), count: Difficulty.carCount(0), maxCars: Difficulty.carCount(.infinity),
+                          truckChance: TRUCK_CHANCE, minTrucks: 1, classicChance: CLASSIC_CHANCE)
         camera = CityCamera(aspect: 874.0 / 402, zoom: PLAY_ZOOM, target: XZ(x: 0, z: 0))
         camera.fit = { [unowned self] in self.landscapeFit() * self.quarterScale }
         if let kit { taxiMesh = TaxiMesh(kit: kit) }
@@ -926,6 +930,9 @@ final class Game {
                 w.beginWeatherTurn(arcade: arcade)
             }
         }
+        // main.js L9461 `applyWorldPressure()`: the car count and the patrol's cooldown off the curve.
+        applyCarRamp(traffic, delivered: fares?.state.delivered ?? 0)
+        story?.applyPressure()
         // Before the traffic: the vignette *is* the taxi's physics while it runs (main.js L9457).
         opening?.update(dt)
         errands?.beforeTraffic(dt)                           // L9493-9504: freeStops, the lots, the trips

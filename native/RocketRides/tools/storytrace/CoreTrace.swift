@@ -411,6 +411,122 @@ private func pinAlone(_ ctx: TraceCtx) {
     }
 }
 
+/// core.mjs `ramp`: the traffic count ramp under the fare loop, the game's own `applyCarRamp`
+/// (Game/WorldPressure.swift) applied every frame before the traffic step. Line for line.
+private func coreRamp(_ ctx: TraceCtx, floor: Double, mode: String = "easy", seconds: Double, rerunAt: Int? = nil) {
+    let run = Int(ctx.run)
+    let url = ctx.data.appendingPathComponent("sim.json")
+    let net = try! RoadNet.load(url)
+    cityNet = net
+    let rig = try! Rig.load(url)
+    try! FareCity.load(ctx.data.appendingPathComponent("fares.json"))
+    setFareSeconds(nil)
+    setClosedLanes([], "roadwork")
+    CopNotes.reset()
+    _ = Difficulty.setMode(mode)
+    Difficulty.pinDifficulty(nil)
+    Difficulty.setFloor(0)
+    let traffic = Traffic(net: net, rng: Rng(run + 44), count: Difficulty.carCount(0), maxCars: Difficulty.carCount(.infinity),
+                          truckChance: TRUCK_CHANCE, minTrucks: 1, classicChance: CLASSIC_CHANCE, rig: rig)
+    Difficulty.setFloor(floor)
+    let taxi = traffic.taxi
+    let police = Police(patrolLights: false)
+    let patrol = Patrol(rng: Rng(run + 66), police: police, traffic: traffic, taxi: taxi,
+                        blocked: { traffic.policeCars.contains { !$0.patrol } })
+    var options = FareSystem.Options()
+    options.rating = true
+    options.beatRng = Rng(run + 57)
+    options.luggageRng = Rng(run + 58)
+    options.quest = { true }
+    let fares = FareSystem(Rng(run + 55), options)
+    let arng = Rng(run + 1000)
+    func carIndex(_ car: Car?) -> J { car == nil ? .null : J.num(traffic.cars.firstIndex { $0 === car! } ?? -1) }
+    var routed: Spot? = nil
+    @discardableResult func routeTo(_ target: Spot) -> Bool {
+        let from = planOrigin(taxi)
+        let route = target.onto != nil ? findRouteOnto(from, (target.i, target.j), target.onto!) : findRoute(from, (target.i, target.j))
+        guard let route else { return false }
+        taxi.route = route
+        taxi.routeConsumed = false
+        routed = Spot(i: target.i, j: target.j, onto: target.onto)
+        taxi.parked = false
+        return true
+    }
+    func carOf(_ c: Car) -> J {
+        .a([carIndex(c), J.num(c.instanceIndex), .b(c.isTaxi), .b(c.isTruck), J.num(c.colorIndex), J.str(c.model), .b(c.police),
+            .s(c.state == "turn" ? c.turn!.id : c.lane.id), .s(c.state), J.num(c.x), J.num(c.z), J.num(c.yaw), J.num(c.v), J.num(c.s)])
+    }
+    var lastCount = traffic.cars.count
+    let frames = Int(jsRound(seconds * 60))
+    for frame in 0..<frames {
+        var events: [J] = []
+        if frame == rerunAt {
+            patrol.reset()
+            traffic.clearPolice()
+            fares.reset()
+            traffic.trimToStart()
+            taxi.route = []
+            routed = nil
+            traffic.setTaxiOccupied(false)
+            events.append(.a([.s("rerun"), .null]))
+        }
+        let job = fares.carrying() ?? fares.directed()
+        if job == nil && !fares.state.gameOver {
+            if let next = fares.waitingAll().first { _ = fares.markDirected(next); routeTo(next.target) }
+        }
+        let goal = job?.target
+        if let goal, taxi.route.isEmpty || !sameGoal(routed, goal) { routeTo(goal) }
+        else if goal == nil && taxi.route.isEmpty {
+            let i = arng.int(1, GRID_I - 1)
+            let j = arng.int(1, GRID_J - 1)
+            routeTo(Spot(i: i, j: j))
+        }
+        // main.js `applyWorldPressure`: the game's line, then the patrol's half (GameStory.applyPressure).
+        let delivered = fares.state.delivered
+        applyCarRamp(traffic, delivered: delivered)
+        let range = Difficulty.policeCooldown(Double(delivered))
+        patrol.setCooldownRange(range.0, range.1)
+        taxi.boost = false
+        taxi.braking = false
+        traffic.update(CT_DT)
+        let meshes: [(String, J)] = [("mesh", J.instances(traffic.buffers[Mesh.cars.rawValue])),
+                                     ("trucks", J.instances(traffic.buffers[Mesh.trucks.rawValue]))]
+        patrol.update(CT_DT, boosting: false)
+        police.update(CT_DT)
+        for e in fares.update(CT_DT, taxi) {
+            let fare = e.fare
+            events.append(.a([.s(e.type), fare == nil ? .null : J.num(fare!.slot.index)]))
+            if e.type == "pickup" {
+                taxi.route = []
+                routed = nil
+                traffic.setTaxiOccupied(true)
+                if routeTo(fare!.target) { _ = fares.markDirected(fare) }
+            } else if e.type == "delivered" {
+                taxi.route = []
+                routed = nil
+                traffic.setTaxiOccupied(false)
+            }
+        }
+        let grew = traffic.cars.count != lastCount
+        lastCount = traffic.cars.count
+        if frame % ctx.every != 0 && !grew && events.isEmpty { continue }
+        let s = fares.state
+        let d = Double(s.delivered)
+        let pc = Difficulty.policeCooldown(d)
+        ctx.emit([
+            ("frame", J.num(frame)), ("events", .a(events)), ("grew", .b(grew)),
+            ("fares", .a([J.num(s.delivered), J.num(s.strikes), J.num(s.money), .b(s.gameOver)])),
+            ("curve", .a([J.num(Difficulty.difficulty(d)), J.num(Difficulty.carCount(d)), ctNums([pc.0, pc.1])])),
+            ("patrol", .a([.s(patrol.state.phase), carIndex(patrol.state.cop), ctNums([patrol.state.cooldownRange.0, patrol.state.cooldownRange.1])])),
+            ("pools", J.ints([traffic.cars.count, traffic.ambient.count, traffic.trucks.count, traffic.policeCars.count])),
+            ("cars", .a(traffic.cars.map(carOf))),
+        ] + meshes)
+    }
+    ctx.emit([("end", J.num(frames)), ("delivered", J.num(fares.state.delivered)), ("cars", J.num(traffic.cars.count))])
+    _ = Difficulty.setMode("easy")
+    Difficulty.setFloor(0)
+}
+
 let coreScenarios: [String: Scenario] = [
     "pin-alone": { ctx in pinAlone(ctx) },
     "robbery-fare": { ctx in corePlay(ctx, CoreScript(robbery: true, frames: 60 * 240, setup: { W in W.fares!.state.delivered = 2 }, input: { W in
@@ -559,5 +675,9 @@ let coreScenarios: [String: Scenario] = [
             for c in W.traffic.policeCars.filter({ !$0.patrol }) { W.traffic.retirePolice(c) }
         }
     }, done: { W in W.patrol.state.lost + W.patrol.state.caught >= 1 })) },
+    // core.mjs: the traffic count ramp.
+    "ramp-fri": { ctx in coreRamp(ctx, floor: 0, seconds: 420) },
+    "ramp-mon": { ctx in coreRamp(ctx, floor: 0.4, seconds: 300) },
+    "ramp-hard": { ctx in coreRamp(ctx, floor: 0.15, mode: "hard", seconds: 360, rerunAt: 60 * 200) },
 ]
 
