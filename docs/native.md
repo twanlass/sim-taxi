@@ -261,8 +261,9 @@ simulator the traffic drives over the city station's frozen frame (`shots/slice2
 Not here yet, and inert in an ambient run because nothing sets them: the taxi (slice 3, and its
 frozen station copy is hidden in live mode), the boost and everything it gates, police and racers,
 U-turns, the pull-over, knocks, crashes and the wreck parts, running lights at night (`running` is
-0), the drawbridge's lane closures (`setClosedLanes`), and the difficulty's car count (the run
-keeps the 24 it starts with).
+0) and the drawbridge's lane closures (`setClosedLanes`). (Since ported, each in its own section;
+the game's car count follows the difficulty curve: [the traffic count ramp](#the-traffic-count-ramp-native-ramp).
+`tools/trace.mjs` and `simtrace` still pin 24 cars, as the web's headless tools do.)
 
 ### 3. The taxi and Joystick-mode controls: done
 
@@ -1941,6 +1942,78 @@ WebGL/WebGPU renderer's own bookkeeping or a tool. Every row they touched now re
 | 2ef0e832 Edit mode Save (#920) | Not applicable for the ledger rows it was listed against (`baseTuning`, `blast.styleName`: the Save button). Its look changes (roofs, materials, flower beds) reach the port through the kit and `ProcMat.h` | — |
 | f18cf74e names for the crash's meshes | Already in: made for the port; `Blast`, `Ejection`, `Windshield`, `TaxiDamageRig`, `CrashWire` bind these names from the kit | Read (no behaviour; the web's draw is unchanged) |
 
+## The traffic count ramp (`native-ramp`)
+
+**The city starts at 12 vehicles (taxi included) and gains one as each step of the difficulty curve
+is earned, up to 22**, as the web does. Traced against the web to zero: three runs of the fare loop
+under real traffic, 6604 lines, every car and the drawn car and truck meshes the same (worst
+difference 0; the float32 buffers within 3.3e-16, which is the printing).
+
+**What the web does** (main.js, `game/difficulty.js`, `sim/traffic.js` `setCarCount`):
+
+- **Construction** (main.js L1507-1523): `createTraffic(..., carCount(0), carCount(Infinity), ...)`,
+  so the run opens at the bottom of the curve and the instanced pools are sized for its top. The
+  day's floor is set only after (L1586), so this is 12 and 22 on every day and in every Difficulty
+  mode (`carsStart`/`carsEnd` are the same in all three; `?city=big`'s 16/30 is not ported).
+- **Every frame** (L9461, `applyWorldPressure`, before the opening and the traffic step, after the
+  pause, the New Move card and the replay have had their early returns):
+  `traffic.setCarCount(carCount(fares.state.delivered))` and the patrols'
+  `setCooldownRange(policeCooldown(delivered))`. `carCount` is `round(lerp(12, 22, d))`, where `d`
+  is `floor + (1 - floor) * delivered / rampFares`, clamped (12 fares on Easy, 10 Regular, 7 Hard).
+- **`setCarCount`** only ever grows, adds at most one car a call (so a jump arrives one car a
+  frame), and spawns it off the traffic's own rng with `spawnCars` on a lane that is not closed and
+  at least `SPAWN_CLEARANCE` from the taxi, with a truck chance of 0. Its count is `cars.length`,
+  **police included**, so while a patrol cruiser is on the map the density waits for it (the trace
+  shows it). A car added while police are out takes the police block's first slot and the cop in it
+  moves to the end, so the block stays at the tail of `ambient`.
+- **Play again** (`rerun`, L8797-8835): the patrols reset, `clearPolice`, `fares.reset`, then
+  `trimToStart` drops every car the ramp added, and the ramp grows the fleet back from the new
+  run's floor.
+
+**The paths checked** (rule zero: the default path only). The **title backdrop**, the **opening**
+and **free drive** (Joystick mode) all run `applyWorldPressure` as any other frame: with no
+deliveries the count is `carCount(0)` at the planned day's floor, so on Story Monday (floor 0.4) the
+title's city grows from 12 to 16 in its first four frames, and Saturday's (0.15) to 14. **Story**
+sets the floor per day (`planDay`, `chooseMode`); **Arcade** has no day, floor 0. The driving mode
+does not enter into it. `?cars=N` (which pins the count and skips the ramp) and `?d=` (the pin) are
+off the default path and not ported.
+
+**What was ported.** `Sim/TrafficFleet.swift` already had `setCarCount` and `trimToStart` (and
+RunFlow already called `trimToStart` on Play again); nothing called `setCarCount` and `Game` built
+24 cars. Now `Game.init` builds `Difficulty.carCount(0)` sized for `carCount(.infinity)` (before
+`RunFlow` sets the floor, as on the web), and `Game.tick` calls `applyCarRamp(traffic, delivered:)`
+(`Game/WorldPressure.swift`, its own file so the trace calls the game's line) and
+`story?.applyPressure()` just before `opening?.update`. `applyPressure` (the patrols' cooldown range)
+used to run only on a delivery and at a reset; it now runs every frame as the web's does, which
+also gives a later day's floor to the first patrol's range before the first delivery.
+
+**The check**: `tools/storytrace/core.mjs`'s `ramp-fri` (floor 0, 420 s: nine deliveries, 12 to 21
+cars), `ramp-mon` (floor 0.4, 300 s: the jump to 16 at once, then four deliveries) and `ramp-hard`
+(Hard, floor 0.15, Play again at 200 s, which trims back to 12 and regrows; one car added with a
+cop in the block). A run of the fare loop under the real traffic model, the harness driving to the
+oldest rider as `play` does, one patrol on the map, and a line every 10 frames and on every frame
+the fleet changes or a fare event fires: the curve, the pools, every car (index, instance slot,
+paint, model, lane, pose) and the `cars`/`trucks` meshes as the render pass wrote them. The Swift
+twin is `coreRamp` in `tools/storytrace/CoreTrace.swift`.
+
+```
+node tools/storytrace.mjs ramp-fri --out web.jsonl
+sh native/RocketRides/tools/storytrace/build.sh core -O
+native/RocketRides/build/story/storytrace-core ramp-fri native.jsonl 71624 7 10
+node tools/storytrace.mjs --diff web.jsonl native.jsonl
+```
+
+| Scenario | Lines | Deliveries | Cars | Worst |
+|---|---|---|---|---|
+| `ramp-fri` | 2572 | 9 | 12 → 21 | 0 |
+| `ramp-mon` | 1833 | 4 | 12 → 19 | 0 |
+| `ramp-hard` | 2199 | 2 + 2 (Play again) | 12 → 17, 12 → 16 | 0 |
+
+The meshes are taken right after `traffic.update`, before the patrol steps: a cop the patrol
+enlists has no matrix until the next render pass, and three's buffer reads the identity there where
+the port's array has nothing yet. That is a one-frame difference in an undrawn-yet slot, not the
+ramp's.
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is
@@ -2004,6 +2077,7 @@ clone could not resolve the older commits.
 | `Sim/Air.swift` | `src/sim/traffic.js`: hops, Big Air, Mega Air, the landing bounce | 72f5c5c7 |
 | `Sim/TrafficMoves.swift` | `src/sim/traffic.js`: U-turn, handbrake spin, drift and chain, fishtail, slip, `placeCar`/`stageCar`/`releaseCar`, knocks | 72f5c5c7 |
 | `Sim/TrafficFleet.swift` | `src/sim/traffic.js` `createTraffic`: spawning, car count, police, guests, skins, wrecks, sealing | 72f5c5c7 |
+| `Game/WorldPressure.swift` | `src/main.js` (`applyWorldPressure`, the traffic's construction), `src/game/difficulty.js` (`carCount`) | 05efa9d0 |
 | `Sim/TrafficUpdate.swift` | `src/sim/traffic.js` `update`: every loop, and the pose (`taxiPose`) | 72f5c5c7 |
 | `Sim/Vehicles.swift` | `src/sim/traffic.js` (`writeAmbient`, `writeLight`, `writeLamps`, `paint`, the stop bars, `wreckShell`'s collapse), `src/geometry/damage.js` (`lampSocket`, `lampHang`, `bumperHinge`) | 72f5c5c7 |
 | `Sim/Collisions.swift` | `src/sim/collisions.js` | 72f5c5c7 |
