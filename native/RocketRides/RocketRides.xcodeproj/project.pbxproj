@@ -82,6 +82,7 @@
 		45CC863BE810885B867C0A78 /* DepotCall.swift in Sources */ = {isa = PBXBuildFile; fileRef = F953EE1E894E0BEF93B2DE3B /* DepotCall.swift */; };
 		45EB82D8F0C80CBA71AAF241 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = E76A989A8C2EA02282833DFE /* Haptics.swift */; };
 		473F16FA90F4D76A4DEFA106 /* TrafficUpdate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 679FDC747F53B516123FDDC7 /* TrafficUpdate.swift */; };
+		4779A373C015E136A7EC8ED1 /* RenderQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = F747E35B6CFAB6CE20986961 /* RenderQuality.swift */; };
 		4A184C4CD2349024629516CC /* GuestTape.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F39B7365AF07D4527195AE5 /* GuestTape.swift */; };
 		4A4512E86B3E5C33CB5DCF4D /* WeatherLens.metal in Sources */ = {isa = PBXBuildFile; fileRef = 6D27A4EA5AC218BE95FB363E /* WeatherLens.metal */; };
 		4A97626DE804079224888A38 /* TrafficMoves.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89EF1262731987B39925444A /* TrafficMoves.swift */; };
@@ -543,6 +544,7 @@
 		F495CF40D38509C34516BBD7 /* Drawbridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Drawbridge.swift; sourceTree = "<group>"; };
 		F68D09C59D0FDEFF292B1CA9 /* SplashRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashRenderer.swift; sourceTree = "<group>"; };
 		F6A3B96738ECFE870ACFFF38 /* RepairClipFilm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepairClipFilm.swift; sourceTree = "<group>"; };
+		F747E35B6CFAB6CE20986961 /* RenderQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderQuality.swift; sourceTree = "<group>"; };
 		F7F2EFE8191C7E2A6F7A0097 /* TaxiFlash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxiFlash.swift; sourceTree = "<group>"; };
 		F953EE1E894E0BEF93B2DE3B /* DepotCall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DepotCall.swift; sourceTree = "<group>"; };
 		F96FF72E2A207C9F65A27A10 /* Roadwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Roadwork.swift; sourceTree = "<group>"; };
@@ -563,6 +565,7 @@
 				334EDD2A9277E0CFF4B35FF5 /* ProcMat.h */,
 				68093A1A816BB957DBEB1788 /* ProcU.h */,
 				146978EC582B71E621924015 /* Renderer.swift */,
+				F747E35B6CFAB6CE20986961 /* RenderQuality.swift */,
 				55960A1CFDF8B73EBB9441FF /* Scene.swift */,
 				2ECEEA4B278ABDF65DC44E83 /* Shaders.metal */,
 				874C3B813F15A0276FC8D5DE /* Splash.metal */,
@@ -1203,6 +1206,7 @@
 				FF99E5E872033B2116A42086 /* Rain.swift in Sources */,
 				12746B7552503689A42E6A81 /* Recovery.swift in Sources */,
 				D0EA906E3A2AA1EE459CF2F1 /* Renderer.swift in Sources */,
+				4779A373C015E136A7EC8ED1 /* RenderQuality.swift in Sources */,
 				2FE667E86FB661D56A0E88E4 /* RepairClip.swift in Sources */,
 				1D60BE8CDCE2D2AEBE9DF221 /* RepairClipFilm.swift in Sources */,
 				FDABD8BB0B87D440D73C359A /* RepairFx.swift in Sources */,

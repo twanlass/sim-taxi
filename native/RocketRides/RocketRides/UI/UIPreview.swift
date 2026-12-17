@@ -320,7 +320,7 @@ enum UISelfTest {
         check("settings persist", GameSettings(storage: .given(store)).get().music == 0.4 && GameSettings(storage: .given(store)).get().quality == "ultra")
         store.setItem(SETTINGS_KEY, "{\"music\":7,\"quality\":\"nope\",\"joystick\":false}")
         let cleaned = GameSettings(storage: .given(store)).get()
-        check("settings cleaned", cleaned.music == 1 && cleaned.quality == "regular" && cleaned.joystick == true, "\(cleaned)")
+        check("settings cleaned", cleaned.music == 1 && cleaned.quality == GameSettings.DEFAULT_SETTINGS.quality && cleaned.joystick == true, "\(cleaned)")
         var last: HighScores.Recorded?
         for cash in [50, 120, 80, 10, 200, 90] { last = HighScores.recordRun(cash: Double(cash), fares: 1, seconds: 60, store) }
         let table = HighScores.loadScores(store)

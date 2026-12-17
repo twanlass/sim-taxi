@@ -11,7 +11,9 @@ import AppKit   // tools/macstill: the renderer drawn by a Mac command-line tool
 import simd
 
 /// Launch arguments (read through UserDefaults, so `-scale 1.7` works):
-///   -scale <float>   render scale in pixels per point (default: the screen's native scale, 3)
+///   -scale <float>   pins the render scale's cap in pixels per point, as `?dpr=` does (default: the
+///                    Quality row's: Ultra the screen's native scale, Regular 1.7; RenderQuality.swift)
+///   -msaa 0|1        4x MSAA on or off, beating the Antialiasing row, as `?msaa=` does
 ///   -metalfx 0|1     render at -scale and MetalFX-spatial-upscale to the native scale
 ///   -shadows 0|1     the sun's 2048² shadow map and the 3x3 PCF on receivers
 ///   -proc 0|1        the game's uber surface layer (lite tier) on the draws that wear it (scene v2)
@@ -27,6 +29,14 @@ import simd
 ///   -stillw/-stillh  that frame's size (default: the station's own, viewport x pixel ratio)
 struct Settings {
     let scale: CGFloat
+    /// `-scale` was given: it pins the cap, and the Quality row's resolution half stands aside.
+    let scalePinned: Bool
+    /// `-fps` was given: it pins the frame rate, and the Quality row's frame-rate half stands aside.
+    let fpsPinned: Bool
+    /// The main pass's sample count: 4 with the Antialiasing row on (or `-msaa 1`), else 1. Read at
+    /// launch, as the web's MSAA is a context attribute. Takes the occlusion target, the bloom and
+    /// the CRT screen with it, as `gpuAo` needs `!budget.msaa` on the web (main.js L449).
+    let msaa: Int
     let metalFX: Bool
     let shadows: Bool
     let proc: Bool
@@ -57,7 +67,12 @@ struct Settings {
         let tag = d.string(forKey: "tag") ?? String(format: "s%.2g%@-sh%d%@%@-%d", Double(scale), metalFX ? "fx" : "", shadows ? 1 : 0,
                                                     proc ? "-proc" : "", ao ? "-ao" : "", fps)
         let size = d.object(forKey: "stillw") != nil ? (d.integer(forKey: "stillw"), d.integer(forKey: "stillh")) : nil
-        return Settings(scale: scale, metalFX: metalFX, shadows: shadows, proc: proc, ao: ao, aoForced: d.object(forKey: "ao") != nil,
+        // The Antialiasing row as it stood at launch (`settings.atLaunch().antialias`); `-msaa` beats it.
+        // A still keeps it off, as shot mode keeps a fixed budget rather than a saved setting.
+        let msaa = d.object(forKey: "msaa") != nil ? d.integer(forKey: "msaa") != 0
+            : d.string(forKey: "still") == nil && GameSettings.shared.atLaunch().antialias
+        return Settings(scale: scale, scalePinned: d.object(forKey: "scale") != nil, fpsPinned: d.object(forKey: "fps") != nil,
+                        msaa: msaa && !metalFX ? 4 : 1, metalFX: metalFX, shadows: shadows, proc: proc, ao: ao, aoForced: d.object(forKey: "ao") != nil,
                         look: d.string(forKey: "look"), fps: fps, duration: duration,
                         tag: tag, still: d.string(forKey: "still"), stillSize: size, station: d.string(forKey: "station"),
                         live: flag("live", d.string(forKey: "still") == nil))
@@ -174,7 +189,9 @@ struct AOU {
     var strength: Float
     var falloff: Float
     var maxDepthDiff: Float
-    var glowStrength: Float = 0, pad1: Float = 0
+    var glowStrength: Float = 0
+    /// The render scale's sharpen (`Renderer.sharpen`), 0 off.
+    var sharpen: Float = 0
     var crtA = SIMD4<Float>(), crtB = SIMD4<Float>(), crtC = SIMD4<Float>()
     /// The rim line (Shaders.metal `AOU`, game/gpuframe.js `end`).
     var rimSteps = SIMD4<Float>(), rimSun = SIMD4<Float>(), rimTint = SIMD4<Float>(), rimShape = SIMD4<Float>(), rimSky = SIMD4<Float>()
@@ -337,6 +354,13 @@ final class Renderer {
     private var shareTex: MTLTexture?     // AO: the fill share
     private var aoTex: MTLTexture?        // AO: half-res occlusion
     private var lowColor: MTLTexture?      // MetalFX input
+    private var msaaColor: MTLTexture?     // MSAA: the main pass's samples, resolved into its target
+    private var sharpenSource: MTLTexture? // the sharpen's input where there is no occlusion target
+    private var sharpenPipe: MTLRenderPipelineState!
+    /// The render scale's sharpen (game/gpusharpen.js, RCAS), 0 off. Regular's 1.7x sets it to 0.5
+    /// (RenderQuality.swift): inside the composite where the occlusion target is on, a pass of its own
+    /// on the way to the screen where it is not. Live, unlike the web's, which is decided at launch.
+    var sharpen: Float = 0
     private var upscaled: MTLTexture?      // MetalFX output, blitted to the drawable
     #if canImport(MetalFX)
     private var scaler: MTLFXSpatialScaler?
@@ -369,6 +393,10 @@ final class Renderer {
         // The frame's last pass carries the occlusion and the CRT screen, so it runs if either is on.
         // The frame target carries the AO, the CRT and the bloom, so any of them needs it.
         if !settings.aoForced, let p = station.header.look?.passes { self.settings.ao = (p.ao || p.crt || p.bloom) && !settings.metalFX }
+        // MSAA draws straight to the screen, as on the web, where the occlusion target (and the bloom
+        // and the CRT screen riding it) is `GPU && budget.ao && !budget.msaa` (main.js L449). `-ao 1`
+        // does not beat it there either.
+        if settings.msaa > 1 { self.settings.ao = false }
         glow = settings.ao && station.header.look?.passes?.bloom == true && (station.header.look?.glow?.enabled ?? false)
         lib = device.makeDefaultLibrary()!
         procBytes = ProcUBytes.make(city.header.proc ?? station.header.proc)
@@ -499,7 +527,8 @@ final class Renderer {
                 kitItems[k]!.lit = litAnchors(it)
             }
             let extra: [MTLPixelFormat] = settings.ao ? (glow ? [Renderer.shareFormat, .rgba8Unorm] : [Renderer.shareFormat]) : []
-            layers = try WeatherLayers(device: device, lib: lib, colorFormat: Renderer.colorFormat, depthFormat: Renderer.depthFormat, extra: extra)
+            layers = try WeatherLayers(device: device, lib: lib, colorFormat: Renderer.colorFormat, depthFormat: Renderer.depthFormat, extra: extra,
+                                       samples: settings.msaa)
         }
         // three's order: opaque, then transparent; within each by renderOrder, and the transparent
         // back to front by the object's own position (WebGLRenderList / RenderList `reversePainterSortStable`).
@@ -571,11 +600,11 @@ final class Renderer {
             if k % 16 == 0 { progress?("compile", Double(k) / Double(max(1, every.count))) }
         }
         // ...and the mirror's (one attachment), so the first wet frame compiles nothing either.
-        if weatherOn { for it in draws + kitItems.values { _ = try pipe(mask: it.mask, gloss: it.gloss, blend: it.d.transparent, additive: it.d.blending == 2, mrt: false) } }
+        if weatherOn { for it in draws + kitItems.values { _ = try pipe(mask: it.mask, gloss: it.gloss, blend: it.d.transparent, additive: it.d.blending == 2, mrt: false, mirror: true) } }
         // ...and the blended twin of every opaque kit mesh, which a fade draws with (`FADED`).
         for it in kitItems.values where !it.d.transparent {
             _ = try pipe(mask: it.mask, gloss: it.gloss, blend: true, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
-            if weatherOn { _ = try pipe(mask: it.mask, gloss: it.gloss, blend: true, additive: it.d.blending == 2, mrt: false) }
+            if weatherOn { _ = try pipe(mask: it.mask, gloss: it.gloss, blend: true, additive: it.d.blending == 2, mrt: false, mirror: true) }
         }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
         sd.usage = [.renderTarget, .shaderRead]
@@ -618,9 +647,13 @@ final class Renderer {
         return c
     }
 
-    private func pipe(mask: UInt32, gloss: UInt8 = 0, blend: Bool, additive: Bool = false, colorWrite: Bool = true, mrt mrtOverride: Bool? = nil) throws -> MTLRenderPipelineState {
+    /// `mirror`: the wet ground's reflection pass (its own single-sampled target); everything else is
+    /// the main pass, at the MSAA sample count.
+    private func pipe(mask: UInt32, gloss: UInt8 = 0, blend: Bool, additive: Bool = false, colorWrite: Bool = true, mrt mrtOverride: Bool? = nil,
+                      mirror: Bool = false) throws -> MTLRenderPipelineState {
         let mrt = mrtOverride ?? settings.ao
-        let key = "\(mask)-\(gloss)-\(blend)-\(additive)-\(colorWrite)-\(mrt)"
+        let samples = mirror ? 1 : settings.msaa
+        let key = "\(mask)-\(gloss)-\(blend)-\(additive)-\(colorWrite)-\(mrt)-\(samples)"
         if let p = pipes[key] { return p }
         let c = constants(mask: mask, mrt: mrt, gloss: gloss)
         let p = MTLRenderPipelineDescriptor()
@@ -632,6 +665,7 @@ final class Renderer {
         if mrt && glow { p.colorAttachments[2].pixelFormat = .rgba8Unorm }
         p.depthAttachmentPixelFormat = Renderer.depthFormat
         p.stencilAttachmentPixelFormat = Renderer.depthFormat
+        p.rasterSampleCount = samples
         if !colorWrite { for i in 0..<(mrt ? (glow ? 3 : 2) : 1) { p.colorAttachments[i].writeMask = [] } }
         if blend {
             for i in 0..<(mrt ? (glow ? 3 : 2) : 1) {
@@ -665,6 +699,8 @@ final class Renderer {
         q.fragmentFunction = lib.makeFunction(name: "fs_composite")
         q.colorAttachments[0].pixelFormat = Renderer.colorFormat
         compositePipe = try device.makeRenderPipelineState(descriptor: q)
+        q.fragmentFunction = lib.makeFunction(name: "fs_sharpen")
+        sharpenPipe = try device.makeRenderPipelineState(descriptor: q)
         q.colorAttachments[0].pixelFormat = .rgba16Float
         q.fragmentFunction = lib.makeFunction(name: "fs_glowFirst")
         glowFirstPipe = try device.makeRenderPipelineState(descriptor: q)
@@ -905,7 +941,21 @@ final class Renderer {
         guard targetSize != (w, h) || (settings.metalFX && (upscaled?.width != outW || upscaled?.height != outH)) else { return }
         targetSize = (w, h)
         let dd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.depthFormat, width: w, height: h, mipmapped: false)
-        if settings.ao {
+        if settings.msaa > 1 {
+            // The samples live and die on tile memory: resolved at the end of the pass, never stored.
+            let cd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.colorFormat, width: w, height: h, mipmapped: false)
+            for t in [dd, cd] {
+                t.textureType = .type2DMultisample
+                t.sampleCount = settings.msaa
+                t.usage = .renderTarget
+                #if targetEnvironment(simulator) || os(macOS)
+                t.storageMode = .private
+                #else
+                t.storageMode = .memoryless
+                #endif
+            }
+            msaaColor = device.makeTexture(descriptor: cd)
+        } else if settings.ao {
             // The estimator reads the frame's own depth, so it has to be kept.
             dd.usage = [.renderTarget, .shaderRead]
             dd.storageMode = .private
@@ -1082,11 +1132,26 @@ final class Renderer {
             mirrored = true
         }
 
-        let colorTarget = settings.ao ? frameTex! : (settings.metalFX && scaler != nil) ? lowColor! : target
+        // The sharpen's own pass, where there is no composite to carry it: the frame drawn into a
+        // texture of the drawable's size first (game/gpusharpen.js `begin`).
+        let sharpenOwn = sharpen > 0 && !settings.ao && !settings.metalFX
+        if sharpenOwn && (sharpenSource?.width != renderW || sharpenSource?.height != renderH) {
+            let t = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.colorFormat, width: renderW, height: renderH, mipmapped: false)
+            t.usage = [.renderTarget, .shaderRead]
+            t.storageMode = .private
+            sharpenSource = device.makeTexture(descriptor: t)
+        } else if !sharpenOwn { sharpenSource = nil }
+        let colorTarget = settings.ao ? frameTex! : (settings.metalFX && scaler != nil) ? lowColor! : sharpenOwn ? sharpenSource! : target
         let rp = MTLRenderPassDescriptor()
-        rp.colorAttachments[0].texture = colorTarget
+        if settings.msaa > 1, let msaaColor {
+            rp.colorAttachments[0].texture = msaaColor
+            rp.colorAttachments[0].resolveTexture = colorTarget
+            rp.colorAttachments[0].storeAction = .multisampleResolve
+        } else {
+            rp.colorAttachments[0].texture = colorTarget
+            rp.colorAttachments[0].storeAction = .store
+        }
         rp.colorAttachments[0].loadAction = .clear
-        rp.colorAttachments[0].storeAction = .store
         rp.colorAttachments[0].clearColor = MTLClearColor(red: 0.55, green: 0.75, blue: 0.9, alpha: 1)
         if settings.ao {
             rp.colorAttachments[1].texture = shareTex
@@ -1201,6 +1266,7 @@ final class Renderer {
             let ce = cb.makeRenderCommandEncoder(descriptor: cp)!
             ce.label = "composite"
             ce.setRenderPipelineState(compositePipe)
+            a.sharpen = sharpen
             ce.setFragmentBytes(&a, length: MemoryLayout<AOU>.stride, index: 0)
             ce.setFragmentTexture(frameTex, index: 0)
             ce.setFragmentTexture(shareTex, index: 1)
@@ -1210,6 +1276,21 @@ final class Renderer {
             ce.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             ce.endEncoding()
             if let lens, var w = wu { lens.drawLens(cb, source: finished, target: target, wu: &w) }
+        }
+
+        if sharpenOwn, let sharpenSource {
+            let sp = MTLRenderPassDescriptor()
+            sp.colorAttachments[0].texture = target
+            sp.colorAttachments[0].loadAction = .dontCare
+            sp.colorAttachments[0].storeAction = .store
+            let se = cb.makeRenderCommandEncoder(descriptor: sp)!
+            se.label = "sharpen"
+            se.setRenderPipelineState(sharpenPipe)
+            var amount = sharpen
+            se.setFragmentBytes(&amount, length: 4, index: 0)
+            se.setFragmentTexture(sharpenSource, index: 0)
+            se.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            se.endEncoding()
         }
 
         #if canImport(MetalFX)
@@ -1578,7 +1659,7 @@ final class Renderer {
             if u.flags & (32 | 128 | 131072 | 524288) != 0 { continue }
             var uu = u
             let blended = it.d.transparent || u.flags & Renderer.FADED != 0
-            guard let pipe = try? self.pipe(mask: it.mask, gloss: it.gloss, blend: blended, additive: it.d.blending == 2, mrt: false) else { continue }
+            guard let pipe = try? self.pipe(mask: it.mask, gloss: it.gloss, blend: blended, additive: it.d.blending == 2, mrt: false, mirror: true) else { continue }
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
             let writes = u.flags & Renderer.FADED != 0 ? false : it.d.depthWrite ?? !it.d.transparent
             let ds: MTLDepthStencilState = it.d.depthTest == false ? depthOff : writes ? depthWrite : depthRead
@@ -1595,8 +1676,8 @@ final class Renderer {
 
     // MARK: - Still (simulator check)
 
-    func writeStill(to path: String) {
-        let (width, height) = settings.stillSize ?? stationPixels
+    func writeStill(to path: String, size: (Int, Int)? = nil) {
+        let (width, height) = size ?? settings.stillSize ?? stationPixels
         let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.colorFormat, width: width, height: height, mipmapped: false)
         td.usage = [.renderTarget, .shaderRead]
         td.storageMode = .private

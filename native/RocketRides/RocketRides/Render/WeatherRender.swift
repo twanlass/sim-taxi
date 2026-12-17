@@ -105,7 +105,7 @@ final class WeatherLayers {
     private(set) var lensSource: MTLTexture?
 
     init(device: MTLDevice, lib: MTLLibrary, colorFormat: MTLPixelFormat, depthFormat: MTLPixelFormat,
-         extra: [MTLPixelFormat]) throws {
+         extra: [MTLPixelFormat], samples: Int = 1) throws {
         self.device = device
         func make(_ name: String, blend: Int, corner3: Bool = false) throws -> MTLRenderPipelineState {
             let p = MTLRenderPipelineDescriptor()
@@ -126,6 +126,7 @@ final class WeatherLayers {
             }
             p.depthAttachmentPixelFormat = depthFormat
             p.stencilAttachmentPixelFormat = depthFormat
+            p.rasterSampleCount = samples   // drawn in the main pass, at its MSAA count
             let a = p.colorAttachments[0]!
             a.isBlendingEnabled = true
             a.sourceRGBBlendFactor = .sourceAlpha

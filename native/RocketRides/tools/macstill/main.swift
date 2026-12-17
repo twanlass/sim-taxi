@@ -119,4 +119,20 @@ if renderer.weatherOn {
     renderer.weather = game.weatherInputs()
     renderer.pointsHigh = Float(game.viewSize.y)
 }
-renderer.writeStill(to: settings.still ?? "still.png")
+// -quality <ultra|regular>: the frame as that Quality row would size and finish it on a phone
+// (Render/RenderQuality.swift): `-points WxH` (default 874x402, an iPhone 17 Pro held landscape)
+// times the row's scale on a 3x screen, with Regular's sharpen; `-msaa 1` for the Antialiasing row.
+// Prints the `[quality]` line the app logs. Without it, `-stillw`/`-stillh` as before.
+if let q = UserDefaults.standard.string(forKey: "quality") {
+    var v = GameSettings.cleanSettings(nil)
+    v.quality = q
+    let pts = (UserDefaults.standard.string(forKey: "points") ?? "874x402").split(separator: "x").compactMap { Double($0) }
+    let cap = RenderQuality.resolution(v), ratio = min(3, cap)
+    let size = (Int((pts[0] * ratio).rounded()), Int((pts[1] * ratio).rounded()))
+    renderer.sharpen = Float(RenderQuality.sharpen(cap: ratio))
+    print(RenderQuality.line(quality: v.quality, cap: cap, ratio: ratio, fps: RenderQuality.frameRate(v), drawable: size,
+                             samples: settings.msaa, sharpen: Double(renderer.sharpen), why: "macstill"))
+    renderer.writeStill(to: settings.still ?? "still.png", size: size)
+} else {
+    renderer.writeStill(to: settings.still ?? "still.png")
+}
