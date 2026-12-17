@@ -210,7 +210,12 @@ final class ShellWire {
         guard let fare = e.fare else { return }
         switch e.type {
         case "stolen", "vip-missed", "robber-missed", "missed", "walked":
-            if game.combo.walkout(stage: fare.stage, directed: fare.directed) { comboLost() }
+            // L10109: the streak's buzz goes with the break (the robotaxi's "stolen" buzzes either
+            // way, L10094, but robotaxis are off the default path).
+            if game.combo.walkout(stage: fare.stage, directed: fare.directed) {
+                comboLost()
+                game.onSound?(.haptic("perfect-lost"))
+            }
         default: break
         }
     }
