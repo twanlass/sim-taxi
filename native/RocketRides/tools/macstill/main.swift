@@ -46,7 +46,31 @@ let viaFrame = UserDefaults.standard.bool(forKey: "viaframe")
 // -replayat "shot,u": with -viaframe, stop as soon as the crash replay is on that cut (0-2) at `u`
 // seconds of sim time from the impact or later (negative is the approach), for a still of a cut.
 let replayAt = numbersOf("replayat")
+// -raceyes <s>: with -race 1, the racer's offer is taken (the tag tapped, then "Yep"), the taxi
+// readies at the line, and the steps stop `s` seconds into the race, for a still of the racer's
+// plume and its route band (the player's thumb never touches the stick, so the taxi stays put).
+let raceYes = UserDefaults.standard.string(forKey: "raceyes").flatMap(Double.init)
+var racingFor = 0.0
+var racePhase = ""
 for _ in 0..<UserDefaults.standard.integer(forKey: "steps") {
+    if let wait = raceYes, let story = game.story, let race = story.race {
+        if race.state.phase != racePhase { racePhase = race.state.phase; print("[macstill] race: \(racePhase)") }
+        // The wipe is the shell's (UI/StoryBridge.swift): here it closes at once.
+        for c in story.takeCues() { if case .wipe(_, let atBlack) = c { atBlack() } }
+        if race.offering() { story.raceReply(0) }
+        if race.state.phase == "ready" { story.raceTalkTapped() }
+        // -raceburn 1: the gas goes down through the count, and the steps stop `s` seconds into it:
+        // the burnout's smoke, rubber and shiver (main.js `raceBurnout`).
+        if UserDefaults.standard.bool(forKey: "raceburn"), race.state.phase == "countdown" {
+            game.setPedal("gas")
+            racingFor += Game.step
+            if racingFor >= wait { print("[macstill] burning out \(racingFor) s"); break }
+        }
+        if race.state.phase == "racing" {
+            racingFor += Game.step
+            if racingFor >= wait { print("[macstill] racing \(racingFor) s"); break }
+        }
+    }
     if viaFrame { game.frame(Game.step) } else { game.tick(Game.step) }
     if replayAt.count == 2, let p = game.crash?.replay.progress(), p.shot == Int(replayAt[0]), p.u >= replayAt[1] {
         print("[macstill] replay: cut \(p.shot) at u \(p.u)")

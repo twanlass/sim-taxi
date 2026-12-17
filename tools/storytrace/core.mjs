@@ -135,6 +135,23 @@ export async function play({ seed, run, every, emit }, script) {
   W.patrol = patrol;
   const getawayPin = P.createPin(taxi);
   W.getawayPin = getawayPin;
+  // `copRubber` (main.js L8324), late in the frame: a sliding police car's pair of marks every 0.42
+  // units, off its back wheels (`COP_REAR`). The marks are recorded, not drawn.
+  const COP_REAR = { x: -W.T.CAR_LEN * 0.3, z: W.T.CAR_W / 2 + 0.11 - 0.52 / 2 };
+  const copSkidAt = new WeakMap();
+  const copLaid = [];
+  function copRubber() {
+    for (const car of traffic.policeCars) {
+      const sliding = W.T.copLaysRubber(car);
+      if (!sliding) { copSkidAt.set(car, car.travelled); continue; }
+      if (car.travelled - (copSkidAt.get(car) ?? -Infinity) < 0.42) continue;
+      copSkidAt.set(car, car.travelled);
+      const fx = Math.cos(car.yaw); const fz = -Math.sin(car.yaw); const rx = Math.sin(car.yaw); const rz = Math.cos(car.yaw);
+      for (const side of [-1, 1]) {
+        copLaid.push([carIndex(car), car.x + fx * COP_REAR.x + rx * side * COP_REAR.z, car.z + fz * COP_REAR.x + rz * side * COP_REAR.z, car.yaw].map(num));
+      }
+    }
+  }
   // `bustByPolice` (main.js L4416), the parts the logic reads: the taxi is out and the run is over.
   function bust() {
     if (ctl.gameOver || taxi.crashed) return;
@@ -223,7 +240,7 @@ export async function play({ seed, run, every, emit }, script) {
     const s = patrol.state;
     const ps = police.state;
     const out = {
-      frame, events, did: ctl.did, arrest: W.arrestLog.splice(0),
+      frame, events, did: ctl.did, arrest: W.arrestLog.splice(0), copLaid: copLaid.splice(0),
       patrol: {
         phase: s.phase, cooldown: num(s.cooldown), range: s.cooldownRange, legTime: num(s.legTime), leg: s.leg,
         entry: spotOf(s.entry), exit: spotOf(s.exit), exitD: s.exitD, cop: carIndex(s.cop), elapsed: num(s.elapsed),
@@ -315,6 +332,7 @@ export async function play({ seed, run, every, emit }, script) {
         }
       }
     }
+    copRubber();
     script.after?.(W, ctl);
     if (stopAt == null && script.done(W, ctl)) stopAt = frame + (script.tail ?? 120);
     if (frame % every === 0 || events.length || ctl.did.length) emit(snapshot());

@@ -1159,9 +1159,10 @@ final class Renderer {
                     if it.d.instances == 0 { continue }
                     if it.d.instanceColor == nil { u.flags &= ~UInt32(8) }
                 }
-                if geometries[n.name] != nil {
-                    guard let g = geoNow[n.name] else { continue }
-                    it.geo = n.name
+                let geoKey = n.geometryKey ?? n.name
+                if geometries[geoKey] != nil {
+                    guard let g = geoNow[geoKey] else { continue }
+                    it.geo = geoKey
                     u.flags &= ~UInt32(32 | 4096 | 32768)
                     if g.hasAlpha { u.flags |= 32768 }
                 }

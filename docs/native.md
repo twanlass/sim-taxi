@@ -126,6 +126,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-crash <s>` | A crash on demand: `s` seconds into the run (counted once the vignette is done and the taxi is free driving), the taxi is put 9 units in front of the nearest car that has that much lane left and is off the bridges, facing it at 20 u/s with the gas held and 1 hit point left. The collision check then wrecks it for real, through `onImpact`: the blast, the shells, the driver (if the closing speed reaches `EJECT_CLOSING`), the replay, the iris and the card. The web has no such parameter; `__taxi.wreck()` in the console is the nearest thing. It fires again on every run after Play Again. `-crash 1 -play arcade -vignette 0` is the quick way to watch it. |
 | `-robbery <1\|now\|off>` | The bank robbery (Game/GameStory.swift). `1`: Monday's rules (`today.bank === 'force'`), so the bank rider comes after the second drop-off and is always the robbery, in any day of the week. `now`: that, and `robbery.force()` a second after the opening hands over, wherever the taxi is (the cut, the robber's line, the alarm and the getaway in the first 15 s). `off`: no bank rider. |
 | `-race <1\|classic>` | The street race. `1`: `?race=soon` (the first racer four seconds into the run, no drop-offs needed) and the day's "no racers today" lifted. `classic`: no racers, as `?race=classic`. |
+| `-raceyes <s>`, `-raceburn 1` | `tools/macstill` only, with `-race 1 -viaframe 1`: the racer's offer is taken (tag, then "Yep"), the wipe closes at once, the taxi readies at the line, and the steps stop `s` seconds into the race; with `-raceburn 1` the gas goes down through the count instead and the steps stop `s` seconds into it (the burnout). Prints each race phase as `[macstill] race: <phase>`. `shots/ghosts-race.jpg`. |
 | `-heli 1` | The police helicopter flies over the taxi for the whole run, robbery or not (no web equivalent). |
 | `-soundlog 1` | A `[sound] t=… name` line for every `sfx.play` asked for (`-` where it was refused) and a `[haptic] t=… name` for every buzz, on stdout (Audio/GameSound.swift, Platform/Haptics.swift) |
 | `-soundscript <steps>` | Scripted thumbs for comparing `-soundlog` with the web's: `gas:a-b`, `brake:a-b` (held from a to b seconds after the handover), `horn:t` (a tap on the taxi), `race` (Yep whenever the racer offers), `robber` (the robber's line tapped away). Audio/SoundScript.swift |
@@ -296,7 +297,7 @@ in the web's order, stepped at a fixed 1/60, over the baked network and **the ki
 - **Approximated**: one baked city (seed 71624) and one baked look; the traces drive a scripted
   drawbridge, not the real cycle; canvas-made textures (the garage's sign, a billboard) are blank.
 
-### 4. The fare loop: the loop runs; the HUD and the marker's look are still to come
+### 4. The fare loop: done
 
 The fare board runs in the app, in main.js's order (`Game.updateFares`, after the drawbridge),
 with the shift, target and difficulty floor the run flow plans (slice 7: Story's day, or Arcade's
@@ -308,7 +309,8 @@ waves), no bank, and Joystick mode's collect-by-driving-up (`setSteered(true)`).
   system), `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift` (the rider's poses and the
   curse bubble; the people rig's figure is `Person.swift`), `TaxiDoor.swift`, `SelectPop.swift`,
   `BoostMeter.swift`, and the pose side, `FaresPose.swift`, which finds each slot's meshes under
-  `fareSlot<n>` in the kit. `ShiftBar.swift` (Arcade's wave bar, as state) is ported but untraced and not yet wired;
+  `fareSlot<n>` in the kit. `ShiftBar.swift` (Arcade's wave bar, as state) is wired (RunFlow drives
+  it, `UI/HUDView.swift` draws it) and traced by `modestrace`;
   `Pick.swift` (a tap on a fare, as a screen-plane rectangle test) is wired, below.
 - **`tools/farestate.mjs` → `Data/fares.json`**: what the board asks of the built city: the park
   and river blocks, the sightline height field `cornerSeen` reads, the three tap sites' boxes, and
@@ -1165,7 +1167,7 @@ ported (from `native-modes`, `Game/`):
   `Highscores.swift` on a case-insensitive disk), one `Backstory`, and the integration line's
   `ShiftBar` with the percentages the web's DOM carries added for the trace.
 
-### 8. Weather: rendering wired; checked on the Mac, not yet in the simulator
+### 8. Weather: done (wired, traced, looked at on the Mac and in the simulator)
 
 **State.** `Game/LookState.swift` `WeatherGlue` is main.js's weather: the squall, the rain, Arcade's
 turning weather, the snow and plough, lightning, the daylight and the city's lights, traced against
@@ -1292,7 +1294,8 @@ the shadow matrices are the bake's. The lens is drawn on the AO path only. `Game
 reads `GameSettings.shared` (in `UI/`) at L165 and L342, so `swiftc` over `Sim/ Game/` alone fails;
 the weather trace builds its own file list and is unaffected.
 
-**For the simulator.** `-play story -steps 300 -still x.png` with `-weather rain`, `-snow 0.8`,
+**Looked at in the simulator** (the integration line, see the handoff below), with
+`-play story -steps 300 -still x.png` and `-weather rain`, `-snow 0.8`,
 `-squall 0.3` and `-strike 1`: the mirror's orientation, the splash crown's sign (`weather_splash_vertex`
 keeps the web's negated `corner.y`, marked UNCERTAIN), the lens; and a fair still against the last
 one, which should differ only at the lamp heads.
@@ -2090,6 +2093,55 @@ enlists has no matrix until the next render pass, and three's buffer reads the i
 the port's array has nothing yet. That is a one-frame difference in an undrawn-yet slot, not the
 ramp's.
 
+## The car ghosts, the race's looks and the cops' rubber (`native-ghosts`)
+
+**Every car the city hides behind a building is outlined, the street racer burns a plume and lays
+a purple route band, and the burnout, the loser's skid and a sliding cruiser lay rubber**, as the
+web does by default.
+
+- **The ghost outlines** (`Game/CarGhosts.swift`, game/carghosts.js; main.js L3912, ticked at
+  L9683 after the traffic, `want = !taxi.crashed && !taxi.staged`): the 18 nearest traffic cars
+  inside `RADIUS` (insertion-sorted, the web's order), each traced into its model's mask and rim
+  pools by copying this frame's matrices out of `traffic.buffers` (body, wheels, and the
+  convertible's interior or the truck's box), the rim tinted from `carBodyGhost` by the car's
+  colour and faded by the envelope and the radius band. The kit's `carGhost*`, `truckGhost*`,
+  `convertibleGhost*` and `westfaliaGhost*` draws are dynamic: `Game.liveVehicles()` hands them
+  their sets every frame. Before this the renderer drew their *baked* instances, so three masks
+  stamped stencil at the bake's positions all run. A guest (the racer, the garbage truck, the
+  fire engine, the plow) is a skin: its own `ghostMask`/`ghostRim` nodes are shown at the skin's
+  alpha (`CarGhosts.pose`, every frame, which also overrides the guest-wreck painter's hand-back).
+- **Approximated**: the worn patrol cruiser is drawn in the traffic pools in the app
+  (`GameStory`'s `writeAmbient`), not as a skin group, so it is outlined from the car pool in
+  `policeGhost` blue: the hull and its wheels, but not the siren housing. Robo-taxis are not
+  ported, so neither are their outlines.
+- **The racer's plume** (`GameFx.racerFlame`, a second `LocoFlame` named `racer-flame`, back
+  `CAR_LEN / 2 + 0.05`; main.js L3026, L10285): on while the racer is racing above
+  `RACER_FLAME_SPEED` (12.75).
+- **The rival's route band** (`Game.rivalLine`, main.js L4482-4486, L10266-10269): a second
+  `RouteLine` at `racerBody` and opacity 0.22, over the racer's own route while the race is on.
+  The kit carries one `route-line` node, so `Game.pose` clones it (`kit.clone`) and points the
+  clone at its own dynamic geometry with `KitNode.geometryKey` ("rival-line"), the one renderer
+  change (`Renderer.gather` reads the key before the node's name). It stays out of the rain's
+  mirror (main.js `rain.hideInMirror(rivalLine.mesh)`) for free: the mirror skips every draw on the
+  band's shader (flag 131072), the clone included.
+- **The rubber and the smoke** (`Game/StreetRubber.swift`, main.js `copRubber` L8324, `raceRubber`
+  L8235, `raceBurnout` L8273), stepped by `StoryWire.streetFx` after the effects: a sliding
+  cruiser (`copLaysRubber`) and the race's loser (the `skid` event to `decided`/`void`) lay a pair
+  of marks every 0.42 units off their back wheels (`COP_REAR`, times `TAXI_SCALE` on the taxi);
+  the burnout puffs dust off both rear wheels every 0.07 s, lays rear rubber every 0.3 s and
+  squats and shivers the taxi (`joltPitch`, `joltRoll`). Only the sounds were wired before.
+- **Proof**: `tools/storytrace.mjs --only race` carries all of it as a `glue` section beside the
+  race (every ghost pool's instances and alphas, the racer's skin outline, the plume's state and
+  pose, the rival band's uniforms and triangles, every skid, puff and rear stamp, the taxi's
+  jolts): won 4.83e-15, lost 2.22e-16, declined 1.97e-15, void 7.11e-15, float32 within 1.41e-9.
+  The core set records every cruiser's marks (`copLaid`) through the robbery and patrol
+  scenarios (up to 3608 marks a run): every scenario exact to 5.68e-14.
+- **Looks**: `shots/ghosts-race.jpg`. Top: an outline through a roof on the web (live, seed 71624)
+  and in the app (`tools/macstill -play story -warmup 70 -steps 120`), not the same car: shot mode
+  freezes after one tick, before the outlines' envelope has opened, so the web has no pose that
+  shows one. Bottom, app only: the racer's plume and band (`-race 1 -raceyes 2.5 -viaframe 1`)
+  and the burnout (`-raceyes 1.2 -raceburn 1`); the web has no shot for a race.
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is
@@ -2216,6 +2268,8 @@ clone could not resolve the older commits.
 | `Game/SplashLogo.swift` | `src/game/splashlogo.js`, `src/game/logoglyphs.js` | 8adf26b7 |
 | `Audio/SplashSound.swift` | `src/game/splashsound.js` | 8adf26b7 |
 | `UI/CreditEgg.swift`, `UI/CreditEggView.swift` | `src/game/creditegg.js`, `index.html` (`.title-credit-claude`, `.title-egg*`, `title-egg-flicker`) | 8adf26b7 |
+| `Game/CarGhosts.swift` | `src/game/carghosts.js`, `src/geometry/ghostoutline.js` (`set`), `src/main.js` L3912, L9683 | bb75883b |
+| `Game/StreetRubber.swift`; `StoryWire.streetFx`, `Game.rivalLine`, `GameFx.racerFlame` | `src/main.js` `copRubber`, `raceRubber`, `raceBurnout`, `COP_REAR`, `racerFlame`, `rivalLine` (L3016-3031, L4482-4486, L8224-8340, L10266-10285) | bb75883b |
 
 ## Handoff (2026-12-15: every slice merged and running in the simulator)
 

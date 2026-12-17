@@ -30,7 +30,8 @@ struct MoveKeyState {
     var hold: Double? = nil
 }
 
-/// The move acted out (game/moveclip.js: Game/MoveClipFilm.swift; repairclip.js is not ported).
+/// The move acted out (game/moveclip.js: Game/MoveClipFilm.swift; game/repairclip.js, the depot's
+/// card: Game/RepairClip.swift and Game/RepairClipFilm.swift).
 protocol MoveClip: AnyObject {
     var time: Double { get }
     func update(_ dt: Double)

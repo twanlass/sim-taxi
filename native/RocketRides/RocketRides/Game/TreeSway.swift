@@ -4,10 +4,11 @@ import simd
 // game/treesway.js: a park tree shakes when the taxi drives through it. The CPU side is four
 // slots of "this trunk was hit at this time, this hard, along this heading" and a clock; all the
 // motion is in the vertex shader of the two meshes every tree is drawn in (the props mesh and the
-// canopy fuzz's leaf cards), which is not ported here.
+// canopy fuzz's leaf cards), which the renderer runs (Shaders.metal, the SWAY flag, fed by
+// `ShaderState.sway*` from `uniforms()`).
 //
-// LOOK: the vertex shader (WebGPU node path, `nodes()` in treesway.js), applied to every vertex of
-// the props mesh and the canopy-fuzz mesh AFTER any other position change. Per vertex it reads the
+// The vertex shader as the web writes it, the record the renderer's was ported from (WebGPU node
+// path, `nodes()` in treesway.js), applied to every vertex of the props mesh and the canopy-fuzz mesh AFTER any other position change. Per vertex it reads the
 // attribute `aEntry` (vec3: xy = the ground anchor of the thing the vertex belongs to, which for a
 // tree is its trunk's (x, z) exactly as `plantedCrowns` records `tx, tz`; z is the entrance jitter,
 // unused here). With P = the local position (the meshes sit at the identity, so local = world):

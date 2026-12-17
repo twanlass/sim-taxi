@@ -253,10 +253,11 @@ extension GameUI {
                 gameSound?.newRun()
             default: break
             }
-        // Not ported yet, so nothing to answer: the backstory's camera (the title tells it), the
-        // tutorial, haptics, sound, the crash replay, the New Move cards. `.submittedArcadeScore`
-        // needs nothing either: the score already went (Platform/GameCenter.swift), and the web
-        // shows nothing for it.
+        // Answered elsewhere, so nothing to do here: the backstory's camera and the crash replay
+        // (Game.perform, Game/CrashWire.swift), the tutorial and the New Move cards
+        // (Game/ShellWire.swift), the sound and the haptics (Audio/GameSound.swift, through
+        // `onSound`). `.submittedArcadeScore` needs nothing either: the score already went
+        // (Platform/GameCenter.swift), and the web shows nothing for it.
         default: break
         }
     }
