@@ -33,6 +33,10 @@ let renderer = try Renderer(device: device, settings: settings)
 // draws it in the simulator (no game, so nothing poses over it): the parity stills on the Mac's GPU,
 // for when another session owns the simulator.
 if settings.station != nil {
+    // -livepen <points high>: the frame drawn as the live app draws it at that many points high
+    // (the rim line's pen held in points, Renderer.WEB_PHONE_RATIO), instead of the web's texels.
+    let lp = UserDefaults.standard.double(forKey: "livepen")
+    if lp > 0 { renderer.pointsHigh = Float(lp) }
     renderer.writeStill(to: settings.still ?? "still.png")
     exit(0)
 }

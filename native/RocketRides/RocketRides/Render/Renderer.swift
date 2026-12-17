@@ -272,6 +272,9 @@ final class Renderer {
     var weather: WeatherInputs?
     /// The frame's height in points, for the splashes' pixel size (`uPixelRatio`).
     var pointsHigh: Float?
+    /// The web's render scale on a phone (main.js L410-426, Regular's 1.7x cap): the frame its
+    /// pixel-measured looks (the rim line's pen) were tuned in.
+    static let WEB_PHONE_RATIO: Float = 1.7
     private var layers: WeatherLayers?
     private(set) var settings: Settings
     private let lib: MTLLibrary
@@ -924,7 +927,14 @@ final class Renderer {
             let f = frameUniforms(aspect: Float(w) / Float(h))
             let toSun = (f.view * f.sunDir)
             let across = (toSun.x * toSun.x + toSun.y * toSun.y).squareRoot()
-            let texels = min(g.rimShape[2] * 2, g.rimMaxWorld * Float(w) / spanX)
+            // The web's width is in texels of *its* frame, which on a phone is drawn at 1.7 pixels a
+            // point (Regular, the web's default); the app's Ultra frame is 3 a point, so the same
+            // texel count drew a line 1.76x thinner and the rim all but vanished on the phone. Live,
+            // the pen is held at the web phone's width in points (`pointsHigh`); a station keeps the
+            // web's texels as captured, for parity.
+            var pen = g.rimShape[2] * 2
+            if let ph = pointsHigh, ph > 0 { pen *= (Float(h) / ph) / Renderer.WEB_PHONE_RATIO }
+            let texels = min(pen, g.rimMaxWorld * Float(w) / spanX)
             if across > 1e-3 { u.rimSteps.x = toSun.x / across * texels / Float(w); u.rimSteps.y = -toSun.y / across * texels / Float(h) }
             u.rimSteps.w = -texels / Float(h)
             u.rimSun = SIMD4(f.sunColor.x, f.sunColor.y, f.sunColor.z, 1)
