@@ -152,6 +152,8 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up, the startup screen is its quick fade alone. |
 | `-uipreview credits -eggat <ms>` | The Credits page's easter egg ([below](#the-credit-egg-native-creditegg)) started by itself once the page has laid out and held at `ms` after the tap, silent: 0 is at rest, 400 the taxi arriving, 900 the hop, 1200 the rev, 1700 the boost. The web's twin is `tools/eggtrace.mjs --shots`. `shots/credit-egg.jpg`. |
+| `-gloss 0` | Native only: the paint, the rim line and the glass off (their draws lit as plain props, function constants 4 and 5 off), for a cost A/B. |
+| `-gputime <n>` | With `-still`: the same frame encoded `n` more times and the median of their GPU spans printed (`[spike] gpu ms median …`). `tools/macstill` reads it too, which is the cost measure that needs no simulator. |
 | `-splash <t\|off>` | The startup screen ([below](#the-startup-screen-native-splash)): `t` holds it at timeline time t once the game is ready (stepped at 1/60, as the web's `?splashat=<t>`; the word stands at 1.05, the car lands at 1.77), with no fade; `off` launches without it. `tools/macstill` takes `-splash <t>` too and writes the splash alone at `-stillw`×`-stillh` (default 1704×786); a t under 1.05 (`0`) is the word standing through the load. |
 
 ## What the app adds that the web lacks
@@ -230,9 +232,9 @@ Two things the measuring taught:
 - **`tools/stations.mjs --look bare`** draws the stations with the post passes off, so the lighting
   could be brought to parity before the look went on top of it.
 
-Left for the slices that own them: the fare marker's pie (slice 4; it draws as its black glass now),
-lit windows and interiors (`util/gpupaint.js`), cloud shadows (off in fair weather, slice 8), the
-rim line (off in shot mode).
+Left for the slices that own them: the fare marker's pie (slice 4; it draws as its black glass now)
+and cloud shadows (off in fair weather, slice 8). The paint, the rim line and the building glass
+came later ([The paint, the rim line and the glass](#the-paint-the-rim-line-and-the-glass-native-gloss)).
 
 ### 2. The road network and ambient traffic: done
 
@@ -1773,6 +1775,8 @@ Now (boot.js's order):
 
 - The taxi's gloss (util/geo.js) is its diffuse darkening and its glint and sheen lobes off the
   flat normal: no bulge, flake, coat, flop or reflection. That is the yellow difference on the sheet.
+  The game's full paint is `Render/Paint.h` now ([below](#the-paint-the-rim-line-and-the-glass-native-gloss));
+  the splash would need its file to carry the bulge's shape to share it.
 - The sounds are an AVAudioPlayer each (the game's SfxEngine is being built behind the splash), so
   a take whose gain under the master is over 1 plays at 1. The web plays its sounds only when its
   AudioContext is running, which a browser allows only after a gesture; the app always can.
@@ -2090,6 +2094,74 @@ enlists has no matrix until the next render pass, and three's buffer reads the i
 the port's array has nothing yet. That is a one-frame difference in an undrawn-yet slot, not the
 ramp's.
 
+## The paint, the rim line and the glass (`native-gloss`)
+
+**Every glossy thing the web draws now draws with the web's paint**: the taxi, every car, truck,
+box, bumper and wheel, the cop car and the cruiser, the plane, the boats, the L train, the
+bridge's steel joints, the bank's dome and the buildings' glass curtain walls with their rooms.
+`shots/gloss.jpg`: web (WebGPU on the Mac's GPU, `--adapter hardware`) | the app before | the app
+after, at the four standing stations and four new close-ups.
+
+| station | MAD before | MAD after |
+|---|---|---|
+| city | 0.97 | 0.71 |
+| river | 1.75 | 1.22 |
+| depot | 1.76 | 1.02 |
+| pond | 1.70 | 1.59 |
+| taxi-close | 2.44 | 2.20 |
+| car-close | 2.71 | 1.42 |
+| truck-close | 1.87 | 1.12 |
+| cop-close | 0.92 | 0.19 |
+
+Mean absolute difference over the whole frame, /255, both rendered by `tools/macstill` on the
+Mac's GPU. The close-ups are `tools/stations.mjs`'s `CLOSE_STATIONS`, which cut the camera onto the
+nearest instance of a named mesh (`--only taxi-close,…`; they are left out of a plain run). The
+taxi close-up keeps most of its difference for a reason that is not the paint: the app draws a
+yellow outline all the way round the taxi (the seen-through outline's rim, at the station's frozen
+frame) where the web draws none, before and after alike.
+
+**What is ported, line for line** (`Render/Paint.h`, its seams in `Shaders.metal`):
+
+- `PaintNodeMaterial.setupDiffuseColor` → `paintDiffuse`: the finish table lookup, the bent
+  normals (the bulge as a varying, carried by the instance and the view), the flop and the flip
+  colour, the flake cells and their discs, the sheen tint. The instance colour stays off metal
+  (finish 3), in `vs_main`, which is what gives the wheels their dark tyres back: the app was
+  tinting every wheel the car's colour.
+- `PaintLighting.direct` → `paintDirect`, once for the sun (its shadow in the light's colour; the
+  cloud light is the diffuse's alone, as on the web) and once for every point light, added to
+  the lit colour.
+- `PaintLighting.finish` → `paintFinish`, `windowRoom`, `windowStreaks`: the paint's streaks, the
+  march up the reflected ray through the city's roofs and the mirror toward the sky, the rooms
+  behind the building glass, the window streaks. The roofs are Data/fares.json's height field (the
+  same field the web's `setGlossCity` gets), packed a byte a cell against the ceiling into an R8
+  texture by `Renderer.makeGlossCity`.
+- The rim line (game/gpuframe.js) in `fs_composite`: the paint writes its `rimShare` to the share
+  target's g (now `rg8Unorm`), and the composite steps toward the sun and up-screen across the
+  frame's depth. `aoUniforms` computes the steps as the web's `end` does.
+
+**The bake.** `tools/rrsc.mjs` exports each geometry's `aFinish` and `aPane`, each PaintNodeMaterial's
+gloss shape (`centre`, `invHalf`, `amount`, `mirror`, `room`), and `look.gloss` (the finish tables
+and the rest of `GLOSS_UNIFORMS`, as the frame has them, plus whether the rim is on). `city.bin`
+and `kit.bin` are re-baked: the same draws, nodes and geometries, a few more bytes each. A file
+with no `look.gloss` (an older bake) draws without the paint.
+
+**Only the paint's draws pay.** Two function constants, `useGloss` (4) and `useRoom` (5): every
+other pipeline compiles exactly as before. Cost, by `macstill -gputime 300` at the station's
+1704x786 (`-gloss 0` against the default, interleaved, the Mac's GPU): the city +0.01 to +0.05 ms
+on about 3 ms, the taxi close-up 0 to +0.4 ms (the paint is half the frame there); the run-to-run
+spread on the Mac is as large as either. The phone's number waits for the heat-soak pass.
+
+**Approximations.**
+
+- The game's paint sky follows the day (`Daylight`'s `glossTop`/`glossHorizon`, as `setGlossSky`);
+  a station's is the header's.
+- A mesh the game rewrites (`DynamicGeometry`) carries no finish and reads as tyre, as a missing
+  attribute does on the web; none of them is glossy today.
+- The startup screen's taxi keeps its own partial gloss (`Splash.metal`): it is its own renderer,
+  and its file does not carry the bulge's shape. `Paint.h` is what it would include.
+- `tools/macstill -station <dir>` now renders the station's frozen frame alone, which is what these
+  stills are (another session held the simulator).
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is
@@ -2140,6 +2212,7 @@ clone could not resolve the older commits.
 | `Render/Shaders.metal`: haze, edge fog, grade, sky | `src/game/gpufog.js`, `src/game/colorgrade.js`, `src/game/scene.js` | f18cf74e |
 | `Render/Shaders.metal`: painterly ground | `src/util/gpupaving.js` | 91374738 |
 | `Render/Shaders.metal`: water | `src/city/gpuwater.js`, `src/city/riverwater.js` | 91374738 |
+| `Render/Paint.h`, `Render/Shaders.metal`: the paint, the glass, the rim line | `src/util/gpupaint.js`, `src/game/gpuframe.js` (the rim), `src/util/geo.js` (`GLOSS_*`, `WINDOW_*`, `ROOM_*`, `RIM_*`) | 92ee31b5 |
 | `Render/Shaders.metal`: weather hooks, `Render/WeatherRender.swift` | `src/game/gpuwet.js`, `gpulit.js`, `gpurain.js`, `gpusnowfall.js`, `gpulens.js`, `rain.js` (the mirror), `src/util/gpuclouds.js`, `gpusnow.js`, `src/geometry/lights.js` (`coneMaterial`) | 91374738 |
 | `Render/Weather/*.h`, `*.metal` | the same | 91374738 |
 | `Game/LookState.swift`, `Squall.swift`, `Rain.swift`, `Snow.swift`, `Plow.swift`, `Lightning.swift`, `Weather.swift`, `Daylight.swift`, `CityLights.swift`, `HolidayLights.swift`, `Rink.swift` | `src/main.js` `applyWeather`, `src/game/squall.js`, `rain.js`, `snow.js`, `plow.js`, `lightning.js`, `weather.js`, `daylight.js`, `citylights.js`, `holidaylights.js`, `rink.js` | f18cf74e |

@@ -46,6 +46,16 @@ export const STATIONS = [
   { name: 'pond', shot: 30 },
 ];
 
+// Close-ups on one vehicle each, for the paint (util/gpupaint.js) and its rim line: a shot's frozen
+// frame with the camera cut onto the first visible mesh of `cut` (an instance pool's instance
+// `instance`, else the mesh itself), `zoom` units high. Not in the default set: `--only` names them.
+export const CLOSE_STATIONS = [
+  { name: 'taxi-close', shot: 0, cut: ['taxi'], zoom: 7 },
+  { name: 'car-close', shot: 0, cut: ['cars'], instance: 'nearest', zoom: 7 },
+  { name: 'truck-close', shot: 7, cut: ['trucks'], instance: 'nearest', zoom: 9 },
+  { name: 'cop-close', shot: 7, cut: ['police-cruiser-body', 'carPoliceCab'], instance: 'nearest', zoom: 7 },
+];
+
 // The rungs of the ladder, barest first. Each names the web toggles that take layers off.
 export const LOOKS = {
   full: '',
@@ -67,13 +77,60 @@ const only = arg('only', '') ? arg('only', '').split(',') : null;
 const city = await readRRSC(cityPath);
 const cityKeys = city.header.draws.map((d) => d.key);
 
-for (const st of STATIONS.filter((s) => !only || only.includes(s.name))) {
+for (const st of [...STATIONS, ...CLOSE_STATIONS].filter((s) => (only ? only.includes(s.name) : !s.cut))) {
   const t0 = Date.now();
   const query = `?shot=${st.shot}&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1${LOOKS[lookName]}`;
   const { browser, page } = await openGame({ base, query, width: 852, height: 393, dpr: 2, adapter });
   await page.waitForFunction(() => document.body.dataset.shotReady, null, { timeout: 240000 });
   // Shot mode draws once and stops; give the offscreen frame time to land before reading it.
   await page.waitForTimeout(3000);
+  if (st.cut) {
+    // The cut (`controller.cutTo`, as the replay's jump cuts), then a redraw now and one two frames
+    // later: three redraws the sun's map at most once a frame (main.js, the shot's second render).
+    const at = await page.evaluate(async ({ cut, instance, rank = 0, zoom }) => {
+      const t = window.__taxi;
+      const visible = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+      let found = null;
+      for (const name of cut) {
+        const o = t.scene.getObjectByName(name);
+        if (!o || !visible(o) || (o.isInstancedMesh && o.count === 0)) continue;
+        o.updateWorldMatrix(true, false);
+        const p = new o.position.constructor();
+        if (o.isInstancedMesh) {
+          // The instance nearest the middle of the island (well inside the edge fog), or the
+          // `rank`-th nearest where the nearest is hidden behind something.
+          const m = new o.matrixWorld.constructor();
+          const seen = [];
+          for (let i = 0; i < o.count; i++) {
+            o.getMatrixAt(i, m);
+            m.premultiply(o.matrixWorld);
+            const q = new o.position.constructor().setFromMatrixPosition(m);
+            // A parked slot is scaled to nothing at the origin.
+            if (new o.position.constructor().setFromMatrixColumn(m, 0).lengthSq() < 1e-6) continue;
+            if (instance === 'nearest' || i === instance) seen.push({ d: Math.hypot(q.x, q.z), q });
+          }
+          seen.sort((a, b) => a.d - b.d);
+          const pick = seen[Math.min(rank, seen.length - 1)];
+          if (!pick) continue;
+          p.copy(pick.q);
+        } else {
+          o.getWorldPosition(p);
+        }
+        found = { name, x: p.x, z: p.z };
+        break;
+      }
+      if (!found) return null;
+      t.controller.cutTo(found.x, found.z, zoom, t.controller.state.yaw, innerWidth / innerHeight);
+      t.redraw();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      t.redraw();
+      await new Promise((r) => requestAnimationFrame(r));
+      return found;
+    }, st);
+    if (!at) throw new Error(`${st.name}: none of ${st.cut.join(', ')} is in shot ${st.shot}`);
+    console.log(`${st.name}: cut onto ${at.name} at (${at.x.toFixed(2)}, ${at.z.toFixed(2)})`);
+    await page.waitForTimeout(1000);
+  }
   const present = new Set((await dumpScene(page, { keysOnly: true })).map((d) => d.key));
   const found = cityKeys.filter((k) => present.has(k)).length;
   const missing = city.header.draws.filter((d) => !present.has(d.key)).map((d) => `${d.top}/${d.name}`);

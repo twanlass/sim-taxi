@@ -327,6 +327,7 @@
 		2ECEEA4B278ABDF65DC44E83 /* Shaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Shaders.metal; sourceTree = "<group>"; };
 		2F84DE8D8BE43C9E5053C321 /* Fonts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fonts.swift; sourceTree = "<group>"; };
 		3006C728841C47A082BAB6E9 /* Boombox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Boombox.swift; sourceTree = "<group>"; };
+		2CB8F9C7842871143FACC050 /* Paint.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Paint.h; sourceTree = "<group>"; };
 		334EDD2A9277E0CFF4B35FF5 /* ProcMat.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ProcMat.h; sourceTree = "<group>"; };
 		335A58C82E974096D105CF28 /* Leaves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Leaves.swift; sourceTree = "<group>"; };
 		33775671719E1A8EE68D480A /* GameOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameOverlay.swift; sourceTree = "<group>"; };
@@ -558,6 +559,7 @@
 			isa = PBXGroup;
 			children = (
 				0920AD79B350083011D430D9 /* Kit.swift */,
+				2CB8F9C7842871143FACC050 /* Paint.h */,
 				334EDD2A9277E0CFF4B35FF5 /* ProcMat.h */,
 				68093A1A816BB957DBEB1788 /* ProcU.h */,
 				146978EC582B71E621924015 /* Renderer.swift */,
