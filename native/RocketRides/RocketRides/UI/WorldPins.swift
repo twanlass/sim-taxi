@@ -225,11 +225,14 @@ struct SirenGlowView: View {
     var body: some View {
         if let glow = model.sirenGlow, model.inRun {
             GeometryReader { geo in
+                // Red is the first CSS layer, so the top one; the two composite normally inside the
+                // element, which is then blended `screen` over the frame (the compositing group).
                 ZStack {
-                    lamp(glow, 226, 75, 60, glow.red, geo.size)
                     lamp(glow, 77, 155, 255, glow.blue, geo.size)
+                    lamp(glow, 226, 75, 60, glow.red, geo.size)
                 }
             }
+            .compositingGroup()
             .blendMode(.screen)
             .allowsHitTesting(false)
         }

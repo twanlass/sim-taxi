@@ -1,0 +1,118 @@
+import Foundation
+
+// The startup screen's run (game/splash.js `createSplash` minus its WebGL): the word standing
+// through the load, then once the game is up the drop, the hold and the fade, or a quick fade on a
+// tap or under reduced motion. It owns the sim (Game/Splash.swift), the debris and the pools, and
+// turns them into a `SplashDrawState` for Render/SplashRenderer.swift. The app's driver is
+// UI/SplashHost.swift; tools/macstill drives it too, for stills (`-splash <t>`).
+
+final class SplashPlayer {
+    let data: SplashData
+    private(set) var logo: SplashLogo
+    let debris: Debris
+    private(set) var sim: SplashSim?
+    private(set) var pools: SplashPools?
+    /// Audio/SplashSound.swift in the app; nil in the Mac tools.
+    var sound: SplashSoundSink?
+    /// The frame's aspect, read every step (a rotation moves the frame under the drop).
+    var aspect: Double
+    private var wordBase: Double
+
+    /// splash.js's `fadeFrom` / `fadeLength`: the timeline time the fade started at, and how long.
+    private(set) var fadeFrom = Double.infinity
+    private(set) var fadeLength = SPLASH_FADE
+
+    init(data: SplashData, aspect: Double) {
+        self.data = data
+        self.aspect = aspect
+        wordBase = splashLogoBase(aspect, logoHeight: data.consts.LOGO_HEIGHT)
+        logo = SplashLogo(data, base: wordBase)
+        debris = Debris(logo)
+    }
+
+    /// The pools and the sim, once the scene behind the word is read (`attachScene`).
+    func attach(pools: SplashPools) {
+        self.pools = pools
+        let s = SplashSim(data: data, debris: debris, pools: pools, sound: sound, aspect: { [weak self] in self?.aspect ?? 1 })
+        sim = s
+    }
+
+    var clock: Double { sim?.clock ?? -1 }
+    var started: Bool { (sim?.clock ?? -1) >= 0 }
+
+    /// splash.js `viewport.onChange`: a word still standing moves with the frame.
+    func resize(_ newAspect: Double) {
+        aspect = newAspect
+        guard clock < SPLASH_STAGE_IN else { return }
+        let dy = splashLogoBase(newAspect, logoHeight: data.consts.LOGO_HEIGHT) - wordBase
+        if dy == 0 { return }
+        wordBase += dy
+        for k in logo.letters.indices { logo.letters[k].centre.y += dy }
+        for i in logo.pieces.indices {
+            logo.pieces[i].home.y += dy
+            debris.lift(i, dy)
+        }
+    }
+
+    /// The drop starts: the clock at `WAIT_START`, the word already up (`?splashwait`'s default).
+    func start() { sim?.clock = SPLASH_WAIT_START }
+
+    /// One frame of `dt` real seconds (clamped to 1/30 as the web's rAF step is).
+    @discardableResult
+    func step(_ dt: Double) -> Double {
+        guard let sim, sim.clock >= 0 else { return -1 }
+        return sim.step(min(1.0 / 30, dt))
+    }
+
+    /// `-splash <t>`: stepped at a fixed 1/60 to timeline time t, as the web's `?splashat`.
+    func hold(at t: Double) {
+        start()
+        guard let sim else { return }
+        while sim.clock < t - 1e-9 { sim.step(1.0 / 60) }
+    }
+
+    func beginFade(_ length: Double) {
+        guard fadeFrom == .infinity else { return }
+        fadeFrom = max(0, clock)
+        fadeLength = length
+        if length == SPLASH_SKIP_FADE { sound?.fadeAll(length) }
+    }
+    var fadeDue: Bool { clock >= splashFadeAt(aspect) && fadeFrom == .infinity }
+    var finished: Bool { clock >= fadeFrom + fadeLength }
+
+    /// What the renderer draws this frame (splash.js `draw`: `pose`, `poseLogo`).
+    func drawState() -> SplashDrawState {
+        var st = SplashDrawState()
+        st.aspect = aspect
+        st.pools = pools
+        let t = clock
+        guard let sim, t >= 0 else {
+            // Standing through the load: every piece at home, whole (the web's first render, the
+            // meshes at their homes before any step).
+            st.pieces = logo.pieces.map { .init(pos: $0.home, quat: $0.homeQuat, scale: 1, visible: true) }
+            return st
+        }
+        st.shakeRight = sim.shakeRight
+        st.shakeUp = sim.shakeUp
+        st.patch = sim.patch
+        if t < SPLASH_STAGE_IN {
+            for letter in logo.letters {
+                let s = SplashSim.popScale(t, letter: letter.index)
+                for i in letter.pieces {
+                    let home = logo.pieces[i].home
+                    let pos = (home - letter.centre) * s + letter.centre
+                    st.pieces.append(.init(pos: pos, quat: logo.pieces[i].homeQuat, scale: max(1e-3, s), visible: s > 0))
+                }
+            }
+            // Pieces are listed letter by letter, which is the bake's own order.
+        } else {
+            st.pieces = debris.state.map { .init(pos: $0.pos, quat: $0.quat, scale: 1, visible: true) }
+        }
+        if t >= SPLASH_STAGE_IN, let p = sim.pose {
+            st.pose = p
+            let high = min(1, p.y / 12)
+            st.shadowOpacity = (1 - high * 0.7) * min(1, (t - SPLASH_STAGE_IN) / 0.15)
+        }
+        return st
+    }
+}

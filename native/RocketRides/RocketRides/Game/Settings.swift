@@ -17,7 +17,8 @@ struct SettingsValues: Equatable {
     var introAlways = false
     // The phone's Taptic Engine.
     var haptics = true
-    // One of `QUALITIES`. Regular by default: it is the one that keeps a phone cool.
+    // One of `QUALITIES`. Regular by default on the web: it is the one that keeps a phone cool. The
+    // app's default is Ultra (Render/RenderQuality.swift `useAppDefaults`, Tyler 2026-12-16).
     var quality = "regular"
     // MSAA. Off by default (Tyler, 2026-10-26). Takes effect at the next launch, not live.
     var antialias = false
@@ -43,7 +44,10 @@ struct Quality: Equatable {
 
 final class GameSettings {
     static let SETTINGS_KEY = "simTaxi.settings"
-    static let DEFAULT_SETTINGS = SettingsValues()
+    /// The web's defaults. A `var` for one reason: the app's Quality default is Ultra, set from
+    /// outside before the store is read (Render/RenderQuality.swift `useAppDefaults`); the trace
+    /// tools leave it alone, so this module still answers as settings.js does.
+    static var DEFAULT_SETTINGS = SettingsValues()
 
     /// The two picture qualities, each a resolution and a frame rate that go together.
     static let QUALITIES: [(key: String, value: Quality)] = [

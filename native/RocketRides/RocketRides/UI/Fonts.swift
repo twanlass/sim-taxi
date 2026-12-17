@@ -110,30 +110,3 @@ extension Animation {
     static func cssEaseInOut(_ seconds: Double) -> Animation { .timingCurve(0.42, 0, 0.58, 1, duration: seconds) }
 }
 
-/// A cubic bezier easing evaluated by hand, for the animations driven off a clock instead of
-/// SwiftUI's own (the run-end count, the earning's flight).
-struct CubicBezier {
-    let x1, y1, x2, y2: Double
-    static let rise = CubicBezier(x1: 0.22, y1: 1, x2: 0.36, y2: 1)
-    static let easeInOut = CubicBezier(x1: 0.42, y1: 0, x2: 0.58, y2: 1)
-    static let easeOut = CubicBezier(x1: 0, y1: 0, x2: 0.58, y2: 1)
-    static let easeIn = CubicBezier(x1: 0.42, y1: 0, x2: 1, y2: 1)
-    static let ease = CubicBezier(x1: 0.25, y1: 0.1, x2: 0.25, y2: 1)
-    static let pop = CubicBezier(x1: 0.34, y1: 1.56, x2: 0.64, y2: 1)
-    func callAsFunction(_ x: Double) -> Double {
-        if x <= 0 { return 0 }
-        if x >= 1 { return 1 }
-        func bez(_ t: Double, _ a: Double, _ b: Double) -> Double {
-            let u = 1 - t
-            return 3 * u * u * t * a + 3 * u * t * t * b + t * t * t
-        }
-        var lo = 0.0, hi = 1.0, t = x
-        for _ in 0..<24 {
-            let v = bez(t, x1, x2)
-            if abs(v - x) < 1e-6 { break }
-            if v < x { lo = t } else { hi = t }
-            t = (lo + hi) / 2
-        }
-        return bez(t, y1, y2)
-    }
-}

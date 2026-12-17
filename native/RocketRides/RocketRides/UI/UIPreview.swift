@@ -6,6 +6,8 @@
 //
 // States: splash title settings credits backstory daycard playing held arcade cargo cargofly pops radio coach
 //         paused pausesettings iris runend runend-entry runend-board newmove selftest
+//         sirenglow robberyglow replayflash (the screen's washes, the HUD away; `-flashat <p>` holds
+//         the replay's white flash at that progress, default 0.25)
 import SwiftUI
 
 final class UIPreview: GameUIActions {
@@ -101,12 +103,40 @@ final class UIPreview: GameUIActions {
             model.newMove = .init(line: "Overtake", keys: [.init(id: "boost", pedal: .boost, lit: true, down: false, hold: 0),
                                                            .init(id: "blip", pedal: .boost, lit: true, down: true, hold: 0.3)], holds: true)
             model.screen = .newMove
+        case "sirenglow", "robberyglow", "replayflash":
+            washPreview(size)
         case "selftest":
             UISelfTest.run()
             model.screen = .title
         default:
             model.screen = .title
         }
+    }
+
+    /// The screen's washes alone over the backdrop: the HUD, the taxi marker and the fare pointer away.
+    private func washPreview(_ size: CGSize) {
+        switch state {
+        case "sirenglow":
+            // A chasing cruiser off the right edge, lit: the web's `--siren-*` pinned to the same numbers.
+            run(.story)
+            model.hudAway = true
+            model.sirenGlow = .init(center: CGPoint(x: size.width, y: (size.height * 0.3).rounded()),
+                                    radius: (min(size.width, size.height) * SirenGlow.RADIUS_FRAC).rounded(), red: 0.8, blue: 0.12)
+        case "robberyglow":
+            // The getaway at full strength on a lit beat: robberyglow.js's own `update(1, true, 0.05)`.
+            run(.story)
+            model.hudAway = true
+            let rg = RobberyGlow(viewport: { (Double(size.width), Double(size.height)) })
+            rg.update(1, true, 0.05)
+            model.robberyGlow = RobberyGlowView.wash(rg)
+        case "replayflash":
+            run(.story)
+            model.replaying = true
+            model.replayFlash += 1
+        default: break
+        }
+        model.taxiMarkerOn = false
+        model.farePointers = []
     }
 
     private func run(_ mode: RunMode) {
@@ -290,7 +320,7 @@ enum UISelfTest {
         check("settings persist", GameSettings(storage: .given(store)).get().music == 0.4 && GameSettings(storage: .given(store)).get().quality == "ultra")
         store.setItem(SETTINGS_KEY, "{\"music\":7,\"quality\":\"nope\",\"joystick\":false}")
         let cleaned = GameSettings(storage: .given(store)).get()
-        check("settings cleaned", cleaned.music == 1 && cleaned.quality == "regular" && cleaned.joystick == true, "\(cleaned)")
+        check("settings cleaned", cleaned.music == 1 && cleaned.quality == GameSettings.DEFAULT_SETTINGS.quality && cleaned.joystick == true, "\(cleaned)")
         var last: HighScores.Recorded?
         for cash in [50, 120, 80, 10, 200, 90] { last = HighScores.recordRun(cash: Double(cash), fares: 1, seconds: 60, store) }
         let table = HighScores.loadScores(store)

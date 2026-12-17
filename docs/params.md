@@ -172,6 +172,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?splashburnout=classic` | The startup screen's taxi sits a third of a second after its last bounce and launches, rather than holding a beat and doing a smoking burnout first | | [gameplay.md](gameplay.md#the-startup-screen) |
 | `?splashroad=classic` | The startup screen's asphalt patch with its old two-scale grain instead of the city's procedural asphalt (aggregate, repair patches, cracks) | | [gameplay.md](gameplay.md#the-startup-screen) |
 | `?splashlogo=classic` | The startup screen's plain taxi drop onto the asphalt, with no ROCKET RIDES logo for it to smash through | | [gameplay.md](gameplay.md#the-startup-screen) |
+| `?splashat=<t>` | A stills aid for the native port: the startup screen's drop stepped at a fixed 1/60 to timeline time t (seconds; the word stands at 1.05, the car lands at 1.77) once the game has loaded, drawn once and held, with no fade to the title | | [native.md](native.md#the-startup-screen-native-splash) |
 | `?splash=classic` | No startup screen: the game loads behind black and opens on the title menu, with no taxi drop first | | [gameplay.md](gameplay.md#the-startup-screen) |
 | `?radiofade=classic` | The station cuts hard between every track, instead of the DJ talking over the start and end of the songs | | [audio.md](audio.md#talking-over-the-music) |
 | `?radiocue=classic` | No "♪ ♫ (turns up the radio)" line over the taxi as it first rolls out of the garage after the backstory | | [gameplay.md](gameplay.md#the-backstory) |

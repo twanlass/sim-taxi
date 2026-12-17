@@ -106,9 +106,9 @@ final class DriveThru {
     private func atTheMouth(_ car: Car) -> Bool {
         !car.isTruck && !car.crashed && !car.staged && car.state == "drive" && car.d == DIR.NX && abs(car.z - site.entry.z) < LANE_TOL
     }
-    // `car.guest` (a street race's rival, a robotaxi) is not a field of the native Car: nothing on
-    // the default path sets it before the integrator's own guests exist; `isGuest` is theirs to fill.
-    var isGuest: (Car) -> Bool = { _ in false }
+    // drivethru.js L256/L531: a guest (the street race's rival, the garbage truck, the fire engine,
+    // the plow, a robotaxi) is never pulled into the lot. Its stub used to answer false, which let one in.
+    var isGuest: (Car) -> Bool = { $0.guest }
     private func eligible(_ car: Car) -> Bool { !car.isTaxi && !car.police && !isGuest(car) && atTheMouth(car) }
     private func fedRecently(_ car: Car) -> Bool { clock - (fed[ObjectIdentifier(car)] ?? -Double.infinity) < FED_COOLDOWN }
     private func mergeClear() -> Bool {

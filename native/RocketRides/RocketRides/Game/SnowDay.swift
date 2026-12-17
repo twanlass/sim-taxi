@@ -17,7 +17,7 @@ import simd
 //
 // No `Game` in here, so the story trace builds it with the rest of Game/.
 
-final class SnowDay {
+final class SnowDay: TapedGuest {
     /// main.js L1282: on a Snow Day only.
     let rink: Rink?
     private let rinkRig: T3Rig?
@@ -40,6 +40,10 @@ final class SnowDay {
     private var rigPosition = SIMD3<Double>(0, 0, 0)
     private var rigQuaternion = SIMD4<Double>(0, 0, 0, 1)
     private var wheelAngle = 0.0
+    /// `rig.shell.visible`: the plow's own flag, except that `wreck()` hides it on the spot and the
+    /// plow's flag only follows a frame on (kept here so the replay's tape can write it).
+    private var shellShown = false
+    private let kit: Kit?
 
     /// `plowSpray` and `wreckSmoke` are ambient.json's palette (`PALETTE.plowSpray`; the dust pool's
     /// own smoke tint). `pond` and `waterY` are Data/people.json's pond and `POND_WATER_Y`.
@@ -47,6 +51,7 @@ final class SnowDay {
          pond: PondPlan?, waterY: Double, plowSpray: V3, wreckSmoke: V3, blocked: @escaping () -> Bool) {
         snowDay = weather.snowDay
         sprayTint = plowSpray
+        self.kit = kit
         city = kit?.node("snowday")
         let group = kit?.node("snowplow")
         plowGroup = group
@@ -99,8 +104,9 @@ final class SnowDay {
                 guard let car = traffic.enterGuest(near: XZ(x: taxi.x, z: taxi.z)) else { return nil }
                 traffic.wearSkin(car, { [unowned self] pos, quat, c in
                     self.rigPosition = pos; self.rigQuaternion = quat; self.wheelAngle = c.wheelAngle
-                }, group ?? self)
+                }, self.tapeRoot)
                 car.guestWreck = { [unowned self] in self.wreck() }
+                self.lastWreck = nil     // one group: a new truck takes it back from a wreck still lying (a crush)
                 car.route = []
                 self.truck = car
                 self.rigPosition = SIMD3(car.x, 0, car.z)
@@ -120,12 +126,27 @@ final class SnowDay {
     }
 
     /// `guestWreck`: the web clones the shell for the crash to keep and hides the live one; the app
-    /// keeps no clone (as Game/Garbage.swift), so the shell hides where it stood.
+    /// draws the clone with the live group (Game/GuestWreck.swift), the beacon dark.
     private func wreck() -> GarbageWreck {
         let shell = GarbageWreck(rigPosition, rigQuaternion)
         plowShell?.visible = false
+        shellShown = false
+        lastWreck = shell
         return shell
     }
+    private(set) var lastWreck: GarbageWreck? = nil
+    private lazy var painter = GuestWreckPainter(kit: kit, group: plowGroup, shell: plowShell, hidden: plowBeacon.map { [$0] } ?? [])
+
+    /// The replay's tape over the plow's group: the group, the shell, the wheels' steer and the
+    /// beacon (Game/GuestWreck.swift).
+    var tapeRoot: AnyObject { plowGroup ?? self }
+    private(set) lazy var tapeParts: [GuestTapePart] = [
+        .pose({ [unowned self] in rigPosition }, { [unowned self] in rigPosition = $0 },
+              { [unowned self] in rigQuaternion }, { [unowned self] in rigQuaternion = $0 }),
+        .shown({ [unowned self] in shellShown }, { [unowned self] in shellShown = $0 }),
+        .turn(1, { [unowned self] in wheelAngle }, { [unowned self] in wheelAngle = $0 }),
+        .shown({ [unowned self] in plow?.beaconVisible ?? false }, { [unowned self] in plow?.beaconVisible = $0 }),
+    ]
 
     /// The rink after the hoopers (main.js L9422); the plow after the garbage truck (L9716).
     func updatePeople(_ dt: Double) { rink?.update(dt) }
@@ -143,6 +164,7 @@ final class SnowDay {
         spray?.update(dt)            // `spray?.update(dt)`, the first thing `plow.update` does
         plow?.update(dt)
         if plow?.truck == nil { truck = nil }   // wrecked: the plow has let go of it
+        if let plow, truck != nil || !plow.shellVisible { shellShown = plow.shellVisible }
     }
 
     /// The plow back to waiting (RunFlow `.plowReset`, main.js L8850).
@@ -160,13 +182,13 @@ final class SnowDay {
         if let plow {
             plowGroup?.streetSet(position: rigPosition)
             plowGroup?.streetSet(quaternion: rigQuaternion)
-            // `wreck()` hides the shell the frame the crash takes it; the plow's own flag follows a frame on.
-            if truck != nil || !plow.shellVisible { plowShell?.visible = plow.shellVisible }
+            plowShell?.visible = shellShown
             for wheel in plowWheels { wheel.setEuler(0, wheelAngle, 0) }
             plowBeacon?.visible = plow.beaconVisible
             // alphaHash on the web (a dissolve, not a blend): the node's opacity, dissolved.
             for part in plowFaders { part.dissolve = true; part.opacity = Float(plow.state.fade) }
             sprayNode?.visible = true
+            painter?.pose(lastWreck)
         }
     }
 

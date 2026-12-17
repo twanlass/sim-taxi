@@ -135,6 +135,23 @@ export async function play({ seed, run, every, emit }, script) {
   W.patrol = patrol;
   const getawayPin = P.createPin(taxi);
   W.getawayPin = getawayPin;
+  // `copRubber` (main.js L8324), late in the frame: a sliding police car's pair of marks every 0.42
+  // units, off its back wheels (`COP_REAR`). The marks are recorded, not drawn.
+  const COP_REAR = { x: -W.T.CAR_LEN * 0.3, z: W.T.CAR_W / 2 + 0.11 - 0.52 / 2 };
+  const copSkidAt = new WeakMap();
+  const copLaid = [];
+  function copRubber() {
+    for (const car of traffic.policeCars) {
+      const sliding = W.T.copLaysRubber(car);
+      if (!sliding) { copSkidAt.set(car, car.travelled); continue; }
+      if (car.travelled - (copSkidAt.get(car) ?? -Infinity) < 0.42) continue;
+      copSkidAt.set(car, car.travelled);
+      const fx = Math.cos(car.yaw); const fz = -Math.sin(car.yaw); const rx = Math.sin(car.yaw); const rz = Math.cos(car.yaw);
+      for (const side of [-1, 1]) {
+        copLaid.push([carIndex(car), car.x + fx * COP_REAR.x + rx * side * COP_REAR.z, car.z + fz * COP_REAR.x + rz * side * COP_REAR.z, car.yaw].map(num));
+      }
+    }
+  }
   // `bustByPolice` (main.js L4416), the parts the logic reads: the taxi is out and the run is over.
   function bust() {
     if (ctl.gameOver || taxi.crashed) return;
@@ -223,7 +240,7 @@ export async function play({ seed, run, every, emit }, script) {
     const s = patrol.state;
     const ps = police.state;
     const out = {
-      frame, events, did: ctl.did, arrest: W.arrestLog.splice(0),
+      frame, events, did: ctl.did, arrest: W.arrestLog.splice(0), copLaid: copLaid.splice(0),
       patrol: {
         phase: s.phase, cooldown: num(s.cooldown), range: s.cooldownRange, legTime: num(s.legTime), leg: s.leg,
         entry: spotOf(s.entry), exit: spotOf(s.exit), exitD: s.exitD, cop: carIndex(s.cop), elapsed: num(s.elapsed),
@@ -315,6 +332,7 @@ export async function play({ seed, run, every, emit }, script) {
         }
       }
     }
+    copRubber();
     script.after?.(W, ctl);
     if (stopAt == null && script.done(W, ctl)) stopAt = frame + (script.tail ?? 120);
     if (frame % every === 0 || events.length || ctl.did.length) emit(snapshot());
@@ -357,6 +375,136 @@ async function pinAlone({ seed, run, every, emit }) {
     const on = pin.update(DT, frame < 90 ? [a] : [a, b]);
     if (frame % every === 0 || on || frame % 30 === 0) emit({ frame, held: num(pin.held), on: carIndex(on), touchA: W.touching(taxi, a, P.TOUCH_SLACK), touchB: W.touching(taxi, b, P.TOUCH_SLACK) });
   }
+}
+
+/**
+ * The traffic count ramp (main.js `applyWorldPressure`, L6413; native Game/WorldPressure.swift): a
+ * run of the fare loop under real traffic built the way main.js builds it — `carCount(0)` cars in
+ * pools sized for `carCount(Infinity)` (L1507-1523), the day's floor set only after (L1586) — with
+ * the ramp applied every frame before `traffic.update` (L9461): `traffic.setCarCount(carCount(
+ * delivered))` and the patrol's cooldown range. The harness's player takes the oldest rider, as
+ * `play` does, so the deliveries are the fare loop's own. One patrol (no capture) keeps the police
+ * block at the tail of `ambient` occupied for part of the run, so the growth's rotation of it is
+ * exercised. `rerunAt`: Play again at that frame, in main.js's `rerun` order (L8797-8835: patrols
+ * reset, `clearPolice`, `fares.reset`, `trimToStart`), and the ramp grows the fleet back.
+ *
+ * A line every `every` frames, and on every frame the fleet's size changes or a fare event fires:
+ * the curve's numbers, the pools, every car (cars order), and the car and truck meshes as drawn.
+ */
+async function ramp({ seed, run, every, emit }, { floor = 0, mode = 'easy', seconds = 300, rerunAt = null }) {
+  stubDom();
+  const { makeRng } = await import('../../src/util/rng.js');
+  const { createLayout } = await import('../../src/city/layout.js');
+  const G = await import('../../src/city/grid.js');
+  const T = await import('../../src/sim/traffic.js');
+  const Rt = await import('../../src/game/route.js');
+  const { setHeightField } = await import('../../src/game/sightline.js');
+  const F = await import('../../src/game/fares.js');
+  const P = await import('../../src/game/patrol.js');
+  const D = await import('../../src/game/difficulty.js');
+  const { createPolice } = await import('../../src/sim/police.js');
+  const { instances } = await import('./_common.mjs');
+  createLayout(makeRng(seed));
+  const baked = JSON.parse(readFileSync(new URL('../../native/RocketRides/Data/fares.json', import.meta.url), 'utf8'));
+  const raw = Buffer.from(baked.field.heights, 'base64');
+  setHeightField({ ...baked.field, heights: new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4) });
+  F.setTapSites(...baked.tapBoxes.map((b) => new THREE.Box3(new THREE.Vector3(...b.min), new THREE.Vector3(...b.max))));
+  F.setFareSeconds(null);
+  T.setClosedLanes([], 'roadwork');
+  D.setMode(mode);
+  D.pinDifficulty(null);
+  D.setFloor(0);
+  const scene = new THREE.Scene();
+  const traffic = T.createTraffic(makeRng(run + 44), scene, D.carCount(0), D.carCount(Infinity), T.TRUCK_CHANCE, 1, T.CLASSIC_CHANCE);
+  D.setFloor(floor);
+  const taxi = traffic.taxi;
+  const police = createPolice(scene, { patrolLights: false });
+  const patrol = P.createPatrol({ rng: makeRng(run + 66), police, traffic, taxi, blocked: () => traffic.policeCars.some((c) => !c.patrol) });
+  const fares = F.createFareSystem(makeRng(run + 55), new THREE.Scene(), {
+    rating: true, beatRng: makeRng(run + 57), luggageRng: makeRng(run + 58), quest: () => true,
+  });
+  const arng = makeRng(run + 1000);
+  const carIndex = (car) => (car ? traffic.cars.indexOf(car) : null);
+  let routed = null;
+  const routeTo = (target) => {
+    const from = Rt.planOrigin(taxi);
+    const route = target.onto != null ? Rt.findRouteOnto(from, target, target.onto) : Rt.findRoute(from, target);
+    if (!route) return false;
+    taxi.route = route;
+    taxi.routeConsumed = false;
+    routed = { i: target.i, j: target.j, onto: target.onto ?? null };
+    taxi.parked = false;
+    return true;
+  };
+  const sameGoal = (a, b) => Boolean(a && b) && a.i === b.i && a.j === b.j && a.onto === (b.onto ?? null);
+  const carOf = (c) => [
+    carIndex(c), c.instanceIndex ?? null, Boolean(c.isTaxi), Boolean(c.isTruck), c.colorIndex, c.model ?? null, Boolean(c.police),
+    c.state === 'turn' ? c.turn.id : c.lane.id, c.state, num(c.x), num(c.z), num(c.yaw), num(c.v), num(c.s),
+  ];
+  let lastCount = traffic.cars.length;
+  const frames = Math.round(seconds * 60);
+  for (let frame = 0; frame < frames; frame++) {
+    const events = [];
+    if (frame === rerunAt) {
+      patrol.reset();
+      traffic.clearPolice();
+      fares.reset();
+      traffic.trimToStart();
+      taxi.route = [];
+      routed = null;
+      traffic.setTaxiOccupied(false);
+      events.push(['rerun', null]);
+    }
+    const job = fares.carrying() ?? fares.directed();
+    if (!job && !fares.state.gameOver) {
+      const next = fares.waitingAll()[0];
+      if (next) { fares.markDirected(next); routeTo(next.target); }
+    }
+    const goal = job ? job.target : null;
+    if (goal && (!taxi.route.length || !sameGoal(routed, goal))) routeTo(goal);
+    else if (!goal && !taxi.route.length) routeTo({ i: arng.int(1, G.GRID_I - 1), j: arng.int(1, G.GRID_J - 1) });
+    // main.js `applyWorldPressure`.
+    const delivered = fares.state.delivered;
+    traffic.setCarCount(D.carCount(delivered));
+    patrol.setCooldownRange(D.policeCooldown(delivered));
+    taxi.boost = false;
+    taxi.braking = false;
+    traffic.update(DT);
+    // The meshes as the render pass inside `update` just wrote them: a cop the patrol enlists below
+    // has no matrix until the next pass (three's buffer reads identity there, the port's nothing).
+    const meshes = { mesh: instances(traffic.mesh), trucks: instances(traffic.truckMesh) };
+    patrol.update(DT, { boosting: false });
+    police.update(DT);
+    for (const { type, fare } of fares.update(DT, taxi)) {
+      events.push([type, fare?.slot?.index ?? null]);
+      if (type === 'pickup') {
+        taxi.route = [];
+        routed = null;
+        traffic.setTaxiOccupied(true);
+        if (routeTo(fare.target)) fares.markDirected(fare);
+      } else if (type === 'delivered') {
+        taxi.route = [];
+        routed = null;
+        traffic.setTaxiOccupied(false);
+      }
+    }
+    const grew = traffic.cars.length !== lastCount;
+    lastCount = traffic.cars.length;
+    if (frame % every !== 0 && !grew && !events.length) continue;
+    const s = fares.state;
+    emit({
+      frame, events, grew,
+      fares: [s.delivered, s.strikes, num(s.money), s.gameOver],
+      curve: [num(D.difficulty(s.delivered)), D.carCount(s.delivered), D.policeCooldown(s.delivered).map(num)],
+      patrol: [patrol.state.phase, carIndex(patrol.state.cop), patrol.state.cooldownRange.map(num)],
+      pools: [traffic.cars.length, traffic.ambient.length, traffic.trucks.length, traffic.policeCars.length],
+      cars: traffic.cars.map(carOf),
+      ...meshes,
+    });
+  }
+  emit({ end: frames, delivered: fares.state.delivered, cars: traffic.cars.length });
+  D.setMode('easy');
+  D.setFloor(0);
 }
 
 export const scenarios = {
@@ -625,4 +773,10 @@ export const scenarios = {
     done: (W) => W.patrol.state.lost + W.patrol.state.caught >= 1,
     tail: 300,
   }),
+  // The traffic count ramp (`ramp` above): Friday's curve from 12 cars over a run of deliveries;
+  // Monday's floor (0.4), which has the fleet growing from the first frame; Hard's shorter ramp
+  // (7 fares) with Play again partway, which trims the fleet back to its start and regrows it.
+  'ramp-fri': (ctx) => ramp(ctx, { floor: 0, seconds: 420 }),
+  'ramp-mon': (ctx) => ramp(ctx, { floor: 0.4, seconds: 300 }),
+  'ramp-hard': (ctx) => ramp(ctx, { floor: 0.15, mode: 'hard', seconds: 360, rerunAt: 60 * 200 }),
 };

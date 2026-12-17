@@ -67,18 +67,33 @@ enum StoryBridge {
             HUDModel.SirenGlow(center: CGPoint(x: $0.x, y: $0.y), radius: $0.radius, red: $0.red, blue: $0.blue)
         } : nil)
         let rg = story.robberyGlow
-        model.put(\.robberyGlow, rg.visible ? HUDModel.RobberyGlowWash(
-            radius: CGFloat((Double(rg.style["--rob-w"]?.dropLast(2) ?? "") ?? 130)),
-            aRed: rg.wash.a.red, aBlue: rg.wash.a.blue, bRed: rg.wash.b.red, bBlue: rg.wash.b.blue) : nil)
+        model.put(\.robberyGlow, rg.visible ? RobberyGlowView.wash(rg) : nil)
     }
 
 }
 
+/// `rgba(r,g,b,a)` as robberyglow.js writes it; transparent when unset.
+private func cssRGBA(_ s: String?) -> SIMD4<Double> {
+    guard let s, s.hasPrefix("rgba("), s.hasSuffix(")") else { return .zero }
+    let v = s.dropFirst(5).dropLast().split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+    return v.count == 4 ? SIMD4(v[0], v[1], v[2], v[3]) : .zero
+}
+
 /// `#robbery-glow`: six blooms of the siren's red and blue round the edge of the screen for as long
 /// as a getaway runs, each centred on the edge so half of it shows, neighbours in opposite colours.
+/// Each bloom is one gradient of the set's mixed colour (`--rob-bloom-a`: `--rob-a` 0%, `--rob-a2`
+/// 45%, transparent 100%), the six composited normally inside the element and the element then
+/// blended `screen` over the frame: hence the compositing group before the blend.
 struct RobberyGlowView: View {
     @ObservedObject var model: HUDModel
     /// (x, y) as fractions of the screen and which set (a true, b false), clockwise from the top.
+    /// The element's custom properties as robberyglow.js last wrote them.
+    static func wash(_ rg: RobberyGlow) -> HUDModel.RobberyGlowWash {
+        HUDModel.RobberyGlowWash(
+            radius: CGFloat((Double(rg.style["--rob-w"]?.dropLast(2) ?? "") ?? 130)),
+            a: cssRGBA(rg.style["--rob-a"]), a2: cssRGBA(rg.style["--rob-a2"]),
+            b: cssRGBA(rg.style["--rob-b"]), b2: cssRGBA(rg.style["--rob-b2"]))
+    }
     private static let spots: [(Double, Double, Bool)] = [(0.5, 0, true), (1, 0.28, false), (1, 0.72, true),
                                                           (0.5, 1, false), (0, 0.72, true), (0, 0.28, false)]
 
@@ -87,24 +102,25 @@ struct RobberyGlowView: View {
             GeometryReader { geo in
                 ZStack {
                     ForEach(0..<RobberyGlowView.spots.count, id: \.self) { k in
-                        let s = RobberyGlowView.spots[k]
-                        let red = s.2 ? glow.aRed : glow.bRed
-                        let blue = s.2 ? glow.aBlue : glow.bBlue
-                        bloom(UnitPoint(x: s.0, y: s.1), 226, 75, 60, red, glow.radius)
-                        bloom(UnitPoint(x: s.0, y: s.1), 77, 155, 255, blue, glow.radius)
+                        // The first CSS layer is the top one: drawn last.
+                        let s = RobberyGlowView.spots[RobberyGlowView.spots.count - 1 - k]
+                        bloom(UnitPoint(x: s.0, y: s.1), s.2 ? glow.a : glow.b, s.2 ? glow.a2 : glow.b2, glow.radius)
                     }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
             }
+            .compositingGroup()
             .blendMode(.screen)
             .allowsHitTesting(false)
         }
     }
 
-    private func bloom(_ at: UnitPoint, _ r: Double, _ g: Double, _ b: Double, _ k: Double, _ radius: CGFloat) -> some View {
+    /// `transparent` at 100% is rgba(0,0,0,0); CSS interpolates gradients in premultiplied colour, so
+    /// the hue holds all the way out (a clear copy of the shoulder's colour does the same here).
+    private func bloom(_ at: UnitPoint, _ c: SIMD4<Double>, _ c2: SIMD4<Double>, _ radius: CGFloat) -> some View {
         Rectangle().fill(RadialGradient(
-            stops: [.init(color: Color(rgb: r, g, b, k), location: 0), .init(color: Color(rgb: r, g, b, k * 0.45), location: 0.45),
-                    .init(color: Color(rgb: r, g, b, 0), location: 1)],
+            stops: [.init(color: Color(rgb: c.x, c.y, c.z, c.w), location: 0), .init(color: Color(rgb: c2.x, c2.y, c2.z, c2.w), location: 0.45),
+                    .init(color: Color(rgb: c2.x, c2.y, c2.z, 0), location: 1)],
             center: at, startRadius: 0, endRadius: radius))
     }
 }

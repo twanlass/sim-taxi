@@ -219,13 +219,12 @@ final class GarbagePile {
 
 /// What `guestWreck` hands the crash: where the shell stood when it was wrecked. The web clones the
 /// shell (the lit beacon hidden, the dissolve off, opacity 1) and hides the live one.
-final class GarbageWreck {
-    let position: SIMD3<Double>
-    let quaternion: SIMD4<Double>
-    init(_ p: SIMD3<Double>, _ q: SIMD4<Double>) { position = p; quaternion = q }
+/// The app draws it with the live group (Game/GuestWreck.swift), the beacon dark.
+final class GarbageWreck: GuestWreck {
+    init(_ p: SIMD3<Double>, _ q: SIMD4<Double>) { super.init(position: p, quaternion: q) }
 }
 
-final class Garbage {
+final class Garbage: TapedGuest {
     struct State {
         /// off | driving | stopping | collecting
         var phase = "off"
@@ -283,6 +282,7 @@ final class Garbage {
     private let hinge: KitNode?
     private let beacon: KitNode?
     private let faders: [KitNode]
+    private let kit: Kit?
 
     /// `createGarbage({ rng, scene, traffic, plan, blocked, soon, exhaust })`. `kit` holds the
     /// `garbage` group (anchors `trash-pile-anchor-<n>`, pools `trash-pile` and `trash-pile-sheen`)
@@ -294,6 +294,7 @@ final class Garbage {
          exhaust: ((Double, Double, Double, Double, Double, Double, Double, Double) -> Void)? = nil, exhaustRng: Rng? = nil) {
         self.rng = rng; self.traffic = traffic; self.rig = rig; self.routing = routing; self.blocked = blocked
         self.exhaust = exhaust; self.exhaustRng = exhaustRng
+        self.kit = kit
         group = kit?.node("garbage")
         let truckNode = kit?.node("garbage-truck")
         truckGroup = truckNode
@@ -404,6 +405,7 @@ final class Garbage {
         let shellWreck = GarbageWreck(p, q)
         shellVisible = false
         shell?.visible = false
+        lastWreck = shellWreck
         return shellWreck
     }
 
@@ -421,8 +423,9 @@ final class Garbage {
         let first = choose(taxi) ?? piles[0]
         let stop = traffic.net.laneById[first.plan.lane]!.path.at(first.plan.stopS)
         guard let truck = traffic.enterGuest(near: XZ(x: stop.x, z: stop.z)) else { return false }
-        traffic.wearSkin(truck, { [unowned self] p, q, c in self.skin(p, q, c) }, truckGroup ?? self)
+        traffic.wearSkin(truck, { [unowned self] p, q, c in self.skin(p, q, c) }, tapeRoot)
         truck.guestWreck = { [unowned self] in self.wreck() }
+        lastWreck = nil         // one group: a new truck takes it back from a wreck still lying (a crush)
         truck.route = []
         state.truck = truck
         rigPosition = SIMD3(truck.x, 0, truck.z)
@@ -698,7 +701,25 @@ final class Garbage {
         beacon?.visible = beaconVisible
         // alphaHash on the web (a dissolve, not a blend): the node's opacity, dissolved.
         for part in faders { part.dissolve = true; part.opacity = Float(state.fade) }
+        painter?.pose(lastWreck)
     }
+
+    /// The last shell handed to the crash (`guestWreck`): its clone is drawn by the live group
+    /// (Game/GuestWreck.swift), the beacon dark, as `wreck()` leaves the web's.
+    private(set) var lastWreck: GarbageWreck? = nil
+    private lazy var painter = GuestWreckPainter(kit: kit, group: truckGroup, shell: shell, hidden: beacon.map { [$0] } ?? [])
+
+    /// The replay's tape over the truck's group: the group, the shell, the wheels' steer, the lid's
+    /// hinge and the beacon (Game/GuestWreck.swift).
+    var tapeRoot: AnyObject { truckGroup ?? self }
+    private(set) lazy var tapeParts: [GuestTapePart] = [
+        .pose({ [unowned self] in rigPosition }, { [unowned self] in rigPosition = $0 },
+              { [unowned self] in rigQuaternion }, { [unowned self] in rigQuaternion = $0 }),
+        .shown({ [unowned self] in shellVisible }, { [unowned self] in shellVisible = $0 }),
+        .turn(1, { [unowned self] in wheelAngle }, { [unowned self] in wheelAngle = $0 }),
+        .turn(2, { [unowned self] in hingeZ }, { [unowned self] in hingeZ = $0 }),
+        .shown({ [unowned self] in beaconVisible }, { [unowned self] in beaconVisible = $0 }),
+    ]
 
     /// The instanced pools, by their names in the scene. Both are always full: an empty slot is a
     /// scale-0 instance. `trash-pile-sheen` is unlit white at STREAK_OPACITY, depthWrite off, as baked.

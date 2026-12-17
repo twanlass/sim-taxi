@@ -84,10 +84,15 @@ struct StoryDebug {
     /// at +x, blue at -x), whatever traffic is doing: the wash on a still. The web's twin is setting
     /// `coplight-red-0`/`coplight-blue-0` there by hand (with their intensity pinned).
     var coplight: Bool
+    /// `-bust <s>`: `s` seconds after the opening hands over, the taxi is busted as if a cruiser had
+    /// rammed its right flank at 12 u/s (`bustByPolice(ram)`): the dent, the shove, the pull-in under
+    /// the iris. No web equivalent (bustByPolice is not on `__taxi`).
+    var bust: Double?
     static func read() -> StoryDebug {
         let d = UserDefaults.standard
         return StoryDebug(robbery: d.string(forKey: "robbery"), race: d.string(forKey: "race"),
-                          heli: d.bool(forKey: "heli"), patrol: d.bool(forKey: "patrol"), coplight: d.bool(forKey: "coplight"))
+                          heli: d.bool(forKey: "heli"), patrol: d.bool(forKey: "patrol"), coplight: d.bool(forKey: "coplight"),
+                          bust: d.object(forKey: "bust") != nil ? d.double(forKey: "bust") : nil)
     }
 }
 
@@ -113,6 +118,8 @@ final class StoryWire {
     private(set) var race: Race? = nil
     let cashTrail: CashTrail
     let copLights = CopLights(enabled: true)
+    /// `copRubber`, `raceRubber`, `raceBurnout` (L8224-8340): what the cops and the race lay on the road.
+    let rubber = StreetRubber()
     let sirenGlow: SirenGlow
     let robberyGlow: RobberyGlow
     // The bank job's two figures: the bystander (bound to 'bank-bystander-figure') and the robber,
@@ -453,13 +460,16 @@ final class StoryWire {
                 fx.sparks.burst(ram.x, ROAD_Y + 0.6, ram.z, normalYaw - Double.pi / 2, count, closing * 0.5)
                 fx.dust.burst(ram.x, ram.z, taxi.yaw, 8, 0.5, tint: fx.dust.wreckSmokeTint, linger: 0.7)
             }
-            // LOOK: `taxiDamage.hit` (the dent) is the crash slice's.
+            game.crash?.taxiDamage.hit(ram.x, ram.z)         // L4436: the dent
             let v = closing * StoryWire.RAM_SHOVE
             ramShove = (taxi.x, taxi.z, ram.nx * v, ram.nz * v, 0)
         } else {
             camera.kickShake(0.9)
         }
         bustSpot = ramShove.map { XZ(x: $0.x + $0.vx / CARRY_DRAG, z: $0.z + $0.vz / CARRY_DRAG) } ?? XZ(x: taxi.x, z: taxi.z)
+        // main.js has one `endSpot` for every ending: handing it to the crash wire is what puts the
+        // pull-in under the iris (`* iris.zoom()`, its quicker ease) and lets the iris close on it.
+        game.crash?.bustEnding(bustSpot!)
         // The flow's bust: the hold, `fares.crash("The fuzz caught you slippin'.", 'Busted!')`, and
         // `.end`, which stops the taxi and lets go of the boost.
         game.perform(flow.busted())
@@ -614,6 +624,31 @@ final class StoryWire {
         robberyGlow.update(dt, (robbery?.state.alarmed ?? false) && !fares.state.gameOver, traffic.stats.time)
     }
 
+    /// L10284-10288, after the taxi's own rubber and plume (`fx.updateLate`): the racer's tailpipe
+    /// flame (`racerFlame`, lit above RACER_FLAME_SPEED), the cops' rubber, the race loser's and the
+    /// burnout on the line.
+    func streetFx(_ dt: Double) {
+        guard let fx = game.fx else { return }
+        if !rubberWired {
+            rubberWired = true
+            rubber.skid = { [unowned fx] x, z, yaw in fx.skids.add(x, z, yaw) }
+            rubber.puff = { [unowned fx] x, z, yaw, scale, spread in fx.dust.add(x, z, yaw, scale, spread) }
+            rubber.rearRubber = { [unowned fx] car in fx.taxiFx.stampRearRubber(car) }
+            rubber.rearAxleBack = fx.taxiFx.axles.rearAxleBack
+            rubber.rearTrack = fx.taxiFx.axles.rearTrack
+        }
+        let racer = race?.state.car
+        fx.racerFlame.update(dt, racer.map { LocoFlameCar($0) } ?? StoryWire.noCar, racer.map { $0.racer && $0.v > StoryWire.RACER_FLAME_SPEED } ?? false)
+        rubber.copRubber(traffic.policeCars)
+        rubber.raceRubber()
+        rubber.raceBurnout(dt, taxi, (race?.burningOut() ?? false) && !fares.state.gameOver)
+    }
+    private var rubberWired = false
+    /// 1.5x ordinary cruise (8.5): reached a second or so off every corner on the racer's 21.7 ceiling.
+    static let RACER_FLAME_SPEED = 12.75
+    /// main.js `NO_CAR`: the plume's car when there is no racer, crashed so it goes out.
+    private static let noCar: LocoFlameCar = { var c = LocoFlameCar(); c.crashed = true; return c }()
+
     /// `nearestLitCruiser` (L5465): the first cruiser when none is lit.
     private func nearestLitCruiser() -> Police? {
         var best = cruisers[0]
@@ -633,7 +668,8 @@ final class StoryWire {
             if abs(camera.state.zoom - home) < 0.05 { raceZoomHome = nil }
         }
         if let s = bustSpot {
-            // LOOK: `* iris.zoom()` and the iris's quicker ease are the crash slice's.
+            // Only without the crash wire: with it, the bust's spot is the crash wire's `endSpot`, whose
+            // rung (Game.updateCamera, L9809) comes first and pushes in under the iris.
             camera.focusOn(s.x, s.z, RunFlow.WRECK_ZOOM, dt, game.aspect, 2.4)
             return true
         }
@@ -660,6 +696,13 @@ final class StoryWire {
         debugT += dt
         if debug.patrol {
             for (k, p) in patrols.enumerated() where patrolOut(k) && p.state.phase == "off" { p.state.cooldown = 0 }
+        }
+        if let at = debug.bust {
+            if debugT < at { return }
+            // Struck on the right flank (the side `stampRearRubber`'s +sin/+cos offset reaches), shoved left.
+            let rx = sin(taxi.yaw), rz = cos(taxi.yaw)
+            bust(Ram(x: taxi.x + rx * 1.1, z: taxi.z + rz * 1.1, nx: -rx, nz: -rz, closing: 12))
+            print("[story] -bust: busted at \(String(format: "%.2f, %.2f", taxi.x, taxi.z))")
         }
         if debug.robbery == "now" && debugT < 1 { return }
         if debug.robbery == "now" { robbery?.force() }
@@ -730,10 +773,18 @@ final class StoryWire {
         case "rocket-start":
             game.onSound?(.kick)                             // drift-kick and `sfx.locoOn` (L3772-3774)
             camera.kickShake(0.5)
-            // LOOK: the bark of flame and the rubber are the trail's.
+            if let fx = game.fx {                            // L3780-3786: all four tyres' rubber, the bark of flame
+                fx.taxiFx.stampAllRubber(taxi)
+                let p = taxiTailpipe(taxi)
+                fx.flames.burst(p.x, p.y, p.z, p.yaw)
+            }
         case "fishtail":
             cue(.haptic("snap"))
-            game.onSound?(.play("skid", x: nil, z: nil))     // L3787. LOOK: the rubber and the launch window are the trail's.
+            game.onSound?(.play("skid", x: nil, z: nil))     // L3792
+            if let fx = game.fx {                            // L3793-3794: the rear pair's rubber, the launch window held open
+                fx.taxiFx.stampRearRubber(taxi)
+                fx.taxiFx.launchSkidT = max(fx.taxiFx.launchSkidT, FISHTAIL_TIME)
+            }
         case "rounded":
             cue(.label("Head back!", cls: ["is-count"], ms: StoryWire.RACE_LABEL_MS, center: nil))
             cue(.haptic("snap"))
@@ -749,8 +800,10 @@ final class StoryWire {
                 camera.cutTo(loser.x, loser.z, StoryWire.RACE_WATCH_ZOOM, camera.state.yaw, game.aspect)
             }
         case "skid":                                         // L3812: the loser pulling up, heard from the car
+            rubber.raceSkid = detail.car                     // L3816: and rubber off its back wheels (`raceRubber`)
             if let car = detail.car { game.onSound?(.raceSkid(x: car.x, z: car.z)) }
         case "decided":
+            rubber.raceSkid = nil                            // L3820
             let won = detail.winner == "taxi"
             cue(.label(won ? "You won!" : "You lost!", cls: ["is-count"], ms: StoryWire.RACE_LABEL_MS, center: StoryWire.RACE_COUNT_Y))
             cue(.haptic(won ? "pick" : "snap"))
@@ -768,6 +821,7 @@ final class StoryWire {
         case "void":
             raceShot = nil
             raceWatch = nil
+            rubber.raceSkid = nil                            // L3845
             cue(.label("Race off", cls: [], ms: nil, center: nil))
         default: break
         }
@@ -861,6 +915,7 @@ final class StoryWire {
             raceShot = nil; raceZoomHome = nil; raceWatch = nil; raceWatchAt = nil; raceAfter = []
             radioIn = 0; radioLeft = 0
             ramShove = nil; bustSpot = nil
+            rubber.reset()                                   // L8903-8904 `raceSkid`, `raceSkidAt`
             talk = [:]
             debugDone = false; debugT = 0
         default: break

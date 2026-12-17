@@ -263,11 +263,12 @@ struct RaceRivalMesh {
 }
 
 /// What `guestWreck` hands the wreck path: the shell as it stood, off the road for good.
-final class RaceWreck {
-    let position: SIMD3<Double>, quaternion: SIMD4<Double>
+/// Drawn by the live group (Game/GuestWreck.swift).
+final class RaceWreck: GuestWreck {
     let mesh: RaceRivalMesh
     init(position: SIMD3<Double>, quaternion: SIMD4<Double>, mesh: RaceRivalMesh) {
-        self.position = position; self.quaternion = quaternion; self.mesh = mesh
+        self.mesh = mesh
+        super.init(position: position, quaternion: quaternion)
     }
 }
 
@@ -290,7 +291,7 @@ func raceQuatXYZ(_ ex: Double, _ ey: Double, _ ez: Double) -> SIMD4<Double> {
     return SIMD4(s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3, c1 * c2 * s3 + s1 * s2 * c3, c1 * c2 * c3 - s1 * s2 * s3)
 }
 
-final class Race {
+final class Race: TapedGuest {
     /// One frame of the underglow's beat follower: `level` in, `p.pulse` (0..1) out.
     @discardableResult static func pulseStep(_ p: inout RacePulse, _ level: Double, _ dt: Double) -> Double {
         p.avg += (level - p.avg) * (1 - exp(-dt / RaceK.BEAT_AVG))
@@ -543,6 +544,7 @@ final class Race {
         guard let car = traffic.enterGuest(near: XZ(x: at.x, z: at.z), isTruck: false) else { return false }
         traffic.wearSkin(car, { [unowned self] pos, quat, car in self.skin(pos, quat, car) }, rivalRoot)
         car.guestWreck = { [unowned self] in self.wreck() }
+        lastWreck = nil         // one group: a new racer takes it back from a wreck still lying (a crush)
         car.route = []
         car.chase = 0
         car.racer = false
@@ -1061,9 +1063,11 @@ final class Race {
     }
 
     /// The racer written off: its shell handed to the wreck path as it stands, and the live one hidden.
-    /// LOOK: the web clones `rival.shell` (ghost outlines stripped, materials cloned with
-    /// `alphaHash = false` and `opacity = 1`) at the group's world transform; `warmWreckOf(scene,
-    /// rival.shell, 'raceRival')` has a hidden prototype of each part in the scene at load ('raceRivalWreckWarm').
+    /// The web clones `rival.shell` (ghost outlines stripped, materials cloned with `alphaHash = false`
+    /// and `opacity = 1`) at the group's world transform. The app has no clone: the clone is drawn by
+    /// the live group itself, which nothing else needs until the run resets (`pose(kit:)`, while
+    /// `lastWreck.draw` is set). `warmWreckOf`'s hidden prototype ('raceRivalWreckWarm') is three's
+    /// shader warm-up and has nothing to do on Metal, whose pipelines are built at launch.
     private func wreck() -> AnyObject? {
         let shell = RaceWreck(position: rival.position, quaternion: rival.quaternion, mesh: rival)
         rival.shellVisible = false
@@ -1254,6 +1258,7 @@ final class Race {
     /// Play again: the racer off the road on the spot, whatever the race was doing, and the run's
     /// tallies and first-race countdown as the system was built.
     func reset() {
+        lastWreck = nil         // the crash's reset took its shell off the scene
         if state.phase != "waiting" && state.phase != "leaving" { leave() }
         taxi.parked = false
         retire()
@@ -1270,6 +1275,29 @@ final class Race {
 
     /// The web has no InstancedMesh here.
     func instances() -> [String: InstanceSet] { [:] }
+
+    /// The replay's tape over `rival.group` (Game/GuestWreck.swift): the group, the shell and the
+    /// two front wheels, which are what move while it drives.
+    var tapeRoot: AnyObject { rivalRoot }
+    private(set) lazy var tapeParts: [GuestTapePart] = [
+        .pose({ [unowned self] in rival.position }, { [unowned self] in rival.position = $0 },
+              { [unowned self] in rival.quaternion }, { [unowned self] in rival.quaternion = $0 }),
+        .shown({ [unowned self] in rival.shellVisible }, { [unowned self] in rival.shellVisible = $0 }),
+        .turn(1, { [unowned self] in rival.wheelAngle }, { [unowned self] in rival.wheelAngle = $0 }),
+    ]
+
+    /// The wreck's clone, drawn by the live group (Game/GuestWreck.swift): at the shell's pose, the
+    /// shell shown, the dissolve off (`alphaHash = false`, `opacity = 1`), the ghost outlines
+    /// stripped, the wreckage's scorch on every draw, and the glow at full (its cloned material's
+    /// `opacity = 1`; nothing writes it again). Before the impact on the replay's tape the draw is
+    /// hidden and the group is the live racer the tape recorded.
+    private var painter: GuestWreckPainter?
+    private func poseWreck(_ kit: Kit) {
+        if painter == nil { painter = kit.node("race-rival").flatMap { g in
+            GuestWreckPainter(kit: kit, group: g, shell: kit.node("race-rival-shell", under: g), hidden: [])
+        } }
+        if painter?.pose(lastWreck) == true, let g = kit.node("race-rival") { kit.node("race-rival-glow", under: g)?.materialOpacity = 1 }
+    }
 
     /// Write the kit's nodes as the web leaves its meshes after `update`.
     func pose(kit: Kit) {
@@ -1310,6 +1338,7 @@ final class Race {
                 glow.materialColor = SIMD3(Float(rival.glowColor.x), Float(rival.glowColor.y), Float(rival.glowColor.z))
             }
         }
+        poseWreck(kit)
         if let offer = kit.node("race-offer") {
             offer.visible = offerVisible
             offer.setPosition(offerPosition.x, offerPosition.y, offerPosition.z)

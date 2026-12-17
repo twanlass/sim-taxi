@@ -4,6 +4,7 @@ using namespace metal;
 #include "Weather/WeatherWet.h"
 #include "Weather/WeatherSnow.h"
 #include "Weather/WeatherLit.h"
+#include "Paint.h"
 
 // The spike's one lit + shadowed shader, now optionally wearing the game's real surface layer
 // (ProcMat.h, the uber shader's lite tier) and writing the fill share ambient occlusion reads.
@@ -20,6 +21,10 @@ constant bool useGlow [[function_constant(2)]];   // a third attachment: the lig
 // parity stills), on for the game. Every part is behind a uniform test, so a fair day pays a few
 // branches a fragment and nothing else.
 constant bool useWeather [[function_constant(3)]];
+// The car paint and the building glass (util/gpupaint.js, Paint.h): the draws whose material is a
+// PaintNodeMaterial. `useRoom` adds the room behind the glass (the web's `|room` program).
+constant bool useGloss [[function_constant(4)]];
+constant bool useRoom [[function_constant(5)]];
 constant bool hasProc = procMask != 0u;
 
 struct VIn {
@@ -98,6 +103,10 @@ struct DrawU {
     float4 alphaU, alphaV; // the alpha map's
     float4 pond, lobes;    // still water: its outline (riverwater.js `uPond`, `uPondLobes`)
     float4 tuneA, tuneB;   // still water: bedEdge, bedMid, shelf, reflect; rim, rimReflect, glow, glowW
+    // The paint (useGloss; util/geo.js `glossShape`): the bent normals' centre and this material's
+    // reflection on paint (`amount`); 1/half-size and the reflection on every other finish
+    // (`mirror`); x `gCarSized`, y 1 where the geometry carries aFinish (buffer 14), z aPane (15).
+    float4 glossCentre, glossInvHalf, glossK;
 };
 
 struct VOut {
@@ -114,6 +123,12 @@ struct VOut {
     float ialpha;   // a pool's per-instance alpha (flag 16384), else 1
     float wall;     // the pie's pieWall (flag 65536), else -1
     float lit;      // a switched light's `litOn` (flags 262144, 524288), else 1
+    // GLOSS_VERTEX's varyings: the body's own position (positionGeometry), the bulge carried to
+    // view space, the finish (aFinish, interpolated as the web's varying is), the pane (aPane).
+    float3 gObj [[function_constant(useGloss)]];
+    float3 gBulge [[function_constant(useGloss)]];
+    float gFinish [[function_constant(useGloss)]];
+    float4 gPane [[function_constant(useRoom)]];
 };
 
 // The effects flag 536870912 draws (Renderer.swift `Effect`), by tuneA.x.
@@ -163,10 +178,17 @@ vertex VOut vs_main(VIn in [[stage_in]],
                     const device packed_float4* litData [[buffer(11), function_constant(useWeather)]],
                     constant WeatherU& wu [[buffer(12), function_constant(useWeather)]],
                     const device packed_float2* anchors [[buffer(13)]],
+                    const device float* finishes [[buffer(14), function_constant(useGloss)]],
+                    const device packed_float4* panes [[buffer(15), function_constant(useRoom)]],
                     uint iid [[instance_id]], uint vid [[vertex_id]]) {
     float4x4 M = drawMatrix(d, inst, iid);
     float3 c = ((d.flags & 8192) ? float3(1.0) : in.col) * d.color.rgb;
-    if (d.flags & 8) c *= float3(icol[iid]);
+    // A geometry with no aFinish is tyre (WebGL reads a missing attribute as 0).
+    float finish = (useGloss && d.glossK.y > 0.5) ? finishes[vid] : 0.0;
+    // The paint keeps the instance tint off metal (PaintNodeMaterial.setupDiffuseColor: k == 3), so
+    // a chrome bumper on a red car stays steel.
+    bool metal = useGloss && int(clamp(finish + 0.5, 0.0, 7.4)) == 3;
+    if ((d.flags & 8) && !metal) c *= float3(icol[iid]);
     // The sway moves the vertex before anything else does (`positionNode` over positionLocal); the
     // two meshes it is on stand at the identity.
     float3 P = (d.flags & 2147483648u) ? treeSwayed(f, in.pos, float2(anchors[vid])) : in.pos;
@@ -222,6 +244,15 @@ vertex VOut vs_main(VIn in [[stage_in]],
         o.gnrm = in.nrm;
         o.mat = in.mat;
     }
+    if (useGloss) {
+        // GLOSS_VERTEX: the body's own space, and the bulge (the vertex off the curve's centre, per
+        // half-size) carried by the instance and the model-view matrix as a direction.
+        o.gObj = in.pos;
+        float3 local = (in.pos - d.glossCentre.xyz) * d.glossInvHalf.xyz;
+        o.gBulge = (f.view * (M * float4(local, 0.0))).xyz;
+        o.gFinish = finish;
+    }
+    if (useRoom) o.gPane = d.glossK.z > 0.5 ? float4(panes[vid]) : float4(0.0);
     return o;
 }
 
@@ -750,7 +781,9 @@ fragment FOut fs_main(VOut in [[stage_in]],
                       constant WeatherU& wu [[buffer(5), function_constant(useWeather)]],
                       texture2d<float> wetMap [[texture(5), function_constant(useWeather)]],
                       texture2d<float> mirror [[texture(6), function_constant(useWeather)]],
-                      texture2d<float> tracks [[texture(7), function_constant(useWeather)]]) {
+                      texture2d<float> tracks [[texture(7), function_constant(useWeather)]],
+                      constant Gloss& G [[buffer(6), function_constant(useGloss)]],
+                      texture2d<float> glossCity [[texture(8), function_constant(useGloss)]]) {
     FOut o;
     if (useGlow) o.glow = float4(0.0);
     if (d.flags & 32) {   // a stencil mask or a shader effect: its fill and blend, none of its look
@@ -931,6 +964,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
     }
     float3 lin;
     float share = 0.0;
+    float rimShare = 0.0;
     if (!(d.flags & 1)) {
         lin = albedo + d.emissive.rgb * emap * pieBelow * emissiveK;
     } else {
@@ -941,6 +975,14 @@ fragment FOut fs_main(VOut in [[stage_in]],
             // The wave normal stands in for the mesh's, for the surface's own light too (normalNode).
             wet = d.water >= 2 ? 1.0 : pow(clamp(in.wpos.y / W.k0.y, 0.0, 1.0), 3.0);
             n = waterSmooth(W, in.wpos.xz, wet * W.k3.y);
+        }
+        // The paint's diffuse (PaintNodeMaterial.setupDiffuseColor): the finish's darkening, the
+        // flop and the flip colour, and what the light loop and `finish` read.
+        PaintTerms pt;
+        float3 nV = float3(0.0, 0.0, 1.0);
+        if (useGloss) {
+            nV = normalize((f.view * float4(n, 0.0)).xyz);
+            albedo = paintDiffuse(G, in.gFinish, albedo, nV, in.gBulge, in.gObj, pt);
         }
         float ndl = max(dot(n, f.sunDir.xyz), 0.0);
         float sh = 1.0;
@@ -983,6 +1025,45 @@ fragment FOut fs_main(VOut in [[stage_in]],
             fill = mix(indirect, f.shadowColor.rgb * il, shade * f.shadowColor.w);
         }
         lin = direct + fill;
+        if (useGloss) {
+            // PaintLighting.direct over every light, in view space: the sun (its shadow folded into
+            // its colour, as three's `lightColor` has it; the cloud light is the diffuse's alone),
+            // then the point lights. positionViewDirection is normalize(-positionView), which under
+            // this orthographic camera is not quite +Z: the web's own, kept.
+            float3 posV = (f.view * float4(in.wpos, 1.0)).xyz;
+            float3 viewDir = normalize(-posV);
+            float3 sunL = (f.view * float4(f.sunDir.xyz, 0.0)).xyz;
+            float3 sunC = f.sunColor.rgb * sh;
+            float3 spec = paintDirect(pt, sunL, viewDir, sunC);
+            float rimLit = dot(sunC, PAINT_LUMA);
+            int count = min(int(f.lights.x), 6);
+            for (int i = 0; i < count; i++) {
+                float3 Lw = f.lightPos[i].xyz - in.wpos;
+                float dl = length(Lw);
+                float fall = 1.0 / max(pow(dl, f.lightCol[i].w), 0.01);
+                float r = saturate(1.0 - pow(dl / f.lightPos[i].w, 4.0));
+                float3 pc = f.lightCol[i].rgb * (fall * r * r);
+                spec += paintDirect(pt, normalize((f.view * float4(Lw / max(dl, 1e-4), 0.0)).xyz), viewDir, pc);
+                rimLit += dot(pc, PAINT_LUMA);
+            }
+            lin += spec;
+            // PaintLighting.finish: the rim's share (paint on a body up to a truck's size, and its
+            // share of sun), the streaks, the march and the mirror, the room, the window streaks.
+            if (G.horizon.w > 0.5)
+                rimShare = pt.isPaint * step(0.5, d.glossK.x) * (clamp(rimLit / G.rim.x, 0.0, 1.0) * 0.5 + 0.5);
+            float3 vT0 = float3(f.view[0].x, f.view[1].x, f.view[2].x);
+            float3 vT1 = float3(f.view[0].y, f.view[1].y, f.view[2].y);
+            float3 vT2 = float3(f.view[0].z, f.view[1].z, f.view[2].z);
+            constexpr sampler citySampler(coord::normalized, filter::linear, address::clamp_to_edge);
+            lin = paintFinish(G, pt, lin, in.wpos, in.gObj, nV, vT0, vT1, vT2, f.cameraBack.xyz,
+                              d.glossCentre.xyz, d.glossInvHalf.xyz, d.glossCentre.w, d.glossInvHalf.w, d.glossK.x,
+                              glossCity, citySampler);
+            if (useRoom) {
+                float roomSky = dot(fill / max(albedo, float3(1e-3)), PAINT_LUMA);
+                lin = windowRoom(lin, roomSky, in.wpos, in.gPane, f.cameraBack.xyz, f.camPos.xyz);
+            }
+            lin += windowStreaks(pt, in.wpos, in.gObj, f.camPos.xyz, direct, fill, albedo, d.glossInvHalf.w, useRoom);
+        }
         if ((d.flags & 512) && V.on.x > 0.5) {
             // The paved junction, on the ground only (PropLightingModel.finish): encode, pave, decode.
             lin = mix(lin, albedo, V.albedoView.x);
@@ -1009,7 +1090,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
     if (d.flags & 256) display = fogDisplay(f, lut, lin, in.wpos, viewZ, clear);
     else display = gradeDisplay(f, lut, toDisplay(lin));
     o.color = float4(display, alpha);
-    if (useMRT) o.share = float4(share * clear, 0.0, 0.0, alpha);
+    if (useMRT) o.share = float4(share * clear, rimShare, 0.0, alpha);
     // The bloom's share (game/gpubloom.js writeGlow): the light before the haze, graded, a quarter of
     // it to fit the 8-bit attachment (GLOW_RANGE), blended by the fragment's own alpha.
     if (useGlow) o.glow = float4(d.bloom > 0.0 ? gradeDisplay(f, lut, lin * d.bloom) / 4.0 : float3(0.0), alpha);
@@ -1031,11 +1112,20 @@ struct AOU {
     float falloff;
     float maxDepthDiff;
     float glowStrength; // the bloom's composite (game/gpubloom.js), 0 off
-    float pad1;
+    float sharpen;      // the render scale's sharpen (game/gpusharpen.js), 0 off
     // The CRT screen (game/gpucrt.js), each dial already times its strength; 0 is off.
     float4 crtA;        // curvature, scanline, vignette, aberration
     float4 crtB;        // aperture, flicker, time, on
     float4 crtC;        // css height, css scale (the pixel ratio)
+    // The rim line (game/gpuframe.js; RIM_LIGHT, RIM_SKY in util/geo.js), on the pixels the paint
+    // marked (the share's g): the steps toward the sun and up-screen (uv), the sun's colour x
+    // intensity, the tint (rgb, w strength: uRim), the shape (gap, sky, width, the paint's own hue:
+    // uRimShape) and the sky (uGlossTop). rimSun.w 1 when the line is on.
+    float4 rimSteps;    // xy toward the sun, zw up
+    float4 rimSun;
+    float4 rimTint;
+    float4 rimShape;
+    float4 rimSky;
 };
 
 struct QOut { float4 pos [[position]]; float2 uv; };
@@ -1076,15 +1166,65 @@ fragment float4 fs_ao(QOut in [[stage_in]], constant AOU& a [[buffer(0)]], depth
 }
 
 
+// The render scale's sharpen (game/gpusharpen.js `rcas`): AMD's RCAS (FidelityFX FSR 1, the
+// sharpen half). A plus of four neighbours and a negative lobe on them sized per channel so the
+// result never leaves the range the five taps span, which is what keeps it from ringing on a hard
+// low-poly edge. On display values, as FSR expects.
+constant float RCAS_LOBE_LIMIT = 0.1875;   // 1/4 - 1/16
+static float3 rcas(texture2d<float> frame, float2 at, float2 texel, float3 e, float strength) {
+    float3 b = frame.sample(linearClamp, at + texel * float2(0, -1)).rgb;
+    float3 d = frame.sample(linearClamp, at + texel * float2(-1, 0)).rgb;
+    float3 f = frame.sample(linearClamp, at + texel * float2(1, 0)).rgb;
+    float3 h = frame.sample(linearClamp, at + texel * float2(0, 1)).rgb;
+    float3 lo = min(min(b, d), min(f, h));
+    float3 hi = max(max(b, d), max(f, h));
+    float3 hitMin = lo / max(hi * 4.0, 1e-4);
+    float3 hitMax = (1.0 - hi) / min(lo * 4.0 - 4.0, -1e-4);
+    float3 perChannel = max(-hitMin, hitMax);
+    float lobe = clamp(max(max(perChannel.r, perChannel.g), perChannel.b), -RCAS_LOBE_LIMIT, 0.0) * strength;
+    return clamp(((b + d + f + h) * lobe + e) / (lobe * 4.0 + 1.0), 0.0, 1.0);
+}
+
+// The sharpen's own pass (game/gpusharpen.js `end`), where no occlusion target carries it.
+fragment float4 fs_sharpen(QOut in [[stage_in]], constant float& strength [[buffer(0)]], texture2d<float> frame [[texture(0)]]) {
+    float2 texel = 1.0 / float2(frame.get_width(), frame.get_height());
+    float3 e = frame.sample(linearClamp, in.uv).rgb;
+    return float4(rcas(frame, in.uv, texel, e, strength), 1.0);
+}
+
 // The frame's last pass (game/gpuframe.js `finish`), inside the CRT screen when it is on
 // (game/gpucrt.js `screen`): the glass bends the lookup, red and blue split at the edges, then the
 // scanlines, the aperture grille, the vignette and the flicker.
+static float rimEdge(constant AOU& a, depth2d<float> depth, float2 at, float z0, float2 stride) {
+    float carried = z0 * 2.0 - viewDepthAt(depth, a, at - stride);
+    return smoothstep(a.rimShape.x, a.rimShape.x + 0.3, viewDepthAt(depth, a, at + stride) - carried);
+}
+
 static float3 finishAt(constant AOU& a, texture2d<float> frame, texture2d<float> share, texture2d<float> occlusion,
-                       texture2d<float> spill, float2 at, float2 atR, float2 atB, thread float& alpha) {
+                       texture2d<float> spill, depth2d<float> depth, float2 at, float2 atR, float2 atB, thread float& alpha) {
     float4 colour = frame.sample(linearClamp, at);
-    float s = share.sample(linearClamp, at).r;
+    float2 shares = share.sample(linearClamp, at).rg;
+    float s = shares.r;
     float occ = occlusion.sample(linearClamp, at).r;
     float3 split = float3(frame.sample(linearClamp, atR).r, colour.g, frame.sample(linearClamp, atB).b);
+    // The render scale's sharpen (game/gpuframe.js `finish`), as a difference on the frame's own
+    // texel so the screen's aberrated red and blue take it too.
+    if (a.sharpen > 0.0) {
+        float2 texel = 1.0 / float2(frame.get_width(), frame.get_height());
+        split = clamp(split + rcas(frame, at, texel, colour.rgb, a.sharpen) - colour.rgb, 0.0, 1.0);
+    }
+    // **The rim line**, on the pixels the paint marked: one step toward the sun and one up-screen
+    // across the frame's own depth; where the step lands on something further back than this panel
+    // carried along the step, the pixel is on the body's lit edge. The colour is the pixel's own,
+    // taken to full strength, for the paint's hue.
+    if (a.rimSun.w > 0.5 && shares.g > 0.02) {
+        float z0 = viewDepthAt(depth, a, at);
+        float3 lin = toLinear(split);
+        float3 hue = lin / max(max(lin.r, lin.g), max(lin.b, 1e-3));
+        float3 line = a.rimSun.rgb * a.rimTint.w * clamp(shares.g * 2.0 - 1.0, 0.0, 1.0) * rimEdge(a, depth, at, z0, a.rimSteps.xy)
+                    + a.rimSky.rgb * a.rimShape.y * rimEdge(a, depth, at, z0, a.rimSteps.zw);
+        split = toDisplay(lin + mix(a.rimTint.rgb, hue, a.rimShape.w) * line);
+    }
     float keep = 1.0 - s * a.strength * occ;
     alpha = colour.a;
     // The game multiplies in display space; done the same way so a crease is the same shade.
@@ -1098,10 +1238,11 @@ static float2 yflip(float2 p) { return float2(p.x, 1.0 - p.y); }
 
 fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]],
                              texture2d<float> frame [[texture(0)]], texture2d<float> share [[texture(1)]],
-                             texture2d<float> occlusion [[texture(2)]], texture2d<float> spill [[texture(3)]]) {
+                             texture2d<float> occlusion [[texture(2)]], texture2d<float> spill [[texture(3)]],
+                             depth2d<float> depth [[texture(4)]]) {
     float alpha;
     float on = a.crtB.w;
-    if (on < 0.5) return float4(finishAt(a, frame, share, occlusion, spill, in.uv, in.uv, in.uv, alpha), 1.0);
+    if (on < 0.5) return float4(finishAt(a, frame, share, occlusion, spill, depth, in.uv, in.uv, in.uv, alpha), 1.0);
     float2 flipped = float2(in.uv.x, 1.0 - in.uv.y);          // y up, as screenUV flipped
     float2 centred = flipped * 2.0 - 1.0;
     float2 bow = abs(centred.yx) * a.crtA.x;
@@ -1110,7 +1251,7 @@ fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]]
     float2 centre = glass - 0.5;
     float2 dir = normalize(centre + 0.0001);
     float2 ab = dir * (a.crtA.w * (dot(centre, centre) * 6.0 + 1.0));
-    float3 texel = finishAt(a, frame, share, occlusion, spill, yflip(glass), yflip(glass - ab), yflip(glass + ab), alpha);
+    float3 texel = finishAt(a, frame, share, occlusion, spill, depth, yflip(glass), yflip(glass - ab), yflip(glass + ab), alpha);
     float lines = a.crtA.y;
     float scan = sin(glass.y * a.crtC.x * M_PI_F) * 0.5 + 0.5;
     float stripe = fmod(floor(in.pos.x / a.crtC.y), 3.0);

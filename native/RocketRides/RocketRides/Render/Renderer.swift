@@ -11,7 +11,9 @@ import AppKit   // tools/macstill: the renderer drawn by a Mac command-line tool
 import simd
 
 /// Launch arguments (read through UserDefaults, so `-scale 1.7` works):
-///   -scale <float>   render scale in pixels per point (default: the screen's native scale, 3)
+///   -scale <float>   pins the render scale's cap in pixels per point, as `?dpr=` does (default: the
+///                    Quality row's: Ultra the screen's native scale, Regular 1.7; RenderQuality.swift)
+///   -msaa 0|1        4x MSAA on or off, beating the Antialiasing row, as `?msaa=` does
 ///   -metalfx 0|1     render at -scale and MetalFX-spatial-upscale to the native scale
 ///   -shadows 0|1     the sun's 2048² shadow map and the 3x3 PCF on receivers
 ///   -proc 0|1        the game's uber surface layer (lite tier) on the draws that wear it (scene v2)
@@ -27,6 +29,14 @@ import simd
 ///   -stillw/-stillh  that frame's size (default: the station's own, viewport x pixel ratio)
 struct Settings {
     let scale: CGFloat
+    /// `-scale` was given: it pins the cap, and the Quality row's resolution half stands aside.
+    let scalePinned: Bool
+    /// `-fps` was given: it pins the frame rate, and the Quality row's frame-rate half stands aside.
+    let fpsPinned: Bool
+    /// The main pass's sample count: 4 with the Antialiasing row on (or `-msaa 1`), else 1. Read at
+    /// launch, as the web's MSAA is a context attribute. Takes the occlusion target, the bloom and
+    /// the CRT screen with it, as `gpuAo` needs `!budget.msaa` on the web (main.js L449).
+    let msaa: Int
     let metalFX: Bool
     let shadows: Bool
     let proc: Bool
@@ -57,7 +67,12 @@ struct Settings {
         let tag = d.string(forKey: "tag") ?? String(format: "s%.2g%@-sh%d%@%@-%d", Double(scale), metalFX ? "fx" : "", shadows ? 1 : 0,
                                                     proc ? "-proc" : "", ao ? "-ao" : "", fps)
         let size = d.object(forKey: "stillw") != nil ? (d.integer(forKey: "stillw"), d.integer(forKey: "stillh")) : nil
-        return Settings(scale: scale, metalFX: metalFX, shadows: shadows, proc: proc, ao: ao, aoForced: d.object(forKey: "ao") != nil,
+        // The Antialiasing row as it stood at launch (`settings.atLaunch().antialias`); `-msaa` beats it.
+        // A still keeps it off, as shot mode keeps a fixed budget rather than a saved setting.
+        let msaa = d.object(forKey: "msaa") != nil ? d.integer(forKey: "msaa") != 0
+            : d.string(forKey: "still") == nil && GameSettings.shared.atLaunch().antialias
+        return Settings(scale: scale, scalePinned: d.object(forKey: "scale") != nil, fpsPinned: d.object(forKey: "fps") != nil,
+                        msaa: msaa && !metalFX ? 4 : 1, metalFX: metalFX, shadows: shadows, proc: proc, ao: ao, aoForced: d.object(forKey: "ao") != nil,
                         look: d.string(forKey: "look"), fps: fps, duration: duration,
                         tag: tag, still: d.string(forKey: "still"), stillSize: size, station: d.string(forKey: "station"),
                         live: flag("live", d.string(forKey: "still") == nil))
@@ -111,6 +126,27 @@ struct DrawU {
     var mapU = SIMD4<Float>(1, 0, 0, 0), mapV = SIMD4<Float>(0, 1, 0, 0)
     var alphaU = SIMD4<Float>(1, 0, 0, 0), alphaV = SIMD4<Float>(0, 1, 0, 0)
     var pond = SIMD4<Float>(), lobes = SIMD4<Float>(), tuneA = SIMD4<Float>(), tuneB = SIMD4<Float>()
+    /// The paint (Shaders.metal `DrawU`): centre + amount, 1/half-size + mirror, (carSized, has
+    /// aFinish, has aPane, 0).
+    var glossCentre = SIMD4<Float>(), glossInvHalf = SIMD4<Float>(), glossK = SIMD4<Float>()
+}
+
+/// Mirrors `Gloss` in Paint.h: GLOSS_UNIFORMS (util/geo.js) as the header's `look.gloss` carries them.
+struct GlossBytes {
+    var rows = [SIMD4<Float>](repeating: SIMD4<Float>(), count: 32)   // finA[8], finB[8], finC[8], finD[8]
+    var global = SIMD4<Float>(), flip = SIMD4<Float>(), top = SIMD4<Float>(), horizon = SIMD4<Float>()
+    var cityBox = SIMD4<Float>(), rim = SIMD4<Float>(1, 0, 0, 0)
+    init(_ g: SceneFile.GlossLook) {
+        for (k, table) in [g.finishA, g.finishB, g.finishC, g.finishD].enumerated() {
+            for (i, row) in table.prefix(8).enumerated() { rows[k * 8 + i] = v4(row, row.count > 3 ? row[3] : 0) }
+        }
+        global = v4(g.global)
+        flip = SIMD4(g.flip[0], g.flip[1], g.streak[0], g.cityOn)
+        top = v4(g.top, g.ceiling)
+        horizon = v4(g.horizon, g.rimOn ? 1 : 0)
+        cityBox = v4(g.cityBox)
+    }
+    var bytes: [SIMD4<Float>] { rows + [global, flip, top, horizon, cityBox, rim] }
 }
 
 /// A texture of a scene file, on the GPU, with the sampler its wrap and filter ask for and the uv
@@ -153,8 +189,12 @@ struct AOU {
     var strength: Float
     var falloff: Float
     var maxDepthDiff: Float
-    var glowStrength: Float = 0, pad1: Float = 0
+    var glowStrength: Float = 0
+    /// The render scale's sharpen (`Renderer.sharpen`), 0 off.
+    var sharpen: Float = 0
     var crtA = SIMD4<Float>(), crtB = SIMD4<Float>(), crtC = SIMD4<Float>()
+    /// The rim line (Shaders.metal `AOU`, game/gpuframe.js `end`).
+    var rimSteps = SIMD4<Float>(), rimSun = SIMD4<Float>(), rimTint = SIMD4<Float>(), rimShape = SIMD4<Float>(), rimSky = SIMD4<Float>()
 }
 
 /// Mirrors ProcU.h: 24 levers, 16 tints, 8 blooms, the bloom mean, the bloom count.
@@ -204,7 +244,8 @@ final class Renderer {
     /// Display values throughout, as the game: every material ends in display space and blends there
     /// (`installNodeGrade`, game/gpufog.js), so the targets are plain unorm, not sRGB.
     static let colorFormat = MTLPixelFormat.bgra8Unorm
-    static let shareFormat = MTLPixelFormat.r8Unorm
+    /// r the fill share the occlusion takes down, g the rim line's share (`rimShare`, the paint).
+    static let shareFormat = MTLPixelFormat.rg8Unorm
     let device: MTLDevice
     let queue: MTLCommandQueue
     let city: SceneFile
@@ -279,7 +320,15 @@ final class Renderer {
         var castOverride: Bool? = nil
         /// A bake draw the Snow Day's city replaces (the kit's `snowHides`): left out on that day.
         var dryOnly = false
+        /// The paint's pipeline (function constants 4 and 5): 0 none, 1 the paint, 2 with the room.
+        var gloss: UInt8 = 0
     }
+    /// The paint's frame uniforms (`look.gloss`), nil where the header has none (an older bake): the
+    /// paint is then off and those draws light as plain props, as they did before it was ported.
+    private var glossLook: GlossBytes?
+    /// The city's roofs for the paint's reflection to march (`setGlossCity`): Data/fares.json's
+    /// height field packed a byte a cell against the skyline ceiling, nz wide, linear.
+    private var glossCity: MTLTexture!
     /// The kit's meshes by draw index: drawn once for every shown node that carries one.
     private var kitItems: [Int: Item] = [:]
     private var opaque: [Item] = []
@@ -305,6 +354,13 @@ final class Renderer {
     private var shareTex: MTLTexture?     // AO: the fill share
     private var aoTex: MTLTexture?        // AO: half-res occlusion
     private var lowColor: MTLTexture?      // MetalFX input
+    private var msaaColor: MTLTexture?     // MSAA: the main pass's samples, resolved into its target
+    private var sharpenSource: MTLTexture? // the sharpen's input where there is no occlusion target
+    private var sharpenPipe: MTLRenderPipelineState!
+    /// The render scale's sharpen (game/gpusharpen.js, RCAS), 0 off. Regular's 1.7x sets it to 0.5
+    /// (RenderQuality.swift): inside the composite where the occlusion target is on, a pass of its own
+    /// on the way to the screen where it is not. Live, unlike the web's, which is decided at launch.
+    var sharpen: Float = 0
     private var upscaled: MTLTexture?      // MetalFX output, blitted to the drawable
     #if canImport(MetalFX)
     private var scaler: MTLFXSpatialScaler?
@@ -315,7 +371,10 @@ final class Renderer {
 
     private let inFlight = DispatchSemaphore(value: 3)
 
-    init(device: MTLDevice, settings: Settings) throws {
+    /// `progress` hears how far the load has got, for the load bar (App.swift maps it onto
+    /// `LoadBar`'s shares): ("city", 1) once the bake is read, then ("compile", fraction) as the
+    /// pipelines build. Called on the thread building the renderer.
+    init(device: MTLDevice, settings: Settings, progress: ((String, Double) -> Void)? = nil) throws {
         self.device = device
         self.settings = settings
         queue = device.makeCommandQueue()!
@@ -328,14 +387,25 @@ final class Renderer {
             throw NSError(domain: "RocketRides", code: 2, userInfo: [NSLocalizedDescriptionKey: "kit.bin is not in the bundle (tools/kit.mjs), or -station has no station.bin"])
         }
         station = try SceneFile(url: stationURL, device: device)
+        progress?("city", 1)
         kit = station.header.nodes.map { Kit($0) }
         weatherOn = kit != nil && !UserDefaults.standard.bool(forKey: "frozen") && UserDefaults.standard.string(forKey: "weather") != "off"
         // The frame's last pass carries the occlusion and the CRT screen, so it runs if either is on.
         // The frame target carries the AO, the CRT and the bloom, so any of them needs it.
         if !settings.aoForced, let p = station.header.look?.passes { self.settings.ao = (p.ao || p.crt || p.bloom) && !settings.metalFX }
+        // MSAA draws straight to the screen, as on the web, where the occlusion target (and the bloom
+        // and the CRT screen riding it) is `GPU && budget.ao && !budget.msaa` (main.js L449). `-ao 1`
+        // does not beat it there either.
+        if settings.msaa > 1 { self.settings.ao = false }
         glow = settings.ao && station.header.look?.passes?.bloom == true && (station.header.look?.glow?.enabled ?? false)
         lib = device.makeDefaultLibrary()!
         procBytes = ProcUBytes.make(city.header.proc ?? station.header.proc)
+        // -gloss 0: the paint off (its draws lit as plain props), for a cost A/B.
+        if let g = station.header.look?.gloss, UserDefaults.standard.object(forKey: "gloss") == nil || UserDefaults.standard.bool(forKey: "gloss") {
+            glossLook = GlossBytes(g)
+        } else if station.header.look?.gloss == nil {
+            print("[native] this file's look has no gloss (an older bake): the paint is off")
+        }
         try buildFixedPipelines()
         // -hide lo-hi: draw those export indices at alpha 0 (a bisecting aid).
         let hideArg = (UserDefaults.standard.string(forKey: "hide") ?? "").split(separator: "-").compactMap { Int($0) }
@@ -412,7 +482,20 @@ final class Renderer {
             }
             if let map { u.mapU = map.u; u.mapV = map.v }
             if let alphaMap { u.alphaU = alphaMap.u; u.alphaV = alphaMap.v }
+            // The paint (util/gpupaint.js): the shape `glossShape` gave the material, and `gCarSized`
+            // (1 up to a body 3 units across its narrower side, easing to 0 by 4: the streaks and
+            // the rim line are a car's, not a ship's or a skyline's).
+            var gloss: UInt8 = 0
+            if glossLook != nil, let gd = d.gloss, gd.centre.count == 3, gd.invHalf.count == 3 {
+                let room = gd.room && g.pane != nil
+                gloss = room ? 2 : 1
+                u.glossCentre = SIMD4(gd.centre[0], gd.centre[1], gd.centre[2], gd.amount)
+                u.glossInvHalf = SIMD4(gd.invHalf[0], gd.invHalf[1], gd.invHalf[2], gd.mirror)
+                let t = min(max(1 / min(gd.invHalf[0], gd.invHalf[2]) - 3, 0), 1)
+                u.glossK = SIMD4(1 - t * t * (3 - 2 * t), g.finish != nil ? 1 : 0, room ? 1 : 0, 0)
+            }
             var item = Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic, order: di)
+            item.gloss = gloss
             if pi == 0, let k = d.key, snowHides.contains(k) { item.dryOnly = true }
             if pi == 1, kit != nil, d.node != nil { kitItems[di - city.header.draws.count] = item } else { draws.append(item) }
             if let dynamic, dynBuffers[dynamic] == nil {
@@ -444,7 +527,8 @@ final class Renderer {
                 kitItems[k]!.lit = litAnchors(it)
             }
             let extra: [MTLPixelFormat] = settings.ao ? (glow ? [Renderer.shareFormat, .rgba8Unorm] : [Renderer.shareFormat]) : []
-            layers = try WeatherLayers(device: device, lib: lib, colorFormat: Renderer.colorFormat, depthFormat: Renderer.depthFormat, extra: extra)
+            layers = try WeatherLayers(device: device, lib: lib, colorFormat: Renderer.colorFormat, depthFormat: Renderer.depthFormat, extra: extra,
+                                       samples: settings.msaa)
         }
         // three's order: opaque, then transparent; within each by renderOrder, and the transparent
         // back to front by the object's own position (WebGLRenderList / RenderList `reversePainterSortStable`).
@@ -465,6 +549,7 @@ final class Renderer {
         opaque = draws.filter { !$0.d.transparent }
         transparent = draws.filter { $0.d.transparent }
         lut = makeLut()
+        glossCity = makeGlossCity()
         if let w = station.header.look?.water {
             let u = w.uniforms, k = w.constants
             func a(_ key: String) -> [Float] { u[key]?.v ?? [] }
@@ -509,13 +594,17 @@ final class Renderer {
             if let amt = paint["uRoadPaintAmt"], amt.contains(where: { $0 != 0 }) { print("[native] the road paint is on and this file has no map") }
         }
         // Every pipeline up front, as the game's warm-up does: none compiles mid-run.
-        for it in draws + kitItems.values { _ = try pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2) }
+        let every = draws + Array(kitItems.values)
+        for (k, it) in every.enumerated() {
+            _ = try pipe(mask: it.mask, gloss: it.gloss, blend: it.d.transparent, additive: it.d.blending == 2)
+            if k % 16 == 0 { progress?("compile", Double(k) / Double(max(1, every.count))) }
+        }
         // ...and the mirror's (one attachment), so the first wet frame compiles nothing either.
-        if weatherOn { for it in draws + kitItems.values { _ = try pipe(mask: it.mask, blend: it.d.transparent, additive: it.d.blending == 2, mrt: false) } }
+        if weatherOn { for it in draws + kitItems.values { _ = try pipe(mask: it.mask, gloss: it.gloss, blend: it.d.transparent, additive: it.d.blending == 2, mrt: false, mirror: true) } }
         // ...and the blended twin of every opaque kit mesh, which a fade draws with (`FADED`).
         for it in kitItems.values where !it.d.transparent {
-            _ = try pipe(mask: it.mask, blend: true, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
-            if weatherOn { _ = try pipe(mask: it.mask, blend: true, additive: it.d.blending == 2, mrt: false) }
+            _ = try pipe(mask: it.mask, gloss: it.gloss, blend: true, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
+            if weatherOn { _ = try pipe(mask: it.mask, gloss: it.gloss, blend: true, additive: it.d.blending == 2, mrt: false, mirror: true) }
         }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
         sd.usage = [.renderTarget, .shaderRead]
@@ -546,21 +635,27 @@ final class Renderer {
         return vd
     }
 
-    private func constants(mask: UInt32, mrt: Bool) -> MTLFunctionConstantValues {
+    private func constants(mask: UInt32, mrt: Bool, gloss: UInt8 = 0) -> MTLFunctionConstantValues {
         let c = MTLFunctionConstantValues()
-        var m = mask, r = mrt, g = mrt && glow, w = weatherOn
+        var m = mask, r = mrt, g = mrt && glow, w = weatherOn, paint = gloss > 0, room = gloss > 1
         c.setConstantValue(&m, type: .uint, index: 0)
         c.setConstantValue(&r, type: .bool, index: 1)
         c.setConstantValue(&g, type: .bool, index: 2)
         c.setConstantValue(&w, type: .bool, index: 3)
+        c.setConstantValue(&paint, type: .bool, index: 4)
+        c.setConstantValue(&room, type: .bool, index: 5)
         return c
     }
 
-    private func pipe(mask: UInt32, blend: Bool, additive: Bool = false, colorWrite: Bool = true, mrt mrtOverride: Bool? = nil) throws -> MTLRenderPipelineState {
+    /// `mirror`: the wet ground's reflection pass (its own single-sampled target); everything else is
+    /// the main pass, at the MSAA sample count.
+    private func pipe(mask: UInt32, gloss: UInt8 = 0, blend: Bool, additive: Bool = false, colorWrite: Bool = true, mrt mrtOverride: Bool? = nil,
+                      mirror: Bool = false) throws -> MTLRenderPipelineState {
         let mrt = mrtOverride ?? settings.ao
-        let key = "\(mask)-\(blend)-\(additive)-\(colorWrite)-\(mrt)"
+        let samples = mirror ? 1 : settings.msaa
+        let key = "\(mask)-\(gloss)-\(blend)-\(additive)-\(colorWrite)-\(mrt)-\(samples)"
         if let p = pipes[key] { return p }
-        let c = constants(mask: mask, mrt: mrt)
+        let c = constants(mask: mask, mrt: mrt, gloss: gloss)
         let p = MTLRenderPipelineDescriptor()
         p.vertexDescriptor = vertexDescriptor(proc: mask != 0)
         p.vertexFunction = try lib.makeFunction(name: "vs_main", constantValues: c)
@@ -570,6 +665,7 @@ final class Renderer {
         if mrt && glow { p.colorAttachments[2].pixelFormat = .rgba8Unorm }
         p.depthAttachmentPixelFormat = Renderer.depthFormat
         p.stencilAttachmentPixelFormat = Renderer.depthFormat
+        p.rasterSampleCount = samples
         if !colorWrite { for i in 0..<(mrt ? (glow ? 3 : 2) : 1) { p.colorAttachments[i].writeMask = [] } }
         if blend {
             for i in 0..<(mrt ? (glow ? 3 : 2) : 1) {
@@ -603,6 +699,8 @@ final class Renderer {
         q.fragmentFunction = lib.makeFunction(name: "fs_composite")
         q.colorAttachments[0].pixelFormat = Renderer.colorFormat
         compositePipe = try device.makeRenderPipelineState(descriptor: q)
+        q.fragmentFunction = lib.makeFunction(name: "fs_sharpen")
+        sharpenPipe = try device.makeRenderPipelineState(descriptor: q)
         q.colorAttachments[0].pixelFormat = .rgba16Float
         q.fragmentFunction = lib.makeFunction(name: "fs_glowFirst")
         glowFirstPipe = try device.makeRenderPipelineState(descriptor: q)
@@ -759,6 +857,43 @@ final class Renderer {
         return t
     }
 
+    /// The paint's city (util/gpupaint.js `setGlossCity`): the sightline height field, which is the
+    /// same field `setCityOccluders` hands the web's paint, as an R8 texture nz wide and nx tall
+    /// (cell (i, j) at row i, column j, as `heights[ci * nz + cj]`), linearly filtered, clamped.
+    /// The bytes are the roof over SKYLINE_CEILING, as the web's `DataTexture` packs them. A 1x1
+    /// zero (no roofs) where Data/fares.json cannot be read.
+    private func makeGlossCity() -> MTLTexture {
+        var nx = 1, nz = 1
+        var bytes: [UInt8] = [0]
+        let ceiling = view.look?.gloss?.ceiling ?? 20.5
+        if let url = Bundle.main.url(forResource: "fares", withExtension: "json"),
+           let data = try? Data(contentsOf: url),
+           let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           let f = root["field"] as? [String: Any], let b64 = f["heights"] as? String, let raw = Data(base64Encoded: b64),
+           let fx = f["nx"] as? Int, let fz = f["nz"] as? Int, raw.count >= fx * fz * 4 {
+            let h = raw.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            nx = fx; nz = fz
+            bytes = h.prefix(nx * nz).map { UInt8((min(max($0 / ceiling, 0), 1) * 255).rounded()) }
+        }
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: nz, height: nx, mipmapped: false)
+        d.usage = .shaderRead
+        let t = device.makeTexture(descriptor: d)!
+        t.replace(region: MTLRegionMake2D(0, 0, nz, nx), mipmapLevel: 0, withBytes: bytes, bytesPerRow: nz)
+        return t
+    }
+
+    /// This frame's paint uniforms: the header's, with the game's sky where it has one (`setGlossSky`
+    /// runs with the day: Daylight's `glossTop`/`glossHorizon`) and the sun's luma for the rim share.
+    private func glossFrame(_ f: FrameU) -> [SIMD4<Float>]? {
+        guard var g = glossLook else { return nil }
+        if let l = weather?.look {
+            g.top = SIMD4(Float(l.glossTop.r), Float(l.glossTop.g), Float(l.glossTop.b), g.top.w)
+            g.horizon = SIMD4(Float(l.glossHorizon.r), Float(l.glossHorizon.g), Float(l.glossHorizon.b), g.horizon.w)
+        }
+        g.rim.x = max(simd_dot(SIMD3(f.sunColor.x, f.sunColor.y, f.sunColor.z), SIMD3<Float>(0.2126, 0.7152, 0.0722)), 1e-4)
+        return g.bytes
+    }
+
     /// The estimator's rings as uv offsets: a world radius over the frustum's span, clamped in texels
     /// of the half-res buffer (game/gpuframe.js `ring`).
     private func aoUniforms(w: Int, h: Int) -> AOU {
@@ -783,6 +918,22 @@ final class Renderer {
             let ratio = Float(view.pixelRatio ?? 1)
             u.crtC = SIMD4(Float(h) / ratio, ratio, 0, 0)
         }
+        if let g = view.look?.gloss, glossLook != nil, g.rimOn, g.rimShape.count >= 4, g.rim.count >= 4 {
+            // game/gpuframe.js `end`: toward the sun in view space, y up (uv runs down); the width
+            // in texels of the GLSL's half-res prepass, capped in world units (RIM_MAX_WORLD).
+            let f = frameUniforms(aspect: Float(w) / Float(h))
+            let toSun = (f.view * f.sunDir)
+            let across = (toSun.x * toSun.x + toSun.y * toSun.y).squareRoot()
+            let texels = min(g.rimShape[2] * 2, g.rimMaxWorld * Float(w) / spanX)
+            if across > 1e-3 { u.rimSteps.x = toSun.x / across * texels / Float(w); u.rimSteps.y = -toSun.y / across * texels / Float(h) }
+            u.rimSteps.w = -texels / Float(h)
+            u.rimSun = SIMD4(f.sunColor.x, f.sunColor.y, f.sunColor.z, 1)
+            u.rimTint = v4(g.rim)
+            u.rimShape = v4(g.rimShape)
+            var top = v4(g.top)
+            if let l = weather?.look { top = SIMD4(Float(l.glossTop.r), Float(l.glossTop.g), Float(l.glossTop.b), 0) }
+            u.rimSky = top
+        }
         return u
     }
 
@@ -790,7 +941,21 @@ final class Renderer {
         guard targetSize != (w, h) || (settings.metalFX && (upscaled?.width != outW || upscaled?.height != outH)) else { return }
         targetSize = (w, h)
         let dd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.depthFormat, width: w, height: h, mipmapped: false)
-        if settings.ao {
+        if settings.msaa > 1 {
+            // The samples live and die on tile memory: resolved at the end of the pass, never stored.
+            let cd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.colorFormat, width: w, height: h, mipmapped: false)
+            for t in [dd, cd] {
+                t.textureType = .type2DMultisample
+                t.sampleCount = settings.msaa
+                t.usage = .renderTarget
+                #if targetEnvironment(simulator) || os(macOS)
+                t.storageMode = .private
+                #else
+                t.storageMode = .memoryless
+                #endif
+            }
+            msaaColor = device.makeTexture(descriptor: cd)
+        } else if settings.ao {
             // The estimator reads the frame's own depth, so it has to be kept.
             dd.usage = [.renderTarget, .shaderRead]
             dd.storageMode = .private
@@ -967,11 +1132,26 @@ final class Renderer {
             mirrored = true
         }
 
-        let colorTarget = settings.ao ? frameTex! : (settings.metalFX && scaler != nil) ? lowColor! : target
+        // The sharpen's own pass, where there is no composite to carry it: the frame drawn into a
+        // texture of the drawable's size first (game/gpusharpen.js `begin`).
+        let sharpenOwn = sharpen > 0 && !settings.ao && !settings.metalFX
+        if sharpenOwn && (sharpenSource?.width != renderW || sharpenSource?.height != renderH) {
+            let t = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.colorFormat, width: renderW, height: renderH, mipmapped: false)
+            t.usage = [.renderTarget, .shaderRead]
+            t.storageMode = .private
+            sharpenSource = device.makeTexture(descriptor: t)
+        } else if !sharpenOwn { sharpenSource = nil }
+        let colorTarget = settings.ao ? frameTex! : (settings.metalFX && scaler != nil) ? lowColor! : sharpenOwn ? sharpenSource! : target
         let rp = MTLRenderPassDescriptor()
-        rp.colorAttachments[0].texture = colorTarget
+        if settings.msaa > 1, let msaaColor {
+            rp.colorAttachments[0].texture = msaaColor
+            rp.colorAttachments[0].resolveTexture = colorTarget
+            rp.colorAttachments[0].storeAction = .multisampleResolve
+        } else {
+            rp.colorAttachments[0].texture = colorTarget
+            rp.colorAttachments[0].storeAction = .store
+        }
         rp.colorAttachments[0].loadAction = .clear
-        rp.colorAttachments[0].storeAction = .store
         rp.colorAttachments[0].clearColor = MTLClearColor(red: 0.55, green: 0.75, blue: 0.9, alpha: 1)
         if settings.ao {
             rp.colorAttachments[1].texture = shareTex
@@ -1009,12 +1189,13 @@ final class Renderer {
         if weatherOn, let layers {
             bindWeather(e, wu: &wu, maps: maps, mirror: mirrored ? layers.mirror : nil)
         }
+        bindGloss(e, f)
         var current: MTLRenderPipelineState?
         var currentDepth: MTLDepthStencilState?
         for (it, u) in frameOpaque + frameTransparent {
             var uu = u
             let blended = it.d.transparent || u.flags & Renderer.FADED != 0
-            let pipe = try! self.pipe(mask: it.mask, blend: blended, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
+            let pipe = try! self.pipe(mask: it.mask, gloss: it.gloss, blend: blended, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
             // three writes depth from a transparent material too, unless it says not to; a fade
             // switches it off with `transparent`.
@@ -1085,14 +1266,31 @@ final class Renderer {
             let ce = cb.makeRenderCommandEncoder(descriptor: cp)!
             ce.label = "composite"
             ce.setRenderPipelineState(compositePipe)
+            a.sharpen = sharpen
             ce.setFragmentBytes(&a, length: MemoryLayout<AOU>.stride, index: 0)
             ce.setFragmentTexture(frameTex, index: 0)
             ce.setFragmentTexture(shareTex, index: 1)
             ce.setFragmentTexture(aoTex, index: 2)
             ce.setFragmentTexture(glow ? glowChain.first : aoTex, index: 3)
+            ce.setFragmentTexture(depthTex, index: 4)
             ce.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             ce.endEncoding()
             if let lens, var w = wu { lens.drawLens(cb, source: finished, target: target, wu: &w) }
+        }
+
+        if sharpenOwn, let sharpenSource {
+            let sp = MTLRenderPassDescriptor()
+            sp.colorAttachments[0].texture = target
+            sp.colorAttachments[0].loadAction = .dontCare
+            sp.colorAttachments[0].storeAction = .store
+            let se = cb.makeRenderCommandEncoder(descriptor: sp)!
+            se.label = "sharpen"
+            se.setRenderPipelineState(sharpenPipe)
+            var amount = sharpen
+            se.setFragmentBytes(&amount, length: 4, index: 0)
+            se.setFragmentTexture(sharpenSource, index: 0)
+            se.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            se.endEncoding()
         }
 
         #if canImport(MetalFX)
@@ -1151,9 +1349,10 @@ final class Renderer {
                     if it.d.instances == 0 { continue }
                     if it.d.instanceColor == nil { u.flags &= ~UInt32(8) }
                 }
-                if geometries[n.name] != nil {
-                    guard let g = geoNow[n.name] else { continue }
-                    it.geo = n.name
+                let geoKey = n.geometryKey ?? n.name
+                if geometries[geoKey] != nil {
+                    guard let g = geoNow[geoKey] else { continue }
+                    it.geo = geoKey
                     u.flags &= ~UInt32(32 | 4096 | 32768)
                     if g.hasAlpha { u.flags |= 32768 }
                 }
@@ -1211,6 +1410,7 @@ final class Renderer {
             e.setVertexBuffer(g.buffer, offset: 0, index: 0)
             e.setVertexBuffer(g.buffer, offset: g.nrm, index: 1)
             e.setVertexBuffer(g.buffer, offset: g.col, index: 2)
+            uu.glossK.y = 0; uu.glossK.z = 0
             e.setVertexBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 4)
             e.setVertexBuffer(blob, offset: 0, index: 5)
             e.setVertexBuffer(blob, offset: 0, index: 6)
@@ -1218,6 +1418,9 @@ final class Renderer {
             e.setVertexBuffer(blob, offset: 0, index: 8)
             e.setVertexBuffer(blob, offset: 0, index: 9)
             e.setVertexBuffer(g.buffer, offset: g.alpha, index: 10)
+            // A rewritten mesh carries no finish: tyre, as a missing attribute reads (glossK.y 0).
+            if it.gloss > 0 { e.setVertexBuffer(blob, offset: 0, index: 14) }
+            if it.gloss > 1 { e.setVertexBuffer(blob, offset: 0, index: 15) }
             e.drawIndexedPrimitives(type: .triangle, indexCount: g.indices, indexType: .uint32,
                                     indexBuffer: g.buffer, indexBufferOffset: g.index, instanceCount: 1)
             return
@@ -1240,6 +1443,8 @@ final class Renderer {
             e.setVertexBuffer(blob, offset: it.d.instanceColor ?? 0, index: 6)
         }
         if it.mask != 0, let m = it.g.mat { e.setVertexBuffer(blob, offset: m, index: 7) }
+        if it.gloss > 0 { e.setVertexBuffer(blob, offset: it.g.finish ?? 0, index: 14) }
+        if it.gloss > 1 { e.setVertexBuffer(blob, offset: it.g.pane ?? 0, index: 15) }
         e.setVertexBuffer(blob, offset: it.g.uv ?? 0, index: 8)
         if it.dynamic == nil { e.setVertexBuffer(blob, offset: 0, index: 9) }
         e.drawIndexedPrimitives(type: .triangle, indexCount: it.g.indices, indexType: .uint32,
@@ -1380,6 +1585,13 @@ final class Renderer {
         }
     }
 
+    /// The paint's bindings (only the gloss pipelines read them): its uniforms and the city's roofs.
+    private func bindGloss(_ e: MTLRenderCommandEncoder, _ f: FrameU) {
+        guard let g = glossFrame(f) else { return }
+        g.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 6) }
+        e.setFragmentTexture(glossCity, index: 8)
+    }
+
     /// Every weather binding a lit pipeline declares, so none is ever missing: the block (or a
     /// neutral one before the game has handed any), the maps, the mirror (or a blank texel).
     private func bindWeather(_ e: MTLRenderCommandEncoder, wu: inout WeatherUBytes?, maps: (wet: MTLTexture, tracks: MTLTexture)?, mirror: MTLTexture?) {
@@ -1440,6 +1652,7 @@ final class Renderer {
         paveBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
         waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
         bindWeather(e, wu: &mwu, maps: maps, mirror: nil)
+        bindGloss(e, mf)
         var current: MTLRenderPipelineState?
         var currentDepth: MTLDepthStencilState?
         for (it, u) in frameOpaque + frameTransparent {
@@ -1447,7 +1660,7 @@ final class Renderer {
             if u.flags & (32 | 128 | 131072 | 524288) != 0 { continue }
             var uu = u
             let blended = it.d.transparent || u.flags & Renderer.FADED != 0
-            guard let pipe = try? self.pipe(mask: it.mask, blend: blended, additive: it.d.blending == 2, mrt: false) else { continue }
+            guard let pipe = try? self.pipe(mask: it.mask, gloss: it.gloss, blend: blended, additive: it.d.blending == 2, mrt: false, mirror: true) else { continue }
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
             let writes = u.flags & Renderer.FADED != 0 ? false : it.d.depthWrite ?? !it.d.transparent
             let ds: MTLDepthStencilState = it.d.depthTest == false ? depthOff : writes ? depthWrite : depthRead
@@ -1464,8 +1677,8 @@ final class Renderer {
 
     // MARK: - Still (simulator check)
 
-    func writeStill(to path: String) {
-        let (width, height) = settings.stillSize ?? stationPixels
+    func writeStill(to path: String, size: (Int, Int)? = nil) {
+        let (width, height) = size ?? settings.stillSize ?? stationPixels
         let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.colorFormat, width: width, height: height, mipmapped: false)
         td.usage = [.renderTarget, .shaderRead]
         td.storageMode = .private
@@ -1489,6 +1702,20 @@ final class Renderer {
         #endif
         try? png!.write(to: URL(fileURLWithPath: path))
         print("[spike] still \(path) \(width)x\(height)" + (cb.error.map { " error \($0)" } ?? ""))
+        // -gputime <n>: the same frame encoded n more times, one at a time, and the median of their
+        // GPU spans (a cost A/B on the Mac's GPU, with `-gloss 0` and the like, that needs no simulator).
+        let n = UserDefaults.standard.integer(forKey: "gputime")
+        guard n > 0 else { return }
+        var spans: [Double] = []
+        for _ in 0..<n {
+            let c = queue.makeCommandBuffer()!
+            encode(c, target: tex, renderW: width, renderH: height)
+            c.commit()
+            c.waitUntilCompleted()
+            spans.append((c.gpuEndTime - c.gpuStartTime) * 1000)
+        }
+        spans.sort()
+        print(String(format: "[spike] gpu ms median %.3f (p10 %.3f, p90 %.3f, n %d)", spans[n / 2], spans[n / 10], spans[n * 9 / 10], n))
     }
 
     // MARK: - Live loop

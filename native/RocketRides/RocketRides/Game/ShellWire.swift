@@ -113,14 +113,9 @@ final class ShellWire {
             if d.bool(forKey: "depotcall") { canRepair = { true } }
         }
         if let burger { orderTalk = OrderTalk(project: project, site: burger) }
-        // The other lands main.js makes (L3384 Stuntman, L3407 the post box and the hot dog cart).
-        // Big Air and Crushin' It land through CrashWire's `onTaxiLand`, in main.js's order.
-        game.roadwork?.onSmash { [unowned self] e in
-            if !e.exit && !(self.game.fares?.state.gameOver ?? false) { self.landCombo("stuntman") }
-        }
-        game.streetProps?.onSmash.append { [unowned self] kind, _, _ in
-            if !(self.game.fares?.state.gameOver ?? false) { self.landCombo(kind == "cart" ? "hotdog" : "mailbox") }
-        }
+        // The other lands main.js makes: the Stuntman (L3389) and the post box and the hot dog cart
+        // (L3409) through Game/SmashPay.swift, which calls `landCombo` here; Big Air and Crushin' It
+        // through CrashWire's `onTaxiLand`, in main.js's order.
         driftsPaid = game.traffic.taxi.drifts
     }
 
@@ -215,7 +210,12 @@ final class ShellWire {
         guard let fare = e.fare else { return }
         switch e.type {
         case "stolen", "vip-missed", "robber-missed", "missed", "walked":
-            if game.combo.walkout(stage: fare.stage, directed: fare.directed) { comboLost() }
+            // L10109: the streak's buzz goes with the break (the robotaxi's "stolen" buzzes either
+            // way, L10094, but robotaxis are off the default path).
+            if game.combo.walkout(stage: fare.stage, directed: fare.directed) {
+                comboLost()
+                game.onSound?(.haptic("perfect-lost"))
+            }
         default: break
         }
     }

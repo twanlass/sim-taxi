@@ -198,12 +198,18 @@ struct ReplayFlashView: View {
     @ObservedObject var model: HUDModel
     @State private var began: Date? = nil
 
+    /// `-flashat <p>` (with `-uipreview replayflash`): the flash held at that progress, for a still.
+    private static let pin: Double? = UserDefaults.standard.string(forKey: "flashat").flatMap(Double.init)
+        ?? (UserDefaults.standard.string(forKey: "uipreview") == "replayflash" ? 0.25 : nil)
+    private static func level(_ t: Double) -> Double { t >= 1 ? 0 : 0.85 * (1 - CubicBezier.easeOut(t)) }
+
     var body: some View {
         Group {
-            if let began, model.replaying {
+            if let p = Self.pin, model.replaying {
+                Color.white.opacity(Self.level(p))
+            } else if let began, model.replaying {
                 TimelineView(.animation) { ctx in
-                    let t = ctx.date.timeIntervalSince(began) * 1000 / 260
-                    Color.white.opacity(t >= 1 ? 0 : 0.85 * (1 - CubicBezier.easeOut(t)))
+                    Color.white.opacity(Self.level(ctx.date.timeIntervalSince(began) * 1000 / 260))
                 }
             }
         }

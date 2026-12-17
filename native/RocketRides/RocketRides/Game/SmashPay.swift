@@ -1,0 +1,75 @@
+import Foundation
+
+// Not a web file: main.js's glue round the street's smashes, line for line, on the default path.
+//   L3365-3392  the roadworks' trestle (`roadwork.onSmash`): the Stuntman — a combo step and a sixth
+//               of a tank (`STUNTMAN_FUEL`, a drift's first kick), once per street (not the far
+//               trestle smashed from behind, `exit`) and not once the run is over — then a shake
+//               just under half the wreck's and a proper dust burst.
+//   L3405-3414  a post box or a hot dog cart (`streetProps.onSmash`): half a step on the meter, on top
+//               of the overtake that carried the taxi into it, and a lighter shake.
+//   L3521-3541  the flatbed's crates (`onSmash`, `onLand`) and the box spill's load (`onLand`,
+//               `onPunt`): scenery, so only the shake and the dust.
+// The sounds and the buzzes that go with each are Game's (`onSound`); the combo's word off the roof
+// is ShellWire's `landCombo`, which says only what added something, and only on a job.
+// Traced by tools/streettrace/smashpay.mjs, which carries the same glue copied from main.js.
+
+/// `?stuntman=classic` keeps the smash as scenery and nothing else: not ported, so the Stuntman pays.
+let STUNTMAN_FUEL = DRIFT_CHAIN.fuel[0]
+
+final class SmashPay {
+    struct Hooks {
+        var gameOver: () -> Bool = { false }
+        /// main.js `landCombo(key)` (L5946): the meter's step, and its word, only on a job.
+        var landCombo: (String) -> Void = { _ in }
+        /// `flyEnergyToBoost({ from, to, delay: 0, onArrive: () => boost.topUp(amount) })`. Into the
+        /// default path's bottomless tank no bits are drawn (energybits.js), so it is `onArrive` on
+        /// the next turn of the browser's timers.
+        var flyEnergy: (Double) -> Void = { _ in }
+        /// `controller.kickShake(amp)`.
+        var kickShake: (Double) -> Void = { _ in }
+        /// `dust.burst(x, z, yaw, count, power)` (game/dust.js).
+        var dust: (_ x: Double, _ z: Double, _ yaw: Double, _ count: Int, _ power: Double) -> Void = { _, _, _, _, _ in }
+        /// `traffic.taxi.yaw`, which the trestle's dust is thrown along.
+        var taxiYaw: () -> Double = { 0 }
+    }
+    var hooks: Hooks
+    init(hooks: Hooks) { self.hooks = hooks }
+
+    /// L3376: once per street — the trestle at the far end is smashed on the way *out*, and paying
+    /// the combo twice would make every closed street worth two of anything else on the meter.
+    func roadworkSmash(_ e: Roadwork.SmashEvent) {
+        if !e.exit && !hooks.gameOver() {
+            hooks.flyEnergy(STUNTMAN_FUEL)
+            hooks.landCombo("stuntman")
+        }
+        // Just under half the wreck's 2.4: a trestle exploding across the windscreen.
+        hooks.kickShake(1.1)
+        // A proper burst (dust.js defaults), not the two puffs a boosting taxi lays down.
+        hooks.dust(e.x, e.z, hooks.taxiYaw(), 26, 1)
+    }
+
+    /// L3409: half a step, a lucky line through a pass rather than a move of its own.
+    func propSmash(kind: String) {
+        if !hooks.gameOver() { hooks.landCombo(kind == "cart" ? "hotdog" : "mailbox") }
+        // The barricade's, turned down further: a box of letters, not a trestle.
+        hooks.kickShake(0.7)
+    }
+
+    /// L3521: well under the barricade's 1.1 — a crate is lighter, and it happens eight times.
+    /// Ambient cars smash them too, quietly: the city's business, not the player's.
+    func flatbedSmash(_ e: FlatbedSmash) {
+        if e.byTaxi {
+            hooks.kickShake(0.45)
+            hooks.dust(e.x, e.z, e.yaw, 12, 0.6)
+        } else {
+            hooks.dust(e.x, e.z, e.yaw, 6, 0.4)
+        }
+    }
+
+    /// L3532: a crate hitting the road kicks up a little of what it lands on.
+    func flatbedLand(_ e: FlatbedLand) { hooks.dust(e.x, e.z, 0, 5, 0.3) }
+
+    /// L3538-3541: a box that comes down hard, and one a car knocks on down the road.
+    func boxLand(_ e: BoxSpill.LandEvent) { if e.v > 1.5 { hooks.dust(e.x, e.z, 0, 4, 0.3) } }
+    func boxPunt(_ e: BoxSpill.PuntEvent) { hooks.dust(e.x, e.z, e.yaw, e.byTaxi ? 6 : 3, 0.35) }
+}

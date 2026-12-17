@@ -97,6 +97,23 @@ export async function lookState(page) {
         const shot = await import('/src/util/shot.js');
         return { ao: shot.getAmbientOcclusion(), bloom: shot.getBloom(), crt: shot.getCrt(), rim: shot.getRimColor() };
       })(),
+      // The paint's uniforms (util/geo.js GLOSS_UNIFORMS, read by util/gpupaint.js and the rim line in
+      // game/gpuframe.js), raw components: the eight finishes' four rows, the flake and façade, the
+      // flip colour, the streaks, the rim's tint and shape, the sky, the city's height-field box and
+      // ceiling (the field itself is Data/fares.json's), and whether the rim line is on.
+      gloss: (() => {
+        const U = geo.GLOSS_UNIFORMS;
+        const row = (u) => u.value.map((v) => v.toArray());
+        const c3 = (c) => [c.r, c.g, c.b];
+        return {
+          finishA: row(U.uFinishA), finishB: row(U.uFinishB), finishC: row(U.uFinishC), finishD: row(U.uFinishD),
+          global: U.uGlossGlobal.value.toArray(), flip: U.uFlip.value.toArray(), streak: U.uStreak.value.toArray(),
+          rim: U.uRim.value.toArray(), rimShape: U.uRimShape.value.toArray(),
+          top: c3(U.uGlossTop.value), horizon: c3(U.uGlossHorizon.value),
+          cityOn: U.uGlossCityOn.value, cityBox: U.uGlossCityBox.value.toArray(), ceiling: U.uGlossCeiling.value,
+          rimOn: geo.rimPaintOn(), rimMaxWorld: geo.RIM_MAX_WORLD,
+        };
+      })(),
       // The painterly ground's uniforms (util/geo.js PAINT_UNIFORMS, util/gpupaving.js), raw components.
       paint: Object.fromEntries(Object.entries(geo.PAINT_UNIFORMS).flatMap(([k, u]) => {
         const v = u.value;
@@ -347,6 +364,17 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
       if (tree && col && col.itemSize === 4) geo.alpha = push(Float32Array.from({ length: n }, (_, i) => col.getW(i)));
       const pw = g.attributes.pieWall;
       if (pw) geo.wall = push(Float32Array.from({ length: n }, (_, i) => pw.getX(i)));
+      // The vehicle finishes (util/geo.js `setFinish`): `aFinish`, one float a vertex, which the paint
+      // (util/gpupaint.js) indexes its finish tables with; and the building glass's `aPane` (u, v,
+      // width, height: city/buildings.js `stampPanes`), four, for the room behind it.
+      const af = g.attributes.aFinish;
+      if (af) geo.finish = push(Float32Array.from({ length: n }, (_, i) => af.getX(i)));
+      const ap = g.attributes.aPane;
+      if (ap) {
+        const Q = new Float32Array(n * 4);
+        for (let i = 0; i < n; i++) { Q[i * 4] = ap.getX(i); Q[i * 4 + 1] = ap.getY(i); Q[i * 4 + 2] = ap.getZ(i); Q[i * 4 + 3] = ap.getW(i); }
+        geo.pane = push(Q);
+      }
       const am = g.attributes.aMat;
       if (am) {
         const M = new Float32Array(n * 4);
@@ -406,6 +434,12 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
       // mean colour above stays as the fallback where it cannot.
       map: mapIndex,
       alphaMap: alphaIndex,
+      // The paint (`propMaterial({ gloss })`, util/geo.js `glossShape`): where its bent normals are
+      // centred, this material's share of the reflection, and whether it is glass with a room.
+      gloss: mat.gloss ? {
+        amount: mat.gloss.amount, mirror: mat.gloss.mirror, room: Boolean(mat.gloss.room),
+        centre: mat.gloss.centre.toArray(), invHalf: mat.gloss.invHalf.toArray(),
+      } : null,
       // A body of water (city/riverwater.js `userData.water`): its kind and, still water, its outline.
       water: mat.userData?.water ? { ...mat.userData.water, state: undefined } : null,
       // The pie's fill shader (gpumarker.js `fillNodesOn`): the app draws it itself (flag 65536).

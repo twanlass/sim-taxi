@@ -7,6 +7,16 @@ import QuartzCore
 
 @main
 struct RocketRidesApp: App {
+    /// The startup screen's word before anything else (UI/SplashHost.swift): read and ready before
+    /// SwiftUI's first layout, so the first frame it presents already has ROCKET RIDES on it.
+    init() {
+        // The app's Quality default (Ultra: 60 fps at the screen's scale) before anything reads the
+        // store, and `-quality` saved as a tap would (Render/RenderQuality.swift).
+        RenderQuality.useAppDefaults(store: DefaultsStore.shared)
+        RenderQuality.applyLaunchPick(GameSettings.shared)
+        SplashDirector.shared.launch()
+    }
+
     var body: some Scene {
         WindowGroup {
             ZStack {
@@ -38,6 +48,15 @@ final class GameView: UIView {
     private var logURL: URL?
     private var game: Game?
     private var lastStep: CFTimeInterval = 0
+    // The Quality row, the governor and the drawable (docs/native.md, "Quality, antialiasing and the
+    // governor"). `cap` is main.js's `budget.pixelRatioCap`: the row's resolution, or `-scale`'s pin.
+    private var nativeScale: CGFloat = 3
+    private var cap = 3.0
+    private var ratio = 3.0
+    private var fpsCap = 60
+    private var governor: Governor?
+    private var lastQuality = ""
+    private var loggedBounds = CGSize.zero
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -46,52 +65,95 @@ final class GameView: UIView {
         Progress.pageStore = DefaultsStore.shared
         let native = UIScreen.main.nativeScale
         settings = Settings.fromArguments(nativeScale: native)
+        nativeScale = native
+        let picked = GameSettings.shared.get()
+        cap = settings.scalePinned ? Double(settings.scale) : RenderQuality.resolution(picked)
+        ratio = min(Double(native), cap)
+        fpsCap = settings.fpsPinned ? settings.fps : RenderQuality.frameRate(picked)
         guard let device = MTLCreateSystemDefaultDevice() else { return }
-        do { renderer = try Renderer(device: device, settings: settings) } catch { print("[native] load failed: \(error)"); return }
-        // -frozen 1: the kit as it was baked, from the bake's own camera (the look's parity still).
-        if (settings.live || renderer?.kit != nil) && !UserDefaults.standard.bool(forKey: "frozen") {
-            do {
-                game = try Game(kit: renderer?.kit)
-                game!.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
-                game!.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
-                // -steps <n>: that many fixed steps before the first frame (a still of a run under way).
-                // -drive "dx,dy": a thumb held on the stick at that push, with the gas down, for those steps.
-                if let d = UserDefaults.standard.string(forKey: "drive")?.split(separator: ",").compactMap({ Double($0) }), d.count == 2 {
-                    game!.stick = StickVector(dx: d[0], dy: d[1], len: (d[0] * d[0] + d[1] * d[1]).squareRoot())
-                    game!.setPedal("gas")
-                }
-                for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game!.frame(Game.step) }
-                if UserDefaults.standard.bool(forKey: "strike") { game!.strikeNow() }
-                // -close "zoom[,x,z]": a stills aid, the camera cut onto the taxi (or onto x, z) at that zoom
-                // (PLAY_ZOOM is 52; smaller is closer), as the web's `__taxi.controller.cutTo`.
-                if let c = UserDefaults.standard.string(forKey: "close")?.split(separator: ",").compactMap({ Double($0) }), let zoom = c.first, zoom > 0 {
-                    let t = game!.traffic.taxi
-                    game!.camera.cutTo(c.count == 3 ? c[1] : t.x, c.count == 3 ? c[2] : t.z, zoom, 0, game!.aspect)
-                }
-                // -door "side,angle": the taxi's rear door held open (+1 right flank, -1 left), as the web's
-                // `__taxi.traffic.setTaxiDoor(side, angle)`, for a still of the door against the web's.
-                if let d = UserDefaults.standard.string(forKey: "door")?.split(separator: ",").compactMap({ Double($0) }), d.count == 2 {
-                    game!.traffic.setTaxiDoor(d[0], d[1])
-                }
-                game!.pose()
-                syncRenderer()
-                GameUI.shared.attach(game!)   // the stick and the pedals drive it (UI/GameBridge.swift)
-            } catch { print("[native] sim load failed: \(error)") }
-        }
-
+        // -still: one frame written and out, synchronously, as the stills tools expect.
         if let still = settings.still {
+            install(GameView.build(device: device, settings: settings, progress: nil))
             renderer?.writeStill(to: still)
             exit(0)
         }
+        // Everything else loads off the main thread, behind the startup screen's word (boot.js's
+        // order: the word first, then the game's import). Before this ran here, synchronously inside
+        // SwiftUI's first layout, and a cold launch showed nothing at all until the city was read and
+        // every pipeline compiled (docs/native.md, "The startup screen").
+        let settings = self.settings!
+        let splash = SplashDirector.shared
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            splash.mark("load start")
+            let built = GameView.build(device: device, settings: settings, progress: splash.progress)
+            splash.loadScene()
+            DispatchQueue.main.async { self?.install(built) }
+        }
+        setUpLayer(device: device, native: native)
+    }
 
+    /// What loads off the main thread: the renderer (the city and kit read, every pipeline compiled)
+    /// and the game, with the steps a launch argument asks for. Touches no view.
+    private static func build(device: MTLDevice, settings: Settings, progress: ((String, Double) -> Void)?) -> (Renderer?, Game?) {
+        let renderer: Renderer
+        do { renderer = try Renderer(device: device, settings: settings, progress: progress) } catch { print("[native] load failed: \(error)"); return (nil, nil) }
+        progress?("game", 0)
+        // -frozen 1: the kit as it was baked, from the bake's own camera (the look's parity still).
+        guard (settings.live || renderer.kit != nil) && !UserDefaults.standard.bool(forKey: "frozen") else { return (renderer, nil) }
+        do {
+            let game = try Game(kit: renderer.kit)
+            progress?("traffic", 0)
+            game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
+            game.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
+            // -steps <n>: that many fixed steps before the first frame (a still of a run under way).
+            // -drive "dx,dy": a thumb held on the stick at that push, with the gas down, for those steps.
+            if let d = UserDefaults.standard.string(forKey: "drive")?.split(separator: ",").compactMap({ Double($0) }), d.count == 2 {
+                game.stick = StickVector(dx: d[0], dy: d[1], len: (d[0] * d[0] + d[1] * d[1]).squareRoot())
+                game.setPedal("gas")
+            }
+            for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game.frame(Game.step) }
+            game.titleAid()                 // -titleat <t> [-titleplay <p>]: a still of the title's backdrop
+            return (renderer, game)
+        } catch { print("[native] sim load failed: \(error)"); return (renderer, nil) }
+    }
+
+    /// The loaded renderer and game, on the main thread: the last launch arguments, then the UI.
+    private func install(_ built: (Renderer?, Game?)) {
+        renderer = built.0
+        renderer?.sharpen = settings.metalFX ? 0 : Float(RenderQuality.sharpen(cap: min(Double(nativeScale), cap)))
+        game = built.1
+        guard let game else { return }
+        if UserDefaults.standard.bool(forKey: "strike") { game.strikeNow() }
+        // -close "zoom[,x,z]": a stills aid, the camera cut onto the taxi (or onto x, z) at that zoom
+        // (PLAY_ZOOM is 52; smaller is closer), as the web's `__taxi.controller.cutTo`.
+        if let c = UserDefaults.standard.string(forKey: "close")?.split(separator: ",").compactMap({ Double($0) }), let zoom = c.first, zoom > 0 {
+            let t = game.traffic.taxi
+            game.camera.cutTo(c.count == 3 ? c[1] : t.x, c.count == 3 ? c[2] : t.z, zoom, 0, game.aspect)
+        }
+        // -door "side,angle": the taxi's rear door held open (+1 right flank, -1 left), as the web's
+        // `__taxi.traffic.setTaxiDoor(side, angle)`, for a still of the door against the web's.
+        if let d = UserDefaults.standard.string(forKey: "door")?.split(separator: ",").compactMap({ Double($0) }), d.count == 2 {
+            game.traffic.setTaxiDoor(d[0], d[1])
+        }
+        game.pose()
+        syncRenderer()
+        GameUI.shared.attach(game)   // the stick and the pedals drive it (UI/GameBridge.swift)
+        SplashDirector.shared.gameAttached { GameUI.shared.releaseTitle() }
+    }
+
+    private func setUpLayer(device: MTLDevice, native: CGFloat) {
         isMultipleTouchEnabled = true
         metalLayer.device = device
         metalLayer.pixelFormat = Renderer.colorFormat
         metalLayer.framebufferOnly = !settings.metalFX   // the MetalFX output is blitted in
         metalLayer.maximumDrawableCount = 3
-        metalLayer.contentsScale = settings.metalFX ? native : settings.scale
-        contentScaleFactor = metalLayer.contentsScale
-        ClipLayerUIView.scale = metalLayer.contentsScale   // the New Move clip at the city's own density
+        // The layer is the screen's scale; the drawable is `ratio` times its points, and Core
+        // Animation stretches it over the layer (contentsGravity .resize), as the OS compositor
+        // stretches a canvas whose drawing buffer is under `devicePixelRatio` on the web.
+        metalLayer.contentsScale = native
+        contentScaleFactor = native
+        ClipLayerUIView.scale = settings.metalFX ? native : CGFloat(ratio)   // the New Move clip at the city's own density
+        startGovernor()
 
         label.font = .monospacedSystemFont(ofSize: 11, weight: .medium)
         label.textColor = .white
@@ -103,18 +165,109 @@ final class GameView: UIView {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         logURL = docs.appendingPathComponent("perf-\(settings.tag).log")
         try? "".write(to: logURL!, atomically: true, encoding: .utf8)
-        log("[native] config \(settings.tag): scale \(settings.scale) metalfx \(settings.metalFX) shadows \(settings.shadows) fps \(settings.fps) " +
-            "thermal \(thermalName())")
+        log("[native] config \(settings.tag): scale \(settings.scale) metalfx \(settings.metalFX) shadows \(settings.shadows) fps \(fpsCap) " +
+            "msaa \(settings.msaa) thermal \(thermalName())")
 
         let link = CADisplayLink(target: self, selector: #selector(step))
-        let r = Float(settings.fps)
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: r, maximum: r, preferred: r)
         link.add(to: .main, forMode: .common)
         self.link = link
+        paceLink()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.second() }
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    // MARK: Quality, the frame-rate cap and the governor
+
+    /// The display link at the frame-rate cap. The web skips rAF callbacks to reach 30 (main.js
+    /// L9093); the link can simply be asked for 30, which paces evenly on any refresh rate.
+    private func paceLink() {
+        let r = Float(fpsCap)
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: r, maximum: r, preferred: r)
+    }
+
+    /// main.js L706-731: the governor over the drawable's scale, the phone's thermal state into it,
+    /// and the Quality row's resolution and frame rate live from Settings.
+    private func startGovernor() {
+        let d = UserDefaults.standard
+        let native = Double(nativeScale)
+        let off = ["off", "0"].contains(d.string(forKey: "governor") ?? "")
+        let gov = Governor(
+            setPixelRatio: { [weak self] r in self?.setRatio(r) },
+            getPixelRatio: { [weak self] in self?.ratio ?? native },
+            devicePixelRatio: { native },
+            pixelRatioCap: { [weak self] in self?.cap ?? native },
+            enabled: !settings.metalFX && !off,
+            lowCapSteps: d.string(forKey: "govfloor") != "classic",
+            thermal: d.string(forKey: "thermalgov") != "classic",
+            targetMs: { [weak self] in 1000 / Double(min(60, self?.fpsCap ?? 60)) },
+            onChange: { [weak self] text in self?.logQuality(text) })
+        governor = gov
+        // fair holds one step down, serious two, critical the cheapest (Platform/Governor.swift).
+        ThermalSource.shared.onThermal { [weak self] state in
+            self?.log("[native] thermal \(state)")
+            gov.heat(state)
+        }
+        // The Quality row, live: the cap moves and the governor re-derives its ratio from it (not
+        // under `-scale`, which pins it, as `?dpr=` does); the frame rate follows the row unless `-fps`
+        // pins it. Antialiasing is the next launch's, as on the web.
+        GameSettings.shared.onChange { [weak self] v in
+            guard let self else { return }
+            let resolution = RenderQuality.resolution(v)
+            let fps = self.settings.fpsPinned ? self.settings.fps : RenderQuality.frameRate(v)
+            var why: [String] = []
+            if !self.settings.scalePinned && resolution != self.cap {
+                self.cap = resolution
+                gov.reset()
+                self.setRatio(gov.ratio())
+                why.append("cap")
+            }
+            if fps != self.fpsCap {
+                self.fpsCap = fps
+                self.paceLink()
+                why.append("fps")
+            }
+            if !why.isEmpty { self.logQuality("settings: \(v.quality) \(why.joined(separator: "+"))") }
+        }
+    }
+
+    /// Test aids for the heat check and the option table (the simulator has no thumb and no heat):
+    /// `-qualityswap <s>` flips the Quality row `s` seconds in, as a tap on it would; `-heat
+    /// <state>[,s]` hands the governor that thermal state `s` seconds in (default 5), as
+    /// `ProcessInfo.thermalStateDidChangeNotification` would.
+    private func qualityAids() {
+        let d = UserDefaults.standard
+        if d.integer(forKey: "qualityswap") == seconds {
+            GameSettings.shared.set { $0.quality = $0.quality == "ultra" ? "regular" : "ultra" }
+        }
+        if let h = d.string(forKey: "heat")?.split(separator: ","), let state = h.first,
+           (h.count > 1 ? Int(h[1]) ?? 5 : 5) == seconds {
+            log("[native] -heat \(state)")
+            governor?.heat(String(state))
+        }
+    }
+
+    /// The governor's `renderer.setPixelRatio`: the drawable at `r` pixels per point.
+    private func setRatio(_ r: Double) {
+        ratio = r
+        ClipLayerUIView.scale = CGFloat(r)
+        renderer?.sharpen = Float(RenderQuality.sharpen(cap: min(Double(nativeScale), cap)))
+        setNeedsLayout()
+        layoutIfNeeded()
+    }
+
+    /// A `[quality]` line whenever the cap, the ratio, the frame rate or the drawable moves (the
+    /// heat check reads these off the phone's console or Documents/perf-<tag>.log).
+    private func logQuality(_ why: String) {
+        let ds = metalLayer.drawableSize
+        let sharpen = settings.metalFX ? 0 : RenderQuality.sharpen(cap: min(Double(nativeScale), cap))
+        let line = RenderQuality.line(quality: GameSettings.shared.get().quality, cap: cap, ratio: settings.metalFX ? Double(nativeScale) : ratio,
+                                      fps: fpsCap, drawable: (Int(ds.width), Int(ds.height)), samples: settings.msaa, sharpen: sharpen, why: why)
+        let key = line.components(separatedBy: " (").first ?? line
+        if key == lastQuality { return }
+        lastQuality = key
+        log(line)
+    }
 
     // The map under the controls (docs/native.md, "The map in the hand"). The stick and the pedals
     // are `ControlsRecognizer`'s (UI/ControlsView.swift), as they are elements over the canvas on
@@ -243,13 +396,21 @@ final class GameView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let s = metalLayer.contentsScale
+        let s = settings.metalFX ? metalLayer.contentsScale : CGFloat(ratio)
         metalLayer.drawableSize = CGSize(width: (bounds.width * s).rounded(), height: (bounds.height * s).rounded())
+        if bounds.size != loggedBounds && bounds.width > 0 { loggedBounds = bounds.size; logQuality("layout") }
         label.frame = CGRect(x: safeAreaInsets.left + 8, y: 8, width: 520, height: 32)
     }
 
     @objc private func step() {
         guard bounds.width > 0 else { return }
+        // main.js L9103: before the draw, from live frames only (a pause, a run over, the startup
+        // screen are cheap and would read as headroom). A step resizes the drawable, which here only
+        // means the next `nextDrawable()` is the new size.
+        if let governor, let link, !SplashDirector.shared.covering {
+            let m = GameUI.shared.model
+            governor.frame(link.timestamp * 1000, !m.paused && !m.gameOver)
+        }
         let t0 = CACurrentMediaTime()
         var t1 = t0, t2 = t0, t3 = t0
         if let game, let link {
@@ -278,7 +439,10 @@ final class GameView: UIView {
                 CATransaction.commit()
                 renderer?.frame(layer: card.metalLayer)
             }
-        } else if !GameUI.shared.model.irisShut { renderer?.frame(layer: metalLayer) }
+        } else if !GameUI.shared.model.irisShut && !SplashDirector.shared.hidesGame {
+            // Under the startup screen's opaque black, once its warm frames are drawn, nothing.
+            renderer?.frame(layer: metalLayer)
+        }
         noteHitch(t0, t1, t2, t3, CACurrentMediaTime())
     }
 
@@ -327,6 +491,7 @@ final class GameView: UIView {
     private func second() {
         guard let renderer else { return }
         seconds += 1
+        qualityAids()
         let s = renderer.tick()
         let ds = metalLayer.drawableSize
         let line = String(format: "[native] t=%d fps %.0f gpu med %.2f ms p95 %.2f ms thermal %@ drawable %dx%d",
