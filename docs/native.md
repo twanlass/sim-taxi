@@ -110,7 +110,14 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-live 0` | Draw the station's frozen frame alone. On by default except for `-still`, so the parity stills stay frozen. |
 | `-warmup <s>` | Run the traffic this long before the first frame (a live still: `-still x.png -live 1 -warmup 12`) |
 | `-duration <s>`, `-tag <name>` | Timed run that prints a `SUMMARY` line and writes `Documents/summary-<tag>.json`, as the spike does |
-| `-scale`, `-fps`, `-shadows`, `-ao`, `-bloom` | Render knobs for A/Bs. The defaults are the game's look. |
+| `-scale <s>` | Pins the render scale's cap at `s` pixels per point, as `?dpr=` does: the Quality row's resolution half stands aside, the governor still steps below it ([Quality](#quality-antialiasing-and-the-governor-native-quality)). |
+| `-fps <n>` | Pins the frame rate, as `?fps=` does: the Quality row's frame-rate half stands aside. |
+| `-shadows`, `-ao`, `-bloom` | Render knobs for A/Bs. The defaults are the game's look. |
+| `-msaa 0\|1` | As `?msaa=`: 4x MSAA on or off for this launch, beating the Antialiasing row. On means no occlusion target, so no AO, bloom or CRT screen, as on the web. |
+| `-quality <ultra\|regular>`, `-antialias 0\|1` | Test aids: the Quality or Antialiasing row picked and saved before the first frame, as a tap would (Antialiasing, as a tap, takes effect at the next launch). |
+| `-qualityswap <s>` | Test aid: the Quality row flipped `s` seconds in, as a tap on the other option would, to watch the live change in the `[quality]` lines. |
+| `-heat <state>[,s]` | Test aid: the governor handed that thermal state (`fair`, `serious`, `critical`, `nominal`) `s` seconds in (default 5), as the thermal notification would. The simulator never leaves nominal. |
+| `-governor off`, `-govfloor classic`, `-thermalgov classic`, `-sharpen <0..1\|off>` | As `?governor=off`, `?govfloor=classic`, `?thermalgov=classic`, `?sharpen=`. |
 | `-hud 1` | The timing overlay (fps, GPU time, thermal state). Off by default now that the game's own HUD is up. |
 | `-newmove <move>[,t]` | Stills aid (`drift`, `uturn`, `overtake` or `repair`, the depot's card): that move's New Move card opened three seconds in, whatever the gates say (`__taxi.newMove.open(name)`), its clip held at `t` s (`newMove.seek(t)`) |
 | `-uipreview <state>` | The 2D interface over fake data (`UI/UIPreview.swift`; states listed at its top). The game is left alone. |
@@ -868,7 +875,7 @@ the frame:
   faceoff, reveal, the count, the race, the finale and "You lost!"; a forced bust ends the run with
   the `bust` ending and the taxi shoved 2.1 units to the pull-in spot.
 
-### 6. Audio, haptics, Game Center and the thermal governor: ported and traced; the sound and the haptics are wired
+### 6. Audio, haptics, Game Center and the thermal governor: ported and traced; the sound, the haptics and the governor are wired
 
 Merged from `native-audio`. Everything below builds in the app and is checked on the Mac. The
 sound and the haptics run in the app through `Audio/GameSound.swift`, which hangs off `Game`'s hooks
@@ -913,7 +920,7 @@ tapped, `doorClose`, then the chase's `copSkid`s); the race (`snap` asked, `pick
 | `Audio/AppAudio.swift` | The app's one handle: builds the four pieces from the bundle and passes main.js's calls through. iOS only. |
 | `Platform/Haptics.swift`, `HapticPatterns.swift` | `util/haptics.js` on UIKit's feedback generators (held for the app's life, `prepare()`d after each fire) and Core Haptics for the combo patterns, as `ios/SimTaxi/HapticsBridge.swift` and `ComboHaptics.swift` do. |
 | `Platform/GameCenter.swift` | `ios/SimTaxi/GameCenterBridge.swift` on GameKit, as the `GameCenterShell` behind `Game/GameCenterLink.swift` (`util/gamecenter.js`). Wired: see [Game Center](#game-center). |
-| `Platform/Governor.swift` | `src/game/governor.js`, the thermal governor's steps. |
+| `Platform/Governor.swift` | `src/game/governor.js`, the thermal governor's steps. Wired in `App.swift` (`startGovernor`): see [Quality, antialiasing and the governor](#quality-antialiasing-and-the-governor-native-quality). |
 
 The files are bundled **by reference**: project.yml lists `../../assets/audio` as a folder resource,
 so the app carries the same `.m4a` masters and `mix.json` the web serves, as `audio/` (9.8 MB),
@@ -1999,7 +2006,9 @@ The simulator runs on the Mac's GPU, so its stills are good for parity and its t
 These are the checks that only the phone can answer, to run when it is back:
 
 - GPU ms a frame and fps at each station, against the web build's on the same phone (`?perf`).
-- Heat over a ten-minute run, and the thermal governor's steps.
+- Heat over a ten-minute run, and the thermal governor's steps: the `[quality]` lines in the console
+  or `Documents/perf-<tag>.log` ([Quality](#quality-antialiasing-and-the-governor-native-quality)).
+  Then Tyler decides whether the app's default moves to the web's (Regular: 1.7x at 30 fps).
 - 120 Hz: does the frame pacing hold on ProMotion.
 - Touch feel: taps on fares, the pedals, the Joystick-mode stick.
 - Cold launch to first frame (the Metal compile the web pays at boot).
@@ -2014,8 +2023,8 @@ WebGL/WebGPU renderer's own bookkeeping or a tool. Every row they touched now re
 |---|---|---|
 | 05e03db3 scatter (#923) | In: `Game/Scatter.swift`, the hoopers', skaters' and the rink's dodgers, wired in `Game.tick` after the watch (main.js L9421); the rink's with its figures (`Game/Rink.swift`, `Game/SnowDay.swift`). | `tools/peopletrace` (every third pass at the rink): 180 s, 83 runs and 47 dives, state within 1e-9 (max 7.8e-15), nodes within 1e-5 (max 7.9e-6) |
 | 892053a0 Joystick and landscape by default (#936) | Already in: `Settings.swift` has `joystick: true` with `joystickPicked`, `driveButton: false`; the app is landscape-only (`project.yml`). The turn-your-phone sheet is for a browser, not applicable. | Read against `settings.js`/`cleanSettings` |
-| 6942d3ad thermal governor (#931) | Already in: `Platform/Governor.swift` (its row was already this commit) | `node tools/audiotrace.mjs --all`: the governor's 4437 lines the same, max difference 0 |
-| f1b5b198 Regular steps below 1.7x (#924) | Already in `Governor.swift` (`LOW_CAP_FLOOR`); the rest is perf tooling (`?bot&steer=free`, `?matdetail=off`, `gpuWall`): not applicable | The same run (`lowCapSteps` and `LOW_CAP_FLOOR` are in the scripted cases) |
+| 6942d3ad thermal governor (#931) | Already ported: `Platform/Governor.swift` (its row was already this commit); not wired until [`native-quality`](#quality-antialiasing-and-the-governor-native-quality) | `node tools/audiotrace.mjs --all`: the governor's 4437 lines the same, max difference 0 |
+| f1b5b198 Regular steps below 1.7x (#924) | Already ported in `Governor.swift` (`LOW_CAP_FLOOR`), wired since `native-quality`; the rest is perf tooling (`?bot&steer=free`, `?matdetail=off`, `gpuWall`): not applicable | The same run (`lowCapSteps` and `LOW_CAP_FLOOR` are in the scripted cases) |
 | c9b4912d edge fog early-out (#935) | Already in: `fogDisplay` in `Shaders.metal` branches on the same `fogged` test (`edgeFlags.z`) | Read |
 | 8f0ba470 fitted movers' map (#932) | Web renderer only: the port draws one 4096 map for the city and the movers, no second map to fit | — |
 | 1c8c554f movers' map every other frame (#930) | Web renderer only (same reason) | — |
@@ -2214,6 +2223,88 @@ web does by default.
   shows one. Bottom, app only: the racer's plume and band (`-race 1 -raceyes 2.5 -viaframe 1`)
   and the burnout (`-raceyes 1.2 -raceburn 1`); the web has no shot for a race.
 
+## Quality, antialiasing and the governor (`native-quality`)
+
+**The Settings sheet's Quality and Antialiasing rows now change the rendering, and the thermal
+governor steps every frame.** Until this the rows were saved and did nothing (the app drew at 60 fps
+and the screen's full scale whatever they said), and `Platform/Governor.swift` was ported and traced
+but referenced nowhere. What each option does is what the web's does
+(`Render/RenderQuality.swift`, `App.swift`):
+
+| Option | Cap (px per pt) | Frame rate | Sharpen (RCAS) | Main pass | Governor's floor |
+|---|---|---|---|---|---|
+| Ultra | 3, never above the screen's own | 60 | off | as before | 2 |
+| Regular | 1.7 (`RENDER_SCALE`) | 30 | 0.5 | as before | 1.7 × 0.75 = 1.28 |
+| Antialiasing on | (either) | (either) | (either) | 4x MSAA, resolved on tile memory; no occlusion target, so no AO, bloom or CRT (main.js L449: `gpuAo` needs `!msaa`) | (either) |
+
+**The app's default is Ultra; the web's is Regular** (Tyler, 2026-12-16). Regular is 30 fps at
+1.7x; the app shipped at 60 and the screen's scale, and stays there until a heat check on the
+phone decides. `Game/Settings.swift` keeps the web's default (tools/modestrace diffs it against
+settings.js) and the app moves it from outside before the store is first read
+(`RenderQuality.useAppDefaults`). Once per install (`simTaxi.nativeQuality`), a saved Quality other
+than Ultra is moved onto it too: the settings object is saved whole on any change, so a stored
+`regular` from before this build is the web's default written down by a volume slider, not a choice.
+
+**Measured in the simulator** (iPhone 17 Pro, 874 × 402 pt at 3x; `[quality]` and the per-second
+`[native] t=… fps … drawable` lines):
+
+| Option | Drawable | fps | MSAA samples | Sharpen |
+|---|---|---|---|---|
+| Ultra (default) | 2622 × 1206 | 60 | 1 | 0 |
+| Regular | 1486 × 683 | 29-30 | 1 | 0.5 (in the composite) |
+| Ultra + Antialiasing | 2622 × 1206 | 60 | 4 | 0 |
+| Regular + Antialiasing | 1486 × 683 | 30-31 | 4 | 0.5 (its own pass) |
+| Regular, `-heat fair` | 1300 × 598 (ratio 1.488) | 30 | 1 | 0.5 |
+| then Ultra from Settings, still fair | 2294 × 1055 (ratio 2.625) | 60 | 1 | 0 |
+
+The last two rows are one run: the thermal floor stays across a Quality change (`reset()` clears
+the frame-time step only), as on the web. `tools/macstill -quality <q> [-msaa 1]` draws the same
+frames at the same sizes for a look without the simulator; RCAS moves 1.1/255 of the mean pixel at
+Regular (max 63-77), the same with MSAA on its own pass.
+
+**How it is wired.**
+
+- **The drawable is `ratio` times the view's points**; the layer stays at the screen's scale and
+  Core Animation stretches the drawable over it, as the compositor stretches a canvas whose buffer
+  is under `devicePixelRatio`. `ratio` is the governor's (`setPixelRatio`), from
+  `min(nativeScale, cap)`, where `cap` is the row's resolution or `-scale`'s pin.
+- **The frame rate is the display link's** `preferredFrameRateRange`, at 60 or 30. The web skips
+  rAF callbacks to reach 30; a display link can simply be asked, which paces evenly on any refresh.
+- **The governor** steps from the link's timestamps before each draw, on live frames only (not
+  paused, not over, not under the startup screen: main.js L9103), with `targetMs` at
+  `1000 / min(60, frame-rate cap)`. `ThermalSource` feeds it the phone's state.
+- **Live from Settings:** a Quality change moves the cap, resets the governor and resizes the
+  drawable, and re-paces the link (main.js L722-731). Antialiasing is the next launch's, as the web's
+  is (a context attribute there, every pipeline's sample count here); the row already says so.
+- **The sharpen** is RCAS restated in MSL (`rcas` in Shaders.metal): in the composite where the
+  occlusion target is on (game/gpuframe.js `finish`), its own pass on the way to the drawable where
+  it is not (game/gpusharpen.js). It runs while the cap is under 2.
+- **MSAA** puts every main-pass pipeline at 4 samples (`pipe(…, mirror:)`: the wet ground's mirror
+  stays at 1, and so its pipelines are keyed apart) and the weather's in-pass layers with them; the
+  colour and depth samples are memoryless on a device and resolve into the drawable (or into the
+  sharpen's source).
+
+**The `[quality]` line**, for the heat check: one whenever the cap, the ratio, the frame rate or
+the drawable moves, on stdout and in `Documents/perf-<tag>.log`:
+
+```
+[quality] regular cap 1.70 ratio 1.488 fps 30 drawable 1300x598 msaa 1 sharpen 0.50 (governor: dpr 1.49 (thermal fair))
+```
+
+The reason in brackets is `layout` (launch, rotation), `settings: <row> cap+fps`, or the governor's
+own note (`governor: dpr … (N% late | clean for Ns | thermal <state>)`). `[native] thermal <state>`
+marks each state the phone reports.
+
+**Where it differs from the web.**
+
+- The default (above).
+- The sharpen follows the cap live; the web decides it at launch, so there a switch to Regular
+  mid-run has no sharpen until the next load, and a switch to Ultra keeps one.
+- The governor's "follow" (a cap lowered under the ratio) resizes without a `[quality]` line; only
+  its steps and the Settings changes log.
+- The New Move clip's layer (`ClipLayerUIView.scale`) follows the ratio, so the card is drawn at the
+  city's own density.
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is
@@ -2309,6 +2400,7 @@ clone could not resolve the older commits.
 | `Platform/Haptics.swift`, `HapticPatterns.swift` | `src/util/haptics.js`, `ios/SimTaxi/HapticsBridge.swift`, `ComboHaptics.swift` | b6ab0d89 |
 | `Platform/GameCenter.swift`, `UI/GameBridge.swift` (`attachGameCenter`, `showScores`) | `src/util/gamecenter.js`, `src/game/titlescreen.js` (the Scores row), `src/main.js` (`submitArcadeRun`, `initGameCenter`), `ios/SimTaxi/GameCenterBridge.swift` | 275f61bb |
 | `Platform/Governor.swift` | `src/game/governor.js` | 6942d3ad |
+| `Render/RenderQuality.swift`, `App.swift` (`startGovernor`, `paceLink`, `setRatio`), `Render/Renderer.swift` (MSAA, `sharpen`), `Render/Shaders.metal` (`rcas`, `fs_sharpen`) | `src/game/settings.js` (`QUALITIES`), `src/main.js` (`resolutionOf`, the budget's `pixelRatioCap` and `msaa`, `sharpenOn`, the governor's wiring and `frameRateCap`: L405-517, L706-731, L9081-9103), `src/game/gpusharpen.js`, `src/game/gpuframe.js` (the sharpen in `finish`), `src/util/shot.js` (`RENDER_SCALE`, `SHARPEN`) | 8adf26b7 |
 | `Game/StreetMath.swift` | three r0.180 (`Euler` to `Quaternion` on any order, `setFromAxisAngle`, `slerp`) | 07397d63 |
 | `Game/Birds.swift`, `Ducks.swift`, `Gulls.swift` | `src/game/birds.js`, `ducks.js`, `gulls.js` (+ `src/geometry/bird.js`'s numbers) | 07397d63 |
 | `Game/Roadwork.swift` | `src/game/roadwork.js`, `src/geometry/roadworks.js` | 07397d63 |

@@ -1112,7 +1112,7 @@ struct AOU {
     float falloff;
     float maxDepthDiff;
     float glowStrength; // the bloom's composite (game/gpubloom.js), 0 off
-    float pad1;
+    float sharpen;      // the render scale's sharpen (game/gpusharpen.js), 0 off
     // The CRT screen (game/gpucrt.js), each dial already times its strength; 0 is off.
     float4 crtA;        // curvature, scanline, vignette, aberration
     float4 crtB;        // aperture, flicker, time, on
@@ -1166,6 +1166,32 @@ fragment float4 fs_ao(QOut in [[stage_in]], constant AOU& a [[buffer(0)]], depth
 }
 
 
+// The render scale's sharpen (game/gpusharpen.js `rcas`): AMD's RCAS (FidelityFX FSR 1, the
+// sharpen half). A plus of four neighbours and a negative lobe on them sized per channel so the
+// result never leaves the range the five taps span, which is what keeps it from ringing on a hard
+// low-poly edge. On display values, as FSR expects.
+constant float RCAS_LOBE_LIMIT = 0.1875;   // 1/4 - 1/16
+static float3 rcas(texture2d<float> frame, float2 at, float2 texel, float3 e, float strength) {
+    float3 b = frame.sample(linearClamp, at + texel * float2(0, -1)).rgb;
+    float3 d = frame.sample(linearClamp, at + texel * float2(-1, 0)).rgb;
+    float3 f = frame.sample(linearClamp, at + texel * float2(1, 0)).rgb;
+    float3 h = frame.sample(linearClamp, at + texel * float2(0, 1)).rgb;
+    float3 lo = min(min(b, d), min(f, h));
+    float3 hi = max(max(b, d), max(f, h));
+    float3 hitMin = lo / max(hi * 4.0, 1e-4);
+    float3 hitMax = (1.0 - hi) / min(lo * 4.0 - 4.0, -1e-4);
+    float3 perChannel = max(-hitMin, hitMax);
+    float lobe = clamp(max(max(perChannel.r, perChannel.g), perChannel.b), -RCAS_LOBE_LIMIT, 0.0) * strength;
+    return clamp(((b + d + f + h) * lobe + e) / (lobe * 4.0 + 1.0), 0.0, 1.0);
+}
+
+// The sharpen's own pass (game/gpusharpen.js `end`), where no occlusion target carries it.
+fragment float4 fs_sharpen(QOut in [[stage_in]], constant float& strength [[buffer(0)]], texture2d<float> frame [[texture(0)]]) {
+    float2 texel = 1.0 / float2(frame.get_width(), frame.get_height());
+    float3 e = frame.sample(linearClamp, in.uv).rgb;
+    return float4(rcas(frame, in.uv, texel, e, strength), 1.0);
+}
+
 // The frame's last pass (game/gpuframe.js `finish`), inside the CRT screen when it is on
 // (game/gpucrt.js `screen`): the glass bends the lookup, red and blue split at the edges, then the
 // scanlines, the aperture grille, the vignette and the flicker.
@@ -1181,6 +1207,12 @@ static float3 finishAt(constant AOU& a, texture2d<float> frame, texture2d<float>
     float s = shares.r;
     float occ = occlusion.sample(linearClamp, at).r;
     float3 split = float3(frame.sample(linearClamp, atR).r, colour.g, frame.sample(linearClamp, atB).b);
+    // The render scale's sharpen (game/gpuframe.js `finish`), as a difference on the frame's own
+    // texel so the screen's aberrated red and blue take it too.
+    if (a.sharpen > 0.0) {
+        float2 texel = 1.0 / float2(frame.get_width(), frame.get_height());
+        split = clamp(split + rcas(frame, at, texel, colour.rgb, a.sharpen) - colour.rgb, 0.0, 1.0);
+    }
     // **The rim line**, on the pixels the paint marked: one step toward the sun and one up-screen
     // across the frame's own depth; where the step lands on something further back than this panel
     // carried along the step, the pixel is on the body's lit edge. The colour is the pixel's own,
