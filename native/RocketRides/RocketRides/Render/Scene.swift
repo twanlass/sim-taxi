@@ -19,6 +19,8 @@ struct SceneFile {
         let uv: Int?           // 2 floats a vertex
         let wall: Int?         // the fare crystal's pieWall, 1 float a vertex
         let alpha: Int?        // a colour attribute's fourth component (itemSize 4), 1 float a vertex
+        let finish: Int?       // aFinish (util/geo.js `setFinish`), 1 float a vertex
+        let pane: Int?         // aPane (city/buildings.js `stampPanes`), 4 floats a vertex
     }
     /// The tree sway's anchors (tools/kit.mjs): a mesh's vertex count, and its runs of vertices that
     /// share one `aEntry.xy`, as [start, count, x, z].
@@ -51,6 +53,16 @@ struct SceneFile {
         let stencil: Int?; let colorWrite: Bool?; let depthGreater: Bool?
         /// Kit: false where the material stays out of the snow's cover (`userData.snow === false`).
         let snow: Bool?
+        /// The paint (`propMaterial({ gloss })`, util/geo.js `glossShape`), on a PaintNodeMaterial.
+        let gloss: GlossDraw?
+    }
+    struct GlossDraw: Decodable { let amount: Float; let mirror: Float; let room: Bool; let centre: [Float]; let invHalf: [Float] }
+    /// GLOSS_UNIFORMS at the frame (tools/rrsc.mjs `lookState`): the finishes' rows and the rest.
+    struct GlossLook: Decodable {
+        let finishA: [[Float]]; let finishB: [[Float]]; let finishC: [[Float]]; let finishD: [[Float]]
+        let global: [Float]; let flip: [Float]; let streak: [Float]; let rim: [Float]; let rimShape: [Float]
+        let top: [Float]; let horizon: [Float]; let cityOn: Float; let cityBox: [Float]; let ceiling: Float
+        let rimOn: Bool; let rimMaxWorld: Float
     }
     /// A number or a list of them (the fog bank's constants are both).
     struct Nums: Decodable {
@@ -84,6 +96,7 @@ struct SceneFile {
         /// The road's wear map (game/roadpaint.js), RGBA8 in the blob.
         struct RoadPaint: Decodable { let width: Int; let height: Int; let offset: Int }
         let roadPaint: RoadPaint?
+        let gloss: GlossLook?
     }
     struct Proc: Decodable {
         let lite: Bool; let uniforms: [String: [Float]]; let tint: [[Float]]; let blooms: [[Float]]; let bloomMean: [Float]

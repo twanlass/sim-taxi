@@ -29,6 +29,13 @@ if let at = UserDefaults.standard.string(forKey: "splash").flatMap(Double.init) 
     exit(0)
 }
 let renderer = try Renderer(device: device, settings: settings)
+// -station <dir>: the station's frozen frame alone, its own camera and movers, as tools/stills.sh
+// draws it in the simulator (no game, so nothing poses over it): the parity stills on the Mac's GPU,
+// for when another session owns the simulator.
+if settings.station != nil {
+    renderer.writeStill(to: settings.still ?? "still.png")
+    exit(0)
+}
 let game = try Game(kit: renderer.kit)
 game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
 game.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
