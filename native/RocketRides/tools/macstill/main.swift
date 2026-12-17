@@ -37,7 +37,22 @@ if let d = UserDefaults.standard.string(forKey: "drive")?.split(separator: ",").
     game.stick = StickVector(dx: d[0], dy: d[1], len: (d[0] * d[0] + d[1] * d[1]).squareRoot())
     game.setPedal("gas")
 }
-for _ in 0..<UserDefaults.standard.integer(forKey: "steps") { game.tick(Game.step) }
+func numbersOf(_ key: String) -> [Double] {
+    UserDefaults.standard.string(forKey: key)?.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) } ?? []
+}
+// -viaframe 1: the steps go through `frame` (the run flow, the crash replay, the slow motion), as
+// the app's own -steps do, rather than straight to `tick`.
+let viaFrame = UserDefaults.standard.bool(forKey: "viaframe")
+// -replayat "shot,u": with -viaframe, stop as soon as the crash replay is on that cut (0-2) at `u`
+// seconds of sim time from the impact or later (negative is the approach), for a still of a cut.
+let replayAt = numbersOf("replayat")
+for _ in 0..<UserDefaults.standard.integer(forKey: "steps") {
+    if viaFrame { game.frame(Game.step) } else { game.tick(Game.step) }
+    if replayAt.count == 2, let p = game.crash?.replay.progress(), p.shot == Int(replayAt[0]), p.u >= replayAt[1] {
+        print("[macstill] replay: cut \(p.shot) at u \(p.u)")
+        break
+    }
+}
 game.titleAid()   // -titleat <t> [-titleplay <p>]: the title's slide, and Play's ease onto the door
 if UserDefaults.standard.bool(forKey: "strike") { game.strikeNow() }
 // -close "zoom[,x,z]", as App.swift reads it: the camera cut onto the taxi (or onto x, z).

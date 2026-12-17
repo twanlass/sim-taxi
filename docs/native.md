@@ -146,7 +146,8 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-titleat <t>` | Stills aid: the title's first `t` seconds run in fixed steps (the slide's clock at exactly t after round(60 t) frames, the traffic running behind it), whatever `-still` says about skipping the title. Prints a `[title]` line with the clock and the camera. The web's twin is `tools/titlestills.mjs`, which holds every `requestAnimationFrame` and hands them out one at a time. `shots/title.jpg`. |
 | `-titleplay <p>` | With `-titleat`: then Arcade is pressed (no backstory), and the frames run until the camera has covered `p` (0 to 1) of the way from where the slide had it to the depot door, or until the opening's approach hands over, whichever is first. `[title] play +n progress …` says where it stopped. |
 | `-bust <s>` | Test aid (Game/GameStory.swift `StoryDebug`): `s` seconds after the handover, `bustByPolice` as if a cruiser had rammed the taxi's right flank at 12 u/s: the dent, the shove, the pull-in under the iris and the Busted! ending. Prints `[story] -bust`. No web twin (`bustByPolice` is not on `__taxi`). |
-| `-crashguest 1` | With `-crash`: the taxi is driven into a guest car only (the street racer with `-race 1`), for a still of the racer's wreck. |
+| `-crashguest <1\|race\|garbage\|fire\|plow>` | With `-crash`: the taxi is driven into a guest car only: any (`1`), or that owner's (the street racer with `-race 1`, the garbage truck with `-garbage soon`, the fire engine with `-fire soon`, the plow with `-snow 0.6 -plow 1`), for a still of its wreck ([Guest cars' wrecks](#guest-cars-wrecks-and-the-replays-other-cars-native-wrecks)). The `[crash]` line names which. |
+| `-garbage soon`, `-fire soon` | As `?garbage=soon` and `?fire=soon`: the garbage truck's first run, or a fire and its engine, a few seconds in. |
 | `-uipreview sirenglow\|robberyglow\|replayflash`, `-flashat <p>` | The screen's washes alone over `-uibg black` (the HUD away): a lit cruiser off the right edge, the getaway's six blooms at full strength (`RobberyGlow.update(1, true, 0.05)`), the replay's white flash held at progress `p` (default 0.25). `shots/small-looks-2.jpg`. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up, the startup screen is its quick fade alone. |
@@ -1561,13 +1562,88 @@ Each checked against rule zero first (on the web's default path, and reachable i
 | The racer's wreck | Ported. The web clones `rival.shell` for the wreckage; the app draws the wreck with the live `race-rival` group, which nothing else needs until the run resets: `CrashWire` writes its stand-in's pose and scorch into `RaceWreck.draw` and `Race.poseWreck` places the group there, the dissolve off, the glow at the clone's opacity 1, the ghost outlines hidden, `tint`/`toward` on every draw; `Race.reset` puts it all back. `raceRivalWreckWarm` stays unused: it is three's shader warm-up. **And a crash fix**: a guest car has `instanceIndex` -1, and `writeWreckShell`/`collapseWreck` wrote at that slot through an unsafe pointer, so wrecking the taxi into *any* guest (the racer, the garbage truck, the fire engine, the plow) trapped the app; both now return for a guest, as the web's negative typed-array writes do nothing. | Sheet row 4 left: `-race 1 -crash 7 -crashguest 1 -steps 720 -close 14` (it trapped before the guard). App only: the web has no hook to wreck into the racer |
 | `keepClear` for the donut cruiser | Wired: `tools/streetstate/donut.mjs` bakes `donutSite.carPoints` into `Data/street.json` (`donut`; five points at x 6.35, z -58.85 to -52.85 in 71624), and `Game.buildStreetLife` hands them to `Roadwork`. | `keepClear`'s test is in streettrace `roadwork` (scripted points, exact); the bake re-ran with `--only donut`, every other section unchanged |
 
-**Still not drawn**: the garbage truck's, fire engine's and plow's own wrecks (their `guestWreck`
-returns a pose and hides the live shell; the web clones the shell) — the same `poseWreck` trick
-would serve each. And the replay tapes only the taxi's tree, not the guests' skin roots
-(`traffic.drawnRoots` on the web), so a guest is missing from a crash replay.
+The garbage truck's, fire engine's and plow's own wrecks, and the guests on the replay's tape,
+followed in [Guest cars' wrecks](#guest-cars-wrecks-and-the-replays-other-cars-native-wrecks).
 
 `tools/storytrace/build.sh` now leaves out `SmashWire.swift` (an extension over `Game`, which the
 trace cannot build), which had broken every storytrace build since `native-smashpay`.
+
+## Guest cars' wrecks and the replay's other cars (`native-wrecks`)
+
+Both on the web's default path: the garbage truck (off only under
+`?garbage=classic`), the fire engine and the street racer (the day's rules permitting) come on in
+ordinary runs, the plow wherever there is snow, and every wreck outside shot mode runs the replay.
+
+**What the web's replay records** (game/replay.js `createTape`, main.js L3064): every dynamic
+`InstancedMesh` but `boat-wake` (the ambient cars and trucks, their wheels, bumpers and lamp pods,
+the police cars, the wreck's and the weather's particle pools) and every node under each of
+`traffic.drawnRoots`: the taxi's group and every group a car has worn through `wearSkin` (the
+patrol cruiser, the racer, the garbage truck, the fire engine, the plow, the robotaxis). The app
+already taped the first half (every pool in `Game.liveVehicles`, the traffic's included) and the
+taxi's tree; it was missing the guests' groups, so a guest stood frozen where the wreck left it
+(hidden) for the whole approach of every cut and popped in with the fireball, which is the bug
+the web's `drawnRoots` comment describes.
+
+**The wreck.** On the web each owner's `wreck()` answers `guestWreck` with a *clone* of its shell
+(ghost outlines stripped, materials cloned at `alphaHash = false`, `opacity = 1`, the beacon or the
+siren pods hidden) at the group's world transform, and hides the live shell. The app keeps no
+clone, as the racer's port already didn't: the kit has one group per guest and nothing else needs
+it until the reset or a new car, so the wreck is drawn by the live group. Shared now in
+`Game/GuestWreck.swift`: `GuestWreck` (the racer's `RaceWreck`, `GarbageWreck` for the garbage
+truck and the plow, `FireWreck`) carries `draw`, the clone's state this frame, and
+`GuestWreckPainter` poses the owner's group from it after the owner's own pose: the pose, the
+shell shown, the hidden parts hidden, the outlines off, the scorch (`tint`/`toward`) and the
+vanish's fade on every draw. `CrashWire.drawGuestWrecks` writes each `draw` off the wreckage's
+stand-in (`guestWreckDraw`, Game/GuestTape.swift) after the traffic **and after every replay
+step**, whose `wreckage.seek` hides a `hideBefore` stand-in before the impact: a hidden `draw`
+hands the group back to its owner, so the replay shows the live guest the tape recorded until t0
+and the clone from then on, as the web's two objects do. The wreck is cleared at
+`.wreckageClear` (the clone off the scene), when a crushed one finishes vanishing, and when the
+owner brings a new car on (the one place the app's single group differs from the web's two: a
+crush wreck still fading when the next truck appears is dropped).
+
+**The tape.** Each owner (`TapedGuest`: `Race`, `Garbage`, `Fire`, `SnowDay` for the plow) hands
+over its `wearSkin` root and `GuestTapePart`s, its pose state as nodes: the group's position and
+quaternion, the shell's visibility, the wheels' steer (a one-axis turn, read back as an angle off
+the blend), and per owner the lid's hinge and beacon, the ladder's two joints and the pods, the
+plow's beacon. The cruisers are taped the same way from `Police`'s state (drawn in the traffic's
+pools while worn, which the tape already had; by their own shell once let loose). `CrashWire`
+wraps them as `GuestTapeNode`s and hands the tape the taxi's tree plus each root in
+`traffic.drawnRoots` order, asked every sample, so a guest dressed mid-run is taped from its first
+frame. The replay writes the owners' state, their `pose()` draws it, `Tape.restore` puts the live
+frame back. `SnowDay` keeps the plow shell's visibility as its own state (`shellShown`) for this;
+`Plow.beaconVisible` is settable. The robotaxis (game/robotaxi.js) are not ported, so not taped.
+
+| What | Decision | How proven |
+|---|---|---|
+| The garbage truck's, fire engine's and plow's wrecks | Ported (drawn by the live group, as the racer's) | `tools/crashtrace/guestwreck.mjs` (below); sheet row 1 |
+| The guests on the replay's tape | Ported (the racer, the three trucks, the cruisers' loose shells) | crashtrace `guestwreck`; sheet row 2 |
+| The ambient cars, trucks and police cars on the tape | Already taped (the traffic's pools) | crashtrace `replay` (unchanged) |
+| The robotaxis | Not ported at all, so not taped | — |
+
+**Motion.** `node tools/crashtrace.mjs guestwreck`, `tools/crashtrace/build.sh GuestWreck`: the
+tape handed a live roots set (the taxi's group, then a guest truck's group added at frame 40 as
+`wearSkin` does), the guest driven by a scripted skin (pose, steer, a blinking beacon), the wreck at
+frame 150 as `onImpact` does it (the taxi to the wreckage; the owner's `wreck()` clone, the live
+shell hidden; the clone to the wreckage with `hideBefore` and a truck's footprint; `arm`; the forced
+sample), the beat to 170, then the three cuts on uneven wall steps and the hand-back. The Swift
+side runs the owners' `GuestTapePart`s through `GuestTapeNode`, and `guestWreckDraw` after every
+step. Each sample: the guest's group, shell, a wheel and the beacon as the tape posed them, the
+clone's pose and visibility, and the clone's two paints (on the app, what the renderer makes of
+the draw: `lerp(base * tint, toward.rgb, toward.a)`). **317 samples, 20376 numbers: state 8.9e-16,
+buffers 4.8e-8.** Every other crashtrace module unchanged.
+
+**Looks.** `shots/guest-wrecks.jpg`, app only (`tools/macstill`): the web has no hook to wreck the
+taxi into a chosen guest (`__taxi.wreck()` takes the nearest car, and leaves the taxi where its
+lane put it). Row 1: the wrecks at the end beat, `-play arcade -vignette 0 -tutorial 0` with
+`-garbage soon -crash 4 -crashguest garbage -steps 600 -close 14`, `-fire soon -crash 9
+-crashguest fire -steps 900 -close 16`, `-snow 0.6 -plow 1 -crash 4 -crashguest plow -steps 600
+-close 16`. Row 2: the replay's first cut, `-viaframe 1 -steps 3000 -replayat "0,-0.12"` (the
+engine driving in, siren lit) and `"0,0.05"` (its wreck has taken over), and the racer's approach
+(`-play story -race 1 -crash 7 -crashguest race`), which before this was a frozen hidden group.
+`tools/macstill` gained `-viaframe 1` (its `-steps` through `Game.frame`, the run flow and the
+replay, as the app's are) and `-replayat "cut,u"` (stop on that cut at `u` sim seconds from the
+impact, negative before).
 
 ## The effects' own shaders (`native-shaders`)
 
@@ -2060,6 +2136,7 @@ clone could not resolve the older commits.
 | `Game/PoliceHeli.swift` | `src/game/policeheli.js`; main.js `heliTarget` (untraced) | 91374738 |
 | `Game/GameShaders.swift`, `Render/Shaders.metal`: effects, L fade, tree sway | `src/game/gpultrain.js`, `policeheli.js`, `manholesteam.js`, `treesway.js`, `windshield.js`, `src/geometry/lights.js` (`coneNodes`) | 5228e06f |
 | `Game/Race.swift`, `Hydraulics.swift` | `src/game/race.js`, `hydraulics.js` | 91374738 |
+| `Game/GuestWreck.swift`, `GuestTape.swift`; the wreck and tape hooks in `Race`, `Garbage`, `Fire`, `SnowDay`, `CrashWire` | `src/game/race.js`, `garbage.js`, `fire.js`, `plow.js` (`wreck()`), `src/sim/traffic.js` (`drawnRoots`, `wearSkin`, `wreckShell`), `src/game/replay.js` (`roots`), `src/main.js` L3064-3075, L4372-4390 | 8adf26b7 |
 | `Game/CashTrail.swift`, `CopLights.swift`, `SirenGlow.swift`, `RobberyGlow.swift`, `EffectsShared.swift` | `src/game/cashtrail.js`, `coplights.js`, `sirenglow.js`, `robberyglow.js` | 91374738 |
 | `Game/Splash.swift`, `SplashPlayer.swift`, `Render/SplashRenderer.swift`, `Render/Splash.metal`, `UI/SplashHost.swift` | `src/game/splash.js`, `src/boot.js`, `src/game/loadbar.js` | 8adf26b7 |
 | `Game/SplashLogo.swift` | `src/game/splashlogo.js`, `src/game/logoglyphs.js` | 8adf26b7 |

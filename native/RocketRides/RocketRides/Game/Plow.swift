@@ -66,7 +66,8 @@ final class Plow {
     /// POSE: `rig.shell.visible` (kit `snowplow` > shell), `rig.beacon.visible`, and the faders'
     /// `material.opacity` = `state.fade` (LOOK: the shell fades in over PLOW_FADE_TIME).
     private(set) var shellVisible = false
-    private(set) var beaconVisible = false
+    /// Settable for the crash replay's tape (Game/SnowDay.swift).
+    var beaconVisible = false
 
     private let rng: Rng
     private let snow: Snow

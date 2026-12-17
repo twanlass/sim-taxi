@@ -467,6 +467,7 @@ final class Game {
         // L3551: the squall's rain puts a fire out and keeps one from starting. The weather is built after this, so both are read late.
         fire = Fire(kit: kit, data: FireData.load(street), rng: Rng(run + 611), traffic: traffic,
                     blocked: { [unowned self] in traffic.taxi.staged || (self.story?.getaway() ?? false) || (self.fares?.state.gameOver ?? false) },
+                    soon: UserDefaults.standard.string(forKey: "fire") == "soon",   // `?fire=soon`
                     rainAt: { [unowned self] x, z in self.weather?.squall?.rainAt(x, z) ?? 0 },
                     rainSoon: { [unowned self] x, z, ahead in self.weather?.squall?.rainSoon(x, z, ahead) ?? 0 })
         // main.js L2850: the diesel puffs out of the stack, off the shared dust pool (its own stream).
@@ -476,6 +477,7 @@ final class Game {
                             findRouteOnto: { car, to, d in findRouteOnto(planOrigin(car), to, d, .service) },
                             setHazardLanes: { setHazardLanes($0, "garbage") }),
                           blocked: { [unowned self] in self.fares?.state.gameOver ?? false },
+                          soon: UserDefaults.standard.string(forKey: "garbage") == "soon",   // `?garbage=soon`
                           exhaust: { [unowned self] x, z, yaw, size, spread, y, drift, opacity in
                               self.fx?.dust.add(x, z, yaw, size, spread, tint: colorHex(GARBAGE_PUFF_TINT), y: y, drift: drift, opacity: opacity) },
                           exhaustRng: Rng(run + 737))

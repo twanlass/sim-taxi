@@ -96,7 +96,8 @@ final class CrashWire {
     private final class Shell {
         let car: Car
         let node: CrNode
-        /// What a guest's owner handed over (`guestWreck`): the racer's draws its own shell.
+        /// What a guest's owner handed over (`guestWreck`): its live group draws the clone
+        /// (Game/GuestWreck.swift).
         var guest: AnyObject? = nil
         init(car: Car, node: CrNode) { self.car = car; self.node = node }
     }
@@ -122,17 +123,49 @@ final class CrashWire {
     private var store: [String: InstanceSet] = [:]
     private var tracks: [String: TapeSetTrack] = [:]
     private var trackOrder: [String] = []
-    private lazy var tapeRoots: [TapeNode] = {
+    /// The tape's nodes (main.js L3075 `roots: traffic.drawnRoots`): the taxi's tree, then every
+    /// group a guest has worn (`wearSkin`), in the order they were first dressed, each as its
+    /// owner's state (Game/GuestWreck.swift). Asked every sample, so a guest dressed mid-run is
+    /// taped from its first frame, and one wrecked or retired stays on.
+    private lazy var taxiTapeNodes: [TapeNode] = {
         var out: [TapeNode] = []
         func walk(_ n: CrNode) { out.append(n); for c in n.children { walk(c) } }
         walk(taxiGroup)
         return out
     }()
+    private var guestTapeNodes: [ObjectIdentifier: [TapeNode]] = [:]
+    private var tapeRoots: [TapeNode] {
+        var out = taxiTapeNodes
+        for id in game.traffic.drawnRoots {
+            if guestTapeNodes[id] == nil, let g = guestTapeSources().first(where: { ObjectIdentifier($0.root) == id }) {
+                guestTapeNodes[id] = g.parts.map(GuestTapeNode.init)
+            }
+            out += guestTapeNodes[id] ?? []
+        }
+        return out
+    }
+    /// Every owner that dresses a car in a group of its own: the racer, the garbage truck, the fire
+    /// engine, the plow, and the cruisers (sim/police.js; drawn in the traffic's pools while worn,
+    /// which the tape has already, and by their own shell once let loose).
+    private func guestTapeSources() -> [(root: AnyObject, parts: [GuestTapePart])] {
+        var out: [(root: AnyObject, parts: [GuestTapePart])] = []
+        let owners: [TapedGuest?] = [game.story?.race, game.garbage, game.fire, game.snowScene]
+        for case let o? in owners { out.append((o.tapeRoot, o.tapeParts)) }
+        for c in game.story?.cruisers ?? [] {
+            out.append((c, [
+                .pose({ [unowned c] in c.position }, { [unowned c] in c.position = $0 },
+                      { [unowned c] in c.quaternion }, { [unowned c] in c.quaternion = $0 }),
+                .shown({ [unowned c] in c.shellVisible }, { [unowned c] in c.shellVisible = $0 }),
+                .turn(1, { [unowned c] in c.wheelAngle }, { [unowned c] in c.wheelAngle = $0 }),
+            ]))
+        }
+        return out
+    }
 
     /// `-crash <seconds>`: that long into the run, drive the taxi into the nearest car.
     private var forceAt: Double?
-    /// `-crashguest 1`: `-crash` picks only a guest car (the street racer, with `-race 1`).
-    private var forceGuest = false
+    /// `-crashguest <1|race|garbage|fire|plow>`: `-crash` picks only a guest car, any one or that one.
+    private var forceGuest: String? = nil
     private var runTime = 0.0
     private var forced = false
 
@@ -229,7 +262,7 @@ final class CrashWire {
 
         let d = UserDefaults.standard
         if d.object(forKey: "crash") != nil { forceAt = max(0, d.double(forKey: "crash")) }
-        forceGuest = d.bool(forKey: "crashguest")
+        if let g = d.string(forKey: "crashguest"), g != "0" { forceGuest = g }
         if let kit { bind(kit) }
     }
 
@@ -392,6 +425,7 @@ final class CrashWire {
         crushShells.removeAll { shell in
             if shell.node.visible { return false }
             game.traffic.collapseWreck(shell.car)
+            (shell.guest as? GuestWreck)?.draw = nil
             return true
         }
     }
@@ -420,23 +454,23 @@ final class CrashWire {
         collisions.update(dt)
         taxiDamage.update(dt)
         carDamage.update(dt)
-        for shell in shells + crushShells {
-            if let rw = shell.guest as? RaceWreck {
-                // The racer's wreck is its own group (Race.poseWreck): a guest has no ambient slot
-                // to write, so the stand-in's pose and scorch go to the racer.
-                let n = shell.node
-                rw.draw = RaceWreck.Draw(
-                    position: SIMD3(Float(n.position.x), Float(n.position.y), Float(n.position.z)),
-                    quaternion: simd_quatf(ix: Float(n.quaternion.x), iy: Float(n.quaternion.y), iz: Float(n.quaternion.z), r: Float(n.quaternion.w)),
-                    scale: SIMD3(Float(n.scale.x), Float(n.scale.y), Float(n.scale.z)), visible: n.visible,
-                    tint: SIMD3(Float(n.tint.x), Float(n.tint.y), Float(n.tint.z)),
-                    toward: SIMD4(Float(CrashPalette.wreckChar.x), Float(CrashPalette.wreckChar.y), Float(CrashPalette.wreckChar.z), Float(scorchMix(n))))
-                continue
-            }
+        for shell in shells + crushShells where !(shell.guest is GuestWreck) {
             traffic.writeWreckShell(shell.car, shell.node.visible ? shell.node.matrix : zeroMatrix, keep: shell.node.tint.x,
                                     mix: scorchMix(shell.node), soot: CrashPalette.wreckChar)
         }
+        drawGuestWrecks()
     }
+
+    /// A guest has no ambient slot to write: its wreck is drawn by its owner's own group
+    /// (Game/GuestWreck.swift), so the stand-in's pose, scorch and fade go to the owner. Also after
+    /// each replay step, whose `wreckage.seek` moves the stand-ins while nothing else runs.
+    private func drawGuestWrecks() {
+        for shell in shells + crushShells {
+            guard let gw = shell.guest as? GuestWreck else { continue }
+            gw.draw = guestWreckDraw(shell.node, mix: scorchMix(shell.node))
+        }
+    }
+
 
     /// How far a shell's paint has gone toward `wreckChar` (game/wreckage.js `SCORCH_MIX * burn`).
     private func scorchMix(_ node: CrNode) -> Double { wreckage.entries.first { $0.object === node }?.mix ?? 0 }
@@ -488,6 +522,7 @@ final class CrashWire {
     func replayFrame(_ wallDt: Double) -> Bool {
         guard replay.active() else { return false }
         replay.update(wallDt)
+        drawGuestWrecks()
         if !replay.active() {
             if let flow = game.flow { game.perform(flow.replayEnded()) }
         } else if irisOnTaxi, !Game.reducedMotion(), let at = replay.progress(), at.shot == REPLAY_SHOTS - 1 {
@@ -570,9 +605,10 @@ final class CrashWire {
             irisOnTaxi = false
         case .wreckageClear:
             wreckage.clear()                         // the taxi's group is put back, and kept
+            for shell in shells { (shell.guest as? GuestWreck)?.draw = nil }   // the clone off the scene
             shells.removeAll()
         case .crushClear:
-            for shell in crushShells { traffic.collapseWreck(shell.car) }
+            for shell in crushShells { traffic.collapseWreck(shell.car); (shell.guest as? GuestWreck)?.draw = nil }
             crushShells.removeAll()
             crushPops.removeAll()
             crushSlowMo.reset()
@@ -654,7 +690,7 @@ final class CrashWire {
         if runTime < at { return }
         var best: Car? = nil
         var bestD = Double.infinity
-        for car in game.traffic.cars where car !== taxi && !car.crashed && !car.staged && car.state == "drive" && (!forceGuest || car.guest) {
+        for car in game.traffic.cars where car !== taxi && !car.crashed && !car.staged && car.state == "drive" && (forceGuest == nil || car.guest && guestKind(car) != nil && (forceGuest == "1" || guestKind(car) == forceGuest)) {
             if car.lane.length - car.s < FORCE_GAP { continue }         // room ahead of it on its own lane
             // On the flat: an arched bridge's deck would put the wreck four units up in the air.
             let ax = car.x + cos(car.yaw) * FORCE_GAP, az = car.z - sin(car.yaw) * FORCE_GAP
@@ -669,7 +705,18 @@ final class CrashWire {
         taxi.hp = 1
         game.freeDrive?.place(x: x, z: z, yaw: victim.yaw + Double.pi, v: FORCE_SPEED)
         game.setPedal("gas")
-        print("[crash] -crash: the taxi put \(Int(FORCE_GAP)) in front of car \(victim.instanceIndex), facing it")
+        print("[crash] -crash: the taxi put \(Int(FORCE_GAP)) in front of car \(victim.instanceIndex)\(guestKind(victim).map { " (the \($0))" } ?? ""), facing it")
+    }
+
+    /// Which owner dressed a guest, for `-crashguest`: race, garbage, fire or plow.
+    private func guestKind(_ car: Car) -> String? {
+        guard car.guest, let root = car.skinRoot else { return nil }
+        let id = ObjectIdentifier(root)
+        if let r = game.story?.race, ObjectIdentifier(r.tapeRoot) == id { return "race" }
+        if let g = game.garbage, ObjectIdentifier(g.tapeRoot) == id { return "garbage" }
+        if let f = game.fire, ObjectIdentifier(f.tapeRoot) == id { return "fire" }
+        if let p = game.snowScene, ObjectIdentifier(p.tapeRoot) == id { return "plow" }
+        return nil
     }
 
     // MARK: - The kit bridge

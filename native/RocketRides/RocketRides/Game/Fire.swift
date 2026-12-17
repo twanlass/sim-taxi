@@ -182,11 +182,9 @@ struct FireSite {
 }
 
 /// What `car.guestWreck` hands the crash: where the engine's shell stood when it was hit. The
-/// integrator leaves a copy of the kit's `fire-engine-shell` there (pods hidden, opacity 1).
-final class FireWreck {
-    let position: SIMD3<Double>, quaternion: SIMD4<Double>
-    init(position: SIMD3<Double>, quaternion: SIMD4<Double>) { self.position = position; self.quaternion = quaternion }
-}
+/// web leaves a clone of the engine's shell there (pods hidden, opacity 1).
+/// The app draws it with the live group (Game/GuestWreck.swift).
+final class FireWreck: GuestWreck {}
 
 final class FireState {
     /// waiting   counting down to the next fire
@@ -223,7 +221,7 @@ final class FireState {
     var exit: (i: Int, j: Int)? = nil
 }
 
-final class Fire {
+final class Fire: TapedGuest {
     let state = FireState()
     let flames: FirePool, smoke: FirePool, water: FirePool
 
@@ -250,6 +248,7 @@ final class Fire {
     let group: KitNode?
     private let shell: KitNode?, ladderYaw: KitNode?, ladderPitch: KitNode?
     private let wheels: [KitNode], pods: [KitNode], faders: [KitNode]
+    private let kit: Kit?
 
     /// `createFire({ rng, scene, blocks, traffic, blocked, soon, rainAt, rainSoon })`.
     init(kit: Kit?, data: FireData, rng: Rng, traffic: Traffic, blocked: @escaping () -> Bool = { false }, soon: Bool = false,
@@ -257,6 +256,7 @@ final class Fire {
          rainSoon: @escaping (Double, Double, Double) -> Double = { _, _, _ in 0 }) {
         self.rng = rng; self.traffic = traffic; self.data = data
         self.blocked = blocked; self.rainAt = rainAt; self.rainSoon = rainSoon
+        self.kit = kit
         let g = kit?.node("fire-engine")
         group = g
         func find(_ name: String) -> KitNode? { g.flatMap { kit?.node(name, under: $0) } }
@@ -438,8 +438,9 @@ final class Fire {
         if truck == nil { truck = traffic.enterGuest(near: near) }
         guard let truck else { return false }
         // The kit's group is what the crash replay's tape records; with no kit, the module itself.
-        traffic.wearSkin(truck, { [unowned self] pos, quat, car in self.skin(pos, quat, car) }, group ?? self)
+        traffic.wearSkin(truck, { [unowned self] pos, quat, car in self.skin(pos, quat, car) }, tapeRoot)
         truck.guestWreck = { [unowned self] in self.wreck() }
+        lastWreck = nil         // one group: a new engine takes it back from a wreck still lying (a crush)
         truck.route = []
         truck.chase = RESPONSE_CHASE
         state.truck = truck
@@ -534,6 +535,7 @@ final class Fire {
     private func wreck() -> AnyObject? {
         let shell = FireWreck(position: enginePosition, quaternion: engineQuaternion)
         shellVisible = false
+        lastWreck = shell
         return shell
     }
 
@@ -749,7 +751,27 @@ final class Fire {
         // which the node's `dissolve` asks the renderer for. The pods are in the bloom as 'siren'
         // (main.js L3554, `markEmissive`): the kit bakes them with the siren's level.
         for node in faders { node.dissolve = true; node.opacity = Float(state.fade) }
+        painter?.pose(lastWreck)
     }
+
+    /// The last shell handed to the crash (`guestWreck`): its clone is drawn by the live group
+    /// (Game/GuestWreck.swift), both pods hidden, as `wreck()` leaves the web's.
+    private(set) var lastWreck: FireWreck? = nil
+    private lazy var painter = GuestWreckPainter(kit: kit, group: group, shell: shell, hidden: pods)
+
+    /// The replay's tape over the engine's group: the group, the shell, the wheels' steer, the
+    /// ladder's two joints and the pods (Game/GuestWreck.swift).
+    var tapeRoot: AnyObject { group ?? self }
+    private(set) lazy var tapeParts: [GuestTapePart] = [
+        .pose({ [unowned self] in enginePosition }, { [unowned self] in enginePosition = $0 },
+              { [unowned self] in engineQuaternion }, { [unowned self] in engineQuaternion = $0 }),
+        .shown({ [unowned self] in shellVisible }, { [unowned self] in shellVisible = $0 }),
+        .turn(1, { [unowned self] in wheelAngle }, { [unowned self] in wheelAngle = $0 }),
+        .turn(1, { [unowned self] in ladderYawY }, { [unowned self] in ladderYawY = $0 }),
+        .turn(2, { [unowned self] in ladderPitchZ }, { [unowned self] in ladderPitchZ = $0 }),
+        .shown({ [unowned self] in podVisible[0] }, { [unowned self] in podVisible[0] = $0 }),
+        .shown({ [unowned self] in podVisible[1] }, { [unowned self] in podVisible[1] = $0 }),
+    ]
 
     /// The instanced pools, by their names in the scene.
     func instances() -> [String: InstanceSet] {
