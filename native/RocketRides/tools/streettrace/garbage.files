@@ -2,3 +2,4 @@
 # Game/Route.swift).
 RocketRides/Game/Garbage.swift
 RocketRides/Game/Route.swift
+RocketRides/Game/GuestWreck.swift

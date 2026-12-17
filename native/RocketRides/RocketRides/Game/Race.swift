@@ -263,18 +263,12 @@ struct RaceRivalMesh {
 }
 
 /// What `guestWreck` hands the wreck path: the shell as it stood, off the road for good.
-final class RaceWreck {
-    let position: SIMD3<Double>, quaternion: SIMD4<Double>
+/// Drawn by the live group (Game/GuestWreck.swift).
+final class RaceWreck: GuestWreck {
     let mesh: RaceRivalMesh
-    /// The shell as the crash's wreckage leaves it this frame (Game/CrashWire.swift writes it from
-    /// its stand-in): the pose, and the scorch's `tint` and `toward` (game/wreckage.js).
-    struct Draw {
-        var position: SIMD3<Float>, quaternion: simd_quatf, scale: SIMD3<Float>, visible: Bool
-        var tint: SIMD3<Float>, toward: SIMD4<Float>
-    }
-    var draw: Draw? = nil
     init(position: SIMD3<Double>, quaternion: SIMD4<Double>, mesh: RaceRivalMesh) {
-        self.position = position; self.quaternion = quaternion; self.mesh = mesh
+        self.mesh = mesh
+        super.init(position: position, quaternion: quaternion)
     }
 }
 
@@ -297,7 +291,7 @@ func raceQuatXYZ(_ ex: Double, _ ey: Double, _ ez: Double) -> SIMD4<Double> {
     return SIMD4(s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3, c1 * c2 * s3 + s1 * s2 * c3, c1 * c2 * c3 - s1 * s2 * s3)
 }
 
-final class Race {
+final class Race: TapedGuest {
     /// One frame of the underglow's beat follower: `level` in, `p.pulse` (0..1) out.
     @discardableResult static func pulseStep(_ p: inout RacePulse, _ level: Double, _ dt: Double) -> Double {
         p.avg += (level - p.avg) * (1 - exp(-dt / RaceK.BEAT_AVG))
@@ -550,6 +544,7 @@ final class Race {
         guard let car = traffic.enterGuest(near: XZ(x: at.x, z: at.z), isTruck: false) else { return false }
         traffic.wearSkin(car, { [unowned self] pos, quat, car in self.skin(pos, quat, car) }, rivalRoot)
         car.guestWreck = { [unowned self] in self.wreck() }
+        lastWreck = nil         // one group: a new racer takes it back from a wreck still lying (a crush)
         car.route = []
         car.chase = 0
         car.racer = false
@@ -1281,39 +1276,27 @@ final class Race {
     /// The web has no InstancedMesh here.
     func instances() -> [String: InstanceSet] { [:] }
 
-    /// Whether the live group was last posed as the wreck, so the paint and outlines go back once.
-    private var wreckPosed = false
+    /// The replay's tape over `rival.group` (Game/GuestWreck.swift): the group, the shell and the
+    /// two front wheels, which are what move while it drives.
+    var tapeRoot: AnyObject { rivalRoot }
+    private(set) lazy var tapeParts: [GuestTapePart] = [
+        .pose({ [unowned self] in rival.position }, { [unowned self] in rival.position = $0 },
+              { [unowned self] in rival.quaternion }, { [unowned self] in rival.quaternion = $0 }),
+        .shown({ [unowned self] in rival.shellVisible }, { [unowned self] in rival.shellVisible = $0 }),
+        .turn(1, { [unowned self] in rival.wheelAngle }, { [unowned self] in rival.wheelAngle = $0 }),
+    ]
 
-    /// The wreck's clone, drawn by the live group: at the shell's pose, the shell shown, the dissolve
-    /// off (`alphaHash = false`, `opacity = 1`), the glow at full (its cloned material's `opacity = 1`;
-    /// nothing writes it again), the ghost outlines stripped, and the wreckage's scorch on every draw.
+    /// The wreck's clone, drawn by the live group (Game/GuestWreck.swift): at the shell's pose, the
+    /// shell shown, the dissolve off (`alphaHash = false`, `opacity = 1`), the ghost outlines
+    /// stripped, the wreckage's scorch on every draw, and the glow at full (its cloned material's
+    /// `opacity = 1`; nothing writes it again). Before the impact on the replay's tape the draw is
+    /// hidden and the group is the live racer the tape recorded.
+    private var painter: GuestWreckPainter?
     private func poseWreck(_ kit: Kit) {
-        guard let group = kit.node("race-rival") else { return }
-        let draws = kit.descendants(of: group).filter { $0.draw != nil }
-        guard let w = lastWreck?.draw else {
-            if wreckPosed {
-                for n in draws {
-                    n.tint = SIMD3(1, 1, 1); n.toward = .zero
-                    if n.name.hasPrefix("ghost") { n.visible = true }
-                }
-                wreckPosed = false
-            }
-            return
-        }
-        wreckPosed = true
-        group.position = w.position
-        group.quaternion = w.quaternion
-        group.scale = w.scale
-        group.visible = true
-        kit.node("race-rival-shell", under: group)?.visible = w.visible
-        for n in draws {
-            if n.name.hasPrefix("ghost") { n.visible = false; continue }
-            n.dissolve = false
-            n.opacity = 1
-            n.tint = w.tint
-            n.toward = w.toward
-        }
-        kit.node("race-rival-glow", under: group)?.materialOpacity = 1
+        if painter == nil { painter = kit.node("race-rival").flatMap { g in
+            GuestWreckPainter(kit: kit, group: g, shell: kit.node("race-rival-shell", under: g), hidden: [])
+        } }
+        if painter?.pose(lastWreck) == true, let g = kit.node("race-rival") { kit.node("race-rival-glow", under: g)?.materialOpacity = 1 }
     }
 
     /// Write the kit's nodes as the web leaves its meshes after `update`.
