@@ -189,8 +189,11 @@ final class SpeechModel {
         /// The top of the boost arc's track, in points, or nil if it has not been laid out
         /// (`#boost-meter .boost-track`): docked captions sit over it.
         var arcTop: (_ vh: Double) -> Double? = { _ in nil }
-        var prefersReducedMotion: () -> Bool = { false }
+        var prefersReducedMotion: () -> Bool = { SpeechModel.reducedMotion() }
     }
+    /// `prefers-reduced-motion`, for every card: `Game` points it at the system's Reduce Motion
+    /// (left at false it never was, and the cards typed and grew under Reduce Motion).
+    static var reducedMotion: () -> Bool = { false }
     struct Reply { let label: String; let onTap: () -> Void; var shown = false; var popAge: Double? = nil }
     struct Tag { var left = 0.0, top = 0.0, px = 0.0, py = 0.0, angle = 0.0 }
 

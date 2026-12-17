@@ -187,6 +187,9 @@ final class Game {
     }
 
     init(kit: Kit?, runSeed: UInt32 = Game.citySeed) throws {
+        // `prefers-reduced-motion` for the fare markers' slice knock and the speech cards.
+        FareMarker.reducedMotion = { Game.reducedMotion() }
+        SpeechModel.reducedMotion = { Game.reducedMotion() }
         guard let url = Bundle.main.url(forResource: "sim", withExtension: "json") else {
             throw NSError(domain: "RocketRides", code: 3, userInfo: [NSLocalizedDescriptionKey: "sim.json is not in the bundle: run tools/simstate.mjs"])
         }
