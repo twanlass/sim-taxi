@@ -26,6 +26,7 @@
 		12DB494882D6C83C34265A10 /* CrushSlowMo.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB52A667C5BDE6249B3D85B5 /* CrushSlowMo.swift */; };
 		12E6600B2BA220975591FCD8 /* SfxRadio.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6EE7D2AB18602E80D79684F /* SfxRadio.swift */; };
 		143EC9C343905F4359168DBA /* SantaHat.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB34478DF24E136AADE7B12E /* SantaHat.swift */; };
+		A1B2C3D4E5F60718293A4B5C /* RoofSign.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* RoofSign.swift */; };
 		14904126D9A95016C1369ACB /* Impact.swift in Sources */ = {isa = PBXBuildFile; fileRef = 975CC291E3CD8F55293807CB /* Impact.swift */; };
 		14BC91CFED206330215A9C6D /* RunEnd.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47D162AA74CFD23BD03EA0CA /* RunEnd.swift */; };
 		165576ED6FDB0A5CD5138290 /* Keyframes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAACE2A61F83988829EE3F7F /* Keyframes.swift */; };
@@ -469,6 +470,7 @@
 		AA303C0BC469B13CE18747DA /* Patrol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Patrol.swift; sourceTree = "<group>"; };
 		AA7DBC3F393EB7B3DD2789BB /* LTrain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LTrain.swift; sourceTree = "<group>"; };
 		AB34478DF24E136AADE7B12E /* SantaHat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SantaHat.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5D /* RoofSign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoofSign.swift; sourceTree = "<group>"; };
 		ACE0D033E05E208C51FA20A9 /* Waves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Waves.swift; sourceTree = "<group>"; };
 		AD2DC2C1168E9E02B6BC1968 /* Traffic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Traffic.swift; sourceTree = "<group>"; };
 		ADB9984CADC6797F88C61FC8 /* TubeMan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TubeMan.swift; sourceTree = "<group>"; };
@@ -740,6 +742,7 @@
 				47D162AA74CFD23BD03EA0CA /* RunEnd.swift */,
 				F192CC9A7C9764E6ADA9148D /* RunFlow.swift */,
 				AB34478DF24E136AADE7B12E /* SantaHat.swift */,
+				A1B2C3D4E5F60718293A4B5D /* RoofSign.swift */,
 				0C1AAB5CDEBB8620F0E1DEF6 /* Scatter.swift */,
 				EB06301ADD6EA4DA9D8B4F2A /* ScoreTable.swift */,
 				8A2E63DA6BB6B76569E243F6 /* SelectPop.swift */,
@@ -1234,6 +1237,7 @@
 				C7832C696B243CF284465A13 /* RunEndView.swift in Sources */,
 				D39516325B05EF56173A2CAF /* RunFlow.swift in Sources */,
 				143EC9C343905F4359168DBA /* SantaHat.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* RoofSign.swift in Sources */,
 				1275E1A38906BC46AE517D1A /* Scatter.swift in Sources */,
 				B97F0636D5AA4920A6F73581 /* Scene.swift in Sources */,
 				37908283E5298A11F3697F1E /* ScoreTable.swift in Sources */,

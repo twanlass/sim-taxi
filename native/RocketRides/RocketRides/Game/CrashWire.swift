@@ -764,6 +764,11 @@ final class CrashWire {
         // bounce"). The renderer leaves a transparent material out unless its node says so; a slot
         // emptied to alpha 0 is parked at zero scale, so it casts nothing.
         for name in ["blast-shards", "blast-tyres"] { kit.node(name)?.castShadow = true }
+        // The ground glow's radial falloff (blast.js glowMat's patch), a shader of the renderer's.
+        if let g = kit.node("blast-glows") {
+            g.shade = ShaderFX.EFFECT
+            g.params[0] = SIMD4(ShaderFX.Kind.glow.rawValue, 0, 0, 0)
+        }
         if !missing.isEmpty { print("[native] crash: the kit lacks \(missing.prefix(6)) (\(missing.count)): re-bake it") }
     }
 

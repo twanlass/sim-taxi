@@ -14,6 +14,9 @@ import simd
 ///   -scale <float>   pins the render scale's cap in pixels per point, as `?dpr=` does (default: the
 ///                    Quality row's: Ultra the screen's native scale, Regular 1.7; RenderQuality.swift)
 ///   -msaa 0|1        4x MSAA on or off, beating the Antialiasing row, as `?msaa=` does
+///   -occlusion 0     the ambient occlusion off, its post pass kept (the rim line and bloom ride it)
+///   -bloom 0         the bloom off
+///   -rim 0|1         the paint's rim line on or off, as `?rim=off` does (it needs the post pass: none under MSAA)
 ///   -metalfx 0|1     render at -scale and MetalFX-spatial-upscale to the native scale
 ///   -shadows 0|1     the sun's 2048² shadow map and the 3x3 PCF on receivers
 ///   -proc 0|1        the game's uber surface layer (lite tier) on the draws that wear it (scene v2)
@@ -272,6 +275,13 @@ final class Renderer {
     var weather: WeatherInputs?
     /// The frame's height in points, for the splashes' pixel size (`uPixelRatio`).
     var pointsHigh: Float?
+    /// The web's render scale on a phone (main.js L410-426, Regular's 1.7x cap): the frame its
+    /// pixel-measured looks (the rim line's pen) were tuned in.
+    static let WEB_PHONE_RATIO: Float = 1.7
+    /// A look A/B launch flag (`-rim 0`, `-occlusion 0`, `-bloom 0`) set to off.
+    static func flagOff(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) != nil && !UserDefaults.standard.bool(forKey: key) }
+    /// The app's rim line against the web's, on screen, in live play (stations draw the web's).
+    static let LIVE_RIM_BOLD: Float = 2
     private var layers: WeatherLayers?
     private(set) var settings: Settings
     private let lib: MTLLibrary
@@ -397,7 +407,7 @@ final class Renderer {
         // and the CRT screen riding it) is `GPU && budget.ao && !budget.msaa` (main.js L449). `-ao 1`
         // does not beat it there either.
         if settings.msaa > 1 { self.settings.ao = false }
-        glow = settings.ao && station.header.look?.passes?.bloom == true && (station.header.look?.glow?.enabled ?? false)
+        glow = settings.ao && !Renderer.flagOff("bloom") && station.header.look?.passes?.bloom == true && (station.header.look?.glow?.enabled ?? false)
         lib = device.makeDefaultLibrary()!
         procBytes = ProcUBytes.make(city.header.proc ?? station.header.proc)
         // -gloss 0: the paint off (its draws lit as plain props), for a cost A/B.
@@ -910,7 +920,7 @@ final class Renderer {
         let depthScale = (cam.far ?? 1400) - (cam.near ?? 1)
         let passes = view.look?.passes
         var u = AOU(tight: ring(tight), broad: ring(broad), tightWorld: tight, broadWorld: broad, depthScale: depthScale,
-                    strength: passes?.ao == false ? 0 : (a?.strength ?? 0.45), falloff: a?.falloff ?? 1.15, maxDepthDiff: a?.maxDepthDiff ?? 2)
+                    strength: passes?.ao == false || Renderer.flagOff("occlusion") ? 0 : (a?.strength ?? 0.45), falloff: a?.falloff ?? 1.15, maxDepthDiff: a?.maxDepthDiff ?? 2)
         if passes?.crt == true, let c = view.look?.crt, c.enabled != false {
             let k = c.strength
             u.crtA = SIMD4(c.curvature * k, c.scanline * k, c.vignette * k, c.aberration * k)
@@ -918,13 +928,29 @@ final class Renderer {
             let ratio = Float(view.pixelRatio ?? 1)
             u.crtC = SIMD4(Float(h) / ratio, ratio, 0, 0)
         }
-        if let g = view.look?.gloss, glossLook != nil, g.rimOn, g.rimShape.count >= 4, g.rim.count >= 4 {
+        // -rim 0: the rim line off (a look A/B, as the web's ?rim=off).
+        if let g = view.look?.gloss, glossLook != nil, g.rimOn, g.rimShape.count >= 4, g.rim.count >= 4,
+           !Renderer.flagOff("rim") {
             // game/gpuframe.js `end`: toward the sun in view space, y up (uv runs down); the width
             // in texels of the GLSL's half-res prepass, capped in world units (RIM_MAX_WORLD).
             let f = frameUniforms(aspect: Float(w) / Float(h))
             let toSun = (f.view * f.sunDir)
             let across = (toSun.x * toSun.x + toSun.y * toSun.y).squareRoot()
-            let texels = min(g.rimShape[2] * 2, g.rimMaxWorld * Float(w) / spanX)
+            // The web's width is in texels of *its* frame, which on a phone is drawn at 1.7 pixels a
+            // point (Regular, the web's default); the app's Ultra frame is 3 a point, so the same
+            // texel count drew a line 1.76x thinner and the rim all but vanished on the phone. Live,
+            // the pen is held at the web phone's width in points (`pointsHigh`); a station keeps the
+            // web's texels as captured, for parity.
+            var pen = g.rimShape[2] * 2
+            // Live, it is then drawn LIVE_RIM_BOLD times the web's (Tyler, 2026-12-18: "double the
+            // thickness"), the world cap with it, or the cap (0.5 units, ~11.5 px at 3x play zoom)
+            // would take the doubling straight back.
+            var cap = g.rimMaxWorld
+            if let ph = pointsHigh, ph > 0 {
+                pen *= (Float(h) / ph) / Renderer.WEB_PHONE_RATIO * Renderer.LIVE_RIM_BOLD
+                cap *= Renderer.LIVE_RIM_BOLD
+            }
+            let texels = min(pen, cap * Float(w) / spanX)
             if across > 1e-3 { u.rimSteps.x = toSun.x / across * texels / Float(w); u.rimSteps.y = -toSun.y / across * texels / Float(h) }
             u.rimSteps.w = -texels / Float(h)
             u.rimSun = SIMD4(f.sunColor.x, f.sunColor.y, f.sunColor.z, 1)

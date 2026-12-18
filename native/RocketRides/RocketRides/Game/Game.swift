@@ -208,7 +208,14 @@ final class Game {
         camera.fit = { [unowned self] in self.landscapeFit() * self.quarterScale }
         if let kit { taxiMesh = TaxiMesh(kit: kit) }
         // traffic.js L8828 `updateTaxiSign(dt, car.v)`: the Santa hat's spring (geometry/santahat.js).
-        traffic.updateSign = { [weak m = taxiMesh] dt, v in if TaxiMesh.holiday { m?.santaHat.update(dt, v) } }
+        traffic.updateSign = { [weak m = taxiMesh] dt, v in
+            m?.roofSignState.update(dt, v)
+            if TaxiMesh.holiday { m?.santaHat.update(dt, v) }
+        }
+        // geometry/taxi.js hands these to the roof sign (geometry/roofsign.js): Game/RoofSign.swift.
+        traffic.onTaxiOccupied = { [weak m = taxiMesh] on, instant in m?.roofSignState.setOccupied(on, instant: instant) }
+        traffic.onSignDouse = { [weak m = taxiMesh] in m?.roofSignState.douse() }
+        traffic.onSignSettle = { [weak m = taxiMesh] in m?.roofSignState.settle() }
         if let gurl = Bundle.main.url(forResource: "game", withExtension: "json") {
             let g = try GameData.load(gurl)
             let taxi = traffic.taxi
@@ -804,7 +811,7 @@ final class Game {
                     taxi.stalled = false; taxi.hp = TAXI_HP; taxi.pendingTarget = nil; taxi.route = []
                     rideGuide = nil
                     routeLine.hide()
-                case .taxiVacant: traffic.setTaxiOccupied(false)
+                case .taxiVacant: traffic.setTaxiOccupied(false, instant: true)   // L8868
                 case .taxiHighlightOff: traffic.setTaxiHighlight(false); taxiFlash.off()
                 case .comboReset: combo.reset()
                 case .holdFareClocks: holdFareClocks()
