@@ -9,6 +9,8 @@
 // hitting something on Loco — any bump that costs HP (sim/collisions.js charges contact only on
 // boost) drops it straight back to ×1. A reset rather than a tier down because the drop is the
 // tension: a ×3 you can lose is worth driving carefully for, a ×3 that only slips to ×2 is not.
+// That holds for tap-a-rider only: in Joystick mode main.js never calls `damage` for a hit (Tyler,
+// 2026-12-18), so there only a walkout empties it. `?combohits=classic` restores the reset there.
 //
 // The other thing that empties it is losing the job it was built on (Tyler, 2026-10-11: "a rider
 // jumped out of the taxi but I didn't lose my combo streak"). A meter is a promise about the next

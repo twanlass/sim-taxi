@@ -1544,6 +1544,8 @@ if (new URLSearchParams(window.location.search).get('lights') === 'on') {
 // loop asks it for the verdict at the drop-off. Per ride by default; `?combo=run` keeps it across
 // fares.
 const combo = createComboMeter({ scope: comboScope(new URLSearchParams(window.location.search)) });
+// `?combohits=classic`: a hit empties the meter in Joystick mode too (see the bump handler).
+const comboHitsClassic = new URLSearchParams(window.location.search).get('combohits') === 'classic';
 // The strikes read as a driver's star rating by default; `?rating=off` puts the three rings back.
 // See RATING_START in game/fares.js.
 const ratingOn = new URLSearchParams(window.location.search).get('rating') !== 'off';
@@ -4155,9 +4157,12 @@ collisions.onBump(({ x, z, closing, nx, nz, speed, rearEnd, other, taxiStruck, d
   if (other.police && (taxiStruck || !captureClassic)) patrol.rammed(other);
   // Ramming a robo-taxi takes it offline (game/robotaxi.js DOWN_SECONDS) and frees its rider.
   if (other.robo && shareOn()) robotaxis.disable(other);
-  // Every bump costs HP, and any HP lost empties the combo meter (game/combometer.js). When it was
-  // showing a streak, the hand is told it has gone as the meter falls.
-  if (combo.damage()) {
+  // Every bump costs HP. In tap-a-rider mode any HP lost empties the combo meter
+  // (game/combometer.js), and when it was showing a streak the hand is told it has gone as the
+  // meter falls. In Joystick mode a hit leaves the meter alone (Tyler, 2026-12-18: "let's not reset
+  // em when hitting stuff in joystick mode"): steering by hand, the player is the one threading the
+  // traffic, and every scrape cost the whole streak. `?combohits=classic` puts the reset back.
+  if ((!steerOn || comboHitsClassic) && combo.damage()) {
     comboTag.lost = true;
     haptic('perfect-lost');
   } else haptic('bump');

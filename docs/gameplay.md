@@ -2777,7 +2777,8 @@ It shows as `3x` centred on the cash row with the Loco tailpipe flame burning ou
 because the meter has no full state. The flame is Loco orange; a build that climbed the drift
 chain's colours with the multiplier didn't read (Tyler). A step up rolls the count: the new number
 slides up and pushes the old one out, with a bounce. Two things empty it back to ×1: **any hit that
-costs HP**, and **the job walking out** — a rider whose clock runs out while they are aboard, or
+costs HP** (tap-a-rider only — in Joystick mode a hit leaves the meter alone, Tyler 2026-12-18;
+`?combohits=classic` puts the reset back), and **the job walking out** — a rider whose clock runs out while they are aboard, or
 while they are the one the taxi was sent to collect (`combo.walkout` in `main.js`, `walkout` in
 `game/combometer.js`). The meter shakes side to side and drops out of sight. A reset rather than a
 tier down, because the drop is where the tension is.
