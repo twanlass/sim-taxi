@@ -1664,6 +1664,13 @@ puts back the dark blurred well and the NES B and A discs.
   `layRubber`): from the first frame of a drift to its last, and on any turn sliding faster than
   `FREE_SKID_SLIP` (2.5 u/s) sideways, with the screech on the frame it starts. Hard braking marks
   all four wheels as it always has.
+- **The stick alone creeps.** Off the gas with the stick pushed, the car rolls toward where it
+  points at up to 3.5 u/s, scaled by how far the stick is pushed (`creep`, `CREEP` in
+  game/freedrive.js), so a thumb on the stick always gets an answer while real speed is still the
+  gas's. Tyler, 2026-12-18: "have the taxi move a little so players get some feedback but gas is
+  still required to really go". Let off the gas with the stick held, it settles to the creep; let go
+  of the stick and it rolls to a stop. A pull back in Turn steering is a reverse and does not creep.
+  `?creep=classic` leaves a parked car parked until the gas goes down.
 - **Brake and stick back to reverse.** Stopped, hold the brake *and* pull the stick back (pointing
   behind the nose in the ¾ views, down in Turn steering; `reverseStick`) and it backs up, to 8 u/s
   (`reverseSpeed`), for getting out of a corner — Tyler, nosed into a building: "I can't back up in

@@ -2742,6 +2742,11 @@ if (freeDrive && new URLSearchParams(window.location.search).get('turnassist') =
 if (freeDrive && new URLSearchParams(window.location.search).get('freeair') === 'classic') {
   freeDrive.tune.bigAir = 0;
 }
+// The creep (`creep` in game/freedrive.js): the stick alone, off the gas, moves the car a little.
+// `?creep=classic` leaves a parked car parked until the gas goes down.
+if (freeDrive && new URLSearchParams(window.location.search).get('creep') === 'classic') {
+  freeDrive.tune.creep = 0;
+}
 // Reverse (`reverseStick` in game/freedrive.js): the brake with the stick pulled back.
 // `?reverse=classic` backs up on the brake alone.
 if (freeDrive && new URLSearchParams(window.location.search).get('reverse') === 'classic') {
