@@ -43,7 +43,7 @@ import { SHADOW_PROXY_LAYER, beginProxyPass, endProxyPass } from './shadowproxy.
  * that — CLAUDE.md), while everything that moves carries a transform of its own. Measured on a
  * phone-sized shot (seed-pinned, 2026-11-27): 70 meshes classify static, among them every building,
  * the river walls, the bridges and the landmarks. The one big structure the rule misses is the L
- * train's deck, truss and columns, which sit under a placed group; they opt in with
+ * train's deck and columns (the truss casts nothing), which sit under a placed group; they opt in with
  * `userData.staticShadow` (game/ltrain.js). `userData.dynamicShadow` opts out. The rule is then
  * *checked* every frame rather than trusted: a static mesh whose matrix changes, or whose vertices
  * are rewritten (the garage door rolls up that way), is demoted to the dynamic map for good and the
