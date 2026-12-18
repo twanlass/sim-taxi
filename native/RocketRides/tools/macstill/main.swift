@@ -63,7 +63,13 @@ let replayAt = numbersOf("replayat")
 let raceYes = UserDefaults.standard.string(forKey: "raceyes").flatMap(Double.init)
 var racingFor = 0.0
 var racePhase = ""
-for _ in 0..<UserDefaults.standard.integer(forKey: "steps") {
+// -flyover <s>: the ambient plane launched that many seconds before the last step (shot.js
+// `flyoverAt`), for a still of it over the city with its streamers.
+let stepCount = UserDefaults.standard.integer(forKey: "steps")
+let flyoverStep = UserDefaults.standard.object(forKey: "flyover") != nil
+    ? stepCount - Int(UserDefaults.standard.double(forKey: "flyover") / Game.step) : -1
+for i in 0..<stepCount {
+    if i == flyoverStep { game.fx?.flyover.launch() }
     if let wait = raceYes, let story = game.story, let race = story.race {
         if race.state.phase != racePhase { racePhase = race.state.phase; print("[macstill] race: \(racePhase)") }
         // The wipe is the shell's (UI/StoryBridge.swift): here it closes at once.

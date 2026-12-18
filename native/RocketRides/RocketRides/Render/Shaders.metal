@@ -138,6 +138,8 @@ constant uint EFFECT_HELI_POOL = 3u;  // ...its pool on the street (NODES.pool.s
 constant uint EFFECT_HELI_SHADE = 4u; // ...and the dark ring round it (NODES.shade.soft): tuneB.w uStrength
 constant uint EFFECT_STEAM = 5u;      // the manhole steam (game/manholesteam.js steamNodes): tuneA.y the clock,
                                       // .z the wind; tuneB, lobes, pond each vent's (aSeed, aKick)
+constant uint EFFECT_GLOW = 6u;       // the blast's ground glow (game/blast.js glowMat): the plain unlit
+                                      // draw, its alpha times k*k, k = 1 - min(1, |uv - 0.5| * 2)
 
 // game/treesway.js `nodes()`: the crown thrown along the car's heading and swinging back, decaying,
 // a smaller swing across it at another rate, and the dip a stem of fixed length makes as it leans.
@@ -818,7 +820,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         return o;
     }
     uint effect = (d.flags & 536870912u) ? uint(d.tuneA.x) : 0u;
-    if (effect != 0u && effect != EFFECT_STEAM) {
+    if (effect != 0u && effect != EFFECT_STEAM && effect != EFFECT_GLOW) {
         // The beams, the pool and the shade: unlit twins that write their numbers to the canvas as
         // they stand (`display: true`): no grade, no haze, no bloom. tuneB rgb uColor, w uStrength.
         float3 uColor = d.tuneB.rgb;
@@ -864,6 +866,12 @@ fragment FOut fs_main(VOut in [[stage_in]],
     }
     float3 base = in.col;
     float alpha = d.color.a * in.ialpha;
+    // The glow's radial falloff to nothing at the quad's inscribed circle, so the square never
+    // shows. Without it the additive quad drew as a flat orange square under every wreck.
+    if (effect == EFFECT_GLOW) {
+        float k = 1.0 - min(1.0, length(in.uv - 0.5) * 2.0);
+        alpha *= k * k;
+    }
     // The steam: the Lambert's colour, glow and alpha, shaded by the plume (vs_main put the vent's
     // seed and kick where the colour goes, so the base is the material's own).
     float emissiveK = 1.0;

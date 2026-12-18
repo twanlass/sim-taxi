@@ -33,6 +33,9 @@ private enum K {
     static let TRAIL_SEGMENTS = 12
     static let TRAIL_HEAD_W = 0.26
     static let TRAIL_TAIL_W = 0.09
+    static let TRAIL_ALPHA = 0.5
+    static let TRAIL_RISE = 0.1
+    static let TRAIL_DECAY = 1.8
     static let TRAIL_X = -0.15
     static let DISC_ALPHA = 0.11
 }
@@ -71,6 +74,21 @@ func planeTrailPositions(_ roll: Double) -> [Float] {
     return position
 }
 
+/// The streamers' alpha, one a vertex in `planeTrailPositions`' order (geometry/plane.js
+/// `writeTrailColors`): rising off the tip over TRAIL_RISE and decaying out. Without it the
+/// dynamic upload drew both ribbons at full strength, as two solid white cards.
+let planeTrailAlphas: [Float] = {
+    func a(_ t: Double) -> Float { Float(K.TRAIL_ALPHA * min(1, t / K.TRAIL_RISE) * pow(1 - t, K.TRAIL_DECAY)) }
+    var out: [Float] = []
+    for _ in 0..<2 {
+        for k in 0..<K.TRAIL_SEGMENTS {
+            let x = a(Double(k) / Double(K.TRAIL_SEGMENTS)), y = a(Double(k + 1) / Double(K.TRAIL_SEGMENTS))
+            out += [x, y, y, x, y, x]
+        }
+    }
+    return out
+}()
+
 final class Flyover {
     struct State {
         var active = false
@@ -96,9 +114,9 @@ final class Flyover {
     private(set) var trailPositions = planeTrailPositions(0)
     /// Bumped when `trailPositions` changes, so the renderer uploads it once per flight.
     private(set) var trailVersion = 0
-    /// The streamers as the renderer uploads them, by node name: positions only (unindexed, white;
+    /// The streamers as the renderer uploads them, by node name: positions and the baked alpha (unindexed, white;
     /// the fade is the node's opacity). Normals are left empty, the material is unlit.
-    func geometries() -> [String: DynamicGeometry] { ["plane-trails": DynamicGeometry(positions: trailPositions)] }
+    func geometries() -> [String: DynamicGeometry] { ["plane-trails": DynamicGeometry(positions: trailPositions, alphas: planeTrailAlphas)] }
     /// What `plane.setFade` last left on the materials (they start opaque). `state.fade` is zeroed
     /// when a flight ends; the materials are not touched then, the group is just hidden.
     private(set) var placedFade = 1.0
