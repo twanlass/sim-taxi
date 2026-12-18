@@ -291,6 +291,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?drag=on` | Turns the route-band drag back on (tap-a-street is the default way to bend a route) | [gameplay.md](gameplay.md) |
 | `?chips=on` | The HUD rider chips instead of the edge arrows | [gameplay.md](gameplay.md) |
 | `?combo=run` | The combo meter carries across fares instead of cashing per ride | [gameplay.md](gameplay.md) |
+| `?combohits=classic` | In Joystick mode a hit that costs HP empties the combo meter again (by default only tap-a-rider resets it on a hit) | [gameplay.md](gameplay.md#the-combo-meter) |
 | `?rating=off` | Three strike rings instead of the star rating | [difficulty.md](difficulty.md) |
 | `?stars=classic` | Show the star rating under the cash (hidden by default since 2026-10-20; the rating still fires you) | [difficulty.md](difficulty.md) |
 | `?hudlayout=classic` | The combo meter top centre, the shift clock under the cash and the 🚨 over Loco Mode, instead of the meter over Loco Mode, the clock top centre and no siren | [gameplay.md](gameplay.md#the-week) |

@@ -283,7 +283,9 @@ final class CrashWire {
         game.story?.copBumped(e.other)                       // L4143 `patrol.rammed(other)`
         if e.stalled { game.boost.cut() }
         let yaw = traffic.taxi.yaw
-        let lost = game.combo.damage()
+        // Native is Joystick mode only, so a hit leaves the combo meter alone (web main.js bump
+        // handler, `?combohits=classic` there; Tyler 2026-12-18).
+        let lost = false
         if lost { game.shell?.comboLost() }                  // L4151 `comboTag.lost = true`
         game.onCrashCue?(.bump(closing: e.closing, comboLost: lost))
         game.camera.kickShake(HIT_SHAKE + e.closing * HIT_SHAKE_PER_UNIT)
