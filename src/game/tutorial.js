@@ -91,6 +91,9 @@ const HANDOFF = 0.35;
 // Two seconds off the drop-off is both: a fixed delay, hung on the one beat in a run where nothing
 // else is being asked of the player.
 const BOOST_HINT_DELAY = 2;
+// Under `boostEarly` (the gas is the only thing that moves the cab): the taxi is standing still from
+// the tap on, so the beat comes in as soon as the camera has settled rather than after a drop-off.
+const BOOST_EARLY_DELAY = 0.4;
 // Unlike the first two, this beat gates nothing — the run is live and the clocks are running, so it
 // cannot sit there until it is tapped. Long enough to read twice after the line lands.
 const BOOST_HINT_LINGER = 6;
@@ -170,6 +173,7 @@ const GATED_STEPS = new Set(['wait', 'taxi', 'toRider', 'rider']);
  * @param waitingFare   () => fare | null — whoever is on the kerb to point at
  * @param fareLocation  (fare) => {x, z} — the kerb corner to centre, not the junction
  * @param isDispatched  () => boolean — has the player sent the taxi at anyone yet
+ * @param boostEarly    the third beat comes in on the dispatch rather than after a drop-off (main.js `coastOn`)
  * @param hasDelivered  () => boolean — has a rider been dropped off yet; the third beat's countdown
  *                      runs off this, so the Loco Mode hint lands once the loop has closed one turn
  * @param boostHeld     () => boolean — has Loco Mode been *held* (LOCO_HINT_HOLD) at least once. This
@@ -189,12 +193,14 @@ const GATED_STEPS = new Set(['wait', 'taxi', 'toRider', 'rider']);
 export function createTutorial({
   controller, aspect, isNarrow, taxi, viewport = null, project, pixelsPerUnit,
   boostTarget = () => null,
-  waitingFare, fareLocation, isDispatched, hasDelivered = () => false,
+  waitingFare, fareLocation, isDispatched, hasDelivered: deliveredYet = () => false, boostEarly = false,
   boostHeld = () => false,
   isOver = () => false, isBlocked = () => false, isQuiet = () => false,
   shouldIgnoreTap = () => false,
   onRunning = () => {},
 }) {
+  // `boostEarly`: the gas is what makes the first delivery, so it cannot be what the beat waits for.
+  const hasDelivered = () => boostEarly || deliveredYet();
   const root = document.getElementById('coach');
   const idle = {
     state: { step: 'done' },
@@ -293,7 +299,7 @@ export function createTutorial({
     // still having something to say.
     document.body.classList.remove('coach-open', 'spotlight-on');
     onRunning(false);
-    boostWait = BOOST_HINT_DELAY;
+    boostWait = boostEarly ? BOOST_EARLY_DELAY : BOOST_HINT_DELAY;
     if (!isNarrow() && !cameraReleased) {
       state.step = 'restore';
       controller.glideTo(home.x, home.z);

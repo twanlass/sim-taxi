@@ -59,7 +59,7 @@ import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rides
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS } from '../src/game/waves.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
-import { ROBO_SPEED } from '../src/sim/traffic.js';
+import { ROBO_SPEED, COAST_DECEL } from '../src/sim/traffic.js';
 import { HOPPER_MOUTH, createGarbageTruckMesh } from '../src/geometry/garbage.js';
 import { createFireTruckMesh } from '../src/geometry/firetruck.js';
 import { truckPaint } from '../src/sim/traffic.js';
@@ -9301,6 +9301,45 @@ function rideToPickup() {
   for (let f = 0; f < 60 && !hTaxi.crashed; f++) hCollisions.update(1 / 60);
   check('the hit that empties the bar is the wreck', hTaxi.crashed && next.crashed && wrecks === 1
     && hTaxi.hp === 0, `crashed ${hTaxi.crashed}, ${wrecks} wrecks, hp ${hTaxi.hp}`);
+}
+
+// --- Off the gas: the routed taxi rolls to a stop and never pulls away ----------
+// `coasting` (main.js `coastOn`, Loco as the gas): with the pill up the taxi may only lose speed,
+// at COAST_DECEL or harder, and comes to rest; pressed again it drives. The control is the same
+// taxi with the flag off, which cruises itself the way the routed game always has.
+{
+  const cTraffic = createTraffic(makeRng(seed + 47), new THREE.Scene(), CARS_DEFAULT);
+  const cTaxi = cTraffic.taxi;
+  cTraffic.warmup(3);
+  for (let f = 0; f < 180; f++) { cTaxi.boost = true; cTraffic.update(1 / 60); }
+  const v0 = cTaxi.v;
+  cTaxi.boost = false;
+  cTaxi.coasting = true;
+  let rose = 0;
+  let slowest = Infinity;
+  let restAt = -1;
+  for (let f = 0; f < 60 * 8; f++) {
+    const was = cTaxi.v;
+    cTraffic.update(1 / 60);
+    rose = Math.max(rose, cTaxi.v - was);
+    if (was > 0.5 && cTaxi.state === 'drive') slowest = Math.min(slowest, (was - cTaxi.v) * 60);
+    if (restAt < 0 && cTaxi.v === 0) restAt = f;
+  }
+  const rest = cTaxi.v;
+  cTaxi.coasting = false;
+  let pulled = 0;
+  for (let f = 0; f < 60 * 4; f++) { cTaxi.boost = true; cTraffic.update(1 / 60); pulled = Math.max(pulled, cTaxi.v); }
+  cTaxi.boost = false;
+  // Past the boost's own coast-down: how far it goes on its own over the next six seconds.
+  for (let f = 0; f < 60 * 3; f++) cTraffic.update(1 / 60);
+  const from = cTaxi.travelled;
+  for (let f = 0; f < 60 * 6; f++) cTraffic.update(1 / 60);
+  const cruised = cTaxi.travelled - from;
+  check('off the gas the routed taxi only ever slows, at the roll or harder, and comes to rest',
+    v0 > 5 && rose <= 1e-9 && slowest >= COAST_DECEL - 1e-6 && restAt >= 0 && rest === 0,
+    `from ${v0.toFixed(1)} u/s: largest rise ${rose.toExponential(1)}, gentlest slowing ${slowest.toFixed(2)} u/s² against ${COAST_DECEL}, at rest after ${(restAt / 60).toFixed(2)}s`);
+  check('...and the pill drives it again, while the flag off leaves it cruising itself',
+    pulled > 10 && cruised > 10, `${pulled.toFixed(1)} u/s on the pill, ${cruised.toFixed(1)} units in 6s off it unflagged`);
 }
 
 // --- The bump stop: a hit the taxi delivers parks it until the next press --------
