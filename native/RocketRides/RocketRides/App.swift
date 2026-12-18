@@ -498,6 +498,14 @@ final class GameView: UIView {
                           seconds, s.fps, s.median, s.p95, thermalName(), Int(ds.width), Int(ds.height))
         log(line)
         label.text = String(format: " %@  %.0f fps\n GPU med %.2f p95 %.2f ms  %@", settings.tag, s.fps, s.median, s.p95, thermalName())
+        // -grab <s>: at that second, the live frame as the renderer draws it (its MSAA, its pen, the
+        // drawable's size) written to Documents/grab-<tag>.png, for a still from the phone itself.
+        if let g = UserDefaults.standard.object(forKey: "grab") as? NSNumber ?? (UserDefaults.standard.string(forKey: "grab").flatMap { Int($0) }.map { NSNumber(value: $0) }),
+           seconds == g.intValue {
+            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            renderer.writeStill(to: docs.appendingPathComponent("grab-\(settings.tag).png").path, size: (Int(ds.width), Int(ds.height)))
+            log("[native] grab-\(settings.tag).png written")
+        }
         if settings.duration > 0 && Double(seconds) >= settings.duration {
             let sum = renderer.summary()
             let json = String(data: try! JSONEncoder().encode(sum), encoding: .utf8)!
