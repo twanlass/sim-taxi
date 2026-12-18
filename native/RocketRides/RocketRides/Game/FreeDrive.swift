@@ -142,6 +142,11 @@ struct FreeTuning {
     var roll = ROLL
     var gasTop = 16.0
     var locoAccel = 24.0
+    // ...and the stick alone, off the gas: the car creeps toward where it points at up to this, in
+    // u/s, scaled by how far the stick is pushed (web `CREEP` in game/freedrive.js; Tyler,
+    // 2026-12-18: "have the taxi move a little so players get some feedback but gas is still
+    // required to really go"). 0 is the stick alone doing nothing to a parked car.
+    var creep = 3.5
     // Brake-to-reverse: the speed, the pull-away, the hold before it engages, and 1 for the stick
     // having to be pulled back with the brake.
     var reverseSpeed = 8.0
@@ -334,6 +339,14 @@ final class FreeDrive {
         return abs(freeWrap(jsAtan2(-g.z, g.x) - taxi.yaw)) > REVERSE_BACK
     }
 
+    /// The creep off the gas (`creep`), u/s: `creep` times how far the stick is pushed, against the
+    /// touch knob's 34 px of travel (web `creepWant`). None for a staged taxi.
+    private func creepWant() -> Double {
+        if !(tune.creep > 0) || taxi.staged { return 0 }
+        guard let p = stick() else { return 0 }
+        return tune.creep * min(1, (p.dx * p.dx + p.dy * p.dy).squareRoot() / 34)
+    }
+
     private func dropDetent(_ why: String) {
         if detentAt == nil { return }
         detentAt = nil
@@ -487,7 +500,7 @@ final class FreeDrive {
         let held = !reversing && ((taxi.braking && !handbrake) || taxi.stalled || taxi.stun > 0)
         // `gasPedal` is on: no cruise. (Off, hands off holds `cruise` and Loco is a boost on top.)
         let loco = !held && locoHeld()
-        let want = reversing ? -tune.reverseSpeed : held ? 0 : handbrake ? v : loco ? top : gasHeld() ? min(tune.gasTop, top) : 0
+        let want = reversing ? -tune.reverseSpeed : held ? 0 : handbrake ? v : loco ? top : gasHeld() ? min(tune.gasTop, top) : creepWant()
         if reversing {
             v = v > want ? max(want, v - tune.reverseAccel * dt) : min(want, v + tune.brake * dt)
         } else if v < 0 {

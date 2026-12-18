@@ -726,6 +726,8 @@ taxi.stickNudge = 0;
       pv.tune.turnSteer = 1;
       // On the gas pedal, so a car left at a standstill stays there rather than pulling away to cruise.
       pv.tune.gasPedal = 1;
+      // ...and no creep (`creep`): the stick alone would pull a stopped car away and turn it.
+      pv.tune.creep = 0;
       pv.update(STEP);
       const turnOver = (speed) => {
         pv.place(lineX(1) + 2, lineZ(GRID_J) - 30, Math.PI / 2);
@@ -744,6 +746,47 @@ taxi.stickNudge = 0;
       const cruise = turnOver(SPEED);
       check('a stopped car does not pivot; turning comes in with speed', still < 1e-6 && walk > 0.02 && walk < cruise * 0.5,
         `${still.toFixed(3)} rad stopped, ${walk.toFixed(3)} at 2 u/s, ${cruise.toFixed(3)} at cruise, in 0.3s`);
+    }
+    // The creep (`creep`): off the gas, a stopped car with the stick pushed rolls toward it at no
+    // more than `creep`, half that at half a push, and stops again once the stick is let go; the gas
+    // still takes it on to `gasTop`.
+    {
+      let stickPush = null;
+      let gasDown = false;
+      const cr = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => stickPush, net,
+        locoSpeed: () => boostCruise(), locoHeld: () => false, gasHeld: () => gasDown });
+      cr.tune.gasPedal = 1;
+      cr.update(STEP);
+      const run = (push, secs) => {
+        stickPush = push;
+        for (let t = 0; t < secs; t += STEP) cr.update(STEP);
+        return taxi.v;
+      };
+      const start = () => {
+        cr.place(lineX(1) + 2, lineZ(GRID_J) - 30, Math.PI / 2);
+        taxi.v = 0;
+        taxi.stalled = false;
+        stickPush = null;
+        gasDown = false;
+        cr.update(STEP);
+      };
+      const ahead = { dx: 0, dy: -34, len: 34 };
+      start();
+      const x0 = taxi.x;
+      const z0 = taxi.z;
+      const full = run(ahead, 1);
+      const moved = Math.hypot(taxi.x - x0, taxi.z - z0);
+      const stopped = run(null, 3);
+      start();
+      const half = run({ dx: 0, dy: -17, len: 17 }, 1);
+      start();
+      gasDown = true;
+      const gas = run(ahead, 2);
+      gasDown = false;
+      const c = cr.tune.creep;
+      check('the stick alone creeps the car; the gas is what drives it',
+        Math.abs(full - c) < 0.01 && moved > 1 && stopped === 0 && Math.abs(half - c / 2) < 0.01 && gas > c * 3,
+        `${full.toFixed(2)} u/s full push (${moved.toFixed(2)} u in 1s), ${half.toFixed(2)} half, ${stopped} let go, ${gas.toFixed(1)} on the gas`);
     }
     // The drift: steering at speed, a tap of the brake breaks the rear loose — the car slides far
     // further sideways than the same turn without it — and straightening up ends it.

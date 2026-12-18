@@ -44,6 +44,7 @@ const SPEED = [
   ['Gas top speed', 'gasTop', 2, 80, 0.1, mph, 'With the gas held and Loco off'],
   ['Gas accel', 'gasAccel', 0.5, 80, 0.5, num(1, ' u/s²'), 'Pulling away on the gas'],
   ['Loco accel', 'locoAccel', 0.5, 80, 0.5, num(1, ' u/s²'), 'Gas: Loco pulling up to top speed'],
+  ['Creep', 'creep', 0, 12, 0.25, mph, 'Gas: the stick alone, off the gas (0 = none)'],
   ['Coast to stop', 'roll', 0, 40, 0.5, num(1, ' u/s²'), 'Gas: neither pedal down'],
   ['Brake', 'brake', 2, 120, 1, num(0, ' u/s²'), ''],
   ['Reverse speed', 'reverseSpeed', 0, 12, 0.25, mph, 'Hold the brake when stopped to back up (0 = no reverse)'],

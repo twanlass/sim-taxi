@@ -242,6 +242,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?routelive=classic` | Joystick mode's route band stays fixed from the pickup rather than re-routing from the taxi as it drives | | [gameplay.md](gameplay.md#steering) |
 | `?routedir=classic` | Joystick mode's route band without the arrowheads flowing toward the drop-off | | [gameplay.md](gameplay.md#steering) |
 | `?offmarkers=classic` | Joystick mode's off-screen arrows at the old size and 36px from the edge, rather than bigger and 72px in | | [gameplay.md](gameplay.md#steering) |
+| `?creep=classic` | Joystick mode's stick does nothing to a car off the gas, instead of creeping it toward where the stick points | | [gameplay.md](gameplay.md#steering) |
 | `?reverse=classic` | Joystick mode backs up on the brake alone once stopped, without the stick pulled back | | [gameplay.md](gameplay.md#steering) |
 | `?bridgesmash=classic` | Joystick mode's drawbridge arms give only while the leaves are rising through 8°–45°, as on the rails, rather than whenever the leaves are below 45° | | [gameplay.md](gameplay.md#steering) |
 | `?freebridge=classic` | Joystick mode drives straight across the drawbridge whatever it is doing: the arms are not a wall and there is no Mega Air | | [gameplay.md](gameplay.md#steering) |

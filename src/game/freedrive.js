@@ -68,6 +68,15 @@ const COAST = 30;
 const ROLL = 3;
 // ...and pulling away on the gas, in u/s²: 0 to Loco's top in ~1.6s.
 const GAS_ACCEL = 12;
+// ...and off the gas with the stick pushed, the car creeps toward where the stick points at up to
+// this, in u/s, scaled by how far the stick is pushed (Tyler, 2026-12-18: "have the taxi move a
+// little so players get some feedback but gas is still required to really go"). A fifth of the gas
+// top: under `TURN_TIGHT` the nose swings at 3.5 / 2.6 = 1.3 rad/s, so a push turns the car round
+// in a couple of seconds and is plainly steering, while anything that counts as driving is the
+// gas's. It reaches it at `gasAccel` and comes down to it at `roll`, so a car let off the gas with
+// the stick still held settles to a creep instead of stopping; let go of the stick and it rolls to
+// a stop as before. `?creep=classic` is 0, the stick alone doing nothing to a parked car.
+const CREEP = 3.5;
 // Reverse: hold the brake once the car has stopped, and after `REVERSE_DELAY` seconds it backs up,
 // to `REVERSE_SPEED` u/s at `REVERSE_ACCEL` (Tyler, 2026-11-25: nosed into a building, "I can't back
 // up in any way"). Half cruise, so it is for getting out of a corner and not a way to drive. The
@@ -340,6 +349,8 @@ export const FREE_TUNING = Object.freeze({
   // `loco` at `locoAccel`. Letting go of Loco with the gas still down settles back to `gasTop` at
   // `roll`, the same coast as off the throttle.
   gasTop: 16, locoAccel: 24,
+  // ...and the stick alone, off the gas: a creep, up to `creep` u/s at a full push (`CREEP`).
+  creep: CREEP,
   // Brake-to-reverse (`REVERSE_*`): the speed, the pull-away, and the hold before it engages.
   reverseSpeed: 8, reverseAccel: REVERSE_ACCEL, reverseDelay: 0,
   // ...and 1 for the stick having to be pulled back with the brake (`REVERSE_BACK`), 0 the brake alone.
@@ -775,6 +786,19 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const g = screenToGround(p.dx, p.dy, toScreen, tune.stickCorrect);
     return Boolean(g) && Math.abs(wrap(Math.atan2(-g.z, g.x) - taxi.yaw)) > REVERSE_BACK;
   }
+  /**
+   * The creep off the gas (`CREEP`), u/s: `creep` times how far the stick is pushed. None for a
+   * staged taxi (a scene has it), and none for a pull back in Turn steering, where that is the
+   * stick asking to reverse and a creep forward would be the opposite. In the ¾ views a push behind
+   * the nose creeps forward and round, the way a car turns about.
+   */
+  function creepWant() {
+    if (!(tune.creep > 0) || taxi.staged) return 0;
+    const raw = stick();
+    if (!raw) return 0;
+    if (tune.turnSteer && raw.dy > Math.abs(raw.dx)) return 0;
+    return tune.creep * Math.min(1, Math.hypot(raw.dx, raw.dy) / REL_TRAVEL);
+  }
   // The drift: on or not, the seconds the stick has not asked for a turn, and the brake's last
   // press — when it went down, and whether it was down last frame. See `update`.
   let drifting = false;
@@ -1006,7 +1030,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const gas = Boolean(tune.gasPedal);
     const loco = !held && locoHeld();
     const want = reversing ? -tune.reverseSpeed : held ? 0 : handbrake ? v : loco ? top
-      : gas ? (gasHeld() ? Math.min(tune.gasTop, top) : 0) : tune.cruise;
+      : gas ? (gasHeld() ? Math.min(tune.gasTop, top) : creepWant()) : tune.cruise;
     if (reversing) {
       v = v > want ? Math.max(want, v - tune.reverseAccel * dt) : Math.min(want, v + tune.brake * dt);
     } else if (v < 0) {
