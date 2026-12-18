@@ -14,6 +14,7 @@ import simd
 ///   -scale <float>   pins the render scale's cap in pixels per point, as `?dpr=` does (default: the
 ///                    Quality row's: Ultra the screen's native scale, Regular 1.7; RenderQuality.swift)
 ///   -msaa 0|1        4x MSAA on or off, beating the Antialiasing row, as `?msaa=` does
+///   -rim 0|1         the paint's rim line on or off, as `?rim=off` does (it needs the post pass: none under MSAA)
 ///   -metalfx 0|1     render at -scale and MetalFX-spatial-upscale to the native scale
 ///   -shadows 0|1     the sun's 2048² shadow map and the 3x3 PCF on receivers
 ///   -proc 0|1        the game's uber surface layer (lite tier) on the draws that wear it (scene v2)
@@ -923,7 +924,9 @@ final class Renderer {
             let ratio = Float(view.pixelRatio ?? 1)
             u.crtC = SIMD4(Float(h) / ratio, ratio, 0, 0)
         }
-        if let g = view.look?.gloss, glossLook != nil, g.rimOn, g.rimShape.count >= 4, g.rim.count >= 4 {
+        // -rim 0: the rim line off (a look A/B, as the web's ?rim=off).
+        if let g = view.look?.gloss, glossLook != nil, g.rimOn, g.rimShape.count >= 4, g.rim.count >= 4,
+           UserDefaults.standard.object(forKey: "rim") == nil || UserDefaults.standard.bool(forKey: "rim") {
             // game/gpuframe.js `end`: toward the sun in view space, y up (uv runs down); the width
             // in texels of the GLSL's half-res prepass, capped in world units (RIM_MAX_WORLD).
             let f = frameUniforms(aspect: Float(w) / Float(h))
