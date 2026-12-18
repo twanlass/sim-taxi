@@ -33,6 +33,16 @@ final class TaxiMesh {
     /// roof with; nil where the kit has no hat.
     private var hat: (anchor: KitNode, body: KitNode, pivot: KitNode)?
     private let roofSign: KitNode?
+    /// The sign's pop group and its two parts (roofsign.js `pop` > base, lens), posed off
+    /// `roofSignState` every frame; the lens's baked emissiveIntensity, which `glow` scales from.
+    private var signPop: KitNode?
+    private var signParts: [KitNode] = []
+    private var signLens: KitNode?
+    /// The lens's emissive as baked, over `taxiSign`'s own colour: the intensity the bake caught.
+    static let SIGN_BAKED_GLOW: Float = 0.1485
+    /// The sign's state (Game/RoofSign.swift). A stand-in (a clip's clone) is never stepped, so it
+    /// wears a fresh sign's pose, lit, as the web's fresh `createTaxiMesh` does.
+    let roofSignState = RoofSign()
     /// The hat's spring: the game's taxi steps it (`traffic.updateSign`); a stand-in never does, so
     /// it wears a fresh hat's pose, as the web's fresh `createTaxiMesh` in a clip does.
     let santaHat = SantaHat()
@@ -54,6 +64,12 @@ final class TaxiMesh {
             hat = (a, kit.nodes[band.parent], kit.nodes[cone.parent])
         }
         roofSign = kit.node("roofSign", under: g)
+        if let s = roofSign, let pop = kit.children(of: s).first {
+            signPop = pop
+            // roofsign.js `parts = [base, lamp]`, the pop's two meshes in that order (both unnamed).
+            signParts = kit.children(of: pop).filter { $0.draw != nil }
+            if signParts.count == 2 { signLens = signParts[1] } else { print("[native] taxi: the roof sign has \(signParts.count) parts: re-bake it") }
+        }
         steered = ["taxi-wheel-right", "taxi-wheel-left"].compactMap { kit.node($0, under: g) }
         brakeLights = (0..<2).compactMap { kit.node("taxi-brake-\($0)", under: g) }
         turnLeftLight = (0..<2).compactMap { kit.node("taxi-turn-left-\($0)", under: g) }
@@ -118,6 +134,7 @@ final class TaxiMesh {
     /// the cone's lean and sway about its pivot, the body's squash. Every frame the taxi is drawn,
     /// since a clip's stand-in is put back to its baked pose between takes (`kitRestore`).
     func poseHat() {
+        poseSign()
         let on = TaxiMesh.holiday && hat != nil
         if let sign = roofSign { sign.position.x = sign.rest.position.x + (on ? TaxiMesh.SIGN_FORWARD : 0) }
         guard let hat else { return }
@@ -126,6 +143,23 @@ final class TaxiMesh {
         hat.pivot.setEuler(0, 0, santaHat.coneTilt)
         let s = santaHat.bodyScale
         hat.body.scale = SIMD3(Float(s.xz), Float(s.y), Float(s.xz))
+    }
+
+    /// roofsign.js `pose()`'s writes: the pop's scale, height and turn, the parts' opacity and
+    /// visibility, the lens's pulse (`emissiveIntensity`, which the bloom reads too).
+    func poseSign() {
+        guard let pop = signPop else { return }
+        let p = roofSignState.out
+        pop.visible = p.shown
+        for part in signParts { part.visible = p.shown; part.opacity = Float(p.opacity) }
+        pop.scale = SIMD3(Float(p.sxz), Float(p.sy), Float(p.sxz))
+        pop.position.y = Float(p.y)
+        pop.setEuler(0, 0, p.rotZ)
+        if let lens = signLens {
+            let k = Float(p.glow) / TaxiMesh.SIGN_BAKED_GLOW
+            lens.glow = k
+            lens.bloom = k
+        }
     }
 
     /// The traffic write's last step for the taxi (sim/traffic.js, the render pass).

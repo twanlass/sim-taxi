@@ -51,10 +51,15 @@ final class Traffic {
     var taxiDoor = 0.0
     var taxiSignDoused = false
     var taxiSignSettled = 0
-    func setTaxiOccupied(_ on: Bool) { taxiOccupied = on }
+    /// The roof sign (Game/RoofSign.swift), as geometry/taxi.js hands these on to it: a rider aboard
+    /// or not (`instant` snaps it, a run reset), the wreck's douse, shot mode's settle.
+    var onTaxiOccupied: ((Bool, Bool) -> Void)? = nil
+    var onSignDouse: (() -> Void)? = nil
+    var onSignSettle: (() -> Void)? = nil
+    func setTaxiOccupied(_ on: Bool, instant: Bool = false) { taxiOccupied = on; onTaxiOccupied?(on, instant) }
     func setTaxiHighlight(_ on: Bool) { taxiHighlight = on }
     func setTaxiDoor(_ side: Double, _ angle: Double) { taxiDoorSide = side; taxiDoor = angle }
-    func settleTaxiSign() { taxiSignSettled += 1; taxiSignDoused = false }
+    func settleTaxiSign() { taxiSignSettled += 1; taxiSignDoused = false; onSignSettle?() }
 
     // The frame's lane membership (`lanes`, `approaching`, `heldAt` inside the JS update).
     struct Member { let car: Car; let laneS: Double }
@@ -400,6 +405,7 @@ final class Traffic {
         if car.isTaxi {
             taxiPose.brake = 0; taxiPose.turnLeft = 0; taxiPose.turnRight = 0
             taxiSignDoused = true
+            onSignDouse?()
             return WreckShell(position: taxiPose.position, quaternion: taxiPose.quaternion, car: car)
         }
         let shell = car.skin != nil && car.skinPose != nil
