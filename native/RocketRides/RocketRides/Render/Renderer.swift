@@ -275,6 +275,8 @@ final class Renderer {
     /// The web's render scale on a phone (main.js L410-426, Regular's 1.7x cap): the frame its
     /// pixel-measured looks (the rim line's pen) were tuned in.
     static let WEB_PHONE_RATIO: Float = 1.7
+    /// The app's rim line against the web's, on screen, in live play (stations draw the web's).
+    static let LIVE_RIM_BOLD: Float = 2
     private var layers: WeatherLayers?
     private(set) var settings: Settings
     private let lib: MTLLibrary
@@ -933,8 +935,15 @@ final class Renderer {
             // the pen is held at the web phone's width in points (`pointsHigh`); a station keeps the
             // web's texels as captured, for parity.
             var pen = g.rimShape[2] * 2
-            if let ph = pointsHigh, ph > 0 { pen *= (Float(h) / ph) / Renderer.WEB_PHONE_RATIO }
-            let texels = min(pen, g.rimMaxWorld * Float(w) / spanX)
+            // Live, it is then drawn LIVE_RIM_BOLD times the web's (Tyler, 2026-12-18: "double the
+            // thickness"), the world cap with it, or the cap (0.5 units, ~11.5 px at 3x play zoom)
+            // would take the doubling straight back.
+            var cap = g.rimMaxWorld
+            if let ph = pointsHigh, ph > 0 {
+                pen *= (Float(h) / ph) / Renderer.WEB_PHONE_RATIO * Renderer.LIVE_RIM_BOLD
+                cap *= Renderer.LIVE_RIM_BOLD
+            }
+            let texels = min(pen, cap * Float(w) / spanX)
             if across > 1e-3 { u.rimSteps.x = toSun.x / across * texels / Float(w); u.rimSteps.y = -toSun.y / across * texels / Float(h) }
             u.rimSteps.w = -texels / Float(h)
             u.rimSun = SIMD4(f.sunColor.x, f.sunColor.y, f.sunColor.z, 1)
