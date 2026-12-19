@@ -299,7 +299,13 @@ final class CrashWire {
         }
         taxiDamage.hit(e.x, e.z, rearEnd: e.rearEnd)
         carDamage.hit(e.other, e.x, e.z, closing: e.closing)
-        if e.taxiStruck { _ = game.boxSpill?.hit(e.other, e.closing, e.nx, e.nz) }
+        if e.taxiStruck {
+            if e.other.flatbed, let flatbed = game.flatbed {
+                game.boxSpill?.fling(e.other, flatbed.knockOff(e.other, boxesFor(e.closing)), closing: e.closing, nx: e.nx, nz: e.nz)
+            } else {
+                _ = game.boxSpill?.hit(e.other, e.closing, e.nx, e.nz)
+            }
+        }
     }
 
     /// `collisions.onImpact` (L4281-4404): the taxi is wrecked.
@@ -308,6 +314,9 @@ final class CrashWire {
         let taxi = traffic.taxi
         let other = e.other
         _ = game.boxSpill?.wreck(other, e.closing)
+        if other.flatbed, let flatbed = game.flatbed {
+            game.boxSpill?.fling(other, flatbed.knockOff(other, Int.max), closing: e.closing, wreck: true)
+        }
         let yaw = taxi.yaw
         blast.fire(e.x, e.z, CrashPalette.taxiBody, yaw, e.speed)
         game.camera.kickShake(2.4)
@@ -396,6 +405,9 @@ final class CrashWire {
         if blast.wantsCollar() { game.fx?.dust.wreckSmoke(car.x, car.z, yaw, speed) }
         struckGlass.fire(x: car.x, z: car.z, yaw: yaw, scale: 0.6, ahead: 0, drop: 0.15)
         if car.isTruck { _ = game.boxSpill?.wreck(car, speed) }
+        if car.flatbed, let flatbed = game.flatbed {
+            game.boxSpill?.fling(car, flatbed.knockOff(car, Int.max), closing: speed, wreck: true)
+        }
         game.camera.kickShake(shake)
         game.onCrashCue?(.crushBang(gain: gain, rate: rate))
         let shell = shellOf(car)

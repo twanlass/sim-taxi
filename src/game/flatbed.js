@@ -192,6 +192,7 @@ export function createFlatbed(rng, scene, traffic, camera = null, { soon = false
     spacing: 0,             // ...and how much it has to be before the next one does (0: first)
     next: 0,                // index into SLOTS of the next crate to go
     truck: null,
+    posed: false,           // truckMatrix holds a real pose (one frame read since the claim)
   };
 
   const crates = SLOTS.map((slot, n) => {
@@ -201,6 +202,7 @@ export function createFlatbed(rng, scene, traffic, camera = null, { soon = false
     crateMesh.setColorAt(n, tint);
     return {
       slot,
+      tint,
       phase: 'deck',          // deck | slide | air | skid | rest | sink | smashed
       turn,
       yaw: turn + rng.jitter(LOAD_YAW),  // loaded by hand, not by a machine
@@ -261,6 +263,7 @@ export function createFlatbed(rng, scene, traffic, camera = null, { soon = false
     truck.flatbed = true;
     state.truck = truck;
     state.phase = 'loaded';
+    state.posed = false;
     deck.visible = true;
     return true;
   }
@@ -276,6 +279,7 @@ export function createFlatbed(rng, scene, traffic, camera = null, { soon = false
 
   function readTruck() {
     traffic.truckMesh.getMatrixAt(state.truck.instanceIndex, truckMatrix);
+    state.posed = true;
   }
 
   // --- Jolts ----------------------------------------------------------------------
@@ -285,9 +289,15 @@ export function createFlatbed(rng, scene, traffic, camera = null, { soon = false
     return Math.exp(-JOLT_DECAY * age) * Math.sin(JOLT_W * age);
   }
 
+  /** Past anything a ram has already thrown off (`knockOff`) to the next crate still loaded. */
+  function skipGone() {
+    while (state.next < crates.length && crates[state.next].phase !== 'deck') state.next += 1;
+  }
+
   function bump() {
     state.bumpAt = state.t;
     state.bumpRoll = rng.chance(0.5) ? 1 : -1;
+    skipGone();
     if (state.rolled >= state.spacing && state.next < crates.length) {
       startSlide(crates[state.next]);
       state.next += 1;
@@ -642,6 +652,35 @@ export function createFlatbed(rng, scene, traffic, camera = null, { soon = false
     write(truck);
   }
 
+  // --- Rammed ---------------------------------------------------------------------
+
+  /**
+   * The taxi hit the flatbed (or wrecked it): take up to `n` crates off the deck, top pair first
+   * and then the bottom row from the tail forward — the order they shed in, which is also the only
+   * order that never leaves a top crate standing on nothing. Answers each one's world matrix where
+   * it stood and its wood, for game/boxspill.js `fling` to throw; here they are simply gone.
+   *
+   * The pose is the one read on the last `update`, deliberately: on the wreck the instance has
+   * already gone to zero scale, and a frame-old pose of a truck is where the player last saw it.
+   * The chassis is jolted too, as a bump does, so the deck bucks under what it throws.
+   */
+  function knockOff(car, n) {
+    if (!car || car !== state.truck || !state.posed) return [];
+    const out = [];
+    for (const crate of crates) {
+      if (out.length >= n) break;
+      if (crate.phase !== 'deck') continue;
+      out.push({ matrix: composeOnDeck(crate, crate.slot.x, 0, 0).clone(), tint: crate.tint });
+      crate.phase = 'gone';
+    }
+    if (!out.length) return out;
+    state.bumpAt = state.t;
+    state.bumpRoll = -state.bumpRoll;
+    skipGone();
+    if (state.next >= crates.length && state.phase !== 'unclaimed') state.phase = 'empty';
+    return out;
+  }
+
   /**
    * Start the shedding now rather than at its scheduled time — for shot mode and the probe, the
    * same reason `roadwork.place()` is public. Claims a truck first if it has not got one.
@@ -659,6 +698,7 @@ export function createFlatbed(rng, scene, traffic, camera = null, { soon = false
     chips,
     update,
     stage,
+    knockOff,
     /** Crates still on the truck. */
     loaded: () => crates.filter((c) => c.phase === 'deck').length,
     /** Crates lying in the road right now, smashable. */
