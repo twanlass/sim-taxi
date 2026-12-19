@@ -33,6 +33,11 @@ private enum BS {
     static let SIDE_PUSH = 0.06
     static let SIDE_MAX = 1.2
     static let TUMBLE = (5.0, 10.0)
+    // Off the flatbed's open deck (`fling`): bucked up off the bed rather than poured from a door.
+    static let DECK_KICK = 0.45
+    static let DECK_POP_VY = (2.4, 4.4)
+    static let DECK_POP_PER_UNIT = 0.1
+    static let DECK_POP_MAX = 2.5
     static let RIVER_MARGIN = 6.0
     static let GRAVITY = 24.0
     static let BOUNCE = 0.32
@@ -226,19 +231,28 @@ final class BoxSpill {
         let up = CRATE_TRUCK_CHASSIS_TOP + CRATE / 2 + (spec.row >= 2 ? CRATE : 0) + 0.02
         let local = compose(SIMD3(CRATE_BOX_REAR + CRATE * 0.2, up, across), streetAxisAngle(crateUp, box.turn + rng.jitter(0.15)), crateOne)
         let (pos, quat, _) = crateDecompose(multiply(truckMatrix, local))
+        send(box, car, pos, quat, closing: spec.closing, nx: spec.nx, nz: spec.nz, wreck: spec.wreck)
+    }
+
+    /// Thrown from `pos`/`quat` with the truck's speed less a kick out the back, the hit's push
+    /// across and a pop up. `deck` is the flatbed's open bed (`fling`).
+    private func send(_ box: SpiltBox, _ car: Car, _ pos: SIMD3<Double>, _ quat: SIMD4<Double>,
+                      closing: Double, nx: Double, nz: Double, wreck: Bool, deck: Bool = false) {
         let fx = cos(car.yaw)
         let fz = -sin(car.yaw)
         let rx = sin(car.yaw)
         let rz = cos(car.yaw)
         let river = overRiver(pos.z) || overRiver(car.z)
-        let back = rng.range(BS.KICK.0, BS.KICK.1) + spec.closing * BS.KICK_PER_UNIT
+        let back = rng.range(BS.KICK.0, BS.KICK.1) * (deck ? BS.DECK_KICK : 1) + closing * BS.KICK_PER_UNIT
         var side = river ? 0 : rng.jitter(BS.SPREAD)
-        if !river { side += max(-BS.SIDE_MAX, min(BS.SIDE_MAX, (spec.nx * rx + spec.nz * rz) * spec.closing * BS.SIDE_PUSH)) }
+        if !river { side += max(-BS.SIDE_MAX, min(BS.SIDE_MAX, (nx * rx + nz * rz) * closing * BS.SIDE_PUSH)) }
         let along = max(0, car.v) - back
         box.x = pos.x; box.y = pos.y; box.z = pos.z
         box.vx = fx * along + rx * side
         box.vz = fz * along + rz * side
-        box.vy = rng.range(BS.POP_VY.0, BS.POP_VY.1) * (spec.wreck ? 1.5 : 1)
+        box.vy = deck
+            ? rng.range(BS.DECK_POP_VY.0, BS.DECK_POP_VY.1) + min(BS.DECK_POP_MAX, closing * BS.DECK_POP_PER_UNIT)
+            : rng.range(BS.POP_VY.0, BS.POP_VY.1) * (wreck ? 1.5 : 1)
         box.quat = quat
         let ax = rx + rng.jitter(0.3), ay = rng.jitter(0.2), az = rz + rng.jitter(0.3)
         box.axis = crateNormalize(SIMD3(ax, ay, az))
@@ -396,6 +410,24 @@ final class BoxSpill {
         kickDoors(car, closing)
         let n = queue(car, min(left, boxesFor(closing)), closing: closing, nx: nx, nz: nz)
         setAboard(car, left - n)
+        return n
+    }
+
+    /// The flatbed's load thrown off its deck: what `Flatbed.knockOff` took, each from where it stood
+    /// and keeping its wood (the free pool slot is repainted).
+    @discardableResult
+    func fling(_ car: Car, _ crates: [(matrix: M4, tint: SIMD3<Double>)], closing: Double, nx: Double = 0, nz: Double = 0, wreck: Bool = false) -> Int {
+        var n = 0
+        for crate in crates {
+            guard let box = takeBox() else { break }
+            box.from = car
+            box.born = clock
+            box.spec = nil
+            if let k = boxes.firstIndex(where: { $0 === box }) { tints[k] = crate.tint; boxSet.paint(k, crate.tint) }
+            let (pos, quat, _) = crateDecompose(crate.matrix)
+            send(box, car, pos, quat, closing: closing, nx: nx, nz: nz, wreck: wreck, deck: true)
+            n += 1
+        }
         return n
     }
 

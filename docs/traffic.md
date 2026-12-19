@@ -2649,6 +2649,24 @@ cannot grow past `LOAD_YAW`: the rails and the gap between the pair leave 0.04 e
 
 `?flatbed=soon` starts the shedding three seconds in and lifts the range gate, for looking at it.
 
+### Ram it and the load comes off
+
+When the taxi hits the flatbed (`collisions.onBump` with `taxiStruck`), crates come straight off
+the deck: as many as the same closing speed would pour out of a box truck (`boxesFor`: one at a
+nudge, three for a rear-end at Loco cruise, the whole load in the overdrive band), and the hit that
+wrecks it (`onImpact`, or a Big Air crush) throws everything still aboard. `flatbed.knockOff` takes
+them in shedding order, top pair first and then the bottom row tail-first, so a top crate is never
+left standing on nothing; it answers each one's world matrix where it stood and its wood, and the
+chassis jolts as a bump does. game/boxspill.js `fling` then throws them through the same `send` its
+door boxes leave by, so they bounce, skid, rest, sink and get punted exactly as a box truck's load
+does — bridges included, which the flatbed's own closed-form crates cannot do. The differences are
+two numbers: an open deck has no door to pour through, so the kick back is under half
+(`DECK_KICK`, or eight crates going back at the doors' 2.4–4.2 sail the front ones through the rear
+ones) and the pop is higher and grows with the hit (`DECK_POP_VY` + `DECK_POP_PER_UNIT`), which is
+what reads as bucked off rather than slid off. A crate a ram took is `gone`, and the shedding skips
+past it, or a later bump would put it back on the deck to fall off a second time. Still scenery:
+no HP, nothing in `sim/collisions.js`.
+
 ## A rammed box truck spills its load
 
 `src/game/boxspill.js` and `src/geometry/truckdoors.js`. When the taxi hits a box truck

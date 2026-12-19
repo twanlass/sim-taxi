@@ -159,7 +159,7 @@ import { createRace, WIN_PAY, LOSE_COST, TANK_FLOOR, COUNT_STEP, COUNTDOWN } fro
 import { createSpeech } from './game/speech.js';
 import { MARKER_BASE } from './game/faremarker.js';
 import { createFlatbed } from './game/flatbed.js';
-import { createBoxSpill } from './game/boxspill.js';
+import { createBoxSpill, boxesFor } from './game/boxspill.js';
 import { showRunEnd } from './game/runend.js';
 import { initGameCenter, submitArcadeScore } from './util/gamecenter.js';
 import { createSnapshot, PHOTO } from './game/polaroid.js';
@@ -4184,7 +4184,12 @@ collisions.onBump(({ x, z, closing, nx, nz, speed, rearEnd, other, taxiStruck, d
   taxiDamage.hit(x, z, { rearEnd });
   carDamage.hit(other, x, z, { closing });
   // Only when the taxi did the hitting: a truck that runs into the taxi has nothing to throw out.
-  if (taxiStruck) boxSpill.hit(other, closing, nx, nz);
+  // The flatbed has no doors: its crates are bucked up off the open deck instead, as many as the
+  // same closing speed would pour out of a box truck (`boxesFor`).
+  if (taxiStruck) {
+    if (other.flatbed) boxSpill.fling(other, flatbed.knockOff(other, boxesFor(closing)), { closing, nx, nz });
+    else boxSpill.hit(other, closing, nx, nz);
+  }
 });
 
 // Crushin' It: Big Air coming down on a car (sim/collisions.js `crush`). The car underneath is
@@ -4227,6 +4232,7 @@ function crushBang(car, speed, yaw, { driftX, driftZ, spin = 0, shake, gain = 0.
   struckGlass.fire({ x: car.x, z: car.z, yaw, scale: 0.6, ahead: 0, drop: 0.15 });
   // A box truck in the blast throws out its load like a wrecked one does.
   if (car.isTruck) boxSpill.wreck(car, speed);
+  if (car.flatbed) boxSpill.fling(car, flatbed.knockOff(car, Infinity), { closing: speed, wreck: true });
   controller.kickShake(shake);
   sfx?.play('crash', { gain, rate });
   haptic('perfect');
@@ -4296,6 +4302,7 @@ function updateCrushShells(dt) {
 collisions.onImpact(({ x, z, speed, closing, other }) => {
   // A wrecked box truck throws out whatever was still aboard.
   boxSpill.wreck(other, closing);
+  if (other.flatbed) boxSpill.fling(other, flatbed.knockOff(other, Infinity), { closing, wreck: true });
   // One detonation per car — a shockwave ring on the tarmac, a fireball and a scatter of shards,
   // all of it inside game/blast.js. It used to be four effects stacked at each point plus a third
   // wave on a setTimeout, tuned as a simulation; the beat reads better as one graphic bang per
