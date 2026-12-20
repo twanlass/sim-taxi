@@ -281,7 +281,7 @@ final class Renderer {
     /// A look A/B launch flag (`-rim 0`, `-occlusion 0`, `-bloom 0`) set to off.
     static func flagOff(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) != nil && !UserDefaults.standard.bool(forKey: key) }
     /// The app's rim line against the web's, on screen, in live play (stations draw the web's).
-    static let LIVE_RIM_BOLD: Float = 2
+    static let LIVE_RIM_BOLD: Float = 3
     private var layers: WeatherLayers?
     private(set) var settings: Settings
     private let lib: MTLLibrary
@@ -943,8 +943,8 @@ final class Renderer {
             // web's texels as captured, for parity.
             var pen = g.rimShape[2] * 2
             // Live, it is then drawn LIVE_RIM_BOLD times the web's (Tyler, 2026-12-18: "double the
-            // thickness"), the world cap with it, or the cap (0.5 units, ~11.5 px at 3x play zoom)
-            // would take the doubling straight back.
+            // thickness"; 2026-12-20: thicker again, 2 -> 3), the world cap with it, or the cap
+            // (0.5 units, ~11.5 px at 3x play zoom) would take the widening straight back.
             var cap = g.rimMaxWorld
             if let ph = pointsHigh, ph > 0 {
                 pen *= (Float(h) / ph) / Renderer.WEB_PHONE_RATIO * Renderer.LIVE_RIM_BOLD
