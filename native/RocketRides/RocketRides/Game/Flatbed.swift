@@ -76,6 +76,7 @@ final class FlatbedCrate {
     let turn: Double
     let yaw: Double               // loaded by hand, not by a machine
     let wobble: Double
+    let tint: SIMD3<Double>       // its wood, so a crate thrown off by a ram keeps it (`knockOff`)
     var age = 0.0
     // slide, in the truck frame
     var lx: Double
@@ -92,8 +93,8 @@ final class FlatbedCrate {
     var spin = 0.0
     var q0 = identityQ, quat = identityQ, qLand = identityQ
     var restYaw = 0.0
-    init(slot: FlatbedSlot, turn: Double, yaw: Double, wobble: Double) {
-        self.slot = slot; self.turn = turn; self.yaw = yaw; self.wobble = wobble; lx = slot.x
+    init(slot: FlatbedSlot, turn: Double, yaw: Double, wobble: Double, tint: SIMD3<Double>) {
+        self.slot = slot; self.turn = turn; self.yaw = yaw; self.wobble = wobble; self.tint = tint; lx = slot.x
     }
 }
 
@@ -121,6 +122,7 @@ struct FlatbedState {
     var spacing = 0.0             // ...and how much it has to be before the next one does (0: first)
     var next = 0                  // index into SLOTS of the next crate to go
     var truck: Car? = nil
+    var posed = false             // truckMatrix holds a real pose (one frame read since the claim)
 }
 
 struct FlatbedSmash { var x: Double, z: Double, yaw: Double, v: Double, byTaxi: Bool }
@@ -157,7 +159,7 @@ final class Flatbed {
             let look = crateLook(rng)
             crateSet.paint(n, look.tint)
             let yaw = look.turn + rng.jitter(FLATBED_LOAD_YAW)
-            list.append(FlatbedCrate(slot: slot, turn: look.turn, yaw: yaw, wobble: rng.range(0, Double.pi * 2)))
+            list.append(FlatbedCrate(slot: slot, turn: look.turn, yaw: yaw, wobble: rng.range(0, Double.pi * 2), tint: look.tint))
         }
         crates = list
         crateSet.count = FLATBED_CRATES
@@ -178,6 +180,7 @@ final class Flatbed {
         truck.flatbed = true
         state.truck = truck
         state.phase = "loaded"
+        state.posed = false
         deckVisible = true
         return true
     }
@@ -190,7 +193,7 @@ final class Flatbed {
     }
 
     private func readTruck() {
-        if let m = crateTruckMatrix(traffic, state.truck!) { truckMatrix = m }
+        if let m = crateTruckMatrix(traffic, state.truck!) { truckMatrix = m; state.posed = true }
     }
 
     // A pothole, faked: a decaying sine on the truck's height, roll and pitch.
@@ -199,9 +202,15 @@ final class Flatbed {
         return exp(-JOLT_DECAY * age) * sin(JOLT_W * age)
     }
 
+    /// Past anything a ram has already thrown off (`knockOff`) to the next crate still loaded.
+    private func skipGone() {
+        while state.next < crates.count && crates[state.next].phase != "deck" { state.next += 1 }
+    }
+
     private func bump() {
         state.bumpAt = state.t
         state.bumpRoll = rng.chance(0.5) ? 1 : -1
+        skipGone()
         if state.rolled >= state.spacing && state.next < crates.count {
             startSlide(crates[state.next])
             state.next += 1
@@ -479,6 +488,26 @@ final class Flatbed {
         updateChips(dt)
         write(truck)
         pose()
+    }
+
+    /// `knockOff(car, n)`: the taxi rammed (or wrecked) the flatbed. Up to `n` crates come off the
+    /// deck in shedding order — top pair first, then the bottom row tail-first — as world matrices
+    /// off the last pose read, for `BoxSpill.fling` to throw. The chassis jolts as a bump does.
+    func knockOff(_ car: Car, _ n: Int) -> [(matrix: M4, tint: SIMD3<Double>)] {
+        guard let truck = state.truck, truck === car, state.posed else { return [] }
+        var out: [(matrix: M4, tint: SIMD3<Double>)] = []
+        for crate in crates {
+            if out.count >= n { break }
+            if crate.phase != "deck" { continue }
+            out.append((composeOnDeck(crate, crate.slot.x, 0, 0), crate.tint))
+            crate.phase = "gone"
+        }
+        if out.isEmpty { return out }
+        state.bumpAt = state.t
+        state.bumpRoll = -state.bumpRoll
+        skipGone()
+        if state.next >= crates.count && state.phase != "unclaimed" { state.phase = "empty" }
+        return out
     }
 
     /// Start it now (shot mode and the probe on the web).

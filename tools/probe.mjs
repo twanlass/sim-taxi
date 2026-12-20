@@ -23281,6 +23281,77 @@ let chopperOrder; // likewise
     `${punts.length} punts, ended ${box.phase}`);
 }
 
+// --- A rammed flatbed throwing its crates -----------------------------------------------------
+// The flatbed has no doors, so a ram takes crates straight off its deck (`flatbed.knockOff`) and
+// game/boxspill.js throws them (`fling`). What can go wrong with nothing thrown: a crate leaving
+// from somewhere other than where it stood, one coming to rest in the air, the count not
+// following the hit, a crate that was thrown being shed again by a later bump (it would reappear
+// on the deck and slide off a second time), and the wreck leaving any of the load behind.
+{
+  setClosedLanes([]);
+  const kScene = new THREE.Scene();
+  const kTraffic = createTraffic(makeRng(seed + 530), kScene, 24, 24, 0.5);
+  for (let step = 0; step < 120; step++) kTraffic.update(1 / 60);
+  const flatbed = createFlatbed(makeRng(seed + 523), kScene, kTraffic, null, { soon: false });
+  const spill = createBoxSpill(makeRng(seed + 529), kScene, kTraffic);
+  const shadow = { x: 0, z: 0, yaw: 0, v: 0 };
+  const tick = (cars = []) => {
+    kTraffic.update(1 / 60);
+    shadow.x = flatbed.state.truck?.x ?? 0;
+    shadow.z = flatbed.state.truck?.z ?? 0;
+    flatbed.update(1 / 60, shadow, cars);
+    spill.update(1 / 60, cars);
+  };
+  tick();
+  tick();
+  const truck = flatbed.state.truck;
+  const want = boxesFor(10.5);
+  const taken = flatbed.knockOff(truck, want);
+  // Where each one left from, against the deck in the truck's frame.
+  const inv = new THREE.Matrix4();
+  const tm = new THREE.Matrix4();
+  kTraffic.truckMesh.getMatrixAt(truck?.instanceIndex ?? 0, tm);
+  inv.copy(tm).invert();
+  const fromDeck = taken.filter(({ matrix }) => {
+    const p = new THREE.Vector3().setFromMatrixPosition(matrix).applyMatrix4(inv);
+    return p.y > DECK_TOP && p.x > DECK_REAR - 0.1 && Math.abs(p.z) < TRUCK_W / 2;
+  }).length;
+  const thrown = spill.fling(truck, taken, { closing: 10.5, nx: 1, nz: 0 });
+  const flying = spill.boxes.filter((b) => b.phase === 'air' && b.vy > 2).length;
+  for (let step = 0; step < 60 * 3; step++) tick();
+  const out = spill.boxes.filter((b) => b.phase !== 'free');
+  const badRest = out.filter((b) => b.phase !== 'rest'
+    || Math.abs(b.y - (spillDeckHeight(b.x, b.z).y + CRATE_REST_Y)) > 1e-9).length;
+  check('a rammed flatbed throws its share of crates up off the deck, and they rest on the road',
+    !!truck && taken.length === want && thrown === want && fromDeck === want && flying === want
+    && out.length === want && badRest === 0 && flatbed.loaded() === CRATES - want,
+    truck ? `${taken.length} taken (${fromDeck} off the deck), ${flying} popped up, ${out.length} drawn,`
+      + ` ${badRest} not resting, ${flatbed.loaded()} still loaded` : 'no truck claimed');
+
+  // Shedding after the ram: whatever was thrown never comes off a second time.
+  const gone = flatbed.crates.filter((c) => c.phase === 'gone');
+  flatbed.stage();
+  let resurrected = 0;
+  for (let step = 0; step < 60 * 240 && flatbed.loaded() > 0; step++) {
+    tick();
+    resurrected += gone.filter((c) => c.phase !== 'gone').length;
+  }
+  check('crates a ram threw off are never shed again by the bumps', resurrected === 0 && gone.length === want,
+    `${resurrected} frames with a thrown crate back in play`);
+
+  // A second flatbed, wrecked loaded: the whole load goes, and a wrecked truck gives nothing more.
+  const fb2 = createFlatbed(makeRng(seed + 531), kScene, kTraffic, null);
+  fb2.update(1 / 60, shadow, []);
+  kTraffic.update(1 / 60);
+  fb2.update(1 / 60, shadow, []);
+  const t2 = fb2.state.truck;
+  const all = fb2.knockOff(t2, Infinity);
+  check('the hit that wrecks the flatbed throws everything still on it, and the next takes nothing',
+    all.length === CRATES && fb2.loaded() === 0 && fb2.state.phase === 'empty'
+    && fb2.knockOff(t2, Infinity).length === 0 && flatbed.knockOff(t2, 1).length === 0,
+    `${all.length} of ${CRATES}, ${fb2.loaded()} left, phase ${fb2.state.phase}`);
+}
+
 // --- The building fire --------------------------------------------------------------------
 // One fire, start to finish, on the probe's own city. What can go wrong with nothing thrown: the
 // flames on a wall the camera cannot see, the engine never getting there or stopping somewhere other

@@ -57,6 +57,15 @@ const SPREAD = 0.9;
 const SIDE_PUSH = 0.06;           // of a T-bone's closing speed, along the hit, capped:
 const SIDE_MAX = 1.2;
 const TUMBLE = [5, 10];           // rad/s
+// Off the flatbed's open deck (`fling`): not poured out of a door but bucked up off the bed, so the
+// pop is higher and grows with the hit, and the kick back is smaller — eight crates thrown from a
+// deck 4 units long all going back at the doors' 2.4–4.2 sails the front ones through the rear ones.
+// A crate leaves the deck 1.6–2.5 up against a door box's 1.9, so at a cruise rear-end (closing
+// ~10.5) one is in the air ~0.75s and lands 1–2 units off the tail, where the stalled taxi meets it.
+const DECK_KICK = 0.45;
+const DECK_POP_VY = [2.4, 4.4];
+const DECK_POP_PER_UNIT = 0.1;
+const DECK_POP_MAX = 2.5;
 const RIVER_MARGIN = 6;
 
 const GRAVITY = 24;
@@ -95,7 +104,10 @@ const X_AXIS = new THREE.Vector3(1, 0, 0);
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smoothstep = (t) => t * t * (3 - 2 * t);
 
-/** Can this car spill? An ordinary box truck: not the flatbed, not a guest, not a wreck. */
+/**
+ * Can this car spill through its doors? An ordinary box truck: not a guest, not a wreck, and not
+ * the flatbed, which has no doors — its crates come off the open deck through `fling`.
+ */
 export function spills(car) {
   return !!car && car.isTruck && !car.flatbed && !car.guest && !car.police && !car.isTaxi;
 }
@@ -279,13 +291,22 @@ export function createBoxSpill(rng, scene, traffic) {
     local.compose(pos, quat, one);
     m.multiplyMatrices(truckMatrix, local);
     m.decompose(pos, quat, scl);
+    send(box, car, box.spec);
+  }
 
+  /**
+   * Thrown from wherever `pos`/`quat` hold, with the truck's speed less a kick out the back, the
+   * hit's push across, and a pop up. The doors' boxes and the flatbed's deck crates (`fling`) both
+   * leave this way; `deck` is the flatbed's, which has no doors to pour through, so the hit throws
+   * its load up off the bed instead of sliding it out.
+   */
+  function send(box, car, { closing, nx = 0, nz = 0, wreck = false, deck = false }) {
     const fx = Math.cos(car.yaw);
     const fz = -Math.sin(car.yaw);
     const rx = Math.sin(car.yaw);
     const rz = Math.cos(car.yaw);
     const river = overRiver(pos.z) || overRiver(car.z);
-    const back = rng.range(KICK[0], KICK[1]) + closing * KICK_PER_UNIT;
+    const back = rng.range(KICK[0], KICK[1]) * (deck ? DECK_KICK : 1) + closing * KICK_PER_UNIT;
     let side = river ? 0 : rng.jitter(SPREAD);
     // A side hit throws the load away from the taxi, along whatever of the hit is across the truck.
     if (!river) side += Math.max(-SIDE_MAX, Math.min(SIDE_MAX, (nx * rx + nz * rz) * closing * SIDE_PUSH));
@@ -295,7 +316,9 @@ export function createBoxSpill(rng, scene, traffic) {
     box.x = pos.x; box.y = pos.y; box.z = pos.z;
     box.vx = fx * along + rx * side;
     box.vz = fz * along + rz * side;
-    box.vy = rng.range(POP_VY[0], POP_VY[1]) * (wreck ? 1.5 : 1);
+    box.vy = deck
+      ? rng.range(DECK_POP_VY[0], DECK_POP_VY[1]) + Math.min(DECK_POP_MAX, closing * DECK_POP_PER_UNIT)
+      : rng.range(POP_VY[0], POP_VY[1]) * (wreck ? 1.5 : 1);
     box.quat.copy(quat);
     // End over end backwards, which is the truck's across axis, give or take.
     box.axis.set(rx + rng.jitter(0.3), rng.jitter(0.2), rz + rng.jitter(0.3)).normalize();
@@ -488,6 +511,32 @@ export function createBoxSpill(rng, scene, traffic) {
     return n;
   }
 
+  /**
+   * The flatbed's load, thrown off its deck: `crates` is what game/flatbed.js `knockOff` took off
+   * the bed — each a world matrix where it stood and its wood — and they leave together, off the
+   * same `send` as a door's boxes, so they bounce, skid, sink and get punted exactly as those do.
+   * The crate keeps its tint: the pool slot is repainted, which is a pop nobody sees because the
+   * slot was free. Answers how many went.
+   */
+  function fling(car, crates, { closing = 0, nx = 0, nz = 0, wreck = false } = {}) {
+    let n = 0;
+    for (const crate of crates) {
+      const box = takeBox();
+      if (!box) break;
+      box.from = car;
+      box.born = clock;
+      box.spec = null;
+      if (crate.tint) {
+        boxMesh.setColorAt(boxes.indexOf(box), crate.tint);
+        boxMesh.instanceColor.needsUpdate = true;
+      }
+      crate.matrix.decompose(pos, quat, scl);
+      send(box, car, { closing, nx, nz, wreck, deck: true });
+      n += 1;
+    }
+    return n;
+  }
+
   /** The hit that wrecked `car`: everything still aboard comes out, thrown by the blast. */
   function wreck(car, closing) {
     if (!spills(car)) return 0;
@@ -512,6 +561,7 @@ export function createBoxSpill(rng, scene, traffic) {
     doors,
     hit,
     wreck,
+    fling,
     update,
     /** Boxes still aboard `car`. */
     aboard: (car) => (load.has(car) ? load.get(car) : TRUCK_LOAD),
