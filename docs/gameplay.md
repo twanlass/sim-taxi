@@ -13,7 +13,10 @@ longer (0.3 s, `WAIT_START`) and the taxi falls out of the sky straight down thr
 a tenth of a second on the frame the car hits the top line (sparks, a crash), the letters it struck
 are driven down and out, and the **Big Air landing** on the asphalt that has faded up beneath (the
 dust ring, the pale shockwave, sparks off all four wheels, a hard shake) blasts away the rest. The
-pieces rain down and lie flat. The taxi bounces twice and sits for a beat (`SETTLE`), then does a
+pieces rain down and lie flat. The taxi falls with a bare roof; as it comes down off its first
+bounce its **roof sign pops up** — the fare drop-off's pop, a forward flip out of the roof — and lands
+on the frame the burnout starts (`SIGN_POP_AT`), the cab saying it is open for business
+(`?splashsign=classic` keeps the sign on the roof the whole way). The taxi bounces twice and sits for a beat (`SETTLE`), then does a
 **burnout** (`BURNOUT`, 0.7 s): it squats on its back axle and shivers, smoke pours off the back
 tyres and rubber goes down under them — the race start's burnout at this camera's scale
 (`?splashburnout=classic` skips it). Then it lights **Loco Mode** and leaves on its back wheels, laying rubber and bowling the wreckage in its path ahead of it, off the

@@ -55,6 +55,9 @@ private let BURN_SHIVER = 0.018
 private let BURN_CREEP = 0.35
 /// When the back tyres start to spin.
 let SPLASH_BURN_FROM = SPLASH_TOUCHDOWNS.last! + SPLASH_SETTLE
+/// The roof sign pops up out of the roof (splash.js `SIGN_POP_AT`), landing on the frame the burnout
+/// starts; the car falls with a bare roof until then.
+let SPLASH_SIGN_POP_AT = SPLASH_BURN_FROM - RoofSign.POP_IN
 /// Loco Mode lights, and the car goes.
 let SPLASH_IGNITE = SPLASH_BURN_FROM + SPLASH_BURNOUT
 /// Launch acceleration, u/s², and the wheelie it lifts into.

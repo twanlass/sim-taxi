@@ -84,7 +84,7 @@ const LEAN_MAX = 0.2;
 const SQUASH_MAX = 0.3;
 
 // --- Lighting up: out of the roof tall and thin, one forward flip in the air, down into a squash ----
-const POP_IN = 0.5;
+export const POP_IN = 0.5;
 /** How tall and thin it is leaving the roof, and how high the arc peaks (~10px at play zoom). */
 const POP_STRETCH = 0.55;
 const POP_RISE = 1.1;
