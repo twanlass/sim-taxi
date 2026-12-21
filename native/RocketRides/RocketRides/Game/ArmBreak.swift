@@ -36,12 +36,8 @@ private enum AB {
     static let FADE = 0.6
 }
 
-/// Where the taxi hit an arm: the way it was going along z, its speed, and where across the road.
-struct ArmHit {
-    var dir: Double? = nil
-    var v: Double = 20
-    var x: Double? = nil
-}
+// `ArmHit` (where the taxi hit an arm) lives in Sim/Traffic.swift beside `BridgeStunt.knock`, so
+// the Sim-only trace tools build without this file.
 
 final class ArmBreak {
     final class Piece {
