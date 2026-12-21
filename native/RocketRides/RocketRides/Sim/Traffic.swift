@@ -324,7 +324,7 @@ protocol BridgeStunt: AnyObject {
     func angle() -> Double
     func hingeFor(_ laneId: String) -> (z: Double, dir: Double)?
     func cycle() -> Int
-    func knock(_ laneId: String)
+    func knock(_ laneId: String, _ hit: ArmHit)
 }
 var bridgeStunt: BridgeStunt? = nil
 func setBridgeStunt(_ stunt: BridgeStunt?) { bridgeStunt = stunt }
