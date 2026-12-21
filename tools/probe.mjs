@@ -87,7 +87,7 @@ import { createBurgerRun } from '../src/game/burgerrun.js';
 import { createOvertakeCombo, OVERTAKE_BLIP_MS, OVERTAKE_GRACE } from '../src/game/overtake.js';
 import { createOpening, exitPath, entryPath, REPAIR_GAP } from '../src/game/opening.js';
 import { createDepotRun } from '../src/game/depotrun.js';
-import { spinTaxi, driftTaxi, kickDrift, DRIFT_KICK_WINDOW, DRIFT_MIN_V, DRIFT_ANGLE, DRIFT_EXIT, DRIFT_CHAIN, createTraffic, lightPhase, displayPhase, setPriorityJunction, isUnsignalised, ringAxisAt, placeCar, approachRoom, setClosedLanes, isLaneClosed, ROAD_Y, HOP_LEN, DRIFT_LAUNCH_LEN, DRIFT_LAUNCH_HEIGHT, onDriftLaunch, setBarrelRoll, setBigAirStyle, setAirPhysics, setHopStyle, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, HOP_MIN_V, STOP_SETBACK, SIGNAL_LEAD, SIGNAL_LINGER, wheelAnchors, WHEEL_R, STEER_MAX, SPEED, CAR_LEN, CAR_W, landingBounce, landingRoll, BOUNCE_DUR, TRUCK_W, SPAWN_CLEARANCE, POLICE_FLEET,
+import { spinTaxi, driftTaxi, kickDrift, DRIFT_KICK_WINDOW, DRIFT_MIN_V, DRIFT_ANGLE, DRIFT_EXIT, DRIFT_CHAIN, createTraffic, lightPhase, displayPhase, setPriorityJunction, isUnsignalised, ringAxisAt, placeCar, approachRoom, setClosedLanes, isLaneClosed, ROAD_Y, HOP_LEN, DRIFT_LAUNCH_LEN, DRIFT_LAUNCH_HEIGHT, onDriftLaunch, setBarrelRoll, setBigAirStyle, setAirPhysics, setLeafAir, megaRamp, planMegaAir, setHopStyle, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, HOP_MIN_V, STOP_SETBACK, SIGNAL_LEAD, SIGNAL_LINGER, wheelAnchors, WHEEL_R, STEER_MAX, SPEED, CAR_LEN, CAR_W, landingBounce, landingRoll, BOUNCE_DUR, TRUCK_W, SPAWN_CLEARANCE, POLICE_FLEET,
   LOCO_DEFAULTS, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, boostCruise, overdriveTop, MPH_PER_UNIT, locoWeave, locoWeaveFade, MIN_GAP, ENVELOPE, CIRCLE_OFFSET, DODGE_MARGIN, carGeometry, CABIN_TOP, copLaysRubber, uturnWindow } from '../src/sim/traffic.js';
 import { loadLocoTuning, saveLocoTuning, clearLocoTuning } from '../src/game/locostash.js';
 import { createRoadwork, BARRIER_S, CONE_ROW, ROADWORKS_MODE } from '../src/game/roadwork.js';
@@ -21832,7 +21832,7 @@ let chopperOrder; // likewise
         if (on) out.onDeck = true;
         if (on && !jTaxi.boost && jTaxi.hopFrom == null) out.early = true;
         if (!on && jTaxi.v < 0.05 && bridge.closed) out.held += 1;
-        if (bridge.state.knocked[0] >= 0) out.knocked = true;
+        if (bridge.state.knocked[0] >= 0 || bridge.state.broken[0]) out.knocked = true;
         if (before == null && jTaxi.hopFrom != null) {
           out.kind = jTaxi.hopKind;
           out.liftAt = a;
@@ -21909,6 +21909,75 @@ let chopperOrder; // likewise
       const old = jump({ classic: true });
       check('?bridgejump=classic: no jump, and the taxi keeps off the span', !old.onDeck && old.kind === null,
         `on deck ${old.onDeck}, kind ${old.kind}`);
+    }
+
+    // A flat leaf is a flat road (sim/traffic.js `megaRamp`): the kick, the floor and the flip are
+    // paid in proportion to the leaf's angle below STUNT_FROM, and from it up nothing has moved.
+    {
+      const deg = (d) => (d * Math.PI) / 180;
+      const leaf = 7.5;
+      const at = (d) => planMegaAir(34, deg(d), leaf * Math.sin(deg(d)));
+      const flat = at(0.5);
+      const low = at(4);
+      setLeafAir('classic');
+      const oldFlat = at(0.5);
+      const oldWindow = [8, 20, 40].map(at);
+      setLeafAir();
+      const window = [8, 20, 40].map(at);
+      check('Mega Air off a leaf that has barely moved is a bump, a few degrees is a hop, and neither flips',
+        flat.apex < 0.5 && !flat.flip && low.apex > 1 && low.apex < 6 && !low.flip
+          && megaRamp(STUNT_FROM) === 1 && megaRamp(STUNT_FROM * 0.99) < 1,
+        `0.5°: apex ${flat.apex.toFixed(2)} flip ${flat.flip}; 4°: apex ${low.apex.toFixed(2)} flip ${low.flip}`);
+      check('...the rails\' window (8° up) flies exactly as it did, and ?leafair=classic pays the full kick at 0.5°',
+        window.every((p, k) => p.flip && Math.abs(p.apex - oldWindow[k].apex) < 1e-9 && Math.abs(p.len - oldWindow[k].len) < 1e-9)
+          && oldFlat.apex >= 10.5 && oldFlat.flip,
+        `apex ${window.map((p) => p.apex.toFixed(2)).join('/')}, classic 0.5° ${oldFlat.apex.toFixed(2)}`);
+    }
+
+    // The gate arms snap (game/armbreak.js): the bar goes, the stub stays, the pieces come down on
+    // the road and lie still, nothing ends up under the ground, and the next cycle mends the arm.
+    {
+      const aScene = new THREE.Scene();
+      const bridge = createDrawbridge(aScene, makeRng(seed + 838));
+      if (!bridge?.stunt) check('the drawbridge builds for the arm snap', false);
+      else {
+        bridge.state.phase = 'closing';
+        bridge.state.barrier = 1;
+        bridge.settle();
+        const arm = aScene.getObjectByName('drawbridge-gate');
+        const bar = arm.getObjectByName('drawbridge-arm');
+        const stub = arm.getObjectByName('drawbridge-arm-stub');
+        bridge.stunt.knock(bridge.laneIds[0], { dir: 1, v: 34, x: bridge.arms.cx + 1 });
+        const snapped = bridge.stunt.broken()[0] && !bar.visible && stub.visible;
+        const flying = bridge.stunt.debris.live().length;
+        let peak = 0;
+        let under = 0;
+        let maxDz = 0;
+        const z0 = bridge.arms.z0;
+        for (let f = 0; f < 60 * 3; f++) {
+          bridge.update(1 / 60, []);
+          for (const p of bridge.stunt.debris.live()) {
+            peak = Math.max(peak, p.pos.y);
+            if (p.pos.y < -1e-6 && p.pos.z < bridge.arms.z0 + 1.6) under += 1;
+            maxDz = Math.max(maxDz, p.pos.z - z0);
+          }
+        }
+        const still = bridge.stunt.debris.live().filter((p) => !p.splinter).every((p) => p.grounded);
+        bridge.state.phase = 'raising';
+        bridge.state.t = 10;
+        for (let f = 0; f < 60 * 6; f++) bridge.update(1 / 60, []);
+        const gone = bridge.stunt.debris.live().length === 0;
+        bridge.request();
+        for (let f = 0; f < 3; f++) bridge.update(1 / 60, []);
+        const mended = !bridge.stunt.broken()[0] && bar.visible && !stub.visible;
+        check('a gate arm the taxi goes through snaps: the bar goes, a stub stays, and it comes apart in pieces',
+          snapped && flying >= 10, `snapped ${snapped}, ${flying} pieces`);
+        check('...thrown up and the way the taxi went, then lying still on the road, never under it',
+          peak > 1.3 && maxDz > 3 && under === 0 && still, `peak ${peak.toFixed(2)}, carried ${maxDz.toFixed(1)}, under ${under}, still ${still}`);
+        check('...cleared away after a while, and the next cycle brings a new arm', gone && mended,
+          `gone ${gone}, mended ${mended}`);
+      }
+      bridge?.dispose();
     }
   }
 

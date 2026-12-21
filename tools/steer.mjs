@@ -1096,6 +1096,7 @@ taxi.stickNudge = 0;
         db.state.lift = lift;
         db.state.barrier = barrier;
         db.state.knocked = [-1, -1];
+        db.state.broken = [false, false];
         const fb = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => null, net,
           locoSpeed: () => boostCruise(), locoHeld: () => gas, drawbridge: () => db });
         fb.tune.turnDetent = 0;
@@ -1114,7 +1115,8 @@ taxi.stickNudge = 0;
           mega ||= taxi.hopKind === 'bridge';
         }
         for (let t = 0; t < 0.3; t += STEP) { fb.update(STEP); traffic.update(STEP); }
-        return { z: taxi.z, mega, land: lands[0], knocked: db.state.knocked[0] >= 0, both: db.state.knocked.every((k) => k >= 0) };
+        const hit = [0, 1].map((k) => db.state.knocked[k] >= 0 || db.state.broken[k]);
+        return { z: taxi.z, mega, land: lands[0], knocked: hit[0], both: hit[0] && hit[1] };
       };
       if (!db) check('the drawbridge builds headless', false);
       else {
@@ -1137,9 +1139,15 @@ taxi.stickNudge = 0;
         check('...on the gas with the leaves rising it is Mega Air, landing past the far bank with the arm knocked',
           jump.mega && jump.land?.big && jump.land.kind === 'bridge' && jump.land.z > db.arms.z1 && jump.knocked,
           `landed at z ${jump.land?.z.toFixed(1)} (far arm ${db.arms.z1.toFixed(1)})`);
-        check('...the leaves coming down below 45° are Mega Air as well, and so is the start of the lift',
-          falling.mega && falling.land?.z > db.arms.z1 && falling.knocked && early.mega && early.land?.z > db.arms.z1,
-          `falling landed ${falling.land?.z.toFixed(1)}, early ${early.land?.z.toFixed(1)}`);
+        check('...the leaves coming down below 45° are Mega Air as well',
+          falling.mega && falling.land?.big && falling.land?.z > db.arms.z1 && falling.knocked,
+          `falling landed ${falling.land?.z.toFixed(1)}`);
+        // ...but 4° into the lift is a leaf that has barely moved (sim/traffic.js `megaRamp`): up it
+        // and off the tip in a hop with no flip and no Mega Air, down short of the far arm, and on
+        // through that one too.
+        check('...the start of the lift is a hop, not Mega Air, and it goes on through the far arm',
+          early.mega && early.land && !early.land.big && early.z > db.arms.z1 && early.both,
+          `early landed ${early.land?.z.toFixed(1)} big ${early.land?.big}, reached ${early.z.toFixed(1)}, both arms ${early.both}`);
         check('...flat with the arms down, it smashes through both arms and drives across',
           !flat.mega && flat.z > db.arms.z1 && flat.both, `reached z ${flat.z.toFixed(1)}, both knocked ${flat.both}`);
         check('...past 45°, and under ?bridgesmash=classic coming down, the arms are still the wall',

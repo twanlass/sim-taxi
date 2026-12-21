@@ -12,6 +12,7 @@ import { setClosedLanes } from '../sim/traffic.js';
 import { setBlockedLanes, setStuntLanes } from './route.js';
 import { sinkShadowCaster } from './scene.js';
 import { markEmissive, setEmissiveScale } from './bloom.js';
+import { createArmBreak, STUB_LEN, CHUNK_LEN } from './armbreak.js';
 
 // The one span that lifts.
 //
@@ -116,8 +117,12 @@ const HOLD_SECONDS = 20;
 // those are 1.4s and 4.1s into it: about 2.7 seconds of jump per cycle, which is the whole skill.
 const STUNT_FROM = THREE.MathUtils.degToRad(8);
 const STUNT_TO = THREE.MathUtils.degToRad(45);
-// How long a gate arm the taxi went through stays knocked up before it drops back.
+// How long a gate arm the taxi went through stays knocked up before it drops back — under
+// `?armbreak=classic` only. By default the arm snaps (game/armbreak.js) and a new one arrives with
+// the next cycle.
 const ARM_KNOCK_SECONDS = 1.6;
+// The steepest leaf a snapped arm's pieces lie on; past it they slide off into the water.
+const DEBRIS_HOLD = THREE.MathUtils.degToRad(20);
 
 /**
  * The cycle.
@@ -185,7 +190,7 @@ function stripedBar(len, dark, light) {
   return bar;
 }
 
-export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet = (mesh) => mesh, stunt = true } = {}) {
+export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet = (mesh) => mesh, stunt = true, armBreak = true, onSnap = null } = {}) {
   const line = drawbridgeLine();
   if (line === null) return null;
   const span = bridgeSpan(line);
@@ -284,6 +289,8 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
   // --- The barriers, one across each approach.
   const barriers = [];
   const lamps = [];
+  // Per arm: the bar, the stub left on the post once it has snapped, and its length.
+  const armParts = [];
   // A short octagonal drum standing on the bar: its top is the face this camera looks at, and in
   // rain or at night it is the brightest thing on the bridge. Three's own primitive, so its winding
   // is three's and not ours.
@@ -307,6 +314,14 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
     barMesh.name = 'drawbridge-arm';
     barMesh.castShadow = true;
     arm.add(barMesh);
+    // What is left on the post when the taxi snaps the arm (game/armbreak.js). The bar's own
+    // material, so it is the bar's program and nothing new links on the frame it appears.
+    const stub = new THREE.Mesh(stripedBar(STUB_LEN, dark, new THREE.Color(PALETTE.gateStripeLight)), barMesh.material);
+    stub.name = 'drawbridge-arm-stub';
+    stub.castShadow = true;
+    stub.visible = false;
+    arm.add(stub);
+    armParts.push({ bar: barMesh, stub, len, dark });
     // The lamps ride the arm, so they go down and up with it. Each one its own mesh and its own
     // material — they are switched on the colour, out of step with each other, and a merged pair
     // could only ever be one colour at a time.
@@ -335,6 +350,15 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
   // rather than unmarked, because they flash dozens of times a cycle — see `setEmissiveScale`.
   for (const lamp of lamps) markEmissive(lamp, 'pod');
 
+  // The pieces a snapped arm comes apart in. One set of stripes for both arms' lengths, in the first
+  // arm's colours: the jitter between the two is a couple of percent of lightness.
+  const debris = armBreak ? (() => {
+    const chunkGeo = stripedBar(CHUNK_LEN, armParts[0].dark, new THREE.Color(PALETTE.gateStripeLight));
+    chunkGeo.translate(-CHUNK_LEN / 2, 0, 0);
+    return createArmBreak({ chunkGeo, colors: [armParts[0].dark, new THREE.Color(PALETTE.gateStripeLight)] });
+  })() : null;
+  if (debris) group.add(debris.group);
+
   scene.add(group);
 
   const state = {
@@ -346,6 +370,7 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
     flash: -1,      // seconds the warning lamps have been running, or -1 while they are dark
     cycle: 0,       // counts lifts, so a jump the gate let through belongs to one cycle only
     knocked: [-1, -1], // seconds since the taxi went through each arm, or -1
+    broken: [false, false], // snapped by the taxi this cycle (game/armbreak.js)
   };
 
   const smooth = (t) => t * t * (3 - 2 * t);
@@ -416,8 +441,51 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
     // given a new one while it still has road to turn off on.
     if (phase === 'clearing') {
       state.cycle += 1;
+      // A new pair of arms for the new cycle. They are vertical, out of the road, and the lamps
+      // only just starting: the one moment a fresh pole can arrive without being watched doing it.
+      for (let k = 0; k < armParts.length; k++) mend(k);
       replan?.();
     }
+  }
+
+  /** Snap arm `k` where the taxi hit it — see game/armbreak.js. */
+  function snap(k, hit) {
+    if (state.broken[k]) return;
+    state.broken[k] = true;
+    const part = armParts[k];
+    debris.snap(k, barriers[k], part.len, hit);
+    part.bar.visible = false;
+    part.stub.visible = true;
+    lamps[2 * k].visible = false;
+    lamps[2 * k + 1].visible = false;
+    const at = barriers[k].getWorldPosition(new THREE.Vector3());
+    onSnap?.({ x: hit.x ?? at.x + part.len / 2, z: at.z, dir: hit.dir ?? 1 });
+  }
+
+  function mend(k) {
+    if (!state.broken[k]) return;
+    state.broken[k] = false;
+    const part = armParts[k];
+    part.bar.visible = true;
+    part.stub.visible = false;
+    lamps[2 * k].visible = true;
+    lamps[2 * k + 1].visible = true;
+  }
+
+  /**
+   * What a piece of arm lands on: the road, a leaf at its live angle, or the water between them. A
+   * leaf past `DEBRIS_HOLD` is too steep to lie on, and what was on it falls into the channel.
+   */
+  function groundAt(x, z) {
+    if (Math.abs(x - span.cx) > span.outer || z <= span.z0 || z >= span.z1) return 0;
+    const a = angle();
+    if (a > DEBRIS_HOLD) return WATER_Y;
+    const reach = leafLen * Math.cos(a);
+    const near = z - span.z0;
+    const far = span.z1 - z;
+    if (near <= reach) return near * Math.tan(a);
+    if (far <= reach) return far * Math.tan(a);
+    return WATER_Y;
   }
 
   function pose() {
@@ -453,6 +521,7 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
 
   function update(dt, cars = []) {
     state.t += dt;
+    debris?.update(dt, groundAt);
     state.knocked = state.knocked.map((t) => (t < 0 || t > ARM_KNOCK_SECONDS + 0.5 ? -1 : t + dt));
     // Counted from the moment they come on, so the first lamp always lights first rather than
     // whichever one the clock happens to land on.
@@ -551,11 +620,19 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
       cycle: () => state.cycle,
       /** The jump window's leaf angles, radians (`STUNT_FROM`, `STUNT_TO`). */
       window: { from: STUNT_FROM, to: STUNT_TO },
-      /** The taxi went through the arm at the bank it entered from. */
-      knock(laneId) {
+      /**
+       * The taxi went through the arm on `laneId`'s bank. `hit` is `{ dir, v, x }`: the way it was
+       * going along z, its speed and where across the road it hit, which is where the arm breaks.
+       */
+      knock(laneId, hit = {}) {
         const h = hingeFor(laneId);
-        if (h) state.knocked[h.end] = 0;
+        if (!h) return;
+        if (debris) snap(h.end, { dir: h.dir, ...hit });
+        else state.knocked[h.end] = 0;
       },
+      /** Which arms are snapped this cycle, for tools/probe.mjs. */
+      broken: () => [...state.broken],
+      debris,
     } : null,
     /**
      * For free driving (game/freedrive.js), which is off the lanes and so deaf to the closures: the

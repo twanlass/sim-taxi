@@ -1641,8 +1641,11 @@ puts back the dark blurred well and the NES B and A discs.
   (`bridgeSmash`): on the gas at hop speed, lined up within 20° and reaching within 1.5 units of the
   near arm (`MEGA_AIR_REACH`), the arm gives whenever the leaves are below 45°, rising or falling. With
   the leaves up more than 2° (`SMASH_FLAT`), or lifting at all, the taxi knocks the arm and flies the
-  traffic model's bridge arc, squared onto the span: up the leaf, off the tip, the double flip and the
-  slow-mo, down past the far bank, Mega Air +3. With them flat (the arms coming down before the lift,
+  traffic model's bridge arc, squared onto the span: up the leaf and off the tip as a projectile whose
+  kick scales with the leaf's angle ([river.md](river.md#jumping-it-mega-air), `megaRamp`). From 8° it
+  is the full thing: the double flip and the slow-mo, down past the far bank, Mega Air +3. Below 6° it
+  is a hop with no flip, no slow-mo and no combo step, and one short of the far arm goes on through
+  it the way the flat smash does. With them flat (the arms coming down before the lift,
   the end of the lowering, the arms going back up) it smashes through both arms and drives straight
   across. Past 45°, off the gas or too slow, the arms are the wall. Tyler, 2026-12-01: "do the draw
   bridge"; 2026-12-03: "when the drawbridge is at like not its full tilt ... I should be able to smash

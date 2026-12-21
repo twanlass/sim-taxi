@@ -245,6 +245,8 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?offmarkers=classic` | Joystick mode's off-screen arrows at the old size and 36px from the edge, rather than bigger and 72px in | | [gameplay.md](gameplay.md#steering) |
 | `?creep=classic` | Joystick mode's stick does nothing to a car off the gas, instead of creeping it toward where the stick points | | [gameplay.md](gameplay.md#steering) |
 | `?reverse=classic` | Joystick mode backs up on the brake alone once stopped, without the stick pulled back | | [gameplay.md](gameplay.md#steering) |
+| `?leafair=classic` | Mega Air off the drawbridge pays its full lip kick, 10.5 floor and double flip off a leaf that has barely moved, rather than in proportion to the leaf's angle below 8° | | [river.md](river.md#jumping-it-mega-air) |
+| `?armbreak=classic` | A drawbridge gate arm the taxi goes through is flung up and drops back 1.6s later, rather than snapping into pieces | | [river.md](river.md#jumping-it-mega-air) |
 | `?bridgesmash=classic` | Joystick mode's drawbridge arms give only while the leaves are rising through 8°–45°, as on the rails, rather than whenever the leaves are below 45° | | [gameplay.md](gameplay.md#steering) |
 | `?freebridge=classic` | Joystick mode drives straight across the drawbridge whatever it is doing: the arms are not a wall and there is no Mega Air | | [gameplay.md](gameplay.md#steering) |
 | `?freeair=classic` | Joystick mode without Big Air off the arched bridges (or Mega Air off the drawbridge): the taxi drives over the hump flat, kick or not | | [gameplay.md](gameplay.md#steering) |
