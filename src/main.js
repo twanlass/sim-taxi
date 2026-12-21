@@ -217,7 +217,7 @@ import { streetAt, routeDrives, STREET_TAP_MAX_DETOUR } from './game/streettap.j
 import { createPathDrag } from './game/pathdrag.js';
 import { getActiveShot, getSeed, getRunSeed, getCarCount, getDifficultyPin, getDifficultyMode,
   getSafeMode, safeModeSource, getPixelRatioCap, getRenderScale, getSharpen,
-  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSnow, snowAllowed, snowForced, getSquallRampClassic, getLightningClassic, getSnowClearClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
+  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSnow, getHoliday, snowAllowed, snowForced, getSquallRampClassic, getLightningClassic, getSnowClearClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
 import { createParcelSystem, TAP_MAX_DETOUR } from './game/parcels.js';
 import { createRobbery } from './game/robbery.js';
 import { createRadio, LOST_CALL, ROBBERY_CALL } from './game/radio.js';
@@ -593,13 +593,17 @@ const squall = squallFlag ? createSquall({
   ...squallFlag, rng: () => squallRng.next(), ramp: squallRampClassic ? RAMP_CLASSIC : RAMP,
 }) : null;
 // The snowstorm (game/snow.js): in place of the squall for the whole run, on Story's Snow Day
-// (days.js `snow`) or under `?snow`. `getSquall` already stood down for it. The holiday dressing
-// comes with it and is built with the city, so crossing between a snow day and a dry one is a
-// reload (`snowMismatch`).
+// (days.js `snow`) or under `?snow`. `getSquall` already stood down for it. Its cover is compiled
+// into the materials, so crossing between a snow day and a dry one is a reload (`snowMismatch`).
 const snowFlag = getSnow();
 const snowDay = Boolean(snowFlag);
+// The holiday dressing goes by the calendar instead, December and January (`HOLIDAY_MONTHS` in
+// util/shot.js), in every mode and whatever the weather: the fir, the lights, the rink, Santa and
+// the hat. It used to come with the snow and so only on Story's Sunday. Built with the city, but it
+// never changes between runs of one load, so it costs no reload.
+const holiday = getHoliday();
 // ...and the taxi wears a Santa hat for it (geometry/santahat.js), told before traffic builds the car.
-setSantaHat(snowDay);
+setSantaHat(holiday);
 // An Arcade run's weather (game/weather.js): a chain of spells — sun, the squall, or snow spreading
 // from a corner — each rolled as the last runs out, on a clock that starts with the pedals (and again
 // on Play again, once out of the garage). A held snow, at nothing until the clock brings it in, and no
@@ -1045,6 +1049,7 @@ function applySnow(dt) {
 // The storm's one city-wide wetness, for the tyres (`groundWetAt`).
 let stormWet = 0;
 function applyWeather(dt = 0) {
+  if (!snowDay) holidayLights?.update(dt);
   if (snowDay) { applySnow(dt); return; }
   if (squall) { applySquall(dt); return; }
   if (!storm) return;
@@ -1170,8 +1175,8 @@ const stopPanes = rain.enabled ? collectPanes() : null;
 // same broadleaf, and autumn is one fact about the whole city (`autumnBase` in city/props.js).
 const fall = getFall();
 setAutumn(fall, { classicColours: getFoliageClassic() });
-// The holidays come with the snow: the fir in the park where the statue stands (city/props.js).
-setHoliday(snowDay);
+// The holidays (`holiday`, by the calendar): the fir in the park where the statue stands (city/props.js).
+setHoliday(holiday);
 const city = createBuildings(makeRng(seed + 22), layout);
 // The donut shop's site, or null (city/donutshop.js). Read this early because the street lamps,
 // post boxes and bag piles below keep off its parked cruiser; built further down beside the vet.
@@ -1278,7 +1283,7 @@ const hoopers = createHoopers(scene, makeRng(runSeed + 313), props.court, { watc
 // At the holidays the rink-shaped pond is frozen (city/pond.js) and people skate on it instead of
 // ducks floating on it (game/rink.js). Run seed, like the ducks: who is out on the ice is the
 // situation.
-const frozenPond = snowDay && props.pond?.shape === 'rink' ? props.pond : null;
+const frozenPond = holiday && props.pond?.shape === 'rink' ? props.pond : null;
 const rink = createRink(scene, makeRng(runSeed + 353), frozenPond, { watch: scatterWatch });
 // And the boom box on the lawn beside it, playing to them. Where it stands is the map's
 // (`planBoombox`, in the props stream without a draw); which notes it puts out is the run's.
@@ -1636,8 +1641,8 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   luggageRng: makeRng(runSeed + 58),
   shift: shiftSeconds,
   target: today?.target ?? null,
-  // Santa (game/fares.js, SANTA_PAYOUT) comes out with the snow: the Snow Day, or `?snow`.
-  santaOn: () => snowDay,
+  // Santa (game/fares.js, SANTA_PAYOUT) is about for the holidays (`holiday`, December and January).
+  santaOn: () => holiday,
   bankOpen: () => !storyOnlyEvents() && (today === null || today.bank !== 'off'),
   // The bank rider's coin loads with every one who rides — BANK_ROBBER_STEP in game/fares.js.
   risingOdds: new URLSearchParams(window.location.search).get('robberyodds') !== 'classic',
@@ -2302,7 +2307,7 @@ if (snow) {
     snow.stamp(tracked, { airborne: airborneHeight });
   };
 }
-if (snowDay) {
+if (holiday) {
   holidayLights = createHolidayLights({ decks: city.decks, tree: props.holidayTree, crowns: plantedCrowns() });
   scene.add(holidayLights.group);
   for (const mesh of holidayLights.meshes) markEmissive(mesh, 'pod');
@@ -11415,7 +11420,7 @@ window.__taxi = {
   lightning,
   /** The snowstorm — `state`, `pin(v)`, `trackAt(x, z)`, `clearTracks()`. Null unless it is snowing. */
   snow,
-  /** The holiday lights and the fir's star — `update(dt)`, `count`. Null unless it is snowing. */
+  /** The holiday lights and the fir's star — `update(dt)`, `count`. Null outside the holidays (`getHoliday`). */
   get holidayLights() { return holidayLights; },
   /** The squall's falling leaves — `stats()`, `positions()`. Null with `?fall=off` or no squall. */
   leaves,

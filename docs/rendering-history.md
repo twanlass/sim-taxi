@@ -985,3 +985,12 @@ across the city (glassy streets with the mirror on), laid an even blued rime ove
 early snow), dropped braking to 0.5 and started the taxi's slide. Under the squall's warm afternoon
 sun it never read as ice, and Tyler cut it: "the freeze doesn't really read like freeze ... we should
 just get rid of it". The snow that replaced the city-wide one spreads from a corner instead.
+
+## The holiday dressing only with the snow (2026-11-26 to 2026-12-21)
+
+From the day the snow season by the device's date was killed until 2026-12-21, the fir, the roof
+lights, the frozen rink, Santa and the taxi's hat came with the snow and so only on Story's Sunday
+(or `?snow`): `setHoliday(snowDay)`. Tyler, 2026-12-21, wanted "all the Christmas stuff" through
+December and January instead, with the snow still coming on its own day, so the dressing now reads
+the device's month (`getHoliday`) and the snow does not. A Snow Day outside the season is snow
+alone. `?holiday=off` gives the undressed city in season.
