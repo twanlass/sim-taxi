@@ -1189,6 +1189,22 @@
         background: #222;
       }
 
+      /* The still under the reason (the default since the iris; `?wreckstill=classic` drops it): the
+         frame the iris closed down onto, a flat 16:10 cut of the game rather than a print
+         (game/polaroid.js `wide`). No paper and no tilt — it is the shot the player was just
+         watching, so it is framed like the screen, with soft corners and a hairline so its dark
+         edges don't dissolve into the blackout. Sized off the height for the same reason the
+         print is: a landscape phone is the short axis. */
+      #run-end .run-end-still {
+        margin-top: clamp(12px, 3vh, 24px);
+        width: min(100%, clamp(150px, 30vh, 280px));
+        border-radius: 12px; overflow: hidden;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 10px 28px rgba(0, 0, 0, 0.6);
+      }
+      #run-end .run-end-frame {
+        display: block; width: 100%; height: auto; aspect-ratio: 1.6; background: #222;
+      }
+
       /* Room for the foot hint (the default; `?runendfit=classic` is the layout below without it).
          The hint is `position: fixed` and out of the flow, so the card centred itself in the whole
          blackout and, on a phone, ran its table down under the hint: on a 393×852 iPhone the fifth
@@ -1237,6 +1253,9 @@
         #run-end .run-end-reason { max-width: 100% !important; }
         /* The left half has the height to itself now; the print can have some of it back. */
         #run-end .run-end-shot, #run-end.is-fit .run-end-shot { width: clamp(96px, 30vh, 190px); }
+        /* And the still most of the half's width: on a 390px-tall phone that is ~280 × 175 under
+           a two-line reason, which is the left half's whole height less the gaps. */
+        #run-end .run-end-still { width: min(100%, clamp(180px, 72vh, 320px)); }
         /* "Tap to continue" under the half it answers for, rather than under the gap between them. */
         #run-end .run-end-continue.is-foot { left: 50%; right: var(--safe-right); }
       }

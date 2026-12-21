@@ -4032,7 +4032,20 @@ const runEndFitClassic = new URLSearchParams(window.location.search).get('runend
 // `?musicfade=classic` fades the music as the run-end card appears, instead of letting it play
 // under the stats and fading it once "Tap to continue" comes up.
 const musicFadeClassic = new URLSearchParams(window.location.search).get('musicfade') === 'classic';
-const snapshot = gameOverClassic || !irisClassic ? null : createSnapshot(renderer.domElement);
+// The still under the card's title: the frame the iris closed down onto, as a 16:10 cut of the
+// game (Tyler, 2026-12-21: "still frame the zoom in and place it here below the wreck text").
+// `?wreckstill=classic` is the card with no picture on it, as the iris first shipped; under
+// `?iris=classic` it is the polaroid over the title instead.
+const wreckStillClassic = new URLSearchParams(window.location.search).get('wreckstill') === 'classic';
+const snapshot = gameOverClassic ? null
+  : irisClassic ? createSnapshot(renderer.domElement)
+  : wreckStillClassic ? null
+  : createSnapshot(renderer.domElement, { wide: true });
+/** The frame just drawn, if the iris has closed down onto it: the card's still, framed on the circle. */
+function grabIrisHold() {
+  if (!snapshot || !iris?.held() || snapshot.rank() >= PHOTO.HOLD) return false;
+  return snapshot.grab(PHOTO.HOLD, iris.frame());
+}
 // Where the iris closes: on a wreck, the taxi's own mesh, read every frame (Tyler, 2026-12-05:
 // "make sure the circle cut is centered in the taxi mesh") — the impact point sat a car's length
 // off it, and the taxi slides and spins through the replay. Through the replay that is the tape's
@@ -6523,6 +6536,12 @@ function updateHud(dt) {
     if (iris && !iris.done() && (irisSpot || endSpot) && !reducedMotion()) {
       if (!iris.active()) iris.start(irisSpot ?? { ...endSpot, y: 0.6 });
       else iris.tick();
+      // The still, on the first frame the circle is down on its subject. Drawn again here so the
+      // frame is in the buffer to be read; the iris itself is CSS, so it is not in the picture.
+      if (snapshot && iris.held() && snapshot.rank() < PHOTO.HOLD) {
+        renderFrame();
+        grabIrisHold();
+      }
       if (!iris.done()) return;
     }
     // A bust or a firing has no impact to pick a frame from: its print is the frame its pull-in
@@ -6572,6 +6591,8 @@ function updateHud(dt) {
       // `?moveexit=classic` the card closes back onto the table and its Play again.
       finale: (done) => showUnlockedMoves(moveExitClassic ? done : playAgain),
       photo: snapshot?.photo() ?? null,
+      // A cut of the closing shot under the title, rather than a print over it.
+      photoStill: !irisClassic,
       footHint: !gameOverClassic,
       statCount: !statCountClassic,
       tapRetry: !playAgainClassic,
@@ -9297,6 +9318,8 @@ function tick() {
     if (iris && irisSpot && at && at.shot === REPLAY_SHOTS - 1 && !reducedMotion()) {
       if (at.u < at.to) iris.track(irisSpot, (at.u - at.from) / (at.to - at.from));
       else iris.tick();
+      // The frame above is the one the circle is closing on: once it is down, that is the still.
+      grabIrisHold();
     }
     if (snapshot && at && !replayPhotoDone && at.shot === REPLAY_SHOTS - 1 && at.u >= 0) {
       snapshot.grab(PHOTO.REPLAY);

@@ -270,6 +270,7 @@ import MIX_FILE from '../assets/audio/mix.json' with { type: 'json' };
 import { createTitleReel, SHOT as REEL_SHOT } from '../src/game/titlereel.js';
 import { placeSpeech } from '../src/game/speech.js';
 import { createCrushSlowMo, CRUSH_SLOW_MIN, CRUSH_SLOW_HOLD, CRUSH_SLOW_HOLD_MAX, CRUSH_SLOW_OUT } from '../src/game/crushslowmo.js';
+import { stillCrop, STILL_ASPECT } from '../src/game/polaroid.js';
 import { irisRadius, irisZoom, IRIS_CLOSE_MS, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_MS, IRIS_ZOOM } from '../src/game/iris.js';
 
 const seed = Number(process.argv[2] ?? 71624);
@@ -25478,6 +25479,22 @@ for (const viewName of ['side', 'quarter']) {
   for (let ms = 0, zp = 1; ms <= IRIS_MS; ms += 10) { const z = irisZoom(ms); if (z > zp + 1e-9 || z < IRIS_ZOOM - 1e-9) zMono = false; zp = z; }
   check('iris: the push-in eases from 1 to IRIS_ZOOM and stops there',
     irisZoom(0) === 1 && Math.abs(irisZoom(IRIS_MS) - IRIS_ZOOM) < 1e-9 && zMono);
+}
+
+// The run-end still (game/polaroid.js): a 16:10 crop centred on the iris's circle, wholly inside
+// the canvas even when the circle is near an edge, and holding the whole circle when there is room.
+{
+  const cw = 2532, ch = 1170, scale = 3;
+  const inside = (c) => c.x >= -1e-9 && c.y >= -1e-9 && c.x + c.w <= cw + 1e-6 && c.y + c.h <= ch + 1e-6;
+  const mid = stillCrop(cw, ch, scale, { x: 422, y: 195, hold: 60 });
+  const edge = stillCrop(cw, ch, scale, { x: 10, y: 380, hold: 60 });
+  const huge = stillCrop(cw, ch, scale, { x: 422, y: 195, hold: 400 });
+  const none = stillCrop(cw, ch, scale);
+  const shapeOk = [mid, edge, huge, none].every((c) => inside(c) && Math.abs(c.w / c.h - STILL_ASPECT) < 1e-9);
+  const circleIn = mid.x <= 422 * 3 - 180 && mid.x + mid.w >= 422 * 3 + 180 && mid.y <= 195 * 3 - 180 && mid.y + mid.h >= 195 * 3 + 180;
+  const centred = Math.abs(mid.x + mid.w / 2 - 422 * 3) < 1e-6 && Math.abs(mid.y + mid.h / 2 - 195 * 3) < 1e-6;
+  check('run-end still: 16:10, inside the canvas, centred on the iris and holding its circle', shapeOk && circleIn && centred,
+    `${mid.w.toFixed(0)}x${mid.h.toFixed(0)} at ${mid.x.toFixed(0)},${mid.y.toFixed(0)}`);
 }
 
 // Average speed per car over the whole run — a stable throughput number, unlike a snapshot of
