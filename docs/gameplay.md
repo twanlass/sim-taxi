@@ -5438,8 +5438,19 @@ nothing to compile on the frame a run ends. The centre is re-projected each fram
 is still moving, and the hold radius is 4.4 **world units** rather than pixels, so it frames two
 crumpled cars the same on a portrait phone and a landscape one. Skipped under reduced motion.
 
-The card no longer carries a print. `?iris=classic` is the old ending: no iris, and the polaroid
-below over the title.
+**The card opens on a still of the frame the iris closed onto** (Tyler, 2026-12-21: "still frame
+the zoom in and place it here below the wreck text… a cut of the game and you can see the car
+wrecked, and then on the right we show all your scores"). The first frame the circle is down on its
+subject is grabbed off the canvas (`PHOTO.HOLD` in game/polaroid.js, which outranks every other
+grab), cropped to a 16:10 box centred on the circle and 2.6 hold radii tall, so it shows the wreck
+pushed in with a little of the street round it — the iris is CSS, so it is not in the picture. It
+sits under the reason as a flat cut of the game (no paper, no tilt, 12px corners), and opens out of
+the black as a growing circle, the ending's iris played backwards. On a landscape phone it takes most
+of the left half (~280 × 175) with the stats on the right. Every ending gets one — a bust or a
+timeout frames the closing shot the same way — and a skipped iris or reduced motion falls back to the
+replay's or the closing shot's frame, centred. `?wreckstill=classic` is the card with no picture, as
+the iris first shipped; `?iris=classic` is the old ending: no iris, and the polaroid below over the
+title.
 
 ### The polaroid
 

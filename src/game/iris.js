@@ -86,6 +86,9 @@ export function createIris({ project, pxPerUnit, size, onSkip = () => {} }) {
   let spot = null;
   let ms = 0;
   let last = 0;
+  // Where the last paint put the circle, in CSS px, and the hold radius it was closing to: the
+  // still on the run-end card is cropped around exactly this (`frame`).
+  const lastPaint = { x: 0, y: 0, hold: 0 };
 
   const paint = () => {
     const { width, height } = size();
@@ -94,7 +97,11 @@ export function createIris({ project, pxPerUnit, size, onSkip = () => {} }) {
     const c = project(at.x, at.y ?? 0.6, at.z);
     // Far enough to clear the corner furthest from the centre, wherever on screen the centre is.
     const far = Math.hypot(Math.max(c.x, width - c.x), Math.max(c.y, height - c.y)) + 2;
-    const r = irisRadius(ms, far, IRIS_HOLD_RADIUS * pxPerUnit());
+    const hold = IRIS_HOLD_RADIUS * pxPerUnit();
+    const r = irisRadius(ms, far, hold);
+    lastPaint.x = c.x;
+    lastPaint.y = c.y;
+    lastPaint.hold = hold;
     // A hair of soft edge, so the circle is clean on a 1x screen without reading as blurred on a 3x.
     node.style.background = r <= 0.5
       ? '#000'
@@ -138,6 +145,10 @@ export function createIris({ project, pxPerUnit, size, onSkip = () => {} }) {
     active: () => spot !== null && ms < IRIS_MS,
     /** Has run to the end and is holding the screen black. */
     done: () => spot !== null && ms >= IRIS_MS,
+    /** Closed down onto the subject: in the hold, the pinch, or the black after it. */
+    held: () => spot !== null && ms >= IRIS_CLOSE_MS,
+    /** The circle as last painted — centre and hold radius in CSS px — or null before the first. */
+    frame: () => (spot ? { ...lastPaint } : null),
     /** The closing shot's zoom multiplier for this frame — 1 when not running. */
     zoom: () => (spot ? irisZoom(ms) : 1),
     /** Take it down: the next run starts with the screen clear. */

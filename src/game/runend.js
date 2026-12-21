@@ -152,6 +152,31 @@ function buildPolaroid(photo) {
 }
 
 /**
+ * The still under the reason: the frame the iris closed down onto (game/polaroid.js, `wide`), as
+ * a flat 16:10 cut of the game rather than a print. It opens the way the ending closed — a circle
+ * growing out of the black from the middle, where the iris was — so the card reads as the same
+ * shot coming back up rather than a new picture arriving. Lands after the reason, the last thing
+ * on the left half before the stats start on the right.
+ */
+const STILL_OPEN_MS = 720;
+
+function buildStill(photo) {
+  const node = el('div', 'run-end-still');
+  photo.classList.add('run-end-frame');
+  node.append(photo);
+  return {
+    node,
+    play(delay) {
+      node.animate([
+        { clipPath: 'circle(0% at 50% 50%)', opacity: 0.4 },
+        { clipPath: 'circle(18% at 50% 50%)', opacity: 1, offset: 0.35 },
+        { clipPath: 'circle(75% at 50% 50%)', opacity: 1 },
+      ], { duration: STILL_OPEN_MS, delay, easing: 'cubic-bezier(0.55, 0, 0.25, 1)', fill: 'backwards' });
+    },
+  };
+}
+
+/**
  * Rise-and-settle: up from below, slightly small, into place. The shared entrance for the title,
  * the reason, each swapped-in screen and the play-again button, so they read as one family of moves.
  */
@@ -637,7 +662,7 @@ function buildBoard(entries, youId) {
  */
 /**
  * `photo`, when given, is a canvas holding one frame of the ending (game/polaroid.js) and goes up
- * as a polaroid over the title. `footHint` puts "Tap to continue" at the foot of the screen rather
+ * as a polaroid over the title — or, with `photoStill`, as a flat still under the reason. `footHint` puts "Tap to continue" at the foot of the screen rather
  * than over the retry pill's slot; `?gameover=classic` turns both off. `statCount` is the paced
  * count-up with white values (PACE_COUNTED); false is `?statcount=classic`. `tapRetry` ends the
  * card on a pulsing "Tap to continue" instead of the Play again pill; false is `?playagain=classic`.
@@ -649,7 +674,7 @@ function buildBoard(entries, youId) {
  * out there, so the ending gets a few seconds of song under it (Tyler, 2026-10-23).
  */
 export function showRunEnd(root, {
-  title, reason, stats, scores = null, onRetry, finale = null, photo = null, footHint = true, statCount = true, tapRetry = true, fit = true,
+  title, reason, stats, scores = null, onRetry, finale = null, photo = null, photoStill = false, footHint = true, statCount = true, tapRetry = true, fit = true,
   // What the last prompt says, the one whose tap starts the next run — "Replay Saturday" in Story,
   // "Play again" in Arcade (main.js `retryLabel`). The pill wears it too.
   retryLabel = 'Play again',
@@ -673,7 +698,8 @@ export function showRunEnd(root, {
 
   const statsScreen = buildStats(stats, statCount);
   body.append(statsScreen.node);
-  const polaroid = photo ? buildPolaroid(photo) : null;
+  const polaroid = photo && !photoStill ? buildPolaroid(photo) : null;
+  const shot = photo && photoStill ? buildStill(photo) : null;
   // Two halves: what happened (print, title, reason) and what to do about it (stats, table,
   // button). In portrait both are `display: contents` and the card is the one centred column it
   // always was; on a short landscape screen — Joystick mode turns the phone sideways — they stand
@@ -683,6 +709,7 @@ export function showRunEnd(root, {
   const side = el('div', 'run-end-side');
   if (polaroid) lead.append(polaroid.node);
   lead.append(heading, sub);
+  if (shot) lead.append(shot.node);
   side.append(body, retry);
   card.append(lead, side);
   root.append(card);
@@ -909,6 +936,7 @@ export function showRunEnd(root, {
     polaroid?.play();
     riseIn(heading, TITLE_AT, { from: 18, scale: 0.92 });
     riseIn(sub, REASON_AT);
+    shot?.play(REASON_AT + 120);
   }
 
   const startStats = () => beat(
