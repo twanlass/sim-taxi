@@ -505,6 +505,19 @@ final class Game {
 
     /// The depot (the sound places its door's gate there).
     private(set) var garageSite: GarageSite?
+    /// main.js `setTaxiHeadlights`: how far the taxi's nose is inside the depot, 1 parked behind the
+    /// curtain to 0 once it is 1.5 units out. The cones are additive and write no depth, so a taxi
+    /// in for repairs shone them straight through the shut door onto the forecourt. Read off the
+    /// site rather than the door's state, so it holds whichever of the opening, the repair visit or
+    /// the tip is driving the door.
+    private func taxiInDepot() -> Double {
+        guard let site = garageSite else { return 0 }
+        let car = traffic.taxi
+        guard abs(car.z - site.doorZ) < site.doorW / 2 + 1 && car.x > site.bayX - 1 else { return 0 }
+        let noseX = car.x + cos(car.yaw) * TAXI_TAILPIPE_BACK
+        let k = min(1, max(0, (noseX - site.curtainX) / 1.5))
+        return 1 - k * k * (3 - 2 * k)
+    }
     /// The errands (Game/Errands.swift): the drive-through, the pump, the depot's repair visit and
     /// the courier, and main.js's glue round them.
     private(set) var errands: Errands?
@@ -1295,7 +1308,7 @@ final class Game {
             // 0, and the whole group off while the taxi is wrecked (main.js L9410).
             if let group = kit.node("taxiHeadlights") {
                 group.visible = !traffic.taxi.crashed
-                let level = Float(look.taxiHeadlights)
+                let level = Float(look.taxiHeadlights * (1 - taxiInDepot()))
                 for part in kit.children(of: group) { part.scale = SIMD3(repeating: level); part.visible = level > 0 }
             }
         }
