@@ -264,6 +264,8 @@ final class HUDModel: ObservableObject {
         var scoreEntries: [HighScores.Entry] = []
         var scoreName = ""              // `lastName()` to pre-fill
         var retryLabel = "Play again"   // `retryLabel(s)`
+        /// The still under the reason: the frame the iris closed onto (`photo`, `photoStill`).
+        var still: UIImage? = nil
 
         static func == (a: RunEnd, b: RunEnd) -> Bool { a.id == b.id }
     }

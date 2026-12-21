@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import simd
 
 // main.js's crash, wired (docs/native.md, the crash section): the taxi's collisions
@@ -581,6 +582,23 @@ final class CrashWire {
         let w = taxiGroup.getWorldPosition()
         return IrisOut.Spot(x: w.x, y: w.y + 0.6, z: w.z)
     }
+    // MARK: The run-end still (game/polaroid.js `wide`, PHOTO.HOLD)
+
+    /// The frame the iris closed down onto, cropped 16:10 round its circle: the picture under the
+    /// run-end card's title (Tyler, 2026-12-21). Filled in by the renderer a frame after it is asked
+    /// for (App.swift), read by the bridge as the card goes up. Nil when the iris never got there
+    /// (tapped past, Reduce Motion): the card then has no picture, where the web falls back to the
+    /// replay's centred frame.
+    var still: CGImage? = nil
+    private var stillAsked = false
+    /// The circle to frame, once, on the first frame the iris is down on its subject and still
+    /// open. App.swift turns it into the renderer's `stillRequest`.
+    func takeStillRequest() -> IrisOut.Painted? {
+        guard !stillAsked, iris.held(), !iris.painted.black, iris.painted.hold > 0 else { return nil }
+        stillAsked = true
+        return iris.painted
+    }
+
     /// The run flow's iris hooks (L6501-6503).
     var irisWanted: Bool { irisOnTaxi || endSpot != nil }
     func irisStart() {
@@ -624,6 +642,8 @@ final class CrashWire {
         case .irisReset:
             iris.reset()
             irisOnTaxi = false
+            still = nil
+            stillAsked = false
         case .wreckageClear:
             wreckage.clear()                         // the taxi's group is put back, and kept
             for shell in shells { (shell.guest as? GuestWreck)?.draw = nil }   // the clone off the scene

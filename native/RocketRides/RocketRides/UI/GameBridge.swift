@@ -310,6 +310,7 @@ extension GameUI {
             return .init(label: s.label, value: Int(s.value.rounded()), format: format, typed: s.reveal == .type)
         }
         var end = HUDModel.RunEnd(id: runEndCards, title: card.title, reason: card.reason, stats: stats, retryLabel: card.retryLabel)
+        end.still = game?.crash?.still.map { UIImage(cgImage: $0) }
         if let scores = card.scores {
             end.scoreRank = scores.rank
             end.scoreId = scores.id
