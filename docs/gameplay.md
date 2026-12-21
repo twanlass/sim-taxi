@@ -900,7 +900,7 @@ shows it. A tap skips it.
 |---|---|---|---|
 | Friday | $150 | 0 | No bank rider, no racer |
 | Saturday | $250 | 0.15 | Street race |
-| Sunday | $300 | 0.3 | Snow Day: snowstorm, plow, Santa; street race; the bank is shut |
+| Sunday | $300 | 0.3 | Snow Day: snowstorm, plow; street race; the bank is shut |
 | Monday | $400 | 0.4 | Street race; the bank robbery, guaranteed |
 
 Every day's clock is **2:30** (Tyler, 2026-10-31, to play it and see; the targets were guessed for
@@ -908,7 +908,8 @@ five minutes and left as they were). A day at its own length ranks on the shift 
 are **untuned**, Sunday's doubly so now that it snows. Only the bank robbery, the street race and
 Santa are events.
 
-**Santa** (`wantsSanta` in game/fares.js) comes out with the snow, so on the Snow Day or `?snow`:
+**Santa** (`wantsSanta` in game/fares.js) is about for the holidays, December and January by the
+device's date (`getHoliday`, `?holiday=on|off`), in Story and Arcade alike:
 once a run, after the second delivery, never beside a VIP or the bank rider, a kerbside rider wears
 the coat, beard, hat and toy sack (`setSanta` in geometry/person.js) and the purple "!". He pays
 `SANTA_PAYOUT` 3x the distance price on the ordinary clock, waits without a pie, costs no strike if

@@ -2423,7 +2423,11 @@ blend): additive over white is white, and the band went to a glare. `?blend=` st
 
 ### The holidays — `game/holidaylights.js`, the fir in `city/props.js`
 
-With the snow (`setHoliday`): the statue's plaza holds a 10-unit fir instead of the figure
+In December and January, by the device's date (`HOLIDAY_MONTHS`/`getHoliday` in util/shot.js,
+`setHoliday`), in every mode and whatever the weather, so a dry Friday is dressed too and Sunday's
+snow lands on a city already dressed; outside those months the Snow Day is snow alone.
+`?holiday=on|off` decides for a load, `?snow` dresses it too, and shot mode stays undressed unless
+pinned. The statue's plaza holds a 10-unit fir instead of the figure
 (`treeParts(..., { fir: true })`: four stacked cones with soft normals and a leaf-card lobe each,
 so it is drawn the way every tree is; built off a stream of its own so the rest of the park is the
 same park), and its clearing grows to fit. String lights swag along the rooflines of 85% of

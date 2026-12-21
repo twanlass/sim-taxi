@@ -638,6 +638,30 @@ export function getFall() {
 }
 
 /**
+ * The holiday season the city is dressed for, as months of the device's date (0 = January): the fir
+ * where the statue stands, the lights on the rooflines, the frozen rink and its skaters, Santa as a
+ * rider and the taxi's Santa hat. Tyler, 2026-12-21: "enable all the Christmas stuff when the month
+ * is December and January". The dressing only; the snow keeps its own day (`getSnow`).
+ */
+export const HOLIDAY_MONTHS = [11, 0];
+
+/**
+ * Whether this load is dressed for the holidays: `?holiday=on|off` decides, then `?snow` (any form
+ * but off) dresses it so a snow preview looks the way it always has, then the device's month
+ * (`HOLIDAY_MONTHS`). Shot mode stays undressed unless pinned, so a still does not change with the
+ * calendar. Read once at boot: the fir and the lights are built with the city.
+ */
+export function getHoliday(now = new Date()) {
+  const params = new URLSearchParams(window.location.search);
+  const raw = params.get('holiday');
+  if (raw !== null) return !isOff(raw);
+  const snow = params.get('snow');
+  if (snow !== null && !isOff(snow)) return true;
+  if (getActiveShot() !== null) return false;
+  return HOLIDAY_MONTHS.includes(now.getMonth());
+}
+
+/**
  * The snowstorm (game/snow.js), in place of the squall. **On for Story's Snow Day** (days.js
  * `snow`, Sunday) and under `?snow`, which forces it on any run; `?snow=0.8` pins the cover that
  * deep for a still frame, and `?snow=off` drops it. It was on by the device's date from 1 December
