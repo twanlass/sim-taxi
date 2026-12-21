@@ -126,7 +126,8 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-weather rain` | Native only: `-squall 0.5`, the cell over the middle of its crossing, for a still of the rain |
 | `-weather off` | Native only: the renderer without the weather (function constant 3 off), for a cost A/B. The game still steps it. |
 | `-squall <0..1>` | As `?squall=`: the cell that far along a crossing on the first frame. The web pins it; here the crossing clock is set 30 s short and the weather alone runs up to it, so the wet map, the lens and the lights have caught up. |
-| `-snow <depth>` | As `?snow=0.8`: Snow Day's snow on any day, its cover held at that depth |
+| `-snow <depth>` | As `?snow=0.8`: Snow Day's snow on any day, its cover held at that depth (dressed for the holidays too, unless `-holiday off`) |
+| `-holiday on\|off` | As `?holiday=`: the holiday dressing pinned on or off rather than by the month (`Game/Holiday.swift`). The stills aids (`-station`, `-still`, `-steps`, `-pickup`, `-drive`) are undressed unless it is given, as shot mode is. |
 | `-weatherat <s>` | As `?weatherat=`: an Arcade run's weather clock started that far in |
 | `-weatherfast 1` | As `?weatherfast`: Arcade's weather turns quickly (the ⚙️ panel's hidden Fast weather row) |
 | `-strike 1` | Lightning on the frame a still draws (after `-steps`) |
@@ -1235,16 +1236,37 @@ session owns the simulator. `Renderer.swift` builds on macOS for it (`#if canImp
   always lit.
 - `-squall` runs the weather up to the cell rather than pinning it (no pinned squall in the port).
 
-**The Snow Day** (`Game/SnowDay.swift`, built with the weather). Story's Sunday stands in a
-different city from the bake's, so the kit carries the difference: `tools/kit.mjs` loads its page a
-second time with `&snow`, compares every standing mesh with the bake by key and by content (vertex
-colours, the uber layer, the material) and grafts what differs under a hidden top-level `snowday`
-group: the props (the fir in place of the statue, green crowns rather than autumn's, the rink's
-boards), the canopy fuzz over them, the buildings (their colours), the rink's ice in place of the
-pond's water, and the holiday lights. The bake's draws they replace are the kit's `snowHides`,
-which the renderer leaves out while `WeatherInputs.snowCity` is set; the grafted draws are standing
-for the snow's cover, and a material the web keeps out of the cover (`userData.snow === false`: the
-ice, the wreaths, the garland) carries `snow: false`. On it:
+**The Snow Day and the holidays** (`Game/SnowDay.swift`, built with the weather). Two things build a
+different standing city from the bake's, and since #955 (25b43a61) they are independent: the snow
+(Story's Sunday, `-snow`: green crowns, the buildings' colours) and the holiday dressing, which goes
+by the device's month, December and January, in Story and Arcade and whatever the weather
+(`Game/Holiday.swift`, the web's `getHoliday`: `Calendar.current`, local time, read once per
+weather; `-holiday on|off` pins it). So there are four cities. The bake holds the dry, undressed one
+(every tool that loads the page for `Data/` or a trace now pins `&holiday=off`, or a December bake
+would dress it), and the kit carries the other three as differences: `tools/kit.mjs` loads the page
+once each with `&snow&holiday=on`, `&holiday=on` and `&snow&holiday=off`, compares every standing
+mesh with the bake by key and by content (vertex colours, the uber layer, the material) and grafts
+what differs under a hidden top-level group of the city's name (`cityVariants` in the header, each
+with its own `hides` and `treeSway`):
+
+| City | When | Grafted (bake draws hidden) |
+|---|---|---|
+| `snowday` | snow, holidays | buildings, props, rink-ice, canopy-fuzz (pond-water hidden too) |
+| `holiday` | dry, holidays | props, rink-ice, canopy-fuzz (pond-water hidden too) |
+| `snowonly` | snow, out of season | buildings, props, canopy-fuzz |
+
+The holiday lights are the same in both holiday cities (the kit checks, with the twinkle and the
+star stopped first: left running they differ by the frame), so they are grafted once, under
+`holiday-dressing`, and the hat once under `taxi-santa-hat`. The kit grew from 39.6 to 45.1 MB.
+`Holiday.cityVariant` picks the city from (holiday, snow); `WeatherInputs.cityVariant` tells the
+renderer, which leaves out the bake draws that city hides (`Item.hiddenIn`, a bit per city), and
+`SnowDay.pose` shows that group and `holiday-dressing`. The grafted draws are standing for the
+snow's cover, and a material the web keeps out of the cover (`userData.snow === false`: the ice, the
+wreaths, the garland) carries `snow: false`. The rink and its skaters, no ducks or splash on the
+ice, Santa (`santaOn`), the hat and the lights' twinkle follow `holiday`; the cover, the plow and
+the grip stay on the snow. Traced: `tools/weathertrace.mjs`'s `holiday` run (a dry Story day with
+the lights twinkling over the squall). Stills: `shots/holiday-cities.jpg` (top: out of season, a dry
+holiday; bottom: a Snow Day, snow out of season). On a holiday:
 
 - the skaters (`Game/Rink.swift`): each a clone of `rink-specimen-<coat>-<hair>` (25 specimens the
   kit builds hidden, since the web bakes coat and hair into the torso's colours) under
@@ -2362,6 +2384,7 @@ clone could not resolve the older commits.
 | `Render/Shaders.metal`: weather hooks, `Render/WeatherRender.swift` | `src/game/gpuwet.js`, `gpulit.js`, `gpurain.js`, `gpusnowfall.js`, `gpulens.js`, `rain.js` (the mirror), `src/util/gpuclouds.js`, `gpusnow.js`, `src/geometry/lights.js` (`coneMaterial`) | 91374738 |
 | `Render/Weather/*.h`, `*.metal` | the same | 91374738 |
 | `Game/LookState.swift`, `Squall.swift`, `Rain.swift`, `Snow.swift`, `Plow.swift`, `Lightning.swift`, `Weather.swift`, `Daylight.swift`, `CityLights.swift`, `HolidayLights.swift`, `Rink.swift` | `src/main.js` `applyWeather`, `src/game/squall.js`, `rain.js`, `snow.js`, `plow.js`, `lightning.js`, `weather.js`, `daylight.js`, `citylights.js`, `holidaylights.js`, `rink.js` | f18cf74e |
+| `Game/Holiday.swift`, `Game/SnowDay.swift` (the four cities), `Game/LookState.swift` (`holiday`), `tools/kit.mjs` (`cityVariants`, `holiday-dressing`) | `src/util/shot.js` (`getHoliday`, `HOLIDAY_MONTHS`), `src/main.js` (`holiday`: `setHoliday`, `setSantaHat`, `frozenPond`, `santaOn`, the lights' twinkle) | 25b43a61 |
 | `Game/SnowDay.swift`, `Game/Rink.swift` (the figures and dodgers), `tools/kit.mjs` (`snowday`) | `src/main.js` (the rink, the plow, the holiday lights, `santaOn`, the ducks off the ice), `src/game/rink.js`, `plow.js`, `src/geometry/plow.js` | 91374738 |
 | `Game/SantaHat.swift`, `Game/TaxiMesh.swift` (the hat, the sign forward), `tools/kit.mjs` (`taxi-santa-hat`) | `src/geometry/santahat.js`, `src/geometry/taxi.js` (`SIGN_FORWARD`) | 91374738 |
 | `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |

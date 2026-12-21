@@ -43,7 +43,7 @@ const GAP_FRAMES = 240; // 4 s at ?fixedstep
 const MOVES_LATER = new Set(['truckBoxes', 'streetProps', 'garbage', 'drawbridge', 'lampPosts', 'lampHeads', 'depotWindows', 'Mesh', 'skid-marks', 'wet-tracks']);
 // The phone's tier (lite patterns, no MSAA), occlusion on as the game has it, the clocks
 // deterministic. `run` is pinned to the seed, as shot mode does.
-const query = `?seed=${seed}&run=${seed}&title=off&intro=classic&tutorial=off&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1`;
+const query = `?seed=${seed}&run=${seed}&title=off&intro=classic&tutorial=off&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off`;
 
 async function bakeOnce() {
   const t0 = Date.now();

@@ -192,7 +192,7 @@ extension GameUI {
             guard let self, let game, let fares = game.fares else { return }
             gameSound?.fareEvent(e)
             self.model.money = Int(fares.state.money)
-            // main.js L9965: Santa says so as he gets in (a Snow Day's rider, `santaOn`).
+            // main.js L9965: Santa says so as he gets in (a holiday rider, `santaOn`).
             if e.type == "pickup", e.fare?.santa == true { self.model.popLabel("Ho ho ho!") }
             // main.js L9989-10003: a delivery pops its pay, a combo's as a tally; the counter rolls
             // when the pop lands (the earnings layer calls rollMoney).

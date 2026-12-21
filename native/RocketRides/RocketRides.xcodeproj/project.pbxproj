@@ -213,6 +213,7 @@
 		C326018EADF585B6C51D30B7 /* JSValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C7CB1C715885CE592D3C3B9 /* JSValue.swift */; };
 		C44A08CA2EE39EE843528732 /* ShellWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9B9862FDB35B631C5DB8E02 /* ShellWire.swift */; };
 		C69CF80EDE874376BDE0D824 /* FarePerson.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA5EEFF8213522007436DF7C /* FarePerson.swift */; };
+		D0A11DA7C0FFEE0000000001 /* Holiday.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A11DA7C0FFEE0000000002 /* Holiday.swift */; };
 		C70721A4BC415C817F4F2C18 /* HolidayLights.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5453B8F227D5489034D25AD5 /* HolidayLights.swift */; };
 		C70A091CB69E13C60A9C94AA /* Progress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DF69C6DDCE09187F50D3709 /* Progress.swift */; };
 		C77B8671657AA4A275330693 /* UIPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97F9EB42F8D7742282D148AF /* UIPreview.swift */; };
@@ -376,6 +377,7 @@
 		53A7BD28D639E8B7E1F38EF3 /* fares.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = fares.json; sourceTree = "<group>"; };
 		53DB8BB29544F4736275CF3C /* JSMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSMath.swift; sourceTree = "<group>"; };
 		542A16DA108556B933E6EA2E /* DayCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayCard.swift; sourceTree = "<group>"; };
+		D0A11DA7C0FFEE0000000002 /* Holiday.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Holiday.swift; sourceTree = "<group>"; };
 		5453B8F227D5489034D25AD5 /* HolidayLights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HolidayLights.swift; sourceTree = "<group>"; };
 		55040F2AF2AC5C4D642244D7 /* Ducks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ducks.swift; sourceTree = "<group>"; };
 		55960A1CFDF8B73EBB9441FF /* Scene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scene.swift; sourceTree = "<group>"; };
@@ -688,6 +690,7 @@
 				0228566F68A26DBCE88876DB /* GuestWreck.swift */,
 				19F5E35488EA9FA796BA5991 /* Gulls.swift */,
 				23E321EE84A0C3343732AA1E /* HitCue.swift */,
+				D0A11DA7C0FFEE0000000002 /* Holiday.swift */,
 				5453B8F227D5489034D25AD5 /* HolidayLights.swift */,
 				6372423FB13661F639489DC2 /* Hoopers.swift */,
 				B29460F2DF30AEBBE8B34879 /* Hydraulics.swift */,
@@ -1170,6 +1173,7 @@
 				3D8BCADBA5CA0CB1F6617908 /* HapticPatterns.swift in Sources */,
 				45EB82D8F0C80CBA71AAF241 /* Haptics.swift in Sources */,
 				557375F3C6D83A1ACD79A991 /* HitCue.swift in Sources */,
+				D0A11DA7C0FFEE0000000001 /* Holiday.swift in Sources */,
 				C70721A4BC415C817F4F2C18 /* HolidayLights.swift in Sources */,
 				7C7ABE284B54B3E2DE1476D3 /* Hoopers.swift in Sources */,
 				18D36C5BD68FC623668196A2 /* Hydraulics.swift in Sources */,

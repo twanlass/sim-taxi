@@ -25,6 +25,9 @@ const SCENARIOS = [
   { name: 'arcade-c', runSeed: 14, mode: 'arcade', seconds: 300, resetAt: 200 },
   { name: 'arcade-fast', runSeed: 4242, mode: 'arcade', seconds: 260, fast: true },
   { name: 'snowday', runSeed: 77, mode: 'snowday', seconds: 150 },
+  // A dry Story day in December (main.js `holiday`, util/shot.js `getHoliday`): the squall's weather
+  // with the holiday lights twinkling over it.
+  { name: 'holiday', runSeed: 9003, mode: 'story', seconds: 120, holiday: true },
 ];
 
 // --- The diff -------------------------------------------------------------------------------
@@ -166,7 +169,7 @@ let snowCamera = null;
 let snowTracks = null;
 let taxiPlowed = () => false;
 // Bulbs on a few tree crowns, so the two twinkling meshes exist to be read.
-const holidayLights = snowDay ? createHolidayLights({
+const holidayLights = snowDay || sc.holiday ? createHolidayLights({
   decks: [], tree: null,
   crowns: Array.from({ length: 24 }, (_, i) => ({ x: i * 3.7, y: 3, z: i * 2.3 - 20, r: 1.2, tx: i * 3.7, tz: i * 2.3 - 20 })),
 }) : null;
@@ -272,6 +275,7 @@ function applySnow(dt) {
 
 // main.js L1047, and the first call at L1064.
 function applyWeather(dt = 0) {
+  if (!snowDay) holidayLights?.update(dt);
   if (snowDay) { applySnow(dt); return; }
   if (squall) applySquall(dt);
 }
@@ -526,6 +530,8 @@ for (let frame = 0; frame <= frames; frame++) {
       put(`sk${i}.kid`, sk.holder.scale.x !== 1);
     });
     put('ice.hx', ice.hx); put('ice.hz', ice.hz); put('ice.rc', ice.rc);
+  }
+  if (holidayLights) {
     put('holiday.tint.x', holidayLights.meshes[0].material.color.r);
     put('holiday.tint.y', holidayLights.meshes[1].material.color.r);
   }

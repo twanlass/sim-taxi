@@ -82,7 +82,7 @@ for (let x = x0 + 0.37; x < x1; x += 3.13) for (let z = z0 + 0.61; z < z1; z += 
 // A real run on a touch-less desktop page: `?dev` goes past the title, `steer=free` asks for the
 // stick whatever the saved setting says. The drawbridge's gate is part of the live collider, so the
 // probes are read on the first frames, with the bridge down.
-const query = `?seed=${seed}&run=${seed}&dev&steer=free&fixedstep&seedrandom=1&governor=off`;
+const query = `?seed=${seed}&run=${seed}&dev&steer=free&fixedstep&seedrandom=1&governor=off&holiday=off`;
 const { browser, page } = await openGame({ base, query, width: 852, height: 393, dpr: 1, adapter: arg('adapter', 'swiftshader') });
 await page.waitForFunction(() => window.__taxi?.freeDrive?.collider, null, { timeout: 240000 });
 const web = await page.evaluate((points) => {

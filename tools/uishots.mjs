@@ -19,7 +19,7 @@ const out = flag('out', 'native/RocketRides/shots/web');
 const base = flag('base', 'http://localhost:5202');
 export const VIEW = { width: 874, height: 402, scale: 3, safe: { top: 0, left: 62, right: 62, bottom: 20 } };
 
-const RUN = '?renderer=classic&seed=7&run=1&splash=classic';
+const RUN = '?renderer=classic&seed=7&run=1&splash=classic&holiday=off';
 const PLAY = `${RUN}&title=off&intro=classic&tutorial=off`;
 const live = 'window.__taxi?.fares && document.body.classList.contains("pedals-ready")';
 
