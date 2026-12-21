@@ -76,7 +76,7 @@ import {
   createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE, TRUCK_LEN, TRUCK_W, laysPassRubber, copLaysRubber, SPEED,
   ROAD_Y, CAR_LEN, CAR_W, wheelAnchors,
   boostCruise, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, LOCO_DEFAULTS, driftTaxi, kickDrift, driftHolds, DRIFT_CHAIN,
-  onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter,
+  onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setLeafAir, megaFlipsAt, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter,
   configureSignals, setGrip, setRunningLights, setRunningLightsAt, runningLightsAt, isLaneClosed, FISHTAIL_TIME,
   airborneHeight, setSlip,
 } from './sim/traffic.js';
@@ -2211,6 +2211,13 @@ setBigAirStyle(new URLSearchParams(window.location.search).get('bigair'));
 // Big Air flown as a projectile off the launch speed (sim/traffic.js, AIR_G); `?airphysics=classic`
 // is the old fixed arc.
 setAirPhysics(new URLSearchParams(window.location.search).get('airphysics'));
+// Mega Air's kick, floor and flip paid in proportion to the leaf's angle (sim/traffic.js `megaRamp`);
+// `?leafair=classic` pays them in full off a leaf that has barely moved.
+setLeafAir(new URLSearchParams(window.location.search).get('leafair'));
+// A hop off a leaf too low for the flip gets no slow-mo hang: there is nothing in the air to watch.
+// Read off the plan once the taxi is off the tip and off the leaf's live angle on the way up it.
+const leafHop = (car) => car.hopKind === 'bridge'
+  && !(car.megaPlan ? car.megaPlan.flip : megaFlipsAt(drawbridge?.stunt?.angle() ?? Math.PI));
 setFreeTraffic(new URLSearchParams(window.location.search).get('freetraffic'));
 const bootleg = createBootleg({
   taxi: traffic.taxi,
@@ -3331,6 +3338,15 @@ const bridgeJump = new URLSearchParams(window.location.search).get('bridgejump')
 const drawbridge = createDrawbridge(scene, makeRng(seed + 66), {
   wet: rain.wetGround,
   stunt: bridgeJump,
+  // The taxi snaps the gate arms into pieces (game/armbreak.js); `?armbreak=classic` flings them up.
+  armBreak: new URLSearchParams(window.location.search).get('armbreak') !== 'classic',
+  // A pole going, not a trestle: the roadworks smash's crash turned down and pitched up further,
+  // half its shake, and a small puff where it broke.
+  onSnap: ({ x, z, dir }) => {
+    controller.kickShake(0.55);
+    sfx?.play('crash', { gain: 0.35, rate: 1.45 });
+    dust.burst(x, z, dir > 0 ? -Math.PI / 2 : Math.PI / 2, 8, 0.6);
+  },
   // The leaf coming home is the one moment in the cycle with an impact in it, and it was landing in
   // silence. A puff at each abutment, out of the same pool the roadworks smash and the boosting
   // taxi both throw — a bridge dropping a hundred tonnes onto a stone seat kicks up what a car
@@ -9312,7 +9328,7 @@ function tick() {
   if (nowMs < slowMoUntil) {
     const t = 1 - (slowMoUntil - nowMs) / SLOW_MO_DURATION;
     dt *= Math.min(crushScale, slowMoMin + (1 - slowMoMin) * t);
-  } else if (onDriftLaunch(traffic.taxi)) {
+  } else if (onDriftLaunch(traffic.taxi) && !leafHop(traffic.taxi)) {
     dt *= Math.min(crushScale, launchTimeScale(hopProgress(traffic.taxi),
       traffic.taxi.hopKind === 'bridge' ? MEGA_SLOW_MO_MIN : LAUNCH_SLOW_MO_MIN));
   } else {

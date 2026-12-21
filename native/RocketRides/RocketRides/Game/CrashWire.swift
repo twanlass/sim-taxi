@@ -513,6 +513,13 @@ final class CrashWire {
 
     /// L9287-9297: the crush's slow motion, the Big Air's hang, under the ending's when there is one. Answers the sim
     /// seconds this wall step is worth, and stamps them on `simClock`.
+    /// main.js `leafHop`: a hop off a leaf too low for the flip gets no slow-mo hang.
+    private func leafHop(_ car: Car) -> Bool {
+        guard car.hopKind == "bridge" else { return false }
+        if let plan = car.megaPlan { return !plan.flip }
+        return !megaFlipsAt(game.drawbridge?.angle() ?? .pi)
+    }
+
     func dilate(_ wallDt: Double) -> Double {
         let now = nowMs
         let crushScale = crushSlowMo.scale(now, !crushPops.isEmpty)
@@ -520,7 +527,7 @@ final class CrashWire {
         if let e = game.flow?.ending, now < e.slowMoUntil {
             let t = 1 - (e.slowMoUntil - now) / RunFlow.SLOW_MO_DURATION
             dt *= min(crushScale, e.slowMoMin + (1 - e.slowMoMin) * t)
-        } else if onDriftLaunch(game.traffic.taxi), let u = hopProgress(game.traffic.taxi) {
+        } else if onDriftLaunch(game.traffic.taxi), let u = hopProgress(game.traffic.taxi), !leafHop(game.traffic.taxi) {
             // The drift launch's hang (L9292): slowed toward the apex, full speed at both ends.
             let taxi = game.traffic.taxi
             dt *= min(crushScale, launchTimeScale(u, taxi.hopKind == "bridge" ? MEGA_SLOW_MO_MIN : LAUNCH_SLOW_MO_MIN))

@@ -49,7 +49,7 @@
  * on when one of those takes the wheel back (`taxi.free = false`).
  */
 import { cityNetwork } from '../city/roadnet.js';
-import { SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MIN_V, DRIFT_LAUNCH_GRACE, MEGA_AIR_PAST, launchHop } from '../sim/traffic.js';
+import { SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MIN_V, DRIFT_LAUNCH_GRACE, MEGA_AIR_PAST, launchHop, airborneHeight } from '../sim/traffic.js';
 import { deckHeightAt } from '../city/river.js';
 import { GRID_I, GRID_J, lineX, lineZ, riverBanks, SLAB_MARGIN, BIG_CITY } from '../city/grid.js';
 import { EDGE_FADE, SLAB_RADIUS } from '../city/ground.js';
@@ -207,6 +207,9 @@ const MEGA_AIR_REACH = 1.5;
 // the arms coming down before the lift, the last of the lowering, the arms going back up. Past 45°,
 // or off the gas, or slow, the arms are still the wall, and the taxi bounces off them.
 const SMASH_FLAT = (2 * Math.PI) / 180;
+// How high the taxi can be over the road and still go through an arm rather than over it: the arm's
+// top (game/drawbridge.js, BARRIER_POST_H * 0.72 + BARRIER_R) and a little.
+const ARM_TOP = 1.3;
 /** The detent's angles, for the steering overlay (game/drivedebug.js) to draw its windows. */
 export const DETENT_ANGLES = { from: DETENT_FROM, catch: DETENT, break: DETENT_BREAK, move: DETENT_MOVE };
 const CORNER_QUIET = 0.3;
@@ -1333,7 +1336,9 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       const arms = bridge?.arms;
       const past = arms && (smashing.dir > 0 ? z > arms.z1 + tune.bodyR : z < arms.z0 - tune.bodyR);
       const back = arms && (smashing.dir > 0 ? z < arms.z0 - tune.bodyR - 1 : z > arms.z1 + tune.bodyR + 1);
-      if (past) stunt?.knock(smashing.far);
+      // Through it, not over it: a Mega Air clears the far arm by ten units, and a hop off a leaf
+      // that has barely moved (sim/traffic.js `megaRamp`) comes down short of it and goes through.
+      if (past && airborneHeight(taxi) < ARM_TOP) stunt?.knock(smashing.far, { dir: smashing.dir, v, x });
       if (!bridge?.barred || past || back) smashing = null;
     }
     let verdict = null;
@@ -1353,7 +1358,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
         const laneId = bridge.laneIds[dir > 0 ? 0 : 1];
         if (verdict === 'flat') {
           smashing = { dir, far: bridge.laneIds[dir > 0 ? 1 : 0] };
-          stunt.knock(laneId);
+          stunt.knock(laneId, { dir, v, x });
         }
         const hinge = verdict === 'go' && stunt.hingeFor(laneId);
         const lane = net.laneById.get(laneId);
@@ -1378,7 +1383,10 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
           taxi.stuntDir = hinge.dir;
           taxi.stuntLand = land;
           taxi.stuntTip = null;
-          stunt.knock(laneId);
+          stunt.knock(laneId, { dir, v, x });
+          // The wall is off until the far arm is behind it: a hop off a low leaf lands between the
+          // arms, and the far one goes the way the flat smash's does.
+          smashing = { dir, far: bridge.laneIds[dir > 0 ? 1 : 0] };
         }
       }
     }

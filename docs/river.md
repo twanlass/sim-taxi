@@ -693,7 +693,16 @@ So **nothing ever falls short into the river**. Without Loco the taxi waits at t
 re-routed when the window closes; the cost of not jumping is those few seconds, and the wait is also
 where the player finds out there was something to jump.
 
-On `go` the arm the taxi drives through is flung up for 1.6s, the route is bent **straight on at the
+On `go` the arm the taxi drives through **snaps** (game/armbreak.js; Tyler, 2026-12-21: "it would be
+nice if they just like snapped off and broke into pieces and there's a little bit of debris"): the bar
+goes, a 0.55 stub stays on the post, and the rest comes apart in striped lengths of about 2 units
+plus fourteen splinters, thrown the way the taxi went at a fraction of its speed with a pop off the
+bumper. They bounce once or twice, slide to a stop lying flat, and shrink away after about six
+seconds; on the deck they land on the leaf at its live angle, past it in the water. A small crash,
+half a smash's shake and a puff of dust go with it (`onSnap`, main.js). The stub stays until the next
+cycle's `clearing`, when a new arm arrives standing vertical with the lamps only just starting. Two
+InstancedMesh pools parked at zero scale, so the snap links no shader. `?armbreak=classic` is the old
+fling, up to vertical and back down 1.6s later, which read as a hinge on a spring. Then the route is bent **straight on at the
 far bank** (the flight crosses that junction in the air) and main.js re-plans from wherever the taxi
 comes down. On the deck lane it launches at Loco's top speed whatever it had built up from the line:
 the arc is distance-paced, and one flown at a crawl hangs over the river.
@@ -706,7 +715,19 @@ the leaf's angle as the wheels leave it sets the jump: 10.5 up (the floor, over 
 first ~18° of the window, `MEGA_AIR_HEIGHT` = 14 at its middle, the cap of 17 from ~36°. The plan is
 made at the tip, not the launch, because the leaf is still rising under the car; the landing assist
 is Big Air's (`bigAirWindow`), measured from the tip, so it always comes down in the street past the
-far bank before its hold line. The body points part-way along its velocity, like Big Air's, and the
+far bank before its hold line.
+
+**A flat leaf is a flat road** (`megaRamp`; Tyler, 2026-12-21: "if I cross the bridge just as the arms
+are coming down, it still performs like a max air flip. It doesn't seem to be physics-based"). Joystick
+mode lets the taxi up a leaf that has barely moved ([gameplay.md](gameplay.md#steering)), and the
+kick and the 10.5 floor used to be paid in full there: a leaf half a degree up threw an 18-unit,
+10.5-high double flip. Both now ramp in on a smoothstep to 8° (`MEGA_FULL_TH`, which is `STUNT_FROM`),
+the floor on its square, so at 34 u/s 0.5° is a 0.07 bump off the tip, 2° a 0.5 hop, 4° a 3-unit hop
+and 6° 7.7, and from 8° up every flight is exactly what it was, which is all the rails ever reach. The
+flip, the slow-mo and Mega Air +3 need 6° (`MEGA_FLIP_TH`); below it the body follows the arc and the
+landing is an ordinary hop's. Only the stunt is stretched to the far street by the landing assist: a
+hop falls where it falls, and one short of the far bank comes down on the far leaf (rising at the
+same angle from its own hinge) and rides it down. `?leafair=classic` pays the full kick at any angle. The body points part-way along its velocity, like Big Air's, and the
 slam scales with the speed it comes down at. `?airphysics=classic` is the old fixed arc to 14, down
 `MEGA_AIR_PAST` into the street. `hopBig` stays true, so everything that treats Big Air as airborne — the
 priority junction, barging through the far bank's box however Loco is held, the deaf brake, the

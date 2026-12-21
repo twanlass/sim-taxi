@@ -55,17 +55,34 @@ let BARREL_PIVOT = TAXI_ROLL_PIVOT
 
 struct AirWindow { var min: Double, max: Double }
 struct AirPlan { var v: Double, len: Double, apex: Double, vy: Double, g: Double, natural: Double, turns: Double, spin: Double }
-struct MegaPlan { var v: Double, y0: Double, apex: Double, len: Double, k: Double, xp: Double, natural: Double, vyLand: Double }
+struct MegaPlan { var v: Double, y0: Double, apex: Double, len: Double, k: Double, xp: Double, natural: Double, vyLand: Double, flip: Bool }
+
+// A flat leaf is a flat road (sim/traffic.js `megaRamp`): the lip kick and the apex floor ramp in
+// with the leaf's angle up to MEGA_FULL_TH (= STUNT_FROM), and the flip needs MEGA_FLIP_TH.
+// `?leafair=classic` (full kick at any angle) is not ported.
+let MEGA_FULL_TH = 8 * Double.pi / 180
+let MEGA_FLIP_TH = 6 * Double.pi / 180
+func megaRamp(_ th: Double) -> Double {
+    let k = min(1, max(0, th / MEGA_FULL_TH))
+    return k * k * (3 - 2 * k)
+}
+func megaFlipsAt(_ th: Double) -> Bool { th >= MEGA_FLIP_TH }
 
 func planMegaAir(_ v: Double, _ th: Double, _ y0: Double, _ window: AirWindow? = nil) -> MegaPlan {
     let v = max(v, HOP_MIN_V)
-    let vy = MEGA_POP * (sin(th + MEGA_KICK) / sin(MEGA_REF_TH + MEGA_KICK)) * sqrt(v / MEGA_REF_V)
-    let apex = min(MEGA_APEX_MAX, max(MEGA_APEX_MIN, y0 + vy * vy / (2 * MEGA_G)))
+    let r = megaRamp(th)
+    let flip = megaFlipsAt(th)
+    let vy = MEGA_POP * (sin(th + MEGA_KICK * r) / sin(MEGA_REF_TH + MEGA_KICK)) * sqrt(v / MEGA_REF_V)
+    let floor = y0 + (MEGA_APEX_MIN - y0) * r * r
+    let apex = min(MEGA_APEX_MAX, max(floor, y0 + vy * vy / (2 * MEGA_G), y0 + 1e-3))
     let a = apex - y0
     let natural = (sqrt(a) + sqrt(apex)) / sqrt(MEGA_G / (2 * v * v))
-    let len = window != nil ? max(window!.min, min(window!.max - v / 30, natural)) : natural
+    let len: Double
+    if let w = window {
+        len = flip ? max(w.min, min(w.max - v / 30, natural)) : max(1e-3, min(w.max - v / 30, natural))
+    } else { len = natural }
     let k = pow((sqrt(a) + sqrt(apex)) / len, 2)
-    return MegaPlan(v: v, y0: y0, apex: apex, len: len, k: k, xp: sqrt(a / k), natural: natural, vyLand: 2 * sqrt(apex * k) * v)
+    return MegaPlan(v: v, y0: y0, apex: apex, len: len, k: k, xp: sqrt(a / k), natural: natural, vyLand: 2 * sqrt(apex * k) * v, flip: flip)
 }
 func megaFlipAt(_ v: Double) -> Double {
     if v <= FLIP_FROM || v >= flipTo { return 0 }

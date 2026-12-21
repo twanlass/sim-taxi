@@ -1178,15 +1178,17 @@ extension Traffic {
                     car.hopSeenAt = nil
                     car.stuntAir = 0
                     car.bounceT = 0
-                    car.bounceGain = !big ? 1
+                    // A hop off a low leaf (`megaRamp`) lands like any other hop: no slam, no Mega Air.
+                    let stunt = big && !(bridge && car.megaPlan != nil && !car.megaPlan!.flip)
+                    car.bounceGain = !stunt ? 1
                         : !bridge && car.airPlan != nil ? DRIFT_SLAM * min(1.4, max(0.75, car.airPlan!.vy / AIR_POP))
                         : bridge && car.megaPlan != nil ? DRIFT_SLAM * min(1.4, max(0.75, car.megaPlan!.vyLand / MEGA_REF_VY_LAND))
                         : DRIFT_SLAM
                     car.airPlan = nil
                     car.megaPlan = nil
                     car.pitchV -= BOUNCE_PITCH * car.bounceGain!
-                    if big { car.slamAt = car.travelled }
-                    if car.isTaxi { emitLand(car, big, bridge ? "bridge" : nil) }
+                    if stunt { car.slamAt = car.travelled }
+                    if car.isTaxi { emitLand(car, stunt, bridge ? "bridge" : nil) }
                 } else if bridge {
                     let th = bridgeStunt?.angle() ?? 0
                     let leafLen = bridgeStunt?.leafLen ?? 0
@@ -1202,7 +1204,7 @@ extension Traffic {
                                 let tip2 = car.stuntTip!
                                 let tipZ = car.stuntHinge! + car.stuntDir! * tip2.h
                                 let plan2 = planMegaAir(car.v, th, tip2.y, bigAirWindow(car.x, tipZ, car.stuntDir!))
-                                let landH2 = tip2.h + plan2.len
+                                let landH2 = max(tip2.h + plan2.len, plan2.flip ? 0 : 2 * leafLen)
                                 let was = (car.stuntLand! - car.stuntHinge!) * car.stuntDir!
                                 car.hopLen = max(1e-6, car.hopLen + landH2 - was)
                                 car.stuntLand = car.stuntHinge! + car.stuntDir! * landH2
@@ -1216,15 +1218,23 @@ extension Traffic {
                         let flown = max(h, landH - car.hopLen * (1 - uNow))
                         let v = min(1, max(0, (flown - tip.h) / span))
                         if let plan = car.megaPlan {
-                            let x = v * plan.len
-                            airY = plan.apex - plan.k * pow(x - plan.xp, 2)
+                            let x = max(0, flown - tip.h)
+                            airY = x <= plan.len ? plan.apex - plan.k * pow(x - plan.xp, 2) : 0
                             let climb = -2 * plan.k * (x - plan.xp)
                             airPitch = max(-AIR_PITCH_MAX, min(AIR_PITCH_MAX, AIR_PITCH_FOLLOW * atan(climb)))
+                            // A hop short of the far bank comes down on the far leaf and rides it down.
+                            let fromFar = 2 * leafLen - flown
+                            let farY = !plan.flip && fromFar >= 0 && fromFar <= leafLen * cos(th) ? fromFar * tan(th) : 0
+                            if farY >= airY {
+                                airY = farY
+                                airPitch = farY > 0 ? -th : 0
+                            }
+                            airY = max(0, airY)
                         } else {
                             airY = tip.y * (1 - v) + MEGA_AIR_HEIGHT * sin(.pi * v)
                             airPitch = tip.th * cos(.pi * v)
                         }
-                        flip = megaFlipAt(v)
+                        flip = car.megaPlan == nil || car.megaPlan!.flip ? megaFlipAt(v) : 0
                     }
                     car.stuntAir = airY + rampY
                 } else if big, let plan = car.airPlan {
