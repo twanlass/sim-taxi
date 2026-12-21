@@ -22,12 +22,38 @@ final class SplashPlayer {
     private(set) var fadeFrom = Double.infinity
     private(set) var fadeLength = SPLASH_FADE
 
+    /// The taxi's roof sign (splash.js `poseSign`): put away until `SPLASH_SIGN_POP_AT`, then the
+    /// game's pop-up, on the sim's clock so `-splash <t>` lands it where a live run would.
+    let sign = RoofSign()
+    private var signClock: Double? = nil
+    private var signAlong = 0.0
+
     init(data: SplashData, aspect: Double) {
         self.data = data
         self.aspect = aspect
         wordBase = splashLogoBase(aspect, logoHeight: data.consts.LOGO_HEIGHT)
         logo = SplashLogo(data, base: wordBase)
         debris = Debris(logo)
+        sign.setOccupied(true, instant: true)
+    }
+
+    /// The sign stepped to the sim's clock, handed the drive's speed so the launch rocks it back.
+    private func advanceSign() {
+        guard let sim, sim.clock >= 0 else { return }
+        let t = sim.clock
+        var c = signClock ?? t
+        if c < SPLASH_SIGN_POP_AT && t >= SPLASH_SIGN_POP_AT {
+            sign.update(SPLASH_SIGN_POP_AT - c, 0)
+            sign.setOccupied(false)
+            c = SPLASH_SIGN_POP_AT
+        }
+        signClock = c
+        let dt = t - c
+        guard dt > 0 else { return }
+        let along = sim.pose?.along ?? 0
+        sign.update(dt, (along - signAlong) / dt)
+        signAlong = along
+        signClock = t
     }
 
     /// The pools and the sim, once the scene behind the word is read (`attachScene`).
@@ -61,7 +87,9 @@ final class SplashPlayer {
     @discardableResult
     func step(_ dt: Double) -> Double {
         guard let sim, sim.clock >= 0 else { return -1 }
-        return sim.step(min(1.0 / 30, dt))
+        let t = sim.step(min(1.0 / 30, dt))
+        advanceSign()
+        return t
     }
 
     /// `-splash <t>`: stepped at a fixed 1/60 to timeline time t, as the web's `?splashat`.
@@ -69,6 +97,7 @@ final class SplashPlayer {
         start()
         guard let sim else { return }
         while sim.clock < t - 1e-9 { sim.step(1.0 / 60) }
+        advanceSign()
     }
 
     func beginFade(_ length: Double) {
@@ -85,6 +114,7 @@ final class SplashPlayer {
         var st = SplashDrawState()
         st.aspect = aspect
         st.pools = pools
+        st.sign = sign.out
         let t = clock
         guard let sim, t >= 0 else {
             // Standing through the load: every piece at home, whole (the web's first render, the

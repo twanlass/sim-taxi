@@ -32,6 +32,8 @@ struct SplashDrawState {
     var pose: SplashPose? = nil
     var shadowOpacity = 0.0
     var pools: SplashPools? = nil
+    /// The roof sign's pose (Game/RoofSign.swift), stepped by the player on the sim's clock.
+    var sign: RoofSign.Pose? = nil
 }
 
 /// Data/splashscene.json (tools/splashbake.mjs).
@@ -292,6 +294,18 @@ final class SplashRenderer {
                 taxi.setEuler(p.roll, p.yaw, p.pitch, order: "YXZ")
                 taxi.scale = SIMD3(Float(1 + p.squash * 0.5), Float(1 - p.squash), Float(1 + p.squash * 0.5))
             } else { taxi.visible = false }
+        }
+        // The roof sign's pop (splash.js `poseSign`; Game/TaxiMesh.swift `poseSign`'s writes, less
+        // the pulse: the splash draws the lens at the bake's glow).
+        if let p = st.sign, let s = kit.node("roofSign"), let pop = kit.children(of: s).first {
+            pop.visible = p.shown
+            for part in kit.children(of: pop) where part.draw != nil {
+                part.visible = p.shown
+                part.opacity = Float(p.opacity)
+            }
+            pop.scale = SIMD3(Float(p.sxz), Float(p.sy), Float(p.sxz))
+            pop.position.y = Float(p.y)
+            pop.setEuler(0, 0, p.rotZ)
         }
         pools.plume.pose(kit: kit)
         kit.update()

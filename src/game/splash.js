@@ -10,6 +10,7 @@ import {
   createTaxiMesh, TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE,
   TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK,
 } from '../geometry/taxi.js';
+import { ROOF_SIGN, POP_IN as SIGN_POP_IN } from '../geometry/roofsign.js';
 import { setGhostOutlines } from '../geometry/ghostoutline.js';
 import { FLAME_LEN } from './locoflame.js';
 import { VIEW_DIR, DISTANCE } from './camera.js';
@@ -133,6 +134,17 @@ const BURN_CREEP = 0.35;
 export const BURN_FROM = TOUCHDOWNS.at(-1) + SETTLE;
 /** Loco Mode lights, and the car goes. */
 export const IGNITE = BURN_FROM + BURNOUT;
+/**
+ * The roof sign pops up out of the roof once the car is down (Tyler, 2026-12-21: "like it's ready
+ * to pick up a rider"): the same pop the game plays when a fare gets out (geometry/roofsign.js),
+ * timed to land on the frame the burnout starts, so the beat reads lands, lights up, goes. That puts
+ * its take-off on the first bounce's touchdown, after the slam rather than inside it — off the slam
+ * it was one more thing in the air among the letters. The car falls with a bare roof until then.
+ * `?splashsign=classic` keeps the sign lit on the roof the whole way down, as it was.
+ */
+export const SIGN_POP = ROOF_SIGN && (typeof window === 'undefined'
+  || new URLSearchParams(window.location.search).get('splashsign') !== 'classic');
+export const SIGN_POP_AT = BURN_FROM - SIGN_POP_IN;
 /** Launch acceleration, u/s², and the wheelie it lifts into. */
 export const LAUNCH_ACCEL = 70;
 export const WHEELIE = 0.3;        // rad, ~17°
@@ -885,6 +897,8 @@ export function createSplash(root) {
   taxi.group.position.set(0, 0, 0);
   renderer.compile(scene, camera);
   taxi.group.visible = false;
+  // Compiled lit (above), then put away until `SIGN_POP_AT`.
+  if (SIGN_POP) taxi.setOccupied(true, { instant: true });
   // Hidden until each letter's pop, unless the word stands through the load (`WAIT_LOGO`): then
   // this render is the frame on screen until the game has loaded, and the pieces already sit at
   // home, at scale 1, which is where the pop leaves them.
@@ -944,6 +958,28 @@ export function createSplash(root) {
   }
 
   /**
+   * The roof sign, stepped on the sim's clock rather than the frame's, so `?splashat` lands it
+   * where a live run would have. The speed it is handed is the drive's own, so the launch rocks it
+   * back on its mount the way a boost does in the game.
+   */
+  let signClock = null;
+  let signAlong = 0;
+  function poseSign(t, p) {
+    if (signClock === null) signClock = t;
+    if (signClock < SIGN_POP_AT && t >= SIGN_POP_AT) {
+      taxi.updateSign(SIGN_POP_AT - signClock, 0);
+      taxi.setOccupied(false);
+      signClock = SIGN_POP_AT;
+    }
+    const dt = t - signClock;
+    if (dt <= 0) return;
+    const along = p?.along ?? 0;
+    taxi.updateSign(dt, (along - signAlong) / dt);
+    signAlong = along;
+    signClock = t;
+  }
+
+  /**
    * The word: popping in letter by letter, standing whole until the car reaches it, then the
    * debris the sim moves — the car's own strike, the landing's blast, the wreckage it drives out
    * through.
@@ -977,6 +1013,7 @@ export function createSplash(root) {
     const t = sim.state.clock;
     patch.material.uniforms.uOpacity.value = sim.state.patch;
     if (sim.state.pose) pose(t, sim.state.pose);
+    if (SIGN_POP) poseSign(t, sim.state.pose);
     if (logo) poseLogo(t);
     // The pools hide themselves while empty, and the switch is global (util/emptypools.js): main.js
     // throws it every frame for every pool, these included, and it is not drawing frames now.
