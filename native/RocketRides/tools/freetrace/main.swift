@@ -14,7 +14,8 @@ cityNet = net
 let game = try GameData.load(URL(fileURLWithPath: args[2]))
 
 if args.count > 3 && args[3] == "--probes" {
-    let c = FreeCollider(net: net, edges: game.edges, boxes: game.boxes, edgeReach: game.edgeReach, posts: game.posts, capsules: game.capsules)
+    let c = FreeCollider(net: net, edges: game.edges, boxes: game.boxes, edgeReach: game.edgeReach, posts: game.posts, capsules: game.capsules,
+                         breakables: game.graveWall?.freeBreakables())
     var worst = 0.0
     for p in game.probes { worst = max(worst, abs(c.distance(p.x, p.z) - p.d)) }
     var kinds = 0
@@ -154,6 +155,9 @@ func run(_ script: Script) -> String {
     let bridge = game.drawbridge.map { ScriptedBridge($0, script.bridge) }
     setBridgeStunt(bridge?.stunt)
 
+    // The graveyard's breakable wall (Game/GraveWall.swift), as tools/freetrace.mjs builds the game's
+    // own: `breakables`, and `onSmash` knocking the lengths out. No HP here, so it never wrecks.
+    let graveWall = game.graveWall.map { GraveWall($0) }
     var stick: StickVector? = nil
     var pedal: String? = nil
     var live = true
@@ -166,7 +170,14 @@ func run(_ script: Script) -> String {
         assist: true, net: net, edges: game.edges, boxes: game.boxes, posts: game.posts, capsules: game.capsules,
         locoHeld: { boost.isActive() && !taxi.staged },
         gasHeld: { boost.state.held && !taxi.staged },
-        drawbridge: { bridge })
+        drawbridge: { bridge },
+        breakables: graveWall.map { FreeBreakables($0.breakables) })
+    if let graveWall {
+        freeDrive.onSmash = { hit in
+            _ = graveWall.smash(hit.chunk, x: hit.x, z: hit.z, dx: hit.dx, dz: hit.dz, r: hit.r)
+            return false
+        }
+    }
     if let s = script.start {
         taxi.x = s.x
         taxi.z = s.z
@@ -227,7 +238,8 @@ func run(_ script: Script) -> String {
             + "\"boost\":\"\(boost.state.mode)\",\"fuel\":\(r(boost.state.fuel)),\"heldFor\":\(r(boost.heldSeconds())),"
             + "\"knocks\":\(bridge?.stunt.knocks.count ?? 0),"
             + "\"hat\":[\(r(hat.coneTilt)),\(r(hat.bodyScale.xz)),\(r(hat.bodyScale.y))],"
-            + "\"amb\":\(r(amb))}\n"
+            + "\"amb\":\(r(amb)),"
+            + "\"smash\":\(r(taxi.freeSmash)),\"wall\":\(graveWall?.chunks.filter { $0.alive }.count ?? 0)}\n"
     }
     return out
 }

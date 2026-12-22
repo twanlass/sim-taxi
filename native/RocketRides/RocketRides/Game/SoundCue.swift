@@ -37,6 +37,10 @@ enum SoundCue {
     case flatbedSmash, boxPunt
     /// A drawbridge gate arm the taxi snapped (main.js `onSnap`).
     case armSnap
+    /// Through the graveyard wall (main.js `smashGraveWall`), `into` u/s straight in: the crash and the bump, haptic `bump`.
+    case graveSmash(into: Double)
+    /// A headstone or the statue knocked over (main.js `knockGraveMarkers`): haptic `drift-kick`.
+    case graveKnock(statue: Bool)
     /// A frame the world is frozen for: the robber's line, the bank job's cut, the racer's question (L9193-9214).
     case still
 }

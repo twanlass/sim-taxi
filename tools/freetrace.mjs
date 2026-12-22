@@ -36,6 +36,7 @@ import { createBoost, BOOST_DURATION } from '../src/game/boost.js';
 import { setSantaHat } from '../src/geometry/santahat.js';
 import { DEAD_ZONE as STICK_DEAD_ZONE } from '../src/game/joystick.js';
 import { createCityCamera, PLAY_ZOOM, PHONE_PX_PER_UNIT, QUARTER_VIEW } from '../src/game/camera.js';
+import { createGraveyard } from '../src/city/graveyard.js';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -335,6 +336,26 @@ const scriptsSource = {
       { t: 27, aim: null, pedal: null },
     ],
   },
+  // The graveyard's breakable wall (city/graveyard.js `WALL_SMASH`): in off the ring road on the gas,
+  // through the west wall at `smashV` and more, across the lot and on at the far side.
+  gravewall: {
+    seconds: 8,
+    start: { x: X(0) - 6, z: -58, yaw: 0 },
+    steps: [
+      { t: 0, aim: E, pedal: 'gas' },
+      { t: 5, aim: -60 },
+      { t: 7, aim: null, pedal: null },
+    ],
+  },
+  // ...and the stick alone, creeping, which the wall stops like a building.
+  gravewallslow: {
+    seconds: 6,
+    start: { x: X(0) - 2, z: -56, yaw: 0 },
+    steps: [
+      { t: 0, aim: E },
+      { t: 5, aim: null },
+    ],
+  },
   // The wheel taken away and handed back: a scripted route's hold (`live` false, the traffic model
   // drives the taxi down its lane), then a cut scene's (`staged`), each picked up again on the stick.
   handoff: {
@@ -480,7 +501,10 @@ function scriptedBridge(geo, timeline) {
 
 function run(script, { summary = false, pilot = null } = {}) {
   const game = JSON.parse(readFileSync(GAME, 'utf8'));
-  createLayout(makeRng(SEED));
+  const layout = createLayout(makeRng(SEED));
+  // The graveyard's breakable wall, the game's own (main.js L1245, `breakables`, `smashGraveWall`'s
+  // `wall.smash`). Nothing else of the smash: no HP here, so `onSmash` never wrecks.
+  const graveWall = layout.graveyardBlock ? createGraveyard(layout.graveyardBlock, makeRng(SEED + 131)).wall : null;
   const scene = new THREE.Scene();
   // The taxi dressed for a Snow Day (main.js L602), so the trace carries the Santa hat's spring,
   // which the render pass steps off the taxi's speed (`updateTaxiSign`). Looks only: no sim effect.
@@ -505,6 +529,8 @@ function run(script, { summary = false, pilot = null } = {}) {
     capsules: game.capsules,
     locoHeld: () => boost.isActive() && !taxi.staged,
     gasHeld: () => boost.state.held && !taxi.staged,
+    breakables: graveWall,
+    onSmash: ({ chunk, x, z, dx, dz, r }) => { graveWall.smash(chunk, { x, z, dx, dz, r }); return {}; },
     taxi,
     stick: () => (!stick || stick.len < STICK_DEAD_ZONE ? null : stick),
     toScreen: steerToScreen,
@@ -583,6 +609,8 @@ function run(script, { summary = false, pilot = null } = {}) {
       knocks: bridge ? bridge.knocks.length : 0,
       hat: [r(hatPivot.rotation.z), r(hatBody.scale.x), r(hatBody.scale.y)],
       amb: r(amb),
+      smash: r(taxi.freeSmash ?? 0),
+      wall: graveWall ? graveWall.chunks.filter((c) => c.alive).length : 0,
     }));
     if (summary) {
       if (has('fine') && f % 6 === 0) {

@@ -25,6 +25,28 @@ private let MERGE_GAP = 3.0
 struct FreeBox { var cx: Double, cz: Double, hx: Double, hz: Double }
 struct FreePost { var x: Double, z: Double, r: Double }
 struct FreeCapsule { var ax: Double, az: Double, bx: Double, bz: Double, r: Double }
+/// One breakable length of wall (city/graveyard.js `WALL_SMASH`): its box, and whether it still stands.
+/// A class, so the collider and the wall (Game/GraveWall.swift) share the one `alive`.
+final class FreeChunk {
+    let cx: Double, cz: Double, hx: Double, hz: Double
+    var alive = true
+    init(cx: Double, cz: Double, hx: Double, hz: Double) { self.cx = cx; self.cz = cz; self.hx = hx; self.hz = hz }
+    var box: FreeBox { FreeBox(cx: cx, cz: cz, hx: hx, hz: hz) }
+}
+/// What `onSmash` is told: the length hit, the body at (x, z) going (dx, dz), `into` u/s straight in.
+struct FreeSmash { var chunk: FreeChunk; var x: Double, z: Double, dx: Double, dz: Double, into: Double, r: Double }
+/// `breakables`: the lengths and their bounds.
+struct FreeBreakables {
+    var chunks: [FreeChunk]
+    var x0: Double, x1: Double, z0: Double, z1: Double
+    init(_ chunks: [FreeChunk]) {
+        self.chunks = chunks
+        x0 = chunks.map { $0.cx - $0.hx }.min() ?? 0
+        x1 = chunks.map { $0.cx + $0.hx }.max() ?? 0
+        z0 = chunks.map { $0.cz - $0.hz }.min() ?? 0
+        z1 = chunks.map { $0.cz + $0.hz }.max() ?? 0
+    }
+}
 /// A road edge as the collider reads it (`net.edges`: `a`, `b`, `halfWidth`).
 struct FreeEdge { var a: String, b: String, halfWidth: Double }
 /// game/sightline.js `buildHeightField`'s answer, as `buildingBoxes` reads it.
@@ -134,18 +156,21 @@ final class FreeCollider {
     private let capsules: [FreeCapsule]
     private let smooth: () -> Double
     private let extra: () -> FreeBox?
+    let breakables: FreeBreakables?
     let edgeReach: Double
     private let x0: Double, x1: Double, z0: Double, z1: Double
     private let ecx: Double, ecz: Double, ehx: Double, ehz: Double, er: Double
 
     init(net: RoadNet, edges: [FreeEdge], boxes: [FreeBox] = [], smooth: @escaping () -> Double = { WALL_SMOOTH },
-         edgeReach: Double? = nil, posts: [FreePost] = [], capsules: [FreeCapsule] = [], extra: @escaping () -> FreeBox? = { nil }) {
+         edgeReach: Double? = nil, posts: [FreePost] = [], capsules: [FreeCapsule] = [], extra: @escaping () -> FreeBox? = { nil },
+         breakables: FreeBreakables? = nil) {
         segs = edges.map { e in
             let a = net.nodeById[e.a]!
             let b = net.nodeById[e.b]!
             return Seg(ax: a.x, az: a.z, bx: b.x, bz: b.z, half: e.halfWidth)
         }
         self.boxes = boxes; self.posts = posts; self.capsules = capsules; self.smooth = smooth; self.extra = extra
+        self.breakables = breakables
         let reach = edgeReach ?? edgeReachDefault()
         self.edgeReach = reach
         x0 = lineX(0)
@@ -196,7 +221,30 @@ final class FreeCollider {
         var free = smax(road(x, z), ground, k)
         if let gate = extra() { free = smin(free, boxDistance(x, z, gate), k) }
         for c in capsules { free = smin(free, capsuleDistance(x, z, c), k) }
+        // The breakable wall, hard-edged like the posts: a smooth min over a length 0.46 thick would
+        // round it away, and the edges of a hole are meant to be sharp.
+        if let wall = nearestBreakable(x, z), wall.d < free { free = wall.d }
         return free
+    }
+
+    /// The standing length of breakable wall nearest (x, z) and how far it is, or nil.
+    func nearestBreakable(_ x: Double, _ z: Double) -> (chunk: FreeChunk, d: Double)? {
+        guard let b = breakables else { return nil }
+        if x < b.x0 - 4 || x > b.x1 + 4 || z < b.z0 - 4 || z > b.z1 + 4 { return nil }
+        var best: FreeChunk? = nil
+        var d = Double.infinity
+        for c in b.chunks where c.alive {
+            let e = boxDistance(x, z, c.box)
+            if e < d { d = e; best = c }
+        }
+        return best.map { ($0, d) }
+    }
+
+    /// The breakable length the body of radius `r` at (x, z) is up against, if the nearest thing it
+    /// is touching is one; else nil. A length beside a pier, with the pier nearer, is not.
+    func breakableAt(_ x: Double, _ z: Double, _ r: Double) -> (chunk: FreeChunk, d: Double)? {
+        guard let wall = nearestBreakable(x, z), wall.d < r else { return nil }
+        return wall.d <= distance(x, z) + 1e-6 ? wall : nil
     }
 
     func normal(_ x: Double, _ z: Double) -> XZ? {
@@ -207,7 +255,7 @@ final class FreeCollider {
         return l > 1e-9 ? XZ(x: gx / l, z: gz / l) : nil
     }
 
-    /// What a contact point is against: "car" | "tree" | "building" | "river" | "edge".
+    /// What a contact point is against: "wall" (a breakable one) | "car" | "tree" | "building" | "river" | "edge".
     func wallKind(_ x: Double, _ z: Double) -> String {
         var built = Double.infinity
         for b in boxes { built = min(built, boxDistance(x, z, b)) }
@@ -218,6 +266,8 @@ final class FreeCollider {
         for p in posts { post = min(post, jsHypot(x - p.x, z - p.z) - p.r) }
         var cap = Double.infinity
         for c in capsules { cap = min(cap, capsuleDistance(x, z, c)) }
+        let wall = nearestBreakable(x, z)?.d ?? Double.infinity
+        if wall <= post && wall <= built && wall <= cap && wall <= river && wall <= rim { return "wall" }
         if cap <= post && cap <= built && cap <= river && cap <= rim { return "car" }
         if post <= built && post <= river && post <= rim { return "tree" }
         if built <= river && built <= rim { return "building" }

@@ -8,13 +8,6 @@ import simd
 // business (city/roadside.js). Only the motion is here; the meshes are the kit's, and what each
 // starts from is ambient.json's `signs` section (tools/ambientstate/signs.mjs).
 
-/// util/geo.js `hash01`.
-/// util/geo.js `hash01`.
-func hash01(_ x: Double, _ z: Double) -> Double {
-    let s = sin(x * 12.9898 + z * 78.233) * 43758.5453
-    return s - s.rounded(.down)
-}
-
 // MARK: city/burgerjoint.js
 
 /// Radians a second the burger turns at.

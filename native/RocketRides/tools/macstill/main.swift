@@ -41,6 +41,8 @@ if settings.station != nil {
     exit(0)
 }
 let game = try Game(kit: renderer.kit)
+// The graveyard's baked meshes bound before the steps, so a smash in them is written (App.swift binds on its first frame).
+_ = game.positionPatches(bake: { renderer.bakedPositions($0) })
 game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
 game.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
 // -drive "dx,dy", as App.swift reads it: a thumb on the stick with the gas down, for those steps.
@@ -144,6 +146,7 @@ renderer.geometries = game.geometries()
 renderer.pointLights = game.pointLights()
 renderer.shared = game.shaderState()
 if let door = game.doorPatch() { renderer.patchPositions("garage-door", door.positions, version: door.version) }
+for m in game.positionPatches(bake: { renderer.bakedPositions($0) }) { renderer.patchPositions(m.name, m.now, version: m.version) }
 let c = game.camera
 let wide = max(1, UserDefaults.standard.double(forKey: "wide"))
 renderer.camera = (c.viewMatrix, Float(c.halfHeight * wide), Float(c.near), Float(c.far))

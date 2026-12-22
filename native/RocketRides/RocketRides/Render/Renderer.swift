@@ -1060,6 +1060,13 @@ final class Renderer {
             positions.withUnsafeBytes { it.blob.contents().advanced(by: it.g.position).copyMemory(from: $0.baseAddress!, byteCount: n * 4) }
         }
     }
+    /// The positions a baked draw was baked with (the first draw of that name), or nil.
+    func bakedPositions(_ name: String) -> [Float]? {
+        guard let it = (draws + Array(kitItems.values)).first(where: { $0.d.name == name }) else { return nil }
+        let n = it.g.vertices * 3
+        let p = it.blob.contents().advanced(by: it.g.position).bindMemory(to: Float.self, capacity: n)
+        return Array(UnsafeBufferPointer(start: p, count: n))
+    }
     private struct GeoSlot { var buffer: MTLBuffer; var vertices = 0; var indices = 0; var nrm = 0, col = 0, alpha = 0, index = 0; var hasAlpha = false }
     private var geoBuffers: [String: [GeoSlot?]] = [:]
     private var geoNow: [String: GeoSlot] = [:]

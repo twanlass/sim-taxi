@@ -39,8 +39,10 @@ const GAP_FRAMES = 240; // 4 s at ?fixedstep
 // bake and then turned up somewhere else in a shot-mode frame (`cityFound` short of the bake).
 // The tyre and wet-road trails are pools the game fills in play (native: TaxiFx's dynamic
 // geometries in the kit): empty at the bake, so they measure as standing, and a bake that kept them
-// would take them out of the kit (66 draws against 64, 2026-12-15).
-const MOVES_LATER = new Set(['truckBoxes', 'streetProps', 'garbage', 'drawbridge', 'lampPosts', 'lampHeads', 'depotWindows', 'Mesh', 'skid-marks', 'wet-tracks']);
+// would take them out of the kit (66 draws against 64, 2026-12-15). The graveyard wall's rubble
+// (game/wallbreak.js) is the same: two empty pools until the taxi goes through the wall.
+const MOVES_LATER = new Set(['truckBoxes', 'streetProps', 'garbage', 'drawbridge', 'lampPosts', 'lampHeads', 'depotWindows', 'Mesh', 'skid-marks', 'wet-tracks',
+  'graveyard-wall-rubble']);
 // The phone's tier (lite patterns, no MSAA), occlusion on as the game has it, the clocks
 // deterministic. `run` is pinned to the seed, as shot mode does.
 const query = `?seed=${seed}&run=${seed}&title=off&intro=classic&tutorial=off&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off`;

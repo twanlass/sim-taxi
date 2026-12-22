@@ -151,6 +151,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-plow 1` | Stills aid: the snowplow brought on at the first chance wherever there is snow (`-snow 0.6`), as the web's `__taxi.plow.spawn()` from the console; prints `[native] plow: truck at x, z` for `-close` (Game/SnowDay.swift). |
 | `-santa 1` | Stills aid: every ordinary rider dressed as Santa (FaresPose.swift), the web's `__taxi.fares.slots[k].passenger.standing.setSanta(true)` from the console; prints the first one's place as `[native] santa: rider at x, z` for `-close`. `tools/macstill` reads `-close` too. |
 | `-drag "x0,y0,x1,y1[,at[,dur]]"` | Stills and test aid (the simulator cannot be dragged from the command line): one finger down at (x0, y0) in the frame's points `at` s of game time after the handover (default 1), drawn to (x1, y1) over `dur` s (default 0.5) and lifted, through the map's own listeners (`Game/MapPan.swift` `DragAid`). Prints `[pan]` lines, as the camera's rides home do. Points rather than a delta because an argument starting with "-" reads as a key. `shots/drag-pan.jpg`. |
+| `-gravesmash <s>` | Test aid (Game/GraveSmash.swift): `s` seconds into free driving, the taxi is set down on the ring road 6 units west of the graveyard's west wall, facing it at 16 u/s, so the whole smash runs: the hole, the rubble, the dust, the shake, the crash and the buzz, ~15 HP off the taxi, and on across the lot over the headstones and the statue. Prints `[gravesmash]` lines (lengths standing, HP, rubble). No web twin. `shots/grave-smash.jpg` is `-play arcade -vignette 0 -tutorial 0 -gravesmash 0.5 -steps 62` and `-steps 320` with `-close "16,-46,-58"` in `tools/macstill`. |
 | `-smash <s>` | Test aid (Game/SmashWire.swift): `s` seconds into free driving, the taxi is set down beside the nearest standing post box or cart and it is knocked over as if hit at 12 u/s, so the whole smash runs (dust, shake, sound, buzz, and with a job on, `-pickup 1`, the half step and its word). Prints `[smash]` with the meter before and after. `shots/smash-payout.jpg`. |
 | `-titleat <t>` | Stills aid: the title's first `t` seconds run in fixed steps (the slide's clock at exactly t after round(60 t) frames, the traffic running behind it), whatever `-still` says about skipping the title. Prints a `[title]` line with the clock and the camera. The web's twin is `tools/titlestills.mjs`, which holds every `requestAnimationFrame` and hands them out one at a time. `shots/title.jpg`. |
 | `-titleplay <p>` | With `-titleat`: then Arcade is pressed (no backstory), and the frames run until the camera has covered `p` (0 to 1) of the way from where the slide had it to the depot door, or until the opening's approach hands over, whichever is first. `[title] play +n progress …` says where it stopped. |
@@ -299,9 +300,9 @@ in the web's order, stepped at a fixed 1/60, over the baked network and **the ki
 - **Controls**: the HUD's own stick and pedals (`UI/ControlsView.swift`, slice 7). The interim
   layer that once made the left half of the screen a stick and the right half the pedals is gone:
   every touch the controls do not claim is the map's (see "The map in the hand" below).
-- **Proof**: `tools/freetrace.mjs` against `native/RocketRides/tools/freetrace`: ten scripted drives
+- **Proof**: `tools/freetrace.mjs` against `native/RocketRides/tools/freetrace`: twelve scripted drives
   (straight, corners, walls, drift, U-turns, Big Air, Mega Air over the drawbridge, reverse, the fog
-  edge, hand-offs), every frame, worst difference 1.8e-15. The collider agrees with the live game on
+  edge, the graveyard wall on the gas and at a creep, hand-offs), every frame, worst difference 1.8e-15. The collider agrees with the live game on
   3,710 distance probes. The frozen kit against the web's own frame at the bake: 4.68/255
   (`-frozen 1`, `build/kit-web.png`).
 - **Approximated**: one baked city (seed 71624) and one baked look; the traces drive a scripted
@@ -2338,6 +2339,26 @@ marks each state the phone reports.
 - The New Move clip's layer (`ClipLayerUIView.scale`) follows the ratio, so the card is drawn at the
   city's own density.
 
+## The graveyard wall comes down (port of #961)
+
+In Joystick mode the graveyard's low wall breaks ([city.md](city.md#the-graveyard)), and the
+headstones and the statue go over under the car. The collider half is `FreeCollider.swift`'s
+`breakables` (the lengths as hard-edged boxes, `breakableAt`, the `wall` kind) and the smash branch
+in `FreeDrive.swift`'s push-out loop, traced against the web by the `gravewall` and `gravewallslow`
+scripts. The meshes are the bake's: `graveyard-wall`, `graveyard-stones` and `graffiti` are standing
+city in `Data/city.bin`, and `GraveWall.swift` folds, stumps and clamps their vertices in a copy of
+the bake's positions, handed to `Renderer.patchPositions` whenever a version moves (as the garage's
+door is). The ranges, boxes and measurements come from `Data/game.json` (`graveWall`, written by
+`tools/gamestate.mjs` off `__taxi.graveWall`), and the counts are checked against the bake before
+anything is written. The rubble is `WallBreak.swift` on the kit's two pools; the wreck on the wall
+is `CrashWire.wreckOnWall`.
+
+Two things found on the way. The debris pools are baked hidden (`skipWhenEmpty` caught them
+empty), so `Game.pose` shows them once, as `GameFx` does its own; the drawbridge arms' pieces from
+#956's port were hidden the same way and are shown there too. And `tools/macstill` binds the
+patched meshes before its steps, since a smash before the bind has nothing to write into.
+Not ported: `?wallsmash=classic` (the lot as one solid box) and `?bot`'s immortality on the wall.
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is
@@ -2441,6 +2462,7 @@ clone could not resolve the older commits.
 | `Game/RoadworkCrew.swift` | `src/game/roadwork.js` (`buildWorkers`), `src/geometry/person.js` | f18cf74e |
 | `Game/Flatbed.swift`, `Crate.swift`, `BoxSpill.swift` | `src/game/flatbed.js`, `src/geometry/crate.js`, `src/geometry/truckdoors.js`, `src/game/boxspill.js` | 07397d63 |
 | `Game/ArmBreak.swift`, `Drawbridge.swift` | `src/game/armbreak.js`, `src/game/drawbridge.js` | fe5505e6 |
+| `Game/GraveWall.swift`, `GraveSmash.swift`, `WallBreak.swift`, `FreeCollider.swift` and `FreeDrive.swift` (`breakables`, the smash), `CrashWire.swift` (`wreckOnWall`), `tools/gamestate.mjs` (`graveWall`) | `src/city/graveyard.js` (`createWall`, `createStanding`, `lotSolids`), `src/city/graffiti.js` (`hideGraffiti`), `src/game/wallbreak.js`, `src/game/freedrive.js`, `src/main.js` (`smashGraveWall`, `knockGraveMarkers`, `wreckOnWall`, the wall's part of `resetRun`) | c6ef53dc |
 | `Game/Fire.swift` | `src/game/fire.js`, `src/geometry/firetruck.js` (the ladder's numbers) | 07397d63 |
 | `Game/Garbage.swift` | `src/game/garbage.js`, `src/geometry/garbage.js` (the truck's numbers) | 07397d63 |
 | `Game/Blast.swift` | `src/game/blast.js` | f18cf74e |

@@ -41,6 +41,11 @@ final class Game {
     private(set) var roadwork: Roadwork?
     private(set) var flatbed: Flatbed?
     private(set) var boxSpill: BoxSpill?
+    /// The graveyard wall that breaks, and the stones that go over (main.js `graveWall`, `graveMarkers`).
+    private(set) var graveSmash: GraveSmash?
+    /// The debris pools were baked hidden (util/emptypools.js `skipWhenEmpty` caught them empty), as
+    /// GameFx's were: shown once, and the renderer skips them while their slots are parked at zero.
+    private var debrisShown = false
     /// main.js's glue round the street's smashes: the combo, the fuel, the shake, the dust (Game/SmashWire.swift).
     private(set) lazy var smashPay = makeSmashPay()
     private(set) var fire: Fire?
@@ -219,6 +224,9 @@ final class Game {
         if let gurl = Bundle.main.url(forResource: "game", withExtension: "json") {
             let g = try GameData.load(gurl)
             let taxi = traffic.taxi
+            // main.js L4493: the wall's lengths go into the collider as `breakables`. The rubble's throws
+            // are `Math.random` on the web; a stream of their own here.
+            let grave = g.graveWall.map { GraveSmash($0, rng: Rng(Int(runSeed) + 961)) }
             // main.js L2688.
             freeDrive = FreeDrive(
                 taxi: taxi,
@@ -229,7 +237,12 @@ final class Game {
                 assist: true, net: net, edges: g.edges, boxes: g.boxes, posts: g.posts, capsules: g.capsules,
                 locoHeld: { [unowned self] in self.boost.isActive() && !taxi.staged },
                 gasHeld: { [unowned self] in self.boost.state.held && !taxi.staged },
-                drawbridge: { [unowned self] in self.drawbridge })
+                drawbridge: { [unowned self] in self.drawbridge },
+                breakables: grave?.breakables)
+            if let grave {
+                freeDrive?.onSmash = { [unowned self, unowned grave] hit in grave.smash(hit, game: self) }
+                graveSmash = grave
+            }
             camera.setFollowMargin(g.edgeReach * 0.5)   // L2723
         }
         if let kit, let purl = Bundle.main.url(forResource: "people", withExtension: "json") {
@@ -704,6 +717,20 @@ final class Game {
     }
 
     /// The garage door's rewritten vertices, and a version that moves when they do.
+    /// The baked meshes the graveyard's smash writes into (GraveWall.swift): each bound to the bake's
+    /// own positions the first time (`bake` reads them off the renderer), then handed back whenever
+    /// its version moves.
+    func positionPatches(bake: (String) -> [Float]?) -> [PatchedMesh] {
+        guard let gs = graveSmash else { return [] }
+        return gs.meshes.filter { m in
+            if !m.bound && !m.tried {
+                m.tried = true
+                if let p = bake(m.name) { _ = m.bind(p) }
+            }
+            return m.bound
+        }
+    }
+
     func doorPatch() -> (positions: [Float], version: Int)? {
         guard let g = fx?.garage, !g.doorPositions.isEmpty else { return nil }
         return (g.doorPositions, g.doorVersion)
@@ -852,6 +879,7 @@ final class Game {
                 case .depotRunAbandon: errands?.abandonDepot()
                 case .parcelsReset: errands?.resetParcels()
                 case .cargoChipOff: errands?.cargoOff()
+                case .graveWallRestore: graveSmash?.restore()
                 default: break
                 }
             default: break
@@ -944,6 +972,7 @@ final class Game {
         streetProps?.update(dt, StreetPropsTaxi(x: taxi.x, z: taxi.z, yaw: taxi.yaw, v: taxi.v, free: true,
                                                 crashed: taxi.crashed, staged: taxi.staged, passOffset: taxi.passOffset))  // L9515
         smashAid(dt)                                         // `-smash <s>` (Game/SmashWire.swift)
+        graveSmashAid(dt)                                    // `-gravesmash <s>` (Game/GraveSmash.swift)
         // main.js L9306-9535: the pedals, then the taxi's flags, then the wheel.
         boost.update(dt)
         boost.state.fuel = BOOST_DURATION     // Joystick mode's tank is bottomless
@@ -990,6 +1019,10 @@ final class Game {
         roadwork?.update(dt, taxi, traffic.cars, fares?.occupiedSpots().map { (i: $0.i, j: $0.j) } ?? [])   // L9699-9708
         flatbed?.update(dt, taxi, traffic.cars)
         boxSpill?.update(dt, traffic.cars)
+        if let gs = graveSmash {                             // main.js `knockGraveMarkers`, `wallRubble.update`
+            gs.knock(game: self)
+            gs.update(dt) { [unowned self] x, z in self.freeDrive?.collider.onRoad(x, z) ?? false }
+        }
         fire?.update(dt)
         garbage?.update(dt)
         snowScene?.updatePlow(dt)                              // L9716
@@ -1294,6 +1327,12 @@ final class Game {
         boats?.pose(kit: kit)
         ltrain?.pose(kit: kit)
         streetProps?.pose(kit: kit)
+        if !debrisShown {
+            for name in ["graveyard-wall-blocks", "graveyard-wall-grit", "drawbridge-arm-chunks", "drawbridge-arm-splinters"] {
+                kit.node(name)?.visible = true
+            }
+            debrisShown = true
+        }
         roadwork?.pose(); flatbed?.pose(); fire?.pose(); garbage?.pose()
         peopleRig?.write()
         boombox?.write()
@@ -1394,7 +1433,7 @@ final class Game {
         // No ducks on the ice: an empty set rather than none, which would draw the baked flock.
         let frozen = (weather?.holiday ?? false) ? ["ducks-body": InstanceSet()] : nil
         for m in [frozen ?? ducks?.instances(), snowScene?.instances(), roadwork?.instances(), flatbed?.instances(), boxSpill?.instances(),
-                  fire?.instances(), garbage?.instances(), drawbridge?.debris.instances()] {
+                  fire?.instances(), garbage?.instances(), drawbridge?.debris.instances(), graveSmash?.rubble.instances()] {
             if let m { out.merge(m) { a, _ in a } }
         }
         if let sp = streetProps {

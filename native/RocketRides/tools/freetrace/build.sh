@@ -4,4 +4,5 @@
 cd "$(dirname "$0")/../.." && mkdir -p build/free && swiftc -O -o build/free/freetrace RocketRides/Sim/*.swift \
   RocketRides/Game/Camera.swift RocketRides/Game/FreeCollider.swift RocketRides/Game/FreeDrive.swift \
   RocketRides/Game/Boost.swift RocketRides/Game/Joystick.swift RocketRides/Game/PedalZones.swift \
-  RocketRides/Game/WorldGrid.swift RocketRides/Game/GameData.swift RocketRides/Game/JSMath.swift RocketRides/Game/SantaHat.swift tools/freetrace/main.swift
+  RocketRides/Game/WorldGrid.swift RocketRides/Game/GameData.swift RocketRides/Game/JSMath.swift RocketRides/Game/SantaHat.swift \
+  RocketRides/Game/GraveWall.swift tools/freetrace/main.swift

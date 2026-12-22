@@ -102,6 +102,8 @@ final class GameSound {
         case .flatbedSmash: sound.event(.flatbedSmash)
         case .boxPunt: sound.event(.boxPunt)
         case .armSnap: sound.event(.armSnap)
+        case .graveSmash(let into): sound.event(.graveSmash(into: into))
+        case .graveKnock(let statue): sound.event(.graveKnock(statue: statue))
         case .still: sound.still()
         }
     }

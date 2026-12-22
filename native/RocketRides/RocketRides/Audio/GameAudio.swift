@@ -111,6 +111,10 @@ final class GameAudio {
         case flatbedSmash, boxPunt
         /// A drawbridge gate arm snapped by the taxi (main.js `onSnap`).
         case armSnap
+        /// Through the graveyard wall (main.js `smashGraveWall`): lower and heavier than a pole going.
+        case graveSmash(into: Double)
+        /// A headstone or the statue knocked over (main.js `knockGraveMarkers`).
+        case graveKnock(statue: Bool)
         /// A patrol car lighting up (`onSpotted`, L2137). Haptic `pick`.
         case copSpotted(x: Double, z: Double)
         /// A cop starting to slide at (x, z), heard from the taxi (`copSquealAt`, L7736).
@@ -183,6 +187,13 @@ final class GameAudio {
         case .flatbedSmash: sfx.play("crash", SfxPlayOptions(gain: 0.3, rate: 1.6))
         case .boxPunt: sfx.play("bump", SfxPlayOptions(gain: 0.18))
         case .armSnap: sfx.play("crash", SfxPlayOptions(gain: 0.35, rate: 1.45))
+        case .graveSmash(let into):
+            haptic("bump")
+            sfx.play("crash", SfxPlayOptions(gain: min(0.8, 0.35 + into * 0.02), rate: 0.85))
+            sfx.play("bump", SfxPlayOptions(gain: min(1, 0.3 + into * 0.04)))
+        case .graveKnock(let statue):
+            haptic("drift-kick")
+            sfx.play("crash", SfxPlayOptions(gain: statue ? 0.45 : 0.3, rate: statue ? 0.9 : 1.2))
         case .copSpotted(let x, let z):
             haptic("pick")
             sfx.play("chirp", SfxPlayOptions(at: placeAt(x, z)))

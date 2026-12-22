@@ -18,6 +18,12 @@
  * - `probes`: the web collider's own `distance` at a scatter of points, off the running game. This
  *   tool rebuilds the collider under node from what it just wrote and fails if the two disagree; the
  *   Swift side checks itself against the same numbers (`tools/freetrace`, `--probes`).
+ * - `graveWall`: the graveyard's breakable wall (city/graveyard.js `WALL_SMASH`), read off the
+ *   running game (`__taxi.graveWall`): each length's collision box and its two vertex ranges in the
+ *   baked `graveyard-wall` mesh, each headstone's and the statue's range in `graveyard-stones`, the
+ *   graffiti on the wall with its range in `graffiti`, the wall's measurements and colours. The
+ *   collider's boxes already hold the lot's piers and gates (`lotSolids`); the lengths are
+ *   `breakables`, so the node rebuild below takes them too.
  */
 import { writeFileSync } from 'node:fs';
 import { makeRng } from '../src/util/rng.js';
@@ -30,6 +36,8 @@ import { EDGE_FADE } from '../src/city/ground.js';
 import * as THREE from 'three';
 import { createDrawbridge } from '../src/game/drawbridge.js';
 import { openGame } from './rrsc.mjs';
+import { WALL_DIMS } from '../src/city/graveyard.js';
+import { PALETTE } from '../src/palette.js';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -93,12 +101,35 @@ const web = await page.evaluate((points) => {
     tune: { ...window.__taxi.freeDrive.tune },
     probes: points.map(([x, z]) => [x, z, c.distance(x, z)]),
     kinds: points.slice(0, 400).map(([x, z]) => c.wallKind(x, z)),
+    graveWall: (() => {
+      const g = window.__taxi.graveWall;
+      if (!g) return null;
+      const scene = window.__taxi.scene;
+      const count = (name) => scene.getObjectByName(name)?.geometry.attributes.position.count ?? 0;
+      const graffiti = scene.getObjectByName('graffiti');
+      const sites = graffiti?.userData.sites ?? [];
+      return {
+        chunks: g.chunks.map((c) => ({ cx: c.cx, cz: c.cz, hx: c.hx, hz: c.hz, alongX: c.alongX, nx: c.nx, nz: c.nz,
+          pier: Boolean(c.pier), wallRange: c.wallRange, copeRange: c.copeRange })),
+        markers: g.markers.map((s) => ({ x: s.x, z: s.z, r: s.r, floor: s.floor, height: s.height, kind: s.kind, range: s.range })),
+        graffiti: sites.map((s, k) => ({ s, k })).filter(({ s }) => s.kind === 'grave').map(({ s, k }) => ({
+          x: s.x, z: s.z, nx: s.nx, nz: s.nz, tx: s.tx, tz: s.tz, w: s.w, range: graffiti.userData.ranges[k] })),
+        vertices: { wall: count('graveyard-wall'), stones: count('graveyard-stones'), graffiti: count('graffiti') },
+      };
+    })(),
   };
 }, pts);
 await browser.close();
 
 // The same collider under node, off what is about to be written.
-const mine = createCollider(net, web.boxes, () => web.tune.wallSmooth, { edgeReach: web.edgeReach, capsules });
+const breakables = web.graveWall ? {
+  chunks: web.graveWall.chunks.map((c) => ({ ...c, alive: true })),
+  bounds: {
+    x0: Math.min(...web.graveWall.chunks.map((c) => c.cx - c.hx)), x1: Math.max(...web.graveWall.chunks.map((c) => c.cx + c.hx)),
+    z0: Math.min(...web.graveWall.chunks.map((c) => c.cz - c.hz)), z1: Math.max(...web.graveWall.chunks.map((c) => c.cz + c.hz)),
+  },
+} : null;
+const mine = createCollider(net, web.boxes, () => web.tune.wallSmooth, { edgeReach: web.edgeReach, capsules, breakables });
 let worst = 0;
 let at = null;
 for (const [x, z, d] of web.probes) {
@@ -120,7 +151,13 @@ const state = {
   edge: { SLAB_MARGIN, EDGE_FADE, EDGE_REACH, edgeReach: web.edgeReach },
   probes: web.probes,
   kinds: web.kinds,
+  graveWall: web.graveWall ? {
+    ...web.graveWall,
+    dims: WALL_DIMS,
+    colors: Object.fromEntries(['graveWall', 'graveWallCap', 'graveStone', 'statueStone'].map((k) => [k, PALETTE[k]])),
+  } : null,
 };
 writeFileSync(out, JSON.stringify(state));
 console.log(`${out}: ${state.boxes.length} boxes, ${capsules.length} capsule, ${state.edges.length} edges, `
+  + `${state.graveWall ? `${state.graveWall.chunks.length} wall lengths, ${state.graveWall.markers.length} markers, ` : ''}`
   + `${state.probes.length} probes agreeing with the game to ${worst.toExponential(1)}`);
