@@ -20,6 +20,7 @@
  * `native/RocketRides/Data/street.json` (tools/streetstate.mjs) must exist first: it carries what
  * only the built city knows, the sightline field among it.
  */
+import './nativecity.mjs';
 import { readdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

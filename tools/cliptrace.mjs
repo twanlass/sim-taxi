@@ -22,6 +22,7 @@
  *
  * `--diff`: every number to 1e-9, strings and booleans exactly.
  */
+import './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const arg = (name, fallback) => {

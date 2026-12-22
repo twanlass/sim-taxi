@@ -12,6 +12,7 @@ export function lotBoundsOf(b, e = SIDEWALK_EXTRA) {
 import { planCentralPark } from './centralpark.js';
 import { planRiver, setRiverCrossings } from './river.js';
 import { roadNetFromGrid, setCityNetwork } from './roadnet.js';
+import { clearYJunction, installYJunction, planYJunction } from './yjunction.js';
 import { chooseGarageBlock } from './garage.js';
 import { chooseBurgerBlock } from './burgerjoint.js';
 import { chooseGraveyardBlock, planGraveyardPair, GRAVEYARD_MODE } from './graveyard.js';
@@ -30,6 +31,8 @@ import { configureSignals } from '../sim/traffic.js';
 export function createLayout(rng) {
   // A new layout is a new city, so the last one's trees are no longer anybody's (`plantedCrowns`).
   clearPlantedCrowns();
+  // Nor is its Y intersection: the plan below has to read a square grid.
+  clearYJunction();
 
   // --- Arterials, first ------------------------------------------------------
   // Road hierarchy is a property of the city, so it is decided here alongside the blocks and
@@ -301,6 +304,15 @@ export function createLayout(rng) {
   const roadside = ROADSIDE_MODE !== 'classic' ? chooseRoadsideBlock(rng, blocks) : null;
   if (roadside) roadside.type = 'roadside';
   blocks.roadsideBlock = roadside ?? null;
+
+  // ...and the Y intersection, which needs to know every block above to find a junction none of them
+  // is using. No draw, so the seed's city is the same one with an angled junction in it. A plaza one
+  // closes a street, which `planYJunction` adds to the closures and tells the grid about.
+  const shut = [...closed, ...river.closed];
+  const taken = shut.length;
+  blocks.yJunction = planYJunction(blocks, shut);
+  closed.push(...shut.slice(taken));
+  installYJunction(blocks.yJunction);
 
   // Bake the road network for the city just decided, and install it as *the* network. Everything
   // above — the closures, the arterials, their coordinated directions — is exactly the input it

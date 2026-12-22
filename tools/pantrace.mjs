@@ -19,6 +19,7 @@
  * The rungs above Loco's follow (the title, the vignette, the ending, the story's shots) and the
  * tutorial's are left out on both sides: nothing in these scripts claims them.
  */
+import './nativecity.mjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createCityCamera, attachDragPan, PLAY_ZOOM, PHONE_PX_PER_UNIT, QUARTER_VIEW, LOCO_PUNCH_HOLD } from '../src/game/camera.js';

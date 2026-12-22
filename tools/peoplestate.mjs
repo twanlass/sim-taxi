@@ -10,6 +10,7 @@
  * they are baked like the road network rather than ported. The heights the Swift constants repeat
  * are written too, so its loader can check it still agrees with the web.
  */
+import './nativecity.mjs';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { makeRng } from '../src/util/rng.js';

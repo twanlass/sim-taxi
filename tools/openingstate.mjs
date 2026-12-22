@@ -14,6 +14,7 @@
  * - `foodPickups`, `parkBlocks`: what `createParcelSystem` is handed and what its spot filter asks.
  * - `consts`: the constants the ported modules import from geometry and camera files.
  */
+import './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';

@@ -33,6 +33,7 @@ can be made and verified in a single step.
 |---|---|---|
 | **modules** | inline in `check.mjs` | Every browser-only module imports *and constructs* in node, and a full simulated day swings the sun from 0.00 to >3 |
 | **roadnet** | `tools/roadnet.mjs` | The road network reproduces the grid at 1e-9 — positions, lanes, turns, legal moves, signal phase across a cycle — plus diagonals, roundabouts and curves the grid can't express. Runs first: it is the control on every step below |
+| **yjunction** | `tools/yjunction.mjs` | The Y intersection: how many cities get one, three arms 120° apart, all six ways through driven with no red run, no wall over the kerb, taps name the drawn street, and free driving follows the bend. `roadnet` runs with `YJUNCTION=classic` |
 | **probe** | `tools/probe.mjs` | Traffic invariants: no car in a park, no car off-map, no signal violations, all 5,184 (approach, destination) pairs routable, front wheels locked through corners and straight on the straight |
 | **routing** | `tools/taxi.mjs 30` | Given a target, the routed taxi actually **arrives** — while still stopping at every red |
 | **steer** | `tools/steer.mjs 20` | Swipes read the way they look on screen; a steered taxi (one queued turn at a time) arrives with no red run; hands off it goes straight on and holds at a dead end |

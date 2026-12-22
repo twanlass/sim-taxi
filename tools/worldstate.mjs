@@ -11,6 +11,7 @@
  * commit it no longer matches. The colours are the ones the web swaps on a material at run time,
  * which the kit can only bake one of.
  */
+import './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';

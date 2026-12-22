@@ -14,6 +14,7 @@
 //
 // The Swift side is native/RocketRides/tools/eggtrace (it reads the mark's box and the root's
 // width from the web's trace, so both place the taxi off the same numbers).
+import './nativecity.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -63,7 +64,7 @@ const cdp = await ctx.newCDPSession(page);
 await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: VIEW.safe }).catch(() => {});
 await page.addInitScript(() => { window.__native = true; });
 page.on('pageerror', (e) => console.error('[page]', e.message));
-await page.goto(`${base}/?renderer=classic&seed=7&run=1&splash=classic&holiday=off`);
+await page.goto(`${base}/?renderer=classic&seed=7&run=1&splash=classic&holiday=off&yjunction=classic`);
 await page.waitForSelector('#title-screen .title-item');
 await page.waitForTimeout(1200);
 await page.evaluate(() => [...document.querySelectorAll('#title-screen .title-item')].find((b) => b.textContent === 'Credits').click());

@@ -375,6 +375,10 @@ export function streetLamps(rng, blocks, keepOut = [], areas = []) {
         const along = edge.len * rng.range(0.25, 0.75);
         px = edge.ax + edge.tx * along - edge.nx * POST_BACK;
         pz = edge.az + edge.tz * along - edge.nz * POST_BACK;
+        if (blocks.yJunction) {
+          const name = edge.nx ? (edge.nx > 0 ? 'x1' : 'x0') : (edge.nz > 0 ? 'z1' : 'z0');
+          ({ x: px, z: pz } = blocks.yJunction.onKerb(block, name, px, pz, POST_BACK));
+        }
         clear = !blocksEntrance(px, pz, edge.nx, edge.nz, keepOut) && !onArea(px, pz, areas);
       }
       if (!clear) continue;

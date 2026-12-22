@@ -3,12 +3,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, propMaterial } from '../util/geo.js';
 import { PALETTE, color, jitterColor } from '../palette.js';
 import { centralParkGround } from './centralpark.js';
+import { ownsPlatform, yJunctionDashes, yJunctionGround, yJunctionSeed } from './yjunction.js';
+import { cityNetwork } from './roadnet.js';
+import { makeRng } from '../util/rng.js';
 import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
 import { MARKINGS_CLASSIC, keepClearBox, streetMarkings, wornPaint } from './markings.js';
 import {
   GRID_I, GRID_J, ROAD_W, SPAN_X, SPAN_Z, lineX, lineZ,
   isUnsignalised, isSegmentClosed, halfRoadX, halfRoadZ, isArterialX, isArterialZ,
-  isRiverGap, riverBanks, medianRuns, MEDIAN_W, SLAB_MARGIN, coastWest, coastEast,
+  isRiverGap, riverBanks, isBentSegment, isYStem, medianRuns, MEDIAN_W, SLAB_MARGIN, coastWest, coastEast,
 } from './grid.js';
 import {
   harborPiers, islandHalf, seaStartX, coastArcStart, coastArcZ, SEA_BLEND, southShore, onShoreline,
@@ -439,14 +442,21 @@ export function createGround(rng, blocks) {
     parts.push(groundMat(bakeColor(roundedSlab(outline), color('asphalt')), MAT.ASPHALT));
   }
 
+  // The platforms round the Y intersection are polygons (city/yjunction.js). The loops below still
+  // lay their rectangles, into `unused`, so that every platform after them keeps its colour draws.
+  const yj = blocks.yJunction ?? null;
+  const unused = [];
+  const laidIn = (platform) => (ownsPlatform(yj, platform) ? unused : parts);
+
   // --- Park districts first: a single platform spanning both blocks and the road that used to
   // run between them, so the green reads as one continuous mass.
   for (const district of blocks.districts ?? []) {
     const { x0, x1, z0, z1, cx, cz } = district.bounds;
     const w = x1 - x0;
     const d = z1 - z0;
-    parts.push(curbBox(w, KERB_H, d, cx, 0, cz, jitterColor(PALETTE.kerb, rng, { l: 0.02 })));
-    parts.push(...parkSurface(
+    const out = laidIn(district);
+    out.push(curbBox(w, KERB_H, d, cx, 0, cz, jitterColor(PALETTE.kerb, rng, { l: 0.02 })));
+    out.push(...parkSurface(
       w - PAVE_INSET * 2, d - PAVE_INSET * 2, cx, cz,
       jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }),
       jitterColor(PALETTE.park, rng, { l: 0.03 }),
@@ -485,24 +495,27 @@ export function createGround(rng, blocks) {
     const { x0, z0, cx, cz } = block.bounds;
     const w = block.bounds.x1 - x0;
     const d = block.bounds.z1 - z0;
+    const out = laidIn(block);
 
-    parts.push(curbBox(w, KERB_H, d, cx, 0, cz, jitterColor(PALETTE.kerb, rng, { l: 0.02 })));
+    out.push(curbBox(w, KERB_H, d, cx, 0, cz, jitterColor(PALETTE.kerb, rng, { l: 0.02 })));
 
     // A pocket park gets the same walk round it as a district, for the same reason: it is a block
     // on a street, and the thing that says so is the pavement it presents to the street.
     // The single-block graveyard (`?graveyard=single`) is laid the same way in its own darker grass.
     if (block.type === 'park' || block.type === 'graveyard') {
-      parts.push(...parkSurface(
+      out.push(...parkSurface(
         w - PAVE_INSET * 2, d - PAVE_INSET * 2, cx, cz,
         jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }),
         jitterColor(block.type === 'park' ? PALETTE.park : PALETTE.graveGrass, rng, { l: 0.03 }),
         KERB_H + 0.01,
       ));
     } else {
-      parts.push(groundMat(roundedPaint(w - PAVE_INSET * 2, d - PAVE_INSET * 2, cx, cz,
+      out.push(groundMat(roundedPaint(w - PAVE_INSET * 2, d - PAVE_INSET * 2, cx, cz,
         jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }), KERB_H + 0.01), MAT.PAVING));
     }
   }
+  unused.forEach((p) => p.dispose());
+  if (yj) parts.push(...yJunctionGround(yj, makeRng(yJunctionSeed(yj)), { kerbH: KERB_H }));
 
   // --- The planted median ----------------------------------------------------
   //
@@ -588,8 +601,16 @@ export function createGround(rng, blocks) {
       // (`?city=big`), whose curving road opens the asphalt where the old straight one ran and
       // showed its dashes through. Skipping it everywhere is free: nothing else ever saw them.
       if (axis === 'x' && isSegmentClosed(k, line, 0)) continue;
-      const from = along(k) + (axis === 'z' ? halfRoadX(k) : halfRoadZ(k));
-      const to = along(k + 1) - (axis === 'z' ? halfRoadX(k + 1) : halfRoadZ(k + 1));
+      // The Y's arms are arcs and lay their own dashes below.
+      const [si, sj, sd] = axis === 'z' ? [line, k, 1] : [k, line, 0];
+      if (isBentSegment(si, sj, sd)) continue;
+      let from = along(k) + (axis === 'z' ? halfRoadX(k) : halfRoadZ(k));
+      let to = along(k + 1) - (axis === 'z' ? halfRoadX(k + 1) : halfRoadZ(k + 1));
+      // Its stem starts where the junction's own box ends, which the network knows.
+      if (isYStem(si, sj, sd)) {
+        const lane = cityNetwork().laneByGrid(sd, si + (axis === 'x' ? 1 : 0), sj + (axis === 'z' ? 1 : 0));
+        [from, to] = [0, lane.length].map((s) => lane.path.at(s)[axis]);
+      }
 
       if (arterial) {
         const island = islands.get(`${axis}|${line}|${k}`);
@@ -619,6 +640,7 @@ export function createGround(rng, blocks) {
 
   for (let i = 0; i <= GRID_I; i++) markRoad('z', i);
   for (let j = 0; j <= GRID_J; j++) markRoad('x', j);
+  if (yj) parts.push(...yJunctionDashes(yj, cityNetwork(), linePaint, { dash: DASH, gap: GAP }));
 
   // --- Crosswalks, stop lines and bike lanes (city/markings.js); the loop below is the first pass,
   // kept for `?markings=classic`.

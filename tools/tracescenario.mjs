@@ -12,6 +12,7 @@
  * Everything the harness itself decides (the autopilot's routes) draws from its own mulberry32, so
  * the simulation's stream is spent only by the simulation.
  */
+import './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { propMaterial } from '../util/geo.js';
 import { color } from '../palette.js';
 import {
-  GRID_I, GRID_J, lineX, lineZ, halfRoadX, halfRoadZ, isSegmentClosed, isArterialX, isArterialZ,
+  GRID_I, GRID_J, lineX, lineZ, halfRoadX, halfRoadZ, isSegmentClosed, isArterialX, isArterialZ, nodeX, nodeZ,
 } from './grid.js';
 import { coverNodes } from './gpumanholes.js';
 import { MARK_Y } from './ground.js';
@@ -75,8 +75,8 @@ export function planManholes(rng, { classic = false } = {}) {
       const sx = rng.chance(0.5) ? 1 : -1;
       const sz = rng.chance(0.5) ? 1 : -1;
       candidates.push({
-        x: lineX(i) + sx * (OFF_MIN + rng.next() * (reachX - OFF_MIN)),
-        z: lineZ(j) + sz * (OFF_MIN + rng.next() * (reachZ - OFF_MIN)),
+        x: nodeX(i, j) + sx * (OFF_MIN + rng.next() * (reachX - OFF_MIN)),
+        z: nodeZ(i, j) + sz * (OFF_MIN + rng.next() * (reachZ - OFF_MIN)),
         i, j, steam: false,
         canSteam: !isArterialX(j) && !isArterialZ(i),
       });

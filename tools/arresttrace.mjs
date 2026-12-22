@@ -13,6 +13,7 @@
  * and its car, and the figure's calls since the last line. The scenes run one after another on
  * the same traffic. `native/RocketRides/tools/arresttrace` writes the same from Game/Arrest.swift.
  */
+import './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';

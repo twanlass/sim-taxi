@@ -206,6 +206,14 @@ t)`. Both intended differences are live: see [traffic.md](traffic.md#signals). V
 frame-for-frame checksum — on a city seed where no phase drifts (103300) the sim is bit-identical
 before and after the switch, so everything that *does* differ differs for the one documented reason.
 
+## The Y intersection
+
+The first city junction the grid cannot describe ([city.md](city.md#the-y-intersection)).
+`roadNetFromGrid` stands its node at `nodeX`/`nodeZ` and gives its two side edges a `bulge`; lanes,
+turns, conflicts and a phase for each of its three arms fall out of the rules above. No movement
+through it is `straight`: all six turn 60°. The equivalence check runs with `YJUNCTION=classic`, and
+`tools/yjunction.mjs` drives the six.
+
 ## What isn't done yet
 
 **`ground.js` still meshes from `blockBounds`** rather than from the faces this module already

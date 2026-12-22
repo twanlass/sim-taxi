@@ -20,15 +20,16 @@
 // that porting traffic, routing and meshing onto this model is a change with a control.
 
 import {
-  GRID_I, GRID_J, LANE, HALF_ROAD, DIR, lineX, lineZ, isSegmentClosed, isXAxis, dirSign,
+  GRID_I, GRID_J, LANE, HALF_ROAD, DIR, isSegmentClosed, isXAxis, dirSign,
   riverBanks,
-  halfRoadX, halfRoadZ, laneOffX, laneOffZ,
+  halfRoadX, halfRoadZ, laneOffX, laneOffZ, nodeX, nodeZ, isBentSegment, segmentKey,
 } from './grid.js';
 import {
   lineCurve, arcFromBulge, bezierCurve, cubicCurve, rayIntersect, bearingOf, wrapAngle,
   insetPolygon, signedArea2, polygonBounds,
 } from './curves.js';
 import { centralParkEdges } from './centralpark.js';
+import { yJunction } from './yjunction.js';
 
 /**
  * Signal timing. These are the numbers the city was tuned around — see docs/traffic.md — moved
@@ -338,7 +339,8 @@ function buildTurns(nodes, lanes) {
         // that control point starts by running backwards: cars and the route band both hooked
         // 1.2 units back toward the car before sweeping into the park. The midpoint is the same
         // fallback parallel lanes get — a short diagonal, with a kink of 24° in and 8° out.
-        let control = rayIntersect(p0, t0, p2, t2);
+        // (Not for a U-turn: two lanes of one bent road are near enough parallel to meet 200 units off.)
+        let control = uturn ? null : rayIntersect(p0, t0, p2, t2);
         if (control && (ahead(p0, t0, control) < 0 || ahead(control, t2, p2) < 0)) control = null;
         const crossed = control;
         control ??= { x: (p0.x + p2.x) / 2, z: (p0.z + p2.z) / 2 };
@@ -893,7 +895,7 @@ export function roadNetFromGrid(layout, config = {}) {
   const nodes = [];
   for (let i = 0; i <= GRID_I; i++) {
     for (let j = 0; j <= GRID_J; j++) {
-      nodes.push({ id: gridNodeId(i, j), x: lineX(i), z: lineZ(j), gi: i, gj: j });
+      nodes.push({ id: gridNodeId(i, j), x: nodeX(i, j), z: nodeZ(i, j), gi: i, gj: j });
     }
   }
 
@@ -919,6 +921,9 @@ export function roadNetFromGrid(layout, config = {}) {
       // wide, and the ground mesh and the block footprints are reading the same two functions.
       halfWidth: axis === 'x' ? halfRoadX(line) : halfRoadZ(line),
       laneOffset: axis === 'x' ? laneOffX(line) : laneOffZ(line),
+      // The Y intersection's two side arms are arcs (city/yjunction.js); every other street is straight.
+      bulge: isBentSegment(i, j, axis === 'x' ? 0 : 1) ? yJunction().bulge : 0,
+      segment: segmentKey(i, j, ni, nj),
     });
   };
 

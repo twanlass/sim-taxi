@@ -263,7 +263,9 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
     const t = lane.path.tangentAt(s);
     let n = { x: -t.z, z: t.x };
     const node = net.nodeById.get(lane.to);
-    if ((p.x - node.x) * n.x + (p.z - node.z) * n.z < 0) n = { x: -n.x, z: -n.z };
+    // A bent lane's far end is well off to one side of the junction it runs to, which this test would
+    // read as the wrong side of the road; its right-hand normal is already the kerb's.
+    if (lane.path.kind === 'line' && (p.x - node.x) * n.x + (p.z - node.z) * n.z < 0) n = { x: -n.x, z: -n.z };
     const off = lane.edge.laneOffset;
     const cx = p.x - n.x * off;
     const cz = p.z - n.z * off;
@@ -275,6 +277,11 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
 
   /** A worn rectangle in lane space: `s0..s1` along the lane, `b0..b1` from the centreline. */
   const rect = (lane, s0, s1, b0, b1, col, h = y, wear = 1) => {
+    if (lane.path.kind !== 'line' && s1 - s0 > 1) {
+      // On the Y's arcs a long mark follows the bend a cell at a time.
+      wornPatch((u, v) => frameAt(lane, s0 + u * (s1 - s0))(0, b0 + v * (b1 - b0)), s1 - s0, b1 - b0, col, h, wear);
+      return;
+    }
     const f = frameAt(lane, (s0 + s1) / 2);
     const hl = (s1 - s0) / 2;
     wornPatch((u, v) => f(-hl + u * 2 * hl, b0 + v * (b1 - b0)), s1 - s0, b1 - b0, col, h, wear);
@@ -726,6 +733,9 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
     picks.forEach((c, n) => {
       const isRed = n < 3;
       const side = c.side === 'x' ? 'x1' : 'z1';
+      // Dropped after the draw, so the others stay put: the Y's kerb is a curve, and it cuts the two
+      // blocks below it short on their other sides too (city/yjunction.js).
+      if (blocks.yJunction && (blocks.yJunction.bentEdge(c.block) === side || blocks.yJunction.lower.includes(c.block))) return;
       const [lo, hi] = straight(c.block.bounds, side);
       // Red from just clear of the rounded corner at the block's far end (the end toward the camera);
       // green, six units centred on the side. (3.5 and 4 were lost at play zoom in a building's shadow.)
@@ -745,7 +755,7 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
     if (parks.length) {
       const park = rng.pick(parks);
       const side = rng.chance(0.5) ? 'x1' : 'z1';
-      paintRun(park.bounds, side, ...straight(park.bounds, side), red);
+      if (blocks.yJunction?.bentEdge(park) !== side) paintRun(park.bounds, side, ...straight(park.bounds, side), red);
     }
   }
 

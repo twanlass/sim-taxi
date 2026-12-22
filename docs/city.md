@@ -1333,6 +1333,42 @@ and the middle of the block can both be seen over every block up-camera of them,
 the burger joint's height predictions. He stood on the burger joint's apron first, beside its
 drive-through lane; Tyler wanted him on a business of his own (2026-10-17).
 
+## The Y intersection
+
+One junction a city where three streets meet 120° apart instead of square (`city/yjunction.js`; on by
+default, `?yjunction=classic` or headless `YJUNCTION=classic` for the plain grid; never on
+`?city=big`).
+
+**It is still the grid's junction.** It starts as a T, keeps its `(i, j)`, its three neighbours and its
+direction codes, and only the ground moves: the junction slides `YJ_SHIFT` (6 units) down its stem and
+the two side arms become arcs that leave their far junctions dead straight. So routing, fares and the
+traffic model plan through it unchanged, and anything that needs to know where it *stands* asks
+`nodeX(i, j)`/`nodeZ(i, j)` (grid.js) instead of `lineX(i)`/`lineZ(j)`. `isBentSegment` and `isYStem`
+name its three streets for whatever cannot work on them: roadworks, the building fire and riders keep
+off.
+
+**30°, because less does not read.** At 25° it looked like a T somebody had leaned on. 30° makes the
+three gaps equal, and it is also the limit: the stem is left 6.8 units of lane where a block has 13.
+
+**Two kinds.** Where a park district has already closed the fourth arm, the park grows a point out to
+the junction. Otherwise the street opposite the stem is closed and its two blocks are joined by a small
+green with three trees. `planYJunction` takes the best site by distance from the garage, so it is met
+early, with a penalty for closing a street and one for a stem that runs toward the camera, which puts a
+row of buildings in front of the bend. It takes no draw, and a site that would cut the city in two is
+passed over.
+
+**Not every city has room.** 73% of 400 seeds do. An unpinned game rerolls until it gets one (main.js);
+a pinned seed keeps the city it names.
+
+**What it costs.** The bent street loses its long straight, so there is no 40-unit run for the overtake
+on it, and the short stem queues about one car. That is why there is one.
+
+Everything drawn round it comes off one circle: kerbs, pavement, dashes and the depth each lot is set
+back (`fitLot`). Buildings stay rectangles and step back along the curve one at a time. Free driving
+follows the arc (`streetYaw` in game/freedrive.js); rounding the heading to a quarter turn there steered
+the car at the kerb. `tools/yjunction.mjs` checks all of it, and the native port does not have it yet
+([native.md](native.md#the-y-intersection-not-ported)).
+
 ## Park districts close roads
 
 A park district is **two adjacent blocks plus the road that used to separate them**, merged into

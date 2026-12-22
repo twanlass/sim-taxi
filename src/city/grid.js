@@ -397,6 +397,28 @@ export function isSegmentClosed(i, j, d) {
   return closedSegments.has(segmentKey(i, j, next.i, next.j));
 }
 
+// --- The Y intersection -----------------------------------------------------
+//
+// One junction a city stands off its lattice point, with its two side arms bent to meet it
+// (city/yjunction.js, which owns the shape and installs it here). The indices and the direction codes
+// still describe it, so only code that asks *where* a junction is, or assumes a street runs straight
+// between two of them, has to know: `nodeX`/`nodeZ` for the first, `isBentSegment` for the second.
+
+let yNode = null;
+export function setYJunction(at) { yNode = at ?? null; }
+export const isYJunction = (i, j) => yNode !== null && yNode.i === i && yNode.j === j;
+/** Where junction (i, j) stands. `lineX(i)`/`lineZ(j)` everywhere but at the Y. */
+export const nodeX = (i, j) => (isYJunction(i, j) ? yNode.x : lineX(i));
+export const nodeZ = (i, j) => (isYJunction(i, j) ? yNode.z : lineZ(j));
+const ySegment = (i, j, d) => {
+  const next = yNode && nextIntersection(d, i, j);
+  return next ? segmentKey(i, j, next.i, next.j) : null;
+};
+/** Is the road from (i, j) heading d one of the Y's two arcs? */
+export const isBentSegment = (i, j, d) => yNode !== null && yNode.arms.has(ySegment(i, j, d));
+/** ...or the Y's stem, which is straight but starts late: 7 units of lane where a block has 13. */
+export const isYStem = (i, j, d) => yNode !== null && yNode.stem === ySegment(i, j, d);
+
 // --- The planted median -----------------------------------------------------
 //
 // What the extra third of an arterial's width is *for*. Between two junctions the centre strip is

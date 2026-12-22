@@ -1904,7 +1904,12 @@ export function createBuildings(rng, blocks) {
   for (const block of blocks) {
     if (block.type !== 'built' && block.type !== 'roadside') continue;
     const { x0, z0, x1, z1 } = block.lotBounds ?? block.bounds;
-    for (const lot of splitLot(x0, z0, x1, z1, 2, rng)) lots.push({ lot, block, ghost: block.type === 'roadside' });
+    // The two blocks below the Y intersection lose their street edge to the curve: split as ever, so
+    // the draws hold, then each lot is moved back behind it (`fitLot` in city/yjunction.js).
+    for (const cut of splitLot(x0, z0, x1, z1, 2, rng)) {
+      const { lot, block: on } = blocks.yJunction?.fitLot(block, cut) ?? { lot: cut, block };
+      lots.push({ lot, block: on, ghost: block.type === 'roadside' });
+    }
   }
 
   // Only an *undivided* block is wide enough to hollow out and still leave wings with rooms in
@@ -1926,7 +1931,8 @@ export function createBuildings(rng, blocks) {
   // forecourt and a drive-through lane respectively, which is a thing `splitLot` would divide out
   // from under them; a bank is a building with a door on the street and needs no ground of its own.
   // See city/bank.js.
-  const bankLot = chooseBankLot(rng, lots, buildableOf, yard);
+  // Never on the Y's curve: its steps and the robber's run off them want a straight kerb.
+  const bankLot = chooseBankLot(rng, lots.filter((e) => !e.block.bent), buildableOf, yard);
   // A courtyard or a bank drawn onto a ghost lot moves to a real one, picked by hash rather than by
   // a draw so nothing downstream moves. The lot it lands on still runs its tower into the scratch
   // array first, to spend the draws it always spent.
@@ -2054,7 +2060,10 @@ export function createBuildings(rng, blocks) {
   const vet = chooseVetSite(towers, site);
   // The donut shop (city/donutshop.js): another corner shop, the same way, never the vet's.
   const vetTower = vet ? towers.find((t) => t.deck === vet.roof) : null;
-  const donut = chooseDonutSite(towers, [site, vet?.roof].filter(Boolean), { exclude: vetTower ? [vetTower] : [] });
+  const donut = chooseDonutSite(towers, [site, vet?.roof].filter(Boolean), {
+    // Nor on the Y's curve, where the cruiser outside would be parked in the lane.
+    exclude: [vetTower, ...towers.filter((t) => t.block?.bent)].filter(Boolean),
+  });
   // The rooftop billboards (city/billboard.js): the widest flat roofs left, the same way — by rule
   // and by hash, after everything else, so they move nothing either.
   const billboards = chooseBillboardSite(towers, [site, vet?.roof, donut?.roof].filter(Boolean));

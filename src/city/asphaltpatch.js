@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, propMaterial } from '../util/geo.js';
 import { PALETTE, jitterColor } from '../palette.js';
 import {
-  GRID_I, GRID_J, lineX, lineZ, halfRoadX, halfRoadZ, laneOffX, laneOffZ, isSegmentClosed,
+  GRID_I, GRID_J, lineX, lineZ, halfRoadX, halfRoadZ, laneOffX, laneOffZ, isSegmentClosed, isBentSegment, isYStem,
   isArterialX, isArterialZ, isRiverGap,
 } from './grid.js';
 import { MARK_Y } from './ground.js';
@@ -58,17 +58,19 @@ const TRIES = 4;               // placements tried per run before it is given up
  */
 export function planPatches(rng, { visible = () => true } = {}) {
   const candidates = [];
+  // Off the Y intersection's three arms: a patch is a rectangle square to the grid.
+  const straight = (i, j, d) => !isBentSegment(i, j, d) && !isYStem(i, j, d);
   for (let i = 1; i < GRID_I; i++) {
     for (let j = 1; j < GRID_J; j++) {
       // The run east of (i, j), along X at line j.
-      if (i + 1 < GRID_I && !isArterialX(j) && !isSegmentClosed(i, j, 0)) {
+      if (i + 1 < GRID_I && !isArterialX(j) && !isSegmentClosed(i, j, 0) && straight(i, j, 0)) {
         candidates.push({
           axis: 'x', i, j, c: lineZ(j), lane: laneOffX(j),
           a: lineX(i) + halfRoadZ(i), b: lineX(i + 1) - halfRoadZ(i + 1),
         });
       }
       // The run north of (i, j), along Z at line i — unless it is a bridge.
-      if (j + 1 < GRID_J && !isArterialZ(i) && !isRiverGap(j) && !isSegmentClosed(i, j, 1)) {
+      if (j + 1 < GRID_J && !isArterialZ(i) && !isRiverGap(j) && !isSegmentClosed(i, j, 1) && straight(i, j, 1)) {
         candidates.push({
           axis: 'z', i, j, c: lineX(i), lane: laneOffZ(i),
           a: lineZ(j) + halfRoadX(j), b: lineZ(j + 1) - halfRoadX(j + 1),

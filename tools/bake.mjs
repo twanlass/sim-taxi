@@ -21,6 +21,7 @@
  * geometry, the known landmarks present. `--twice` bakes a second time in a fresh browser and
  * requires the same sha256.
  */
+import './nativecity.mjs';
 import { openGame, lookState, dumpScene, writeRRSC, readRRSC, triangles } from './rrsc.mjs';
 
 function arg(name, fallback) {
@@ -45,7 +46,7 @@ const MOVES_LATER = new Set(['truckBoxes', 'streetProps', 'garbage', 'drawbridge
   'graveyard-wall-rubble']);
 // The phone's tier (lite patterns, no MSAA), occlusion on as the game has it, the clocks
 // deterministic. `run` is pinned to the seed, as shot mode does.
-const query = `?seed=${seed}&run=${seed}&title=off&intro=classic&tutorial=off&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off`;
+const query = `?seed=${seed}&run=${seed}&title=off&intro=classic&tutorial=off&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off&yjunction=classic`;
 
 async function bakeOnce() {
   const t0 = Date.now();

@@ -12,6 +12,7 @@
  * `default (ctx) => object`; `ctx` is the shared, lazily built city below. The palette goes in whole,
  * as three holds it (linear rgb), so no module ports a colour by hand.
  */
+import './nativecity.mjs';
 import { writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';

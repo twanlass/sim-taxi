@@ -444,6 +444,13 @@ export function getSeed({ deterministic = false } = {}) {
   return (Math.random() * 0xffffffff) >>> 0;
 }
 
+/** Did somebody ask for that city, rather than roll it? */
+export function isSeedPinned({ deterministic = false } = {}) {
+  const raw = new URLSearchParams(window.location.search).get('seed');
+  return deterministic || Number.isInteger(ROAD_PAINT_BAKE?.seed)
+    || (raw !== null && !Number.isNaN(Number.parseInt(raw, 10)));
+}
+
 /**
  * The renderer budget flags, and why they are URL flags rather than settings.
  *

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { setEmissiveMaterial } from './bloom.js';
 import {
-  ROAD_W, isXAxis, dirSign, lineX, lineZ, laneOffsetCoord, entryPoint, exitPoint, turnControl,
+  ROAD_W, HALF_ROAD, isYJunction, isXAxis, dirSign, lineX, lineZ, laneOffsetCoord, entryPoint, exitPoint, turnControl,
   nextIntersection, riverBanks,
 } from '../city/grid.js';
 import { deckHeightAt } from '../city/river.js';
@@ -348,12 +348,20 @@ function lookAhead(pts, extra) {
  * re-shape the band ahead of it every frame (the probe's "never re-shapes ahead").
  */
 const CURVE_STEP = 1;
+/**
+ * And down the Y intersection's arcs (city/yjunction.js), which are more than twice as open: 45 units
+ * of radius, so a 2.5-unit chord is 0.017 off. At a point a unit the band folded over itself where a
+ * right turn runs straight onto one, its inside edge cut back past the arc's first few points.
+ */
+const WIDE_STEP = 2.5;
+const WIDE_RADIUS = 40;
 
 const isCurved = (lane) => !!lane && !lane.degenerate && lane.edge.curve.kind !== 'line';
 
 /** Points down a curved lane strictly after arc length `from`, up to and including its end. */
 function pushCurve(push, lane, from = 0) {
-  for (let s = (Math.floor(from / CURVE_STEP) + 1) * CURVE_STEP; s < lane.length - 1e-3; s += CURVE_STEP) {
+  const step = lane.path.radius > WIDE_RADIUS ? WIDE_STEP : CURVE_STEP;
+  for (let s = (Math.floor(from / step) + 1) * step; s < lane.length - 1e-3; s += step) {
     push(lane.path.at(s));
   }
   push(lane.path.at(lane.length));
@@ -486,6 +494,16 @@ function lanePath(car, route) {
 
   // The destination. Stop in the middle of the junction, still in lane — that is where the taxi
   // comes to rest, and running the band out to the far side would point past the pin.
+  const onto = isYJunction(i, j) ? net?.laneByGrid(d, i, j) : null;
+  if (onto) {
+    // The Y stands off the grid, so its middle is read off the lane that arrives there.
+    const lane = onto;
+    const t = lane.path.tangentAt(lane.length);
+    const p = lane.path.at(lane.length);
+    push(p);
+    push({ x: p.x + t.x * HALF_ROAD, z: p.z + t.z * HALF_ROAD });
+    return densifyOverWater(pts);
+  }
   pushAhead(entryPoint(d, i, j), d);
   pushAhead(lanePoint(d, i, j, isXAxis(d) ? lineX(i) : lineZ(j)), d);
   return densifyOverWater(pts);

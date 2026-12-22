@@ -27,6 +27,7 @@
  * `--diff`: numbers under a key named `m` (matrices, float32 on the native side) to 1e-5, every
  * other number to 1e-9, strings and booleans exactly.
  */
+import './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const arg = (name, fallback) => {
