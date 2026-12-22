@@ -7,7 +7,8 @@
  *
  *   node tools/kit.mjs [--url http://localhost:5199] [--out native/RocketRides/Data/kit.bin] [--list] [--nosnow]
  *
- * `--nosnow` leaves out the Snow Day's city (the `snowday` graft below), which loads the game twice.
+ * `--nosnow` leaves out the snow's and the holidays' cities (the `cityVariants` grafts below), which
+ * load the game three more times.
  *
  * Needs `node tools/bake.mjs` first (it leaves the bake's draws out by key), a dev server, and
  * Playwright on NODE_PATH. `--list` prints the tree instead of writing it.
@@ -37,7 +38,10 @@ const cityKeySet = new Set(city.header.draws.map((d) => d.key));
 // straight past the title and the opening into one, so the run's own meshes (the markers, the HUD's
 // world pieces, the pools) are built. `?hour` pins the clock where shot mode holds it.
 const query = `?seed=${KIT_SEED}&run=${KIT_SEED}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1${arg('query', '')}`;
-const { browser, page } = await openGame({ base, query, width: 852, height: 393, dpr: 2, adapter: arg('adapter', 'hardware') });
+// The dry, undressed city the bake holds: the holiday dressing goes by the calendar (util/shot.js
+// `getHoliday`), so a bake in December would otherwise dress it. The dressed cities are the grafts below.
+const dryQuery = `${query}&holiday=off`;
+const { browser, page } = await openGame({ base, query: dryQuery, width: 852, height: 393, dpr: 2, adapter: arg('adapter', 'hardware') });
 await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000 });
 await page.waitForTimeout(Number(arg('wait', '4000')));
 // The roadworks crew (game/roadwork.js `buildWorkers`) is built per zone, a minute or more into a
@@ -154,71 +158,103 @@ if (wear.width > 1) {
 }
 await browser.close();
 
-// --- The Snow Day's city ---------------------------------------------------------------------------
-// Story's Sunday builds a different standing city (main.js `snowDay`): the fir where the statue
-// stood and green crowns in place of autumn's (`setHoliday`, `getFall`), the pond frozen into a rink
-// with boards round it, and the holiday lights. The bake holds the dry city, so the kit carries the
-// difference: the same page loaded with `?snow`, every standing mesh compared with the bake by key
-// and by content (colours, the uber layer, the material), and what differs grafted in under a hidden
-// top-level `snowday` group the app shows on a Snow Day (Game/SnowDay.swift). The bake's draws it
-// replaces are listed as `snowHides`, which the renderer leaves out on that day.
+// --- The other cities: the snow and the holidays ------------------------------------------------------
+// The bake holds the dry, undressed city. Two things build a different standing city, and they are
+// independent: the snow (Story's Sunday, `?snow`: green crowns rather than autumn's, `getFall`, and
+// the buildings' colours) and the holiday dressing (December and January by the device's month,
+// util/shot.js `getHoliday`: the fir where the statue stood, `setHoliday`, the pond frozen into a rink
+// with boards round it, and the holiday lights). So there are four cities, and the kit carries the
+// three that are not the bake as differences: the same page loaded with each pair of flags, every
+// standing mesh compared with the bake by key and by content (colours, the uber layer, the material),
+// and what differs grafted in under a hidden top-level group the app shows for that city
+// (Game/SnowDay.swift). The bake's draws each replaces are its `hides`, which the renderer leaves out
+// while that city stands (`cityVariants`).
+//
+// The holiday lights (and the taxi's Santa hat) are the same on a dry and a snowy holiday, so they are
+// grafted once each, under `holiday-dressing` and `taxi-santa-hat`, rather than once per city: the
+// check below says so if they ever differ.
+const VARIANTS = [
+  { name: 'snowday', flags: '&snow&holiday=on' },
+  { name: 'holiday', flags: '&holiday=on' },
+  { name: 'snowonly', flags: '&snow&holiday=off' },
+];
 if (!process.argv.includes('--nosnow')) {
-  const snowPage = await openGame({ base, query: `${query}&snow`, width: 852, height: 393, dpr: 2, adapter: arg('adapter', 'hardware') });
-  await snowPage.page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000 });
-  await snowPage.page.waitForTimeout(Number(arg('wait', '4000')));
-  const snowSigs = await signatures(snowPage.page);
-  const baseContent = new Map(baseSigs.filter((m) => cityKeySet.has(m.key)).map((m) => [m.key, m.content]));
-  const snowContent = new Map(snowSigs.map((m) => [m.key, m.content]));
-  const same = [...cityKeySet].filter((k) => snowContent.has(k) && baseContent.has(k) && snowContent.get(k) === baseContent.get(k));
-  const sameSet = new Set(same);
-  const hides = [...cityKeySet].filter((k) => !sameSet.has(k));
-  const hiddenNames = new Set(city.header.draws.filter((d) => !sameSet.has(d.key)).map((d) => d.name));
-  // The bulbs' twinkle is a grey scalar on each set's material (`holidayLights.update`): caught at 1,
-  // so the app's node tint is the web's scalar itself (Game/SnowDay.swift).
-  await snowPage.page.evaluate(() => {
-    for (const m of window.__taxi.scene.getObjectByName('holiday-lights')?.children ?? []) {
-      if (m.name.startsWith('holiday-bulbs-')) m.material.color.setScalar(1);
+  dump.header.cityVariants = {};
+  let lightsSig = null;
+  for (const v of VARIANTS) {
+    const vPage = await openGame({ base, query: `${query}${v.flags}`, width: 852, height: 393, dpr: 2, adapter: arg('adapter', 'hardware') });
+    await vPage.page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000 });
+    await vPage.page.waitForTimeout(Number(arg('wait', '4000')));
+    const vSigs = await signatures(vPage.page);
+    const baseContent = new Map(baseSigs.filter((m) => cityKeySet.has(m.key)).map((m) => [m.key, m.content]));
+    const vContent = new Map(vSigs.map((m) => [m.key, m.content]));
+    const same = [...cityKeySet].filter((k) => vContent.has(k) && baseContent.has(k) && vContent.get(k) === baseContent.get(k));
+    const sameSet = new Set(same);
+    const hides = [...cityKeySet].filter((k) => !sameSet.has(k));
+    const hiddenNames = new Set(city.header.draws.filter((d) => !sameSet.has(d.key)).map((d) => d.name));
+    // The bulbs' twinkle is a grey scalar on each set's material (`holidayLights.update`): caught at 1,
+    // so the app's node tint is the web's scalar itself (Game/SnowDay.swift). The twinkle is stopped
+    // first: it runs every frame on a dry holiday as on a snowy one, and the frames between here and
+    // the dump would otherwise set the scalar back to wherever the clock had it.
+    await vPage.page.evaluate(() => {
+      const lights = window.__taxi.holidayLights;
+      if (lights) lights.update = () => {};
+      // The star's turn likewise, from rest: the app sets its yaw every frame (`holidayStarYaw`).
+      lights?.star?.rotation.set(0, 0, 0);
+      for (const m of window.__taxi.scene.getObjectByName('holiday-lights')?.children ?? []) {
+        if (m.name.startsWith('holiday-bulbs-')) m.material.color.setScalar(1);
+      }
+    });
+    // This city's own props and canopy fuzz are other meshes than the bake's (the fir, green crowns),
+    // so their sway anchors are their own: the app's grafted copies sway by these.
+    const vSway = await swayRuns(vPage.page);
+    // The taxi's Santa hat (geometry/santahat.js), grafted below on its own: its pose at rest is a
+    // fresh hat's (`createSantaHat` before its first update: no lean, no sway, no squash), which is
+    // what a car that has not been stepped wears (the New Move clip's stand-in, as the web's own
+    // fresh `createTaxiMesh`); the game's taxi steps it from there (Game/SantaHat.swift).
+    await vPage.page.evaluate(() => {
+      const hat = window.__taxi.traffic.taxiGroup.getObjectByName('santaHat');
+      if (!hat) return;
+      const body = hat.children[0];
+      body.scale.set(1, 1, 1);
+      body.children.find((c) => !c.isMesh)?.rotation.set(0, 0, 0);
+    });
+    const vDump = await dumpScene(vPage.page, { except: same, tree: true });
+    // The lights' meshes, keyed and coloured, to check they are one set across the holiday cities.
+    const sig = (await signatures(vPage.page, 'holiday-lights')).map((m) => `${m.key}|${m.content}`).sort().join(',');
+    await vPage.browser.close();
+    const sh = vDump.header;
+    const roots = [];
+    let lightsAt = -1;
+    sh.nodes.forEach((n, i) => {
+      if (n.parent !== -1) return;
+      if (n.name === 'holiday-lights') { lightsAt = i; return; }
+      if (n.draw == null) return;
+      const d = sh.draws[n.draw];
+      if ((cityKeySet.has(d.key) && !sameSet.has(d.key)) || (!cityKeySet.has(d.key) && hiddenNames.has(d.name))) roots.push(i);
+    });
+    // A replaced draw nested under a group would need its world matrix carried over; none is.
+    for (const d of city.header.draws.filter((x) => !sameSet.has(x.key))) {
+      if (d.top !== d.name) console.warn(`${v.name}: ${d.name} (under ${d.top}) differs in this city and is not a top-level mesh: left as the dry day's`);
     }
-  });
-  // The Snow Day's own props and canopy fuzz are other meshes than the bake's (the fir, green
-  // crowns), so their sway anchors are their own: the app's grafted copies sway by these.
-  const snowSway = await swayRuns(snowPage.page);
-  // The taxi's Santa hat (geometry/santahat.js), grafted below on its own: its pose at rest is a
-  // fresh hat's (`createSantaHat` before its first update: no lean, no sway, no squash), which is
-  // what a car that has not been stepped wears (the New Move clip's stand-in, as the web's own
-  // fresh `createTaxiMesh`); the game's taxi steps it from there (Game/SantaHat.swift).
-  await snowPage.page.evaluate(() => {
-    const hat = window.__taxi.traffic.taxiGroup.getObjectByName('santaHat');
-    if (!hat) return;
-    const body = hat.children[0];
-    body.scale.set(1, 1, 1);
-    body.children.find((c) => !c.isMesh)?.rotation.set(0, 0, 0);
-  });
-  const snowDump = await dumpScene(snowPage.page, { except: same, tree: true });
-  await snowPage.browser.close();
-  const sh = snowDump.header;
-  const roots = [];
-  sh.nodes.forEach((n, i) => {
-    if (n.parent !== -1) return;
-    if (n.name === 'holiday-lights') { roots.push(i); return; }
-    if (n.draw == null) return;
-    const d = sh.draws[n.draw];
-    if ((cityKeySet.has(d.key) && !sameSet.has(d.key)) || (!cityKeySet.has(d.key) && hiddenNames.has(d.name))) roots.push(i);
-  });
-  // A replaced draw nested under a group would need its world matrix carried over; none is.
-  for (const d of city.header.draws.filter((x) => !sameSet.has(x.key))) {
-    if (d.top !== d.name) console.warn(`snowday: ${d.name} (under ${d.top}) differs on a Snow Day and is not a top-level mesh: left as the dry day's`);
+    const blob = vDump.blob;
+    const added = graft(dump, roots.map((i) => ({ header: sh, blob, root: i })), v.name);
+    dump.header.cityVariants[v.name] = { hides, treeSway: vSway };
+    if (lightsAt >= 0) {
+      if (lightsSig === null) {
+        lightsSig = sig;
+        graft(dump, [{ header: sh, blob, root: lightsAt }], 'holiday-dressing');
+        // The hat under a hidden top-level `taxi-santa-hat` of its own, its anchor's transform the one
+        // it has on the taxi; Game/TaxiMesh.swift clones it onto the kit's taxi (and so onto every copy).
+        const hatAt = sh.nodes.findIndex((n) => n.name === 'santaHat');
+        if (hatAt >= 0) graft(dump, [{ header: sh, blob, root: hatAt }], 'taxi-santa-hat');
+        else console.warn(`${v.name}: the taxi wears no santaHat (?santahat=classic?): the app's taxi goes bare`);
+      } else if (sig !== lightsSig) {
+        console.warn(`${v.name}: the holiday lights differ from the first holiday city's: the app draws the first's in both`);
+      }
+    }
+    console.log(`${v.name}: ${added} draws grafted (${roots.map((i) => sh.nodes[i].name).join(', ')}), ${hides.length} bake draws hidden (${[...hiddenNames].join(', ')})${lightsAt >= 0 ? ', with the holiday lights' : ''}`);
   }
-  const blob = snowDump.blob;
-  const added = graft(dump, roots.map((i) => ({ header: sh, blob, root: i })), 'snowday');
-  dump.header.snowHides = hides;
-  dump.header.snowTreeSway = snowSway;
-  // The hat under a hidden top-level `taxi-santa-hat` of its own, its anchor's transform the one it
-  // has on the taxi; Game/TaxiMesh.swift clones it onto the kit's taxi (and so onto every copy of it).
-  const hatAt = sh.nodes.findIndex((n) => n.name === 'santaHat');
-  if (hatAt >= 0) graft(dump, [{ header: sh, blob, root: hatAt }], 'taxi-santa-hat');
-  else console.warn('snowday: the taxi wears no santaHat (?santahat=classic?): the app\'s taxi goes bare');
-  console.log(`snowday: ${added} draws grafted (${roots.map((i) => sh.nodes[i].name).join(', ')}), ${hides.length} bake draws hidden (${[...hiddenNames].join(', ')})`);
 }
 
 const h = dump.header;
@@ -262,10 +298,11 @@ async function swayRuns(page) {
 
 /**
  * Every mesh's key (tools/rrsc.mjs `keyOf`: geometry and matrices) and its content: what the key
- * leaves out and a Snow Day changes, the vertex colours, the uber layer's ids, the material.
+ * leaves out and a Snow Day changes, the vertex colours, the uber layer's ids, the material. With
+ * `under`, only the meshes under the node of that name.
  */
-async function signatures(page) {
-  return page.evaluate(() => {
+async function signatures(page, under = null) {
+  return page.evaluate((under) => {
     const { scene } = window.__taxi;
     scene.updateMatrixWorld(true);
     const fnv = (h, arr) => {
@@ -280,7 +317,9 @@ async function signatures(page) {
     const rounded = (els) => Float32Array.from(els, (v) => Math.round(v * 1e4) / 1e4);
     const hex = (h) => h[0].toString(16).padStart(8, '0') + h[1].toString(16).padStart(8, '0');
     const out = [];
-    scene.traverse((o) => {
+    const root = under ? scene.getObjectByName(under) : scene;
+    if (!root) return [];
+    root.traverse((o) => {
       if (!o.isMesh || o.isSkinnedMesh) return;
       const g = o.geometry;
       if (!g.attributes.position?.count) return;
@@ -299,7 +338,7 @@ async function signatures(page) {
         emissiveMapped: Boolean(m?.emissiveMap && m.emissiveMap === m.map) });
     });
     return out;
-  });
+  }, under);
 }
 
 /**

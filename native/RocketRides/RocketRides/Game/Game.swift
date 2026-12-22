@@ -278,7 +278,7 @@ final class Game {
             o.waves = { [unowned self] in self.flow?.wavesForFares() }
             o.judgeRun = { [unowned self] _ in self.combo.judge() }
             o.reserved = { [unowned self] in self.errands?.parcels.occupiedSpots() ?? [] }   // L1648
-            o.santaOn = { [unowned self] in self.weather?.snowDay ?? false }                  // L1638
+            o.santaOn = { [unowned self] in self.weather?.holiday ?? false }                  // L1645: the holidays
             let f = FareSystem(Rng(Int(runSeed) + 55), o)
             f.setSteered(true)                                     // L2622
             fares = f
@@ -544,7 +544,8 @@ final class Game {
         let d = UserDefaults.standard
         let pin: Double? = d.object(forKey: "snow") != nil ? d.double(forKey: "snow") : nil
         let kind = d.string(forKey: "weather").flatMap { WEATHER_KINDS.contains($0) ? $0 : nil }
-        let w = WeatherGlue(runSeed: Int(runSeed), snowDay: snowDay || pin != nil, kind: kind, snowPin: pin)
+        // main.js L604 `holiday = getHoliday()`: the dressing by the calendar, apart from the snow.
+        let w = WeatherGlue(runSeed: Int(runSeed), snowDay: snowDay || pin != nil, holiday: Holiday.season(), kind: kind, snowPin: pin)
         let taxi = traffic.taxi
         // main.js L2287 `snowTracks`: every car's tyres in the cover, the taxi's lifted while airborne.
         w.snowTracks = { [unowned self, unowned w] in
@@ -556,16 +557,16 @@ final class Game {
         w.fastWeather = { [unowned self] in fast || self.fastWeatherSetting() }
         weather = w
         weatherBegun = false
-        // main.js L602 `setSantaHat(snowDay)`: the taxi dressed for the day. The web reloads into a
-        // fresh hat; a day turned here settles it.
-        if TaxiMesh.holiday != w.snowDay { taxiMesh?.santaHat.settle() }
-        TaxiMesh.holiday = w.snowDay
-        // The Snow Day's half of the boot (main.js L1282 the rink, L2827 the plow): no ducks on the ice
-        // (L1418 `frozenPond ? null`) and no splash through it.
+        // main.js L606 `setSantaHat(holiday)`: the taxi dressed for the season. The web reloads into
+        // a fresh hat; a season turned here settles it.
+        if TaxiMesh.holiday != w.holiday { taxiMesh?.santaHat.settle() }
+        TaxiMesh.holiday = w.holiday
+        // The holidays' and the snow's half of the boot (main.js L1286 the rink, L2827 the plow): no
+        // ducks on the ice (`frozenPond ? null`) and no splash through it, at the holidays.
         snowScene?.reset()
         if let fx {
             if dryPond == nil { dryPond = fx.taxiFx.pond }
-            fx.taxiFx.pond = w.snowDay ? nil : dryPond
+            fx.taxiFx.pond = w.holiday ? nil : dryPond
         }
         snowScene = SnowDay(kit: kit, weather: w, runSeed: Int(runSeed), traffic: traffic, watch: watch,
                           pond: people?.pond, waterY: people?.constants["POND_WATER_Y"] ?? 0.367,
@@ -586,7 +587,7 @@ final class Game {
         if let rain = w.rain {
             out.mirrorSky = SIMD3(Float(rain.skyClear.r), Float(rain.skyClear.g), Float(rain.skyClear.b))
         }
-        out.snowCity = w.snowDay
+        out.cityVariant = Holiday.cityVariant(holiday: w.holiday, snowDay: w.snowDay)
         return out
     }
 
@@ -945,7 +946,7 @@ final class Game {
         taxi.boostEasing = boost.isCoolingDown()
         taxi.braking = brakeHeld || (errands?.depotHoldsTaxi() ?? false)   // L9370: the depot run's hold too
         for flock in flocks { flock.update(dt, taxi) }       // L9414, before the traffic
-        if !(weather?.snowDay ?? false) { ducks?.update(dt) }
+        if !(weather?.holiday ?? false) { ducks?.update(dt) }     // the ice has none
         // main.js L9477-9482: the squall's crossings, and an Arcade run's weather clock, start with
         // the pedals; after Play again (which stops them) once the taxi is out of the garage.
         if let w = weather, pedalsDue, !(flow?.parked() ?? false) {
@@ -1385,7 +1386,7 @@ final class Game {
             for (mesh, slot) in traffic.slotsOf(car) { out[mesh.name]?.fade(slot, alpha, cast: alpha >= 0.5) }
         }
         // No ducks on the ice: an empty set rather than none, which would draw the baked flock.
-        let frozen = (weather?.snowDay ?? false) ? ["ducks-body": InstanceSet()] : nil
+        let frozen = (weather?.holiday ?? false) ? ["ducks-body": InstanceSet()] : nil
         for m in [frozen ?? ducks?.instances(), snowScene?.instances(), roadwork?.instances(), flatbed?.instances(), boxSpill?.instances(),
                   fire?.instances(), garbage?.instances()] {
             if let m { out.merge(m) { a, _ in a } }

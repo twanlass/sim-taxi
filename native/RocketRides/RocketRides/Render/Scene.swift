@@ -25,6 +25,9 @@ struct SceneFile {
     /// The tree sway's anchors (tools/kit.mjs): a mesh's vertex count, and its runs of vertices that
     /// share one `aEntry.xy`, as [start, count, x, z].
     struct SwayRuns: Decodable { let vertices: Int; let runs: [[Double]] }
+    /// One of the kit's other cities (tools/kit.mjs `cityVariants`): the bake's draws it replaces, by
+    /// key, and the tree sway's anchors for its own props and canopy fuzz.
+    struct CityVariant: Decodable { let hides: [String]; let treeSway: [String: SwayRuns]? }
     struct LitRuns: Decodable { let vertices: Int; let runs: [[Double]] }
     struct Draw: Decodable {
         let name: String; let geometry: Int; let world: [Float]
@@ -124,15 +127,14 @@ struct SceneFile {
         /// A station's list of bake draws its frame does not have: left out.
         let cityMissing: [String]?
         let nodes: [KitNodeData]?
-        /// Kit: the bake's draws a Snow Day's city replaces (tools/kit.mjs `snowday`), left out that day.
-        let snowHides: [String]?
+        /// Kit: the other cities (tools/kit.mjs `cityVariants`: `snowday`, `holiday`, `snowonly`),
+        /// each a hidden top-level group of the same name.
+        let cityVariants: [String: CityVariant]?
         /// The kit's: aEntry for the meshes the tree sway moves, by draw name.
         let treeSway: [String: SwayRuns]?
         /// The kit's: the switched lights' `aLitAt`, `aLitXZ` by draw name, as runs of [start, count,
         /// at, x, z] (per vertex; per instance for the pools).
         let litRuns: [String: LitRuns]?
-        /// The kit's: the same for the Snow Day's own props and canopy fuzz (its `snowday` copies).
-        let snowTreeSway: [String: SwayRuns]?
         /// The kit's: the bake's draws whose blending is not normal (the billboard's additive beams),
         /// by key, since the city bake records none.
         let cityBlending: [String: Int]?

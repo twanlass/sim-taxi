@@ -13,6 +13,7 @@ struct Scenario {
     var seconds: Double
     var fast = false
     var resetAt = -1.0        // a run played again in place (main.js L8834), then begun again 3 s later
+    var holiday = false       // main.js `holiday` on a dry day: the lights over the squall
 }
 let scenarios: [Scenario] = [
     Scenario(name: "story", runSeed: 9002, mode: "story", seconds: 230),
@@ -21,6 +22,7 @@ let scenarios: [Scenario] = [
     Scenario(name: "arcade-c", runSeed: 14, mode: "arcade", seconds: 300, resetAt: 200),
     Scenario(name: "arcade-fast", runSeed: 4242, mode: "arcade", seconds: 260, fast: true),
     Scenario(name: "snowday", runSeed: 77, mode: "snowday", seconds: 150),
+    Scenario(name: "holiday", runSeed: 9003, mode: "story", seconds: 120, holiday: true),
 ]
 
 let DT = 1.0 / 30
@@ -60,7 +62,7 @@ func put(_ name: String, _ v: SIMD4<Double>) { put(name + ".x", v.x); put(name +
 
 func run(_ sc: Scenario) {
     setGrip(1); setSlip(0); setRunningLights(0); setRunningLightsAt(nil)
-    let glue = WeatherGlue(runSeed: sc.runSeed, snowDay: sc.mode == "snowday", pixelRatio: 2)
+    let glue = WeatherGlue(runSeed: sc.runSeed, snowDay: sc.mode == "snowday", holiday: sc.mode == "snowday" || sc.holiday, pixelRatio: 2)
     glue.fastWeather = { sc.fast }
     let cars = (0..<4).map { _ in TestCar() }
     cars[2].isTruck = true
@@ -218,6 +220,8 @@ func run(_ sc: Scenario) {
                 put("sk\(i).x", sk.x); put("sk\(i).z", sk.z); put("sk\(i).yaw", sk.yaw); put("sk\(i).kid", sk.kid)
             }
             put("ice.hx", ICE.hx); put("ice.hz", ICE.hz); put("ice.rc", ICE.rc)
+        }
+        if glue.holiday {
             put("holiday.tint", look.holidayTint)
         }
         out += line.joined(separator: " ") + "\n"

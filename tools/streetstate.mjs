@@ -41,7 +41,7 @@ const mods = Object.fromEntries(await Promise.all(names.map(async (n) => [n, awa
 // Launched here rather than through rrsc.mjs's `openGame`, to watch the page's requests: a module
 // the dev server has hot-updated since it started is imported as `/src/x.js?t=<stamp>`, and a bare
 // `import('/src/x.js')` would then be a second instance with none of the game's state in it.
-const query = `?seed=${seed}&run=${seed}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1`;
+const query = `?seed=${seed}&run=${seed}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off`;
 const { chromium } = createRequire(import.meta.url)('playwright');
 const adapter = arg('adapter', 'hardware');
 const browser = await chromium.launch({ args: adapter === 'hardware' ? ['--enable-unsafe-webgpu', '--enable-gpu']
