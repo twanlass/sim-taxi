@@ -540,6 +540,31 @@ final class Renderer {
             }
             swayAnchors[it.order] = device.makeBuffer(bytes: a, length: a.count * 4, options: .storageModeShared)
         }
+        // The holiday bulbs in the crowns and on the fir go with their tree (game/holidaylights.js
+        // `aSway`): per instance, not per vertex, so the shader reads them by instance (the SWAY flag
+        // on an instanced draw). The kit has the matrices and not the anchors, so they come from
+        // Data/ambient.json `holidaysway` (tools/ambientstate/holidaysway.mjs), whose `check` is the
+        // set's first bulb: a kit off another city leaves its bulbs still rather than shaking the wrong ones.
+        let holidaySets = Bundle.main.url(forResource: "ambient", withExtension: "json")
+            .flatMap { try? AmbientData($0) }?.section("holidaysway")["sets"].list ?? []
+        for it in kitItems.values where it.d.instanced == true && it.d.name.hasPrefix("holiday-bulbs-") {
+            guard let k = Int(it.d.name.dropFirst("holiday-bulbs-".count)), k < holidaySets.count else { continue }
+            let hs = holidaySets[k]
+            let n = it.d.instances
+            let at = it.d.instanceMatrix ?? 0
+            let first = it.blob.contents().advanced(by: at).assumingMemoryBound(to: Float.self)
+            let check = hs["check"].nums
+            let same = hs["count"].int == n && n > 0 && check.count == 3
+                && (0..<3).allSatisfy { abs(Double(first[12 + $0]) - check[$0]) < 1e-3 }
+            if !same { print("[native] holiday bulbs: \(it.d.name) is not ambient.json's set \(k): re-bake the kit or ambient.json"); continue }
+            var a = [Float](repeating: 1e6, count: n * 2)
+            for r in hs["runs"].list {
+                let v = r.nums
+                guard v.count == 4, v[1] > 0, Int(v[0]) < n else { continue }
+                for j in Int(v[0])..<min(Int(v[0]) + Int(v[1]), n) { a[j * 2] = Float(v[2]); a[j * 2 + 1] = Float(v[3]) }
+            }
+            swayAnchors[it.order] = device.makeBuffer(bytes: a, length: a.count * 4, options: .storageModeShared)
+        }
         if weatherOn {
             for (k, it) in kitItems where it.u.flags & (262144 | 524288) != 0 {
                 kitItems[k]!.lit = litAnchors(it)
@@ -1398,7 +1423,8 @@ final class Renderer {
                     if g.hasAlpha { u.flags |= 32768 }
                 }
                 u.world = n.world
-                // The Snow Day's grafted props and fuzz sway as the bake's do (their own anchors).
+                // The Snow Day's grafted props and fuzz sway as the bake's do (their own anchors), and
+                // the holiday bulbs by theirs (per instance).
                 if sway && swayAnchors[it.order] != nil { u.flags |= Renderer.SWAY }
                 if u.flags & 65536 != 0 { u.tuneA.x = n.fill }
                 if n.shade != 0 {

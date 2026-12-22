@@ -2446,7 +2446,10 @@ snow cover, one instanced draw each. More than half of those also run a string d
 roof or pavement is under it, and some ring the shopfront line at 2.9; about half the trees carry
 bulbs over the outer face of their crowns. Another string spirals the fir six times, with a gold star turning on top. Two
 instanced meshes deal the bulbs alternately, so the city's lights are two draws and the twinkle is
-one colour per mesh per frame; all of it is in the bloom.
+one colour per mesh per frame; all of it is in the bloom. A tree's bulbs go with the tree when the
+taxi shakes it ([gameplay.md](gameplay.md#steering), game/treesway.js): each bulb carries its trunk
+in an instanced `aSway`, the anchor the crown's own vertices carry, and the star is moved by the
+same offset on the CPU (`treeSway.offsetAt`). A bulb on a building carries `NO_ANCHOR`.
 
 **The pond freezes into a rink** (the rink-shaped default, [city.md](city.md#a-duck-pond)). The
 water's fan is kept in `rinkIce`/`rinkIceEdge` under a plain lit material out of the snow cover

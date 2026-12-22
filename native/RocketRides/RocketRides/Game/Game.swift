@@ -589,6 +589,9 @@ final class Game {
         if let fx {
             if dryPond == nil { dryPond = fx.taxiFx.pond }
             fx.taxiFx.pond = w.holiday ? nil : dryPond
+            // The fir where the statue stood is a tree the taxi goes through and shakes (main.js
+            // `foliageHits` off the holiday city's `plantedCrowns`).
+            fx.foliage.setHoliday(w.holiday, fx.ambient)
         }
         snowScene = SnowDay(kit: kit, weather: w, runSeed: Int(runSeed), traffic: traffic, watch: watch,
                           pond: people?.pond, waterY: people?.constants["POND_WATER_Y"] ?? 0.367,
@@ -1340,7 +1343,7 @@ final class Game {
         peopleRig?.write()
         boombox?.write()
         if let look = weather?.look {
-            snowScene?.pose(look: look)
+            snowScene?.pose(look: look, sway: fx?.treeSway)
             // daylight.js `apply` -> `clouds.setLight(top, bottom)`: the clouds take the sky's colour,
             // the squall's grey included.
             fx?.clouds.setTint(V3(look.cloudTint.r, look.cloudTint.g, look.cloudTint.b))
