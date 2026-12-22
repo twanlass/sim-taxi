@@ -272,7 +272,7 @@ export function createGasStation(block, rng, mode = GAS_MODE) {
   parts.push(
     span(dl, dr, base, base + 2.4, s.z1 + 0.02, s.z1 + 0.1, color('burgerDoorFrame')),
     glaze(span(dl + 0.13, dr - 0.13, base + 0.13, base + 2.27, s.z1 + 0.1, s.z1 + 0.12,
-      color('burgerDoorGlass'))),
+      color('burgerDoorGlass')), { room: false }),
     span(dl + 0.25, dr - 0.25, base + 1.15, base + 1.23, s.z1 + 0.19, s.z1 + 0.25, color('burgerPushBar')),
     span(dl + 0.28, dl + 0.34, base + 1.15, base + 1.23, s.z1 + 0.12, s.z1 + 0.19, color('burgerPushBar')),
     span(dr - 0.34, dr - 0.28, base + 1.15, base + 1.23, s.z1 + 0.12, s.z1 + 0.19, color('burgerPushBar')),

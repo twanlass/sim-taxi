@@ -979,7 +979,7 @@ export function createGarage(block, rng, {
     // standoffs and a canopy over the head. Each layer 0.02+ proud of the one under it.
     span(bx0 + 0.35, bx0 + 1.95, base, base + 2.9, bz1 + 0.02, bz1 + 0.1, color('burgerDoorFrame')),
     glaze(span(bx0 + 0.5, bx0 + 1.8, base + 0.15, base + 2.75, bz1 + 0.1, bz1 + 0.12,
-      color('burgerDoorGlass'))),
+      color('burgerDoorGlass')), { room: false }),
     span(bx0 + 0.65, bx0 + 1.65, base + 1.3, base + 1.38, bz1 + 0.19, bz1 + 0.25, color('burgerPushBar')),
     span(bx0 + 0.68, bx0 + 0.74, base + 1.3, base + 1.38, bz1 + 0.12, bz1 + 0.19, color('burgerPushBar')),
     span(bx0 + 1.56, bx0 + 1.62, base + 1.3, base + 1.38, bz1 + 0.12, bz1 + 0.19, color('burgerPushBar')),

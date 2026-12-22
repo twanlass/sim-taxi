@@ -136,6 +136,13 @@ fragment shader sends a ray from the eye through the pane into a box behind it, 
 it reaches first (back wall, side wall, floor, ceiling) sets the shade. No geometry and no texture.
 `?interiors=classic` turns it off.
 
+**Doors are the exception** (`glaze(geo, { room: false })`: the garage's office door, the burger
+joint's and the gas station's). Rooms sit on a world grid 3.2 wide along the façade, so a 1.3-wide
+leaf nearly always has a room's side wall somewhere across it, and the pan parallax drags that
+wall's edge from one side of the leaf to the other as the camera moves. On a window it is one edge
+of several and reads as depth; on a door it is a lone vertical line crawling over the glass, and it
+was reported as z-fighting (2026-12-21). A door keeps its glass and reflection and loses the room.
+
 - **What the shader knows.** `stampPanes` (city/buildings.js) gives every corner of every pane an
   `aPane` attribute: its place on its own pane in world units and the pane's size. A pane is a
   connected, coplanar run of triangles; thin edges and anything not vertical get size 0 and draw as
