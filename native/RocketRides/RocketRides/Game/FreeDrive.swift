@@ -90,7 +90,7 @@ private let ASK_SPIN = 0.6
 // Under this the car counts as stopped, for the reverse.
 private let STOPPED_V = 0.3
 
-// The L train's columns are steered round, not hit — game/freedrive.js `nudgeRoundPosts` (#972).
+// The L train's columns are steered round, not hit — game/freedrive.js `nudgeRoundPosts` (#975).
 let NUDGE_LOOK = 6.0
 let NUDGE_MARGIN = 0.1
 private let NUDGE_LEAN_RATE = 10.0
