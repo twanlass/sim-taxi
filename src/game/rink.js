@@ -234,7 +234,7 @@ const MUFFS = ['earmuffWhite', 'earmuffPink'];
  * landing on one foot is what sells it); a spin is a curl to a stop, a scratch spin winding up as
  * the arms come in, and skating off.
  */
-const TRICK_GAP = [4, 8];
+const TRICK_GAP = [3, 6];
 const TRICKS = ['spiral', 'jump', 'spin'];
 const SPIRAL_TIME = 2.0;
 const JUMP_AIR = 0.6;
@@ -247,7 +247,7 @@ const SPIN_OUT = 0.5;
 /** Spin rate in turns a second, from the arms out to the arms overhead. */
 const SPIN_RATE = [1.0, 2.6];
 /** Room a move needs: this far from every other skater, and (a jump) clear ice ahead for the flight. */
-const TRICK_ROOM = 2.6;
+const TRICK_ROOM = 1.8;
 
 const angleTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const smooth = (k) => k * k * (3 - 2 * k);
@@ -333,7 +333,7 @@ function createFreeRink(scene, rng, pond, { watch = null } = {}) {
 
   /** Whether the show-off has the room for a move here: clear of the boards and of everybody. */
   function room(sk, kind) {
-    if (!inside(sk.x, sk.z, 1.4)) return false;
+    if (!inside(sk.x, sk.z, 1.0)) return false;
     for (const o of skaters) if (o !== sk && Math.hypot(o.x - sk.x, o.z - sk.z) < TRICK_ROOM) return false;
     if (kind === 'jump') {
       const run = sk.speed * (JUMP_AIR + LAND_TIME * 0.6) + 0.5;

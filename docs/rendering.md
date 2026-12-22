@@ -2464,7 +2464,7 @@ in off the boards, and lean into every turn by speed times turn rate; under all 
 everyone 0.95 apart and 0.55 in from the boards (it acts on about 0.4% of pair-frames). The first two
 are girls and the last a boy: a girl wears a skating dress over pale tights, long hair or a
 ponytail and earmuffs, white or pink (`createPerson`'s `hairdo`, `skirt`, `earmuffs`). The first girl
-is the show-off. Every 4–8s she finds room (1.4 in from the boards, 2.6 from anyone, clear ice
+is the show-off. Every 3–6s she finds room (1.0 in from the boards, 1.8 from anyone, clear ice
 ahead for a jump) and throws the next of three moves: a **spiral**, a two-second glide with the free
 leg up behind and the arms out; a **jump**, a turn and a half 0.75 up and 0.6s in the air, tucked,
 landing into a spiral on one foot; a **spin**, curling to a stop and spinning upright, winding up from
