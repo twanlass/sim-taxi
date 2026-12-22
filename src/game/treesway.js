@@ -34,6 +34,13 @@ import { GPU } from '../util/gpu.js';
 // **Up to `SLOTS` at once**, a ring of them: a car through a stand of trees kicks one a few tenths
 // of a second apart, and a fifth overwrites the oldest, which has nearly rung out by then.
 //
+// **The holiday bulbs ride along** (game/holidaylights.js): an `InstancedMesh` whose instances carry
+// their tree's trunk in an instanced `aSway` rather than per vertex in `aEntry`, and so goes where
+// the crown it hangs in goes. On WebGPU that is the same node, since three applies the instance
+// before the `positionNode` (each vertex bends at its own height, a bulb's size from its centre's);
+// on WebGL the whole bulb moves by the offset at its centre, taken back into its local space through
+// the instance's inverse (a bulb is scaled to 0.15 there).
+//
 // **Not in the depth passes.** The shadow and the AO prepass draw the tree where it stands. At
 // these amplitudes (a unit at the crown, gone in a second) the shadow under a shaking tree
 // moving with it would be a dozen pixels nobody is looking at, against two more patched depth
@@ -70,29 +77,33 @@ export function createTreeSway(meshes) {
   const uSway = { value: Array.from({ length: SLOTS }, () => new THREE.Vector4(0, 0, -99, 0)) };
   const uSwayDir = { value: Array.from({ length: SLOTS }, () => new THREE.Vector2(1, 0)) };
   let next = 0;
+  const offset = new THREE.Vector3();
 
-  const glsl = `
+  // `at`: the point whose height bends, `anchor`: the trunk. `apply` puts `swayMove` on the vertex.
+  const glslFor = (at, anchor, apply) => `
 	{
 		vec2 swayOff = vec2(0.0);
-		float swayH = max(transformed.y - ${KERB_H.toFixed(4)}, 0.0);
+		float swayH = max((${at}).y - ${KERB_H.toFixed(4)}, 0.0);
 		for (int i = 0; i < ${SLOTS}; i++) {
 			vec4 w = uTreeSway[i];
 			float age = uTreeSwayTime - w.z;
-			vec2 dd = aEntry.xy - w.xy;
+			vec2 dd = ${anchor} - w.xy;
 			if (age < 0.0 || age > ${LIFE.toFixed(2)} || dot(dd, dd) > ${MATCH2.toFixed(6)}) continue;
 			vec2 dir = uTreeSwayDir[i];
 			float amp = exp(-age * ${SWAY_DECAY.toFixed(2)}) * w.w * swayH * swayH * ${SWAY_K.toFixed(5)};
 			swayOff += dir * (sin(age * ${SWAY_FREQ.toFixed(2)}) * amp)
 				+ vec2(-dir.y, dir.x) * (sin(age * ${(SWAY_FREQ * CROSS_RATIO).toFixed(2)}) * amp * ${CROSS_AMP.toFixed(2)});
 		}
-		transformed.xz += swayOff;
-		transformed.y -= 0.5 * dot(swayOff, swayOff) / max(swayH, 0.5);
+		vec3 swayMove = vec3(swayOff.x, -0.5 * dot(swayOff, swayOff) / max(swayH, 0.5), swayOff.y);
+		${apply}
 	}`;
+  const glsl = glslFor('transformed', 'aEntry.xy', 'transformed += swayMove;');
+  const glslInstanced = glslFor('(instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz', 'aSway',
+    'transformed += inverse(mat3(instanceMatrix)) * swayMove;');
 
   // The node twin (WebGPU), on the same uniform objects: three reads a Vector4 uniform's value by
   // reference, so writing the slot is enough.
-  const nodes = () => {
-    const anchor = attribute('aEntry', 'vec3');
+  const nodes = (anchor) => {
     const time = uniform(0).onRenderUpdate(() => uTime.value);
     const h = max(positionLocal.y.sub(KERB_H), 0);
     let off = vec3(0, 0, 0);
@@ -115,28 +126,35 @@ export function createTreeSway(meshes) {
   };
 
   let offNode = null;
+  let offInstanced = null;
   for (const mesh of meshes) {
-    if (!mesh?.geometry?.attributes?.aEntry) continue;
+    const instanced = Boolean(mesh?.isInstancedMesh && mesh.geometry?.attributes?.aSway);
+    if (!instanced && !mesh?.geometry?.attributes?.aEntry) continue;
     const material = mesh.material;
     if (material.isNodeMaterial || GPU) {
-      offNode ??= nodes();
+      // Instanced, positionLocal is already the instance's (three's order: instancing, then the
+      // positionNode), so the bulb's vertices bend at their own height, within a bulb's size of its centre's.
+      const off = instanced
+        ? (offInstanced ??= nodes(attribute('aSway', 'vec2')))
+        : (offNode ??= nodes(attribute('aEntry', 'vec3')));
       // On top of whatever already moves it — the city's entrance, under `?entry=classic`.
-      material.positionNode = (material.positionNode ?? positionLocal).add(offNode);
+      material.positionNode = (material.positionNode ?? positionLocal).add(off);
       material.needsUpdate = true;
       continue;
     }
     const prevCompile = material.onBeforeCompile;
     const prevKey = material.customProgramCacheKey;
-    material.customProgramCacheKey = () => `${prevKey ? prevKey.call(material) : ''}|tree-sway`;
+    material.customProgramCacheKey = () => `${prevKey ? prevKey.call(material) : ''}|tree-sway${instanced ? '-instanced' : ''}`;
     material.onBeforeCompile = (shader, renderer) => {
       if (prevCompile) prevCompile.call(material, shader, renderer);
       Object.assign(shader.uniforms, { uTreeSwayTime: uTime, uTreeSway: uSway, uTreeSwayDir: uSwayDir });
       // The entrance declares the anchor too when it is on; declared twice, the program fails.
-      const declare = shader.vertexShader.includes('attribute vec3 aEntry;') ? '' : '\nattribute vec3 aEntry;';
+      const declare = instanced ? '\nattribute vec2 aSway;'
+        : shader.vertexShader.includes('attribute vec3 aEntry;') ? '' : '\nattribute vec3 aEntry;';
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>${declare}\nuniform float uTreeSwayTime;`
           + `\nuniform vec4 uTreeSway[${SLOTS}];\nuniform vec2 uTreeSwayDir[${SLOTS}];`)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>${glsl}`);
+        .replace('#include <begin_vertex>', `#include <begin_vertex>${instanced ? glslInstanced : glsl}`);
     };
     material.needsUpdate = true;
   }
@@ -153,6 +171,27 @@ export function createTreeSway(meshes) {
       next = (next + 1) % SLOTS;
     },
     update(dt) { uTime.value += dt; },
+    /**
+     * The shader's offset, on the CPU, for one thing hung on the tree at (x, z) at height `y`: the
+     * holiday fir's star, which is a mesh of its own. A Vector3 (shared: copy it to keep it).
+     */
+    offsetAt(x, z, y) {
+      const h = Math.max(y - KERB_H, 0);
+      let ox = 0;
+      let oz = 0;
+      for (let i = 0; i < SLOTS; i++) {
+        const w = uSway.value[i];
+        const age = uTime.value - w.z;
+        if (age < 0 || age > LIFE || (x - w.x) ** 2 + (z - w.y) ** 2 > MATCH2) continue;
+        const dir = uSwayDir.value[i];
+        const amp = Math.exp(-age * SWAY_DECAY) * w.w * h * h * SWAY_K;
+        const s = Math.sin(age * SWAY_FREQ) * amp;
+        const c = Math.sin(age * SWAY_FREQ * CROSS_RATIO) * amp * CROSS_AMP;
+        ox += dir.x * s - dir.y * c;
+        oz += dir.y * s + dir.x * c;
+      }
+      return offset.set(ox, -0.5 * (ox * ox + oz * oz) / Math.max(h, 0.5), oz);
+    },
     /** Slots still ringing, for the checks. */
     live: () => uSway.value.filter((w) => uTime.value - w.z <= LIFE).length,
   };

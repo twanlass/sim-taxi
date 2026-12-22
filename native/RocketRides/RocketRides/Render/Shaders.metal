@@ -143,7 +143,9 @@ constant uint EFFECT_GLOW = 6u;       // the blast's ground glow (game/blast.js 
 
 // game/treesway.js `nodes()`: the crown thrown along the car's heading and swinging back, decaying,
 // a smaller swing across it at another rate, and the dip a stem of fixed length makes as it leans.
-// `anchor` is the vertex's aEntry.xy (its trunk); only a slot kicked at that trunk moves it.
+// `anchor` is the vertex's aEntry.xy (its trunk); only a slot kicked at that trunk moves it. On an
+// instanced draw (the holiday bulbs, game/holidaylights.js `aSway`) the anchor is the instance's and
+// `P` is the world position: three applies the instance before the `positionNode`.
 static float3 treeSwayed(constant Frame& f, float3 P, float2 anchor) {
     float h = max(P.y - f.swayT.y, 0.0);
     float2 off = float2(0.0);
@@ -192,9 +194,11 @@ vertex VOut vs_main(VIn in [[stage_in]],
     bool metal = useGloss && int(clamp(finish + 0.5, 0.0, 7.4)) == 3;
     if ((d.flags & 8) && !metal) c *= float3(icol[iid]);
     // The sway moves the vertex before anything else does (`positionNode` over positionLocal); the
-    // two meshes it is on stand at the identity.
-    float3 P = (d.flags & 2147483648u) ? treeSwayed(f, in.pos, float2(anchors[vid])) : in.pos;
+    // meshes it is on stand at the identity. An instanced one bends after its instance (see treeSwayed).
+    bool sway = (d.flags & 2147483648u) != 0, swayInst = sway && (d.flags & 4);
+    float3 P = (sway && !swayInst) ? treeSwayed(f, in.pos, float2(anchors[vid])) : in.pos;
     float4 w = M * float4(P, 1.0);
+    if (swayInst) w.xyz = treeSwayed(f, w.xyz, float2(anchors[iid]));
     VOut o;
     o.pos = f.viewProj * w;
     o.wpos = w.xyz;
@@ -269,8 +273,11 @@ vertex float4 vs_shadow(VIn in [[stage_in]],
     // one point outside the map, so its triangles have no area.
     if ((d.flags & 16384) && ialpha[iid] < 0.0) return float4(2.0, 2.0, 2.0, 1.0);
     // The sway is in the sun's map too (a `positionNode` is in every pass three draws the mesh in).
-    float3 P = (d.flags & 2147483648u) ? treeSwayed(f, in.pos, float2(anchors[vid])) : in.pos;
-    return f.shadowVP * (drawMatrix(d, inst, iid) * float4(P, 1.0));
+    bool sway = (d.flags & 2147483648u) != 0, swayInst = sway && (d.flags & 4);
+    float3 P = (sway && !swayInst) ? treeSwayed(f, in.pos, float2(anchors[vid])) : in.pos;
+    float4 w = drawMatrix(d, inst, iid) * float4(P, 1.0);
+    if (swayInst) w.xyz = treeSwayed(f, w.xyz, float2(anchors[iid]));
+    return f.shadowVP * w;
 }
 
 constexpr sampler shadowSampler(coord::normalized, filter::linear, address::clamp_to_edge,

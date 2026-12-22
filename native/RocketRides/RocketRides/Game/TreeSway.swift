@@ -65,6 +65,26 @@ final class TreeSway {
 
     func update(_ dt: Double) { uTime += dt }
 
+    /// `offsetAt(x, z, y)`: the shader's offset on the CPU, for one thing hung on the tree whose trunk
+    /// is at (x, z), at height `y`: the holiday fir's star, a kit node of its own (Game/SnowDay.swift).
+    func offsetAt(_ x: Double, _ z: Double, _ y: Double) -> SIMD3<Double> {
+        let h = max(y - KERB_H, 0)
+        var ox = 0.0, oz = 0.0
+        for i in 0..<SLOTS {
+            let w = uSway[i]
+            let age = uTime - w.z
+            let dx = x - w.x, dz = z - w.y
+            if age < 0 || age > LIFE || dx * dx + dz * dz > MATCH2 { continue }
+            let dir = uSwayDir[i]
+            let amp = exp(-age * SWAY_DECAY) * w.w * h * h * SWAY_K
+            let s = sin(age * SWAY_FREQ) * amp
+            let c = sin(age * SWAY_FREQ * CROSS_RATIO) * amp * CROSS_AMP
+            ox += dir.x * s - dir.y * c
+            oz += dir.y * s + dir.x * c
+        }
+        return SIMD3(ox, -0.5 * (ox * ox + oz * oz) / max(h, 0.5), oz)
+    }
+
     /// Slots still ringing, for the checks.
     func live() -> Int { uSway.filter { uTime - $0.z <= LIFE }.count }
 

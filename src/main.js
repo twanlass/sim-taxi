@@ -3278,8 +3278,11 @@ const foliageHits = freeDrive && FOLIAGE_FX ? (() => {
 })() : [];
 // The park trees shake as the car goes through them (game/treesway.js), on the two meshes every
 // park tree is drawn in: the props, and the leaf cards over them. After `cityEntry`, which may have
-// moved the same vertices already, so the shake composes on top of it.
-const treeSway = foliageHits.length && TREE_SWAY ? createTreeSway([propsMesh, canopyFuzz.mesh]) : null;
+// moved the same vertices already, so the shake composes on top of it. At the holidays the bulbs in
+// the crowns and on the fir go with them, and the fir's star (game/holidaylights.js).
+const treeSway = foliageHits.length && TREE_SWAY
+  ? createTreeSway([propsMesh, canopyFuzz.mesh, ...(holidayLights?.meshes ?? [])]) : null;
+if (holidayLights && treeSway) holidayLights.sway = treeSway;
 const leaves = (fall && squall) || foliageHits.length
   ? createLeaves(scene, makeRng(runSeed + 337), fall && squall ? props.crowns.filter((c) =>
     leafPlots.some(({ x0, z0, x1, z1 }) => c.tx >= x0 && c.tx <= x1 && c.tz >= z0 && c.tz <= z1)) : [],

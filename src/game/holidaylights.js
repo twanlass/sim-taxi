@@ -12,7 +12,14 @@ import { bakeColor, hash01, propMaterial, unlitMaterial } from '../util/geo.js';
  * Two instanced meshes, the bulbs dealt alternately between them, so the whole city costs two draws
  * and a twinkle is one colour per mesh per frame: the two sets breathe against each other. Unlit,
  * and handed to the bloom by main.js, so each bulb carries a glow at play zoom where the bulb itself
- * is two pixels. Placed once at boot; nothing here moves.
+ * is two pixels. Placed once at boot.
+ *
+ * **The tree's bulbs shake with the tree.** A bulb in a crown (and on the fir, and the star) carries
+ * its trunk's (x, z) in an instanced `aSway`, the same anchor the crown's own vertices carry in
+ * `aEntry`, so game/treesway.js bends it with the tree it hangs in when the taxi drives through
+ * (Tyler, 2026-12-22: "Xmas tree shakes when driving through but the lights and decorations stay
+ * fixed"). A bulb on a building carries `NO_ANCHOR`, which no kick ever matches. The native port
+ * reads the same anchors off Data/ambient.json (tools/ambientstate/holidaysway.mjs).
  */
 
 const COLORS = ['holidayRed', 'holidayGreen', 'holidayGold', 'holidayBlue', 'holidayWhite'];
@@ -67,13 +74,18 @@ const WREATH_OUT = WREATH_T + 0.02;
 const WREATH_MIN_FACE = 3;
 /** Seconds for one breath of the twinkle. */
 const TWINKLE = 1.7;
+/** `aSway` for a bulb that hangs on no tree: further from any trunk than `MATCH2` could ever reach. */
+export const NO_ANCHOR = 1e6;
 
 export function createHolidayLights({ decks = [], tree = null, crowns = [] } = {}) {
   const sets = [[], []];
   const tufts = [];
   const wreaths = [];
   let n = 0;
-  const add = (x, y, z, size, color) => { sets[n++ % 2].push({ x, y, z, size, color }); };
+  // `ax, az`: the trunk the bulb hangs in, for the sway; NO_ANCHOR on a building.
+  const add = (x, y, z, size, color, ax = NO_ANCHOR, az = NO_ANCHOR) => {
+    sets[n++ % 2].push({ x, y, z, size, color, ax, az });
+  };
 
   const real = decks.filter((d) => !d.ghost);
   // What a string hung down from (x, z) at height y lands on: the highest other roof under it, or
@@ -169,7 +181,7 @@ export function createHolidayLights({ decks = [], tree = null, crowns = [] } = {
       const s = Math.sqrt(Math.max(0, 1 - v * v));
       const a = spin + i * 2.39996;
       add(lobe.x + Math.cos(a) * s * r * 1.05, lobe.y + v * r * 0.9, lobe.z + Math.sin(a) * s * r * 1.05,
-        CROWN_BULB, COLORS[(i * 3 + Math.floor(spin * 7)) % COLORS.length]);
+        CROWN_BULB, COLORS[(i * 3 + Math.floor(spin * 7)) % COLORS.length], lobe.tx, lobe.tz);
     }
   }
 
@@ -186,13 +198,17 @@ export function createHolidayLights({ decks = [], tree = null, crowns = [] } = {
         if (y >= tier.y0 && y <= tier.y0 + tier.h) r = Math.max(r, tier.r * (1 - (y - tier.y0) / tier.h));
       }
       const a = t * TURNS * Math.PI * 2;
-      add(tree.x + Math.cos(a) * (r + 0.08), y, tree.z + Math.sin(a) * (r + 0.08), TREE_BULB, COLORS[i % COLORS.length]);
+      add(tree.x + Math.cos(a) * (r + 0.08), y, tree.z + Math.sin(a) * (r + 0.08), TREE_BULB, COLORS[i % COLORS.length],
+        tree.x, tree.z);
     }
     const starGeo = new THREE.OctahedronGeometry(0.5, 0);
     starGeo.scale(1, 1.25, 0.45);
     star = new THREE.Mesh(starGeo, unlitMaterial({ color: PALETTE.holidayStar }));
     star.position.set(tree.x, tree.top + 0.35, tree.z);
     star.name = 'holiday-star';
+    // Its rest position and its trunk, for the sway (`update`): one mesh, so the shake is a move.
+    star.userData.rest = star.position.clone();
+    star.userData.anchor = { x: tree.x, z: tree.z };
   }
 
   const geometry = new THREE.OctahedronGeometry(1, 0);
@@ -208,6 +224,10 @@ export function createHolidayLights({ decks = [], tree = null, crowns = [] } = {
     });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.instanceColor.needsUpdate = true;
+    // The instance's own geometry, so the two sets do not share one `aSway`.
+    mesh.geometry = geometry.clone();
+    mesh.geometry.setAttribute('aSway', new THREE.InstancedBufferAttribute(
+      new Float32Array(set.flatMap((b) => [b.ax, b.az])), 2));
     mesh.name = `holiday-bulbs-${i}`;
     return mesh;
   });
@@ -276,6 +296,7 @@ export function createHolidayLights({ decks = [], tree = null, crowns = [] } = {
   group.add(...meshes, ...greenery, ...(star ? [star] : []));
 
   let t = 0;
+  let sway = null;
   return {
     group,
     meshes,
@@ -284,11 +305,20 @@ export function createHolidayLights({ decks = [], tree = null, crowns = [] } = {
     wreaths: wreaths.length,
     star,
     count: sets[0].length + sets[1].length,
+    /** Each set's anchors, `[ax, az]` per bulb in instance order (the native port's, via ambient.json). */
+    anchors: sets.filter((set) => set.length).map((set) => set.map((b) => [b.ax, b.az])),
+    /** The tree sway (game/treesway.js), once main.js has one: the star rides it as a move. */
+    set sway(value) { sway = value; },
     update(dt) {
       t += dt;
       const w = 0.5 + 0.5 * Math.sin((t / TWINKLE) * Math.PI * 2);
       meshes.forEach((mesh, i) => mesh.material.color.setScalar(0.55 + 0.45 * (i ? 1 - w : w)));
-      if (star) star.rotation.y = t * 0.6;
+      if (star) {
+        star.rotation.y = t * 0.6;
+        const { rest, anchor } = star.userData;
+        star.position.copy(rest);
+        if (sway) star.position.add(sway.offsetAt(anchor.x, anchor.z, rest.y));
+      }
     },
   };
 }

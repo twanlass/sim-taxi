@@ -1720,6 +1720,12 @@ left (`ShaderFX` in Render/Kit.swift, where the game modules can set them from t
   kit's header (`treeSway`, tools/kit.mjs: 101 and 34 runs over 33 177 and 6 426 vertices),
   expanded to a float2 buffer at load (`[[buffer(13)]]`). The flag is set **only while a slot
   rings** (`TreeSway.live() > 0`), so an idle frame runs those vertices exactly as before.
+  The holiday bulbs (`holiday-bulbs-0`, `-1`) carry it too, per **instance**: on an instanced
+  draw the shader bends the world position after the instance, by `anchors[iid]`. The kit has the
+  bulbs' matrices but not their trunks, so those come from Data/ambient.json `holidaysway`
+  (tools/ambientstate/holidaysway.mjs), checked against the kit's first bulb at load. The fir's
+  star is moved on the CPU (`TreeSway.offsetAt`, Game/SnowDay.swift), and the fir itself is put
+  into `Foliage` at the holidays (`holidaysway.fir`: the dry bake has the statue there).
 
 Three smaller things came with it:
 

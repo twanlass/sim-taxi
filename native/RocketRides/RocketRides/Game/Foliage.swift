@@ -50,6 +50,22 @@ final class Foliage {
         }, bodyR: s["bodyR"].num, bloom: ambient.colors("bloom"))
     }
 
+    /// The fir at the holidays (ambient.json `holidaysway.fir`): the dry bake has the statue where it
+    /// stands, so its hit is put in at its place in main.js's order while the holiday city stands.
+    private var firAt: Int? = nil
+
+    /// The holiday city's trees (main.js builds `foliageHits` off whichever city it loaded).
+    func setHoliday(_ on: Bool, _ ambient: AmbientData) {
+        if let at = firAt { foliageHits.remove(at: at); firAt = nil }
+        let fir = ambient.section("holidaysway")["fir"]
+        guard on, fir.exists else { return }
+        let h = fir["hit"]
+        let at = min(max(fir["index"].int, 0), foliageHits.count)
+        foliageHits.insert(FoliageHit(kind: h["kind"].string, x: h["x"].num, z: h["z"].num, y: h["y"].num, r: h["r"].num,
+                                      color: h["color"].vec3, post: h["post"].num), at: at)
+        firAt = at
+    }
+
     /// `active` is `freeDrive.active()`. Called every tick before the traffic (main.js L9416).
     func driveThroughFoliage(car: Car, active: Bool, leaves: Leaves?, treeSway: TreeSway?) {
         guard let leaves, !foliageHits.isEmpty, active else { return }
