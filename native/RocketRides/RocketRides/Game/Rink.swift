@@ -100,14 +100,13 @@ private let JUMP_HIGH = 0.75
 private let JUMP_TURNS = 1.5
 private let LAND_TIME = 1.0
 private let SPIN_STOP = 0.7
-private let SPIN_TIME = 2.6
+private let SHOW_SPIN_TIME = 2.6   // SPIN_TIME on the web, which is the 180 spin's name here (TrafficMoves.swift)
 private let SPIN_OUT = 0.5
 private let SPIN_RATE = (1.0, 2.6)
 private let TRICK_ROOM = 1.8
 
 private func angleTo(_ a: Double, _ b: Double) -> Double { atan2(sin(b - a), cos(b - a)) }
 private func smoothK(_ k: Double) -> Double { k * k * (3 - 2 * k) }
-private func jsSign(_ v: Double) -> Double { v > 0 ? 1 : v < 0 ? -1 : 0 }
 
 /// `clampIn`: back inside a rounded rectangle about the origin if outside it.
 private func clampIn(_ x: Double, _ z: Double, _ hx: Double, _ hz: Double, _ rc: Double) -> (x: Double, z: Double) {
@@ -419,13 +418,13 @@ extension Rink {
             }
         } else if sk.trick == "spin" {
             let a = SPIN_STOP
-            let b = a + SPIN_TIME
+            let b = a + SHOW_SPIN_TIME
             if t < a {
                 sk.speed *= max(0, 1 - dt * 3.5)
                 sk.turn += (2.5 - sk.turn) * min(1, dt * 6)
                 sk.person.iceTrick("spin", 0)
             } else if t < b {
-                let u = (t - a) / SPIN_TIME
+                let u = (t - a) / SHOW_SPIN_TIME
                 let k = smoothK(min(1, u * 1.5, (1 - u) * 6))
                 let rate = SPIN_RATE.0 + (SPIN_RATE.1 - SPIN_RATE.0) * k
                 sk.speed *= max(0, 1 - dt * 6)
