@@ -337,7 +337,17 @@ final class Renderer {
         var hiddenIn: UInt8 = 0
         /// The paint's pipeline (function constants 4 and 5): 0 none, 1 the paint, 2 with the room.
         var gloss: UInt8 = 0
+        /// Under `lite`, what this draw compiles in (function constants 7-9, Shaders.metal `isLite`):
+        /// 1 the paving, 2 the L train's fade, 4 the water. All static draw state.
+        var feats: UInt8 {
+            (u.flags & 512 != 0 ? 1 : 0) | (u.flags & Renderer.LFADE != 0 ? 2 : 0) | (u.water != 0 ? 4 : 0)
+        }
     }
+    /// Apple GPU family 3 (the 2017 Apple TV 4K's A10X): the shaders' lite build, where each draw
+    /// compiles only the features it uses and the fog's hash drops its precise sine, because that
+    /// generation's compiler could not build the full city shader at all (docs/native.md, "tvOS").
+    /// `-lite 1` forces it on any GPU, to look at it or time it; `-lite 0` forces it off.
+    let lite: Bool
     /// The paint's frame uniforms (`look.gloss`), nil where the header has none (an older bake): the
     /// paint is then off and those draws light as plain props, as they did before it was ported.
     private var glossLook: GlossBytes?
@@ -414,6 +424,9 @@ final class Renderer {
         // and the CRT screen riding it) is `GPU && budget.ao && !budget.msaa` (main.js L449). `-ao 1`
         // does not beat it there either.
         if settings.msaa > 1 { self.settings.ao = false }
+        lite = UserDefaults.standard.object(forKey: "lite") != nil ? UserDefaults.standard.bool(forKey: "lite")
+            : device.supportsFamily(.apple3) && !device.supportsFamily(.apple4)
+        if lite { print("[native] lite shaders (Apple GPU family 3)") }
         glow = settings.ao && !Renderer.flagOff("bloom") && station.header.look?.passes?.bloom == true && (station.header.look?.glow?.enabled ?? false)
         lib = device.makeDefaultLibrary()!
         procBytes = ProcUBytes.make(city.header.proc ?? station.header.proc)
@@ -643,15 +656,15 @@ final class Renderer {
         // Every pipeline up front, as the game's warm-up does: none compiles mid-run.
         let every = draws + Array(kitItems.values)
         for (k, it) in every.enumerated() {
-            _ = try pipe(mask: it.mask, gloss: it.gloss, blend: it.d.transparent, additive: it.d.blending == 2)
+            _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: it.d.transparent, additive: it.d.blending == 2)
             if k % 16 == 0 { progress?("compile", Double(k) / Double(max(1, every.count))) }
         }
         // ...and the mirror's (one attachment), so the first wet frame compiles nothing either.
-        if weatherOn { for it in draws + kitItems.values { _ = try pipe(mask: it.mask, gloss: it.gloss, blend: it.d.transparent, additive: it.d.blending == 2, mrt: false, mirror: true) } }
+        if weatherOn { for it in draws + kitItems.values { _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: it.d.transparent, additive: it.d.blending == 2, mrt: false, mirror: true) } }
         // ...and the blended twin of every opaque kit mesh, which a fade draws with (`FADED`).
         for it in kitItems.values where !it.d.transparent {
-            _ = try pipe(mask: it.mask, gloss: it.gloss, blend: true, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
-            if weatherOn { _ = try pipe(mask: it.mask, gloss: it.gloss, blend: true, additive: it.d.blending == 2, mrt: false, mirror: true) }
+            _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
+            if weatherOn { _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, mrt: false, mirror: true) }
         }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
         sd.usage = [.renderTarget, .shaderRead]
@@ -682,7 +695,7 @@ final class Renderer {
         return vd
     }
 
-    private func constants(mask: UInt32, mrt: Bool, gloss: UInt8 = 0) -> MTLFunctionConstantValues {
+    private func constants(mask: UInt32, mrt: Bool, gloss: UInt8 = 0, feats: UInt8 = 7) -> MTLFunctionConstantValues {
         let c = MTLFunctionConstantValues()
         var m = mask, r = mrt, g = mrt && glow, w = weatherOn, paint = gloss > 0, room = gloss > 1
         c.setConstantValue(&m, type: .uint, index: 0)
@@ -691,18 +704,25 @@ final class Renderer {
         c.setConstantValue(&w, type: .bool, index: 3)
         c.setConstantValue(&paint, type: .bool, index: 4)
         c.setConstantValue(&room, type: .bool, index: 5)
+        var isLite = lite, pave = feats & 1 != 0, lfade = feats & 2 != 0, water = feats & 4 != 0
+        c.setConstantValue(&isLite, type: .bool, index: 6)
+        c.setConstantValue(&pave, type: .bool, index: 7)
+        c.setConstantValue(&lfade, type: .bool, index: 8)
+        c.setConstantValue(&water, type: .bool, index: 9)
         return c
     }
 
     /// `mirror`: the wet ground's reflection pass (its own single-sampled target); everything else is
     /// the main pass, at the MSAA sample count.
-    private func pipe(mask: UInt32, gloss: UInt8 = 0, blend: Bool, additive: Bool = false, colorWrite: Bool = true, mrt mrtOverride: Bool? = nil,
+    private func pipe(mask: UInt32, gloss: UInt8 = 0, feats rawFeats: UInt8 = 7, blend: Bool, additive: Bool = false, colorWrite: Bool = true, mrt mrtOverride: Bool? = nil,
                       mirror: Bool = false) throws -> MTLRenderPipelineState {
         let mrt = mrtOverride ?? settings.ao
         let samples = mirror ? 1 : settings.msaa
-        let key = "\(mask)-\(gloss)-\(blend)-\(additive)-\(colorWrite)-\(mrt)-\(samples)"
+        let feats = lite ? rawFeats : 7   // off `lite` the three are uniform tests: one pipeline as before
+        let key = "\(mask)-\(gloss)-\(blend)-\(additive)-\(colorWrite)-\(mrt)-\(samples)" + (lite ? "-f\(feats)" : "")
         if let p = pipes[key] { return p }
-        let c = constants(mask: mask, mrt: mrt, gloss: gloss)
+        let c = constants(mask: mask, mrt: mrt, gloss: gloss, feats: feats)
+        if UserDefaults.standard.bool(forKey: "pipelog") { print("[pipekey] \(mask) \(gloss) \(feats) \(mrt ? 1 : 0) \(mrt && glow ? 1 : 0) \(weatherOn ? 1 : 0) \(blend ? 1 : 0) \(samples)") }
         let p = MTLRenderPipelineDescriptor()
         p.vertexDescriptor = vertexDescriptor(proc: mask != 0)
         p.vertexFunction = try lib.makeFunction(name: "vs_main", constantValues: c)
@@ -1265,7 +1285,7 @@ final class Renderer {
         for (it, u) in frameOpaque + frameTransparent {
             var uu = u
             let blended = it.d.transparent || u.flags & Renderer.FADED != 0
-            let pipe = try! self.pipe(mask: it.mask, gloss: it.gloss, blend: blended, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
+            let pipe = try! self.pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: blended, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
             // three writes depth from a transparent material too, unless it says not to; a fade
             // switches it off with `transparent`.
@@ -1731,7 +1751,7 @@ final class Renderer {
             if u.flags & (32 | 128 | 131072 | 524288) != 0 { continue }
             var uu = u
             let blended = it.d.transparent || u.flags & Renderer.FADED != 0
-            guard let pipe = try? self.pipe(mask: it.mask, gloss: it.gloss, blend: blended, additive: it.d.blending == 2, mrt: false, mirror: true) else { continue }
+            guard let pipe = try? self.pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: blended, additive: it.d.blending == 2, mrt: false, mirror: true) else { continue }
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
             let writes = u.flags & Renderer.FADED != 0 ? false : it.d.depthWrite ?? !it.d.transparent
             let ds: MTLDepthStencilState = it.d.depthTest == false ? depthOff : writes ? depthWrite : depthRead

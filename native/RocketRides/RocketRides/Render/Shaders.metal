@@ -26,6 +26,22 @@ constant bool useWeather [[function_constant(3)]];
 constant bool useGloss [[function_constant(4)]];
 constant bool useRoom [[function_constant(5)]];
 constant bool hasProc = procMask != 0u;
+// The lite build, for Apple GPU family 3 (the 2017 Apple TV 4K's A10X; Renderer.swift `lite`).
+// That generation's compiler inlines and unrolls everything into one function and its memory grows
+// far faster than the function does: the city's fs_main took 305 s and 10.4 GB offline for the
+// A10X against 0.6 s and 144 MB for an A12, and on the TV the compiler is killed at ~750 MB
+// (docs/native.md, "tvOS"). So under `isLite` the precise sine in the fog's hash goes (the
+// largest single cost), and the per-draw branches below become per-pipeline: a draw compiles the
+// paving, the L train's fade and the water only if it uses them. Off `isLite` (every other GPU)
+// all three stay plain uniform tests, so those pipelines are the same as before.
+constant bool liteC [[function_constant(6)]];
+constant bool isLite = is_function_constant_defined(liteC) && liteC;
+constant bool paveC [[function_constant(7)]];
+constant bool lfadeC [[function_constant(8)]];
+constant bool waterC [[function_constant(9)]];
+constant bool usePave = !isLite || (is_function_constant_defined(paveC) && paveC);
+constant bool useLFade = !isLite || (is_function_constant_defined(lfadeC) && lfadeC);
+constant bool useWater = !isLite || (is_function_constant_defined(waterC) && waterC);
 
 struct VIn {
     float3 pos [[attribute(0)]];
@@ -305,7 +321,12 @@ static float3 gradeDisplay(constant Frame& f, texture3d<float> lut, float3 displ
 }
 
 // Value noise off the sine hash, as the fog bank's GLSL and nodes have it.
-static float fhash(float2 p) { return fract(precise::sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+// isLite: the fast sine, as the weather's cloudHash already uses; the precise one is software on the
+// A10X and was most of its compile (64 s and 4.6 GB down to 5 s and 0.5 GB for the plainest pipeline).
+static float fhash(float2 p) {
+    float x = dot(p, float2(127.1, 311.7));
+    return fract((isLite ? sin(x) : precise::sin(x)) * 43758.5453);
+}
 static float fnoise(float2 p) {
     float2 i = floor(p), fr = fract(p);
     float2 u = fr * fr * (3.0 - 2.0 * fr);
@@ -954,9 +975,15 @@ fragment FOut fs_main(VOut in [[stage_in]],
         if (alpha <= h) discard_fragment();
         alpha = 1.0;
     }
-    if (d.flags & 1073741824u) {
+    // isLite: the L's dither discard waits for the end of the shader. Measured for the A10X, an early
+    // discard here cost its compiler 530 MB on its own (860 MB against 337 MB for the paint + fade
+    // pipeline); a fragment discarded late writes exactly what one discarded early does.
+    bool lateKill = false;
+    if (useLFade && (d.flags & 1073741824u)) {
         float keep = lKeep(f, in.wpos);
-        if (keep < 0.999 && keep < lBayer(in.pos.xy)) discard_fragment();
+        bool kill = keep < 0.999 && keep < lBayer(in.pos.xy);
+        if (isLite) lateKill = kill;
+        else if (kill) discard_fragment();
     }
     if (d.alphaTest > 0.0 && alpha < d.alphaTest) discard_fragment();
     if (useWeather && (d.flags & 262144u)) {
@@ -986,7 +1013,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float3 n = normalize(in.nrm);
         if (!front) n = -n;
         float wet = 0.0;
-        if (d.water != 0) {
+        if (useWater && d.water != 0) {
             // The wave normal stands in for the mesh's, for the surface's own light too (normalNode).
             wet = d.water >= 2 ? 1.0 : pow(clamp(in.wpos.y / W.k0.y, 0.0, 1.0), 3.0);
             n = waterSmooth(W, in.wpos.xz, wet * W.k3.y);
@@ -1079,7 +1106,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
             }
             lin += windowStreaks(pt, in.wpos, in.gObj, f.camPos.xyz, direct, fill, albedo, d.glossInvHalf.w, useRoom);
         }
-        if ((d.flags & 512) && V.on.x > 0.5) {
+        if (usePave && (d.flags & 512) && V.on.x > 0.5) {
             // The paved junction, on the ground only (PropLightingModel.finish): encode, pave, decode.
             lin = mix(lin, albedo, V.albedoView.x);
             lin = toLinear(paving(V, toDisplay(lin), in.wpos, base, albedo, roadPaint));
@@ -1088,7 +1115,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         // shadow tint and the paving, before the haze. Only where the map says it has rained.
         if (useWeather && wt.here > 0.0)
             lin = wetFinish(lin, in.wpos, in.pos.xy / wu.screenSize.xy, direct, wt, wu, mirror, weatherClamp);
-        if (d.water != 0) {
+        if (useWater && d.water != 0) {
             float3 h = normalize(f.sunDir.xyz + normalize(f.camPos.xyz - in.wpos));
             float3 lightColor = f.sunColor.rgb * sh * cloudSunK;
             float3 spec = lightColor * pow(saturate(dot(n, h)), W.k5.w);
@@ -1109,6 +1136,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
     // The bloom's share (game/gpubloom.js writeGlow): the light before the haze, graded, a quarter of
     // it to fit the 8-bit attachment (GLOW_RANGE), blended by the fragment's own alpha.
     if (useGlow) o.glow = float4(d.bloom > 0.0 ? gradeDisplay(f, lut, lin * d.bloom) / 4.0 : float3(0.0), alpha);
+    if (isLite && lateKill) discard_fragment();
     return o;
 }
 
