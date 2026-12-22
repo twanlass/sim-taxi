@@ -20,7 +20,7 @@ import { DIR, LANE_TO_KERB, isSegmentClosed, junctionReach, lineX } from './grid
 // through"). The lane runs straight through the block toward +Z: in off the −Z road's +X lane with a
 // right turn, under the canopy, and out over the +Z kerb with a right turn onto that road's −X lane,
 // with most of the block's width before the next hold line. The pump island stands on the lane's
-// +X side, along the whole of the canopy's outer edge with its columns holding that edge up at the
+// +X side, along the canopy's outer edge with its columns holding that edge up at the
 // corners (Tyler, 2026-11-29), and nothing crosses it.
 //
 // Until 2026-12-22 it was the burger joint's lane, run the other way: in off the +Z road, down −Z,
@@ -66,11 +66,11 @@ const ISLAND_SPREAD = 1.5;       // each island off the canopy's middle, along X
 const ISLAND = { w: 0.7, l: 3.4, h: 0.15 };
 const PUMP = { w: 0.55, l: 0.9, h: 1.5 };
 /**
- * Each of the island's two pumps off its middle, along Z: 2.7 of daylight between them and 0.57 to
+ * Each of the island's two pumps off its middle, along Z: 2.5 of daylight between them and 0.17 to
  * each column. A pump has to stay 0.73 short of the column in front of it, middle to middle, or
  * the column cuts the sightline off its face (the probe's ray).
  */
-const PUMP_SPREAD = 1.8;
+const PUMP_SPREAD = 1.7;
 
 // --- The pump lane (see the note at the top) -------------------------------------------
 /**
@@ -92,8 +92,9 @@ const REVERSE_OUT = 0.35;
  * (1.7 × TAXI_SCALE 1.18 wide) and the island.
  */
 const ISLAND_OUT = 0.4;
-/** ...and this far in from the canopy's edge at each end, so a post stands under each corner. */
-const ISLAND_END = 0.3;
+/** ...and this far in from the canopy's edge at each end, a post just inside it. 0.3 put the posts
+ *  right under the corners (Tyler, 2026-12-21: "bring in the posts from either end just a bit"). */
+const ISLAND_END = 0.8;
 
 const SIGN_IN = 1.0;
 const SIGN_H = 5.4;              // to the panel's middle, before SIGN_SCALE
