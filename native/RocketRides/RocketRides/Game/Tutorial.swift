@@ -30,6 +30,9 @@ final class Tutorial {
     static let RIDER_TITLE = "Rider"
     // World height the bubble's pointer aims at: over the rider's crystal, and over the taxi's roof.
     static let RIDER_TIP_Y = 8.0
+    // With no room over the marker the rider's perched card stands beside them and points here: the
+    // figure's shoulders, under the floating pie.
+    static let RIDER_SIDE_Y = 1.6
     static let TAXI_TIP_Y = 2.8
     static let OPENING_HOLD = 0.25
     static let HANDOFF = 0.35
@@ -102,6 +105,11 @@ final class Tutorial {
         coachOpen = true
         h.onRunning(true)
         wait = Tutorial.OPENING_HOLD
+    }
+
+    /// A perched card's lower aim point (the rider's shoulders), for standing beside them.
+    func besidePoint() -> (x: Double, y: Double)? {
+        anchor == .rider ? spotAt.map { h.project($0.x, Tutorial.RIDER_SIDE_Y, $0.z) } : nil
     }
 
     /// The pointer's screen point for the current anchor (the boost pedal's is the HUD's own).
@@ -216,7 +224,10 @@ final class Tutorial {
             if !controller.isGliding() {
                 state.step = "rider"
                 anchor = .rider
-                bubble.show(Tutorial.RIDER_TITLE, Tutorial.LINES.rider, tag: true)
+                // Stood on the rider, untitled, rather than docked with a "…" tag on them (Tyler,
+                // 2026-12-22: "put the actual speech bubble on the marker"). Web `?hailbubble=classic`.
+                bubble.perch(true)
+                bubble.show("", Tutorial.LINES.rider, tag: true)
             }
             return
         }

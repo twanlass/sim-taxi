@@ -20,6 +20,9 @@ final class CoachBubble: SpeechBubble {
     /// A tap finished this line before it had typed out: the UI shows it whole. (The UI types on
     /// its own clock, so the game's own typing ending is not news to it.)
     private(set) var cutShort = false
+    /// The next line stands on its talker (`perch`), set for one `show`.
+    private(set) var perched = false
+    private var perchNext = false
 
     init(onDismiss: @escaping () -> Void) {
         model = SpeechModel(typing: true, onDismiss: onDismiss)
@@ -30,6 +33,8 @@ final class CoachBubble: SpeechBubble {
         serial += 1
         cutShort = false
         tagged = tag
+        perched = perchNext
+        perchNext = false
         self.title = title; self.line = line
         model.show(title, line, { nil }, tag: tag)
     }
@@ -40,6 +45,7 @@ final class CoachBubble: SpeechBubble {
     }
     func pace(_ seconds: Double) { model.pace(seconds) }
     func update(_ dt: Double) { model.update(dt) }
+    func perch(_ on: Bool) { perchNext = on }
 }
 
 final class ShellWire {

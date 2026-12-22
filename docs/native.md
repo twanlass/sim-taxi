@@ -2366,6 +2366,17 @@ against), folded under the lawn when the gate goes. A wall smash no longer fires
 starburst, and a scrape or bump on the wall throws stone dust in `TaxiFx.freeWallSparks` instead of
 sparks.
 
+## The rider's hail stands on the rider (port of #965)
+
+The tutorial's "Hey! Taxi!" is perched rather than docked: `Tutorial` calls `bubble.perch(true)`
+before the line (untitled), `CoachBubble.perched` carries it to `ShellBridge`, which also feeds the
+lower aim point (`Tutorial.besidePoint`, the rider's shoulders at `RIDER_SIDE_Y`) into
+`AnchorLive.beside`. `SpeechView`'s `PerchedCard` draws the card with its pointer, above the point
+over the marker when it fits on the glass and otherwise beside the rider (`placeSpeech`'s
+`beside`), and no tag. Its size is measured off `SpeechTextUIView` rather than the drawn card.
+Not ported: `?hailbubble=classic`, and the web's "a tap on the card picks the rider" (a tap
+anywhere still answers the line, as before).
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is
