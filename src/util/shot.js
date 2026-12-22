@@ -622,6 +622,15 @@ export function getSnowClearClassic() {
   return new URLSearchParams(window.location.search).get('snowclear') === 'classic';
 }
 
+/**
+ * `?skating=classic` — the rink's four to six skaters in coats going round in lanes, all one way,
+ * instead of three or four skating freely, the girls in earmuffs and one of them doing tricks
+ * (game/rink.js).
+ */
+export function getSkatingClassic() {
+  return new URLSearchParams(globalThis.window?.location?.search ?? '').get('skating') === 'classic';
+}
+
 /** `?pond=classic` — the lobed round duck pond instead of the rink-shaped one (city/pond.js). */
 export function getPondClassic() {
   return new URLSearchParams(globalThis.window?.location?.search ?? '').get('pond') === 'classic';

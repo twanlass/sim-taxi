@@ -219,7 +219,7 @@ import { streetAt, routeDrives, STREET_TAP_MAX_DETOUR } from './game/streettap.j
 import { createPathDrag } from './game/pathdrag.js';
 import { getActiveShot, getSeed, isSeedPinned, getRunSeed, getCarCount, getDifficultyPin, getDifficultyMode,
   getSafeMode, safeModeSource, getPixelRatioCap, getRenderScale, getSharpen,
-  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSnow, getHoliday, snowAllowed, snowForced, getSquallRampClassic, getLightningClassic, getSnowClearClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
+  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSnow, getHoliday, snowAllowed, snowForced, getSquallRampClassic, getLightningClassic, getSnowClearClassic, getSkatingClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
 import { createParcelSystem, TAP_MAX_DETOUR } from './game/parcels.js';
 import { createRobbery } from './game/robbery.js';
 import { createRadio, LOST_CALL, ROBBERY_CALL } from './game/radio.js';
@@ -1296,7 +1296,7 @@ const hoopers = createHoopers(scene, makeRng(runSeed + 313), props.court, { watc
 // ducks floating on it (game/rink.js). Run seed, like the ducks: who is out on the ice is the
 // situation.
 const frozenPond = holiday && props.pond?.shape === 'rink' ? props.pond : null;
-const rink = createRink(scene, makeRng(runSeed + 353), frozenPond, { watch: scatterWatch });
+const rink = createRink(scene, makeRng(runSeed + 353), frozenPond, { watch: scatterWatch, classic: getSkatingClassic() });
 // And the boom box on the lawn beside it, playing to them. Where it stands is the map's
 // (`planBoombox`, in the props stream without a draw); which notes it puts out is the run's.
 const boombox = createBoombox(scene, makeRng(runSeed + 317), props.boombox);
@@ -4543,10 +4543,11 @@ collisions.onImpact(({ x, z, speed, closing, other }) => {
 //
 // Priced as a car hit is, off the speed straight into it (`impactDamage`, sim/collisions.js), at
 // `WALL_HIT_SHARE` of it: a wall that gives way is a softer stop than a car that does not. At the
-// gas's top (16) that is 15 HP, on Loco (24) 21. And it stacks like any other hit, so a taxi
+// gas's top (16) that is 6 HP, on Loco (24) 8 (was half a car hit, 15 and 21, until Tyler,
+// 2026-12-22: "tune down the damage the cemetery wall causes"). And it stacks like any other hit, so a taxi
 // already smoking can wreck on it (Tyler, 2026-10-06: "I want to preserve the big hits going fast
 // wreck the taxi"). The hole stays for the run; Play again rebuilds it.
-const WALL_HIT_SHARE = 0.5;
+const WALL_HIT_SHARE = 0.2;
 const graveWall = graveyard?.wall ?? null;
 const wallRubble = graveWall ? createWallBreak({ stone: paletteColor('graveWall'), cap: paletteColor('graveWallCap') }) : null;
 if (wallRubble) scene.add(wallRubble.group);

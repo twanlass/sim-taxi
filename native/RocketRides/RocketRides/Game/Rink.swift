@@ -10,7 +10,11 @@ import Foundation
 //
 // The figures are drawn from the kit: each skater is a clone of `rink-specimen-<coat>-<hair>`
 // (tools/kit.mjs) under the kit's `rink-skaters` group, since the web bakes the coat and the hair
-// into the torso's vertex colours (`bind`).
+// into the torso's vertex colours (`bind`). A girl is `rink-girl-<coat>-<hair>-<hairdo>-<muffs>`.
+//
+// Two rinks, as on the web: free skating (the default since 2026-12-22, `createFreeRink`: three or
+// four skaters going where they like, the first two girls, the first a show-off doing spirals,
+// jumps and spins) and the lanes (`classic: true`, `?skating=classic`, `createLaneRink`).
 
 /// One skater per this much ice, clamped to COUNT.
 private let AREA_PER = 12.0
@@ -66,17 +70,78 @@ func lanePoint(_ lane: RinkLane, _ s: Double) -> RinkPoint {
 }
 func laneLength(_ lane: RinkLane) -> Double { 4 * (lane.hx - lane.r) + 4 * (lane.hz - lane.r) + 2 * Double.pi * lane.r }
 
+// --- Skating freely (game/rink.js `createFreeRink`) ---
+private let FREE_COUNT = (3, 4)
+private let FREE_AREA_PER = 16.0
+private let AIM_IN = 1.0
+private let HOLD_IN = 0.55
+private let LOOK = 1.3
+private let TURN_R = 0.9
+private let TURN_MIN = 1.4
+private let STEER = 2.2
+private let AVOID = 2.0
+private let MEET_T = 2.0
+private let DODGE = 10.0
+private let APART = 0.95
+private let MARK_NEAR = 1.2
+private let MARK_TIME = 7.0
+private let CROSS = 0.2
+private let GIRLS = 0.3
+/// `MUFFS`: `PALETTE.earmuffWhite`, `PALETTE.earmuffPink`.
+let RINK_MUFFS: [UInt32] = [0xF3EFE8, 0xEE86AE]
+let RINK_TIGHTS: UInt32 = 0xD9C7BC
+/// `hairdo`: index 0 "long", 1 "ponytail".
+let RINK_HAIRDOS = ["long", "ponytail"]
+private let TRICK_GAP = (3.0, 6.0)
+private let TRICKS = ["spiral", "jump", "spin"]
+private let SPIRAL_TIME = 2.0
+private let JUMP_AIR = 0.6
+private let JUMP_HIGH = 0.75
+private let JUMP_TURNS = 1.5
+private let LAND_TIME = 1.0
+private let SPIN_STOP = 0.7
+private let SPIN_TIME = 2.6
+private let SPIN_OUT = 0.5
+private let SPIN_RATE = (1.0, 2.6)
+private let TRICK_ROOM = 1.8
+
+private func angleTo(_ a: Double, _ b: Double) -> Double { atan2(sin(b - a), cos(b - a)) }
+private func smoothK(_ k: Double) -> Double { k * k * (3 - 2 * k) }
+private func jsSign(_ v: Double) -> Double { v > 0 ? 1 : v < 0 ? -1 : 0 }
+
+/// `clampIn`: back inside a rounded rectangle about the origin if outside it.
+private func clampIn(_ x: Double, _ z: Double, _ hx: Double, _ hz: Double, _ rc: Double) -> (x: Double, z: Double) {
+    let cx = hx - rc, cz = hz - rc
+    let qx = abs(x) - cx, qz = abs(z) - cz
+    if qx > 0 && qz > 0 {
+        let d = hypot(qx, qz)
+        if d > rc { return (jsSign(x) * (cx + (qx * rc) / d), jsSign(z) * (cz + (qz * rc) / d)) }
+        return (x, z)
+    }
+    return (max(-hx, min(hx, x)), max(-hz, min(hz, z)))
+}
+
 final class Rink {
     final class Skater {
         let kid: Bool
         let coat: UInt32, coatIndex: Int
         let hair: UInt32, hairIndex: Int
+        /// The lane (classic), or -1 skating freely.
         let lane: Int
         var s: Double
         var speed: Double
         let pace: Double
         var phase: Double
         var lean = 0.0
+        // Skating freely: a girl's look, where she is on the ice (pond-relative), and the show-off's move.
+        var girl = false, showOff = false
+        var hairdo = 0, muffs = 0
+        var px = 0.0, pz = 0.0, heading = 0.0, turn = 0.0, lift = 0.0
+        var mark: (x: Double, z: Double) = (0, 0)
+        var markFor = 0.0
+        var trick: String? = nil
+        var trickT = 0.0, nextTrick = 0.0, spinYaw = 0.0
+        var nextKind = 0
         /// The web's `holder` (a kid's scaled by RINK_KID_SCALE) and the figure in it.
         let holder = T3Object()
         let person = Person()
@@ -101,14 +166,22 @@ final class Rink {
     private let pondX: Double, pondZ: Double, waterY: Double
     private let ice: (hx: Double, hz: Double, rc: Double)
     private let watch: TaxiWatch?
+    /// Skating freely (the default), or the lanes (`?skating=classic`).
+    let free: Bool
+    private let rng: Rng
+    private var hold = (hx: 0.0, hz: 0.0, rc: 0.0)
+    private var aim = (hx: 0.0, hz: 0.0)
 
     /// `ice` is `rinkSurface(pond)` (city/pond.js L409), `pond` the rink-shaped pond's centre,
     /// `waterY` `POND_WATER_Y`. `rng` is `makeRng(runSeed + 353)`. `watch` is the taxi as
     /// game/scatter.js sees it; nil (`?scatter=classic`) and the taxi drives through them.
     init(rng: Rng, pondX: Double, pondZ: Double, ice: (hx: Double, hz: Double, rc: Double), waterY: Double,
-         watch: TaxiWatch? = nil) {
+         watch: TaxiWatch? = nil, classic: Bool = false) {
         self.pondX = pondX; self.pondZ = pondZ; self.waterY = waterY
         self.ice = ice; self.watch = watch
+        self.free = !classic
+        self.rng = rng
+        if free { initFree(); return }
         let area = 4 * ice.hx * ice.hz
         let count = max(COUNT.0, min(COUNT.1, Int(jsRound(area / AREA_PER))))
         let deepest = min(ice.hx, ice.hz) - MIN_TURN - 0.1
@@ -139,8 +212,9 @@ final class Rink {
         update(0)
     }
 
-    /// Where a skater's place on the lane is (`sk.home`).
+    /// Where a skater's place on the lane is (`sk.home`); skating freely, where they were.
     private func home(_ sk: Skater) -> (x: Double, z: Double) {
+        if free { return (pondX + sk.px, pondZ + sk.pz) }
         let p = lanePoint(lanes[sk.lane], sk.s)
         return (pondX + p.x, pondZ + p.z)
     }
@@ -151,6 +225,7 @@ final class Rink {
     }
 
     func update(_ dt: Double) {
+        if free { updateFree(dt); return }
         for i in skaters.indices {
             let sk = skaters[i]
             if let dodge = sk.dodge, let watch {
@@ -195,9 +270,9 @@ final class Rink {
         if holders.count < skaters.count {
             guard let specimens = rig.kit.node("rink-specimens") else { return ["rink-specimens"] }
             for sk in skaters.dropFirst(holders.count) {
-                guard let spec = rig.kit.node("rink-specimen-\(sk.coatIndex)-\(sk.hairIndex)", under: specimens) else {
-                    return ["rink-specimen-\(sk.coatIndex)-\(sk.hairIndex)"]
-                }
+                let name = sk.girl ? "rink-girl-\(sk.coatIndex)-\(sk.hairIndex)-\(sk.hairdo)-\(sk.muffs)"
+                    : "rink-specimen-\(sk.coatIndex)-\(sk.hairIndex)"
+                guard let spec = rig.kit.node(name, under: specimens) else { return [name] }
                 holders.append(rig.kit.clone(spec, under: root))
             }
         }
@@ -205,6 +280,249 @@ final class Rink {
         for (sk, node) in zip(skaters, holders) { missing += rig.bind(sk.holder, to: node) }
         for extra in holders.dropFirst(skaters.count) { extra.visible = false }
         return missing
+    }
+}
+
+// --- game/rink.js `createFreeRink`, in the web's order ---
+extension Rink {
+    private func inside(_ x: Double, _ z: Double, _ margin: Double) -> Bool {
+        roundRectDist(x, z, ice.hx, ice.hz, ice.rc) < -margin
+    }
+
+    /// `nextMark`: on round the rink anticlockwise from where they are, or now and then across it.
+    fileprivate func nextMark(_ sk: Skater) -> (x: Double, z: Double) {
+        if rng.chance(CROSS) {
+            let x = rng.range(-aim.hx, aim.hx)
+            return (x, rng.range(-aim.hz, aim.hz))
+        }
+        let here = atan2(sk.pz / aim.hz, sk.px / aim.hx)
+        let a = here + rng.range(0.8, 1.7)
+        let f = rng.range(0.45, 1)
+        return (cos(a) * aim.hx * f, sin(a) * aim.hz * f)
+    }
+
+    fileprivate func initFree() {
+        let area = 4 * ice.hx * ice.hz
+        let count = max(FREE_COUNT.0, min(FREE_COUNT.1, Int(jsRound(area / FREE_AREA_PER))))
+        hold = (ice.hx - HOLD_IN, ice.hz - HOLD_IN, max(ice.rc - HOLD_IN, 0.05))
+        aim = (max(0.3, ice.hx - AIM_IN), max(0.3, ice.hz - AIM_IN))
+        for i in 0..<count {
+            let showOff = i == 0
+            let girl = i < 2 || (i < count - 1 && rng.chance(GIRLS))
+            let kid = !showOff && rng.chance(KIDS)
+            let hair = rng.pick(Array(RINK_HAIR.indices))
+            var hairdo = 0, muffs = 0
+            if girl {
+                hairdo = rng.chance(0.5) ? 0 : 1
+                muffs = rng.pick(Array(RINK_MUFFS.indices))
+            }
+            let a = (Double(i) / Double(count)) * Double.pi * 2 + rng.range(-0.3, 0.3)
+            let f = rng.range(0.5, 0.95)
+            let x = cos(a) * aim.hx * f
+            let z = sin(a) * aim.hz * f
+            let pace = rng.range(SKATE_SPEED.0, SKATE_SPEED.1) * (kid ? 0.8 : 1)
+            let phase = rng.range(0, Double.pi * 2)
+            let sk = Skater(kid: kid, coatIndex: i % RINK_COATS.count, hairIndex: hair, lane: -1, s: 0, speed: pace, phase: phase)
+            sk.girl = girl; sk.showOff = showOff; sk.hairdo = hairdo; sk.muffs = muffs
+            sk.px = x; sk.pz = z
+            sk.heading = atan2(-sin(a) * aim.hx, cos(a) * aim.hz)
+            sk.nextTrick = rng.range(2, TRICK_GAP.1)
+            sk.nextKind = rng.int(0, TRICKS.count - 1)
+            sk.mark = nextMark(sk)
+            group.add(sk.holder)
+            skaters.append(sk)
+        }
+        if watch != nil {
+            for sk in skaters {
+                sk.dodge = Dodger(person: sk.person, onBegin: { [unowned sk] in sk.trick = nil; sk.spinYaw = 0 })
+            }
+        }
+        updateFree(0)
+    }
+
+    /// `room`: clear of the boards and of everybody, and (a jump) clear ice ahead for the flight.
+    private func room(_ sk: Skater, _ kind: String) -> Bool {
+        if !inside(sk.px, sk.pz, 1.0) { return false }
+        for o in skaters where o !== sk && hypot(o.px - sk.px, o.pz - sk.pz) < TRICK_ROOM { return false }
+        if kind == "jump" {
+            let run = sk.speed * (JUMP_AIR + LAND_TIME * 0.6) + 0.5
+            if !inside(sk.px + sin(sk.heading) * run, sk.pz + cos(sk.heading) * run, 1.0) { return false }
+        }
+        return sk.speed > 1.4
+    }
+
+    /// `steer`: the mark, round the others, off the boards; returns the wanted pace.
+    private func steer(_ sk: Skater, _ dt: Double) -> Double {
+        sk.markFor += dt
+        if hypot(sk.mark.x - sk.px, sk.mark.z - sk.pz) < MARK_NEAR || sk.markFor > MARK_TIME {
+            sk.mark = nextMark(sk)
+            sk.markFor = 0
+        }
+        var dodge = 0.0
+        var threat = 0.0
+        var pace = sk.pace
+        let vx = sin(sk.heading) * sk.speed
+        let vz = cos(sk.heading) * sk.speed
+        for o in skaters where o !== sk {
+            let rx = o.px - sk.px
+            let rz = o.pz - sk.pz
+            if hypot(rx, rz) > AVOID + 1.5 { continue }
+            let ux = sin(o.heading) * o.speed - vx
+            let uz = cos(o.heading) * o.speed - vz
+            let uu = ux * ux + uz * uz
+            let t = uu > 1e-6 ? max(0, min(MEET_T, -(rx * ux + rz * uz) / uu)) : 0
+            let cx = rx + ux * t
+            let cz = rz + uz * t
+            let miss = hypot(cx, cz)
+            if miss > AVOID { continue }
+            let w = (1 - miss / AVOID) * (1 - 0.6 * (t / MEET_T))
+            let bearing = angleTo(sk.heading, atan2(cx, cz))
+            if abs(bearing) > 2.2 { continue }
+            dodge -= (bearing >= 0 ? 1 : -1) * w * DODGE
+            threat = max(threat, w)
+            if abs(bearing) < 1.1 { pace = min(pace, sk.pace * max(0.3, 1 - 1.4 * w)) }
+        }
+        var want = angleTo(sk.heading, atan2(sk.mark.x - sk.px, sk.mark.z - sk.pz)) * STEER * (1 - min(1, threat * 1.5)) + dodge
+        let ax = sk.px + sin(sk.heading) * LOOK
+        let az = sk.pz + cos(sk.heading) * LOOK
+        let edge = roundRectDist(ax, az, ice.hx, ice.hz, ice.rc) + AIM_IN
+        if edge > 0 { want += angleTo(sk.heading, atan2(-sk.px, -sk.pz)) * STEER * (1 + edge * 3) }
+        let mx = max(TURN_MIN, sk.speed / TURN_R)
+        let turn = max(-mx, min(mx, want))
+        sk.turn += (turn - sk.turn) * min(1, dt * 5)
+        return pace * (1 - 0.25 * min(1, abs(sk.turn) / mx))
+    }
+
+    /// `trickStep`: the show-off's move under way; returns its lift and whether it is over.
+    private func trickStep(_ sk: Skater, _ dt: Double) -> (lift: Double, done: Bool) {
+        sk.trickT += dt
+        let t = sk.trickT
+        var lift = 0.0
+        var done = false
+        var glide = 0.15
+        if sk.trick == "spiral" {
+            let k = smoothK(min(1, t / 0.4, (SPIRAL_TIME - t) / 0.5))
+            sk.person.iceTrick("spiral", k)
+            done = t >= SPIRAL_TIME
+        } else if sk.trick == "jump" {
+            if t < JUMP_AIR {
+                let u = t / JUMP_AIR
+                lift = 4 * JUMP_HIGH * u * (1 - u)
+                sk.spinYaw = JUMP_TURNS * Double.pi * 2 * smoothK(u)
+                sk.person.iceTrick("tuck", 1)
+                glide = 0
+            } else {
+                sk.spinYaw = 0
+                let u = (t - JUMP_AIR) / LAND_TIME
+                sk.person.iceTrick("spiral", smoothK(min(1, (1 - u) * 1.6)))
+                done = u >= 1
+            }
+        } else if sk.trick == "spin" {
+            let a = SPIN_STOP
+            let b = a + SPIN_TIME
+            if t < a {
+                sk.speed *= max(0, 1 - dt * 3.5)
+                sk.turn += (2.5 - sk.turn) * min(1, dt * 6)
+                sk.person.iceTrick("spin", 0)
+            } else if t < b {
+                let u = (t - a) / SPIN_TIME
+                let k = smoothK(min(1, u * 1.5, (1 - u) * 6))
+                let rate = SPIN_RATE.0 + (SPIN_RATE.1 - SPIN_RATE.0) * k
+                sk.speed *= max(0, 1 - dt * 6)
+                sk.spinYaw += rate * Double.pi * 2 * dt
+                sk.person.iceTrick("spin", k)
+            } else {
+                if sk.spinYaw != 0 {
+                    sk.heading += sk.spinYaw
+                    sk.spinYaw = 0
+                    sk.turn = 0
+                    sk.mark = nextMark(sk)
+                    sk.markFor = 0
+                }
+                let u = (t - b) / SPIN_OUT
+                sk.speed += (sk.pace - sk.speed) * min(1, dt * 2.5)
+                sk.phase += sk.speed * dt * STRIDE * Double.pi
+                sk.person.iceSkate(sk.phase, 0)
+                done = u >= 1
+            }
+        }
+        sk.speed *= max(0, 1 - glide * dt)
+        sk.turn *= sk.trick == "spin" && t < SPIN_STOP ? 1 : max(0, 1 - dt * 2)
+        return (lift, done)
+    }
+
+    private func onIceFree(_ x: Double, _ z: Double) -> Bool { inside(x - pondX, z - pondZ, 0.3) }
+
+    fileprivate func updateFree(_ dt: Double) {
+        for sk in skaters {
+            if let dodge = sk.dodge, let watch {
+                let env = DodgeEnv(free: { [unowned self] x, z in self.onIceFree(x, z) }, home: { [unowned self, unowned sk] in self.home(sk) })
+                if dodge.update(dt, pondX + sk.px, pondZ + sk.pz, sk.holder.rotation.y, watch, env) {
+                    let p = dodge.position()
+                    dodge.apply(sk.holder, onIceFree(p.x, p.z) ? waterY : KERB_H + 0.01)
+                    continue
+                }
+            }
+            sk.lift = 0
+            if sk.trick != nil {
+                let r = trickStep(sk, dt)
+                sk.lift = r.lift
+                if r.done {
+                    sk.trick = nil
+                    sk.nextTrick = rng.range(TRICK_GAP.0, TRICK_GAP.1)
+                }
+            } else {
+                let pace = steer(sk, dt)
+                sk.speed += (pace - sk.speed) * min(1, dt * 1.5)
+                sk.phase += sk.speed * dt * STRIDE * Double.pi
+                if sk.showOff {
+                    sk.nextTrick -= dt
+                    let kind = TRICKS[sk.nextKind]
+                    if sk.nextTrick <= 0 && room(sk, kind) {
+                        sk.trick = kind
+                        sk.trickT = 0
+                        sk.spinYaw = 0
+                        sk.nextKind = (sk.nextKind + 1 + rng.int(0, TRICKS.count - 2)) % TRICKS.count
+                    }
+                }
+            }
+            sk.heading += sk.turn * dt
+            sk.px += sin(sk.heading) * sk.speed * dt
+            sk.pz += cos(sk.heading) * sk.speed * dt
+            sk.s += sk.speed * dt
+        }
+        let dodging: (Skater) -> Bool = { $0.dodge?.active() ?? false }
+        for _ in 0..<2 {
+            for a in skaters.indices {
+                for b in (a + 1)..<max(a + 1, skaters.count) {
+                    let p = skaters[a], q = skaters[b]
+                    if dodging(p) || dodging(q) { continue }
+                    let dx = q.px - p.px
+                    let dz = q.pz - p.pz
+                    let d = hypot(dx, dz)
+                    if d >= APART { continue }
+                    let nx = d > 1e-6 ? dx / d : 1
+                    let nz = d > 1e-6 ? dz / d : 0
+                    let push = (APART - d) / 2
+                    p.px -= nx * push; p.pz -= nz * push
+                    q.px += nx * push; q.pz += nz * push
+                }
+            }
+            for sk in skaters where !dodging(sk) {
+                let c = clampIn(sk.px, sk.pz, hold.hx, hold.hz, hold.rc)
+                sk.px = c.x
+                sk.pz = c.z
+            }
+        }
+        for sk in skaters where !dodging(sk) {
+            if sk.trick == nil {
+                let tilt = max(-LEAN_MAX, min(LEAN_MAX, LEAN_GAIN * 4 * sk.speed * sk.turn))
+                sk.lean += (tilt - sk.lean) * min(1, dt * 4)
+                sk.person.iceSkate(sk.phase, sk.lean)
+            } else { sk.lean = 0 }
+            sk.holder.position = T3Vec(pondX + sk.px, waterY + sk.lift, pondZ + sk.pz)
+            sk.holder.rotation = T3Vec(0, sk.heading + sk.spinYaw, 0)
+        }
     }
 }
 

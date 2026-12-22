@@ -163,7 +163,8 @@ const hoopers = createHoopers(scene, makeRng(run + 313), court, { watch });
 const boombox = createBoombox(scene, makeRng(run + 317), props.boombox);
 const skaters = createSkaters(scene, makeRng(run + 349), park, { stiff: false, push: true, deep: true, sparks, watch });
 // main.js L1282 on a Snow Day: the rink-shaped pond frozen, people skating on it.
-const rink = createRink(scene, makeRng(run + 353), props.pond, { watch });
+// The app still has the lanes (docs/native.md, the rink's free skaters, not ported).
+const rink = createRink(scene, makeRng(run + 353), props.pond, { watch, classic: true });
 const groups = [hoopers.group, boombox.group, skaters.group, rink.group].filter((g) => g.parent);
 
 // The node trees, as tools/rrsc.mjs writes the kit's (`dumpInPage`, `tree`).
