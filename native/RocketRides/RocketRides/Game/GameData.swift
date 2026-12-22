@@ -64,13 +64,13 @@ struct GraveWallData {
         var alongX: Bool, nx: Double, nz: Double, pier: Bool
         var wallRange: (Int, Int), copeRange: (Int, Int)
     }
-    struct Marker { var x: Double, z: Double, r: Double, floor: Double, height: Double, kind: String, range: (Int, Int) }
+    struct Marker { var x: Double, z: Double, r: Double, floor: Double, height: Double, kind: String, range: (Int, Int); var glowRange: (Int, Int)? = nil }
     struct Graffiti { var x: Double, z: Double, nx: Double, nz: Double, tx: Double, tz: Double, w: Double, range: (Int, Int) }
     var chunks: [Chunk] = []
     var markers: [Marker] = []
     var graffiti: [Graffiti] = []
     /// The baked meshes' vertex counts, to check the bake against before writing into it.
-    var vertices: (wall: Int, stones: Int, graffiti: Int) = (0, 0, 0)
+    var vertices: (wall: Int, stones: Int, graffiti: Int, glow: Int) = (0, 0, 0, 0)
     var dims = WallDims()
     /// `graveWall`, `graveWallCap`, `graveStone`, `statueStone`, as hex.
     var colors: [String: Int] = [:]
@@ -86,14 +86,15 @@ struct GraveWallData {
         }
         g.markers = (root["markers"] as? [[String: Any]] ?? []).map {
             Marker(x: d($0["x"]), z: d($0["z"]), r: d($0["r"]), floor: d($0["floor"]), height: d($0["height"]),
-                   kind: $0["kind"] as? String ?? "stone", range: r($0["range"]))
+                   kind: $0["kind"] as? String ?? "stone", range: r($0["range"]),
+                   glowRange: $0["glowRange"] == nil || $0["glowRange"] is NSNull ? nil : r($0["glowRange"]))
         }
         g.graffiti = (root["graffiti"] as? [[String: Any]] ?? []).map {
             Graffiti(x: d($0["x"]), z: d($0["z"]), nx: d($0["nx"]), nz: d($0["nz"]), tx: d($0["tx"]), tz: d($0["tz"]),
                      w: d($0["w"]), range: r($0["range"]))
         }
         if let v = root["vertices"] as? [String: Any] {
-            g.vertices = (Int(d(v["wall"])), Int(d(v["stones"])), Int(d(v["graffiti"])))
+            g.vertices = (Int(d(v["wall"])), Int(d(v["stones"])), Int(d(v["graffiti"])), Int(d(v["glow"])))
         }
         if let m = root["dims"] as? [String: Any] {
             g.dims = WallDims(foot: d(m["foot"]), wallH: d(m["wallH"]), copeH: d(m["copeH"]), thick: d(m["thick"]), copeW: d(m["copeW"]))

@@ -9,7 +9,8 @@ import Foundation
 // Priced as a car hit is, off the speed straight into it (`impactDamage`, Sim/Collisions.swift), at
 // `WALL_HIT_SHARE` of it, and it stacks like any other hit: a smoking taxi can wreck on it
 // (`CrashWire.wreckOnWall`). The headstones and the statue go over under the car like a post box:
-// dust, stone, a thump, and nothing off its speed or its HP. `?bot`'s immortality is not ported.
+// dust, stone, a thump, and nothing off its speed or its HP; so do the two gates, their lanterns'
+// glass (`graveyard-glow`) folded under the lawn with them. `?bot`'s immortality is not ported.
 
 private let WALL_HIT_SHARE = 0.5
 private let MARKER_SMASH_V = 1.0
@@ -22,7 +23,7 @@ final class GraveSmash {
     let markers: GraveMarkers
     let graffiti: GraveGraffiti
     let rubble: WallBreak
-    private let statueStone: V3, graveStone: V3
+    private let statueStone: V3, graveStone: V3, gateStone: V3
 
     init(_ data: GraveWallData, rng: Rng) {
         wall = GraveWall(data)
@@ -32,6 +33,7 @@ final class GraveSmash {
         rubble = WallBreak(rng: rng, stone: c("graveWall"), cap: c("graveWallCap"))
         statueStone = c("statueStone")
         graveStone = c("graveStone")
+        gateStone = c("graveWall")
     }
 
     /// Free driving's `breakables`: the wall's lengths, sharing their `alive` with it.
@@ -67,7 +69,8 @@ final class GraveSmash {
         }
         game.camera.kickShake(BUMP_SHAKE + hit.into * BUMP_SHAKE_PER_UNIT * 1.4)
         game.onSound?(.graveSmash(into: hit.into))
-        game.fx?.impact.fire(cx, cz, hit.into)
+        // Not the bump's comic starburst (`impact.fire`): that is a car-on-car hit, and on stone it
+        // read as cartoon (Tyler, 2026-12-22). The rubble and the dust are the hit.
         // Stone dust: a puff thrown on through the hole, and one hanging where the wall was.
         let yaw = atan2(-hit.dz, hit.dx)
         game.fx?.dust.burst(cx, cz, yaw, 14, 0.9, linger: 1.2)
@@ -84,9 +87,11 @@ final class GraveSmash {
         let fx = cos(taxi.yaw)
         let fz = -sin(taxi.yaw)
         for s in markers.knock(x: taxi.x, z: taxi.z, fx: fx, fz: fz, halfLen: 2.0, halfW: 1.0) {
-            let statue = s.kind == "statue"
-            rubble.shatter(s.x, s.z, dx: fx, dz: fz, v: v, foot: s.floor, h: s.height, w: s.r * 2,
-                           colour: statue ? statueStone : graveStone, count: statue ? 6 : 3)
+            // The statue and the gates are the big ones: more stone, more dust, a heavier thump.
+            let statue = s.kind == "statue" || s.kind == "gate"
+            let colour = s.kind == "statue" ? statueStone : s.kind == "gate" ? gateStone : graveStone
+            rubble.shatter(s.x, s.z, dx: fx, dz: fz, v: v, foot: s.floor, h: s.height, w: min(s.r * 2, 1.6),
+                           colour: colour, count: statue ? 6 : 3)
             game.fx?.dust.burst(s.x, s.z, taxi.yaw, statue ? 16 : 9, statue ? 0.8 : 0.55)
             game.camera.kickShake(statue ? 0.9 : 0.5)
             game.onSound?(.graveKnock(statue: statue))
@@ -107,7 +112,7 @@ final class GraveSmash {
     }
 
     /// The three baked meshes this writes into.
-    var meshes: [PatchedMesh] { [wall.mesh, markers.mesh, graffiti.mesh] }
+    var meshes: [PatchedMesh] { [wall.mesh, markers.mesh, markers.glow, graffiti.mesh] }
 }
 
 // `-gravesmash <s>`, a test aid with no web equivalent (the web's nearest is `__taxi.graveWall` and a
@@ -121,6 +126,7 @@ private var graveAidAt: Double? = {
 }()
 private var graveAidClock = 0.0
 private var graveAidDone = false
+private var graveAidGateSaid = false
 
 extension Game {
     func graveSmashAid(_ dt: Double) {
@@ -128,6 +134,11 @@ extension Game {
               freeDrive?.active() ?? false else { return }
         let taxi = traffic.taxi
         if graveAidDone {
+            let gates = gs.markers.list.filter { $0.kind == "gate" }
+            if gates.contains(where: { $0.down }) && !graveAidGateSaid {
+                graveAidGateSaid = true
+                print("[gravesmash] gate down: \(gates.filter { $0.down }.count) of \(gates.count), lanterns folded \(gs.markers.glow.version), hp \(taxi.hp ?? 0)")
+            }
             if taxi.freeSmash > 0 {
                 let standing = gs.wall.chunks.filter { $0.alive }.count
                 print("[gravesmash] through at \(String(format: "%.1f", taxi.freeSmash)) u/s: \(standing) of \(gs.wall.chunks.count) lengths standing, hp \(taxi.hp ?? 0), rubble \(gs.rubble.live.count)")
@@ -137,6 +148,13 @@ extension Game {
         graveAidClock += dt
         if graveAidClock < at { return }
         graveAidDone = true
+        // `-gravegate 1`: in through the north gate (the larger z) instead, heading -z at 16 u/s.
+        if UserDefaults.standard.bool(forKey: "gravegate"),
+           let gate = gs.markers.list.filter({ $0.kind == "gate" }).max(by: { $0.z < $1.z }) {
+            freeDrive?.place(x: gate.x, z: gate.z + 6, yaw: Double.pi / 2, v: 16)
+            print("[gravesmash] -gravegate: taxi at \(String(format: "%.2f,%.2f", gate.x, gate.z + 6)) heading through the gate at 16 u/s")
+            return
+        }
         // The west wall's run: its lengths face -x.
         guard let wall = gs.wall.chunks.filter({ $0.nx < 0 && !$0.pier }).min(by: { abs($0.cz + 58) < abs($1.cz + 58) }) else { return }
         freeDrive?.place(x: wall.cx - 6, z: wall.cz, yaw: 0, v: 16)
