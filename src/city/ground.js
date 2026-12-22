@@ -11,7 +11,7 @@ import { MARKINGS_CLASSIC, keepClearBox, streetMarkings, wornPaint } from './mar
 import {
   GRID_I, GRID_J, ROAD_W, SPAN_X, SPAN_Z, lineX, lineZ,
   isUnsignalised, isSegmentClosed, halfRoadX, halfRoadZ, isArterialX, isArterialZ,
-  isRiverGap, riverBanks, isBentSegment, isYStem, medianRuns, MEDIAN_W, SLAB_MARGIN, coastWest, coastEast,
+  isRiverGap, riverBanks, isBentSegment, isBendEnd, medianRuns, MEDIAN_W, SLAB_MARGIN, coastWest, coastEast,
 } from './grid.js';
 import {
   harborPiers, islandHalf, seaStartX, coastArcStart, coastArcZ, SEA_BLEND, southShore, onShoreline,
@@ -442,11 +442,10 @@ export function createGround(rng, blocks) {
     parts.push(groundMat(bakeColor(roundedSlab(outline), color('asphalt')), MAT.ASPHALT));
   }
 
-  // The platforms round the Y intersection are polygons (city/yjunction.js). The loops below still
+  // The platforms round the Y and the V are polygons (city/yjunction.js). The loops below still
   // lay their rectangles, into `unused`, so that every platform after them keeps its colour draws.
-  const yj = blocks.yJunction ?? null;
   const unused = [];
-  const laidIn = (platform) => (ownsPlatform(yj, platform) ? unused : parts);
+  const laidIn = (platform) => (ownsPlatform(blocks.bends, platform) ? unused : parts);
 
   // --- Park districts first: a single platform spanning both blocks and the road that used to
   // run between them, so the green reads as one continuous mass.
@@ -515,7 +514,7 @@ export function createGround(rng, blocks) {
     }
   }
   unused.forEach((p) => p.dispose());
-  if (yj) parts.push(...yJunctionGround(yj, makeRng(yJunctionSeed(yj)), { kerbH: KERB_H }));
+  for (const b of blocks.bends) parts.push(...yJunctionGround(b, makeRng(yJunctionSeed(b)), { kerbH: KERB_H }));
 
   // --- The planted median ----------------------------------------------------
   //
@@ -606,9 +605,11 @@ export function createGround(rng, blocks) {
       if (isBentSegment(si, sj, sd)) continue;
       let from = along(k) + (axis === 'z' ? halfRoadX(k) : halfRoadZ(k));
       let to = along(k + 1) - (axis === 'z' ? halfRoadX(k + 1) : halfRoadZ(k + 1));
-      // Its stem starts where the junction's own box ends, which the network knows.
-      if (isYStem(si, sj, sd)) {
-        const lane = cityNetwork().laneByGrid(sd, si + (axis === 'x' ? 1 : 0), sj + (axis === 'z' ? 1 : 0));
+      // Its stem starts where the junction's own box ends, which the network knows, and so does a street
+      // the V's arms run into at a slant.
+      const [ei, ej] = [si + (axis === 'x' ? 1 : 0), sj + (axis === 'z' ? 1 : 0)];
+      if (isBendEnd(si, sj) || isBendEnd(ei, ej)) {
+        const lane = cityNetwork().laneByGrid(sd, ei, ej);
         [from, to] = [0, lane.length].map((s) => lane.path.at(s)[axis]);
       }
 
@@ -640,7 +641,7 @@ export function createGround(rng, blocks) {
 
   for (let i = 0; i <= GRID_I; i++) markRoad('z', i);
   for (let j = 0; j <= GRID_J; j++) markRoad('x', j);
-  if (yj) parts.push(...yJunctionDashes(yj, cityNetwork(), linePaint, { dash: DASH, gap: GAP }));
+  for (const b of blocks.bends) parts.push(...yJunctionDashes(b, cityNetwork(), linePaint, { dash: DASH, gap: GAP }));
 
   // --- Crosswalks, stop lines and bike lanes (city/markings.js); the loop below is the first pass,
   // kept for `?markings=classic`.

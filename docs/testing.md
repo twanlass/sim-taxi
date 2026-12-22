@@ -33,7 +33,7 @@ can be made and verified in a single step.
 |---|---|---|
 | **modules** | inline in `check.mjs` | Every browser-only module imports *and constructs* in node, and a full simulated day swings the sun from 0.00 to >3 |
 | **roadnet** | `tools/roadnet.mjs` | The road network reproduces the grid at 1e-9 — positions, lanes, turns, legal moves, signal phase across a cycle — plus diagonals, roundabouts and curves the grid can't express. Runs first: it is the control on every step below |
-| **yjunction** | `tools/yjunction.mjs` | The Y intersection: how many cities get one, three arms 120° apart, all six ways through driven with no red run, no wall over the kerb, taps name the drawn street, and free driving follows the bend. `roadnet` runs with `YJUNCTION=classic` |
+| **yjunction** | `tools/yjunction.mjs` | The Y and the V: how many cities get them, always in opposite corners, their arms at the right angles, every way through driven with no red run, no wall over the kerb, taps name the drawn street, and free driving follows the bend. `--case <0-3>` runs one of its four cities. `roadnet` runs with `YJUNCTION=classic` |
 | **probe** | `tools/probe.mjs` | Traffic invariants: no car in a park, no car off-map, no signal violations, all 5,184 (approach, destination) pairs routable, front wheels locked through corners and straight on the straight |
 | **routing** | `tools/taxi.mjs 30` | Given a target, the routed taxi actually **arrives** — while still stopping at every red |
 | **steer** | `tools/steer.mjs 20` | Swipes read the way they look on screen; a steered taxi (one queued turn at a time) arrives with no red run; hands off it goes straight on and holds at a dead end |
@@ -43,7 +43,7 @@ can be made and verified in a single step.
 | **fares** | `tools/soak.mjs 25 4 9` | Auto-plays the fare loop over **9 cities × 9 situations** with a fixed "player reaction" delay, and gates on a **band** around the median |
 | **signals** | `tools/signals.mjs` | Throughput, stationary fraction, green-wave hit rate. Informational — it reports rather than fails |
 | **wreckreplay** | `tools/wreckreplay.mjs` | Every kind of vehicle — car, truck, patrol cruiser, racer, fire engine — is wrecked and played back through [the crash replay](traffic.md#the-replay): something car-sized is drawn where it stands on every frame from 0.25s before the hit to 0.1s after. `OLDROOTS=1` tapes the taxi alone, the control: it goes red on the three skinned vehicles |
-| **zfight** | `tools/zfight.mjs` | No two front-facing surfaces share a plane over the same ground, in six built cities and in every model on [the workshop's](workshop.md) bench — the scan in `src/util/zfight.js`, run against shapes with known answers first. `--model <id>` and `--seed <n>` list everything for one model or city |
+| **zfight** | `tools/zfight.mjs` | No two front-facing surfaces share a plane over the same ground, in eight built cities and in every model on [the workshop's](workshop.md) bench — the scan in `src/util/zfight.js`, run against shapes with known answers first. `--model <id>` and `--seed <n>` list everything for one model or city |
 | **lab** | `tools/lab.mjs` | [The passing lab](lab.md) at `/lab/`: its road is one straight signal-free chain with the city's own lane geometry, and a taxi staged behind a cruising leader with the button held gets past it and back into lane without clipping it |
 
 `taxi.mjs` is the assertion that matters most and the one **no screenshot can make**.

@@ -1340,7 +1340,7 @@ default, `?yjunction=classic` or headless `YJUNCTION=classic` for the plain grid
 `?city=big`).
 
 **It is still the grid's junction.** It starts as a T, keeps its `(i, j)`, its three neighbours and its
-direction codes, and only the ground moves: the junction slides `YJ_SHIFT` (6 units) down its stem and
+direction codes, and only the ground moves: the junction slides 6 units down its stem and
 the two side arms become arcs that leave their far junctions dead straight. So routing, fares and the
 traffic model plan through it unchanged, and anything that needs to know where it *stands* asks
 `nodeX(i, j)`/`nodeZ(i, j)` (grid.js) instead of `lineX(i)`/`lineZ(j)`. `isBentSegment` and `isYStem`
@@ -1352,13 +1352,13 @@ three gaps equal, and it is also the limit: the stem is left 6.8 units of lane w
 
 **Two kinds.** Where a park district has already closed the fourth arm, the park grows a point out to
 the junction. Otherwise the street opposite the stem is closed and its two blocks are joined by a small
-green with three trees. `planYJunction` takes the best site by distance from the garage, so it is met
+green with three trees. `planBends` takes the best site by distance from the garage, so it is met
 early, with a penalty for closing a street and one for a stem that runs toward the camera, which puts a
 row of buildings in front of the bend. It takes no draw, and a site that would cut the city in two is
 passed over.
 
-**Not every city has room.** 73% of 400 seeds do. An unpinned game rerolls until it gets one (main.js);
-a pinned seed keeps the city it names.
+**Not every city has room.** 73% of 400 seeds do. An unpinned game rerolls until it gets one, and a V
+with it (main.js, below); a pinned seed keeps the city it names.
 
 **What it costs.** The bent street loses its long straight, so there is no 40-unit run for the overtake
 on it, and the short stem queues about one car. Three phases share the
@@ -1369,6 +1369,40 @@ back (`fitLot`). Buildings stay rectangles and step back along the curve one at 
 follows the arc (`streetYaw` in game/freedrive.js); rounding the heading to a quarter turn there steered
 the car at the kerb. `tools/yjunction.mjs` checks all of it, and the native port does not have it yet
 ([native.md](native.md#the-y-intersection-not-ported)).
+
+## The V intersection
+
+One long street that splits in two round a pointed block, catty-corner from the Y: across the river and
+on the other side of town (`city/yjunction.js` again; on by default, `?vjunction=classic` or headless
+`VJUNCTION=classic` for the Y alone).
+
+**It is the Y's geometry with a slant at the start.** The Y's arms leave their far junctions straight and
+turn 30°. The V's leave at 28° and arrive at 65° (`V_SHAPE`), so there is 50° between them where they
+meet and the block between comes to a point. 28° is the limit: past 30° the network stops reading an arm
+as the same street carrying on through its far junction, which would cost that junction a third phase.
+
+**It takes six blocks.** The junction slides 24 units down its stem, past where the next one was, so:
+
+- the two blocks behind it are joined, as in the Y's plaza, and the wedge of ground in front of them gets
+  the flatiron (`city/flatiron.js`): brick, three storeys, its door on the point;
+- the two beside the stem are cut to triangles and become greens (block type `green`, which nothing
+  builds on or furnishes);
+- the street across the stem closes on both sides, and that junction stays only as a point half way down a
+  stem two blocks long (`isParkwayMid`, 0.25 of a unit of box, no light, no riders);
+- the two at the foot keep everything but the street that closed, so the garage or the burger joint can
+  stand there when their own streets are still open.
+
+**The point always faces the camera.** With the stem running the other way the building stood in front of
+the junction and hid it.
+
+**No turn round the point.** From one arm into the other is a 130° hairpin on a 2-unit radius, so
+`legalExits` and the network both leave it out (`HAIRPIN` in roadnet.js). Free driving can still do it.
+
+**One seed in 37 has room for the pair.** main.js rolls for one, up to 200 tries, turning a city down
+before its network is baked (`accept` in `createLayout`): 14 ms in the middle and 76 at the 99th
+percentile over 300 loads, in Node on a desktop core. One load in 240 runs out and settles for the Y
+alone. The bank turned up in 25 of 30 such cities against 27 of the first 30 seeds, and every other
+landmark as often as ever.
 
 ## Park districts close roads
 

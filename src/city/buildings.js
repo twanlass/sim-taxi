@@ -11,6 +11,7 @@ import { chooseVetSite } from './vetclinic.js';
 import { chooseDonutSite } from './donutshop.js';
 import { chooseBillboardSite } from './billboard.js';
 import { chooseCraneSite } from './crane.js';
+import { flatironParts } from './flatiron.js';
 import {
   GLASS_RECESS, RECESS_PIER, WALLS_CLASSIC, WALL_STYLE, fillWalls as fillFacade, frameMesh, patchWalls, recessShell, stampWall,
   windowFrames,
@@ -297,9 +298,10 @@ function box(w, h, d, x, base, z, col) {
  * say — so the sign has to be checked from the winding rather than looked at. The roadworks ramp
  * shipped inside out for exactly this reason.
  */
-export function facadeQuads(rects, side, cx, cz, hw, hd, col, out = EPS, sky = null) {
-  const [nx, nz] = SIDE_OUT[side];
-  const [tx, tz] = SIDE_TAN[side];
+export function facadeQuads(rects, side, cx, cz, hw, hd, col, out = EPS, sky = null, dirs = null) {
+  // `dirs` is `{ out, tan }` for a wall on neither axis (city/flatiron.js); `side` says nothing then.
+  const [nx, nz] = dirs?.out ?? SIDE_OUT[side];
+  const [tx, tz] = dirs?.tan ?? SIDE_TAN[side];
   const reach = (side % 2 === 0 ? hw : hd) + out;
   const ox = cx + nx * reach;
   const oz = cz + nz * reach;
@@ -1382,7 +1384,7 @@ export { fillWalls, frameMesh };
 const FAMILY_MAT = { brick: MAT.BRICK, concrete: MAT.STUCCO, tan: MAT.ASHLAR, pale: MAT.STUCCO, slate: MAT.PANEL, glass: MAT.PANEL };
 const matOf = (family) => FAMILY_MAT[family] ?? MAT.NONE;
 // A flat roof's deck wears the membrane (city/procmat.js), seeded off where it stands.
-const roofMat = (x, z) => (geo) => stampMat(geo, { top: MAT.ROOF, x, z });
+export const roofMat = (x, z) => (geo) => stampMat(geo, { top: MAT.ROOF, x, z });
 
 // --- Courtyard blocks -------------------------------------------------------
 //
@@ -1904,10 +1906,10 @@ export function createBuildings(rng, blocks) {
   for (const block of blocks) {
     if (block.type !== 'built' && block.type !== 'roadside') continue;
     const { x0, z0, x1, z1 } = block.lotBounds ?? block.bounds;
-    // The two blocks below the Y intersection lose their street edge to the curve: split as ever, so
+    // The two blocks below a Y intersection lose their street edge to the curve: split as ever, so
     // the draws hold, then each lot is moved back behind it (`fitLot` in city/yjunction.js).
     for (const cut of splitLot(x0, z0, x1, z1, 2, rng)) {
-      const { lot, block: on } = blocks.yJunction?.fitLot(block, cut) ?? { lot: cut, block };
+      const { lot, block: on } = blocks.bends?.find((b) => b.kind === 'y')?.fitLot(block, cut) ?? { lot: cut, block };
       lots.push({ lot, block: on, ghost: block.type === 'roadside' });
     }
   }
@@ -2052,6 +2054,16 @@ export function createBuildings(rng, blocks) {
     for (let i = padFrom; i < parts.length; i++) {
       stampEntry(parts[i], site.cx, site.cz, hash01(site.cx, site.cz));
     }
+  }
+
+  // The wedge at the point of the V intersection, on ground no lot covers (city/flatiron.js).
+  const fork = blocks.bends?.find((b) => b.kind === 'v');
+  if (fork) {
+    const { parts: built, x, z, r } = flatironParts(fork, paneSink);
+    const rand = hash01(x, z);
+    for (const part of built) stampEntry(part, x, z, rand);
+    parts.push(...built);
+    entrySites.push({ x, z, r, rand });
   }
 
   // The vet clinic: one ordinary shop, left exactly as it was built, that gets a dog's head on its

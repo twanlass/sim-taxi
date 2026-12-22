@@ -227,7 +227,7 @@ function pickColor(rng) {
 /** One merged mesh of lit panes, or null when nothing is lit. */
 export function litWindows(rng, faces) {
   const parts = [];
-  for (const { rects, side, cx, cz, hw, hd, kind } of faces) {
+  for (const { rects, side, cx, cz, hw, hd, kind, dirs } of faces) {
     if (kind === 'door') continue;
     const byColor = new Map();
     const [lo, hi] = LIT_AT[kind] ?? [0.3, 0.9];
@@ -240,7 +240,7 @@ export function litWindows(rng, faces) {
       });
     }
     for (const [name, lit] of byColor) {
-      const geo = facadeQuads(lit, side, cx, cz, hw, hd, color(name), LIT_OUT);
+      const geo = facadeQuads(lit, side, cx, cz, hw, hd, color(name), LIT_OUT, null, dirs);
       // facadeQuads writes six vertices per rect, in order. Each pane's anchor is its own centre.
       const at = new Float32Array(lit.length * 6);
       const xz = new Float32Array(lit.length * 12);
@@ -274,10 +274,10 @@ export function litWindows(rng, faces) {
  */
 export function entrances(faces, bank = null) {
   const out = [];
-  for (const { rects, side, cx, cz, hw, hd, kind } of faces) {
+  for (const { rects, side, cx, cz, hw, hd, kind, dirs } of faces) {
     if (kind !== 'door') continue;
-    const [nx, nz] = SIDE_OUT[side];
-    const [tx, tz] = SIDE_TAN[side];
+    const [nx, nz] = dirs?.out ?? SIDE_OUT[side];
+    const [tx, tz] = dirs?.tan ?? SIDE_TAN[side];
     const reach = side % 2 === 0 ? hw : hd;
     for (const r of rects) {
       out.push({ x: cx + nx * reach + tx * r.u, z: cz + nz * reach + tz * r.u, nx, nz, half: r.w / 2 });
@@ -375,9 +375,9 @@ export function streetLamps(rng, blocks, keepOut = [], areas = []) {
         const along = edge.len * rng.range(0.25, 0.75);
         px = edge.ax + edge.tx * along - edge.nx * POST_BACK;
         pz = edge.az + edge.tz * along - edge.nz * POST_BACK;
-        if (blocks.yJunction) {
+        for (const b of blocks.bends) {
           const name = edge.nx ? (edge.nx > 0 ? 'x1' : 'x0') : (edge.nz > 0 ? 'z1' : 'z0');
-          ({ x: px, z: pz } = blocks.yJunction.onKerb(block, name, px, pz, POST_BACK));
+          ({ x: px, z: pz } = b.onKerb(block, name, px, pz, POST_BACK));
         }
         clear = !blocksEntrance(px, pz, edge.nx, edge.nz, keepOut) && !onArea(px, pz, areas);
       }

@@ -22,14 +22,13 @@
 import {
   GRID_I, GRID_J, LANE, HALF_ROAD, DIR, isSegmentClosed, isXAxis, dirSign,
   riverBanks,
-  halfRoadX, halfRoadZ, laneOffX, laneOffZ, nodeX, nodeZ, isBentSegment, segmentKey,
+  halfRoadX, halfRoadZ, laneOffX, laneOffZ, nodeX, nodeZ, bendNode, segmentBulge, segmentKey,
 } from './grid.js';
 import {
   lineCurve, arcFromBulge, bezierCurve, cubicCurve, rayIntersect, bearingOf, wrapAngle,
   insetPolygon, signedArea2, polygonBounds,
 } from './curves.js';
 import { centralParkEdges } from './centralpark.js';
-import { yJunction } from './yjunction.js';
 
 /**
  * Signal timing. These are the numbers the city was tuned around — see docs/traffic.md — moved
@@ -57,6 +56,13 @@ const OPPOSITE_TOLERANCE = Math.PI / 6;
  * the central park's road (`city/centralpark.js`) bends 28° at its ends and is the first that isn't.
  */
 const STRAIGHT_TOLERANCE = Math.PI / 6;
+
+/**
+ * At a node marked `fork`, no turn between two arms closer together than this: the V intersection's two
+ * are 50° apart, and round the point from one into the other is a 130° hairpin on a 2-unit radius,
+ * which a car can only do by spinning on the spot. `legalExits` in grid.js says the same.
+ */
+const HAIRPIN = Math.PI / 3;
 
 /**
  * The order a lane's exits are listed in: straight on, then right, then left.
@@ -180,6 +186,13 @@ function buildArms(nodes, nodeById, edges) {
         // junctions, which would otherwise hold both it and the street it continues 8.5 back.
         if (Math.abs(wrapAngle(other.bearing - arm.bearing)) > Math.PI - OPPOSITE_TOLERANCE) continue;
         reach = Math.max(reach, other.edge.halfWidth / sin);
+        // Two roads meeting at an acute angle run side by side for a while before their kerbs part, and
+        // the junction is not clear till they have. Only where the node asks: the central park's
+        // junctions are as sharp as the V's and were tuned without it.
+        const cos = Math.cos(other.bearing - arm.bearing);
+        if (node.skewed && cos > 0.01) {
+          reach = Math.max(reach, (other.edge.halfWidth + arm.edge.halfWidth * cos) / sin);
+        }
       }
       // A dead end, or a node where a road merely changes class: nothing crosses, so the junction
       // reaches its own kerb line and no further.
@@ -299,6 +312,9 @@ function buildLanes(nodes, nodeById, edges) {
   return lanes;
 }
 
+/** Which way the arm a lane belongs to leaves `node`. */
+const bearingAt = (node, lane) => node.arms.find((arm) => arm.edge === lane.edge).bearing;
+
 /** How far `q` lies past `p` along direction `t`. */
 const ahead = (p, t, q) => (q.x - p.x) * t.x + (q.z - p.z) * t.z;
 
@@ -329,7 +345,16 @@ function buildTurns(nodes, lanes) {
         // No U-turns, exactly as `legalExits` has always enforced. Kept as a property of the turn
         // rather than dropped, so a roundabout — where doubling back *is* legal, by going round —
         // can opt in without the rule being re-litigated at every call site.
-        const hand = Math.abs(delta) < STRAIGHT_TOLERANCE ? 'straight'
+        // A skewed junction is asked at its middle, not at the lanes' ends: a bend has turned a few
+        // degrees more by there, and the V's far ends came out at 34° for one street carrying on.
+        const between = Math.abs(wrapAngle(bearingAt(node, inLane) - bearingAt(node, outLane)));
+        // Up the stem of a fork both arms are ahead. They count as a left and a right, so whoever is
+        // bound for the left one signals, and gives way to what is coming down the right.
+        const ways = node.arms.filter((arm) => Math.abs(wrapAngle(bearingAt(node, inLane) - arm.bearing))
+          > Math.PI - OPPOSITE_TOLERANCE).length;
+        const through = node.skewed ? between > Math.PI - OPPOSITE_TOLERANCE && ways === 1
+          : Math.abs(delta) < STRAIGHT_TOLERANCE;
+        const hand = through ? 'straight'
           : uturn ? 'uturn' : (delta > 0 ? 'right' : 'left');
 
         // The tangents are *lines*, and where they cross can be behind the car. Every grid turn
@@ -375,7 +400,7 @@ function buildTurns(nodes, lanes) {
           node: node.id, inLane: inLane.id, outLane: outLane.id,
           hand, delta, control, curved,
           path,
-          legal: !uturn && inLane.edge !== outLane.edge,
+          legal: !uturn && inLane.edge !== outLane.edge && !(node.fork && between < HAIRPIN),
           phase: -1,
           conflicts: [],
         };
@@ -895,7 +920,9 @@ export function roadNetFromGrid(layout, config = {}) {
   const nodes = [];
   for (let i = 0; i <= GRID_I; i++) {
     for (let j = 0; j <= GRID_J; j++) {
-      nodes.push({ id: gridNodeId(i, j), x: nodeX(i, j), z: nodeZ(i, j), gi: i, gj: j });
+      nodes.push({
+        id: gridNodeId(i, j), x: nodeX(i, j), z: nodeZ(i, j), gi: i, gj: j, ...bendNode(i, j),
+      });
     }
   }
 
@@ -921,8 +948,8 @@ export function roadNetFromGrid(layout, config = {}) {
       // wide, and the ground mesh and the block footprints are reading the same two functions.
       halfWidth: axis === 'x' ? halfRoadX(line) : halfRoadZ(line),
       laneOffset: axis === 'x' ? laneOffX(line) : laneOffZ(line),
-      // The Y intersection's two side arms are arcs (city/yjunction.js); every other street is straight.
-      bulge: isBentSegment(i, j, axis === 'x' ? 0 : 1) ? yJunction().bulge : 0,
+      // The side arms of the Y and the V are arcs (city/yjunction.js); every other street is straight.
+      bulge: segmentBulge(i, j, axis === 'x' ? 0 : 1),
       segment: segmentKey(i, j, ni, nj),
     });
   };

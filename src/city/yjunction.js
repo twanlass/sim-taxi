@@ -1,27 +1,34 @@
-// The Y intersection: one junction a city where three streets meet at angles instead of square.
+// The Y and the V intersections: two junctions a city where three streets meet at angles instead of
+// square, in opposite corners of the map.
 //
-// It starts life as an ordinary T (a junction with one arm built over) and stays one as far as the
+// The Y starts life as an ordinary T (a junction with one arm built over) and stays one as far as the
 // grid is concerned: same (i, j), same three neighbours, same direction codes, so the router, the
 // fares and the traffic model plan through it unchanged. What moves is the ground. The junction is
-// pushed `YJ_SHIFT` down its stem, and its two side arms become arcs that leave their far junctions
+// pushed `Y_SHAPE.shift` down its stem, and its two side arms become arcs that leave their far junctions
 // dead straight and arrive here `YJ_BEND` off the line. At 30° the three arms sit an even 120° apart, no
 // two of them opposite, and the network derives the rest: lanes, turns, a light with a
 // phase per arm (city/roadnet.js).
 //
 // Everything below is worked in the junction's own frame: `u` along the arms and `v` down the stem,
-// from where the grid had the junction. The arms' centreline is `v = R - sqrt(R² - w²)`, with `w`
-// how far along the arm from its far end, and a kerb is the same curve at `R` plus or minus half the
+// from where the grid had the junction. The arms' centreline is an arc of `R`, and a kerb is the same curve at `R` plus or minus half the
 // road. So the platforms, the paint and the lots all come off one circle and cannot disagree.
 //
-// One a city, and no more, because it costs a straight: the street it bends has no 40-unit run left
-// for the overtake, and the stem loses six units. See docs/city.md "The Y intersection".
+// The V is the same T with the same arcs, only leaving their far ends at a slant (`V_SHAPE`), which is
+// what gives it a point: 50° between the arms instead of 120. It is a block deeper too, so the next
+// junction down the stem is squeezed out (its cross street closed, itself a point on a long stem), the
+// two blocks beside the stem become greens, and a wedge of a building stands at the tip
+// (city/flatiron.js).
+//
+// One of each and no more, because they cost straights: a bent street has no 40-unit run left for the
+// overtake. See docs/city.md "The Y intersection" and "The V intersection".
 import * as THREE from 'three';
 import {
   BIG_CITY, GRID_I, GRID_J, HALF_ROAD, PITCH, SIDEWALK_EXTRA, DIR,
-  dirSign, isArterialX, isArterialZ, isCityConnected, isRiverGap, isSegmentClosed, isXAxis, leftOf,
-  lineX, lineZ, nextIntersection, opposite, rightOf, segmentKey, setClosedSegments, setYJunction,
+  dirSign, isArterialX, isArterialZ, isCityConnected, isSegmentClosed, isXAxis, leftOf,
+  lineX, lineZ, nextIntersection, opposite, rightOf, riverRow, segmentKey, setBends, setClosedSegments,
 } from './grid.js';
 import { bakeColor, hash01 } from '../util/geo.js';
+import { makeRng } from '../util/rng.js';
 import { PALETTE, color, jitterColor } from '../palette.js';
 import { MAT, groundMat } from './procmat.js';
 
@@ -31,6 +38,11 @@ const ASK = typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('yjunction')
   : globalThis.process?.env?.YJUNCTION;
 export const YJUNCTION_CLASSIC = ASK === 'classic' || BIG_CITY;
+// `?vjunction=classic` (headless: `VJUNCTION=classic`) leaves the V out and keeps the Y.
+const ASK_V = typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('vjunction')
+  : globalThis.process?.env?.VJUNCTION;
+export const VJUNCTION_CLASSIC = ASK_V === 'classic' || YJUNCTION_CLASSIC;
 
 /**
  * How far off its street's line each side arm arrives at the junction. 30° makes the three gaps equal,
@@ -38,9 +50,24 @@ export const YJUNCTION_CLASSIC = ASK === 'classic' || BIG_CITY;
  * is too short to queue a car in: 6.8 units of lane here, 8 at 25°.
  */
 export const YJ_BEND = (30 * Math.PI) / 180;
-/** The arms' centreline radius, and how far down the stem the junction moves: both follow from the bend. */
-export const YJ_RADIUS = PITCH / Math.sin(YJ_BEND);
-export const YJ_SHIFT = YJ_RADIUS * (1 - Math.cos(YJ_BEND));
+
+/**
+ * An arm's arc, from the slant it leaves its far junction at (`lead`) to the one it arrives here at
+ * (`arrive`), both off the street's line. The radius and how far down the stem the junction moves
+ * (`shift`) follow.
+ */
+const shapeOfArms = (lead, arrive) => {
+  const radius = PITCH / (Math.sin(arrive) - Math.sin(lead));
+  return { lead, arrive, radius, shift: radius * (Math.cos(lead) - Math.cos(arrive)) };
+};
+/** The Y's arms leave dead straight. */
+export const Y_SHAPE = shapeOfArms(0, YJ_BEND);
+/**
+ * The V's leave at a slant already, which is what makes room for a point: 50° between them where they
+ * meet, and a block 67° at its tip. 28° is as much slant as still reads as the same street carrying on
+ * (`OPPOSITE_TOLERANCE` in roadnet.js is 30°), so the junctions at the far ends keep two phases.
+ */
+export const V_SHAPE = shapeOfArms((28 * Math.PI) / 180, (65 * Math.PI) / 180);
 
 // A plaza costs a street (the arm opposite the stem is closed to make the junction a T), so a T that a
 // park already made is worth going this much further from the garage for.
@@ -49,26 +76,50 @@ const PLAZA_COST = 30;
 // The other way round it is the park in front, and the whole junction shows.
 const HIDDEN_COST = 25;
 
-let current = null;
+let current = [];
+/** The Y and the V in the city that is up: none, one or both. */
+export const cityBends = () => current;
 /** The Y in the city that is up, or null. */
-export const yJunction = () => current;
-
-/** Take the last city's Y out of the grid. `createLayout` calls it before anything reads a node. */
-export function clearYJunction() {
-  current = null;
-  setYJunction(null);
-}
+export const yJunction = () => current.find((b) => b.kind === 'y') ?? null;
+export const vJunction = () => current.find((b) => b.kind === 'v') ?? null;
 
 /**
- * Pick the junction and build its geometry, or null where no junction qualifies. No draw is spent, so
- * every generator downstream sees the stream it always saw: the nearest good site to the garage wins,
- * which is also the one the player meets first.
+ * Pick the junctions and build their geometry: `[]`, the Y alone, or the Y and the V. No draw is spent,
+ * so every generator downstream sees the stream it always saw.
  *
- * `closed` is every segment shut so far. A plaza Y shuts one more, so it is pushed on here and the
- * grid told, and the site is only taken if the router can still get everywhere.
+ * The V is only taken with a Y it can stand catty-corner from, across the river and on the other side of
+ * town; of the pairs the best-scored wins. A city with no such pair keeps the Y it would have had.
+ *
+ * `closed` is every segment shut so far. A site that shuts more pushes them on here and tells the
+ * grid, and it is only taken if the router can still get everywhere.
  */
-export function planYJunction(blocks, closed) {
-  if (YJUNCTION_CLASSIC) return null;
+export function planBends(blocks, closed) {
+  if (YJUNCTION_CLASSIC) return [];
+  const ys = sitesFor(blocks, 'y');
+  const vs = VJUNCTION_CLASSIC ? [] : sitesFor(blocks, 'v');
+  const south = (s) => s.j > riverRow();
+  const pairs = vs.flatMap((v) => ys
+    .filter((y) => south(y) !== south(v) && lineX(y.i) * lineX(v.i) < 0)
+    .map((y) => [y, v]));
+  pairs.sort((p, q) => (p[0].score + p[1].score) - (q[0].score + q[1].score));
+  for (const sites of [...pairs, ...ys.map((y) => [y])]) {
+    const shut = [...new Set(sites.flatMap((s) => s.closes))].filter((key) => !closed.includes(key));
+    setClosedSegments([...closed, ...shut]);
+    // The mid-point of a V's stem is no destination: `isCityConnected` has to be told before it is asked.
+    const plans = sites.map((s) => build(s, blocks));
+    installBends(plans);
+    if (isCityConnected()) {
+      closed.push(...shut);
+      return plans;
+    }
+    installBends([]);
+    setClosedSegments(closed);
+  }
+  return [];
+}
+
+/** Every junction a Y or a V would fit, best first. */
+function sitesFor(blocks, kind) {
   const at = (bi, bj) => blocks.find((b) => b.bi === bi && b.bj === bj);
   const home = blocks.garageBlock?.bounds ?? { cx: 0, cz: 0 };
   const sites = [];
@@ -80,43 +131,70 @@ export function planYJunction(blocks, closed) {
         const top = opposite(stem);
         const arms = [rightOf(stem), leftOf(stem)];
         if (isSegmentClosed(i, j, stem) || arms.some((d) => isSegmentClosed(i, j, d))) continue;
-        // The four blocks round it: `side` +1 / -1 along the arms, `down` +1 on the stem's side.
-        const cell = (side, down) => {
-          const s = down * dirSign(stem) > 0 ? 0 : -1;
+        // The blocks round it: `side` +1 / -1 along the arms, `row` -1 behind the junction and 0, 1 on
+        // down the stem.
+        const cell = (side, row) => {
+          const s = dirSign(stem) > 0 ? row : -1 - row;
           const a = side > 0 ? 0 : -1;
           return isXAxis(stem) ? at(i + s, j + a) : at(i + a, j + s);
         };
         const upper = [cell(-1, -1), cell(1, -1)];
-        const lower = [cell(-1, 1), cell(1, 1)];
-        if (lower.some((b) => b.type !== 'built')) continue;
-        const parked = isSegmentClosed(i, j, top) && upper.every((b) => b.type === 'park')
-          && upper[0].districtId !== null && upper[0].districtId === upper[1].districtId;
-        const plaza = !isSegmentClosed(i, j, top) && upper.every((b) => b.type === 'built');
-        if (!parked && !plaza) continue;
+        const lower = [cell(-1, 0), cell(1, 0)];
         const x = lineX(i);
         const z = lineZ(j);
-        sites.push({ i, j, stem, plaza, upper, lower,
-          score: Math.hypot(x - home.cx, z - home.cz) + (plaza ? PLAZA_COST : 0)
-            + (dirSign(stem) > 0 ? HIDDEN_COST : 0) });
+        const far = Math.hypot(x - home.cx, z - home.cz);
+        const hidden = dirSign(stem) > 0;
+        const topKey = () => { const n = nextIntersection(top, i, j); return segmentKey(i, j, n.i, n.j); };
+        const built = (b) => b?.type === 'built';
+        if (kind === 'v') {
+          const site = forkSite({ i, j, stem, arms, upper, lower, foot: [cell(-1, 1), cell(1, 1)] });
+          // Only ever with the stem toward the camera, so the point faces it. The other way round the
+          // building at the point stood in front of the junction, and what the player saw of the V was
+          // the back of it.
+          if (site && hidden) sites.push({ ...site, closes: [topKey(), ...site.closes], score: far });
+          continue;
+        }
+        if (!lower.every(built)) continue;
+        const parked = isSegmentClosed(i, j, top) && upper.every((b) => b.type === 'park')
+          && upper[0].districtId !== null && upper[0].districtId === upper[1].districtId;
+        const plaza = !isSegmentClosed(i, j, top) && upper.every(built);
+        if (!parked && !plaza) continue;
+        sites.push({ kind, i, j, stem, plaza, upper, lower, closes: plaza ? [topKey()] : [],
+          score: far + (plaza ? PLAZA_COST : 0) + (hidden ? HIDDEN_COST : 0) });
       }
     }
   }
-  sites.sort((a, b) => a.score - b.score || a.i - b.i || a.j - b.j || a.stem - b.stem);
-  for (const site of sites) {
-    if (site.plaza) {
-      const n = nextIntersection(opposite(site.stem), site.i, site.j);
-      const key = segmentKey(site.i, site.j, n.i, n.j);
-      setClosedSegments([...closed, key]);
-      if (!isCityConnected()) { setClosedSegments(closed); continue; }
-      closed.push(key);
-    }
-    return build(site, blocks);
-  }
-  return null;
+  return sites.sort((a, b) => a.score - b.score || a.i - b.i || a.j - b.j || a.stem - b.stem);
+}
+
+/**
+ * The V's own demands. Its point is so deep that the next junction down the stem is squeezed out: the
+ * street across it is closed on both sides, and the stem runs two blocks straight from the fork to the
+ * junction after. So it wants six blocks, two joined behind the point, two cut back to greens, and two
+ * at the foot that only lose the street behind them.
+ */
+function forkSite({ i, j, stem, arms, upper, lower, foot }) {
+  const mid = nextIntersection(stem, i, j);
+  if (!mid || isSegmentClosed(mid.i, mid.j, stem) || !nextIntersection(stem, mid.i, mid.j)) return null;
+  if (isXAxis(stem) ? isArterialZ(mid.i) : isArterialX(mid.j)) return null;
+  if (isSegmentClosed(i, j, opposite(stem)) || !upper.every((b) => b?.type === 'built')) return null;
+  if (!lower.every((b) => b && (b.type === 'built' || (b.type === 'park' && (b.districtId ?? null) === null)))) return null;
+  // A garage's door and a burger joint's lane need the streets they open on: not the one that closes,
+  // and not the stem, which is two short lanes there.
+  const onStem = isXAxis(stem) ? 'x1' : 'z1';
+  const opens = (n, side) => (side === onStem ? dirSign(stem) > 0 : n === 1);
+  const FRONTS = { garage: ['x1'], burger: ['x1', 'z1'] };
+  if (!foot.every((b, n) => b && (b.type === 'built' || b.type === 'park'
+    || FRONTS[b.type]?.every((side) => opens(n, side))))) return null;
+  const closes = arms.map((d) => nextIntersection(d, mid.i, mid.j)).map((n) => segmentKey(mid.i, mid.j, n.i, n.j));
+  return { kind: 'v', i, j, stem, plaza: true, upper, lower, foot, mid, closes };
 }
 
 /** Everything the rest of the city asks of a chosen site. */
-function build({ i, j, stem, plaza, upper, lower }, blocks) {
+function build({ kind, i, j, stem, plaza, upper, lower, mid: midAt, foot: footBlocks }, blocks) {
+  const { lead, arrive, radius, shift } = kind === 'v' ? V_SHAPE : Y_SHAPE;
+  const slideW = radius * Math.sin(lead);
+  const slideV = radius * Math.cos(lead);
   const alongX = !isXAxis(stem);          // the arms run along X
   const f = dirSign(stem);
   const ox = lineX(i);
@@ -132,25 +210,32 @@ function build({ i, j, stem, plaza, upper, lower }, blocks) {
   /** `v` of the line `off` from the arms' centreline (+ away from the stem) at `u`. */
   const curve = (u, off = 0) => {
     const w = Math.max(0, PITCH - Math.abs(u));
-    return YJ_RADIUS - Math.sqrt((YJ_RADIUS + off) ** 2 - w * w);
+    return slideV - Math.sqrt((radius + off) ** 2 - (w + slideW) ** 2);
   };
 
-  const centre = toWorld(0, YJ_SHIFT);
+  const centre = toWorld(0, shift);
   const step = (d) => nextIntersection(d, i, j);
   const pos = step(alongX ? DIR.PX : DIR.PZ);
   const neg = step(alongX ? DIR.NX : DIR.NZ);
-  const foot = step(stem);
+  const next = step(stem);
+  // The V's stem runs on through the junction it squeezed out, which is left a point half way down.
+  const foot = midAt ? nextIntersection(stem, midAt.i, midAt.j) : next;
+  const stemEnd = midAt ? PITCH * 2 : PITCH;
+  const midV = (shift + stemEnd) / 2;
+  const mid = midAt ? { i: midAt.i, j: midAt.j, ...toWorld(0, midV) } : null;
   // Both arms bend the same way seen from above. A positive bulge curves to the right of travel and
   // every edge is laid +X / +Z, whose right is +Z / -X.
-  const bulge = Math.tan(YJ_BEND / 4) * (alongX ? f : -f);
+  const bulge = Math.tan((arrive - lead) / 4) * (alongX ? f : -f);
   const segs = {
     arms: [segmentKey(neg.i, neg.j, i, j), segmentKey(i, j, pos.i, pos.j)],
-    stem: segmentKey(i, j, foot.i, foot.j),
+    stems: [segmentKey(i, j, next.i, next.j), ...(mid ? [segmentKey(mid.i, mid.j, foot.i, foot.j)] : [])],
   };
 
   const boxes = upper.map((b) => local(b.bounds));
   const top = { u0: boxes[0].u0, u1: boxes[1].u1, v0: Math.min(boxes[0].v0, boxes[1].v0) };
   const side = lower.map((b) => local(b.bounds));
+  // A V's lower blocks run on over the closed street behind them, to the kerb of the block at the foot.
+  footBlocks?.forEach((b, n) => { side[n].v1 = local(b.bounds).v0; });
 
   // --- Outlines. Each is a list of frame points, corners tagged with the radius to round them by;
   // `inset` pulls the whole outline in, which on the curve is only a change of radius.
@@ -176,7 +261,8 @@ function build({ i, j, stem, plaza, upper, lower }, blocks) {
   };
   const lowerOutline = (n, inset = 0, r = 0.6) => {
     const off = -HALF_ROAD - inset;
-    const { v1 } = side[n];
+    // (Flush there: the two pavements are one.)
+    const v1 = side[n].v1 + (footBlocks && inset < 1 ? inset : 0);
     const u0 = side[n].u0 + inset;
     const u1 = side[n].u1 - inset;
     const corner = (u, v) => ({ u, v, r });
@@ -190,6 +276,11 @@ function build({ i, j, stem, plaza, upper, lower }, blocks) {
   const half = HALF_ROAD - 0.6;
   const green = !plaza ? null : (() => {
     const off = HALF_ROAD + 1.15;
+    // A V's stops short of the building at its point (city/flatiron.js).
+    if (kind === 'v') {
+      return round([-half, half].flatMap((u) => [{ u, v: top.v0 + 1.4, r: 1 }, { u, v: -2.6, r: 1 }])
+        .map((p, k, all) => all[[0, 1, 3, 2][k]])).map((p) => toWorld(p.u, p.v));
+    }
     return round([
       { u: -half, v: top.v0 + 1.4, r: 1 }, { u: -half, v: curve(-half, off), r: 0.8 },
       { u: 0, v: curve(0, off), r: 1.4 },
@@ -197,12 +288,40 @@ function build({ i, j, stem, plaza, upper, lower }, blocks) {
     ]).map((p) => toWorld(p.u, p.v));
   })();
   const planting = {
-    beds: [{ ...toWorld(0, curve(0, HALF_ROAD) - 2.7), radius: 0.95 }],
+    beds: [{ ...toWorld(0, curve(0, HALF_ROAD) - (kind === 'v' ? 1.9 : 2.7)), radius: kind === 'v' ? 0.7 : 0.95 }],
     trees: plaza ? [-6.6, -10.4, -14.2].map((v, k) => toWorld(k % 2 ? 1.3 : -1.3, v)) : [],
   };
 
+  // Where a corner pin would find its kerb gone: the junction itself, and at a V the far end of each arm
+  // whose pin (always on the -X-Z block, `cornerFor` in game/fares.js) is one of the blocks cut back.
+  const pinless = [`${i},${j}`];
+  const mouths = [];
+  const traits = [];
+  if (kind === 'v') {
+    // The stem's mid-point has nothing crossing it, so no box to keep clear.
+    traits.push([`${i},${j}`, { skewed: true, fork: true }], [`${mid.i},${mid.j}`, { radius: 0.25 }]);
+    for (const e of [neg, pos]) {
+      const [bi, bj] = [Math.max(0, e.i - 1), Math.max(0, e.j - 1)];
+      if ([...upper, ...lower].some((b) => b.bi === bi && b.bj === bj)) pinless.push(`${e.i},${e.j}`);
+      traits.push([`${e.i},${e.j}`, { skewed: true }]);
+      mouths.push([`${e.i},${e.j},${stem}`, curve(PITCH - HALF_ROAD, -HALF_ROAD) - HALF_ROAD]);
+    }
+  }
+
+  // Over the seam between a V's lower block and the one at the foot.
+  const seam = (n, h) => {
+    const p = toWorld(side[n].u0 + 0.02, side[n].v1 - 0.7);
+    const q = toWorld(side[n].u1 - 0.02, side[n].v1 + 0.7);
+    const geo = new THREE.BoxGeometry(Math.abs(q.x - p.x), h, Math.abs(q.z - p.z));
+    geo.translate((p.x + q.x) / 2, h / 2, (p.z + q.z) / 2);
+    return geo;
+  };
+  if (kind === 'v') plantGreens(planting, { side, curve, toWorld, seed: hash01(centre.x, centre.z) });
+
   const plan = {
-    i, j, stem, plaza, upper, lower, alongX, centre, bulge, segs, green, planting,
+    seam, pinless, mouths, traits,
+    kind, i, j, stem, plaza, upper, lower, alongX, centre, mid, bulge, segs, green, planting, radius, shift,
+    slideW, slideV,
     ends: { neg, pos, foot }, district: plaza ? null : upper[0].districtId,
     toWorld, toLocal, curve, upperOutline, lowerOutline,
     /** The world edge ('x0' | 'x1' | 'z0' | 'z1') of a platform that the arms run past, or null. */
@@ -234,26 +353,43 @@ function build({ i, j, stem, plaza, upper, lower }, blocks) {
      */
     straighten(x, z) {
       const { u, v } = toLocal(x, z);
-      if (Math.abs(u) >= PITCH || Math.abs(v) >= PITCH) return { x, z };
-      const c = curve(u);
+      if (Math.abs(u) >= PITCH || v <= -PITCH || v >= stemEnd) return { x, z };
       const reach = HALF_ROAD + 1;
+      const c = curve(u, reach);
       // Behind the arms the shift runs out by the next street, which has not moved.
-      if (v < c - reach) return toWorld(u, -PITCH + ((v + PITCH) * (PITCH - reach)) / (PITCH + c - reach));
-      if (v <= c + reach) return toWorld(u, v - c);
-      return Math.abs(u) > HALF_ROAD + 1 || v <= YJ_SHIFT ? { x, z }
-        : toWorld(u, ((v - YJ_SHIFT) * PITCH) / (PITCH - YJ_SHIFT));
+      if (v < c) return toWorld(u, -PITCH + ((v + PITCH) * (PITCH - reach)) / (PITCH + c));
+      // Across an arm, by how far off its arc and not straight down the frame: a V's are 65° off square
+      // where they meet, and measured down the frame a road there is 21 units wide.
+      const w = PITCH - Math.abs(u) + slideW;
+      const r = Math.hypot(w, slideV - v);
+      const onStem = Math.abs(u) <= reach && v > shift;
+      if (r - radius >= -reach && !(onStem && Math.abs(u) < Math.abs(r - radius))) {
+        const along = PITCH + slideW - (radius * w) / r;
+        return toWorld(Math.sign(u) * Math.max(0, along), radius - r);
+      }
+      if (!onStem) return { x, z };
+      if (!mid) return toWorld(u, ((v - shift) * PITCH) / (PITCH - shift));
+      return toWorld(u, v < midV ? ((v - shift) * PITCH) / (midV - shift)
+        : PITCH + ((v - midV) * PITCH) / (stemEnd - midV));
     },
   };
   return plan;
 }
 
-/** Install a plan as the city's: from here `nodeX`/`nodeZ` and `isBentSegment` know about it. */
-export function installYJunction(plan) {
-  current = plan ?? null;
-  setYJunction(plan && {
-    i: plan.i, j: plan.j, x: plan.centre.x, z: plan.centre.z,
-    arms: new Set(plan.segs.arms), stem: plan.segs.stem,
-  });
+/** Install the plans as the city's: from here `nodeX`/`nodeZ` and `isBentSegment` know about them. */
+export function installBends(plans) {
+  current = plans;
+  setBends(plans.map((plan) => ({
+    nodes: [
+      { i: plan.i, j: plan.j, x: plan.centre.x, z: plan.centre.z },
+      ...(plan.mid ? [{ ...plan.mid, mid: true }] : []),
+    ],
+    arms: plan.segs.arms.map((key) => [key, plan.bulge]),
+    stems: plan.segs.stems,
+    pinless: plan.pinless,
+    mouths: plan.mouths,
+    traits: plan.traits,
+  })));
 }
 
 /** Round each tagged corner of an outline with an arc of its own radius. */
@@ -283,6 +419,29 @@ function round(points) {
     }
   });
   return out;
+}
+
+/**
+ * The two greens beside a V's stem, planted: trees over most of each, thinning to nothing at the sharp
+ * end, and a flower bed in front of them on the junction. Laid out by rejection off a stream of their
+ * own, clear of the kerb and of each other.
+ */
+function plantGreens(planting, { side, curve, toWorld, seed }) {
+  const rng = makeRng(Math.floor(seed * 1e9) + 7);
+  for (const s of side) {
+    const taken = [];
+    const inner = Math.abs(s.u0) < Math.abs(s.u1) ? s.u0 : s.u1;
+    for (let t = 0; t < 60 && taken.length < 6; t++) {
+      const u = rng.range(s.u0 + 2.4, s.u1 - 2.4);
+      const v = rng.range(s.v0, s.v1 - 2.4);
+      if (v < curve(Math.min(Math.abs(u), Math.abs(u - 1.5), Math.abs(u + 1.5)), -HALF_ROAD) + 2.6) continue;
+      if (taken.some((p) => Math.hypot(p.u - u, p.v - v) < 3.2)) continue;
+      taken.push({ u, v });
+    }
+    planting.trees.push(...taken.map((p) => toWorld(p.u, p.v)));
+    const u = inner + Math.sign(inner) * 9.2;
+    planting.beds.push({ ...toWorld(u, curve(u, -HALF_ROAD) + 2.5), radius: 0.9 });
+  }
 }
 
 /** The least depth a lot is left with. `MIN_LOT` in buildings.js is 4.2. */
@@ -334,7 +493,7 @@ function flat(shape, y, col, mat) {
 }
 
 /** Is this platform drawn by `yJunctionGround` rather than as a rectangle? */
-export const ownsPlatform = (plan, platform) => Boolean(plan) && plan.bentEdge(platform) !== null;
+export const ownsPlatform = (plans, platform) => plans.some((plan) => plan.bentEdge(platform) !== null);
 
 /**
  * The three platforms round the junction: kerb, pavement and grass, the same layers at the same
@@ -357,8 +516,15 @@ export function yJunctionGround(plan, rng, { kerbH }) {
   parts.push(flat(shapeOf(lawn), Y, jitterColor(PALETTE.park, rng, { l: 0.03 }), MAT.LAWN));
   for (const n of [0, 1]) {
     kerb(plan.lowerOutline(n));
-    parts.push(flat(shapeOf(plan.lowerOutline(n, 0.15, 0.45)), Y,
-      jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }), MAT.PAVING));
+    const pave = shapeOf(plan.lowerOutline(n, 0.15, 0.45));
+    // A V's are greens, with the same walk round them as a park's.
+    const grass = plan.kind === 'v' ? plan.lowerOutline(n, 1.15, 1.4) : null;
+    if (grass) pave.holes.push(new THREE.Path(grass.map((p) => new THREE.Vector2(p.x, -p.z))));
+    parts.push(flat(pave, Y, jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }), MAT.PAVING));
+    if (grass) parts.push(flat(shapeOf(grass), Y, jitterColor(PALETTE.park, rng, { l: 0.03 }), MAT.LAWN));
+    // Its pavement runs into the block behind across the street that closed, and the round corners of
+    // the two would leave a nick of road at each end of the seam: a sill just under both.
+    if (plan.kind === 'v') parts.push(bakeColor(plan.seam(n, kerbH - 0.02), color('kerb')));
   }
   return parts;
 }

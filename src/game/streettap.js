@@ -2,7 +2,7 @@ import {
   GRID_I, GRID_J, PITCH, HALF_SPAN_X, HALF_SPAN_Z, lineX, lineZ, halfRoadX, halfRoadZ, lineIndexZ, rowIndexZ,
   nextIntersection, opposite,
 } from '../city/grid.js';
-import { yJunction } from '../city/yjunction.js';
+import { cityBends } from '../city/yjunction.js';
 
 /**
  * Tap a street to send the route down it.
@@ -52,8 +52,8 @@ export const STREET_TAP_MAX_DETOUR = 4;
  * tap a little way into an arm reads as that arm.
  */
 export function streetAt(px, pz) {
-  // The Y intersection's bent arms, unbent: from here down it is a square junction.
-  const { x, z } = yJunction()?.straighten(px, pz) ?? { x: px, z: pz };
+  // The bent arms of the Y and the V, unbent: from here down they are square junctions.
+  const { x, z } = cityBends().reduce((p, b) => b.straighten(p.x, p.z), { x: px, z: pz });
   const clampIdx = (v, half, top) => Math.min(top, Math.max(0, Math.round((v + half) / PITCH)));
   // Out to the outer kerb of the ring road, which is the edge of the drivable map.
   const reachX = STREET_SLOP + Math.max(halfRoadZ(0), halfRoadZ(GRID_I));

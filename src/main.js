@@ -39,7 +39,7 @@ import {
   createCityCamera, attachDragPan, VIEW_DIR, PLAY_ZOOM, PHONE_PX_PER_UNIT, LOCO_PUNCH_HOLD, RIGHT,
 } from './game/camera.js';
 import { createLayout } from './city/layout.js';
-import { YJUNCTION_CLASSIC } from './city/yjunction.js';
+import { VJUNCTION_CLASSIC, YJUNCTION_CLASSIC } from './city/yjunction.js';
 import { createGround, KERB_H } from './city/ground.js';
 import { MATROAD_CLASSIC, patchProc, tagProcSets } from './city/procmat.js';
 import { createManholes } from './city/manholes.js';
@@ -312,14 +312,20 @@ let seed = getSeed({ deterministic: Boolean(shot) });
 const seedPinned = isSeedPinned({ deterministic: Boolean(shot) });
 let layout;
 let attempts = 0;
+const PAIR_TRIES = 200;
 while (true) {
   attempts += 1;
-  layout = createLayout(makeRng(seed));
-  // A random city also rerolls until it has its Y intersection (city/yjunction.js): about one seed in
-  // four has no junction to spare for one. A pinned seed keeps the city it names, with or without.
-  const wantsY = !YJUNCTION_CLASSIC && !seedPinned && attempts <= 16;
-  if (isCityConnected() && (layout.yJunction || !wantsY)) break;
-  if (attempts > 32) throw new Error('city seed generator kept producing disconnected layouts');
+  // A random city also rerolls until it has its angled junctions (city/yjunction.js): a Y one side of
+  // the river and a V catty-corner from it, which one seed in 37 has room for. A city turned down costs
+  // about half a millisecond (300 rolls in Node on a desktop core: 14 ms in the middle, 76 at the 99th
+  // percentile); past 200 tries, one load in 240, it settles for the Y, which 73% of seeds have. A pinned
+  // seed keeps the city it names, with or without.
+  const wanted = seedPinned || YJUNCTION_CLASSIC ? 0
+    : attempts <= PAIR_TRIES && !VJUNCTION_CLASSIC ? 2
+    : attempts <= PAIR_TRIES + 16 ? 1 : 0;
+  layout = createLayout(makeRng(seed), { accept: (bends) => bends.length >= wanted });
+  if (layout && isCityConnected()) break;
+  if (attempts > PAIR_TRIES + 32) throw new Error('city seed generator kept producing disconnected layouts');
   seed = (Math.random() * 0xffffffff) >>> 0;
 }
 const runSeed = getRunSeed(seed, Boolean(shot));    // this run's situation — random unless pinned

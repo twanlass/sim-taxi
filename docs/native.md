@@ -2604,9 +2604,10 @@ Tyler's phone (tdub). Until then, simulator only. Never touch `ios/`.
 
 ## The Y intersection, not ported
 
-The web bends one T junction a city into a Y ([city.md](city.md#the-y-intersection)). The app still has
-the plain grid. `tools/nativecity.mjs`, imported first by every bake, state and trace tool, sets
+The web bends one T junction a city into a Y ([city.md](city.md#the-y-intersection)) and another into a V
+([city.md](city.md#the-v-intersection)). The app still has the plain grid. `tools/nativecity.mjs`, imported first by every bake, state and trace tool, sets
 `YJUNCTION=classic`, and the tools that open a page pass `&yjunction=classic`, so a re-bake for another
 change does not bring half of it in. The port needs the arcs in the lane and route-band paths and in
 the free-drive collider and lane assist, `nodeX`/`nodeZ` wherever Swift places something at a junction,
-and the fares, fire and roadworks exclusions. Then delete that file and re-bake.
+the fares, fire and roadworks exclusions, and for
+the V the hairpin rule in `legalExits` and the skewed junctions' reach. Then delete that file and re-bake.

@@ -76,10 +76,11 @@ const arg = (name) => {
   return i !== -1 ? process.argv[i + 1] : null;
 };
 
-// Six cities: enough that a fixed landmark is met on several blocks and a random placement (two
+// Six cities to begin with: enough that a fixed landmark is met on several blocks and a random placement (two
 // trees on one spot, two roofs at one height) gets a fair number of chances to happen. 30 were
 // swept when this was written and found nothing these six do not.
-const SEEDS = [1, 7, 11, 16, 23, 29];
+// The last two are the ones with a V intersection (city/yjunction.js), one of each way it runs.
+const SEEDS = [1, 7, 11, 16, 23, 29, 121, 142];
 
 /** The static city, in main.js's order and off main.js's seed offsets. */
 function buildCity(seed) {

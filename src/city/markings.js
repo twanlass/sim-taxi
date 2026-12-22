@@ -733,9 +733,9 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
     picks.forEach((c, n) => {
       const isRed = n < 3;
       const side = c.side === 'x' ? 'x1' : 'z1';
-      // Dropped after the draw, so the others stay put: the Y's kerb is a curve, and it cuts the two
+      // Dropped after the draw, so the others stay put: the kerb of a Y or a V is a curve, and it cuts the two
       // blocks below it short on their other sides too (city/yjunction.js).
-      if (blocks.yJunction && (blocks.yJunction.bentEdge(c.block) === side || blocks.yJunction.lower.includes(c.block))) return;
+      if (blocks.bends.some((b) => b.bentEdge(c.block) === side || b.lower.includes(c.block))) return;
       const [lo, hi] = straight(c.block.bounds, side);
       // Red from just clear of the rounded corner at the block's far end (the end toward the camera);
       // green, six units centred on the side. (3.5 and 4 were lost at play zoom in a building's shadow.)
@@ -755,7 +755,7 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
     if (parks.length) {
       const park = rng.pick(parks);
       const side = rng.chance(0.5) ? 'x1' : 'z1';
-      if (blocks.yJunction?.bentEdge(park) !== side) paintRun(park.bounds, side, ...straight(park.bounds, side), red);
+      if (!blocks.bends.some((b) => b.bentEdge(park) === side)) paintRun(park.bounds, side, ...straight(park.bounds, side), red);
     }
   }
 

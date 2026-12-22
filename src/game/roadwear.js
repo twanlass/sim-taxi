@@ -109,11 +109,10 @@ function sdPolygon(px, pz, poly) {
  */
 function kerbOutlines(blocks) {
   const out = [];
-  // The Y intersection's platforms are polygons; a band asks those for their distance instead.
-  const yj = blocks.yJunction ?? null;
+  // The platforms round the Y and the V are polygons; a band asks those for their distance instead.
   const outline = (platform) => {
-    const edge = yj?.bentEdge(platform);
-    if (!edge) return platform.bounds;
+    const yj = blocks.bends.find((b) => b.bentEdge(platform));
+    if (!yj) return platform.bounds;
     const n = yj.lower.indexOf(platform);
     const poly = n >= 0 ? yj.lowerOutline(n) : yj.upperOutline();
     const xs = poly.map((p) => p.x);
@@ -128,7 +127,7 @@ function kerbOutlines(blocks) {
     if (block.districtId !== null && block.districtId !== undefined) continue;
     if (graveLot && block.type === 'graveyard') continue;
     // The two blocks a plaza joins are one platform: the second of them adds nothing.
-    if (yj?.plaza && block === yj.upper[1]) continue;
+    if (blocks.bends.some((b) => b.plaza && block === b.upper[1])) continue;
     out.push(outline(block));
   }
   return out;

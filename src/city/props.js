@@ -965,9 +965,8 @@ export function createProps(rng, blocks) {
     parts.push(...tree);
   }
 
-  // The green at the point of the Y intersection (city/yjunction.js), off a stream of its own.
-  const point = blocks.yJunction;
-  if (point) {
+  // The greens round the Y and the V intersections (city/yjunction.js), each off a stream of its own.
+  for (const point of blocks.bends ?? []) {
     const own = makeRng(yJunctionSeed(point) + 1);
     const add = (built, x, z) => {
       for (const part of built) stampEntry(part, x, z, hash01(x, z));

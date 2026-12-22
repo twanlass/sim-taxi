@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { setEmissiveMaterial } from './bloom.js';
 import {
-  ROAD_W, HALF_ROAD, isYJunction, isXAxis, dirSign, lineX, lineZ, laneOffsetCoord, entryPoint, exitPoint, turnControl,
+  ROAD_W, HALF_ROAD, isYJunction, isBendEnd, isXAxis, dirSign, nodeX, nodeZ, laneOffsetCoord, entryPoint, exitPoint, turnControl,
   nextIntersection, riverBanks,
 } from '../city/grid.js';
 import { deckHeightAt } from '../city/river.js';
@@ -447,12 +447,12 @@ function lanePath(car, route) {
     const entry = entryPoint(d, i, j);
     const exit = exitPoint(dOut, i, j);
 
-    // Either side of a curved lane, the grid's points are not where the lane meets the junction
+    // Either side of a curved lane, and at the junctions one runs into, the grid's points are not where the lane meets the junction
     // (the bend arrives at an angle), so the crossing is the network's own turn — the curve the
     // car drives — and the lane after it is laid down point by point.
     const inLane = net?.laneByGrid(d, i, j);
     const outLane = net?.laneOutByGrid(dOut, i, j);
-    if (isCurved(inLane) || isCurved(outLane)) {
+    if (isCurved(inLane) || isCurved(outLane) || isBendEnd(i, j)) {
       const turn = inLane && outLane && net.turnById.get(`${inLane.id}>${outLane.id}`);
       if (turn) {
         for (let s = 0; s <= TURN_STEPS; s++) {
@@ -473,7 +473,7 @@ function lanePath(car, route) {
     if (dOut === d) {
       // Through the middle of the junction explicitly when it is the stop, so there is a point to
       // flag at the place the band would otherwise have ended. Collinear, so it changes nothing.
-      if (k === stopAt) { push(lanePoint(d, i, j, isXAxis(d) ? lineX(i) : lineZ(j))); markStop(); }
+      if (k === stopAt) { push(lanePoint(d, i, j, isXAxis(d) ? nodeX(i, j) : nodeZ(i, j))); markStop(); }
       push(exit);
     } else {
       // The same quadratic the car drives: control point where the two lane centrelines cross,
@@ -505,7 +505,7 @@ function lanePath(car, route) {
     return densifyOverWater(pts);
   }
   pushAhead(entryPoint(d, i, j), d);
-  pushAhead(lanePoint(d, i, j, isXAxis(d) ? lineX(i) : lineZ(j)), d);
+  pushAhead(lanePoint(d, i, j, isXAxis(d) ? nodeX(i, j) : nodeZ(i, j)), d);
   return densifyOverWater(pts);
 }
 

@@ -1,6 +1,6 @@
 /**
- * The Y intersection (src/city/yjunction.js), headless: that a city has one, that it is a Y, and that
- * everything which drives, stands or taps on it agrees about where it is.
+ * The Y and the V intersections (src/city/yjunction.js), headless: that a city has them, that they are a
+ * Y and a V, and that everything which drives, stands or taps on them agrees about where they are.
  *
  *   node tools/yjunction.mjs [cities]
  */
@@ -9,9 +9,8 @@ import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
 import { createBuildings } from '../src/city/buildings.js';
 import { cityNetwork } from '../src/city/roadnet.js';
-import { yJunction, YJ_RADIUS, YJ_SHIFT } from '../src/city/yjunction.js';
 import {
-  GRID_I, GRID_J, HALF_ROAD, PITCH, isCityConnected, isYJunction, legalExits, nextIntersection,
+  HALF_ROAD, PITCH, isCityConnected, isCornerBent, legalExits, lineX, nextIntersection, riverRow,
 } from '../src/city/grid.js';
 import { createTraffic, placeCar } from '../src/sim/traffic.js';
 import { cornerSeen, createFareSystem } from '../src/game/fares.js';
@@ -38,7 +37,7 @@ let found = 0;
 let cutOff = 0;
 for (let seed = 1; seed <= CITIES; seed++) {
   const layout = createLayout(makeRng(seed));
-  const y = layout.yJunction;
+  const y = layout.bends.find((b) => b.kind === 'y');
   if (!y) continue;
   found += 1;
   if (!isCityConnected()) cutOff += 1;
@@ -49,14 +48,42 @@ check('most cities have a Y', found > CITIES * 0.6, `${found} of ${CITIES}`);
 check('and none of them is cut off by it', cutOff === 0, `${cutOff}`);
 check('both kinds turn up: against a park, and with a plaza', kinds.park && kinds.plaza, JSON.stringify(kinds));
 
+// The V comes with a Y or not at all, across the river and on the other side of town. One seed in 37 has
+// room for both, which main.js rolls for; `accept` is what makes that affordable, so it is what looks here.
+let pairs = 0;
+let apart = 0;
+let severed = 0;
+const forks = {};
+const SWEEP = CITIES * 5;
+for (let seed = 1; seed <= SWEEP; seed++) {
+  const layout = createLayout(makeRng(seed), { accept: (bends) => bends.some((b) => b.kind === 'v') });
+  if (!layout) continue;
+  pairs += 1;
+  const [y, v] = ['y', 'v'].map((k) => layout.bends.find((b) => b.kind === k));
+  if (y && (y.j > riverRow()) !== (v.j > riverRow()) && lineX(y.i) * lineX(v.i) < 0) apart += 1;
+  if (!isCityConnected()) severed += 1;
+  forks[v.alongX ? 'V down the map' : 'V across it'] ??= seed;
+}
+check('a city with a Y and a V turns up often enough to roll for', pairs >= SWEEP / 80, `${pairs} of ${SWEEP}`);
+check('the two always in opposite corners', apart === pairs, `${apart} of ${pairs}`);
+check('and never one that is cut off by them', severed === 0, `${severed}`);
+check('a V runs both ways', Object.keys(forks).length === 2, JSON.stringify(forks));
+
 // --- One of each kind, driven --------------------------------------------------------------------
-for (const [kind, seed] of Object.entries(kinds)) {
+const CASES = [
+  ...Object.entries(kinds).map(([kind, seed]) => [`${kind} Y`, seed, 'y']),
+  ...Object.entries(forks).map(([kind, seed]) => [kind, seed, 'v']),
+];
+// `--case N` for one of them, so four can run side by side.
+const only = process.argv.indexOf('--case');
+for (const [kind, seed, shape] of only < 0 ? CASES : [CASES[Number(process.argv[only + 1])]]) {
   const layout = createLayout(makeRng(seed));
   const buildings = createBuildings(makeRng(seed + 22), layout);
-  const y = yJunction();
+  const y = layout.bends.find((b) => b.kind === shape);
+  const fork = shape === 'v';
   const net = cityNetwork();
-  const is = (name) => `${kind} Y (seed ${seed}): ${name}`;
-  const node = [...net.nodeById.values()].find((n) => isYJunction(n.gi, n.gj));
+  const is = (name) => `${kind} (seed ${seed}): ${name}`;
+  const node = net.nodeByGrid(y.i, y.j);
   const into = net.lanes.filter((l) => l.to === node.id && !l.degenerate);
   const outOf = net.lanes.filter((l) => l.from === node.id && !l.degenerate);
 
@@ -67,9 +94,11 @@ for (const [kind, seed] of Object.entries(kinds)) {
     return e.a === node.id ? Math.atan2(t.z, t.x) : Math.atan2(-t.z, -t.x);
   }).sort((a, b) => a - b);
   const gaps = headings.map((h, k) => deg(((headings[(k + 1) % 3] - h) + 2 * Math.PI) % (2 * Math.PI)));
-  check(is('three arms, 120° apart'), into.length === 3 && gaps.every((g) => Math.abs(g - 120) < 0.1),
-    gaps.map((g) => g.toFixed(1)).join(' / '));
-  check(is('a light with a phase per arm'), node.signal?.phases.length === 3, `${node.signal?.phases.length}`);
+  const want = fork ? [50, 155, 155] : [120, 120, 120];
+  check(is(`three arms, ${want.join(' / ')}° apart`), into.length === 3
+    && [...gaps].sort((a, b) => a - b).every((g, k) => Math.abs(g - want[k]) < 0.1), gaps.map((g) => g.toFixed(1)).join(' / '));
+  // At the V the stem and one arm are a street, near enough straight; the other arm gets its own green.
+  check(is('a light with a phase per street'), node.signal?.phases.length === (fork ? 2 : 3), `${node.signal?.phases.length}`);
 
   // Every way through it, driven by the traffic model, waiting out its red.
   let ran = 0;
@@ -100,16 +129,20 @@ for (const [kind, seed] of Object.entries(kinds)) {
       reds += traffic.stats.violations + traffic.stats.routeDesync;
     }
   }
-  check(is('all six ways through are driven'), ran === 6 && stuck === 0, `${ran - stuck} of ${ran}`);
+  // (Four at a V: round the point from one arm into the other is a hairpin, and not a turn.)
+  const ways = fork ? 4 : 6;
+  check(is('every way through is driven'), ran === ways && stuck === 0, `${ran - stuck} of ${ran}`);
   check(is('with no red run and no route lost'), reds === 0, `${reds}`);
   check(is('along the lanes it is drawn with'), widest < 0.3, `worst ${widest.toFixed(2)} off`);
 
   // Nothing stands in the road. Walls below head height, against the arms and the stem.
+  const roads = net.edges.filter((e) => [...y.segs.arms, ...y.segs.stems].includes(e.segment))
+    .flatMap((e) => Array.from({ length: Math.ceil(e.curve.length / 0.1) + 1 }, (_, k) => e.curve.at(Math.min(e.curve.length, k * 0.1))));
   const centre = (x, z) => {
-    const { u, v } = y.toLocal(x, z);
-    if (Math.abs(u) > PITCH - HALF_ROAD || v > PITCH || v < -PITCH) return Infinity;
-    return Math.min(Math.abs(Math.hypot(PITCH - Math.abs(u), v - y.curve(0) - (YJ_RADIUS - YJ_SHIFT)) - YJ_RADIUS),
-      v > YJ_SHIFT ? Math.abs(u) : Infinity);
+    if (Math.hypot(x - node.x, z - node.z) > 2 * PITCH) return Infinity;
+    let best = Infinity;
+    for (const p of roads) best = Math.min(best, Math.hypot(p.x - x, p.z - z));
+    return best;
   };
   const pos = buildings.mesh.geometry.attributes.position;
   let inRoad = 0;
@@ -124,7 +157,14 @@ for (const [kind, seed] of Object.entries(kinds)) {
     `${inRoad} vertices in the road, nearest wall ${near.toFixed(2)} off the centreline`);
 
   // Nobody waits at it, and a tap on any of its arms names that arm.
-  check(is('no rider is ever sent to it'), !cornerSeen(y.i, y.j) || !boardUses(y, seed), '');
+  check(is('no rider is ever sent to it'), !cornerSeen(y.i, y.j) || !boardUses(seed), '');
+  if (fork) {
+    const mid = net.nodeByGrid(y.mid.i, y.mid.j);
+    check(is('the junction it squeezes out is a point on the stem'), !mid.signal && mid.arms.length === 2 && mid.radius < 1,
+      `${mid.arms.length} arms, ${mid.radius}`);
+    const short = [...into, ...outOf].filter((l) => l.length < 5).length;
+    check(is('every lane at it has room for a car behind its line'), short === 0, `${short} under 5 units`);
+  }
   let misnamed = 0;
   let taps = 0;
   for (const lane of [...into, ...outOf]) {
@@ -180,7 +220,7 @@ for (const [kind, seed] of Object.entries(kinds)) {
       if (near && !inside) crossings += 1;
       inside = near;
       for (const cop of chase.policeCars) {
-        if (cop.crashed || cop.partnerOf || !(cop.roadblock > 0) || !cop.blocking || !isYJunction(cop.i, cop.j)) continue;
+        if (cop.crashed || cop.partnerOf || !(cop.roadblock > 0) || !cop.blocking || cop.i !== y.i || cop.j !== y.j) continue;
         if (cop.v > 0.05) continue;
         held.add(cop);
         farthest = Math.max(farthest, Math.hypot(cop.x - node.x, cop.z - node.z));
@@ -240,15 +280,15 @@ for (const [kind, seed] of Object.entries(kinds)) {
   check(is('hands off the stick, the car follows the bend'), astray < 0.8, `worst ${astray.toFixed(2)} off its lane`);
 }
 
-/** Does a minute of a live board ever put a rider or a drop-off at the Y? */
-function boardUses(y, seed) {
+/** Do four minutes of a live board ever put a rider or a drop-off where the kerb has gone? */
+function boardUses(seed) {
   const scene = new THREE.Scene();
   const traffic = createTraffic(makeRng(seed + 7), scene, 1);
   const fares = createFareSystem(makeRng(seed + 8), scene, {});
   for (let k = 0; k < 60 * 240; k++) {
     fares.update(STEP, traffic.taxi);
     for (const f of fares.state.fares) {
-      if ([f.pickup, f.dropoff].some((at) => at && at.i === y.i && at.j === y.j)) return true;
+      if ([f.pickup, f.dropoff].some((at) => at && isCornerBent(at.i, at.j))) return true;
     }
   }
   return false;
