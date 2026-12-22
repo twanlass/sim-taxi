@@ -44,6 +44,9 @@ final class SnowDay: TapedGuest {
     private let sprayNode: KitNode?
     private let bulbs: [KitNode]
     private let star: KitNode?
+    /// The star's pose at rest: it stands on the fir's trunk line, so its (x, z) is the sway's anchor
+    /// (holidaylights.js `star.userData.rest`, `.anchor`).
+    private let starRest: SIMD3<Float>?
     private var rigPosition = SIMD3<Double>(0, 0, 0)
     private var rigQuaternion = SIMD4<Double>(0, 0, 0, 1)
     private var wheelAngle = 0.0
@@ -74,6 +77,7 @@ final class SnowDay: TapedGuest {
         let lights = kit?.node("holiday-lights")
         bulbs = (0..<2).compactMap { k in lights.flatMap { kit?.node("holiday-bulbs-\(k)", under: $0) } }
         star = lights.flatMap { kit?.node("holiday-star", under: $0) }
+        starRest = star?.position
 
         if holiday, let pond, pond.shape == "rink", let hx = pond.hx, let hz = pond.hz, let rc = pond.rc, let bank = pond.bank {
             let r = Rink(rng: Rng(runSeed + 353), pondX: pond.x, pondZ: pond.z,
@@ -179,8 +183,9 @@ final class SnowDay: TapedGuest {
     /// The plow back to waiting (RunFlow `.plowReset`, main.js L8850).
     func reset() { plow?.reset() }
 
-    /// The kit's nodes for this frame. `look` carries the twinkle and the star.
-    func pose(look: LookState) {
+    /// The kit's nodes for this frame. `look` carries the twinkle and the star; `sway` shakes the star
+    /// with the fir (holidaylights.js `update`: the bulbs ride it in the shader, Render/Renderer.swift).
+    func pose(look: LookState, sway: TreeSway?) {
         for c in cities { c.node.visible = c.name == variant }
         dressing?.visible = holiday
         rinkRig?.write()
@@ -189,6 +194,10 @@ final class SnowDay: TapedGuest {
             node.tint = SIMD3(s, s, s)
         }
         star?.setEuler(0, look.holidayStarYaw, 0)
+        if let star, let rest = starRest {
+            let off = sway?.offsetAt(Double(rest.x), Double(rest.z), Double(rest.y)) ?? .zero
+            star.position = rest + SIMD3<Float>(Float(off.x), Float(off.y), Float(off.z))
+        }
         if let plow {
             plowGroup?.streetSet(position: rigPosition)
             plowGroup?.streetSet(quaternion: rigQuaternion)
