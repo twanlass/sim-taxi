@@ -56,6 +56,8 @@ const plainSite = (site) => {
   const o = {};
   for (const [k, v] of Object.entries(site)) {
     if (k === 'path') o.path = v ? { total: v.total, curves: v.curves.map(curve) } : null;
+    // The gas station's lane the other way (`site.reverse`) is a path and its numbers, like the site.
+    else if (k === 'reverse') o.reverse = plainSite(v);
     else if (typeof v !== 'function') o[k] = v;
   }
   return o;

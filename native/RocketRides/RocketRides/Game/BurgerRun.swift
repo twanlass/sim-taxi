@@ -45,7 +45,7 @@ final class BurgerRun {
         let origin = planOrigin(taxi)
         let onLane = origin.i == target.i && origin.j == target.j && origin.d == site.approach.d
         // Already on the lane and short of the mouth: a plain route (an empty one) is right.
-        if onLane && taxi.x > site.entry.x + PAST_MOUTH { return routeTo(target, nil, nil) }
+        if onLane && shortOfMouth(site, taxi) > PAST_MOUTH { return routeTo(target, nil, nil) }
         return routeTo(target, site.approach.d, nil)
     }
     private func reset() { state = State() }

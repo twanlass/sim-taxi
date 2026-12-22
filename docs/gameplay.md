@@ -1739,7 +1739,12 @@ puts back the dark blurred well and the NES B and A discs.
   up to four trees at once). Tyler had the trunks as posts for an afternoon and took them out:
   "it doesn't feel good to like run into little poles". `?treesway=classic` puts the posts back
   (radius 0.6, set in hard rather than blended, a hard hit the bump's thump without sparks) and
-  nothing shakes. The median's small trees, the flower beds and the lamp posts are driven through
+  nothing shakes. The gas station's pylon sign is driven through the same way (Tyler, 2026-12-22:
+  "make the sign not collidable"): the car going within its body radius, the pole's and 0.3 knocks
+  it along its travel, and it leans ~6° at the gas top on a damped spring and rings down in about a
+  second (`kickSign` in city/gasstation.js, main.js `driveThroughSign`; one rotation on the CPU, not
+  the trees' shader, because the sign is its own mesh). `?signsway=classic` makes it a post again.
+  The median's small trees, the flower beds and the lamp posts are driven through
   too, without shaking: a tree or a median bed the car drives into (body radius plus 0.55 of the
   crown's, or up against a big tree's trunk under the classic posts) throws 6
   to 20 of its own leaves up out of it, and a bed half leaves and half petals, through the squall's
@@ -4924,8 +4929,14 @@ Two consequences worth knowing:
 ## The gas station
 
 **Tap the gas station.** Every city has one (it used to roll against the car wash). The taxi drives
-round to the forecourt, turns in off the street along the block's +Z edge, rolls under the canopy,
-stops beside the pump while the Loco dial fills, and leaves through the +X kerb. Ambient cars fill up
+round to the forecourt, turns in off the street along the block's −Z edge (behind the store), rolls
+under the canopy, stops beside the front pump while the Loco dial fills, and drives straight out over
+the +Z kerb, toward the camera. In Joystick mode
+the taxi can be driven in over either kerb: from the front it runs the same lane backwards
+(`site.reverse`), stops at the same pump and is let out onto the back street, and it is taken only
+while no other car is in the lane. A tap and the ambient cars always go back to front. It ran the other
+way until 2026-12-22, in at the front and out through the +X kerb, which kept a post and a pump off
+the canopy's far corner (`pumpLane` in `city/gasstation.js`). Ambient cars fill up
 there too, now and then (`GAS_ENTER_CHANCE` in main.js), so the pump is seen working before anyone
 thinks to try it. Tyler asked for it on 2026-11-29: "charge you, I don't know, $15 for a full tank".
 
@@ -4944,8 +4955,8 @@ fuel, bought for less than one median fare. What keeps it from replacing the del
 detour alone. If playtesting shows players parking at the pump, the lever is the price, not the
 route.
 
-**It is the burger joint's lane.** The forecourt lane is laid out to the drive-through's numbers
-(`gasStationSite` in `city/gasstation.js`), so the lot is `game/drivethru.js` with one stop instead
+**It is the burger joint's machinery.** The forecourt lane has the drive-through's shape of site
+(`gasStationSite` in `city/gasstation.js`; which way each road runs is `approach.d` and `merge.d`), so the lot is `game/drivethru.js` with one stop instead
 of two, and the trip there is `game/burgerrun.js` unchanged — the same lane-ending route, the same
 re-plan on a miss, the same hand-back of the job it interrupted. The taxi's ticket is served on the
 frame it stands at the pump (`serveOnArrival`), and the 2.4s there is the pour from empty plus a
