@@ -1,5 +1,5 @@
 import Metal
-#if canImport(MetalFX)
+#if canImport(MetalFX) && !os(tvOS)  // tvOS has MetalFX only from 27.1 (the TV target is 17); the TV draws 1080p native (TV_SCALE)
 import MetalFX
 #endif
 import QuartzCore
@@ -60,7 +60,11 @@ struct Settings {
         let d = UserDefaults.standard
         func flag(_ k: String, _ def: Bool) -> Bool { d.object(forKey: k) != nil ? d.integer(forKey: k) != 0 : def }
         let scale = d.object(forKey: "scale") != nil ? CGFloat(d.double(forKey: "scale")) : nativeScale
+        #if os(tvOS)
+        let metalFX = false  // no MetalFX below tvOS 27.1, and the code behind it is compiled out
+        #else
         let metalFX = flag("metalfx", false)
+        #endif
         let shadows = flag("shadows", true)
         // The game's look by default: the uber layer and occlusion on.
         let proc = flag("proc", true)
@@ -375,7 +379,7 @@ final class Renderer {
     /// on the way to the screen where it is not. Live, unlike the web's, which is decided at launch.
     var sharpen: Float = 0
     private var upscaled: MTLTexture?      // MetalFX output, blitted to the drawable
-    #if canImport(MetalFX)
+    #if canImport(MetalFX) && !os(tvOS)  // tvOS has MetalFX only from 27.1 (the TV target is 17); the TV draws 1080p native (TV_SCALE)
     private var scaler: MTLFXSpatialScaler?
     #else
     private var scaler: AnyObject?
@@ -1046,7 +1050,7 @@ final class Renderer {
             }
         }
         guard settings.metalFX else { return }
-        #if canImport(MetalFX)
+        #if canImport(MetalFX) && !os(tvOS)  // tvOS has MetalFX only from 27.1 (the TV target is 17); the TV draws 1080p native (TV_SCALE)
         let sd = MTLFXSpatialScalerDescriptor()
         sd.inputWidth = w; sd.inputHeight = h
         sd.outputWidth = outW; sd.outputHeight = outH
@@ -1359,7 +1363,7 @@ final class Renderer {
             se.endEncoding()
         }
 
-        #if canImport(MetalFX)
+        #if canImport(MetalFX) && !os(tvOS)  // tvOS has MetalFX only from 27.1 (the TV target is 17); the TV draws 1080p native (TV_SCALE)
         if settings.metalFX, let scaler, let lowColor, let upscaled {
             scaler.colorTexture = lowColor
             scaler.outputTexture = upscaled
