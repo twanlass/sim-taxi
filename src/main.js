@@ -5639,8 +5639,11 @@ const riderFinder = wantsRiderChips
 const wantsTaxiFinder = new URLSearchParams(window.location.search).get('taxifinder') === 'classic';
 // The yellow triangle over an empty taxi (game/taximarker.js) — playtests, 2026-11-23: players could
 // not tell which car was theirs. `?taximarker=classic` takes it off.
+// Projected through the shake-free camera (Tyler, 2026-12-22: "keep it fixed position and not bounce
+// around as the taxi hits things"): a hit jolts the picture, and the triangle used to jolt with it,
+// a frame behind, which read as it rattling loose. `?taximarker=classic` still takes the whole marker off.
 const taxiMarker = new URLSearchParams(window.location.search).get('taximarker') === 'classic'
-  ? null : createTaxiMarker({ root: document.body, project: projectToScreen, taxi: traffic.taxi });
+  ? null : createTaxiMarker({ root: document.body, project: projectSteady, taxi: traffic.taxi });
 const taxiFinder = !wantsTaxiFinder ? null : createTaxiFinder({
   sun,
   hemi,
@@ -6252,7 +6255,16 @@ let moneyRoll = null;
 
 /** A world point in viewport pixels. The one place the NDC-to-pixels arithmetic lives. */
 function projectToScreen(x, y, z) {
-  const v = new THREE.Vector3(x, y, z).project(camera);
+  return projectThrough(camera, x, y, z);
+}
+
+/** projectToScreen with the camera shake left out (`steady` in game/camera.js). */
+function projectSteady(x, y, z) {
+  return projectThrough(controller.steady, x, y, z);
+}
+
+function projectThrough(cam, x, y, z) {
+  const v = new THREE.Vector3(x, y, z).project(cam);
   return {
     x: (v.x * 0.5 + 0.5) * viewport.width(),
     y: (-v.y * 0.5 + 0.5) * viewport.height(),

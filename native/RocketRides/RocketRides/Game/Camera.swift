@@ -74,6 +74,8 @@ final class CityCamera {
     private var glide: Glide?
     private var lead = XZ(x: 0, z: 0)
     private(set) var position = SIMD3<Double>()
+    /// `position` with the shake left out: camera.js `steady`, for the taxi marker.
+    private(set) var steadyPosition = SIMD3<Double>()
     private(set) var halfHeight = 1.0
     private(set) var aspect = 1.0
     /// The shake's own generator: the web draws from Math.random, which no trace reads.
@@ -130,6 +132,7 @@ final class CityCamera {
             dir = SIMD3(VIEW_DIR.x * c + VIEW_DIR.z * s, VIEW_DIR.y, -VIEW_DIR.x * s + VIEW_DIR.z * c)
         }
         position = state.target + dir * CAMERA_DISTANCE
+        steadyPosition = position
         if state.shake > 1e-3 {
             position.x += (Double.random(in: 0..<1, using: &shakeRng) * 2 - 1) * state.shake
             position.y += (Double.random(in: 0..<1, using: &shakeRng) * 2 - 1) * state.shake
@@ -154,7 +157,12 @@ final class CityCamera {
     }
 
     /// A world point in the frame: x and y in -1...1 (y up), as three's `Vector3.project`.
-    func project(_ p: SIMD3<Double>) -> SIMD2<Double> {
+    func project(_ p: SIMD3<Double>) -> SIMD2<Double> { project(p, from: position) }
+
+    /// main.js `projectSteady`: through the camera as it would stand without the shake.
+    func projectSteady(_ p: SIMD3<Double>) -> SIMD2<Double> { project(p, from: steadyPosition) }
+
+    private func project(_ p: SIMD3<Double>, from position: SIMD3<Double>) -> SIMD2<Double> {
         let z = simd_normalize(position - state.target)
         let x = simd_normalize(simd_cross(SIMD3<Double>(0, 1, 0), z))
         let y = simd_cross(z, x)

@@ -309,6 +309,10 @@ export const QUARTER_VIEW = Object.freeze({ zoom: 1.6, follow: 1, lead: 1.5 });
 export function createCityCamera(aspect, { zoom = 46, target = [0, 0], fit = () => 1 } = {}) {
   let followMargin = 0;
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1400);
+  // The same camera with the shake left out, for screen-space markers that should hold still while
+  // the picture jolts (the taxi's triangle, game/taximarker.js). Never rendered through; apply()
+  // keeps it in step before the jitter goes on.
+  const steady = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1400);
   const state = {
     zoom,                       // the *base* half-height of the view frustum, in world units
     target: new THREE.Vector3(target[0], 0, target[1]),
@@ -417,6 +421,14 @@ export function createCityCamera(aspect, { zoom = 46, target = [0, 0], fit = () 
     if (state.yaw) viewDir.copy(VIEW_DIR).applyAxisAngle(Y_AXIS, state.yaw);
     else viewDir.copy(VIEW_DIR);
     camera.position.copy(state.target).addScaledVector(viewDir, DISTANCE);
+    steady.left = camera.left;
+    steady.right = camera.right;
+    steady.top = camera.top;
+    steady.bottom = camera.bottom;
+    steady.updateProjectionMatrix();
+    steady.position.copy(camera.position);
+    steady.lookAt(state.target);
+    steady.updateMatrixWorld();
     if (state.shake > 0.001) {
       camera.position.x += (Math.random() * 2 - 1) * state.shake;
       camera.position.y += (Math.random() * 2 - 1) * state.shake;
@@ -429,6 +441,7 @@ export function createCityCamera(aspect, { zoom = 46, target = [0, 0], fit = () 
 
   return {
     camera,
+    steady,
     state,
     resize: (aspectRatio) => apply(aspectRatio),
     update: (aspectRatio) => apply(aspectRatio),

@@ -1479,8 +1479,11 @@ and the drop-off pin already say where the car is going, and the camera is follo
 
 It's a DOM element rather than a mesh so that it stays the same size in pixels at every zoom,
 reads over a tower standing between the taxi and the camera, and needs no shader on either
-renderer. Flat fill in `taxiBody` with a `taxiTrim` outline and no gloss, and it bobs 4px.
-`?taximarker=classic` takes it off.
+renderer. Flat fill in `taxiBody` with a `taxiTrim` outline and no gloss. Its point sits 22px
+above the roof and it holds still: no bob, and it's projected through a shake-free copy of the
+camera (`controller.steady`), so a hit jolts the city but not the triangle. Until 2026-12-22 it sat
+10px up, bobbed 4px and jolted with the camera shake a frame behind the car, which read as it
+rattling loose on every bump. `?taximarker=classic` takes it off.
 
 ## Steering
 
