@@ -370,7 +370,7 @@ function pier(x, z, h, w, stone, cap, parts) {
   parts.push(box(w + 0.12, 0.1, w + 0.12, x, FOOT + h, z, cap));
 }
 
-function fenceParts(site, rng, parts, chunks = null) {
+function fenceParts(site, rng, parts, chunks = null, gates = null) {
   const { fence, gateX } = site;
   const wall = FENCE_MODE === 'wall';
   const stone = jitterColor(color(wall ? 'graveWall' : 'gravePier'), rng, { l: 0.02 });
@@ -424,7 +424,12 @@ function fenceParts(site, rng, parts, chunks = null) {
 
   // The gates, one at each end: two tall piers and an iron arch between them, with the leaves
   // standing open into the lot. `inward` is the way into the lot from that fence.
+  // Under `WALL_SMASH` each gate goes into `gates` as `{ z, parts }`, to be knocked over whole
+  // like a headstone (`createStanding`; Tyler, 2026-12-22: "treat the gates like headstones").
+  const all = parts;
   for (const [z, inward] of [[fence.z1, -1], [fence.z0, 1]]) {
+    let parts = all;
+    if (gates) { parts = []; gates.push({ z, parts }); }
     for (const s of [-1, 1]) pier(gateX + s * gap, z, GATE_PIER_H, GATE_PIER, stone, cap, parts);
     // Half a torus is a ring three winds itself, so it cannot arrive inside out.
     const arch = new THREE.TorusGeometry(ARCH_R, bar, 4, 14, Math.PI);
@@ -657,7 +662,8 @@ export function createGraveyard(block, rng) {
     fence.z0 - 0.1, fence.z1 + 0.1, jitterColor(color('gravePath'), rng, { l: 0.02 })));
 
   const chunks = WALL_SMASH ? [] : null;
-  fenceParts(site, rng, parts, chunks);
+  const gates = WALL_SMASH ? [] : null;
+  fenceParts(site, rng, parts, chunks, gates);
 
   // One big tree, the parks' own (`treeParts`, props.js) at the top of their size and past it, in
   // the back corner on the −X side of the path so its crown stands behind the stones rather than
@@ -694,14 +700,24 @@ export function createGraveyard(block, rng) {
 
   // The lanterns' iron caps and points, on both gates; the lit glass under them is `glow` below.
   for (const z of [fence.z0, fence.z1]) {
+    const into = gates ? gates.find((g) => g.z === z).parts : parts;
     for (const sx of [-1, 1]) {
       const x = gateX + sx * (GATE_HALF + GATE_PIER / 2);
       const y = FOOT + GATE_PIER_H + 0.1;
-      parts.push(box(0.28, 0.06, 0.28, x, y + 0.26, z, color('graveIron')));
+      into.push(box(0.28, 0.06, 0.28, x, y + 0.26, z, color('graveIron')));
       const point = new THREE.ConeGeometry(0.16, 0.16, 4);
       point.rotateY(Math.PI / 4);
       point.translate(x, y + 0.32 + 0.08, z);
-      parts.push(bakeColor(point, color('graveIron')));
+      into.push(bakeColor(point, color('graveIron')));
+    }
+  }
+  // Each gate, piers, arch, leaves and lantern caps, as one thing that goes over. Its lanterns' glass
+  // is in `glow`, and goes with it (`glowRange`, below).
+  if (gates) {
+    for (const g of gates) {
+      standing.push({ geo: mergeGeometries(g.parts, false), x: gateX, z: g.z, r: GATE_REACH,
+        floor: FOOT + GATE_STUMP, kind: 'gate' });
+      g.parts.forEach((p) => p.dispose());
     }
   }
 
@@ -724,11 +740,17 @@ export function createGraveyard(block, rng) {
   // The two lanterns on the gate piers: unlit, for the reason the burger joint's windows are —
   // they are lights, and a pale box in its own shadow reads as grey paint.
   const glowParts = [];
+  let glowAt = 0;
   for (const z of [fence.z0, fence.z1]) {
+    const gate = standing?.find((e) => e.kind === 'gate' && e.z === z);
+    if (gate) gate.glowRange = [glowAt, 0];
     for (const s of [-1, 1]) {
       const x = gateX + s * (GATE_HALF + GATE_PIER / 2);
       const y = FOOT + GATE_PIER_H + 0.1;
-      glowParts.push(box(0.2, 0.26, 0.2, x, y, z, color('graveLantern')));
+      const lamp = box(0.2, 0.26, 0.2, x, y, z, color('graveLantern'));
+      glowParts.push(lamp);
+      glowAt += lamp.attributes.position.count;
+      if (gate) gate.glowRange[1] += lamp.attributes.position.count;
     }
   }
   glowParts.forEach(stampAll);
@@ -737,7 +759,7 @@ export function createGraveyard(block, rng) {
   glow.name = 'graveyard-glow';
 
   const wall = chunks ? createWall(chunks, shell.material, stampAll) : null;
-  const markers = standing ? createStanding(standing, shell.material, stampAll) : null;
+  const markers = standing ? createStanding(standing, shell.material, stampAll, glow) : null;
 
   // Built either way so the stream behind it does not move; only drawn under `?gravemist=classic`.
   // Switched off on the material, not the group: the entrance wave sets the group's `visible`.
@@ -907,13 +929,12 @@ function createWall(chunks, material, stamp) {
 }
 
 function lotSolids(site) {
-  const { fence, gateX } = site;
+  const { fence } = site;
   const boxes = [];
   const sq = (x, z, w) => boxes.push({ cx: x, cz: z, hx: w / 2, hz: w / 2 });
-  // The corners' piers (the ones along the runs are lengths of the wall, `createWall`) and the gates'.
-  const gap = GATE_HALF + GATE_PIER / 2;
+  // The corners' piers (the ones along the runs are lengths of the wall, `createWall`; the gates go
+  // over like the headstones, `createStanding`).
   for (const x of [fence.x0, fence.x1]) for (const z of [fence.z0, fence.z1]) sq(x, z, WALL_PIER);
-  for (const z of [fence.z0, fence.z1]) for (const s of [-1, 1]) sq(gateX + s * gap, z, GATE_PIER);
   return { boxes, posts: [] };
 }
 
@@ -932,8 +953,12 @@ const STONE_STUMP = 0.1;
 const STATUE_REACH = 0.75;
 /** The statue is cut down to its plinth's base step. */
 const STATUE_STUMP = 0.27;
+/** A gate: its two piers 2.6 apart, so the whole opening and a pier's width either side. */
+const GATE_REACH = 1.3;
+/** What is left of one: the piers' foot, and the iron lying flat on the lawn. */
+const GATE_STUMP = 0.3;
 
-function createStanding(list, material, stamp) {
+function createStanding(list, material, stamp, glow = null) {
   const geos = [];
   let at = 0;
   for (const s of list) {
@@ -950,6 +975,8 @@ function createStanding(list, material, stamp) {
   mesh.name = 'graveyard-stones';
   const pos = mesh.geometry.attributes.position;
   const built = pos.array.slice();
+  const glowPos = glow?.geometry.attributes.position;
+  const glowBuilt = glowPos?.array.slice();
   // How tall each was: its rubble is sized off it.
   for (const s of list) {
     let top = s.floor;
@@ -974,6 +1001,11 @@ function createStanding(list, material, stamp) {
         for (let v = s.range[0]; v < s.range[0] + s.range[1]; v++) {
           if (pos.getY(v) > s.floor) pos.setY(v, s.floor);
         }
+        // A gate's lanterns: folded under the lawn, lit glass having no stump to be.
+        if (s.glowRange && glowPos) {
+          for (let v = s.glowRange[0]; v < s.glowRange[0] + s.glowRange[1]; v++) glowPos.setXYZ(v, s.x, FOOT - 0.2, s.z);
+          glowPos.needsUpdate = true;
+        }
         out.push(s);
       }
       if (out.length) pos.needsUpdate = true;
@@ -983,6 +1015,7 @@ function createStanding(list, material, stamp) {
     restore() {
       pos.array.set(built);
       pos.needsUpdate = true;
+      if (glowPos) { glowPos.array.set(glowBuilt); glowPos.needsUpdate = true; }
       for (const s of list) s.down = false;
     },
   };

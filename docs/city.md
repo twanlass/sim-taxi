@@ -925,9 +925,10 @@ lengths in its reach under the lawn, cuts the one standing either side to a ragg
 the stone on as rubble (game/wallbreak.js) and takes down any graffiti that was on them. The hole
 stays for the run and Play again rebuilds the wall. The hit costs half what a car hit at the same
 speed into it does (`WALL_HIT_SHARE` in main.js, ~15 HP at the gas's top, ~21 on Loco) and stacks
-like any other, so a smoking taxi can wreck on it. Inside, the piers and the gates are solid
-(`lotSolids`); the headstones and the statue go over under the car like a post box — cut to a
-stump (`createStanding`), stone and dust thrown on, nothing off its speed or its HP. Before this the whole lot was one solid box to a
+like any other, so a smoking taxi can wreck on it. Only the corner piers are solid
+(`lotSolids`); the gates, the headstones and the statue go over under the car like a post box — cut to a
+stump (`createStanding`; a gate's lanterns go with it), stone and dust thrown on, nothing off its
+speed or its HP. A wall hit throws no comic starburst: the rubble and the dust are the hit. Before this the whole lot was one solid box to a
 free-driven taxi by accident — the coping stands 1.21 against the 1.2 `FREE_SOLID_H`, and the
 3-unit merge in `buildingBoxes` joined its four sides — which `?wallsmash=classic` puts back.
 

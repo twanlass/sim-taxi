@@ -4497,7 +4497,7 @@ if (wallRubble) scene.add(wallRubble.group);
 // Where a block of rubble comes to rest: the road, or the kerb's height anywhere off it.
 const rubbleGround = (x, z) => (freeDrive?.collider.onRoad(x, z) ? ROAD_Y : KERB_H + 0.01);
 
-// The headstones and the statue go over under the car like a post box — dust, stone, a thump, and
+// The headstones, the statue and the two gates go over under the car like a post box — dust, stone, a thump, and
 // nothing off its speed or its HP (Tyler, 2026-12-22). Off the drawn taxi's box, streetprops' own
 // (`TAXI_HALF_LEN`/`TAXI_HALF_W` there), and only moving: a car parked against a stone leaves it.
 const graveMarkers = graveyard?.markers ?? null;
@@ -4511,10 +4511,12 @@ function knockGraveMarkers() {
   const fz = -Math.sin(taxi.yaw);
   const down = graveMarkers.knock({ x: taxi.x, z: taxi.z, fx, fz, halfLen: 2.0, halfW: 1.0 });
   for (const s of down) {
-    const statue = s.kind === 'statue';
+    // The statue and the gates are the big ones: more stone, more dust, a heavier thump.
+    const statue = s.kind === 'statue' || s.kind === 'gate';
+    const colour = s.kind === 'statue' ? 'statueStone' : s.kind === 'gate' ? 'graveWall' : 'graveStone';
     wallRubble.shatter(s.x, s.z, {
-      dx: fx, dz: fz, v, foot: s.floor, h: s.height, w: s.r * 2,
-      colour: paletteColor(statue ? 'statueStone' : 'graveStone'), count: statue ? 6 : 3,
+      dx: fx, dz: fz, v, foot: s.floor, h: s.height, w: Math.min(s.r * 2, 1.6),
+      colour: paletteColor(colour), count: statue ? 6 : 3,
     });
     dust.burst(s.x, s.z, taxi.yaw, statue ? 16 : 9, statue ? 0.8 : 0.55);
     haptic('drift-kick');
@@ -4555,7 +4557,8 @@ function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
   // under it for the car's own share of the hit.
   sfx?.play('crash', { gain: Math.min(0.8, 0.35 + into * 0.02), rate: 0.85 });
   sfx?.play('bump', { gain: Math.min(1, 0.3 + into * 0.04) });
-  impact.fire(cx, cz, into);
+  // Not the bump's comic starburst (`impact.fire`): that is a car-on-car hit, and on stone it read
+  // as cartoon (Tyler, 2026-12-22). The rubble and the dust are the hit.
   // Stone dust: a puff thrown on through the hole, and one hanging where the wall was.
   const yaw = Math.atan2(-dz, dx);
   dust.burst(cx, cz, yaw, 14, 0.9, { linger: 1.2 });
@@ -7588,6 +7591,17 @@ function freeWallSparks(car, hit, dt) {
   // `driveThroughFoliage`.
   if (c.kind === 'tree') {
     freeSparkOwed = 0;
+    if (hit >= FREE_BUMP_V) {
+      sfx?.play('bump', { gain: Math.min(1, 0.3 + hit * 0.04) });
+      controller.kickShake(BUMP_SHAKE + hit * BUMP_SHAKE_PER_UNIT);
+    }
+    return;
+  }
+  // The graveyard's stone wall (`breakables`): no sparks, which read as cartoon on stone (Tyler,
+  // 2026-12-22) — a puff of its dust on a hit, and the thump of a hard one.
+  if (c.kind === 'wall') {
+    freeSparkOwed = 0;
+    if (hit >= FREE_SCRAPE_V) dust.burst(c.x, c.z, Math.atan2(-c.nz, c.nx), 4 + Math.round(hit * 0.4), 0.4);
     if (hit >= FREE_BUMP_V) {
       sfx?.play('bump', { gain: Math.min(1, 0.3 + hit * 0.04) });
       controller.kickShake(BUMP_SHAKE + hit * BUMP_SHAKE_PER_UNIT);
