@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { skipWhenEmpty } from '../util/emptypools.js';
-import { GRID_I, GRID_J, DIR, lineX, lineZ } from '../city/grid.js';
+import { GRID_I, GRID_J, DIR, nodeX, nodeZ } from '../city/grid.js';
 import { cityNetwork } from '../city/roadnet.js';
 import {
   setClosedLanes, isLaneClosed, stopDistance, STOP_SETBACK, SPAWN_CLEARANCE, TRUCK_LEN,
@@ -374,6 +374,8 @@ export function createFire({
   function consider(net, out, block, keyA, keyB, n) {
     const lanes = [net.laneByGrid(...keyA), net.laneByGrid(...keyB)].filter((l) => l && !l.degenerate);
     if (lanes.length < 2) return;
+    // Nor on the Y intersection's arcs: the engine parks square to a wall that runs along the street.
+    if (lanes.some((l) => l.path.kind !== 'line')) return;
     // The lane on the block's side of the road: the one further *against* the face's normal.
     const mid = (l) => l.path.at(l.length / 2);
     const along = (p) => p.x * n.x + p.z * n.z;
@@ -776,7 +778,7 @@ export function createFire({
         if (!truck) { if (!flames.live() && !smoke.live()) retire(); }
         else {
           const ex = state.exit;
-          const near = ex && Math.hypot(truck.x - lineX(ex.i), truck.z - lineZ(ex.j)) < EXIT_REACH;
+          const near = ex && Math.hypot(truck.x - nodeX(ex.i, ex.j), truck.z - nodeZ(ex.i, ex.j)) < EXIT_REACH;
           const away = Math.hypot(truck.x - taxi.x, truck.z - taxi.z) > SPAWN_CLEARANCE;
           if (state.fading >= 0 && (near || state.phaseT > LEAVE_MAX || (away && state.phaseT > 6))) {
             state.fading = -1;

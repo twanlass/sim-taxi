@@ -26,6 +26,7 @@
  * (Data/game.json), with its phase, bar and leaf angle set by the script. The drawbridge's own
  * cycle is slice 5's.
  */
+import './nativecity.mjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';

@@ -394,6 +394,8 @@ export function createRoadwork(rng, scene, camera = null, { keepClear = [] } = {
     if (edge.klass !== 'side') return false;
     if (edge.lanes.length !== 2) return false;
     if (edge.lanes.some((l) => l.degenerate)) return false;
+    // The whole site is laid out square to a straight street (`laneFrame`), and the Y's arcs are not.
+    if (edge.lanes.some((l) => l.path.kind !== 'line')) return false;
     // Long enough to land the stunt in — see RAMP_RUN_NEEDED.
     if (edge.lanes.some((l) => l.length < RAMP_RUN_NEEDED)) return false;
 

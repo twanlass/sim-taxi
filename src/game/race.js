@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GRID_I, GRID_J, lineX, lineZ, riverBanks, rightOf } from '../city/grid.js';
+import { GRID_I, GRID_J, lineZ, riverBanks, rightOf, nodeX, nodeZ } from '../city/grid.js';
 import { cityNetwork } from '../city/roadnet.js';
 import {
   carGeometry, setClosedLanes, isLaneClosed, stageCar, releaseCar, STOP_SETBACK, CAR_LEN, CAR_W,
@@ -790,8 +790,8 @@ export function createRace({
         if (!net.nodeById.has(`${i},${j}`)) continue;
         const d = Math.min(blockDistance(taxiFrom, { i, j }), blockDistance(rivalFrom, { i, j }));
         if (d < FINISH_MIN || d > FINISH_MAX) continue;
-        const x = lineX(i);
-        const z = lineZ(j);
+        const x = nodeX(i, j);
+        const z = nodeZ(i, j);
         if (overWater(z)) continue;
         if (!sightlineClear(x, 0.5, z)) continue;
         const taxiRoute = findRoute(taxiFrom, { i, j });
@@ -1054,7 +1054,7 @@ export function createRace({
       const n = net.nodeById.get(id);
       if (!n) continue;
       const ring = n.gi === 0 || n.gi === GRID_I || n.gj === 0 || n.gj === GRID_J;
-      if (ring || overWater(lineZ(n.gj)) || !sightlineClear(lineX(n.gi), 0.5, lineZ(n.gj))) continue;
+      if (ring || overWater(lineZ(n.gj)) || !sightlineClear(n.x, 0.5, n.z)) continue;
       return { i: n.gi, j: n.gj };
     }
     return null;
@@ -1248,7 +1248,7 @@ export function createRace({
     state.finishShown = !lateReveal;
     if (!lateReveal) showFinish();
     setPhase('reveal');
-    onEvent('lined-up', { car: state.car, finish: goal, x: lineX(goal.i), z: lineZ(goal.j) });
+    onEvent('lined-up', { car: state.car, finish: goal, x: nodeX(goal.i, goal.j), z: nodeZ(goal.i, goal.j) });
   }
 
   /** Start the count — called when the camera is back from the finish, or by `REVEAL_MAX`. */
@@ -1414,12 +1414,12 @@ export function createRace({
 
   function showFinish(at = state.finish) {
     const { i, j } = at;
-    finishRing.group.position.set(lineX(i), ROAD_Y + RING_Y, lineZ(j));
+    finishRing.group.position.set(nodeX(i, j), ROAD_Y + RING_Y, nodeZ(i, j));
     finishRing.appear();
     // The turnaround is the ring alone (Tyler: "midpoint: don't show the finish flag, just the
     // white circle"); the flag goes up over the line the race actually finishes on, once rounded.
     // `?raceflag=classic` flies it over both.
-    finishFlag.group.position.set(lineX(i), FINISH_FLAG_Y, lineZ(j));
+    finishFlag.group.position.set(nodeX(i, j), FINISH_FLAG_Y, nodeZ(i, j));
     finishFlag.group.visible = midFlag || at === state.home;
   }
 
@@ -1428,7 +1428,7 @@ export function createRace({
     finishFlag.group.visible = false;
   }
 
-  const near = (car, target, reach) => Math.hypot(car.x - lineX(target.i), car.z - lineZ(target.j)) < reach;
+  const near = (car, target, reach) => Math.hypot(car.x - nodeX(target.i, target.j), car.z - nodeZ(target.i, target.j)) < reach;
 
   // --- Drawing the rival ------------------------------------------------------
 

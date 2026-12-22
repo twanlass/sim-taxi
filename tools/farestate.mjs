@@ -22,6 +22,7 @@
  * the live game too and written beside the raw data; the tool then replays them in node off what it
  * baked and fails if any corner disagrees. `tools/faretrace.mjs` and the Swift side read this file.
  */
+import './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
@@ -55,7 +56,7 @@ const base = arg('url', 'http://localhost:5199');
 const out = arg('out', 'native/RocketRides/Data/fares.json');
 
 // --- the real game -------------------------------------------------------------------------------
-const query = `?seed=${seed}&run=${seed}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off`;
+const query = `?seed=${seed}&run=${seed}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off&yjunction=classic`;
 // Launched here rather than through rrsc.mjs's `openGame`, to watch the page's requests: a module
 // the dev server has hot-updated since it started is imported as `/src/x.js?t=<stamp>`, and a
 // bare `import('/src/x.js')` from here would then be a *second instance* with none of the game's

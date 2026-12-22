@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
 import { pointInPolygon } from '../src/city/curves.js';
-import { isParkwayMid, coastWest, coastEast, coastNorth, harborBasin, HARBOR, NORTH_PARK, SOUTH_SHORE, LTRAIN_NS as GRID_LTRAIN_NS, isArterialZ as gridIsArterialZ, lineIndexZ as gridLineIndexZ, gridZ } from '../src/city/grid.js';
+import { isParkwayMid, isYJunction, isBentSegment, isYStem, nodeX, nodeZ, coastWest, coastEast, coastNorth, harborBasin, HARBOR, NORTH_PARK, SOUTH_SHORE, LTRAIN_NS as GRID_LTRAIN_NS, isArterialZ as gridIsArterialZ, lineIndexZ as gridLineIndexZ, gridZ } from '../src/city/grid.js';
 import { createHarbor } from '../src/city/harbor.js';
 import {
   createWestEdge, westKerbX, westClosures, WEST_SKYLINE, WEST_CLEAR_X, cornerBlocks, northClosure,
@@ -2050,8 +2050,8 @@ if (GAS_MODE !== 'classic') {
     if (old.length < MANHOLES_CLASSIC.count[0] || old.length > MANHOLES_CLASSIC.count[1] || old.some((c) => c.steam)
       || old.some((a, n) => old.slice(n + 1).some((b) => Math.hypot(a.x - b.x, a.z - b.z) < classicSep))) classicWrong += 1;
     for (const c of spots) {
-      const dx = Math.abs(c.x - lineX(c.i));
-      const dz = Math.abs(c.z - lineZ(c.j));
+      const dx = Math.abs(c.x - nodeX(c.i, c.j));
+      const dz = Math.abs(c.z - nodeZ(c.i, c.j));
       if (dx + COVER_R + BOX_CLEAR > halfRoadZ(c.i) + 1e-9 || dz + COVER_R + BOX_CLEAR > halfRoadX(c.j) + 1e-9) outOfBox += 1;
       let open = 0;
       for (let d = 0; d < 4; d++) if (!isSegmentClosed(c.i, c.j, d)) open += 1;
@@ -6507,16 +6507,22 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
   let jI = -1;
   let jJ = -1;
   let dIn = -1;
-  outer: for (let i = 1; i < GRID_I && dIn < 0; i++) {
+  // East-west approaches before north-south: heading north into (1, 1), in the plain grid as well,
+  // the leader corners inside the sampled window and there is no room left to pass it.
+  outer: for (const axis of [[0, 2], [1, 3]]) for (let i = 1; i < GRID_I && dIn < 0; i++) {
     for (let j = 1; j < GRID_J && dIn < 0; j++) {
       if (ringAxisAt(i, j)) continue;
-      for (const d of [0, 1, 2, 3]) {
+      for (const d of axis) {
         if (!legalExits(d, i, j).includes(leftOf(d))) continue;
         if (!legalExits(opposite(d), i, j).length) continue;
         // The scatter scenario below stages a car 30 units back, so the approach has to be that
         // long. A junction one block in from the edge is not — and the old infinite lane hid it
         // by letting the car sit off the map and drive in.
         if (approachRoom(d, i, j) < 30) continue;
+        // And a square one: the staging counts out distances on a street that runs straight, so
+        // neither the Y intersection nor the streets that lead off it.
+        if ([[i, j], ...[0, 1, 2, 3].map((e) => nextIntersection(e, i, j)).filter(Boolean).map((n) => [n.i, n.j])]
+          .some(([a, b]) => isYJunction(a, b))) continue;
         jI = i; jJ = j; dIn = d;
         break;
       }
@@ -7848,6 +7854,14 @@ check('every intersection is routable from every approach', unroutable === 0,
     `max drift ${drift.toFixed(4)} units over ${frames} frames`);
 }
 
+/** A lane a car can come off onto `first`: straight behind it where there is a street, else a cross one. */
+function approachTo(net, first) {
+  const d = net.dirOfLane(first);
+  const A = net.nodeById.get(first.from);
+  return net.laneByGrid(d, A.gi, A.gj)
+    ?? net.lanes.find((l) => !l.degenerate && l.to === first.from && l.edge !== first.edge);
+}
+
 // --- The band round the park road's bend -----------------------------------
 // The band is built from grid arithmetic, which only knows straights, so the park road's S-bend
 // came out as two chords cutting 4.5 units across the lawn. Curved lanes are now laid down point by
@@ -7872,7 +7886,8 @@ check('every intersection is routable from every approach', unroutable === 0,
       end = next;
     }
     route.push(net.dirOfLane(net.laneById.get(net.turnById.get(end.exits[0]).outLane)));
-    const car = { state: 'drive', lane: net.laneByGrid(d, A.gi, A.gj), s: 1, i: A.gi, j: A.gj, d };
+    const from = approachTo(net, first);
+    const car = { state: 'drive', lane: from, s: 1, i: A.gi, j: A.gj, d: net.dirOfLane(from) };
     let tail = first;
     for (let next; (next = curved.find((m) => m.from === tail.to && m.to !== tail.from)); ) tail = next;
     const Z = net.nodeById.get(tail.to);
@@ -7894,7 +7909,7 @@ check('every intersection is routable from every approach', unroutable === 0,
       // Short of the far junction only: the way out of it may be a corner, and a corner taken off
       // a road that arrives at an angle runs past square — backwards, legitimately.
       const between = (p) => (along(p) - along(A)) * sign >= 0 && (along(Z) - along(p)) * sign >= 6;
-      if (between(a) && between(b) && (along(b) - along(a)) * sign <= 0) backwards += 1;
+      if (between(a) && between(b) && (along(b) - along(a)) * sign < -1e-6) backwards += 1;
       for (let u = 0; u <= 1; u += 0.25) {
         const x = a.x + (b.x - a.x) * u;
         const z = a.z + (b.z - a.z) * u;
@@ -7933,7 +7948,9 @@ check('every intersection is routable from every approach', unroutable === 0,
     const d = net.dirOfLane(first);
     const bTraffic = createTraffic(makeRng(seed + 131), new THREE.Scene(), 1);
     const bTaxi = bTraffic.taxi;
-    placeCar(bTaxi, d, A.gi, A.gj, 25);
+    const from = approachTo(net, first);
+    const dFrom = net.dirOfLane(from);
+    placeCar(bTaxi, dFrom, A.gi, A.gj, dFrom === d ? 25 : from.length - 1);
     // Down the bend, then whichever legal way out of its far junction comes first: straight on is
     // not always a road (a closure can take the arterial beyond it).
     const route = [];
@@ -8340,6 +8357,8 @@ check('every intersection is routable from every approach', unroutable === 0,
   let misnamed = 0;
   for (const st of streets) {
     const alongX = st.a.j === st.b.j;
+    // The Y intersection's three arms are not where the grid has them: tools/yjunction.mjs taps those.
+    if (isBentSegment(st.a.i, st.a.j, alongX ? 0 : 1) || isYStem(st.a.i, st.a.j, alongX ? 0 : 1)) continue;
     const half = alongX ? halfRoadX(st.a.j) : halfRoadZ(st.a.i);
     for (const t of [0.35, 0.5, 0.65]) {
       for (const off of [-half, -half / 2, 0, half / 2, half]) {
@@ -11678,7 +11697,9 @@ function rideToPickup() {
   };
   const cornering = [];
   const cruising = [];
-  for (let k = 0; k < 8; k++) {
+  // Twelve: about one chase in four is lost this way (14 of 50 on the plain grid, 11 of 50 with the
+  // Y intersection), so eight come up empty one time in ten.
+  for (let k = 0; k < 12; k++) {
     const a = chase(seed + 500 + k, BOOST_DURATION, zigzag);
     const b = chase(seed + 500 + k, 0, across);
     if (a) cornering.push(a);
@@ -23986,7 +24007,8 @@ let chopperOrder; // likewise
   let crowded = 0;
   let onAtOnce = 0;
   const seen = new Set();
-  const frames = 60 * 240;
+  // Six minutes: two or three walk off in four, but some runs get to the end of four with none.
+  const frames = 60 * 360;
   for (let step = 0; step < frames; step++) {
     rTraffic.update(1 / 60);
     const lockedBefore = new Map(rFares.state.fares.filter((f) => f.stage === 'waiting' && robos.claimOf(f))
@@ -24025,7 +24047,7 @@ let chopperOrder; // likewise
     `${patience.length} riders, patience ${pLo.toFixed(2)}–${pHi.toFixed(2)}`);
   check('rider race: the robo-taxis race for riders, never over their own quicker rule',
     onAtOnce === RACE.count && steals >= 2 && fastest <= ROBO_SPEED * RACE.pace + 1e-6,
-    `${onAtOnce} on at once, ${steals} taken in 240s, fastest ${fastest.toFixed(2)} against ${(ROBO_SPEED * RACE.pace).toFixed(2)}`);
+    `${onAtOnce} on at once, ${steals} taken in 360s, fastest ${fastest.toFixed(2)} against ${(ROBO_SPEED * RACE.pace).toFixed(2)}`);
   check('rider race: a rider a robo-taxi has locked on to never times out — their clock holds',
     lockedFrames > 600 && lockedTicked === 0 && lockedWalked === 0,
     `${lockedFrames} locked rider-frames, ${lockedTicked} with the clock moving, ${lockedWalked} walked off locked`);

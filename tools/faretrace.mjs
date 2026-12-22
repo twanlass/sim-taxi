@@ -28,6 +28,7 @@
  * the junction `findRoute` says is next, a hop at a time, so both sides need only agree on the
  * arithmetic. `--diff` compares strings and booleans exactly and numbers to 1e-9.
  */
+import './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';

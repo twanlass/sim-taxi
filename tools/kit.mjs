@@ -13,6 +13,7 @@
  * Needs `node tools/bake.mjs` first (it leaves the bake's draws out by key), a dev server, and
  * Playwright on NODE_PATH. `--list` prints the tree instead of writing it.
  */
+import './nativecity.mjs';
 import { openGame, lookState, dumpScene, writeRRSC, readRRSC } from './rrsc.mjs';
 
 function arg(name, fallback) {
@@ -37,7 +38,7 @@ const cityKeySet = new Set(city.header.draws.map((d) => d.key));
 // Shot mode's city and its frozen fair afternoon, but a real run rather than a shot: `?dev` goes
 // straight past the title and the opening into one, so the run's own meshes (the markers, the HUD's
 // world pieces, the pools) are built. `?hour` pins the clock where shot mode holds it.
-const query = `?seed=${KIT_SEED}&run=${KIT_SEED}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1${arg('query', '')}`;
+const query = `?seed=${KIT_SEED}&run=${KIT_SEED}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&yjunction=classic${arg('query', '')}`;
 // The dry, undressed city the bake holds: the holiday dressing goes by the calendar (util/shot.js
 // `getHoliday`), so a bake in December would otherwise dress it. The dressed cities are the grafts below.
 const dryQuery = `${query}&holiday=off`;

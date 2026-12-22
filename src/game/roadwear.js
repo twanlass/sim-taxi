@@ -84,6 +84,22 @@ function sdRoundRect(px, pz, cx, cz, hw, hd, r) {
   return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r;
 }
 
+/** Signed distance to a closed polygon of `{ x, z }`: negative inside. */
+function sdPolygon(px, pz, poly) {
+  let best = Infinity;
+  let inside = false;
+  for (let k = 0, m = poly.length - 1; k < poly.length; m = k++) {
+    const a = poly[m];
+    const b = poly[k];
+    const ex = b.x - a.x;
+    const ez = b.z - a.z;
+    const f = Math.min(1, Math.max(0, ((px - a.x) * ex + (pz - a.z) * ez) / (ex * ex + ez * ez || 1)));
+    best = Math.min(best, Math.hypot(px - a.x - ex * f, pz - a.z - ez * f));
+    if ((a.z > pz) !== (b.z > pz) && px < a.x + (ex * (pz - a.z)) / ez) inside = !inside;
+  }
+  return inside ? -best : best;
+}
+
 // --- Outlines -----------------------------------------------------------------------------------
 
 /**
@@ -93,14 +109,26 @@ function sdRoundRect(px, pz, cx, cz, hw, hd, r) {
  */
 function kerbOutlines(blocks) {
   const out = [];
-  for (const district of blocks.districts ?? []) out.push(district.bounds);
+  // The platforms round the Y and the V are polygons; a band asks those for their distance instead.
+  const outline = (platform) => {
+    const yj = blocks.bends.find((b) => b.bentEdge(platform));
+    if (!yj) return platform.bounds;
+    const n = yj.lower.indexOf(platform);
+    const poly = n >= 0 ? yj.lowerOutline(n) : yj.upperOutline();
+    const xs = poly.map((p) => p.x);
+    const zs = poly.map((p) => p.z);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), poly };
+  };
+  for (const district of blocks.districts ?? []) out.push(outline(district));
   const graveLot = blocks.graveyardBlock?.double ? blocks.graveyardBlock : null;
   if (graveLot) out.push(graveLot.bounds);
   for (const block of blocks) {
     if (block.type === 'river') continue;
     if (block.districtId !== null && block.districtId !== undefined) continue;
     if (graveLot && block.type === 'graveyard') continue;
-    out.push(block.bounds);
+    // The two blocks a plaza joins are one platform: the second of them adds nothing.
+    if (blocks.bends.some((b) => b.plaza && block === b.upper[1])) continue;
+    out.push(outline(block));
   }
   return out;
 }
@@ -142,7 +170,7 @@ export function buildRoadWear(out, { width, height, minX, minZ, texel }, { block
     const hw = (b.x1 - b.x0) / 2, hd = (b.z1 - b.z0) / 2;
     const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
     stamp(b.x0 - w, b.z0 - w, b.x1 + w, b.z1 + w, DIRT, (x, z) => {
-      const d = sdRoundRect(x, z, cx, cz, hw, hd, r);
+      const d = b.poly ? sdPolygon(x, z, b.poly) : sdRoundRect(x, z, cx, cz, hw, hd, r);
       if (d < 0 || d > w * 1.3) return 0;
       const wob = (noise(x / 0.9, z / 0.9, s + salt) - 0.5) * 0.5 * w;
       const t = 1 - (d + wob) / w;

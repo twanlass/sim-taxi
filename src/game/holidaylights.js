@@ -77,7 +77,11 @@ const TWINKLE = 1.7;
 /** `aSway` for a bulb that hangs on no tree: further from any trunk than `MATCH2` could ever reach. */
 export const NO_ANCHOR = 1e6;
 
-export function createHolidayLights({ decks = [], tree = null, crowns = [] } = {}) {
+/**
+ * `eaves` is one more roofline to string, `{ corners: [{ x, z }], deck }`: the flatiron's, which is no
+ * rectangle (city/flatiron.js). Always strung, since it is the one roof on the V.
+ */
+export function createHolidayLights({ decks = [], eaves = null, tree = null, crowns = [] } = {}) {
   const sets = [[], []];
   const tufts = [];
   const wreaths = [];
@@ -103,10 +107,15 @@ export function createHolidayLights({ decks = [], tree = null, crowns = [] } = {
     const hx = deck.cw / 2 + OUT;
     const hz = deck.cd / 2 + OUT;
     const corners = [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]];
+    string(deck, corners, y, sag, garland);
+    return corners;
+  };
+  /** One string round `corners`, given from the roof's middle. */
+  const string = (deck, corners, y, sag, garland) => {
     let k = 0;
-    for (let e = 0; e < 4; e++) {
+    for (let e = 0; e < corners.length; e++) {
       const [ax, az] = corners[e];
-      const [bx, bz] = corners[(e + 1) % 4];
+      const [bx, bz] = corners[(e + 1) % corners.length];
       const len = Math.hypot(bx - ax, bz - az);
       const hooks = Math.max(1, Math.round(len / HOOK));
       const steps = Math.max(1, Math.round(len / PITCH));
@@ -130,7 +139,6 @@ export function createHolidayLights({ decks = [], tree = null, crowns = [] } = {
         }
       }
     }
-    return corners;
   };
 
   for (const deck of real) {
@@ -166,6 +174,18 @@ export function createHolidayLights({ decks = [], tree = null, crowns = [] } = {
     }
     if (deck.deck > STOREY_Y + 2 && floorAt(deck.cx, deck.cz, deck.deck, deck) < 0.5
       && hash01(deck.cx * 0.7 - 4.1, deck.cz * 1.9 + 2.2) < STOREY_SHARE) ring(deck, STOREY_Y, SAG * 0.7);
+  }
+
+  if (eaves) {
+    const n = eaves.corners.length;
+    const cx = eaves.corners.reduce((s, p) => s + p.x, 0) / n;
+    const cz = eaves.corners.reduce((s, p) => s + p.z, 0) / n;
+    const corners = eaves.corners.map((p) => [p.x - cx, p.z - cz]);
+    const y = eaves.deck + 0.02;
+    string({ cx, cz }, corners, y, SAG, true);
+    corners.forEach(([ox, oz], c) => {
+      for (let i = 1; i <= Math.floor((y - 0.6) / PITCH); i++) add(cx + ox, y - i * PITCH, cz + oz, BULB, COLORS[(i + c) % COLORS.length]);
+    });
   }
 
   // The trees: bulbs scattered over the outer, upper face of each lobe of about half the city's

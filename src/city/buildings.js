@@ -11,6 +11,7 @@ import { chooseVetSite } from './vetclinic.js';
 import { chooseDonutSite } from './donutshop.js';
 import { chooseBillboardSite } from './billboard.js';
 import { chooseCraneSite } from './crane.js';
+import { flatironParts } from './flatiron.js';
 import {
   GLASS_RECESS, RECESS_PIER, WALLS_CLASSIC, WALL_STYLE, fillWalls as fillFacade, frameMesh, patchWalls, recessShell, stampWall,
   windowFrames,
@@ -297,9 +298,10 @@ function box(w, h, d, x, base, z, col) {
  * say — so the sign has to be checked from the winding rather than looked at. The roadworks ramp
  * shipped inside out for exactly this reason.
  */
-export function facadeQuads(rects, side, cx, cz, hw, hd, col, out = EPS, sky = null) {
-  const [nx, nz] = SIDE_OUT[side];
-  const [tx, tz] = SIDE_TAN[side];
+export function facadeQuads(rects, side, cx, cz, hw, hd, col, out = EPS, sky = null, dirs = null) {
+  // `dirs` is `{ out, tan }` for a wall on neither axis (city/flatiron.js); `side` says nothing then.
+  const [nx, nz] = dirs?.out ?? SIDE_OUT[side];
+  const [tx, tz] = dirs?.tan ?? SIDE_TAN[side];
   const reach = (side % 2 === 0 ? hw : hd) + out;
   const ox = cx + nx * reach;
   const oz = cz + nz * reach;
@@ -1382,7 +1384,7 @@ export { fillWalls, frameMesh };
 const FAMILY_MAT = { brick: MAT.BRICK, concrete: MAT.STUCCO, tan: MAT.ASHLAR, pale: MAT.STUCCO, slate: MAT.PANEL, glass: MAT.PANEL };
 const matOf = (family) => FAMILY_MAT[family] ?? MAT.NONE;
 // A flat roof's deck wears the membrane (city/procmat.js), seeded off where it stands.
-const roofMat = (x, z) => (geo) => stampMat(geo, { top: MAT.ROOF, x, z });
+export const roofMat = (x, z) => (geo) => stampMat(geo, { top: MAT.ROOF, x, z });
 
 // --- Courtyard blocks -------------------------------------------------------
 //
@@ -1904,7 +1906,12 @@ export function createBuildings(rng, blocks) {
   for (const block of blocks) {
     if (block.type !== 'built' && block.type !== 'roadside') continue;
     const { x0, z0, x1, z1 } = block.lotBounds ?? block.bounds;
-    for (const lot of splitLot(x0, z0, x1, z1, 2, rng)) lots.push({ lot, block, ghost: block.type === 'roadside' });
+    // The two blocks below a Y intersection lose their street edge to the curve: split as ever, so
+    // the draws hold, then each lot is moved back behind it (`fitLot` in city/yjunction.js).
+    for (const cut of splitLot(x0, z0, x1, z1, 2, rng)) {
+      const { lot, block: on } = blocks.bends?.find((b) => b.kind === 'y')?.fitLot(block, cut) ?? { lot: cut, block };
+      lots.push({ lot, block: on, ghost: block.type === 'roadside' });
+    }
   }
 
   // Only an *undivided* block is wide enough to hollow out and still leave wings with rooms in
@@ -1926,7 +1933,8 @@ export function createBuildings(rng, blocks) {
   // forecourt and a drive-through lane respectively, which is a thing `splitLot` would divide out
   // from under them; a bank is a building with a door on the street and needs no ground of its own.
   // See city/bank.js.
-  const bankLot = chooseBankLot(rng, lots, buildableOf, yard);
+  // Never on the Y's curve: its steps and the robber's run off them want a straight kerb.
+  const bankLot = chooseBankLot(rng, lots.filter((e) => !e.block.bent), buildableOf, yard);
   // A courtyard or a bank drawn onto a ghost lot moves to a real one, picked by hash rather than by
   // a draw so nothing downstream moves. The lot it lands on still runs its tower into the scratch
   // array first, to spend the draws it always spent.
@@ -2048,13 +2056,29 @@ export function createBuildings(rng, blocks) {
     }
   }
 
+  // The wedge at the point of the V intersection, on ground no lot covers (city/flatiron.js).
+  const fork = blocks.bends?.find((b) => b.kind === 'v');
+  let eaves = null;
+  if (fork) {
+    const wedge = flatironParts(fork, paneSink);
+    const { parts: built, x, z, r } = wedge;
+    eaves = wedge.eaves;
+    const rand = hash01(x, z);
+    for (const part of built) stampEntry(part, x, z, rand);
+    parts.push(...built);
+    entrySites.push({ x, z, r, rand });
+  }
+
   // The vet clinic: one ordinary shop, left exactly as it was built, that gets a dog's head on its
   // roof and an OPEN sign in its window (city/vetclinic.js). Chosen last and by hash, so it moves
   // nothing; null on a city with no shop that fits.
   const vet = chooseVetSite(towers, site);
   // The donut shop (city/donutshop.js): another corner shop, the same way, never the vet's.
   const vetTower = vet ? towers.find((t) => t.deck === vet.roof) : null;
-  const donut = chooseDonutSite(towers, [site, vet?.roof].filter(Boolean), { exclude: vetTower ? [vetTower] : [] });
+  const donut = chooseDonutSite(towers, [site, vet?.roof].filter(Boolean), {
+    // Nor on the Y's curve, where the cruiser outside would be parked in the lane.
+    exclude: [vetTower, ...towers.filter((t) => t.block?.bent)].filter(Boolean),
+  });
   // The rooftop billboards (city/billboard.js): the widest flat roofs left, the same way — by rule
   // and by hash, after everything else, so they move nothing either.
   const billboards = chooseBillboardSite(towers, [site, vet?.roof, donut?.roof].filter(Boolean));
@@ -2113,6 +2137,8 @@ export function createBuildings(rng, blocks) {
     // of what stands on it. The flocks pick their rooftop roosts from these; see `chooseRoosts` in
     // game/birds.js.
     decks: stats.decks.filter((d) => d !== site && !d.ghost),
+    // The flatiron's roofline, or null: `decks` are rectangles and it is not one.
+    eaves,
     // Every ordinary tower, as `buildTower` records it: what the graffiti (city/graffiti.js) looks
     // for blind walls on.
     towers,

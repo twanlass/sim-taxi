@@ -24,7 +24,8 @@ import { bumperHinge, lampSocket, lampHang } from '../geometry/damage.js';
 import { mirrorGeometries, CAR_BODY_TOP } from '../geometry/mirrors.js';
 import {
   GRID_I, GRID_J, HALF_ROAD, LANE, PITCH, isXAxis, dirSign, dirYaw, leftOf, rightOf, opposite,
-  ringAxisAt, isUnsignalised, lineX, lineZ, laneOffsetFor, riverBanks, halfRoadX, halfRoadZ, junctionReach,
+  ringAxisAt, isUnsignalised, laneOffsetFor, riverBanks, halfRoadX, halfRoadZ, junctionReach,
+  nodeX, nodeZ,
 } from '../city/grid.js';
 import { deckHeightAt } from '../city/river.js';
 import { cityNetwork } from '../city/roadnet.js';
@@ -1266,9 +1267,9 @@ function findDodge(cars, taxi, passLateral) {
   const sign = dirSign(taxi.d);
   const end = taxi.lane.path.at(taxi.lane.length);
   const laneLat = xAxis ? end.z : end.x;
-  const centre = xAxis ? lineZ(taxi.j) : lineX(taxi.i);
+  const centre = xAxis ? nodeZ(taxi.i, taxi.j) : nodeX(taxi.i, taxi.j);
   const toFar = Math.sign(centre - laneLat);
-  const boxAlong = (xAxis ? lineX(taxi.i) : lineZ(taxi.j)) * sign;
+  const boxAlong = (xAxis ? nodeX(taxi.i, taxi.j) : nodeZ(taxi.i, taxi.j)) * sign;
   const reach = junctionReach(taxi.d, taxi.i, taxi.j);
   const taxiAlong = (xAxis ? taxi.x : taxi.z) * sign;
   if (boxAlong - taxiAlong > DODGE_SCAN + reach) return null;

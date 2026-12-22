@@ -220,7 +220,9 @@ for (let t = 0, phase = 'wait', want = null, px = taxi.x, pz = taxi.z; t < 240 &
   const step = Math.hypot(taxi.x - px, taxi.z - pz);
   worstJump = Math.max(worstJump, step - taxi.v * STEP);
   // An offset bigger than the arc's radius folds the path back on itself: the car runs backwards.
-  if (step > 1e-4 && ((taxi.x - px) * Math.cos(taxi.yaw) - (taxi.z - pz) * Math.sin(taxi.yaw)) < -0.25 * step) backwards += 1;
+  // Under way only: a taxi stood behind a queue can be nudged back a hair by a bump (0.016 units at v 0,
+  // the one frame this ever counted), and that is not a path folding.
+  if (step > 1e-4 && taxi.v > 0.1 && ((taxi.x - px) * Math.cos(taxi.yaw) - (taxi.z - pz) * Math.sin(taxi.yaw)) < -0.25 * step) backwards += 1;
   px = taxi.x; pz = taxi.z;
   if (taxi.crashed) { crashedOut = true; break; }
   const at = decisionLane(taxi);

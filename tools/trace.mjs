@@ -10,6 +10,7 @@
  *
  *   node tools/trace.mjs --diff trace-web.jsonl trace-native.jsonl
  */
+import './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';

@@ -14,6 +14,7 @@
  * from the Swift port. A scenario whose inputs are easier handed over than recomputed (a scripted
  * taxi timeline) writes them with `t.input(object)`, and the Swift side reads `<module>.in.json`.
  */
+import './nativecity.mjs';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';

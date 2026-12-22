@@ -19,6 +19,7 @@
  * scale and visibility, for every object under the three groups. State is compared to 1e-9 and
  * nodes to 1e-5 (the kit poses in float32).
  */
+import './nativecity.mjs';
 import { writeFileSync, readFileSync, mkdirSync, createWriteStream } from 'node:fs';
 import { dirname } from 'node:path';
 import * as THREE from 'three';

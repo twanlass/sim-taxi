@@ -8,6 +8,7 @@
  * re-deriving it from mesh builders they do not port: where the bank stands and where its door is
  * (city/bank.js), and the constants each module takes from geometry. One key per module.
  */
+import './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import { stubDom } from './storytrace/_common.mjs';
 

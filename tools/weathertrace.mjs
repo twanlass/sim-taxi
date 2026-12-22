@@ -13,6 +13,7 @@
  * main.js cannot be imported headless, so its weather glue is transcribed below, each function
  * under its own name with its main.js line. Everything it calls is the real module.
  */
+import './nativecity.mjs';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';

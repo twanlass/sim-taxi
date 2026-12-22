@@ -32,6 +32,7 @@
  * style string printed to one / two decimals) to 0.051 / 0.0051; every other number to 1e-9;
  * strings and booleans exactly.
  */
+import './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const arg = (name, fallback) => {

@@ -39,6 +39,7 @@ import {
   createCityCamera, attachDragPan, VIEW_DIR, PLAY_ZOOM, PHONE_PX_PER_UNIT, LOCO_PUNCH_HOLD, RIGHT,
 } from './game/camera.js';
 import { createLayout } from './city/layout.js';
+import { VJUNCTION_CLASSIC, YJUNCTION_CLASSIC } from './city/yjunction.js';
 import { createGround, KERB_H } from './city/ground.js';
 import { MATROAD_CLASSIC, patchProc, tagProcSets } from './city/procmat.js';
 import { createManholes } from './city/manholes.js';
@@ -149,7 +150,7 @@ import { skateRect, skateSolids } from './city/skatepark.js';
 import { createClouds } from './game/clouds.js';
 import { createCarGhosts } from './game/carghosts.js';
 import { createRoadwork } from './game/roadwork.js';
-import { createStreetProps, planStreetProps } from './game/streetprops.js';
+import { createStreetProps, planStreetProps, planSquareProps, SQUARE_KINDS } from './game/streetprops.js';
 import { createFire } from './game/fire.js';
 import { createGarbage, planTrashPiles, PROP_KEEP_OUT } from './game/garbage.js';
 import { createPlow, PLOWED } from './game/plow.js';
@@ -216,7 +217,7 @@ import {
 } from './game/route.js';
 import { streetAt, routeDrives, STREET_TAP_MAX_DETOUR } from './game/streettap.js';
 import { createPathDrag } from './game/pathdrag.js';
-import { getActiveShot, getSeed, getRunSeed, getCarCount, getDifficultyPin, getDifficultyMode,
+import { getActiveShot, getSeed, isSeedPinned, getRunSeed, getCarCount, getDifficultyPin, getDifficultyMode,
   getSafeMode, safeModeSource, getPixelRatioCap, getRenderScale, getSharpen,
   getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSnow, getHoliday, snowAllowed, snowForced, getSquallRampClassic, getLightningClassic, getSnowClearClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
 import { createParcelSystem, TAP_MAX_DETOUR } from './game/parcels.js';
@@ -271,7 +272,7 @@ import { isNative } from './util/platform.js';
 import { tap as haptic, setHapticPrefs } from './util/haptics.js';
 import { createSfx, DASH, MUSIC_FADE_AT_HINT } from './game/sfx.js';
 import { attachContextRecovery } from './game/recovery.js';
-import { isCityConnected, GRID_I, GRID_J, MAX_SPAN, lineX, lineZ, opposite } from './city/grid.js';
+import { isCityConnected, GRID_I, GRID_J, MAX_SPAN, lineX, lineZ, opposite, nodeX, nodeZ } from './city/grid.js';
 import { installRoadPaint, createRoadBrush, brush as roadBrushState, roadViewKeep } from './game/roadpaint.js';
 import { cityNetwork } from './city/roadnet.js';
 import { PALETTE, color as paletteColor, roadsClassic } from './palette.js';
@@ -308,13 +309,23 @@ const shot = getActiveShot();
 // pair of park closures makes some corner unreachable, reroll until the router can plan any
 // (from, to) — the fare loop depends on that never being false.
 let seed = getSeed({ deterministic: Boolean(shot) });
+const seedPinned = isSeedPinned({ deterministic: Boolean(shot) });
 let layout;
 let attempts = 0;
+const PAIR_TRIES = 300;
 while (true) {
   attempts += 1;
-  layout = createLayout(makeRng(seed));
-  if (isCityConnected()) break;
-  if (attempts > 32) throw new Error('city seed generator kept producing disconnected layouts');
+  // A random city also rerolls until it has its angled junctions (city/yjunction.js): a Y one side of
+  // the river and a V catty-corner from it, which one seed in 70 has room for. A city turned down costs
+  // about half a millisecond (300 rolls in Node on a desktop core: 25 ms in the middle, 160 at the 99th
+  // percentile); past 300 tries, one load in 75, it settles for the Y, which 73% of seeds have. A pinned
+  // seed keeps the city it names, with or without.
+  const wanted = seedPinned || YJUNCTION_CLASSIC ? 0
+    : attempts <= PAIR_TRIES && !VJUNCTION_CLASSIC ? 2
+    : attempts <= PAIR_TRIES + 16 ? 1 : 0;
+  layout = createLayout(makeRng(seed), { accept: (bends) => bends.length >= wanted });
+  if (layout && isCityConnected()) break;
+  if (attempts > PAIR_TRIES + 32) throw new Error('city seed generator kept producing disconnected layouts');
   seed = (Math.random() * 0xffffffff) >>> 0;
 }
 const runSeed = getRunSeed(seed, Boolean(shot));    // this run's situation — random unless pinned
@@ -2313,7 +2324,7 @@ if (snow) {
   };
 }
 if (holiday) {
-  holidayLights = createHolidayLights({ decks: city.decks, tree: props.holidayTree, crowns: plantedCrowns() });
+  holidayLights = createHolidayLights({ decks: city.decks, eaves: city.eaves, tree: props.holidayTree, crowns: plantedCrowns() });
   scene.add(holidayLights.group);
   for (const mesh of holidayLights.meshes) markEmissive(mesh, 'pod');
   if (holidayLights.star) markEmissive(holidayLights.star, 'pod');
@@ -2847,7 +2858,8 @@ const spray = tagFx(scene, () => createSpray(scene, makeRng(seed + 78)));
 // go where the camera can see them) and clear of the rain's street lamps. Run seed for the spray.
 const lampSpots = lamps?.spots.map((p) => ({ x: p.px, z: p.pz })) ?? [];
 const streetPropPlan = planStreetProps(makeRng(seed + 211), layout, [...lampSpots, ...(donutSite?.carPoints ?? [])]);
-const streetProps = createStreetProps(scene, streetPropPlan, { dust, rng: makeRng(runSeed + 212) });
+// The square by the V has its own (café tables, newspaper boxes), after the plan the native bake reads.
+const streetProps = createStreetProps(scene, [...streetPropPlan, ...planSquareProps(layout)], { dust, rng: makeRng(runSeed + 212) });
 
 // Bags piled on the kerb at street corners, and the garbage truck that drives round collecting them
 // — see game/garbage.js. City seed for where the piles stand (clear of the lamps and the street
@@ -3197,7 +3209,7 @@ function heliTarget(dt) {
       // The robber is still climbing out on the scene's first frames: hold over the corner rather
       // than turning for home and straight back.
       const J = arrest.state.phase === 'converge' ? arrest.junction() : null;
-      return J ? { x: lineX(J.i), z: lineZ(J.j) } : null;
+      return J ? { x: nodeX(J.i, J.j), z: nodeZ(J.i, J.j) } : null;
     }
   }
   if (!heliTail) return null;
@@ -3474,8 +3486,16 @@ roadwork.onBump(({ amp }) => {
 // on top of the overtake that carried the taxi into it: it is a lucky line through a pass rather
 // than a move of its own. The shake and the crash are the barricade's, turned down further —
 // a box of letters, not a trestle.
+//
+// The square's furniture (`SQUARE_KINDS`) is one combo however much of it goes: six things stand within a
+// taxi's length of each other there, and a half step each would be +3 for one line across it.
+const SQUARE_COMBO_GAP = 4;
+let squareComboAt = -Infinity;
 streetProps.onSmash(({ kind }) => {
-  if (!fares.state.gameOver) landCombo(kind === 'cart' ? 'hotdog' : 'mailbox');
+  const square = SQUARE_KINDS.includes(kind);
+  const again = square && fares.state.elapsed - squareComboAt < SQUARE_COMBO_GAP;
+  if (square && !again) squareComboAt = fares.state.elapsed;
+  if (!fares.state.gameOver && !again) landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
   haptic('drift-kick');
   controller.kickShake(0.7);
   sfx?.play('crash', { gain: 0.35, rate: kind === 'cart' ? 1.35 : 1.6 });
@@ -10364,7 +10384,7 @@ function tick() {
       // were aboard, off their kerb if not.
       const riding = fare.stage === 'riding';
       sfx?.play('angry', { at: riding ? placeAt(traffic.taxi.x, traffic.taxi.z)
-        : placeAt(lineX(fare.pickup.i), lineZ(fare.pickup.j)) });
+        : placeAt(nodeX(fare.pickup.i, fare.pickup.j), nodeZ(fare.pickup.i, fare.pickup.j)) });
       // An ordinary rider let go on the kerb is a strike as well as a freed taxi — see MAX_STRIKES.
       if (type === 'missed') showStrikes(fares.state.strikes);
       // And the job the combo meter was building toward has walked off with them, so the streak
@@ -10980,7 +11000,7 @@ if (shot) {
   if (shot.atPlaza) {
     const at = PAINT_UNIFORMS.uJunctionAt.value;
     if (at.x >= 0) {
-      controller.state.target.set(lineX(at.x), 0, lineZ(at.y));
+      controller.state.target.set(nodeX(at.x, at.y), 0, nodeZ(at.x, at.y));
       controller.update(aspect());
     }
   }
@@ -12031,8 +12051,8 @@ window.__taxi = {
    * not tap either.
    */
   streetScreenPosition: ({ a, b }) => {
-    const x = (lineX(a.i) + lineX(b.i)) / 2;
-    const z = (lineZ(a.j) + lineZ(b.j)) / 2;
+    const x = (nodeX(a.i, a.j) + nodeX(b.i, b.j)) / 2;
+    const z = (nodeZ(a.i, a.j) + nodeZ(b.i, b.j)) / 2;
     return sightlineClear(x, 0.1, z) ? projectToScreen(x, 0, z) : null;
   },
   routeScreenPosition: (fraction = 0.45) => {

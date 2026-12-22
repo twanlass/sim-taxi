@@ -56,7 +56,11 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
 const TOOLS = [
   // Runs first: it is the control on every later step. If the road network stops describing the
   // same city as the grid, the traffic and routing numbers below stop meaning anything.
-  { name: 'roadnet', args: ['tools/roadnet.mjs'],      pick: /(\d+\/\d+) checks passed/ },
+  // On the plain grid: it holds the network to the grid's own arithmetic at 1e-9, and the Y and
+  // V intersections are the places the two are meant to differ.
+  { name: 'roadnet', args: ['tools/roadnet.mjs'],      env: { YJUNCTION: 'classic' }, pick: /(\d+\/\d+) checks passed/ },
+  // The two junctions that are not the grid's (city/yjunction.js), which `roadnet` above leaves out.
+  { name: 'yjunction', args: ['tools/yjunction.mjs'],  pick: /(\d+\/\d+) checks passed/ },
   { name: 'probe',   args: ['tools/probe.mjs'],        pick: /(\d+\/\d+) checks passed/ },
   { name: 'routing', args: ['tools/taxi.mjs', '30'],   pick: /arrived (\S+)/ },
   // Pac-Man steering (game/steer.js): swipes read right, a steered taxi arrives, hands off it goes
@@ -835,7 +839,7 @@ try {
 }
 
 for (const tool of TOOLS) {
-  const run = spawnSync('node', tool.args, { encoding: 'utf8' });
+  const run = spawnSync('node', tool.args, { encoding: 'utf8', env: { ...process.env, ...tool.env } });
   const out = `${run.stdout}${run.stderr}`;
   const summary = out.match(tool.pick)?.[1] ?? '?';
   const ok = run.status === 0;

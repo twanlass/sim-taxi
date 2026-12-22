@@ -1333,6 +1333,91 @@ and the middle of the block can both be seen over every block up-camera of them,
 the burger joint's height predictions. He stood on the burger joint's apron first, beside its
 drive-through lane; Tyler wanted him on a business of his own (2026-10-17).
 
+## The Y intersection
+
+One junction a city where three streets meet 120° apart instead of square (`city/yjunction.js`; on by
+default, `?yjunction=classic` or headless `YJUNCTION=classic` for the plain grid; never on
+`?city=big`).
+
+**It is still the grid's junction.** It starts as a T, keeps its `(i, j)`, its three neighbours and its
+direction codes, and only the ground moves: the junction slides 6 units down its stem and
+the two side arms become arcs that leave their far junctions dead straight. So routing, fares and the
+traffic model plan through it unchanged, and anything that needs to know where it *stands* asks
+`nodeX(i, j)`/`nodeZ(i, j)` (grid.js) instead of `lineX(i)`/`lineZ(j)`. `isBentSegment` and `isYStem`
+name its three streets for whatever cannot work on them: roadworks, the building fire and riders keep
+off.
+
+**30°, because less does not read.** At 25° it looked like a T somebody had leaned on. 30° makes the
+three gaps equal, and it is also the limit: the stem is left 6.8 units of lane where a block has 13.
+
+**Two kinds.** Where a park district has already closed the fourth arm, the park grows a point out to
+the junction. Otherwise the street opposite the stem is closed and its two blocks are joined by a small
+green with three trees. `planBends` takes the best site by distance from the garage, so it is met
+early, with a penalty for closing a street and one for a stem that runs toward the camera, which puts a
+row of buildings in front of the bend. It takes no draw, and a site that would cut the city in two is
+passed over.
+
+**Not every city has room.** 73% of 400 seeds do. An unpinned game rerolls until it gets one, and a V
+with it (main.js, below); a pinned seed keeps the city it names.
+
+**What it costs.** The bent street loses its long straight, so there is no 40-unit run for the overtake
+on it, and the short stem queues about one car. Three phases share the
+16-second cycle, so each arm gets 3.7 seconds of green where a crossroads gives 6.4. That is why there is one.
+
+Everything drawn round it comes off one circle: kerbs, pavement, dashes and the depth each lot is set
+back (`fitLot`). Buildings stay rectangles and step back along the curve one at a time. Free driving
+follows the arc (`streetYaw` in game/freedrive.js); rounding the heading to a quarter turn there steered
+the car at the kerb. `tools/yjunction.mjs` checks all of it, and the native port does not have it yet
+([native.md](native.md#the-y-intersection-not-ported)).
+
+## The V intersection
+
+One long street that splits in two round a pointed block, catty-corner from the Y: across the river and
+on the other side of town (`city/yjunction.js` again; on by default, `?vjunction=classic` or headless
+`VJUNCTION=classic` for the Y alone).
+
+**It is the Y's geometry with a slant at the start.** The Y's arms leave their far junctions straight and
+turn 30°. The V's leave at 28° and arrive at 65° (`V_SHAPE`), so there is 50° between them where they
+meet and the block between comes to a point. 28° is the limit: past 30° the network stops reading an arm
+as the same street carrying on through its far junction, which would cost that junction a third phase.
+
+**It takes six blocks.** The junction slides 24 units down its stem, past where the next one was, so:
+
+- the two blocks behind it are joined, as in the Y's plaza, and the wedge of ground in front of them gets
+  the flatiron (`city/flatiron.js`) and the square round it, [below](#the-little-flatiron-and-its-square);
+- the two beside the stem are cut to triangles and become greens (block type `green`, which nothing
+  builds on or furnishes);
+- the street across the stem closes on both sides, and that junction stays only as a point half way down a
+  stem two blocks long (`isParkwayMid`, 0.25 of a unit of box, no light, no riders);
+- the two at the foot keep everything but the street that closed, so the garage or the burger joint can
+  stand there when their own streets are still open.
+
+#### The little flatiron and its square
+
+Two storeys of brick over a café on about half the wedge, its door on the point, and pavement all round
+the front of it with three trees, three café tables, a sandwich board and two newspaper boxes (`SQUARE` in
+yjunction.js). The first flatiron filled the wedge to the kerb at three storeys and was the largest,
+plainest thing on the island ("too big and domineering and one note", Tyler, 2026-12-22). In Joystick mode
+the furniture is there to be driven through: [it goes over](#the-post-box-and-the-hot-dog-cart) and the
+trees are passed under like any other. The building's own wall there is one box, and being smaller is also
+what keeps that box inside the kerb.
+
+**The point always faces the camera.** With the stem running the other way the building stood in front of
+the junction and hid it.
+
+**No turn round the point.** From one arm into the other is a 130° hairpin on a 2-unit radius, so
+`legalExits` and the network both leave it out (`HAIRPIN` in roadnet.js). Free driving can still do it.
+
+**The drawbridge keeps its runway.** Mega Air flies over the far bank's junction and comes down on the
+street straight on from it, so neither the V nor the Y it is paired with may close or bend that street.
+Without the rule the V took the stunt out of a third of its cities.
+
+**One seed in 70 has room for the pair.** main.js rolls for one, up to 300 tries, turning a city down
+before its network is baked (`accept` in `createLayout`): 25 ms in the middle and 160 at the 99th
+percentile over 300 loads, in Node on a desktop core. One load in 75 runs out and settles for the Y
+alone. The bank turned up in 15 of 17 such cities against 27 of the first 30 seeds, and every other
+landmark as often as ever.
+
 ## Park districts close roads
 
 A park district is **two adjacent blocks plus the road that used to separate them**, merged into
@@ -1854,6 +1939,11 @@ way the car was going, healing over 1.5s. Ambient cars don't, or the three would
 Shots `steam` and `steam-far`.
 
 ### The post box and the hot dog cart
+
+(And, in a city with a V, the café tables, sandwich board and newspaper boxes on
+[its square](#the-little-flatiron-and-its-square): `planSquareProps`, the same props in every other way. No
+overtake reaches that far in, so only Joystick mode knocks them over. A table throws its three stools, a
+newspaper box its papers, and each goes over the way the taxi is going.)
 
 Two blue post boxes and one hot dog cart under a red-and-yellow umbrella stand on the kerb near a
 corner (`game/streetprops.js`, geometry in `geometry/streetprops.js`, `?streetprops=classic` for

@@ -15,6 +15,7 @@
 // The stub's AudioParam is a real timeline (setValueAtTime, the two ramps, setTargetAtTime,
 // cancelScheduledValues) evaluated the way the spec says, so `.value` reads and the sampled values
 // are numbers rather than placeholders. Audio/SfxGraph.swift is the same evaluator.
+import './nativecity.mjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';

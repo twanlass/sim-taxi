@@ -9,6 +9,7 @@
  * its references written as ids and its curve as the curve's own parameters. The network stands
  * still for the whole run, so it is baked like the city's meshes (the playbook's first rule).
  */
+import './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';

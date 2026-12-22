@@ -13,6 +13,7 @@
  * `ctx = { seed, run, every, args, emit(obj) }`. A number under a key named `f32` (a float32 buffer the
  * web writes) is held to 1e-5; every other number to 1e-9.
  */
+import './nativecity.mjs';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';

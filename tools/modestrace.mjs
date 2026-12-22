@@ -17,6 +17,7 @@
 // A line is a tag and tab-separated `key=value` fields. `--diff` compares numbers to 1e-9 and
 // everything else exactly.
 
+import './nativecity.mjs';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';

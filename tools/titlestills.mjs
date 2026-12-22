@@ -15,6 +15,7 @@
  * covered `p` of the way to the door or the opening's approach has handed over. The canvas is read
  * back with `__taxi.gpuCapture()`, so the menu's words are not in it (nor in the app's still).
  */
+import './nativecity.mjs';
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -34,7 +35,7 @@ const H = Number(arg('h', '402'));
 const { chromium } = createRequire(import.meta.url)('playwright');
 // `cars=24`: the app's traffic is built at 24 cars and stays there, where the web's opens at the
 // difficulty curve's bottom (`difficulty.carCount(0)`, 13) and grows with the run.
-const query = '?cars=24&seed=71624&run=71624&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&splash=classic&intro=classic&holiday=off';
+const query = '?cars=24&seed=71624&run=71624&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&splash=classic&intro=classic&holiday=off&yjunction=classic';
 
 for (const shot of shots) {
   const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-gpu'] });

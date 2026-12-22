@@ -206,6 +206,29 @@ t)`. Both intended differences are live: see [traffic.md](traffic.md#signals). V
 frame-for-frame checksum — on a city seed where no phase drifts (103300) the sim is bit-identical
 before and after the switch, so everything that *does* differ differs for the one documented reason.
 
+## The Y intersection
+
+The first city junction the grid cannot describe ([city.md](city.md#the-y-intersection)).
+`roadNetFromGrid` stands its node at `nodeX`/`nodeZ` and gives its two side edges a `bulge`; lanes,
+turns, conflicts and a phase for each of its three arms fall out of the rules above. No movement
+through it is `straight`: all six turn 60°. The equivalence check runs with `YJUNCTION=classic`, and
+`tools/yjunction.mjs` drives the six.
+
+## The V intersection
+
+Three rules the V needed ([city.md](city.md#the-v-intersection)), each asked for by the node
+(`bendNode` in grid.js) so no other junction moved:
+
+- `skewed`, at the V and at the far end of each arm. Two roads meeting at under 90° run side by side for
+  a while before their kerbs part, so an arm's reach is `(crossing half-width + own half-width · cos) / sin`
+  and not just the crossing one over `sin`. Without it a right turn off an arm was 1.2 units long. `hand` is
+  read at the junction's middle there too, since a bend has turned a few degrees more by the stop line.
+- `fork`, at the V. No turn between arms under 60° apart.
+- An authored `radius` on the stem's mid-point, where nothing crosses.
+
+The stem and one arm pair as a street, so the light has two phases. From the stem the arms are a left and
+a right, and the left gives way to whatever comes down the right arm.
+
 ## What isn't done yet
 
 **`ground.js` still meshes from `blockBounds`** rather than from the faces this module already

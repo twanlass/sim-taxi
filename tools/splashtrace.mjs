@@ -15,6 +15,7 @@
  * debris and every sound asked for, compared to 1e-9; every third frame the pools as three holds
  * them (instance matrices, colours, alphas, the rubber's arrays, the plume's nodes), to 1e-5.
  */
+import './nativecity.mjs';
 import * as THREE from 'three';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

@@ -6,6 +6,7 @@ import { PALETTE, jitterColor } from '../palette.js';
 import { makeRng } from '../util/rng.js';
 import { KERB_H, MEDIAN_EDGE, PARK_EDGE, roundedRectShape } from './ground.js';
 import { MEDIAN_W, medianRuns } from './grid.js';
+import { yJunctionSeed } from './yjunction.js';
 import { planPond, pondDist, pondParts, pondWaterMesh, rinkBoardParts, rinkIceMesh } from './pond.js';
 import { getPondClassic } from '../util/shot.js';
 import { getWaterStyle } from './riverwater.js';
@@ -962,6 +963,20 @@ export function createProps(rng, blocks) {
     const tree = treeParts(bed.tree.x, bed.tree.z, rng, { ...bed.tree, crowns });
     for (const part of tree) stampEntry(part, bed.x, bed.z, rand);
     parts.push(...tree);
+  }
+
+  // The greens round the Y and the V intersections (city/yjunction.js), each off a stream of its own.
+  for (const point of blocks.bends ?? []) {
+    const own = makeRng(yJunctionSeed(point) + 1);
+    const add = (built, x, z) => {
+      for (const part of built) stampEntry(part, x, z, hash01(x, z));
+      parts.push(...built);
+    };
+    for (const bed of point.planting.beds) {
+      beds.push(bed);
+      add(flowerBedParts(bed.x, bed.z, own, bed), bed.x, bed.z);
+    }
+    for (const tree of point.planting.trees) add(treeParts(tree.x, tree.z, own, { crowns }), tree.x, tree.z);
   }
 
   // The crowns and the bed mounds carry `aMat` (the foliage); everything else gets a zeroed one.

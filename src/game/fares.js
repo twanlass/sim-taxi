@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  GRID_I, GRID_J, halfRoadX, halfRoadZ, isParkBlock, isParkwayMid, isRiverBlock, lineX, lineZ,
+  GRID_I, GRID_J, halfRoadX, halfRoadZ, isParkBlock, isParkwayMid, isCornerBent, isRiverBlock, lineX, lineZ, nodeX, nodeZ,
   leftOf, legalExits, nextIntersection, rightOf,
 } from '../city/grid.js';
 import { KERB_H } from '../city/ground.js';
@@ -699,7 +699,7 @@ export function cornerFor(i, j) {
   };
 }
 
-export const intersectionCentre = (i, j) => ({ x: lineX(i), z: lineZ(j) });
+export const intersectionCentre = (i, j) => ({ x: nodeX(i, j), z: nodeZ(i, j) });
 
 /**
  * Which block a corner pin at intersection (i, j) actually stands on, mirroring the sx/sz flip in
@@ -1312,6 +1312,8 @@ export function createFareSystem(rng, scene, {
       && !onTaken(i, j)
       && !onWaterBlock({ i, j })
       && !isParkwayMid(i, j)
+      // Nor at the Y: `cornerFor`'s corner is square, and there it is out in the road or in the green.
+      && !isCornerBent(i, j)
       && cornerSeen(i, j)
       && !onTapSite(i, j);
     return free;
@@ -2941,7 +2943,7 @@ export function createFareSystem(rng, scene, {
       let best = Infinity;
       for (let i = 0; i <= GRID_I; i++) {
         for (let j = 0; j <= GRID_J; j++) {
-          if (onWaterBlock({ i, j }) || isParkwayMid(i, j) || !cornerSeen(i, j)) continue;
+          if (onWaterBlock({ i, j }) || isParkwayMid(i, j) || isCornerBent(i, j) || !cornerSeen(i, j)) continue;
           const d = Math.hypot(i - GRID_I / 2, j - GRID_J / 2);
           if (d < best - 1e-9) { best = d; spot = { i, j }; }
         }

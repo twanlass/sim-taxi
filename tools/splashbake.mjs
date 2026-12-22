@@ -18,6 +18,7 @@
  *
  * Deterministic: two runs write the same bytes (checked by `--check`, which bakes twice).
  */
+import './nativecity.mjs';
 import * as THREE from 'three';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';

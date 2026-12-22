@@ -397,6 +397,52 @@ export function isSegmentClosed(i, j, d) {
   return closedSegments.has(segmentKey(i, j, next.i, next.j));
 }
 
+// --- The Y and V intersections ----------------------------------------------
+//
+// Two junctions a city stand off their lattice points, each with its two side arms bent to meet it
+// (city/yjunction.js, which owns the shapes and installs them here). The indices and direction codes
+// still describe it, so only code that asks *where* a junction is, or assumes a street runs straight
+// between two of them, has to know: `nodeX`/`nodeZ` for the first, `isBentSegment` for the second.
+
+const movedNodes = new Map();     // 'i,j' -> { x, z, mid }
+const bentSegments = new Map();   // segment key -> bulge
+const stemSegments = new Set();
+const squareless = new Set();     // junctions whose corner pin would stand in a bend
+const bendTraits = new Map();     // 'i,j' -> what the network has to know about that junction
+const bendMouths = new Map();     // 'i,j,d' -> how much further that arm's junction reaches
+/** Each bend: `{ nodes: [{ i, j, x, z, mid }], arms: [[key, bulge]], stems: [key], pinless, traits, mouths }`. */
+export function setBends(bends) {
+  for (const all of [movedNodes, bentSegments, stemSegments, squareless, bendTraits, bendMouths]) all.clear();
+  for (const b of bends) {
+    for (const n of b.nodes) movedNodes.set(`${n.i},${n.j}`, n);
+    for (const [key, bulge] of b.arms) bentSegments.set(key, bulge);
+    for (const key of b.stems) stemSegments.add(key);
+    for (const at of b.pinless) squareless.add(at);
+    for (const [at, traits] of b.traits) bendTraits.set(at, traits);
+    for (const [at, reach] of b.mouths) bendMouths.set(at, reach);
+  }
+}
+/** Is (i, j) a Y or a V, or the mid-point of a V's long stem? */
+export const isYJunction = (i, j) => movedNodes.has(`${i},${j}`);
+/** Where junction (i, j) stands. `lineX(i)`/`lineZ(j)` everywhere but at the Y and the V. */
+export const nodeX = (i, j) => movedNodes.get(`${i},${j}`)?.x ?? lineX(i);
+export const nodeZ = (i, j) => movedNodes.get(`${i},${j}`)?.z ?? lineZ(j);
+/** What the road network has to be told about junction (i, j): nothing, but at the V. */
+export const bendNode = (i, j) => bendTraits.get(`${i},${j}`) ?? null;
+/** Does a bent street end at (i, j)? There the network knows where the lanes start, and the grid doesn't. */
+export const isBendEnd = (i, j) => isYJunction(i, j) || [0, 1, 2, 3].some((d) => isBentSegment(i, j, d));
+/** A corner pin (`cornerFor` in game/fares.js) at (i, j) would stand on a kerb that has moved. */
+export const isCornerBent = (i, j) => squareless.has(`${i},${j}`);
+const segmentFrom = (i, j, d) => {
+  const next = nextIntersection(d, i, j);
+  return next ? segmentKey(i, j, next.i, next.j) : null;
+};
+/** The bulge of the road from (i, j) heading d: 0 for every street but the arms of the Y and the V. */
+export const segmentBulge = (i, j, d) => bentSegments.get(segmentFrom(i, j, d)) ?? 0;
+export const isBentSegment = (i, j, d) => bentSegments.has(segmentFrom(i, j, d));
+/** ...or a stem, which is straight but starts late: 7 units of lane where a block has 13. */
+export const isYStem = (i, j, d) => stemSegments.has(segmentFrom(i, j, d));
+
 // --- The planted median -----------------------------------------------------
 //
 // What the extra third of an arterial's width is *for*. Between two junctions the centre strip is
@@ -441,8 +487,10 @@ export function medianRuns() {
     const nearHalf = axis === 'x' ? halfRoadZ(k) : halfRoadX(k);
     const farHalf = axis === 'x' ? halfRoadZ(k + 1) : halfRoadX(k + 1);
     const along = axis === 'x' ? lineX : lineZ;
-    const from = along(k) + nearHalf + MEDIAN_END_GAP;
-    const to = along(k + 1) - farHalf - MEDIAN_END_GAP;
+    // An arm of the V lands on its street at a slant, and its mouth is that much longer.
+    const [d, i1, j1] = axis === 'x' ? [DIR.PX, k + 1, line] : [DIR.PZ, line, k + 1];
+    const from = along(k) + nearHalf + MEDIAN_END_GAP + (bendMouths.get(`${i},${j},${d}`) ?? 0);
+    const to = along(k + 1) - farHalf - MEDIAN_END_GAP - (bendMouths.get(`${i1},${j1},${opposite(d)}`) ?? 0);
     if (to - from < MEDIAN_MIN_LEN) return;
 
     const c = axis === 'x' ? lineZ(line) : lineX(line);
@@ -505,7 +553,9 @@ export function setRiverRow(row) {
 // through, sitting in the middle of a lawn, so nothing should treat it as a kerb corner.
 let parkwayMid = null;
 export function setParkwayMid(at) { parkwayMid = at ?? null; }
-export const isParkwayMid = (i, j) => parkwayMid !== null && parkwayMid.i === i && parkwayMid.j === j;
+/** ...and the mid-point of the V's stem, a node with a road through it and no street across. */
+export const isParkwayMid = (i, j) => (parkwayMid !== null && parkwayMid.i === i && parkwayMid.j === j)
+  || Boolean(movedNodes.get(`${i},${j}`)?.mid);
 
 /** The block row the river runs down, or null. */
 export const riverRow = () => riverRowIndex;
@@ -640,10 +690,15 @@ export function harborBasin() {
   };
 }
 
-/** Directions a car may leave (i, j) on — no U-turn, no leaving the map, no closed roads. */
+/**
+ * Directions a car may leave (i, j) on — no U-turn, no leaving the map, no closed roads, and at the V
+ * no doubling back round the point from one arm into the other (`HAIRPIN` in roadnet.js). On the grid
+ * the two arms are one straight street, so that is the turn that isn't one.
+ */
 export function legalExits(dIn, i, j) {
   const out = [];
   for (const d of [dIn, rightOf(dIn), leftOf(dIn)]) {
+    if (d === dIn && bendNode(i, j)?.fork && isBentSegment(i, j, d)) continue;
     if (nextIntersection(d, i, j) && !isSegmentClosed(i, j, d)) out.push(d);
   }
   return out;

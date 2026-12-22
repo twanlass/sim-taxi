@@ -51,7 +51,7 @@
 import { cityNetwork } from '../city/roadnet.js';
 import { SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MIN_V, DRIFT_LAUNCH_GRACE, MEGA_AIR_PAST, launchHop, airborneHeight } from '../sim/traffic.js';
 import { deckHeightAt } from '../city/river.js';
-import { GRID_I, GRID_J, lineX, lineZ, riverBanks, SLAB_MARGIN, BIG_CITY } from '../city/grid.js';
+import { GRID_I, GRID_J, LANE, lineX, lineZ, riverBanks, SLAB_MARGIN, BIG_CITY } from '../city/grid.js';
 import { EDGE_FADE, SLAB_RADIUS } from '../city/ground.js';
 
 // Top speed with Loco held, in u/s, when main.js does not pass the game's own (`boostCruise`). The
@@ -416,6 +416,18 @@ function toSegment(x, z, ax, az, bx, bz) {
   return { dist: Math.hypot(x - (ax + dx * t), z - (az + dz * t)), t };
 }
 
+/** How long a chord a bent street is cut into, here and for its lanes. */
+const BEND_STEP = 2.5;
+/** A curve as straight pieces, `{ p, q, s0, s1 }`: itself if it is a line. */
+function pieces(curve) {
+  const n = curve.kind === 'line' ? 1 : Math.max(1, Math.ceil(curve.length / BEND_STEP));
+  return Array.from({ length: n }, (_, k) => {
+    const s0 = (curve.length * k) / n;
+    const s1 = (curve.length * (k + 1)) / n;
+    return { p: curve.at(s0), q: curve.at(s1), s0, s1 };
+  });
+}
+
 /** Polynomial smooth minimum: `min(a, b)` with the crease rounded over a width of `k`. */
 function smin(a, b, k) {
   if (k <= 0) return Math.min(a, b);
@@ -517,11 +529,10 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
  */
 export function createCollider(net = cityNetwork(), boxes = [], smooth = () => WALL_SMOOTH,
   { edgeReach = edgeReachDefault(), posts = [], capsules = [], extra = () => null, breakables = null } = {}) {
-  const segs = net.edges.map((e) => {
-    const a = net.nodeById.get(e.a);
-    const b = net.nodeById.get(e.b);
-    return { ax: a.x, az: a.z, bx: b.x, bz: b.z, half: e.halfWidth };
-  });
+  // One segment a street, and a chain of short ones down the Y intersection's arcs: at a chord every
+  // `BEND_STEP` the corridor's edge is the drawn kerb to within 0.02.
+  const segs = net.edges.flatMap((e) => pieces(e.curve).map(({ p, q }) => (
+    { ax: p.x, az: p.z, bx: q.x, bz: q.z, half: e.halfWidth })));
   const x0 = lineX(0);
   const x1 = lineX(GRID_I);
   const z0 = lineZ(0);
@@ -795,15 +806,39 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     return { cx: a.cx, cz: (a.z0 + a.z1) / 2, hx: a.half, hz: (a.z1 - a.z0) / 2 };
   };
   const roads = createCollider(net, boxes, () => tune.wallSmooth, { posts, capsules, extra: gateBox, breakables });
-  const lanes = net.lanes.filter((l) => l.path).map((lane) => {
-    const p0 = lane.path.at(0);
-    const p1 = lane.path.at(lane.length);
+  const lanes = net.lanes.filter((l) => l.path).flatMap((lane) => {
     const d = net.dirOfLane(lane);
     const node = net.nodeById.get(lane.to);
-    const l = Math.hypot(p1.x - p0.x, p1.z - p0.z) || 1;
-    return { lane, d, i: node.gi, j: node.gj, ax: p0.x, az: p0.z, bx: p1.x, bz: p1.z,
-      tx: (p1.x - p0.x) / l, tz: (p1.z - p0.z) / l };
+    // One entry a lane, or one a piece of a bent one, each with the stretch of `s` it covers.
+    return pieces(lane.path).map(({ p: p0, q: p1, s0, s1 }) => {
+      const l = Math.hypot(p1.x - p0.x, p1.z - p0.z) || 1;
+      return { lane, d, i: node.gi, j: node.gj, s0, s1, bent: lane.path.kind !== 'line',
+        ax: p0.x, az: p0.z, bx: p1.x, bz: p1.z, tx: (p1.x - p0.x) / l, tz: (p1.z - p0.z) / l };
+    });
   });
+  const bends = lanes.filter((c) => c.bent);
+  /**
+   * The street the car is on, as the yaw of the nearest way along it to `heading`: a grid axis, or on
+   * one of the Y intersection's arcs the arc's own heading where the car is. Everything that holds or
+   * settles a heading asks this; rounding to a quarter turn there pulled the nose at the kerb.
+   */
+  function streetYaw(heading) {
+    let near = null;
+    let reach = LANE;
+    for (const c of bends) {
+      const { dist } = toSegment(x, z, c.ax, c.az, c.bx, c.bz);
+      if (dist < reach) { reach = dist; near = c; }
+    }
+    const quarter = Math.PI / 2;
+    if (!near) return Math.round(heading / quarter) * quarter;
+    const along = Math.atan2(-near.tz, near.tx);
+    return along + Math.round((heading - along) / quarter) * quarter;
+  }
+  const onBend = () => bends.some((c) => toSegment(x, z, c.ax, c.az, c.bx, c.bz).dist < LANE);
+  const settleOn = (heading, reach) => {
+    const street = streetYaw(heading);
+    return Math.abs(wrap(heading - street)) <= reach ? street : heading;
+  };
   let active = false;
   let x = 0;
   let z = 0;
@@ -923,8 +958,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
    */
   function laneAssist(heading, speed, fade = true) {
     if (!tune.laneOn || !(tune.laneAssist > 0)) return heading;
-    const quarter = Math.PI / 2;
-    const axis = Math.round(heading / quarter) * quarter;
+    const axis = streetYaw(heading);
     const off = Math.abs(wrap(heading - axis));
     const window = (tune.laneWindow * Math.PI) / 180;
     if (off >= window) return heading;
@@ -975,7 +1009,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     }
     if (!best) return;
     taxi.lane = best.c.lane;
-    taxi.s = best.t * best.c.lane.length;
+    taxi.s = best.c.s0 + best.t * (best.c.s1 - best.c.s0);
     taxi.d = best.c.d;
     taxi.i = best.c.i;
     taxi.j = best.c.j;
@@ -1161,7 +1195,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       const e = screenToGround(push.dx, push.dy, toScreen, 1);
       debug.exact = e ? Math.atan2(-e.z, e.x) : null;
       debug.corrected = target;
-      if (g && assist && tune.magnetOnStick) {
+      // (Not on a bent street, whose heading is no axis of the stick's: the ground magnet has it below.)
+      if (g && assist && tune.magnetOnStick && !onBend()) {
         const snap = stickMagnet(push.dx, push.dy, toScreen, tune.stickCorrect, assistRad);
         if (snap != null) target = aimTail ? wrap(snap + Math.PI) : snap;
         stickJudged = true;
@@ -1258,7 +1293,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // Letting go of the stick lets go of the detent.
     if (target == null) dropDetent('stick let go');
     if (target != null) {
-      if (assist && !turnMode && !stickJudged) target = magnet(target, assistRad);
+      if (assist && !turnMode && !stickJudged) target = settleOn(target, assistRad);
       if (debug.corrected != null && target !== debug.corrected) debug.snapped = target;
       // Not backing up: lane assist steers toward the lane running the way the car is *going*.
       if (assist && !backing && !drifting) target = laneAssist(target, v);
@@ -1270,7 +1305,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       if (!tune.turnDetent || turnMode || backing || drifting || uturnLeft > 0) {
         dropDetent(drifting ? 'drift' : uturnLeft > 0 ? 'U-turn' : backing ? 'reversing' : 'off');
       } else if (detentAt == null && Math.abs(cornerSwept) >= DETENT_FROM) {
-        const street = Math.round(yaw / (Math.PI / 2)) * (Math.PI / 2);
+        const street = streetYaw(yaw);
         debug.detentArmed = wrap(street);
         debug.detentOff = wrap(yaw - street);
         if (Math.abs(wrap(yaw - street)) < DETENT) {
@@ -1301,7 +1336,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       // `turnGain`: against the swing's own lag (`yawLag` 0.11s) a gain of 8 is a damping ratio of
       // ~0.55, and the first cut overshot its aim by 11° — which carried the nose out of the lane
       // window, let go of it, and ran the car diagonally onto the far kerb. 2.5 is ~0.95.
-      const settleTo = magnet(yaw, assistRad);
+      const settleTo = settleOn(yaw, assistRad);
       if (settleTo !== yaw) debug.snapped = settleTo;
       const lane = backing || drifting ? yaw : laneAssist(yaw, v, false);
       // Where there is a lane to hold, lane assist does the settling: the magnet pulling for the

@@ -10,8 +10,9 @@ export function lotBoundsOf(b, e = SIDEWALK_EXTRA) {
   return { x0, z0, x1, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 };
 }
 import { planCentralPark } from './centralpark.js';
-import { planRiver, setRiverCrossings } from './river.js';
+import { drawbridgeLine, planRiver, setRiverCrossings } from './river.js';
 import { roadNetFromGrid, setCityNetwork } from './roadnet.js';
+import { installBends, planBends } from './yjunction.js';
 import { chooseGarageBlock } from './garage.js';
 import { chooseBurgerBlock } from './burgerjoint.js';
 import { chooseGraveyardBlock, planGraveyardPair, GRAVEYARD_MODE } from './graveyard.js';
@@ -26,10 +27,15 @@ import { configureSignals } from '../sim/traffic.js';
 /**
  * Density falls off from the centre, which is what gives a generated city a downtown instead of
  * a uniform mat of identical towers. Parks are more likely out in the cheaper suburbs.
+ *
+ * `accept(bends)` lets a caller that is rerolling turn a city down on its angled junctions, and get
+ * null for it: before the network is baked, which is three quarters of what a layout costs.
  */
-export function createLayout(rng) {
+export function createLayout(rng, { accept = () => true } = {}) {
   // A new layout is a new city, so the last one's trees are no longer anybody's (`plantedCrowns`).
   clearPlantedCrowns();
+  // Nor are its Y and V: the plan below has to read a square grid.
+  installBends([]);
 
   // --- Arterials, first ------------------------------------------------------
   // Road hierarchy is a property of the city, so it is decided here alongside the blocks and
@@ -301,6 +307,18 @@ export function createLayout(rng) {
   const roadside = ROADSIDE_MODE !== 'classic' ? chooseRoadsideBlock(rng, blocks) : null;
   if (roadside) roadside.type = 'roadside';
   blocks.roadsideBlock = roadside ?? null;
+
+  // ...and the Y and the V intersections, which need to know every block above to find junctions none of
+  // them is using. No draw, so the seed's city is the same one with angled junctions in it. Most of
+  // them close a street or three, which `planBends` adds to the closures and tells the grid about.
+  const shut = [...closed, ...river.closed];
+  const taken = shut.length;
+  blocks.bends = planBends(blocks, shut, drawbridgeLine());
+  closed.push(...shut.slice(taken));
+  if (!accept(blocks.bends)) return null;
+  // The two blocks a V cuts back to triangles carry no buildings: a lawn each (`plantGreen` in
+  // city/yjunction.js). A type of its own, so nothing that builds on a block or furnishes a park takes them.
+  for (const bend of blocks.bends) if (bend.kind === 'v') for (const b of bend.lower) b.type = 'green';
 
   // Bake the road network for the city just decided, and install it as *the* network. Everything
   // above — the closures, the arterials, their coordinated directions — is exactly the input it

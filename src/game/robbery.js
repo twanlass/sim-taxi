@@ -1,6 +1,7 @@
 import {
   GRID_I, GRID_J, LANE, dirSign, dirYaw, halfRoadX, halfRoadZ, isXAxis, laneOffsetFor, leftOf,
-  lineX, lineZ, opposite, rightOf, PITCH,
+  opposite, rightOf, PITCH,
+  nodeX, nodeZ,
 } from '../city/grid.js';
 import { cityNetwork } from '../city/roadnet.js';
 import { URGENCY_SEGMENTS, urgencyLevel } from './urgency.js';
@@ -366,7 +367,7 @@ function nearestJunction(x, z) {
   let bestD = Infinity;
   for (let i = 0; i <= GRID_I; i++) {
     for (let j = 0; j <= GRID_J; j++) {
-      const d = Math.abs(lineX(i) - x) + Math.abs(lineZ(j) - z);
+      const d = Math.abs(nodeX(i, j) - x) + Math.abs(nodeZ(i, j) - z);
       if (d < bestD) { bestD = d; best = { i, j }; }
     }
   }
@@ -726,7 +727,7 @@ export function createRobbery({
     const lane = cityNetwork().laneByGrid(at.enter, at.i, at.j);
     if (!lane) return null;
     const end = lane.path.at(lane.length);
-    const centre = isXAxis(at.enter) ? lineZ(at.j) : lineX(at.i);
+    const centre = isXAxis(at.enter) ? nodeZ(at.i, at.j) : nodeX(at.i, at.j);
     const laneLine = isXAxis(at.enter) ? end.z : end.x;
     const mid = laneOffsetFor(at.enter, at.i, at.j) <= LANE + 1e-9 ? centre : (laneLine + centre) / 2;
     const offLine = (p) => (isXAxis(at.enter) ? p.z - mid : p.x - mid);
@@ -807,7 +808,7 @@ export function createRobbery({
       // Nor half way through an overtake: the swing is frozen through a corner, so the body is
       // drawn off the arc this point is measured on.
       if (cop.pass > 0) continue;
-      const reach = Math.abs(lineX(at.i) - taxi.x) + Math.abs(lineZ(at.j) - taxi.z);
+      const reach = Math.abs(nodeX(at.i, at.j) - taxi.x) + Math.abs(nodeZ(at.i, at.j) - taxi.z);
       if (reach > BLOCK_REACH || reach < BLOCK_NEAR) continue;
       const stopAt = acrossPoint(cop, at);
       const travelled = cop.turnT * cop.turnLen;
@@ -831,8 +832,8 @@ export function createRobbery({
       // then, not a turning one, so the test above lets it by — and with the cop now braking onto
       // the centreline its arc swept the oncoming exit behind a car pulling out of it: 7 frames
       // deep by up to 0.92 on `tools/probe.mjs 8`, the only overlap across seeds 1-8.
-      const cx = lineX(cop.i);
-      const cz = lineZ(cop.j);
+      const cx = nodeX(cop.i, cop.j);
+      const cz = nodeZ(cop.i, cop.j);
       if (traffic.cars.some((other) => other !== cop && !other.crashed
         && Math.abs(other.x - cx) < halfRoadZ(cop.i) + CAR_LEN / 2
         && Math.abs(other.z - cz) < halfRoadX(cop.j) + CAR_LEN / 2)) continue;
@@ -882,8 +883,8 @@ export function createRobbery({
    */
   function summonPartner(lead, at) {
     const J = { i: at.i, j: at.j };
-    const jx = lineX(J.i);
-    const jz = lineZ(J.j);
+    const jx = nodeX(J.i, J.j);
+    const jz = nodeZ(J.i, J.j);
     const free = fleet()
       .filter((c) => c !== lead && !c.crashed && !c.blocking && !c.passing && c.pass === 0
         && c.roadblock === 0 && c.state === 'drive')
@@ -937,7 +938,7 @@ export function createRobbery({
   function partnerStop(g, lead, at, d) {
     if (!g) return null;
     const x = isXAxis(at.enter);
-    const centre = x ? lineZ(at.j) : lineX(at.i);
+    const centre = x ? nodeZ(at.i, at.j) : nodeX(at.i, at.j);
     const lat = (p) => (x ? p.z : p.x) - centre;
     const aLat = lat(lead);
     const laneOff = laneOffsetFor(at.enter, at.i, at.j);
@@ -1149,7 +1150,7 @@ export function createRobbery({
     // clock ran out is not delivered, and gets none of this: they bailed mid-street and are gone.
     if (drop && !taxi.crashed) {
       handOff(fleet());
-      const at = { x: lineX(drop.at.i), z: lineZ(drop.at.j) };
+      const at = { x: nodeX(drop.at.i, drop.at.j), z: nodeZ(drop.at.i, drop.at.j) };
       const crew = fleet()
         .filter((cop) => !cop.crashed && Math.hypot(cop.x - at.x, cop.z - at.z) <= ARREST_REACH)
         .sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))
