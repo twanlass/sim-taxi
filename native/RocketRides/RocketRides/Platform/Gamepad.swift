@@ -141,7 +141,7 @@ final class Gamepad {
                 pedal = want
                 if let want { _ = actions.pedalHold(want) }
             }
-            if edge(\.options) || edge(\.circle) { release(actions); actions.pause(); return }
+            if edge(\.options) || edge(\.circle) { release(actions); print("[pad] pause"); actions.pause(); return }
         } else {
             release(actions)
         }
@@ -168,6 +168,7 @@ final class Gamepad {
     }
 
     private func post(_ p: Press) {
+        print("[pad] \(p) on \(GameUI.shared.model.screen)")
         Gamepad.presses.post(name: Gamepad.pressNote, object: nil, userInfo: ["press": p])
     }
 

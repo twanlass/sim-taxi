@@ -165,6 +165,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-gloss 0` | Native only: the paint, the rim line and the glass off (their draws lit as plain props, function constants 4 and 5 off), for a cost A/B. |
 | `-gputime <n>` | With `-still`: the same frame encoded `n` more times and the median of their GPU spans printed (`[spike] gpu ms median …`). `tools/macstill` reads it too, which is the cost measure that needs no simulator. |
 | `-splash <t\|off>` | The startup screen ([below](#the-startup-screen-native-splash)): `t` holds it at timeline time t once the game is ready (stepped at 1/60, as the web's `?splashat=<t>`; the word stands at 1.05, the car lands at 1.77), with no fade; `off` launches without it. `tools/macstill` takes `-splash <t>` too and writes the splash alone at `-stillw`×`-stillh` (default 1704×786); a t under 1.05 (`0`) is the word standing through the load. |
+| `-padscript <steps>` | tvOS only ([tvOS](#tvos-the-apple-tv-spike)): a game controller's buttons held from the command line, for a simulator with no pad, through the same path a pad takes. `;`-separated, seconds after the pad starts: `gas:1-9`, `brake:9-10`, `stick:x,y:1-9` (the pad's own axes, y up), and presses `pause:12`, `cross:14`, `square:3`. |
 
 ## What the app adds that the web lacks
 
@@ -2405,7 +2406,73 @@ next junction (straight, right, left), then one legal move further on, before th
 draw; `FIRST_PICKUP_AHEAD` in `Fares.swift` turns it off. Written off the web in the cloud and not
 compiled there. Not ported: `?firstpickup=classic`.
 
-## Ledger
+## tvOS: the Apple TV spike
+
+A second target, `RocketRidesTV` in `project.yml`: the same sources and the same baked `Data/` as
+the phone, tvOS 17, the same bundle id (one universal purchase) and the same `Base`/`Dev` xcconfig
+pair, so a Mac build is the development id. Solo, played with a PS4 controller; no multiplayer.
+Built on the Mac with:
+
+```
+xcodebuild -project RocketRides.xcodeproj -scheme RocketRidesTV -configuration Release \
+  -xcconfig Config/Dev.xcconfig -sdk appletvsimulator -destination "generic/platform=tvOS Simulator" \
+  -derivedDataPath build/tv CODE_SIGNING_ALLOWED=NO build
+```
+
+**What is guarded.** Everything phone-only is `#if os(iOS)`; the SwiftUI calls tvOS lacks are
+wrapped once in `Platform/TVCompat.swift` (`hidesStatusBar`, `fingerDrag` for the Settings
+sliders, `followsKeyboard` for the initials) rather than guarded inline. The touch stick and pedals
+(`ControlsView`, `ControlsTouchLayer`) are not built on tvOS, and neither is multi-touch. `Haptics`
+has a tvOS stand-in with the same surface that hands each buzz to the controller's rumble. Audio
+(`AppAudio`, the `AVAudioSession` setup) and Game Center compile for both, unchanged.
+
+**The controller** (`Platform/Gamepad.swift`, src/game/gamepad.js's mapping on `GCExtendedGamepad`):
+polled at 60 Hz and fed through `GameUIActions`, the surface the touch controls drive, so it takes
+the same guards they do.
+
+| Pad | In a run | On a screen |
+|---|---|---|
+| Left stick | Steer: free driving's heading, in the touch knob's units (`STICK_TRAVEL`) past gamepad.js's 0.22 radial dead zone | — |
+| ✕, R1, R2 (over 0.35) | Gas (Loco's pedal) | ✕ is the tap: Arcade on the title, the next backstory line, the day card, the iris, the run end, the New Move card; on the initials it keeps the name |
+| □, L1, L2 | Brake (wins a tie with the gas) | □ is Story on the title |
+| ○, Options | Pause | Resume |
+| △ | — | Quit to the title, from pause |
+
+Rumble: one transient on the controller's haptics engine per buzz, harder for crashes and bumps.
+
+**Render.** The Apple TV is 1920×1080 points at a native scale of 2 on a 4K set; the spike caps
+the render scale at `RenderQuality.TV_SCALE` = 1, so it draws 1080p and the compositor upscales
+(`-scale` still pins it). The frame is 16:9 landscape already, which is what the phone's layout
+assumes.
+
+**Checked in the simulator** (Apple TV 4K, tvOS 27.2, with `-padscript`, not a real pad): title,
+✕ to Arcade, the opening, the tutorial, driving with the gas, the stick and the brake, pause and
+resume, a wreck (`-crash`), the run end's stats, initials and board, and ✕ into the next run.
+`shots/tvos-spike/`. The simulator offers a virtual "Gamepad (MFi)" of its own, which the app
+connects to. Its frame times measure the Mac's GPU, not an Apple TV's, so none are written down.
+
+Two things that are the simulator's and not the game's: relaunching with
+`simctl launch --terminate-running-process` races tvOS's own "app died, show Home" and can leave
+Home in front of a running game (terminate, wait a few seconds, then launch); and the test sim's
+copy of the app is muted through the game's own setting (`simctl spawn <sim> defaults write
+com.twanlass.rocketrides.native simTaxi.muted -string 1`).
+
+**What's left** (the estimate is in the PR):
+
+- **Menus need a real focus pass.** The spike answers ✕/□ per screen instead of walking a focus
+  ring, so Settings, Credits, Scores and the pause menu's other rows are not reachable with the
+  pad, and the Settings sliders do nothing on tvOS. The Siri Remote is not wired at all (its Menu
+  button will leave the app from the title, as tvOS does by default).
+- **A 10-foot HUD**: the phone's point sizes are kept on a 1920×1080-point screen, so the HUD and
+  above all the run-end card read small from a couch. The HUD wants scaling up and the touch-only
+  hints ("Tap the garage…") rewording for the pad.
+- **The initials** keep whatever name is pre-filled: tvOS's keyboard sheet is not wired.
+- **App Store bits**: the layered "App Icon & Top Shelf Image" brand asset (the target builds with
+  no icon), the Top Shelf image, `GCSupportsControllerUserInteraction` is set and the extended
+  gamepad profile listed, but the App Store's "game controller required" listing needs checking
+  against the Siri Remote requirement.
+- **Performance on real Apple TV hardware** is unmeasured.
+
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is
 out of date.
