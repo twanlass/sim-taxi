@@ -567,9 +567,12 @@ final class Game {
         let w = WeatherGlue(runSeed: Int(runSeed), snowDay: snowDay || pin != nil, holiday: Holiday.season(), kind: kind, snowPin: pin)
         let taxi = traffic.taxi
         // main.js L2287 `snowTracks`: every car's tyres in the cover, the taxi's lifted while airborne.
+        // `airborneHeight`, as on the web, and not the drawn pose's height: that height is the whole
+        // body above the road (ROAD_Y 0.04 + the bob + the lean + the kerb), which passes stamp's 0.1
+        // cut on an ordinary drive and so dropped the taxi's tracks in and out on flat road.
         w.snowTracks = { [unowned self, unowned w] in
             let cars: [SnowTreader] = [taxi] + self.traffic.cars
-            w.snow?.stamp(cars, airborne: { c in c === taxi ? max(0, Double(self.traffic.taxiPose.position.y)) : 0 })
+            w.snow?.stamp(cars, airborne: { c in (c as? Car).map(airborneHeight) ?? 0 })
         }
         w.taxiPlowed = { [unowned w] in (w.snow?.trackAt(taxi.x, taxi.z) ?? 0) >= PLOWED }   // L2841
         let fast = d.bool(forKey: "weatherfast")                                            // ?weatherfast
@@ -957,7 +960,7 @@ final class Game {
         fx?.updateEarly(dt, taxi: taxi, taxiWorld: compose(traffic.taxiPose.position, traffic.taxiPose.quaternion, SIMD3(repeating: TAXI_SCALE)),
                         free: freeDrive?.active() ?? false, dark: dark)
         crash?.updateEarly(dt)                               // L9394-9403
-        watch.update(dt, taxi, max(0, traffic.taxiPose.position.y))   // main.js L9419-9425
+        watch.update(dt, taxi, airborneHeight(taxi))         // main.js L9684
         hoopers?.update(dt)
         boombox?.update(dt)
         skaters?.update(dt)

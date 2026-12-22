@@ -833,7 +833,7 @@ taxi.stickNudge = 0;
       gasDown = false;
       const c = cr.tune.creep;
       check('the stick alone creeps the car; the gas is what drives it',
-        Math.abs(full - c) < 0.01 && moved > 1 && stopped === 0 && Math.abs(half - c / 2) < 0.01 && gas > c * 3,
+        Math.abs(full - c) < 0.01 && moved > 1 && stopped === 0 && Math.abs(half - c / 2) < 0.01 && gas > c * 2,
         `${full.toFixed(2)} u/s full push (${moved.toFixed(2)} u in 1s), ${half.toFixed(2)} half, ${stopped} let go, ${gas.toFixed(1)} on the gas`);
     }
     // The drift: steering at speed, a tap of the brake breaks the rear loose — the car slides far

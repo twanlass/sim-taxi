@@ -70,13 +70,14 @@ const ROLL = 3;
 const GAS_ACCEL = 12;
 // ...and off the gas with the stick pushed, the car creeps toward where the stick points at up to
 // this, in u/s, scaled by how far the stick is pushed (Tyler, 2026-12-18: "have the taxi move a
-// little so players get some feedback but gas is still required to really go"). A fifth of the gas
-// top: under `TURN_TIGHT` the nose swings at 3.5 / 2.6 = 1.3 rad/s, so a push turns the car round
-// in a couple of seconds and is plainly steering, while anything that counts as driving is the
-// gas's. It reaches it at `gasAccel` and comes down to it at `roll`, so a car let off the gas with
+// little so players get some feedback but gas is still required to really go"). It was 3.5, a fifth
+// of the gas top; Tyler, 2026-12-22: "increase the joy stick press speed a bit. Like a slow cruise.
+// Gas is still the real go". 7 is under half the gas top of 16: under `TURN_TIGHT` the nose swings
+// at 7 / 2.6 = 2.7 rad/s, so the stick alone tours the block, while anything that counts as driving
+// is the gas's. It reaches it at `gasAccel` and comes down to it at `roll`, so a car let off the gas with
 // the stick still held settles to a creep instead of stopping; let go of the stick and it rolls to
 // a stop as before. `?creep=classic` is 0, the stick alone doing nothing to a parked car.
-const CREEP = 3.5;
+const CREEP = 7;
 // Reverse: hold the brake once the car has stopped, and after `REVERSE_DELAY` seconds it backs up,
 // to `REVERSE_SPEED` u/s at `REVERSE_ACCEL` (Tyler, 2026-11-25: nosed into a building, "I can't back
 // up in any way"). Half cruise, so it is for getting out of a corner and not a way to drive. The
