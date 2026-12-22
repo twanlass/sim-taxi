@@ -363,6 +363,7 @@ final class Renderer {
         var index: MTLBuffer; var offset: Int; var runs: [Run]
     }
     private static let TILE: Float = 10
+    private var noise: MTLTexture!
     private var tiles: [Int: Tiles] = [:]
     /// Triangles sent to the main pass this frame, and all it would have sent (`-passtime`).
     private var sent = 0, whole = 0
@@ -627,6 +628,7 @@ final class Renderer {
         opaque = draws.filter { !$0.d.transparent }
         transparent = draws.filter { $0.d.transparent }
         lut = makeLut()
+        noise = makeNoise()
         glossCity = makeGlossCity()
         if let w = station.header.look?.water {
             let u = w.uniforms, k = w.constants
@@ -846,20 +848,20 @@ final class Renderer {
 
         let q = MTLRenderPipelineDescriptor()
         q.vertexFunction = lib.makeFunction(name: "vs_quad")
-        q.fragmentFunction = lib.makeFunction(name: "fs_ao")
+        q.fragmentFunction = try lib.makeFunction(name: "fs_ao", constantValues: c)
         q.colorAttachments[0].pixelFormat = .r8Unorm
         aoPipe = try device.makeRenderPipelineState(descriptor: q)
-        q.fragmentFunction = lib.makeFunction(name: "fs_composite")
+        q.fragmentFunction = try lib.makeFunction(name: "fs_composite", constantValues: c)
         q.colorAttachments[0].pixelFormat = Renderer.colorFormat
         compositePipe = try device.makeRenderPipelineState(descriptor: q)
-        q.fragmentFunction = lib.makeFunction(name: "fs_sharpen")
+        q.fragmentFunction = try lib.makeFunction(name: "fs_sharpen", constantValues: c)
         sharpenPipe = try device.makeRenderPipelineState(descriptor: q)
         q.colorAttachments[0].pixelFormat = .rgba16Float
-        q.fragmentFunction = lib.makeFunction(name: "fs_glowFirst")
+        q.fragmentFunction = try lib.makeFunction(name: "fs_glowFirst", constantValues: c)
         glowFirstPipe = try device.makeRenderPipelineState(descriptor: q)
-        q.fragmentFunction = lib.makeFunction(name: "fs_glowDown")
+        q.fragmentFunction = try lib.makeFunction(name: "fs_glowDown", constantValues: c)
         glowDownPipe = try device.makeRenderPipelineState(descriptor: q)
-        q.fragmentFunction = lib.makeFunction(name: "fs_glowUp")
+        q.fragmentFunction = try lib.makeFunction(name: "fs_glowUp", constantValues: c)
         let add = q.colorAttachments[0]!
         add.isBlendingEnabled = true
         add.sourceRGBBlendFactor = .one; add.destinationRGBBlendFactor = .one
@@ -986,6 +988,25 @@ final class Renderer {
 
     /// The grade's LUT as a 3D texture (half floats: filterable everywhere). A neutral 2³ when the
     /// station has none, so the binding always exists.
+    /// The value noise's lattice for `lite` (Shaders.metal `latticeNoise`), exact inside +-128.
+    private func makeNoise() -> MTLTexture {
+        let n = lite ? 256 : 1
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rg16Unorm, width: n, height: n, mipmapped: false)
+        d.usage = .shaderRead
+        let t = device.makeTexture(descriptor: d)!
+        func fract(_ x: Float) -> Float { x - x.rounded(.down) }
+        var px = [UInt16](repeating: 0, count: n * n * 2)
+        for j in 0..<n { for i in 0..<n {
+            let x = Float(i < 128 ? i : i - 256), y = Float(j < 128 ? j : j - 256)
+            let a = fract(sin(x * 127.1 + y * 311.7) * 43758.5453)
+            var q = SIMD2(fract(x * 123.34), fract(y * 456.21))
+            q += simd_dot(q, q + 45.32)
+            px[(j * n + i) * 2] = UInt16(min(65535, a * 65536)); px[(j * n + i) * 2 + 1] = UInt16(min(65535, fract(q.x * q.y) * 65536))
+        } }
+        t.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, withBytes: px, bytesPerRow: n * 4)
+        return t
+    }
+
     private func makeLut() -> MTLTexture {
         let g = view.look?.grade
         let n = g?.lut != nil ? (g?.size ?? 2) : 2
@@ -1212,6 +1233,8 @@ final class Renderer {
             let nv = g.positions.count / 3
             let ni = g.indices.isEmpty ? nv : g.indices.count
             if nv == 0 || ni == 0 { continue }
+            // The tyre marks' pools with every mark faded out: blended at alpha 0, so nothing to draw.
+            if lite && cull && (name == "skid-marks" || name == "wet-tracks") && g.alphas.allSatisfy({ $0 <= 0 }) { continue }
             let need = nv * 40 + ni * 4
             var ring = geoBuffers[name] ?? [nil, nil, nil]
             var slot = ring[frameSlot]
@@ -1239,10 +1262,35 @@ final class Renderer {
         }
     }
 
+    /// A pool parks what it is not using at scale 0 (the spray, the dust, the blast's puffs), and the
+    /// GPU still ran every vertex of it: 28k triangles of the 160k in view on a dry street. The ones
+    /// with a size keep their order.
+    private static func dropEmpty(_ set: inout InstanceSet) {
+        let n = min(set.count, set.matrices.count / 16)
+        let colors = set.colors.count >= n * 3, alphas = set.alphas.count >= n
+        var keep: [Int] = []
+        keep.reserveCapacity(n)
+        set.matrices.withUnsafeBufferPointer { m in
+            for i in 0..<n {
+                let b = i * 16
+                if m[b] != 0 || m[b + 1] != 0 || m[b + 2] != 0 || m[b + 4] != 0 || m[b + 5] != 0 || m[b + 6] != 0
+                    || m[b + 8] != 0 || m[b + 9] != 0 || m[b + 10] != 0 { keep.append(i) }
+            }
+        }
+        if keep.count == n { return }
+        for (to, from) in keep.enumerated() where to != from {
+            for k in 0..<16 { set.matrices[to * 16 + k] = set.matrices[from * 16 + k] }
+            if colors { for k in 0..<3 { set.colors[to * 3 + k] = set.colors[from * 3 + k] } }
+            if alphas { set.alphas[to] = set.alphas[from] }
+        }
+        set.count = keep.count
+    }
+
     private func uploadInstances() {
         frameSlot = (frameSlot + 1) % 3
         for (name, rings) in dynBuffers {
-            guard let set = instances[name] else { dynCounts[name] = nil; continue }
+            guard var set = instances[name] else { dynCounts[name] = nil; continue }
+            if lite && cull { Renderer.dropEmpty(&set) }
             let n = min(set.count, dynCapacity[name] ?? 0, set.matrices.count / 16)
             dynCounts[name] = n
             if n == 0 { continue }
@@ -1379,6 +1427,7 @@ final class Renderer {
         e.setFragmentTexture(shadowMap, index: 0)
         e.setFragmentTexture(lut, index: 1)
         e.setFragmentTexture(roadPaint, index: 4)
+        e.setFragmentTexture(noise, index: 9)
         paveBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
         if let t = waterTime, waterBytes.count > 8 { waterBytes[8].w = t }
         waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
@@ -1864,6 +1913,7 @@ final class Renderer {
         e.setFragmentTexture(shadowMap, index: 0)
         e.setFragmentTexture(lut, index: 1)
         e.setFragmentTexture(roadPaint, index: 4)
+        e.setFragmentTexture(noise, index: 9)
         paveBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
         waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
         bindWeather(e, wu: &mwu, maps: maps, mirror: nil)

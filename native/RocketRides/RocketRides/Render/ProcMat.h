@@ -31,7 +31,8 @@ static float vnoise3(float3 p) {
     #undef AT
 }
 
-static float vnoise(float2 p) {
+static float vnoise(NoiseTex nz, float2 p) {
+    if (isLite) return latticeNoise(nz, p).g;
     float2 i = floor(p);
     float2 f = fract(p);
     float2 u = f * f * (f * -2.0 + 3.0);
@@ -46,7 +47,7 @@ static float visible(constant ProcU& U, float width, float px) {
 // 1 at the joint's centre line, 0 past half its width.
 static float joint(float d, float half_, float aa) { return 1.0 - smoothstep(half_ - aa, half_ + aa, d); }
 
-static float brick(constant ProcU& U, float2 uv, float2 aa, float seed) {
+static float brick(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
     float bh = U.brick.x, bl = U.brick.y, mortar = U.brick.z;
     float row = floor(uv.y / bh);
     float x = uv.x / bl + fract(row * 0.5);
@@ -65,7 +66,7 @@ static float brick(constant ProcU& U, float2 uv, float2 aa, float seed) {
     return mix(tone, U.brick.w, m);
 }
 
-static float concrete(constant ProcU& U, float2 uv, float2 aa, float seed) {
+static float concrete(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
     float board = U.concrete.x, panel = U.concrete.w;
     float row = floor(uv.y / board), col = floor(uv.x / panel);
     float fy = fract(uv.y / board) * board, fx = fract(uv.x / panel) * panel;
@@ -82,11 +83,11 @@ static float concrete(constant ProcU& U, float2 uv, float2 aa, float seed) {
     float hole = 1.0 - smoothstep(tieR - aa.x, tieR + aa.x, max(tx, ty));
     float holeShare = tieR * tieR * 8.0 / (panel * board);
     float ties = mix(1.0, 1.0 - U.concrete2.x * 0.5, mix(holeShare, hole, visible(U, tieR * 2.0, aa.x)));
-    float mottle = (vnoise(uv * 0.6 + seed) - 0.5) * 2.0 * U.concrete2.y + 1.0;
+    float mottle = (vnoise(nz, uv * 0.6 + seed) - 0.5) * 2.0 * U.concrete2.y + 1.0;
     return seam * tone * ties * mottle;
 }
 
-static float cast_(constant ProcU& U, float2 uv, float2 aa, float seed) {
+static float cast_(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
     float size = U.cast.x, jw = U.cast.y;
     float2 cell = floor(uv / size);
     float2 f = fract(uv / size) * size;
@@ -95,7 +96,7 @@ static float cast_(constant ProcU& U, float2 uv, float2 aa, float seed) {
     float share = jw / size * 2.0;
     float joints = mix(1.0, U.cast.z, mix(share, lines, visible(U, jw, max(aa.x, aa.y))));
     float tone = (h21(cell + seed) - 0.5) * 2.0 * U.cast.w + 1.0;
-    float cloud = vnoise(uv * 0.45 + seed);   // lite: one octave
+    float cloud = vnoise(nz, uv * 0.45 + seed);   // lite: one octave
     float mottle = (cloud - 0.5) * 2.0 * U.cast2.x + 1.0;
     float half_ = size * 0.5;
     float ly = fract(uv.y / half_) * half_;
@@ -117,7 +118,7 @@ static Bond bond(float2 uv, float h, float l, float offset) {
     return { float2(floor(x), row), min(fx, l - fx), min(fy, h - fy) };
 }
 
-static float ashlar(constant ProcU& U, float2 uv, float2 aa, float seed) {
+static float ashlar(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
     float h = U.stone.x, l = U.stone.y, j = U.stone.z;
     Bond b = bond(uv, h, l, 0.5);
     float2 id = b.id + seed;
@@ -125,23 +126,23 @@ static float ashlar(constant ProcU& U, float2 uv, float2 aa, float seed) {
     float share = j / l + j / h;
     float m = mix(share, inJ, visible(U, j, max(aa.x, aa.y)));
     float tone = (h21(id) - 0.5) * 2.0 * U.stone2.x * visible(U, h, aa.y) + 1.0;
-    float tool = (vnoise(uv * 2.3 + seed) - 0.5) * 0.06 + 1.0;
+    float tool = (vnoise(nz, uv * 2.3 + seed) - 0.5) * 0.06 + 1.0;
     return mix(tone * tool, U.stone.w, m);
 }
 
-static float stucco(constant ProcU& U, float2 uv, float2 aa, float seed) {
-    float cloud = vnoise(uv * 0.55 + seed);   // lite: one octave
+static float stucco(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
+    float cloud = vnoise(nz, uv * 0.55 + seed);   // lite: one octave
     float mottle = (cloud - 0.5) * 2.0 * U.stone2.y + 1.0;
     float sx = uv.x * U.stone2.w;
-    float run = vnoise(float2(sx, uv.y * 0.18) + (seed + 3.0));
-    float thin = smoothstep(0.55, 0.85, vnoise(float2(sx * 2.0, seed)));
+    float run = vnoise(nz, float2(sx, uv.y * 0.18) + (seed + 3.0));
+    float thin = smoothstep(0.55, 0.85, vnoise(nz, float2(sx * 2.0, seed)));
     float fromLedge = 1.0 - fract(uv.y / 2.6);
     float streak = 1.0 - U.stone2.z * smoothstep(0.45, 0.8, run) * thin * (fromLedge * 0.7 + 0.3)
         * visible(U, 1.0 / (U.stone2.w * 2.0), aa.x);
     return mottle * streak;
 }
 
-static float cladding(constant ProcU& U, float2 uv, float2 aa, float seed) {
+static float cladding(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
     float w = U.panel.x, h = U.panel.y;
     Bond b = bond(uv, h, w, 0.0);
     float2 id = b.id + seed;
@@ -154,7 +155,7 @@ static float cladding(constant ProcU& U, float2 uv, float2 aa, float seed) {
     return seam * tone * sheen;
 }
 
-static float roof(constant ProcU& U, float2 uv, float2 aa, float seed) {
+static float roof(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
     float w = U.roof.x;
     float sx = uv.x / w;
     float fx = fract(sx) * w;
@@ -169,11 +170,11 @@ static float roof(constant ProcU& U, float2 uv, float2 aa, float seed) {
     float share = seamW / w;
     float seam = mix(1.0, U.roof.y, mix(share, lines, visible(U, seamW, max(aa.x, aa.y))));
     float tone = (h21(float2(lane, floor(sy)) + seed) - 0.5) * 2.0 * U.roof.z + 1.0;
-    float grit = (vnoise(uv * 6.0 + seed) - 0.5) * U.roof.w * visible(U, 0.17, max(aa.x, aa.y)) + 1.0;
+    float grit = (vnoise(nz, uv * 6.0 + seed) - 0.5) * U.roof.w * visible(U, 0.17, max(aa.x, aa.y)) + 1.0;
     return seam * tone * grit;
 }
 
-static float paving(constant ProcU& U, float2 uv, float2 aa, float seed) {
+static float paving(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
     float size = U.paving.x, jointW = U.paving.y;
     float2 cell = floor(uv / size);
     float2 f = fract(uv / size) * size;
@@ -186,20 +187,20 @@ static float paving(constant ProcU& U, float2 uv, float2 aa, float seed) {
     return mix(tone, U.paving.z, m);
 }
 
-static float lawn(constant ProcU& U, float2 uv, float2 aa, float seed) {
+static float lawn(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
     float w = U.lawn.x;
     float t = fract(uv.x / (w * 2.0));
     float a = aa.x / (w * 2.0);
     float sq = (smoothstep(0.5 - a, 0.5 + a, t) - smoothstep(1.0 - a, 1.0 + a, t)
         + (1.0 - smoothstep(-a, a, t))) * 2.0 - 1.0;
     float stripes = sq * U.lawn.y * visible(U, w, aa.x) + 1.0;
-    float patch_ = (vnoise(uv * U.lawn.w + seed) - 0.5) * 2.0 * U.lawn.z + 1.0;
-    float c = vnoise(uv * 1.3 + (seed + 11.0));
+    float patch_ = (vnoise(nz, uv * U.lawn.w + seed) - 0.5) * 2.0 * U.lawn.z + 1.0;
+    float c = vnoise(nz, uv * 1.3 + (seed + 11.0));
     float clump = 1.0 - U.lawn2.x * smoothstep(0.62, 0.8, c) * visible(U, 0.6, max(aa.x, aa.y));
     return stripes * patch_ * clump;
 }
 
-static float asphalt(constant ProcU& U, float2 uv, float2 aa, float seed) {
+static float asphalt(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
     float px = max(aa.x, aa.y);
     float2 sc = floor(uv / 0.3);
     float2 sf = fract(uv / 0.3) * 0.3;
@@ -210,7 +211,7 @@ static float asphalt(constant ProcU& U, float2 uv, float2 aa, float seed) {
     float dot1 = (1.0 - smoothstep(sr - px, sr + px, sd)) * step(sh, 0.66);
     float sTone = mix(-0.6, 1.4, step(0.15, h21(sc + (seed + 9.9))));
     float stone = mix(0.22, dot1 * sTone, visible(U, 0.12, px)) * U.asphalt2.x + 1.0 - U.asphalt2.x * 0.22;
-    float bleed = (vnoise(uv * 0.45 + (seed + 19.0)) - 0.5) * 0.1 + 1.0;
+    float bleed = (vnoise(nz, uv * 0.45 + (seed + 19.0)) - 0.5) * 0.1 + 1.0;
     float base = stone * bleed * U.asphalt2.y;
 
     float pc = U.asphalt3.x;
@@ -229,11 +230,11 @@ static float asphalt(constant ProcU& U, float2 uv, float2 aa, float seed) {
     float pTone = mix((1.0 - U.asphalt2.w) * 0.6 + 1.0, U.asphalt2.w, fresh);
 
     float amt = U.asphalt.w;
-    float old = smoothstep(1.0 - amt - 0.06, 1.0 - amt + 0.06, vnoise(uv * 0.07 + (seed + 3.3)));
+    float old = smoothstep(1.0 - amt - 0.06, 1.0 - amt + 0.06, vnoise(nz, uv * 0.07 + (seed + 3.3)));
     float crack = 0.0;
     if (old > 0.0 && inPatch < 1.0) {
         float cs = U.asphalt.x;
-        float2 wob = (float2(vnoise(uv * 0.7 + seed), vnoise(uv * 0.7 + (seed + 7.7))) - 0.5) * 0.9;
+        float2 wob = (float2(vnoise(nz, uv * 0.7 + seed), vnoise(nz, uv * 0.7 + (seed + 7.7))) - 0.5) * 0.9;
         float2 q = (uv + wob) / cs;
         float2 qi = floor(q), qf = fract(q);
         float f1 = 8.0, f2 = 8.0;
@@ -264,7 +265,7 @@ static float asphalt(constant ProcU& U, float2 uv, float2 aa, float seed) {
     return mix(patched, patched * 0.6, seal);
 }
 
-static float tile(constant ProcU& U, float2 uv, float2 aa, float seed) {
+static float tile(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
     float h = U.tile.x, w = U.tile.y;
     float row = floor(uv.y / h);
     float fy = fract(uv.y / h);
@@ -279,7 +280,7 @@ static float tile(constant ProcU& U, float2 uv, float2 aa, float seed) {
     return course * barrel * tone;
 }
 
-static float seam(constant ProcU& U, float2 uv, float2 aa, float seed) {
+static float seam(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
     float g = U.seam.x;
     float sx = uv.x / g;
     float fx = fract(sx) * g;
@@ -293,7 +294,7 @@ static float seam(constant ProcU& U, float2 uv, float2 aa, float seed) {
     return ribs * pan * sheen;
 }
 
-static float shingle(constant ProcU& U, float2 uv, float2 aa, float seed) {
+static float shingle(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
     float h = U.asphalt3.y, w = U.asphalt3.z;
     Bond b = bond(uv, h, w, 0.5);
     float fy = fract(uv.y / h);
@@ -306,7 +307,7 @@ static float shingle(constant ProcU& U, float2 uv, float2 aa, float seed) {
     return tone * (1.0 - (lines + lineAvg) * 0.32);
 }
 
-static float foliage(constant ProcU& U, float3 P, float3 n, float px, float seed) {
+static float foliage(constant ProcU& U, NoiseTex nz, float3 P, float3 n, float px, float seed) {
     float size = U.leaf.x;
     float3 q = P / size + seed;
     float c = vnoise3(q);
@@ -319,7 +320,7 @@ static float foliage(constant ProcU& U, float3 P, float3 n, float px, float seed
     return clumps * leaves * under;
 }
 
-static float3 flowers(constant ProcU& U, float3 P, float3 n, float px, float3 baseAlbedo) {
+static float3 flowers(constant ProcU& U, NoiseTex nz, float3 P, float3 n, float px, float3 baseAlbedo) {
     float cell = U.flower.x, fill = U.flower.y;
     float2 q = P.xz / cell;
     float2 i = floor(q), f = fract(q);
@@ -345,39 +346,39 @@ static float3 flowers(constant ProcU& U, float3 P, float3 n, float px, float3 ba
     float tone = mix(U.flower2.x * 0.5 + 1.0, 1.0 - U.flower2.x, bm * bm);
     float skirt = smoothstep(U.flower.w, U.flower.w + 0.25, n.y);
     float3 base = max(baseAlbedo, float3(1e-3));
-    float3 green = float3(foliage(U, P, n, px, 0.0));
+    float3 green = float3(foliage(U, nz, P, n, px, 0.0));
     float3 crisp = mix(green, colour * tone / base, inside * skirt);
     float3 avg = mix(green, U.bloomMean.xyz / base, U.flower2.y * skirt);
     return mix(avg, crisp, visible(U, cell * fill * 1.5, px));
 }
 
-static float detail(constant ProcU& U, float2 uv, float2 aa, float seed) {
+static float detail(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
     float2 s = uv * U.detail.y + (seed + 31.0);
-    return 1.0 - U.detail.x * smoothstep(0.5, 0.78, vnoise(s));   // lite: one octave, no grain
+    return 1.0 - U.detail.x * smoothstep(0.5, 0.78, vnoise(nz, s));   // lite: one octave, no grain
 }
 
 #define HAS(m) ((procMask >> (m)) & 1u)
 
-static float pattern(constant ProcU& U, float id, float2 uv, float2 aa, float seed, uint procMask) {
+static float pattern(constant ProcU& U, NoiseTex nz, float id, float2 uv, float2 aa, float seed, uint procMask) {
     // The id chain holds only this mesh's ids: procMask is a function constant, so the rest is
     // compiled out, as `patternFor(ids)` does.
-    if (HAS(1) && id == 1.0) return brick(U, uv, aa, seed);
-    if (HAS(2) && id == 2.0) return concrete(U, uv, aa, seed);
-    if (HAS(13) && id == 13.0) return cast_(U, uv, aa, seed);
-    if (HAS(5) && id == 5.0) return ashlar(U, uv, aa, seed);
-    if (HAS(6) && id == 6.0) return stucco(U, uv, aa, seed);
-    if (HAS(7) && id == 7.0) return cladding(U, uv, aa, seed);
-    if (HAS(8) && id == 8.0) return roof(U, uv, aa, seed);
-    if (HAS(3) && id == 3.0) return paving(U, uv, aa, seed);
-    if (HAS(4) && id == 4.0) return lawn(U, uv, aa, seed);
-    if (HAS(9) && id == 9.0) return asphalt(U, uv, aa, seed);
-    if (HAS(10) && id == 10.0) return tile(U, uv, aa, seed);
-    if (HAS(11) && id == 11.0) return seam(U, uv, aa, seed);
-    if (HAS(12) && id == 12.0) return shingle(U, uv, aa, seed);
+    if (HAS(1) && id == 1.0) return brick(U, nz, uv, aa, seed);
+    if (HAS(2) && id == 2.0) return concrete(U, nz, uv, aa, seed);
+    if (HAS(13) && id == 13.0) return cast_(U, nz, uv, aa, seed);
+    if (HAS(5) && id == 5.0) return ashlar(U, nz, uv, aa, seed);
+    if (HAS(6) && id == 6.0) return stucco(U, nz, uv, aa, seed);
+    if (HAS(7) && id == 7.0) return cladding(U, nz, uv, aa, seed);
+    if (HAS(8) && id == 8.0) return roof(U, nz, uv, aa, seed);
+    if (HAS(3) && id == 3.0) return paving(U, nz, uv, aa, seed);
+    if (HAS(4) && id == 4.0) return lawn(U, nz, uv, aa, seed);
+    if (HAS(9) && id == 9.0) return asphalt(U, nz, uv, aa, seed);
+    if (HAS(10) && id == 10.0) return tile(U, nz, uv, aa, seed);
+    if (HAS(11) && id == 11.0) return seam(U, nz, uv, aa, seed);
+    if (HAS(12) && id == 12.0) return shingle(U, nz, uv, aa, seed);
     return 1.0;
 }
 
-static inline float3 procFactor(constant ProcU& U, float4 mat, float3 p, float3 n, float3 baseAlbedo, uint procMask) {
+static inline float3 procFactor(constant ProcU& U, NoiseTex nz, float4 mat, float3 p, float3 n, float3 baseAlbedo, uint procMask) {
     float isTop = step(0.5, n.y);
     float id = floor(mix(mat.y, mat.x, isTop) + 0.5);
     float seed = mat.z;
@@ -396,9 +397,9 @@ static inline float3 procFactor(constant ProcU& U, float4 mat, float3 p, float3 
     float2 uv = mix(picked, onPlane, step(10.0 - 0.5, id) * step(id, 12.0 + 0.5));
     float2 aa = fwidth(uv);
     float3 factor = 1.0;
-    if (HAS(14) && id == 14.0) factor = float3(foliage(U, P, n, pxP, seed));
-    else if (HAS(15) && id == 15.0) factor = flowers(U, P, n, pxP, baseAlbedo);
-    else if ((procMask & 0x3FFEu) != 0 && id > 0.5) factor = float3(pattern(U, id, uv, aa, seed, procMask) * detail(U, uv, aa, seed));
+    if (HAS(14) && id == 14.0) factor = float3(foliage(U, nz, P, n, pxP, seed));
+    else if (HAS(15) && id == 15.0) factor = flowers(U, nz, P, n, pxP, baseAlbedo);
+    else if ((procMask & 0x3FFEu) != 0 && id > 0.5) factor = float3(pattern(U, nz, id, uv, aa, seed, procMask) * detail(U, nz, uv, aa, seed));
     float4 tint = U.tint[clamp(int(id), 0, 15)];
     float3 recolour = mix(float3(1.0), tint.xyz / max(baseAlbedo, float3(1e-3)), tint.w);
     return mix(float3(1.0), recolour * factor, step(0.5, id));
