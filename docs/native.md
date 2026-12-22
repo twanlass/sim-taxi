@@ -2618,12 +2618,15 @@ the free-drive collider and lane assist, `nodeX`/`nodeZ` wherever Swift places s
 the fares, fire and roadworks exclusions, and for
 the V the hairpin rule in `legalExits` and the skewed junctions' reach. Then delete that file and re-bake.
 
-## The rink's free skaters, not ported
+## The rink's free skaters (port of #973)
 
-The web's holiday rink has three or four people skating freely, the girls in skating dresses and
-earmuffs and one of them doing spirals, jumps and spins ([rendering.md](rendering.md#the-holidays--gameholidaylightsjs-the-fir-in-citypropsjs),
-2026-12-22). The app still has the lanes (`?skating=classic`), which is why `tools/kit.mjs` still bakes
-the 25 coat-and-hair specimens and nothing else. The port needs girl specimens in the kit (the
-`hairdo`, `skirt` and `earmuffs` parts are merged into the torso, so each is another specimen, and
-the legs are `skaterTights`), `iceTrick` in `Person.swift`, and `createFreeRink` in `Rink.swift`, with
-the rink's rng drawn in the web's order.
+The holiday rink skates freely, as the web does since 2026-12-22 ([rendering.md](rendering.md#the-holidays--gameholidaylightsjs-the-fir-in-citypropsjs)):
+three or four skaters, the first two girls, the first a show-off doing spirals, jumps and spins.
+`Game/Rink.swift` carries both rinks, `createFreeRink` as `initFree`/`updateFree` with the rng drawn
+in the web's order, and the lanes behind `classic: true` (`?skating=classic`), which
+`tools/peopletrace` pins on both sides so its trace still compares. `Person.iceTrick` is the web's.
+A girl is cloned from `rink-girl-<coat>-<hair>-<hairdo>-<muffs>`: `tools/kit.mjs` bakes all 100
+(5 coats, 5 hairs, long or ponytail, white or pink muffs) beside the 25 plain specimens, which took
+the kit from 45.2 to 49.7 MB. Ported and baked in the cloud, **uncompiled**: the re-bake of
+`city.bin`, `kit.bin` and `game.json` also brings in #966's gas station (the only city draws that
+changed), with the bake tools still pinned to the plain grid.

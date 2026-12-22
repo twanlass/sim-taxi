@@ -85,6 +85,19 @@ await page.evaluate(async () => {
     holder.add(person.group);
     specimens.add(holder);
   }));
+  // The girls of the free-skating rink (game/rink.js `createFreeRink`, 2026-12-22): a skating dress
+  // in the coat, tights, long hair or a ponytail and earmuffs, white or pink — every combination,
+  // as `rink-girl-<coat>-<hair>-<hairdo>-<muffs>` (Game/Rink.swift `bind`).
+  const muffs = ['earmuffWhite', 'earmuffPink'];
+  coats.forEach((coat, c) => hair.forEach((h, k) => ['long', 'ponytail'].forEach((hairdo, d) => muffs.forEach((muff, m) => {
+    const person = createPerson({
+      body: PALETTE[coat], legs: PALETTE.skaterTights, hair: h, pickable: null, hairdo, skirt: true, earmuffs: PALETTE[muff],
+    });
+    const holder = make();
+    holder.name = `rink-girl-${c}-${k}-${d}-${m}`;
+    holder.add(person.group);
+    specimens.add(holder);
+  }))));
   // Twenty-five people are twenty-five copies of the same limbs and kits: only the torso (coat and
   // hair) and the arms (coat) differ. The dump writes a geometry once however many meshes share it,
   // so the copies are pointed at one geometry each, which takes the specimens from 8 MB to well

@@ -52,7 +52,7 @@ let skaters = Skaters(Rng(run + 349), people.skatepark, stiff: false, push: true
 let pond = people.pond!
 let rink = Rink(rng: Rng(run + 353), pondX: pond.x, pondZ: pond.z,
                 ice: rinkSurface(hx: pond.hx!, hz: pond.hz!, rc: pond.rc!, bank: pond.bank!),
-                waterY: people.constants["POND_WATER_Y"]!, watch: watch)
+                waterY: people.constants["POND_WATER_Y"]!, watch: watch, classic: true)   // the web trace pins the lanes
 let rig = T3Rig(kit: kit)
 var missing = hoopers.bind(rig) + boombox.bind(rig) + skaters.bind(rig) + rink.bind(rig)
 if !missing.isEmpty { FileHandle.standardError.write("not in the kit: \(missing)\n".data(using: .utf8)!) }
