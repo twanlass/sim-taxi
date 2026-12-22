@@ -222,6 +222,12 @@ struct SettingsRows: View {
     var onBack: () -> Void = {}
     @State private var values = GameSettingsValues()
     @State private var soundOn = true
+    #if os(tvOS)
+    @State private var scanlines = GameSettings.shared.scanlines()
+    static let ROWS = 6
+    #else
+    static let ROWS = 5
+    #endif
 
     var body: some View {
         VStack(spacing: 0) {
@@ -243,6 +249,9 @@ struct SettingsRows: View {
                 MenuSegments(options: QUALITIES.map { ($0.key, $0.value.label) }, picked: values.quality) { key in change { $0.quality = key } }
             }
             toggle(values.antialias != settings.atLaunch().antialias ? "Antialiasing (next launch)" : "Antialiasing", values.antialias, row: 4) { $0.antialias.toggle() }
+            #if os(tvOS)
+            SettingsRow(label: "Scanlines", first: false, row: 5) { MenuSwitch(on: scanlines) }
+            #endif
             if extras {
                 SettingsRow(label: "Difficulty", first: false) {
                     MenuSegments(options: GAME_MODES, picked: values.difficulty) { key in change { $0.difficulty = key } }
@@ -253,7 +262,7 @@ struct SettingsRows: View {
                 toggle("Big city", values.bigCity) { $0.bigCity.toggle() }
             }
         }
-        .padMenu(rows: 5, hasBack: true, live: true, pick: { padChange($0, 0) }, nudge: padChange, back: onBack)
+        .padMenu(rows: SettingsRows.ROWS, hasBack: true, live: true, pick: { padChange($0, 0) }, nudge: padChange, back: onBack)
         .onAppear {
             values = settings.get()
             soundOn = settings.soundOn()
@@ -269,6 +278,15 @@ struct SettingsRows: View {
     /// A controller on row `row` (`padMenu`): picked (`by` 0), or pushed left or right.
     private func padChange(_ row: Int, _ by: Int) {
         func slid(_ v: Double) -> Double { min(1, max(0, ((v * 20).rounded() + Double(by)) / 20)) }
+        #if os(tvOS)
+        if row == 5 {
+            guard by == 0 || scanlines != (by > 0) else { return }
+            scanlines.toggle()
+            settings.setScanlines(scanlines)
+            Renderer.crtOn = scanlines
+            return
+        }
+        #endif
         switch row {
         case 0: if by == 0 || soundOn != (by > 0) { flipSound() }
         case 1: if by != 0 { change { $0.music = slid($0.music) } }

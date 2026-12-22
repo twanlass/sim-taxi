@@ -283,6 +283,11 @@ final class Renderer {
     /// pixel-measured looks (the rim line's pen) were tuned in.
     static let WEB_PHONE_RATIO: Float = 1.7
     /// A look A/B launch flag (`-rim 0`, `-occlusion 0`, `-bloom 0`) set to off.
+    /// The whole CRT screen: the bend, the colour split, the scanlines, the grille, the vignette and
+    /// the flicker. The TV's Scanlines row (UI/MenuPages.swift) turns it off; a uniform, so no new
+    /// pipeline. `-crt 0` for a test.
+    static var crtOn = !flagOff("crt")
+
     static func flagOff(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) != nil && !UserDefaults.standard.bool(forKey: key) }
     /// The app's rim line against the web's, on screen, in live play (stations draw the web's).
     static let LIVE_RIM_BOLD: Float = 3
@@ -1134,7 +1139,7 @@ final class Renderer {
         let passes = view.look?.passes
         var u = AOU(tight: ring(tight), broad: ring(broad), tightWorld: tight, broadWorld: broad, depthScale: depthScale,
                     strength: passes?.ao == false || Renderer.flagOff("occlusion") ? 0 : (a?.strength ?? 0.45), falloff: a?.falloff ?? 1.15, maxDepthDiff: a?.maxDepthDiff ?? 2)
-        if passes?.crt == true, let c = view.look?.crt, c.enabled != false {
+        if passes?.crt == true, let c = view.look?.crt, c.enabled != false, Renderer.crtOn {
             let k = c.strength
             u.crtA = SIMD4(c.curvature * k, c.scanline * k, c.vignette * k, c.aberration * k)
             u.crtB = SIMD4(c.aperture * k, c.flicker * k, c.time ?? 0, 1)

@@ -2642,6 +2642,14 @@ sideways that is the ◀ button. `PadRoot`, a `GCEventViewController` over Swift
 those presses. Only the title's menu lets one through, from − or the Siri Remote, never from a face
 button. In a run − pauses; in a menu it goes back.
 
+### Scanlines (TV only)
+
+Settings has a sixth row on tvOS, **Scanlines** (Tyler, 2026-12-22), on by default and saved under
+`simTaxi.scanlines`. It switches the whole CRT screen, not the lines alone: the glass's bend, the
+red/blue split at the edges, the aperture grille, the vignette and the flicker go with it. The grade,
+bloom, sharpening and occlusion stay. It is a uniform (`Renderer.crtOn`), so switching compiles
+nothing. `-crt 0` starts with it off.
+
 ### The TV's camera
 
 A phone on its side frames 0.48 of the upright city view (`landscapeFit`), but only under 600 points

@@ -173,6 +173,7 @@ final class GameView: UIView {
         syncRenderer()
         GameUI.shared.attach(game)   // the stick and the pedals drive it (UI/GameBridge.swift)
         #if os(tvOS)
+        if !GameSettings.shared.scanlines() { Renderer.crtOn = false }
         Gamepad.shared.start()       // on the Apple TV a controller does instead (Platform/Gamepad.swift)
         #endif
         SplashDirector.shared.gameAttached { GameUI.shared.releaseTitle() }
