@@ -2685,6 +2685,7 @@ const freeSolid = steerFree && stick ? buildHeightField(
 const SKATE_WALL = new URLSearchParams(window.location.search).get('skatewall') !== 'classic';
 const TREE_WALL = !TREE_SWAY;
 const COP_WALL = new URLSearchParams(window.location.search).get('copwall') !== 'classic';
+const LTRAIN_POSTS = new URLSearchParams(window.location.search).get('ltrainposts') !== 'classic';
 const COP_CAPSULE_R = 1.0;
 const copCapsule = (() => {
   if (!COP_WALL || !donutSite?.carRect) return null;
@@ -2730,6 +2731,9 @@ const freeDrive = steerFree && stick ? createFreeDrive({
     ...(graveyard?.solids?.boxes ?? []),
   ],
   posts: [...(TREE_WALL ? bigTrunks : []), ...(graveyard?.solids?.posts ?? [])],
+  // The L's columns are steered round, not hit (`nudgeRoundPosts` in game/freedrive.js);
+  // `?ltrainposts=classic` drives through them as before.
+  nudgePosts: LTRAIN_POSTS ? lColumns.map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.COLUMN_W / 2 })) : [],
   capsules: copCapsule ? [copCapsule] : [],
   breakables: graveyard?.wall ?? null,
   onSmash: (hit) => smashGraveWall(hit),

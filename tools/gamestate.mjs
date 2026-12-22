@@ -12,6 +12,8 @@
  * - `capsules`: the cruiser parked at the donut shop (main.js `copCapsule`), from the same
  *   `createBuildings(makeRng(seed + 22), layout).donut.carRect` main.js reads, built headless.
  * - `posts`: empty. The big trees' trunks are posts only under `?treesway=classic`.
+ * - `nudgePosts`: the L train's columns, which free driving steers round (main.js `nudgePosts`,
+ *   game/freedrive.js `nudgeRoundPosts`), off `planLTrain` — pure, it reads only the grid.
  * - `edges`: the road network's edges as the collider reads them (`a`, `b`, `halfWidth`), which
  *   `Data/sim.json`'s reader does not keep.
  * - `edge`: the constants the rim of the island is built from (city/grid.js, city/ground.js).
@@ -40,6 +42,7 @@ import { createDrawbridge } from '../src/game/drawbridge.js';
 import { openGame } from './rrsc.mjs';
 import { WALL_DIMS } from '../src/city/graveyard.js';
 import { PALETTE } from '../src/palette.js';
+import { planLTrain, LTRAIN_DIMENSIONS } from '../src/game/ltrain.js';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -149,6 +152,10 @@ const state = {
   seed,
   boxes: web.boxes,
   posts: [],
+  nudgePosts: (() => {
+    const plan = planLTrain();
+    return plan ? plan.columns.map((a) => plan.world(a)).map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.COLUMN_W / 2 })) : [];
+  })(),
   capsules,
   edges: net.edges.map((e) => ({ a: e.a, b: e.b, halfWidth: e.halfWidth })),
   drawbridge,

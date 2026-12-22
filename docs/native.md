@@ -2405,6 +2405,15 @@ next junction (straight, right, left), then one legal move further on, before th
 draw; `FIRST_PICKUP_AHEAD` in `Fares.swift` turns it off. Written off the web in the cloud and not
 compiled there. Not ported: `?firstpickup=classic`.
 
+## The L train's columns are steered round (port of `nudgeRoundPosts`)
+
+`FreeDrive.swift`'s `nudgeRoundPosts` is the web's line for line, run in the same place in the
+sub-step loop (before the push-out) with the same drawn-only nose lean. The columns come from
+`Data/game.json` `nudgePosts`, which `tools/gamestate.mjs` writes off `planLTrain`; the committed
+bake had that one key added in place (seed 71624, 18 columns) rather than re-baked, so the rest of
+the file is as stale or fresh as it was. Written off the web in the cloud and not compiled there.
+Not ported: `?ltrainposts=classic`.
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is
