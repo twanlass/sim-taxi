@@ -994,3 +994,13 @@ lights, the frozen rink, Santa and the taxi's hat came with the snow and so only
 December and January instead, with the snow still coming on its own day, so the dressing now reads
 the device's month (`getHoliday`) and the snow does not. A Snow Day outside the season is snow
 alone. `?holiday=off` gives the undressed city in season.
+
+## The rink skaters in lanes (until 2026-12-22)
+
+[Current](rendering.md#the-holidays--gameholidaylightsjs-the-fir-in-citypropsjs). The frozen rink first
+had four to six skaters (eight before that, a crowd at the game's 3-unit person scale), all in coats
+and trousers, each going round a rounded rectangle of their own pulled in from the boards, lanes 1.1
+apart, all anticlockwise, easing behind whoever was ahead on the same lane. Neat, and it read as
+exactly that: a line of people going round. Tyler, 2026-12-22: "a few less skaters, make a few girls,
+give them ear muffs, and have them skate around instead of being in a line? Maybe one can do tricks?"
+`?skating=classic` brings the lanes back (`createLaneRink` in game/rink.js).

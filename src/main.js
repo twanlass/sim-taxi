@@ -219,7 +219,7 @@ import { streetAt, routeDrives, STREET_TAP_MAX_DETOUR } from './game/streettap.j
 import { createPathDrag } from './game/pathdrag.js';
 import { getActiveShot, getSeed, isSeedPinned, getRunSeed, getCarCount, getDifficultyPin, getDifficultyMode,
   getSafeMode, safeModeSource, getPixelRatioCap, getRenderScale, getSharpen,
-  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSnow, getHoliday, snowAllowed, snowForced, getSquallRampClassic, getLightningClassic, getSnowClearClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
+  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSnow, getHoliday, snowAllowed, snowForced, getSquallRampClassic, getLightningClassic, getSnowClearClassic, getSkatingClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
 import { createParcelSystem, TAP_MAX_DETOUR } from './game/parcels.js';
 import { createRobbery } from './game/robbery.js';
 import { createRadio, LOST_CALL, ROBBERY_CALL } from './game/radio.js';
@@ -1296,7 +1296,7 @@ const hoopers = createHoopers(scene, makeRng(runSeed + 313), props.court, { watc
 // ducks floating on it (game/rink.js). Run seed, like the ducks: who is out on the ice is the
 // situation.
 const frozenPond = holiday && props.pond?.shape === 'rink' ? props.pond : null;
-const rink = createRink(scene, makeRng(runSeed + 353), frozenPond, { watch: scatterWatch });
+const rink = createRink(scene, makeRng(runSeed + 353), frozenPond, { watch: scatterWatch, classic: getSkatingClassic() });
 // And the boom box on the lawn beside it, playing to them. Where it stands is the map's
 // (`planBoombox`, in the props stream without a draw); which notes it puts out is the run's.
 const boombox = createBoombox(scene, makeRng(runSeed + 317), props.boombox);

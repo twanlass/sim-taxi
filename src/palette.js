@@ -1654,6 +1654,11 @@ export const PALETTE = {
   skaterCoatD: '#D49A2A',
   skaterCoatE: '#6A4C8C',
   skaterTrousers: '#2C2F38',
+  // The rink's girls (game/rink.js): earmuffs, pale and pink so they read off any of the coats at
+  // play zoom, and pale tights under a skating dress rather than the trousers.
+  earmuffWhite: '#F3EFE8',
+  earmuffPink: '#EE86AE',
+  skaterTights: '#D9C7BC',
   // The snowplow (geometry/plow.js): a municipal orange truck with a yellow blade, the amber beacon
   // dark in its housing and lit as it works; and Santa, the Snow Day's rider. A pure, saturated
   // orange and not a red-orange: with an orange bed behind it the whole truck read as a fire engine
