@@ -47,6 +47,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?gravetree=classic` | The graveyard's one big plum-crowned tree in the back corner. Headless tools take `GRAVETREE=classic` | | [city.md](city.md#the-graveyard) |
 | `?gravemist=classic` | The graveyard's ground mist, drifting over the lawn and thicker after dark. Headless tools take `GRAVEMIST=classic` | | [city.md](city.md#the-graveyard) |
 | `?fence=classic` / `=railing` | The graveyard's first, fine-gauge iron railing / a chunky iron railing instead of the low stone wall. Headless tools take `FENCE=` | | [city.md](city.md#the-graveyard) |
+| `?wallsmash=classic` | The graveyard wall can't be broken: the whole lot is one solid block to a free-driven taxi again. Headless tools take `WALLSMASH=classic` | | [city.md](city.md#the-graveyard) |
 | `?gravegrass=classic` | The graveyard's lawn flat, with no long grass between the stones. Headless tools take `GRAVEGRASS=classic` | | [city.md](city.md#long-grass) |
 | `?edgegrass=classic` | Flat green lawns on the north park, the park shore and the south shore, with no long grass. Headless tools take `EDGEGRASS=classic` | | [city.md](city.md#long-grass) |
 | `?parkway=twoway` | A two-lane road through the central park instead of the one-way one | #473 | [city.md](city.md) |

@@ -577,6 +577,52 @@ taxi.stickNudge = 0;
       run(2);
     }
 
+    // A breakable wall (the graveyard's, `breakables` in game/freedrive.js): a run of 0.75 lengths
+    // across open ground. Under `smashV` it stops the car like a building; over it, the lengths in
+    // the car's way go, `onSmash` is told once, and the car carries on through at `smashKeep`.
+    {
+      const cx = (lineX(1) + lineX(2)) / 2;
+      const cz = (lineZ(0) + lineZ(1)) / 2;
+      const make = () => {
+        const chunks = [];
+        for (let k = -4; k < 4; k++) chunks.push({ cx, cz: cz + (k + 0.5) * 0.75, hx: 0.23, hz: 0.375, alive: true });
+        return { chunks, bounds: { x0: cx - 0.23, x1: cx + 0.23, z0: cz - 3, z1: cz + 3 } };
+      };
+      let smashes = 0;
+      let afterV = null;
+      let wall = make();
+      const drive = (v) => {
+        const free = createFreeDrive({ tune: CRUISE(), taxi, toScreen, live: () => true, stick: () => push, net,
+          breakables: wall, onSmash: ({ chunk }) => {
+            smashes++;
+            for (const c of wall.chunks) if (Math.abs(c.cz - chunk.cz) < 1.6) c.alive = false;
+            return {};
+          } });
+        free.update(STEP);
+        free.place(cx - 1.45, cz, 0);
+        taxi.v = v;
+        hold(0);
+        for (let t = 0; t < 0.5; t += STEP) {
+          const before = smashes;
+          free.update(STEP);
+          // The speed it leaves the hole with, before the cruise takes it back up.
+          if (smashes > before) afterV = taxi.v;
+        }
+        push = null;
+        return free;
+      };
+      const slow = drive(6);
+      check('a breakable wall hit slowly stops the taxi like a building', smashes === 0 && taxi.x < cx
+        && wall.chunks.every((c) => c.alive) && slow.collider.wallKind(cx - 0.4, cz) === 'wall', `x ${(taxi.x - cx).toFixed(2)}`);
+      wall = make();
+      const fastV = slow.tune.smashV + 4;
+      drive(fastV);
+      check('...and hit hard it breaks, once, and the taxi goes through', smashes === 1 && taxi.x > cx + 1
+        && wall.chunks.some((c) => !c.alive), `x ${(taxi.x - cx).toFixed(2)}, ${smashes} smashes`);
+      check('...at smashKeep of its speed', afterV != null && afterV <= fastV * slow.tune.smashKeep + 0.5,
+        `v ${afterV?.toFixed(2)} of ${fastV}`);
+    }
+
     // Loco is the button: down is Loco, up is cruise, at once — not after the boost's one-second
     // tail for the rules (Tyler: "when you're letting go, it's off").
     {

@@ -68,6 +68,22 @@ export const FENCE_MODE = (() => {
   return raw === 'classic' || raw === 'railing' ? raw : 'wall';
 })();
 
+/**
+ * The wall comes apart (Tyler, 2026-12-22: "make the graveyard wall destructible. Let the taxi smash
+ * through it breaking chunks of it"). Every pier-to-pier run is built as a row of short lengths
+ * (`WALL_CHUNK`) in a mesh of its own (`createGraveyard`'s `wall`), each of them a box free driving
+ * stops on (`breakables` in game/freedrive.js) until a hard enough hit knocks it out. The piers, the
+ * gates, the statue and the headstones stand where they are — solid, and never broken.
+ *
+ * Before this the lot was one solid box to a free-driven taxi, by accident: the coping's top is 1.21
+ * over the street against the 1.2 `FREE_SOLID_H` that decides what is a building, and the 3-unit
+ * merge in `buildingBoxes` joined the four sides into one footprint. `?wallsmash=classic`
+ * (`WALLSMASH=classic` headless) puts that back. Only the wall: the railings stay as they were.
+ */
+export const WALL_SMASH = FENCE_MODE === 'wall' && (typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('wallsmash') !== 'classic'
+  : globalThis.process?.env?.WALLSMASH !== 'classic');
+
 /** What ground.js lays the lawn at — the park's own level, since it is the park's own surface. */
 export const GRAVE_GRASS_Y = KERB_H + 0.01;
 /** Anything standing on the lawn starts a little under it, so no base ever shows a seam of sky. */
@@ -100,6 +116,12 @@ const WALL_PIER_H = WALL_H + COPE_H + 0.32;
 // Was 3.2 until 2026-10-17: Tyler found the piers along the plinth read as more headstones from
 // across the map, so there are half as many, in a warmer stone than the graves (`gravePier`).
 const PIER_PITCH = 6.4;
+/** The wall's measurements, for its rubble (game/wallbreak.js). */
+export const WALL_DIMS = Object.freeze({ foot: FOOT, wallH: WALL_H, copeH: COPE_H, thick: WALL_W, copeW: COPE_W });
+// One breakable length of wall (`WALL_SMASH`). A run is 5 to 6 units between piers, so 7 or 8 of
+// these; the taxi's body is 2.2 across, so a square hit takes out three or four and the hole has a
+// ragged length either side of it rather than one clean cut.
+const WALL_CHUNK = 0.75;
 
 // --- The gate -----------------------------------------------------------------
 const GATE_HALF = 1.0;       // half the opening in the +Z fence
@@ -276,11 +298,36 @@ export function wallFaces(site) {
   return out;
 }
 
-/** One straight run of fence from (ax, az) to (bx, bz), axis-aligned. */
-function fenceRun(ax, az, bx, bz, stone, iron, parts, cap) {
+/**
+ * One straight run of fence from (ax, az) to (bx, bz), axis-aligned. With `chunks` (the wall, under
+ * `WALL_SMASH`) the run goes in as `WALL_CHUNK` lengths, each `{ wall, cope, ... }` with its own
+ * collision box, rather than into `parts`. `out` is the run's outward normal, `[nx, nz]`.
+ */
+function fenceRun(ax, az, bx, bz, stone, iron, parts, cap, chunks = null, out = [0, 1]) {
   const alongX = az === bz;
   const len = alongX ? bx - ax : bz - az;
   const mid = (a, b) => (a + b) / 2;
+  if (FENCE_MODE === 'wall' && chunks) {
+    const n = Math.max(1, Math.round(Math.abs(len) / WALL_CHUNK));
+    for (let k = 0; k < n; k++) {
+      const a = alongX ? ax + (len * k) / n : az + (len * k) / n;
+      const b = alongX ? ax + (len * (k + 1)) / n : az + (len * (k + 1)) / n;
+      const l = Math.abs(b - a);
+      const c = mid(a, b);
+      const cx = alongX ? c : ax;
+      const cz = alongX ? az : c;
+      chunks.push({
+        wall: alongX ? box(l, WALL_H, WALL_W, cx, FOOT, cz, stone) : box(WALL_W, WALL_H, l, cx, FOOT, cz, stone),
+        cope: alongX ? box(l, COPE_H, COPE_W, cx, FOOT + WALL_H, cz, cap) : box(COPE_W, COPE_H, l, cx, FOOT + WALL_H, cz, cap),
+        cx, cz, alongX,
+        // The collision box: the coping's width, which is what the bumper meets.
+        hx: alongX ? l / 2 : COPE_W / 2,
+        hz: alongX ? COPE_W / 2 : l / 2,
+        nx: out[0], nz: out[1],
+      });
+    }
+    return;
+  }
   if (FENCE_MODE === 'wall') {
     parts.push(alongX
       ? box(len, WALL_H, WALL_W, mid(ax, bx), FOOT, az, stone)
@@ -323,7 +370,7 @@ function pier(x, z, h, w, stone, cap, parts) {
   parts.push(box(w + 0.12, 0.1, w + 0.12, x, FOOT + h, z, cap));
 }
 
-function fenceParts(site, rng, parts) {
+function fenceParts(site, rng, parts, chunks = null) {
   const { fence, gateX } = site;
   const wall = FENCE_MODE === 'wall';
   const stone = jitterColor(color(wall ? 'graveWall' : 'gravePier'), rng, { l: 0.02 });
@@ -351,9 +398,24 @@ function fenceParts(site, rng, parts) {
     for (let k = 0; k < n; k++) {
       const u0 = k / n;
       const u1 = (k + 1) / n;
+      // Outward: away from the lot's middle, across the run.
+      const out = az === bz ? [0, Math.sign(az - (fence.z0 + fence.z1) / 2)] : [Math.sign(ax - (fence.x0 + fence.x1) / 2), 0];
       fenceRun(ax + (bx - ax) * u0, az + (bz - az) * u0, ax + (bx - ax) * u1, az + (bz - az) * u1,
-        stone, iron, parts, cap);
-      if (k > 0) pier(ax + (bx - ax) * u0, az + (bz - az) * u0, pierH, pierW, stone, cap, parts);
+        stone, iron, parts, cap, chunks, out);
+      if (k > 0 && chunks) {
+        // Under `WALL_SMASH` a pier along a run is a length of the wall like the others, so a hole
+        // that reaches it takes it too: a car that breaks through beside one is not stopped dead by
+        // the pier left standing in the hole. The corners' and the gates' piers stay.
+        const px = ax + (bx - ax) * u0;
+        const pz = az + (bz - az) * u0;
+        const both = [];
+        pier(px, pz, pierH, pierW, stone, cap, both);
+        const out = az === bz ? [0, Math.sign(az - (fence.z0 + fence.z1) / 2)] : [Math.sign(ax - (fence.x0 + fence.x1) / 2), 0];
+        chunks.push({
+          wall: both[0], cope: both[1], cx: px, cz: pz, alongX: az === bz,
+          hx: pierW / 2 + 0.06, hz: pierW / 2 + 0.06, nx: out[0], nz: out[1], pier: true,
+        });
+      } else if (k > 0) pier(ax + (bx - ax) * u0, az + (bz - az) * u0, pierH, pierW, stone, cap, parts);
     }
   }
   for (const [x, z] of [[fence.x0, fence.z0], [fence.x1, fence.z0], [fence.x0, fence.z1], [fence.x1, fence.z1]]) {
@@ -445,7 +507,7 @@ function headstone(kind, rng) {
  * `keepOut`: the tree and the statue, each `{ x, z, r? }` — no stone within `r` (TREE_CLEAR by
  * default). Each stone placed goes into `stones` as `{ x, z }`, for the grass to keep off.
  */
-function headstoneParts(site, keepOut, rng, parts, stones) {
+function headstoneParts(site, keepOut, rng, parts, stones, own = null) {
   const { fence, gateX } = site;
   const zFirst = fence.z0 + STONE_CLEAR + 0.2;
   const zLast = fence.z1 - STONE_CLEAR - 1.2;  // leave the grave in front of the last row room
@@ -468,7 +530,9 @@ function headstoneParts(site, keepOut, rng, parts, stones) {
         const geo = headstone(kind, rng);
         geo.rotateY(rng.jitter(0.06));
         geo.translate(x, FOOT, z);
-        parts.push(geo);
+        // Under `WALL_SMASH` each stone is a mesh range of its own (`own`), to be knocked down.
+        if (own) own.push({ geo, x, z, r: STONE_REACH, floor: FOOT + STONE_STUMP, kind: 'stone' });
+        else parts.push(geo);
         stones.push({ x, z });
       }
     }
@@ -592,7 +656,8 @@ export function createGraveyard(block, rng) {
   parts.push(span(gateX - PATH_HALF, gateX + PATH_HALF, FOOT, GRAVE_GRASS_Y + 0.03,
     fence.z0 - 0.1, fence.z1 + 0.1, jitterColor(color('gravePath'), rng, { l: 0.02 })));
 
-  fenceParts(site, rng, parts);
+  const chunks = WALL_SMASH ? [] : null;
+  fenceParts(site, rng, parts, chunks);
 
   // One big tree, the parks' own (`treeParts`, props.js) at the top of their size and past it, in
   // the back corner on the −X side of the path so its crown stands behind the stones rather than
@@ -611,10 +676,21 @@ export function createGraveyard(block, rng) {
     // Clear of the whole plaza, corner to corner, and a stone's width past it.
     r: STATUE_PLAZA / 2 * Math.SQRT2 + 0.4,
   };
-  parts.push(...statueParts(statue.x, statue.z, GRAVE_GRASS_Y, rng));
+  const statueGeo = statueParts(statue.x, statue.z, GRAVE_GRASS_Y, rng);
+  // Under `WALL_SMASH` the statue and every headstone go over when the taxi drives into them
+  // (Tyler, 2026-12-22: "make the headstones and statue destructible too ... no impact to speed or
+  // damage (like mailboxes and hotdog carts)"): each is a range of `standing`, its own mesh. The
+  // statue's plaza (its first part) stays in the shell.
+  const standing = WALL_SMASH ? [] : null;
+  if (standing) {
+    parts.push(statueGeo[0]);
+    standing.push({ geo: mergeGeometries(statueGeo.slice(1), false), x: statue.x, z: statue.z, r: STATUE_REACH,
+      floor: GRAVE_GRASS_Y + STATUE_STUMP, kind: 'statue' });
+    statueGeo.slice(1).forEach((g) => g.dispose());
+  } else parts.push(...statueGeo);
 
   const stones = [];
-  headstoneParts(site, GRAVE_TREE ? [tree, statue] : [statue], rng, parts, stones);
+  headstoneParts(site, GRAVE_TREE ? [tree, statue] : [statue], rng, parts, stones, standing);
 
   // The lanterns' iron caps and points, on both gates; the lit glass under them is `glow` below.
   for (const z of [fence.z0, fence.z1]) {
@@ -660,6 +736,9 @@ export function createGraveyard(block, rng) {
   glowParts.forEach((p) => p.dispose());
   glow.name = 'graveyard-glow';
 
+  const wall = chunks ? createWall(chunks, shell.material, stampAll) : null;
+  const markers = standing ? createStanding(standing, shell.material, stampAll) : null;
+
   // Built either way so the stream behind it does not move; only drawn under `?gravemist=classic`.
   // Switched off on the material, not the group: the entrance wave sets the group's `visible`.
   const mist = createMist(site, rng);
@@ -668,6 +747,8 @@ export function createGraveyard(block, rng) {
   const group = new THREE.Group();
   group.name = 'graveyard-root';
   group.add(shell, glow, mist.group);
+  if (wall) group.add(wall.mesh);
+  if (markers) group.add(markers.mesh);
 
   return {
     site,
@@ -682,8 +763,23 @@ export function createGraveyard(block, rng) {
     update(dt, dark = 0) {
       mist.update(dt, dark);
     },
+    /**
+     * The breakable wall (`WALL_SMASH`), or null: its chunks, `smash` and `restore` — see
+     * `createWall`.
+     */
+    wall,
+    /**
+     * What a free-driven taxi stops on here, once the lot is no longer one solid box (`WALL_SMASH`):
+     * the piers and the gate piers, as boxes. The headstones and the statue are `markers`.
+     */
+    solids: wall ? lotSolids(site) : null,
+    /**
+     * The headstones and the statue, knocked down by a car driven into them (`WALL_SMASH`), or
+     * null — see `createStanding`.
+     */
+    markers,
     /** The stamped meshes, for the entrance wave, the AO prepass and the sightline field. */
-    meshes: [shell, glow],
+    meshes: [shell, glow, ...(wall ? [wall.mesh] : []), ...(markers ? [markers.mesh] : [])],
     /** The mist moves, so the wave grows its group on the CPU instead. */
     entryObject: { object: mist.group, x: anchorX, z: anchorZ, rand },
     entrySite: {
@@ -691,6 +787,203 @@ export function createGraveyard(block, rng) {
       z: anchorZ,
       r: Math.max(fence.x1 - fence.x0, fence.z1 - fence.z0) / 2,
       rand,
+    },
+  };
+}
+
+// --- The breakable wall -----------------------------------------------------------------------
+//
+// One mesh for every length of wall, merged in order, with each length's vertex range written
+// down — so knocking one out is a write into the position buffer and not a mesh, a draw call or a
+// shader of its own. A broken length is folded to a point under the lawn; one left standing beside
+// the hole is cut down to a ragged stump with its coping gone. Both are put back from a copy of the
+// positions as built. In world coordinates like everything else here, so the entrance wave
+// (`stampEntry`) grows it with the rest of the lot.
+
+/** How far past the body's circle the hole reaches either side, so the flanks clear it. */
+const HOLE_MARGIN = 0.3;
+/** The widest hole one hit makes, either side of the car's line: a glance along the wall stops here. */
+const HOLE_MAX = 3;
+/** A stump beside the hole keeps this share of the wall's height, at random... */
+const STUMP = [0.3, 0.7];
+/** ...falling away this much more toward the hole, so its top is a break rather than a step. */
+const STUMP_SLOPE = 0.25;
+
+function createWall(chunks, material, stamp) {
+  const geos = [];
+  let at = 0;
+  for (const c of chunks) {
+    stamp(c.wall);
+    stamp(c.cope);
+    c.wallRange = [at, c.wall.attributes.position.count];
+    at += c.wall.attributes.position.count;
+    c.copeRange = [at, c.cope.attributes.position.count];
+    at += c.cope.attributes.position.count;
+    geos.push(c.wall, c.cope);
+  }
+  const mesh = new THREE.Mesh(mergeGeometries(fillMat(geos), false), material);
+  geos.forEach((g) => g.dispose());
+  for (const c of chunks) { delete c.wall; delete c.cope; c.alive = true; c.stump = false; }
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.name = 'graveyard-wall';
+  const pos = mesh.geometry.attributes.position;
+  const built = pos.array.slice();
+
+  const bounds = {
+    x0: Math.min(...chunks.map((c) => c.cx - c.hx)), x1: Math.max(...chunks.map((c) => c.cx + c.hx)),
+    z0: Math.min(...chunks.map((c) => c.cz - c.hz)), z1: Math.max(...chunks.map((c) => c.cz + c.hz)),
+  };
+
+  function fold([start, count], c) {
+    for (let v = start; v < start + count; v++) pos.setXYZ(v, c.cx, FOOT - 0.2, c.cz);
+  }
+  /** Cut `c` down to a stump, its top falling away toward `side` (+1 or -1 along the run). */
+  function stump(c, side, rand) {
+    const keep = STUMP[0] + rand * (STUMP[1] - STUMP[0]);
+    const [start, count] = c.wallRange;
+    for (let v = start; v < start + count; v++) {
+      if (pos.getY(v) <= FOOT + 0.01) continue;
+      const u = c.alongX ? pos.getX(v) - c.cx : pos.getZ(v) - c.cz;
+      const half = c.alongX ? c.hx : c.hz;
+      const f = Math.max(0.15, keep - STUMP_SLOPE * (u * side) / half);
+      pos.setY(v, FOOT + WALL_H * f);
+    }
+    fold(c.copeRange, c);
+    c.stump = true;
+  }
+
+  return {
+    mesh,
+    chunks,
+    bounds,
+    /**
+     * Knock a hole in the wall at the length `hit` (one of `chunks`), for a body of radius `r` at
+     * (x, z) going (dx, dz) (a unit vector). Every length on that run within the body's reach
+     * along the wall goes, and the one standing either side of the hole is cut to a stump. Answers
+     * the lengths knocked out, for the debris: `[{ cx, cz, alongX, len, nx, nz }]`.
+     */
+    smash(hit, { x, z, dx = 0, dz = 0, r = 1.1 }) {
+      const along = hit.alongX ? Math.abs(dx) : Math.abs(dz);
+      const square = Math.max(0.35, Math.sqrt(Math.max(0, 1 - along * along)));
+      const reach = Math.min(HOLE_MAX, (r + HOLE_MARGIN) / square);
+      const u0 = hit.alongX ? x : z;
+      const line = hit.alongX ? hit.cz : hit.cx;
+      const run = chunks.filter((c) => c.alongX === hit.alongX && Math.abs((c.alongX ? c.cz : c.cx) - line) < 1e-3)
+        .sort((a, b) => (a.alongX ? a.cx - b.cx : a.cz - b.cz));
+      const out = [];
+      const at = (c) => (c.alongX ? c.cx : c.cz);
+      const half = (c) => (c.alongX ? c.hx : c.hz);
+      // The hit length goes whatever the arithmetic says: it is the one the bumper is on.
+      for (const c of run) {
+        if (!c.alive) continue;
+        if (c !== hit && Math.abs(at(c) - u0) > reach + half(c) * 0.4) continue;
+        c.alive = false;
+        fold(c.wallRange, c);
+        fold(c.copeRange, c);
+        out.push({ cx: c.cx, cz: c.cz, alongX: c.alongX, len: half(c) * 2, nx: c.nx, nz: c.nz, stump: c.stump });
+      }
+      // The stumps: the nearest length still standing either side of what went. On the same run
+      // only — a pier ends a run, and a pier is not cut down.
+      if (out.length) {
+        const gone = run.filter((c) => !c.alive);
+        const lo = Math.min(...gone.map(at));
+        const hi = Math.max(...gone.map(at));
+        const below = run.filter((c) => c.alive && at(c) < lo).pop();
+        const above = run.find((c) => c.alive && at(c) > hi);
+        if (below && !below.stump) stump(below, 1, hash01(below.cx * 3.1, below.cz * 1.7));
+        if (above && !above.stump) stump(above, -1, hash01(above.cx * 1.3, above.cz * 2.9));
+      }
+      pos.needsUpdate = true;
+      return out;
+    },
+    /** The wall as it was built, every length standing. */
+    restore() {
+      pos.array.set(built);
+      pos.needsUpdate = true;
+      for (const c of chunks) { c.alive = true; c.stump = false; }
+    },
+  };
+}
+
+function lotSolids(site) {
+  const { fence, gateX } = site;
+  const boxes = [];
+  const sq = (x, z, w) => boxes.push({ cx: x, cz: z, hx: w / 2, hz: w / 2 });
+  // The corners' piers (the ones along the runs are lengths of the wall, `createWall`) and the gates'.
+  const gap = GATE_HALF + GATE_PIER / 2;
+  for (const x of [fence.x0, fence.x1]) for (const z of [fence.z0, fence.z1]) sq(x, z, WALL_PIER);
+  for (const z of [fence.z0, fence.z1]) for (const s of [-1, 1]) sq(gateX + s * gap, z, GATE_PIER);
+  return { boxes, posts: [] };
+}
+
+// --- The headstones and the statue, knocked down ------------------------------------------------
+//
+// Scenery the car goes through, the way it goes through a post box (game/streetprops.js): no
+// slowing, no damage. What it leaves is a stump — every vertex above `floor` brought down to it, so
+// a headstone is cut off a hand's height up over its grave and the statue down to its plinth's
+// base — and the stone it was, thrown on as rubble by whoever calls `knock` (main.js).
+
+/** A headstone's reach, half its width at STONE_SCALE: ~0.4. */
+const STONE_REACH = 0.4;
+/** What is left of one: this much of it over the lawn. Above the grave's 0.06. */
+const STONE_STUMP = 0.1;
+/** The statue's plinth, 1.5 across at its base. */
+const STATUE_REACH = 0.75;
+/** The statue is cut down to its plinth's base step. */
+const STATUE_STUMP = 0.27;
+
+function createStanding(list, material, stamp) {
+  const geos = [];
+  let at = 0;
+  for (const s of list) {
+    stamp(s.geo);
+    s.range = [at, s.geo.attributes.position.count];
+    at += s.range[1];
+    geos.push(s.geo);
+  }
+  const mesh = new THREE.Mesh(mergeGeometries(fillMat(geos), false), material);
+  geos.forEach((g) => g.dispose());
+  for (const s of list) { delete s.geo; s.down = false; }
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.name = 'graveyard-stones';
+  const pos = mesh.geometry.attributes.position;
+  const built = pos.array.slice();
+  // How tall each was: its rubble is sized off it.
+  for (const s of list) {
+    let top = s.floor;
+    for (let v = s.range[0]; v < s.range[0] + s.range[1]; v++) top = Math.max(top, pos.getY(v));
+    s.height = top - s.floor;
+  }
+  return {
+    mesh,
+    list,
+    /**
+     * Knock down everything standing that the drawn taxi at (x, z), facing (fx, fz), overlaps —
+     * `halfLen` along and `halfW` across, each with the marker's own reach. Answers what went.
+     */
+    knock({ x, z, fx, fz, halfLen, halfW }) {
+      const out = [];
+      for (const s of list) {
+        if (s.down) continue;
+        const dx = s.x - x;
+        const dz = s.z - z;
+        if (Math.abs(dx * fx + dz * fz) >= halfLen + s.r || Math.abs(dx * fz - dz * fx) >= halfW + s.r) continue;
+        s.down = true;
+        for (let v = s.range[0]; v < s.range[0] + s.range[1]; v++) {
+          if (pos.getY(v) > s.floor) pos.setY(v, s.floor);
+        }
+        out.push(s);
+      }
+      if (out.length) pos.needsUpdate = true;
+      return out;
+    },
+    /** Everything standing again. */
+    restore() {
+      pos.array.set(built);
+      pos.needsUpdate = true;
+      for (const s of list) s.down = false;
     },
   };
 }

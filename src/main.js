@@ -46,7 +46,7 @@ import { createManholeSteam } from './game/manholesteam.js';
 import { createAsphaltPatches } from './city/asphaltpatch.js';
 
 import { createRiver, bridgeLines, bridgeSpan, deckHeightAt, waterEdges } from './city/river.js';
-import { createGraffiti, planGraffiti, viaductOpen, GRAFFITI_CLASSIC } from './city/graffiti.js';
+import { createGraffiti, planGraffiti, viaductOpen, hideGraffiti, GRAFFITI_CLASSIC } from './city/graffiti.js';
 import { createHarbor } from './city/harbor.js';
 import { createNorthPark } from './city/northpark.js';
 import { createSouthShore } from './city/southshore.js';
@@ -70,7 +70,8 @@ import { createVetClinic, VET_CLASSIC } from './city/vetclinic.js';
 import { createDonutShop, DONUT_CLASSIC } from './city/donutshop.js';
 import { createBillboard, BILLBOARD_CLASSIC } from './city/billboard.js';
 import { createCrane, CRANE_CLASSIC } from './city/crane.js';
-import { createGraveyard, LANDMARK as GRAVEYARD_LANDMARK, wallFaces as graveWallFaces } from './city/graveyard.js';
+import { createGraveyard, LANDMARK as GRAVEYARD_LANDMARK, wallFaces as graveWallFaces, WALL_DIMS as GRAVE_WALL } from './city/graveyard.js';
+import { createWallBreak } from './game/wallbreak.js';
 import { plantedCrowns } from './city/props.js';
 import {
   createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE, TRUCK_LEN, TRUCK_W, laysPassRubber, copLaysRubber, SPEED,
@@ -80,7 +81,7 @@ import {
   configureSignals, setGrip, setRunningLights, setRunningLightsAt, runningLightsAt, isLaneClosed, FISHTAIL_TIME,
   airborneHeight, setSlip,
 } from './sim/traffic.js';
-import { createCollisions, TAXI_HP, setCrush, setCrushSplash } from './sim/collisions.js';
+import { createCollisions, TAXI_HP, setCrush, setCrushSplash, impactDamage } from './sim/collisions.js';
 import { createVanish } from './game/vanish.js';
 import { createCrushSlowMo } from './game/crushslowmo.js';
 import { createPolice, parkedCruiser } from './sim/police.js';
@@ -2638,9 +2639,11 @@ fares.setSteered(steerOn);
 // rather than the sightline's, which has every tree and lamp post in it — Tyler on the first cut:
 // "it gets stuck on everything". Anything under `FREE_SOLID_H` is a kerb, a forecourt or a lawn.
 const FREE_SOLID_H = 1.2;
+// The graveyard is in it only under `?wallsmash=classic`: its wall breaks (`graveWall` below), and
+// what else stops the car there is its own list (`graveyard.solids`).
 const freeSolid = steerFree && stick ? buildHeightField(
   city.mesh, ...(city.domeMesh ? [city.domeMesh] : []), ...(garage?.meshes ?? []),
-  ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
+  ...(burger?.meshes ?? []), ...(graveyard && !graveyard.wall ? graveyard.meshes : []), ...(roadside?.meshes ?? []),
   ...(vet ? [vet.shell] : []),
 ) : null;
 // And two things smaller than a building that still stop it (Tyler, 2026-12-02: "skate park ramps
@@ -2705,9 +2708,12 @@ const freeDrive = steerFree && stick ? createFreeDrive({
   boxes: [
     ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
     ...(SKATE_WALL && props.skatepark ? skateSolids(props.skatepark) : []),
+    ...(graveyard?.solids?.boxes ?? []),
   ],
-  posts: TREE_WALL ? bigTrunks : [],
+  posts: [...(TREE_WALL ? bigTrunks : []), ...(graveyard?.solids?.posts ?? [])],
   capsules: copCapsule ? [copCapsule] : [],
+  breakables: graveyard?.wall ?? null,
+  onSmash: (hit) => smashGraveWall(hit),
   locoSpeed: () => boostCruise(),
   // The burn, not `taxi.boost`: that one carries the boost's one-second tail for the rules.
   locoHeld: () => boost.isActive() && !traffic.taxi.staged,
@@ -4471,6 +4477,143 @@ collisions.onImpact(({ x, z, speed, closing, other }) => {
  * fire the moment the taxi boosted within a block of the cruiser, and then send the cruiser after a
  * taxi that was already frozen; the chase is now the part the player gets to play.
  */
+// --- The graveyard wall comes down ---------------------------------------------------------------
+//
+// Tyler, 2026-12-22: "make the graveyard wall destructible. Let the taxi smash through it breaking
+// chunks of it, and causing some damage to the taxi". Free driving finds the hit (`breakables` in
+// game/freedrive.js: `smashV` straight in, and the car goes on with `smashKeep` of its speed); this
+// knocks the lengths out (`wall.smash`, city/graveyard.js), throws the rubble (game/wallbreak.js),
+// takes down any graffiti that was on them, and charges the taxi.
+//
+// Priced as a car hit is, off the speed straight into it (`impactDamage`, sim/collisions.js), at
+// `WALL_HIT_SHARE` of it: a wall that gives way is a softer stop than a car that does not. At the
+// gas's top (16) that is 15 HP, on Loco (24) 21. And it stacks like any other hit, so a taxi
+// already smoking can wreck on it (Tyler, 2026-10-06: "I want to preserve the big hits going fast
+// wreck the taxi"). The hole stays for the run; Play again rebuilds it.
+const WALL_HIT_SHARE = 0.5;
+const graveWall = graveyard?.wall ?? null;
+const wallRubble = graveWall ? createWallBreak({ stone: paletteColor('graveWall'), cap: paletteColor('graveWallCap') }) : null;
+if (wallRubble) scene.add(wallRubble.group);
+// Where a block of rubble comes to rest: the road, or the kerb's height anywhere off it.
+const rubbleGround = (x, z) => (freeDrive?.collider.onRoad(x, z) ? ROAD_Y : KERB_H + 0.01);
+
+// The headstones and the statue go over under the car like a post box — dust, stone, a thump, and
+// nothing off its speed or its HP (Tyler, 2026-12-22). Off the drawn taxi's box, streetprops' own
+// (`TAXI_HALF_LEN`/`TAXI_HALF_W` there), and only moving: a car parked against a stone leaves it.
+const graveMarkers = graveyard?.markers ?? null;
+const MARKER_SMASH_V = 1;
+function knockGraveMarkers() {
+  const taxi = traffic.taxi;
+  if (!graveMarkers || !freeDrive?.active() || taxi.crashed || taxi.staged) return;
+  const v = Math.abs(taxi.v ?? 0);
+  if (v < MARKER_SMASH_V) return;
+  const fx = Math.cos(taxi.yaw);
+  const fz = -Math.sin(taxi.yaw);
+  const down = graveMarkers.knock({ x: taxi.x, z: taxi.z, fx, fz, halfLen: 2.0, halfW: 1.0 });
+  for (const s of down) {
+    const statue = s.kind === 'statue';
+    wallRubble.shatter(s.x, s.z, {
+      dx: fx, dz: fz, v, foot: s.floor, h: s.height, w: s.r * 2,
+      colour: paletteColor(statue ? 'statueStone' : 'graveStone'), count: statue ? 6 : 3,
+    });
+    dust.burst(s.x, s.z, taxi.yaw, statue ? 16 : 9, statue ? 0.8 : 0.55);
+    haptic('drift-kick');
+    controller.kickShake(statue ? 0.9 : 0.5);
+    sfx?.play('crash', { gain: statue ? 0.45 : 0.3, rate: statue ? 0.9 : 1.2 });
+  }
+}
+
+function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
+  const taxi = traffic.taxi;
+  if (!graveWall || taxi.crashed) return {};
+  const pieces = graveWall.smash(chunk, { x, z, dx, dz, r });
+  const v = Math.abs(taxi.v);
+  wallRubble.smash(pieces, { dx, dz, v, ...GRAVE_WALL });
+  // A piece painted over a length that went comes down with it.
+  for (const site of graffiti?.userData.sites ?? []) {
+    if (site.kind !== 'grave' || site.gone) continue;
+    const hit = pieces.some((c) => Math.abs((c.cx - site.x) * site.nx + (c.cz - site.z) * site.nz) < 0.6
+      && Math.abs((c.cx - site.x) * site.tx + (c.cz - site.z) * site.tz) < site.w / 2 + c.len / 2);
+    if (hit) { site.gone = true; hideGraffiti(graffiti, site); }
+  }
+  // The point of contact, on the wall's face: the body's edge toward it.
+  const cx = x + dx * r * 0.8;
+  const cz = z + dz * r * 0.8;
+  const damage = Math.round(impactDamage(into) * WALL_HIT_SHARE);
+  // `?bot` keeps its run alive until it wrecks itself on traffic (game/perfbot.js).
+  if (perfBot?.immortal()) taxi.hp = Math.max(1, taxi.hp - damage);
+  else taxi.hp = Math.max(0, taxi.hp - damage);
+  if (taxi.hp <= 0) {
+    wreckOnWall({ x: cx, z: cz, speed: v, closing: into });
+    return { wrecked: true };
+  }
+  hitCue?.hit({ damage, hp: taxi.hp, taxi });
+  taxiDamage.hit(cx, cz);
+  haptic('bump');
+  controller.kickShake(BUMP_SHAKE + into * BUMP_SHAKE_PER_UNIT * 1.4);
+  // The crash, lower and heavier than a pole going (the drawbridge arm's `rate` 1.45), with the bump
+  // under it for the car's own share of the hit.
+  sfx?.play('crash', { gain: Math.min(0.8, 0.35 + into * 0.02), rate: 0.85 });
+  sfx?.play('bump', { gain: Math.min(1, 0.3 + into * 0.04) });
+  impact.fire(cx, cz, into);
+  // Stone dust: a puff thrown on through the hole, and one hanging where the wall was.
+  const yaw = Math.atan2(-dz, dx);
+  dust.burst(cx, cz, yaw, 14, 0.9, { linger: 1.2 });
+  dust.burst(cx, cz, yaw + Math.PI, 6, 0.5, { linger: 1.6 });
+  return {};
+}
+
+/**
+ * The taxi wrecked on the wall: `collisions.onImpact`'s wreck with no car on the other end of it —
+ * the blast, the shell left lying in the hole, the driver through the screen on a hard enough hit,
+ * the replay and the run-end card.
+ */
+function wreckOnWall({ x, z, speed, closing }) {
+  const taxi = traffic.taxi;
+  taxi.crashed = true;
+  taxi.boost = false;
+  taxi.v = 0;
+  const yaw = taxi.yaw;
+  blast.fire(x, z, PALETTE.taxiBody, yaw, speed);
+  controller.kickShake(2.4);
+  sfx?.play('crash');
+  sfx?.locoOff();
+  if (blast.wantsCollar()) dust.wreckSmoke(x, z, yaw, speed);
+  const carry = carrySpeed(speed);
+  const fx = Math.cos(yaw);
+  const fz = -Math.sin(yaw);
+  taxiDamage.scuff(x, z);
+  const taxiShell = traffic.wreckShell(taxi);
+  wreckage.take(taxiShell, {
+    driftX: fx * carry * SHELL_CARRY * TAXI_KEEP,
+    driftZ: fz * carry * SHELL_CARRY * TAXI_KEEP,
+    spin: SHELL_SPIN,
+    lean: 1,
+  });
+  if (closing >= EJECT_CLOSING) {
+    ejection.fire({ x: taxi.x, z: taxi.z, yaw, closing, side: 1 });
+    windshield.fire({ x: taxi.x, z: taxi.z, yaw, scale: ejection.throwScale() });
+    traffic.taxiDamage.breakScreen();
+  }
+  blast.burn(taxiShell);
+  const landing = ejection.active() ? ejection.landing() : null;
+  endSpot = landing ? { x: (x + landing.x) / 2, z: (z + landing.z) / 2 } : { x, z };
+  irisSpot = irisOnTaxi;
+  endZoom = WRECK_ZOOM;
+  if (replay) {
+    replay.arm({ t0: simClock, x, z, yaw });
+    tapeImpact = true;
+    replayAt = performance.now() + REPLAY_LEAD;
+    crashBannerAt = Infinity;
+  } else {
+    crashBannerAt = performance.now() + CRASH_BANNER_DELAY;
+  }
+  slowMoUntil = performance.now() + SLOW_MO_DURATION;
+  slowMoMin = SLOW_MO_MIN;
+  boost.release();
+  fares.crash();
+}
+
 function bustByPolice(ram) {
   if (fares.state.gameOver || traffic.taxi.crashed) return;
   // `?bot` keeps its run alive until it wrecks the taxi itself (game/perfbot.js).
@@ -8858,6 +9001,14 @@ function resetRun({ toTitle = false } = {}) {
   getawayPin.reset();
   parcels?.reset();
   cargoChip?.setCarrying(false);
+  // The graveyard wall, whole again, and whatever was painted on it.
+  if (graveWall) {
+    graveWall.restore();
+    graveMarkers?.restore();
+    wallRubble.clear();
+    for (const site of graffiti?.userData.sites ?? []) delete site.gone;
+    hideGraffiti(graffiti, null);
+  }
 
   // The wreck: shells, glass, the driver on the road, the scorched paint.
   for (const shell of wreckage.clear()) {
@@ -9769,6 +9920,8 @@ function tick() {
   // be this frame's, and it tests crates against the cars where they now are.
   flatbed.update(dt, traffic.taxi, traffic.cars);
   boxSpill.update(dt, traffic.cars);
+  knockGraveMarkers();
+  wallRubble?.update(dt, rubbleGround);
   // After the traffic step too: the engine's pose is written by it, and the ladder and the jet are
   // aimed off that pose.
   fire.update(dt);
@@ -11379,6 +11532,14 @@ window.__taxi = {
   waves: { state: waves.state, heat: () => waves.heat(Math.max(0, traffic.taxi.hp / TAXI_HP)), on: wavesOn },
   /** Where this city's graffiti went (city/graffiti.js): one site per piece, empty on `?graffiti=classic`. */
   graffiti: graffiti?.userData.sites ?? [],
+  /**
+   * The graveyard's breakable wall (city/graveyard.js `WALL_SMASH`): its lengths, which are
+   * `alive`, the headstones and the statue (`markers`, each `down` once knocked over), and `site`
+   * for where the lot is — for the tools and for filming a smash.
+   */
+  graveWall: graveWall ? {
+    site: graveyard.site, chunks: graveWall.chunks, markers: graveMarkers?.list ?? [], rubble: () => wallRubble.live().length,
+  } : null,
   /** The park trees' shake (game/treesway.js), null off Joystick mode or under `?treesway=classic`;
    *  `kick(x, z, dx, dz, s)` shakes the tree whose trunk is at (x, z). And the trees it can shake. */
   treeSway,

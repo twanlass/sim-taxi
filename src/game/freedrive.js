@@ -337,6 +337,10 @@ export const FREE_TUNING = Object.freeze({
   turnGain: 30, yawLag: 0.01, turnScrub: TURN_SCRUB,
   relSpan: 1.6, steerCurve: 3, assistDeg: 0, settle: 0,
   wallTurn: 2.5, wallKeep: WALL_KEEP, bodyR: BODY_R, wallSmooth: WALL_SMOOTH, kerbH: KERB_H,
+  // A breakable wall (the graveyard's): `smashV` u/s straight into it knocks a hole in it, 0 never;
+  // the car keeps `smashKeep` of its speed going through. 9 is past cruise (8) and short of the
+  // gas's top (16), so a nudge or a slide along it bounces off and a run at it on the gas does not.
+  smashV: 9, smashKeep: 0.6,
   // Switches, as 0/1 so the panel's store keeps them with the numbers. `turnSteer`: the stick turns
   // the car (left is the car's left) rather than pointing it where the stick points on screen.
   // `invertSteer`: the stick's sideways push is mirrored, in either style (Tyler, 2026-11-25: "can
@@ -506,9 +510,12 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
  * @param extra   () => one more `{ cx, cz, hx, hz }` box that is solid this frame, or null
  * @param posts   round things it stops on, hard-edged, `[{ x, z, r }]`
  * @param capsules things standing on the road, `[{ ax, az, bx, bz, r }]` — see `distance`
+ * @param breakables walls that come down, `{ chunks: [{ cx, cz, hx, hz, alive }], bounds }` — the
+ *                 graveyard's (city/graveyard.js `WALL_SMASH`). A length stands in the field while
+ *                 `alive`; `breakableAt` says which one a point is up against.
  */
 export function createCollider(net = cityNetwork(), boxes = [], smooth = () => WALL_SMOOTH,
-  { edgeReach = edgeReachDefault(), posts = [], capsules = [], extra = () => null } = {}) {
+  { edgeReach = edgeReachDefault(), posts = [], capsules = [], extra = () => null, breakables = null } = {}) {
   const segs = net.edges.map((e) => {
     const a = net.nodeById.get(e.a);
     const b = net.nodeById.get(e.b);
@@ -573,7 +580,26 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     // rounded shut rather than left as a notch to wedge in (Tyler, 2026-12-02: "so if it's boxy, it
     // doesn't get stuck in like a little corner or crevice").
     for (const c of capsules) free = smin(free, capsuleDistance(x, z, c), k);
+    // The breakable wall, hard-edged like the posts: a smooth min over a length 0.46 thick would
+    // round it away, and the edges of a hole are meant to be sharp — the car fits through it or it
+    // does not.
+    const wall = nearestBreakable(x, z);
+    if (wall && wall.d < free) free = wall.d;
     return free;
+  }
+  /** The standing length of breakable wall nearest (x, z) and how far it is, or null. */
+  function nearestBreakable(x, z) {
+    if (!breakables) return null;
+    const b = breakables.bounds;
+    if (x < b.x0 - 4 || x > b.x1 + 4 || z < b.z0 - 4 || z > b.z1 + 4) return null;
+    let best = null;
+    let d = Infinity;
+    for (const c of breakables.chunks) {
+      if (!c.alive) continue;
+      const e = boxDistance(x, z, c);
+      if (e < d) { d = e; best = c; }
+    }
+    return best ? { chunk: best, d } : null;
   }
   /** The field's outward normal at (x, z), by central differences. */
   function normal(x, z) {
@@ -584,7 +610,7 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     return l > 1e-9 ? { x: gx / l, z: gz / l } : null;
   }
   /**
-   * What the nearest wall at (x, z) is: `'building'`, `'car'`, `'tree'`, `'river'` or `'edge'` (the
+   * What the nearest wall at (x, z) is: `'building'`, `'wall'` (a breakable one), `'car'`, `'tree'`, `'river'` or `'edge'` (the
    * island's rim, out in the fog). The sparks want to know: a building or the channel's stone wall throws them, and
    * the rim is an invisible wall in the haze, where a shower off thin air would only point at it.
    */
@@ -598,6 +624,8 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     for (const p of posts) post = Math.min(post, Math.hypot(x - p.x, z - p.z) - p.r);
     let cap = Infinity;
     for (const c of capsules) cap = Math.min(cap, capsuleDistance(x, z, c));
+    const wall = nearestBreakable(x, z)?.d ?? Infinity;
+    if (wall <= post && wall <= built && wall <= cap && wall <= river && wall <= rim) return 'wall';
     if (cap <= post && cap <= built && cap <= river && cap <= rim) return 'car';
     if (post <= built && post <= river && post <= rim) return 'tree';
     if (built <= river && built <= rim) return 'building';
@@ -610,6 +638,16 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     edgeReach,
     onRoad: (x, z) => road(x, z) >= 0,
     inside: (x, z) => distance(x, z) >= 0,
+    /**
+     * The breakable length the body of radius `r` at (x, z) is up against, if the nearest thing it
+     * is touching is one: `{ chunk, d }`, else null.
+     */
+    breakableAt(x, z, r) {
+      const wall = nearestBreakable(x, z);
+      if (!wall || wall.d >= r) return null;
+      // Only if the wall is what the body is on: a length beside a pier, with the pier nearer, is not.
+      return wall.d <= distance(x, z) + 1e-6 ? wall : null;
+    },
     boxes,
   };
 }
@@ -731,6 +769,10 @@ export function magnet(yaw, assist = ASSIST) {
  * @param posts     round things it stops on, `[{ x, z, r }]` — the big trees' trunks, under `?treesway=classic`
  * @param capsules  things on the road it stops on and slides round, `[{ ax, az, bx, bz, r }]` — the
  *                  donut shop's parked cruiser
+ * @param breakables a wall that a hard enough hit goes through — the graveyard's, see `createCollider`
+ *                  — and `onSmash({ chunk, x, z, dx, dz, into, r })`, called on the hit that does it,
+ *                  which knocks the lengths out and answers `{ wrecked }`. A hit straight in at
+ *                  `tune.smashV` or more breaks it, and the car keeps `tune.smashKeep` of its speed.
  * @param locoSpeed () => the top speed with Loco held
  * @param locoHeld  () => boolean — Loco is burning. Not `taxi.boost`, which is `isEngaged`
  *                  and stays on through the boost's one-second tail (game/boost.js, BOOST_COOLDOWN):
@@ -740,7 +782,7 @@ export function magnet(yaw, assist = ASSIST) {
  */
 export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, net = cityNetwork(),
   boxes = [], posts = [], capsules = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
-  drawbridge = () => null, tune = { ...FREE_TUNING } }) {
+  drawbridge = () => null, breakables = null, onSmash = () => ({}), tune = { ...FREE_TUNING } }) {
   // The drawbridge with its arms down is a wall across the road from arm to arm (`bridgeGate`).
   // Set while the taxi drives through arms it smashed with the leaves flat (`SMASH_FLAT`): the wall
   // is gone for it until it is past the far arm.
@@ -751,7 +793,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const a = b.arms;
     return { cx: a.cx, cz: (a.z0 + a.z1) / 2, hx: a.half, hz: (a.z1 - a.z0) / 2 };
   };
-  const roads = createCollider(net, boxes, () => tune.wallSmooth, { posts, capsules, extra: gateBox });
+  const roads = createCollider(net, boxes, () => tune.wallSmooth, { posts, capsules, extra: gateBox, breakables });
   const lanes = net.lanes.filter((l) => l.path).map((lane) => {
     const p0 = lane.path.at(0);
     const p1 = lane.path.at(lane.length);
@@ -1444,7 +1486,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const R = tune.bodyR;
     const px = x;
     const pz = z;
-    const speed0 = Math.hypot(wx, wz);
+    let speed0 = Math.hypot(wx, wz);
     const steps = Math.max(1, Math.ceil((speed0 * dt) / (R * 0.5)));
     let touched = null;
     // Where the body last met a wall, on the wall's face: the sparks come off it.
@@ -1452,6 +1494,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     let hitZ = 0;
     // The hardest the body went *into* a wall this frame, u/s — the haptic's measure of a hit.
     let impact = 0;
+    // And into a breakable wall it went through, u/s, or 0.
+    let smashed = 0;
     for (let k = 0; k < steps; k++) {
       x += (wx * dt) / steps;
       z += (wz * dt) / steps;
@@ -1461,6 +1505,21 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
         if (d >= R) break;
         const n = roads.normal(x, z);
         if (!n) break;
+        // A breakable wall met hard enough goes, and the car goes on through the hole with
+        // `smashKeep` of its speed — before the push-out, so the field is re-read without it.
+        const wall = tune.smashV > 0 ? roads.breakableAt(x, z, R) : null;
+        const into0 = -(wx * n.x + wz * n.z);
+        if (wall && into0 >= tune.smashV) {
+          const sp = Math.hypot(wx, wz) || 1;
+          const hit = onSmash({ chunk: wall.chunk, x, z, dx: wx / sp, dz: wz / sp, into: into0, r: R }) ?? {};
+          smashed = Math.max(smashed, into0);
+          const keep = hit.wrecked ? 0 : tune.smashKeep;
+          wx *= keep;
+          wz *= keep;
+          v *= keep;
+          speed0 *= keep;
+          continue;
+        }
         x += n.x * (R - d);
         z += n.z * (R - d);
         // Only what is going *into* the wall goes; what runs along it is kept whole.
@@ -1516,6 +1575,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // A wall or a building hit, on the frame of contact only (main.js turns it into a haptic): how
     // hard the body went in, u/s, or 0. Sliding on along the wall is not news.
     taxi.freeWallHit = touched && !wallWas ? impact : 0;
+    // A breakable wall gone through this frame: how hard it was hit, u/s, or 0.
+    taxi.freeSmash = smashed;
     wallWas = Boolean(touched);
     // The wall it is against this frame, or null (main.js throws the sparks off it): the point of
     // contact on the wall's face, the wall's normal (out of it, toward the car), what the wall is
