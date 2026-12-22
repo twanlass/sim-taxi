@@ -2030,6 +2030,29 @@
       .speech-docked > .speech > .speech-body { transform: translateY(14px); transform-origin: 50% 100%; }
       .speech-docked.is-open > .speech > .speech-body { transform: none; }
       .speech-docked.is-closing > .speech > .speech-body { transform: translateY(10px); }
+      /* Perched (speech.js `show`'s `perch`, the rider's "Hey! Taxi!"): a docked card stood on its
+         talker instead (Tyler, 2026-12-22: "put the actual speech bubble on the marker"). It keeps
+         the dock's look and typing; it gets its pointer back, grows out of it like a pinned card,
+         and the "…" tag goes — the card is on the talker, so the tag would only say so twice. The
+         pointer wears the glass the way the tag's does: clipped to the part outside the card, so
+         the 4px sunk under the rim (POINTER_SINK) does not draw as a darker band through 58% white. */
+      .speech-docked.speech-perched > .speech .speech-pointer { display: block; }
+      .speech-perched > .speech-tag-pin { display: none; }
+      .speech-docked.speech-perched > .speech > .speech-body { transform: scale(0.8); }
+      .speech-docked.speech-perched.is-open > .speech > .speech-body { transform: scale(1); }
+      .speech-docked.speech-perched.is-closing > .speech > .speech-body { transform: scale(0.9); }
+      .speech-perched .speech-title:empty { display: none; }
+      .speech-glass.speech-perched > .speech .speech-pointer {
+        color: rgba(255, 255, 255, 0.82);
+        clip-path: polygon(50% 0, 78.1% 56.5%, 21.9% 56.5%);
+        -webkit-backdrop-filter: blur(20px) saturate(1.8) brightness(1.08);
+        backdrop-filter: blur(20px) saturate(1.8) brightness(1.08);
+        opacity: 0; transition: opacity 0.18s ease;
+      }
+      .speech-glass.speech-perched.is-open > .speech .speech-pointer { opacity: 1; }
+      .speech-glass.speech-perched.is-closing > .speech .speech-pointer { opacity: 0; transition: opacity 0.2s ease; }
+      .speech-style-white:not(.speech-liquid).speech-perched > .speech .speech-pointer { color: rgba(255, 255, 255, 0.9); }
+      .speech-style-black.speech-perched > .speech .speech-pointer { color: rgba(13, 14, 18, 0.62); }
       .speech-docked .speech-card { box-shadow: 0 4px 14px rgba(20, 24, 48, 0.28); }
       /* A docked card grows with its line as it types (Tyler, 2026-10-20) rather than standing at its
          finished size from the first letter, so the untyped rest is not laid out at all. speech.js

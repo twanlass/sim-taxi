@@ -147,6 +147,15 @@ function questMarkOff() {
   return new URLSearchParams(window.location.search).get('questmark') === 'classic';
 }
 
+/**
+ * `?hailbubble=classic`: a talker's line docks in the slot with the "…" tag on them, as every line
+ * did before `show`'s `perch`. Browser-only.
+ */
+export function perchOff() {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('hailbubble') === 'classic';
+}
+
 /** 'tag' (the default), 'dock' or 'classic' — `?bubbles=`. Browser-only. */
 function speechMode() {
   if (typeof window === 'undefined') return 'tag';
@@ -304,10 +313,11 @@ function watchSafeInsets() {
  *
  * @param tag     a tag rather than a card: it may rise into the HUD row and never flips below its
  *                target (see TAG_TOP)
+ * @param beside  with no room above an on-screen target, stand beside it rather than below it
  * @returns {left, top, px, py, angle, onScreen} — the card's top-left corner, the pointer's base
  *          relative to the card's top-left, and the pointer's heading in radians (0 = right)
  */
-export function placeSpeech(target, w, h, vw, vh, insets = safe, { tag = false } = {}) {
+export function placeSpeech(target, w, h, vw, vh, insets = safe, { tag = false, beside = false } = {}) {
   const minX = insets.left + EDGE;
   const maxX = vw - insets.right - EDGE;
   const minY = insets.top + HUD_TOP;
@@ -332,9 +342,19 @@ export function placeSpeech(target, w, h, vw, vh, insets = safe, { tag = false }
     const roof = tag ? insets.top + TAG_TOP : minY;
     let top = target.y - POINTER_GAP - h;
     side = 'bottom';
-    if (top < roof && !tag) { top = target.y + POINTER_GAP; side = 'top'; }
-    top = clamp(top, roof, Math.max(roof, maxY - h));
-    cy = top + h / 2;
+    if (top < roof && beside) {
+      // No room above, and the card must not cover what it is about (a perched card, standing on
+      // its talker: hung below, it lands on the rider it is pointing at). So it stands beside the
+      // target at its height instead — to the right while that fits, else the left.
+      const right = target.x + POINTER_GAP + w <= maxX;
+      cx = right ? target.x + POINTER_GAP + w / 2 : Math.max(minX + w / 2, target.x - POINTER_GAP - w / 2);
+      side = right ? 'left' : 'right';
+      cy = clamp(target.y, minY + h / 2, Math.max(minY + h / 2, maxY - h / 2));
+    } else {
+      if (top < roof && !tag) { top = target.y + POINTER_GAP; side = 'top'; }
+      top = clamp(top, roof, Math.max(roof, maxY - h));
+      cy = top + h / 2;
+    }
   } else {
     // Clamped along the ray from the band's middle to the target, the fare pointers' rule, in a
     // band shrunk by the card's own half-size (and the pointer's length, which hangs off it) so
@@ -469,6 +489,12 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   }
   // This card's place in `dockStack`, while it is up.
   const slot = { h: 0 };
+  // This line stands on its talker rather than in the dock (`show`'s `perch`). Still `docked` in
+  // every other respect — the same look, the same typing and height easing — only placed elsewhere.
+  let perched = false;
+  // Where a perched card points when there is no room for it above `target` — a lower point on the
+  // talker, so a card stood beside them points at the figure rather than at the air over it.
+  let besideTarget = null;
   let text = '';
   // The line's runs (`parseLine`), each with its own typed part and untyped rest.
   let runs = [];
@@ -574,7 +600,32 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   }
 
   function place() {
+    if (docked && perched) {
+      let at = target();
+      if (!at) return;
+      const w = viewport ? viewport.width() : window.innerWidth;
+      const h = viewport ? viewport.height() : window.innerHeight;
+      // The height as drawn, not the finished one: the card opens upwards off its pointer as the
+      // line wraps, so the pointer's tip stays on the talker through the whole of the typing.
+      const ch = drawnH || live.h;
+      // Above the talker where it fits on the glass; otherwise beside them, pointing at the lower
+      // point. In Joystick mode the camera stays on the taxi, so a rider up near the top of the
+      // frame is the usual case rather than the odd one, and the point over their marker is often
+      // above the frame altogether.
+      const fits = at.y - POINTER_GAP - ch >= safe.top + HUD_TOP && at.y <= h - safe.bottom
+        && at.x >= safe.left && at.x <= w - safe.right;
+      if (!fits && besideTarget) at = besideTarget() ?? at;
+      const p = placeSpeech(at, size.w, ch, w, h, safe, { beside: true });
+      el.style.transform = `translate(${p.left.toFixed(1)}px, ${p.top.toFixed(1)}px)`;
+      pointer.style.left = `${p.px.toFixed(1)}px`;
+      pointer.style.top = `${p.py.toFixed(1)}px`;
+      if (look === 'card') pointer.style.color = cardColourAt(p.px, p.py, size.w, ch);
+      pointer.style.transform = `translate(-50%, -100%) rotate(${(p.angle + Math.PI / 2).toFixed(3)}rad) translateY(${POINTER_SINK}px)`;
+      body.style.transformOrigin = `${p.px.toFixed(0)}px ${p.py.toFixed(0)}px`;
+      return;
+    }
     if (docked) {
+      body.style.transformOrigin = '';
       const w = viewport ? viewport.width() : window.innerWidth;
       const h = viewport ? viewport.height() : window.innerHeight;
       let offset = 0;
@@ -699,10 +750,18 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
      *                card and lined up with its left edge (the racer's "Yep" / "Nope", main.js). They
      *                take the room under the card and wait, unseen and untappable, for the line to
      *                finish typing, then pop in.
+     * @param perch   true, or `{ beside: () => {x, y} }` for the point to aim at from beside them
+     *                when there is no room above: stand the card on the talker, pointer and all, instead of docking it and
+     *                leaving the "…" tag on them (Tyler, 2026-12-22: "put the actual speech bubble on
+     *                the marker"). Docked cards only; `?hailbubble=classic` docks it as before.
      */
-    show(title, line, at, media = null, { tag = true, replies = null } = {}) {
+    show(title, line, at, media = null, { tag = true, replies = null, perch = false } = {}) {
       if (closing) { clearTimeout(closing); closing = null; }
       root.classList.remove('tag-only', 'tag-quest');
+      perched = docked && Boolean(perch) && !perchOff();
+      besideTarget = perched && typeof perch === 'object' ? perch.beside ?? null : null;
+      root.classList.toggle('speech-perched', perched);
+      if (perched) leaveDock();
       root.classList.toggle('no-tag', !tag);
       titleEl.textContent = title;
       mediaEl.replaceChildren(...(media ? [media] : []));
@@ -735,7 +794,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
         drawnH = live.h;
         card.style.height = `${drawnH}px`;
         slot.h = size.h + liftH;
-        if (!dockStack.includes(slot)) dockStack.push(slot);
+        if (!perched && !dockStack.includes(slot)) dockStack.push(slot);
       }
       place();
       // One frame of the closed state before the open one, or the transition has nothing to run

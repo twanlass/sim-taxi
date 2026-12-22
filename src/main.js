@@ -5754,6 +5754,8 @@ tutorial = shot || !wantsTutorial ? null : createTutorial({
   // A player who has already *held* Loco Mode does not need the third beat pointing at it — and one
   // who has only tapped it very much does, which is the whole difference between these two.
   boostHeld: () => locoHeld,
+  // The rider's line stands on them, so a tap on its card is a tap on the rider (tutorial.js `onTap`).
+  pickRider: (fare) => selectRider(fare),
   isOver: () => fares.state.gameOver,
   // Not a word during a getaway — see `hushTips`. The Loco Mode beat is the one that can still be
   // waiting this late (a player who has never held the pill), and it waits a little longer.

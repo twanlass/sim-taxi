@@ -215,6 +215,9 @@ final class HUDModel: ObservableObject {
         var perChar: Double? = nil
         /// The game finished the line early (a tap on the tutorial's bubble): show it whole.
         var typedOut = false
+        /// speech.js `show`'s `perch`: the card stands on the talker (`anchor`, or the channel's
+        /// `AnchorLive.beside` point when there is no room above), pointer and all, with no tag.
+        var perched = false
     }
     @Published var bubbles: [SpeechChannel: SpeechBubble] = [:]
 
@@ -532,6 +535,14 @@ final class SpotLive: ObservableObject {
 /// Each bubble's tag, pinned to its talker, observed by the tags alone.
 final class AnchorLive: ObservableObject {
     @Published var points: [HUDModel.SpeechChannel: CGPoint] = [:]
+    /// A perched card's lower aim point, for when it stands beside its talker (`perch.beside`).
+    @Published var beside: [HUDModel.SpeechChannel: CGPoint] = [:]
+    func putBeside(_ channel: HUDModel.SpeechChannel, _ p: CGPoint?) {
+        let old = beside[channel]
+        if let p, let o = old, abs(p.x - o.x) + abs(p.y - o.y) < 0.25 { return }
+        if p == nil && old == nil { return }
+        beside[channel] = p
+    }
     func put(_ channel: HUDModel.SpeechChannel, _ p: CGPoint?) {
         let old = points[channel]
         if let p, let o = old, abs(p.x - o.x) + abs(p.y - o.y) < 0.25 { return }

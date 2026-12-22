@@ -25115,6 +25115,20 @@ for (const viewName of ['side', 'quarter']) {
     `bottom ${(near.top + 24).toFixed(1)} against a target at 50`);
   const card = placeSpeech({ x: 200, y: 50 }, 200, 80, 390, 844, insets);
   check('speech: a card with no room above still hangs below', card.py === 0, `pointer at ${card.py}`);
+  // A perched card (the rider's "Hey! Taxi!") with no room above stands beside its talker rather
+  // than hanging over them: never covering the target point, pointer on the edge that faces it.
+  // A phone held sideways, as Joystick mode has it, and a target in the HUD band.
+  const covered = [];
+  for (const x of [40, 200, 466, 700, 900]) {
+    for (const y of [10, 40, 70]) {
+      const b = placeSpeech({ x, y }, 180, 46, 932, 430, insets, { beside: true });
+      const inside = x >= b.left && x <= b.left + 180 && y >= b.top && y <= b.top + 46;
+      const facing = b.px === 0 ? x < b.left : b.px === 180 ? x > b.left + 180 : false;
+      if (inside || !facing) covered.push(`${x},${y}`);
+    }
+  }
+  check('speech: a perched card with no room above stands beside its talker', !covered.length,
+    covered.length ? `covers or faces away at ${covered.join(' ')}` : '');
 }
 
 // Inline pictures in a speech line (`{:robotaxi}`): one character of the typed text each, with its

@@ -19,4 +19,11 @@ protocol SpeechBubble: AnyObject {
     /// Type the rest of the line over `seconds`, the length of a voice reading it out.
     func pace(_ seconds: Double)
     func update(_ dt: Double)
+    /// speech.js `show`'s `perch`, for the next `show`: stand the card on the talker rather than
+    /// docking it with a tag. Only the tutorial's bubble draws it; the others ignore it.
+    func perch(_ on: Bool)
+}
+
+extension SpeechBubble {
+    func perch(_ on: Bool) {}
 }

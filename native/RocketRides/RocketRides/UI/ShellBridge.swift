@@ -37,8 +37,9 @@ enum ShellBridge {
         // The tutorial. Its bubble and pool are hidden while the robber talks (`body.robber-talk`).
         if let t = shell.tutorial, let coach = shell.coach, coach.isOpen(), !robberTalk {
             let a = t.anchorPoint().map { CGPoint(x: $0.x, y: $0.y) }
+            model.anchorLive.putBeside(.coach, coach.perched ? t.besidePoint().map { CGPoint(x: $0.x, y: $0.y) } : nil)
             say(model, .coach, key: "\(coach.serial)", title: coach.title, line: coach.line,
-                anchor: coach.tagged ? a : nil, typedOut: coach.cutShort)
+                anchor: coach.tagged ? a : nil, typedOut: coach.cutShort, perched: coach.perched)
         } else {
             hush(model, .coach)
         }
@@ -124,7 +125,8 @@ enum ShellBridge {
     }
 
     private static func say(_ model: HUDModel, _ channel: HUDModel.SpeechChannel, key: String, title: String, line: String,
-                            anchor: CGPoint?, tagOnly: Bool = false, quest: Bool = false, perChar: Double? = nil, typedOut: Bool = false) {
+                            anchor: CGPoint?, tagOnly: Bool = false, quest: Bool = false, perChar: Double? = nil, typedOut: Bool = false,
+                            perched: Bool = false) {
         model.anchorLive.put(channel, anchor)
         if let s = shown[channel], s.key == key, var b = model.bubbles[channel], b.id == s.hud {
             if typedOut && !b.typedOut {
@@ -137,6 +139,7 @@ enum ShellBridge {
                                       tagOnly: tagOnly, quest: quest)
         b.perChar = perChar
         b.typedOut = typedOut
+        b.perched = perched
         model.say(channel, b)
         shown[channel] = (key, b.id)
     }
@@ -146,6 +149,7 @@ enum ShellBridge {
         shown[channel] = nil
         model.say(channel, nil)
         model.anchorLive.put(channel, nil)
+        model.anchorLive.putBeside(channel, nil)
     }
 }
 

@@ -108,7 +108,9 @@ enum Speech {
 
     /// `placeSpeech`: a `w` × `h` box beside `target`, kept on screen; off-screen talkers pin it to
     /// the edge on the line to them.
-    static func placeSpeech(tx: Double, ty: Double, _ w: Double, _ h: Double, _ vw: Double, _ vh: Double, _ insets: Insets, tag: Bool = false) -> Placement {
+    /// `beside`: with no room above an on-screen target, stand beside it rather than below it (a
+    /// perched card, the rider's "Hey! Taxi!": hung below, it covers the rider it points at).
+    static func placeSpeech(tx: Double, ty: Double, _ w: Double, _ h: Double, _ vw: Double, _ vh: Double, _ insets: Insets, tag: Bool = false, beside: Bool = false) -> Placement {
         let minX = insets.left + EDGE
         let maxX = vw - insets.right - EDGE
         let minY = insets.top + HUD_TOP
@@ -125,12 +127,20 @@ enum Speech {
             let roof = tag ? insets.top + TAG_TOP : minY
             var top = ty - POINTER_GAP - h
             side = "bottom"
-            if top < roof && !tag {
-                top = ty + POINTER_GAP
-                side = "top"
+            if top < roof && beside {
+                // Beside the target at its height: to the right while that fits, else the left.
+                let right = tx + POINTER_GAP + w <= maxX
+                cx = right ? tx + POINTER_GAP + w / 2 : max(minX + w / 2, tx - POINTER_GAP - w / 2)
+                side = right ? "left" : "right"
+                cy = clamp(ty, minY + h / 2, max(minY + h / 2, maxY - h / 2))
+            } else {
+                if top < roof && !tag {
+                    top = ty + POINTER_GAP
+                    side = "top"
+                }
+                top = clamp(top, roof, max(roof, maxY - h))
+                cy = top + h / 2
             }
-            top = clamp(top, roof, max(roof, maxY - h))
-            cy = top + h / 2
         } else {
             let (cy0, cy1) = span(minY, maxY, h / 2 + POINTER_GAP)
             let mx = (cx0 + cx1) / 2
