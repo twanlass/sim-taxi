@@ -2366,6 +2366,13 @@ against), folded under the lawn when the gate goes. A wall smash no longer fires
 starburst, and a scrape or bump on the wall throws stone dust in `TaxiFx.freeWallSparks` instead of
 sparks.
 
+## The first rider ahead of the taxi (port of the web's `FIRST_PICKUP_AHEAD`)
+
+`FareSystem.pickAhead` draws the run's first pickup off the exits the taxi may legally take at its
+next junction (straight, right, left), then one legal move further on, before the old one-block
+draw; `FIRST_PICKUP_AHEAD` in `Fares.swift` turns it off. Written off the web in the cloud and not
+compiled there. Not ported: `?firstpickup=classic`.
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is
