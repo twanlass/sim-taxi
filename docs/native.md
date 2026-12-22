@@ -2617,3 +2617,13 @@ change does not bring half of it in. The port needs the arcs in the lane and rou
 the free-drive collider and lane assist, `nodeX`/`nodeZ` wherever Swift places something at a junction,
 the fares, fire and roadworks exclusions, and for
 the V the hairpin rule in `legalExits` and the skewed junctions' reach. Then delete that file and re-bake.
+
+## The rink's free skaters, not ported
+
+The web's holiday rink has three or four people skating freely, the girls in skating dresses and
+earmuffs and one of them doing spirals, jumps and spins ([rendering.md](rendering.md#the-holidays--gameholidaylightsjs-the-fir-in-citypropsjs),
+2026-12-22). The app still has the lanes (`?skating=classic`), which is why `tools/kit.mjs` still bakes
+the 25 coat-and-hair specimens and nothing else. The port needs girl specimens in the kit (the
+`hairdo`, `skirt` and `earmuffs` parts are merged into the torso, so each is another specimen, and
+the legs are `skaterTights`), `iceTrick` in `Person.swift`, and `createFreeRink` in `Rink.swift`, with
+the rink's rng drawn in the web's order.

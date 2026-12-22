@@ -2455,9 +2455,23 @@ same offset on the CPU (`treeSway.offsetAt`). A bulb on a building carries `NO_A
 water's fan is kept in `rinkIce`/`rinkIceEdge` under a plain lit material out of the snow cover
 (`rinkIceMesh`), a clear step bluer and darker than the snow round it or the rink is a patch of the
 same white; white boards half a unit high with a red cap stand just inside the shore. The ducks are
-gone and four to six skaters go round it (`game/rink.js`), all anticlockwise, on lanes 1.1 apart
-pulled in from the boards, leaning into the ends and easing behind whoever is ahead on their lane.
-They are the ordinary person posed by `iceSkate`, about a third of them at children's size.
+gone and three or four people skate on it (`game/rink.js`), each where they like: mostly round the
+way a rink goes, anticlockwise, but each on a line of their own, marks picked on round the rink
+at a random depth in from the boards and one in five straight across the middle. They steer round
+each other by where each pair will be at its *closest* (two skaters level and converging look
+clear on distance alone until they are shoulder to shoulder), ease off behind a skater ahead, turn
+in off the boards, and lean into every turn by speed times turn rate; under all that, a guard holds
+everyone 0.95 apart and 0.55 in from the boards (it acts on about 0.4% of pair-frames). The first two
+are girls and the last a boy: a girl wears a skating dress over pale tights, long hair or a
+ponytail and earmuffs, white or pink (`createPerson`'s `hairdo`, `skirt`, `earmuffs`). The first girl
+is the show-off. Every 4–8s she finds room (1.4 in from the boards, 2.6 from anyone, clear ice
+ahead for a jump) and throws the next of three moves: a **spiral**, a two-second glide with the free
+leg up behind and the arms out; a **jump**, a turn and a half 0.75 up and 0.6s in the air, tucked,
+landing into a spiral on one foot; a **spin**, curling to a stop and spinning upright, winding up from
+1 to 2.6 turns a second as the arms come up overhead, then skating off the way the spin leaves her
+facing (`person.iceTrick`). The taxi coming at her drops the move and she scatters like everybody else.
+About a third of the others are children, at three-quarter size. `?skating=classic` is the lanes
+([history](rendering-history.md#the-rink-skaters-in-lanes-until-2026-12-22)).
 
 **The taxi wears a Santa hat** (`geometry/santahat.js`, `setSantaHat` from main.js beside
 `setHoliday`): an oversized one, ~14px tall at play zoom over a ~31px car, on the back of the roof
