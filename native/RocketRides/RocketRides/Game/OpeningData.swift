@@ -75,8 +75,18 @@ struct LotSite {
     var entry = XZ(x: 0, z: 0)
     var approach = (d: 0, i: 0, j: 0)
     var merge = SiteMerge()
+    /// `site.reverse`: the gas station's lane driven the other way, by a free taxi in off the front.
+    var reverse: LotWay? = nil
     // The burger joint's, for game/ordertalk.js.
     var wallX1 = 0.0, orderZ = 0.0, pickupZ = 0.0
+}
+
+/// One way through a lot (game/drivethru.js `main` and `back`).
+struct LotWay {
+    var path = ChainPath([])
+    var enterS = 0.0, exitS = 0.0, holdS = 0.0
+    var stops: [Double] = []
+    var merge = SiteMerge()
 }
 
 struct OpeningData {
@@ -142,6 +152,11 @@ struct OpeningData {
             let a = o["approach"] as! [String: Any]
             s.approach = (n(a["d"]), n(a["i"]), n(a["j"]))
             s.merge = merge(o["merge"])
+            if let r = o["reverse"] as? [String: Any], let rp = r["path"] as? [String: Any] {
+                s.reverse = LotWay(path: ChainPath((rp["curves"] as! [Any]).map(curve)),
+                                   enterS: d(r["enterS"]), exitS: d(r["exitS"]), holdS: d(r["holdS"]),
+                                   stops: (r["stops"] as! [NSNumber]).map { $0.doubleValue }, merge: merge(r["merge"]))
+            }
             if let wall = o["wall"] as? [String: Any] { s.wallX1 = d(wall["x1"]) }
             s.orderZ = d(o["orderZ"]); s.pickupZ = d(o["pickupZ"])
             return s

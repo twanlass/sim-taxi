@@ -81,6 +81,10 @@ const PUMP_SPREAD = 1.8;
 const LANE_INSET = 3.3;
 /** Both quarter turns, tangent to a lane two units off its kerb — the joint's `TURN_R`. */
 const TURN_R = LANE_TO_KERB;
+/** The lane driven backwards (`reverse`): how far outside the front kerb it starts, and how far
+ *  past the back one it turns. */
+const REVERSE_IN = 1.5;
+const REVERSE_OUT = 0.35;
 /**
  * The pump island stands along the canopy's outer (+X) edge, its columns holding up that edge
  * (Tyler, 2026-11-29: "move the roof pillars and pump stuff to the outside edge"): this far in from
@@ -178,7 +182,34 @@ function pumpLane(block, laneX, pumpZ) {
   // leaves the back pump to the car queued behind it (`GAP` in game/drivethru.js, 4.2).
   const pumpS = enterS + (pumpZ - z0);
   const point = mergeArc.at(mergeArc.length);
+  // The same lane the other way, for a free-driven taxi that pulls in off the front (Joystick mode:
+  // `site.reverse` in game/drivethru.js). In over the +Z kerb, out over the −Z one and right onto
+  // that road's +X lane. It lands `REVERSE_OUT` + its radius from the +X kerb, inside the hold line,
+  // which would be a car running the light on the lanes; only a free taxi is ever sent this way, and
+  // no signal binds it. The turn waits until the car's middle is `REVERSE_OUT` past the kerb, so its
+  // inner side swings clear of the back post.
+  const revR = TURN_R - REVERSE_OUT;
+  const revRun = lineCurve({ x: laneX, z: z1 + REVERSE_IN }, { x: laneX, z: z0 - REVERSE_OUT });
+  const revArc = arcCurve({ x: laneX + revR, z: z0 - REVERSE_OUT }, revR, Math.PI, Math.PI / 2);
+  const revPath = chainCurves([revRun, revArc]);
+  const revPoint = revArc.at(revArc.length);
+  const revExitS = REVERSE_IN + (z1 - z0);
+  const reverse = {
+    path: revPath,
+    enterS: REVERSE_IN,
+    exitS: revExitS,
+    holdS: revExitS,
+    stops: [REVERSE_IN + (z1 - pumpZ)],
+    merge: {
+      point: revPoint,
+      d: DIR.PX,
+      i: block.bi + 1,
+      j: block.bj,
+      back: (lineX(block.bi + 1) - junctionReach(DIR.PX, block.bi + 1, block.bj)) - revPoint.x,
+    },
+  };
   return {
+    reverse,
     laneX,
     turnR: TURN_R,
     path,

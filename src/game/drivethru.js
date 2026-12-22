@@ -218,8 +218,16 @@ export function createDriveThru({
   dwells = { ambient: [ORDER_DWELL, PICKUP_DWELL], taxi: [TAXI_ORDER_DWELL, TAXI_PICKUP_DWELL] },
   serveOnArrival = false,
 }) {
-  const { path, enterS, exitS, holdS, merge } = site;
-  const stops = site.stops ?? [site.orderS, site.pickupS];
+  // The lane every car drives, and — on a site that has one — the same lane the other way
+  // (`site.reverse`), which only a free-driven taxi that pulled in over the far kerb is put on. One
+  // car wide, so a car on `back` has the lot to itself: it is taken only when the queue is empty, and
+  // the taxi's ticket keeps ambient cars out until it leaves.
+  const main = {
+    path: site.path, enterS: site.enterS, exitS: site.exitS, holdS: site.holdS, merge: site.merge,
+    stops: site.stops ?? [site.orderS, site.pickupS],
+  };
+  const back = site.reverse ?? null;
+  const { stops, enterS, holdS } = main;
   const lastStop = stops[stops.length - 1];
 
   /** Cars in the lot, front of the queue first. */
@@ -243,7 +251,7 @@ export function createDriveThru({
    * past it, and pointing along it. Only the entrance — a car that got onto the lot some other way
    * (over the pavement from the side) is not a car in the queue.
    */
-  function onTheLot(car) {
+  function onTheLot(car, { path, enterS } = main) {
     if (car.staged || car.crashed) return null;
     let best = null;
     for (let s = Math.max(0, enterS - FREE_KERB_BEFORE); s <= enterS + FREE_KERB_AFTER; s += 0.1) {
@@ -257,7 +265,6 @@ export function createDriveThru({
   }
 
   const inV = laneVec(site.approach.d);
-  const outV = laneVec(merge.d);
   /** Is this car on the mouth's own lane, in the right direction, and driveable? */
   const atTheMouth = (car) => !car.isTruck && !car.crashed && !car.staged
     && car.state === 'drive' && car.d === site.approach.d
@@ -276,13 +283,16 @@ export function createDriveThru({
   const fedRecently = (car) => clock - (fed.get(car) ?? -Infinity) < FED_COOLDOWN;
 
   /** Is there room on the lane the car is about to land on? */
-  const mergeClear = () => !cars.some((car) => {
-    if (car.crashed || car.staged) return false;
-    const dx = car.x - merge.point.x;
-    const dz = car.z - merge.point.z;
-    const along = dx * outV.x + dz * outV.z;
-    return Math.abs(dx * outV.z - dz * outV.x) < MERGE_LATERAL && along > -MERGE_BEHIND && along < MERGE_AHEAD;
-  });
+  const mergeClear = ({ merge }) => {
+    const outV = laneVec(merge.d);
+    return !cars.some((car) => {
+      if (car.crashed || car.staged) return false;
+      const dx = car.x - merge.point.x;
+      const dz = car.z - merge.point.z;
+      const along = dx * outV.x + dz * outV.z;
+      return Math.abs(dx * outV.z - dz * outV.x) < MERGE_LATERAL && along > -MERGE_BEHIND && along < MERGE_AHEAD;
+    });
+  };
 
   // Clamped: a car past its last stop (the shot's one pulling out) asks for one beyond the list.
   const dwellFor = (index, taxi = false) => {
@@ -297,29 +307,29 @@ export function createDriveThru({
    * from the module that lays it rather than recomputed here — the two have to be the same number
    * or the cars float over their own lane.
    */
-  function liftAt(s) {
+  function liftAt(s, { enterS, exitS }) {
     const up = smoothstep((s - (enterS - KERB_BEFORE)) / (KERB_BEFORE + KERB_AFTER));
     const down = smoothstep((s - (exitS - KERB_AFTER)) / (KERB_BEFORE + KERB_AFTER));
     return APRON_Y * (up - down);
   }
 
   /** Cruise speed for this part of the path — the arcs are corners and the lot is a car park. */
-  const cruiseAt = (s) => {
+  const cruiseAt = (s, { enterS, holdS }) => {
     if (s < enterS) return ENTRY_V;
     if (s < holdS) return LANE_V;
     return EXIT_V;
   };
 
   /** Where on the path a car standing at `s` is, and which way it is pointing. */
-  const poseAt = (s) => {
+  const poseAt = (s, { path } = main) => {
     const p = path.at(s);
     const t = path.tangentAt(s);
     return { x: p.x, z: p.z, yaw: Math.atan2(-t.z, t.x) };
   };
 
-  function take(car, s0, forTicket = null) {
+  function take(car, s0, forTicket = null, way = main) {
     const v = Math.min(car.v, ENTRY_CAP);
-    const pose = poseAt(s0);
+    const pose = poseAt(s0, way);
     // Staged *at* its pose rather than at the origin: `stageCar` primes the steering and wheel
     // differencers off the yaw it is handed, and a car staged pointing east and then placed
     // pointing north slams its front wheels lock to lock on the frame it turns in.
@@ -330,14 +340,15 @@ export function createDriveThru({
     car.v = v;
     car.prevV = v;
     car.stageSignal = 'right';
-    queue.push({ car, s: s0, v, next: 0, wait: 0, dwell: dwellFor(0, Boolean(forTicket)),
+    queue.push({ car, way, s: s0, v, next: 0, wait: 0, dwell: dwellFor(0, Boolean(forTicket)),
       held: 0, mounted: false, dropped: false, ticket: forTicket });
     if (forTicket) forTicket.stage = 'inlot';
   }
 
   /** Everything a staged car needs written for it, since it is out of every loop that would. */
   function place(entry, dt) {
-    const { car } = entry;
+    const { car, way } = entry;
+    const { path, enterS, exitS, holdS } = way;
     const p = path.at(entry.s);
     const t = path.tangentAt(entry.s);
     car.x = p.x;
@@ -348,7 +359,7 @@ export function createDriveThru({
     // What the idle bob is scaled by. Written here because the loop that maintains it is one of
     // the ones a staged car skips.
     car.speedFactor = entry.v / SPEED;
-    car.kerbLift = liftAt(entry.s);
+    car.kerbLift = liftAt(entry.s, way);
     // Indicating on the way in and on the way out, and nothing in between: a car crossing a lot is
     // not signalling a turn, and a blinker held for the whole visit reads as a fault.
     car.stageSignal = entry.s < enterS || entry.s >= holdS ? 'right' : null;
@@ -388,6 +399,10 @@ export function createDriveThru({
       const s0 = onTheLot(ticket.car);
       if (s0 != null && queue.length < CAPACITY && (!queue.length || queue[queue.length - 1].s >= s0 + GAP)) {
         take(ticket.car, s0, ticket);
+      } else if (back && s0 == null && !queue.length) {
+        // In over the far kerb (Joystick mode, 2026-12-22): the lane driven the other way.
+        const s1 = onTheLot(ticket.car, back);
+        if (s1 != null) take(ticket.car, s1, ticket, back);
       }
     }
     if (ticket?.stage === 'invited' && !ticket.free && atTheMouth(ticket.car)) {
@@ -431,6 +446,7 @@ export function createDriveThru({
     // Front of the queue first, so each car has its leader's settled position to measure against.
     for (let index = 0; index < queue.length; index++) {
       const entry = queue[index];
+      const { path, stops, holdS } = entry.way;
 
       // A wreck in the lot stays where it is. Only the taxi can be one — ambient cars in here are
       // out of the collision test entirely (see the top of this file) — and it is how a run that
@@ -450,7 +466,7 @@ export function createDriveThru({
       } else if (entry.s < holdS) {
         // Past the last window and up to the kerb. The question closes at the line, exactly as it
         // would in traffic: a car half way round the last arc is committed.
-        if (!mergeClear() && entry.held < HOLD_MAX) {
+        if (!mergeClear(entry.way) && entry.held < HOLD_MAX) {
           entry.held += dt;
           limit = holdS;
         }
@@ -463,7 +479,7 @@ export function createDriveThru({
       // shuffle forward the way one does — each car's cap is set by where the car ahead of it got
       // to, so the whole line eases rather than lurching.
       const room = Math.max(0, limit - entry.s);
-      const cap = Math.min(cruiseAt(entry.s), Math.sqrt(2 * BRAKE * room));
+      const cap = Math.min(cruiseAt(entry.s, entry.way), Math.sqrt(2 * BRAKE * room));
       entry.v = cap < entry.v
         ? Math.max(cap, entry.v - BRAKE * dt)
         : Math.min(cap, entry.v + ACCEL * dt);
@@ -498,8 +514,9 @@ export function createDriveThru({
     // lane it wants is not in the network, which the site filter rules out — but if it ever does,
     // the car simply stays at the merge point and tries again next frame rather than being dropped
     // on nothing.
-    while (queue.length && queue[0].s >= path.total) {
+    while (queue.length && queue[0].s >= queue[0].way.path.total) {
       const entry = queue[0];
+      const { merge } = entry.way;
       const v = entry.v;
       if (!releaseCar(entry.car, merge.d, merge.i, merge.j, merge.back)) break;
       // Speed survives the handover: a car that arrives on the lane at a standstill has visibly
@@ -552,7 +569,7 @@ export function createDriveThru({
       if (!car) break;
       const pose = poseAt(spot.s);
       stageCar(car, pose.x, pose.z, pose.yaw);
-      queue.push({ car, s: spot.s, v: 0, next: spot.next, wait: 0, dwell: dwellFor(spot.next),
+      queue.push({ car, way: main, s: spot.s, v: 0, next: spot.next, wait: 0, dwell: dwellFor(spot.next),
         held: 0, mounted: true, dropped: false });
     }
     // One frame's worth of placement, with no time passing: enough to write every transform.

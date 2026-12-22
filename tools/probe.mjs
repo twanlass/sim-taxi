@@ -1900,8 +1900,10 @@ if (GAS_MODE !== 'classic') {
       obst.push({ x0: isl.x - 0.11, x1: isl.x + 0.11, z0: bz - 0.11, z1: bz + 0.11 });
     }
     let clear = Infinity;
-    for (let t = 0; t <= site.path.total; t += 0.1) {
-      const q = site.path.at(t), tg = site.path.tangentAt(t);
+    // Both ways through: the lane, then the lane driven from the front.
+    const ways = [site.path, site.reverse.path].flatMap((path) => Array.from({ length: Math.floor(path.total / 0.1) + 1 },
+      (_, n) => ({ q: path.at(n * 0.1), tg: path.tangentAt(n * 0.1) })));
+    for (const { q, tg } of ways) {
       for (const o of obst) {
         for (const [ox, oz] of [[o.x0, o.z0], [o.x1, o.z0], [o.x0, o.z1], [o.x1, o.z1]]) {
           const dx = ox - q.x, dz = oz - q.z;
@@ -2013,6 +2015,16 @@ if (GAS_MODE !== 'classic') {
       const turnIn = drive(inP.x, inP.z, Math.atan2(-inT.z, inT.x), 4, 40);
       check('gas station: a free taxi driving past the mouth stays on the road; one over the entrance kerb is taken in and let out',
         !past.took && turnIn.took && turnIn.out, `past taken ${past.took}; turned in: taken ${turnIn.took}, out ${turnIn.out}`);
+      // ...and from the front: past that kerb is past it, over it is filled up and let out the back.
+      if (site.reverse) {
+        const paidWas = paid;
+        const by = drive(site.reverse.path.at(0).x + 14, site.merge.point.z, Math.PI, 8, 4);
+        const f = site.reverse.path.at(0);
+        const front = drive(f.x + 0.8, f.z + 1.5, Math.PI / 2 + 0.3, 4, 60);
+        check('gas station: a free taxi in over the front kerb is filled up and let out the back; one driving past is not',
+          !by.took && front.took && front.out && paid === paidWas + 1 && taxi.z < site.bounds.z0,
+          `past taken ${by.took}; taken ${front.took}, out ${front.out}, paid ${paid - paidWas}`);
+      }
     }
   }
   createLayout(makeRng(seed));

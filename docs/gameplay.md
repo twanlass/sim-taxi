@@ -4927,7 +4927,10 @@ Two consequences worth knowing:
 **Tap the gas station.** Every city has one (it used to roll against the car wash). The taxi drives
 round to the forecourt, turns in off the street along the block's −Z edge (behind the store), rolls
 under the canopy, stops beside the front pump while the Loco dial fills, and drives straight out over
-the +Z kerb, toward the camera. In Joystick mode the way in is that same back kerb. It ran the other
+the +Z kerb, toward the camera. In Joystick mode
+the taxi can be driven in over either kerb: from the front it runs the same lane backwards
+(`site.reverse`), stops at the same pump and is let out onto the back street, and it is taken only
+while no other car is in the lane. A tap and the ambient cars always go back to front. It ran the other
 way until 2026-12-22, in at the front and out through the +X kerb, which kept a post and a pump off
 the canopy's far corner (`pumpLane` in `city/gasstation.js`). Ambient cars fill up
 there too, now and then (`GAS_ENTER_CHANCE` in main.js), so the pump is seen working before anyone

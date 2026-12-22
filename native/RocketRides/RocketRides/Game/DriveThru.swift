@@ -66,8 +66,10 @@ final class DriveThru {
         var mounted: Bool
         var dropped = false
         var ticket: Ticket?
-        init(car: Car, s: Double, v: Double, next: Int, dwell: Double, mounted: Bool, ticket: Ticket?) {
-            self.car = car; self.s = s; self.v = v; self.next = next; self.dwell = dwell; self.mounted = mounted; self.ticket = ticket
+        /// Which way through the lot: the lane, or the lane reversed.
+        let way: LotWay
+        init(car: Car, way: LotWay, s: Double, v: Double, next: Int, dwell: Double, mounted: Bool, ticket: Ticket?) {
+            self.car = car; self.way = way; self.s = s; self.v = v; self.next = next; self.dwell = dwell; self.mounted = mounted; self.ticket = ticket
         }
     }
     struct Dwells { var ambient = [ORDER_DWELL, PICKUP_DWELL]; var taxi = [TAXI_ORDER_DWELL, TAXI_PICKUP_DWELL] }
@@ -79,6 +81,9 @@ final class DriveThru {
     let dwells: Dwells
     let serveOnArrival: Bool
     private let APRON_Y: Double
+    private let main: LotWay
+    /// The same lane the other way, for a free taxi in over the far kerb; it has the lot to itself.
+    private let back: LotWay?
     private let stops: [Double]
     private let lastStop: Double
     private(set) var queue: [Entry] = []
@@ -94,23 +99,25 @@ final class DriveThru {
          serveOnArrival: Bool = false, apronY: Double = OpeningData.shared.APRON_Y) {
         self.site = site; self.cars = cars; self.rng = rng; self.enterChance = enterChance; self.dwells = dwells
         self.serveOnArrival = serveOnArrival; APRON_Y = apronY
+        main = LotWay(path: site.path, enterS: site.enterS, exitS: site.exitS, holdS: site.holdS, stops: site.stops, merge: site.merge)
+        back = site.reverse
         stops = site.stops
         lastStop = site.stops[site.stops.count - 1]
     }
 
     /// A free-driven taxi that has turned in by hand: where along the path it is, or nil.
-    private func onTheLot(_ car: Car) -> Double? {
+    private func onTheLot(_ car: Car, _ way: LotWay) -> Double? {
         if car.staged || car.crashed { return nil }
         var best: (s: Double, d: Double)? = nil
-        var s = max(0, site.enterS - FREE_KERB_BEFORE)
-        while s <= site.enterS + FREE_KERB_AFTER {
-            let p = site.path.at(s)
+        var s = max(0, way.enterS - FREE_KERB_BEFORE)
+        while s <= way.enterS + FREE_KERB_AFTER {
+            let p = way.path.at(s)
             let d = hypot(p.x - car.x, p.z - car.z)
             if best == nil || d < best!.d { best = (s, d) }
             s += 0.1
         }
         guard let best, best.d <= FREE_ON_LOT else { return nil }
-        let t = site.path.tangentAt(best.s)
+        let t = way.path.tangentAt(best.s)
         return cos(car.yaw) * t.x - sin(car.yaw) * t.z > 0.5 ? best.s : nil
     }
     private func atTheMouth(_ car: Car) -> Bool {
@@ -123,9 +130,9 @@ final class DriveThru {
     var isGuest: (Car) -> Bool = { $0.guest }
     private func eligible(_ car: Car) -> Bool { !car.isTaxi && !car.police && !isGuest(car) && atTheMouth(car) }
     private func fedRecently(_ car: Car) -> Bool { clock - (fed[ObjectIdentifier(car)] ?? -Double.infinity) < FED_COOLDOWN }
-    private func mergeClear() -> Bool {
-        let m = site.merge.point
-        let v = laneVec(site.merge.d)
+    private func mergeClear(_ way: LotWay) -> Bool {
+        let m = way.merge.point
+        let v = laneVec(way.merge.d)
         return !cars().contains { car in
             if car.crashed || car.staged { return false }
             let dx = car.x - m.x
@@ -139,48 +146,50 @@ final class DriveThru {
         let base = list[min(index, list.count - 1)]
         return taxi ? base : base + rng.range(0, DWELL_JITTER)
     }
-    private func liftAt(_ s: Double) -> Double {
-        let up = smoothstep((s - (site.enterS - KERB_BEFORE)) / (KERB_BEFORE + KERB_AFTER))
-        let down = smoothstep((s - (site.exitS - KERB_AFTER)) / (KERB_BEFORE + KERB_AFTER))
+    private func liftAt(_ s: Double, _ way: LotWay) -> Double {
+        let up = smoothstep((s - (way.enterS - KERB_BEFORE)) / (KERB_BEFORE + KERB_AFTER))
+        let down = smoothstep((s - (way.exitS - KERB_AFTER)) / (KERB_BEFORE + KERB_AFTER))
         return APRON_Y * (up - down)
     }
-    private func cruiseAt(_ s: Double) -> Double {
-        if s < site.enterS { return ENTRY_V }
-        if s < site.holdS { return LANE_V }
+    private func cruiseAt(_ s: Double, _ way: LotWay) -> Double {
+        if s < way.enterS { return ENTRY_V }
+        if s < way.holdS { return LANE_V }
         return EXIT_V
     }
-    private func poseAt(_ s: Double) -> (x: Double, z: Double, yaw: Double) {
-        let p = site.path.at(s)
-        let t = site.path.tangentAt(s)
+    private func poseAt(_ s: Double, _ way: LotWay) -> (x: Double, z: Double, yaw: Double) {
+        let p = way.path.at(s)
+        let t = way.path.tangentAt(s)
         return (p.x, p.z, atan2(-t.z, t.x))
     }
-    private func take(_ car: Car, _ s0: Double, _ forTicket: Ticket? = nil) {
+    private func take(_ car: Car, _ s0: Double, _ forTicket: Ticket? = nil, _ along: LotWay? = nil) {
+        let way = along ?? main
         let v = min(car.v, ENTRY_CAP)
-        let pose = poseAt(s0)
+        let pose = poseAt(s0, way)
         stageCar(car, pose.x, pose.z, pose.yaw)
         car.v = v
         car.prevV = v
         car.stageSignal = "right"
-        queue.append(Entry(car: car, s: s0, v: v, next: 0, dwell: dwellFor(0, forTicket != nil), mounted: false, ticket: forTicket))
+        queue.append(Entry(car: car, way: way, s: s0, v: v, next: 0, dwell: dwellFor(0, forTicket != nil), mounted: false, ticket: forTicket))
         if let forTicket { forTicket.stage = "inlot" }
     }
     private func place(_ entry: Entry, _ dt: Double) {
         let car = entry.car
-        let p = site.path.at(entry.s)
-        let t = site.path.tangentAt(entry.s)
+        let way = entry.way
+        let p = way.path.at(entry.s)
+        let t = way.path.tangentAt(entry.s)
         car.x = p.x
         car.z = p.z
         car.yaw = atan2(-t.z, t.x)
         car.v = entry.v
         car.travelled += entry.v * dt
         car.speedFactor = entry.v / SPEED
-        car.kerbLift = liftAt(entry.s)
-        car.stageSignal = entry.s < site.enterS || entry.s >= site.holdS ? "right" : nil
-        if !entry.mounted && entry.s > site.enterS {
+        car.kerbLift = liftAt(entry.s, way)
+        car.stageSignal = entry.s < way.enterS || entry.s >= way.holdS ? "right" : nil
+        if !entry.mounted && entry.s > way.enterS {
             entry.mounted = true
             car.pitchV += KERB_PITCH
         }
-        if !entry.dropped && entry.s > site.exitS {
+        if !entry.dropped && entry.s > way.exitS {
             entry.dropped = true
             car.pitchV -= KERB_PITCH
         }
@@ -191,8 +200,11 @@ final class DriveThru {
         clock += dt
         func room() -> Bool { queue.count < CAPACITY && (queue.isEmpty || queue[queue.count - 1].s >= GAP) }
         if let t = ticket, t.stage == "invited", t.free {
-            if let s0 = onTheLot(t.car), queue.count < CAPACITY, queue.isEmpty || queue[queue.count - 1].s >= s0 + GAP {
-                take(t.car, s0, t)
+            if let s0 = onTheLot(t.car, main) {
+                if queue.count < CAPACITY && (queue.isEmpty || queue[queue.count - 1].s >= s0 + GAP) { take(t.car, s0, t) }
+            } else if let back, queue.isEmpty, let s1 = onTheLot(t.car, back) {
+                // In over the far kerb: the lane driven the other way.
+                take(t.car, s1, t, back)
             }
         }
         if let t = ticket, t.stage == "invited", !t.free, atTheMouth(t.car) {
@@ -228,23 +240,25 @@ final class DriveThru {
         }
         for index in 0..<queue.count {
             let entry = queue[index]
+            let way = entry.way
+            let stops = way.stops
             if entry.car.crashed {
                 entry.v = 0
                 entry.car.v = 0
                 continue
             }
-            var limit = site.path.total
+            var limit = way.path.total
             if entry.next < stops.count {
                 limit = stops[entry.next]
-            } else if entry.s < site.holdS {
-                if !mergeClear() && entry.held < HOLD_MAX {
+            } else if entry.s < way.holdS {
+                if !mergeClear(way) && entry.held < HOLD_MAX {
                     entry.held += dt
-                    limit = site.holdS
+                    limit = way.holdS
                 }
             }
             if index > 0 { limit = min(limit, queue[index - 1].s - GAP) }
             let room2 = max(0, limit - entry.s)
-            let cap = min(cruiseAt(entry.s), (2 * LOT_BRAKE * room2).squareRoot())
+            let cap = min(cruiseAt(entry.s, way), (2 * LOT_BRAKE * room2).squareRoot())
             entry.v = cap < entry.v ? max(cap, entry.v - LOT_BRAKE * dt) : min(cap, entry.v + LOT_ACCEL * dt)
             entry.s = min(limit, entry.s + entry.v * dt)
             if entry.next < stops.count && entry.s >= stops[entry.next] - 0.06 && entry.v < 0.25 {
@@ -262,9 +276,9 @@ final class DriveThru {
             }
             place(entry, dt)
         }
-        while let entry = queue.first, entry.s >= site.path.total {
+        while let entry = queue.first, entry.s >= entry.way.path.total {
             let v = entry.v
-            let m = site.merge
+            let m = entry.way.merge
             if !releaseCar(entry.car, m.d, m.i, m.j, m.back) { break }
             entry.car.v = v
             entry.car.prevV = v
@@ -290,9 +304,9 @@ final class DriveThru {
             guard let car = cars().first(where: { c in
                 !c.isTaxi && !c.isTruck && !c.police && !isGuest(c) && !c.crashed && !c.staged && c.state == "drive"
             }) else { break }
-            let pose = poseAt(spot.s)
+            let pose = poseAt(spot.s, main)
             stageCar(car, pose.x, pose.z, pose.yaw)
-            queue.append(Entry(car: car, s: spot.s, v: 0, next: spot.next, dwell: dwellFor(spot.next), mounted: true, ticket: nil))
+            queue.append(Entry(car: car, way: main, s: spot.s, v: 0, next: spot.next, dwell: dwellFor(spot.next), mounted: true, ticket: nil))
         }
         for entry in queue { place(entry, 0) }
     }
