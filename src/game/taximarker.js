@@ -28,8 +28,9 @@ import { MARKER_OUTLINE_PX } from './camera.js';
 // (TAXI_SCALE included), and the triangle stands clear of it by a pixel gap rather than a world one
 // (GAP_PX), so the car never looks capped at any zoom.
 const ROOF_Y = 2.2;
-// Pixels between the roof and the triangle's point, before the bob.
-const GAP_PX = 10;
+// Pixels between the roof and the triangle's point. 10 until 2026-12-22, when Tyler asked for it
+// "up a bit": at 10 the point sat on the roof sign, and on the holiday Santa hat it touched it.
+const GAP_PX = 22;
 // The triangle, in CSS px. The taxi is ~30px long at phone play zoom (1 unit ≈ 8.1px, 4 units long
 // drawn), so 18 across is about half the car — big enough to find at a glance, small enough not to
 // be the biggest thing on the road.
@@ -70,7 +71,8 @@ export function createTaxiMarker({ root, project, taxi }) {
       on = show;
       el.classList.toggle('is-on', show);
     }
-    // Tracked while fading out too, or it would slide off the car it is leaving.
+    // Tracked while fading out too, or it would slide off the car it is leaving. `project` is the
+    // shake-free one (main.js `projectSteady`): the triangle holds still while a hit jolts the frame.
     const p = project(taxi.x, ROOF_Y, taxi.z);
     // Anchored on the point: the element's bottom centre sits GAP_PX above the roof.
     const x = p.x - vw / 2;

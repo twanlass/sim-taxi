@@ -6,7 +6,7 @@ import simd
 // in viewport points. The UI draws the shape.
 
 private let ROOF_Y = 2.2
-private let GAP_PX = 10.0
+private let GAP_PX = 22.0
 private let W = 18.0
 private let H = 15.0
 let MARKER_OUTLINE_PX = 1.5         // game/camera.js
