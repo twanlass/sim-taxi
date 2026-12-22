@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 // game/iris.js: the iris-out that ends a run. The model (how far in, the hole's radius, the
 // closing shot's zoom) is here; the wipe itself is a screen effect.
@@ -48,7 +49,7 @@ enum Iris {
 
 final class IrisOut {
     struct Spot { var x: Double; var y: Double?; var z: Double }
-    struct Painted { var cx = 0.0, cy = 0.0, r = 0.0; var black = false }
+    struct Painted { var cx = 0.0, cy = 0.0, r = 0.0; var black = false; var hold = 0.0 }
     /// World point to screen px; px per world unit; the screen's size in px.
     private let project: (Double, Double, Double) -> (x: Double, y: Double)
     private let pxPerUnit: () -> Double
@@ -69,8 +70,9 @@ final class IrisOut {
         let at = spot!()
         let c = project(at.x, at.y ?? 0.6, at.z)
         let far = hypot(max(c.x, width - c.x), max(c.y, height - c.y)) + 2
-        let r = Iris.irisRadius(ms, far, Iris.HOLD_RADIUS * pxPerUnit())
-        painted = Painted(cx: c.x, cy: c.y, r: r, black: r <= 0.5)
+        let hold = Iris.HOLD_RADIUS * pxPerUnit()
+        let r = Iris.irisRadius(ms, far, hold)
+        painted = Painted(cx: c.x, cy: c.y, r: r, black: r <= 0.5, hold: hold)
     }
     /// A tap on the overlay (`pointerdown`).
     func tap() {
@@ -107,6 +109,8 @@ final class IrisOut {
     }
     /// Running (closing, holding or shut), and not yet handed over.
     func active() -> Bool { spot != nil && ms < Iris.MS }
+    /// iris.js `held()`: closed down onto the subject (the hold, the pinch, or the black after it).
+    func held() -> Bool { spot != nil && ms >= Iris.CLOSE_MS }
     /// Has run to the end and is holding the screen black.
     func done() -> Bool { spot != nil && ms >= Iris.MS }
     /// The closing shot's zoom multiplier for this frame: 1 when not running.
@@ -119,4 +123,25 @@ final class IrisOut {
         painted = Painted()
     }
     func elapsed() -> Double { ms }
+}
+
+/// game/polaroid.js `stillCrop` and its constants: the run-end still's crop, 16:10, round the
+/// iris's circle (points, with `hold` its radius) and slid back inside the frame. In drawable px.
+enum RunEndStill {
+    static let ASPECT = 1.6
+    /// Device pixels wide, at most: ~2x its largest on-screen width (320pt).
+    static let WIDTH = 640.0
+    /// How tall it frames the circle, in hold radii.
+    static let FRAME = 2.6
+
+    static func crop(width cw: Double, height ch: Double, scale: Double, at: IrisOut.Painted) -> CGRect {
+        var h = at.hold * FRAME * scale
+        var w = h * ASPECT
+        let fit = min(1, cw / w, ch / h)
+        w *= fit
+        h *= fit
+        let x = min(cw - w, max(0, at.cx * scale - w / 2))
+        let y = min(ch - h, max(0, at.cy * scale - h / 2))
+        return CGRect(x: x.rounded(.down), y: y.rounded(.down), width: w.rounded(.down), height: h.rounded(.down))
+    }
 }

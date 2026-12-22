@@ -1744,12 +1744,82 @@ final class Renderer {
         print(String(format: "[spike] gpu ms median %.3f (p10 %.3f, p90 %.3f, n %d)", spans[n / 2], spans[n / 10], spans[n * 9 / 10], n))
     }
 
+    // MARK: - Run-end still
+
+    /// The run-end card's still (game/polaroid.js `wide`): the next `frame` draws the city into an
+    /// offscreen texture of the drawable's size instead of the drawable, copies `crop` (drawable px)
+    /// back, and hands `done` a CGImage on the main thread. That frame presents nothing, so the
+    /// screen holds the one before it — the iris's hold, where nothing on screen moves. It cannot be
+    /// a second encode beside the live one: an encode consumes per-frame state (the weather's maps
+    /// are let go once uploaded), and the drawable is `framebufferOnly`, so it cannot be copied from.
+    struct StillRequest {
+        var crop: CGRect
+        /// The image's size: the crop scaled down to what the card shows (RunEndStill).
+        var outW: Int
+        var outH: Int
+        var done: (CGImage?) -> Void
+    }
+    var stillRequest: StillRequest? = nil
+    private var stillTarget: MTLTexture? = nil
+
+    private func captureStill(_ req: StillRequest, layer: CAMetalLayer) {
+        let w = Int(layer.drawableSize.width), h = Int(layer.drawableSize.height)
+        let cx = max(0, min(w - 1, Int(req.crop.minX))), cy = max(0, min(h - 1, Int(req.crop.minY)))
+        let cw = max(1, min(w - cx, Int(req.crop.width))), ch = max(1, min(h - cy, Int(req.crop.height)))
+        guard w > 0, h > 0 else { inFlight.signal(); req.done(nil); return }
+        if stillTarget == nil || stillTarget!.width != w || stillTarget!.height != h {
+            let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.colorFormat, width: w, height: h, mipmapped: false)
+            td.usage = [.renderTarget, .shaderRead, .shaderWrite]   // shaderWrite: MetalFX's output, when on
+            td.storageMode = .private
+            stillTarget = device.makeTexture(descriptor: td)
+        }
+        guard let tex = stillTarget, let buf = device.makeBuffer(length: cw * ch * 4, options: .storageModeShared) else {
+            inFlight.signal(); req.done(nil); return
+        }
+        let cb = queue.makeCommandBuffer()!
+        let rw = settings.metalFX ? Int((CGFloat(w) * settings.scale / layer.contentsScale).rounded()) : w
+        let rh = settings.metalFX ? Int((CGFloat(h) * settings.scale / layer.contentsScale).rounded()) : h
+        encode(cb, target: tex, renderW: rw, renderH: rh)
+        let b = cb.makeBlitCommandEncoder()!
+        b.copy(from: tex, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: cx, y: cy, z: 0),
+               sourceSize: MTLSize(width: cw, height: ch, depth: 1),
+               to: buf, destinationOffset: 0, destinationBytesPerRow: cw * 4, destinationBytesPerImage: cw * ch * 4)
+        b.endEncoding()
+        let done = req.done
+        let ow = max(1, min(req.outW, cw)), oh = max(1, min(req.outH, ch))
+        cb.addCompletedHandler { [inFlight] cb in
+            inFlight.signal()
+            var image: CGImage? = nil
+            if cb.error == nil {
+                let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+                let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+                // Scaled down to the still's own size here, off the main thread: the crop is up to
+                // a third of a 3x screen, and the card never shows it wider than 320pt.
+                if let src = CGContext(data: buf.contents(), width: cw, height: ch, bitsPerComponent: 8, bytesPerRow: cw * 4,
+                                       space: cs, bitmapInfo: info.rawValue)?.makeImage(),
+                   let out = CGContext(data: nil, width: ow, height: oh, bitsPerComponent: 8, bytesPerRow: 0,
+                                       space: cs, bitmapInfo: info.rawValue) {
+                    out.interpolationQuality = .high
+                    out.draw(src, in: CGRect(x: 0, y: 0, width: ow, height: oh))
+                    image = out.makeImage()
+                }
+            }
+            DispatchQueue.main.async { done(image) }
+        }
+        cb.commit()
+    }
+
     // MARK: - Live loop
 
     private let stats = Stats()
 
     func frame(layer: CAMetalLayer) {
         guard inFlight.wait(timeout: .now() + 0.1) == .success else { return }
+        if let req = stillRequest {
+            stillRequest = nil
+            captureStill(req, layer: layer)
+            return
+        }
         guard let drawable = layer.nextDrawable() else { inFlight.signal(); return }
         let cb = queue.makeCommandBuffer()!
         let w = drawable.texture.width, h = drawable.texture.height

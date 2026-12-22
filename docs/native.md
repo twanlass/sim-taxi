@@ -543,6 +543,14 @@ strings compare as numbers).
   settles on the ending's spot at `endZoom × iris.zoom()`; a timeout looks at the lost fare's
   corner and the shift's end at the taxi, both at `TIMEOUT_ZOOM`. The flow's iris hooks start and
   tick the iris; the HUD's `IrisView` draws `iris.painted` and a tap on it calls `iris.tap()`.
+- *The run-end still* (web #954, `PHOTO.HOLD`). On the first frame the iris is held and still
+  open, `CrashWire.takeStillRequest()` answers its painted circle; `App.askForStill` turns it into
+  `RunEndStill.crop` (drawable px, 16:10, 2.6 hold radii tall) and sets `renderer.stillRequest`.
+  The renderer's next `frame` draws into an offscreen texture instead of the drawable (one frame
+  not presented, under the iris's hold), blits the crop back, scales it to ≤640 px wide and hands
+  `CrashWire.still` a CGImage on main. The bridge puts it on `RunEnd.still`; `RunEndView` shows it
+  under the reason, opening as a growing circle. No fallback frame: a skipped iris or Reduce Motion
+  leaves the card without a picture (the web falls back to the replay's centred frame).
 - *Reset* (L8768-8892), as `RunFlow`'s steps: the replay, the tape, the iris, the wreckage (the
   taxi's group comes back), the crush, the effects burnt out four times by `BURN_OUT_STEP`, the
   thrown driver, both windscreens, `carDamage`, the wrecks revived (and their paint put back),

@@ -422,6 +422,7 @@ final class GameView: UIView {
             GameUI.shared.feed(game, size: bounds.size)
             t2 = CACurrentMediaTime()
             syncRenderer()
+            askForStill(game)
             t3 = CACurrentMediaTime()
         }
         // Under a shut iris the screen is black: draw nothing. Asking for a drawable there is also
@@ -456,6 +457,18 @@ final class GameView: UIView {
         log(String(format: "[hitch] t=%.2f game %.1f feed %.1f sync %.1f encode %.1f between %.1f ms screen %@",
                    t0, (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, (t4 - t3) * 1000, outside * 1000,
                    "\(GameUI.shared.model.screen)"))
+    }
+
+    /// The run-end still (game/polaroid.js PHOTO.HOLD): on the first frame the iris is down on its
+    /// subject, this frame is drawn offscreen and cropped round the circle instead of presented.
+    private func askForStill(_ game: Game) {
+        guard let renderer, let crash = game.crash, let at = crash.takeStillRequest(), bounds.width > 0 else { return }
+        let ds = metalLayer.drawableSize
+        let crop = RunEndStill.crop(width: Double(ds.width), height: Double(ds.height),
+                                    scale: Double(ds.width / bounds.width), at: at)
+        let outW = Int(min(RunEndStill.WIDTH, Double(crop.width)))
+        let outH = Int((Double(outW) / RunEndStill.ASPECT).rounded())
+        renderer.stillRequest = .init(crop: crop, outW: outW, outH: outH) { [weak crash] image in crash?.still = image }
     }
 
     /// Hands the frame's state to the renderer: the vehicles' instances and the game's camera.
