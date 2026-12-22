@@ -1,4 +1,4 @@
-import { createSpeech } from './speech.js';
+import { createSpeech, perchOff } from './speech.js';
 
 // The opening tutorial. Two things a new player cannot work out by looking:
 //
@@ -57,11 +57,19 @@ const TITLE = 'Tip';
 const RIDER_TITLE = 'Rider';
 const HAIL_CLASSIC = typeof location !== 'undefined'
   && new URLSearchParams(location.search).get('hail') === 'classic';
+// The rider's line stands on the rider, pointer and all, rather than docking with a "…" tag on them
+// (Tyler, 2026-12-22: "put the actual speech bubble on the marker, not have the little chat ... and
+// then the text over the taxi"). It drops the "Rider" title with it: the pointer is the attribution.
+// `?hailbubble=classic` docks it as before; `?hail=classic` is the old "Tip" line, docked.
+const riderPerched = !HAIL_CLASSIC && !perchOff();
 
 // Where the pointer touches, in world units up from the ground. A rider's crystal floats over their
 // head with its top point at ~7.4 at the peak of its bounce, so the bubble stands on that rather than
 // covering it; the taxi's is just over its roof.
 const RIDER_TIP_Y = 8;
+// With no room over the marker, the rider's perched card stands beside them and points here instead:
+// the figure's shoulders, under the floating pie rather than at the air above it.
+const RIDER_SIDE_Y = 1.6;
 const TAXI_TIP_Y = 2.8;
 
 // A beat between the city finishing its entrance and the tutorial saying anything. This was a
@@ -194,6 +202,7 @@ export function createTutorial({
   isOver = () => false, isBlocked = () => false, isQuiet = () => false,
   shouldIgnoreTap = () => false,
   onRunning = () => {},
+  pickRider = () => {},
 }) {
   const root = document.getElementById('coach');
   const idle = {
@@ -234,6 +243,7 @@ export function createTutorial({
   // the two stay on one figure.
   const atTaxi = () => project(taxi.x, TAXI_TIP_Y, taxi.z);
   const atRider = () => (spotAt ? project(spotAt.x, RIDER_TIP_Y, spotAt.z) : null);
+  const besideRider = () => (spotAt ? project(spotAt.x, RIDER_SIDE_Y, spotAt.z) : null);
 
   /**
    * Aim and size the pool for this frame. Cheap — four custom properties on one div. Anchored in
@@ -334,7 +344,18 @@ export function createTutorial({
   // `isBlocked` matters as much as the pan guard here: the Home Screen screen is a full-bleed
   // overlay above this one that waits to be tapped, and the tap that dismisses *it* would otherwise
   // bubble straight through and burn a beat the player never saw.
-  const onTap = () => { if (!shouldIgnoreTap() && !isBlocked()) bubble.tap(); };
+  //
+  // The rider's line stands on the rider (`perch`), so the card is now over the very figure the
+  // lesson is to press, and the card takes its own taps (index.html, `#coach .speech-card`). A tap
+  // on it is a tap on them: it picks the rider rather than closing the line over a taxi that has
+  // not moved.
+  const onTap = (event) => {
+    if (shouldIgnoreTap() || isBlocked()) return;
+    if (state.step === 'rider' && riderPerched && event?.target?.closest?.('.speech-card')) {
+      pickRider(waitingFare());
+    }
+    bubble.tap();
+  };
   window.addEventListener('click', onTap);
 
   /**
@@ -420,8 +441,8 @@ export function createTutorial({
       // screen when it starts talking about them.
       if (!controller.isGliding()) {
         state.step = 'rider';
-        bubble.show(HAIL_CLASSIC ? TITLE : RIDER_TITLE,
-          HAIL_CLASSIC ? LINES.riderClassic : LINES.rider, atRider);
+        bubble.show(HAIL_CLASSIC ? TITLE : riderPerched ? '' : RIDER_TITLE,
+          HAIL_CLASSIC ? LINES.riderClassic : LINES.rider, atRider, null, { perch: riderPerched && { beside: besideRider } });
       }
       return;
     }
