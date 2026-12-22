@@ -1747,6 +1747,13 @@ puts back the dark blurred well and the NES B and A discs.
   it along its travel, and it leans ~6° at the gas top on a damped spring and rings down in about a
   second (`kickSign` in city/gasstation.js, main.js `driveThroughSign`; one rotation on the CPU, not
   the trees' shader, because the sign is its own mesh). `?signsway=classic` makes it a post again.
+  The L train's columns are steered round instead (Tyler, 2026-12-22: "invisibly push the car around
+  them so you never hit / run through them"): from 6 units out (`NUDGE_LOOK`) the car slides sideways
+  off its line at a steady rate until its circle clears the footing by 0.1 as it goes by, and then
+  carries on parallel, one body-width over. Position only — speed, heading, a drift and its chain
+  are untouched, and there is no thump or spark — with the drawn nose leaning up to 20° into the
+  sidestep (`nudgeRoundPosts` in game/freedrive.js). Aimed dead at one it goes the roomier side,
+  the right on a tie. `?ltrainposts=classic` drives through them.
   The median's small trees, the flower beds and the lamp posts are driven through
   too, without shaking: a tree or a median bed the car drives into (body radius plus 0.55 of the
   crown's, or up against a big tree's trunk under the classic posts) throws 6

@@ -441,6 +441,74 @@ function capsuleDistance(x, z, c) {
   return toSegment(x, z, c.ax, c.az, c.bx, c.bz).dist - c.r;
 }
 
+// **Steered round, not stopped by: the L train's columns** (Tyler, 2026-12-22: "invisibly push the
+// car around them so you never hit / run through them"). They stand on the noses of the arterial's
+// planted median, which is open ground the taxi drives over, and they used to have no collision at
+// all, so it drove straight through 0.7 of steel. A post in the collider (the big trees' trunks)
+// would stop it, but a column is the one obstacle in the city the player is not aiming at: it is in
+// the middle of a straight they are driving down, and a dead stop on it ends a drift and throws a
+// haptic for a thing they never saw coming. So a column is not a wall. Within `NUDGE_LOOK` of
+// meeting one, the car is slid sideways off its line, at a steady rate, until its circle clears the
+// column by the time it would have touched — position only: its speed, its heading and its slide
+// are all left alone, so it carries on parallel to where it was going, one body-width over, and
+// nothing reads as a hit. The nose leans into the sidestep (`NUDGE_LEAN`) so it looks steered rather
+// than shunted. `?ltrainposts=classic` drives through them.
+/** How far ahead of the point it would touch a column the sidestep starts, in units. */
+export const NUDGE_LOOK = 6;
+/** Air between the body's circle and a column's footing when it goes by, in units. */
+export const NUDGE_MARGIN = 0.1;
+/** How fast the drawn nose follows the sidestep's direction, 1/s, and the most it leans, radians. */
+const NUDGE_LEAN_RATE = 10;
+const NUDGE_LEAN = 0.35;
+
+/**
+ * Slide a body of radius `R` at (x, z), moving along the unit `(mx, mz)` (null: standing still), off
+ * its line round each of `posts` (`[{ x, z, r }]`). `step` is how far it moved this sub-step, which
+ * sets how much of the sidestep it takes now; `room(x, z)` (the collider's distance) picks the side
+ * for a car aimed dead at a column. Returns the offset to add, `{ x, z }` — zero when nothing is near.
+ *
+ * The sidestep runs at a steady rate from `NUDGE_LOOK` out to where the body would first touch: each
+ * step takes `step / (ahead - C)` of what is left, so the rate stays the same all the way in. Past
+ * that, or standing still inside the clearance, the body is put straight out to it.
+ */
+export function nudgeRoundPosts(x, z, mx, mz, step, R, posts, room = () => 0) {
+  let ox = 0;
+  let oz = 0;
+  for (const p of posts) {
+    const C = R + p.r + NUDGE_MARGIN;
+    const dx = x + ox - p.x;
+    const dz = z + oz - p.z;
+    if (Math.abs(dx) > C + NUDGE_LOOK + 1 || Math.abs(dz) > C + NUDGE_LOOK + 1) continue;
+    if (mx != null) {
+      // `ahead`: how far in front of the body the column is, along the way it is going. `lat`: how far
+      // off that line the body is, + to its right (`(−mz, mx)`; the taxi's left is `(−sin yaw, −cos yaw)`).
+      const ahead = -(dx * mx + dz * mz);
+      const lat = dz * mx - dx * mz;
+      if (ahead > -C && ahead < C + NUDGE_LOOK && Math.abs(lat) < C) {
+        let side = Math.sign(lat);
+        // Dead on: the side with more room, and the right (the traffic's own side) on a tie.
+        if (Math.abs(lat) < 1e-3) side = room(x + ox - mz * C, z + oz + mx * C) >= room(x + ox + mz * C, z + oz - mx * C) ? 1 : -1;
+        const want = side * C - lat;
+        const left = ahead - C;
+        const take = left > step ? step / left : 1;
+        ox += -mz * want * take;
+        oz += mx * want * take;
+      }
+    }
+    // Whatever the approach left, the body never ends a step inside the clearance.
+    const ex = x + ox - p.x;
+    const ez = z + oz - p.z;
+    const d = Math.hypot(ex, ez);
+    if (d < C) {
+      const ux = d > 1e-6 ? ex / d : (mx != null ? -mz : 1);
+      const uz = d > 1e-6 ? ez / d : (mx != null ? mx : 0);
+      ox += ux * (C - d);
+      oz += uz * (C - d);
+    }
+  }
+  return { x: ox, z: oz };
+}
+
 /** Signed distance from (x, z) to an axis-aligned box: negative inside. */
 function boxDistance(x, z, b) {
   const qx = Math.abs(x - b.cx) - b.hx;
@@ -793,7 +861,7 @@ export function magnet(yaw, assist = ASSIST) {
  * @param tune      the live numbers, a `FREE_TUNING` shape (default: a fresh copy of it)
  */
 export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, net = cityNetwork(),
-  boxes = [], posts = [], capsules = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
+  boxes = [], posts = [], nudgePosts = [], capsules = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
   drawbridge = () => null, breakables = null, onSmash = () => ({}), tune = { ...FREE_TUNING } }) {
   // The drawbridge with its arms down is a wall across the road from arm to arm (`bridgeGate`).
   // Set while the taxi drives through arms it smashed with the leaves flat (`SMASH_FLAT`): the wall
@@ -843,6 +911,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let x = 0;
   let z = 0;
   let yaw = 0;
+  // How far the drawn nose is leaning into a sidestep round a column (`nudgeRoundPosts`), radians.
+  let lean = 0;
   // Sideways speed, + to the taxi's left: what the tyres have not yet taken back. And the swing.
   let slip = 0;
   let spin = 0;
@@ -1041,6 +1111,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     unstagedAt = null;
     slip = 0;
     spin = 0;
+    lean = 0;
     taxi.free = true;
   }
 
@@ -1532,9 +1603,23 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     let impact = 0;
     // And into a breakable wall it went through, u/s, or 0.
     let smashed = 0;
+    // The sidestep round the columns this frame, summed, for the lean.
+    let nudgeX = 0;
+    let nudgeZ = 0;
     for (let k = 0; k < steps; k++) {
       x += (wx * dt) / steps;
       z += (wz * dt) / steps;
+      // Round the columns first, so a wall beside one still has the last word.
+      if (nudgePosts.length) {
+        const sp = Math.hypot(wx, wz);
+        const moving = sp > STOPPED_V;
+        const n = nudgeRoundPosts(x, z, moving ? wx / sp : null, moving ? wz / sp : null, (sp * dt) / steps,
+          R, nudgePosts, roads.distance);
+        x += n.x;
+        z += n.z;
+        nudgeX += n.x;
+        nudgeZ += n.z;
+      }
       // A few passes: a push out of one wall can land in the rounded seam of the next.
       for (let pass = 0; pass < 4; pass++) {
         const d = roads.distance(x, z);
@@ -1598,9 +1683,24 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const lift = roads.onRoad(x, z) ? 0 : tune.kerbH;
     taxi.kerbLift += (lift - (taxi.kerbLift ?? 0)) * Math.min(1, KERB_RATE * dt);
 
+    // The nose leans the way the sidestep went: the angle between the way the car was going and the
+    // way it went. Drawn only — `yaw` itself, which steers, never had it.
+    let leanTo = 0;
+    if (nudgeX || nudgeZ) {
+      const gx = wx * dt;
+      const gz = wz * dt;
+      if (Math.hypot(gx, gz) > 1e-6) {
+        leanTo = Math.atan2(gx * (gz + nudgeZ) - gz * (gx + nudgeX), gx * (gx + nudgeX) + gz * (gz + nudgeZ));
+        // Screen yaw is atan2(-z, x), so a turn to the left in x/z is a positive yaw.
+        leanTo = Math.max(-NUDGE_LEAN, Math.min(NUDGE_LEAN, -leanTo));
+      }
+    }
+    lean += (leanTo - lean) * Math.min(1, NUDGE_LEAN_RATE * dt);
+    if (Math.abs(lean) < 1e-4) lean = 0;
+
     taxi.x = x;
     taxi.z = z;
-    taxi.yaw = yaw;
+    taxi.yaw = wrap(yaw + lean);
     taxi.v = v;
     // Against the traffic model's cruise, not the tuned one: the engine note and the body roll read it.
     // Its size: backing up is not a negative engine note.
@@ -1644,7 +1744,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     active: () => active,
     /** Put the body somewhere by hand (the tools). */
     place(nx, nz, nyaw) {
-      x = nx; z = nz; yaw = nyaw; slip = 0; spin = 0;
+      x = nx; z = nz; yaw = nyaw; slip = 0; spin = 0; lean = 0;
       // On the ground: a body put down by hand is not still flying whatever arc it was on.
       taxi.hopFrom = null; taxi.hopBig = false; taxi.hopKind = null; taxi.airPlan = null; taxi.megaPlan = null; archLaunched = false;
     },

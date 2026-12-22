@@ -16,6 +16,8 @@ struct GameData {
     }
     var boxes: [FreeBox] = []
     var posts: [FreePost] = []
+    /// The L train's columns, steered round rather than hit (game/freedrive.js `nudgeRoundPosts`).
+    var nudgePosts: [FreePost] = []
     var capsules: [FreeCapsule] = []
     var edges: [FreeEdge] = []
     var edgeReach = EDGE_REACH
@@ -32,6 +34,7 @@ struct GameData {
         var g = GameData()
         g.boxes = (root["boxes"] as? [[String: Any]] ?? []).map { FreeBox(cx: d($0["cx"]), cz: d($0["cz"]), hx: d($0["hx"]), hz: d($0["hz"])) }
         g.posts = (root["posts"] as? [[String: Any]] ?? []).map { FreePost(x: d($0["x"]), z: d($0["z"]), r: d($0["r"])) }
+        g.nudgePosts = (root["nudgePosts"] as? [[String: Any]] ?? []).map { FreePost(x: d($0["x"]), z: d($0["z"]), r: d($0["r"])) }
         g.capsules = (root["capsules"] as? [[String: Any]] ?? []).map {
             FreeCapsule(ax: d($0["ax"]), az: d($0["az"]), bx: d($0["bx"]), bz: d($0["bz"]), r: d($0["r"]))
         }

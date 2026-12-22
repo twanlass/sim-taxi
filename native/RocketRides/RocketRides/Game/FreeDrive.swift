@@ -89,6 +89,52 @@ private let ASK_OFF = 0.15
 private let ASK_SPIN = 0.6
 // Under this the car counts as stopped, for the reverse.
 private let STOPPED_V = 0.3
+
+// The L train's columns are steered round, not hit — game/freedrive.js `nudgeRoundPosts` (#972).
+let NUDGE_LOOK = 6.0
+let NUDGE_MARGIN = 0.1
+private let NUDGE_LEAN_RATE = 10.0
+private let NUDGE_LEAN = 0.35
+
+/// game/freedrive.js `nudgeRoundPosts`: the offset that slides a body of radius `R` at (x, z), moving
+/// along the unit `m` (nil standing still), off its line round each post — a steady sidestep from
+/// `NUDGE_LOOK` out to where it would touch, and never ending a step inside the clearance.
+func nudgeRoundPosts(_ x: Double, _ z: Double, _ m: XZ?, _ step: Double, _ R: Double, _ posts: [FreePost],
+                     room: (Double, Double) -> Double = { _, _ in 0 }) -> XZ {
+    var ox = 0.0
+    var oz = 0.0
+    for p in posts {
+        let C = R + p.r + NUDGE_MARGIN
+        let dx = x + ox - p.x
+        let dz = z + oz - p.z
+        if abs(dx) > C + NUDGE_LOOK + 1 || abs(dz) > C + NUDGE_LOOK + 1 { continue }
+        if let m {
+            let ahead = -(dx * m.x + dz * m.z)
+            let lat = dz * m.x - dx * m.z
+            if ahead > -C && ahead < C + NUDGE_LOOK && abs(lat) < C {
+                var side = jsSign(lat)
+                if abs(lat) < 1e-3 {
+                    side = room(x + ox - m.z * C, z + oz + m.x * C) >= room(x + ox + m.z * C, z + oz - m.x * C) ? 1 : -1
+                }
+                let want = side * C - lat
+                let left = ahead - C
+                let take = left > step ? step / left : 1
+                ox += -m.z * want * take
+                oz += m.x * want * take
+            }
+        }
+        let ex = x + ox - p.x
+        let ez = z + oz - p.z
+        let d = jsHypot(ex, ez)
+        if d < C {
+            let ux = d > 1e-6 ? ex / d : (m != nil ? -m!.z : 1)
+            let uz = d > 1e-6 ? ez / d : (m != nil ? m!.x : 0)
+            ox += ux * (C - d)
+            oz += uz * (C - d)
+        }
+    }
+    return XZ(x: ox, z: oz)
+}
 // Sideways grip, u/s². 38 took 0.98s and 15.9 units to bring a quarter turn round at full Loco; 46
 // takes 0.83s and 13.5.
 private let LAT_GRIP = 46.0
@@ -308,6 +354,9 @@ final class FreeDrive {
     private var cornerSwept = 0.0
     private var cornerQuiet = 0.0
     private var wallWas = false
+    /// The L's columns (`nudgePosts`), and how far the drawn nose leans into a sidestep round one.
+    var nudgePosts: [FreePost] = []
+    private var lean = 0.0
 
     /// `createFreeDrive`. `edges` is the network's edges as the collider reads them (Data/game.json).
     init(taxi: Car, stick: @escaping () -> StickVector?, toScreen: @escaping (Double, Double) -> ScreenXY,
@@ -441,6 +490,7 @@ final class FreeDrive {
         unstagedAt = nil
         slip = 0
         spin = 0
+        lean = 0
         taxi.free = true
     }
 
@@ -457,7 +507,7 @@ final class FreeDrive {
     /// module's own copy of where it is, so the next step carries on from there. Not in the web.
     func place(x: Double, z: Double, yaw: Double, v: Double) {
         self.x = x; self.z = z; self.yaw = yaw
-        slip = 0; spin = 0
+        slip = 0; spin = 0; lean = 0
         taxi.x = x; taxi.z = z; taxi.yaw = yaw; taxi.v = v
         taxi.prevSteerYaw = yaw
     }
@@ -832,9 +882,22 @@ final class FreeDrive {
         var impact = 0.0
         // And into a breakable wall it went through, u/s, or 0.
         var smashed = 0.0
+        var nudgeX = 0.0
+        var nudgeZ = 0.0
         for _ in 0..<steps {
             x += wx * dt / Double(steps)
             z += wz * dt / Double(steps)
+            // Round the columns first, so a wall beside one still has the last word.
+            if !nudgePosts.isEmpty {
+                let sp = jsHypot(wx, wz)
+                let m: XZ? = sp > STOPPED_V ? XZ(x: wx / sp, z: wz / sp) : nil
+                let n = nudgeRoundPosts(x, z, m, sp * dt / Double(steps), R, nudgePosts,
+                                        room: { [unowned self] a, b in self.collider.distance(a, b) })
+                x += n.x
+                z += n.z
+                nudgeX += n.x
+                nudgeZ += n.z
+            }
             for _ in 0..<4 {
                 let d = collider.distance(x, z)
                 if d >= R { break }
@@ -895,9 +958,21 @@ final class FreeDrive {
         }
         let lift = collider.onRoad(x, z) ? 0 : tune.kerbH
         taxi.kerbLift += (lift - taxi.kerbLift) * min(1, KERB_RATE * dt)
+        // The nose leans the way the sidestep went; drawn only, `yaw` never has it.
+        var leanTo = 0.0
+        if nudgeX != 0 || nudgeZ != 0 {
+            let gx = wx * dt
+            let gz = wz * dt
+            if jsHypot(gx, gz) > 1e-6 {
+                let a = jsAtan2(gx * (gz + nudgeZ) - gz * (gx + nudgeX), gx * (gx + nudgeX) + gz * (gz + nudgeZ))
+                leanTo = max(-NUDGE_LEAN, min(NUDGE_LEAN, -a))
+            }
+        }
+        lean += (leanTo - lean) * min(1, NUDGE_LEAN_RATE * dt)
+        if abs(lean) < 1e-4 { lean = 0 }
         taxi.x = x
         taxi.z = z
-        taxi.yaw = yaw
+        taxi.yaw = freeWrap(yaw + lean)
         taxi.v = v
         taxi.speedFactor = abs(v) / SPEED
         taxi.freeSlip = slip
@@ -933,6 +1008,7 @@ final class FreeDrive {
         yaw = nyaw
         slip = 0
         spin = 0
+        lean = 0
         taxi.hopFrom = nil
         taxi.hopBig = false
         taxi.hopKind = nil

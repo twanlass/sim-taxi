@@ -19,7 +19,7 @@ import { steerPlan, readSwipe, decisionLane, exitDirs } from '../src/game/steer.
 import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
 import { snapStick } from '../src/game/joystick.js';
 import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, riverBanks } from '../src/city/grid.js';
-import { createFreeDrive, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
+import { createFreeDrive, nudgeRoundPosts, NUDGE_MARGIN, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
 import { turnHeading, turnReach, TAP_DEG, RAMP } from '../src/game/keysteer.js';
 // The cruise-and-Loco model, which every free-driving check here was written against. The gas
 // pedal (the default) gets its own check below.
@@ -433,6 +433,75 @@ taxi.stickNudge = 0;
       roundAt != null && roundAt > 0.5 && carried > 6, `${roundAt?.toFixed(2)}s, ${carried.toFixed(1)} units`);
     check('...and once the nose is round, the course is back on it within half a second (grip)',
       settled != null && settled < 0.5, `${settled?.toFixed(2)}s`);
+    // The L train's columns are steered round, not hit (`nudgeRoundPosts`): a column on the line,
+    // or just off it either side, is passed at full Loco with the body's circle clear of the footing
+    // all the way by, no wall hit, no speed lost, and the car carrying on parallel to its old line.
+    // With no `nudgePosts` it drives straight through the same spot (the control).
+    {
+      const FOOT = 0.525;
+      const C = FREE_TUNING.bodyR + FOOT;
+      // A long lane with open ground a sidestep either side of where the column goes: the weight
+      // run's lane is a bridge's, whose railing is a wall one lane to its right.
+      const field = createCollider(net);
+      const clearAround = (l) => {
+        const a = l.path.at(0);
+        const b = l.path.at(l.length);
+        const ux = (b.x - a.x) / l.length;
+        const uz = (b.z - a.z) / l.length;
+        return [6, 14, 22, 30].every((s) => [-3, 0, 3].every((o) => field.distance(a.x + ux * s - uz * o, a.z + uz * s + ux * o) > FREE_TUNING.bodyR + 0.3));
+      };
+      const lane2 = net.lanes.filter((l) => l.path && l.path.kind === 'line' && l.length > 8).find(clearAround);
+      const q0 = lane2.path.at(0);
+      const q1 = lane2.path.at(lane2.length);
+      const yawL = Math.atan2(-(q1.z - q0.z), q1.x - q0.x);
+      const runPast = (lat, nudge) => {
+        const fx = Math.cos(yawL);
+        const fz = -Math.sin(yawL);
+        // + lat is the car's right: (-fz, fx), the way `nudgeRoundPosts` measures it.
+        const post = { x: q0.x + fx * 14 - fz * lat, z: q0.z + fz * 14 + fx * lat, r: FOOT };
+        const drive = createFreeDrive({ tune: { ...CRUISE(), bigAir: 0 }, taxi, toScreen, live: () => true, stick: () => push, net,
+          locoSpeed: () => boostCruise(), nudgePosts: nudge ? [post] : [] });
+        drive.update(STEP);
+        drive.place(q0.x, q0.z, yawL);
+        taxi.boost = true;
+        taxi.braking = false;
+        taxi.stalled = false;
+        hold(yawL);
+        taxi.v = boostCruise();
+        let closest = Infinity;
+        let hits = 0;
+        let maxLean = 0;
+        for (let t = 0; t < 1.6; t += STEP) {
+          drive.update(STEP);
+          closest = Math.min(closest, Math.hypot(taxi.x - post.x, taxi.z - post.z));
+          if (taxi.freeWallHit || taxi.freeContact) hits += 1;
+          maxLean = Math.max(maxLean, Math.abs(Math.atan2(Math.sin(taxi.yaw - yawL), Math.cos(taxi.yaw - yawL))));
+        }
+        const along = (taxi.x - q0.x) * fx + (taxi.z - q0.z) * fz;
+        const side = (taxi.x - q0.x) * -fz + (taxi.z - q0.z) * fx;
+        const nose = Math.abs(Math.atan2(Math.sin(taxi.yaw - yawL), Math.cos(taxi.yaw - yawL)));
+        push = null;
+        taxi.boost = false;
+        return { closest, hits, v: taxi.v, along, side, nose, maxLean };
+      };
+      for (const lat of [0, 0.5, -0.5]) {
+        const r = runPast(lat, true);
+        check(`a column ${lat ? `${lat} off` : 'dead on'} the line is steered round at Loco, clear of the footing`,
+          r.closest >= C - 0.02 && r.hits === 0 && r.along > 25,
+          `closest ${r.closest.toFixed(2)} of ${C.toFixed(2)}, ${r.hits} wall frames, ${r.along.toFixed(1)} units on`);
+        check(`...keeping its speed and its line, one clearance over (${lat})`,
+          // Passed on the side it was already on, `C + NUDGE_MARGIN` off the column's centre.
+          Math.abs(r.v - boostCruise()) < 0.3 && r.nose < 0.05
+            && Math.abs(Math.abs(r.side - lat) - (C + NUDGE_MARGIN)) < 0.02 && (lat === 0 || Math.sign(r.side - lat) === -Math.sign(lat)),
+          `${r.v.toFixed(1)} u/s, ${r.side.toFixed(2)} across, nose ${(r.nose * 180 / Math.PI).toFixed(1)}°, lean peak ${(r.maxLean * 180 / Math.PI).toFixed(1)}°`);
+      }
+      const control = runPast(0, false);
+      check('...and with no nudge (?ltrainposts=classic) it drives through it (the control)', control.closest < 0.5,
+        `closest ${control.closest.toFixed(2)}`);
+      // Standing still inside the clearance, it is put out of it.
+      const q = nudgeRoundPosts(0.3, 0, null, null, 0, FREE_TUNING.bodyR, [{ x: 0, z: 0, r: FOOT }]);
+      check('a body standing on a column is put out of it', Math.abs(Math.hypot(0.3 + q.x, q.z) - (C + NUDGE_MARGIN)) < 1e-9);
+    }
     // A pavement is open ground and a building is not.
     console.log(`free quarter turn at Loco: nose round in ${roundAt?.toFixed(2)}s, ${carried.toFixed(1)} units carried, course back on the nose ${settled?.toFixed(2)}s later`);
     // The first spot off the side of any lane that is not road and not river or coast.

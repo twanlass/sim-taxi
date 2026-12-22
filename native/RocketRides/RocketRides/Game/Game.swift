@@ -239,6 +239,8 @@ final class Game {
                 gasHeld: { [unowned self] in self.boost.state.held && !taxi.staged },
                 drawbridge: { [unowned self] in self.drawbridge },
                 breakables: grave?.breakables)
+            // main.js `nudgePosts`: the L's columns, steered round.
+            freeDrive?.nudgePosts = g.nudgePosts
             if let grave {
                 freeDrive?.onSmash = { [unowned self, unowned grave] hit in grave.smash(hit, game: self) }
                 graveSmash = grave
