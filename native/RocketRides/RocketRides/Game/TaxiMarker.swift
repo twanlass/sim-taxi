@@ -5,7 +5,6 @@ import simd
 // web draws it as a DOM element; this is its model: whether it shows and where its top-left sits,
 // in viewport points. The UI draws the shape.
 
-private let ROOF_Y = 2.2
 private let GAP_PX = 22.0
 private let W = 18.0
 private let H = 15.0
@@ -13,6 +12,8 @@ let MARKER_OUTLINE_PX = 1.5         // game/camera.js
 private let STROKE = MARKER_OUTLINE_PX
 
 final class TaxiMarker {
+    /// World units up from the road: the drawn taxi's roof is ~2.0.
+    static let ROOF_Y = 2.2
     /// main.js `projectToScreen(x, y, z)`: a world point in viewport points.
     let project: (Double, Double, Double) -> SIMD2<Double>
     let taxi: Car
@@ -38,7 +39,7 @@ final class TaxiMarker {
     /// main.js L10301: `show` = `!fares.carrying() && !getaway() && !hudAway && !gameOver`.
     func update(_ show: Bool) {
         if show != on { on = show }
-        let p = project(taxi.x, ROOF_Y, taxi.z)
+        let p = project(taxi.x, TaxiMarker.ROOF_Y, taxi.z)
         x = p.x - size.x / 2
         y = p.y - GAP_PX - size.y
     }

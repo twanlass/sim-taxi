@@ -370,6 +370,13 @@ extension GameUI {
         }
         let taxi = game.traffic.taxi
         model.put(\.taxiScreen, screen(taxi.x, 0, taxi.z))
+        // taximarker.js: the triangle over the empty taxi, projected without the camera shake
+        // (`projectSteady`) so it holds still on a hit. main.js L10583: up while no rider is aboard,
+        // not in the garage (`hudAway`, the visit here), not in a getaway, not once the run is over.
+        let steady = game.camera.projectSteady(SIMD3(taxi.x, TaxiMarker.ROOF_Y, taxi.z))
+        model.put(\.taxiMarker, CGPoint(x: (steady.x + 1) / 2 * size.width, y: (1 - steady.y) / 2 * size.height))
+        model.put(\.taxiMarkerOn, fares.carrying() == nil && !(game.story?.getaway() ?? false)
+                  && !game.visitAway && !game.openingBusy && !s.gameOver)
         // farepointers.js `update(aboard, gameOver ? [] : waitingAll())`: while a rider is aboard the
         // drop-off's arrow is the only one (an arrow is a *go here*, and a rider waiting while the seat
         // is taken is not somewhere to go), and none at all once the run is over.
