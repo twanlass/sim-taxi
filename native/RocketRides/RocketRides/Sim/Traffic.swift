@@ -756,9 +756,9 @@ func findDodge(_ cars: [Car], _ taxi: Car, _ passLateral: Double) -> Dodge? {
     let sign = dirSign(taxi.d)
     let end = taxi.lane.path.at(taxi.lane.length)
     let laneLat = xAxis ? end.z : end.x
-    let centre = xAxis ? lineZ(taxi.j) : lineX(taxi.i)
+    let centre = xAxis ? nodeZ(taxi.i, taxi.j) : nodeX(taxi.i, taxi.j)
     let toFar = jsSign(centre - laneLat)
-    let boxAlong = (xAxis ? lineX(taxi.i) : lineZ(taxi.j)) * sign
+    let boxAlong = (xAxis ? nodeX(taxi.i, taxi.j) : nodeZ(taxi.i, taxi.j)) * sign
     let reach = junctionReach(taxi.d, taxi.i, taxi.j)
     let taxiAlong = (xAxis ? taxi.x : taxi.z) * sign
     if boxAlong - taxiAlong > DODGE_SCAN + reach { return nil }

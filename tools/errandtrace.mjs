@@ -27,7 +27,7 @@
  *
  * `--diff`: every number to 1e-9, strings and booleans exactly.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 const arg = (name, fallback) => {
@@ -109,7 +109,7 @@ const { setTapSites, intersectionCentre, BURGER_PRICE, REPAIR_PRICE, GAS_PRICE, 
 const { setHeightField } = await import('../src/game/sightline.js');
 const { popHighlight, POP_TIME } = await import('../src/game/selectpop.js');
 
-const SEED = 71624;
+const SEED = NATIVE_CITY;
 const RUN = SEED;
 const WIDTH = 852;
 const HEIGHT = 393;

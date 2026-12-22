@@ -38,7 +38,7 @@ export default (ctx) => {
     if (layout.graveyardBlock) createGraveyard(layout.graveyardBlock, makeRng(seed + 131));
     tree = props.holidayTree;
     crowns = planted.slice();
-    lights = createHolidayLights({ decks: city.decks, tree, crowns });
+    lights = createHolidayLights({ decks: city.decks, eaves: city.eaves, tree, crowns });
   } finally {
     setHoliday(false);
     planted.length = 0;

@@ -59,7 +59,7 @@ let net = try RoadNet.load(URL(fileURLWithPath: args.count > 1 ? args[1] : "Data
 cityNet = net
 try FareCity.load(URL(fileURLWithPath: args.count > 2 ? args[2] : "Data/fares.json"))
 let data = try OpeningData.load(URL(fileURLWithPath: args.count > 3 ? args[3] : "Data/opening.json"))
-let seed = 71624
+let seed = 296
 let run = seed
 let every = 6
 let VW = 874.0

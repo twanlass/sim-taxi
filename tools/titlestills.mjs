@@ -8,14 +8,14 @@
  *     [--shots "slide40:40,slide120:120,play40:40:0.5"] [--out native/RocketRides/stations/title]
  *
  * Each shot is `name:t[:p]`, written to `<out>/<name>/web.png`. The page is the live game (no shot
- * mode: the title only exists outside it) at seed and run 71624 with 24 cars, fixed steps, seeded `Math.random`,
+ * mode: the title only exists outside it) at seed and run 296 with 24 cars, fixed steps, seeded `Math.random`,
  * no startup screen and no backstory. Every `requestAnimationFrame` is held from the first one and
  * handed out one frame at a time, so the title's clock (`title.clock()`) reaches exactly t after
  * round(60 t) frames, as the app's does. Play is a click on Arcade; then frames until the camera has
  * covered `p` of the way to the door or the opening's approach has handed over. The canvas is read
  * back with `__taxi.gpuCapture()`, so the menu's words are not in it (nor in the app's still).
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -35,7 +35,7 @@ const H = Number(arg('h', '402'));
 const { chromium } = createRequire(import.meta.url)('playwright');
 // `cars=24`: the app's traffic is built at 24 cars and stays there, where the web's opens at the
 // difficulty curve's bottom (`difficulty.carCount(0)`, 13) and grows with the run.
-const query = '?cars=24&seed=71624&run=71624&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&splash=classic&intro=classic&holiday=off&yjunction=classic';
+const query = `?cars=24&seed=${NATIVE_CITY}&run=${NATIVE_CITY}&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&splash=classic&intro=classic&holiday=off`;
 
 for (const shot of shots) {
   const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-gpu'] });

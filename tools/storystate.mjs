@@ -2,13 +2,13 @@
  * What the story events need to know about the standing city, for the native port (docs/native.md,
  * slice 5). Modelled on tools/simstate.mjs.
  *
- *   node tools/storystate.mjs [--seed 71624] [--out native/RocketRides/Data/story.json]
+ *   node tools/storystate.mjs [--seed 296] [--out native/RocketRides/Data/story.json]
  *
  * Builds the layout and the buildings headless and writes what the Swift modules read instead of
  * re-deriving it from mesh builders they do not port: where the bank stands and where its door is
  * (city/bank.js), and the constants each module takes from geometry. One key per module.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import { stubDom } from './storytrace/_common.mjs';
 
@@ -22,7 +22,7 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
-const seed = Number(arg('seed', '71624'));
+const seed = Number(arg('seed', NATIVE_CITY));
 const out = arg('out', 'native/RocketRides/Data/story.json');
 
 const layout = createLayout(makeRng(seed));

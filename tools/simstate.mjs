@@ -1,7 +1,7 @@
 /**
  * The city as the simulation sees it, for the native port (docs/native.md, slice 2).
  *
- *   node tools/simstate.mjs [--seed 71624] [--out native/RocketRides/Data/sim.json]
+ *   node tools/simstate.mjs [--seed 296] [--out native/RocketRides/Data/sim.json]
  *
  * Builds the layout headless (`createLayout`, as tools/signals.mjs does) and writes what the Swift
  * simulation reads instead of regenerating it: the grid's state (closed segments, arterial lines,
@@ -9,13 +9,14 @@
  * its references written as ids and its curve as the curve's own parameters. The network stands
  * still for the whole run, so it is baked like the city's meshes (the playbook's first rule).
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
 import { cityNetwork } from '../src/city/roadnet.js';
 import {
   GRID_I, GRID_J, isSegmentClosed, isArterialX, isArterialZ, riverRow, PITCH, ROAD_W, LANE,
+  isYJunction, isParkwayMid, isCornerBent, isBentSegment, bendNode, nodeX, nodeZ,
 } from '../src/city/grid.js';
 import * as river from '../src/city/river.js';
 import * as THREE from 'three';
@@ -31,7 +32,7 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
-const seed = Number(arg('seed', '71624'));
+const seed = Number(arg('seed', NATIVE_CITY));
 const out = arg('out', 'native/RocketRides/Data/sim.json');
 
 createLayout(makeRng(seed));
@@ -109,12 +110,22 @@ const rig = {
   // The stop bars' paint (sim/traffic.js `barMesh`): green, yellow, red.
   barColors: [PALETTE.lightGreen, PALETTE.lightYellow, PALETTE.lightRed].map(linear),
 };
-createLayout(makeRng(seed));   // createTraffic is no more pure than createLayout: put this city's network back
+const layout = createLayout(makeRng(seed));   // createTraffic is no more pure than createLayout: put this city's network back
+
+// The Y and the V (city/yjunction.js, `setBends` in city/grid.js): the junctions that stand off their
+// lattice points, the streets that are arcs, and what each asks of the code that thinks in squares.
+const bends = { nodes: [], arms: [], pinless: [], forks: [], mouths: layout.bends.flatMap((b) => b.mouths) };
+for (let i = 0; i <= GRID_I; i++) for (let j = 0; j <= GRID_J; j++) {
+  if (isYJunction(i, j)) bends.nodes.push({ i, j, x: nodeX(i, j), z: nodeZ(i, j), mid: isParkwayMid(i, j) });
+  if (isCornerBent(i, j)) bends.pinless.push([i, j]);
+  if (bendNode(i, j)?.fork) bends.forks.push([i, j]);
+  for (let d = 0; d < 4; d++) if (isBentSegment(i, j, d)) bends.arms.push([i, j, d]);
+}
 
 const state = {
   seed, GRID_I, GRID_J, PITCH, ROAD_W, LANE,
   rig,
-  closed, arterialX, arterialZ, riverRow: riverRow(),
+  closed, arterialX, arterialZ, bends, riverRow: riverRow(),
   crossings: Array.from({ length: GRID_I + 1 }, (_, i) => river.riverCrossing(i)),
   net: {
     signal: plain(net.signal),

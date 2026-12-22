@@ -17,7 +17,7 @@ var extra: [String: String] = [:]
 for a in argv.dropFirst(6) { let kv = a.split(separator: "=", maxSplits: 1).map(String.init); if kv.count == 2 { extra[kv[0]] = kv[1] } }
 let dataDir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["RR_DATA"]
     ?? URL(fileURLWithPath: argv[0]).deletingLastPathComponent().appendingPathComponent("../../Data").standardized.path)
-let ctx = TraceCtx(seed: argv.count > 3 ? Double(argv[3])! : 71624, run: argv.count > 4 ? Double(argv[4])! : 7,
+let ctx = TraceCtx(seed: argv.count > 3 ? Double(argv[3])! : 296, run: argv.count > 4 ? Double(argv[4])! : 7,
                    every: argv.count > 5 ? Int(argv[5])! : 10, args: extra, data: dataDir)
 scenario(ctx)
 ctx.flush(argv[2])

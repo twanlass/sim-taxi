@@ -19,6 +19,8 @@ let STUNTMAN_FUEL = DRIFT_CHAIN.fuel[0]
 final class SmashPay {
     struct Hooks {
         var gameOver: () -> Bool = { false }
+        /// `fares.state.elapsed`, the square's combo gap is measured on.
+        var elapsed: () -> Double = { 0 }
         /// main.js `landCombo(key)` (L5946): the meter's step, and its word, only on a job.
         var landCombo: (String) -> Void = { _ in }
         /// `flyEnergyToBoost({ from, to, delay: 0, onArrive: () => boost.topUp(amount) })`. Into the
@@ -48,9 +50,17 @@ final class SmashPay {
         hooks.dust(e.x, e.z, hooks.taxiYaw(), 26, 1)
     }
 
-    /// L3409: half a step, a lucky line through a pass rather than a move of its own.
+    /// The square's furniture is one combo however much of it goes: six things stand within a taxi's
+    /// length of each other there, and a half step each would be +3 for one line across it.
+    private static let SQUARE_COMBO_GAP = 4.0
+    private var squareComboAt = -Double.infinity
+
+    /// L3490: half a step, a lucky line through a pass rather than a move of its own.
     func propSmash(kind: String) {
-        if !hooks.gameOver() { hooks.landCombo(kind == "cart" ? "hotdog" : "mailbox") }
+        let square = StreetPropsK.SQUARE_KINDS.contains(kind)
+        let again = square && hooks.elapsed() - squareComboAt < SmashPay.SQUARE_COMBO_GAP
+        if square && !again { squareComboAt = hooks.elapsed() }
+        if !hooks.gameOver() && !again { hooks.landCombo(square ? "square" : kind == "cart" ? "hotdog" : "mailbox") }
         // The barricade's, turned down further: a box of letters, not a trestle.
         hooks.kickShake(0.7)
     }

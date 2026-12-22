@@ -317,9 +317,12 @@ final class FreeDrive {
     private struct LaneSeg {
         let lane: Lane
         let d: Int, i: Int, j: Int
+        /// The stretch of the lane it covers: all of it, or one piece of a bent one.
+        let s0: Double, s1: Double, bent: Bool
         let ax: Double, az: Double, bx: Double, bz: Double, tx: Double, tz: Double
     }
     private var lanes: [LaneSeg] = []
+    private var bends: [LaneSeg] = []
 
     // The taxi mid-way through the arms it knocked flat: `dir` the way it is crossing, `far` the
     // lane whose arm stands at the far bank.
@@ -369,19 +372,41 @@ final class FreeDrive {
         self.taxi = taxi; self.stick = stick; self.toScreen = toScreen; self.live = live; self.assist = assist
         self.net = net; self.locoSpeed = locoSpeed; self.gasHeld = gasHeld; self.drawbridge = drawbridge; self.tune = tune
         self.locoHeld = locoHeld ?? { taxi.boost }
-        collider = FreeCollider(net: net, edges: edges, boxes: boxes, smooth: { [unowned self] in self.tune.wallSmooth },
+        collider = FreeCollider(edges: edges, boxes: boxes, smooth: { [unowned self] in self.tune.wallSmooth },
                                 posts: posts, capsules: capsules, extra: { [unowned self] in self.gateBox() }, breakables: breakables)
         // Every lane as a segment with its direction, for `project` and the lane assist.
-        lanes = net.lanes.map { lane in
-            let p0 = lane.path.at(0)
-            let p1 = lane.path.at(lane.length)
+        lanes = net.lanes.flatMap { lane in
             let d = net.dirOfLane(lane)
             let node = net.nodeById[lane.to]!
-            let h = jsHypot(p1.x - p0.x, p1.z - p0.z)
-            let l = h != 0 ? h : 1
-            return LaneSeg(lane: lane, d: d, i: node.gi, j: node.gj, ax: p0.x, az: p0.z, bx: p1.x, bz: p1.z,
-                           tx: (p1.x - p0.x) / l, tz: (p1.z - p0.z) / l)
+            return pieces(lane.path).map { (p0, p1, s0, s1) in
+                let h = jsHypot(p1.x - p0.x, p1.z - p0.z)
+                let l = h != 0 ? h : 1
+                return LaneSeg(lane: lane, d: d, i: node.gi, j: node.gj, s0: s0, s1: s1, bent: isCurvedLane(lane),
+                               ax: p0.x, az: p0.z, bx: p1.x, bz: p1.z, tx: (p1.x - p0.x) / l, tz: (p1.z - p0.z) / l)
+            }
         }
+        bends = lanes.filter { $0.bent }
+    }
+
+    /// The street the car is on, as the yaw of the nearest way along it to `heading`: a grid axis, or on
+    /// an arc of the Y or the V the arc's own heading where the car is. Everything that holds or settles a
+    /// heading asks this; rounding to a quarter turn there pulled the nose at the kerb.
+    private func streetYaw(_ heading: Double) -> Double {
+        var near: LaneSeg? = nil
+        var reach = LANE
+        for c in bends {
+            let dist = freeToSegment(x, z, c.ax, c.az, c.bx, c.bz).dist
+            if dist < reach { reach = dist; near = c }
+        }
+        let quarter = Double.pi / 2
+        guard let near else { return jsRound(heading / quarter) * quarter }
+        let along = jsAtan2(-near.tz, near.tx)
+        return along + jsRound((heading - along) / quarter) * quarter
+    }
+    /// The street magnet on the ground: a heading within `reach` of the street's is the street's.
+    private func settleOn(_ heading: Double, _ reach: Double) -> Double {
+        let street = streetYaw(heading)
+        return abs(freeWrap(heading - street)) <= reach ? street : heading
     }
 
     func active() -> Bool { isActive }
@@ -419,8 +444,7 @@ final class FreeDrive {
     /// that way, aiming `laneLook` seconds ahead. `fade` tapers it to nothing at the window's edge.
     private func laneAssist(_ heading: Double, _ speed: Double, _ fade: Bool = true) -> Double {
         if tune.laneOn == 0 || !(tune.laneAssist > 0) { return heading }
-        let quarter = Double.pi / 2
-        let axis = jsRound(heading / quarter) * quarter
+        let axis = streetYaw(heading)
         let off = abs(freeWrap(heading - axis))
         let window = tune.laneWindow * Double.pi / 180
         if off >= window { return heading }
@@ -466,7 +490,7 @@ final class FreeDrive {
         }
         guard let best else { return }
         taxi.lane = best.c.lane
-        taxi.s = best.t * best.c.lane.length
+        taxi.s = best.c.s0 + best.t * (best.c.s1 - best.c.s0)
         taxi.d = best.c.d
         taxi.i = best.c.i
         taxi.j = best.c.j
@@ -693,13 +717,13 @@ final class FreeDrive {
         var wantSpin = 0.0
         if target == nil { dropDetent("stick let go") }
         if var t = target {
-            if assist { t = magnet(t, assistRad) }
+            if assist { t = settleOn(t, assistRad) }
             if debug.corrected != nil && t != debug.corrected! { debug.snapped = t }
             if assist && !backing && !drifting { t = laneAssist(t, v) }
             if tune.turnDetent == 0 || backing || drifting || uturnLeft > 0 {
                 dropDetent(drifting ? "drift" : uturnLeft > 0 ? "U-turn" : backing ? "reversing" : "off")
             } else if detentAt == nil && abs(cornerSwept) >= DETENT_FROM {
-                let street = jsRound(yaw / (Double.pi / 2)) * (Double.pi / 2)
+                let street = streetYaw(yaw)
                 debug.detentArmed = freeWrap(street)
                 debug.detentOff = freeWrap(yaw - street)
                 if abs(freeWrap(yaw - street)) < DETENT {
@@ -724,7 +748,7 @@ final class FreeDrive {
             wantSpin = max(-rateCap, min(rateCap, freeWrap(t - yaw) * tune.turnGain))
         } else if assist {
             // Hands off: hold the lane if there is one to hold, else settle onto the street.
-            let settleTo = magnet(yaw, assistRad)
+            let settleTo = settleOn(yaw, assistRad)
             if settleTo != yaw { debug.snapped = settleTo }
             let lane = backing || drifting ? yaw : laneAssist(yaw, v, false)
             target = debug.keep != nil ? lane : settleTo

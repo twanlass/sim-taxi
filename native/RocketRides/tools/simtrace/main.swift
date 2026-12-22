@@ -14,7 +14,7 @@ func flag(_ name: String) -> String? {
     guard let at = args.firstIndex(of: "--\(name)"), at + 1 < args.count else { return nil }
     return args[at + 1]
 }
-let seed = 71624
+let seed = 296
 
 func dumpMeshes(_ traffic: Traffic, _ rig: Rig) -> [String: Any] {
     var json: [String: Any] = [:]

@@ -1,7 +1,7 @@
 /**
  * Where the park's people play, for the native port (docs/native.md).
  *
- *   node tools/peoplestate.mjs [--seed 71624] [--out native/RocketRides/Data/people.json]
+ *   node tools/peoplestate.mjs [--seed 296] [--out native/RocketRides/Data/people.json]
  *
  * Builds the city headless as tools/scatter.mjs does and writes what the Swift side of
  * game/hoopers.js, game/boombox.js, game/skaters.js and game/ducks.js reads instead of planning it
@@ -10,7 +10,7 @@
  * they are baked like the road network rather than ported. The heights the Swift constants repeat
  * are written too, so its loader can check it still agrees with the web.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { makeRng } from '../src/util/rng.js';
@@ -71,7 +71,7 @@ export function peopleState(seed) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const seed = Number(arg('seed', '71624'));
+  const seed = Number(arg('seed', NATIVE_CITY));
   const out = arg('out', 'native/RocketRides/Data/people.json');
   const state = peopleState(seed);
   mkdirSync(dirname(out), { recursive: true });

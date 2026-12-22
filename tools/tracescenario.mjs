@@ -12,7 +12,7 @@
  * Everything the harness itself decides (the autopilot's routes) draws from its own mulberry32, so
  * the simulation's stream is spent only by the simulation.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
@@ -24,7 +24,7 @@ import { createPolice } from '../src/sim/police.js';
 
 const num = (x) => (x == null ? null : Number.isFinite(x) ? x : Number.isNaN(x) ? 'nan' : x > 0 ? 'inf' : '-inf');
 
-export function runScenario({ file, seed = 71624, run = seed, out, matricesOut = null, everyOverride = null, from = 0 }) {
+export function runScenario({ file, seed = NATIVE_CITY, run = seed, out, matricesOut = null, everyOverride = null, from = 0 }) {
   const sc = JSON.parse(readFileSync(file, 'utf8'));
   createLayout(makeRng(seed));
   const net = cityNetwork();

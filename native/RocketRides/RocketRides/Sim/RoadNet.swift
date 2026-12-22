@@ -132,6 +132,18 @@ final class RoadNet {
         Grid.arterialZ = Set((root["arterialZ"] as? [Int]) ?? [])
         Grid.riverRowIndex = root["riverRow"] as? Int
         Grid.closed = Set(((root["closed"] as? [[Int]]) ?? []).map { Grid.key($0[0], $0[1], $0[2]) })
+        let bends = root["bends"] as? [String: Any] ?? [:]
+        let at = { (v: Any) -> Int in let a = v as! [Int]; return Grid.key(a[0], a[1], a.count > 2 ? a[2] : 0) }
+        Grid.movedNodes = Dictionary(uniqueKeysWithValues: (bends["nodes"] as? [[String: Any]] ?? []).map {
+            (Grid.key($0["i"] as! Int, $0["j"] as! Int, 0), (x: d($0["x"]), z: d($0["z"]), mid: $0["mid"] as? Bool ?? false))
+        })
+        Grid.bentSegments = Set((bends["arms"] as? [Any] ?? []).map(at))
+        Grid.squareless = Set((bends["pinless"] as? [Any] ?? []).map(at))
+        Grid.forks = Set((bends["forks"] as? [Any] ?? []).map(at))
+        Grid.mouths = Dictionary(uniqueKeysWithValues: (bends["mouths"] as? [[Any]] ?? []).map { m in
+            let a = (m[0] as! String).split(separator: ",").map { Int($0)! }
+            return (Grid.key(a[0], a[1], a[2]), d(m[1]))
+        })
         River.crossings = (root["crossings"] as? [Any])?.map { $0 as? String ?? "water" } ?? []
 
         let net = RoadNet()

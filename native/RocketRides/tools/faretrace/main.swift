@@ -64,7 +64,7 @@ let args = CommandLine.arguments
 let net = try RoadNet.load(URL(fileURLWithPath: args.count > 1 ? args[1] : "Data/sim.json"))
 cityNet = net
 try FareCity.load(URL(fileURLWithPath: args.count > 2 ? args[2] : "Data/fares.json"))
-let seed = 71624
+let seed = 296
 // A third argument, a kit: check the fare board's nodes are all in it by name, pose one frame, stop.
 if args.count > 3 {
     let kit = try Kit.load(URL(fileURLWithPath: args[3]))

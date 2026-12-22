@@ -9,7 +9,7 @@ import simd
 // the kit's (`tube-man` and the nodes named in `pose(kit:)`).
 //
 // He stands where `roadside.site.tubeMan` says, and that is null for a gas station with a pump
-// lane, which is what city 71624 builds (ambient.json `tubeman.at`): there the web returns a stub
+// lane, which is what the baked city builds (ambient.json `tubeman.at`): there the web returns a stub
 // whose `update` does nothing, and the app should not construct one.
 //
 // LOOK: the body is one SkinnedMesh (`tube-man-body`, util/rigidskin.js): every vertex follows

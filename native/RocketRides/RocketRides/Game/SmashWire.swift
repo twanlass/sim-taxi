@@ -8,6 +8,7 @@ extension Game {
     func makeSmashPay() -> SmashPay {
         SmashPay(hooks: SmashPay.Hooks(
             gameOver: { [unowned self] in self.fares?.state.gameOver ?? false },
+            elapsed: { [unowned self] in self.fares?.state.elapsed ?? 0 },
             landCombo: { [unowned self] key in self.shell?.landCombo(key) },
             // energybits.js into the bottomless tank: no bits, `onArrive` on the next turn of the
             // timers (`delay: 0`), which `Game.tick` advances before anything else.
@@ -40,12 +41,12 @@ extension Game {
         smashAidClock += dt
         if smashAidClock < at { return }
         let taxi = traffic.taxi
-        let standing = sp.props.filter { $0.state == "standing" }
+        let standing = sp.props.filter { $0.state == "standing" && $0.plan.lane != nil }
         guard let prop = standing.min(by: { hypot($0.x - taxi.x, $0.z - taxi.z) < hypot($1.x - taxi.x, $1.z - taxi.z) }),
-              let lane = cityNet?.laneById[prop.plan.lane] else { return }
+              let s = prop.plan.s, let lane = prop.plan.lane.flatMap({ cityNet?.laneById[$0] }) else { return }
         smashAidDone = true
-        let p = lane.path.at(prop.plan.s)
-        let t = lane.path.tangentAt(prop.plan.s)
+        let p = lane.path.at(s)
+        let t = lane.path.tangentAt(s)
         let yaw = atan2(-t.z, t.x)
         freeDrive?.place(x: p.x, z: p.z, yaw: yaw, v: 0)
         let before = combo.state.mult

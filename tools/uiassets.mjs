@@ -11,7 +11,6 @@
 //
 // Needs a dev server of this checkout (npx vite --port 5202 --strictPort) and Playwright:
 //   NODE_PATH=$HOME/Code/draw-ui/node_modules node tools/uiassets.mjs [--base http://localhost:5202]
-import './nativecity.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -46,7 +45,7 @@ const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gp
 const ctx = await browser.newContext({ viewport: { width: 874, height: 402 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
 const page = await ctx.newPage();
 await page.addInitScript(() => { window.__native = true; });
-await page.goto(`${base}/?renderer=classic&seed=7&run=1&splash=classic&title=off&intro=classic&tutorial=off&holiday=off&yjunction=classic`);
+await page.goto(`${base}/?renderer=classic&seed=7&run=1&splash=classic&title=off&intro=classic&tutorial=off&holiday=off`);
 await page.waitForFunction('document.body.classList.contains("hud-ready")', null, { timeout: 180000 });
 await page.waitForTimeout(1500);
 // Read off the chip's own canvas, in the same task as a `render()`: the frame loop on this page is

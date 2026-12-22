@@ -188,8 +188,8 @@ What it is now:
   and its weather.
 - **`tools/rrsc.mjs`**: the scene file shared by every tool. Version 3 keys each draw by a hash of its
   geometry, world matrix and instance matrices.
-- **`tools/bake.mjs` measures what stands still.** It runs the game at `?fixedstep` on shot mode's
-  city seed (71624) and keeps the draws whose key is unchanged at three moments, four game seconds
+- **`tools/bake.mjs` measures what stands still.** It runs the game at `?fixedstep` on the app's
+  city seed (`NATIVE_CITY`, tools/nativecity.mjs) and keeps the draws whose key is unchanged at three moments, four game seconds
   apart. It leaves out a short, commented list of things that stand still but move later (street
   furniture a car can knock over, the drawbridge, the lamp pools) and effects with shaders of their
   own. Result: **64 draws, 69 geometries, 104k triangles, 14.3 MB**, from 13 s of headless WebGPU.
@@ -305,7 +305,7 @@ in the web's order, stepped at a fixed 1/60, over the baked network and **the ki
   edge, the graveyard wall on the gas and at a creep, hand-offs), every frame, worst difference 1.8e-15. The collider agrees with the live game on
   3,710 distance probes. The frozen kit against the web's own frame at the bake: 4.68/255
   (`-frozen 1`, `build/kit-web.png`).
-- **Approximated**: one baked city (seed 71624) and one baked look; the traces drive a scripted
+- **Approximated**: one baked city (seed 296) and one baked look; the traces drive a scripted
   drawbridge, not the real cycle; canvas-made textures (the garage's sign, a billboard) are blank.
 
 ### 4. The fare loop: done
@@ -1411,7 +1411,7 @@ Things worth knowing before wiring them:
   (four `sway` slots and `swayDir`, keyed on `aEntry.xy`; needed in both depth passes too), manhole
   steam's fragment shader, the tube man's skinned body, and every opacity or
   colour the web sets on a shared material.
-- **City 71624 has no tube man** (its roadside lot is the gas station), so `ambient.json`'s
+- **The baked city has no tube man** (its roadside lot is the gas station), so `ambient.json`'s
   `tubeman.at` is null and the app should not build one there. The cloud shapes depend on the *run*
   seed (`tools/ambientstate.mjs --run`), so the kit's cloud meshes and this bake must use the same.
 
@@ -2131,7 +2131,7 @@ twin is `coreRamp` in `tools/storytrace/CoreTrace.swift`.
 ```
 node tools/storytrace.mjs ramp-fri --out web.jsonl
 sh native/RocketRides/tools/storytrace/build.sh core -O
-native/RocketRides/build/story/storytrace-core ramp-fri native.jsonl 71624 7 10
+native/RocketRides/build/story/storytrace-core ramp-fri native.jsonl 296 7 10
 node tools/storytrace.mjs --diff web.jsonl native.jsonl
 ```
 
@@ -2617,15 +2617,29 @@ Tyler's phone (tdub). Until then, simulator only. Never touch `ios/`.
   a camera of its own (the follow camera from `main.js`/`game/camera.js`) and the look state baked
   rather than taken from a station.
 
-## The Y intersection, not ported
+## The Y, the V and the square
 
-The web bends one T junction a city into a Y ([city.md](city.md#the-y-intersection)) and another into a V
-([city.md](city.md#the-v-intersection)). The app still has the plain grid. `tools/nativecity.mjs`, imported first by every bake, state and trace tool, sets
-`YJUNCTION=classic`, and the tools that open a page pass `&yjunction=classic`, so a re-bake for another
-change does not bring half of it in. The port needs the arcs in the lane and route-band paths and in
-the free-drive collider and lane assist, `nodeX`/`nodeZ` wherever Swift places something at a junction,
-the fares, fire and roadworks exclusions, and for
-the V the hairpin rule in `legalExits` and the skewed junctions' reach. Then delete that file and re-bake.
+Ported 2026-12-22, from the web's [Y](city.md#the-y-intersection), [V](city.md#the-v-intersection) and
+[little flatiron](city.md#the-little-flatiron-and-its-square).
+
+**The app's city changed for it.** The app ships one baked city. It was shot mode's (seed 71624), which
+has room for a Y and none for a V, so it is now **seed 296**: the Y at 4,5, the V at 1,1 across the
+river from it, and the same mix of districts otherwise. `tools/nativecity.mjs` holds the number and
+every bake, state and trace tool takes its default from it; `Game.citySeed` has to say the same. A
+measurement in this file that names city 71624 was taken on the old one.
+
+- **What is baked.** The ground, the flatiron and the greens come with `city.bin`. `sim.json` carries
+  the network with its arcs, and `bends`: where each moved junction stands, which arms are bent, which
+  corners are no place for a pin, which junctions fork, and each skewed mouth's reach.
+- **What Swift asks.** `nodeX`/`nodeZ`, `isBentSegment`, `isBendEnd` and `isCornerBent` (Sim/Grid.swift)
+  mirror grid.js. Anything placed at a junction asks the first two; fares, parcels, the building fire,
+  roadworks and the race keep off by the rest.
+- **Joystick mode** follows the arc: `FreeDrive.streetYaw` and `LaneSeg.bent`, and `FreeCollider`
+  takes its road edges as short straight pieces (`game.json` `edges`), so a bend is a run of them.
+- **The square's furniture** is in `StreetProps.swift` with the post box and the hot dog cart. A café
+  table is two meshes in the kit, with its stools and without (`streetprop-cafe-spent`), because the
+  app shows and hides nodes where the web swaps a geometry.
+- **Not needed.** The street tap (`streetAt`) is not ported at all: Joystick mode has no route taps.
 
 ## The rink's free skaters (port of #973)
 
@@ -2638,4 +2652,4 @@ A girl is cloned from `rink-girl-<coat>-<hair>-<hairdo>-<muffs>`: `tools/kit.mjs
 (5 coats, 5 hairs, long or ponytail, white or pink muffs) beside the 25 plain specimens, which took
 the kit from 45.2 to 49.7 MB. Ported and baked in the cloud, **uncompiled**: the re-bake of
 `city.bin`, `kit.bin` and `game.json` also brings in #966's gas station (the only city draws that
-changed), with the bake tools still pinned to the plain grid.
+changed), since re-baked again for [the Y and the V](#the-y-the-v-and-the-square).

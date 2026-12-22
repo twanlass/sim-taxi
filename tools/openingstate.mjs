@@ -4,7 +4,7 @@
  * the road network the same way: Swift reads these numbers instead of re-deriving them from mesh
  * builders it does not port.
  *
- *   node tools/openingstate.mjs [--seed 71624] [--out native/RocketRides/Data/opening.json]
+ *   node tools/openingstate.mjs [--seed 296] [--out native/RocketRides/Data/opening.json]
  *
  * Headless (node, no browser). What it writes:
  *
@@ -14,7 +14,7 @@
  * - `foodPickups`, `parkBlocks`: what `createParcelSystem` is handed and what its spot filter asks.
  * - `consts`: the constants the ported modules import from geometry and camera files.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
@@ -38,7 +38,7 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
-const seed = Number(arg('seed', '71624'));
+const seed = Number(arg('seed', NATIVE_CITY));
 const out = arg('out', 'native/RocketRides/Data/opening.json');
 
 const layout = createLayout(makeRng(seed));

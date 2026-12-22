@@ -244,7 +244,7 @@ final class Graveyard {
 
 // MARK: city/roadside.js
 
-/// The roadside business. City 71624 rolls the gas station (city/gasstation.js), whose one moving
+/// The roadside business. The baked city has the gas station (city/gasstation.js), whose one moving
 /// part is its pylon sign (`GasSign` below). The car wash's (city/carwash.js: the brushes' spinners, the round sign at SIGN_SPIN and
 /// the curtain's `0.22 * sin(clock * 2.1)`) is not ported: it is not in the baked city or the kit.
 final class Roadside {

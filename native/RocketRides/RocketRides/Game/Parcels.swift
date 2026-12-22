@@ -272,6 +272,8 @@ final class ParcelSystem {
         if spot.i == taxiCar.i && spot.j == taxiCar.j { return false }
         if onParkBlock(spot) { return false }
         if onWaterBlock(spot) { return false }
+        // Its pad stands on `cornerFor`'s corner, which at the Y and the V is out in the road or in the green.
+        if isCornerBent(spot.i, spot.j) || FareCity.isParkwayMid(spot.i, spot.j) { return false }
         if !cornerSeen(spot.i, spot.j) { return false }
         if taken.contains(where: { spot.i == $0.i && spot.j == $0.j }) { return false }
         if taken.contains(where: { onSameBlock(spot, $0) }) { return false }

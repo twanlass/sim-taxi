@@ -5,7 +5,7 @@ import simd
 // L train over the traffic, written in the same shape. Every world matrix is read back off the posed
 // kit (Render/Kit.swift), which is what the app draws.
 //   tools/worldtrace/build.sh
-//   build/world/worldtrace Data/sim.json Data/world.json Data/kit.bin [run 71624] [seconds 600] [every 20] > world-native.jsonl
+//   build/world/worldtrace Data/sim.json Data/world.json Data/kit.bin [run 296] [seconds 600] [every 20] > world-native.jsonl
 
 let args = CommandLine.arguments
 let net = try RoadNet.load(URL(fileURLWithPath: args[1]))
@@ -63,10 +63,10 @@ streetProps.dust = { x, z, yaw, count, power in
     events.append(obj([("kind", J("dust")), ("x", J(x)), ("z", J(z)), ("yaw", J(yaw)), ("count", J(count)), ("power", J(power))]))
 }
 streetProps.onSmash.append { kind, x, z in events.append(obj([("kind", J("smash")), ("prop", J(kind)), ("x", J(x)), ("z", J(z))])) }
-/// The scripted taxi of tools/worldtrace.mjs (`taxiAt`), on a 150 s loop.
+/// The scripted taxi of tools/worldtrace.mjs (`taxiAt`), on a 185 s loop.
 func taxiAt(_ frame: Int) -> StreetPropsTaxi? {
     let P = streetProps.props
-    let t = Double(frame % 9000) / 60
+    let t = Double(frame % 11100) / 60
     func pass(_ p: StreetProp, _ t0: Double, _ v: Double, _ yaw: Double, _ dx: Double, free: Bool = true, crashed: Bool = false, passOffset: Double = 0) -> StreetPropsTaxi {
         StreetPropsTaxi(x: p.x + dx + cos(yaw) * v * (t - t0 - 3), z: p.z - sin(yaw) * v * (t - t0 - 3), yaw: yaw, v: v,
                         free: free, crashed: crashed, staged: false, passOffset: passOffset)
@@ -81,6 +81,11 @@ func taxiAt(_ frame: Int) -> StreetPropsTaxi? {
     if t < 90 { return pass(P[0], 85, 12, -.pi / 2, -0.3) }
     if t < 140 { return StreetPropsTaxi(x: P[0].x + 5, z: P[0].z + 5, yaw: 0, v: 0) }
     if t < 145 { return away }
+    func on(_ kind: String) -> StreetProp { P.first { $0.kind == kind }! }
+    if t < 155 { return pass(on("cafe"), 145, 11, 0.6, 0.2) }
+    if t < 165 { return pass(on("sandwich"), 155, 8, 2.4, -0.2) }
+    if t < 175 { return pass(on("newsbox"), 165, 14, -2.2, 0.1) }
+    if t < 180 { return away }
     return nil
 }
 

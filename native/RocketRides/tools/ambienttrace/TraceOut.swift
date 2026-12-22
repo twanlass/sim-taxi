@@ -68,6 +68,6 @@ final class TraceOut {
     func close() { try! text.write(toFile: "\(dir)/\(module).native.jsonl", atomically: true, encoding: .utf8) }
 }
 
-/// The trace's seeds: the bake's city (shot mode's 71624) and a pinned run.
-let TRACE_SEED = 71624
+/// The trace's seeds: the bake's city (tools/nativecity.mjs) and a pinned run.
+let TRACE_SEED = 296
 let TRACE_RUN = 4242

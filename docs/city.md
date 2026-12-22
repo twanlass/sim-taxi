@@ -1367,8 +1367,8 @@ on it, and the short stem queues about one car. Three phases share the
 Everything drawn round it comes off one circle: kerbs, pavement, dashes and the depth each lot is set
 back (`fitLot`). Buildings stay rectangles and step back along the curve one at a time. Free driving
 follows the arc (`streetYaw` in game/freedrive.js); rounding the heading to a quarter turn there steered
-the car at the kerb. `tools/yjunction.mjs` checks all of it, and the native port does not have it yet
-([native.md](native.md#the-y-intersection-not-ported)).
+the car at the kerb. `tools/yjunction.mjs` checks all of it. The native port has it
+([native.md](native.md#the-y-the-v-and-the-square)).
 
 ## The V intersection
 
