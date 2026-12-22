@@ -2366,6 +2366,17 @@ against), folded under the lawn when the gate goes. A wall smash no longer fires
 starburst, and a scrape or bump on the wall throws stone dust in `TaxiFx.freeWallSparks` instead of
 sparks.
 
+## The gas station's second pump and its pylon (port of #966)
+
+The second pump and the deeper store and canopy are geometry, so they arrive with a re-bake of
+`Data/city.bin` (`tools/bake.mjs`), and the collider loses the pylon's box with a re-bake of
+`Data/game.json` (`tools/gamestate.mjs`). The pylon itself moves now, so the bake leaves its two
+draws out by name (`MOVES_LATER_NAMES`: `gas-station-sign`, `gas-station-sign-neon`) and they land
+in `Data/kit.bin` under `gas-station-sign-pivot` (`tools/kit.mjs`). `GasSign` in `Signs.swift` is
+main.js `driveThroughSign` and city/gasstation.js's spring, posed on that pivot from `GameFx`; it
+reads `signs.gasSign` in `Data/ambient.json` (where the pole stands and how thick it is).
+Not ported: `?signsway=classic`.
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is
