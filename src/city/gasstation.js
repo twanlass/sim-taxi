@@ -11,8 +11,8 @@ import { chainCurves } from './burgerjoint.js';
 import { arcCurve, lineCurve } from './curves.js';
 import { DIR, LANE_TO_KERB, isSegmentClosed, junctionReach, lineZ } from './grid.js';
 
-// The gas station: a convenience store on the block's −X half, a canopy over one pump island on
-// its +X half (resting on the store's parapet at its inner end), a pylon sign, and the inflatable tube man on the corner (game/tubeman.js). Tyler
+// The gas station: a convenience store on the block's −X half, a canopy over one pump island (two
+// pumps in a row along it) on its +X half (resting on the store's parapet at its inner end), a pylon sign, and the inflatable tube man on the corner (game/tubeman.js). Tyler
 // asked for it beside the car wash to compare the two (2026-10-17): "a simple convenience store on
 // half and two pumps on the other half". Every city builds it now (`GAS_MODE` in city/roadside.js).
 //
@@ -31,7 +31,16 @@ import { DIR, LANE_TO_KERB, isSegmentClosed, junctionReach, lineZ } from './grid
 // with the store front to back, so the tube man's +Z corner stays open in front of everything.
 
 const STORE_IN = 0.8;            // off the block's −X and −Z edges
-const STORE_D = 5.4;             // deep, along Z
+/**
+ * Deep, along Z. 6.6 so the island under the canopy's outer edge holds **two** pumps in a row
+ * (Tyler, 2026-12-22: "give the gas station a second pump ... make the roof or building a little
+ * wider"). The island can only grow toward the street — its back end is pinned short of the exit
+ * turn (`ISLAND_SHORT`) — so the canopy, and the store whose span it shares, came 1.4 further
+ * forward: at 5.4 the island was 1.95 long, one pump and its two columns. 3.35 now. 6.6 (3.15)
+ * looked enough and was not: the front column stood 0.725 ahead of the front pump, and the sightline
+ * off that pump's face crosses the column's 0.26 of x by 0.73 of z, so the probe's ray hit it.
+ */
+const STORE_D = 6.8;
 const STORE_GAP = 0.4;           // short of the block's middle on X
 // The store's roof stands at the canopy's underside and its fascia tops out where the canopy's does
 // (asked for 2026-11-28: "align the roof heights"): STORE_H = CAN_H, PARAPET = CAN_T, so the two
@@ -44,12 +53,10 @@ const CAN_IN_X = 0.5;            // off the +X kerb
 const CAN_GAP = 0.3;             // past the block's middle
 /**
  * The canopy runs the store's own Z span, front to back (asked for 2026-11-28: "align w/ the
- * mart"), so its depth is STORE_D. Its underside height is a sightline rather than a proportion: a
- * line from the camera to a pump leaves the canopy across its +Z edge, climbing 0.92 for every unit
- * of z on the way out. Islands centred under a 5.4-deep canopy put the pump's face 2.25 in from that
- * edge, so its top (1.65 up) needs 3.72 of ceiling; 3.9 leaves 0.18 to spare (the old 4.5-deep
- * canopy got by on 3.7). Lower and the pumps vanish under their own roof. Sitting this far back
- * also keeps the tube man's fold (3.3 back from his blower, which is 1.1 in from the kerb) clear.
+ * mart"), so its depth is STORE_D. Its underside height was first a sightline out of the +Z edge
+ * (a pump's face 2.25 in under a 5.4-deep canopy needed 3.72 of ceiling); since the island moved to
+ * the canopy's outer +X edge the line out leaves across *that* edge instead, under a unit away, so
+ * the deeper canopy costs the back pump nothing. The probe fires a ray from every pump to check.
  */
 const CAN_H = STORE_H;
 const CAN_T = PARAPET;           // the deck plus its fascia
@@ -58,6 +65,8 @@ const CAN_LIP = 0.35;            // the lip's width round the edge
 const ISLAND_SPREAD = 1.5;       // each island off the canopy's middle, along X
 const ISLAND = { w: 0.7, l: 3.4, h: 0.15 };
 const PUMP = { w: 0.55, l: 0.9, h: 1.5 };
+/** Each of the island's two pumps off its middle, along Z: 0.5 between them, 0.25 to each column. */
+const PUMP_SPREAD = 0.7;
 
 // --- The pump lane (see the note at the top) -------------------------------------------
 /** The lane's centre, in from the +X kerb — the burger joint's `LANE_INSET`. */
@@ -87,6 +96,28 @@ const SIGN_IN = 1.0;
 const SIGN_H = 5.4;              // to the panel's middle, before SIGN_SCALE
 /** The whole pylon, pole and panel, scaled up about its foot (Tyler, 2026-11-29: "by 1.25"). */
 const SIGN_SCALE = 1.25;
+/**
+ * **The pylon is not solid, and it waggles when the taxi goes through it** (Tyler, 2026-12-22:
+ * "make the sign not collidable ... when you drive through it, let's have the sign kind of waggle a
+ * little bit like the trees do"). It is its own mesh on a pivot at its foot, out of the shell, so it
+ * stays out of the free-drive collider (main.js builds that from `meshes`) and can lean as a whole.
+ * Not the trees' vertex shader (game/treesway.js): that exists because the trees are a few hundred
+ * vertices of one merged mesh; this is one object, so the lean is one rotation on the CPU.
+ *
+ * The lean is a damped spring on a 2D tilt (radians, x and z of the direction the top goes), so a
+ * second hit before the first has rung out adds to it rather than restarting it. A hit kicks the
+ * tilt's rate along the car's travel by `SIGN_KICK` times its strength (1 at the gas top). A pole is
+ * stiffer than a sapling: at strength 1 the first swing tops out ~0.11 rad (6°), which moves the
+ * panel ~0.9 at its middle and the top ~1 unit, against a tree's 2; ~1.6 swings a second and 7%
+ * left after one.
+ */
+const SIGN_FREQ = 10;
+const SIGN_DECAY = 2.6;
+const SIGN_KICK = 1.65;
+/** The most a single tilt can reach, rad, however many hits stack up. */
+const SIGN_TILT_MAX = 0.3;
+/** The pole's half-width as drawn, for main.js's hit test. */
+export const SIGN_POLE_R = 0.15 * SIGN_SCALE;
 
 /** Every number about a gas station, derived from its block. */
 export function gasStationSite(block, mode = GAS_MODE) {
@@ -108,6 +139,8 @@ export function gasStationSite(block, mode = GAS_MODE) {
     const back = z0 + EXIT_LIFT + ISLAND_SHORT;
     island = { x: canopy.x1 - ISLAND_OUT - ISLAND.w / 2, z: (front + back) / 2, l: front - back };
   }
+  // Two pumps in a row on the drive-through's island; the classic one keeps its single pump.
+  island.pumps = pump ? [island.z - PUMP_SPREAD, island.z + PUMP_SPREAD] : [island.z];
   return {
     ...(pump ? pumpLane(block, laneX, island.z) : { path: null }),
     bi: block.bi,
@@ -148,7 +181,7 @@ function pumpLane(block, laneX, islandZ) {
   const path = chainCurves([entryArc, run, outArc, cross, mergeArc]);
   const enterS = entryArc.length;
   const exitS = enterS + run.length + outArc.length + cross.length;
-  // The stop: the car's middle level with the pump. Clamped short of the exit turn so a car at it
+  // The stop: the car's middle level with the island's middle, between its two pumps. Clamped short of the exit turn so a car at it
   // is straight on the narrowest block too.
   const pumpZ = Math.max(islandZ, turnZ + 0.8);
   const pumpS = enterS + (kerbZ - pumpZ);
@@ -182,7 +215,8 @@ function pumpLane(block, laneX, islandZ) {
 /** What the model workshop finds this landmark by (src/workshop/catalog.js, `LANDMARKS`). */
 // `glow`: what blooms, at which kind (game/bloom.js) — read by main.js and the bench alike.
 export const LANDMARK = {
-  id: 'gas', label: 'Gas station', create: createGasStation, glow: (g) => [[g.glow, 'window'], [g.neon, 'window']],
+  id: 'gas', label: 'Gas station', create: createGasStation,
+  glow: (g) => [[g.glow, 'window'], [g.neon, 'window'], [g.signNeon, 'window']],
 };
 
 export function createGasStation(block, rng, mode = GAS_MODE) {
@@ -297,14 +331,16 @@ export function createGasStation(block, rng, mode = GAS_MODE) {
     const ib = base + ISLAND.h;
     const L = isl.l;
     parts.push(box(ISLAND.w, ISLAND.h, L, x, base, z, color('gasIsland')));
-    // The pump: a white cabinet with a green cap, and a lit screen on each side.
-    parts.push(box(PUMP.w, PUMP.h, PUMP.l, x, ib, z, white));
-    parts.push(box(PUMP.w + 0.06, 0.28, PUMP.l + 0.06, x, ib + PUMP.h, z, green));
-    for (const side of [-1, 1]) {
-      const fx = x + side * (PUMP.w / 2);
-      // The pump's screen is lit: it goes in the glow mesh (unlit, blooms) rather than the shell.
-      screenParts.push(span(Math.min(fx, fx + side * 0.03), Math.max(fx, fx + side * 0.03),
-        ib + 1.0, ib + 1.35, z - 0.25, z + 0.25, color('gasPumpGlow')));
+    // Each pump: a white cabinet with a green cap, and a lit screen on each side.
+    for (const pz of isl.pumps) {
+      parts.push(box(PUMP.w, PUMP.h, PUMP.l, x, ib, pz, white));
+      parts.push(box(PUMP.w + 0.06, 0.28, PUMP.l + 0.06, x, ib + PUMP.h, pz, green));
+      for (const side of [-1, 1]) {
+        const fx = x + side * (PUMP.w / 2);
+        // The pump's screen is lit: it goes in the glow mesh (unlit, blooms) rather than the shell.
+        screenParts.push(span(Math.min(fx, fx + side * 0.03), Math.max(fx, fx + side * 0.03),
+          ib + 1.0, ib + 1.35, pz - 0.25, pz + 0.25, color('gasPumpGlow')));
+      }
     }
     // The canopy's columns at the island ends, and a bollard guarding each.
     for (const end of [-1, 1]) {
@@ -319,10 +355,10 @@ export function createGasStation(block, rng, mode = GAS_MODE) {
   }
 
   // --- The pylon sign: GAS on green, and a white price board under it ---------------
+  // Built about the pole's foot, which is the pivot it leans on (`SIGN_FREQ` above).
   const sx = site.sign.x;
   const sz = site.sign.z;
-  parts.push(box(0.3 * SIGN_SCALE, (SIGN_H - 1.2) * SIGN_SCALE, 0.3 * SIGN_SCALE, sx, base, sz, trim));
-  const panel = [];
+  const panel = [box(0.3 * SIGN_SCALE, (SIGN_H - 1.2) * SIGN_SCALE, 0.3 * SIGN_SCALE, 0, 0, 0, trim)];
   const PW = 2.4;
   panel.push(bakeColor(new THREE.BoxGeometry(PW + 0.2, 1.4, 0.2).translate(0, 0.3, -0.02), trim));
   panel.push(bakeColor(new THREE.BoxGeometry(PW, 1.2, 0.2).translate(0, 0.3, 0), green));
@@ -366,16 +402,31 @@ export function createGasStation(block, rng, mode = GAS_MODE) {
   }
   neonParts.forEach((g) => g.deleteAttribute('uv'));
   const toSign = new THREE.Matrix4().compose(
-    new THREE.Vector3(sx, base + SIGN_H * SIGN_SCALE, sz),
+    new THREE.Vector3(0, SIGN_H * SIGN_SCALE, 0),
     new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 4),
     new THREE.Vector3(SIGN_SCALE, SIGN_SCALE, SIGN_SCALE),
   );
-  // The bubble letters carry no uvs, so the boxes drop theirs to merge with them.
-  for (const g of panel) {
-    g.deleteAttribute('uv');
-    parts.push(g.applyMatrix4(toSign));
-  }
+  // The bubble letters carry no uvs, so the boxes drop theirs to merge with them. The pole is
+  // already in place; everything else goes up onto it.
+  panel.forEach((g, n) => {
+    if (g.attributes.uv) g.deleteAttribute('uv');
+    if (n > 0) g.applyMatrix4(toSign);
+  });
   for (const g of neonParts) g.applyMatrix4(toSign);
+  const signShell = new THREE.Mesh(mergeGeometries(fillMat(panel), false), patchProc(propMaterial()));
+  panel.forEach((p) => p.dispose());
+  signShell.castShadow = true;
+  signShell.receiveShadow = true;
+  signShell.name = 'gas-station-sign';
+  const signNeon = new THREE.Mesh(mergeGeometries(neonParts, false), unlitMaterial({ vertexColors: true }));
+  neonParts.forEach((p) => p.dispose());
+  signNeon.name = 'gas-station-sign-neon';
+  const signPivot = new THREE.Group();
+  signPivot.name = 'gas-station-sign-pivot';
+  signPivot.position.set(sx, base, sz);
+  signPivot.add(signShell, signNeon);
+  // The window's OPEN sign stays in the store's own neon mesh.
+  const storeNeon = [];
 
   // One entrance anchor for the whole lot, so it rises as one object.
   const anchorX = block.bounds.cx;
@@ -406,17 +457,48 @@ export function createGasStation(block, rng, mode = GAS_MODE) {
   for (const g of openSignParts('bar', 1.1)) {
     g.deleteAttribute('uv');
     g.translate((winX0 + winX1) / 2, (winY0 + winY1) / 2 + 0.1, s.z1 + 0.12);
-    neonParts.push(g);
+    storeNeon.push(g);
   }
-  // The price neon: unlit, its own mesh so it can bloom apart from the windows.
-  neonParts.forEach(stampAll);
-  const neon = new THREE.Mesh(mergeGeometries(neonParts, false), unlitMaterial({ vertexColors: true }));
-  neonParts.forEach((p) => p.dispose());
+  // The OPEN sign's neon: unlit, its own mesh so it can bloom apart from the windows.
+  storeNeon.forEach(stampAll);
+  const neon = new THREE.Mesh(mergeGeometries(storeNeon, false), unlitMaterial({ vertexColors: true }));
+  storeNeon.forEach((p) => p.dispose());
   neon.name = 'gas-station-neon';
 
   const group = new THREE.Group();
   group.name = 'gas-station-root';
-  group.add(shell, glow, neon, ...glassPanes);
+  group.add(shell, glow, neon, signPivot, ...glassPanes);
+
+  // The sign's lean: a damped spring on its tilt (see `SIGN_FREQ`).
+  const tilt = new THREE.Vector2();
+  const rate = new THREE.Vector2();
+  const axis = new THREE.Vector3();
+  const springK = SIGN_FREQ * SIGN_FREQ + SIGN_DECAY * SIGN_DECAY;
+  /** Knock the sign along (vx, vz), the car's travel, `strength` 1 at the gas top. */
+  function kickSign(vx, vz, strength = 1) {
+    const len = Math.hypot(vx, vz);
+    if (!len) return;
+    rate.x += (vx / len) * SIGN_KICK * strength;
+    rate.y += (vz / len) * SIGN_KICK * strength;
+  }
+  function update(dt) {
+    if (!rate.x && !rate.y && !tilt.x && !tilt.y) return;
+    // Semi-implicit Euler in a few steps, so a long frame cannot pump energy into it.
+    const n = Math.max(1, Math.ceil(dt / (1 / 120)));
+    const h = dt / n;
+    for (let k = 0; k < n; k++) {
+      rate.x += (-springK * tilt.x - 2 * SIGN_DECAY * rate.x) * h;
+      rate.y += (-springK * tilt.y - 2 * SIGN_DECAY * rate.y) * h;
+      tilt.x += rate.x * h;
+      tilt.y += rate.y * h;
+    }
+    if (tilt.length() > SIGN_TILT_MAX) tilt.setLength(SIGN_TILT_MAX);
+    if (tilt.lengthSq() < 1e-8 && rate.lengthSq() < 1e-8) { tilt.set(0, 0); rate.set(0, 0); }
+    const angle = tilt.length();
+    // Leaning the top toward (tx, tz) is a turn about up × that direction, (tz, 0, −tx).
+    if (angle > 0) signPivot.quaternion.setFromAxisAngle(axis.set(tilt.y / angle, 0, -tilt.x / angle), angle);
+    else signPivot.quaternion.identity();
+  }
 
   const entry = { x: anchorX, z: anchorZ, rand };
   return {
@@ -425,9 +507,17 @@ export function createGasStation(block, rng, mode = GAS_MODE) {
     shell,
     glow,
     neon,
-    update: () => {},
+    /** The pylon: its pivot (at the pole's foot), its two meshes, and the knock that leans it. */
+    sign: { pivot: signPivot, shell: signShell, neon: signNeon, at: { x: sx, z: sz }, poleR: SIGN_POLE_R },
+    signNeon,
+    kickSign,
+    update,
+    /** Everything stamped for the entrance wave, and solid to the free-drive collider. */
     meshes: [shell, glow, neon, ...glassPanes],
-    entryObjects: [],
+    /** The sign's meshes, which move: not stamped, not solid, but they shade and hide what is behind. */
+    movers: [signShell, signNeon],
+    // The sign grows on the CPU with the lot's own anchor, as one more object the wave scales.
+    entryObjects: [{ object: signPivot, ...entry }],
     entry,
     entrySite: { x: anchorX, z: anchorZ, r: Math.max(x1 - x0, z1 - z0) / 2, rand },
   };

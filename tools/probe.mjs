@@ -2277,12 +2277,24 @@ if (GAS_MODE !== 'classic') {
   gasScene.updateMatrixWorld(true);
   const toCamera = new THREE.Vector3(1, 0.92, 1).normalize();
   const caster = new THREE.Raycaster();
-  const hidden = gas.site.islands.filter((isl) => {
-    caster.set(new THREE.Vector3(isl.x, LOT_Y + 1.45, isl.z + 0.47), toCamera);
+  const pumps = gas.site.islands.flatMap((isl) => isl.pumps.map((z) => ({ x: isl.x, z })));
+  const hidden = pumps.filter((p) => {
+    caster.set(new THREE.Vector3(p.x, LOT_Y + 1.45, p.z + 0.47), toCamera);
     return caster.intersectObject(gas.shell, false).length > 0;
   });
-  check('the gas station\'s pumps can be seen under its canopy', hidden.length === 0,
-    `${hidden.length} of ${gas.site.islands.length} hidden`);
+  check('the gas station\'s pumps can be seen under its canopy', hidden.length === 0 && pumps.length === 2,
+    `${hidden.length} of ${pumps.length} hidden`);
+  // The pylon is out of the shell (so out of the free-drive collider) and leans when knocked, then
+  // settles back upright (Tyler, 2026-12-22).
+  const signBox = new THREE.Box3().setFromObject(gas.shell);
+  const signIn = signBox.containsPoint(new THREE.Vector3(gas.site.sign.x, LOT_Y + 2, gas.site.sign.z));
+  gas.kickSign(1, 0, 1);
+  let lean = 0;
+  for (let n = 0; n < 30; n++) { gas.update(1 / 60); lean = Math.max(lean, gas.sign.pivot.quaternion.angleTo(new THREE.Quaternion())); }
+  for (let n = 0; n < 240; n++) gas.update(1 / 60);
+  const rest = gas.sign.pivot.quaternion.angleTo(new THREE.Quaternion());
+  check('the gas sign is not in the station\'s solid shell, leans 4-10° when hit and settles',
+    !signIn && lean > 0.07 && lean < 0.18 && rest < 0.005, `in shell ${signIn}, lean ${lean.toFixed(3)}, after 4.5s ${rest.toFixed(4)}`);
   check('the gas station has no tube man (he stays with the car wash)', gas.site.tubeMan === null);
   const gasMan = createTubeMan(new THREE.Scene(), makeRng(9), gas.site.tubeMan ?? roadsideCorner(block));
   const { canopy: cn, store: st } = gas.site;

@@ -1727,7 +1727,12 @@ puts back the dark blurred well and the NES B and A discs.
   up to four trees at once). Tyler had the trunks as posts for an afternoon and took them out:
   "it doesn't feel good to like run into little poles". `?treesway=classic` puts the posts back
   (radius 0.6, set in hard rather than blended, a hard hit the bump's thump without sparks) and
-  nothing shakes. The median's small trees, the flower beds and the lamp posts are driven through
+  nothing shakes. The gas station's pylon sign is driven through the same way (Tyler, 2026-12-22:
+  "make the sign not collidable"): the car going within its body radius, the pole's and 0.3 knocks
+  it along its travel, and it leans ~6° at the gas top on a damped spring and rings down in about a
+  second (`kickSign` in city/gasstation.js, main.js `driveThroughSign`; one rotation on the CPU, not
+  the trees' shader, because the sign is its own mesh). `?signsway=classic` makes it a post again.
+  The median's small trees, the flower beds and the lamp posts are driven through
   too, without shaking: a tree or a median bed the car drives into (body radius plus 0.55 of the
   crown's, or up against a big tree's trunk under the classic posts) throws 6
   to 20 of its own leaves up out of it, and a bed half leaves and half petals, through the squall's
