@@ -5309,6 +5309,61 @@
   "bridge": []
  },
  {
+  "name": "gravewall",
+  "seconds": 8,
+  "start": {
+   "x": -62.25,
+   "z": -58,
+   "yaw": 0
+  },
+  "steps": [
+   {
+    "f": 0,
+    "stick": [
+     21.213203435596423,
+     21.213203435596423
+    ],
+    "pedal": "gas"
+   },
+   {
+    "f": 300,
+    "stick": [
+     -7.76457135307562,
+     28.977774788672054
+    ]
+   },
+   {
+    "f": 420,
+    "stick": null,
+    "pedal": null
+   }
+  ],
+  "bridge": []
+ },
+ {
+  "name": "gravewallslow",
+  "seconds": 6,
+  "start": {
+   "x": -58.25,
+   "z": -56,
+   "yaw": 0
+  },
+  "steps": [
+   {
+    "f": 0,
+    "stick": [
+     21.213203435596423,
+     21.213203435596423
+    ]
+   },
+   {
+    "f": 300,
+    "stick": null
+   }
+  ],
+  "bridge": []
+ },
+ {
   "name": "handoff",
   "seconds": 30,
   "start": {

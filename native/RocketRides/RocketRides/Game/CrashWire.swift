@@ -365,6 +365,46 @@ final class CrashWire {
         if let flow = game.flow { game.perform(flow.wrecked(hasReplay: true)) }
     }
 
+    /// main.js `wreckOnWall`: the taxi wrecked on the graveyard wall. `impact`'s wreck with no car on
+    /// the other end of it: the blast, the shell left lying in the hole, the driver through the
+    /// screen on a hard enough hit, the replay and the run-end card.
+    func wreckOnWall(x: Double, z: Double, speed: Double, closing: Double) {
+        let traffic = game.traffic
+        let taxi = traffic.taxi
+        taxi.crashed = true
+        taxi.boost = false
+        taxi.v = 0
+        let yaw = taxi.yaw
+        blast.fire(x, z, CrashPalette.taxiBody, yaw, speed)
+        game.camera.kickShake(2.4)
+        game.onCrashCue?(.wreck)
+        if blast.wantsCollar() { game.fx?.dust.wreckSmoke(x, z, yaw, speed) }
+        let carry = crashCarrySpeed(speed)
+        let fx = cos(yaw)
+        let fz = -sin(yaw)
+        taxiDamage.scuff(x, z)
+        traffic.wreckShell(taxi)
+        var mine = Wreckage.Options()
+        mine.driftX = fx * carry * SHELL_CARRY * TAXI_KEEP
+        mine.driftZ = fz * carry * SHELL_CARRY * TAXI_KEEP
+        mine.spin = SHELL_SPIN
+        mine.lean = 1
+        wreckage.take(taxiGroup, mine)
+        if closing >= EJECT_CLOSING {
+            ejection.fire(x: taxi.x, z: taxi.z, yaw: yaw, closing: closing, side: 1)
+            windshield.fire(x: taxi.x, z: taxi.z, yaw: yaw, scale: ejection.throwScale())
+            taxiRig.breakScreen()
+        }
+        blast.burn(taxiGroup)
+        let landing = ejection.active() ? ejection.landing() : nil
+        endSpot = landing.map { XZ(x: (x + $0.x) / 2, z: (z + $0.z) / 2) } ?? XZ(x: x, z: z)
+        irisOnTaxi = true
+        endZoom = RunFlow.WRECK_ZOOM
+        replay.arm(t0: simClock, x: x, z: z, yaw: yaw)
+        tapeImpact = true
+        if let flow = game.flow { game.perform(flow.wrecked(hasReplay: true)) }
+    }
+
     /// `traffic.wreckShell(car)` for a struck car: its instances collapse and a shell stands in.
     private func shellOf(_ car: Car) -> Shell {
         let ws = game.traffic.wreckShell(car)

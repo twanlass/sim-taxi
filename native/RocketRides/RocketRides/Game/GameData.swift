@@ -23,6 +23,8 @@ struct GameData {
     /// (x, z, distance) off the running web game.
     var probes: [(x: Double, z: Double, d: Double)] = []
     var kinds: [String] = []
+    /// The graveyard's breakable wall, its headstones and statue, and the graffiti on it.
+    var graveWall: GraveWallData? = nil
 
     static func load(_ url: URL) throws -> GameData {
         let root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
@@ -47,6 +49,66 @@ struct GameData {
         }
         g.probes = (root["probes"] as? [[Any]] ?? []).map { (d($0[0]), d($0[1]), d($0[2])) }
         g.kinds = root["kinds"] as? [String] ?? []
+        if let w = root["graveWall"] as? [String: Any] { g.graveWall = GraveWallData.parse(w) }
         return g
+    }
+}
+
+/// city/graveyard.js `WALL_DIMS`.
+struct WallDims { var foot = 0.0, wallH = 0.0, copeH = 0.0, thick = 0.0, copeW = 0.0 }
+
+/// Data/game.json `graveWall`.
+struct GraveWallData {
+    struct Chunk {
+        var cx: Double, cz: Double, hx: Double, hz: Double
+        var alongX: Bool, nx: Double, nz: Double, pier: Bool
+        var wallRange: (Int, Int), copeRange: (Int, Int)
+    }
+    struct Marker { var x: Double, z: Double, r: Double, floor: Double, height: Double, kind: String, range: (Int, Int) }
+    struct Graffiti { var x: Double, z: Double, nx: Double, nz: Double, tx: Double, tz: Double, w: Double, range: (Int, Int) }
+    var chunks: [Chunk] = []
+    var markers: [Marker] = []
+    var graffiti: [Graffiti] = []
+    /// The baked meshes' vertex counts, to check the bake against before writing into it.
+    var vertices: (wall: Int, stones: Int, graffiti: Int) = (0, 0, 0)
+    var dims = WallDims()
+    /// `graveWall`, `graveWallCap`, `graveStone`, `statueStone`, as hex.
+    var colors: [String: Int] = [:]
+
+    static func parse(_ root: [String: Any]) -> GraveWallData {
+        let d = { (v: Any?) -> Double in (v as? NSNumber)?.doubleValue ?? 0 }
+        let r = { (v: Any?) -> (Int, Int) in let a = v as? [NSNumber] ?? []; return a.count == 2 ? (a[0].intValue, a[1].intValue) : (0, 0) }
+        var g = GraveWallData()
+        g.chunks = (root["chunks"] as? [[String: Any]] ?? []).map {
+            Chunk(cx: d($0["cx"]), cz: d($0["cz"]), hx: d($0["hx"]), hz: d($0["hz"]), alongX: $0["alongX"] as? Bool ?? false,
+                  nx: d($0["nx"]), nz: d($0["nz"]), pier: $0["pier"] as? Bool ?? false,
+                  wallRange: r($0["wallRange"]), copeRange: r($0["copeRange"]))
+        }
+        g.markers = (root["markers"] as? [[String: Any]] ?? []).map {
+            Marker(x: d($0["x"]), z: d($0["z"]), r: d($0["r"]), floor: d($0["floor"]), height: d($0["height"]),
+                   kind: $0["kind"] as? String ?? "stone", range: r($0["range"]))
+        }
+        g.graffiti = (root["graffiti"] as? [[String: Any]] ?? []).map {
+            Graffiti(x: d($0["x"]), z: d($0["z"]), nx: d($0["nx"]), nz: d($0["nz"]), tx: d($0["tx"]), tz: d($0["tz"]),
+                     w: d($0["w"]), range: r($0["range"]))
+        }
+        if let v = root["vertices"] as? [String: Any] {
+            g.vertices = (Int(d(v["wall"])), Int(d(v["stones"])), Int(d(v["graffiti"])))
+        }
+        if let m = root["dims"] as? [String: Any] {
+            g.dims = WallDims(foot: d(m["foot"]), wallH: d(m["wallH"]), copeH: d(m["copeH"]), thick: d(m["thick"]), copeW: d(m["copeW"]))
+        }
+        for (k, v) in root["colors"] as? [String: String] ?? [:] {
+            g.colors[k] = Int(v.replacingOccurrences(of: "#", with: ""), radix: 16) ?? 0xFFFFFF
+        }
+        return g
+    }
+}
+
+extension GraveWallData {
+    /// The lengths as free driving's `breakables`, fresh (each standing).
+    func freeBreakables() -> FreeBreakables {
+        let boxes = chunks.map { FreeChunk(cx: $0.cx, cz: $0.cz, hx: $0.hx, hz: $0.hz) }
+        return FreeBreakables(boxes)
     }
 }

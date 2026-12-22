@@ -600,6 +600,8 @@ final class Car {
     var freeSlip = 0.0
     var freeDrift = false
     var freeWallHit = 0.0
+    /// A breakable wall gone through this frame: how hard it was hit, u/s, or 0.
+    var freeSmash = 0.0
     var freeContact: FreeContact? = nil
     var freeKick = 0.0
     var freeUturn = false

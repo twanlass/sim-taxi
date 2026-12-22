@@ -252,3 +252,9 @@ func jsAtan2(_ y: Double, _ x: Double) -> Double {
     default: return (z - pi_lo) - pi
     }
 }
+
+/// util/geo.js `hash01` (here rather than in Signs.swift, so the trace tools building GraveWall.swift have it).
+func hash01(_ x: Double, _ z: Double) -> Double {
+    let s = sin(x * 12.9898 + z * 78.233) * 43758.5453
+    return s - s.rounded(.down)
+}

@@ -915,6 +915,22 @@ every 0.3 put a one-pixel picket every 4.6 pixels on a phone at play zoom: MSAA 
 pattern that fine, and the run crawled whenever the camera moved. `?fence=railing` is the middle
 road that was tried beside it — the same railing at 0.14 on a 0.6 pitch — which still carries a
 regular pattern a few pixels apart; the wall has nothing fine enough to alias.
+
+**The wall breaks** (Tyler, 2026-12-22). In Joystick mode a taxi that drives into it at `smashV`
+(9 u/s straight in, past cruise and short of the gas's top) knocks a car-wide hole in it and goes on
+through at `smashKeep` (60%) of its speed; slower, or at a glance along it, the wall stops it like a
+building and throws sparks. Each pier-to-pier run is built as ~0.75 lengths in a mesh of its own
+(`createWall`), each with its own collision box (`breakables` in game/freedrive.js); a hit folds the
+lengths in its reach under the lawn, cuts the one standing either side to a ragged stump, throws
+the stone on as rubble (game/wallbreak.js) and takes down any graffiti that was on them. The hole
+stays for the run and Play again rebuilds the wall. The hit costs half what a car hit at the same
+speed into it does (`WALL_HIT_SHARE` in main.js, ~15 HP at the gas's top, ~21 on Loco) and stacks
+like any other, so a smoking taxi can wreck on it. Inside, the piers and the gates are solid
+(`lotSolids`); the headstones and the statue go over under the car like a post box — cut to a
+stump (`createStanding`), stone and dust thrown on, nothing off its speed or its HP. Before this the whole lot was one solid box to a
+free-driven taxi by accident — the coping stands 1.21 against the 1.2 `FREE_SOLID_H`, and the
+3-unit merge in `buildingBoxes` joined its four sides — which `?wallsmash=classic` puts back.
+
 Headstones stand in rows either side of a gravel path that runs gate to gate (one gate in each
 end), one of the parks' statues (`statueParts`) stands on its plaza in the −X half for some
 asymmetry, and long grass grows between the rows (see [Long grass](#long-grass)). The fence's piers

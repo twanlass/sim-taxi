@@ -138,6 +138,11 @@ struct FreeTuning {
     var bodyR = BODY_R
     var wallSmooth = FREE_WALL_SMOOTH
     var kerbH = FREE_KERB_H
+    // A breakable wall (the graveyard's): `smashV` u/s straight into it knocks a hole in it, 0 never;
+    // the car keeps `smashKeep` of its speed going through. 9 is past cruise (8) and short of the
+    // gas's top (16), so a nudge or a slide along it bounces off and a run at it on the gas does not.
+    var smashV = 9.0
+    var smashKeep = 0.6
     // `gasPedal` 1: Loco's pedal is the gas, the brake is the brake, hands off rolls to a stop at
     // `roll`. The gas tops out at `gasTop`; Loco takes the car on to `loco` at `locoAccel`.
     var gasAccel = 16.5
@@ -251,6 +256,9 @@ final class FreeDrive {
     let locoHeld: () -> Bool
     let gasHeld: () -> Bool
     let drawbridge: () -> FreeDrawbridge?
+    /// Called on the hit that breaks a breakable length (`onSmash` in createFreeDrive): it knocks the
+    /// lengths out and answers whether the taxi was wrecked by it.
+    var onSmash: (FreeSmash) -> Bool = { _ in false }
     /// The live numbers: write to them and the next frame drives on them.
     var tune: FreeTuning
     /// The field itself (`distance`, `normal`, `edgeReach`).
@@ -305,12 +313,12 @@ final class FreeDrive {
          live: @escaping () -> Bool, assist: Bool = true, net: RoadNet, edges: [FreeEdge], boxes: [FreeBox] = [],
          posts: [FreePost] = [], capsules: [FreeCapsule] = [], locoSpeed: @escaping () -> Double = { FREE_LOCO_SPEED },
          locoHeld: (() -> Bool)? = nil, gasHeld: @escaping () -> Bool = { false },
-         drawbridge: @escaping () -> FreeDrawbridge? = { nil }, tune: FreeTuning = FREE_TUNING) {
+         drawbridge: @escaping () -> FreeDrawbridge? = { nil }, breakables: FreeBreakables? = nil, tune: FreeTuning = FREE_TUNING) {
         self.taxi = taxi; self.stick = stick; self.toScreen = toScreen; self.live = live; self.assist = assist
         self.net = net; self.locoSpeed = locoSpeed; self.gasHeld = gasHeld; self.drawbridge = drawbridge; self.tune = tune
         self.locoHeld = locoHeld ?? { taxi.boost }
         collider = FreeCollider(net: net, edges: edges, boxes: boxes, smooth: { [unowned self] in self.tune.wallSmooth },
-                                posts: posts, capsules: capsules, extra: { [unowned self] in self.gateBox() })
+                                posts: posts, capsules: capsules, extra: { [unowned self] in self.gateBox() }, breakables: breakables)
         // Every lane as a segment with its direction, for `project` and the lane assist.
         lanes = net.lanes.map { lane in
             let p0 = lane.path.at(0)
@@ -815,12 +823,14 @@ final class FreeDrive {
         let R = tune.bodyR
         let px = x
         let pz = z
-        let speed0 = jsHypot(wx, wz)
+        var speed0 = jsHypot(wx, wz)
         let steps = max(1, Int((speed0 * dt / (R * 0.5)).rounded(.up)))
         var touched: XZ? = nil
         var hitX = 0.0
         var hitZ = 0.0
         var impact = 0.0
+        // And into a breakable wall it went through, u/s, or 0.
+        var smashed = 0.0
         for _ in 0..<steps {
             x += wx * dt / Double(steps)
             z += wz * dt / Double(steps)
@@ -828,6 +838,22 @@ final class FreeDrive {
                 let d = collider.distance(x, z)
                 if d >= R { break }
                 guard let n = collider.normal(x, z) else { break }
+                // A breakable wall met hard enough goes, and the car goes on through the hole with
+                // `smashKeep` of its speed — before the push-out, so the field is re-read without it.
+                let wall = tune.smashV > 0 ? collider.breakableAt(x, z, R) : nil
+                let into0 = -(wx * n.x + wz * n.z)
+                if let wall, into0 >= tune.smashV {
+                    let h = jsHypot(wx, wz)
+                    let sp = h != 0 ? h : 1
+                    let wrecked = onSmash(FreeSmash(chunk: wall.chunk, x: x, z: z, dx: wx / sp, dz: wz / sp, into: into0, r: R))
+                    smashed = max(smashed, into0)
+                    let keep = wrecked ? 0 : tune.smashKeep
+                    wx *= keep
+                    wz *= keep
+                    v *= keep
+                    speed0 *= keep
+                    continue
+                }
                 x += n.x * (R - d)
                 z += n.z * (R - d)
                 let into = wx * n.x + wz * n.z
@@ -876,6 +902,7 @@ final class FreeDrive {
         taxi.freeSlip = slip
         taxi.freeDrift = drifting
         taxi.freeWallHit = touched != nil && !wallWas ? impact : 0
+        taxi.freeSmash = smashed
         wallWas = touched != nil
         taxi.freeContact = touched.map {
             FreeContact(x: hitX, z: hitZ, nx: $0.x, nz: $0.z,

@@ -158,6 +158,7 @@ final class RunFlow {
         case getawayPinReset = "getawayPin.reset"
         case parcelsReset = "parcels.reset"
         case cargoChipOff = "cargoChip.setCarrying"       // (false)
+        case graveWallRestore = "graveWall.restore"       // the wall, the stones, the rubble, the graffiti on it
         case wreckageClear = "wreckage.clear"             // shells removed and disposed, bar the taxi's
         case crushClear = "crushSlowMo.reset"             // crushShells, crushPops, crushSlowMo
         case fxBurnOut                                    // 4 × update(15) on blast, flames, sparks, dust, spray, impact, cashTrail, boxSpill
@@ -891,7 +892,7 @@ final class RunFlow {
                              .boostRelease, .releaseBrake, .releaseGas, .dropPedalGesture, .bootlegReset, .overtakeReset,
                              // The events.
                              .robberyReset, .raceReset, .raceTalkHide, .lotRunsAbandon, .depotRunAbandon, .patrolsReset,
-                             .clearPolice, .getawayPinReset, .parcelsReset, .cargoChipOff,
+                             .clearPolice, .getawayPinReset, .parcelsReset, .cargoChipOff, .graveWallRestore,
                              // The wrecks, and every particle burnt out.
                              .wreckageClear, .crushClear, .fxBurnOut, .ejectionClear, .windshieldClear, .struckGlassClear,
                              .carDamageReset, .reviveWrecks, .trimToStart, .roadworkReset,

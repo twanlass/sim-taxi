@@ -678,6 +678,10 @@ export function createGraffiti(sites) {
     material.map = atlas;
     material.alphaTest = 0.5;
   }
+  // Each piece's vertex range in the merged mesh, so one can be taken down on its own — the
+  // graveyard wall's comes down with the wall (`hideGraffiti`).
+  let at = 0;
+  const ranges = parts.map((p) => { const r = [at, p.attributes.position.count]; at += r[1]; return r; });
   const mesh = new THREE.Mesh(mergeGeometries(parts, false), material);
   parts.forEach((p) => p.dispose());
   mesh.receiveShadow = true;
@@ -685,5 +689,25 @@ export function createGraffiti(sites) {
   mesh.name = 'graffiti';
   // Decals 0.02 proud of their walls by design; see PROUD.
   mesh.userData.sites = sites;
+  mesh.userData.ranges = ranges;
+  mesh.userData.built = mesh.geometry.attributes.position.array.slice();
   return mesh;
+}
+
+/**
+ * Take piece `site` (one of `mesh.userData.sites`) off its wall, or with `site` null put every piece
+ * back as built. Folds its quad to a point rather than leaving it painted on thin air over a hole.
+ */
+export function hideGraffiti(mesh, site) {
+  if (!mesh) return;
+  const pos = mesh.geometry.attributes.position;
+  if (!site) {
+    pos.array.set(mesh.userData.built);
+  } else {
+    const k = mesh.userData.sites.indexOf(site);
+    if (k < 0) return;
+    const [start, count] = mesh.userData.ranges[k];
+    for (let v = start; v < start + count; v++) pos.setXYZ(v, site.x, -1, site.z);
+  }
+  pos.needsUpdate = true;
 }

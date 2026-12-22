@@ -479,6 +479,9 @@ final class GameView: UIView {
         renderer.pointLights = game.pointLights()
         renderer.shared = game.shaderState()
         if let door = game.doorPatch() { renderer.patchPositions("garage-door", door.positions, version: door.version) }
+        for m in game.positionPatches(bake: { [unowned renderer] in renderer.bakedPositions($0) }) {
+            renderer.patchPositions(m.name, m.now, version: m.version)
+        }
         if let film = game.clips.film {
             renderer.camera = film.camera(near: game.camera.near, far: game.camera.far)
             renderer.waterTime = Float(game.waterTime)
