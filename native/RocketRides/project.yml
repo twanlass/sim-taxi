@@ -165,6 +165,20 @@ targets:
         type: folder
         buildPhase: resources
     preBuildScripts: *appPreBuild
+    # The 2017 Apple TV's compiled pipelines (docs/native.md, "The first launch on the 2017 Apple
+    # TV"): 45 MB, so not in git, and a build without it only compiles on its first launch.
+    postCompileScripts:
+      - name: Bundle the A10X pipelines
+        basedOnDependencyAnalysis: false
+        script: |
+          OUT="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/a10x.binarchive"
+          rm -f "$OUT"
+          if [ "$PLATFORM_NAME" != "appletvos" ]; then exit 0; fi
+          if [ -f "$SRCROOT/Data/a10x.binarchive" ]; then
+            cp "$SRCROOT/Data/a10x.binarchive" "$OUT"
+          else
+            echo "warning: no Data/a10x.binarchive: a 2017 Apple TV compiles for two minutes on its first launch (docs/native.md)"
+          fi
     # The spike builds from the Xcode app as the development id (Game Center off), so a Run there
     # never installs the App Store id or posts to the real leaderboard. Back to Base.xcconfig, as
     # the phone has it, before the TV target ships (docs/native.md, "tvOS").

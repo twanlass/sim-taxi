@@ -202,6 +202,10 @@ static float lawn(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float se
 
 static float asphalt(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
     float px = max(aa.x, aa.y);
+    // isLite: a part whose `visible` is 0 here multiplies out to nothing, so skip working it out.
+    float stoneV = visible(U, 0.12, px), crackV = visible(U, U.asphalt.y, px);
+    float stones = 0.0;
+    if (!isLite || stoneV > 0.0) {
     float2 sc = floor(uv / 0.3);
     float2 sf = fract(uv / 0.3) * 0.3;
     float sh = h21(sc + seed);
@@ -210,7 +214,9 @@ static float asphalt(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float
     float sd = length(sf - so);
     float dot1 = (1.0 - smoothstep(sr - px, sr + px, sd)) * step(sh, 0.66);
     float sTone = mix(-0.6, 1.4, step(0.15, h21(sc + (seed + 9.9))));
-    float stone = mix(0.22, dot1 * sTone, visible(U, 0.12, px)) * U.asphalt2.x + 1.0 - U.asphalt2.x * 0.22;
+    stones = dot1 * sTone;
+    }
+    float stone = mix(0.22, stones, stoneV) * U.asphalt2.x + 1.0 - U.asphalt2.x * 0.22;
     float bleed = (vnoise(nz, uv * 0.45 + (seed + 19.0)) - 0.5) * 0.1 + 1.0;
     float base = stone * bleed * U.asphalt2.y;
 
@@ -232,7 +238,7 @@ static float asphalt(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float
     float amt = U.asphalt.w;
     float old = smoothstep(1.0 - amt - 0.06, 1.0 - amt + 0.06, vnoise(nz, uv * 0.07 + (seed + 3.3)));
     float crack = 0.0;
-    if (old > 0.0 && inPatch < 1.0) {
+    if (old > 0.0 && inPatch < 1.0 && (!isLite || crackV > 0.0)) {
         float cs = U.asphalt.x;
         float2 wob = (float2(vnoise(nz, uv * 0.7 + seed), vnoise(nz, uv * 0.7 + (seed + 7.7))) - 0.5) * 0.9;
         float2 q = (uv + wob) / cs;
@@ -258,7 +264,7 @@ static float asphalt(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float
         float half_ = U.asphalt.y * 0.5;
         float line = 1.0 - smoothstep(half_ - px, half_ + px, edge);
         float keep = step(h21(id1 + id2 + seed * 0.37), 0.62);
-        crack = line * keep * old * (1.0 - inPatch) * visible(U, U.asphalt.y, px);
+        crack = line * keep * old * (1.0 - inPatch) * crackV;
     }
     float cracked = mix(1.0, U.asphalt.z, crack);
     float patched = mix(base * cracked, base * pTone, inPatch);

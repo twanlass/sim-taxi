@@ -67,13 +67,10 @@ final class GameView: UIView {
         settings = Settings.fromArguments(nativeScale: native)
         nativeScale = native
         let picked = GameSettings.shared.get()
-        cap = settings.scalePinned ? Double(settings.scale) : RenderQuality.resolution(picked)
         #if os(tvOS)
-        // The Apple TV renders 1080p and lets the compositor take it to the TV's 4K: a 4K frame is
-        // 4x the phone's pixels for a picture seen from across a room (docs/native.md, "tvOS").
-        // `-scale` still pins it.
-        if !settings.scalePinned { cap = min(cap, RenderQuality.TV_SCALE) }
+        slowTV = MTLCreateSystemDefaultDevice().map(Renderer.isLite) ?? false
         #endif
+        cap = settings.scalePinned ? Double(settings.scale) : resolution(picked)
         ratio = min(Double(native), cap)
         fpsCap = settings.fpsPinned ? settings.fps : RenderQuality.frameRate(picked)
         guard let device = MTLCreateSystemDefaultDevice() else { return }
@@ -96,7 +93,21 @@ final class GameView: UIView {
             DispatchQueue.main.async { self?.install(built) }
         }
         setUpLayer(device: device, native: native)
+        #if os(tvOS)
+        // A launch that skips the startup screen (`-play`) had nothing up while a cold cache
+        // compiled: two minutes of white on the 2017 Apple TV, which reads as a hang.
+        if !splash.covering {
+            backgroundColor = .black
+            waiting.text = LoadBar.LINK_LINE
+            waiting.font = .systemFont(ofSize: 38, weight: .medium)
+            waiting.textColor = .white
+            waiting.sizeToFit()
+            waiting.center = CGPoint(x: UIScreen.main.bounds.midX, y: UIScreen.main.bounds.midY)
+            addSubview(waiting)
+        }
+        #endif
     }
+    private let waiting = UILabel()
 
     /// What loads off the main thread: the renderer (the city and kit read, every pipeline compiled)
     /// and the game, with the steps a launch argument asks for. Touches no view.
@@ -126,6 +137,7 @@ final class GameView: UIView {
     /// The loaded renderer and game, on the main thread: the last launch arguments, then the UI.
     private func install(_ built: (Renderer?, Game?)) {
         renderer = built.0
+        waiting.removeFromSuperview()
         // A renderer that failed to load (a pipeline the GPU's compiler gave up on: the 2017 Apple
         // TV's A10X, docs/native.md "tvOS") said so only in the log, and the bar sat on its last
         // caption for good. Say it on screen instead.
@@ -209,6 +221,19 @@ final class GameView: UIView {
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: r, maximum: r, preferred: r)
     }
 
+    /// The Quality row's resolution. The Apple TV renders 1080p at most and lets the compositor take it
+    /// to the TV's 4K: a 4K frame is 4x the phone's pixels for a picture seen from across a room
+    /// (docs/native.md, "tvOS"). `-scale` still pins it.
+    private func resolution(_ v: SettingsValues) -> Double {
+        #if os(tvOS)
+        return min(RenderQuality.resolution(v), slowTV ? RenderQuality.TV_SCALE_LITE : RenderQuality.TV_SCALE)
+        #else
+        return RenderQuality.resolution(v)
+        #endif
+    }
+    /// The 2017 Apple TV 4K (`Renderer.isLite`): a lower resolution, and a governor that aims at 30 fps.
+    private var slowTV = false
+
     /// main.js L706-731: the governor over the drawable's scale, the phone's thermal state into it,
     /// and the Quality row's resolution and frame rate live from Settings.
     private func startGovernor() {
@@ -222,8 +247,12 @@ final class GameView: UIView {
             pixelRatioCap: { [weak self] in self?.cap ?? native },
             enabled: !settings.metalFX && !off,
             lowCapSteps: d.string(forKey: "govfloor") != "classic",
+            lowCapFloor: slowTV ? RenderQuality.TV_FLOOR_LITE : Governor.LOW_CAP_FLOOR,
             thermal: d.string(forKey: "thermalgov") != "classic",
-            targetMs: { [weak self] in 1000 / Double(min(60, self?.fpsCap ?? 60)) },
+            targetMs: { [weak self] in
+                guard let self else { return Governor.VSYNC_MS }
+                return 1000 / min(self.slowTV ? RenderQuality.TV_TARGET_LITE : 60, Double(self.fpsCap))
+            },
             onChange: { [weak self] text in self?.logQuality(text) })
         governor = gov
         // fair holds one step down, serious two, critical the cheapest (Platform/Governor.swift).
@@ -236,7 +265,7 @@ final class GameView: UIView {
         // pins it. Antialiasing is the next launch's, as on the web.
         GameSettings.shared.onChange { [weak self] v in
             guard let self else { return }
-            let resolution = RenderQuality.resolution(v)
+            let resolution = self.resolution(v)
             let fps = self.settings.fpsPinned ? self.settings.fps : RenderQuality.frameRate(v)
             var why: [String] = []
             if !self.settings.scalePinned && resolution != self.cap {

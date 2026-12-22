@@ -46,6 +46,15 @@ enum RenderQuality {
     /// The Apple TV's render scale cap, pixels per point: its UI is 1920x1080 points at a native
     /// scale of 2 on a 4K set, and 1 renders 1080p for the compositor to upscale.
     static let TV_SCALE = 1.0
+    /// The 2017 Apple TV 4K's (`Renderer.isLite`): 1440x810. Its busiest view, downtown with the river
+    /// in frame, costs 16 ms of geometry and shadow before a pixel, and about 26 ms a megapixel on top.
+    static let TV_SCALE_LITE = 0.75
+    /// How far under that its governor may step: once, to 1260x709, which holds 30 fps downtown in the
+    /// dry. A second step to 1080x608 was tried for rain there and bought nothing: 26-28 fps on both.
+    static let TV_FLOOR_LITE = 0.875
+    /// The frame rate that governor holds. It cannot reach 60, and judged against 60 it would sit on
+    /// its floor for good; 32 rather than 30 so a 50 ms frame counts as late.
+    static let TV_TARGET_LITE = 32.0
 
     static func resolution(_ v: SettingsValues) -> Double {
         let q = GameSettings.qualityOf(v)

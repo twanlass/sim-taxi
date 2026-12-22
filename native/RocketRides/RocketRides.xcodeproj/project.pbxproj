@@ -1292,6 +1292,7 @@
 			buildPhases = (
 				F64ACA90354FBC11640221F7 /* Check the bake */,
 				9DD9D7E0E81280E98D47D471 /* Sources */,
+				9D07F19C71D74A8F2CDBBEC3 /* Bundle the A10X pipelines */,
 				41D88D90602A530BB1BDC23B /* Resources */,
 			);
 			buildRules = (
@@ -1418,6 +1419,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "if [ ! -f \"$SRCROOT/Data/city.bin\" ]; then\n  echo \"error: native/RocketRides/Data/city.bin is missing: run node tools/bake.mjs first\"\n  exit 1\nfi\nif [ ! -f \"$SRCROOT/Data/sim.json\" ]; then\n  echo \"error: native/RocketRides/Data/sim.json is missing: run node tools/simstate.mjs first\"\n  exit 1\nfi\n";
+		};
+		9D07F19C71D74A8F2CDBBEC3 /* Bundle the A10X pipelines */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle the A10X pipelines";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "OUT=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/a10x.binarchive\"\nrm -f \"$OUT\"\nif [ \"$PLATFORM_NAME\" != \"appletvos\" ]; then exit 0; fi\nif [ -f \"$SRCROOT/Data/a10x.binarchive\" ]; then\n  cp \"$SRCROOT/Data/a10x.binarchive\" \"$OUT\"\nelse\n  echo \"warning: no Data/a10x.binarchive: a 2017 Apple TV compiles for two minutes on its first launch (docs/native.md)\"\nfi\n";
 		};
 		F64ACA90354FBC11640221F7 /* Check the bake */ = {
 			isa = PBXShellScriptBuildPhase;

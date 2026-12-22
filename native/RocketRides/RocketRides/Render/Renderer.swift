@@ -353,6 +353,7 @@ final class Renderer {
     /// generation's compiler could not build the full city shader at all (docs/native.md, "tvOS").
     /// `-lite 1` forces it on any GPU, to look at it or time it; `-lite 0` forces it off.
     let lite: Bool
+    static func isLite(_ device: MTLDevice) -> Bool { device.supportsFamily(.apple3) && !device.supportsFamily(.apple4) }
     /// With `lite`: opaque draws that never discard get a pipeline without one (`-hsr 0` off), and
     /// only the tiles of the city in view are drawn (`-cull 0` off). Neither changes the picture.
     private let hsr = UserDefaults.standard.object(forKey: "hsr") == nil || UserDefaults.standard.bool(forKey: "hsr")
@@ -444,7 +445,7 @@ final class Renderer {
         // does not beat it there either.
         if settings.msaa > 1 { self.settings.ao = false }
         lite = UserDefaults.standard.object(forKey: "lite") != nil ? UserDefaults.standard.bool(forKey: "lite")
-            : device.supportsFamily(.apple3) && !device.supportsFamily(.apple4)
+            : Renderer.isLite(device)
         if lite { print("[native] lite shaders (Apple GPU family 3)") }
         glow = settings.ao && !Renderer.flagOff("bloom") && station.header.look?.passes?.bloom == true && (station.header.look?.glow?.enabled ?? false)
         lib = device.makeDefaultLibrary()!
@@ -455,6 +456,7 @@ final class Renderer {
         } else if station.header.look?.gloss == nil {
             print("[native] this file's look has no gloss (an older bake): the paint is off")
         }
+        openArchive()
         try buildFixedPipelines()
         // -hide lo-hi: draw those export indices at alpha 0 (a bisecting aid).
         let hideArg = (UserDefaults.standard.string(forKey: "hide") ?? "").split(separator: "-").compactMap { Int($0) }
@@ -690,6 +692,7 @@ final class Renderer {
             _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
             if weatherOn { _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, mrt: false, mirror: true) }
         }
+        closeArchive()
         if lite && cull { for it in every { tile(it) } }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
         sd.usage = [.renderTarget, .shaderRead]
@@ -832,9 +835,55 @@ final class Renderer {
                 a.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             }
         }
-        let state = try device.makeRenderPipelineState(descriptor: p)
+        let state = try built(p)
         pipes[key] = state
         return state
+    }
+
+    // MARK: - The shipped pipelines (docs/native.md, "The first launch on the 2017 Apple TV")
+
+    /// `lite` only: this GPU's compiled pipelines, bundled, so a first launch loads them where it
+    /// would compile for two minutes. Metal matches a pipeline by its functions and state, so a stale
+    /// file is a miss and a compile, never a wrong shader; `[native] pipelines` counts the misses.
+    /// `-archive 0` ignores it; `-harvest 1` writes a new one to Library/Caches.
+    private static let ARCHIVE = "a10x"
+    private var archive: MTLBinaryArchive?
+    private var harvest: MTLBinaryArchive?
+    private var archiveHits = 0, archiveMisses = 0
+
+    private func openArchive() {
+        guard lite else { return }
+        let d = UserDefaults.standard
+        if d.bool(forKey: "harvest") { harvest = try? device.makeBinaryArchive(descriptor: MTLBinaryArchiveDescriptor()) }
+        guard d.object(forKey: "archive") == nil || d.bool(forKey: "archive"),
+              let url = Bundle.main.url(forResource: Renderer.ARCHIVE, withExtension: "binarchive") else { return }
+        let desc = MTLBinaryArchiveDescriptor()
+        desc.url = url
+        do { archive = try device.makeBinaryArchive(descriptor: desc) } catch { print("[native] pipeline archive: \(error)") }
+    }
+
+    private func built(_ p: MTLRenderPipelineDescriptor) throws -> MTLRenderPipelineState {
+        if let harvest {
+            do { try harvest.addRenderPipelineFunctions(descriptor: p) } catch { print("[native] harvest: \(error)") }
+        }
+        if let archive {
+            p.binaryArchives = [archive]
+            if let s = try? device.makeRenderPipelineState(descriptor: p, options: .failOnBinaryArchiveMiss, reflection: nil) {
+                archiveHits += 1
+                return s
+            }
+            archiveMisses += 1
+        }
+        return try device.makeRenderPipelineState(descriptor: p)
+    }
+
+    private func closeArchive() {
+        if archive != nil { print("[native] pipelines from the archive: \(archiveHits), compiled: \(archiveMisses)") }
+        guard let harvest else { return }
+        let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("\(Renderer.ARCHIVE).binarchive")
+        try? FileManager.default.removeItem(at: url)
+        do { try harvest.serialize(to: url); print("[native] harvested \(pipes.count) pipelines to \(url.path)") } catch { print("[native] harvest: \(error)") }
+        self.harvest = nil
     }
 
     private func buildFixedPipelines() throws {
@@ -844,29 +893,29 @@ final class Renderer {
         s.vertexFunction = try lib.makeFunction(name: "vs_shadow", constantValues: c)
         s.fragmentFunction = nil
         s.depthAttachmentPixelFormat = .depth32Float
-        shadowPipe = try device.makeRenderPipelineState(descriptor: s)
+        shadowPipe = try built(s)
 
         let q = MTLRenderPipelineDescriptor()
         q.vertexFunction = lib.makeFunction(name: "vs_quad")
         q.fragmentFunction = try lib.makeFunction(name: "fs_ao", constantValues: c)
         q.colorAttachments[0].pixelFormat = .r8Unorm
-        aoPipe = try device.makeRenderPipelineState(descriptor: q)
+        aoPipe = try built(q)
         q.fragmentFunction = try lib.makeFunction(name: "fs_composite", constantValues: c)
         q.colorAttachments[0].pixelFormat = Renderer.colorFormat
-        compositePipe = try device.makeRenderPipelineState(descriptor: q)
+        compositePipe = try built(q)
         q.fragmentFunction = try lib.makeFunction(name: "fs_sharpen", constantValues: c)
-        sharpenPipe = try device.makeRenderPipelineState(descriptor: q)
+        sharpenPipe = try built(q)
         q.colorAttachments[0].pixelFormat = .rgba16Float
         q.fragmentFunction = try lib.makeFunction(name: "fs_glowFirst", constantValues: c)
-        glowFirstPipe = try device.makeRenderPipelineState(descriptor: q)
+        glowFirstPipe = try built(q)
         q.fragmentFunction = try lib.makeFunction(name: "fs_glowDown", constantValues: c)
-        glowDownPipe = try device.makeRenderPipelineState(descriptor: q)
+        glowDownPipe = try built(q)
         q.fragmentFunction = try lib.makeFunction(name: "fs_glowUp", constantValues: c)
         let add = q.colorAttachments[0]!
         add.isBlendingEnabled = true
         add.sourceRGBBlendFactor = .one; add.destinationRGBBlendFactor = .one
         add.sourceAlphaBlendFactor = .one; add.destinationAlphaBlendFactor = .one
-        glowUpPipe = try device.makeRenderPipelineState(descriptor: q)
+        glowUpPipe = try built(q)
 
         let dw = MTLDepthStencilDescriptor()
         dw.depthCompareFunction = .less
@@ -1876,7 +1925,10 @@ final class Renderer {
     private func encodeMirror(_ cb: MTLCommandBuffer, _ f: FrameU, _ wuIn: WeatherUBytes, _ maps: (wet: MTLTexture, tracks: MTLTexture),
                               sky: SIMD3<Float>, w: Int, h: Int) {
         guard let layers else { return }
-        let (tex, depth) = layers.ensureMirror(w: w, h: h, color: Renderer.colorFormat, depth: Renderer.depthFormat)
+        // `lite`: a quarter of the frame each way rather than half (7.6 ms of a wet frame on the A10X);
+        // the ripples blur it either way.
+        let k = lite ? 2 : 1
+        let (tex, depth) = layers.ensureMirror(w: w / k, h: h / k, color: Renderer.colorFormat, depth: Renderer.depthFormat)
         func dbl(_ m: simd_float4x4) -> simd_double4x4 {
             simd_double4x4(columns: (SIMD4<Double>(m.columns.0), SIMD4<Double>(m.columns.1), SIMD4<Double>(m.columns.2), SIMD4<Double>(m.columns.3)))
         }

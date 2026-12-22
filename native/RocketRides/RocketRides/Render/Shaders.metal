@@ -514,12 +514,14 @@ static float3 paving(constant Pave& V, NoiseTex nz, float3 display, float3 world
         float inX = smoothstep(-0.12, 0.12, hX - td.y) * realX;
         float inZ = smoothstep(-0.12, 0.12, hZ - td.x) * realZ;
         float tn = pnoise(nz, wq / 11.0 + V.roadTex.w);
-        float2 run = roadTone(V, nz, wq);
+        // isLite: the game's look sets the tone to 0 (uRoadTex.x) and leaves pixel art off, where the
+        // tone's three noises and the grain's hash are multiplied away.
+        float2 run = isLite && V.roadTex.x == 0.0 ? float2(0.0) : roadTone(V, nz, wq);
         float tv = (run.x + V.roadTexTune.w) * V.roadTex.x + (tn - 0.35) * V.roadTex.y;
         float3 ratio = (tv + 1.0) * (float3(1.0, 0.1, -1.0) * (run.y * V.roadTex.x * 0.6) + 1.0);
         if (V.roadTexFine.x + V.roadTexFine.y > 0.0) {
             float g1 = pnoise(nz, wq / 1.3 + 7.0);
-            float sp = fhash(wq * 7.31 + 3.0);
+            float sp = isLite && pix < 0.5 ? 0.5 : fhash(wq * 7.31 + 3.0);
             float g2 = mix(pnoise(nz, wq / 0.45 + 31.0), (step(1.0 - V.roadTexDetail.w, sp) - step(sp, V.roadTexDetail.w)) * 0.9 + 0.5, pix);
             float lx = (1.0 - smoothstep(0.2, 0.9, abs(td.y - (hX - V.roadTexGrid.z)))) * inX
                      * (1.0 - smoothstep(1.0, 8.0, mix(9.0, td.x - hZ, realZ)));
@@ -1082,7 +1084,8 @@ fragment FOut fs_main(VOut in [[stage_in]],
         // out rather than calling cloudLight so a clear sky or an absent cell skips its noise.
         float cloudSunK = 1.0, cloudSkyK = 1.0;
         if (useWeather) {
-            float share = wu.cloud.x > 0.0 ? cloudSunAt(nz, in.wpos.xz, wu.cloud.z, wu.cloud.x, wu.cloud.w, wu.cloudDrift.xy) : 1.0;
+            // isLite: no cloud shadows (0.8 ms of the A10X's busiest view); a storm cell still darkens.
+            float share = !isLite && wu.cloud.x > 0.0 ? cloudSunAt(nz, in.wpos.xz, wu.cloud.z, wu.cloud.x, wu.cloud.w, wu.cloudDrift.xy) : 1.0;
             float shade = wu.cell.w > 0.5 ? cellShadeU(in.wpos.xz, wu) : 0.0;
             float flash = wu.cellMisc.z;
             cloudSunK = mix(wu.cloud.y, 1.0, share) * (1.0 - shade * 0.88 + flash * shade * 1.3);

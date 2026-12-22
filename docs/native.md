@@ -2446,7 +2446,7 @@ Rumble: one transient on the controller's haptics engine per buzz, harder for cr
 
 **Render.** The Apple TV is 1920×1080 points at a native scale of 2 on a 4K set; the spike caps
 the render scale at `RenderQuality.TV_SCALE` = 1, so it draws 1080p and the compositor upscales
-(`-scale` still pins it). The frame is 16:9 landscape already, which is what the phone's layout
+(`-scale` still pins it; the 2017 model draws less, [below](#frame-rate-on-the-2017-apple-tv)). The frame is 16:9 landscape already, which is what the phone's layout
 assumes.
 
 **Checked in the simulator** (Apple TV 4K, tvOS 27.2, with `-padscript`, not a real pad): title,
@@ -2475,7 +2475,7 @@ com.twanlass.rocketrides.native simTaxi.muted -string 1`).
   no icon), the Top Shelf image, `GCSupportsControllerUserInteraction` is set and the extended
   gamepad profile listed, but the App Store's "game controller required" listing needs checking
   against the Siri Remote requirement.
-- **Performance on real Apple TV hardware** is unmeasured.
+- **Performance on the 2021 and 2022 Apple TVs** is unmeasured (the 2017 one is below).
 
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is
@@ -2628,7 +2628,7 @@ this:** the tvOS *simulator* SDK ships no MetalFX at all, so `canImport` is fals
 vanishes. Check a tvOS change with a device build, which compiles without a signing identity:
 `-sdk appletvos -destination generic/platform=tvOS CODE_SIGNING_ALLOWED=NO`.
 
-### The 2017 Apple TV 4K cannot compile the city shader
+### The 2017 Apple TV 4K could not compile the city shader
 
 Measured 2026-12-22 on a first-generation Apple TV 4K (A10X, Apple GPU family 3, tvOS 26.6.1). The
 city reads in 1.7 s and the splash's shaders build at once, but the **first** `fs_main` pipeline
@@ -2648,12 +2648,69 @@ The same pipelines built offline with `metal-tt` (a pipelines script specialisin
 So the problem belongs to that GPU generation's compiler backend, not to the shader's size alone:
 the A12's compiles the same source about 500 times faster in a seventieth of the memory. The
 2021 Apple TV 4K (A12) and 2022 (A15) are expected to be fine; that is inferred from the table, not
-yet run on hardware. Precompiling for the A10X (a binary archive) costs five minutes and 10 GB of
-Mac memory *per pipeline*, which rules it out as a build step.
+yet run on hardware.
+
+**The fix is `lite`** (`Renderer.isLite`, GPU family 3 only; `-lite 1|0` forces it on or off). The
+features that were uniform tests become function constants (Shaders.metal `isLite`, constants 7 to
+10), so each draw compiles only what it wears: 58 pipelines where every other GPU builds 40, each
+under 2 s and 135 MB. Every other device keeps its shaders: its stills differ from main's by 0 pixels.
 
 A renderer that fails to load now says so on the loading screen ("This device couldn't build the
 city's graphics.") instead of holding its last caption for good. Before this it reported the failure
 only in the log, on any device.
+
+### Frame rate on the 2017 Apple TV
+
+Measured 2026-12-22 on the TV, from about 21 fps at 1440x810. All of this is `lite` only.
+
+- **Tiles.** Static draws are cut into 10-unit tiles and culled in the main, mirror and shadow passes.
+- **No discard where nothing discards.** A pipeline holding a `discard` loses hidden-surface removal
+  on this tile GPU, so opaque draws that never discard get one without it.
+- **The value noise is a texture** (`latticeNoise`), not a sine hash per corner.
+- **Work multiplied by zero is skipped**: the road's tone and grain, stones and cracks too small to
+  show. About 2 ms of the busiest view, and no pixel changes.
+- **Puddle reflections at a quarter of the frame each way**, not half.
+- **No cloud shadows** (0.8 ms). A storm cell still darkens the ground.
+- **1440x810, and a governor that holds 30 fps** (`TV_SCALE_LITE`, `TV_TARGET_LITE`), stepping once
+  to 1260x709.
+
+| scene | fps |
+|---|---|
+| sun, 1440x810 | 34-42 |
+| snow, 1440x810 | 37-40 |
+| rain, 1440x810 | 31-34 |
+| downtown with the river in view, pinned at 1440x810 | 28-29 |
+| the same, governed | 30-34 |
+| the same in rain, governed | 26-28 |
+
+Two runs of one build differ by up to 15%. In the busiest view about 16 ms goes on geometry and
+shadow whatever the resolution, so fewer pixels buy less than they should; rain there stayed at 26-28 even at 1080x608. A simpler edge fog was
+built and dropped: it saved 0.5 ms.
+
+`-passtime 1` prints GPU time per pass. It waits on each frame, which lets the GPU clock drop, so it
+reads high: use it to compare passes, and a run without it for the frame rate. `-cull 0` and `-hsr 0`
+turn off the tiles and the discard split. `-crash` with `-fixedstep 1` ends in the busiest view.
+
+### The first launch on the 2017 Apple TV
+
+Its first launch compiled for 134-136 s. The app now carries that GPU's compiled pipelines,
+`a10x.binarchive`, and a fresh install reaches the game in about 2 s: 65 pipelines from the
+archive, none compiled.
+
+- **It is 45 MB (16 MB zipped), in the TV build only, and not in git.** The build copies
+  `Data/a10x.binarchive` in when it is there and warns when it is not; without it the game only
+  compiles as before.
+- **A stale one is slow, never wrong.** Metal matches a pipeline by its functions and state, so after
+  a shader change the changed ones miss and compile. The log counts them:
+  `[native] pipelines from the archive: 65, compiled: 0`. A tvOS update may also turn it away; that is untested.
+- **To make one**, on the TV: launch with `-harvest 1 -archive 0`, wait for `harvested`, copy
+  `Library/Caches/a10x.binarchive` off with `devicectl device copy from --domain-type
+  appDataContainer`, and keep only the GPU's slice: `xcrun metal-lipo -thin applegpu_g9g in -output
+  Data/a10x.binarchive`. A harvesting launch leaves the system's own shader cache empty, so the next
+  launch is a true cold one.
+
+A launch with `-play` skips the startup screen, so on tvOS it shows "Mixing the paint" on black
+until the city is up; it was plain white.
 
 ## Handoff (2026-12-15: every slice merged and running in the simulator)
 
