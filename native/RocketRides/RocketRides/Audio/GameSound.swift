@@ -101,6 +101,7 @@ final class GameSound {
         case .propSmash(let cart): sound.event(.propSmash(cart: cart))
         case .flatbedSmash: sound.event(.flatbedSmash)
         case .boxPunt: sound.event(.boxPunt)
+        case .armSnap: sound.event(.armSnap)
         case .still: sound.still()
         }
     }

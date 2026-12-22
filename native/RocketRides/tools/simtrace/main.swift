@@ -82,7 +82,7 @@ final class BridgeStub: BridgeStunt {
         return (end == 0 ? z0 : z1, end == 0 ? 1 : -1)
     }
     func cycle() -> Int { cycleNow }
-    func knock(_ laneId: String) { onKnock() }
+    func knock(_ laneId: String, _ hit: ArmHit) { onKnock() }
 }
 
 func num(_ x: Double?) -> Any {

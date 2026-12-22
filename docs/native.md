@@ -2440,6 +2440,7 @@ clone could not resolve the older commits.
 | `Game/Roadwork.swift` | `src/game/roadwork.js`, `src/geometry/roadworks.js` | 07397d63 |
 | `Game/RoadworkCrew.swift` | `src/game/roadwork.js` (`buildWorkers`), `src/geometry/person.js` | f18cf74e |
 | `Game/Flatbed.swift`, `Crate.swift`, `BoxSpill.swift` | `src/game/flatbed.js`, `src/geometry/crate.js`, `src/geometry/truckdoors.js`, `src/game/boxspill.js` | 07397d63 |
+| `Game/ArmBreak.swift`, `Drawbridge.swift` | `src/game/armbreak.js`, `src/game/drawbridge.js` | fe5505e6 |
 | `Game/Fire.swift` | `src/game/fire.js`, `src/geometry/firetruck.js` (the ladder's numbers) | 07397d63 |
 | `Game/Garbage.swift` | `src/game/garbage.js`, `src/geometry/garbage.js` (the truck's numbers) | 07397d63 |
 | `Game/Blast.swift` | `src/game/blast.js` | f18cf74e |

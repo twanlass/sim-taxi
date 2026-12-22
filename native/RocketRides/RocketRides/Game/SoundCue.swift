@@ -35,6 +35,8 @@ enum SoundCue {
     case propSmash(cart: Bool)
     /// The flatbed's load through the taxi (L3521); a spilled box punted by it (L3539).
     case flatbedSmash, boxPunt
+    /// A drawbridge gate arm the taxi snapped (main.js `onSnap`).
+    case armSnap
     /// A frame the world is frozen for: the robber's line, the bank job's cut, the racer's question (L9193-9214).
     case still
 }

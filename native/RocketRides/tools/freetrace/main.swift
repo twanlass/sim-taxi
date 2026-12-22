@@ -120,7 +120,7 @@ final class ScriptedStunt: FreeBridgeStunt {
         return geo.hinges[end]
     }
     func cycle() -> Int { 0 }
-    func knock(_ laneId: String) { if hingeFor(laneId) != nil { knocks.append(laneId) } }
+    func knock(_ laneId: String, _ hit: ArmHit) { if hingeFor(laneId) != nil { knocks.append(laneId) } }
 }
 final class ScriptedBridge: FreeDrawbridge {
     let stunt: ScriptedStunt

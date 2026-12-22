@@ -297,6 +297,12 @@ final class Game {
                 // main.js L3317-3348, L1316, L2815: the seeds are the web's offsets from the run seed.
                 drawbridge = Drawbridge(net: net)
                 if let drawbridge { setBridgeStunt(drawbridge.stunt) }
+                // main.js `onSnap`: a pole going, not a trestle — the crash, half a smash's shake, a puff.
+                drawbridge?.onSnap = { [unowned self] x, z, dir in
+                    self.onSound?(.armSnap)
+                    self.camera.kickShake(0.55)
+                    self.fx?.dust.burst(x, z, dir > 0 ? -Double.pi / 2 : Double.pi / 2, 8, 0.6)
+                }
                 boats = Boats(rng: Rng(Int(runSeed) + 401), drawbridge: drawbridge)
                 ltrain = LTrain(rng: Rng(Int(runSeed) + 421))
                 streetProps = StreetProps(plan: w.streetProps.plan, halves: w.streetProps.halves, rng: Rng(Int(runSeed) + 212))
@@ -1388,7 +1394,7 @@ final class Game {
         // No ducks on the ice: an empty set rather than none, which would draw the baked flock.
         let frozen = (weather?.holiday ?? false) ? ["ducks-body": InstanceSet()] : nil
         for m in [frozen ?? ducks?.instances(), snowScene?.instances(), roadwork?.instances(), flatbed?.instances(), boxSpill?.instances(),
-                  fire?.instances(), garbage?.instances()] {
+                  fire?.instances(), garbage?.instances(), drawbridge?.debris.instances()] {
             if let m { out.merge(m) { a, _ in a } }
         }
         if let sp = streetProps {

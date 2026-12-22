@@ -805,7 +805,7 @@ extension Traffic {
                 car.stuntGo = true
                 car.route = [car.route[0], net.dirOfLane(net.laneById[stunt.ahead!.outLane]!)]
                 car.routeOnward = nil
-                bridgeStunt!.knock(stunt.turn.outLane)
+                bridgeStunt!.knock(stunt.turn.outLane, ArmHit(v: car.v, x: car.x))
             }
         }
         var chosen: Turn? = nil
