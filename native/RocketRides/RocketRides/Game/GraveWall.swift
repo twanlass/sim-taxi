@@ -1,7 +1,7 @@
 import Foundation
 
-// city/graveyard.js under `WALL_SMASH`: the breakable wall (`createWall`), the headstones and the
-// statue knocked over (`createStanding`), and city/graffiti.js `hideGraffiti` for a piece painted on a
+// city/graveyard.js under `WALL_SMASH`: the breakable wall (`createWall`), the headstones, the
+// statue and the two gates knocked over (`createStanding`), and city/graffiti.js `hideGraffiti` for a piece painted on a
 // length that went. The meshes are the bake's (`graveyard-wall`, `graveyard-stones`, `graffiti` in
 // Data/city.bin); their lengths' and stones' vertex ranges, the collision boxes and the measurements
 // come from Data/game.json (tools/gamestate.mjs, off `__taxi.graveWall`). Each edit is a write into a
@@ -155,7 +155,7 @@ final class GraveWall {
     }
 }
 
-// --- The headstones and the statue, knocked down ------------------------------------------------
+// --- The headstones, the statue and the gates, knocked down ------------------------------------------------
 //
 // Scenery the car goes through, the way it goes through a post box: no slowing, no damage. What it
 // leaves is a stump, every vertex above `floor` brought down to it.
@@ -163,15 +163,24 @@ final class GraveWall {
 final class GraveMarkers {
     final class Marker {
         let x: Double, z: Double, r: Double, floor: Double, height: Double, kind: String, range: (Int, Int)
+        /// A gate's lanterns, in `graveyard-glow`.
+        let glowRange: (Int, Int)?
         var down = false
-        init(_ m: GraveWallData.Marker) { x = m.x; z = m.z; r = m.r; floor = m.floor; height = m.height; kind = m.kind; range = m.range }
+        init(_ m: GraveWallData.Marker) {
+            x = m.x; z = m.z; r = m.r; floor = m.floor; height = m.height; kind = m.kind; range = m.range; glowRange = m.glowRange
+        }
     }
     let list: [Marker]
     let mesh: PatchedMesh
+    /// The gates' lantern glass, which has no stump to be: folded under the lawn when its gate goes.
+    let glow: PatchedMesh
+    private let dims: WallDims
 
     init(_ data: GraveWallData) {
         list = data.markers.map(Marker.init)
         mesh = PatchedMesh(name: "graveyard-stones", vertices: data.vertices.stones)
+        glow = PatchedMesh(name: "graveyard-glow", vertices: data.vertices.glow)
+        dims = data.dims
     }
 
     /// Knock down everything standing that the drawn taxi at (x, z), facing (fx, fz), overlaps:
@@ -186,6 +195,10 @@ final class GraveMarkers {
             if mesh.bound {
                 for v in s.range.0..<(s.range.0 + s.range.1) where mesh.y(v) > s.floor { mesh.setY(v, s.floor) }
             }
+            if let g = s.glowRange, glow.bound {
+                for v in g.0..<(g.0 + g.1) { glow.set(v, s.x, dims.foot - 0.2, s.z) }
+                glow.version += 1
+            }
             out.append(s)
         }
         if !out.isEmpty { mesh.version += 1 }
@@ -195,6 +208,7 @@ final class GraveMarkers {
     /// Everything standing again.
     func restore() {
         mesh.restore()
+        glow.restore()
         for s in list { s.down = false }
     }
 }

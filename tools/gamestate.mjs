@@ -20,9 +20,10 @@
  *   Swift side checks itself against the same numbers (`tools/freetrace`, `--probes`).
  * - `graveWall`: the graveyard's breakable wall (city/graveyard.js `WALL_SMASH`), read off the
  *   running game (`__taxi.graveWall`): each length's collision box and its two vertex ranges in the
- *   baked `graveyard-wall` mesh, each headstone's and the statue's range in `graveyard-stones`, the
- *   graffiti on the wall with its range in `graffiti`, the wall's measurements and colours. The
- *   collider's boxes already hold the lot's piers and gates (`lotSolids`); the lengths are
+ *   baked `graveyard-wall` mesh, each headstone's, the statue's and the two gates' range in
+ *   `graveyard-stones` (and a gate's lanterns' in `graveyard-glow`), the graffiti on the wall with
+ *   its range in `graffiti`, the wall's measurements and colours. The collider's boxes already hold
+ *   the lot's corner piers (`lotSolids`; the gates go over like the stones); the lengths are
  *   `breakables`, so the node rebuild below takes them too.
  */
 import { writeFileSync } from 'node:fs';
@@ -111,10 +112,12 @@ const web = await page.evaluate((points) => {
       return {
         chunks: g.chunks.map((c) => ({ cx: c.cx, cz: c.cz, hx: c.hx, hz: c.hz, alongX: c.alongX, nx: c.nx, nz: c.nz,
           pier: Boolean(c.pier), wallRange: c.wallRange, copeRange: c.copeRange })),
-        markers: g.markers.map((s) => ({ x: s.x, z: s.z, r: s.r, floor: s.floor, height: s.height, kind: s.kind, range: s.range })),
+        markers: g.markers.map((s) => ({ x: s.x, z: s.z, r: s.r, floor: s.floor, height: s.height, kind: s.kind, range: s.range,
+          glowRange: s.glowRange ?? null })),
         graffiti: sites.map((s, k) => ({ s, k })).filter(({ s }) => s.kind === 'grave').map(({ s, k }) => ({
           x: s.x, z: s.z, nx: s.nx, nz: s.nz, tx: s.tx, tz: s.tz, w: s.w, range: graffiti.userData.ranges[k] })),
-        vertices: { wall: count('graveyard-wall'), stones: count('graveyard-stones'), graffiti: count('graffiti') },
+        vertices: { wall: count('graveyard-wall'), stones: count('graveyard-stones'), graffiti: count('graffiti'),
+          glow: count('graveyard-glow') },
       };
     })(),
   };

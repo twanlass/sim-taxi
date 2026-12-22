@@ -151,7 +151,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-plow 1` | Stills aid: the snowplow brought on at the first chance wherever there is snow (`-snow 0.6`), as the web's `__taxi.plow.spawn()` from the console; prints `[native] plow: truck at x, z` for `-close` (Game/SnowDay.swift). |
 | `-santa 1` | Stills aid: every ordinary rider dressed as Santa (FaresPose.swift), the web's `__taxi.fares.slots[k].passenger.standing.setSanta(true)` from the console; prints the first one's place as `[native] santa: rider at x, z` for `-close`. `tools/macstill` reads `-close` too. |
 | `-drag "x0,y0,x1,y1[,at[,dur]]"` | Stills and test aid (the simulator cannot be dragged from the command line): one finger down at (x0, y0) in the frame's points `at` s of game time after the handover (default 1), drawn to (x1, y1) over `dur` s (default 0.5) and lifted, through the map's own listeners (`Game/MapPan.swift` `DragAid`). Prints `[pan]` lines, as the camera's rides home do. Points rather than a delta because an argument starting with "-" reads as a key. `shots/drag-pan.jpg`. |
-| `-gravesmash <s>` | Test aid (Game/GraveSmash.swift): `s` seconds into free driving, the taxi is set down on the ring road 6 units west of the graveyard's west wall, facing it at 16 u/s, so the whole smash runs: the hole, the rubble, the dust, the shake, the crash and the buzz, ~15 HP off the taxi, and on across the lot over the headstones and the statue. Prints `[gravesmash]` lines (lengths standing, HP, rubble). No web twin. `shots/grave-smash.jpg` is `-play arcade -vignette 0 -tutorial 0 -gravesmash 0.5 -steps 62` and `-steps 320` with `-close "16,-46,-58"` in `tools/macstill`. |
+| `-gravesmash <s>` | Test aid (Game/GraveSmash.swift): `s` seconds into free driving, the taxi is set down on the ring road 6 units west of the graveyard's west wall, facing it at 16 u/s, so the whole smash runs: the hole, the rubble, the dust, the shake, the crash and the buzz, ~15 HP off the taxi, and on across the lot over the headstones and the statue. Prints `[gravesmash]` lines (lengths standing, HP, rubble). No web twin. `shots/grave-smash.jpg` is `-play arcade -vignette 0 -tutorial 0 -gravesmash 0.5 -steps 62` and `-steps 320` with `-close "16,-46,-58"` in `tools/macstill`. With `-gravegate 1` the taxi is set down 6 units north of the north gate heading through it instead, and `[gravesmash] gate down` prints once it goes; `shots/grave-gate.jpg` is that run. |
 | `-smash <s>` | Test aid (Game/SmashWire.swift): `s` seconds into free driving, the taxi is set down beside the nearest standing post box or cart and it is knocked over as if hit at 12 u/s, so the whole smash runs (dust, shake, sound, buzz, and with a job on, `-pickup 1`, the half step and its word). Prints `[smash]` with the meter before and after. `shots/smash-payout.jpg`. |
 | `-titleat <t>` | Stills aid: the title's first `t` seconds run in fixed steps (the slide's clock at exactly t after round(60 t) frames, the traffic running behind it), whatever `-still` says about skipping the title. Prints a `[title]` line with the clock and the camera. The web's twin is `tools/titlestills.mjs`, which holds every `requestAnimationFrame` and hands them out one at a time. `shots/title.jpg`. |
 | `-titleplay <p>` | With `-titleat`: then Arcade is pressed (no backstory), and the frames run until the camera has covered `p` (0 to 1) of the way from where the slide had it to the depot door, or until the opening's approach hands over, whichever is first. `[title] play +n progress …` says where it stopped. |
@@ -2359,6 +2359,13 @@ empty), so `Game.pose` shows them once, as `GameFx` does its own; the drawbridge
 patched meshes before its steps, since a smash before the bind has nothing to write into.
 Not ported: `?wallsmash=classic` (the lot as one solid box) and `?bot`'s immortality on the wall.
 
+#962 made the two gates markers like the headstones (`kind: "gate"` in `graveWall.markers`, wider
+reach, cut to a 0.3 stump) and took their piers out of the collider's boxes; a gate's lantern glass
+is a range in the baked `graveyard-glow` mesh (`glowRange`, and `vertices.glow` to check the bake
+against), folded under the lawn when the gate goes. A wall smash no longer fires the bump's
+starburst, and a scrape or bump on the wall throws stone dust in `TaxiFx.freeWallSparks` instead of
+sparks.
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is
@@ -2462,7 +2469,7 @@ clone could not resolve the older commits.
 | `Game/RoadworkCrew.swift` | `src/game/roadwork.js` (`buildWorkers`), `src/geometry/person.js` | f18cf74e |
 | `Game/Flatbed.swift`, `Crate.swift`, `BoxSpill.swift` | `src/game/flatbed.js`, `src/geometry/crate.js`, `src/geometry/truckdoors.js`, `src/game/boxspill.js` | 07397d63 |
 | `Game/ArmBreak.swift`, `Drawbridge.swift` | `src/game/armbreak.js`, `src/game/drawbridge.js` | fe5505e6 |
-| `Game/GraveWall.swift`, `GraveSmash.swift`, `WallBreak.swift`, `FreeCollider.swift` and `FreeDrive.swift` (`breakables`, the smash), `CrashWire.swift` (`wreckOnWall`), `tools/gamestate.mjs` (`graveWall`) | `src/city/graveyard.js` (`createWall`, `createStanding`, `lotSolids`), `src/city/graffiti.js` (`hideGraffiti`), `src/game/wallbreak.js`, `src/game/freedrive.js`, `src/main.js` (`smashGraveWall`, `knockGraveMarkers`, `wreckOnWall`, the wall's part of `resetRun`) | c6ef53dc |
+| `Game/GraveWall.swift`, `GraveSmash.swift`, `WallBreak.swift`, `FreeCollider.swift` and `FreeDrive.swift` (`breakables`, the smash), `CrashWire.swift` (`wreckOnWall`), `tools/gamestate.mjs` (`graveWall`) | `src/city/graveyard.js` (`createWall`, `createStanding`, `lotSolids`), `src/city/graffiti.js` (`hideGraffiti`), `src/game/wallbreak.js`, `src/game/freedrive.js`, `src/main.js` (`smashGraveWall`, `knockGraveMarkers`, `wreckOnWall`, the wall's part of `resetRun`, `freeWallSparks`'s `wall`) | 87f45ece |
 | `Game/Fire.swift` | `src/game/fire.js`, `src/geometry/firetruck.js` (the ladder's numbers) | 07397d63 |
 | `Game/Garbage.swift` | `src/game/garbage.js`, `src/geometry/garbage.js` (the truck's numbers) | 07397d63 |
 | `Game/Blast.swift` | `src/game/blast.js` | f18cf74e |

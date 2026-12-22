@@ -139,6 +139,17 @@ final class TaxiFx {
             }
             return
         }
+        // The graveyard's stone wall (`breakables`): no sparks, which read as cartoon on stone (Tyler,
+        // 2026-12-22): a puff of its dust on a hit, and the thump of a hard one.
+        if c.kind == "wall" {
+            freeSparkOwed = 0
+            if hit >= FREE_SCRAPE_V { dust.burst(c.x, c.z, atan2(-c.nz, c.nx), 4 + Int(jsRound(hit * 0.4)), 0.4) }
+            if hit >= FREE_BUMP_V {
+                sfx("bump", gain: min(1, 0.3 + hit * 0.04))
+                onEvent(.shake(BUMP_SHAKE + hit * BUMP_SHAKE_PER_UNIT))
+            }
+            return
+        }
         let floor = ROAD_Y + car.kerbLift
         let y = floor + FREE_SPARK_Y
         if hit >= FREE_SCRAPE_V {
