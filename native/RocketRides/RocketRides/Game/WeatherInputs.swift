@@ -16,6 +16,7 @@ struct WeatherInputs {
     var bolt: [Float] = []
     /// `Rain.skyClear`: the mirror's clear colour, display-encoded.
     var mirrorSky = SIMD3<Float>(0.6, 0.7, 0.8)
-    /// A Snow Day: the kit's `snowday` city stands in for the bake's draws it lists (`snowHides`).
-    var snowCity = false
+    /// The kit's city this run stands in (`Holiday.cityVariant`: `snowday`, `holiday`, `snowonly`),
+    /// in place of the bake's draws it lists (`cityVariants[name].hides`); nil for the bake's own.
+    var cityVariant: String? = nil
 }

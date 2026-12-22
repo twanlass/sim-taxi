@@ -63,7 +63,7 @@ const cdp = await ctx.newCDPSession(page);
 await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: VIEW.safe }).catch(() => {});
 await page.addInitScript(() => { window.__native = true; });
 page.on('pageerror', (e) => console.error('[page]', e.message));
-await page.goto(`${base}/?renderer=classic&seed=7&run=1&splash=classic`);
+await page.goto(`${base}/?renderer=classic&seed=7&run=1&splash=classic&holiday=off`);
 await page.waitForSelector('#title-screen .title-item');
 await page.waitForTimeout(1200);
 await page.evaluate(() => [...document.querySelectorAll('#title-screen .title-item')].find((b) => b.textContent === 'Credits').click());

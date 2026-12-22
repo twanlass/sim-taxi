@@ -45,7 +45,7 @@ const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gp
 const ctx = await browser.newContext({ viewport: { width: 874, height: 402 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
 const page = await ctx.newPage();
 await page.addInitScript(() => { window.__native = true; });
-await page.goto(`${base}/?renderer=classic&seed=7&run=1&splash=classic&title=off&intro=classic&tutorial=off`);
+await page.goto(`${base}/?renderer=classic&seed=7&run=1&splash=classic&title=off&intro=classic&tutorial=off&holiday=off`);
 await page.waitForFunction('document.body.classList.contains("hud-ready")', null, { timeout: 180000 });
 await page.waitForTimeout(1500);
 // Read off the chip's own canvas, in the same task as a `render()`: the frame loop on this page is

@@ -882,7 +882,7 @@ export function createBurgerJoint(block, rng, { driveway = 'paved' } = {}) {
     span(wall.x0 + 0.35, wall.x0 + 1.95, base, base + 2.9, wall.z1 + 0.02, wall.z1 + 0.1,
       color('burgerDoorFrame')),
     glaze(span(wall.x0 + 0.5, wall.x0 + 1.8, base + 0.15, base + 2.75, wall.z1 + 0.1, wall.z1 + 0.12,
-      color('burgerDoorGlass'))),
+      color('burgerDoorGlass')), { room: false }),
     span(wall.x0 + 0.65, wall.x0 + 1.65, base + 1.3, base + 1.38, wall.z1 + 0.19, wall.z1 + 0.25,
       color('burgerPushBar')),
     span(wall.x0 + 0.68, wall.x0 + 0.74, base + 1.3, base + 1.38, wall.z1 + 0.12, wall.z1 + 0.19,

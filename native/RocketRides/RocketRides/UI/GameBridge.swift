@@ -145,7 +145,7 @@ extension GameUI {
         } else {
             onAir()
             gameSound?.sound.goOnAir()         // the run began before the UI was attached
-            if flow.runEndCard != nil { showRunEnd(flow) }
+            if flow.runEndCard != nil { showRunEnd(flow, game) }
         }
         // The errands' part of the HUD (Game/Errands.swift): the burger's, the fill's and the repair's
         // charge and a package's pay pop off the middle as a fare's do (`popEarning`), and the cargo
@@ -192,7 +192,7 @@ extension GameUI {
             guard let self, let game, let fares = game.fares else { return }
             gameSound?.fareEvent(e)
             self.model.money = Int(fares.state.money)
-            // main.js L9965: Santa says so as he gets in (a Snow Day's rider, `santaOn`).
+            // main.js L9965: Santa says so as he gets in (a holiday rider, `santaOn`).
             if e.type == "pickup", e.fare?.santa == true { self.model.popLabel("Ho ho ho!") }
             // main.js L9989-10003: a delivery pops its pay, a combo's as a tally; the counter rolls
             // when the pop lands (the earnings layer calls rollMoney).
@@ -219,7 +219,7 @@ extension GameUI {
         case .popLabel(let text):
             model.popLabel(text)
         case .showRunEnd:
-            showRunEnd(flow)
+            showRunEnd(flow, game)
         case .wipeCut(let holdMs, let toTitle):          // rerun (L8743)
             model.cut(holdMs: holdMs) { [weak game] in
                 guard let game, let flow = game.flow else { return }
@@ -301,7 +301,7 @@ extension GameUI {
 
     /// `showRunEnd(root, {...})` (L6486-6562) from the flow's card: its words, its three stats,
     /// and the table. The view runs the card's beats itself and answers through the actions.
-    private func showRunEnd(_ flow: RunFlow) {
+    private func showRunEnd(_ flow: RunFlow, _ game: Game) {
         guard let card = flow.runEndCard else { return }
         runEndCards += 1
         let stats = card.stats.map { s -> HUDModel.RunEndStat in
@@ -310,6 +310,7 @@ extension GameUI {
             return .init(label: s.label, value: Int(s.value.rounded()), format: format, typed: s.reveal == .type)
         }
         var end = HUDModel.RunEnd(id: runEndCards, title: card.title, reason: card.reason, stats: stats, retryLabel: card.retryLabel)
+        end.still = game.crash?.still.map { UIImage(cgImage: $0) }
         if let scores = card.scores {
             end.scoreRank = scores.rank
             end.scoreId = scores.id

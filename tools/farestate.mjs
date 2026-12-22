@@ -55,7 +55,7 @@ const base = arg('url', 'http://localhost:5199');
 const out = arg('out', 'native/RocketRides/Data/fares.json');
 
 // --- the real game -------------------------------------------------------------------------------
-const query = `?seed=${seed}&run=${seed}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1`;
+const query = `?seed=${seed}&run=${seed}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off`;
 // Launched here rather than through rrsc.mjs's `openGame`, to watch the page's requests: a module
 // the dev server has hot-updated since it started is imported as `/src/x.js?t=<stamp>`, and a
 // bare `import('/src/x.js')` from here would then be a *second instance* with none of the game's

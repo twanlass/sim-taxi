@@ -96,7 +96,7 @@ struct LookState: Equatable {
     var boltOpacity = 0.0
     var boltVisible = false
 
-    // The holidays (Snow Day only): the two bulb meshes' colour scalars, the star's yaw.
+    // The holidays (`holiday`, December and January): the two bulb meshes' colour scalars, the star's yaw.
     var holidayTint = SIMD2<Double>(1, 1)
     var holidayStarYaw = 0.0
 
@@ -125,6 +125,8 @@ let PLOW_COVER = 0.45
 /// the rain and the weather turn for that whole load.
 final class WeatherGlue {
     let snowDay: Bool
+    /// main.js `holiday` (`getHoliday`, Game/Holiday.swift): the holiday lights' twinkle, any weather.
+    let holiday: Bool
     let squall: Squall?
     let weatherTurn: WeatherTurn?
     let snow: Snow?
@@ -154,13 +156,17 @@ final class WeatherGlue {
     /// `runSeed` is `?run=`: the squall draws `runSeed + 733`, the weather turn `+ 367`, lightning `+ 739`.
     /// `kind` is `?weather=` (an Arcade run's first spell pinned), `snowPin` `?snow=0.8` (a Snow
     /// Day's cover held at that depth); both nil on the default path.
-    init(runSeed: Int, snowDay: Bool = false, pixelRatio: Double = 1, kind: String? = nil, snowPin: Double? = nil) {
+    init(runSeed: Int, snowDay: Bool = false, holiday: Bool? = nil, pixelRatio: Double = 1, kind: String? = nil, snowPin: Double? = nil) {
         self.snowDay = snowDay
+        // Unsaid, the holidays come with the snow, as they did before the calendar decided them.
+        let holiday = holiday ?? snowDay
+        self.holiday = holiday
+        // main.js L2310 `if (holiday) createHolidayLights(...)`.
+        holidayLights = holiday ? HolidayLights() : nil
         if snowDay {
             // getSquall() stands down for snow: no squall, an inert rain, no turn, no lightning.
             squall = nil; weatherTurn = nil; rain = nil; lightning = nil
             snow = Snow(pin: snowPin, held: false, clear: true)
-            holidayLights = HolidayLights()
             cityLights.snowEnabled = true
         } else {
             let squallRng = Rng(runSeed + 733)
@@ -175,7 +181,6 @@ final class WeatherGlue {
             rain = r
             setRunningLightsAt { x, z in wSmoothstep(sq.lightAt(x, z), 0.3, 0.6) }
             lightning = Lightning(squall: sq, rng: Rng(runSeed + 739))
-            holidayLights = nil
             daylight = Daylight()
             daylight.setDayLength(DAY_SECONDS)
             daylight.setCycling(false)
@@ -243,6 +248,7 @@ final class WeatherGlue {
 
     /// main.js L1047.
     private func applyWeather(_ dt: Double, camera: WeatherCamera?, taxi: XZ?, viewH: Double) {
+        if !snowDay { holidayLights?.update(dt) }     // L1052: a snow day's turn is in applySnow
         if snowDay { applySnow(dt, camera: camera, taxi: taxi, viewH: viewH) }
         else { applySquall(dt, camera: camera, taxi: taxi, viewH: viewH) }
         // `?storm`'s branch (game/storm.js) and its soaking fares (game/soak.js): dead on the default path, not ported.

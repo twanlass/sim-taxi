@@ -79,7 +79,7 @@ const cityKeys = city.header.draws.map((d) => d.key);
 
 for (const st of [...STATIONS, ...CLOSE_STATIONS].filter((s) => (only ? only.includes(s.name) : !s.cut))) {
   const t0 = Date.now();
-  const query = `?shot=${st.shot}&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1${LOOKS[lookName]}`;
+  const query = `?shot=${st.shot}&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off${LOOKS[lookName]}`;
   const { browser, page } = await openGame({ base, query, width: 852, height: 393, dpr: 2, adapter });
   await page.waitForFunction(() => document.body.dataset.shotReady, null, { timeout: 240000 });
   // Shot mode draws once and stops; give the offscreen frame time to land before reading it.

@@ -359,10 +359,18 @@ export function facadeQuads(rects, side, cx, cz, hw, hd, col, out = EPS, sky = n
 // full strength a streak turned the dark holes in a brick wall into light patches on it.
 export const GLASS_MIRROR = { curtain: 1, punched: 0.6 };
 
-/** Tag a façade's panes as building glass. */
-export function glaze(geo) {
+/**
+ * Tag a façade's panes as building glass. `{ room: false }` keeps the glass and its reflection but
+ * puts no room behind it — for a **door**. A room is laid on a world grid along the façade
+ * (`ROOM_W` 3.2 wide), so a leaf 1.3 wide sees one of its side walls somewhere across it, and the
+ * virtual eye's pan parallax slides that wall's edge from one side of the leaf to the other as the
+ * camera moves: a vertical line crawling over the door that reads as z-fighting (Tyler, 2026-12-21,
+ * the garage's office door). On a window the same edge is one of several and moves like depth.
+ */
+export function glaze(geo, { room = true } = {}) {
   setFinish(geo, FINISH.WINDOW);
   geo.userData.glass = 'curtain';
+  if (!room) geo.userData.noRoom = true;
   return geo;
 }
 
@@ -413,11 +421,16 @@ export function glassMeshes(parts, name) {
 //
 // A pane is a connected, coplanar run of triangles: a quad's two triangles, or a curtain wall's
 // ribbon across a whole façade (which the shader then divides into rooms). A pane's thin edges, and
-// anything not vertical, get a size of 0 and draw as plain glass.
+// anything not vertical, get a size of 0 and draw as plain glass — and so does all of a part glazed
+// `{ room: false }` (a door; see `glaze`).
 const PANE_MIN = 0.4;
 
 function stampPanes(source) {
   const geo = source.index ? source.toNonIndexed() : source.clone();
+  if (source.userData.noRoom) {
+    geo.setAttribute('aPane', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 4), 4));
+    return geo;
+  }
   const pos = geo.attributes.position.array;
   const verts = pos.length / 3;
   const tris = verts / 3;

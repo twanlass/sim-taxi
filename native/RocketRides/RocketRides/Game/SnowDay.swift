@@ -1,15 +1,19 @@
 import Foundation
 import simd
 
-// What a Snow Day (Story's Sunday, days.js `snow: true`) draws over the weather WeatherGlue already
-// runs: the city it stands in, the skaters on the frozen pond, the snowplow and the holiday lights.
+// What the snow (Story's Sunday, days.js `snow: true`) and the holidays (December and January,
+// Game/Holiday.swift) draw over the weather WeatherGlue already runs: the city the run stands in,
+// the skaters on the frozen pond, the snowplow and the holiday lights.
 //
-// The city: the kit's hidden top-level `snowday` group (tools/kit.mjs) holds the meshes a Snow Day
-// builds differently from the bake: the props (the fir where the statue stood, the crowns green
-// rather than autumn's, the rink's boards), the canopy fuzz over those crowns, the buildings (their
-// colours), the rink's ice in place of the pond's water, and the holiday lights. Showing it is half
-// the swap; the other half is the renderer leaving out the bake's draws it replaces (the kit's
-// `snowHides`, `WeatherInputs.snowCity`).
+// The city: the kit holds three besides the bake's, each a hidden top-level group (tools/kit.mjs
+// `cityVariants`) of the meshes it builds differently. `snowday` (snow and the holidays): the props
+// (the fir where the statue stood, the crowns green rather than autumn's, the rink's boards), the
+// canopy fuzz over those crowns, the buildings (their colours) and the rink's ice in place of the
+// pond's water. `holiday` (a dry holiday): the fir, the rink and its ice, autumn's crowns.
+// `snowonly` (a Snow Day outside the season): green crowns and the buildings' colours, the statue
+// and the pond as they are. The holiday lights are the same in both holiday cities and sit once
+// under `holiday-dressing`. Showing the group is half the swap; the other half is the renderer
+// leaving out the bake's draws it replaces (`cityVariants[name].hides`, `WeatherInputs.cityVariant`).
 //
 // The skaters are Game/Rink.swift (traced); the plow is Game/Plow.swift (traced), driven here as a
 // traffic guest the way Game/Garbage.swift drives the garbage truck; the twinkle and the star are
@@ -18,7 +22,7 @@ import simd
 // No `Game` in here, so the story trace builds it with the rest of Game/.
 
 final class SnowDay: TapedGuest {
-    /// main.js L1282: on a Snow Day only.
+    /// main.js L1286: at the holidays only (`frozenPond`), whatever the weather.
     let rink: Rink?
     private let rinkRig: T3Rig?
     /// main.js L2827 `createPlow`: wherever there is snow to clear (a Snow Day, or an Arcade run's
@@ -28,10 +32,13 @@ final class SnowDay: TapedGuest {
     let spray: Dust?
     private let sprayTint: V3
     private var truck: Car?
-    private let snowDay: Bool
+    /// main.js `holiday` (Game/Holiday.swift), and the kit's city this run stands in.
+    private let holiday: Bool
+    private let variant: String?
 
-    // The kit's nodes.
-    private let city: KitNode?
+    // The kit's nodes: each of the other cities' groups, and the holiday lights' own.
+    private let cities: [(name: String, node: KitNode)]
+    private let dressing: KitNode?
     private let plowGroup: KitNode?, plowShell: KitNode?, plowBeacon: KitNode?
     private let plowWheels: [KitNode], plowFaders: [KitNode]
     private let sprayNode: KitNode?
@@ -49,10 +56,12 @@ final class SnowDay: TapedGuest {
     /// own smoke tint). `pond` and `waterY` are Data/people.json's pond and `POND_WATER_Y`.
     init(kit: Kit?, weather: WeatherGlue, runSeed: Int, traffic: Traffic, watch: TaxiWatch?,
          pond: PondPlan?, waterY: Double, plowSpray: V3, wreckSmoke: V3, blocked: @escaping () -> Bool) {
-        snowDay = weather.snowDay
+        holiday = weather.holiday
+        variant = Holiday.cityVariant(holiday: weather.holiday, snowDay: weather.snowDay)
         sprayTint = plowSpray
         self.kit = kit
-        city = kit?.node("snowday")
+        cities = ["snowday", "holiday", "snowonly"].compactMap { name in kit?.node(name).map { (name, $0) } }
+        dressing = kit?.node("holiday-dressing")
         let group = kit?.node("snowplow")
         plowGroup = group
         func part(_ name: String) -> KitNode? { group.flatMap { kit?.node(name, under: $0) } }
@@ -66,7 +75,7 @@ final class SnowDay: TapedGuest {
         bulbs = (0..<2).compactMap { k in lights.flatMap { kit?.node("holiday-bulbs-\(k)", under: $0) } }
         star = lights.flatMap { kit?.node("holiday-star", under: $0) }
 
-        if snowDay, let pond, pond.shape == "rink", let hx = pond.hx, let hz = pond.hz, let rc = pond.rc, let bank = pond.bank {
+        if holiday, let pond, pond.shape == "rink", let hx = pond.hx, let hz = pond.hz, let rc = pond.rc, let bank = pond.bank {
             let r = Rink(rng: Rng(runSeed + 353), pondX: pond.x, pondZ: pond.z,
                          ice: rinkSurface(hx: hx, hz: hz, rc: rc, bank: bank), waterY: waterY, watch: watch)
             rink = r
@@ -172,7 +181,8 @@ final class SnowDay: TapedGuest {
 
     /// The kit's nodes for this frame. `look` carries the twinkle and the star.
     func pose(look: LookState) {
-        city?.visible = snowDay
+        for c in cities { c.node.visible = c.name == variant }
+        dressing?.visible = holiday
         rinkRig?.write()
         for (k, node) in bulbs.enumerated() {
             let s = Float(k == 0 ? look.holidayTint.x : look.holidayTint.y)

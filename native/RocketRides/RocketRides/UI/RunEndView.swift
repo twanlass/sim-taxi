@@ -123,9 +123,37 @@ struct RunEndView: View {
                     .frame(minHeight: 1.5 * reasonSize)
                     .opacity(0.72)
                     .modifier(RiseIn(ms: ms - RunEndPace.REASON_AT))
+                if let still = card.still {
+                    stillView(still, ms: ms)
+                        .padding(.top, min(24, max(12, 0.03 * vh)))
+                }
             }
             .foregroundColor(.white)
         }
+    }
+
+    /// runend.js `buildStill`: the frame the iris closed onto, a flat 16:10 cut of the game under
+    /// the reason, 12pt corners and a white hairline. It opens out of the black as a circle growing
+    /// from its middle (`circle(0%)` → `circle(75%)` over 720ms, 120ms after the reason), the
+    /// ending's iris played backwards. Most of the left column: `clamp(180px, 72vh, 320px)`.
+    private func stillView(_ image: UIImage, ms: Double) -> some View {
+        let w = min(vw / 2 - 40, min(320, max(180, 0.72 * vh)))
+        let h = w / 1.6
+        let t = min(1, max(0, (ms - RunEndPace.REASON_AT - 120) / 720))
+        // The web's keyframes: 0 → 18% by 0.35, then on to 75%, on cubic-bezier(0.55, 0, 0.25, 1).
+        let e = CubicBezier(x1: 0.55, y1: 0, x2: 0.25, y2: 1)(t)
+        let pct = e < 0.35 ? 18 * e / 0.35 : 18 + (75 - 18) * (e - 0.35) / 0.65
+        // CSS `circle(p%)` is p% of sqrt((w² + h²) / 2).
+        let r = pct / 100 * sqrt((w * w + h * h) / 2)
+        return Image(uiImage: image)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: w, height: h)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 1))
+            .shadow(color: .black.opacity(0.6), radius: 14, y: 10)
+            .mask(Circle().frame(width: 2 * r, height: 2 * r))
+            .opacity(t <= 0 ? 0 : min(1, 0.4 + 0.6 * e / 0.35))
     }
 
     // MARK: The right-hand column
