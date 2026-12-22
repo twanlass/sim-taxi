@@ -328,14 +328,17 @@ final class Renderer {
         var lit: MTLBuffer? = nil
         /// Its node's `castShadow` (KitNode), where the game sets it.
         var castOverride: Bool? = nil
-        /// A bake draw the Snow Day's city replaces (the kit's `snowHides`): left out on that day.
-        var dryOnly = false
+        /// The kit's cities that replace this bake draw (`cityVariants`, one bit each in
+        /// `variantBits`): left out while one of them stands.
+        var hiddenIn: UInt8 = 0
         /// The paint's pipeline (function constants 4 and 5): 0 none, 1 the paint, 2 with the room.
         var gloss: UInt8 = 0
     }
     /// The paint's frame uniforms (`look.gloss`), nil where the header has none (an older bake): the
     /// paint is then off and those draws light as plain props, as they did before it was ported.
     private var glossLook: GlossBytes?
+    /// The kit's other cities (`cityVariants`), a bit each, for `Item.hiddenIn`.
+    private var variantBits: [String: UInt8] = [:]
     /// The city's roofs for the paint's reflection to march (`setGlossCity`): Data/fares.json's
     /// height field packed a byte a cell against the skyline ceiling, nz wide, linear.
     private var glossCity: MTLTexture!
@@ -423,7 +426,11 @@ final class Renderer {
         let parts = [city, station]
         let all = parts.enumerated().flatMap { pi, part in part.header.draws.map { (pi, part, $0) } }
         let missing = Set(station.header.cityMissing ?? [])
-        let snowHides = Set(station.header.snowHides ?? [])
+        // The kit's other cities, a bit each (at most eight), and which bake draws each replaces.
+        let variants = (station.header.cityVariants ?? [:]).sorted { $0.key < $1.key }.prefix(8)
+        variantBits = Dictionary(uniqueKeysWithValues: variants.enumerated().map { ($1.key, UInt8(1) << UInt8($0)) })
+        var hidesBits: [String: UInt8] = [:]
+        for (name, v) in variants { for k in v.hides { hidesBits[k, default: 0] |= variantBits[name]! } }
         let gpuTextures: [[GPUTexture?]] = parts.map { part in
             (part.header.textures ?? []).map { GPUTexture.make($0, blob: part.blob, device: device) }
         }
@@ -473,7 +480,7 @@ final class Renderer {
             if (pi == 0 && Renderer.lfadeStanding.contains(d.name)) || (pi == 1 && kit != nil && Renderer.lfadeKit.contains(d.name)) {
                 flags |= Renderer.LFADE
             }
-            if weatherOn { flags |= Renderer.weatherFlags(d, standing: pi == 0 || d.top == "snowday") }
+            if weatherOn { flags |= Renderer.weatherFlags(d, standing: pi == 0 || Holiday.variantGroups.contains(d.top ?? "")) }
             // The kit marked these shader effects (cost only); the weather draws them.
             if flags & (524288 | 16777216) != 0 { flags &= ~UInt32(32) }
             var u = DrawU(world: mat4(d.world), color: SIMD4(d.color[0], d.color[1], d.color[2], d.opacity),
@@ -506,7 +513,7 @@ final class Renderer {
             }
             var item = Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic, order: di)
             item.gloss = gloss
-            if pi == 0, let k = d.key, snowHides.contains(k) { item.dryOnly = true }
+            if pi == 0, let k = d.key, let bits = hidesBits[k] { item.hiddenIn = bits }
             if pi == 1, kit != nil, d.node != nil { kitItems[di - city.header.draws.count] = item } else { draws.append(item) }
             if let dynamic, dynBuffers[dynamic] == nil {
                 let cap = max(d.capacity ?? 0, d.instances, kit == nil ? 256 : 1)
@@ -520,8 +527,9 @@ final class Renderer {
         }
         // The tree sway's anchors: the kit carries aEntry.xy for the two meshes as runs of vertices
         // (tools/kit.mjs), checked against the bake's own vertex count.
-        // A Snow Day's props and fuzz are the kit's `snowday` copies, with anchors of their own.
-        let snowSway = kitItems.values.filter { $0.d.top == "snowday" }.compactMap { it in station.header.snowTreeSway?[it.d.name].map { (it, $0) } }
+        // The other cities' props and fuzz are the kit's copies under each, with anchors of their own.
+        let snowSway = kitItems.values.compactMap { it in
+            it.d.top.flatMap { station.header.cityVariants?[$0]?.treeSway?[it.d.name] }.map { (it, $0) } }
         let citySway = draws.filter { $0.order < city.header.draws.count }.compactMap { it in station.header.treeSway?[it.d.name].map { (it, $0) } }
         for (it, runs) in citySway + snowSway {
             if runs.vertices != it.g.vertices { print("[native] tree sway: \(it.d.name) has \(it.g.vertices) vertices, the kit \(runs.vertices): re-bake"); continue }
@@ -1340,16 +1348,16 @@ final class Renderer {
     /// with the node's world matrix and paint. Transparent ones in three's order: by renderOrder,
     /// then back to front by the object's own position, then as they stand in the scene.
     private func gather(_ vp: simd_float4x4) {
-        // A Snow Day draws the kit's `snowday` city in place of these (the game shows that group).
-        let snowCity = weather?.snowCity ?? false
+        // Another city draws the kit's group of its name in place of these (the game shows that group).
+        let vbit = weather?.cityVariant.flatMap { variantBits[$0] } ?? 0
         let sway = shared.swayLive && !swayAnchors.isEmpty
         func swaying(_ it: Item) -> DrawU {
             var u = it.u
             if sway && swayAnchors[it.order] != nil { u.flags |= Renderer.SWAY }
             return u
         }
-        frameOpaque = opaque.compactMap { snowCity && $0.dryOnly ? nil : ($0, swaying($0)) }
-        var tr: [(Item, DrawU, Float, Float, Int)] = transparent.filter { !(snowCity && $0.dryOnly) }.map { it in
+        frameOpaque = opaque.compactMap { $0.hiddenIn & vbit != 0 ? nil : ($0, swaying($0)) }
+        var tr: [(Item, DrawU, Float, Float, Int)] = transparent.filter { $0.hiddenIn & vbit == 0 }.map { it in
             let w = it.u.world.columns.3
             let p = vp * SIMD4(w.x, w.y, w.z, 1)
             return (it, swaying(it), it.d.renderOrder ?? 0, p.z / p.w, it.order)

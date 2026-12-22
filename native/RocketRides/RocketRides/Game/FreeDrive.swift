@@ -79,6 +79,8 @@ private let MEGA_AIR_REACH = 1.5
 // below the window's top, up the leaf and Mega Air off it above `SMASH_FLAT` or while lifting,
 // through the arms and straight across while it is flat.
 private let SMASH_FLAT = 2 * Double.pi / 180
+/// How high the taxi can be and still go through an arm rather than over it (the arm's top and a little).
+private let ARM_TOP = 1.3
 /// The detent's angles, for a steering overlay.
 let DETENT_ANGLES = (from: DETENT_FROM, catch: DETENT, break: DETENT_BREAK, move: DETENT_MOVE)
 // The stick is asking for a turn: the heading it wants is this far off the nose, or the nose is
@@ -718,7 +720,8 @@ final class FreeDrive {
             let arms = bridge?.freeArms
             let past = arms != nil && (sm.dir > 0 ? z > arms!.z1 + tune.bodyR : z < arms!.z0 - tune.bodyR)
             let back = arms != nil && (sm.dir > 0 ? z < arms!.z0 - tune.bodyR - 1 : z > arms!.z1 + tune.bodyR + 1)
-            if past { stunt?.knock(sm.far) }
+            // Through it, not over it: a Mega Air clears the far arm, a low-leaf hop goes through it.
+            if past && airborneHeight(taxi) < ARM_TOP { stunt?.knock(sm.far, ArmHit(dir: sm.dir, v: v, x: x)) }
             if !(bridge?.barred ?? false) || past || back { smashing = nil }
         }
         var verdict: String? = nil
@@ -737,7 +740,7 @@ final class FreeDrive {
                 let laneId = bridge.laneIds[dir > 0 ? 0 : 1]
                 if verdict == "flat" {
                     smashing = (dir, bridge.laneIds[dir > 0 ? 1 : 0])
-                    stunt.knock(laneId)
+                    stunt.knock(laneId, ArmHit(dir: dir, v: v, x: x))
                 }
                 let hinge = verdict == "go" ? stunt.hingeFor(laneId) : nil
                 let lane = net.laneById[laneId]
@@ -760,7 +763,9 @@ final class FreeDrive {
                     taxi.stuntDir = hinge.dir
                     taxi.stuntLand = land
                     taxi.stuntTip = nil
-                    stunt.knock(laneId)
+                    stunt.knock(laneId, ArmHit(dir: dir, v: v, x: x))
+                    // The wall is off until the far arm is behind it: a low-leaf hop lands between them.
+                    smashing = (dir, bridge.laneIds[dir > 0 ? 1 : 0])
                 }
             }
         }

@@ -227,7 +227,7 @@ for frame in 0...frames {
     let st = drawbridge.state
     if st.phase == "lifting" && st.t >= 1 && knockedCycle != st.cycle {
         knockedCycle = st.cycle
-        drawbridge.stunt.knock(drawbridge.laneIds[st.cycle % 2])
+        drawbridge.stunt.knock(drawbridge.laneIds[st.cycle % 2], ArmHit())
     }
 }
 FileHandle.standardError.write("bridge cycles \(drawbridge.state.cycle), boats \(boats.state.tugs) tugs + \(boats.state.barges) barges, train runs \(ltrain.state.runs)\n".data(using: .utf8)!)

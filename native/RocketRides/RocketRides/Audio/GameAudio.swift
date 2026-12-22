@@ -109,6 +109,8 @@ final class GameAudio {
         case propSmash(cart: Bool)
         /// The flatbed's load, hit by the taxi (L3519); a spilled box punted by it (L3537).
         case flatbedSmash, boxPunt
+        /// A drawbridge gate arm snapped by the taxi (main.js `onSnap`).
+        case armSnap
         /// A patrol car lighting up (`onSpotted`, L2137). Haptic `pick`.
         case copSpotted(x: Double, z: Double)
         /// A cop starting to slide at (x, z), heard from the taxi (`copSquealAt`, L7736).
@@ -180,6 +182,7 @@ final class GameAudio {
             sfx.play("crash", SfxPlayOptions(gain: 0.35, rate: cart ? 1.35 : 1.6))
         case .flatbedSmash: sfx.play("crash", SfxPlayOptions(gain: 0.3, rate: 1.6))
         case .boxPunt: sfx.play("bump", SfxPlayOptions(gain: 0.18))
+        case .armSnap: sfx.play("crash", SfxPlayOptions(gain: 0.35, rate: 1.45))
         case .copSpotted(let x, let z):
             haptic("pick")
             sfx.play("chirp", SfxPlayOptions(at: placeAt(x, z)))

@@ -26,7 +26,6 @@
 		12DB494882D6C83C34265A10 /* CrushSlowMo.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB52A667C5BDE6249B3D85B5 /* CrushSlowMo.swift */; };
 		12E6600B2BA220975591FCD8 /* SfxRadio.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6EE7D2AB18602E80D79684F /* SfxRadio.swift */; };
 		143EC9C343905F4359168DBA /* SantaHat.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB34478DF24E136AADE7B12E /* SantaHat.swift */; };
-		A1B2C3D4E5F60718293A4B5C /* RoofSign.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* RoofSign.swift */; };
 		14904126D9A95016C1369ACB /* Impact.swift in Sources */ = {isa = PBXBuildFile; fileRef = 975CC291E3CD8F55293807CB /* Impact.swift */; };
 		14BC91CFED206330215A9C6D /* RunEnd.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47D162AA74CFD23BD03EA0CA /* RunEnd.swift */; };
 		165576ED6FDB0A5CD5138290 /* Keyframes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAACE2A61F83988829EE3F7F /* Keyframes.swift */; };
@@ -77,6 +76,7 @@
 		3D8BCADBA5CA0CB1F6617908 /* HapticPatterns.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBFC9F2C40B994143022DD9A /* HapticPatterns.swift */; };
 		3E6BE42209D094A4500D4415 /* Fonts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F84DE8D8BE43C9E5053C321 /* Fonts.swift */; };
 		3EB5D972FC801DB963F3D8C7 /* Snow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D353823925A49A4C3A42970 /* Snow.swift */; };
+		3EE6F2D587087FE7C3971871 /* RoofSign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 853F0B98557A7F2A224F98D1 /* RoofSign.swift */; };
 		3F58CE49AB1E681C0F866E7B /* LookState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4187BA1F0001EF3F258CCBFE /* LookState.swift */; };
 		3F86155E2CFD5AA1DF327A9D /* CargoChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D738E882C8B3D59363327B4 /* CargoChip.swift */; };
 		402D4FB87AD48041C1A57391 /* ComboMeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE8213D42A09095E330612DE /* ComboMeter.swift */; };
@@ -149,6 +149,7 @@
 		93118F397083BAF8EFE47309 /* Tutorial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E77AEE1D8B797164199325A /* Tutorial.swift */; };
 		940E6197E690C33C2CF1188F /* Robbery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66FB2D367D5F8A8306525B88 /* Robbery.swift */; };
 		9459563E773D26AB0BB20841 /* Shaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = 2ECEEA4B278ABDF65DC44E83 /* Shaders.metal */; };
+		94F553B261BAF828E7550329 /* ArmBreak.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF3FF173729B3AC5C74995BD /* ArmBreak.swift */; };
 		94F5D4338DC47B82EF7D1A80 /* Rink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19531925E1FB6DBDFA6DC1F7 /* Rink.swift */; };
 		95CFAF507774BE31C1BF03EB /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5530ABCA3343D7797208B66 /* App.swift */; };
 		95FDE19CAF8C3FF9C999F7B7 /* SpeechLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = E41CB92039D1539873017975 /* SpeechLogic.swift */; };
@@ -172,7 +173,6 @@
 		A0F1448C155D058D9570D4FC /* story.json in Resources */ = {isa = PBXBuildFile; fileRef = 7681C17561051A65C613C64E /* story.json */; };
 		A1344FB66F8793B0791D37EC /* GameOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33775671719E1A8EE68D480A /* GameOverlay.swift */; };
 		A213F23C432FBF1238E4231F /* TaxiFx.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EDA0901B3494AB569E8ACF7 /* TaxiFx.swift */; };
-		A3208B5B82B9F781C3A701B4 /* audio in Resources */ = {isa = PBXBuildFile; fileRef = B2A7A2A0FDA83ABDC339ACF1 /* audio */; };
 		A3D4AAFC71B2D5D28707DB98 /* SteerTip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33A7B6321838B29A5BAFE412 /* SteerTip.swift */; };
 		A6E6F7ED3289B4DFD37193C2 /* CreditEgg.swift in Sources */ = {isa = PBXBuildFile; fileRef = 667F1634D6581A03465E4D78 /* CreditEgg.swift */; };
 		A72510E610EE793A3CE5B15D /* reels.json in Resources */ = {isa = PBXBuildFile; fileRef = 4EF7FEAF6734CF3EA3A0ED57 /* reels.json */; };
@@ -213,6 +213,7 @@
 		C326018EADF585B6C51D30B7 /* JSValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C7CB1C715885CE592D3C3B9 /* JSValue.swift */; };
 		C44A08CA2EE39EE843528732 /* ShellWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9B9862FDB35B631C5DB8E02 /* ShellWire.swift */; };
 		C69CF80EDE874376BDE0D824 /* FarePerson.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA5EEFF8213522007436DF7C /* FarePerson.swift */; };
+		D0A11DA7C0FFEE0000000001 /* Holiday.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A11DA7C0FFEE0000000002 /* Holiday.swift */; };
 		C70721A4BC415C817F4F2C18 /* HolidayLights.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5453B8F227D5489034D25AD5 /* HolidayLights.swift */; };
 		C70A091CB69E13C60A9C94AA /* Progress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DF69C6DDCE09187F50D3709 /* Progress.swift */; };
 		C77B8671657AA4A275330693 /* UIPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97F9EB42F8D7742282D148AF /* UIPreview.swift */; };
@@ -241,6 +242,7 @@
 		DA33D31F6CAF95F30ED736A9 /* FreeCollider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B552EFD6DDE6C74600DAB8F5 /* FreeCollider.swift */; };
 		DC3BAF56AA634D9B3357E04C /* Signs.swift in Sources */ = {isa = PBXBuildFile; fileRef = B977A7007D41989F82ED15AA /* Signs.swift */; };
 		DDB95ACCDFAACC7E86777D7C /* MapPan.swift in Sources */ = {isa = PBXBuildFile; fileRef = E37AD671569D74E11B4D2FF3 /* MapPan.swift */; };
+		DEF5E56B1078FCE4C559C888 /* audio in Resources */ = {isa = PBXBuildFile; fileRef = 2030FC9392A86B94773743F4 /* audio */; };
 		DF17EBBE9712970D6F545D08 /* TaxiDamageRig.swift in Sources */ = {isa = PBXBuildFile; fileRef = E09E5D1DE657D8F7E9DC844D /* TaxiDamageRig.swift */; };
 		E147A21275C0A18B92696134 /* AmbientData.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70A4325DE77486B83DAC710 /* AmbientData.swift */; };
 		E214AFDCCFD298580CE7B2B7 /* StrokedText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DB5BBDCF3436FB6A910EDE3 /* StrokedText.swift */; };
@@ -318,6 +320,7 @@
 		1E05B3A5E65C6CEA9A6A6D50 /* HUDView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HUDView.swift; sourceTree = "<group>"; };
 		1EF68CAD3B0453D7DF8B96A3 /* GameBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameBridge.swift; sourceTree = "<group>"; };
 		1EF9CCEC0405335D75559B0D /* Obj3.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Obj3.swift; sourceTree = "<group>"; };
+		2030FC9392A86B94773743F4 /* audio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = audio; path = ../../assets/audio; sourceTree = SOURCE_ROOT; };
 		205A1E182D0659F940D6F8E3 /* StoryBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryBridge.swift; sourceTree = "<group>"; };
 		20826006738882617164F8EA /* TaxiDoor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxiDoor.swift; sourceTree = "<group>"; };
 		21EB4C624F043AD0DF744098 /* WeatherCell.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WeatherCell.h; sourceTree = "<group>"; };
@@ -328,11 +331,11 @@
 		265B2560EC29A9A5A565B71A /* SmashWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmashWire.swift; sourceTree = "<group>"; };
 		2756E63D9CCD72FA3488B27E /* RoadNet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadNet.swift; sourceTree = "<group>"; };
 		27D0825C2AD5D7CDDC825FF6 /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
+		2CB8F9C7842871143FACC050 /* Paint.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Paint.h; sourceTree = "<group>"; };
 		2E19D8D85557945E04EE294E /* MenuPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuPages.swift; sourceTree = "<group>"; };
 		2ECEEA4B278ABDF65DC44E83 /* Shaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Shaders.metal; sourceTree = "<group>"; };
 		2F84DE8D8BE43C9E5053C321 /* Fonts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fonts.swift; sourceTree = "<group>"; };
 		3006C728841C47A082BAB6E9 /* Boombox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Boombox.swift; sourceTree = "<group>"; };
-		2CB8F9C7842871143FACC050 /* Paint.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Paint.h; sourceTree = "<group>"; };
 		334EDD2A9277E0CFF4B35FF5 /* ProcMat.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ProcMat.h; sourceTree = "<group>"; };
 		335A58C82E974096D105CF28 /* Leaves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Leaves.swift; sourceTree = "<group>"; };
 		33775671719E1A8EE68D480A /* GameOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameOverlay.swift; sourceTree = "<group>"; };
@@ -376,6 +379,7 @@
 		53A7BD28D639E8B7E1F38EF3 /* fares.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = fares.json; sourceTree = "<group>"; };
 		53DB8BB29544F4736275CF3C /* JSMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSMath.swift; sourceTree = "<group>"; };
 		542A16DA108556B933E6EA2E /* DayCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayCard.swift; sourceTree = "<group>"; };
+		D0A11DA7C0FFEE0000000002 /* Holiday.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Holiday.swift; sourceTree = "<group>"; };
 		5453B8F227D5489034D25AD5 /* HolidayLights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HolidayLights.swift; sourceTree = "<group>"; };
 		55040F2AF2AC5C4D642244D7 /* Ducks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ducks.swift; sourceTree = "<group>"; };
 		55960A1CFDF8B73EBB9441FF /* Scene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scene.swift; sourceTree = "<group>"; };
@@ -429,6 +433,7 @@
 		815DBCC5CB272FEC5FC7D13B /* Police.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Police.swift; sourceTree = "<group>"; };
 		81F410D93964CD409EF47C94 /* Joystick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Joystick.swift; sourceTree = "<group>"; };
 		8505D6B1BAF293798AFB2212 /* Windshield.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Windshield.swift; sourceTree = "<group>"; };
+		853F0B98557A7F2A224F98D1 /* RoofSign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoofSign.swift; sourceTree = "<group>"; };
 		8592D098AD947B41438E64B0 /* ThreeMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThreeMath.swift; sourceTree = "<group>"; };
 		86433831DF758AC5BE3572BB /* SpeechView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechView.swift; sourceTree = "<group>"; };
 		87091ADB5ACD1D586E8332BA /* Splash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Splash.swift; sourceTree = "<group>"; };
@@ -470,7 +475,6 @@
 		AA303C0BC469B13CE18747DA /* Patrol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Patrol.swift; sourceTree = "<group>"; };
 		AA7DBC3F393EB7B3DD2789BB /* LTrain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LTrain.swift; sourceTree = "<group>"; };
 		AB34478DF24E136AADE7B12E /* SantaHat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SantaHat.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F60718293A4B5D /* RoofSign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoofSign.swift; sourceTree = "<group>"; };
 		ACE0D033E05E208C51FA20A9 /* Waves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Waves.swift; sourceTree = "<group>"; };
 		AD2DC2C1168E9E02B6BC1968 /* Traffic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Traffic.swift; sourceTree = "<group>"; };
 		ADB9984CADC6797F88C61FC8 /* TubeMan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TubeMan.swift; sourceTree = "<group>"; };
@@ -480,7 +484,6 @@
 		B16D32513C668482D1315921 /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
 		B29460F2DF30AEBBE8B34879 /* Hydraulics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hydraulics.swift; sourceTree = "<group>"; };
 		B29FC8C628B1387974636CD6 /* RoadworkCrew.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadworkCrew.swift; sourceTree = "<group>"; };
-		B2A7A2A0FDA83ABDC339ACF1 /* audio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = audio; path = ../../assets/audio; sourceTree = SOURCE_ROOT; };
 		B4AC5E62250D4F922ABA20F7 /* Birds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Birds.swift; sourceTree = "<group>"; };
 		B552EFD6DDE6C74600DAB8F5 /* FreeCollider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreeCollider.swift; sourceTree = "<group>"; };
 		B5530ABCA3343D7797208B66 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
@@ -522,6 +525,7 @@
 		D7666230D8769F8C9804AD16 /* Timers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Timers.swift; sourceTree = "<group>"; };
 		DB20F726B480E76EC20040F1 /* FaresPose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaresPose.swift; sourceTree = "<group>"; };
 		DB3826A1FC3D02413BD8699F /* TitleCam.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleCam.swift; sourceTree = "<group>"; };
+		DF3FF173729B3AC5C74995BD /* ArmBreak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArmBreak.swift; sourceTree = "<group>"; };
 		E09E5D1DE657D8F7E9DC844D /* TaxiDamageRig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxiDamageRig.swift; sourceTree = "<group>"; };
 		E0A10BA50E7D9D1A07A1CC44 /* Boost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Boost.swift; sourceTree = "<group>"; };
 		E181F87BAA280CDF39C23D51 /* StreetRubber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreetRubber.swift; sourceTree = "<group>"; };
@@ -563,6 +567,15 @@
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
+		0EAA0923AACDEEDD2E8ED0DC /* sim-taxi-arms */ = {
+			isa = PBXGroup;
+			children = (
+				C2044CFE062AF43950087727 /* assets */,
+			);
+			name = "sim-taxi-arms";
+			path = ../..;
+			sourceTree = "<group>";
+		};
 		1F6E72FA61DC438A6F8B9F4D /* Render */ = {
 			isa = PBXGroup;
 			children = (
@@ -622,6 +635,7 @@
 			isa = PBXGroup;
 			children = (
 				C70A4325DE77486B83DAC710 /* AmbientData.swift */,
+				DF3FF173729B3AC5C74995BD /* ArmBreak.swift */,
 				468288C53CAD8BF3D76AABF4 /* Arrest.swift */,
 				65FA3158F40D754804816C7C /* Backstory.swift */,
 				1791E742A86005ED70DC7583 /* BankJob.swift */,
@@ -688,6 +702,7 @@
 				0228566F68A26DBCE88876DB /* GuestWreck.swift */,
 				19F5E35488EA9FA796BA5991 /* Gulls.swift */,
 				23E321EE84A0C3343732AA1E /* HitCue.swift */,
+				D0A11DA7C0FFEE0000000002 /* Holiday.swift */,
 				5453B8F227D5489034D25AD5 /* HolidayLights.swift */,
 				6372423FB13661F639489DC2 /* Hoopers.swift */,
 				B29460F2DF30AEBBE8B34879 /* Hydraulics.swift */,
@@ -737,12 +752,12 @@
 				B29FC8C628B1387974636CD6 /* RoadworkCrew.swift */,
 				66FB2D367D5F8A8306525B88 /* Robbery.swift */,
 				CBF84A9194019537D59BE251 /* RobberyGlow.swift */,
+				853F0B98557A7F2A224F98D1 /* RoofSign.swift */,
 				C9FF144ADCFC1A3156AD6F76 /* Route.swift */,
 				E505076450517B04DC7AB119 /* RouteLine.swift */,
 				47D162AA74CFD23BD03EA0CA /* RunEnd.swift */,
 				F192CC9A7C9764E6ADA9148D /* RunFlow.swift */,
 				AB34478DF24E136AADE7B12E /* SantaHat.swift */,
-				A1B2C3D4E5F60718293A4B5D /* RoofSign.swift */,
 				0C1AAB5CDEBB8620F0E1DEF6 /* Scatter.swift */,
 				EB06301ADD6EA4DA9D8B4F2A /* ScoreTable.swift */,
 				8A2E63DA6BB6B76569E243F6 /* SelectPop.swift */,
@@ -803,22 +818,13 @@
 			path = Game;
 			sourceTree = "<group>";
 		};
-		66A24397BE9EB4C8F3C7782A /* sim-taxi-metal-ghosts */ = {
-			isa = PBXGroup;
-			children = (
-				8E7648FCA48972C3348BCB92 /* assets */,
-			);
-			name = "sim-taxi-metal-ghosts";
-			path = ../..;
-			sourceTree = "<group>";
-		};
 		7983E495EA468CB975EF8FFE = {
 			isa = PBXGroup;
 			children = (
 				8CD88C9A0D8E876955605702 /* Config */,
 				7D0E6CAB2A2C978E1FCB7CCD /* Data */,
 				9C490DB90E07CA312B2611F9 /* RocketRides */,
-				66A24397BE9EB4C8F3C7782A /* sim-taxi-metal-ghosts */,
+				0EAA0923AACDEEDD2E8ED0DC /* sim-taxi-arms */,
 				A1928AD980FDDADC5F4F52DF /* Products */,
 			);
 			sourceTree = "<group>";
@@ -850,14 +856,6 @@
 				B0B71ECEFF9C62B75EB532A5 /* Base.xcconfig */,
 			);
 			path = Config;
-			sourceTree = "<group>";
-		};
-		8E7648FCA48972C3348BCB92 /* assets */ = {
-			isa = PBXGroup;
-			children = (
-				B2A7A2A0FDA83ABDC339ACF1 /* audio */,
-			);
-			path = assets;
 			sourceTree = "<group>";
 		};
 		9C490DB90E07CA312B2611F9 /* RocketRides */ = {
@@ -920,6 +918,14 @@
 				33D01AF2065C1928586A00FF /* RocketRides.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		C2044CFE062AF43950087727 /* assets */ = {
+			isa = PBXGroup;
+			children = (
+				2030FC9392A86B94773743F4 /* audio */,
+			);
+			path = assets;
 			sourceTree = "<group>";
 		};
 		D94264779FADFD9F4FD88697 /* UI */ = {
@@ -1029,7 +1035,7 @@
 				791F8DA078B59833F11E3851 /* README.md in Resources */,
 				BD02F4DE111438C44B2741F5 /* SpaceGrotesk.ttf in Resources */,
 				2EBA7752FB2AF2D9FD7E958B /* ambient.json in Resources */,
-				A3208B5B82B9F781C3A701B4 /* audio in Resources */,
+				DEF5E56B1078FCE4C559C888 /* audio in Resources */,
 				30AA39C56C302DB69051E320 /* city.bin in Resources */,
 				F1AAE897DED5ED2697284640 /* fares.json in Resources */,
 				61FB0A80D8F6706A783F532A /* game.json in Resources */,
@@ -1079,6 +1085,7 @@
 				E147A21275C0A18B92696134 /* AmbientData.swift in Sources */,
 				95CFAF507774BE31C1BF03EB /* App.swift in Sources */,
 				242269D8AE95A3DEE8D0611C /* AppAudio.swift in Sources */,
+				94F553B261BAF828E7550329 /* ArmBreak.swift in Sources */,
 				961E387D6DEC7727450BD5EC /* Arrest.swift in Sources */,
 				57A1A0C55773E7C8E28C8A5A /* Backstory.swift in Sources */,
 				D745860C27566FDADB3CE19A /* BankJob.swift in Sources */,
@@ -1170,6 +1177,7 @@
 				3D8BCADBA5CA0CB1F6617908 /* HapticPatterns.swift in Sources */,
 				45EB82D8F0C80CBA71AAF241 /* Haptics.swift in Sources */,
 				557375F3C6D83A1ACD79A991 /* HitCue.swift in Sources */,
+				D0A11DA7C0FFEE0000000001 /* Holiday.swift in Sources */,
 				C70721A4BC415C817F4F2C18 /* HolidayLights.swift in Sources */,
 				7C7ABE284B54B3E2DE1476D3 /* Hoopers.swift in Sources */,
 				18D36C5BD68FC623668196A2 /* Hydraulics.swift in Sources */,
@@ -1215,8 +1223,8 @@
 				D9BB91431612D8DE37DD57DD /* Race.swift in Sources */,
 				FF99E5E872033B2116A42086 /* Rain.swift in Sources */,
 				12746B7552503689A42E6A81 /* Recovery.swift in Sources */,
-				D0EA906E3A2AA1EE459CF2F1 /* Renderer.swift in Sources */,
 				4779A373C015E136A7EC8ED1 /* RenderQuality.swift in Sources */,
+				D0EA906E3A2AA1EE459CF2F1 /* Renderer.swift in Sources */,
 				2FE667E86FB661D56A0E88E4 /* RepairClip.swift in Sources */,
 				1D60BE8CDCE2D2AEBE9DF221 /* RepairClipFilm.swift in Sources */,
 				FDABD8BB0B87D440D73C359A /* RepairFx.swift in Sources */,
@@ -1230,6 +1238,7 @@
 				60C416F6047C2E6CD62F0F76 /* RoadworkCrew.swift in Sources */,
 				940E6197E690C33C2CF1188F /* Robbery.swift in Sources */,
 				69ABB2357A8BA128ABDFB9C3 /* RobberyGlow.swift in Sources */,
+				3EE6F2D587087FE7C3971871 /* RoofSign.swift in Sources */,
 				972ECA5F15F67C6511960CCE /* Route.swift in Sources */,
 				B33A6AAA545CDB346833FCC3 /* RouteLine.swift in Sources */,
 				14BC91CFED206330215A9C6D /* RunEnd.swift in Sources */,
@@ -1237,7 +1246,6 @@
 				C7832C696B243CF284465A13 /* RunEndView.swift in Sources */,
 				D39516325B05EF56173A2CAF /* RunFlow.swift in Sources */,
 				143EC9C343905F4359168DBA /* SantaHat.swift in Sources */,
-				A1B2C3D4E5F60718293A4B5C /* RoofSign.swift in Sources */,
 				1275E1A38906BC46AE517D1A /* Scatter.swift in Sources */,
 				B97F0636D5AA4920A6F73581 /* Scene.swift in Sources */,
 				37908283E5298A11F3697F1E /* ScoreTable.swift in Sources */,

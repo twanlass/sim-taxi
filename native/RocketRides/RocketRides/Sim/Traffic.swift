@@ -316,6 +316,15 @@ func refusesLane(_ car: Car, _ id: String) -> Bool {
     (hardClosed(id) && !stuntPass(car, id)) || (!car.isTaxi && (closedBySource["roadwork"]?.contains(id) ?? false))
 }
 
+/// Where the taxi hit an arm: the way it was going along z, its speed, and where across the road.
+/// Here rather than in Game/ArmBreak.swift because `knock` takes it, and Sim/ builds alone in the
+/// trace tools.
+struct ArmHit {
+    var dir: Double? = nil
+    var v: Double = 20
+    var x: Double? = nil
+}
+
 /// The drawbridge's jump, as game/drawbridge.js hands it to `setBridgeStunt`.
 protocol BridgeStunt: AnyObject {
     var laneIds: Set<String> { get }
@@ -324,7 +333,7 @@ protocol BridgeStunt: AnyObject {
     func angle() -> Double
     func hingeFor(_ laneId: String) -> (z: Double, dir: Double)?
     func cycle() -> Int
-    func knock(_ laneId: String)
+    func knock(_ laneId: String, _ hit: ArmHit)
 }
 var bridgeStunt: BridgeStunt? = nil
 func setBridgeStunt(_ stunt: BridgeStunt?) { bridgeStunt = stunt }

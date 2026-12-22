@@ -1,13 +1,13 @@
 import Foundation
 import simd
 
-// game/holidaylights.js, the part that moves: the twinkle and the star. Snow Day only (Story's
-// Sunday; `createHolidayLights` at main.js L2296).
+// game/holidaylights.js, the part that moves: the twinkle and the star. At the holidays (December
+// and January, Game/Holiday.swift; `createHolidayLights` at main.js L2310), whatever the weather.
 //
 // Everything else in the file is static geometry built once from the city (the bulbs along 85% of
 // the flat roofs, the corner drops, the shopfront rings, the bulbs on the tree crowns, the fir's
-// spiral and star, the garland tufts and wreaths): instanced meshes the bake/kit carries on a
-// Snow Day, under the group `holiday-lights`. Its meshes: `holiday-bulbs-0`, `holiday-bulbs-1`
+// spiral and star, the garland tufts and wreaths): instanced meshes the kit carries once for both
+// holiday cities, under `holiday-dressing` / `holiday-lights`. Its meshes: `holiday-bulbs-0`, `holiday-bulbs-1`
 // (the two sets the bulbs are dealt into alternately, unlit, in the bloom as `pod`),
 // `holiday-garland`, `holiday-wreaths` (lit props, out of the snow cover) and the star.
 

@@ -29,6 +29,10 @@ enum DrawbridgeK {
     static let STUNT_FROM = 8 * (Double.pi / 180)
     static let STUNT_TO = 45 * (Double.pi / 180)
     static let ARM_KNOCK_SECONDS = 1.6
+    /// The steepest leaf a snapped arm's pieces lie on; past it they fall into the channel.
+    static let DEBRIS_HOLD = 20 * (Double.pi / 180)
+    /// city/river.js WATER_Y: where a piece that falls off the leaf ends up.
+    static let WATER_Y = -2.0
     static let PHASES = ["open", "clearing", "closing", "lifting", "up", "lowering", "raising"]
     /// Nothing may cross: the router's answer.
     static let SHUT: Set<String> = ["clearing", "closing", "lifting", "up", "lowering"]
@@ -52,8 +56,10 @@ struct DrawbridgeState {
     var flash = -1.0
     /// Counts lifts, so a jump the gate let through belongs to one cycle only.
     var cycle = 0
-    /// Seconds since the taxi went through each arm, or -1.
+    /// Seconds since the taxi went through each arm, or -1 (`?armbreak=classic` only; not ported).
     var knocked = [-1.0, -1.0]
+    /// Snapped by the taxi this cycle (game/armbreak.js).
+    var broken = [false, false]
 }
 
 /// The road between the two arms, for free driving (game/freedrive.js `bridgeGate`).
@@ -73,6 +79,10 @@ final class Drawbridge {
     var replan: (() -> Void)?
     /// The leaves have come home; a foot at each abutment, for the dust.
     var onLand: (([XZ]) -> Void)?
+    /// An arm snapped where the taxi hit it (main.js `onSnap`): the crash, the shake, the dust.
+    var onSnap: ((_ x: Double, _ z: Double, _ dir: Double) -> Void)?
+    /// The pieces a snapped arm comes apart in.
+    let debris = ArmBreak(rng: Rng(66_066), dark: colorHex(0x26282C), light: colorHex(0xEDE9DF))
     /// game/route.js `setBlockedLanes` and `setStuntLanes`, for whoever ports the router.
     var setBlockedLanes: (([String]) -> Void)?
     var setStuntLanes: (([String]) -> Void)?
@@ -144,6 +154,8 @@ final class Drawbridge {
         publish()
         if phase == "clearing" {
             state.cycle += 1
+            // A new pair of arms for the new cycle, arriving vertical with the lamps just starting.
+            state.broken = [false, false]
             replan?()
         }
     }
@@ -155,6 +167,7 @@ final class Drawbridge {
     /// `cars` is every car on the road, the taxi included (`traffic.cars`).
     func update(_ dt: Double, _ cars: [Car] = []) {
         state.t += dt
+        debris.update(dt) { [unowned self] x, z in self.groundAt(x, z) }
         state.knocked = state.knocked.map { t in t < 0 || t > K.ARM_KNOCK_SECONDS + 0.5 ? -1 : t + dt }
         state.flash = flashing() ? (state.flash < 0 ? 0 : state.flash + dt) : -1
 
@@ -222,6 +235,33 @@ final class Drawbridge {
         let knock = t < 0 ? 0 : t < 0.12 ? t / 0.12 : max(0, 1 - (t - K.ARM_KNOCK_SECONDS) / 0.5)
         return K.BARRIER_DROP * (1 - state.barrier * (1 - knock))
     }
+    /// The arm's post and length (drawbridge.js builds it at `span.cx - span.half`, POST_H * 0.72 up).
+    private func armPost(_ k: Int) -> V3 {
+        V3(span.cx - span.half, K.BARRIER_POST_H * 0.72, k == 0 ? span.z0 - K.BARRIER_SETBACK : span.z1 + K.BARRIER_SETBACK)
+    }
+    private var armLen: Double { span.half * 2 * 0.92 }
+
+    /// Snap arm `k` where the taxi hit it (game/armbreak.js).
+    func snap(_ k: Int, _ hit: ArmHit) {
+        if state.broken[k] { return }
+        state.broken[k] = true
+        let post = armPost(k)
+        debris.snap(k, post: post, angle: armAngle(k), len: armLen, hit: hit)
+        onSnap?(hit.x ?? post.x + armLen / 2, post.z, hit.dir ?? 1)
+    }
+
+    /// What a piece lands on: the road, a leaf at its live angle, or the water between them.
+    func groundAt(_ x: Double, _ z: Double) -> Double {
+        if abs(x - span.cx) > span.outer || z <= span.z0 || z >= span.z1 { return 0 }
+        let a = angle()
+        if a > K.DEBRIS_HOLD { return K.WATER_Y }
+        let reach = leafLen * cos(a)
+        let near = z - span.z0, far = span.z1 - z
+        if near <= reach { return near * tan(a) }
+        if far <= reach { return far * tan(a) }
+        return DrawbridgeK.WATER_Y
+    }
+
     /// Whether lamp `i` is lit (two per arm in arm order): the pairs alternate at LAMP_PERIOD.
     func lampLit(_ i: Int) -> Bool {
         let phase = state.flash < 0 ? -1 : jsMod(state.flash / K.LAMP_PERIOD, 1)
@@ -251,8 +291,14 @@ final class Drawbridge {
         if nodes == nil { nodes = find(kit) }
         guard let nodes else { return }
         for (k, leaf) in nodes.leaves.enumerated() { leaf.setEuler(leafAngle(k), 0, 0) }
-        for (k, arm) in nodes.arms.enumerated() { arm.setEuler(0, 0, armAngle(k)) }
+        for (k, arm) in nodes.arms.enumerated() {
+            arm.setEuler(0, 0, armAngle(k))
+            // Snapped: the bar gone, the stub on the post (a kit baked before the stub has none).
+            if let bar = kit.node("drawbridge-arm", under: arm) { bar.visible = !state.broken[k] }
+            if let stub = kit.node("drawbridge-arm-stub", under: arm) { stub.visible = state.broken[k] }
+        }
         for (i, lamp) in nodes.lamps.enumerated() {
+            lamp.visible = !state.broken[i / 2]
             let lit = lampLit(i)
             // The web swaps the unlit material's colour (lightYellow / gateLampOff) and sets the
             // bloom's emissive scale to 1 / 0. The kit bakes the lamp dark, so the tint is the ratio
@@ -276,8 +322,11 @@ final class DrawbridgeStunt: BridgeStunt {
     func angle() -> Double { bridge.angle() }
     func hingeFor(_ laneId: String) -> (z: Double, dir: Double)? { bridge.hingeFor(laneId).map { ($0.z, $0.dir) } }
     func cycle() -> Int { bridge.state.cycle }
-    /// The taxi went through the arm at the bank it entered from.
-    func knock(_ laneId: String) {
-        if let h = bridge.hingeFor(laneId) { bridge.state.knocked[h.end] = 0 }
+    /// The taxi went through the arm on `laneId`'s bank: it snaps (game/armbreak.js).
+    func knock(_ laneId: String, _ hit: ArmHit) {
+        guard let h = bridge.hingeFor(laneId) else { return }
+        var hit = hit
+        if hit.dir == nil { hit.dir = h.dir }
+        bridge.snap(h.end, hit)
     }
 }
