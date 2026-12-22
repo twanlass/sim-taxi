@@ -152,8 +152,9 @@ struct FreeTuning {
     // ...and the stick alone, off the gas: the car creeps toward where it points at up to this, in
     // u/s, scaled by how far the stick is pushed (web `CREEP` in game/freedrive.js; Tyler,
     // 2026-12-18: "have the taxi move a little so players get some feedback but gas is still
-    // required to really go"). 0 is the stick alone doing nothing to a parked car.
-    var creep = 3.5
+    // required to really go"; 3.5 raised to 7 on 2026-12-22, "like a slow cruise"). 0 is the stick
+    // alone doing nothing to a parked car.
+    var creep = 7.0
     // Brake-to-reverse: the speed, the pull-away, the hold before it engages, and 1 for the stick
     // having to be pulled back with the brake.
     var reverseSpeed = 8.0
