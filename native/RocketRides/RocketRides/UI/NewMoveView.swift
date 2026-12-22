@@ -58,6 +58,7 @@ struct NewMoveView: View {
             // newmove.js: a tap inside the first 300ms is the one that opened it.
             if Date().timeIntervalSince(openedAt) * 1000 >= NewMoveView.TAP_GUARD_MS { actions.newMoveClosed() }
         }
+        .onPad(cross: { if shown && Date().timeIntervalSince(openedAt) * 1000 >= NewMoveView.TAP_GUARD_MS { actions.newMoveClosed() } })
         .opacity(shown ? 1 : 0)
         .animation(shown ? .pop(0.26) : .cssEase(0.2), value: shown)
         .allowsHitTesting(shown)

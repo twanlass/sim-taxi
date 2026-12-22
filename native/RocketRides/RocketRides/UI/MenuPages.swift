@@ -171,11 +171,11 @@ private struct MenuSlider: View {
         }
         .frame(width: MenuSlider.W, height: 30)
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+        .fingerDrag { at in
             // menupage.js: the range steps by 0.05.
-            let raw = Double((g.location.x - MenuSlider.THUMB / 2) / travel)
+            let raw = Double((at.x - MenuSlider.THUMB / 2) / travel)
             value = min(1, max(0, (raw * 20).rounded() / 20))
-        })
+        }
     }
 }
 

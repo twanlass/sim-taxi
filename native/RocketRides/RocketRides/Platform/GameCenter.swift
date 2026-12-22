@@ -18,7 +18,7 @@ import Foundation
 // simply has no Scores row. One `[gamecenter]` line on stdout per answer is the only trace, which is
 // how the simulator check reads it.
 
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import GameKit
 import UIKit
 

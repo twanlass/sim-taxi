@@ -9,6 +9,7 @@ options:
   bundleIdPrefix: com.twanlass
   deploymentTarget:
     iOS: "17.0"
+    tvOS: "17.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -57,7 +58,7 @@ targets:
       - path: ../../assets/audio
         type: folder
         buildPhase: resources
-    preBuildScripts:
+    preBuildScripts: &appPreBuild
       - name: Check the bake
         basedOnDependencyAnalysis: false
         script: |
@@ -111,10 +112,99 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+  # The Apple TV build (docs/native.md, "tvOS"): the same sources and the same baked Data, the
+  # phone-only code compiled out with `#if os(iOS)`, a game controller in place of the thumbs
+  # (Platform/Gamepad.swift). The same bundle id as the phone, so the App Store can sell one
+  # universal purchase; the same Base/Dev xcconfig pair, so a Mac build is the development id.
+  RocketRidesTV:
+    type: application
+    platform: tvOS
+    deploymentTarget: "17.0"
+    sources:
+      # The iOS list, less the phone's own Info.plist and entitlements: keep the two in step.
+      - path: RocketRides
+        excludes:
+          - Info.plist
+          - RocketRides.entitlements
+      - path: Data/city.bin
+        buildPhase: resources
+      - path: Data/sim.json
+        buildPhase: resources
+      - path: Data/kit.bin
+        buildPhase: resources
+      - path: Data/world.json
+        buildPhase: resources
+      - path: Data/game.json
+        buildPhase: resources
+      - path: Data/people.json
+        buildPhase: resources
+      - path: Data/ambient.json
+        buildPhase: resources
+      - path: Data/fares.json
+        buildPhase: resources
+      - path: Data/opening.json
+        buildPhase: resources
+      - path: Data/street.json
+        buildPhase: resources
+      - path: Data/story.json
+        buildPhase: resources
+      # The startup screen (`node tools/splashbake.mjs`): the word, read before anything else, and
+      # the taxi and effect pools it drops, read behind the word with the game.
+      - path: Data/splash.json
+        buildPhase: resources
+      - path: Data/splashscene.json
+        buildPhase: resources
+      # The New Move clips' reels (`node tools/cliptrace.mjs --reels`). Optional: without it the cards
+      # show their keys alone.
+      - path: Data/reels.json
+        buildPhase: resources
+        optional: true
+      # The sound designer's files, bundled by reference as the folder `audio/` (docs/audio.md):
+      # the same .m4a files and mix.json the web serves, never copied into native/.
+      - path: ../../assets/audio
+        type: folder
+        buildPhase: resources
+    preBuildScripts: *appPreBuild
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    settings:
+      base:
+        PRODUCT_NAME: RocketRides
+        # tvOS wants a layered "App Icon & Top Shelf Image" brand asset, which the catalog does not
+        # have yet: no icon for the spike (the system draws a blank tile).
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        TARGETED_DEVICE_FAMILY: "3"
+        CURRENT_PROJECT_VERSION: "1"
+        DEVELOPMENT_TEAM: DRQT93KRMC
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: RocketRidesTV/Info.plist
+      properties:
+        CFBundleDisplayName: $(RR_DISPLAY_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: SplashVoid
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        # A controller is how this is played: the App Store lists it as needing one.
+        GCSupportsControllerUserInteraction: true
+        GCSupportedGameControllers:
+          - ProfileName: ExtendedGamepad
+        UIRequiredDeviceCapabilities:
+          - arm64
 schemes:
   RocketRides:
     build:
       targets:
         RocketRides: all
+    run:
+      config: Release
+  RocketRidesTV:
+    build:
+      targets:
+        RocketRidesTV: all
     run:
       config: Release

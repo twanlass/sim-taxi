@@ -23,7 +23,7 @@ struct RocketRidesApp: App {
                 GameHost().ignoresSafeArea()
                 GameOverlay()   // the 2D interface (UI/GameOverlay.swift)
             }
-                .statusBarHidden(true)
+                .hidesStatusBar()
                 .persistentSystemOverlays(.hidden)
         }
     }
@@ -68,6 +68,12 @@ final class GameView: UIView {
         nativeScale = native
         let picked = GameSettings.shared.get()
         cap = settings.scalePinned ? Double(settings.scale) : RenderQuality.resolution(picked)
+        #if os(tvOS)
+        // The Apple TV renders 1080p and lets the compositor take it to the TV's 4K: a 4K frame is
+        // 4x the phone's pixels for a picture seen from across a room (docs/native.md, "tvOS").
+        // `-scale` still pins it.
+        if !settings.scalePinned { cap = min(cap, RenderQuality.TV_SCALE) }
+        #endif
         ratio = min(Double(native), cap)
         fpsCap = settings.fpsPinned ? settings.fps : RenderQuality.frameRate(picked)
         guard let device = MTLCreateSystemDefaultDevice() else { return }
@@ -138,11 +144,16 @@ final class GameView: UIView {
         game.pose()
         syncRenderer()
         GameUI.shared.attach(game)   // the stick and the pedals drive it (UI/GameBridge.swift)
+        #if os(tvOS)
+        Gamepad.shared.start()       // on the Apple TV a controller does instead (Platform/Gamepad.swift)
+        #endif
         SplashDirector.shared.gameAttached { GameUI.shared.releaseTitle() }
     }
 
     private func setUpLayer(device: MTLDevice, native: CGFloat) {
+        #if os(iOS)
         isMultipleTouchEnabled = true
+        #endif
         metalLayer.device = device
         metalLayer.pixelFormat = Renderer.colorFormat
         metalLayer.framebufferOnly = !settings.metalFX   // the MetalFX output is blitted in

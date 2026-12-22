@@ -43,6 +43,10 @@ enum RenderQuality {
     }
 
     /// main.js `resolutionOf`: the row's resolution, with Regular's 2 drawn at the render scale.
+    /// The Apple TV's render scale cap, pixels per point: its UI is 1920x1080 points at a native
+    /// scale of 2 on a 4K set, and 1 renders 1080p for the compositor to upscale.
+    static let TV_SCALE = 1.0
+
     static func resolution(_ v: SettingsValues) -> Double {
         let q = GameSettings.qualityOf(v)
         let regular = GameSettings.QUALITIES.first { $0.key == "regular" }!.value

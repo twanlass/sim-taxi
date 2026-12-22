@@ -44,6 +44,9 @@ struct RunEndView: View {
         .frame(width: vw, height: vh)
         .contentShape(Rectangle())
         .onTapGesture { tapped() }
+        // A controller (Platform/Gamepad.swift): ✕ is the tap, and on the initials it keeps the name
+        // as it stands (tvOS's own keyboard sheet is not wired yet).
+        .onPad(cross: { if shown { if stage == .entry { commit() } else { tapped() } } })
         .opacity(shown && card != nil ? 1 : 0)
         .animation(.cssEaseOut(RunEndPace.REVEAL_MS / 1000), value: shown && card != nil)
         .allowsHitTesting(shown)
@@ -52,13 +55,11 @@ struct RunEndView: View {
         .onChange(of: model.runEnd?.id) { _ in if shown { open() } }
         // The New Move card closed: runend.js `finale(playRetry)` comes back to the retry prompt.
         .onChange(of: model.screen) { now in if now == .runEnd && card != nil && stage != .entry && tap == .none && hint == nil && finaleAsked { playRetry() } }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
-            let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
-            withAnimation(.cssEaseOut(0.25)) { keyboard = max(0, vh - frame.minY) }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+        .followsKeyboard(changed: { top in
+            withAnimation(.cssEaseOut(0.25)) { keyboard = max(0, vh - top) }
+        }, hidden: {
             withAnimation(.cssEaseOut(0.25)) { keyboard = 0 }
-        }
+        })
     }
 
     @State private var finaleAsked = false

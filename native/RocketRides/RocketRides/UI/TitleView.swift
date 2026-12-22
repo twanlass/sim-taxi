@@ -70,6 +70,9 @@ struct TitleView: View {
         }
         .frame(width: layout.size.width, height: layout.size.height)
         .coordinateSpace(name: CreditEggLayer.SPACE)
+        // A controller on the title (Platform/Gamepad.swift): ✕ is Arcade, □ is Story.
+        .onPad(cross: { if model.screen == .title && model.titlePage == .menu { play(.arcade) } },
+               square: { if model.screen == .title && model.titlePage == .menu { play(.story) } })
         // `show()`: leaving the credits mid-run stops it (`claudeMark.cancel()`).
         .onChange(of: model.titlePage) { if $0 != .credits { egg.cancel() } }
         .opacity(leaving ? 0 : 1)
@@ -177,7 +180,7 @@ struct BackstoryView: View {
         let times = Speech.revealTimes(parsed.text, perChar: perChar)
         let place = Speech.placeDocked(cardSize.width, cardSize.height, layout.size.width, Speech.storyDockFloor(layout.size.height), layout.safe)
         ZStack(alignment: .topLeading) {
-            Color.clear.contentShape(Rectangle()).onTapGesture { tap(times) }
+            Color.clear.contentShape(Rectangle()).onTapGesture { tap(times) }.onPad(cross: { tap(times) })
             TimelineView(.animation) { ctx in
                 let t = ctx.date.timeIntervalSince(began)
                 let shown = finished ? parsed.text.count : times.filter { $0 <= t }.count
