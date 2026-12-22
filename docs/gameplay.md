@@ -1684,10 +1684,10 @@ puts back the dark blurred well and the NES B and A discs.
   `FREE_SKID_SLIP` (2.5 u/s) sideways, with the screech on the frame it starts. Hard braking marks
   all four wheels as it always has.
 - **The stick alone creeps.** Off the gas with the stick pushed, the car rolls toward where it
-  points at up to 3.5 u/s, scaled by how far the stick is pushed (`creep`, `CREEP` in
+  points at up to 7 u/s (under half the gas's 16), scaled by how far the stick is pushed (`creep`, `CREEP` in
   game/freedrive.js), so a thumb on the stick always gets an answer while real speed is still the
   gas's. Tyler, 2026-12-18: "have the taxi move a little so players get some feedback but gas is
-  still required to really go". Let off the gas with the stick held, it settles to the creep; let go
+  still required to really go"; raised from 3.5 on 2026-12-22, "like a slow cruise". Let off the gas with the stick held, it settles to the creep; let go
   of the stick and it rolls to a stop. A pull back in Turn steering is a reverse and does not creep.
   `?creep=classic` leaves a parked car parked until the gas goes down.
 - **Brake and stick back to reverse.** Stopped, hold the brake *and* pull the stick back (pointing
