@@ -33,6 +33,8 @@ struct MenuColumn<Content: View>: View {
 struct MenuItem: View {
     var label: String
     var layout: HUDLayout
+    /// Its place in the menu, for a controller's selection (Platform/TVCompat.swift `padInk`).
+    var row: Int? = nil
     var action: () -> Void
 
     static func size(_ layout: HUDLayout) -> CGFloat { min(64, max(36, 0.085 * layout.size.height)) }
@@ -42,6 +44,7 @@ struct MenuItem: View {
         Button(action: action) {
             Text(label)
                 .font(.game(size, 700)).tracking(-0.02 * size)
+                .padInk(row)
                 .menuShadow()
                 .fixedSize()
                 // `line-height: 1.05` and `padding: 4px 0`.
@@ -88,6 +91,7 @@ struct MenuPageView<Body: View>: View {
                         Text("‹").font(.game(26, 500)).offset(y: -1).frame(height: 20.8)
                         Text("Back").font(.game(18, 500))
                     }
+                    .padInk(-1)
                     .frame(height: 39)
                     .opacity(0.85)
                     .menuShadow()
@@ -123,11 +127,12 @@ private struct SettingsRow<Control: View>: View {
     var label: String
     var first: Bool
     var asleep = false
+    var row: Int? = nil
     @ViewBuilder var control: () -> Control
 
     var body: some View {
         HStack(spacing: 20) {
-            Text(label).font(.game(18, 500)).menuShadow()
+            Text(label).font(.game(18, 500)).padInk(row).menuShadow()
             Spacer(minLength: 0)
             control().opacity(asleep ? 0.4 : 1)
         }
@@ -214,22 +219,19 @@ struct SettingsRows: View {
     var settings: GameSettings
     var actions: GameUIActions
     var extras: Bool
+    var onBack: () -> Void = {}
     @State private var values = GameSettingsValues()
     @State private var soundOn = true
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsRow(label: "Sound", first: true) {
-                Button {
-                    soundOn.toggle()
-                    settings.setSound(soundOn)
-                    actions.soundChanged(soundOn)
-                } label: { MenuSwitch(on: soundOn) }.buttonStyle(.plain)
+            SettingsRow(label: "Sound", first: true, row: 0) {
+                Button { flipSound() } label: { MenuSwitch(on: soundOn) }.buttonStyle(.plain)
             }
-            SettingsRow(label: "Music volume", first: false, asleep: !soundOn) {
+            SettingsRow(label: "Music volume", first: false, asleep: !soundOn, row: 1) {
                 MenuSlider(value: Binding(get: { values.music }, set: { v in change { $0.music = v } }))
             }
-            SettingsRow(label: "SFX volume", first: false, asleep: !soundOn) {
+            SettingsRow(label: "SFX volume", first: false, asleep: !soundOn, row: 2) {
                 MenuSlider(value: Binding(get: { values.effects }, set: { v in change { $0.effects = v } }))
             }
             if extras {
@@ -237,10 +239,10 @@ struct SettingsRows: View {
                 toggle("Always show intro story", values.introAlways) { $0.introAlways.toggle() }
                 toggle("Haptics", values.haptics) { $0.haptics.toggle() }
             }
-            SettingsRow(label: "Quality", first: false) {
+            SettingsRow(label: "Quality", first: false, row: 3) {
                 MenuSegments(options: QUALITIES.map { ($0.key, $0.value.label) }, picked: values.quality) { key in change { $0.quality = key } }
             }
-            toggle(values.antialias != settings.atLaunch().antialias ? "Antialiasing (next launch)" : "Antialiasing", values.antialias) { $0.antialias.toggle() }
+            toggle(values.antialias != settings.atLaunch().antialias ? "Antialiasing (next launch)" : "Antialiasing", values.antialias, row: 4) { $0.antialias.toggle() }
             if extras {
                 SettingsRow(label: "Difficulty", first: false) {
                     MenuSegments(options: GAME_MODES, picked: values.difficulty) { key in change { $0.difficulty = key } }
@@ -251,14 +253,36 @@ struct SettingsRows: View {
                 toggle("Big city", values.bigCity) { $0.bigCity.toggle() }
             }
         }
+        .padMenu(rows: 5, hasBack: true, live: true, pick: { padChange($0, 0) }, nudge: padChange, back: onBack)
         .onAppear {
             values = settings.get()
             soundOn = settings.soundOn()
         }
     }
 
-    private func toggle(_ label: String, _ on: Bool, _ edit: @escaping (inout GameSettingsValues) -> Void) -> some View {
-        SettingsRow(label: label, first: false) {
+    private func flipSound() {
+        soundOn.toggle()
+        settings.setSound(soundOn)
+        actions.soundChanged(soundOn)
+    }
+
+    /// A controller on row `row` (`padMenu`): picked (`by` 0), or pushed left or right.
+    private func padChange(_ row: Int, _ by: Int) {
+        func slid(_ v: Double) -> Double { min(1, max(0, ((v * 20).rounded() + Double(by)) / 20)) }
+        switch row {
+        case 0: if by == 0 || soundOn != (by > 0) { flipSound() }
+        case 1: if by != 0 { change { $0.music = slid($0.music) } }
+        case 2: if by != 0 { change { $0.effects = slid($0.effects) } }
+        case 3:
+            let at = QUALITIES.firstIndex { $0.key == values.quality } ?? 0
+            let next = by == 0 ? (at + 1) % QUALITIES.count : min(QUALITIES.count - 1, max(0, at + by))
+            if next != at { change { $0.quality = QUALITIES[next].key } }
+        default: if by == 0 || values.antialias != (by > 0) { change { $0.antialias.toggle() } }
+        }
+    }
+
+    private func toggle(_ label: String, _ on: Bool, row: Int? = nil, _ edit: @escaping (inout GameSettingsValues) -> Void) -> some View {
+        SettingsRow(label: label, first: false, row: row) {
             Button { change(edit) } label: { MenuSwitch(on: on) }.buttonStyle(.plain)
         }
     }

@@ -44,7 +44,7 @@ struct NewMoveView: View {
                 // `.nm-continue`: under the card, breathing.
                 TimelineView(.animation) { ctx in
                     let k = 0.5 - 0.5 * cos(ctx.date.timeIntervalSinceReferenceDate / 2.4 * 2 * .pi)
-                    Text("Tap to continue")
+                    Text(PadCopy.CONTINUE)
                         .font(.game(14, 600)).foregroundColor(.white)
                         .shadow(color: .white.opacity(0.35), radius: 6)
                         .opacity(0.9 - 0.4 * k)

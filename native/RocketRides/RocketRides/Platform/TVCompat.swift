@@ -40,19 +40,84 @@ extension View {
 }
 
 extension View {
-    /// A game controller's screen-level press (Platform/Gamepad.swift): ✕, or □ where a screen has a
-    /// second choice. The phone has no pad wired, so there this is nothing.
-    @ViewBuilder func onPad(cross: @escaping () -> Void, square: (() -> Void)? = nil) -> some View {
+    /// A game controller's screen-level press (Platform/Gamepad.swift): the tap. The phone has no pad
+    /// wired, so there this is nothing.
+    @ViewBuilder func onPad(cross: @escaping () -> Void) -> some View {
         #if os(tvOS)
         self.onReceive(Gamepad.presses.publisher(for: Gamepad.pressNote)) { note in
-            switch note.userInfo?["press"] as? Gamepad.Press {
-            case .cross: cross()
-            case .square: square?()
-            case nil: break
-            }
+            if case .cross = note.userInfo?["press"] as? Gamepad.Press { cross() }
         }
         #else
         self
+        #endif
+    }
+
+    /// A menu a controller walks: `rows` of them, the selection in `PadMenu.shared.row` (−1 is the
+    /// page's Back where `hasBack`). `live` is whether this menu is the one up.
+    @ViewBuilder func padMenu(rows: Int, hasBack: Bool = false, live: Bool, pick: @escaping (Int) -> Void,
+                              nudge: ((Int, Int) -> Void)? = nil, back: @escaping () -> Void) -> some View {
+        #if os(tvOS)
+        self
+            .onReceive(Gamepad.presses.publisher(for: Gamepad.pressNote)) { note in
+                guard live, let press = note.userInfo?["press"] as? Gamepad.Press else { return }
+                let menu = PadMenu.shared, first = hasBack ? -1 : 0
+                switch press {
+                case .up: menu.row = max(first, menu.row - 1)
+                case .down: menu.row = min(rows - 1, menu.row + 1)
+                case .left: if menu.row >= 0 { nudge?(menu.row, -1) }
+                case .right: if menu.row >= 0 { nudge?(menu.row, 1) }
+                case .cross: if menu.row < 0 { back() } else { pick(menu.row) }
+                case .back: back()
+                }
+            }
+            .onAppear { if live { PadMenu.shared.row = min(0, rows - 1) } }
+            .onChange(of: live) { if $0 { PadMenu.shared.row = min(0, rows - 1) } }
+        #else
+        self
+        #endif
+    }
+
+    /// The interface answers a controller through `Gamepad`, never tvOS's focus: nothing in it may take
+    /// the focus and its white plate.
+    @ViewBuilder func padOnly() -> some View {
+        #if os(tvOS)
+        self.allowsHitTesting(false)
+        #else
+        self
+        #endif
+    }
+
+    /// A menu row's ink: the taxi's yellow on the row a controller has selected, white otherwise.
+    func padInk(_ row: Int?) -> some View { modifier(PadInk(row: row)) }
+}
+
+/// The lines that name a tap, for a screen with no finger on it.
+enum PadCopy {
+    static var CONTINUE: String {
+        #if os(tvOS)
+        return "Press \(Gamepad.shared.confirmName) to continue"
+        #else
+        return "Tap to continue"
+        #endif
+    }
+}
+
+/// The controller's place in whichever menu is up. The phone never selects a row.
+final class PadMenu: ObservableObject {
+    static let shared = PadMenu()
+    @Published var row = 0
+}
+
+private struct PadInk: ViewModifier {
+    var row: Int?
+    #if os(tvOS)
+    @ObservedObject private var menu = PadMenu.shared
+    #endif
+    func body(content: Content) -> some View {
+        #if os(tvOS)
+        content.foregroundColor(row != nil && row == menu.row ? Color(hex: UIPalette.taxiBody) : .white)
+        #else
+        content
         #endif
     }
 }

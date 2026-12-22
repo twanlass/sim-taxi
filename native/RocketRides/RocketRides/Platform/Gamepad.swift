@@ -3,6 +3,7 @@ import Foundation
 import GameController
 import CoreHaptics
 import QuartzCore
+import UIKit
 
 // src/game/gamepad.js on the Apple TV: a PS4 DualShock 4 first, anything GameController reports as
 // an extended gamepad after it (docs/native.md, "tvOS"). Tyler, 2026-11-25: "I want to make an Apple
@@ -14,17 +15,20 @@ import QuartzCore
 //
 // | Pad | In a run | On a screen |
 // |---|---|---|
-// | Left stick | Steer (free driving: the stick is a heading) | — |
-// | ✕, R1, R2 | Gas (Loco's pedal, `gasPedal` 1) | ✕ is the tap: Arcade on the title, skip/next/Play again |
-// | □, L1, L2 | Brake | □ is Story on the title |
-// | ○, Options | Pause | Resume (or, on the title, nothing) |
-// | △ | — | Quit to the title from pause |
+// | Left stick, d-pad | Steer (the stick only; free driving: it is a heading) | Moves the selection |
+// | ✕, R2 | Gas (Loco's pedal, `gasPedal` 1) | ✕ picks, and is the tap everywhere else |
+// | □, L2 | Brake | — |
+// | L1, R1 | Slide: the brake, which with the stick over is the handbrake drift | — |
+// | ○, Options | Pause | Back; resume from pause |
 //
-// A single Joy-Con held sideways: the stick steers, the bottom and right face buttons and SR are gas,
-// the left one and SL the brake, and the small button (−, + or capture) pauses.
+// **A Joy-Con drives as Mario Kart's does** (Tyler, 2026-12-22). Held sideways: the right face button
+// is gas, the bottom one brakes, SL and SR slide, − or + pauses, and the other two face buttons do
+// nothing. In a menu right picks and bottom goes back. A joined pair: A gas, B brake, L and R slide.
+// The system names them by Nintendo's labels: A is the right-hand one, B the bottom one.
 //
-// The web walks a focus ring over whatever buttons are on screen; the spike does not (no SwiftUI
-// focus pass yet): each screen answers ✕ as the tap a finger would make on it. See "What's left".
+// The menus keep a selection of their own (`PadMenu`, Platform/TVCompat.swift) rather than tvOS's
+// focus, which put its white plate on the pause button and gave B to the system as "back": pressed on
+// a left Joy-Con's ◀, it left the app. `PadRoot` keeps those presses here.
 //
 // **The stick reads as the touch stick does.** Free driving asks for a `StickVector` in points past a
 // dead zone and only uses the direction, so the pad answers in the touch knob's units
@@ -37,7 +41,7 @@ final class Gamepad {
     static let shared = Gamepad()
 
     /// A screen-level press, for the SwiftUI views that answer it (`.onPad` in Platform/TVCompat.swift).
-    enum Press { case cross, square }
+    enum Press { case cross, back, up, down, left, right }
     static let presses = NotificationCenter.default
     static let pressNote = Notification.Name("RocketRidesPadPress")
 
@@ -51,6 +55,19 @@ final class Gamepad {
     private var small: GCPhysicalInputProfile?
     /// What was held on `small` last time, so a press can be logged by the name the system gives it.
     private var smallHeld: Set<String> = []
+    /// `pad` wears Nintendo's labels (a joined pair, a Pro Controller): A gas, B brake.
+    private var nintendo = false
+    /// The Siri Remote: menus only.
+    private var remote: GCPhysicalInputProfile?
+    /// The menus' direction, and when it repeats while the stick is held over.
+    private var nav: Press?
+    private var navAt: CFTimeInterval = 0
+    /// When a pad's face button was last down, for `PadRoot`.
+    private(set) var faceDownAt: CFTimeInterval = 0
+    private var backDownAt: CFTimeInterval = 0
+    /// Whether tvOS should act on a back press: on the title's own menu, where it goes Home, and only
+    /// once the press that got there is over.
+    private(set) var systemBack = false
     private var timer: Timer?
     private var started: CFTimeInterval = 0
     private var prev = Buttons()
@@ -60,10 +77,14 @@ final class Gamepad {
     private var engine: CHHapticEngine?
 
     struct Buttons: Equatable {
-        var cross = false, circle = false, square = false, triangle = false, options = false
+        var cross = false, circle = false, options = false
         var gas = false, brake = false
+        var nx = 0.0, ny = 0.0
         var sx = 0.0, sy = 0.0
     }
+
+    /// What the confirm button is called on the pad in hand.
+    var confirmName: String { small != nil || nintendo || pad == nil ? "A" : "✕" }
 
     func start() {
         guard timer == nil else { return }
@@ -90,11 +111,17 @@ final class Gamepad {
             ?? all.first { Gamepad.stick(of: $0.physicalInputProfile) != nil }
         pad = c?.extendedGamepad
         small = pad == nil ? c?.physicalInputProfile : nil
+        nintendo = c.map(Gamepad.isNintendo) ?? false
+        remote = all.first { $0.extendedGamepad == nil && Gamepad.stick(of: $0.physicalInputProfile) == nil }?.physicalInputProfile
         smallHeld = []
         for o in all {
             let p = o.physicalInputProfile
             print("[pad] seen: \(o.vendorName ?? "?") (\(o.productCategory)) extended \(o.extendedGamepad != nil) " +
                   "buttons \(p.buttons.keys.sorted()) dpads \(p.dpads.keys.sorted())")
+        }
+        // Which physical button wears which name: the system's own symbol for each.
+        if let p = small {
+            print("[pad] names: " + p.buttons.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value.sfSymbolsName ?? "-")/\($0.value.localizedName ?? "-")" }.joined(separator: ", "))
         }
         engine = nil
         if let c {
@@ -115,19 +142,21 @@ final class Gamepad {
         return face.allSatisfy { p.buttons[$0] != nil } ? p.dpads[GCInputDirectionPad] : nil
     }
 
+    private static func isNintendo(_ c: GCController) -> Bool {
+        let name = c.productCategory + " " + (c.vendorName ?? "")
+        return name.contains("Joy-Con") || name.contains("Switch") || name.contains("Nintendo")
+    }
+
     private func read() -> Buttons {
         var b = Buttons()
         if let p = small {
             func down(_ names: String...) -> Bool { names.contains { p.buttons[$0]?.isPressed == true } }
             b.cross = down(GCInputButtonA)
             b.circle = down(GCInputButtonB)
-            b.square = down(GCInputButtonX)
-            b.triangle = down(GCInputButtonY)
-            b.options = down(GCInputButtonMenu, GCInputButtonOptions, GCInputButtonShare)
-            // Sideways, the right-hand face button is gas too: a pause there would sit under the
-            // thumb that drives. The small button is the pause.
-            b.gas = b.cross || b.circle || down(GCInputRightShoulder, GCInputRightTrigger)
-            b.brake = b.square || down(GCInputLeftShoulder, GCInputLeftTrigger)
+            b.options = down(GCInputButtonMenu, GCInputButtonOptions, GCInputButtonShare, GCInputButtonHome)
+            b.gas = b.cross
+            b.brake = b.circle || down(GCInputLeftShoulder, GCInputRightShoulder)
+            if b.cross || b.circle || down(GCInputButtonX, GCInputButtonY) { faceDownAt = CACurrentMediaTime() }
             if let d = Gamepad.stick(of: p) { b.sx = Double(d.xAxis.value); b.sy = Double(d.yAxis.value) }
             let held = Set(p.buttons.filter { $0.value.isPressed }.keys)
             for k in held.subtracting(smallHeld).sorted() { print("[pad] press \(k) stick \(b.sx),\(b.sy)") }
@@ -136,21 +165,31 @@ final class Gamepad {
         if let p = pad {
             b.cross = p.buttonA.isPressed
             b.circle = p.buttonB.isPressed
-            b.square = p.buttonX.isPressed
-            b.triangle = p.buttonY.isPressed
-            b.options = p.buttonMenu.isPressed
-            b.gas = b.cross || p.rightShoulder.isPressed || p.rightTrigger.value > Gamepad.TRIGGER_ON
-            b.brake = b.square || p.leftShoulder.isPressed || p.leftTrigger.value > Gamepad.TRIGGER_ON
+            b.options = p.buttonMenu.isPressed || p.buttonOptions?.isPressed == true
+            let slide = p.leftShoulder.isPressed || p.rightShoulder.isPressed
+            let l2 = p.leftTrigger.value > Gamepad.TRIGGER_ON, r2 = p.rightTrigger.value > Gamepad.TRIGGER_ON
+            b.gas = b.cross || (!nintendo && r2)
+            b.brake = slide || l2 || (nintendo ? b.circle || r2 : p.buttonX.isPressed)
             b.sx = Double(p.leftThumbstick.xAxis.value)
             b.sy = Double(p.leftThumbstick.yAxis.value)
+            b.nx = Double(p.dpad.xAxis.value)
+            b.ny = Double(p.dpad.yAxis.value)
+            if b.cross || b.circle || p.buttonX.isPressed || p.buttonY.isPressed { faceDownAt = CACurrentMediaTime() }
         }
+        if GameUI.shared.model.screen != .playing, let r = remote {
+            if r.buttons[GCInputButtonA]?.isPressed == true { b.cross = true }
+            if let d = r.dpads[GCInputDirectionPad], abs(d.xAxis.value) + abs(d.yAxis.value) > 0.01 {
+                b.nx = Double(d.xAxis.value); b.ny = Double(d.yAxis.value)
+            }
+        }
+        if remote?.buttons[GCInputButtonMenu]?.isPressed == true { b.options = true }
         let t = CACurrentMediaTime() - started
         for s in script where s.covers(t) {
             switch s.kind {
             case .gas: b.gas = true
             case .brake: b.brake = true
             case .cross: b.cross = true
-            case .square: b.square = true
+            case .back: b.circle = true
             case .pause: b.options = true
             case .stick(let x, let y): b.sx = x; b.sy = y
             }
@@ -185,25 +224,39 @@ final class Gamepad {
                 pedal = want
                 if let want { _ = actions.pedalHold(want) }
             }
-            if edge(\.options) || (small == nil && edge(\.circle)) { release(actions); print("[pad] pause"); actions.pause(); return }
+            if edge(\.options) || (small == nil && !nintendo && edge(\.circle)) { release(actions); print("[pad] pause"); actions.pause(); return }
         } else {
             release(actions)
         }
 
-        switch screen {
-        case .paused:
-            if ui.model.pausePage == .menu {
-                if edge(\.cross) || edge(\.options) || edge(\.circle) { actions.resume() }
-                else if edge(\.triangle) { actions.quitToTitle() }
-            } else if edge(\.circle) || edge(\.options) {
-                ui.model.pausePage = .menu
-            }
-        default:
-            // The tap each screen takes (the title, the backstory, the day card, the iris, the run
-            // end, the New Move card): the views listen for it themselves.
-            if edge(\.cross) { post(.cross) }
-            if edge(\.square) && screen != .playing { post(.square) }
+        // The tap each screen takes (the backstory, the day card, the iris, the run end, the New Move
+        // card) and the menus' picks: the views listen for them themselves.
+        if edge(\.cross) { post(.cross) }
+        if screen != .playing {
+            if edge(\.circle) || edge(\.options) { post(.back) }
+            navigate(b)
         }
+        let now = CACurrentMediaTime()
+        if b.circle || b.options { backDownAt = now }
+        let home = ui.model.screen == .title && ui.model.titlePage == .menu && now - backDownAt > 0.4
+        // Held through the press itself, or the press that should go Home would switch this off.
+        if home || !(ui.model.screen == .title && ui.model.titlePage == .menu) { setSystemBack(home) }
+    }
+
+    private func setSystemBack(_ on: Bool) {
+        guard on != systemBack else { return }
+        systemBack = on
+        PadRoot.current?.controllerUserInteractionEnabled = on
+    }
+
+    /// The stick or d-pad as a menu's four directions: one step as it goes over, then repeating.
+    private func navigate(_ b: Buttons) {
+        let x = abs(b.nx) + abs(b.ny) > 0.01 ? b.nx : b.sx, y = abs(b.nx) + abs(b.ny) > 0.01 ? b.ny : b.sy
+        let m = max(abs(x), abs(y)), now = CACurrentMediaTime()
+        guard m > (nav == nil ? 0.6 : 0.35) else { nav = nil; return }
+        let want: Press = abs(y) >= abs(x) ? (y > 0 ? .up : .down) : (x > 0 ? .right : .left)
+        if want != nav { nav = want; navAt = now + 0.42; post(want) }
+        else if now >= navAt { navAt = now + 0.14; post(want) }
     }
 
     private func release(_ actions: GameUIActions) {
@@ -235,7 +288,7 @@ final class Gamepad {
 
 /// One step of `-padscript`.
 private struct ScriptStep {
-    enum Kind { case gas, brake, cross, square, pause, stick(Double, Double) }
+    enum Kind { case gas, brake, cross, back, pause, stick(Double, Double) }
     let kind: Kind
     let from: Double
     let to: Double
@@ -256,7 +309,7 @@ private struct ScriptStep {
             case "gas": kind = .gas
             case "brake": kind = .brake
             case "cross": kind = .cross
-            case "square": kind = .square
+            case "back": kind = .back
             case "pause": kind = .pause
             case "stick":
                 let v = bits[1].split(separator: ",").compactMap { Double($0) }
@@ -266,6 +319,46 @@ private struct ScriptStep {
             }
             return ScriptStep(kind: kind, from: from, to: to)
         }
+    }
+}
+
+/// The window's root on tvOS: the presses a controller makes are the game's, not the focus engine's
+/// or the system's. tvOS reads a pad's B as "back", and back on a root view leaves the app; so only
+/// the title's menu lets one through (`Gamepad.systemBack`), and there only from − or + or the Siri
+/// Remote, never from a face button.
+final class PadRoot: GCEventViewController {
+    static weak var current: PadRoot?
+
+    /// SwiftUI's own root, one level down.
+    static func install(in window: UIWindow) {
+        guard let inner = window.rootViewController, !(inner is PadRoot) else { return }
+        let root = PadRoot()
+        root.controllerUserInteractionEnabled = false
+        window.rootViewController = root
+        root.addChild(inner)
+        inner.view.frame = root.view.bounds
+        inner.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        root.view.addSubview(inner.view)
+        inner.didMove(toParent: root)
+        current = root
+        root.becomeFirstResponder()
+    }
+
+    override var canBecomeFirstResponder: Bool { true }
+
+    private func kept(_ presses: Set<UIPress>) -> Bool {
+        guard presses.contains(where: { $0.type == .menu }) else { return false }
+        let pad = Gamepad.shared
+        let mine = !pad.systemBack || CACurrentMediaTime() - pad.faceDownAt < 0.5
+        print("[pad] system back \(mine ? "kept" : "goes Home")")
+        return mine
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if !kept(presses) { super.pressesBegan(presses, with: event) }
+    }
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if !kept(presses) { super.pressesEnded(presses, with: event) }
     }
 }
 #endif

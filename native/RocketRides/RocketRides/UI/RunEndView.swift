@@ -333,7 +333,7 @@ struct RunEndView: View {
             playFinale()
             return
         }
-        hint = "Tap to continue"
+        hint = PadCopy.CONTINUE
         hintAt = Date()
         let id = card?.id
         after(RunEndPace.HOLD_MS) { if card?.id == id && stage == .stats { tap = .review } }

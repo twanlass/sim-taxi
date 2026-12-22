@@ -165,7 +165,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-gloss 0` | Native only: the paint, the rim line and the glass off (their draws lit as plain props, function constants 4 and 5 off), for a cost A/B. |
 | `-gputime <n>` | With `-still`: the same frame encoded `n` more times and the median of their GPU spans printed (`[spike] gpu ms median …`). `tools/macstill` reads it too, which is the cost measure that needs no simulator. |
 | `-splash <t\|off>` | The startup screen ([below](#the-startup-screen-native-splash)): `t` holds it at timeline time t once the game is ready (stepped at 1/60, as the web's `?splashat=<t>`; the word stands at 1.05, the car lands at 1.77), with no fade; `off` launches without it. `tools/macstill` takes `-splash <t>` too and writes the splash alone at `-stillw`×`-stillh` (default 1704×786); a t under 1.05 (`0`) is the word standing through the load. |
-| `-padscript <steps>` | tvOS only ([tvOS](#tvos-the-apple-tv-spike)): a game controller's buttons held from the command line, for a simulator with no pad, through the same path a pad takes. `;`-separated, seconds after the pad starts: `gas:1-9`, `brake:9-10`, `stick:x,y:1-9` (the pad's own axes, y up), and presses `pause:12`, `cross:14`, `square:3`. |
+| `-padscript <steps>` | tvOS only ([tvOS](#tvos-the-apple-tv-spike)): a game controller's buttons held from the command line, for a simulator with no pad, through the same path a pad takes. `;`-separated, seconds after the pad starts: `gas:1-9`, `brake:9-10`, `stick:x,y:1-9` (the pad's own axes, y up), and presses `pause:12`, `cross:14`, `back:3`. A `stick` held 0.2 s moves a menu one row. |
 
 ## What the app adds that the web lacks
 
@@ -2463,10 +2463,8 @@ com.twanlass.rocketrides.native simTaxi.muted -string 1`).
 
 **What's left** (the estimate is in the PR):
 
-- **Menus need a real focus pass.** The spike answers ✕/□ per screen instead of walking a focus
-  ring, so Settings, Credits, Scores and the pause menu's other rows are not reachable with the
-  pad, and the Settings sliders do nothing on tvOS. The Siri Remote is not wired at all (its Menu
-  button will leave the app from the title, as tvOS does by default).
+- **Some touch-only things have no button**: speech replies, "Tap the garage", the street racer's
+  "Tap me".
 - **A 10-foot HUD**: the phone's point sizes are kept on a 1920×1080-point screen, so the HUD and
   above all the run-end card read small from a couch. The HUD wants scaling up and the touch-only
   hints ("Tap the garage…") rewording for the pad.
@@ -2624,10 +2622,37 @@ clone could not resolve the older commits.
 
 A lone Joy-Con has no `extendedGamepad`, so asking only for that left it connected and dead. It is
 read by element name off `physicalInputProfile` instead. What a left one reports on tvOS 26.6.1:
-buttons A, B, X, Y, Menu, Left and Right Shoulder (SL and SR), and its stick as the **Direction Pad**,
-which the Siri Remote also has: the four face buttons are what tell the two apart. Held sideways, the
-bottom and right face buttons and SR are gas, the left one and SL the brake, and the small button
-pauses. A joined left and right pair is expected to arrive as a full gamepad; that is not yet seen.
+A, B, X, Y, Menu (−), Left and Right Shoulder (SL and SR), and its stick as the **Direction Pad**,
+which the Siri Remote also has: the four face buttons tell the two apart. Capture is not reported.
+
+**It drives as Mario Kart's does** (Tyler, 2026-12-22), held sideways: right face button gas, bottom
+one brake, SL and SR slide, − pauses, and the other two face buttons do nothing. The slide *is* the
+brake: with the stick over at speed that is already the handbrake drift. A joined pair follows it (A
+gas, B brake, L and R slide); on a PS4 pad ✕ or R2 is gas, □ or L2 brakes, L1 and R1 slide.
+
+### Menus on a controller
+
+The menus keep their own selection (`PadMenu`, `.padMenu` in `Platform/TVCompat.swift`), drawn in the
+taxi's yellow: stick or d-pad moves it, A or ✕ picks, B or ○ goes back. tvOS's focus is not used, and
+nothing in the interface can take it: in a run the pause icon was the only thing to focus, so it wore
+the white plate.
+
+**tvOS reads a pad's B as "back", and back at the root leaves the app.** On a left Joy-Con held
+sideways that is the ◀ button. `PadRoot`, a `GCEventViewController` over SwiftUI's own root, keeps
+those presses. Only the title's menu lets one through, from − or the Siri Remote, never from a face
+button. In a run − pauses; in a menu it goes back.
+
+### The TV's camera
+
+A phone on its side frames 0.48 of the upright city view (`landscapeFit`), but only under 600 points
+of height, so the TV drew twice the city a phone does. `Game.tvFit` is 0.8 (`-tvfit` tries another).
+At 1440x810 pinned, on the 2017 Apple TV, last 10 s of each run:
+
+| | 1 (before) | 0.8 | 0.65 |
+|---|---|---|---|
+| sun | 38 | 37 | 40 |
+| busiest view | 28 | 30 | 32 |
+| busiest view, rain | 21 | 22 | 24 |
 
 ### MetalFX is compiled out on tvOS
 

@@ -108,6 +108,15 @@ final class GameView: UIView {
         #endif
     }
     private let waiting = UILabel()
+    private var drifted = false
+
+    #if os(tvOS)
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // After SwiftUI has finished putting its own root in.
+        DispatchQueue.main.async { [weak self] in if let window = self?.window { PadRoot.install(in: window) } }
+    }
+    #endif
 
     /// What loads off the main thread: the renderer (the city and kit read, every pipeline compiled)
     /// and the game, with the steps a launch argument asks for. Touches no view.
@@ -469,6 +478,13 @@ final class GameView: UIView {
             game.viewSize = SIMD2(Double(bounds.width), Double(bounds.height))
             game.advance(lastStep == 0 ? 0 : link.targetTimestamp - lastStep)
             lastStep = link.targetTimestamp
+            #if os(tvOS)
+            // -padscript: whether the scripted pad started a drift, for a test nobody is watching.
+            if game.traffic.taxi.freeDrift != drifted, UserDefaults.standard.string(forKey: "padscript") != nil {
+                drifted.toggle()
+                print("[pad] drift \(drifted ? "began" : "ended")")
+            }
+            #endif
             t1 = CACurrentMediaTime()
             ClipStillsAid.step(game)                   // -newmove: a New Move card on demand
             GameUI.shared.feed(game, size: bounds.size)

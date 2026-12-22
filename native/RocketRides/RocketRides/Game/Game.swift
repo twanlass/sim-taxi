@@ -897,9 +897,19 @@ final class Game {
         }
     }
 
+    #if os(tvOS)
+    /// The TV's own framing: its 1080 points are past `LANDSCAPE_MAX_H`, so it drew twice the city a
+    /// phone on its side does (0.48 there). `-tvfit <0..1>` tries another; smaller is closer.
+    static let tvFit: Double = { let d = UserDefaults.standard.double(forKey: "tvfit"); return d > 0 ? d : 0.8 }()
+    #endif
+
     /// main.js `landscapeFit`: a phone held sideways frames the same slice of city as one held upright.
     func landscapeFit() -> Double {
-        viewSize.x > viewSize.y && viewSize.y < LANDSCAPE_MAX_H ? viewSize.y / (2 * PLAY_ZOOM * PHONE_PX_PER_UNIT) : 1
+        #if os(tvOS)
+        return Game.tvFit
+        #else
+        return viewSize.x > viewSize.y && viewSize.y < LANDSCAPE_MAX_H ? viewSize.y / (2 * PLAY_ZOOM * PHONE_PX_PER_UNIT) : 1
+        #endif
     }
 
     /// Real time in, whole sim steps out; a long hitch is not caught up on.
