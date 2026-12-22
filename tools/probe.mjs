@@ -3547,6 +3547,28 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     `${adrift} adrift of ${checked}`);
 }
 
+// --- The run's first rider is ahead of the taxi ------------------------------
+// One block from the junction the taxi is about to reach includes the one it just drove through,
+// and in Joystick mode a first rider there opens the run with a U-turn (fares.js,
+// FIRST_PICKUP_AHEAD). Thirty traffic seeds on this city: never the junction behind.
+{
+  let behind = 0;
+  let spawned = 0;
+  for (let t = 0; t < 30; t++) {
+    const fTraffic = createTraffic(makeRng(seed + 900 + t), new THREE.Scene(), 24);
+    fTraffic.warmup(1 + (t % 5));
+    const taxi = fTraffic.taxi;
+    const ev = createFareSystem(makeRng(seed + 950 + t), new THREE.Scene())
+      .update(1 / 60, taxi).find((e) => e.type === 'spawned');
+    if (!ev) continue;
+    spawned += 1;
+    const back = nextIntersection(opposite(taxi.d), taxi.i, taxi.j);
+    if (back && back.i === ev.fare.target.i && back.j === ev.fare.target.j) behind += 1;
+  }
+  check('the first rider never spawns behind the taxi', spawned > 0 && behind === 0,
+    `${behind} of ${spawned} behind`);
+}
+
 // --- The fare's travelling clock --------------------------------------------
 // The clock belongs to the fare, not to a place: one diamond waits over the rider's head and flies
 // to the taxi the moment they get in. None of that is checkable from a still image, and every

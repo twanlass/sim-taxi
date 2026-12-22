@@ -74,6 +74,24 @@ final class FareSystem {
         pin.groupVisible = true
     }
 
+    /// The run's first pickup: a free junction one block past the taxi's next one along an exit it
+    /// may legally take there (straight, right, left), else one legal move further on, else nil.
+    private func pickAhead(_ taxiCar: Car) -> Spot? {
+        let free = freeCorner(taxiCar)
+        func ways(_ dIn: Int, _ i: Int, _ j: Int) -> [(d: Int, i: Int, j: Int)] {
+            let legal = legalExits(dIn, i, j)
+            return [dIn, rightOf(dIn), leftOf(dIn)].filter { legal.contains($0) }.compactMap { e in
+                nextIntersection(e, i, j).map { (d: e, i: $0.i, j: $0.j) }
+            }
+        }
+        let first = ways(taxiCar.d, taxiCar.i, taxiCar.j)
+        for w in first where free(w.i, w.j) { return Spot(i: w.i, j: w.j) }
+        for w in first {
+            for v in ways(w.d, w.i, w.j) where free(v.i, v.j) { return Spot(i: v.i, j: v.j) }
+        }
+        return nil
+    }
+
     private func pickIntersection(_ taxiCar: Car, _ near: Spot? = nil, _ maxBlocks: Int? = nil, _ avoidBlockOf: Spot? = nil) -> Spot {
         let free = freeCorner(taxiCar, avoidBlockOf)
         if let near {
@@ -294,7 +312,8 @@ final class FareSystem {
         let isFirstEver = state.lastSpawnAt == -Double.infinity
         let spot: Spot = bank
             ? Spot(i: bankStop!.junction.i, j: bankStop!.junction.j, onto: bankStop!.tight ? bankApproach() : nil)
-            : pickIntersection(taxiCar, near, isFirstEver ? FIRST_FARE_MAX_BLOCKS : nil)
+            : (isFirstEver && FIRST_PICKUP_AHEAD ? pickAhead(taxiCar) : nil)
+                ?? pickIntersection(taxiCar, near, isFirstEver ? FIRST_FARE_MAX_BLOCKS : nil)
         let robberRoll = bank && rng.chance(robberOdds())
         let fare = Fare(slot: slot, stage: "waiting", target: spot, pickup: spot)
         fare.vip = vip
