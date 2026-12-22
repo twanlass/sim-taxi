@@ -1922,10 +1922,13 @@ if (GAS_MODE !== 'classic') {
     if (clear < 0.25) throughIsland += 1;
     for (let t = site.enterS; t <= site.exitS; t += 0.25) {
       const q = site.path.at(t);
-      if (q.x > block.bounds.x1 + 1e-6 || q.z > block.bounds.z1 + 1e-6 || q.z - halfCar < block.bounds.z0) offBlock += 1;
+      if (q.x + halfCar > block.bounds.x1 || q.z > block.bounds.z1 + 1e-6 || q.z < block.bounds.z0 - 1e-6) offBlock += 1;
+      // ...and off the store's wall, which the lane runs beside.
+      if (q.x - halfCar < site.store.x1 + 0.25) offBlock += 1;
     }
     if (site.merge.back < STOP_SETBACK + 3) shortMerge += 1;
-    if (site.pumpZ < site.turnZ + 0.5) stopOnTurn += 1;
+    // The whole car between the kerbs while it stands, and on the straight.
+    if (site.pumpS - halfLen < site.enterS || site.pumpS + halfLen > site.exitS) stopOnTurn += 1;
   }
   check('gas station: a pump lane in (almost) every city', noLane <= 1, `${noLane}/30 with a closed road`);
   check('gas station: the drawn taxi clears the pump island and its bollards by 0.25', throughIsland === 0,
@@ -2003,7 +2006,8 @@ if (GAS_MODE !== 'classic') {
         run.arm(false);
         return { took, out };
       };
-      const past = drive(site.entry.x + 14, site.entry.z, Math.PI, 8, 4);
+      const inYaw = site.approach.d === DIR.PX ? 0 : Math.PI;
+      const past = drive(site.entry.x - 14 * Math.cos(inYaw), site.entry.z, inYaw, 8, 4);
       const inP = site.path.at(site.enterS - 2);
       const inT = site.path.tangentAt(site.enterS - 2);
       const turnIn = drive(inP.x, inP.z, Math.atan2(-inT.z, inT.x), 4, 40);

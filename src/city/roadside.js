@@ -116,11 +116,10 @@ export function chooseRoadsideBlock(rng, blocks) {
   const all = blocks.filter((b) => b.type === 'built'
     && (b.districtId === null || b.districtId === undefined));
   if (!all.length) return null;
-  // The pump lane uses the burger joint's two roads — in off the +Z edge's, out onto the +X edge's
-  // (`gasStationSite`) — so both have to exist. A preference rather than a rule, like every filter
+  // The pump lane goes in off the −Z edge's road and out onto the +Z edge's (`gasStationSite`) — so both have to exist. A preference rather than a rule, like every filter
   // here, and only while the station is a place the taxi drives through.
   const roads = GAS_MODE === 'classic' ? all : all.filter((b) => !isSegmentClosed(b.bi + 1, b.bj + 1, DIR.NX)
-    && !isSegmentClosed(b.bi + 1, b.bj, DIR.PZ));
+    && !isSegmentClosed(b.bi, b.bj, DIR.PX));
   const candidates = roads.length ? roads : all;
   const seen = candidates.filter((b) => pointSeen(blocks, b, roadsideCorner(b))
     && pointSeen(blocks, b, { x: b.bounds.cx, z: b.bounds.cz }));

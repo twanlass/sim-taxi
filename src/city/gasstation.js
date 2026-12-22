@@ -9,7 +9,7 @@ import { bubbleWordGeometry } from './donutshop.js';
 import { GAS_MODE, LOT_Y, box, roadsideCorner, span } from './roadside.js';
 import { chainCurves } from './burgerjoint.js';
 import { arcCurve, lineCurve } from './curves.js';
-import { DIR, LANE_TO_KERB, isSegmentClosed, junctionReach, lineZ } from './grid.js';
+import { DIR, LANE_TO_KERB, isSegmentClosed, junctionReach, lineX } from './grid.js';
 
 // The gas station: a convenience store on the block's −X half, a canopy over one pump island (two
 // pumps in a row along it) on its +X half (resting on the store's parapet at its inner end), a pylon sign, and the inflatable tube man on the corner (game/tubeman.js). Tyler
@@ -17,13 +17,17 @@ import { DIR, LANE_TO_KERB, isSegmentClosed, junctionReach, lineZ } from './grid
 // half and two pumps on the other half". Every city builds it now (`GAS_MODE` in city/roadside.js).
 //
 // **The taxi drives through it** (2026-11-29, Tyler: "a tappable structure that you can drive
-// through"). The lane is the burger joint's, number for number and for the same measured reasons
-// (`burgerSite` in city/burgerjoint.js): in off the +Z road's −X lane with a right turn, down −Z
-// under the canopy, out through the +X kerb and right onto that road's +Z lane — which leaves the
-// whole depth of the block before the next hold line, where turning out onto the −Z road would
-// land a car past its own stop line. The pump island stands on the lane's +X side, along the
-// canopy's outer edge with its columns holding that edge up (Tyler, 2026-11-29), and ends short of
-// the exit turn so only a car on the straight is ever beside it. The tube man stays with the car
+// through"). The lane runs straight through the block toward +Z: in off the −Z road's +X lane with a
+// right turn, under the canopy, and out over the +Z kerb with a right turn onto that road's −X lane,
+// with most of the block's width before the next hold line. The pump island stands on the lane's
+// +X side, along the whole of the canopy's outer edge with its columns holding that edge up at the
+// corners (Tyler, 2026-11-29), and nothing crosses it.
+//
+// Until 2026-12-22 it was the burger joint's lane, run the other way: in off the +Z road, down −Z,
+// and out through the **+X** kerb, which cut across the canopy's far corner. The island had to stop
+// 3.4 short of it, so the far post stood under the middle of the roof with both pumps bunched in
+// front (Tyler: "move the far post and space out the pumps"). Turning the lane round is what freed
+// the corner. The tube man stays with the car
 // wash. `?gas=classic` is the old island, the tube man and no lane.
 //
 // **Which way it faces is settled by the camera.** Only +X and +Z faces are ever seen, so the store
@@ -34,11 +38,7 @@ const STORE_IN = 0.8;            // off the block's −X and −Z edges
 /**
  * Deep, along Z. 6.6 so the island under the canopy's outer edge holds **two** pumps in a row
  * (Tyler, 2026-12-22: "give the gas station a second pump ... make the roof or building a little
- * wider"). The island can only grow toward the street — its back end is pinned short of the exit
- * turn (`ISLAND_SHORT`) — so the canopy, and the store whose span it shares, came 1.4 further
- * forward: at 5.4 the island was 1.95 long, one pump and its two columns. 3.35 now. 6.6 (3.15)
- * looked enough and was not: the front column stood 0.725 ahead of the front pump, and the sightline
- * off that pump's face crosses the column's 0.26 of x by 0.73 of z, so the probe's ray hit it.
+ * wider"); it was 5.4.
  */
 const STORE_D = 6.8;
 const STORE_GAP = 0.4;           // short of the block's middle on X
@@ -65,32 +65,31 @@ const CAN_LIP = 0.35;            // the lip's width round the edge
 const ISLAND_SPREAD = 1.5;       // each island off the canopy's middle, along X
 const ISLAND = { w: 0.7, l: 3.4, h: 0.15 };
 const PUMP = { w: 0.55, l: 0.9, h: 1.5 };
-/** Each of the island's two pumps off its middle, along Z: 0.5 between them, 0.25 to each column. */
-const PUMP_SPREAD = 0.7;
+/**
+ * Each of the island's two pumps off its middle, along Z: 2.7 of daylight between them and 0.57 to
+ * each column. A pump has to stay 0.73 short of the column in front of it, middle to middle, or
+ * the column cuts the sightline off its face (the probe's ray).
+ */
+const PUMP_SPREAD = 1.8;
 
 // --- The pump lane (see the note at the top) -------------------------------------------
-/** The lane's centre, in from the +X kerb — the burger joint's `LANE_INSET`. */
-const LANE_INSET = 3.0;
-/** All three quarter turns, tangent to a lane two units off its kerb — the joint's `TURN_R`. */
+/**
+ * The lane's centre, in from the +X kerb. 0.3 more than the burger joint's 3.0: the island starts
+ * right inside the entrance, and the outer nose of a car still turning in swings 0.57 wider than its
+ * side does on the straight. At 3.0 it passed the back bollard by 0.02.
+ */
+const LANE_INSET = 3.3;
+/** Both quarter turns, tangent to a lane two units off its kerb — the joint's `TURN_R`. */
 const TURN_R = LANE_TO_KERB;
-/** Where the lane turns out, up from the −Z kerb — the joint's `EXIT_LIFT` and its reasoning. */
-const EXIT_LIFT = TURN_R + 1.2 + 0.2;
 /**
  * The pump island stands along the canopy's outer (+X) edge, its columns holding up that edge
  * (Tyler, 2026-11-29: "move the roof pillars and pump stuff to the outside edge"): this far in from
- * the canopy's end. The lane passes on its −X side with 0.6 of daylight between the drawn taxi
+ * the canopy's end. The lane passes on its −X side with 0.7 of daylight between the drawn taxi
  * (1.7 × TAXI_SCALE 1.18 wide) and the island.
  */
 const ISLAND_OUT = 0.4;
-/** ...from this far in from the canopy's street edge... */
-const ISLAND_FRONT = 0.3;
-/**
- * ...back to this far toward the street from where the exit turn starts. Behind that line the car
- * is turning toward +X and its inner side sweeps round the turn's centre, which stands under the
- * island's own line; kept in front of it, the island and its back bollard are only ever beside a
- * car on the straight.
- */
-const ISLAND_SHORT = 0.3;
+/** ...and this far in from the canopy's edge at each end, so a post stands under each corner. */
+const ISLAND_END = 0.3;
 
 const SIGN_IN = 1.0;
 const SIGN_H = 5.4;              // to the panel's middle, before SIGN_SCALE
@@ -135,14 +134,14 @@ export function gasStationSite(block, mode = GAS_MODE) {
   const canopyZ = (canopy.z0 + canopy.z1) / 2;
   let island = { x: bayX + ISLAND_SPREAD, z: canopyZ, l: ISLAND.l };
   if (pump) {
-    const front = canopy.z1 - ISLAND_FRONT;
-    const back = z0 + EXIT_LIFT + ISLAND_SHORT;
+    const front = canopy.z1 - ISLAND_END;
+    const back = canopy.z0 + ISLAND_END;
     island = { x: canopy.x1 - ISLAND_OUT - ISLAND.w / 2, z: (front + back) / 2, l: front - back };
   }
   // Two pumps in a row on the drive-through's island; the classic one keeps its single pump.
   island.pumps = pump ? [island.z - PUMP_SPREAD, island.z + PUMP_SPREAD] : [island.z];
   return {
-    ...(pump ? pumpLane(block, laneX, island.z) : { path: null }),
+    ...(pump ? pumpLane(block, laneX, island.pumps[1]) : { path: null }),
     bi: block.bi,
     bj: block.bj,
     bounds: block.bounds,
@@ -163,35 +162,25 @@ export function gasStationSite(block, mode = GAS_MODE) {
  * it is reached by and the one it hands back to. `path: null` when either road is closed — a park
  * district can close one, and `chooseRoadsideBlock` only prefers blocks where both are open.
  */
-function pumpLane(block, laneX, islandZ) {
-  const { z0, x1, z1 } = block.bounds;
-  if (isSegmentClosed(block.bi + 1, block.bj + 1, DIR.NX) || isSegmentClosed(block.bi + 1, block.bj, DIR.PZ)) {
+function pumpLane(block, laneX, pumpZ) {
+  const { z0, z1 } = block.bounds;
+  if (isSegmentClosed(block.bi, block.bj, DIR.PX) || isSegmentClosed(block.bi + 1, block.bj + 1, DIR.NX)) {
     return { path: null };
   }
-  const turnZ = z0 + EXIT_LIFT;
-  const exitZ = turnZ - TURN_R;
-  const kerbZ = z1;
-  const kerbX = x1;
-  // Each arc's centre one radius to the car's right: three right turns (see `burgerSite`).
-  const entryArc = arcCurve({ x: laneX + TURN_R, z: kerbZ }, TURN_R, Math.PI / 2, Math.PI / 2);
-  const run = lineCurve({ x: laneX, z: kerbZ }, { x: laneX, z: turnZ });
-  const outArc = arcCurve({ x: laneX + TURN_R, z: turnZ }, TURN_R, Math.PI, Math.PI / 2);
-  const cross = lineCurve({ x: laneX + TURN_R, z: exitZ }, { x: kerbX, z: exitZ });
-  const mergeArc = arcCurve({ x: kerbX, z: exitZ + TURN_R }, TURN_R, -Math.PI / 2, Math.PI / 2);
-  const path = chainCurves([entryArc, run, outArc, cross, mergeArc]);
+  // Each arc's centre one radius to the car's right: two right turns, both on the lane's −X side.
+  const entryArc = arcCurve({ x: laneX - TURN_R, z: z0 }, TURN_R, -Math.PI / 2, Math.PI / 2);
+  const run = lineCurve({ x: laneX, z: z0 }, { x: laneX, z: z1 });
+  const mergeArc = arcCurve({ x: laneX - TURN_R, z: z1 }, TURN_R, 0, Math.PI / 2);
+  const path = chainCurves([entryArc, run, mergeArc]);
   const enterS = entryArc.length;
-  const exitS = enterS + run.length + outArc.length + cross.length;
-  // The stop: the car's middle level with the island's middle, between its two pumps. Clamped short of the exit turn so a car at it
-  // is straight on the narrowest block too.
-  const pumpZ = Math.max(islandZ, turnZ + 0.8);
-  const pumpS = enterS + (kerbZ - pumpZ);
+  const exitS = enterS + run.length;
+  // The stop: the car's middle level with the front pump, the further one along the lane, which
+  // leaves the back pump to the car queued behind it (`GAP` in game/drivethru.js, 4.2).
+  const pumpS = enterS + (pumpZ - z0);
+  const point = mergeArc.at(mergeArc.length);
   return {
     laneX,
     turnR: TURN_R,
-    turnZ,
-    exitZ,
-    kerbX,
-    kerbZ,
     path,
     enterS,
     exitS,
@@ -201,13 +190,13 @@ function pumpLane(block, laneX, islandZ) {
     stops: [pumpS],
     holdS: exitS,
     entry: entryArc.at(0),
-    approach: { d: DIR.NX, i: block.bi, j: block.bj + 1 },
+    approach: { d: DIR.PX, i: block.bi + 1, j: block.bj },
     merge: {
-      point: mergeArc.at(mergeArc.length),
-      d: DIR.PZ,
-      i: block.bi + 1,
+      point,
+      d: DIR.NX,
+      i: block.bi,
       j: block.bj + 1,
-      back: (lineZ(block.bj + 1) - junctionReach(DIR.PZ, block.bi + 1, block.bj + 1)) - turnZ,
+      back: point.x - (lineX(block.bi) + junctionReach(DIR.NX, block.bi, block.bj + 1)),
     },
   };
 }

@@ -96,7 +96,7 @@ const FED_COOLDOWN = 40;
 const CAPACITY = 3;
 const GAP = CAR_LEN + 0.8;
 
-// The approach window, as x on the lane the mouth is on. A car is rolled for once, when it first
+// The approach window, as distance along the lane the mouth is on. A car is rolled for once, when it first
 // comes inside `DECIDE_AHEAD` of the driveway, and taken on the frame it reaches it — one roll per
 // approach rather than one per frame, which is the whole reason `decided` exists.
 const DECIDE_AHEAD = 6;
@@ -182,6 +182,21 @@ const KERB_AFTER = 1.3;
 // taxi gets coming out of the garage, because these are dropped kerbs taken at half the speed.
 const KERB_PITCH = 0.45;
 
+/** The unit vector a lane of direction `d` runs along. */
+const laneVec = (d) => ({
+  x: d === DIR.PX ? 1 : d === DIR.NX ? -1 : 0,
+  z: d === DIR.PZ ? 1 : d === DIR.NZ ? -1 : 0,
+});
+/**
+ * How far short of a lot's mouth a car on the mouth's lane is, along the lane's own direction
+ * (`site.approach.d`); negative once past it. The burger joint's mouth is on a −X lane and the gas
+ * station's on a +X one.
+ */
+export function shortOfMouth(site, car) {
+  const v = laneVec(site.approach.d);
+  return (site.entry.x - car.x) * v.x + (site.entry.z - car.z) * v.z;
+}
+
 const smoothstep = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 
 /**
@@ -241,10 +256,12 @@ export function createDriveThru({
     return Math.cos(car.yaw) * t.x - Math.sin(car.yaw) * t.z > 0.5 ? best.s : null;
   }
 
+  const inV = laneVec(site.approach.d);
+  const outV = laneVec(merge.d);
   /** Is this car on the mouth's own lane, in the right direction, and driveable? */
   const atTheMouth = (car) => !car.isTruck && !car.crashed && !car.staged
-    && car.state === 'drive' && car.d === DIR.NX
-    && Math.abs(car.z - site.entry.z) < LANE_TOL;
+    && car.state === 'drive' && car.d === site.approach.d
+    && Math.abs((car.x - site.entry.x) * inV.z - (car.z - site.entry.z) * inV.x) < LANE_TOL;
 
   // Never a cop, either. A patrol cruiser is an ordinary car in traffic (sim/police.js), so the roll
   // used to take one like any other — including mid-chase, strobing, which then sat in the queue
@@ -259,9 +276,13 @@ export function createDriveThru({
   const fedRecently = (car) => clock - (fed.get(car) ?? -Infinity) < FED_COOLDOWN;
 
   /** Is there room on the lane the car is about to land on? */
-  const mergeClear = () => !cars.some((car) => !car.crashed && !car.staged
-    && Math.abs(car.x - merge.point.x) < MERGE_LATERAL
-    && car.z > merge.point.z - MERGE_BEHIND && car.z < merge.point.z + MERGE_AHEAD);
+  const mergeClear = () => !cars.some((car) => {
+    if (car.crashed || car.staged) return false;
+    const dx = car.x - merge.point.x;
+    const dz = car.z - merge.point.z;
+    const along = dx * outV.x + dz * outV.z;
+    return Math.abs(dx * outV.z - dz * outV.x) < MERGE_LATERAL && along > -MERGE_BEHIND && along < MERGE_AHEAD;
+  });
 
   // Clamped: a car past its last stop (the shot's one pulling out) asks for one beyond the list.
   const dwellFor = (index, taxi = false) => {
@@ -370,8 +391,7 @@ export function createDriveThru({
       }
     }
     if (ticket?.stage === 'invited' && !ticket.free && atTheMouth(ticket.car)) {
-      // The lane the mouth is on runs −X, so a car short of the driveway is at a *greater* x.
-      const ahead = ticket.car.x - site.entry.x;
+      const ahead = shortOfMouth(site, ticket.car);
       if (ahead <= DECIDE_AHEAD && ahead > -CATCH) {
         ticket.approached = true;
         if (ahead <= 0 && room()) take(ticket.car, -ahead, ticket);
@@ -393,8 +413,7 @@ export function createDriveThru({
     for (const car of cars) {
       if (ticket) break;
       if (!eligible(car)) { decided.delete(car); continue; }
-      // The lane the mouth is on runs −X, so a car short of the driveway is at a *greater* x.
-      const ahead = car.x - site.entry.x;
+      const ahead = shortOfMouth(site, car);
       if (ahead > DECIDE_AHEAD || ahead < -CATCH) { decided.delete(car); continue; }
       if (!decided.has(car)) decided.set(car, !fedRecently(car) && rng.chance(enterChance));
       if (ahead > 0) continue;

@@ -2375,6 +2375,9 @@ draws out by name (`MOVES_LATER_NAMES`: `gas-station-sign`, `gas-station-sign-ne
 in `Data/kit.bin` under `gas-station-sign-pivot` (`tools/kit.mjs`). `GasSign` in `Signs.swift` is
 main.js `driveThroughSign` and city/gasstation.js's spring, posed on that pivot from `GameFx`; it
 reads `signs.gasSign` in `Data/ambient.json` (where the pole stands and how thick it is).
+The pump lane was turned round with it (in off the −Z road, out over the +Z kerb): the path is
+`Data/opening.json`'s (`tools/openingstate.mjs`, re-baked), and `DriveThru.swift` and `BurgerRun.swift`
+read which way the two roads run off `approach.d` and `merge.d` (`shortOfMouth`).
 Not ported: `?signsway=classic`.
 
 ## The first rider ahead of the taxi (port of the web's `FIRST_PICKUP_AHEAD`)

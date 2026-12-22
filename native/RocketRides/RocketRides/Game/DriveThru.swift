@@ -32,6 +32,16 @@ private let HOLD_MAX = 8.0
 private let KERB_BEFORE = 0.4
 private let KERB_AFTER = 1.3
 private let KERB_PITCH = 0.45
+/// `shortOfMouth`: how far short of a lot's mouth a car on the mouth's lane is, along that lane;
+/// negative once past it.
+func shortOfMouth(_ site: LotSite, _ car: Car) -> Double {
+    let v = laneVec(site.approach.d)
+    return (site.entry.x - car.x) * v.x + (site.entry.z - car.z) * v.z
+}
+/// The unit vector a lane of direction `d` runs along.
+private func laneVec(_ d: Int) -> (x: Double, z: Double) {
+    d == DIR.PX ? (1, 0) : d == DIR.PZ ? (0, 1) : d == DIR.NX ? (-1, 0) : (0, -1)
+}
 private func smoothstep(_ k: Double) -> Double { k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k) }
 
 final class DriveThru {
@@ -104,7 +114,9 @@ final class DriveThru {
         return cos(car.yaw) * t.x - sin(car.yaw) * t.z > 0.5 ? best.s : nil
     }
     private func atTheMouth(_ car: Car) -> Bool {
-        !car.isTruck && !car.crashed && !car.staged && car.state == "drive" && car.d == DIR.NX && abs(car.z - site.entry.z) < LANE_TOL
+        if car.isTruck || car.crashed || car.staged || car.state != "drive" || car.d != site.approach.d { return false }
+        let v = laneVec(site.approach.d)
+        return abs((car.x - site.entry.x) * v.z - (car.z - site.entry.z) * v.x) < LANE_TOL
     }
     // drivethru.js L256/L531: a guest (the street race's rival, the garbage truck, the fire engine,
     // the plow, a robotaxi) is never pulled into the lot. Its stub used to answer false, which let one in.
@@ -113,8 +125,13 @@ final class DriveThru {
     private func fedRecently(_ car: Car) -> Bool { clock - (fed[ObjectIdentifier(car)] ?? -Double.infinity) < FED_COOLDOWN }
     private func mergeClear() -> Bool {
         let m = site.merge.point
+        let v = laneVec(site.merge.d)
         return !cars().contains { car in
-            !car.crashed && !car.staged && abs(car.x - m.x) < MERGE_LATERAL && car.z > m.z - MERGE_BEHIND && car.z < m.z + MERGE_AHEAD
+            if car.crashed || car.staged { return false }
+            let dx = car.x - m.x
+            let dz = car.z - m.z
+            let along = dx * v.x + dz * v.z
+            return abs(dx * v.z - dz * v.x) < MERGE_LATERAL && along > -MERGE_BEHIND && along < MERGE_AHEAD
         }
     }
     private func dwellFor(_ index: Int, _ taxi: Bool = false) -> Double {
@@ -179,7 +196,7 @@ final class DriveThru {
             }
         }
         if let t = ticket, t.stage == "invited", !t.free, atTheMouth(t.car) {
-            let ahead = t.car.x - site.entry.x
+            let ahead = shortOfMouth(site, t.car)
             if ahead <= DECIDE_AHEAD && ahead > -CATCH {
                 t.approached = true
                 if ahead <= 0 && room() { take(t.car, -ahead, t) }
@@ -196,7 +213,7 @@ final class DriveThru {
                 decided[key] = nil
                 continue
             }
-            let ahead = car.x - site.entry.x
+            let ahead = shortOfMouth(site, car)
             if ahead > DECIDE_AHEAD || ahead < -CATCH {
                 decided[key] = nil
                 continue
