@@ -39,6 +39,10 @@ constant bool isLite = is_function_constant_defined(liteC) && liteC;
 constant bool paveC [[function_constant(7)]];
 constant bool lfadeC [[function_constant(8)]];
 constant bool waterC [[function_constant(9)]];
+// Whether this pipeline may discard. A shader that holds a discard at all cannot have its hidden
+// fragments skipped by the tile GPU, so every wall behind a wall was shaded in full.
+constant bool killC [[function_constant(10)]];
+constant bool useKill = !isLite || (is_function_constant_defined(killC) && killC);
 constant bool usePave = !isLite || (is_function_constant_defined(paveC) && paveC);
 constant bool useLFade = !isLite || (is_function_constant_defined(lfadeC) && lfadeC);
 constant bool useWater = !isLite || (is_function_constant_defined(waterC) && waterC);
@@ -955,7 +959,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float ang = atan2(in.uv.x, in.uv.y);
         if (ang < 0.0) ang += 2.0 * M_PI_F;
         pieBelow = step(d.tuneA.x, ang);
-        if (in.wall >= 0.0 && (pieBelow < 0.5 || in.wall >= d.tuneA.x)) discard_fragment();
+        if (useKill && in.wall >= 0.0 && (pieBelow < 0.5 || in.wall >= d.tuneA.x)) discard_fragment();
         base *= pieBelow;
         alpha = mix(0.3, 1.0, pieBelow);
     }
@@ -966,7 +970,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         behind -= 2.0 * M_PI_F * floor(behind / (2.0 * M_PI_F));
         alpha *= pow(1.0 - smoothstep(0.0, d.tuneA.y, behind), 1.6);
     }
-    if (d.flags & 33554432u) {
+    if (useKill && (d.flags & 33554432u)) {
         // alphaHash (three's `getAlphaHashThreshold`), as a fade on an opaque mesh: a share of the
         // fragments under the opacity is discarded and the rest drawn whole. APPROX: the threshold
         // is interleaved gradient noise on the pixel rather than three's hash of the object-space
@@ -979,16 +983,16 @@ fragment FOut fs_main(VOut in [[stage_in]],
     // discard here cost its compiler 530 MB on its own (860 MB against 337 MB for the paint + fade
     // pipeline); a fragment discarded late writes exactly what one discarded early does.
     bool lateKill = false;
-    if (useLFade && (d.flags & 1073741824u)) {
+    if (useKill && useLFade && (d.flags & 1073741824u)) {
         float keep = lKeep(f, in.wpos);
         bool kill = keep < 0.999 && keep < lBayer(in.pos.xy);
         if (isLite) lateKill = kill;
         else if (kill) discard_fragment();
     }
-    if (d.alphaTest > 0.0 && alpha < d.alphaTest) discard_fragment();
+    if (useKill && d.alphaTest > 0.0 && alpha < d.alphaTest) discard_fragment();
     if (useWeather && (d.flags & 262144u)) {
         // litSwitchNodes (gpulit.js): the colour times on, and an unlit pane leaves the wall alone.
-        if (in.lit <= 0.0) discard_fragment();
+        if (useKill && in.lit <= 0.0) discard_fragment();
         base *= in.lit;
     }
     float3 albedo = base;
@@ -1136,7 +1140,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
     // The bloom's share (game/gpubloom.js writeGlow): the light before the haze, graded, a quarter of
     // it to fit the 8-bit attachment (GLOW_RANGE), blended by the fragment's own alpha.
     if (useGlow) o.glow = float4(d.bloom > 0.0 ? gradeDisplay(f, lut, lin * d.bloom) / 4.0 : float3(0.0), alpha);
-    if (isLite && lateKill) discard_fragment();
+    if (isLite && useKill && lateKill) discard_fragment();
     return o;
 }
 
