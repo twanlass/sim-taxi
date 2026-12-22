@@ -1439,6 +1439,9 @@ const roadside = !layout.roadsideBlock ? null
 if (roadside) {
   scene.add(roadside.group);
   roadside.meshes.forEach(markOccluder);
+  // The gas station's pylon, which leans when the taxi goes through it (`kickSign`): out of `meshes`
+  // so the free-drive collider and the entrance wave leave it alone, but it still shades the AO.
+  roadside.movers?.forEach(markOccluder);
 }
 // The gas station is tappable when it has a pump lane (`site.path`; `?gas=classic` and a block with
 // a closed road have none): a tap sends the taxi through to fill up (`gasRun` below). On the root
@@ -1467,6 +1470,7 @@ const manholeSteam = createManholeSteam(scene, manholes?.userData.spots, makeRng
 const occluders = setCityOccluders(
   city.mesh, ...(city.domeMesh ? [city.domeMesh] : []), propsMesh, ...(garage?.meshes ?? []),
   ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
+  ...(roadside?.sign ? [roadside.sign.shell] : []),
   ...(vet ? [vet.shell] : []), ...(donut ? [donut.sign] : []), ...billboards.flatMap((b) => [b.shell, b.poster]),
 );
 // The same field is what the cars' paint reflects (`propMaterial({ gloss })`, util/geo.js).
@@ -2641,9 +2645,13 @@ fares.setSteered(steerOn);
 const FREE_SOLID_H = 1.2;
 // The graveyard is in it only under `?wallsmash=classic`: its wall breaks (`graveWall` below), and
 // what else stops the car there is its own list (`graveyard.solids`).
+// The gas station's pylon is out of `roadside.meshes` and driven through (`driveThroughSign`);
+// `?signsway=classic` puts it back.
+const SIGN_SWAY = new URLSearchParams(window.location.search).get('signsway') !== 'classic';
 const freeSolid = steerFree && stick ? buildHeightField(
   city.mesh, ...(city.domeMesh ? [city.domeMesh] : []), ...(garage?.meshes ?? []),
   ...(burger?.meshes ?? []), ...(graveyard && !graveyard.wall ? graveyard.meshes : []), ...(roadside?.meshes ?? []),
+  ...(!SIGN_SWAY && roadside?.sign ? [roadside.sign.shell] : []),
   ...(vet ? [vet.shell] : []),
 ) : null;
 // And two things smaller than a building that still stop it (Tyler, 2026-12-02: "skate park ramps
@@ -3330,6 +3338,27 @@ function driveThroughFoliage() {
       }
     }
   }
+}
+
+// The gas station's pylon is not solid (Tyler, 2026-12-22: "make the sign not collidable"; it is out
+// of `roadside.meshes`, which is what the collider's height field is built from) and leans away
+// when the taxi goes through it, as the park trees do (`kickSign`, city/gasstation.js). The same
+// reach as a tree trunk the car comes up against: the body's radius, the pole's, and
+// `FOLIAGE_TRUNK_SLACK`; it fires once on the way in and re-arms `FOLIAGE_REARM` further out.
+// `?signsway=classic` keeps the pole a post the car stops on (`freeSolid` above).
+const gasSign = SIGN_SWAY && roadside?.sign ? { ...roadside.sign.at, r: roadside.sign.poleR, inside: false } : null;
+function driveThroughSign() {
+  if (!gasSign || !freeDrive?.active()) return;
+  const car = traffic.taxi;
+  const reach = freeDrive.tune.bodyR + gasSign.r + FOLIAGE_TRUNK_SLACK;
+  const d = Math.hypot(car.x - gasSign.x, car.z - gasSign.z);
+  if (d > reach + FOLIAGE_REARM) { gasSign.inside = false; return; }
+  if (gasSign.inside || d > reach) return;
+  gasSign.inside = true;
+  const speed = Math.abs(car.v ?? 0);
+  if (car.staged || speed < FOLIAGE_MIN_V) return;
+  // Along the car's travel, a third at a crawl, full at the gas top, more under Loco — the trees' curve.
+  roadside.kickSign(Math.cos(car.yaw) * car.v, -Math.sin(car.yaw) * car.v, 0.35 + speed / 16);
 }
 
 // The one span that lifts, and the only thing in this game that changes the road network mid-run.
@@ -9649,6 +9678,7 @@ function tick() {
   for (const flock of flocks) if (flock !== holds.birds?.flock) flock.update(dt, traffic.taxi);
   ducks.update(dt);
   driveThroughFoliage();
+  driveThroughSign();
   treeSway?.update(dt);
   leaves?.update(dt);
   scatterWatch?.update(dt, traffic.taxi, airborneHeight(traffic.taxi));
@@ -11237,6 +11267,8 @@ if (shot) {
   window.__skateStep = (dt = 1 / 30) => { skaters.update(dt); sparks.update(dt); renderFrame(); };
   // The crane the same way, for filming the slew and the beam's swing (shots `crane` and `crane-far`).
   window.__craneStep = (dt = 1 / 30) => { crane?.update(dt); renderFrame(); };
+  // The gas station's pylon the same way, for filming its lean (`roadside.kickSign` first; shot `carwash`).
+  window.__signStep = (dt = 1 / 30) => { roadside?.update(dt); renderFrame(); };
   const shotDone = () => {
     document.body.dataset.shotReady = 'true';
     resolveReady();

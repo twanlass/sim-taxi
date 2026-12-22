@@ -22,6 +22,8 @@ final class GameFx {
     let chopper: Chopper
     let crane: Crane?
     let burger: BurgerJoint?, vet: VetClinic?, garage: Garage?, graveyard: Graveyard?
+    /// The gas station's pylon, which the free-driven taxi goes through and sets leaning.
+    let gasSign: GasSign?
     let manholeSteam: ManholeSteam?
     let leaves: Leaves
     let treeSway = TreeSway()
@@ -56,6 +58,7 @@ final class GameFx {
         crane = Crane(site: a.section("crane"), rng: Rng(runSeed + 547))
         let signs = a.section("signs")
         burger = BurgerJoint(signs["burger"])
+        gasSign = GasSign(signs["gasSign"])
         vet = VetClinic(signs["vet"])
         garage = Garage(signs["garage"], depotNeon: a.color("depotNeon"))
         graveyard = Graveyard(signs["graveyard"])
@@ -75,6 +78,8 @@ final class GameFx {
         chopper.update(dt)
         clouds.update(dt)
         foliage.driveThroughFoliage(car: taxi, active: free, leaves: leaves, treeSway: treeSway)
+        gasSign?.driveThrough(car: taxi, active: free, bodyR: foliage.bodyR)
+        gasSign?.update(dt)
         treeSway.update(dt)
         leaves.update(dt)
         burger?.update(dt)
@@ -127,7 +132,7 @@ final class GameFx {
         flyover.pose(kit: kit)
         chopper.pose(kit: kit)
         crane?.pose(kit: kit)
-        burger?.pose(kit: kit); vet?.pose(kit: kit); garage?.pose(kit: kit); graveyard?.pose(kit: kit)
+        burger?.pose(kit: kit); gasSign?.pose(kit: kit); vet?.pose(kit: kit); garage?.pose(kit: kit); graveyard?.pose(kit: kit)
         manholeSteam?.pose(kit: kit)
     }
 

@@ -1900,8 +1900,10 @@ if (GAS_MODE !== 'classic') {
       obst.push({ x0: isl.x - 0.11, x1: isl.x + 0.11, z0: bz - 0.11, z1: bz + 0.11 });
     }
     let clear = Infinity;
-    for (let t = 0; t <= site.path.total; t += 0.1) {
-      const q = site.path.at(t), tg = site.path.tangentAt(t);
+    // Both ways through: the lane, then the lane driven from the front.
+    const ways = [site.path, site.reverse.path].flatMap((path) => Array.from({ length: Math.floor(path.total / 0.1) + 1 },
+      (_, n) => ({ q: path.at(n * 0.1), tg: path.tangentAt(n * 0.1) })));
+    for (const { q, tg } of ways) {
       for (const o of obst) {
         for (const [ox, oz] of [[o.x0, o.z0], [o.x1, o.z0], [o.x0, o.z1], [o.x1, o.z1]]) {
           const dx = ox - q.x, dz = oz - q.z;
@@ -1922,10 +1924,13 @@ if (GAS_MODE !== 'classic') {
     if (clear < 0.25) throughIsland += 1;
     for (let t = site.enterS; t <= site.exitS; t += 0.25) {
       const q = site.path.at(t);
-      if (q.x > block.bounds.x1 + 1e-6 || q.z > block.bounds.z1 + 1e-6 || q.z - halfCar < block.bounds.z0) offBlock += 1;
+      if (q.x + halfCar > block.bounds.x1 || q.z > block.bounds.z1 + 1e-6 || q.z < block.bounds.z0 - 1e-6) offBlock += 1;
+      // ...and off the store's wall, which the lane runs beside.
+      if (q.x - halfCar < site.store.x1 + 0.25) offBlock += 1;
     }
     if (site.merge.back < STOP_SETBACK + 3) shortMerge += 1;
-    if (site.pumpZ < site.turnZ + 0.5) stopOnTurn += 1;
+    // The whole car between the kerbs while it stands, and on the straight.
+    if (site.pumpS - halfLen < site.enterS || site.pumpS + halfLen > site.exitS) stopOnTurn += 1;
   }
   check('gas station: a pump lane in (almost) every city', noLane <= 1, `${noLane}/30 with a closed road`);
   check('gas station: the drawn taxi clears the pump island and its bollards by 0.25', throughIsland === 0,
@@ -2003,12 +2008,23 @@ if (GAS_MODE !== 'classic') {
         run.arm(false);
         return { took, out };
       };
-      const past = drive(site.entry.x + 14, site.entry.z, Math.PI, 8, 4);
+      const inYaw = site.approach.d === DIR.PX ? 0 : Math.PI;
+      const past = drive(site.entry.x - 14 * Math.cos(inYaw), site.entry.z, inYaw, 8, 4);
       const inP = site.path.at(site.enterS - 2);
       const inT = site.path.tangentAt(site.enterS - 2);
       const turnIn = drive(inP.x, inP.z, Math.atan2(-inT.z, inT.x), 4, 40);
       check('gas station: a free taxi driving past the mouth stays on the road; one over the entrance kerb is taken in and let out',
         !past.took && turnIn.took && turnIn.out, `past taken ${past.took}; turned in: taken ${turnIn.took}, out ${turnIn.out}`);
+      // ...and from the front: past that kerb is past it, over it is filled up and let out the back.
+      if (site.reverse) {
+        const paidWas = paid;
+        const by = drive(site.reverse.path.at(0).x + 14, site.merge.point.z, Math.PI, 8, 4);
+        const f = site.reverse.path.at(0);
+        const front = drive(f.x + 0.8, f.z + 1.5, Math.PI / 2 + 0.3, 4, 60);
+        check('gas station: a free taxi in over the front kerb is filled up and let out the back; one driving past is not',
+          !by.took && front.took && front.out && paid === paidWas + 1 && taxi.z < site.bounds.z0,
+          `past taken ${by.took}; taken ${front.took}, out ${front.out}, paid ${paid - paidWas}`);
+      }
     }
   }
   createLayout(makeRng(seed));
@@ -2277,12 +2293,24 @@ if (GAS_MODE !== 'classic') {
   gasScene.updateMatrixWorld(true);
   const toCamera = new THREE.Vector3(1, 0.92, 1).normalize();
   const caster = new THREE.Raycaster();
-  const hidden = gas.site.islands.filter((isl) => {
-    caster.set(new THREE.Vector3(isl.x, LOT_Y + 1.45, isl.z + 0.47), toCamera);
+  const pumps = gas.site.islands.flatMap((isl) => isl.pumps.map((z) => ({ x: isl.x, z })));
+  const hidden = pumps.filter((p) => {
+    caster.set(new THREE.Vector3(p.x, LOT_Y + 1.45, p.z + 0.47), toCamera);
     return caster.intersectObject(gas.shell, false).length > 0;
   });
-  check('the gas station\'s pumps can be seen under its canopy', hidden.length === 0,
-    `${hidden.length} of ${gas.site.islands.length} hidden`);
+  check('the gas station\'s pumps can be seen under its canopy', hidden.length === 0 && pumps.length === 2,
+    `${hidden.length} of ${pumps.length} hidden`);
+  // The pylon is out of the shell (so out of the free-drive collider) and leans when knocked, then
+  // settles back upright (Tyler, 2026-12-22).
+  const signBox = new THREE.Box3().setFromObject(gas.shell);
+  const signIn = signBox.containsPoint(new THREE.Vector3(gas.site.sign.x, LOT_Y + 2, gas.site.sign.z));
+  gas.kickSign(1, 0, 1);
+  let lean = 0;
+  for (let n = 0; n < 30; n++) { gas.update(1 / 60); lean = Math.max(lean, gas.sign.pivot.quaternion.angleTo(new THREE.Quaternion())); }
+  for (let n = 0; n < 240; n++) gas.update(1 / 60);
+  const rest = gas.sign.pivot.quaternion.angleTo(new THREE.Quaternion());
+  check('the gas sign is not in the station\'s solid shell, leans 4-10° when hit and settles',
+    !signIn && lean > 0.07 && lean < 0.18 && rest < 0.005, `in shell ${signIn}, lean ${lean.toFixed(3)}, after 4.5s ${rest.toFixed(4)}`);
   check('the gas station has no tube man (he stays with the car wash)', gas.site.tubeMan === null);
   const gasMan = createTubeMan(new THREE.Scene(), makeRng(9), gas.site.tubeMan ?? roadsideCorner(block));
   const { canopy: cn, store: st } = gas.site;

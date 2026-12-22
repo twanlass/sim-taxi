@@ -244,8 +244,8 @@ final class Graveyard {
 
 // MARK: city/roadside.js
 
-/// The roadside business. City 71624 rolls the gas station (city/gasstation.js), whose `update` is
-/// empty. The car wash's (city/carwash.js: the brushes' spinners, the round sign at SIGN_SPIN and
+/// The roadside business. City 71624 rolls the gas station (city/gasstation.js), whose one moving
+/// part is its pylon sign (`GasSign` below). The car wash's (city/carwash.js: the brushes' spinners, the round sign at SIGN_SPIN and
 /// the curtain's `0.22 * sin(clock * 2.1)`) is not ported: it is not in the baked city or the kit.
 final class Roadside {
     let kind: String
@@ -255,4 +255,73 @@ final class Roadside {
     }
     func update(_ dt: Double) {}
     func pose(kit: Kit) {}
+}
+
+// MARK: city/gasstation.js — the pylon sign
+
+/// city/gasstation.js `SIGN_FREQ`, `SIGN_DECAY`, `SIGN_KICK`, `SIGN_TILT_MAX`.
+private let GAS_SIGN_FREQ = 10.0
+private let GAS_SIGN_DECAY = 2.6
+private let GAS_SIGN_KICK = 1.65
+private let GAS_SIGN_TILT_MAX = 0.3
+/// main.js `FOLIAGE_TRUNK_SLACK`, `FOLIAGE_REARM`, `FOLIAGE_MIN_V`, which `driveThroughSign` shares.
+private let GAS_SIGN_SLACK = 0.3
+private let GAS_SIGN_REARM = 1.5
+private let GAS_SIGN_MIN_V = 1.5
+
+/// The gas station's pylon: not solid (out of the collider's boxes), and it leans away along the
+/// taxi's travel when the free-driven car goes through its pole, on a damped spring on its 2D tilt
+/// (`kickSign`/`update` in city/gasstation.js, `driveThroughSign` in main.js). Posed on the kit's
+/// `gas-station-sign-pivot`, which stands at the pole's foot.
+final class GasSign {
+    let x: Double, z: Double, poleR: Double
+    private var inside = false
+    private var tiltX = 0.0, tiltZ = 0.0, rateX = 0.0, rateZ = 0.0
+    init?(_ site: AmbientSection) {
+        guard site.exists else { return nil }
+        x = site["x"].num; z = site["z"].num; poleR = site["poleR"].num
+    }
+    func kick(_ vx: Double, _ vz: Double, _ strength: Double) {
+        let len = jsHypot(vx, vz)
+        guard len > 0 else { return }
+        rateX += vx / len * GAS_SIGN_KICK * strength
+        rateZ += vz / len * GAS_SIGN_KICK * strength
+    }
+    /// main.js `driveThroughSign`.
+    func driveThrough(car: Car, active: Bool, bodyR: Double) {
+        guard active else { return }
+        let reach = bodyR + poleR + GAS_SIGN_SLACK
+        let d = jsHypot(car.x - x, car.z - z)
+        if d > reach + GAS_SIGN_REARM { inside = false; return }
+        if inside || d > reach { return }
+        inside = true
+        let speed = abs(car.v)
+        if car.staged || speed < GAS_SIGN_MIN_V { return }
+        kick(cos(car.yaw) * car.v, -sin(car.yaw) * car.v, 0.35 + speed / 16)
+    }
+    func update(_ dt: Double) {
+        if rateX == 0 && rateZ == 0 && tiltX == 0 && tiltZ == 0 { return }
+        let k = GAS_SIGN_FREQ * GAS_SIGN_FREQ + GAS_SIGN_DECAY * GAS_SIGN_DECAY
+        let n = max(1, Int((dt / (1.0 / 120)).rounded(.up)))
+        let h = dt / Double(n)
+        for _ in 0..<n {
+            rateX += (-k * tiltX - 2 * GAS_SIGN_DECAY * rateX) * h
+            rateZ += (-k * tiltZ - 2 * GAS_SIGN_DECAY * rateZ) * h
+            tiltX += rateX * h
+            tiltZ += rateZ * h
+        }
+        let t = jsHypot(tiltX, tiltZ)
+        if t > GAS_SIGN_TILT_MAX { tiltX *= GAS_SIGN_TILT_MAX / t; tiltZ *= GAS_SIGN_TILT_MAX / t }
+        if tiltX * tiltX + tiltZ * tiltZ < 1e-8 && rateX * rateX + rateZ * rateZ < 1e-8 {
+            tiltX = 0; tiltZ = 0; rateX = 0; rateZ = 0
+        }
+    }
+    func pose(kit: Kit) {
+        guard let pivot = kit.node("gas-station-sign-pivot") else { return }
+        let angle = jsHypot(tiltX, tiltZ)
+        // Leaning the top toward (tx, tz) is a turn about up × that direction, (tz, 0, -tx).
+        pivot.quaternion = angle > 0
+            ? simd_quatf(angle: Float(angle), axis: SIMD3<Float>(Float(tiltZ / angle), 0, Float(-tiltX / angle)))
+            : simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+    }
 }

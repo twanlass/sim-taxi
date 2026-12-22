@@ -1,4 +1,5 @@
 import { planOrigin } from './route.js';
+import { shortOfMouth } from './drivethru.js';
 
 // The player's own trip through the drive-through: the tap that starts it, the route that gets the
 // taxi to the mouth, and what happens to the job it interrupted.
@@ -127,8 +128,7 @@ export function createBurgerRun({ site, lot, taxi, routeTo, onServed = () => {},
   function plan() {
     const origin = planOrigin(taxi);
     const onLane = origin.i === target.i && origin.j === target.j && origin.d === approach.d;
-    // The lane the mouth is on runs −X, so a car short of the driveway is at a *greater* x.
-    if (onLane && taxi.x > site.entry.x + PAST_MOUTH) return routeTo(target);
+    if (onLane && shortOfMouth(site, taxi) > PAST_MOUTH) return routeTo(target);
     return routeTo(target, { onto: approach.d });
   }
 

@@ -43,6 +43,10 @@ const GAP_FRAMES = 240; // 4 s at ?fixedstep
 // (game/wallbreak.js) is the same: two empty pools until the taxi goes through the wall.
 const MOVES_LATER = new Set(['truckBoxes', 'streetProps', 'garbage', 'drawbridge', 'lampPosts', 'lampHeads', 'depotWindows', 'Mesh', 'skid-marks', 'wet-tracks',
   'graveyard-wall-rubble']);
+// ...and the same by the draw's own name, for a mover inside a landmark that otherwise stands: the gas
+// station's pylon leans when the taxi drives through it (`kickSign`, city/gasstation.js), so it goes
+// in the kit on its pivot (`gas-station-sign-pivot`) and the station's shell stays baked.
+const MOVES_LATER_NAMES = new Set(['gas-station-sign', 'gas-station-sign-neon']);
 // The phone's tier (lite patterns, no MSAA), occlusion on as the game has it, the clocks
 // deterministic. `run` is pinned to the seed, as shot mode does.
 const query = `?seed=${seed}&run=${seed}&title=off&intro=classic&tutorial=off&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off`;
@@ -63,7 +67,8 @@ async function bakeOnce() {
   const c = await dumpScene(page, { keysOnly: true });
   const inB = new Set(b.map((d) => d.key));
   const inC = new Set(c.map((d) => d.key));
-  const still = a.filter((d) => inB.has(d.key) && inC.has(d.key) && !MOVES_LATER.has(d.top)).map((d) => d.key);
+  const still = a.filter((d) => inB.has(d.key) && inC.has(d.key) && !MOVES_LATER.has(d.top)
+    && !MOVES_LATER_NAMES.has(d.name)).map((d) => d.key);
   const look = await lookState(page);
   const dump = await dumpScene(page, { only: still, look });
   await browser.close();

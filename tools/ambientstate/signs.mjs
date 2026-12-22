@@ -5,6 +5,7 @@ import { createVetClinic } from '../../src/city/vetclinic.js';
 import { createGarage } from '../../src/city/garage.js';
 import { createGraveyard } from '../../src/city/graveyard.js';
 import { roadsideKind } from '../../src/city/roadside.js';
+import { createGasStation } from '../../src/city/gasstation.js';
 
 export const GARAGE_OPTIONS = { sign: 'cutout', trim: true, flames: true, driveway: 'paved', exitLamp: true };
 
@@ -29,6 +30,12 @@ export default ({ seed, layout, city, makeRng }) => {
   if (layout.burgerBlock) {
     const burger = createBurgerJoint(layout.burgerBlock, makeRng(seed + 111), { driveway: 'paved' });
     out.burger = { signYaw: burger.sign.rotation.y };
+  }
+  // The gas station's pylon: where the taxi drives through it, and how thick its pole is (main.js
+  // `driveThroughSign`). The spring itself is constants in Signs.swift.
+  if (layout.roadsideBlock && out.roadside === 'gas') {
+    const gas = createGasStation(layout.roadsideBlock, makeRng(seed + 141));
+    out.gasSign = { x: gas.sign.at.x, z: gas.sign.at.z, poleR: gas.sign.poleR };
   }
   if (city.vet) {
     const vet = createVetClinic(city.vet);
