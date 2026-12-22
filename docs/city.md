@@ -1384,13 +1384,23 @@ as the same street carrying on through its far junction, which would cost that j
 **It takes six blocks.** The junction slides 24 units down its stem, past where the next one was, so:
 
 - the two blocks behind it are joined, as in the Y's plaza, and the wedge of ground in front of them gets
-  the flatiron (`city/flatiron.js`): brick, three storeys, its door on the point;
+  the flatiron (`city/flatiron.js`) and the square round it, [below](#the-little-flatiron-and-its-square);
 - the two beside the stem are cut to triangles and become greens (block type `green`, which nothing
   builds on or furnishes);
 - the street across the stem closes on both sides, and that junction stays only as a point half way down a
   stem two blocks long (`isParkwayMid`, 0.25 of a unit of box, no light, no riders);
 - the two at the foot keep everything but the street that closed, so the garage or the burger joint can
   stand there when their own streets are still open.
+
+#### The little flatiron and its square
+
+Two storeys of brick over a café on about half the wedge, its door on the point, and pavement all round
+the front of it with three trees, three café tables, a sandwich board and two newspaper boxes (`SQUARE` in
+yjunction.js). The first flatiron filled the wedge to the kerb at three storeys and was the largest,
+plainest thing on the island ("too big and domineering and one note", Tyler, 2026-12-22). In Joystick mode
+the furniture is there to be driven through: [it goes over](#the-post-box-and-the-hot-dog-cart) and the
+trees are passed under like any other. The building's own wall there is one box, and being smaller is also
+what keeps that box inside the kerb.
 
 **The point always faces the camera.** With the stem running the other way the building stood in front of
 the junction and hid it.
@@ -1929,6 +1939,11 @@ way the car was going, healing over 1.5s. Ambient cars don't, or the three would
 Shots `steam` and `steam-far`.
 
 ### The post box and the hot dog cart
+
+(And, in a city with a V, the café tables, sandwich board and newspaper boxes on
+[its square](#the-little-flatiron-and-its-square): `planSquareProps`, the same props in every other way. No
+overtake reaches that far in, so only Joystick mode knocks them over. A table throws its three stools, a
+newspaper box its papers, and each goes over the way the taxi is going.)
 
 Two blue post boxes and one hot dog cart under a red-and-yellow umbrella stand on the kerb near a
 corner (`game/streetprops.js`, geometry in `geometry/streetprops.js`, `?streetprops=classic` for

@@ -150,7 +150,7 @@ import { skateRect, skateSolids } from './city/skatepark.js';
 import { createClouds } from './game/clouds.js';
 import { createCarGhosts } from './game/carghosts.js';
 import { createRoadwork } from './game/roadwork.js';
-import { createStreetProps, planStreetProps } from './game/streetprops.js';
+import { createStreetProps, planStreetProps, planSquareProps, SQUARE_KINDS } from './game/streetprops.js';
 import { createFire } from './game/fire.js';
 import { createGarbage, planTrashPiles, PROP_KEEP_OUT } from './game/garbage.js';
 import { createPlow, PLOWED } from './game/plow.js';
@@ -2324,7 +2324,7 @@ if (snow) {
   };
 }
 if (holiday) {
-  holidayLights = createHolidayLights({ decks: city.decks, tree: props.holidayTree, crowns: plantedCrowns() });
+  holidayLights = createHolidayLights({ decks: city.decks, eaves: city.eaves, tree: props.holidayTree, crowns: plantedCrowns() });
   scene.add(holidayLights.group);
   for (const mesh of holidayLights.meshes) markEmissive(mesh, 'pod');
   if (holidayLights.star) markEmissive(holidayLights.star, 'pod');
@@ -2858,7 +2858,8 @@ const spray = tagFx(scene, () => createSpray(scene, makeRng(seed + 78)));
 // go where the camera can see them) and clear of the rain's street lamps. Run seed for the spray.
 const lampSpots = lamps?.spots.map((p) => ({ x: p.px, z: p.pz })) ?? [];
 const streetPropPlan = planStreetProps(makeRng(seed + 211), layout, [...lampSpots, ...(donutSite?.carPoints ?? [])]);
-const streetProps = createStreetProps(scene, streetPropPlan, { dust, rng: makeRng(runSeed + 212) });
+// The square by the V has its own (café tables, newspaper boxes), after the plan the native bake reads.
+const streetProps = createStreetProps(scene, [...streetPropPlan, ...planSquareProps(layout)], { dust, rng: makeRng(runSeed + 212) });
 
 // Bags piled on the kerb at street corners, and the garbage truck that drives round collecting them
 // — see game/garbage.js. City seed for where the piles stand (clear of the lamps and the street
@@ -3482,8 +3483,16 @@ roadwork.onBump(({ amp }) => {
 // on top of the overtake that carried the taxi into it: it is a lucky line through a pass rather
 // than a move of its own. The shake and the crash are the barricade's, turned down further —
 // a box of letters, not a trestle.
+//
+// The square's furniture (`SQUARE_KINDS`) is one combo however much of it goes: six things stand within a
+// taxi's length of each other there, and a half step each would be +3 for one line across it.
+const SQUARE_COMBO_GAP = 4;
+let squareComboAt = -Infinity;
 streetProps.onSmash(({ kind }) => {
-  if (!fares.state.gameOver) landCombo(kind === 'cart' ? 'hotdog' : 'mailbox');
+  const square = SQUARE_KINDS.includes(kind);
+  const again = square && fares.state.elapsed - squareComboAt < SQUARE_COMBO_GAP;
+  if (square && !again) squareComboAt = fares.state.elapsed;
+  if (!fares.state.gameOver && !again) landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
   haptic('drift-kick');
   controller.kickShake(0.7);
   sfx?.play('crash', { gain: 0.35, rate: kind === 'cart' ? 1.35 : 1.6 });

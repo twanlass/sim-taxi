@@ -5,6 +5,8 @@ import { hash01, propMaterial } from '../util/geo.js';
 import { sightlineClear } from './sightline.js';
 import {
   mailboxGeometry, hotDogCartGeometry, letterGeometry, hotDogGeometry, MAILBOX_HALF, CART_HALF,
+  cafeTableGeometry, stoolGeometry, sandwichBoardGeometry, newsboxGeometry, newspaperGeometry,
+  CAFE_HALF, SANDWICH_HALF, NEWSBOX_HALF,
 } from '../geometry/streetprops.js';
 
 // Street furniture the taxi can take out: a blue post box and a hot dog cart under a striped
@@ -31,6 +33,11 @@ import {
 // the weave and the overtake, so the simulation's lane bookkeeping never knows. Off Loco Mode it
 // drives past like a citizen.
 //
+// **And the square by the V intersection** (city/yjunction.js `SQUARE`; Tyler, 2026-12-22: "gives us room to
+// add stuff to the sidewalk that can be destructible"): café tables, a sandwich board and two newspaper boxes
+// round the little flatiron. Those stand well in from the kerb where no overtake reaches, so they are
+// Joystick mode's. They have no lane and no swipe, and they go over the way the car is going.
+//
 // **Where.** The cart on a park's walk, the post boxes on built blocks. Only on the +X face, on
 // the lane running +Z past it, `SWIPE_S` along that lane. Both halves of that are forced. The camera sits off +X+Z, so a prop on a block's
 // −X or −Z side has the block's own building between it and the viewer. And of the two seen faces,
@@ -39,6 +46,12 @@ import {
 // `cornerFor` (game/fares.js) stands every rider. Near a lane's start rather than its middle
 // because the swipe needs road to come back off the kerb before the hold line, where the taxi
 // stops driving the lane and starts the turn — see SWIPE_OUT.
+
+/** The square's furniture as a plan `createStreetProps` takes, beside `planStreetProps`'s. */
+export function planSquareProps(blocks) {
+  if (STREETPROPS_MODE === 'classic') return [];
+  return (blocks.bends ?? []).flatMap((b) => b.furniture ?? []);
+}
 
 /** `'classic'` puts nothing on the kerb: `?streetprops=classic`, `STREETPROPS=classic` headless. */
 export const STREETPROPS_MODE = (typeof location !== 'undefined'
@@ -107,7 +120,11 @@ const BURY = 1.6;
 const SPRAY = {
   mailbox: { count: 22, gravity: 11, terminal: 2.6, up: [4.5, 8], out: 3.2, carry: 0.35, spin: 9, bounce: 0 },
   cart: { count: 16, gravity: 26, terminal: 99, up: [5, 9], out: 2.6, carry: 0.4, spin: 14, bounce: 0.35 },
+  cafe: { count: 3, gravity: 26, terminal: 99, up: [4, 7], out: 3, carry: 0.45, spin: 9, bounce: 0.35, scale: PROP_SCALE },
+  newsbox: { count: 14, gravity: 11, terminal: 2.6, up: [4, 7], out: 3, carry: 0.35, spin: 8, bounce: 0 },
 };
+/** The square's own props, which land one combo between them (main.js) and tip the way they are pushed. */
+export const SQUARE_KINDS = ['cafe', 'sandwich', 'newsbox'];
 const PIECE_LIE = 4;          // seconds a piece lies on the ground
 const PIECE_FADE = 0.5;
 
@@ -189,15 +206,27 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
   scene.add(group);
 
   const material = propMaterial();
-  const geos = { mailbox: mailboxGeometry(), cart: hotDogCartGeometry() };
-  const halves = { mailbox: MAILBOX_HALF, cart: CART_HALF };
+  // Built only for the kinds this city has: most of these stand on one square.
+  const has = (kind) => plan.some((p) => p.kind === kind);
+  const geos = { mailbox: [mailboxGeometry()], cart: [hotDogCartGeometry()] };
+  if (has('cafe')) geos.cafe = [cafeTableGeometry()];
+  if (has('sandwich')) geos.sandwich = [sandwichBoardGeometry()];
+  if (has('newsbox')) geos.newsbox = [newsboxGeometry('newsRed'), newsboxGeometry('newsBlue')];
+  // What a prop is once its spray has left it, where that shows: a table without its stools.
+  const spent = has('cafe') ? { cafe: cafeTableGeometry({ stools: false }) } : {};
+  const halves = {
+    mailbox: MAILBOX_HALF, cart: CART_HALF, cafe: CAFE_HALF, sandwich: SANDWICH_HALF, newsbox: NEWSBOX_HALF,
+  };
+  const dealt = {};
   const props = plan.map((p) => {
     // `holder` is where it stands and is what the city's entrance wave scales; `body` is what
     // falls over inside it.
     const holder = new THREE.Group();
     holder.name = `streetprop-${p.kind}`;   // the native kit poses these by name (docs/native.md)
     holder.position.set(p.x, KERB_H + 0.01, p.z);
-    const body = new THREE.Mesh(geos[p.kind], material);
+    dealt[p.kind] = (dealt[p.kind] ?? -1) + 1;
+    const whole = geos[p.kind][dealt[p.kind] % geos[p.kind].length];
+    const body = new THREE.Mesh(whole, material);
     body.scale.setScalar(PROP_SCALE);
     body.castShadow = true;
     body.receiveShadow = true;
@@ -205,7 +234,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     holder.add(body);
     group.add(holder);
     return {
-      ...p, holder, body, half: halves[p.kind],
+      ...p, holder, body, whole, half: halves[p.kind],
       state: 'standing', t: 0, hit: null,
       entry: { object: holder, x: p.x, z: p.z, rand: hash01(p.x, p.z) },
     };
@@ -213,10 +242,13 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
 
   // --- The spray: one instanced pool per kind ------------------------------
   const pools = {};
-  for (const [kind, geo] of [['mailbox', letterGeometry()], ['cart', hotDogGeometry()]]) {
-    const max = SPRAY[kind].count * COUNTS[kind];
+  const sprays = [['mailbox', letterGeometry(), 'letters'], ['cart', hotDogGeometry(), 'hotdogs']];
+  if (has('cafe')) sprays.push(['cafe', stoolGeometry(), 'stools']);
+  if (has('newsbox')) sprays.push(['newsbox', newspaperGeometry(), 'papers']);
+  for (const [kind, geo, name] of sprays) {
+    const max = SPRAY[kind].count * (COUNTS[kind] ?? plan.filter((p) => p.kind === kind).length);
     const mesh = new THREE.InstancedMesh(geo, material, max);
-    mesh.name = kind === 'mailbox' ? 'streetprop-letters' : 'streetprop-hotdogs';
+    mesh.name = `streetprop-${name}`;
     // Moving instances: the bounding sphere three latches on the first cull would be wrong by the
     // next frame (CLAUDE.md, the box trucks).
     mesh.frustumCulled = false;
@@ -235,6 +267,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
   function spray(prop, taxi) {
     const cfg = SPRAY[prop.kind];
     const pool = pools[prop.kind];
+    if (!pool) return;
     const fx = Math.cos(taxi.yaw);
     const fz = -Math.sin(taxi.yaw);
     const speed = Math.min(taxi.v ?? 0, 20);
@@ -245,12 +278,12 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
         x: prop.x + rng.range(-0.2, 0.2), y: KERB_H + 0.6 + rng.range(0, 0.4), z: prop.z + rng.range(-0.3, 0.3),
         // The car's momentum, a burst in every direction, and a push out over the road (+X): the
         // first cut pushed it onto the pavement and half of it flew into the façade behind.
-        vx: fx * speed * cfg.carry + Math.cos(a) * out + 1.4,
+        vx: fx * speed * cfg.carry + Math.cos(a) * out + (prop.paved ? 0 : 1.4),
         vz: fz * speed * cfg.carry + Math.sin(a) * out,
         vy: rng.range(cfg.up[0], cfg.up[1]),
         rx: rng.range(0, 6), ry: rng.range(0, 6), rz: rng.range(0, 6),
         wx: rng.range(-cfg.spin, cfg.spin), wy: rng.range(-cfg.spin, cfg.spin), wz: rng.range(-cfg.spin, cfg.spin),
-        age: 0, rest: null, bounced: false, phase: rng.range(0, 6),
+        prop, age: 0, rest: null, bounced: false, phase: rng.range(0, 6),
       };
       if (pool.pieces.length >= pool.max) pool.pieces.shift();
       pool.pieces.push(piece);
@@ -259,6 +292,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
 
   // The ground under a piece: the pavement over the prop's block, the road everywhere else.
   const groundAt = (prop, x, z) => {
+    if (prop.paved) return (prop.paved(x, z) ? KERB_H + 0.01 : 0) + 0.02;
     const b = prop.block.bounds;
     return (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 ? KERB_H + 0.01 : 0) + 0.02;
   };
@@ -283,7 +317,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
           p.rx += p.wx * dt;
           p.ry += p.wy * dt;
           p.rz += p.wz * dt;
-          const g = groundAt(prop0(kind), p.x, p.z);
+          const g = groundAt(p.prop, p.x, p.z);
           if (p.y <= g) {
             p.y = g;
             if (!p.bounced && cfg.bounce > 0 && p.vy < -3) {
@@ -307,18 +341,13 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
           return;
         }
         q.setFromEuler(e.set(p.rx, p.ry, p.rz));
-        m.compose(v.set(p.x, p.y, p.z), q, one.setScalar(left));
+        m.compose(v.set(p.x, p.y, p.z), q, one.setScalar(left * (cfg.scale ?? 1)));
         pool.mesh.setMatrixAt(i, m);
       });
       pool.mesh.count = pool.pieces.length;
       pool.mesh.instanceMatrix.needsUpdate = true;
     }
   }
-  // Which prop a pool's pieces belong to, for the ground under them. A pool only ever holds one
-  // kind, and two props of a kind are MIN_SEP apart, so the last one smashed is the right block
-  // for nearly every piece; one still in the air from the first smash falls to road height.
-  const lastOfKind = {};
-  const prop0 = (kind) => lastOfKind[kind];
 
   const listeners = [];
   function smash(prop, taxi) {
@@ -330,11 +359,12 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     // from the road would be the physical answer and was the first cut, but the façade is only
     // 0.35 behind a prop, so a box tipped that way lay half inside the building; and end over end
     // along the kerb stands a cart, twice as long as it is deep, on its end.
-    const tx = 1 + 0.6 * fx;
-    const tz = 0.6 * fz;
+    // Out on the square there is no façade behind it, so a prop there does go the physical way.
+    const tx = prop.paved ? fx : 1 + 0.6 * fx;
+    const tz = prop.paved ? fz : 0.6 * fz;
     const tl = Math.hypot(tx, tz);
     prop.hit = { fx, fz, tx: tx / tl, tz: tz / tl, slide: Math.min(taxi.v ?? 0, 20) * 0.12 };
-    lastOfKind[prop.kind] = prop;
+    if (spent[prop.kind]) prop.body.geometry = spent[prop.kind];
     spray(prop, taxi);
     // Smaller than the barricade's 26: at that size the cloud covered the whole thing going over.
     dust?.burst(prop.x, prop.z, taxi.yaw, 10, 0.55);
@@ -367,6 +397,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
         prop.t = 0;
         body.quaternion.identity();
         body.position.set(0, 0, 0);
+        body.geometry = prop.whole;
         body.visible = true;
       }
     } else if (prop.state === 'rising') {

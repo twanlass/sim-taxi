@@ -190,6 +190,15 @@ export const PALETTE = {
   // The canopy over a door, and the frame around the door itself. A canvas grey — awnings want to
   // be striped scarlet and cannot be here, for the reason above.
   awning: '#8A8478',
+  // The café on the little flatiron's ground floor (city/flatiron.js) and its tables on the square: a
+  // bottle-green stripe and a canvas white, kept off the hot dog cart's red and yellow.
+  cafeGreen: '#3F6B58',
+  cafeCanvas: '#E8E2D2',
+  cafeSteel: '#6B6A66',
+  // The newspaper boxes on the same pavement: the red one and the blue one.
+  newsRed: '#B4483A',
+  newsBlue: '#3E6FA8',
+  newsprint: '#DCD9CF',
   // The tank on a rooftop water tower. Weathered cedar, which is what those are actually made of,
   // and the one thing up there that isn't grey — a skyline of nothing but `rooftop` boxes reads as
   // one repeated smudge rather than as roofs with things on them. Deliberately the trunk's own

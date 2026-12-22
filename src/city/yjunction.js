@@ -330,11 +330,18 @@ function build({ kind, i, j, stem, plaza, upper, lower, closes, mid: midAt, foot
     geo.translate((p.x + q.x) / 2, h / 2, (p.z + q.z) / 2);
     return geo;
   };
-  if (kind === 'v') plantGreens(planting, { side, curve, toWorld, seed: hash01(centre.x, centre.z) });
+  // The square round the flatiron's point, and what the taxi can knock over on it.
+  let furniture = [];
+  if (kind === 'v') {
+    planting.trees.push(...SQUARE.trees.map((p) => toWorld(p.u, p.v)));
+    plantGreens(planting, { side, curve, toWorld, seed: hash01(centre.x, centre.z) });
+    const paved = (x, z) => { const { u, v } = toLocal(x, z); return v < curve(u, HALF_ROAD); };
+    furniture = SQUARE.props.map((p) => ({ kind: p.kind, ...toWorld(p.u, p.v ?? curve(p.u, HALF_ROAD + p.in)), paved }));
+  }
 
   const plan = {
     seam, pinless, mouths, traits,
-    kind, i, j, stem, plaza, upper, lower, closes, alongX, centre, mid, bulge, segs, green, planting, radius, shift,
+    kind, i, j, stem, plaza, upper, lower, closes, alongX, centre, mid, bulge, segs, green, planting, furniture, radius, shift,
     slideW, slideV,
     ends: { neg, pos, foot }, district: plaza ? null : upper[0].districtId,
     toWorld, toLocal, curve, upperOutline, lowerOutline,
@@ -434,6 +441,20 @@ function round(points) {
   });
   return out;
 }
+
+/**
+ * What stands on the square, in the junction's own frame: `u` across the stem and `v` down it, both from
+ * where the block's square corner would be. Trees for `city/props.js`, and the things the taxi can knock
+ * over for `game/streetprops.js`. The kerb pieces are placed by `u` alone, `in` behind the kerb there.
+ */
+export const SQUARE = {
+  trees: [{ u: 7.6, v: 1.9 }, { u: -7.6, v: 1.9 }, { u: 4.9, v: 3.6 }],
+  props: [
+    { kind: 'cafe', u: -0.2, v: 8.1 }, { kind: 'cafe', u: 2.8, v: 6.3 }, { kind: 'cafe', u: -2.7, v: 6.0 },
+    { kind: 'sandwich', u: 1.7, v: 9.7 },
+    { kind: 'newsbox', u: 6.1, in: 1 }, { kind: 'newsbox', u: 7.0, in: 1 },
+  ],
+};
 
 /**
  * The two greens beside a V's stem, planted: trees over most of each, thinning to nothing at the sharp

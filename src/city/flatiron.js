@@ -2,6 +2,11 @@
 // blunt end to the junction. A block that sharp has exactly one building anybody pictures on it, and it
 // is what makes the fork read as a fork from play zoom, where the kerb's own point is thirty pixels.
 //
+// A *little* one: two storeys on about half the ground, with a paved square left round its point for the
+// trees and the café tables (`SQUARE` in yjunction.js; the tables are knocked over by game/streetprops.js). The first
+// filled the block to the kerb at three storeys, and was the biggest and plainest thing on the island (Tyler,
+// 2026-12-22: "too big and domineering and one note").
+//
 // A plain convex polygon in plan, so everything here is written per wall: a wall is a run between two
 // corners with an outward normal, and the openings on it are the same quads and frames the rest of the
 // city's façades are made of (`facadeQuads`, `windowFrames`), handed that wall's own directions.
@@ -18,33 +23,23 @@ import { MAT, stampMat } from './procmat.js';
 
 const GROUND_H = 3.4;           // the city's shopfront storey
 const FLOOR_H = 2.6;
-const FLOORS = 2;               // over the shop: 9.2 to the roof, a storey over a typical neighbour
+const FLOORS = 1;               // over the shop: 6.6 to the roof, level with its neighbours
 const PARAPET = 0.6;
-const PAVEMENT = 1.3;           // the least of it between a wall and the kerb
-const NOSE_W = 1.9;             // the blunt end, wide enough for a door
-const NOSE_BACK = 5.3;          // ...and how far it stands behind the kerb's own point
+const NOSE_W = 1.8;             // the blunt end, wide enough for a door
+const NOSE_BACK = 9.2;          // ...and how far it stands behind the kerb's own point
 const BACK_V = -1.6;            // the rear wall, clear of the lots behind it
-const BACK_CUT = 1.7;           // the two rear corners, squared off: an 38° corner is a blade
+const BACK_CUT = 1.8;           // the two rear corners, squared off: a sharp one is a blade
+const BACK_W = 10.6;            // across the back
+
+const AWNING = { y0: 2.4, y1: 2.95, out: 0.95, drop: 0.25, stripe: 0.55 };
 
 const WIN = { w: 1.05, h: 1.45, pitch: 2.1, sill: 0.6 };
 const SHOP = { y0: 0.5, h: 1.9, pane: 1.5 };
 
 /** The wedge in plan, in the junction's own frame: `[{ u, v }]`, convex, nose last to first. */
 function wedge(plan) {
-  const tip = plan.curve(0, HALF_ROAD);
-  const nose = tip - NOSE_BACK;
-  // The kerb bows in toward the block, so a wall is held off it by its middle and not by its ends:
-  // the widest the back can be with every point of the wall still `PAVEMENT` clear.
-  const clear = (b) => {
-    for (let k = 0; k <= 20; k++) {
-      const u = NOSE_W / 2 + ((b - NOSE_W / 2) * k) / 20;
-      const v = nose + ((BACK_V + BACK_CUT - nose) * k) / 20;
-      if (v > plan.curve(u, HALF_ROAD + PAVEMENT)) return false;
-    }
-    return true;
-  };
-  let b = NOSE_W;
-  while (b < 16 && clear(b + 0.1)) b += 0.1;
+  const nose = plan.curve(0, HALF_ROAD) - NOSE_BACK;
+  const b = BACK_W / 2;
   return [
     { u: NOSE_W / 2, v: nose }, { u: b, v: BACK_V + BACK_CUT }, { u: b, v: BACK_V },
     { u: -b, v: BACK_V }, { u: -b, v: BACK_V + BACK_CUT }, { u: -NOSE_W / 2, v: nose },
@@ -98,9 +93,25 @@ function top(poly, y, col, inner = null) {
   return trianglesOf(tris, col);
 }
 
+/** A striped awning the width of a wall `length` long: a slope out from it, and a valance off its lip. */
+function awning(length, mid, { out, tan }, base) {
+  const wide = length - 0.5;
+  const n = Math.max(3, Math.round(wide / AWNING.stripe));
+  const at = (u, y, off) => [mid.x + tan[0] * u + out[0] * off, base + y, mid.z + tan[1] * u + out[1] * off];
+  return Array.from({ length: n }, (_, k) => {
+    const u0 = -wide / 2 + (wide * k) / n;
+    const u1 = u0 + wide / n;
+    const [a, b] = [at(u0, AWNING.y0, AWNING.out), at(u1, AWNING.y0, AWNING.out)];
+    const [d, e] = [at(u0, AWNING.y1, 0.03), at(u1, AWNING.y1, 0.03)];
+    const [g, h] = [at(u0, AWNING.y0 - AWNING.drop, AWNING.out), at(u1, AWNING.y0 - AWNING.drop, AWNING.out)];
+    return trianglesOf([[a, b, e], [a, e, d], [g, h, b], [g, b, a]], color(k % 2 ? 'cafeCanvas' : 'cafeGreen'));
+  });
+}
+
 /**
  * The building, as parts for the city's merged mesh, with `{ x, z, r }` to stamp them and raise the dust
- * from. `sink` hears about every pane, as `setPaneSink`'s do.
+ * from. `sink` hears about every pane, as `setPaneSink`'s do. `eaves` is the line the holiday lights hang
+ * on (game/holidaylights.js), which knows its other roofs as rectangles.
  */
 export function flatironParts(plan, sink = null) {
   let poly = wedge(plan).map((p) => plan.toWorld(p.u, p.v));
@@ -128,7 +139,7 @@ export function flatironParts(plan, sink = null) {
     parts.push(walls(ring, y, y + h, trim), top(ring, y + h, trim, poly));
   };
   ledge(base + GROUND_H - 0.25, 0.25, 0.14);
-  const crown = grow(poly, 0.42);
+  const crown = grow(poly, 0.35);
   const lip = grow(poly, 0.05);
   const deck = roof + 0.12;
   const head = roof + PARAPET;
@@ -152,7 +163,7 @@ export function flatironParts(plan, sink = null) {
     const dirs = { out: [n.x, n.z], tan: [n.z, -n.x] };
     const front = Math.abs(length - NOSE_W) < 1e-6;
     if (front) nose = { mid, dirs };
-    // The two squared-off corners and the back look at nothing but the green: windows, no shop.
+    // The two squared-off corners look at nothing but the trees, and the back at the green: windows, no shop.
     const bays = Math.max(1, Math.floor((length - 0.5) / WIN.pitch));
     const pitch = (length * 0.92) / bays;
     const w = Math.min(WIN.w, length - 0.7);
@@ -166,6 +177,7 @@ export function flatironParts(plan, sink = null) {
     if (front || length < 6 || Math.abs(plan.toLocal(mid.x, mid.z).u) < 0.5) return;
     const shop = { u: 0, y: base + SHOP.y0 + SHOP.h / 2, w: length * 0.84, h: SHOP.h, g: [0, 0, 0.4, 0.4] };
     glassAt([{ ...shop, panes: Math.round(shop.w / SHOP.pane) }], mid, dirs, 'shopfront', 'shop');
+    parts.push(...awning(length, mid, dirs, base));
   });
 
   // The door, at the point: the one address on the junction.
@@ -176,10 +188,10 @@ export function flatironParts(plan, sink = null) {
   put(1.2, doorH, 0.06, 'door');
 
   // A plant room toward the wide end, so the roof is not a bare grey wedge.
-  const hut = plan.toWorld(0, BACK_V + 3.2);
-  const room = new THREE.BoxGeometry(plan.alongX ? 3.4 : 2.2, 1.1, plan.alongX ? 2.2 : 3.4);
-  room.translate(hut.x, deck + 0.55, hut.z);
+  const hut = plan.toWorld(0, BACK_V + 2.1);
+  const room = new THREE.BoxGeometry(plan.alongX ? 1.6 : 2.2, 0.9, plan.alongX ? 2.2 : 1.6);
+  room.translate(hut.x, deck + 0.45, hut.z);
   parts.push(bakeColor(room.toNonIndexed(), color('rooftop')));
 
-  return { parts, x: cx, z: cz, r: 6, poly, top: head };
+  return { parts, x: cx, z: cz, r: 4.5, eaves: { corners: grow(poly, 0.41), deck: head } };
 }

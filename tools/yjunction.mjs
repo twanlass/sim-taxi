@@ -17,7 +17,9 @@ import { cornerSeen, createFareSystem } from '../src/game/fares.js';
 import { streetAt } from '../src/game/streettap.js';
 import { createRobbery } from '../src/game/robbery.js';
 import { findRoute, planOrigin } from '../src/game/route.js';
-import { createFreeDrive, FREE_TUNING } from '../src/game/freedrive.js';
+import { buildingBoxes, createFreeDrive, FREE_TUNING } from '../src/game/freedrive.js';
+import { buildHeightField } from '../src/game/sightline.js';
+import { createStreetProps, planSquareProps } from '../src/game/streetprops.js';
 import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
 
 const CITIES = Number(process.argv[2] ?? 120);
@@ -135,7 +137,8 @@ for (const [kind, seed, shape] of only < 0 ? CASES : [CASES[Number(process.argv[
   check(is('with no red run and no route lost'), reds === 0, `${reds}`);
   check(is('along the lanes it is drawn with'), widest < 0.3, `worst ${widest.toFixed(2)} off`);
 
-  // Nothing stands in the road. Walls below head height, against the arms and the stem.
+  // Nothing stands in the road. Walls below head height, against the arms and the stem. (A V's are set
+  // back behind the square.)
   const roads = net.edges.filter((e) => [...y.segs.arms, ...y.segs.stems].includes(e.segment))
     .flatMap((e) => Array.from({ length: Math.ceil(e.curve.length / 0.1) + 1 }, (_, k) => e.curve.at(Math.min(e.curve.length, k * 0.1))));
   const centre = (x, z) => {
@@ -153,7 +156,7 @@ for (const [kind, seed, shape] of only < 0 ? CASES : [CASES[Number(process.argv[
     near = Math.min(near, c);
     if (c < HALF_ROAD) inRoad += 1;
   }
-  check(is('no building stands over the kerb'), inRoad === 0 && near < HALF_ROAD + 3,
+  check(is('no building stands over the kerb'), inRoad === 0 && near < HALF_ROAD + (fork ? 6 : 3),
     `${inRoad} vertices in the road, nearest wall ${near.toFixed(2)} off the centreline`);
 
   // Nobody waits at it, and a tap on any of its arms names that arm.
@@ -164,6 +167,26 @@ for (const [kind, seed, shape] of only < 0 ? CASES : [CASES[Number(process.argv[
       `${mid.arms.length} arms, ${mid.radius}`);
     const short = [...into, ...outOf].filter((l) => l.length < 5).length;
     check(is('every lane at it has room for a car behind its line'), short === 0, `${short} under 5 units`);
+  }
+  // The square round the V's point (`SQUARE`): the building's wall in Joystick mode is a box, which must
+  // not reach past the kerb, and everything on the pavement goes over when the taxi drives into it.
+  if (fork) {
+    buildings.mesh.updateMatrixWorld();
+    const over = buildingBoxes(buildHeightField(buildings.mesh)).flatMap((b) => [[-1, -1], [1, -1], [1, 1], [-1, 1]]
+      .map(([a, c]) => ({ x: b.cx + a * b.hx, z: b.cz + c * b.hz }))).filter((p) => centre(p.x, p.z) < HALF_ROAD);
+    check(is('no invisible wall stands in the road'), over.length === 0, `${over.length} box corners past the kerb`);
+    const plan = planSquareProps(layout);
+    const stray = plan.filter((p) => !p.paved(p.x, p.z) || centre(p.x, p.z) < HALF_ROAD + 0.4).length;
+    check(is('the square is furnished, all of it on the pavement'), plan.length === 6 && stray === 0, `${plan.length}, ${stray} off it`);
+    const props = createStreetProps(new THREE.Scene(), plan, { rng: makeRng(3) });
+    const hits = [];
+    props.onSmash((h) => hits.push(h.kind));
+    for (const p of props.props) {
+      if (p.state === 'standing') props.update(STEP, { free: true, x: p.x, z: p.z, yaw: 0.4, v: 9 });
+    }
+    check(is('and every piece of it can be knocked over'), props.props.every((p) => p.state === 'falling') && hits.length === 6, hits.join(' '));
+    for (let t = 0; t < 60; t += STEP) props.update(STEP, { free: true, x: 999, z: 999, yaw: 0, v: 0 });
+    check(is('and comes back'), props.props.every((p) => p.state === 'standing' && p.body.geometry === p.whole), '');
   }
   let misnamed = 0;
   let taps = 0;

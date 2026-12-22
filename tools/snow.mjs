@@ -125,6 +125,10 @@ const strung = lights.count - bare;
 check('most roofs are strung', strung > 0.6 * 40 * 46 && strung < 40 * 46 * 3, `${strung} building bulbs`);
 const lit = createHolidayLights({ crowns: Array.from({ length: 200 }, (_, k) => ({ x: k * 7, y: 4, z: 0, r: 1.2, tx: k * 7, tz: 0 })) });
 check('about half the trees carry lights', lit.count > 0.25 * 200 * 10 && lit.count < 0.7 * 200 * 10, `${lit.count} crown bulbs`);
+// The flatiron's roof is five or six sided, handed over as its corners (city/flatiron.js).
+const eaves = { deck: 6, corners: [{ x: 1, z: 6 }, { x: 5, z: 0 }, { x: 5, z: -2 }, { x: -5, z: -2 }, { x: -5, z: 0 }, { x: -1, z: 6 }] };
+const wedge = createHolidayLights({ eaves });
+check('a roof that is not a rectangle is strung too', wedge.count > 60 && wedge.tufts > 100, `${wedge.count} bulbs, ${wedge.tufts} tufts`);
 check('a star on top of the fir', lights.star && lights.star.position.y > tiers.top, `${lights.star?.position.y.toFixed(2)}`);
 check('the lights are two draws', lights.meshes.length === 2);
 // The greenery: some strung roofs wound with garland, some hung with wreaths, two more draws.

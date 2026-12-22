@@ -3,9 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, bakeColors } from '../util/geo.js';
 import { color } from '../palette.js';
 
-// The two pieces of street furniture the taxi can swipe off the kerb (game/streetprops.js): a blue
-// post box and a hot dog cart under a striped umbrella, plus the things each one sprays when it
-// goes — letters and hot dogs.
+// The street furniture the taxi can knock over (game/streetprops.js): a blue post box and a hot dog cart
+// under a striped umbrella on the kerb, a café table, a sandwich board and a newspaper box on the square by
+// the V intersection, plus the things each one sprays when it goes — letters, hot dogs, stools, papers.
 //
 // Every model is built facing **+X**: local +X is the road, local Z runs along the kerb, and y = 0
 // is the pavement it stands on. The game turns them to their kerb.
@@ -93,17 +93,17 @@ export function hotDogCartGeometry() {
   // The pole, off the road-side edge of the counter, and the umbrella on it.
   const poleX = d / 2 - 0.1;
   box(parts, 0.05, pole - top, 0.05, poleX, top + (pole - top) / 2, 0, 'cartTrim');
-  parts.push(umbrellaCanopy(canopyR, canopyH, poleX, pole));
+  parts.push(umbrellaCanopy(canopyR, canopyH, poleX, pole, 'umbrellaA', 'umbrellaB'));
   box(parts, 0.06, 0.12, 0.06, poleX, pole + canopyH + 0.04, 0, 'cartTrim');
   return merged(parts);
 }
 
 /**
- * The umbrella: an open cone, eight gores alternating red and yellow, lit from above. Coloured by
+ * The umbrella: an open cone, eight gores alternating two colours, lit from above. Coloured by
  * the angle of each triangle's centroid rather than by index, so it does not depend on how three
  * orders the cone's faces.
  */
-function umbrellaCanopy(r, h, x, y) {
+function umbrellaCanopy(r, h, x, y, colA, colB) {
   const GORES = 8;
   const cone = new THREE.ConeGeometry(r, h, GORES, 1, true);
   cone.translate(0, h / 2, 0);
@@ -111,8 +111,8 @@ function umbrellaCanopy(r, h, x, y) {
   cone.dispose();
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
-  const a = color('umbrellaA');
-  const b = color('umbrellaB');
+  const a = color(colA);
+  const b = color(colB);
   for (let t = 0; t < pos.count; t += 3) {
     let cx = 0;
     let cz = 0;
@@ -140,5 +140,97 @@ export function hotDogGeometry() {
   box(parts, 0.3, 0.07, 0.13, 0, 0, 0, 'bun');
   box(parts, 0.38, 0.07, 0.07, 0, 0.03, 0, 'sausage');
   box(parts, 0.24, 0.02, 0.03, 0, 0.075, 0, 'mustard');
+  return merged(parts);
+}
+
+const drum = (parts, r0, r1, h, x, y, z, col, seg = 10) => {
+  const geo = new THREE.CylinderGeometry(r1, r0, h, seg);
+  geo.translate(x, y + h / 2, z);
+  parts.push(bakeColor(geo, color(col)));
+};
+
+export const CAFE = { top: 0.36, height: 0.52, pole: 1.45, canopyR: 0.86, canopyH: 0.34, stoolR: 0.62 };
+export const CAFE_HALF = { x: CAFE.top, z: CAFE.top };
+
+/**
+ * A café table under a green and white umbrella, with three stools round it. `stools: false` is the same
+ * table once it has been hit: the stools are its spray by then (`stoolGeometry`).
+ */
+export function cafeTableGeometry({ stools = true } = {}) {
+  const { top, height, pole, canopyR, canopyH, stoolR } = CAFE;
+  const parts = [];
+  drum(parts, 0.2, 0.2, 0.05, 0, 0, 0, 'cafeSteel');
+  drum(parts, 0.04, 0.04, pole - 0.05, 0, 0.05, 0, 'cafeSteel', 6);
+  drum(parts, top, top, 0.06, 0, height, 0, 'cafeCanvas', 12);
+  // The canopy is an open cone, so it is lined underneath: a table on its side shows the inside of it.
+  parts.push(umbrellaCanopy(canopyR, canopyH, 0, pole, 'cafeGreen', 'cafeCanvas'));
+  drum(parts, canopyR, canopyR * 0.98, 0.03, 0, pole - 0.03, 0, 'cafeGreen', 8);
+  if (stools) {
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2 + 0.5;
+      const stool = stoolGeometry();
+      stool.translate(Math.cos(a) * stoolR, 0, Math.sin(a) * stoolR);
+      parts.push(stool);
+    }
+  }
+  return merged(parts);
+}
+
+/** One of its stools, standing on y = 0. */
+export function stoolGeometry() {
+  const parts = [];
+  drum(parts, 0.14, 0.05, 0.3, 0, 0, 0, 'cafeSteel', 8);
+  drum(parts, 0.15, 0.15, 0.05, 0, 0.3, 0, 'cafeGreen', 10);
+  return merged(parts);
+}
+
+export const SANDWICH = { w: 0.5, h: 0.72, spread: 0.2 };
+export const SANDWICH_HALF = { x: SANDWICH.spread, z: SANDWICH.w / 2 };
+
+/** A sandwich board: two leaves hinged at the top, the menu chalked on the one the camera sees. */
+export function sandwichBoardGeometry() {
+  const { w, h, spread } = SANDWICH;
+  const parts = [];
+  const lean = Math.atan2(spread, h);
+  const leaf = (sign, list) => {
+    const own = [];
+    box(own, 0.04, h, w, 0, h / 2, 0, 'cafeGreen');
+    box(own, 0.02, h * 0.74, w * 0.8, sign * 0.025, h * 0.52, 0, 'door');
+    if (list) for (const [y, l] of [[0.74, 0.5], [0.58, 0.62], [0.44, 0.4], [0.3, 0.56]]) {
+      box(own, 0.02, 0.035, w * l, 0.035, h * y, 0, 'cafeCanvas');
+    }
+    for (const geo of own) {
+      // Feet out, heads together over the middle.
+      geo.rotateZ(sign * lean);
+      geo.translate(sign * spread, 0, 0);
+      parts.push(geo);
+    }
+  };
+  leaf(1, true);
+  leaf(-1, false);
+  return merged(parts);
+}
+
+export const NEWSBOX = { w: 0.42, d: 0.46, legs: 0.2, body: 0.66 };
+export const NEWSBOX_HALF = { x: NEWSBOX.w / 2, z: NEWSBOX.d / 2 };
+
+/** A newspaper box on a pedestal, with today's front page in its window. `col` is the paper's own. */
+export function newsboxGeometry(col) {
+  const { w, d, legs, body } = NEWSBOX;
+  const parts = [];
+  box(parts, w * 0.5, legs, d * 0.5, 0, legs / 2, 0, 'cafeSteel');
+  box(parts, w, body, d, 0, legs + body / 2, 0, col);
+  box(parts, w + 0.05, 0.05, d + 0.05, 0, legs + body + 0.025, 0, 'cafeSteel');
+  box(parts, 0.02, body * 0.42, d * 0.76, w / 2 + 0.01, legs + body * 0.66, 0, 'newsprint');
+  box(parts, 0.02, body * 0.08, d * 0.6, w / 2 + 0.025, legs + body * 0.78, 0, 'door');
+  box(parts, 0.02, 0.07, d * 0.5, w / 2 + 0.01, legs + body * 0.24, 0, 'cafeCanvas');
+  return merged(parts);
+}
+
+/** A folded newspaper. */
+export function newspaperGeometry() {
+  const parts = [];
+  box(parts, 0.34, 0.02, 0.26, 0, 0, 0, 'newsprint');
+  box(parts, 0.05, 0.025, 0.2, -0.1, 0.002, 0, 'door');
   return merged(parts);
 }
