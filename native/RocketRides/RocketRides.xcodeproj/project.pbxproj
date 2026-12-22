@@ -729,6 +729,7 @@
 		8C77F8FFD72AFB47D4FA0044 /* SplashPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashPlayer.swift; sourceTree = "<group>"; };
 		8C7CF936481C27C04AD6B81C /* Rain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rain.swift; sourceTree = "<group>"; };
 		8DEFCFAFA2B5FB49C5BABC2F /* splash.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = splash.json; sourceTree = "<group>"; };
+		8E2D56907624DC6013B88E36 /* Dev.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Dev.xcconfig; sourceTree = "<group>"; };
 		909099B35CE28FEC0BD674DA /* Blast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Blast.swift; sourceTree = "<group>"; };
 		90CABCAA0E115CAACF9715C4 /* people.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = people.json; sourceTree = "<group>"; };
 		9271F074FF41CC4F06ADF424 /* GameData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameData.swift; sourceTree = "<group>"; };
@@ -1154,6 +1155,7 @@
 			isa = PBXGroup;
 			children = (
 				B0B71ECEFF9C62B75EB532A5 /* Base.xcconfig */,
+				8E2D56907624DC6013B88E36 /* Dev.xcconfig */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -2054,7 +2056,7 @@
 		};
 		516ED50AFAEBEFC7723EC5D3 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = B0B71ECEFF9C62B75EB532A5 /* Base.xcconfig */;
+			baseConfigurationReference = 8E2D56907624DC6013B88E36 /* Dev.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
@@ -2150,7 +2152,7 @@
 		};
 		BE0420D735CF5FC53E4D8D03 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = B0B71ECEFF9C62B75EB532A5 /* Base.xcconfig */;
+			baseConfigurationReference = 8E2D56907624DC6013B88E36 /* Dev.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;

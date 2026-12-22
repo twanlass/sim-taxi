@@ -165,9 +165,12 @@ targets:
         type: folder
         buildPhase: resources
     preBuildScripts: *appPreBuild
+    # The spike builds from the Xcode app as the development id (Game Center off), so a Run there
+    # never installs the App Store id or posts to the real leaderboard. Back to Base.xcconfig, as
+    # the phone has it, before the TV target ships (docs/native.md, "tvOS").
     configFiles:
-      Debug: Config/Base.xcconfig
-      Release: Config/Base.xcconfig
+      Debug: Config/Dev.xcconfig
+      Release: Config/Dev.xcconfig
     settings:
       base:
         PRODUCT_NAME: RocketRides

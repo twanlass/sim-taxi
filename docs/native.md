@@ -2409,8 +2409,12 @@ compiled there. Not ported: `?firstpickup=classic`.
 ## tvOS: the Apple TV spike
 
 A second target, `RocketRidesTV` in `project.yml`: the same sources and the same baked `Data/` as
-the phone, tvOS 17, the same bundle id (one universal purchase) and the same `Base`/`Dev` xcconfig
-pair, so a Mac build is the development id. Solo, played with a PS4 controller; no multiplayer.
+the phone, tvOS 17. **For the spike it builds as the development id even from the Xcode app**
+(`Config/Dev.xcconfig` for both configurations, Game Center off), because a device build has to be
+run from Xcode: Xcode 27 keeps the developer account under Settings ▸ Apple Accounts, and a
+command-line `xcodebuild` cannot see that sign-in ("No Accounts"). **Before the TV target ships it
+goes back to `Config/Base.xcconfig`**, as the phone has it: the App Store id, one universal purchase,
+Game Center on. Solo, played with a PS4 controller; no multiplayer.
 Built on the Mac with:
 
 ```
