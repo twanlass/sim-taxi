@@ -219,7 +219,7 @@ import { streetAt, routeDrives, STREET_TAP_MAX_DETOUR } from './game/streettap.j
 import { createPathDrag } from './game/pathdrag.js';
 import { getActiveShot, getSeed, isSeedPinned, getRunSeed, getCarCount, getDifficultyPin, getDifficultyMode,
   getSafeMode, safeModeSource, getPixelRatioCap, getRenderScale, getSharpen,
-  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSnow, getHoliday, snowAllowed, snowForced, getSquallRampClassic, getLightningClassic, getSnowClearClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
+  getDiagnostics, getParcelsPin, getRain, getStorm, getSquall, getSnow, getHoliday, snowAllowed, snowForced, getSquallRampClassic, getLightningClassic, getSnowClearClassic, getSkatingClassic, getSunRaysClassic, getWetTyres, getWreckStyle, getFall, getFoliageClassic, getWater, getUturnStyle, getCrt } from './util/shot.js';
 import { createParcelSystem, TAP_MAX_DETOUR } from './game/parcels.js';
 import { createRobbery } from './game/robbery.js';
 import { createRadio, LOST_CALL, ROBBERY_CALL } from './game/radio.js';
@@ -1296,7 +1296,7 @@ const hoopers = createHoopers(scene, makeRng(runSeed + 313), props.court, { watc
 // ducks floating on it (game/rink.js). Run seed, like the ducks: who is out on the ice is the
 // situation.
 const frozenPond = holiday && props.pond?.shape === 'rink' ? props.pond : null;
-const rink = createRink(scene, makeRng(runSeed + 353), frozenPond, { watch: scatterWatch });
+const rink = createRink(scene, makeRng(runSeed + 353), frozenPond, { watch: scatterWatch, classic: getSkatingClassic() });
 // And the boom box on the lawn beside it, playing to them. Where it stands is the map's
 // (`planBoombox`, in the props stream without a draw); which notes it puts out is the run's.
 const boombox = createBoombox(scene, makeRng(runSeed + 317), props.boombox);
@@ -2685,6 +2685,7 @@ const freeSolid = steerFree && stick ? buildHeightField(
 const SKATE_WALL = new URLSearchParams(window.location.search).get('skatewall') !== 'classic';
 const TREE_WALL = !TREE_SWAY;
 const COP_WALL = new URLSearchParams(window.location.search).get('copwall') !== 'classic';
+const LTRAIN_POSTS = new URLSearchParams(window.location.search).get('ltrainposts') !== 'classic';
 const COP_CAPSULE_R = 1.0;
 const copCapsule = (() => {
   if (!COP_WALL || !donutSite?.carRect) return null;
@@ -2730,6 +2731,9 @@ const freeDrive = steerFree && stick ? createFreeDrive({
     ...(graveyard?.solids?.boxes ?? []),
   ],
   posts: [...(TREE_WALL ? bigTrunks : []), ...(graveyard?.solids?.posts ?? [])],
+  // The L's columns are steered round, not hit (`nudgeRoundPosts` in game/freedrive.js);
+  // `?ltrainposts=classic` drives through them as before.
+  nudgePosts: LTRAIN_POSTS ? lColumns.map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.COLUMN_W / 2 })) : [],
   capsules: copCapsule ? [copCapsule] : [],
   breakables: graveyard?.wall ?? null,
   onSmash: (hit) => smashGraveWall(hit),
@@ -4539,10 +4543,11 @@ collisions.onImpact(({ x, z, speed, closing, other }) => {
 //
 // Priced as a car hit is, off the speed straight into it (`impactDamage`, sim/collisions.js), at
 // `WALL_HIT_SHARE` of it: a wall that gives way is a softer stop than a car that does not. At the
-// gas's top (16) that is 15 HP, on Loco (24) 21. And it stacks like any other hit, so a taxi
+// gas's top (16) that is 6 HP, on Loco (24) 8 (was half a car hit, 15 and 21, until Tyler,
+// 2026-12-22: "tune down the damage the cemetery wall causes"). And it stacks like any other hit, so a taxi
 // already smoking can wreck on it (Tyler, 2026-10-06: "I want to preserve the big hits going fast
 // wreck the taxi"). The hole stays for the run; Play again rebuilds it.
-const WALL_HIT_SHARE = 0.5;
+const WALL_HIT_SHARE = 0.2;
 const graveWall = graveyard?.wall ?? null;
 const wallRubble = graveWall ? createWallBreak({ stone: paletteColor('graveWall'), cap: paletteColor('graveWallCap') }) : null;
 if (wallRubble) scene.add(wallRubble.group);
@@ -5639,8 +5644,11 @@ const riderFinder = wantsRiderChips
 const wantsTaxiFinder = new URLSearchParams(window.location.search).get('taxifinder') === 'classic';
 // The yellow triangle over an empty taxi (game/taximarker.js) — playtests, 2026-11-23: players could
 // not tell which car was theirs. `?taximarker=classic` takes it off.
+// Projected through the shake-free camera (Tyler, 2026-12-22: "keep it fixed position and not bounce
+// around as the taxi hits things"): a hit jolts the picture, and the triangle used to jolt with it,
+// a frame behind, which read as it rattling loose. `?taximarker=classic` still takes the whole marker off.
 const taxiMarker = new URLSearchParams(window.location.search).get('taximarker') === 'classic'
-  ? null : createTaxiMarker({ root: document.body, project: projectToScreen, taxi: traffic.taxi });
+  ? null : createTaxiMarker({ root: document.body, project: projectSteady, taxi: traffic.taxi });
 const taxiFinder = !wantsTaxiFinder ? null : createTaxiFinder({
   sun,
   hemi,
@@ -6252,7 +6260,16 @@ let moneyRoll = null;
 
 /** A world point in viewport pixels. The one place the NDC-to-pixels arithmetic lives. */
 function projectToScreen(x, y, z) {
-  const v = new THREE.Vector3(x, y, z).project(camera);
+  return projectThrough(camera, x, y, z);
+}
+
+/** projectToScreen with the camera shake left out (`steady` in game/camera.js). */
+function projectSteady(x, y, z) {
+  return projectThrough(controller.steady, x, y, z);
+}
+
+function projectThrough(cam, x, y, z) {
+  const v = new THREE.Vector3(x, y, z).project(cam);
   return {
     x: (v.x * 0.5 + 0.5) * viewport.width(),
     y: (-v.y * 0.5 + 0.5) * viewport.height(),

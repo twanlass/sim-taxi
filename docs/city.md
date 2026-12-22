@@ -923,8 +923,8 @@ building and throws sparks. Each pier-to-pier run is built as ~0.75 lengths in a
 (`createWall`), each with its own collision box (`breakables` in game/freedrive.js); a hit folds the
 lengths in its reach under the lawn, cuts the one standing either side to a ragged stump, throws
 the stone on as rubble (game/wallbreak.js) and takes down any graffiti that was on them. The hole
-stays for the run and Play again rebuilds the wall. The hit costs half what a car hit at the same
-speed into it does (`WALL_HIT_SHARE` in main.js, ~15 HP at the gas's top, ~21 on Loco) and stacks
+stays for the run and Play again rebuilds the wall. The hit costs a fifth of what a car hit at the
+same speed into it does (`WALL_HIT_SHARE` in main.js, ~6 HP at the gas's top, ~8 on Loco) and stacks
 like any other, so a smoking taxi can wreck on it. Only the corner piers are solid
 (`lotSolids`); the gates, the headstones and the statue go over under the car like a post box — cut to a
 stump (`createStanding`; a gate's lanterns go with it), stone and dust thrown on, nothing off its

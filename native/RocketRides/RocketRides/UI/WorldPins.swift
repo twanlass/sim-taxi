@@ -4,27 +4,24 @@
 // the siren glow and the tutorial's spotlight.
 import SwiftUI
 
-/// `#taxi-marker`: a yellow triangle bobbing over the cab's roof.
+/// `#taxi-marker`: a yellow triangle held still over the cab's roof.
 struct TaxiMarkerView: View {
     @ObservedObject var model: HUDModel
     static let W: CGFloat = 18
     static let H: CGFloat = 15
     static let STROKE: CGFloat = 1.5
-    static let GAP_PX: CGFloat = 10
+    static let GAP_PX: CGFloat = 22
 
     var body: some View {
         if let at = model.taxiMarker, model.inRun, !model.replaying {
             let vh = TaxiMarkerView.H + 2 * TaxiMarkerView.STROKE
-            TimelineView(.animation) { ctx in
-                // `taxi-marker-bob 1.1s ease-in-out infinite alternate`: 0 → -4px and back.
-                let phase = (ctx.date.timeIntervalSinceReferenceDate / 1.1).truncatingRemainder(dividingBy: 2)
-                let u = phase < 1 ? phase : 2 - phase
+            Group {
                 MarkerTriangle()
                     .fill(Color(hex: UIPalette.taxiBody))
                     .overlay(MarkerTriangle().stroke(Color(hex: UIPalette.taxiTrim), style: StrokeStyle(lineWidth: TaxiMarkerView.STROKE, lineJoin: .round)))
                     .frame(width: TaxiMarkerView.W, height: TaxiMarkerView.H)
                     .shadow(color: .black.opacity(0.35), radius: 0.75, x: 0, y: 1)
-                    .position(x: at.x, y: at.y - TaxiMarkerView.GAP_PX - vh / 2 - 4 * CubicBezier.easeInOut(u))
+                    .position(x: at.x, y: at.y - TaxiMarkerView.GAP_PX - vh / 2)
             }
             .opacity(model.taxiMarkerOn ? 1 : 0)
             .animation(.cssEase(0.25), value: model.taxiMarkerOn)

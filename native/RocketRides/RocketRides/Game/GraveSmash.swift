@@ -12,7 +12,7 @@ import Foundation
 // dust, stone, a thump, and nothing off its speed or its HP; so do the two gates, their lanterns'
 // glass (`graveyard-glow`) folded under the lawn with them. `?bot`'s immortality is not ported.
 
-private let WALL_HIT_SHARE = 0.5
+private let WALL_HIT_SHARE = 0.2
 private let MARKER_SMASH_V = 1.0
 // TaxiFx.swift's, main.js `BUMP_SHAKE`, `BUMP_SHAKE_PER_UNIT`.
 private let BUMP_SHAKE = 0.35

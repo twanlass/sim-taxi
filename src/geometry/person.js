@@ -235,6 +235,10 @@ export function shotPose(k) {
  * @param legs  trouser colour
  * @param hair  the slab on top of the head
  * @param hat   if given, a hard hat in this colour on top of the hair — brim and crown
+ * @param hairdo  `'long'` (hair down the back to the shoulders) or `'ponytail'`, on top of the slab;
+ *                null for the short crop everyone else has. The rink's girls (game/rink.js).
+ * @param skirt   a short skirt over the hips in the body's colour — a skating dress, with the torso.
+ * @param earmuffs  if given, earmuffs in this colour: a band over the crown and a pad on each ear.
  * @param pickable  the `userData.pickable` kind, or null for a figure that is scenery. The picker
  *                  works off an explicit target list (`fares.pickables()`), so a road worker is
  *                  unreachable either way — but a figure tagged as a passenger it can never be is
@@ -242,6 +246,7 @@ export function shotPose(k) {
  */
 export function createPerson({
   body = PALETTE.passenger, legs = LEGS, hair = HAIR, hat = null, pickable = 'passenger',
+  hairdo = null, skirt = false, earmuffs = null,
 } = {}) {
   const group = new THREE.Group();
 
@@ -260,6 +265,33 @@ export function createPerson({
     // a second head — at play zoom the silhouette is the only thing carrying it.
     box(0.86, 0.09, 0.86, 0, 3.29, 0, hat);
     box(0.56, 0.3, 0.56, 0, 3.48, 0, hat);
+  }
+  // The rink's girls. Every part is proud of whatever it lies against or buried in it, never level
+  // with it: two faces on one plane is a tie. The head is 0.62 a side about (0, 2.75, 0), the hair
+  // slab 0.68 x 0.2 at HAIR_Y, the torso 1.0 x 1.3 x 0.6 about y 1.8, and the face is +z.
+  if (hairdo === 'long') {
+    // Down the back of the head to the shoulders: a panel a shade narrower than the slab, so its
+    // sides are not the slab's sides, standing 0.07 off the back of the head.
+    box(0.64, 0.86, 0.16, 0, 2.8, -0.31, hair);
+  } else if (hairdo === 'ponytail') {
+    // Gathered high at the back and hanging: a knot, then the tail.
+    box(0.26, 0.22, 0.2, 0, 3.08, -0.4, hair);
+    box(0.2, 0.5, 0.16, 0, 2.78, -0.46, hair);
+  }
+  if (skirt) {
+    // Wider and deeper than the torso, its top buried in it, so it flares over the hips. It rides
+    // on `chest` with the torso, which pivots at the hip, so it folds forward with a skater's lean.
+    box(1.14, 0.36, 0.74, 0, 1.12, 0, body);
+  }
+  if (earmuffs) {
+    // A band over the crown 0.01 clear of the slab's top, down each side 0.01 clear of the slab's
+    // sides, to a pad over each ear whose inner face is buried in the head.
+    const top = HAIR_Y + HAIR_H / 2;
+    box(0.78, 0.07, 0.12, 0, top + 0.045, 0.02, earmuffs);
+    for (const side of [-1, 1]) {
+      box(0.06, 0.36, 0.12, side * 0.38, top - 0.14, 0.02, earmuffs);
+      box(0.17, 0.3, 0.3, side * 0.385, 2.8, 0.02, earmuffs);
+    }
   }
 
   const merged = mergeGeometries(bodyParts, false);
@@ -1041,6 +1073,52 @@ export function createPerson({
   }
 
   /**
+   * The rink's show-off (game/rink.js), three figures off one dial `k` 0..1 each — how far into the
+   * move the body is, so the caller eases in and out of it and the rink owns the timing, the travel
+   * and the turn. All three stand on the left skate; the right is the free leg.
+   *
+   * - `'spiral'`: the arabesque glide. The free leg lifts straight out behind (+x on a thigh is
+   *   back), the chest folds forward over the skate to balance it, the arms go out wide.
+   * - `'spin'`: the scratch spin. Upright, the free leg crossed in front with the knee bent, the
+   *   arms out wide at the start and drawn up overhead as `k` grows — which is what spins a real
+   *   skater faster, so the rink winds the spin up with the same `k`.
+   * - `'tuck'`: in the air on a jump: legs together, arms pulled in across the chest.
+   */
+  function iceTrick(kind, k = 1) {
+    const e = Math.max(0, Math.min(1, k));
+    if (kind === 'spiral') {
+      legL.rotation.set(0, 0, -0.04);
+      legR.rotation.set(1.35 * e, 0, 0.08 + 0.1 * e);
+      bend(0.12, 0.1 * (1 - e), -0.15, -0.15);
+      armL.rotation.set(0.15 * e, 0, -0.5 - 1.0 * e);
+      armR.rotation.set(0.15 * e, 0, 0.5 + 1.0 * e);
+      chest.rotation.set(0.28 + 0.6 * e, 0, 0);
+      group.rotation.set(0.06 * (1 - e), 0, 0);
+      group.position.set(0, -0.06, 0);
+    } else if (kind === 'spin') {
+      legL.rotation.set(0, 0, -0.02);
+      legR.rotation.set(-0.55, 0, -0.32);
+      bend(0, 1.2, -0.2 - 0.3 * (1 - e), -0.2 - 0.3 * (1 - e));
+      // Out wide to overhead: about Z through 1.4 to 2.9, and a touch forward on the way up.
+      armL.rotation.set(-0.15 * e, 0, -1.4 - 1.5 * e);
+      armR.rotation.set(-0.15 * e, 0, 1.4 + 1.5 * e);
+      chest.rotation.set(0.05, 0, 0);
+      group.rotation.set(0, 0, 0);
+      group.position.set(0, 0, 0);
+    } else {
+      legL.rotation.set(-0.15, 0, -0.03);
+      legR.rotation.set(-0.05, 0, 0.1);
+      bend(0.5, 0.3, -1.8, -1.8);
+      armL.rotation.set(-0.9, 0, 0.55);
+      armR.rotation.set(-0.9, 0, -0.55);
+      chest.rotation.set(0.05, 0, 0);
+      group.rotation.set(0, 0, 0);
+      group.position.set(0, 0, 0);
+    }
+    group.scale.setScalar(1);
+  }
+
+  /**
    * The back (−X) foot's sole, in the frame `group` hangs in — for a skater, the stance on the
    * deck. Read after `ride()` has posed the figure: it is where `plantFoot` starts from and goes
    * back to, so taking the foot off the board and putting it back never jumps.
@@ -1253,6 +1331,6 @@ export function createPerson({
     wave: hung(wave), board: hung(board), run: hung(run), hopIn: hung(hopIn), exit: hung(exit),
     bail: hung(bail), rest: hung(rest), idle: hung(idle), flee: hung(flee), surrender: hung(surrender),
     dive: hung(dive),
-    setOpacity, dribble, shoot, chase, watch, tumble, skate, ride, iceSkate, footAt, plantFoot, walk, stand,
+    setOpacity, dribble, shoot, chase, watch, tumble, skate, ride, iceSkate, iceTrick, footAt, plantFoot, walk, stand,
   };
 }

@@ -2477,6 +2477,16 @@ com.twanlass.rocketrides.native simTaxi.muted -string 1`).
   against the Siri Remote requirement.
 - **Performance on the 2021 and 2022 Apple TVs** is unmeasured (the 2017 one is below).
 
+## The L train's columns are steered round (port of `nudgeRoundPosts`)
+
+`FreeDrive.swift`'s `nudgeRoundPosts` is the web's line for line, run in the same place in the
+sub-step loop (before the push-out) with the same drawn-only nose lean. The columns come from
+`Data/game.json` `nudgePosts`, which `tools/gamestate.mjs` writes off `planLTrain`; the committed
+bake had that one key added in place (seed 71624, 18 columns) rather than re-baked, so the rest of
+the file is as stale or fresh as it was. Written off the web in the cloud and not compiled there.
+Not ported: `?ltrainposts=classic`.
+
+## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is
 out of date.
@@ -2790,3 +2800,16 @@ change does not bring half of it in. The port needs the arcs in the lane and rou
 the free-drive collider and lane assist, `nodeX`/`nodeZ` wherever Swift places something at a junction,
 the fares, fire and roadworks exclusions, and for
 the V the hairpin rule in `legalExits` and the skewed junctions' reach. Then delete that file and re-bake.
+
+## The rink's free skaters (port of #973)
+
+The holiday rink skates freely, as the web does since 2026-12-22 ([rendering.md](rendering.md#the-holidays--gameholidaylightsjs-the-fir-in-citypropsjs)):
+three or four skaters, the first two girls, the first a show-off doing spirals, jumps and spins.
+`Game/Rink.swift` carries both rinks, `createFreeRink` as `initFree`/`updateFree` with the rng drawn
+in the web's order, and the lanes behind `classic: true` (`?skating=classic`), which
+`tools/peopletrace` pins on both sides so its trace still compares. `Person.iceTrick` is the web's.
+A girl is cloned from `rink-girl-<coat>-<hair>-<hairdo>-<muffs>`: `tools/kit.mjs` bakes all 100
+(5 coats, 5 hairs, long or ponytail, white or pink muffs) beside the 25 plain specimens, which took
+the kit from 45.2 to 49.7 MB. Ported and baked in the cloud, **uncompiled**: the re-bake of
+`city.bin`, `kit.bin` and `game.json` also brings in #966's gas station (the only city draws that
+changed), with the bake tools still pinned to the plain grid.

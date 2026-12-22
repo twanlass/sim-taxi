@@ -157,6 +157,8 @@ const ice = rinkSurface(rinkPond);
 let offIce = 0;
 let worstIn = -Infinity;
 let touching = 0;
+const moves = new Set();
+let airborne = 0;
 for (let k = 0; k < 30 * 60; k++) {
   rink.update(1 / 30);
   for (const sk of rink.skaters) {
@@ -164,10 +166,35 @@ for (let k = 0; k < 30 * 60; k++) {
     worstIn = Math.max(worstIn, d);
     if (d > -0.4) offIce += 1;
   }
+  for (const sk of rink.skaters) if (sk.trick) moves.add(sk.trick);
+  airborne = Math.max(airborne, ...rink.skaters.map((sk) => sk.lift ?? 0));
   const at = rink.skaters.map((sk) => sk.holder.position);
   for (let a = 0; a < at.length; a++) for (let b = a + 1; b < at.length; b++) if (at[a].distanceTo(at[b]) < 0.8) touching += 1;
 }
-check('skaters on the frozen pond', rink.skaters.length >= 4, `${rink.skaters.length}`);
+check('three or four skaters on the frozen pond', rink.skaters.length >= 3 && rink.skaters.length <= 4, `${rink.skaters.length}`);
+const girls = rink.skaters.filter((sk) => sk.girl);
+const muffed = girls.filter((sk) => sk.person.group.getObjectByName('torso').geometry.attributes.position.count > 72);
+check('some of them girls, in earmuffs', girls.length >= 1 && muffed.length === girls.length, `${girls.length} girls, ${muffed.length} with the extra parts`);
+check('and one of them shows off: a spiral, a jump and a spin within the minute', ['spiral', 'jump', 'spin'].every((m) => moves.has(m)), [...moves].join(', ') || 'none');
+check('the jump leaves the ice', airborne > 0.5, `highest ${airborne.toFixed(2)}`);
+// Free skating, not a line: every skater's distance in from the boards wanders rather than holding.
+const spread = (() => {
+  const r = createRink(new THREE.Scene(), makeRng(9), rinkPond);
+  const lo = r.skaters.map(() => Infinity);
+  const hi = r.skaters.map(() => -Infinity);
+  for (let k = 0; k < 30 * 60; k++) {
+    r.update(1 / 30);
+    r.skaters.forEach((sk, i) => {
+      const d = roundRectDist(sk.x, sk.z, ice.hx, ice.hz, ice.rc);
+      lo[i] = Math.min(lo[i], d);
+      hi[i] = Math.max(hi[i], d);
+    });
+  }
+  return Math.min(...lo.map((l, i) => hi[i] - l));
+})();
+check('and they skate where they like, not round a lane', spread > 1, `least wander in from the boards ${spread.toFixed(2)}`);
+const lanes = createRink(new THREE.Scene(), makeRng(5), rinkPond, { classic: true });
+check('?skating=classic keeps the lanes', lanes.skaters.length >= 4 && lanes.skaters.every((sk) => sk.lane), `${lanes.skaters.length}`);
 check('and they never skate through each other', touching === 0, `${touching} frames of two skaters within 0.8`);
 check('and none of them ever reaches the boards', offIce === 0, `closest ${(-worstIn).toFixed(2)} in from the boards`);
 const lane = { hx: 5, hz: 2, r: 1 };

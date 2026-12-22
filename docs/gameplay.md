@@ -1479,8 +1479,11 @@ and the drop-off pin already say where the car is going, and the camera is follo
 
 It's a DOM element rather than a mesh so that it stays the same size in pixels at every zoom,
 reads over a tower standing between the taxi and the camera, and needs no shader on either
-renderer. Flat fill in `taxiBody` with a `taxiTrim` outline and no gloss, and it bobs 4px.
-`?taximarker=classic` takes it off.
+renderer. Flat fill in `taxiBody` with a `taxiTrim` outline and no gloss. Its point sits 22px
+above the roof and it holds still: no bob, and it's projected through a shake-free copy of the
+camera (`controller.steady`), so a hit jolts the city but not the triangle. Until 2026-12-22 it sat
+10px up, bobbed 4px and jolted with the camera shake a frame behind the car, which read as it
+rattling loose on every bump. `?taximarker=classic` takes it off.
 
 ## Steering
 
@@ -1744,6 +1747,13 @@ puts back the dark blurred well and the NES B and A discs.
   it along its travel, and it leans ~6° at the gas top on a damped spring and rings down in about a
   second (`kickSign` in city/gasstation.js, main.js `driveThroughSign`; one rotation on the CPU, not
   the trees' shader, because the sign is its own mesh). `?signsway=classic` makes it a post again.
+  The L train's columns are steered round instead (Tyler, 2026-12-22: "invisibly push the car around
+  them so you never hit / run through them"): from 6 units out (`NUDGE_LOOK`) the car slides sideways
+  off its line at a steady rate until its flank (the drawn half-width, 1.0) clears the shaft by 0.05
+  as it goes by, and then carries on parallel, 1.4 over at most. Position only — speed, heading, a drift and its chain
+  are untouched, and there is no thump or spark — with the drawn nose leaning up to 20° into the
+  sidestep (`nudgeRoundPosts` in game/freedrive.js). Aimed dead at one it goes the roomier side,
+  the right on a tie. `?ltrainposts=classic` drives through them.
   The median's small trees, the flower beds and the lamp posts are driven through
   too, without shaking: a tree or a median bed the car drives into (body radius plus 0.55 of the
   crown's, or up against a big tree's trunk under the classic posts) throws 6

@@ -265,6 +265,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?skatewall=classic` | Joystick mode drives through the skatepark's quarter pipes and funbox instead of stopping against them | | [gameplay.md](gameplay.md#steering) |
 | `?treesway=classic` | Joystick mode stops against the park and courtyard trees' trunks (posts of radius 0.6), and nothing shakes, instead of driving through the trees and setting them swaying | | [gameplay.md](gameplay.md#steering) |
 | `?signsway=classic` | Joystick mode stops against the gas station's pylon sign as a solid post, instead of driving through it and setting it waggling | | [gameplay.md](gameplay.md#steering) |
+| `?ltrainposts=classic` | Joystick mode drives through the L train's columns instead of being slid round them | | [gameplay.md](gameplay.md#steering) |
 | `?copwall=classic` | Joystick mode drives through the cruiser parked at the donut shop instead of sliding round a rounded capsule on it | | [gameplay.md](gameplay.md#steering) |
 | `?pondsplash=classic` | Joystick mode drives across the duck pond without a splash, spray or wet tracks out | | [gameplay.md](gameplay.md#steering) |
 | `?edgewall=classic` | Joystick mode's island edge back at the ring road's outer kerb, instead of 21.5 units past the ring road's centreline, halfway into the fade (5-by-6 city only; the big city always keeps the old line) | | [gameplay.md](gameplay.md#steering) |
@@ -377,6 +378,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?weatherat=` | Seconds: start an Arcade run's weather clock there, e.g. `?weather=snow&weatherat=60` for the snow a minute in (stepped forward through the rolls, so the same run seed lands the same weather) |
 | `?snowclear=classic` | No clearing in the falling snow round the taxi (the flakes as thick over the car as anywhere), and flakes sized in world units, growing as the camera zooms in, instead of keeping their play-zoom size on screen. See [rendering.md](rendering.md#a-snowstorm--the-holiday-weather-gamesnowjs) |
 | `?snowshader=classic` | The snow cover compiled into the materials only on a snow day, instead of into every prop shader and idle at cover 0. The A/B for its cost on a dry run. See [rendering.md](rendering.md#a-snowstorm--the-holiday-weather-gamesnowjs) |
+| `?skating=classic` | The holiday rink's four to six skaters going round in lanes, all in coats, instead of three or four skating freely, the girls in earmuffs and one of them doing spirals, jumps and spins. See [rendering.md](rendering.md#the-holidays--gameholidaylightsjs-the-fir-in-citypropsjs) |
 | `?pond=classic` | The lobed round duck pond instead of the rink-shaped one (which freezes into a skating rink under snow). See [city.md](city.md#a-duck-pond) |
 | `?fall=off` | Summer trees instead of autumn (under snow the trees are green unless `?fall` is given) |
 | `?finishes` | Paints each car finish a flat false colour, to check what the geometry tagged as what |

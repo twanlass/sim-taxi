@@ -576,6 +576,42 @@ final class Person {
         group.setScalar(1)
     }
 
+    /// The rink's show-off (game/rink.js): `iceTrick(kind, k)`, k 0..1 how far into the move.
+    /// "spiral" the arabesque glide, "spin" the scratch spin (arms overhead as k grows), "tuck" in
+    /// the air on a jump. Numbers as the web's.
+    func iceTrick(_ kind: String, _ k: Double = 1) {
+        let e = max(0, min(1, k))
+        if kind == "spiral" {
+            legL.rotation = T3Vec(0, 0, -0.04)
+            legR.rotation = T3Vec(1.35 * e, 0, 0.08 + 0.1 * e)
+            bend(0.12, 0.1 * (1 - e), -0.15, -0.15)
+            armL.rotation = T3Vec(0.15 * e, 0, -0.5 - 1.0 * e)
+            armR.rotation = T3Vec(0.15 * e, 0, 0.5 + 1.0 * e)
+            chest.rotation = T3Vec(0.28 + 0.6 * e, 0, 0)
+            group.rotation = T3Vec(0.06 * (1 - e), 0, 0)
+            group.position = T3Vec(0, -0.06, 0)
+        } else if kind == "spin" {
+            legL.rotation = T3Vec(0, 0, -0.02)
+            legR.rotation = T3Vec(-0.55, 0, -0.32)
+            bend(0, 1.2, -0.2 - 0.3 * (1 - e), -0.2 - 0.3 * (1 - e))
+            armL.rotation = T3Vec(-0.15 * e, 0, -1.4 - 1.5 * e)
+            armR.rotation = T3Vec(-0.15 * e, 0, 1.4 + 1.5 * e)
+            chest.rotation = T3Vec(0.05, 0, 0)
+            group.rotation = T3Vec(0, 0, 0)
+            group.position = T3Vec(0, 0, 0)
+        } else {
+            legL.rotation = T3Vec(-0.15, 0, -0.03)
+            legR.rotation = T3Vec(-0.05, 0, 0.1)
+            bend(0.5, 0.3, -1.8, -1.8)
+            armL.rotation = T3Vec(-0.9, 0, 0.55)
+            armR.rotation = T3Vec(-0.9, 0, -0.55)
+            chest.rotation = T3Vec(0.05, 0, 0)
+            group.rotation = T3Vec(0, 0, 0)
+            group.position = T3Vec(0, 0, 0)
+        }
+        group.setScalar(1)
+    }
+
     /// Where the left foot is, in the frame `group` stands in.
     func footAt() -> T3Vec {
         group.updateMatrix()
