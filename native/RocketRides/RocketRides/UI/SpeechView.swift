@@ -203,6 +203,59 @@ private struct LiveTag: View {
     }
 }
 
+/// speech.js `show`'s `perch` (`.speech-perched`): the docked card stood on its talker instead, its
+/// pointer on them — above the point over the marker when that fits on the glass, else beside the
+/// channel's lower `beside` point (Tyler, 2026-12-22: "put the actual speech bubble on the marker").
+/// No tag. Placed off the finished line's size, which the web measures from the card and this
+/// measures from the text view the card lays out (`SpeechCard`: 16/13 padding around it).
+private struct PerchedCard: View {
+    var channel: HUDModel.SpeechChannel
+    var fallback: CGPoint
+    @ObservedObject var anchors: AnchorLive
+    var title: String
+    var parsed: (text: String, runs: [Speech.Run])
+    var shown: Int
+    var layout: HUDLayout
+    var open: Bool
+
+    private static func cardSize(_ title: String, _ parsed: (text: String, runs: [Speech.Run])) -> CGSize {
+        let v = SpeechTextUIView(frame: .zero)
+        v.maxWidth = 300 - 32
+        v.parsed = parsed
+        v.shown = parsed.text.count
+        let text = v.intrinsicContentSize
+        let titleH: CGFloat = title.isEmpty ? 0 : 7.35 + 6.5
+        return CGSize(width: text.width + 32, height: text.height - SpeechTextUIView.DESCENT + titleH + 26)
+    }
+
+    var body: some View {
+        let size = PerchedCard.cardSize(title, parsed)
+        let vw = layout.size.width, vh = layout.size.height, safe = layout.safe
+        var at = anchors.points[channel] ?? fallback
+        let fits = at.y - Speech.POINTER_GAP - size.height >= safe.top + Speech.HUD_TOP && at.y <= vh - safe.bottom
+            && at.x >= safe.left && at.x <= vw - safe.right
+        if !fits, let low = anchors.beside[channel] { at = low }
+        let place = Speech.placeSpeech(tx: at.x, ty: at.y, size.width, size.height, vw, vh, safe, beside: true)
+        return ZStack(alignment: .topLeading) {
+            // `.speech-glass.speech-perched .speech-pointer`: the glass's white, from the card's edge.
+            TagPointer()
+                .fill(Color.white.opacity(0.82))
+                .frame(width: 11.4, height: Speech.POINTER_H)
+                .offset(y: Speech.POINTER_H / 2 - Speech.POINTER_SINK)
+                .rotationEffect(.radians(place.angle - .pi / 2), anchor: .center)
+                .position(x: place.px, y: place.py)
+            SpeechCard(title: title, parsed: parsed, shown: shown)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        // `.speech-body`: grows out of the pointer, `scale(0.8)` to 1; leaves at 0.9.
+        .scaleEffect(open ? 1 : 0.8, anchor: UnitPoint(x: place.px / max(size.width, 1), y: place.py / max(size.height, 1)))
+        .opacity(open ? 1 : 0)
+        .animation(open ? .pop(0.26) : .cssEase(0.2), value: open)
+        .position(x: place.left + size.width / 2, y: place.top + size.height / 2)
+    }
+}
+
 /// `.speech-tag-pin`: the 24px tag over the talker, three dots bobbing, its point toward them.
 struct SpeechTag: View {
     var anchor: CGPoint
@@ -287,10 +340,18 @@ struct SpeechBubbleView: View {
                         if !finished && Date().timeIntervalSince(began) < (times.last ?? 0) { finished = true } else { actions.speechDismissed(channel) }
                     }
                 }
-                if let anchor = b.anchor {
+                if let anchor = b.anchor, !b.perched {
                     LiveTag(channel: channel, fallback: anchor, anchors: anchors, quest: b.quest, layout: layout, open: open)
                 }
-                if !b.tagOnly {
+                if b.perched, let anchor = b.anchor {
+                    TimelineView(.animation(paused: finished)) { ctx in
+                        let t = ctx.date.timeIntervalSince(began)
+                        let shown = finished ? parsed.text.count : times.filter { $0 <= t }.count
+                        PerchedCard(channel: channel, fallback: anchor, anchors: anchors, title: b.title, parsed: parsed,
+                                    shown: shown, layout: layout, open: open)
+                            .onChange(of: shown >= parsed.text.count) { done in if done { finished = true } }
+                    }
+                } else if !b.tagOnly {
                     let floor = b.storyFloor ? Speech.storyDockFloor(layout.size.height) : Speech.defaultDockFloor(layout.size.height)
                     // Paused once typed. A line that arrives already typed out is drawn by a paused
                     // timeline that never reports the card's size, and docks off centre at the

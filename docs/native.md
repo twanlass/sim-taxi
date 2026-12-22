@@ -2381,6 +2381,17 @@ read which way the two roads run off `approach.d` and `merge.d` (`shortOfMouth`)
 front, is `LotSite.reverse` (a `LotWay`), and each car in the lot carries the `LotWay` it is on.
 Not ported: `?signsway=classic`.
 
+## The rider's hail stands on the rider (port of #965)
+
+The tutorial's "Hey! Taxi!" is perched rather than docked: `Tutorial` calls `bubble.perch(true)`
+before the line (untitled), `CoachBubble.perched` carries it to `ShellBridge`, which also feeds the
+lower aim point (`Tutorial.besidePoint`, the rider's shoulders at `RIDER_SIDE_Y`) into
+`AnchorLive.beside`. `SpeechView`'s `PerchedCard` draws the card with its pointer, above the point
+over the marker when it fits on the glass and otherwise beside the rider (`placeSpeech`'s
+`beside`), and no tag. Its size is measured off `SpeechTextUIView` rather than the drawn card.
+Not ported: `?hailbubble=classic`, and the web's "a tap on the card picks the rider" (a tap
+anywhere still answers the line, as before).
+
 ## The first rider ahead of the taxi (port of the web's `FIRST_PICKUP_AHEAD`)
 
 `FareSystem.pickAhead` draws the run's first pickup off the exits the taxi may legally take at its
