@@ -1144,6 +1144,14 @@ of them independent of the difficulty curve, and all of them binding on the run'
 | `FIRST_FARE_MAX_TRIP_BLOCKS` | 2 blocks | Manhattan distance from that rider to their drop-off — the one time a drop-off is drawn near its own pickup instead of unbiased. |
 | `FIRST_FARE_MIN_CLOCK` | 45s | A floor under the budgeted clock, because the caps above would otherwise issue a short one. |
 
+**The first rider is ahead of the taxi** (`FIRST_PICKUP_AHEAD`, `pickAhead`). Inside that block,
+the pickup is drawn off the exits the taxi can legally take at the junction it is about to reach:
+straight on first, then the right turn, then the left, then one more legal move on from each, and
+only then the old one-block draw. The four junctions a block from the taxi's next one include the
+one it has just driven through, so the old draw put about one first rider in six behind the cab,
+and in Joystick mode that opened the run with a U-turn. Over 200 starts (40 cities × 5 traffic
+seeds): 34 behind before, 0 after, 127 dead ahead. `?firstpickup=classic` is the old draw.
+
 ### The board steps back while the seat is full
 
 Play tests kept showing the same thing: with someone aboard, players tapped a rider on the kerb

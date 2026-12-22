@@ -2377,6 +2377,13 @@ over the marker when it fits on the glass and otherwise beside the rider (`place
 Not ported: `?hailbubble=classic`, and the web's "a tap on the card picks the rider" (a tap
 anywhere still answers the line, as before).
 
+## The first rider ahead of the taxi (port of the web's `FIRST_PICKUP_AHEAD`)
+
+`FareSystem.pickAhead` draws the run's first pickup off the exits the taxi may legally take at its
+next junction (straight, right, left), then one legal move further on, before the old one-block
+draw; `FIRST_PICKUP_AHEAD` in `Fares.swift` turns it off. Written off the web in the cloud and not
+compiled there. Not ported: `?firstpickup=classic`.
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is

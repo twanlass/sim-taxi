@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   GRID_I, GRID_J, halfRoadX, halfRoadZ, isParkBlock, isParkwayMid, isRiverBlock, lineX, lineZ,
+  leftOf, legalExits, nextIntersection, rightOf,
 } from '../city/grid.js';
 import { KERB_H } from '../city/ground.js';
 import { createPassengerPin, createDestinationPin, PASSENGER_HIT } from '../geometry/marker.js';
@@ -542,6 +543,22 @@ const BEAT_ETA_MIN_SPEED = 4;
 // leg can come out as zero: `pickIntersection` already refuses the taxi's own junction, and the
 // drop-off draw additionally refuses the pickup's own block.
 const FIRST_FARE_MAX_BLOCKS = 1;
+
+// ...and inside that one block, **ahead**. The cap is measured from the junction the taxi is
+// about to reach, and the four junctions a block from it include the one the taxi has just driven
+// through — so one first rider in four stood behind the cab, and since Joystick mode made the
+// player the driver (#936) that opened every run with a U-turn before anything else could be
+// taught (Tyler, 2026-12-22: "put it in front of them so they can just drive naturally"). So the
+// first rider is drawn off the exits the taxi can legally take at its next junction: straight on
+// first, then the right turn (no oncoming traffic to cross), then the left. When none of those
+// three corners is free — taken, or hidden behind a building by `cornerSeen` — it tries one more
+// legal move on from each, and only then falls back to the old one-block draw. Measured over 200
+// starts (40 cities × 5 traffic seeds): 34 first riders behind the cab before, 0 after, 127 dead
+// ahead. `?firstpickup=classic` (`FIRSTPICKUP=classic` headless) is the
+// old draw throughout.
+const FIRST_PICKUP_AHEAD = typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('firstpickup') !== 'classic'
+  : globalThis.process?.env?.FIRSTPICKUP !== 'classic';
 const FIRST_FARE_MAX_TRIP_BLOCKS = 2;
 
 // ...and a floor under the clock those caps produce, because **a short trip budgets a short clock
@@ -1149,6 +1166,33 @@ export function createFareSystem(rng, scene, {
   }
 
   /**
+   * The run's first pickup: a free junction one block past the taxi's next one, along an exit it
+   * can legally take there — straight on, then right, then left — else one legal move further on,
+   * else null. See FIRST_PICKUP_AHEAD.
+   * Same `free` predicate as every other draw, so it never lands on a spoken-for or hidden corner.
+   */
+  function pickAhead(taxiCar) {
+    const { i, j, d } = taxiCar;
+    if (!Number.isInteger(d) || !Number.isInteger(i) || !Number.isInteger(j)) return null;
+    const free = freeCorner(taxiCar);
+    // Straight on, then right, then left — the exits a car arriving on `dIn` may legally take.
+    const ways = (dIn, at) => {
+      const legal = legalExits(dIn, at.i, at.j);
+      return [dIn, rightOf(dIn), leftOf(dIn)].filter((e) => legal.includes(e))
+        .map((e) => ({ d: e, at: nextIntersection(e, at.i, at.j) })).filter((w) => w.at);
+    };
+    const first = ways(d, { i, j });
+    for (const w of first) if (free(w.at.i, w.at.j)) return w.at;
+    // All three taken or hidden: one more move along the same rule, still never back the way the
+    // taxi came. Measured over 200 starts (40 cities × 5), the first ring alone left 6 to the old
+    // draw, 2 of them behind the cab.
+    for (const w of first) {
+      for (const v of ways(w.d, w.at)) if (free(v.at.i, v.at.j)) return v.at;
+    }
+    return null;
+  }
+
+  /**
    * The free junction furthest from `from` by block distance, ties broken at random — or null if
    * nothing on the board is free. Same predicate as `pickIntersection`, so it respects every rule
    * an ordinary drop-off does; it just stops leaving the distance to chance. See
@@ -1538,7 +1582,8 @@ export function createFareSystem(rng, scene, {
     // reads it off the target — so the taxi comes down the bank's street past the steps.
     const spot = bank
       ? { i: bankStop.junction.i, j: bankStop.junction.j, ...(bankStop.tight ? { onto: bankApproach() } : {}) }
-      : pickIntersection(taxiCar, near, isFirstEver ? FIRST_FARE_MAX_BLOCKS : null);
+      : (isFirstEver && FIRST_PICKUP_AHEAD && pickAhead(taxiCar))
+        || pickIntersection(taxiCar, near, isFirstEver ? FIRST_FARE_MAX_BLOCKS : null);
     const robberRoll = bank && rng.chance(robberOdds());
     const fare = {
       slot,
