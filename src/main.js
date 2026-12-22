@@ -4539,10 +4539,11 @@ collisions.onImpact(({ x, z, speed, closing, other }) => {
 //
 // Priced as a car hit is, off the speed straight into it (`impactDamage`, sim/collisions.js), at
 // `WALL_HIT_SHARE` of it: a wall that gives way is a softer stop than a car that does not. At the
-// gas's top (16) that is 15 HP, on Loco (24) 21. And it stacks like any other hit, so a taxi
+// gas's top (16) that is 6 HP, on Loco (24) 8 (was half a car hit, 15 and 21, until Tyler,
+// 2026-12-22: "tune down the damage the cemetery wall causes"). And it stacks like any other hit, so a taxi
 // already smoking can wreck on it (Tyler, 2026-10-06: "I want to preserve the big hits going fast
 // wreck the taxi"). The hole stays for the run; Play again rebuilds it.
-const WALL_HIT_SHARE = 0.5;
+const WALL_HIT_SHARE = 0.2;
 const graveWall = graveyard?.wall ?? null;
 const wallRubble = graveWall ? createWallBreak({ stone: paletteColor('graveWall'), cap: paletteColor('graveWallCap') }) : null;
 if (wallRubble) scene.add(wallRubble.group);
