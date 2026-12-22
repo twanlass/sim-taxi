@@ -80,7 +80,7 @@ const arg = (name) => {
 // trees on one spot, two roofs at one height) gets a fair number of chances to happen. 30 were
 // swept when this was written and found nothing these six do not.
 // The last two are the ones with a V intersection (city/yjunction.js), one of each way it runs.
-const SEEDS = [1, 7, 11, 16, 23, 29, 121, 142];
+const SEEDS = [1, 7, 11, 16, 23, 29, 121, 296];
 
 /** The static city, in main.js's order and off main.js's seed offsets. */
 function buildCity(seed) {

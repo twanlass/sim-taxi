@@ -48,7 +48,7 @@ check('most cities have a Y', found > CITIES * 0.6, `${found} of ${CITIES}`);
 check('and none of them is cut off by it', cutOff === 0, `${cutOff}`);
 check('both kinds turn up: against a park, and with a plaza', kinds.park && kinds.plaza, JSON.stringify(kinds));
 
-// The V comes with a Y or not at all, across the river and on the other side of town. One seed in 37 has
+// The V comes with a Y or not at all, across the river and on the other side of town. One seed in 70 has
 // room for both, which main.js rolls for; `accept` is what makes that affordable, so it is what looks here.
 let pairs = 0;
 let apart = 0;
@@ -64,7 +64,7 @@ for (let seed = 1; seed <= SWEEP; seed++) {
   if (!isCityConnected()) severed += 1;
   forks[v.alongX ? 'V down the map' : 'V across it'] ??= seed;
 }
-check('a city with a Y and a V turns up often enough to roll for', pairs >= SWEEP / 80, `${pairs} of ${SWEEP}`);
+check('a city with a Y and a V turns up often enough to roll for', pairs >= SWEEP / 150, `${pairs} of ${SWEEP}`);
 check('the two always in opposite corners', apart === pairs, `${apart} of ${pairs}`);
 check('and never one that is cut off by them', severed === 0, `${severed}`);
 check('a V runs both ways', Object.keys(forks).length === 2, JSON.stringify(forks));

@@ -10,7 +10,7 @@ export function lotBoundsOf(b, e = SIDEWALK_EXTRA) {
   return { x0, z0, x1, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 };
 }
 import { planCentralPark } from './centralpark.js';
-import { planRiver, setRiverCrossings } from './river.js';
+import { drawbridgeLine, planRiver, setRiverCrossings } from './river.js';
 import { roadNetFromGrid, setCityNetwork } from './roadnet.js';
 import { installBends, planBends } from './yjunction.js';
 import { chooseGarageBlock } from './garage.js';
@@ -313,7 +313,7 @@ export function createLayout(rng, { accept = () => true } = {}) {
   // them close a street or three, which `planBends` adds to the closures and tells the grid about.
   const shut = [...closed, ...river.closed];
   const taken = shut.length;
-  blocks.bends = planBends(blocks, shut);
+  blocks.bends = planBends(blocks, shut, drawbridgeLine());
   closed.push(...shut.slice(taken));
   if (!accept(blocks.bends)) return null;
   // The two blocks a V cuts back to triangles carry no buildings: a lawn each (`plantGreen` in

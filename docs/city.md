@@ -1398,10 +1398,14 @@ the junction and hid it.
 **No turn round the point.** From one arm into the other is a 130° hairpin on a 2-unit radius, so
 `legalExits` and the network both leave it out (`HAIRPIN` in roadnet.js). Free driving can still do it.
 
-**One seed in 37 has room for the pair.** main.js rolls for one, up to 200 tries, turning a city down
-before its network is baked (`accept` in `createLayout`): 14 ms in the middle and 76 at the 99th
-percentile over 300 loads, in Node on a desktop core. One load in 240 runs out and settles for the Y
-alone. The bank turned up in 25 of 30 such cities against 27 of the first 30 seeds, and every other
+**The drawbridge keeps its runway.** Mega Air flies over the far bank's junction and comes down on the
+street straight on from it, so neither the V nor the Y it is paired with may close or bend that street.
+Without the rule the V took the stunt out of a third of its cities.
+
+**One seed in 70 has room for the pair.** main.js rolls for one, up to 300 tries, turning a city down
+before its network is baked (`accept` in `createLayout`): 25 ms in the middle and 160 at the 99th
+percentile over 300 loads, in Node on a desktop core. One load in 75 runs out and settles for the Y
+alone. The bank turned up in 15 of 17 such cities against 27 of the first 30 seeds, and every other
 landmark as often as ever.
 
 ## Park districts close roads

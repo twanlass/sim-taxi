@@ -91,14 +91,19 @@ export const vJunction = () => current.find((b) => b.kind === 'v') ?? null;
  * town; of the pairs the best-scored wins. A city with no such pair keeps the Y it would have had.
  *
  * `closed` is every segment shut so far. A site that shuts more pushes them on here and tells the
- * grid, and it is only taken if the router can still get everywhere.
+ * grid, and it is only taken if the router can still get everywhere. `drawbridge` is the line it is on.
  */
-export function planBends(blocks, closed) {
+export function planBends(blocks, closed, drawbridge = null) {
   if (YJUNCTION_CLASSIC) return [];
   const ys = sitesFor(blocks, 'y');
   const vs = VJUNCTION_CLASSIC ? [] : sitesFor(blocks, 'v');
   const south = (s) => s.j > riverRow();
-  const pairs = vs.flatMap((v) => ys
+  // Nor may either of them take the street a taxi comes down on off the drawbridge: with the far bank's
+  // straight on closed there is no Mega Air at all (`stuntVerdict` in sim/traffic.js), and it lands
+  // on an arc if that is what is there. A V did one or the other in 54 of 96 cities before this.
+  const runway = landingStreets(drawbridge);
+  const spares = (s) => ![...s.closes, ...s.arms].some((key) => runway.includes(key));
+  const pairs = vs.filter(spares).flatMap((v) => ys.filter(spares)
     .filter((y) => south(y) !== south(v) && lineX(y.i) * lineX(v.i) < 0)
     .map((y) => [y, v]));
   pairs.sort((p, q) => (p[0].score + p[1].score) - (q[0].score + q[1].score));
@@ -116,6 +121,14 @@ export function planBends(blocks, closed) {
     setClosedSegments(closed);
   }
   return [];
+}
+
+/** The segments straight on from each end of the drawbridge. */
+function landingStreets(line) {
+  if (line === null) return [];
+  const row = riverRow();
+  return [[row - 1, row], [row + 1, row + 2]].filter(([a, b]) => a >= 0 && b <= GRID_J)
+    .map(([a, b]) => segmentKey(line, a, line, b));
 }
 
 /** Every junction a Y or a V would fit, best first. */
@@ -145,13 +158,14 @@ function sitesFor(blocks, kind) {
         const far = Math.hypot(x - home.cx, z - home.cz);
         const hidden = dirSign(stem) > 0;
         const topKey = () => { const n = nextIntersection(top, i, j); return segmentKey(i, j, n.i, n.j); };
+        const armKeys = arms.map((d) => nextIntersection(d, i, j)).map((n) => segmentKey(i, j, n.i, n.j));
         const built = (b) => b?.type === 'built';
         if (kind === 'v') {
           const site = forkSite({ i, j, stem, arms, upper, lower, foot: [cell(-1, 1), cell(1, 1)] });
           // Only ever with the stem toward the camera, so the point faces it. The other way round the
           // building at the point stood in front of the junction, and what the player saw of the V was
           // the back of it.
-          if (site && hidden) sites.push({ ...site, closes: [topKey(), ...site.closes], score: far });
+          if (site && hidden) sites.push({ ...site, arms: armKeys, closes: [topKey(), ...site.closes], score: far });
           continue;
         }
         if (!lower.every(built)) continue;
@@ -159,7 +173,7 @@ function sitesFor(blocks, kind) {
           && upper[0].districtId !== null && upper[0].districtId === upper[1].districtId;
         const plaza = !isSegmentClosed(i, j, top) && upper.every(built);
         if (!parked && !plaza) continue;
-        sites.push({ kind, i, j, stem, plaza, upper, lower, closes: plaza ? [topKey()] : [],
+        sites.push({ kind, i, j, stem, plaza, upper, lower, arms: armKeys, closes: plaza ? [topKey()] : [],
           score: far + (plaza ? PLAZA_COST : 0) + (hidden ? HIDDEN_COST : 0) });
       }
     }
@@ -191,7 +205,7 @@ function forkSite({ i, j, stem, arms, upper, lower, foot }) {
 }
 
 /** Everything the rest of the city asks of a chosen site. */
-function build({ kind, i, j, stem, plaza, upper, lower, mid: midAt, foot: footBlocks }, blocks) {
+function build({ kind, i, j, stem, plaza, upper, lower, closes, mid: midAt, foot: footBlocks }, blocks) {
   const { lead, arrive, radius, shift } = kind === 'v' ? V_SHAPE : Y_SHAPE;
   const slideW = radius * Math.sin(lead);
   const slideV = radius * Math.cos(lead);
@@ -320,7 +334,7 @@ function build({ kind, i, j, stem, plaza, upper, lower, mid: midAt, foot: footBl
 
   const plan = {
     seam, pinless, mouths, traits,
-    kind, i, j, stem, plaza, upper, lower, alongX, centre, mid, bulge, segs, green, planting, radius, shift,
+    kind, i, j, stem, plaza, upper, lower, closes, alongX, centre, mid, bulge, segs, green, planting, radius, shift,
     slideW, slideV,
     ends: { neg, pos, foot }, district: plaza ? null : upper[0].districtId,
     toWorld, toLocal, curve, upperOutline, lowerOutline,

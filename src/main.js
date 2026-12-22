@@ -312,13 +312,13 @@ let seed = getSeed({ deterministic: Boolean(shot) });
 const seedPinned = isSeedPinned({ deterministic: Boolean(shot) });
 let layout;
 let attempts = 0;
-const PAIR_TRIES = 200;
+const PAIR_TRIES = 300;
 while (true) {
   attempts += 1;
   // A random city also rerolls until it has its angled junctions (city/yjunction.js): a Y one side of
-  // the river and a V catty-corner from it, which one seed in 37 has room for. A city turned down costs
-  // about half a millisecond (300 rolls in Node on a desktop core: 14 ms in the middle, 76 at the 99th
-  // percentile); past 200 tries, one load in 240, it settles for the Y, which 73% of seeds have. A pinned
+  // the river and a V catty-corner from it, which one seed in 70 has room for. A city turned down costs
+  // about half a millisecond (300 rolls in Node on a desktop core: 25 ms in the middle, 160 at the 99th
+  // percentile); past 300 tries, one load in 75, it settles for the Y, which 73% of seeds have. A pinned
   // seed keeps the city it names, with or without.
   const wanted = seedPinned || YJUNCTION_CLASSIC ? 0
     : attempts <= PAIR_TRIES && !VJUNCTION_CLASSIC ? 2
