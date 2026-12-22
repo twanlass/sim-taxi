@@ -1361,7 +1361,8 @@ passed over.
 a pinned seed keeps the city it names.
 
 **What it costs.** The bent street loses its long straight, so there is no 40-unit run for the overtake
-on it, and the short stem queues about one car. That is why there is one.
+on it, and the short stem queues about one car. Three phases share the
+16-second cycle, so each arm gets 3.7 seconds of green where a crossroads gives 6.4. That is why there is one.
 
 Everything drawn round it comes off one circle: kerbs, pavement, dashes and the depth each lot is set
 back (`fitLot`). Buildings stay rectangles and step back along the curve one at a time. Free driving

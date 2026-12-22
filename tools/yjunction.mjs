@@ -16,6 +16,8 @@ import {
 import { createTraffic, placeCar } from '../src/sim/traffic.js';
 import { cornerSeen, createFareSystem } from '../src/game/fares.js';
 import { streetAt } from '../src/game/streettap.js';
+import { createRobbery } from '../src/game/robbery.js';
+import { findRoute, planOrigin } from '../src/game/route.js';
 import { createFreeDrive, FREE_TUNING } from '../src/game/freedrive.js';
 import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
 
@@ -140,6 +142,59 @@ for (const [kind, seed] of Object.entries(kinds)) {
     }
   }
   check(is('a tap on an arm names that arm'), misnamed === 0, `${misnamed} of ${taps}`);
+
+  // A getaway driven back and forth through it: the police throw roadblocks there like anywhere else,
+  // in the box that is drawn and not the one the grid had, and nobody is left stuck behind one.
+  let blocked = 0;
+  let farthest = 0;
+  let longestStop = 0;
+  let crossings = 0;
+  const bank = buildings.bank;
+  for (let k = 0; bank && k < 10; k++) {
+    const scene = new THREE.Scene();
+    const chase = createTraffic(makeRng(seed + 300 + k * 17), scene, 18, 30);
+    const fares = createFareSystem(makeRng(seed + 55), scene);
+    chase.warmup(3);
+    fares.state.delivered = 5;
+    const robbery = createRobbery({ site: bank, taxi: chase.taxi, fares, traffic: chase });
+    const car = chase.taxi;
+    car.x = bank.door.x;
+    car.z = bank.door.z;
+    for (let f = 0; f < 3; f++) robbery.update(STEP);
+    const ends = [y.ends.neg, y.ends.pos, y.ends.foot];
+    let leg = 0;
+    let still = 0;
+    let inside = false;
+    const held = new Set();
+    for (let f = 0; f < 60 * 40 && robbery.state.active; f++) {
+      if (!car.route?.length) {
+        leg += 1;
+        car.route = [...(findRoute(planOrigin(car), ends[leg % 3]) ?? [])];
+        car.routeConsumed = false;
+      }
+      chase.update(STEP);
+      robbery.update(STEP);
+      still = car.v < 0.1 ? still + STEP : 0;
+      longestStop = Math.max(longestStop, still);
+      const near = Math.hypot(car.x - node.x, car.z - node.z) < HALF_ROAD;
+      if (near && !inside) crossings += 1;
+      inside = near;
+      for (const cop of chase.policeCars) {
+        if (cop.crashed || cop.partnerOf || !(cop.roadblock > 0) || !cop.blocking || !isYJunction(cop.i, cop.j)) continue;
+        if (cop.v > 0.05) continue;
+        held.add(cop);
+        farthest = Math.max(farthest, Math.hypot(cop.x - node.x, cop.z - node.z));
+      }
+    }
+    blocked += held.size;
+  }
+  // Each arm has 3.7s of green in the 16s cycle and a roadblock holds for 4, so one can cost a whole
+  // green: a wait of two reds, 24s at the worst seen. Past two cycles it is stuck and not waiting. The
+  // share of a getaway spent stopped is the plain grid's (42% against 43, 33 against 36).
+  check(is('a getaway gets through it'), crossings > 0 && longestStop < 2 * node.signal.cycle,
+    `${crossings} crossings in 10 getaways, longest stop ${longestStop.toFixed(1)}s`);
+  check(is('a roadblock thrown there stands in the drawn junction'), farthest < HALF_ROAD + 2,
+    `${blocked} held there, worst ${farthest.toFixed(2)} from its centre`);
 
   // Joystick driving: the corridor is the drawn kerb, and with the thumb off the stick the car goes
   // round the bend in its lane instead of into the kerb.
