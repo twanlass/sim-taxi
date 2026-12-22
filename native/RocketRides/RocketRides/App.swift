@@ -126,6 +126,13 @@ final class GameView: UIView {
     /// The loaded renderer and game, on the main thread: the last launch arguments, then the UI.
     private func install(_ built: (Renderer?, Game?)) {
         renderer = built.0
+        // A renderer that failed to load (a pipeline the GPU's compiler gave up on: the 2017 Apple
+        // TV's A10X, docs/native.md "tvOS") said so only in the log, and the bar sat on its last
+        // caption for good. Say it on screen instead.
+        if built.0 == nil {
+            GameUI.shared.model.loadCaption = "This device couldn't build the city's graphics."
+            return
+        }
         renderer?.sharpen = settings.metalFX ? 0 : Float(RenderQuality.sharpen(cap: min(Double(nativeScale), cap)))
         game = built.1
         guard let game else { return }
@@ -153,6 +160,11 @@ final class GameView: UIView {
     private func setUpLayer(device: MTLDevice, native: CGFloat) {
         #if os(iOS)
         isMultipleTouchEnabled = true
+        #endif
+        #if os(tvOS)
+        // No remote is touched while a controller plays, so the TV's screensaver/sleep timer would
+        // cut in mid-run (and did, during the first load on a real Apple TV).
+        UIApplication.shared.isIdleTimerDisabled = true
         #endif
         metalLayer.device = device
         metalLayer.pixelFormat = Renderer.colorFormat

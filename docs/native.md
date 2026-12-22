@@ -2619,6 +2619,33 @@ this:** the tvOS *simulator* SDK ships no MetalFX at all, so `canImport` is fals
 vanishes. Check a tvOS change with a device build, which compiles without a signing identity:
 `-sdk appletvos -destination generic/platform=tvOS CODE_SIGNING_ALLOWED=NO`.
 
+### The 2017 Apple TV 4K cannot compile the city shader
+
+Measured 2026-12-22 on a first-generation Apple TV 4K (A10X, Apple GPU family 3, tvOS 26.6.1). The
+city reads in 1.7 s and the splash's shaders build at once, but the **first** `fs_main` pipeline
+never builds: with the game's defaults Metal gives up after 10 s ("Compilation failed due to an
+interrupted connection … after multiple retries"), and the device's JetsamEvent names
+`MTLCompilerService` as the largest process, killed at its high-water limit (46,797 pages, about
+750 MB). With the uber layer, AO, weather and shadows all off it still had not finished after 80 s.
+
+The same pipelines built offline with `metal-tt` (a pipelines script specialising `vs_main` and
+`fs_main`), one GPU architecture at a time:
+
+| pipeline | A10X (`applegpu_g9g`) | A12 (`applegpu_g11p`) |
+|---|---|---|
+| mask 0, every constant off | 64 s, 4.6 GB peak | 0.5 s, 138 MB |
+| mask 0, MRT + glow + weather (the game's default) | 305 s, 10.4 GB peak | 0.6 s, 144 MB |
+
+So the problem belongs to that GPU generation's compiler backend, not to the shader's size alone:
+the A12's compiles the same source about 500 times faster in a seventieth of the memory. The
+2021 Apple TV 4K (A12) and 2022 (A15) are expected to be fine; that is inferred from the table, not
+yet run on hardware. Precompiling for the A10X (a binary archive) costs five minutes and 10 GB of
+Mac memory *per pipeline*, which rules it out as a build step.
+
+A renderer that fails to load now says so on the loading screen ("This device couldn't build the
+city's graphics.") instead of holding its last caption for good. Before this it reported the failure
+only in the log, on any device.
+
 ## Handoff (2026-12-15: every slice merged and running in the simulator)
 
 Written for whoever picks the port up next. Slices 0–3 are done; slice 5's traffic, cops,
