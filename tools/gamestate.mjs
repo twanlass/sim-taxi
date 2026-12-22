@@ -154,7 +154,7 @@ const state = {
   posts: [],
   nudgePosts: (() => {
     const plan = planLTrain();
-    return plan ? plan.columns.map((a) => plan.world(a)).map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.FOOTING_W / 2 })) : [];
+    return plan ? plan.columns.map((a) => plan.world(a)).map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.COLUMN_W / 2 })) : [];
   })(),
   capsules,
   edges: net.edges.map((e) => ({ a: e.a, b: e.b, halfWidth: e.halfWidth })),

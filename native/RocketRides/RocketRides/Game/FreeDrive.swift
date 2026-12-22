@@ -92,7 +92,9 @@ private let STOPPED_V = 0.3
 
 // The L train's columns are steered round, not hit — game/freedrive.js `nudgeRoundPosts` (#975).
 let NUDGE_LOOK = 6.0
-let NUDGE_MARGIN = 0.1
+let NUDGE_MARGIN = 0.05
+/// Half the taxi's drawn width, the body's radius for the columns only.
+let NUDGE_BODY = 1.0
 private let NUDGE_LEAN_RATE = 10.0
 private let NUDGE_LEAN = 0.35
 
@@ -891,7 +893,7 @@ final class FreeDrive {
             if !nudgePosts.isEmpty {
                 let sp = jsHypot(wx, wz)
                 let m: XZ? = sp > STOPPED_V ? XZ(x: wx / sp, z: wz / sp) : nil
-                let n = nudgeRoundPosts(x, z, m, sp * dt / Double(steps), R, nudgePosts,
+                let n = nudgeRoundPosts(x, z, m, sp * dt / Double(steps), NUDGE_BODY, nudgePosts,
                                         room: { [unowned self] a, b in self.collider.distance(a, b) })
                 x += n.x
                 z += n.z

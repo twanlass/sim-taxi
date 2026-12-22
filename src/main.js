@@ -2733,7 +2733,7 @@ const freeDrive = steerFree && stick ? createFreeDrive({
   posts: [...(TREE_WALL ? bigTrunks : []), ...(graveyard?.solids?.posts ?? [])],
   // The L's columns are steered round, not hit (`nudgeRoundPosts` in game/freedrive.js);
   // `?ltrainposts=classic` drives through them as before.
-  nudgePosts: LTRAIN_POSTS ? lColumns.map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.FOOTING_W / 2 })) : [],
+  nudgePosts: LTRAIN_POSTS ? lColumns.map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.COLUMN_W / 2 })) : [],
   capsules: copCapsule ? [copCapsule] : [],
   breakables: graveyard?.wall ?? null,
   onSmash: (hit) => smashGraveWall(hit),

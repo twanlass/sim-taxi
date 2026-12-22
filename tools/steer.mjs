@@ -19,7 +19,7 @@ import { steerPlan, readSwipe, decisionLane, exitDirs } from '../src/game/steer.
 import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
 import { snapStick } from '../src/game/joystick.js';
 import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, riverBanks } from '../src/city/grid.js';
-import { createFreeDrive, nudgeRoundPosts, NUDGE_MARGIN, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
+import { createFreeDrive, nudgeRoundPosts, NUDGE_MARGIN, NUDGE_BODY, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
 import { turnHeading, turnReach, TAP_DEG, RAMP } from '../src/game/keysteer.js';
 // The cruise-and-Loco model, which every free-driving check here was written against. The gas
 // pedal (the default) gets its own check below.
@@ -434,12 +434,12 @@ taxi.stickNudge = 0;
     check('...and once the nose is round, the course is back on it within half a second (grip)',
       settled != null && settled < 0.5, `${settled?.toFixed(2)}s`);
     // The L train's columns are steered round, not hit (`nudgeRoundPosts`): a column on the line,
-    // or just off it either side, is passed at full Loco with the body's circle clear of the footing
+    // or just off it either side, is passed at full Loco with the drawn flank clear of the shaft
     // all the way by, no wall hit, no speed lost, and the car carrying on parallel to its old line.
     // With no `nudgePosts` it drives straight through the same spot (the control).
     {
-      const FOOT = 0.525;
-      const C = FREE_TUNING.bodyR + FOOT;
+      const FOOT = 0.35;
+      const C = NUDGE_BODY + FOOT;
       // A long lane with open ground a sidestep either side of where the column goes: the weight
       // run's lane is a bridge's, whose railing is a wall one lane to its right.
       const field = createCollider(net);
@@ -486,7 +486,7 @@ taxi.stickNudge = 0;
       };
       for (const lat of [0, 0.5, -0.5]) {
         const r = runPast(lat, true);
-        check(`a column ${lat ? `${lat} off` : 'dead on'} the line is steered round at Loco, clear of the footing`,
+        check(`a column ${lat ? `${lat} off` : 'dead on'} the line is steered round at Loco, clear of the shaft`,
           r.closest >= C - 0.02 && r.hits === 0 && r.along > 25,
           `closest ${r.closest.toFixed(2)} of ${C.toFixed(2)}, ${r.hits} wall frames, ${r.along.toFixed(1)} units on`);
         check(`...keeping its speed and its line, one clearance over (${lat})`,
@@ -499,7 +499,7 @@ taxi.stickNudge = 0;
       check('...and with no nudge (?ltrainposts=classic) it drives through it (the control)', control.closest < 0.5,
         `closest ${control.closest.toFixed(2)}`);
       // Standing still inside the clearance, it is put out of it.
-      const q = nudgeRoundPosts(0.3, 0, null, null, 0, FREE_TUNING.bodyR, [{ x: 0, z: 0, r: FOOT }]);
+      const q = nudgeRoundPosts(0.3, 0, null, null, 0, NUDGE_BODY, [{ x: 0, z: 0, r: FOOT }]);
       check('a body standing on a column is put out of it', Math.abs(Math.hypot(0.3 + q.x, q.z) - (C + NUDGE_MARGIN)) < 1e-9);
     }
     // A pavement is open ground and a building is not.

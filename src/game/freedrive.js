@@ -448,15 +448,22 @@ function capsuleDistance(x, z, c) {
 // would stop it, but a column is the one obstacle in the city the player is not aiming at: it is in
 // the middle of a straight they are driving down, and a dead stop on it ends a drift and throws a
 // haptic for a thing they never saw coming. So a column is not a wall. Within `NUDGE_LOOK` of
-// meeting one, the car is slid sideways off its line, at a steady rate, until its circle clears the
-// column by the time it would have touched — position only: its speed, its heading and its slide
-// are all left alone, so it carries on parallel to where it was going, one body-width over, and
-// nothing reads as a hit. The nose leans into the sidestep (`NUDGE_LEAN`) so it looks steered rather
+// meeting one, the car is slid sideways off its line, at a steady rate, until its flank clears the
+// column's shaft by the time it would have touched — position only: its speed, its heading and its slide
+// are all left alone, so it carries on parallel to where it was going, and nothing reads as a hit.
+// The clearance is the drawn half-width (`NUDGE_BODY`) off the shaft, not the collider's 1.1 circle
+// off the footing: that one is round to cover the car's length, and sidestepped by it the car went
+// by a whole car-width wide (Tyler, 2026-12-22: "It can clear them much closer than a car width"). The nose leans into the sidestep (`NUDGE_LEAN`) so it looks steered rather
 // than shunted. `?ltrainposts=classic` drives through them.
 /** How far ahead of the point it would touch a column the sidestep starts, in units. */
 export const NUDGE_LOOK = 6;
-/** Air between the body's circle and a column's footing when it goes by, in units. */
-export const NUDGE_MARGIN = 0.1;
+/** Air between the taxi's flank and a column's shaft when it goes by, in units. */
+export const NUDGE_MARGIN = 0.05;
+/**
+ * Half the taxi's drawn width: the sim's `CAR_W` 1.7 under `TAXI_SCALE` 1.18 is 2.0 across. Passed as
+ * the body's radius for the columns only — sideways, which is the only way the sidestep moves it.
+ */
+export const NUDGE_BODY = 1.0;
 /** How fast the drawn nose follows the sidestep's direction, 1/s, and the most it leans, radians. */
 const NUDGE_LEAN_RATE = 10;
 const NUDGE_LEAN = 0.35;
@@ -1614,7 +1621,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
         const sp = Math.hypot(wx, wz);
         const moving = sp > STOPPED_V;
         const n = nudgeRoundPosts(x, z, moving ? wx / sp : null, moving ? wz / sp : null, (sp * dt) / steps,
-          R, nudgePosts, roads.distance);
+          NUDGE_BODY, nudgePosts, roads.distance);
         x += n.x;
         z += n.z;
         nudgeX += n.x;
