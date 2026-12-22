@@ -2610,6 +2610,15 @@ clone could not resolve the older commits.
 | `Game/CarGhosts.swift` | `src/game/carghosts.js`, `src/geometry/ghostoutline.js` (`set`), `src/main.js` L3912, L9683 | bb75883b |
 | `Game/StreetRubber.swift`; `StoryWire.streetFx`, `Game.rivalLine`, `GameFx.racerFlame` | `src/main.js` `copRubber`, `raceRubber`, `raceBurnout`, `COP_REAR`, `racerFlame`, `rivalLine` (L3016-3031, L4482-4486, L8224-8340, L10266-10285) | bb75883b |
 
+### A single Joy-Con
+
+A lone Joy-Con has no `extendedGamepad`, so asking only for that left it connected and dead. It is
+read by element name off `physicalInputProfile` instead. What a left one reports on tvOS 26.6.1:
+buttons A, B, X, Y, Menu, Left and Right Shoulder (SL and SR), and its stick as the **Direction Pad**,
+which the Siri Remote also has: the four face buttons are what tell the two apart. Held sideways, the
+bottom and right face buttons and SR are gas, the left one and SL the brake, and the small button
+pauses. A joined left and right pair is expected to arrive as a full gamepad; that is not yet seen.
+
 ### MetalFX is compiled out on tvOS
 
 `MTLFXSpatialScaler` exists on tvOS only from 27.1, the TV target is 17, and the first real Apple TV

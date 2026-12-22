@@ -20,6 +20,9 @@ import QuartzCore
 // | ○, Options | Pause | Resume (or, on the title, nothing) |
 // | △ | — | Quit to the title from pause |
 //
+// A single Joy-Con held sideways: the stick steers, the bottom and right face buttons and SR are gas,
+// the left one and SL the brake, and the small button (−, + or capture) pauses.
+//
 // The web walks a focus ring over whatever buttons are on screen; the spike does not (no SwiftUI
 // focus pass yet): each screen answers ✕ as the tap a finger would make on it. See "What's left".
 //
@@ -44,6 +47,10 @@ final class Gamepad {
     static let TRIGGER_ON: Float = 0.35
 
     private var pad: GCExtendedGamepad?
+    /// A pad with no extended profile: a single Joy-Con, held sideways. Read by element name.
+    private var small: GCPhysicalInputProfile?
+    /// What was held on `small` last time, so a press can be logged by the name the system gives it.
+    private var smallHeld: Set<String> = []
     private var timer: Timer?
     private var started: CFTimeInterval = 0
     private var prev = Buttons()
@@ -75,8 +82,20 @@ final class Gamepad {
     }
 
     private func pick() {
-        let c = GCController.controllers().first { $0.extendedGamepad != nil }
+        // A full pad first (a joined Joy-Con pair is one), then anything with a stick and buttons: a
+        // single Joy-Con has no `extendedGamepad`, and asking only for that left it connected and
+        // dead (found on the TV, 2026-12-22). The Siri Remote has no thumbstick, so it stays out.
+        let all = GCController.controllers()
+        let c = all.first { $0.extendedGamepad != nil }
+            ?? all.first { Gamepad.stick(of: $0.physicalInputProfile) != nil }
         pad = c?.extendedGamepad
+        small = pad == nil ? c?.physicalInputProfile : nil
+        smallHeld = []
+        for o in all {
+            let p = o.physicalInputProfile
+            print("[pad] seen: \(o.vendorName ?? "?") (\(o.productCategory)) extended \(o.extendedGamepad != nil) " +
+                  "buttons \(p.buttons.keys.sorted()) dpads \(p.dpads.keys.sorted())")
+        }
         engine = nil
         if let c {
             print("[pad] connected: \(c.vendorName ?? "controller") (\(c.productCategory))")
@@ -87,8 +106,33 @@ final class Gamepad {
         }
     }
 
+    /// The stick of a pad with no extended profile, whichever name it goes by.
+    private static func stick(of p: GCPhysicalInputProfile) -> GCControllerDirectionPad? {
+        for k in ["Thumbstick", GCInputLeftThumbstick, GCInputRightThumbstick] { if let d = p.dpads[k] { return d } }
+        // A single Joy-Con may name its stick the direction pad. A remote's touch surface does too, so
+        // ask for the four face buttons beside it, which no remote has.
+        let face = [GCInputButtonA, GCInputButtonB, GCInputButtonX, GCInputButtonY]
+        return face.allSatisfy { p.buttons[$0] != nil } ? p.dpads[GCInputDirectionPad] : nil
+    }
+
     private func read() -> Buttons {
         var b = Buttons()
+        if let p = small {
+            func down(_ names: String...) -> Bool { names.contains { p.buttons[$0]?.isPressed == true } }
+            b.cross = down(GCInputButtonA)
+            b.circle = down(GCInputButtonB)
+            b.square = down(GCInputButtonX)
+            b.triangle = down(GCInputButtonY)
+            b.options = down(GCInputButtonMenu, GCInputButtonOptions, GCInputButtonShare)
+            // Sideways, the right-hand face button is gas too: a pause there would sit under the
+            // thumb that drives. The small button is the pause.
+            b.gas = b.cross || b.circle || down(GCInputRightShoulder, GCInputRightTrigger)
+            b.brake = b.square || down(GCInputLeftShoulder, GCInputLeftTrigger)
+            if let d = Gamepad.stick(of: p) { b.sx = Double(d.xAxis.value); b.sy = Double(d.yAxis.value) }
+            let held = Set(p.buttons.filter { $0.value.isPressed }.keys)
+            for k in held.subtracting(smallHeld).sorted() { print("[pad] press \(k) stick \(b.sx),\(b.sy)") }
+            smallHeld = held
+        }
         if let p = pad {
             b.cross = p.buttonA.isPressed
             b.circle = p.buttonB.isPressed
@@ -141,7 +185,7 @@ final class Gamepad {
                 pedal = want
                 if let want { _ = actions.pedalHold(want) }
             }
-            if edge(\.options) || edge(\.circle) { release(actions); print("[pad] pause"); actions.pause(); return }
+            if edge(\.options) || (small == nil && edge(\.circle)) { release(actions); print("[pad] pause"); actions.pause(); return }
         } else {
             release(actions)
         }
