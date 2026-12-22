@@ -2610,6 +2610,15 @@ clone could not resolve the older commits.
 | `Game/CarGhosts.swift` | `src/game/carghosts.js`, `src/geometry/ghostoutline.js` (`set`), `src/main.js` L3912, L9683 | bb75883b |
 | `Game/StreetRubber.swift`; `StoryWire.streetFx`, `Game.rivalLine`, `GameFx.racerFlame` | `src/main.js` `copRubber`, `raceRubber`, `raceBurnout`, `COP_REAR`, `racerFlame`, `rivalLine` (L3016-3031, L4482-4486, L8224-8340, L10266-10285) | bb75883b |
 
+### MetalFX is compiled out on tvOS
+
+`MTLFXSpatialScaler` exists on tvOS only from 27.1, the TV target is 17, and the first real Apple TV
+it ran on (a 2017 Apple TV 4K) is on 26.6.1, so the `-metalfx` experiment is `false` there and every
+`canImport(MetalFX)` in `Renderer.swift` also says `!os(tvOS)`. **A simulator build cannot catch
+this:** the tvOS *simulator* SDK ships no MetalFX at all, so `canImport` is false and the code
+vanishes. Check a tvOS change with a device build, which compiles without a signing identity:
+`-sdk appletvos -destination generic/platform=tvOS CODE_SIGNING_ALLOWED=NO`.
+
 ## Handoff (2026-12-15: every slice merged and running in the simulator)
 
 Written for whoever picks the port up next. Slices 0–3 are done; slice 5's traffic, cops,
