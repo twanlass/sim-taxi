@@ -58,6 +58,10 @@ let args = CommandLine.arguments
 let net = try RoadNet.load(URL(fileURLWithPath: args.count > 1 ? args[1] : "Data/sim.json"))
 cityNet = net
 try FareCity.load(URL(fileURLWithPath: args.count > 2 ? args[2] : "Data/fares.json"))
+// The web side installs no sightline field (tools/openingtrace.mjs's header), so every corner counts
+// as seen here too. The load above installs the live game's: on city 71624 that hid nothing the
+// opening reached for, and on 296 it hides three corners a package may take.
+Sightline.clearCityOccluders()
 let data = try OpeningData.load(URL(fileURLWithPath: args.count > 3 ? args[3] : "Data/opening.json"))
 let seed = 296
 let run = seed
