@@ -168,8 +168,10 @@ const RIDER_SEEN_INSET = 16;
 //   - **It comes toward the camera** by up to `EDGE_PIE_LIFT` units. Under the orthographic camera
 //     that changes nothing on screen, and it is what stops a pie parked on the edge from going behind
 //     whatever building stands at that pixel — it is depth-tested like the rest of the city.
-//   - **It grows**, to `EDGE_PIE_SCALE` at the edge: at its natural size a pie is ~20px across at
-//     play zoom, a third of the flat pin it replaces, which is fine over a rider and lost on the edge.
+//   - **It is resized to the arrow** at the edge: `EDGE_PIE_PX` across, the arrow's own 32px, so
+//     the pie and the arrow read as one small mark rather than a big clock with a tag on it
+//     (Tyler, 2026-12-23: "the pies are too big … scaled down to match the arrow when off screen";
+//     the first cut grew it 1.5x). Measured on screen every frame, since zoom changes the pie's size.
 //
 // Both ramp in over the first `EDGE_PIE_RAMP_PX` of offset, so neither steps.
 //
@@ -181,7 +183,7 @@ const RIDER_SEEN_INSET = 16;
 const EDGE_PIE = typeof window !== 'undefined'
   && new URLSearchParams(window.location.search).get('edgepie') !== 'classic';
 const EDGE_PIE_LIFT = 60;      // world units toward the camera at full offset
-const EDGE_PIE_SCALE = 1.5;    // the pie's size on the edge, against 1 over the rider
+const EDGE_PIE_PX = 32;        // the pie's diameter on the edge, in px: the arrow's size (.is-edge)
 const EDGE_PIE_RAMP_PX = 36;   // offset over which the lift and the growth come in
 const EDGE_ARROW_FADE_PX = 24; // how far past RIDER_SEEN_INSET the disc goes before the arrow is solid
 const EDGE_ARROW_GAP = 6;      // px between the pie's rim and the arrow's centre, past half the arrow
@@ -450,7 +452,12 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     const py = Math.min(maxY, Math.max(minY, sy));
     const off = Math.hypot(px - sx, py - sy);
     const ramp = Math.min(1, off / EDGE_PIE_RAMP_PX);
-    const scale = 1 + (EDGE_PIE_SCALE - 1) * ramp;
+    // The pie's rim on screen at its natural size, measured rather than assumed: zoom changes it.
+    camRight.setFromMatrixColumn(camera.matrixWorld, 0);
+    unprojected.copy(a).addScaledVector(camRight, PIE_WORLD_R).project(camera);
+    const naturalRim = Math.max(1, Math.abs((unprojected.x * 0.5 + 0.5) * w - sx));
+    const edgeScale = EDGE_PIE_PX / 2 / naturalRim;
+    const scale = 1 + (edgeScale - 1) * ramp;
     if (off < 0.01) {
       marker.setShift(0, 0, 0, 1);
     } else {
@@ -495,10 +502,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
         arrow.el.style.color = hex;
       }
     }
-    // The pie's rim on screen, measured rather than assumed: zoom changes it.
-    camRight.setFromMatrixColumn(camera.matrixWorld, 0);
-    unprojected.copy(a).addScaledVector(camRight, PIE_WORLD_R).project(camera);
-    const rimPx = Math.abs((unprojected.x * 0.5 + 0.5) * w - sx) * scale;
+    const rimPx = naturalRim * scale;
     const half = arrow.el.offsetWidth / 2 || 12;
     const ang = Math.atan2(dy - py, dx - px);
     // Kept whole inside the frame: the pie is parked at the band, and the arrow sits on its outer

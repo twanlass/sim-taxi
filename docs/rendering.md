@@ -5408,8 +5408,9 @@ projected each frame, clamped into the pointers' band, and the difference unproj
 offset (`setShift` in `game/faremarker.js`), so it slides along the frame edge while the rider is
 out of frame and glides back over their head as they come in, with no hand-over between two clocks.
 The same offset brings it up to 60 units toward the camera (invisible under the orthographic
-projection, and what keeps it in front of the building at that pixel) and grows it to 1.5×, both
-ramped over the first 36px so neither steps. A separate small arrow (`.is-edge`, 32px) stands at
+projection, and what keeps it in front of the building at that pixel) and resizes it to 32px across,
+the arrow's size (Tyler: "scaled down to match the arrow"), both ramped over the first 36px so
+neither steps. A separate small arrow (`.is-edge`, 32px) stands at
 the pie's rim aimed at the rider's disc, and fades out over 24px as the disc comes into frame.
 
 **Two kinds, two shapes, and they are exclusive.** The drop-off is an arrow; a waiting rider is a
