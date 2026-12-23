@@ -980,6 +980,7 @@ final class Game {
         streetProps?.update(dt, StreetPropsTaxi(x: taxi.x, z: taxi.z, yaw: taxi.yaw, v: taxi.v, free: true,
                                                 crashed: taxi.crashed, staged: taxi.staged, passOffset: taxi.passOffset))  // L9515
         smashAid(dt)                                         // `-smash <s>` (Game/SmashWire.swift)
+        taxiAtAidStep()                                      // `-taxiat "@x,z,yaw[,v]"` (Game/SmashWire.swift)
         graveSmashAid(dt)                                    // `-gravesmash <s>` (Game/GraveSmash.swift)
         // main.js L9306-9535: the pedals, then the taxi's flags, then the wheel.
         boost.update(dt)
