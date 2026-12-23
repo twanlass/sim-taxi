@@ -273,7 +273,9 @@ export function createBoxSpill(rng, scene, traffic) {
       box.wait = FIRST_OUT + k * STAGGER;
       box.from = car;
       box.born = clock;
-      box.spec = { closing, nx, nz, wreck, row: k % 4 };
+      // A wreck's load goes all at once (`wreck`), so it is laid out the whole hold deep — four to a
+      // layer, `row` counting on into the next layer back — rather than four slots reused in turn.
+      box.spec = { closing, nx, nz, wreck, row: wreck ? k : k % 4 };
     }
     return n;
   }
@@ -283,10 +285,11 @@ export function createBoxSpill(rng, scene, traffic) {
     const car = box.from;
     const { closing, nx, nz, wreck, row } = box.spec;
     poseOf(car, truckMatrix);
-    // Two across and two high, the way they'd be stacked at the tail of the hold.
+    // Two across and two high, the way they'd be stacked at the tail of the hold, and on a wreck a
+    // layer further in for each four.
     const across = (row % 2 ? 1 : -1) * (CRATE / 2 + 0.03) + rng.jitter(0.05);
-    const up = TRUCK_CHASSIS_TOP + CRATE / 2 + (row >= 2 ? CRATE : 0) + 0.02;
-    pos.set(BOX_REAR + CRATE * 0.2, up, across);
+    const up = TRUCK_CHASSIS_TOP + CRATE / 2 + (row % 4 >= 2 ? CRATE : 0) + 0.02;
+    pos.set(BOX_REAR + CRATE * (0.2 + Math.floor(row / 4)), up, across);
     quat.setFromAxisAngle(UP, box.turn + rng.jitter(0.15));
     local.compose(pos, quat, one);
     m.multiplyMatrices(truckMatrix, local);
@@ -537,12 +540,23 @@ export function createBoxSpill(rng, scene, traffic) {
     return n;
   }
 
-  /** The hit that wrecked `car`: everything still aboard comes out, thrown by the blast. */
+  /**
+   * The hit that wrecked `car`: everything still aboard comes out, thrown by the blast — all of it
+   * on the impact frame, not poured through the doors a box at a time the way a survivable hit
+   * lets it out. Poured, the last box left half a sim second after the hit, and the crash replay
+   * (game/replay.js) shows each cut from just before the impact to 0.3 s past it: the load the live
+   * beat had just thrown across the road was back in the truck for the replay and barely got out
+   * of the doors again under the fireball. Reported as every box disappearing when the slow-motion
+   * replay cut in (Tyler, 2026-12-22). Out on the impact frame, the replay's forced sample there
+   * has every box in it, and each cut shows the whole load going.
+   */
   function wreck(car, closing) {
     if (!spills(car)) return 0;
     const aboard = load.has(car) ? load.get(car) : TRUCK_LOAD;
     const n = queue(car, Math.min(aboard, SPILL_MAX), { closing, wreck: true });
     load.set(car, aboard - n);
+    for (const box of boxes) if (box.phase === 'wait' && box.from === car && box.spec.wreck) emerge(box);
+    write();
     return n;
   }
 
