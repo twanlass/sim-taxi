@@ -217,7 +217,8 @@ final class BoxSpill {
             box.wait = BS.FIRST_OUT + Double(k) * BS.STAGGER
             box.from = car
             box.born = clock
-            box.spec = SpiltBox.Spec(closing: closing, nx: nx, nz: nz, wreck: wreck, row: k % 4)
+            // A wreck's load goes all at once (`wreck`), laid out the hold deep: four to a layer.
+            box.spec = SpiltBox.Spec(closing: closing, nx: nx, nz: nz, wreck: wreck, row: wreck ? k : k % 4)
         }
         return n
     }
@@ -226,10 +227,10 @@ final class BoxSpill {
         let car = box.from!
         let spec = box.spec!
         let truckMatrix = poseOf(car)
-        // Out of the back of the hold, from the row it was stacked in.
+        // Out of the back of the hold, from the row it was stacked in (a layer further in for each four).
         let across = (spec.row % 2 != 0 ? 1.0 : -1.0) * (CRATE / 2 + 0.03) + rng.jitter(0.05)
-        let up = CRATE_TRUCK_CHASSIS_TOP + CRATE / 2 + (spec.row >= 2 ? CRATE : 0) + 0.02
-        let local = compose(SIMD3(CRATE_BOX_REAR + CRATE * 0.2, up, across), streetAxisAngle(crateUp, box.turn + rng.jitter(0.15)), crateOne)
+        let up = CRATE_TRUCK_CHASSIS_TOP + CRATE / 2 + (spec.row % 4 >= 2 ? CRATE : 0) + 0.02
+        let local = compose(SIMD3(CRATE_BOX_REAR + CRATE * (0.2 + Double(spec.row / 4)), up, across), streetAxisAngle(crateUp, box.turn + rng.jitter(0.15)), crateOne)
         let (pos, quat, _) = crateDecompose(multiply(truckMatrix, local))
         send(box, car, pos, quat, closing: spec.closing, nx: spec.nx, nz: spec.nz, wreck: spec.wreck)
     }
@@ -431,13 +432,17 @@ final class BoxSpill {
         return n
     }
 
-    /// `car` was wrecked at `closing`: up to SPILL_MAX of what it has left comes out.
+    /// `car` was wrecked at `closing`: up to SPILL_MAX of what it has left comes out, all of it on
+    /// the impact frame (web boxspill.js `wreck`: poured a box at a time, the load was back in the
+    /// truck for the crash replay's cuts and barely out again under the fireball).
     @discardableResult
     func wreck(_ car: Car, _ closing: Double) -> Int {
         if !boxSpills(car) { return 0 }
         let left = aboard(car) ?? BOXSPILL_TRUCK_LOAD
         let n = queue(car, min(left, BS.SPILL_MAX), closing: closing, wreck: true)
         setAboard(car, left - n)
+        for box in boxes where box.phase == "wait" && box.from === car && (box.spec?.wreck ?? false) { emerge(box) }
+        write()
         return n
     }
 
