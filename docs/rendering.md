@@ -5412,6 +5412,13 @@ is "go here", a pin is "someone is waiting here", and the pie inside is the thin
 looking for when they pan there. A rider whose mark is not a pie (the bank robber's "!") gets a full
 one. `?markers=classic` puts every rider back on the arrow (Tyler, 2026-12-05).
 
+**A pin comes down as soon as its rider is on screen** — the disc 16px inside the frame
+(`RIDER_SEEN_INSET`), not inside the band the arrows are parked in. That band is 72px in under
+Joystick mode, to clear the thumbs, and testing visibility against it left a pin beside a rider
+standing in plain view at the top edge or next to the stick (Tyler, 2026-12-23). The drop-off keeps
+the band. The cost is a rider at the very top whose pie is cut off by the frame: their disc's colour
+is then the only clock on screen. `?pinhide=classic` measures riders against the band again.
+
 With the seat free, *every rider still on a kerb*
 gets one — which replaced the [rider-finder chips](gameplay.md#finding-the-next-rider). With a rider
 aboard there is exactly **one** arrow on the whole frame and it is the drop-off's.

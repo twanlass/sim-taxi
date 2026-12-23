@@ -138,6 +138,24 @@ const PIN_PIE_R = 5.7;
 const CLASSIC_MARKERS = typeof window !== 'undefined'
   && new URLSearchParams(window.location.search).get('markers') === 'classic';
 
+// A waiting rider's pin comes down the moment the rider is **on screen at all**, not once their
+// disc is inside the arrows' band. The band is where an arrow is *parked* — 72px in, under Joystick
+// mode, to clear the thumbs — and using it as the test for "can the player see this" left a pin
+// sitting beside a rider standing in plain view at the top of the frame, and beside one stood next
+// to the stick (Tyler, 2026-12-23: "Don't show the marker when the rider is visible on screen").
+// So the test is the frame itself, less the hardware's corners, less `RIDER_SEEN_INSET`: about the
+// disc's own radius at play zoom (2.25 units at ~7.7px a unit), so a rider counts as seen once their
+// disc is, rather than once a sliver of it is. The drop-off keeps the band — its ring is the only
+// mark of the trip, and the arrow there is what says which one it is.
+//
+// What it gives up: a rider right at the top edge can have the pie over their head cut off by the
+// frame, and the pin was the one other place that clock was drawn. Their disc still wears the
+// clock's colour, which is the urgency read the pie's slices only refine. `?pinhide=classic` keeps
+// the band for riders too.
+const RIDER_SEEN_INSET = 16;
+const CLASSIC_PIN_HIDE = typeof window !== 'undefined'
+  && new URLSearchParams(window.location.search).get('pinhide') === 'classic';
+
 /** The pie as a path: `slices` of `total`, clockwise from twelve o'clock, in the pin's viewBox. */
 export function pieWedge(slices, total = PIE_SLICES, r = PIN_PIE_R) {
   if (slices <= 0) return '';
@@ -295,8 +313,11 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     const minY = safe.top + edgeMargin;
     const maxY = h - safe.bottom - edgeMargin;
 
-    // Fully on-screen with a small margin: the marker itself is visible, no arrow needed.
-    if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) {
+    // Fully on-screen with a small margin: the marker itself is visible, no arrow needed. A waiting
+    // rider is measured against the frame rather than the band (`RIDER_SEEN_INSET`, above).
+    const seenIn = isDropoff || CLASSIC_PIN_HIDE ? edgeMargin : RIDER_SEEN_INSET;
+    if (sx >= safe.left + seenIn && sx <= w - safe.right - seenIn
+      && sy >= safe.top + seenIn && sy <= h - safe.bottom - seenIn) {
       arrow.el.hidden = true;
       arrow.aimed = false;
       return false;
