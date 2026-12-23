@@ -1031,11 +1031,14 @@ try {
       const marks = carried
         ? [carried]
         : t.fares.state.fares.filter((f) => f.stage === 'waiting');
+      // A waiting rider's pin is up only while the rider is off the frame itself (RIDER_SEEN_INSET
+      // = 16 in farepointers.js); the drop-off's arrow keeps the edge band.
+      const SEEN = carried ? ${EDGE} : 16;
       let off = 0;
       for (const f of marks) {
         const c = t.cornerFor(f.target.i, f.target.j);
         const p = t.projectToScreen(c.x, 0.1, c.z);
-        if (p.x < ${EDGE} || p.x > w - ${EDGE} || p.y < ${EDGE} || p.y > h - ${EDGE}) off++;
+        if (p.x < SEEN || p.x > w - SEEN || p.y < SEEN || p.y > h - SEEN) off++;
       }
       const kerbOffFrame = carried ? t.fares.state.fares.filter((f) => {
         if (f.stage !== 'waiting') return false;

@@ -14,6 +14,9 @@ enum FarePointers {
     /// `body.big-pointers` sizes: the drop-off arrow and the rider's pin.
     static let DROPOFF_SIZE = 62.0
     static let PIN_SIZE = 56.0
+    /// `RIDER_SEEN_INSET`: a waiting rider's pin comes down once their disc is this far inside the
+    /// frame (less the safe insets), not once it is inside the edge band the pointers park in.
+    static let RIDER_SEEN_INSET = 16.0
 
     struct Aim: Equatable {
         var x: Double
@@ -21,14 +24,17 @@ enum FarePointers {
         var angleDeg: Double
     }
 
-    /// `aim`: nil while the projected point `(sx, sy)` is inside the margin (the marker itself is
-    /// on screen), else the pointer's place on the edge and its heading.
-    static func aim(sx: Double, sy: Double, w: Double, h: Double, safe: Speech.Insets, edgeMargin: Double = EDGE_MARGIN) -> Aim? {
+    /// `aim`: nil while the projected point `(sx, sy)` is on screen (the drop-off: inside the edge
+    /// margin; a waiting rider: `RIDER_SEEN_INSET` inside the frame), else the pointer's place on the
+    /// edge and its heading.
+    static func aim(sx: Double, sy: Double, w: Double, h: Double, safe: Speech.Insets, dropoff: Bool, edgeMargin: Double = EDGE_MARGIN) -> Aim? {
         let minX = safe.left + edgeMargin
         let maxX = w - safe.right - edgeMargin
         let minY = safe.top + edgeMargin
         let maxY = h - safe.bottom - edgeMargin
-        if sx >= minX && sx <= maxX && sy >= minY && sy <= maxY { return nil }
+        let seenIn = dropoff ? edgeMargin : RIDER_SEEN_INSET
+        if sx >= safe.left + seenIn && sx <= w - safe.right - seenIn
+            && sy >= safe.top + seenIn && sy <= h - safe.bottom - seenIn { return nil }
         let cx = w / 2
         let cy = h / 2
         let dx = sx - cx
@@ -45,7 +51,7 @@ enum FarePointers {
     /// it. Last drawn is on top, so searched from the end.
     static func hit(_ p: CGPoint, _ pointers: [HUDModel.FarePointer], w: Double, h: Double, safe: Speech.Insets) -> HUDModel.FarePointer? {
         for pointer in pointers.reversed() {
-            guard let aim = aim(sx: pointer.screen.x, sy: pointer.screen.y, w: w, h: h, safe: safe) else { continue }
+            guard let aim = aim(sx: pointer.screen.x, sy: pointer.screen.y, w: w, h: h, safe: safe, dropoff: pointer.dropoff) else { continue }
             let half = (pointer.dropoff ? DROPOFF_SIZE : PIN_SIZE) / 2 + 8
             let a = -aim.angleDeg * Double.pi / 180
             let dx = Double(p.x) - aim.x, dy = Double(p.y) - aim.y
