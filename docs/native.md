@@ -2386,7 +2386,8 @@ The pump lane was turned round with it (in off the −Z road, out over the +Z ke
 `Data/opening.json`'s (`tools/openingstate.mjs`, re-baked), and `DriveThru.swift` and `BurgerRun.swift`
 read which way the two roads run off `approach.d` and `merge.d` (`shortOfMouth`). `site.reverse`, the same lane for a free taxi in off the
 front, is `LotSite.reverse` (a `LotWay`), and each car in the lot carries the `LotWay` it is on.
-Not ported: `?signsway=classic`.
+Not ported: `?signsway=classic`. The standing seam roof (#979) is `aMat` ids and a 0.1 fall on
+the roof panel, so it is a re-bake of `city.bin` and of `street.json`'s height field, and no Swift.
 
 ## The rider's hail stands on the rider (port of #965)
 
