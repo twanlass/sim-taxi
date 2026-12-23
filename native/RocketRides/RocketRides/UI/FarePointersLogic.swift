@@ -17,6 +17,52 @@ enum FarePointers {
     /// `RIDER_SEEN_INSET`: a waiting rider's pin comes down once their disc is this far inside the
     /// frame (less the safe insets), not once it is inside the edge band the pointers park in.
     static let RIDER_SEEN_INSET = 16.0
+    /// The edge pie (farepointers.js): a waiting rider out of frame keeps their own 3D pie, slid into
+    /// the band and drawn `EDGE_PIE_PX` across, with a small arrow at its rim aimed at their disc.
+    static let EDGE_PIE_LIFT = 60.0
+    static let EDGE_PIE_PX = 32.0
+    static let EDGE_PIE_RAMP_PX = 36.0
+    static let EDGE_ARROW_FADE_PX = 24.0
+    static let EDGE_ARROW_GAP = 6.0
+    static let EDGE_ARROW_SIZE = 32.0
+    /// geometry/diamond.js PIE_R.
+    static let PIE_WORLD_R = 1.2
+
+    /// The edge pie for one waiting rider. `pie` is the crystal's resting point on screen and `disc`
+    /// the rider's disc, both unclamped, in points; `pxPerUnit` the camera's scale. Returns the shift
+    /// in screen points (x right, y down) and the toward-camera lift in world units, the marker's
+    /// scale, and the arrow (nil while the disc is in frame).
+    struct EdgePie: Equatable {
+        var dx: Double, dy: Double, lift: Double, scale: Double
+        var arrow: EdgeArrow?
+    }
+    struct EdgeArrow: Equatable {
+        var x: Double, y: Double, angleDeg: Double, alpha: Double
+    }
+    static func edgePie(pie: CGPoint, disc: CGPoint, pxPerUnit: Double, w: Double, h: Double, safe: Speech.Insets,
+                        edgeMargin: Double = EDGE_MARGIN) -> EdgePie {
+        let sx = Double(pie.x), sy = Double(pie.y)
+        let px = min(w - safe.right - edgeMargin, max(safe.left + edgeMargin, sx))
+        let py = min(h - safe.bottom - edgeMargin, max(safe.top + edgeMargin, sy))
+        let off = hypot(px - sx, py - sy)
+        let ramp = min(1, off / EDGE_PIE_RAMP_PX)
+        let naturalRim = max(1, PIE_WORLD_R * pxPerUnit)
+        let scale = 1 + (EDGE_PIE_PX / 2 / naturalRim - 1) * ramp
+        var out = EdgePie(dx: off < 0.01 ? 0 : px - sx, dy: off < 0.01 ? 0 : py - sy,
+                          lift: off < 0.01 ? 0 : EDGE_PIE_LIFT * ramp, scale: off < 0.01 ? 1 : scale, arrow: nil)
+        let dx = Double(disc.x), dy = Double(disc.y)
+        let outside = max(safe.left + RIDER_SEEN_INSET - dx, dx - (w - safe.right - RIDER_SEEN_INSET),
+                          safe.top + RIDER_SEEN_INSET - dy, dy - (h - safe.bottom - RIDER_SEEN_INSET), 0)
+        let alpha = min(1, outside / EDGE_ARROW_FADE_PX)
+        if alpha <= 0 { return out }
+        let half = EDGE_ARROW_SIZE / 2
+        let reach = naturalRim * out.scale + EDGE_ARROW_GAP + half
+        let ang = atan2(dy - py, dx - px)
+        out.arrow = EdgeArrow(x: min(w - half, max(half, px + cos(ang) * reach)),
+                              y: min(h - half, max(half, py + sin(ang) * reach)),
+                              angleDeg: ang * 180 / Double.pi, alpha: alpha)
+        return out
+    }
 
     struct Aim: Equatable {
         var x: Double
@@ -51,6 +97,16 @@ enum FarePointers {
     /// it. Last drawn is on top, so searched from the end.
     static func hit(_ p: CGPoint, _ pointers: [HUDModel.FarePointer], w: Double, h: Double, safe: Speech.Insets) -> HUDModel.FarePointer? {
         for pointer in pointers.reversed() {
+            if let e = pointer.edge {
+                // The edge pie's arrow: its 32px box, turned with it, plus the same 8px pad.
+                let half = EDGE_ARROW_SIZE / 2 + 8
+                let a = -e.angleDeg * Double.pi / 180
+                let dx = Double(p.x) - e.x, dy = Double(p.y) - e.y
+                let lx = dx * cos(a) - dy * sin(a), ly = dx * sin(a) + dy * cos(a)
+                if abs(lx) <= half && abs(ly) <= half { return pointer }
+                continue
+            }
+            if !pointer.dropoff && pointer.edgePie { continue }
             guard let aim = aim(sx: pointer.screen.x, sy: pointer.screen.y, w: w, h: h, safe: safe, dropoff: pointer.dropoff) else { continue }
             let half = (pointer.dropoff ? DROPOFF_SIZE : PIN_SIZE) / 2 + 8
             let a = -aim.angleDeg * Double.pi / 180

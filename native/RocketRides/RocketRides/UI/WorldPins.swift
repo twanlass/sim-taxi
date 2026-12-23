@@ -51,7 +51,13 @@ struct FarePointersView: View {
         if model.inRun && !model.replaying {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(model.farePointers.enumerated()), id: \.element.id) { index, pointer in
-                    if let aim = FarePointers.aim(sx: pointer.screen.x, sy: pointer.screen.y, w: layout.size.width, h: layout.size.height, safe: layout.safe, dropoff: pointer.dropoff) {
+                    if pointer.edgePie {
+                        if let e = pointer.edge {
+                            FarePointerView(pointer: pointer, aim: .init(x: e.x, y: e.y, angleDeg: e.angleDeg), index: index,
+                                            held: model.heldPointer == pointer.id, edgeArrow: true)
+                                .opacity(e.alpha)
+                        }
+                    } else if let aim = FarePointers.aim(sx: pointer.screen.x, sy: pointer.screen.y, w: layout.size.width, h: layout.size.height, safe: layout.safe, dropoff: pointer.dropoff) {
                         FarePointerView(pointer: pointer, aim: aim, index: index, held: model.heldPointer == pointer.id)
                     }
                 }
@@ -68,10 +74,12 @@ private struct FarePointerView: View {
     var index: Int
     /// `.is-held > span { scale: 0.86 }`, eased over 0.09s: the press dip (farepointers.js `hold`).
     var held = false
+    /// `.is-edge`: the edge pie's small arrow beside the rider's own 3D pie.
+    var edgeArrow = false
     @State private var knockAt = Date.distantPast
 
     var body: some View {
-        let d = pointer.dropoff ? FarePointers.DROPOFF_SIZE : FarePointers.PIN_SIZE
+        let d = edgeArrow ? FarePointers.EDGE_ARROW_SIZE : pointer.dropoff ? FarePointers.DROPOFF_SIZE : FarePointers.PIN_SIZE
         TimelineView(.animation) { ctx in
             // `fare-pointer-nudge 1.3s ease-in-out infinite`, each pointer a golden-ratio step out of phase.
             let t = ctx.date.timeIntervalSinceReferenceDate + Double(index) * FarePointers.NUDGE_PHASE_STEP
@@ -88,7 +96,7 @@ private struct FarePointerView: View {
                 let paint = Color(hex: pointer.color)
                 // `vector-effect: non-scaling-stroke`: 1.5 on screen whatever the pointer's size.
                 let line = StrokeStyle(lineWidth: 1.5 * 32 / d, lineJoin: .round)
-                if pointer.dropoff {
+                if pointer.dropoff || edgeArrow {
                     var p = Path()
                     p.move(to: CGPoint(x: 13, y: 0)); p.addLine(to: CGPoint(x: -9, y: -10))
                     p.addLine(to: CGPoint(x: -4, y: 0)); p.addLine(to: CGPoint(x: -9, y: 10)); p.closeSubpath()

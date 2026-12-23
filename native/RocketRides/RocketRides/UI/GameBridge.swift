@@ -381,17 +381,43 @@ extension GameUI {
         // drop-off's arrow is the only one (an arrow is a *go here*, and a rider waiting while the seat
         // is taken is not somewhere to go), and none at all once the run is over.
         var pointers: [HUDModel.FarePointer] = []
+        var slid = Set<Int>()
         if let r = fares.carrying(), r.stage == "riding" {
             let c = cornerFor(r.target.i, r.target.j)
             pointers.append(.init(id: r.slot.index, screen: screen(c.x, 0.1, c.z), dropoff: true,
                                   color: UInt32(fares.colorOf(r).dropFirst(), radix: 16) ?? 0xFFFFFF, world: SIMD2(c.x, c.z)))
         } else if !s.gameOver {
+            // farepointers.js's edge pie: each waiting rider's own crystal is slid into the pointers'
+            // band while it is out of frame (`setShift`), drawn at the arrow's size there, and glides
+            // back over their head as they come in; the pointer left is the small arrow at its rim.
+            let cam = game.camera.basis()
+            let pxPerUnit = Double(size.height) / (2 * game.camera.halfHeight)
             for f in fares.waitingAll().sorted(by: { $0.slot.index < $1.slot.index }) {
                 let k = kerbFor(f)
-                pointers.append(.init(id: f.slot.index, screen: screen(k.x, 0.1, k.z), dropoff: false,
-                                      color: UInt32(fares.colorOf(f).dropFirst(), radix: 16) ?? 0xFFFFFF,
-                                      slicesLeft: f.slot.marker.slicesLeft(), knocks: f.slot.marker.knockCount(), world: SIMD2(k.x, k.z)))
+                let disc = screen(k.x, 0.1, k.z)
+                var pointer = HUDModel.FarePointer(id: f.slot.index, screen: disc, dropoff: false,
+                                                   color: UInt32(fares.colorOf(f).dropFirst(), radix: 16) ?? 0xFFFFFF,
+                                                   slicesLeft: f.slot.marker.slicesLeft(), knocks: f.slot.marker.knockCount(), world: SIMD2(k.x, k.z))
+                let m = f.slot.marker
+                if let layout = model.layout, m.groupVisible {
+                    let a = m.anchorPoint()
+                    let e = FarePointers.edgePie(pie: screen(a.x, a.y, a.z), disc: disc, pxPerUnit: pxPerUnit,
+                                                 w: Double(size.width), h: Double(size.height), safe: layout.safe)
+                    // Screen points to world: right along the camera's x, down against its y, and the
+                    // lift toward the eye, which moves nothing on screen under the ortho camera.
+                    m.setShift(cam.right * (e.dx / pxPerUnit) - cam.up * (e.dy / pxPerUnit) + cam.back * e.lift, scale: e.scale)
+                    pointer.edgePie = true
+                    pointer.edge = e.arrow
+                    pointer.knocks = 0   // the pie that knocks is the one on the edge
+                    slid.insert(f.slot.index)
+                }
+                pointers.append(pointer)
             }
+        }
+        // A crystal this frame did not slide goes home over its rider: the seat filled, the run ended,
+        // or the board is concealed.
+        for f in fares.state.fares where f.stage == "waiting" && !slid.contains(f.slot.index) {
+            f.slot.marker.setShift(.zero, scale: 1)
         }
         model.put(\.farePointers, pointers)
         StoryBridge.feed(game, model, size: size)   // the story's bubbles, cues and glows

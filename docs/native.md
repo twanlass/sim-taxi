@@ -1940,6 +1940,11 @@ its own way back. The app now does the same, from the same code.
   rider is aboard, the drop-off arrow is the only one, and there are no rider pins once the run is
   over. The app had been drawing both. Pointers are aimed at y = 0.1 and carry the mark's ground
   point for the tap.
+- **The edge pie** (farepointers.js, #982). A waiting rider out of frame keeps their own crystal,
+  slid into the 72pt band by `FareMarker.setShift` (screen offset turned into world through
+  `Camera.basis()`, lifted 60 units toward the eye, scaled to 32pt across). `FarePointers.edgePie`
+  does the arithmetic, `GameBridge` applies it each frame and zeroes any crystal it did not slide,
+  and the small arrow at the pie's rim is `FarePointer.edge`, faded as the disc enters the frame.
 - **Talkers' tags** (main.js `onEdgeTap`, `lookAtTalker`). The depot line's tag at the edge rides
   the camera to the garage and tops up the line (`ShellWire.depotEdgeTap`). The racer's tag at the
   edge chases the racer while it offers, and the first tap asks (`StoryWire.raceEdgeTapped`).

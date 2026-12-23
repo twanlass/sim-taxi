@@ -125,6 +125,10 @@ final class HUDModel: ObservableObject {
         var knockPeak = 1.0         // `1 + sliceKnockScale(slicesLeft)`
         /// The mark's ground point (`arrow.atX`, `atZ`): where a tap on the pointer rides the camera.
         var world = SIMD2<Double>(0, 0)
+        /// A waiting rider shown by the edge pie (their own 3D crystal on the frame edge) rather
+        /// than the flat pin; `edge` is its small arrow, nil while their disc is in frame.
+        var edgePie = false
+        var edge: FarePointers.EdgeArrow? = nil
     }
     @Published var farePointers: [FarePointer] = []
     /// `.fare-pointer.is-held`: the pointer a finger is pressing (by `id`), dipped until it lifts or
