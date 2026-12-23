@@ -686,6 +686,7 @@ export const PALETTE = {
   // What the garage bolts on (geometry/taxiparts.js). The iron is a step lighter than the tyres, or
   // the bar and the wheels under it are one black lump.
   partIron: '#3B3E45',
+  partChromeWarm: '#FFD9AE', // what the street taxi's chrome leans toward, against the sky it mirrors
   partBlock: '#8B9097',
   partRed: '#D5281F',
   partGold: '#E0A93A',
