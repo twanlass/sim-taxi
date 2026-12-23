@@ -17,6 +17,11 @@ final class SpeechTextUIView: UIView {
     /// tail off every "y" ("Hey!" read "Heu!"): the view is this much taller, and the card takes
     /// it back with a negative padding, so the layout is unchanged.
     static let DESCENT: CGFloat = ceil(-GameFont.ui(15.5, 700).descender) + 2
+    /// Room round the other three sides for a highlight's outline: the 3.5pt stroke reaches 1.75pt
+    /// past the glyph, and the box is trimmed to the cap height and the ink's own width, so the
+    /// layer cut the outline off flat over "Taxi" (Tyler, 2026-12-23: "Taxi text is cut off in the
+    /// bubble"). Same trick as DESCENT: the view is this much bigger, the card takes it back.
+    static let PAD: CGFloat = 3
 
     var parsed: (text: String, runs: [Speech.Run]) = ("", []) { didSet { rebuild() } }
     var shown = 0 { didSet { if shown != oldValue { rebuild() } } }
@@ -89,7 +94,8 @@ final class SpeechTextUIView: UIView {
         let box = fills.boundingRect(with: CGSize(width: maxWidth, height: 10_000), options: [.usesLineFragmentOrigin], context: nil)
         let lines = max(1, Int((box.height / SpeechTextUIView.LINE).rounded()))
         // `text-box: trim-both cap alphabetic`: from the first line's cap height to the last baseline.
-        return CGSize(width: ceil(box.width), height: SpeechTextUIView.CAP + CGFloat(lines - 1) * SpeechTextUIView.LINE + SpeechTextUIView.DESCENT)
+        return CGSize(width: ceil(box.width) + 2 * SpeechTextUIView.PAD,
+                      height: SpeechTextUIView.PAD + SpeechTextUIView.CAP + CGFloat(lines - 1) * SpeechTextUIView.LINE + SpeechTextUIView.DESCENT)
     }
 
     override var intrinsicContentSize: CGSize { measure() }
@@ -99,7 +105,7 @@ final class SpeechTextUIView: UIView {
         // A fixed line height puts the baseline `LINE - descent` under the line's top.
         let font = GameFont.ui(SpeechTextUIView.SIZE, 700)
         let baseline = SpeechTextUIView.LINE + font.descender
-        let box = CGRect(x: 0, y: SpeechTextUIView.CAP - baseline, width: maxWidth + 2, height: 10_000)
+        let box = CGRect(x: SpeechTextUIView.PAD, y: SpeechTextUIView.PAD + SpeechTextUIView.CAP - baseline, width: maxWidth + 2, height: 10_000)
         if hasStroke {
             UIGraphicsGetCurrentContext()?.setLineJoin(.round)
             strokes.draw(with: box, options: [.usesLineFragmentOrigin], context: nil)
@@ -156,6 +162,8 @@ struct SpeechCard<Media: View>: View {
                 SpeechText(parsed: parsed, shown: shown, maxWidth: maxWidth - 32)
                     .fixedSize()
                     .padding(.bottom, -SpeechTextUIView.DESCENT)
+                    .padding(.top, -SpeechTextUIView.PAD)
+                    .padding(.horizontal, -SpeechTextUIView.PAD)
             }
         }
         .padding(.vertical, 13)
@@ -225,7 +233,8 @@ private struct PerchedCard: View {
         v.shown = parsed.text.count
         let text = v.intrinsicContentSize
         let titleH: CGFloat = title.isEmpty ? 0 : 7.35 + 6.5
-        return CGSize(width: text.width + 32, height: text.height - SpeechTextUIView.DESCENT + titleH + 26)
+        return CGSize(width: text.width - 2 * SpeechTextUIView.PAD + 32,
+                      height: text.height - SpeechTextUIView.DESCENT - SpeechTextUIView.PAD + titleH + 26)
     }
 
     var body: some View {
