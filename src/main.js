@@ -6499,7 +6499,8 @@ function rollMoneyTo(target, up = true) {
   const dur = Math.min(700, Math.max(240, Math.abs(delta) * 50));
   const t0 = performance.now();
   const step = (now) => {
-    const t = Math.min(1, (now - t0) / dur);
+    // A frame's timestamp can be earlier than the call that asked for it, which rolled below zero.
+    const t = Math.max(0, Math.min(1, (now - t0) / dur));
     const eased = 1 - (1 - t) * (1 - t);
     shownMoney = Math.round(from + delta * eased);
     hud.money.textContent = String(shownMoney);
