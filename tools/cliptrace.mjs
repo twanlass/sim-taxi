@@ -12,7 +12,7 @@
  *   node tools/cliptrace.mjs --diff clip-web.jsonl clip-native.jsonl
  *
  * `native/RocketRides/tools/cliptrace` writes the same from the Swift port (its build.sh has the
- * commands). The city is the bake's (seed 71624, Data/sim.json and Data/fares.json's sightline
+ * commands). The city is the bake's (seed 296, Data/sim.json and Data/fares.json's sightline
  * field). Each picker is asked four ways: an empty city, the empty city's pick parked on, a scatter
  * of 40 cars over the lanes (makeRng(5)), and the empty city's pick with its lanes closed. Then each
  * move's clip runs two and a half loops on the empty city's pick, at 1/60 and then at an uneven
@@ -22,7 +22,7 @@
  *
  * `--diff`: every number to 1e-9, strings and booleans exactly.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const arg = (name, fallback) => {
@@ -109,7 +109,7 @@ if (has('reels')) {
   process.exit(0);
 }
 
-const SEED = 71624;
+const SEED = NATIVE_CITY;
 const CARD = { w: 284, h: 159.75 };           // UI/NewMoveView.swift's print: `.nm-clip` at 284 wide, 16:9
 const FRAME_MARGIN = 1.15;                    // game/moveclip.js
 const SEAM = 0.25;

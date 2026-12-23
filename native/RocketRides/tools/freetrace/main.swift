@@ -14,7 +14,7 @@ cityNet = net
 let game = try GameData.load(URL(fileURLWithPath: args[2]))
 
 if args.count > 3 && args[3] == "--probes" {
-    let c = FreeCollider(net: net, edges: game.edges, boxes: game.boxes, edgeReach: game.edgeReach, posts: game.posts, capsules: game.capsules,
+    let c = FreeCollider(edges: game.edges, boxes: game.boxes, edgeReach: game.edgeReach, posts: game.posts, capsules: game.capsules,
                          breakables: game.graveWall?.freeBreakables())
     var worst = 0.0
     for p in game.probes { worst = max(worst, abs(c.distance(p.x, p.z) - p.d)) }
@@ -24,7 +24,7 @@ if args.count > 3 && args[3] == "--probes" {
     exit(worst > 1e-9 || kinds > 0 ? 1 : 0)
 }
 
-let SEED = 71624
+let SEED = 296
 let WIDTH = 852.0
 let HEIGHT = 393.0
 

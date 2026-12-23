@@ -2,7 +2,7 @@
  * Bake the static city for the native app (docs/native.md, slice 0).
  *
  *   npx vite --port 5199 &
- *   node tools/bake.mjs --url http://localhost:5199 [--seed 71624] [--out native/RocketRides/Data/city.bin] [--twice]
+ *   node tools/bake.mjs --url http://localhost:5199 [--seed 296] [--out native/RocketRides/Data/city.bin] [--twice]
  *
  * **Bake what stands still, from the web's own builders.** The app never regenerates the city: it
  * reads the meshes the game itself built. What counts as standing still is measured rather than
@@ -12,7 +12,7 @@
  * mover, and a station dump carries it instead. Effects that are a shader of their own (`hidden`)
  * stay out of the bake even when they stand still, because weather comes and goes.
  *
- * The seed defaults to shot mode's (71624, util/shot.js `getSeed`), because the stations are shot
+ * The seed defaults to shot mode's (296, util/shot.js `getSeed`), because the stations are shot
  * mode and the city has to be the one they were taken in. A station reports how many of the bake's
  * draws it found (tools/stations.mjs). Anything short of all of them means the two pages built
  * different cities.
@@ -21,7 +21,7 @@
  * geometry, the known landmarks present. `--twice` bakes a second time in a fresh browser and
  * requires the same sha256.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { openGame, lookState, dumpScene, writeRRSC, readRRSC, triangles } from './rrsc.mjs';
 
 function arg(name, fallback) {
@@ -29,7 +29,7 @@ function arg(name, fallback) {
   return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 }
 const base = arg('url', 'http://localhost:5173');
-const seed = arg('seed', '71624');
+const seed = arg('seed', NATIVE_CITY);
 const out = arg('out', 'native/RocketRides/Data/city.bin');
 const GAP_FRAMES = 240; // 4 s at ?fixedstep
 // Things that stand still through a bake and still move: the street furniture and the trash piles
@@ -43,14 +43,17 @@ const GAP_FRAMES = 240; // 4 s at ?fixedstep
 // would take them out of the kit (66 draws against 64, 2026-12-15). The graveyard wall's rubble
 // (game/wallbreak.js) is the same: two empty pools until the taxi goes through the wall.
 const MOVES_LATER = new Set(['truckBoxes', 'streetProps', 'garbage', 'drawbridge', 'lampPosts', 'lampHeads', 'depotWindows', 'Mesh', 'skid-marks', 'wet-tracks',
-  'graveyard-wall-rubble']);
+  'graveyard-wall-rubble',
+  // The open and the camper bodies: a run whose traffic rolled none of a kind has it standing at nothing,
+  // and a snowy or holiday city, which rolls its own, would then swap the live mesh for that (kit.mjs).
+  'carConvertible', 'carConvertibleInterior', 'carWestfalia']);
 // ...and the same by the draw's own name, for a mover inside a landmark that otherwise stands: the gas
 // station's pylon leans when the taxi drives through it (`kickSign`, city/gasstation.js), so it goes
 // in the kit on its pivot (`gas-station-sign-pivot`) and the station's shell stays baked.
 const MOVES_LATER_NAMES = new Set(['gas-station-sign', 'gas-station-sign-neon']);
 // The phone's tier (lite patterns, no MSAA), occlusion on as the game has it, the clocks
 // deterministic. `run` is pinned to the seed, as shot mode does.
-const query = `?seed=${seed}&run=${seed}&title=off&intro=classic&tutorial=off&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off&yjunction=classic`;
+const query = `?seed=${seed}&run=${seed}&title=off&intro=classic&tutorial=off&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off`;
 
 async function bakeOnce() {
   const t0 = Date.now();

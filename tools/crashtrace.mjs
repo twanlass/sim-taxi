@@ -14,7 +14,7 @@
  * from the Swift port. A scenario whose inputs are easier handed over than recomputed (a scripted
  * taxi timeline) writes them with `t.input(object)`, and the Swift side reads `<module>.in.json`.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -89,8 +89,8 @@ if (diffing) {
 
 mkdirSync(dir, { recursive: true });
 
-// The trace's seeds: the bake's city (shot mode's 71624) and a pinned run.
-export const SEED = 71624;
+// The trace's seeds: the bake's city (shot mode's 296) and a pinned run.
+export const SEED = NATIVE_CITY;
 export const RUN = 4242;
 export const DT = 1 / 60;
 

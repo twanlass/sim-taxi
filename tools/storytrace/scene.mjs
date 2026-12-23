@@ -4,7 +4,7 @@
  * native/RocketRides/tools/storytrace/SceneTrace.swift; every script below is written there again
  * line for line.
  *
- * The bank is the baked one (native/RocketRides/Data/story.json `bank`, city seed 71624), so both
+ * The bank is the baked one (native/RocketRides/Data/story.json `bank`, city seed 296), so both
  * sides plan off the same site; the three places the cab is stopped are `bankjob.stops` there.
  */
 import { readFileSync } from 'node:fs';

@@ -538,7 +538,7 @@ final class PoliceHeliSpotter {
         /// `traffic.taxi`
         var taxi: () -> Car
         /// `robbery.arrest.active()`, `.figure()`, `.boarder()` (an identity for the car),
-        /// `.state.phase === 'converge' ? .junction()` as a world point (`lineX(J.i), lineZ(J.j)`).
+        /// `.state.phase === 'converge' ? .junction()` as a world point (`nodeX(J.i, J.j), nodeZ(J.i, J.j)`).
         var arrestActive: () -> Bool
         var figure: () -> XZ?
         var boarder: () -> AnyObject?

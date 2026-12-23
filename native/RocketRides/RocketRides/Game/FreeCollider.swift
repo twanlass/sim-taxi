@@ -47,8 +47,9 @@ struct FreeBreakables {
         z1 = chunks.map { $0.cz + $0.hz }.max() ?? 0
     }
 }
-/// A road edge as the collider reads it (`net.edges`: `a`, `b`, `halfWidth`).
-struct FreeEdge { var a: String, b: String, halfWidth: Double }
+/// A length of road as the collider reads it: a street, or one of the chords an arc of the Y or the V is
+/// cut into (`pieces` of `net.edges[].curve`, cut by tools/gamestate.mjs).
+struct FreeEdge { var ax: Double, az: Double, bx: Double, bz: Double, halfWidth: Double }
 /// game/sightline.js `buildHeightField`'s answer, as `buildingBoxes` reads it.
 struct HeightField { var nx: Int, nz: Int, cell: Double, heights: [Float], x0: Double, z0: Double }
 /// What `toScreen(dx, dz)` answers: a world delta on the ground as a delta in screen px, y down.
@@ -161,14 +162,10 @@ final class FreeCollider {
     private let x0: Double, x1: Double, z0: Double, z1: Double
     private let ecx: Double, ecz: Double, ehx: Double, ehz: Double, er: Double
 
-    init(net: RoadNet, edges: [FreeEdge], boxes: [FreeBox] = [], smooth: @escaping () -> Double = { WALL_SMOOTH },
+    init(edges: [FreeEdge], boxes: [FreeBox] = [], smooth: @escaping () -> Double = { WALL_SMOOTH },
          edgeReach: Double? = nil, posts: [FreePost] = [], capsules: [FreeCapsule] = [], extra: @escaping () -> FreeBox? = { nil },
          breakables: FreeBreakables? = nil) {
-        segs = edges.map { e in
-            let a = net.nodeById[e.a]!
-            let b = net.nodeById[e.b]!
-            return Seg(ax: a.x, az: a.z, bx: b.x, bz: b.z, half: e.halfWidth)
-        }
+        segs = edges.map { Seg(ax: $0.ax, az: $0.az, bx: $0.bx, bz: $0.bz, half: $0.halfWidth) }
         self.boxes = boxes; self.posts = posts; self.capsules = capsules; self.smooth = smooth; self.extra = extra
         self.breakables = breakables
         let reach = edgeReach ?? edgeReachDefault()
@@ -347,9 +344,15 @@ func stickMagnet(_ sx: Double, _ sy: Double, _ toScreen: (Double, Double) -> Scr
     return best
 }
 
-/// The street magnet on the ground: a heading within `assist` of a street's is that street's.
-func magnet(_ yaw: Double, _ assist: Double) -> Double {
-    let quarter = Double.pi / 2
-    let axis = jsRound(yaw / quarter) * quarter
-    return abs(freeWrap(yaw - axis)) <= assist ? axis : yaw
+/// How long a chord a bent street is cut into.
+private let BEND_STEP = 2.5
+/// A curve as straight pieces: itself if it is a line.
+func pieces(_ curve: Curve) -> [(p: XZ, q: XZ, s0: Double, s1: Double)] {
+    let length = curve.length
+    let n = curve.kind == "line" ? 1 : max(1, Int((length / BEND_STEP).rounded(.up)))
+    return (0..<n).map { k in
+        let s0 = (length * Double(k)) / Double(n)
+        let s1 = (length * Double(k + 1)) / Double(n)
+        return (curve.at(s0), curve.at(s1), s0, s1)
+    }
 }

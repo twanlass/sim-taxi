@@ -3,7 +3,7 @@
  * city's meshes (docs/native.md, slice 3): written to `native/RocketRides/Data/game.json`.
  *
  *   NODE_PATH=$HOME/Code/draw-ui/node_modules node tools/gamestate.mjs [--url http://localhost:5199]
- *     [--seed 71624] [--out native/RocketRides/Data/game.json]
+ *     [--seed 296] [--out native/RocketRides/Data/game.json]
  *
  * - `boxes`: the collider's boxes exactly as main.js hands them to `createFreeDrive`
  *   (`buildingBoxes(buildHeightField(city.mesh, dome, garage, burger, graveyard, roadside, vet),
@@ -28,13 +28,13 @@
  *   the lot's corner piers (`lotSolids`; the gates go over like the stones); the lengths are
  *   `breakables`, so the node rebuild below takes them too.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
 import { createBuildings } from '../src/city/buildings.js';
 import { cityNetwork } from '../src/city/roadnet.js';
-import { createCollider, EDGE_REACH } from '../src/game/freedrive.js';
+import { createCollider, pieces, EDGE_REACH } from '../src/game/freedrive.js';
 import { SLAB_MARGIN, lineX, lineZ, GRID_I, GRID_J } from '../src/city/grid.js';
 import { EDGE_FADE } from '../src/city/ground.js';
 import * as THREE from 'three';
@@ -48,7 +48,7 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
-const seed = Number(arg('seed', '71624'));
+const seed = Number(arg('seed', NATIVE_CITY));
 const base = arg('url', 'http://localhost:5199');
 const out = arg('out', 'native/RocketRides/Data/game.json');
 
@@ -95,7 +95,7 @@ for (let x = x0 + 0.37; x < x1; x += 3.13) for (let z = z0 + 0.61; z < z1; z += 
 // A real run on a touch-less desktop page: `?dev` goes past the title, `steer=free` asks for the
 // stick whatever the saved setting says. The drawbridge's gate is part of the live collider, so the
 // probes are read on the first frames, with the bridge down.
-const query = `?seed=${seed}&run=${seed}&dev&steer=free&fixedstep&seedrandom=1&governor=off&holiday=off&yjunction=classic`;
+const query = `?seed=${seed}&run=${seed}&dev&steer=free&fixedstep&seedrandom=1&governor=off&holiday=off`;
 const { browser, page } = await openGame({ base, query, width: 852, height: 393, dpr: 1, adapter: arg('adapter', 'swiftshader') });
 await page.waitForFunction(() => window.__taxi?.freeDrive?.collider, null, { timeout: 240000 });
 const web = await page.evaluate((points) => {
@@ -157,7 +157,9 @@ const state = {
     return plan ? plan.columns.map((a) => plan.world(a)).map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.COLUMN_W / 2 })) : [];
   })(),
   capsules,
-  edges: net.edges.map((e) => ({ a: e.a, b: e.b, halfWidth: e.halfWidth })),
+  // One corridor a street, and a chain of short ones down an arc of the Y or the V.
+  edges: net.edges.flatMap((e) => pieces(e.curve).map(({ p, q }) => (
+    { ax: p.x, az: p.z, bx: q.x, bz: q.z, halfWidth: e.halfWidth }))),
   drawbridge,
   edge: { SLAB_MARGIN, EDGE_FADE, EDGE_REACH, edgeReach: web.edgeReach },
   probes: web.probes,

@@ -168,7 +168,7 @@ final class Patrol {
             : Spot2(i: clampI(taxi.i + rng.int(-1, 1)), j: Double(taxi.j) > Double(GRID_J) / 2 ? 0 : GRID_J)
         let (exit, exitD) = openExit(acrossI, acrossI ? GRID_I - entry.i : GRID_J - entry.j,
                                      acrossI ? rng.int(1, GRID_J - 1) : rng.int(1, GRID_I - 1))
-        if traffic.enterPolice(1, near: XZ(x: lineX(entry.i), z: lineZ(entry.j))) == 0 {
+        if traffic.enterPolice(1, near: XZ(x: nodeX(entry.i, entry.j), z: nodeZ(entry.i, entry.j))) == 0 {
             state.cooldown = 3
             return
         }

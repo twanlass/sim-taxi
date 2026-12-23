@@ -3,7 +3,7 @@
  * slice 4). Modelled on tools/simstate.mjs, which bakes the road network the same way.
  *
  *   NODE_PATH=$HOME/Code/draw-ui/node_modules node tools/farestate.mjs \
- *     [--seed 71624] [--url http://localhost:5199] [--out native/RocketRides/Data/fares.json]
+ *     [--seed 296] [--url http://localhost:5199] [--out native/RocketRides/Data/fares.json]
  *
  * Two halves:
  *
@@ -22,7 +22,7 @@
  * the live game too and written beside the raw data; the tool then replays them in node off what it
  * baked and fails if any corner disagrees. `tools/faretrace.mjs` and the Swift side read this file.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
@@ -50,13 +50,13 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
-const seed = Number(arg('seed', '71624'));
+const seed = Number(arg('seed', NATIVE_CITY));
 const heightsNonZero = (b64) => Buffer.from(b64, 'base64').some((v) => v !== 0);
 const base = arg('url', 'http://localhost:5199');
 const out = arg('out', 'native/RocketRides/Data/fares.json');
 
 // --- the real game -------------------------------------------------------------------------------
-const query = `?seed=${seed}&run=${seed}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off&yjunction=classic`;
+const query = `?seed=${seed}&run=${seed}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off`;
 // Launched here rather than through rrsc.mjs's `openGame`, to watch the page's requests: a module
 // the dev server has hot-updated since it started is imported as `/src/x.js?t=<stamp>`, and a
 // bare `import('/src/x.js')` from here would then be a *second instance* with none of the game's

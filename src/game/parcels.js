@@ -6,7 +6,7 @@ import { KERB_H } from '../city/ground.js';
 import { PARCEL_COLOR } from './urgency.js';
 import { allIntersections, findRoute } from './route.js';
 import { RIGHT as SCREEN_RIGHT, UP as SCREEN_UP, VIEW_DIR } from './camera.js';
-import { nextIntersection } from '../city/grid.js';
+import { isCornerBent, isParkwayMid, nextIntersection } from '../city/grid.js';
 import {
   ARRIVE_RADIUS, blockDistance, cornerFor, cornerSeen, intersectionCentre,
   onParkBlock, onWaterBlock, onSameBlock,
@@ -620,6 +620,9 @@ export function createParcelSystem(rng, scene, { foodPickups = {}, towardHud = n
     // ...and no pad in the river, for the harder version of the same reason: a package on a park
     // is an address with no door, and one in the channel is an address with no ground.
     if (onWaterBlock(spot)) return false;
+    // Its pad stands on `cornerFor`'s square corner, which at the Y and the V is out in the road or in
+    // the green, and half way down the V's stem is on no kerb at all.
+    if (isCornerBent(spot.i, spot.j) || isParkwayMid(spot.i, spot.j)) return false;
     // A corner with a building standing in front of it, same hard filter and for a harder
     // reason: a pad is a mark on the ground with nothing above the skyline speaking for it, so a
     // hidden one is a delivery address the player cannot see at all. See `cornerSeen`.

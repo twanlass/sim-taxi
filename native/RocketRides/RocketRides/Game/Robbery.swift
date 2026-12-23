@@ -101,7 +101,7 @@ func robberyNearestJunction(_ x: Double, _ z: Double) -> Spot {
     var bestD = Double.infinity
     for i in 0...GRID_I {
         for j in 0...GRID_J {
-            let d = abs(lineX(i) - x) + abs(lineZ(j) - z)
+            let d = abs(nodeX(i, j) - x) + abs(nodeZ(i, j) - z)
             if d < bestD {
                 bestD = d
                 best = Spot(i: i, j: j)
@@ -247,7 +247,7 @@ final class Robbery {
     private func acrossPoint(_ cop: Car, _ at: PathAt) -> Double? {
         guard let lane = cityNet.laneByGrid(at.enter, at.i, at.j) else { return nil }
         let end = lane.path.at(lane.length)
-        let centre = isXAxis(at.enter) ? lineZ(at.j) : lineX(at.i)
+        let centre = isXAxis(at.enter) ? nodeZ(at.i, at.j) : nodeX(at.i, at.j)
         let laneLine = isXAxis(at.enter) ? end.z : end.x
         let mid = laneOffsetFor(at.enter, at.i, at.j) <= LANE + 1e-9 ? centre : (laneLine + centre) / 2
         var best: (off: Double, travelled: Double)? = nil
@@ -295,7 +295,7 @@ final class Robbery {
             if cop.turn?.hand == "straight" && cop.d == opposite(at.enter) { continue }
             if cop.d == at.enter { continue }
             if cop.pass > 0 { continue }
-            let reach = abs(lineX(at.i) - taxi.x) + abs(lineZ(at.j) - taxi.z)
+            let reach = abs(nodeX(at.i, at.j) - taxi.x) + abs(nodeZ(at.i, at.j) - taxi.z)
             if reach > BLOCK_REACH || reach < BLOCK_NEAR { continue }
             let stopAt = acrossPoint(cop, at)
             let travelled = cop.turnT * cop.turnLen
@@ -306,8 +306,8 @@ final class Robbery {
             }
             if late < 0 { continue }
             if traffic.cars.contains(where: { $0 !== cop && !$0.crashed && $0.state == "turn" && $0.i == cop.i && $0.j == cop.j }) { continue }
-            let cx = lineX(cop.i)
-            let cz = lineZ(cop.j)
+            let cx = nodeX(cop.i, cop.j)
+            let cz = nodeZ(cop.i, cop.j)
             if traffic.cars.contains(where: { $0 !== cop && !$0.crashed && abs($0.x - cx) < halfRoadZ(cop.i) + CAR_LEN / 2 && abs($0.z - cz) < halfRoadX(cop.j) + CAR_LEN / 2 }) { continue }
             cop.roadblock = BLOCK_HOLD
             cop.blockAxis = at.enter
@@ -340,8 +340,8 @@ final class Robbery {
     /// junction by another arm and carry on out of it.
     private func summonPartner(_ lead: Car, _ at: PathAt) {
         let J = (i: at.i, j: at.j)
-        let jx = lineX(J.i)
-        let jz = lineZ(J.j)
+        let jx = nodeX(J.i, J.j)
+        let jz = nodeZ(J.i, J.j)
         let free = fleet()
             .filter { c in c !== lead && !c.crashed && CopNotes.of(c).blocking == nil && !c.passing && c.pass == 0 && c.roadblock == 0 && c.state == "drive" }
             .map { (c: $0, d: abs($0.x - jx) + abs($0.z - jz)) }
@@ -376,7 +376,7 @@ final class Robbery {
     private func partnerStop(_ g: PlannedTurn?, _ lead: Car, _ at: PathAt, _ d: Int) -> (travelled: Double, yaw: Double)? {
         guard let g else { return nil }
         let x = isXAxis(at.enter)
-        let centre = x ? lineZ(at.j) : lineX(at.i)
+        let centre = x ? nodeZ(at.i, at.j) : nodeX(at.i, at.j)
         func lat(_ px: Double, _ pz: Double) -> Double { (x ? pz : px) - centre }
         let aLat = lat(lead.x, lead.z)
         let laneOff = laneOffsetFor(at.enter, at.i, at.j)
@@ -526,7 +526,7 @@ final class Robbery {
             // One of the cars that was after the robber comes after the taxi (patrol.pursueNearest);
             // the nearest of the rest make the arrest.
             handOff(fleet())
-            let at = XZ(x: lineX(drop.at.i), z: lineZ(drop.at.j))
+            let at = XZ(x: nodeX(drop.at.i, drop.at.j), z: nodeZ(drop.at.i, drop.at.j))
             var crew = Array(fleet()
                 .filter { !$0.crashed && hypot($0.x - at.x, $0.z - at.z) <= ARREST_REACH }
                 .enumerated().sorted {

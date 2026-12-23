@@ -1,7 +1,7 @@
 /**
  * A seeded traffic run, written out as a trace the native port diffs against (docs/native.md).
  *
- *   node tools/trace.mjs [--seed 71624] [--seconds 120] [--every 30] [--out trace-web.jsonl]
+ *   node tools/trace.mjs [--seed 296] [--seconds 120] [--every 30] [--out trace-web.jsonl]
  *
  * The city is `createLayout(makeRng(seed))` and the traffic `createTraffic(makeRng(seed + 44))` with
  * the game's fleet (trucks, at least one, the classics), stepped at a fixed 1/60. Every `every`
@@ -10,7 +10,7 @@
  *
  *   node tools/trace.mjs --diff trace-web.jsonl trace-native.jsonl
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
@@ -25,7 +25,7 @@ const arg = (name, fallback) => {
 // The scripted scenarios (tools/tracescenario.mjs): --scenario, --diff-deep, --diff-frames, --coverage.
 if (process.argv.includes('--scenario')) {
   const { runScenario } = await import('./tracescenario.mjs');
-  const seed = Number(arg('seed', '71624'));
+  const seed = Number(arg('seed', NATIVE_CITY));
   runScenario({ file: arg('scenario'), seed, run: Number(arg('run', String(seed))), out: arg('out', 'trace-web.jsonl'), matricesOut: arg('matrices', null),
     everyOverride: arg('every', null) && Number(arg('every')), from: Number(arg('from', '0')) });
   process.exit(0);
@@ -81,7 +81,7 @@ if (process.argv.includes('--diff')) {
   process.exit(0);
 }
 
-const seed = Number(arg('seed', '71624'));
+const seed = Number(arg('seed', NATIVE_CITY));
 const seconds = Number(arg('seconds', '120'));
 const every = Number(arg('every', '30'));
 const out = arg('out', 'trace-web.jsonl');

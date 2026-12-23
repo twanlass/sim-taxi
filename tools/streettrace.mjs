@@ -4,7 +4,7 @@
  * the birds, the ducks...) run from the web's own code under Node, at the web's seed offsets,
  * through scripted minutes with a scripted taxi driving through the thing.
  *
- *   node tools/streettrace.mjs <module> [--seed 71624] [--run 71624] [--seconds N] [--every N]
+ *   node tools/streettrace.mjs <module> [--seed 296] [--run 296] [--seconds N] [--every N]
  *                              [--out native/RocketRides/build/street/<module>/web.txt]
  *                              [--scenario native/RocketRides/build/street/<module>/scenario.json]
  *   node tools/streettrace.mjs --diff web.txt native.txt
@@ -20,7 +20,7 @@
  * `native/RocketRides/Data/street.json` (tools/streetstate.mjs) must exist first: it carries what
  * only the built city knows, the sightline field among it.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { readdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,8 +39,8 @@ if (process.argv.includes('--list') || !name || !modules.includes(name)) {
   process.exit(name && !process.argv.includes('--list') ? 1 : 0);
 }
 
-const seed = Number(arg('seed', '71624'));
-const run = Number(arg('run', '71624'));
+const seed = Number(arg('seed', NATIVE_CITY));
+const run = Number(arg('run', NATIVE_CITY));
 const every = Number(arg('every', '0')) || undefined;
 const seconds = Number(arg('seconds', '0')) || undefined;
 const dir = `native/RocketRides/build/street/${name}`;

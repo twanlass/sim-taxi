@@ -1,9 +1,10 @@
 /**
- * Import this first in every tool that writes or checks the native app's data. It leaves the Y
- * and V intersections (src/city/yjunction.js) out of the city they build: the port has neither yet, so a re-bake
- * with one in would ship its ground under roads, kerbs and lots that Swift still lays square. The
- * tools that open the game in a browser say the same as `&yjunction=classic`.
+ * The city the native app ships, by its seed. Every tool that writes or checks the app's data takes
+ * its default from here, so the bakes and the traces are always of one city. The app says the same
+ * number itself (`Game.citySeed`), and its trace harnesses each repeat it.
  *
- * Porting them is what deletes this file.
+ * The app has the one city where the web rolls a new one each load, so it has to be one with a Y and
+ * a V in it (city/yjunction.js): one seed in 70. 71624, shot mode's, has only a Y, and was the app's
+ * until the port of the two.
  */
-process.env.YJUNCTION ??= 'classic';
+export const NATIVE_CITY = 296;

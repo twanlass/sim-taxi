@@ -196,7 +196,8 @@ final class FareSystem {
                 && !held2.contains(where: { $0.i == i && $0.j == j || onSameBlock(Spot(i: i, j: j), $0) })
                 && (avoidBlockOf == nil || !onSameBlock(Spot(i: i, j: j), avoidBlockOf!))
                 && !onTaken(i, j) && !onWaterBlock(Spot(i: i, j: j)) && !FareCity.isParkwayMid(i, j)
-                && cornerSeen(i, j) && !onTapSite(i, j)
+                // Nor at the Y: `cornerFor`'s corner is square, and there it is out in the road or in the green.
+                && !isCornerBent(i, j) && cornerSeen(i, j) && !onTapSite(i, j)
         }
     }
     /// The roadworks ask for the next drop-off beyond them (`aimNextDropoff`), once.

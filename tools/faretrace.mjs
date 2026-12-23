@@ -8,7 +8,7 @@
  *       native/RocketRides/Data/sim.json native/RocketRides/Data/fares.json > faretrace-native.jsonl
  *   node tools/faretrace.mjs --diff faretrace-web.jsonl faretrace-native.jsonl
  *
- * City 71624 throughout. Sections, one JSON line per sample, each tagged `sec`:
+ * City 296 throughout. Sections, one JSON line per sample, each tagged `sec`:
  *
  *   difficulty  the curve's every reader, over modes, floors and a pin
  *   combo       a scripted run of lands, damage, walk-outs and verdicts
@@ -28,7 +28,7 @@
  * the junction `findRoute` says is next, a hop at a time, so both sides need only agree on the
  * arithmetic. `--diff` compares strings and booleans exactly and numbers to 1e-9.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
@@ -126,7 +126,7 @@ if (process.argv.includes('--diff')) {
   process.exit(first ? 1 : 0);
 }
 
-const seed = 71624;
+const seed = NATIVE_CITY;
 const out = arg('out', 'faretrace-web.jsonl');
 const baked = JSON.parse(readFileSync(arg('fares', 'native/RocketRides/Data/fares.json'), 'utf8'));
 const lines = [];

@@ -71,7 +71,7 @@ let steps: [Step] = (scriptRoot["steps"] as! [[String: Any]]).map { s in
 var stepsAt: [Int: [Step]] = [:]
 for s in steps { stepsAt[s.f, default: []].append(s) }
 
-let CITY_SEED = 71624
+let CITY_SEED = 296
 let RUN_SEED = CITY_SEED
 let VIEW_W = 852.0
 let VIEW_H = 393.0

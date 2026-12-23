@@ -46,8 +46,11 @@ func medianRuns() -> [MedianRun] {
         if axis == "z" && isRiverGap(k) { return }
         let nearHalf = axis == "x" ? halfRoadZ(k) : halfRoadX(k)
         let farHalf = axis == "x" ? halfRoadZ(k + 1) : halfRoadX(k + 1)
-        let from = (axis == "x" ? lineX(k) : lineZ(k)) + nearHalf + MEDIAN_END_GAP
-        let to = (axis == "x" ? lineX(k + 1) : lineZ(k + 1)) - farHalf - MEDIAN_END_GAP
+        // An arm of the V lands on its street at a slant, and its mouth is that much longer.
+        let dir = axis == "x" ? DIR.PX : DIR.PZ
+        let (i1, j1) = axis == "x" ? (k + 1, line) : (line, k + 1)
+        let from = (axis == "x" ? lineX(k) : lineZ(k)) + nearHalf + MEDIAN_END_GAP + bendMouth(i, j, dir)
+        let to = (axis == "x" ? lineX(k + 1) : lineZ(k + 1)) - farHalf - MEDIAN_END_GAP - bendMouth(i1, j1, opposite(dir))
         if to - from < MEDIAN_MIN_LEN { return }
         runs.append(MedianRun(axis: axis, line: line, k: k, from: from, to: to))
     }

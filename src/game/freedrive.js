@@ -419,7 +419,7 @@ function toSegment(x, z, ax, az, bx, bz) {
 /** How long a chord a bent street is cut into, here and for its lanes. */
 const BEND_STEP = 2.5;
 /** A curve as straight pieces, `{ p, q, s0, s1 }`: itself if it is a line. */
-function pieces(curve) {
+export function pieces(curve) {
   const n = curve.kind === 'line' ? 1 : Math.max(1, Math.ceil(curve.length / BEND_STEP));
   return Array.from({ length: n }, (_, k) => {
     const s0 = (curve.length * k) / n;

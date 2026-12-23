@@ -319,6 +319,8 @@ final class Fire: TapedGuest {
         let laneA = net.laneByGrid(keyA.0, keyA.1, keyA.2)
         let lanes = [laneA, net.laneByGrid(keyB.0, keyB.1, keyB.2)].compactMap { $0 }.filter { !$0.degenerate }
         if lanes.count < 2 { return }
+        // Nor on the arcs of the Y and the V: the engine parks square to a wall that runs along the street.
+        if lanes.contains(where: { isCurvedLane($0) }) { return }
         func mid(_ l: Lane) -> XZ { l.path.at(l.length / 2) }
         func along(_ p: XZ) -> Double { p.x * n.x + p.z * n.z }
         // The lane on the building's side of the street is the one the engine stops in.
@@ -683,7 +685,7 @@ final class Fire: TapedGuest {
                 if let truck {
                     let taxi = self.taxi
                     let ex = state.exit
-                    let near = ex != nil && hypot(truck.x - lineX(ex!.i), truck.z - lineZ(ex!.j)) < EXIT_REACH
+                    let near = ex != nil && hypot(truck.x - nodeX(ex!.i, ex!.j), truck.z - nodeZ(ex!.i, ex!.j)) < EXIT_REACH
                     let away = hypot(truck.x - taxi.x, truck.z - taxi.z) > SPAWN_CLEARANCE
                     if state.fading >= 0 && (near || state.phaseT > LEAVE_MAX || (away && state.phaseT > 6)) {
                         state.fading = -1

@@ -2,7 +2,7 @@
  * What the moving world derives from the one city the native app ships, for the Swift port to check
  * itself against and to take its few paint values from (docs/native.md, slice 5).
  *
- *   node tools/worldstate.mjs [--seed 71624] [--out native/RocketRides/Data/world.json]
+ *   node tools/worldstate.mjs [--seed 296] [--out native/RocketRides/Data/world.json]
  *
  * Modelled on tools/simstate.mjs. The Swift side ports the planning itself (the drawbridge's span and
  * lanes, the boats' river, `planLTrain`), since all of it needs only the grid and the network that
@@ -11,7 +11,7 @@
  * commit it no longer matches. The colours are the ones the web swaps on a material at run time,
  * which the kit can only bake one of.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
@@ -24,14 +24,15 @@ import { createLTrain, LTRAIN_DIMENSIONS } from '../src/game/ltrain.js';
 import { EDGE_FADE } from '../src/city/ground.js';
 import { EDGE_FOG } from '../src/game/edgefog.js';
 import { cityNetwork } from '../src/city/roadnet.js';
-import { MAILBOX_HALF, CART_HALF } from '../src/geometry/streetprops.js';
+import { MAILBOX_HALF, CART_HALF, CAFE_HALF, SANDWICH_HALF, NEWSBOX_HALF } from '../src/geometry/streetprops.js';
+import { planSquareProps } from '../src/game/streetprops.js';
 import { readFileSync } from 'node:fs';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
-const seed = Number(arg('seed', '71624'));
+const seed = Number(arg('seed', NATIVE_CITY));
 const out = arg('out', 'native/RocketRides/Data/world.json');
 
 const layout = createLayout(makeRng(seed));
@@ -55,7 +56,22 @@ function streetPropPlan(kitPath) {
   const kit = JSON.parse(b.subarray(12, 12 + b.readUInt32LE(8)).toString('utf8'));
   const root = kit.nodes.findIndex((n) => n.name === 'streetProps');
   if (root < 0) throw new Error('worldstate: the kit has no streetProps group');
-  const holders = kit.nodes.filter((n) => n.parent === root && n.type === 'Group');
+  // The square's (`planSquareProps`) stand after the kerb's and need no built city: straight off the plan,
+  // with the ground under what they spray as the arc of kerb it stops at.
+  const square = layout.bends.flatMap((b) => (b.furniture ?? []).map((p) => ({
+    kind: p.kind, x: p.x, z: p.z,
+    paved: { alongX: b.alongX, x: grid.lineX(b.i), z: grid.lineZ(b.j), f: grid.dirSign(b.stem),
+      r: b.radius + grid.HALF_ROAD, slideW: b.slideW, slideV: b.slideV },
+  })));
+  if (square.length !== planSquareProps(layout).length) throw new Error('worldstate: the square is not the plan');
+  const all = kit.nodes.filter((n) => n.parent === root && n.type === 'Group');
+  const holders = all.slice(0, all.length - square.length);
+  square.forEach((p, k) => {
+    const h = all[holders.length + k];
+    if (h?.name !== `streetprop-${p.kind}` || Math.abs(h.position[0] - p.x) > 1e-3 || Math.abs(h.position[2] - p.z) > 1e-3) {
+      throw new Error(`worldstate: the kit's ${h?.name} is not the square's ${p.kind} ${k}`);
+    }
+  });
   const spots = [];
   for (const lane of cityNetwork().lanes) {
     if (!lane.path || lane.path.kind !== 'line' || lane.edge.oneway || lane.length < MIN_LANE) continue;
@@ -70,11 +86,11 @@ function streetPropPlan(kitPath) {
   }
   const COUNTS = { cart: 1, mailbox: 2 };
   const kinds = [...Array(COUNTS.cart).fill('cart'), ...Array(COUNTS.mailbox).fill('mailbox')];
-  return holders.map((h, k) => {
+  return [...holders.map((h, k) => {
     const spot = spots.find((s) => Math.abs(s.x - h.position[0]) < 1e-3 && Math.abs(s.z - h.position[2]) < 1e-3);
     if (!spot) throw new Error(`worldstate: no kerb spot under the kit's street prop at ${h.position}`);
     return { kind: kinds[k], ...spot };
-  });
+  }), ...square];
 }
 const kitPath = arg('kit', 'native/RocketRides/Data/kit.bin');
 
@@ -104,7 +120,8 @@ const state = {
     lampOff: linear(PALETTE.gateLampOff),
   },
   boats: { wake: linear(PALETTE.wake) },
-  streetProps: { plan: streetPropPlan(kitPath), halves: { mailbox: MAILBOX_HALF, cart: CART_HALF } },
+  streetProps: { plan: streetPropPlan(kitPath), halves: {
+    mailbox: MAILBOX_HALF, cart: CART_HALF, cafe: CAFE_HALF, sandwich: SANDWICH_HALF, newsbox: NEWSBOX_HALF } },
   ltrain: {
     route: ltrain.plan.route, line: ltrain.plan.line, x: ltrain.plan.x, z: ltrain.plan.z,
     from: ltrain.plan.from, to: ltrain.plan.to, columns: ltrain.plan.columns, laneOff: ltrain.plan.laneOff,

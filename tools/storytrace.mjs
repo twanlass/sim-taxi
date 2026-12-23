@@ -4,7 +4,7 @@
  * Swift port (native/RocketRides/tools/storytrace) prints the same, and `--diff` compares them.
  *
  *   node tools/storytrace.mjs --list
- *   node tools/storytrace.mjs <scenario> --out web.jsonl [--seed 71624] [--run 7] [--every 10] [--arg k=v ...]
+ *   node tools/storytrace.mjs <scenario> --out web.jsonl [--seed 296] [--run 7] [--every 10] [--arg k=v ...]
  *   node tools/storytrace.mjs --diff web.jsonl native.jsonl
  *   node tools/storytrace.mjs --all [--run 7] [--only <substring>] [--bin <native tool>]
  *                                                    every scenario, web and native, diffed (needs build.sh run first)
@@ -13,7 +13,7 @@
  * `ctx = { seed, run, every, args, emit(obj) }`. A number under a key named `f32` (a float32 buffer the
  * web writes) is held to 1e-5; every other number to 1e-9.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -72,7 +72,7 @@ async function runWeb(all, name, out, { seed, run, every, args }) {
   return lines.length;
 }
 
-const seed = Number(flag('seed', 71624));
+const seed = Number(flag('seed', NATIVE_CITY));
 const run = Number(flag('run', 7));
 const every = Number(flag('every', 10));
 const args = {};

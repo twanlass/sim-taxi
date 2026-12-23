@@ -26,11 +26,11 @@
  * After each Play the trace runs until the opening's approach has handed over to the door and 30
  * frames more (the vignette proper is tools/openingtrace.mjs's). A line every 6 frames while the
  * title holds, every frame from Play on and for the first second of each title. The city is the
- * opening trace's (seed 71624: Data/opening.json is baked from it).
+ * opening trace's (seed 296: Data/opening.json is baked from it).
  *
  * `--diff`: every number to 1e-9, strings and booleans exactly.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
@@ -123,7 +123,7 @@ const { createOpening } = await import('../src/game/opening.js');
 const { createTitleScreen } = await import('../src/game/titlescreen.js');
 const { createSettings } = await import('../src/game/settings.js');
 
-const seed = Number(arg('seed', '71624'));
+const seed = Number(arg('seed', NATIVE_CITY));
 const run = Number(arg('run', String(seed)));
 const out = arg('out', 'title-web.jsonl');
 

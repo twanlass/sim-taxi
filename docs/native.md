@@ -153,6 +153,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-drag "x0,y0,x1,y1[,at[,dur]]"` | Stills and test aid (the simulator cannot be dragged from the command line): one finger down at (x0, y0) in the frame's points `at` s of game time after the handover (default 1), drawn to (x1, y1) over `dur` s (default 0.5) and lifted, through the map's own listeners (`Game/MapPan.swift` `DragAid`). Prints `[pan]` lines, as the camera's rides home do. Points rather than a delta because an argument starting with "-" reads as a key. `shots/drag-pan.jpg`. |
 | `-gravesmash <s>` | Test aid (Game/GraveSmash.swift): `s` seconds into free driving, the taxi is set down on the ring road 6 units west of the graveyard's west wall, facing it at 16 u/s, so the whole smash runs: the hole, the rubble, the dust, the shake, the crash and the buzz, ~15 HP off the taxi, and on across the lot over the headstones and the statue. Prints `[gravesmash]` lines (lengths standing, HP, rubble). No web twin. `shots/grave-smash.jpg` is `-play arcade -vignette 0 -tutorial 0 -gravesmash 0.5 -steps 62` and `-steps 320` with `-close "16,-46,-58"` in `tools/macstill`. With `-gravegate 1` the taxi is set down 6 units north of the north gate heading through it instead, and `[gravesmash] gate down` prints once it goes; `shots/grave-gate.jpg` is that run. |
 | `-smash <s>` | Test aid (Game/SmashWire.swift): `s` seconds into free driving, the taxi is set down beside the nearest standing post box or cart and it is knocked over as if hit at 12 u/s, so the whole smash runs (dust, shake, sound, buzz, and with a job on, `-pickup 1`, the half step and its word). Prints `[smash]` with the meter before and after. `shots/smash-payout.jpg`. |
+| `-taxiat "@x,z,yaw[,v]"` | Stills aid (Game/SmashWire.swift): on the first frame of free driving the taxi is set down at (x, z) heading `yaw` at `v` u/s, so `-drive` and `-steps` can take it where a run would not have reached: round the Y, through the flatiron's square. The `@` keeps a negative x from reading as a launch key. Prints `[taxiat]`. No web twin. The Y/V stills: `-taxiat "@31.9,28,-1.5708,9" -drive "0,0" -steps 45 -close "52,38,46"` (the Y's arc) and `-taxiat "@-25.07,-48.08,-1.97,10" -drive "0,0" -steps 68 -close "52,-27.5,-43"` (two café tables and a newsbox). |
 | `-titleat <t>` | Stills aid: the title's first `t` seconds run in fixed steps (the slide's clock at exactly t after round(60 t) frames, the traffic running behind it), whatever `-still` says about skipping the title. Prints a `[title]` line with the clock and the camera. The web's twin is `tools/titlestills.mjs`, which holds every `requestAnimationFrame` and hands them out one at a time. `shots/title.jpg`. |
 | `-titleplay <p>` | With `-titleat`: then Arcade is pressed (no backstory), and the frames run until the camera has covered `p` (0 to 1) of the way from where the slide had it to the depot door, or until the opening's approach hands over, whichever is first. `[title] play +n progress …` says where it stopped. |
 | `-bust <s>` | Test aid (Game/GameStory.swift `StoryDebug`): `s` seconds after the handover, `bustByPolice` as if a cruiser had rammed the taxi's right flank at 12 u/s: the dent, the shove, the pull-in under the iris and the Busted! ending. Prints `[story] -bust`. No web twin (`bustByPolice` is not on `__taxi`). |
@@ -188,8 +189,8 @@ What it is now:
   and its weather.
 - **`tools/rrsc.mjs`**: the scene file shared by every tool. Version 3 keys each draw by a hash of its
   geometry, world matrix and instance matrices.
-- **`tools/bake.mjs` measures what stands still.** It runs the game at `?fixedstep` on shot mode's
-  city seed (71624) and keeps the draws whose key is unchanged at three moments, four game seconds
+- **`tools/bake.mjs` measures what stands still.** It runs the game at `?fixedstep` on the app's
+  city seed (`NATIVE_CITY`, tools/nativecity.mjs) and keeps the draws whose key is unchanged at three moments, four game seconds
   apart. It leaves out a short, commented list of things that stand still but move later (street
   furniture a car can knock over, the drawbridge, the lamp pools) and effects with shaders of their
   own. Result: **64 draws, 69 geometries, 104k triangles, 14.3 MB**, from 13 s of headless WebGPU.
@@ -305,7 +306,7 @@ in the web's order, stepped at a fixed 1/60, over the baked network and **the ki
   edge, the graveyard wall on the gas and at a creep, hand-offs), every frame, worst difference 1.8e-15. The collider agrees with the live game on
   3,710 distance probes. The frozen kit against the web's own frame at the bake: 4.68/255
   (`-frozen 1`, `build/kit-web.png`).
-- **Approximated**: one baked city (seed 71624) and one baked look; the traces drive a scripted
+- **Approximated**: one baked city (seed 296) and one baked look; the traces drive a scripted
   drawbridge, not the real cycle; canvas-made textures (the garage's sign, a billboard) are blank.
 
 ### 4. The fare loop: done
@@ -1411,7 +1412,7 @@ Things worth knowing before wiring them:
   (four `sway` slots and `swayDir`, keyed on `aEntry.xy`; needed in both depth passes too), manhole
   steam's fragment shader, the tube man's skinned body, and every opacity or
   colour the web sets on a shared material.
-- **City 71624 has no tube man** (its roadside lot is the gas station), so `ambient.json`'s
+- **The baked city has no tube man** (its roadside lot is the gas station), so `ambient.json`'s
   `tubeman.at` is null and the app should not build one there. The cloud shapes depend on the *run*
   seed (`tools/ambientstate.mjs --run`), so the kit's cloud meshes and this bake must use the same.
 
@@ -2131,7 +2132,7 @@ twin is `coreRamp` in `tools/storytrace/CoreTrace.swift`.
 ```
 node tools/storytrace.mjs ramp-fri --out web.jsonl
 sh native/RocketRides/tools/storytrace/build.sh core -O
-native/RocketRides/build/story/storytrace-core ramp-fri native.jsonl 71624 7 10
+native/RocketRides/build/story/storytrace-core ramp-fri native.jsonl 296 7 10
 node tools/storytrace.mjs --diff web.jsonl native.jsonl
 ```
 
@@ -2617,15 +2618,29 @@ Tyler's phone (tdub). Until then, simulator only. Never touch `ios/`.
   a camera of its own (the follow camera from `main.js`/`game/camera.js`) and the look state baked
   rather than taken from a station.
 
-## The Y intersection, not ported
+## The Y, the V and the square
 
-The web bends one T junction a city into a Y ([city.md](city.md#the-y-intersection)) and another into a V
-([city.md](city.md#the-v-intersection)). The app still has the plain grid. `tools/nativecity.mjs`, imported first by every bake, state and trace tool, sets
-`YJUNCTION=classic`, and the tools that open a page pass `&yjunction=classic`, so a re-bake for another
-change does not bring half of it in. The port needs the arcs in the lane and route-band paths and in
-the free-drive collider and lane assist, `nodeX`/`nodeZ` wherever Swift places something at a junction,
-the fares, fire and roadworks exclusions, and for
-the V the hairpin rule in `legalExits` and the skewed junctions' reach. Then delete that file and re-bake.
+Ported 2026-12-22, from the web's [Y](city.md#the-y-intersection), [V](city.md#the-v-intersection) and
+[little flatiron](city.md#the-little-flatiron-and-its-square).
+
+**The app's city changed for it.** The app ships one baked city. It was shot mode's (seed 71624), which
+has room for a Y and none for a V, so it is now **seed 296**: the Y at 4,5, the V at 1,1 across the
+river from it, and the same mix of districts otherwise. `tools/nativecity.mjs` holds the number and
+every bake, state and trace tool takes its default from it; `Game.citySeed` has to say the same. A
+measurement in this file that names city 71624 was taken on the old one.
+
+- **What is baked.** The ground, the flatiron and the greens come with `city.bin`. `sim.json` carries
+  the network with its arcs, and `bends`: where each moved junction stands, which arms are bent, which
+  corners are no place for a pin, which junctions fork, and each skewed mouth's reach.
+- **What Swift asks.** `nodeX`/`nodeZ`, `isBentSegment`, `isBendEnd` and `isCornerBent` (Sim/Grid.swift)
+  mirror grid.js. Anything placed at a junction asks the first two; fares, parcels, the building fire,
+  roadworks and the race keep off by the rest.
+- **Joystick mode** follows the arc: `FreeDrive.streetYaw` and `LaneSeg.bent`, and `FreeCollider`
+  takes its road edges as short straight pieces (`game.json` `edges`), so a bend is a run of them.
+- **The square's furniture** is in `StreetProps.swift` with the post box and the hot dog cart. A café
+  table is two meshes in the kit, with its stools and without (`streetprop-cafe-spent`), because the
+  app shows and hides nodes where the web swaps a geometry.
+- **Not needed.** The street tap (`streetAt`) is not ported at all: Joystick mode has no route taps.
 
 ## The rink's free skaters (port of #973)
 
@@ -2638,4 +2653,4 @@ A girl is cloned from `rink-girl-<coat>-<hair>-<hairdo>-<muffs>`: `tools/kit.mjs
 (5 coats, 5 hairs, long or ponytail, white or pink muffs) beside the 25 plain specimens, which took
 the kit from 45.2 to 49.7 MB. Ported and baked in the cloud, **uncompiled**: the re-bake of
 `city.bin`, `kit.bin` and `game.json` also brings in #966's gas station (the only city draws that
-changed), with the bake tools still pinned to the plain grid.
+changed), since re-baked again for [the Y and the V](#the-y-the-v-and-the-square).

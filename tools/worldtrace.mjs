@@ -2,7 +2,7 @@
  * The moving world (the drawbridge, the boats and their wake, the L train) as a seeded trace the
  * native port diffs against (docs/native.md, slice 5). The same idea as tools/trace.mjs, one layer up.
  *
- *   node tools/worldtrace.mjs [--seed 71624] [--run 71624] [--seconds 600] [--every 20] [--out world-web.jsonl]
+ *   node tools/worldtrace.mjs [--seed 296] [--run 296] [--seconds 600] [--every 20] [--out world-web.jsonl]
  *   node tools/worldtrace.mjs --diff world-web.jsonl world-native.jsonl
  *
  * The city is `createLayout(makeRng(seed))`; the run's own streams take main.js's offsets: traffic
@@ -27,7 +27,7 @@
  * `--diff`: numbers under a key named `m` (matrices, float32 on the native side) to 1e-5, every
  * other number to 1e-9, strings and booleans exactly.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const arg = (name, fallback) => {
@@ -87,10 +87,10 @@ const { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, setBridgeStunt } = await im
 const { createDrawbridge } = await import('../src/game/drawbridge.js');
 const { createBoats } = await import('../src/game/boats.js');
 const { createLTrain } = await import('../src/game/ltrain.js');
-const { createStreetProps } = await import('../src/game/streetprops.js');
+const { createStreetProps, planSquareProps } = await import('../src/game/streetprops.js');
 const { cityNetwork } = await import('../src/city/roadnet.js');
 
-const seed = Number(arg('seed', '71624'));
+const seed = Number(arg('seed', NATIVE_CITY));
 const run = Number(arg('run', String(seed)));
 const seconds = Number(arg('seconds', '600'));
 const every = Number(arg('every', '20'));
@@ -98,7 +98,7 @@ const out = arg('out', 'world-web.jsonl');
 /** The wake's 256 instances are a lot of numbers: all of them every `wakeEvery` samples, a sum on the rest. */
 const wakeEvery = Number(arg('wake-every', '15'));
 
-createLayout(makeRng(seed));
+const layout = createLayout(makeRng(seed));
 const scene = new THREE.Scene();
 const traffic = createTraffic(makeRng(run + 44), scene, 24, 24, TRUCK_CHANCE, 1, CLASSIC_CHANCE);
 const events = [];
@@ -113,17 +113,17 @@ const sparks = { burst: (x, y, z, yaw, count, speed, o) => events.push({ kind: '
 const ltrain = createLTrain(scene, makeRng(run + 421), { sparks, lights: true, intro: false });
 
 const baked = JSON.parse(readFileSync(arg('world', 'native/RocketRides/Data/world.json'), 'utf8'));
-const streetProps = createStreetProps(scene, baked.streetProps.plan.map((p) => ({
+const streetProps = createStreetProps(scene, [...baked.streetProps.plan.filter((p) => !p.paved).map((p) => ({
   ...p, lane: cityNetwork().lanes.find((l) => l.id === p.lane), block: { type: p.type, bounds: p.bounds },
-})), {
+})), ...planSquareProps(layout)], {
   rng: makeRng(run + 212),
   dust: { burst: (x, z, yaw, count, power) => events.push({ kind: 'dust', x, z, yaw, count, power }) },
 });
 streetProps.onSmash((e) => events.push({ kind: 'smash', prop: e.kind, x: e.x, z: e.z }));
-/** The scripted taxi: what game/streetprops.js reads off `traffic.taxi`, on a 150 s loop. */
+/** The scripted taxi: what game/streetprops.js reads off `traffic.taxi`, on a 185 s loop. */
 function taxiAt(frame) {
   const P = streetProps.props;
-  const t = (frame % 9000) / 60;
+  const t = (frame % 11100) / 60;
   const base = { free: true, crashed: false, staged: false, passOffset: 0 };
   // Through prop `p` at `t0 + 3`, heading `yaw` at `v`, `dx` off its line.
   const pass = (p, t0, v, yaw, dx, o = {}) => ({
@@ -139,6 +139,12 @@ function taxiAt(frame) {
   if (t < 90) return pass(P[0], 85, 12, -Math.PI / 2, -0.3);
   if (t < 140) return { ...base, x: P[0].x + 5, z: P[0].z + 5, yaw: 0, v: 0 };
   if (t < 145) return away;
+  // Then across the square by the V: a table and what is round it, the board, a newspaper box.
+  const on = (kind) => P.find((p) => p.kind === kind);
+  if (t < 155) return pass(on('cafe'), 145, 11, 0.6, 0.2);
+  if (t < 165) return pass(on('sandwich'), 155, 8, 2.4, -0.2);
+  if (t < 175) return pass(on('newsbox'), 165, 14, -2.2, 0.1);
+  if (t < 180) return away;
   return null;
 }
 

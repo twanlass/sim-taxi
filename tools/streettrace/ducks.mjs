@@ -1,7 +1,7 @@
 /**
  * game/ducks.js traced (tools/streettrace.mjs): the ducks on the pond, built as main.js builds them
  * (L3214: `createDucks(scene, makeRng(runSeed + 299), pond)`), on the game's own pond (street.json
- * `ducks`, tools/streetstate/ducks.mjs: city 71624's is the rink) and, beside it, on a round pond
+ * `ducks`, tools/streetstate/ducks.mjs: the baked city's own) and, beside it, on a round pond
  * made up here at the same spot, so both of `createDucks`' shapes are walked. Nothing reacts to the
  * taxi: the run is just minutes of paddling, sitting and dabbling.
  *

@@ -138,7 +138,10 @@ enum FareCity {
     static var parkBlocks = Set<Int>()
     static var parkwayMid: (i: Int, j: Int)? = nil
     static func isParkBlock(_ bi: Int, _ bj: Int) -> Bool { parkBlocks.contains(bi * 100 + bj) }
-    static func isParkwayMid(_ i: Int, _ j: Int) -> Bool { parkwayMid != nil && parkwayMid!.i == i && parkwayMid!.j == j }
+    /// ...and the mid-point of the V's stem, a node with a road through it and no street across.
+    static func isParkwayMid(_ i: Int, _ j: Int) -> Bool {
+        (parkwayMid != nil && parkwayMid!.i == i && parkwayMid!.j == j) || (Grid.movedNodes[Grid.key(i, j, 0)]?.mid ?? false)
+    }
     static func isRiverBlock(_ bi: Int, _ bj: Int) -> Bool { riverRow() != nil && bj == riverRow()! }
     /// The live game's own answers for every junction (`cornerSeen[i][j]`, `onTapSite[i][j]`),
     /// kept so a loader can check the port against them.
@@ -217,7 +220,7 @@ func cornerFor(_ i: Int, _ j: Int) -> XZ {
     let sz: Double = j == 0 ? 1 : -1
     return XZ(x: lineX(i) + sx * (halfRoadZ(i) + 0.5), z: lineZ(j) + sz * (halfRoadX(j) + 0.5))
 }
-func intersectionCentre(_ i: Int, _ j: Int) -> XZ { XZ(x: lineX(i), z: lineZ(j)) }
+func intersectionCentre(_ i: Int, _ j: Int) -> XZ { XZ(x: nodeX(i, j), z: nodeZ(i, j)) }
 struct BlockRef: Equatable { var bi: Int, bj: Int }
 func blockFor(_ i: Int, _ j: Int) -> BlockRef { BlockRef(bi: i == 0 ? 0 : i - 1, bj: j == 0 ? 0 : j - 1) }
 func blockAt(_ x: Double, _ z: Double) -> BlockRef {

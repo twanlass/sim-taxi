@@ -39,7 +39,7 @@ struct GameData {
             FreeCapsule(ax: d($0["ax"]), az: d($0["az"]), bx: d($0["bx"]), bz: d($0["bz"]), r: d($0["r"]))
         }
         g.edges = (root["edges"] as? [[String: Any]] ?? []).map {
-            FreeEdge(a: $0["a"] as! String, b: $0["b"] as! String, halfWidth: d($0["halfWidth"]))
+            FreeEdge(ax: d($0["ax"]), az: d($0["az"]), bx: d($0["bx"]), bz: d($0["bz"]), halfWidth: d($0["halfWidth"]))
         }
         if let e = root["edge"] as? [String: Any] { g.edgeReach = d(e["edgeReach"]) }
         if let b = root["drawbridge"] as? [String: Any], let a = b["arms"] as? [String: Any], let w = b["window"] as? [String: Any] {

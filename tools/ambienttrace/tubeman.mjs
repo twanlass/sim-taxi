@@ -1,5 +1,5 @@
 // game/tubeman.js at the web's seed (`makeRng(runSeed + 331)`), four minutes of bursts, sags and
-// folds, with a long frame now and then (the sub-stepping) and a `settle()`. City 71624's roadside
+// folds, with a long frame now and then (the sub-stepping) and a `settle()`. City 296's roadside
 // is a gas station with a pump lane, which has no tube man, so he is stood on the lot's corner
 // (`roadsideCorner`) as the car wash would stand him; the spot does not enter the motion.
 import * as THREE from 'three';

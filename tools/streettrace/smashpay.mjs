@@ -16,6 +16,7 @@
  * their own traces, and what is under test here is what main.js does with the event.
  *
  * The script, at 1/60: three props driven through (on a job, on a job, off it), a drop-off, the
+ * square's furniture twice, the
  * flatbed's and the box spill's six events, then the roadworks three times — through a closed lane
  * end to end on a job (the near trestle pays, the far one from behind does not), the same off the
  * job (the fuel without the combo), and the same with the run over (neither) — with a prop knocked
@@ -30,7 +31,8 @@ import { readFileSync } from 'node:fs';
 import { makeRng } from '../../src/util/rng.js';
 import { cityNetwork } from '../../src/city/roadnet.js';
 import { createRoadwork } from '../../src/game/roadwork.js';
-import { createStreetProps } from '../../src/game/streetprops.js';
+import { createStreetProps, planSquareProps, SQUARE_KINDS } from '../../src/game/streetprops.js';
+import { cityBends } from '../../src/city/yjunction.js';
 import { createComboMeter, formatMult } from '../../src/game/combometer.js';
 import { createBoost, BOOST_DURATION } from '../../src/game/boost.js';
 import { DRIFT_CHAIN } from '../../src/sim/traffic.js';
@@ -72,16 +74,16 @@ export function run({ seed, run, seconds = 330, every = 6, street, trace, scenar
   const roadwork = createRoadwork(makeRng(run + 177), scene, camera, { keepClear: [] });
   const dust = { burst: (x, z, yaw, count = 26, power = 1) => trace.line(step, 'D', 'dust', x, z, yaw, count, power) };
   const baked = JSON.parse(readFileSync('native/RocketRides/Data/world.json', 'utf8'));
-  const streetProps = createStreetProps(scene, baked.streetProps.plan.map((p) => ({
+  const streetProps = createStreetProps(scene, [...baked.streetProps.plan.filter((p) => !p.paved).map((p) => ({
     ...p, lane: net.lanes.find((l) => l.id === p.lane), block: { type: p.type, bounds: p.bounds },
-  })), { dust, rng: makeRng(run + 212) });
+  })), ...planSquareProps({ bends: cityBends() })], { dust, rng: makeRng(run + 212) });
   const combo = createComboMeter({ scope: 'meter' });
   const boost = createBoost();
   const timers = new Timers();
   const controller = { kickShake: (amp) => trace.line(step, 'K', 'shake', amp) };
   // The board: only what the glue reads, and the drop-off's pay (game/fares.js L2614-2617).
   const fares = {
-    state: { gameOver: false, money: 0, delivered: 0 },
+    state: { gameOver: false, money: 0, delivered: 0, elapsed: 0 },
     onJob: true,
     job() { return this.onJob ? {} : null; },
   };
@@ -121,9 +123,14 @@ export function run({ seed, run, seconds = 330, every = 6, street, trace, scenar
     controller.kickShake(1.1);
     dust.burst(x, z, taxi.yaw);
   });
-  // L3409-3414
+  // L3485-3497
+  const SQUARE_COMBO_GAP = 4;
+  let squareComboAt = -Infinity;
   streetProps.onSmash(({ kind }) => {
-    if (!fares.state.gameOver) landCombo(kind === 'cart' ? 'hotdog' : 'mailbox');
+    const square = SQUARE_KINDS.includes(kind);
+    const again = square && fares.state.elapsed - squareComboAt < SQUARE_COMBO_GAP;
+    if (square && !again) squareComboAt = fares.state.elapsed;
+    if (!fares.state.gameOver && !again) landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
     controller.kickShake(0.7);
   });
   // L3521-3535, fired by the script below.
@@ -185,6 +192,10 @@ export function run({ seed, run, seconds = 330, every = 6, street, trace, scenar
     fares.onJob = false;
     yield* pass(P[2], 12, -Math.PI / 2, 0.2);
     fares.onJob = true;
+    // Across the square by the V: whatever goes in one line is one combo, and the board after it another.
+    const on = (kind) => P.find((p) => p.kind === kind);
+    yield* pass(on('cafe'), 11, 0.6, 0.2);
+    yield* pass(on('newsbox'), 14, -2.2, 0.1);
     // The flatbed's crates and the box spill's load (their modules' events, scripted).
     fired = [['flatbedSmash', { x: 3.5, z: -12.25, yaw: 0.7, byTaxi: true }]];
     yield;
@@ -231,6 +242,7 @@ export function run({ seed, run, seconds = 330, every = 6, street, trace, scenar
   const play = script();
   for (step = 0; step < steps; step++) {
     timers.advance((step + 1) * DT * 1000);
+    fares.state.elapsed = step * DT;
     play.next();
     path.push({
       t: [taxi.x, taxi.z, taxi.yaw, taxi.v, taxi.s, taxi.lane?.id ?? null],
