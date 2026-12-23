@@ -47,6 +47,8 @@ export default function run(t) {
   // eslint-disable-next-line no-new-func
   const driveThroughFoliage = new Function('deps', `with (deps) {${main.slice(from, to)}\nreturn driveThroughFoliage;\n}`)({
     THREE, Math, PALETTE, KERB_H, BIG_TREE_R, leaves, foliageHits, freeDrive, traffic, treeSway,
+    // The span now carries the gas station's sign (#966); it is not foliage, so it stays out.
+    SIGN_SWAY: false, roadside: null,
   });
 
   // The script: [x, z, yaw, v, staged, active] per frame.
