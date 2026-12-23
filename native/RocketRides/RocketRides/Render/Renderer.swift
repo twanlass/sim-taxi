@@ -254,7 +254,7 @@ final class Renderer {
     /// r the fill share the occlusion takes down, g the rim line's share (`rimShare`, the paint).
     static let shareFormat = MTLPixelFormat.rg8Unorm
     let device: MTLDevice
-    let queue: MTLCommandQueue
+    private var queue: MTLCommandQueue
     let city: SceneFile
     /// What is drawn over the bake: the kit (the bundle's kit.bin, posed by the game) or, with
     /// `-station`, a station's frozen frame (the parity stills).
@@ -422,6 +422,7 @@ final class Renderer {
     private var targetSize = (w: 0, h: 0)
 
     private let inFlight = DispatchSemaphore(value: 3)
+    private lazy var blankSampler: MTLSamplerState = device.makeSamplerState(descriptor: MTLSamplerDescriptor())!
 
     /// `progress` hears how far the load has got, for the load bar (App.swift maps it onto
     /// `LoadBar`'s shares): ("city", 1) once the bake is read, then ("compile", fraction) as the
@@ -1489,6 +1490,7 @@ final class Renderer {
             bindWeather(e, wu: &wu, maps: maps, mirror: mirrored ? layers.mirror : nil)
         }
         bindGloss(e, f)
+        bindBlankMaps(e)
         var current: MTLRenderPipelineState?
         var currentDepth: MTLDepthStencilState?
         sent = 0; whole = 0
@@ -1711,10 +1713,84 @@ final class Renderer {
         }.map { ($0.0, $0.1) }
     }
 
+    /// `-checkdraws 1`: every draw's reads held against the buffers they come from, each breach
+    /// printed once. The GPU answers one with a page fault, and after a few the system stops taking
+    /// the process's work (docs/native.md, "The picture froze and the game went on").
+    private static let lit11 = UserDefaults.standard.string(forKey: "lit11")
+    private static let checkDraws = UserDefaults.standard.bool(forKey: "checkdraws")
+    private var topIndex: [String: Int] = [:]
+    private var breaches: Set<String> = []
+    private func check(_ it: Item, _ u: DrawU, _ runs: [Tiles.Run]?) {
+        func need(_ what: String, _ b: MTLBuffer, _ offset: Int, _ bytes: Int) {
+            guard offset + bytes > b.length, breaches.insert("\(it.order) \(what)").inserted else { return }
+            print("[breach] \(it.d.name) order \(it.order): \(what) reads \(offset)+\(bytes) of \(b.length) (\(b.label ?? "-")) flags \(u.flags) mask \(it.mask) gloss \(it.gloss)")
+        }
+        func top(_ key: String, _ b: MTLBuffer, _ at: Int, _ n: Int) -> Int {
+            if let t = topIndex[key] { return t }
+            let ix = b.contents().advanced(by: at).assumingMemoryBound(to: UInt32.self)
+            var t = 0
+            for i in 0..<n { t = max(t, Int(ix[i])) }
+            topIndex[key] = t
+            return t
+        }
+        if let name = it.geo, let g = geoNow[name] {
+            let ix = g.buffer.contents().advanced(by: g.index).assumingMemoryBound(to: UInt32.self)
+            var t = 0
+            for i in 0..<g.indices { t = max(t, Int(ix[i])) }
+            if t >= g.vertices, breaches.insert("\(name) index").inserted { print("[breach] \(name): index \(t) of \(g.vertices) vertices") }
+            need("geo indices", g.buffer, g.index, g.indices * 4)
+            if it.mask != 0 { need("geo mat", it.blob, 0, (t + 1) * 16) }
+            if u.flags & 4 != 0 { need("geo instance", it.blob, 0, 64) }
+            if u.flags & 16384 != 0 { need("geo ialpha", it.blob, 0, 4) }
+            return
+        }
+        need("indices", it.blob, it.g.index, it.g.indices * 4)
+        let n = top("\(it.order)", it.blob, it.g.index, it.g.indices) + 1
+        if n > it.g.vertices, breaches.insert("\(it.order) index").inserted { print("[breach] \(it.d.name): index \(n - 1) of \(it.g.vertices) vertices") }
+        need("position", it.blob, it.g.position, n * 12)
+        need("normal", it.blob, it.g.normal, n * 12)
+        need("color", it.blob, it.g.color, n * 12)
+        if u.flags & 4096 != 0 { need("uv", it.blob, it.g.uv ?? 0, n * 8) }
+        if it.mask != 0 {
+            if let m = it.g.mat { need("mat", it.blob, m, n * 16) }
+            else if breaches.insert("\(it.order) mat").inserted { print("[breach] \(it.d.name): mask \(it.mask) and no aMat, so slot 7 keeps the last draw's") }
+        }
+        if u.flags & (32768 | 65536) != 0 { need("valpha", it.blob, it.g.wall ?? it.g.alpha ?? 0, n * 4) }
+        if u.glossK.y > 0.5 { need("finish", it.blob, it.g.finish ?? 0, n * 4) }
+        if u.glossK.z > 0.5 { need("pane", it.blob, it.g.pane ?? 0, n * 16) }
+        let dyn = it.dynamic.flatMap { k in dynCounts[k].map { (k, $0) } }
+        let instances = dyn?.1 ?? max(1, it.d.instances)
+        if u.flags & 4 != 0 || dyn != nil {
+            if let dyn {
+                let b = dynBuffers[dyn.0]![frameSlot]
+                need("matrices", b.matrices, 0, instances * 64); need("colors", b.colors, 0, instances * 12); need("alphas", b.alphas, 0, instances * 4)
+            } else {
+                need("matrices", it.blob, it.d.instanceMatrix ?? 0, instances * 64)
+                if u.flags & 8 != 0 { need("colors", it.blob, it.d.instanceColor ?? 0, instances * 12) }
+            }
+        }
+        if u.flags & Renderer.SWAY != 0 {
+            if let a = swayAnchors[it.order] { need("anchors", a, 0, (u.flags & 4 != 0 ? instances : n) * 8) }
+            else if breaches.insert("\(it.order) sway").inserted { print("[breach] \(it.d.name): sways with no anchors") }
+        }
+        if u.flags & (262144 | 524288) != 0 {
+            if let l = it.lit { need("lit", l, 0, (u.flags & 524288 != 0 ? instances : n) * 16) }
+            else if breaches.insert("\(it.order) lit").inserted { print("[breach] \(it.d.name): a switched light with no anchors") }
+        }
+        if let runs, let t = tiles[it.order] { for r in runs { need("tile", t.index, t.offset + r.start * 4, r.count * 4) } }
+    }
+
     private func drawOne(_ e: MTLRenderCommandEncoder, _ it: Item, _ u: DrawU, _ runs: [Tiles.Run]? = nil) {
         let blob = it.blob
         var uu = u
+        if Renderer.checkDraws { check(it, u, runs) }
+        // Every slot vs_main declares holds a buffer long enough for this draw's own vertices, read or
+        // not: a GPU may load one ahead of the flag that guards it. A draw with no lamps kept the last
+        // lamp's anchors here, or the 16 bytes `bindWeather` puts down (docs/native.md, "The picture
+        // froze and the game went on"). `-lit11 none|blank` for the test of that.
         if let lit = it.lit { e.setVertexBuffer(lit, offset: 0, index: 11) }
+        else if Renderer.lit11 == nil { e.setVertexBuffer(blob, offset: 0, index: 11) }
+        else if Renderer.lit11 == "none" { e.setVertexBuffer(nil, offset: 0, index: 11) }
         // The sway's anchors, or the blob where a draw has none (the shader reads them only under SWAY).
         e.setVertexBuffer(swayAnchors[it.order] ?? blob, offset: 0, index: 13)
         if let name = it.geo, let g = geoNow[name] {
@@ -1903,6 +1979,16 @@ final class Renderer {
         }
     }
 
+    /// `fs_main` declares the colour and alpha maps' slots in every pipeline, and only a mesh with a map
+    /// binds them: something valid has to be there from the first draw.
+    private func bindBlankMaps(_ e: MTLRenderCommandEncoder) {
+        if UserDefaults.standard.bool(forKey: "oldbind") { return }
+        for i in 0..<2 {
+            e.setFragmentTexture(roadPaint, index: 2 + i)
+            e.setFragmentSamplerState(blankSampler, index: i)
+        }
+    }
+
     /// The paint's bindings (only the gloss pipelines read them): its uniforms and the city's roofs.
     private func bindGloss(_ e: MTLRenderCommandEncoder, _ f: FrameU) {
         guard let g = glossFrame(f) else { return }
@@ -1975,6 +2061,7 @@ final class Renderer {
         waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
         bindWeather(e, wu: &mwu, maps: maps, mirror: nil)
         bindGloss(e, mf)
+        bindBlankMaps(e)
         var current: MTLRenderPipelineState?
         var currentDepth: MTLDepthStencilState?
         for (it, u) in frameOpaque + frameTransparent {
@@ -2074,7 +2161,7 @@ final class Renderer {
         guard let tex = stillTarget, let buf = device.makeBuffer(length: cw * ch * 4, options: .storageModeShared) else {
             inFlight.signal(); req.done(nil); return
         }
-        let cb = queue.makeCommandBuffer()!
+        let cb = commandBuffer()
         let rw = settings.metalFX ? Int((CGFloat(w) * settings.scale / layer.contentsScale).rounded()) : w
         let rh = settings.metalFX ? Int((CGFloat(h) * settings.scale / layer.contentsScale).rounded()) : h
         encode(cb, target: tex, renderW: rw, renderH: rh)
@@ -2085,7 +2172,8 @@ final class Renderer {
         b.endEncoding()
         let done = req.done
         let ow = max(1, min(req.outW, cw)), oh = max(1, min(req.outH, ch))
-        cb.addCompletedHandler { [inFlight] cb in
+        cb.addCompletedHandler { [inFlight, faults] cb in
+            faults.note(cb)
             inFlight.signal()
             var image: CGImage? = nil
             if cb.error == nil {
@@ -2110,24 +2198,69 @@ final class Renderer {
     // MARK: - Live loop
 
     private let stats = Stats()
+    let faults = FrameFaults()
     private let passTime = PassTime()
 
+    /// After a few frames in a row come back failed the system stops taking the queue's work, and says
+    /// so to nobody: every later frame fails too and the picture stands still for good. A new queue is
+    /// a clean slate. Every `RETRY` failed frames, so a fault that repeats is retried, not hammered.
+    private static let RETRY = 4
+    private var renewedAt = 0
+    private(set) var renewals = 0
+    private func recover() {
+        let n = faults.streak
+        if n == 0 { renewedAt = 0; return }
+        guard n >= renewedAt + Renderer.RETRY, let fresh = device.makeCommandQueue() else { return }
+        renewedAt = n
+        renewals += 1
+        queue = fresh
+        targetSize = (0, 0)        // the frame's own targets anew as well
+        print("[gpu] \(n) frames failed in a row (code \(faults.lastCode)): new command queue, number \(renewals)")
+    }
+
+    /// `-gpufault <s>[,frames]`: from that second on, that many frames read far past a buffer's end, as
+    /// a real overrun does, to see the renderer come back.
+    private lazy var faultPlan: (from: Int, count: Int)? = {
+        let v = (UserDefaults.standard.string(forKey: "gpufault") ?? "").split(separator: ",").compactMap { Int($0) }
+        return v.isEmpty ? nil : (v[0] * 30, v.count > 1 ? v[1] : 6)
+    }()
+    private var framesSent = 0
+    private func faultOnPurpose(_ cb: MTLCommandBuffer) {
+        framesSent += 1
+        guard let p = faultPlan, framesSent >= p.from, framesSent < p.from + p.count, let small = device.makeBuffer(length: 16, options: .storageModeShared) else { return }
+        let rp = MTLRenderPassDescriptor()
+        rp.depthAttachment.texture = shadowMap
+        rp.depthAttachment.loadAction = .clear
+        guard let e = cb.makeRenderCommandEncoder(descriptor: rp) else { return }
+        e.label = "fault on purpose"
+        e.setRenderPipelineState(shadowPipe)
+        var f = frameUniforms(aspect: 1), u = draws[0].u
+        e.setVertexBytes(&f, length: MemoryLayout<FrameU>.stride, index: 3)
+        e.setVertexBytes(&u, length: MemoryLayout<DrawU>.stride, index: 4)
+        for i in [0, 1, 2, 5, 9, 13] { e.setVertexBuffer(small, offset: 0, index: i) }
+        e.drawPrimitives(type: .triangle, vertexStart: 60_000_000, vertexCount: 3000)
+        e.endEncoding()
+    }
+
     func frame(layer: CAMetalLayer) {
-        guard inFlight.wait(timeout: .now() + 0.1) == .success else { return }
+        recover()
+        guard inFlight.wait(timeout: .now() + 0.1) == .success else { faults.waited(); return }
         if let req = stillRequest {
             stillRequest = nil
             captureStill(req, layer: layer)
             return
         }
-        guard let drawable = layer.nextDrawable() else { inFlight.signal(); return }
-        let cb = queue.makeCommandBuffer()!
+        guard let drawable = layer.nextDrawable() else { faults.undrawn(); inFlight.signal(); return }
+        let cb = commandBuffer()
         let w = drawable.texture.width, h = drawable.texture.height
         let rw = settings.metalFX ? Int((CGFloat(w) * settings.scale / layer.contentsScale).rounded()) : w
         let rh = settings.metalFX ? Int((CGFloat(h) * settings.scale / layer.contentsScale).rounded()) : h
         encode(cb, target: drawable.texture, renderW: rw, renderH: rh)
+        if faultPlan != nil { faultOnPurpose(cb) }
         let stats = self.stats
         cb.present(drawable)
-        cb.addCompletedHandler { [inFlight] cb in
+        cb.addCompletedHandler { [inFlight, faults] cb in
+            faults.note(cb)
             // fps counts completed frames: this SDK has no drawable presented handler any more, and
             // with the display link pacing submissions a completed frame is a presented one.
             stats.presented(at: cb.gpuEndTime)
@@ -2137,8 +2270,61 @@ final class Renderer {
         cb.commit()
     }
 
+    /// A frame's command buffer, which can say which pass failed (`FrameFaults`).
+    private func commandBuffer() -> MTLCommandBuffer {
+        let d = MTLCommandBufferDescriptor()
+        d.errorOptions = .encoderExecutionStatus
+        return queue.makeCommandBuffer(descriptor: d)!
+    }
+
+    /// Where the long-lived buffers stand on the GPU, to name the one a page fault ran off.
+    func logAddresses() {
+        var all: [(String, MTLBuffer)] = []
+        for it in draws + Array(kitItems.values) { if !all.contains(where: { $0.1 === it.blob }) { all.append((it.blob.label ?? "blob", it.blob)) } }
+        for (k, rings) in dynBuffers { for (i, b) in rings.enumerated() { all += [("\(k).m\(i)", b.matrices), ("\(k).c\(i)", b.colors), ("\(k).a\(i)", b.alphas)] } }
+        for (k, b) in swayAnchors { all.append(("sway \(k)", b)) }
+        for (k, t) in tiles where t.offset == 0 { all.append(("tiles \(k)", t.index)) }
+        for (k, g) in geoBuffers { for (i, s) in g.enumerated() { if let s { all.append(("geo \(k) \(i)", s.buffer)) } } }
+        for (name, b) in all.sorted(by: { $0.1.gpuAddress < $1.1.gpuAddress }) {
+            print("[addr] \(name) \(String(b.gpuAddress, radix: 16))..\(String(b.gpuAddress + UInt64(b.length), radix: 16)) alloc \(b.allocatedSize)")
+        }
+        print("[addr] allocated \(device.currentAllocatedSize / 1_000_000) MB")
+    }
+
     func tick() -> Stats.Second { stats.drainSecond() }
     func summary() -> Stats.Summary { stats.summary(skipFirst: 3) }
+}
+
+/// Why the picture is not moving, for the log: a frame the GPU gave back with an error, a wait for a
+/// free frame that ran out, no drawable. Each was silent, and to the player they are one bug (the game
+/// and its sound go on over a still: docs/native.md, "The picture froze and the game went on").
+final class FrameFaults {
+    private let lock = NSLock()
+    private var failed = 0, waits = 0, undrawable = 0, printed = 0
+    /// Failures since the last good frame, and the last one's code.
+    private(set) var streak = 0
+    private(set) var lastCode = 0
+
+    func note(_ cb: MTLCommandBuffer) {
+        lock.lock(); defer { lock.unlock() }
+        guard let error = cb.error as NSError? else { streak = 0; return }
+        failed += 1; streak += 1; lastCode = error.code
+        guard printed < 12 else { return }
+        printed += 1
+        let passes = (error.userInfo[MTLCommandBufferEncoderInfoErrorKey] as? [MTLCommandBufferEncoderInfo] ?? [])
+            .map { "\($0.label): \(["unknown", "completed", "affected", "pending", "faulted"][min(4, max(0, $0.errorState.rawValue))])" }
+        print("[gpu] frame failed (\(failed), \(streak) in a row): \(error.domain) \(error.code) \(error.localizedDescription) | \(passes.joined(separator: ", "))")
+    }
+    func waited() { lock.lock(); waits += 1; lock.unlock() }
+    func undrawn() { lock.lock(); undrawable += 1; lock.unlock() }
+
+    /// This second's counts, or nil when every frame was good.
+    func drainSecond() -> String? {
+        lock.lock(); defer { lock.unlock() }
+        defer { failed = 0; waits = 0; undrawable = 0 }
+        return failed + waits + undrawable == 0 ? nil
+            : "failed \(failed) (code \(lastCode), \(streak) in a row), waits timed out \(waits), no drawable \(undrawable)"
+    }
 }
 
 /// `-passtime 1`: what each pass costs with the GPU to itself. A live frame's own span cannot say: up

@@ -224,7 +224,8 @@ struct SettingsRows: View {
     @State private var soundOn = true
     #if os(tvOS)
     @State private var scanlines = GameSettings.shared.scanlines()
-    static let ROWS = 6
+    @State private var camera = GameSettings.shared.tvCamera()
+    static let ROWS = 7
     #else
     static let ROWS = 5
     #endif
@@ -251,6 +252,9 @@ struct SettingsRows: View {
             toggle(values.antialias != settings.atLaunch().antialias ? "Antialiasing (next launch)" : "Antialiasing", values.antialias, row: 4) { $0.antialias.toggle() }
             #if os(tvOS)
             SettingsRow(label: "Scanlines", first: false, row: 5) { MenuSwitch(on: scanlines) }
+            SettingsRow(label: "Camera", first: false, row: 6) {
+                MenuSegments(options: GameSettings.TV_CAMERAS.map { ($0.key, $0.label) }, picked: camera) { setCamera($0) }.fixedSize()   // three labels wrapped
+            }
             #endif
             if extras {
                 SettingsRow(label: "Difficulty", first: false) {
@@ -286,6 +290,11 @@ struct SettingsRows: View {
             Renderer.crtOn = scanlines
             return
         }
+        if row == 6 {
+            let all = GameSettings.TV_CAMERAS, at = all.firstIndex { $0.key == camera } ?? 0
+            setCamera(all[by == 0 ? (at + 1) % all.count : min(all.count - 1, max(0, at + by))].key)
+            return
+        }
         #endif
         switch row {
         case 0: if by == 0 || soundOn != (by > 0) { flipSound() }
@@ -298,6 +307,15 @@ struct SettingsRows: View {
         default: if by == 0 || values.antialias != (by > 0) { change { $0.antialias.toggle() } }
         }
     }
+
+    #if os(tvOS)
+    /// The camera moves to it at once, behind the veil too (Game/Game.swift `stepTVFit`).
+    private func setCamera(_ key: String) {
+        camera = key
+        settings.setTVCamera(key)
+        Game.tvFit = settings.tvFit()
+    }
+    #endif
 
     private func toggle(_ label: String, _ on: Bool, row: Int? = nil, _ edit: @escaping (inout GameSettingsValues) -> Void) -> some View {
         SettingsRow(label: label, first: false, row: row) {

@@ -2664,7 +2664,11 @@ nothing. `-crt 0` starts with it off.
 ### The TV's camera
 
 A phone on its side frames 0.48 of the upright city view (`landscapeFit`), but only under 600 points
-of height, so the TV drew twice the city a phone does. `Game.tvFit` is 0.8 (`-tvfit` tries another).
+of height, so the TV drew twice the city a phone does. Settings has a **Camera** row on tvOS for it:
+Far (1, the old view), Close (0.8, the default) and Closest (0.65), saved under `simTaxi.camera`. It
+moves at once, from the pause menu too: `Game.stepTVFit` eases to the pick on the wall clock, since
+nothing steps while the game is paused. It is only a frustum, so switching compiles nothing.
+`-tvfit` starts on any other value.
 At 1440x810 pinned, on the 2017 Apple TV, last 10 s of each run:
 
 | | 1 (before) | 0.8 | 0.65 |
@@ -2672,6 +2676,34 @@ At 1440x810 pinned, on the 2017 Apple TV, last 10 s of each run:
 | sun | 38 | 37 | 40 |
 | busiest view | 28 | 30 | 32 |
 | busiest view, rain | 21 | 22 | 24 |
+
+### The picture froze and the game went on
+
+Tyler, on the 2017 Apple TV, 2026-12-22, twice, in the run after a wreck: the city stood still while
+the sound and the overlay's markers carried on. The TV had logged `gpuEvent` reports at both times,
+each a "BIF0 page fault": the GPU read memory that is not mapped, in the vertex stage, at the same
+page boundary (0x12b780000) in both sessions. `-gpufault <s>[,frames]` makes such a fault on purpose:
+after two of them the system answers every further command buffer with
+`kIOGPUCommandBufferCallbackErrorSubmissionsIgnored`, and says so only in the buffer's own `error`,
+which nothing read.
+
+- **Recovery.** `Renderer.faults` reads every frame's error and prints it with the pass that faulted
+  (`[gpu] frame failed`); four in a row and `recover()` makes a new command queue. On the TV, 12
+  frames of forced faults were over within a second.
+- **The likely fault, not reproduced.** `vs_main` declares the lamps' anchors at buffer 11 and reads
+  them only under a flag. A draw with none kept whatever was there: the last lamp's anchors, or the
+  16 bytes `bindWeather` puts down. A GPU that loads ahead of the flag walks off the end of that by
+  16 bytes a vertex. Every draw now binds its own blob there, which is always longer. Metal's shader
+  validation and `-checkdraws 1` both follow the flags, so neither can see this one; `-lit11 none`
+  (nothing bound) and `-lit11 blank` (as it was) are for trying it on the hardware.
+- **Looking for others.** `-checkdraws 1` checks each draw's buffers against what it will read;
+  `-addrlog <s>` prints where every buffer lives, to match a report's address; `tools/macstill`
+  `-soak <n>` drives the ring road, wrecks and restarts under validation, drawing every nth step
+  (`-soakmoves 1` opens a New Move card in each run).
+
+Those runs also turned up a crash in the wreck's replay (`Tape.applyTrack`): a pool's fade array is
+empty until something in it dissolves, so a tape recorded before then was read past its end. Shared
+code, so the phone had it as well.
 
 ### MetalFX is compiled out on tvOS
 

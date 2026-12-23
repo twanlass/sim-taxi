@@ -573,6 +573,7 @@ final class GameView: UIView {
         }
     }
 
+    private var addressesLogged = false
     private func second() {
         guard let renderer else { return }
         seconds += 1
@@ -582,6 +583,14 @@ final class GameView: UIView {
         let line = String(format: "[native] t=%d fps %.0f gpu med %.2f ms p95 %.2f ms thermal %@ drawable %dx%d",
                           seconds, s.fps, s.median, s.p95, thermalName(), Int(ds.width), Int(ds.height))
         log(line)
+        // Whatever kept a frame off the screen this second, and what else can hold the picture.
+        if let why = renderer.faults.drainSecond() {
+            let m = GameUI.shared.model
+            log("[frame] \(why); film \(game?.clips.film != nil) iris shut \(m.irisShut) replaying \(m.replaying) screen \(m.screen) " +
+                "allocated \(renderer.device.currentAllocatedSize / 1_000_000) MB")
+            if UserDefaults.standard.bool(forKey: "addrlog"), renderer.faults.streak > 0, !addressesLogged { addressesLogged = true; renderer.logAddresses() }
+        }
+        if UserDefaults.standard.integer(forKey: "addrlog") == seconds { renderer.logAddresses() }   // `-addrlog <s>`
         label.text = String(format: " %@  %.0f fps\n GPU med %.2f p95 %.2f ms  %@", settings.tag, s.fps, s.median, s.p95, thermalName())
         // -grab <s>: at that second, the live frame as the renderer draws it (its MSAA, its pen, the
         // drawable's size) written to Documents/grab-<tag>.png, for a still from the phone itself.

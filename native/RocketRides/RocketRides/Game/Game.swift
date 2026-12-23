@@ -120,6 +120,9 @@ final class Game {
     var aspect: Double { viewSize.x / viewSize.y }
     /// main.js `quarterScale`: the 3/4 views' zoom, eased in while the taxi is driven freely.
     private var quarterScale = 1.0
+    #if os(tvOS)
+    private var tvFitEased: Double?
+    #endif
     /// The player's hand on the map and the camera's way back from it (Game/MapPan.swift): the drag
     /// pan, `cameraTakenOver`, the idle return, the rides home and the lower rungs of the camera list.
     /// main.js's title rungs: the slide behind the menu and the backstory's shot (Game/TitleCam.swift).
@@ -899,14 +902,25 @@ final class Game {
 
     #if os(tvOS)
     /// The TV's own framing: its 1080 points are past `LANDSCAPE_MAX_H`, so it drew twice the city a
-    /// phone on its side does (0.48 there). `-tvfit <0..1>` tries another; smaller is closer.
-    static let tvFit: Double = { let d = UserDefaults.standard.double(forKey: "tvfit"); return d > 0 ? d : 0.8 }()
+    /// phone on its side does (0.48 there). The Camera row sets it; `-tvfit <0..1>` starts on another;
+    /// smaller is closer.
+    static var tvFit: Double = { let d = UserDefaults.standard.double(forKey: "tvfit"); return d > 0 ? d : GameSettings.shared.tvFit() }()
+    /// What the camera frames now: it eases to `tvFit`, on the wall clock, since the row is picked
+    /// from the pause menu where nothing steps.
+    private var tvFitNow: Double { get { tvFitEased ?? Game.tvFit } set { tvFitEased = newValue } }
+
+    private func stepTVFit(_ seconds: Double) {
+        let gap = Game.tvFit - tvFitNow
+        guard gap != 0 else { return }
+        tvFitNow = abs(gap) < 1e-3 ? Game.tvFit : tvFitNow + gap * (1 - exp(-max(0, seconds) * 9))
+        camera.apply(aspect)
+    }
     #endif
 
     /// main.js `landscapeFit`: a phone held sideways frames the same slice of city as one held upright.
     func landscapeFit() -> Double {
         #if os(tvOS)
-        return Game.tvFit
+        return tvFitNow
         #else
         return viewSize.x > viewSize.y && viewSize.y < LANDSCAPE_MAX_H ? viewSize.y / (2 * PLAY_ZOOM * PHONE_PX_PER_UNIT) : 1
         #endif
@@ -914,6 +928,9 @@ final class Game {
 
     /// Real time in, whole sim steps out; a long hitch is not caught up on.
     func advance(_ seconds: Double) {
+        #if os(tvOS)
+        stepTVFit(seconds)
+        #endif
         if paused { pose(); return }
         pending = min(pending + max(0, seconds), 0.25)
         while pending >= Game.step - 1e-9 {
