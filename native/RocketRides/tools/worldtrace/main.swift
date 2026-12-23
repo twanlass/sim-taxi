@@ -186,7 +186,10 @@ func sample(_ frame: Int, _ full: Bool) -> String {
             ("list", arr(streetProps.props.enumerated().map { k, p in
                 obj([("kind", J(p.kind)), ("state", J(p.state)), ("t", J(p.t)),
                      ("hit", p.hit.map { arr([J($0.fx), J($0.fz), J($0.tx), J($0.tz), J($0.slide)]) } ?? "null"),
-                     ("holder", obj(node(propNodes[k].holder))), ("body", obj(node(propNodes[k].body)))])
+                     ("holder", obj(node(propNodes[k].holder))),
+                     // The web swaps a spent café table's geometry on the one mesh; the app shows a
+                     // second node instead (StreetProps.pose), so the web's body is whichever is drawn.
+                     ("body", obj(node(p.spent ? propNodes[k].spent ?? propNodes[k].body : propNodes[k].body)))])
             })),
             ("pools", arr(StreetPropsK.KINDS.map { kind in
                 let pool = streetProps.pools[kind]!
