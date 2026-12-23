@@ -258,3 +258,12 @@ func hash01(_ x: Double, _ z: Double) -> Double {
     let s = sin(x * 12.9898 + z * 78.233) * 43758.5453
     return s - s.rounded(.down)
 }
+
+/// `roundRectDist` (city/pond.js): signed distance to a rounded rectangle of half-extents (hx, hz)
+/// and corner radius rc, about the origin. Here rather than beside `pondDist` so the rink's trace
+/// (tools/peopletrace), which has no TaxiFx, can build.
+func roundRectDist(_ dx: Double, _ dz: Double, _ hx: Double, _ hz: Double, _ rc: Double) -> Double {
+    let qx = abs(dx) - hx + rc
+    let qz = abs(dz) - hz + rc
+    return hypot(max(qx, 0), max(qz, 0)) + min(max(qx, qz), 0) - rc
+}
