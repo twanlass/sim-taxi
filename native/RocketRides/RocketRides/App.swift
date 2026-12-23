@@ -580,8 +580,8 @@ final class GameView: UIView {
         qualityAids()
         let s = renderer.tick()
         let ds = metalLayer.drawableSize
-        let line = String(format: "[native] t=%d fps %.0f gpu med %.2f ms p95 %.2f ms thermal %@ drawable %dx%d",
-                          seconds, s.fps, s.median, s.p95, thermalName(), Int(ds.width), Int(ds.height))
+        let line = String(format: "[native] t=%d fps %.0f gpu med %.2f ms p95 %.2f ms thermal %@ drawable %dx%d alloc %d MB",
+                          seconds, s.fps, s.median, s.p95, thermalName(), Int(ds.width), Int(ds.height), renderer.device.currentAllocatedSize / 1_000_000)
         log(line)
         // Whatever kept a frame off the screen this second, and what else can hold the picture.
         if let why = renderer.faults.drainSecond() {

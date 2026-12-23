@@ -1051,6 +1051,7 @@ final class Game {
         carGhosts.update(dt, traffic)                        // L9683: last of the three, off this frame's matrices
         boats?.update(dt)                                    // L9693
         drawbridge?.update(dt, traffic.cars)                 // L9695
+        snapArmsOnCue(dt)
         roadwork?.update(dt, taxi, traffic.cars, fares?.occupiedSpots().map { (i: $0.i, j: $0.j) } ?? [])   // L9699-9708
         flatbed?.update(dt, taxi, traffic.cars)
         boxSpill?.update(dt, traffic.cars)
@@ -1217,6 +1218,22 @@ final class Game {
     /// junction to junction toward the first waiting one, the way tools/faretrace's scripted driver
     /// does, so a still can show a ride under way. Off once the rider boards.
     var debugPickup = UserDefaults.standard.bool(forKey: "pickup")
+    /// `-armsnap <s>`: the drawbridge's two gate arms come apart beside the taxi every `s` seconds, for
+    /// the pools they fill without a drive to the bridge (docs/native.md, "The picture froze and the
+    /// game went on").
+    private let armSnapEvery = UserDefaults.standard.double(forKey: "armsnap")
+    private var armSnapIn = 0.0
+    private func snapArmsOnCue(_ dt: Double) {
+        guard armSnapEvery > 0, let bridge = drawbridge else { return }
+        armSnapIn -= dt
+        guard armSnapIn <= 0 else { return }
+        armSnapIn = armSnapEvery
+        let t = traffic.taxi
+        for k in 0..<2 {
+            bridge.debris.snap(k, post: V3(t.x - 4, 1, t.z + Double(k) * 3), angle: 0, len: 8, hit: ArmHit(dir: 1, v: 12, x: t.x))
+        }
+        print("[arm] snapped beside the taxi")
+    }
     private var debugHop = 0.0
     private func debugDriveToRider(_ dt: Double) {
         guard let fares, fares.carrying() == nil, let job = fares.waitingAll().first else {

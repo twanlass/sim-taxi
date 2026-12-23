@@ -2690,12 +2690,16 @@ which nothing read.
 - **Recovery.** `Renderer.faults` reads every frame's error and prints it with the pass that faulted
   (`[gpu] frame failed`); four in a row and `recover()` makes a new command queue. On the TV, 12
   frames of forced faults were over within a second.
-- **The likely fault, not reproduced.** `vs_main` declares the lamps' anchors at buffer 11 and reads
-  them only under a flag. A draw with none kept whatever was there: the last lamp's anchors, or the
-  16 bytes `bindWeather` puts down. A GPU that loads ahead of the flag walks off the end of that by
-  16 bytes a vertex. Every draw now binds its own blob there, which is always longer. Metal's shader
-  validation and `-checkdraws 1` both follow the flags, so neither can see this one; `-lit11 none`
-  (nothing bound) and `-lit11 blank` (as it was) are for trying it on the hardware.
+- **The cause is not proven.** Built again with its addresses printed, the version that froze has
+  0x12b780000 as the first byte of `sway 25`: the canopy fuzz's tree-sway anchors (vertex buffer 13),
+  which the shader reads only while a hit tree is swinging. A shake in the first run did not fault.
+  **Compare an address only with the build it came from:** in a later build the same number was the end
+  of a block of small pools, and that cost an evening. So did testing with `-play arcade`: it skips the
+  title, whose 370 MB is what puts the game's buffers at those addresses.
+- **Ruled out on the TV:** the lamps' slot 11 (the first theory; every draw now binds its own blob
+  there, and `-lit11 none|blank` undoes it: no fault from the title either way), the weathers, the New
+  Move cards, a robbery, a race, the drawbridge arm's pieces (`-armsnap <s>`).
+- **`-treekick <s>`** shakes the crowns every `s` seconds, without a drive into a tree.
 - **Looking for others.** `-checkdraws 1` checks each draw's buffers against what it will read;
   `-addrlog <s>` prints where every buffer lives, to match a report's address; `tools/macstill`
   `-soak <n>` drives the ring road, wrecks and restarts under validation, drawing every nth step

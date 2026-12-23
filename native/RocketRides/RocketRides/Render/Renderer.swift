@@ -1785,9 +1785,9 @@ final class Renderer {
         var uu = u
         if Renderer.checkDraws { check(it, u, runs) }
         // Every slot vs_main declares holds a buffer long enough for this draw's own vertices, read or
-        // not: a GPU may load one ahead of the flag that guards it. A draw with no lamps kept the last
-        // lamp's anchors here, or the 16 bytes `bindWeather` puts down (docs/native.md, "The picture
-        // froze and the game went on"). `-lit11 none|blank` for the test of that.
+        // not; a draw with no lamps used to keep the last lamp's anchors here. Tidiness, not the cure for
+        // the frozen picture: `-lit11 none|blank` undoes it and the TV did not fault (docs/native.md,
+        // "The picture froze and the game went on").
         if let lit = it.lit { e.setVertexBuffer(lit, offset: 0, index: 11) }
         else if Renderer.lit11 == nil { e.setVertexBuffer(blob, offset: 0, index: 11) }
         else if Renderer.lit11 == "none" { e.setVertexBuffer(nil, offset: 0, index: 11) }
@@ -2283,6 +2283,8 @@ final class Renderer {
         for it in draws + Array(kitItems.values) { if !all.contains(where: { $0.1 === it.blob }) { all.append((it.blob.label ?? "blob", it.blob)) } }
         for (k, rings) in dynBuffers { for (i, b) in rings.enumerated() { all += [("\(k).m\(i)", b.matrices), ("\(k).c\(i)", b.colors), ("\(k).a\(i)", b.alphas)] } }
         for (k, b) in swayAnchors { all.append(("sway \(k)", b)) }
+        for it in draws + Array(kitItems.values) { if let l = it.lit { all.append(("lit \(it.order) \(it.d.name)", l)) } }
+        if let b = layers?.blankLit { all.append(("blankLit", b)) }
         for (k, t) in tiles where t.offset == 0 { all.append(("tiles \(k)", t.index)) }
         for (k, g) in geoBuffers { for (i, s) in g.enumerated() { if let s { all.append(("geo \(k) \(i)", s.buffer)) } } }
         for (name, b) in all.sorted(by: { $0.1.gpuAddress < $1.1.gpuAddress }) {
