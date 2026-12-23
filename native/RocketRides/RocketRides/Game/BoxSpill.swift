@@ -266,7 +266,9 @@ final class BoxSpill {
 
     private func land(_ box: SpiltBox, _ g: Double) {
         box.y = g + CRATE_REST_Y
-        let h = hypot(box.vx, box.vz)
+        // `Math.hypot`, not libm's: an ulp off here moves the skid, and a box punted dead on the taxi's
+        // centreline takes its side from the sign of that ulp (tools/streettrace boxspill, city 296).
+        let h = jsHypot(box.vx, box.vz)
         for cb in landListeners { cb(LandEvent(x: box.x, z: box.z, v: h)) }
         if box.bounces > 0 && -box.vy > BS.BOUNCE_MIN_VY {
             box.bounces -= 1
