@@ -251,7 +251,7 @@ towers, the courtyard wings and the garage; the bank and car wash keep theirs) i
 sheets with light welded seams and gravel, and so is the ledge where a tower steps in. Some
 landmarks are stamped by hand, each picked in Edit mode and baked into its builder: the burger
 joint's deck (flat roof) and its drive-through canopy (standing seam), the gas station's grey roof
-panel (flat roof) and its store's walls (plaster), the bank's stone body, plinth and steps
+panel (standing seam, on a 0.1 fall the ribs run down) and its store's walls (plaster), the bank's stone body, plinth and steps
 (sandstone), and the crane site's new storey (cast concrete on its columns, slab and stubs).
 The ground wears it top-only (`groundMat` in city/ground.js and city/centralpark.js): paving slabs
 on every pavement and park walk, mown lawn (stripes, patchiness, clumps; no blades, which are
