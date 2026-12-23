@@ -159,6 +159,14 @@ final class CityCamera {
     /// A world point in the frame: x and y in -1...1 (y up), as three's `Vector3.project`.
     func project(_ p: SIMD3<Double>) -> SIMD2<Double> { project(p, from: position) }
 
+    /// The camera's right, up and back (toward the eye) axes in the world: what an offset measured on
+    /// screen is made of under this orthographic camera (the edge pie, farepointers.js).
+    func basis() -> (right: SIMD3<Double>, up: SIMD3<Double>, back: SIMD3<Double>) {
+        let z = simd_normalize(position - state.target)
+        let x = simd_normalize(simd_cross(SIMD3<Double>(0, 1, 0), z))
+        return (x, simd_cross(z, x), z)
+    }
+
     /// main.js `projectSteady`: through the camera as it would stand without the shake.
     func projectSteady(_ p: SIMD3<Double>) -> SIMD2<Double> { project(p, from: steadyPosition) }
 

@@ -189,6 +189,7 @@ final class FareSlotNodes {
         let m = slot.marker
         marker.visible = m.groupVisible
         marker.position = f3(m.groupPosition)
+        marker.setScale(m.groupScale)
         if let crystal {
             crystal.visible = m.meshVisible
             crystal.position = f3(m.meshPosition)
