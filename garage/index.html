@@ -8,6 +8,8 @@
          for the room's look, so no manifest, icons or service worker, like /lab/. -->
     <meta name="robots" content="noindex" />
     <script>
+      // For the game, which is waiting behind a black screen: this page is not going to open.
+      addEventListener('error', () => { if (!window.garage?.ready) window.garageFailed = true; });
       // The room is drawn with the game's plain WebGL materials and dressed for no holiday. Those are
       // both read off the URL when the modules load (util/geo.js), so they have to be on it by then.
       {

@@ -1857,7 +1857,7 @@ const activeLotRun = () => lotRuns.find((run) => run.active()) ?? null;
 // `holdFareClocks`.
 // `?garageroute=classic` is the depot reached by its right turn in only — the lap round the block
 // whenever the taxi comes down the far side of the road (see the header of game/depotrun.js).
-const garageShop = createGarageShop({ ratio: () => Math.min(window.devicePixelRatio || 1, 2) });
+const garageShop = createGarageShop({ ratio: () => Math.min(window.devicePixelRatio || 1, 2), keep: !backgroundDropsGpuWork() });
 let garageVisits = 0;
 /** The taxi as good as new. */
 function mendTaxi() {
@@ -1927,6 +1927,8 @@ const depotRun = garage && !shot
         },
         onDone: holdFareClocks,
       })) return false;
+      // The roll in and the door coming down are the time the room has to build itself in.
+      if (garageShopOn) garageShop.warm();
       // `stageCar` has already emptied the route; the target goes with it, so the band comes down
       // and nothing reads the depot as still being where the taxi is headed.
       traffic.taxi.pendingTarget = null;

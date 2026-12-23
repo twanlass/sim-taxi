@@ -3,7 +3,7 @@
 // **This is a page of its own** (`/garage/`), and the game shows it in a frame (game/garageshop.js).
 // It draws on WebGL with its own lighting, its own patched shader chunks and its own values in the
 // shared paint uniforms (util/geo.js); in the same page as the city every one of those would leak into
-// it. As a frame it also gives all of its memory back when the visit ends.
+// it. As a frame it can also hand all of its memory back, which a phone has it do after each visit.
 //
 // Opened by itself it is the workbench: made-up money, a wrecked taxi, and the Lighting panel, whose
 // values are kept in this browser and used in the game too. `?host` is the game's frame: no debug
@@ -25,6 +25,9 @@ import './page.css';
 import './invoice.css';
 import { TRACKS, REPAIR_ID, repairPrice } from '../game/upgrades.js';
 const HOSTED = new URLSearchParams(location.search).has('host');
+// Hosted, this page is built while the taxi is still rolling in through the door, on the game's own thread. Letting go of
+// it between the big pieces is what keeps that shot moving.
+const breathe = () => (HOSTED ? new Promise((r) => setTimeout(r)) : null);
 document.body.classList.toggle('hosted', HOSTED);
 await document.fonts.load('700 100px "Space Grotesk"').catch(() => {});
 document.fonts.load('31px "Covered By Your Grace"').catch(() => {});
@@ -45,6 +48,8 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.localClippingEnabled = true;
+// Asking a driver for a program's log makes it finish that program there and then, which undoes `compiled` below.
+renderer.debug.checkShaderErrors = !HOSTED;
 // Shadows you can grade. The lamp's cast shadow normally just removes its light; here the shaded part keeps some light of
 // a chosen color instead. The three numbers ride in on the shadow's own `intensity` (darkness: 1 = no lamp light left,
 // over 1 also dims the room's fill) and `radius` (hue and tint packed together), since the soft filter in use ignores both.
@@ -1174,7 +1179,9 @@ for (let i = 0; i < 6; i++) {
 }
 
 // --- the taxi and what can be bolted to it
+await breathe();
 const taxi = createMidTaxi();
+await breathe();
 lift.add(taxi.group);
 const livery = taxi.livery;
 for (let i = 0; i < 4; i++) {
@@ -1520,9 +1527,12 @@ function shine(dt) {
     m.position.addScaledVector(toCam.copy(cam.position).sub(m.position).normalize(), 1.2);
   }
 }
+// Every shader the scene needs, linked side by side on the driver's own threads. Left to the first draw they link one at a
+// time with the page stopped: 53 of them, two thirds of the whole load in the headless browser.
+const compiled = (camera) => renderer.compileAsync(scene, camera);
 // What the glass sees. The shot never shows the front, right side or ceiling, so they exist only
 // for the snapshot: plain walls with the check band, two lit windows and rows of tube lights.
-function snapRoom() {
+async function snapRoom() {
   const g = new THREE.Group(),
     B = (w, h, c, k, x, y, z, ry = 0, rx = 0) => {
       const m = new THREE.Mesh(
@@ -1579,6 +1589,14 @@ function snapRoom() {
     (o) => o.visible && (o === lift || o === ram || o === beam || o.isPoints || o.isSprite),
   );
   for (const o of hide) o.visible = false;
+  renderer.setRenderTarget(rt);
+  // Only what the snapshot sees: the list is read before the first wait, so the rest can go straight back.
+  const all = scene.children;
+  scene.children = all.filter((o) => o.visible);
+  const linked = compiled(cc.children[0]);
+  scene.children = all;
+  renderer.setRenderTarget(null);
+  await linked;
   cc.update(renderer, scene);
   for (const o of hide) o.visible = true;
   scene.remove(g, cc);
@@ -2978,11 +2996,22 @@ let host = {
  * stamp comes down, `onLeave()` once the screen is black.
  */
 window.garage = {
+  /** True once the room is built and has been drawn: `open` then shows it at once. */
+  ready: false,
+  /** The graphics context went away (a phone does that to a page it has put aside). The room is not rebuilt: make another. */
+  lost: false,
   open({ cash, parts, health, day, no, safe = {} }, hooks) {
     host = hooks;
     Object.assign(S, { cash, own: { ...parts }, health, day, no, visit: 0, paint: parts.cham ? PAINT.cham : 0 });
     for (const [k, v] of Object.entries(safe)) document.documentElement.style.setProperty(`--${k}`, `${v}px`);
+    // The room outlives a visit, so whatever the last one was in the middle of is dropped. A dropped tween never resolves,
+    // which is what stops an intro that was walked out on from picking up again in this one.
+    tw.length = 0;
+    job = null;
+    storm.cloud = storm.blur = 0;
+    taxi.setWiper(0);
     size();
+    last = performance.now();
     running = true;
     enter();
   },
@@ -3411,12 +3440,18 @@ function loop(t) {
   if (running && !window.garage.manual) step(dt);
   requestAnimationFrame(loop);
 }
-const boot = () =>
-  requestAnimationFrame((t) => {
-    last = t;
-    loop(t);
-    if (!HOSTED) enter();
-  });
-
-snapRoom();
-boot();
+c.addEventListener('webglcontextlost', () => {
+  window.garage.lost = true;
+});
+await breathe();
+await snapRoom();
+await compiled(cam);
+await breathe();
+// One frame behind the black, for what only a draw can do: the textures' upload, the shadow map and the passes' own shaders.
+step(0);
+window.garage.ready = true;
+requestAnimationFrame((t) => {
+  last = t;
+  loop(t);
+  if (!HOSTED) enter();
+});

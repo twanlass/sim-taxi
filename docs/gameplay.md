@@ -5025,9 +5025,11 @@ the car (`taxi.motor`) as well as in free driving.
 **The room is a page of its own**, `/garage/` (`src/garage/`), shown in a frame by
 `game/garageshop.js`. It is WebGL with its own lighting, patched shader chunks and values in the shared
 paint uniforms, and none of that can share a page with the city. The game stops drawing while it is
-open. The frame is built for each visit and thrown away after, context included, since a phone should
-not hold two. If it has not loaded in 20 seconds the visit falls back to a plain repair. Opened by
-itself, `/garage/` is the workbench: made-up money, and a **Lighting** panel whose values are kept in
+open. The frame starts building as the taxi turns in, so the drive in and the closing door cover most of
+it, and it is ready once its shaders are linked and one frame has been drawn. It is then kept, hidden and
+stopped, and every later visit opens at once. A phone cannot hold two graphics contexts comfortably, so
+there it is thrown away after each visit and built again on the next. If it is not ready in 20 seconds,
+or its page fails, the visit falls back to a plain repair. Opened by itself, `/garage/` is the workbench: made-up money, and a **Lighting** panel whose values are kept in
 the browser and used in the game on the same address.
 
 **The parts on the street** are `geometry/taxiparts.js`, on the shell's material, one mesh a part. Each
