@@ -153,6 +153,39 @@ const CLASSIC_MARKERS = typeof window !== 'undefined'
 // clock's colour, which is the urgency read the pie's slices only refine. `?pinhide=classic` keeps
 // the band for riders too.
 const RIDER_SEEN_INSET = 16;
+
+// ## The edge pie (default since 2026-12-23; `?edgepie=classic` is the flat pin)
+//
+// A waiting rider out of frame keeps **their own 3D pie**, slid to the frame edge, with a small
+// arrow beside it aimed at their corner (Tyler: "the 3d pie with a separate arrow element … seamlessly
+// transition from the marker pie to the rider pie"). There is no second clock to hand over to: the
+// crystal over the rider's head *is* the edge mark, moved. Each frame its resting point is projected,
+// clamped into the band the pointers park in, and the difference unprojected back into a world
+// offset (`marker.setShift`) — so the moment the resting point is inside the band the offset is zero
+// and the pie is over the rider's head, and the glide between is just the clamp letting go.
+//
+// Two things ride the same offset so the hand-off has no seam:
+//   - **It comes toward the camera** by up to `EDGE_PIE_LIFT` units. Under the orthographic camera
+//     that changes nothing on screen, and it is what stops a pie parked on the edge from going behind
+//     whatever building stands at that pixel — it is depth-tested like the rest of the city.
+//   - **It grows**, to `EDGE_PIE_SCALE` at the edge: at its natural size a pie is ~20px across at
+//     play zoom, a third of the flat pin it replaces, which is fine over a rider and lost on the edge.
+//
+// Both ramp in over the first `EDGE_PIE_RAMP_PX` of offset, so neither steps.
+//
+// The arrow is its own small element at the pie's rim, pointing from the pie to the rider's disc. It
+// fades on the rider's disc rather than on the pie: it is the "which way", and once the rider is in
+// frame (`RIDER_SEEN_INSET`) there is no way left to point. A pie still shifted at that moment — a
+// rider at the very top edge, whose head is cut off — stays on screen as the clock, which is the gap
+// the hide rule alone could not close.
+const EDGE_PIE = typeof window !== 'undefined'
+  && new URLSearchParams(window.location.search).get('edgepie') !== 'classic';
+const EDGE_PIE_LIFT = 60;      // world units toward the camera at full offset
+const EDGE_PIE_SCALE = 1.5;    // the pie's size on the edge, against 1 over the rider
+const EDGE_PIE_RAMP_PX = 36;   // offset over which the lift and the growth come in
+const EDGE_ARROW_FADE_PX = 24; // how far past RIDER_SEEN_INSET the disc goes before the arrow is solid
+const EDGE_ARROW_GAP = 6;      // px between the pie's rim and the arrow's centre, past half the arrow
+const PIE_WORLD_R = 1.2;       // geometry/diamond.js PIE_R, for the pie's rim on screen
 const CLASSIC_PIN_HIDE = typeof window !== 'undefined'
   && new URLSearchParams(window.location.search).get('pinhide') === 'classic';
 
@@ -214,6 +247,13 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     new URLSearchParams(window.location.search).get('arrowpulse') === 'classic');
 
   const projected = new THREE.Vector3();
+  const unprojected = new THREE.Vector3();
+  const viewDir = new THREE.Vector3();
+  const camRight = new THREE.Vector3();
+  // Markers this module slid on the last frame, so one it stops being handed (picked up, expired,
+  // the seat filled) goes back over its rider instead of staying parked on the edge.
+  let shifted = new Set();
+  let shiftedNow = new Set();
 
   // Whether a press on an arrow does anything, and the single source for it: the same boolean sets
   // the host class the stylesheet reads (which is what actually lets a thumb land on one) and
@@ -237,7 +277,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     // A listener closed over whoever held the slot when it was created would ride the camera to a
     // rider who was picked up two blocks ago.
     const arrow = { el, painted: null, dropoff: null, atX: 0, atZ: 0, aimed: false,
-      marker: null, knocks: 0, pin: false, face: null, pie: -1 };
+      marker: null, knocks: 0, pin: false, face: null, pie: -1, edge: false };
     // Not a `<button>`, and the host keeps its `aria-hidden`: a focusable control inside an
     // aria-hidden subtree is one a keyboard can reach and a screen reader cannot describe (the
     // same trap `taxifinder.js` spends a `disabled` on avoiding). This is a redundant affordance —
@@ -327,6 +367,16 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     arrow.atZ = world.z;
     arrow.aimed = true;
 
+    if (arrow.edge) {
+      // This pooled div was an edge pie's arrow: back to whatever the kind below asks for.
+      arrow.edge = false;
+      arrow.el.classList.remove('is-edge');
+      arrow.el.style.opacity = '';
+      arrow.el.innerHTML = ARROW_SVG;
+      arrow.pin = false;
+      arrow.face = null;
+      arrow.dropoff = null;
+    }
     if (arrow.dropoff !== isDropoff) {
       arrow.dropoff = isDropoff;
       arrow.el.classList.toggle('is-dropoff', isDropoff);
@@ -372,6 +422,95 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     arrow.el.style.transform = `translate(-50%, -50%) rotate(${angleDeg.toFixed(2)}deg)`;
     // The pie stands still while the nub swings: undo the div's rotation on the face alone.
     if (arrow.face) arrow.face.setAttribute('transform', `rotate(${(-angleDeg).toFixed(2)})`);
+    return true;
+  }
+
+  /**
+   * The edge pie for one waiting rider: slide their crystal into the band and stand the arrow at
+   * its rim. See the header.
+   *
+   * @returns true if the arrow ended up on screen
+   */
+  function edgePie(arrow, fare, world, color) {
+    const marker = fare.slot.marker;
+    const w = viewport ? viewport.width() : window.innerWidth;
+    const h = viewport ? viewport.height() : window.innerHeight;
+    const minX = safe.left + edgeMargin;
+    const maxX = w - safe.right - edgeMargin;
+    const minY = safe.top + edgeMargin;
+    const maxY = h - safe.bottom - edgeMargin;
+
+    // The crystal: its resting point, clamped into the band axis by axis, so it slides along the
+    // edge nearest to where it really is as the camera pans rather than swinging round the centre.
+    const a = marker.anchorPoint();
+    projected.copy(a).project(camera);
+    const sx = (projected.x * 0.5 + 0.5) * w;
+    const sy = (-projected.y * 0.5 + 0.5) * h;
+    const px = Math.min(maxX, Math.max(minX, sx));
+    const py = Math.min(maxY, Math.max(minY, sy));
+    const off = Math.hypot(px - sx, py - sy);
+    const ramp = Math.min(1, off / EDGE_PIE_RAMP_PX);
+    const scale = 1 + (EDGE_PIE_SCALE - 1) * ramp;
+    if (off < 0.01) {
+      marker.setShift(0, 0, 0, 1);
+    } else {
+      unprojected.set((px / w) * 2 - 1, -((py / h) * 2 - 1), projected.z).unproject(camera).sub(a);
+      camera.getWorldDirection(viewDir);
+      unprojected.addScaledVector(viewDir, -EDGE_PIE_LIFT * ramp);
+      marker.setShift(unprojected.x, unprojected.y, unprojected.z, scale);
+      shiftedNow.add(marker);
+    }
+
+    // The arrow: from the pie to the disc, faded on how far the disc is out of frame.
+    projected.set(world.x, 0.1, world.z).project(camera);
+    const dx = (projected.x * 0.5 + 0.5) * w;
+    const dy = (-projected.y * 0.5 + 0.5) * h;
+    const out = Math.max(
+      safe.left + RIDER_SEEN_INSET - dx, dx - (w - safe.right - RIDER_SEEN_INSET),
+      safe.top + RIDER_SEEN_INSET - dy, dy - (h - safe.bottom - RIDER_SEEN_INSET), 0,
+    );
+    const alpha = Math.min(1, out / EDGE_ARROW_FADE_PX);
+    if (alpha <= 0) {
+      arrow.el.hidden = true;
+      arrow.aimed = false;
+      return false;
+    }
+    if (!arrow.edge) {
+      arrow.edge = true;
+      arrow.pin = false;
+      arrow.face = null;
+      arrow.dropoff = null;
+      arrow.el.innerHTML = ARROW_SVG;
+      arrow.el.classList.remove('is-pin', 'is-dropoff');
+      arrow.el.classList.add('is-edge');
+    }
+    arrow.el.hidden = false;
+    arrow.atX = world.x;
+    arrow.atZ = world.z;
+    arrow.aimed = true;
+    if (color) {
+      const hex = `#${color.getHexString()}`;
+      if (hex !== arrow.painted) {
+        arrow.painted = hex;
+        arrow.el.style.color = hex;
+      }
+    }
+    // The pie's rim on screen, measured rather than assumed: zoom changes it.
+    camRight.setFromMatrixColumn(camera.matrixWorld, 0);
+    unprojected.copy(a).addScaledVector(camRight, PIE_WORLD_R).project(camera);
+    const rimPx = Math.abs((unprojected.x * 0.5 + 0.5) * w - sx) * scale;
+    const half = arrow.el.offsetWidth / 2 || 12;
+    const ang = Math.atan2(dy - py, dx - px);
+    // Kept whole inside the frame: the pie is parked at the band, and the arrow sits on its outer
+    // side, so on the 36px band it would otherwise hang off the edge it is pointing past.
+    const ax = Math.min(w - half, Math.max(half,
+      px + Math.cos(ang) * (rimPx + EDGE_ARROW_GAP + half)));
+    const ay = Math.min(h - half, Math.max(half,
+      py + Math.sin(ang) * (rimPx + EDGE_ARROW_GAP + half)));
+    arrow.el.style.left = `${ax}px`;
+    arrow.el.style.top = `${ay}px`;
+    arrow.el.style.opacity = alpha.toFixed(3);
+    arrow.el.style.transform = `translate(-50%, -50%) rotate(${((ang * 180) / Math.PI).toFixed(2)}deg)`;
     return true;
   }
 
@@ -431,6 +570,24 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
    */
   function update(aboard, waiting = [], colorOf = null) {
     let slot = 0;
+    shiftedNow.clear();
+    // The edge pie unprojects a screen point into the world on this frame's camera, and three only
+    // refreshes the view matrix inside `render`: a pie placed off last frame's matrix lags a pan by
+    // a frame and swims along the edge.
+    if (EDGE_PIE) camera.updateMatrixWorld();
+    try {
+      slot = place(aboard, waiting, colorOf);
+    } finally {
+      // Any crystal slid last frame and not this one goes home over its rider.
+      for (const marker of shifted) if (!shiftedNow.has(marker)) marker.setShift(0, 0, 0, 1);
+      [shifted, shiftedNow] = [shiftedNow, shifted];
+    }
+    for (let i = slot; i < arrows.length; i++) hide(arrows[i]);
+  }
+
+  /** The body of `update`; returns the first pooled slot left unused. */
+  function place(aboard, waiting, colorOf) {
+    let slot = 0;
 
     // Re-read every frame, not latched at construction: a rotation or a resized window crosses
     // NARROW_VIEWPORT without a reload, and the arrows have to follow it the way the pan and the
@@ -450,10 +607,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
 
     // One seat, one arrow: with someone aboard the drop-off above is the whole of it — see the
     // header. `slot` is left at 1, so the sweep at the bottom hides every other arrow in the pool.
-    if (aboard && aboard.stage === 'riding') {
-      for (let i = slot; i < arrows.length; i++) hide(arrows[i]);
-      return;
-    }
+    if (aboard && aboard.stage === 'riding') return slot;
 
     // Sorted by slot index rather than by time left, the same way the chips were: an arrow that
     // swapped which rider it belonged to whenever two clocks crossed would move for a reason
@@ -465,13 +619,21 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       // The bank rider stands on the bank's steps rather than a kerb corner (`kerbFor`, game/fares.js).
       const c = fare.stand ?? pinLocation(fare.target.i, fare.target.j);
       const arrow = arrowAt(slot);
-      const shown = aim(arrow, c, colorOf ? colorOf(fare) : null, false);
+      const colour = colorOf ? colorOf(fare) : null;
+      // The edge pie needs the real marker to slide; a headless stand-in without one gets the pin.
+      if (EDGE_PIE && !CLASSIC_MARKERS && fare.slot?.marker?.setShift && fare.slot.marker.group?.visible) {
+        // No knock to follow: the pie that knocks is the one on the edge.
+        arrow.marker = null;
+        edgePie(arrow, fare, c, colour);
+        slot += 1;
+        continue;
+      }
+      const shown = aim(arrow, c, colour, false);
       if (shown) paintPie(arrow, fare);
       followKnocks(arrow, fare, shown);
       slot += 1;
     }
-
-    for (let i = slot; i < arrows.length; i++) hide(arrows[i]);
+    return slot;
   }
 
   return { update };

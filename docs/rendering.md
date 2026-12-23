@@ -5402,6 +5402,16 @@ first and last keyframes left implicit, so for its length it *replaces* the nudg
 to it, lifting off and handing back wherever the nudge is. A pooled arrow that has just changed
 fares, or just come back on screen, takes the count without knocking.
 
+**A waiting rider's mark is their own 3D pie, on the edge** (the edge pie, 2026-12-23;
+`?edgepie=classic` brings back the pin described below). The crystal over the rider's head is
+projected each frame, clamped into the pointers' band, and the difference unprojected into a world
+offset (`setShift` in `game/faremarker.js`), so it slides along the frame edge while the rider is
+out of frame and glides back over their head as they come in, with no hand-over between two clocks.
+The same offset brings it up to 60 units toward the camera (invisible under the orthographic
+projection, and what keeps it in front of the building at that pixel) and grows it to 1.5×, both
+ramped over the first 36px so neither steps. A separate small arrow (`.is-edge`, 32px) stands at
+the pie's rim aimed at the rider's disc, and fades out over 24px as the disc comes into frame.
+
 **Two kinds, two shapes, and they are exclusive.** The drop-off is an arrow; a waiting rider is a
 **pin** (`PIN_SVG`, `.is-pin`, 40px): a round head with a nub aimed at their corner, and in the head a
 dark well holding a small copy of the rider's pie, stepping down slice by slice with the one over
