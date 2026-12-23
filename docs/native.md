@@ -2436,11 +2436,11 @@ the same guards they do.
 
 | Pad | In a run | On a screen |
 |---|---|---|
-| Left stick | Steer: free driving's heading, in the touch knob's units (`STICK_TRAVEL`) past gamepad.js's 0.22 radial dead zone | — |
-| ✕, R1, R2 (over 0.35) | Gas (Loco's pedal) | ✕ is the tap: Arcade on the title, the next backstory line, the day card, the iris, the run end, the New Move card; on the initials it keeps the name |
-| □, L1, L2 | Brake (wins a tie with the gas) | □ is Story on the title |
-| ○, Options | Pause | Resume |
-| △ | — | Quit to the title, from pause |
+| Left stick | Steer: free driving's heading, in the touch knob's units (`STICK_TRAVEL`) past gamepad.js's 0.22 radial dead zone | Moves a menu's selection, as the d-pad does |
+| ✕, R2 (over 0.35) | Gas (Loco's pedal) | ✕ picks in a menu, and is the tap elsewhere: the next backstory line, the day card, the iris, the run end, the New Move card |
+| □, L2 | Brake (wins a tie with the gas) | — |
+| L1, R1 | Slide: the brake again | — |
+| ○, Options | Pause | Back; resume from pause |
 
 Rumble: one transient on the controller's haptics engine per buzz, harder for crashes and bumps.
 
@@ -2468,9 +2468,7 @@ com.twanlass.rocketrides.native simTaxi.muted -string 1`).
 - **A 10-foot HUD**: the phone's point sizes are kept on a 1920×1080-point screen, so the HUD and
   above all the run-end card read small from a couch. The HUD wants scaling up and the touch-only
   hints ("Tap the garage…") rewording for the pad.
-- **The initials** keep whatever name is pre-filled: tvOS's keyboard sheet is not wired.
-- **App Store bits**: the layered "App Icon & Top Shelf Image" brand asset (the target builds with
-  no icon), the Top Shelf image, `GCSupportsControllerUserInteraction` is set and the extended
+- **App Store bits**: `GCSupportsControllerUserInteraction` is set and the extended
   gamepad profile listed, but the App Store's "game controller required" listing needs checking
   against the Siri Remote requirement.
 - **Performance on the 2021 and 2022 Apple TVs** is unmeasured (the 2017 one is below).
@@ -2641,6 +2639,16 @@ the white plate.
 sideways that is the ◀ button. `PadRoot`, a `GCEventViewController` over SwiftUI's own root, keeps
 those presses. Only the title's menu lets one through, from − or the Siri Remote, never from a face
 button. In a run − pauses; in a menu it goes back.
+
+The run end is one press a step, but for the **initials**, which are dialled: up and down turn the
+letter, left and right move along to OK. A saved name opens on OK, so keeping it is one press.
+
+### The icon
+
+`node tools/make-tv-icon.mjs` draws the layered icon and the Top Shelf pictures into
+`native/RocketRides/TV/Assets.xcassets`, which only the TV target compiles. It is the phone icon's own
+taxi render (`tools/icon/icon.js?layers=1`) laid out wide in three layers: the opaque sunburst, the
+wordmark with the car's shadow and skids, and the taxi with its flames.
 
 ### Scanlines (TV only)
 

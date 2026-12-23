@@ -362,6 +362,7 @@
 		A9985419F99DD5D5489D3346 /* SplashLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DD16C0DC5F26FE72FE7995D /* SplashLogo.swift */; };
 		A9C20A7FD9F49CCFB79637C4 /* Fares.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A4B446F39ABC8939E77E381 /* Fares.swift */; };
 		A9DC57B9A31B9584626DEFDB /* Collisions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E379E55B8B6838823D6E58A /* Collisions.swift */; };
+		AA3FD1A9F21B128F76EBEF1E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B49072555A952E6D145ACC98 /* Assets.xcassets */; };
 		AA4678EC17252A3BC8A40C57 /* Flatbed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06435EE681D98A0EB679627D /* Flatbed.swift */; };
 		AA6DE188569099C87B9F1D1A /* OrderTalk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D3F8D1C0F47E1BF8FEC88F6 /* OrderTalk.swift */; };
 		AADE0E198B4824F8F447CB13 /* Curves.swift in Sources */ = {isa = PBXBuildFile; fileRef = 194DD3D4805596A811776A2A /* Curves.swift */; };
@@ -768,6 +769,7 @@
 		B16D32513C668482D1315921 /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
 		B29460F2DF30AEBBE8B34879 /* Hydraulics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hydraulics.swift; sourceTree = "<group>"; };
 		B29FC8C628B1387974636CD6 /* RoadworkCrew.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadworkCrew.swift; sourceTree = "<group>"; };
+		B49072555A952E6D145ACC98 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B4AC5E62250D4F922ABA20F7 /* Birds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Birds.swift; sourceTree = "<group>"; };
 		B552EFD6DDE6C74600DAB8F5 /* FreeCollider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreeCollider.swift; sourceTree = "<group>"; };
 		B5530ABCA3343D7797208B66 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
@@ -1126,6 +1128,7 @@
 				7D0E6CAB2A2C978E1FCB7CCD /* Data */,
 				9C490DB90E07CA312B2611F9 /* RocketRides */,
 				77507F5FD1B859A39E71D83A /* sim-taxi-tv */,
+				AAFE5488AD08A38150CF565D /* TV */,
 				A1928AD980FDDADC5F4F52DF /* Products */,
 			);
 			sourceTree = "<group>";
@@ -1221,6 +1224,14 @@
 				E1A527DEDDB6A55E78CEE78C /* RocketRidesTV.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		AAFE5488AD08A38150CF565D /* TV */ = {
+			isa = PBXGroup;
+			children = (
+				B49072555A952E6D145ACC98 /* Assets.xcassets */,
+			);
+			path = TV;
 			sourceTree = "<group>";
 		};
 		D94264779FADFD9F4FD88697 /* UI */ = {
@@ -1351,6 +1362,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C01A55ADABF82D3325415C2C /* Assets.xcassets in Resources */,
+				AA3FD1A9F21B128F76EBEF1E /* Assets.xcassets in Resources */,
 				CA0D8026237C1C3F6EDBBDD8 /* OFL.txt in Resources */,
 				4C396837CF24013AADBAA663 /* README.md in Resources */,
 				5DC66897D6E27BB4D593CAC8 /* SpaceGrotesk.ttf in Resources */,
@@ -2078,7 +2090,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 8E2D56907624DC6013B88E36 /* Dev.xcconfig */;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -2174,7 +2186,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 8E2D56907624DC6013B88E36 /* Dev.xcconfig */;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
