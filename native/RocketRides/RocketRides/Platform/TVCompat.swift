@@ -93,9 +93,21 @@ extension View {
 
 /// The lines that name a tap, for a screen with no finger on it.
 enum PadCopy {
+    /// Stands for the right-hand face button in a line: `text` draws it, four dots with that one filled.
+    static let SPOT = "\u{E000}"
+
+    static func text(_ line: String) -> Text {
+        #if os(tvOS)
+        let parts = line.components(separatedBy: SPOT)
+        if parts.count == 2 { return Text(parts[0]) + Text(Image(systemName: "circle.grid.cross.right.filled")) + Text(parts[1]) }
+        #endif
+        return Text(line)
+    }
+
     static var CONTINUE: String {
         #if os(tvOS)
-        return "Press \(Gamepad.shared.confirmName) to continue"
+        guard let name = Gamepad.shared.confirmName else { return "Press \(SPOT) to continue" }
+        return name.isEmpty ? "Click to continue" : "Press \(name) to continue"
         #else
         return "Tap to continue"
         #endif

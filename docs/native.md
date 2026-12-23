@@ -2622,6 +2622,9 @@ A lone Joy-Con has no `extendedGamepad`, so asking only for that left it connect
 read by element name off `physicalInputProfile` instead. What a left one reports on tvOS 26.6.1:
 A, B, X, Y, Menu (−), Left and Right Shoulder (SL and SR), and its stick as the **Direction Pad**,
 which the Siri Remote also has: the four face buttons tell the two apart. Capture is not reported.
+B is the button printed ◀ (the presses that left the app in Tyler's log), the bottom one held
+sideways, so A is the right-hand one, printed ▼. A prompt draws that button as four dots with the
+right one filled rather than naming it; with only the Siri Remote it says "Click".
 
 **It drives as Mario Kart's does** (Tyler, 2026-12-22), held sideways: right face button gas, bottom
 one brake, SL and SR slide, − pauses, and the other two face buttons do nothing. The slide *is* the

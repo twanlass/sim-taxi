@@ -83,8 +83,19 @@ final class Gamepad {
         var sx = 0.0, sy = 0.0
     }
 
-    /// What the confirm button is called on the pad in hand.
-    var confirmName: String { small != nil || nintendo || pad == nil ? "A" : "✕" }
+    /// What the confirm button is called on the pad in hand. Nil for a lone Joy-Con, which has no
+    /// name to give: held sideways the button the system calls A is printed ▼ on a left one (X on a
+    /// right one, by the same turn), so a prompt draws where it is instead (`PadCopy`). Empty with
+    /// only the Siri Remote. `-padname joycon|remote` shows a prompt as those would.
+    var confirmName: String? {
+        switch UserDefaults.standard.string(forKey: "padname") {
+        case "joycon": return nil
+        case "remote": return ""
+        default: break
+        }
+        if small != nil { return nil }
+        return pad == nil ? "" : nintendo ? "A" : "✕"
+    }
 
     func start() {
         guard timer == nil else { return }

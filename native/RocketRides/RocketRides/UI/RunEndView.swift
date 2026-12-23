@@ -99,7 +99,7 @@ struct RunEndView: View {
                     let fade = CubicBezier.easeOut(min(1, max(0, since / RunEndPace.HINT_MS)))
                     let beat = max(0, since / 1000 - 0.8) / 1.8
                     let k = 0.5 - 0.5 * cos(beat * 2 * .pi)
-                    Text(hint)
+                    PadCopy.text(hint)
                         .font(.game(smallSize, 600))
                         .foregroundColor(.white)
                         .shadow(color: .white.opacity(0.6 * k), radius: 7 * k)
