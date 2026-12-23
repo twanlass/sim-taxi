@@ -197,7 +197,9 @@ import {
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
 import { createWaves, quotaFor, BREATHER } from './game/waves.js';
-import { DAYS, dayByKey, loadWeek, clearDay, resetWeek } from './game/days.js';
+import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank } from './game/days.js';
+import { armored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
+import { createGarageShop } from './game/garageshop.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createHomeScreenTip } from './game/homescreen.js';
@@ -1584,10 +1586,34 @@ const ratingOn = new URLSearchParams(window.location.search).get('rating') !== '
 // mode (a still has no week) or demo mode (which scripts its own robbery).
 const weekStore = (() => { try { return globalThis.localStorage ?? null; } catch { return null; } })();
 const MODE_KEY = 'simtaxi.mode';
+// The garage shop (Tyler, 2026-12-22): a visit goes inside, and what is bought there goes on the taxi
+// and into how it drives. The stock is game/upgrades.js, the room src/garage/. `?garage=classic` is the
+// flat $25 repair behind the door, and a taxi nothing can be bolted to.
+const garageShopOn = new URLSearchParams(window.location.search).get('garage') !== 'classic';
+const garageParts = createTaxiParts(weekStore);
+/** The parts this run starts with, onto the taxi: the saved car in Story, a stock one in Arcade. */
+function fitSavedParts() {
+  garageParts.load(garageShopOn && runMode !== 'arcade' && !shot && !demo.on(), today !== null && !today.pinned);
+  wearParts();
+}
+/** Put what is fitted on the drawn taxi, and in the two places the sim reads it off the car. */
+function wearParts() {
+  const gear = garageParts.gear();
+  traffic.setTaxiParts(garageParts.parts());
+  traffic.taxi.armor = gear.armor;
+  traffic.taxi.motor = gear.top;
+}
+/** The cash banked by earlier days, where this run may spend it: a pinned day neither has it nor saves. */
+const bankedCash = () => (today !== null && !today.pinned && runMode !== 'arcade' ? loadWeek(weekStore).bank : 0);
+/** Pay the garage: banked cash first, so the day's own till is the last thing touched. Answers what the till paid. */
+function payGarage(amount) {
+  const banked = bankedCash() > 0 ? spendBank(weekStore, amount) : 0;
+  return fares.invest(amount - banked);
+}
 function planDay(mode) {
   const dayParams = new URLSearchParams(window.location.search);
   if (mode === 'arcade' || shot || demo.on() || dayParams.get('days') === 'classic' || dayParams.get('shift') === 'classic') return null;
-  if (dayParams.get('day') === 'reset') resetWeek(weekStore);
+  if (dayParams.get('day') === 'reset') { resetWeek(weekStore); garageParts.clear(); }
   const pin = dayByKey(dayParams.get('day'));
   const index = pin >= 0 ? pin : loadWeek(weekStore).day;
   return { index, pinned: pin >= 0, ...DAYS[index] };
@@ -1607,6 +1633,7 @@ let runMode = (() => {
 let today = planDay(runMode);
 let shiftSeconds = planShift(today, runMode);
 difficulty.setFloor(today?.floor ?? 0);
+fitSavedParts();
 let scoreTable = shiftSeconds === null ? undefined : SHIFT_TABLE;
 const shiftScores = {
   load: (store) => loadScores(store, scoreTable),
@@ -1649,6 +1676,7 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   race: riderRace,
   waves: () => (wavesOn() ? waves : null),
   taxiHealth: () => Math.max(0, traffic.taxi.hp / TAXI_HP),
+  patience: () => garageParts.gear().patience,
   clockHeld: (fare) => !ridersClassic && Boolean(roboClaimOf(fare)),
   rating: ratingOn,
   // When the next rider turns up around a drop-off — BEAT_WEIGHTS in game/fares.js.
@@ -1829,6 +1857,14 @@ const activeLotRun = () => lotRuns.find((run) => run.active()) ?? null;
 // `holdFareClocks`.
 // `?garageroute=classic` is the depot reached by its right turn in only — the lap round the block
 // whenever the taxi comes down the far side of the road (see the header of game/depotrun.js).
+const garageShop = createGarageShop({ ratio: () => Math.min(window.devicePixelRatio || 1, 2) });
+let garageVisits = 0;
+/** The taxi as good as new. */
+function mendTaxi() {
+  traffic.taxi.hp = TAXI_HP;
+  taxiDamage.reset();
+  hitCue?.clear();
+}
 const garageRouteClassic = new URLSearchParams(window.location.search).get('garageroute') === 'classic';
 const depotRun = garage && !shot
   ? createDepotRun({
@@ -1839,6 +1875,8 @@ const depotRun = garage && !shot
     taxi: traffic.taxi,
     routeTo: scriptedRouteTo,
     onArrive: (s0, handBack, side, free = false) => {
+      // What the visit took out of this shift's till, popped once the car is back outside.
+      let bill = 0;
       // Driven in by a free taxi (`freeStops`) rather than tapped: what the tap would have done.
       if (free && opening && !opening.visiting() && opening.phase() === 'done') {
         haptic('pick');
@@ -1847,11 +1885,33 @@ const depotRun = garage && !shot
       }
       if (!opening?.enter(s0, {
         side,
-        // Behind the shut door, so nobody sees the damage go.
-        onRepair: () => {
-          traffic.taxi.hp = TAXI_HP;
-          taxiDamage.reset();
-          hitCue?.clear();
+        // Behind the shut door, so nobody sees the damage go. With the shop it is bought in there.
+        onRepair: () => { if (!garageShopOn) mendTaxi(); },
+        onShop: !garageShopOn ? null : (resume) => {
+          const health = Math.max(0, traffic.taxi.hp / TAXI_HP);
+          let worked = false;
+          sfx?.duckMusic(true);
+          const buy = (ids) => {
+            worked = true;
+            bill += payGarage(garageParts.bill(ids, health));
+            if (ids.includes(REPAIR_ID)) mendTaxi();
+            garageParts.fit(ids.filter((id) => id !== REPAIR_ID));
+            wearParts();
+          };
+          const out = () => { sfx?.duckMusic(false); resume(worked); };
+          const inside = () => garageShop.open({
+            cash: bankedCash() + fares.state.money,
+            parts: garageParts.parts(),
+            health,
+            day: today?.name ?? 'Today',
+            no: 417 + garageVisits++,
+          }, {
+            onPay: buy,
+            onLeave: out,
+            // No room to show: the garage does what it did before it had one.
+            onFail: () => { if (health < 1) buy([REPAIR_ID]); out(); },
+          });
+          if (wipe) wipe.cut(inside); else inside();
         },
         // The car is back on the lane, 5.5 units short of a junction: put a job under it before it
         // gets there. A route the player planned while it was inside stands — `stageCar` never saw
@@ -1861,8 +1921,8 @@ const depotRun = garage && !shot
           // The bill, as the car comes back out onto the road: the red `−$25` rises off the taxi
           // and flies to the counter, the burger's charge on a bigger number. Here rather than
           // behind the door so the player sees what the repair cost on the car it bought. See
-          // REPAIR_PRICE in game/fares.js.
-          const paid = fares.charge(REPAIR_PRICE);
+          // REPAIR_PRICE in game/fares.js. The shop's bill was paid inside and lands the same way.
+          const paid = garageShopOn ? bill : fares.charge(REPAIR_PRICE);
           if (paid > 0) popEarning(-paid);
         },
         onDone: holdFareClocks,
@@ -2737,6 +2797,7 @@ const freeDrive = steerFree && stick ? createFreeDrive({
   capsules: copCapsule ? [copCapsule] : [],
   breakables: graveyard?.wall ?? null,
   onSmash: (hit) => smashGraveWall(hit),
+  gear: () => garageParts.gear(),
   locoSpeed: () => boostCruise(),
   // The burn, not `taxi.boost`: that one carries the boost's one-second tail for the rules.
   locoHeld: () => boost.isActive() && !traffic.taxi.staged,
@@ -4598,7 +4659,7 @@ function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
   // The point of contact, on the wall's face: the body's edge toward it.
   const cx = x + dx * r * 0.8;
   const cz = z + dz * r * 0.8;
-  const damage = Math.round(impactDamage(into) * WALL_HIT_SHARE);
+  const damage = armored(Math.round(impactDamage(into) * WALL_HIT_SHARE), into, taxi.armor ?? 0);
   // `?bot` keeps its run alive until it wrecks itself on traffic (game/perfbot.js).
   if (perfBot?.immortal()) taxi.hp = Math.max(1, taxi.hp - damage);
   else taxi.hp = Math.max(0, taxi.hp - damage);
@@ -5073,9 +5134,10 @@ const canFuel = () => Boolean(gasRun) && !getaway() && !race?.busy() && tankMiss
   && fares.state.money >= 1;
 
 /**
- * A tap on the depot: in for repairs. Refused on an undamaged car — there is nothing to fix, and a
- * visit holds every clock on the board, so a free one would be a pause button with a garage on it.
- * Refused as well while the depot is busy, which covers the run's own opening, and with a rider
+ * A tap on the depot: in for repairs, and since the shop for parts, so an undamaged car is let in too.
+ * (`?garage=classic` refuses one: there was nothing to fix, and a visit holds every clock on the board,
+ * so a free one was a pause button with a garage on it. It still is; now it is one worth having.)
+ * Refused while the depot is busy, which covers the run's own opening, and with a rider
  * aboard — nobody hails a cab to sit in its garage, and the visit's held clocks would pause the very
  * fare that is in the back.
  */
@@ -5094,13 +5156,14 @@ function sendForRepairs() {
 //    (`arm` in game/burgerrun.js), and turning in over the entrance kerb is the turn in (`onTheLot`
 //    in game/drivethru.js). Driving past the mouth is not (Tyler, 2026-12-02: "I just drove straight
 //    past the burger joint and got sucked into it ... have the player drive up onto the curb").
-//  - **The garage.** A damaged taxi within `FREE_BECKON` of the door raises it (`beckon` in
+//  - **The garage.** An empty taxi (only a damaged one under `?garage=classic`) within `FREE_BECKON` of the door raises it (`beckon` in
 //    game/opening.js), and being up either driveway past its kerb, within `FREE_CATCH_IN` of the way
 //    in (`nearIn`), starts the repair visit.
 // Taps still work as before. `?freestops=classic` leaves only the taps.
 const FREE_LOT_NEAR = 24;
 const FREE_BECKON = 18;
 const FREE_CATCH_IN = 1.6;
+let garageLeft = false;
 const freeStopsOn = new URLSearchParams(window.location.search).get('freestops') !== 'classic';
 function freeStops() {
   const t = traffic.taxi;
@@ -5111,7 +5174,12 @@ function freeStops() {
   gasRun?.arm(lotsOpen && near(gasPump.site));
   if (!depotRun || !opening) return;
   const site = garage.site;
-  const close = free && canRepair() && Math.hypot(t.x - site.kerbX, t.z - site.doorZ) < FREE_BECKON;
+  const range = Math.hypot(t.x - site.kerbX, t.z - site.doorZ);
+  // Not for the car that has just come out of it: an undamaged taxi is wanted in now, and the door
+  // would go back up behind every drive-out, the run's own included.
+  if (opening.running() || opening.visiting()) garageLeft = false;
+  else if (range > FREE_BECKON + 6) garageLeft = true;
+  const close = free && canRepair() && garageLeft && range < FREE_BECKON;
   opening.beckon(close);
   depotRun.arm(close);
   if (close) {
@@ -5129,7 +5197,7 @@ function canRepair() {
   if (getaway() || race?.busy()) return false;
   // Nor while anything else is driving the car — the drive-through, mostly. A route planned under a
   // staged taxi would be overwritten by the job that trip hands back on the way out.
-  if (traffic.taxi.staged || traffic.taxi.hp >= TAXI_HP) return false;
+  if (traffic.taxi.staged || (traffic.taxi.hp >= TAXI_HP && !garageShopOn)) return false;
   return !fares.carrying();
 }
 
@@ -5279,7 +5347,8 @@ createPicker(
   // A tap on the depot's or the joint's own wall is a tap on the building, even where a rider's
   // invisible hit box stands in front of it — see the stand-in rule in game/pick.js. The depot only
   // while it would take the car: a tap it would refuse keeps meaning the rider.
-  (kind) => (kind === 'depot' ? canRepair()
+  // An undamaged car could go in for parts, but a rider in front of the door is the likelier tap.
+  (kind) => (kind === 'depot' ? canRepair() && traffic.taxi.hp < TAXI_HP
     : kind === 'gas' ? canFuel()
       : kind === 'burger' && Boolean(burgerRun) && !getaway()),
 );
@@ -5922,6 +5991,7 @@ function chooseMode(mode) {
   scoreTable = shiftSeconds === null ? undefined : SHIFT_TABLE;
   difficulty.setFloor(today?.floor ?? 0);
   fares.setShift(shiftSeconds, today?.target ?? null);
+  fitSavedParts();
   shiftShown = null;
   goalShown = null;
   showModeHud();
@@ -5929,7 +5999,9 @@ function chooseMode(mode) {
 
 // The day's name and the cash against its target, under the shift clock. Green once it is made.
 let goalShown = null;
-function showDayGoal(money) {
+function showDayGoal(earned) {
+  // Spent at the garage still counts as earned (`invested` in game/fares.js).
+  const money = earned + fares.state.invested;
   if (!hud.dayGoal || today === null || money === goalShown) return;
   goalShown = money;
   hud.dayGoal.querySelector('.day-num').textContent = `$${money} / $${today.target}`;
@@ -6722,7 +6794,7 @@ function collectScores() {
   if (!isRankedRun()) return null;
   const s = fares.state;
   const result = shiftScores.record({
-    cash: s.money,
+    cash: s.money + s.invested,
     fares: s.delivered,
     seconds: s.elapsed,
     shift: difficulty.shiftFor(s.delivered).name,
@@ -6747,7 +6819,7 @@ function collectScores() {
 function submitArcadeRun(s) {
   if (runMode !== 'arcade' || today !== null || shiftSeconds !== null) return;
   if (!isRankedRun() || demo.on()) return;
-  submitArcadeScore(s.money);
+  submitArcadeScore(s.money + s.invested);
 }
 
 function updateHud(dt) {
@@ -6802,7 +6874,8 @@ function updateHud(dt) {
       // starts rather than from 0x; a run that never landed a combo says 1x rather than dropping
       // the row, so the card is the same shape every time.
       stats: [
-        { label: 'Cash', value: s.money, format: (n) => `$${n}` },
+        // Earned, whatever of it went to the garage: the table ranks it and the day was judged on it.
+        { label: 'Cash', value: s.money + s.invested, format: (n) => `$${n}` },
         // Cash counts up; these two are typed out (Tyler, 2026-10-23) — a combo or a clock rolling
         // up from zero says nothing the final figure doesn't.
         { label: 'Max combo', value: Math.round(combo.state.best * 10), format: (n) => formatMult(Math.max(1, n / 10)), reveal: 'type' },
@@ -9385,6 +9458,8 @@ function frame(t) {
   // and a city frame behind it is GPU the drop needs. The sim waits too — the dt clamp below is the
   // whole of the catch-up when it lets go, and the governor ignores a gap that long.
   if (splashCovers()) { perf.skip(); return; }
+  // Inside the garage, whose page has the screen and the GPU to itself (game/garageshop.js).
+  if (garageShop.isOpen()) { perf.skip(); return; }
   // The ⚙️ panel's cost heatmap is redrawing the held frame on its own clock (game/drawcalls.js).
   if (holdFrames()) { perf.skip(); return; }
   if (frameRateCap() < 60 && t - lastFrameAt < 1000 / frameRateCap() - 4) return;
@@ -11631,6 +11706,13 @@ window.__taxi = {
   /** The park trees' shake (game/treesway.js), null off Joystick mode or under `?treesway=classic`;
    *  `kick(x, z, dx, dz, s)` shakes the tree whose trunk is at (x, z). And the trees it can shake. */
   treeSway,
+  /** The garage shop (game/upgrades.js): `wear({ bar, engine, tyres, cham })` bolts parts on without
+   *  paying or saving, `visit()` drives straight in from wherever the taxi is. */
+  garageShop: {
+    parts: garageParts.parts, gear: garageParts.gear, open: garageShop.isOpen,
+    wear: (parts) => { garageParts.put(parts); wearParts(); },
+    visit: () => { if (canRepair()) { depotRun.arm(true); depotRun.arrive(0, 'near'); } return Boolean(opening?.visiting()); },
+  },
   swayTrees: () => foliageHits.filter((f) => f.kind === 'tree' && f.r >= BIG_TREE_R).map(({ x, z }) => ({ x, z })),
   drawCalls,
   /** The overdraw view (game/overdraw.js): `setMode('tiled'|'order'|'all'|'off')`, and

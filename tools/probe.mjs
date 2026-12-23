@@ -3866,6 +3866,52 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   const last = clearDay(store, DAYS.length - 1, 10);
   check('clearing the last day clears the week and stays on it',
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
+  // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
+  {
+    const { TRACKS, REPAIR_ID, repairPrice, armored, gearFor, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { spendBank } = await import('../src/game/days.js');
+    const { impactDamage } = await import('../src/sim/collisions.js');
+    check('garage: a repair is free on a whole car and dearer the worse it is',
+      repairPrice(1) === 0 && repairPrice(0.9) > 0 && repairPrice(0.1) > repairPrice(0.9), `$${repairPrice(0.9)} to $${repairPrice(0)}`);
+    check('garage: every level of a track costs more than the last',
+      TRACKS.every((t) => t.cost.every((c, k) => c > 0 && (k === 0 || c > t.cost[k - 1]))));
+    const share = (v) => armored(impactDamage(v), v, 3) / impactDamage(v);
+    check('garage: the bull bar halves a tailgate and does nothing for a head-on',
+      share(8) < 0.55 && share(24) === 1 && armored(40, 8, 0) === 40, `x${share(8).toFixed(2)} at 8 u/s, x${share(24)} at 24`);
+    check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : 1)));
+    const shop = createTaxiParts(store);
+    shop.load(true);
+    const bill = shop.bill([REPAIR_ID, 'bar', 'engine'], 0.5);
+    shop.fit(['bar', 'engine']);
+    shop.fit(['bar']);
+    const later = createTaxiParts(store);
+    later.load(true);
+    check('garage: Story keeps what it bought', bill === repairPrice(0.5) + 140 && later.level('bar') === 2 && later.level('engine') === 1);
+    later.load(false);
+    later.fit(['tyres']);
+    const third = createTaxiParts(store);
+    third.load(true);
+    check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
+    for (let k = 0; k < 9; k++) third.fit(['cham']);
+    check('garage: a finished track sells nothing more', third.level('cham') === 1 && third.bill(['cham'], 1) === 0);
+    clearDay(store, 0, 50);
+    const had = loadWeek(store).bank;
+    check('garage: the bank pays what it has and no more', spendBank(store, had + 30) === had && loadWeek(store).bank === 0);
+
+    // Spent money is still earned money, as far as the day is concerned.
+    const spent = (() => {
+      const sScene = new THREE.Scene();
+      const sTraffic = createTraffic(makeRng(seed + 44), sScene, 24);
+      const fares = createFareSystem(makeRng(seed + 55), sScene, { shift: 2, target: 100 });
+      fares.state.money = 120;
+      const took = fares.invest(90);
+      for (let f = 0; f < 600 && !fares.state.gameOver; f++) { sTraffic.update(1 / 60); fares.update(1 / 60, sTraffic.taxi); }
+      const { cleared, money } = fares.state;
+      fares.reset();
+      return took === 90 && cleared === true && money === 30 && fares.state.invested === 0;
+    })();
+    check('garage: a day is made on what was earned, spent or not', spent);
+  }
   resetWeek(store);
   check('a reset week is Friday again', loadWeek(store).day === 0 && loadWeek(store).bank === 0);
   const broken = { getItem: () => { throw new Error('SecurityError'); }, setItem: () => { throw new Error('SecurityError'); } };
@@ -5235,8 +5281,9 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // on the shell's own material, so they light with it rather than needing a place in the list.
       // So do the chequer plates on the shut bonnet and boot, off the shell so an opening lid can
       // take its own with it: eight. And the two wing mirrors (geometry/mirrors.js), one mesh a side
-      // so a flank hit can take one: ten.
-      moved.filter(Boolean).length === 10
+      // so a flank hit can take one: ten. And what the garage bolts on (geometry/taxiparts.js), on the
+      // shell's material whether fitted or not: the bar, the motor and four dress wheels, sixteen.
+      moved.filter(Boolean).length === 16
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -13512,6 +13559,35 @@ function rideToPickup() {
 // car, a missing mask fills the silhouette instead of tracing it. The material flags ARE the
 // behaviour, so assert them here where a regression costs milliseconds, not a screenshot.
 {
+  // The garage's parts (geometry/taxiparts.js): drawn only when fitted, in place of what they replace,
+  // and the chameleon's repaint puts the yellow back exactly.
+  {
+    const car = createTaxiMesh();
+    const named = (n) => car.group.getObjectByName(n);
+    const drawn = (n) => named(n).children.length > 0 && named(n).visible && named(n).geometry.attributes.position.count > 6;
+    const before = Float32Array.from(car.group.children.find((m) => m.geometry?.attributes.color)?.geometry.attributes.color.array ?? []);
+    const shell = car.group.children.find((m) => m.geometry?.attributes.color);
+    const stock = !named('taxi-part-bar').visible && !named('taxi-part-motor').visible;
+    let grows = true;
+    let last = 0;
+    for (const level of [1, 2, 3]) {
+      car.setParts({ bar: level, engine: level, tyres: level, cham: 1 });
+      const n = ['taxi-part-bar', 'taxi-part-motor', 'taxi-part-wheel-rear-left'].reduce((sum, id) => sum + named(id).geometry.attributes.position.count, 0);
+      if (n <= last) grows = false;
+      last = n;
+    }
+    check('garage parts are drawn when fitted and each level adds to the last', stock && grows
+      && ['taxi-part-bar', 'taxi-part-motor', 'taxi-part-wheel-front-left', 'taxi-part-wheel-rear-right'].every(drawn));
+    car.updatePaint(1);
+    const at1 = Float32Array.from(shell.geometry.attributes.color.array);
+    car.updatePaint(1 + Math.PI * 2);
+    const same = at1.every((v, i) => Math.abs(v - shell.geometry.attributes.color.array[i]) < 1e-3);
+    const changed = at1.some((v, i) => Math.abs(v - before[i]) > 0.1);
+    car.setParts({ bar: 0, engine: 0, tyres: 0, cham: 0 });
+    check('chameleon paint follows the heading, meets itself after a full turn, and comes off clean',
+      same && changed && before.every((v, i) => v === shell.geometry.attributes.color.array[i]));
+  }
+
   const { group } = createTaxiMesh();
   const masks = [];
   const rims = [];
@@ -13550,8 +13626,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 35,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 41,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 6 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
@@ -14349,7 +14425,8 @@ function rideToPickup() {
   // invisible raycast box — which draws nothing there is anything to fog.
   const strays = [];
   for (const file of fs.readdirSync(new URL('../src', import.meta.url), { recursive: true })) {
-    if (!String(file).endsWith('.js') || String(file) === 'util/geo.js') continue;
+    // The garage's room is a page of its own, indoors, with no air to be in (src/garage/shop.js).
+    if (!String(file).endsWith('.js') || String(file) === 'util/geo.js' || String(file).startsWith('garage/')) continue;
     const text = fs.readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
     // The constructor and the ~120 characters after it, so `visible: false` is in reach.
     for (const m of text.matchAll(/new THREE\.MeshBasicMaterial\(([\s\S]{0,120})/g)) {

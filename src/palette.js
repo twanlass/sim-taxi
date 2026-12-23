@@ -683,6 +683,19 @@ export const PALETTE = {
 
   taxiBody: '#F5C130',
   taxiTrim: '#2B2B30',
+  // What the garage bolts on (geometry/taxiparts.js). The iron is a step lighter than the tyres, or
+  // the bar and the wheels under it are one black lump.
+  partIron: '#3B3E45',
+  partBlock: '#8B9097',
+  partRed: '#D5281F',
+  partGold: '#E0A93A',
+  partFog: '#FFE9A8',
+  partTail: '#B3231C',
+  // The chameleon paint's four stops, in the order it runs through them.
+  mysteryTeal: '#12C79A',
+  mysteryBlue: '#2B7BFF',
+  mysteryPurple: '#8A3DFF',
+  mysteryPink: '#FF2F9E',
   taxiSign: '#F2F0E8',
   // The painted flame on the depot's cutout taxi (city/garage.js): hot-rod sign paint, red to
   // yellow, and deliberately *not* the Loco plume's locoFlame* — that is the player's boost, and

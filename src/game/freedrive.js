@@ -389,6 +389,9 @@ export const FREE_TUNING = Object.freeze({
 // pad that steers exactly like the thumb. The Save button (game/tunesave.js) writes here.
 export const PAD_STEER = Object.freeze({});
 
+/** A taxi with nothing fitted: every multiplier 1 (see `gear` on `createFreeDrive`). */
+const STOCK = Object.freeze({ top: 1, pull: 1, grip: 1, circle: 1 });
+
 /**
  * The slowest speed a full turn outruns the tyres at, in u/s, or `Infinity` if it never does below
  * `top` — the Drive panel's Grip readout. A held turn asks the tyres for `v · rate` of sideways
@@ -865,11 +868,14 @@ export function magnet(yaw, assist = ASSIST) {
  *                  and stays on through the boost's one-second tail (game/boost.js, BOOST_COOLDOWN):
  *                  that tail is for the rules (a crash still counts as a boosted one), not the speed
  * @param gasHeld   () => boolean — the gas pedal is down (`gasPedal` only; Loco has its own button)
+ * @param gear      () => the parts fitted at the garage, as multipliers on `tune` (`gearFor` in
+ *                  game/upgrades.js): top speed, pull, grip and turning circle. Kept apart from `tune`
+ *                  so the Drive panel's sliders and saved values stay the stock car's
  * @param tune      the live numbers, a `FREE_TUNING` shape (default: a fresh copy of it)
  */
 export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, net = cityNetwork(),
   boxes = [], posts = [], nudgePosts = [], capsules = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
-  drawbridge = () => null, breakables = null, onSmash = () => ({}), tune = { ...FREE_TUNING } }) {
+  drawbridge = () => null, breakables = null, onSmash = () => ({}), gear = () => STOCK, tune = { ...FREE_TUNING } }) {
   // The drawbridge with its arms down is a wall across the road from arm to arm (`bridgeGate`).
   // Set while the taxi drives through arms it smashed with the leaves flat (`SMASH_FLAT`): the wall
   // is gone for it until it is past the far arm.
@@ -1154,7 +1160,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
 
     // --- Speed along the nose. `taxi.v` is shared with the collision detector, which scrubs it.
     let v = taxi.v;
-    const top = tune.loco ?? locoSpeed();
+    const fitted = gear();
+    const top = (tune.loco ?? locoSpeed()) * fitted.top;
     // The kick holds its speed for its carry, and the brake ends it.
     if (kickLeft > 0) {
       kickLeft -= dt;
@@ -1188,14 +1195,14 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const gas = Boolean(tune.gasPedal);
     const loco = !held && locoHeld();
     const want = reversing ? -tune.reverseSpeed : held ? 0 : handbrake ? v : loco ? top
-      : gas ? (gasHeld() ? Math.min(tune.gasTop, top) : creepWant()) : tune.cruise;
+      : gas ? (gasHeld() ? Math.min(tune.gasTop * fitted.top, top) : creepWant()) : tune.cruise;
     if (reversing) {
       v = v > want ? Math.max(want, v - tune.reverseAccel * dt) : Math.min(want, v + tune.brake * dt);
     } else if (v < 0) {
       // Out of reverse: by the brake's rate when the gas or the brake is down (the stick let go with
       // the brake still held), else rolling to a stop.
       v = Math.min(Math.max(want, 0), v + (want > 0 || taxi.braking ? tune.brake : Math.max(tune.roll, 1)) * dt);
-    } else if (v < want) v = Math.min(want, v + (gas ? (loco ? tune.locoAccel : tune.gasAccel) : tune.accel) * dt);
+    } else if (v < want) v = Math.min(want, v + (gas ? (loco ? tune.locoAccel : tune.gasAccel) : tune.accel) * fitted.pull * dt);
     else v = Math.max(want, v - (held ? tune.brake : gas ? tune.roll : tune.coast) * dt);
     const backing = v < -1e-3;
     // The stick aims the tail only while the car is meant to be backing. On the gas out of a reverse
@@ -1364,7 +1371,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     }
     if (kickLeft > 0 && !held) v = Math.max(v, kickV);
     const speed = Math.max(Math.abs(v), tune.turnFloorV);
-    const circle = Math.max(tune.turnTight, tune.turnTop * (speed / Math.max(top, 1e-3)) ** 2);
+    const circle = Math.max(tune.turnTight, tune.turnTop * (speed / Math.max(top, 1e-3)) ** 2) * fitted.circle;
     // (The turn rate is the speed's size, so a reversing car steers too — and a stopped one still not.)
     const rateCap = Math.min(TURN_MAX, speed / circle) * (drifting ? tune.driftTurn : 1);
     let wantSpin = 0;
@@ -1471,12 +1478,12 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       // sliding sideways at 6.4 u/s half a second later, against 12.4 at a flat 18.
       driftT += dt;
       const bite = Math.min(1, driftT / Math.max(tune.driftGripRamp, 1e-3)) ** 2;
-      const grip = tune.driftHoldGrip + (tune.latGrip - tune.driftHoldGrip) * bite;
+      const grip = tune.driftHoldGrip + (tune.latGrip * fitted.grip - tune.driftHoldGrip) * bite;
       const sp = Math.hypot(v, slip);
       slip -= Math.sign(slip) * Math.min(Math.abs(slip), grip * dt);
       v = Math.sign(v || 1) * Math.sqrt(Math.max(0, sp * sp - slip * slip));
     } else {
-      const grip = drifting ? tune.driftGrip : tune.latGrip + tune.slipCatch * Math.abs(slip);
+      const grip = drifting ? tune.driftGrip : tune.latGrip * fitted.grip + tune.slipCatch * Math.abs(slip);
       slip -= Math.sign(slip) * Math.min(Math.abs(slip), grip * dt);
     }
     if (drifting) v = Math.max(0, v - DRIFT_SCRUB * dt);

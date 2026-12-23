@@ -15,6 +15,7 @@ import { createRoofSign, ROOF_SIGN } from './roofsign.js';
 import { createSantaHat, santaHatOn, HAT_X, SIGN_FORWARD } from './santahat.js';
 import { mirrorParts, MIRRORS } from './mirrors.js';
 import { chipPaint } from './taxiscratches.js';
+import { trimParts, bullBarGeometry, motorGeometry, dressWheelGeometry, createChameleon } from './taxiparts.js';
 import { bumperGeometry, bumperLength, BUMPER_D, BUMPER_H } from './bumpers.js';
 import {
   BOOT_HINGE_X, HOOD_HINGE_X, HOOD_LEN, BODY_TOP, BOOT_LEN, LAMP_WIRE, LAMP_SIZE, lampSocket, lampHang,
@@ -42,6 +43,8 @@ export const TAXI_SCALE = 1.18;
 // `?taxiroof=classic` puts back the all-glass cabin; otherwise the roof is painted (see shellParts).
 const CLASSIC_ROOF = typeof location !== 'undefined'
   && new URLSearchParams(location.search).get('taxiroof') === 'classic';
+const TRIM = typeof location === 'undefined'
+  || new URLSearchParams(location.search).get('taxitrim') !== 'classic';
 // Where the painted roof starts, in car-local height before CHASSIS_LIFT: the glass runs from the
 // body's top (1.15) up to here, and the roof from here to the cabin's top (1.75).
 const ROOF_BASE = 1.62;
@@ -277,6 +280,8 @@ function shellParts({ lids = true } = {}) {
     parts.push(setFinish(bakeColor(bar, color('bumperChrome')), FINISH.METAL));
   }
 
+  if (TRIM) parts.push(...trimParts(CAR_LEN, CAR_W, wheelAnchors(CAR_LEN, CAR_W), ARCH_R));
+
   // Rear wheels only — the fronts steer, so they hang off the group as their own meshes below.
   parts.push(...wheelGeometries(CAR_LEN, CAR_W));
   return parts;
@@ -496,7 +501,9 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors);
+  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0 };
+  const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
+  const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted });
   const door = buildDoors(group);
 
   // Slightly oversized against ambient traffic. The player has to find this car at a glance in a
@@ -561,6 +568,12 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
+    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham }`, a level each (game/upgrades.js). */
+    setParts: upgrades.set,
+    /** The chameleon paint's repaint, with the car's heading. Free with any other paint on. */
+    updatePaint: upgrades.updatePaint,
+    /** For the headless check. */
+    fitted,
     /**
      * The six light pods — two per lamp, see the note by their construction — so `main.js` can
      * put them in the bloom (`markEmissive` in
@@ -589,6 +602,71 @@ export function createTaxiMesh() {
     doors: door.panels,
     doorGaps: door.gaps,
   };
+}
+
+// --- The garage's parts --------------------------------------------------------------------------
+//
+// One mesh a part, its geometry built the first time a level is asked for and kept: a stock taxi pays
+// nothing but the empty meshes. They exist from the start, hidden, for the reason the damage's do (see
+// setShown): what walks this group walks it once.
+function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted }) {
+  const cache = new Map();
+  const get = (key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
+  const mesh = (name, parent = group) => {
+    // On the shell's material: same space, same program.
+    const m = new THREE.Mesh(stub(), shell.material);
+    m.name = name;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.userData.pickable = 'taxi';
+    addGhostMask(m);
+    setShown(m, false);
+    parent.add(m);
+    return m;
+  };
+  const bar = mesh('taxi-part-bar');
+  const motor = mesh('taxi-part-motor');
+  const wheels = wheelAnchors(CAR_LEN, CAR_W).map((a) => {
+    const side = Math.sign(a.z);
+    const front = a.front ? steered.find((w) => Math.sign(w.position.z) === side) : null;
+    const m = mesh(`taxi-part-wheel-${a.front ? 'front' : 'rear'}-${side > 0 ? 'right' : 'left'}`, front ?? group);
+    if (!front) m.position.set(a.x, a.y, a.z);
+    m.userData.side = side;
+    return m;
+  });
+  const paint = createChameleon([
+    { mesh: shell },
+    ...[...mirrors.values()].map((m) => ({ mesh: m })),
+    ...damage.lids.map(({ mesh: m, x }) => ({ mesh: m, x, y: BODY_TOP })),
+  ]);
+  const wear = (m, geometry) => {
+    // The ghost mask is a child drawing the same shape, so it takes the geometry too.
+    m.geometry = geometry;
+    for (const child of m.children) if (child.isMesh) child.geometry = geometry;
+  };
+  return {
+    set(parts) {
+      Object.assign(fitted, parts);
+      if (fitted.bar) wear(bar, get(`bar${fitted.bar}`, () => bullBarGeometry(fitted.bar)));
+      setShown(bar, fitted.bar > 0);
+      if (fitted.engine) wear(motor, get(`motor${fitted.engine}`, () => motorGeometry(fitted.engine)));
+      setShown(motor, fitted.engine > 0);
+      for (const w of wheels) {
+        const { side } = w.userData;
+        if (fitted.tyres) wear(w, get(`wheel${fitted.tyres}${side}`, () => dressWheelGeometry(fitted.tyres, side)));
+        setShown(w, fitted.tyres > 0);
+      }
+      bumpers.get(1).visible = !fitted.bar;
+      damage.showBonnetChequer(!fitted.engine);
+      paint.set(fitted.cham > 0);
+    },
+    updatePaint: (yaw) => paint.update(yaw),
+  };
+}
+/** A triangle of nothing: a mesh with no attributes at all is refused by the outline and AO walks. */
+function stub() {
+  const g = new THREE.PlaneGeometry(0.001, 0.001).toNonIndexed();
+  return setFinish(bakeColor(g, color('taxiTrim')), FINISH.MATTE);
 }
 
 // --- The rear door ------------------------------------------------------------------------------
@@ -763,7 +841,7 @@ export const TAXI_DRIVER_SEAT = {
 // The damage says itself through parts that come *off* the car (sign, boot, bumper), not through the
 // car changing shape.
 
-function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
+function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
   // The boot lid, on a hinge at the back of the cabin, over a dark opening that only shows when the
   // lid is up. The lid's underside sits exactly on the body's top face, and that is fine: it faces
   // down and is culled before it can fight anything (see the coplanar notes in CLAUDE.md).
@@ -978,10 +1056,11 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
     },
     /** The bonnet's opening angle in radians (free edge up), or null to put it away. */
     setHood(angle) {
-      const shown = angle != null;
+      // The hot rod's bonnet is a hole with a motor in it: there is no lid to spring.
+      const shown = angle != null && !fitted.engine;
       setShown(hoodHinge, shown);
       setShown(bay, shown);
-      bonnetChequer.visible = !shown;
+      bonnetChequer.visible = !shown && !fitted.engine;
       // +z lifts the free end here, where it runs forward of the hinge; the boot's runs back.
       if (shown) hoodHinge.rotation.z = angle;
     },
@@ -990,9 +1069,11 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
      * its free end across the car on the road and `lift` radians short of resting there — or pass
      * side 0 to put it away.
      */
-    setBumper(side, end = -1, lift = 0) {
+    setBumper(side, where = -1, lift = 0) {
+      // A bull bar does not come off, so a car wearing one drags its back bumper instead.
+      const end = fitted.bar ? -1 : where;
       setShown(bumperHinge, Boolean(side));
-      for (const [at, bumper] of bumpers) bumper.visible = !side || at !== end;
+      for (const [at, bumper] of bumpers) bumper.visible = (!side || at !== end) && !(at > 0 && fitted.bar);
       if (!side) return;
       hingeTo(CAR_LEN, CAR_W, side, end, lift, bumperHinge.position, bumperHinge.rotation);
     },
@@ -1030,13 +1111,16 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
       setShown(hole, false);
       setShown(hoodHinge, false);
       setShown(bay, false);
-      bonnetChequer.visible = true;
+      bonnetChequer.visible = !fitted.engine;
       bootChequer.visible = true;
       setShown(bumperHinge, false);
-      for (const bumper of bumpers.values()) bumper.visible = true;
+      for (const [at, bumper] of bumpers) bumper.visible = !(at > 0 && fitted.bar);
       for (const mirror of mirrors.values()) mirror.visible = true;
       setShown(brokenScreen, false);
     },
+    /** The two lids and where each hangs, for the chameleon paint. */
+    lids: [{ mesh: lid, x: BOOT_HINGE_X }, { mesh: hood, x: HOOD_HINGE_X }],
+    showBonnetChequer(on) { bonnetChequer.visible = on && !hoodHinge.visible; },
     /** For the headless check. */
     screen: brokenScreen,
     /** The windscreen the driver went out through — see `brokenScreen`. */

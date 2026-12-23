@@ -710,6 +710,48 @@ taxi.stickNudge = 0;
       check('letting go of Loco is back to cruise within half a second', top > boostCruise() - 0.5 && taxi.v < SPEED + 0.3,
         `${top.toFixed(1)} → ${taxi.v.toFixed(1)} u/s`);
     }
+    // The garage's motor and wheels (game/upgrades.js): a fitted car is faster, pulls away harder and
+    // turns tighter than a stock one, and a level is worth more than the one before.
+    {
+      const { gearFor } = await import('../src/game/upgrades.js');
+      const runs = [0, 1, 2, 3].map((level) => {
+        const gear = gearFor({ engine: level, tyres: level });
+        let gas = true;
+        let push = null;
+        const g = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => push, net, gear: () => gear,
+          locoSpeed: () => boostCruise(), locoHeld: () => false, gasHeld: () => gas });
+        g.tune.gasPedal = 1;
+        g.update(STEP);
+        g.place(0, lineZ(0) + 4, -Math.PI / 2);
+        taxi.v = 0;
+        taxi.braking = false;
+        taxi.stalled = false;
+        let half = null;
+        for (let t = 0; t < 2.2; t += STEP) { g.update(STEP); if (half === null && taxi.v > 8) half = t; }
+        const top = taxi.v;
+        // A quarter turn at full gas: how much further down the old street it carries before it is round.
+        g.place(0, lineZ(0) + 30, -Math.PI / 2);
+        taxi.v = 15;
+        const east = toScreen(1, 0);
+        push = { dx: east.x * 34, dy: east.y * 34, len: 34 };
+        g.update(STEP);      // `place` is only on the car once a step has run
+        const from = taxi.z;
+        let was = { x: taxi.x, z: taxi.z };
+        let round = null;
+        let carry = 0;
+        for (let t = STEP; t < 1.2; t += STEP) {
+          g.update(STEP);
+          carry = Math.max(carry, Math.abs(taxi.z - from));
+          if (round === null && Math.abs(taxi.z - was.z) < 0.15 * Math.abs(taxi.x - was.x)) round = t;
+          was = { x: taxi.x, z: taxi.z };
+        }
+        gas = false;
+        return { top, half, carry, round };
+      });
+      const up = (k) => runs.every((r, i) => i === 0 || (k === 'top' ? r[k] > runs[i - 1][k] : r[k] < runs[i - 1][k]));
+      check('garage parts: each level is faster, quicker off the line and turns harder', up('top') && up('half') && up('round') && runs[3].carry < runs[0].carry,
+        runs.map((r) => `${r.top.toFixed(1)}u/s ${r.half?.toFixed(2)}s round in ${r.round?.toFixed(2)}s, ${r.carry.toFixed(1)}u`).join(' | '));
+    }
     // The gas pedal: no cruise. Off the pedals it rolls to a stop, the gas takes it to `gasTop`, Loco
     // (a button of its own) on to the top, the brake stops it.
     {

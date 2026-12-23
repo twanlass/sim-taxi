@@ -4977,6 +4977,69 @@ frame it stands at the pump (`serveOnArrival`), and the 2.4s there is the pour f
 beat. There is no pump sound yet; that waits on a recording. `?gas=classic` is the scenery station,
 the coin flip with the car wash, and the old pump island.
 
+## The garage shop
+
+A visit to the garage goes **inside** (Tyler, 2026-12-22). The taxi drives in and the door comes down
+as it always did; then the screen cuts to black and the player is in the shop, with the taxi on a lift
+and a greasy invoice on the left. Tapping a row ticks it and plays the work on the car; **Pay** stamps
+the sheet and sends the taxi back out, past the door with the welding light under it. **Exit Garage**
+(or Escape, or a pad's right button) leaves at any moment, and anything ticked but not paid for comes
+off. `?garage=classic` is the visit without the room: the flat $25 repair
+[below](#repairs-at-the-depot), damaged cars only.
+
+| Row | On the taxi | What it does, by level | Price |
+|---|---|---|---|
+| Repairs | the damage goes | full HP | $10 to $40, by how much is missing |
+| HP | bull bar; fog lamps; side rails and a top hoop | 20 / 35 / 50% off small hits | $60 / 140 / 280 |
+| Speed | hot rod motor and side pipes; a pulley; stacks | top speed +6 / 12 / 18%, pull +10 / 20 / 35%, gas and Loco both | $80 / 180 / 350 |
+| Handling | chrome wheels; whitewalls; gold | grip +15 / 30 / 50%, turning circle −6 / 12 / 18% | $60 / 140 / 260 |
+| Mystery | chameleon paint | riders wait 25% longer | $500 |
+
+The stock is `game/upgrades.js`, with the reasons for each effect's shape. The two that matter:
+
+- **HP never touches a big hit.** The bar's share runs out between 10 and 22 u/s of impact, so a
+  tailgate costs half and a flat-out T-bone or a head-on still ends the run.
+- **Mystery is patience and not a fare multiplier.** A multiplier pays for itself, which makes buying
+  it first the only right answer.
+
+**All of the prices are a first guess** and the first thing to tune. Everything costs $2,050 and the
+week's four targets come to $1,100, so one week should buy some of it and not all of it.
+
+**Who pays.** In Story the wallet is the cash banked by earlier days plus this shift's, and the bank
+goes first. Money spent out of the shift still counts toward the day's target and the score
+(`invested` in `game/fares.js`): otherwise buying a motor would lose the day it was earned on. In
+Arcade it is the run's own cash.
+
+**What is kept.** Story saves the parts as they are paid for (`simtaxi.parts`) and never takes them
+back, through a failed day and into the next week; `?day=reset` clears them with the week. Every Arcade
+run starts stock and saves nothing, or the score table would be ranking garages. A pinned `?day=`
+drives the saved car without spending or saving.
+
+**An undamaged taxi is let in**, by tap or by driving up. In Joystick mode the door therefore goes up
+for any empty taxi, so it stays shut until the taxi has been out of range once (`garageLeft`):
+without that it opened again behind every drive-out. A rider still has to be dropped off first.
+
+**Handling does nothing in tap mode**, where the taxi takes every corner on rails. Speed does: it is on
+the car (`taxi.motor`) as well as in free driving.
+
+**The room is a page of its own**, `/garage/` (`src/garage/`), shown in a frame by
+`game/garageshop.js`. It is WebGL with its own lighting, patched shader chunks and values in the shared
+paint uniforms, and none of that can share a page with the city. The game stops drawing while it is
+open. The frame is built for each visit and thrown away after, context included, since a phone should
+not hold two. If it has not loaded in 20 seconds the visit falls back to a plain repair. Opened by
+itself, `/garage/` is the workbench: made-up money, and a **Lighting** panel whose values are kept in
+the browser and used in the game on the same address.
+
+**The parts on the street** are `geometry/taxiparts.js`, on the shell's material, one mesh a part. Each
+level changes the outline or a whole colour, because nothing smaller survives at play zoom. With the
+motor in, the bonnet no longer springs open when the car is damaged, and with the bar on it is the back
+bumper that drags. The chameleon paint repaints the car's yellow vertices as its heading changes. The
+stock taxi took its face from the garage's model at the same time: round headlights, tail lamps, a
+plate and wheel-arch lips (`?taxitrim=classic` without).
+
+`__taxi.garageShop.visit()` drives straight in, and `.wear({ bar: 3, cham: 1 })` bolts parts on for
+free.
+
 ## Repairs at the depot
 
 **Tap the depot with a damaged taxi** and it drives itself back to its garage, goes in, and comes
@@ -5036,7 +5099,8 @@ player's taxi and the frozen traffic are hidden from the clip and left in the st
 |---|---|---|
 | `enter` | Off the lane round the mirrored fillet and up the kerb, the door winding up on the opening's own ease from the frame the car turns in. The camera eases onto the door at `DOOR_ZOOM` | ~2.5s |
 | `shut` | The door comes down behind the car to `REPAIR_GAP` (a fifth open), its brake lamps going dark as it does | 0.72s |
-| `repair` | The car is fixed and turned round under the first flash, and the shop works: arc light strobing in the gap and across the forecourt, sparks skittering out from the weld, grit drifting out low (`game/repairfx.js`) | 2.4s |
+| `shop` | Inside, for as long as the player likes ([the garage shop](#the-garage-shop)); skipped under `?garage=classic` | — |
+| `repair` | The car is fixed and turned round under the first flash, and the shop works: arc light strobing in the gap and across the forecourt, sparks skittering out from the weld, grit drifting out low (`game/repairfx.js`). After the shop it is shorter, and there is none if nothing was bought | 2.4s, 1.5s after the shop |
 | `door` … `release` | The opening, except the door winds up from the gap rather than the floor | ~6s |
 
 Measured end to end in `tools/probe.mjs`: **11.6s** from the turn-in to the camera handed back on a
@@ -5058,14 +5122,15 @@ camera being handed back — `holdFareClocks` in `main.js`, which is also where 
 lives, so neither can release a hold the other still wants. What a repair costs in time is the
 **drive there**, on the waiting riders' clocks, which is the decision.
 
-**It costs $25** (`REPAIR_PRICE`, `game/fares.js`), taken on the frame the car is back on the
+**Under `?garage=classic` it costs $25** (`REPAIR_PRICE`, `game/fares.js`; [the shop](#the-garage-shop)
+prices it by the damage), taken on the frame the car is back on the
 road: a red `−$25` rises off the repaired taxi and flies to the counter, the burger's charge on a
 bigger number. Before the price the only cost was the drive there, and a player on a fifth of their
 HP with time in hand got a whole car back for fifteen seconds of driving. $25 is more than a median
 fare early in a run and less than one by the last shift. Like the burger, an empty till pays what it
 has and is never refused.
 
-**Refused on an undamaged car.** There is nothing to fix, and a visit holds every clock on the board
+**Under `?garage=classic` it is refused on an undamaged car.** There is nothing to fix, and a visit holds every clock on the board
 — a free one is a pause button with a garage on it. Refused while anything else is driving the taxi
 (the drive-through) and while the depot is busy, which covers the run's own opening.
 

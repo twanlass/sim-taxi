@@ -22,11 +22,12 @@
 //     manifest gained a 192.
 // v5: the manifest's `background_color` went from the sky to black, with the startup screen.
 // v6: icons re-rendered with today's taxi — deck chequer, no roof sign, the garage glint.
-const CACHE_NAME = 'sim-taxi-v7';
+const CACHE_NAME = 'sim-taxi-v8';
 
 const PRECACHE_URLS = [
   '/',
   '/index.html',
+  '/garage/index.html',
   '/apple-touch-icon.png',
   '/icon-192.png',
   '/apple-touch-icon-512.png',
@@ -47,7 +48,9 @@ self.addEventListener('install', (event) => {
     // makes a single online visit enough. The filenames aren't knowable ahead of time — Vite
     // fingerprints /assets/* fresh on every build.
     const shellHtml = await (await fetch('/index.html', { cache: 'no-store' })).text();
-    const assetPaths = [...shellHtml.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
+    // The garage shop is a page of its own that the game opens in a frame (src/game/garageshop.js).
+    const garageHtml = await (await fetch('/garage/index.html', { cache: 'no-store' })).text();
+    const assetPaths = [...(shellHtml + garageHtml).matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
     // One level further: the game itself is not in the page. src/boot.js imports it dynamically
     // behind the startup screen, so its chunk is named only inside the entry chunk — in Vite's
     // preload list as `assets/main-<hash>.js`. Read the page's scripts for those names too, or a
@@ -89,7 +92,9 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
           return response;
         })
-        .catch(() => caches.match('/index.html')),
+        // The page asked for if it was kept, whatever its query: the garage's frame falling back to the
+        // game would boot a second game inside it.
+        .catch(async () => (await caches.match(request, { ignoreSearch: true })) ?? caches.match('/index.html')),
     );
     return;
   }

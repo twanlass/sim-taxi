@@ -181,6 +181,9 @@ export const REPAIR_GAP = 0.2;
 // this long. Three or four welds' worth — long enough to read as work being done, and about what
 // the fade to black it replaced cost in wall-clock time (160 + 1000 + 300 ms, then a 0.45 beat).
 const REPAIR = 2.4;
+// ...and after the shop (`onShop`), where the player has just watched the work being done: enough of it
+// to see where they are again.
+const REPAIR_AFTER_SHOP = 1.5;
 
 /**
  * The visit's numbers, for the clip on the depot's tip card (game/repairclip.js), which acts the
@@ -316,7 +319,7 @@ export function createOpening({
   let doorHoldS = holdFor(inPath);
 
   // 'opening' is the run's first seven seconds; 'visit' is a trip back in for repairs, which runs
-  // 'enter' → 'shut' → 'repair' and then the opening's own phases from 'door' on.
+  // 'enter' → 'shut' → 'shop' (while the player is inside, see `onShop`) → 'repair' and then the opening's own phases from 'door' on.
   let mode = 'opening';
   // 'wait' | 'approach' | 'settle' | 'door' | 'reveal' | 'roll' | 'release' | 'done', plus the
   // visit's 'enter' | 'shut' | 'repair'
@@ -561,9 +564,23 @@ export function createOpening({
       if (k >= 1) {
         // The shop goes to work, and the car is turned round under the first flash of it.
         repair();
-        workshop?.start();
-        phase = 'repair';
         clock = 0;
+        if (visit.onShop) {
+          // Inside. The phase holds, and the caller stops calling `update`, until it is let go.
+          phase = 'shop';
+          visit.onShop((worked) => {
+            if (phase !== 'shop') return;
+            phase = 'repair';
+            // Nothing bought, nothing to weld: straight to the door.
+            clock = worked ? REPAIR - REPAIR_AFTER_SHOP : REPAIR;
+            if (worked) workshop?.start();
+            // The camera was left mid-ease on the door when the screen went black.
+            controller.focusOn(doorAim.x, doorAim.z, DOOR_ZOOM, 999, aspect());
+          });
+        } else {
+          workshop?.start();
+          phase = 'repair';
+        }
       }
     }
     if (phase === 'repair' && clock >= REPAIR) {
@@ -668,6 +685,9 @@ export function createOpening({
    * tangent to the lane, so that overshoot is the same distance along the path, exactly as the
    * drive-through takes its cars.
    *
+   * @param onShop     (resume) => void, or null. Fires with the door down to its gap: the player goes
+   *                   inside (game/garageshop.js), and `resume(worked)` plays the rest, with the
+   *                   welding if anything was bought
    * @param onRepair   fires once, behind the shut door: the moment to put the car right
    * @param onRelease  fires once, on the frame the car is back in the traffic model
    * @param onDone     fires once, when the camera has been handed back
@@ -675,13 +695,13 @@ export function createOpening({
    * Returns false, and does nothing, if the depot is already busy.
    */
   function enter(s0, {
-    onRepair = () => {}, onRelease = () => {}, onDone = () => {}, side = 'near',
+    onRepair = () => {}, onRelease = () => {}, onDone = () => {}, onShop = null, side = 'near',
   } = {}) {
     if (phase !== 'done') return false;
     inPath = inPaths[side] ?? inPaths.near;
     doorHoldS = holdFor(inPath);
     mode = 'visit';
-    visit = { onRepair, onRelease, onDone };
+    visit = { onRepair, onRelease, onDone, onShop };
     phase = 'enter';
     clock = 0;
     // Up to where the car would wait for the door, not just the end of the fillet: a free-driven taxi
@@ -754,7 +774,8 @@ export function createOpening({
    * and the settle above is what puts the car on the road.
    */
   function skip() {
-    if (phase === 'done') return;
+    // Nor from inside the shop, which has a door of its own.
+    if (phase === 'done' || phase === 'shop') return;
     settle();
     const rest = restFraming();
     controller.focusOn(rest.x, rest.z, playZoom, 999, aspect());

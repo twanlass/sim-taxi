@@ -4,8 +4,9 @@ import { workshopAgent } from './tools/workshop-agent.mjs';
 import { roadPaintSaver } from './tools/roadpaint-save.mjs';
 import { tuneSaver } from './tools/tune-save.mjs';
 
-// Three pages, not one. The game is `/`, the passing lab is `/lab/` — see docs/lab.md for what
-// the lab is and why it isn't reachable from the game — and the talk is `/talk/` (docs/talk.md).
+// Four pages, not one. The game is `/`, and the garage shop it opens in a frame is `/garage/`
+// (docs/gameplay.md). The passing lab is `/lab/` — see docs/lab.md for what the lab is and why it
+// isn't reachable from the game — and the talk is `/talk/` (docs/talk.md).
 //
 // The dev server finds `lab/index.html` on its own; this file exists for `npm run build`, which
 // only walks `index.html` unless it is told about the others, and would otherwise ship a `dist/`
@@ -22,6 +23,8 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         lab: fileURLToPath(new URL('./lab/index.html', import.meta.url)),
+        // The garage shop, which the game shows in a frame (src/game/garageshop.js). Part of the app.
+        garage: fileURLToPath(new URL('./garage/index.html', import.meta.url)),
         talk: fileURLToPath(new URL('./talk/index.html', import.meta.url)),
       },
       output: {

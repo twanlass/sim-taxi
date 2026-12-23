@@ -3608,7 +3608,7 @@ times in 16 rather than 7; a cruising taxi is caught as often as before.
 **Gone to ground** is the depot. A taxi that turns in at the driveway mid-chase calls it off on the
 frame the opening takes it off the road (`hideout`, called from the depot's `onArrive` in main.js):
 the same stand-down as lost (`LOST_CALL` included, under `?copchat=classic`). It is no free exit — a
-repair needs a damaged car and costs `REPAIR_PRICE`, and the taxi has to reach the mouth with the
+visit cannot be made with a rider aboard, and the taxi has to reach the mouth with the
 cop still behind it, which is a touch away from Busted.
 
 ### It floors it when it falls behind

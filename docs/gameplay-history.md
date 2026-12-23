@@ -1138,6 +1138,10 @@ snapping off when a fixed-length animation ends.
 
 Now: [Repairs at the depot](gameplay.md#repairs-at-the-depot).
 
+**The flat $25 (to December 2026, `?garage=classic`).** A visit fixed everything for $25 behind the door,
+and an undamaged car was refused. [The shop](gameplay.md#the-garage-shop) replaced it: a repair is
+priced by its damage and is one row of five.
+
 ### The depot's card
 
 Now: [The depot's card](gameplay.md#the-depots-tip).
