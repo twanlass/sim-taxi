@@ -5024,26 +5024,27 @@ run. There are no levels.
 | Ram bar `bar` | useful | half off small hits | $120 |
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $180 |
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $120 |
-| Boxing glove `glove` | useful | punches cars out of the way | $200, not built |
-| Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $200, not built |
-| Ejector seat `eject` | fun | drop-offs without stopping | $150, not built |
-| Chameleon `cham` | fun | riders wait 25% longer | $150 |
-| Roof goose `goose` | fun | honks, and bites whoever chases you | $90, not built |
-| Disco sign `disco` | fun | the sidewalks dance | $60, not built |
+| Boxing glove `glove` | useful | punches cars out of the way | $200 |
+| Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $200 |
+| Ejector seat `eject` | fun | riders leave through the roof, from further off | $150 |
+| Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $150 |
+| Roof goose `goose` | fun | honks, and bites whoever chases you | $90 |
+| Disco sign `disco` | fun | the sidewalks dance | $60 |
+| Sombrero `sombrero` | fun | a very big hat | $60 |
 | The dice | always there | another four parts | $20, then $20 more each roll that break |
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. With the four above
-  that means two useful parts and the chameleon, until the rest land.
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All ten are built.
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same four, less what was bought, so the only way to new ones is the dice.
 - **A roll replaces everything it can.** A part comes back only when there are not enough others of its
   kind. With nothing else left the dice are out of play, and the line says so.
 - **The ram bar never touches a big hit.** Its share runs out between 10 and 22 u/s of impact, so a
   tailgate costs half and a flat-out T-bone or a head-on still ends the run.
-- **The chameleon is patience and not a fare multiplier.** A multiplier pays for itself, which makes
-  buying it first the only right answer.
+- **The chameleon is an escape and not a fare multiplier.** A multiplier pays for itself, which makes
+  buying it first the only right answer. It was 25% more rider patience at first, which had nothing to do
+  with being painted.
 
 **Every part and every roll costs $1 for now**, for testing (`TEST_PRICE` in `game/upgrades.js`, Tyler
 2026-12-24); the table is what they go back to. **All of the prices are a first guess** and the first
@@ -5134,14 +5135,42 @@ magnet is live, flares as a rider lands, and stutters out for about a second and
 That gap is only for show, and a rider in reach during it is still taken. The clock, the pay and the
 drop-off ring are the ordinary ride's. Robbers, who start their ride in the cab, still use the door.
 
+**The ejector seat** (`eject`, `game/ejector.js`) is a red hatch in the back of the roof
+(`geometry/ejectorseat.js`). The drop-off fires from 14 units off the junction (`EJECT_REACH`, against
+9.6): the lid flips up, and the rider goes out through it with a small flame under them, over in an arc
+clear of the roofs, and down through the top of the building on their corner in a puff of dust. Where
+that corner is a park or a plaza they come down on the kerb and walk off, as they do off the magnet
+(`game/riderfall.js`). With the magnet on as well, they are fired off the magnet. Robbers are not
+ejected: the arrest needs them on the kerb.
+
 **The chrome wheels** (`tyres`) turn the handbrake drift into a power slide. Every taxi's drift pays one
 kick when the gas goes back down. With the wheels, a brake held on through the slide keeps charging it
 (`DRIFT_CHARGE`, `game/freedrive.js`): plain sparks off the rear wheels, then blue at 0.25 s, orange at
-0.5 s and pink at 0.8 s, thicker each time with a pop as each lands (`slideSparks`, `main.js`). The kick it
+0.5 s and pink at 0.8 s, thicker each time with a pop as each lands and a flare of the same colour at each wheel (`game/slidesparks.js`). The kick it
 pays lasts 1.4, 1.9 or 2.5 times as long and is 15, 30 or 50% further over the Loco top, and goes off in
 the colour it had reached. Only a car really going sideways charges, so a brake held down a straight earns
 nothing, and a full charge is about all one corner holds: it is a wide slide, and the far kerb is what it
 risks. Joystick mode only, like the handbrake drift. The wheels used to be grip and a tighter circle.
+
+**The roof goose** (`goose`, `game/goose.js`) looks about, honks at riders on the kerb within 12 units, and
+bites whatever is chasing the taxi: a cop with its lights on, or a car flagged `paparazzi`. Seven units from
+the taxi (`BITE_REACH`) the neck shoots out to them, throws them back and stuns them for 2.4 s, and it needs
+about 1.2 s before it can go again. One goose holds off one cop; two at once still get through. The honk is a pose and
+not a sound until there is a recording of one.
+
+**The disco sign** (`disco`, `game/disco.js`) is a mirror ball in place of the taxi sign. It throws spots of
+coloured light round the car, and riders on the kerb and the court's players within 15 units (`DANCE_REACH`) dance
+while it passes.
+
+**The chameleon paint** (`cham`) runs both of the clocks a police chase is lost on at twice the speed
+(`slip` in `game/patrol.js`), and comes in a new set of colours each shift (`COATS`,
+`geometry/taxiparts.js`).
+
+**The sombrero** (`sombrero`) is a hat. Parts for the roof stack rather than replace each other
+(`dressRoof`, `geometry/taxi.js`): the goose and the hatch have the back of it, which slides the taxi sign
+forward, the mirror ball stands in for the sign, and the sombrero goes on the goose's head, else over
+whatever is there. When a rider is ejected the goose hops out of the way. Any of them takes the holidays'
+Santa hat off.
 
 ## Repairs at the depot
 

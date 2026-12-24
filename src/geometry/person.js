@@ -1255,6 +1255,31 @@ export function createPerson({
   }
 
   /**
+   * Dancing on the spot, for the disco sign going past (game/disco.js): two beats a second, one arm
+   * thrown up across the body and then the other, the hips going the other way, and a spin every
+   * eighth beat.
+   */
+  function dance(t) {
+    const beat = t * 2;
+    const bar = Math.floor(beat);
+    const k = beat - bar;
+    const hit = Math.sin(Math.min(1, k * 2.4) * Math.PI / 2);
+    const s = bar % 2 ? 1 : -1;
+    const up = (on) => (on ? -2.75 * hit : -0.35);
+    armL.rotation.set(up(s < 0), 0, -0.35 - (s < 0 ? 0.3 : 0.55));
+    armR.rotation.set(up(s > 0), 0, 0.35 + (s > 0 ? 0.3 : 0.55));
+    const dip = Math.sin(k * Math.PI);
+    legL.rotation.set(-0.35 * dip, 0, -0.16 - 0.1 * s);
+    legR.rotation.set(-0.35 * dip, 0, 0.16 - 0.1 * s);
+    bend(0.65 * dip, 0.65 * dip, -0.2, -0.2);
+    chest.rotation.set(0, 0.35 * s * hit, 0.2 * s * hit);
+    const spin = bar % 8 === 7 ? k * k * (3 - 2 * k) * Math.PI * 2 : 0;
+    group.rotation.set(0, 0.3 * s * hit + spin, 0);
+    group.position.set(0.09 * s * hit, 0.12 * Math.abs(Math.sin(k * Math.PI)), 0);
+    group.scale.setScalar(1);
+  }
+
+  /**
    * Stuck to the rider magnet by the back (game/magnet.js), limbs only: the caller owns where the
    * figure is and how it is turned. `stream` 0..1 is how fast the taxi is going: at a stop the legs
    * kick about under them, at speed they stream straight out behind and only flutter. The arms never
@@ -1353,7 +1378,7 @@ export function createPerson({
     group, meshes, highlight, setRobber, setSanta, setLuggage,
     wave: hung(wave), board: hung(board), run: hung(run), hopIn: hung(hopIn), exit: hung(exit),
     bail: hung(bail), rest: hung(rest), idle: hung(idle), flee: hung(flee), surrender: hung(surrender),
-    dive: hung(dive), dangle: hung(dangle),
+    dive: hung(dive), dangle: hung(dangle), dance: hung(dance),
     setOpacity, dribble, shoot, chase, watch, tumble, skate, ride, iceSkate, iceTrick, footAt, plantFoot, walk, stand,
   };
 }

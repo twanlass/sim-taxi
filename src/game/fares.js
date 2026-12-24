@@ -7,6 +7,7 @@ import { KERB_H } from '../city/ground.js';
 import { createPassengerPin, createDestinationPin, PASSENGER_HIT } from '../geometry/marker.js';
 import { RIGHT, VIEW_UP } from './camera.js';
 import { createPerson } from '../geometry/person.js';
+import { EJECT_REACH } from './ejector.js';
 import { taxiSideToward, taxiDoorPoint } from '../geometry/taxi.js';
 import { createCurseBubble } from '../geometry/cursebubble.js';
 import { createFareMarker } from './faremarker.js';
@@ -1017,13 +1018,15 @@ export function createFareSystem(rng, scene, {
   waves = () => null,
   // The taxi's health as a 0..1 fraction, for the waves' tuner (a battered taxi eases the clocks).
   taxiHealth = () => 1,
-  // A multiplier on every rider's clock, stamped as they appear: the garage's Mystery part.
-  patience = () => 1,
   // A waiting rider whose clock is held — a robo-taxi has locked on to them (main.js). Read every
   // frame; true stops their countdown where it stands, false lets it run on from there.
   clockHeld = () => false,
   // The rider magnet (game/magnet.js), or null: it stands in for the run to the door and the hop out.
   magnet = null,
+  // The ejector seat (game/ejector.js), or null: out through the roof at a drop-off, from further away.
+  ejector = null,
+  // (x, z) => whether the disco sign is near enough to dance to (game/disco.js), or null.
+  dancingAt = null,
   // The hand-off beat's own stream — see BEAT_WEIGHTS. main.js hands in one off the run seed.
   beatRng = makeRng(57),
   // Who carries a bag, and which — see LUGGAGE_SHARE. main.js hands in one off the run seed.
@@ -1715,8 +1718,6 @@ export function createFareSystem(rng, scene, {
         fare.limit = Math.max(difficulty.getTuning().clockFloor, Math.round(fare.limit * fare.patience));
       }
     }
-    // The chameleon paint: the ride is worth waiting for (game/upgrades.js).
-    if (!isFareClockPinned()) fare.limit = Math.round(fare.limit * patience());
     fare.timeLeft = fare.limit;
 
     if (bank) {
@@ -2096,7 +2097,14 @@ export function createFareSystem(rng, scene, {
   function beginExit(slot, target, taxiCar, { hold = false } = {}) {
     place(slot.passenger, target.i, target.j);
     // Switched off, they drop off the back and walk from where they land.
-    const drop = magnet?.release(slot.passenger.standing, homeOf(slot)) ?? null;
+    // With the ejector seat they go up instead, from wherever they were riding.
+    let drop = magnet?.release(slot.passenger.standing, homeOf(slot)) ?? null;
+    if (!hold && ejector?.on() && slot.passenger.standing) {
+      const centre = intersectionCentre(target.i, target.j);
+      const corner = cornerFor(target.i, target.j);
+      const inward = { x: Math.sign(corner.x - centre.x), z: Math.sign(corner.z - centre.z) };
+      drop = ejector.launch(slot.passenger.standing, homeOf(slot), inward, drop);
+    }
     if (!drop) slot.passenger.standing?.rest?.();
     slot.passenger.group.visible = true;
     slot.destination.group.visible = false;
@@ -2218,7 +2226,7 @@ export function createFareSystem(rng, scene, {
       const t = Math.min(1, e.elapsed / (e.bail ? BAIL_SECONDS : e.stolen ? BOARD_SECONDS : EXIT_SECONDS));
       const { standing } = e.slot.passenger;
       if (e.drop) {
-        if (!magnet.fall(e.drop, dt)) continue;
+        if (!e.drop.step(dt)) continue;
         e.slot.passenger.group.visible = false;
         standing.rest();
         exits.splice(i, 1);
@@ -2427,7 +2435,17 @@ export function createFareSystem(rng, scene, {
 
       // Wave the waiting rider. Driven off sim time so it stays deterministic for screenshots.
       if (fare.stage === 'waiting' && passenger.standing) {
-        passenger.standing.wave(state.elapsed);
+        // Hailing, unless the disco sign is going by.
+        const kerb = dancingAt === null ? null : kerbFor(fare);
+        if (kerb && dancingAt(kerb.x, kerb.z)) {
+          passenger.standing.dance(state.elapsed + fare.slot.index * 0.13);
+          passenger.dancing = true;
+        } else {
+          // `wave` sets the arms and leaves the chest and shins where the last dance step had them.
+          if (passenger.dancing) passenger.standing.rest();
+          passenger.dancing = false;
+          passenger.standing.wave(state.elapsed);
+        }
         // ...and swell them if the player has just picked them (see `markDirected`).
         //
         // On `postGroup` rather than on the figure's own group for two reasons. `wave` writes
@@ -2652,7 +2670,9 @@ export function createFareSystem(rng, scene, {
       if (fare.stage === 'waiting' && fare.stand && bankStop?.tight) {
         if (!atBankSteps(taxiCar)) continue;
       } else if (distanceToTarget(fare, taxiCar) >= ARRIVE_RADIUS
-        && !(fare.stage === 'waiting' && magnet?.reaches(taxiCar, kerbFor(fare)))) continue;
+        && !(fare.stage === 'waiting' && magnet?.reaches(taxiCar, kerbFor(fare)))
+        && !(fare.stage === 'riding' && !fare.robber && !fare.checkpoints?.length && ejector?.on()
+          && distanceToTarget(fare, taxiCar) < EJECT_REACH)) continue;
 
       if (fare.stage === 'waiting') {
         // The bank rider's coin, read now: the robbery takes their seat if it came up tails and the
@@ -3051,6 +3071,8 @@ export function createFareSystem(rng, scene, {
     carrying,
     waiting,
     waitingAll,
+    /** Where a rider is standing: `{ x, z }` on the kerb. */
+    kerbFor,
     /** A getaway is running and the rest of the board is off the map — see `concealed`. */
     concealed,
     /** Hold the board the way a getaway does, while `fn()` says so — the street race's. */

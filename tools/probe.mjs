@@ -115,6 +115,9 @@ import {
 } from '../src/game/route.js';
 import { createGlove, gloveStretch } from '../src/game/streetparts.js';
 import { createMagnet, MAGNET_REACH } from '../src/game/magnet.js';
+import { createEjector, EJECT_REACH, hatchSwing } from '../src/game/ejector.js';
+import { createGoose, BITE_REACH } from '../src/game/goose.js';
+import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
 import { createTaxiDamage } from '../src/game/taxidamage.js';
 import { createCarDamage } from '../src/game/cardamage.js';
@@ -3677,6 +3680,93 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   check('at the drop-off the arc dies and the rider falls, walks to the kerb and is gone',
     on.delivered && on.dark && on.near < 0.1 && on.low > 0 && on.frames > 60 && on.frames < 60 * 4 && on.upright,
     `${(on.frames / 60).toFixed(1)} s, ended ${on.near?.toFixed(2)} from the kerb, lowest ${on.low?.toFixed(2)}`);
+
+  // The ejector seat (game/ejector.js): fired from further off than the corner, up over the roofs and
+  // down into the building on it, or onto the kerb where there is none.
+  const eject = (roof) => {
+    const scene = new THREE.Scene();
+    const group = new THREE.Group();
+    const taxi = { x: 0, z: 0, yaw: 0, v: 14, i: 2, j: 2, d: 0, isTaxi: true, staged: false, crashed: false };
+    const ejector = createEjector({ taxi, group, fitted: () => true, heightAt: () => roof });
+    const fares = createFareSystem(makeRng(seed + 57), scene, { ejector });
+    const lands = [];
+    ejector.listen('land', (p, building) => lands.push({ x: p.x, y: p.y, z: p.z, building }));
+    const step = () => { fares.update(1 / 60, taxi); ejector.update(1 / 60); };
+    step();
+    const fare = fares.state.fares[0];
+    const { passenger } = fare.slot;
+    const at = (c, dx = 0) => { taxi.x = c.x + dx; taxi.z = c.z; group.position.set(taxi.x, 0, taxi.z); };
+    fare.directed = true;
+    at(intersectionCentre(fare.pickup.i, fare.pickup.j));
+    step();
+    fare.directed = true;
+    for (let f = 0; f < 90; f++) step();
+    const end = intersectionCentre(fare.dropoff.i, fare.dropoff.j);
+    at(end, EJECT_REACH - 1);
+    step();
+    let high = 0;
+    let lit = false;
+    let frames = 0;
+    while (passenger.group.visible && frames < 60 * 6) {
+      step();
+      frames += 1;
+      scene.updateMatrixWorld(true);
+      high = Math.max(high, passenger.standing.group.getWorldPosition(new THREE.Vector3()).y);
+      lit ||= passenger.standing.group.children.some((c) => c.name === 'eject-flame' && c.visible);
+    }
+    const kerb = cornerFor(fare.dropoff.i, fare.dropoff.j);
+    return { paid: fares.state.delivered === 1, high, lit, frames, land: lands[0], n: lands.length,
+      off: lands[0] ? Math.max(Math.abs(lands[0].x - kerb.x), Math.abs(lands[0].z - kerb.z)) : NaN,
+      left: passenger.standing.group.children.some((c) => c.name === 'eject-flame') };
+  };
+  const tower = eject(9);
+  const park = eject(0);
+  check('the ejector seat fires a rider over the roofs, alight, and into the building on their corner',
+    tower.paid && tower.lit && !tower.left && tower.n === 1 && tower.land.building && tower.high > 9 + 3 && tower.off > 3 && tower.off < 6,
+    `up to ${tower.high.toFixed(1)}, in at ${tower.land?.y.toFixed(1)}, ${tower.off.toFixed(1)} in from the kerb, ${(tower.frames / 60).toFixed(1)} s`);
+  check('...and onto the kerb where there is no building, then off on foot',
+    park.paid && park.n === 1 && !park.land.building && park.off < 1.5 && park.frames > tower.frames && park.frames < 60 * 5,
+    `${park.off.toFixed(2)} from the kerb, ${(park.frames / 60).toFixed(1)} s`);
+  check('the hatch flips open and shuts again', hatchSwing(0) === 0 && hatchSwing(0.2) === 1 && hatchSwing(2) === 0);
+
+  // The roof goose (game/goose.js): bites what is chasing the taxi off its tail, once, and honks at riders.
+  {
+    const taxi = { x: 0, z: 0, yaw: 0, v: 14, staged: false, crashed: false };
+    const chaser = (x) => ({ x, z: 1, yaw: 0, chase: 1, stun: 0, crashed: false, staged: false });
+    const run = (cars, kerb, fitted = true, seconds = 1.2) => {
+      let reach = 0;
+      let jaw = 0;
+      const did = { bite: 0, honk: 0 };
+      const goose = createGoose({ taxi, fitted: () => fitted, riders: () => kerb, chasers: () => cars,
+        pose: (p) => { reach = Math.max(reach, p.neck); jaw = Math.max(jaw, p.jaw); } });
+      for (const k in did) goose.listen(k, () => { did[k] += 1; });
+      for (let f = 0; f < 60 * seconds; f++) goose.update(1 / 60);
+      return { ...did, reach, jaw };
+    };
+    const close = chaser(-(BITE_REACH - 1));
+    const far = chaser(-(BITE_REACH + 1));
+    const bit = run([close, far], []);
+    check('the roof goose bites the chaser on the bumper: thrown back, stunned, and left alone after',
+      bit.bite === 1 && close.knock.vx < -7 && close.stun > 2 && !far.knock && bit.reach > 2,
+      `${bit.bite} bite, thrown ${close.knock?.vx.toFixed(1)} u/s, neck out to ${bit.reach.toFixed(1)}`);
+    check('...and nobody without it', run([chaser(-4)], [{ x: 4, z: 4 }], false).bite === 0);
+    const honk = run([], [{ x: 6, z: 5 }]);
+    check('the goose honks at riders on the kerb and bites none of them', honk.honk === 1 && honk.bite === 0 && honk.jaw > 0.5);
+  }
+
+  // The disco sign (game/disco.js): who is near enough to dance, and where its light may land.
+  {
+    const taxi = { x: 0, z: 0, yaw: 0, staged: false, crashed: false };
+    let on = true;
+    const disco = createDisco({ scene: new THREE.Scene(), taxi, fitted: () => on });
+    disco.update(1 / 60);
+    const near = dancingAt(DANCE_REACH - 1, 0) && !dancingAt(DANCE_REACH + 1, 0);
+    const up = new THREE.Vector3(0, 1, 0).dot(new THREE.Vector3().fromBufferAttribute(disco.mesh.geometry.attributes.normal, 0));
+    on = false;
+    disco.update(1 / 60);
+    check('the disco sign gets everyone near it dancing, lights the road face up, and stops when it comes off',
+      near && up > 0.99 && !dancingAt(1, 0) && !disco.mesh.visible);
+  }
 }
 
 // --- The fare's travelling clock --------------------------------------------
@@ -3961,7 +4051,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const share = (v) => armored(impactDamage(v), v, 1) / impactDamage(v);
     check('garage: the ram bar halves a tailgate and does nothing for a head-on',
       share(8) < 0.55 && share(24) === 1 && armored(40, 8, 0) === 40, `x${share(8).toFixed(2)} at 8 u/s, x${share(24)} at 24`);
-    check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : 1)));
+    check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : k === 'slide' ? false : 1)));
 
     // The offer: what is drawn, over a lot of draws, and what a roll of the dice does to it.
     const dice = makeRng(seed + 743);
@@ -5402,8 +5492,9 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // take its own with it: eight. And the two wing mirrors (geometry/mirrors.js), one mesh a side
       // so a flank hit can take one: ten. And what the garage bolts on (geometry/taxiparts.js), on the
       // shell's material whether fitted or not: the bar, the motor and four dress wheels, sixteen.
-      // And the boxing glove's coil and fist (geometry/boxingglove.js), eighteen, and the rider magnet, nineteen.
-      moved.filter(Boolean).length === 19
+      // And the boxing glove's coil and fist (geometry/boxingglove.js), eighteen, the rider magnet, nineteen,
+      // and the ejector seat's hatch and its lid, twenty-one.
+      moved.filter(Boolean).length === 28
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -11342,6 +11433,23 @@ function rideToPickup() {
   }
   check('...and leaves the road only once it is out of sight', rRetiredAt >= SPAWN_CLEARANCE - 0.5,
     `retired ${rRetiredAt?.toFixed(1)} from the taxi`);
+
+  // The chameleon paint: both of the clocks a chase is lost on run at `slip` times the speed.
+  const escape = (slip) => {
+    const scene = new THREE.Scene();
+    const traffic = createTraffic(makeRng(seed + 44), scene, CARS_DEFAULT);
+    const police = createPolice(scene);
+    const p = createPatrol({ rng: makeRng(seed + 66), police, traffic, taxi: traffic.taxi, slip: () => slip });
+    p.state.cooldown = 0;
+    for (let step = 0; step < 60 * 60 && p.state.phase !== 'patrol'; step++) { traffic.update(1 / 60); p.update(1 / 60); }
+    p.state.phase = 'chase';
+    p.state.cop.chase = 1;
+    traffic.taxi.x = p.state.cop.x + 500;
+    for (let step = 0; step < 6; step++) p.update(1 / 60);
+    return p.state.clear;
+  };
+  const [plain, painted] = [escape(1), escape(2)];
+  check('the chameleon paint loses a cop in half the time', plain > 0 && Math.abs(painted / plain - 2) < 1e-6, `x${(painted / plain).toFixed(2)}`);
 }
 
 // --- The off-screen police warning -----------------------------------------
@@ -13781,10 +13889,10 @@ function rideToPickup() {
     for (const level of [1, 2, 3]) {
       car.setParts({ bar: level, engine: level, tyres: level, cham: 1 });
       const n = ['taxi-part-bar', 'taxi-part-motor', 'taxi-part-wheel-rear-left'].reduce((sum, id) => sum + named(id).geometry.attributes.position.count, 0);
-      if (n <= last) grows = false;
+      if (n < 1000 || (last && n !== last)) grows = false;
       last = n;
     }
-    check('garage parts are drawn when fitted and each level adds to the last', stock && grows
+    check('garage parts are drawn when fitted, and the same whatever level an old save left them at', stock && grows
       && ['taxi-part-bar', 'taxi-part-motor', 'taxi-part-wheel-front-left', 'taxi-part-wheel-rear-right'].every(drawn));
     car.updatePaint(1);
     const at1 = Float32Array.from(shell.geometry.attributes.color.array);
@@ -13794,6 +13902,26 @@ function rideToPickup() {
     car.setParts({ bar: 0, engine: 0, tyres: 0, cham: 0 });
     check('chameleon paint follows the heading, meets itself after a full turn, and comes off clean',
       same && changed && before.every((v, i) => v === shell.geometry.attributes.color.array[i]));
+  }
+
+  // The roof has one place for a sign and one hat's worth of headroom: what gives way to what.
+  {
+    const car = createTaxiMesh();
+    const named = (n) => car.group.getObjectByName(n);
+    const shown = (n) => { let o = named(n); let on = Boolean(o); for (; o; o = o.parent) on &&= o.visible; return on; };
+    const roof = ['taxi-part-goose', 'taxi-part-disco-ball', 'taxi-part-sombrero'];
+    const bare = roof.every((n) => !shown(n));
+    car.setParts({ goose: 1, disco: 1, sombrero: 1 });
+    const all = roof.every(shown);
+    const onGoose = named('taxi-part-sombrero').parent === named('taxi-part-goose-head').parent;
+    car.setParts({ goose: 0, disco: 0, sombrero: 1 });
+    const onRoof = named('taxi-part-sombrero').parent === car.group;
+    car.setParts({ cham: 1 });
+    const shell = car.group.children.find((m) => m.geometry?.attributes.color);
+    const paints = [0, 1, 2, 3, 4].map((n) => { car.setCoat(n); return String(Array.from(shell.geometry.attributes.color.array.slice(0, 300), (v) => v.toFixed(2))); });
+    check('goose, mirror ball and sombrero all fit on one roof, the hat on the goose first',
+      bare && all && onGoose && onRoof);
+    check('chameleon paint comes in different colours each shift', new Set(paints).size === 5, `${new Set(paints).size} of 5 differ`);
   }
 
   const { group } = createTaxiMesh();
@@ -13834,8 +13962,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 44,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 9 garage parts, the glove's coil and fist and the magnet among them)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 53,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 18 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have

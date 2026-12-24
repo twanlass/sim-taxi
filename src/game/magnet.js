@@ -4,6 +4,7 @@ import { PERSON_HIP } from '../geometry/person.js';
 import { unlitMaterial } from '../util/geo.js';
 import { color } from '../palette.js';
 import { makeRng } from '../util/rng.js';
+import { landRider, putFigure, walkItOff } from './riderfall.js';
 
 /**
  * The rider magnet (shop part `magnet`). Tyler, 2026-12-24: "a big red magnet mounted to the trunk;
@@ -12,9 +13,9 @@ import { makeRng } from '../util/rng.js';
  * zapping energy effect between the prongs to show it's on / off".
  *
  * The figure is the fare's own, off its pooled slot, so nothing is created. game/fares.js still owns
- * the ride (who, when, what it pays) and calls in at four points: `reaches` widens the pickup, `grab`
- * takes the figure in place of the run to the door, `release` hands it back at the far end, and `fall`
- * plays the way out. Everything between is `update`, which main.js calls after the taxi's transform is
+ * the ride (who, when, what it pays) and calls in at three points: `reaches` widens the pickup, `grab`
+ * takes the figure in place of the run to the door, and `release` hands it back at the far end
+ * with the way out for it to step. Everything between is `update`, which main.js calls after the taxi's transform is
  * final for the frame, so the rider cannot trail a frame behind the thing they are stuck to.
  */
 
@@ -36,10 +37,6 @@ const BOLT_HZ = 16;
 // The way out.
 const GRAVITY = 30;
 const CARRY = 0.3;           // share of the taxi's speed they keep, letting go
-const LIE = 0.28;            // s flat on the road
-const RISE = 0.36;           // s getting up
-const RUN_V = 8.5;           // u/s to the kerb
-const FADE = 0.35;           // s
 
 const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
@@ -96,12 +93,6 @@ export function createMagnet({ taxi, group, mount = null, fitted = () => false }
     group.localToWorld(position).sub(v);
   }
 
-  /** The figure to a world pose, through the kerb point its slot is parked at. */
-  function put(person, home, position, quaternion) {
-    person.group.position.copy(position).sub(home);
-    person.group.quaternion.copy(quaternion);
-  }
-
   function carry(dt) {
     const { person } = rider;
     rider.t += dt;
@@ -121,7 +112,29 @@ export function createMagnet({ taxi, group, mount = null, fitted = () => false }
       swingV += 5;
       for (const cb of listeners) cb();
     }
-    put(person, rider.home, spot, q);
+    putFigure(person, rider.home, spot, q);
+  }
+
+  /** One frame of the way out. True once the rider is gone. */
+  function fall(d, dt) {
+    const { person } = d;
+    d.t += dt;
+    if (d.phase === 'fall') {
+      d.vy -= GRAVITY * dt;
+      d.at.x += d.vx * dt;
+      d.at.z += d.vz * dt;
+      d.at.y = Math.max(d.home.y, d.at.y + d.vy * dt);
+      person.dangle(clock, 0.5);
+      // Turning over onto their front as they come down: what they land in is `dive`'s own lie.
+      q.setFromAxisAngle(Y, d.yaw).multiply(roll.setFromAxisAngle(v.set(1, 0, 0), 1.4));
+      q.slerpQuaternions(d.turn, q, Math.min(1, d.t / 0.35));
+      putFigure(person, d.home, d.at, q);
+      if (d.at.y <= d.home.y) {
+        landRider(d);
+      }
+      return false;
+    }
+    return walkItOff(d, dt);
   }
 
   function drawZap() {
@@ -158,7 +171,7 @@ export function createMagnet({ taxi, group, mount = null, fitted = () => false }
     },
     holding: (person) => rider !== null && rider.person === person,
     /**
-     * Let go, and answer the fall for `fall` to play: from where they are to `home`, the point the
+     * Let go, and answer the fall, for the caller to `step`: from where they are to `home`, the point the
      * slot has just been parked at. With no `home` they are simply off it: a wreck, a cleared board.
      */
     release(person, home = null) {
@@ -173,66 +186,13 @@ export function createMagnet({ taxi, group, mount = null, fitted = () => false }
       const fx = Math.cos(taxi.yaw);
       const fz = -Math.sin(taxi.yaw);
       const push = taxi.v * CARRY - 1.2;
-      return {
+      const d = {
         person, home: home.clone(), at: from, turn, t: 0, phase: 'fall', vy: 1.5, vx: fx * push, vz: fz * push,
         // Face down pointing at the kerb, so getting up is the first step of walking there.
         yaw: Math.atan2(home.x - from.x, home.z - from.z), cadence: 0,
+        step: (dt) => fall(d, dt),
       };
-    },
-    /** One frame of the way out. True once the rider is gone. */
-    fall(d, dt) {
-      const { person } = d;
-      d.t += dt;
-      if (d.phase === 'fall') {
-        d.vy -= GRAVITY * dt;
-        d.at.x += d.vx * dt;
-        d.at.z += d.vz * dt;
-        d.at.y = Math.max(d.home.y, d.at.y + d.vy * dt);
-        person.dangle(clock, 0.5);
-        // Turning over onto their front as they come down: what they land in is `dive`'s own lie.
-        q.setFromAxisAngle(Y, d.yaw).multiply(roll.setFromAxisAngle(v.set(1, 0, 0), 1.4));
-        q.slerpQuaternions(d.turn, q, Math.min(1, d.t / 0.35));
-        put(person, d.home, d.at, q);
-        if (d.at.y <= d.home.y) {
-          d.phase = 'down'; d.t = 0;
-          d.yaw = Math.atan2(d.home.x - d.at.x, d.home.z - d.at.z);
-        }
-        return false;
-      }
-      if (d.phase === 'down' || d.phase === 'rise') {
-        const rising = d.phase === 'rise';
-        person.dive(d.phase, rising ? Math.min(1, d.t / RISE) : d.t);
-        // `dive` poses along the figure's own +z; turn that to the kerb and stand it where they fell.
-        person.group.quaternion.premultiply(q.setFromAxisAngle(Y, d.yaw));
-        v.copy(person.group.position).applyAxisAngle(Y, d.yaw);
-        person.group.position.copy(d.at).sub(d.home).add(v);
-        if (!rising && d.t >= LIE) { d.phase = 'rise'; d.t = 0; } else if (rising && d.t >= RISE) {
-          d.at.copy(person.group.position).add(d.home);
-          d.phase = 'run'; d.t = 0;
-        }
-        return false;
-      }
-      if (d.phase === 'run') {
-        const dx = d.home.x - d.at.x;
-        const dz = d.home.z - d.at.z;
-        const left = Math.hypot(dx, dz);
-        const step = Math.min(left, RUN_V * dt);
-        if (left > 0.05) {
-          d.at.x += dx / left * step;
-          d.at.z += dz / left * step;
-          d.cadence += dt * 20;
-          person.group.rotation.set(0, Math.atan2(dx, dz), 0);
-          person.group.position.copy(d.at).sub(d.home);
-          person.group.position.y = person.run(d.cadence);
-          return false;
-        }
-        const { y } = person.group.rotation;
-        person.rest();
-        person.group.rotation.y = y;
-        d.phase = 'fade'; d.t = 0;
-      }
-      person.setOpacity(Math.max(0, 1 - d.t / FADE));
-      return d.t >= FADE;
+      return d;
     },
     /** Every frame, once the taxi is where it will be drawn. */
     update(dt) {

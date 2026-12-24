@@ -736,7 +736,7 @@ taxi.stickNudge = 0;
       // The chrome wheels' power slide (`DRIFT_CHARGE`): the longer the handbrake is held through a slide,
       // the longer and faster the kick, against one kick whatever the hold on stock wheels; and a brake
       // held down a straight charges nothing.
-      const slide = (slideOn, hold, deg = 90) => {
+      const slide = (slideOn, hold, deg = 90, back = Infinity) => {
         let push = null;
         let gas = true;
         const g = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => push, net,
@@ -748,20 +748,23 @@ taxi.stickNudge = 0;
         taxi.stalled = false;
         taxi.braking = false;
         g.update(STEP);
-        const a = -deg * (Math.PI / 180);
-        const sv = toScreen(Math.cos(a), -Math.sin(a));
-        push = { dx: sv.x * 34, dy: sv.y * 34, len: 34 };
+        const aim = (d) => {
+          const sv = toScreen(Math.cos(-d * (Math.PI / 180)), -Math.sin(-d * (Math.PI / 180)));
+          push = { dx: sv.x * 34, dy: sv.y * 34, len: 34 };
+        };
+        aim(deg);
         if (deg) for (let t = 0; t < 0.05; t += STEP) g.update(STEP);
         taxi.braking = true;
         let level = 0;
-        for (let t = 0; t < hold; t += STEP) { g.update(STEP); level = Math.max(level, taxi.slideLevel); }
+        for (let t = 0; t < hold; t += STEP) { if (t >= back) aim(0); g.update(STEP); level = Math.max(level, taxi.slideLevel); }
         taxi.braking = false;
         let kick = 0;
         for (let t = 0; t < 0.1; t += STEP) { g.update(STEP); kick = Math.max(kick, g.debug.kick); }
         return { level, kick, after: taxi.slideLevel };
       };
-      const holds = [0.3, 0.5, 0.85, 1.3];
-      const wheels = holds.map((h) => slide(true, h));
+      const holds = [0.3, 0.5, 0.8, 1.3];
+      // The last swings the stick back the other way 0.6 s in: one corner alone is spent before the third step.
+      const wheels = holds.map((h, i) => slide(true, h, 90, i === 3 ? 0.6 : Infinity));
       const plain = holds.map((h) => slide(false, h));
       const straight = slide(true, 1.3, 0);
       check('chrome wheels: a slide held longer charges a longer kick, in three steps',

@@ -171,7 +171,7 @@ import { recordRun, lastName, clearScores, loadScores, SHIFT_TABLE } from './gam
 import { loadLocoTuning, saveLocoTuning, clearLocoTuning } from './game/locostash.js';
 import {
   TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK,
-  TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, TAXI_SCALE,
+  TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, TAXI_SCALE, TAXI_ROOF_Y,
 } from './geometry/taxi.js';
 import { createDaylight, DAY_SECONDS } from './game/daylight.js';
 import { createPicker } from './game/pick.js';
@@ -202,6 +202,11 @@ import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank } from './game
 import { armored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
 import { partsFromUrl, createGlove } from './game/streetparts.js';
 import { createMagnet } from './game/magnet.js';
+import { createGoose } from './game/goose.js';
+import { createDisco, dancingAt } from './game/disco.js';
+import { ROOF_BACK } from './geometry/rooftoys.js';
+import { createSlideSparks } from './game/slidesparks.js';
+import { createEjector } from './game/ejector.js';
 import { createGarageShop } from './game/garageshop.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
@@ -239,7 +244,7 @@ import { createRobberLine, ROBBER_LINES } from './game/robberline.js';
 import { createBankJob } from './game/bankjob.js';
 import { createCopLights } from './game/coplights.js';
 import { createCashTrail } from './game/cashtrail.js';
-import { setCityOccluders, sightlineClear, buildHeightField } from './game/sightline.js';
+import { setCityOccluders, sightlineClear, buildHeightField, heightAt } from './game/sightline.js';
 import { createBootleg, COMBO_GAP_MS as BOOTLEG_GAP_MS } from './game/bootleg.js';
 import { createSteer, decisionLane } from './game/steer.js';
 import { createJoystick, KNOB_TRAVEL as STICK_TRAVEL, DEAD_ZONE as STICK_DEAD_ZONE } from './game/joystick.js';
@@ -1702,12 +1707,19 @@ const magnet = createMagnet({
   taxi: traffic.taxi, group: traffic.taxiGroup, mount: traffic.taxiGroup, fitted: () => wornParts.magnet > 0,
 });
 markEmissive(magnet.zap, 'flame');
+// The ejector seat (shop part `eject`, game/ejector.js): riders leave through the roof, on fire.
+const ejector = createEjector({
+  taxi: traffic.taxi, group: traffic.taxiGroup, roofY: TAXI_ROOF_Y, fitted: () => wornParts.eject > 0,
+  heightAt, setHatch: traffic.setTaxiHatch,
+});
+for (const tongue of ejector.flame) markEmissive(tongue, 'flame');
 const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, {
   race: riderRace,
   waves: () => (wavesOn() ? waves : null),
   taxiHealth: () => Math.max(0, traffic.taxi.hp / TAXI_HP),
-  patience: () => garageParts.gear().patience,
   magnet,
+  ejector,
+  dancingAt,
   clockHeld: (fare) => !ridersClassic && Boolean(roboClaimOf(fare)),
   rating: ratingOn,
   // When the next rider turns up around a drop-off — BEAT_WEIGHTS in game/fares.js.
@@ -2246,6 +2258,7 @@ const makePatrol = (cruiser, k) => createPatrol({
   police: cruiser,
   traffic,
   taxi: traffic.taxi,
+  slip: () => garageParts.gear().slip,
   // A robbery owns the streets while it runs, and its cops are still in the shared fleet while
   // they drive off afterwards — see `busy` in game/robbery.js for the other half of this.
   blocked: () => Boolean(robbery?.state.active) || traffic.policeCars.some((cop) => !cop.patrol),
@@ -4333,11 +4346,37 @@ const hitCue = shot ? null : createHitCue({
   mode: hitCueMode(new URLSearchParams(window.location.search)),
   project: projectToScreen, maxHp: TAXI_HP, lowAt: SMOKE_FRACTION, midAt: BOOT_FRACTION,
 });
+// The chrome wheels' power slide (shop part `tyres`, game/slidesparks.js): what the held drift has charged.
+const slideSparks = createSlideSparks({ sparks, group: traffic.taxiGroup, onStep: () => haptic('drift') });
 // The boxing glove (shop part `glove`, game/streetparts.js): a car about to take the taxi's nose is
 // punched out of its line instead, and the taxi pays nothing. It is a bump for everything but the
 // HP and the star: the bump's sound, a smaller shake, the dent on the car it lands on, a box truck's load, and a
 // robo-taxi taken offline and its rider freed, as a ram does.
 const glove = createGlove({ cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.glove > 0 });
+// The roof goose (shop part `goose`, game/goose.js): after anything on the taxi's tail.
+const goose = createGoose({
+  taxi: traffic.taxi, fitted: () => wornParts.goose > 0, pose: traffic.poseGoose, back: ROOF_BACK,
+  riders: () => fares.waitingAll().map((fare) => fares.kerbFor(fare)),
+  // Cops, and a celebrity's photographers (`paparazzi`, game/paparazzi.js). `chase` alone is not enough:
+  // a fire engine and a street racer drive on it too, and neither is after the taxi.
+  chasers: () => traffic.cars.filter((car) => car.chase > 0 && (car.police || car.paparazzi)),
+});
+goose.listen('bite', (car) => {
+  dust.burst(car.x, car.z, 0, 12, 0.5);
+  controller.kickShake(BUMP_SHAKE);
+  haptic('bump');
+});
+// The disco sign (shop part `disco`, game/disco.js).
+const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.disco > 0, setSpin: traffic.spinDisco });
+// The seat fires: smoke round the hatch, a kick, a trail behind them, and dust where they go in.
+ejector.listen('launch', ({ x, y, z }) => {
+  dust.burst(x, z, 0, 10, 0.45, { y });
+  controller.kickShake(BUMP_SHAKE * 0.8);
+  haptic('bump');
+  goose.hop();
+});
+ejector.listen('puff', ({ x, y, z }) => dust.burst(x, z, 0, 1, 0.22, { y: y - 0.4, linger: 0.7 }));
+ejector.listen('land', ({ x, y, z }, building) => dust.burst(x, z, 0, building ? 16 : 8, building ? 0.7 : 0.4, { y }));
 // A rider landing on the magnet: a small thump. No sound until there is a recording of one.
 magnet.onSnap(() => {
   controller.kickShake(BUMP_SHAKE * 0.5);
@@ -7795,34 +7834,6 @@ const FREE_SPARK_FULL_V = 14;
 const FREE_SPARK_Y = 0.6;
 let freeSparkOwed = 0;
 
-// The power slide on the chrome wheels (`DRIFT_CHARGE`, game/freedrive.js): sparks off both rear wheels
-// while a held drift charges, plain at first and then a colour a step, thicker each time, with a pop as
-// each step lands. The colour is the whole read-out: what the gas would pay if it went down now.
-const SLIDE_TINTS = [null, 'slideCharge1', 'slideCharge2', 'slideCharge3'].map((name) => name && paletteColor(name));
-const SLIDE_SPARKS_PER_S = [30, 60, 80, 110];
-const SLIDE_WHEEL_BACK = 1.15;
-const SLIDE_WHEEL_SIDE = 0.95;
-let slideOwed = 0;
-let slideWas = 0;
-function slideSparks(car, dt) {
-  if (!car.slideCharging || !freeDrive?.active()) { slideOwed = 0; slideWas = 0; return; }
-  const level = car.slideLevel;
-  const fx = Math.cos(car.yaw);
-  const fz = -Math.sin(car.yaw);
-  const y = ROAD_Y + (car.kerbLift ?? 0);
-  const throwAt = (side, count, reach) => sparks.burst(
-    car.x - fx * SLIDE_WHEEL_BACK - fz * side * SLIDE_WHEEL_SIDE, y + 0.1,
-    car.z - fz * SLIDE_WHEEL_BACK + fx * side * SLIDE_WHEEL_SIDE,
-    car.yaw, count, car.v, { floor: y, reach, lift: 1.2 + 0.25 * level, tint: SLIDE_TINTS[level] });
-  if (level > slideWas) {
-    for (const side of [-1, 1]) throwAt(side, 8, 1.2);
-    haptic('drift');
-  }
-  slideWas = level;
-  slideOwed += SLIDE_SPARKS_PER_S[level] * dt;
-  for (; slideOwed >= 1; slideOwed--) throwAt(Math.random() < 0.5 ? -1 : 1, 1, 0.8);
-}
-
 function freeWallSparks(car, hit, dt) {
   const c = WALL_SPARKS && freeDrive?.active() ? car.freeContact : null;
   if (!c || c.kind === 'edge') { freeSparkOwed = 0; return; }
@@ -7974,7 +7985,7 @@ function layRubber(dt) {
   if (wallHit >= FREE_BUMP_V) haptic('bump');
   else if (wallHit >= FREE_SCRAPE_V) haptic('scrape');
   freeWallSparks(car, wallHit, dt);
-  slideSparks(car, dt);
+  slideSparks.update(car, dt, Boolean(freeDrive?.active()));
 
   // The screech, once per slide rather than per stamp: on the frame a corner or a lane swap starts
   // breaking traction. Not the launch or the brake, which each already have a sound of their own.
@@ -9442,6 +9453,9 @@ function resetRun({ toTitle = false } = {}) {
   // The run's own numbers.
   fares.reset();
   magnet.reset();
+  ejector.reset();
+  goose.reset();
+  disco.reset();
   waves.reset();
   combo.reset();
   boost.reset();
@@ -10156,11 +10170,7 @@ function tick() {
       // Harder up a chain, as the plume is (`locoFlame` below): the tier has to be felt, since
       // nothing writes it on screen.
       controller.kickShake((0.5 + 0.12 * (car.kickCharge ?? 0)) * DRIFT_CHAIN.flame[tier]);
-      if (car.kickCharge) {
-        // A charged slide goes off in the colour it had reached.
-        sparks.burst(car.x - Math.cos(car.yaw) * 1.8, ROAD_Y + 0.3, car.z + Math.sin(car.yaw) * 1.8, car.yaw,
-          10 + 6 * car.kickCharge, car.v, { floor: ROAD_Y, reach: 1.4, lift: 1.6, tint: SLIDE_TINTS[car.kickCharge] });
-      }
+      slideSparks.fire(car);
       sfx?.locoOn();
       barkFlames(car);
     }
@@ -10722,6 +10732,10 @@ function tick() {
   // After the fare loop, so a rider taken this frame is posed this frame, and after everything that
   // moves the drawn taxi, so nobody trails behind the magnet they are stuck to.
   magnet.update(dt);
+  ejector.update(dt);
+  goose.update(dt);
+  disco.update(dt);
+  traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
   // The package courier. Ticked after the fare loop so its spawn placement sees this frame's fare
   // board, and given nothing but the three facts it needs — where the fares are, how far up the ramp
@@ -11899,6 +11913,10 @@ window.__taxi = {
   scene,
   /** The rider magnet (game/magnet.js). */
   magnet,
+  /** The ejector seat (game/ejector.js). */
+  ejector,
+  /** The roof goose (game/goose.js). */
+  goose,
   /** The boxing glove (game/streetparts.js): `pose(1)` holds it out for a still, `onPunch` for a test. */
   glove,
   /** Arcade survival's waves and tuner (game/waves.js); `on()` says whether this run plays them. */

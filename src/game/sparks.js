@@ -37,7 +37,7 @@ import { instanceAlpha } from '../util/gpunodes.js';
 // coping grind, so another 32 slots keep a landing on the far side of the map whole while one runs.
 // And a free-driven taxi's walls (main.js `freeWallSparks`): ~20 alive through a slide along a
 // façade and up to 32 on the frame of a hit, so another 32. And the power slide's two rear wheels
-// (main.js `slideSparks`), ~60 alive at a full charge: 64 more.
+// (game/slidesparks.js), ~60 alive at a full charge: 64 more.
 const MAX_SPARKS = 192;
 
 const LIFE = 0.55;
@@ -193,8 +193,9 @@ export function createSparks(scene, rng) {
       // time, so walking a ramp over its life — which is what the fireball does — buys nothing the
       // alpha is not already saying; what the spread across the *shower* buys is a spray that looks
       // like metal at several temperatures rather than a stencil.
-      // `hue` is a shower of one colour instead, white at its hottest: the power slide's (main.js).
-      if (hue) tint.copy(hue).lerp(HOT, rng.next() * 0.25);
+      // `hue` is a shower of one colour instead, and none of it hotter: the bloom has already taken the
+      // middle of a spark most of the way to white (game/slidesparks.js).
+      if (hue) tint.copy(hue);
       else tint.copy(HOT).lerp(COOL, rng.next());
       mesh.setColorAt(slot, tint);
       tinted = true;

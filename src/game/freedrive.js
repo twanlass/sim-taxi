@@ -144,9 +144,10 @@ const DRIFT_HOLD_KICK_DEG = 30;
  * The chrome wheels' power slide (shop part `tyres`; Tyler, 2026-12-24: "maybe these tires let you do
  * mario kart esque power slides", then "love this so much" of the shape it took). Every taxi's drift
  * pays one kick. With the wheels on, a handbrake held on past `DRIFT_HOLD_MIN` keeps charging it, in
- * three steps shown by the sparks off the rear wheels (main.js `slideSparks`), and the gas pays the step
- * it had reached. `at` is seconds of charge, and the last is
- * about all one corner has in it: from 22 u/s the slide is spent 0.9 s in; `margin` and `carry` multiply the kick's speed over the
+ * three steps shown by the sparks off the rear wheels (game/slidesparks.js), and the gas pays the step
+ * it had reached. `at` is seconds of charge, and a slide
+ * only lasts as long as there is sideways speed to spend. So a corner at the gas pedal's speed is worth
+ * the first step, one at Loco the second, and the third takes swinging it back the other way; `margin` and `carry` multiply the kick's speed over the
  * Loco top and how long it holds. Mostly the time: a tier-1 kick is already 1.4 times Loco, and much
  * past that the next corner arrives before the player does.
  *
@@ -157,6 +158,10 @@ export const DRIFT_CHARGE = Object.freeze({
   at: [0.25, 0.5, 0.8], margin: [1, 1.15, 1.3, 1.5], carry: [1, 1.4, 1.9, 2.5],
 });
 const DRIFT_CHARGE_SLIP = 2;    // u/s sideways
+// The wheels carve while they are held, too: sideways grip in u/s², against `driftHoldGrip`'s 18. A stock
+// slide off a 24 u/s corner needs 16 units of road to come round, and filmed on a real street it was into
+// the far wall half a second in, with the charge barely blue. At this it needs 9, which is the street.
+const DRIFT_CHARGE_GRIP = 32;
 const DRIFT_HOLD_MIN = 0.2;  // a pad button's quick tap is ~0.1s
 // What counts as one corner for `cornerSwept`: the nose turning the same way, without a pause of
 // more than `CORNER_QUIET` seconds under `CORNER_SPIN` rad/s.
@@ -1577,7 +1582,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       // handbrake is what keeps the tail out, and letting go is what hooks it up.
       if (!taxi.braking) driftT += dt;
       const bite = Math.min(1, driftT / Math.max(tune.driftGripRamp, 1e-3)) ** 2;
-      const grip = tune.driftHoldGrip + (tune.latGrip - tune.driftHoldGrip) * bite;
+      const loose = fitted.slide ? Math.max(tune.driftHoldGrip, DRIFT_CHARGE_GRIP) : tune.driftHoldGrip;
+      const grip = loose + (Math.max(tune.latGrip, loose) - loose) * bite;
       const sp = Math.hypot(v, slip);
       slip -= Math.sign(slip) * Math.min(Math.abs(slip), grip * dt);
       v = Math.sign(v || 1) * Math.sqrt(Math.max(0, sp * sp - slip * slip));
