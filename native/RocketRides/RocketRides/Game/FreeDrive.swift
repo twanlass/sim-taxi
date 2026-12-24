@@ -567,6 +567,7 @@ final class FreeDrive {
             taxi.x = x
             taxi.z = z
             taxi.yaw = yaw
+            taxi.freeLean = 0
         }
         unstagedAt = nil
         slip = 0
@@ -589,7 +590,7 @@ final class FreeDrive {
     func place(x: Double, z: Double, yaw: Double, v: Double) {
         self.x = x; self.z = z; self.yaw = yaw
         slip = 0; spin = 0; lean = 0
-        taxi.x = x; taxi.z = z; taxi.yaw = yaw; taxi.v = v
+        taxi.x = x; taxi.z = z; taxi.yaw = yaw; taxi.freeLean = 0; taxi.v = v
         taxi.prevSteerYaw = yaw
     }
 
@@ -672,6 +673,7 @@ final class FreeDrive {
             taxi.x = x
             taxi.z = z
             taxi.yaw = yaw
+            taxi.freeLean = 0
             taxi.v = v
             taxi.speedFactor = v / SPEED
             taxi.freeSlip = 0
@@ -1066,6 +1068,7 @@ final class FreeDrive {
         taxi.x = x
         taxi.z = z
         taxi.yaw = freeWrap(yaw + lean)
+        taxi.freeLean = lean
         taxi.v = v
         taxi.speedFactor = abs(v) / SPEED
         taxi.freeSlip = slip

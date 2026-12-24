@@ -600,6 +600,8 @@ final class Car {
     var megaPlan: MegaPlan? = nil
     var bounceT: Double? = nil
     var leanYaw: Double? = nil, bumpAt: Double? = nil, bumpN: Int? = nil
+    // Free driving's drawn sidestep lean, inside `yaw` (FreeDrive.swift); the body roll leaves it out.
+    var freeLean = 0.0
     var bounceGain: Double? = nil
     var stuntLane: String? = nil
     var stuntCycle: Int? = nil

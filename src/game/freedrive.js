@@ -1197,6 +1197,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       taxi.x = x;
       taxi.z = z;
       taxi.yaw = yaw;
+      taxi.freeLean = 0;
     }
     unstagedAt = null;
     slip = 0;
@@ -1304,6 +1305,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       taxi.x = x;
       taxi.z = z;
       taxi.yaw = yaw;
+      taxi.freeLean = 0;
       taxi.v = v;
       taxi.speedFactor = v / SPEED;
       taxi.freeSlip = 0;
@@ -1802,6 +1804,10 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     taxi.x = x;
     taxi.z = z;
     taxi.yaw = wrap(yaw + lean);
+    // ...and how much of that is the drawn lean, which the suspension's body roll leaves out
+    // (sim/traffic.js FREE_ROLL): a sidestep's lean swings the nose at up to 10 rad/s, which read as
+    // a full corner's roll for a 0.3-unit slide round a column or a corner.
+    taxi.freeLean = lean;
     taxi.v = v;
     // Against the traffic model's cruise, not the tuned one: the engine note and the body roll read it.
     // Its size: backing up is not a negative engine note.
