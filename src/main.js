@@ -63,7 +63,7 @@ import { createBuildings } from './city/buildings.js';
 import { createProps, parkPlots, setAutumn, setHoliday } from './city/props.js';
 import { createLeaves } from './game/leaves.js';
 import { createTreeSway, TREE_SWAY } from './game/treesway.js';
-import { createGrass, lawnTest } from './city/grass.js';
+import { createGrass, lawnMask, lawnTest } from './city/grass.js';
 import { createCanopyFuzz } from './city/canopyfuzz.js';
 import { createGarage, LANDMARK as GARAGE_LANDMARK } from './city/garage.js';
 import { createBurgerJoint, SIGN_SPIN, LANDMARK as BURGER_LANDMARK } from './city/burgerjoint.js';
@@ -1277,8 +1277,15 @@ const grass = createGrass(makeRng(seed + 122), layout, props, {
 // Wet under a squall like the lawn it stands in (`wetFoliage` in game/rain.js).
 scene.add(rain.wetFoliage(grass.mesh));
 // The same lawns as a test, for the tyres (`turfTyres` below).
-const onGrass = lawnTest(layout, props,
+// Two halves: every surface the lawn shader paints (`lawnMask`, so a new lawn is turf by being
+// tagged), and the hand-listed lawns that predate the tag (`lawnTest`). Built after the ground and
+// every park, which is everything with grass on it.
+const LAWN_MASK_T0 = performance.now();
+const onShaderLawn = lawnMask(scene);
+const onListedLawn = lawnTest(layout, props,
   [northPark?.grass, parkShoreStrip?.grass, southShore?.grass, graveyard?.grass]);
+const onGrass = (x, z) => onShaderLawn(x, z) || onListedLawn(x, z);
+const LAWN_MASK_MS = performance.now() - LAWN_MASK_T0;
 // Leaf cards round every tree crown — the parks', the medians' and the courtyard's — on the same
 // terms as the grass. See city/canopyfuzz.js.
 // Every tree in the city, whoever planted it (`plantedCrowns`, city/props.js) — so a new kind of
@@ -12233,7 +12240,7 @@ window.__taxi = {
   },
 };
 // The lawn tyres (`turfTyres`), for the tools.
-window.__taxi.turf = { onGrass, clods: turf, tracks: turfTracks };
+window.__taxi.turf = { onGrass, onShaderLawn, onListedLawn, maskMs: LAWN_MASK_MS, clods: turf, tracks: turfTracks };
 // The native port's street-life bake (tools/streetstate.mjs) reads what the built city planned for
 // the street modules from here: a test hook, read by nothing in the game.
 window.__taxi.street = {

@@ -1768,8 +1768,12 @@ puts back the dark blurred well and the NES B and A discs.
   dust in place of the white; mud printed back onto the road for ~9 units after; and the road's
   bumps 2.2× closer and up to 1.5× harder (`car.rough`, body pose only — grip and speed are the
   tarmac's). Under a squall the soil is mud and the dust stays down; under a snow cover deeper
-  than 0.3 none of it (the snow's tracks carve the lawn). "Lawn" is `lawnTest` in city/grass.js:
-  the lawns the tufts grow on, less courts, skatepark, statue plaza, pond and paths. The post boxes and
+  than 0.3 none of it (the snow's tracks carve the lawn). "Lawn" is any surface the lawn shader
+  paints (`MAT.LAWN`), rasterised at boot to a quarter-unit grid with the topmost low surface
+  winning, so paths, courts and beds over a lawn mask it (`lawnMask` in city/grass.js, ~55 ms in
+  headless Chromium) — so the medians' grass and the Y junction's square count, and a new lawn
+  counts by being tagged — OR'd with `lawnTest`, the hand-listed lawns the shader does not paint
+  (graveyard, south shore). The post boxes and
   the hot dog cart go over on any contact above 1 u/s, with their spray and their combo step
   (`freeBump` in game/streetprops.js; `?freeprops=classic` drives through). Not handled yet: the
   big city's park lake is driven over without a splash.
