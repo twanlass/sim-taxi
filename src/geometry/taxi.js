@@ -607,6 +607,10 @@ export function createTaxiMesh() {
     setParts: upgrades.set,
     /** The chameleon paint's repaint, with the car's heading. Free with any other paint on. */
     updatePaint: upgrades.updatePaint,
+    /** Roll the garage's wheels `dist` world units along the road, backwards if it is negative. */
+    rollWheels: upgrades.roll,
+    /** How far ahead of its middle the car reaches in what it is wearing, in world units (game/opening.js). */
+    noseReach: upgrades.noseReach,
     /** For the headless check. */
     fitted,
     /**
@@ -644,6 +648,11 @@ export function createTaxiMesh() {
 // One mesh a part, its geometry built the first time a level is asked for and kept: a stock taxi pays
 // nothing but the empty meshes. They exist from the start, hidden, for the reason the damage's do (see
 // setShown): what walks this group walks it once.
+//
+// The wheels' five holes are a fifth of a turn apart, and a wheel turning more than half of that between
+// two frames looks as if it is turning backwards. At Loco that is what the honest number does at 60fps,
+// so a frame's roll stops at two fifths of the gap: past ~18 u/s they simply look fast.
+const ROLL_MAX = 0.4 * (Math.PI * 2 / 5);
 function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears }) {
   const cache = new Map();
   const get = (key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
@@ -672,6 +681,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     m.userData.side = side;
     return m;
   });
+  const wheelRadius = BODY ? BODY.wheelR(1) : WHEEL_R;
   const paint = createChameleon([
     { mesh: shell },
     ...[...mirrors.values()].map((m) => ({ mesh: m })),
@@ -683,7 +693,24 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     m.geometry = geometry;
     for (const child of m.children) if (child.isMesh) child.geometry = geometry;
   };
+  const box = new THREE.Box3();
   return {
+    // About each wheel's own axle, inside whatever steering its parent is doing. The stock wheels are
+    // left alone: their steel dish and hubcap are the same all the way round, so a roll would not show.
+    roll(dist) {
+      if (!fitted.tyres) return;
+      const step = dist / (wheelRadius * TAXI_SCALE);
+      for (const w of wheels) w.rotation.z -= Math.max(-ROLL_MAX, Math.min(ROLL_MAX, step));
+    },
+    noseReach() {
+      let x = 0;
+      for (const m of [shell, bumpers.get(1), bar]) {
+        if (!m.visible) continue;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        x = Math.max(x, box.copy(m.geometry.boundingBox).translate(m.position).max.x);
+      }
+      return x * TAXI_SCALE;
+    },
     set(parts) {
       Object.assign(fitted, parts);
       if (fitted.bar) wear(bar, get(`bar${fitted.bar}`, () => (BODY ? BODY.bar(fitted.bar) : bullBarGeometry(fitted.bar))));

@@ -24,7 +24,7 @@ import '../fonts.css';
 import { createSheet, PW, PH } from './sheet.js';
 import './page.css';
 import './invoice.css';
-import { TRACKS, REPAIR_ID, repairPrice, nextPrice } from '../game/upgrades.js';
+import { PARTS, REPAIR_ID, canReroll, drawOffer, partOf, partPrice, repairPrice, rerollPrice } from '../game/upgrades.js';
 const HOSTED = new URLSearchParams(location.search).has('host');
 // Hosted, this page is built while the taxi is still rolling in through the door, on the game's own thread. Letting go of
 // it between the big pieces is what keeps that shot moving.
@@ -1218,6 +1218,8 @@ const tube = (pts, r, c, p, o = CH) =>
     p,
   );
 const kit = {};
+// The parts this taxi has no model of: moved about like the rest, and drawn by the street's (streettwin.js).
+for (const id of ['glove', 'magnet', 'eject', 'goose', 'disco']) kit[id] = new THREE.Group();
 // Where each pipe ends and which way it points: the outer one stands a little ahead of the inner.
 const MOUTHS = [-1, 1].flatMap((s) =>
   [
@@ -1519,7 +1521,7 @@ for (const g of Object.values(kit)) {
 }
 const twin = CLOSE_UP
   ? null
-  : createStreetTwin({ mid: taxi, kit, owned: () => S.own, ticked: (id) => !!S.on[id] });
+  : createStreetTwin({ mid: taxi, kit });
 if (twin) lift.add(twin.group);
 
 // The street's own star glint (game/glint.js), turned from the street camera to this one.
@@ -1672,7 +1674,7 @@ function flames(dt) {
   fire.clock += dt;
   const fr = Math.floor(fire.clock / FLAME_FRAME_TIME),
     k = fire.heat * (0.24 + 0.2 * S.rev);
-  const mouths = twin?.mouths(level('engine') + (S.on.engine ? 1 : 0));
+  const mouths = twin?.mouths;
   TIPS.forEach((t, i) => {
     if (mouths) Object.assign(t, mouths[i]);
     t.g.visible = fire.heat > 0;
@@ -2656,6 +2658,17 @@ const play = {
       await wait(t);
     }
   },
+  // Any part the close-up taxi has no model of: it drops on from above, whole.
+  async drop(id) {
+    const g = kit[id];
+    await tween(0.42, (t) => {
+      g.position.y = 2.4 * (1 - t) ** 2 * (1 - t * 0.3);
+      g.scale.setScalar(Math.max(0.001, Math.min(1, t * 2.5)));
+    });
+    done.drop(id);
+    bump(-3);
+    spark(at[id](), 40, 4);
+  },
   async tyres() {
     const ws = kit.tyres.userData.w;
     const rk = S.rake;
@@ -2690,6 +2703,10 @@ const play = {
 };
 // How each one looks once it is on. Cutting an animation short jumps here first, so nothing is ever left half fitted.
 const done = {
+  drop(id) {
+    kit[id].position.y = 0;
+    kit[id].scale.setScalar(1);
+  },
   bar() {
     kit.bar.position.y = 0;
   },
@@ -2734,7 +2751,7 @@ const done = {
     }
   },
 };
-const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, cham: -0.42 },
+const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, cham: -0.42, glove: -0.55, magnet: 2.5, eject: -0.4, goose: -0.4, disco: -0.4 },
   PAINT = { cham: 2 };
 function show(id, on) {
   if (PAINT[id]) {
@@ -2763,21 +2780,24 @@ function show(id, on) {
   }
   wear();
 }
-// The invoice. The prices are game/upgrades.js's. A row sells its next level only; past the first there is no new part to
-// show yet, so the taxi keeps wearing the first one. HP is the bull bar, Speed the hot rod, Handling the chrome dubs.
-const ITEMS = [
-  // `x` and `r` are where a tap leaves its thumbprint, and how it is turned.
-  { id: REPAIR_ID, name: 'Repairs', cost: [], x: 150, r: -20 },
-  ...TRACKS.map((t, i) => ({ ...t, x: [128, 146, 132, 150][i], r: [24, 8, -34, 30][i] })),
-];
+// The invoice: a repair, whatever is on offer this break, and the dice under it. The stock and the prices are game/upgrades.js's.
 const usd = (n) => '$' + n.toLocaleString('en-US'),
-  level = (id) => S.own[id] || 0,
-  price = (i) => (i.id === REPAIR_ID ? repairPrice(S.health) || null : nextPrice(i.id, level(i.id))),
-  ticked = () => ITEMS.filter((i) => S.on[i.id]),
-  total = () => ticked().reduce((a, i) => a + price(i), 0);
-$('list').innerHTML = ITEMS.map(({ id }) => `<button class="row" data-i="${id}" aria-pressed="false"></button>`).join(
-  '',
-);
+  owned = (id) => !!S.own[id],
+  price = (id) => (id === REPAIR_ID ? repairPrice(S.health) || null : partPrice(id)),
+  ids = () => [REPAIR_ID, ...S.offer.ids],
+  ticked = () => ids().filter((id) => S.on[id]),
+  total = () => ticked().reduce((a, id) => a + price(id), 0);
+// One button a line, whatever the line is selling at the moment.
+const ROWS = 5;
+$('list').innerHTML = '<button class="row" aria-pressed="false"></button>'.repeat(ROWS);
+// Where a tap leaves its thumbprint on each line, and how it is turned.
+const PRINTS = [
+  [150, -20],
+  [128, 24],
+  [146, 8],
+  [132, -34],
+  [150, 30],
+];
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches,
   sheet2d = createSheet($('sheet'), calm);
 function draw() {
@@ -2785,24 +2805,35 @@ function draw() {
     short = !S.paid && t > S.cash,
     go = S.paid ? 'Paid' : 'Pay',
     idle0 = !S.paid && (!t || short);
-  const rows = ITEMS.map((i) => {
-    const on = !!S.on[i.id],
-      l = level(i.id),
-      p = price(i),
-      text = p == null ? (i.id === REPAIR_ID ? 'OK' : 'Maxed') : usd(p),
-      b = document.querySelector(`[data-i=${i.id}]`),
-      dots = i.id === 'repair' ? [] : i.cost.map((_, k) => (k < l ? 'have' : k === l && on ? 'buy' : ''));
+  const rows = ids().map((id, k) => {
+    const on = !!S.on[id],
+      p = price(id),
+      text = p == null ? 'OK' : usd(p),
+      { name, does } = id === REPAIR_ID ? { name: 'Repairs', does: ['Good as new'] } : partOf(id),
+      b = $('list').children[k],
+      [x, r] = PRINTS[k];
+    b.dataset.i = id;
     b.setAttribute('aria-pressed', on);
     b.disabled = !!S.paid || p == null;
-    b.setAttribute('aria-label', `${i.name}, ${text}${dots.length ? `, have ${l} of ${dots.length}` : ''}`);
-    return { id: i.id, name: i.name, price: text, x: i.x, r: i.r, on, touched: !!S.touched[i.id], dots };
+    b.setAttribute('aria-label', `${name}, ${text}. ${does.join(' ')}`);
+    return { id, name, does, price: text, x, r, on, touched: !!S.touched[id] };
   });
+  for (let k = rows.length; k < ROWS; k++) {
+    const b = $('list').children[k];
+    b.disabled = true;
+    b.dataset.i = '';
+    b.setAttribute('aria-label', 'Nothing left to sell');
+  }
+  const roll = S.offer.reroll;
+  $('dice').disabled = !!S.paid || roll === null;
+  $('dice').setAttribute('aria-label', roll === null ? 'No other parts left' : `Roll for other parts, ${usd(roll)}`);
   $('tot').textContent = usd(t);
   $('go').textContent = short ? `Pay, ${usd(t - S.cash)} short` : go;
   $('go').disabled = !!S.paid || !t;
   if (!S.paid) $('m').textContent = S.cash.toLocaleString('en-US');
   sheet2d.set({
     rows,
+    roll: roll === null ? '' : usd(roll),
     total: usd(t),
     short: short ? `${usd(t - S.cash)} short` : '',
     off: idle0,
@@ -2826,7 +2857,7 @@ function cut() {
   job = null;
   S.busy = false;
   if (id !== 'repair') show(id, true);
-  done[id]();
+  (done[id] ?? done.drop)(id);
   wear();
 }
 const reveal = () =>
@@ -2837,8 +2868,7 @@ const reveal = () =>
     await play.paint();
   });
 async function toggle(id) {
-  const i = ITEMS.find((k) => k.id === id);
-  if (S.paid || (S.busy && !job) || price(i) == null) return;
+  if (S.paid || (S.busy && !job) || price(id) == null) return;
   cut();
   const on = (S.on[id] = !S.on[id]);
   S.touched[id] = true;
@@ -2857,13 +2887,6 @@ async function toggle(id) {
   }
   if (id === 'cham' && on) return reveal();
   S.aim = angle[id];
-  if (level(id)) {
-    if (on) {
-      bump(-2.6);
-      spark(at[id](), 40, 4);
-    }
-    return;
-  }
   if (!on) {
     show(id, false);
     bump(-1.8);
@@ -2872,10 +2895,53 @@ async function toggle(id) {
   await run(id, async () => {
     await wait(0.2);
     show(id, true);
-    await play[id]();
+    await (play[id] ?? play.drop)(id);
   });
 }
-const at = { bar: () => W3(2, 0.9, 0), engine: () => W3(1.2, 1.8, 0), tyres: () => W3(1.2, 0.5, 1.1) };
+// Where each part that drops on lands, for its sparks.
+const at = {
+  glove: () => W3(2, 0.9, 0),
+  magnet: () => W3(-1.6, 1.6, 0),
+  eject: () => W3(-0.3, 2.3, 0),
+  goose: () => W3(-0.3, 2.3, 0),
+  disco: () => W3(-0.3, 2.3, 0),
+};
+/** Takes `n` off the counter in the corner, with the hit on it. */
+function spend(n) {
+  const a = S.cash;
+  S.cash -= n;
+  $('cash').className = 'hit';
+  tween(
+    0.5,
+    (u) => {
+      $('m').textContent = Math.round(lerp(a, a - n, u)).toLocaleString('en-US');
+    },
+    0,
+    true,
+  ).then(() => {
+    $('cash').className = '';
+  });
+}
+/** Pay for another four parts. Whatever was being tried on and is not among them comes back off the car. */
+function reroll() {
+  const cost = S.offer.reroll;
+  if (S.paid || (S.busy && !job) || cost === null) return;
+  if (cost > S.cash) return sheet2d.shake('dice');
+  cut();
+  const was = S.offer.ids;
+  S.offer = host.onReroll(cost);
+  for (const id of was) {
+    if (S.offer.ids.includes(id)) continue;
+    if (S.on[id]) show(id, false);
+    delete S.on[id];
+    delete S.touched[id];
+  }
+  idle = 0;
+  bump(-1.2);
+  sheet2d.roll();
+  draw();
+  spend(cost);
+}
 // Out of the garage, paid or not. Whatever was only being tried on comes off once the screen is black.
 async function leave() {
   if (S.out) return;
@@ -2889,9 +2955,9 @@ async function leave() {
   $('black').className = '';
   await wait(0.45);
   if (S.paid) {
-    for (const { id } of ticked()) if (id !== 'repair') S.own[id] = level(id) + 1;
+    for (const id of ticked()) if (id !== REPAIR_ID) S.own[id] = 1;
     if (S.on.cham) S.paint = PAINT.cham;
-  } else for (const { id } of ticked()) if (id !== 'repair') show(id, level(id) > 0);
+  } else for (const id of ticked()) if (id !== REPAIR_ID) show(id, false);
   S.busy = false;
   running = !HOSTED;
   host.onLeave();
@@ -2903,24 +2969,12 @@ async function pay() {
   cut();
   job = null;
   if (!t) return;
-  const a = S.cash,
-    n = S.visit;
-  host.onPay(ticked().map((i) => i.id));
+  const n = S.visit;
+  host.onPay(ticked());
   S.paid = t;
-  S.cash -= t;
   S.busy = true;
   draw();
-  $('cash').className = 'hit';
-  tween(
-    0.5,
-    (u) => {
-      $('m').textContent = Math.round(lerp(a, a - t, u)).toLocaleString('en-US');
-    },
-    0,
-    true,
-  ).then(() => {
-    $('cash').className = '';
-  });
+  spend(t);
   await wait(0.2);
   bump(-3);
   spark(W3(0, 2.2, 0), 50, 5);
@@ -2947,9 +3001,9 @@ async function enter() {
   WORN = worn(S.health);
   S.damaged = S.health < 0.75; // enough to smoke
   Object.assign(dmg, WORN);
-  for (const { id } of TRACKS) show(id, level(id) > 0);
-  if (level('engine')) done.engine();
-  if (level('tyres')) done.tyres();
+  for (const { id } of PARTS) show(id, owned(id));
+  if (owned('engine')) done.engine();
+  if (owned('tyres')) done.tyres();
   S.rev = 0;
   draw();
   // Down on the floor with the taxi already aboard and its sign put away. A dip, then the ram fires: the sign
@@ -2988,33 +3042,40 @@ async function enter() {
   document.body.classList.remove('away');
 }
 $('go').onclick = pay;
+$('dice').onclick = reroll;
 $('exit').onclick = leave;
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') leave();
 });
 // Who is on the other side of the door. Alone, the page plays both parts: back in at once, wrecked
 // again, with another day's fares.
+const DICE = { int: (a, b) => a + Math.floor(Math.random() * (b - a + 1)) };
+const stock = (ids, rolls) => ({ ids, rolls, reroll: canReroll(S.own, ids) ? rerollPrice(rolls) : null });
 let host = {
   onPay() {},
+  onReroll: () => stock(drawOffer(DICE, S.own, S.offer.ids), S.offer.rolls + 1),
   onLeave() {
     S.visit++;
     S.cash += 600;
+    S.offer = stock(drawOffer(DICE, S.own), 0);
     enter();
   },
 };
+S.offer = stock(drawOffer(DICE, {}), 0);
 /**
- * The game's way in. `visit` is `{ cash, parts, health, day, no, safe }` — `parts` the levels fitted
- * and `safe` the screen's insets in px, which a frame cannot read for itself. `onPay(ids)` fires as the
- * stamp comes down, `onLeave()` once the screen is black.
+ * The game's way in. `visit` is `{ cash, parts, offer, health, day, no, safe }`: `parts` the ones fitted,
+ * `offer` what is for sale (`offer()` in game/upgrades.js) and `safe` the screen's insets in px, which a
+ * frame cannot read for itself. `onPay(ids)` fires as the stamp comes down, `onReroll(price)` as the dice
+ * are rolled and answers with the next offer, `onLeave()` once the screen is black.
  */
 window.garage = {
   /** True once the room is built and has been drawn: `open` then shows it at once. */
   ready: false,
   /** The graphics context went away (a phone does that to a page it has put aside). The room is not rebuilt: make another. */
   lost: false,
-  open({ cash, parts, health, day, no, safe = {} }, hooks) {
+  open({ cash, parts, offer, health, day, no, safe = {} }, hooks) {
     host = hooks;
-    Object.assign(S, { cash, own: { ...parts }, health, day, no, visit: 0, paint: parts.cham ? PAINT.cham : 0 });
+    Object.assign(S, { cash, own: { ...parts }, offer, health, day, no, visit: 0, paint: parts.cham ? PAINT.cham : 0 });
     for (const [k, v] of Object.entries(safe)) document.documentElement.style.setProperty(`--${k}`, `${v}px`);
     // The room outlives a visit, so whatever the last one was in the middle of is dropped. A dropped tween never resolves,
     // which is what stops an intro that was walked out on from picking up again in this one.
@@ -3046,7 +3107,7 @@ function readPad() {
     return fresh;
   };
   const y = pad.axes[1] ?? 0,
-    stops = [...document.querySelectorAll('.row:enabled, #go:enabled, #exit')],
+    stops = [...document.querySelectorAll('.row:enabled, #dice:enabled, #go:enabled, #exit')],
     at = stops.indexOf(document.activeElement);
   const step = hit('down', pad.buttons[13]?.pressed || y > 0.6) - hit('up', pad.buttons[12]?.pressed || y < -0.6);
   if (step) {
@@ -3441,6 +3502,7 @@ Object.assign(window.garage, {
   S,
   step,
   toggle,
+  reroll,
   reveal,
   size,
   manual: false,

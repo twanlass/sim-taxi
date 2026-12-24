@@ -85,7 +85,7 @@ import { createGraveyard, PATH_HALF as GRAVE_PATH_HALF } from '../src/city/grave
 import { plantedCrowns } from '../src/city/props.js';
 import { createBurgerRun } from '../src/game/burgerrun.js';
 import { createOvertakeCombo, OVERTAKE_BLIP_MS, OVERTAKE_GRACE } from '../src/game/overtake.js';
-import { createOpening, exitPath, entryPath, REPAIR_GAP } from '../src/game/opening.js';
+import { createOpening, exitPath, entryPath, standBack, NOSE_GAP, REPAIR_GAP } from '../src/game/opening.js';
 import { createDepotRun } from '../src/game/depotrun.js';
 import { spinTaxi, driftTaxi, kickDrift, DRIFT_KICK_WINDOW, DRIFT_MIN_V, DRIFT_ANGLE, DRIFT_EXIT, DRIFT_CHAIN, createTraffic, lightPhase, displayPhase, setPriorityJunction, isUnsignalised, ringAxisAt, placeCar, approachRoom, setClosedLanes, isLaneClosed, ROAD_Y, HOP_LEN, DRIFT_LAUNCH_LEN, DRIFT_LAUNCH_HEIGHT, onDriftLaunch, setBarrelRoll, setBigAirStyle, setAirPhysics, setLeafAir, megaRamp, planMegaAir, setHopStyle, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, HOP_MIN_V, STOP_SETBACK, SIGNAL_LEAD, SIGNAL_LINGER, wheelAnchors, WHEEL_R, STEER_MAX, SPEED, CAR_LEN, CAR_W, landingBounce, landingRoll, BOUNCE_DUR, TRUCK_W, SPAWN_CLEARANCE, POLICE_FLEET,
   LOCO_DEFAULTS, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, boostCruise, overdriveTop, MPH_PER_UNIT, locoWeave, locoWeaveFade, MIN_GAP, ENVELOPE, CIRCLE_OFFSET, DODGE_MARGIN, carGeometry, CABIN_TOP, copLaysRubber, uturnWindow } from '../src/sim/traffic.js';
@@ -3868,32 +3868,69 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
   // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
   {
-    const { TRACKS, REPAIR_ID, TEST_PRICE, repairPrice, armored, gearFor, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { PARTS, OFFER, REPAIR_ID, TEST_PRICE, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
     check('garage: a repair is free on a whole car and dearer the worse it is',
       repairPrice(1) === 0 && repairPrice(0.9) > 0 && repairPrice(0.1) > repairPrice(0.9), `$${repairPrice(0.9)} to $${repairPrice(0)}`);
-    check('garage: every level of a track costs more than the last',
-      TRACKS.every((t) => t.cost.every((c, k) => c > 0 && (k === 0 || c > t.cost[k - 1]))));
-    const share = (v) => armored(impactDamage(v), v, 3) / impactDamage(v);
-    check('garage: the bull bar halves a tailgate and does nothing for a head-on',
+    check('garage: every part has its own id, a price, a kind and two short lines',
+      new Set(PARTS.map((p) => p.id)).size === PARTS.length
+      && PARTS.every((p) => p.cost > 0 && p.kind in OFFER && p.does.length === 2 && p.does.every((d) => d.length <= 16)));
+    const share = (v) => armored(impactDamage(v), v, 1) / impactDamage(v);
+    check('garage: the ram bar halves a tailgate and does nothing for a head-on',
       share(8) < 0.55 && share(24) === 1 && armored(40, 8, 0) === 40, `x${share(8).toFixed(2)} at 8 u/s, x${share(24)} at 24`);
     check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : 1)));
+
+    // The offer: what is drawn, over a lot of draws, and what a roll of the dice does to it.
+    const dice = makeRng(seed + 743);
+    const kindOf = (id) => PARTS.find((p) => p.id === id).kind;
+    const left = (kind, parts = {}) => PARTS.filter((p) => p.built && p.kind === kind && !parts[p.id]).length;
+    const seen = new Set();
+    let honest = true;
+    for (let k = 0; k < 200; k++) {
+      const parts = Object.fromEntries(PARTS.map((p) => [p.id, dice.chance(0.3) ? 1 : 0]));
+      const first = drawOffer(dice, parts);
+      const next = drawOffer(dice, parts, first);
+      for (const ids of [first, next]) {
+        for (const id of ids) seen.add(id);
+        if (new Set(ids).size !== ids.length || ids.some((id) => parts[id] || !PARTS.find((p) => p.id === id).built)) honest = false;
+        for (const kind in OFFER) if (ids.filter((id) => kindOf(id) === kind).length !== Math.min(OFFER[kind], left(kind, parts))) honest = false;
+      }
+      // Whatever a roll could replace, it does.
+      for (const kind in OFFER) {
+        const kept = next.filter((id) => kindOf(id) === kind && first.includes(id)).length;
+        if (kept !== Math.max(0, Math.min(OFFER[kind], left(kind, parts)) * 2 - left(kind, parts))) honest = false;
+      }
+    }
+    check('garage: an offer is two useful and two fun parts, built and not owned, and a roll replaces all it can',
+      honest && PARTS.every((p) => seen.has(p.id) === p.built), `${seen.size} parts on sale`);
+
     const shop = createTaxiParts(store);
+    shop.load(true);
+    const up = shop.offer('shift 1', dice);
+    const again = shop.offer('shift 1', dice);
+    const rolled = shop.reroll(dice);
+    check('garage: one offer stands for the whole break, and each roll of the dice costs more',
+      String(up.ids) === String(again.ids) && up.reroll === rerollPrice(0)
+      && (rolled.reroll === null || rolled.reroll === rerollPrice(1)) && (TEST_PRICE !== null || rerollPrice(1) > rerollPrice(0)));
+    shop.fit([rolled.ids[0]]);
+    check('garage: a part that was bought is off the invoice', !shop.offer('shift 1', dice).ids.includes(rolled.ids[0]));
+    shop.clear();
     shop.load(true);
     const bill = shop.bill([REPAIR_ID, 'bar', 'engine'], 0.5);
     shop.fit(['bar', 'engine']);
-    shop.fit(['bar']);
     const later = createTaxiParts(store);
     later.load(true);
-    check('garage: Story keeps what it bought', bill === repairPrice(0.5) + (TEST_PRICE === null ? 140 : 2 * TEST_PRICE) && later.level('bar') === 2 && later.level('engine') === 1);
+    check('garage: Story keeps what it bought', bill === repairPrice(0.5) + partPrice('bar') + partPrice('engine')
+      && later.level('bar') === 1 && later.level('engine') === 1 && later.bill(['bar'], 1) === 0);
     later.load(false);
     later.fit(['tyres']);
     const third = createTaxiParts(store);
     third.load(true);
     check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
-    for (let k = 0; k < 9; k++) third.fit(['cham']);
-    check('garage: a finished track sells nothing more', third.level('cham') === 1 && third.bill(['cham'], 1) === 0);
+    for (const p of PARTS) third.fit([p.id]);
+    const bare = third.offer('sold out', dice);
+    check('garage: a taxi with everything is sold nothing more', bare.ids.length === 0 && bare.reroll === null);
     clearDay(store, 0, 50);
     const had = loadWeek(store).bank;
     check('garage: the bank pays what it has and no more', spendBank(store, had + 30) === had && loadWeek(store).bank === 0);
@@ -17029,6 +17066,23 @@ let chopperOrder; // likewise
     stand.lane.length - stand.s > CAR_LEN,
     `${(stand.lane.length - stand.s).toFixed(2)} units`);
   Object.assign(stand, was);
+
+  // In whatever the garage has bolted on. The ram bar stood 0.3 out through the shut door until the car
+  // was stood back by its nose.
+  {
+    const worn = createTaxiMesh();
+    const reach = [{}, { bar: 1 }, { bar: 1, engine: 1, tyres: 1 }].map((parts) => { worn.setParts(parts); return worn.noseReach(); });
+    const gaps = reach.map((r) => site.curtainX - (path.at(-standBack(r)).x + r));
+    check('the nose is behind the shut door with the ram bar on', reach[1] > reach[0] && gaps.every((g) => g > NOSE_GAP - 1e-6),
+      gaps.map((g) => g.toFixed(2)).join(', '));
+    const wheel = worn.group.getObjectByName('taxi-part-wheel-front-left');
+    const at0 = wheel.rotation.z;
+    worn.rollWheels(0.1);
+    const turned = wheel.rotation.z;
+    worn.rollWheels(5);
+    check('the garage wheels roll forwards with the road, and never fast enough to look backwards',
+      turned < at0 && turned - wheel.rotation.z > 0 && turned - wheel.rotation.z < Math.PI / 5);
+  }
 
   // --- Staging, and the state the depot is left in.
   //

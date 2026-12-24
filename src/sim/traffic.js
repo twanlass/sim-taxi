@@ -4479,6 +4479,7 @@ export function createTraffic(
     setHighlight: setTaxiHighlight, setSteer: setTaxiSteer, setLights: setTaxiLights,
     damage: taxiDamage, setDoor: setTaxiDoor, signLamp: taxiSignLamp, updateSign: updateTaxiSign,
     settleSign: settleTaxiSign, douseSign: douseTaxiSign, setParts: setTaxiParts, updatePaint: updateTaxiPaint,
+    rollWheels: rollTaxiWheels, noseReach: taxiNoseReach,
   } = createTaxiMesh();
   scene.add(taxiGroup);
 
@@ -8887,6 +8888,7 @@ export function createTraffic(
           taxiGroup.position.add(barrelUp).sub(barrelPivot);
         }
         updateTaxiPaint(car.yaw);
+        rollTaxiWheels(car.v * dt);
         setTaxiSteer(car.driftAmt ? car.driftSteer : car.wheelAngle);
         updateTaxiSign(dt, car.v);
         setTaxiLights(Math.max(car.brakeLevel, runningFor(car) * TAIL_FLOOR),
@@ -8975,7 +8977,7 @@ export function createTraffic(
   }
 
   return {
-    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, setCarCount, mesh,
+    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, setCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,
     /**

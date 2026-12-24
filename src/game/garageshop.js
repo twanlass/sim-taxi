@@ -73,11 +73,12 @@ export function createGarageShop({ ratio = () => 2, keep = true } = {}) {
 
   /**
    * Open for a visit (see `window.garage.open` for its shape). Call it on a black screen: it covers
-   * the page in one step. `onPay(ids)` as the invoice is stamped; `onLeave()` with the screen black
+   * the page in one step. `onPay(ids)` as the invoice is stamped; `onReroll(price)` as the
+   * dice are rolled, which answers with the new offer; `onLeave()` with the screen black
    * again, after which the frame fades off whatever is behind it. `onFail()` instead of either, if the
    * page never came.
    */
-  function open(visit, { onPay, onLeave, onFail }) {
+  function open(visit, { onPay, onReroll, onLeave, onFail }) {
     if (visiting) return;
     warm();
     clearTimeout(unused);
@@ -103,7 +104,7 @@ export function createGarageShop({ ratio = () => 2, keep = true } = {}) {
       const garage = room(own);
       if (garage?.ready) {
         own.contentWindow.focus();
-        garage.open({ ...visit, safe: safeInsets() }, { onPay, onLeave: () => close(onLeave, !keep) });
+        garage.open({ ...visit, safe: safeInsets() }, { onPay, onReroll, onLeave: () => close(onLeave, !keep) });
       } else if (failed(own) || performance.now() - since > LOAD_MAX) close(onFail, true);
       else setTimeout(wait, 50);
     };

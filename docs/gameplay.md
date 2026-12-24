@@ -4987,24 +4987,40 @@ the sheet and sends the taxi back out, past the door with the welding light unde
 off. `?garage=classic` is the visit without the room: the flat $25 repair
 [below](#repairs-at-the-depot), damaged cars only.
 
-| Row | On the taxi | What it does, by level | Price |
+Under the repair are **two useful parts and two fun ones, drawn at random, and the dice**: a paid roll
+that swaps them for others (Tyler, 2026-12-24). Every part is a **single buy** that stays on for the
+run. There are no levels.
+
+| Part | Kind | What it does | Price |
 |---|---|---|---|
-| Repairs | the damage goes | full HP | $10 to $40, by how much is missing |
-| HP | bull bar; fog lamps; side rails and a top hoop | 20 / 35 / 50% off small hits | $60 / 140 / 280 |
-| Speed | hot rod motor and side pipes; a pulley; stacks | top speed +6 / 12 / 18%, pull +10 / 20 / 35%, gas and Loco both | $80 / 180 / 350 |
-| Handling | chrome wheels; whitewalls; gold | grip +15 / 30 / 50%, turning circle −6 / 12 / 18% | $60 / 140 / 260 |
-| Mystery | chameleon paint | riders wait 25% longer | $500 |
+| Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing |
+| Ram bar `bar` | useful | half off small hits | $120 |
+| Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both | $180 |
+| Chrome wheels `tyres` | useful | grip +50%, turning circle −18% | $120 |
+| Boxing glove `glove` | useful | punches cars out of the way | $200, not built |
+| Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $200, not built |
+| Ejector seat `eject` | fun | drop-offs without stopping | $150, not built |
+| Chameleon `cham` | fun | riders wait 25% longer | $150 |
+| Roof goose `goose` | fun | honks, and bites whoever chases you | $90, not built |
+| Disco sign `disco` | fun | the sidewalks dance | $60, not built |
+| The dice | always there | another four parts | $20, then $20 more each roll that break |
 
-The stock is `game/upgrades.js`, with the reasons for each effect's shape. The two that matter:
+The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **HP never touches a big hit.** The bar's share runs out between 10 and 22 u/s of impact, so a
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. With the four above
+  that means two useful parts and the chameleon, until the rest land.
+- **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
+  shows the same four, less what was bought, so the only way to new ones is the dice.
+- **A roll replaces everything it can.** A part comes back only when there are not enough others of its
+  kind. With nothing else left the dice are out of play, and the line says so.
+- **The ram bar never touches a big hit.** Its share runs out between 10 and 22 u/s of impact, so a
   tailgate costs half and a flat-out T-bone or a head-on still ends the run.
-- **Mystery is patience and not a fare multiplier.** A multiplier pays for itself, which makes buying
-  it first the only right answer.
+- **The chameleon is patience and not a fare multiplier.** A multiplier pays for itself, which makes
+  buying it first the only right answer.
 
-**Every upgrade costs $1 for now**, for testing (`TEST_PRICE` in `game/upgrades.js`, Tyler 2026-12-24); the
-table is what they go back to. **All of the prices are a first guess** and the first thing to tune. Everything costs $2,050 and the
-week's four targets come to $1,100, so one week should buy some of it and not all of it.
+**Every part and every roll costs $1 for now**, for testing (`TEST_PRICE` in `game/upgrades.js`, Tyler
+2026-12-24); the table is what they go back to. **All of the prices are a first guess** and the first
+thing to tune.
 
 **Who pays.** In Story the wallet is the cash banked by earlier days plus this shift's, and the bank
 goes first. Money spent out of the shift still counts toward the day's target and the score
@@ -5023,9 +5039,10 @@ without that it opened again behind every drive-out. A rider still has to be dro
 **Handling does nothing in tap mode**, where the taxi takes every corner on rails. Speed does: it is on
 the car (`taxi.motor`) as well as in free driving.
 
-**The taxi on the lift is the street's own** (`src/garage/streettwin.js`), as a look test. It wears every
-level's own parts, where the close-up taxi (`taximid.js`) has one look a track. The close-up one is
-still built, undrawn: the animations play on it and the street's copies them each frame. The street's
+**The taxi on the lift is the street's own** (`src/garage/streettwin.js`), as a look test. The
+close-up taxi (`taximid.js`) is still built, undrawn: the animations play on it and the street's copies
+them each frame. A part the close-up one has no model of drops on from above: it is whatever
+`taxi.partMesh(id)` answers with (geometry/taxi.js), standing on its own origin. The street's
 borrows four things from it that only show this close: the room reflected in glass and chrome, the lit
 headlights, fog lamps and tail lights, and the lettered plates.
 `?garagetaxi=classic` draws the close-up one instead.
@@ -5046,15 +5063,18 @@ and the wheels are the ones the player just bought. Whatever has to be read at p
 than it is. Its proportions are the `STREET` numbers, tuned on the taxi bench (`taxibench/`, a page with
 both cars side by side and a slider each).
 
-Each upgrade is one mesh, a level each, on the shell's material. The garage's wheels replace the stock
+Each part is one mesh on the shell's material. (The shop sells level 1 of each; the bench can still build the old levels 2 and 3.) The garage's wheels replace the stock
 ones: the stock rears sit at the end of the shell's geometry and are left out of its draw range. With the
 motor in, the bonnet has a hole through it and no longer springs open when the car is damaged, and with
-the bar on it is the back bumper that drags. The chameleon paint repaints the car's yellow vertices as its
+the bar on it is the back bumper that drags. The new
+wheels roll with the road (`rollWheels`; the stock steel ones look the same all the way round, so they
+don't), and the car stands further back behind the depot's door by whatever its nose has gained
+(`standBack` in `game/opening.js`). The chameleon paint repaints the car's yellow vertices as its
 heading changes. `?taxibody=classic` is the box-built car and its own set of parts
 (`geometry/taxiparts.js`), and `?taxitrim=classic` on top of that takes off its round lamps and arch lips.
 
-`__taxi.garageShop.visit()` drives straight in, and `.wear({ bar: 3, cham: 1 })` bolts parts on for
-free.
+`__taxi.garageShop.visit()` drives straight in, and `.wear({ bar: 1, cham: 1 })` bolts parts on for
+free, and `.offer()` is what is for sale.
 
 ## Repairs at the depot
 
