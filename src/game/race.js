@@ -554,6 +554,8 @@ export function createRivalMesh() {
  * @param lateReveal false for `?racereveal=classic`: the finish is down before the camera pans to it
  * @param snapCut false for `?racecut=classic`: the winner pulls up for WINNER_HOLD_CLASSIC before the cut
  * @param firstDue the drop-off the first racer turns up at, overriding DROPS_BETWEEN — Demo mode's 1
+ * @param dueNow   `() => boolean|null` — says outright whether a racer is due, in place of the delivery
+ *                 count (Arcade offers one off duty); null leaves it to the count
  * @param loco     `() => boolean` — is the Loco pill down right now; read through the count for the
  *                 rocket start
  * @param rocketStart false for `?rocketstart=classic`: the pill on the "2" is no different at the green
@@ -565,7 +567,7 @@ export function createRace({
   rng, scene, traffic, routeTo, blocked = () => false, interrupted = () => false, canStart = () => true,
   seen = () => false, delivered = () => 0, onEvent = () => {}, soon = false, bass = () => 0,
   hydraulics = true, readyGate = true, lateReveal = true, snapCut = true,
-  firstDue = null, loco = () => false, rocketStart = true, fishtail = true, midFlag = false,
+  firstDue = null, dueNow = () => null, loco = () => false, rocketStart = true, fishtail = true, midFlag = false,
 }) {
   const taxi = traffic.taxi;
   // Everything the player sees off the car goes through here, so the pumps hear it first.
@@ -1470,7 +1472,7 @@ export function createRace({
 
     switch (state.phase) {
       case 'waiting':
-        if (!blocked() && delivered() >= state.dueAt) {
+        if (!blocked() && (dueNow() ?? delivered() >= state.dueAt)) {
           state.cooldown -= dt;
           if (state.cooldown <= 0 && !summon()) state.cooldown = RETRY_WAIT;
         }
@@ -1678,6 +1680,12 @@ export function createRace({
     occluders: rival.occluders,
     /** Where the bubble pins: the rival's roof, or null with no rival on the road. */
     rivalAt: () => (state.car ? { x: state.car.x, z: state.car.z } : null),
+    /** The offer lapses (the break it was made in is over): the racer drives off, a race on carries on. */
+    withdraw: () => {
+      if (state.phase !== 'offer') return;
+      offerOff(state.car);
+      leave();
+    },
     /** Called off a run ending, so a race cannot outlive it. */
     abandon: () => {
       if (state.phase === 'waiting' || state.phase === 'leaving') return;

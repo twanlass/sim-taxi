@@ -56,7 +56,8 @@ import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
 import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '../src/game/robotaxi.js';
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
-import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS } from '../src/game/waves.js';
+import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
+import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
 import { ROBO_SPEED } from '../src/sim/traffic.js';
@@ -24125,6 +24126,72 @@ let chopperOrder; // likewise
   const k7 = kerbOver(90);
   check('waves: a live board tops the kerb up to the wave\'s size and no further',
     k1 === kerbSize(1) && k7 === kerbSize(7), `wave 1: ${k1} waiting at most (want ${kerbSize(1)}), wave 7: ${k7} (want ${kerbSize(7)})`);
+}
+
+// Timed shifts (game/waves.js SHIFT_CLOCK) and what their breaks offer (game/breakevents.js).
+{
+  const ns = [1, 2, 3, 4, 5, 6, 7, 12];
+  check('timed shifts: a one-rider warm-up, then quota and cops only climb',
+    timedQuotaFor(1) === 1 && shiftClockFor(1) < shiftClockFor(2) && patrolsFor(1) === 0 && patrolsFor(99) === 3
+    && ns.every((n, k) => k === 0 || (timedQuotaFor(n) > timedQuotaFor(ns[k - 1]) && patrolsFor(n) >= patrolsFor(ns[k - 1]))),
+    `quota ${ns.map(timedQuotaFor).join(',')} · cops ${ns.map(patrolsFor).join(',')}`);
+
+  const w = createWaves({ timed: true });
+  w.delivered({ elapsed: 0 });
+  w.delivered({ elapsed: 10 });
+  w.state.shiftLeft = 0.01;
+  w.tick(1, 50);
+  const outcome = w.buzzer({ aboard: false, elapsed: 50 });
+  w.delivered({ elapsed: 55, count: 2 });
+  const carried = w.state.cleared;
+  const before = w.breakLeft(55);
+  for (let t = 55; t < 115; t += 1) w.holdBreak(1, t + 1);
+  const after = w.breakLeft(115);
+  w.holdBreak(1, 200);
+  check('timed shifts: an errand stops the break\'s countdown, and a rider carried over it counts to the next shift',
+    outcome === 'cleared' && carried === 2 && Math.abs(before - after) < 1e-9 && w.breakLeft(200) === 0,
+    `break ${before.toFixed(1)}s left before a 60s errand, ${after.toFixed(1)}s after, ${carried} counted`);
+
+  let shift = 2;
+  let on = true;
+  const ev = createBreakEvents({ rng: makeRng(seed + 795), shift: () => shift, onBreak: () => on });
+  const seen = [];
+  for (shift = 2; shift < 2 + EVENTS.length; shift++) seen.push(ev.current());
+  const name = ev.current();
+  ev.take();
+  const again = ev.open(name);
+  on = false;
+  check('break events: each comes round before any repeats, once a break, and never during a shift',
+    new Set(seen).size === EVENTS.length && !again && ev.current() === null, seen.join(','));
+
+  // Live: the bank rider turns up off duty with the kerb shut, and is gone when the shift starts.
+  setCityOccluders(buildings.mesh);
+  const bScene = new THREE.Scene();
+  const bTraffic = createTraffic(makeRng(seed + 796), bScene, 24, 24);
+  for (let step = 0; step < 120; step++) bTraffic.update(1 / 60);
+  const bw = createWaves({ timed: true });
+  let busy = false;
+  const bFares = createFareSystem(makeRng(seed + 797), bScene, {
+    race: () => true, waves: () => bw, bankOpen: () => bw.breakLeft(bFares.state.elapsed) > 0, breakBank: () => bw.breakLeft(bFares.state.elapsed) > 0, errand: () => busy,
+  });
+  const at = { i: bTraffic.taxi.i > 2 ? 0 : 4, j: bTraffic.taxi.j > 2 ? 0 : 5 };
+  bFares.setBankStop({ x: lineX(at.i) + 8, z: lineZ(at.j) + 8, away: { x: 1, z: 0 }, junction: at, tight: true });
+  bFares.state.delivered = 2;
+  bw.state.wave = 2;
+  bw.state.shiftLeft = 120;
+  bw.state.holdUntil = BREAK_SECONDS;
+  const step = (secs) => { for (let k = 0; k < secs * 60; k++) { bTraffic.update(1 / 60); bFares.update(1 / 60, bTraffic.taxi); } };
+  step(5);
+  const offered = bFares.state.fares.map((f) => Boolean(f.bank)).join();
+  busy = true;
+  step(30);
+  const held = bw.breakLeft(bFares.state.elapsed);
+  busy = false;
+  step(BREAK_SECONDS);
+  check('break events: the bank rider comes off duty, alone, and leaves as the shift starts',
+    offered === 'true' && Math.abs(held - (BREAK_SECONDS - 5)) < 0.1
+    && bFares.state.fares.length > 0 && !bFares.state.fares.some((f) => f.bank),
+    `off duty [${offered}], ${held.toFixed(1)}s left after a 30s errand, then ${bFares.state.fares.length} ordinary riders`);
 }
 
 // Ride share (game/rideshare.js): the hidden tally on its own, then the two things it drives in

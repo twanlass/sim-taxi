@@ -1422,6 +1422,7 @@ const ROAD_BUMP_GAP = 5;
 const ROAD_BUMP_PITCH = 0.42;   // rad/s into pitchV at cruise — peaks ~0.05 rad through ω ≈ 7.7
 const ROAD_BUMP_ROLL = 0.55;    // rad/s into cornerRollV at cruise — peaks ~0.035 rad through ω = 13
 const ROAD_BUMP_TOP = 2.2;      // the speed scale stops growing here (multiples of SPEED)
+const ROUGH_SIZE_MAX = 1.5;     // the most a rough surface (`car.rough`) scales one bump by
 let suspensionOn = true;
 export function setSuspension(name) {
   suspensionOn = name !== 'classic';
@@ -4163,6 +4164,8 @@ export function stageCar(car, x, z, yaw) {
   car.prevTravelled = car.travelled;
   car.prevSteerYaw = yaw;
   car.kerbLift = 0;
+  car.kerbRoll = 0;
+  car.kerbPitch = 0;
   car.stageSignal = null;
   car.stageLampsOff = false;
   car.knock = null;
@@ -4178,6 +4181,8 @@ export function releaseCar(car, d, i, j, back) {
   if (!placeCar(car, d, i, j, back)) return false;
   car.staged = false;
   car.kerbLift = 0;
+  car.kerbRoll = 0;
+  car.kerbPitch = 0;
   car.stageSignal = null;
   car.stageLampsOff = false;
   return true;
@@ -8599,12 +8604,15 @@ export function createTraffic(
         }
         if (car.travelled >= car.bumpAt) {
           const n = ++car.bumpN;
+          // `rough` (main.js `turfTyres`): a lawn is lumpier than a street — closer bumps, harder,
+          // with the size capped at ROUGH_SIZE_MAX so a drift across the park rocks rather than bucks.
+          const rough = car.rough ?? 1;
           const pace = Math.min(ROAD_BUMP_TOP, Math.max(0, car.v) / SPEED);
-          const size = 0.6 + 0.8 * bumpHash(n, 1);
+          const size = (0.6 + 0.8 * bumpHash(n, 1)) * Math.min(rough, ROUGH_SIZE_MAX);
           car.pitchV += (bumpHash(n, 2) < 0.5 ? -1 : 1) * ROAD_BUMP_PITCH * pace * size;
           car.cornerRollV += (bumpHash(n, 3) < 0.5 ? -1 : 1) * ROAD_BUMP_ROLL * pace * size;
           // Never more than one per frame, and none banked up behind a teleport.
-          car.bumpAt = Math.max(car.bumpAt, car.travelled) + ROAD_BUMP_GAP * (1 + bumpHash(n, 4));
+          car.bumpAt = Math.max(car.bumpAt, car.travelled) + ROAD_BUMP_GAP * (1 + bumpHash(n, 4)) / rough;
         }
       }
       if (car.uturn?.kind === 'spin' && dt > 0) {
@@ -8938,7 +8946,12 @@ export function createTraffic(
         // 'YXZ' — not the default — for the same reason the ambient euler below says so. See the
         // note there: with the default order the roll is applied about the *world* X axis, which
         // only doubles as the car's own axis when it happens to be driving east.
-        taxiGroup.rotation.set(roll, car.yaw, shownPitch, BODY_EULER_ORDER);
+        // The kerb lean (game/freedrive.js KERB_TRACK) goes on after the sagitta lift above, not into
+        // `roll`/`shownPitch` before it: it is the road under the wheels tilting, like `deckPitch`,
+        // and `kerbLift` is already the mean of the four wheels' heights, so lifting by its sagitta
+        // too would float the low side off the road.
+        taxiGroup.rotation.set(roll + (car.kerbRoll || 0), car.yaw, shownPitch + (car.kerbPitch || 0),
+          BODY_EULER_ORDER);
         if (barrel !== 0) {
           // Post-multiplied, so the turn is about the body's own long axis *after* the pitch — a
           // roll folded into the euler's X turns about the unpitched axis and wobbles the nose.

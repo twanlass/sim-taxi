@@ -1015,6 +1015,10 @@ export function createFareSystem(rng, scene, {
   // Arcade survival's waves (game/waves.js), or null for the continuous race (`?arcade=classic`,
   // Story, the tools). Read live for the same reason `race` is. Only consulted while `race()` holds.
   waves = () => null,
+  // Off duty in Arcade's timed shifts: may the bank rider turn up (game/breakevents.js), and does an
+  // event or the garage have the taxi, which stops the break's countdown (waves.js `holdBreak`)?
+  breakBank = () => false,
+  errand = () => false,
   // The taxi's health as a 0..1 fraction, for the waves' tuner (a battered taxi eases the clocks).
   taxiHealth = () => 1,
   // A waiting rider whose clock is held — a robo-taxi has locked on to them (main.js). Read every
@@ -1462,7 +1466,8 @@ export function createFareSystem(rng, scene, {
     // taxi is, so the robbery is on the board in time to be the 3rd or 4th ride. The
     // junction tests below still hold — they keep two riders off one corner — and only ever delay
     // it a spawn, since the board turns over.
-    const forced = forceBank();
+    // Off duty the break is short and the bank is its one event, so it is there from the start of it.
+    const forced = forceBank() || breakBank();
     // Within reach, by the same box an ordinary spawn is drawn from...
     if (!forced && (Math.abs(junction.i - near.i) > SPAWN_RADIUS || Math.abs(junction.j - near.j) > SPAWN_RADIUS)) return false;
     // ...and not on a junction another fare, the courier or the taxi's next turn has spoken for.
@@ -2457,11 +2462,27 @@ export function createFareSystem(rng, scene, {
         if (spawned.vip) lastVipAt = state.elapsed;
         emit('spawned', spawned);
       }
+    } else if (breakBank() && !concealed()) {
+      // Off duty the kerb is shut (`shouldRefill`), and the bank rider is the one who still turns up.
+      const near = spawnBias(taxiCar);
+      if (wantsBank(taxiCar, near)) {
+        const spawned = spawnFare(taxiCar, near, false, true);
+        if (spawned) { spawned.offDuty = true; emit('spawned', spawned); }
+      }
     }
 
     state.elapsed += dt;
+    const shifts = race() ? waves() : null;
+    if (shifts?.timed) {
+      if (state.paused || errand()) shifts.holdBreak(dt, state.elapsed);
+      // Nobody came for the bank rider: they go as the next shift starts, at no cost.
+      else if (!shifts.holding(state.elapsed)) {
+        for (const fare of live) if (fare.offDuty && fare.stage === 'waiting') clear(fare);
+      }
+    }
 
     for (const fare of live) {
+      if (!state.fares.includes(fare)) continue;
       const { passenger, marker } = fare.slot;
 
       // Wave the waiting rider. Driven off sim time so it stays deterministic for screenshots.
@@ -2532,7 +2553,8 @@ export function createFareSystem(rng, scene, {
       // Survival's break between waves holds every clock, aboard too: it is time to get to the
       // garage or take a quest, and a rider left on the kerb would spend it for you (game/waves.js).
       const held = (fare.stage === 'waiting' && clockHeld(fare))
-        || (race() && Boolean(waves()?.clocksHeld(state.elapsed)));
+        // A getaway keeps its own clock through a break: it is the event, not something waiting on it.
+        || (race() && !fare.robber && Boolean(waves()?.clocksHeld(state.elapsed)));
       if (!state.paused && !fare.clockless && !(hush && fare.stage === 'waiting') && !held) fare.timeLeft -= dt;
 
       // One clock, one body, wherever the fare currently is. The seconds never reset across the
@@ -2749,8 +2771,9 @@ export function createFareSystem(rng, scene, {
         // Survival counts the drop-off toward the wave and lets the tuner read how it went — the
         // share of the clock left and the combo it paid at. A cleared wave is its own event, after
         // the drop-off's, so the pop lands before the banner.
+        // A getaway is an off-duty event, not a rider of the shift's.
         const wave = race() ? waves() : null;
-        if (wave) {
+        if (wave && !(wave.timed && fare.robber)) {
           const next = wave.delivered({
             margin: fare.limit > 0 ? fare.timeLeft / fare.limit : 0,
             mult: verdict.mult,

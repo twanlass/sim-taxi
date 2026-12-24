@@ -1945,6 +1945,8 @@ its own way back. The app now does the same, from the same code.
   `Camera.basis()`, lifted 60 units toward the eye, scaled to 32pt across). `FarePointers.edgePie`
   does the arithmetic, `GameBridge` applies it each frame and zeroes any crystal it did not slide,
   and the small arrow at the pie's rim is `FarePointer.edge`, faded as the disc enters the frame.
+  Pies are clamped first and spread along the band (`FarePointers.spreadAlongBand`, 48pt) before
+  any is placed, so two riders in the same direction do not stack.
 - **Talkers' tags** (main.js `onEdgeTap`, `lookAtTalker`). The depot line's tag at the edge rides
   the camera to the garage and tops up the line (`ShellWire.depotEdgeTap`). The racer's tag at the
   edge chases the racer while it offers, and the first tap asks (`StoryWire.raceEdgeTapped`).
@@ -2669,3 +2671,10 @@ Joystick mode's lean out of a turn and the road bumps in both modes
 `Sim/TrafficUpdate.swift`, `Car.leanYaw`/`bumpAt`/`bumpN`. Render-only, the same arithmetic as
 the web. `Data/reels.json` re-written (`node tools/cliptrace.mjs --reels`), since the move-card reels
 carry the body pose. Ported in the cloud, **uncompiled**.
+
+## The kerb lean (port of the Joystick kerb lean)
+
+`FreeDrive.swift` lifts each wheel on its own (`KERB_TRACK`, `wheelLift`) and writes `Car.kerbRoll`
+/`kerbPitch` beside `kerbLift`; `TrafficUpdate.swift` puts them on the taxi's rotation after the
+sagitta lift, as traffic.js does ([traffic.md](traffic.md#the-taxis-suspension)). Ported in the
+cloud, **uncompiled**.
