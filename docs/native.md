@@ -2669,3 +2669,10 @@ Joystick mode's lean out of a turn and the road bumps in both modes
 `Sim/TrafficUpdate.swift`, `Car.leanYaw`/`bumpAt`/`bumpN`. Render-only, the same arithmetic as
 the web. `Data/reels.json` re-written (`node tools/cliptrace.mjs --reels`), since the move-card reels
 carry the body pose. Ported in the cloud, **uncompiled**.
+
+## The kerb lean (port of the Joystick kerb lean)
+
+`FreeDrive.swift` lifts each wheel on its own (`KERB_TRACK`, `wheelLift`) and writes `Car.kerbRoll`
+/`kerbPitch` beside `kerbLift`; `TrafficUpdate.swift` puts them on the taxi's rotation after the
+sagitta lift, as traffic.js does ([traffic.md](traffic.md#the-taxis-suspension)). Ported in the
+cloud, **uncompiled**.

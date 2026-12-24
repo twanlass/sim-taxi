@@ -4163,6 +4163,8 @@ export function stageCar(car, x, z, yaw) {
   car.prevTravelled = car.travelled;
   car.prevSteerYaw = yaw;
   car.kerbLift = 0;
+  car.kerbRoll = 0;
+  car.kerbPitch = 0;
   car.stageSignal = null;
   car.stageLampsOff = false;
   car.knock = null;
@@ -4178,6 +4180,8 @@ export function releaseCar(car, d, i, j, back) {
   if (!placeCar(car, d, i, j, back)) return false;
   car.staged = false;
   car.kerbLift = 0;
+  car.kerbRoll = 0;
+  car.kerbPitch = 0;
   car.stageSignal = null;
   car.stageLampsOff = false;
   return true;
@@ -8938,7 +8942,12 @@ export function createTraffic(
         // 'YXZ' — not the default — for the same reason the ambient euler below says so. See the
         // note there: with the default order the roll is applied about the *world* X axis, which
         // only doubles as the car's own axis when it happens to be driving east.
-        taxiGroup.rotation.set(roll, car.yaw, shownPitch, BODY_EULER_ORDER);
+        // The kerb lean (game/freedrive.js KERB_TRACK) goes on after the sagitta lift above, not into
+        // `roll`/`shownPitch` before it: it is the road under the wheels tilting, like `deckPitch`,
+        // and `kerbLift` is already the mean of the four wheels' heights, so lifting by its sagitta
+        // too would float the low side off the road.
+        taxiGroup.rotation.set(roll + (car.kerbRoll || 0), car.yaw, shownPitch + (car.kerbPitch || 0),
+          BODY_EULER_ORDER);
         if (barrel !== 0) {
           // Post-multiplied, so the turn is about the body's own long axis *after* the pitch — a
           // roll folded into the euler's X turns about the unpitched axis and wobbles the nose.
