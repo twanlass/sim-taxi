@@ -37,7 +37,7 @@ export const PARTS = Object.freeze([
   { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 200, does: ['Riders fly off', 'the curb to you'], built: true },
   { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 150, does: ['Riders leave by', 'the roof'], built: true },
   { id: 'cham', name: 'Chameleon', kind: 'fun', cost: 150, does: ['Cops lose you', 'twice as fast'], built: true },
-  { id: 'goose', name: 'Roof goose', kind: 'fun', cost: 90, does: ['Honks. Bites', 'who chases you'], built: true },
+  { id: 'goose', name: 'Roof goose', kind: 'fun', cost: 90, does: ['Its squawk', 'stuns cops'], built: true },
   { id: 'disco', name: 'Disco sign', kind: 'fun', cost: 60, does: ['Sidewalks', 'start dancing'], built: true },
   { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 60, does: ['A very', 'big hat'], built: true },
 ].map((p) => Object.freeze(p)));

@@ -24,6 +24,11 @@ export const GLOVE = Object.freeze({
   rest: 0.4,
   // 15% more of `GLOVE_REACH` than the first build's 2.3 (Tyler, 2026-12-24).
   reach: 2.91,
+  /** Cocked for the next punch (game/streetparts.js): the coil shut, back and up toward the hood, tipped back. */
+  shut: 0.12,
+  cockX: -0.8,
+  cockY: 0.62,
+  cockTilt: 0.5,
   /** From the end of the coil to the front of the fist. */
   depth: 1.32,
 });

@@ -5185,7 +5185,7 @@ run. There are no levels.
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $200 |
 | Ejector seat `eject` | fun | riders leave through the roof, from further off | $150 |
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $150 |
-| Roof goose `goose` | fun | honks, and bites whoever chases you | $90 |
+| Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $90 |
 | Disco sign `disco` | fun | the sidewalks dance | $60 |
 | Sombrero `sombrero` | fun | a very big hat | $60 |
 | The dice | always there | another four parts | $20, then $20 more each roll that break |
@@ -5271,20 +5271,30 @@ drive and stay in `gearFor` (`game/upgrades.js`), and the chrome wheels are in t
 the taxi for testing without the shop, laid over whatever the shop fitted.
 
 **The boxing glove** (`glove`) is a big red glove on a coil spring off the front bumper
-(`geometry/boxingglove.js`). A car about to take the taxi's nose is punched sideways out of its line
-before the two touch: the taxi pays no HP and keeps its speed, and the car gets a dent and a stun. It is
-thrown up to 5.6 units off the taxi's line and up to 6 further down the road, goes over once in the air
-(`car.toss`, drawn only: the simulated car stays on the road) and comes down in dust, then sits for 2 s.
-Where a building is in the way it goes less far, never under 3.3, which is what clears the 2.31 envelope.
-A box truck goes 4.4 and only tips. The fist lands with the crash's own comic star at 0.62 size
-(`game/impact.js`), and the glove swings on its spring as the taxi turns, brakes and bumps
-(`game/partsprings.js`, which the magnet shares). A car
-square in front goes to the kerb, one crossing goes on the way it was heading. The glove fires off the
-gap that will be left when it lands, so it reaches out further the faster the two are closing, and it
-rearms in 0.3 s for the next car in a queue. Front only: a car turning into the flank or a cop ramming
-the boot is still a hit. A punched robo-taxi goes offline and drops its rider, as a ram does, and a box
-truck spills its load. While a car is on its way out (`gloved`), `sim/collisions.js` keeps the bodies
-apart but neither charges the taxi nor slows it.
+(`geometry/boxingglove.js`). A car about to take the taxi's nose is punched out of its line before the two
+touch: the taxi pays no HP and keeps its speed, and the car gets a dent and a stun. The glove fires off the
+gap that will be left when it lands, so it reaches out further the faster the two are closing. A car square
+in front goes to the kerb, one crossing goes on the way it was heading. The fist lands with the crash's own
+comic star at 0.62 size (`game/impact.js`), and the glove swings on its spring as the taxi turns, brakes and
+bumps (`game/partsprings.js`, which the magnet shares). A punched robo-taxi goes offline and drops its
+rider, as a ram does, and a box truck spills its load.
+
+*It aims.* The glove turns up to 47° either side of the nose (`AIM_MAX`) for a car it can touch, which takes
+in the next lane over. A car coming at the nose always has first call: nothing off to the side is punched
+while one is on its way. The flanks and the boot are still open.
+
+*It has a cool down.* After a punch it snaps back up over the hood and sits there cocked, trembling, until
+it can go again, 0.8 s from punch to punch (`GLOVE_REARM`). A car that reaches the nose in that time is an
+ordinary hit. How many shifts one glove lasts is undecided.
+
+*The punched car is a loose body* (`game/tumble.js`): a box with a mass and a spin that lands on whichever
+corner is lowest, bounces, tumbles, skids on its roof or side, comes back off walls and the river's railings,
+and bowls over cars it runs into, up to two links down a chain. A car queued in front of the punched one is
+aimed at, so a queue goes over like skittles. A box truck is 2.4 times the weight and mostly tips. One that
+ends up on its roof hops back onto its wheels, and all of them drive back to their lane. The lane model hears
+none of it: the car stays stunned on its lane, the body's place is its `knock` offset, and how it lies is
+`car.toss`, drawn only. While it is loose (`gloved`), `sim/collisions.js` keeps it off the taxi but neither
+charges the taxi nor slows it.
 
 **The rider magnet** (`magnet`) is a red horseshoe on the trunk (`geometry/magnet.js`,
 `game/magnet.js`). A waiting rider the taxi could collect is pulled off the kerb from 13 units away
@@ -5316,10 +5326,14 @@ nothing, and a full charge is about all one corner holds: it is a wide slide, an
 risks. Joystick mode only, like the handbrake drift. The wheels used to be grip and a tighter circle.
 
 **The roof goose** (`goose`, `game/goose.js`) looks about, honks at riders on the kerb within 12 units, and
-bites whatever is chasing the taxi: a cop with its lights on, or a car flagged `paparazzi`. Seven units from
-the taxi (`BITE_REACH`) the neck shoots out to them, throws them back and stuns them for 2.4 s, and it needs
-about 1.2 s before it can go again. One goose holds off one cop; two at once still get through. The honk is a pose and
-not a sound until there is a recording of one.
+squawks at whatever is chasing the taxi: a cop with its lights on, or a car flagged `paparazzi`, within 10
+units (`SQUAWK_REACH`). The neck draws back and then stretches out at them, the head and bill swell to nearly
+three times the size, and the boom box's music notes and rings of noise come out of the bill
+(`game/squawk.js`). Everything chasing within 37° of where it is facing is shoved back a little, rattles on its
+springs and is stunned for 2.6 s, so one squawk can stop two cops running side by side. It needs about 2 s
+from one to the next. It does the same to the getaway's helicopter while that has the taxi in its light: the
+light goes out and it spins and drops for three seconds (`stun` in `game/policeheli.js`), which is only for show, as
+the helicopter is. The squawk and the honk are silent until there are recordings of them. It used to bite.
 
 **The disco sign** (`disco`, `game/disco.js`) is a mirror ball in place of the taxi sign. It throws spots of
 coloured light round the car, and riders on the kerb and the court's players within 15 units (`DANCE_REACH`) dance

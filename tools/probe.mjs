@@ -117,10 +117,10 @@ import {
 import {
   findRoute as planRoute, setRoadworkLanes, setBlockedLanes, setHazardLanes, laneCost, serviceLaneCost,
 } from '../src/game/route.js';
-import { createGlove, gloveStretch } from '../src/game/streetparts.js';
+import { createGlove, gloveStretch, gloveCock } from '../src/game/streetparts.js';
 import { createMagnet, MAGNET_REACH } from '../src/game/magnet.js';
 import { createEjector, EJECT_REACH, hatchSwing } from '../src/game/ejector.js';
-import { createGoose, BITE_REACH } from '../src/game/goose.js';
+import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
 import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
 import { createTaxiDamage } from '../src/game/taxidamage.js';
@@ -3752,29 +3752,37 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     `${park.off.toFixed(2)} from the kerb, ${(park.frames / 60).toFixed(1)} s`);
   check('the hatch flips open and shuts again', hatchSwing(0) === 0 && hatchSwing(0.2) === 1 && hatchSwing(2) === 0);
 
-  // The roof goose (game/goose.js): bites what is chasing the taxi off its tail, once, and honks at riders.
+  // The roof goose (game/goose.js): squawks at what is chasing the taxi, stuns what is in front of the noise,
+  // and honks at riders.
   {
     const taxi = { x: 0, z: 0, yaw: 0, v: 14, staged: false, crashed: false };
     const chaser = (x) => ({ x, z: 1, yaw: 0, chase: 1, stun: 0, crashed: false, staged: false });
-    const run = (cars, kerb, fitted = true, seconds = 1.2) => {
+    const run = (cars, kerb, fitted = true, seconds = 1.2, flyers = []) => {
       let reach = 0;
+      let head = 0;
       let jaw = 0;
-      const did = { bite: 0, honk: 0 };
-      const goose = createGoose({ taxi, fitted: () => fitted, riders: () => kerb, chasers: () => cars,
-        pose: (p) => { reach = Math.max(reach, p.neck); jaw = Math.max(jaw, p.jaw); } });
+      const did = { squawk: 0, stun: 0, honk: 0 };
+      const goose = createGoose({ taxi, fitted: () => fitted, riders: () => kerb, chasers: () => cars, flyers: () => flyers,
+        pose: (p) => { reach = Math.max(reach, p.neck); head = Math.max(head, p.head); jaw = Math.max(jaw, p.jaw); } });
       for (const k in did) goose.listen(k, () => { did[k] += 1; });
       for (let f = 0; f < 60 * seconds; f++) goose.update(1 / 60);
-      return { ...did, reach, jaw };
+      return { ...did, reach, jaw, head };
     };
-    const close = chaser(-(BITE_REACH - 1));
-    const far = chaser(-(BITE_REACH + 1));
-    const bit = run([close, far], []);
-    check('the roof goose bites the chaser on the bumper: thrown back, stunned, and left alone after',
-      bit.bite === 1 && close.knock.vx < -7 && close.stun > 2 && !far.knock && bit.reach > 2,
-      `${bit.bite} bite, thrown ${close.knock?.vx.toFixed(1)} u/s, neck out to ${bit.reach.toFixed(1)}`);
-    check('...and nobody without it', run([chaser(-4)], [{ x: 4, z: 4 }], false).bite === 0);
+    const close = chaser(-(SQUAWK_REACH - 1));
+    const beside = { ...chaser(-(SQUAWK_REACH - 3)), z: -2 };
+    const far = chaser(-(SQUAWK_REACH + 4));
+    const front = chaser(6);
+    front.stun = 1;
+    const bit = run([close, beside, far, front], []);
+    check('the roof goose squawks once at what is chasing: neck out, head swollen, everything in the noise stunned',
+      bit.squawk === 1 && bit.stun === 2 && close.knock.vx < -3 && close.stun > 2 && beside.stun > 2 && !far.knock && !front.knock
+        && bit.reach > 1.6 && bit.head > 2.5,
+      `${bit.squawk} squawk, ${bit.stun} stunned, shoved ${close.knock?.vx.toFixed(1)} u/s, neck out to ${bit.reach.toFixed(1)}, head ${bit.head.toFixed(1)}x`);
+    const heli = { x: -9, y: 18, z: 9, stunned: false, stun() { this.stunned = true; } };
+    check('...and a helicopter overhead the same', run([], [], true, 1.2, [heli]).stun === 1 && heli.stunned);
+    check('...and nobody without it', run([chaser(-4)], [{ x: 4, z: 4 }], false).squawk === 0);
     const honk = run([], [{ x: 6, z: 5 }]);
-    check('the goose honks at riders on the kerb and bites none of them', honk.honk === 1 && honk.bite === 0 && honk.jaw > 0.5);
+    check('the goose honks at riders on the kerb and squawks at none of them', honk.honk === 1 && honk.squawk === 0 && honk.jaw > 0.5);
   }
 
   // The disco sign (game/disco.js): who is near enough to dance, and where its light may land.
@@ -6993,22 +7001,27 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
     let slowest = Infinity;
     let up = 0;
     let landed = 0;
-    glove.onLand((other) => { if (other === gLead) landed += 1; });
+    let over = 1;
+    let home = null;
+    const upright = new THREE.Vector3();
+    glove.listen('land', (other) => { if (other === gLead) landed += 1; });
     gCollisions.onBump(() => { hits += 1; });
     glove.onPunch(() => { punches += 1; });
-    for (let f = 0; f < 60 * 3; f++) {
+    for (let f = 0; f < 60 * 5; f++) {
       gTaxi.boost = true;
       combo.update(1 / 60, { held: true, brakeHeld: false });
       gTraffic.update(1 / 60);
       glove.update(1 / 60);
+      if (gLead.toss?.q) over = Math.min(over, upright.set(0, 1, 0).applyQuaternion(gLead.toss.q).y);
+      if (punches && home === null && !gLead.gloved) home = f;
       out = Math.max(out, glove.stretch());
-      up = Math.max(up, gLead.toss?.y ?? 0);
+      up = Math.max(up, glove.tumble.bodies().find((b) => b.car === gLead)?.peak ?? 0);
       const before = gTaxi.v;
       gCollisions.update(1 / 60);
       slowest = Math.min(slowest, gTaxi.v - before);
       lateral = Math.max(lateral, Math.hypot(gLead.knock?.x ?? 0, gLead.knock?.z ?? 0));
     }
-    return { hits, punches, out, lateral, slowest, up, landed, down: !gLead.toss, hp: gTaxi.hp, crashed: gTaxi.crashed };
+    return { hits, punches, out, lateral, slowest, up, landed, over, down: home !== null && !gLead.toss?.q, hp: gTaxi.hp, crashed: gTaxi.crashed };
   };
   {
     const bare = gloveStage(false);
@@ -7022,15 +7035,51 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
   {
     const car = gloveStage(true);
     const truck = gloveStage(true, true);
-    check('a punched car goes up and over and comes back down; a truck only tips',
-      car.up > 3 && car.landed === car.punches && car.down && car.lateral > 4.5 && truck.up > 0.5 && truck.up < 1 && truck.down,
-      `car ${car.up.toFixed(2)} up, ${car.lateral.toFixed(2)} away, ${car.landed} landings of ${car.punches}; truck ${truck.up.toFixed(2)} up`);
+    check('a punched car goes over, bounces, and ends back on its wheels; a truck barely leaves the road',
+      car.up > 1.5 && car.over < 0 && car.landed >= 2 && car.down && car.lateral > 4 && truck.up < 1.2 && truck.down,
+      `car ${car.up.toFixed(2)} up, leaning to ${car.over.toFixed(2)}, ${car.lateral.toFixed(2)} away, ${car.landed} knocks on the road; truck ${truck.up.toFixed(2)} up`);
+    // Two standing nose to tail, off the lane model: the glove reads nothing but where they are.
+    const taxi = { x: 0, z: 0, yaw: 0, v: 14, isTaxi: true };
+    const queue = [9, 14].map((x) => ({ x, home: x, z: 0, yaw: 0, v: 0, stun: 9 }));
+    const glove = createGlove({ cars: [taxi, ...queue], taxi, fitted: () => true });
+    let punched = 0;
+    let bowled = 0;
+    glove.onPunch(() => { punched += 1; });
+    glove.listen('bowl', (car) => { if (car === queue[1]) bowled += 1; });
+    let clear = 9;
+    for (let f = 0; f < 60 * 4; f++) {
+      taxi.x += taxi.v / 60;
+      for (const car of queue) { car.x = car.home + (car.knock?.x ?? 0); car.z = car.knock?.z ?? 0; car.yaw = car.knock?.yaw ?? 0; }
+      glove.update(1 / 60);
+      // Anything the taxi reaches must be loose, or it is a hit.
+      for (const car of queue) if (!car.gloved && Math.abs(car.x - taxi.x) < 3.4) clear = Math.min(clear, Math.abs(car.z));
+    }
+    check('a car punched into the one queued in front of it bowls that over too, and neither is there to hit',
+      punched === 1 && bowled === 1 && clear > 1.7, `${punched} punched, ${bowled} bowled, nearest ${clear.toFixed(2)} off the line`);
   }
   {
-    // The stretch: out, held, rung back to rest, and never further back than a squash of the coil.
-    const samples = Array.from({ length: 120 }, (_, k) => gloveStretch(k / 100));
-    check('the glove springs out, rings, and comes to rest',
-      gloveStretch(0.1) === 1 && gloveStretch(2) === 0 && Math.min(...samples) >= -0.06 && samples.some((v) => v < 0));
+    // Out, held, snapped back, then hauled up over the bumper until it can go again.
+    const cocked = Array.from({ length: 150 }, (_, k) => gloveCock(k / 100));
+    check('the glove springs out, cocks itself for the next one, and comes to rest',
+      gloveStretch(0.1) === 1 && gloveStretch(0.5) === 0 && gloveCock(0.1) === 0 && gloveCock(0.6) === 1
+      && gloveCock(1.4) === 0 && cocked.some((v) => v < -0.05));
+  }
+  {
+    // Off to the side: a car in the next lane is within its swing, one behind the nose is not, and it
+    // waits for the one coming at the nose rather than spend itself.
+    const stage = (others) => {
+      const taxi = { x: 0, z: 0, yaw: 0, v: 14, isTaxi: true };
+      const list = others.map(([x, z, yaw = Math.PI, v = 0]) => ({ x, z, yaw, v, stun: 0 }));
+      const glove = createGlove({ cars: [taxi, ...list], taxi, fitted: () => true });
+      const punch = glove.update(1 / 60);
+      return { hit: punch ? list.indexOf(punch.other) : -1, aim: (glove.update(1 / 60), glove.hang().aim) };
+    };
+    const left = stage([[6.6, -4]]);
+    const right = stage([[6.6, 4]]);
+    const saved = stage([[6.6, -4], [11, 0]]);
+    check('the glove swings to a car in the next lane, and saves itself for one in front',
+      left.hit === 0 && left.aim < -0.3 && right.aim > 0.3 && stage([[1, -4]]).hit === -1 && stage([[6.6, 8]]).hit === -1 && saved.hit === -1,
+      `aims ${left.aim.toFixed(2)} and ${right.aim.toFixed(2)} rad`);
   }
 
   // 1d. The overtake combo (game/overtake.js). Holding Loco behind a car on its own rams it — no

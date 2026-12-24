@@ -4328,7 +4328,8 @@ function applyKnock(car, dt) {
       const turn = Math.max(-ds / RECOVER_RADIUS, Math.min(ds / RECOVER_RADIUS, aim - h));
       h += turn;
       lat -= Math.sin(h) * ds;
-      lon -= lon * Math.min(1, ds / RECOVER_LON);
+      // Never faster than the car is going, or one thrown a long way up its lane rolls backwards.
+      lon -= Math.sign(lon) * Math.min(Math.abs(lon) * Math.min(1, ds / RECOVER_LON), ds * 0.6);
       k.yaw = h;
       // The lock that turn took, on the bicycle model the rest of the file steers by.
       car.wheelAngle = Math.max(-STEER_MAX, Math.min(STEER_MAX, Math.atan(WHEELBASE * turn / ds)));
@@ -8926,8 +8927,8 @@ export function createTraffic(
       // A pothole, faked. game/flatbed.js writes these on the one truck it owns to jolt it over
       // bumps that are not in the road; render-only like everything else in this block, and 0 (or
       // absent) on every other car.
-      roll += (car.joltRoll || 0) + (car.toss?.roll || 0);
-      const shownPitch = car.pitch + wheelieBoost + airPitch + deckPitch + (car.joltPitch || 0) + (car.toss?.pitch || 0);
+      roll += car.joltRoll || 0;
+      const shownPitch = car.pitch + wheelieBoost + airPitch + deckPitch + (car.joltPitch || 0);
       // How far the body is off the road and how it is pitched, for anything drawn at the car's
       // tailpipe — the Loco plume used to burn at road height under a taxi ten units up.
       car.shownLift = airY + deckY;
@@ -8990,7 +8991,7 @@ export function createTraffic(
       // drive-through crossed the lot at road height with its wheels sunk 0.38 into the slab —
       // invisible against dark asphalt, obvious once the lot was paved pale (2026-10-26).
       pos.set(car.x, ROAD_Y + bob + lift + mount + car.kerbLift + deckY + (car.jolt || 0)
-        // Punched off the road by the boxing glove, turning over as it goes (game/streetparts.js).
+        // Come down on the pavement, and driving off it again (game/tumble.js).
         + (car.toss?.y || 0), car.z);
       // The order is load-bearing and the default is wrong here. Three composes 'XYZ' as
       // Rx·Ry·Rz, so the roll lands *outside* the yaw and turns about the world X axis — which is
@@ -9000,6 +9001,11 @@ export function createTraffic(
       // same at every heading. (The two orders agree exactly at yaw 0, which is why the passing
       // lab — a road running due east — could never have caught this.)
       quat.setFromEuler(euler.set(roll, car.yaw, shownPitch, BODY_EULER_ORDER));
+      // Thrown by the boxing glove: a loose body with its own place and turn, and no springs under it.
+      if (car.toss?.q) {
+        pos.set(car.x + car.toss.x, ROAD_Y + car.toss.y, car.z + car.toss.z);
+        quat.copy(car.toss.q);
+      }
       matrix.compose(pos, quat, scl);
       // A car the taxi has dented keeps its body pose for game/cardamage.js, which hangs its lids
       // and lamp housings off it. Before the skin below zeroes `matrix`: the cruiser is drawn by

@@ -210,6 +210,7 @@ import { armored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
 import { partsFromUrl, createGlove } from './game/streetparts.js';
 import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
+import { createSquawk } from './game/squawk.js';
 import { createDisco, dancingAt } from './game/disco.js';
 import { ROOF_BACK } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
@@ -290,7 +291,7 @@ import { isNative } from './util/platform.js';
 import { tap as haptic, setHapticPrefs } from './util/haptics.js';
 import { createSfx, DASH, MUSIC_FADE_AT_HINT } from './game/sfx.js';
 import { attachContextRecovery } from './game/recovery.js';
-import { isCityConnected, GRID_I, GRID_J, MAX_SPAN, lineX, lineZ, opposite, nodeX, nodeZ } from './city/grid.js';
+import { isCityConnected, riverBanks, GRID_I, GRID_J, MAX_SPAN, lineX, lineZ, opposite, nodeX, nodeZ } from './city/grid.js';
 import { installRoadPaint, createRoadBrush, brush as roadBrushState, roadViewKeep } from './game/roadpaint.js';
 import { cityNetwork } from './city/roadnet.js';
 import { PALETTE, color as paletteColor, roadsClassic } from './palette.js';
@@ -4538,8 +4539,18 @@ const slideSparks = createSlideSparks({ sparks, group: traffic.taxiGroup, onStep
 // punched out of its line instead, and the taxi pays nothing. It is a bump for everything but the
 // HP and the star: the bump's sound, a smaller shake, the dent on the car it lands on, a box truck's load, and a
 // robo-taxi taken offline and its rider freed, as a ram does.
+const KERB_TOP = 0.35;
+/** Over the river and off its bridges, where a thrown car comes back off the railing. */
+function overRiver(x, z) {
+  const banks = riverBanks();
+  if (!banks || z < banks.z0 || z > banks.z1) return false;
+  return !bridgeLines().some((i) => { const s = bridgeSpan(i); return Math.abs(x - s.cx) < s.outer; });
+}
 const glove = createGlove({ cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.glove > 0,
-  group: traffic.taxiGroup, room: (x, z) => heightAt(x, z) < 0.8 });
+  group: traffic.taxiGroup,
+  room: (x, z) => heightAt(x, z) < 0.8 && !overRiver(x, z),
+  // The pavement or the road: a bench or a bin under it is not somewhere to stand.
+  ground: (x, z) => (heightAt(x, z) > 0.2 ? KERB_TOP : 0) + deckHeightAt(x, z).y });
 // The roof goose (shop part `goose`, game/goose.js): after anything on the taxi's tail.
 const goose = createGoose({
   taxi: traffic.taxi, fitted: () => wornParts.goose > 0, pose: traffic.poseGoose, back: ROOF_BACK,
@@ -4547,9 +4558,24 @@ const goose = createGoose({
   // Cops, and a celebrity's photographers (`paparazzi`, game/paparazzi.js). `chase` alone is not enough:
   // a fire engine and a street racer drive on it too, and neither is after the taxi.
   chasers: () => traffic.cars.filter((car) => car.chase > 0 && (car.police || car.paparazzi)),
+  // The getaway's helicopter, while it has the taxi in its light. It is only for show, so this is too.
+  flyers: () => (policeHeli?.state.mode === 'track' && (policeHeli.state.light > 0.5 || policeHeli.state.stun > 0) ? [policeHeli.flyer] : []),
 });
-goose.listen('bite', (car) => {
-  dust.burst(car.x, car.z, 0, 12, 0.5);
+// The squawk: the boom box's notes out of its bill, a rattle of the screen, dust off whoever it stuns.
+const squawk = createSquawk(scene);
+const gooseBill = { at: new THREE.Vector3(), way: new THREE.Vector3(), carry: new THREE.Vector3() };
+function updateSquawk(dt) {
+  const jaw = goose.loud() ? traffic.taxiPartMesh('goose')?.getObjectByName('taxi-part-goose-jaw') : null;
+  if (!jaw) { squawk.update(dt); return; }
+  const { taxi } = traffic;
+  jaw.parent.updateWorldMatrix(true, false);
+  gooseBill.way.set(1, 0, 0).transformDirection(jaw.parent.matrixWorld);
+  gooseBill.at.set(0.45, 0, 0).applyMatrix4(jaw.parent.matrixWorld);
+  gooseBill.carry.set(Math.cos(taxi.yaw) * taxi.v, 0, -Math.sin(taxi.yaw) * taxi.v);
+  squawk.update(dt, gooseBill);
+}
+goose.listen('stun', (hit) => {
+  if (hit.y === undefined) dust.burst(hit.x, hit.z, 0, 10, 0.5);
   controller.kickShake(BUMP_SHAKE);
   haptic('bump');
 });
@@ -4583,9 +4609,28 @@ glove.onPunch(({ other, x, z, closing, nx, nz }) => {
   if (other.robo && shareOn()) robotaxis.disable(other);
   if (other.isTruck && !other.flatbed) boxSpill.hit(other, closing, nx, nz);
 });
-glove.onLand((car) => {
-  dust.burst(car.x, car.z, 0, 12, 0.6);
-  controller.kickShake(BUMP_SHAKE * 0.5);
+// What becomes of it after that (game/tumble.js): a thump for each corner it lands on, sparks and grit as
+// it skids, and a smaller star for each car it bowls over.
+glove.listen('land', (car, speed) => {
+  const hard = Math.min(1, speed / 12);
+  dust.burst(car.x, car.z, 0, Math.round(5 + 8 * hard), 0.3 + 0.35 * hard);
+  controller.kickShake(BUMP_SHAKE * 0.5 * hard);
+});
+glove.listen('scrape', (car, v) => {
+  const way = Math.atan2(-v.z, v.x);
+  sparks.burst(car.x, ROAD_Y + 0.15, car.z, way, 2, Math.hypot(v.x, v.z) * 0.5);
+  dust.burst(car.x, car.z, way, 1, 0.3);
+});
+glove.listen('wall', (car, speed, { x, z }) => {
+  dust.burst(x, z, 0, 8, 0.4, { y: ROAD_Y + 0.8 });
+  sfx?.play('bump', { gain: Math.min(0.6, speed * 0.05) });
+});
+glove.listen('bowl', (other, speed, { x, z, nx, nz }) => {
+  sfx?.play('bump', { gain: Math.min(0.8, 0.3 + speed * 0.03) });
+  impact.fire(x, z, speed, { size: 0.45, y: ROAD_Y + 1.1 });
+  sparks.burst(x, ROAD_Y + 0.6, z, Math.atan2(-nz, nx), 6, 6);
+  carDamage.hit(other, x, z, { closing: speed });
+  if (other.isTruck && !other.flatbed) boxSpill.hit(other, speed, nx, nz);
 });
 collisions.onBump(({ x, z, closing, nx, nz, speed, rearEnd, other, taxiStruck, damage, hp, taxi,
   stalled }) => {
@@ -9710,6 +9755,8 @@ function resetRun({ toTitle = false } = {}) {
   magnet.reset();
   ejector.reset();
   goose.reset();
+  squawk.reset();
+  glove.reset();
   disco.reset();
   waves.reset();
   breakEvents.reset();
@@ -11017,6 +11064,7 @@ function tick() {
   magnet.update(dt);
   ejector.update(dt);
   goose.update(dt);
+  updateSquawk(dt);
   disco.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
