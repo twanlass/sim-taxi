@@ -4270,7 +4270,8 @@ const RACE_WATCH_ZOOM = 30;
 let raceSkid = null;
 let raceSkidAt = -Infinity;
 // How long the camera stays on the line once the money is up: popEarning's pop and flight
-// (560 + 380ms), so the zoom back out starts as the money lands.
+// (560 + 380ms), so the zoom back out starts as the money lands. Bills (`burstIntoBills`) are half way
+// to the pile by then, and it is HUD they are flying to, so the camera need not wait for them.
 const RACE_MONEY_MS = 940;
 let raceWatchTimer = 0;
 function settleRaceWatch() {
@@ -6883,7 +6884,7 @@ function counterScreenPos() {
  * positive delta and would otherwise bump green for money the player just spent. What the counter
  * is reacting to is the thing that flew into it, and only the caller knows which that was.
  */
-function rollMoneyTo(target, up = true) {
+function rollMoneyTo(target, up = true, ms = 0) {
   if (!hud.money) return;
   if (moneyRoll) cancelAnimationFrame(moneyRoll);
   const from = shownMoney;
@@ -6891,7 +6892,8 @@ function rollMoneyTo(target, up = true) {
   if (delta === 0) { hud.money.textContent = String(target); return; }
   // ~50ms per dollar so a $8 tick reads as a quick bump and a $35 one as a longer roll, clamped so
   // neither extreme feels wrong.
-  const dur = Math.min(700, Math.max(240, Math.abs(delta) * 50));
+  // A payout's bills pass their own: the digits climb for as long as bills are still landing.
+  const dur = Math.max(ms, Math.min(700, Math.max(240, Math.abs(delta) * 50)));
   const t0 = performance.now();
   const step = (now) => {
     // A frame's timestamp can be earlier than the call that asked for it, which rolled below zero.
@@ -6899,7 +6901,7 @@ function rollMoneyTo(target, up = true) {
     const eased = 1 - (1 - t) * (1 - t);
     shownMoney = Math.round(from + delta * eased);
     hud.money.textContent = String(shownMoney);
-    cashStack?.setMoney(shownMoney);
+    cashStack?.setMoney(shownMoney, target);
     if (t < 1) moneyRoll = requestAnimationFrame(step);
     else { shownMoney = target; moneyRoll = null; }
   };
@@ -6952,6 +6954,7 @@ function popEarning(amount, to = null) {
   ], { duration: 560, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
 
   rise.onfinish = () => {
+    if (amount > 0 && !to && burstIntoBills(el, amount)) return;
     // The target is resolved *at launch* rather than baked into a CSS keyframe, so a window resize
     // between deliveries still aims each flight at where the counter actually is now — and a car
     // flown to is wherever it has driven to by then.
@@ -6969,6 +6972,25 @@ function popEarning(amount, to = null) {
       rollMoneyTo(fares.state.money, amount >= 0);
     };
   };
+}
+
+/**
+ * A payout's number comes apart into banknotes that fly up and land on the pile beside the counter
+ * (`burst` in game/cashstack.js), wiped off left to right as they leave it, and the digits roll while
+ * they land. False when there is no pile to fly to (`?cashstack=classic`, reduced motion, a hidden
+ * HUD), and the number makes the trip itself.
+ */
+function burstIntoBills(el, amount) {
+  const r = el.getBoundingClientRect();
+  const ms = cashStack?.burst(
+    { left: r.left, top: r.top + r.height / 2, width: r.width }, amount, fares.state.money,
+    (rest) => rollMoneyTo(fares.state.money, true, rest),
+  ) ?? 0;
+  if (!ms) return false;
+  // Negative insets: the outline is painted outside the box, and an inset of 0 would shave it.
+  el.animate([{ clipPath: 'inset(-20% -20% -20% -20%)' }, { clipPath: 'inset(-20% -20% -20% 110%)' }],
+    { duration: ms, fill: 'forwards' }).onfinish = () => el.remove();
+  return true;
 }
 
 /**
@@ -7075,6 +7097,7 @@ function popComboPayout(fare) {
   document.body.append(el);
   const at = (scale, dy = 0) => `translate(-50%, -50%) translateY(${dy}px) scale(${scale})`;
   const flyHome = () => {
+    if (burstIntoBills(el, total)) return;
     const target = counterScreenPos() ?? { x: start.x, y: start.y - 74 };
     el.animate([
       { opacity: 1, transform: at(1) },
@@ -12255,13 +12278,13 @@ window.__taxi = {
   goose,
   /** The boxing glove (game/streetparts.js): `pose(1)` holds it out for a still, `onPunch` for a test. */
   glove,
-  /** The pile of notes by the counter (game/cashstack.js); `pay` moves the total and rolls it there. */
+  /** The pile of notes by the counter (game/cashstack.js); `pay` moves the total the way a fare does. */
   cashStack: cashStack ? {
     state: cashStack.state,
     sway: cashStack.sway,
     pay: (n) => {
       if (n < 0) fares.charge(-n); else fares.credit(n);
-      rollMoneyTo(fares.state.money, n >= 0);
+      popEarning(n);
     },
   } : null,
   /** Arcade survival's waves and tuner (game/waves.js); `on()` says whether this run plays them. */
