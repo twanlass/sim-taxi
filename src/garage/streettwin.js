@@ -8,7 +8,7 @@
 // a wheel has slid to, how far down the paint has come. So there is one set of moves, not two.
 import * as THREE from 'three';
 import { createTaxiMesh, TAXI_SCALE } from '../geometry/taxi.js';
-import { streetParts, STREET } from '../geometry/streettaxi.js';
+import { SIDE_PIPE, streetParts, STREET } from '../geometry/streettaxi.js';
 import { isGhostPart } from '../geometry/ghostoutline.js';
 import { PARTS } from '../game/upgrades.js';
 import { color } from '../palette.js';
@@ -143,7 +143,7 @@ export function createStreetTwin({ mid, kit }) {
     taxi,
     /** Where the side pipes end and which way they point, for the four flames: two to a pipe. */
     mouths: [-1, 1].flatMap((s) => [0, 1].map(() => (
-      { at: new THREE.Vector3(-0.51, 0.62, s * 0.92), to: new THREE.Vector3(-1, 0.02, s * 0.2).normalize() }))),
+      { at: new THREE.Vector3(SIDE_PIPE.x, SIDE_PIPE.y, s * SIDE_PIPE.side), to: new THREE.Vector3(-1, 0.02, s * 0.2).normalize() }))),
     /** Put this car where the close-up one is, wearing the street's version of whatever it has on. */
     follow(yaw) {
       const block = kit.engine.userData.block;

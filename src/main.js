@@ -169,7 +169,7 @@ import { createIris, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_BLACK_MS } from './game/ir
 import { recordRun, lastName, clearScores, loadScores, SHIFT_TABLE } from './game/highscores.js';
 import { loadLocoTuning, saveLocoTuning, clearLocoTuning } from './game/locostash.js';
 import {
-  TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK,
+  TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK,
   TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, TAXI_SCALE,
 } from './geometry/taxi.js';
 import { createDaylight, DAY_SECONDS } from './game/daylight.js';
@@ -1606,6 +1606,7 @@ function wearParts() {
   traffic.taxi.armor = gear.armor;
   traffic.taxi.motor = gear.top;
   traffic.taxi.noseReach = traffic.taxiNoseReach();
+  traffic.taxi.sidePipes = garageParts.level('engine') ? TAXI_SIDE_PIPES : null;
 }
 /** The cash banked by earlier days, where this run may spend it: a pinned day neither has it nor saves. */
 const bankedCash = () => (today !== null && !today.pinned && runMode !== 'arcade' ? loadWeek(weekStore).bank : 0);
@@ -3937,12 +3938,7 @@ function onRaceEvent(type, detail) {
     controller.kickShake(0.5);
     sfx?.locoOn();
     stampAllRubber(car);
-    flames.burst(
-      car.x - Math.cos(car.yaw) * TAXI_TAILPIPE_BACK,
-      TAXI_TAILPIPE_HEIGHT,
-      car.z + Math.sin(car.yaw) * TAXI_TAILPIPE_BACK,
-      car.yaw,
-    );
+    barkFlames(car);
   } else if (type === 'fishtail') {
     // Held from the "3": the tail steps out and back before it goes (sim/traffic.js,
     // `launchFishtail`). The squeal and a patch of rubber; the flame is already burning off the hold.
@@ -7180,6 +7176,19 @@ function resumeAfterBump(dt) {
   }
 }
 
+/** The one-shot bark of fire out of the exhaust: the tailpipe, or both of the hot rod's side pipes. */
+function barkFlames(car) {
+  const { back, height, side } = car.sidePipes ?? { back: TAXI_TAILPIPE_BACK, height: TAXI_TAILPIPE_HEIGHT, side: 0 };
+  for (const s of side ? [-side, side] : [0]) {
+    flames.burst(
+      car.x - Math.cos(car.yaw) * back + Math.sin(car.yaw) * s,
+      height,
+      car.z + Math.sin(car.yaw) * back + Math.cos(car.yaw) * s,
+      car.yaw,
+    );
+  }
+}
+
 // Fires only on the transition into Loco Mode — not while it's already active — so a re-press
 // during a running boost doesn't stack a fresh wheelie on top of one already animating (and
 // doesn't double-fire the flame). `boost.press()` returns true only on that transition, which is
@@ -7196,14 +7205,7 @@ function kickLocoMode() {
   if (car.crashed) return;
   sfx?.locoOn();
   car.wheelieT = 0;
-  const bx = -Math.cos(car.yaw);
-  const bz = Math.sin(car.yaw);
-  flames.burst(
-    car.x + bx * TAXI_TAILPIPE_BACK,
-    TAXI_TAILPIPE_HEIGHT,
-    car.z + bz * TAXI_TAILPIPE_BACK,
-    car.yaw,
-  );
+  barkFlames(car);
   // ...and a fistful of notes out of the back, if there is a robber in there. Here with the flame
   // and the rubber rather than in `spillCash` for the reason all three are here: this is the frame
   // the button went down, and a stream that only ramps up has nothing to say on it. See
@@ -9936,12 +9938,7 @@ function tick() {
       haptic('drift-kick');
       controller.kickShake(0.5);
       sfx?.locoOn();
-      flames.burst(
-        car.x - Math.cos(car.yaw) * TAXI_TAILPIPE_BACK,
-        TAXI_TAILPIPE_HEIGHT,
-        car.z + Math.sin(car.yaw) * TAXI_TAILPIPE_BACK,
-        car.yaw,
-      );
+      barkFlames(car);
     }
   }
   if (traffic.taxi.drifts > driftsPaid) {
@@ -9969,12 +9966,7 @@ function tick() {
       // nothing writes it on screen.
       controller.kickShake(0.5 * DRIFT_CHAIN.flame[tier]);
       sfx?.locoOn();
-      flames.burst(
-        car.x - Math.cos(car.yaw) * TAXI_TAILPIPE_BACK,
-        TAXI_TAILPIPE_HEIGHT,
-        car.z + Math.sin(car.yaw) * TAXI_TAILPIPE_BACK,
-        car.yaw,
-      );
+      barkFlames(car);
     }
   }
   // A pass carried the taxi straight through a junction its route wanted to turn at, and the sim

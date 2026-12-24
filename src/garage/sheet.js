@@ -7,7 +7,8 @@ export const PW = 360,
   PH = 432,
   ROW = 92,
   RH = 40,
-  GO = { x: 18, y: 378, w: 324, h: 44 };
+  GO = { x: 18, y: 378, w: 157, h: 44 },
+  EXIT = { ...GO, x: 185 };
 const DOES = 206,
   // The dice: how long a roll takes, and each face's spots on a 3 x 3 grid.
   ROLL = 0.6,
@@ -40,6 +41,7 @@ export function createSheet(cv, calm) {
     st = null,
     raf = 0,
     stampAt = -9,
+    liftAt = -9,
     shakeAt = -9,
     diceAt = -9,
     rolledAt = -9;
@@ -212,7 +214,7 @@ export function createSheet(cv, calm) {
       c.clip();
       t(54, m + 9, r.name, `27px ${HAND}`, INK);
       r.does.forEach((d, k) => t(DOES, m + 3.4 + (k - (r.does.length - 1) / 2) * 11.5, d, `500 10.5px ${SG}`, BLUE));
-      t(338, m + 9, r.price, `25px ${HAND}`, INK, 'right');
+      t(338, m + 9, r.price, `25px ${HAND}`, r.sold ? RED : INK, 'right');
       c.restore();
       if (r.on) {
         const u = calm ? 1 : sat((T - at[r.id]) / 0.2);
@@ -263,15 +265,22 @@ export function createSheet(cv, calm) {
       c.fillStyle = st.off ? '#5a5f6899' : '#2a57c4';
       c.fill();
     }
-    t(PW / 2, GO.y + 29, st.go, `700 21px ${SG}`, st.paid ? BLUE : '#fff', 'center');
-    if (st.paid) {
+    t(GO.x + GO.w / 2, GO.y + 29, st.go, `700 21px ${SG}`, st.paid ? BLUE : '#fff', 'center');
+    round(EXIT.x + 1, EXIT.y + 1, EXIT.w - 2, EXIT.h - 2, 5);
+    c.strokeStyle = BLUE;
+    c.lineWidth = 2;
+    c.stroke();
+    t(EXIT.x + EXIT.w / 2, EXIT.y + 29, 'Exit', `700 21px ${SG}`, BLUE, 'center');
+    // The stamp comes down on what was just paid for, and fades to let the next thing be picked.
+    const fade = st.paid ? 1 : calm ? 0 : 1 - sat((T - liftAt) / 0.3);
+    if (fade > 0) {
       const u = calm ? 1 : sat((T - stampAt) / 0.24);
-      if (u < 1) busy = true;
+      if (u < 1 || fade < 1) busy = true;
       c.save();
       c.translate(178, 196);
       c.rotate(-0.22);
       c.scale(2.4 - 1.4 * out(u), 2.4 - 1.4 * out(u));
-      c.globalAlpha = 0.88 * u;
+      c.globalAlpha = 0.88 * u * fade;
       c.globalCompositeOperation = 'multiply';
       c.strokeStyle = RED;
       c.lineWidth = 6;
@@ -309,6 +318,7 @@ export function createSheet(cv, calm) {
     set(next) {
       for (const r of next.rows) if (r.on && !st?.rows.find((o) => o.id === r.id)?.on) at[r.id] = now();
       if (next.paid && !st?.paid) stampAt = now();
+      if (!next.paid && st?.paid) liftAt = now();
       st = next;
       again();
     },

@@ -16,7 +16,7 @@ import { createSantaHat, santaHatOn, HAT_X, SIGN_FORWARD } from './santahat.js';
 import { mirrorParts, MIRRORS } from './mirrors.js';
 import { chipPaint } from './taxiscratches.js';
 import { trimParts, bullBarGeometry, motorGeometry, dressWheelGeometry, createChameleon } from './taxiparts.js';
-import { streetParts, STREET_LAMPS } from './streettaxi.js';
+import { SIDE_PIPE, streetParts, STREET_LAMPS } from './streettaxi.js';
 import { bumperGeometry, bumperLength, BUMPER_D, BUMPER_H } from './bumpers.js';
 import {
   BOOT_HINGE_X, HOOD_HINGE_X, HOOD_LEN, BODY_TOP, BOOT_LEN, LAMP_WIRE, LAMP_SIZE, lampSocket, lampHang,
@@ -110,6 +110,10 @@ function rakeForward(geo, fromX = Infinity, round = 0) {
 // (main.js). Kept here rather than in flames.js so both offsets follow if the mesh ever resizes.
 export const TAXI_TAILPIPE_BACK = (CAR_LEN / 2) * TAXI_SCALE;
 export const TAXI_TAILPIPE_HEIGHT = 0.42 + CHASSIS_LIFT;
+/** The same for the hot rod's side pipes: one this far out on each `side`. See `sidePipes` in game/locoflame.js. */
+export const TAXI_SIDE_PIPES = Object.freeze({
+  back: -SIDE_PIPE.x * TAXI_SCALE, height: SIDE_PIPE.y * TAXI_SCALE, side: SIDE_PIPE.side * TAXI_SCALE,
+});
 
 /**
  * World height of the rear deck — the top of the body, scaled.
