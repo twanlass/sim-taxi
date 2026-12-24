@@ -10,12 +10,11 @@ import * as THREE from 'three';
 import { createTaxiMesh, TAXI_SCALE } from '../geometry/taxi.js';
 import { streetParts, STREET } from '../geometry/streettaxi.js';
 import { isGhostPart } from '../geometry/ghostoutline.js';
-import { TRACKS } from '../game/upgrades.js';
+import { PARTS } from '../game/upgrades.js';
 import { color } from '../palette.js';
 import { FINISH } from '../util/geo.js';
 import { closeUpSign, RIM_LAYER, ROOM_LOOKUP, ROOM_FINISH, ROOM_SHINE, ROOM_REFLECT } from './taximid.js';
 
-const MAX = Object.fromEntries(TRACKS.map((t) => [t.id, t.cost.length]));
 // Where the motor grows from: the middle of the hole it stands in, on the hood.
 const MOTOR_FOOT = new THREE.Vector3(1.17, 1.5, 0);
 // The spray comes down past the roof (2.1) to the sills (0.45). The street's paint is a color per
@@ -24,14 +23,14 @@ const PAINT_AT = 1.3;
 const CORNERS = ['1,1', '1,-1', '-1,1', '-1,-1'];
 
 /**
- * `mid` is the close-up taxi, `kit` its upgrades, `owned()` the level fitted of each part and
- * `ticked(id)` whether the next is being tried on. Its `setHood`, `setBoot` and `setMud` are
+ * `mid` is the close-up taxi and `kit` its parts, by id. The ones it has no model of are empty groups
+ * there: this car draws its own (`taxi.partMesh(id)`) wherever that group has been moved to. Its `setHood`, `setBoot` and `setMud` are
  * passed on to this car as well, and its `sign` becomes this car's.
  *
  * It borrows four things this close that the street has no pixels for (Tyler, 2026-12-24): the room
  * reflected in its glass and chrome, the lit lamps front and back, and the lettered plate.
  */
-export function createStreetTwin({ mid, kit, owned, ticked }) {
+export function createStreetTwin({ mid, kit }) {
   const taxi = createTaxiMesh();
   const body = taxi.group;
   const stand = new THREE.Group();
@@ -101,28 +100,19 @@ export function createStreetTwin({ mid, kit, owned, ticked }) {
   };
   plateOn(bumper, 1, 1.915, 0.82);
   plateOn(find('taxi-bumper-rear'), -1, 1.915, 0.82);
-  // The bar's plate, and a lit lens on each of its fog lamps: where `streetBar` puts them, by level.
+  // The bar's plate, and a lit lens on each of its two fog lamps: where `streetBar` puts them.
   plateOn(bar, 1, 2.145, 0.8);
-  const fogs = [];
-  const fog = (r, levels, place) => {
-    const g = new THREE.Group();
-    const lens = mid.put(mid.dome(r, 0.4), fogGlass(mid, r), g);
-    lens.castShadow = false;
-    place(lens, g);
-    fogs.push({ g, levels });
-    bar.add(g);
-  };
-  const barX = 1.86 + STREET.barOut;
+  const fogR = STREET.fog * 0.8;
+  const fogGlass = mid.lens(fogR);
   for (const s of [-1, 1]) {
-    for (const [dz, levels] of [[0, [1]], [-0.14, [2, 3]], [0.14, [2, 3]]]) {
-      fog(STREET.fog * 0.8, levels, (lens, g) => {
-        lens.position.set(0.212, 0, dz);
-        g.rotation.y = -s * 0.36;
-        g.position.set(barX - 0.05, 0.82, s * 0.7);
-      });
-    }
+    const g = new THREE.Group();
+    const lens = mid.put(mid.dome(fogR, 0.4), fogGlass, g);
+    lens.castShadow = false;
+    lens.position.set(0.212, 0, 0);
+    g.rotation.y = -s * 0.36;
+    g.position.set(1.81 + STREET.barOut, 0.82, s * 0.7);
+    bar.add(g);
   }
-  for (const z of [-0.24, 0, 0.24]) fog(STREET.fog * 0.84, [3], (lens) => lens.position.set(barX + 0.098, STREET.barUp + 0.17, z));
 
   // What the room tells the close-up car, told to this one too. The bumper it hangs and the lamp it
   // breaks need no telling: `follow` tilts this car's bumper the same way, and the lamp is the same lamp.
@@ -145,36 +135,30 @@ export function createStreetTwin({ mid, kit, owned, ticked }) {
     mesh.position.y += y;
   };
   let wearing = '';
+  // Where each part the close-up car has no model of stands once it is on.
+  const home = new Map();
 
   return {
     group: stand,
     taxi,
-    /** Where the side pipes end and which way they point, for the flames: four, level 1's doubled up. */
-    mouths(level) {
-      return [-1, 1].flatMap((s) => [0, 1].map((k) => {
-        const j = level > 1 ? k : 0;
-        return { at: new THREE.Vector3(-0.51 + j * 0.08, 0.62 - j * 0.15, s * (0.92 + j * 0.02)), to: new THREE.Vector3(-1, 0.02, s * 0.2).normalize() };
-      }));
-    },
+    /** Where the side pipes end and which way they point, for the four flames: two to a pipe. */
+    mouths: [-1, 1].flatMap((s) => [0, 1].map(() => (
+      { at: new THREE.Vector3(-0.51, 0.62, s * 0.92), to: new THREE.Vector3(-1, 0.02, s * 0.2).normalize() }))),
     /** Put this car where the close-up one is, wearing the street's version of whatever it has on. */
     follow(yaw) {
-      const own = owned();
       const block = kit.engine.userData.block;
       const grown = kit.engine.visible ? block.scale.x : 0;
       const on = {
         bar: kit.bar.visible, engine: grown > 0.01, tyres: kit.tyres.visible,
         cham: mid.livery.uStyle.value === 2 && mid.livery.uWipe.value < 0 && mid.livery.uWipeY.value < PAINT_AT,
       };
-      // Every level has a look of its own on this car, so a tick shows the one being sold.
-      const next = {};
-      for (const id in on) next[id] = on[id] ? Math.min(MAX[id], Math.max(1, (own[id] || 0) + (ticked(id) ? 1 : 0))) : 0;
+      const next = Object.fromEntries(PARTS.map(({ id }) => [id, (on[id] ?? kit[id].visible) ? 1 : 0]));
       const key = JSON.stringify(next);
       if (key !== wearing) {
         wearing = key;
         taxi.setParts(next);
         shell.geometry.setDrawRange(0, bodyOnly);
         for (const w of rears) w.visible = !next.tyres;
-        for (const { g, levels } of fogs) g.visible = levels.includes(next.bar);
         shine();
       }
       taxi.updatePaint(yaw);
@@ -187,6 +171,13 @@ export function createStreetTwin({ mid, kit, owned, ticked }) {
         motor.scale.setScalar(grown);
         motor.rotation.set(block.rotation.x, 0, block.rotation.z);
         about(motor, MOTOR_FOOT, block.position.y - (kit.engine.userData.blockY || 0));
+      }
+      for (const { id } of PARTS) {
+        const mesh = on[id] === undefined && next[id] ? taxi.partMesh?.(id) : null;
+        if (!mesh) continue;
+        if (!home.has(mesh)) home.set(mesh, mesh.position.clone());
+        mesh.position.copy(home.get(mesh)).add(kit[id].position);
+        mesh.scale.copy(kit[id].scale);
       }
       kit.tyres.userData.w.forEach((w, i) => {
         fitted[i].mesh.position.z = fitted[i].z + w.position.z - w.userData.home.z;
@@ -235,9 +226,3 @@ function chromed(geometry) {
   c.needsUpdate = f.needsUpdate = true;
 }
 
-const fogLenses = new Map();
-/** One lit lens material a size. */
-function fogGlass(mid, r) {
-  if (!fogLenses.has(r)) fogLenses.set(r, mid.lens(r));
-  return fogLenses.get(r);
-}

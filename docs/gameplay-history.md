@@ -42,6 +42,23 @@ to smash through; `?splashlogo=classic` keeps the plain drop. The first cut of t
 block face built from the strokes it broke into (an R as stem, bowl and leg); Tyler asked for Space
 Grotesk instead, the same day.
 
+## The garage shop
+
+[Now](gameplay.md#the-garage-shop): four random parts a break, single buys, and dice to roll for others.
+
+**Four fixed rows of three levels each (2026-12-23 to 2026-12-24, in PR #984, never shipped).** Every
+visit sold the next level of the same four tracks, named for what they raised. It gave every player the
+same shopping list, and a level 2 bull bar is a number where a boxing glove on a spring is a different
+car. The parts that carried over took the top step of their old levels.
+
+| Row | On the taxi | What it does, by level | Price |
+|---|---|---|---|
+| Repairs | the damage goes | full HP | $10 to $40, by how much is missing |
+| HP | bull bar; fog lamps; side rails and a top hoop | 20 / 35 / 50% off small hits | $60 / 140 / 280 |
+| Speed | hot rod motor and side pipes; a pulley; stacks | top speed +6 / 12 / 18%, pull +10 / 20 / 35%, gas and Loco both | $80 / 180 / 350 |
+| Handling | chrome wheels; whitewalls; gold | grip +15 / 30 / 50%, turning circle −6 / 12 / 18% | $60 / 140 / 260 |
+| Mystery | chameleon paint | riders wait 25% longer | $500 |
+
 ## The title screen
 
 [Now](gameplay.md#the-title-screen): a sharp city with the menu fading in, over one slow slide.

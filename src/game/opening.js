@@ -139,6 +139,15 @@ const RISE_PITCH = 0.6;
 // anyone looking at the shot saw. `TAXI_TAILPIPE_BACK` is that half-length, already exported from
 // geometry/taxi.js for the exhaust. The clearance on top of it covers the curtain's own 0.08.
 const NOSE_BEHIND = 0.25;
+// The nose got longer than that half-length: the body's bumper reaches 2.30 and the garage's ram bar
+// 2.55, which stood 0.3 out through the shut door (Tyler, 2026-12-24). So the car stands back by whatever
+// `taxi.noseReach` says it needs to have this much clear, up to the room there is: at 0.45 the back bumper
+// is in the back wall, behind the car where the door does not show it.
+export const NOSE_GAP = 0.12;
+const SET_BACK_MAX = 0.45;
+/** How far short of the exit path's start a car reaching `noseReach` ahead of its middle has to stand. */
+export const standBack = (noseReach = 0) => Math.min(SET_BACK_MAX,
+  Math.max(0, noseReach + NOSE_GAP - TAXI_TAILPIPE_BACK - NOSE_BEHIND));
 // How far the drawn nose is out past the curtain when `onClear` fires: the front corner a body's
 // width into daylight, while the camera is still at DOOR_ZOOM. Later than this and the pull-back to
 // play zoom has begun under it (`frameCamera`'s 'roll' leg widens from half the driveway on).
@@ -326,7 +335,7 @@ export function createOpening({
   let phase = 'wait';
   let clock = 0;
   let held = 0;               // seconds spent waiting for a gap at the kerb
-  let s = 0;                  // arc length along the exit path
+  let s = -standBack(taxi.noseReach); // arc length along the exit path, short of it by a long nose's worth
   let dropped = false;        // has the nose gone over the lip yet
   let landed = false;
   let cleared = false;        // has the nose come out past the curtain yet
@@ -347,7 +356,7 @@ export function createOpening({
   let repaired = false;
   let visit = null;
 
-  const parked = path.at(0);
+  const parked = path.at(s);
   const startTangent = path.tangentAt(0);
   stageCar(taxi, parked.x, parked.z, Math.atan2(-startTangent.z, startTangent.x));
   taxi.kerbLift = PAVEMENT_Y;
@@ -434,6 +443,14 @@ export function createOpening({
     return parkedIn;
   }
 
+  /** Behind the shut door, facing out, with its nose just clear of it. */
+  function standBehindDoor() {
+    s = -standBack(taxi.noseReach);
+    const p = path.at(s);
+    taxi.x = p.x;
+    taxi.z = p.z;
+  }
+
   /**
    * Behind the door: the car is put right and turned round to face out, which is the pose the
    * opening starts from. Written by hand rather than through `stageCar`, which would also clear a
@@ -443,8 +460,7 @@ export function createOpening({
     if (repaired) return;
     repaired = true;
     const t = path.tangentAt(0);
-    taxi.x = parked.x;
-    taxi.z = parked.z;
+    standBehindDoor();
     taxi.yaw = Math.atan2(-t.z, t.x);
     // Primed with the yaw, or the steering differencer reads a half turn out of one frame and
     // slams the front wheels lock to lock.
@@ -571,6 +587,8 @@ export function createOpening({
           visit.onShop((worked) => {
             if (phase !== 'shop') return;
             phase = 'repair';
+            // It may have come out with a longer nose than it went in with.
+            standBehindDoor();
             // Nothing bought, nothing to weld: straight to the door.
             clock = worked ? REPAIR - REPAIR_AFTER_SHOP : REPAIR;
             if (worked) workshop?.start();

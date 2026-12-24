@@ -1597,6 +1597,9 @@ const garageParts = createTaxiParts(weekStore);
 const urlParts = partsFromUrl(window.location.search) ?? {};
 /** Everything on the taxi this moment, the shop's parts and the URL's, a level each. */
 let wornParts = {};
+const shopRng = makeRng(runSeed + 751);
+/** Which break this is, to the shop: one offer stands for all of it. */
+const shopBreak = () => (today ? `day ${today.index}` : `shift ${waves.state.wave}`);
 /** The parts this run starts with, onto the taxi: the saved car in Story, a stock one in Arcade. */
 function fitSavedParts() {
   garageParts.load(garageShopOn && runMode !== 'arcade' && !shot && !demo.on(), today !== null && !today.pinned);
@@ -1610,6 +1613,7 @@ function wearParts() {
   traffic.setTaxiParts(wornParts);
   traffic.taxi.armor = gear.armor;
   traffic.taxi.motor = gear.top;
+  traffic.taxi.noseReach = traffic.taxiNoseReach();
 }
 /** The cash banked by earlier days, where this run may spend it: a pinned day neither has it nor saves. */
 const bankedCash = () => (today !== null && !today.pinned && runMode !== 'arcade' ? loadWeek(weekStore).bank : 0);
@@ -1910,11 +1914,13 @@ const depotRun = garage && !shot
           const inside = () => garageShop.open({
             cash: bankedCash() + fares.state.money,
             parts: garageParts.parts(),
+            offer: garageParts.offer(shopBreak(), shopRng),
             health,
             day: today?.name ?? 'Today',
             no: 417 + garageVisits++,
           }, {
             onPay: buy,
+            onReroll: (price) => { bill += payGarage(price); return garageParts.reroll(shopRng); },
             onLeave: out,
             // No room to show: the garage does what it did before it had one.
             onFail: () => { if (health < 1) buy([REPAIR_ID]); out(); },
@@ -10041,7 +10047,8 @@ function tick() {
   perfPhase('collide');
   // Before the hit test: a car the glove punches this frame is out of the taxi's way by the time it runs.
   glove.update(dt);
-  traffic.setTaxiGlove(glove.stretch());
+  // Put away while a cut scene has the car: it would stand through the garage door (geometry/taxi.js).
+  traffic.setTaxiGlove(traffic.taxi.staged ? -1 : glove.stretch());
   collisions.update(dt);
   impact.update(dt);
   // After traffic has written the taxi's transform: the lean and the rattle ride on top of it.
@@ -11734,11 +11741,12 @@ window.__taxi = {
   /** The park trees' shake (game/treesway.js), null off Joystick mode or under `?treesway=classic`;
    *  `kick(x, z, dx, dz, s)` shakes the tree whose trunk is at (x, z). And the trees it can shake. */
   treeSway,
-  /** The garage shop (game/upgrades.js): `wear({ bar, engine, tyres, cham })` bolts parts on without
-   *  paying or saving, `visit()` drives straight in from wherever the taxi is. */
+  /** The garage shop (game/upgrades.js): `wear({ bar: 1, engine: 0 })` bolts parts on or takes them off
+   *  without paying or saving, `offer()` is what is for sale this break, `visit()` drives straight in from wherever the taxi is. */
   garageShop: {
     parts: garageParts.parts, gear: garageParts.gear, open: garageShop.isOpen,
     wear: (parts) => { garageParts.put(parts); wearParts(); },
+    offer: () => garageParts.offer(shopBreak(), shopRng),
     visit: () => { if (canRepair()) { depotRun.arm(true); depotRun.arrive(0, 'near'); } return Boolean(opening?.visiting()); },
   },
   swayTrees: () => foliageHits.filter((f) => f.kind === 'tree' && f.r >= BIG_TREE_R).map(({ x, z }) => ({ x, z })),

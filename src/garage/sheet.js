@@ -4,10 +4,14 @@
 import paperUrl from './paper.webp';
 import thumbUrl from './thumb.webp';
 export const PW = 360,
-  PH = 392,
+  PH = 432,
   ROW = 92,
   RH = 40,
-  GO = { x: 18, y: 338, w: 324, h: 44 };
+  GO = { x: 18, y: 378, w: 324, h: 44 };
+const DOES = 206,
+  // The dice: how long a roll takes, and each face's spots on a 3 x 3 grid.
+  ROLL = 0.6,
+  FACES = [[4], [2, 6], [2, 4, 6], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
 const BLUE = '#28456f',
   INK = '#23262c',
   RED = '#c2261d',
@@ -36,8 +40,11 @@ export function createSheet(cv, calm) {
     st = null,
     raf = 0,
     stampAt = -9,
-    shakeAt = -9;
+    shakeAt = -9,
+    diceAt = -9,
+    rolledAt = -9;
   const at = {};
+  let rolls = 0;
   const t = (x, y, str, font, fill, align = 'left', gap = 0) => {
     c.font = font;
     c.fillStyle = fill;
@@ -138,8 +145,35 @@ export function createSheet(cv, calm) {
     c.fillRect(18, 77, 324, 15);
     const h = `700 8.5px ${SG}`;
     t(56, 87.6, 'WORK', h, '#f3e8cd', 'left', 0.8);
-    t(197, 87.6, 'LEVEL', h, '#f3e8cd', 'left', 0.8);
+    t(DOES, 87.6, 'WHAT IT DOES', h, '#f3e8cd', 'left', 0.8);
     t(336, 87.6, 'PRICE', h, '#f3e8cd', 'right', 0.8);
+  }
+  // The last line: a die, and what it costs to throw it.
+  function dice(T) {
+    const y = ROW + 5 * RH,
+      m = y + RH / 2 + 1,
+      u = calm ? 1 : sat((T - rolledAt) / ROLL),
+      k = calm ? 1 : sat((T - diceAt) / 0.32),
+      dx = k < 1 ? Math.sin(k * 19) * 7 * (1 - k) : 0,
+      ink = st.roll ? RED : '#28456f80';
+    c.save();
+    c.translate(33 + dx, m - Math.sin(u * Math.PI) * 9);
+    c.rotate(-0.12 + out(u) * Math.PI * 4);
+    round(-12, -12, 24, 24, 5);
+    c.fillStyle = ink;
+    c.fill();
+    c.fillStyle = '#f3e8cd';
+    // Mid-throw it shows a new face every 70 ms, and it lands on the one this throw was always going to be.
+    const face = FACES[(rolls * 2 + 4 + (u < 1 ? Math.floor((T - rolledAt) / 0.07) : 0)) % 6];
+    for (const p of face) {
+      c.beginPath();
+      c.arc(((p % 3) - 1) * 6.4, (Math.floor(p / 3) - 1) * 6.4, 2.3, 0, 7);
+      c.fill();
+    }
+    c.restore();
+    t(56 + dx, m + 8, st.roll ? 'Roll for other parts' : "That's all we've got", `25px ${HAND}`, ink);
+    t(338 + dx, m + 8, st.roll, `25px ${HAND}`, ink, 'right');
+    return u < 1 || k < 1;
   }
   function paint() {
     raf = 0;
@@ -169,29 +203,17 @@ export function createSheet(cv, calm) {
       c.strokeStyle = BLUE;
       c.lineWidth = 2;
       c.strokeRect(22, m - 11, 22, 22);
-      t(56, m + 10, r.name, `30px ${HAND}`, INK);
+      // New parts are written in one line after the other, left to right, as the die settles.
+      const w = calm || i === 0 ? 1 : sat((T - rolledAt - 0.18 - i * 0.09) / 0.22);
+      if (w < 1) busy = true;
+      c.save();
+      c.beginPath();
+      c.rect(50, y, 300 * w, RH);
+      c.clip();
+      t(54, m + 9, r.name, `27px ${HAND}`, INK);
+      r.does.forEach((d, k) => t(DOES, m + 3.4 + (k - (r.does.length - 1) / 2) * 11.5, d, `500 10.5px ${SG}`, BLUE));
       t(338, m + 9, r.price, `25px ${HAND}`, INK, 'right');
-      r.dots.forEach((d, k) => {
-        const x = 203 + k * 22;
-        c.beginPath();
-        c.arc(x, m, 6.4, 0, 7);
-        if (d === 'have') {
-          c.fillStyle = BLUE;
-          c.fill();
-        } else if (d === 'buy') {
-          c.fillStyle = RED;
-          c.fill();
-          c.beginPath();
-          c.arc(x, m, 9.4, 0, 7);
-          c.strokeStyle = RED;
-          c.lineWidth = 1.5;
-          c.stroke();
-        } else {
-          c.strokeStyle = BLUE;
-          c.lineWidth = 1.5;
-          c.stroke();
-        }
-      });
+      c.restore();
       if (r.on) {
         const u = calm ? 1 : sat((T - at[r.id]) / 0.2);
         if (u < 1) busy = true;
@@ -208,6 +230,7 @@ export function createSheet(cv, calm) {
         c.restore();
       }
     });
+    if (dice(T)) busy = true;
     // the total
     const q = calm ? 1 : sat((T - shakeAt) / 0.32),
       dx = q < 1 ? Math.sin(q * 19) * 7 * (1 - q) : 0,
@@ -215,21 +238,21 @@ export function createSheet(cv, calm) {
     if (q < 1) busy = true;
     t(
       18,
-      318,
+      358,
       st.short || 'No refunds. No brakes.',
       st.short ? `700 12px ${SG}` : `500 9.2px ${SG}`,
       st.short ? RED : BLUE,
     );
     c.font = `32px ${HAND}`;
     const w = c.measureText(st.total).width;
-    t(338 + dx, 320, st.total, `32px ${HAND}`, col, 'right');
-    t(326 - w + dx, 318, 'TOTAL', `700 12px ${SG}`, BLUE, 'right', 0.6);
-    line(334 - w + dx, 324, 342 + dx, 323.4, 1.4, col);
-    line(334 - w + dx, 327, 342 + dx, 326.4, 1.4, col);
+    t(338 + dx, 360, st.total, `32px ${HAND}`, col, 'right');
+    t(326 - w + dx, 358, 'TOTAL', `700 12px ${SG}`, BLUE, 'right', 0.6);
+    line(334 - w + dx, 364, 342 + dx, 363.4, 1.4, col);
+    line(334 - w + dx, 367, 342 + dx, 366.4, 1.4, col);
     // the pay slip, past the perforation
     c.save();
     c.setLineDash([1, 5]);
-    line(6, 332.5, 354, 332.5, 2, '#28456fa0');
+    line(6, 372.5, 354, 372.5, 2, '#28456fa0');
     c.restore();
     round(GO.x, GO.y, GO.w, GO.h, 6);
     if (st.paid) {
@@ -298,8 +321,16 @@ export function createSheet(cv, calm) {
       fit();
       paint();
     },
-    shake() {
-      shakeAt = now();
+    /** Can't afford it: the total shakes, or the dice. */
+    shake(what) {
+      if (what === 'dice') diceAt = now();
+      else shakeAt = now();
+      again();
+    },
+    /** Throw the die. The new rows come with the next `set`. */
+    roll() {
+      rolls++;
+      rolledAt = now();
       again();
     },
   };

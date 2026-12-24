@@ -4480,6 +4480,7 @@ export function createTraffic(
     damage: taxiDamage, setDoor: setTaxiDoor, signLamp: taxiSignLamp, updateSign: updateTaxiSign,
     settleSign: settleTaxiSign, douseSign: douseTaxiSign, setParts: setTaxiParts, updatePaint: updateTaxiPaint,
     setGlove: setTaxiGlove, partMesh: taxiPartMesh,
+    rollWheels: rollTaxiWheels, noseReach: taxiNoseReach,
   } = createTaxiMesh();
   scene.add(taxiGroup);
 
@@ -8888,6 +8889,7 @@ export function createTraffic(
           taxiGroup.position.add(barrelUp).sub(barrelPivot);
         }
         updateTaxiPaint(car.yaw);
+        rollTaxiWheels(car.v * dt);
         setTaxiSteer(car.driftAmt ? car.driftSteer : car.wheelAngle);
         updateTaxiSign(dt, car.v);
         setTaxiLights(Math.max(car.brakeLevel, runningFor(car) * TAIL_FLOOR),
@@ -8979,6 +8981,7 @@ export function createTraffic(
     cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, setCarCount, mesh,
     /** The shop parts' own handles on the drawn taxi (geometry/taxi.js): the glove's stretch, a part's mesh. */
     setTaxiGlove, taxiPartMesh,
+    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, setCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,
     /**

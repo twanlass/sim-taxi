@@ -711,10 +711,10 @@ taxi.stickNudge = 0;
         `${top.toFixed(1)} → ${taxi.v.toFixed(1)} u/s`);
     }
     // The garage's motor and wheels (game/upgrades.js): a fitted car is faster, pulls away harder and
-    // turns tighter than a stock one, and a level is worth more than the one before.
+    // turns tighter than a stock one.
     {
       const { gearFor } = await import('../src/game/upgrades.js');
-      const runs = [0, 1, 2, 3].map((level) => {
+      const runs = [0, 1].map((level) => {
         const gear = gearFor({ engine: level, tyres: level });
         let gas = true;
         let push = null;
@@ -749,7 +749,7 @@ taxi.stickNudge = 0;
         return { top, half, carry, round };
       });
       const up = (k) => runs.every((r, i) => i === 0 || (k === 'top' ? r[k] > runs[i - 1][k] : r[k] < runs[i - 1][k]));
-      check('garage parts: each level is faster, quicker off the line and turns harder', up('top') && up('half') && up('round') && runs[3].carry < runs[0].carry,
+      check('garage parts: a fitted car is faster, quicker off the line and turns harder', up('top') && up('half') && up('round') && runs[1].carry < runs[0].carry,
         runs.map((r) => `${r.top.toFixed(1)}u/s ${r.half?.toFixed(2)}s round in ${r.round?.toFixed(2)}s, ${r.carry.toFixed(1)}u`).join(' | '));
     }
     // The gas pedal: no cruise. Off the pedals it rolls to a stop, the gas takes it to `gasTop`, Loco
