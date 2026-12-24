@@ -321,6 +321,34 @@ const WALL_GLANCE = 0.5;
 // The most sideways a corner may move the body, units (`nudgeRoundCorners`): the body's own radius,
 // so a line aimed anywhere up to its centre on the corner's edge still goes by.
 export const CORNER_REACH = 1.1;
+// **The corner pilot** (`pilot`; Tyler, 2026-12-24: "too often you just barely miss turns and end up
+// hitting the corner of a building, or you try to turn across the bridge and you're getting stuck on
+// the railing... some invisible hand that's sort of like helping you make these turns"). Lane assist
+// holds a straight and the turn detent catches a nose that has come round, but nothing planned the
+// arc in between, so a turn asked for a beat early drove the inside flank into the corner building
+// and one asked for a beat late ran wide into the far kerb or a bridge's railing. Once the stick is
+// on a street `PILOT_FROM`–`PILOT_TO` off where the car is going, the pilot picks that street's lane
+// nearest the car and steers for a point `PILOT_LOOK` seconds (never under `PILOT_AIM_MIN` units)
+// down it — pure pursuit, so the car swings onto the lane on an arc rather than at the stick's own
+// angle. While the straight line to that point would put the body through a wall, it holds the
+// street it is on instead (too early: it waits for the corner to open). And where the arc is
+// tighter than the car turns at its speed (too late), it scrubs to the speed that makes it, at up to
+// `PILOT_BRAKE`. A drift, a U-turn, backing up, an off-street stick or no lane within `PILOT_REACH`
+// is left alone. `pilot` 0 (`?pilot=classic`) turns it off; between 0 and 1 it shares the heading.
+const PILOT_FROM = (30 * Math.PI) / 180;
+const PILOT_TO = (135 * Math.PI) / 180;
+/** The stick has to be within this of a street's direction for the pilot to read it as that street. */
+const PILOT_STICK = (35 * Math.PI) / 180;
+const PILOT_LOOK = 1;
+const PILOT_AIM_MIN = 6;
+/** Once on a turn, a stick that wanders up to this far off the street it chose keeps it. */
+const PILOT_KEEP = (60 * Math.PI) / 180;
+const PILOT_REACH = 14;
+const PILOT_BRAKE = 22;
+const PILOT_MIN_V = 3;
+/** How far down the stick's own line has to be open for a blocked turn to be left to the player: seconds of travel, and at least this many units. */
+const PILOT_OWN = 0.5;
+const PILOT_OWN_MIN = 6;
 
 /**
  * Every number above as one live object, which is what `update` reads — so the Drive panel
@@ -357,6 +385,8 @@ export const FREE_TUNING = Object.freeze({
   smashV: 9, smashKeep: 0.6,
   // The most a corner may sidestep the body, units (`nudgeRoundCorners`); 0 snags as before.
   cornerReach: CORNER_REACH,
+  // The corner pilot's share of the heading through a turn (`PILOT_*`), 0..1; 0 is off.
+  pilot: 1,
   // Switches, as 0/1 so the panel's store keeps them with the numbers. `turnSteer`: the stick turns
   // the car (left is the car's left) rather than pointing it where the stick points on screen.
   // `invertSteer`: the stick's sideways push is mirrored, in either style (Tyler, 2026-11-25: "can
@@ -1165,6 +1195,84 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     return out;
   }
 
+  /**
+   * The corner pilot (`PILOT_*`): for a stick asking for a street the car is turning onto, the
+   * heading that takes it onto that street's lane on an arc, and the most speed that arc allows —
+   * `{ heading, vmax, hold }` — or null when it has nothing to say. `hold`: the arc would go through
+   * a wall from here, so the heading is the street the car is on until it opens.
+   */
+  let pilotWant = null;
+  function cornerPilot(stickYaw, speed, top) {
+    debug.pilot = null;
+    const held = pilotWant;
+    pilotWant = null;
+    if (!(tune.pilot > 0) || speed < PILOT_MIN_V) return null;
+    // The street the stick is on — or, mid-turn, the one this turn chose, for as long as the thumb
+    // stays near it: a thumb drifts as the car comes round, and dropping the turn halfway left the
+    // nose wherever the stick happened to be.
+    let want = streetYaw(stickYaw);
+    if (held != null && Math.abs(wrap(stickYaw - held)) <= PILOT_KEEP) want = held;
+    else if (Math.abs(wrap(stickYaw - want)) > PILOT_STICK) return null;
+    // Turning by the way the car is *going*, not the nose: a slide already half round is half done.
+    const off = Math.abs(wrap(want - yaw));
+    if (off < PILOT_FROM || off > PILOT_TO) return null;
+    const wx = Math.cos(want);
+    const wz = -Math.sin(want);
+    let best = null;
+    for (const c of lanes) {
+      if (c.bent || wx * c.tx + wz * c.tz < 0.95) continue;
+      const { dist } = toSegment(x, z, c.ax, c.az, c.bx, c.bz);
+      if (dist > PILOT_REACH) continue;
+      if (!best || dist < best.dist) best = { dist, c };
+    }
+    if (!best) return null;
+    const { c } = best;
+    const len = Math.hypot(c.bx - c.ax, c.bz - c.az);
+    const along = Math.max(0, Math.min(len, (x - c.ax) * c.tx + (z - c.az) * c.tz));
+    const look = Math.max(PILOT_AIM_MIN, speed * PILOT_LOOK);
+    const ax = c.ax + c.tx * (along + look);
+    const az = c.az + c.tz * (along + look);
+    const dx = ax - x;
+    const dz = az - z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1e-6) return null;
+    // Is the way there open? The body's radius and a little, sampled every half unit.
+    const R = tune.bodyR + 0.15;
+    let open = true;
+    for (let a = 0.5; a < d; a += 0.5) {
+      if (roads.distance(x + (dx * a) / d, z + (dz * a) / d) < R) { open = false; break; }
+    }
+    // Blocked: too early, and it waits for the corner to open. Measured on 741 scripted turns,
+    // waiting only while the exit lane's line was still ahead (and turning-and-scrubbing at or past
+    // it) made 18 fewer turns and hit 22 more walls than waiting whenever the way is shut: a late
+    // turn's arc is shut by the far kerb, and run on, the car reaches a clear one a beat later.
+    if (!open) {
+      // ...unless the stick's own way is open: a turn into a park, a plaza or a forecourt is the
+      // player's, and the pilot only ever stands in for a turn that would have met a wall.
+      const own = Math.max(PILOT_OWN_MIN, speed * PILOT_OWN);
+      const ox = Math.cos(stickYaw);
+      const oz = -Math.sin(stickYaw);
+      let ownOpen = true;
+      for (let a = 0.5; a <= own; a += 0.5) {
+        if (roads.distance(x + ox * a, z + oz * a) < R) { ownOpen = false; break; }
+      }
+      if (ownOpen) return null;
+      debug.pilot = { ax, az, hold: true };
+      pilotWant = want;
+      return { heading: streetYaw(yaw), vmax: Infinity, hold: true };
+    }
+    const heading = Math.atan2(-dz, dx);
+    // Pure pursuit's arc to the aim point: radius d / (2 sin α), α off the way the car is going. The
+    // car's own circle at speed v is `turnTop · (v / top)²` above `turnTight` (see `circle`), so the
+    // speed that turns it is `top · sqrt(r / turnTop)`.
+    const alpha = Math.abs(wrap(heading - yaw));
+    const r = alpha > 1e-3 ? d / (2 * Math.sin(Math.min(alpha, Math.PI / 2))) : Infinity;
+    const vmax = r <= tune.turnTight ? PILOT_MIN_V : top * Math.sqrt(r / Math.max(tune.turnTop, 1e-3));
+    debug.pilot = { ax, az, hold: false, r, vmax };
+    pilotWant = want;
+    return { heading, vmax, hold: false };
+  }
+
   /** The lane the city should think the taxi is on: nearest, among those running its way. */
   function project() {
     const fx = Math.cos(yaw);
@@ -1505,6 +1613,17 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
         else {
           target = detentAt;
           debug.detent = true;
+        }
+      }
+      // The corner pilot steers the turn itself (`PILOT_*`), and scrubs what the arc cannot carry.
+      const pilot = assist && !turnMode && !backing && !drifting && uturnLeft <= 0 && !taxi.stun
+        ? cornerPilot(target, speed, top) : null;
+      if (pilot) {
+        const share = Math.min(1, tune.pilot);
+        target = wrap(target + wrap(pilot.heading - target) * share);
+        if (Math.abs(v) > pilot.vmax) {
+          const scrub = Math.min(Math.abs(v) - pilot.vmax, PILOT_BRAKE * share * dt);
+          v -= Math.sign(v) * scrub;
         }
       }
       wantSpin = Math.max(-rateCap, Math.min(rateCap, wrap(target - yaw) * tune.turnGain));

@@ -1764,6 +1764,21 @@ puts back the dark blurred well and the NES B and A discs.
   does not cut across the rounded seam, and goes by untouched (`nudgeRoundCorners`). What makes a
   corner is that clear line, so a long wall met at a slant or square on has none in reach and still
   slides or stops as before. `?corners=classic` snags.
+  And the turn itself has a pilot (Tyler, 2026-12-24: "some invisible hand that's sort of like
+  helping you make these turns... so that you feel like a really good driver"). Lane assist holds a
+  straight and the detent catches a nose that has come round, but nothing planned the arc between,
+  so a push a beat early put the inside flank into the corner building and one a beat late ran wide
+  onto the far kerb or a bridge's railing. Once the stick is on a street 30–135° off where the car is
+  going, the pilot picks that street's lane nearest the car (within 14) and steers for a point on it
+  a second of travel ahead (6 units at least): pure pursuit, so the car swings onto the lane on an
+  arc. While the straight line there would take the body through a wall it holds the street it is
+  on, so an early push waits for the corner to open, unless the stick's own line is open for half a
+  second, which is a turn into a park or a forecourt and the player's. Where the arc is tighter than
+  the car turns at its speed it scrubs to the speed that makes it, at up to 22 u/s². Once a turn
+  has chosen its street, a thumb that drifts up to 60° off it keeps it. A drift, a U-turn and backing
+  up are left alone. Measured on 741 scripted turns in seed 296: walls hit 332 → 204, turns made
+  515 → 599; turning onto a bridge off the bank street, 285 → 430 of 540 reach the deck (against
+  neither the pilot nor the corner nudge). 🎛 Corner pilot shares it, 0 to 1; `?pilot=classic` turns it off.
   The median's small trees, the flower beds and the lamp posts are driven through
   too, without shaking: a tree or a median bed the car drives into (body radius plus 0.55 of the
   crown's, or up against a big tree's trunk under the classic posts) throws 6

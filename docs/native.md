@@ -2428,6 +2428,13 @@ sidestep in the sub-step loop, against the same `FreeCollider` and feeding the s
 `FreeTuning.cornerReach` is the web's 🎛 Corner nudge. Nothing new in `Data/game.json`: it reads only
 the collider. Written off the web in the cloud and not compiled there. Not ported: `?corners=classic`.
 
+## The corner pilot (port of `cornerPilot`)
+
+`FreeDrive.swift`'s `cornerPilot` is the web's line for line, run in the same place (after the turn
+detent, before the stick's spin) with the same speed scrub; `FreeTuning.pilot` is the web's
+🎛 Corner pilot. No `turnSteer` gate, because the port has no turn steering. Written off the web in
+the cloud and not compiled there. Not ported: `?pilot=classic`.
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is

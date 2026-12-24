@@ -268,6 +268,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?kerblean=classic` | Joystick mode lifts the taxi flat onto a pavement instead of wheel by wheel, so it no longer tilts with one side up on the kerb | | [traffic.md](traffic.md#the-taxis-suspension) |
 | `?suspension=classic` | The taxi corners bolt upright in Joystick mode and rides a perfectly smooth road, instead of leaning out of its turns and rocking over road bumps | | [traffic.md](traffic.md#the-taxis-suspension) |
 | `?ltrainposts=classic` | Joystick mode drives through the L train's columns instead of being slid round them | | [gameplay.md](gameplay.md#steering) |
+| `?pilot=classic` | Joystick mode leaves a turn to the stick, instead of the corner pilot steering it onto the street the stick asks for (holding off a turn pushed too early, scrubbing speed for one pushed too late) | | [gameplay.md](gameplay.md#steering) |
 | `?corners=classic` | Joystick mode meets a building corner or a bridge end it is about to clip as a wall (a dead stop when clipped near square) instead of sliding round it | | [gameplay.md](gameplay.md#steering) |
 | `?copwall=classic` | Joystick mode drives through the cruiser parked at the donut shop instead of sliding round a rounded capsule on it | | [gameplay.md](gameplay.md#steering) |
 | `?pondsplash=classic` | Joystick mode drives across the duck pond without a splash, spray or wet tracks out | | [gameplay.md](gameplay.md#steering) |

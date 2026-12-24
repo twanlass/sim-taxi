@@ -85,6 +85,7 @@ const WALLS = [
   ['Slide keep', 'wallKeep', 0, 1, 0.01, num(2), 'Speed kept per second sliding along a wall — 1 is ice'],
   ['Wall deflect', 'wallTurn', 0, 30, 0.5, num(1, ' rad/s'), 'How fast a glancing wall swings the nose along it'],
   ['Body radius', 'bodyR', 0.4, 2.5, 0.05, num(2), 'The car is a circle this big against walls'],
+  ['Corner pilot', 'pilot', 0, 1, 0.05, num(2), 'How much the turn is steered onto the street the stick asks for (0 = off)'],
   ['Corner nudge', 'cornerReach', 0, 3, 0.05, num(2), 'Most a clipped corner slides the car sideways past it (0 = snag)'],
   ['Corner rounding', 'wallSmooth', 0, 6, 0.1, num(1), 'How round the seams are (bridge mouths, coast corners)'],
   ['Kerb lift', 'kerbH', 0, 1.5, 0.05, num(2), 'Ride height off the road'],

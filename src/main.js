@@ -2786,6 +2786,11 @@ if (freeDrive && new URLSearchParams(window.location.search).get('turnassist') =
 if (freeDrive && new URLSearchParams(window.location.search).get('corners') === 'classic') {
   freeDrive.tune.cornerReach = 0;
 }
+// The corner pilot steers a turn onto the street the stick asks for (`PILOT_*` in game/freedrive.js);
+// `?pilot=classic` leaves the turn to the stick.
+if (freeDrive && new URLSearchParams(window.location.search).get('pilot') === 'classic') {
+  freeDrive.tune.pilot = 0;
+}
 // Off the arch (`bigAir` in game/freedrive.js): the hop, and Big Air with a kick in hand.
 // `?freeair=classic` drives over the arches flat.
 if (freeDrive && new URLSearchParams(window.location.search).get('freeair') === 'classic') {

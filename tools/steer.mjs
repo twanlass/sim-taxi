@@ -308,8 +308,12 @@ taxi.stickNudge = 0;
       const route = findRoute(planOrigin(taxi), target);
       const next = intersectionCentre(taxi.i, taxi.j);
       aim = route && route.length ? next : centre;
-      if (Math.hypot(taxi.x - next.x, taxi.z - next.z) < 3 && route?.length) {
-        // In the box: point down the street the route leaves by.
+      if (Math.hypot(taxi.x - next.x, taxi.z - next.z) < 6 && route?.length) {
+        // Coming into the box: point down the street the route leaves by, as a thumb does a beat
+        // before the corner. (Pointing only once inside 3 units turned late enough that the corner
+        // pilot's arc, which swings the car onto the exit lane rather than spinning it on the spot,
+        // carried it out of the box before the nose was round, and the bot re-aimed off the next
+        // junction mid-turn. At 6 the trips take 12.9s on the pilot against 13.4s without.)
         const [vx, vz] = [[1, 0], [0, 1], [-1, 0], [0, -1]][route[0]];
         aim = { x: taxi.x + vx * 10, z: taxi.z + vz * 10 };
       }
@@ -552,6 +556,41 @@ taxi.stickNudge = 0;
         check('...and with it goes onto the deck at full Loco, untouched', by.hits === 0 && by.slowest > boostCruise() - 0.3 && by.z > banks.z0 + 8,
           `${by.hits} hits, slowest ${by.slowest.toFixed(1)} u/s, z ${by.z.toFixed(1)}`);
       }
+      // Turning onto the bridge off the bank street (the corner pilot, `PILOT_*`): from 4 to 16 units
+      // short of the bridge at cruise and at the gas's top, the stick pushed square onto the bridge
+      // at once. Without the pilot an early push drives into the bank beside the mouth and a late
+      // one runs wide onto the railing; with it, every one gets onto the deck.
+      const bankLane = net.lanes.find((l) => l.path?.kind === 'line' && Math.abs(l.path.at(0).z - l.path.at(l.length).z) < 0.01
+        && l.path.at(0).z < banks.z0 && l.path.at(0).z > banks.z0 - 12 && l.path.at(l.length).x > l.path.at(0).x
+        && Math.abs(l.path.at(l.length).x - mid) < 8);
+      const bankZ = bankLane.path.at(0).z;
+      const turnOn = (lead, v, pilot) => {
+        const drive = createFreeDrive({ tune: { ...FREE_TUNING, bigAir: 0, drift: 0, pilot, cornerReach: pilot ? FREE_TUNING.cornerReach : 0 },
+          taxi, toScreen, live: () => true, stick: () => push, gasHeld: () => true, net, locoSpeed: () => boostCruise() });
+        drive.update(STEP);
+        drive.place(mid - lead, bankZ, 0);
+        taxi.boost = false;
+        taxi.braking = false;
+        taxi.stalled = false;
+        taxi.v = v;
+        hold(-Math.PI / 2);
+        let hits = 0;
+        let deck = false;
+        for (let t = 0; t < 2; t += STEP) {
+          drive.update(STEP);
+          if (taxi.freeWallHit) hits += 1;
+          if (taxi.z > banks.z0 + 4 && taxi.z < banks.z1) deck = true;
+        }
+        push = null;
+        return { hits, deck };
+      };
+      const tries = [4, 7, 10, 13, 16].flatMap((lead) => [8, 16].map((v) => ({ lead, v })));
+      const without = tries.map(({ lead, v }) => turnOn(lead, v, 0));
+      const withP = tries.map(({ lead, v }) => turnOn(lead, v, 1));
+      check('turning onto a bridge off the bank street, the corner pilot gets onto the deck every time',
+        withP.every((r) => r.deck), `${withP.filter((r) => r.deck).length}/${tries.length}, against ${without.filter((r) => r.deck).length} without`);
+      check('...and hits fewer walls doing it than without', withP.filter((r) => r.hits).length < without.filter((r) => r.hits).length,
+        `${withP.filter((r) => r.hits).length} turns touched a wall, against ${without.filter((r) => r.hits).length}`);
       const square = mouth(half + 4, FREE_TUNING.cornerReach);
       check('aimed square at the bank clear of the deck, it still stops', square.slowest < 1 && square.z < banks.z0,
         `slowest ${square.slowest.toFixed(1)} u/s, z ${square.z.toFixed(1)}`);

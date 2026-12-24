@@ -190,6 +190,22 @@ func nudgeRoundCorners(_ x: Double, _ z: Double, _ m: XZ, _ step: Double, _ R: D
     return XZ(x: -m.z * want * take, z: m.x * want * take)
 }
 
+// The corner pilot — game/freedrive.js `PILOT_*` / `cornerPilot`: once the stick is on a street
+// `PILOT_FROM`–`PILOT_TO` off the way the car is going, steer for a point down that street's nearest
+// lane (pure pursuit), hold the street the car is on while the way there is shut (unless the stick's
+// own line is open), and scrub to the speed the arc allows.
+private let PILOT_FROM = 30 * Double.pi / 180
+private let PILOT_TO = 135 * Double.pi / 180
+private let PILOT_STICK = 35 * Double.pi / 180
+private let PILOT_LOOK = 1.0
+private let PILOT_AIM_MIN = 6.0
+private let PILOT_KEEP = 60 * Double.pi / 180
+private let PILOT_REACH = 14.0
+private let PILOT_BRAKE = 22.0
+private let PILOT_MIN_V = 3.0
+private let PILOT_OWN = 0.5
+private let PILOT_OWN_MIN = 6.0
+
 // Sideways grip, u/s². 38 took 0.98s and 15.9 units to bring a quarter turn round at full Loco; 46
 // takes 0.83s and 13.5.
 private let LAT_GRIP = 46.0
@@ -249,6 +265,8 @@ struct FreeTuning {
     var smashKeep = 0.6
     // The most a corner may sidestep the body, units (`nudgeRoundCorners`); 0 snags as before.
     var cornerReach = CORNER_REACH
+    // The corner pilot's share of the heading through a turn (`PILOT_*`), 0..1; 0 is off.
+    var pilot = 1.0
     // `gasPedal` 1: Loco's pedal is the gas, the brake is the brake, hands off rolls to a stop at
     // `roll`. The gas tops out at `gasTop`; Loco takes the car on to `loco` at `locoAccel`.
     var gasAccel = 16.5
@@ -532,6 +550,66 @@ final class FreeDrive {
         return out
     }
 
+    /// game/freedrive.js `cornerPilot`: the heading onto the lane of the street the stick asks for, the
+    /// most speed that arc allows, and whether it is holding off a turn pushed too early — or nil.
+    private var pilotWant: Double? = nil
+    private func cornerPilot(_ stickYaw: Double, _ speed: Double, _ top: Double) -> (heading: Double, vmax: Double, hold: Bool)? {
+        let held = pilotWant
+        pilotWant = nil
+        if !(tune.pilot > 0) || speed < PILOT_MIN_V { return nil }
+        var want = streetYaw(stickYaw)
+        if let held, abs(freeWrap(stickYaw - held)) <= PILOT_KEEP { want = held }
+        else if abs(freeWrap(stickYaw - want)) > PILOT_STICK { return nil }
+        let off = abs(freeWrap(want - yaw))
+        if off < PILOT_FROM || off > PILOT_TO { return nil }
+        let wx = jsCos(want)
+        let wz = -jsSin(want)
+        var best: (dist: Double, c: LaneSeg)? = nil
+        for c in lanes {
+            if c.bent || wx * c.tx + wz * c.tz < 0.95 { continue }
+            let dist = freeToSegment(x, z, c.ax, c.az, c.bx, c.bz).dist
+            if dist > PILOT_REACH { continue }
+            if best == nil || dist < best!.dist { best = (dist, c) }
+        }
+        guard let c = best?.c else { return nil }
+        let len = jsHypot(c.bx - c.ax, c.bz - c.az)
+        let along = max(0, min(len, (x - c.ax) * c.tx + (z - c.az) * c.tz))
+        let look = max(PILOT_AIM_MIN, speed * PILOT_LOOK)
+        let ax = c.ax + c.tx * (along + look)
+        let az = c.az + c.tz * (along + look)
+        let dx = ax - x
+        let dz = az - z
+        let d = jsHypot(dx, dz)
+        if d < 1e-6 { return nil }
+        let R = tune.bodyR + 0.15
+        var open = true
+        var a = 0.5
+        while a < d {
+            if collider.distance(x + dx * a / d, z + dz * a / d) < R { open = false; break }
+            a += 0.5
+        }
+        if !open {
+            let own = max(PILOT_OWN_MIN, speed * PILOT_OWN)
+            let ox = jsCos(stickYaw)
+            let oz = -jsSin(stickYaw)
+            var ownOpen = true
+            var b = 0.5
+            while b <= own {
+                if collider.distance(x + ox * b, z + oz * b) < R { ownOpen = false; break }
+                b += 0.5
+            }
+            if ownOpen { return nil }
+            pilotWant = want
+            return (streetYaw(yaw), Double.infinity, true)
+        }
+        let heading = jsAtan2(-dz, dx)
+        let alpha = abs(freeWrap(heading - yaw))
+        let r = alpha > 1e-3 ? d / (2 * jsSin(min(alpha, Double.pi / 2))) : Double.infinity
+        let vmax = r <= tune.turnTight ? PILOT_MIN_V : top * (r / max(tune.turnTop, 1e-3)).squareRoot()
+        pilotWant = want
+        return (heading, vmax, false)
+    }
+
     /// Tell the city where the taxi is: the nearest lane running its way.
     private func project() {
         let fx = jsCos(yaw)
@@ -807,6 +885,16 @@ final class FreeDrive {
                 else {
                     t = at
                     debug.detent = true
+                }
+            }
+            // The corner pilot steers the turn itself, and scrubs what the arc cannot carry.
+            if assist && !backing && !drifting && uturnLeft <= 0 && !(taxi.stun > 0),
+               let p = cornerPilot(t, speed, top) {
+                let share = min(1, tune.pilot)
+                t = freeWrap(t + freeWrap(p.heading - t) * share)
+                if abs(v) > p.vmax {
+                    let scrub = min(abs(v) - p.vmax, PILOT_BRAKE * share * dt)
+                    v -= jsSign(v) * scrub
                 }
             }
             target = t
