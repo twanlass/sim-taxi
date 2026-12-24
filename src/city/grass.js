@@ -207,6 +207,39 @@ export function planGrass(rng, blocks, {
 }
 
 /**
+ * "Is this point on grass?" — the lawns the tufts grow on, asked of a tyre instead of a tuft
+ * (game/turf.js, `turfTyres` in main.js). Every lawn `planGrass` and `planEdgeGrass` scatter over,
+ * on the same outlines, less what stands on them: the courts' and the skatepark's slabs, the
+ * statue's plaza, the edge parks' paths and drives (each area's own `blocked`, at no reach). The
+ * pond is not grass either, and has its own splash.
+ *
+ * Built once; each lawn is tested inside its bounds only, so a point on the road costs a handful
+ * of comparisons. The medians' planted beds are not in it: a tyre cannot reach one without
+ * climbing a hedge first, and their soil is a different surface.
+ */
+export function lawnTest(blocks, { statue = null, pond = null, court = null, skatepark = null } = {}, edges = []) {
+  const areas = parkPlots(blocks).filter((plot) => !plot.central).map((plot) => ({
+    bounds: plot.bounds, inside: (x, z) => onLawn(plot.bounds, x, z, 0),
+  }));
+  for (const poly of blocks.centralPark?.lawnsAt(PARK_EDGE) ?? []) {
+    areas.push({ bounds: polygonBounds(poly), inside: (x, z) => pointInPolygon(x, z, poly) });
+  }
+  for (const area of edges) if (area) areas.push(area);
+  return (x, z) => {
+    if (statue && Math.abs(x - statue.x) < STATUE_PLAZA / 2 && Math.abs(z - statue.z) < STATUE_PLAZA / 2) return false;
+    if (pond && pondDist(pond, x, z) < 0) return false;
+    if (court && onCourt(court, x, z, 0)) return false;
+    if (skatepark && onCourt(skatepark, x, z, 0)) return false;
+    for (const area of areas) {
+      const { x0, z0, x1, z1 } = area.bounds;
+      if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+      if (area.inside(x, z) && !area.blocked?.(x, z, 0)) return true;
+    }
+    return false;
+  };
+}
+
+/**
  * The edge lawns' tufts. Each area comes from the module that laid the lawn (`grass` on what
  * `createNorthPark`, `createParkShore` and `createSouthShore` return), in the shape `scatter` takes,
  * and `avoid(x, z, reach)` adds whatever stands on more than one of them — the L's columns.

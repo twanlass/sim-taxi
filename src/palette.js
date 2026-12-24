@@ -96,6 +96,17 @@ export const PALETTE = {
   // past the cell's trail, a wet tread prints darker too. Cool rather than the rubber's warm brown,
   // so the two never read as the same mark.
   wetTrack: '#1A2228',
+  // A tyre on a lawn (game/turf.js, `turfTyres` in main.js). The track is grass pressed flat and
+  // torn: darker and browner than `park` #6F9A5A so it reads on it at play zoom, short of the
+  // rubber's near-black, which would read as tarmac paint on a lawn. The clods are the sod (a shade
+  // under the lawn, so a chunk reads against it) and the soil under it; `turfMud` is both in a
+  // squall. `mudTrack` is what the treads carry back onto the road. The first cut, #3B4423 at 0.55
+  // alpha, was lost under the tufts standing over it; the track wants to be the darkest thing on a lawn.
+  turfTrack: '#2C3318',
+  turfClod: '#557F3E',
+  turfSoil: '#5A4430',
+  turfMud: '#3A2C20',
+  mudTrack: '#3D3226',
   // Water thrown off the tyres (game/spray.js). A pale cool white, short of the dust's pure white:
   // white is dust, and this has to read as water against a grey wet street under a rain cell.
   waterSpray: '#DCEAF2',
