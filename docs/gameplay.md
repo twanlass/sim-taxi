@@ -5025,7 +5025,9 @@ the car (`taxi.motor`) as well as in free driving.
 
 **The taxi on the lift is the street's own** (`src/garage/streettwin.js`), as a look test. It wears every
 level's own parts, where the close-up taxi (`taximid.js`) has one look a track. The close-up one is
-still built, undrawn: the animations play on it and the street's copies them each frame.
+still built, undrawn: the animations play on it and the street's copies them each frame. The street's
+borrows four things from it that only show this close: the room reflected in glass and chrome, the lit
+headlights, fog lamps and tail lights, and the lettered plates.
 `?garagetaxi=classic` draws the close-up one instead.
 
 **The room is a page of its own**, `/garage/` (`src/garage/`), shown in a frame by

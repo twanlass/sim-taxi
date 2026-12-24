@@ -32,6 +32,22 @@ const WHEEL = AY / 0.64,
   SILL = 0.7,
   TOP = 1.5;
 
+// What the room puts in this taxi's glass and chrome, shared with the street's own (streettwin.js). The
+// uniforms are `livery`'s: the snapshot of the room, the box it was taken in, and how strong chrome is.
+export const ROOM_LOOKUP = `uniform vec3 uRoomA, uRoomB, uRoomC; uniform float uChrome; uniform samplerCube tRoom; vec3 softRoom(vec3 d) { /* glass: the room out of focus. A blurred mip, tapped in a ring so its texels don't show. */ vec3 n = normalize(d), a = normalize(cross(n, vec3(0.31, 0.9, 0.29))), b = cross(n, a), c = 0.16 * textureLod(tRoom, n, 3.2).rgb; for (int i = 0; i < 12; i++) { float t = float(i) * 2.39996, r = 0.15 * sqrt((float(i) + 0.7) / 12.0); c += 0.07 * textureLod(tRoom, n + r * (a * cos(t) + b * sin(t)), 3.2).rgb; } return c; }`;
+export const ROOM_FINISH =
+  'bool isChrome = vGlossFinish > 6.5, isMetal = isChrome || (vGlossFinish > 2.5 && vGlossFinish < 3.5), isGlass = vGlossFinish > 1.5 && vGlossFinish < 2.5;';
+export const ROOM_SHINE =
+  '#include <lights_fragment_end>\nif (isGlass) reflectedLight.directSpecular *= 0.12;';
+/** Wants a `float mud`, 0 clean to 1 covered. */
+export const ROOM_REFLECT = `if (isGlass) { vec3 rn = inverseTransformDirection(normal, viewMatrix), rv = normalize(vGlossWorld - cameraPosition), rr = reflect(rv, rn);
+        vec3 k = max((uRoomA - vGlossWorld) / rr, (uRoomB - vGlossWorld) / rr); vec3 hit = vGlossWorld + rr * min(min(k.x, k.y), k.z) - uRoomC;
+        float fr = 0.62 + 0.38 * pow(1.0 - clamp(-dot(rv, rn), 0.0, 1.0), 3.0); outgoingLight = outgoingLight * mix(0.6, 1.0, mud) + diffuseColor.rgb * mud * 0.27 + softRoom(hit) * 0.85 * fr * (1.0 - mud); }
+      if (isMetal) { vec3 rn = inverseTransformDirection(normal, viewMatrix), rv = normalize(vGlossWorld - cameraPosition), rr = reflect(rv, rn);
+        vec3 k = max((uRoomA - vGlossWorld) / rr, (uRoomB - vGlossWorld) / rr); vec3 hit = vGlossWorld + rr * min(min(k.x, k.y), k.z) - uRoomC;
+        outgoingLight = outgoingLight * mix(1.0, 0.4, min(uChrome, 1.0)) + textureCube(tRoom, hit, isChrome ? 0.0 : 2.0).rgb * vColor.rgb * uChrome * (isChrome ? 1.0 : 0.6); }
+      #include <opaque_fragment>`;
+
 export function createMidTaxi() {
   const D = (c, f = FINISH.PAINT) => ({ c: typeof c === 'string' ? color(c) : c, f });
   const yellow = D('taxiBody'),
@@ -171,7 +187,7 @@ export function createMidTaxi() {
       swap(
         'fragmentShader',
         'void main() {',
-        `varying vec3 vP, vNo; varying float vSeam; uniform mat3 normalMatrix; float h3(vec3 p) { return fract(sin(dot(p, vec3(41.3, 289.1, 157.7))) * 43758.5); } uniform samplerCube tRoom; vec3 softRoom(vec3 d) { /* glass: the room out of focus. A blurred mip, tapped in a ring so its texels don't show. */ vec3 n = normalize(d), a = normalize(cross(n, vec3(0.31, 0.9, 0.29))), b = cross(n, a), c = 0.16 * textureLod(tRoom, n, 3.2).rgb; for (int i = 0; i < 12; i++) { float t = float(i) * 2.39996, r = 0.15 * sqrt((float(i) + 0.7) / 12.0); c += 0.07 * textureLod(tRoom, n + r * (a * cos(t) + b * sin(t)), 3.2).rgb; } return c; } uniform vec3 uRoomA, uRoomB, uRoomC; uniform float uStyle, uWipe, uWipeY, uDent, uGone, uMud, uChrome;
+        `varying vec3 vP, vNo; varying float vSeam; uniform mat3 normalMatrix; float h3(vec3 p) { return fract(sin(dot(p, vec3(41.3, 289.1, 157.7))) * 43758.5); } ${ROOM_LOOKUP} uniform float uStyle, uWipe, uWipeY, uDent, uGone, uMud;
       float vn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 o = vec2(0.0, 1.0); return mix(mix(mix(h3(i), h3(i + o.yxx), f.x), mix(h3(i + o.xyx), h3(i + o.yyx), f.x), f.y), mix(mix(h3(i + o.xxy), h3(i + o.yxy), f.x), mix(h3(i + o.xyy), h3(i + o.yyy), f.x), f.y), f.z); }
       float under(float d) { float w = max(fwidth(d), 1e-4); return 1.0 - smoothstep(-w, w, d); }
       float line(float d, float r) { return under(abs(d) - r); }
@@ -190,7 +206,7 @@ export function createMidTaxi() {
         'fragmentShader',
         '#include <color_fragment>',
         `#include <color_fragment>
-      bool isPaint = ${livery} && vGlossFinish > 0.5 && vGlossFinish < 1.5, isChrome = vGlossFinish > 6.5, isMetal = isChrome || (vGlossFinish > 2.5 && vGlossFinish < 3.5), isGlass = vGlossFinish > 1.5 && vGlossFinish < 2.5;
+      bool isPaint = ${livery} && vGlossFinish > 0.5 && vGlossFinish < 1.5; ${ROOM_FINISH}
       float dn = dentAt(vP), mud = isGlass ? mudAt(vP) : 0.0;
       if (mud > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.62, 0.46, 0.28), vec3(0.3, 0.19, 0.1), smoothstep(0.76, 0.95, mud)), mud);
       if (isPaint) {
@@ -238,18 +254,12 @@ export function createMidTaxi() {
       swap(
         'fragmentShader',
         '#include <lights_fragment_end>',
-        '#include <lights_fragment_end>\nif (isGlass) reflectedLight.directSpecular *= 0.12;',
+        ROOM_SHINE,
       );
       swap(
         'fragmentShader',
         '#include <opaque_fragment>',
-        `if (isGlass) { vec3 rn = inverseTransformDirection(normal, viewMatrix), rv = normalize(vGlossWorld - cameraPosition), rr = reflect(rv, rn);
-        vec3 k = max((uRoomA - vGlossWorld) / rr, (uRoomB - vGlossWorld) / rr); vec3 hit = vGlossWorld + rr * min(min(k.x, k.y), k.z) - uRoomC;
-        float fr = 0.62 + 0.38 * pow(1.0 - clamp(-dot(rv, rn), 0.0, 1.0), 3.0); outgoingLight = outgoingLight * mix(0.6, 1.0, mud) + diffuseColor.rgb * mud * 0.27 + softRoom(hit) * 0.85 * fr * (1.0 - mud); }
-      if (isMetal) { vec3 rn = inverseTransformDirection(normal, viewMatrix), rv = normalize(vGlossWorld - cameraPosition), rr = reflect(rv, rn);
-        vec3 k = max((uRoomA - vGlossWorld) / rr, (uRoomB - vGlossWorld) / rr); vec3 hit = vGlossWorld + rr * min(min(k.x, k.y), k.z) - uRoomC;
-        outgoingLight = outgoingLight * mix(1.0, 0.4, min(uChrome, 1.0)) + textureCube(tRoom, hit, isChrome ? 0.0 : 2.0).rgb * vColor.rgb * uChrome * (isChrome ? 1.0 : 0.6); }
-      #include <opaque_fragment>`,
+        ROOM_REFLECT,
       );
       // The rim takes the paint's own hue, and is added on top of it: on yellow a blue light turns to nothing, or to white. So a strongly
       // coloured light, the wall's neon, is kept out of that sum and laid over the edge in its own colour once the rest is done.
@@ -911,11 +921,13 @@ export function createMidTaxi() {
       [0.55, 0.07],
       [1, 0],
     ]);
+  const tails = [];
   for (const s of [-1, 1]) {
     const g = new THREE.Group();
     g.position.set(-1.68, 1.24, s * 0.62);
     g.rotation.y = PI;
     group.add(g);
+    tails.push(g);
     put(cy(0.128, 0.06, 22), chrome, g, 0.012);
     put(new THREE.TorusGeometry(0.119, 0.021, 6, 22).rotateY(PI / 2), chrome, g, 0.042);
     put(dome(0.105, 0.34), tailM, g, 0.038).castShadow = false;
@@ -1370,6 +1382,9 @@ export function createMidTaxi() {
     weldUp,
     bay,
     lens,
+    dome,
+    lamps,
+    tails,
     skin,
     arc,
     put,
