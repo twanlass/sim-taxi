@@ -46,7 +46,7 @@ import {
 import { createBoombox, BPM as BOOMBOX_BPM } from '../src/game/boombox.js';
 import { createTubeMan } from '../src/game/tubeman.js';
 import {
-  createManholes, planManholes, manholeGeometry, COVER_R, COVER_COUNT, BOX_CLEAR, MIN_SEP_PITCHES, STEAM_COUNT,
+  createManholes, planManholes, manholeGeometry, COVER_R, COVER_Y, COVER_COUNT, BOX_CLEAR, MIN_SEP_PITCHES, STEAM_COUNT,
   CLASSIC as MANHOLES_CLASSIC,
 } from '../src/city/manholes.js';
 import { createManholeSteam, steamGeometry } from '../src/game/manholesteam.js';
@@ -21971,6 +21971,12 @@ let chopperOrder; // likewise
   check('the bridge joints sit a paint layer under the route band',
     JOINT_Y <= ROUTE_Y - 0.0099 && JOINT_Y > 0,
     `joints at ${JOINT_Y} against the band at ${ROUTE_Y}`);
+  // So do the manhole covers, and by height alone: a polygonOffset on them out-ranks the 0.01 up to the
+  // band, and every cover on a route showed through it.
+  const lids = createManholes(makeRng(seed + 193));
+  check('the manhole covers sit under the route band, with no depth offset to lift them through it',
+    COVER_Y > 0.02 && COVER_Y <= ROUTE_Y - 0.0049 && !lids.material.polygonOffset,
+    `covers at ${COVER_Y} against the band at ${ROUTE_Y}, polygonOffset ${lids.material.polygonOffset}`);
 
   // --- The deck profile.
   //

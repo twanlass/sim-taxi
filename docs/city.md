@@ -1921,6 +1921,10 @@ shadows. The tread fades out by `fwidth` before it can crawl. Their own mesh rat
 ground, because the ground wears the painterly road strokes and iron under a stroke reads as road;
 `rain.wetGround` still patches it, so the covers shine in a squall like the street round them.
 
+A cover lies at `COVER_Y`, half a step over the paint and half a step under the taxi's route band, so
+the path draws over it. It is placed by height, never by `polygonOffset`: that lifted the iron through
+the band.
+
 **The steam** (`game/manholesteam.js`). Three vents a city, picked first, from junctions of two
 side streets only, because the L train's deck runs over the arterials at 6.4 and a plume is 6.5
 tall. Each plume is **one quad and a fragment shader**: the quad stands on the lid's near edge in
