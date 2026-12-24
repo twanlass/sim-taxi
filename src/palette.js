@@ -745,6 +745,11 @@ export const PALETTE = {
   specialGroup: '#3D7BFF',
   specialThrill: '#FF3D9A',
   specialCeleb: '#FFB020',
+  // The celebrity's photographers (game/paparazzi.js): black cars, the darkest paint on the road
+  // but lifted off pure black so the body still shades and the gloss has something to sit on.
+  paparazziBody: '#1C1E23',
+  // Their camera flashes: the glint's star in a cold white, a flashgun rather than the sun.
+  paparazziFlash: '#F2F6FF',
   curseText: '#F6F2FA',
   curseRim: '#241C2E',
 

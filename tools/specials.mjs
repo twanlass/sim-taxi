@@ -14,14 +14,17 @@
  * - **The ride.** Timed Arcade shifts played by tools/autoplay.mjs's perfect player with each kind
  *   forced: a group's drop-off counts its party toward the quota and pays per seat; a thrill
  *   seeker's drop-off is never reached while it is veiled, gives up after THRILL_PATIENCE, and
- *   pays the tip when the move lands.
+ *   pays the tip when the move lands; a celebrity brings PAP_CARS photographers, who catch the
+ *   taxi, shoot, are never "lost" before they have caught up, pay the tip when shaken off, and
+ *   leave the road once the ride is over.
  */
 import * as THREE from 'three';
 import { glyphPartGeometries, GLYPH_KINDS } from '../src/geometry/riderglyph.js';
 import {
   createSpecialRiders, perShift, SPECIAL_FROM_SHIFT, SPECIAL_AFTER, KINDS, THRILL_PATIENCE, THRILL_TIP,
-  markOf,
+  markOf, CELEB_TIP,
 } from '../src/game/specialriders.js';
+import { createPaparazzi, PAP_CARS, LOSE_TIME, CATCH_GIVE } from '../src/game/paparazzi.js';
 import { createWaves, shiftClockFor } from '../src/game/waves.js';
 import { makeRng } from '../src/util/rng.js';
 import { play } from './autoplay.mjs';
@@ -193,6 +196,98 @@ function ride(kind, seed, { land = false } = {}) {
   }
   check('landing the move names the drop-off', landed > 0, `${landed}`);
   check('and the drop-off pays the tip', tipped > 0 && tipped <= landed, `${tipped}/${landed}`);
+}
+
+{
+  // The celebrity: the perfect player never boosts, so the photographers should catch it. "On
+  // screen" stands in as 40 units of the taxi, about a phone's frame at play zoom.
+  const LONG_RIDE = 15;
+  let long = 0;
+  let picked = 0;
+  let came = 0;
+  let caught = 0;
+  let shot = 0;
+  let early = 0;
+  let gone = 0;
+  let ended = 0;
+  for (let k = 0; k < 5; k++) {
+    let pap = null;
+    let ride = null;
+    let doneAt = null;
+    const waves = createWaves({ timed: true });
+    const stats = { most: 0, caught: false, shots: 0, early: false, gone: false };
+    play(950 + k, 3100 + k, {
+      fares: 6, robbery: false, pick: 'nearest',
+      fareOptions: { race: () => true, waves: () => waves, forceSpecial: 'celeb' },
+      onEvents(events, fares, elapsed, { traffic, dt }) {
+        pap ??= createPaparazzi({
+          scene: new THREE.Scene(), traffic, rng: makeRng(61 + k),
+          seen: (x, z) => Math.hypot(x - traffic.taxi.x, z - traffic.taxi.z) < 40,
+        });
+        for (const { type, fare } of events) {
+          if (type === 'pickup' && fare.special === 'celeb' && !ride) { ride = fare; picked += 1; stats.from = elapsed; }
+          if (type === 'delivered' && fare === ride) doneAt = elapsed;
+        }
+        pap.update(dt, fares.carrying());
+        if (ride && doneAt === null) {
+          stats.near = Math.min(stats.near ?? Infinity, ...pap.cars().map((c) => Math.hypot(c.x - traffic.taxi.x, c.z - traffic.taxi.z)));
+          stats.most = Math.max(stats.most, pap.cars().length);
+          stats.caught ||= pap.state.shots > 0 || pap.cars().some((c) => Math.hypot(c.x - traffic.taxi.x, c.z - traffic.taxi.z) < 20);
+          stats.shots = pap.state.shots;
+          if (pap.state.lost && !stats.caught && elapsed - stats.from < CATCH_GIVE) stats.early = true;
+        }
+        if (doneAt !== null && !stats.gone && pap.cars().length === 0) { stats.gone = true; stats.goneIn = elapsed - doneAt; }
+      },
+    });
+    console.log(`     celebrity ${k}: ${((doneAt ?? 0) - (stats.from ?? 0)).toFixed(1)}s aboard, closest ${stats.near?.toFixed(1)}, ${stats.shots} shots`);
+    if (stats.most === PAP_CARS) came += 1;
+    // A short ride can be over before they arrive; one of LONG_RIDE or more cannot.
+    if ((doneAt ?? Infinity) - stats.from >= LONG_RIDE) {
+      long += 1;
+      if (stats.caught) caught += 1;
+      if (stats.shots > 0) shot += 1;
+    }
+    if (stats.early) early += 1;
+    if (doneAt !== null) ended += 1;
+    if (stats.gone) gone += 1;
+  }
+  check('celebrities get picked up', picked === 5, `${picked}/5`);
+  check(`and ${PAP_CARS} photographers come after them`, came === picked, `${came}/${picked}`);
+  check(`they catch a taxi that never boosts, on a ride of ${LONG_RIDE}s or more`, long > 0 && caught === long, `${caught}/${long}`);
+  check('and take pictures', long > 0 && shot === long, `${shot}/${long}`);
+  check(`never lost before they have caught up (or chased ${CATCH_GIVE}s)`, early === 0, `${early}`);
+  check('they leave the road after the drop-off', gone === ended && ended > 0, `${gone}/${ended}`);
+}
+{
+  // Shaking them off pays, once: wreck both cars once they are on the taxi's tail.
+  let tip = 0;
+  let calls = 0;
+  let value = 0;
+  let pap = null;
+  let wrecked = false;
+  const close = new Set();
+  const waves = createWaves({ timed: true });
+  // The run whose celebrity rides longest above, so both cars do catch up.
+  play(951, 3101, {
+    fares: 6, robbery: false, pick: 'nearest',
+    fareOptions: { race: () => true, waves: () => waves, forceSpecial: 'celeb' },
+    onEvents(events, fares, elapsed, { traffic, dt }) {
+      pap ??= createPaparazzi({
+        scene: new THREE.Scene(), traffic, rng: makeRng(62),
+        seen: (x, z) => Math.hypot(x - traffic.taxi.x, z - traffic.taxi.z) < 40,
+        onLost: () => { calls += 1; value = fares.carrying()?.value ?? 0; tip = fares.tipAboard(CELEB_TIP); },
+      });
+      pap.update(dt, fares.carrying());
+      for (const c of pap.cars()) if (Math.hypot(c.x - traffic.taxi.x, c.z - traffic.taxi.z) < 20) close.add(c);
+      if (!wrecked && pap.cars().length === PAP_CARS && pap.cars().every((c) => close.has(c))) {
+        for (const car of pap.cars()) car.crashed = true;
+        console.log(`     wrecked both photographers at ${elapsed.toFixed(1)}s`);
+        wrecked = elapsed;
+      }
+    },
+  });
+  check('wrecking the photographers loses them, and the celebrity tips', calls === 1 && tip > 0
+    && tip === Math.round(value * CELEB_TIP), `${calls} call, $${tip} on $${value}, ${LOSE_TIME}s after the wreck`);
 }
 
 console.log(`\n${passed}/${total} checks passed`);

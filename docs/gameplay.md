@@ -3103,10 +3103,27 @@ fixed hue (`special*` in palette.js), and the glyph rides to the roof at pickup 
   40 s aboard they give up and name it untipped (`THRILL_PATIENCE`), so a ride with no bridge in reach
   cannot hold the seat for the rest of the shift.
 
-The celebrity (photographers chasing) is next. `?special=group` or `?special=thrill` forces that kind
+- **Celebrity** (gold star): gets in with photographers on their tail (Tyler: "black cars chasing you
+  and snapping pics (camera flashes)"). Two black cars (game/paparazzi.js) come on off screen a block
+  or more away, 0.4 s and 1.6 s after pickup, and drive at the junction the taxi is heading into,
+  re-planned only when that junction changes. They are guests in traffic like the fire engine: they
+  queue, take reds through a clear street the way a chasing cop does, and can be rammed and wrecked.
+  At 70% of a cop's chase lift (`CHASE_SHARE`) they catch a cruising taxi and lose a boosting one.
+  Within 16 units and on screen they fire camera flashes, the garage glint's star in white
+  (`createStarMaterial`, game/glint.js). Get every car 30 units back, or wrecked, for 2.5 s running
+  (`LOSE_DIST`, `LOSE_TIME`), counting a car only once it has caught up to 20 units or chased for
+  15 s (`CATCH_DIST`, `CATCH_GIVE`; they come on further off than 30, so the first cut paid out
+  before either had been seen), and the celebrity tips 1.5× the fare (`CELEB_TIP`, paid at the
+  drop-off through `fares.tipAboard`). The cars then drive off and leave the road out of frame. Still
+  on your tail at the drop-off means no tip. Unlike a cop, nothing pulls over for them
+  (`car.paparazzi` skips the siren's `clearAhead`).
+
+`?special=group`, `?special=thrill` or `?special=celeb` forces that kind
 on every rider from shift 1 (after the tutorial fare), one at a time, for testing; `?special=off` or
 `?specialriders=classic` turns them off. `node tools/specials.mjs` checks the glyphs, the policy and
-both rides.
+all three rides, the photographers included: they come on, catch a taxi that never boosts on
+a ride of 15 s or more, shoot, are never lost before catching up, pay the tip once shaken off, and
+leave the road after the drop-off.
 
 ### Ride share
 
