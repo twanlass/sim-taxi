@@ -2703,6 +2703,12 @@ which nothing read.
   while the game played on; without it, none. The recovery cannot help there: the next frame faults too.
 - **Which slots:** `-tightslots all|<slot>` puts 16 bytes at a page's end in the unread slots. 8, 9 and
   10 fault within seconds; 6, 11 and 13 do not, so the lamps' slot 11, the first theory, was never it.
+  **It can take the whole Apple TV down:** the TV panicked and restarted once during these launches
+  (an `AMCC Error`, 2026-12-23 16:23). It came back by itself; do not leave the switch running.
+- **Soak with the fix**, 2026-12-23, same TV: 6 sessions of 7.4 minutes from the title, storms and snow
+  at all three Camera distances, 31 wrecks. No failed frame, no recovery, no crash; 229-249 MB in play.
+  Median fps: snow 34-36; storms 34 at Close, then 23 at Far and 27 at Closest with the TV hot
+  (thermal serious).
 - **What cost the time.** Two evenings could not reproduce it by playing: the layout differs from
   launch to launch, so a report's address names nothing in another one. And `-play arcade` skips the
   title, whose 370 MB moves every buffer. Move the suspect to a page's end instead of waiting for it.
