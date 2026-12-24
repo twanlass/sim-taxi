@@ -10830,7 +10830,7 @@ function tick() {
       // driveway finishes its visit and `resumeJob` hands it the drop-off on the way out.
     } else if (type === 'thrill-landed' || type === 'thrill-gave-up') {
       // A thrill seeker named their drop-off: the ring is down, so drive (or route) there. Landed,
-      // they tip (fares.js `reveal`); out of patience, they don't.
+      // they tip (fares.js `nameDropoff`); out of patience, they don't.
       if (type === 'thrill-landed') {
         haptic('perfect');
         popLabel(`Woo! Tip +$${fare.tip}`, 'is-special');

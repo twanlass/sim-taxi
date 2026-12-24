@@ -1656,7 +1656,7 @@ export function createFareSystem(rng, scene, {
       // toward the shift's quota.
       party: special === 'group' ? specials.partySize() : 1,
       // A thrill seeker's move (specialriders.js THRILL_MOVES), and whether the drop-off is still
-      // theirs to name — `veiled` until the move lands or they give up (`reveal`).
+      // theirs to name — `veiled` until the move lands or they give up (`nameDropoff`).
       thrill: special === 'thrill' ? specials.thrillMove() : null,
       veiled: false,
       // The bank rider (see BANK_CHANCE): where they stand, and the coin. `stand` goes at pickup.
@@ -2104,7 +2104,7 @@ export function createFareSystem(rng, scene, {
     // rider in the car, and the ring is the thing they are driving at.
     fare.ringLevel = null;
     // A thrill seeker keeps it to themselves until the move lands (game/specialriders.js): no ring,
-    // no arrow, no arrival — `reveal` does all of this below when they name it.
+    // no arrow, no arrival — `nameDropoff` does all of this below when they name it.
     if (fare.thrill) {
       fare.veiled = true;
       fare.thrillLeft = THRILL_PATIENCE;
@@ -2122,7 +2122,7 @@ export function createFareSystem(rng, scene, {
     }
   }
 
-  /** Put the drop-off ring down for the fare aboard. Split out of `beginRide` for `reveal`. */
+  /** Put the drop-off ring down for the fare aboard. Split out of `beginRide` for `nameDropoff`. */
   function showDropoff(fare) {
     // A special rider's ring wears their hue, as their disc on the kerb did (`paintDropoff`).
     paintDropoff(fare, urgencyLevel(urgencyOf(fare)));
@@ -2140,7 +2140,7 @@ export function createFareSystem(rng, scene, {
    * A thrill seeker names their drop-off: `landed` (the move they asked for — the tip goes on the
    * fare) or they gave up waiting (THRILL_PATIENCE, no tip). Raised as an event on the next update.
    */
-  function reveal(fare, landed) {
+  function nameDropoff(fare, landed) {
     if (!fare.veiled) return;
     fare.veiled = false;
     if (landed) {
@@ -2171,7 +2171,7 @@ export function createFareSystem(rng, scene, {
   function moveLanded(key) {
     const fare = carrying();
     if (!fare?.veiled || !fare.thrill.accepts.includes(key)) return false;
-    reveal(fare, true);
+    nameDropoff(fare, true);
     return true;
   }
 
@@ -2759,7 +2759,7 @@ export function createFareSystem(rng, scene, {
         // the drop-off anyway, untipped. Held with the fare clocks (a pause, the tutorial).
         if (fare.veiled && !state.paused) {
           fare.thrillLeft -= dt;
-          if (fare.thrillLeft <= 0) reveal(fare, false);
+          if (fare.thrillLeft <= 0) nameDropoff(fare, false);
         }
         // Boarding animation: the marker stays visible for BOARD_SECONDS after pickup while the
         // figure runs across the kerb and hops into the taxi. `boardingFrom` was captured at the
