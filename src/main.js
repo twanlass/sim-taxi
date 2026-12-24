@@ -7287,13 +7287,13 @@ function resumeAfterBump(dt) {
 
 /** The one-shot bark of fire out of the exhaust: the tailpipe, or both of the hot rod's side pipes. */
 function barkFlames(car) {
-  const { back, height, side } = car.sidePipes ?? { back: TAXI_TAILPIPE_BACK, height: TAXI_TAILPIPE_HEIGHT, side: 0 };
+  const { back, height, side, splay } = car.sidePipes ?? { back: TAXI_TAILPIPE_BACK, height: TAXI_TAILPIPE_HEIGHT, side: 0, splay: 0 };
   for (const s of side ? [-side, side] : [0]) {
     flames.burst(
       car.x - Math.cos(car.yaw) * back + Math.sin(car.yaw) * s,
       height,
       car.z + Math.sin(car.yaw) * back + Math.cos(car.yaw) * s,
-      car.yaw,
+      car.yaw + Math.sign(s) * splay,
     );
   }
 }

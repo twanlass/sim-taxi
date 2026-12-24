@@ -110,11 +110,9 @@ export function setFlameStyle(style) {
   barrelSplay = classic ? BARREL_SPLAY_CLASSIC : 0;
 }
 // The hot rod's side pipes (`car.sidePipes`): both barrels burn for as long as the plume does, one off each
-// flank, and nudged out by PIPE_SPLAY so they leave the car rather than run along it. The pipes end just
-// ahead of the back tyres, which stand further out than they do, so the pair is also drawn PIPE_TOWARD
-// nearer the camera: the view is orthographic, so that moves nothing on screen and brings the near flame
-// out in front of the tyre it passes. The far one still goes behind the car.
-const PIPE_SPLAY = 0.12;
+// flank, out along the pipes (`splay`) and so away from the back tires behind them. The first bit still passes
+// close by the tire, so the pair is also drawn PIPE_TOWARD nearer the camera: the view is orthographic, so that
+// moves nothing on screen and brings the near flame out in front. The far one still goes behind the car.
 const PIPE_TOWARD = 0.6;
 const SURGE_LEN = 0.8;
 // How fast the split eases in and out, so the second barrel slides out of the first rather than
@@ -288,7 +286,7 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
   /**
    * @param dt   sim seconds, so a paused run holds the flame rather than letting it flicker on
    * @param car  the taxi — where it is and how its body is tipped, `crashed`, and `sidePipes` ({ back, height,
-   *             side }, or null for the tailpipe)
+   *             side, splay }, or null for the tailpipe)
    * @param on   is Loco Mode being held right now?
    * @param surge is the drift kick on? Splits the plume into two and lengthens it — and burns even
    *              with the pill up, since the kick is speed the flame should be answering for.
@@ -367,7 +365,8 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
     // Rotating +X about +Y by a positive angle swings it toward −Z, so each barrel turns out
     // toward its own side.
     const out = pipes ? pipes.side / state.size : barrelOffset * state.split;
-    const splay = pipes ? PIPE_SPLAY : barrelSplay * state.split;
+    // The pipes' angle is the one on the road, so it is taken back through the group's stretch.
+    const splay = pipes ? Math.atan(Math.tan(pipes.splay) * group.scale.x / group.scale.z) : barrelSplay * state.split;
     barrels[0].position.z = -out;
     barrels[1].position.z = out;
     barrels[0].rotation.y = splay;
