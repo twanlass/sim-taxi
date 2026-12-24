@@ -3038,9 +3038,12 @@ rider appears on the steps under the purple "!", or one of the two events built 
   sweeps in from a corner of the island at nine times its usual rate (`snowIn` in weather.js, the far
   corner covered in ~16 s). Drive onto the present and the sleigh (geometry/sleigh.js: Santa, four
   reindeer, the lead one's red nose) flies in low over the taxi and throws twelve presents that arc
-  down and bounce onto lanes near it, never a roof or the river. Each one driven through pays $10
-  (`PRESENT_PAY`); whatever is still lying in the road after 30 s (`COLLECT_SECONDS`) sinks into the
-  snow. The shift bar reads "Presents · 4/12 · 22". `?santaevent=classic` leaves it out.
+  down and bounce onto lanes near it, never a roof or the river, and Santa turns up on a corner two or
+  three blocks away under the "!". Driving through a present picks it up; it is paid for when it is
+  handed back to Santa (Tyler: "help return presents to santa!"), $10 each (`PRESENT_PAY`), in as many
+  trips as you like. Whatever is still in the road or the cab after 40 s (`COLLECT_SECONDS`) sinks
+  into the snow, unpaid. The shift bar reads "Presents · 4 aboard · 22" and the edge arrow points at
+  the nearest present, then at Santa. `?santaevent=classic` leaves it out.
 
 The prices and clocks of both are untuned first guesses. The order is shuffled once a run and cycled,
 so no event repeats before every other has had a break. The countdown stops while the garage, a race or a

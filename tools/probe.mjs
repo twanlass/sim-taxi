@@ -59,7 +59,7 @@ import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rides
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
 import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
 import { createLunchRush, offDutyCorner, BAGS, BAG_PAY, CLEAR_BONUS, COLD_SECONDS } from '../src/game/lunchrush.js';
-import { createSantaRun, PRESENTS, COLLECT_SECONDS } from '../src/game/santarun.js';
+import { createSantaRun, PRESENTS, PRESENT_PAY, COLLECT_SECONDS } from '../src/game/santarun.js';
 import { createWeatherTurn, coverAt as weatherCoverAt } from '../src/game/weather.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
@@ -24442,9 +24442,15 @@ let chopperOrder; // likewise
     const offRoad = lying.filter((p) => !lanePts.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 3.2));
     let got = 0;
     for (const p of lying) for (const e of santa.update(1 / 60, { ...p }, { open: false })) if (e.type === 'collected') got += 1;
-    check('santa: present offered 2-3 blocks from the taxi, all twelve thrown onto lanes, driven through and collected',
-      near && running && santa.state.thrown === PRESENTS && lying.length === PRESENTS && offRoad.length === 0 && got === PRESENTS,
-      `offer ${spot?.i},${spot?.j} from ${home.i},${home.j}; ${lying.length} lying, ${offRoad.length} off the road, ${got} collected; clock ${COLLECT_SECONDS}s`);
+    const paidBefore = santa.state.held;
+    const santaAt = intersectionCentre(santa.state.home.i, santa.state.home.j);
+    const back = santa.update(1 / 60, santaAt, { open: false });
+    const paid = back.filter((e) => e.type === 'returned').reduce((a, e) => a + e.value, 0);
+    const done = back.find((e) => e.type === 'finished');
+    check('santa: present offered 2-3 blocks from the taxi, all twelve thrown onto lanes, collected, and paid for at Santa',
+      near && running && santa.state.thrown === PRESENTS && lying.length === PRESENTS && offRoad.length === 0 && got === PRESENTS
+        && paidBefore === PRESENTS && paid === PRESENTS * PRESENT_PAY && done?.lost === 0,
+      `offer ${spot?.i},${spot?.j} from ${home.i},${home.j}; ${lying.length} lying, ${offRoad.length} off the road, ${got} collected, $${paid} at Santa; clock ${COLLECT_SECONDS}s`);
   }
 
   // Santa's snow (weather.js `snowIn`): called in with the offer, it covers the far corner of the
