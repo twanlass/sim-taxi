@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { createParcelPin } from '../geometry/marker.js';
+import { createParcelPin, createParcelDropPin } from '../geometry/marker.js';
+import { createPerson } from '../geometry/person.js';
 import { createSleigh, presentGeometry, PRESENT_H, PRESENT_SIZE } from '../geometry/sleigh.js';
 import { KERB_H } from '../city/ground.js';
 import { cityNetwork } from '../city/roadnet.js';
@@ -19,9 +20,11 @@ import { offDutyCorner } from './lunchrush.js';
 // While the break offers it, a present stands on a corner a couple of blocks from the taxi under
 // the purple "!", and the snow starts sweeping in from a corner of the island (main.js asks the
 // weather for it on 'offered'). Drive onto the present and the sleigh comes in low over the taxi,
-// throwing `PRESENTS` presents that arc down and bounce into the streets round it. Each one the taxi
-// drives through pays `PRESENT_PAY`; whatever is still lying in the road when `COLLECT_SECONDS` run
-// out melts into the snow. An event never costs the run.
+// throwing `PRESENTS` presents that arc down and bounce into the streets round it, and Santa turns up
+// on a corner two or three blocks off. The taxi picks up whatever it drives through, and the presents
+// are paid for when they are handed back to him, `PRESENT_PAY` each — any number of trips, inside
+// `COLLECT_SECONDS`. Anything still in the road or the cab when the clock runs out melts into the
+// snow: it pays nothing, and an event never costs the run.
 //
 // Presents land on lanes (the road network's own paths), never on a roof or in the river: a present
 // the taxi cannot reach is a promise the event cannot keep. Integrated per frame like the box
@@ -31,10 +34,10 @@ import { offDutyCorner } from './lunchrush.js';
 
 /** Presents thrown in one pass. */
 export const PRESENTS = 12;
-/** Cash for each one collected. Twelve is $120, the robbery's money for a clean sweep. */
+/** Cash for each one handed back. Twelve is $120, the robbery's money for a clean sweep. */
 export const PRESENT_PAY = 10;
 /** Seconds from the present being taken to the last one melting. Untuned. */
-export const COLLECT_SECONDS = 30;
+export const COLLECT_SECONDS = 40;
 /** How near the taxi's centre a present has to be to be collected, in world units. */
 export const COLLECT_R = 2.6;
 
@@ -100,6 +103,15 @@ export function createSantaRun({ scene, rng }) {
   offer.group.visible = false;
   group.add(offer.group);
 
+  // Santa on his corner, where the presents go back: a courier drop pad with him standing on it.
+  const santaPin = createParcelDropPin();
+  const santaFigure = createPerson({ pickable: null });
+  santaFigure.setSanta?.(true);
+  santaFigure.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  santaPin.postGroup.add(santaFigure.group);
+  santaPin.group.visible = false;
+  group.add(santaPin.group);
+
   const sleigh = createSleigh();
   sleigh.group.visible = false;
   group.add(sleigh.group);
@@ -139,6 +151,11 @@ export function createSantaRun({ scene, rng }) {
     spot: null,
     clock: 0,
     collected: 0,
+    /** Presents in the cab, not yet handed back. */
+    held: 0,
+    returned: 0,
+    /** Santa's corner, `{ i, j }`. */
+    home: null,
     thrown: 0,
     elapsed: 0,
     // The pass: where it is aimed (the taxi when the present was taken), its heading, how far along.
@@ -146,12 +163,22 @@ export function createSantaRun({ scene, rng }) {
     targets: [],
   };
 
+  let lastTaken = [];
   const m = new THREE.Matrix4();
   const pos = new THREE.Vector3();
   const scl = new THREE.Vector3();
   const qTmp = new THREE.Quaternion();
   const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
   const ground = (x, z) => deckHeightAt(x, z).y;
+
+  function place(pin, spot) {
+    const centre = intersectionCentre(spot.i, spot.j);
+    const corner = cornerFor(spot.i, spot.j);
+    pin.group.position.set(centre.x, 0.12, centre.z);
+    pin.postGroup.position.set(corner.x - centre.x, KERB_H, corner.z - centre.z);
+    pin.group.visible = true;
+    pin.ring?.appear();
+  }
 
   function placeOffer(spot) {
     const centre = intersectionCentre(spot.i, spot.j);
@@ -163,7 +190,7 @@ export function createSantaRun({ scene, rng }) {
     offer.standing?.rest?.();
   }
 
-  /** A corner two or three blocks from the taxi that an off-duty mark may stand on. */
+  /** A corner two or three blocks from (x, z) that an off-duty mark may stand on. */
   function chooseOffer(taxi, taken) {
     let here = null;
     let best = Infinity;
@@ -288,7 +315,9 @@ export function createSantaRun({ scene, rng }) {
     for (const p of presents) {
       if (p.phase === 'air' || p.phase === 'rest' || p.phase === 'wait') { p.phase = 'melt'; p.age = 0; }
     }
-    events.push({ type, collected: state.collected, thrown: state.thrown });
+    events.push({ type, returned: state.returned, lost: state.thrown - state.returned, thrown: state.thrown });
+    state.held = 0;
+    santaPin.ring?.vanish();
     state.phase = 'idle';
   }
 
@@ -296,9 +325,11 @@ export function createSantaRun({ scene, rng }) {
    * @param open   may the event be offered right now (`breakEvents.open('santa')`, nothing in the way)?
    * @param taken  corners other marks stand on, `[{ i, j }]`
    * @param over   the run has ended
-   * @returns the frame's events: 'offered', 'withdrawn', 'started', 'thrown', 'collected', 'finished'
+   * @returns the frame's events: 'offered', 'withdrawn', 'started', 'thrown', 'collected', 'returned',
+   *          'finished'
    */
   function update(dt, taxi, { open = false, taken = [], over = false } = {}) {
+    lastTaken = taken;
     const events = [];
     state.elapsed += dt;
     if (over) {
@@ -323,7 +354,12 @@ export function createSantaRun({ scene, rng }) {
         state.phase = 'run';
         state.clock = COLLECT_SECONDS;
         state.collected = 0;
+        state.held = 0;
+        state.returned = 0;
         state.thrown = 0;
+        // Santa two or three blocks from where the present was, clear of it and of the other marks.
+        state.home = chooseOffer(taxi, [state.spot, ...lastTaken]) ?? state.spot;
+        place(santaPin, state.home);
         // Aimed at the taxi, on a heading off the street grid so it reads as flying over the city
         // rather than down a road.
         state.cx = taxi.x;
@@ -358,12 +394,19 @@ export function createSantaRun({ scene, rng }) {
           p.phase = 'pop';
           p.age = 0;
           state.collected += 1;
-          events.push({ type: 'collected', value: PRESENT_PAY, x: p.x, z: p.z });
+          state.held += 1;
+          events.push({ type: 'collected', held: state.held, x: p.x, z: p.z });
+        }
+        const home = intersectionCentre(state.home.i, state.home.j);
+        if (state.held > 0 && Math.hypot(taxi.x - home.x, taxi.z - home.z) < ARRIVE_RADIUS) {
+          events.push({ type: 'returned', count: state.held, value: state.held * PRESENT_PAY });
+          state.returned += state.held;
+          state.held = 0;
         }
       }
       const allOut = state.thrown >= state.targets.length;
       const lying = presents.some((p) => p.phase === 'air' || p.phase === 'rest');
-      if (allOut && !lying) endRun(events, 'finished');
+      if (allOut && !lying && state.held === 0) endRun(events, 'finished');
       else if (state.clock <= 0) endRun(events, 'finished');
     }
 
@@ -377,6 +420,11 @@ export function createSantaRun({ scene, rng }) {
     }
     for (const p of presents) stepPresent(p, dt);
     write();
+    if (santaPin.group.visible) {
+      santaPin.ring?.update(state.elapsed);
+      santaFigure.group.rotation.y = Math.PI / 4 + 0.25 * Math.sin(state.elapsed * 2);
+      if (santaPin.ring && !santaPin.ring.group.visible && !santaPin.ring.isLeaving()) santaPin.group.visible = false;
+    }
     if (offer.group.visible) {
       offer.standing?.idle?.(state.elapsed);
       offer.ring?.update(state.elapsed);
@@ -394,7 +442,18 @@ export function createSantaRun({ scene, rng }) {
     offerAt: () => (state.spot && state.phase === 'offer' ? cornerFor(state.spot.i, state.spot.j) : null),
     /** The sleigh's position while it is up, for a camera or a label. */
     sleighAt: () => (sleigh.group.visible ? sleigh.group.position : null),
-    /** The nearest present still lying in the road, `{ x, z }`, for the edge arrow. */
+    /** Santa's corner while there are presents in the cab to hand back, for the "!" over him. */
+    homeAt: () => (state.phase === 'run' && state.held > 0 ? cornerFor(state.home.i, state.home.j) : null),
+    /**
+     * Where the edge arrow points: the nearest present still in the road, or Santa once the road is
+     * clear and the cab still has some aboard. `{ x, z }`.
+     */
+    nextMark(taxi) {
+      const p = this.nearestPresent(taxi);
+      if (p) return p;
+      return state.phase === 'run' && state.held > 0 ? cornerFor(state.home.i, state.home.j) : null;
+    },
+    /** The nearest present still lying in the road, `{ x, z }`. */
     nearestPresent(taxi) {
       let best = null;
       let bestD = Infinity;
@@ -407,13 +466,15 @@ export function createSantaRun({ scene, rng }) {
     },
     label() {
       if (state.phase !== 'run') return null;
-      return `Presents · ${state.collected}/${state.targets.length} · ${Math.ceil(state.clock)}`;
+      return `Presents · ${state.held} aboard · ${Math.ceil(state.clock)}`;
     },
     settleMarkers() { offer.ring?.settle?.(); },
     reset() {
       update(0, null, { over: true });
       for (const p of presents) p.phase = 'free';
       sleigh.group.visible = false;
+      santaPin.ring?.hideNow();
+      santaPin.group.visible = false;
       write();
       state.elapsed = 0;
     },

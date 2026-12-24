@@ -3834,7 +3834,8 @@ let eventMarkAt = null;
 function updateEventMark(dt) {
   if (!eventMark) return;
   const at = (lunchRush?.offering() ? lunchRush.offerAt() : null)
-    ?? (santaRun?.offering() ? santaRun.offerAt() : null);
+    ?? (santaRun?.offering() ? santaRun.offerAt() : null)
+    ?? santaRun?.homeAt() ?? null;
   if (at?.x !== eventMarkAt?.x || at?.z !== eventMarkAt?.z) {
     eventMarkAt = at;
     if (at) eventMark.showTag(() => projectToScreen(at.x, MARKER_BASE, at.z), { quest: true });
@@ -3885,16 +3886,21 @@ function updateSantaRun(dt) {
       if (runMode === 'arcade') weatherTurn?.snowIn(COLLECT_SNOW_HOLD);
     } else if (e.type === 'started') {
       breakEvents.take();
-      shiftCard('Ho ho ho!', `Grab Santa's ${e.presents} presents`);
+      shiftCard('Ho ho ho!', `Bring Santa back his ${e.presents} presents`);
       haptic('perfect');
       flashTaxi();
     } else if (e.type === 'collected') {
+      haptic('parcel-in');
+      flashTaxi();
+    } else if (e.type === 'returned') {
+      // Paid on the hand-back (Tyler: "help return presents to santa!").
       fares.credit(e.value);
       popEarning(e.value);
-      haptic('parcel-in');
+      popLabel('Ho ho ho!');
+      haptic('perfect');
     } else if (e.type === 'finished') {
-      shiftCard(e.collected === e.thrown ? 'Every present!' : 'Presents', `${e.collected} of ${e.thrown} · $${e.collected * PRESENT_PAY}`);
-      haptic(e.collected === e.thrown ? 'perfect' : 'snap');
+      shiftCard(e.lost === 0 ? 'Every present back!' : 'Presents', `${e.returned} of ${e.thrown} back · $${e.returned * PRESENT_PAY}`);
+      haptic(e.lost === 0 ? 'perfect' : 'snap');
     }
   }
 }
@@ -6158,7 +6164,7 @@ function offDutyPointer() {
     offDutyAim.colour = PARCEL_COLOR;
     return offDutyAim;
   }
-  const present = santaRun?.active() ? santaRun.nearestPresent(traffic.taxi) : null;
+  const present = santaRun?.active() ? santaRun.nextMark(traffic.taxi) : null;
   if (!present) return null;
   offDutyAim.at = present;
   offDutyAim.colour = PRESENT_COLOR;
