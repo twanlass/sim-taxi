@@ -178,7 +178,7 @@ import {
 import { createDestinationPin, createPassengerPin } from '../src/geometry/marker.js';
 import { createPicker, choosePick } from '../src/game/pick.js';
 import { setCityOccluders, sightlineClear, groundLineClear } from '../src/game/sightline.js';
-import { setJunctionPaving, placeJunctionPaving } from '../src/util/geo.js';
+import { setJunctionPaving, placeJunctionPaving, softenNormals } from '../src/util/geo.js';
 import {
   createDiamond,
   bounceOffset, KICK_SCALE, KICK_HOP, RIM_SCALE, RIM_OFFSET, EMISSIVE, HIGHLIGHT_EMISSIVE,
@@ -13919,6 +13919,19 @@ function rideToPickup() {
     car.setParts({ cham: 1 });
     const shell = car.group.children.find((m) => m.geometry?.attributes.color);
     const paints = [0, 1, 2, 3, 4].map((n) => { car.setCoat(n); return String(Array.from(shell.geometry.attributes.color.array.slice(0, 300), (v) => v.toFixed(2))); });
+    // Smooth, not faceted (Tyler, 2026-12-04). `bakeColor` flattens, so a builder that forgets to soften
+    // after it looks right in the code and shows facets in the garage. The mirror ball is meant to have them.
+    car.setParts({ glove: 1, magnet: 1, eject: 1, goose: 1, disco: 0, sombrero: 1 });
+    const faceted = [];
+    car.group.traverse((m) => {
+      if (!/^taxi-part-(glove|magnet|hatch|goose|sombrero)/.test(m.name) || !m.geometry) return;
+      const was = m.geometry.attributes.normal;
+      const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
+      let off = 0;
+      for (let i = 0; i < was.count; i++) if (was.getX(i) * soft.getX(i) + was.getY(i) * soft.getY(i) + was.getZ(i) * soft.getZ(i) < 0.97) off += 1;
+      if (off / was.count > 0.1) faceted.push(`${m.name} ${Math.round(off / was.count * 100)}%`);
+    });
+    check('the street parts are smooth, not faceted', faceted.length === 0, faceted.join(', '));
     check('goose, mirror ball and sombrero all fit on one roof, the hat on the goose first',
       bare && all && onGoose && onRoof);
     check('chameleon paint comes in different colours each shift', new Set(paints).size === 5, `${new Set(paints).size} of 5 differ`);

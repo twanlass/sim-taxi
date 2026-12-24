@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bakeColor, setFinish, FINISH } from '../util/geo.js';
+import { bakeColor, setFinish, softenNormals, FINISH } from '../util/geo.js';
 import { color } from '../palette.js';
 
 // The boxing glove (shop part `glove`, game/streetparts.js): a big red glove on a coil spring off the
@@ -33,7 +33,8 @@ const TURNS = 6;
 // went missing against the ram bar.
 const BIG = 1.35;
 
-const paint = (g, name, finish) => setFinish(bakeColor(g, color(name)), finish);
+// `bakeColor` recomputes the normals per face, so the curve has to be put back after it.
+const paint = (g, name, finish) => softenNormals(setFinish(bakeColor(g, color(name)), finish), 50);
 
 /** The coil, x from 0 to 1, round the x axis. */
 export function gloveSpringGeometry() {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bakeColor, setFinish, FINISH } from '../util/geo.js';
+import { bakeColor, setFinish, softenNormals, FINISH } from '../util/geo.js';
 import { color } from '../palette.js';
 
 // The shop's fun parts that stand on the taxi's roof: the goose (game/goose.js), the mirror ball
@@ -16,8 +16,8 @@ export const ROOF_BACK = -0.42;
 export const ROOF_FRONT = 0.2;
 
 const paint = (g, name, finish = FINISH.MATTE) => {
-  const flat = g.index ? g.toNonIndexed() : g;
-  return setFinish(bakeColor(flat, typeof name === 'string' ? color(name) : name), finish);
+  // `bakeColor` recomputes the normals per face, so the curve has to be put back after it.
+  return softenNormals(setFinish(bakeColor(g, color(name)), finish), 50);
 };
 const join = (parts) => { const g = mergeGeometries(parts, false); parts.forEach((p) => p.dispose()); return g; };
 const ball = (r, sx, sy, sz) => new THREE.SphereGeometry(r, 18, 13).scale(sx, sy, sz);
