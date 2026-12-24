@@ -152,7 +152,7 @@ const PIE_Y = MARKER_BASE + DIAMOND_HALF_H;
 export function createRoboTaxis({
   rng, scene, traffic, fares, blocked = () => false, soon = false, count = ROBO_COUNT, race = () => false,
   occupiedPie = true, fleetSize = null, spawnGap = null, onDelivered = () => {}, onSpark = () => {},
-  spawnNear = () => false, shiftFleet = null, spill = false,
+  spawnNear = () => false, shiftFleet = null, spill = false, offDuty = () => false,
 }) {
   // Built for the biggest fleet; the race (or the shift) decides how many of them come on.
   const built = Math.max(count, RACE.count, shiftFleet ? SHIFT_ROBOS.max : 0);
@@ -398,6 +398,18 @@ export function createRoboTaxis({
       car.routeConsumed = false;
       car.roadblock = 0;
       robo.arrived = false;
+    }
+    // Off duty (Arcade's break between shifts): nobody is theirs to take, so they cruise.
+    if (offDuty()) {
+      if (robo.target) {
+        robo.target = null;
+        car.route = [];
+        car.routeConsumed = false;
+        car.roadblock = 0;
+        robo.arrived = false;
+      }
+      wander(robo);
+      return;
     }
     if (!robo.target) {
       robo.target = choose(robo);

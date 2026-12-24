@@ -2982,6 +2982,8 @@ const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   soon: roboParam === 'soon',
   shiftFleet,
   spill: roboSpill,
+  // Off duty between shifts the board is the break's (its race or robbery), not theirs.
+  offDuty: () => Boolean(shiftFleet()) && waves.breakLeft(fares.state.elapsed) > 0,
   race: riderRace,
   // The cyan pie over a car with a rider aboard; `?riders=classic` goes without, as before.
   occupiedPie: !ridersClassic,

@@ -24285,9 +24285,10 @@ let chopperOrder; // likewise
     const pFares = createFareSystem(makeRng(seed + 821), sScene, { race: () => true });
     pFares.state.delivered = 1;
     let shift = 6;
+    let offDuty = false;
     const pRobos = createRoboTaxis({
       rng: makeRng(seed + 822), scene: sScene, traffic: pTraffic, fares: pFares, race: () => true,
-      shiftFleet: () => shiftRobos(shift), spill: true,
+      shiftFleet: () => shiftRobos(shift), spill: true, offDuty: () => offDuty,
     });
     const tick = () => { pTraffic.update(1 / 60); pFares.update(1 / 60, pTraffic.taxi); pRobos.update(1 / 60); };
     let riding = null;
@@ -24327,6 +24328,18 @@ let chopperOrder; // likewise
       onAtSix === 3 && pace === shiftRobos(6).pace && out.rode && out.disabled && out.emptied && out.offBoard
       && out.landed != null && out.landed < 1.5 && out.event && out.waiting && out.d < 20 && out.stealable && out.notAtDrop,
       `${onAtSix} on at shift 6 (pace ${pace?.toFixed(2)}), ${JSON.stringify(out)}`);
+    // Off duty: nobody claimed and nobody taken while the break runs.
+    offDuty = true;
+    const stolenBefore = pRobos.state.stolen;
+    let claimedOff = 0;
+    for (let step = 0; step < 60 * 30; step++) {
+      tick();
+      if (pFares.state.fares.some((f) => pRobos.claimOf(f))) claimedOff += 1;
+    }
+    check('shift robos: off duty they claim and take nobody',
+      claimedOff === 0 && pRobos.state.stolen === stolenBefore,
+      `${claimedOff} frames claiming, ${pRobos.state.stolen - stolenBefore} taken`);
+    offDuty = false;
     shift = 3;
     for (let step = 0; step < 60 * 90; step++) tick();
     check('shift robos: back before shift 4 the fleet leaves the road',
