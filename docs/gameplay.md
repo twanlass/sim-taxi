@@ -1455,7 +1455,10 @@ news: a route only exists because a fare is draining at the end of it. History:
 Santa's trip is the exception: to him and with him aboard, the band is a **candy cane**, red and
 white stripes slanted across it and rolling toward the destination (`setCandy`, `CANDY_*`; Tyler,
 2026-12-24). It is laid at twice the band's usual weight, since a 0.38 tint of red over asphalt read
-as rust, and the chevrons stand down under it. `?candycane=classic` paints him the clock instead.
+as rust, and blended `normal`, since added to a sunlit road the red came out salmon. The chevrons and
+the pulse stand down under it: a crest of the pulse bleached whole stripes. Round a bend the stripes
+fan like a cane's crook, which takes `aPinch` (`bandTriangles`): distance along the band interpolated
+flat over a bend's trapezoids kinked every stripe at the diagonal. `?candycane=classic` paints him the clock instead.
 
 It is the **largest thing on the screen by a wide margin**: a lane-width band running across half the
 city, on a road the eye is already following because that is where the taxi is going. Urgency
