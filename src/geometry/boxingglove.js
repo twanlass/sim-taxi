@@ -12,8 +12,8 @@ import { color } from '../palette.js';
 // and the glove cannot.
 //
 // Sized for the camera, as the bar is: a unit is about 9px through TAXI_SCALE at play zoom, so a fist
-// the size of a real one would be four pixels. This one is 0.84 across, about as wide as a headlight
-// pair, and red against the yellow so it reads as a thing bolted on rather than part of the bumper.
+// the size of a real one would be four pixels. This one is 1.13 across, over half the car's width,
+// and red against the yellow so it reads as a thing bolted on rather than part of the bumper.
 // Smooth throughout (Tyler, 2026-12-04: geometry we create is smooth, not faceted).
 
 /** Where the coil starts, on the bumper's face, and how long it is at rest and at full stretch. */
@@ -23,12 +23,15 @@ export const GLOVE = Object.freeze({
   rest: 0.16,
   reach: 2.3,
   /** From the end of the coil to the front of the fist. */
-  depth: 0.98,
+  depth: 1.32,
 });
 
 const COIL_R = 0.17;
 const WIRE_R = 0.055;
 const TURNS = 6;
+// How much bigger than the shapes below the glove is worn. At 1 it was 8px across at play zoom and
+// went missing against the ram bar.
+const BIG = 1.35;
 
 const paint = (g, name, finish) => setFinish(bakeColor(g, color(name)), finish);
 
@@ -59,6 +62,7 @@ export function gloveFistGeometry() {
   const thumb = new THREE.SphereGeometry(0.17, 14, 10).scale(1.5, 0.8, 0.9).translate(0.56, 0.3, 0.2);
   parts.push(paint(thumb, 'partRed', FINISH.PAINT));
   const g = mergeGeometries(parts, false);
+  g.scale(BIG, BIG, BIG);
   parts.forEach((p) => p.dispose());
   return g;
 }

@@ -11726,6 +11726,8 @@ if (!shot && wantsDebugPanel) {
 
 window.__taxi = {
   scene,
+  /** The boxing glove (game/streetparts.js): `pose(1)` holds it out for a still, `onPunch` for a test. */
+  glove,
   /** Arcade survival's waves and tuner (game/waves.js); `on()` says whether this run plays them. */
   waves: { state: waves.state, heat: () => waves.heat(Math.max(0, traffic.taxi.hp / TAXI_HP)), on: wavesOn },
   /** Where this city's graffiti went (city/graffiti.js): one site per piece, empty on `?graffiti=classic`. */

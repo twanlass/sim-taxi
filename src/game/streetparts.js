@@ -82,6 +82,7 @@ export function gloveStretch(t) {
  */
 export function createGlove({ cars, taxi, fitted = () => false }) {
   let since = Infinity;
+  let posed = null;
   const listeners = [];
   const punchable = (other) => other !== taxi && !other.crashed && !other.staged;
 
@@ -139,7 +140,9 @@ export function createGlove({ cars, taxi, fitted = () => false }) {
   return {
     update,
     /** How far out the glove is right now, for the mesh (`setTaxiGlove` in sim/traffic.js). */
-    stretch: () => gloveStretch(since),
+    stretch: () => posed ?? gloveStretch(since),
+    /** Hold the glove at a stretch for a still, or `null` to let it go (the tools). */
+    pose(stretch) { posed = stretch; },
     onPunch: (cb) => { listeners.push(cb); },
     reset() { since = Infinity; },
   };
