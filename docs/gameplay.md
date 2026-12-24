@@ -1452,6 +1452,11 @@ been [sent at](#arrival-requires-direction). The band belongs to the car, but th
 news: a route only exists because a fare is draining at the end of it. History:
 [the route band](gameplay-history.md#the-route-band-wears-it-too).
 
+Santa's trip is the exception: to him and with him aboard, the band is a **candy cane**, red and
+white stripes slanted across it and rolling toward the destination (`setCandy`, `CANDY_*`; Tyler,
+2026-12-24). It is laid at twice the band's usual weight, since a 0.38 tint of red over asphalt read
+as rust, and the chevrons stand down under it. `?candycane=classic` paints him the clock instead.
+
 It is the **largest thing on the screen by a wide margin**: a lane-width band running across half the
 city, on a road the eye is already following because that is where the taxi is going. Urgency
 carried there is urgency the player takes in while doing the thing they were doing anyway, instead of

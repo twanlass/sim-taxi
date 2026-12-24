@@ -1742,6 +1742,12 @@ export const PALETTE = {
   harness: '#6E1E1E',
   presentWraps: ['#D8323C', '#2F8F5B', '#3C6BD8', '#9B4FD0'],
   presentRibbon: '#F6D45E',
+  // Santa's route band (game/routeline.js, `setCandy`): a candy cane laid down the lane (Tyler,
+  // 2026-12-24). The hat's red rather than the coat's, since the band is additive over dark asphalt
+  // and the coat's red sank to a brown there; the white a touch warm so it reads as sugar, not as
+  // the chevrons' highlight.
+  candyRed: '#E8262E',
+  candyWhite: '#FFF4EC',
   // Riders' luggage (geometry/luggage.js). Saturated and mid-light so a bag reads off the grey
   // pavement at ~20px and never matches the white rider or the urgency colours on the marker.
   luggageTeal: '#2E9AA6',
