@@ -40,11 +40,14 @@ export function partsFromUrl(search) {
 // most of what a clumsy Loco run hits.
 //
 // Fired off the gap that will be left *when the glove lands*, not the gap now, so it reaches out
-// further the faster the two are closing. The punch itself is the bump's knock (`knockCar`) thrown
-// sideways off the taxi's line, plus a shove that takes the car out of the envelope on the frame it
-// is punched: the knock eases out over KNOCK_SLIDE, and sim/collisions.js runs on the same frame.
-// A punched car is marked `gloved` for a moment, which collisions.js leans on rather than charges,
-// because a car still sliding clear can graze the taxi's nose as it goes past.
+// further the faster the two are closing.
+//
+// The throw is a set distance, not a kick. The first build used the bump's knock (`knockCar`), whose
+// cap and drag are tuned for a car that stays roughly where it was hit: it carried a car 2.1 units
+// against an envelope of 2.31, so at Loco the taxi clipped what it had just punched and `lean` in
+// sim/collisions.js took it from 24 u/s to 2.4. Now the car is carried to PUNCH_TO off the taxi's line
+// over about a quarter second and held there until the taxi is past. Meanwhile it is `gloved`:
+// collisions.js still keeps the bodies apart, but neither charges the taxi nor slows it.
 
 /** How far ahead of the nose the glove reaches at full stretch, in world units. */
 export const GLOVE_REACH = (GLOVE.mountX + GLOVE.reach + GLOVE.depth) * TAXI_SCALE - CAR_LEN / 2;
@@ -55,12 +58,14 @@ const GLOVE_REARM = 0.3;     // s from one punch to the next can fire
 const GLOVE_MIN_V = 2.5;     // u/s the taxi has to be going: a parked taxi does not punch the kerb
 const GLOVE_LEAD = 0.12;     // s ahead the gap is judged at, on top of GLOVE_OUT
 const GLOVE_SIDE = CAR_W * 1.15; // how far off the taxi's line a car still counts as in front of it
-const PUNCH_V = 8;           // u/s sideways, the knock's own cap (KNOCK_MAX_V)
-const PUNCH_CLEAR = 0.9;     // units shoved sideways on the frame, out of the 2.31 envelope
+const PUNCH_TO = 3.3;        // units off the taxi's line a punched car ends: the 2.31 envelope, and its spin
+const PUNCH_TO_TRUCK = 3.7;  // a truck is longer, so its spun corner needs more
+const PUNCH_TAU = 0.08;      // s, the throw's ease-out: 95% of the way there in 0.24
+const PUNCH_AHEAD = 0.25;    // share of the closing speed that also sends it on down the road
 const PUNCH_SPIN = 2.6;      // rad/s
 const PUNCH_STUN = 1.2;      // s the punched car sits
-export const GLOVED_FOR = 0.6; // s a punched car is leaned on rather than charged
-const TRUCK_PUNCH = 0.55;    // a truck takes this share of the push
+const GLOVED_MAX = 1.5;      // s at most a car is held off the line, for a taxi that stops beside it
+const TRUCK_SPIN = 0.4;      // a truck takes this share of the spin
 
 /** The glove's stretch, 0..1, `t` seconds after it fired. Out fast, then rings on the spring. */
 export function gloveStretch(t) {
@@ -81,14 +86,33 @@ export function gloveStretch(t) {
  * @param fitted () => whether the glove is on
  */
 export function createGlove({ cars, taxi, fitted = () => false }) {
+  // Cars on their way out of the taxi's line: `{ other, rx, rz, left, clock }`, `left` units to go.
+  let flights = [];
   let since = Infinity;
   let posed = null;
   const listeners = [];
-  const punchable = (other) => other !== taxi && !other.crashed && !other.staged;
+  const punchable = (other) => other !== taxi && !other.crashed && !other.staged && !other.gloved;
+
+  function fly(dt) {
+    flights = flights.filter((f) => {
+      const { other } = f;
+      f.clock += dt;
+      const fx = Math.cos(taxi.yaw);
+      const fz = -Math.sin(taxi.yaw);
+      const passed = (other.x - taxi.x) * fx + (other.z - taxi.z) * fz < -CAR_LEN;
+      if (other.crashed || passed || f.clock > GLOVED_MAX) { other.gloved = false; return false; }
+      const step = f.left * (1 - Math.exp(-dt / PUNCH_TAU));
+      f.left -= step;
+      // Called even once it is there: a shove holds the knock's clock at zero, and it is that clock
+      // that would start the car easing back into the lane.
+      shoveCar(other, f.rx * step, f.rz * step);
+      return true;
+    });
+  }
 
   function update(dt) {
     since += dt;
-    for (const other of cars) if (other.gloved > 0) other.gloved = Math.max(0, other.gloved - dt);
+    fly(dt);
     if (!fitted() || taxi.crashed || taxi.staged) return null;
     if (since < GLOVE_REARM || taxi.v < GLOVE_MIN_V || airborneHeight(taxi) > 0.4) return null;
     const fx = Math.cos(taxi.yaw);
@@ -118,16 +142,17 @@ export function createGlove({ cars, taxi, fitted = () => false }) {
     if (!best) return null;
     const { other, side, closing } = best;
     since = 0;
-    // Thrown to whichever side of the taxi's line it already sits, so it is helped the way it was
-    // going. Dead centre picks one side, always the same one.
-    const dir = Math.abs(side) > 0.05 ? Math.sign(side) : -1;
+    // Crossing traffic is thrown on the way it was going, and a car off to one side goes further that
+    // way. Anything square in front goes right, to the kerb: left is the oncoming lane.
+    const across = other.v * (Math.cos(other.yaw) * -fz - Math.sin(other.yaw) * fx);
+    const dir = Math.abs(across) > 2 ? Math.sign(across) : Math.abs(side) > 0.6 ? Math.sign(side) : 1;
     const rx = -fz * dir;
     const rz = fx * dir;
-    const mass = other.isTruck ? TRUCK_PUNCH : 1;
-    shoveCar(other, rx * PUNCH_CLEAR * mass, rz * PUNCH_CLEAR * mass);
-    knockCar(other, rx * PUNCH_V * mass + fx * closing * 0.25, rz * PUNCH_V * mass + fz * closing * 0.25,
-      -dir * PUNCH_SPIN * mass, PUNCH_STUN);
-    other.gloved = GLOVED_FOR;
+    const to = other.isTruck ? PUNCH_TO_TRUCK : PUNCH_TO;
+    flights.push({ other, rx, rz, left: Math.max(0, to - side * dir), clock: 0 });
+    knockCar(other, fx * closing * PUNCH_AHEAD, fz * closing * PUNCH_AHEAD,
+      -dir * PUNCH_SPIN * (other.isTruck ? TRUCK_SPIN : 1), PUNCH_STUN);
+    other.gloved = true;
     const punch = {
       other, closing,
       x: taxi.x + fx * (CAR_LEN / 2 + Math.max(0, bestGap)), z: taxi.z + fz * (CAR_LEN / 2 + Math.max(0, bestGap)),
@@ -144,6 +169,6 @@ export function createGlove({ cars, taxi, fitted = () => false }) {
     /** Hold the glove at a stretch for a still, or `null` to let it go (the tools). */
     pose(stretch) { posed = stretch; },
     onPunch: (cb) => { listeners.push(cb); },
-    reset() { since = Infinity; },
+    reset() { since = Infinity; for (const f of flights) f.other.gloved = false; flights = []; },
   };
 }

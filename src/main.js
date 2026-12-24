@@ -4315,12 +4315,15 @@ const hitCue = shot ? null : createHitCue({
 });
 // The boxing glove (shop part `glove`, game/streetparts.js): a car about to take the taxi's nose is
 // punched out of its line instead, and the taxi pays nothing. It is a bump for everything but the
-// HP: the bump's sound, a smaller shake, the dent on the car it lands on, a box truck's load, and a
+// HP and the star: the bump's sound, a smaller shake, the dent on the car it lands on, a box truck's load, and a
 // robo-taxi taken offline and its rider freed, as a ram does.
 const glove = createGlove({ cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.glove > 0 });
 glove.onPunch(({ other, x, z, closing, nx, nz }) => {
   sfx?.play('bump', { gain: Math.min(1, 0.45 + closing * 0.03) });
-  impact.fire(x, z, Math.max(8, closing));
+  // Not the bump's comic star: at the seam it is bigger than the glove and covers the whole gag.
+  const across = Math.atan2(-nz, nx);
+  sparks.burst(x, ROAD_Y + 0.6, z, across, 10, 8);
+  dust.burst(other.x, other.z, across, 8, 0.5);
   controller.kickShake((BUMP_SHAKE + closing * BUMP_SHAKE_PER_UNIT) * 0.6);
   haptic('bump');
   carDamage.hit(other, x, z, { closing });

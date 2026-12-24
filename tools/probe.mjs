@@ -6795,6 +6795,7 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
     let punches = 0;
     let out = 0;
     let lateral = 0;
+    let slowest = Infinity;
     gCollisions.onBump(() => { hits += 1; });
     glove.onPunch(() => { punches += 1; });
     for (let f = 0; f < 60 * 3; f++) {
@@ -6803,10 +6804,12 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       gTraffic.update(1 / 60);
       glove.update(1 / 60);
       out = Math.max(out, glove.stretch());
+      const before = gTaxi.v;
       gCollisions.update(1 / 60);
+      slowest = Math.min(slowest, gTaxi.v - before);
       lateral = Math.max(lateral, Math.hypot(gLead.knock?.x ?? 0, gLead.knock?.z ?? 0));
     }
-    return { hits, punches, out, lateral, hp: gTaxi.hp, crashed: gTaxi.crashed };
+    return { hits, punches, out, lateral, slowest, hp: gTaxi.hp, crashed: gTaxi.crashed };
   };
   {
     const bare = gloveStage(false);
@@ -6814,8 +6817,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
     const truck = gloveStage(true, true);
     check('the boxing glove punches the car the taxi would have rammed, and the taxi takes nothing',
       bare.hits > 0 && car.hits === 0 && car.punches >= 1 && car.hp === TAXI_HP && !car.crashed
-      && car.out > 0.99 && car.lateral > 1.5 && truck.hits === 0 && truck.punches >= 1,
-      `bare ${bare.hits} bumps; glove ${car.hits} bumps, ${car.punches} punches, hp ${car.hp}, car thrown ${car.lateral.toFixed(2)}; truck ${truck.hits} bumps, ${truck.punches} punches`);
+      && car.out > 0.99 && car.lateral > 2.31 && car.slowest === 0 && truck.slowest === 0 && truck.hits === 0 && truck.punches >= 1,
+      `bare ${bare.hits} bumps; glove ${car.hits} bumps, ${car.punches} punches, hp ${car.hp}, car thrown ${car.lateral.toFixed(2)}, speed lost to contact ${car.slowest.toFixed(2)} and ${truck.slowest.toFixed(2)}; truck ${truck.hits} bumps, ${truck.punches} punches`);
   }
   {
     // The stretch: out, held, rung back to rest, and never further back than a squash of the coil.

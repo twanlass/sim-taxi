@@ -5087,13 +5087,15 @@ the taxi for testing without the shop, laid over whatever the shop fitted.
 
 **The boxing glove** (`glove`) is a big red glove on a coil spring off the front bumper
 (`geometry/boxingglove.js`). A car about to take the taxi's nose is punched sideways out of its line
-before the two touch: the taxi pays no HP and keeps its speed, and the car gets the bump's knock, a
-dent, and a stun. It fires off the gap that will be left when the glove lands, so it reaches out further
-the faster the two are closing, and it rearms in 0.3 s for the next car in a queue. Front only: a flank
-hit, a T-bone driven into side on, or a cop ramming the boot are still hits. A punched robo-taxi goes
-offline and drops its rider, as a ram does, and a box truck spills its load. A punched car is leaned on
-rather than charged for 0.6 s (`gloved`, read by `sim/collisions.js`), because it can still graze the
-nose as it slides past.
+before the two touch: the taxi pays no HP and keeps its speed, and the car gets a dent and a stun. It is
+thrown 3.3 units off the taxi's line over about a quarter second and held there until the taxi is past
+(the bump's own knock only carried it 2.1, inside the 2.31 envelope, so the taxi clipped it). A car
+square in front goes to the kerb, one crossing goes on the way it was heading. The glove fires off the
+gap that will be left when it lands, so it reaches out further the faster the two are closing, and it
+rearms in 0.3 s for the next car in a queue. Front only: a car turning into the flank or a cop ramming
+the boot is still a hit. A punched robo-taxi goes offline and drops its rider, as a ram does, and a box
+truck spills its load. While a car is on its way out (`gloved`), `sim/collisions.js` keeps the bodies
+apart but neither charges the taxi nor slows it.
 
 ## Repairs at the depot
 
