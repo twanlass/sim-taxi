@@ -31,5 +31,5 @@ native/RocketRides/RocketRides.xcodeproj/project.xcworkspace/xcuserdata/
 native/RocketRides/stations/
 native/RocketRides/captures/
 
-# The 2017 Apple TV's compiled pipelines, 45 MB, harvested off the TV (docs/native.md)
+# The 2017 Apple TV's compiled pipelines as harvested, 45 MB; git has them packed (native/RocketRides/tools/a10x.sh)
 native/RocketRides/Data/a10x.binarchive
