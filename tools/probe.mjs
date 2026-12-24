@@ -10502,50 +10502,57 @@ function rideToPickup() {
     return flame.group.visible === false;
   })());
 
-  // The winding, first, and every triangle of every silhouette rather than the first one — a
-  // reversed strip quad is invisible in the geometry and draws as a notch out of the flame. The
-  // buffers are non-indexed, which is asserted rather than assumed: reading `position` in order
-  // tests triangles that do not exist the moment something makes them indexed (see the courier
-  // pad's version of this check in CLAUDE.md).
+  // The winding, first, and every triangle of every silhouette: the tongue is a closed body drawn from
+  // the front only, so a reversed triangle is a hole. Out is away from the ring's own middle at that
+  // point along the length. The buffers are non-indexed, which is asserted rather than assumed: reading
+  // `position` in order tests triangles that do not exist the moment something makes them indexed (see
+  // the courier pad's version of this check in CLAUDE.md).
   let triangles = 0;
   let backwards = 0;
   let indexed = 0;
-  let offPlane = 0;
-  {
-    const a = new THREE.Vector3();
-    const b = new THREE.Vector3();
-    const c = new THREE.Vector3();
-    const normal = new THREE.Vector3();
-    for (const frame of flame.frames) {
-      const geometry = frame.children[0].geometry;
-      if (geometry.index) { indexed += 1; continue; }
-      const pos = geometry.attributes.position;
-      for (let t = 0; t < pos.count; t += 3) {
-        a.fromBufferAttribute(pos, t);
-        b.fromBufferAttribute(pos, t + 1);
-        c.fromBufferAttribute(pos, t + 2);
-        if (a.z !== 0 || b.z !== 0 || c.z !== 0) offPlane += 1;
-        normal.crossVectors(b.sub(a), c.sub(a));
-        triangles += 1;
-        if (normal.z <= 0) backwards += 1;
+  let volume = Infinity;
+  // How wide the plume is on screen with the car pointing straight up it, where a sheet was a line.
+  let behind = Infinity;
+  for (const frame of flame.frames) {
+    const geometry = frame.children[0].geometry;
+    if (geometry.index) { indexed += 1; continue; }
+    const pos = geometry.attributes.position;
+    const p = [0, 1, 2].map(() => new THREE.Vector3());
+    const mid = (x) => {
+      let [y0, y1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
+      for (let i = 0; i < pos.count; i++) {
+        if (Math.abs(pos.getX(i) - x) > 1e-5) continue;
+        y0 = Math.min(y0, pos.getY(i)); y1 = Math.max(y1, pos.getY(i));
+        z0 = Math.min(z0, pos.getZ(i)); z1 = Math.max(z1, pos.getZ(i));
       }
+      return [new THREE.Vector3(x, (y0 + y1) / 2, (z0 + z1) / 2), z1 - z0];
+    };
+    const rings = new Map();
+    const ring = (x) => {
+      const key = x.toFixed(4);
+      if (!rings.has(key)) rings.set(key, mid(x));
+      return rings.get(key);
+    };
+    let sum = 0;
+    for (let t = 0; t < pos.count; t += 3) {
+      p.forEach((v, k) => v.fromBufferAttribute(pos, t + k));
+      const normal = p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0]));
+      const cap = p.every((v) => v.x === 0);
+      const out = cap ? new THREE.Vector3(-1, 0, 0)
+        : p.reduce((o, v) => o.add(v).sub(ring(v.x)[0]), new THREE.Vector3());
+      triangles += 1;
+      if (normal.dot(out) <= 0) backwards += 1;
+      sum += p[0].dot(normal) / 6;   // the tip and the ring share no gap, so this is the volume
     }
+    volume = Math.min(volume, sum);
+    behind = Math.min(behind, Math.max(...[...rings.values()].map(([, wide]) => wide)));
   }
-  check('every tongue is a flat sheet wound one way',
-    indexed === 0 && backwards === 0 && offPlane === 0 && triangles === flame.frames.length * 19,
-    `${triangles} triangles, ${backwards} wound away, ${offPlane} off the plane, ${indexed} indexed`);
-
-  // The cutout is drawn from both sides *because* the camera sees the back of it on half the
-  // compass — the plane's normal is (−sin yaw, 0, −cos yaw), so its dot with the view direction
-  // flips sign between east and west. A single-sided flame would simply not be there for two of
-  // the four headings, which is not something a check on one heading can catch.
-  const backLit = [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2].filter((yaw) => {
-    const facing = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(0, yaw + Math.PI, 0));
-    return facing.dot(VIEW_DIR) < 0;
-  });
-  check('the plume is double-sided, because the camera sees its back on half the headings',
-    backLit.length === 2 && flame.materials.every((m) => m.side === THREE.DoubleSide),
-    `${backLit.length} of 4 headings show the back face`);
+  check('every tongue is a closed body wound outwards',
+    indexed === 0 && backwards === 0 && volume > 0.5 && triangles === flame.frames.length * 240,
+    `${triangles} triangles, ${backwards} wound inwards, least volume ${volume.toFixed(2)}, ${indexed} indexed`);
+  check('the plume is as wide seen from behind the car as it is tall',
+    behind > 0.8 && flame.materials.every((m) => m.side === THREE.FrontSide),
+    `${behind.toFixed(2)} across at its widest`);
 
   // Where it burns, and which way. Local +X is the plume's length and it has to lie along the
   // car's *backward* direction — the same (−cos yaw, sin yaw) every other effect off this bumper is
@@ -10584,10 +10591,10 @@ function rideToPickup() {
   check('the plume comes out of the tailpipe, pointing back down the car\'s own axis',
     worstAim > 0.9999 && worstAnchor < 1e-9,
     `aim ${worstAim.toFixed(4)}, anchor off by ${worstAnchor.toExponential(1)}`);
-  // The whole reason this is a cutout standing on the car's axis rather than a screen-plane
-  // billboard: a billboard turned to the projected backward direction points down-screen at two of
-  // the four headings and sinks ~0.87 units through a road only 0.74 below the pipe. This shape
-  // can only ever reach down by its own half-width, and that margin is the number worth keeping.
+  // The plume points along the car's own axis rather than along the screen: turned to the projected
+  // backward direction it would point down-screen at two of the four headings and sink ~0.87 units
+  // through a road only 0.74 below the pipe. This shape can only ever reach down by its own half-width,
+  // and that margin is the number worth keeping.
   check('and never reaches through the road it is driving on', lowest > 0.05,
     `lowest ${lowest.toFixed(3)} above the tarmac (HALF_W is what buys this)`);
 
