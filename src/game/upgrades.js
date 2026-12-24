@@ -31,7 +31,7 @@ export const PARTS = Object.freeze([
   { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 120, does: ['Bumps cost', 'half the HP'], built: true },
   { id: 'engine', name: 'Hot rod motor', kind: 'useful', cost: 180, does: ['Faster gas,', 'faster Loco'], built: true },
   { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 120, does: ['More grip,', 'tighter turns'], built: true },
-  { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 200, does: ['Punches cars', 'out of the way'], built: false },
+  { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 200, does: ['Punches cars', 'out of the way'], built: true },
   { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 200, does: ['Riders fly off', 'the curb to you'], built: false },
   { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 150, does: ['Drop off without', 'stopping'], built: false },
   { id: 'cham', name: 'Chameleon', kind: 'fun', cost: 150, does: ['Riders wait', 'longer'], built: true },

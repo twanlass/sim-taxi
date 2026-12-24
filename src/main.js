@@ -201,6 +201,7 @@ import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATH
 import { createBreakEvents } from './game/breakevents.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank } from './game/days.js';
 import { armored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
+import { partsFromUrl, createGlove } from './game/streetparts.js';
 import { createGarageShop } from './game/garageshop.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
@@ -1603,18 +1604,25 @@ const MODE_KEY = 'simtaxi.mode';
 // flat $25 repair behind the door, and a taxi nothing can be bolted to.
 const garageShopOn = new URLSearchParams(window.location.search).get('garage') !== 'classic';
 const garageParts = createTaxiParts(weekStore);
+// `?parts=glove,magnet` (or `all`): parts on the taxi without the shop, for testing (game/streetparts.js).
+// Laid over whatever the shop fitted, every run.
+const urlParts = partsFromUrl(window.location.search) ?? {};
+/** Everything on the taxi this moment, the shop's parts and the URL's, a level each. */
+let wornParts = {};
 const shopRng = makeRng(runSeed + 751);
 /** Which break this is, to the shop: one offer stands for all of it. */
 const shopBreak = () => (today ? `day ${today.index}` : `shift ${waves.state.wave}`);
 /** The parts this run starts with, onto the taxi: the saved car in Story, a stock one in Arcade. */
 function fitSavedParts() {
   garageParts.load(garageShopOn && runMode !== 'arcade' && !shot && !demo.on(), today !== null && !today.pinned);
+  garageParts.put(urlParts);
   wearParts();
 }
 /** Put what is fitted on the drawn taxi, and in the two places the sim reads it off the car. */
 function wearParts() {
   const gear = garageParts.gear();
-  traffic.setTaxiParts(garageParts.parts());
+  wornParts = { ...garageParts.parts(), ...urlParts };
+  traffic.setTaxiParts(wornParts);
   traffic.taxi.armor = gear.armor;
   traffic.taxi.motor = gear.top;
   traffic.taxi.noseReach = traffic.taxiNoseReach();
@@ -4367,6 +4375,23 @@ const BUMP_SHAKE_PER_UNIT = 0.03;
 const hitCue = shot ? null : createHitCue({
   mode: hitCueMode(new URLSearchParams(window.location.search)),
   project: projectToScreen, maxHp: TAXI_HP, lowAt: SMOKE_FRACTION, midAt: BOOT_FRACTION,
+});
+// The boxing glove (shop part `glove`, game/streetparts.js): a car about to take the taxi's nose is
+// punched out of its line instead, and the taxi pays nothing. It is a bump for everything but the
+// HP and the star: the bump's sound, a smaller shake, the dent on the car it lands on, a box truck's load, and a
+// robo-taxi taken offline and its rider freed, as a ram does.
+const glove = createGlove({ cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.glove > 0 });
+glove.onPunch(({ other, x, z, closing, nx, nz }) => {
+  sfx?.play('bump', { gain: Math.min(1, 0.45 + closing * 0.03) });
+  // Not the bump's comic star: at the seam it is bigger than the glove and covers the whole gag.
+  const across = Math.atan2(-nz, nx);
+  sparks.burst(x, ROAD_Y + 0.6, z, across, 10, 8);
+  dust.burst(other.x, other.z, across, 8, 0.5);
+  controller.kickShake((BUMP_SHAKE + closing * BUMP_SHAKE_PER_UNIT) * 0.6);
+  haptic('bump');
+  carDamage.hit(other, x, z, { closing });
+  if (other.robo && shareOn()) robotaxis.disable(other);
+  if (other.isTruck && !other.flatbed) boxSpill.hit(other, closing, nx, nz);
 });
 collisions.onBump(({ x, z, closing, nx, nz, speed, rearEnd, other, taxiStruck, damage, hp, taxi,
   stalled }) => {
@@ -10205,6 +10230,10 @@ function tick() {
   // sim from this frame on; the loops in traffic.js already skip a crashed car, so no further
   // plumbing is needed here.
   perfPhase('collide');
+  // Before the hit test: a car the glove punches this frame is out of the taxi's way by the time it runs.
+  glove.update(dt);
+  // Put away while a cut scene has the car: it would stand through the garage door (geometry/taxi.js).
+  traffic.setTaxiGlove(traffic.taxi.staged ? -1 : glove.stretch());
   collisions.update(dt);
   impact.update(dt);
   // After traffic has written the taxi's transform: the lean and the rattle ride on top of it.
@@ -11902,6 +11931,8 @@ if (!shot && wantsDebugPanel) {
 
 window.__taxi = {
   scene,
+  /** The boxing glove (game/streetparts.js): `pose(1)` holds it out for a still, `onPunch` for a test. */
+  glove,
   /** Arcade survival's waves and tuner (game/waves.js); `on()` says whether this run plays them. */
   waves: { state: waves.state, heat: () => waves.heat(Math.max(0, traffic.taxi.hp / TAXI_HP)), on: wavesOn },
   /** Where this city's graffiti went (city/graffiti.js): one site per piece, empty on `?graffiti=classic`. */

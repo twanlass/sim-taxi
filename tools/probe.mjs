@@ -114,6 +114,7 @@ import {
 import {
   findRoute as planRoute, setRoadworkLanes, setBlockedLanes, setHazardLanes, laneCost, serviceLaneCost,
 } from '../src/game/route.js';
+import { createGlove, gloveStretch } from '../src/game/streetparts.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
 import { createTaxiDamage } from '../src/game/taxidamage.js';
 import { createCarDamage } from '../src/game/cardamage.js';
@@ -5321,7 +5322,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // take its own with it: eight. And the two wing mirrors (geometry/mirrors.js), one mesh a side
       // so a flank hit can take one: ten. And what the garage bolts on (geometry/taxiparts.js), on the
       // shell's material whether fitted or not: the bar, the motor and four dress wheels, sixteen.
-      moved.filter(Boolean).length === 16
+      // And the boxing glove's coil and fist (geometry/boxingglove.js), eighteen.
+      moved.filter(Boolean).length === 18
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -6772,6 +6774,58 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
     check(`a route turning ahead does not stop the taxi passing a ${asTruck ? 'truck' : 'car'}`,
       r.hits === 0 && r.peak > 0.95 && r.detoured,
       `${r.hits} bumps, pass peaked at ${r.peak.toFixed(2)}, detoured=${r.detoured}`);
+  }
+
+  // 1c'. The boxing glove (shop part `glove`, game/streetparts.js). The same held Loco behind a car
+  // that rams it in 1d below is, with the glove on, a punch: the car is knocked out of the lane before
+  // the taxi's nose reaches it, and the taxi takes nothing and keeps going.
+  const gloveStage = (on, asTruck = false) => {
+    const gTraffic = createTraffic(makeRng(seed + 109), new THREE.Scene(), 2);
+    const [gTaxi, gLead] = gTraffic.cars;
+    gLead.isTruck = asTruck;
+    place(gTaxi, dIn, 36);
+    place(gLead, dIn, 24);
+    gTaxi.route = [dIn];
+    gLead.route = [dIn];
+    gTaxi.hp = TAXI_HP;
+    const gCollisions = createCollisions(gTraffic.cars, gTaxi);
+    const glove = createGlove({ cars: gTraffic.cars, taxi: gTaxi, fitted: () => on });
+    // The combo held and never blipped, as in 1d: no pass on offer, so a taxi without the glove rams.
+    const combo = createOvertakeCombo({ taxi: gTaxi });
+    let hits = 0;
+    let punches = 0;
+    let out = 0;
+    let lateral = 0;
+    let slowest = Infinity;
+    gCollisions.onBump(() => { hits += 1; });
+    glove.onPunch(() => { punches += 1; });
+    for (let f = 0; f < 60 * 3; f++) {
+      gTaxi.boost = true;
+      combo.update(1 / 60, { held: true, brakeHeld: false });
+      gTraffic.update(1 / 60);
+      glove.update(1 / 60);
+      out = Math.max(out, glove.stretch());
+      const before = gTaxi.v;
+      gCollisions.update(1 / 60);
+      slowest = Math.min(slowest, gTaxi.v - before);
+      lateral = Math.max(lateral, Math.hypot(gLead.knock?.x ?? 0, gLead.knock?.z ?? 0));
+    }
+    return { hits, punches, out, lateral, slowest, hp: gTaxi.hp, crashed: gTaxi.crashed };
+  };
+  {
+    const bare = gloveStage(false);
+    const car = gloveStage(true);
+    const truck = gloveStage(true, true);
+    check('the boxing glove punches the car the taxi would have rammed, and the taxi takes nothing',
+      bare.hits > 0 && car.hits === 0 && car.punches >= 1 && car.hp === TAXI_HP && !car.crashed
+      && car.out > 0.99 && car.lateral > 2.31 && car.slowest === 0 && truck.slowest === 0 && truck.hits === 0 && truck.punches >= 1,
+      `bare ${bare.hits} bumps; glove ${car.hits} bumps, ${car.punches} punches, hp ${car.hp}, car thrown ${car.lateral.toFixed(2)}, speed lost to contact ${car.slowest.toFixed(2)} and ${truck.slowest.toFixed(2)}; truck ${truck.hits} bumps, ${truck.punches} punches`);
+  }
+  {
+    // The stretch: out, held, rung back to rest, and never further back than a squash of the coil.
+    const samples = Array.from({ length: 120 }, (_, k) => gloveStretch(k / 100));
+    check('the glove springs out, rings, and comes to rest',
+      gloveStretch(0.1) === 1 && gloveStretch(2) === 0 && Math.min(...samples) >= -0.06 && samples.some((v) => v < 0));
   }
 
   // 1d. The overtake combo (game/overtake.js). Holding Loco behind a car on its own rams it — no
@@ -13688,8 +13742,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 41,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 6 garage parts)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 43,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 8 garage parts, the glove's coil and fist among them)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
