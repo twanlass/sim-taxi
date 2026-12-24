@@ -1,0 +1,209 @@
+import * as THREE from 'three';
+import { PALETTE } from '../palette.js';
+import { createPerson } from '../geometry/person.js';
+import { SHIFT_CLOCK } from './waves.js';
+
+/**
+ * Special riders: a rider who asks for a different way of driving, marked by a glyph over their
+ * head in place of the pie (geometry/riderglyph.js).
+ *
+ * Tyler, 2026-12-24, on the wave game map: rider pick order "has proven to be a hard thing to nail
+ * and probably just isn't fun. Instead, we're leaning into the chaotic driving experience + special
+ * riders that maybe require different drive styles". The first ones, and the order they are built:
+ *
+ *   group   2 or 3 friends on one kerb, all going to the same place — "we'll have 2-3 people on
+ *           the curb waiting". One stop counts 2 or 3 toward the shift's quota, and each pays.
+ *   thrill  a thrill seeker. They get in shouting a move and won't say where they are going until
+ *           you land it — "you have to complete said combo before their dropoff location appears".
+ *           Then the drop-off appears and they tip big. A detour that costs shift clock.
+ *   celeb   a celebrity, with photographers chasing (not built yet — the next PR).
+ *
+ * **Arcade's timed shifts only** (game/waves.js `timed`). Every special rider here is a change to
+ * how a trip is driven, and timed shifts are the mode where a trip has no clock of its own to
+ * fight with that — a thrill seeker's detour costs the *shift's* clock, which is the gamble.
+ * Story, `?timedshift=classic` and `?arcade=classic` never see one (nor any headless tool that does
+ * not play timed shifts).
+ *
+ * **When:** from shift SPECIAL_FROM_SHIFT, the first rider to spawn once SPECIAL_AFTER seconds of
+ * the shift have gone is special, up to `perShift` of them a shift and never two on the board at
+ * once (wave game map: "one per shift, then more"; "add one new thing per shift, never two").
+ * Which kind is a draw over KINDS that never repeats the last one, off this module's own stream so
+ * handing them out does not reshuffle where riders spawn.
+ *
+ * `?special=group|thrill` forces that kind from shift 1 (after the tutorial fare), one at a time,
+ * for testing; `?special=off` (or `?specialriders=classic`) turns them off.
+ *
+ * Pure bookkeeping plus the group's extra figures; game/fares.js asks it at spawn, pickup and
+ * drop-off, and main.js tells it about landed moves.
+ */
+
+/** The kinds that can turn up, in the order they were built. */
+export const KINDS = Object.freeze(['group', 'thrill']);
+
+/** First shift with special riders (wave game map: "Special riders start" at shift 3). */
+export const SPECIAL_FROM_SHIFT = 3;
+/** Seconds into a shift before its special rider may turn up — never on the shift's first kerb. */
+export const SPECIAL_AFTER = 15;
+/** Special riders per shift: one, and one more every three shifts after the first that has any. */
+export const perShift = (shift) => (shift < SPECIAL_FROM_SHIFT ? 0
+  : Math.min(3, 1 + Math.floor((shift - SPECIAL_FROM_SHIFT) / 3)));
+
+/** The mark over each kind: which glyph and which fixed hue (palette.js `special*`). */
+export function markOf(fare) {
+  if (!fare?.special) return null;
+  if (fare.special === 'group') return { glyph: `group${fare.party}`, colour: PALETTE.specialGroup };
+  if (fare.special === 'thrill') return { glyph: 'thrill', colour: PALETTE.specialThrill };
+  return null;
+}
+
+// --- Group fare -------------------------------------------------------------------------------
+
+/** How many riders a group is: 2 or 3, even odds. */
+export const PARTY_SIZES = Object.freeze([2, 3]);
+/**
+ * How far the leader's friends stand from them along the kerb, in world units. The figure is about
+ * 1.1 across at the shoulders; both kerbs run diagonally across this camera's view, so 1.4 read as
+ * one huddle on screen and 1.8 as two or three people. It stays on the
+ * pavement: each friend steps along one of the two kerbs the corner sits between (`show` below),
+ * never diagonally into the block.
+ */
+export const PARTY_SPACING = 1.8;
+/** Each rider in a group pays the trip's ordinary price — a full cab is a full fare per seat. */
+export const partyPay = (value, party) => value * party;
+
+// --- Thrill seeker ------------------------------------------------------------------------------
+
+/**
+ * The moves a thrill seeker asks for, by the combo key main.js lands them under
+ * (game/combometer.js), and what they shout. Only moves a Joystick player can land anywhere on the
+ * island: a drift needs a corner and some speed, a Big Air any arched bridge or ramp (a Mega Air off
+ * the drawbridge counts too — `accepts`).
+ */
+export const THRILL_MOVES = Object.freeze([
+  { key: 'drift', ask: 'Drift for me!', accepts: ['drift'] },
+  { key: 'launch', ask: 'Show me a Big Air!', accepts: ['launch', 'megaair'] },
+]);
+/** The tip for landing it, as a multiple of the trip's price. */
+export const THRILL_TIP = 2;
+/**
+ * Seconds aboard before a thrill seeker gives up and just names the drop-off (no tip). Without it a
+ * ride with no bridge in reach and no room to drift would hold the seat for the rest of the shift.
+ * About a third of SHIFT_CLOCK: long enough to go and find the move, short enough that a missed one
+ * still leaves the shift playable.
+ */
+export const THRILL_PATIENCE = 40;
+
+const PARAMS = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+const PARAM = PARAMS?.get('special') ?? globalThis.process?.env?.SPECIAL ?? null;
+/** `?special=off` or `?specialriders=classic`: no special riders. */
+export const SPECIALS_OFF = PARAM === 'off' || PARAMS?.get('specialriders') === 'classic';
+/** `?special=<kind>`: every eligible spawn from shift 1 on is that kind, one at a time. */
+export const FORCED = KINDS.includes(PARAM) ? PARAM : null;
+
+/**
+ * The spawn policy. `rng` is its own stream (main.js hands one off the run seed).
+ */
+export function createSpecialRiders({ rng, forced = FORCED, off = SPECIALS_OFF } = {}) {
+  const state = { shift: 0, given: 0, last: null };
+  return {
+    state,
+    /**
+     * The kind this spawn should be, or null. `wave` is game/waves.js's live object (timed only),
+     * `first` the run's tutorial fare, `board` the fare list (a special already on it, waiting or
+     * aboard, holds the next one back).
+     */
+    draw({ wave, first, board }) {
+      if (off || first || !wave?.timed || wave.state.shiftLeft === null) return null;
+      if (board.some((f) => f.special)) return null;
+      const shift = wave.state.wave;
+      if (shift !== state.shift) { state.shift = shift; state.given = 0; }
+      if (!forced) {
+        if (state.given >= perShift(shift)) return null;
+        // The clock counts down from the shift's length; this is how much of it has gone.
+        const gone = (wave.clockFor?.(shift) ?? SHIFT_CLOCK) - wave.state.shiftLeft;
+        if (gone < SPECIAL_AFTER) return null;
+      }
+      const pool = KINDS.filter((k) => k !== state.last);
+      const kind = forced ?? rng.pick(pool.length ? pool : KINDS);
+      state.given += 1;
+      state.last = kind;
+      return kind;
+    },
+    /** A party size and a thrill move, drawn at spawn off the same stream. */
+    partySize: () => rng.pick(PARTY_SIZES),
+    thrillMove: () => rng.pick(THRILL_MOVES),
+    reset() { Object.assign(state, { shift: 0, given: 0, last: null }); },
+  };
+}
+
+// --- The group's extra figures ------------------------------------------------------------------
+
+/**
+ * The leader's friends, for one fare slot: up to two more figures hung off the pin's `postGroup`
+ * beside the leader, so they show, hide, pop and move with the pin for free. Built the first time
+ * a slot holds a group, and kept (the slot is pooled).
+ *
+ * Every pose is the leader's with the friend's own offset taken out: `board` and `exit` are
+ * animations from a figure's own origin to a point given as an offset, so a friend standing
+ * `PARTY_SPACING` along the kerb runs to the same door from where *they* stand.
+ */
+export function createParty(postGroup) {
+  const friends = [];
+  let count = 0;
+  const ensure = (n) => {
+    while (friends.length < n) {
+      const holder = new THREE.Group();
+      holder.name = 'partyFriend';
+      const figure = createPerson();
+      holder.add(figure.group);
+      holder.visible = false;
+      postGroup.add(holder);
+      friends.push({ holder, figure, dx: 0, dz: 0 });
+    }
+  };
+  return {
+    /** How many friends are standing with the leader (0 when the fare is not a group). */
+    count: () => count,
+    /**
+     * Show `n` friends at a kerb corner. `sx`, `sz` are the signs of the corner's offset from its
+     * junction: the corner is a block's corner, and its two kerbs run off it along +sx (beside the
+     * street that runs in x) and +sz (beside the one that runs in z), away from the crossing. The
+     * first friend steps along one kerb, the second along the other.
+     */
+    show(n, sx, sz) {
+      ensure(n);
+      count = n;
+      friends.forEach((f, k) => {
+        const on = k < n;
+        f.holder.visible = on;
+        if (!on) return;
+        f.dx = k === 0 ? sx * PARTY_SPACING : 0;
+        f.dz = k === 0 ? 0 : sz * PARTY_SPACING;
+        f.holder.position.set(f.dx, 0, f.dz);
+        f.figure.rest?.();
+        f.figure.setLuggage?.(null);
+      });
+    },
+    hide() {
+      count = 0;
+      for (const f of friends) { f.holder.visible = false; f.figure.rest?.(); }
+    },
+    wave(elapsed) {
+      friends.forEach((f, k) => { if (k < count) f.figure.wave(elapsed + 0.37 * (k + 1)); });
+    },
+    highlight(glow) {
+      friends.forEach((f, k) => { if (k < count) f.figure.highlight(glow); });
+    },
+    /** `board(t, runX, runZ, inX, inZ)` with each friend's offset taken out of both points. */
+    board(t, rx, rz, ix, iz) {
+      friends.forEach((f, k) => {
+        if (k < count) f.figure.board(t, rx - f.dx, rz - f.dz, ix - f.dx, iz - f.dz);
+      });
+    },
+    /** `exit(t, dx, dz)`: the run from the taxi, offset to each friend's own spot. */
+    exit(t, dx, dz) {
+      friends.forEach((f, k) => { if (k < count) f.figure.exit(t, dx - f.dx, dz - f.dz); });
+    },
+    rest() { for (const f of friends) f.figure.rest?.(); },
+  };
+}
