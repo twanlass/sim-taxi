@@ -54,10 +54,33 @@ export const ROBO_COUNT = 2;
 export const RACE = Object.freeze({ count: 3, ramp: Object.freeze([1, 4, 8]), pace: 0.78 / 0.55, dwell: STOP_DWELL });
 
 /**
+ * Arcade's timed shifts (game/waves.js): the robo-taxis roll out at shift `from` and every shift
+ * after brings one more and makes them all keener (Tyler, 2026-12-24: "ramp them + make them more
+ * agro as time goes on"). Keener is quicker — `paceStep` more of ROBO_SPEED per shift, up to
+ * `paceMax`, which is an ordinary car's cruise (1 / 0.55), so they never tailgate traffic — and a
+ * shorter halt at the all-way stops, down to `dwellMin` of a car's. It is still a rule of the shift
+ * and never of the taxi: nothing here reads where the player is. First guesses, for tuning.
+ */
+export const SHIFT_ROBOS = Object.freeze({ from: 4, max: 4, paceStep: 0.12, paceMax: 1.8, dwellStep: 0.15, dwellMin: 0.4 });
+
+/** How many robo-taxis shift `n` has out, and how they drive. */
+export function shiftRobos(n) {
+  const { from, max, paceStep, paceMax, dwellStep, dwellMin } = SHIFT_ROBOS;
+  const past = n - from;
+  if (past < 0) return { count: 0, pace: RACE.pace, dwell: RACE.dwell };
+  return {
+    count: Math.min(max, 1 + past),
+    pace: Math.min(paceMax, RACE.pace + paceStep * past),
+    dwell: RACE.dwell * Math.max(dwellMin, 1 - dwellStep * past),
+  };
+}
+
+/**
  * Rammed (Tyler, 2026-11-29: "ramming one takes it offline for 10 seconds"): it stands where the
  * hit left it with its lamps blinking orange and a spark popping off it now and then, and lets go of
- * the rider it was after, so their clock runs again. A rider already aboard stays aboard and the
- * ride carries on when it comes back up.
+ * the rider it was after, so their clock runs again. A rider aboard (or climbing in) pops out onto
+ * the nearest kerb for the taxi to take (`spill`, fares.js `robotSpill`; Tyler, 2026-12-24); with
+ * `?robospill=classic` they stay aboard and the ride carries on when it comes back up.
  */
 export const DOWN_SECONDS = 10;
 // The blink: on for half of each period. And the sparks: one burst every SPARK_EVERY seconds or so,
@@ -129,21 +152,25 @@ const PIE_Y = MARKER_BASE + DIAMOND_HALF_H;
 export function createRoboTaxis({
   rng, scene, traffic, fares, blocked = () => false, soon = false, count = ROBO_COUNT, race = () => false,
   occupiedPie = true, fleetSize = null, spawnGap = null, onDelivered = () => {}, onSpark = () => {},
-  spawnNear = () => false,
+  spawnNear = () => false, shiftFleet = null, spill = false,
 }) {
-  // Built for the bigger of the two fleets; the race decides how many of them come on.
-  const built = Math.max(count, RACE.count);
+  // Built for the biggest fleet; the race (or the shift) decides how many of them come on.
+  const built = Math.max(count, RACE.count, shiftFleet ? SHIFT_ROBOS.max : 0);
+  // Timed shifts (`shiftFleet`, main.js off waves.js): the shift's own count and drive, or null
+  // when there is no shift running this mode.
+  const shiftNow = () => (race() && shiftFleet ? shiftFleet() : null);
   // In the race the fleet follows the ride share when main.js hands one over (`fleetSize`,
   // game/rideshare.js), else the drop-off ramp. `?robotaxi=soon` is for looking at them, so it skips
   // both.
   const fleet = () => (!race() ? count
     : soon ? RACE.count
+      : shiftNow() ? Math.min(built, shiftNow().count)
       : fleetSize ? Math.min(built, fleetSize())
         : RACE.ramp.filter((at) => fares.state.delivered >= at).length);
   // How long until the next one comes on, or one written off comes back.
   const respawnWait = () => (race() && spawnGap ? spawnGap() : RESPAWN_WAIT);
   // Down to fewer than are out: the surplus finishes the ride it has and then leaves.
-  const surplus = (robo) => race() && Boolean(fleetSize) && !soon && robo.k >= fleet();
+  const surplus = (robo) => race() && Boolean(fleetSize || shiftNow()) && !soon && robo.k >= fleet();
   const taxi = traffic.taxi;
   const ringGeo = new THREE.RingGeometry(CLAIM_R - CLAIM_W, CLAIM_R, 48);
   ringGeo.rotateX(-Math.PI / 2);
@@ -170,7 +197,7 @@ export function createRoboTaxis({
       wait: soon ? 1 + k * 3 : k * ENTER_GAP, prefer: null, nearTries: 0,
     };
   });
-  const state = { robos, stolen: 0, delivered: 0, clock: 0 };
+  const state = { robos, stolen: 0, delivered: 0, spilled: 0, clock: 0 };
   // Every robo-taxi is the same rig, so one wreck warms them all (game/vanish.js).
   if (robos.length) warmWreckOf(scene, robos[0].rig.shell, 'robotaxi');
 
@@ -273,8 +300,9 @@ export function createRoboTaxis({
     if (!car) return false;
     car.robo = true;
     if (race()) {
-      car.roboPace = RACE.pace;
-      car.roboDwell = RACE.dwell;
+      const shift = shiftNow();
+      car.roboPace = shift?.pace ?? RACE.pace;
+      car.roboDwell = shift?.dwell ?? RACE.dwell;
     }
     car.v = ROBO_SPEED * (car.roboPace ?? 1);
     car.prevV = car.v;
@@ -474,6 +502,12 @@ export function createRoboTaxis({
     if (!robo || car.crashed || robo.phase === 'off' || robo.phase === 'leaving') return false;
     // Hit again while down: the clock starts over, the way a second ram should read.
     if (robo.phase !== 'down') robo.resume = robo.ride ? 'ride' : 'hunt';
+    // The rider aboard, or on their way in, tumbles out for the taxi to take.
+    if (spill && robo.ride && fares.robotSpill(robo.ride, car, taxi)) {
+      robo.ride = null;
+      robo.resume = 'hunt';
+      state.spilled += 1;
+    }
     robo.phase = 'down';
     robo.t = 0;
     robo.down = seconds;
@@ -524,11 +558,19 @@ export function createRoboTaxis({
   function update(dt) {
     state.clock += dt;
     ROBO_BAND_TIME.value = state.clock;
+    // A new shift's drive reaches the ones already out as well as the next to arrive.
+    const shift = shiftNow();
     for (const robo of robos) {
       const car = robo.car;
+      if (shift && car && !car.crashed) {
+        car.roboPace = shift.pace;
+        car.roboDwell = shift.dwell;
+      }
       // The taxi wrote it off. The wreck path has the body; another one comes along later.
       if (car?.crashed) {
-        if (robo.ride) fares.robotLose(robo.ride);
+        // Written off with a rider in it: out they come too, unless there is nowhere to put them.
+        if (robo.ride && spill && fares.robotSpill(robo.ride, car, taxi)) state.spilled += 1;
+        else if (robo.ride) fares.robotLose(robo.ride);
         robo.ride = null;
         robo.car = null;
         robo.target = null;
