@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { createPerson } from '../geometry/person.js';
-import { SHIFT_CLOCK } from './waves.js';
+import { shiftClockFor } from './waves.js';
 
 /**
  * Special riders: a rider who asks for a different way of driving, marked by a glyph over their
@@ -93,10 +93,10 @@ export const THRILL_TIP = 2;
  */
 export const THRILL_PATIENCE = 40;
 
-const PARAMS = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-const PARAM = PARAMS?.get('special') ?? globalThis.process?.env?.SPECIAL ?? null;
+const params = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
+const PARAM = params.get('special') ?? globalThis.process?.env?.SPECIAL ?? null;
 /** `?special=off` or `?specialriders=classic`: no special riders. */
-export const SPECIALS_OFF = PARAM === 'off' || PARAMS?.get('specialriders') === 'classic';
+export const SPECIALS_OFF = PARAM === 'off' || params.get('specialriders') === 'classic';
 /** `?special=<kind>`: every eligible spawn from shift 1 on is that kind, one at a time. */
 export const FORCED = KINDS.includes(PARAM) ? PARAM : null;
 
@@ -120,7 +120,7 @@ export function createSpecialRiders({ rng, forced = FORCED, off = SPECIALS_OFF }
       if (!forced) {
         if (state.given >= perShift(shift)) return null;
         // The clock counts down from the shift's length; this is how much of it has gone.
-        const gone = (wave.clockFor?.(shift) ?? SHIFT_CLOCK) - wave.state.shiftLeft;
+        const gone = shiftClockFor(shift) - wave.state.shiftLeft;
         if (gone < SPECIAL_AFTER) return null;
       }
       const pool = KINDS.filter((k) => k !== state.last);

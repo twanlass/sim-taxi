@@ -70,7 +70,9 @@ const disc = (cx, cy, r, sides = 12) => {
 // A bolt: a fat zigzag leaning right, top wider than the tip.
 const BOLT = [
   [-0.15, 1.2], [0.75, 1.2], [0.22, 0.25], [0.78, 0.25], [-0.45, -1.3], [-0.02, -0.12], [-0.6, -0.12],
-].map(([x, y]) => new THREE.Vector2(x, y));
+// Widened by 1.35 after the first look on a phone: at the plumbob's height the bolt read as a
+// sliver beside the group's busts.
+].map(([x, y]) => new THREE.Vector2(x * 1.35, y));
 
 // A star: five points, inner radius 0.45 of the outer, one point straight up.
 const STAR = (() => {

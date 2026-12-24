@@ -22,7 +22,7 @@ import {
   createSpecialRiders, perShift, SPECIAL_FROM_SHIFT, SPECIAL_AFTER, KINDS, THRILL_PATIENCE, THRILL_TIP,
   markOf,
 } from '../src/game/specialriders.js';
-import { createWaves, SHIFT_CLOCK } from '../src/game/waves.js';
+import { createWaves, shiftClockFor } from '../src/game/waves.js';
 import { makeRng } from '../src/util/rng.js';
 import { play } from './autoplay.mjs';
 
@@ -83,7 +83,7 @@ check('every special kind has a mark', KINDS.every((k) => markOf({ special: k, p
   const specials = createSpecialRiders({ rng: makeRng(7), forced: null, off: false });
   const at = (shift, gone) => {
     waves.state.wave = shift;
-    waves.state.shiftLeft = SHIFT_CLOCK - gone;
+    waves.state.shiftLeft = shiftClockFor(shift) - gone;
   };
   at(SPECIAL_FROM_SHIFT - 1, 60);
   check('no special rider before their shift', specials.draw({ wave: waves, first: false, board: [] }) === null);
