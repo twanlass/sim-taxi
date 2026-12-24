@@ -3528,8 +3528,10 @@ turned to the projected backward direction points down-screen on half the compas
 sinks 0.97 units through a road only `TAXI_TAILPIPE_HEIGHT` = 0.74 below the pipe. This one never
 reaches lower than its own half-width.
 
-With the garage's hot rod motor on, `car.sidePipes` moves the plume to the two side pipes, one flame
-each, for the hold and the drift kick alike.
+With the garage's hot rod motor on, `car.sidePipes` moves the plume to the side pipes, one flame a side,
+for the hold and the drift kick alike. The pipes are a pair a side, laid out as on the garage's close-up
+taxi (`SIDE_PIPE`, geometry/streettaxi.js), and turn out 20° to end just ahead of the rear tire. The
+flame follows the same line, which takes it past the tire's outer face before it reaches the axle.
 
 Two numbers were set by the road rather than by eye, and both are asserted in `tools/probe.mjs`
 rather than eyeballed:
