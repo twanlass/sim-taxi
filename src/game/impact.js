@@ -79,12 +79,13 @@ export function createImpact(scene, camera) {
   }
   let next = 0;
 
-  function fire(x, z, closing = 0) {
+  /** `size` and `y` are for a smaller one somewhere else than two roofs: the boxing glove's. */
+  function fire(x, z, closing = 0, { size = 1, y = LIFT } = {}) {
     const slot = slots[next];
     next = (next + 1) % POOL;
     slot.age = 0;
-    slot.r = Math.min(MAX_R, BASE_R + closing * R_PER_UNIT);
-    slot.group.position.set(x, LIFT, z);
+    slot.r = Math.min(MAX_R, BASE_R + closing * R_PER_UNIT) * size;
+    slot.group.position.set(x, y, z);
     slot.spin.rotation.z = Math.random() * Math.PI * 2;
     slot.group.visible = true;
   }

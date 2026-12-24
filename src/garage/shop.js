@@ -2752,7 +2752,7 @@ const done = {
     }
   },
 };
-const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, cham: -0.42, glove: -0.55, magnet: 2.5, eject: 2.5, goose: -0.4, disco: -0.4, sombrero: -0.4 },
+const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, cham: -0.42, glove: -0.8, magnet: 2.5, eject: 2.5, goose: -0.4, disco: -0.4, sombrero: -0.4 },
   PAINT = { cham: 2 };
 function show(id, on) {
   if (PAINT[id]) {

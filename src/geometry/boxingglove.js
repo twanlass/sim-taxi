@@ -20,8 +20,10 @@ import { color } from '../palette.js';
 export const GLOVE = Object.freeze({
   mountX: 1.9,
   y: 0.9,
-  rest: 0.16,
-  reach: 2.3,
+  // 0.16 at rest hid the coil inside the cuff, so there was no spring to see bounce.
+  rest: 0.4,
+  // 15% more of `GLOVE_REACH` than the first build's 2.3 (Tyler, 2026-12-24).
+  reach: 2.91,
   /** From the end of the coil to the front of the fist. */
   depth: 1.32,
 });

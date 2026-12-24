@@ -1,6 +1,7 @@
 import { CAR_LEN, CAR_W, TRUCK_LEN, knockCar, shoveCar, airborneHeight } from '../sim/traffic.js';
 import { GLOVE } from '../geometry/boxingglove.js';
 import { TAXI_SCALE } from '../geometry/taxi.js';
+import { createCarForces, createSpring } from './partsprings.js';
 
 /**
  * The shop's parts on the street: what each one *does* once it is on the taxi, apart from the shop
@@ -46,7 +47,9 @@ export function partsFromUrl(search) {
 // cap and drag are tuned for a car that stays roughly where it was hit: it carried a car 2.1 units
 // against an envelope of 2.31, so at Loco the taxi clipped what it had just punched and `lean` in
 // sim/collisions.js took it from 24 u/s to 2.4. Now the car is carried to PUNCH_TO off the taxi's line
-// over about a quarter second and held there until the taxi is past. Meanwhile it is `gloved`:
+// and held there until the taxi is past. It goes up in the air and right over on the way ("really knock
+// cars etc out of the way", Tyler 2026-12-24): `car.toss`, drawn only, so the sim's car never leaves
+// the road. Meanwhile it is `gloved`:
 // collisions.js still keeps the bodies apart, but neither charges the taxi nor slows it.
 
 /** How far ahead of the nose the glove reaches at full stretch, in world units. */
@@ -58,12 +61,22 @@ const GLOVE_REARM = 0.3;     // s from one punch to the next can fire
 const GLOVE_MIN_V = 2.5;     // u/s the taxi has to be going: a parked taxi does not punch the kerb
 const GLOVE_LEAD = 0.12;     // s ahead the gap is judged at, on top of GLOVE_OUT
 const GLOVE_SIDE = CAR_W * 1.15; // how far off the taxi's line a car still counts as in front of it
-const PUNCH_TO = 3.3;        // units off the taxi's line a punched car ends: the 2.31 envelope, and its spin
-const PUNCH_TO_TRUCK = 3.7;  // a truck is longer, so its spun corner needs more
-const PUNCH_TAU = 0.08;      // s, the throw's ease-out: 95% of the way there in 0.24
-const PUNCH_AHEAD = 0.25;    // share of the closing speed that also sends it on down the road
-const PUNCH_SPIN = 2.6;      // rad/s
-const PUNCH_STUN = 1.2;      // s the punched car sits
+const PUNCH_TO = 5.6;        // units off the taxi's line a punched car ends, where there is room for it
+const PUNCH_TO_MIN = 3.3;    // ...and where there is a wall: the 2.31 envelope, and its spin
+const PUNCH_TO_TRUCK = 4.4;
+const PUNCH_TO_TRUCK_MIN = 3.7; // a truck is longer, so its spun corner needs more
+const PUNCH_TAU = 0.13;      // s, the throw's ease-out: clear of the envelope in 0.07 of a full throw
+const PUNCH_AHEAD = 0.5;     // share of the closing speed that also sends it on down the road
+const PUNCH_ON = 0.3;        // units further down the road it flies, per u/s of closing. At Loco speed a car
+const PUNCH_ON_MAX = 6;      // thrown only sideways looked like it was falling past the taxi, not hit by it
+const PUNCH_ON_TAU = 0.28;   // s
+const PUNCH_SPIN = 3.4;      // rad/s
+const PUNCH_STUN = 2;        // s the punched car sits
+const TOSS_T = 0.62;         // s in the air
+const TOSS_UP = 3.1;         // units at the top
+const TOSS_UP_TRUCK = 0.7;   // a truck goes up on two wheels and drops back
+const TOSS_TIP_TRUCK = 0.5;  // rad
+const CAR_MID = 0.8;         // the middle of a car, over the road: what it turns over about
 const GLOVED_MAX = 1.5;      // s at most a car is held off the line, for a taxi that stops beside it
 const TRUCK_SPIN = 0.4;      // a truck takes this share of the spin
 
@@ -84,13 +97,59 @@ export function gloveStretch(t) {
  * @param cars   the sim's car list (taxi included, skipped)
  * @param taxi   the taxi's car object
  * @param fitted () => whether the glove is on
+ * @param group  the drawn taxi, for the kerbs and landings it bounces over
+ * @param room   (x, z) => whether a thrown car could come down here: not in a shop front
  */
-export function createGlove({ cars, taxi, fitted = () => false }) {
+export function createGlove({ cars, taxi, fitted = () => false, group = null, room = () => true }) {
   // Cars on their way out of the taxi's line: `{ other, rx, rz, left, clock }`, `left` units to go.
   let flights = [];
   let since = Infinity;
   let posed = null;
+  // Cars in the air: `{ other, t, roll, pitch }`, the last two a turn's sign each.
+  let tosses = [];
   const listeners = [];
+  const landings = [];
+  // The glove on its spring as the taxi drives: swung out of turns, thrown about by the gas and brake,
+  // nodding over every bump, and never quite still while the car is moving.
+  const forces = createCarForces(taxi, group);
+  const sway = createSpring({ k: 130, c: 4.2, min: -0.6, max: 0.6 });
+  const nod = createSpring({ k: 170, c: 4.5, min: -0.32, max: 0.5 });
+  const push = createSpring({ k: 210, c: 5, min: -0.24, max: 0.5 });
+  let clock = 0;
+  const shown = { sway: 0, nod: 0, push: 0 };
+  function wobble(dt) {
+    clock += dt;
+    const { along, side, jolt } = forces.update(dt);
+    const going = Math.min(1, Math.abs(taxi.v) / 12);
+    nod.v -= jolt * 0.9;
+    push.v -= jolt * 0.25;
+    shown.sway = sway.step(-side * 0.021 + going * 0.05 * Math.sin(clock * 7.3), dt);
+    shown.nod = nod.step(along * 0.007 + going * 0.07 * Math.sin(clock * 11.7), dt);
+    shown.push = push.step(-along * 0.011 + going * 0.04 * Math.sin(clock * 9.1 + 1), dt);
+  }
+
+  function tumble(dt) {
+    tosses = tosses.filter((f) => {
+      const { other } = f;
+      f.t += dt;
+      const u = f.t / TOSS_T;
+      if (u >= 1 || other.crashed || other.staged) {
+        other.toss = null;
+        if (u >= 1) for (const cb of landings) cb(other);
+        return false;
+      }
+      const arc = 4 * u * (1 - u);
+      if (other.isTruck) {
+        other.toss = { y: arc * TOSS_UP_TRUCK, roll: f.roll * TOSS_TIP_TRUCK * Math.sin(u * Math.PI), pitch: 0 };
+        return true;
+      }
+      // Once right over, quickest in the middle, and lifted by what turning about the road would sink it.
+      const turn = (u * u * (3 - 2 * u)) * Math.PI * 2;
+      other.toss = { y: arc * TOSS_UP + (1 - Math.cos(turn)) * CAR_MID, roll: f.roll * turn, pitch: f.pitch * turn };
+      return true;
+    });
+  }
+
   const punchable = (other) => other !== taxi && !other.crashed && !other.staged && !other.gloved;
 
   function fly(dt) {
@@ -106,13 +165,21 @@ export function createGlove({ cars, taxi, fitted = () => false }) {
       // Called even once it is there: a shove holds the knock's clock at zero, and it is that clock
       // that would start the car easing back into the lane.
       shoveCar(other, f.rx * step, f.rz * step);
+      // Straight into the drawn offset and not through `shoveCar`, which would spend it as road: a car
+      // carried up its lane to the stop line has run it (CLAUDE.md, the stop-line trap).
+      const on = f.on * (1 - Math.exp(-dt / PUNCH_ON_TAU));
+      f.on -= on;
+      other.knock.x += fx * on;
+      other.knock.z += fz * on;
       return true;
     });
   }
 
   function update(dt) {
     since += dt;
+    wobble(dt);
     fly(dt);
+    tumble(dt);
     if (!fitted() || taxi.crashed || taxi.staged) return null;
     if (since < GLOVE_REARM || taxi.v < GLOVE_MIN_V || airborneHeight(taxi) > 0.4) return null;
     const fx = Math.cos(taxi.yaw);
@@ -148,11 +215,27 @@ export function createGlove({ cars, taxi, fitted = () => false }) {
     const dir = Math.abs(across) > 2 ? Math.sign(across) : Math.abs(side) > 0.6 ? Math.sign(side) : 1;
     const rx = -fz * dir;
     const rz = fx * dir;
-    const to = other.isTruck ? PUNCH_TO_TRUCK : PUNCH_TO;
-    flights.push({ other, rx, rz, left: Math.max(0, to - side * dir), clock: 0 });
+    // As far as it can go without coming down in a building.
+    const least = other.isTruck ? PUNCH_TO_TRUCK_MIN : PUNCH_TO_MIN;
+    let to = other.isTruck ? PUNCH_TO_TRUCK : PUNCH_TO;
+    const lands = (d) => [0, 4, 8].every((on) => [0, CAR_W * 0.6].every((past) => room(
+      other.x + rx * (d - side * dir + past) + fx * on, other.z + rz * (d - side * dir + past) + fz * on)));
+    while (to > least && !lands(to)) to = Math.max(least, to - 0.4);
+    flights.push({ other, rx, rz, left: Math.max(0, to - side * dir), clock: 0,
+      on: Math.min(PUNCH_ON_MAX, closing * PUNCH_ON) * (other.isTruck ? 0.4 : 1) });
     knockCar(other, fx * closing * PUNCH_AHEAD, fz * closing * PUNCH_AHEAD,
       -dir * PUNCH_SPIN * (other.isTruck ? TRUCK_SPIN : 1), PUNCH_STUN);
     other.gloved = true;
+    // Over sideways if it is going the taxi's way or against it, end over end if it was crossing.
+    const long = Math.cos(other.yaw) * fx - Math.sin(other.yaw) * fz;
+    const toward = Math.cos(other.yaw) * rx - Math.sin(other.yaw) * rz;
+    const lengthways = Math.abs(long) > 0.7;
+    tosses = tosses.filter((f) => f.other !== other);
+    tosses.push({ other, t: 0, roll: lengthways || other.isTruck ? dir * (Math.sign(long) || 1) : 0,
+      pitch: lengthways || other.isTruck ? 0 : -(Math.sign(toward) || 1) });
+    // The fist jars on it, and comes home swinging.
+    nod.v += 5;
+    sway.v -= dir * 7;
     const punch = {
       other, closing,
       x: taxi.x + fx * (CAR_LEN / 2 + Math.max(0, bestGap)), z: taxi.z + fz * (CAR_LEN / 2 + Math.max(0, bestGap)),
@@ -166,9 +249,19 @@ export function createGlove({ cars, taxi, fitted = () => false }) {
     update,
     /** How far out the glove is right now, for the mesh (`setTaxiGlove` in sim/traffic.js). */
     stretch: () => posed ?? gloveStretch(since),
+    /** How it hangs off its spring this frame: `{ sway, nod, push }`, the mesh's second half. */
+    hang: () => shown,
     /** Hold the glove at a stretch for a still, or `null` to let it go (the tools). */
     pose(stretch) { posed = stretch; },
     onPunch: (cb) => { listeners.push(cb); },
-    reset() { since = Infinity; for (const f of flights) f.other.gloved = false; flights = []; },
+    /** A punched car has come back down. */
+    onLand: (cb) => { landings.push(cb); },
+    reset() {
+      for (const s of [sway, nod, push, forces]) s.reset();
+      for (const f of tosses) f.other.toss = null;
+      tosses = [];
+      since = Infinity; for (const f of flights) f.other.gloved = false;
+      flights = [];
+    },
   };
 }

@@ -3612,7 +3612,11 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const scene = new THREE.Scene();
     const group = new THREE.Group();
     const taxi = { x: 0, z: 0, yaw: 0, v: 14, i: 2, j: 2, d: 0, isTaxi: true, staged: false, crashed: false };
-    const magnet = createMagnet({ taxi, group, mount: group, fitted: () => on });
+    let squashed = 1;
+    let snaps = 0;
+    const magnet = createMagnet({ taxi, group, mount: group, fitted: () => on,
+      rock: (tilt, sway, squash) => { squashed = Math.min(squashed, squash); } });
+    magnet.onSnap(() => { snaps += 1; });
     const fares = createFareSystem(makeRng(seed + 57), scene, { magnet });
     const put = (x, z) => { taxi.x = x; taxi.z = z; group.position.set(x, 0, z); };
     const events = [];
@@ -3636,8 +3640,19 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const taken = fare.stage === 'riding';
     if (!taken) return { taken, far };
     const shut = fare.boarding === undefined;
-    step(60);
     const world = () => standing.group.getWorldPosition(new THREE.Vector3());
+    // Gripped first, still over the kerb and off their feet, then across in one go. It leans after
+    // them all the while, so the hit is read off the squash, which nothing else causes.
+    step(15);
+    scene.updateMatrixWorld(true);
+    const held = world();
+    const grip = { off: Math.hypot(held.x - kerb.x, held.z - kerb.z), up: held.y, snaps };
+    let across = 0;
+    while (snaps === 0 && across < 60) { step(1); across += 1; }
+    const quiet = squashed;
+    step(20);
+    const kick = squashed;
+    step(40);
     scene.updateMatrixWorld(true);
     const a = world();
     const lit = magnet.zap.visible;
@@ -3667,7 +3682,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       low = Math.min(low, p.y);
       near = Math.min(near, Math.hypot(p.x - drop.x, p.z - drop.z));
     }
-    return { taken, far, shut, lit, shown, follow: b.x - a.x, high: a.y,
+    return { taken, far, grip, across, quiet, kick, shut, lit, shown, follow: b.x - a.x, high: a.y,
       delivered, dark, low, near, frames, upright: standing.group.rotation.x === 0 };
   };
   const on = ride(true);
@@ -3677,6 +3692,9 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   check('a magnet rider hangs on the taxi in sight, door shut, arc lit, and goes where it goes',
     on.shut && on.lit && on.shown && Math.abs(on.follow - 5) < 0.4 && on.high > 0.5,
     `moved ${on.follow?.toFixed(2)} with the taxi's 5, ${on.high?.toFixed(2)} up`);
+  check('the magnet lifts a rider off the kerb, yanks them over, and squashes when they hit it',
+    on.grip?.snaps === 0 && on.grip.off < 1.5 && on.grip.up > 0.3 && on.across < 40 && on.kick < on.quiet - 0.05,
+    `${on.grip?.off.toFixed(2)} off the kerb and ${on.grip?.up.toFixed(2)} up at 0.25 s, hit ${on.across} frames later, squash ${on.quiet?.toFixed(2)} then ${on.kick?.toFixed(2)}`);
   check('at the drop-off the arc dies and the rider falls, walks to the kerb and is gone',
     on.delivered && on.dark && on.near < 0.1 && on.low > 0 && on.frames > 60 && on.frames < 60 * 4 && on.upright,
     `${(on.frames / 60).toFixed(1)} s, ended ${on.near?.toFixed(2)} from the kerb, lowest ${on.low?.toFixed(2)}`);
@@ -6968,6 +6986,9 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
     let out = 0;
     let lateral = 0;
     let slowest = Infinity;
+    let up = 0;
+    let landed = 0;
+    glove.onLand((other) => { if (other === gLead) landed += 1; });
     gCollisions.onBump(() => { hits += 1; });
     glove.onPunch(() => { punches += 1; });
     for (let f = 0; f < 60 * 3; f++) {
@@ -6976,12 +6997,13 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       gTraffic.update(1 / 60);
       glove.update(1 / 60);
       out = Math.max(out, glove.stretch());
+      up = Math.max(up, gLead.toss?.y ?? 0);
       const before = gTaxi.v;
       gCollisions.update(1 / 60);
       slowest = Math.min(slowest, gTaxi.v - before);
       lateral = Math.max(lateral, Math.hypot(gLead.knock?.x ?? 0, gLead.knock?.z ?? 0));
     }
-    return { hits, punches, out, lateral, slowest, hp: gTaxi.hp, crashed: gTaxi.crashed };
+    return { hits, punches, out, lateral, slowest, up, landed, down: !gLead.toss, hp: gTaxi.hp, crashed: gTaxi.crashed };
   };
   {
     const bare = gloveStage(false);
@@ -6991,6 +7013,13 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       bare.hits > 0 && car.hits === 0 && car.punches >= 1 && car.hp === TAXI_HP && !car.crashed
       && car.out > 0.99 && car.lateral > 2.31 && car.slowest === 0 && truck.slowest === 0 && truck.hits === 0 && truck.punches >= 1,
       `bare ${bare.hits} bumps; glove ${car.hits} bumps, ${car.punches} punches, hp ${car.hp}, car thrown ${car.lateral.toFixed(2)}, speed lost to contact ${car.slowest.toFixed(2)} and ${truck.slowest.toFixed(2)}; truck ${truck.hits} bumps, ${truck.punches} punches`);
+  }
+  {
+    const car = gloveStage(true);
+    const truck = gloveStage(true, true);
+    check('a punched car goes up and over and comes back down; a truck only tips',
+      car.up > 3 && car.landed === car.punches && car.down && car.lateral > 4.5 && truck.up > 0.5 && truck.up < 1 && truck.down,
+      `car ${car.up.toFixed(2)} up, ${car.lateral.toFixed(2)} away, ${car.landed} landings of ${car.punches}; truck ${truck.up.toFixed(2)} up`);
   }
   {
     // The stretch: out, held, rung back to rest, and never further back than a squash of the coil.

@@ -22,7 +22,7 @@ import {
   gooseJawGeometry, discoPostGeometry, discoBallGeometry, sombreroGeometry,
 } from './rooftoys.js';
 import { HATCH, hatchFrameGeometry, hatchLidGeometry } from './ejectorseat.js';
-import { magnetGeometry } from './magnet.js';
+import { magnetGeometry, MAGNET_FOOT } from './magnet.js';
 import { gloveSpringGeometry, gloveFistGeometry, GLOVE } from './boxingglove.js';
 import { bumperGeometry, bumperLength, BUMPER_D, BUMPER_H } from './bumpers.js';
 import {
@@ -628,6 +628,9 @@ export function createTaxiMesh() {
     setGlove: upgrades.setGlove,
     /** The ejector seat's lid, radians open (game/ejector.js). */
     setHatch: upgrades.setHatch,
+    /** The rider magnet's own frame, and how it stands in it (game/magnet.js). */
+    magnetFrame: upgrades.magnetFrame,
+    rockMagnet: upgrades.rockMagnet,
     /** The roof goose's joints (game/goose.js), the mirror ball's turn (game/disco.js), the paint's set. */
     poseGoose: upgrades.poseGoose,
     spinDisco: upgrades.spinDisco,
@@ -706,8 +709,18 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   const spring = mesh('taxi-part-glove-spring', glove);
   const fist = mesh('taxi-part-glove-fist', glove);
   let gloveOut = 0;
+  const gloveSway = { sway: 0, nod: 0, push: 0 };
   // The rider magnet's horseshoe (geometry/magnet.js). Its arc is game/magnet.js's, hung off this.
-  const magnet = mesh('taxi-part-magnet');
+  // It rocks on its bolts, so the frame it stands in turns about its foot, and everything in that
+  // frame (the arc, a rider hanging off it) is still in car-local units.
+  const magnetRig = new THREE.Group();
+  magnetRig.name = 'taxi-magnet-rig';
+  magnetRig.position.set(MAGNET_FOOT.x, MAGNET_FOOT.y, 0);
+  group.add(magnetRig);
+  const magnetFrame = new THREE.Group();
+  magnetFrame.position.copy(magnetRig.position).negate();
+  magnetRig.add(magnetFrame);
+  const magnet = mesh('taxi-part-magnet', magnetFrame);
   // The ejector seat's hatch (geometry/ejectorseat.js), at the back of the roof: a frame, and a lid that
   // swings about its own hinge (`setHatch`).
   const hatch = mesh('taxi-part-hatch');
@@ -715,7 +728,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   const lid = mesh('taxi-part-hatch-lid');
   lid.position.set(HATCH.x + HATCH.hinge, ROOF_Y + 0.11, 0);
   const placeGlove = () => {
-    const len = GLOVE.rest + (GLOVE.reach - GLOVE.rest) * Math.max(-0.06, gloveOut);
+    const len = Math.max(0.14, GLOVE.rest + gloveSway.push + (GLOVE.reach - GLOVE.rest) * Math.max(-0.06, gloveOut));
     // Stowed (any stretch under -0.5) while a cut scene has the car: the garage bay has about 0.45
     // of room in front of the nose, the ram bar takes most of it, and the glove at rest is 1.3 more.
     // So it is left out of `noseReach` and put away instead.
@@ -723,6 +736,9 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     spring.scale.set(on ? Math.max(0.02, len) : 0, on ? 1 : 0, on ? 1 : 0);
     fist.scale.setScalar(on ? 1 : 0);
     fist.position.x = len;
+    // Hung off the bumper: the coil leans and the fist, loose on the end of it, leans half as far again.
+    glove.rotation.set(0, gloveSway.sway, gloveSway.nod);
+    fist.rotation.set(0, gloveSway.sway * 0.6, gloveSway.nod * 0.6);
   };
   // The roof's fun parts (geometry/rooftoys.js). The goose is jointed: the whole bird turns on the roof,
   // the neck pitches and stretches, the head rides its end and the jaw hangs off that.
@@ -868,13 +884,20 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       dressRoof();
     },
     updatePaint: (yaw) => paint.update(yaw),
-    setGlove(out) {
-      if (out === gloveOut) return;
+    setGlove(out, sway = null) {
+      if (out === gloveOut && !sway) return;
+      if (sway) Object.assign(gloveSway, sway);
       gloveOut = out;
       placeGlove();
     },
     /** Swing the ejector seat's lid open, radians. */
     setHatch(angle) { lid.rotation.z = angle; },
+    magnetFrame,
+    /** The magnet on its bolts: radians back and to the right, and how squashed along its prongs. */
+    rockMagnet(tilt, sway, squash = 1) {
+      magnetRig.rotation.set(sway, 0, tilt);
+      magnetRig.scale.set(1 + (1 - squash) * 0.5, squash, 1 + (1 - squash) * 0.5);
+    },
     poseGoose,
     spinDisco(angle) { discoBall.rotation.y = angle; },
     setCoat: (n) => paint.setCoat(n),

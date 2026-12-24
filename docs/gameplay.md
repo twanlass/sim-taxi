@@ -5116,8 +5116,12 @@ the taxi for testing without the shop, laid over whatever the shop fitted.
 **The boxing glove** (`glove`) is a big red glove on a coil spring off the front bumper
 (`geometry/boxingglove.js`). A car about to take the taxi's nose is punched sideways out of its line
 before the two touch: the taxi pays no HP and keeps its speed, and the car gets a dent and a stun. It is
-thrown 3.3 units off the taxi's line over about a quarter second and held there until the taxi is past
-(the bump's own knock only carried it 2.1, inside the 2.31 envelope, so the taxi clipped it). A car
+thrown up to 5.6 units off the taxi's line and up to 6 further down the road, goes over once in the air
+(`car.toss`, drawn only: the simulated car stays on the road) and comes down in dust, then sits for 2 s.
+Where a building is in the way it goes less far, never under 3.3, which is what clears the 2.31 envelope.
+A box truck goes 4.4 and only tips. The fist lands with the crash's own comic star at 0.62 size
+(`game/impact.js`), and the glove swings on its spring as the taxi turns, brakes and bumps
+(`game/partsprings.js`, which the magnet shares). A car
 square in front goes to the kerb, one crossing goes on the way it was heading. The glove fires off the
 gap that will be left when it lands, so it reaches out further the faster the two are closing, and it
 rearms in 0.3 s for the next car in a queue. Front only: a car turning into the flank or a cop ramming
@@ -5127,9 +5131,11 @@ apart but neither charges the taxi nor slows it.
 
 **The rider magnet** (`magnet`) is a red horseshoe on the trunk (`geometry/magnet.js`,
 `game/magnet.js`). A waiting rider the taxi could collect is pulled off the kerb from 13 units away
-(`MAGNET_REACH`), so the taxi has to be on their street rather than at their corner. They turn over once
-in the air, land back first on the prongs, and hang there for the whole ride: legs out behind at speed,
-swinging wide in turns. The door stays shut. At the drop-off the magnet lets go: they fall, lie there a
+(`MAGNET_REACH`), so the taxi has to be on their street rather than at their corner. A bolt grabs
+them first (`GRIP`, 0.34 s): they are dragged off their feet, shaking. Then they are yanked across back
+first, stretched (`FLY`, 0.34 s), and the hit rocks the magnet back on its bolts and squashes it, with
+sparks. They hang there for the whole ride, `OFF_TIPS` clear of the prongs so they don't look speared:
+legs out behind at speed, swinging wide in turns. The magnet itself leans and rocks with the car. The door stays shut. At the drop-off the magnet lets go: they fall, lie there a
 beat, get up and run to the kerb. An arc between the prongs says whether it is on: it crackles while the
 magnet is live, flares as a rider lands, and stutters out for about a second and a half at a drop-off.
 That gap is only for show, and a rider in reach during it is still taken. The clock, the pay and the
