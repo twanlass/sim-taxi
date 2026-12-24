@@ -380,7 +380,9 @@ export function createCollisions(cars, taxi, { lethalPolice = false, bumpStop = 
       // Off boost: push it clear and charge nothing (see the header). Not recorded in `lastTouch`
       // either, so a press of the button while already touching is a fresh hit rather than a
       // continuation of one the taxi never paid for. A staged car belongs to its cut scene.
-      if (!armed) {
+      // A car the boxing glove has just punched (game/streetparts.js) is on its way out of the
+      // taxi's line: leaned on like this while it slides clear, never charged.
+      if (!armed || other.gloved > 0) {
         if (!other.staged) {
           shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth);
           lean(other, pen);

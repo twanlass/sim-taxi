@@ -5056,6 +5056,24 @@ heading changes. `?taxibody=classic` is the box-built car and its own set of par
 `__taxi.garageShop.visit()` drives straight in, and `.wear({ bar: 3, cham: 1 })` bolts parts on for
 free.
 
+### Parts on the street
+
+Every part is a single buy that changes how the taxi plays (Tyler, 2026-12-24: "single use things that
+really change the build"), so a part is owned or not. What a part *does* once it is on lives in
+`game/streetparts.js`, apart from the shop; the ram bar, hot rod and chrome wheels are numbers on the
+drive and stay in `gearFor` (`game/upgrades.js`). `?parts=glove` (a comma list, or `all`) puts parts on
+the taxi for testing without the shop, laid over whatever the shop fitted.
+
+**The boxing glove** (`glove`) is a big red glove on a coil spring off the front bumper
+(`geometry/boxingglove.js`). A car about to take the taxi's nose is punched sideways out of its line
+before the two touch: the taxi pays no HP and keeps its speed, and the car gets the bump's knock, a
+dent, and a stun. It fires off the gap that will be left when the glove lands, so it reaches out further
+the faster the two are closing, and it rearms in 0.3 s for the next car in a queue. Front only: a flank
+hit, a T-bone driven into side on, or a cop ramming the boot are still hits. A punched robo-taxi goes
+offline and drops its rider, as a ram does, and a box truck spills its load. A punched car is leaned on
+rather than charged for 0.6 s (`gloved`, read by `sim/collisions.js`), because it can still graze the
+nose as it slides past.
+
 ## Repairs at the depot
 
 **Tap the depot with a damaged taxi** and it drives itself back to its garage, goes in, and comes

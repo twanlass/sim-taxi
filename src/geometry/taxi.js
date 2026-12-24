@@ -17,6 +17,7 @@ import { mirrorParts, MIRRORS } from './mirrors.js';
 import { chipPaint } from './taxiscratches.js';
 import { trimParts, bullBarGeometry, motorGeometry, dressWheelGeometry, createChameleon } from './taxiparts.js';
 import { streetParts, STREET_LAMPS } from './streettaxi.js';
+import { gloveSpringGeometry, gloveFistGeometry, GLOVE } from './boxingglove.js';
 import { bumperGeometry, bumperLength, BUMPER_D, BUMPER_H } from './bumpers.js';
 import {
   BOOT_HINGE_X, HOOD_HINGE_X, HOOD_LEN, BODY_TOP, BOOT_LEN, LAMP_WIRE, LAMP_SIZE, lampSocket, lampHang,
@@ -536,7 +537,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0 };
+  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0, glove: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears });
   const door = buildDoors(group);
@@ -603,8 +604,12 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham, glove }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
+    /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
+    partMesh: upgrades.partMesh,
+    /** How far out the boxing glove is, 0 at rest to 1 at full stretch (game/streetparts.js). */
+    setGlove: upgrades.setGlove,
     /** The chameleon paint's repaint, with the car's heading. Free with any other paint on. */
     updatePaint: upgrades.updatePaint,
     /** For the headless check. */
@@ -661,6 +666,21 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   };
   const bar = mesh('taxi-part-bar');
   const motor = mesh('taxi-part-motor');
+  // The boxing glove (geometry/boxingglove.js): the coil is stretched by its scale and the fist rides
+  // its end, so both are put away and brought out by `visible` alone, never by `setShown`'s scale.
+  const glove = new THREE.Group();
+  glove.name = 'taxi-part-glove';
+  glove.position.set(GLOVE.mountX - (BODY ? 0 : 0.12), GLOVE.y - (BODY ? 0 : 0.1), 0);
+  group.add(glove);
+  const spring = mesh('taxi-part-glove-spring', glove);
+  const fist = mesh('taxi-part-glove-fist', glove);
+  let gloveOut = 0;
+  const placeGlove = () => {
+    const len = GLOVE.rest + (GLOVE.reach - GLOVE.rest) * gloveOut;
+    spring.scale.set(fitted.glove ? Math.max(0.02, len) : 0, fitted.glove ? 1 : 0, fitted.glove ? 1 : 0);
+    fist.scale.setScalar(fitted.glove ? 1 : 0);
+    fist.position.x = len;
+  };
   const wheels = wheelAnchors(CAR_LEN, CAR_W).map((a) => {
     const side = Math.sign(a.z);
     const front = a.front ? steered.find((w) => Math.sign(w.position.z) === side) : null;
@@ -704,8 +724,20 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       bumpers.get(1).visible = !fitted.bar;
       damage.showBonnet();
       paint.set(fitted.cham > 0);
+      if (fitted.glove) {
+        wear(spring, get('glove-spring', gloveSpringGeometry));
+        wear(fist, get('glove-fist', gloveFistGeometry));
+      }
+      spring.visible = fist.visible = fitted.glove > 0;
+      placeGlove();
     },
     updatePaint: (yaw) => paint.update(yaw),
+    setGlove(out) {
+      if (out === gloveOut) return;
+      gloveOut = out;
+      placeGlove();
+    },
+    partMesh: (id) => ({ bar, engine: motor, glove })[id] ?? null,
   };
 }
 /** A triangle of nothing: a mesh with no attributes at all is refused by the outline and AO walks. */
