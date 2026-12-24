@@ -6,7 +6,8 @@
  *
  * Three ways to drive it. "across" follows one route over town; "zigzag" turns at nearly every
  * junction; "circle" laps one block, which must not be a way out. Each off the pill and with a full
- * tank burned from the start and the pill's regen after it (BOOST_FLOOR_FRACTION, game/boost.js).
+ * tank burned from the start and the pill's regen after it (BOOST_FLOOR_FRACTION, game/boost.js),
+ * or on the pill throughout ("all"), which is Joystick mode's bottomless tank.
  * About a minute a drive; run the three side by side.
  */
 import * as THREE from 'three';
@@ -79,7 +80,7 @@ export function heatRun(seed, drive, tank, limit = LIMIT) {
   let low = 1;
   for (; t < limit && robber.hot; t += DT) {
     steer(taxi);
-    taxi.boost = t < tank || (tank >= 15 && (t % 9) < 3.75);
+    taxi.boost = t < tank || (tank === BOOST_DURATION && (t % 9) < 3.75);
     traffic.update(DT);
     robbery.update(DT);
     fares.update(DT, taxi);
@@ -94,7 +95,7 @@ if (process.argv[1]?.endsWith('heat.mjs')) {
   const n = Number(process.argv[2] ?? 8);
   console.log('drive   tank   lost    median  p90   in sight');
   for (const drive of process.argv[3] ? [process.argv[3]] : Object.keys(DRIVES)) {
-    for (const tank of [0, BOOST_DURATION]) {
+    for (const tank of [0, BOOST_DURATION, Infinity]) {
       const runs = [];
       for (let s = 1; runs.length < n && s < n * 6; s++) {
         const r = heatRun(s * 71, drive, tank);
@@ -103,7 +104,7 @@ if (process.argv[1]?.endsWith('heat.mjs')) {
       const ts = runs.map((r) => (r.lost ? r.t : Infinity)).sort((a, b) => a - b);
       const at = (q) => { const v = ts[Math.floor(q * (ts.length - 1))]; return v === Infinity ? '  >60' : v.toFixed(1).padStart(5); };
       const sight = runs.reduce((a, r) => a + r.seen, 0) / runs.length;
-      console.log(`${drive.padEnd(7)} ${String(tank).padStart(3)}s  ${runs.filter((r) => r.lost).length}/${runs.length}   ${at(0.5)}  ${at(0.9)}   ${(sight * 100).toFixed(0)}%`);
+      console.log(`${drive.padEnd(7)} ${(tank === Infinity ? 'all' : `${tank}s`).padStart(4)}  ${runs.filter((r) => r.lost).length}/${runs.length}   ${at(0.5)}  ${at(0.9)}   ${(sight * 100).toFixed(0)}%`);
     }
   }
 }

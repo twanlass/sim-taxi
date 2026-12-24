@@ -3432,14 +3432,14 @@ It stays there: being seen again on the way does not take it back. (Tyler, 2026-
 - The label says which way it is going: red "Lose the cops", blue "Out of sight".
   The [siren](#the-chase) winds down with it.
 
-There is no refill on the way, unlike the checkpoints: the boarding tank and the pill's own regen
-are what there is. Measured with `node tools/heat.mjs` (8 staged getaways a row, 60 s each):
+There is no refill on the way, unlike the checkpoints. That only matters to tap steering: Joystick
+mode's tank is bottomless, the last column here. Measured with `node tools/heat.mjs` (8 staged getaways a row, 60 s each):
 
-| | full tank | off the pill |
-|---|---|---|
-| one route across town | 8 of 8 lost, median 9 s | 1 of 8 |
-| turning at every junction | 6 of 8, median 17 s | 1 of 8 |
-| lapping one block | 2 of 8 | 0 of 8 |
+| | off the pill | full tank | Loco throughout |
+|---|---|---|---|
+| one route across town | 1 of 8 lost | 8 of 8, median 9 s | 8 of 8, median 9 s |
+| turning at every junction | 1 of 8 | 6 of 8, median 17 s | 8 of 8, median 17 s |
+| lapping one block | 0 of 8 | 2 of 8 | 4 of 8, median 36 s |
 
 That taxi keeps to lanes and signals and never drifts, so read it as an order rather than a
 prediction for a player on the stick.
