@@ -110,9 +110,10 @@ function rakeForward(geo, fromX = Infinity, round = 0) {
 // (main.js). Kept here rather than in flames.js so both offsets follow if the mesh ever resizes.
 export const TAXI_TAILPIPE_BACK = (CAR_LEN / 2) * TAXI_SCALE;
 export const TAXI_TAILPIPE_HEIGHT = 0.42 + CHASSIS_LIFT;
-/** The same for the hot rod's side pipes: one this far out on each `side`. See `sidePipes` in game/locoflame.js. */
+/** The same for the hot rod's side pipes: one this far out on each `side`, turned out by `splay` radians. See `sidePipes` in game/locoflame.js. */
 export const TAXI_SIDE_PIPES = Object.freeze({
   back: -SIDE_PIPE.x * TAXI_SCALE, height: SIDE_PIPE.y * TAXI_SCALE, side: SIDE_PIPE.side * TAXI_SCALE,
+  splay: SIDE_PIPE.splay,
 });
 
 /**

@@ -145,7 +145,7 @@ import {
 import { createParcelPad, PAD_R } from '../src/geometry/parcelpad.js';
 import { createRivalMesh, underglowGeometry, createPulse, pulseStep, createRace, COUNT_STEP as RACE_COUNT_STEP, ROCKET_COUNT, COUNTDOWN as RACE_COUNTDOWN } from '../src/game/race.js';
 import { createHydraulics, LIFT_MIN, LIFT_MAX } from '../src/game/hydraulics.js';
-import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
+import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
 import { createLocoFlame, setFlameStyle } from '../src/game/locoflame.js';
 import { createParcel, PARCEL_CENTRE_Y } from '../src/geometry/parcel.js';
 import { createFoodOrder } from '../src/geometry/food.js';
@@ -184,6 +184,7 @@ import { QUESTION_GEO } from '../src/geometry/questionmark.js';
 import { createPerson, HIGHLIGHT_EMISSIVE as RIDER_HIGHLIGHT } from '../src/geometry/person.js';
 import { POP_SCALE_DIAMOND, POP_SCALE_RIDER, POP_TIME } from '../src/game/selectpop.js';
 import { createTaxiMesh, taxiSideToward, taxiDoorPoint } from '../src/geometry/taxi.js';
+import { STREET, streetParts } from '../src/geometry/streettaxi.js';
 import { setSantaHat, spineAt, HAT_X, CONE_BASE, BAND_R, HAT_SCALE } from '../src/geometry/santahat.js';
 import { isCarOffScreen } from '../src/game/taxifinder.js';
 import { createPlaneMesh, PLANE_SPAN, PLANE_UNDERSIDE } from '../src/geometry/plane.js';
@@ -10670,11 +10671,23 @@ function rideToPickup() {
       const rod = createLocoFlame(new THREE.Scene());
       const [r0, r1] = rod.group.children;
       const fitted = { ...still, sidePipes: TAXI_SIDE_PIPES };
+      let aim = 0;
       const apart = [false, true].map((surge) => {
         for (let step = 0; step < 30; step++) rod.update(1 / 60, fitted, true, surge, 1.4, 1);
         rod.group.updateMatrixWorld(true);
+        // Out along the pipes, whatever the surge has stretched, and past the rear tire's outer face by the axle.
+        for (const b of [r0, r1]) {
+          const [a, t] = [root(b), tip(b)];
+          const out = Math.atan2(Math.abs(t.z) - Math.abs(a.z), Math.abs(t.x - a.x));
+          aim = Math.max(aim, Math.abs(out - TAXI_SIDE_PIPES.splay));
+        }
         return r0.visible && r1.visible ? root(r0).distanceTo(root(r1)) : 0;
       });
+      const wheels = streetParts();
+      const atAxle = TAXI_SIDE_PIPES.side + (TAXI_REAR_AXLE_BACK - TAXI_SIDE_PIPES.back) * Math.tan(TAXI_SIDE_PIPES.splay);
+      const tire = (wheels.wheelZ + STREET.tread / 2) * TAXI_SCALE_TOP;
+      check('the side pipe flames angle out past the rear tires', aim < 1e-6 && atAxle > tire + 0.05,
+        `${(TAXI_SIDE_PIPES.splay * 57.3).toFixed(0)} degrees, ${atAxle.toFixed(2)} out at the axle, tire ends at ${tire.toFixed(2)}`);
       for (let step = 0; step < 30; step++) rod.update(1 / 60, still, true);
       check('the hot rod burns a flame out of each side pipe, and the stock car one out of the tail',
         apart.every((d) => Math.abs(d - 2 * TAXI_SIDE_PIPES.side) < 1e-6) && !r1.visible && Math.abs(r0.position.z) < 1e-6,

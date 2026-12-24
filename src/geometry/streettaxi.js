@@ -73,7 +73,7 @@ export const STREET_FIELDS = {
     ['throat', 'Red throats', 0.03, 0.095, 0.074],
     ['valve', 'Valve covers', 0.1, 0.34, 0.2],
     ['belt', 'Belt wheel', 0, 0.26, 0.1794],
-    ['pipe', 'Side pipe thickness', 0.04, 0.15, 0.0994],
+    ['pipe', 'Side pipe thickness', 0.04, 0.15, 0.07],
   ],
 };
 export const STREET = Object.freeze(Object.fromEntries(
@@ -457,8 +457,17 @@ export function streetBar(T, level) {
   return merge(parts);
 }
 
-/** Where the motor's side pipes end, car-local: `side` is out from the middle, both ways. The Loco flame burns from here. */
-export const SIDE_PIPE = Object.freeze({ x: -0.51, y: SILL + 0.02, side: HALF_W + 0.07 });
+/**
+ * The motor's side pipes, car-local: a pair a side, laid out as on the garage's close-up taxi (`MOUTHS` in
+ * garage/shop.js). They come from under the belly and turn out past the sill, `splay` radians off straight
+ * back, to end just ahead of the rear tire. `mouths` are [x, out from the middle], inner pipe first. The Loco
+ * flame burns from between them, `x` and `side`, along the same line.
+ */
+const MOUTHS = Object.freeze([[-0.3, 0.76], [-0.2, 0.95]]);
+export const SIDE_PIPE = Object.freeze({
+  mouths: MOUTHS, y: 0.575, splay: Math.atan(0.36),
+  x: (MOUTHS[0][0] + MOUTHS[1][0]) / 2, side: (MOUTHS[0][1] + MOUTHS[1][1]) / 2,
+});
 
 /** The hot rod motor through the hood, and its side pipes. */
 export function streetMotor(T, level) {
@@ -493,13 +502,14 @@ export function streetMotor(T, level) {
   }
   for (const g of own) parts.push(at(g.scale(m, m, m)));
   for (const s of [-1, 1]) {
-    for (const j of level >= 2 ? [0, 1] : [0]) {
-      const y = SILL + 0.02 - j * 0.15;
-      const z = s * (HALF_W + 0.06 + j * 0.02);
-      const end = -0.36 + j * 0.08;
-      parts.push(tube([[0.52, y + 0.02, s * 0.6], [0.36, y, z - s * 0.06], [0.2, y, z], [end, y, z]], T.pipe, 'bumperChrome', 8, 9));
-      parts.push(rod(T.pipe * 1.35, 0.2, 'x', end - 0.04, y, z + s * 0.01, 'bumperChrome', undefined, 10), rod(T.pipe * 1.05, 0.02, 'x', end - 0.145, y, z + s * 0.01, 'taxiTrim', undefined, 10));
-    }
+    const { y, splay } = SIDE_PIPE;
+    SIDE_PIPE.mouths.forEach(([x, out], j) => {
+      // A point `d` ahead of the mouth along the pipe, and a length of chrome laid there.
+      const up = (d) => [x + d * Math.cos(splay), y, s * (out - d * Math.sin(splay))];
+      const lay = (r, len, d, name) => paint(new THREE.CylinderGeometry(r, r, len, 12).rotateZ(PI / 2).rotateY(s * splay).translate(...up(d)), name);
+      parts.push(tube([[0.62, y + 0.045, s * (0.3 + 0.13 * j)], [0.42, y + 0.025, s * (0.38 + 0.17 * j)], [0.22, y, s * (0.53 + 0.18 * j)], up(0.2), up(0.1)], T.pipe, 'bumperChrome', 8, 14));
+      parts.push(lay(T.pipe * 1.35, 0.2, 0.1, 'bumperChrome'), lay(T.pipe * 1.05, 0.02, -0.005, 'taxiTrim'));
+    });
   }
   return merge(parts);
 }
