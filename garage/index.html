@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Rocket Rides — the garage</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- The game shows this page in a frame (src/game/garageshop.js). On its own it is the workbench
+         for the room's look, so no manifest, icons or service worker, like /lab/. -->
+    <meta name="robots" content="noindex" />
+    <script>
+      // For the game, which is waiting behind a black screen: this page is not going to open.
+      addEventListener('error', () => { if (!window.garage?.ready) window.garageFailed = true; });
+      // The room is drawn with the game's plain WebGL materials and dressed for no holiday. Those are
+      // both read off the URL when the modules load (util/geo.js), so they have to be on it by then.
+      {
+        const q = new URLSearchParams(location.search);
+        if (q.get('renderer') !== 'classic' || q.get('holiday') !== 'off') {
+          q.set('renderer', 'classic');
+          q.set('holiday', 'off');
+          history.replaceState(null, '', `?${q}`);
+        }
+      }
+    </script>
+  </head>
+  <body class="away">
+    <canvas id="c"></canvas>
+    <div id="vig"></div>
+    <div id="cash">$<span id="m"></span></div>
+    <div id="menu">
+      <div id="paper">
+        <canvas id="sheet" aria-hidden="true"></canvas>
+        <div id="list"></div>
+        <button id="dice"></button>
+        <span id="tot" aria-live="polite">$0</span>
+        <button id="go">Pay</button>
+        <button id="exit">Exit</button>
+      </div>
+    </div>
+    <div id="lights">
+      <div id="lh">
+        <button id="mt" aria-pressed="false">Hide menu</button>
+        <button id="lu" aria-pressed="true" title="The game's color LUT">LUT on</button>
+        <button id="lt" aria-expanded="false" aria-controls="lp">Lighting</button>
+      </div>
+      <div id="lp">
+        <div id="rows"></div>
+        <div id="lb"><button id="lc">Copy values</button><button id="lr">Reset</button></div>
+        <textarea id="lx" aria-label="Lighting values" readonly hidden></textarea>
+      </div>
+    </div>
+    <div id="black"></div>
+    <script type="module" src="/src/garage/shop.js"></script>
+  </body>
+</html>

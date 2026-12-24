@@ -8,13 +8,15 @@ import {
 } from './wheels.js';
 import {
   lightPodGeometry, brakeLightAnchors, turnSignalAnchors, turnSignalShapes, brakeLightMaterial,
-  turnSignalMaterial,
+  turnSignalMaterial, headlightAnchors,
 } from './lights.js';
 import { addGhostOutline, addGhostMask } from './ghostoutline.js';
 import { createRoofSign, ROOF_SIGN } from './roofsign.js';
 import { createSantaHat, santaHatOn, HAT_X, SIGN_FORWARD } from './santahat.js';
 import { mirrorParts, MIRRORS } from './mirrors.js';
 import { chipPaint } from './taxiscratches.js';
+import { trimParts, bullBarGeometry, motorGeometry, dressWheelGeometry, createChameleon } from './taxiparts.js';
+import { SIDE_PIPE, streetParts, STREET_LAMPS } from './streettaxi.js';
 import { bumperGeometry, bumperLength, BUMPER_D, BUMPER_H } from './bumpers.js';
 import {
   BOOT_HINGE_X, HOOD_HINGE_X, HOOD_LEN, BODY_TOP, BOOT_LEN, LAMP_WIRE, LAMP_SIZE, lampSocket, lampHang,
@@ -42,9 +44,17 @@ export const TAXI_SCALE = 1.18;
 // `?taxiroof=classic` puts back the all-glass cabin; otherwise the roof is painted (see shellParts).
 const CLASSIC_ROOF = typeof location !== 'undefined'
   && new URLSearchParams(location.search).get('taxiroof') === 'classic';
+const TRIM = typeof location === 'undefined'
+  || new URLSearchParams(location.search).get('taxitrim') !== 'classic';
+// The body the garage's close-up car is modelled on (geometry/streettaxi.js): a real bonnet and boot,
+// a bowed cab, round chrome, and the garage's own bull bar, motor and wheels. `?taxibody=classic` is
+// the box-built one everything below without `BODY` draws, on the same pivots, names and hinges.
+const BODY = typeof location !== 'undefined'
+  && new URLSearchParams(location.search).get('taxibody') === 'classic' ? null : streetParts();
 // Where the painted roof starts, in car-local height before CHASSIS_LIFT: the glass runs from the
 // body's top (1.15) up to here, and the roof from here to the cabin's top (1.75).
 const ROOF_BASE = 1.62;
+const ROOF_Y = BODY ? BODY.roofY + 0.012 : 1.75 + CHASSIS_LIFT;
 
 // The windscreen leans back: every unit of height up the cabin's front face sets it this far
 // toward the tail (0.75 ≈ 37° off vertical). A sheer front read as a delivery van; a raked one reads
@@ -100,6 +110,10 @@ function rakeForward(geo, fromX = Infinity, round = 0) {
 // (main.js). Kept here rather than in flames.js so both offsets follow if the mesh ever resizes.
 export const TAXI_TAILPIPE_BACK = (CAR_LEN / 2) * TAXI_SCALE;
 export const TAXI_TAILPIPE_HEIGHT = 0.42 + CHASSIS_LIFT;
+/** The same for the hot rod's side pipes: one this far out on each `side`. See `sidePipes` in game/locoflame.js. */
+export const TAXI_SIDE_PIPES = Object.freeze({
+  back: -SIDE_PIPE.x * TAXI_SCALE, height: SIDE_PIPE.y * TAXI_SCALE, side: SIDE_PIPE.side * TAXI_SCALE,
+});
 
 /**
  * World height of the rear deck — the top of the body, scaled.
@@ -115,6 +129,11 @@ export const TAXI_DECK_Y = (1.18 + CHASSIS_LIFT) * TAXI_SCALE;
 /** What the drift launch's barrel roll turns about, in world units over the road: roughly where
  *  the body's mass is (sim/traffic.js, `barrelRollAt`; game/locoflame.js swings the pipe with it). */
 export const TAXI_ROLL_PIVOT = TAXI_DECK_Y / 2;
+
+/** Where the taxi's own headlights shine from (game/citylights.js), car-local. */
+export const taxiHeadlightAnchors = () => (BODY
+  ? [-1, 1].map((s) => new THREE.Vector3(STREET_LAMPS.x - 0.03, STREET_LAMPS.y, s * STREET_LAMPS.z))
+  : headlightAnchors(CAR_LEN, CAR_W));
 
 /**
  * Where the rear tyres meet the road, in world units off the taxi's own origin: the axle sits
@@ -277,6 +296,8 @@ function shellParts({ lids = true } = {}) {
     parts.push(setFinish(bakeColor(bar, color('bumperChrome')), FINISH.METAL));
   }
 
+  if (TRIM) parts.push(...trimParts(CAR_LEN, CAR_W, wheelAnchors(CAR_LEN, CAR_W), ARCH_R));
+
   // Rear wheels only — the fronts steer, so they hang off the group as their own meshes below.
   parts.push(...wheelGeometries(CAR_LEN, CAR_W));
   return parts;
@@ -289,6 +310,13 @@ function shellParts({ lids = true } = {}) {
  * one the player's — no ghost outline, no pick volume, no damage, no lamps.
  */
 export function taxiSignGeometry() {
+  if (BODY) {
+    const parts = [BODY.shell(), BODY.lid(1), BODY.lid(-1), BODY.bumper(1), BODY.bumper(-1), BODY.mirror(1), BODY.mirror(-1),
+      ...[-1, 1].flatMap((x) => [-1, 1].map((s) => BODY.wheel(0, s).translate(x * BODY.axle, BODY.wheelR(0), s * BODY.wheelZ)))];
+    const merged = mergeGeometries(parts, false);
+    parts.forEach((p) => p.dispose());
+    return merged;
+  }
   const parts = shellParts();
   for (const anchor of wheelAnchors(CAR_LEN, CAR_W).filter((a) => a.front)) {
     parts.push(wheelGeometry().translate(anchor.x, anchor.y, anchor.z));
@@ -326,12 +354,20 @@ export function createTaxiMesh() {
   const group = new THREE.Group();
   group.name = 'taxi';
 
-  const parts = shellParts({ lids: false });
+  // The new body's stock rear wheels go last, so a set of the garage's can be put on by drawing the
+  // shell up to them (`stockRears`): two more meshes would be two more draws in every pass.
+  const parts = BODY
+    ? [BODY.shell(), ...[1, -1].map((s) => BODY.wheel(0, s).translate(-BODY.axle, BODY.wheelR(0), s * BODY.wheelZ))]
+    : shellParts({ lids: false });
   const merged = mergeGeometries(parts, false);
+  const bodyCount = parts[0].attributes.position.count;
   parts.forEach((p) => p.dispose());
+  const stockRears = (on) => { if (BODY) merged.setDrawRange(0, on ? Infinity : bodyCount); };
 
   // Glossy paint, like the fleet's (sim/traffic.js) — a touch more coat, it is the hero car.
-  const shell = new THREE.Mesh(merged, propMaterial({ gloss: { geometry: merged, floor: SILL_Y, amount: 1.33 } }));
+  const shell = new THREE.Mesh(merged, BODY
+    ? propMaterial({ smooth: true, gloss: BODY.gloss() })
+    : propMaterial({ gloss: { geometry: merged, floor: SILL_Y, amount: 1.33 } }));
   shell.castShadow = true;
   // ...and receives, like every ambient car — see the note over the traffic meshes in
   // sim/traffic.js for what that costs and why it is not behind a flag.
@@ -354,7 +390,7 @@ export function createTaxiMesh() {
   // the shell's own material: same object space, same program. Masked, not rimmed — a 0.2 bar is
   // too thin to carry a hull and sits inside the shell's (see addGhostMask).
   const bumpers = new Map([1, -1].map((end) => {
-    const bumper = new THREE.Mesh(bumperGeometry(CAR_LEN, CAR_W, end), shell.material);
+    const bumper = new THREE.Mesh(BODY ? BODY.bumper(end) : bumperGeometry(CAR_LEN, CAR_W, end), shell.material);
     bumper.castShadow = true;
     bumper.receiveShadow = true;
     bumper.userData.pickable = 'taxi';
@@ -368,7 +404,7 @@ export function createTaxiMesh() {
   // on the flank can snap one off (`setMirror` in buildDamage). Just behind the windscreen's foot,
   // which the rake has carried back by about 0.15 at the housing's height. On the shell's material.
   const mirrors = new Map(MIRRORS ? [1, -1].map((side) => {
-    const parts = mirrorParts({
+    const parts = BODY ? [BODY.mirror(side)] : mirrorParts({
       x: CABIN_FRONT_X - 0.22, top: BODY_TOP, flank: CAR_W / 2, glass: CAR_W * 0.43, side,
       paint: color('taxiBody'),
     });
@@ -387,13 +423,15 @@ export function createTaxiMesh() {
 
   // Steered front wheels. One shared material, one mesh each, pivoting about their own hubs — the
   // group's transform carries them along, so nothing here has to know where the taxi is.
-  const steeredGeometry = wheelGeometry();
-  const wheelMaterial = propMaterial({ gloss: { geometry: steeredGeometry } });
+  const steeredGeometry = BODY ? null : wheelGeometry();
+  const wheelMaterial = BODY ? shell.material : propMaterial({ gloss: { geometry: steeredGeometry } });
   const steered = wheelAnchors(CAR_LEN, CAR_W)
     .filter((anchor) => anchor.front)
     .map((anchor) => {
-      const wheel = new THREE.Mesh(steeredGeometry, wheelMaterial);
-      wheel.position.set(anchor.x, anchor.y, anchor.z);
+      const side = Math.sign(anchor.z);
+      const wheel = new THREE.Mesh(steeredGeometry ?? BODY.wheel(0, side), wheelMaterial);
+      if (BODY) wheel.position.set(BODY.axle, BODY.wheelR(0), side * BODY.wheelZ);
+      else wheel.position.set(anchor.x, anchor.y, anchor.z);
       wheel.castShadow = true;
       wheel.receiveShadow = true;
       wheel.userData.pickable = 'taxi';
@@ -429,13 +467,13 @@ export function createTaxiMesh() {
   //
   // At the holidays (`setSantaHat`, the snow) an oversized Santa hat takes the back of the roof and
   // the sign moves up to the front of it to make room (geometry/santahat.js).
-  const hat = santaHatOn() ? createSantaHat({ x: HAT_X, y: 1.75 + CHASSIS_LIFT }) : null;
+  const hat = santaHatOn() ? createSantaHat({ x: HAT_X, y: ROOF_Y }) : null;
   if (hat) {
     group.add(hat.anchor);
     for (const mesh of hat.meshes) mesh.userData.pickable = 'taxi';
   }
   const sign = ROOF_SIGN ? createRoofSign({
-    x: -0.2 + CABIN_GROW / 2 + (hat ? SIGN_FORWARD : 0), y: 1.75 + CHASSIS_LIFT,
+    x: (BODY && !hat ? -0.12 : -0.2 + CABIN_GROW / 2) + (hat ? SIGN_FORWARD : 0), y: ROOF_Y,
   }) : null;
   if (sign) {
     group.add(sign.anchor);
@@ -478,11 +516,17 @@ export function createTaxiMesh() {
     pod.userData.shape = shapes ? shapes[n] : new THREE.Vector3(1, 1, 1);
     return pod;
   });
-  const brakeLights = podPair(brakeLightAnchors(CAR_LEN, CAR_W), brakeLightMaterial);
-  const turnLeftLight = podPair(turnSignalAnchors(CAR_LEN, CAR_W, -1), turnSignalMaterial,
-    turnSignalShapes());
-  const turnRightLight = podPair(turnSignalAnchors(CAR_LEN, CAR_W, 1), turnSignalMaterial,
-    turnSignalShapes());
+  // On the new body they light its own lamps: the round red ones, and the indicators under the headlights.
+  const tail = (side) => new THREE.Vector3(-STREET_LAMPS.x + 0.036, STREET_LAMPS.y, side * STREET_LAMPS.z);
+  const tailShape = new THREE.Vector3(1, 0.76, 0.76);
+  const signals = (side) => (BODY
+    ? [new THREE.Vector3(STREET_LAMPS.x - 0.076, STREET_LAMPS.turnY, side * STREET_LAMPS.turnZ), tail(side)]
+    : turnSignalAnchors(CAR_LEN, CAR_W, side));
+  const signalShapes = () => (BODY ? [new THREE.Vector3(1, 0.5, 0.5), tailShape] : turnSignalShapes());
+  const brakeLights = podPair(BODY ? [tail(-1), tail(1)] : brakeLightAnchors(CAR_LEN, CAR_W), brakeLightMaterial,
+    BODY ? [tailShape, tailShape] : null);
+  const turnLeftLight = podPair(signals(-1), turnSignalMaterial, signalShapes());
+  const turnRightLight = podPair(signals(1), turnSignalMaterial, signalShapes());
   const lightPods = [...brakeLights, ...turnLeftLight, ...turnRightLight];
   brakeLights.forEach((pod, n) => { pod.name = `taxi-brake-${n}`; });
   turnLeftLight.forEach((pod, n) => { pod.name = `taxi-turn-left-${n}`; });
@@ -496,7 +540,9 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors);
+  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0 };
+  const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
+  const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears });
   const door = buildDoors(group);
 
   // Slightly oversized against ambient traffic. The player has to find this car at a glance in a
@@ -561,6 +607,16 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
+    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham }`, a level each (game/upgrades.js). */
+    setParts: upgrades.set,
+    /** The chameleon paint's repaint, with the car's heading. Free with any other paint on. */
+    updatePaint: upgrades.updatePaint,
+    /** Roll the garage's wheels `dist` world units along the road, backwards if it is negative. */
+    rollWheels: upgrades.roll,
+    /** How far ahead of its middle the car reaches in what it is wearing, in world units (game/opening.js). */
+    noseReach: upgrades.noseReach,
+    /** For the headless check. */
+    fitted,
     /**
      * The six light pods — two per lamp, see the note by their construction — so `main.js` can
      * put them in the bloom (`markEmissive` in
@@ -589,6 +645,104 @@ export function createTaxiMesh() {
     doors: door.panels,
     doorGaps: door.gaps,
   };
+}
+
+// --- The garage's parts --------------------------------------------------------------------------
+//
+// One mesh a part, its geometry built the first time a level is asked for and kept: a stock taxi pays
+// nothing but the empty meshes. They exist from the start, hidden, for the reason the damage's do (see
+// setShown): what walks this group walks it once.
+//
+// The wheels' five holes are a fifth of a turn apart, and a wheel turning more than half of that between
+// two frames looks as if it is turning backwards. At Loco that is what the honest number does at 60fps,
+// so a frame's roll stops at two fifths of the gap: past ~18 u/s they simply look fast.
+const ROLL_MAX = 0.4 * (Math.PI * 2 / 5);
+function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears }) {
+  const cache = new Map();
+  const get = (key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
+  const mesh = (name, parent = group) => {
+    // On the shell's material: same space, same program.
+    const m = new THREE.Mesh(stub(), shell.material);
+    m.name = name;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.userData.pickable = 'taxi';
+    addGhostMask(m);
+    setShown(m, false);
+    parent.add(m);
+    return m;
+  };
+  const bar = mesh('taxi-part-bar');
+  const motor = mesh('taxi-part-motor');
+  const wheels = wheelAnchors(CAR_LEN, CAR_W).map((a) => {
+    const side = Math.sign(a.z);
+    const front = a.front ? steered.find((w) => Math.sign(w.position.z) === side) : null;
+    const m = mesh(`taxi-part-wheel-${a.front ? 'front' : 'rear'}-${side > 0 ? 'right' : 'left'}`, front ?? group);
+    // The new body's wheels replace the stock ones rather than dressing them, so they stand on their own radius.
+    if (BODY && front) m.position.y = BODY.wheelR(1) - BODY.wheelR(0);
+    else if (BODY) m.position.set(-BODY.axle, BODY.wheelR(1), side * BODY.wheelZ);
+    else if (!front) m.position.set(a.x, a.y, a.z);
+    m.userData.side = side;
+    return m;
+  });
+  const wheelRadius = BODY ? BODY.wheelR(1) : WHEEL_R;
+  const paint = createChameleon([
+    { mesh: shell },
+    ...[...mirrors.values()].map((m) => ({ mesh: m })),
+    ...damage.lids.map(({ mesh: m, x }) => ({ mesh: m, x, y: BODY_TOP })),
+    ...damage.shutLids.map((geometry) => ({ mesh: { geometry } })),
+  ]);
+  const wear = (m, geometry) => {
+    // The ghost mask is a child drawing the same shape, so it takes the geometry too.
+    m.geometry = geometry;
+    for (const child of m.children) if (child.isMesh) child.geometry = geometry;
+  };
+  const box = new THREE.Box3();
+  return {
+    // About each wheel's own axle, inside whatever steering its parent is doing. The stock wheels are
+    // left alone: their steel dish and hubcap are the same all the way round, so a roll would not show.
+    roll(dist) {
+      if (!fitted.tyres) return;
+      const step = dist / (wheelRadius * TAXI_SCALE);
+      for (const w of wheels) w.rotation.z -= Math.max(-ROLL_MAX, Math.min(ROLL_MAX, step));
+    },
+    noseReach() {
+      let x = 0;
+      for (const m of [shell, bumpers.get(1), bar]) {
+        if (!m.visible) continue;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        x = Math.max(x, box.copy(m.geometry.boundingBox).translate(m.position).max.x);
+      }
+      return x * TAXI_SCALE;
+    },
+    set(parts) {
+      Object.assign(fitted, parts);
+      if (fitted.bar) wear(bar, get(`bar${fitted.bar}`, () => (BODY ? BODY.bar(fitted.bar) : bullBarGeometry(fitted.bar))));
+      setShown(bar, fitted.bar > 0);
+      if (fitted.engine) wear(motor, get(`motor${fitted.engine}`, () => (BODY ? BODY.motor(fitted.engine) : motorGeometry(fitted.engine))));
+      setShown(motor, fitted.engine > 0);
+      for (const w of wheels) {
+        const { side } = w.userData;
+        if (fitted.tyres) wear(w, get(`wheel${fitted.tyres}${side}`, () => (BODY ? BODY.wheel(fitted.tyres, side) : dressWheelGeometry(fitted.tyres, side))));
+        setShown(w, fitted.tyres > 0);
+      }
+      if (BODY) {
+        // Not hidden, because the garage's wheel hangs off the stock one to steer with it. One triangle is
+        // left, buried in the bigger tyre: WebGPU warns about a draw of none.
+        for (const w of steered) w.geometry.setDrawRange(0, fitted.tyres ? 3 : Infinity);
+        stockRears(!fitted.tyres);
+      }
+      bumpers.get(1).visible = !fitted.bar;
+      damage.showBonnet();
+      paint.set(fitted.cham > 0);
+    },
+    updatePaint: (yaw) => paint.update(yaw),
+  };
+}
+/** A triangle of nothing: a mesh with no attributes at all is refused by the outline and AO walks. */
+function stub() {
+  const g = new THREE.PlaneGeometry(0.001, 0.001).toNonIndexed();
+  return setFinish(bakeColor(g, color('taxiTrim')), FINISH.MATTE);
 }
 
 // --- The rear door ------------------------------------------------------------------------------
@@ -763,19 +917,22 @@ export const TAXI_DRIVER_SEAT = {
 // The damage says itself through parts that come *off* the car (sign, boot, bumper), not through the
 // car changing shape.
 
-function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
+function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
   // The boot lid, on a hinge at the back of the cabin, over a dark opening that only shows when the
   // lid is up. The lid's underside sits exactly on the body's top face, and that is fine: it faces
   // down and is culled before it can fight anything (see the coplanar notes in CLAUDE.md).
   // Every part is named for the native port's kit (docs/native.md), which poses them by name.
   const bootHinge = new THREE.Group();
   bootHinge.name = 'taxi-boot-hinge';
-  bootHinge.position.set(BOOT_HINGE_X, BODY_TOP, 0);
+  const bootX = BODY ? BODY.hingeX(-1) : BOOT_HINGE_X;
+  const hoodX = BODY ? BODY.hingeX(1) : HOOD_HINGE_X;
+  bootHinge.position.set(bootX, BODY_TOP, 0);
   const lidGeo = new THREE.BoxGeometry(BOOT_LEN, LID_T, CAR_W * 0.94);
   lidGeo.translate(-BOOT_LEN / 2, LID_T / 2, 0);
   const lid = new THREE.Mesh(
-    mergeGeometries([bakeColor(lidGeo, color('taxiBody')), ...lidChequer(DECK_BOOT, BOOT_HINGE_X)]),
-    propMaterial(),
+    BODY ? BODY.lid(-1).translate(-bootX, -BODY_TOP, 0)
+      : mergeGeometries([bakeColor(lidGeo, color('taxiBody')), ...lidChequer(DECK_BOOT, BOOT_HINGE_X)]),
+    propMaterial({ smooth: Boolean(BODY) }),
   );
   lid.castShadow = true;
   lid.receiveShadow = true;
@@ -783,7 +940,7 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
   bootHinge.add(lid);
   const holeGeo = new THREE.BoxGeometry(BOOT_LEN * 0.9, 0.02, CAR_W * 0.82);
   holeGeo.translate(BOOT_HINGE_X - BOOT_LEN / 2, BODY_TOP + 0.01, 0);
-  const hole = new THREE.Mesh(bakeColor(holeGeo, color('taxiTrim')), propMaterial());
+  const hole = new THREE.Mesh(BODY ? BODY.opening(-1) : bakeColor(holeGeo, color('taxiTrim')), propMaterial());
   hole.name = 'taxi-boot-hole';
   hole.userData.pickable = 'taxi';
   setShown(bootHinge, false);
@@ -794,12 +951,13 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
   // windscreen, running forward to the nose, over an opening of its own.
   const hoodHinge = new THREE.Group();
   hoodHinge.name = 'taxi-hood-hinge';
-  hoodHinge.position.set(HOOD_HINGE_X, BODY_TOP, 0);
+  hoodHinge.position.set(hoodX, BODY_TOP, 0);
   const hoodGeo = new THREE.BoxGeometry(HOOD_LEN, LID_T, CAR_W * 0.94);
   hoodGeo.translate(HOOD_LEN / 2, LID_T / 2, 0);
   const hood = new THREE.Mesh(
-    mergeGeometries([bakeColor(hoodGeo, color('taxiBody')), ...lidChequer(DECK_BONNET, HOOD_HINGE_X)]),
-    propMaterial(),
+    BODY ? BODY.lid(1).translate(-hoodX, -BODY_TOP, 0)
+      : mergeGeometries([bakeColor(hoodGeo, color('taxiBody')), ...lidChequer(DECK_BONNET, HOOD_HINGE_X)]),
+    propMaterial({ smooth: Boolean(BODY) }),
   );
   hood.castShadow = true;
   hood.receiveShadow = true;
@@ -807,7 +965,7 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
   hoodHinge.add(hood);
   const bayGeo = new THREE.BoxGeometry(HOOD_LEN * 0.9, 0.02, CAR_W * 0.82);
   bayGeo.translate(HOOD_HINGE_X + HOOD_LEN / 2, BODY_TOP + 0.01, 0);
-  const bay = new THREE.Mesh(bakeColor(bayGeo, color('taxiTrim')), propMaterial());
+  const bay = new THREE.Mesh(BODY ? BODY.opening(1) : bakeColor(bayGeo, color('taxiTrim')), propMaterial());
   bay.name = 'taxi-hood-bay';
   bay.userData.pickable = 'taxi';
   setShown(hoodHinge, false);
@@ -819,8 +977,9 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
   // the lid swung up, and stood 0.036 over the body's top plane — clean through the 0.02 opening
   // laid over it, so a wreck's engine bay wore the bonnet's stripe. The lids carry the same cells
   // (lidChequer), and each of these goes when its lid comes out. On the shell's own material.
+  // The new body's are the whole shut lid, checks and all, on the same terms.
   const shutChequer = (run, name) => {
-    const plates = deckChequer(run);
+    const plates = BODY ? [BODY.lid(run === DECK_BONNET ? 1 : -1)] : deckChequer(run);
     const mesh = new THREE.Mesh(mergeGeometries(plates), chrome);
     mesh.name = name;
     plates.forEach((p) => p.dispose());
@@ -835,6 +994,15 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
   };
   const bonnetChequer = shutChequer(DECK_BONNET, 'taxi-bonnet-chequer');
   const bootChequer = shutChequer(DECK_BOOT, 'taxi-boot-chequer');
+  // The bonnet with a motor through it: still there on the new body, checked only down its nose.
+  const bonnets = BODY ? [bonnetChequer.geometry, BODY.lid(1, true)] : [];
+  const showBonnet = () => {
+    bonnetChequer.visible = !hoodHinge.visible && (Boolean(BODY) || !fitted.engine);
+    if (!BODY) return;
+    const geometry = bonnets[fitted.engine ? 1 : 0];
+    bonnetChequer.geometry = geometry;
+    for (const child of bonnetChequer.children) if (child.isMesh) child.geometry = geometry;
+  };
 
   // Loose lamps, one per corner. Every pod hangs at one of four corners (a rear corner carries its
   // brake pod and its indicator on the same anchor), and the pods at a loose corner ride the housing
@@ -900,7 +1068,8 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
   holeRim.rotateY(Math.PI / 2);
   holeRim.translate(SCREEN_X + 0.02, SCREEN_HOLE_Y, SCREEN_HOLE_Z);
   screenParts.push(bakeColor(rakeBack(holeRim), color('taxiTrim')));
-  const brokenScreen = new THREE.Mesh(mergeGeometries(screenParts.map((g) => (g.index ? g.toNonIndexed() : g))), propMaterial());
+  const brokenScreen = new THREE.Mesh(BODY ? BODY.brokenScreen(SCREEN_HOLE_Y, SCREEN_HOLE_Z, SCREEN_HOLE_R)
+    : mergeGeometries(screenParts.map((g) => (g.index ? g.toNonIndexed() : g))), propMaterial());
   brokenScreen.name = 'taxi-broken-screen';
   brokenScreen.userData.pickable = 'taxi';
   setShown(brokenScreen, false);
@@ -934,7 +1103,7 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
   // The body's paint — the shell's own material (bumpers share it) and the two lids — for wear.
   const paint = [chrome, lid.material, hood.material];
   // The chipped paint (geometry/taxiscratches.js): a patch on the same three materials.
-  const scratches = chipPaint({ shell: chrome, hood: hood.material, boot: lid.material });
+  const scratches = chipPaint({ shell: chrome, hood: hood.material, boot: lid.material, hoodX, bootX });
   const CLEAN = new THREE.Color(1, 1, 1);
   const GRIME = color('taxiGrime');
   const FLASH = color('taxiHitFlash');
@@ -978,10 +1147,11 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
     },
     /** The bonnet's opening angle in radians (free edge up), or null to put it away. */
     setHood(angle) {
-      const shown = angle != null;
+      // The hot rod's bonnet is a hole with a motor in it: there is no lid to spring.
+      const shown = angle != null && !fitted.engine;
       setShown(hoodHinge, shown);
       setShown(bay, shown);
-      bonnetChequer.visible = !shown;
+      showBonnet();
       // +z lifts the free end here, where it runs forward of the hinge; the boot's runs back.
       if (shown) hoodHinge.rotation.z = angle;
     },
@@ -990,9 +1160,11 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
      * its free end across the car on the road and `lift` radians short of resting there — or pass
      * side 0 to put it away.
      */
-    setBumper(side, end = -1, lift = 0) {
+    setBumper(side, where = -1, lift = 0) {
+      // A bull bar does not come off, so a car wearing one drags its back bumper instead.
+      const end = fitted.bar ? -1 : where;
       setShown(bumperHinge, Boolean(side));
-      for (const [at, bumper] of bumpers) bumper.visible = !side || at !== end;
+      for (const [at, bumper] of bumpers) bumper.visible = (!side || at !== end) && !(at > 0 && fitted.bar);
       if (!side) return;
       hingeTo(CAR_LEN, CAR_W, side, end, lift, bumperHinge.position, bumperHinge.rotation);
     },
@@ -1030,13 +1202,19 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors) {
       setShown(hole, false);
       setShown(hoodHinge, false);
       setShown(bay, false);
-      bonnetChequer.visible = true;
+      showBonnet();
       bootChequer.visible = true;
       setShown(bumperHinge, false);
-      for (const bumper of bumpers.values()) bumper.visible = true;
+      for (const [at, bumper] of bumpers) bumper.visible = !(at > 0 && fitted.bar);
       for (const mirror of mirrors.values()) mirror.visible = true;
       setShown(brokenScreen, false);
     },
+    /** The two lids and where each hangs, for the chameleon paint. */
+    lids: [{ mesh: lid, x: bootX }, { mesh: hood, x: hoodX }],
+    /** The new body's shut lids, which are painted too. */
+    shutLids: BODY ? [...bonnets, bootChequer.geometry] : [],
+    /** Put the shut bonnet right for the motor that is or is not through it. */
+    showBonnet,
     /** For the headless check. */
     screen: brokenScreen,
     /** The windscreen the driver went out through — see `brokenScreen`. */

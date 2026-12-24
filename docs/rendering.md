@@ -3510,34 +3510,26 @@ The burst above is the *bark* on the press. This is the flame that burns for as 
 is held, and it is the only thing on screen that says Loco Mode is still on other than the pill
 draining in the corner.
 
-**A flat stylized cutout, not a particle system** — the same argument [the wreck](#wreck--gameblastjs-gamewreckagejs)
+**A stylized drawing, not a particle system** — the same argument [the wreck](#wreck--gameblastjs-gamewreckagejs)
 makes at length. Three nested tongues of flat unlit colour — `locoFlameOuter` outside,
 `locoFlameMid` under it, `locoFlameCore` at the pipe — and it flickers by cycling **four hand-shaped
 silhouettes at 16fps**, which is a flipbook and reads as drawn fire rather than as a blob being
-scaled. 12 meshes over 4 geometries and 3 materials, all built once at module load; nothing is
-allocated per frame and nothing is integrated. `update(dt, car, on)` is the whole interface, called
-from `main.js` (and from the lab) with `boost.isActive()`.
+scaled. Everything is built once at module load; nothing is allocated per frame and nothing is
+integrated. `update(dt, car, on)` is the whole interface, called from `main.js` (and from the lab)
+with `boost.isActive()`.
 
-**It stands in a vertical plane through the car's own long axis**, and that is a measurement rather
-than a preference. A screen-plane billboard was the obvious build — the same `BILLBOARD` constant
-the [outburst bubble](#the-outburst-bubble--geometrycursebubblejs) is authored in — but the plume
-has to point along the car's *backward* direction, which projects into the screen plane at
-(∓0.707, ±0.386) for the four headings. For two of them that is **down-screen**, and a 3-unit plume
-sinks 3 × 0.386 × 0.838 ≈ 0.97 world units through a road only `TAXI_TAILPIPE_HEIGHT` = 0.74 below
-the pipe: half the compass would draw a flame with its tail cut off by the asphalt. A cutout
-standing on the car's axis can only ever reach down by its own half-width. Nor is it ever edge-on,
-which is the failure the vertical plane *could* have had — the roads are axis-aligned and the
-camera's azimuth is the 45° diagonal, so it faces the view at the same 53° on every heading and
-foreshortens by the same 0.808 (3.0 long → 2.4 units on screen, ~19px at play zoom, behind a 31px
-car).
+**Each tongue is a round body** (`tongueGeometry`: 12 points round, 240 triangles) pointing along the
+car's own backward direction. Unlit colour hides the roundness, so it still reads as a flat drawing: its
+outline from the side is the tongue's outline, and from behind it is as wide as it is tall, with the
+core showing inside the other two because the three are ordered by `renderOrder`. It replaced a flat
+sheet that vanished edge-on whenever Joystick mode pointed the taxi straight up or down the screen
+([history](rendering-history.md#the-tailpipe-plume--gamelocoflamejs)). It is not a billboard either: one
+turned to the projected backward direction points down-screen on half the compass, and a 3-unit plume
+sinks 0.97 units through a road only `TAXI_TAILPIPE_HEIGHT` = 0.74 below the pipe. This one never
+reaches lower than its own half-width.
 
-> **It is `DoubleSide`, and that is not laziness.** Turned to the heading, the plane's normal comes
-> out at (−sin yaw, 0, −cos yaw), whose dot with the view direction is −(sin yaw + cos yaw) —
-> positive driving west and north, negative driving east and south. A single-sided cutout would be
-> correct on exactly half the compass and *invisible* on the other half. It is unlit flat colour, so
-> a back face is the same colour as a front one and there is nothing to lose. (This is also why it
-> carries no `flatShading`: that takes its normal from a screen-space derivative and lights a back
-> face as if the sun were behind it.)
+With the garage's hot rod motor on, `car.sidePipes` moves the plume to the two side pipes, one flame
+each, for the hold and the drift kick alike.
 
 Two numbers were set by the road rather than by eye, and both are asserted in `tools/probe.mjs`
 rather than eyeballed:
@@ -3554,8 +3546,8 @@ rather than eyeballed:
 **The drift kick burns two plumes, parallel.** While the kick's surge is on, the one plume
 splits into a pair of longer violet barrels (blue and teal up a chain) that run straight back,
 `BARREL_OFFSET` = 0.65 either side of the pipe — 1.3 apart on the 2.36-wide bumper, where a real
-pair of twin pipes would sit. The spacing is a narrow window: each tongue is a vertical sheet a unit
-tall, so pulled in too far the diagonal view lays the two sheets on top of each other and the kick
+pair of twin pipes would sit. The spacing is a narrow window: each tongue is a unit
+tall, so pulled in too far the diagonal view lays the two on top of each other and the kick
 reads as one fat flame (0.5 already starts to on the heading that faces up-screen), and pushed out
 to the bumper's corners (0.95) they stop looking like tailpipes. `tools/probe.mjs` holds the tips
 more than 1.2 apart. `?flames=classic` splays them into the V they burned in before (history).
