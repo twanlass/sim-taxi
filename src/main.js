@@ -159,6 +159,8 @@ import { createRoboTaxis, shiftRobos } from './game/robotaxi.js';
 import { createRideShare } from './game/rideshare.js';
 import { createRoboDebug } from './game/robodebug.js';
 import { createRace, WIN_PAY, LOSE_COST, TANK_FLOOR, COUNT_STEP, COUNTDOWN } from './game/race.js';
+import { createPaparazzi } from './game/paparazzi.js';
+import { CELEB_TIP } from './game/specialriders.js';
 import { createSpeech } from './game/speech.js';
 import { MARKER_BASE } from './game/faremarker.js';
 import { createFlatbed } from './game/flatbed.js';
@@ -3859,6 +3861,17 @@ race = shot || raceParam === 'classic' ? null : createRace({
   onEvent: onRaceEvent,
 });
 fares.setHold(() => Boolean(race?.holdsBoard()));
+// A celebrity's photographers (game/paparazzi.js): two black cars on the taxi's tail for the ride.
+// Shake them off and the celebrity tips, paid at the drop-off with the fare.
+const paparazzi = shot ? null : createPaparazzi({
+  scene, traffic, rng: makeRng(runSeed + 61),
+  seen: (x, z, margin) => inShot(x, z, margin),
+  onLost: () => {
+    const tip = fares.tipAboard(CELEB_TIP);
+    haptic('perfect');
+    popLabel(tip > 0 ? `Lost them! Tip +$${tip}` : 'Lost them!', 'is-special');
+  },
+});
 // The rival's speech bubble — the challenge, with the stakes on it, pinned to its roof.
 const raceTalkRoot = document.getElementById('race-talk');
 const raceTalk = race && raceTalkRoot ? createSpeech(raceTalkRoot, {
@@ -9490,6 +9503,7 @@ function resetRun({ toTitle = false } = {}) {
   // Everything that can be on the road for the run rather than for the city.
   robbery?.reset();
   race?.reset();
+  paparazzi?.reset();
   raceTalk?.hide();
   lotRuns.forEach((run) => run.abandon());
   depotRun?.abandon();
@@ -10439,6 +10453,8 @@ function tick() {
   updateEventMark(dt);
   if (eventShut('race')) race?.withdraw();
   race?.update(dt);
+  // After the traffic step: the photographers' bodies are posed by it.
+  paparazzi?.update(dt, fares.state.gameOver ? null : fares.carrying());
   raceTalk?.update(dt);
   // Up for as long as the racer is on the road — its parting word included, said as it drives off.
   if (race?.state.phase === 'waiting' && raceTalk?.isOpen()) raceTalk.hide();
@@ -10686,6 +10702,7 @@ function tick() {
       // Special riders say what they want on the way in (game/specialriders.js).
       if (fare.party > 1) popLabel(`Party of ${fare.party}!`, 'is-special');
       if (fare.thrill) popLabel(fare.thrill.ask, 'is-special');
+      if (fare.special === 'celeb') popLabel('Lose the paparazzi!', 'is-special');
       traffic.taxi.route = [];
       traffic.taxi.pendingTarget = null;
       // The roof sign lights up while the rider is aboard.
@@ -12265,6 +12282,7 @@ window.__taxi = {
    * bring a racer now if the taxi is free. See game/race.js.
    */
   race,
+  paparazzi,
   /** The trip back to the depot for repairs — `depotRun.send()` is the tap on the garage. */
   depotRun,
   /** The glint off the fender on the way out of the garage — see game/glint.js. Null under `?glint=classic`. */

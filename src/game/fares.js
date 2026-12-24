@@ -2069,6 +2069,19 @@ export function createFareSystem(rng, scene, {
   }
 
   /**
+   * Tip the rider aboard `share` of their fare (a celebrity who got away from the photographers,
+   * game/paparazzi.js). Paid at the drop-off with the rest. Answers the tip, or 0 with nobody aboard.
+   */
+  function tipAboard(share) {
+    const fare = carrying();
+    if (!fare) return 0;
+    const tip = Math.round(fare.value * share);
+    fare.tip = (fare.tip ?? 0) + tip;
+    fare.value += tip;
+    return tip;
+  }
+
+  /**
    * main.js landed a combo move (`landCombo`, keyed as game/combometer.js keys them). A thrill
    * seeker aboard who asked for it names their drop-off. Answers whether it did.
    */
@@ -3170,6 +3183,8 @@ export function createFareSystem(rng, scene, {
     crash,
     /** A combo move landed — a thrill seeker aboard may name their drop-off. See `moveLanded`. */
     moveLanded,
+    /** Tip the rider aboard a share of their fare — see `tipAboard`. */
+    tipAboard,
     /** The special riders' spawn policy (game/specialriders.js), for the tools and `__taxi`. */
     specials,
     /**

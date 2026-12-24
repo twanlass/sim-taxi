@@ -16,7 +16,9 @@ import { shiftClockFor } from './waves.js';
  *   thrill  a thrill seeker. They get in shouting a move and won't say where they are going until
  *           you land it — "you have to complete said combo before their dropoff location appears".
  *           Then the drop-off appears and they tip big. A detour that costs shift clock.
- *   celeb   a celebrity, with photographers chasing (not built yet — the next PR).
+ *   celeb   a celebrity, with photographers on their tail — "black cars chasing you and snapping
+ *           pics (camera flashes)". Two black cars come after the taxi (game/paparazzi.js); shake
+ *           them off and the celebrity tips CELEB_TIP.
  *
  * **Arcade's timed shifts only** (game/waves.js `timed`). Every special rider here is a change to
  * how a trip is driven, and timed shifts are the mode where a trip has no clock of its own to
@@ -30,7 +32,7 @@ import { shiftClockFor } from './waves.js';
  * Which kind is a draw over KINDS that never repeats the last one, off this module's own stream so
  * handing them out does not reshuffle where riders spawn.
  *
- * `?special=group|thrill` forces that kind from shift 1 (after the tutorial fare), one at a time,
+ * `?special=group|thrill|celeb` forces that kind from shift 1 (after the tutorial fare), one at a time,
  * for testing; `?special=off` (or `?specialriders=classic`) turns them off.
  *
  * Pure bookkeeping plus the group's extra figures; game/fares.js asks it at spawn, pickup and
@@ -38,7 +40,7 @@ import { shiftClockFor } from './waves.js';
  */
 
 /** The kinds that can turn up, in the order they were built. */
-export const KINDS = Object.freeze(['group', 'thrill']);
+export const KINDS = Object.freeze(['group', 'thrill', 'celeb']);
 
 /** First shift with special riders (wave game map: "Special riders start" at shift 3). */
 export const SPECIAL_FROM_SHIFT = 3;
@@ -53,6 +55,7 @@ export function markOf(fare) {
   if (!fare?.special) return null;
   if (fare.special === 'group') return { glyph: `group${fare.party}`, colour: PALETTE.specialGroup };
   if (fare.special === 'thrill') return { glyph: 'thrill', colour: PALETTE.specialThrill };
+  if (fare.special === 'celeb') return { glyph: 'celeb', colour: PALETTE.specialCeleb };
   return null;
 }
 
@@ -92,6 +95,11 @@ export const THRILL_TIP = 2;
  * still leaves the shift playable.
  */
 export const THRILL_PATIENCE = 40;
+
+// --- Celebrity ----------------------------------------------------------------------------------
+
+/** The celebrity's tip for shaking the photographers off, as a share of the fare (game/paparazzi.js). */
+export const CELEB_TIP = 1.5;
 
 const params = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
 const PARAM = params.get('special') ?? globalThis.process?.env?.SPECIAL ?? null;

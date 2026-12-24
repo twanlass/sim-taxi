@@ -100,6 +100,7 @@ export function play(runSeed, citySeed,
     pick: PICK = 'urgent',
     // Called every frame with its fare events (often none) and the fare system, after this player
     // has handled them — tools/specials.mjs watches special riders and lands moves through it.
+    // The fourth argument is `{ traffic, dt }`, for a check that drives something of its own beside it.
     onEvents = null,
   } = {}) {
   cityFor(citySeed);
@@ -273,7 +274,7 @@ export function play(runSeed, citySeed,
       }
     }
 
-    onEvents?.(events, fares, elapsed);
+    onEvents?.(events, fares, elapsed, { traffic, dt: STEP });
 
     // Re-aim whenever the job changes hands — a pickup swaps the target to a drop-off, a delivery
     // hands the taxi over to whoever was left waiting on the kerb.
