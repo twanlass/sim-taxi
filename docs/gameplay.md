@@ -3091,6 +3091,37 @@ are ceilings:
 
 Every number is a first guess, for tuning by playing.
 
+### Special riders
+
+**From shift 3 a timed shift brings a special rider** (game/specialriders.js; Tyler, 2026-12-24, on
+the wave game map: rider pick order "has proven to be a hard thing to nail and probably just isn't
+fun. Instead, we're leaning into the chaotic driving experience + special riders that maybe require
+different drive styles"). One a shift, one more every three shifts after (`perShift`), never in a
+shift's first 15 s (`SPECIAL_AFTER`), never two on the board, never the same kind twice running.
+Timed shifts only: Story, `?timedshift=classic` and `?arcade=classic` never see one.
+
+**Each wears a glyph in the pie's place** (geometry/riderglyph.js, Tyler: "We'll need to give them
+meaningful icons so players know what to do"), built like the VIP's question mark: extruded, black
+outlined, billboarded with a slow rock, the plumbob's size. It and the disc under the rider wear a
+fixed hue (`special*` in palette.js), and the glyph rides to the roof at pickup as the pie does.
+
+- **Group fare** (blue heads, one per rider): 2 or 3 friends on one kerb (Tyler: "we'll have 2-3
+  people on the curb waiting"), going to the same place. They board and get out together, the drop-off
+  counts once per rider toward the quota (`waves.delivered({ count })`, and a group aboard on the
+  buzzer can make the last ride), and each pays the trip's price (`partyPay`).
+- **Thrill seeker** (pink lightning bolt): gets in shouting a move ("Drift for me!", "Show me a Big
+  Air!", `THRILL_MOVES`) and keeps the drop-off to themselves until it lands (Tyler: "you have to
+  complete said combo before their dropoff location appears"). Until then there is no ring, no
+  off-screen arrow and no arrival (`fare.veiled`). Landing it (main.js `landCombo` →
+  `fares.moveLanded`) names the drop-off and adds a tip of twice the price (`THRILL_TIP`). After
+  40 s aboard they give up and name it untipped (`THRILL_PATIENCE`), so a ride with no bridge in reach
+  cannot hold the seat for the rest of the shift.
+
+The celebrity (photographers chasing) is next. `?special=group` or `?special=thrill` forces that kind
+on every rider from shift 1 (after the tutorial fare), one at a time, for testing; `?special=off` or
+`?specialriders=classic` turns them off. `node tools/specials.mjs` checks the glyphs, the policy and
+both rides.
+
 ### Ride share
 
 **How many robo-taxis are out follows how the player is doing** (game/rideshare.js, Tyler,

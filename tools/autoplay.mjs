@@ -98,6 +98,9 @@ export function play(runSeed, citySeed,
     // soonest — what a board with no rider clocks leaves to choose on (waves.js SHIFT_CLOCK), since
     // a rider's destination is not shown until they are aboard.
     pick: PICK = 'urgent',
+    // Called every frame with its fare events (often none) and the fare system, after this player
+    // has handled them — tools/specials.mjs watches special riders and lands moves through it.
+    onEvents = null,
   } = {}) {
   cityFor(citySeed);
   const traffic = createTraffic(makeRng(runSeed + 44), new THREE.Scene(), CARS);
@@ -269,6 +272,8 @@ export function play(runSeed, citySeed,
         taxi.route = [];
       }
     }
+
+    onEvents?.(events, fares, elapsed);
 
     // Re-aim whenever the job changes hands — a pickup swaps the target to a drop-off, a delivery
     // hands the taxi over to whoever was left waiting on the kerb.

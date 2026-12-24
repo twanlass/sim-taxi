@@ -1696,6 +1696,7 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   beatRng: makeRng(runSeed + 57),
   // Who is carrying luggage — LUGGAGE_SHARE in game/fares.js.
   luggageRng: makeRng(runSeed + 58),
+  specialRng: makeRng(runSeed + 59),
   shift: shiftSeconds,
   target: today?.target ?? null,
   // Santa (game/fares.js, SANTA_PAYOUT) is about for the holidays (`holiday`, December and January).
@@ -2618,7 +2619,8 @@ const ROUTE_CHEVRONS = new URLSearchParams(window.location.search).get('routedir
 let rideGuide = null;
 function steerGuide(dt = 0) {
   const riding = fares.carrying();
-  if (!riding) { rideGuide = null; return null; }
+  // No drop-off to guide to while a thrill seeker keeps it to themselves.
+  if (!riding || riding.veiled) { rideGuide = null; return null; }
   const taxi = traffic.taxi;
   if (rideGuide?.target !== riding.target) {
     const origin = planOrigin(taxi);
@@ -5010,6 +5012,8 @@ function routeTo(target, { via = null, along = null, maxDetour, onto = target?.o
  * cruising on random turns until the rider's clock runs out.
  */
 function dispatchToDropoff(fare) {
+  // A thrill seeker has not named it yet (game/specialriders.js): the taxi drives on as it was.
+  if (fare.veiled) return;
   if (routeTo(fare.target)) {
     fares.markDirected(fare);
     return;
@@ -5217,7 +5221,7 @@ function canRepair() {
 function resumeJob(handBack) {
   const riding = fares.carrying();
   if (riding) {
-    if (routeTo(riding.target)) fares.markDirected(riding, { pop: false });
+    if (!riding.veiled && routeTo(riding.target)) fares.markDirected(riding, { pop: false });
     return;
   }
   if (!handBack) return;
@@ -6281,6 +6285,9 @@ function updateComboTag(box) {
  */
 function landCombo(key, tier) {
   if (!fares.job()) return;
+  // A thrill seeker aboard who asked for this move names their drop-off (game/specialriders.js).
+  // Before the combo's own gates: a landed move counts for them whatever it adds to the meter.
+  fares.moveLanded(key);
   const landed = combo.land(key, tier);
   if (landed?.added > 0) comboTag.landed = true;
   if (landed?.added > 0) popLabel(`${landed.label} ${formatMult(landed.mult)}`, 'run-combo');
@@ -10450,6 +10457,9 @@ function tick() {
       // A rider tipped out of a rammed robo-taxi (`spilled`) is the same win, taken the hard way.
       if (riderRace() && (robotaxis?.claimOf(fare) || fare.spilled)) landCombo('snatch');
       if (fare.santa) popLabel('Ho ho ho!');
+      // Special riders say what they want on the way in (game/specialriders.js).
+      if (fare.party > 1) popLabel(`Party of ${fare.party}!`, 'is-special');
+      if (fare.thrill) popLabel(fare.thrill.ask, 'is-special');
       traffic.taxi.route = [];
       traffic.taxi.pendingTarget = null;
       // The roof sign lights up while the rider is aboard.
@@ -10470,6 +10480,14 @@ function tick() {
       // (`sendForRepairs`), so the pickup ends the trip — the drop-off above has replaced its
       // target and `depotRun.update` stands down on the next frame. A car already staged in the
       // driveway finishes its visit and `resumeJob` hands it the drop-off on the way out.
+    } else if (type === 'thrill-landed' || type === 'thrill-gave-up') {
+      // A thrill seeker named their drop-off: the ring is down, so drive (or route) there. Landed,
+      // they tip (fares.js `reveal`); out of patience, they don't.
+      if (type === 'thrill-landed') {
+        haptic('perfect');
+        popLabel(`Woo! Tip +$${fare.tip}`, 'is-special');
+      } else popLabel('Boring. Just drive.', 'is-special');
+      dispatchToDropoff(fare);
     } else if (type === 'wave') {
       // A wave cleared — see game/waves.js. The break is already holding new riders (and, by
       // default, every clock) back; the card says so, and names the garage while there is damage
