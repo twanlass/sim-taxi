@@ -93,8 +93,11 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?windows=classic` | Building windows are the faux sky gradient in vertex colour again, instead of glass meshes with stylised 45° light streaks | #681 | [rendering.md](rendering.md#window-glass--citybuildingsjs) |
 | `?garbage=classic` | No bag piles on the kerb and no garbage truck | `GARBAGE=classic` | [city.md](city.md#the-bag-piles-and-the-garbage-truck) |
 | `?truckpuff=classic` | The garbage truck with a clean exhaust stack: no diesel puffs | `TRUCKPUFF=classic` | [city.md](city.md#the-bag-piles-and-the-garbage-truck) |
-| `?arcaderobos=classic` | Robo-taxis back in Arcade, hunting the rider race's kerb as before (Arcade has none by default; Story keeps them from Monday) | | [gameplay.md](gameplay.md#robo-taxis) |
+| `?arcaderobos=classic` | Robo-taxis back in Arcade from the first drop-off, hunting the rider race's kerb as before (by default Arcade's shifts bring them from shift 4; Story keeps them from Monday) | | [gameplay.md](gameplay.md#robo-taxis) |
 | `?arcadeevents=classic` | Bank robberies and street races back in Arcade (by default they are Story only) | | [gameplay.md](gameplay.md#the-rider-race) |
+| `?robospill=classic` | Ramming a robo-taxi with a rider aboard leaves them riding, instead of popping them out onto the kerb for you to take | | [gameplay.md](gameplay.md#robo-taxis) |
+| `?wave=N` | Arcade starts on shift N instead of 1, for testing later shifts: `?wave=4` has robo-taxis from the start. Opens Arcade whatever mode was played last, Play Again starts there too, and the run is unranked. The opening rider still starts that shift's clock | | [gameplay.md](gameplay.md#robo-taxis) |
+| `?shiftrobos=classic` | Arcade's shifts never bring robo-taxis (by default they come on at shift 4, one more and keener each shift) | | [gameplay.md](gameplay.md#robo-taxis) |
 | `?robotaxi=classic` | No robo-taxis: nobody else in town takes your riders | | [gameplay.md](gameplay.md#robo-taxis) |
 | `?shiftbar=classic` | Arcade survival's shift count as text under the cash ("Shift 3  4 to go") instead of the notched bar with a mini taxi top centre, and the full-size clear and start cards instead of the compact ones | | [gameplay.md](gameplay.md#survival-waves) |
 | `?wavebreak=classic` | Arcade survival without the break between waves: a 4 s beat with no new riders while every clock keeps running, a small "Shift N" pop instead of the clear and start cards, and no countdown on the HUD | | [gameplay.md](gameplay.md#survival-waves) |
