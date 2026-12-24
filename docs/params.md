@@ -266,10 +266,12 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?skatewall=classic` | Joystick mode drives through the skatepark's quarter pipes and funbox instead of stopping against them | | [gameplay.md](gameplay.md#steering) |
 | `?treesway=classic` | Joystick mode stops against the park and courtyard trees' trunks (posts of radius 0.6), and nothing shakes, instead of driving through the trees and setting them swaying | | [gameplay.md](gameplay.md#steering) |
 | `?signsway=classic` | Joystick mode stops against the gas station's pylon sign as a solid post, instead of driving through it and setting it waggling | | [gameplay.md](gameplay.md#steering) |
+| `?kerblean=classic` | Joystick mode lifts the taxi flat onto a pavement instead of wheel by wheel, so it no longer tilts with one side up on the kerb | | [traffic.md](traffic.md#the-taxis-suspension) |
 | `?suspension=classic` | The taxi corners bolt upright in Joystick mode and rides a perfectly smooth road, instead of leaning out of its turns and rocking over road bumps | | [traffic.md](traffic.md#the-taxis-suspension) |
 | `?ltrainposts=classic` | Joystick mode drives through the L train's columns instead of being slid round them | | [gameplay.md](gameplay.md#steering) |
 | `?copwall=classic` | Joystick mode drives through the cruiser parked at the donut shop instead of sliding round a rounded capsule on it | | [gameplay.md](gameplay.md#steering) |
 | `?pondsplash=classic` | Joystick mode drives across the duck pond without a splash, spray or wet tracks out | | [gameplay.md](gameplay.md#steering) |
+| `?turf=classic` | Joystick mode drives across a lawn as if it were tarmac: no ruts, clods, soil dust, mud prints or rougher ride | | [gameplay.md](gameplay.md#steering) |
 | `?edgewall=classic` | Joystick mode's island edge back at the ring road's outer kerb, instead of 21.5 units past the ring road's centreline, halfway into the fade (5-by-6 city only; the big city always keeps the old line) | | [gameplay.md](gameplay.md#steering) |
 | `?freetraffic=classic` | Traffic does not see the free-driven taxi: a car comes up behind it stopped in a lane and drives into it, instead of queuing behind it | | [gameplay.md](gameplay.md#steering) |
 | `?pedals=classic` | Free driving's cruise and Loco: hands off holds cruise and Loco is a boost on top, instead of gas and brake where hands off rolls to a stop | | [gameplay.md](gameplay.md#steering) |

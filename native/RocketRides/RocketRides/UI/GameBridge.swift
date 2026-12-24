@@ -392,7 +392,21 @@ extension GameUI {
             // back over their head as they come in; the pointer left is the small arrow at its rim.
             let cam = game.camera.basis()
             let pxPerUnit = Double(size.height) / (2 * game.camera.halfHeight)
-            for f in fares.waitingAll().sorted(by: { $0.slot.index < $1.slot.index }) {
+            // Two passes, as farepointers.js: every pie's clamp, the spread that keeps two riders in
+            // the same direction from stacking (`spreadAlongBand`), then each one placed.
+            let kerb = fares.waitingAll().sorted(by: { $0.slot.index < $1.slot.index })
+            var pies: [CGPoint] = [], parked: [CGPoint] = [], offs: [Double] = []
+            if let layout = model.layout {
+                for f in kerb {
+                    let a = f.slot.marker.anchorPoint()
+                    let pie = screen(a.x, a.y, a.z)
+                    let c = FarePointers.edgeClamp(pie: pie, w: Double(size.width), h: Double(size.height), safe: layout.safe)
+                    pies.append(pie); parked.append(c)
+                    offs.append(f.slot.marker.groupVisible ? hypot(Double(c.x - pie.x), Double(c.y - pie.y)) : 0)
+                }
+                FarePointers.spreadAlongBand(&parked, off: offs, w: Double(size.width), h: Double(size.height), safe: layout.safe)
+            }
+            for (n, f) in kerb.enumerated() {
                 let k = kerbFor(f)
                 let disc = screen(k.x, 0.1, k.z)
                 var pointer = HUDModel.FarePointer(id: f.slot.index, screen: disc, dropoff: false,
@@ -400,9 +414,8 @@ extension GameUI {
                                                    slicesLeft: f.slot.marker.slicesLeft(), knocks: f.slot.marker.knockCount(), world: SIMD2(k.x, k.z))
                 let m = f.slot.marker
                 if let layout = model.layout, m.groupVisible {
-                    let a = m.anchorPoint()
-                    let e = FarePointers.edgePie(pie: screen(a.x, a.y, a.z), disc: disc, pxPerUnit: pxPerUnit,
-                                                 w: Double(size.width), h: Double(size.height), safe: layout.safe)
+                    let e = FarePointers.edgePie(pie: pies[n], disc: disc, pxPerUnit: pxPerUnit,
+                                                 w: Double(size.width), h: Double(size.height), safe: layout.safe, parked: parked[n])
                     // Screen points to world: right along the camera's x, down against its y, and the
                     // lift toward the eye, which moves nothing on screen under the ortho camera.
                     m.setShift(cam.right * (e.dx / pxPerUnit) - cam.up * (e.dy / pxPerUnit) + cam.back * e.lift, scale: e.scale)

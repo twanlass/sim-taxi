@@ -55,6 +55,8 @@ const TAIL_RAMP = [0.3, 0.55, 0.8];     // the last stamp first
 const TAIL_EASE = 4;                    // per second
 
 const RUBBER = color('skidRubber');
+/** Where a mark lies on the road: just clear of the road markings. */
+export const MARK_Y = 0.035;
 
 /**
  * `opts` makes the same pool a different mark: the squall's wet tyre tracks are this exact streak
@@ -142,9 +144,10 @@ export function createSkidMarks(scene, {
 
   /**
    * Stamp one mark, centred at (x, z) and lying along `yaw`, at `strength` (0..1) of full weight.
-   * `colour` repaints this one stamp — a THREE.Color, or null for the pool's own tint.
+   * `colour` repaints this one stamp — a THREE.Color, or null for the pool's own tint. `y` is the
+   * surface it lies on plus its lift: the road's by default, a lawn's for the turf tracks (a kerb up).
    */
-  function add(x, z, yaw, strength = 1, colour = null) {
+  function add(x, z, yaw, strength = 1, colour = null, y = MARK_Y) {
     const before = predecessor(x, z);
     const slot = next;
     next = (next + 1) % MAX_MARKS;
@@ -173,7 +176,7 @@ export function createSkidMarks(scene, {
     for (const a of ALONG) {
       for (const c of ACROSS) {
         positions[p++] = x + fx * a * halfL + rx * c * halfW;
-        positions[p++] = 0.035;   // just clear of the road markings
+        positions[p++] = y;
         positions[p++] = z + fz * a * halfL + rz * c * halfW;
       }
     }

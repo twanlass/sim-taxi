@@ -1761,7 +1761,19 @@ puts back the dark blurred well and the NES B and A discs.
   leaf pool (`burst` in game/leaves.js, main.js `driveThroughFoliage`; `?foliagefx=classic` for
   none). The duck pond is driven into and splashes: a plume off all four wheels going in, then off
   the rear pair every 0.6 units or so while in, and wet tracks up the bank after (main.js
-  `pondSplash`, `?pondsplash=classic`; not on the Snow Day rink). The post boxes and
+  `pondSplash`, `?pondsplash=classic`; not on the Snow Day rink). A lawn takes a tyre as turf
+  (main.js `turfTyres`, game/turf.js, `?turf=classic` for tarmac): ruts of pressed grass behind
+  the rear pair, all four through a slide or a lock-up (6s); clods of sod and soil and fluttering green clippings off the
+  rear tyres, a spatter at a cruise and a rooster tail under Loco or through a drift; soil-coloured
+  dust in place of the white; mud printed back onto the road for ~9 units after; and the road's
+  bumps 2.2× closer and up to 1.5× harder (`car.rough`, body pose only — grip and speed are the
+  tarmac's). Under a squall the soil is mud and the dust stays down; under a snow cover deeper
+  than 0.3 none of it (the snow's tracks carve the lawn). "Lawn" is any surface the lawn shader
+  paints (`MAT.LAWN`), rasterised at boot to a quarter-unit grid with the topmost low surface
+  winning, so paths, courts and beds over a lawn mask it (`lawnMask` in city/grass.js, ~55 ms in
+  headless Chromium) — so the medians' grass and the Y junction's square count, and a new lawn
+  counts by being tagged — OR'd with `lawnTest`, the hand-listed lawns the shader does not paint
+  (graveyard, south shore). The post boxes and
   the hot dog cart go over on any contact above 1 u/s, with their spray and their combo step
   (`freeBump` in game/streetprops.js; `?freeprops=classic` drives through). Not handled yet: the
   big city's park lake is driven over without a splash.
