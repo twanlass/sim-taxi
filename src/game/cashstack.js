@@ -1,53 +1,49 @@
 /**
- * The cash stack: a little pile of notes beside the cash total that grows as fares come in and
- * shrinks when the player spends, and that sways like it is riding on the dash once it is tall
- * (Tyler, 2026-12-24: "a little stack of cash next to the cash counter UI that increases in height
- * as you collect fares; once it gets big give it some lean and tilt wobble maybe synced w/ the car
- * as it corners"). `?cashstack=classic` leaves the counter bare.
+ * The cash stack: a loose pile of banknotes beside the cash total. Notes flutter down onto it as
+ * fares come in, fly off it when the player spends, and a tall pile sways like it is riding on the
+ * dash (Tyler, 2026-12-24: "a little stack of cash next to the cash counter UI that increases in
+ * height as you collect fares; once it gets big give it some lean and tilt wobble maybe synced w/
+ * the car as it corners"). `?cashstack=classic` leaves the counter bare; `?cashstack=side` looks at
+ * the pile nearly edge-on.
  *
  * ## What it reads
  *
  * The **counter's** number, not the run's: main.js hands it `shownMoney` from `rollMoneyTo`, so
- * notes land one at a time as the digits roll up, and come off the top as a charge (the burger, a
- * repair, the garage shop) rolls them down. The two can never disagree about which way the money
- * went, and nothing here has to know what a fare, a charge or a shop is.
+ * notes come down as the digits roll up and leave as a charge rolls them down. Nothing here has to
+ * know what a fare, a charge or a shop is.
  *
- * ## How tall
+ * ## Why it is drawn like this
  *
- * `notesFor`: about √money, so every early fare visibly adds a note and a long run cannot climb off
- * the top of the screen. $9 is 3 notes, $100 is 9, $400 is 18, $1,000 is 29; the cap is `MAX_NOTES`.
- * Every full ten notes is a **bundle** and wears a paper band across its front, which is what makes
- * a green stripe read as money rather than as a stack of green.
+ * The first cut was a CSS stack of solid green slabs in paper-banded bundles, and it read as green
+ * bricks. Three things make this one money: a printed face (`drawBill`: pale paper, dark border,
+ * portrait oval, a number in each corner), notes that are **loose**, each turned and slid a little
+ * so corners of the ones below show their print, and paper that bends in the air.
+ *
+ * It is a 2D canvas, not a second WebGL one. The view is orthographic like the game's, and under an
+ * orthographic view a flat rectangle in 3D is exactly a parallelogram on screen, so one
+ * `setTransform` + `drawImage` places a note at any angle. A bent note is a few flat strips.
  *
  * ## The sway
  *
  * Two damped springs driven by the taxi's *lateral* acceleration in its own frame (`speed × yaw
- * rate`): `tilt` rotates the whole stack about its base, and `bend` pushes each note sideways by
- * the square of its height up the pile, so the top swings more than the bottom and lags behind it —
- * the bend spring is the softer of the two. Turning left throws the stack right, the way a pile on
- * a dashboard would go. A crash (a sharp loss of speed) adds a kick on top; braking does not. All
- * of it is scaled by `bigness`, which is 0 for a short stack and 1 by
- * `BIG_FROM + BIG_SPAN` notes: a few notes sit still, a tall pile is a liability.
+ * rate`): `tilt` leans the whole pile about its base, and `bend` slides each note sideways by the
+ * square of its height, so the top swings more than the bottom and lags behind it. Turning left
+ * throws the pile right. A crash adds a kick and hops the top notes off the pile. The sway is scaled
+ * by `bigness`: 0 for a short pile, 1 by `BIG_FROM + BIG_SPAN` notes.
  *
- * DOM, not WebGL: it is HUD, it rides #hud's slide in and out for free, and ~40 transforms a frame
- * cost nothing next to a second render. A pile too short to sway writes nothing between payouts.
- *
- * Two clocks, on purpose. Notes landing and leaving run on their own rAF, like the counter's roll
- * they belong to, so money spent while the world is held still (a shop, a bubble) comes off the
- * pile there and then. The sway runs on the sim's dt, so it slows and stops with the car.
+ * Two clocks, on purpose. Notes in the air run on their own rAF, like the counter's roll they
+ * belong to, so money spent while the world is held still leaves there and then. The sway runs on
+ * the sim's dt, so it slows and stops with the car.
  */
 
 import { PALETTE } from '../palette.js';
 
-export const cashStackOn = () => typeof window !== 'undefined'
-  && new URLSearchParams(window.location.search).get('cashstack') !== 'classic';
+const cashParam = () => (typeof window === 'undefined' ? null
+  : new URLSearchParams(window.location.search).get('cashstack'));
+export const cashStackOn = () => typeof window !== 'undefined' && cashParam() !== 'classic';
 
-/** Notes in a full stack. At `NOTE_H` that is 58px of notes plus the 9px top face. */
+/** Notes in a full pile: past this it would leave the top of the screen. */
 export const MAX_NOTES = 36;
-/** One note's edge on screen, in CSS px. */
-const NOTE_H = 1.6;
-/** Notes per paper-banded bundle. */
-const BUNDLE = 10;
 /** Where the sway starts, and how many notes more until it is at full strength. */
 const BIG_FROM = 10;
 const BIG_SPAN = 16;
@@ -65,21 +61,49 @@ const FULL_LAT = 45;
 // lags the tilt and overshoots it, which is the wobble.
 const TILT_W = 10, TILT_Z = 0.32;
 const BEND_W = 6.5, BEND_Z = 0.16;
-// At full strength: degrees of tilt and pixels of bend at the top note.
-const MAX_TILT = 7;
+// At full strength: radians of tilt, and CSS px of bend at the top note.
+const MAX_TILT = 0.12;
 const MAX_BEND = 9;
 // A loss of speed faster than this (u/s²) is a hit, and kicks the stack: braking measured 27, driving
 // into something 700 and up.
 const KICK_DECEL = 60;
-// A new note drops this far onto the pile, over this long.
-const DROP_PX = 14;
-const DROP_T = 0.22;
-// A spent note lifts off and fades over this long.
-const LEAVE_T = 0.3;
+
+// A note, in CSS px: long side, short side.
+const BILL_L = 50;
+const BILL_D = 23;
+// The two views: how far the eye is above the pile (rad), the gap between notes, how far each note
+// may be turned (rad) and slid (px) out of square, and how much a resting note curls up at its ends.
+const VIEWS = {
+  pile: { pitch: 0.74, gap: 1.75, turn: 0.2, slide: 2.6, curl: 0.6 },
+  side: { pitch: 0.2, gap: 1.7, turn: 0.16, slide: 3, curl: 2.4 },
+};
+// The canvas, in CSS px, and where the pile's base stands in it.
+const CANVAS_W = 120;
+const CANVAS_H = 112;
+const BASE_X = 50;
+const BASE_Y = 94;
+// A note's fall from off the top of the screen, how long until the next one lets go, and the longest
+// a whole pour may take to let go.
+const FALL_T = 0.72;
+const FALL_GAP = 0.075;
+const POUR_T = 1.1;
+// A spent note's flight off the top.
+const LEAVE_T = 0.5;
+const LEAVE_GAP = 0.03;
+// A crash hops this many notes off the top, this high, for this long.
+const HOP_NOTES = 6;
+const HOP_PX = 13;
+const HOP_T = 0.42;
 
 const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
+};
+
+/** A fixed −1..1 per note and slot, so the pile's mess does not shimmer. Not Math.random. */
+const scatter = (i, k) => {
+  const s = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
+  return (s - Math.floor(s)) * 2 - 1;
 };
 
 /** Angle a − b wrapped into (−π, π]. */
@@ -101,6 +125,9 @@ export function createSway() {
   let bendV = 0;
   let kickSide = 1;
   const sway = {
+    /** Crashes felt so far; the pile hops its top notes when this moves. */
+    hits: 0,
+    v: 0,
     tilt: 0,
     bend: 0,
     t: 0,
@@ -122,10 +149,14 @@ export function createSway() {
       if (lastYaw !== null) {
         lat = (v * angleDiff(taxi.yaw, lastYaw)) / dt;
         const decel = (lastV - v) / dt;
-        if (decel > KICK_DECEL) sway.kick(Math.min(3, decel / KICK_DECEL) * 2.5 * strength);
+        if (decel > KICK_DECEL) {
+          sway.kick(Math.min(3, decel / KICK_DECEL) * 2.5 * strength);
+          sway.hits += 1;
+        }
       }
       lastYaw = taxi.yaw;
       lastV = v;
+      sway.v = v;
       // Yaw rising is a left turn, which throws the pile right.
       const target = strength * Math.max(-1, Math.min(1, lat / FULL_LAT));
       const steps = Math.ceil(dt * 120);
@@ -141,92 +172,165 @@ export function createSway() {
   return sway;
 }
 
-/**
- * @param {HTMLElement} host  the `.money` wrapper; the stack hangs off its right edge.
- * @param {{ reducedMotion?: boolean }} [opts]
- */
-export function createCashStack(host, { reducedMotion = false } = {}) {
-  const root = document.createElement('div');
-  root.className = 'cash-stack';
-  root.setAttribute('aria-hidden', 'true');
-  root.style.setProperty('--note', PALETTE.cashNote);
-  root.style.setProperty('--note-pale', PALETTE.cashPale);
-  root.style.setProperty('--note-back', PALETTE.cashBack);
-  const pile = document.createElement('div');
-  pile.className = 'cash-pile';
-  root.append(pile);
+// The printed note's texture: 2.17:1 like the note, and about twice the pixels it is drawn at on a
+// 3x phone, so it minifies cleanly.
+const TEX_W = 288;
+const TEX_H = 132;
 
-  // Fixed per note so the pile's mess does not shimmer: a little sideways slop and a shade.
-  const notes = [];
-  for (let i = 0; i < MAX_NOTES; i += 1) {
-    const el = document.createElement('div');
-    el.className = 'cash-note';
-    el.style.bottom = `${i * NOTE_H}px`;
-    const slop = Math.sin(i * 12.9898) * 43758.5453;
-    notes.push({ el, jitter: ((slop - Math.floor(slop)) - 0.5) * 2.2, shown: false, drop: 0, leave: 0 });
-    pile.append(el);
+/** One side of a note, printed. `back` is the plain green side a tumbling note flashes. */
+function drawBill(back) {
+  const c = document.createElement('canvas');
+  c.width = TEX_W;
+  c.height = TEX_H;
+  const g = c.getContext('2d');
+  const { billPaper: paper, billTint: tint, billInk: ink } = PALETTE;
+  g.fillStyle = paper;
+  g.fillRect(0, 0, TEX_W, TEX_H);
+  // The frame: a heavy band inside a paper margin. The margin is what separates one note from the
+  // next in the pile, and the band is most of what shows of the ones below.
+  g.strokeStyle = ink;
+  g.lineWidth = 11;
+  g.strokeRect(15, 15, TEX_W - 30, TEX_H - 30);
+  g.fillStyle = tint;
+  g.fillRect(27, 27, TEX_W - 54, TEX_H - 54);
+  // A number in each corner, on paper.
+  g.font = '700 40px "Space Grotesk", system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  for (const [x, y] of [[46, 40], [TEX_W - 46, 40], [46, TEX_H - 38], [TEX_W - 46, TEX_H - 38]]) {
+    g.fillStyle = paper;
+    g.beginPath();
+    g.ellipse(x, y, 23, 20, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = ink;
+    g.fillText('$', x, y + 2);
   }
-  const top = document.createElement('div');
-  top.className = 'cash-top';
-  pile.append(top);
-  host.append(root);
+  // The portrait: a paper oval ringed in ink, with a head and shoulders in it (or the back's big $).
+  g.beginPath();
+  g.ellipse(TEX_W / 2, TEX_H / 2, 45, 50, 0, 0, Math.PI * 2);
+  g.fillStyle = paper;
+  g.fill();
+  g.lineWidth = 7;
+  g.stroke();
+  g.fillStyle = ink;
+  if (back) {
+    g.font = '700 86px "Space Grotesk", system-ui, sans-serif';
+    g.fillText('$', TEX_W / 2, TEX_H / 2 + 5);
+  } else {
+    g.save();
+    g.beginPath();
+    g.ellipse(TEX_W / 2, TEX_H / 2, 42, 47, 0, 0, Math.PI * 2);
+    g.clip();
+    g.beginPath();
+    g.ellipse(TEX_W / 2, TEX_H / 2 - 12, 18, 21, 0, 0, Math.PI * 2);
+    g.ellipse(TEX_W / 2, TEX_H / 2 + 50, 36, 34, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+  return c;
+}
 
+/**
+ * @param {HTMLElement} host  the `.money` wrapper; the pile hangs off its right edge.
+ * @param {{ reducedMotion?: boolean, view?: 'pile' | 'side' }} [opts]
+ */
+export function createCashStack(host, {
+  reducedMotion = false, view = cashParam() === 'side' ? 'side' : 'pile',
+} = {}) {
+  const look = VIEWS[view];
+  const cosP = Math.cos(look.pitch);
+  const sinP = Math.sin(look.pitch);
+  const canvas = document.createElement('canvas');
+  canvas.className = 'cash-stack';
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.style.width = `${CANVAS_W}px`;
+  canvas.style.height = `${CANVAS_H}px`;
+  const ctx = canvas.getContext('2d');
+  let scale = 0;
+  let face = drawBill(false);
+  let back = drawBill(true);
+  host.append(canvas);
+
+  // `fall`, `leave` and `hop` count down in seconds; more than the move's own length is waiting.
+  const notes = Array.from({ length: MAX_NOTES }, (_, i) => ({
+    shown: false, fall: 0, leave: 0, hop: 0,
+    turn: scatter(i, 1) * look.turn, x: scatter(i, 2) * look.slide, z: scatter(i, 3) * 1.6,
+    curl: look.curl * (0.35 + 0.65 * Math.abs(scatter(i, 4))),
+    side: scatter(i, 5) < 0 ? -1 : 1, phase: scatter(i, 6) * Math.PI,
+  }));
   const state = { count: 0 };
   const sway = createSway();
   let raf = 0;
   let notesAt = 0;
+  let drawnAt = 0;
+  let hits = 0;
+  let still = false;
 
-  function setBundles() {
-    const banded = Math.floor(state.count / BUNDLE) * BUNDLE;
-    notes.forEach((n, i) => n.el.classList.toggle('is-banded', i < banded));
+  // The corner numbers want the game's face, which may land after the first draw.
+  document.fonts?.load?.('700 40px "Space Grotesk"').then(() => {
+    face = drawBill(false);
+    back = drawBill(true);
+    draw();
+  }, () => {});
+
+  /** Runs the notes' own clock until nothing is in the air. */
+  function wake() {
+    if (raf) return;
+    notesAt = performance.now();
+    raf = requestAnimationFrame(stepNotes);
+  }
+
+  function stepNotes(now) {
+    // Clamped: the first frame's stamp can be earlier than the call that asked for it.
+    const dt = Math.min(0.1, Math.max(0, (now - notesAt) / 1000));
+    notesAt = now;
+    let busy = false;
+    for (const n of notes) {
+      const landing = n.fall > 0 && n.fall <= dt;
+      n.fall = Math.max(0, n.fall - dt);
+      n.leave = Math.max(0, n.leave - dt);
+      n.hop = Math.max(0, n.hop - dt);
+      // Each landing nudges a tall pile.
+      if (landing) sway.kick(0.35 * bigness(state.count));
+      busy ||= n.fall > 0 || n.leave > 0 || n.hop > 0;
+    }
+    // `update` has usually drawn this frame already; this draws while the world is held still.
+    if (!busy || now - drawnAt > 60) draw();
+    raf = busy ? requestAnimationFrame(stepNotes) : 0;
   }
 
   /** The counter's number now; notes join or leave the top to match. */
   function setMoney(money) {
     const want = notesFor(money);
-    if (want === state.count) return;
-    if (want > state.count) {
-      for (let i = state.count; i < want; i += 1) {
-        // Staggered so a big payout pours on rather than appearing as one slab.
-        notes[i].drop = reducedMotion ? 0 : DROP_T + (i - state.count) * 0.035;
-        notes[i].leave = 0;
+    const was = state.count;
+    if (want === was) return;
+    state.count = want;
+    if (want > was) {
+      // The digits' roll asks for a few at a time, so queue behind whatever is still to let go.
+      let wait = 0;
+      for (const n of notes) if (n.shown) wait = Math.max(wait, n.fall - FALL_T + FALL_GAP);
+      for (let i = was; i < want; i += 1) {
         notes[i].shown = true;
+        notes[i].leave = 0;
+        notes[i].fall = reducedMotion ? 0 : FALL_T + Math.min(POUR_T, wait + (i - was) * FALL_GAP);
       }
-      // Each landing settles the pile a little.
-      if (!reducedMotion) sway.kick(1.5 * bigness(want));
     } else {
-      for (let i = want; i < state.count; i += 1) {
-        notes[i].leave = reducedMotion ? 0 : LEAVE_T;
-        notes[i].drop = 0;
+      for (let i = want; i < was; i += 1) {
+        // One that had not reached the pile yet simply never comes.
+        notes[i].leave = reducedMotion || notes[i].fall > 0 ? 0 : LEAVE_T + (was - 1 - i) * LEAVE_GAP;
+        notes[i].fall = 0;
         notes[i].shown = false;
       }
     }
-    state.count = want;
-    setBundles();
     draw();
-    if (!raf) { notesAt = performance.now(); raf = requestAnimationFrame(stepNotes); }
+    wake();
   }
 
-  /** Lands and lifts notes until none is in the air. */
-  function stepNotes(now) {
-    const dt = Math.max(0, (now - notesAt) / 1000);
-    notesAt = now;
-    let busy = false;
-    for (const n of notes) {
-      n.drop = Math.max(0, n.drop - dt);
-      n.leave = Math.max(0, n.leave - dt);
-      busy ||= n.drop > 0 || n.leave > 0;
-    }
-    draw();
-    raf = busy ? requestAnimationFrame(stepNotes) : 0;
-  }
-
-  /** Back to an empty counter at once — a new run. */
+  /** Back to an empty counter at once: a new run. */
   function reset() {
     state.count = 0;
     sway.reset();
-    for (const n of notes) { n.shown = false; n.drop = 0; n.leave = 0; }
-    setBundles();
+    for (const n of notes) { n.shown = false; n.fall = n.leave = n.hop = 0; }
     draw();
   }
 
@@ -237,55 +341,144 @@ export function createCashStack(host, { reducedMotion = false } = {}) {
   function update(dt, taxi) {
     const big = reducedMotion ? 0 : bigness(state.count);
     sway.step(dt, taxi, big);
-    // A short pile never sways, so there is nothing to write until notes move it (`stepNotes`).
-    if (big > 0 || Math.abs(sway.tilt) + Math.abs(sway.bend) > 0.002) draw();
+    if (sway.hits !== hits) {
+      hits = sway.hits;
+      if (!reducedMotion) {
+        for (let k = 0; k < Math.min(HOP_NOTES, state.count); k += 1) {
+          const n = notes[state.count - 1 - k];
+          if (n.fall === 0) n.hop = HOP_T * (1 - 0.09 * k);
+        }
+        wake();
+      }
+    }
+    if (state.count === 0 && !raf) return;
+    // Nothing on the pile moving and nothing in the air: leave the canvas as it is.
+    const moving = raf || big > 0 || (sway.v > 1 && !reducedMotion);
+    if (moving || !still) draw();
+    still = !moving;
+  }
+
+  /**
+   * One note. `x, y, z` is its middle in CSS px (y up, z toward the eye), `turn` spins it flat on the
+   * pile, `roll` tips its long side, `tip` its short one, and `curl` lifts its two ends.
+   */
+  function bill(x, y, z, turn, roll, tip, curl, shade, strips) {
+    const ct = Math.cos(turn), st = Math.sin(turn);
+    const cr = Math.cos(roll), sr = Math.sin(roll);
+    const cp = Math.cos(tip), sp = Math.sin(tip);
+    // The note's three axes in the pile's frame: along it, out of it, and across it.
+    const project = (u, h, w) => {
+      const x1 = u * cr - h * sr;
+      const y1 = u * sr + h * cr;
+      const y2 = y1 * cp - w * sp;
+      const z2 = y1 * sp + w * cp;
+      const X = x + x1 * ct + z2 * st;
+      const Z = z - x1 * st + z2 * ct;
+      return [X, -(y + y2) * cosP + Z * sinP];
+    };
+    const lift = (t) => curl * (2 * t - 1) * (2 * t - 1);
+    for (let k = 0; k < strips; k += 1) {
+      const t0 = k / strips, t1 = (k + 1) / strips;
+      const [ax, ay] = project((t0 - 0.5) * BILL_L, lift(t0), -BILL_D / 2);
+      const [bx, by] = project((t1 - 0.5) * BILL_L, lift(t1), -BILL_D / 2);
+      const [cx, cy] = project((t0 - 0.5) * BILL_L, lift(t0), BILL_D / 2);
+      const ex = bx - ax, ey = by - ay, fx = cx - ax, fy = cy - ay;
+      const area = ex * fy - ey * fx;
+      if (Math.abs(area) < 0.05) continue;
+      ctx.save();
+      ctx.transform(ex, ey, fx, fy, ax, ay);
+      const over = k < strips - 1 ? 0.02 : 0;
+      ctx.drawImage(area > 0 ? face : back, t0 * TEX_W, 0, TEX_W / strips, TEX_H, 0, 0, 1 + over, 1);
+      // Light from above: a strip standing up is darker than one lying flat.
+      const flat = Math.min(1, Math.abs(area) * strips / (BILL_L * BILL_D * Math.max(sinP, 0.35)));
+      const dark = shade + 0.3 * (1 - flat);
+      if (dark > 0.01) {
+        ctx.globalAlpha *= dark;
+        ctx.fillStyle = PALETTE.billInk;
+        ctx.fillRect(0, 0, 1 + over, 1);
+      }
+      ctx.restore();
+    }
   }
 
   function draw() {
+    drawnAt = performance.now();
+    const want = Math.min(3, window.devicePixelRatio || 1);
+    if (want !== scale) {
+      scale = want;
+      canvas.width = Math.round(CANVAS_W * scale);
+      canvas.height = Math.round(CANVAS_H * scale);
+    }
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.imageSmoothingQuality = 'high';
+    const landed = notes.filter((n) => n.shown && n.fall === 0).length;
+    if (state.count === 0 && !notes.some((n) => n.leave > 0)) return;
+
     const big = reducedMotion ? 0 : bigness(state.count);
-    const n = Math.max(1, state.count);
     // A tall pile breathes a little even standing still.
     const idle = big * 0.06 * Math.sin(sway.t * 2.1);
-    pile.style.transform = `rotate(${((sway.tilt + idle) * MAX_TILT).toFixed(2)}deg)`;
-    const span = Math.max(1, n - 1);
-    let topX = 0;
-    let topY = 0;
-    let topShown = false;
-    let topI = 0;
-    for (let i = 0; i < MAX_NOTES; i += 1) {
-      const note = notes[i];
-      const visible = note.shown || note.leave > 0;
-      if (!visible) {
-        if (note.el.style.display !== 'none') note.el.style.display = 'none';
-        continue;
-      }
-      if (note.el.style.display === 'none') note.el.style.display = '';
-      const up = Math.min(1, i / span);
-      let x = note.jitter + (sway.bend + idle) * MAX_BEND * up * up;
-      let y = 0;
-      let alpha = 1;
-      if (note.drop > 0) {
-        // Waiting its turn in the stagger: not there yet. Then falling the last DROP_T.
-        const f = Math.min(1, note.drop / DROP_T);
-        if (note.drop > DROP_T) alpha = 0;
-        y = -DROP_PX * f * f;
-      } else if (note.leave > 0) {
-        const f = 1 - note.leave / LEAVE_T;
-        y = -DROP_PX * 1.4 * f;
-        x += 6 * f;
-        alpha = 1 - f;
-      }
-      note.el.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`;
-      note.el.style.opacity = alpha === 1 ? '' : alpha.toFixed(2);
-      // The face rides the highest note actually on the pile, so it does not blink out while a
-      // pour is still staggering notes on above it.
-      if (alpha > 0.5) { topX = x; topY = y; topI = i; topShown = true; }
+    const lean = (sway.tilt + idle) * MAX_TILT;
+    const push = (sway.bend + idle) * MAX_BEND;
+    const wind = reducedMotion ? 0 : Math.min(1, sway.v / 20);
+    ctx.translate(BASE_X, BASE_Y);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    if (landed > 0) {
+      ctx.beginPath();
+      ctx.ellipse(1, 1.5, BILL_L * 0.54, BILL_D * 0.62 * Math.max(sinP, 0.3), 0, 0, Math.PI * 2);
+      ctx.fill();
     }
-    if (topShown) {
-      top.style.display = '';
-      top.style.bottom = `${(topI + 1) * NOTE_H}px`;
-      top.style.transform = `translate(${topX.toFixed(2)}px, ${topY.toFixed(2)}px)`;
-    } else top.style.display = 'none';
+    ctx.rotate(lean);
+    const span = Math.max(1, state.count - 1);
+    for (let i = 0; i < MAX_NOTES; i += 1) {
+      const n = notes[i];
+      if (!n.shown && n.leave === 0) continue;
+      const up = Math.min(1, i / span);
+      let x = n.x + push * up * up;
+      let y = i * look.gap;
+      let { turn, z, curl } = n;
+      // Rolled with the curve it is part of, so a bent pile is not a staircase.
+      let roll = -push * up * 0.02;
+      let tip = 0;
+      let strips = curl > 1 ? 4 : 1;
+      turn += push * up * 0.012 * n.side;
+      const depth = state.count - 1 - i;
+      if (wind > 0.05 && depth < 3 && n.fall === 0) {
+        // The top few lift at the ends in the wind of driving.
+        curl += wind * (3 - depth) * (0.9 + 0.7 * Math.sin(sway.t * (13 + depth * 3) + n.phase));
+        strips = 5;
+      }
+      if (n.fall > FALL_T || n.leave > LEAVE_T && n.shown) continue;
+      if (n.fall > 0) {
+        // Down like paper: rocking side to side, tipping with each swing, straightening out to land.
+        const f = n.fall / FALL_T;
+        const swing = Math.sin((1 - f) * 9.5 + n.phase) * Math.min(1, f * 1.8);
+        y += (BASE_Y + 24 - i * look.gap * cosP) / cosP * f ** 1.35;
+        x += n.side * swing * 13;
+        roll += n.side * Math.cos((1 - f) * 9.5 + n.phase) * 0.75 * Math.min(1, f * 2.2);
+        tip = 0.7 * swing * f;
+        turn += n.side * f * 1.3;
+        curl += 5 * f + 2 * Math.sin((1 - f) * 14) * f;
+        strips = 6;
+      } else if (n.leave > 0) {
+        const f = 1 - Math.min(1, n.leave / LEAVE_T);
+        y += (BASE_Y + 20) / cosP * f * f;
+        x += 16 * f + 8 * Math.sin(f * 8 + n.phase) * f;
+        roll += n.side * f * 2.4;
+        turn += f * 1.6;
+        curl += 6 * f;
+        strips = 6;
+      } else if (n.hop > 0) {
+        const f = Math.min(1, n.hop / HOP_T);
+        const h = 4 * f * (1 - f);
+        y += HOP_PX * h * (1 - depth * 0.12);
+        roll += n.side * 0.5 * h;
+        curl += 3 * h;
+        strips = 5;
+      }
+      // Everything under the top note sits in its shade a little, which keeps the layers apart.
+      bill(x, y, z, turn, roll, tip, curl, n.fall > 0 || n.leave > 0 || depth === 0 ? 0 : 0.1 + 0.05 * (i % 2), strips);
+    }
   }
 
   draw();
