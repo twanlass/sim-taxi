@@ -137,6 +137,59 @@ func nudgeRoundPosts(_ x: Double, _ z: Double, _ m: XZ?, _ step: Double, _ R: Do
     }
     return XZ(x: ox, z: oz)
 }
+// Corners the body is about to clip are steered round, not snagged on — game/freedrive.js
+// `nudgeRoundCorners`. Within `CORNER_LOOK` of where the body would touch, a sidestep of at most
+// `cornerReach` that puts its line clear for `CORNER_PAST` beyond is taken at the columns' steady rate,
+// done `CORNER_EARLY` short of the contact. A wall with no clear line in reach is the wall model's.
+let CORNER_LOOK = 6.0
+let CORNER_PAST = 4.0
+let CORNER_MARGIN = 0.05
+let CORNER_REACH = 1.1
+private let CORNER_GLANCE = 0.3
+private let CORNER_EARLY = 1.0
+private let CORNER_STEP = 0.4
+private let CORNER_SIDE_STEP = 0.1
+
+/// game/freedrive.js `nudgeRoundCorners`: the offset that takes a body of radius `R` at (x, z), moving
+/// along the unit `m` by `step` this sub-step, round a corner of the collider it is about to clip.
+func nudgeRoundCorners(_ x: Double, _ z: Double, _ m: XZ, _ step: Double, _ R: Double, _ f: FreeCollider,
+                       reach: Double = CORNER_REACH) -> XZ {
+    let none = XZ(x: 0, z: 0)
+    if reach <= 0 { return none }
+    if f.distance(x, z) < R + CORNER_MARGIN * 0.5 { return none }
+    var t: Double? = nil
+    var a = CORNER_STEP
+    while a <= R + CORNER_LOOK {
+        if f.distance(x + m.x * a, z + m.z * a) < R { t = a; break }
+        a += CORNER_STEP
+    }
+    guard let t else { return none }
+    guard let n = f.normal(x + m.x * t, z + m.z * t), -(n.x * m.x + n.z * m.z) >= CORNER_GLANCE else { return none }
+    func clear(_ o: Double) -> Bool {
+        let ox = -m.z * o
+        let oz = m.x * o
+        var a = 0.0
+        while a <= t + CORNER_PAST {
+            if f.distance(x + ox + m.x * a, z + oz + m.z * a) < R + CORNER_MARGIN { return false }
+            a += CORNER_STEP
+        }
+        return true
+    }
+    var want: Double? = nil
+    var o = CORNER_SIDE_STEP
+    while o <= reach + 1e-9 && want == nil {
+        let r = clear(o)
+        let l = clear(-o)
+        if r && l {
+            want = f.distance(x - m.z * (o + R), z + m.x * (o + R)) >= f.distance(x + m.z * (o + R), z - m.x * (o + R)) ? o : -o
+        } else if r { want = o } else if l { want = -o }
+        o += CORNER_SIDE_STEP
+    }
+    guard let want else { return none }
+    let take = t - CORNER_EARLY > step ? step / (t - CORNER_EARLY) : 1
+    return XZ(x: -m.z * want * take, z: m.x * want * take)
+}
+
 // Sideways grip, u/s². 38 took 0.98s and 15.9 units to bring a quarter turn round at full Loco; 46
 // takes 0.83s and 13.5.
 private let LAT_GRIP = 46.0
@@ -191,6 +244,8 @@ struct FreeTuning {
     // gas's top (16), so a nudge or a slide along it bounces off and a run at it on the gas does not.
     var smashV = 9.0
     var smashKeep = 0.6
+    // The most a corner may sidestep the body, units (`nudgeRoundCorners`); 0 snags as before.
+    var cornerReach = CORNER_REACH
     // `gasPedal` 1: Loco's pedal is the gas, the brake is the brake, hands off rolls to a stop at
     // `roll`. The gas tops out at `gasTop`; Loco takes the car on to `loco` at `locoAccel`.
     var gasAccel = 16.5
@@ -923,6 +978,18 @@ final class FreeDrive {
                 z += n.z
                 nudgeX += n.x
                 nudgeZ += n.z
+            }
+            // ...and round any corner it is about to clip, before the wall model meets it head-on.
+            if tune.cornerReach > 0 {
+                let sp = jsHypot(wx, wz)
+                if sp > STOPPED_V {
+                    let n = nudgeRoundCorners(x, z, XZ(x: wx / sp, z: wz / sp), sp * dt / Double(steps), R, collider,
+                                              reach: tune.cornerReach)
+                    x += n.x
+                    z += n.z
+                    nudgeX += n.x
+                    nudgeZ += n.z
+                }
             }
             for _ in 0..<4 {
                 let d = collider.distance(x, z)

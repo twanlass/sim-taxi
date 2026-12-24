@@ -2780,6 +2780,11 @@ if (freeDrive && new URLSearchParams(window.location.search).get('laneassist') =
 if (freeDrive && new URLSearchParams(window.location.search).get('turnassist') === 'classic') {
   freeDrive.tune.turnDetent = 0;
 }
+// Corners clipped by the edge of the body are steered round, not snagged on (`nudgeRoundCorners` in
+// game/freedrive.js); `?corners=classic` meets them as walls.
+if (freeDrive && new URLSearchParams(window.location.search).get('corners') === 'classic') {
+  freeDrive.tune.cornerReach = 0;
+}
 // Off the arch (`bigAir` in game/freedrive.js): the hop, and Big Air with a kick in hand.
 // `?freeair=classic` drives over the arches flat.
 if (freeDrive && new URLSearchParams(window.location.search).get('freeair') === 'classic') {

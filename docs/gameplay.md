@@ -1754,6 +1754,16 @@ puts back the dark blurred well and the NES B and A discs.
   are untouched, and there is no thump or spark — with the drawn nose leaning up to 20° into the
   sidestep (`nudgeRoundPosts` in game/freedrive.js). Aimed dead at one it goes the roomier side,
   the right on a tie. `?ltrainposts=classic` drives through them.
+  Corners get the same sidestep (Tyler, 2026-12-24: "help the taxi not get stuck on building edges
+  and bridge edges"). A building's corner or a bridge's end met by the edge of the body read as a
+  head-on hit, because the field's normal off a corner points straight back down the car's line —
+  at Loco, the body's centreline 0.3 inside a corner's edge lost a quarter of its speed and 0.6 over
+  a bridge mouth stopped it dead on the bank. So within 6 units of where the body would touch, if a
+  sidestep of at most 1.1 (`cornerReach`, 🎛 Corner nudge) puts its line clear of everything for 4
+  units past that point, the car takes it at the columns' steady rate, finishing a unit early so it
+  does not cut across the rounded seam, and goes by untouched (`nudgeRoundCorners`). What makes a
+  corner is that clear line, so a long wall met at a slant or square on has none in reach and still
+  slides or stops as before. `?corners=classic` snags.
   The median's small trees, the flower beds and the lamp posts are driven through
   too, without shaking: a tree or a median bed the car drives into (body radius plus 0.55 of the
   crown's, or up against a big tree's trunk under the classic posts) throws 6

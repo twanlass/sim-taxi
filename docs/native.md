@@ -2421,6 +2421,13 @@ bake had that one key added in place (seed 71624, 18 columns) rather than re-bak
 the file is as stale or fresh as it was. Written off the web in the cloud and not compiled there.
 Not ported: `?ltrainposts=classic`.
 
+## Corners are steered round (port of `nudgeRoundCorners`)
+
+`FreeDrive.swift`'s `nudgeRoundCorners` is the web's line for line, run right after the columns'
+sidestep in the sub-step loop, against the same `FreeCollider` and feeding the same nose lean;
+`FreeTuning.cornerReach` is the web's 🎛 Corner nudge. Nothing new in `Data/game.json`: it reads only
+the collider. Written off the web in the cloud and not compiled there. Not ported: `?corners=classic`.
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is

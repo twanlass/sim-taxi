@@ -308,6 +308,9 @@ const WALL_TURN = 7;
 // So a hit within this cosine of the wall's own direction (60°) keeps all of its speed, redirected
 // along the wall, and only a squarer one gives it up, down to nothing head-on.
 const WALL_GLANCE = 0.5;
+// The most sideways a corner may move the body, units (`nudgeRoundCorners`): the body's own radius,
+// so a line aimed anywhere up to its centre on the corner's edge still goes by.
+export const CORNER_REACH = 1.1;
 
 /**
  * Every number above as one live object, which is what `update` reads — so the Drive panel
@@ -342,6 +345,8 @@ export const FREE_TUNING = Object.freeze({
   // the car keeps `smashKeep` of its speed going through. 9 is past cruise (8) and short of the
   // gas's top (16), so a nudge or a slide along it bounces off and a run at it on the gas does not.
   smashV: 9, smashKeep: 0.6,
+  // The most a corner may sidestep the body, units (`nudgeRoundCorners`); 0 snags as before.
+  cornerReach: CORNER_REACH,
   // Switches, as 0/1 so the panel's store keeps them with the numbers. `turnSteer`: the stick turns
   // the car (left is the car's left) rather than pointing it where the stick points on screen.
   // `invertSteer`: the stick's sideways push is mirrored, in either style (Tyler, 2026-11-25: "can
@@ -514,6 +519,84 @@ export function nudgeRoundPosts(x, z, mx, mz, step, R, posts, room = () => 0) {
     }
   }
   return { x: ox, z: oz };
+}
+
+// **Steered round, not snagged on: corners** (Tyler, 2026-12-24: "how might we use that to help the
+// taxi not get stuck on building edges and bridge edges"). The columns' sidestep, pointed at the
+// whole collider. A wall met square on stops the car and one met at a slant slides it (`WALL_GLANCE`),
+// and both are right — but a *corner* clipped by the edge of the body is neither: the car is aimed
+// past it, a few tenths of its own width short of clear, and the field's normal off a corner tip
+// points straight back down its line, so it reads as a head-on hit. Measured against a box corner
+// on the open road at Loco (22.1 u/s), the body's centreline 0 / 0.3 / 0.6 inside the corner's edge
+// left it at 0 / 16.6 / 22.0 u/s with a wall hit each time, and the same again for the end of a long
+// railing it was aimed alongside. So within `CORNER_LOOK` of where the body would first touch, if a
+// sidestep of at most `cornerReach` puts its line clear of everything for `CORNER_PAST` beyond that
+// point, it takes the sidestep at the columns' steady rate and goes by untouched. What decides
+// "corner" is that clear line, not any shape: a long wall met at a slant has none within reach (the
+// line clears it only `CORNER_PAST` further on for a slant under ~17°, and those are already
+// `CORNER_GLANCE` glances), and a wall met square has none at all, so both keep the wall model
+// as it was. Position only, like the columns: speed and heading are left alone. `?corners=classic`
+// (`cornerReach` 0) snags as before.
+/** How far ahead, past where the body's own radius would touch, a corner is looked for, units. */
+export const CORNER_LOOK = 6;
+/** How far past the point of contact the sidestepped line has to stay clear, units. */
+export const CORNER_PAST = 4;
+/** Air the sidestep leaves between the body and what it went round, units. */
+export const CORNER_MARGIN = 0.05;
+/**
+ * Only a contact at least this square to the line is steered round, as the cosine between the line
+ * and the field's normal there. 0.3 is ~17° off parallel: shallower than that the wall model slides
+ * it without losing speed and nothing needs steering.
+ */
+const CORNER_GLANCE = 0.3;
+/** The sidestep is done this far short of where the body would touch, units (see `take`). */
+const CORNER_EARLY = 1;
+const CORNER_STEP = 0.4;
+const CORNER_SIDE_STEP = 0.1;
+
+/**
+ * The sidestep round a corner for a body of radius `R` at (x, z) moving along the unit `(mx, mz)`
+ * by `step` this sub-step, in the field `f` (`createCollider`'s `{ distance, normal }`): the offset
+ * to add, `{ x, z }`, zero when nothing is ahead or nothing within `reach` gets it by.
+ */
+export function nudgeRoundCorners(x, z, mx, mz, step, R, f, reach = CORNER_REACH) {
+  const none = { x: 0, z: 0 };
+  if (reach <= 0) return none;
+  // Already against something (sliding along a railing, pushed out onto it last step): the wall model's.
+  if (f.distance(x, z) < R + CORNER_MARGIN * 0.5) return none;
+  let t = null;
+  for (let a = CORNER_STEP; a <= R + CORNER_LOOK; a += CORNER_STEP) {
+    if (f.distance(x + mx * a, z + mz * a) < R) { t = a; break; }
+  }
+  if (t == null) return none;
+  const n = f.normal(x + mx * t, z + mz * t);
+  if (!n || -(n.x * mx + n.z * mz) < CORNER_GLANCE) return none;
+  // + is the body's right, `(−mz, mx)`, as `nudgeRoundPosts` measures it.
+  const clear = (o) => {
+    const ox = -mz * o;
+    const oz = mx * o;
+    for (let a = 0; a <= t + CORNER_PAST; a += CORNER_STEP) {
+      if (f.distance(x + ox + mx * a, z + oz + mz * a) < R + CORNER_MARGIN) return false;
+    }
+    return true;
+  };
+  let want = null;
+  for (let o = CORNER_SIDE_STEP; o <= reach + 1e-9 && want == null; o += CORNER_SIDE_STEP) {
+    const r = clear(o);
+    const l = clear(-o);
+    if (r && l) {
+      // Both: the side with more room.
+      want = f.distance(x - mz * (o + R), z + mx * (o + R)) >= f.distance(x + mz * (o + R), z - mx * (o + R)) ? o : -o;
+    } else if (r) want = o;
+    else if (l) want = -o;
+  }
+  if (want == null) return none;
+  // The same steady rate as the columns, the share of what is left that this step's travel buys —
+  // but done `CORNER_EARLY` short of the contact. A corner in this field is rounded (`WALL_SMOOTH`),
+  // and a sidestep timed to finish *at* the contact cuts across the curve on its way out: against a
+  // bridge's end, finishing on the contact kept the speed and still scraped the curve a frame.
+  const take = t - CORNER_EARLY > step ? step / (t - CORNER_EARLY) : 1;
+  return { x: -mz * want * take, z: mx * want * take };
 }
 
 /** Signed distance from (x, z) to an axis-aligned box: negative inside. */
@@ -1610,7 +1693,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     let impact = 0;
     // And into a breakable wall it went through, u/s, or 0.
     let smashed = 0;
-    // The sidestep round the columns this frame, summed, for the lean.
+    // The sidestep round the columns and the corners this frame, summed, for the lean.
     let nudgeX = 0;
     let nudgeZ = 0;
     for (let k = 0; k < steps; k++) {
@@ -1626,6 +1709,17 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
         z += n.z;
         nudgeX += n.x;
         nudgeZ += n.z;
+      }
+      // ...and round any corner it is about to clip, before the wall model meets it head-on.
+      if (tune.cornerReach > 0) {
+        const sp = Math.hypot(wx, wz);
+        if (sp > STOPPED_V) {
+          const n = nudgeRoundCorners(x, z, wx / sp, wz / sp, (sp * dt) / steps, R, roads, tune.cornerReach);
+          x += n.x;
+          z += n.z;
+          nudgeX += n.x;
+          nudgeZ += n.z;
+        }
       }
       // A few passes: a push out of one wall can land in the rounded seam of the next.
       for (let pass = 0; pass < 4; pass++) {

@@ -502,6 +502,60 @@ taxi.stickNudge = 0;
       const q = nudgeRoundPosts(0.3, 0, null, null, 0, NUDGE_BODY, [{ x: 0, z: 0, r: FOOT }]);
       check('a body standing on a column is put out of it', Math.abs(Math.hypot(0.3 + q.x, q.z) - (C + NUDGE_MARGIN)) < 1e-9);
     }
+    // A corner the body is about to clip is steered round too (`nudgeRoundCorners`): a bridge's mouth
+    // met at Loco with the body's flank over the bank goes onto the deck at full speed with no wall
+    // hit, where `cornerReach` 0 (`?corners=classic`) stops it on the bank. Aimed square at the bank
+    // well clear of the deck, nothing within reach gets it by and it stops either way.
+    {
+      const field = createCollider(net);
+      const banks = riverBanks();
+      const zm = (banks.z0 + banks.z1) / 2;
+      let x0 = null;
+      let span = null;
+      for (let x = lineX(0) - 5; x <= lineX(GRID_I) + 5 && !span; x += 0.05) {
+        const open = field.distance(x, zm) > 0;
+        if (open && x0 == null) x0 = x;
+        if (!open && x0 != null) span = [x0, x];
+      }
+      const mid = (span[0] + span[1]) / 2;
+      const half = (span[1] - span[0]) / 2;
+      const yawS = -Math.PI / 2;   // heading +z, into the river from its north bank
+      const mouth = (dx, reach) => {
+        const drive = createFreeDrive({ tune: { ...CRUISE(), bigAir: 0, assistDeg: 0, settle: 0, cornerReach: reach }, taxi, toScreen,
+          live: () => true, stick: () => push, net, locoSpeed: () => boostCruise() });
+        drive.update(STEP);
+        drive.place(mid + dx, banks.z0 - 14, yawS);
+        taxi.boost = true;
+        taxi.braking = false;
+        taxi.stalled = false;
+        hold(yawS);
+        taxi.v = boostCruise();
+        let hits = 0;
+        let slowest = Infinity;
+        for (let t = 0; t < 1.2; t += STEP) {
+          drive.update(STEP);
+          if (taxi.freeWallHit) hits += 1;
+          if (t > 0.05) slowest = Math.min(slowest, taxi.v);
+        }
+        const z = taxi.z;
+        push = null;
+        taxi.boost = false;
+        return { hits, slowest, z };
+      };
+      // The flank 0.9 over the bank (0.4 over only grazes it): `half - bodyR + 0.9` off the deck's middle.
+      const clip = half - FREE_TUNING.bodyR + 0.9;
+      for (const side of [1, -1]) {
+        const snag = mouth(side * clip, 0);
+        const by = mouth(side * clip, FREE_TUNING.cornerReach);
+        check(`a bridge mouth clipped by the flank (${side > 0 ? 'east' : 'west'}) snags with no corner nudge`, snag.slowest < 1 && snag.z < banks.z0,
+          `slowest ${snag.slowest.toFixed(1)} u/s, stopped at z ${snag.z.toFixed(1)}`);
+        check('...and with it goes onto the deck at full Loco, untouched', by.hits === 0 && by.slowest > boostCruise() - 0.3 && by.z > banks.z0 + 8,
+          `${by.hits} hits, slowest ${by.slowest.toFixed(1)} u/s, z ${by.z.toFixed(1)}`);
+      }
+      const square = mouth(half + 4, FREE_TUNING.cornerReach);
+      check('aimed square at the bank clear of the deck, it still stops', square.slowest < 1 && square.z < banks.z0,
+        `slowest ${square.slowest.toFixed(1)} u/s, z ${square.z.toFixed(1)}`);
+    }
     // A pavement is open ground and a building is not.
     console.log(`free quarter turn at Loco: nose round in ${roundAt?.toFixed(2)}s, ${carried.toFixed(1)} units carried, course back on the nose ${settled?.toFixed(2)}s later`);
     // The first spot off the side of any lane that is not road and not river or coast.
