@@ -295,7 +295,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?route=classic` | The route stops dead at the rider's kerb, with no stub past the pickup | #480 | [gameplay.md](gameplay.md) |
 | `?newmove=classic` | New Move cards mid-run instead of after the run | #493 | [gameplay.md](gameplay.md) |
 | `?moveexit=classic` | The after-run New Move card closes back onto the run-end table and its Play again, instead of starting the next run | | [gameplay.md](gameplay.md#new-move-unlocked-the-overtake-u-turn-and-drift-cards) |
-| `?cashstack=classic` | No pile of notes beside the cash counter | | [gameplay.md](gameplay.md#the-cash-stack) |
+| `?cashstack=classic` | No pile of notes beside the cash counter. `=side` looks at the pile nearly edge-on instead of from above | | [gameplay.md](gameplay.md#the-cash-stack) |
 | `?edgepie=classic` | A waiting rider off screen gets the flat pin with a copy of their pie, rather than their own 3D pie slid to the frame edge with a small arrow beside it | | [rendering.md](rendering.md#off-screen-fare-pointers) |
 | `?pinhide=classic` | A waiting rider's off-screen pin stays up until their disc is inside the arrows' edge band (72px in under Joystick mode), rather than coming down as soon as the rider is on screen | | [rendering.md](rendering.md#off-screen-fare-pointers) |
 | `?markers=classic` | Waiting riders' off-screen marks are arrows like the drop-off's, rather than a pin with the rider's pie in it | | [rendering.md](rendering.md#off-screen-fare-pointers) |

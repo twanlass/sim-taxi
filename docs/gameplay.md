@@ -2771,22 +2771,29 @@ touched. `?poptext=classic` puts the shadow back.
 
 ### The cash stack
 
-A little pile of notes stands beside the counter (`game/cashstack.js`; `?cashstack=classic` drops
-it). It follows the number on the counter rather than the run's total, so notes land one at a time
-as a fare rolls the digits up, and lift off the top as a charge rolls them down.
+A loose pile of banknotes stands beside the counter (`game/cashstack.js`; `?cashstack=classic` drops
+it). It follows the number on the counter rather than the run's total, so notes flutter down from
+off the top of the screen as a fare rolls the digits up, and fly back off it as a charge rolls them
+down.
 
+- **The look** is a printed face (pale paper, dark border, portrait oval, a `$` in each corner) on
+  notes that are each turned and slid a little, so the ones below show their print at the corners.
+  The first cut was solid green slabs in paper-banded bundles and read as bricks. It is a 2D canvas:
+  the view is orthographic, so a flat note at any angle is one affine `drawImage`, and a bent one is
+  a few strips. `?cashstack=side` looks at the pile nearly edge-on, which shows curl but no faces.
 - **Height** is about √money (`notesFor`): $24 is 5 notes, $400 is 18, $1,200 is 32, and 36 is the
   cap, at about $1,500. In a straight line either the first fares add nothing or a good run leaves
-  the top of the screen. Each full ten notes wears a paper band.
+  the top of the screen.
 - **Sway** comes from the taxi's own cornering (speed × yaw rate). A left turn throws the pile right.
   Two springs: `tilt` leans the whole pile, and a softer `bend` curves it, so the top lags and
-  overshoots. A crash kicks it. It starts at 10 notes and is full strength at 26, so a short pile
-  sits still. Reduced motion turns it off.
-- **Notes run on the page's clock and the sway on the sim's.** Money spent while the world is held
-  still comes off at once; slow motion slows the wobble.
+  overshoots. It starts at 10 notes and is full strength at 26. The top three notes also lift at the
+  ends in the wind of driving, and a crash hops the top six off the pile and back. Reduced motion
+  turns all of it off.
+- **Falling notes run on the page's clock and the sway on the sim's.** Money spent while the world is
+  held still leaves at once; slow motion slows the wobble.
 - Its base sits a little under the cash row, to fit a full pile under the top of the screen. Where
-  something else uses that space (Story's day goal, the shift bar in portrait) it stands on the row
-  at three quarters size.
+  something else uses that space (Story's day goal, the shift bar in portrait) it stands on the row,
+  smaller.
 
 ### The combo meter
 
