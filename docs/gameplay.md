@@ -3017,9 +3017,28 @@ with no clocks the kerb choice is mostly "the nearest one", and the skill is all
 
 **Off duty, the city offers one world event** (game/breakevents.js, Tyler, 2026-12-24: "in between
 shifts, we bring back the world events"). There is no menu: the player drives into the garage, or to
-the event, or neither, while the 20 s count down. The violet racer turns up near the taxi, or the bank
-rider appears on the steps under the purple "!". The order is shuffled once a run and cycled, so
-neither repeats before the other has had a break. The countdown stops while the garage, a race or a
+the event, or neither, while the 20 s count down. The violet racer turns up near the taxi, the bank
+rider appears on the steps under the purple "!", or one of the two events built for the breaks:
+
+- **The lunch rush** (game/lunchrush.js; Tyler: "a busy lunch time delivery; you pick up ~3 burgers and
+  need to drop them around town"). A food order stands on the burger joint's own corner under the
+  purple "!". Drive onto it and three cyan courier pads light up two to five blocks away, on corners
+  the courier could use (`offDutyCorner`). Each pad reached pays $20 (`BAG_PAY`), all three inside the
+  shared 60 s clock (`COLD_SECONDS`) add $40 (`CLEAR_BONUS`); the shift bar reads "Lunch rush · 2 bags
+  · 31" meanwhile and the big edge arrow points at the nearest pad. Out of time, the rest are binned at
+  no cost. Cities with no burger joint never offer it; `?lunchrush=classic` leaves it out.
+- **Santa's sleigh** (game/santarun.js, December and January only; Tyler: "santa fly over the city and
+  presents rain down landing in the streets for collection. even more fun if the ground is covered in
+  snow!!"). A present stands on a corner two or three blocks from the taxi under the "!", and the snow
+  sweeps in from a corner of the island at nine times its usual rate (`snowIn` in weather.js, the far
+  corner covered in ~16 s). Drive onto the present and the sleigh (geometry/sleigh.js: Santa, four
+  reindeer, the lead one's red nose) flies in low over the taxi and throws twelve presents that arc
+  down and bounce onto lanes near it, never a roof or the river. Each one driven through pays $10
+  (`PRESENT_PAY`); whatever is still lying in the road after 30 s (`COLLECT_SECONDS`) sinks into the
+  snow. The shift bar reads "Presents · 4/12 · 22". `?santaevent=classic` leaves it out.
+
+The prices and clocks of both are untuned first guesses. The order is shuffled once a run and cycled,
+so no event repeats before every other has had a break. The countdown stops while the garage, a race or a
 getaway has the taxi (`errand` in fares.js, `holdBreak` in waves.js), so an event never eats the break
 or the next shift's clock, and what is left of the break runs after it. An event nobody took leaves
 as the shift starts, at no cost. A getaway keeps its own clock and does not count toward the quota; an
