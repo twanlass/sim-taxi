@@ -22,7 +22,7 @@ import { createRobbery } from '../src/game/robbery.js';
 import { findRoute, planOrigin, chainSeconds } from '../src/game/route.js';
 import { createBoost, BOOST_FARE_REWARD } from '../src/game/boost.js';
 import { createCollisions, TAXI_HP } from '../src/sim/collisions.js';
-import { isCityConnected } from '../src/city/grid.js';
+import { GRID_I, GRID_J, isCityConnected } from '../src/city/grid.js';
 
 // Pinned, and deliberately *not* `difficulty.carCount()`: the density ramp is pushed into the sim
 // by main.js, and letting it move here would mean every fare number below was also measuring a
@@ -207,13 +207,26 @@ export function play(runSeed, citySeed,
       traffic,
       onBoard: (fare) => {
         robbed += 1;
-        const route = findRoute(planOrigin(taxi), fare.target);
-        if (route === null) routeFailures += 1;
-        else { taxi.route = route; taxi.routeConsumed = false; }
         pending = null;
+        // A heat chase opens with nowhere to be: `flee` drives it until the drop-off appears.
+        if (fare.hot) taxi.route = [];
+        else driveAt(fare.target);
       },
+      onCooled: (fare) => driveAt(fare.target),
     })
     : null;
+  function driveAt(target) {
+    const route = findRoute(planOrigin(taxi), target);
+    if (route === null) routeFailures += 1;
+    else { taxi.route = route; taxi.routeConsumed = false; }
+  }
+  // Losing the police, this player's way: a corner off the road it is on, again and again.
+  function flee() {
+    if (taxi.route.length) return;
+    const step = (v, max, up) => (v + up < 0 || v + up > max ? v - up : v + up);
+    const n = Math.floor(elapsed * 60);
+    driveAt({ i: step(taxi.i, GRID_I, n % 2 ? 1 : -1), j: step(taxi.j, GRID_J, n % 3 ? 1 : -1) });
+  }
 
   while (fares.state.delivered < FARES && !fares.state.gameOver && elapsed < 4000) {
     if (boost) {
@@ -240,6 +253,7 @@ export function play(runSeed, citySeed,
     // Before the fare loop, same as main.js — a robber who gets in on this frame is on the board
     // before `fares.update` snapshots it.
     robbery?.update(STEP);
+    if (fares.carrying()?.hot) flee();
     const events = fares.update(STEP, taxi);
     elapsed += STEP;
 
@@ -281,7 +295,7 @@ export function play(runSeed, citySeed,
     // Re-chosen every quarter second as well as on every event: a rider the player has not gone for
     // yet can drop out of reach just by waiting, and a fresh one can turn up that is.
     const tick = Math.floor(elapsed * 4) !== Math.floor((elapsed - STEP) * 4);
-    const job = (events.length || tick) && !fares.directed() ? nextJob() : null;
+    const job = (events.length || tick) && !fares.carrying()?.hot && !fares.directed() ? nextJob() : null;
     if (job && job !== pending && !job.directed) {
       // How many riders were on the kerb when this one was chosen — the read on whether the board
       // is offering a choice at all. Counted once per kerbside pick.

@@ -3534,27 +3534,39 @@ and a getaway that opened on a dry tank was a chase the taxi could not win on sp
 whose cruise ceiling sits above an unboosted taxi's. Filling it keeps the event's choice — boost
 and risk the wreck, or hold off and risk the clock — a choice.
 
-### Checkpoints on the way
+### Losing the police
 
-`ROBBER_CHECKPOINTS` in `game/fares.js`. A getaway is not one leg: the taxi has to touch **four
-checkpoints** before the drop-off, and each one pours the boost tank full again (`'checkpoint'` in
-main.js, the same pour as the boarding tank) with a "Checkpoint 1/4" rising off the cab. The mark
-the taxi is driving at *is* the checkpoint — a **white** ring rather than one in the clock's
-colour, with a dot in the middle that grows out and fades, over and over (`setWaypoint` in
-geometry/targetring.js), so a waypoint never reads as the end of the trip. (A diamond was tried
-first and read as another fare crystal.) It hops on to the next corner on arrival, turning back
-into the ordinary ring for the drop-off, and the route
-re-dispatches itself. The clock keeps running straight through; only the drop-off pays.
+`runHeat` in `game/robbery.js`, `reveal` in `game/fares.js`, `game/heatmeter.js`. The robber gets in
+**hot**, with nowhere to be dropped: no ring, no route band, no edge arrow. The **heat meter** takes
+the [shift bar](#the-shift)'s place at the top of the screen and runs down only while **no cop can
+see the taxi**. When it is empty, "Lost them!" rises off the cab and the drop-off appears
+`HIDEOUT_MIN`–`HIDEOUT_MAX` (2–4) blocks away, on one of the corners furthest from the nearest cop.
+It stays there: being seen again on the way does not take it back. (Tyler, 2026-12-24;
+`?getaway=classic` is the [four checkpoints](gameplay-history.md#the-getaways-checkpoints).)
 
-The drop-off is drawn first, exactly as before (the far side of the map), and the checkpoints
-between it and the bank by random darts: every leg at least 3 blocks so a checkpoint is somewhere
-to drive *to*, and the whole chain at most 3 blocks per checkpoint longer than the straight
-getaway, because a longer getaway is paid for out of every kerbside clock that runs while it does.
-Every leg is budgeted into the robber's one clock, so the 60% over the driving still holds. A board
-too full for four gets fewer.
+- **Seeing** is the patrol's test: a clear line over the city's height field (`groundLineClear`),
+  within `SIGHT_RANGE`, one block. The way out is corners and distance, not speed alone.
+- **The meter** empties in `HEAT_COOL` = 7 s out of sight, not necessarily in one go. A sighting
+  puts back `HEAT_RISE` = 0.05 a second. It holds full until a cop has first seen the taxi
+  (`HEAT_ARRIVE`, 12 s at most), since the police arrive from off screen.
+- **A blind police force acts blind.** Out of sight, the fleet drives to the junction where it last
+  saw the taxi, nobody is sent in behind it and no roadblock goes up. The helicopter's searchlight
+  waits over that junction too.
+- **A cop shaken off stays off for a while**: `HEAT_ENTRY_GAP`, 7 s between arrivals.
+- The label says which way it is going: red "Lose the cops", blue "Out of sight".
+  The [siren](#the-chase) winds down with it.
 
-Measured over 38 cities, with four: the driving goes from a median 41.5s to 99.7s (×2.45, worst
-×3.9), and the robber's clock sits at a median 190s. (Two checkpoints measured 68.4s, ×1.74.)
+There is no refill on the way, unlike the checkpoints: the boarding tank and the pill's own regen
+are what there is. Measured with `node tools/heat.mjs` (8 staged getaways a row, 60 s each):
+
+| | full tank | off the pill |
+|---|---|---|
+| one route across town | 8 of 8 lost, median 9 s | 1 of 8 |
+| turning at every junction | 6 of 8, median 17 s | 1 of 8 |
+| lapping one block | 2 of 8 | 0 of 8 |
+
+That taxi keeps to lanes and signals and never drifts, so read it as an order rather than a
+prediction for a player on the stick.
 
 **The rest of the board steps aside while it runs** (`concealed` in game/fares.js). Every rider
 waiting on the kerb is hidden — figure, crystal, disc, edge arrow, finder chip, tap target — with
@@ -3562,18 +3574,6 @@ their clock **held**, and nobody new spawns; the courier's pads go too (`conceal
 game/parcels.js), and driving over one does nothing. The clock is held *because* they are hidden: a
 rider the player cannot see must not be able to time out and end the run. They come back exactly
 as they were when the getaway ends, whichever way it ends.
-
-**Each checkpoint calls in another cop** (`wanted` in game/robbery.js): the fleet is
-`POLICE_FLEET` at the bank and one more per checkpoint touched, up to `POLICE_REINFORCEMENTS`, each
-arriving behind the taxi through the ordinary top-up. Both the top-up and the recycle wait on one
-gap clock, so the top-up ticks it itself and goes first; otherwise it loses every race to the
-recycle and only fires while no cop is lost.
-
-Four checkpoints were expensive for the board before the riders stepped aside: 9.9 fares · $237 at
-a 1.5s reaction against 12.7 · $358 with no checkpoints, over 30 paired autoplay runs. With the
-board held they **gain**: 14.2 fares · $406 at 1.5s and 15.7 · $439 at 4s — a getaway is now a
-paid breather for the kerb. If that reads as too generous, the lever is to let the clocks run at a
-fraction rather than hold.
 
 ### The robber's line
 
@@ -3775,6 +3775,9 @@ under the bank rider the rate is set by `BANK_CHANCE`, its cooldown and the coin
 
 ### The getaway runs across town
 
+**`?getaway=classic` only**: the default draws its drop-off near the taxi once the police have
+[lost it](#losing-the-police).
+
 `pickFarthest` scores every free junction by block distance from the bank and draws the drop-off
 from the furthest band — the furthest, or `ROBBER_DROPOFF_SPREAD` = 1 short of it, so one city's
 robberies do not all end on the same kerb. It is filtered through the same predicate as every other
@@ -3877,8 +3880,8 @@ The gates, and each is there for its own reason:
 
 `enterPolice(n, near)` in `sim/traffic.js` brings `POLICE_FLEET` (4) cop cars onto the map from off
 screen, as near the bank as the camera allows, in the police two-tone (light-blue `policeBody`,
-white cab) with a light bar on the roof; each checkpoint calls in one more, up to
-`POLICE_REINFORCEMENTS`. They are real vehicles at the tail of the ambient pool, and they leave the
+white cab) with a light bar on the roof (`?getaway=classic`: each checkpoint calls in one more, up
+to `POLICE_REINFORCEMENTS`). They are real vehicles at the tail of the ambient pool, and they leave the
 same way — see [cop cars in ambient traffic](traffic.md#cop-cars-in-ambient-traffic). History (the
 repaint this replaced): [the police](gameplay-history.md#the-police).
 
@@ -4041,9 +4044,10 @@ the robber gets out.
 ### The police helicopter
 
 `game/policeheli.js`, the `police` livery in `geometry/helicopter.js`, `heliTarget` in `main.js`.
-Once the taxi makes its **first checkpoint** a police helicopter flies in from the far side of the
+Once the alarm is up (`?getaway=classic`: from the first checkpoint) a police helicopter flies in from the far side of the
 city and holds station behind the cab and a little toward the camera, with its searchlight on it,
-until the drop-off. There it moves over the robber on the corner for the standoff, follows the car
+until the drop-off, or over the junction the police last saw the cab at while they have
+[lost it](#losing-the-police). At the drop-off it moves over the robber on the corner for the standoff, follows the car
 the robber is put in for a few seconds as it pulls away, and leaves the island.
 
 It is **cinematic only**. Nothing in the robbery, the arrest or the patrol reads it, and it cannot
