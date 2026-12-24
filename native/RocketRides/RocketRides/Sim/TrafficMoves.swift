@@ -510,6 +510,8 @@ func stageCar(_ car: Car, _ x: Double, _ z: Double, _ yaw: Double) {
     car.prevTravelled = car.travelled
     car.prevSteerYaw = yaw
     car.kerbLift = 0
+    car.kerbRoll = 0
+    car.kerbPitch = 0
     car.stageSignal = nil
     car.stageLampsOff = false
     car.knock = nil
@@ -523,6 +525,8 @@ func stageCar(_ car: Car, _ x: Double, _ z: Double, _ yaw: Double) {
     if !placeCar(car, d, i, j, back) { return false }
     car.staged = false
     car.kerbLift = 0
+    car.kerbRoll = 0
+    car.kerbPitch = 0
     car.stageSignal = nil
     car.stageLampsOff = false
     return true

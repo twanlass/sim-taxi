@@ -5412,6 +5412,10 @@ projection, and what keeps it in front of the building at that pixel) and resize
 the arrow's size (Tyler: "scaled down to match the arrow"), both ramped over the first 36px so
 neither steps. A separate small arrow (`.is-edge`, 32px) stands at
 the pie's rim aimed at the rider's disc, and fades out over 24px as the disc comes into frame.
+Two riders off in nearly the same direction would clamp to the same spot, so the parked pies are
+spread along the band (`spreadAlongBand`): any run closer than 48px round the band's perimeter is
+laid out at exactly 48px about its own middle. It is continuous, so a pair eases apart rather than
+jumping, and two pies crossing swap through a point where neither moves (Tyler, 2026-12-24).
 
 **Two kinds, two shapes, and they are exclusive.** The drop-off is an arrow; a waiting rider is a
 **pin** (`PIN_SVG`, `.is-pin`, 40px): a round head with a nub aimed at their corner, and in the head a

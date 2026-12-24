@@ -609,6 +609,12 @@ spring's velocity, the side and size off a hash of the bump's count (repeatable,
 drawn), scaled with speed so a crawl is smooth. None in the air or during a landing bounce, which has
 its own [suspension](#the-suspension). `?suspension=classic` turns both off.
 
+And under the stick, **kerbs**: `freedrive.js` lifts each wheel on its own (`KERB_TRACK`, at the
+drawn taxi's four contact points), so the body's height is their mean and it tilts by the difference.
+One side up on the pavement leans the taxi toward the road; nosing up the kerb pitches it up and
+then settles as the rear follows. That tilt goes onto the rotation after the sagitta lift, because
+the mean height already keeps the low wheels on the road. `?kerblean=classic` lifts it flat.
+
 ### Wheel size and ride height
 
 `src/geometry/wheels.js` owns both, and owns them for every vehicle in the game. It is a module of
