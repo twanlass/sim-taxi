@@ -247,6 +247,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?laneassist=classic` | Joystick mode's lane assist back to its old strength (0.8, 15° of bend, 2.5/s) from full (1, 22°, 3.5/s) | | [gameplay.md](gameplay.md#steering) |
 | `?freestops=classic` | Joystick mode without driving into the stops: the drive-throughs and the garage only take the taxi on a tap, and the garage door stays shut until the visit | | [gameplay.md](gameplay.md#steering) |
 | `?routelive=classic` | Joystick mode's route band stays fixed from the pickup rather than re-routing from the taxi as it drives | | [gameplay.md](gameplay.md#steering) |
+| `?candycane=classic` | Santa's route band painted in the fare's clock colour like any other, not red and white candy cane stripes | | [gameplay.md](gameplay.md#the-route-band-wears-it-too) |
 | `?routedir=classic` | Joystick mode's route band without the arrowheads flowing toward the drop-off | | [gameplay.md](gameplay.md#steering) |
 | `?offmarkers=classic` | Joystick mode's off-screen arrows at the old size and 36px from the edge, rather than bigger and 72px in | | [gameplay.md](gameplay.md#steering) |
 | `?creep=classic` | Joystick mode's stick does nothing to a car off the gas, instead of creeping it toward where the stick points | | [gameplay.md](gameplay.md#steering) |

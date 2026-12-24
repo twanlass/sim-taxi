@@ -4822,6 +4822,8 @@ else if (snow) {
  * `uGrab` in game/routeline.js) rather than replacing it, so a re-route still says whose clock it
  * is spending while the player is holding it.
  */
+// `?candycane=classic`: Santa's band wears the clock like any other fare's.
+const CANDY_BAND = new URLSearchParams(window.location.search).get('candycane') !== 'classic';
 function paintRouteBand() {
   // A route sent *at* a package end — the empty-seat dispatch, see `divertToParcel` — wears the
   // courier's own cyan: a package has no clock, so an urgency hue would be reporting a countdown
@@ -4831,11 +4833,20 @@ function paintRouteBand() {
   // clock the drive is spending is still the rider's.
   const target = traffic.taxi.pendingTarget;
   if (target && parcels?.state.parcels.some((p) => p.target === target)) {
+    routeLine.setCandy(false);
     routeLine.setColor(parcels.colorOf());
     return;
   }
   const job = fares.directed();
-  routeLine.setColor(job ? fares.colorOf(job) : PALETTE.routeLine);
+  // Santa's trip is a candy cane (Tyler, 2026-12-24), on the way to him and with him aboard; steered,
+  // the band only exists once he is in the cab, and no fare is `directed` then. The stripes are
+  // multiplied into the band's colour, so it is painted white under them. They stand in for the
+  // clock's hue, which costs little: he waits without a pie and costs no strike, and once he is
+  // aboard the drop-off disc and crystal still wear the clock.
+  const candy = CANDY_BAND && !!fares.job()?.santa;
+  routeLine.setCandy(candy);
+  if (candy) routeLine.setColor('#FFFFFF');
+  else routeLine.setColor(job ? fares.colorOf(job) : PALETTE.routeLine);
 }
 
 // Drag the band to send the taxi round a different way. Declared here so the picker and the

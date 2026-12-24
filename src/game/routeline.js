@@ -747,6 +747,27 @@ const CHEVRON_SPEED = 4;
 const CHEVRON_BOOST = 0.3;
 const CHEVRON_WHITEN = 0.25;
 
+// Candy cane: Santa's band (`setCandy`; Tyler, 2026-12-24: "lets make the path marker a striped
+// candy cane"). Red and white stripes slanted across the band, CANDY_PERIOD units of road per red +
+// white pair, the slant CANDY_SLANT units along per half-width across so they read as a cane's
+// spiral and not as a ladder. They roll toward the destination at CANDY_SPEED, the same direction
+// cue the pulse and the chevrons give, so the chevrons stand down while it is on (a white arrowhead
+// across a white stripe is invisible, and across a red one it is a pink smudge). CANDY_EDGE is the
+// stripe edge's softness, in fractions of a period: enough to stop it crawling at play zoom (one
+// world unit is ~7.7px), not so much it goes pink in between.
+//
+// The band's ordinary 0.38 alpha is a tint, and a candy cane is not a tint: at that weight the red
+// over dark asphalt read as rust. CANDY_ALPHA multiplies the envelope (capped at 1), so the ends
+// still fade, the sweep still rolls out and the grab still lifts it.
+const CANDY_PERIOD = 3.2;
+const CANDY_SLANT = 1.2;
+const CANDY_SPEED = 2;
+const CANDY_EDGE = 0.05;
+const CANDY_ALPHA = 2.1;
+const CANDY_RED = new THREE.Color(PALETTE.candyRed);
+const CANDY_WHITE = new THREE.Color(PALETTE.candyWhite);
+const glslVec3 = (c) => `vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)})`;
+
 // A freshly routed band sweeps in from the car rather than appearing whole — the same reasoning
 // as the pulse: a static object popping into existence reads as "the UI updated", not "the taxi is
 // headed there now". A fixed *speed* rather than a fixed duration is what makes it read as one
@@ -838,6 +859,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
       uGrabDist: { value: 0 },
       uStop: { value: 1e9 },
       uChevron: { value: 0 },
+      uCandy: { value: 0 },
     },
     vertexShader: /* glsl */`
       attribute float aDist;
@@ -870,6 +892,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
       uniform float uGrabDist;
       uniform float uStop;
       uniform float uChevron;
+      uniform float uCandy;
       varying float vDist;
       varying float vSide;
       #include <colorgrade_pars_fragment>
@@ -883,6 +906,13 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
       const float CHEVRON_SPEED = ${CHEVRON_SPEED.toFixed(4)};
       const float CHEVRON_BOOST = ${CHEVRON_BOOST.toFixed(4)};
       const float CHEVRON_WHITEN = ${CHEVRON_WHITEN.toFixed(4)};
+      const float CANDY_PERIOD = ${CANDY_PERIOD.toFixed(4)};
+      const float CANDY_SLANT = ${CANDY_SLANT.toFixed(4)};
+      const float CANDY_SPEED = ${CANDY_SPEED.toFixed(4)};
+      const float CANDY_EDGE = ${CANDY_EDGE.toFixed(4)};
+      const float CANDY_ALPHA = ${CANDY_ALPHA.toFixed(4)};
+      const vec3 CANDY_RED = ${glslVec3(CANDY_RED)};
+      const vec3 CANDY_WHITE = ${glslVec3(CANDY_WHITE)};
       const float GRAB_LIFT = ${GRAB_LIFT.toFixed(4)};
       const float GRAB_FOCUS = ${GRAB_FOCUS.toFixed(4)};
       const float GRAB_GLOW = ${GRAB_GLOW.toFixed(4)};
@@ -910,6 +940,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
         float onward = mix(1.0, ONWARD_DIM, smoothstep(uStop - ONWARD_EASE, uStop + ONWARD_EASE, vDist));
 
         float envelope = uOpacity * (1.0 + held) * head * tail * reveal * onward;
+        envelope *= mix(1.0, CANDY_ALPHA, uCandy);
 
         // Position relative to the *destination* end, not the car end. vDist is measured from the
         // car, so it (and uLength) both shrink every frame the taxi drives — using it directly
@@ -929,12 +960,19 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
         // Chevrons: edges swept back behind the middle, so each stripe points at the destination.
         float cp = fract((travel + abs(vSide) * CHEVRON_SWEEP - uTime * CHEVRON_SPEED) / CHEVRON_PERIOD);
         float chev = smoothstep(0.0, 0.06, cp) * (1.0 - smoothstep(CHEVRON_WIDTH, CHEVRON_WIDTH + 0.06, cp));
-        float chevLift = uChevron * chev * envelope * CHEVRON_BOOST;
+        float chevLift = uChevron * (1.0 - uCandy) * chev * envelope * CHEVRON_BOOST;
+
+        // Candy cane: a soft-edged square wave across the slanted stripes, white in the first half.
+        // Multiplied into uColor, which main.js holds at white for Santa, so the bloom pass, which
+        // scales uColor by its intensity, dims the stripes along with everything else.
+        float sp = fract((travel + vSide * CANDY_SLANT - uTime * CANDY_SPEED) / CANDY_PERIOD);
+        float white = smoothstep(0.0, CANDY_EDGE, sp) * (1.0 - smoothstep(0.5, 0.5 + CANDY_EDGE, sp));
+        vec3 paint = mix(uColor, uColor * mix(CANDY_RED, CANDY_WHITE, white), uCandy);
 
         // Clamped: the lift and the pulse crest can both be on the same fragment, and together they
         // run past 1. Premultiplying an alpha over 1 paints a colour brighter than the paint.
         float a = min(1.0, envelope + boost + chevLift);
-        vec3 rgb = mix(uColor, vec3(1.0), min(1.0, boost + chevLift * CHEVRON_WHITEN + uGrab * focus * GRAB_WHITEN));
+        vec3 rgb = mix(paint, vec3(1.0), min(1.0, boost + chevLift * CHEVRON_WHITEN + uGrab * focus * GRAB_WHITEN));
         gl_FragColor = vec4(rgb, a);
         #include <colorspace_fragment>
         #include <colorgrade_fragment>
@@ -1162,6 +1200,8 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
     hide: () => { mesh.visible = false; },
     /** Arrowheads flowing toward the destination, on or off (`CHEVRON_*`). */
     setChevrons: (on) => { material.uniforms.uChevron.value = on ? 1 : 0; },
+    /** Red and white candy cane stripes for Santa's trip (`CANDY_*`); paint the band white with it. */
+    setCandy: (on) => { material.uniforms.uCandy.value = on ? 1 : 0; },
     /** How strongly the band is laid down — the street racer's ghost route wears a fainter one. */
     setOpacity: (v) => { material.uniforms.uOpacity.value = v; },
   };
@@ -1191,15 +1231,20 @@ function routeNodeMaterial(uniforms) {
   const focus = exp(off.mul(off).negate()).toVar();
   const held = u.uGrab.mul(focus.mul(GRAB_FOCUS).add(GRAB_LIFT));
   const onward = mix(1.0, ONWARD_DIM, smoothstep(u.uStop.sub(ONWARD_EASE), u.uStop.add(ONWARD_EASE), dist));
-  const envelope = u.uOpacity.mul(held.add(1)).mul(head).mul(tail).mul(reveal).mul(onward).toVar();
+  const envelope = u.uOpacity.mul(held.add(1)).mul(head).mul(tail).mul(reveal).mul(onward)
+    .mul(mix(1.0, CANDY_ALPHA, u.uCandy)).toVar();
   const theta = fract(dist.sub(u.uLength).sub(u.uTime.mul(PULSE_SPEED)).div(PULSE_PERIOD)).mul(2 * Math.PI);
   const pulseBoost = pow(max(0.0, cos(theta).mul(0.5).add(0.5)), PULSE_SHARPNESS).mul(envelope).mul(PULSE_BOOST);
   const cp = fract(dist.sub(u.uLength).add(abs(side).mul(CHEVRON_SWEEP)).sub(u.uTime.mul(CHEVRON_SPEED)).div(CHEVRON_PERIOD));
   const chev = smoothstep(0.0, 0.06, cp).mul(float(1).sub(smoothstep(CHEVRON_WIDTH, CHEVRON_WIDTH + 0.06, cp)));
   const boost = pulseBoost.toVar();
-  const chevLift = u.uChevron.mul(chev).mul(envelope).mul(CHEVRON_BOOST).toVar();
+  const chevLift = u.uChevron.mul(float(1).sub(u.uCandy)).mul(chev).mul(envelope).mul(CHEVRON_BOOST).toVar();
+  const sp = fract(dist.sub(u.uLength).add(side.mul(CANDY_SLANT)).sub(u.uTime.mul(CANDY_SPEED)).div(CANDY_PERIOD));
+  const white = smoothstep(0.0, CANDY_EDGE, sp).mul(float(1).sub(smoothstep(0.5, 0.5 + CANDY_EDGE, sp)));
+  const candy = mix(vec3(CANDY_RED.r, CANDY_RED.g, CANDY_RED.b), vec3(CANDY_WHITE.r, CANDY_WHITE.g, CANDY_WHITE.b), white);
+  const paint = mix(u.uColor, u.uColor.mul(candy), u.uCandy);
 
-  material.colorNode = mix(u.uColor, vec3(1), min(1.0, boost.add(chevLift.mul(CHEVRON_WHITEN)).add(u.uGrab.mul(focus).mul(GRAB_WHITEN))));
+  material.colorNode = mix(paint, vec3(1), min(1.0, boost.add(chevLift.mul(CHEVRON_WHITEN)).add(u.uGrab.mul(focus).mul(GRAB_WHITEN))));
   material.opacityNode = min(float(1), envelope.add(boost).add(chevLift));
   return material;
 }
