@@ -23407,6 +23407,12 @@ let chopperOrder; // likewise
     first + second + wrecked === TRUCK_LOAD && left === TRUCK_LOAD - first - second && spill.aboard(truck) === 0
     && spill.hit(truck, 40) === 0,
     `${first} + ${second} + ${wrecked} of ${TRUCK_LOAD}`);
+  // All of a wreck's load is out on the impact frame, not still queued at the doors: the crash
+  // replay's cuts run only 0.3 s past the hit, and a poured load was back in the truck for them.
+  const blown = spill.boxes.filter((b) => b.from === truck && b.spec?.wreck);
+  check('a wreck throws its whole load on the impact frame, none left waiting at the doors',
+    wrecked > 0 && blown.length === wrecked && blown.every((b) => b.phase === 'air'),
+    `${blown.filter((b) => b.phase === 'air').length} of ${wrecked} in the air`);
 
   // Driving into one. Nothing here touches sim/collisions.js, so the taxi pays nothing; what is
   // checked is that the box goes up off the bumper rather than being driven through.

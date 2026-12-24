@@ -3,7 +3,7 @@
  * diffs against (docs/native.md). The same idea as tools/worldtrace.mjs.
  *
  *   node tools/openingstate.mjs                      # Data/opening.json first: both sides read it
- *   node tools/openingtrace.mjs [--seed 71624] [--run 71624] [--every 6] [--out opening-web.jsonl]
+ *   node tools/openingtrace.mjs [--seed 296] [--run 296] [--every 6] [--out opening-web.jsonl]
  *   node tools/openingtrace.mjs --diff opening-web.jsonl opening-native.jsonl
  *
  * The web modules run under node as they are (three from node_modules, a few dozen lines of fake DOM
@@ -32,7 +32,7 @@
  * style string printed to one / two decimals) to 0.051 / 0.0051; every other number to 1e-9;
  * strings and booleans exactly.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const arg = (name, fallback) => {
@@ -167,7 +167,7 @@ const { createOrderTalk } = await import('../src/game/ordertalk.js');
 const { isCarOffScreen } = await import('../src/game/taxifinder.js');
 const { cornerFor } = await import('../src/game/fares.js');
 
-const seed = Number(arg('seed', '71624'));
+const seed = Number(arg('seed', NATIVE_CITY));
 const run = Number(arg('run', String(seed)));
 const every = Number(arg('every', '6'));
 const out = arg('out', 'opening-web.jsonl');

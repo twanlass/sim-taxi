@@ -1,7 +1,7 @@
 /**
  * The arrest scene (game/arrest.js), traced for the native port (docs/native.md).
  *
- *   node tools/arresttrace.mjs [--seed 71624] [--every 5] [--out arrest-web.jsonl]
+ *   node tools/arresttrace.mjs [--seed 296] [--every 5] [--out arrest-web.jsonl]
  *   node tools/arresttrace.mjs --diff arrest-web.jsonl arrest-native.jsonl
  *
  * The city and traffic are tools/trace.mjs's (`createLayout(makeRng(seed))`,
@@ -13,7 +13,7 @@
  * and its car, and the figure's calls since the last line. The scenes run one after another on
  * the same traffic. `native/RocketRides/tools/arresttrace` writes the same from Game/Arrest.swift.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
@@ -81,7 +81,7 @@ for (let i = 0; i <= 5; i++) {
   }
 }
 
-const seed = Number(arg('seed', '71624'));
+const seed = Number(arg('seed', NATIVE_CITY));
 const every = Number(arg('every', '5'));
 const out = arg('out', 'arrest-web.jsonl');
 

@@ -152,7 +152,7 @@ final class Game {
     /// A frame the New Move card holds the world still under (main.js L9224): `cityAudio` (L7841).
     var onCardFrame: ((Double) -> Void)? = nil
     /// The city seed the app ships (the bake) and this run's seed.
-    static let citySeed: UInt32 = 71624
+    static let citySeed: UInt32 = 296
     let runSeed: UInt32
 
     // Input, set by the controls.
@@ -1007,6 +1007,7 @@ final class Game {
         streetProps?.update(dt, StreetPropsTaxi(x: taxi.x, z: taxi.z, yaw: taxi.yaw, v: taxi.v, free: true,
                                                 crashed: taxi.crashed, staged: taxi.staged, passOffset: taxi.passOffset))  // L9515
         smashAid(dt)                                         // `-smash <s>` (Game/SmashWire.swift)
+        taxiAtAidStep()                                      // `-taxiat "@x,z,yaw[,v]"` (Game/SmashWire.swift)
         graveSmashAid(dt)                                    // `-gravesmash <s>` (Game/GraveSmash.swift)
         // main.js L9306-9535: the pedals, then the taxi's flags, then the wheel.
         boost.update(dt)
@@ -1489,7 +1490,7 @@ final class Game {
             if let m { out.merge(m) { a, _ in a } }
         }
         if let sp = streetProps {
-            for (kind, name) in [("mailbox", "streetprop-letters"), ("cart", "streetprop-hotdogs")] {
+            for (kind, name) in StreetPropsK.POOL_NAMES {
                 if let pool = sp.pools[kind] { out[name] = InstanceSet(count: pool.count, matrices: pool.matrices, colors: [], alphas: []) }
             }
         }

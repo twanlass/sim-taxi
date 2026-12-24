@@ -33,6 +33,17 @@ enum Grid {
     /// Closed segment ends, `i,j,d` (isSegmentClosed's answer for every junction and direction).
     static var closed = Set<Int>()
     static func key(_ i: Int, _ j: Int, _ d: Int) -> Int { (i * 100 + j) * 4 + d }
+
+    // The Y and the V (`setBends`), as Data/sim.json `bends` gives them, all keyed on `key(i, j, d)`
+    // with d 0 where a junction is meant.
+    static var movedNodes: [Int: (x: Double, z: Double, mid: Bool)] = [:]
+    static var bentSegments = Set<Int>()
+    /// Junctions whose corner pin would stand in a bend.
+    static var squareless = Set<Int>()
+    /// The V's own: no turn from one arm into the other.
+    static var forks = Set<Int>()
+    /// How much further an arm's junction reaches (`bendMouths`).
+    static var mouths: [Int: Double] = [:]
 }
 
 func lineX(_ i: Int) -> Double { Double(i) * PITCH - HALF_SPAN_X }
@@ -52,6 +63,21 @@ func gridZ(_ z: Double) -> Double {
 func lineIndexZ(_ z: Double) -> Int { Int(jsRound((gridZ(z) + HALF_SPAN_Z) / PITCH)) }
 /// `Math.round`: halves go up, toward +infinity (not away from zero, as Swift's `.rounded()` does).
 func jsRound(_ x: Double) -> Double { (x + 0.5).rounded(.down) }
+
+// The Y and V intersections (city/yjunction.js): two junctions stand off their lattice points, each
+// with its two side arms bent to meet it. The indices and direction codes still describe them, so
+// only code that asks *where* a junction is, or assumes a street runs straight, has to know.
+/// Is (i, j) a Y or a V, or the mid-point of a V's long stem?
+func isYJunction(_ i: Int, _ j: Int) -> Bool { Grid.movedNodes[Grid.key(i, j, 0)] != nil }
+/// Where junction (i, j) stands: `lineX(i)`/`lineZ(j)` everywhere but at the Y and the V.
+func nodeX(_ i: Int, _ j: Int) -> Double { Grid.movedNodes[Grid.key(i, j, 0)]?.x ?? lineX(i) }
+func nodeZ(_ i: Int, _ j: Int) -> Double { Grid.movedNodes[Grid.key(i, j, 0)]?.z ?? lineZ(j) }
+func isBentSegment(_ i: Int, _ j: Int, _ d: Int) -> Bool { Grid.bentSegments.contains(Grid.key(i, j, d)) }
+/// Does a bent street end at (i, j)? There the network knows where the lanes start, and the grid doesn't.
+func isBendEnd(_ i: Int, _ j: Int) -> Bool { isYJunction(i, j) || (0..<4).contains { isBentSegment(i, j, $0) } }
+/// A corner pin (`cornerFor`) at (i, j) would stand on a kerb that has moved.
+func isCornerBent(_ i: Int, _ j: Int) -> Bool { Grid.squareless.contains(Grid.key(i, j, 0)) }
+func bendMouth(_ i: Int, _ j: Int, _ d: Int) -> Double { Grid.mouths[Grid.key(i, j, d)] ?? 0 }
 
 func isArterialX(_ j: Int) -> Bool { Grid.arterialX.contains(j) }
 func isArterialZ(_ i: Int) -> Bool { Grid.arterialZ.contains(i) }
@@ -117,8 +143,13 @@ func riverBanks() -> (z0: Double, z1: Double)? {
     guard let r = Grid.riverRowIndex else { return nil }
     return (lineZ(r) + halfRoadX(r), lineZ(r + 1) - halfRoadX(r + 1))
 }
+/// No U-turn, no leaving the map, no closed roads, and at the V no doubling back round the point from
+/// one arm into the other. On the grid the two arms are one straight street, so that is the turn that isn't one.
 func legalExits(_ dIn: Int, _ i: Int, _ j: Int) -> [Int] {
     var out: [Int] = []
-    for d in [dIn, rightOf(dIn), leftOf(dIn)] where nextIntersection(d, i, j) != nil && !isSegmentClosed(i, j, d) { out.append(d) }
+    for d in [dIn, rightOf(dIn), leftOf(dIn)] where nextIntersection(d, i, j) != nil && !isSegmentClosed(i, j, d) {
+        if d == dIn && Grid.forks.contains(Grid.key(i, j, 0)) && isBentSegment(i, j, d) { continue }
+        out.append(d)
+    }
     return out
 }

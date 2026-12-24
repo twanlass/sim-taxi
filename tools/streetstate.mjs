@@ -3,10 +3,10 @@
  * knows and Swift does not compute again, read out of the real game and written to
  * `native/RocketRides/Data/street.json`.
  *
- *   NODE_PATH=$HOME/Code/draw-ui/node_modules node tools/streetstate.mjs [--seed 71624]
+ *   NODE_PATH=$HOME/Code/draw-ui/node_modules node tools/streetstate.mjs [--seed 296]
  *       [--url http://localhost:5199] [--out native/RocketRides/Data/street.json] [--only a,b]
  *
- * The real game is opened once (Playwright against the dev server, city seed 71624, as
+ * The real game is opened once (Playwright against the dev server, city seed 296, as
  * tools/farestate.mjs does) and two things are read from it:
  *   - `field`: the sightline height field (game/sightline.js), cell by cell through `heightAt`,
  *     its origin and size from the gloss uniforms `setGlossCity` fills from the same field. The
@@ -19,7 +19,7 @@
  *     module's name (default: what `live` returned).
  * `--only` rewrites just those sections of an existing file (the field is kept).
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync, readFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +29,7 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
-const seed = Number(arg('seed', '71624'));
+const seed = Number(arg('seed', NATIVE_CITY));
 const base = arg('url', 'http://localhost:5199');
 const out = arg('out', 'native/RocketRides/Data/street.json');
 const only = arg('only', null)?.split(',') ?? null;
@@ -42,7 +42,7 @@ const mods = Object.fromEntries(await Promise.all(names.map(async (n) => [n, awa
 // Launched here rather than through rrsc.mjs's `openGame`, to watch the page's requests: a module
 // the dev server has hot-updated since it started is imported as `/src/x.js?t=<stamp>`, and a bare
 // `import('/src/x.js')` would then be a second instance with none of the game's state in it.
-const query = `?seed=${seed}&run=${seed}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off&yjunction=classic`;
+const query = `?seed=${seed}&run=${seed}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off`;
 const { chromium } = createRequire(import.meta.url)('playwright');
 const adapter = arg('adapter', 'hardware');
 const browser = await chromium.launch({ args: adapter === 'hardware' ? ['--enable-unsafe-webgpu', '--enable-gpu']

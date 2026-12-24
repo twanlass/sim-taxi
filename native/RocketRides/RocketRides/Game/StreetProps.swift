@@ -11,6 +11,10 @@ import simd
 //
 // Default path: free driving (`taxi.free`), where anything driven into at more than a crawl goes
 // over (`freeBump`), and the rails' `overtake` mode (a pass up onto the pavement, `bump`).
+// The square by the V (city/yjunction.js `SQUARE`) has its own: café tables, a sandwich board and two
+// newspaper boxes round the little flatiron. Those stand well in from the kerb where no overtake
+// reaches, so they are Joystick mode's, and they go over the way the car is going.
+//
 // `?propsmash=classic` (the Loco swipe that steers the taxi into the prop) and
 // `?streetprops=classic` / `?freeprops=classic` are not ported.
 
@@ -28,29 +32,48 @@ enum StreetPropsK {
     static let RESPAWN_CLEAR = 28.0
     static let RISE = 0.6
     static let BURY = 1.6
-    struct Spray { let count: Int; let gravity: Double, terminal: Double; let up: [Double]; let out: Double, carry: Double, spin: Double, bounce: Double }
+    struct Spray { let count: Int; let gravity: Double, terminal: Double; let up: [Double]; let out: Double, carry: Double, spin: Double, bounce: Double; var scale = 1.0 }
     /// Letters flutter down (a low terminal speed, no bounce); hot dogs drop and bounce once.
     static let SPRAY: [String: Spray] = [
         "mailbox": Spray(count: 22, gravity: 11, terminal: 2.6, up: [4.5, 8], out: 3.2, carry: 0.35, spin: 9, bounce: 0),
         "cart": Spray(count: 16, gravity: 26, terminal: 99, up: [5, 9], out: 2.6, carry: 0.4, spin: 14, bounce: 0.35),
+        "cafe": Spray(count: 3, gravity: 26, terminal: 99, up: [4, 7], out: 3, carry: 0.45, spin: 9, bounce: 0.35, scale: PROP_SCALE),
+        "newsbox": Spray(count: 14, gravity: 11, terminal: 2.6, up: [4, 7], out: 3, carry: 0.35, spin: 8, bounce: 0),
     ]
+    /// The square's own props, which land one combo between them (SmashPay) and tip the way they are pushed.
+    static let SQUARE_KINDS = ["cafe", "sandwich", "newsbox"]
     static let PIECE_LIE = 4.0
     static let PIECE_FADE = 0.5
     /// The pools, in the order the web builds (and steps) them.
-    static let KINDS = ["mailbox", "cart"]
+    static let KINDS = ["mailbox", "cart", "cafe", "newsbox"]
+    /// Each pool's instanced mesh in the kit. A sandwich board throws nothing.
+    static let POOL_NAMES = [("mailbox", "streetprop-letters"), ("cart", "streetprop-hotdogs"), ("cafe", "streetprop-stools"), ("newsbox", "streetprop-papers")]
 }
 private typealias K = StreetPropsK
 
 /// One prop of the plan (`planStreetProps`), as Data/world.json carries it.
 struct StreetPropPlan: Decodable {
     struct Bounds: Decodable { let x0: Double, x1: Double, z0: Double, z1: Double }
-    let kind: String            // "mailbox" | "cart"
+    /// The pavement round a prop on the square: the block's side of the arc of kerb it ends at
+    /// (`curve` in city/yjunction.js), in the V's own frame.
+    struct Paved: Decodable {
+        let alongX: Bool; let x: Double, z: Double, f: Double, r: Double, slideW: Double, slideV: Double
+        func contains(_ px: Double, _ pz: Double) -> Bool {
+            let u = alongX ? px - x : pz - z
+            let v = alongX ? f * (pz - z) : f * (px - x)
+            let w = max(0, PITCH - abs(u))
+            return v < slideV - (r * r - (w + slideW) * (w + slideW)).squareRoot()
+        }
+    }
+    let kind: String            // "mailbox" | "cart", or one of `SQUARE_KINDS`
     let x: Double, z: Double
-    let lane: String
-    let s: Double
-    let kerb: Double
-    /// The block it stands on: its pavement is where a piece lands a kerb higher.
-    let bounds: Bounds
+    /// A kerb prop's: the lane past it, and the block it stands on, whose pavement is where a piece
+    /// lands a kerb higher. The square's have `paved` instead.
+    let lane: String?
+    let s: Double?
+    let kerb: Double?
+    let bounds: Bounds?
+    let paved: Paved?
 }
 struct StreetPropHalf: Decodable { let x: Double, z: Double }
 
@@ -77,6 +100,8 @@ final class StreetProp {
     var bodyPos = SIMD3<Double>(0, 0, 0)
     var bodyQuat = SIMD4<Double>(0, 0, 0, 1)
     var bodyVisible = true
+    /// Its spray has left it: a café table without its stools (`spent`), until it is stood up again.
+    var spent = false
     fileprivate init(_ plan: StreetPropPlan, _ half: StreetPropHalf) { self.plan = plan; self.half = half }
 }
 
@@ -89,6 +114,7 @@ private struct StreetPiece {
     var rest: Double? = nil
     var bounced = false
     var phase: Double
+    let prop: StreetProp
 }
 
 /// One spray's instances, as the web's InstancedMesh holds them: `count` live, 16 floats each.
@@ -110,17 +136,19 @@ final class StreetProps {
     var onSmash: [(_ kind: String, _ x: Double, _ z: Double) -> Void] = []
     /// The two sprays' instances, by kind: the renderer uploads them to `streetprop-letters` / `-hotdogs`.
     private(set) var pools: [String: StreetPropPool] = [:]
-    private var lastOfKind: [String: StreetProp] = [:]
 
     /// `createStreetProps(scene, plan, { dust, rng })`, in the default `overtake` mode.
     init(plan: [StreetPropPlan], halves: [String: StreetPropHalf], rng: Rng) {
         self.rng = rng
         props = plan.map { StreetProp($0, halves[$0.kind]!) }
-        for kind in K.KINDS { pools[kind] = StreetPropPool(max: K.SPRAY[kind]!.count * K.COUNTS[kind]!) }
+        for kind in K.KINDS {
+            let n = K.COUNTS[kind] ?? plan.filter { $0.kind == kind }.count
+            if n > 0 { pools[kind] = StreetPropPool(max: K.SPRAY[kind]!.count * n) }
+        }
     }
 
     private func spray(_ prop: StreetProp, _ taxi: StreetPropsTaxi) {
-        let cfg = K.SPRAY[prop.kind]!
+        guard let cfg = K.SPRAY[prop.kind], pools[prop.kind] != nil else { return }
         let fx = cos(taxi.yaw)
         let fz = -sin(taxi.yaw)
         let speed = min(taxi.v, 20)
@@ -132,19 +160,20 @@ final class StreetProps {
             let z = prop.z + rng.range(-0.3, 0.3)
             // The car's momentum, a burst in every direction, and a push out over the road (+X): the
             // first cut pushed it onto the pavement and half of it flew into the façade behind.
-            let vx = fx * speed * cfg.carry + cos(a) * out + 1.4
+            let vx = fx * speed * cfg.carry + cos(a) * out + (prop.plan.paved != nil ? 0 : 1.4)
             let vz = fz * speed * cfg.carry + sin(a) * out
             let vy = rng.range(cfg.up[0], cfg.up[1])
             let rx = rng.range(0, 6), ry = rng.range(0, 6), rz = rng.range(0, 6)
             let wx = rng.range(-cfg.spin, cfg.spin), wy = rng.range(-cfg.spin, cfg.spin), wz = rng.range(-cfg.spin, cfg.spin)
-            let piece = StreetPiece(x: x, y: y, z: z, vx: vx, vz: vz, vy: vy, rx: rx, ry: ry, rz: rz, wx: wx, wy: wy, wz: wz, phase: rng.range(0, 6))
+            let piece = StreetPiece(x: x, y: y, z: z, vx: vx, vz: vz, vy: vy, rx: rx, ry: ry, rz: rz, wx: wx, wy: wy, wz: wz, phase: rng.range(0, 6), prop: prop)
             if pools[prop.kind]!.pieces.count >= pools[prop.kind]!.max { pools[prop.kind]!.pieces.removeFirst() }
             pools[prop.kind]!.pieces.append(piece)
         }
     }
 
     private func groundAt(_ prop: StreetProp, _ x: Double, _ z: Double) -> Double {
-        let b = prop.plan.bounds
+        if let paved = prop.plan.paved { return (paved.contains(x, z) ? KERB_H + 0.01 : 0) + 0.02 }
+        let b = prop.plan.bounds!
         return (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 ? KERB_H + 0.01 : 0) + 0.02
     }
 
@@ -158,7 +187,7 @@ final class StreetProps {
 
     private func stepPieces(_ dt: Double) {
         for kind in K.KINDS {
-            var pool = pools[kind]!
+            guard var pool = pools[kind] else { continue }
             let cfg = K.SPRAY[kind]!
             pool.pieces = pool.pieces.filter { $0.age < K.PIECE_LIE + K.PIECE_FADE + 3 }
             for i in pool.pieces.indices {
@@ -177,7 +206,7 @@ final class StreetProps {
                     p.rx += p.wx * dt
                     p.ry += p.wy * dt
                     p.rz += p.wz * dt
-                    let g = groundAt(lastOfKind[kind]!, p.x, p.z)
+                    let g = groundAt(p.prop, p.x, p.z)
                     if p.y <= g {
                         p.y = g
                         if !p.bounced && cfg.bounce > 0 && p.vy < -3 {
@@ -200,7 +229,7 @@ final class StreetProps {
                     pool.put(i, StreetProps.zero)
                     continue
                 }
-                pool.put(i, compose(SIMD3(p.x, p.y, p.z), quatXYZ(p.rx, p.ry, p.rz), SIMD3(left, left, left)))
+                pool.put(i, compose(SIMD3(p.x, p.y, p.z), quatXYZ(p.rx, p.ry, p.rz), SIMD3(repeating: left * cfg.scale)))
             }
             pools[kind] = pool
         }
@@ -213,11 +242,12 @@ final class StreetProps {
         let fx = cos(taxi.yaw)
         let fz = -sin(taxi.yaw)
         // It topples away from the car and out over the road, never back into the wall behind it.
-        let tx = 1 + 0.6 * fx
-        let tz = 0.6 * fz
+        // Out on the square there is no wall behind it, so a prop there goes the way it is pushed.
+        let tx = prop.plan.paved != nil ? fx : 1 + 0.6 * fx
+        let tz = prop.plan.paved != nil ? fz : 0.6 * fz
         let tl = hypot(tx, tz)
         prop.hit = (fx, fz, tx / tl, tz / tl, min(taxi.v, 20) * 0.12)
-        lastOfKind[prop.kind] = prop
+        prop.spent = true
         spray(prop, taxi)
         dust?(prop.x, prop.z, taxi.yaw, 10, 0.55)
         for fn in onSmash { fn(prop.kind, prop.x, prop.z) }
@@ -269,6 +299,7 @@ final class StreetProps {
                 prop.bodyQuat = SIMD4(0, 0, 0, 1)
                 prop.bodyPos = SIMD3(0, 0, 0)
                 prop.bodyVisible = true
+                prop.spent = false
             }
         } else if prop.state == "rising" {
             let k = min(1, prop.t / K.RISE)
@@ -321,16 +352,18 @@ final class StreetProps {
 
     // --- The pose ---------------------------------------------------------------------------------
 
-    private var nodes: [(holder: KitNode, body: KitNode)]?
-    /// The holders under `streetProps`, in plan order, each with its body.
-    func find(_ kit: Kit) -> [(holder: KitNode, body: KitNode)]? {
+    private var nodes: [(holder: KitNode, body: KitNode, spent: KitNode?)]?
+    /// The holders under `streetProps`, in plan order, each with its body, and a café table's body
+    /// without its stools beside it (tools/kit.mjs).
+    func find(_ kit: Kit) -> [(holder: KitNode, body: KitNode, spent: KitNode?)]? {
         guard let group = kit.node("streetProps") else { return nil }
         let holders = kit.children(of: group).filter { $0.type == "Group" }
         if holders.count != props.count { return nil }
-        var out: [(holder: KitNode, body: KitNode)] = []
+        var out: [(holder: KitNode, body: KitNode, spent: KitNode?)] = []
         for h in holders {
-            guard let body = kit.children(of: h).first else { return nil }
-            out.append((h, body))
+            let kids = kit.children(of: h)
+            guard let body = kids.first else { return nil }
+            out.append((h, body, kids.count > 1 ? kids[1] : nil))
         }
         return out
     }
@@ -339,10 +372,13 @@ final class StreetProps {
         guard let nodes else { return }
         for (k, prop) in props.enumerated() {
             nodes[k].holder.position.y = Float(prop.holderY)
-            let b = nodes[k].body
-            b.setPosition(prop.bodyPos.x, prop.bodyPos.y, prop.bodyPos.z)
-            b.quaternion = simd_quatf(ix: Float(prop.bodyQuat.x), iy: Float(prop.bodyQuat.y), iz: Float(prop.bodyQuat.z), r: Float(prop.bodyQuat.w))
-            b.visible = prop.bodyVisible
+            let spent = nodes[k].spent
+            for b in [nodes[k].body, spent].compactMap({ $0 }) {
+                b.setPosition(prop.bodyPos.x, prop.bodyPos.y, prop.bodyPos.z)
+                b.quaternion = simd_quatf(ix: Float(prop.bodyQuat.x), iy: Float(prop.bodyQuat.y), iz: Float(prop.bodyQuat.z), r: Float(prop.bodyQuat.w))
+            }
+            nodes[k].body.visible = prop.bodyVisible && !(prop.spent && spent != nil)
+            spent?.visible = prop.bodyVisible && prop.spent
         }
     }
 }

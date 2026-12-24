@@ -254,7 +254,7 @@ final class GameSound {
         case "vip-missed", "robber-missed", "missed", "walked":
             guard let fare = e.fare else { break }
             let taxi = game.traffic.taxi
-            let at = fare.stage == "riding" ? (taxi.x, taxi.z) : (lineX(fare.pickup.i), lineZ(fare.pickup.j))
+            let at = fare.stage == "riding" ? (taxi.x, taxi.z) : (nodeX(fare.pickup.i, fare.pickup.j), nodeZ(fare.pickup.i, fare.pickup.j))
             sound.event(.riderAngry(x: at.0, z: at.1))
         default: break
         }

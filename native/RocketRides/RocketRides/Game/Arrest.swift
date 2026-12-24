@@ -365,7 +365,7 @@ final class Arrest {
     func begin(_ at: (i: Int, j: Int), _ held: ArrestFigure?, _ cops: [Car]) {
         abandon()
         J = Junction(i: at.i, j: at.j)
-        centre = XZ(x: lineX(at.i), z: lineZ(at.j))
+        centre = XZ(x: nodeX(at.i, at.j), z: nodeZ(at.i, at.j))
         box = (halfRoadZ(at.i), halfRoadX(at.j))
         figureHeld = held
         arms = armsAt(at.i, at.j)

@@ -13,7 +13,7 @@
  * Needs `node tools/bake.mjs` first (it leaves the bake's draws out by key), a dev server, and
  * Playwright on NODE_PATH. `--list` prints the tree instead of writing it.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { openGame, lookState, dumpScene, writeRRSC, readRRSC } from './rrsc.mjs';
 
 function arg(name, fallback) {
@@ -24,7 +24,7 @@ const base = arg('url', 'http://localhost:5199');
 const out = arg('out', 'native/RocketRides/Data/kit.bin');
 const cityPath = arg('city', 'native/RocketRides/Data/city.bin');
 const list = process.argv.includes('--list');
-export const KIT_SEED = 71624;
+export const KIT_SEED = NATIVE_CITY;
 
 const city = await readRRSC(cityPath);
 // The windscreen's flash (game/windshield.js \`makeFlash\`) is parked at zero scale from the start, so
@@ -38,7 +38,7 @@ const cityKeySet = new Set(city.header.draws.map((d) => d.key));
 // Shot mode's city and its frozen fair afternoon, but a real run rather than a shot: `?dev` goes
 // straight past the title and the opening into one, so the run's own meshes (the markers, the HUD's
 // world pieces, the pools) are built. `?hour` pins the clock where shot mode holds it.
-const query = `?seed=${KIT_SEED}&run=${KIT_SEED}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&yjunction=classic${arg('query', '')}`;
+const query = `?seed=${KIT_SEED}&run=${KIT_SEED}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1${arg('query', '')}`;
 // The dry, undressed city the bake holds: the holiday dressing goes by the calendar (util/shot.js
 // `getHoliday`), so a bake in December would otherwise dress it. The dressed cities are the grafts below.
 const dryQuery = `${query}&holiday=off`;
@@ -59,6 +59,18 @@ await page.evaluate(async () => {
   holder.visible = false;
   holder.add(person.group);
   window.__taxi.scene.add(holder);
+});
+// A café table on the square swaps its geometry for one without stools once it is hit (`spent` in
+// game/streetprops.js). The app shows and hides nodes, so each gets the bare table beside it, hidden.
+await page.evaluate(async () => {
+  const { cafeTableGeometry } = await import('/src/geometry/streetprops.js');
+  window.__taxi.scene.getObjectByName('streetProps')?.children.filter((o) => o.name === 'streetprop-cafe').forEach((holder) => {
+    const spent = holder.children[0].clone();
+    spent.geometry = cafeTableGeometry({ stools: false });
+    spent.name = 'streetprop-cafe-spent';
+    spent.visible = false;
+    holder.add(spent);
+  });
 });
 // The rink's skaters (game/rink.js) are a Snow Day's, so the scene never has one at the bake. Each is
 // `createPerson` in one of five coats and one of five heads of hair, and the colours are baked into

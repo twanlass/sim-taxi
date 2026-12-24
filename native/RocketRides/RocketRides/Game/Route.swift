@@ -372,8 +372,12 @@ private func lookAhead(_ path: RoutePath, _ extra: Double) -> RoutePath {
     return RoutePath(pts: pts, onward: path.onward, stopAlong: stopAlong)
 }
 private let CURVE_STEP = 1.0
-// `lane.edge.curve.kind !== 'line'`: a lane on a straight edge is a line itself (the small city has
-// no curved lane at all; the branch is the big city's).
+// Down the arcs of the Y and the V, which are more than twice as open: 45 units of radius, so a
+// 2.5-unit chord is 0.017 off. At a point a unit the band folded over itself where a right turn runs
+// straight onto one, its inside edge cut back past the arc's first few points.
+private let WIDE_STEP = 2.5
+private let WIDE_RADIUS = 40.0
+// `lane.edge.curve.kind !== 'line'`: a lane on a straight edge is a line itself.
 private func isCurved(_ lane: Lane?) -> Bool {
     guard let lane, !lane.degenerate else { return false }
     if case .line = lane.path { return false }
@@ -390,8 +394,10 @@ private func lanePath(_ car: Car, _ route: [Int]?, _ routeOnward: Int?) -> Route
         push(p)
     }
     func pushCurve(_ lane: Lane, _ from: Double = 0) {
-        var s = ((from / CURVE_STEP).rounded(.down) + 1) * CURVE_STEP
-        while s < lane.length - 1e-3 { push(lane.path.at(s)); s += CURVE_STEP }
+        var step = CURVE_STEP
+        if case .arc(_, let radius, _, _) = lane.path, radius > WIDE_RADIUS { step = WIDE_STEP }
+        var s = ((from / step).rounded(.down) + 1) * step
+        while s < lane.length - 1e-3 { push(lane.path.at(s)); s += step }
         push(lane.path.at(lane.length))
     }
     var i = car.i, j = car.j, d = car.d
@@ -433,7 +439,9 @@ private func lanePath(_ car: Car, _ route: [Int]?, _ routeOnward: Int?) -> Route
         let exit = exitPoint(dOut, i, j)
         let inLane = net?.laneByGrid(d, i, j)
         let outLane = net?.laneOutByGrid(dOut, i, j)
-        if isCurved(inLane) || isCurved(outLane) {
+        // Either side of a curved lane, and at the junctions one runs into, the grid's points are not
+        // where the lane meets the junction, so the crossing is the network's own turn.
+        if isCurved(inLane) || isCurved(outLane) || isBendEnd(i, j) {
             if let inLane, let outLane, let turn = net!.turnById["\(inLane.id)>\(outLane.id)"] {
                 for s in 0...TURN_STEPS {
                     push(turn.path.at(turn.length * Double(s) / Double(TURN_STEPS)))
@@ -450,7 +458,7 @@ private func lanePath(_ car: Car, _ route: [Int]?, _ routeOnward: Int?) -> Route
         pushAhead(entry, d)
         if dOut == d {
             if k == stopAt {
-                push(lanePoint(d, i, j, isXAxis(d) ? lineX(i) : lineZ(j)))
+                push(lanePoint(d, i, j, isXAxis(d) ? nodeX(i, j) : nodeZ(i, j)))
                 markStop()
             }
             push(exit)
@@ -466,8 +474,16 @@ private func lanePath(_ car: Car, _ route: [Int]?, _ routeOnward: Int?) -> Route
         i = next.i
         j = next.j
     }
+    if isYJunction(i, j), let onto = net?.laneByGrid(d, i, j) {
+        // The Y stands off the grid, so its middle is read off the lane that arrives there.
+        let t = onto.path.tangentAt(onto.length)
+        let p = onto.path.at(onto.length)
+        push(p)
+        push(XZ(x: p.x + t.x * HALF_ROAD, z: p.z + t.z * HALF_ROAD))
+        return densifyOverWater(RoutePath(pts: pts, onward: onwardTag))
+    }
     pushAhead(entryPoint(d, i, j), d)
-    pushAhead(lanePoint(d, i, j, isXAxis(d) ? lineX(i) : lineZ(j)), d)
+    pushAhead(lanePoint(d, i, j, isXAxis(d) ? nodeX(i, j) : nodeZ(i, j)), d)
     return densifyOverWater(RoutePath(pts: pts, onward: onwardTag))
 }
 /// The band's centreline for `car` driving `route`. `endAt` is `car.pendingTarget?.endAt` (a

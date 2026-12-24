@@ -53,6 +53,7 @@ func traceMain(_ ctx: TraceContext) {
     }
     let pay = SmashPay(hooks: SmashPay.Hooks(
         gameOver: { gameOver },
+        elapsed: { Double(step) * ctx.dt },
         landCombo: { landCombo($0) },
         flyEnergy: { amount in
             trace.line(step, "F", "stuntman", amount)

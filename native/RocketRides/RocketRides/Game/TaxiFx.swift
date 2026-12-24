@@ -33,12 +33,6 @@ struct PondShape {
         x = s["x"].num; z = s["z"].num; r = s["r"].num; hx = s["hx"].num; hz = s["hz"].num; rc = s["rc"].num
     }
 }
-/// Signed distance to a rounded rectangle of half-extents (hx, hz) and corner radius rc, about the origin.
-func roundRectDist(_ dx: Double, _ dz: Double, _ hx: Double, _ hz: Double, _ rc: Double) -> Double {
-    let qx = abs(dx) - hx + rc
-    let qz = abs(dz) - hz + rc
-    return hypot(max(qx, 0), max(qz, 0)) + min(max(qx, qz), 0) - rc
-}
 /// Signed distance from (x, z) to the pond's outline: negative inside, in world units.
 func pondDist(_ pond: PondShape, _ x: Double, _ z: Double) -> Double {
     if pond.shape != "rink" { return hypot(x - pond.x, z - pond.z) - pond.r }

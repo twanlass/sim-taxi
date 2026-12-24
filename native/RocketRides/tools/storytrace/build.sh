@@ -23,6 +23,7 @@ for f in RocketRides/Game/*.swift; do
   [ "$b" = MoveClipWire.swift ] && continue   # the New Move clips' wiring over Game, the same
   [ "$b" = GameShaders.swift ] && continue   # the renderer's uniforms off Game, the same
   [ "$b" = SmashWire.swift ] && continue   # the smashes' wiring over Game, the same
+  [ "$b" = GraveSmash.swift ] && continue   # the grave wall's smash, over Game, the same
   echo "$STORY" | grep -qx "$b" && continue
   BASE="$BASE $f"
 done

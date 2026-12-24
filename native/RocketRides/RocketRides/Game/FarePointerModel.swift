@@ -7,6 +7,8 @@ import simd
 // whether it shows, where on the edge, which way it points, its colour, its pie and its knocks.
 
 private let EDGE_MARGIN = 36.0
+/// farepointers.js `RIDER_SEEN_INSET`: a waiting rider counts as on screen once their disc is this far inside the frame.
+private let RIDER_SEEN_INSET = 16.0
 private let PIN_PIE_R = 5.7
 private let NUDGE_PHASE_STEP = 1.3 * 0.618
 let FARE_POINTER_KNOCK_MS = 360.0
@@ -95,7 +97,10 @@ final class FarePointerModel {
         let maxX = w - insets.right - edgeMargin
         let minY = insets.top + edgeMargin
         let maxY = h - insets.bottom - edgeMargin
-        if sx >= minX && sx <= maxX && sy >= minY && sy <= maxY {
+        // A waiting rider is measured against the frame, not the band (`RIDER_SEEN_INSET`).
+        let seenIn = isDropoff ? edgeMargin : RIDER_SEEN_INSET
+        if sx >= insets.left + seenIn && sx <= w - insets.right - seenIn
+            && sy >= insets.top + seenIn && sy <= h - insets.bottom - seenIn {
             arrow.hidden = true
             arrow.aimed = false
             return false

@@ -2,7 +2,7 @@
  * What the ambient effects read off the built city, for the native port (docs/native.md, the
  * ambient slice).
  *
- *   node tools/ambientstate.mjs [--seed 71624] [--out native/RocketRides/Data/ambient.json] [--only a,b]
+ *   node tools/ambientstate.mjs [--seed 296] [--out native/RocketRides/Data/ambient.json] [--only a,b]
  *
  * The Swift effects are ported file for file, but some of what they start from is derived from
  * meshes and layout the app never regenerates: the cloud lanes, the manholes, the tree crowns the
@@ -12,7 +12,7 @@
  * `default (ctx) => object`; `ctx` is the shared, lazily built city below. The palette goes in whole,
  * as three holds it (linear rgb), so no module ports a colour by hand.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -28,7 +28,7 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
-const seed = Number(arg('seed', '71624'));
+const seed = Number(arg('seed', NATIVE_CITY));
 const out = arg('out', path.join(here, '../native/RocketRides/Data/ambient.json'));
 
 // The city, built once and in main.js's order (L309–L1505: layout, buildings at seed + 22, props at

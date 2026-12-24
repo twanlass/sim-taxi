@@ -262,7 +262,7 @@ final class StoryWire {
             arrestActive: { arrest.active() },
             figure: { arrest.scene.figure() },
             boarder: { arrest.scene.boarder() },
-            convergeJunction: { arrest.scene.state.phase == "converge" ? arrest.scene.junction().map { XZ(x: lineX($0.i), z: lineZ($0.j)) } : nil },
+            convergeJunction: { arrest.scene.state.phase == "converge" ? arrest.scene.junction().map { XZ(x: nodeX($0.i, $0.j), z: nodeZ($0.i, $0.j)) } : nil },
             car: { o in let c = o as! Car; return PoliceHeliSpotter.Car(x: c.x, z: c.z, yaw: c.yaw, v: c.v, crashed: c.crashed) },
             inFleet: { o in traffic.policeCars.contains { $0 === (o as! Car) } }))
     }

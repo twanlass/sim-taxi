@@ -270,6 +270,11 @@ export function createFareMarker(scene, phase = 0) {
 
   const anchor = new THREE.Vector3();
   const from = new THREE.Vector3();
+  // Where the off-screen pointer has slid the crystal to, on top of its anchor (game/farepointers.js,
+  // the edge pie): a waiting rider out of frame keeps their own 3D pie on the frame edge, and it
+  // glides back over their head as they come in. Zero whenever the rider is in view, and always
+  // zero once they are aboard.
+  const shift = new THREE.Vector3();
 
   let level = URGENCY_SEGMENTS;
   // A VIP marker never speaks the urgency scale — see setUrgency and showAt below.
@@ -521,6 +526,8 @@ export function createFareMarker(scene, phase = 0) {
       applyBackground();
       lastElapsed = null;
       anchor.set(x, LIFT, z);
+      shift.set(0, 0, 0);
+      group.scale.setScalar(1);
       group.position.copy(anchor);
       // Same corner, on the pavement: the rider stands in the middle of their own disc. It grows
       // out of its own centre rather than switching on — see targetring.js.
@@ -543,8 +550,26 @@ export function createFareMarker(scene, phase = 0) {
      * same outline. The heavy selection rim used to come off here, and its going was the one thing
      * that made the transfer read as two markers rather than one travelling.
      */
+    /** The crystal's resting point over its corner, before any edge shift. Read-only. */
+    anchorPoint: () => anchor,
+
+    /**
+     * Slide the crystal off its anchor by a world offset — the edge pie (game/farepointers.js).
+     * Applied at once as well as on every `update`, so a frame on which the fare loop is held
+     * (the tutorial, the vignette) still draws it where the pointer put it. Ignored mid-transfer.
+     * `scale` grows the whole marker about its own centre while it rides the edge.
+     */
+    setShift(x, y, z, scale = 1) {
+      if (transferAt !== null || transferPending) return;
+      shift.set(x, y, z);
+      group.scale.setScalar(scale);
+      group.position.copy(anchor).add(shift);
+    },
+
     beginTransfer() {
       transferPending = true;
+      shift.set(0, 0, 0);
+      group.scale.setScalar(1);
       // A quest rider's crystal was hidden on the kerb; the clock it carries is real from here.
       if (!mystery.mesh.visible) diamond.mesh.visible = true;
       // The kerb corner is no longer where this fare is, so the disc pulls back into its own centre
@@ -556,6 +581,8 @@ export function createFareMarker(scene, phase = 0) {
 
     hide() {
       group.visible = false;
+      shift.set(0, 0, 0);
+      group.scale.setScalar(1);
       refuseAt = null;
       refusePending = false;
       lastElapsed = null;
@@ -608,7 +635,7 @@ export function createFareMarker(scene, phase = 0) {
         group.position.y += Math.sin(eased * Math.PI) * TRANSFER_ARC;
         if (t >= 1) transferAt = null;
       } else {
-        group.position.copy(anchor);
+        group.position.copy(anchor).add(shift);
       }
 
       if (kickPending) {

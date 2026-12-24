@@ -63,6 +63,8 @@ final class FareMarker {
     /// The marker's group: the crystal's anchor (over the kerb, then over the taxi).
     var groupVisible = false
     var groupPosition = SIMD3<Double>(0, 0, 0)
+    /// farepointers.js's edge pie grows or shrinks the whole marker on the frame edge (`group.scale`).
+    var groupScale = 1.0
     /// The crystal, local to the group.
     var meshVisible = true
     var meshPosition = SIMD3<Double>(0, 0, 0)
@@ -86,6 +88,9 @@ final class FareMarker {
 
     private var anchor = SIMD3<Double>(0, 0, 0)
     private var from = SIMD3<Double>(0, 0, 0)
+    /// The edge pie's offset off the anchor (farepointers.js `edgePie`, faremarker.js `shift`):
+    /// zero whenever the rider is in view, and always zero once they are aboard.
+    private var shift = SIMD3<Double>(0, 0, 0)
     private var level = URGENCY_SEGMENTS
     private var vipMarked = false
     private var claimed = false
@@ -216,6 +221,8 @@ final class FareMarker {
         applyBackground()
         lastElapsed = nil
         anchor = SIMD3(x, FareMarkerConsts.LIFT, z)
+        shift = .zero
+        groupScale = 1
         groupPosition = anchor
         ring.position = SIMD3(x, FareConsts.KERB_H + RING_Y, z)
         ring.appear()
@@ -224,14 +231,29 @@ final class FareMarker {
         poseMystery(0)
         groupVisible = true
     }
+    /// The crystal's resting point over its corner, before any edge shift.
+    func anchorPoint() -> SIMD3<Double> { anchor }
+    /// faremarker.js `setShift`: slide the crystal off its anchor (the edge pie), applied at once as
+    /// well as on every `update`; ignored mid-transfer.
+    func setShift(_ offset: SIMD3<Double>, scale: Double = 1) {
+        if transferAt != nil || transferPending { return }
+        shift = offset
+        groupScale = scale
+        groupPosition = anchor + shift
+    }
+
     /// The rider is in: fly to wherever `update` is aiming from now on.
     func beginTransfer() {
         transferPending = true
+        shift = .zero
+        groupScale = 1
         if !mysteryVisible { meshVisible = true }
         ring.vanish()
     }
     func hide() {
         groupVisible = false
+        shift = .zero
+        groupScale = 1
         refuseAt = nil
         refusePending = false
         lastElapsed = nil
@@ -267,7 +289,7 @@ final class FareMarker {
             groupPosition.y += sin(eased * Double.pi) * TRANSFER_ARC
             if t >= 1 { transferAt = nil }
         } else {
-            groupPosition = anchor
+            groupPosition = anchor + shift
         }
         if kickPending {
             kickAt = elapsed

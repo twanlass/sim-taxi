@@ -26,7 +26,7 @@
  * (Data/game.json), with its phase, bar and leaf angle set by the script. The drawbridge's own
  * cycle is slice 5's.
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
@@ -46,7 +46,7 @@ const arg = (name, fallback) => {
 const has = (name) => process.argv.includes(`--${name}`);
 const SCRIPTS = arg('scripts', 'native/RocketRides/tools/freetrace/scripts.json');
 const GAME = arg('game', 'native/RocketRides/Data/game.json');
-const SEED = 71624;
+const SEED = NATIVE_CITY;
 const WIDTH = 852;
 const HEIGHT = 393;
 

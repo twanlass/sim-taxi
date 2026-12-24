@@ -479,8 +479,8 @@ final class Race: TapedGuest {
                 let d = min(blockDistance(Spot(i: taxiFrom.i, j: taxiFrom.j), Spot(i: i2, j: j2)),
                             blockDistance(Spot(i: rivalFrom.i, j: rivalFrom.j), Spot(i: i2, j: j2)))
                 if d < RaceK.FINISH_MIN || d > RaceK.FINISH_MAX { continue }
-                let x = lineX(i2)
-                let z = lineZ(j2)
+                let x = nodeX(i2, j2)
+                let z = nodeZ(i2, j2)
                 if overWater(z) { continue }
                 if !Sightline.sightlineClear(x, 0.5, z) { continue }
                 let taxiRoute = findRoute(taxiFrom, (i2, j2))
@@ -701,7 +701,7 @@ final class Race: TapedGuest {
         let net = cityNet!
         for id in [lane.to, lane.from] {
             guard let n = net.nodeById[id] else { continue }
-            if ring(n) || overWater(lineZ(n.gj)) || !Sightline.sightlineClear(lineX(n.gi), 0.5, lineZ(n.gj)) { continue }
+            if ring(n) || overWater(lineZ(n.gj)) || !Sightline.sightlineClear(n.x, 0.5, n.z) { continue }
             return GridTarget(i: n.gi, j: n.gj)
         }
         return nil
@@ -884,7 +884,7 @@ final class Race: TapedGuest {
         state.finishShown = !lateReveal
         if !lateReveal { showFinish() }
         setPhase("reveal")
-        onEvent("lined-up", RaceDetail(car: state.car, x: lineX(goal.i), z: lineZ(goal.j), finish: goal))
+        onEvent("lined-up", RaceDetail(car: state.car, x: nodeX(goal.i, goal.j), z: nodeZ(goal.i, goal.j), finish: goal))
     }
 
     /// Side by side and the finish shown (the owner, once the camera is back): the count. With
@@ -1041,9 +1041,9 @@ final class Race: TapedGuest {
     /// The ring at the corner to round; the flag only over the line home (`midFlag` flags both).
     private func showFinish(_ at: GridTarget? = nil, isHome: Bool = false) {
         let at = at ?? state.finish!
-        finishRing.position = SIMD3(lineX(at.i), ROAD_Y + RING_Y, lineZ(at.j))
+        finishRing.position = SIMD3(nodeX(at.i, at.j), ROAD_Y + RING_Y, nodeZ(at.i, at.j))
         finishRing.appear()
-        flagPosition = SIMD3(lineX(at.i), RaceK.FINISH_FLAG_Y, lineZ(at.j))
+        flagPosition = SIMD3(nodeX(at.i, at.j), RaceK.FINISH_FLAG_Y, nodeZ(at.i, at.j))
         flagVisible = midFlag || isHome
     }
     private func hideFinish() {
@@ -1052,7 +1052,7 @@ final class Race: TapedGuest {
     }
 
     private func near(_ car: Car, _ target: GridTarget, _ reach: Double) -> Bool {
-        hypot(car.x - lineX(target.i), car.z - lineZ(target.j)) < reach
+        hypot(car.x - nodeX(target.i, target.j), car.z - nodeZ(target.i, target.j)) < reach
     }
 
     /// The traffic model's draw for the guest: the body's pose, and the front wheels' steer.

@@ -5,7 +5,7 @@
  * skatepark and the rink again and again (plain, drifting, crawling,
  * stopping on them, flying over them, vanishing) and stays away in between.
  *
- *   node tools/peopletrace.mjs [--seed 71624] [--run 71624] [--seconds 180] [--every 6]
+ *   node tools/peopletrace.mjs [--seed 296] [--run 296] [--seconds 180] [--every 6]
  *                              [--out build/people/web.txt] [--scenario build/people/scenario.json]
  *   node tools/peopletrace.mjs --diff web.txt native.txt
  *
@@ -19,7 +19,7 @@
  * scale and visibility, for every object under the three groups. State is compared to 1e-9 and
  * nodes to 1e-5 (the kit poses in float32).
  */
-import './nativecity.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync, readFileSync, mkdirSync, createWriteStream } from 'node:fs';
 import { dirname } from 'node:path';
 import * as THREE from 'three';
@@ -42,8 +42,8 @@ if (process.argv.includes('--diff')) {
   process.exit(diff(process.argv[i + 1], process.argv[i + 2]));
 }
 
-const seed = Number(arg('seed', '71624'));
-const run = Number(arg('run', '71624'));
+const seed = Number(arg('seed', NATIVE_CITY));
+const run = Number(arg('run', NATIVE_CITY));
 const seconds = Number(arg('seconds', '180'));
 const every = Number(arg('every', '6'));
 const out = arg('out', 'native/RocketRides/build/people/web.txt');

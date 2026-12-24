@@ -401,6 +401,8 @@ final class Roadwork {
         let lanes = edge.lanes.compactMap { net.laneById[$0] }
         if lanes.count != 2 { return false }
         if lanes.contains(where: { $0.degenerate }) { return false }
+        // The whole site is laid out square to a straight street, and the arcs of the Y and the V are not.
+        if lanes.contains(where: { isCurvedLane($0) }) { return false }
         // Long enough to land the stunt in: see RAMP_RUN_NEEDED.
         if lanes.contains(where: { $0.length < RWK.RAMP_RUN_NEEDED }) { return false }
 
