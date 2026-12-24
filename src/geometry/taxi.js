@@ -709,7 +709,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   const spring = mesh('taxi-part-glove-spring', glove);
   const fist = mesh('taxi-part-glove-fist', glove);
   let gloveOut = 0;
-  const gloveSway = { sway: 0, nod: 0, push: 0 };
+  const gloveSway = { sway: 0, nod: 0, push: 0, aim: 0, cock: 0 };
+  const gloveHome = glove.position.clone();
   // The rider magnet's horseshoe (geometry/magnet.js). Its arc is game/magnet.js's, hung off this.
   // It rocks on its bolts, so the frame it stands in turns about its foot, and everything in that
   // frame (the arc, a rider hanging off it) is still in car-local units.
@@ -728,7 +729,11 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   const lid = mesh('taxi-part-hatch-lid');
   lid.position.set(HATCH.x + HATCH.hinge, ROOF_Y + 0.11, 0);
   const placeGlove = () => {
-    const len = Math.max(0.14, GLOVE.rest + gloveSway.push + (GLOVE.reach - GLOVE.rest) * Math.max(-0.06, gloveOut));
+    // Cocked, the coil is shut and the whole thing is hauled up and back over the bumper.
+    const { cock } = gloveSway;
+    const rest = GLOVE.rest + (GLOVE.shut - GLOVE.rest) * cock;
+    const len = Math.max(0.1, rest + gloveSway.push * (1 - Math.min(1, Math.abs(cock)) * 0.8) + (GLOVE.reach - rest) * gloveOut);
+    glove.position.set(gloveHome.x + GLOVE.cockX * cock, gloveHome.y + GLOVE.cockY * Math.max(0, cock), 0);
     // Stowed (any stretch under -0.5) while a cut scene has the car: the garage bay has about 0.45
     // of room in front of the nose, the ram bar takes most of it, and the glove at rest is 1.3 more.
     // So it is left out of `noseReach` and put away instead.
@@ -737,7 +742,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     fist.scale.setScalar(on ? 1 : 0);
     fist.position.x = len;
     // Hung off the bumper: the coil leans and the fist, loose on the end of it, leans half as far again.
-    glove.rotation.set(0, gloveSway.sway, gloveSway.nod);
+    glove.rotation.set(0, gloveSway.sway - gloveSway.aim, gloveSway.nod + GLOVE.cockTilt * cock, 'YZX');
     fist.rotation.set(0, gloveSway.sway * 0.6, gloveSway.nod * 0.6);
   };
   // The roof's fun parts (geometry/rooftoys.js). The goose is jointed: the whole bird turns on the roof,
@@ -763,7 +768,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   discoBall.position.set(ROOF_FRONT, ROOF_Y + 0.2 + DISCO_R, 0);
   const sombrero = mesh('taxi-part-sombrero');
   const signX = sign?.anchor.position.x ?? 0;
-  const poseGoose = ({ yaw = 0, pitch = 1.25, neck = GOOSE.rest, jaw = 0, level = 1, hop = 0 } = {}) => {
+  const poseGoose = ({ yaw = 0, pitch = 1.25, neck = GOOSE.rest, jaw = 0, level = 1, hop = 0, head = 1 } = {}) => {
     goose.position.y = ROOF_Y + hop;
     goose.rotation.y = yaw;
     gooseNeck.rotation.z = pitch - Math.PI / 2;
@@ -771,6 +776,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     gooseHead.position.y = neck;
     // Held flat, or looking along the neck.
     gooseHead.rotation.z = level * (Math.PI / 2 - pitch) + (1 - level) * (Math.PI / 2);
+    // The hat goes with it, and the bill twice over: it is what is making the noise.
+    gooseHead.scale.setScalar(head);
     jawMesh.rotation.z = -jaw;
   };
   const dressRoof = () => {
