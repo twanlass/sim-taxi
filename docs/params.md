@@ -265,6 +265,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?skatewall=classic` | Joystick mode drives through the skatepark's quarter pipes and funbox instead of stopping against them | | [gameplay.md](gameplay.md#steering) |
 | `?treesway=classic` | Joystick mode stops against the park and courtyard trees' trunks (posts of radius 0.6), and nothing shakes, instead of driving through the trees and setting them swaying | | [gameplay.md](gameplay.md#steering) |
 | `?signsway=classic` | Joystick mode stops against the gas station's pylon sign as a solid post, instead of driving through it and setting it waggling | | [gameplay.md](gameplay.md#steering) |
+| `?suspension=classic` | The taxi corners bolt upright in Joystick mode and rides a perfectly smooth road, instead of leaning out of its turns and rocking over road bumps | | [traffic.md](traffic.md#the-taxis-suspension) |
 | `?ltrainposts=classic` | Joystick mode drives through the L train's columns instead of being slid round them | | [gameplay.md](gameplay.md#steering) |
 | `?corners=classic` | Joystick mode meets a building corner or a bridge end it is about to clip as a wall (a dead stop when clipped near square) instead of sliding round it | | [gameplay.md](gameplay.md#steering) |
 | `?copwall=classic` | Joystick mode drives through the cruiser parked at the donut shop instead of sliding round a rounded capsule on it | | [gameplay.md](gameplay.md#steering) |

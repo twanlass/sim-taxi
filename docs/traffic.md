@@ -589,6 +589,26 @@ Everything under the clamp keeps its relative size, so a weave still reads as a 
 as full lock. Unwinding is the ease and nothing else — a car is down to 6.8° one unit out of the
 junction and under 3° by three.
 
+### The taxi's suspension
+
+The body is sprung on two axes. **Pitch** is a spring on longitudinal acceleration (search
+"Rocking" in `sim/traffic.js`): the nose squats under the gas, dives under the brake and bounces
+once as it settles. **Roll** is the corner spring (`CORNER_ROLL_OMEGA`, ζ = 0.40), leaning
+*outward* through a turn and rocking back once on the exit.
+
+On the rails the roll's target comes from the lane move — the committed turn, the pass, the U-turn.
+Joystick mode has none (`freedrive.js` keeps `state` at `'drive'`), so until 2026-12-24 the default
+mode cornered dead upright. Under the stick the target is read off the turn instead: lateral
+acceleration, `v × yaw rate`, through `FREE_ROLL · tanh(lat / FREE_ROLL_LAT)` — 0.19 rad at the
+stick's grip limit against the rails' 0.30 on a cruise right-hander, and a drift's swing saturates
+rather than pinning the body on its stop. A heading that swings faster than `FREE_YAW_RATE_MAX` in
+one frame is a `place()` or a wall's push-out, and leans nothing.
+
+Both modes also get **road bumps**: every `ROAD_BUMP_GAP` to twice that of road, one kick into each
+spring's velocity, the side and size off a hash of the bump's count (repeatable, no rng stream
+drawn), scaled with speed so a crawl is smooth. None in the air or during a landing bounce, which has
+its own [suspension](#the-suspension). `?suspension=classic` turns both off.
+
 ### Wheel size and ride height
 
 `src/geometry/wheels.js` owns both, and owns them for every vehicle in the game. It is a module of
