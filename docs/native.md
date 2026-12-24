@@ -2690,17 +2690,25 @@ which nothing read.
 - **Recovery.** `Renderer.faults` reads every frame's error and prints it with the pass that faulted
   (`[gpu] frame failed`); four in a row and `recover()` makes a new command queue. On the TV, 12
   frames of forced faults were over within a second.
-- **The cause is not proven.** Built again with its addresses printed, the version that froze has
-  0x12b780000 as the first byte of `sway 25`: the canopy fuzz's tree-sway anchors (vertex buffer 13),
-  which the shader reads only while a hit tree is swinging. A shake in the first run did not fault.
-  **Compare an address only with the build it came from:** in a later build the same number was the end
-  of a block of small pools, and that cost an evening. So did testing with `-play arcade`: it skips the
-  title, whose 370 MB is what puts the game's buffers at those addresses.
-- **Ruled out on the TV:** the lamps' slot 11 (the first theory; every draw now binds its own blob
-  there, and `-lit11 none|blank` undoes it: no fault from the title either way), the weathers, the New
-  Move cards, a robbery, a race, the drawbridge arm's pieces (`-armsnap <s>`).
-- **`-treekick <s>`** shakes the crowns every `s` seconds, without a drive into a tree.
-- **Looking for others.** `-checkdraws 1` checks each draw's buffers against what it will read;
+- **The cause: the A10X loads a buffer ahead of the flag that guards it.** `vs_main` reads the
+  per-instance alphas as `(flags & 16384) ? ialpha[iid] : 1`, and this GPU does the load either way.
+  `encode` set slot 9 for a pool the game was filling and for a draw that is no pool, and not for a
+  pool **nobody was filling**: the 39 `lampPools`, which then loaded 156 bytes from whichever pool was
+  drawn last (24 bytes of a bird's wing, 40, 120). Past the end is nearly always the next pool's
+  memory, and harmless; it faults only when that short buffer is the last in its block.
+- **The fix:** `bindUnread` puts one long `spare` buffer in every slot a draw's flags leave unread.
+  **An `if` in a shader is not a bounds check: whatever a slot holds must be long enough for the draw.**
+- **Before and after, on the TV:** `-tightalphas 1` ends every pool's alphas at a page's end, so the
+  overrun faults every time. With `-oldbind 1` as well (the old bindings), 1,487 frames failed in a row
+  while the game played on; without it, none. The recovery cannot help there: the next frame faults too.
+- **Which slots:** `-tightslots all|<slot>` puts 16 bytes at a page's end in the unread slots. 8, 9 and
+  10 fault within seconds; 6, 11 and 13 do not, so the lamps' slot 11, the first theory, was never it.
+- **What cost the time.** Two evenings could not reproduce it by playing: the layout differs from
+  launch to launch, so a report's address names nothing in another one. And `-play arcade` skips the
+  title, whose 370 MB moves every buffer. Move the suspect to a page's end instead of waiting for it.
+- **`-treekick <s>`** and **`-armsnap <s>`** shake the crowns and break the drawbridge's arms on a timer.
+- **Looking for others.** `-checkdraws 1` checks each draw's buffers against what it will read, and
+  (`[early]`) against what it could load early;
   `-addrlog <s>` prints where every buffer lives, to match a report's address; `tools/macstill`
   `-soak <n>` drives the ring road, wrecks and restarts under validation, drawing every nth step
   (`-soakmoves 1` opens a New Move card in each run).

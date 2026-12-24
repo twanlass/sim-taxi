@@ -393,6 +393,10 @@ final class Renderer {
     private var dynBuffers: [String: [(matrices: MTLBuffer, colors: MTLBuffer, alphas: MTLBuffer)]] = [:]
     private var dynCapacity: [String: Int] = [:]
     private var dynAlpha: [String: Bool] = [:]
+    /// `-tightalphas 1`: every pool's alphas end where their page does, with nothing mapped after, so
+    /// a draw left holding a shorter pool's faults every time and not once in many launches.
+    private static let tightAlphas = UserDefaults.standard.bool(forKey: "tightalphas")
+    private var dynAlphaAt: [String: Int] = [:]
     private var dynCounts: [String: Int] = [:]
     private var frameSlot = 0
     private var draws: [Item] = []
@@ -562,10 +566,12 @@ final class Renderer {
             if let dynamic, dynBuffers[dynamic] == nil {
                 let cap = max(d.capacity ?? 0, d.instances, kit == nil ? 256 : 1)
                 dynCapacity[dynamic] = cap
+                let at = Renderer.tightAlphas ? (cap * 4 + 16383) / 16384 * 16384 - cap * 4 : 0
+                dynAlphaAt[dynamic] = at
                 dynBuffers[dynamic] = (0..<3).map { _ in
                     (device.makeBuffer(length: cap * 64, options: .storageModeShared)!,
                      device.makeBuffer(length: cap * 12, options: .storageModeShared)!,
-                     device.makeBuffer(length: cap * 4, options: .storageModeShared)!)
+                     device.makeBuffer(length: at + cap * 4, options: .storageModeShared)!)
                 }
             }
         }
@@ -607,6 +613,8 @@ final class Renderer {
                 guard v.count == 4, v[1] > 0, Int(v[0]) < n else { continue }
                 for j in Int(v[0])..<min(Int(v[0]) + Int(v[1]), n) { a[j * 2] = Float(v[2]); a[j * 2 + 1] = Float(v[3]) }
             }
+            // Read by instance, and maybe by vertex as well before the flag says which.
+            a += [Float](repeating: 1e6, count: max(0, it.g.vertices - n) * 2)
             swayAnchors[it.order] = device.makeBuffer(bytes: a, length: a.count * 4, options: .storageModeShared)
         }
         if weatherOn {
@@ -1351,7 +1359,7 @@ final class Renderer {
             if n == 0 { continue }
             let b = rings[frameSlot]
             dynAlpha[name] = set.alphas.count >= n
-            if dynAlpha[name] == true { set.alphas.withUnsafeBytes { b.alphas.contents().copyMemory(from: $0.baseAddress!, byteCount: n * 4) } }
+            if dynAlpha[name] == true { set.alphas.withUnsafeBytes { b.alphas.contents().advanced(by: dynAlphaAt[name] ?? 0).copyMemory(from: $0.baseAddress!, byteCount: n * 4) } }
             set.matrices.withUnsafeBytes { b.matrices.contents().copyMemory(from: $0.baseAddress!, byteCount: min($0.count, n * 64)) }
             let colors = set.colors.count >= n * 3 ? set.colors : set.colors + [Float](repeating: 1, count: n * 3 - set.colors.count)
             colors.withUnsafeBytes { b.colors.contents().copyMemory(from: $0.baseAddress!, byteCount: n * 12) }
@@ -1717,9 +1725,37 @@ final class Renderer {
     /// printed once. The GPU answers one with a page fault, and after a few the system stops taking
     /// the process's work (docs/native.md, "The picture froze and the game went on").
     private static let lit11 = UserDefaults.standard.string(forKey: "lit11")
+    private static let oldBind = UserDefaults.standard.bool(forKey: "oldbind")
+    /// The vertex slots vs_main and vs_shadow read only under a flag, and the flag.
+    private static let guarded: [(slot: Int, reads: UInt32)] = [
+        (6, 8), (8, 4096), (9, 16384), (10, 32768 | 65536), (11, 262144 | 524288), (13, SWAY)]
+    /// `-tightslots all|<slot>`: each slot this draw's flags leave unread holds the last 16 bytes of a
+    /// buffer, with an unmapped page after it: a GPU that loads one ahead of its flag faults at once.
+    private static let tightSlots = UserDefaults.standard.string(forKey: "tightslots")
+    private lazy var tightBuffer = device.makeBuffer(length: 1 << 18, options: .storageModeShared)!
+    /// What an unread slot holds: long enough for any index this draw can put to it. The A10X loads a
+    /// slot ahead of the flag that guards it, so a short buffer there is a page fault, and enough of
+    /// those stop the picture (docs/native.md, "The picture froze and the game went on").
+    private var spare: MTLBuffer?
+    private func bindUnread(_ e: MTLRenderCommandEncoder, _ flags: UInt32, count: Int) {
+        if let t = Renderer.tightSlots {
+            for g in Renderer.guarded where flags & g.reads == 0 && (t == "all" || Int(t) == g.slot) {
+                e.setVertexBuffer(tightBuffer, offset: tightBuffer.length - 16, index: g.slot)
+            }
+            return
+        }
+        if Renderer.oldBind { return }
+        let need = count * 16
+        if spare == nil || spare!.length < need {
+            spare = device.makeBuffer(length: max(1 << 20, need * 3 / 2), options: .storageModeShared)
+            spare?.label = "unread slots"
+        }
+        for g in Renderer.guarded where flags & g.reads == 0 { e.setVertexBuffer(spare, offset: 0, index: g.slot) }
+    }
     private static let checkDraws = UserDefaults.standard.bool(forKey: "checkdraws")
     private var topIndex: [String: Int] = [:]
     private var breaches: Set<String> = []
+    private var lastAlphas: (String, MTLBuffer)?
     private func check(_ it: Item, _ u: DrawU, _ runs: [Tiles.Run]?) {
         func need(_ what: String, _ b: MTLBuffer, _ offset: Int, _ bytes: Int) {
             guard offset + bytes > b.length, breaches.insert("\(it.order) \(what)").inserted else { return }
@@ -1760,6 +1796,24 @@ final class Renderer {
         if u.glossK.z > 0.5 { need("pane", it.blob, it.g.pane ?? 0, n * 16) }
         let dyn = it.dynamic.flatMap { k in dynCounts[k].map { (k, $0) } }
         let instances = dyn?.1 ?? max(1, it.d.instances)
+        // The same for the slots this draw's flags leave unread, as `-oldbind 1` binds them.
+        func early(_ slot: Int, _ b: MTLBuffer?, _ offset: Int, _ bytes: Int) {
+            guard let g = Renderer.guarded.first(where: { $0.slot == slot }), u.flags & g.reads == 0, let b,
+                  offset + bytes > b.length, breaches.insert("\(it.order) early \(slot)").inserted else { return }
+            print("[early] \(it.d.name) order \(it.order) slot \(slot): \(offset)+\(bytes) of \(b.length), \(n) vertices, \(instances) instances")
+        }
+        let most = max(n, instances)
+        if dyn == nil { early(6, it.blob, it.d.instanceColor ?? 0, instances * 12) }
+        early(8, it.blob, it.g.uv ?? 0, n * 8)
+        early(10, it.blob, it.g.wall ?? it.g.alpha ?? 0, n * 4)
+        early(11, it.lit ?? it.blob, 0, most * 16)
+        early(13, swayAnchors[it.order] ?? it.blob, 0, most * 8)
+        if let dyn { lastAlphas = (dyn.0, dynBuffers[dyn.0]![frameSlot].alphas) }
+        else if it.dynamic == nil { lastAlphas = ("its own blob", it.blob) }
+        else if let l = lastAlphas {
+            early(9, l.1, 0, instances * 4)
+            if breaches.insert("\(it.order) left \(l.0)").inserted { print("[left] \(it.d.name): \(instances) instances over the alphas of \(l.0), \(l.1.length) bytes") }
+        }
         if u.flags & 4 != 0 || dyn != nil {
             if let dyn {
                 let b = dynBuffers[dyn.0]![frameSlot]
@@ -1784,10 +1838,8 @@ final class Renderer {
         let blob = it.blob
         var uu = u
         if Renderer.checkDraws { check(it, u, runs) }
-        // Every slot vs_main declares holds a buffer long enough for this draw's own vertices, read or
-        // not; a draw with no lamps used to keep the last lamp's anchors here. Tidiness, not the cure for
-        // the frozen picture: `-lit11 none|blank` undoes it and the TV did not fault (docs/native.md,
-        // "The picture froze and the game went on").
+        // `bindUnread` below replaces whichever of these the draw's flags leave unread.
+        // `-lit11 none|blank` is the test that cleared this slot of the frozen picture.
         if let lit = it.lit { e.setVertexBuffer(lit, offset: 0, index: 11) }
         else if Renderer.lit11 == nil { e.setVertexBuffer(blob, offset: 0, index: 11) }
         else if Renderer.lit11 == "none" { e.setVertexBuffer(nil, offset: 0, index: 11) }
@@ -1808,6 +1860,7 @@ final class Renderer {
             // A rewritten mesh carries no finish: tyre, as a missing attribute reads (glossK.y 0).
             if it.gloss > 0 { e.setVertexBuffer(blob, offset: 0, index: 14) }
             if it.gloss > 1 { e.setVertexBuffer(blob, offset: 0, index: 15) }
+            bindUnread(e, uu.flags, count: g.vertices)
             e.drawIndexedPrimitives(type: .triangle, indexCount: g.indices, indexType: .uint32,
                                     indexBuffer: g.buffer, indexBufferOffset: g.index, instanceCount: 1)
             return
@@ -1824,7 +1877,7 @@ final class Renderer {
             let b = dynBuffers[name]![frameSlot]
             e.setVertexBuffer(b.matrices, offset: 0, index: 5)
             e.setVertexBuffer(b.colors, offset: 0, index: 6)
-            e.setVertexBuffer(b.alphas, offset: 0, index: 9)
+            e.setVertexBuffer(b.alphas, offset: dynAlphaAt[name] ?? 0, index: 9)
         } else {
             e.setVertexBuffer(blob, offset: it.d.instanceMatrix ?? 0, index: 5)
             e.setVertexBuffer(blob, offset: it.d.instanceColor ?? 0, index: 6)
@@ -1834,6 +1887,7 @@ final class Renderer {
         if it.gloss > 1 { e.setVertexBuffer(blob, offset: it.g.pane ?? 0, index: 15) }
         e.setVertexBuffer(blob, offset: it.g.uv ?? 0, index: 8)
         if it.dynamic == nil { e.setVertexBuffer(blob, offset: 0, index: 9) }
+        bindUnread(e, uu.flags, count: max(it.g.vertices, instanceCount))
         if let runs, let t = tiles[it.order] {
             for r in runs {
                 e.drawIndexedPrimitives(type: .triangle, indexCount: r.count, indexType: .uint32,
@@ -1982,7 +2036,7 @@ final class Renderer {
     /// `fs_main` declares the colour and alpha maps' slots in every pipeline, and only a mesh with a map
     /// binds them: something valid has to be there from the first draw.
     private func bindBlankMaps(_ e: MTLRenderCommandEncoder) {
-        if UserDefaults.standard.bool(forKey: "oldbind") { return }
+        if Renderer.oldBind { return }
         for i in 0..<2 {
             e.setFragmentTexture(roadPaint, index: 2 + i)
             e.setFragmentSamplerState(blankSampler, index: i)
