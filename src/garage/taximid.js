@@ -1413,27 +1413,30 @@ export function createMidTaxi() {
       g.scale.set(1, 1 - 0.05 * k, 1);
     },
     rear,
-    sign: {
-      pose: () => {
-        const p = roof.anchor.children[0];
-        return [p.position.y, p.scale.y, p.rotation.z].map((v) => +v.toFixed(4));
-      },
-      hide: () => roof.setOccupied(true, true),
-      pop: () => roof.setOccupied(false), // Close up, the street's full hop leaves the frame: same arc and flip, a third as high.
-      update: (dt) => {
-        dt *= roof.state.phase ? 0.857 : 1;
-        /* 0.58 s: off the roof on the frame the ram moves, back on it as the taxi first squashes (0.57 s, measured) */ roof.state.t =
-          -dt;
-        /* holds the idle breathing at zero: it lands, rings out and stays put */ roof.update(dt, 0);
-        if (roof.state.phase) {
-          const p = roof.anchor.children[0],
-            own = 0.15 * p.scale.y;
-          p.position.y = own + (p.position.y - own) * 0.31;
-        }
-      },
-    },
+    sign: closeUpSign(roof),
   };
 }
+
+/** The street's roof sign as this close shot wants it: put away, popped up, and still once it has landed. */
+export const closeUpSign = (roof) => ({
+  pose: () => {
+    const p = roof.anchor.children[0];
+    return [p.position.y, p.scale.y, p.rotation.z].map((v) => +v.toFixed(4));
+  },
+  hide: () => roof.setOccupied(true, true),
+  pop: () => roof.setOccupied(false), // Close up, the street's full hop leaves the frame: same arc and flip, a third as high.
+  update: (dt) => {
+    dt *= roof.state.phase ? 0.857 : 1;
+    /* 0.58 s: off the roof on the frame the ram moves, back on it as the taxi first squashes (0.57 s, measured) */ roof.state.t =
+      -dt;
+    /* holds the idle breathing at zero: it lands, rings out and stays put */ roof.update(dt, 0);
+    if (roof.state.phase) {
+      const p = roof.anchor.children[0],
+        own = 0.15 * p.scale.y;
+      p.position.y = own + (p.position.y - own) * 0.31;
+    }
+  },
+});
 
 /**
  * The rim light's depth, for a perspective camera. The game reads the AO prepass; this draws the

@@ -3868,7 +3868,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
   // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
   {
-    const { TRACKS, REPAIR_ID, repairPrice, armored, gearFor, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { TRACKS, REPAIR_ID, TEST_PRICE, repairPrice, armored, gearFor, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
     check('garage: a repair is free on a whole car and dearer the worse it is',
@@ -3886,7 +3886,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     shop.fit(['bar']);
     const later = createTaxiParts(store);
     later.load(true);
-    check('garage: Story keeps what it bought', bill === repairPrice(0.5) + 140 && later.level('bar') === 2 && later.level('engine') === 1);
+    check('garage: Story keeps what it bought', bill === repairPrice(0.5) + (TEST_PRICE === null ? 140 : 2 * TEST_PRICE) && later.level('bar') === 2 && later.level('engine') === 1);
     later.load(false);
     later.fit(['tyres']);
     const third = createTaxiParts(store);

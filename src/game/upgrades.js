@@ -31,6 +31,11 @@ export const TRACKS = Object.freeze([
   { id: 'tyres', name: 'Handling', cost: [60, 140, 260] },
   { id: 'cham', name: 'Mystery', cost: [500] },
 ].map((t) => Object.freeze(t)));
+/**
+ * **For testing, before this ships: every upgrade is $1** (Tyler, 2026-12-24). The real prices are the
+ * `cost` lists above; repairs charge theirs either way. Null puts them back.
+ */
+export const TEST_PRICE = 1;
 const trackOf = (id) => TRACKS.find((t) => t.id === id);
 
 /** A repair, by how much of the car is missing: $10 for a scratch, $40 for one on its last legs. */
@@ -42,7 +47,10 @@ export function repairPrice(health) {
 }
 
 /** What the next level of a track costs, or null when there is none left. */
-export const nextPrice = (id, level) => trackOf(id)?.cost[level] ?? null;
+export function nextPrice(id, level) {
+  const cost = trackOf(id)?.cost[level] ?? null;
+  return cost === null ? null : TEST_PRICE ?? cost;
+}
 
 // Indexed by level, stock first.
 const ARMOR = [0, 0.2, 0.35, 0.5];

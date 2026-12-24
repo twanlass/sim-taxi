@@ -11,7 +11,7 @@ const side = async (entry, flags) => {
   const out = r.output ?? r[0].output;
   return { js: out.find((o) => o.type === 'chunk').code.replaceAll('</script', '<\\/script'), css: out.filter((o) => o.fileName.endsWith('.css')).map((o) => o.source).join('') };
 };
-const [g, s] = await Promise.all([side('../src/garage/shop.js', '?renderer=classic&holiday=off&host=1&ratio=1.5'), side('street.js', '?renderer=classic&holiday=off')]);
+const [g, s] = await Promise.all([side('../src/garage/shop.js', '?renderer=classic&holiday=off&host=1&ratio=1.5&garagetaxi=classic'), side('street.js', '?renderer=classic&holiday=off')]);
 let h = fs.readFileSync(here + 'index.html', 'utf8');
 h = h.replace('/*FONTS*/', () => g.css).replace('<!--JS-->', () => `<script type="module">${s.js}</script><script type="module">${g.js}</script>`);
 fs.writeFileSync('/tmp/taxibench.html', h); console.log((h.length / 1e6).toFixed(2) + ' MB');

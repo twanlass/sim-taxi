@@ -5002,7 +5002,8 @@ The stock is `game/upgrades.js`, with the reasons for each effect's shape. The t
 - **Mystery is patience and not a fare multiplier.** A multiplier pays for itself, which makes buying
   it first the only right answer.
 
-**All of the prices are a first guess** and the first thing to tune. Everything costs $2,050 and the
+**Every upgrade costs $1 for now**, for testing (`TEST_PRICE` in `game/upgrades.js`, Tyler 2026-12-24); the
+table is what they go back to. **All of the prices are a first guess** and the first thing to tune. Everything costs $2,050 and the
 week's four targets come to $1,100, so one week should buy some of it and not all of it.
 
 **Who pays.** In Story the wallet is the cash banked by earlier days plus this shift's, and the bank
@@ -5021,6 +5022,11 @@ without that it opened again behind every drive-out. A rider still has to be dro
 
 **Handling does nothing in tap mode**, where the taxi takes every corner on rails. Speed does: it is on
 the car (`taxi.motor`) as well as in free driving.
+
+**The taxi on the lift is the street's own** (`src/garage/streettwin.js`), as a look test. It wears every
+level's own parts, where the close-up taxi (`taximid.js`) has one look a track. The close-up one is
+still built, undrawn: the animations play on it and the street's copies them each frame.
+`?garagetaxi=classic` draws the close-up one instead.
 
 **The room is a page of its own**, `/garage/` (`src/garage/`), shown in a frame by
 `game/garageshop.js`. It is WebGL with its own lighting, patched shader chunks and values in the shared

@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { FLAME_FRAMES, FLAME_FRAME_TIME, FLAME_LAYER_SCALES, FLAME_LEN, tongueOutline } from '../game/locoflame.js';
 import { AY, STOCK, createMidTaxi, createRimPass, RIM_LAYER } from './taximid.js';
+import { createStreetTwin } from './streettwin.js';
 import { setPaintLook, setRim, setRimTuning, setGlossSky } from '../util/geo.js';
 import { createGlint } from '../game/glint.js';
 import { BILLBOARD, VIEW_DIR } from '../game/camera.js';
@@ -23,7 +24,7 @@ import '../fonts.css';
 import { createSheet, PW, PH } from './sheet.js';
 import './page.css';
 import './invoice.css';
-import { TRACKS, REPAIR_ID, repairPrice } from '../game/upgrades.js';
+import { TRACKS, REPAIR_ID, repairPrice, nextPrice } from '../game/upgrades.js';
 const HOSTED = new URLSearchParams(location.search).has('host');
 // Hosted, this page is built while the taxi is still rolling in through the door, on the game's own thread. Letting go of
 // it between the big pieces is what keeps that shot moving.
@@ -1182,7 +1183,12 @@ for (let i = 0; i < 6; i++) {
 await breathe();
 const taxi = createMidTaxi();
 await breathe();
-lift.add(taxi.group);
+// The close-up taxi or, for now, the street's own in its place: see streettwin.js.
+const CLOSE_UP = new URLSearchParams(location.search).get('garagetaxi') === 'classic',
+  rig = new THREE.Group();
+rig.visible = CLOSE_UP;
+rig.add(taxi.group);
+lift.add(rig);
 const livery = taxi.livery;
 for (let i = 0; i < 4; i++) {
   const t = taxi.makeWheel({ bare: true, w: 0.5 });
@@ -1511,6 +1517,10 @@ for (const g of Object.values(kit)) {
   g.visible = false;
   (g === kit.tyres ? car : taxi.chassis).add(g);
 }
+const twin = CLOSE_UP
+  ? null
+  : createStreetTwin({ mid: taxi, kit, owned: () => S.own, ticked: (id) => !!S.on[id] });
+if (twin) lift.add(twin.group);
 
 // The street's own star glint (game/glint.js), turned from the street camera to this one.
 const glint = createGlint({ scene, taxiGroup: car }),
@@ -1662,7 +1672,9 @@ function flames(dt) {
   fire.clock += dt;
   const fr = Math.floor(fire.clock / FLAME_FRAME_TIME),
     k = fire.heat * (0.24 + 0.2 * S.rev);
+  const mouths = twin?.mouths(level('engine') + (S.on.engine ? 1 : 0));
   TIPS.forEach((t, i) => {
+    if (mouths) Object.assign(t, mouths[i]);
     t.g.visible = fire.heat > 0;
     if (!t.g.visible) return;
     t.f.forEach((f, j) => {
@@ -2760,7 +2772,7 @@ const ITEMS = [
 ];
 const usd = (n) => '$' + n.toLocaleString('en-US'),
   level = (id) => S.own[id] || 0,
-  price = (i) => (i.id === REPAIR_ID ? repairPrice(S.health) || null : i.cost[level(i.id)]),
+  price = (i) => (i.id === REPAIR_ID ? repairPrice(S.health) || null : nextPrice(i.id, level(i.id))),
   ticked = () => ITEMS.filter((i) => S.on[i.id]),
   total = () => ticked().reduce((a, i) => a + price(i), 0);
 $('list').innerHTML = ITEMS.map(({ id }) => `<button class="row" data-i="${id}" aria-pressed="false"></button>`).join(
@@ -3361,6 +3373,7 @@ function step(dt) {
   }
   flames(dt);
   taxi.sign.update(dt);
+  twin?.follow(S.spin);
   storm.update(dt);
   drift(now);
   arc.intensity *= Math.exp(-dt * 13);
@@ -3424,6 +3437,7 @@ Object.assign(window.garage, {
   scene,
   renderer,
   taxi,
+  twin,
   S,
   step,
   toggle,

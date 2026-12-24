@@ -18,7 +18,9 @@ const FADE_MS = 320;
 // A room warmed for a visit that never came to it (the drive in was skipped), where it is not kept.
 const UNUSED_MAX = 30000;
 
-const pageUrl = (ratio) => new URL(`garage/index.html?renderer=classic&holiday=off&host=1&ratio=${ratio}`, document.baseURI).href;
+// `?garagetaxi=classic` is the room's: the close-up taxi on the lift.
+const closeUp = () => (new URLSearchParams(location.search).get('garagetaxi') === 'classic' ? '&garagetaxi=classic' : '');
+const pageUrl = (ratio) => new URL(`garage/index.html?renderer=classic&holiday=off&host=1&ratio=${ratio}${closeUp()}`, document.baseURI).href;
 
 /** The insets the HUD keeps off, in px (`--safe-*` in index.html), which a frame cannot read. */
 function safeInsets() {
