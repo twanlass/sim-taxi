@@ -170,6 +170,7 @@ import {
   createPatrol, createPin, ESCAPE_BLOCKS, TOUCH_SLACK, SIGHT_HOLD, PIN_HOLD, PIN_SPEED,
 } from '../src/game/patrol.js';
 import { touching } from '../src/sim/collisions.js';
+import { MAX_NOTES, createSway, notesFor } from '../src/game/cashstack.js';
 import { createCashTrail, noteGeometry, NOTE_FOLD, BRICK_H } from '../src/game/cashtrail.js';
 import { createCopLights } from '../src/game/coplights.js';
 import {
@@ -26326,6 +26327,26 @@ for (const viewName of ['side', 'quarter']) {
   const centred = Math.abs(mid.x + mid.w / 2 - 422 * 3) < 1e-6 && Math.abs(mid.y + mid.h / 2 - 195 * 3) < 1e-6;
   check('run-end still: 16:10, inside the canvas, centred on the iris and holding its circle', shapeOk && circleIn && centred,
     `${mid.w.toFixed(0)}x${mid.h.toFixed(0)} at ${mid.x.toFixed(0)},${mid.y.toFixed(0)}`);
+}
+
+// The cash stack (game/cashstack.js): grows with money and is capped, leans out of a corner, settles.
+{
+  let grows = true;
+  for (let m = 1; m <= 5000; m += 1) if (notesFor(m) < notesFor(m - 1)) grows = false;
+  check('cash stack: empty at $0, never shorter for more money, capped',
+    notesFor(0) === 0 && notesFor(1) >= 1 && grows && notesFor(5000) === MAX_NOTES);
+  const corner = (rate) => {
+    const sway = createSway();
+    let yaw = 0;
+    for (let i = 0; i < 20; i += 1) { yaw += rate / 60; sway.step(1 / 60, { yaw, v: 15 }, 1); }
+    const { tilt, bend } = sway;
+    for (let i = 0; i < 360; i += 1) sway.step(1 / 60, { yaw, v: 15 }, 1);
+    return { tilt, bend, rest: Math.abs(sway.tilt) + Math.abs(sway.bend) };
+  };
+  const left = corner(2.5), right = corner(-2.5);
+  check('cash stack: a left turn throws it right, a right turn left, and it settles after',
+    left.tilt > 0.3 && left.bend > 0.3 && right.tilt < -0.3 && right.bend < -0.3 && left.rest < 0.02 && right.rest < 0.02,
+    `left ${left.tilt.toFixed(2)}/${left.bend.toFixed(2)} right ${right.tilt.toFixed(2)}/${right.bend.toFixed(2)} rest ${left.rest.toFixed(3)}`);
 }
 
 // Average speed per car over the whole run — a stable throughput number, unlike a snapshot of

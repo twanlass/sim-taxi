@@ -108,6 +108,7 @@ import { createImpact } from './game/impact.js';
 import { createTaxiDamage, SMOKE_FRACTION, BOOT_FRACTION } from './game/taxidamage.js';
 import { createHitCue, hitCueMode } from './game/hitcue.js';
 import { createCarDamage } from './game/cardamage.js';
+import { cashStackOn, createCashStack } from './game/cashstack.js';
 import { createTaxiDoor } from './game/taxidoor.js';
 import { flyEnergyToBoost } from './game/energybits.js';
 import { createSkidMarks, createTyreTrail } from './game/skidmarks.js';
@@ -6639,6 +6640,10 @@ if (hud.rating) hud.rating.hidden = !ratingOn || !starsShown;
 // into the counter rather than a number silently changing in the corner.
 let shownMoney = 0;
 let moneyRoll = null;
+// The pile of notes beside the counter (game/cashstack.js). Fed `shownMoney`, so it moves with the
+// digits, and swung by the taxi's cornering in `tick`.
+const cashStack = cashStackOn() && hud.money?.parentElement
+  ? createCashStack(hud.money.parentElement, { reducedMotion: reducedMotion() }) : null;
 
 /** A world point in viewport pixels. The one place the NDC-to-pixels arithmetic lives. */
 function projectToScreen(x, y, z) {
@@ -6814,6 +6819,7 @@ function rollMoneyTo(target, up = true) {
     const eased = 1 - (1 - t) * (1 - t);
     shownMoney = Math.round(from + delta * eased);
     hud.money.textContent = String(shownMoney);
+    cashStack?.setMoney(shownMoney);
     if (t < 1) moneyRoll = requestAnimationFrame(step);
     else { shownMoney = target; moneyRoll = null; }
   };
@@ -9681,6 +9687,7 @@ function resetRun({ toTitle = false } = {}) {
   moneyRoll = null;
   shownMoney = 0;
   if (hud.money) hud.money.textContent = '0';
+  cashStack?.reset();
 
   // The run's beats in this file, back to where the boot left them.
   endSpot = null;
@@ -10342,6 +10349,7 @@ function tick() {
     t.stickNudge = nudge;
   }
   traffic.update(dt);
+  cashStack?.update(dt, traffic.taxi);
   if (traffic.taxi.overtakes > overtakesFelt) {
     overtakesFelt = traffic.taxi.overtakes;
     if (!fares.state.gameOver) {
@@ -12161,6 +12169,15 @@ window.__taxi = {
   goose,
   /** The boxing glove (game/streetparts.js): `pose(1)` holds it out for a still, `onPunch` for a test. */
   glove,
+  /** The pile of notes by the counter (game/cashstack.js); `pay` moves the total and rolls it there. */
+  cashStack: cashStack ? {
+    state: cashStack.state,
+    sway: cashStack.sway,
+    pay: (n) => {
+      if (n < 0) fares.charge(-n); else fares.credit(n);
+      rollMoneyTo(fares.state.money, n >= 0);
+    },
+  } : null,
   /** Arcade survival's waves and tuner (game/waves.js); `on()` says whether this run plays them. */
   waves: { state: waves.state, heat: () => waves.heat(Math.max(0, traffic.taxi.hp / TAXI_HP)), on: wavesOn },
   /** Where this city's graffiti went (city/graffiti.js): one site per piece, empty on `?graffiti=classic`. */

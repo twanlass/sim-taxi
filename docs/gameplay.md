@@ -2769,6 +2769,25 @@ as often as not. Colour stays per kind (green cash, red charge, purple combo, wh
 than going yellow like the card's highlight, because yellow already means boost. The HUD is not
 touched. `?poptext=classic` puts the shadow back.
 
+### The cash stack
+
+A little pile of notes stands beside the counter (`game/cashstack.js`; `?cashstack=classic` drops
+it). It follows the number on the counter rather than the run's total, so notes land one at a time
+as a fare rolls the digits up, and lift off the top as a charge rolls them down.
+
+- **Height** is about √money (`notesFor`): $24 is 5 notes, $400 is 18, $1,200 is 32, and 36 is the
+  cap, at about $1,500. In a straight line either the first fares add nothing or a good run leaves
+  the top of the screen. Each full ten notes wears a paper band.
+- **Sway** comes from the taxi's own cornering (speed × yaw rate). A left turn throws the pile right.
+  Two springs: `tilt` leans the whole pile, and a softer `bend` curves it, so the top lags and
+  overshoots. A crash kicks it. It starts at 10 notes and is full strength at 26, so a short pile
+  sits still. Reduced motion turns it off.
+- **Notes run on the page's clock and the sway on the sim's.** Money spent while the world is held
+  still comes off at once; slow motion slows the wobble.
+- Its base sits a little under the cash row, to fit a full pile under the top of the screen. Where
+  something else uses that space (Story's day goal, the shift bar in portrait) it stands on the row
+  at three quarters size.
+
 ### The combo meter
 
 Every combo the taxi lands on a job steps a multiplier up, and the drop-off pays the fare at it

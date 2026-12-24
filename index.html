@@ -318,6 +318,47 @@
         100% { transform: scale(1);    color: #fff;    }
       }
 
+      /* The cash stack (game/cashstack.js): a pile of notes hanging off the cash total's right edge,
+         its base a little under the row so a full pile still clears the top of the screen. The
+         module moves the notes and the face; everything else about the look is here. Colours come in
+         as --note/--note-pale/--note-back from PALETTE. `?cashstack=classic` never builds it. */
+      #hud .money { position: relative; }
+      .cash-stack {
+        position: absolute; left: calc(100% + 18px); bottom: -14px; width: 28px; height: 0;
+        filter: drop-shadow(0 2px 1.5px rgba(0, 0, 0, 0.3));
+      }
+      .cash-pile { position: absolute; left: 0; bottom: 0; width: 28px; height: 0; transform-origin: 50% 0; }
+      .cash-note {
+        position: absolute; left: 0; width: 28px; height: 2.1px; border-radius: 0.5px;
+        background: linear-gradient(to bottom, var(--note-pale) 0 35%, var(--note) 35% 100%);
+      }
+      /* The pile's right end, sheared back to meet the face's right edge: dark, so it has a corner. */
+      .cash-note::after {
+        content: ''; position: absolute; left: 100%; top: 0; width: 7.5px; height: 100%;
+        transform: skewY(-50deg); transform-origin: 0 0;
+        background: linear-gradient(to bottom, color-mix(in srgb, var(--note) 75%, #12402a) 0 40%, color-mix(in srgb, var(--note) 50%, #12402a) 40% 100%);
+      }
+      /* Where something runs along under the row (Story's day goal; the shift bar on a portrait
+         phone, `?orient=classic`) the pile stays on it, smaller. */
+      #hud:has(#day-goal:not([hidden])) .cash-stack { bottom: 3px; scale: 0.75; transform-origin: 0 100%; }
+      @media (max-width: 539px) { .cash-stack { bottom: 3px; scale: 0.75; transform-origin: 0 100%; } }
+      /* A full bundle's paper band, across the middle of the front. */
+      .cash-note.is-banded {
+        background:
+          linear-gradient(to right, transparent 0 38%, var(--note-back) 38% 62%, transparent 62%),
+          linear-gradient(to bottom, var(--note-pale) 0 35%, var(--note) 35% 100%);
+      }
+      /* The top note's face, seen from above at the camera's slant. */
+      .cash-top { position: absolute; left: 0; width: 28px; height: 0; }
+      .cash-top::before {
+        content: ''; position: absolute; left: 0; bottom: 0; width: 28px; height: 9px;
+        transform: skewX(-40deg); transform-origin: 0 100%; border-radius: 1px;
+        background:
+          radial-gradient(ellipse 4px 3px at 50% 50%, color-mix(in srgb, var(--note) 55%, #1d5a34) 0 90%, transparent 100%),
+          var(--note);
+        box-shadow: inset 0 0 0 1.2px var(--note-pale);
+      }
+
       /* The combo meter's box, on the cash total's row (`updateRunTags` in main.js). */
       #hud .runs {
         position: absolute; top: 0; left: 50%; translate: -50% 0; height: var(--hud-row);
