@@ -676,7 +676,8 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       host.classList.toggle('can-tap', canTap);
     }
 
-    if (aboard && aboard.stage === 'riding') {
+    // A robber still hot has no drop-off to point at (`reveal` in game/fares.js).
+    if (aboard && aboard.stage === 'riding' && !aboard.hot) {
       const c = pinLocation(aboard.target.i, aboard.target.j);
       const arrow = arrowAt(slot);
       followKnocks(arrow, aboard, aim(arrow, c, colorOf ? colorOf(aboard) : null, true));

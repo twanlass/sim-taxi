@@ -131,7 +131,7 @@ import {
 } from '../src/game/robberyglow.js';
 import {
   createFareSystem, cornerFor, cornerSeen, setTapSites, onTapSite, intersectionCentre, blockDistance, priceFor, RACE_WAITING, RACE_PATIENCE, MAX_FARES, MAX_STRIKES, RATING_START, RATING_FLOOR, ratingFor,
-  ROBBER_CHECKPOINTS,
+  ROBBER_CHECKPOINTS, setGetawayMode, HIDEOUT_MIN, HIDEOUT_MAX,
   ARRIVE_RADIUS, onSameBlock, onWaterBlock, CURSE_LIFT, BURGER_PRICE, waitingTargets, stampFareMarker, BOARD_SECONDS,
 } from '../src/game/fares.js';
 import { createCurseBubble, TAIL_DROP } from '../src/geometry/cursebubble.js';
@@ -157,7 +157,7 @@ import { BOARD_MAX } from '../src/game/difficulty.js';
 import { LOCO_PACE_SELF } from './autoplay.mjs';
 import { planRun as planBankRun, cutShot as bankCutShot, frameCut as frameBankCut, carObstacle as bankCarObstacle } from '../src/game/bankjob.js';
 import { bankFrontage } from '../src/city/bank.js';
-import { createRobbery, TRIGGER_RANGE as ROBBERY_TRIGGER_RANGE, LOST_RANGE, STAND_DOWN_TIMEOUT, STAND_DOWN_RANGE } from '../src/game/robbery.js';
+import { createRobbery, HEAT_COOL, HEAT_RISE, TRIGGER_RANGE as ROBBERY_TRIGGER_RANGE, LOST_RANGE, STAND_DOWN_TIMEOUT, STAND_DOWN_RANGE } from '../src/game/robbery.js';
 import {
   createPatrol, createPin, ESCAPE_BLOCKS, TOUCH_SLACK, SIGHT_HOLD, PIN_HOLD, PIN_SPEED,
 } from '../src/game/patrol.js';
@@ -19257,6 +19257,9 @@ let chopperOrder; // likewise
   if (bank) {
     // A scene per scenario: the trigger is a fact about where the taxi is, so each of these drives
     // the taxi to the bank's own door and then changes exactly one of the gates.
+    // The checkpoint getaway (`?getaway=classic`) for everything down to the heat chase's own block:
+    // the fleet's driving, the roadblocks and the arrest are shared, and measured on this one.
+    setGetawayMode('classic');
     const runEvent = ({ delivered = 5, carrying = false, cooldown = null } = {}) => {
       const s2 = new THREE.Scene();
       const t2 = createTraffic(makeRng(seed + 44), s2, 10, 18);
@@ -20480,6 +20483,64 @@ let chopperOrder; // likewise
       check('...and a touch only counts once the chase has had a moment to start',
         caughtAt !== null && caughtAt >= 1.4,
         caughtAt === null ? 'never caught' : `caught at ${caughtAt.toFixed(2)}s`);
+    }
+
+    // --- The heat chase, the default getaway -----------------------------------------------
+    //
+    // `heatGetaway` in game/fares.js, `runHeat` in game/robbery.js. Stepped without the traffic so
+    // the cops stay where they are put: sight is a distance here, and the city's walls are the
+    // sightline's own checks. How hard they are to lose on the road is `tools/heat.mjs`.
+    setGetawayMode(null);
+    {
+      const ev = runEvent();
+      const { rob: hr, fares: hf, traffic: ht } = ev;
+      const r = ev.boarded[0];
+      const put = (d) => ht.policeCars.forEach((c, k) => { c.x = ht.taxi.x + d + k; c.z = ht.taxi.z; });
+      const step = (secs, d) => {
+        for (let f = 0; f < secs * 60; f++) { put(d); hr.update(1 / 60); }
+      };
+      const ring = r?.slot.destination.group;
+      check('a robber gets in hot: no checkpoints and no drop-off on the map',
+        Boolean(r?.hot) && r.checkpoints.length === 0 && !ring.visible && hr.state.heat === 1);
+      if (r?.hot) {
+        let early = 0;
+        for (let i = 0; i <= GRID_I; i++) {
+          for (let j = 0; j <= GRID_J; j++) {
+            const c = intersectionCentre(i, j);
+            for (const e of hf.update(1 / 60, { ...ht.taxi, x: c.x, z: c.z })) if (e.type === 'delivered') early += 1;
+          }
+        }
+        check('...and no corner takes them while they are', early === 0 && hf.carrying() === r);
+        // Nobody has seen the taxi yet: the meter waits for the police to arrive.
+        step(5, 1000);
+        check('the heat holds until a cop has seen the taxi', r.heat === 1, r.heat.toFixed(2));
+        step(3, 10);
+        const pinned = r.heat;
+        step(HEAT_COOL / 2, 1000);
+        const half = r.heat;
+        step(2, 10);
+        const back = r.heat;
+        check('in sight it stays up, out of sight it falls, and a sighting puts some back',
+          pinned === 1 && Math.abs(half - 0.5) < 0.02 && Math.abs(back - half - 2 * HEAT_RISE) < 0.02,
+          `${pinned.toFixed(2)} -> ${half.toFixed(2)} -> ${back.toFixed(2)}`);
+        const cops = ht.policeCars.length;
+        step(HEAT_COOL, 1000);
+        const d = blockDistance(r.target, { i: ht.taxi.i, j: ht.taxi.j });
+        check('at nothing the drop-off appears, a short drive off',
+          !r.hot && hr.state.lost === 1 && ring.visible && !r.slot.destination.ring.isWaypoint()
+            && r.target === r.dropoff && d >= HIDEOUT_MIN && d <= HIDEOUT_MAX, `${d} blocks`);
+        check('...and a blind fleet is not sent in behind the taxi', ht.policeCars.length === cops,
+          `${cops} -> ${ht.policeCars.length}`);
+        const c = intersectionCentre(r.target.i, r.target.j);
+        ht.taxi.x = c.x;
+        ht.taxi.z = c.z;
+        const before = hf.state.money;
+        const got = hf.update(1 / 60, ht.taxi).map((e) => e.type);
+        hr.update(1 / 60);
+        check('...which pays the robbery and ends it',
+          got.includes('delivered') && hf.state.money - before === 150 && !hr.state.active,
+          `$${hf.state.money - before}`);
+      }
     }
   }
 }

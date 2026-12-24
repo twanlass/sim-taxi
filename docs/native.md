@@ -2678,3 +2678,10 @@ carry the body pose. Ported in the cloud, **uncompiled**.
 /`kerbPitch` beside `kerbLift`; `TrafficUpdate.swift` puts them on the taxi's rotation after the
 sagitta lift, as traffic.js does ([traffic.md](traffic.md#the-taxis-suspension)). Ported in the
 cloud, **uncompiled**.
+
+## Not ported: the heat getaway
+
+The web's robbery getaway is a heat chase since 2026-12-24
+([gameplay.md](gameplay.md#losing-the-police)): `runHeat`, `steerBlind`, `reveal` and the heat meter.
+The app still plays the four checkpoints, the web's `?getaway=classic`. Traces that stage a robbery
+compare only with `setGetawayMode('classic')` (game/fares.js) on the web side.
