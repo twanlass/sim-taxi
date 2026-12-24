@@ -707,6 +707,26 @@ export const PALETTE = {
   partChromeWarm: '#FFD9AE', // what the street taxi's chrome leans toward, against the sky it mirrors
   partBlock: '#8B9097',
   partRed: '#D5281F',
+  // The chrome wheels' power slide, a colour a step (game/slidesparks.js): the kart racers' own order.
+  slideCharge1: '#0A78FF',
+  slideCharge2: '#FF6A00',
+  slideCharge3: '#FF1FA8',
+  magnetZap: '#8FE3FF', // the arc between the rider magnet's tips; the bloom takes its middle to white
+  // The shop's roof parts (geometry/rooftoys.js).
+  gooseBody: '#FFFFFF',
+  gooseWing: '#DDDDE2',
+  gooseBill: '#F28A1E',
+  gooseEye: '#1D1D22',
+  discoBright: '#FFFFFF',
+  discoSilver: '#C3CBD6',
+  discoDark: '#7F8AA0',
+  discoPink: '#FF5FC4',
+  discoBlue: '#4FC3FF',
+  discoGold: '#FFC94A',
+  discoGreen: '#5CF08B',
+  sombreroStraw: '#E2B45C',
+  sombreroRed: '#D2382B',
+  sombreroGreen: '#2F9E5B',
   partGold: '#E0A93A',
   partFog: '#FFE9A8',
   partTail: '#B3231C',

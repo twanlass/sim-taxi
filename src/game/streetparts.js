@@ -10,13 +10,13 @@ import { TAXI_SCALE } from '../geometry/taxi.js';
  *
  * The ids are the shop's (agreed with the garage thread, 2026-12-24): `bar` ram bar, `engine` hot rod,
  * `tyres` chrome wheels, `cham` chameleon paint, and the new `glove`, `magnet`, `eject`, `goose`,
- * `disco`. The ram bar, hot rod and wheels are numbers on the drive and live in `gearFor`
+ * `disco`, `sombrero`. The ram bar, hot rod and wheels are numbers on the drive and live in `gearFor`
  * (game/upgrades.js); the rest are behaviours, and live here.
  *
  * Pure of the DOM and the renderer, over the sim's own car objects, so tools/probe.mjs can run them.
  */
 
-export const PART_IDS = Object.freeze(['bar', 'engine', 'tyres', 'cham', 'glove', 'magnet', 'eject', 'goose', 'disco']);
+export const PART_IDS = Object.freeze(['bar', 'engine', 'tyres', 'cham', 'glove', 'magnet', 'eject', 'goose', 'disco', 'sombrero']);
 
 /**
  * `?parts=glove,magnet` (or `all`) puts parts on the taxi without going to the shop, for testing.

@@ -4530,7 +4530,7 @@ export function createTraffic(
     setHighlight: setTaxiHighlight, setSteer: setTaxiSteer, setLights: setTaxiLights,
     damage: taxiDamage, setDoor: setTaxiDoor, signLamp: taxiSignLamp, updateSign: updateTaxiSign,
     settleSign: settleTaxiSign, douseSign: douseTaxiSign, setParts: setTaxiParts, updatePaint: updateTaxiPaint,
-    setGlove: setTaxiGlove, partMesh: taxiPartMesh,
+    setGlove: setTaxiGlove, setHatch: setTaxiHatch, poseGoose, spinDisco, setCoat: setTaxiCoat, partMesh: taxiPartMesh,
     rollWheels: rollTaxiWheels, noseReach: taxiNoseReach,
   } = createTaxiMesh();
   scene.add(taxiGroup);
@@ -9066,9 +9066,8 @@ export function createTraffic(
   }
 
   return {
-    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, setCarCount, mesh,
     /** The shop parts' own handles on the drawn taxi (geometry/taxi.js): the glove's stretch, a part's mesh. */
-    setTaxiGlove, taxiPartMesh,
+    setTaxiGlove, setTaxiHatch, poseGoose, spinDisco, setTaxiCoat, taxiPartMesh,
     cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, setCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,

@@ -140,11 +140,11 @@ const RISE_PITCH = 0.6;
 // geometry/taxi.js for the exhaust. The clearance on top of it covers the curtain's own 0.08.
 const NOSE_BEHIND = 0.25;
 // The nose got longer than that half-length: the body's bumper reaches 2.30 and the garage's ram bar
-// 2.55, which stood 0.3 out through the shut door (Tyler, 2026-12-24). So the car stands back by whatever
-// `taxi.noseReach` says it needs to have this much clear, up to the room there is: at 0.45 the back bumper
+// 2.59, which stood 0.3 out through the shut door (Tyler, 2026-12-24). So the car stands back by whatever
+// `taxi.noseReach` says it needs to have this much clear, up to the room there is: at 0.46 the back bumper
 // is in the back wall, behind the car where the door does not show it.
 export const NOSE_GAP = 0.12;
-const SET_BACK_MAX = 0.45;
+const SET_BACK_MAX = 0.46;
 /** How far short of the exit path's start a car reaching `noseReach` ahead of its middle has to stand. */
 export const standBack = (noseReach = 0) => Math.min(SET_BACK_MAX,
   Math.max(0, noseReach + NOSE_GAP - TAXI_TAILPIPE_BACK - NOSE_BEHIND));

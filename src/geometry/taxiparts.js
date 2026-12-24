@@ -147,7 +147,14 @@ export function dressWheelGeometry(level, side) {
 
 // --- The chameleon paint --------------------------------------------------------------------------
 
-const STOPS = ['mysteryTeal', 'mysteryBlue', 'mysteryPurple', 'mysteryPink'];
+// The sets it comes in, a new one every shift (`setCoat`). Four stops each, all well off the taxi's yellow.
+const COATS = [
+  ['mysteryTeal', 'mysteryBlue', 'mysteryPurple', 'mysteryPink'],
+  ['mysteryPink', 'slideCharge2', 'partRed', 'mysteryPurple'],
+  ['mysteryTeal', 'discoGreen', 'mysteryBlue', 'discoBlue'],
+  ['mysteryPurple', 'discoPink', 'mysteryBlue', 'mysteryPink'],
+  ['partRed', 'mysteryPink', 'slideCharge2', 'discoGold'],
+];
 // How much of the loop the car's length takes up, and how fast the whole of it turns with the car.
 const ALONG = 0.13;
 const UP = 0.12;
@@ -166,7 +173,8 @@ const STEP = 0.06;
  */
 export function createChameleon(meshes) {
   const body = color('taxiBody');
-  const stops = STOPS.map((k) => color(k).clone());
+  let coat = 0;
+  let stops = COATS[0].map((k) => color(k).clone());
   const coats = meshes.map(({ mesh, x = 0, y = 0 }) => {
     const { color: attr, position, normal } = mesh.geometry.attributes;
     const at = [];
@@ -197,6 +205,15 @@ export function createChameleon(meshes) {
       else write(() => c.copy(body));
     },
     on: () => on,
+    /** Which set of colours, by the shift. */
+    setCoat(n) {
+      const next = ((n % COATS.length) + COATS.length) % COATS.length;
+      if (next === coat) return;
+      coat = next;
+      stops = COATS[coat].map((k) => color(k).clone());
+      shown = Infinity;
+      this.update(heading);
+    },
     /** Called every frame with the car's heading. */
     update(yaw) {
       heading = yaw;

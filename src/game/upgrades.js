@@ -16,10 +16,12 @@
  *   would have made a flat-out T-bone survivable, and Tyler wants big fast hits to stay deadly: what the
  *   bar buys is a scrappier drive, not permission to run reds.
  * - The motor raises the gas's top as well as Loco's, so it is felt between corners and not only on the
- *   button. The wheels tighten the turn as well as the grip: grip alone only moves the speed a slide
- *   starts at.
- * - The chameleon paint holds every rider's clock longer. A fare multiplier was the other idea and it
- *   pays for itself, which makes buying it first the only right answer.
+ *   button.
+ * - The wheels charge a held drift into a bigger kick (`DRIFT_CHARGE`, game/freedrive.js). They used to be
+ *   grip and a tighter circle, which only made the same corner tidier; Tyler wanted power slides.
+ * - The chameleon paint runs both of a cop's lose-the-taxi clocks at `SLIP` times the speed
+ *   (game/patrol.js), and comes in a new set of colours every shift. It used to hold every rider's clock
+ *   longer, which had nothing to do with being painted.
  */
 
 export const REPAIR_ID = 'repair';
@@ -30,13 +32,14 @@ export const REPAIR_ID = 'repair';
 export const PARTS = Object.freeze([
   { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 120, does: ['Bumps cost', 'half the HP'], built: true },
   { id: 'engine', name: 'Hot rod motor', kind: 'useful', cost: 180, does: ['Faster gas,', 'faster Loco'], built: true },
-  { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 120, does: ['More grip,', 'tighter turns'], built: true },
+  { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 120, does: ['Hold a drift,', 'bigger boost'], built: true },
   { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 200, does: ['Punches cars', 'out of the way'], built: true },
-  { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 200, does: ['Riders fly off', 'the curb to you'], built: false },
-  { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 150, does: ['Drop off without', 'stopping'], built: false },
-  { id: 'cham', name: 'Chameleon', kind: 'fun', cost: 150, does: ['Riders wait', 'longer'], built: true },
-  { id: 'goose', name: 'Roof goose', kind: 'fun', cost: 90, does: ['Honks. Bites', 'who chases you'], built: false },
-  { id: 'disco', name: 'Disco sign', kind: 'fun', cost: 60, does: ['Sidewalks', 'start dancing'], built: false },
+  { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 200, does: ['Riders fly off', 'the curb to you'], built: true },
+  { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 150, does: ['Riders leave by', 'the roof'], built: true },
+  { id: 'cham', name: 'Chameleon', kind: 'fun', cost: 150, does: ['Cops lose you', 'twice as fast'], built: true },
+  { id: 'goose', name: 'Roof goose', kind: 'fun', cost: 90, does: ['Honks. Bites', 'who chases you'], built: true },
+  { id: 'disco', name: 'Disco sign', kind: 'fun', cost: 60, does: ['Sidewalks', 'start dancing'], built: true },
+  { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 60, does: ['A very', 'big hat'], built: true },
 ].map((p) => Object.freeze(p)));
 /** How many of each kind an offer holds, while there are that many left to sell. */
 export const OFFER = Object.freeze({ useful: 2, fun: 2 });
@@ -81,9 +84,7 @@ export function repairPrice(health) {
 const ARMOR = 0.5;
 const TOP = 1.18;
 const PULL = 1.35;
-const GRIP = 1.5;
-const CIRCLE = 0.82;
-const PATIENCE = 1.25;
+const SLIP = 2;
 
 // Impacts (u/s into the other car, sim/collisions.js) between which the bar stops helping. A
 // tailgate at Loco is ~10 and gets the lot; a T-bone at Loco is 17-21 and gets a sliver; a head-on is
@@ -102,7 +103,7 @@ export function armored(damage, impact, bar) {
 export function gearFor({ bar, engine, tyres, cham }) {
   return {
     armor: bar ? 1 : 0, top: engine ? TOP : 1, pull: engine ? PULL : 1,
-    grip: tyres ? GRIP : 1, circle: tyres ? CIRCLE : 1, patience: cham ? PATIENCE : 1,
+    slide: Boolean(tyres), slip: cham ? SLIP : 1,
   };
 }
 
