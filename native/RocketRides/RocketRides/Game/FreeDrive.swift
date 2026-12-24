@@ -203,6 +203,9 @@ private let ASSIST = 16 * Double.pi / 180
 // How far up the taxi rides on a pavement, and how fast it climbs, per second.
 private let FREE_KERB_H = 0.35
 private let KERB_RATE = 12.0
+// The kerb lean (freedrive.js KERB_TRACK): each wheel climbs on its own, at the drawn taxi's contact points.
+private let KERB_TRACK = 1.0
+private let KERB_BASE = 1.2
 // The body: a circle this wide in radius. The taxi is 2 across and ~4 long as drawn.
 private let BODY_R = 1.1
 private let FREE_WALL_SMOOTH = 2.0
@@ -417,6 +420,8 @@ final class FreeDrive {
     /// The L's columns (`nudgePosts`), and how far the drawn nose leans into a sidestep round one.
     var nudgePosts: [FreePost] = []
     private var lean = 0.0
+    /// Each wheel's own height up the kerb: front-left, front-right, rear-left, rear-right.
+    private var wheelLift = [0.0, 0.0, 0.0, 0.0]
 
     /// `createFreeDrive`. `edges` is the network's edges as the collider reads them (Data/game.json).
     init(taxi: Car, stick: @escaping () -> StickVector?, toScreen: @escaping (Double, Double) -> ScreenXY,
@@ -583,6 +588,9 @@ final class FreeDrive {
         project()
         taxi.free = false
         taxi.kerbLift = 0
+        taxi.kerbRoll = 0
+        taxi.kerbPitch = 0
+        wheelLift = [0, 0, 0, 0]
     }
 
     /// Put the taxi somewhere by hand mid-drive (`-crash`, Game/CrashWire.swift): the body and this
@@ -1051,8 +1059,20 @@ final class FreeDrive {
             v = speed2 * dir
             slip = 0
         }
-        let lift = collider.onRoad(x, z) ? 0 : tune.kerbH
-        taxi.kerbLift += (lift - taxi.kerbLift) * min(1, KERB_RATE * dt)
+        // Wheel by wheel (freedrive.js KERB_TRACK); "right" is (sin yaw, cos yaw).
+        let cf = cos(yaw), sf = -sin(yaw)
+        let ease = min(1, KERB_RATE * dt)
+        for k in 0..<4 {
+            let along = k < 2 ? KERB_BASE : -KERB_BASE
+            let across = k % 2 == 0 ? -KERB_TRACK : KERB_TRACK
+            let px = x + cf * along - sf * across
+            let pz = z + sf * along + cf * across
+            wheelLift[k] += ((collider.onRoad(px, pz) ? 0 : tune.kerbH) - wheelLift[k]) * ease
+        }
+        let fl = wheelLift[0], fr = wheelLift[1], rl = wheelLift[2], rr = wheelLift[3]
+        taxi.kerbLift = (fl + fr + rl + rr) / 4
+        taxi.kerbRoll = atan2((fl + rl) - (fr + rr), 4 * KERB_TRACK)
+        taxi.kerbPitch = atan2((fl + fr) - (rl + rr), 4 * KERB_BASE)
         // The nose leans the way the sidestep went; drawn only, `yaw` never has it.
         var leanTo = 0.0
         if nudgeX != 0 || nudgeZ != 0 {

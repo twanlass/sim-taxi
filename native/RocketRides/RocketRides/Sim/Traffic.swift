@@ -548,6 +548,7 @@ final class Car {
     var x = 0.0, z = 0.0, yaw: Double
     var crashed = false, staged = false
     var kerbLift = 0.0
+    var kerbRoll = 0.0, kerbPitch = 0.0
     var stageSignal: String? = nil
     var stageLampsOff = false
     var pullover = 0.0, pulloverSlope = 0.0

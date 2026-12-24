@@ -1294,7 +1294,8 @@ extension Traffic {
             let lift = abs(sin(roll)) * (CAR_W / 2) + abs(sin(shownPitch - deckPitch)) * (CAR_LEN / 2)
             if car.isTaxi {
                 var position = SIMD3(car.x, ROAD_Y + bob + lift + airY + mount + car.kerbLift + deckY, car.z)
-                var q = quatYXZ(roll, car.yaw, shownPitch)
+                // The kerb lean after the sagitta lift (traffic.js): kerbLift is already the wheels' mean.
+                var q = quatYXZ(roll + car.kerbRoll, car.yaw, shownPitch + car.kerbPitch)
                 let pivot = SIMD3<Double>(0, BARREL_PIVOT, 0)
                 if barrel != 0 {
                     let up = applyQuaternion(pivot, q)
