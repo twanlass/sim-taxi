@@ -642,6 +642,10 @@ function bandOffsets(path, halfWidth) {
   return pos.map((p, k) => ({ pos: p, neg: neg[k] }));
 }
 
+// Where `cutLoops` has gathered the inside edge onto one point its length is zero; a floor keeps the
+// shader's divide finite there.
+const MIN_PINCH = 1e-3;
+
 /**
  * The band as triangles: two per path segment, each corner `{ k, o }` — the path point it hangs
  * off and its offset from it.
@@ -666,6 +670,16 @@ export function bandTriangles(path, halfWidth) {
     const C = { k: k + 1, o: offsets[k + 1].neg, side: -1 };
     const D = { k, o: offsets[k].neg, side: -1 };
     const [a, b, c, d] = [A, B, C, D].map((v) => at(v.k, v.o));
+    // `pinch`: how long this quad is along the vertex's own edge, against its longer edge. Round a
+    // bend the quad is a trapezoid, and distance interpolated flat over its two triangles kinks at
+    // the diagonal, which broke the candy cane's stripes into teeth (Tyler, 2026-12-24: "looks funny
+    // around a corner"). Weighted by this in the shader (vDistQ / vPinch) distance is constant along
+    // every line from the inside edge to the outside one, so a stripe crosses the bend unbroken.
+    const inner = Math.hypot(b.x - a.x, b.z - a.z);
+    const outer = Math.hypot(c.x - d.x, c.z - d.z);
+    const longest = Math.max(inner, outer, 1e-6);
+    A.pinch = B.pinch = Math.max(inner / longest, MIN_PINCH);
+    C.pinch = D.pinch = Math.max(outer / longest, MIN_PINCH);
     // Split along AC when both halves agree in sign — the quad is convex there — and along BD
     // otherwise.
     if (area(a, b, c) * area(a, c, d) >= 0) tris.push([A, B, C], [A, C, D]);
@@ -751,13 +765,15 @@ const CHEVRON_WHITEN = 0.25;
 // candy cane"). Red and white stripes slanted across the band, CANDY_PERIOD units of road per red +
 // white pair, the slant CANDY_SLANT units along per half-width across so they read as a cane's
 // spiral and not as a ladder. They roll toward the destination at CANDY_SPEED, the same direction
-// cue the pulse and the chevrons give, so the chevrons stand down while it is on (a white arrowhead
-// across a white stripe is invisible, and across a red one it is a pink smudge). CANDY_EDGE is the
+// cue the pulse and the chevrons give, so both stand down while it is on (a white arrowhead across a
+// white stripe is invisible, and across a red one it is a pink smudge; the pulse's crest bleached
+// whole red stripes: Tyler, 2026-12-24, "the glint washed out some of the stripes"). CANDY_EDGE is the
 // stripe edge's softness, in fractions of a period: enough to stop it crawling at play zoom (one
 // world unit is ~7.7px), not so much it goes pink in between.
 //
 // The band's ordinary 0.38 alpha is a tint, and a candy cane is not a tint: at that weight the red
-// over dark asphalt read as rust. CANDY_ALPHA multiplies the envelope (capped at 1), so the ends
+// over dark asphalt read as rust. It is also blended `normal` rather than added (see `setCandy`).
+// CANDY_ALPHA multiplies the envelope (capped at 1), so the ends
 // still fade, the sweep still rolls out and the grab still lifts it.
 const CANDY_PERIOD = 3.2;
 const CANDY_SLANT = 1.2;
@@ -834,10 +850,12 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
   const positions = new Float32Array(MAX_POINTS * 6 * 3);
   const dists = new Float32Array(MAX_POINTS * 6);
   const sides = new Float32Array(MAX_POINTS * 6);
+  const pinches = new Float32Array(MAX_POINTS * 6);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('aDist', new THREE.BufferAttribute(dists, 1));
   geometry.setAttribute('aSide', new THREE.BufferAttribute(sides, 1));
+  geometry.setAttribute('aPinch', new THREE.BufferAttribute(pinches, 1));
 
   // The fade is per-fragment off a distance-along-the-path varying rather than per-vertex alpha:
   // vertex alpha would need the path re-tessellated at both fade boundaries every frame (and
@@ -864,10 +882,13 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
     vertexShader: /* glsl */`
       attribute float aDist;
       attribute float aSide;
-      varying float vDist;
+      attribute float aPinch;
+      varying float vDistQ;
+      varying float vPinch;
       varying float vSide;
       void main() {
-        vDist = aDist;
+        vDistQ = aDist * aPinch;
+        vPinch = aPinch;
         vSide = aSide;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
@@ -893,7 +914,8 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
       uniform float uStop;
       uniform float uChevron;
       uniform float uCandy;
-      varying float vDist;
+      varying float vDistQ;
+      varying float vPinch;
       varying float vSide;
       #include <colorgrade_pars_fragment>
       const float PULSE_PERIOD = ${PULSE_PERIOD.toFixed(4)};
@@ -921,6 +943,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
       const float ONWARD_EASE = ${ONWARD_EASE.toFixed(4)};
       const float TAU = 6.2831853;
       void main() {
+        float vDist = vDistQ / vPinch;   // see pinch in bandTriangles
         float head = smoothstep(uHeadGap, uHeadGap + uFadeHead, vDist);
         float tail = smoothstep(0.0, uFadeTail, uLength - vDist);
         // The rollout sweep: a second, animated tail-style edge that grows from the car out to the
@@ -955,7 +978,9 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
         float pulse = pow(max(0.0, 0.5 + 0.5 * cos(theta)), PULSE_SHARPNESS);
         // The pulse only brightens the band, never darkens it or exceeds full alpha, and fades out
         // with the same head/tail envelope as the band itself so none rolls past its ends.
-        float boost = pulse * envelope * PULSE_BOOST;
+        // Not under the candy cane: a crest is wider than a stripe and lifts toward white, so each one
+        // bleached the red it was passing over. Its stripes already roll.
+        float boost = pulse * envelope * PULSE_BOOST * (1.0 - uCandy);
 
         // Chevrons: edges swept back behind the middle, so each stripe points at the destination.
         float cp = fract((travel + abs(vSide) * CHEVRON_SWEEP - uTime * CHEVRON_SPEED) / CHEVRON_PERIOD);
@@ -1002,14 +1027,31 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
   /** Switch how the band combines with the road. Unknown names fall back to `normal`. */
   function setBlend(name) {
     blendName = ROUTE_BLENDS[name] ? name : ROUTE_BLEND_DEFAULT;
-    const mode = ROUTE_BLENDS[blendName];
+    applyBlend();
+    material.needsUpdate = true;
+  }
+
+  /**
+   * Candy cane on or off. It is painted `normal` whatever the band's own mode is: added to a sunlit
+   * road the red came out salmon. No `needsUpdate`: blending is draw state under both renderers, and
+   * a rebuild would be a shader compile on the frame Santa gets in.
+   */
+  function setCandy(on) {
+    const value = on ? 1 : 0;
+    if (material.uniforms.uCandy.value === value) return;
+    material.uniforms.uCandy.value = value;
+    applyBlend();
+  }
+
+  function applyBlend() {
+    const candy = material.uniforms.uCandy.value > 0.5;
+    const mode = candy ? ROUTE_BLENDS.normal : ROUTE_BLENDS[blendName];
     // Reset every factor first: three only reads blendSrc/blendDst under CustomBlending, but a
     // leftover pair would apply again the moment another custom mode is picked.
     material.blending = mode.blending;
     material.blendSrc = mode.blendSrc ?? THREE.SrcAlphaFactor;
     material.blendDst = mode.blendDst ?? THREE.OneMinusSrcAlphaFactor;
-    material.uniforms.uMultiply.value = blendName === 'multiply' ? 1 : 0;
-    material.needsUpdate = true;
+    material.uniforms.uMultiply.value = !candy && blendName === 'multiply' ? 1 : 0;
   }
   setBlend(ROUTE_BLEND_DEFAULT);
 
@@ -1176,13 +1218,14 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
     };
 
     for (const tri of tris) {
-      for (const { k, o, side } of tri) { sides[n] = side; push(path[k], o, s[k]); }
+      for (const { k, o, side, pinch } of tri) { sides[n] = side; pinches[n] = pinch; push(path[k], o, s[k]); }
     }
 
     geometry.setDrawRange(0, n);
     geometry.attributes.position.needsUpdate = true;
     geometry.attributes.aDist.needsUpdate = true;
     geometry.attributes.aSide.needsUpdate = true;
+    geometry.attributes.aPinch.needsUpdate = true;
     geometry.computeBoundingSphere();
     mesh.visible = n > 0;
   }
@@ -1201,7 +1244,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
     /** Arrowheads flowing toward the destination, on or off (`CHEVRON_*`). */
     setChevrons: (on) => { material.uniforms.uChevron.value = on ? 1 : 0; },
     /** Red and white candy cane stripes for Santa's trip (`CANDY_*`); paint the band white with it. */
-    setCandy: (on) => { material.uniforms.uCandy.value = on ? 1 : 0; },
+    setCandy,
     /** How strongly the band is laid down — the street racer's ghost route wears a fainter one. */
     setOpacity: (v) => { material.uniforms.uOpacity.value = v; },
   };
@@ -1221,7 +1264,8 @@ function routeNodeMaterial(uniforms) {
   });
   material.uniforms = uniforms;
   const u = liveUniforms(uniforms, (name) => name.startsWith('u'));
-  const dist = varying(attribute('aDist', 'float'));
+  const pinch = attribute('aPinch', 'float');
+  const dist = varying(attribute('aDist', 'float').mul(pinch)).div(varying(pinch)).toVar();
   const side = varying(attribute('aSide', 'float'));
 
   const head = smoothstep(u.uHeadGap, u.uHeadGap.add(u.uFadeHead), dist);
@@ -1234,7 +1278,7 @@ function routeNodeMaterial(uniforms) {
   const envelope = u.uOpacity.mul(held.add(1)).mul(head).mul(tail).mul(reveal).mul(onward)
     .mul(mix(1.0, CANDY_ALPHA, u.uCandy)).toVar();
   const theta = fract(dist.sub(u.uLength).sub(u.uTime.mul(PULSE_SPEED)).div(PULSE_PERIOD)).mul(2 * Math.PI);
-  const pulseBoost = pow(max(0.0, cos(theta).mul(0.5).add(0.5)), PULSE_SHARPNESS).mul(envelope).mul(PULSE_BOOST);
+  const pulseBoost = pow(max(0.0, cos(theta).mul(0.5).add(0.5)), PULSE_SHARPNESS).mul(envelope).mul(PULSE_BOOST).mul(float(1).sub(u.uCandy));
   const cp = fract(dist.sub(u.uLength).add(abs(side).mul(CHEVRON_SWEEP)).sub(u.uTime.mul(CHEVRON_SPEED)).div(CHEVRON_PERIOD));
   const chev = smoothstep(0.0, 0.06, cp).mul(float(1).sub(smoothstep(CHEVRON_WIDTH, CHEVRON_WIDTH + 0.06, cp)));
   const boost = pulseBoost.toVar();
