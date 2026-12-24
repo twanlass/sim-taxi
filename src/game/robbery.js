@@ -473,7 +473,7 @@ function nearestJunction(x, z) {
 export function createRobbery({
   site, taxi, fares, traffic, onBoard = () => {}, holdAlarm = false, busy = () => false,
   handOff = () => null, inShot = null, scripted = false, trigger = 'drive', forced = () => false,
-  onCooled = () => {},
+  onCooled = () => {}, slip = () => 1,
 }) {
   // The junction the bank's door belongs to, worked out once: the city does not move, and this is a
   // thirty-six-cell scan.
@@ -806,7 +806,7 @@ export function createRobbery({
     state.seen = sees;
     if (!robber?.hot) { state.heat = 0; return; }
     if (sees) robber.heat = Math.min(1, robber.heat + HEAT_RISE * dt);
-    else robber.heat = Math.max(0, robber.heat - dt / HEAT_COOL);
+    else robber.heat = Math.max(0, robber.heat - dt * slip() / HEAT_COOL);   // `slip`: the chameleon paint, as on a patrol
     state.heat = robber.heat;
     if (robber.heat > 0) return;
     const at = fares.reveal(robber, taxi, fleet().filter((c) => !c.crashed));

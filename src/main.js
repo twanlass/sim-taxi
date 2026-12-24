@@ -2144,6 +2144,7 @@ const robbery = city.bank && !shot
     // The bank job owns the run to the cab, so the fare loop's boarding animation stands down.
     scripted: robberyIntro,
     trigger: bankFare ? 'fare' : 'drive',
+    slip: () => garageParts.gear().slip,
     // The police wait for the robber's line to be cleared — see `robberLine` above.
     holdAlarm: true,
     // ...and the robbery waits for a patrol chase to be over — see `busy` in game/robbery.js.
