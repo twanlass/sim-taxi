@@ -9544,7 +9544,8 @@ function rideToPickup() {
   const extents = [...mirrors.values()].map((m) => box.setFromBufferAttribute(m.geometry.attributes.position).clone());
   check('the taxi has a wing mirror each side, clear of the flank and up off the body',
     mirrors.size === 2 && extents.every((b) => Math.max(Math.abs(b.min.z), Math.abs(b.max.z)) > CAR_W / 2 + 0.2
-      && b.min.y > TAXI_DECK_Y / TAXI_SCALE_TOP),
+      // The stalk's foot is let into the shoulder by its own radius.
+      && b.min.y > TAXI_DECK_Y / TAXI_SCALE_TOP - 0.04),
     extents.map((b) => `z ${b.min.z.toFixed(2)}..${b.max.z.toFixed(2)} y ${b.min.y.toFixed(2)}`).join(' · '));
   const fleet = carGeometry();
   fleet.computeBoundingBox();
@@ -13716,12 +13717,13 @@ function rideToPickup() {
       return hits;
     };
     lidTaxi.damage.setHood(0.9);
-    const bayHits = overOpening(0.75, 1.6);
+    // From 1.1: the bowed screen's foot and its cowl reach over the back of the bay to 1.05.
+    const bayHits = overOpening(1.1, 1.6);
     lidTaxi.damage.setHood(null);
     lidTaxi.damage.setBoot(0.9);
     const bootHits = overOpening(-1.6, -1.15);
     lidTaxi.damage.reset();
-    const shutHits = overOpening(0.75, 1.6);
+    const shutHits = overOpening(1.1, 1.6);
     check('an open bonnet or boot leaves no chequer standing on the opening',
       bayHits === 0 && bootHits === 0 && shutHits > 0,
       `${bayHits} vertices over the bay, ${bootHits} over the boot; ${shutHits} on the shut bonnet`);

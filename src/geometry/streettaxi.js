@@ -10,8 +10,9 @@ import { skin, inset, slab, arc } from './loft.js';
 // everything the garage bolts on are the garage's own shapes. What differs is `STREET`: at play zoom
 // the car is about 40 px long, so whatever has to be *read* there is drawn thicker than it is.
 //
-// Car-local, +x the nose, origin on the road, before TAXI_SCALE. Not wired into the game yet: it is
-// being art directed on the taxi bench, which rebuilds it on every slider.
+// Car-local, +x the nose, origin on the road, before TAXI_SCALE. geometry/taxi.js builds the live car
+// from `streetParts`; `createStreetTaxi` is the taxi bench's, which rebuilds it on every slider. The
+// defaults are Tyler's, off that bench (2026-12-23).
 
 const { sin, cos, abs, PI } = Math;
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -20,43 +21,43 @@ const V2 = (x, y) => new THREE.Vector2(x, y);
 /** Every number the bench can turn: [key, label, min, max, default], by the group it sits in. */
 export const STREET_FIELDS = {
   Body: [
-    ['shoulder', 'Shoulder roundness', 0.03, 0.13, 0.09],
+    ['shoulder', 'Shoulder roundness', 0.03, 0.13, 0.068],
     ['cabin', 'Cabin height', 0.4, 0.75, 0.61],
     ['cabinW', 'Cabin width', 0.62, 0.82, 0.755],
     ['rake', 'Windshield lean', 0.2, 1.1, 0.75],
     ['post', 'Window post width', 0.02, 0.12, 0.05],
     ['roof', 'Roof overhang', 0.02, 0.12, 0.055],
-    ['arch', 'Fender lip', 0, 0.12, 0.06],
-    ['doors', 'Door lines', 0, 0.06, 0.028],
+    ['arch', 'Fender lip', 0, 0.12, 0.0564],
+    ['doors', 'Door lines', 0, 0.06, 0.0126],
   ],
   'Hood and trunk': [
-    ['hoodRise', 'Hood height', 0.01, 0.14, 0.05],
-    ['hoodCrown', 'Hood bulge', 0, 0.16, 0.05],
-    ['hoodW', 'Hood width', 0.45, 0.78, 0.66],
-    ['hoodTaper', 'Hood taper to nose', 0, 0.4, 0.2],
-    ['bootRise', 'Trunk height', 0.01, 0.14, 0.05],
-    ['bootW', 'Trunk width', 0.45, 0.78, 0.66],
-    ['seam', 'Gap round the lids', 0, 0.07, 0.034],
-    ['check', 'Checker size', 0.14, 0.32, 0.24],
+    ['hoodRise', 'Hood height', 0.01, 0.14, 0.0425],
+    ['hoodCrown', 'Hood bulge', 0, 0.16, 0.0192],
+    ['hoodW', 'Hood width', 0.45, 0.78, 0.5985],
+    ['hoodTaper', 'Hood taper to nose', 0, 0.4, 0.256],
+    ['bootRise', 'Trunk height', 0.01, 0.14, 0.0204],
+    ['bootW', 'Trunk width', 0.45, 0.78, 0.5292],
+    ['seam', 'Gap round the lids', 0, 0.07, 0.0049],
+    ['check', 'Checker size', 0.14, 0.32, 0.2246],
   ],
   'Face and tail': [
     ['lamp', 'Headlight size', 0.12, 0.28, 0.2],
     ['tail', 'Tail light size', 0.1, 0.26, 0.17],
-    ['grille', 'Grille height', 0.1, 0.4, 0.26],
-    ['bumper', 'Bumper thickness', 0.06, 0.2, 0.11],
+    ['grille', 'Grille height', 0.1, 0.4, 0.379],
+    ['bumper', 'Bumper thickness', 0.06, 0.2, 0.1146],
     ['mirror', 'Mirror size', 0.08, 0.24, 0.15],
     ['warm', 'Chrome warmth', 0, 1, 0.55],
   ],
   Wheels: [
-    ['stockR', 'Stock wheel size', 0.42, 0.6, 0.53],
-    ['wheelR', 'Upgrade wheel size', 0.5, 0.64, 0.6],
-    ['tread', 'Tire width', 0.3, 0.7, 0.5],
-    ['proud', 'Stance (out from body)', 0, 0.24, 0.13],
-    ['rim', 'Chrome size', 0.55, 0.85, 0.74],
-    ['dish', 'Dish depth', 0, 0.2, 0.1],
-    ['hole', 'Hole size', 0.04, 0.2, 0.13],
+    ['stockR', 'Stock wheel size', 0.42, 0.6, 0.573],
+    ['wheelR', 'Upgrade wheel size', 0.5, 0.64, 0.6176],
+    ['tread', 'Tire width', 0.3, 0.7, 0.504],
+    ['proud', 'Stance (out from body)', 0, 0.24, 0.1656],
+    ['rim', 'Chrome size', 0.55, 0.85, 0.55],
+    ['dish', 'Dish depth', 0, 0.2, 0.078],
+    ['hole', 'Hole size', 0.04, 0.2, 0.0736],
     ['spike', 'Spiked lugs', 0, 0.24, 0.1],
-    ['letters', 'Tire lettering', 0, 0.09, 0.045],
+    ['letters', 'Tire lettering', 0, 0.09, 0.0441],
   ],
   'Bull bar': [
     ['barTube', 'Tube thickness', 0.03, 0.12, 0.062],
@@ -66,13 +67,13 @@ export const STREET_FIELDS = {
     ['fog', 'Fog lamp size', 0.05, 0.17, 0.105],
   ],
   Motor: [
-    ['motor', 'Motor size', 0.8, 1.7, 1.25],
-    ['motorUp', 'Stands up', -0.1, 0.35, 0.06],
-    ['scoop', 'Scoop size', 0.7, 1.8, 1.2],
+    ['motor', 'Motor size', 0.8, 1.7, 0.989],
+    ['motorUp', 'Stands up', -0.1, 0.35, -0.028],
+    ['scoop', 'Scoop size', 0.7, 1.8, 1.052],
     ['throat', 'Red throats', 0.03, 0.095, 0.074],
     ['valve', 'Valve covers', 0.1, 0.34, 0.2],
-    ['belt', 'Belt wheel', 0, 0.26, 0.16],
-    ['pipe', 'Side pipe thickness', 0.04, 0.15, 0.085],
+    ['belt', 'Belt wheel', 0, 0.26, 0.1794],
+    ['pipe', 'Side pipe thickness', 0.04, 0.15, 0.0994],
   ],
 };
 export const STREET = Object.freeze(Object.fromEntries(
@@ -203,13 +204,13 @@ function lidGeometry(T, lid) {
   }), e);
 }
 /** The dark line round a shut lid: the lid's outline, a little wider, painted on the body. */
-function seamGeometry(T, lid) {
+function seamGeometry(T, lid, out = 0.006) {
   const { L, half, at, e } = lid;
   const qs = Array.from({ length: 13 }, (_, i) => -T.seam + ((L + 2 * T.seam) * i) / 12);
   return grid(qs.map((q) => {
     const w = half(q) + T.seam;
     const [x, y, nx, ny] = at(q);
-    return [-1, 0, 1].map((k) => V3(e * (x + nx * 0.006), y + ny * 0.006, k * w));
+    return [-1, 0, 1].map((k) => V3(e * (x + nx * out), y + ny * out, k * w));
   }), e);
 }
 /** Two rows of checks down a lid, following its bulge. */
@@ -246,7 +247,8 @@ function planAt(T) {
   };
 }
 
-function shellGeometry(T, fitted) {
+/** The body without what comes off it: no bumpers, mirrors, lids or wheels. */
+function shellGeometry(T) {
   const parts = [];
   const o = bodyOutline(true);
   const r = T.shoulder;
@@ -319,19 +321,88 @@ function shellGeometry(T, fitted) {
   parts.push(box(0.04, T.grille, 0.72, 1.7, gy, 0, 'taxiTrim'));
   const bars = Math.max(2, Math.round(T.grille / 0.09));
   for (let i = 0; i < bars; i++) parts.push(box(0.03, 0.03, 0.66, 1.725, gy + ((i + 0.5) / bars - 0.5) * T.grille, 0, 'bumperChrome'));
-  if (!fitted.bar) parts.push(...bumperParts(T, 1));
-  parts.push(...bumperParts(T, -1));
-  if (!fitted.engine) parts.push(rod(0.07, 0.3, 'x', -1.76, 0.6, -0.38, 'bumperChrome'));
-
-  for (const s of [1, -1]) {
-    const m = T.mirror;
-    const z = s * (HALF_W + 0.1);
-    parts.push(rod(m, 0.09, 'x', 0.62, 1.66, z, 'bumperChrome', undefined, 14, m * 0.6));
-    parts.push(rod(m * 0.82, 0.02, 'x', 0.572, 1.66, z, 'carGlass', undefined, 14));
-    parts.push(tube([[0.63, 1.62, z], [0.65, 1.52, s * (HALF_W - 0.02)]], 0.032, 'bumperChrome', 5, 3));
-  }
+  parts.push(rod(0.07, 0.3, 'x', -1.76, 0.6, -0.38, 'bumperChrome'));
+  for (const e of [1, -1]) if (T.seam > 0.003) parts.push(paint(seamGeometry(T, lidShape(T, e)), 'taxiTrim'));
   return merge(parts);
 }
+
+/** A round chrome mirror on the flank at side `s`. */
+function mirrorGeometry(T, s) {
+  const m = T.mirror;
+  const z = s * (HALF_W + 0.1);
+  return merge([
+    rod(m, 0.09, 'x', 0.62, 1.66, z, 'bumperChrome', undefined, 14, m * 0.6),
+    rod(m * 0.82, 0.02, 'x', 0.572, 1.66, z, 'carGlass', undefined, 14),
+    tube([[0.63, 1.62, z], [0.65, 1.52, s * (HALF_W - 0.02)]], 0.032, 'bumperChrome', 5, 3),
+  ]);
+}
+
+/** A shut lid with its checks, `e` +1 the hood. `cut` is the hood with a motor through it. */
+function lidWithChecks(T, e, cut = false) {
+  const lid = lidShape(T, e);
+  return merge([paint(lidGeometry(T, lid), 'taxiBody'),
+    ...lidChecks(T, lid, cut ? lid.A - 0.02 : e > 0 ? 0.1 : 0.06, lid.L - 0.05)]);
+}
+
+/** The pane the driver went out through: pale crazed glass over the bowed screen, and a ragged hole. */
+function brokenScreenGeometry(T, holeY, holeZ, holeR) {
+  // The screen's own surface (`planAt`), `out` proud of the glass.
+  const at = (y, z, out) => {
+    const u = y - TOP;
+    const w = T.cabinW - 0.12 * u + out;
+    return V3(0.9 - T.rake * u + out + 0.19 * (1 - (z / w) ** 2) - 0.1, y, z);
+  };
+  const half = T.cabinW - 0.12;
+  const across = Array.from({ length: 13 }, (_, i) => half * (i / 6 - 1));
+  const roofY = TOP + T.cabin;
+  const parts = [paint(grid([TOP + 0.06, holeY, roofY - 0.1].map((y) => across.map((z) => at(y, z, 0.012))), 1), 'crazedGlass')];
+  const front = 0.9 - T.rake * T.cabin - 0.04;
+  parts.push(box(0.42, 0.01, half * 1.8, front - 0.21, roofY + 0.022, 0, 'crazedGlass'));
+  const P = [];
+  const N = 12;
+  const p = (ring, k) => {
+    const a = (k % N) / N * PI * 2;
+    const r = holeR * ring * (0.7 + 0.45 * abs(sin(a * 2.5 + 0.8)));
+    return at(holeY + sin(a) * r, holeZ + cos(a) * r, 0.026);
+  };
+  for (let k = 0; k < N; k++) {
+    // Wound to face +x: z runs across to the right, so the turn from z up to y is clockwise from ahead.
+    for (const t of [[p(0, 0), p(0.5, k + 1), p(0.5, k)], [p(0.5, k), p(0.5, k + 1), p(1, k + 1)], [p(0.5, k), p(1, k + 1), p(1, k)]]) {
+      for (const v of t) P.push(v.x, v.y, v.z);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  parts.push(paint(g, 'taxiTrim'));
+  return merge(parts);
+}
+
+/** Every piece of the live taxi, each in car space (wheels about their own hubs, facing `side`). */
+export function streetParts(T = STREET) {
+  warmth = T.warm;
+  const wheel = (level, side) => { const g = streetWheel(T, level); return side < 0 ? g.rotateY(PI) : g; };
+  return {
+    shell: () => shellGeometry(T),
+    bumper: (end) => merge(bumperParts(T, end)),
+    mirror: (side) => mirrorGeometry(T, side),
+    lid: (end, cut) => lidWithChecks(T, end, cut),
+    // What an open lid shows: the dark under it, a hair over the seam's own.
+    opening: (end) => paint(seamGeometry(T, lidShape(T, end), 0.016), 'taxiTrim'),
+    hingeX: (end) => end * lidShape(T, end).x0,
+    wheel,
+    wheelR: (level) => (level ? T.wheelR : T.stockR),
+    wheelZ: HALF_W + T.proud - T.tread / 2,
+    axle: AXLE,
+    roofY: TOP + T.cabin,
+    brokenScreen: (...hole) => brokenScreenGeometry(T, ...hole),
+    bar: (level) => streetBar(T, level),
+    motor: (level) => streetMotor(T, level),
+    gloss: () => ({ geometry: new THREE.BoxGeometry(3.4, 1.5, 1.7).translate(0, 1.35, 0), floor: SILL_Y, amount: 1.33 }),
+  };
+}
+
+/** Where the live taxi's lamps light: the round ones on its nose and tail, and the indicators. */
+export const STREET_LAMPS = { x: 1.7, y: 1.25, z: 0.61, turnY: 0.99, turnZ: 0.6 };
 
 /** A rounded bar swept round the end of the car, two overriders and the plate. */
 function bumperParts(T, e) {
@@ -469,38 +540,28 @@ export function streetWheel(T, level) {
  * change. `paintable` is what the chameleon paint repaints (`createChameleon`, taxiparts.js).
  */
 export function createStreetTaxi(T = STREET, fitted = {}) {
-  warmth = T.warm;
+  const P = streetParts(T);
   const group = new THREE.Group();
-  const shell = shellGeometry(T, fitted);
-  const material = propMaterial({ smooth: true, gloss: { geometry: new THREE.BoxGeometry(3.4, 1.5, 1.7).translate(0, 1.35, 0), floor: SILL_Y, amount: 1.33 } });
-  const add = (geometry, name, parent = group) => {
+  const material = propMaterial({ smooth: true, gloss: P.gloss() });
+  const add = (geometry, name) => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = name;
     mesh.castShadow = mesh.receiveShadow = true;
-    parent.add(mesh);
+    group.add(mesh);
     return mesh;
   };
-  const body = add(shell, 'street-shell');
-  const lids = [1, -1].map((e) => {
-    const lid = lidShape(T, e);
-    const hole = e > 0 && fitted.engine;
-    const parts = [paint(lidGeometry(T, lid), 'taxiBody')];
-    if (T.seam > 0.003) parts.push(paint(seamGeometry(T, lid), 'taxiTrim'));
-    parts.push(...lidChecks(T, lid, hole ? lid.A - 0.02 : e > 0 ? 0.1 : 0.06, lid.L - 0.05));
-    return add(merge(parts), e > 0 ? 'street-hood' : 'street-trunk');
-  });
-  const wheel = streetWheel(T, fitted.tyres ?? 0);
-  const R = fitted.tyres ? T.wheelR : T.stockR;
+  const body = add(P.shell(), 'street-shell');
+  const lids = [1, -1].map((e) => add(P.lid(e, e > 0 && fitted.engine > 0), e > 0 ? 'street-hood' : 'street-trunk'));
+  for (const e of fitted.bar ? [-1] : [1, -1]) add(P.bumper(e), 'street-bumper');
+  for (const s of [1, -1]) add(P.mirror(s), 'street-mirror');
+  const level = fitted.tyres ?? 0;
   const wheels = [];
   for (const x of [AXLE, -AXLE]) for (const s of [1, -1]) {
-    const w = add(wheel, 'street-wheel');
-    w.position.set(x, R, s * (HALF_W + T.proud - T.tread / 2));
-    if (s < 0) w.rotation.y = PI;
-    w.userData.front = x > 0;
-    w.userData.side = s;
+    const w = add(P.wheel(level, s), 'street-wheel');
+    w.position.set(x, P.wheelR(level), s * P.wheelZ);
     wheels.push(w);
   }
   if (fitted.bar) add(streetBar(T, fitted.bar), 'street-bar');
   if (fitted.engine) add(streetMotor(T, fitted.engine), 'street-motor');
-  return { group, material, wheels, paintable: [{ mesh: body }, ...lids.map((mesh) => ({ mesh }))], roofY: TOP + T.cabin };
+  return { group, material, wheels, paintable: [{ mesh: body }, ...lids.map((mesh) => ({ mesh }))], roofY: P.roofY };
 }

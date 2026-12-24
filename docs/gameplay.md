@@ -5029,15 +5029,21 @@ open. The frame starts building as the taxi turns in, so the drive in and the cl
 it, and it is ready once its shaders are linked and one frame has been drawn. It is then kept, hidden and
 stopped, and every later visit opens at once. A phone cannot hold two graphics contexts comfortably, so
 there it is thrown away after each visit and built again on the next. If it is not ready in 20 seconds,
-or its page fails, the visit falls back to a plain repair. Opened by itself, `/garage/` is the workbench: made-up money, and a **Lighting** panel whose values are kept in
-the browser and used in the game on the same address.
+or its page fails, the visit falls back to a plain repair. Opened by itself, `/garage/` is the
+workbench: made-up money, and a **Lighting** panel whose values are kept in the browser and used in the game on the same address.
 
-**The parts on the street** are `geometry/taxiparts.js`, on the shell's material, one mesh a part. Each
-level changes the outline or a whole colour, because nothing smaller survives at play zoom. With the
-motor in, the bonnet no longer springs open when the car is damaged, and with the bar on it is the back
-bumper that drags. The chameleon paint repaints the car's yellow vertices as its heading changes. The
-stock taxi took its face from the garage's model at the same time: round headlights, tail lamps, a
-plate and wheel-arch lips (`?taxitrim=classic` without).
+**The street taxi is the garage's car at street density** (`geometry/streettaxi.js`): the same outlines,
+lofted with a fraction of the triangles, so the bonnet, the boot, the bowed cab, the bull bar, the motor
+and the wheels are the ones the player just bought. Whatever has to be read at play zoom is drawn thicker
+than it is. Its proportions are the `STREET` numbers, tuned on the taxi bench (`taxibench/`, a page with
+both cars side by side and a slider each).
+
+Each upgrade is one mesh, a level each, on the shell's material. The garage's wheels replace the stock
+ones: the stock rears sit at the end of the shell's geometry and are left out of its draw range. With the
+motor in, the bonnet has a hole through it and no longer springs open when the car is damaged, and with
+the bar on it is the back bumper that drags. The chameleon paint repaints the car's yellow vertices as its
+heading changes. `?taxibody=classic` is the box-built car and its own set of parts
+(`geometry/taxiparts.js`), and `?taxitrim=classic` on top of that takes off its round lamps and arch lips.
 
 `__taxi.garageShop.visit()` drives straight in, and `.wear({ bar: 3, cham: 1 })` bolts parts on for
 free.

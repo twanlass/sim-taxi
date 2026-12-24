@@ -5,8 +5,8 @@ import { color } from '../palette.js';
 import { WHEEL_W, SILL_Y } from './wheels.js';
 import { BODY_TOP } from './damage.js';
 
-// What the garage bolts onto the taxi, as the street sees it (game/upgrades.js sells them; the
-// close-up versions are src/garage/taximid.js). Car-local, +x the nose, before TAXI_SCALE.
+// What the garage bolts onto the box-built taxi (`?taxibody=classic`; the default body's are in
+// geometry/streettaxi.js), and the chameleon paint both bodies wear. Car-local, +x the nose, before TAXI_SCALE.
 //
 // Sized for the camera, not for the car: 1 unit is about 9px here through TAXI_SCALE, so a bar as
 // thin as the garage's own (0.043) would be a third of a pixel. Every tube is at least 0.11, and each

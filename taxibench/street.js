@@ -49,7 +49,7 @@ function build() {
     const t = createTaxiMesh();
     t.setParts({ ...state.parts });
     root.add(t.group);
-    car = { root, turn: (y) => { t.group.rotation.y = y; t.updatePaint(y); } };
+    car = { root, taxi: t, turn: (y) => { t.group.rotation.y = y; t.updatePaint(y); } };
   } else {
     const t = createStreetTaxi(state.T, state.parts);
     t.group.scale.setScalar(TAXI_SCALE);
@@ -213,5 +213,5 @@ function frame() {
   if (state.view !== 'g') draw();
 }
 const loop = () => { requestAnimationFrame(loop); if (!window.bench.manual) frame(); };
-window.bench = { state, build, frame, syncGarage, ui, garageCam, manual: false, zoom, set spin(v) { const g = G(); if (g) { g.S.aim = null; g.S.spin = v; } spin = v; } };
+window.bench = { get car() { return car; }, state, build, frame, syncGarage, ui, garageCam, manual: false, zoom, set spin(v) { const g = G(); if (g) { g.S.aim = null; g.S.spin = v; } spin = v; } };
 loop();

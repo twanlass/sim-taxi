@@ -293,7 +293,8 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?garage=classic` | The garage without its shop: a flat $25 repair behind the door, damaged taxis only, and no parts on the taxi (default: a visit goes inside, to repairs and upgrades) | | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?host` | `/garage/` only, set by the game on the frame it opens: wait to be told who has come in, and hide the debug buttons | | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?ratio=2` | `/garage/` only, likewise: the pixel ratio to draw at | | [gameplay.md](gameplay.md#the-garage-shop) |
-| `?taxitrim=classic` | The taxi without its round headlights, tail lamps, plate and wheel-arch lips | | [gameplay.md](gameplay.md#the-garage-shop) |
+| `?taxibody=classic` | The box-built taxi: flat bonnet and boot, black box mirrors, and its own simpler bull bar, motor and wheels (default: the garage's car at street density) | | [gameplay.md](gameplay.md#the-garage-shop) |
+| `?taxitrim=classic` | With `?taxibody=classic`: that taxi without its round headlights, tail lamps, plate and wheel-arch lips | | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?garageroute=classic` | The depot is reached by a right turn off the near lane only, so a taxi on the far side of the road goes round the block (default: it can also turn left in, waiting for a gap) | | [gameplay.md](gameplay.md#repairs-at-the-depot) |
 | `?glint=classic` | No glint off the taxi's front-right fender as it rolls out of the garage (at the top of a run and after a repair) | | [gameplay.md](gameplay.md#the-opening-vignette) |
 | `?repairtip=classic` | The depot's repair tip as the New Move-style card with a clip of the visit, once ever, stopping the world (not a line in the speech card, once per run until the depot has been used) | | [gameplay.md](gameplay.md#the-depots-tip) |
