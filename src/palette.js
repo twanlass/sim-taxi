@@ -102,10 +102,17 @@ export const PALETTE = {
   // under the lawn, so a chunk reads against it) and the soil under it; `turfMud` is both in a
   // squall. `mudTrack` is what the treads carry back onto the road. The first cut, #3B4423 at 0.55
   // alpha, was lost under the tufts standing over it; the track wants to be the darkest thing on a lawn.
-  turfTrack: '#2C3318',
+  // Then #2C3318 read as mud (Tyler, 2026-12-24), so it is a deep crushed-grass green now, not a brown.
+  turfTrack: '#2E4A1E',
   turfClod: '#557F3E',
   turfSoil: '#5A4430',
   turfMud: '#3A2C20',
+  // The clippings (game/turf.js): the lawn's tufts' greens, brighter than `park` so a blade in the
+  // air reads against the lawn behind it.
+  turfBlade: '#7DB24A',
+  // The dust a lawn kicks up: a dry pale khaki-green, not the soil's brown, which read as mud.
+  turfDust: '#A9B283',
+  turfBladeLight: '#A6CC5E',
   mudTrack: '#3D3226',
   // Water thrown off the tyres (game/spray.js). A pale cool white, short of the dust's pure white:
   // white is dust, and this has to read as water against a grey wet street under a rain cell.

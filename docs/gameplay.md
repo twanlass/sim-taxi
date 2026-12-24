@@ -1763,7 +1763,7 @@ puts back the dark blurred well and the NES B and A discs.
   the rear pair every 0.6 units or so while in, and wet tracks up the bank after (main.js
   `pondSplash`, `?pondsplash=classic`; not on the Snow Day rink). A lawn takes a tyre as turf
   (main.js `turfTyres`, game/turf.js, `?turf=classic` for tarmac): ruts of pressed grass behind
-  the rear pair, all four through a slide or a lock-up (6s); clods of sod and soil arcing off the
+  the rear pair, all four through a slide or a lock-up (6s); clods of sod and soil and fluttering green clippings off the
   rear tyres, a spatter at a cruise and a rooster tail under Loco or through a drift; soil-coloured
   dust in place of the white; mud printed back onto the road for ~9 units after; and the road's
   bumps 2.2× closer and up to 1.5× harder (`car.rough`, body pose only — grip and speed are the

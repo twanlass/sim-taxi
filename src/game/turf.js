@@ -23,8 +23,9 @@ import { instanceAlpha } from '../util/gpunodes.js';
 // rest read as earth rather than as green confetti.
 //
 // Sized for the Loco top of 34 u/s: `turfTyres` stamps each rear tyre every TURF_STEP + 0.03·v
-// (1.5 units there, ~23 stamps/s/tyre) at up to 5 clods a stamp, living ~1s — ~230 alive.
-const MAX = 384;
+// (1.5 units there, ~23 stamps/s/tyre) at up to 5 clods and 7 blades a stamp, living ~1s — ~550
+// alive at the very worst.
+const MAX = 640;
 const LIFE = [0.7, 1.2];
 const CLOD_SIZE = [0.25, 0.5];
 const DIVOT_CHANCE = 0.12;
@@ -34,6 +35,18 @@ const BOUNCE = 0.28;       // of the landing speed, back up, once
 const FRICTION = 0.25;     // of the ground speed kept across that bounce
 const FADE = 0.35;         // the last third of a life fades; before that a clod is solid
 const SQUASH = 0.7;
+// Clippings: torn grass, mixed in with the clods (Tyler, 2026-12-24: "it looks more like mud, can
+// we mix in some green grass too?"). The first cut threw only sod and soil, and at play zoom a
+// brown lump reads as mud whatever colour its top is. A blade is a long thin sliver in the lawn's
+// own bright greens that catches the air: light gravity, heavy drag and a fast tumble, so it
+// flutters down behind the car instead of arcing like a stone. BLADES_PER_CLOD of them a stamp,
+// and only SOIL_SHARE of the clods are bare soil, so a plume reads green first.
+const BLADE_LEN = [0.55, 0.9];
+const BLADES_PER_CLOD = 1.5;
+const BLADE_GRAVITY = 7;
+const BLADE_DRAG = 3;
+const BLADE_LIFE = [0.8, 1.4];
+const SOIL_SHARE = 0.3;
 
 export function createTurf(scene, rng) {
   // Detail 1 and smooth-lit: a clod is a lump, not a gem (the house rule is soft normals on
@@ -64,6 +77,7 @@ export function createTurf(scene, rng) {
   const SOD = color('turfClod');
   const SOIL = color('turfSoil');
   const MUD = color('turfMud');
+  const BLADE = [color('turfBlade'), color('turfBladeLight'), color('park')];
   const hue = new THREE.Color();
 
   const life = new Float32Array(MAX);
@@ -84,6 +98,7 @@ export function createTurf(scene, rng) {
   const sz = new Float32Array(MAX);
   const floor = new Float32Array(MAX);
   const bounced = new Uint8Array(MAX);
+  const blade = new Uint8Array(MAX);     // 1 a clipping, 0 a clod
 
   const dummy = new THREE.Object3D();
   for (let slot = 0; slot < MAX; slot++) {
@@ -136,8 +151,38 @@ export function createTurf(scene, rng) {
       floor[slot] = y;
       bounced[slot] = 0;
       alphas[slot] = 1;
-      // Half sod, half the soil under it; the wetter the lawn, the more of both is mud.
-      hue.copy(rng.chance(0.5) ? SOD : SOIL).lerp(MUD, wet * 0.7);
+      blade[slot] = 0;
+      // Mostly sod, some of the soil under it; the wetter the lawn, the more of both is mud.
+      hue.copy(rng.chance(SOIL_SHARE) ? SOIL : SOD).lerp(MUD, wet * 0.7);
+      mesh.setColorAt(slot, hue);
+    }
+    const blades = Math.round(count * BLADES_PER_CLOD);
+    for (let n = 0; n < blades; n++) {
+      const slot = next;
+      next = (next + 1) % MAX;
+      span[slot] = life[slot] = rng.range(BLADE_LIFE[0], BLADE_LIFE[1]);
+      px[slot] = x + rng.jitter(0.3);
+      py[slot] = y + 0.15;
+      pz[slot] = z + rng.jitter(0.3);
+      const back = rng.range(1.0, 3.5) * (0.5 + 0.6 * amount);
+      const out = side * rng.range(0.3, 2.0) + rng.jitter(0.9);
+      vx[slot] = fx * (keep - back) + ox * out;
+      vz[slot] = fz * (keep - back) + oz * out;
+      vy[slot] = rng.range(2.5, 5.5) * (0.6 + 0.4 * Math.min(1.3, amount));
+      rx[slot] = rng.range(0, Math.PI * 2);
+      ry[slot] = rng.range(0, Math.PI * 2);
+      rz[slot] = rng.range(0, Math.PI * 2);
+      wx[slot] = rng.jitter(22);
+      wz[slot] = rng.jitter(22);
+      const len = rng.range(BLADE_LEN[0], BLADE_LEN[1]);
+      sx[slot] = len;
+      sy[slot] = 0.06;
+      sz[slot] = len * rng.range(0.16, 0.24);
+      floor[slot] = y;
+      bounced[slot] = 1;      // a blade settles, it does not skip
+      blade[slot] = 1;
+      alphas[slot] = 1;
+      hue.copy(BLADE[rng.int(0, BLADE.length - 1)]).lerp(MUD, wet * 0.35);
       mesh.setColorAt(slot, hue);
     }
     mesh.instanceColor.needsUpdate = true;
@@ -151,7 +196,16 @@ export function createTurf(scene, rng) {
 
       const flying = py[slot] > floor[slot] + 0.001 || vy[slot] > 0;
       if (flying) {
-        vy[slot] -= GRAVITY * dt;
+        if (blade[slot]) {
+          vy[slot] -= BLADE_GRAVITY * dt;
+          const k = Math.exp(-BLADE_DRAG * dt);
+          vx[slot] *= k;
+          vz[slot] *= k;
+          // Terminal speed, so it flutters rather than drops.
+          if (vy[slot] < -2.2) vy[slot] = -2.2;
+        } else {
+          vy[slot] -= GRAVITY * dt;
+        }
         px[slot] += vx[slot] * dt;
         py[slot] += vy[slot] * dt;
         pz[slot] += vz[slot] * dt;
