@@ -10309,7 +10309,8 @@ function tick() {
       if (waveBreakClassic) popLabel(`Shift ${fare.wave}`, 'is-wave');
       else {
         const hurt = traffic.taxi.hp < TAXI_HP;
-        shiftCard(`Shift ${fare.wave - 1} done!`, hurt ? 'Break · repairs at the garage' : 'Break time');
+        // "Off duty" is the break's player name (Tyler, 2026-12-24).
+        shiftCard(`Shift ${fare.wave - 1} done!`, hurt ? 'Off duty · repairs at the garage' : 'Off duty');
       }
     } else if (type === 'delivered') {
       // Your pull on the ride share, by the drop-off's whole multiplier (combo and all). Not the

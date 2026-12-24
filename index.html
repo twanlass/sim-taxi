@@ -574,7 +574,9 @@
       #shift-bar.is-snap .shift-bar-fill, #shift-bar.is-snap .shift-bar-taxi { transition: none; }
       #shift-bar.is-break .shift-bar-label { color: #6BE08A; }
       /* A timed shift's last seconds (game/shiftbar.js LATE_SECS), in the shift clock's own red. */
-      #shift-bar.is-late .shift-bar-label { color: #FF5A4A; }
+      #shift-bar.is-late .shift-bar-label { color: #FF5A4A; display: inline-block; animation: shift-bar-late 1s ease-in-out infinite; }
+      @keyframes shift-bar-late { 50% { transform: scale(1.12); } }
+      @media (prefers-reduced-motion: reduce) { #shift-bar.is-late .shift-bar-label { animation: none; } }
       @media (prefers-reduced-motion: reduce) {
         #shift-bar .shift-bar-taxi.is-hop svg { animation: none; }
       }

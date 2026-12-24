@@ -2976,8 +2976,9 @@ A shift is two minutes and a quota (`timedQuotaFor`: 2, then one more a shift). 
 or aboard has a clock, so their pies stay full, nobody walks off and there are no strikes (the
 rings are hidden). The kerb holds three riders, topped up every 3 s (`TIMED_KERB`, `TIMED_GAP`).
 Hitting the quota early does not end the shift: the rest of the clock is for riders over it, which
-pay like any other and show as "+N" on the shift bar, whose label carries the clock and goes red
-for the last 15 s. At the buzzer the kerb empties; with the quota in, the shift is cleared and the
+pay like any other and show as "+N" on the shift bar, whose label carries the clock. A shift still
+short of its quota in its last 20 s says so: the label turns red, pulses and reads "0:14 · 2 more!"
+(a missed quota ends the run, so it has to be seen coming). At the buzzer the kerb empties; with the quota in, the shift is cleared and the
 break below starts; one short with a rider aboard, that rider is the last ride and their drop-off
 clears it; otherwise the run ends, "Shift Missed!". Shift 1's clock starts on the tutorial fare's
 drop-off. What ends a run: a missed quota, a wreck or a bust. The tuner does not run. Measured with
@@ -2993,10 +2994,10 @@ with no clocks the kerb choice is mostly "the nearest one", and the skill is all
 - **Between waves there is a break** (`BREAK_SECONDS`, 20 s; Tyler, 2026-12-05: "some ui announcing
   when a wave is complete and when the next starts. Maybe a quick cooldown between waves to hit the
   garage and repair or do a quest"). Clearing a wave puts up "Shift 3 done!" as a **compact** day
-  card ("Break time", or "Break · repairs at the garage" while the taxi is damaged): half the day
+  card ("Off duty", or "Off duty · repairs at the garage" while the taxi is damaged): half the day
   card's size, in the top quarter of the screen, letting taps through, because play carries on
   under it (Tyler: the full-size card "covers up like most of the screen"). The shift bar's label
-  counts down "Shift 4 in 14"; no new riders arrive and **every clock on the board holds**, aboard
+  counts down "Off duty · 14" (the player calls the break "off duty", Tyler 2026-12-24); no new riders arrive and **every clock on the board holds**, aboard
   too, so the time is the player's. When it runs out, "Shift 4" and its rider count come up the same
   way. `?wavebreak=classic` is the first cut: a four-second beat with no new riders, the clocks
   running, and a "Shift N" pop.

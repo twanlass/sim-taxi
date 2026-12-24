@@ -51,10 +51,13 @@ function miniTaxi() {
 const mmss = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
 /**
- * How long before a timed shift's buzzer the label turns red. Story's own clock goes red at 30 s
- * of five minutes; a two-minute shift is shorter, so it gets a shorter warning.
+ * How long before a timed shift's buzzer a shift still short of its quota warns: the label turns
+ * red, says how many are still needed ("2 more!") and pulses. A missed quota ends the run, so it has
+ * to be seen coming (Tyler, 2026-12-24: "need to telegraph this"). A shift with its quota in stays
+ * calm to the buzzer. Story's own clock goes red at 30 s of five minutes; 20 s of two minutes is
+ * about one drop-off's drive at Loco.
  */
-const LATE_SECS = 15;
+const LATE_SECS = 20;
 
 export function createShiftBar(el) {
   el.replaceChildren();
@@ -98,16 +101,19 @@ export function createShiftBar(el) {
      */
     set({ shift, done, quota, breakSecs = 0, clock = null }) {
       const over = done > quota ? ` +${done - quota}` : '';
-      const text = breakSecs > 0 ? `Shift ${shift} in ${breakSecs}`
+      const late = breakSecs === 0 && clock !== null && clock <= LATE_SECS && done < quota;
+      // The break is "off duty" to the player (Tyler, 2026-12-24); the code keeps calling it a break.
+      const text = breakSecs > 0 ? `Off duty · ${breakSecs}`
+        : late ? `${mmss(clock)} · ${quota - done} more!`
         : clock !== null ? `Shift ${shift} · ${mmss(clock)}${over}` : `Shift ${shift}`;
-      el.classList.toggle('is-late', breakSecs === 0 && clock !== null && clock <= LATE_SECS);
+      el.classList.toggle('is-late', late);
       if (text !== shownLabel) {
         shownLabel = text;
         label.textContent = text;
       }
       el.classList.toggle('is-break', breakSecs > 0);
       el.setAttribute('aria-label', breakSecs > 0
-        ? `Break: shift ${shift} in ${breakSecs} seconds`
+        ? `Off duty: shift ${shift} in ${breakSecs} seconds`
         : `Shift ${shift}: ${done} of ${quota} riders`);
       if (quota === shownQuota && done === shownDone) return;
       // A fresh track (new shift, or the first draw) snaps to its start with no slide back across
