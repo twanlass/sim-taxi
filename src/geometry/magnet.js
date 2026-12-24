@@ -13,6 +13,9 @@ import { color } from '../palette.js';
 /** Where the back of the horseshoe sits, how far up its prongs point, and how long and wide it is. */
 export const MAGNET = Object.freeze({ x: -1.3, y: 1.62, lift: 0.7, length: 1.32, half: 0.5 });
 
+/** Where it is bolted to the trunk, which is what it rocks about. */
+export const MAGNET_FOOT = Object.freeze({ x: MAGNET.x + 0.02, y: MAGNET.y - 0.41 });
+
 const BAR = 0.19;       // the bar's radius: 3px across at play zoom, so any thinner is a wire
 const TIP = 0.3;        // silver, off the end of each prong
 
@@ -84,6 +87,32 @@ export function zapGeometry(next) {
   const out = new THREE.Vector3(-Math.cos(MAGNET.lift), Math.sin(MAGNET.lift), 0);
   const across = new THREE.Vector3(0, 0, 1);
   g.applyMatrix4(new THREE.Matrix4().makeBasis(across, out, across.clone().cross(out)));
+  g.userData.boltLength = g.index.count / ZAP_SHAPES;
+  return g;
+}
+
+/**
+ * The bolt from the magnet to a rider being pulled in: ZAP_SHAPES of them like the arc, one unit long up
+ * +x, so its mesh's x scale is how far off they are and the wire keeps its thickness.
+ */
+export function beamGeometry(next) {
+  const bolts = [];
+  for (let n = 0; n < ZAP_SHAPES; n++) {
+    const steps = 9;
+    const points = [];
+    for (let k = 0; k <= steps; k++) {
+      const u = k / steps;
+      const loose = Math.min(1, Math.sin(u * Math.PI) * 2.2);
+      points.push(new THREE.Vector3(u, (k % 2 ? 1 : -1) * (0.12 + 0.3 * next()) * loose, (next() - 0.5) * 0.7 * loose));
+    }
+    const path = new THREE.CurvePath();
+    for (let k = 0; k < steps; k++) path.add(new THREE.LineCurve3(points[k], points[k + 1]));
+    bolts.push(new THREE.TubeGeometry(path, steps * 3, 0.07, 5, false));
+  }
+  // The tubes were swept over a unit of x, which squashes their rings the moment x is stretched: harmless,
+  // since a ring is all but across x wherever the bolt is not turning a corner.
+  const g = mergeGeometries(bolts, false);
+  bolts.forEach((b) => b.dispose());
   g.userData.boltLength = g.index.count / ZAP_SHAPES;
   return g;
 }

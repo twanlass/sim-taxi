@@ -1747,9 +1747,13 @@ const eventShut = (name) => storyOnlyEvents() && !breakEvents.open(name);
 let roboClaimOf = () => null;
 // The rider magnet (shop part `magnet`, game/magnet.js): riders fly to the trunk and hang there.
 const magnet = createMagnet({
-  taxi: traffic.taxi, group: traffic.taxiGroup, mount: traffic.taxiGroup, fitted: () => wornParts.magnet > 0,
+  taxi: traffic.taxi, group: traffic.taxiGroup, mount: traffic.magnetFrame, rock: traffic.rockMagnet,
+  fitted: () => wornParts.magnet > 0,
 });
+scene.add(magnet.beam);
+const MAGNET_SPARK = new THREE.Color(PALETTE.magnetZap);
 markEmissive(magnet.zap, 'flame');
+markEmissive(magnet.beam, 'flame');
 // The ejector seat (shop part `eject`, game/ejector.js): riders leave through the roof, on fire.
 const ejector = createEjector({
   taxi: traffic.taxi, group: traffic.taxiGroup, roofY: TAXI_ROOF_Y, fitted: () => wornParts.eject > 0,
@@ -4533,7 +4537,8 @@ const slideSparks = createSlideSparks({ sparks, group: traffic.taxiGroup, onStep
 // punched out of its line instead, and the taxi pays nothing. It is a bump for everything but the
 // HP and the star: the bump's sound, a smaller shake, the dent on the car it lands on, a box truck's load, and a
 // robo-taxi taken offline and its rider freed, as a ram does.
-const glove = createGlove({ cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.glove > 0 });
+const glove = createGlove({ cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.glove > 0,
+  group: traffic.taxiGroup, room: (x, z) => heightAt(x, z) < 0.8 });
 // The roof goose (shop part `goose`, game/goose.js): after anything on the taxi's tail.
 const goose = createGoose({
   taxi: traffic.taxi, fitted: () => wornParts.goose > 0, pose: traffic.poseGoose, back: ROOF_BACK,
@@ -4559,13 +4564,15 @@ ejector.listen('launch', ({ x, y, z }) => {
 ejector.listen('puff', ({ x, y, z }) => dust.burst(x, z, 0, 1, 0.22, { y: y - 0.4, linger: 0.7 }));
 ejector.listen('land', ({ x, y, z }, building) => dust.burst(x, z, 0, building ? 16 : 8, building ? 0.7 : 0.4, { y }));
 // A rider landing on the magnet: a small thump. No sound until there is a recording of one.
-magnet.onSnap(() => {
-  controller.kickShake(BUMP_SHAKE * 0.5);
+magnet.onSnap(({ x, y, z }) => {
+  sparks.burst(x, y, z, traffic.taxi.yaw + Math.PI, 10, 6, { floor: ROAD_Y, tint: MAGNET_SPARK });
+  controller.kickShake(BUMP_SHAKE * 0.7);
   haptic('bump');
 });
 glove.onPunch(({ other, x, z, closing, nx, nz }) => {
   sfx?.play('bump', { gain: Math.min(1, 0.45 + closing * 0.03) });
-  // Not the bump's comic star: at the seam it is bigger than the glove and covers the whole gag.
+  // The bump's comic star, small enough that the glove is still the thing you see, on the knuckles.
+  impact.fire(x, z, closing, { size: 0.62, y: ROAD_Y + 1.25 });
   const across = Math.atan2(-nz, nx);
   sparks.burst(x, ROAD_Y + 0.6, z, across, 10, 8);
   dust.burst(other.x, other.z, across, 8, 0.5);
@@ -4574,6 +4581,10 @@ glove.onPunch(({ other, x, z, closing, nx, nz }) => {
   carDamage.hit(other, x, z, { closing });
   if (other.robo && shareOn()) robotaxis.disable(other);
   if (other.isTruck && !other.flatbed) boxSpill.hit(other, closing, nx, nz);
+});
+glove.onLand((car) => {
+  dust.burst(car.x, car.z, 0, 12, 0.6);
+  controller.kickShake(BUMP_SHAKE * 0.5);
 });
 collisions.onBump(({ x, z, closing, nx, nz, speed, rearEnd, other, taxiStruck, damage, hp, taxi,
   stalled }) => {
@@ -10470,7 +10481,7 @@ function tick() {
   // Before the hit test: a car the glove punches this frame is out of the taxi's way by the time it runs.
   glove.update(dt);
   // Put away while a cut scene has the car: it would stand through the garage door (geometry/taxi.js).
-  traffic.setTaxiGlove(traffic.taxi.staged ? -1 : glove.stretch());
+  traffic.setTaxiGlove(traffic.taxi.staged ? -1 : glove.stretch(), glove.hang());
   collisions.update(dt);
   impact.update(dt);
   // After traffic has written the taxi's transform: the lean and the rattle ride on top of it.

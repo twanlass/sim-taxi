@@ -4530,7 +4530,7 @@ export function createTraffic(
     setHighlight: setTaxiHighlight, setSteer: setTaxiSteer, setLights: setTaxiLights,
     damage: taxiDamage, setDoor: setTaxiDoor, signLamp: taxiSignLamp, updateSign: updateTaxiSign,
     settleSign: settleTaxiSign, douseSign: douseTaxiSign, setParts: setTaxiParts, updatePaint: updateTaxiPaint,
-    setGlove: setTaxiGlove, setHatch: setTaxiHatch, poseGoose, spinDisco, setCoat: setTaxiCoat, partMesh: taxiPartMesh,
+    setGlove: setTaxiGlove, setHatch: setTaxiHatch, magnetFrame, rockMagnet, poseGoose, spinDisco, setCoat: setTaxiCoat, partMesh: taxiPartMesh,
     rollWheels: rollTaxiWheels, noseReach: taxiNoseReach,
   } = createTaxiMesh();
   scene.add(taxiGroup);
@@ -8926,8 +8926,8 @@ export function createTraffic(
       // A pothole, faked. game/flatbed.js writes these on the one truck it owns to jolt it over
       // bumps that are not in the road; render-only like everything else in this block, and 0 (or
       // absent) on every other car.
-      roll += car.joltRoll || 0;
-      const shownPitch = car.pitch + wheelieBoost + airPitch + deckPitch + (car.joltPitch || 0);
+      roll += (car.joltRoll || 0) + (car.toss?.roll || 0);
+      const shownPitch = car.pitch + wheelieBoost + airPitch + deckPitch + (car.joltPitch || 0) + (car.toss?.pitch || 0);
       // How far the body is off the road and how it is pitched, for anything drawn at the car's
       // tailpipe — the Loco plume used to burn at road height under a taxi ten units up.
       car.shownLift = airY + deckY;
@@ -8989,7 +8989,9 @@ export function createTraffic(
       // lot and down the other. It was only ever read on the taxi's line above, so every car in the
       // drive-through crossed the lot at road height with its wheels sunk 0.38 into the slab —
       // invisible against dark asphalt, obvious once the lot was paved pale (2026-10-26).
-      pos.set(car.x, ROAD_Y + bob + lift + mount + car.kerbLift + deckY + (car.jolt || 0), car.z);
+      pos.set(car.x, ROAD_Y + bob + lift + mount + car.kerbLift + deckY + (car.jolt || 0)
+        // Punched off the road by the boxing glove, turning over as it goes (game/streetparts.js).
+        + (car.toss?.y || 0), car.z);
       // The order is load-bearing and the default is wrong here. Three composes 'XYZ' as
       // Rx·Ry·Rz, so the roll lands *outside* the yaw and turns about the world X axis — which is
       // the car's own long axis only when the car is driving east. Head north or south and the
@@ -9067,7 +9069,7 @@ export function createTraffic(
 
   return {
     /** The shop parts' own handles on the drawn taxi (geometry/taxi.js): the glove's stretch, a part's mesh. */
-    setTaxiGlove, setTaxiHatch, poseGoose, spinDisco, setTaxiCoat, taxiPartMesh,
+    setTaxiGlove, setTaxiHatch, magnetFrame, rockMagnet, poseGoose, spinDisco, setTaxiCoat, taxiPartMesh,
     cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, setCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,
