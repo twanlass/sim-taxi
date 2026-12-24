@@ -3130,7 +3130,7 @@ three shifts, one from shift 4, and one more every shift after up to four (`SHIF
 whole fleet keener, the ones already out included: 0.12 more of `ROBO_SPEED` per shift from the
 race's 1.42, capped at 1.8 (an ordinary car's cruise, so they never tailgate traffic), and the
 all-way-stop halt cut by 15% of a car's a shift, down to 40% of it. Going back below shift 4 sends
-them off the road the way a surplus one leaves. Off duty, in the break between shifts, they cruise
+them off the road the way a surplus one leaves. `?wave=4` opens Arcade on shift 4 to test them. Off duty, in the break between shifts, they cruise
 and take nobody (`offDuty`), because the break's board belongs to its race or robbery. It is a rule of the shift, never of the taxi. All
 first guesses, for tuning. `?shiftrobos=classic` is Arcade with none, as it was from 2026-12-05;
 `?arcaderobos=classic` is the older race, with them on from the first drop-off. `soon` overrides the

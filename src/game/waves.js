@@ -167,17 +167,21 @@ export const patrolsFor = (n) => Math.min(3, Math.floor(n / 2));
 export const TIMED_KERB = 3;
 export const TIMED_GAP = 3;
 
-export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed = false } = {}) {
+/**
+ * `start` is the shift a run opens on (main.js `?wave=N`, for testing a late shift without playing
+ * up to it). The run's opening rider still starts its clock, as on shift 1.
+ */
+export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed = false, start = 1 } = {}) {
   const quota = timed ? timedQuotaFor : quotaFor;
   const state = {
-    wave: 1,
+    wave: start,
     // Drop-offs this wave.
     cleared: 0,
     heat: 0,
     // Sim time (fares.js `state.elapsed`) until which a cleared wave holds new riders back.
     holdUntil: -Infinity,
     // The deepest wave reached, for the run-end card.
-    best: 1,
+    best: start,
     // Timed shifts only: seconds left on this shift's clock (null until shift 1 starts, on the
     // tutorial fare's drop-off), and whether the buzzer has gone with the quota riding on the rider
     // aboard.
@@ -297,7 +301,7 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed
 
     reset() {
       Object.assign(state, {
-        wave: 1, cleared: 0, heat: 0, holdUntil: -Infinity, best: 1, shiftLeft: null, lastRide: false,
+        wave: start, cleared: 0, heat: 0, holdUntil: -Infinity, best: start, shiftLeft: null, lastRide: false,
       });
     },
   };

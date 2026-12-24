@@ -1612,7 +1612,15 @@ function planShift(day, mode) {
   if (mode === 'arcade') return null;
   return day?.seconds ?? SHIFT_SECONDS;
 }
+// `?wave=N`: Arcade opens on shift N, for testing what arrives late (robo-taxis from 4). It always
+// opens Arcade, whatever mode was played last, and the run is unranked. The opening rider still
+// comes first and starts that shift's clock. Not `?shift=`: Story owns that one.
+const startWave = (() => {
+  const n = Math.floor(Number(new URLSearchParams(window.location.search).get('wave')));
+  return Number.isFinite(n) && n > 1 ? n : 1;
+})();
 let runMode = (() => {
+  if (startWave > 1) return 'arcade';
   if (new URLSearchParams(window.location.search).has('day')) return 'story';
   try { return weekStore?.getItem(MODE_KEY) === 'arcade' ? 'arcade' : 'story'; } catch { return 'story'; }
 })();
@@ -1653,8 +1661,11 @@ const timedShiftClassic = new URLSearchParams(window.location.search).get('timed
 const waves = createWaves({
   ...(waveBreakClassic ? { breather: BREATHER, holdClocks: false } : {}),
   timed: !timedShiftClassic,
+  start: startWave,
 });
 const wavesOn = () => riderRace() && !arcadeClassic;
+// `?wave=N`: Arcade opens on shift N, for testing what arrives late (robo-taxis from 4). The
+// tutorial rider still comes first and starts that shift's clock. Not `?shift=`: Story owns it.
 // Story's set pieces stay in Story (Tyler, 2026-12-05: "the bank robbery and the street racer, we
 // shouldn't spawn these during arcade mode"). Arcade is the kerb and nothing else: no bank rider
 // (so no robbery), no violet racer. Live, because the title picks the mode after this is built.
@@ -6774,7 +6785,7 @@ function isRankedRun() {
   // ways the curve gets pinned, and the ⚙️ panel's slider — the one anybody actually reaches for —
   // calls `pinDifficulty` directly without touching the URL. Reading the live state catches both.
   // A shift pinned to any length but the shipped one is a different-sized run on the same table.
-  return !shot && pinnedCars === null && difficulty.getPinned() === null && !isFareClockPinned()
+  return !shot && pinnedCars === null && difficulty.getPinned() === null && !isFareClockPinned() && startWave === 1
     && (shiftSeconds === null || shiftSeconds === (today?.seconds ?? SHIFT_SECONDS));
 }
 
