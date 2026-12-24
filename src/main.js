@@ -63,7 +63,7 @@ import { createBuildings } from './city/buildings.js';
 import { createProps, parkPlots, setAutumn, setHoliday } from './city/props.js';
 import { createLeaves } from './game/leaves.js';
 import { createTreeSway, TREE_SWAY } from './game/treesway.js';
-import { createGrass } from './city/grass.js';
+import { createGrass, lawnMask, lawnTest } from './city/grass.js';
 import { createCanopyFuzz } from './city/canopyfuzz.js';
 import { createGarage, LANDMARK as GARAGE_LANDMARK } from './city/garage.js';
 import { createBurgerJoint, SIGN_SPIN, LANDMARK as BURGER_LANDMARK } from './city/burgerjoint.js';
@@ -78,7 +78,7 @@ import {
   createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE, TRUCK_LEN, TRUCK_W, laysPassRubber, copLaysRubber, SPEED,
   ROAD_Y, CAR_LEN, CAR_W, wheelAnchors,
   boostCruise, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, LOCO_DEFAULTS, driftTaxi, kickDrift, driftHolds, DRIFT_CHAIN,
-  onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setLeafAir, megaFlipsAt, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter,
+  onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setLeafAir, megaFlipsAt, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, setSuspension,
   configureSignals, setGrip, setRunningLights, setRunningLightsAt, runningLightsAt, isLaneClosed, FISHTAIL_TIME,
   airborneHeight, setSlip,
 } from './sim/traffic.js';
@@ -111,6 +111,7 @@ import { createCarDamage } from './game/cardamage.js';
 import { createTaxiDoor } from './game/taxidoor.js';
 import { flyEnergyToBoost } from './game/energybits.js';
 import { createSkidMarks, createTyreTrail } from './game/skidmarks.js';
+import { createTurf } from './game/turf.js';
 import { createDust, DUST_ROAD_Y } from './game/dust.js';
 import { createSpray } from './game/spray.js';
 import { createCityEntry } from './game/cityentry.js';
@@ -1279,6 +1280,16 @@ const grass = createGrass(makeRng(seed + 122), layout, props, {
 }, graveyard ? { area: graveyard.grass, rng: makeRng(seed + 124) } : null);
 // Wet under a squall like the lawn it stands in (`wetFoliage` in game/rain.js).
 scene.add(rain.wetFoliage(grass.mesh));
+// The same lawns as a test, for the tyres (`turfTyres` below).
+// Two halves: every surface the lawn shader paints (`lawnMask`, so a new lawn is turf by being
+// tagged), and the hand-listed lawns that predate the tag (`lawnTest`). Built after the ground and
+// every park, which is everything with grass on it.
+const LAWN_MASK_T0 = performance.now();
+const onShaderLawn = lawnMask(scene);
+const onListedLawn = lawnTest(layout, props,
+  [northPark?.grass, parkShoreStrip?.grass, southShore?.grass, graveyard?.grass]);
+const onGrass = (x, z) => onShaderLawn(x, z) || onListedLawn(x, z);
+const LAWN_MASK_MS = performance.now() - LAWN_MASK_T0;
 // Leaf cards round every tree crown — the parks', the medians' and the courtyard's — on the same
 // terms as the grass. See city/canopyfuzz.js.
 // Every tree in the city, whoever planted it (`plantedCrowns`, city/props.js) — so a new kind of
@@ -2304,6 +2315,7 @@ setPeek(new URLSearchParams(window.location.search).get('peek'));
 setFlameStyle(new URLSearchParams(window.location.search).get('flames'));
 // Ambient traffic no longer flees the boosting taxi; `?scatter=classic` puts the flee back.
 setTaxiScatter(new URLSearchParams(window.location.search).get('scatter'));
+setSuspension(new URLSearchParams(window.location.search).get('suspension'));
 // A swinging-out taxi keeps its pace instead of matching the car it is going round, and a truck it
 // is passing stops holding it back through junctions; `?passpace=classic` puts both back.
 setPassPace(new URLSearchParams(window.location.search).get('passpace'));
@@ -2941,6 +2953,7 @@ if (driveTune) {
 }
 const dust = tagFx(scene, () => createDust(scene, camera, makeRng(seed + 77)));
 const spray = tagFx(scene, () => createSpray(scene, makeRng(seed + 78)));
+const turf = tagFx(scene, () => createTurf(scene, makeRng(seed + 79)));
 
 // A post box and a hot dog cart on the kerb, which an overtake up onto the pavement takes out — see
 // game/streetprops.js. City seed for where they stand, after the sightline field exists (they only
@@ -4820,6 +4833,12 @@ const skids = tagFx(scene, () => createSkidMarks(scene));
 // stamps per TRACK_STEP at the 34 u/s Loco top is ~162 a second, ~450 alive across a 2.8s life.
 const wetTracks = tagFx(scene, () => createSkidMarks(scene, {
   tint: paletteColor('wetTrack'), max: 512, life: 2.8, alpha: 0.5, width: 0.55, name: 'wet-tracks',
+}));
+// The lawn's tyre tracks (`turfTyres` below): the same streaks again, longer-lived, laid a kerb up
+// on the grass and carried back onto the road as mud. Up to four stamps per TURF_TRACK_STEP at the
+// 34 u/s Loco top is ~320 a second; 640 lets a hard drift's ruts last most of their 6s life.
+const turfTracks = tagFx(scene, () => createSkidMarks(scene, {
+  tint: paletteColor('turfTrack'), max: 640, life: 6, alpha: 0.65, width: 0.7, name: 'turf-tracks',
 }));
 
 // Lane-width, so it is sized in world units and needs no pixel factor: it is paint on the road
@@ -7776,6 +7795,34 @@ const FREE_SPARK_FULL_V = 14;
 const FREE_SPARK_Y = 0.6;
 let freeSparkOwed = 0;
 
+// The power slide on the chrome wheels (`DRIFT_CHARGE`, game/freedrive.js): sparks off both rear wheels
+// while a held drift charges, plain at first and then a colour a step, thicker each time, with a pop as
+// each step lands. The colour is the whole read-out: what the gas would pay if it went down now.
+const SLIDE_TINTS = [null, 'slideCharge1', 'slideCharge2', 'slideCharge3'].map((name) => name && paletteColor(name));
+const SLIDE_SPARKS_PER_S = [30, 60, 80, 110];
+const SLIDE_WHEEL_BACK = 1.15;
+const SLIDE_WHEEL_SIDE = 0.95;
+let slideOwed = 0;
+let slideWas = 0;
+function slideSparks(car, dt) {
+  if (!car.slideCharging || !freeDrive?.active()) { slideOwed = 0; slideWas = 0; return; }
+  const level = car.slideLevel;
+  const fx = Math.cos(car.yaw);
+  const fz = -Math.sin(car.yaw);
+  const y = ROAD_Y + (car.kerbLift ?? 0);
+  const throwAt = (side, count, reach) => sparks.burst(
+    car.x - fx * SLIDE_WHEEL_BACK - fz * side * SLIDE_WHEEL_SIDE, y + 0.1,
+    car.z - fz * SLIDE_WHEEL_BACK + fx * side * SLIDE_WHEEL_SIDE,
+    car.yaw, count, car.v, { floor: y, reach, lift: 1.2 + 0.25 * level, tint: SLIDE_TINTS[level] });
+  if (level > slideWas) {
+    for (const side of [-1, 1]) throwAt(side, 8, 1.2);
+    haptic('drift');
+  }
+  slideWas = level;
+  slideOwed += SLIDE_SPARKS_PER_S[level] * dt;
+  for (; slideOwed >= 1; slideOwed--) throwAt(Math.random() < 0.5 ? -1 : 1, 1, 0.8);
+}
+
 function freeWallSparks(car, hit, dt) {
   const c = WALL_SPARKS && freeDrive?.active() ? car.freeContact : null;
   if (!c || c.kind === 'edge') { freeSparkOwed = 0; return; }
@@ -7927,6 +7974,7 @@ function layRubber(dt) {
   if (wallHit >= FREE_BUMP_V) haptic('bump');
   else if (wallHit >= FREE_SCRAPE_V) haptic('scrape');
   freeWallSparks(car, wallHit, dt);
+  slideSparks(car, dt);
 
   // The screech, once per slide rather than per stamp: on the frame a corner or a lane swap starts
   // breaking traction. Not the launch or the brake, which each already have a sound of their own.
@@ -8094,13 +8142,115 @@ function pondSplash() {
   }
 }
 
+// The tyres on a lawn (Tyler, 2026-12-24: "grass areas need a unique wheel / vfx treatment").
+// Joystick mode drives anywhere a building is not, parks included, and a lawn used to take a taxi
+// exactly the way the tarmac did: the rubber went down under the grass where nobody could see it,
+// and the dust came up white. On a lawn instead:
+//
+// - **Ruts.** Pressed, torn grass behind each rear tyre at any speed worth the name, and behind all
+//   four through a slide, where the fronts swing out of the rears' path (`turfTracks`, 6s). Darker
+//   and wider the harder the tyre is working.
+// - **Clods.** Sod and soil arcing off the rear tyres and landing (game/turf.js): a spatter at a
+//   cruise, a rooster tail under Loco, through a drift or a lock-up.
+// - **Mud on the treads.** Off the lawn the tyres print brown onto the road for a few car lengths,
+//   fading as they wipe clean (`tyreMud`, `MUD_WIPE`) — so a shortcut across the park shows.
+// - **A rougher ride.** The road's bumps (sim/traffic.js `ROAD_BUMP_GAP`) come closer together and
+//   harder (`car.rough`). Body pose only: grip and speed are the tarmac's.
+//
+// Under a squall the soil is mud (darker clods thrown lower, darker ruts) and the boost's dust
+// stays down, as it does on a wet road. Not under a snow cover: the snow's own tracks (game/snow.js)
+// already carve the lawn, and turf thrown out of a white field reads as a bug. Not while airborne,
+// and not on the rails, which never leave the road. `?turf=classic` drives across a lawn as tarmac.
+const TURF = new URLSearchParams(window.location.search).get('turf') !== 'classic';
+const TURF_MIN_V = 1.5;          // below this a tyre rolls over the grass rather than tearing it
+const TURF_STEP = 0.5;           // units between clod stamps, per tyre, plus TURF_STEP_PER_V · v
+const TURF_STEP_PER_V = 0.03;    // so the rate levels off at the top rather than flooding the pool
+const TURF_TRACK_STEP = 0.42;    // the rubber's spacing, so the streaks blend the same way
+const TURF_SNOW_OFF = 0.3;       // snow this deep has the lawn covered
+const MUD_WIPE = 9;              // units of road that take the treads' mud down by e
+const LAWN_ROUGH = 2.2;          // bumps this much closer together, and this much harder (capped)
+const LAWN_Y = KERB_H + 0.01;    // every lawn's surface (city/ground.js and the edge parks)
+const TURF_MARK_Y = LAWN_Y + 0.025;
+const MUD_ROAD_Y = 0.04;         // a hair over the rubber, so mud reads on top of it
+const MUD_PAVE_Y = KERB_H + 0.045;
+const TURF_TRACK = paletteColor('turfTrack');
+const TURF_MUD = paletteColor('turfMud');
+const MUD_TRACK = paletteColor('mudTrack');
+const TURF_HUE = new THREE.Color();
+const TURF_DUST = paletteColor('turfDust');
+let tyreMud = 0;
+let onLawnNow = false;
+let lastTurfAt = 0;
+let lastTurfTrackAt = 0;
+let lastMudAt = 0;
+
+function turfTyres() {
+  const car = traffic.taxi;
+  const live = TURF && freeDrive?.active() && !car.staged && !car.crashed
+    && !(snow && snow.state.level > TURF_SNOW_OFF) && airborneHeight(car) < 0.05;
+  const fx = Math.cos(car.yaw), fz = -Math.sin(car.yaw);
+  const rx = Math.sin(car.yaw), rz = Math.cos(car.yaw);
+  const rearX = car.x - fx * TAXI_REAR_AXLE_BACK, rearZ = car.z - fz * TAXI_REAR_AXLE_BACK;
+  const lawnL = live && onGrass(rearX - rx * TAXI_REAR_TRACK, rearZ - rz * TAXI_REAR_TRACK);
+  const lawnR = live && onGrass(rearX + rx * TAXI_REAR_TRACK, rearZ + rz * TAXI_REAR_TRACK);
+  const moved = car.travelled - lastMudAt;
+  lastMudAt = car.travelled;
+  onLawnNow = lawnL || lawnR || (live && onGrass(car.x, car.z));
+  car.rough = onLawnNow ? LAWN_ROUGH : 1;
+  tyreMud = onLawnNow ? 1 : tyreMud * Math.exp(-Math.max(0, moved) / MUD_WIPE);
+  if (!live) tyreMud = 0;
+
+  const speed = Math.abs(car.v ?? 0);
+  if (!live || speed < 0.5) { lastTurfAt = lastTurfTrackAt = car.travelled; return; }
+  const wet = Math.min(1, groundWetAt(car.x, car.z) * 1.3);
+  const sliding = Boolean(car.freeDrift) || Math.abs(car.freeSlip ?? 0) > FREE_SKID_SLIP || Boolean(car.freeUturn);
+  const locked = car.braking && speed > BRAKE_SKID_V;
+  const pace = THREE.MathUtils.clamp((speed - TURF_MIN_V) / 14, 0, 1);
+  const push = (car.boost ? 1.3 : 1) * (sliding ? 1.5 : 1) * (locked ? 1.3 : 1);
+  const work = pace * push;
+
+  // The ruts, on the lawn — and the mud the treads carry off it onto whatever is next.
+  if (Math.abs(car.travelled - lastTurfTrackAt) >= TURF_TRACK_STEP) {
+    lastTurfTrackAt = car.travelled;
+    const strength = Math.min(1, 0.5 + 0.4 * work + 0.2 * wet);
+    TURF_HUE.copy(TURF_TRACK).lerp(TURF_MUD, 0.5 * wet);
+    const wheels = sliding || locked
+      ? [[TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK], [-TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK]]
+      : [[-TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK]];
+    for (const [along, track] of wheels) {
+      for (const side of [-1, 1]) {
+        const x = car.x + fx * along + rx * side * track;
+        const z = car.z + fz * along + rz * side * track;
+        if (onGrass(x, z)) {
+          turfTracks.add(x, z, car.yaw, strength, TURF_HUE, TURF_MARK_Y);
+        } else if (tyreMud > 0.06 && along < 0) {
+          const y = freeDrive.collider.onRoad(x, z) ? MUD_ROAD_Y : MUD_PAVE_Y;
+          turfTracks.add(x, z, car.yaw, Math.min(1, tyreMud * 1.2), MUD_TRACK, y);
+        }
+      }
+    }
+  }
+
+  // The clods, off the rear tyres that are on the grass.
+  if (speed < TURF_MIN_V || !(lawnL || lawnR)) { lastTurfAt = car.travelled; return; }
+  if (Math.abs(car.travelled - lastTurfAt) < TURF_STEP + TURF_STEP_PER_V * speed) return;
+  lastTurfAt = car.travelled;
+  const amount = (0.2 + 0.8 * pace) * push;
+  for (const side of [-1, 1]) {
+    if (!(side < 0 ? lawnL : lawnR)) continue;
+    turf.add(rearX + rx * side * TAXI_REAR_TRACK, rearZ + rz * side * TAXI_REAR_TRACK,
+      car.yaw, car.v, amount, side, LAWN_Y, wet);
+  }
+}
+
 function kickDust() {
   const car = traffic.taxi;
   // The brake joins the boost here for the same reason it lays rubber: the point of both effects is
   // that traction has broken, and a locked wheel throws exactly as much off the road as a spinning
   // one does. It stops on its own the moment the car does — this is paced by distance travelled.
   // A wet road throws water, not dust — `wetTyres` has the tyres while the ground under them is wet.
-  const wetOut = (WET_TYRES.spray || WET_TYRES.tracks) && roadWet > WET_DUST_OFF;
+  const wetOut = ((WET_TYRES.spray || WET_TYRES.tracks) && roadWet > WET_DUST_OFF)
+    || (onLawnNow && groundWetAt(car.x, car.z) > WET_DUST_OFF);
   // And the handbrake U-turn, which is a slide from start to finish with neither pedal down.
   const sliding = car.uturn?.sp;
   if ((!car.boost && !car.braking && !sliding) || car.v < 2 || wetOut) { lastDustAt = car.travelled; return; }
@@ -8110,11 +8260,12 @@ function kickDust() {
   const fz = -Math.sin(car.yaw);
   const rx = Math.sin(car.yaw);
   const rz = Math.cos(car.yaw);
+  // Off a lawn the dust is the soil's, a kerb up (`turfTyres`).
   for (const side of [-1, 1]) {
     dust.add(
       car.x - fx * TAXI_REAR_AXLE_BACK + rx * side * TAXI_REAR_TRACK,
       car.z - fz * TAXI_REAR_AXLE_BACK + rz * side * TAXI_REAR_TRACK,
-      car.yaw,
+      car.yaw, 1, 0.35, onLawnNow ? TURF_DUST : null, onLawnNow ? DUST_ROAD_Y + LAWN_Y : DUST_ROAD_Y,
     );
   }
 }
@@ -9799,6 +9950,7 @@ function tick() {
   perfPhase('fx');
   skids.update(dt);
   wetTracks.update(dt);
+  turfTracks.update(dt);
   // Before the dust pool ticks, so a building's ground-burst is at age zero on the frame it fires.
   // The "Add to Home Screen" screen (iOS in a tab) *skips* the entrance outright rather than
   // holding it: the overlay shows the city sunk into black, and a city that hasn't built yet is a
@@ -9817,6 +9969,7 @@ function tick() {
   }
   dust.update(dt);
   spray.update(dt);
+  turf.update(dt);
   blast.update(dt);
   flames.update(dt);
   sparks.update(dt);
@@ -10002,7 +10155,12 @@ function tick() {
       landCombo('drift', car.driftTier);
       // Harder up a chain, as the plume is (`locoFlame` below): the tier has to be felt, since
       // nothing writes it on screen.
-      controller.kickShake(0.5 * DRIFT_CHAIN.flame[tier]);
+      controller.kickShake((0.5 + 0.12 * (car.kickCharge ?? 0)) * DRIFT_CHAIN.flame[tier]);
+      if (car.kickCharge) {
+        // A charged slide goes off in the colour it had reached.
+        sparks.burst(car.x - Math.cos(car.yaw) * 1.8, ROAD_Y + 0.3, car.z + Math.sin(car.yaw) * 1.8, car.yaw,
+          10 + 6 * car.kickCharge, car.v, { floor: ROAD_Y, reach: 1.4, lift: 1.6, tint: SLIDE_TINTS[car.kickCharge] });
+      }
       sfx?.locoOn();
       barkFlames(car);
     }
@@ -10694,6 +10852,7 @@ function tick() {
   layRubber(dt);
   wetTyres(dt);
   pondSplash();
+  turfTyres();
   kickDust();
   // Down here with the rubber and the dust rather than up with `flames.update`, and for the same
   // reason both of those are: it is pinned to the car's position this frame, not emitted and left
@@ -12248,6 +12407,8 @@ window.__taxi = {
     return projectToScreen(c.x, KERB_H, c.z);
   },
 };
+// The lawn tyres (`turfTyres`), for the tools.
+window.__taxi.turf = { onGrass, onShaderLawn, onListedLawn, maskMs: LAWN_MASK_MS, clods: turf, tracks: turfTracks };
 // The native port's street-life bake (tools/streetstate.mjs) reads what the built city planned for
 // the street modules from here: a test hook, read by nothing in the game.
 window.__taxi.street = {

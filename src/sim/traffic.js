@@ -1385,6 +1385,53 @@ const CORNER_ROLL_OMEGA = 13;    // rad/s — a period of ~0.5s, one visible roc
 const CORNER_ROLL_DAMP = 10.4;   // 1/s, against ω = 13: ζ = 0.40, the pitch spring's
 const CORNER_ROLL_GAIN = 1.25;   // boosted rights only: a spring's peak lands under a pulse this short
 const CORNER_ROLL_LIMIT = 0.72;  // rad — the overshoot is capped, not the target
+/**
+ * The taxi's suspension under the stick (`?suspension=classic` for the body as it was).
+ *
+ * Every lean above belongs to a *lane* move — a turn the rails committed to, a pass, a U-turn —
+ * and Joystick mode has none of them: `game/freedrive.js` drives the taxi with `state` pinned to
+ * `'drive'`, so the default mode cornered bolt upright and the only thing the body did was nod
+ * under the pedals. Here the lean is read off the turn itself instead, as lateral acceleration
+ * (`v` times the rate the heading swings), and handed to the same corner spring as a rails turn,
+ * so it leans outward, rocks back once on the exit and settles.
+ *
+ * FREE_ROLL is the most it asks for and FREE_ROLL_LAT the lateral acceleration that gets about
+ * three quarters of it, through a tanh so a drift's swing leans hard without pinning the body on
+ * the stop. Against the rails' own corner: a cruise right-hander there peaks at 0.30 rad, and at
+ * `LAT_GRIP` (46 u/s², the most the stick can turn without sliding) this asks for 0.19 — a touch
+ * under the rails, because "a little rock" was the ask and 0.27 overshot to 23° on a hard swing.
+ * FREE_YAW_RATE_MAX is a guard rather than a tuning: `place()` and a wall's push-out can swing the
+ * heading by a radian in one frame, and that is a teleport, not a corner.
+ */
+const FREE_ROLL = 0.2;
+const FREE_ROLL_LAT = 24;
+const FREE_YAW_RATE_MAX = 7;
+/**
+ * And the road under it. A real street is not a plane: every few car lengths a seam or a patch
+ * kicks one wheel, and the springs ring it out. The taxi gets a kick every ROAD_BUMP_GAP to
+ * ROAD_BUMP_GAP · 2 units of road, half into the pitch spring and half (on one side, picked by the
+ * same hash) into the roll spring, scaled with speed up to the overdrive top so a crawl is smooth.
+ * Driven off distance rather than a clock, like the bob, so it is the same road at any frame rate;
+ * and a hash of the bump's own count rather than an rng stream, so shot mode and the probe see the
+ * same bumps on every run without drawing from anybody's stream.
+ *
+ * Sized for phone play zoom, where a unit is ~7.7px: a 0.05 rad rock on a 4-unit body moves its
+ * roof corner about 0.8px, which is about the least that reads as motion rather than as nothing.
+ */
+const ROAD_BUMP_GAP = 5;
+const ROAD_BUMP_PITCH = 0.42;   // rad/s into pitchV at cruise — peaks ~0.05 rad through ω ≈ 7.7
+const ROAD_BUMP_ROLL = 0.55;    // rad/s into cornerRollV at cruise — peaks ~0.035 rad through ω = 13
+const ROAD_BUMP_TOP = 2.2;      // the speed scale stops growing here (multiples of SPEED)
+const ROUGH_SIZE_MAX = 1.5;     // the most a rough surface (`car.rough`) scales one bump by
+let suspensionOn = true;
+export function setSuspension(name) {
+  suspensionOn = name !== 'classic';
+}
+/** A repeatable 0..1 off an integer — the bump's place, side and size. */
+const bumpHash = (n, k) => {
+  const x = Math.sin(n * 127.1 + k * 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
 const PASS_BANK_EASE = 2.5;      // units of road for the roll to reach its target — suspension, not a hinge
 /**
  * How much crab angle counts as breaking traction, for the rubber laid during a lane change.
@@ -4121,6 +4168,8 @@ export function stageCar(car, x, z, yaw) {
   car.prevTravelled = car.travelled;
   car.prevSteerYaw = yaw;
   car.kerbLift = 0;
+  car.kerbRoll = 0;
+  car.kerbPitch = 0;
   car.stageSignal = null;
   car.stageLampsOff = false;
   car.knock = null;
@@ -4136,6 +4185,8 @@ export function releaseCar(car, d, i, j, back) {
   if (!placeCar(car, d, i, j, back)) return false;
   car.staged = false;
   car.kerbLift = 0;
+  car.kerbRoll = 0;
+  car.kerbPitch = 0;
   car.stageSignal = null;
   car.stageLampsOff = false;
   return true;
@@ -8538,6 +8589,37 @@ export function createTraffic(
       } else if (car.uturn) {
         const lean = 0.3 * Math.min(2.2, Math.max(0.7, car.v / SPEED));
         roll = -car.uturn.dir * lean * Math.sin(Math.PI * Math.min(1, car.uturn.t));
+      } else if (car.free && suspensionOn) {
+        // Joystick mode: lean off the turn itself — see FREE_ROLL. Positive roll tips the top
+        // toward the car's right, and a right turn swings `yaw` negative (forward is
+        // (cos, −sin)), so `v · rate` already has the outward sign. Nothing in the air: the body
+        // holds what it left the ground with and the landing's own roll takes over.
+        const turned = car.leanYaw == null ? 0 : car.yaw - car.leanYaw;
+        const swing = Math.atan2(Math.sin(turned), Math.cos(turned));
+        const rate = dt > 1e-6 ? swing / dt : 0;
+        const lat = car.hopFrom == null && Math.abs(rate) <= FREE_YAW_RATE_MAX ? car.v * rate : 0;
+        roll = FREE_ROLL * Math.tanh(lat / FREE_ROLL_LAT);
+      }
+      car.leanYaw = car.yaw;
+      // The road's bumps — see ROAD_BUMP_GAP. Kicks into both springs' velocities, before either
+      // integrates, so each rings out on its own period. On the ground and moving only.
+      if (car.isTaxi && suspensionOn && !car.staged && car.hopFrom == null && car.bounceT == null) {
+        if (car.bumpAt == null || car.bumpN == null) {
+          car.bumpN = 0;
+          car.bumpAt = car.travelled + ROAD_BUMP_GAP * (1 + bumpHash(0, 0));
+        }
+        if (car.travelled >= car.bumpAt) {
+          const n = ++car.bumpN;
+          // `rough` (main.js `turfTyres`): a lawn is lumpier than a street — closer bumps, harder,
+          // with the size capped at ROUGH_SIZE_MAX so a drift across the park rocks rather than bucks.
+          const rough = car.rough ?? 1;
+          const pace = Math.min(ROAD_BUMP_TOP, Math.max(0, car.v) / SPEED);
+          const size = (0.6 + 0.8 * bumpHash(n, 1)) * Math.min(rough, ROUGH_SIZE_MAX);
+          car.pitchV += (bumpHash(n, 2) < 0.5 ? -1 : 1) * ROAD_BUMP_PITCH * pace * size;
+          car.cornerRollV += (bumpHash(n, 3) < 0.5 ? -1 : 1) * ROAD_BUMP_ROLL * pace * size;
+          // Never more than one per frame, and none banked up behind a teleport.
+          car.bumpAt = Math.max(car.bumpAt, car.travelled) + ROAD_BUMP_GAP * (1 + bumpHash(n, 4)) / rough;
+        }
       }
       if (car.uturn?.kind === 'spin' && dt > 0) {
         // Driven directly rather than through the spring: its ~0.5s period would smear three beats
@@ -8870,7 +8952,12 @@ export function createTraffic(
         // 'YXZ' — not the default — for the same reason the ambient euler below says so. See the
         // note there: with the default order the roll is applied about the *world* X axis, which
         // only doubles as the car's own axis when it happens to be driving east.
-        taxiGroup.rotation.set(roll, car.yaw, shownPitch, BODY_EULER_ORDER);
+        // The kerb lean (game/freedrive.js KERB_TRACK) goes on after the sagitta lift above, not into
+        // `roll`/`shownPitch` before it: it is the road under the wheels tilting, like `deckPitch`,
+        // and `kerbLift` is already the mean of the four wheels' heights, so lifting by its sagitta
+        // too would float the low side off the road.
+        taxiGroup.rotation.set(roll + (car.kerbRoll || 0), car.yaw, shownPitch + (car.kerbPitch || 0),
+          BODY_EULER_ORDER);
         if (barrel !== 0) {
           // Post-multiplied, so the turn is about the body's own long axis *after* the pitch — a
           // roll folded into the euler's X turns about the unpitched axis and wobbles the nose.

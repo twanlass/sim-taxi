@@ -36,8 +36,9 @@ import { instanceAlpha } from '../util/gpunodes.js';
 // pool (game/skaters.js): one or two sparks every ~40 ms off a truck, ~25 alive through a long
 // coping grind, so another 32 slots keep a landing on the far side of the map whole while one runs.
 // And a free-driven taxi's walls (main.js `freeWallSparks`): ~20 alive through a slide along a
-// façade and up to 32 on the frame of a hit, so another 32.
-const MAX_SPARKS = 128;
+// façade and up to 32 on the frame of a hit, so another 32. And the power slide's two rear wheels
+// (main.js `slideSparks`), ~60 alive at a full charge: 64 more.
+const MAX_SPARKS = 192;
 
 const LIFE = 0.55;
 const SPARK_GRAVITY = 26;     // exaggerated, as game/blast.js's shards are: a real 9.8 arc floats
@@ -159,7 +160,7 @@ export function createSparks(scene, rng) {
    * (game/ltrain.js) pass the road: their sparks leave a railhead six units up and fall through the
    * open deck rather than skating along it.
    */
-  function burst(x, y, z, yaw, count = 5, speed = 0, { reach = 1, lift = 1, floor: under = y } = {}) {
+  function burst(x, y, z, yaw, count = 5, speed = 0, { reach = 1, lift = 1, floor: under = y, tint: hue = null } = {}) {
     // `yaw` is a sim heading, so forward is (cos yaw, −sin yaw) and right is (sin yaw, cos yaw).
     const fx = Math.cos(yaw);
     const fz = -Math.sin(yaw);
@@ -192,7 +193,10 @@ export function createSparks(scene, rng) {
       // time, so walking a ramp over its life — which is what the fireball does — buys nothing the
       // alpha is not already saying; what the spread across the *shower* buys is a spray that looks
       // like metal at several temperatures rather than a stencil.
-      mesh.setColorAt(slot, tint.copy(HOT).lerp(COOL, rng.next()));
+      // `hue` is a shower of one colour instead, white at its hottest: the power slide's (main.js).
+      if (hue) tint.copy(hue).lerp(HOT, rng.next() * 0.25);
+      else tint.copy(HOT).lerp(COOL, rng.next());
+      mesh.setColorAt(slot, tint);
       tinted = true;
       alphas[slot] = 1;
     }

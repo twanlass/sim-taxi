@@ -1945,6 +1945,8 @@ its own way back. The app now does the same, from the same code.
   `Camera.basis()`, lifted 60 units toward the eye, scaled to 32pt across). `FarePointers.edgePie`
   does the arithmetic, `GameBridge` applies it each frame and zeroes any crystal it did not slide,
   and the small arrow at the pie's rim is `FarePointer.edge`, faded as the disc enters the frame.
+  Pies are clamped first and spread along the band (`FarePointers.spreadAlongBand`, 48pt) before
+  any is placed, so two riders in the same direction do not stack.
 - **Talkers' tags** (main.js `onEdgeTap`, `lookAtTalker`). The depot line's tag at the edge rides
   the camera to the garage and tops up the line (`ShellWire.depotEdgeTap`). The racer's tag at the
   edge chases the racer while it offers, and the first tap asks (`StoryWire.raceEdgeTapped`).
@@ -2391,7 +2393,8 @@ The pump lane was turned round with it (in off the −Z road, out over the +Z ke
 `Data/opening.json`'s (`tools/openingstate.mjs`, re-baked), and `DriveThru.swift` and `BurgerRun.swift`
 read which way the two roads run off `approach.d` and `merge.d` (`shortOfMouth`). `site.reverse`, the same lane for a free taxi in off the
 front, is `LotSite.reverse` (a `LotWay`), and each car in the lot carries the `LotWay` it is on.
-Not ported: `?signsway=classic`.
+Not ported: `?signsway=classic`. The standing seam roof (#979) is `aMat` ids and a 0.1 fall on
+the roof panel, so it is a re-bake of `city.bin` and of `street.json`'s height field, and no Swift.
 
 ## The rider's hail stands on the rider (port of #965)
 
@@ -2659,3 +2662,19 @@ A girl is cloned from `rink-girl-<coat>-<hair>-<hairdo>-<muffs>`: `tools/kit.mjs
 the kit from 45.2 to 49.7 MB. Ported and baked in the cloud, **uncompiled**: the re-bake of
 `city.bin`, `kit.bin` and `game.json` also brings in #966's gas station (the only city draws that
 changed), since re-baked again for [the Y and the V](#the-y-the-v-and-the-square).
+
+## The taxi's suspension (port of #985)
+
+Joystick mode's lean out of a turn and the road bumps in both modes
+([traffic.md](traffic.md#the-taxis-suspension)): `FREE_ROLL`, `ROAD_BUMP_*`, `bumpHash` and
+`suspensionOn` in `Sim/Traffic.swift`, the two blocks beside the corner spring in
+`Sim/TrafficUpdate.swift`, `Car.leanYaw`/`bumpAt`/`bumpN`. Render-only, the same arithmetic as
+the web. `Data/reels.json` re-written (`node tools/cliptrace.mjs --reels`), since the move-card reels
+carry the body pose. Ported in the cloud, **uncompiled**.
+
+## The kerb lean (port of the Joystick kerb lean)
+
+`FreeDrive.swift` lifts each wheel on its own (`KERB_TRACK`, `wheelLift`) and writes `Car.kerbRoll`
+/`kerbPitch` beside `kerbLift`; `TrafficUpdate.swift` puts them on the taxi's rotation after the
+sagitta lift, as traffic.js does ([traffic.md](traffic.md#the-taxis-suspension)). Ported in the
+cloud, **uncompiled**.

@@ -129,6 +129,35 @@ const DRIFT_KICK_DEG = 45;
 // straight is still a brake; turning while holding it starts the slide. Off the brake and off the
 // gas, the slide runs on until the stick straightens for `DRIFT_UNWIND`, unpaid.
 const DRIFT_HOLD_KICK_DEG = 30;
+// ...but only a *held* brake (Tyler, 2026-12-21: "a short brake tap and then gas to not be a boost
+// (make it easy to corner and control speed). A long brake hold (a drift) and then gas gets you a
+// drift boost"). Any press used to hold the car's speed and pay a kick, so a dab to scrub speed into
+// a corner kept the speed and boosted out of it. Now the pedal brakes at its full rate for its first
+// `DRIFT_HOLD_MIN` seconds, and a press let go inside that is a *tap*: the slide it started ends on
+// the spot, unpaid, and the car corners on its tyres. Held past it, the handbrake takes over and
+// holds the speed it has left, and the gas pays as before. The slide still breaks away on the press
+// rather than at the end of the window — tried first, and the near-instant nose had finished a 70°
+// corner inside 0.2s, so the stick had stopped asking for a turn by the time a hold qualified and
+// no drift started at all (2.2 units slid against 4.0 on plain grip). The U-turn's tap-tap is kept:
+// a second press within `UTURN_WINDOW` of a tap starts the drift and the half turn at once.
+/**
+ * The chrome wheels' power slide (shop part `tyres`; Tyler, 2026-12-24: "maybe these tires let you do
+ * mario kart esque power slides", then "love this so much" of the shape it took). Every taxi's drift
+ * pays one kick. With the wheels on, a handbrake held on past `DRIFT_HOLD_MIN` keeps charging it, in
+ * three steps shown by the sparks off the rear wheels (main.js `slideSparks`), and the gas pays the step
+ * it had reached. `at` is seconds of charge, and the last is
+ * about all one corner has in it: from 22 u/s the slide is spent 0.9 s in; `margin` and `carry` multiply the kick's speed over the
+ * Loco top and how long it holds. Mostly the time: a tier-1 kick is already 1.4 times Loco, and much
+ * past that the next corner arrives before the player does.
+ *
+ * Only a car that is really going sideways charges (`DRIFT_CHARGE_SLIP`, or its nose still swinging). A
+ * brake held down a straight holds its speed too, and would otherwise be a free full charge.
+ */
+export const DRIFT_CHARGE = Object.freeze({
+  at: [0.25, 0.5, 0.8], margin: [1, 1.15, 1.3, 1.5], carry: [1, 1.4, 1.9, 2.5],
+});
+const DRIFT_CHARGE_SLIP = 2;    // u/s sideways
+const DRIFT_HOLD_MIN = 0.2;  // a pad button's quick tap is ~0.1s
 // What counts as one corner for `cornerSwept`: the nose turning the same way, without a pause of
 // more than `CORNER_QUIET` seconds under `CORNER_SPIN` rad/s.
 const CORNER_SPIN = 0.3;
@@ -232,6 +261,12 @@ const LAT_GRIP = 46;
 // 16 u/s peaks at 12° of slip with no catch and 0° at 10; at Loco's 24.2, 43° against 6°. Normal
 // turning only: a drift and the handbrake keep their own grip.
 const SLIP_CATCH = 0;
+// ...and how much of it is left at Loco's top speed (Tyler, 2026-12-21, tuning it on a pad: "Can has
+// some speed based multiplier? I.e. at higher speeds catch is lower?"). The catch is scaled by
+// `1 + (CATCH_TOP − 1) · |v| / top`: the whole of it at a standstill, this share of it flat out, and
+// a straight line between. 1 is the flat catch it was; under 1 a fast turn slides further than a
+// slow one, the way a car's tyres run out at speed.
+const CATCH_TOP = 1;
 // How sharp the taxi can turn is two turning circles, in units of radius (Tyler, 2026-11-25, on the
 // five sliders that used to share the job: "can we simplify that lol"). `TURN_TIGHT` is the tightest
 // it will ever turn, which is what it does at low speed; above that the circle grows with the
@@ -267,6 +302,16 @@ const SETTLE = 3;
 // How far up the taxi rides on a pavement, and how fast it climbs, per second.
 const KERB_H = 0.35;
 const KERB_RATE = 12;
+// The kerb lean (`?kerblean=classic` lifts the body flat): each wheel climbs on its own, so a taxi
+// with one side up on the pavement sits tilted toward the road, and one nosing up the kerb pitches
+// up and then settles as the rear follows. The four contact points are the drawn taxi's — half
+// track 1.0 and half wheelbase 1.2 (`CAR_W`/`CAR_LEN` · 0.6 under `TAXI_SCALE` 1.18), since the
+// lean is about where the tyres visibly are. The body's height is their mean, so with one side up
+// it rises half a kerb, and the tilt is the difference across the track and along the wheelbase.
+const KERB_TRACK = 1.0;
+const KERB_BASE = 1.2;
+const KERB_LEAN = typeof location === 'undefined'
+  || new URLSearchParams(location.search).get('kerblean') !== 'classic';
 // The body: a circle this wide in radius, in units. The taxi is 2 across and ~4 long as drawn; at
 // 1.1 the nose stops a few tenths short of a wall it meets square on, and the flanks clear it.
 const BODY_R = 1.1;
@@ -334,7 +379,7 @@ const WALL_GLANCE = 0.5;
 // - reverse at 8 u/s with no hold (`reverseDelay` 0): stopped with the brake held, it backs at once.
 export const FREE_TUNING = Object.freeze({
   cruise: SPEED, loco: 24.2, accel: ACCEL, brake: 27, coast: COAST,
-  latGrip: LAT_GRIP, slipCatch: SLIP_CATCH, turnTight: 3.6, turnTop: 6.5, turnFloorV: TURN_FLOOR_V,
+  latGrip: LAT_GRIP, slipCatch: SLIP_CATCH, catchTop: CATCH_TOP, turnTight: 3.6, turnTop: 6.5, turnFloorV: TURN_FLOOR_V,
   turnGain: 30, yawLag: 0.01, turnScrub: TURN_SCRUB,
   relSpan: 1.6, steerCurve: 3, assistDeg: 0, settle: 0,
   wallTurn: 2.5, wallKeep: WALL_KEEP, bodyR: BODY_R, wallSmooth: WALL_SMOOTH, kerbH: KERB_H,
@@ -363,9 +408,10 @@ export const FREE_TUNING = Object.freeze({
   reverseSpeed: 8, reverseAccel: REVERSE_ACCEL, reverseDelay: 0,
   // ...and 1 for the stick having to be pulled back with the brake (`REVERSE_BACK`), 0 the brake alone.
   reverseStick: 1,
-  // The drift (`DRIFT_*`): 0/1 for whether a brake tap starts one, the grip while sliding, how much
+  // The drift (`DRIFT_*`): 0/1 for whether the brake starts one, how long it must be held to
+  // (`DRIFT_HOLD_MIN`), the grip while sliding, how much
   // faster the nose may swing, and the slowest it starts at.
-  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, kickPower: 1, kickTime: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, bridgeSmash: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
+  drift: 1, driftHold: 1, driftHoldMin: DRIFT_HOLD_MIN, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, kickPower: 1, kickTime: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, bridgeSmash: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
   // The ¾ view's stick: how much of the camera's tilt a push undoes — see `screenToGround`. 0 puts
   // the streets on the stick's diagonals; 1 is the push read exactly as drawn (the first cut).
   stickCorrect: 0,
@@ -390,7 +436,7 @@ export const FREE_TUNING = Object.freeze({
 export const PAD_STEER = Object.freeze({});
 
 /** A taxi with nothing fitted: every multiplier 1 (see `gear` on `createFreeDrive`). */
-const STOCK = Object.freeze({ top: 1, pull: 1, grip: 1, circle: 1 });
+const STOCK = Object.freeze({ top: 1, pull: 1, slide: false });
 
 /**
  * The slowest speed a full turn outruns the tyres at, in u/s, or `Infinity` if it never does below
@@ -869,7 +915,7 @@ export function magnet(yaw, assist = ASSIST) {
  *                  that tail is for the rules (a crash still counts as a boosted one), not the speed
  * @param gasHeld   () => boolean — the gas pedal is down (`gasPedal` only; Loco has its own button)
  * @param gear      () => the parts fitted at the garage, as multipliers on `tune` (`gearFor` in
- *                  game/upgrades.js): top speed, pull, grip and turning circle. Kept apart from `tune`
+ *                  game/upgrades.js): top speed and pull, and whether the wheels charge a slide (`DRIFT_CHARGE`). Kept apart from `tune`
  *                  so the Drive panel's sliders and saved values stay the stock car's
  * @param tune      the live numbers, a `FREE_TUNING` shape (default: a fresh copy of it)
  */
@@ -926,6 +972,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let yaw = 0;
   // How far the drawn nose is leaning into a sidestep round a column (`nudgeRoundPosts`), radians.
   let lean = 0;
+  // Each wheel's own height up the kerb (KERB_TRACK): front-left, front-right, rear-left, rear-right.
+  const wheelLift = [0, 0, 0, 0];
   // Sideways speed, + to the taxi's left: what the tyres have not yet taken back. And the swing.
   let slip = 0;
   let spin = 0;
@@ -969,12 +1017,20 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let unwind = 0;
   let brakeDownAt = -1;
   let brakeWas = false;
+  // ...the speed when it went down (`DRIFT_HOLD_MIN`), and when a short tap mid-turn was last let go,
+  // -1 for not since: the U-turn's first tap.
+  let tapLetGo = -1;
+  // The press this drift started on (`brakeDownAt`), -1 for one a tap cannot end (the U-turn's).
+  let driftPress = -1;
   let clock = 0;
   // The kick: how far this drift has swung the nose (radians), the kick's speed and seconds left,
   // and the chain — the last kick's tier and the seconds left to start the next drift.
   let swept = 0;
   let kickV = 0;
   let kickLeft = 0;
+  // The power slide: seconds charged this drift, on the chrome wheels (`DRIFT_CHARGE`).
+  let charge = 0;
+  const chargeLevel = () => DRIFT_CHARGE.at.filter((at) => charge >= at).length;
   // Where the last kick ran out on its own (`taxi.travelled`), or null; and whether this crossing has
   // launched already — one crossing, one jump.
   let kickSpentAt = null;
@@ -1135,6 +1191,9 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     project();
     taxi.free = false;
     taxi.kerbLift = 0;
+    taxi.kerbRoll = 0;
+    taxi.kerbPitch = 0;
+    wheelLift.fill(0);
   }
 
   function update(dt) {
@@ -1190,7 +1249,9 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const reversing = canReverse && stoppedOrBacking && reverseArmed && reverseClock >= tune.reverseDelay;
     if (reversing) taxi.stalled = false;
     // A handbrake drift (`driftHold`) holds its speed under the pedal rather than stopping.
-    const handbrake = Boolean(tune.driftHold) && drifting && (taxi.braking || uturnLeft > 0);
+    // Its first `driftHoldMin` seconds are a brake, so a tap still scrubs speed (`DRIFT_HOLD_MIN`).
+    const handbrake = Boolean(tune.driftHold) && drifting && (uturnLeft > 0
+      || (taxi.braking && clock - brakeDownAt >= tune.driftHoldMin));
     const held = !reversing && ((taxi.braking && !handbrake) || taxi.stalled || taxi.stun > 0);
     const gas = Boolean(tune.gasPedal);
     const loco = !held && locoHeld();
@@ -1217,6 +1278,9 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     if (taxi.hopFrom != null) {
       v = Math.max(taxi.v, archV);
       drifting = false;
+      charge = 0;
+      taxi.slideLevel = 0;
+      taxi.slideCharging = false;
       uturnLeft = 0;
       detentAt = null;
       spin = 0;
@@ -1298,32 +1362,52 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       // `kickPower` scales the kick's margin over the Loco top (0 = no faster than Loco) and
       // `kickTime` its carry (Tyler, 2026-12-05: "The drift combo kick is a little too strong in
       // joystick mode. Add to cook panel so I can tune it"; the 🎛 panel's Drift kick rows).
-      kickV = top * (1 + (DRIFT_CHAIN.exit[chainTier - 1] - 1) * (tune.kickPower ?? 1));
-      kickLeft = DRIFT_CHAIN.carry[chainTier - 1] * (tune.kickTime ?? 1);
+      const level = chargeLevel();
+      charge = 0;
+      kickV = top * (1 + (DRIFT_CHAIN.exit[chainTier - 1] - 1) * (tune.kickPower ?? 1) * DRIFT_CHARGE.margin[level]);
+      kickLeft = DRIFT_CHAIN.carry[chainTier - 1] * (tune.kickTime ?? 1) * DRIFT_CHARGE.carry[level];
+      taxi.kickCharge = level;
       v = Math.max(v, kickV);
       taxi.driftTier = chainTier;
       taxi.drifts = (taxi.drifts ?? 0) + 1;
     };
+    if (taxi.braking && !brakeWas) brakeDownAt = clock;
     if (hold) {
-      // Handbrake: on with the brake, turning, at speed; back on the gas, it kicks.
+      // Handbrake: on with the brake, turning, at speed; held past `driftHoldMin` and back on the gas,
+      // it kicks.
       const onGas = gas ? (gasHeld() || locoHeld()) : true;
-      if (!drifting && taxi.braking && tune.drift && v >= tune.driftMinV && asking && !taxi.stun) {
+      const startUturn = () => {
+        // The second tap: the half turn, the way the corner was going.
+        uturnDir = Math.sign(cornerSwept || spin) || 1;
+        uturnRest = Math.max(0.15 * Math.PI, Math.PI - Math.abs(cornerSwept));
+        uturnLeft = (uturnRest / Math.PI) * UTURN_TIME;
+        taxi.freeUturns = (taxi.freeUturns ?? 0) + 1;
+      };
+      const secondTap = taxi.braking && !brakeWas && tapLetGo >= 0 && clock - tapLetGo <= UTURN_WINDOW
+        && Boolean(tune.uturn);
+      // The second tap need not be turning (the nose has usually caught the stick by then), nor at
+      // `driftMinV`: the tap really brakes now, and with the hard turn's scrub and off the gas the
+      // test's hairpin came to it at 7.6 u/s from 20. It asks only what a drift ends at.
+      if (!drifting && taxi.braking && tune.drift && !taxi.stun
+        && (secondTap ? v >= DRIFT_END_V : v >= tune.driftMinV && asking)) {
         drifting = true;
         unwind = 0;
         driftT = 0;
         driftLetGo = -1;
         // The corner so far counts: "gas into a turn, at least 30 degree".
         swept = Math.abs(cornerSwept);
+        tapLetGo = -1;
+        driftPress = brakeDownAt;
+        if (secondTap) {
+          driftPress = -1;
+          startUturn();
+        }
       } else if (drifting && uturnLeft <= 0 && (Math.hypot(v, slip) < DRIFT_END_V || backing)) {
         drifting = false;
         chainTier = 0;
       } else if (drifting && uturnLeft <= 0 && taxi.braking && !brakeWas && driftLetGo >= 0
         && clock - driftLetGo <= UTURN_WINDOW && tune.uturn) {
-        // The second tap: the half turn, the way the corner was going.
-        uturnDir = Math.sign(cornerSwept || spin) || 1;
-        uturnRest = Math.max(0.15 * Math.PI, Math.PI - Math.abs(cornerSwept));
-        uturnLeft = (uturnRest / Math.PI) * UTURN_TIME;
-        taxi.freeUturns = (taxi.freeUturns ?? 0) + 1;
+        startUturn();
       } else if (drifting && uturnLeft > 0) {
         if (uturnRest <= 1e-6) {
           // Out of it still drifting, the half turn counted and the brake's second press spent.
@@ -1332,6 +1416,11 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
           driftLetGo = -1;
           unwind = 0;
         }
+      } else if (drifting && !taxi.braking && brakeWas && driftPress >= 0 && driftPress === brakeDownAt
+        && clock - brakeDownAt < tune.driftHoldMin) {
+        // A tap: just a brake. The slide ends here, unpaid, and the next press may be the U-turn's.
+        drifting = false;
+        tapLetGo = clock;
       } else if (drifting && !taxi.braking) {
         if (driftLetGo < 0) driftLetGo = clock;
         unwind = asking ? 0 : unwind + dt;
@@ -1345,7 +1434,6 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       }
     }
     if (!hold && taxi.braking && !brakeWas) {
-      brakeDownAt = clock;
       // A second press ends a drift — braking is braking.
       drifting = false;
     }
@@ -1356,6 +1444,11 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       swept = 0;
     }
     brakeWas = Boolean(taxi.braking);
+    if (!drifting) charge = 0;
+    else if (fitted.slide && hold && taxi.braking && uturnLeft <= 0 && clock - brakeDownAt >= tune.driftHoldMin
+      && (Math.abs(slip) > DRIFT_CHARGE_SLIP || asking)) charge += dt;
+    taxi.slideLevel = chargeLevel();
+    taxi.slideCharging = charge > 0;
     if (drifting && !hold) {
       unwind = asking ? 0 : unwind + dt;
       if (v < DRIFT_END_V || backing) {
@@ -1371,7 +1464,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     }
     if (kickLeft > 0 && !held) v = Math.max(v, kickV);
     const speed = Math.max(Math.abs(v), tune.turnFloorV);
-    const circle = Math.max(tune.turnTight, tune.turnTop * (speed / Math.max(top, 1e-3)) ** 2) * fitted.circle;
+    const circle = Math.max(tune.turnTight, tune.turnTop * (speed / Math.max(top, 1e-3)) ** 2);
     // (The turn rate is the speed's size, so a reversing car steers too — and a stopped one still not.)
     const rateCap = Math.min(TURN_MAX, speed / circle) * (drifting ? tune.driftTurn : 1);
     let wantSpin = 0;
@@ -1476,14 +1569,23 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       // `latGrip` over `driftGripRamp` seconds on an ease-in — so the flick swings the tail out and
       // the car hooks up again rather than sliding on across the road. A 70° flick at 20 u/s is
       // sliding sideways at 6.4 u/s half a second later, against 12.4 at a flat 18.
-      driftT += dt;
+      // The curve's clock runs only once the brake is let go (Tyler, 2026-12-21: "when holding the
+      // brake around a corner I think we need to give the taxi more slide / drift"). It used to run
+      // from the press, so a brake held round a corner hooked up again 0.4s in, with the thumb still
+      // on the pedal — and once a tap became a plain brake (`DRIFT_HOLD_MIN`), a quarter of the
+      // grip was back before a hold even counted. Held, the rear stays at `driftHoldGrip`: the
+      // handbrake is what keeps the tail out, and letting go is what hooks it up.
+      if (!taxi.braking) driftT += dt;
       const bite = Math.min(1, driftT / Math.max(tune.driftGripRamp, 1e-3)) ** 2;
-      const grip = tune.driftHoldGrip + (tune.latGrip * fitted.grip - tune.driftHoldGrip) * bite;
+      const grip = tune.driftHoldGrip + (tune.latGrip - tune.driftHoldGrip) * bite;
       const sp = Math.hypot(v, slip);
       slip -= Math.sign(slip) * Math.min(Math.abs(slip), grip * dt);
       v = Math.sign(v || 1) * Math.sqrt(Math.max(0, sp * sp - slip * slip));
     } else {
-      const grip = drifting ? tune.driftGrip : tune.latGrip * fitted.grip + tune.slipCatch * Math.abs(slip);
+      // The catch thins out with speed (`CATCH_TOP`).
+      const fast = Math.min(1, Math.abs(v) / Math.max(top, 1e-3));
+      const caught = tune.slipCatch * Math.max(0, 1 + ((tune.catchTop ?? 1) - 1) * fast);
+      const grip = drifting ? tune.driftGrip : tune.latGrip + caught * Math.abs(slip);
       slip -= Math.sign(slip) * Math.min(Math.abs(slip), grip * dt);
     }
     if (drifting) v = Math.max(0, v - DRIFT_SCRUB * dt);
@@ -1694,8 +1796,29 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       slip = 0;
     }
     // Up the kerb onto anything that is not road.
-    const lift = roads.onRoad(x, z) ? 0 : tune.kerbH;
-    taxi.kerbLift += (lift - (taxi.kerbLift ?? 0)) * Math.min(1, KERB_RATE * dt);
+    if (KERB_LEAN) {
+      // Wheel by wheel — see KERB_TRACK. Front-left, front-right, rear-left, rear-right; "right" is
+      // (sin yaw, cos yaw), the traffic model's.
+      const cf = Math.cos(yaw);
+      const sf = -Math.sin(yaw);
+      const ease = Math.min(1, KERB_RATE * dt);
+      for (let k = 0; k < 4; k++) {
+        const along = k < 2 ? KERB_BASE : -KERB_BASE;
+        const across = k % 2 === 0 ? -KERB_TRACK : KERB_TRACK;
+        const px = x + cf * along - sf * across;
+        const pz = z + sf * along + cf * across;
+        wheelLift[k] += ((roads.onRoad(px, pz) ? 0 : tune.kerbH) - wheelLift[k]) * ease;
+      }
+      const [fl, fr, rl, rr] = wheelLift;
+      taxi.kerbLift = (fl + fr + rl + rr) / 4;
+      // Positive roll tips the top toward the car's right, so a high left side is positive; positive
+      // pitch is nose-up (traffic.js's senses for both).
+      taxi.kerbRoll = Math.atan2((fl + rl) - (fr + rr), 4 * KERB_TRACK);
+      taxi.kerbPitch = Math.atan2((fl + fr) - (rl + rr), 4 * KERB_BASE);
+    } else {
+      const lift = roads.onRoad(x, z) ? 0 : tune.kerbH;
+      taxi.kerbLift += (lift - (taxi.kerbLift ?? 0)) * Math.min(1, KERB_RATE * dt);
+    }
 
     // The nose leans the way the sidestep went: the angle between the way the car was going and the
     // way it went. Drawn only — `yaw` itself, which steers, never had it.
