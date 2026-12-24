@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { unlitMaterial } from '../util/geo.js';
 import { markEmissive } from './bloom.js';
+import { VIEW_DIR } from './camera.js';
 import { TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_ROLL_PIVOT } from '../geometry/taxi.js';
 
 // The flame that burns out of the tailpipe for as long as Loco Mode is held.
@@ -114,6 +115,13 @@ export function setFlameStyle(style) {
   barrelOffset = classic ? BARREL_OFFSET_CLASSIC : BARREL_OFFSET;
   barrelSplay = classic ? BARREL_SPLAY_CLASSIC : 0;
 }
+// The hot rod's side pipes (`car.sidePipes`): both barrels burn for as long as the plume does, one off each
+// flank, and nudged out by PIPE_SPLAY so they leave the car rather than run along it. The pipes end just
+// ahead of the back tyres, which stand further out than they do, so the pair is also drawn PIPE_TOWARD
+// nearer the camera: the view is orthographic, so that moves nothing on screen and brings the near flame
+// out in front of the tyre it passes. The far one still goes behind the car.
+const PIPE_SPLAY = 0.12;
+const PIPE_TOWARD = 0.6;
 const SURGE_LEN = 0.8;
 // How fast the split eases in and out, so the second barrel slides out of the first rather than
 // popping in beside it.
@@ -212,7 +220,7 @@ const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
  * `back` and `height` place the pipe on a car that is not the taxi: the street racer burns one too
  * (game/race.js), off an ordinary car body that is CAR_LEN long rather than the taxi's scaled 4.01.
  */
-export function createLocoFlame(scene, { back = TAXI_TAILPIPE_BACK, height = TAXI_TAILPIPE_HEIGHT, name = 'loco-flame' } = {}) {
+export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, height: tailHeight = TAXI_TAILPIPE_HEIGHT, name = 'loco-flame' } = {}) {
   const group = new THREE.Group();
   group.name = name;   // the native port poses the plume by name (docs/native.md): group, barrels, frames, layers
   group.visible = false;
@@ -289,7 +297,8 @@ export function createLocoFlame(scene, { back = TAXI_TAILPIPE_BACK, height = TAX
 
   /**
    * @param dt   sim seconds, so a paused run holds the flame rather than letting it flicker on
-   * @param car  the taxi — `x`, `z`, `yaw` and `crashed` are all this reads
+   * @param car  the taxi — where it is and how its body is tipped, `crashed`, and `sidePipes` ({ back, height,
+   *             side }, or null for the tailpipe)
    * @param on   is Loco Mode being held right now?
    * @param surge is the drift kick on? Splits the plume into two and lengthens it — and burns even
    *              with the pill up, since the kick is speed the flame should be answering for.
@@ -330,6 +339,9 @@ export function createLocoFlame(scene, { back = TAXI_TAILPIPE_BACK, height = TAX
     // pitch drops the tail, by the sine of it over the tailpipe's reach back from the origin.
     // The drift launch's barrel roll (sim/traffic.js) turns the body about TAXI_ROLL_PIVOT, so the
     // pipe, which sits below that, swings out sideways and over the top with it.
+    const pipes = car.sidePipes ?? null;
+    const back = pipes?.back ?? tailBack;
+    const height = pipes?.height ?? tailHeight;
     const roll = car.shownBarrel ?? 0;
     const below = height - TAXI_ROLL_PIVOT;
     const side = below * Math.sin(roll);
@@ -348,7 +360,9 @@ export function createLocoFlame(scene, { back = TAXI_TAILPIPE_BACK, height = TAX
     // rotating the group by yaw + π sends local +X to (−cos yaw, 0, sin yaw), which is exactly the
     // (bx, bz) every other effect off the back of this car is written in. Through a flip it tips
     // with the tail (local Z is across the car), so the plume keeps pointing out of the pipe.
-    group.rotation.set(0, car.yaw + Math.PI, -flip, 'YXZ');
+    // A pair out on the flanks has to go round with the car's roll as well; one pipe on the middle does not.
+    group.rotation.set(pipes ? -roll : 0, car.yaw + Math.PI, -flip, 'YXZ');
+    if (pipes) group.position.addScaledVector(VIEW_DIR, PIPE_TOWARD);
 
     // Two beats rather than one. A single sine is a plume *breathing*; the second, faster and
     // shallower, is what stops the length and the flipbook from locking into one visible period.
@@ -359,11 +373,13 @@ export function createLocoFlame(scene, { back = TAXI_TAILPIPE_BACK, height = TAX
     // of step with the first, so the pair licks rather than moving as one shape.
     // Rotating +X about +Y by a positive angle swings it toward −Z, so each barrel turns out
     // toward its own side.
-    barrels[0].position.z = -barrelOffset * state.split;
-    barrels[1].position.z = barrelOffset * state.split;
-    barrels[0].rotation.y = barrelSplay * state.split;
-    barrels[1].rotation.y = -barrelSplay * state.split;
-    barrels[1].visible = state.split > 0;
+    const out = pipes ? pipes.side / state.size : barrelOffset * state.split;
+    const splay = pipes ? PIPE_SPLAY : barrelSplay * state.split;
+    barrels[0].position.z = -out;
+    barrels[1].position.z = out;
+    barrels[0].rotation.y = splay;
+    barrels[1].rotation.y = -splay;
+    barrels[1].visible = pipes !== null || state.split > 0;
 
     const next = Math.floor(clock / FRAME_TIME) % FRAMES;
     if (next !== state.frame) {

@@ -2296,6 +2296,7 @@ const S = {
   damaged: true,
   cash: 3240,
   touched: {},
+  sold: {},
   paid: false,
   air: 0,
   airV: 0,
@@ -2783,7 +2784,7 @@ function show(id, on) {
 // The invoice: a repair, whatever is on offer this break, and the dice under it. The stock and the prices are game/upgrades.js's.
 const usd = (n) => '$' + n.toLocaleString('en-US'),
   owned = (id) => !!S.own[id],
-  price = (id) => (id === REPAIR_ID ? repairPrice(S.health) || null : partPrice(id)),
+  price = (id) => (owned(id) ? null : id === REPAIR_ID ? repairPrice(S.health) || null : partPrice(id)),
   ids = () => [REPAIR_ID, ...S.offer.ids],
   ticked = () => ids().filter((id) => S.on[id]),
   total = () => ticked().reduce((a, id) => a + price(id), 0);
@@ -2808,7 +2809,8 @@ function draw() {
   const rows = ids().map((id, k) => {
     const on = !!S.on[id],
       p = price(id),
-      text = p == null ? 'OK' : usd(p),
+      sold = !!S.sold[id],
+      text = sold ? 'Paid' : p == null ? 'OK' : usd(p),
       { name, does } = id === REPAIR_ID ? { name: 'Repairs', does: ['Good as new'] } : partOf(id),
       b = $('list').children[k],
       [x, r] = PRINTS[k];
@@ -2816,7 +2818,7 @@ function draw() {
     b.setAttribute('aria-pressed', on);
     b.disabled = !!S.paid || p == null;
     b.setAttribute('aria-label', `${name}, ${text}. ${does.join(' ')}`);
-    return { id, name, does, price: text, x, r, on, touched: !!S.touched[id] };
+    return { id, name, does, price: text, x, r, on: on || sold, sold, touched: !!S.touched[id] };
   });
   for (let k = rows.length; k < ROWS; k++) {
     const b = $('list').children[k];
@@ -2867,15 +2869,15 @@ const reveal = () =>
     show('cham', true);
     await play.paint();
   });
-async function toggle(id) {
-  if (S.paid || (S.busy && !job) || price(id) == null) return;
-  cut();
-  const on = (S.on[id] = !S.on[id]);
-  S.touched[id] = true;
-  draw();
-  idle = 0;
-  if (id === 'repair') {
-    if (on) return run(id, repair);
+/** Take back whatever is ticked: the part comes off, or the damage is back. */
+function untick() {
+  for (const id of ticked()) {
+    delete S.on[id];
+    if (id !== REPAIR_ID) {
+      show(id, false);
+      bump(-1.8);
+      continue;
+    }
     S.damaged = true;
     Object.assign(dmg, WORN);
     taxi.resetFront();
@@ -2883,15 +2885,22 @@ async function toggle(id) {
     bump(-2);
     for (let k = 0; k < 6; k++)
       puff(W3(R(1.6), 1 + Math.random(), R(1)), '#8d9199', { size: 0.7, v: [R(1), 0.8, R(1)] });
-    return;
   }
-  if (id === 'cham' && on) return reveal();
+}
+async function toggle(id) {
+  if (S.paid || (S.busy && !job) || price(id) == null) return;
+  cut();
+  // One thing at a time: whatever else was being tried on comes off for it.
+  const on = !S.on[id];
+  untick();
+  if (on) S.on[id] = true;
+  S.touched[id] = true;
+  draw();
+  idle = 0;
+  if (!on) return;
+  if (id === REPAIR_ID) return run(id, repair);
+  if (id === 'cham') return reveal();
   S.aim = angle[id];
-  if (!on) {
-    show(id, false);
-    bump(-1.8);
-    return;
-  }
   await run(id, async () => {
     await wait(0.2);
     show(id, true);
@@ -2922,27 +2931,22 @@ function spend(n) {
     $('cash').className = '';
   });
 }
-/** Pay for another four parts. Whatever was being tried on and is not among them comes back off the car. */
+/** Pay for another four parts, with nothing ticked. */
 function reroll() {
   const cost = S.offer.reroll;
   if (S.paid || (S.busy && !job) || cost === null) return;
   if (cost > S.cash) return sheet2d.shake('dice');
   cut();
-  const was = S.offer.ids;
+  untick();
+  S.touched = {};
   S.offer = host.onReroll(cost);
-  for (const id of was) {
-    if (S.offer.ids.includes(id)) continue;
-    if (S.on[id]) show(id, false);
-    delete S.on[id];
-    delete S.touched[id];
-  }
   idle = 0;
   bump(-1.2);
   sheet2d.roll();
   draw();
   spend(cost);
 }
-// Out of the garage, paid or not. Whatever was only being tried on comes off once the screen is black.
+// Out of the garage. Whatever was only being tried on comes off once the screen is black.
 async function leave() {
   if (S.out) return;
   S.out = true;
@@ -2954,14 +2958,12 @@ async function leave() {
   await wait(0.5);
   $('black').className = '';
   await wait(0.45);
-  if (S.paid) {
-    for (const id of ticked()) if (id !== REPAIR_ID) S.own[id] = 1;
-    if (S.on.cham) S.paint = PAINT.cham;
-  } else for (const id of ticked()) if (id !== REPAIR_ID) show(id, false);
+  for (const id of ticked()) if (id !== REPAIR_ID) show(id, false);
   S.busy = false;
   running = !HOSTED;
   host.onLeave();
 }
+// Buys the one thing that is ticked. It stays on the car, and the invoice is ready for the next.
 async function pay() {
   if (S.paid || (S.busy && !job)) return;
   const t = total();
@@ -2969,8 +2971,13 @@ async function pay() {
   cut();
   job = null;
   if (!t) return;
-  const n = S.visit;
-  host.onPay(ticked());
+  const [id] = ticked();
+  host.onPay([id]);
+  if (id === REPAIR_ID) S.health = 1;
+  else S.own[id] = 1;
+  if (id === 'cham') S.paint = PAINT.cham;
+  S.sold[id] = true;
+  delete S.on[id];
   S.paid = t;
   S.busy = true;
   draw();
@@ -2978,8 +2985,11 @@ async function pay() {
   await wait(0.2);
   bump(-3);
   spark(W3(0, 2.2, 0), 50, 5);
-  await wait(1.2);
-  if (S.visit === n) await leave();
+  await wait(1);
+  if (S.out) return;
+  S.paid = false;
+  S.busy = false;
+  draw();
 }
 $('list').addEventListener('click', (e) => {
   const b = e.target.closest('[data-i]');
@@ -2993,6 +3003,7 @@ async function enter() {
   S.hv = 0;
   S.on = {};
   S.touched = {};
+  S.sold = {};
   S.paid = false;
   S.sus = S.susV = S.pitch = S.pitchV = 0;
   S.aim = null;

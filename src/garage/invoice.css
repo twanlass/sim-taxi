@@ -56,7 +56,8 @@
 }
 @media (hover: hover) {
   .row:hover:enabled,
-  #dice:hover:enabled {
+  #dice:hover:enabled,
+  #exit:hover {
     background: #28456f12;
   }
 }
@@ -70,6 +71,7 @@
 }
 .row:focus-visible,
 #dice:focus-visible,
+#exit:focus-visible,
 #go:focus-visible {
   outline: 3px solid #3a6fe0;
   outline-offset: -1px;
@@ -82,41 +84,27 @@
   top: 293px;
   height: 39px;
 }
-#go {
+#go,
+#exit {
   position: absolute;
   left: 18px;
   top: 378px;
-  width: 324px;
+  width: 157px;
   height: 44px;
   border-radius: 6px;
   font-size: 0;
 }
+#exit {
+  left: 185px;
+}
 #go:active:enabled {
   background: #0004;
 }
+#exit:active {
+  background: #28456f33;
+}
 #go:disabled {
   cursor: default;
-}
-#exit {
-  position: fixed;
-  z-index: 3;
-  right: calc(18px + var(--right, 0px));
-  bottom: calc(18px + var(--bottom, 0px));
-  min-height: 48px;
-  padding: 0 20px;
-  border-radius: 10px;
-  background: #14161ad9;
-  color: #fff;
-  font-weight: 700;
-  font-size: 16px;
-  transition: opacity 0.3s;
-}
-.away #exit {
-  opacity: 0;
-  pointer-events: none;
-}
-.bare #exit {
-  visibility: hidden;
 }
 #tot {
   position: absolute;
@@ -136,10 +124,6 @@
   }
   .away #menu {
     transform: translateY(130%);
-  }
-  #exit {
-    right: 14px;
-    bottom: calc(432px * var(--k, 1) + 20px);
   }
 }
 /* A pad moves the focus from script, which :focus-visible does not count. */

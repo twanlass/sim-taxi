@@ -146,7 +146,7 @@ import {
 import { createParcelPad, PAD_R } from '../src/geometry/parcelpad.js';
 import { createRivalMesh, underglowGeometry, createPulse, pulseStep, createRace, COUNT_STEP as RACE_COUNT_STEP, ROCKET_COUNT, COUNTDOWN as RACE_COUNTDOWN } from '../src/game/race.js';
 import { createHydraulics, LIFT_MIN, LIFT_MAX } from '../src/game/hydraulics.js';
-import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
+import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
 import { createLocoFlame, setFlameStyle } from '../src/game/locoflame.js';
 import { createParcel, PARCEL_CENTRE_Y } from '../src/geometry/parcel.js';
 import { createFoodOrder } from '../src/geometry/food.js';
@@ -10708,6 +10708,22 @@ function rideToPickup() {
         && Math.abs(twin.group.children[0].rotation.y) < 1e-6
         && twin.materials[0].color.getHex() === new THREE.Color(PALETTE.locoFlameOuter).getHex(),
       `split ${split}, tips ${tipGap.toFixed(2)} apart, parallel ${parallel}, scale ${twin.group.scale.x.toFixed(2)} after`);
+
+    // The garage's hot rod burns out of a pipe on each flank, held or kicking, and goes back to one.
+    {
+      const rod = createLocoFlame(new THREE.Scene());
+      const [r0, r1] = rod.group.children;
+      const fitted = { ...still, sidePipes: TAXI_SIDE_PIPES };
+      const apart = [false, true].map((surge) => {
+        for (let step = 0; step < 30; step++) rod.update(1 / 60, fitted, true, surge, 1.4, 1);
+        rod.group.updateMatrixWorld(true);
+        return r0.visible && r1.visible ? root(r0).distanceTo(root(r1)) : 0;
+      });
+      for (let step = 0; step < 30; step++) rod.update(1 / 60, still, true);
+      check('the hot rod burns a flame out of each side pipe, and the stock car one out of the tail',
+        apart.every((d) => Math.abs(d - 2 * TAXI_SIDE_PIPES.side) < 1e-6) && !r1.visible && Math.abs(r0.position.z) < 1e-6,
+        `${apart.map((d) => d.toFixed(2)).join(', ')} apart`);
+    }
 
     // `?flames=classic` splays the pair into the old V, tips 3.1 apart.
     setFlameStyle('classic');

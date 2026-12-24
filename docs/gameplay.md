@@ -4981,21 +4981,22 @@ the coin flip with the car wash, and the old pump island.
 
 A visit to the garage goes **inside** (Tyler, 2026-12-22). The taxi drives in and the door comes down
 as it always did; then the screen cuts to black and the player is in the shop, with the taxi on a lift
-and a greasy invoice on the left. Tapping a row ticks it and plays the work on the car; **Pay** stamps
-the sheet and sends the taxi back out, past the door with the welding light under it. **Exit Garage**
-(or Escape, or a pad's right button) leaves at any moment, and anything ticked but not paid for comes
-off. `?garage=classic` is the visit without the room: the flat $25 repair
+and a greasy invoice on the left. Tapping a row ticks it and plays the work on the car. **One thing is
+bought at a time**: ticking a row takes off whatever else was being tried on, **Pay** stamps the sheet and
+leaves the part on, and the invoice is ready for the next. **Exit**, beside Pay (or Escape, or a pad's right
+button), sends the taxi back out, past the door with the welding light under it if anything was bought.
+Anything ticked but not paid for comes off. `?garage=classic` is the visit without the room: the flat $25 repair
 [below](#repairs-at-the-depot), damaged cars only.
 
 Under the repair are **two useful parts and two fun ones, drawn at random, and the dice**: a paid roll
-that swaps them for others (Tyler, 2026-12-24). Every part is a **single buy** that stays on for the
+that swaps them for others and unticks everything (Tyler, 2026-12-24). Every part is a **single buy** that stays on for the
 run. There are no levels.
 
 | Part | Kind | What it does | Price |
 |---|---|---|---|
 | Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing |
 | Ram bar `bar` | useful | half off small hits | $120 |
-| Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both | $180 |
+| Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $180 |
 | Chrome wheels `tyres` | useful | grip +50%, turning circle −18% | $120 |
 | Boxing glove `glove` | useful | punches cars out of the way | $200, not built |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $200, not built |

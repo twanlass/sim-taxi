@@ -457,6 +457,9 @@ export function streetBar(T, level) {
   return merge(parts);
 }
 
+/** Where the motor's side pipes end, car-local: `side` is out from the middle, both ways. The Loco flame burns from here. */
+export const SIDE_PIPE = Object.freeze({ x: -0.51, y: SILL + 0.02, side: HALF_W + 0.07 });
+
 /** The hot rod motor through the hood, and its side pipes. */
 export function streetMotor(T, level) {
   const m = T.motor;
