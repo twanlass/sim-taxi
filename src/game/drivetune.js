@@ -112,6 +112,7 @@ const QUICK = [
 const ASSISTS = [
   ['Lane', 'laneOn', 'Lane assist: holds you in the lane, steering or hands off (strength under More)'],
   ['Turn', 'turnDetent', 'Turn assist: catches the nose on the street a corner turns onto, so a turn stops square'],
+  ['Pilot', 'pilot', 'Corner pilot: steers a turn onto the street the stick asks for (strength under More)'],
 ];
 
 /**

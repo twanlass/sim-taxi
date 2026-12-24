@@ -47,6 +47,12 @@ const LANE_CITY = 0x3fd8ff;
 const REVERSE = 0xff3b6b;
 const DETENT_ON = 0xff4fd8;
 const DETENT_ARMED = 0x8a3a7c;
+// The corner pilot (`cornerPilot` in game/freedrive.js): the exit lane it chose, the arc it steers,
+// green while it steers and amber while it holds off a turn pushed too early; red once it scrubs.
+const PILOT_LANE = 0x3fd8ff;
+const PILOT_ARC = 0x3ddc84;
+const PILOT_HOLD = 0xffb020;
+const PILOT_SCRUB = 0xff3b30;
 const DETENT_LET_GO = 0xff3b30;
 // How long the let-go flash and the pill's last-event line stay up, seconds of model clock.
 const EVENT_SHOW = 1.2;
@@ -295,9 +301,56 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false, only = nu
     if (d.snapped != null) ray(d.snapped, 11, STREET_COLOURS[quarterOf(d.snapped)]);
     if (d.target != null) ray(d.target, 12.5, TARGET);
     drawDetent(d);
+    drawPilot(d);
     geometry.setDrawRange(0, n * 2);
     geometry.attributes.position.needsUpdate = true;
     geometry.attributes.color.needsUpdate = true;
+  }
+
+  /**
+   * The corner pilot: the exit lane (three lines across, so it reads at play zoom), a cross on the aim
+   * point, and the line it is flying — pure pursuit's arc from the nose to the aim point when it
+   * steers (red if it is scrubbing speed to make it), the straight line it found shut when it holds.
+   */
+  function drawPilot(d) {
+    const p = d.pilot;
+    if (!p) return;
+    const l = p.lane;
+    const len = Math.hypot(l.bx - l.ax, l.bz - l.az) || 1;
+    const nx = -(l.bz - l.az) / len;
+    const nz = (l.bx - l.ax) / len;
+    // Run the lane on past its end to the aim point, which can sit beyond it.
+    const tx = -nz;
+    const tz = nx;
+    const far = Math.max(len, (p.ax - l.ax) * tx + (p.az - l.az) * tz);
+    for (const o of [-0.15, 0, 0.15]) seg(l.ax + nx * o, l.az + nz * o, l.ax + tx * far + nx * o, l.az + tz * far + nz * o, PILOT_LANE);
+    for (const [cx, cz] of [[1, 1], [1, -1]]) seg(p.ax - cx * 0.8, p.az - cz * 0.8, p.ax + cx * 0.8, p.az + cz * 0.8, NOSE);
+    if (p.hold) {
+      for (const o of [-0.1, 0.1]) seg(taxi.x + o, taxi.z + o, p.ax + o, p.az + o, PILOT_HOLD);
+      return;
+    }
+    // The arc: tangent to the way the nose points, through the aim point.
+    const h = taxi.yaw - (taxi.freeLean ?? 0);
+    const dx = p.ax - taxi.x;
+    const dz = p.az - taxi.z;
+    const dist = Math.hypot(dx, dz);
+    const alpha = wrap(Math.atan2(-dz, dx) - h);
+    const k = (2 * Math.sin(alpha)) / Math.max(dist, 1e-6);
+    const total = Math.abs(alpha) > 1e-3 ? (2 * alpha) / k : dist;
+    const hex = p.scrub ? PILOT_SCRUB : PILOT_ARC;
+    let x = taxi.x;
+    let z = taxi.z;
+    let a = h;
+    const steps = 24;
+    for (let i = 0; i < steps; i++) {
+      const ds = total / steps;
+      const nx2 = x + Math.cos(a + (k * ds) / 2) * ds;
+      const nz2 = z - Math.sin(a + (k * ds) / 2) * ds;
+      for (const o of [-0.1, 0, 0.1]) seg(x + o, z, nx2 + o, nz2, hex);
+      x = nx2;
+      z = nz2;
+      a += k * ds;
+    }
   }
 
   // The panel only while a pad is steering (`pad-active`, game/gamepad.js). On the touch stick the
@@ -403,6 +456,8 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false, only = nu
         ['slide', `${Math.abs(d.slip ?? 0).toFixed(1)} u/s sideways${d.drifting ? '  DRIFT' : ''}`],
         ['reverse', d.reverse ? 'backing up' : d.reverseClock > 0 ? `brake held ${d.reverseClock.toFixed(2)}s` : '—'],
         ['lane', d.keep ? `${d.keep.lat.toFixed(2)}u off → ${((d.keep.bend * 180) / Math.PI).toFixed(1)}° (${Math.round(d.keep.share * 100)}%)` : '—'],
+        ['pilot', !d.pilot ? '—' : d.pilot.hold ? 'holding: the way is shut'
+          : `arc ${d.pilot.r.toFixed(1)}u  max ${d.pilot.vmax.toFixed(1)} u/s${d.pilot.scrub ? '  SCRUB' : ''}`],
       ];
     ctx.font = '11px ui-monospace, Menlo, monospace';
     ctx.textBaseline = 'top';

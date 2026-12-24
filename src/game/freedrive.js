@@ -1257,7 +1257,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
         if (roads.distance(x + ox * a, z + oz * a) < R) { ownOpen = false; break; }
       }
       if (ownOpen) return null;
-      debug.pilot = { ax, az, hold: true };
+      debug.pilot = { ax, az, hold: true, lane: { ax: c.ax, az: c.az, bx: c.bx, bz: c.bz } };
       pilotWant = want;
       return { heading: streetYaw(yaw), vmax: Infinity, hold: true };
     }
@@ -1268,7 +1268,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const alpha = Math.abs(wrap(heading - yaw));
     const r = alpha > 1e-3 ? d / (2 * Math.sin(Math.min(alpha, Math.PI / 2))) : Infinity;
     const vmax = r <= tune.turnTight ? PILOT_MIN_V : top * Math.sqrt(r / Math.max(tune.turnTop, 1e-3));
-    debug.pilot = { ax, az, hold: false, r, vmax };
+    debug.pilot = { ax, az, hold: false, r, vmax, scrub: speed > vmax, lane: { ax: c.ax, az: c.az, bx: c.bx, bz: c.bz } };
     pilotWant = want;
     return { heading, vmax, hold: false };
   }
@@ -1616,6 +1616,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
         }
       }
       // The corner pilot steers the turn itself (`PILOT_*`), and scrubs what the arc cannot carry.
+      debug.pilot = null;
       const pilot = assist && !turnMode && !backing && !drifting && uturnLeft <= 0 && !taxi.stun
         ? cornerPilot(target, speed, top) : null;
       if (pilot) {
