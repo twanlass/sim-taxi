@@ -326,6 +326,9 @@
         position: absolute; left: calc(100% + 6px); bottom: -34px; pointer-events: none;
         filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.3)); transform-origin: 25px 94px;
       }
+      /* A payout's bills on their way from the middle of the screen to the pile: over the page, level
+         with the number they come out of (.earning). */
+      .cash-sky { position: fixed; left: 0; top: 0; z-index: 25; pointer-events: none; }
       /* Where something runs along under the row (Story's day goal; the shift bar on a portrait
          phone, `?orient=classic`) the pile stays on it, smaller. */
       #hud:has(#day-goal:not([hidden])) .cash-stack { bottom: -15px; scale: 0.8; }

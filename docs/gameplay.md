@@ -2719,13 +2719,15 @@ speaks in levels rather than seconds. History: [urgency](gameplay-history.md#urg
 
 ## Economy
 
-`$0` at top left. On delivery a green **fare price pops off the taxi itself**, rises for a beat,
-then **flies to the counter** at the top-left. When it lands, the counter bumps green and its
-number **rolls up** from the old total to the new one.
+`$0` at top left. On delivery a green **fare price pops in the middle of the screen**, holds a
+beat, then **comes apart into banknotes that fly up onto [the pile](#the-cash-stack)** beside the
+counter. As the first one lands the counter bumps green and its number **rolls up** from the old
+total to the new one, for as long as bills are still landing. With no pile to fly to
+(`?cashstack=classic`, reduced motion) the price itself flies to the counter instead.
 
 Two phases rather than one because the payout has to travel from *the world* to *the HUD*: a
 number that jumps up without a visible link between the drop-off and the counter reads as a
-side effect. `popEarning()` projects the taxi's world position to anchor phase 1, and
+side effect. `popEarning()` holds the price for phase 1, `burstIntoBills()` is phase 2, and
 `counterScreenPos()` reads the counter's live viewport rect to aim phase 2 — resolved at launch,
 so a mid-run resize still lands each flight where the counter actually is now. `rollMoneyTo()`
 tweens the digits on rAF (not a CSS transition) so a second delivery arriving mid-roll re-aims
@@ -2753,10 +2755,16 @@ touched. `?poptext=classic` puts the shadow back.
 ### The cash stack
 
 A loose pile of banknotes stands beside the counter (`game/cashstack.js`; `?cashstack=classic` drops
-it). It follows the number on the counter rather than the run's total, so notes flutter down from
-off the top of the screen as a fare rolls the digits up, and fly back off it as a charge rolls them
-down.
+it). It follows the number on the counter rather than the run's total, so notes fly off it as a
+charge rolls the digits down.
 
+- **A payout's notes come out of the price itself** (`burst`; Tyler, 2026-12-24: "go from the amount
+  center screen to cash bills fluttering up and stacking"). The price is wiped left to right as
+  bills leave it; each is tossed up, rocks its way over the pile and drops onto it. The flight is
+  sized by the payout (`billsFor`: 4 for the smallest fare, 16 at most) and the pile by √money, so on
+  a tall pile most of a flight lands on the top note and adds no height. They are drawn on a second
+  canvas over the page, which exists only while bills are up. Money from anywhere else drops in from
+  off the top of the screen.
 - **The look** is a printed face (pale paper, dark border, portrait oval, a `$` in each corner) on
   notes that are each turned and slid a little, so the ones below show their print at the corners.
   The first cut was solid green slabs in paper-banded bundles and read as bricks. It is a 2D canvas:
