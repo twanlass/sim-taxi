@@ -17,6 +17,7 @@ import { mirrorParts, MIRRORS } from './mirrors.js';
 import { chipPaint } from './taxiscratches.js';
 import { trimParts, bullBarGeometry, motorGeometry, dressWheelGeometry, createChameleon } from './taxiparts.js';
 import { SIDE_PIPE, streetParts, STREET_LAMPS } from './streettaxi.js';
+import { magnetGeometry } from './magnet.js';
 import { gloveSpringGeometry, gloveFistGeometry, GLOVE } from './boxingglove.js';
 import { bumperGeometry, bumperLength, BUMPER_D, BUMPER_H } from './bumpers.js';
 import {
@@ -541,7 +542,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0, glove: 0 };
+  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0, glove: 0, magnet: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears });
   const door = buildDoors(group);
@@ -608,7 +609,7 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham, glove }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham, glove, magnet }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
     /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
     partMesh: upgrades.partMesh,
@@ -688,6 +689,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   const spring = mesh('taxi-part-glove-spring', glove);
   const fist = mesh('taxi-part-glove-fist', glove);
   let gloveOut = 0;
+  // The rider magnet's horseshoe (geometry/magnet.js). Its arc is game/magnet.js's, hung off this.
+  const magnet = mesh('taxi-part-magnet');
   const placeGlove = () => {
     const len = GLOVE.rest + (GLOVE.reach - GLOVE.rest) * Math.max(-0.06, gloveOut);
     // Stowed (any stretch under -0.5) while a cut scene has the car: the garage bay has about 0.45
@@ -765,6 +768,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       }
       spring.visible = fist.visible = fitted.glove > 0;
       placeGlove();
+      if (fitted.magnet) wear(magnet, get('magnet', magnetGeometry));
+      setShown(magnet, fitted.magnet > 0);
     },
     updatePaint: (yaw) => paint.update(yaw),
     setGlove(out) {
@@ -772,7 +777,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       gloveOut = out;
       placeGlove();
     },
-    partMesh: (id) => ({ bar, engine: motor, glove })[id] ?? null,
+    partMesh: (id) => ({ bar, engine: motor, glove, magnet })[id] ?? null,
   };
 }
 /** A triangle of nothing: a mesh with no attributes at all is refused by the outline and AO walks. */

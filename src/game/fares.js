@@ -1022,6 +1022,8 @@ export function createFareSystem(rng, scene, {
   // A waiting rider whose clock is held — a robo-taxi has locked on to them (main.js). Read every
   // frame; true stops their countdown where it stands, false lets it run on from there.
   clockHeld = () => false,
+  // The rider magnet (game/magnet.js), or null: it stands in for the run to the door and the hop out.
+  magnet = null,
   // The hand-off beat's own stream — see BEAT_WEIGHTS. main.js hands in one off the run seed.
   beatRng = makeRng(57),
   // Who carries a bag, and which — see LUGGAGE_SHARE. main.js hands in one off the run seed.
@@ -1944,6 +1946,7 @@ export function createFareSystem(rng, scene, {
     fare.boardingFrom = kerbFor(fare);
     fare.stand = null;
     fare.boarding = 0;
+    fare.magnet = false;
     // A rider standing next to the taxi when they were tapped can be collected mid-pop — the pop is
     // 0.4s and the drive is usually seconds, but not always. The waiting branch that drives the
     // swell stops running here, so land the figure back at full size before it starts running.
@@ -1989,7 +1992,16 @@ export function createFareSystem(rng, scene, {
     // them, off the kerb corner it has been waiting on and across to the roof. Nothing is created
     // or destroyed at the hand-off, which is the point: it is the same clock, visibly moving.
     fare.slot.marker.beginTransfer();
+    // Off the kerb by the rider magnet instead of on foot, and the door stays shut.
+    if (magnet?.on() && !fare.scripted) {
+      fare.magnet = true;
+      fare.boarding = undefined;
+      magnet.grab(fare.slot.passenger.standing, homeOf(fare.slot));
+    }
   }
+
+  /** The world point a slot's figure is posed about: its kerb corner, at pavement height. */
+  const homeOf = ({ passenger: { group, postGroup } }) => group.position.clone().add(postGroup.position);
 
   /**
    * Riders a robo-taxi (game/robotaxi.js) may take: an ordinary fare still on the kerb. Never the
@@ -2062,6 +2074,7 @@ export function createFareSystem(rng, scene, {
   }
 
   function clear(fare) {
+    if (fare.magnet) magnet.release(fare.slot.passenger.standing);
     fare.slot.passenger.group.visible = false;
     fare.slot.destination.group.visible = false;
     fare.slot.marker.hide();
@@ -2082,7 +2095,9 @@ export function createFareSystem(rng, scene, {
    */
   function beginExit(slot, target, taxiCar, { hold = false } = {}) {
     place(slot.passenger, target.i, target.j);
-    slot.passenger.standing?.rest?.();
+    // Switched off, they drop off the back and walk from where they land.
+    const drop = magnet?.release(slot.passenger.standing, homeOf(slot)) ?? null;
+    if (!drop) slot.passenger.standing?.rest?.();
     slot.passenger.group.visible = true;
     slot.destination.group.visible = false;
     // The clock stops here: the marker has ridden all the way in on the taxi, and the figure it
@@ -2097,6 +2112,7 @@ export function createFareSystem(rng, scene, {
       // `exit()` runs *from* the taxi *to* the pin's own origin, so the offset points at the car.
       run: { dx: taxiCar.x - kerb.x, dz: taxiCar.z - kerb.z },
       elapsed: 0,
+      drop,
       // A robber does not walk off: they get to the kerb and stay there for the police
       // (game/arrest.js), and the handle returned below is how.
       hold: hold ? { settled: false, done: false, fade: false, since: 0 } : null,
@@ -2144,6 +2160,7 @@ export function createFareSystem(rng, scene, {
    */
   function beginBail(fare, taxiCar, { keepDestination = false } = {}) {
     const { slot } = fare;
+    if (fare.magnet) magnet.release(slot.passenger.standing);
     let run;
     if (fare.stage === 'riding') {
       // Out of the car, wherever the car happens to be. The pin root carries the world position
@@ -2200,6 +2217,13 @@ export function createFareSystem(rng, scene, {
       e.elapsed += dt;
       const t = Math.min(1, e.elapsed / (e.bail ? BAIL_SECONDS : e.stolen ? BOARD_SECONDS : EXIT_SECONDS));
       const { standing } = e.slot.passenger;
+      if (e.drop) {
+        if (!magnet.fall(e.drop, dt)) continue;
+        e.slot.passenger.group.visible = false;
+        standing.rest();
+        exits.splice(i, 1);
+        continue;
+      }
       if (e.ride?.aboard) continue;   // in the robo-taxi, out of sight, until `robotDropoff`
       if (e.stolen) {
         const s = e.stolen;
@@ -2627,7 +2651,8 @@ export function createFareSystem(rng, scene, {
       // The bank rider is collected from the steps rather than the corner — see BANK_REACH_ALONG.
       if (fare.stage === 'waiting' && fare.stand && bankStop?.tight) {
         if (!atBankSteps(taxiCar)) continue;
-      } else if (distanceToTarget(fare, taxiCar) >= ARRIVE_RADIUS) continue;
+      } else if (distanceToTarget(fare, taxiCar) >= ARRIVE_RADIUS
+        && !(fare.stage === 'waiting' && magnet?.reaches(taxiCar, kerbFor(fare)))) continue;
 
       if (fare.stage === 'waiting') {
         // The bank rider's coin, read now: the robbery takes their seat if it came up tails and the

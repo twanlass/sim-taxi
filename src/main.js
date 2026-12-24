@@ -200,6 +200,7 @@ import { createWaves, quotaFor, BREATHER } from './game/waves.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank } from './game/days.js';
 import { armored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
 import { partsFromUrl, createGlove } from './game/streetparts.js';
+import { createMagnet } from './game/magnet.js';
 import { createGarageShop } from './game/garageshop.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
@@ -1685,11 +1686,17 @@ const storyOnlyEvents = () => runMode === 'arcade' && !arcadeEventsClassic;
 // Who a robo-taxi is after, filled in once the robo-taxis exist (they are built off the board, so
 // after it). A locked rider's clock holds; `?riders=classic` lets it run.
 let roboClaimOf = () => null;
+// The rider magnet (shop part `magnet`, game/magnet.js): riders fly to the trunk and hang there.
+const magnet = createMagnet({
+  taxi: traffic.taxi, group: traffic.taxiGroup, mount: traffic.taxiGroup, fitted: () => wornParts.magnet > 0,
+});
+markEmissive(magnet.zap, 'flame');
 const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, {
   race: riderRace,
   waves: () => (wavesOn() ? waves : null),
   taxiHealth: () => Math.max(0, traffic.taxi.hp / TAXI_HP),
   patience: () => garageParts.gear().patience,
+  magnet,
   clockHeld: (fare) => !ridersClassic && Boolean(roboClaimOf(fare)),
   rating: ratingOn,
   // When the next rider turns up around a drop-off — BEAT_WEIGHTS in game/fares.js.
@@ -4318,6 +4325,11 @@ const hitCue = shot ? null : createHitCue({
 // HP and the star: the bump's sound, a smaller shake, the dent on the car it lands on, a box truck's load, and a
 // robo-taxi taken offline and its rider freed, as a ram does.
 const glove = createGlove({ cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.glove > 0 });
+// A rider landing on the magnet: a small thump. No sound until there is a recording of one.
+magnet.onSnap(() => {
+  controller.kickShake(BUMP_SHAKE * 0.5);
+  haptic('bump');
+});
 glove.onPunch(({ other, x, z, closing, nx, nz }) => {
   sfx?.play('bump', { gain: Math.min(1, 0.45 + closing * 0.03) });
   // Not the bump's comic star: at the seam it is bigger than the glove and covers the whole gag.
@@ -9278,6 +9290,7 @@ function resetRun({ toTitle = false } = {}) {
 
   // The run's own numbers.
   fares.reset();
+  magnet.reset();
   waves.reset();
   combo.reset();
   boost.reset();
@@ -10548,6 +10561,10 @@ function tick() {
     } else if (f.boarding === undefined || f.ridingFor > 1.5) robberIn();
   }
 
+  // After the fare loop, so a rider taken this frame is posed this frame, and after everything that
+  // moves the drawn taxi, so nobody trails behind the magnet they are stuck to.
+  magnet.update(dt);
+
   // The package courier. Ticked after the fare loop so its spawn placement sees this frame's fare
   // board, and given nothing but the three facts it needs — where the fares are, how far up the ramp
   // the run is, and whether the run is over. With a rider aboard nothing routes the taxi at a
@@ -11721,6 +11738,8 @@ if (!shot && wantsDebugPanel) {
 
 window.__taxi = {
   scene,
+  /** The rider magnet (game/magnet.js). */
+  magnet,
   /** The boxing glove (game/streetparts.js): `pose(1)` holds it out for a still, `onPunch` for a test. */
   glove,
   /** Arcade survival's waves and tuner (game/waves.js); `on()` says whether this run plays them. */

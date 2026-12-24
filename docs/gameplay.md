@@ -5097,6 +5097,16 @@ the boot is still a hit. A punched robo-taxi goes offline and drops its rider, a
 truck spills its load. While a car is on its way out (`gloved`), `sim/collisions.js` keeps the bodies
 apart but neither charges the taxi nor slows it.
 
+**The rider magnet** (`magnet`) is a red horseshoe on the trunk (`geometry/magnet.js`,
+`game/magnet.js`). A waiting rider the taxi could collect is pulled off the kerb from 13 units away
+(`MAGNET_REACH`), so the taxi has to be on their street rather than at their corner. They turn over once
+in the air, land back first on the prongs, and hang there for the whole ride: legs out behind at speed,
+swinging wide in turns. The door stays shut. At the drop-off the magnet lets go: they fall, lie there a
+beat, get up and run to the kerb. An arc between the prongs says whether it is on: it crackles while the
+magnet is live, flares as a rider lands, and stutters out for about a second and a half at a drop-off.
+That gap is only for show, and a rider in reach during it is still taken. The clock, the pay and the
+drop-off ring are the ordinary ride's. Robbers, who start their ride in the cab, still use the door.
+
 ## Repairs at the depot
 
 **Tap the depot with a damaged taxi** and it drives itself back to its garage, goes in, and comes

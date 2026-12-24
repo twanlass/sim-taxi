@@ -114,6 +114,7 @@ import {
   findRoute as planRoute, setRoadworkLanes, setBlockedLanes, setHazardLanes, laneCost, serviceLaneCost,
 } from '../src/game/route.js';
 import { createGlove, gloveStretch } from '../src/game/streetparts.js';
+import { createMagnet, MAGNET_REACH } from '../src/game/magnet.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
 import { createTaxiDamage } from '../src/game/taxidamage.js';
 import { createCarDamage } from '../src/game/cardamage.js';
@@ -3598,6 +3599,85 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     `${behind} of ${spawned} behind`);
 }
 
+// --- The rider magnet ---------------------------------------------------------
+// Shop part `magnet` (game/magnet.js): a rider is taken from further off than the corner, hangs on the
+// back of the taxi in plain sight for the whole ride, and at the far end falls, gets up, walks to the
+// kerb and hands their slot back.
+{
+  const ride = (on) => {
+    const scene = new THREE.Scene();
+    const group = new THREE.Group();
+    const taxi = { x: 0, z: 0, yaw: 0, v: 14, i: 2, j: 2, d: 0, isTaxi: true, staged: false, crashed: false };
+    const magnet = createMagnet({ taxi, group, mount: group, fitted: () => on });
+    const fares = createFareSystem(makeRng(seed + 57), scene, { magnet });
+    const put = (x, z) => { taxi.x = x; taxi.z = z; group.position.set(x, 0, z); };
+    const events = [];
+    const step = (n = 1) => {
+      for (let f = 0; f < n; f++) {
+        for (const e of fares.update(1 / 60, taxi)) events.push(e.type);
+        magnet.update(1 / 60);
+      }
+    };
+    step(2);
+    const fare = fares.state.fares[0];
+    const { passenger } = fare.slot;
+    const { standing } = passenger;
+    fare.directed = true;
+    const kerb = cornerFor(fare.pickup.i, fare.pickup.j);
+    // Out along the road the way it leaves the corner: past ARRIVE_RADIUS, inside the magnet's reach.
+    const centre = intersectionCentre(fare.pickup.i, fare.pickup.j);
+    put(kerb.x + Math.sign(kerb.x - centre.x) * (MAGNET_REACH - 3), centre.z);
+    const far = Math.hypot(taxi.x - centre.x, taxi.z - centre.z);
+    step(1);
+    const taken = fare.stage === 'riding';
+    if (!taken) return { taken, far };
+    const shut = fare.boarding === undefined;
+    step(60);
+    const world = () => standing.group.getWorldPosition(new THREE.Vector3());
+    scene.updateMatrixWorld(true);
+    const a = world();
+    const lit = magnet.zap.visible;
+    put(taxi.x + 5, taxi.z);
+    step(1);
+    scene.updateMatrixWorld(true);
+    const b = world();
+    const shown = passenger.group.visible;
+    fare.directed = true;
+    const drop = cornerFor(fare.dropoff.i, fare.dropoff.j);
+    const end = intersectionCentre(fare.dropoff.i, fare.dropoff.j);
+    put(end.x, end.z);
+    step(1);
+    const delivered = events.includes('delivered');
+    taxi.v = 0;
+    let dark = false;
+    let low = Infinity;
+    let frames = 0;
+    let near = Infinity;
+    // Its own slot, hidden again: the figure is done with.
+    while (passenger.group.visible && frames < 60 * 6) {
+      step(1);
+      frames += 1;
+      if (!magnet.zap.visible) dark = true;
+      scene.updateMatrixWorld(true);
+      const p = world();
+      low = Math.min(low, p.y);
+      near = Math.min(near, Math.hypot(p.x - drop.x, p.z - drop.z));
+    }
+    return { taken, far, shut, lit, shown, follow: b.x - a.x, high: a.y,
+      delivered, dark, low, near, frames, upright: standing.group.rotation.x === 0 };
+  };
+  const on = ride(true);
+  const off = ride(false);
+  check('the rider magnet takes a rider from further than their corner, and only while it is fitted',
+    on.taken && !off.taken && on.far > 9.6, `${on.far.toFixed(1)} units from the junction, with ${on.taken}, without ${off.taken}`);
+  check('a magnet rider hangs on the taxi in sight, door shut, arc lit, and goes where it goes',
+    on.shut && on.lit && on.shown && Math.abs(on.follow - 5) < 0.4 && on.high > 0.5,
+    `moved ${on.follow?.toFixed(2)} with the taxi's 5, ${on.high?.toFixed(2)} up`);
+  check('at the drop-off the arc dies and the rider falls, walks to the kerb and is gone',
+    on.delivered && on.dark && on.near < 0.1 && on.low > 0 && on.frames > 60 && on.frames < 60 * 4 && on.upright,
+    `${(on.frames / 60).toFixed(1)} s, ended ${on.near?.toFixed(2)} from the kerb, lowest ${on.low?.toFixed(2)}`);
+}
+
 // --- The fare's travelling clock --------------------------------------------
 // The clock belongs to the fare, not to a place: one diamond waits over the rider's head and flies
 // to the taxi the moment they get in. None of that is checkable from a still image, and every
@@ -5321,8 +5401,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // take its own with it: eight. And the two wing mirrors (geometry/mirrors.js), one mesh a side
       // so a flank hit can take one: ten. And what the garage bolts on (geometry/taxiparts.js), on the
       // shell's material whether fitted or not: the bar, the motor and four dress wheels, sixteen.
-      // And the boxing glove's coil and fist (geometry/boxingglove.js), eighteen.
-      moved.filter(Boolean).length === 18
+      // And the boxing glove's coil and fist (geometry/boxingglove.js), eighteen, and the rider magnet, nineteen.
+      moved.filter(Boolean).length === 19
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -13741,8 +13821,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 43,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 8 garage parts, the glove's coil and fist among them)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 44,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 9 garage parts, the glove's coil and fist and the magnet among them)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have

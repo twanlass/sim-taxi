@@ -689,6 +689,7 @@ export const PALETTE = {
   partChromeWarm: '#FFD9AE', // what the street taxi's chrome leans toward, against the sky it mirrors
   partBlock: '#8B9097',
   partRed: '#D5281F',
+  magnetZap: '#8FE3FF', // the arc between the rider magnet's tips; the bloom takes its middle to white
   partGold: '#E0A93A',
   partFog: '#FFE9A8',
   partTail: '#B3231C',
