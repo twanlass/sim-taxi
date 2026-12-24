@@ -188,6 +188,70 @@ const EDGE_PIE_RAMP_PX = 36;   // offset over which the lift and the growth come
 const EDGE_ARROW_FADE_PX = 24; // how far past RIDER_SEEN_INSET the disc goes before the arrow is solid
 const EDGE_ARROW_GAP = 6;      // px between the pie's rim and the arrow's centre, past half the arrow
 const PIE_WORLD_R = 1.2;       // geometry/diamond.js PIE_R, for the pie's rim on screen
+// Two riders off in nearly the same direction clamp to nearly the same spot on the band, and their
+// pies and arrows stack into one mark with a double edge (Tyler, 2026-12-24: "Need to visually
+// separate two off screen rider markers"). So the parked pies are spread along the band: each one's
+// place is a distance round the band's perimeter, and any run of them closer than `EDGE_PIE_SEP`
+// is laid out at exactly that spacing about the run's own middle (`spreadAlongBand`). It is
+// continuous — a pair just at the spacing is moved by nothing, so they ease apart rather than jump —
+// and order-free: two pies crossing swap places through a point where both stand still.
+// 48px is the pie's 32 plus room for the arrows, which point outward past the edge and so mostly
+// stand off the band rather than along it.
+const EDGE_PIE_SEP = 48;
+
+/**
+ * Spread parked pies along the band. `items` carry `px`/`py` on the band's rectangle (and `off`,
+ * how far the clamp moved them; a pie at 0 is over its rider and takes no part). Moves them in place.
+ */
+export function spreadAlongBand(items, minX, maxX, minY, maxY, sep = EDGE_PIE_SEP) {
+  const W = maxX - minX;
+  const H = maxY - minY;
+  const P = 2 * (W + H);
+  if (W <= 0 || H <= 0) return;
+  // Clockwise from the top-left corner. A clamped point is on one side of the rectangle by
+  // construction; the nearest side is taken so a point on a corner reads the same either way.
+  const along = (x, y) => {
+    const dTop = Math.abs(y - minY); const dRight = Math.abs(x - maxX);
+    const dBottom = Math.abs(y - maxY); const dLeft = Math.abs(x - minX);
+    const m = Math.min(dTop, dRight, dBottom, dLeft);
+    if (m === dTop) return x - minX;
+    if (m === dRight) return W + (y - minY);
+    if (m === dBottom) return W + H + (maxX - x);
+    return 2 * W + H + (maxY - y);
+  };
+  const place = (t) => {
+    const u = ((t % P) + P) % P;
+    if (u < W) return [minX + u, minY];
+    if (u < W + H) return [maxX, minY + (u - W)];
+    if (u < 2 * W + H) return [maxX - (u - W - H), maxY];
+    return [minX, maxY - (u - 2 * W - H)];
+  };
+  const parked = items.filter((it) => it.off >= 0.01).map((it) => ({ it, t: along(it.px, it.py) }));
+  if (parked.length < 2) return;
+  parked.sort((a, b) => a.t - b.t);
+  // Runs closer than `sep`, merged until none overlap: each laid out at `sep` about its mean.
+  let runs = parked.map((p) => ({ members: [p], mean: p.t }));
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i + 1 < runs.length; i++) {
+      const a = runs[i]; const b = runs[i + 1];
+      const aEnd = a.mean + ((a.members.length - 1) / 2) * sep;
+      const bStart = b.mean - ((b.members.length - 1) / 2) * sep;
+      if (bStart - aEnd < sep) {
+        const members = a.members.concat(b.members);
+        runs.splice(i, 2, { members, mean: members.reduce((sum, p) => sum + p.t, 0) / members.length });
+        merged = true;
+        break;
+      }
+    }
+  }
+  for (const run of runs) {
+    if (run.members.length < 2) continue;
+    run.members.forEach((p, k) => {
+      [p.it.px, p.it.py] = place(run.mean + (k - (run.members.length - 1) / 2) * sep);
+    });
+  }
+}
 const CLASSIC_PIN_HIDE = typeof window !== 'undefined'
   && new URLSearchParams(window.location.search).get('pinhide') === 'classic';
 
@@ -433,23 +497,33 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
    *
    * @returns true if the arrow ended up on screen
    */
-  function edgePie(arrow, fare, world, color) {
-    const marker = fare.slot.marker;
+  function frameBand() {
     const w = viewport ? viewport.width() : window.innerWidth;
     const h = viewport ? viewport.height() : window.innerHeight;
-    const minX = safe.left + edgeMargin;
-    const maxX = w - safe.right - edgeMargin;
-    const minY = safe.top + edgeMargin;
-    const maxY = h - safe.bottom - edgeMargin;
+    return { w, h, minX: safe.left + edgeMargin, maxX: w - safe.right - edgeMargin,
+      minY: safe.top + edgeMargin, maxY: h - safe.bottom - edgeMargin };
+  }
 
-    // The crystal: its resting point, clamped into the band axis by axis, so it slides along the
-    // edge nearest to where it really is as the camera pans rather than swinging round the centre.
-    const a = marker.anchorPoint();
+  /**
+   * The crystal's resting point, clamped into the band axis by axis, so it slides along the edge
+   * nearest to where it really is as the camera pans rather than swinging round the centre. The
+   * first half of `edgePie`, split out so every rider's pie is placed before `spreadAlongBand`.
+   */
+  function edgeClamp(fare, band) {
+    const a = fare.slot.marker.anchorPoint();
     projected.copy(a).project(camera);
-    const sx = (projected.x * 0.5 + 0.5) * w;
-    const sy = (-projected.y * 0.5 + 0.5) * h;
-    const px = Math.min(maxX, Math.max(minX, sx));
-    const py = Math.min(maxY, Math.max(minY, sy));
+    const sx = (projected.x * 0.5 + 0.5) * band.w;
+    const sy = (-projected.y * 0.5 + 0.5) * band.h;
+    const px = Math.min(band.maxX, Math.max(band.minX, sx));
+    const py = Math.min(band.maxY, Math.max(band.minY, sy));
+    return { a, z: projected.z, sx, sy, px, py, off: Math.hypot(px - sx, py - sy) };
+  }
+
+  function edgePie(arrow, fare, world, color, band, placed) {
+    const marker = fare.slot.marker;
+    const { w, h } = band;
+    const { a, sx, sy, px, py } = placed;
+    // Measured after the spread, so a pie pushed along the band grows into its edge size too.
     const off = Math.hypot(px - sx, py - sy);
     const ramp = Math.min(1, off / EDGE_PIE_RAMP_PX);
     // The pie's rim on screen at its natural size, measured rather than assumed: zoom changes it.
@@ -461,7 +535,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     if (off < 0.01) {
       marker.setShift(0, 0, 0, 1);
     } else {
-      unprojected.set((px / w) * 2 - 1, -((py / h) * 2 - 1), projected.z).unproject(camera).sub(a);
+      unprojected.set((px / w) * 2 - 1, -((py / h) * 2 - 1), placed.z).unproject(camera).sub(a);
       camera.getWorldDirection(viewDir);
       unprojected.addScaledVector(viewDir, -EDGE_PIE_LIFT * ramp);
       marker.setShift(unprojected.x, unprojected.y, unprojected.z, scale);
@@ -618,6 +692,14 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     // nothing on screen explains. Their positions are set by where the riders are anyway — the
     // ordering only decides which pooled div ends up where.
     const kerb = waiting.slice().sort((a, b) => a.slot.index - b.slot.index);
+    // The edge pies are placed in two passes: every rider's clamp, then the spread that keeps two
+    // in the same direction from stacking, then each one drawn where it ended up.
+    const band = frameBand();
+    const placements = new Map();
+    const edgeFare = (fare) => fare.stage === 'waiting' && EDGE_PIE && !CLASSIC_MARKERS
+      && fare.slot?.marker?.setShift && fare.slot.marker.group?.visible;
+    for (const fare of kerb) if (edgeFare(fare)) placements.set(fare, edgeClamp(fare, band));
+    spreadAlongBand([...placements.values()], band.minX, band.maxX, band.minY, band.maxY);
     for (const fare of kerb) {
       if (fare.stage !== 'waiting') continue;
       // The bank rider stands on the bank's steps rather than a kerb corner (`kerbFor`, game/fares.js).
@@ -625,10 +707,10 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       const arrow = arrowAt(slot);
       const colour = colorOf ? colorOf(fare) : null;
       // The edge pie needs the real marker to slide; a headless stand-in without one gets the pin.
-      if (EDGE_PIE && !CLASSIC_MARKERS && fare.slot?.marker?.setShift && fare.slot.marker.group?.visible) {
+      if (placements.has(fare)) {
         // No knock to follow: the pie that knocks is the one on the edge.
         arrow.marker = null;
-        edgePie(arrow, fare, c, colour);
+        edgePie(arrow, fare, c, colour, band, placements.get(fare));
         slot += 1;
         continue;
       }
