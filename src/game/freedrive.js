@@ -267,6 +267,16 @@ const SETTLE = 3;
 // How far up the taxi rides on a pavement, and how fast it climbs, per second.
 const KERB_H = 0.35;
 const KERB_RATE = 12;
+// The kerb lean (`?kerblean=classic` lifts the body flat): each wheel climbs on its own, so a taxi
+// with one side up on the pavement sits tilted toward the road, and one nosing up the kerb pitches
+// up and then settles as the rear follows. The four contact points are the drawn taxi's — half
+// track 1.0 and half wheelbase 1.2 (`CAR_W`/`CAR_LEN` · 0.6 under `TAXI_SCALE` 1.18), since the
+// lean is about where the tyres visibly are. The body's height is their mean, so with one side up
+// it rises half a kerb, and the tilt is the difference across the track and along the wheelbase.
+const KERB_TRACK = 1.0;
+const KERB_BASE = 1.2;
+const KERB_LEAN = typeof location === 'undefined'
+  || new URLSearchParams(location.search).get('kerblean') !== 'classic';
 // The body: a circle this wide in radius, in units. The taxi is 2 across and ~4 long as drawn; at
 // 1.1 the nose stops a few tenths short of a wall it meets square on, and the flanks clear it.
 const BODY_R = 1.1;
@@ -920,6 +930,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let yaw = 0;
   // How far the drawn nose is leaning into a sidestep round a column (`nudgeRoundPosts`), radians.
   let lean = 0;
+  // Each wheel's own height up the kerb (KERB_TRACK): front-left, front-right, rear-left, rear-right.
+  const wheelLift = [0, 0, 0, 0];
   // Sideways speed, + to the taxi's left: what the tyres have not yet taken back. And the swing.
   let slip = 0;
   let spin = 0;
@@ -1129,6 +1141,9 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     project();
     taxi.free = false;
     taxi.kerbLift = 0;
+    taxi.kerbRoll = 0;
+    taxi.kerbPitch = 0;
+    wheelLift.fill(0);
   }
 
   function update(dt) {
@@ -1687,8 +1702,29 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       slip = 0;
     }
     // Up the kerb onto anything that is not road.
-    const lift = roads.onRoad(x, z) ? 0 : tune.kerbH;
-    taxi.kerbLift += (lift - (taxi.kerbLift ?? 0)) * Math.min(1, KERB_RATE * dt);
+    if (KERB_LEAN) {
+      // Wheel by wheel — see KERB_TRACK. Front-left, front-right, rear-left, rear-right; "right" is
+      // (sin yaw, cos yaw), the traffic model's.
+      const cf = Math.cos(yaw);
+      const sf = -Math.sin(yaw);
+      const ease = Math.min(1, KERB_RATE * dt);
+      for (let k = 0; k < 4; k++) {
+        const along = k < 2 ? KERB_BASE : -KERB_BASE;
+        const across = k % 2 === 0 ? -KERB_TRACK : KERB_TRACK;
+        const px = x + cf * along - sf * across;
+        const pz = z + sf * along + cf * across;
+        wheelLift[k] += ((roads.onRoad(px, pz) ? 0 : tune.kerbH) - wheelLift[k]) * ease;
+      }
+      const [fl, fr, rl, rr] = wheelLift;
+      taxi.kerbLift = (fl + fr + rl + rr) / 4;
+      // Positive roll tips the top toward the car's right, so a high left side is positive; positive
+      // pitch is nose-up (traffic.js's senses for both).
+      taxi.kerbRoll = Math.atan2((fl + rl) - (fr + rr), 4 * KERB_TRACK);
+      taxi.kerbPitch = Math.atan2((fl + fr) - (rl + rr), 4 * KERB_BASE);
+    } else {
+      const lift = roads.onRoad(x, z) ? 0 : tune.kerbH;
+      taxi.kerbLift += (lift - (taxi.kerbLift ?? 0)) * Math.min(1, KERB_RATE * dt);
+    }
 
     // The nose leans the way the sidestep went: the angle between the way the car was going and the
     // way it went. Drawn only — `yaw` itself, which steers, never had it.
