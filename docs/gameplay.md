@@ -2890,7 +2890,7 @@ what decides it is how long each rider will wait and which ones a robot is alrea
 only, and all of it off under `?riders=classic`. The robo-taxi parts below (lock-ons, the camera
 tour, Snatched!, the hidden ride share) sleep while Arcade has no robo-taxis, which is the default
 since 2026-12-05 ([robo-taxis](#robo-taxis), `?arcaderobos=classic`). **Arcade has no bank robbery and no street race either** (Tyler, 2026-12-05: "these should
-stay in story mode only"): no bank rider spawns, so no robbery can start, and the violet racer never
+stay in story mode only") except in the break between timed shifts ([below](#survival-waves)): no bank rider spawns, so no robbery can start, and the violet racer never
 turns up (`storyOnlyEvents` in main.js). Survival waves count only ordinary drop-offs, so nothing in
 them changes. `?arcadeevents=classic` lets both back into Arcade:
 
@@ -2984,7 +2984,9 @@ Story already uses `shift` for its day clock (`SHIFT_SECONDS`, `#shift-clock`).
 **Each shift is timed, and riders have no clocks** (`SHIFT_CLOCK` in game/waves.js, Tyler,
 2026-12-24: "what if instead of riders having urgency, the shift was just timed and you had to
 collect and drop off so many riders in that time period? Like just a global maximizing function").
-A shift is two minutes and a quota (`timedQuotaFor`: 2, then one more a shift). Nobody on the kerb
+A shift is two minutes and a quota (`timedQuotaFor`: 3 in shift 2, then one more a shift). Shift 1 is
+a warm-up: one rider in 45 s (`WARMUP_CLOCK`). Patrol cruisers climb with it (`patrolsFor`: none in
+shift 1, one in shifts 2 and 3, two in 4 and 5, three from 6), in place of the Difficulty mode's count. Nobody on the kerb
 or aboard has a clock, so their pies stay full, nobody walks off and there are no strikes (the
 rings are hidden). The kerb holds three riders, topped up every 3 s (`TIMED_KERB`, `TIMED_GAP`).
 Hitting the quota early does not end the shift: the rest of the clock is for riders over it, which
@@ -2995,9 +2997,20 @@ break below starts; one short with a rider aboard, that rider is the last ride a
 clears it; otherwise the run ends, "Shift Missed!". Shift 1's clock starts on the tutorial fare's
 drop-off. What ends a run: a missed quota, a wreck or a bust. The tuner does not run. Measured with
 `node tools/waves.mjs 12 1.5 timed` (the perfect player taking the nearest rider): at cruise it
-reaches shift 4 (p10 3, p90 4) in a median 9.1 minutes and 12 drop-offs, every run ending on a
+reaches shift 3 (p10 3, p90 4) in a median 6.1 minutes and 9 drop-offs, every run ending on a
 missed quota. The risk it carries: a rider's destination is not shown until they are aboard, so
 with no clocks the kerb choice is mostly "the nearest one", and the skill is all in the driving.
+
+**Off duty, the city offers one world event** (game/breakevents.js, Tyler, 2026-12-24: "in between
+shifts, we bring back the world events"). There is no menu: the player drives into the garage, or to
+the event, or neither, while the 20 s count down. The violet racer turns up near the taxi, or the bank
+rider appears on the steps under the purple "!". The order is shuffled once a run and cycled, so
+neither repeats before the other has had a break. The countdown stops while the garage, a race or a
+getaway has the taxi (`errand` in fares.js, `holdBreak` in waves.js), so an event never eats the break
+or the next shift's clock, and what is left of the break runs after it. An event nobody took leaves
+as the shift starts, at no cost. A getaway keeps its own clock and does not count toward the quota; an
+ordinary rider still aboard from the last shift counts toward the next one. Every other time in
+Arcade both stay shut (`eventShut` in main.js). `?breakevents=classic` leaves the breaks empty.
 
 **Under `?timedshift=classic` riders carry the clocks instead**, as follows:
 

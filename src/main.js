@@ -197,7 +197,8 @@ import {
   setLampSnow, SNOW_UNIFORMS, CLOUD_UNIFORMS,
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
-import { createWaves, quotaFor, timedQuotaFor, SHIFT_CLOCK, BREATHER } from './game/waves.js';
+import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATHER } from './game/waves.js';
+import { createBreakEvents } from './game/breakevents.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek } from './game/days.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
@@ -1660,6 +1661,17 @@ const wavesOn = () => riderRace() && !arcadeClassic;
 // `?arcadeevents=classic` lets both turn up in Arcade as they did.
 const arcadeEventsClassic = new URLSearchParams(window.location.search).get('arcadeevents') === 'classic';
 const storyOnlyEvents = () => runMode === 'arcade' && !arcadeEventsClassic;
+// ...except off duty (Tyler, 2026-12-24: "in between shifts, we bring back the world events"): each
+// break between timed shifts offers one of them (game/breakevents.js). `?breakevents=classic` is
+// breaks with the garage and nothing else.
+const breakEventsClassic = new URLSearchParams(window.location.search).get('breakevents') === 'classic';
+const breakEvents = createBreakEvents({
+  rng: makeRng(runSeed + 7401),
+  shift: () => waves.state.wave,
+  onBreak: () => !breakEventsClassic && storyOnlyEvents() && wavesOn() && waves.timed
+    && waves.breakLeft(fares.state.elapsed) > 0,
+});
+const eventShut = (name) => storyOnlyEvents() && !breakEvents.open(name);
 // Who a robo-taxi is after, filled in once the robo-taxis exist (they are built off the board, so
 // after it). A locked rider's clock holds; `?riders=classic` lets it run.
 let roboClaimOf = () => null;
@@ -1677,7 +1689,10 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   target: today?.target ?? null,
   // Santa (game/fares.js, SANTA_PAYOUT) is about for the holidays (`holiday`, December and January).
   santaOn: () => holiday,
-  bankOpen: () => !storyOnlyEvents() && (today === null || today.bank !== 'off'),
+  breakBank: () => breakEvents.open('bank'),
+  // The race from the tap to the line, the getaway to its drop-off, the garage from the door in.
+  errand: () => getaway() || Boolean(race?.active()) || Boolean(opening?.visiting()),
+  bankOpen: () => !eventShut('bank') && (today === null || today.bank !== 'off'),
   // The bank rider's coin loads with every one who rides — BANK_ROBBER_STEP in game/fares.js.
   risingOdds: new URLSearchParams(window.location.search).get('robberyodds') !== 'classic',
   // Demo mode: every bank rider is the robbery, whatever BANK_ROBBER_ALWAYS says. Read live, since
@@ -1997,7 +2012,7 @@ const robbery = city.bank && !shot
     holdAlarm: true,
     // ...and the robbery waits for a patrol chase to be over — see `busy` in game/robbery.js.
     // Arcade counts as busy too, which also shuts the `?bankfare=classic` drive-past (`storyOnlyEvents`).
-    busy: () => patrol.busy() || storyOnlyEvents(),
+    busy: () => patrol.busy() || eventShut('bank'),
     // Demo mode waives the fairness gates, so the bank rider is the robbery every time.
     forced: () => demo.on() || Boolean(perfBot?.wantsBank()),
     // Never take a cop off the map where the player can see it — see `inShot` in game/robbery.js.
@@ -2201,7 +2216,9 @@ const patrols = cruisers.map(makePatrol);
 // A run opens with a patrol due (5-12s); the extras come in later and a little apart, rather than
 // three cruisers arriving in the same breath.
 patrols.forEach((p, k) => { p.state.cooldown += k * 12; });
-const patrolOut = (p, k) => k < difficulty.patrolCount() || p.state.phase !== 'off';
+// Timed shifts set their own count, by shift (waves.js `patrolsFor`).
+const patrolsOut = () => (wavesOn() && waves.timed ? patrolsFor(waves.state.wave) : difficulty.patrolCount());
+const patrolOut = (p, k) => k < patrolsOut() || p.state.phase !== 'off';
 const patrol = {
   get state() { return (patrols.find((p) => p.busy()) ?? patrols[0]).state; },
   update(dt, opts) { patrols.forEach((p, k) => { if (patrolOut(p, k)) p.update(dt, opts); }); },
@@ -3691,6 +3708,7 @@ race = shot || raceParam === 'classic' ? null : createRace({
   snapCut: new URLSearchParams(window.location.search).get('racecut') !== 'classic',
   // Demo mode: the first racer turns up after the first drop-off rather than the 2nd to 4th.
   firstDue: demo.on() ? 1 : null,
+  dueNow: () => (storyOnlyEvents() ? breakEvents.open('race') : null),
   // The rocket start: Loco pressed on the count's "2" and held to the green launches on the drift's
   // tier-1 kick. `?rocketstart=classic` has no such thing.
   loco: () => boost.state.held,
@@ -3703,7 +3721,7 @@ race = shot || raceParam === 'classic' ? null : createRace({
   bass: () => sfx?.bass?.() ?? 0,
   // Nothing turns up over anything that owns the run, or over a trip the taxi is already on to the
   // depot or the drive-through.
-  blocked: () => (today !== null && !today.race) || storyOnlyEvents() || traffic.taxi.staged || getaway() || patrol.busy() || fares.state.gameOver
+  blocked: () => (today !== null && !today.race) || eventShut('race') || traffic.taxi.staged || getaway() || patrol.busy() || fares.state.gameOver
     || fareLoopHeld() || tutorialTalking || Boolean(tutorial?.holdsCamera())
     || Boolean(lotRunActive() || depotRun?.active()),
   // ...but once one is on screen only something that owns the run outright takes it away. The tap
@@ -6072,7 +6090,7 @@ function showWaveHud() {
     waveOnBreak = false;
     if (!fares.state.gameOver) {
       shiftCard(`Shift ${wave}`, waves.timed
-        ? `${timedQuotaFor(wave)} riders in ${formatRunTime(SHIFT_CLOCK)}`
+        ? `${timedQuotaFor(wave)} ${timedQuotaFor(wave) === 1 ? 'rider' : 'riders'} in ${formatRunTime(shiftClockFor(wave))}`
         : `${quotaFor(wave)} riders`);
       haptic('perfect');
     }
@@ -9309,6 +9327,7 @@ function resetRun({ toTitle = false } = {}) {
   // The run's own numbers.
   fares.reset();
   waves.reset();
+  breakEvents.reset();
   combo.reset();
   boost.reset();
   chooseMode(runMode);
@@ -10160,6 +10179,9 @@ function tick() {
   updateLockBeat(dt);
   roboDebug?.update();
   if (fares.state.gameOver) race?.abandon();
+  // One event a break: taken, nothing else is offered; not taken, the racer goes when the break does.
+  if (breakEvents.current() && (race?.active() || getaway())) breakEvents.take();
+  if (eventShut('race')) race?.withdraw();
   race?.update(dt);
   raceTalk?.update(dt);
   // Up for as long as the racer is on the road — its parting word included, said as it drives off.
