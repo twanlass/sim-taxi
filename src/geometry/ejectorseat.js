@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { bakeColor, setFinish, FINISH } from '../util/geo.js';
+import { bakeColor, setFinish, softenNormals, FINISH } from '../util/geo.js';
 import { color } from '../palette.js';
 
 // The ejector seat (shop part `eject`, game/ejector.js): a red hatch in the back of the taxi's roof
@@ -11,7 +11,8 @@ import { color } from '../palette.js';
 /** The hatch: where its middle is along the roof, and how far it is hinged behind that. */
 export const HATCH = Object.freeze({ x: -0.42, w: 0.74, d: 0.78, hinge: -0.37 });
 
-const paint = (g, name, finish) => setFinish(bakeColor(g.index ? g.toNonIndexed() : g, color(name)), finish);
+// `bakeColor` recomputes the normals per face, so the curve has to be put back after it.
+const paint = (g, name, finish) => softenNormals(setFinish(bakeColor(g, color(name)), finish), 50);
 const join = (parts) => { const g = mergeGeometries(parts, false); parts.forEach((p) => p.dispose()); return g; };
 
 /** The frame and the dark hole in it, which is what an open hatch shows. */

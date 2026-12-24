@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bakeColor, setFinish, FINISH } from '../util/geo.js';
+import { bakeColor, setFinish, softenNormals, FINISH } from '../util/geo.js';
 import { color } from '../palette.js';
 
 // The rider magnet (shop part `magnet`, game/magnet.js): the cartoon horseshoe, red with silver tips,
@@ -16,7 +16,8 @@ export const MAGNET = Object.freeze({ x: -1.3, y: 1.62, lift: 0.7, length: 1.32,
 const BAR = 0.19;       // the bar's radius: 3px across at play zoom, so any thinner is a wire
 const TIP = 0.3;        // silver, off the end of each prong
 
-const paint = (g, name, finish) => setFinish(bakeColor(g, color(name)), finish);
+// `bakeColor` recomputes the normals per face, so the curve has to be put back after it.
+const paint = (g, name, finish) => softenNormals(setFinish(bakeColor(g, color(name)), finish), 50);
 
 /** Prongs up +y with the bend at the bottom, spread along x, to the car's frame. */
 function stand(g) {
