@@ -2691,6 +2691,27 @@ export function createFareSystem(rng, scene, {
       }
     }
 
+    // Arcade's timed shift (game/waves.js SHIFT_CLOCK), after the fares for the same reason as
+    // Story's clock below: a drop-off on the buzzer's own frame counts.
+    const timedWave = race() && !state.gameOver ? waves() : null;
+    if (timedWave?.timed && !state.paused && timedWave.tick(dt, state.elapsed) === 'buzzer') {
+      const aboard = carrying();
+      const outcome = timedWave.buzzer({ aboard: Boolean(aboard), elapsed: state.elapsed });
+      // Whatever the outcome, the kerb empties: the shift ended on them, so nobody is struck.
+      for (const fare of [...state.fares]) { if (fare.stage === 'waiting') clear(fare); }
+      if (outcome === 'cleared') emit('wave', { wave: timedWave.state.wave });
+      else if (outcome === 'last-ride') emit('shift-buzzer', aboard);
+      else {
+        const need = timedWave.quota();
+        const got = timedWave.state.cleared;
+        if (aboard) clear(aboard);
+        state.gameOver = true;
+        state.failTitle = 'Shift Missed!';
+        state.failReason = `${got} of the ${need} ${need === 1 ? 'rider' : 'riders'} shift ${timedWave.state.wave} needed.`;
+        emit('shift-over', null);
+      }
+    }
+
     // The shift clock, after the fares so a drop-off on the buzzer's own frame still pays.
     if (state.shiftLeft !== null && !state.closing && !state.paused) {
       state.shiftLeft = Math.max(0, state.shiftLeft - dt);

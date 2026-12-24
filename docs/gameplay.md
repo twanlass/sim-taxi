@@ -2969,6 +2969,25 @@ difficulty tuner that keeps the pressure on and takes into account how the playe
 (Tyler, 2026-12-05: "like a taxi driver has a shift"); the code and this doc keep "wave", because
 Story already uses `shift` for its day clock (`SHIFT_SECONDS`, `#shift-clock`).
 
+**Each shift is timed, and riders have no clocks** (`SHIFT_CLOCK` in game/waves.js, Tyler,
+2026-12-24: "what if instead of riders having urgency, the shift was just timed and you had to
+collect and drop off so many riders in that time period? Like just a global maximizing function").
+A shift is two minutes and a quota (`timedQuotaFor`: 2, then one more a shift). Nobody on the kerb
+or aboard has a clock, so their pies stay full, nobody walks off and there are no strikes (the
+rings are hidden). The kerb holds three riders, topped up every 3 s (`TIMED_KERB`, `TIMED_GAP`).
+Hitting the quota early does not end the shift: the rest of the clock is for riders over it, which
+pay like any other and show as "+N" on the shift bar, whose label carries the clock and goes red
+for the last 15 s. At the buzzer the kerb empties; with the quota in, the shift is cleared and the
+break below starts; one short with a rider aboard, that rider is the last ride and their drop-off
+clears it; otherwise the run ends, "Shift Missed!". Shift 1's clock starts on the tutorial fare's
+drop-off. What ends a run: a missed quota, a wreck or a bust. The tuner does not run. Measured with
+`node tools/waves.mjs 12 1.5 timed` (the perfect player taking the nearest rider): at cruise it
+reaches shift 4 (p10 3, p90 4) in a median 9.1 minutes and 12 drop-offs, every run ending on a
+missed quota. The risk it carries: a rider's destination is not shown until they are aboard, so
+with no clocks the kerb choice is mostly "the nearest one", and the skill is all in the driving.
+
+**Under `?timedshift=classic` riders carry the clocks instead**, as follows:
+
 - **A wave is a number of drop-offs** (`quotaFor`: 3, 4, 5 … up to 8; wave 1 counts the tutorial
   fare).
 - **Between waves there is a break** (`BREAK_SECONDS`, 20 s; Tyler, 2026-12-05: "some ui announcing

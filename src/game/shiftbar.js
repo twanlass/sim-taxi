@@ -47,6 +47,15 @@ function miniTaxi() {
   return svg;
 }
 
+// Whole seconds as m:ss, rounded up so 0:00 is the buzzer.
+const mmss = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+
+/**
+ * How long before a timed shift's buzzer the label turns red. Story's own clock goes red at 30 s
+ * of five minutes; a two-minute shift is shorter, so it gets a shorter warning.
+ */
+const LATE_SECS = 15;
+
 export function createShiftBar(el) {
   el.replaceChildren();
   const label = document.createElement('span');
@@ -83,10 +92,15 @@ export function createShiftBar(el) {
   return {
     /**
      * `shift` 1-based, `done` drop-offs made of `quota`; `breakSecs` > 0 while the break counts
-     * down to `shift` (the bar then shows the shift just cleared, full).
+     * down to `shift` (the bar then shows the shift just cleared, full). `clock` is a timed shift's
+     * whole seconds left (game/waves.js SHIFT_CLOCK), or null for none; drop-offs past the quota
+     * show as "+N" beside it, since a timed shift runs on to its buzzer.
      */
-    set({ shift, done, quota, breakSecs = 0 }) {
-      const text = breakSecs > 0 ? `Shift ${shift} in ${breakSecs}` : `Shift ${shift}`;
+    set({ shift, done, quota, breakSecs = 0, clock = null }) {
+      const over = done > quota ? ` +${done - quota}` : '';
+      const text = breakSecs > 0 ? `Shift ${shift} in ${breakSecs}`
+        : clock !== null ? `Shift ${shift} · ${mmss(clock)}${over}` : `Shift ${shift}`;
+      el.classList.toggle('is-late', breakSecs === 0 && clock !== null && clock <= LATE_SECS);
       if (text !== shownLabel) {
         shownLabel = text;
         label.textContent = text;

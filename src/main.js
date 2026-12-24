@@ -196,7 +196,7 @@ import {
   setLampSnow, SNOW_UNIFORMS, CLOUD_UNIFORMS,
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
-import { createWaves, quotaFor, BREATHER } from './game/waves.js';
+import { createWaves, quotaFor, timedQuotaFor, SHIFT_CLOCK, BREATHER } from './game/waves.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek } from './game/days.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
@@ -1634,7 +1634,14 @@ const waveBreakClassic = new URLSearchParams(window.location.search).get('wavebr
 // the full-size cards. The code keeps calling them waves: Story already owns `shift` for its clock.
 const shiftBarClassic = new URLSearchParams(window.location.search).get('shiftbar') === 'classic';
 const shiftCard = (word, sub) => showDayCard(document.body, word, null, sub, { compact: !shiftBarClassic });
-const waves = createWaves(waveBreakClassic ? { breather: BREATHER, holdClocks: false } : {});
+// Timed shifts (game/waves.js SHIFT_CLOCK, Tyler, 2026-12-24): no rider clocks, a two-minute clock
+// and a quota per shift, the run a maximiser with a floor. `?timedshift=classic` is the per-rider
+// clocks, strikes and tuner it replaced.
+const timedShiftClassic = new URLSearchParams(window.location.search).get('timedshift') === 'classic';
+const waves = createWaves({
+  ...(waveBreakClassic ? { breather: BREATHER, holdClocks: false } : {}),
+  timed: !timedShiftClassic,
+});
 const wavesOn = () => riderRace() && !arcadeClassic;
 // Story's set pieces stay in Story (Tyler, 2026-12-05: "the bank robbery and the street racer, we
 // shouldn't spawn these during arcade mode"). Arcade is the kerb and nothing else: no bank rider
@@ -6009,20 +6016,26 @@ const shiftBar = hud.shiftBar && !shiftBarClassic ? createShiftBar(hud.shiftBar)
 function showWaveHud() {
   const on = wavesOn() && runBegun;
   document.body.classList.toggle('waves-on', on);
-  if (hud.strikes) hud.strikes.hidden = on ? false : ratingOn;
+  // Timed shifts have no strikes: nobody walks off, so the rings would only ever read empty.
+  if (hud.strikes) hud.strikes.hidden = on ? waves.timed : ratingOn;
   if (hud.shiftBar) hud.shiftBar.hidden = !on || !shiftBar;
   if (!hud.waveHud) return;
   hud.waveHud.hidden = !on || !!shiftBar;
   if (!on) { waveHudShown = ''; waveOnBreak = false; shiftBar?.reset(); return; }
-  const { wave, cleared } = waves.state;
+  const { wave, cleared, shiftLeft } = waves.state;
+  // Timed: the bar's label carries the shift's clock, and the tutorial fare's drop-off (which starts
+  // shift 1's) says "Shift 1" the way the end of a break does.
+  const clock = waves.timed && shiftLeft !== null ? Math.ceil(shiftLeft) : null;
+  if (waves.timed && shiftLeft === null) waveOnBreak = true;
   // The break: the row counts it down instead, and the frame it runs out says "Shift N".
   const breakLeft = waveBreakClassic ? 0 : waves.breakLeft(fares.state.elapsed);
   // The bar holds the shift just cleared full through the break, then starts the next one empty.
   if (shiftBar) {
     const prev = Math.max(1, wave - 1);
+    const quotaOf = waves.timed ? timedQuotaFor : quotaFor;
     shiftBar.set(breakLeft > 0
-      ? { shift: wave, done: quotaFor(prev), quota: quotaFor(prev), breakSecs: Math.ceil(breakLeft) }
-      : { shift: wave, done: cleared, quota: quotaFor(wave) });
+      ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft) }
+      : { shift: wave, done: cleared, quota: quotaOf(wave), clock });
   }
   if (breakLeft > 0) {
     waveOnBreak = true;
@@ -6035,14 +6048,18 @@ function showWaveHud() {
     hud.waveHud.setAttribute('aria-label', `Break: shift ${wave} in ${secs} seconds`);
     return;
   }
+  // Before shift 1's clock starts (the tutorial fare) there is nothing to announce yet.
+  if (waves.timed && shiftLeft === null) return;
   if (waveOnBreak) {
     waveOnBreak = false;
     if (!fares.state.gameOver) {
-      shiftCard(`Shift ${wave}`, `${quotaFor(wave)} riders`);
+      shiftCard(`Shift ${wave}`, waves.timed
+        ? `${timedQuotaFor(wave)} riders in ${formatRunTime(SHIFT_CLOCK)}`
+        : `${quotaFor(wave)} riders`);
       haptic('perfect');
     }
   }
-  const left = quotaFor(wave) - cleared;
+  const left = Math.max(0, waves.quota() - cleared);
   const key = `${wave}/${left}`;
   if (key === waveHudShown) return;
   const turned = waveHudShown && !waveHudShown.startsWith(`${wave}/`);
@@ -10380,6 +10397,9 @@ function tick() {
       endSpot = { x: traffic.taxi.x, z: traffic.taxi.z };
       endZoom = TIMEOUT_ZOOM;
       crashBannerAt = performance.now() + SHIFT_BANNER_DELAY;
+      // A missed Arcade quota can end the run with a rider aboard (fares.js clears them), so the
+      // roof sign goes back to vacant; on a Story shift the seat is already empty here.
+      traffic.setTaxiOccupied(false);
       traffic.taxi.crashed = true;
       traffic.taxi.v = 0;
       boost.release();
