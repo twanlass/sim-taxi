@@ -129,6 +129,18 @@ const DRIFT_KICK_DEG = 45;
 // straight is still a brake; turning while holding it starts the slide. Off the brake and off the
 // gas, the slide runs on until the stick straightens for `DRIFT_UNWIND`, unpaid.
 const DRIFT_HOLD_KICK_DEG = 30;
+// ...but only a *held* brake (Tyler, 2026-12-21: "a short brake tap and then gas to not be a boost
+// (make it easy to corner and control speed). A long brake hold (a drift) and then gas gets you a
+// drift boost"). Any press used to hold the car's speed and pay a kick, so a dab to scrub speed into
+// a corner kept the speed and boosted out of it. Now the pedal brakes at its full rate for its first
+// `DRIFT_HOLD_MIN` seconds, and a press let go inside that is a *tap*: the slide it started ends on
+// the spot, unpaid, and the car corners on its tyres. Held past it, the handbrake takes over and
+// holds the speed it has left, and the gas pays as before. The slide still breaks away on the press
+// rather than at the end of the window — tried first, and the near-instant nose had finished a 70°
+// corner inside 0.2s, so the stick had stopped asking for a turn by the time a hold qualified and
+// no drift started at all (2.2 units slid against 4.0 on plain grip). The U-turn's tap-tap is kept:
+// a second press within `UTURN_WINDOW` of a tap starts the drift and the half turn at once.
+const DRIFT_HOLD_MIN = 0.2;  // a pad button's quick tap is ~0.1s
 // What counts as one corner for `cornerSwept`: the nose turning the same way, without a pause of
 // more than `CORNER_QUIET` seconds under `CORNER_SPIN` rad/s.
 const CORNER_SPIN = 0.3;
@@ -232,6 +244,12 @@ const LAT_GRIP = 46;
 // 16 u/s peaks at 12° of slip with no catch and 0° at 10; at Loco's 24.2, 43° against 6°. Normal
 // turning only: a drift and the handbrake keep their own grip.
 const SLIP_CATCH = 0;
+// ...and how much of it is left at Loco's top speed (Tyler, 2026-12-21, tuning it on a pad: "Can has
+// some speed based multiplier? I.e. at higher speeds catch is lower?"). The catch is scaled by
+// `1 + (CATCH_TOP − 1) · |v| / top`: the whole of it at a standstill, this share of it flat out, and
+// a straight line between. 1 is the flat catch it was; under 1 a fast turn slides further than a
+// slow one, the way a car's tyres run out at speed.
+const CATCH_TOP = 1;
 // How sharp the taxi can turn is two turning circles, in units of radius (Tyler, 2026-11-25, on the
 // five sliders that used to share the job: "can we simplify that lol"). `TURN_TIGHT` is the tightest
 // it will ever turn, which is what it does at low speed; above that the circle grows with the
@@ -344,7 +362,7 @@ const WALL_GLANCE = 0.5;
 // - reverse at 8 u/s with no hold (`reverseDelay` 0): stopped with the brake held, it backs at once.
 export const FREE_TUNING = Object.freeze({
   cruise: SPEED, loco: 24.2, accel: ACCEL, brake: 27, coast: COAST,
-  latGrip: LAT_GRIP, slipCatch: SLIP_CATCH, turnTight: 3.6, turnTop: 6.5, turnFloorV: TURN_FLOOR_V,
+  latGrip: LAT_GRIP, slipCatch: SLIP_CATCH, catchTop: CATCH_TOP, turnTight: 3.6, turnTop: 6.5, turnFloorV: TURN_FLOOR_V,
   turnGain: 30, yawLag: 0.01, turnScrub: TURN_SCRUB,
   relSpan: 1.6, steerCurve: 3, assistDeg: 0, settle: 0,
   wallTurn: 2.5, wallKeep: WALL_KEEP, bodyR: BODY_R, wallSmooth: WALL_SMOOTH, kerbH: KERB_H,
@@ -373,9 +391,10 @@ export const FREE_TUNING = Object.freeze({
   reverseSpeed: 8, reverseAccel: REVERSE_ACCEL, reverseDelay: 0,
   // ...and 1 for the stick having to be pulled back with the brake (`REVERSE_BACK`), 0 the brake alone.
   reverseStick: 1,
-  // The drift (`DRIFT_*`): 0/1 for whether a brake tap starts one, the grip while sliding, how much
+  // The drift (`DRIFT_*`): 0/1 for whether the brake starts one, how long it must be held to
+  // (`DRIFT_HOLD_MIN`), the grip while sliding, how much
   // faster the nose may swing, and the slowest it starts at.
-  drift: 1, driftHold: 1, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, kickPower: 1, kickTime: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, bridgeSmash: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
+  drift: 1, driftHold: 1, driftHoldMin: DRIFT_HOLD_MIN, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, kickPower: 1, kickTime: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, bridgeSmash: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
   // The ¾ view's stick: how much of the camera's tilt a push undoes — see `screenToGround`. 0 puts
   // the streets on the stick's diagonals; 1 is the push read exactly as drawn (the first cut).
   stickCorrect: 0,
@@ -975,6 +994,11 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let unwind = 0;
   let brakeDownAt = -1;
   let brakeWas = false;
+  // ...the speed when it went down (`DRIFT_HOLD_MIN`), and when a short tap mid-turn was last let go,
+  // -1 for not since: the U-turn's first tap.
+  let tapLetGo = -1;
+  // The press this drift started on (`brakeDownAt`), -1 for one a tap cannot end (the U-turn's).
+  let driftPress = -1;
   let clock = 0;
   // The kick: how far this drift has swung the nose (radians), the kick's speed and seconds left,
   // and the chain — the last kick's tier and the seconds left to start the next drift.
@@ -1198,7 +1222,9 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const reversing = canReverse && stoppedOrBacking && reverseArmed && reverseClock >= tune.reverseDelay;
     if (reversing) taxi.stalled = false;
     // A handbrake drift (`driftHold`) holds its speed under the pedal rather than stopping.
-    const handbrake = Boolean(tune.driftHold) && drifting && (taxi.braking || uturnLeft > 0);
+    // Its first `driftHoldMin` seconds are a brake, so a tap still scrubs speed (`DRIFT_HOLD_MIN`).
+    const handbrake = Boolean(tune.driftHold) && drifting && (uturnLeft > 0
+      || (taxi.braking && clock - brakeDownAt >= tune.driftHoldMin));
     const held = !reversing && ((taxi.braking && !handbrake) || taxi.stalled || taxi.stun > 0);
     const gas = Boolean(tune.gasPedal);
     const loco = !held && locoHeld();
@@ -1312,26 +1338,43 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       taxi.driftTier = chainTier;
       taxi.drifts = (taxi.drifts ?? 0) + 1;
     };
+    if (taxi.braking && !brakeWas) brakeDownAt = clock;
     if (hold) {
-      // Handbrake: on with the brake, turning, at speed; back on the gas, it kicks.
+      // Handbrake: on with the brake, turning, at speed; held past `driftHoldMin` and back on the gas,
+      // it kicks.
       const onGas = gas ? (gasHeld() || locoHeld()) : true;
-      if (!drifting && taxi.braking && tune.drift && v >= tune.driftMinV && asking && !taxi.stun) {
+      const startUturn = () => {
+        // The second tap: the half turn, the way the corner was going.
+        uturnDir = Math.sign(cornerSwept || spin) || 1;
+        uturnRest = Math.max(0.15 * Math.PI, Math.PI - Math.abs(cornerSwept));
+        uturnLeft = (uturnRest / Math.PI) * UTURN_TIME;
+        taxi.freeUturns = (taxi.freeUturns ?? 0) + 1;
+      };
+      const secondTap = taxi.braking && !brakeWas && tapLetGo >= 0 && clock - tapLetGo <= UTURN_WINDOW
+        && Boolean(tune.uturn);
+      // The second tap need not be turning (the nose has usually caught the stick by then), nor at
+      // `driftMinV`: the tap really brakes now, and with the hard turn's scrub and off the gas the
+      // test's hairpin came to it at 7.6 u/s from 20. It asks only what a drift ends at.
+      if (!drifting && taxi.braking && tune.drift && !taxi.stun
+        && (secondTap ? v >= DRIFT_END_V : v >= tune.driftMinV && asking)) {
         drifting = true;
         unwind = 0;
         driftT = 0;
         driftLetGo = -1;
         // The corner so far counts: "gas into a turn, at least 30 degree".
         swept = Math.abs(cornerSwept);
+        tapLetGo = -1;
+        driftPress = brakeDownAt;
+        if (secondTap) {
+          driftPress = -1;
+          startUturn();
+        }
       } else if (drifting && uturnLeft <= 0 && (Math.hypot(v, slip) < DRIFT_END_V || backing)) {
         drifting = false;
         chainTier = 0;
       } else if (drifting && uturnLeft <= 0 && taxi.braking && !brakeWas && driftLetGo >= 0
         && clock - driftLetGo <= UTURN_WINDOW && tune.uturn) {
-        // The second tap: the half turn, the way the corner was going.
-        uturnDir = Math.sign(cornerSwept || spin) || 1;
-        uturnRest = Math.max(0.15 * Math.PI, Math.PI - Math.abs(cornerSwept));
-        uturnLeft = (uturnRest / Math.PI) * UTURN_TIME;
-        taxi.freeUturns = (taxi.freeUturns ?? 0) + 1;
+        startUturn();
       } else if (drifting && uturnLeft > 0) {
         if (uturnRest <= 1e-6) {
           // Out of it still drifting, the half turn counted and the brake's second press spent.
@@ -1340,6 +1383,11 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
           driftLetGo = -1;
           unwind = 0;
         }
+      } else if (drifting && !taxi.braking && brakeWas && driftPress >= 0 && driftPress === brakeDownAt
+        && clock - brakeDownAt < tune.driftHoldMin) {
+        // A tap: just a brake. The slide ends here, unpaid, and the next press may be the U-turn's.
+        drifting = false;
+        tapLetGo = clock;
       } else if (drifting && !taxi.braking) {
         if (driftLetGo < 0) driftLetGo = clock;
         unwind = asking ? 0 : unwind + dt;
@@ -1353,7 +1401,6 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       }
     }
     if (!hold && taxi.braking && !brakeWas) {
-      brakeDownAt = clock;
       // A second press ends a drift — braking is braking.
       drifting = false;
     }
@@ -1484,14 +1531,23 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       // `latGrip` over `driftGripRamp` seconds on an ease-in — so the flick swings the tail out and
       // the car hooks up again rather than sliding on across the road. A 70° flick at 20 u/s is
       // sliding sideways at 6.4 u/s half a second later, against 12.4 at a flat 18.
-      driftT += dt;
+      // The curve's clock runs only once the brake is let go (Tyler, 2026-12-21: "when holding the
+      // brake around a corner I think we need to give the taxi more slide / drift"). It used to run
+      // from the press, so a brake held round a corner hooked up again 0.4s in, with the thumb still
+      // on the pedal — and once a tap became a plain brake (`DRIFT_HOLD_MIN`), a quarter of the
+      // grip was back before a hold even counted. Held, the rear stays at `driftHoldGrip`: the
+      // handbrake is what keeps the tail out, and letting go is what hooks it up.
+      if (!taxi.braking) driftT += dt;
       const bite = Math.min(1, driftT / Math.max(tune.driftGripRamp, 1e-3)) ** 2;
       const grip = tune.driftHoldGrip + (tune.latGrip - tune.driftHoldGrip) * bite;
       const sp = Math.hypot(v, slip);
       slip -= Math.sign(slip) * Math.min(Math.abs(slip), grip * dt);
       v = Math.sign(v || 1) * Math.sqrt(Math.max(0, sp * sp - slip * slip));
     } else {
-      const grip = drifting ? tune.driftGrip : tune.latGrip + tune.slipCatch * Math.abs(slip);
+      // The catch thins out with speed (`CATCH_TOP`).
+      const fast = Math.min(1, Math.abs(v) / Math.max(top, 1e-3));
+      const caught = tune.slipCatch * Math.max(0, 1 + ((tune.catchTop ?? 1) - 1) * fast);
+      const grip = drifting ? tune.driftGrip : tune.latGrip + caught * Math.abs(slip);
       slip -= Math.sign(slip) * Math.min(Math.abs(slip), grip * dt);
     }
     if (drifting) v = Math.max(0, v - DRIFT_SCRUB * dt);
