@@ -270,6 +270,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?ltrainposts=classic` | Joystick mode drives through the L train's columns instead of being slid round them | | [gameplay.md](gameplay.md#steering) |
 | `?copwall=classic` | Joystick mode drives through the cruiser parked at the donut shop instead of sliding round a rounded capsule on it | | [gameplay.md](gameplay.md#steering) |
 | `?pondsplash=classic` | Joystick mode drives across the duck pond without a splash, spray or wet tracks out | | [gameplay.md](gameplay.md#steering) |
+| `?turf=classic` | Joystick mode drives across a lawn as if it were tarmac: no ruts, clods, soil dust, mud prints or rougher ride | | [gameplay.md](gameplay.md#steering) |
 | `?edgewall=classic` | Joystick mode's island edge back at the ring road's outer kerb, instead of 21.5 units past the ring road's centreline, halfway into the fade (5-by-6 city only; the big city always keeps the old line) | | [gameplay.md](gameplay.md#steering) |
 | `?freetraffic=classic` | Traffic does not see the free-driven taxi: a car comes up behind it stopped in a lane and drives into it, instead of queuing behind it | | [gameplay.md](gameplay.md#steering) |
 | `?pedals=classic` | Free driving's cruise and Loco: hands off holds cruise and Loco is a boost on top, instead of gas and brake where hands off rolls to a stop | | [gameplay.md](gameplay.md#steering) |
