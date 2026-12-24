@@ -2659,3 +2659,12 @@ A girl is cloned from `rink-girl-<coat>-<hair>-<hairdo>-<muffs>`: `tools/kit.mjs
 the kit from 45.2 to 49.7 MB. Ported and baked in the cloud, **uncompiled**: the re-bake of
 `city.bin`, `kit.bin` and `game.json` also brings in #966's gas station (the only city draws that
 changed), since re-baked again for [the Y and the V](#the-y-the-v-and-the-square).
+
+## The taxi's suspension (port of #985)
+
+Joystick mode's lean out of a turn and the road bumps in both modes
+([traffic.md](traffic.md#the-taxis-suspension)): `FREE_ROLL`, `ROAD_BUMP_*`, `bumpHash` and
+`suspensionOn` in `Sim/Traffic.swift`, the two blocks beside the corner spring in
+`Sim/TrafficUpdate.swift`, `Car.leanYaw`/`bumpAt`/`bumpN`. Render-only, the same arithmetic as
+the web. `Data/reels.json` re-written (`node tools/cliptrace.mjs --reels`), since the move-card reels
+carry the body pose. Ported in the cloud, **uncompiled**.
