@@ -78,7 +78,7 @@ export function createStreetTwin({ mid, kit }) {
   // The mirror ball shows the room in its tiles, turns, and throws its stars (`turnDisco`).
   const discoBall = find('taxi-part-disco-ball');
   discoBall.material = mirrorBallMaterial({ room: mid.livery.tRoom });
-  const stars = createSparkles({ count: 4, every: 0.3 });
+  const stars = createSparkles({});
   stars.mesh.visible = false;
   const ballAt = new THREE.Vector3();
   let discoTurn = 0;
@@ -161,7 +161,7 @@ export function createStreetTwin({ mid, kit }) {
       taxi.spinDisco(discoTurn += dt * 0.7);
       discoBall.getWorldPosition(ballAt);
       const radius = DISCO_R * discoBall.getWorldScale(v).x;
-      stars.update(dt, { at: ballAt, radius, face, size: 0.75 });
+      stars.update(dt, { at: ballAt, radius, face, size: 1.1 });
     },
     /** Where the side pipes end and which way they point, for the four flames: two to a pipe. */
     mouths: [-1, 1].flatMap((s) => SIDE_PIPE.mouths.map(([x, out]) => (

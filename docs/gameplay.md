@@ -5342,8 +5342,9 @@ over the rear window. The taxi sign keeps its place. Riders on the kerb and the 
   street (sky, house fronts, road), the real sun and four coloured lamps. As the ball turns each tile flashes on its
   own clock. It is the one part that is deliberately faceted. It costs no lights and no extra render. In the garage
   the tiles reflect the room itself.
-- **Stars pop off it** (`game/sparkles.js`), the garage glint's four-point star at three times the ball's width,
-  because the ball is about 8 pixels across at play zoom and no tile can be seen there.
+- **Stars pop off it** (`game/sparkles.js`), the same four-point star the taxi flashes as it leaves the garage,
+  on the same slow fade, a big one and a small one in turn about every half second. The big ones reach well past
+  the ball, which is about 8 pixels across at play zoom, where no tile can be seen.
 - **Its coloured lamps come up under a storm** (`dark` in `game/disco.js`). The same number follows the sun, for
   the day the game has a night again.
 

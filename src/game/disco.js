@@ -15,7 +15,7 @@ import { createSparkles } from './sparkles.js';
  */
 export const DANCE_REACH = 15;
 const SPIN = 1.5;                 // rad/s
-const STAR = 2.1;                 // the long arms of a big star, world units: ~30 px across at play zoom, faded ends and all
+const STAR = 4;                   // the long arms of a big star, world units: ~30 px of it visible at play zoom
 
 let floor = null;                 // { x, z } of the ball while it is on, for everyone who might dance
 /** Is this spot within sight of the music? */
@@ -34,7 +34,7 @@ export const dancingAt = (x, z) => floor !== null && Math.hypot(x - floor.x, z -
 export function createDisco({
   scene, taxi, fitted = () => false, setSpin = () => {}, back = 0, ballAt = () => null, sun = null, dark = () => 0,
 }) {
-  const stars = createSparkles({ count: 6 });
+  const stars = createSparkles({});
   stars.mesh.visible = false;
   scene.add(stars.mesh);
   const ball = new THREE.Vector3();
