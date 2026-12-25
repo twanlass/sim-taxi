@@ -3039,13 +3039,6 @@ carry the body pose. Ported in the cloud, **uncompiled**.
 sagitta lift, as traffic.js does ([traffic.md](traffic.md#the-taxis-suspension)). Ported in the
 cloud, **uncompiled**.
 
-## Not ported: the heat getaway
-
-The web's robbery getaway is a heat chase since 2026-12-24
-([gameplay.md](gameplay.md#losing-the-police)): `runHeat`, `steerBlind`, `reveal` and the heat meter.
-The app still plays the four checkpoints, the web's `?getaway=classic`. Traces that stage a robbery
-compare only with `setGetawayMode('classic')` (game/fares.js) on the web side.
-
 ## The lawn under the tyres (port of #991)
 
 `TaxiFx.turfTyres` is main.js `turfTyres`, called between the pond and the dust: ruts in a third
@@ -3067,3 +3060,10 @@ and would draw standing. `tools/kitgraft.mjs --names turf,turf-tracks` loads the
 run, dumps just those two pools and grafts them under a visible `graft-turf` group in the committed
 kit; the next full bake carries them the ordinary way (`turf-tracks` is in bake.mjs `MOVES_LATER`).
 `graft` moved from kit.mjs to rrsc.mjs for it. Ported in the cloud, **uncompiled**.
+
+## Not ported: the heat getaway
+
+The web's robbery getaway is a heat chase since 2026-12-24
+([gameplay.md](gameplay.md#losing-the-police)): `runHeat`, `steerBlind`, `reveal` and the heat meter.
+The app still plays the four checkpoints, the web's `?getaway=classic`. Traces that stage a robbery
+compare only with `setGetawayMode('classic')` (game/fares.js) on the web side.
