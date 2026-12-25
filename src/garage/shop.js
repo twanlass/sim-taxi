@@ -24,7 +24,7 @@ import '../fonts.css';
 import { createSheet, PW, PH } from './sheet.js';
 import './page.css';
 import './invoice.css';
-import { PARTS, REPAIR_ID, canReroll, drawOffer, partOf, partPrice, repairPrice, rerollPrice } from '../game/upgrades.js';
+import { PARTS, REPAIR_ID, canReroll, drawOffer, partOf, partPrice, repairPrice, replaces, rerollPrice } from '../game/upgrades.js';
 const HOSTED = new URLSearchParams(location.search).has('host');
 // Hosted, this page is built while the taxi is still rolling in through the door, on the game's own thread. Letting go of
 // it between the big pieces is what keeps that shot moving.
@@ -2752,7 +2752,7 @@ const done = {
     }
   },
 };
-const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, cham: -0.42, glove: -0.8, magnet: 2.5, eject: 2.5, goose: -0.4, disco: -0.4, sombrero: -0.4 },
+const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, cham: -0.42, glove: -0.8, magnet: 2.5, eject: 2.5, goose: -0.4, disco: 2.5, sombrero: -0.4 },
   PAINT = { cham: 2 };
 function show(id, on) {
   if (PAINT[id]) {
@@ -2811,14 +2811,16 @@ function draw() {
       p = price(id),
       sold = !!S.sold[id],
       text = sold ? 'Paid' : p == null ? 'OK' : usd(p),
-      { name, does } = id === REPAIR_ID ? { name: 'Repairs', does: ['Good as new'] } : partOf(id),
+      { name, does: usual } = id === REPAIR_ID ? { name: 'Repairs', does: ['Good as new'] } : partOf(id),
+      old = p == null ? null : replaces(S.own, id),
+      does = old ? [...usual, `Replaces ${partOf(old).short}`] : usual,
       b = $('list').children[k],
       [x, r] = PRINTS[k];
     b.dataset.i = id;
     b.setAttribute('aria-pressed', on);
     b.disabled = !!S.paid || p == null;
     b.setAttribute('aria-label', `${name}, ${text}. ${does.join(' ')}`);
-    return { id, name, does, price: text, x, r, on: on || sold, sold, touched: !!S.touched[id] };
+    return { id, name, does, warn: !!old, price: text, x, r, on: on || sold, sold, touched: !!S.touched[id] };
   });
   for (let k = rows.length; k < ROWS; k++) {
     const b = $('list').children[k];
@@ -2858,7 +2860,11 @@ function cut() {
   for (let i = tw.length - 1; i >= 0; i--) if (tw[i].job) tw.splice(i, 1);
   job = null;
   S.busy = false;
-  if (id !== 'repair') show(id, true);
+  if (id !== 'repair') {
+    const old = replaces(S.own, id);
+    if (old) show(old, false);
+    show(id, true);
+  }
   (done[id] ?? done.drop)(id);
   wear();
 }
@@ -2875,6 +2881,8 @@ function untick() {
     delete S.on[id];
     if (id !== REPAIR_ID) {
       show(id, false);
+      const old = replaces(S.own, id);
+      if (old) show(old, true); // back in the spot it was moved out of
       bump(-1.8);
       continue;
     }
@@ -2903,17 +2911,19 @@ async function toggle(id) {
   S.aim = angle[id];
   await run(id, async () => {
     await wait(0.2);
+    const old = replaces(S.own, id);
+    if (old) show(old, false);
     show(id, true);
     await (play[id] ?? play.drop)(id);
   });
 }
 // Where each part that drops on lands, for its sparks.
 const at = {
-  glove: () => W3(2, 0.9, 0),
-  magnet: () => W3(-1.6, 1.6, 0),
+  glove: () => W3(2, 1.5, 0),
+  magnet: () => W3(-1.6, 1.8, 0),
   eject: () => W3(-0.3, 2.3, 0),
   goose: () => W3(-0.3, 2.3, 0),
-  disco: () => W3(-0.3, 2.3, 0),
+  disco: () => W3(-0.7, 2.4, 0),
   sombrero: () => W3(-0.3, 2.3, 0),
 };
 /** Takes `n` off the counter in the corner, with the hit on it. */
@@ -2975,7 +2985,11 @@ async function pay() {
   const [id] = ticked();
   host.onPay([id]);
   if (id === REPAIR_ID) S.health = 1;
-  else S.own[id] = 1;
+  else {
+    const old = replaces(S.own, id);
+    if (old) S.own[old] = S.sold[old] = 0;
+    S.own[id] = 1;
+  }
   if (id === 'cham') S.paint = PAINT.cham;
   S.sold[id] = true;
   delete S.on[id];
