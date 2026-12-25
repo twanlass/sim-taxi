@@ -5671,8 +5671,8 @@ so does `?reel=classic`. Under reduced motion it waits for the tap.
 | Move | Is | Scored by | Caption |
 |---|---|---|---|
 | Big Air, Mega Air | a flight; a flat hop off an arch is too low | height | the apex in feet |
-| Drift | over 16° between the nose and the way the car is going, for 0.35s | angle × time × speed, ×1.6 if it paid the exit kick, ×0.95 if not (Loco round a flat corner slides ~45° unasked) | the widest angle |
-| Close call | under 0.8 units of daylight at over 13 u/s of closing speed; cars in their own lanes pass at ~2.2 | how close × how fast | the gap |
+| Drift | over 20° between the nose and the way the car is going, for 0.35s | angle × time × speed, ×1.6 if it paid the exit kick, ×0.95 if not (Loco round a flat corner slides ~45° unasked) | the widest angle |
+| Close call | under 0.65 units of daylight at over 13 u/s of closing speed; cars in their own lanes pass at ~2.2 | how close × how fast | the gap |
 
 A bump takes back the close call or the drift it lands in. The best four are kept, a second of the same
 kind at 0.62 of its score and a third at 0.4, so ten close calls do not crowd out the one drift. Fewer
@@ -5680,8 +5680,8 @@ than three clips and the best is shown again from another side, tighter.
 
 *It is the tape, not video.* Each clip is a stretch lifted off the [crash replay's](rendering.md#the-closing-shot)
 recording (`lift` in game/replay.js), copied four samples a frame just after the move ends, 1.5 to
-2.8MB each. So it is redrawn by the game from new angles: the view that sees the most of the move,
-from as low as 17° for a flight, with the playback dropping to 0.2 to 0.4 speed on the peak. The
+2.8MB each. So it is redrawn by the game from new angles: the view that sees the most of the move
+(buildings and the L's deck counted), from as low as 17° for a flight, with the playback dropping to 0.2 to 0.4 speed on the peak. The
 reel's tape also holds the drawbridge, the boats and the L, which the crash replay had no need of. Riders, pins and
 the route are hidden; rubber on the road and anything smashed are as the run left them, and a car the
 taxi landed on is simply gone under its fireball.

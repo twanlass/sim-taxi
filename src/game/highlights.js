@@ -34,15 +34,16 @@ import { CIRCLE_R, MPH_PER_UNIT, airborneHeight } from '../sim/traffic.js';
 const FEET = MPH_PER_UNIT * 5280 / 3600;
 
 // A slide counts as a drift from SLIDE_MIN of angle between the nose and the way the car is going,
-// held for DRIFT_TIME, at a speed worth the name. SLIDE_GAP bridges the moment a chained drift
+// held for DRIFT_TIME, at a speed worth the name. Over the 16° the tail hangs out down a straight for
+// as long as the brake is held (`driftIce` in game/freedrive.js), which is only the end of one. SLIDE_GAP bridges the moment a chained drift
 // passes through straight. A car in a normal turn peaks at ~10° (see SLIP_CATCH in freedrive.js).
-const SLIDE_MIN = THREE.MathUtils.degToRad(16);
+const SLIDE_MIN = THREE.MathUtils.degToRad(20);
 const DRIFT_TIME = 0.35;
 const DRIFT_V = 9;
 const SLIDE_GAP = 0.18;
 // A close call: less than NEAR of daylight at more than NEAR_CLOSING of closing speed. Two cars
 // passing in their own lanes are ~2.2 apart, so ordinary traffic never comes near it.
-const NEAR = 0.8;
+const NEAR = 0.65;
 const NEAR_CLOSING = 13;
 const NEAR_V = 11;
 // How far off a car has to be again before the pass is over and can be judged, and how soon after a
@@ -311,11 +312,12 @@ export function planCuts(moments) {
  * @param hide    () => the objects taken out of the picture while it plays (markers, clouds)
  * @param aspect  () => the aspect it is being drawn at: the little frame's, or the screen's
  * @param onCut   called as each cut opens with its moment, and with null for the closing still
+ * @param blocked (x, y, z, dir) => is something that is not a building in the way: the L's deck
  * @param endHold () => wall seconds on that still before it goes round again
  */
 export function createReel({
   tape, shelf, controller, wreckage, taxiGroup, aspect, hide = () => [], scrub = [], onCut = () => {},
-  endHold = () => END_HOLD,
+  endHold = () => END_HOLD, blocked = () => false,
 }) {
   let run = null;
   const at = new THREE.Vector3();
@@ -351,7 +353,9 @@ export function createReel({
         for (const { p } of points) {
           let seen = 0;
           for (const side of [-1.5, 0, 1.5]) {
-            if (clearToward(p.x + travel.x * side, p.y + 0.8, p.z + travel.z * side, dir)) seen++;
+            const px = p.x + travel.x * side;
+            const pz = p.z + travel.z * side;
+            if (clearToward(px, p.y + 0.8, pz, dir) && !blocked(px, p.y + 0.8, pz, dir)) seen++;
           }
           score += seen / 3;
         }

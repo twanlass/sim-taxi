@@ -4272,6 +4272,18 @@ const reel = reelOn ? createReel({
   tape, shelf, controller, wreckage, taxiGroup: traffic.taxiGroup,
   scrub: [ejection, windshield, struckGlass],
   aspect: () => (reelFrame.open() ? aspect() : STILL_ASPECT),
+  // The L is not in the height field the sightlines march through, and its deck runs the length of
+  // the city: is the line from here to the camera cut by it, truss and all?
+  blocked: (x, y, z, dir) => {
+    const line = ltrain?.plan;
+    if (!line) return false;
+    for (let h = LTRAIN_DIMENSIONS.DECK_UNDERSIDE; h < LTRAIN_DIMENSIONS.DECK_TOP + 3; h += 0.75) {
+      if (h < y) continue;
+      const k = (h - y) / dir.y;
+      if (line.nearest(x + dir.x * k, z + dir.z * k).d < LTRAIN_DIMENSIONS.DECK_HALF_W + 0.6) return true;
+    }
+    return false;
+  },
   // The board as the run left it (riders, pins, the route band) and the clouds, which are placed by
   // where they land on the screen of the fixed view.
   hide: () => [clouds.group, routeLine.mesh, rivalLine?.mesh,

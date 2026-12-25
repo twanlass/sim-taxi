@@ -1261,6 +1261,8 @@
       }
       body.reel-open #iris { display: none; }
       body.reel-open #run-end { visibility: hidden; }
+      /* `body.replaying #stick` loses to the later `body.steer-stick #stick`, so it is said again here. */
+      body.reel-open.steer-stick #stick { display: none; }
 
       /* Room for the foot hint (the default; `?runendfit=classic` is the layout below without it).
          The hint is `position: fixed` and out of the flow, so the card centred itself in the whole
