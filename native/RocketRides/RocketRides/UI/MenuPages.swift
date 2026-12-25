@@ -12,6 +12,8 @@ extension View {
 struct MenuColumn<Content: View>: View {
     var layout: HUDLayout
     var spacing: CGFloat = 0
+    /// A page inside a scroll view: at least the screen's height, and taller when its rows are.
+    var grows = false
     @ViewBuilder var content: () -> Content
 
     /// `clamp(24px, 7vw, 72px) + safe-left`.
@@ -24,7 +26,8 @@ struct MenuColumn<Content: View>: View {
             .padding(.bottom, 24 + layout.safe.bottom)
             .padding(.leading, MenuColumn.left(layout))
             .padding(.trailing, 24 + layout.safe.right)
-            .frame(width: layout.size.width, height: layout.size.height)
+            .frame(width: layout.size.width)
+            .frame(minHeight: layout.size.height, maxHeight: grows ? nil : layout.size.height)
             .foregroundColor(.white)
     }
 }
@@ -85,7 +88,7 @@ struct MenuPageView<Body: View>: View {
     var body: some View {
         let head = min(52, max(34, 0.07 * layout.size.height))
         ScrollView(.vertical, showsIndicators: false) {
-            MenuColumn(layout: layout) {
+            MenuColumn(layout: layout, grows: true) {
                 Button(action: onBack) {
                     HStack(spacing: 6) {
                         Text("‹").font(.game(26, 500)).offset(y: -1).frame(height: 20.8)
@@ -258,7 +261,7 @@ struct SettingsRows: View {
             #endif
             if extras {
                 SettingsRow(label: "Difficulty", first: false) {
-                    MenuSegments(options: GAME_MODES, picked: values.difficulty) { key in change { $0.difficulty = key } }
+                    MenuSegments(options: GAME_MODES, picked: values.difficulty) { key in change { $0.difficulty = key } }.fixedSize()   // the labels wrapped
                 }
                 // Renderer, Joystick mode, the Drive panel and Demo mode are the web build's own
                 // switches (they reload the page or open its debug panels) and are not ported.
