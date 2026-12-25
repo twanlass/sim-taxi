@@ -266,7 +266,7 @@ enum ShaderFX {
     static let SWAY: UInt32 = 2147483648
     /// The effects' kinds (Shaders.metal `EFFECT_*`).
     enum Kind: Float {
-        case cone = 1, heliBeam = 2, heliPool = 3, heliShade = 4, steam = 5, glow = 6
+        case cone = 1, heliBeam = 2, heliPool = 3, heliShade = 4, steam = 5, glow = 6, roboBand = 7
     }
 }
 

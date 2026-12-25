@@ -63,11 +63,13 @@ private struct MoneyView: View {
                 .hudShadow()
                 .fixedSize()
                 .frame(height: HUDLayout.HUD_ROW)
+                // `left: calc(100% + 6px); top: calc(50% - 60px)` on its 120 × 112.
+                .overlay(alignment: .trailing) { CashPileView(cash: model.cash).offset(x: CGFloat(6 + CashStack.CANVAS_W), y: CGFloat(CashStack.CANVAS_H / 2 - CashStack.MID_Y)) }
                 .scaleEffect(1 + (roll.up ? 0.14 : -0.08) * k)
         }
         .onChange(of: roll.id) { _ in
             rolling = true
-            let dur = max(0.32, MoneyRoll.duration(roll.to - roll.from) / 1000) + 0.1
+            let dur = max(0.32, MoneyRoll.duration(roll.to - roll.from, roll.ms) / 1000) + 0.1
             let id = roll.id
             DispatchQueue.main.asyncAfter(deadline: .now() + dur) { if model.moneyRoll.id == id { rolling = false } }
         }

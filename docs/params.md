@@ -102,9 +102,9 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?truckpuff=classic` | The garbage truck with a clean exhaust stack: no diesel puffs | `TRUCKPUFF=classic` | ported | [city.md](city.md#the-bag-piles-and-the-garbage-truck) |
 | `?arcaderobos=classic` | Robo-taxis back in Arcade from the first drop-off, hunting the rider race's kerb as before (by default Arcade's shifts bring them from shift 4; Story keeps them from Monday) | | ported | [gameplay.md](gameplay.md#robo-taxis) |
 | `?arcadeevents=classic` | Bank robberies and street races back in Arcade (by default they are Story only) | | ported | [gameplay.md](gameplay.md#the-rider-race) |
-| `?robospill=classic` | Ramming a robo-taxi with a rider aboard leaves them riding, instead of popping them out onto the kerb for you to take | | web only | [gameplay.md](gameplay.md#robo-taxis) |
+| `?robospill=classic` | Ramming a robo-taxi with a rider aboard leaves them riding, instead of popping them out onto the kerb for you to take | | ported | [gameplay.md](gameplay.md#robo-taxis) |
 | `?wave=N` | Arcade starts on shift N instead of 1, for testing later shifts: `?wave=4` has robo-taxis from the start. Opens Arcade whatever mode was played last, Play Again starts there too, and the run is unranked. The opening rider still starts that shift's clock | | n/a | [gameplay.md](gameplay.md#robo-taxis) |
-| `?shiftrobos=classic` | Arcade's shifts never bring robo-taxis (by default they come on at shift 4, one more and keener each shift) | | web only | [gameplay.md](gameplay.md#robo-taxis) |
+| `?shiftrobos=classic` | Arcade's shifts never bring robo-taxis (by default they come on at shift 4, one more and keener each shift) | | ported | [gameplay.md](gameplay.md#robo-taxis) |
 | `?robotaxi=classic` | No robo-taxis: nobody else in town takes your riders | | ported | [gameplay.md](gameplay.md#robo-taxis) |
 | `?shiftbar=classic` | Arcade survival's shift count as text under the cash ("Shift 3  4 to go") instead of the notched bar with a mini taxi top centre, and the full-size clear and start cards instead of the compact ones | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?wavebreak=classic` | Arcade survival without the break between waves: a 4 s beat with no new riders while every clock keeps running, a small "Shift N" pop instead of the clear and start cards, and no countdown on the HUD | | ported | [gameplay.md](gameplay.md#survival-waves) |
@@ -270,7 +270,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?laneassist=classic` | Joystick mode's lane assist back to its old strength (0.8, 15° of bend, 2.5/s) from full (1, 22°, 3.5/s) | | ported | [gameplay.md](gameplay.md#steering) |
 | `?freestops=classic` | Joystick mode without driving into the stops: the drive-throughs and the garage only take the taxi on a tap, and the garage door stays shut until the visit | | ported | [gameplay.md](gameplay.md#steering) |
 | `?routelive=classic` | Joystick mode's route band stays fixed from the pickup rather than re-routing from the taxi as it drives | | ported | [gameplay.md](gameplay.md#steering) |
-| `?candycane=classic` | Santa's route band painted in the fare's clock colour like any other, not red and white candy cane stripes | | web only | [gameplay.md](gameplay.md#the-route-band-wears-it-too) |
+| `?candycane=classic` | Santa's route band painted in the fare's clock colour like any other, not red and white candy cane stripes | | ported | [gameplay.md](gameplay.md#the-route-band-wears-it-too) |
 | `?routedir=classic` | Joystick mode's route band without the arrowheads flowing toward the drop-off | | ported | [gameplay.md](gameplay.md#steering) |
 | `?offmarkers=classic` | Joystick mode's off-screen arrows at the old size and 36px from the edge, rather than bigger and 72px in | | ported | [gameplay.md](gameplay.md#steering) |
 | `?creep=classic` | Joystick mode's stick does nothing to a car off the gas, instead of creeping it toward where the stick points | | ported | [gameplay.md](gameplay.md#steering) |
@@ -311,7 +311,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?route=classic` | The route stops dead at the rider's kerb, with no stub past the pickup | #480 | ported | [gameplay.md](gameplay.md) |
 | `?newmove=classic` | New Move cards mid-run instead of after the run | #493 | ported | [gameplay.md](gameplay.md) |
 | `?moveexit=classic` | The after-run New Move card closes back onto the run-end table and its Play again, instead of starting the next run | | ported | [gameplay.md](gameplay.md#new-move-unlocked-the-overtake-u-turn-and-drift-cards) |
-| `?cashstack=classic` | No pile of notes beside the cash counter. `=side` looks at the pile nearly edge-on instead of from above | | web only | [gameplay.md](gameplay.md#the-cash-stack) |
+| `?cashstack=classic` | No pile of notes beside the cash counter. `=side` looks at the pile nearly edge-on instead of from above | | ported | [gameplay.md](gameplay.md#the-cash-stack) |
 | `?edgepie=classic` | A waiting rider off screen gets the flat pin with a copy of their pie, rather than their own 3D pie slid to the frame edge with a small arrow beside it | | ported | [rendering.md](rendering.md#off-screen-fare-pointers) |
 | `?pinhide=classic` | A waiting rider's off-screen pin stays up until their disc is inside the arrows' edge band (72px in under Joystick mode), rather than coming down as soon as the rider is on screen | | ported | [rendering.md](rendering.md#off-screen-fare-pointers) |
 | `?markers=classic` | Waiting riders' off-screen marks are arrows like the drop-off's, rather than a pin with the rider's pie in it | | ported | [rendering.md](rendering.md#off-screen-fare-pointers) |

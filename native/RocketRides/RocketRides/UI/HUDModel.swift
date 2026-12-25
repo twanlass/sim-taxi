@@ -347,6 +347,9 @@ final class HUDModel: ObservableObject {
         /// A combo payout: the figure rolls from `base` to `total` before it flies.
         var tallyTo: Int? = nil
         var tallyFrom = 0
+        /// What it pays, for the bills it comes apart into, and that wipe once it has begun.
+        var amount = 0
+        var wipe: (began: Date, ms: Double)? = nil
     }
     @Published var earnings: [Earning] = []
 
@@ -377,7 +380,10 @@ final class HUDModel: ObservableObject {
         var up = true
         var began = Date.distantPast
         var snap = true
+        var ms = 0.0
     }
+    /// The pile of notes by the counter (Game/CashStack.swift).
+    let cash = CashPile()
     @Published var moneyRoll = MoneyRollState()
     var shownMoney: Int { moneyRoll.to }
 
@@ -413,7 +419,7 @@ final class HUDModel: ObservableObject {
     func popEarning(_ amount: Int, to: CGPoint? = nil, size: CGSize) {
         earnings.append(Earning(id: nextId(), text: amount < 0 ? "−$\(-amount)" : "$\(amount)",
                                 color: amount < 0 ? UIPalette.charge : UIPalette.earn,
-                                start: CGPoint(x: size.width / 2, y: size.height * 0.42), began: Date(), to: to, up: amount >= 0))
+                                start: CGPoint(x: size.width / 2, y: size.height * 0.42), began: Date(), to: to, up: amount >= 0, amount: amount))
     }
 
     /// main.js `popComboPayout(fare)` (L6321): `$base` pops, rolls up to `fare.value` in the combo
@@ -422,25 +428,40 @@ final class HUDModel: ObservableObject {
     func popComboPayout(base: Int, total: Int, size: CGSize) {
         earnings.append(Earning(id: nextId(), text: "$\(base)", color: UIPalette.earn,
                                 start: CGPoint(x: size.width / 2, y: size.height * 0.42), began: Date(), to: nil, up: true,
-                                tallyTo: total, tallyFrom: base))
+                                tallyTo: total, tallyFrom: base, amount: total))
     }
 
     /// Called by the earnings layer when a pop reaches the counter (`rollMoneyTo(fares.state.money, up)`).
-    func rollMoney(up: Bool) {
+    func rollMoney(up: Bool, ms: Double = 0) {
         let from = currentShownMoney()
         if from == money { return }
-        moneyRoll = MoneyRollState(id: nextId(), from: from, to: money, up: up, began: Date(), snap: false)
+        moneyRoll = MoneyRollState(id: nextId(), from: from, to: money, up: up, began: Date(), snap: false, ms: ms)
     }
 
     /// `resetRun` step 10: the counter straight to `money`, no roll.
     func resetMoney() {
         moneyRoll = MoneyRollState(id: nextId(), from: money, to: money, up: true, began: Date(), snap: true)
+        cash.reset()
+    }
+
+    /// main.js `burstIntoBills`: a payout's number comes apart into banknotes that fly to the pile, wiped
+    /// off left to right as they leave it, and the digits roll while they land. Nothing happens when
+    /// there is no pile to fly to (Reduce Motion), and the number makes the trip itself.
+    func burstIntoBills(_ id: Int) {
+        guard let i = earnings.firstIndex(where: { $0.id == id }), earnings[i].wipe == nil, earnings[i].to == nil, earnings[i].amount > 0 else { return }
+        let e = earnings[i]
+        // The number's box: 27px digits in the game's tabular face.
+        let width = CGFloat(String(e.amount).count + 1) * 17
+        let ms = cash.burst(CGRect(x: e.start.x - width / 2, y: e.start.y - 13, width: width, height: 26), amount: e.amount, total: money) { [weak self] rest in
+            self?.rollMoney(up: true, ms: rest)
+        }
+        if ms > 0 { earnings[i].wipe = (Date(), ms) }
     }
 
     func currentShownMoney(at now: Date = Date()) -> Int {
         let r = moneyRoll
         if r.snap { return r.to }
-        let dur = MoneyRoll.duration(r.to - r.from) / 1000
+        let dur = MoneyRoll.duration(r.to - r.from, r.ms) / 1000
         return MoneyRoll.value(from: r.from, to: r.to, t: now.timeIntervalSince(r.began) / dur)
     }
 
