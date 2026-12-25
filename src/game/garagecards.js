@@ -11,8 +11,11 @@ import { usd } from './garagebill.js';
  * big card up towards the taxi buys it: past `ARM` the card says to let go, short of it the card drops back.
  * Only the big one can be carried, so a part has always been seen on the taxi before it can be paid for.
  *
- * **The re-roll is a sealed pack**, last in the row: swiped up like a card, its top tears off and the next
- * four parts come out of it into the hand.
+ * **A tap turns the big card over**, and what the part does is written on the back.
+ *
+ * **The re-roll is a sealed pack**, last in the row, with its price on a holographic sticker. One corner of
+ * the foil stands up: pulled down (`RIP`), the front peels away with the finger, and past that it gives way
+ * and the next four parts come out of it into the hand.
  *
  * The pictures are the taxi's own parts, shot by tools/shopcards.mjs.
  */
@@ -34,9 +37,47 @@ const SETTLE = 140;       // ms a card has to be the big one before the taxi tri
 const SLOP = 7;           // px a finger may wander and still be a tap
 const ARM = 84;           // px up, at a phone's size, after which letting go buys it
 const FLICK = 0.75;       // px a ms, up: thrown, which buys it from any height
-const TEAR = 420;         // ms from the pack's top coming off to the cards coming out
+const RIP = 0.56;         // how far down the pack its corner has to come before it gives way, of its height
+const TEAR = 430;         // ms from that to the cards coming out
 const FLY = 190;          // ms from a card leaving the finger to it reaching the taxi
 const FIGHT = 3000;       // ms the taxi is left alone after a repair, which is a cloud with spanners in it
+
+/** The pack's outline in a card's px, with the teeth its top and bottom were cut with. */
+const OUTLINE = (() => {
+  const teeth = 24;
+  const deep = 5.5;
+  const edge = (y, tip) => Array.from({ length: teeth * 2 + 1 }, (_, i) => [(i * CARD.w) / (teeth * 2), i % 2 ? y : tip]);
+  return [...edge(0, deep), ...edge(CARD.h, CARD.h - deep).reverse()];
+})();
+const css = (points) => `polygon(${points.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(',')})`;
+/**
+ * The pack with its top right corner brought to `(x, y)`: the foil folds along the line half way between the
+ * two. `front` is what is still flat, and `flap` what has come away, seen from behind.
+ */
+function peeled(x, y) {
+  const n = [x - CARD.w, y];
+  const mid = [(x + CARD.w) / 2, y / 2];
+  const d2 = n[0] * n[0] + n[1] * n[1];
+  const side = ([a, b]) => (a - mid[0]) * n[0] + (b - mid[1]) * n[1];
+  const cut = (sign) => OUTLINE.flatMap((p, i) => {
+    const q = OUTLINE[(i + 1) % OUTLINE.length];
+    const a = side(p) * sign;
+    const b = side(q) * sign;
+    const u = a / (a - b);
+    return [...(a >= 0 ? [p] : []), ...((a >= 0) !== (b >= 0) ? [[p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]] : [])];
+  });
+  const flap = cut(-1).map((p) => { const k = (2 * side(p)) / d2; return [p[0] - n[0] * k, p[1] - n[1] * k]; });
+  return { front: cut(1), flap, mid };
+}
+/** A seal with a scalloped edge, in percent. */
+const SEAL = `polygon(${Array.from({ length: 72 }, (_, i) => {
+  const r = 47.5 + 2.5 * Math.cos((i / 72) * Math.PI * 2 * 18);
+  const a = (i / 72) * Math.PI * 2;
+  return `${(50 + r * Math.cos(a)).toFixed(1)}% ${(50 + r * Math.sin(a)).toFixed(1)}%`;
+}).join(',')})`;
+
+const CHECKS = `repeating-conic-gradient(${COLORS.ink} 0 25%, ${COLORS.taxi} 0 50%) 50% 50% / 28px 28px`;
+const INFO = '<svg viewBox="0 0 32 32"><path d="M16 15v8M16 9.2v.1"/></svg>';
 
 const CSS = `
 #garage-ui { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 4000; touch-action: none; overflow: hidden;
@@ -53,17 +94,25 @@ const CSS = `
 #garage-ui .gc-body { position: absolute; inset: 0; box-sizing: border-box; border-radius: 20px; background: ${COLORS.paper};
   box-shadow: 0 5px 0 rgba(10, 21, 38, .35), 0 0 0 1.5px rgba(10, 21, 38, .25); text-align: center; }
 #garage-ui .gc-art { position: absolute; left: 9px; right: 9px; top: 9px; height: 262px; border-radius: 13px; overflow: hidden; transition: height .2s; }
-#garage-ui .gc-big .gc-art { height: 204px; }
+#garage-ui .gc-big .gc-art { height: 228px; }
 #garage-ui .gc-art img { position: absolute; left: 50%; top: 50%; width: 214px; height: 214px; translate: -50% -50%; pointer-events: none; }
-#garage-ui .gc-big .gc-art img { width: 200px; height: 200px; }
 #garage-ui .gc-tag { position: absolute; left: 0; right: 0; bottom: 5px; font-size: 62px; line-height: 70px; font-weight: 700; letter-spacing: -1px; }
-#garage-ui .gc-text { position: absolute; left: 9px; right: 9px; top: 217px; bottom: 9px; display: flex; flex-direction: column; align-items: center; opacity: 0; }
+#garage-ui .gc-text { position: absolute; left: 9px; right: 9px; top: 241px; bottom: 9px; display: flex; flex-direction: column; align-items: center; opacity: 0; }
 #garage-ui .gc-big .gc-text { opacity: 1; transition: opacity .18s .08s; }
 #garage-ui .gc-big .gc-tag { opacity: 0; }
 #garage-ui .gc-name { font-size: 25px; line-height: 28px; font-weight: 700; letter-spacing: -.5px; white-space: nowrap; }
-#garage-ui .gc-does { font-size: 14px; line-height: 16px; font-weight: 500; color: ${COLORS.soft}; height: 32px; display: flex; align-items: center; text-wrap: balance; }
-#garage-ui .gc-does.warn { color: ${COLORS.redInk}; font-weight: 700; }
-#garage-ui .gc-price { font-size: 33px; line-height: 34px; font-weight: 700; letter-spacing: -.5px; }
+#garage-ui .gc-warn { position: absolute; left: 50%; bottom: 8px; translate: -50% 0; padding: 0 12px; border-radius: 8px; background: ${COLORS.paper}; color: ${COLORS.redInk}; font-size: 14px; line-height: 24px; font-weight: 700; white-space: nowrap; }
+#garage-ui .gc-card:not(.gc-big) .gc-warn, #garage-ui .gc-warn:empty { display: none; }
+#garage-ui .gc-info { position: absolute; right: 8px; top: 8px; width: 32px; height: 32px; border-radius: 50%; background: ${COLORS.paper}; opacity: 0; transition: opacity .18s; }
+#garage-ui .gc-big .gc-info { opacity: 1; }
+#garage-ui .gc-info svg { display: block; width: 100%; height: 100%; fill: none; stroke: ${COLORS.ink}; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+#garage-ui .gc-rear { position: absolute; inset: 0; box-sizing: border-box; padding: 24px; border-radius: 20px; visibility: hidden; border: 9px solid ${COLORS.paper}; background: ${CHECKS}; }
+#garage-ui .gc-rear > div { height: 100%; box-sizing: border-box; padding: 16px 12px 10px; border-radius: 10px; background: ${COLORS.paper}; display: flex; flex-direction: column; align-items: center; }
+#garage-ui .gc-rear .gc-name { font-size: 21px; line-height: 24px; }
+#garage-ui .gc-about { margin: 12px 0 auto; font-size: 17px; line-height: 22px; font-weight: 500; color: ${COLORS.soft}; text-wrap: balance; }
+#garage-ui .gc-back .gc-rear { visibility: visible; }
+#garage-ui .gc-back .gc-front { visibility: hidden; }
+#garage-ui .gc-price { margin-top: 2px; font-size: 33px; line-height: 34px; font-weight: 700; letter-spacing: -.5px; }
 #garage-ui .gc-hint { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: auto; font-size: 14px; line-height: 20px; font-weight: 700; color: ${COLORS.soft}; white-space: nowrap; }
 #garage-ui .gc-hint::before { content: ''; width: 8px; height: 8px; margin-top: 5px; box-sizing: border-box; border: solid currentColor; border-width: 3px 0 0 3px; transform: rotate(45deg); animation: gc-up 1.3s ease-in-out infinite; }
 @keyframes gc-up { 50% { transform: translateY(-4px) rotate(45deg); } }
@@ -71,16 +120,31 @@ const CSS = `
 #garage-ui .gc-no .gc-hint, #garage-ui .gc-no .gc-tag { color: ${COLORS.redInk}; }
 #garage-ui .gc-no .gc-hint::before { display: none; }
 #garage-ui .gc-pack img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#garage-ui .gc-foil, #garage-ui .gc-lip { position: absolute; inset: 0; filter: drop-shadow(0 5px 0 rgba(10, 21, 38, .35)); }
-#garage-ui .gc-foil img { clip-path: inset(9% 0 0 0); }
-#garage-ui .gc-lip { transform-origin: 100% 9%; }
-#garage-ui .gc-lip img { clip-path: inset(0 0 91% 0); }
-#garage-ui .gc-torn .gc-lip { animation: gc-tear .42s cubic-bezier(.5,0,.8,.6) forwards; }
-@keyframes gc-tear { 45% { transform: rotate(16deg); } 100% { transform: translate(120px, 260px) rotate(150deg); opacity: 0; } }
-#garage-ui .gc-pack .gc-tag { left: auto; right: -14px; bottom: -8px; min-width: 122px; padding: 0 16px; border-radius: 22px; box-sizing: border-box; background: ${COLORS.paper}; transform: rotate(-5deg); text-align: center; }
-#garage-ui .gc-pack .gc-text { left: 22px; right: 22px; top: auto; bottom: 13px; height: 62px; border-radius: 12px; background: ${COLORS.paper}; justify-content: center; }
-#garage-ui .gc-pack .gc-name, #garage-ui .gc-pack .gc-does { display: none; }
-#garage-ui .gc-pack .gc-hint { margin: 0; }
+#garage-ui .gc-wrap { position: absolute; inset: 0; filter: drop-shadow(0 5px 0 rgba(10, 21, 38, .35)); }
+#garage-ui .gc-inside, #garage-ui .gc-foil { position: absolute; inset: 0; }
+#garage-ui .gc-inside { background: linear-gradient(100deg, #7d8694, #aab2bf 40%, #6d7684); clip-path: ${css(OUTLINE)}; }
+#garage-ui .gc-inside i { position: absolute; left: 15px; right: 15px; top: 26px; bottom: 14px; box-sizing: border-box; border: 8px solid ${COLORS.paper}; border-radius: 16px; background: ${CHECKS}; box-shadow: 0 0 0 1.5px rgba(10, 21, 38, .3); }
+#garage-ui .gc-inside i:nth-child(1) { transform: rotate(3deg); }
+#garage-ui .gc-inside i:nth-child(2) { transform: rotate(-2.4deg); }
+#garage-ui .gc-empty .gc-inside i { display: none; }
+#garage-ui .gc-flap { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; filter: drop-shadow(-2px 5px 4px rgba(10, 21, 38, .45)); }
+#garage-ui .gc-card:not(.gc-big) .gc-flap { display: none; }
+#garage-ui .gc-seal { position: absolute; right: 8px; bottom: 53px; width: 98px; height: 98px; transform: rotate(-9deg); filter: drop-shadow(0 2px 1px rgba(10, 21, 38, .5)); transition: scale .2s; transform-origin: 100% 100%; }
+#garage-ui .gc-card:not(.gc-big) .gc-seal { scale: 1.42; }
+#garage-ui .gc-holo { position: absolute; inset: 0; clip-path: ${SEAL};
+  background:
+    linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .95) 49%, rgba(255, 255, 255, .2) 54%, transparent 62%) var(--glare, 40%) 0 / 300% 100%,
+    repeating-conic-gradient(from calc(var(--turn, 20deg) * -2) at 30% 25%, rgba(255, 255, 255, .42) 0 1deg, transparent 7deg 20deg),
+    repeating-radial-gradient(circle at 70% 80%, rgba(255, 255, 255, .22) 0 1px, transparent 2px 6px),
+    conic-gradient(from var(--turn, 20deg) at 45% 55%, #ff2f9e, #ffb400, #c6f500, #00d98b, #00b4ff, #7a4dff, #ff2f9e, #ffb400, #2be88f, #00b4ff, #a63dff, #ff2f9e); }
+#garage-ui .gc-holo::after { content: ''; position: absolute; inset: 7px; border-radius: 50%; border: 2.5px solid #fff; }
+#garage-ui .gc-seal b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 40px; font-weight: 700; letter-spacing: -1.5px; color: ${COLORS.ink};
+  -webkit-text-stroke: 7px #fff; paint-order: stroke fill; }
+#garage-ui .gc-seal b.gc-long { font-size: 33px; }
+#garage-ui .gc-pack .gc-hint { position: absolute; left: 50%; bottom: 21px; translate: -50% 0; margin: 0; padding: 0 12px; line-height: 27px; border-radius: 8px; background: ${COLORS.paper}; opacity: 0; transition: opacity .18s; }
+#garage-ui .gc-pack.gc-big .gc-hint { opacity: 1; }
+#garage-ui .gc-pack .gc-hint::before { transform: rotate(225deg); margin-top: -5px; animation-name: gc-down; }
+@keyframes gc-down { 0%, 100% { transform: rotate(225deg); } 50% { transform: translateY(4px) rotate(225deg); } }
 #garage-ui .gc-shake { animation: gc-shake .32s ease-out; }
 @keyframes gc-shake { 20% { transform: translateX(9px); } 45% { transform: translateX(-7px); } 70% { transform: translateX(4px); } }
 @media (prefers-reduced-motion: reduce) { #garage-ui *, #garage-ui { animation: none !important; transition: none !important; } }
@@ -124,6 +188,7 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
   let spill = false;     // the next hand comes out of the pack
   /** Where everything goes, in px, for this size of screen. */
   let plan = { k: 1, big: { x: 0, y: 0, s: 1 }, row: { x0: 0, x1: 1, y: 0, s: SMALL }, taxi: { x: 0, y: 0 }, h: 1 };
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const picked = () => cards[at];
   const go = (i) => {
     const n = Math.max(0, Math.min(cards.length - 1, i));
@@ -137,12 +202,15 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
     const el = document.createElement('div');
     el.className = id === PACK ? 'gc-card gc-pack' : 'gc-card';
     el.setAttribute('role', 'button');
-    const text = '<div class="gc-text"><div class="gc-name"></div><div class="gc-does"></div><div class="gc-price"></div><div class="gc-hint"></div></div><div class="gc-tag"></div>';
     const img = `<img alt="" draggable="false" src="${picture(id)}">`;
-    el.innerHTML = id === PACK ? `<div class="gc-foil">${img}</div><div class="gc-lip">${img}</div>${text}`
-      : `<div class="gc-body"><div class="gc-art" style="background:${COLORS[partOf(id)?.kind ?? id]}">${img}</div>${text}</div>`;
+    el.innerHTML = id === PACK
+      ? `<div class="gc-wrap"><div class="gc-inside"><i></i><i></i></div><div class="gc-foil">${img}<div class="gc-seal"><div class="gc-holo"></div><b class="gc-price"></b></div><div class="gc-hint"></div></div></div>
+        <svg class="gc-flap"><defs><linearGradient id="gc-silver" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#6f7886"/><stop offset=".16" stop-color="#f4f7fb"/><stop offset=".5" stop-color="#b3bbc8"/><stop offset=".72" stop-color="#e6ebf2"/><stop offset="1" stop-color="#98a1af"/></linearGradient></defs><polygon fill="url(#gc-silver)"/></svg>`
+      : `<div class="gc-body"><div class="gc-front"><div class="gc-art" style="background:${COLORS[partOf(id)?.kind ?? id]}">${img}<div class="gc-info">${INFO}</div><div class="gc-warn"></div></div>
+          <div class="gc-text"><div class="gc-name"></div><div class="gc-price"></div><div class="gc-hint"></div></div><div class="gc-tag"></div></div>
+        <div class="gc-rear"><div><div class="gc-name"></div><div class="gc-about"></div><div class="gc-price"></div><div class="gc-hint"></div></div></div></div>`;
     hand.append(el);
-    return { id, el, row: null, tilt: crooked(id), pos: null, wait: 0 };
+    return { id, el, row: null, tilt: crooked(id), pos: null, wait: 0, over: false, turn: 0, nudge: 0, corner: id === PACK ? { x: 0, y: 0 } : null };
   }
 
   /** Where card `i` belongs. The row closes up over the one that is picked up. */
@@ -158,6 +226,32 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
   }
   const put = (el, { x, y, s, r }) => { el.style.transform = `translate(${x - CARD.w / 2}px, ${y - CARD.h / 2}px) rotate(${r}deg) scale(${s})`; };
   const ease = (pos, to, u) => { for (const key of ['x', 'y', 's', 'r']) pos[key] += (to[key] - pos[key]) * u; };
+
+  /** The pack's corner where the finger has it, or standing up a little by itself to be found. */
+  function foil(c, i, dt, now) {
+    const s = plan.big.s;
+    const lift = calm() ? 0 : Math.max(0, Math.sin(now / 420)) ** 3 * 7;
+    const to = busy?.card === c ? { x: -CARD.w * 0.7, y: CARD.h * 2.4 }
+      : i !== at ? { x: -1, y: 1 }
+        : drag?.tear ? { x: Math.max(-CARD.w * 0.8, Math.min(20, drag.dx / s)) - Math.min(80, 40 + (drag.dy / s) * 0.3), y: 46 + drag.dy / s }
+          : { x: -40 - lift - c.nudge, y: 46 + lift + c.nudge };
+    c.nudge *= Math.exp(-dt * 7);
+    const u = 1 - Math.exp(-dt * (drag?.tear ? 40 : busy?.card === c ? 7 : 13));
+    c.corner.x += (to.x - c.corner.x) * u;
+    c.corner.y += (to.y - c.corner.y) * u;
+    const { front, flap, mid } = peeled(CARD.w + Math.min(-0.5, c.corner.x), Math.max(0.5, c.corner.y));
+    c.el.querySelector('.gc-foil').style.clipPath = css(front.length ? front : [[0, 0]]);
+    c.el.querySelector('polygon').setAttribute('points', flap.map((q) => q.map((v) => v.toFixed(1)).join()).join(' '));
+    const sheen = c.el.querySelector('linearGradient');
+    sheen.setAttribute('x1', mid[0]); sheen.setAttribute('y1', mid[1]);
+    sheen.setAttribute('x2', CARD.w + c.corner.x); sheen.setAttribute('y2', c.corner.y);
+    if (i !== at) return;
+    // The sticker catches the light as the pack moves, and a little by itself.
+    const tip = c.pos.r * 9 + c.pos.x * 0.25 + c.corner.y * 0.5 + (calm() ? 0 : now * 0.012);
+    const holo = c.el.querySelector('.gc-holo');
+    holo.style.setProperty('--turn', `${tip.toFixed(1)}deg`);
+    holo.style.setProperty('--glare', `${(50 + 50 * Math.sin(tip * 0.045)).toFixed(1)}%`);
+  }
 
   function lay(dt, now) {
     const away = root.classList.contains('away');
@@ -176,6 +270,19 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
         ease(c.pos, to, 1 - Math.exp(-dt * 14));
       }
       put(c.el, c.pos);
+      if (c.corner) foil(c, i, dt, now);
+      else {
+        // Over it goes; a card that is put down is put down face up.
+        if (i !== at) c.over = false;
+        const was = c.turn;
+        c.turn += (Number(c.over) - c.turn) * (calm() ? 1 : 1 - Math.exp(-dt * 13));
+        if (Math.abs(c.turn - Number(c.over)) < 0.004) c.turn = Number(c.over);
+        if (c.turn !== was) {
+          const a = c.turn * 180;
+          c.el.firstChild.style.transform = c.turn ? `perspective(900px) rotateY(${a > 90 ? a - 180 : a}deg)` : '';
+          c.el.classList.toggle('gc-back', a > 90);
+        }
+      }
       c.el.style.zIndex = String(i === at ? 30 : 10 + i);
       c.el.classList.toggle('gc-big', i === at);
     });
@@ -188,29 +295,30 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
       return false;
     });
   }
-  const verb = (id) => (id === PACK ? 'open' : id === REPAIR_ID ? 'repair' : 'buy');
+  const verb = (id) => (id === REPAIR_ID ? 'repair' : 'buy');
   const short = (c) => c.row.price > c.row.have;
   function words() {
     cards.forEach((c, i) => {
       if (!c.row) return;
-      const { name, does, price, warn, have } = c.row;
-      const set = (at_, text) => { c.el.querySelector(at_).textContent = text; };
+      const { name, about, price, warn, have } = c.row;
+      const set = (at_, text) => { for (const el of c.el.querySelectorAll(at_)) el.textContent = text; };
       set('.gc-name', name);
-      set('.gc-does', warn ?? does.join(' '));
+      set('.gc-about', about);
+      set('.gc-warn', warn ?? '');
       set('.gc-price', usd(price));
+      if (c.corner) c.el.querySelector('.gc-price').classList.toggle('gc-long', price >= 100);
       set('.gc-tag', usd(price));
       const armed = i === at && Boolean(drag?.armed);
-      set('.gc-hint', short(c) ? `${usd(price - have)} short` : armed ? `Let go to ${verb(c.id)}` : `Swipe up to ${verb(c.id)}`);
-      c.el.querySelector('.gc-does').classList.toggle('warn', Boolean(warn));
+      set('.gc-hint', short(c) ? `${usd(price - have)} short` : c.id === PACK ? 'Pull the corner down' : armed ? `Let go to ${verb(c.id)}` : `Swipe up to ${verb(c.id)}`);
       c.el.classList.toggle('gc-no', short(c));
       c.el.classList.toggle('gc-armed', armed);
       c.el.tabIndex = i === at ? 0 : -1;
-      c.el.setAttribute('aria-label', `${name}, ${usd(price)}. ${warn ?? does.join(' ')}`);
+      c.el.setAttribute('aria-label', `${name}, ${usd(price)}. ${about}${warn ? ` ${warn}` : ''}`);
     });
   }
   function shake() {
     const c = picked();
-    const el = c?.el.querySelector(c.id === PACK ? '.gc-foil' : '.gc-body');
+    const el = c?.el.querySelector(c.id === PACK ? '.gc-wrap' : '.gc-front');
     if (!el) return;
     el.classList.remove('gc-shake');
     void el.offsetWidth;
@@ -221,14 +329,20 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
     asked = id;
     onPick(id === PACK ? null : id);
   }
-  /** The big card, bought: it goes to the taxi, or its top comes off, and then it is paid for. */
+  /** Turn the big card over. The pack only shows where it opens. */
+  function flip() {
+    const c = picked();
+    if (!c || busy) return;
+    if (c.corner) c.nudge = 30;
+    else c.over = !c.over;
+  }
+  /** The big card, bought: it goes to the taxi, or its front comes off, and then it is paid for. */
   function buy() {
     const card = picked();
     if (!card?.row || busy || paidNow || root.classList.contains('away')) return;
     if (short(card)) { shake(); return; }
     const now = performance.now();
     if (card.id === PACK) {
-      card.el.classList.add('gc-torn');
       busy = { card, to: { ...plan.big, r: 0 }, until: now + TEAR, run: onRoll };
       return;
     }
@@ -253,7 +367,9 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
     const row = e.clientY > plan.row.y - (CARD.h * plan.row.s) / 2 - 8;
     drag = {
       id: e.pointerId, x: e.clientX, x0: e.clientX, y0: e.clientY, t: e.timeStamp, vx: 0, vy: 0, px: e.clientX, py: e.clientY,
-      on, big: on === at && on >= 0, cards: on >= 0 || row, from: at, dx: 0, dy: 0, up: 0, nudge: 0, lift: false, browse: false, armed: false,
+      on, big: on === at && on >= 0, cards: on >= 0 || row, from: at, dx: 0, dy: 0, up: 0, nudge: 0, lift: false, tear: false, browse: false, armed: false,
+      // Taken hold of low down, the foil comes further than the finger, or it would run out of screen first.
+      pull: Math.max(1, Math.min(2.4, (CARD.h * plan.big.s * RIP + 12) / Math.max(1, plan.h - 24 - e.clientY))),
     };
     root.setPointerCapture(e.pointerId);
     if (!drag.cards) onDrag(0, true);
@@ -267,10 +383,19 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
     if (!drag.cards) { onDrag(e.clientX - drag.x, true); drag.x = e.clientX; return; }
     const dx = e.clientX - drag.x0;
     const dy = e.clientY - drag.y0;
-    if (!drag.lift && !drag.browse) {
+    if (!drag.lift && !drag.browse && !drag.tear) {
       if (Math.hypot(dx, dy) < SLOP) return;
-      if (drag.big && !busy && !paidNow && dy < 0 && -dy > Math.abs(dx) * 0.55) drag.lift = true;
+      const pack = drag.big && picked().id === PACK;
+      if (pack && !busy && !paidNow && dy > Math.abs(dx) * 0.55) drag.tear = true;
+      else if (drag.big && !pack && !busy && !paidNow && dy < 0 && -dy > Math.abs(dx) * 0.55) drag.lift = true;
       else drag.browse = true;
+    }
+    if (drag.tear) {
+      const give = short(picked()) ? 0.14 : drag.pull;
+      drag.dx = dx * Math.min(1, give); drag.dy = Math.max(0, dy) * give;
+      // Past here it gives way by itself, as foil does.
+      if (drag.dy > CARD.h * plan.big.s * RIP) { drag = null; buy(); }
+      return;
     }
     if (drag.lift) {
       // One that can't be paid for comes up a little way and no further.
@@ -292,6 +417,7 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
     const live = e.type === 'pointerup' && e.timeStamp - d.t < 80;
     drag = null;
     if (!d.cards) { onDrag(0, false); return; }
+    if (d.tear) { if (short(picked())) shake(); return; }
     if (d.lift) {
       words();
       if (e.type === 'pointerup' && (d.armed || (live && -d.vy > FLICK && d.dy < -24 * plan.k) || short(picked()))) buy();
@@ -299,11 +425,14 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
     }
     if (d.browse) {
       // A short flick is still one card.
-      if (live && at === d.from && Math.abs(d.vx) > 0.35) go(at - Math.sign(d.vx));
+      if (d.big && picked()?.corner && Math.abs(e.clientY - d.y0) > Math.abs(e.clientX - d.x0)) flip();
+      else if (live && at === d.from && Math.abs(d.vx) > 0.35) go(at - Math.sign(d.vx));
       else if (d.on >= 0 && !d.big && at === d.from && Math.abs(e.clientX - d.x0) < 20) go(d.on);
       return;
     }
-    if (e.type === 'pointerup' && d.on >= 0) go(d.on);
+    if (e.type !== 'pointerup' || d.on < 0) return;
+    if (d.big && d.on === at) flip();
+    else go(d.on);
   };
   root.addEventListener('pointerup', drop);
   root.addEventListener('pointercancel', drop);
@@ -323,6 +452,7 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
     if (e.key === 'Escape') onExit();
     else if (e.key === 'ArrowLeft') go(at - 1);
     else if (e.key === 'ArrowRight') go(at + 1);
+    else if (e.key === ' ' && !e.repeat) { e.preventDefault(); flip(); }
     else if ((e.key === 'Enter' || e.key === 'ArrowUp') && !e.repeat) { e.preventDefault(); if (e.key === 'Enter' && document.activeElement?.classList.contains('gc-exit')) onExit(); else buy(); }
   };
   for (const type of ['keydown', 'keyup']) window.addEventListener(type, keys, { capture: true });
@@ -336,13 +466,15 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
     const step = fresh('right', p.buttons[15]?.pressed || x > 0.6) - fresh('left', p.buttons[14]?.pressed || x < -0.6);
     if (step) go(at + step);
     if (fresh('a', p.buttons[0]?.pressed)) buy();
+    if (fresh('x', p.buttons[2]?.pressed)) flip();
     if (fresh('b', p.buttons[1]?.pressed)) onExit();
   }
 
   /** Out of the hand: a bought card is already at the taxi, and anything else drops off the bottom. */
   function discard(c, now) {
     const sold = busy?.card === c && c.id !== PACK;
-    c.el.classList.remove('gc-big');
+    if (c.id === PACK) c.el.classList.add('gc-empty');
+    else c.el.classList.remove('gc-big');
     c.el.style.zIndex = '40';
     c.el.style.pointerEvents = 'none';
     const pos = c.pos ?? { x: 0, y: plan.h * 2, s: 0.1, r: 0 };
@@ -406,7 +538,7 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
     draw({ rows, cash: have, roll, paid }) {
       const now = performance.now();
       const list = rows.filter((r) => r.price !== null && !r.sold).map((r) => ({ ...r, have }));
-      if (roll !== null) list.push({ id: PACK, name: 'New parts', does: ['Four other parts'], price: roll, sold: false, warn: null, have });
+      if (roll !== null) list.push({ id: PACK, name: 'New parts', about: 'Four other parts.', price: roll, sold: false, warn: null, have });
       const fresh = !cards.length && !gone.length;
       const before = cards;
       // A roll's own pack is spent: the one at the end of the new hand is another.

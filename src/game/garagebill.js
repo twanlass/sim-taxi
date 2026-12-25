@@ -105,6 +105,7 @@ export function billRows({ offer, own, health, on = null, sold = [], flat = null
       id, price, on: id === on, sold: sold.includes(id),
       name: part ? part.name : 'Repairs',
       does: part ? part.does : ['Good as new'],
+      about: part ? part.about : 'Knocks out every dent and fills your HP back up.',
       warn: old ? `Replaces ${partOf(old).short}` : null,
       text: sold.includes(id) ? 'Paid' : price === null ? 'OK' : usd(price),
     };

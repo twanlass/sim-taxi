@@ -26,23 +26,33 @@
 
 export const REPAIR_ID = 'repair';
 /**
- * `does` is the invoice's two short lines. `built` is whether the part works on the street yet: the
+ * `does` is the invoice's two short lines, and `about` the back of the card. `built` is whether the part works on the street yet: the
  * offer only draws from those, so nothing is sold that does nothing. **Prices are a first guess.**
  * `spot` is a place on the taxi with room for one part (Tyler, 2026-12-25: "One at a time" on the back of the
  * roof; the trunk works the same way, for the magnet and the ejector seat). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
  * invoice calls that. A part that was replaced is for sale again.
  */
 export const PARTS = Object.freeze([
-  { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 120, does: ['Bumps cost', 'half the HP'], built: true },
-  { id: 'engine', name: 'Hot rod motor', kind: 'useful', cost: 180, does: ['Faster gas,', 'faster Loco'], built: true },
-  { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 120, does: ['Hold a drift,', 'bigger boost'], built: true },
-  { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 200, does: ['Punches cars', 'out of the way'], built: true },
-  { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 200, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet', built: true },
-  { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 150, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector', built: true },
-  { id: 'cham', name: 'Chameleon', kind: 'fun', cost: 150, does: ['Cops lose you', 'twice as fast'], built: true },
-  { id: 'goose', name: 'Roof goose', kind: 'fun', cost: 90, does: ['Its squawk', 'stuns cops'], spot: 'roof', short: 'goose', built: true },
-  { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 60, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco', built: true },
-  { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 60, does: ['A very', 'big hat'], built: true },
+  { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 120, does: ['Bumps cost', 'half the HP'],
+    about: 'Small hits cost half the HP. A big crash still wrecks you.', built: true },
+  { id: 'engine', name: 'Hot rod motor', kind: 'useful', cost: 180, does: ['Faster gas,', 'faster Loco'],
+    about: 'Quicker off the line, and a higher top speed. Loco Mode is faster too.', built: true },
+  { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 120, does: ['Hold a drift,', 'bigger boost'],
+    about: 'Keep holding a drift and the sparks change color. The longer you hold it, the bigger the boost.', built: true },
+  { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 200, does: ['Punches cars', 'out of the way'],
+    about: 'Punches the car in front out of your way before you hit it. Ready again in under a second.', built: true },
+  { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 200, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet',
+    about: 'Pulls riders off the curb from down the street. They hang on the back for the ride.', built: true },
+  { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 150, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector',
+    about: 'Riders sit out on your trunk. Get close and they blast off into their building.', built: true },
+  { id: 'cham', name: 'Chameleon', kind: 'fun', cost: 150, does: ['Cops lose you', 'twice as fast'],
+    about: 'Cops lose track of you twice as fast. New colors every shift.', built: true },
+  { id: 'goose', name: 'Roof goose', kind: 'fun', cost: 90, does: ['Its squawk', 'stuns cops'], spot: 'roof', short: 'goose',
+    about: 'When a cop gets close it squawks, and stuns them for a few seconds.', built: true },
+  { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 60, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco',
+    about: 'People on the sidewalk stop and dance as you drive by.', built: true },
+  { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 60, does: ['A very', 'big hat'],
+    about: "It doesn't do anything. It's a very big hat.", built: true },
 ].map((p) => Object.freeze(p)));
 /** What fitting `id` to a taxi with `parts` would take off it: another part's id, or null. */
 export function replaces(parts, id) {
