@@ -121,6 +121,7 @@ import { createGlove, gloveStretch, gloveCock, partsFromUrl } from '../src/game/
 import { createMagnet, MAGNET_REACH } from '../src/game/magnet.js';
 import { createEjector, EJECT_REACH, hatchSwing } from '../src/game/ejector.js';
 import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
+import { discoBallGeometry } from '../src/geometry/rooftoys.js';
 import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
 import { createTaxiDamage } from '../src/game/taxidamage.js';
@@ -3797,7 +3798,45 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     on = false;
     disco.update(1 / 60);
     check('the mirror ball gets everyone near it dancing, lights the road face up, and stops when it comes off',
-      near && up > 0.99 && !dancingAt(1, 0) && !disco.mesh.visible);
+      near && up > 0.99 && !dancingAt(1, 0) && !disco.mesh.visible && !disco.stars.mesh.visible);
+
+    // Its tiles: each one flat, facing out, and wound to be seen from outside. Hand-written triangles, so the
+    // winding is worked out here (CLAUDE.md).
+    const g = discoBallGeometry();
+    const { position, normal } = g.attributes;
+    const [a, b, c, n, wound] = Array.from({ length: 5 }, () => new THREE.Vector3());
+    let inside = 0; let bent = 0;
+    for (let i = 0; i < position.count; i += 3) {
+      a.fromBufferAttribute(position, i); b.fromBufferAttribute(position, i + 1); c.fromBufferAttribute(position, i + 2);
+      wound.crossVectors(b.clone().sub(a), c.clone().sub(a));
+      if (wound.length() < 1e-9) continue;
+      n.fromBufferAttribute(normal, i);
+      if (wound.dot(a) <= 0 || n.dot(wound.normalize()) < 0.9) inside += 1;
+      if (n.distanceTo(new THREE.Vector3().fromBufferAttribute(normal, i + 1)) > 1e-6) bent += 1;
+    }
+    check('the mirror ball\'s tiles face out and each is one flat mirror', inside === 0 && bent === 0, `${inside} reversed, ${bent} bent`);
+
+    // Its light on a wall: a made-up block with a face 9 units up-screen of the road, set back inside its cell.
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(60, 8, 6));
+    wall.position.set(0, 4, -12.2);         // its +Z face is at -9.2, 0.2 inside the cell that ends at -9
+    setCityOccluders(wall);
+    on = true;
+    const lit = createDisco({ scene: new THREE.Scene(), taxi, fitted: () => on, walls: () => [wall] });
+    const m = new THREE.Matrix4(); const at = new THREE.Vector3(); const q = new THREE.Quaternion(); const s = new THREE.Vector3();
+    let onWall = 0; let adrift = 0;
+    for (let f = 0; f < 120; f++) {
+      lit.update(1 / 30);
+      for (let k = 0; k < lit.mesh.count; k++) {
+        lit.mesh.getMatrixAt(k, m); m.decompose(at, q, s);
+        if (s.x < 1e-6 || at.z > -8) continue;
+        const face = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+        const off = at.z + 9.2;
+        if (face.z > 0.99 && off > 0.03 && off < 0.2 && at.y > 0 && at.y < 8) onWall += 1; else adrift += 1;
+      }
+    }
+    clearCityOccluders();
+    on = false; lit.update(1 / 60);
+    check('the mirror ball\'s spots climb a wall and lie flat on it', onWall > 100 && adrift === 0, `${onWall} on it, ${adrift} in the air`);
   }
 }
 
@@ -5543,8 +5582,9 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // shell's material whether fitted or not: the bar, the motor and four dress wheels, sixteen.
       // And the two back doors that swing open for a rider (`openDoor`, geometry/streettaxi.js): eighteen.
       // And the boxing glove's coil, fist and plate (geometry/boxingglove.js), twenty-one, the rider magnet and
-      // its mount, twenty-three, and the ejector seat's hatch and its lid, twenty-five. The roof's take it to thirty-two.
-      moved.filter(Boolean).length === 32
+      // its mount, twenty-three, and the ejector seat's hatch and its lid, twenty-five. The roof's take it to thirty-one:
+      // not the mirror ball, whose tiles have no paint to light.
+      moved.filter(Boolean).length === 31
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);

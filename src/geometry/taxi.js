@@ -21,6 +21,7 @@ import {
   GOOSE, ROOF_BACK, ROOF_FRONT, DISCO, DISCO_R, gooseBodyGeometry, gooseNeckGeometry, gooseHeadGeometry,
   gooseJawGeometry, discoPostGeometry, discoBallGeometry, sombreroGeometry,
 } from './rooftoys.js';
+import { mirrorBallMaterial } from './mirrorball.js';
 import { HATCH, hatchFrameGeometry, hatchLidGeometry } from './ejectorseat.js';
 import { magnetGeometry, magnetMountGeometry, MAGNET_FOOT } from './magnet.js';
 import { flexTo } from './flex.js';
@@ -805,6 +806,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   const discoPost = mesh('taxi-part-disco', discoRig);
   const discoBall = mesh('taxi-part-disco-ball', discoRig);
   discoBall.position.y = DISCO.up;
+  // The one part that is not on the shell's paint: a tile is a mirror, and shows the street (or the garage).
+  discoBall.material = mirrorBallMaterial();
   const sombrero = mesh('taxi-part-sombrero');
   const signX = sign?.anchor.position.x ?? 0;
   const poseGoose = ({ yaw = 0, pitch = 1.25, neck = GOOSE.rest, jaw = 0, level = 1, head = 1 } = {}) => {

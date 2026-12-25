@@ -4682,8 +4682,13 @@ goose.listen('stun', (hit) => {
   haptic('bump');
 });
 // The disco ball (shop part `disco`, game/disco.js).
+const discoBall = traffic.taxiPartMesh('disco')?.getObjectByName('taxi-part-disco-ball');
 const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.disco > 0, setSpin: traffic.spinDisco,
-  back: -(DISCO.x - Math.sin(DISCO.tilt) * DISCO.up) * TAXI_SCALE });
+  back: -(DISCO.x - Math.sin(DISCO.tilt) * DISCO.up) * TAXI_SCALE,
+  ballAt: (out) => discoBall?.getWorldPosition(out), sun: sun.position, cars: () => traffic.cars,
+  walls: () => [city.mesh, city.domeMesh, ...(garage?.meshes ?? []), ...(burger?.meshes ?? []), vet?.shell],
+  // Night off the sun's own power, as the helicopter's searchlight reads it; a storm by the headlights.
+  dark: () => Math.max(1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6), taxiNow ? runningLightsAt(traffic.taxi.x, traffic.taxi.z) : runningLevel) });
 // The seat fires: smoke round the hatch, a kick, a trail behind them, and dust where they go in.
 ejector.listen('launch', ({ x, y, z }) => {
   dust.burst(x, z, 0, 10, 0.45, { y });
@@ -12613,6 +12618,8 @@ window.__taxi = {
   paparazzi,
   /** The trip back to the depot for repairs — `depotRun.send()` is the tap on the garage. */
   depotRun,
+  /** The disco ball's light: its spots, its stars. See game/disco.js. */
+  disco,
   /** The glint off the fender on the way out of the garage — see game/glint.js. Null under `?glint=classic`. */
   glint,
   /** The depot's tip card — `newMove.open('repair')` opens it. See game/repairclip.js. */

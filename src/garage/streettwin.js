@@ -14,6 +14,9 @@ import { PARTS } from '../game/upgrades.js';
 import { color } from '../palette.js';
 import { FINISH } from '../util/geo.js';
 import { scrapePaint } from './scrapes.js';
+import { mirrorBallMaterial } from '../geometry/mirrorball.js';
+import { DISCO_R } from '../geometry/rooftoys.js';
+import { createSparkles } from '../game/sparkles.js';
 import { closeUpSign, RIM_LAYER, ROOM_LOOKUP, ROOM_FINISH, ROOM_SHINE, ROOM_REFLECT } from './taximid.js';
 
 // Where the motor grows from: the middle of the hole it stands in, on the hood.
@@ -72,6 +75,13 @@ export function createStreetTwin({ mid, kit }) {
   const bumperHome = mid.front.position.clone();
 
   reflectRoom(shell.material, mid.livery);
+  // The mirror ball shows the room in its tiles, turns, and throws its stars (`turnDisco`).
+  const discoBall = find('taxi-part-disco-ball');
+  discoBall.material = mirrorBallMaterial({ room: mid.livery.tRoom });
+  const stars = createSparkles({ count: 4, every: 0.3 });
+  stars.mesh.visible = false;
+  const ballAt = new THREE.Vector3();
+  let discoTurn = 0;
   const shined = new WeakSet();
   const shine = () => stand.traverse((o) => {
     if (!o.isMesh || o.material !== shell.material || shined.has(o.geometry)) return;
@@ -134,12 +144,25 @@ export function createStreetTwin({ mid, kit }) {
     mesh.position.y += y;
   };
   let wearing = '';
+  let fittedParts = {};
   // Where each part the close-up car has no model of stands once it is on.
   const home = new Map();
 
   return {
     group: stand,
     taxi,
+    /** The mirror ball's stars, in the room's own space. */
+    stars: stars.mesh,
+    /** Turn the ball and its stars on, `face` being the camera's own quaternion. Slower than on the street. */
+    turnDisco(dt, face) {
+      const on = Boolean(fittedParts.disco) && discoBall.scale.x > 0;
+      stars.mesh.visible = on;
+      if (!on) return;
+      taxi.spinDisco(discoTurn += dt * 0.7);
+      discoBall.getWorldPosition(ballAt);
+      const radius = DISCO_R * discoBall.getWorldScale(v).x;
+      stars.update(dt, { at: ballAt, radius, face, size: 0.75 });
+    },
     /** Where the side pipes end and which way they point, for the four flames: two to a pipe. */
     mouths: [-1, 1].flatMap((s) => SIDE_PIPE.mouths.map(([x, out]) => (
       { at: new THREE.Vector3(x, SIDE_PIPE.y, s * out), to: new THREE.Vector3(-1, 0.02, s * Math.tan(SIDE_PIPE.splay)).normalize() }))),
@@ -156,6 +179,7 @@ export function createStreetTwin({ mid, kit }) {
       if (key !== wearing) {
         wearing = key;
         taxi.setParts(next);
+        fittedParts = next;
         shell.geometry.setDrawRange(0, bodyOnly);
         for (const w of rears) w.visible = !next.tyres;
         shine();

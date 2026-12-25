@@ -739,6 +739,14 @@ export const PALETTE = {
   discoBlue: '#4FC3FF',
   discoGold: '#FFC94A',
   discoGreen: '#5CF08B',
+  // What the ball's tiles see of the street (geometry/mirrorball.js): deeper than the real thing, since a
+  // tile next to a white one is what makes it flash.
+  discoGrout: '#14161C',
+  discoHaze: '#F4EFE4',
+  discoRoad: '#59606C',
+  discoWallA: '#C98A5E',
+  discoWallB: '#5E6E8C',
+  discoWallC: '#E3CFA8',
   sombreroStraw: '#E2B45C',
   sombreroRed: '#D2382B',
   sombreroGreen: '#2F9E5B',
