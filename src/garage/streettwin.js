@@ -13,10 +13,10 @@ import { isGhostPart } from '../geometry/ghostoutline.js';
 import { PARTS } from '../game/upgrades.js';
 import { color } from '../palette.js';
 import { FINISH } from '../util/geo.js';
-import { scrapePaint } from './scrapes.js';
 import { mirrorBallMaterial } from '../geometry/mirrorball.js';
 import { DISCO_R } from '../geometry/rooftoys.js';
 import { createSparkles } from '../game/sparkles.js';
+import { scrapePaint } from './scrapes.js';
 import { closeUpSign, RIM_LAYER, ROOM_LOOKUP, ROOM_FINISH, ROOM_SHINE, ROOM_REFLECT } from './taximid.js';
 
 // Where the motor grows from: the middle of the hole it stands in, on the hood.

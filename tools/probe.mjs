@@ -5580,10 +5580,10 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // take its own with it: eight. And the two wing mirrors (geometry/mirrors.js), one mesh a side
       // so a flank hit can take one: ten. And what the garage bolts on (geometry/taxiparts.js), on the
       // shell's material whether fitted or not: the bar, the motor and four dress wheels, sixteen.
-      // And the two back doors that swing open for a rider (`openDoor`, geometry/streettaxi.js): eighteen.
-      // And the boxing glove's coil, fist and plate (geometry/boxingglove.js), twenty-one, the rider magnet and
-      // its mount, twenty-three, and the ejector seat's hatch and its lid, twenty-five. The roof's take it to thirty-one:
-      // not the mirror ball, whose tiles have no paint to light.
+      // And the boxing glove's coil, fist and plate (geometry/boxingglove.js), nineteen, the rider magnet and
+      // its mount, twenty-one, and the ejector seat's hatch and its lid, twenty-three. The roof's take it to
+      // twenty-nine without the mirror ball, whose tiles have no paint to light. And the two back doors that
+      // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-one.
       moved.filter(Boolean).length === 31
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
