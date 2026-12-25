@@ -3138,8 +3138,8 @@ claims them, boards, drives them to their drop-off and pays nobody. Nobody is ta
 
 **Proof**: `native/RocketRides/tools/streettrace/run.sh robotaxi`, the real traffic and the real fare
 board through shifts 3 to 8 and back to 5. Over 385 seconds: 16 riders stolen, 5 delivered,
-11 spilled, 17 rams and 3 wrecks; 899 394 lines, state 2.8e-13, nodes 3.8e-6. The harness puts the web in the
-old taxi body (`tools/streettrace/oldtaxi.mjs`), because the app does not have the garage's street body yet
+11 spilled, 17 rams and 3 wrecks; 899 394 lines, state 2.8e-13, nodes 3.8e-6. The harness put the web in the
+old taxi body (`tools/streettrace/oldtaxi.mjs`), because the app did not have the garage's street body then
 and its riders walk to a back door 0.1 further back.
 
 **Uncompiled**: the shader, `GameBridge.swift` and the renderer's side; the logic is compiled and traced in
