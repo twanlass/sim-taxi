@@ -41,10 +41,10 @@ export const PARTS = Object.freeze([
 /** How many of each kind an offer holds, while there are that many left to sell. */
 export const OFFER = Object.freeze({ useful: 2, fun: 2 });
 /**
- * **For testing, before this ships: every part and every roll is $1** (Tyler, 2026-12-24). The real
- * prices are the `cost`s above; repairs charge theirs either way. Null puts them back.
+ * One price for every part and every roll, for testing: it was 1 while the shop was being tried out
+ * (Tyler, 2026-12-24). Null is the real prices, the `cost`s above. Repairs charge theirs either way.
  */
-export const TEST_PRICE = 1;
+export const TEST_PRICE = null;
 export const partOf = (id) => PARTS.find((p) => p.id === id);
 export const partPrice = (id) => TEST_PRICE ?? partOf(id).cost;
 

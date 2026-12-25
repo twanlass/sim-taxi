@@ -5186,9 +5186,8 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **The chameleon is patience and not a fare multiplier.** A multiplier pays for itself, which makes
   buying it first the only right answer.
 
-**Every part and every roll costs $1 for now**, for testing (`TEST_PRICE` in `game/upgrades.js`, Tyler
-2026-12-24); the table is what they go back to. **All of the prices are a first guess** and the first
-thing to tune.
+**All of the prices are a first guess** and the first thing to tune. `TEST_PRICE` in `game/upgrades.js`
+puts one price on every part and roll for testing.
 
 **Who pays.** In Story the wallet is the cash banked by earlier days plus this shift's, and the bank
 goes first. Money spent out of the shift still counts toward the day's target and the score
