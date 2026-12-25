@@ -15,7 +15,8 @@
  *   ev      every part's events since the last line, in order
  *   cars    the thrown and the stunned: place, knock and how they lie
  *   glove   its stretch and hang, the fist in the world, and points off the bent coil
- *   magnet  the rock, the arc, the beam;  hatch, flame  the ejector seat
+ *   magnet  the rock, the arc, the beam
+ *   eject   the seat in the world, points off its bent coil, the flame, the bang, and points off the air behind
  *   goose   its pose, points off the bent neck, the bill, and the squawk's notes and rings
  *   disco   its spin and stars;  slide  the chrome wheels' flares
  *   figs    every figure on the board: place, turn, scale, limbs
@@ -76,6 +77,7 @@ const { setHeightField, heightAt } = await import('../src/game/sightline.js');
 const { createFareSystem, setTapSites } = await import('../src/game/fares.js');
 const { createTaxiMesh, TAXI_ROOF_Y, TAXI_SCALE } = await import('../src/geometry/taxi.js');
 const { gloveSpringGeometry } = await import('../src/geometry/boxingglove.js');
+const { seatSpringGeometry } = await import('../src/geometry/ejectorseat.js');
 const { gooseNeckGeometry, ROOF_BACK, DISCO } = await import('../src/geometry/rooftoys.js');
 const { createGlove } = await import('../src/game/streetparts.js');
 const { createMagnet } = await import('../src/game/magnet.js');
@@ -108,9 +110,9 @@ const baked = JSON.parse(readFileSync(arg('fares', 'native/RocketRides/Data/fare
   setHeightField({ ...baked.field, heights: new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4) });
   setTapSites(...baked.tapBoxes.map((b) => new THREE.Box3(new THREE.Vector3(...b.min), new THREE.Vector3(...b.max))));
 }
-// The two tubes that bend, straight as they are built: the kit bakes them this way too.
+// The three tubes that bend, straight as they are built: the kit bakes them this way too.
 writeFileSync(arg('flex', 'partstrace-flex.json'), JSON.stringify(Object.fromEntries(
-  [['coil', gloveSpringGeometry()], ['neck', gooseNeckGeometry()]].map(([k, g]) => [k,
+  [['coil', gloveSpringGeometry()], ['seat', seatSpringGeometry()], ['neck', gooseNeckGeometry()]].map(([k, g]) => [k,
     { positions: Array.from(g.attributes.position.array), normals: Array.from(g.attributes.normal.array) }]))));
 
 const KERB_TOP = 0.35;
@@ -126,7 +128,7 @@ const SCENARIOS = [
   { name: 'glove', parts: { glove: 1 }, run: 11, hop: 0.9, seconds: 150 },
   { name: 'glove-fast', parts: { glove: 1, bar: 1 }, run: 12, hop: 0.6, seconds: 150, reset: 70 },
   { name: 'magnet', parts: { magnet: 1 }, run: 13, hop: 0.7, seconds: 150, crash: 100 },
-  { name: 'eject', parts: { eject: 1 }, run: 14, hop: 0.7, seconds: 150 },
+  { name: 'eject', parts: { eject: 1 }, run: 14, hop: 0.7, seconds: 150, crash: 110 },
   { name: 'both', parts: { magnet: 1, eject: 1 }, run: 15, hop: 0.8, seconds: 150, reset: 90 },
   { name: 'goose', parts: { goose: 1 }, run: 16, hop: 1.1, seconds: 150, chased: true, crash: 60 },
   { name: 'disco', parts: { disco: 1 }, run: 17, hop: 1.2, seconds: 120, slide: true },
@@ -150,7 +152,7 @@ for (const sc of SCENARIOS) {
 
   const magnet = createMagnet({ taxi, group, mount: drawn.magnetFrame, rock: drawn.rockMagnet, fitted: () => worn('magnet') });
   scene.add(magnet.beam);
-  const ejector = createEjector({ taxi, group, roofY: TAXI_ROOF_Y, fitted: () => worn('eject'), heightAt, setHatch: drawn.setHatch });
+  const ejector = createEjector({ taxi, group, frame: drawn.seatFrame, roofY: TAXI_ROOF_Y, fitted: () => worn('eject'), heightAt, setSeat: drawn.setSeat });
   const fares = createFareSystem(makeRng(sc.run + 55), scene, {
     rating: true, quest: () => true, race: () => true, magnet, ejector, dancingAt,
     beatRng: makeRng(sc.run + 57), luggageRng: makeRng(sc.run + 58),
@@ -180,6 +182,7 @@ for (const sc of SCENARIOS) {
   glove.listen('wall', (c, v, p) => say('wall', who(c), r(v), r(p.x), r(p.z)));
   glove.listen('bowl', (c, v, p) => say('bowl', who(c), r(v), r(p.x), r(p.z), r(p.nx), r(p.nz)));
   magnet.onSnap((p) => say('snap', ...at(p)));
+  ejector.listen('sit', (p) => say('sit', ...at(p)));
   ejector.listen('launch', (p) => say('launch', ...at(p)));
   ejector.listen('puff', (p) => say('puff', ...at(p)));
   ejector.listen('land', (p, building) => say('in', ...at(p), Boolean(building)));
@@ -199,7 +202,8 @@ for (const sc of SCENARIOS) {
   const fist = group.getObjectByName('taxi-part-glove-fist');
   const coil = group.getObjectByName('taxi-part-glove-spring');
   const neck = group.getObjectByName('taxi-part-goose-neck');
-  const lid = group.getObjectByName('taxi-part-hatch-lid');
+  const chair = group.getObjectByName('taxi-part-seat');
+  const chairCoil = group.getObjectByName('taxi-part-seat-spring');
   const magnetRig = group.getObjectByName('taxi-magnet-rig');
   const world = (o) => [...v3(o.getWorldPosition(new THREE.Vector3())), ...quat(o.getWorldQuaternion(new THREE.Quaternion()))];
   const points = (mesh) => {
@@ -227,7 +231,7 @@ for (const sc of SCENARIOS) {
     taxi.kickCharge = taxi.slideLevel;
     if (sc.slide && n % 360 === 240) slide.fire(taxi);
     if (sc.reset && n === Math.round(sc.reset / DT)) {
-      fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset();
+      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset();
       say('reset');
     }
     // Where everybody was, so a jump down the timetable is not something the traffic has to survive.
@@ -291,7 +295,12 @@ for (const sc of SCENARIOS) {
     }
     if (worn('eject')) {
       const flame = ejector.flame[0].parent;
-      row.eject = { hatch: r(lid.rotation.z), flame: flame.parent && flame.visible ? v3(flame.scale) : null };
+      const blast = ejector.blast[0].parent;
+      const { position } = ejector.stream.geometry.attributes;
+      const air = [];
+      if (ejector.stream.visible) for (let k = 3; k < position.count; k += 37) air.push(r(position.getX(k)), r(position.getY(k)), r(position.getZ(k)));
+      row.eject = { seat: world(chair), coil: points(chairCoil), flame: flame.parent && flame.visible ? v3(flame.scale) : null,
+        blast: blast.visible ? v3(blast.scale) : null, air };
     }
     if (worn('goose')) {
       row.goose = { pose: posed ? [posed.yaw, posed.pitch, posed.neck, posed.jaw, posed.level, posed.head].map(r) : null,
@@ -314,7 +323,12 @@ for (const sc of SCENARIOS) {
         const p = slot.passenger;
         const st = p.standing;
         const m = st.meshes;
-        return [slot.index, ...v3(p.group.position), ...v3(st.group.position), ...quat(st.group.quaternion), r(st.group.scale.x), r(st.group.scale.z),
+        // Somebody in the seat hangs off it: put as everybody else is, about their kerb.
+        const g = st.group.parent === drawn.seatFrame ? st.group : null;
+        const spot = g ? g.getWorldPosition(new THREE.Vector3()).sub(p.group.position).sub(p.postGroup.position) : st.group.position;
+        const turn = g ? g.getWorldQuaternion(new THREE.Quaternion()) : st.group.quaternion;
+        const size = g ? g.getWorldScale(new THREE.Vector3()) : st.group.scale;
+        return [slot.index, ...v3(p.group.position), ...v3(spot), ...quat(turn), r(size.x), r(size.z),
           ...rot(m[0].parent), ...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((k) => rot(m[k]))];
       });
     lines.push(JSON.stringify(row));

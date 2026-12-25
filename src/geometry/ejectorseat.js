@@ -3,39 +3,135 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { bakeColor, setFinish, softenNormals, FINISH } from '../util/geo.js';
 import { color } from '../palette.js';
+import { flexible } from './flex.js';
 
-// The ejector seat (shop part `eject`, game/ejector.js): a red hatch in the back of the taxi's roof
-// with a white arrow on it, that flips open as a rider goes out through it, and the little flame under
-// them on the way. Car-local, before TAXI_SCALE, about the middle of the hatch on the roof.
+// The ejector seat (shop part `eject`, game/ejector.js): a red bucket seat on a big coil spring, bolted to
+// the back of the taxi's roof, and what goes off under it. It was a hatch in the roof first (Tyler,
+// 2026-12-25: "it should be a seat and riders should sit on the roof").
+//
+// Car-local, before TAXI_SCALE, +x the nose. Sized for the people, who are cartoon big: a rider's hips are
+// about as wide as the seat.
 
-/** The hatch: where its middle is along the roof, and how far it is hinged behind that. */
-export const HATCH = Object.freeze({ x: -0.42, w: 0.74, d: 0.78, hinge: -0.37 });
+/**
+ * Where the seat stands along the roof, how high its underside is over the roof at rest, where a rider's
+ * hips go off that, and the top of the headrest, for a hat.
+ */
+export const SEAT = Object.freeze({ x: -0.4, rest: 0.24, hipX: 0.02, hipY: 0.42, top: 1.2 });
 
 // `bakeColor` recomputes the normals per face, so the curve has to be put back after it.
-const paint = (g, name, finish) => softenNormals(setFinish(bakeColor(g, color(name)), finish), 50);
-const join = (parts) => { const g = mergeGeometries(parts, false); parts.forEach((p) => p.dispose()); return g; };
+const paint = (g, name, finish) => softenNormals(setFinish(bakeColor(g, color(name)), finish), 40);
+const join = (parts) => {
+  const flat = parts.map((p) => (p.index ? p.toNonIndexed() : p));
+  const g = mergeGeometries(flat, false);
+  parts.forEach((p) => p.dispose());
+  return g;
+};
+const box = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 3, r);
 
-/** The frame and the dark hole in it, which is what an open hatch shows. */
-export function hatchFrameGeometry() {
-  return join([
-    paint(new RoundedBoxGeometry(HATCH.w + 0.12, 0.07, HATCH.d + 0.12, 2, 0.03).translate(0, 0.03, 0), 'bumperChrome', FINISH.METAL),
-    paint(new RoundedBoxGeometry(HATCH.w - 0.04, 0.02, HATCH.d - 0.04, 2, 0.008).translate(0, 0.07, 0), 'taxiTrim', FINISH.MATTE),
-  ]);
+/** The plate on the roof, its bolts, and the cup the spring stands in. */
+export function seatBaseGeometry() {
+  const parts = [paint(box(0.78, 0.06, 0.84, 0.028).translate(0, 0.03, 0), 'partSteel', FINISH.METAL)];
+  const cup = [[0.3, 0.05], [0.3, 0.1], [0.285, 0.115], [0.265, 0.115], [0.255, 0.1], [0.25, 0.07], [0.0001, 0.07]];
+  parts.push(paint(new THREE.LatheGeometry(cup.map(([x, y]) => new THREE.Vector2(x, y)), 24), 'partIron', FINISH.METAL));
+  for (const x of [-0.31, 0.31]) {
+    for (const z of [-0.34, 0.34]) {
+      parts.push(paint(new THREE.SphereGeometry(0.04, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(x, 0.058, z), 'partIron', FINISH.METAL));
+    }
+  }
+  return join(parts);
 }
 
-/** The lid, about its hinge, reaching forward. */
-export function hatchLidGeometry() {
-  const lid = new RoundedBoxGeometry(HATCH.w, 0.09, HATCH.d, 3, 0.035).translate(HATCH.w / 2, 0, 0);
-  // An arrow, up the car: the one mark that reads from above at this size.
-  const arrow = new THREE.Shape([[0.3, 0], [0.04, 0.27], [0.04, 0.11], [-0.26, 0.11], [-0.26, -0.11], [0.04, -0.11], [0.04, -0.27]]
-    .map(([x, y]) => new THREE.Vector2(x, y)));
-  const mark = new THREE.ExtrudeGeometry(arrow, { depth: 0.02, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(HATCH.w / 2, 0.04, 0);
-  return join([paint(lid, 'partRed', FINISH.PAINT), paint(mark, 'taxiSign', FINISH.MATTE)]);
+/** The seat, about the middle of its underside. */
+export function seatGeometry() {
+  const parts = [];
+  const back = (g) => g.rotateZ(0.16).translate(-0.32, 0.14, 0);
+  // A black tub with red pads in it.
+  parts.push(paint(box(0.78, 0.12, 0.82, 0.05).translate(0.02, 0.06, 0), 'partIron', FINISH.PAINT));
+  parts.push(paint(box(0.66, 0.16, 0.64, 0.07).translate(0.07, 0.17, 0), 'partRed', FINISH.PAINT));
+  for (const s of [-1, 1]) parts.push(paint(box(0.6, 0.14, 0.09, 0.04).translate(0.0, 0.18, s * 0.375), 'partIron', FINISH.PAINT));
+  parts.push(paint(back(box(0.14, 0.88, 0.82, 0.06).translate(-0.04, 0.42, 0)), 'partIron', FINISH.PAINT));
+  parts.push(paint(back(box(0.14, 0.7, 0.64, 0.06).translate(0.05, 0.44, 0)), 'partRed', FINISH.PAINT));
+  parts.push(paint(back(box(0.17, 0.24, 0.46, 0.07).translate(0.0, 0.95, 0)), 'partRed', FINISH.PAINT));
+  // The two loops you pull, striped as they are on the real thing.
+  for (const s of [-1, 1]) {
+    const at = (a) => new THREE.Vector3(0.02, 1.07 + Math.sin(a) * 0.13, s * 0.13 + Math.cos(a) * 0.09);
+    for (let k = 0; k < 6; k++) {
+      const run = new THREE.CatmullRomCurve3([0, 0.5, 1].map((u) => at(((k + u) / 6) * Math.PI)));
+      parts.push(paint(back(new THREE.TubeGeometry(run, 3, 0.032, 12, true)), k % 2 ? 'taxiTrim' : 'taxiBody', FINISH.PAINT));
+    }
+  }
+  // A rocket up each side of the back, which is where the bang comes from.
+  for (const s of [-1, 1]) {
+    const tube = [[0.0001, 0.62], [0.05, 0.6], [0.085, 0.53], [0.085, 0.06], [0.06, 0.02], [0.095, -0.07], [0.075, -0.07], [0.0001, 0]];
+    parts.push(paint(back(new THREE.LatheGeometry(tube.reverse().map(([x, y]) => new THREE.Vector2(x, y)), 16).translate(-0.17, 0.12, s * 0.25)), 'bumperChrome', FINISH.METAL));
+  }
+  return join(parts);
 }
+
+const COIL_R = 0.2;
+const WIRE_R = 0.045;
+const TURNS = 5;
+export const SEAT_COIL = Object.freeze({ length: 1, from: 0.07 });
+/** The spring, laid along +x and a unit long, to be bent from the cup to the seat (`flexTo`). */
+export function seatSpringGeometry() {
+  const points = [];
+  const steps = TURNS * 16;
+  const sides = 6;
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const a = u * TURNS * Math.PI * 2;
+    points.push(new THREE.Vector3(u * SEAT_COIL.length, Math.cos(a) * COIL_R, Math.sin(a) * COIL_R));
+  }
+  const coil = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), steps, WIRE_R, sides, false);
+  const ring = Array.from(coil.index.array, (v) => Math.floor(v / (sides + 1)) / steps);
+  return flexible(paint(coil, 'bumperChrome', FINISH.METAL), (i) => ring[i], (u) => u * SEAT_COIL.length);
+}
+/** How flat the wire has to go for the turns to fit in `length` of coil. */
+export const seatSqueeze = (length) => Math.min(1, length / (TURNS * WIRE_R * 2));
 
 /** A tongue of fire pointing down from the origin, `r` across the top and `len` long. */
 export function tongueGeometry(r, len) {
   const side = [[0.0001, 0.12], [0.6, 0.06], [1, -0.12], [0.86, -0.36], [0.5, -0.68], [0.0001, -1]]
     .map(([x, y]) => new THREE.Vector2(x * r, y * len));
   return new THREE.LatheGeometry(side.reverse(), 14);
+}
+
+/**
+ * The bang under the seat: a ring of tongues thrown out over the roof, long and short by turns, about a
+ * ball of fire. `fat` 1 is the outside of it, less is the hotter one inside.
+ */
+export function blastGeometry(fat) {
+  const parts = [new THREE.SphereGeometry(0.62 * fat, 16, 10).scale(1, 0.8, 1).translate(0, 0.2, 0)];
+  for (let k = 0; k < 11; k++) {
+    const long = [1.5, 0.95, 1.25][k % 3];
+    const tongue = tongueGeometry(0.34 * fat, long * (0.35 + 0.65 * fat));
+    // Pointing down as built: out along +x and up a bit, then round the ring.
+    tongue.rotateZ(Math.PI / 2 + [0.25, 0.7, 0.4][k % 3]).rotateY((k / 11) * Math.PI * 2).translate(0, 0.15, 0);
+    parts.push(tongue);
+  }
+  return join(parts);
+}
+
+// --- The air behind them ---------------------------------------------------------------------------
+
+export const TRAIL = Object.freeze({ strands: 3, rings: 30, sides: 5 });
+/** Three thin tubes with no shape yet: game/ejector.js lays them along the flight every frame. */
+export function trailGeometry() {
+  const { strands, rings, sides } = TRAIL;
+  const g = new THREE.BufferGeometry();
+  const position = new THREE.BufferAttribute(new Float32Array(strands * rings * sides * 3), 3);
+  position.setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('position', position);
+  const index = [];
+  for (let s = 0; s < strands; s++) {
+    for (let i = 0; i < rings - 1; i++) {
+      for (let k = 0; k < sides; k++) {
+        const at = (r, n) => (s * rings + r) * sides + (n % sides);
+        index.push(at(i, k), at(i, k + 1), at(i + 1, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k));
+      }
+    }
+  }
+  g.setIndex(index);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+  return g;
 }

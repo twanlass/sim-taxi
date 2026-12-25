@@ -115,7 +115,7 @@ import {
 } from '../src/game/route.js';
 import { createGlove, gloveStretch, gloveCock, partsFromUrl } from '../src/game/streetparts.js';
 import { createMagnet, MAGNET_REACH } from '../src/game/magnet.js';
-import { createEjector, EJECT_REACH, hatchSwing } from '../src/game/ejector.js';
+import { createEjector, EJECT_REACH, blastSize, seatPop } from '../src/game/ejector.js';
 import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
 import { discoBallGeometry } from '../src/geometry/rooftoys.js';
 import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
@@ -189,7 +189,8 @@ import {
 } from '../src/geometry/diamond.js';
 import { CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
 import { QUESTION_GEO } from '../src/geometry/questionmark.js';
-import { createPerson, HIGHLIGHT_EMISSIVE as RIDER_HIGHLIGHT } from '../src/geometry/person.js';
+import { createPerson, HIGHLIGHT_EMISSIVE as RIDER_HIGHLIGHT, PERSON_HIP } from '../src/geometry/person.js';
+import { SEAT } from '../src/geometry/ejectorseat.js';
 import { POP_SCALE_DIAMOND, POP_SCALE_RIDER, POP_TIME } from '../src/game/selectpop.js';
 import { createTaxiMesh, taxiSideToward, taxiDoorPoint } from '../src/geometry/taxi.js';
 import { STREET, streetParts } from '../src/geometry/streettaxi.js';
@@ -3726,34 +3727,54 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     at(intersectionCentre(fare.pickup.i, fare.pickup.j));
     step();
     fare.directed = true;
-    for (let f = 0; f < 90; f++) step();
+    // Aboard: off the kerb, over once and down in the seat, no slower than the run to a door.
+    const who = passenger.standing.group;
+    let leapt = 0;
+    let sat = NaN;
+    for (let f = 0; f < 90; f++) {
+      step();
+      scene.updateMatrixWorld(true);
+      group.updateMatrixWorld(true);
+      leapt = Math.max(leapt, who.getWorldPosition(new THREE.Vector3()).y);
+      if (Number.isNaN(sat) && who.parent === group) sat = (f + 2) / 60;
+    }
+    const hips = who.localToWorld(new THREE.Vector3(0, PERSON_HIP, 0));
+    const seat = group.localToWorld(new THREE.Vector3(SEAT.hipX, SEAT.hipY, 0));
+    const rides = { leapt, sat, off: hips.distanceTo(seat), shown: passenger.group.visible };
     const end = intersectionCentre(fare.dropoff.i, fare.dropoff.j);
     at(end, EJECT_REACH - 1);
     step();
     let high = 0;
     let lit = false;
+    let air = 0;
     let frames = 0;
     while (passenger.group.visible && frames < 60 * 6) {
       step();
       frames += 1;
       scene.updateMatrixWorld(true);
       high = Math.max(high, passenger.standing.group.getWorldPosition(new THREE.Vector3()).y);
+      if (ejector.stream.visible) air += 1;
       lit ||= passenger.standing.group.children.some((c) => c.name === 'eject-flame' && c.visible);
     }
     const kerb = cornerFor(fare.dropoff.i, fare.dropoff.j);
-    return { paid: fares.state.delivered === 1, high, lit, frames, land: lands[0], n: lands.length,
+    for (let f = 0; f < 60; f++) step();
+    return { paid: fares.state.delivered === 1, high, lit, frames, rides, air, still: ejector.stream.visible || who.parent === group, land: lands[0], n: lands.length,
       off: lands[0] ? Math.max(Math.abs(lands[0].x - kerb.x), Math.abs(lands[0].z - kerb.z)) : NaN,
       left: passenger.standing.group.children.some((c) => c.name === 'eject-flame') };
   };
   const tower = eject(9);
   const park = eject(0);
+  check('a rider runs, leaps and lands in the ejector seat, in sight, as fast as the run to a door',
+    tower.rides.shown && tower.rides.off < 0.01 && tower.rides.leapt > 2 && tower.rides.sat > 0.6 && tower.rides.sat < 1.05,
+    `${tower.rides.sat.toFixed(2)} s, ${tower.rides.leapt.toFixed(1)} up, ${tower.rides.off.toFixed(3)} off the cushion`);
   check('the ejector seat fires a rider over the roofs, alight, and into the building on their corner',
-    tower.paid && tower.lit && !tower.left && tower.n === 1 && tower.land.building && tower.high > 9 + 3 && tower.off > 3 && tower.off < 6,
+    tower.paid && tower.lit && !tower.left && tower.n === 1 && tower.land.building && tower.high > 9 + 6 && tower.air > 30 && !tower.still && tower.off > 3 && tower.off < 6,
     `up to ${tower.high.toFixed(1)}, in at ${tower.land?.y.toFixed(1)}, ${tower.off.toFixed(1)} in from the kerb, ${(tower.frames / 60).toFixed(1)} s`);
   check('...and onto the kerb where there is no building, then off on foot',
     park.paid && park.n === 1 && !park.land.building && park.off < 1.5 && park.frames > tower.frames && park.frames < 60 * 5,
     `${park.off.toFixed(2)} from the kerb, ${(park.frames / 60).toFixed(1)} s`);
-  check('the hatch flips open and shuts again', hatchSwing(0) === 0 && hatchSwing(0.2) === 1 && hatchSwing(2) === 0);
+  check('the seat pops up on its spring over a bang, and both are gone again',
+    seatPop(0).up === 0 && seatPop(0.08).up > 1.2 && seatPop(2).up === 0 && blastSize(0.1).wide > 0.8 && blastSize(1).wide === 0);
 
   // The roof goose (game/goose.js): squawks at what is chasing the taxi, stuns what is in front of the noise,
   // and honks at riders.
@@ -5560,10 +5581,10 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // so a flank hit can take one: ten. And what the garage bolts on (geometry/taxiparts.js), on the
       // shell's material whether fitted or not: the bar, the motor and four dress wheels, sixteen.
       // And the boxing glove's coil, fist and plate (geometry/boxingglove.js), nineteen, the rider magnet and
-      // its mount, twenty-one, and the ejector seat's hatch and its lid, twenty-three. The roof's take it to
-      // twenty-nine without the mirror ball, whose tiles have no paint to light. And the two back doors that
-      // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-one.
-      moved.filter(Boolean).length === 31
+      // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
+      // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
+      // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
+      moved.filter(Boolean).length === 32
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -14083,18 +14104,22 @@ function rideToPickup() {
     // Smooth, not faceted (Tyler, 2026-12-04). `bakeColor` flattens, so a builder that forgets to soften
     // after it looks right in the code and shows facets in the garage. The mirror ball is meant to have them.
     car.setParts({ glove: 1, magnet: 1, eject: 1, goose: 1, disco: 0, sombrero: 1 });
+    // The seat up on its spring: sat down, the coil is squeezed flat, and its normals with it.
+    car.setSeat({ up: 0.9 });
     const faceted = [];
     car.group.traverse((m) => {
-      if (!/^taxi-part-(glove|magnet|hatch|goose|sombrero)/.test(m.name) || !m.geometry) return;
+      if (!/^taxi-part-(glove|magnet|seat|goose|sombrero)/.test(m.name) || !m.geometry) return;
       const was = m.geometry.attributes.normal;
       const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
       let off = 0;
       for (let i = 0; i < was.count; i++) if (was.getX(i) * soft.getX(i) + was.getY(i) * soft.getY(i) + was.getZ(i) * soft.getZ(i) < 0.97) off += 1;
       if (off / was.count > 0.1) faceted.push(`${m.name} ${Math.round(off / was.count * 100)}%`);
     });
+    car.setParts({ goose: 0, eject: 1, sombrero: 1 });
+    const onSeat = named('taxi-part-sombrero').parent === named('taxi-part-seat').parent;
     check('the street parts are smooth, not faceted', faceted.length === 0, faceted.join(', '));
-    check('the sombrero goes on whatever is on the roof: the goose, the ball, or the roof itself',
-      bare && all && onGoose && onBall && onRoof);
+    check('the sombrero goes on whatever is on the roof: the goose, the ball, the seat, or the roof itself',
+      bare && all && onGoose && onBall && onSeat && onRoof);
 
     // What the glove and the magnet are bolted down by (Tyler, 2026-12-25). Posed every way the street poses
     // them: the coil has to start in its collar and end in the cuff, and miss the ram bar's rails between.
@@ -14170,7 +14195,7 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 55,
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 56,
     `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 20 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline

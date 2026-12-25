@@ -802,6 +802,7 @@ final class Game {
     /// The taxi's meshes the garage's parts rewrite (Game/TaxiParts.swift), for the renderer.
     func taxiPatches(bake: (String) -> BakedMesh?) -> [TaxiPatch] {
         (taxiMesh?.parts.patches(bake: bake) ?? []) + (taxiMesh?.street?.patches(bake: bake) ?? [])
+            + (parts?.patches() ?? [])
     }
 
     /// main.js `fitSavedParts()`: the parts this run starts with.

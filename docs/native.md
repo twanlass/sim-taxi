@@ -3161,14 +3161,18 @@ parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`)
 **One call when a part changes: `game.parts?.wear()`,** after changing `game.parts!.owned` (a `TaxiParts`). It
 calls `setTaxiFit` for the four looks above and hands the rest to the rig, the collisions and the drive.
 
-- **The coil and the goose's neck are bent on the CPU.** The kit holds both straight, and each frame's shape
+- **The two coils and the goose's neck are bent on the CPU.** The kit holds them straight, and each frame's shape
   goes to the renderer as a `TaxiPatch` with positions and normals.
 - **The mirror ball is a color rewrite, not a shader.** A tile is flat and the camera never turns, so a tile is
   one color. A new case in `Shaders.metal` would also turn away the 2017 Apple TV's stored pipelines. The web
   writes those colors past the grade; here they go through it.
 - **An arc is eight nodes.** The web draws a run of one geometry's index; `tools/kit.mjs` cuts each arc into
   `taxi-magnet-zap-0...7` and `taxi-magnet-beam-0...7`, one shown at a time.
-- **There are three sombreros,** because a node cannot change parents: on the roof, the goose and the ball.
+- **There are four sombreros,** because a node cannot change parents: on the roof, the goose, the ball and
+  the ejector seat.
+- **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
+  The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
+  ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
 - The ball's stars are clones of the fender's glint quad.
 
 Not here: a celebrity's photographers, whom the web's goose also stuns, since special riders are not in the
@@ -3176,5 +3180,5 @@ app. The goose is silent on both until there are recordings.
 
 **It needs a new `kit.bin`.** Without one the log says which nodes are missing, and the parts work unseen.
 `tools/partstrace.mjs` runs eight scripted drives on both and compares every number the parts draw from; see
-the head of that file for the two commands. 2026-12-25: 18,279 lines each, the same to the sixth decimal but
+the head of that file for the two commands. 2026-12-25: 18,300 lines each, the same to the sixth decimal but
 for a car the glove has sent rolling, which drifts apart by up to 0.003 units.

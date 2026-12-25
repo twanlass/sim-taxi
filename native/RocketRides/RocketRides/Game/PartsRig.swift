@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 // Where the shop's bolt-on parts stand on the taxi and how they move on it: geometry/taxi.js
-// `buildUpgrades` (the glove, the magnet, the hatch, the goose, the mirror ball, the sombrero) and the
+// `buildUpgrades` (the glove, the magnet, the ejector seat, the goose, the mirror ball, the sombrero) and the
 // numbers it reads off geometry/{boxingglove,magnet,ejectorseat,rooftoys,flex}.js. The meshes are the
 // kit's; this is the pose alone, with no kit in it, so tools/partstrace builds it and traces it against
 // the web's. `PartsMesh.swift` copies it onto the nodes. Car-local throughout, before TAXI_SCALE.
@@ -27,8 +27,11 @@ enum MAGNET {
     static let tip = V3(x - cos(lift) * length, y + sin(lift) * length, 0)
     static let zapShapes = 8
 }
-/// geometry/ejectorseat.js `HATCH`.
-enum HATCH { static let x = -0.42, w = 0.74, d = 0.78, hinge = -0.37 }
+/// geometry/ejectorseat.js `SEAT`, `SEAT_COIL`.
+enum SEAT { static let x = -0.4, rest = 0.24, hipX = 0.02, hipY = 0.42, top = 1.2, coilFrom = 0.07 }
+private let SEAT_TURNS = 5.0, SEAT_WIRE_R = 0.045
+/// `seatSqueeze`: how flat the wire has to go for the turns to fit in `length` of coil.
+func seatSqueeze(_ length: Double) -> Double { min(1, length / (SEAT_TURNS * SEAT_WIRE_R * 2)) }
 /// geometry/rooftoys.js `GOOSE`, `DISCO`, `DISCO_R`, and the two spots on the roof.
 enum GOOSE { static let size = 1.25, neckX = 0.2, neckY = 0.5, rest = 0.68, leave = 0.5, head = 0.15, jawX = 0.13, jawY = -0.055 }
 let DISCO_R = 0.46
@@ -92,6 +95,11 @@ struct Flexible {
 func gloveCoil(_ positions: [Float], _ normals: [Float]) -> Flexible {
     Flexible(positions: positions, normals: normals,
              along: { Double($0 / 36 + ([0, 2, 5].contains($0 % 6) ? 0 : 1)) / 84 }, mid: { $0 * GLOVE.rest })
+}
+/// The seat's coil, straight as geometry/ejectorseat.js builds it (80 rings of 6 sides).
+func seatCoil(_ positions: [Float], _ normals: [Float]) -> Flexible {
+    Flexible(positions: positions, normals: normals,
+             along: { Double($0 / 36 + ([0, 2, 5].contains($0 % 6) ? 0 : 1)) / 80 }, mid: { $0 })
 }
 /// The goose's neck, straight as geometry/rooftoys.js builds it. The body is in the same skin, first, and
 /// stays where it is.
@@ -176,8 +184,27 @@ final class PartsRig {
     }
     var magnetQuaternion: Q4 { multiplyQuaternions(pose().quaternion, magnetTurn) }
 
-    // --- The ejector seat's lid, radians open ---
-    var hatch = 0.0
+    // --- The ejector seat on its spring ---
+    /// `setSeat`: units up off its rest, radians back and to the right, and 0..1 of a rider under the hat.
+    var seat = (up: 0.0, lean: 0.0, sway: 0.0, hat: 0.0)
+    static let seatRoot = V3(SEAT.x, TAXI_ROOF_Y, 0)
+    /// `placeSeat`: the seat off its plate and how it is turned, and the coil's curve and squeeze.
+    func placeSeat() -> (position: V3, turn: Q4, coil: FlexCurve, deep: Double) {
+        let h = SEAT.rest + seat.up
+        let d = V3(-sin(seat.lean) * h * 0.6, h, sin(seat.sway) * h * 0.6)
+        let turn = quatEuler(seat.sway, 0, seat.lean)
+        let a = V3(0, SEAT.coilFrom, 0)
+        let far = v3Length(d - a)
+        let c = applyQuaternion(V3(0, -far * 0.4, 0), turn) + d
+        return (d, turn, FlexCurve(a: a, b: V3(0, SEAT.coilFrom + far * 0.4, 0), c: c, d: d), seatSqueeze(far))
+    }
+    /// A point in the seat's frame to the world, and the frame's turn there.
+    func seatToWorld(_ v: V3) -> (at: V3, turn: Q4) {
+        let s = placeSeat()
+        return (toWorld(applyQuaternion(v, s.turn) + s.position + PartsRig.seatRoot), multiplyQuaternions(pose().quaternion, s.turn))
+    }
+    /// The sombrero in the seat's frame: hung on the headrest, or on the head of whoever is sitting there.
+    var seatHat: V3 { V3(-0.3 + 0.32 * seat.hat, SEAT.top - 0.12 + 0.6 * seat.hat, 0) }
 
     // --- The goose ---
     var goose = GoosePose()

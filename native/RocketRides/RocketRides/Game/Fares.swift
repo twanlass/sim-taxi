@@ -414,8 +414,8 @@ final class Fare {
     var checkpointsTotal = 0
     var bonusMax: Double? = nil
     var scripted = false
-    /// Riding on the magnet rather than in the car (Magnet.swift).
-    var magnet = false
+    /// The part they are riding on rather than in the car: the seat (Ejector.swift) or the magnet (Magnet.swift).
+    var held: RiderHold? = nil
     // Boarding: the run from the kerb into the cab, 0..BOARD_SECONDS, nil once in.
     var boardingFrom: XZ? = nil
     var boarding: Double? = nil
@@ -428,6 +428,15 @@ final class Fare {
     var basePay: Double? = nil
     var figure: FareFigure? = nil
     init(slot: FareSlot, stage: String, target: Spot, pickup: Spot) { self.slot = slot; self.stage = stage; self.target = target; self.pickup = pickup }
+}
+
+/// A part of the taxi that takes a rider off the kerb and carries them where they can be seen.
+protocol RiderHold: AnyObject {
+    func on() -> Bool
+    /// `home` is the world point the figure's slot is parked at; `show` the slot's own switch.
+    func grab(_ person: FarePerson, _ home: SIMD3<Double>, show: @escaping (Bool) -> Void)
+    /// They are simply off it: a wreck, a cleared board, a rider who gave up.
+    func letGo(_ person: FarePerson?)
 }
 
 /// A robo-taxi's ride (Arcade's rider race; inert on the default path, where no robo-taxi spawns).

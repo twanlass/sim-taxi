@@ -16,6 +16,27 @@ final class GuestTapeNode: TapeNode {
     var tapeVisible: Bool { get { part.visible() } set { part.setVisible(newValue) } }
 }
 
+/// The rider in the ejector seat (Ejector.swift) as a node on the tape: their figure's place in the world
+/// and whether they are there to be seen. Their limbs stay as they were at the bang.
+final class SeatedRiderNode: TapeNode {
+    private let ejector: () -> Ejector?
+    init(_ ejector: @escaping () -> Ejector?) { self.ejector = ejector }
+    var tapePosition: CV3 {
+        get { ejector()?.seated.map { CV3($0.person.position.x + $0.home.x, $0.person.position.y + $0.home.y, $0.person.position.z + $0.home.z) } ?? CV3(0, 0, 0) }
+        set { if let s = ejector()?.seated { s.person.position = V3(newValue.x, newValue.y, newValue.z) - s.home } }
+    }
+    var tapeQuaternion: CQ {
+        get { ejector()?.seated.map { let q = $0.person.quaternion; return CQ(q.x, q.y, q.z, q.w) } ?? CQ(0, 0, 0, 1) }
+        set { ejector()?.seated?.person.quaternion = Q4(newValue.x, newValue.y, newValue.z, newValue.w) }
+    }
+    var tapeScale: CV3 { get { CV3(1, 1, 1) } set {} }
+    /// Riding: `letGo` leaves whoever is in a wreck seated, and out of sight.
+    var tapeVisible: Bool {
+        get { ejector()?.riding ?? false }
+        set { ejector()?.seated?.show(newValue) }
+    }
+}
+
 /// The clone as the wreckage leaves its stand-in `node`: pose, visibility, the scorch (a node tint
 /// carries the `keep` share and `toward` the `mix` of the way to `wreckChar`, game/wreckage.js) and
 /// the vanish's fade.
