@@ -75,14 +75,19 @@ const BILL_D = 23;
 // The two views: how far the eye is above the pile (rad), the gap between notes, how far each note
 // may be turned (rad) and slid (px) out of square, and how much a resting note curls up at its ends.
 const VIEWS = {
-  pile: { pitch: 0.74, gap: 1.75, turn: 0.2, slide: 2.6, curl: 0.6 },
+  pile: { pitch: 0.74, gap: 1.65, turn: 0.2, slide: 2.6, curl: 0.6 },
   side: { pitch: 0.2, gap: 1.7, turn: 0.16, slide: 3, curl: 2.4 },
 };
-// The canvas, in CSS px, and where the pile's base stands in it.
+// The canvas, in CSS px, and the point in it that sits level with the middle of the counter's digits.
+// The pile is centred on that point and grows both ways from it (Tyler, 2026-12-24), so a full one
+// is about 32px either side: the row's middle is 33px off the top of the screen, which is the room
+// there is, and what MAX_NOTES and the views' `gap` are sized to.
 const CANVAS_W = 120;
 const CANVAS_H = 112;
 const BASE_X = 50;
-const BASE_Y = 94;
+const MID_Y = 60;
+// How fast the pile re-centres as notes land and leave (1/s).
+const CENTRE_RATE = 9;
 // A note's fall from off the top of the screen, how long until the next one lets go, and the longest
 // a whole pour may take to let go.
 const FALL_T = 0.72;
@@ -93,6 +98,9 @@ const POUR_T = 1.1;
 const FLY_T = 0.95;
 const FLY_GAP = 0.055;
 const FLY_SPAN = 0.6;
+// How big a bill is as it leaves the number. Small, because that is the middle of the road the player
+// is driving down; it grows to the pile's size on the way there.
+const FLY_SIZE = 0.4;
 /** Bills in a payout's flight: enough that $8 is a few and $60 is a shower. */
 const billsFor = (amount) => Math.min(16, Math.max(4, Math.round(3 + amount / 6)));
 // A spent note's flight off the top.
@@ -279,6 +287,8 @@ export function createCashStack(host, {
   let notesAt = 0;
   let drawnAt = 0;
   let hits = 0;
+  // The pile's base below MID_Y, in CSS px: half its height, eased.
+  let drop = 0;
   let still = false;
 
   // The corner numbers want the game's face, which may land after the first draw.
@@ -300,7 +310,7 @@ export function createCashStack(host, {
     const dt = Math.min(0.1, Math.max(0, (now - notesAt) / 1000));
     notesAt = now;
     stepFlights(dt);
-    let busy = flights.length > 0;
+    let busy = flights.length > 0 || drop !== dropGoal();
     for (const n of notes) {
       const landing = n.fall > 0 && n.fall <= dt;
       n.fall = Math.max(0, n.fall - dt);
@@ -352,6 +362,7 @@ export function createCashStack(host, {
   /** Back to an empty counter at once: a new run. */
   function reset() {
     state.count = 0;
+    drop = 0;
     sway.reset();
     for (const n of notes) { n.shown = n.due = false; n.fall = n.leave = n.hop = 0; }
     flights = [];
@@ -465,6 +476,13 @@ export function createCashStack(host, {
     return pose;
   }
 
+  /** Half the height of what is actually on the pile; bills still in the air do not count yet. */
+  function dropGoal() {
+    let top = state.count - 1;
+    while (top > 0 && (notes[top].due || notes[top].fall > 0)) top -= 1;
+    return (Math.max(0, top) * look.gap * cosP) / 2;
+  }
+
   /** Sizes a canvas to `w` × `h` CSS px, clears it, and leaves its context in CSS px. */
   function clean(cv, g, w, h, scale) {
     const pw = Math.round(w * scale), ph = Math.round(h * scale);
@@ -475,13 +493,17 @@ export function createCashStack(host, {
   }
 
   function draw() {
-    drawnAt = performance.now();
+    const now = performance.now();
+    const goal = dropGoal();
+    const near = reducedMotion ? 1 : 1 - Math.exp(-CENTRE_RATE * Math.min(0.1, (now - drawnAt) / 1000));
+    drop = Math.abs(goal - drop) < 0.05 ? goal : drop + (goal - drop) * near;
+    drawnAt = now;
     clean(canvas, ctx, CANVAS_W, CANVAS_H, Math.min(3, window.devicePixelRatio || 1));
     const landed = notes.filter((n) => n.shown && !n.due && n.fall === 0).length;
     if (state.count === 0 && !notes.some((n) => n.leave > 0)) return;
 
     const how = posture();
-    ctx.translate(BASE_X, BASE_Y);
+    ctx.translate(BASE_X, MID_Y + drop);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
     if (landed > 0) {
       ctx.beginPath();
@@ -500,7 +522,7 @@ export function createCashStack(host, {
         // Down like paper: rocking side to side, tipping with each swing, straightening out to land.
         const f = n.fall / FALL_T;
         const swing = Math.sin((1 - f) * 9.5 + n.phase) * Math.min(1, f * 1.8);
-        pose.y += (BASE_Y + 24 - i * look.gap * cosP) / cosP * f ** 1.35;
+        pose.y += (MID_Y + drop + 24 - i * look.gap * cosP) / cosP * f ** 1.35;
         pose.x += n.side * swing * 13;
         pose.roll += n.side * Math.cos((1 - f) * 9.5 + n.phase) * 0.75 * Math.min(1, f * 2.2);
         pose.tip = 0.7 * swing * f;
@@ -509,7 +531,7 @@ export function createCashStack(host, {
         pose.strips = 6;
       } else if (n.leave > 0) {
         const f = 1 - Math.min(1, n.leave / LEAVE_T);
-        pose.y += (BASE_Y + 20) / cosP * f * f;
+        pose.y += (MID_Y + drop + 20) / cosP * f * f;
         pose.x += 16 * f + 8 * Math.sin(f * 8 + n.phase) * f;
         pose.roll += n.side * f * 2.4;
         pose.turn += f * 1.6;
@@ -578,7 +600,7 @@ export function createCashStack(host, {
     const k = box.width / CANVAS_W;
     // The pile's base in the viewport: every pose below is in the pile's own frame, off this.
     const bx = box.left + BASE_X * k;
-    const by = box.top + BASE_Y * k;
+    const by = box.top + (MID_Y + drop) * k;
     const how = posture();
     // Only ever grows while anything is up: resizing a canvas reallocates it.
     for (const f of flights) { skyW = Math.max(skyW, f.x + 130); skyH = Math.max(skyH, f.y + 90); }
@@ -609,7 +631,7 @@ export function createCashStack(host, {
       const [s1, s2, s3, s4] = f.s;
       // From the number, tossed up and out; then over the pile, and down onto it.
       const x0 = (f.x - bx) / k, y0 = (by - f.y) / k / cosP;
-      const x1 = x0 + 34 * s1, y1 = y0 + 62 + 26 * s2;
+      const x1 = x0 + 22 * s1, y1 = y0 + 50 + 18 * s2;
       const x2 = pose.x + 26 + 22 * s3, y2 = pose.y + 58 + 14 * s4;
       const e = 0.35 * t + 0.65 * t * t * (3 - 2 * t);
       const q = 1 - e;
@@ -625,8 +647,7 @@ export function createCashStack(host, {
       pose.turn += (1.1 * s2 + 0.5 * Math.sin(beat * 0.6)) * loose;
       pose.curl += (3 + 3 * Math.sin(beat * 1.4)) * loose;
       pose.strips = 6;
-      // Bigger where the player is looking, pile-sized by the time it is on the pile.
-      pose.size = 1 + 0.45 * (1 - e) * Math.min(1, 0.4 + t * 6);
+      pose.size = FLY_SIZE + (1 - FLY_SIZE) * e ** 1.4;
       skyCtx.save();
       skyCtx.rotate(how.lean * e);
       skyCtx.globalAlpha = Math.min(1, 0.3 + t * 12);
