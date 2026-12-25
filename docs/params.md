@@ -259,6 +259,7 @@ doc; what the classic version was, and why it changed, is in that doc's history 
 | `?freeair=classic` | Joystick mode without Big Air off the arched bridges (or Mega Air off the drawbridge): the taxi drives over the hump flat, kick or not | | [gameplay.md](gameplay.md#steering) |
 | `?turnassist=classic` | Joystick mode without the turn detent: a nose swung round a corner goes wherever the stick points, past the street | | [gameplay.md](gameplay.md#steering) |
 | `?locozoom=classic` | Joystick mode keeps Loco's camera push-in (off there, since Loco is the gas and always held) | | [gameplay.md](gameplay.md#steering) |
+| `?driftice=classic` | Joystick mode's held drift back to the handbrake that scrubbed speed first and then gripped, instead of keeping its speed and sliding tail out for as long as the brake is held | | [gameplay.md](gameplay.md#steering) |
 | `?driftkick=classic` | Joystick mode's drift is a slide that pays nothing: no exit kick, no Loco refund, no chain | | [gameplay.md](gameplay.md#steering) |
 | `?wallsparks=classic` | Joystick mode's walls throw no sparks: no spray on a building or river-wall hit (nor the bump sound and shake from 7 u/s) and no stream while sliding along one | | [gameplay.md](gameplay.md#steering) |
 | `?foliagefx=classic` | Joystick mode drives through trees and median flower beds without knocking any leaves or petals loose | | [gameplay.md](gameplay.md#steering) |

@@ -74,6 +74,8 @@ const GRIP = [
   ['Slide catch', 'slipCatch', 0, 40, 0.5, num(1, '/s'), 'Extra grip that grows with the slide, so a normal turn slides less far (drifts unaffected)', 2],
   ['Catch at speed', 'catchTop', 0, 2, 0.05, num(2, '×'), 'Share of Slide catch left at Loco top speed, scaling down from full at a standstill'],
   ['Drift grip', 'driftGrip', 1, 60, 0.5, num(1, ' u/s²'), 'Sideways grip while drifting — lower slides further'],
+  ['Drift corner', 'iceTurn', 1, 5, 0.1, num(1, ' rad/s'), 'How fast a drift comes round the corner — lower slides wider'],
+  ['Drift angle', 'iceAngle', 10, 80, 1, num(0, '°'), 'How far the tail hangs out while drifting'],
   ['Drift hold', 'driftHoldMin', 0, 1, 0.05, num(2, 's'), 'How long the brake must be held mid-turn to break into a drift — a shorter tap just brakes (0 = any press)'],
   ['Handbrake grip', 'driftHoldGrip', 1, 60, 0.5, num(1, ' u/s²'), 'Sideways grip as a handbrake drift breaks away — lower slides further'],
   ['Grip comes back', 'driftGripRamp', 0, 2, 0.05, num(2, 's'), 'How long a handbrake drift takes to bite back to full grip — longer slides further'],
