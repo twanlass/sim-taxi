@@ -2790,7 +2790,8 @@ function show(id, on) {
 // The invoice: a repair, whatever is on offer this break, and the dice under it. The stock and the prices are game/upgrades.js's.
 const usd = (n) => '$' + n.toLocaleString('en-US'),
   owned = (id) => !!S.own[id],
-  price = (id) => (owned(id) ? null : id === REPAIR_ID ? repairPrice(S.health) || null : partPrice(id)),
+  list = (id) => (id === REPAIR_ID ? repairPrice(S.health) || null : partPrice(id)),
+  price = (id) => (owned(id) || list(id) === null ? null : S.flat ?? list(id)),
   ids = () => [REPAIR_ID, ...S.offer.ids],
   ticked = () => ids().filter((id) => S.on[id]),
   total = () => ticked().reduce((a, id) => a + price(id), 0);
@@ -2948,15 +2949,18 @@ function spend(n) {
     $('cash').className = '';
   });
 }
-/** Pay for another four parts, with nothing ticked. */
-function reroll() {
+/** Pay for another four parts, with nothing ticked. The native app answers `onReroll` with a promise. */
+let rolling = false;
+async function reroll() {
   const cost = S.offer.reroll;
-  if (S.paid || (S.busy && !job) || cost === null) return;
+  if (rolling || S.paid || (S.busy && !job) || cost === null) return;
   if (cost > S.cash) return sheet2d.shake('dice');
+  rolling = true;
   cut();
   untick();
   S.touched = {};
-  S.offer = host.onReroll(cost);
+  S.offer = (await host.onReroll(cost)) ?? S.offer;
+  rolling = false;
   idle = 0;
   bump(-1.2);
   sheet2d.roll();
@@ -3095,7 +3099,7 @@ let host = {
 };
 S.offer = stock(drawOffer(DICE, {}), 0);
 /**
- * The game's way in. `visit` is `{ cash, parts, offer, health, day, no, safe }`: `parts` the ones fitted,
+ * The game's way in. `visit` is `{ cash, parts, offer, health, day, no, safe, flat }`: `parts` the ones fitted,
  * `offer` what is for sale (`offer()` in game/upgrades.js) and `safe` the screen's insets in px, which a
  * frame cannot read for itself. `onPay(ids)` fires as the stamp comes down, `onReroll(price)` as the dice
  * are rolled and answers with the next offer, `onLeave()` once the screen is black.
@@ -3105,9 +3109,10 @@ window.garage = {
   ready: false,
   /** The graphics context went away (a phone does that to a page it has put aside). The room is not rebuilt: make another. */
   lost: false,
-  open({ cash, parts, offer, health, day, no, safe = {} }, hooks) {
+  open({ cash, parts, offer, health, day, no, safe = {}, flat = null }, hooks) {
     host = hooks;
-    Object.assign(S, { cash, own: { ...parts }, offer, health, day, no, visit: 0, paint: parts.cham ? PAINT.cham : 0 });
+    rolling = false;
+    Object.assign(S, { flat, cash, own: { ...parts }, offer, health, day, no, visit: 0, paint: parts.cham ? PAINT.cham : 0 });
     for (const [k, v] of Object.entries(safe)) document.documentElement.style.setProperty(`--${k}`, `${v}px`);
     // The room outlives a visit, so whatever the last one was in the middle of is dropped. A dropped tween never resolves,
     // which is what stops an intro that was walked out on from picking up again in this one.

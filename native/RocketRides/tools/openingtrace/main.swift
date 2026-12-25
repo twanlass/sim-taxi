@@ -172,9 +172,14 @@ let burgerRun = BurgerRun(site: burgerAt, lot: burgerLot, taxi: taxi, routeTo: r
 let gasRun = BurgerRun(site: gasAt, lot: gasLot, taxi: taxi, routeTo: routeTo,
                        onServed: { ev("gas-served") }, onFinish: { back in ev("gas-finish"); routeTo(back) })
 var depotRun: DepotRun! = nil
+var inside: (left: Int, resume: (Bool) -> Void)?
+let SHOP_FRAMES = 90
 depotRun = DepotRun(site: site, mouth: entryPath(site)!.mouth, farMouth: entryPath(site, "far")?.mouth, cars: { traffic.cars }, taxi: taxi,
                     routeTo: routeTo, onArrive: { s0, back, side, free in
-    if !opening.enter(s0, onRepair: { ev("repair") }, onRelease: {
+    if !opening.enter(s0, onRepair: { ev("repair") }, onShop: { resume in
+        ev("shop")
+        inside = (SHOP_FRAMES, resume)
+    }, onRelease: {
         ev("release")
         if taxi.pendingRoute == nil, let back { routeTo(back) }
     }, onDone: { ev("visit-done") }, side: side) { return false }
@@ -229,6 +234,14 @@ var samples = 0
 while frame < 60 * 900 && phase < 7 {
     defer { frame += 1 }
     garage.update(dt)
+    if let now = inside {
+        inside!.left -= 1
+        if now.left == 1 {
+            inside = nil
+            taxi.noseReach = TAXI_NOSE_BAR
+            now.resume(true)
+        }
+    }
     opening.update(dt)
     burgerLot.update(dt)
     gasLot.update(dt)
