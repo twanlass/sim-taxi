@@ -100,7 +100,7 @@ final class PartsWire {
     func tryOn(_ ids: PartLevels) {
         rig.fitted = ids
         rig.gloveOut = 0
-        game.crash?.taxiRig.hold(glove: rig.has("glove"), magnet: rig.has("magnet"))
+        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
         game.setTaxiFit(TaxiFit(bar: rig.has("bar"), engine: rig.has("engine"), tyres: rig.has("tyres"), cham: rig.has("cham")))
     }
 
