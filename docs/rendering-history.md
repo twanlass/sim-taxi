@@ -476,6 +476,11 @@ arrays were for — one burst can't divide by another's `LIFE`. The crash moved 
 `HALF_W` was first tried at 0.62, picked against the car's 2.0 width; it cleared the tarmac by
 **0.002**, which is a coincidence and not a margin. 0.50 clears it by 0.095.
 
+**The tongues were flat sheets until 2026-12-24**, standing in the vertical plane through the car's long
+axis and drawn double-sided. On the city's axis-aligned roads that plane always faced the 45° camera at
+the same 53°, so it was never edge-on. Joystick mode broke the assumption: with the taxi pointing straight
+up or down the screen the flame was a line, which Tyler reported as "nearly invisible".
+
 **The drift kick's two plumes were first parallel at 0.6 out, then a V, now parallel at 0.65.**
 At 0.6 either side of the pipe the two sheets projected almost on top of each other under the
 diagonal view, and the kick was reported as "just a single tailpipe". The fix then was to splay
