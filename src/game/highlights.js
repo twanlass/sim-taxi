@@ -1,0 +1,481 @@
+/**
+ * The highlight reel: the run's best few moments, cut together and played in the run-end card's
+ * little frame (Tyler, 2026-12-25: "capture a few cool moves (max air, close calls, cool drifts)
+ * and then cut them together in a cool short montage… shown automatic in the little frame next to
+ * your stats after the wreck cam"). A tap on the frame plays it full screen. `?reel=classic` is the
+ * card with only the still of the ending in it.
+ *
+ * Three parts:
+ *
+ *   - **The spotter** (`createSpotter`) watches the taxi for the length of the run and scores what
+ *     it does: a flight by how high, a drift by how far round and how long, a close call by how
+ *     little daylight at what closing speed. Everything is read off positions rather than off the
+ *     two driving models' own flags, so Joystick mode and tap-a-rider are judged alike.
+ *   - **The shelf** (`createShelf`) keeps the best CLIPS of them, each as a stretch lifted off the
+ *     crash replay's tape (`lift` in game/replay.js). It is the recording, so the smoke, the
+ *     traffic and the other car are the ones that were there. Nothing is video: the reel is drawn
+ *     by the game from new camera angles, which is what makes slow motion and a low angle possible.
+ *   - **The reel** (`createReel`) is the edit: which clips in what order, where each is shot from,
+ *     and the speed ramp into each one's peak.
+ *
+ * Like the crash replay, the rest of the world stands where the run left it, so what the tape does
+ * not hold (a rider on a kerb, rubber on the road) is as it was at the end.
+ */
+
+import * as THREE from 'three';
+import { VIEW_DIR } from './camera.js';
+import { clearToward, skyInFrame, TAPE_SECONDS } from './replay.js';
+import { contact } from '../sim/collisions.js';
+import { CIRCLE_R, MPH_PER_UNIT, airborneHeight } from '../sim/traffic.js';
+
+// --- The spotter --------------------------------------------------------------------------------
+
+// The game's own scale, off the speedometer: a unit is ~4.3 ft.
+const FEET = MPH_PER_UNIT * 5280 / 3600;
+
+// A slide counts as a drift from SLIDE_MIN of angle between the nose and the way the car is going,
+// held for DRIFT_TIME, at a speed worth the name. SLIDE_GAP bridges the moment a chained drift
+// passes through straight. A car in a normal turn peaks at ~10° (see SLIP_CATCH in freedrive.js).
+const SLIDE_MIN = THREE.MathUtils.degToRad(16);
+const DRIFT_TIME = 0.35;
+const DRIFT_V = 9;
+const SLIDE_GAP = 0.18;
+// A close call: less than NEAR of daylight at more than NEAR_CLOSING of closing speed. Two cars
+// passing in their own lanes are ~2.2 apart, so ordinary traffic never comes near it.
+const NEAR = 0.8;
+const NEAR_CLOSING = 13;
+const NEAR_V = 11;
+// How far off a car has to be again before the pass is over and can be judged, and how soon after a
+// pass a bump takes it back: clipping the next car is not a close call.
+const NEAR_CLEAR = 2.6;
+const NEAR_REACH = 9;
+// Off Loco a contact is resolved without a bump (sim/collisions.js), which leaves the two bodies
+// exactly at the envelope: that is a touch, not a miss.
+const TOUCHED = 0.05;
+// Sim seconds kept either side of a move. The run-up is what makes it readable at a glance.
+const LEAD = { air: 0.35, drift: 0.35, near: 0.75 };
+const TAIL = { air: 0.45, drift: 0.35, near: 0.6 };
+/** The longest a clip may be, in sim seconds: inside the tape's ring with time left to lift it. */
+export const CLIP_MAX = 2.6;
+// Under this a move is not worth showing. A flat hop off an arch scores ~0.28.
+const WORTH = 0.35;
+
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/**
+ * Called once a sim step with the clock the tape is stamped in. `onMoment` gets
+ * `{ kind, score, from, to, peak, label, value }` on the frame a move is over.
+ */
+export function createSpotter({ onMoment }) {
+  let last = null;
+  let air = null;
+  let drift = null;
+  let near = new Map();
+  let bumpedAt = -Infinity;
+
+  function emit(kind, start, end, peak, score, label, value, extra = {}) {
+    if (score < WORTH) return;
+    let from = start - LEAD[kind];
+    let to = end + TAIL[kind];
+    // Too long to keep whole: the stretch round its peak.
+    if (to - from > CLIP_MAX) {
+      from = Math.min(Math.max(from, peak - CLIP_MAX * 0.55), to - CLIP_MAX);
+      to = from + CLIP_MAX;
+    }
+    onMoment({ kind, score, from, to, peak, label, value, ...extra });
+  }
+
+  function endAir(t) {
+    const score = air.top / 10;
+    emit('air', air.start, t, air.peak, score, air.bridge ? 'Mega Air' : 'Big Air', `${Math.round(air.top * FEET)} ft`);
+    air = null;
+  }
+
+  function endDrift(taxi) {
+    const d = drift;
+    drift = null;
+    if (d.last - d.start < DRIFT_TIME) return;
+    // Flat out round a corner on Loco the tail steps out ~45° on its own. The one the player asked
+    // for, held long enough to pay the exit kick, is the one worth showing.
+    const paid = (taxi.drifts ?? 0) > d.paid ? 1.6 : 0.95;
+    emit('drift', d.start, d.last, d.peak, Math.min(1.3, d.sum * paid), 'Drift',
+      `${Math.round(THREE.MathUtils.radToDeg(d.top))}°`);
+  }
+
+  return {
+    /** `live` is false whenever the driving is not the player's: a cut scene, the title, the end. */
+    update(t, taxi, cars, live) {
+      const dt = last ? t - last.t : 0;
+      if (!live) { last = null; air = null; drift = null; near.clear(); return; }
+      if (last && dt <= 1e-6) return;
+      const was = last;
+      last = { t, x: taxi.x, z: taxi.z };
+      if (!was) return;
+      const vx = (taxi.x - was.x) / dt;
+      const vz = (taxi.z - was.z) / dt;
+      const speed = Math.hypot(vx, vz);
+      if (speed > 80) { air = null; drift = null; near.clear(); return; }   // moved, not driven
+
+      const height = airborneHeight(taxi);
+      if (taxi.hopFrom != null) {
+        air ??= { start: t, top: 0, peak: t, bridge: taxi.hopKind === 'bridge' };
+        if (height > air.top) { air.top = height; air.peak = t; }
+      } else if (air) endAir(t);
+
+      // +yaw is anticlockwise from above with +z towards the camera, hence the sign.
+      const slide = speed > DRIFT_V && height < 0.05 ? Math.abs(wrapAngle(Math.atan2(-vz, vx) - taxi.yaw)) : 0;
+      // Past a right angle it is reversing or the far half of a U-turn's spin: still a slide, but
+      // worth no more than sideways.
+      const angle = Math.min(slide, Math.PI - slide);
+      if (angle > SLIDE_MIN) {
+        drift ??= { start: t, last: t, sum: 0, top: 0, peak: t, paid: taxi.drifts ?? 0 };
+        drift.last = t;
+        drift.sum += angle * dt * Math.min(1.2, speed / 18);
+        if (angle > drift.top) { drift.top = angle; drift.peak = t; }
+      } else if (drift && t - drift.last > SLIDE_GAP) endDrift(taxi);
+
+      for (const car of cars) {
+        if (car === taxi || car.isTaxi || car.crashed) continue;
+        const pass = near.get(car);
+        const far = Math.abs(car.x - taxi.x) > NEAR_REACH || Math.abs(car.z - taxi.z) > NEAR_REACH;
+        if (far && !pass) continue;
+        const gap = far ? Infinity : contact(taxi, car).d - 2 * CIRCLE_R;
+        const cvx = pass ? (car.x - pass.x) / dt : 0;
+        const cvz = pass ? (car.z - pass.z) / dt : 0;
+        if (!pass) { near.set(car, { x: car.x, z: car.z, gap, at: t, closing: 0, seen: 1 }); continue; }
+        pass.x = car.x;
+        pass.z = car.z;
+        // Over the top of it is the flight's moment, not a close call.
+        if (height > 1) { near.delete(car); continue; }
+        if (gap < pass.gap) {
+          pass.gap = gap;
+          pass.at = t;
+          pass.closing = speed > NEAR_V ? Math.hypot(vx - cvx, vz - cvz) : 0;
+        }
+        if (gap < NEAR_CLEAR && gap < Infinity) continue;
+        if (gap > pass.gap + 0.5) {
+          near.delete(car);
+          if (pass.gap < NEAR && pass.gap > TOUCHED && pass.closing > NEAR_CLOSING && pass.at - bumpedAt > 0.5) {
+            const score = (0.45 + 0.55 * (1 - pass.gap / NEAR)) * Math.min(1.25, pass.closing / 28);
+            emit('near', pass.at, pass.at, pass.at, score, 'Close call',
+              pass.gap * FEET < 1 ? `${Math.max(1, Math.round(pass.gap * FEET * 12))} in` : `${(pass.gap * FEET).toFixed(1)} ft`,
+              { car });
+          }
+        }
+      }
+    },
+    /** The taxi hit something: whatever it was in the middle of on the ground does not count. */
+    bumped(t) {
+      bumpedAt = t;
+      near.clear();
+      drift = null;
+    },
+    reset() { last = null; air = null; drift = null; near = new Map(); bumpedAt = -Infinity; },
+  };
+}
+
+// --- The shelf ----------------------------------------------------------------------------------
+
+/** How many clips a run keeps. Four is a ~9s reel; memory is what it costs (see `bytes`). */
+export const CLIPS = 4;
+// What a second and a third of the same kind are worth beside a first, so a run with ten close
+// calls and one drift shows the drift.
+const REPEAT = [1, 0.62, 0.4, 0.25];
+// Two moves nearer than this are one piece of driving and make one clip.
+const SAME = 1.2;
+
+/** The best `n` of `moments`, repeats of a kind discounted. Pure, for the checks. */
+export function pickBest(moments, n = CLIPS) {
+  const left = [...moments].sort((a, b) => b.score - a.score);
+  const taken = [];
+  const count = {};
+  while (left.length && taken.length < n) {
+    let best = 0;
+    let bestValue = -Infinity;
+    left.forEach((m, k) => {
+      const value = m.score * (REPEAT[count[m.kind] ?? 0] ?? REPEAT[REPEAT.length - 1]);
+      if (value > bestValue) { bestValue = value; best = k; }
+    });
+    const [m] = left.splice(best, 1);
+    count[m.kind] = (count[m.kind] ?? 0) + 1;
+    taken.push(m);
+  }
+  return taken;
+}
+
+export function createShelf(tape) {
+  let kept = [];
+  let waiting = [];        // spotted, their tail still being recorded
+  let lifting = null;      // { moment, job }
+
+  const add = (moment) => {
+    const rival = [...kept, ...waiting, ...(lifting ? [lifting.moment] : [])]
+      .find((m) => Math.abs(m.peak - moment.peak) < SAME);
+    if (rival) {
+      if (rival.score >= moment.score) return;
+      kept = kept.filter((m) => m !== rival);
+      waiting = waiting.filter((m) => m !== rival);
+      if (lifting?.moment === rival) lifting = null;
+    }
+    // Only a move that would make the reel is worth the copy.
+    if (!pickBest([...kept, moment]).includes(moment)) return;
+    waiting.push(moment);
+  };
+
+  function update(t, all = false) {
+    if (!lifting && waiting.length && (all || t >= waiting[0].to)) {
+      const moment = waiting.shift();
+      lifting = { moment, job: tape.lift(moment.from, moment.to) };
+    }
+    if (!lifting) return;
+    if (!lifting.job.step(all ? Infinity : 4)) return;
+    const { moment, job } = lifting;
+    lifting = null;
+    if (!job.clip) return;
+    moment.clip = job.clip;
+    kept = pickBest([...kept, moment]);
+  }
+
+  return {
+    add,
+    update,
+    /** The run is over: finish whatever is part way, tail or no tail. */
+    flush(t) { while (lifting || waiting.length) update(t, true); },
+    clips: () => kept,
+    bytes: () => kept.reduce((sum, m) => sum + m.clip.bytes(), 0),
+    reset() { kept = []; waiting = []; lifting = null; },
+  };
+}
+
+// --- The edit -----------------------------------------------------------------------------------
+
+// How each kind is shot. `zoom` is the frustum half-height at the start and at the end; `slow` the
+// playback rate at the peak, reached over `ramp` sim seconds either side of it; `pitches` the camera
+// heights to try, in degrees (the game's own is 33); `orbit` how far round it drifts, in degrees.
+// The flight is shot from low down, where ten units of air reads as height against the skyline; from
+// the play camera's height a car that high just looks further up the road.
+const SHOOT = {
+  air: { zoom: [10.5, 8], slow: 0.3, ramp: 0.2, pitches: [17, 24, 33], orbit: 16 },
+  drift: { zoom: [7.5, 5.6], slow: 0.42, ramp: 0.22, pitches: [24, 33], orbit: 20 },
+  near: { zoom: [7, 5], slow: 0.22, ramp: 0.13, pitches: [22, 33], orbit: 9 },
+};
+const YAW_STEP = 15;
+// As the replay's: a view square to the streets flattens the city into a plan.
+const MIN_OFF_GRID = 20;
+// Away from the peak a clip runs a touch over life speed, so the ramp down has something to fall from.
+const CRUISE = 1.1;
+// The montage needs at least this many cuts; a run with fewer clips shows its best again, tighter
+// and from another side.
+const MIN_CUTS = 3;
+// The wreck closes every lap: this long on the still of the ending, in wall seconds.
+export const END_HOLD = 1.5;
+// The narrowest the frame may be against the zoom, as in replay.js: a portrait phone full screen.
+const MIN_ASPECT = 0.8;
+
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+
+/** The unit direction to a camera swung `yaw` off the fixed diagonal, `pitch` radians up. */
+function viewAt(yaw, pitch, out) {
+  out.copy(VIEW_DIR).applyAxisAngle(Y_AXIS, yaw);
+  const flat = Math.cos(pitch) / Math.hypot(out.x, out.z);
+  return out.set(out.x * flat, Math.sin(pitch), out.z * flat);
+}
+
+/** Playback rate `u` sim seconds from the peak. */
+export function reelRate(u, { slow, ramp }) {
+  const near = Math.exp(-((u / (ramp * 1.6)) ** 2));
+  return CRUISE + (slow - CRUISE) * near;
+}
+
+/**
+ * The cuts, in order: worst first, so it builds, and the best one last. Each entry is
+ * `{ moment, from, to, tight }`. Pure, for the checks.
+ */
+export function planCuts(moments) {
+  const ranked = [...moments].sort((a, b) => a.score - b.score);
+  if (!ranked.length) return [];
+  const cuts = ranked.map((moment) => ({ moment, from: moment.from, to: moment.to, tight: false }));
+  for (let k = ranked.length - 1; cuts.length < MIN_CUTS; k = k > 0 ? k - 1 : ranked.length - 1) {
+    const moment = ranked[k];
+    // The second angle opens just short of the peak.
+    cuts.push({
+      moment, from: Math.max(moment.from, moment.peak - 0.4), to: Math.min(moment.to, moment.peak + 0.5), tight: true,
+    });
+  }
+  return cuts;
+}
+
+/**
+ * @param tape, controller, wreckage, scrub, taxiGroup   as `createCrashReplay`
+ * @param shelf   where the clips are
+ * @param hide    () => the objects taken out of the picture while it plays (markers, clouds)
+ * @param aspect  () => the aspect it is being drawn at: the little frame's, or the screen's
+ * @param onCut   called as each cut opens with its moment, and with null for the closing still
+ * @param endHold () => wall seconds on that still before it goes round again
+ */
+export function createReel({
+  tape, shelf, controller, wreckage, taxiGroup, aspect, hide = () => [], scrub = [], onCut = () => {},
+  endHold = () => END_HOLD,
+}) {
+  let run = null;
+  const at = new THREE.Vector3();
+  const ahead = new THREE.Vector3();
+  const dir = new THREE.Vector3();
+
+  /** Where a cut is shot from: the view that sees the most of the move, all the way through it. */
+  function pickView(cut, avoid) {
+    const { moment } = cut;
+    const shoot = SHOOT[moment.kind];
+    const points = [];
+    // The whole of the cut, and the stretch in slow motion again: that is where the time is spent.
+    for (const t of [0, 0.25, 0.5, 0.75, 1].map((f) => cut.from + (cut.to - cut.from) * f)
+      .concat([-0.15, 0, 0.15].map((f) => THREE.MathUtils.clamp(moment.peak + f, cut.from, cut.to)))) {
+      const p = moment.clip.positionAt(taxiGroup, t, new THREE.Vector3());
+      if (p) points.push({ p, t });
+    }
+    points.sort((a, b) => a.t - b.t);
+    if (!points.length) return { yaw: 0, pitch: Math.asin(VIEW_DIR.y) };
+    const travel = points[points.length - 1].p.clone().sub(points[0].p).setY(0).normalize();
+    const mid = points[points.length >> 1].p;
+    let best = null;
+    let bestScore = -Infinity;
+    for (let deg = 0; deg < 360; deg += YAW_STEP) {
+      const offDiagonal = Math.abs(((deg + 45) % 90) - 45);
+      if (45 - offDiagonal < MIN_OFF_GRID) continue;
+      const yaw = THREE.MathUtils.degToRad(deg);
+      const sky = skyInFrame(mid.x, mid.z, yaw);
+      for (const pitchDeg of shoot.pitches) {
+        const pitch = THREE.MathUtils.degToRad(pitchDeg);
+        viewAt(yaw, pitch, dir);
+        let score = 0;
+        for (const { p } of points) {
+          let seen = 0;
+          for (const side of [-1.5, 0, 1.5]) {
+            if (clearToward(p.x + travel.x * side, p.y + 0.8, p.z + travel.z * side, dir)) seen++;
+          }
+          score += seen / 3;
+        }
+        score -= sky * 2.5;
+        // The front three-quarter, except in the air, which is a profile.
+        const facing = (dir.x * travel.x + dir.z * travel.z) / Math.cos(pitch);
+        score += moment.kind === 'air' ? 0.8 * (1 - Math.abs(facing)) : 0.5 * facing;
+        // Low is the better picture wherever it can see.
+        score += (33 - pitchDeg) * 0.03;
+        if (avoid !== null) {
+          const apart = Math.abs(wrapAngle(yaw - avoid));
+          score -= 1.5 * Math.max(0, 1 - apart / THREE.MathUtils.degToRad(70));
+        }
+        if (score > bestScore) { bestScore = score; best = { yaw, pitch }; }
+      }
+    }
+    return best;
+  }
+
+  function begin(index) {
+    const cut = run.cuts[index];
+    run.index = index;
+    run.cut = cut;
+    if (!cut) { run.held = 0; onCut(null, index); return; }
+    run.t = cut.from;
+    if (!cut.view) cut.view = pickView(cut, index > 0 ? run.cuts[index - 1].view.yaw : null);
+    cut.turn = index % 2 ? 1 : -1;
+    onCut(cut.moment, index);
+    frame();
+  }
+
+  function frame() {
+    const { cut, t } = run;
+    const { moment, view } = cut;
+    const shoot = SHOOT[moment.kind];
+    moment.clip.apply(t);
+    // The end of the run undone: the paint unburnt, the struck car's shell and the thrown driver away.
+    wreckage.seek(-1);
+    for (const s of scrub) s.seek(-1);
+    for (const o of run.hidden) o.visible = false;
+
+    const k = (t - cut.from) / Math.max(1e-6, cut.to - cut.from);
+    const ease = k * k * (3 - 2 * k);
+    // Framed a little up the road, so the taxi drives into the shot rather than sitting on a pin.
+    if (!moment.clip.positionAt(taxiGroup, t, at)) return;
+    moment.clip.positionAt(taxiGroup, Math.min(cut.to, t + 0.12), ahead);
+    at.lerp(ahead, 0.5);
+    const yaw = view.yaw + cut.turn * THREE.MathUtils.degToRad(shoot.orbit) * (ease - 0.5);
+    // The camera only ever aims at the ground, so a car in the air is framed by aiming at the point
+    // on the ground behind it along the view.
+    viewAt(yaw, view.pitch, dir);
+    const y = at.y + 0.7;
+    const ratio = aspect();
+    const [from, to] = shoot.zoom;
+    const zoom = (from + (to - from) * ease) * (cut.tight ? 0.72 : 1) * Math.max(1, MIN_ASPECT / ratio);
+    // What the controller scales on top of `zoom` (a landscape phone's fit, a held push-in) is about
+    // play, not about this.
+    const { state } = controller;
+    const scaled = controller.viewZoom() / state.zoom;
+    controller.cutTo(at.x - dir.x * (y / dir.y), at.z - dir.z * (y / dir.y), zoom / scaled, yaw, ratio, view.pitch);
+  }
+
+  /** Start from the top. False if the run left nothing to show. */
+  function start() {
+    if (run) return true;
+    const cuts = planCuts(shelf.clips());
+    if (!cuts.length) return false;
+    const { target, zoom } = controller.state;
+    run = {
+      cuts, index: 0, cut: null, t: 0, held: 0, laps: 0,
+      live: { x: target.x, z: target.z, zoom },
+      hidden: hide().filter((o) => o?.visible),
+    };
+    tape.capture();
+    controller.state.shake = 0;
+    begin(0);
+    return true;
+  }
+
+  /** Tick on wall time. Answers whether there is a new frame of it to draw. */
+  function update(wallDt) {
+    if (!run) return false;
+    if (!run.cut) {
+      run.held += wallDt;
+      if (run.held < endHold()) return false;
+      run.laps++;
+      begin(0);
+      return true;
+    }
+    const { moment } = run.cut;
+    const shoot = SHOOT[moment.kind];
+    run.t += wallDt * reelRate(run.t - moment.peak, shoot);
+    if (run.t >= run.cut.to) {
+      begin(run.index + 1);
+      return Boolean(run.cut);
+    }
+    frame();
+    return true;
+  }
+
+  /** Hand the world back as the end of the run left it. */
+  function stop() {
+    if (!run) return;
+    const { live, hidden } = run;
+    run = null;
+    tape.restore();
+    wreckage.seek();
+    for (const s of scrub) s.seek();
+    for (const o of hidden) o.visible = true;
+    controller.cutTo(live.x, live.z, live.zoom, 0, aspect());
+  }
+
+  return {
+    start, update, stop,
+    active: () => Boolean(run),
+    /** Back to the first cut, for the full-screen showing. */
+    rewind: () => { if (run) begin(0); },
+    /** Draw the cut again where it stands: the frame has changed shape under it. */
+    redraw: () => { if (run?.cut) frame(); },
+    progress: () => (run ? {
+      cut: run.index, of: run.cuts.length, kind: run.cut?.moment.kind ?? 'end', t: run.t, laps: run.laps,
+      u: run.cut ? run.t - run.cut.moment.peak : 0, view: run.cut?.view ?? null,
+    } : null),
+  };
+}
+
+if (CLIP_MAX + 0.6 > TAPE_SECONDS) throw new Error('highlights: a clip outlasts the tape');

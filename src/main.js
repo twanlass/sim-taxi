@@ -166,7 +166,9 @@ import { createFlatbed } from './game/flatbed.js';
 import { createBoxSpill, boxesFor } from './game/boxspill.js';
 import { showRunEnd } from './game/runend.js';
 import { initGameCenter, submitArcadeScore } from './util/gamecenter.js';
-import { createSnapshot, PHOTO } from './game/polaroid.js';
+import { createSnapshot, PHOTO, STILL_ASPECT } from './game/polaroid.js';
+import { createSpotter, createShelf, createReel, END_HOLD } from './game/highlights.js';
+import { createReelFrame, REEL_W, REEL_H } from './game/reelframe.js';
 import { createIris, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_BLACK_MS } from './game/iris.js';
 import { recordRun, lastName, clearScores, loadScores, SHIFT_TABLE } from './game/highscores.js';
 import { loadLocoTuning, saveLocoTuning, clearLocoTuning } from './game/locostash.js';
@@ -3218,6 +3220,9 @@ const struckGlass = tagFx(scene, () => createWindshield(scene, {
   rng: makeRng(runSeed + 921), roadY: ROAD_Y, withFlash: false, name: 'struck-glass',
 }));
 
+// The highlight reel in the run-end card's frame (game/highlights.js). `?reel=classic` is the card
+// with only the still of the ending in it.
+const reelClassic = new URLSearchParams(window.location.search).get('reel') === 'classic';
 // The crash replay's recording and its director — see game/replay.js, and REPLAY_LEAD for how the
 // two endings fit together. The boats' wake is left off the tape because the boats are: the world
 // is frozen for the replay, and a wake playing back behind a boat standing still is a wake coming
@@ -3227,8 +3232,18 @@ const tape = shot ? null : createTape(scene, {
   // racer, the fire engine — kept by traffic as they are dressed (`wearSkin`). Live, so a skin
   // added later is taped from its first frame; a hand-kept list here is how the racer came to pop
   // in with its own fireball.
-  roots: traffic.drawnRoots,
-  exclude: (mesh) => mesh.name === 'boat-wake',
+  //
+  // With the highlight reel, the drawbridge, the boats and the L too: its clips play back minutes
+  // later, when a Mega Air would otherwise fly over a bridge that has long since come down.
+  roots: reelClassic ? traffic.drawnRoots : {
+    * [Symbol.iterator]() {
+      yield* traffic.drawnRoots;
+      if (drawbridge) yield drawbridge.group;
+      if (boats?.group) yield boats.group;
+      if (ltrain?.group) yield ltrain.group;
+    },
+  },
+  exclude: (mesh) => reelClassic && mesh.name === 'boat-wake',
 });
 const replayOverlay = document.getElementById('replay');
 // The iris-out that closes every run (game/iris.js) took the polaroid's place (Tyler, 2026-12-05:
@@ -4236,6 +4251,61 @@ function grabIrisHold() {
   if (!snapshot || !iris?.held() || snapshot.rank() >= PHOTO.HOLD) return false;
   return snapshot.grab(PHOTO.HOLD, iris.frame());
 }
+// The run's highlights (game/highlights.js), played over that still and full screen on a tap. Built
+// only where there is a still to play over.
+const reelOn = Boolean(tape && snapshot && !irisClassic && !reelClassic);
+const shelf = reelOn ? createShelf(tape) : null;
+const spotter = reelOn ? createSpotter({ onMoment: (moment) => shelf.add(moment) }) : null;
+const reelFrame = reelOn ? createReelFrame({
+  source: renderer.domElement,
+  onOpen: () => { reel.start(); sizeForReel(); reel.rewind(); },
+  // Its size changes under it, so the cut is drawn again in the same task: a canvas emptied by the
+  // resize would otherwise be copied blank.
+  onClose: () => sizeForReel(),
+}) : null;
+const reel = reelOn ? createReel({
+  tape, shelf, controller, wreckage, taxiGroup: traffic.taxiGroup,
+  scrub: [ejection, windshield, struckGlass],
+  aspect: () => (reelFrame.open() ? aspect() : STILL_ASPECT),
+  // The board as the run left it (riders, pins, the route band) and the clouds, which are placed by
+  // where they land on the screen of the fixed view.
+  hide: () => [clouds.group, routeLine.mesh, rivalLine?.mesh,
+    ...scene.children.filter((o) => /^(fareSlot|fareMarker|parcel)/.test(o.name))],
+  onCut: (moment) => reelFrame.show(moment),
+  // In the card the still of the ending shows between laps; full screen there is none to show.
+  endHold: () => (reelFrame.open() ? 0 : END_HOLD),
+}) : null;
+// When the reel takes the frame over from the still, on the wall clock, or null.
+let reelAt = null;
+// The still opens at ~0.7s into the card and takes 0.72s: this leaves it a second to be looked at.
+const REEL_DELAY = 2400;
+let reelSmall = null;           // the pixel ratio to go back to, while the canvas is the frame's size
+/**
+ * The canvas at the little frame's size while the reel plays in the card, and the screen's again
+ * full screen and afterwards: the city is behind a blackout, and drawing three million pixels to
+ * copy out four hundred thousand is heat for nothing.
+ */
+function sizeForReel() {
+  const small = Boolean(reel?.active() && !reelFrame.open());
+  if (small) {
+    reelSmall ??= renderer.getPixelRatio();
+    renderer.setPixelRatio(1);
+    renderer.setSize(REEL_W, REEL_H, false);
+  } else if (reelSmall !== null) {
+    renderer.setPixelRatio(reelSmall);
+    renderer.setSize(viewport.width(), viewport.height());
+    reelSmall = null;
+  }
+  reel?.redraw();
+}
+/** Give the world and the canvas back: something else wants them, or the run is being put away. */
+function stopReel() {
+  reelAt = null;
+  if (!reel) return;
+  reelFrame.close();
+  reel.stop();
+  sizeForReel();
+}
 // Where the iris closes: on a wreck, the taxi's own mesh, read every frame (Tyler, 2026-12-05:
 // "make sure the circle cut is centered in the taxi mesh") — the impact point sat a car's length
 // off it, and the taxi slides and spins through the replay. Through the replay that is the tape's
@@ -4351,6 +4421,7 @@ const hitCue = shot ? null : createHitCue({
 });
 collisions.onBump(({ x, z, closing, nx, nz, speed, rearEnd, other, taxiStruck, damage, hp, taxi,
   stalled }) => {
+  spotter?.bumped(simClock);
   hitCue?.hit({ damage, hp, taxi });
   // Stalled by it: the pill comes up under the thumb, with no momentum tail (`boost.cut`).
   if (stalled) boost.cut();
@@ -6944,7 +7015,12 @@ function updateHud(dt) {
     }
     const dayLine = closeDay(s);
     submitArcadeRun(s);
+    // The run's highlights, if it left any: whatever was still being copied off the tape, finished.
+    shelf?.flush(simClock);
+    const highlights = Boolean(shelf?.clips().length);
+    if (highlights && !reducedMotion()) reelAt = performance.now() + REEL_DELAY;
     runEndCard = showRunEnd(hud.banner, {
+      reel: highlights ? reelFrame.node : null,
       title: s.failTitle,
       reason: dayLine ? `${s.failReason} ${dayLine}` : s.failReason,
       // What the run paid, which is what it is ranked on; the highest the combo meter got; and how
@@ -7007,6 +7083,7 @@ let stillDrawn = false;
 // dead strip the settle just revealed.
 viewport.onChange((w, h) => {
   renderer.setSize(w, h);
+  if (reelSmall !== null) sizeForReel();
   stillDrawn = false;
   controller.resize(aspect());
 });
@@ -9310,6 +9387,10 @@ function resetRun({ toTitle = false } = {}) {
   // Quit comes from the pause screen, which is still up and holding the frame.
   if (pause?.state.paused) pause.setPaused(false);
   // The card and anything still riding on the end of the run.
+  stopReel();
+  reelFrame?.reset();
+  shelf?.reset();
+  spotter?.reset();
   runEndCard?.close();
   runEndCard = null;
   if (hud.banner) { hud.banner.hidden = true; hud.banner.innerHTML = ''; }
@@ -9584,6 +9665,8 @@ function showUnlockedMoves(done) {
     : Object.values(moves).filter((m) => newMoveWanted(m) && fares.state.delivered >= m.after)
       .slice(0, 1);
   if (!queue.length) return false;
+  // The card's clip films the city, so the reel lets go of it.
+  stopReel();
   document.body.classList.add('new-move-after-run');
   const next = () => {
     const move = queue.shift();
@@ -9840,6 +9923,21 @@ function tick() {
       snapshot.grab(PHOTO.REPLAY);
       replayPhotoDone = at.u >= PHOTO_AFTER;
     }
+    return;
+  }
+
+  // The highlight reel, in the run-end card's frame or over the whole screen: the replay's freeze
+  // again, for as long as the card is up.
+  if (reelAt !== null && nowMs >= reelAt) {
+    reelAt = null;
+    if (reel.start()) sizeForReel();
+  }
+  if (reel?.active()) {
+    if (reel.update(wallDt)) {
+      renderFrame();
+      if (!reelFrame.open()) reelFrame.blit();
+    }
+    cityAudio(dt);
     return;
   }
 
@@ -10926,6 +11024,12 @@ function tick() {
   // Last thing before the frame is drawn, so the sample is the frame the player sees. Stops once a
   // run is over and no replay is coming — a bust or a timeout has nothing to show.
   if (tape && (!fares.state.gameOver || replay.armed())) tape.record(simClock, tapeImpact);
+  // After the sample, so a move's own peak is on the tape by the time it is spotted.
+  if (spotter) {
+    spotter.update(simClock, traffic.taxi, traffic.cars, runBegun && !fares.state.gameOver
+      && !traffic.taxi.staged && !traffic.taxi.crashed && !opening?.visiting() && !lotRunHolds());
+    if (!fares.state.gameOver) shelf.update(simClock);
+  }
   tapeImpact = false;
   driveDebug?.update(wallDt);
   renderFrame();
@@ -11948,6 +12052,9 @@ window.__taxi = {
   // The crash replay and its recording — see game/replay.js.
   replay,
   tape,
+  // The highlight reel (game/highlights.js), null under `?reel=classic`.
+  reel,
+  shelf,
   daylight,
   boost,
   // The bump's starburst, so a check can fire one where it can see it — see game/impact.js.
@@ -12211,7 +12318,7 @@ window.__taxi = {
     let near = null;
     let best = Infinity;
     for (const car of traffic.cars) {
-      if (car.crashed) continue;
+      if (car === taxi || car.crashed) continue;
       const d = Math.hypot(car.x - taxi.x, car.z - taxi.z);
       if (d < best) { best = d; near = car; }
     }

@@ -1221,6 +1221,47 @@
         display: block; width: 100%; height: auto; aspect-ratio: 1.6; background: #222;
       }
 
+      /* The highlight reel (game/reelframe.js), over the still in the same frame: clear until it
+         plays, so the still shows first and again between laps. The whole frame is the button. */
+      #run-end .run-end-still { position: relative; }
+      .reel-frame {
+        position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0;
+        background: none; color: #fff; cursor: pointer; font: inherit;
+      }
+      .reel-frame .reel-canvas { display: block; width: 100%; height: 100%; opacity: 0; }
+      .reel-frame.is-playing .reel-canvas { opacity: 1; }
+      .reel-caption {
+        position: absolute; left: 10px; bottom: 8px; display: flex; align-items: baseline; gap: 6px;
+        font: 700 14px/1 var(--game-font); color: #fff; pointer-events: none;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 12px rgba(0, 0, 0, 0.4);
+      }
+      .reel-caption b { font-weight: 700; }
+      .reel-caption i { font-style: normal; color: #F5C130; font-variant-numeric: tabular-nums; }
+      .reel-expand {
+        position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; border-radius: 12px;
+        display: grid; place-items: center; background: rgba(0, 0, 0, 0.45);
+      }
+      .reel-expand svg {
+        width: 13px; height: 13px; fill: none; stroke: #fff; stroke-width: 2.6;
+        stroke-linecap: round; stroke-linejoin: round;
+      }
+      /* Full screen: the card and the iris step aside and the game's own canvas is the picture. */
+      #reel-full {
+        position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 31;
+        touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none;
+      }
+      #reel-full[hidden] { display: none; }
+      #reel-full .reel-caption {
+        left: calc(28px + var(--safe-left)); bottom: calc(24px + var(--safe-bottom)); gap: 10px;
+        font-size: clamp(24px, 7vmin, 40px);
+      }
+      #reel-full .reel-close {
+        position: absolute; right: calc(28px + var(--safe-right)); bottom: calc(28px + var(--safe-bottom));
+        font: 500 15px/1 var(--game-font); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+      }
+      body.reel-open #iris { display: none; }
+      body.reel-open #run-end { visibility: hidden; }
+
       /* Room for the foot hint (the default; `?runendfit=classic` is the layout below without it).
          The hint is `position: fixed` and out of the flow, so the card centred itself in the whole
          blackout and, on a phone, ran its table down under the hint: on a 393×852 iPhone the fifth

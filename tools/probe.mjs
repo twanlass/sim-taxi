@@ -272,6 +272,7 @@ import { createTitleReel, SHOT as REEL_SHOT } from '../src/game/titlereel.js';
 import { placeSpeech } from '../src/game/speech.js';
 import { createCrushSlowMo, CRUSH_SLOW_MIN, CRUSH_SLOW_HOLD, CRUSH_SLOW_HOLD_MAX, CRUSH_SLOW_OUT } from '../src/game/crushslowmo.js';
 import { stillCrop, STILL_ASPECT } from '../src/game/polaroid.js';
+import { createSpotter, pickBest, planCuts, reelRate, CLIP_MAX } from '../src/game/highlights.js';
 import { irisRadius, irisZoom, IRIS_CLOSE_MS, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_MS, IRIS_ZOOM } from '../src/game/iris.js';
 
 const seed = Number(process.argv[2] ?? 71624);
@@ -25647,6 +25648,60 @@ for (const viewName of ['side', 'quarter']) {
   for (let ms = 0, zp = 1; ms <= IRIS_MS; ms += 10) { const z = irisZoom(ms); if (z > zp + 1e-9 || z < IRIS_ZOOM - 1e-9) zMono = false; zp = z; }
   check('iris: the push-in eases from 1 to IRIS_ZOOM and stops there',
     irisZoom(0) === 1 && Math.abs(irisZoom(IRIS_MS) - IRIS_ZOOM) < 1e-9 && zMono);
+}
+
+// The highlight reel's eye (game/highlights.js): what it calls a move and, more to the point, what it
+// does not. Driven off hand-written paths, since all it reads is positions.
+{
+  const DT = 1 / 60;
+  // `path(t)` answers { x, z, yaw } for the taxi, `other(t)` the same for one oncoming car.
+  const watch = (seconds, path, other = null, { bumpAt = null, live = () => true } = {}) => {
+    const out = [];
+    const spotter = createSpotter({ onMoment: (m) => out.push(m) });
+    const taxi = { x: 0, z: 0, yaw: 0, isTaxi: true, drifts: 0, hopFrom: null };
+    const car = { x: 0, z: 0, yaw: 0 };
+    for (let t = 0; t <= seconds; t += DT) {
+      Object.assign(taxi, path(t));
+      if (other) Object.assign(car, other(t));
+      if (bumpAt !== null && Math.abs(t - bumpAt) < DT / 2) spotter.bumped(t);
+      spotter.update(t, taxi, other ? [taxi, car] : [taxi], live(t));
+    }
+    return out;
+  };
+  const straight = (t) => ({ x: 20 * t, z: 0, yaw: 0 });
+  // Two circles of CIRCLE_R each: `lateral` 2.6 is ~0.3 of daylight, a lane apart is 4.5.
+  const oncoming = (lateral) => (t) => ({ x: 40 - 8 * t, z: lateral, yaw: Math.PI });
+  const close = watch(3, straight, oncoming(2.6));
+  check('highlights: an oncoming car missed by a foot is one close call',
+    close.length === 1 && close[0].kind === 'near' && Math.abs(close[0].peak - 40 / 28) < 0.15,
+    close.map((m) => `${m.kind} ${m.value} at ${m.peak.toFixed(2)}`).join());
+  check('highlights: a car in its own lane, one that was hit, and one passed in a cut scene are not',
+    watch(3, straight, oncoming(4.5)).length === 0
+    && watch(3, straight, oncoming(2.6), { bumpAt: 40 / 28 }).length === 0
+    && watch(3, straight, oncoming(2.6), { live: () => false }).length === 0);
+  const slide = (deg, seconds, drifts) => (t) => {
+    const on = t > 1 && t < 1 + seconds;
+    return { x: 18 * t, z: 0, yaw: on ? (deg * Math.PI) / 180 : 0, drifts: t >= 1 + seconds ? drifts : 0 };
+  };
+  const drifted = watch(3, slide(50, 0.6, 1));
+  check('highlights: a paid drift counts, a normal corner\'s 10 degrees of slip does not',
+    drifted.length === 1 && drifted[0].kind === 'drift' && drifted[0].value === '50°'
+    && watch(3, slide(10, 1, 0)).length === 0, drifted.map((m) => `${m.value} ${m.score.toFixed(2)}`).join());
+  const long = watch(9, slide(50, 6, 1));
+  check('highlights: a clip never outlasts the tape', long.length === 1 && long[0].to - long[0].from <= CLIP_MAX + 1e-9);
+
+  const moment = (kind, score, peak) => ({ kind, score, peak, from: peak - 1, to: peak + 1 });
+  const crowd = [1, 0.95, 0.9, 0.85, 0.8].map((s, k) => moment('near', s, k * 5)).concat(moment('drift', 0.5, 40), moment('air', 0.6, 50));
+  const best = pickBest(crowd);
+  check('highlights: five close calls do not crowd out the one drift and the one jump',
+    best.length === 4 && best.some((m) => m.kind === 'drift') && best.some((m) => m.kind === 'air'));
+  const cuts = planCuts([moment('air', 1.1, 5)]);
+  check('highlights: one clip still makes a montage, inside its own recording, and none makes nothing',
+    cuts.length === 3 && planCuts([]).length === 0
+    && cuts.every((c) => c.from >= c.moment.from && c.to <= c.moment.to && c.to > c.from)
+    && planCuts(best).at(-1).moment === best.reduce((a, b) => (b.score > a.score ? b : a)));
+  check('highlights: slow motion lands on the peak and is over by the ends of the clip',
+    Math.abs(reelRate(0, { slow: 0.3, ramp: 0.2 }) - 0.3) < 1e-9 && reelRate(-0.9, { slow: 0.3, ramp: 0.2 }) > 1);
 }
 
 // The run-end still (game/polaroid.js): a 16:10 crop centred on the iris's circle, wholly inside
