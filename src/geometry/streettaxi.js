@@ -28,7 +28,8 @@ export const STREET_FIELDS = {
     ['post', 'Window post width', 0.02, 0.12, 0.05],
     ['roof', 'Roof overhang', 0.02, 0.12, 0.055],
     ['arch', 'Fender lip', 0, 0.12, 0.0564],
-    ['doors', 'Door lines', 0, 0.06, 0.0126],
+    ['doors', 'Gap round the doors', 0, 0.06, 0.024],
+    ['doorRise', 'Doors stand out', 0.005, 0.045, 0.028],
   ],
   'Hood and trunk': [
     ['hoodRise', 'Hood height', 0.01, 0.14, 0.0425],
@@ -227,6 +228,107 @@ function lidChecks(T, lid, from, to) {
   return parts;
 }
 
+/**
+ * The two doors of the flank at side `s`, each a panel of its own standing `doorRise` off the body with a
+ * dark gap round it, built like the lids (they were three painted lines, which "aren't selling it": Tyler,
+ * 2026-12-24). An outline is [x, up], `up` measured along the flank and on over the rounded shoulder, so a
+ * door runs up under the belt and meets the window frame. Its other edge follows the fender's lip.
+ */
+const DOOR_MID = -0.1;
+const DOOR_LOW = SILL + 0.075;
+const DOOR_TAIL = 0.9;
+/**
+ * One door's outline and how to build on it: `e` is +1 for the front door and -1 for the back, `ring` the
+ * outline pulled in by `d` and `out` off the body, `sheet` the whole face filled in at `out`.
+ */
+function doorShape(T, s, e) {
+  const r = T.shoulder;
+  const bend = TOP - r;
+  const steps = [0, 1, 2, 3].map((i) => bend + (r * i * PI) / 6);
+  const at = (p, out) => {
+    const a = Math.max(0, (p.y - bend) / r);
+    return a ? V3(p.x, bend + (r + out) * sin(a), s * (HALF_W - r + (r + out) * cos(a))) : V3(p.x, p.y, s * (HALF_W + out));
+  };
+  // Tucked onto the fender's lip, so the gap is what shows between them.
+  const lip = ARCH + 0.07 + T.doors;
+  const edge = e > 0 ? 0.7 : DOOR_TAIL;
+  // From the foot of the post, up it, over to the arch side, and back down round the wheel.
+  const near = DOOR_MID + (e * T.doors) / 2;
+  const top = Math.acos((edge - AXLE) / lip);
+  const low = PI - Math.asin((DOOR_LOW - ARCH_Y) / lip);
+  const round = arc(AXLE, ARCH_Y, lip, top, low, 9).map((p) => V2(e * p.x, p.y));
+  const rows = [...steps.map((y) => V2(near, y)), ...steps.map((y) => V2(e * edge, y)).reverse()];
+  const outline = [V2(near, DOOR_LOW), ...rows, ...round];
+  const ring = (d, out) => inset(outline, d).map((p) => at(p, out));
+  const sheet = (d, out, inward = false) => {
+    const face = inset(outline, d);
+    const P = [];
+    const tri = (...t) => {
+      // Wound to face out of the car: the outlines run one way on the front door and the other on the back.
+      const flip = (t[1].x - t[0].x) * (t[2].y - t[0].y) - (t[1].y - t[0].y) * (t[2].x - t[0].x) < 0;
+      if ((flip !== s < 0) !== inward) t.reverse();
+      for (const p of t) P.push(...at(p, out));
+    };
+    // Flat up to the shoulder, then a strip over it.
+    const flat = [0, 1, ...outline.keys()].filter((i, k) => k > 1 && (i < 2 || i > 7)).map((i) => face[i]);
+    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(flat, [])) tri(flat[a], flat[b], flat[c]);
+    for (let i = 1; i < 4; i++) { tri(face[i], face[i + 1], face[8 - i]); tri(face[i], face[8 - i], face[9 - i]); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    return g;
+  };
+  return {
+    near, ring, sheet,
+    // One geometry before it is painted, so its normals run round the edge and the light rolls over it.
+    panel: (from) => paint(merge([
+      skin([ring(0, from), ring(0.003, T.doorRise * 0.6), ring(0.01, T.doorRise * 0.9), ring(0.022, T.doorRise)], { caps: false }),
+      sheet(0.022, T.doorRise)]), 'taxiBody'),
+  };
+}
+function doorParts(T, s) {
+  return [1, -1].flatMap((e) => {
+    const { ring, panel } = doorShape(T, s, e);
+    return [panel(-0.004), ...(T.doors > 0.003 ? [paint(skin([ring(-T.doors, 0.004), ring(0.004, 0.004)], { caps: false }), 'taxiTrim')] : [])];
+  });
+}
+
+/**
+ * The back door on side `s` open for a rider: the leaf that swings, which is the shut door again with an
+ * inside and a window frame, and the dark way in it leaves. Both in car space. The leaf hangs at `x`, `z`,
+ * far enough out that a door nearly shut still hides the dark behind it.
+ */
+const LEAF_OUT = 0.02;
+const HANDLE_X = -0.72;
+const handle = (T, s, x, more = 0, name = 'bumperChrome') => box(0.2 + more, 0.045 + more, 0.05 + more, x, 1.375, s * (HALF_W + 0.01 + T.doorRise), name);
+function openDoor(T, s) {
+  const { near, ring, sheet, panel } = doorShape(T, s, -1);
+  const glassTop = TOP + T.cabin - 0.09;
+  // The window's outline and its opening, leaning in with the cab.
+  const side = (o, out) => o.map((p) => V3(p.x, p.y, s * (T.cabinW - 0.12 * (p.y - TOP) + out)));
+  const tail = (y) => -DOOR_TAIL + 0.2 * (y - TOP);
+  const frame = [V2(near, TOP - 0.02), V2(near, glassTop - 0.01), V2(tail(glassTop), glassTop - 0.01), V2(tail(TOP), TOP - 0.02)];
+  const pane = inset(frame, T.post * 0.9);
+  const leaf = merge([
+    panel(-0.03),
+    paint(sheet(0, -0.03, true), 'taxiTrim'),
+    paint(skin([side(frame, 0.02), side(frame, 0.06), side(pane, 0.06), side(pane, 0.02), side(frame, 0.02)], { caps: false }), 'taxiBody'),
+    paint(skin([side(pane, 0.035), side(pane, 0.045)]), 'carGlass'),
+    handle(T, s, HANDLE_X),
+  ]).translate(0, 0, s * LEAF_OUT);
+  const proud = T.doorRise + 0.008;
+  const way = merge([
+    paint(merge([skin([ring(0, 0), ring(0, proud)], { caps: false }), sheet(0, proud)]), 'taxiTrim'),
+    paint(skin([side(pane, 0.004), side(pane, 0.012)]), 'taxiTrim'),
+    // Over the shut door's own handle, which stands further out than the rest of this.
+    handle(T, s, HANDLE_X, 0.01, 'taxiTrim'),
+    // Over the belt, which runs between the two.
+    box(near + DOOR_TAIL, 0.1, 0.09, (near - DOOR_TAIL) / 2, TOP + 0.03, s * (T.cabinW + 0.02), 'taxiTrim'),
+  ]);
+  return { leaf, way, x: near, z: s * (HALF_W + LEAF_OUT) };
+}
+/** The middle of the back door, car-local: where a rider gets in. */
+export const STREET_DOOR_X = (DOOR_MID - DOOR_TAIL) / 2;
+
 /** The greenhouse's plan at height `y`, `out` from the glass: a bowed screen and rounded corners. */
 function planAt(T) {
   const FILL = 5;
@@ -299,13 +401,10 @@ function shellGeometry(T) {
     parts.push(box(T.check, 0.012, T.check, roofFrom - (row + 0.5) * T.check, roofY + 0.006, (c - 0.5) * T.check, (row + c) % 2 ? 'taxiSign' : 'taxiTrim', FINISH.PAINT));
   }
 
-  // The doors: a front and a back shut line each side of the post between them, handles, a dark sill.
+  // The doors, their handles, and a dark sill.
   for (const s of [1, -1]) {
-    if (T.doors > 0.004) {
-      parts.push(box(T.doors, TOP - SILL - 0.14, 0.012, -0.1, (TOP + SILL) / 2, s * (HALF_W + 0.002), 'partIron'));
-      for (const x of [0.68, -0.98]) parts.push(box(T.doors, 0.13, 0.012, x, TOP - 0.13, s * (HALF_W + 0.002), 'partIron'));
-    }
-    for (const x of [0.06, -0.78]) parts.push(box(0.2, 0.05, 0.05, x, 1.33, s * (HALF_W + 0.01), 'bumperChrome'));
+    parts.push(...doorParts(T, s));
+    for (const x of [0.07, HANDLE_X]) parts.push(handle(T, s, x));
     parts.push(box(0.62, 0.1, 0.1, 0, SILL + 0.02, s * (HALF_W - 0.02), 'taxiTrim'));
   }
 
@@ -385,6 +484,7 @@ export function streetParts(T = STREET) {
     shell: () => shellGeometry(T),
     bumper: (end) => merge(bumperParts(T, end)),
     mirror: (side) => mirrorGeometry(T, side),
+    openDoor: (side) => openDoor(T, side),
     lid: (end, cut) => lidWithChecks(T, end, cut),
     // What an open lid shows: the dark under it, a hair over the seam's own.
     opening: (end) => paint(seamGeometry(T, lidShape(T, end), 0.016), 'taxiTrim'),
@@ -451,9 +551,6 @@ export function streetBar(T, level) {
     parts.push(tube([[X, HI, -0.42], [X + 0.02, HI + 0.17, -0.34], [X + 0.02, HI + 0.17, 0.34], [X, HI, 0.42]], r, I, 7, 12));
   }
   if (level >= 3) {
-    for (const s of [-1, 1]) {
-      parts.push(tube([[0.42, SILL + 0.06, s * 0.8], [0.32, SILL - 0.04, s * 1.0], [-0.32, SILL - 0.04, s * 1.0], [-0.42, SILL + 0.06, s * 0.8]], r * 1.2, I, 7, 12));
-    }
     for (const lz of [-0.24, 0, 0.24]) parts.push(rod(T.fog * 1.05, 0.09, 'x', X + 0.05, HI + 0.17, lz, 'bumperChrome', undefined, 14), dome(T.fog * 0.8, 0.035, X + 0.096, HI + 0.17, lz, lit('partFog')));
   }
   return merge(parts);
@@ -497,11 +594,6 @@ export function streetMotor(T, level) {
   own.push(paint(skin([ring(-0.28, 0.2, 0.05), ring(-0.24, 0.27, 0.1), ring(0.2, 0.32, 0.125), ring(0.27, 0.325, 0.13), ring(0.275, 0.29, 0.1), ring(0.17, 0.28, 0.09)]), 'bumperChrome'));
   own.push(paint(skin([ring(0.172, 0.28, 0.09), ring(0.18, 0.279, 0.089)]), 'taxiTrim'));
   for (const z of [-0.185, 0, 0.185]) own.push(rod(T.throat * k, 0.03, 'x', 0.2 * k, sy, z * k, 'partRed', undefined, 12));
-  if (level >= 3) {
-    for (const s of [-1, 1]) for (const dx of [-0.18, -0.06, 0.06, 0.18]) {
-      own.push(paint(new THREE.CylinderGeometry(0.055, 0.045, 0.42, 8).translate(0, 0.21, 0).rotateX(s * 0.8).translate(dx, 0.08, s * 0.36), 'bumperChrome'));
-    }
-  }
   for (const g of own) parts.push(at(g.scale(m, m, m)));
   for (const s of [-1, 1]) {
     const { y, splay } = SIDE_PIPE;

@@ -5191,9 +5191,8 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   buying it first the only right answer. It was 25% more rider patience at first, which had nothing to do
   with being painted.
 
-**Every part and every roll costs $1 for now**, for testing (`TEST_PRICE` in `game/upgrades.js`, Tyler
-2026-12-24); the table is what they go back to. **All of the prices are a first guess** and the first
-thing to tune.
+**All of the prices are a first guess** and the first thing to tune. `TEST_PRICE` in `game/upgrades.js`
+puts one price on every part and roll for testing.
 
 **Who pays.** In Story the wallet is the cash banked by earlier days plus this shift's, and the bank
 goes first. Money spent out of the shift still counts toward the day's target and the score
@@ -5220,6 +5219,11 @@ borrows four things from it that only show this close: the room reflected in gla
 headlights, fog lamps and tail lights, and the lettered plates.
 `?garagetaxi=classic` draws the close-up one instead.
 
+Its worn paint is the garage's own (`src/garage/scrapes.js`): bundles of long scratches on the fenders, doors
+and nose, and small chips along the wheel arches and bottom edges, in a steel darker than the paint with a
+thin dark edge. The street's square chips are sized for a car 31 pixels long, and up close they ran together
+into a cream panel (Tyler, 2026-12-24). The scratches grow in as the car's health drops and a repair clears them.
+
 **The room is a page of its own**, `/garage/` (`src/garage/`), shown in a frame by
 `game/garageshop.js`. It is WebGL with its own lighting, patched shader chunks and values in the shared
 paint uniforms, and none of that can share a page with the city. The game stops drawing while it is
@@ -5229,10 +5233,14 @@ stopped, and every later visit opens at once. A phone cannot hold two graphics c
 there it is thrown away after each visit and built again on the next. If it is not ready in 20 seconds,
 or its page fails, the visit falls back to a plain repair. Opened by itself, `/garage/` is the
 workbench: made-up money, and a **Lighting** panel whose values are kept in the browser and used in the game on the same address.
+The game's LUT is off in here unless that panel turns it on.
 
 **The street taxi is the garage's car at street density** (`geometry/streettaxi.js`): the same outlines,
 lofted with a fraction of the triangles, so the bonnet, the boot, the bowed cab, the bull bar, the motor
-and the wheels are the ones the player just bought. Whatever has to be read at play zoom is drawn thicker
+and the wheels are the ones the player just bought. Its four doors are panels of their own (`doorParts`),
+standing off the body with a dark gap round them like the bonnet and the boot, and merged into the shell so they
+cost no draw call. When a rider gets in, the back one swings open as the same panel with an inside and a
+window frame (`openDoor`), over a dark way in. Whatever has to be read at play zoom is drawn thicker
 than it is. Its proportions are the `STREET` numbers, tuned on the taxi bench (`taxibench/`, a page with
 both cars side by side and a slider each).
 

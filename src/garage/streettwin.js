@@ -16,6 +16,7 @@ import { FINISH } from '../util/geo.js';
 import { mirrorBallMaterial } from '../geometry/mirrorball.js';
 import { DISCO_R } from '../geometry/rooftoys.js';
 import { createSparkles } from '../game/sparkles.js';
+import { scrapePaint } from './scrapes.js';
 import { closeUpSign, RIM_LAYER, ROOM_LOOKUP, ROOM_FINISH, ROOM_SHINE, ROOM_REFLECT } from './taximid.js';
 
 // Where the motor grows from: the middle of the hole it stands in, on the hood.
@@ -23,7 +24,6 @@ const MOTOR_FOOT = new THREE.Vector3(1.17, 1.5, 0);
 // The spray comes down past the roof (2.1) to the sills (0.45). The street's paint is a color per
 // corner rather than per pixel, so it changes over in one step, half way, behind the spray.
 const PAINT_AT = 1.3;
-const CORNERS = ['1,1', '1,-1', '-1,1', '-1,-1'];
 
 /**
  * `mid` is the close-up taxi and `kit` its parts, by id. The ones it has no model of are empty groups
@@ -133,9 +133,8 @@ export function createStreetTwin({ mid, kit }) {
   const { damage } = taxi;
   also('setHood', (a) => damage.setHood(typeof a === 'number' ? a : null));
   also('setBoot', (a) => damage.setBoot(typeof a === 'number' ? a : null));
-  const chips = new Map();
-  // Mud on the close-up one's glass; chipped paint here, which is how the street says the same.
-  also('setMud', (v) => { for (const c of CORNERS) chips.set(c, v); damage.setWear(chips); });
+  // Mud on the close-up one's glass; scraped paint here. The street's own chips stay off (see scrapes.js).
+  also('setMud', scrapePaint(shell.material));
   mid.sign = closeUpSign(taxi.sign);
 
   const v = new THREE.Vector3();

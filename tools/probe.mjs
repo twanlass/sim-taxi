@@ -151,6 +151,7 @@ import {
 import { createParcelPad, PAD_R } from '../src/geometry/parcelpad.js';
 import { createRivalMesh, underglowGeometry, createPulse, pulseStep, createRace, COUNT_STEP as RACE_COUNT_STEP, ROCKET_COUNT, COUNTDOWN as RACE_COUNTDOWN } from '../src/game/race.js';
 import { createHydraulics, LIFT_MIN, LIFT_MAX } from '../src/game/hydraulics.js';
+import { scrapePaint } from '../src/garage/scrapes.js';
 import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
 import { createLocoFlame, setFlameStyle } from '../src/game/locoflame.js';
 import { createParcel, PARCEL_CENTRE_Y } from '../src/geometry/parcel.js';
@@ -5576,8 +5577,10 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // so a flank hit can take one: ten. And what the garage bolts on (geometry/taxiparts.js), on the
       // shell's material whether fitted or not: the bar, the motor and four dress wheels, sixteen.
       // And the boxing glove's coil, fist and plate (geometry/boxingglove.js), nineteen, the rider magnet and
-      // its mount, twenty-one, and the ejector seat's hatch and its lid, twenty-three. The roof's take it to thirty.
-      moved.filter(Boolean).length === 29      // not the mirror ball: a tile has no paint to light
+      // its mount, twenty-one, and the ejector seat's hatch and its lid, twenty-three. The roof's take it to
+      // twenty-nine without the mirror ball, whose tiles have no paint to light. And the two back doors that
+      // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-one.
+      moved.filter(Boolean).length === 31
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -10175,6 +10178,36 @@ function rideToPickup() {
       && m.customProgramCacheKey().endsWith('-chips');
   });
   check('the chips patch the shell\'s and both lids\' shaders, under a key of their own', patchOk);
+  // The street taxi's doors are hand-wound panels: every triangle of one has to face out of the car.
+  {
+    const at = streetParts().shell().attributes.position;
+    const [a, b, c, n] = [0, 1, 2, 3].map(() => new THREE.Vector3());
+    let faces = 0;
+    let turned = 0;
+    for (let i = 0; i < at.count; i += 3) {
+      [a, b, c].forEach((v, k) => v.fromBufferAttribute(at, i + k));
+      const on = (v) => Math.abs(Math.abs(v.z) - 0.85 - STREET.doorRise) < 1e-5 && v.y < 1.4325 && Math.abs(v.x) < 0.9;
+      if (![a, b, c].every(on)) continue;
+      faces += 1;
+      if (n.crossVectors(b.clone().sub(a), c.clone().sub(a)).z * a.z <= 0) turned += 1;
+    }
+    check('the taxi has four door panels standing off its flanks, all facing out', faces >= 40 && turned === 0,
+      `${faces} faces, ${turned} turned in`);
+  }
+  // The garage's own version of that paint (garage/scrapes.js), laid over the same patch.
+  const lifted = createTaxiMesh().group.getObjectByName('taxi-shell').material;
+  const streetKey = lifted.customProgramCacheKey();
+  const wear = scrapePaint(lifted);
+  const lib = THREE.ShaderLib[lifted.isMeshPhongMaterial ? 'phong' : 'lambert'];
+  const scraped = { vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader,
+    uniforms: THREE.UniformsUtils.clone(lib.uniforms), defines: {} };
+  lifted.onBeforeCompile(scraped, null);
+  wear(0.7);
+  const wornTo = scraped.uniforms.uWorn.value;
+  wear(0);
+  check('the garage scrapes the paint under a key of its own, and a repair takes it all off',
+    scraped.fragmentShader.includes('scrape(q - vec2(') && lifted.customProgramCacheKey() !== streetKey
+      && wornTo === 0.7 && scraped.uniforms.uWorn.value === 0);
 
   dDamage.reset();
   dTaxi.hp = TAXI_HP;
@@ -14329,8 +14362,8 @@ function rideToPickup() {
         const open = doorMesh.doors.find((p) => p.parent.scale.x > 0);
         trials += 1;
         if (!open) { wrong += 1; continue; }
-        open.localToWorld(freeEnd.set(-0.78, 1, 0));
-        open.localToWorld(hingeAt.set(0, 1, 0));
+        open.parent.localToWorld(freeEnd.set(-0.78, 1, 0));
+        open.parent.localToWorld(hingeAt.set(0, 1, 0));
         const toward = (v) => v.x * from.x + v.z * from.z;
         if (!(toward(freeEnd) > toward(hingeAt) + 0.3)) wrong += 1;
         const gap = doorMesh.doorGaps.find((g) => g.scale.x > 0);

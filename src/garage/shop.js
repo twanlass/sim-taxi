@@ -1777,6 +1777,9 @@ function relight() {
   } catch {
     /* no storage: the sliders just start fresh */
   }
+  // The LUT is off in here (Tyler, 2026-12-24). It used to be on and saved with the sliders as `lut`, so that
+  // one is dropped, and only a choice made since counts.
+  delete L.lut;
   const rows = $('rows'),
     show = (k) => {
       const i = $('l-' + k);
@@ -1819,13 +1822,13 @@ function relight() {
     if (e.key.toLowerCase() === 'h' && !e.metaKey && !e.ctrlKey && e.target.tagName !== 'TEXTAREA') bare();
   });
   const lut = () => {
-    $('lu').textContent = L.lut ? 'LUT on' : 'LUT off';
-    $('lu').setAttribute('aria-pressed', !!L.lut);
+    $('lu').textContent = L.grade ? 'LUT on' : 'LUT off';
+    $('lu').setAttribute('aria-pressed', !!L.grade);
   };
-  L.lut ??= 1;
+  L.grade ??= 0;
   lut();
   $('lu').onclick = () => {
-    L.lut = L.lut ? 0 : 1;
+    L.grade = L.grade ? 0 : 1;
     lut();
     save();
   };
@@ -1838,13 +1841,13 @@ function relight() {
       L[k] = v;
       show(k);
     }
-    L.lut = 1;
+    L.grade = 0;
     lut();
     relight();
     save();
   };
   $('lc').onclick = async () => {
-    const t = LIGHTS.map(([k, n]) => `${n}: ${+(+L[k]).toFixed(3)}`).join('\n') + `\nGame LUT: ${L.lut ? 'on' : 'off'}`,
+    const t = LIGHTS.map(([k, n]) => `${n}: ${+(+L[k]).toFixed(3)}`).join('\n') + `\nGame LUT: ${L.grade ? 'on' : 'off'}`,
       x = $('lx');
     x.hidden = false;
     x.value = t;
@@ -3342,7 +3345,7 @@ function draw3() {
   rimPass(cam, cam.position.distanceTo(car.getWorldPosition(toCam)));
   renderer.render(scene, cam);
   dof(L.dof);
-  if (L.lut) grade();
+  if (L.grade) grade();
 }
 // Bent, the hood and trunk no longer latch, so each hangs on its hinge as a loose spring. The body's own up and down throws
 // them: they lag a push, clap toward shut on a landing and settle, the trunk slower than the hood. At rest they just stir.
