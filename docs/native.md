@@ -2423,6 +2423,38 @@ bake had that one key added in place (seed 71624, 18 columns) rather than re-bak
 the file is as stale or fresh as it was. Written off the web in the cloud and not compiled there.
 Not ported: `?ltrainposts=classic`.
 
+## Corners are steered round (port of `nudgeRoundCorners`)
+
+`FreeDrive.swift`'s `nudgeRoundCorners` is the web's line for line, run right after the columns'
+sidestep in the sub-step loop, against the same `FreeCollider` and feeding the same nose lean;
+`FreeTuning.cornerReach` is the web's 🎛 Corner nudge. Nothing new in `Data/game.json`: it reads only
+the collider. Written off the web in the cloud and not compiled there. Not ported: `?corners=classic`.
+
+## The corner pilot (port of `cornerPilot`)
+
+`FreeDrive.swift`'s `cornerPilot` is the web's line for line, run in the same place (after the turn
+detent, before the stick's spin) with the same speed scrub; `FreeTuning.pilot` is the web's
+🎛 Corner pilot. No `turnSteer` gate, because the port has no turn steering. Written off the web in
+the cloud and not compiled there. Not ported: `?pilot=classic`.
+
+**It ships off** (`FreeTuning.pilot` 0, 2026-12-24), and so does the turn detent (`turnDetent` 0, as
+on the web). This is the web's *first* pilot, the one that owned every turn; the web has since
+reworked it and the app has none of that yet, so the app turns with lane assist, the corner nudge and
+the stick. What the web has and the app still lacks, for the follow-up port:
+
+- **The new pilot** (`PILOT_LESS`): it steps in only while the stick's own swing would hit
+  something, hands back within 10° of the street, never asks for more than the street's heading,
+  finishes a let-go swing, and a new push takes over the frame it lands.
+- **The open-lane choice** (`?pilotgap`): it flies the own lane, the centre gap or the oncoming
+  lane, whichever is clear of traffic run forward to the taxi's arrival.
+- **The 90° preference** (`?favourturn`): a push between a side street and straight behind is the
+  side street unless it is within 23° of behind.
+- **Bridge and river walls** (`?bridgewall`): the free-driving collider's walls at the drawn
+  railings, the drawbridge houses walled.
+- **The skate park** (`?skateride`): the bowl can be driven through.
+- **Junction following** (`?lanethrough`): hands off, lane assist follows the network's own path
+  through the Y and the V onto the road that carries on.
+
 ## Ledger
 
 Which web commit each ported file matches. A Swift file whose source has moved on since is

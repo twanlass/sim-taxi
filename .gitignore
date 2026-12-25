@@ -30,3 +30,6 @@ native/RocketRides/RocketRides.xcodeproj/xcuserdata/
 native/RocketRides/RocketRides.xcodeproj/project.xcworkspace/xcuserdata/
 native/RocketRides/stations/
 native/RocketRides/captures/
+
+# The drive recorder's logs (game/driverec.js, `?driveviz=pilot` under `npm run dev`).
+drive-logs/

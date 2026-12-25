@@ -167,6 +167,30 @@ export function skateSolids(park) {
   ];
 }
 
+/**
+ * The height a free-driven taxi's wheel stands at over (x, z) on the park (game/freedrive.js
+ * `groundAt`; Tyler, 2026-12-24: "easy to get stuck in the skate park; maybe we make it possible to
+ * drive through the bowl?"), in world Y, or null off the slab. The floor, the quarter pipes up their
+ * transitions to the deck, and the funbox kick to kick on its own lane — the same `surfaceAt` the
+ * riders roll on. Each wheel reads its own point, so the body pitches up a transition and rolls
+ * across the funbox's edge. The strip of floor down each long side (`RAMP_SIDE`) stays flat.
+ */
+export function skateHeight(park, x, z) {
+  const dx = x - park.x;
+  const dz = z - park.z;
+  const u = dx * park.U.x + dz * park.U.z;
+  const v = dx * park.V.x + dz * park.V.z;
+  if (Math.abs(u) > park.len / 2 || Math.abs(v) > park.wid / 2) return null;
+  let h = 0;
+  if (Math.abs(u) > park.transU) {
+    if (Math.abs(v) <= park.wid / 2 - RAMP_SIDE) h = surfaceAt(park, 'rail', u).h;
+  } else {
+    const box = park.lanes.find((l) => l.feature === 'box');
+    if (box && Math.abs(v - box.v) <= BOX_W / 2) h = surfaceAt(park, 'box', u).h;
+  }
+  return SKATE_TOP_Y + h;
+}
+
 export function skateRect(park, margin = 0) {
   const hx = (park.axis === 'x' ? park.len : park.wid) / 2 + margin;
   const hz = (park.axis === 'x' ? park.wid : park.len) / 2 + margin;
