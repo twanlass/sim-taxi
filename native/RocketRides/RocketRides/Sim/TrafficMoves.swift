@@ -608,7 +608,8 @@ func applyKnock(_ car: Car, _ dt: Double) {
             let turn = max(-ds / RECOVER_RADIUS, min(ds / RECOVER_RADIUS, aim - h))
             h += turn
             lat -= sin(h) * ds
-            lon -= lon * min(1, ds / RECOVER_LON)
+            // Never faster than the car is going, or one thrown a long way up its lane rolls backwards.
+            lon -= jsSign(lon) * min(abs(lon) * min(1, ds / RECOVER_LON), ds * 0.6)
             k.yaw = h
             car.wheelAngle = max(-STEER_MAX, min(STEER_MAX, atan(WHEELBASE * turn / ds)))
         }

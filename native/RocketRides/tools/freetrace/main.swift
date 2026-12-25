@@ -180,6 +180,12 @@ func run(_ script: Script) -> String {
         breakables: graveWall.map { FreeBreakables($0.breakables) },
         groundAt: { x, z in park.flatMap { skateHeight($0, x, z) } },
         nearby: { traffic.cars })
+    // FREE_PARTS=bar,engine,tyres (`--parts` on the web's side): the shop's parts on the drive.
+    if let parts = ProcessInfo.processInfo.environment["FREE_PARTS"] {
+        let gear = gearFor(Dictionary(uniqueKeysWithValues: parts.split(separator: ",").map { (String($0), 1) }))
+        freeDrive.gear = { gear }
+        taxi.motor = gear.top
+    }
     if let graveWall {
         freeDrive.onSmash = { hit in
             _ = graveWall.smash(hit.chunk, x: hit.x, z: hit.z, dx: hit.dx, dz: hit.dz, r: hit.r)
@@ -249,6 +255,7 @@ func run(_ script: Script) -> String {
             + "\"slip\":\(r(taxi.freeSlip)),\"drift\":\(taxi.freeDrift),\"wallHit\":\(r(taxi.freeWallHit)),"
             + "\"contact\":\(contact),"
             + "\"kick\":\(r(taxi.freeKick)),\"uturn\":\(taxi.freeUturn),\"uturns\":\(taxi.freeUturns),"
+            + "\"slide\":[\(taxi.slideLevel),\(taxi.slideCharging),\(taxi.kickCharge)],"
             + "\"tier\":\(taxi.driftTier),\"drifts\":\(taxi.drifts),"
             + "\"hopFrom\":\(taxi.hopFrom.map(r) ?? "null"),\"hopKind\":\(q(taxi.hopKind)),\"hopBig\":\(taxi.hopBig),"
             + "\"hopLen\":\(r(taxi.hopLen)),"
