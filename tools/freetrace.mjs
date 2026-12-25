@@ -31,13 +31,14 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
-import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, setBridgeStunt } from '../src/sim/traffic.js';
+import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, setBridgeStunt, placeCar } from '../src/sim/traffic.js';
 import { createFreeDrive, headingToStick } from '../src/game/freedrive.js';
 import { createBoost, BOOST_DURATION } from '../src/game/boost.js';
 import { setSantaHat } from '../src/geometry/santahat.js';
 import { DEAD_ZONE as STICK_DEAD_ZONE } from '../src/game/joystick.js';
 import { createCityCamera, PLAY_ZOOM, PHONE_PX_PER_UNIT, QUARTER_VIEW } from '../src/game/camera.js';
 import { createGraveyard } from '../src/city/graveyard.js';
+import { skateHeight } from '../src/city/skatepark.js';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -46,6 +47,8 @@ const arg = (name, fallback) => {
 const has = (name) => process.argv.includes(`--${name}`);
 const SCRIPTS = arg('scripts', 'native/RocketRides/tools/freetrace/scripts.json');
 const GAME = arg('game', 'native/RocketRides/Data/game.json');
+// The skate park, as the app reads it (Data/people.json): free driving rides its ramps (`groundAt`).
+const PEOPLE = arg('people', 'native/RocketRides/Data/people.json');
 const SEED = NATIVE_CITY;
 const WIDTH = 852;
 const HEIGHT = 393;
@@ -357,6 +360,89 @@ const scriptsSource = {
       { t: 5, aim: null },
     ],
   },
+  // The corner pilot (`PILOT_*`): side streets pushed for early at speed off the j = 2 arterial and
+  // back, one thumb lifted mid-turn (finished hands off, `PILOT_DONE`), and a push half-way to
+  // backward read as the side street it is nearer (`reverseCone`). Seed 296's own streets: row 1 and
+  // street 1 are bent there, so these keep to street 2 and 3 and rows 2 and 3.
+  pilotturns: {
+    seconds: 30,
+    start: { x: X(1) + 6, z: Z(2) + 3.58, yaw: 0 },
+    pilot: cues({ aim: E }, [
+      { at: [X(2), Z(2)], within: 15, aim: S },
+      { at: [X(2), Z(2)], within: 7, pedal: null },
+      { at: [X(2), Z(3)], within: 10, aim: E },
+      { at: [X(2), Z(3)], within: 7, aim: null, pedal: 'gas' },
+      { at: [X(3) - 9, Z(3)], within: 4, aim: E },
+      { at: [X(3), Z(3)], within: 15, aim: 125 },
+      { at: [X(3), Z(2)], within: 15, aim: W },
+      { at: [X(2), Z(2)], within: 15, aim: -120 },
+      { at: [X(2), Z(3)], within: 15, aim: E },
+      { at: [X(4), Z(3)], within: 6, aim: null, pedal: null },
+    ]),
+  },
+  // The opening (`PILOT_RUN`): the same early push for the side street, with a car parked in its lane
+  // just round the corner; the pilot flies the lane beside it and comes back once past.
+  exitcar: {
+    seconds: 12,
+    start: { x: X(1) + 6, z: Z(2) + 3.58, yaw: 0 },
+    cars: [{ k: 0, d: 1, i: 2, j: 3, back: 8 }],
+    pilot: cues({ aim: E }, [
+      { at: [X(2), Z(2)], within: 15, aim: S },
+      { at: [X(2), Z(3)], within: 6, aim: null, pedal: null },
+    ]),
+  },
+  // The bridges' railings (`RAIL_WALL`): onto the west arch off the bank road, a push late and wide
+  // into its corner, across with the nose into the railing, off the far end into the bank road's
+  // turn; then up the east arch the same way, from the other bank.
+  bridges: {
+    seconds: 30,
+    start: { x: X(0) + 4, z: Z(3) + 2.25, yaw: 0 },
+    pilot: cues({ aim: E }, [
+      { at: [X(1), Z(3)], within: 4, aim: -100 },
+      { at: [X(1), Z(3) + 10], within: 3, aim: -75 },
+      { at: [X(1), Z(4)], within: 9, aim: E },
+      { at: [X(4), Z(4)], within: 12, aim: N },
+      { at: [X(4), Z(4) - 9], within: 3, aim: 75 },
+      { at: [X(4), Z(3)], within: 7, aim: W },
+      { at: [X(3), Z(3)], within: 5, aim: null, pedal: null },
+    ]),
+  },
+  // The skate park (`groundAt`, at 23.2, 56.5, its length along z): in off the ring road up its
+  // south quarter pipe, down the floor and up the north one, round, and back along the funbox's lane.
+  skate: {
+    seconds: 20,
+    start: { x: X(3) + 4, z: Z(6) + 2.25, yaw: 0 },
+    pilot: cues({ aim: E, pedal: null }, [
+      { at: [23.2, Z(6) + 2.25], within: 1.5, aim: N },
+      { at: [23.2, 66], within: 3, pedal: 'gas' },
+      { at: [23.2, 51], within: 3, aim: E, pedal: null },
+      { at: [26, 50.5], within: 2.5, aim: -150 },
+      { at: [21.3, 55], within: 2.5, aim: S },
+      { at: [21.3, 66], within: 3, aim: null },
+    ]),
+  },
+  // Lane assist through the bent junctions (`LANE_THROUGH`): street 1's V at (1, 1), hands off from
+  // its first arc into the box and out along the second; then across to street 4 and down its V at
+  // (4, 5) the same way.
+  bends: {
+    seconds: 34,
+    start: { x: X(1) - 1.5, z: Z(0) + 6, yaw: -Math.PI / 3 },
+    pilot: cues({ aim: -60, pedal: 'gas', len: 16 }, [
+      { at: [X(1), Z(0)], within: 9, aim: null },
+      { at: [X(1), Z(2)], within: 8, aim: E, len: 30 },
+      { at: [X(4), Z(2)], within: 14, aim: S },
+      { at: [X(4), Z(4)], within: 9, aim: null },
+      { at: [X(4), Z(6)], within: 6, aim: null, pedal: null },
+    ]),
+  },
+  // ...and street 4's at (4, 5), hands off on the gas from the foot of its first arc.
+  bendseast: {
+    seconds: 10,
+    start: { x: X(4) - 1, z: Z(4) + 6, yaw: -Math.PI / 2.6 },
+    pilot: cues({ aim: null, pedal: 'gas' }, [
+      { at: [X(4), Z(6)], within: 8, aim: null, pedal: null },
+    ]),
+  },
   // The wheel taken away and handed back: a scripted route's hold (`live` false, the traffic model
   // drives the taxi down its lane), then a cut scene's (`staged`), each picked up again on the stick.
   handoff: {
@@ -401,7 +487,7 @@ function compile(name, src) {
   const bridge = (src.bridge ?? []).map((b) => ({
     f: Math.round(b.t * 60), phase: b.phase, barred: Boolean(b.barred), angle: ((b.deg ?? 0) * Math.PI) / 180, rate: ((b.degPerS ?? 0) * Math.PI) / 180,
   }));
-  const script = { name, seconds: src.seconds, start: src.start ?? null, steps, bridge };
+  const script = { name, seconds: src.seconds, start: src.start ?? null, steps, bridge, cars: src.cars ?? [] };
   // A pilot drives the web model once, here, and what it did with the thumb is written down as
   // steps like any others: the trace itself is open loop on both sides.
   if (src.pilot) {
@@ -435,6 +521,24 @@ function through(points, { quant = 5, reach = 5, pedal = 'gas', from = 0, to = I
     if (k >= points.length) { done = true; return { aim: null, pedal: null }; }
     const yaw = (Math.atan2(-(points[k][1] - taxi.z), points[k][0] - taxi.x) * 180) / Math.PI;
     return { aim: Math.round(yaw / quant) * quant, len, pedal: points[k][2]?.pedal ?? pedal };
+  };
+}
+/**
+ * A pilot that holds `first` ({ aim, pedal, len }) until the taxi comes within `within` of the first
+ * cue's `at`, then holds that cue's, and so on: a push made early, at a set distance from a junction,
+ * whatever speed the car has arrived at — which is what the corner pilot is for. `aim: null` is the
+ * thumb lifted.
+ */
+function cues(first, list) {
+  let k = 0;
+  let cur = { len: 30, pedal: 'gas', ...first };
+  return (t, taxi) => {
+    while (k < list.length && Math.hypot(list[k].at[0] - taxi.x, list[k].at[1] - taxi.z) < list[k].within) {
+      const { at, within, ...rest } = list[k];
+      cur = { len: 30, ...cur, ...rest };
+      k += 1;
+    }
+    return cur.aim == null ? { aim: null, pedal: cur.pedal } : cur;
   };
 }
 function pilots(...list) {
@@ -523,7 +627,11 @@ function run(script, { summary = false, pilot = null } = {}) {
   let pedal = null;
   let live = true;
   let brakeHeld = false;
+  const park = JSON.parse(readFileSync(PEOPLE, 'utf8')).skatepark;
   const freeDrive = createFreeDrive({
+    // As main.js hands them over: the traffic for the pilot to look out for, the park's ramps.
+    nearby: () => traffic.cars,
+    groundAt: park ? (x, z) => skateHeight(park, x, z) : () => null,
     drawbridge: () => bridge,
     boxes: game.boxes,
     posts: game.posts,
@@ -543,6 +651,16 @@ function run(script, { summary = false, pilot = null } = {}) {
     taxi.z = script.start.z;
     taxi.yaw = script.start.yaw;
     taxi.v = script.start.v ?? 0;
+  }
+  // Cars parked where the script wants one (`cars`: the k-th ambient car, `placeCar`'s d, i, j, back),
+  // for the pilot to find in its way.
+  const others = traffic.cars.filter((c) => c !== taxi);
+  for (const p of script.cars ?? []) {
+    const car = others[p.k];
+    placeCar(car, p.d, p.i, p.j, p.back);
+    car.route = [];
+    car.parked = true;
+    car.v = 0;
   }
 
   // Whole doubles, not rounded: a rounded trace turns a difference of 1e-13 that straddles a
@@ -591,6 +709,7 @@ function run(script, { summary = false, pilot = null } = {}) {
 
     let amb = 0;
     for (const c of traffic.cars) if (c !== taxi) amb += c.x + c.z;
+    const dbg = freeDrive.debug;
     const c = taxi.freeContact;
     const p = traffic.taxiGroup.position;
     const q = traffic.taxiGroup.quaternion;
@@ -612,6 +731,9 @@ function run(script, { summary = false, pilot = null } = {}) {
       amb: r(amb),
       smash: r(taxi.freeSmash ?? 0),
       wall: graveWall ? graveWall.chunks.filter((c) => c.alive).length : 0,
+      pil: dbg.pilot ? [r(dbg.pilot.ax), r(dbg.pilot.az), Boolean(dbg.pilot.hold), r(dbg.pilot.offset ?? 0)] : null,
+      thr: dbg.keep?.through ?? null,
+      fav: dbg.favoured == null ? null : r(dbg.favoured),
     }));
     if (summary) {
       if (has('fine') && f % 6 === 0) {

@@ -137,6 +137,114 @@ func nudgeRoundPosts(_ x: Double, _ z: Double, _ m: XZ?, _ step: Double, _ R: Do
     }
     return XZ(x: ox, z: oz)
 }
+// Corners the body is about to clip are steered round, not snagged on — game/freedrive.js
+// `nudgeRoundCorners`. Within `CORNER_LOOK` of where the body would touch, a sidestep of at most
+// `cornerReach` that puts its line clear for `CORNER_PAST` beyond is taken at the columns' steady rate,
+// done `CORNER_EARLY` short of the contact. A wall with no clear line in reach is the wall model's.
+let CORNER_LOOK = 6.0
+let CORNER_PAST = 4.0
+let CORNER_MARGIN = 0.05
+let CORNER_REACH = 1.1
+private let CORNER_GLANCE = 0.3
+private let CORNER_EARLY = 1.0
+private let CORNER_STEP = 0.4
+private let CORNER_SIDE_STEP = 0.1
+
+/// game/freedrive.js `nudgeRoundCorners`: the offset that takes a body of radius `R` at (x, z), moving
+/// along the unit `m` by `step` this sub-step, round a corner of the collider it is about to clip.
+func nudgeRoundCorners(_ x: Double, _ z: Double, _ m: XZ, _ step: Double, _ R: Double, _ f: FreeCollider,
+                       reach: Double = CORNER_REACH) -> XZ {
+    let none = XZ(x: 0, z: 0)
+    if reach <= 0 { return none }
+    if f.distance(x, z) < R + CORNER_MARGIN * 0.5 { return none }
+    var t: Double? = nil
+    var a = CORNER_STEP
+    while a <= R + CORNER_LOOK {
+        if f.distance(x + m.x * a, z + m.z * a) < R { t = a; break }
+        a += CORNER_STEP
+    }
+    guard let t else { return none }
+    guard let n = f.normal(x + m.x * t, z + m.z * t), -(n.x * m.x + n.z * m.z) >= CORNER_GLANCE else { return none }
+    func clear(_ o: Double) -> Bool {
+        let ox = -m.z * o
+        let oz = m.x * o
+        var a = 0.0
+        while a <= t + CORNER_PAST {
+            if f.distance(x + ox + m.x * a, z + oz + m.z * a) < R + CORNER_MARGIN { return false }
+            a += CORNER_STEP
+        }
+        return true
+    }
+    var want: Double? = nil
+    var o = CORNER_SIDE_STEP
+    while o <= reach + 1e-9 && want == nil {
+        let r = clear(o)
+        let l = clear(-o)
+        if r && l {
+            want = f.distance(x - m.z * (o + R), z + m.x * (o + R)) >= f.distance(x + m.z * (o + R), z - m.x * (o + R)) ? o : -o
+        } else if r { want = o } else if l { want = -o }
+        o += CORNER_SIDE_STEP
+    }
+    guard let want else { return none }
+    let take = t - CORNER_EARLY > step ? step / (t - CORNER_EARLY) : 1
+    return XZ(x: -m.z * want * take, z: m.x * want * take)
+}
+
+// The corner pilot — game/freedrive.js `PILOT_*` / `cornerPilot`: once the stick is on a street
+// `PILOT_FROM`–`PILOT_TO` off the way the car is going, steer for a point down that street's nearest
+// lane (pure pursuit), hold the street the car is on while the way there is shut (unless the stick's
+// own line is open), and scrub to the speed the arc allows.
+private let PILOT_FROM = 30 * Double.pi / 180
+private let PILOT_TO = 135 * Double.pi / 180
+private let PILOT_STICK = 35 * Double.pi / 180
+private let PILOT_LOOK = 1.0
+private let PILOT_AIM_MIN = 6.0
+private let PILOT_KEEP = 60 * Double.pi / 180
+private let PILOT_REACH = 14.0
+private let PILOT_BRAKE = 22.0
+private let PILOT_MIN_V = 3.0
+private let PILOT_OWN = 0.5
+// How far ahead the player's own steering is looked at before the pilot stands aside (`ownPathOpen`).
+private let PILOT_OWN_T = 0.8
+private let PILOT_OWN_MIN = 6.0
+// The pilot owns the turn it starts (`PILOT_DONE`, `pilotTurn`) and does less (`PILOT_LESS`): it
+// engages only while the stick's own swing would meet a wall or a car, hands off within
+// `pilotDoneDeg` of the street, never asks for a heading past the exit street's, flies the nearest
+// open line, and a new push takes over on the frame it lands. The why and the numbers behind each
+// are beside the same names in game/freedrive.js and in docs/gameplay.md.
+private let PILOT_DONE = 4 * Double.pi / 180
+private let PILOT_DONE_LAT = 0.35
+// Favour the corner (`reverseCone`): a push already read as a reversal stays one until it is this
+// far past the cone.
+private let REVERSE_HYST = 8 * Double.pi / 180
+private let PILOT_EASE = 0.4
+// Lane assist through a bent junction (`LANE_THROUGH`, `throughTurn`): picked up within
+// `THROUGH_PICK` of the box, along the lane, the turn and `THROUGH_RUN` of the road beyond, held
+// until `THROUGH_DONE` down it and square, aiming `THROUGH_LOOK` seconds of travel ahead.
+private let THROUGH_PICK = 30.0
+private let THROUGH_RUN = 20.0
+private let THROUGH_DONE = 6.0
+private let THROUGH_LOOK = 0.55
+private let PILOT_TURN_MAX = 3.0
+private let PILOT_CLOSE_LOOK = 0.5
+// The pilot never drives into a wall (`PILOT_SAFE`), and picks an opening down the exit street
+// (`PILOT_RUN`, `PILOT_SEE`, `PILOT_PAST`): see game/freedrive.js.
+private let PILOT_SAFE = 0.5
+private let PILOT_OFF_ROAD = 2.5
+private let PILOT_LAND = 1.25
+private let PILOT_LAND_DEG = 8 * Double.pi / 180
+private let PILOT_LAND_T = 1.5
+private let PILOT_LATCH = 20.0
+private let PILOT_RUN = 12.0
+private let PILOT_SEE = 40.0
+private let PILOT_PAST = 2.5
+// The body against a vehicle: half the drawn taxi (`TAXI_SCALE` × `CAR_LEN`, × `CAR_W`) and a margin.
+private let PILOT_BODY_HALF_LEN = 2.0
+private let PILOT_BODY_HALF_W = 1.0
+private let PILOT_CLEAR = 0.3
+private let PILOT_BESIDE = 0.2
+private let PILOT_HOLD_MAX = 8.0
+
 // Sideways grip, u/s². 38 took 0.98s and 15.9 units to bring a quarter turn round at full Loco; 46
 // takes 0.83s and 13.5.
 private let LAT_GRIP = 46.0
@@ -150,6 +258,8 @@ private let ASSIST = 16 * Double.pi / 180
 // How far up the taxi rides on a pavement, and how fast it climbs, per second.
 private let FREE_KERB_H = 0.35
 private let KERB_RATE = 12.0
+// ...and how fast it follows a ramp it is riding (the skate park's, `groundAt`).
+private let SKATE_RATE = 30.0
 // The kerb lean (freedrive.js KERB_TRACK): each wheel climbs on its own, at the drawn taxi's contact points.
 private let KERB_TRACK = 1.0
 private let KERB_BASE = 1.2
@@ -161,6 +271,29 @@ private let WALL_KEEP = 1.0
 // A hit within this cosine of the wall's own direction (60°) keeps all of its speed, redirected
 // along the wall; only a squarer one gives it up, down to nothing head-on.
 private let WALL_GLANCE = 0.5
+
+/// game/freedrive.js `throughTurn`: the turn by which `lane`'s road carries on through a bent
+/// junction (`LANE_THROUGH`), or nil. Bent: a node with a curved lane in or out. (The web also takes a
+/// `skewed` node; every skewed node in the generator's cities has a curved lane too, so the test is
+/// the same one.) Carrying on: the network's one legal `straight` there, or, with none, the one exit
+/// on the same grid street.
+func throughTurn(_ net: RoadNet, _ lane: Lane) -> Turn? {
+    guard let node = net.nodeById[lane.to] else { return nil }
+    let curved = { (id: String) -> Bool in isCurvedLane(net.laneById[id]) }
+    if !node.inbound.contains(where: curved) && !node.outbound.contains(where: curved) { return nil }
+    let exits = lane.exits.compactMap { net.turnById[$0] }.filter { $0.legal }
+    let straight = exits.filter { $0.hand == "straight" }
+    var pick: Turn? = straight.count == 1 ? straight[0] : nil
+    if straight.isEmpty {
+        let d = net.dirOfLane(lane)
+        let same = exits.filter { t in net.laneById[t.outLane].map { net.dirOfLane($0) == d } ?? false }
+        if same.count == 1 { pick = same[0] }
+    }
+    guard let pick, let out = net.laneById[pick.outLane] else { return nil }
+    // A straight between two straight lanes needs nothing: lane assist carries a lane through its box.
+    if !isCurvedLane(lane) && !isCurvedLane(out) && abs(pick.delta) < 0.1 { return nil }
+    return pick
+}
 
 /// `FREE_TUNING`: every number `update` reads, live. Tyler's values off the Drive panel
 /// (2026-11-25) where they differ from the constants above. Switches are 0/1.
@@ -194,6 +327,24 @@ struct FreeTuning {
     // gas's top (16), so a nudge or a slide along it bounces off and a run at it on the gas does not.
     var smashV = 9.0
     var smashKeep = 0.6
+    // The most a corner may sidestep the body, units (`nudgeRoundCorners`); 0 snags as before.
+    var cornerReach = CORNER_REACH
+    // The corner pilot's share of the heading through a turn (`PILOT_*`), 0..1; 0 is off.
+    var pilot = 1.0
+    // The pilot flies the whole turn (`PILOT_DONE`); 0 (`?pilotown=classic`) lets go at `PILOT_FROM`.
+    var pilotOwn = 1.0
+    // The pilot does less (`PILOT_LESS`), its hand-off, the cap at the exit street, the nearest open
+    // line, and the favoured corner (degrees off straight behind; 0 is off).
+    var pilotLess = 1.0
+    var pilotDoneDeg = 10.0
+    var pilotDoneLat = 0.0
+    var pilotCap = 1.0
+    var pilotNear = 1.0
+    var reverseCone = 23.0
+    // The river's walls at the drawn railings (`RAIL_WALL`); 0 is `?bridgewall=classic`.
+    var bridgeWall = 1.0
+    // The skate park ridden rather than walled (`groundAt`); 0 is `?skateride=classic`.
+    var skateRide = 1.0
     // `gasPedal` 1: Loco's pedal is the gas, the brake is the brake, hands off rolls to a stop at
     // `roll`. The gas tops out at `gasTop`; Loco takes the car on to `loco` at `locoAccel`.
     var gasAccel = 16.5
@@ -220,7 +371,8 @@ struct FreeTuning {
     var kickPower = 1.0
     var kickTime = 1.0
     var uturn = 1.0
-    var turnDetent = 1.0
+    // Off by default, as on the web since 2026-12-24 (Tyler: "turn off 'turn' by default").
+    var turnDetent = 0.0
     var bigAir = 1.0
     var bridgeGate = 1.0
     var driftGrip = DRIFT_GRIP
@@ -240,6 +392,9 @@ struct FreeTuning {
     var keepReach = 6.5
     var laneWindow = 25.0
     var laneRate = 3.5
+    // Lane assist follows a bent junction's own path onto the road carrying on (`LANE_THROUGH`); 0 is
+    // `?lanethrough=classic`.
+    var laneThrough = 1.0
 }
 let FREE_TUNING = FreeTuning()
 
@@ -271,7 +426,13 @@ protocol FreeDrawbridge: AnyObject {
 
 /// The last frame's steering decisions, for a debug overlay (`debug` in the JS).
 struct FreeDebug {
-    struct Keep { var ax: Double, az: Double, bx: Double, bz: Double, lat: Double, bend: Double, share: Double }
+    struct Keep { var ax: Double, az: Double, bx: Double, bz: Double, lat: Double, bend: Double, share: Double; var through: String? = nil }
+    /// The corner pilot this frame: its aim point, whether it is holding off, and the line it flies.
+    struct Pilot { var ax: Double, az: Double, hold: Bool; var offset = 0.0 }
+    var pilot: Pilot? = nil
+    /// A push read as the side street it is nearer (`reverseCone`), or nil.
+    var favoured: Double? = nil
+    var stickYaw: Double? = nil
     var push: StickVector? = nil
     var exact: Double? = nil
     var corrected: Double? = nil
@@ -308,6 +469,10 @@ final class FreeDrive {
     let locoHeld: () -> Bool
     let gasHeld: () -> Bool
     let drawbridge: () -> FreeDrawbridge?
+    /// The vehicles the pilot looks out for (`nearby`: main.js hands it the traffic's cars).
+    let nearby: () -> [Car]
+    /// The city's own surface under a wheel (`groundAt`: the skate park's ramps), world Y, or nil.
+    let groundAt: (Double, Double) -> Double?
     /// Called on the hit that breaks a breakable length (`onSmash` in createFreeDrive): it knocks the
     /// lengths out and answers whether the taxi was wrecked by it.
     var onSmash: (FreeSmash) -> Bool = { _ in false }
@@ -326,6 +491,10 @@ final class FreeDrive {
     }
     private var lanes: [LaneSeg] = []
     private var bends: [LaneSeg] = []
+    // The paths lane assist follows through a bent junction (`LANE_THROUGH`): a polyline of the lane,
+    // the turn and the road beyond, with its arc length.
+    private struct Through { let pts: [XZ]; let s: [Double]; let inEnd: Double; let outStart: Double }
+    private var throughs: [String: Through] = [:]
 
     // The taxi mid-way through the arms it knocked flat: `dir` the way it is crossing, `far` the
     // lane whose arm stands at the far bank.
@@ -367,18 +536,30 @@ final class FreeDrive {
     private var lean = 0.0
     /// Each wheel's own height up the kerb: front-left, front-right, rear-left, rear-right.
     private var wheelLift = [0.0, 0.0, 0.0, 0.0]
+    // What a wheel stands on: the road, a kerb, or the city's own surface where that is higher
+    // (`groundAt`, the skate park's ramps). `onRamp` is set for the wheel just read.
+    private var onRamp = false
+    private func liftAt(_ px: Double, _ pz: Double) -> Double {
+        let base = collider.onRoad(px, pz) ? 0 : tune.kerbH
+        let g = tune.skateRide != 0 ? groundAt(px, pz) : nil
+        onRamp = g != nil && g! > base
+        return g.map { max(base, $0) } ?? base
+    }
 
     /// `createFreeDrive`. `edges` is the network's edges as the collider reads them (Data/game.json).
     init(taxi: Car, stick: @escaping () -> StickVector?, toScreen: @escaping (Double, Double) -> ScreenXY,
          live: @escaping () -> Bool, assist: Bool = true, net: RoadNet, edges: [FreeEdge], boxes: [FreeBox] = [],
          posts: [FreePost] = [], capsules: [FreeCapsule] = [], locoSpeed: @escaping () -> Double = { FREE_LOCO_SPEED },
          locoHeld: (() -> Bool)? = nil, gasHeld: @escaping () -> Bool = { false },
-         drawbridge: @escaping () -> FreeDrawbridge? = { nil }, breakables: FreeBreakables? = nil, tune: FreeTuning = FREE_TUNING) {
+         drawbridge: @escaping () -> FreeDrawbridge? = { nil }, breakables: FreeBreakables? = nil, tune: FreeTuning = FREE_TUNING,
+         groundAt: @escaping (Double, Double) -> Double? = { _, _ in nil }, nearby: @escaping () -> [Car] = { [] }) {
         self.taxi = taxi; self.stick = stick; self.toScreen = toScreen; self.live = live; self.assist = assist
         self.net = net; self.locoSpeed = locoSpeed; self.gasHeld = gasHeld; self.drawbridge = drawbridge; self.tune = tune
+        self.groundAt = groundAt; self.nearby = nearby
         self.locoHeld = locoHeld ?? { taxi.boost }
         collider = FreeCollider(edges: edges, boxes: boxes, smooth: { [unowned self] in self.tune.wallSmooth },
-                                posts: posts, capsules: capsules, extra: { [unowned self] in self.gateBox() }, breakables: breakables)
+                                posts: posts, capsules: capsules, extra: { [unowned self] in self.gateBox() }, breakables: breakables,
+                                bridgeWall: { [unowned self] in self.tune.bridgeWall != 0 })
         // Every lane as a segment with its direction, for `project` and the lane assist.
         lanes = net.lanes.flatMap { lane in
             let d = net.dirOfLane(lane)
@@ -391,6 +572,24 @@ final class FreeDrive {
             }
         }
         bends = lanes.filter { $0.bent }
+        for lane in net.lanes {
+            if lane.degenerate { continue }
+            guard let turn = throughTurn(net, lane), let out = net.laneById[turn.outLane] else { continue }
+            var pts: [XZ] = []
+            func take(_ path: Curve, _ s0: Double, _ s1: Double) {
+                let n = max(1, Int(((s1 - s0) / 0.5).rounded(.up)))
+                var k = pts.isEmpty ? 0 : 1
+                while k <= n { pts.append(path.at(s0 + (s1 - s0) * Double(k) / Double(n))); k += 1 }
+            }
+            take(lane.path, 0, lane.path.length)
+            let inEnd = pts.count - 1
+            take(turn.path, 0, turn.path.length)
+            let outStart = pts.count - 1
+            take(out.path, 0, min(THROUGH_RUN, out.path.length))
+            var ss = [0.0]
+            for k in 1..<pts.count { ss.append(ss[k - 1] + jsHypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z)) }
+            throughs[lane.id] = Through(pts: pts, s: ss, inEnd: ss[inEnd], outStart: ss[outStart])
+        }
     }
 
     /// The street the car is on, as the yaw of the nearest way along it to `heading`: a grid axis, or on
@@ -470,11 +669,446 @@ final class FreeDrive {
         let cap = tune.keepMax * Double.pi / 180
         let ahead = max(5, abs(speed) * tune.laneLook)
         let aim = axis - max(-cap, min(cap, jsAtan2(best.lat, ahead)))
-        let share = min(1, tune.laneAssist) * (fade ? 1 - off / window : 1)
+        let share = min(1, tune.laneAssist) * (fade ? 1 - off / window : 1) * laneEase
         let out = freeWrap(heading + freeWrap(aim - heading) * share)
         debug.keep = FreeDebug.Keep(ax: best.c.ax, az: best.c.az, bx: best.c.bx, bz: best.c.bz, lat: best.lat,
                                     bend: freeWrap(out - heading), share: share)
         return out
+    }
+
+    /// Hands off through a bent junction (`LANE_THROUGH`): the heading that follows the held path, or
+    /// nil. Picks one up from a lane the car is on and lined up with, within `THROUGH_PICK` of its end.
+    private var through: (id: String, k: Int)? = nil
+    private func nearestOn(_ path: Through, _ from: Int) -> (dist: Double, k: Int, s: Double, tx: Double, tz: Double, lat: Double)? {
+        var best: (dist: Double, k: Int, s: Double, tx: Double, tz: Double, lat: Double)? = nil
+        var k = from
+        while k < path.pts.count - 1 {
+            let a = path.pts[k]
+            let b = path.pts[k + 1]
+            let seg = freeToSegment(x, z, a.x, a.z, b.x, b.z)
+            if best == nil || seg.dist < best!.dist {
+                let h = jsHypot(b.x - a.x, b.z - a.z)
+                let l = h != 0 ? h : 1
+                let tx = (b.x - a.x) / l
+                let tz = (b.z - a.z) / l
+                let along = max(0, min(l, (x - a.x) * tx + (z - a.z) * tz))
+                best = (seg.dist, k, path.s[k] + along, tx, tz, (x - a.x) * tz - (z - a.z) * tx)
+            }
+            k += 1
+        }
+        return best
+    }
+    private func pointAt(_ path: Through, _ s: Double) -> XZ {
+        let pts = path.pts, ss = path.s
+        // Past the end, on along its last piece.
+        let end = ss.count - 1
+        if s >= ss[end] {
+            let a = pts[end - 1]
+            let b = pts[end]
+            let h = jsHypot(b.x - a.x, b.z - a.z)
+            let l = h != 0 ? h : 1
+            return XZ(x: b.x + (b.x - a.x) / l * (s - ss[end]), z: b.z + (b.z - a.z) / l * (s - ss[end]))
+        }
+        var k = 0
+        while k < ss.count - 2 && ss[k + 1] < s { k += 1 }
+        let u = (s - ss[k]) / max(1e-6, ss[k + 1] - ss[k])
+        return XZ(x: pts[k].x + (pts[k + 1].x - pts[k].x) * u, z: pts[k].z + (pts[k + 1].z - pts[k].z) * u)
+    }
+    private func followThrough(_ speed: Double) -> Double? {
+        if tune.laneThrough == 0 || tune.laneOn == 0 || !(tune.laneAssist > 0) || throughs.isEmpty { through = nil; return nil }
+        let fx = jsCos(yaw)
+        let fz = -jsSin(yaw)
+        if through == nil {
+            let cos = jsCos(tune.laneWindow * Double.pi / 180)
+            var best: (lat: Double, c: LaneSeg, s: Double)? = nil
+            for c in lanes {
+                if throughs[c.lane.id] == nil || fx * c.tx + fz * c.tz < cos { continue }
+                let lat = (x - c.ax) * c.tz - (z - c.az) * c.tx
+                let len = jsHypot(c.bx - c.ax, c.bz - c.az)
+                let along = (x - c.ax) * c.tx + (z - c.az) * c.tz
+                if abs(lat) > LANE * 1.5 || along < -0.5 || along > len + 0.5 { continue }
+                if best == nil || abs(lat) < abs(best!.lat) { best = (lat, c, c.s0 + max(0, min(len, along))) }
+            }
+            guard let best else { return nil }
+            let path = throughs[best.c.lane.id]!
+            if path.inEnd - best.s > THROUGH_PICK { return nil }
+            through = (best.c.lane.id, 0)
+        }
+        guard let path = throughs[through!.id], let near = nearestOn(path, max(0, through!.k - 4)), near.dist <= tune.keepReach else {
+            through = nil
+            return nil
+        }
+        through!.k = near.k
+        // Done: down the far road and square to it; lane assist has it from here.
+        let outYaw = jsAtan2(-near.tz, near.tx)
+        let last = path.s[path.s.count - 1]
+        let square = abs(freeWrap(yaw - outYaw)) < 0.15
+        if (near.s > min(path.outStart + THROUGH_DONE, last - 1) && square) || near.s >= last - 0.5 { through = nil; return nil }
+        let aim = pointAt(path, near.s + max(5, abs(speed) * THROUGH_LOOK))
+        let heading = jsAtan2(-(aim.z - z), aim.x - x)
+        debug.keep = FreeDebug.Keep(ax: x, az: z, bx: aim.x, bz: aim.z, lat: near.lat, bend: freeWrap(heading - yaw), share: 1, through: through!.id)
+        return heading
+    }
+
+    /// game/freedrive.js `cornerPilot`: the heading onto the lane of the street the stick asks for, the
+    /// most speed that arc allows, and whether it is holding off a turn pushed too early — or nil.
+    private var pilotWant: Double? = nil
+    /// The turn in progress (`PILOT_DONE`). `avoid` is the car it went round, as its index in
+    /// `nearby()` and where it was (the position guards against the index going to another car).
+    private struct PilotTurn {
+        var want: Double, t: Double, sign: Double, offset: Double, lane: Int
+        var avoid: (idx: Int, x: Double, z: Double)?
+        var held = 0.0
+    }
+    private var pilotTurn: PilotTurn? = nil
+    // A turnaround flick in progress (`PILOT_SAFE`): no pilot until the stick comes back to centre.
+    private var pilotVeto = false
+    private var stickWas = false
+    // The heading the car had when the stick was pushed, and what that push has been read as.
+    private var pushYaw = 0.0
+    private var pushPick: String? = nil
+    // The street a push was turning for while the pilot left the steering to it (`PILOT_LESS`).
+    private var pilotDeferred: Double? = nil
+    // Lane assist's share coming back after a pilot turn, 0 → 1 over `PILOT_EASE`.
+    private var laneEase = 1.0
+
+    private struct Seen { let car: Car; let idx: Int; let fx: Double, fz: Double, v: Double, len: Double, w: Double, side0: Double }
+    private struct Cand { let off: Double; let ok: Bool; let blockerIdx: Int?; let wall: Bool }
+    private func envelope(_ car: Car) -> (len: Double, w: Double) {
+        ((car.isTruck ? TRUCK_LEN : CAR_LEN) / 2 + PILOT_BODY_HALF_LEN + PILOT_CLEAR,
+         (car.isTruck ? TRUCK_W : CAR_W) / 2 + PILOT_BODY_HALF_W + PILOT_CLEAR)
+    }
+    /// The opening the pilot flies down the exit street (`PILOT_RUN`): an offset from lane piece `c`'s
+    /// line toward the centreline (0, the road's lane offset, or twice it).
+    private func chooseOpening(_ c: LaneSeg, _ speed: Double, _ along: Double, _ look: Double) -> (offset: Double, cands: [Cand]?, blocker: Int?) {
+        let all = nearby()
+        let prev = pilotTurn?.offset ?? 0
+        let near = tune.pilotLess != 0 && tune.pilotNear != 0 && pilotTurn == nil
+        if all.isEmpty && prev == 0 && !near { return (0, nil, nil) }
+        // Divided (the median sits between the lanes) or one-way: its own lane is the only one. The
+        // web reads the edge's `laneOffset`; the network's arterials are exactly the edges wider than
+        // `LANE`, and the generator makes no one-way streets.
+        let lo = LANE
+        let offsets: [Double] = c.lane.klass == "arterial" ? [0] : [0, lo, 2 * lo]
+        // Left of travel, which is toward the centreline: traffic keeps right.
+        let nx = c.tz
+        let nz = -c.tx
+        var see: [Seen] = []
+        for (idx, car) in all.enumerated() {
+            if car.crashed || car === taxi { continue }
+            if abs(car.x - x) > PILOT_SEE || abs(car.z - z) > PILOT_SEE { continue }
+            let fx = jsCos(car.yaw)
+            let fz = -jsSin(car.yaw)
+            let (len, w) = envelope(car)
+            let rx = x - car.x
+            let rz = z - car.z
+            let side0 = abs(rx * fz - rz * fx)
+            let along0 = abs(rx * fx + rz * fz)
+            let beside = along0 < len && side0 < w && side0 > w - PILOT_CLEAR - PILOT_BESIDE
+            see.append(Seen(car: car, idx: idx, fx: fx, fz: fz, v: car.v, len: len, w: w, side0: beside ? side0 : .infinity))
+        }
+        let R = tune.bodyR + 0.15
+        let pace = max(speed, PILOT_MIN_V)
+        let cands: [Cand] = offsets.map { off in
+            let ax = c.ax + nx * off + c.tx * (along + look)
+            let az = c.az + nz * off + c.tz * (along + look)
+            let dx = ax - x
+            let dz = az - z
+            let h = jsHypot(dx, dz)
+            let d = h != 0 ? h : 1e-6
+            var blockerIdx: Int? = nil
+            var wall = false
+            var s = 0.5
+            while s <= d + PILOT_RUN && blockerIdx == nil && !wall {
+                let px = s <= d ? x + dx * s / d : ax + c.tx * (s - d)
+                let pz = s <= d ? z + dz * s / d : az + c.tz * (s - d)
+                if off != 0 && s > 2 && collider.distance(px, pz) < R { wall = true; break }
+                let t = s / pace
+                for o in see {
+                    let rx = px - (o.car.x + o.fx * o.v * t)
+                    let rz = pz - (o.car.z + o.fz * o.v * t)
+                    let side = abs(rx * o.fz - rz * o.fx)
+                    if abs(rx * o.fx + rz * o.fz) < o.len && side < o.w && side < o.side0 - 1e-3 { blockerIdx = o.idx; break }
+                }
+                s += 0.5
+            }
+            return Cand(off: off, ok: blockerIdx == nil && !wall, blockerIdx: blockerIdx, wall: wall)
+        }
+        let keep = cands.first { $0.off == prev && $0.ok && prev != 0 }
+        let lat = (x - c.ax) * nx + (z - c.az) * nz
+        // `sort` with a comparator that ties: the web's is stable, and so is this (`enumerated`).
+        let nearest: Cand? = near ? cands.enumerated().filter { $0.element.ok }
+            .sorted { a, b in
+                let da = abs(a.element.off - lat), db = abs(b.element.off - lat)
+                return da != db ? da < db : a.offset < b.offset
+            }.first?.element : nil
+        let pick = nearest ?? keep ?? cands.first { $0.ok } ?? cands.first { $0.off == prev } ?? cands[0]
+        return (pick.off, cands, pick.off == 0 ? nil : cands[0].blockerIdx)
+    }
+    /// The player's own steering is safe without the pilot (`PILOT_LESS`): the path the car drives if
+    /// it is left to swing toward `stickYaw` at `rate` stays clear of walls and traffic.
+    private func ownPathOpen(_ stickYaw: Double, _ speed: Double, _ rate: Double, _ want: Double?) -> Bool {
+        let R = tune.bodyR + 0.15
+        let step = 0.05
+        let pace = max(speed, PILOT_MIN_V)
+        var cars: [(car: Car, fx: Double, fz: Double, v: Double, len: Double, w: Double)] = []
+        for car in nearby() {
+            if car.crashed || car === taxi { continue }
+            if abs(car.x - x) > PILOT_SEE || abs(car.z - z) > PILOT_SEE { continue }
+            let (len, w) = envelope(car)
+            cars.append((car, jsCos(car.yaw), -jsSin(car.yaw), car.v, len, w))
+        }
+        var px = x
+        var pz = z
+        var th = yaw
+        let carT = cars.isEmpty ? PILOT_OWN_T : max(PILOT_OWN_T, PILOT_LOOK + PILOT_RUN / pace)
+        var landed = want == nil
+        let end = max(carT, PILOT_LAND_T)
+        var t = step
+        while t <= end + 1e-9 {
+            th += max(-rate * step, min(rate * step, freeWrap(stickYaw - th)))
+            px += jsCos(th) * pace * step
+            pz -= jsSin(th) * pace * step
+            if t <= PILOT_OWN_T + 1e-9 && collider.distance(px, pz) < R { return false }
+            if !landed, let want, abs(freeWrap(th - want)) < PILOT_LAND_DEG {
+                let fx = jsCos(want)
+                let fz = -jsSin(want)
+                var near = Double.infinity
+                for c in lanes {
+                    if abs(fx * c.tx + fz * c.tz) < 0.95 { continue }
+                    near = min(near, abs((px - c.ax) * c.tz - (pz - c.az) * c.tx))
+                }
+                if near > PILOT_LAND { return false }
+                landed = true
+            }
+            if landed && t > carT { break }
+            for o in cars {
+                let rx = px - (o.car.x + o.fx * o.v * t)
+                let rz = pz - (o.car.z + o.fz * o.v * t)
+                if abs(rx * o.fx + rz * o.fz) < o.len && abs(rx * o.fz - rz * o.fx) < o.w { return false }
+            }
+            t += step
+        }
+        return landed
+    }
+    /// The stick's own line, `PILOT_OWN` seconds of it (`PILOT_OWN_MIN` at least), is clear of walls.
+    private func ownLineOpen(_ stickYaw: Double, _ speed: Double) -> Bool {
+        let R = tune.bodyR + 0.15
+        let own = max(PILOT_OWN_MIN, speed * PILOT_OWN)
+        let ox = jsCos(stickYaw)
+        let oz = -jsSin(stickYaw)
+        var a = 0.5
+        while a <= own {
+            if collider.distance(x + ox * a, z + oz * a) < R { return false }
+            a += 0.5
+        }
+        return true
+    }
+    /// The nearest straight lane piece running `yaw` within `PILOT_REACH`, or nil.
+    private func laneToward(_ yaw: Double) -> (dist: Double, c: LaneSeg, i: Int)? {
+        let wx = jsCos(yaw)
+        let wz = -jsSin(yaw)
+        var best: (dist: Double, c: LaneSeg, i: Int)? = nil
+        for (i, c) in lanes.enumerated() {
+            if c.bent || wx * c.tx + wz * c.tz < 0.95 { continue }
+            let dist = freeToSegment(x, z, c.ax, c.az, c.bx, c.bz).dist
+            if dist > PILOT_REACH { continue }
+            if best == nil || dist < best!.dist { best = (dist, c, i) }
+        }
+        return best
+    }
+    /// Favour the corner (`REVERSE_HYST`): the stick heading `t`, or the side street it is nearer when
+    /// it is not clearly backward of the way the car was going when the push started.
+    private func favourCorner(_ t: Double) -> Double {
+        let axis = streetYaw(pushYaw)
+        let rel = freeWrap(t - axis)
+        if abs(rel) <= Double.pi / 2 { pushPick = nil; return t }
+        let back = abs(freeWrap(rel - Double.pi))
+        let cone = tune.reverseCone * Double.pi / 180 + (pushPick == "back" ? REVERSE_HYST : 0)
+        if back <= cone { pushPick = "back"; return t }
+        let side = freeWrap(axis + jsSign(rel) * (Double.pi / 2))
+        if laneToward(side) == nil { pushPick = nil; return t }
+        pushPick = "side"
+        debug.favoured = side
+        return side
+    }
+    /// A turn under way may carry on (`PILOT_SAFE`): the arc toward the aim point is clear for
+    /// `PILOT_SAFE` seconds of travel, and, hands off, so is the straight line to it.
+    private func pathClear(_ dx: Double, _ dz: Double, _ d: Double, _ speed: Double, _ handsOff: Bool) -> Bool {
+        let R = tune.bodyR
+        let alpha = freeWrap(jsAtan2(-dz, dx) - yaw)
+        let k = 2 * jsSin(alpha) / max(d, 1e-6)
+        let run = max(3, speed * PILOT_SAFE)
+        var px = x
+        var pz = z
+        var th = yaw
+        var s = 0.5
+        while s <= run {
+            th += k * 0.5
+            px += jsCos(th) * 0.5
+            pz -= jsSin(th) * 0.5
+            if collider.distance(px, pz) < R { return false }
+            s += 0.5
+        }
+        if handsOff {
+            var a = 0.5
+            while a < d {
+                if collider.distance(x + dx * a / d, z + dz * a / d) < R { return false }
+                a += 0.5
+            }
+        }
+        return true
+    }
+    private func avoidRef(_ idx: Int?) -> (idx: Int, x: Double, z: Double)? {
+        guard let idx else { return nil }
+        let all = nearby()
+        guard idx < all.count else { return nil }
+        return (idx, all[idx].x, all[idx].z)
+    }
+    private func avoidedCar() -> Car? {
+        guard let ref = pilotTurn?.avoid else { return nil }
+        let all = nearby()
+        guard ref.idx < all.count else { return nil }
+        let car = all[ref.idx]
+        if jsHypot(car.x - ref.x, car.z - ref.z) > 6 { return nil }
+        pilotTurn!.avoid = (ref.idx, car.x, car.z)
+        return car
+    }
+    private func endPilotTurn() {
+        if pilotTurn != nil { laneEase = 0 }
+        pilotTurn = nil
+    }
+    private func cornerPilot(_ stickYaw: Double, _ speed: Double, _ top: Double, _ dt: Double, _ handsOff: Bool, _ rate: Double) -> (heading: Double, vmax: Double, hold: Bool)? {
+        debug.pilot = nil
+        let held = pilotWant
+        pilotWant = nil
+        if !(tune.pilot > 0) || speed < PILOT_MIN_V { endPilotTurn(); return nil }
+        // Off the road there is no lane to fly to (`PILOT_SAFE`): well off it.
+        if pilotTurn != nil && collider.roadDepth(x, z) < -PILOT_OFF_ROAD { endPilotTurn(); return nil }
+        var want = streetYaw(stickYaw)
+        if let held, abs(freeWrap(stickYaw - held)) <= PILOT_KEEP { want = held }
+        else if abs(freeWrap(stickYaw - want)) > PILOT_STICK { endPilotTurn(); return nil }
+        if let pt = pilotTurn, abs(freeWrap(want - pt.want)) > 1e-6 { endPilotTurn() }
+        let off = abs(freeWrap(want - yaw))
+        if off > PILOT_TO || (pilotTurn == nil && off < PILOT_FROM) { endPilotTurn(); return nil }
+        // The stick's own swing clear, the steering is the player's (`PILOT_LESS`). Not mid-dodge.
+        let dodging = pilotTurn != nil && pilotTurn!.offset != 0 && pilotTurn!.avoid != nil
+        if tune.pilotLess != 0 && !handsOff && !dodging && ownPathOpen(stickYaw, speed, rate, nil) {
+            endPilotTurn()
+            pilotDeferred = freeWrap(want)
+            return nil
+        }
+        var best: (dist: Double, c: LaneSeg, i: Int)? = nil
+        if let pt = pilotTurn {
+            // Latched with the turn (`PILOT_SAFE`), off its line, not its piece...
+            let c = lanes[pt.lane]
+            let dist = abs((x - c.ax) * c.tz - (z - c.az) * c.tx)
+            if dist <= PILOT_LATCH { best = (dist, c, pt.lane) }
+            // ...unless another lane the same way is well nearer and the way to it is open.
+            if let alt = laneToward(want), alt.i != pt.lane, best == nil || alt.dist + 4 < best!.dist {
+                let k = alt.c
+                let along = max(0, (x - k.ax) * k.tx + (z - k.az) * k.tz) + PILOT_AIM_MIN
+                let tx = k.ax + k.tx * along - x
+                let tz = k.az + k.tz * along - z
+                let h = jsHypot(tx, tz)
+                let d = h != 0 ? h : 1
+                var open = true
+                var a = 0.5
+                while a < d && open {
+                    if collider.distance(x + tx * a / d, z + tz * a / d) < tune.bodyR + 0.15 { open = false }
+                    a += 0.5
+                }
+                if open { best = alt; pilotTurn!.lane = alt.i }
+            }
+        } else { best = laneToward(want) }
+        guard let found = best else { endPilotTurn(); return nil }
+        let c0 = found.c
+        // The opening it flies (`PILOT_RUN`): its own lane, or a line beside it with a car in the way.
+        let along0 = max(0, (x - c0.ax) * c0.tx + (z - c0.az) * c0.tz)
+        let look0 = max(PILOT_AIM_MIN, speed * (pilotTurn != nil && off < PILOT_FROM ? PILOT_CLOSE_LOOK : PILOT_LOOK))
+        var opening = chooseOpening(c0, speed, along0, look0)
+        if let pt = pilotTurn, pt.offset != 0, opening.offset == pt.offset {
+            // Past the car it went round, by `PILOT_PAST` clear of its tail: back to its own lane.
+            let avoid = avoidedCar()
+            let ahead = avoid.map { ($0.x - x) * c0.tx + ($0.z - z) * c0.tz } ?? -Double.infinity
+            let own = opening.cands?.first { $0.off == 0 }
+            if let avoid, ahead < -((avoid.isTruck ? TRUCK_LEN : CAR_LEN) / 2 + PILOT_BODY_HALF_LEN + PILOT_PAST), own?.ok == true { opening.offset = 0 }
+            else {
+                pilotTurn!.held += dt
+                if pilotTurn!.held > PILOT_HOLD_MAX && own?.ok == true { opening.offset = 0 }
+            }
+        }
+        if pilotTurn != nil {
+            if opening.offset != 0 && pilotTurn!.offset == 0 { pilotTurn!.avoid = avoidRef(opening.blocker) }
+            pilotTurn!.offset = opening.offset
+        }
+        let shift = opening.offset
+        let cax = c0.ax + c0.tz * shift, caz = c0.az - c0.tx * shift
+        // Done: square to the street and on its own lane's line. Lane assist has it from here.
+        let lat = (x - cax) * c0.tz - (z - caz) * c0.tx
+        let doneOff = tune.pilotLess != 0 ? tune.pilotDoneDeg * Double.pi / 180 : PILOT_DONE
+        let doneLat = tune.pilotLess != 0 ? (tune.pilotDoneLat != 0 ? tune.pilotDoneLat : .infinity) : PILOT_DONE_LAT
+        let settled = shift == 0 || (tune.pilotLess != 0 && pilotTurn?.avoid == nil)
+        if pilotTurn != nil && settled {
+            var done = off < doneOff && abs(lat) < doneLat
+            if !done {
+                pilotTurn!.t += dt
+                done = pilotTurn!.t > PILOT_TURN_MAX
+            }
+            if done {
+                // Done on the street: the turn detent takes it from here, as if the nose had come round.
+                if off < doneOff && tune.turnDetent != 0 && detentAt == nil {
+                    detentAt = freeWrap(want)
+                    detentSign = pilotTurn!.sign
+                    detentStick = stickYaw
+                    debug.detentEvent = ("caught", clock)
+                }
+                let finished = off < doneOff
+                if finished { pushYaw = freeWrap(want) }
+                endPilotTurn()
+                return finished ? (freeWrap(want), Double.infinity, false) : nil
+            }
+        }
+        let along = max(0, (x - cax) * c0.tx + (z - caz) * c0.tz)
+        let look = max(PILOT_AIM_MIN, speed * (pilotTurn != nil && off < PILOT_FROM ? PILOT_CLOSE_LOOK : PILOT_LOOK))
+        let ax = cax + c0.tx * (along + look)
+        let az = caz + c0.tz * (along + look)
+        let dx = ax - x
+        let dz = az - z
+        let d = jsHypot(dx, dz)
+        if d < 1e-6 { return nil }
+        // Is the way there open? Not asked once the turn is under way.
+        let R = tune.bodyR + 0.15
+        var open = true
+        var a = 0.5
+        while a < d && pilotTurn == nil {
+            if collider.distance(x + dx * a / d, z + dz * a / d) < R { open = false; break }
+            a += 0.5
+        }
+        if !open {
+            if ownLineOpen(stickYaw, speed) { return nil }
+            debug.pilot = FreeDebug.Pilot(ax: ax, az: az, hold: true)
+            pilotWant = want
+            return (streetYaw(yaw), Double.infinity, true)
+        }
+        var heading = jsAtan2(-dz, dx)
+        // Never past the exit street (`pilotCap`), unless going round a car.
+        let s0 = jsSign(freeWrap(want - yaw))
+        let turnSign = pilotTurn?.sign ?? (s0 != 0 ? s0 : 1)
+        let ownBlocked = opening.cands?.first.map { !$0.ok } ?? false
+        if tune.pilotLess != 0 && tune.pilotCap != 0 && !ownBlocked && pilotTurn?.avoid == nil && freeWrap(heading - want) * turnSign > 0 { heading = freeWrap(want) }
+        if pilotTurn != nil && !pathClear(dx, dz, d, speed, handsOff) { endPilotTurn(); return nil }
+        let alpha = abs(freeWrap(heading - yaw))
+        let r = alpha > 1e-3 ? d / (2 * jsSin(min(alpha, Double.pi / 2))) : Double.infinity
+        let vmax = r <= tune.turnTight ? PILOT_MIN_V : top * (r / max(tune.turnTop, 1e-3)).squareRoot()
+        debug.pilot = FreeDebug.Pilot(ax: ax, az: az, hold: false, offset: shift)
+        pilotWant = want
+        if pilotTurn == nil && tune.pilotOwn != 0 {
+            let sg = jsSign(freeWrap(want - yaw))
+            pilotTurn = PilotTurn(want: want, t: 0, sign: sg != 0 ? sg : 1, offset: shift, lane: found.i,
+                                  avoid: shift != 0 ? avoidRef(opening.cands?.first { $0.off == 0 }?.blockerIdx) : nil)
+        }
+        return (heading, vmax, false)
     }
 
     /// Tell the city where the taxi is: the nearest lane running its way.
@@ -517,6 +1151,7 @@ final class FreeDrive {
             taxi.x = x
             taxi.z = z
             taxi.yaw = yaw
+            taxi.freeLean = 0
         }
         unstagedAt = nil
         slip = 0
@@ -542,7 +1177,7 @@ final class FreeDrive {
     func place(x: Double, z: Double, yaw: Double, v: Double) {
         self.x = x; self.z = z; self.yaw = yaw
         slip = 0; spin = 0; lean = 0
-        taxi.x = x; taxi.z = z; taxi.yaw = yaw; taxi.v = v
+        taxi.x = x; taxi.z = z; taxi.yaw = yaw; taxi.freeLean = 0; taxi.v = v
         taxi.prevSteerYaw = yaw
     }
 
@@ -625,6 +1260,7 @@ final class FreeDrive {
             taxi.x = x
             taxi.z = z
             taxi.yaw = yaw
+            taxi.freeLean = 0
             taxi.v = v
             taxi.speedFactor = v / SPEED
             taxi.freeSlip = 0
@@ -653,6 +1289,7 @@ final class FreeDrive {
         debug.corrected = nil
         debug.snapped = nil
         debug.keep = nil
+        debug.favoured = nil
         // The stick is a heading. (Turn steering, `turnSteer`, and the stick's own magnet,
         // `magnetOnStick`, are the Drive panel's: not ported.)
         if let push {
@@ -663,6 +1300,18 @@ final class FreeDrive {
             debug.exact = e.map { jsAtan2(-$0.z, $0.x) }
             debug.corrected = target
         }
+        // A new push: where the car was going when it landed, and it takes over from any pilot turn
+        // under way on that frame (`PILOT_LESS`).
+        let pushOn = target != nil
+        if pushOn && !stickWas {
+            pushYaw = yaw
+            pushPick = nil
+            pilotDeferred = nil
+            if tune.pilotLess != 0 && pilotTurn != nil { endPilotTurn(); pilotWant = nil }
+        }
+        stickWas = pushOn
+        // Not with the brake down: a brake and a flick is a handbrake turn, the drift's to decide.
+        if pushOn && !aimTail && !drifting && !taxi.braking && uturnLeft <= 0 && tune.reverseCone > 0 { target = favourCorner(target!) }
         clock += dt
         let asking = (target != nil && abs(freeWrap(target! - yaw)) > ASK_OFF) || abs(spin) > ASK_SPIN
 
@@ -718,18 +1367,31 @@ final class FreeDrive {
         }
         brakeWas = taxi.braking
         if kickLeft > 0 && !held { v = max(v, kickV) }
+        laneEase = min(1, laneEase + dt / PILOT_EASE)
 
         let speed = max(abs(v), tune.turnFloorV)
         let circle = max(tune.turnTight, tune.turnTop * pow(speed / max(top, 1e-3), 2))
         let rateCap = min(TURN_MAX, speed / circle) * (drifting ? tune.driftTurn : 1)
         var wantSpin = 0.0
         if target == nil { dropDetent("stick let go") }
+        // A pilot turn under way is finished hands off, on the street it chose (`PILOT_DONE`).
+        let resume = target == nil && pilotTurn == nil && pilotDeferred != nil
+        let finishing = target == nil && (pilotTurn != nil || resume)
+        // A push that starts more than `PILOT_TO` off the heading the car had when it landed is a
+        // turnaround (`PILOT_SAFE`).
+        if target == nil { pilotVeto = false }
+        else if abs(freeWrap(target! - pushYaw)) > PILOT_TO { pilotVeto = true }
+        if finishing { target = pilotTurn?.want ?? pilotDeferred }
+        if target == nil || resume { pilotDeferred = nil }
+        // A push takes the car back from a junction's path (`LANE_THROUGH`).
+        if target != nil { through = nil }
         if var t = target {
             if assist { t = settleOn(t, assistRad) }
             if debug.corrected != nil && t != debug.corrected! { debug.snapped = t }
-            if assist && !backing && !drifting { t = laneAssist(t, v) }
-            if tune.turnDetent == 0 || backing || drifting || uturnLeft > 0 {
-                dropDetent(drifting ? "drift" : uturnLeft > 0 ? "U-turn" : backing ? "reversing" : "off")
+            // Not while the pilot is flying a turn: it owns the line until the turn is done.
+            if assist && !backing && !drifting && pilotTurn == nil { t = laneAssist(t, v) }
+            if tune.turnDetent == 0 || backing || drifting || uturnLeft > 0 || pilotTurn != nil {
+                dropDetent(drifting ? "drift" : uturnLeft > 0 ? "U-turn" : backing ? "reversing" : pilotTurn != nil ? "pilot" : "off")
             } else if detentAt == nil && abs(cornerSwept) >= DETENT_FROM {
                 let street = streetYaw(yaw)
                 debug.detentArmed = freeWrap(street)
@@ -752,17 +1414,35 @@ final class FreeDrive {
                     debug.detent = true
                 }
             }
+            // The corner pilot steers the turn itself, and scrubs what the arc cannot carry.
+            debug.pilot = nil
+            debug.stickYaw = finishing ? nil : t
+            let pilotOn = assist && !backing && !drifting && uturnLeft <= 0 && !(taxi.stun > 0) && !pilotVeto
+            let pilot = pilotOn ? cornerPilot(t, speed, top, dt, finishing, rateCap) : nil
+            if pilot == nil && pilotTurn != nil { endPilotTurn() }
+            if !pilotOn { pilotWant = nil }
+            if let p = pilot {
+                let share = min(1, tune.pilot)
+                t = freeWrap(t + freeWrap(p.heading - t) * share)
+                if abs(v) > p.vmax {
+                    let scrub = min(abs(v) - p.vmax, PILOT_BRAKE * share * dt)
+                    v -= jsSign(v) * scrub
+                }
+            }
             target = t
             wantSpin = max(-rateCap, min(rateCap, freeWrap(t - yaw) * tune.turnGain))
         } else if assist {
             // Hands off: hold the lane if there is one to hold, else settle onto the street.
             let settleTo = settleOn(yaw, assistRad)
             if settleTo != yaw { debug.snapped = settleTo }
-            let lane = backing || drifting ? yaw : laneAssist(yaw, v, false)
+            var follow: Double? = nil
+            if backing || drifting || uturnLeft > 0 || taxi.stun > 0 { through = nil } else { follow = followThrough(v) }
+            let lane = backing || drifting ? yaw : follow ?? laneAssist(yaw, v, false)
             target = debug.keep != nil ? lane : settleTo
             wantSpin = max(-rateCap, min(rateCap,
                 debug.keep != nil ? freeWrap(lane - yaw) * tune.laneRate : freeWrap(settleTo - yaw) * tune.settle))
         }
+        if target == nil { debug.stickYaw = nil }
         debug.target = target
         debug.reverse = backing
         debug.reverseClock = reverseClock
@@ -932,6 +1612,18 @@ final class FreeDrive {
                 nudgeX += n.x
                 nudgeZ += n.z
             }
+            // ...and round any corner it is about to clip, before the wall model meets it head-on.
+            if tune.cornerReach > 0 {
+                let sp = jsHypot(wx, wz)
+                if sp > STOPPED_V {
+                    let n = nudgeRoundCorners(x, z, XZ(x: wx / sp, z: wz / sp), sp * dt / Double(steps), R, collider,
+                                              reach: tune.cornerReach)
+                    x += n.x
+                    z += n.z
+                    nudgeX += n.x
+                    nudgeZ += n.z
+                }
+            }
             for _ in 0..<4 {
                 let d = collider.distance(x, z)
                 if d >= R { break }
@@ -993,12 +1685,15 @@ final class FreeDrive {
         // Wheel by wheel (freedrive.js KERB_TRACK); "right" is (sin yaw, cos yaw).
         let cf = cos(yaw), sf = -sin(yaw)
         let ease = min(1, KERB_RATE * dt)
+        let rampEase = min(1, SKATE_RATE * dt)
         for k in 0..<4 {
             let along = k < 2 ? KERB_BASE : -KERB_BASE
             let across = k % 2 == 0 ? -KERB_TRACK : KERB_TRACK
             let px = x + cf * along - sf * across
             let pz = z + sf * along + cf * across
-            wheelLift[k] += ((collider.onRoad(px, pz) ? 0 : tune.kerbH) - wheelLift[k]) * ease
+            let to = liftAt(px, pz)
+            // A ramp is followed, not eased onto (`SKATE_RATE`).
+            wheelLift[k] += (to - wheelLift[k]) * (onRamp ? rampEase : ease)
         }
         let fl = wheelLift[0], fr = wheelLift[1], rl = wheelLift[2], rr = wheelLift[3]
         taxi.kerbLift = (fl + fr + rl + rr) / 4
@@ -1019,6 +1714,7 @@ final class FreeDrive {
         taxi.x = x
         taxi.z = z
         taxi.yaw = freeWrap(yaw + lean)
+        taxi.freeLean = lean
         taxi.v = v
         taxi.speedFactor = abs(v) / SPEED
         taxi.freeSlip = slip
@@ -1055,6 +1751,8 @@ final class FreeDrive {
         slip = 0
         spin = 0
         lean = 0
+        // A turn the pilot was flying belonged to where the car was (`PILOT_DONE`).
+        pilotTurn = nil; pilotWant = nil; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = nil; pilotDeferred = nil; through = nil
         taxi.hopFrom = nil
         taxi.hopBig = false
         taxi.hopKind = nil

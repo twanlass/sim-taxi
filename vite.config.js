@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { workshopAgent } from './tools/workshop-agent.mjs';
 import { roadPaintSaver } from './tools/roadpaint-save.mjs';
 import { tuneSaver } from './tools/tune-save.mjs';
+import { driveLogSaver } from './tools/drivelog-save.mjs';
 
 // Three pages, not one. The game is `/`, the passing lab is `/lab/` — see docs/lab.md for what
 // the lab is and why it isn't reachable from the game — and the talk is `/talk/` (docs/talk.md).
@@ -16,7 +17,8 @@ export default defineConfig({
   // `apply: 'serve'`, and the workshop page is deliberately not one of the build inputs below.
   // The road paint tool's Save to repo (tools/roadpaint-save.mjs), likewise dev server only, and
   // the Edit mode's Save button (tools/tune-save.mjs), which writes tuned values into *_DEFAULTS.
-  plugins: [workshopAgent(), roadPaintSaver(), tuneSaver()],
+  // The drive recorder's log writer (tools/drivelog-save.mjs, docs/testing.md), dev server only too.
+  plugins: [workshopAgent(), roadPaintSaver(), tuneSaver(), driveLogSaver()],
   build: {
     rollupOptions: {
       input: {

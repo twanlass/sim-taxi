@@ -10,6 +10,7 @@ for f in RocketRides/Render/Shaders.metal RocketRides/Render/Splash.metal Rocket
 done
 xcrun -sdk macosx metallib $OUT/air/*.air -o $OUT/default.metallib || exit 1
 for f in Data/*; do ln -sf $PWD/$f $OUT/; done
+rm -f $OUT/still   # or a failed compile would report the last build as this one
 swiftc -O -o $OUT/still RocketRides/Sim/*.swift RocketRides/Game/*.swift RocketRides/Render/*.swift \
   RocketRides/UI/SettingsStore.swift tools/macstill/main.swift 2>&1 | grep error: | sort -u
 [ -x $OUT/still ] && echo "built $OUT/still"

@@ -1521,6 +1521,29 @@ the thumb did, refilled by drop-offs, packages, gas stations and long drifts. Ty
 worry that a fixed burst loses the feathering a hold gives ("agree. let's go back to the way loco
 was"), and asked for brake, gas and Loco in one row instead.
 
+## Joystick mode's carving handbrake (2026-12-25)
+
+Until the slide on ice (`driftIce`), the held handbrake was a real brake for its first 0.2s and then
+carved on tyre grip: the nose snapped to the stick, and what the tyres took back from the slide went
+onto it, at `driftHoldGrip` (18 u/s²) while the brake was held and climbing
+to the full 46 once it was let go. Two things were wrong with it on a street corner at the gas's 16
+u/s. The brake window took the car from 16 to 9 before the slide had begun, and a brake that landed a
+quarter second before the stick never started a slide at all and stopped the car dead. And the slide
+that was left was over in about 0.3s. Slower grip was no way out: 18 u/s² at 16 u/s is a 14-unit
+radius, and the street is 9 wide. `?driftice=classic` puts it back.
+
+## Joystick mode's any-press handbrake (2026-11-29)
+
+The handbrake drift first took the brake going down — tapped or held, any length — as the
+handbrake, from the first frame: the car slid, held its speed under the pedal, and back on the gas
+it kicked once the corner had swung 30°. Tyler's gesture for it was "gas into a turn, at least 30
+degree, tap hand brake, hit gas again", after the tap drift below "feels finicky / hard to land".
+It made the brake useless for anything else mid-corner: a dab to scrub speed into a turn kept the
+speed and boosted out of it. On 2026-12-21 Tyler split the two — "a short brake tap and then gas to
+not be a boost (make it easy to corner and control speed). A long brake hold (a drift) and then gas
+gets you a drift boost" — and a press let go inside 0.2s (`DRIFT_HOLD_MIN`) became a plain brake.
+The 🎛 panel's *Drift hold* at 0 puts the any-press handbrake back.
+
 ## Joystick mode's tap drift (2026-11-29, same day)
 
 The free-driving drift was first the game's own gesture: steering at speed, a quick tap of the brake
@@ -1595,3 +1618,28 @@ shape the HUD, the title and the App Store preview (886×1920) were first laid o
 stick is on unless the Settings row says otherwise, and the game is landscape everywhere: the app
 launches sideways, and a phone browser held upright is asked to turn. `?steer=classic` is the
 tap-a-rider game for a load and `?orient=classic` the old orientation rule.
+
+## The river wall at the kerb and the skatepark as boxes (until 2026-12-24)
+
+Joystick mode's river wall stood at the bank streets' kerbs and at each bridge's road edge — the
+segments' own half-width — which is two units inside the railings drawn on the embankment walks and
+the bridge footways. The pavement in between looked drivable and was not, so a car crossing a bridge
+a little off the lane, or turning on from the bank street, stopped dead on an invisible line short of
+anything: on 774 scripted crossings 84 straight runs stuck and 158 touched a wall. The skatepark's
+two quarter pipes and funbox were boxes of their whole footprints (`skateSolids`), so their open faces
+were walls and the floor between them a pen: 330 of 756 drives in or through stranded. Both still
+run under `?bridgewall=classic` and `?skateride=classic`.
+
+## The corner pilot flew every turn (2026-12-24)
+
+Before it learned to step in only where needed, the corner pilot flew every turn it was asked for:
+once it had started one it kept steering until the car was within 4° of the street and 0.35 of the
+lane's line (3 s at most), then handed the street to the turn detent, and lane assist, off for the
+whole turn, faded back in over 0.4 s. That replaced letting go 30° short and leaving the rest to
+lane assist and the detent, which carried the car past its lane: over 1,296 scripted turns off a
+recorded city, turns made 419 → 1,163, turns touching a wall 481 → 400, and the error at the
+hand-off 4.4 units and 25° → 0.34 and 1.3°. In play it read as an invisible hand that would not let
+go: it tested its arc only before the turn began, so a flick mid-turn could steer into the
+graveyard wall; it re-picked the nearest lane every frame, and once flipped to a street behind that
+wall; it finished turnarounds after the stick was let go; and it swung the nose up to 30° past the
+exit street. `?pilotless=classic` keeps it.
