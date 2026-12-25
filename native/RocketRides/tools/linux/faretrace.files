@@ -87,3 +87,12 @@ RocketRides/Sim/TrafficUpdate.swift
 RocketRides/Sim/Vehicles.swift
 RocketRides/Game/GarageVisit.swift
 RocketRides/Game/TaxiParts.swift
+RocketRides/Game/Ejector.swift
+RocketRides/Game/Magnet.swift
+RocketRides/Game/RiderFall.swift
+RocketRides/Game/PartsMesh.swift
+RocketRides/Game/PartsRig.swift
+RocketRides/Game/PartSprings.swift
+RocketRides/Game/Disco.swift
+RocketRides/Game/SlideSparks.swift
+RocketRides/Game/Squawk.swift
