@@ -31,5 +31,8 @@ native/RocketRides/RocketRides.xcodeproj/project.xcworkspace/xcuserdata/
 native/RocketRides/stations/
 native/RocketRides/captures/
 
+# The 2017 Apple TV's compiled pipelines, 45 MB, harvested off the TV (docs/native.md)
+native/RocketRides/Data/a10x.binarchive
+
 # The drive recorder's logs (game/driverec.js, `?driveviz=pilot` under `npm run dev`).
 drive-logs/

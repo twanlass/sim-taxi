@@ -285,26 +285,36 @@ struct PauseButton: View {
     var body: some View {
         // Shown with the HUD and kept up over the pause menu; off at the title and the run end.
         let shown = (model.hudReady && !model.hudAway && !model.replaying && model.screen == .playing) || model.paused
-        Button {
-            if model.paused { actions.resume() } else { actions.pause() }
-        } label: {
-            ZStack {
-                if model.paused {
-                    PlayGlyph().fill(Color.white).frame(width: 20, height: 22)
-                } else {
-                    PauseGlyph().fill(Color.white).frame(width: 18, height: 23)
-                }
-            }
-            .hudShadow()
-            .frame(width: HUDLayout.PAUSE_W, height: HUDLayout.PAUSE_W)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        button
         .position(layout.pause.mid)
         .opacity(shown ? 1 : 0)
         .offset(y: shown ? 0 : -(HUDLayout.PAUSE_W + layout.hudTop + 8))
         .animation(.rise(0.85), value: shown)
         .allowsHitTesting(shown)
+    }
+
+    @ViewBuilder private var button: some View {
+        #if os(tvOS)
+        glyph   // Not a button: tvOS focused it, the only one up in a run, and drew a white plate on it.
+        #else
+        Button {
+            if model.paused { actions.resume() } else { actions.pause() }
+        } label: { glyph }
+        .buttonStyle(.plain)
+        #endif
+    }
+
+    private var glyph: some View {
+        ZStack {
+            if model.paused {
+                PlayGlyph().fill(Color.white).frame(width: 20, height: 22)
+            } else {
+                PauseGlyph().fill(Color.white).frame(width: 18, height: 23)
+            }
+        }
+        .hudShadow()
+        .frame(width: HUDLayout.PAUSE_W, height: HUDLayout.PAUSE_W)
+        .contentShape(Rectangle())
     }
 }
 

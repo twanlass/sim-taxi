@@ -143,4 +143,25 @@ final class Haptics {
         return try CHHapticPattern(events: events, parameterCurves: curves)
     }
 }
+#elseif os(tvOS)
+import Foundation
+// The Apple TV has no Taptic Engine: the same surface, with the buzz handed to the game controller's
+// rumble instead (Platform/Gamepad.swift), the way the web's pad rumbles on a hit.
+final class Haptics {
+    static let shared = Haptics()
+    static var log = UserDefaults.standard.bool(forKey: "soundlog")
+    static var clock: () -> Double = { 0 }
+    private var haptics = true
+
+    func setHapticPrefs(haptics: Bool?) {
+        if let haptics { self.haptics = haptics }
+    }
+
+    func tap(_ event: String) {
+        precondition(HAPTIC_EVENTS.contains(event), "unknown haptic event: \(event)")
+        if Haptics.log { print("[haptic] t=\(String(format: "%.2f", Haptics.clock())) \(event)\(haptics ? "" : " (off)")") }
+        if !haptics { return }
+        Gamepad.shared.rumble(event)
+    }
+}
 #endif
