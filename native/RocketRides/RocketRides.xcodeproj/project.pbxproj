@@ -189,7 +189,6 @@
 		4F6A64CC1431F2A927FBB406 /* RunEndPace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70CF810B1D7E05581FC76765 /* RunEndPace.swift */; };
 		4FC3EB470953CFEE5DD3C642 /* Spray.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE1AC247D02F32C6C2ACF14C /* Spray.swift */; };
 		35AE936968B410B3979B5DD5 /* Turf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E4C5FE09C2256EB36142EFD /* Turf.swift */; };
-		02B4BCAAE068C664BEBAABC7 /* Turf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E4C5FE09C2256EB36142EFD /* Turf.swift */; };
 		50019638568CC4A5FE58C14A /* WeatherLens.metal in Sources */ = {isa = PBXBuildFile; fileRef = 6D27A4EA5AC218BE95FB363E /* WeatherLens.metal */; };
 		5084BAAC7AAB8C83F490469C /* kit.bin in Resources */ = {isa = PBXBuildFile; fileRef = 6D39B075F7B1955FB7D09246 /* kit.bin */; };
 		508686E9751EA935BA544D1E /* Hoopers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6372423FB13661F639489DC2 /* Hoopers.swift */; };
@@ -1667,7 +1666,6 @@
 				82B9CBE4778EF1A453521795 /* PartsRig.swift in Sources */,
 				C3C04DEA6C4EC5CC1EB6F902 /* Upgrades.swift in Sources */,
 				A40DA8FCD67E5B1AFA7BD7BF /* Tumble.swift in Sources */,
-				02B4BCAAE068C664BEBAABC7 /* Turf.swift in Sources */,
 				F61BF1F1D4ACB2A2FDDD6D0F /* PartSprings.swift in Sources */,
 				DE138F1845951A00B6BC41B2 /* GraveWall.swift in Sources */,
 				A2264AFDDABA264051972231 /* Grid.swift in Sources */,
