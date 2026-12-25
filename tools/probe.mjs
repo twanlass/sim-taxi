@@ -9816,6 +9816,22 @@ function rideToPickup() {
       && m.customProgramCacheKey().endsWith('-chips');
   });
   check('the chips patch the shell\'s and both lids\' shaders, under a key of their own', patchOk);
+  // The street taxi's doors are hand-wound panels: every triangle of one has to face out of the car.
+  {
+    const at = streetParts().shell().attributes.position;
+    const [a, b, c, n] = [0, 1, 2, 3].map(() => new THREE.Vector3());
+    let faces = 0;
+    let turned = 0;
+    for (let i = 0; i < at.count; i += 3) {
+      [a, b, c].forEach((v, k) => v.fromBufferAttribute(at, i + k));
+      const on = (v) => Math.abs(Math.abs(v.z) - 0.85 - STREET.doorRise) < 1e-5 && v.y < 1.4325 && Math.abs(v.x) < 0.9;
+      if (![a, b, c].every(on)) continue;
+      faces += 1;
+      if (n.crossVectors(b.clone().sub(a), c.clone().sub(a)).z * a.z <= 0) turned += 1;
+    }
+    check('the taxi has four door panels standing off its flanks, all facing out', faces >= 40 && turned === 0,
+      `${faces} faces, ${turned} turned in`);
+  }
   // The garage's own version of that paint (garage/scrapes.js), laid over the same patch.
   const lifted = createTaxiMesh().group.getObjectByName('taxi-shell').material;
   const streetKey = lifted.customProgramCacheKey();
