@@ -1,9 +1,11 @@
-// The two of the garage's cards that are not parts: a wrench over a hammer for the repair, and the die.
+// The two of the garage's cards that are not parts: a wrench over a hammer for the repair, and the sealed pack a
+// re-roll opens.
 // Loaded by the page tools/shopcards.mjs drives, never by the game.
 import * as THREE from 'three';
 import { bench } from '../src/geometry/garageroom.js';
 import { GARAGE_ROOM as C } from '../src/palette.js';
 import { propMaterial } from '../src/util/geo.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export { THREE };
@@ -27,22 +29,112 @@ export function createCardProps() {
   h.cyl(0.11, 2.1, C.handle, 0, -0.15, 0);
   h.panel(1, 0.36, 0.36, 0.07, C.red, 0, 0.98, 0);
 
-  const die = bench();
-  die.panel(2, 2, 2, 0.32, C.red, 0, 0, 0);
-  const pip = (x, y, z, turn) => die.cyl(0.21, 0.04, C.paper, x, y, z, { turn });
-  const s = 0.5;
-  for (const [x, y] of [[-s, s], [s, s], [0, 0], [-s, -s], [s, -s]]) pip(x, y, 1, [Math.PI / 2, 0, 0]);
-  for (const [z, y] of [[-s, s], [0, 0], [s, -s]]) pip(1, y, z, [0, 0, Math.PI / 2]);
-  for (const [x, z] of [[-s, s], [s, -s]]) pip(x, 1, z, [0, 0, 0]);
+  return [['repair', mesh(kit), [0.15, 0.25, 1]]];
+}
 
-  // The ejector seat on the taxi is a hatch in the roof, which on a card is a gray square. This is what is under it.
-  const seat = bench();
-  for (let i = 0; i < 5; i++) seat.ring(0.42, 0.075, C.steel, 0, -1.35 + i * 0.24, 0, { turn: [Math.PI / 2 + 0.12, 0, 0] });
-  seat.panel(1.3, 0.12, 1.1, 0.05, C.iron, 0, -0.2, 0);
-  seat.panel(1.3, 0.34, 1.15, 0.14, C.red, 0, 0.02, 0.05);
-  const back = seat.at(0, 0.1, -0.5, [-0.16, 0, 0]);
-  back.panel(1.3, 1.3, 0.32, 0.14, C.red, 0, 0.7, 0);
-  back.panel(0.74, 0.4, 0.3, 0.13, C.redDark, 0, 1.52, 0);
-  for (const x of [-0.36, 0.36]) back.panel(0.14, 1.2, 0.05, 0.02, C.hazard, x, 0.68, 0.17);
-  return [['eject', mesh(seat), [0.6, 0.35, 1]], ['repair', mesh(kit), [0.15, 0.25, 1]], ['dice', mesh(die), [0.65, 0.6, 1]]];
+/** The pack's size, which is a card's (CARD in src/game/garagecards.js), and how deep its crimped ends are. */
+const PACK = { w: 2.4, h: 3.5, crimp: 0.2 };
+
+/** What is printed on it. The bottom quarter is left plain: the page sets the price there. */
+function packArt(taxi) {
+  const canvas = document.createElement('canvas');
+  const u = 400;
+  const W = (canvas.width = PACK.w * u);
+  const H = (canvas.height = PACK.h * u);
+  const g = canvas.getContext('2d');
+  g.fillStyle = C.red;
+  g.fillRect(0, 0, W, H);
+  // Rays from behind the taxi.
+  g.fillStyle = C.redDark;
+  for (let i = 0; i < 18; i++) {
+    g.beginPath();
+    g.moveTo(W / 2, H * 0.52);
+    for (const a of [i, i + 0.5]) g.lineTo(W / 2 + Math.cos((a / 9) * Math.PI) * H, H * 0.52 + Math.sin((a / 9) * Math.PI) * H);
+    g.fill();
+  }
+  const c = W / 14;
+  for (const y of [PACK.crimp * u, H - PACK.crimp * u - 2 * c]) {
+    for (let i = 0; i < 28; i++) { g.fillStyle = (i + (i >= 14)) % 2 ? C.ink : C.hazard; g.fillRect((i % 14) * c, y + (i >= 14 ? c : 0), c + 1, c + 1); }
+  }
+  // As big as it goes, without the clear ground round it.
+  const probe = document.createElement('canvas');
+  probe.width = taxi.width; probe.height = taxi.height;
+  const q = probe.getContext('2d');
+  q.drawImage(taxi, 0, 0);
+  const { data } = q.getImageData(0, 0, taxi.width, taxi.height);
+  const box = [taxi.width, taxi.height, 0, 0];
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] < 40) continue;
+    const x = ((i - 3) / 4) % taxi.width;
+    const y = Math.floor((i - 3) / 4 / taxi.width);
+    box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
+  }
+  const [bx, by, bw, bh] = [box[0], box[1], box[2] - box[0], box[3] - box[1]];
+  const wide = W * 0.94;
+  g.drawImage(taxi, bx, by, bw, bh, (W - wide) / 2, H * 0.4, wide, (wide * bh) / bw);
+  g.textAlign = 'center';
+  g.lineJoin = 'round';
+  let outline;
+  const line = (text, size, y, x = 0) => {
+    g.save();
+    g.translate(W / 2 + x, y);
+    g.rotate(-0.07);
+    g.font = `700 ${size}px "Space Grotesk"`;
+    g.lineWidth = 46;
+    g.strokeStyle = C.ink;
+    g.fillStyle = C.paper;
+    if (outline) g.strokeText(text, 0, 0);
+    else g.fillText(text, 0, 0);
+    g.restore();
+  };
+  for (outline of [true, false]) {
+    line('NEW', 172, H * 0.232, -W * 0.01);
+    line('PARTS', 236, H * 0.375);
+  }
+  // The crimped ends are bare foil, cut with pinking shears.
+  g.fillStyle = C.hazard;
+  g.fillRect(0, 0, W, PACK.crimp * u);
+  g.fillRect(0, H - PACK.crimp * u, W, PACK.crimp * u);
+  g.globalCompositeOperation = 'destination-out';
+  const teeth = 24;
+  for (let i = 0; i < teeth; i++) {
+    for (const [edge, tip] of [[0, 22], [H, H - 22]]) {
+      g.beginPath();
+      g.moveTo((i * W) / teeth, tip); g.lineTo(((i + 0.5) * W) / teeth, edge); g.lineTo(((i + 1) * W) / teeth, tip);
+      g.lineTo(((i + 1) * W) / teeth, edge); g.lineTo((i * W) / teeth, edge);
+      g.fill();
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return map;
+}
+
+/** A pillow of printed plastic with four cards in it, and the lights that make it look like plastic. */
+export function createPack(renderer, taxi) {
+  const { w, h, crimp } = PACK;
+  const geo = new THREE.PlaneGeometry(w, h, 240, 350);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const end = h / 2 - crimp - Math.abs(y);
+    if (end <= 0) { p.setZ(i, 0.012 * Math.sin((y * Math.PI * 2) / 0.05)); continue; }
+    const across = 1 - Math.abs(x / (w / 2)) ** 5;
+    const up = 1 - Math.exp(-end * 4.5);
+    // Gathers running in from the crimp, dying out over the cards, and a few long creases down the sides.
+    const gather = Math.exp(-end * 3.2) * (Math.sin(x * 17 + Math.sign(y) * 2) * 0.6 + Math.sin(x * 31 + 1.3) * 0.4) * 0.05 * Math.min(1, end * 9);
+    const side = Math.exp(-(w / 2 - Math.abs(x)) * 5) * (Math.sin(y * 9 + x * 5) + Math.sin(y * 17 - x * 8) * 0.5) * 0.035;
+    // Two long folds where the plastic is slack across the front.
+    const fold = (a, b, c, s) => Math.exp(-(((x * a + y * b - c) / 0.045) ** 2)) * s;
+    const slack = fold(0.94, 0.34, 0.62, 0.028) + fold(0.88, -0.47, -0.95, 0.024) + fold(0.97, 0.24, -0.5, -0.016);
+    p.setZ(i, 0.3 * across * up + gather + (side + slack) * up);
+  }
+  geo.computeVertexNormals();
+  const pack = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({
+    map: packArt(taxi), transparent: true, roughness: 0.9, clearcoat: 1, clearcoatRoughness: 0.06, color: '#d9d9d9',
+    envMap: new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.01).texture, envMapIntensity: 0.85,
+  }));
+  return { pack, size: PACK };
 }

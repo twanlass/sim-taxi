@@ -1,0 +1,627 @@
+import Foundation
+import simd
+
+// game/garageroom.js: a visit to the garage. The taxi up on the lift inside, what each part does as it goes
+// on, the money, and the way out. The room itself is the kit's `garage-room` (geometry/garageroom.js), which
+// hangs over the island at `UP`, and a frame in here is a frame of the game through another camera under
+// another light (`shot`, which Render/Renderer.swift reads).
+//
+// It is the player's own taxi: its pose is written where the traffic's goes, so everything that hangs off
+// the car follows, and a part is tried on through the same rig the street uses. The menu is a `GarageMenu`,
+// which this calls and is called by, as the web's room and its cards.
+//
+// Every animation is a function of the seconds since it began (`TRY`), as on the web, so one can be cut
+// short anywhere. The web's paper invoice (`?garageui=bill`) is not here, so neither is the preview of a
+// repair: one is paid for first, and mended inside the cloud.
+
+/// A row of the menu: `billRows` in game/garagebill.js.
+struct GarageRow: Equatable {
+    var id: String, name: String, does: [String]
+    /// Nil once there is nothing to pay: bought, or a repair with nothing wrong.
+    var price: Double?
+    var on = false, sold = false
+    /// What buying it takes off the car, in red.
+    var warn: String?
+}
+/// What the menu shows. `roll` is what the dice cost, nil when they could turn up nothing new.
+struct GarageSheet: Equatable {
+    var rows: [GarageRow] = []
+    var cash = 0.0
+    var roll: Double?
+    var paid = false
+    var no = 0
+}
+/// The hand of cards (UI). It calls the room back: `pick`, `pay`, `reroll`, `leave`, `drag`.
+protocol GarageMenu: AnyObject {
+    /// What has to fit in the space it leaves, in world units across and up, and the height of its middle.
+    var frame: (wide: Double, tall: Double, y: Double) { get }
+    func open(_ isOpen: Bool)
+    func away(_ gone: Bool)
+    /// The part of a `w` x `h` screen it leaves the taxi.
+    func place(_ w: Double, _ h: Double) -> (x: Double, y: Double, w: Double, h: Double)
+    func draw(_ sheet: GarageSheet)
+    func spend(_ from: Double, _ to: Double)
+    func roll()
+    func shake()
+    /// Every frame of the room.
+    func tick(_ dt: Double)
+}
+
+/// The room's camera and light, for the renderer.
+struct GarageShot {
+    var view = matrix_identity_float4x4
+    var halfHeight: Float = 1
+    /// How deep it sees: the city is never inside it.
+    var near: Float = 1, far: Float = 125
+    /// The way to the lamp, its light, and how much of the day's fill there is.
+    var sun = SIMD3<Float>(0, 1, 0), sunColor = SIMD3<Float>(repeating: 1), fill: Float = 1
+    /// The middle of what the shadows are drawn for, and how far out from it.
+    var middle = SIMD3<Float>(0, 0, 0), reach: Float = 17
+}
+
+func garageRows(_ visit: ShopVisit, on: String?, sold: [String]) -> [GarageRow] {
+    ([REPAIR_ID] + visit.offer.ids).map { id in
+        let part = id == REPAIR_ID ? nil : partOf(id)
+        let list = part != nil ? partPrice(id) : repairPrice(visit.health)
+        let has = part != nil && (visit.parts[id] ?? 0) > 0
+        let price: Double? = has || list == 0 ? nil : visit.flat ?? list
+        let old = price == nil || part == nil ? nil : replaces(visit.parts, id)
+        return GarageRow(id: id, name: part?.name ?? "Repairs", does: part?.does ?? ["Good as new"], price: price,
+                         on: id == on, sold: sold.contains(id), warn: old.map { "Replaces \(partOf($0)?.short ?? $0)" })
+    }
+}
+
+/// `createPuffs`: round puffs that swell and shrink away to nothing, solid the whole time.
+struct GaragePuffs {
+    static let poolName = "garage-room-puffs"
+    private struct Puff { var t = 0.0, life = 0.0, size = 0.0, p = V3(0, 0, 0), v = V3(0, 0, 0) }
+    private var live: [Puff]
+    private(set) var set = InstanceSet()
+    private var next = 0
+    init(_ count: Int) {
+        live = Array(repeating: Puff(), count: count)
+        set.count = count
+        update(0)
+    }
+    /// At (x, y, z) in the room.
+    mutating func add(_ x: Double, _ y: Double, _ z: Double, _ size: Double, _ tint: V3, _ life: Double, _ spread: Double = 0, _ rand: () -> Double) {
+        guard !live.isEmpty else { return }
+        let far = jsHypot(x, z) == 0 ? 1 : jsHypot(x, z), out = 0.5 + spread
+        var o = Puff()
+        o.life = life * (0.8 + 0.4 * rand())
+        o.size = size * (0.75 + 0.5 * rand())
+        o.p = V3(x, y, z)
+        // Outward from the lift, and up.
+        let vx = (x / far) * out + (rand() - 0.5) * 0.5
+        let vy = 0.5 + rand() * 0.6
+        o.v = V3(vx, vy, (z / far) * out + (rand() - 0.5) * 0.5)
+        live[next] = o
+        set.paint(next, tint)
+        next = (next + 1) % live.count
+    }
+    mutating func update(_ dt: Double) {
+        for i in live.indices {
+            if live[i].t >= live[i].life && live[i].life > 0 { live[i].life = 0 }
+            live[i].t += dt
+            let o = live[i]
+            let u = o.life > 0 ? min(1, o.t / o.life) : 1
+            live[i].p += o.v * dt
+            live[i].v *= exp(-1.6 * dt)
+            // Up fast, then away.
+            let s = u >= 1 ? 0 : o.size * min(1, u / 0.18) * (1 - pow(max(0, (u - 0.3) / 0.7), 1.7))
+            set.put(i, compose(live[i].p, identityQ, V3(repeating: s)))
+        }
+    }
+}
+
+final class GarageRoom {
+    /// How far over the city the floor is.
+    static let UP = 220.0
+    private static let STANDOFF = 60.0
+    /// geometry/garageroom.js `ROOM_VIEW`.
+    private static let VIEW = v3Normalize(V3(0.6, 0.32, 1))
+    private static let SUN_FROM = v3Normalize(V3(0.3, 1.15, 0.8))
+    private static let SUN_POWER = 2.5, FILL_POWER = 0.95
+    private static let REST = -0.42, LOW = 0.3, HIGH = 1.5
+    /// Which way to turn the car to see each part.
+    private static let ANGLE = ["bar": -0.55, "engine": -0.45, "tyres": 0.12, "glove": -0.8, "magnet": 2.5,
+                                "eject": 2.5, "goose": -0.4, "disco": 2.5, "sombrero": -0.4]
+    /// Seconds each part takes to go on.
+    private static let TRY = ["bar": 0.95, "engine": 1.7, "tyres": 1.15, "cham": 1.5, REPAIR_ID: 3.0]
+    private static let DROP = 0.95, FALL = 0.32, PAID_FOR = 1.2, IDLE_AFTER = 2.6
+    private static let REPAIR_DONE = 2.5
+    /// palette.js `GARAGE_ROOM`.
+    private static let LAMP = CM.color(0xFFF0D6), SMOKE = CM.color(0xD9DCE2), DUST = CM.color(0xF2E6CF)
+    private static let MIST = [0x7D5CFF, 0x38C6FF, 0x5BE3A1, 0xFF6FC2].map { CM.color($0) }
+
+    /// What the room does to the rest of the game.
+    struct Hooks {
+        /// Try these parts on: on the drawn taxi, and into nothing it drives by.
+        var wear: ([String: Int]) -> Void
+        /// Put the taxi here (its foot and its turn), or nil: back where it was.
+        var place: ((position: V3, quaternion: Q4)?) -> Void
+        /// `sparks.burst`, at a world point.
+        var sparks: (V3, _ yaw: Double, _ count: Int, _ speed: Double) -> Void
+        /// Every frame: the sparks, and the side pipes' flame while `on`.
+        var flames: (_ dt: Double, LocoFlameCar, _ on: Bool) -> Void
+        /// Fade to black, then this.
+        var cut: (@escaping () -> Void) -> Void
+        var viewport: () -> SIMD2<Double>
+        var calm: () -> Bool = { false }
+        var rand: () -> Double = { mathRandom() }
+    }
+    private let hooks: Hooks
+    private let room: KitNode, lift: KitNode, ram: KitNode
+    private let sign: [KitNode]
+    /// The node each part hangs by, and the wheels with their sides, the front pair first.
+    private let parts: [String: KitNode]
+    private let wheels: [(node: KitNode, side: Double)]
+    weak var menu: GarageMenu?
+
+    private(set) var visit: ShopVisit?
+    private var till: ShopTill?
+    private var sold: [String] = []
+    private(set) var on: String?
+    private struct Act { let id: String; var t = 0.0; let from: Double; var turn = 0.0 }
+    private var act: Act?
+    private var paid = 0.0, owed: (() -> Void)?
+    private var clock = 0.0, idle = 0.0, smokeIn = 0.0, revs = 0.0
+    private var leaving = false, dragging = false
+    private(set) var plate = (h: 0.0, v: 0.0, to: 0.0, spin: 0.0, spinV: 0.0, aim: nil as Double?)
+    private(set) var body = (sus: 0.0, susV: 0.0, pitch: 0.0, pitchV: 0.0, air: 0.0, airV: 0.0)
+    private(set) var puffs: GaragePuffs
+    private var moved: [(node: KitNode, home: SIMD3<Float>)] = []
+    private var power = 1.0
+    private(set) var shot = GarageShot()
+
+    /// Nil from a kit baked before the room: a visit is then the flat repair.
+    init?(kit: Kit, taxi: KitNode, puffCount: Int = 90, hooks: Hooks) {
+        guard let room = kit.node("garage-room"), let lift = kit.node("garage-room-lift"), let ram = kit.node("garage-room-ram") else { return nil }
+        self.room = room; self.lift = lift; self.ram = ram
+        self.hooks = hooks
+        sign = ["garage-room-neon", "garage-room-neon-wash"].compactMap { kit.node($0) }
+        var hung: [String: KitNode] = [:]
+        for (id, name) in [("bar", "taxi-part-bar"), ("engine", "taxi-part-motor"), ("glove", "taxi-part-glove"), ("magnet", "taxi-part-magnet"),
+                           ("eject", "taxi-eject"), ("goose", "taxi-goose"), ("disco", "taxi-disco"), ("sombrero", "taxi-part-sombrero")] {
+            hung[id] = kit.node(name, under: taxi)
+        }
+        parts = hung
+        wheels = [("front-right", 1.0), ("front-left", -1.0), ("rear-right", 1.0), ("rear-left", -1.0)].compactMap { name, side in
+            kit.node("taxi-part-wheel-\(name)", under: taxi).map { ($0, side) }
+        }
+        puffs = GaragePuffs(puffCount)
+        room.visible = false
+    }
+
+    var isOpen: Bool { visit != nil }
+
+    // MARK: The visit
+
+    /// Open on a black screen.
+    func open(_ who: ShopVisit, _ till: ShopTill) {
+        guard visit == nil else { return }
+        visit = who
+        self.till = till
+        sold = []
+        on = nil; act = nil; owed = nil
+        paid = 0; clock = 0; idle = 0; revs = 0; smokeIn = 0
+        leaving = false; dragging = false
+        plate = (GarageRoom.LOW, 0, GarageRoom.LOW, GarageRoom.REST, 0, nil)
+        body = (0, 0, 0, 0, 0, 0)
+        room.visible = true
+        menu?.open(true)
+        menu?.away(true)
+        draw()
+        aim()
+        pose()
+    }
+    func leave() {
+        guard visit != nil, !leaving else { return }
+        leaving = true
+        finish()
+        menu?.away(true)
+        plate.to = GarageRoom.LOW
+        hooks.cut { [weak self] in self?.close() }
+    }
+    private func close() {
+        guard let visit, let till else { return }
+        if on != nil, on != REPAIR_ID { hooks.wear(visit.parts) }
+        on = nil
+        menu?.open(false)
+        room.visible = false
+        var gone = LocoFlameCar()
+        gone.crashed = true
+        hooks.flames(10, gone, false)
+        puffs.update(10)
+        hooks.place(nil)
+        self.visit = nil
+        self.till = nil
+        till.onLeave()
+    }
+
+    // MARK: What the menu asks for
+
+    private func price(_ id: String) -> Double? { visit.flatMap { garageRows($0, on: nil, sold: sold).first { $0.id == id }?.price } }
+    private func draw() {
+        guard let visit else { return }
+        menu?.draw(GarageSheet(rows: garageRows(visit, on: on, sold: sold), cash: visit.cash, roll: visit.offer.reroll, paid: paid > 0, no: visit.no))
+    }
+    /// Try a part on, or take it off again; nil takes off whatever is on.
+    func pick(_ id: String?) {
+        guard visit != nil, !leaving, paid <= 0, id == nil || price(id!) != nil else { return }
+        finish()
+        // One thing at a time: whatever else was being tried on comes off for it.
+        let again = on == id
+        untick()
+        idle = 0
+        if let id, !again {
+            on = id
+            if id != REPAIR_ID {
+                begin(id)
+                if hooks.calm() { act?.t = 0; finish() }
+            }
+        }
+        draw()
+    }
+    func pay() {
+        guard let now = visit, !leaving, paid <= 0, let id = on, let sum = price(id) else { return }
+        if sum > now.cash { menu?.shake(); return }
+        finish()
+        let till = self.till
+        if id == REPAIR_ID && !hooks.calm() {
+            // Paid for first, and mended inside the cloud.
+            owed = { till?.onPay([id]) }
+            begin(id)
+        } else { till?.onPay([id]) }
+        if id == REPAIR_ID { visit!.health = 1 }
+        else {
+            if let old = replaces(now.parts, id) {
+                sold.removeAll { $0 == old }
+                visit!.parts[old] = 0
+            }
+            visit!.parts[id] = 1
+        }
+        sold.append(id)
+        on = nil
+        paid = GarageRoom.PAID_FOR
+        visit!.cash -= sum
+        draw()
+        menu?.spend(now.cash, now.cash - sum)
+        bump(-2.2)
+        spark(0, 1.9, 0, 40, 4)
+    }
+    /// Pay for another four parts, with nothing tried on.
+    func reroll() {
+        guard let now = visit, !leaving, paid <= 0, let cost = now.offer.reroll else { return }
+        if cost > now.cash { menu?.shake(); return }
+        finish()
+        untick()
+        if let next = till?.onReroll(cost) { visit!.offer = next }
+        visit!.cash -= cost
+        idle = 0
+        bump(-1.2)
+        menu?.roll()
+        draw()
+        menu?.spend(now.cash, now.cash - cost)
+    }
+    /// A finger on the car: `px` further round, still `held` or let go.
+    func drag(_ px: Double, held: Bool) {
+        dragging = held
+        idle = 0
+        if !held || (act?.turn ?? 0) != 0 { return }
+        plate.aim = nil
+        plate.spin += px * 0.009
+        plate.spinV = px * 0.009 * 30
+    }
+
+    // MARK: Putting a part on
+
+    /// One frame of an animation: what falls between the last frame and this one.
+    private struct Beat {
+        let before: Double, t: Double
+        func at(_ when: Double) -> Bool { before < when && t >= when }
+        func every(_ step: Double) -> Bool { (max(0, before) / step).rounded(.down) != (t / step).rounded(.down) }
+    }
+    private func wearing() -> [String: Int] {
+        var out = visit!.parts
+        guard let on, on != REPAIR_ID else { return out }
+        if let old = replaces(out, on) { out[old] = 0 }
+        out[on] = 1
+        return out
+    }
+    private func begin(_ id: String) {
+        var a = Act(id: id, from: plate.spin)
+        dragging = false
+        if id == "cham" || id == REPAIR_ID {
+            // Whole turns, forward, ending on the angle it rests at.
+            plate.aim = nil
+            let lap = Double.pi * 2
+            let over = (GarageRoom.REST - plate.spin).truncatingRemainder(dividingBy: lap) + lap
+            a.turn = over.truncatingRemainder(dividingBy: lap) + (id == "cham" ? 1 : 7) * lap
+        } else { plate.aim = GarageRoom.ANGLE[id] ?? GarageRoom.REST }
+        act = a
+        if id != REPAIR_ID { hooks.wear(wearing()) }
+    }
+    private func perform(_ dt: Double) {
+        guard var a = act else { return }
+        let length = GarageRoom.TRY[a.id] ?? GarageRoom.DROP
+        let before = a.t == 0 ? -1 : a.t
+        a.t = min(length, a.t + dt)
+        act = a
+        let hit = Beat(before: before, t: a.t)
+        switch a.id {
+        case "bar": bar(a.t, hit)
+        case "engine": engine(a.t, hit)
+        case "tyres": tyres(a.t, hit)
+        case "cham": cham(a, hit)
+        case REPAIR_ID: repair(a, hit)
+        default: drop(a.id, a.t, hit)
+        }
+        if a.t >= length { finish() }
+    }
+    /// The part in its place, however far it had got.
+    private func finish() {
+        guard let a = act else { return }
+        letGo()
+        if a.id == "tyres" { for w in wheels { w.node.setEuler(0, 0, 0) } }
+        if a.id == REPAIR_ID { settle() }
+        if a.turn != 0 { plate.spin = GarageRoom.REST }
+        act = nil
+        revs = min(revs, 0.3)
+    }
+    /// A repair that was paid for before the car had been seen to.
+    private func settle() {
+        let pay = owed
+        owed = nil
+        pay?()
+    }
+    private func untick() {
+        guard let id = on else { return }
+        on = nil
+        if id == REPAIR_ID { return }
+        hooks.wear(visit!.parts)
+        bump(-1.6)
+        for _ in 0..<5 {
+            let x = (rand() - 0.5) * 3, y = 0.9 + rand() * 0.6
+            puff(x, y, (rand() - 0.5) * 1.8, 0.38, GarageRoom.SMOKE, 0.6)
+        }
+    }
+
+    private func hold(_ n: KitNode) { if !moved.contains(where: { $0.node === n }) { moved.append((n, n.position)) } }
+    private func home(_ n: KitNode) -> V3 {
+        let p = moved.first { $0.node === n }?.home ?? n.position
+        return V3(Double(p.x), Double(p.y), Double(p.z))
+    }
+    private func letGo() {
+        for m in moved { m.node.position = m.home }
+        moved = []
+    }
+
+    private func drop(_ id: String, _ t: Double, _ hit: Beat) {
+        guard let part = parts[id] else { return }
+        if hit.at(0) { hold(part) }
+        let u = min(1, t / GarageRoom.FALL), after = max(0, t - GarageRoom.FALL), at = home(part)
+        let hop = after < 0.26 ? 0.16 * sin((after / 0.26) * Double.pi) : 0
+        part.position.y = Float(at.y + 2.9 * (1 - u * u) + hop)
+        if hit.at(GarageRoom.FALL) {
+            bump(-2.4)
+            spark(at.x, at.y + 0.1, 0, 26, 4)
+        }
+        if hit.at(GarageRoom.FALL + 0.26) { bump(-0.7) }
+    }
+    private func bar(_ t: Double, _ hit: Beat) {
+        guard let part = parts["bar"] else { return }
+        if hit.at(0) { hold(part) }
+        let u = min(1, t / GarageRoom.FALL), after = max(0, t - GarageRoom.FALL)
+        let kick = after < 0.22 ? 0.12 * sin((after / 0.22) * Double.pi) : 0
+        part.position.x = Float(home(part).x + 3.2 * (1 - u * u) + kick)
+        if hit.at(GarageRoom.FALL) {
+            bump(-1.6)
+            body.pitchV += 0.9
+            for s in [-1.0, 1.0] { spark(1.8, 0.8, s * 0.5, 16, 5) }
+        }
+    }
+    private func engine(_ t: Double, _ hit: Beat) {
+        guard let part = parts["engine"] else { return }
+        if hit.at(0) { hold(part) }
+        // Up past its place and back, once.
+        let u = CM.clamp((t - 0.1) / 0.55, 0, 1)
+        let up = u >= 1 ? 1 : 1 - exp(-6 * u) * cos(u * 11)
+        part.position.y = Float(home(part).y - 0.85 * (1 - up))
+        if hit.at(0.12) {
+            bump(-1.8)
+            spark(0.95, 1.25, 0, 30, 3)
+            for _ in 0..<7 {
+                let x = 0.9 + (rand() - 0.5) * 0.6
+                puff(x, 1.3, (rand() - 0.5) * 0.9, 0.42, GarageRoom.SMOKE, 0.8)
+            }
+        }
+        // And it clears its throat: two barks out of the side pipes.
+        for when in [0.78, 1.12] where hit.at(when) {
+            revs = when > 1 ? 0.5 : 0.2
+            bump(-0.9)
+            body.pitchV -= 0.55
+        }
+    }
+    private func tyres(_ t: Double, _ hit: Beat) {
+        if hit.at(0) { wheels.forEach { hold($0.node) }; bump(1.4) }
+        for (i, w) in wheels.enumerated() {
+            let late = 0.06 * Double(i)
+            let u = CM.clamp((t - late) / 0.42, 0, 1)
+            w.node.position.z = Float(home(w.node).z + w.side * 2.1 * (1 - u * u))
+            w.node.setEuler(0, 0, -w.side * 9 * (1 - u) * (1 - u))
+            if hit.at(late + 0.42) {
+                bump(-0.8)
+                spark((i < 2 ? 1 : -1) * 1.05, 0.6, w.side, 9, 4)
+            }
+        }
+    }
+    /// The car goes round in its own spray, and comes out of it another color.
+    private func cham(_ a: Act, _ hit: Beat) {
+        let T = GarageRoom.TRY["cham"]!, u = min(1, a.t / T)
+        plate.spin = a.from + a.turn * u * u * (3 - 2 * u)
+        plate.spinV = 0
+        if u < 0.72 && hit.every(0.035) {
+            let hue = GarageRoom.MIST[min(GarageRoom.MIST.count - 1, Int(rand() * Double(GarageRoom.MIST.count)))]
+            for s in [-1.0, 1.0] {
+                let x = (rand() - 0.5) * 3.6
+                puff(x, 0.5 + rand() * 1.1, s * 1.05, 0.6, hue, 0.55)
+            }
+        }
+        if hit.at(T * 0.9) { bump(-1.2); spark(0, 1.9, 0, 18, 2) }
+    }
+    /// A cartoon fight in a dust cloud: wind up, whirl, and a long ease out that stops on the resting angle.
+    private func repair(_ a: Act, _ hit: Beat) {
+        let up = 0.4, holdFor = 1.35, down = 1.25, t = a.t
+        let left = max(0, 1 - max(0, t - up - holdFor) / down)
+        let speed = a.turn / (up / 2 + holdFor + down / 3)
+        plate.spin = a.from + speed * (t < up ? (t * t) / (2 * up) : up / 2 + min(holdFor, t - up) + (down / 3) * (1 - left * left * left))
+        plate.spinV = 0
+        if hit.at(0) { bump(2.6) }
+        if t < up + holdFor {
+            if hit.every(0.05) { body.susV += (rand() - 0.5) * 2.2; body.pitchV += rand() - 0.5 }
+            if hit.every(0.016) {
+                let way = rand() * 7, out = 2 * rand()
+                puff(cos(way) * out, 0.3 + rand() * 1.5, sin(way) * 1.5, 1.1, GarageRoom.DUST, 0.65)
+            }
+            if hit.every(0.16) {
+                let x = (rand() - 0.5) * 2.6, y = 0.6 + rand()
+                spark(x, y, (rand() < 0.5 ? -1 : 1) * 0.9, 9, 5)
+            }
+        }
+        if hit.at(1) { settle() }
+        if hit.at(GarageRoom.REPAIR_DONE) { bump(-1.4); spark(0, 1.9, 0, 24, 2) }
+    }
+
+    // MARK: The car's own space, for sparks and smoke
+
+    private func rand() -> Double { hooks.rand() }
+    private var standing: (position: V3, quaternion: Q4) {
+        // On its wheels, whose foot is the group's origin; lower by however far the springs are in.
+        (V3(0, GarageRoom.UP + plate.h + body.air + body.sus, 0), quatEuler(0, plate.spin, body.pitch, "YXZ"))
+    }
+    private func world(_ x: Double, _ y: Double, _ z: Double) -> V3 {
+        let s = standing
+        return s.position + applyQuaternion(V3(x, y, z) * TAXI_SCALE, s.quaternion)
+    }
+    private func spark(_ x: Double, _ y: Double, _ z: Double, _ count: Int, _ speed: Double) { hooks.sparks(world(x, y, z), rand() * 7, count, speed) }
+    private func puff(_ x: Double, _ y: Double, _ z: Double, _ size: Double, _ tint: V3, _ life: Double) {
+        let p = world(x, y, z)
+        puffs.add(p.x, p.y - GarageRoom.UP, p.z, size, tint, life, 0, hooks.rand)
+    }
+    private func bump(_ v: Double) { plate.v += v; body.susV += v * 0.5 }
+
+    // MARK: The frame
+
+    /// `seconds` of wall time.
+    func frame(_ seconds: Double) {
+        guard visit != nil else { return }
+        aim()
+        step(min(0.04, max(0, seconds)))
+    }
+    private func aim() {
+        let size = hooks.viewport()
+        let w = max(1, size.x), h = max(1, size.y)
+        let clear = menu?.place(w, h) ?? (x: 0, y: 0, w: w, h: h)
+        let fit = menu?.frame ?? (wide: 7, tall: 5.7, y: 2.72)
+        // Units to a point, so the taxi and the ring fit the space the menu leaves.
+        let unit = max(fit.wide / max(1, clear.w), fit.tall / max(1, clear.h))
+        let z = GarageRoom.VIEW, x = v3Normalize(v3Cross(V3(0, 1, 0), z)), y = v3Cross(z, x)
+        // Slid sideways and up in its own plane until the lift stands in the middle of that space.
+        let dx = (clear.x + clear.w / 2 - w / 2) * unit, dy = (h / 2 - clear.y - clear.h / 2) * unit
+        let p = z * GarageRoom.STANDOFF - x * dx - y * dy + V3(0, GarageRoom.UP + fit.y, 0)
+        func f(_ a: Double, _ b: Double, _ c: Double, _ d: Double) -> SIMD4<Float> { SIMD4(Float(a), Float(b), Float(c), Float(d)) }
+        shot.view = simd_float4x4(columns: (f(x.x, y.x, z.x, 0), f(x.y, y.y, z.y, 0), f(x.z, y.z, z.z, 0),
+                                            f(-simd_dot(x, p), -simd_dot(y, p), -simd_dot(z, p), 1)))
+        shot.halfHeight = Float(h / 2 * unit)
+        let s = GarageRoom.SUN_FROM, c = GarageRoom.LAMP * GarageRoom.SUN_POWER
+        shot.sun = SIMD3(Float(s.x), Float(s.y), Float(s.z))
+        shot.sunColor = SIMD3(Float(c.x), Float(c.y), Float(c.z))
+        shot.fill = Float(GarageRoom.FILL_POWER)
+        shot.middle = SIMD3(0, Float(GarageRoom.UP), 0)
+    }
+    /// The lift, the ram, the sign, and the car on the plate as the springs have it.
+    private func pose() {
+        lift.position.y = Float(plate.h)
+        lift.setEuler(0, plate.spin, 0)
+        ram.scale.y = Float(max(0.02, plate.h - 0.3))
+        for n in sign { n.tint = SIMD3(repeating: Float(power)); n.bloom = Float(power) }
+        hooks.place(standing)
+    }
+    private func step(_ dt: Double) {
+        guard dt > 0 else { return }
+        clock += dt
+        // Down on the floor as the black lifts; then a dip, and up it goes with the car leaving the plate at the top.
+        func beat(_ when: Double) -> Bool { clock - dt < when && clock >= when }
+        if beat(0.55) { plate.to = 0.2 }
+        if beat(0.71) {
+            plate.to = GarageRoom.HIGH
+            for i in 0..<10 {
+                let a = Double(i) * 0.63
+                puffs.add(cos(a) * 0.6, 0.12, sin(a) * 0.6, 0.26, GarageRoom.SMOKE, 0.7, 2.2, hooks.rand)
+            }
+        }
+        if beat(0.88) && !hooks.calm() { body.airV = 3; body.pitchV += 0.5 }
+        if beat(1.35) { menu?.away(false) }
+        // The sign finds its feet: a flicker, and it holds.
+        power = clock < 0.25 ? 0.12 : clock < 0.32 ? 0.7 : clock < 0.48 ? 0.16 : 1
+
+        perform(dt)
+
+        let hv = plate.v
+        plate.v += ((plate.to - plate.h) * 80 - plate.v * 5.2) * dt
+        plate.h += plate.v * dt
+        if body.air > 0 || body.airV != 0 {
+            body.airV -= 15 * dt
+            body.air += body.airV * dt
+            if body.air <= 0 {
+                let v = body.airV
+                body.air = 0
+                body.susV += v * 0.8
+                body.pitchV += v * 0.16
+                plate.v += v * 0.35
+                body.airV = v < -1.6 ? -v * 0.34 : 0
+            }
+        }
+        body.susV += (-body.sus * 150 - body.susV * 5.5 - ((plate.v - hv) / max(dt, 0.001)) * 0.22) * dt
+        body.sus = CM.clamp(body.sus + body.susV * dt, -0.1, 0.24)
+        body.pitchV += (-body.pitch * 120 - body.pitchV * 5) * dt
+        body.pitch = CM.clamp(body.pitch + body.pitchV * dt, -0.09, 0.09)
+
+        if (act?.turn ?? 0) != 0 { /* the animation has the lift */ }
+        else if let to = plate.aim {
+            plate.spin += atan2(sin(to - plate.spin), cos(to - plate.spin)) * min(1, dt * 5)
+        } else if !dragging {
+            plate.spin += plate.spinV * dt
+            plate.spinV *= exp(-dt * 2.4)
+        }
+        // Left alone, it keeps turning, about a minute a lap. Any tap, drag or animation stops it.
+        if act != nil || dragging || leaving || clock < 1.4 || hooks.calm() { idle = 0 } else { idle += dt }
+        if idle > GarageRoom.IDLE_AFTER {
+            plate.aim = nil
+            plate.spin += dt * 0.1 * min(1, (idle - GarageRoom.IDLE_AFTER) / 1.5)
+        }
+        pose()
+
+        // Hurt enough to smoke, unless something is being tried on: the plume stands right where the motor goes.
+        smokeIn -= dt
+        if visit!.health < 0.75 && (on == nil || on == REPAIR_ID) && smokeIn <= 0 {
+            smokeIn = 0.16
+            puff(1.3, 1.45, (rand() - 0.5) * 0.5, 0.3, GarageRoom.SMOKE, 1.3)
+        }
+        revs = max(0, revs - dt)
+        var car = LocoFlameCar()
+        car.yaw = plate.spin
+        car.shownLift = standing.position.y - ROAD_Y
+        car.shownPitch = body.pitch
+        car.sidePipes = TAXI_SIDE_PIPES
+        hooks.flames(dt, car, revs > 0)
+        puffs.update(dt)
+
+        if paid > 0 {
+            paid -= dt
+            if paid <= 0 { paid = 0; draw() }
+        }
+        menu?.tick(dt)
+    }
+}

@@ -5355,11 +5355,14 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
 - The smoke is the room's own round puffs. The street's dust is faceted and see-through, which is right at
   8 px and looked like broken glass at 80. The taxi's yellow outline is off in here, or it would draw the car
   through them.
-- **The menu is a hand of cards** (`game/garagecards.js`), page elements over the picture. The
-  repair is first, the four parts are face down until each reaches the middle, and the dice are last; a roll deals
-  four more and runs the hand back to the first of them. The
+- **The menu is a hand of cards** (`game/garagecards.js`), page elements over the picture: the one
+  picked up stands big on the left, the rest lie face up in a row under the taxi, and each is put down a little
+  crooked. There is no buy button. Swiping along the cards goes through them, and swiping the big one up
+  towards the taxi buys it (`ARM`, or a throw faster than `FLICK`); only the big one can be carried, so a part
+  has always been seen on the taxi before it is paid for. A bought card leaves the hand. The re-roll is a sealed
+  pack at the end of the row: swiped up, its top tears off and the next four parts come out of it. The
   repair is the one card that shows nothing on the way past: its three seconds of work play once it is paid
-  for, and the damage goes inside the cloud. A drag above the cards turns the car. The pictures are the
+  for, and the damage goes inside the cloud. A drag on the taxi turns the car. The pictures are the
   taxi's own parts, shot by `tools/shopcards.mjs` into `assets/garage/`; run it again when a part changes.
 - `?garageui=bill` is the paper invoice down the left (`game/garagebill.js`), rows to tick and a Pay button. Both
   answer the same calls, so the room does not know which it has.

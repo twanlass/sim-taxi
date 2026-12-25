@@ -327,7 +327,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?garageplace=classic` | The depot can land on the block straight behind the L (the column whose door faces the track), where the deck and a passing train hide the door and the drive-out | | ported | [city.md](city.md#the-depot-block) |
 | `?garage=classic` | The garage without its shop: a flat $25 repair behind the door, damaged taxis only, and no parts on the taxi (default: a visit goes inside, to repairs and upgrades) | | ported | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?garageroom=classic` | The inside of the garage as a page of its own in a frame, with its own renderer and shiny materials (default: a room the game draws itself, with a flat paper invoice) | | n/a | [gameplay.md](gameplay.md#the-garage-shop) |
-| `?garageui=bill` | The garage's menu as a paper invoice down the left (default: a hand of upgrade cards along the bottom, swiped through) | | n/a | [gameplay.md](gameplay.md#the-garage-shop) |
+| `?garageui=bill` | The garage's menu as a paper invoice down the left (default: a hand of upgrade cards, swiped through, and up to buy) | | n/a | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?shop` | Straight into the garage with $600 of made-up money and a dented taxi, for trying its menu. With `&title=off&intro=classic&tutorial=off` | | n/a | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?host` | `/garage/` only, set by the game on the frame it opens: wait to be told who has come in, and hide the debug buttons | | n/a | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?ratio=2` | `/garage/` only, likewise: the pixel ratio to draw at | | n/a | [gameplay.md](gameplay.md#the-garage-shop) |

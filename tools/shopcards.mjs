@@ -1,6 +1,6 @@
 /**
  * The pictures on the garage's cards (src/game/garagecards.js): each part on its own, the same mesh the
- * taxi wears, shot in the game's materials on a clear ground.
+ * taxi wears, shot in the game's materials on a clear ground, and the sealed pack that is a re-roll.
  *
  *   npx vite --port 5199 &
  *   NODE_PATH=$(npm root -g) node tools/shopcards.mjs        writes assets/garage/card-<id>.webp
@@ -12,16 +12,15 @@ import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const SIZE = 320;
+const SIZE = 560;
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
 page.on('pageerror', (e) => { console.error(e.message); process.exitCode = 1; });
 await page.goto('http://localhost:5199/workshop/');
 const shots = await page.evaluate(async (size) => {
   const load = (p) => import(/* @vite-ignore */ p);
-  
   const { createTaxiMesh } = await load('/src/geometry/taxi.js');
-  const { createCardProps, THREE: T } = await load('/tools/cardprops.js');
+  const { createCardProps, createPack, THREE: T } = await load('/tools/cardprops.js');
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(size, size, false);
   const scene = new T.Scene();
@@ -58,7 +57,7 @@ const shots = await page.evaluate(async (size) => {
     scene.remove(object);
   }
   const FROM = { bar: [1, 0.35, 0.9], engine: [0.9, 0.6, 1], tyres: [0.5, 0.15, 1], glove: [0.7, 0.35, 1], magnet: [-0.55, 1, 0.35],
-    cham: [0.8, 0.5, 1], goose: [0.7, 0.3, 1], disco: [0.6, 0.3, 1], sombrero: [0.6, 0.5, 1] };
+    cham: [0.8, 0.5, 1], eject: [1, 0.35, 0.6], goose: [0.7, 0.3, 1], disco: [0.6, 0.3, 1], sombrero: [0.6, 0.5, 1] };
   for (const [id, from] of Object.entries(FROM)) {
     const car = createTaxiMesh();
     car.setParts({ [id]: 1 });
@@ -97,6 +96,26 @@ const shots = await page.evaluate(async (size) => {
     shoot(id, wrap, from);
   }
   for (const [id, object, from] of createCardProps()) shoot(id, object, from);
+
+  // The pack has the taxi printed on it, and is the shape of a card rather than square.
+  const face = new FontFace('Space Grotesk', 'url(/assets/fonts/SpaceGrotesk-latin.woff2)', { weight: '300 700' });
+  document.fonts.add(await face.load());
+  const car = createTaxiMesh();
+  car.setParts({});
+  car.updatePaint(0.9);
+  car.group.traverse((o) => { if (/^ghost|santa/i.test(o.name)) o.visible = false; });
+  shoot('taxi', car.group, [0.8, 0.42, 1]);
+  const print = new Image();
+  print.src = out.taxi;
+  await print.decode();
+  delete out.taxi;
+  const { pack, size: box } = createPack(renderer, print);
+  scene.add(pack);
+  renderer.setSize(480, Math.round((480 * box.h) / box.w), false);
+  const flat = new T.OrthographicCamera(-box.w / 2, box.w / 2, box.h / 2, -box.h / 2, 0.1, 20);
+  flat.position.z = 5;
+  renderer.render(scene, flat);
+  out.pack = renderer.domElement.toDataURL('image/webp', 0.9);
   return out;
 }, SIZE);
 for (const [id, url] of Object.entries(shots)) {

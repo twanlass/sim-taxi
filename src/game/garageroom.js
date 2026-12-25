@@ -101,7 +101,7 @@ function createPuffs(mesh, rand) {
 }
 
 export function createGarageVisit({
-  scene, sun, hemi, group, taxi, setParts, partMesh, updatePaint, damage, sparks, flame, setHeadlights = () => {},
+  scene, sun, hemi, group, taxi, setParts, partMesh, updatePaint, damage, sparks, flame, setHeadlights = () => {}, setGlove = () => {},
   setShadowGround = () => {}, viewport, insets, cut, rand = Math.random, createMenu = createGarageCards,
 }) {
   const room = createGarageRoom();
@@ -538,6 +538,8 @@ export function createGarageVisit({
     hemi.intensity = FILL_POWER;
     setShadowGround(UP);
     setHeadlights(0);
+    // Put away while the car is in here on the game's terms, and it is what the card is selling.
+    setGlove(0);
     room.group.visible = true;
     // The outline that shows the car through a building shows it through a cloud of smoke as well.
     was.outlined = group.getObjectByName('ghostRim')?.visible ?? true;

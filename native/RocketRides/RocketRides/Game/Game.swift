@@ -426,6 +426,53 @@ final class Game {
     var warmShop: (() -> Void)?
     /// `garageShop.isOpen()`: nothing in the game steps or draws under the room.
     private(set) var shopOpen = false
+    /// The room in the city's own scene (Game/GarageRoom.swift), from the first visit on. Used once it has a
+    /// menu to be worked by (`garageMenu`, the UI's); until then a visit is `openShop`'s web page.
+    private(set) lazy var garageRoom: GarageRoom? = makeGarageRoom()
+    weak var garageMenu: GarageMenu?
+    /// main.js `wipe.cut(atBlack)`: the UI's.
+    var cutToBlack: ((@escaping () -> Void) -> Void)?
+    private func makeGarageRoom() -> GarageRoom? {
+        guard let kit, let taxiMesh, let fx, let parts else { return nil }
+        var was: (pose: TaxiPose, position: V3, quaternion: Q4)?
+        let floor = GarageRoom.UP + 0.05
+        return GarageRoom(kit: kit, taxi: taxiMesh.group, hooks: GarageRoom.Hooks(
+            wear: { [unowned parts] in parts.tryOn($0) },
+            place: { [unowned self] at in
+                // The traffic's pose and the damage rig's copy of it, which leans with the damage.
+                let group = self.crash?.taxiGroup
+                if let at {
+                    if was == nil { was = (self.traffic.taxiPose, group?.position ?? at.position, group?.quaternion ?? at.quaternion) }
+                    self.traffic.taxiPose = TaxiPose(position: at.position, quaternion: at.quaternion)
+                    group?.position = at.position
+                    group?.quaternion = at.quaternion
+                } else if let old = was {
+                    self.traffic.taxiPose = old.pose
+                    group?.position = old.position
+                    group?.quaternion = old.quaternion
+                    was = nil
+                }
+            },
+            sparks: { [unowned fx] p, yaw, count, speed in fx.sparks.burst(p.x, p.y, p.z, yaw, count, speed, reach: 0.75, lift: 1.3, floor: floor) },
+            flames: { [unowned fx] dt, car, on in
+                fx.locoFlame.update(dt, car, on)
+                fx.sparks.update(dt)
+            },
+            cut: { [unowned self] in if let cut = self.cutToBlack { cut($0) } else { $0() } },
+            viewport: { [unowned self] in self.viewSize }))
+    }
+    /// In the room right now: its camera and light, for the renderer.
+    var garageShot: GarageShot? { shopOpen && garageRoom?.isOpen == true ? garageRoom?.shot : nil }
+    /// `-garageroom 1`: straight into the room, with nothing to work it by, for a still.
+    func garageRoomAid() {
+        guard UserDefaults.standard.bool(forKey: "garageroom"), !shopOpen, let room = garageRoom else { return }
+        shopOpen = true
+        room.open(ShopVisit(cash: 600, parts: parts?.owned.parts() ?? [:], offer: ShopOffer(ids: ["engine", "tyres", "goose", "cham"], reroll: 20),
+                            health: 1, day: "", no: 417, flat: nil),
+                  ShopTill(onPay: { _ in }, onReroll: { _ in ShopOffer(ids: [], reroll: nil) }, onLeave: {}, onFail: {}))
+        if let part = UserDefaults.standard.string(forKey: "garagepart") { room.pick(part) }
+    }
+
     private func enterShop(_ visit: ShopVisit, _ till: ShopTill) {
         shopOpen = true
         onSound?(.still)
@@ -433,7 +480,12 @@ final class Game {
         let (leave, fail) = (till.onLeave, till.onFail)
         till.onLeave = { [unowned self] in self.shopOpen = false; leave() }
         till.onFail = { [unowned self] in self.shopOpen = false; fail() }
-        openShop!(visit, till)
+        if let menu = garageMenu, let room = garageRoom {
+            room.menu = menu
+            let inside = till
+            let go = { room.open(visit, inside) }
+            if let cutToBlack { cutToBlack(go) } else { go() }
+        } else if let openShop { openShop(visit, till) } else { till.onFail() }
     }
 
     /// main.js L1669-1855: the courier, the two lots and their trips, the depot run, over the fare
@@ -478,7 +530,7 @@ final class Game {
             },
             holdFareClocks: { [unowned self] in self.holdFareClocks() },
             hideout: { [unowned self] in self.story?.hideout() },
-            stock: { [unowned self] in self.openShop == nil ? nil : self.shopStock },
+            stock: { [unowned self] in self.openShop == nil && self.garageMenu == nil ? nil : self.shopStock },
             openShop: { [unowned self] visit, till in self.enterShop(visit, till) },
             warmShop: { [unowned self] in self.warmShop?() },
             shopBreak: { [unowned self] in                      // L1628
@@ -1020,7 +1072,10 @@ final class Game {
         #if os(tvOS)
         stepTVFit(seconds)
         #endif
-        if shopOpen { return }
+        if shopOpen {
+            if let room = garageRoom, room.isOpen { room.frame(seconds); pose() }
+            return
+        }
         if paused { pose(); return }
         pending = min(pending + max(0, seconds), 0.25)
         while pending >= Game.step - 1e-9 && !shopOpen {
@@ -1548,10 +1603,12 @@ final class Game {
     func pose() {
         guard let kit else { return }
         taxiMesh?.pose(traffic.taxiPose, doorSide: traffic.taxiDoorSide, door: traffic.taxiDoor)
-        taxiMesh?.parts.paint.update(traffic.taxi.yaw)
+        // In the garage's room the car turns on its lift, with its lights off.
+        let lift = garageShot == nil ? nil : garageRoom?.plate.spin
+        taxiMesh?.parts.paint.update(lift ?? traffic.taxi.yaw)
         taxiMesh?.setHighlight(taxiFlashPin ?? taxiFlash.level)
         crash?.pose(kit: kit)                // the taxi's group off the wreck's stand-in, its parts, the driver
-        parts?.pose(dark: darkNow)
+        parts?.pose(dark: lift == nil ? darkNow : 0)
         drawbridge?.pose(kit: kit, lampOn: world?.lampOn, lampOff: world?.lampOff)
         boats?.pose(kit: kit)
         ltrain?.pose(kit: kit)
@@ -1583,7 +1640,7 @@ final class Game {
             // 0, and the whole group off while the taxi is wrecked (main.js L9410).
             if let group = kit.node("taxiHeadlights") {
                 group.visible = !traffic.taxi.crashed
-                let level = Float(look.taxiHeadlights * (1 - taxiInDepot()))
+                let level = lift != nil ? 0 : Float(look.taxiHeadlights * (1 - taxiInDepot()))
                 for part in kit.children(of: group) { part.scale = SIMD3(repeating: level); part.visible = level > 0 }
             }
         }
@@ -1659,6 +1716,7 @@ final class Game {
         for flock in flocks { out.merge(flock.instances()) { a, _ in a } }
         if let story { out.merge(story.instances()) { a, _ in a } }   // story: the cash trail
         out.merge(carGhosts.instances()) { a, _ in a }
+        if garageShot != nil, let room = garageRoom { out[GaragePuffs.poolName] = room.puffs.set }
         // Cars fading in the traffic's own pools: a crushed car's shell (game/vanish.js) and the
         // cruiser's skin (sim/police.js), each dissolved by instance alpha on its slots.
         // The cruiser's shadow goes at half (sim/police.js: the shadow pass cannot dissolve); a

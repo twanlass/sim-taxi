@@ -398,7 +398,7 @@ final class GameView: UIView {
         // A tap on the city skips the vignette (main.js skipVignette), and a repair visit unless it
         // lands on a rider or a package.
         if let game, game.skipOpening(at: touches.first.map { ndc($0.location(in: self)) }) { return }
-        guard let game else { return }
+        guard let game, !game.shopOpen else { return }
         let ours = controls()
         // `isPrimary`: the first finger down when no other is (anywhere: a thumb on the stick or a
         // pedal makes a map finger a second touch, and a second touch never pans).
@@ -492,8 +492,9 @@ final class GameView: UIView {
         }
         let t0 = CACurrentMediaTime()
         var t1 = t0, t2 = t0, t3 = t0
-        if let game, game.shopOpen {
-            // main.js's frame loop returns here too: the garage's room covers all of it.
+        game?.garageRoomAid()
+        if let game, game.shopOpen, game.garageShot == nil {
+            // main.js's frame loop returns here too: the garage's web page covers all of it.
             lastStep = 0
             return
         }
@@ -596,6 +597,13 @@ final class GameView: UIView {
             if renderer.weatherOn {
                 renderer.weather = game.weatherInputs()
                 renderer.pointsHigh = Float(bounds.height)
+            }
+            renderer.garage = game.garageShot
+            if let shot = game.garageShot {
+                // Indoors: its own camera and lamp, and none of the city's weather or lamps.
+                renderer.camera = (shot.view, shot.halfHeight, shot.near, shot.far)
+                renderer.weather = nil
+                renderer.pointLights = []
             }
         }
     }
