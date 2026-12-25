@@ -265,8 +265,10 @@ struct FreeTuning {
     var smashKeep = 0.6
     // The most a corner may sidestep the body, units (`nudgeRoundCorners`); 0 snags as before.
     var cornerReach = CORNER_REACH
-    // The corner pilot's share of the heading through a turn (`PILOT_*`), 0..1; 0 is off.
-    var pilot = 1.0
+    // The corner pilot's share of the heading through a turn (`PILOT_*`), 0..1; 0 is off. Off in the
+    // app (2026-12-24): this is the web's first pilot, which over the web's scripted turns made fewer
+    // than no pilot at all once the web reworked it, and the rework is not ported yet (docs/native.md).
+    var pilot = 0.0
     // `gasPedal` 1: Loco's pedal is the gas, the brake is the brake, hands off rolls to a stop at
     // `roll`. The gas tops out at `gasTop`; Loco takes the car on to `loco` at `locoAccel`.
     var gasAccel = 16.5
@@ -293,7 +295,8 @@ struct FreeTuning {
     var kickPower = 1.0
     var kickTime = 1.0
     var uturn = 1.0
-    var turnDetent = 1.0
+    // Off by default, as on the web since 2026-12-24 (Tyler: "turn off 'turn' by default").
+    var turnDetent = 0.0
     var bigAir = 1.0
     var bridgeGate = 1.0
     var driftGrip = DRIFT_GRIP
