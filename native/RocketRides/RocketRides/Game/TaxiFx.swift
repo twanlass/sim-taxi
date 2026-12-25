@@ -65,12 +65,28 @@ private let POND_SPLASH_STEP_PER_V = 0.03
 private let POND_SPLASH_MIN_V = 1.0
 private let POND_SPLASH_MAX = 1.5
 private let POND_ENTRY: [Double] = [2, 5]
+// The lawn (main.js `turfTyres`). `TURF` is on by default (`?turf=classic` is not ported).
+private let TURF_MIN_V = 1.5
+private let TURF_STEP = 0.5
+private let TURF_STEP_PER_V = 0.03
+private let TURF_TRACK_STEP = 0.42
+private let TURF_SNOW_OFF = 0.3
+private let MUD_WIPE = 9.0
+private let LAWN_ROUGH = 2.2
+private let LAWN_Y = KERB_H + 0.01
+private let TURF_MARK_Y = LAWN_Y + 0.025
+private let MUD_ROAD_Y = 0.04
+private let MUD_PAVE_Y = KERB_H + 0.045
 
 final class TaxiFx {
-    let skids: SkidMarks, wetTracks: SkidMarks
-    let dust: Dust, spray: Spray, sparks: Sparks
+    let skids: SkidMarks, wetTracks: SkidMarks, turfTracks: SkidMarks
+    let dust: Dust, spray: Spray, sparks: Sparks, turf: Turf
     let axles: TaxiAxles
     private let TRACK_DARK: V3, TRACK_SHEEN: V3
+    private let TURF_TRACK: V3, TURF_MUD: V3, MUD_TRACK: V3, TURF_DUST: V3
+    /// main.js `onGrass` (ambient.json `turf`); nil on a file baked before the lawns were, which
+    /// drives a lawn as tarmac.
+    let lawn: LawnMap?
     private let POND_WATER_Y: Double
     /// `props.pond`, or nil when the city has none or it is frozen (Snow Day's rink).
     var pond: PondShape?
@@ -78,6 +94,10 @@ final class TaxiFx {
     var freeDriveActive: () -> Bool = { true }
     /// `groundWetAt(x, z)`: `squall.wetAt` on the default path (set by `Game`).
     var groundWetAt: (Double, Double) -> Double = { _, _ in 0 }
+    /// `snow.state.level`, 0 with no snow (set by `Game`).
+    var snowLevel: () -> Double = { 0 }
+    /// `freeDrive.collider.onRoad(x, z)`: where the treads' mud lies, road or pavement.
+    var onRoad: (Double, Double) -> Bool = { _, _ in true }
     var onEvent: (TaxiFxEvent) -> Void = { _ in }
 
     // main.js's module state.
@@ -94,12 +114,21 @@ final class TaxiFx {
     var lastSprayAt = 0.0, lastTrackAt = 0.0, lastTyreAt = 0.0
     var inPond = false
     var lastPondAt = 0.0
+    var tyreMud = 0.0
+    var onLawnNow = false
+    var lastTurfAt = 0.0, lastTurfTrackAt = 0.0, lastMudAt = 0.0
     let spinTrail: TyreTrail
 
     /// `skids` is `createSkidMarks(scene)`, `wetTracks` the wet pool (L4454–4460); `section` is
     /// ambient.json's `taxifx`.
-    init(skids: SkidMarks, wetTracks: SkidMarks, dust: Dust, spray: Spray, sparks: Sparks, ambient: AmbientData) {
-        self.skids = skids; self.wetTracks = wetTracks; self.dust = dust; self.spray = spray; self.sparks = sparks
+    init(skids: SkidMarks, wetTracks: SkidMarks, turfTracks: SkidMarks, dust: Dust, spray: Spray, sparks: Sparks, turf: Turf, ambient: AmbientData) {
+        self.skids = skids; self.wetTracks = wetTracks; self.turfTracks = turfTracks
+        self.dust = dust; self.spray = spray; self.sparks = sparks; self.turf = turf
+        lawn = LawnMap(ambient.section("turf"))
+        TURF_TRACK = ambient.color("turfTrack")
+        TURF_MUD = ambient.color("turfMud")
+        MUD_TRACK = ambient.color("mudTrack")
+        TURF_DUST = ambient.color("turfDust")
         let section = ambient.section("taxifx")
         axles = TaxiAxles(section)
         POND_WATER_Y = section["POND_WATER_Y"].num
@@ -114,8 +143,17 @@ final class TaxiFx {
          SkidMarks(tint: ambient.color("wetTrack"), max: 512, life: 2.8, alpha: 0.5, width: 0.55, name: "wet-tracks"))
     }
 
-    /// Both mark pools, by node name (`skid-marks`, `wet-tracks`).
-    func geometries() -> [String: DynamicGeometry] { skids.geometries().merging(wetTracks.geometries()) { a, _ in a } }
+    /// main.js's third pool: the ruts on a lawn and the mud off it (`turfTracks`).
+    static func makeTurfTracks(_ ambient: AmbientData) -> SkidMarks {
+        SkidMarks(tint: ambient.color("turfTrack"), max: 640, life: 6, alpha: 0.65, width: 0.7, name: "turf-tracks")
+    }
+
+    /// The mark pools, by node name (`skid-marks`, `wet-tracks`, `turf-tracks`).
+    func geometries() -> [String: DynamicGeometry] {
+        skids.geometries().merging(wetTracks.geometries()) { a, _ in a }.merging(turfTracks.geometries()) { a, _ in a }
+    }
+
+    private func onGrass(_ x: Double, _ z: Double) -> Bool { lawn?.onGrass(x, z) ?? false }
 
     private func sfx(_ name: String, gain: Double? = nil, rate: Double? = nil) { onEvent(.sfx(name, gain: gain, rate: rate)) }
     private func haptic(_ name: String) { onEvent(.haptic(name)) }
@@ -345,8 +383,69 @@ final class TaxiFx {
 
     /// Dust off the rear tyres while the taxi boosts, brakes or slides a U-turn, on a road dry
     /// enough to raise it.
+    /// The tyres on a lawn (main.js `turfTyres`): ruts behind the rear tyres (all four through a
+    /// slide), clods and clippings off the rears (Game/Turf.swift), mud printed onto the road off it
+    /// (`tyreMud`), and the road bumps closer and harder (`car.rough`). Not in snow deeper than
+    /// `TURF_SNOW_OFF`, not airborne, not on the rails.
+    func turfTyres(_ car: Car) {
+        let live = freeDriveActive() && !car.staged && !car.crashed
+            && !(snowLevel() > TURF_SNOW_OFF) && airborneHeight(car) < 0.05
+        let fx = cos(car.yaw), fz = -sin(car.yaw)
+        let rx = sin(car.yaw), rz = cos(car.yaw)
+        let rearX = car.x - fx * axles.rearAxleBack, rearZ = car.z - fz * axles.rearAxleBack
+        let lawnL = live && onGrass(rearX - rx * axles.rearTrack, rearZ - rz * axles.rearTrack)
+        let lawnR = live && onGrass(rearX + rx * axles.rearTrack, rearZ + rz * axles.rearTrack)
+        let moved = car.travelled - lastMudAt
+        lastMudAt = car.travelled
+        onLawnNow = lawnL || lawnR || (live && onGrass(car.x, car.z))
+        car.rough = onLawnNow ? LAWN_ROUGH : 1
+        tyreMud = onLawnNow ? 1 : tyreMud * exp(-max(0, moved) / MUD_WIPE)
+        if !live { tyreMud = 0 }
+
+        let speed = abs(car.v)
+        if !live || speed < 0.5 { lastTurfAt = car.travelled; lastTurfTrackAt = car.travelled; return }
+        let wet = min(1, groundWetAt(car.x, car.z) * 1.3)
+        let sliding = car.freeDrift || abs(car.freeSlip) > FREE_SKID_SLIP || car.freeUturn
+        let locked = car.braking && speed > BRAKE_SKID_V
+        let pace = threeClamp((speed - TURF_MIN_V) / 14, 0, 1)
+        let push = (car.boost ? 1.3 : 1) * (sliding ? 1.5 : 1) * (locked ? 1.3 : 1)
+        let work = pace * push
+
+        if abs(car.travelled - lastTurfTrackAt) >= TURF_TRACK_STEP {
+            lastTurfTrackAt = car.travelled
+            let strength = min(1, 0.5 + 0.4 * work + 0.2 * wet)
+            let hue = colorLerp(TURF_TRACK, TURF_MUD, 0.5 * wet)
+            let wheels = sliding || locked
+                ? [(axles.frontAxleFwd, axles.frontTrack), (-axles.rearAxleBack, axles.rearTrack)]
+                : [(-axles.rearAxleBack, axles.rearTrack)]
+            for (along, track) in wheels {
+                for side in [-1.0, 1.0] {
+                    let x = car.x + fx * along + rx * side * track
+                    let z = car.z + fz * along + rz * side * track
+                    if onGrass(x, z) {
+                        turfTracks.add(x, z, car.yaw, strength, colour: hue, y: TURF_MARK_Y)
+                    } else if tyreMud > 0.06 && along < 0 {
+                        let y = onRoad(x, z) ? MUD_ROAD_Y : MUD_PAVE_Y
+                        turfTracks.add(x, z, car.yaw, min(1, tyreMud * 1.2), colour: MUD_TRACK, y: y)
+                    }
+                }
+            }
+        }
+
+        if speed < TURF_MIN_V || !(lawnL || lawnR) { lastTurfAt = car.travelled; return }
+        if abs(car.travelled - lastTurfAt) < TURF_STEP + TURF_STEP_PER_V * speed { return }
+        lastTurfAt = car.travelled
+        let amount = (0.2 + 0.8 * pace) * push
+        for side in [-1.0, 1.0] {
+            if !(side < 0 ? lawnL : lawnR) { continue }
+            turf.add(rearX + rx * side * axles.rearTrack, rearZ + rz * side * axles.rearTrack,
+                     car.yaw, car.v, amount, side, LAWN_Y, wet)
+        }
+    }
+
     func kickDust(_ car: Car) {
-        let wetOut = roadWet > WET_DUST_OFF
+        // A wet lawn throws mud, not dust, as a wet road throws water (`turfTyres`).
+        let wetOut = roadWet > WET_DUST_OFF || (onLawnNow && groundWetAt(car.x, car.z) > WET_DUST_OFF)
         let sliding = car.uturn?.sp != nil
         if (!car.boost && !car.braking && !sliding) || car.v < 2 || wetOut { lastDustAt = car.travelled; return }
         if car.travelled - lastDustAt < 0.47 { return }
@@ -355,9 +454,11 @@ final class TaxiFx {
         let fz = -sin(car.yaw)
         let rx = sin(car.yaw)
         let rz = cos(car.yaw)
+        // Off a lawn the dust is the soil's, a kerb up (`turfTyres`).
         for side in [-1.0, 1.0] {
             dust.add(car.x - fx * axles.rearAxleBack + rx * side * axles.rearTrack,
-                     car.z - fz * axles.rearAxleBack + rz * side * axles.rearTrack, car.yaw)
+                     car.z - fz * axles.rearAxleBack + rz * side * axles.rearTrack, car.yaw, 1, 0.35,
+                     tint: onLawnNow ? TURF_DUST : nil, y: onLawnNow ? DUST_ROAD_Y + LAWN_Y : DUST_ROAD_Y)
         }
     }
 
