@@ -5,7 +5,7 @@ import { ROAD_Y } from '../sim/traffic.js';
 import { heightAt } from './sightline.js';
 
 /**
- * The disco sign (shop part `disco`): a mirror ball where the taxi sign was. It turns, it throws spots of
+ * The disco ball (shop part `disco`): a mirror ball leaning off the back of the roof. It turns, it throws spots of
  * light round the taxi, and everybody it passes dances: riders on the kerb (game/fares.js) and whoever is
  * playing on the courts (game/hoopers.js), both of whom ask `dancingAt`.
  */
@@ -23,8 +23,9 @@ export const dancingAt = (x, z) => floor !== null && Math.hypot(x - floor.x, z -
  * @param taxi    the taxi's car object
  * @param fitted  () => whether the ball is on
  * @param setSpin (radians) => the drawn ball
+ * @param back    how far behind the taxi's middle the ball is, which is where its light comes from
  */
-export function createDisco({ scene, taxi, fitted = () => false, setSpin = () => {} }) {
+export function createDisco({ scene, taxi, fitted = () => false, setSpin = () => {}, back = 0 }) {
   // Discs lying on the road. Additive, so they are light on whatever is there rather than paint over it.
   const mesh = new THREE.InstancedMesh(
     new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2),
@@ -48,7 +49,7 @@ export function createDisco({ scene, taxi, fitted = () => false, setSpin = () =>
     update(dt) {
       clock += dt;
       const on = fitted() && !taxi.crashed && !taxi.staged;
-      floor = on ? { x: taxi.x, z: taxi.z } : null;
+      floor = on ? { x: taxi.x - Math.cos(taxi.yaw) * back, z: taxi.z + Math.sin(taxi.yaw) * back } : null;
       mesh.visible = on;
       if (!on) return;
       setSpin(clock * SPIN);
@@ -57,7 +58,7 @@ export function createDisco({ scene, taxi, fitted = () => false, setSpin = () =>
         const outer = k % 2;
         const a = (k / SPOTS) * Math.PI * 2 + clock * (outer ? 0.9 : -1.25);
         const r = (outer ? 7.2 : 4) + Math.sin(clock * 1.7 + k * 2.1) * 0.9;
-        p.set(taxi.x + Math.cos(a) * r, 0, taxi.z - Math.sin(a) * r);
+        p.set(floor.x + Math.cos(a) * r, 0, floor.z - Math.sin(a) * r);
         const h = heightAt(p.x, p.z);
         // Not on a roof or up a wall: a spot there would be a disc hanging in the air beside it.
         const size = h > 0.6 ? 0 : (outer ? 0.85 : 0.6);

@@ -212,7 +212,7 @@ import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
 import { createSquawk } from './game/squawk.js';
 import { createDisco, dancingAt } from './game/disco.js';
-import { ROOF_BACK } from './geometry/rooftoys.js';
+import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
 import { createGarageShop } from './game/garageshop.js';
@@ -1619,7 +1619,7 @@ const MODE_KEY = 'simtaxi.mode';
 const garageShopOn = new URLSearchParams(window.location.search).get('garage') !== 'classic';
 const garageParts = createTaxiParts(weekStore);
 // `?parts=glove,magnet` (or `all`): parts on the taxi without the shop, for testing (game/streetparts.js).
-// Laid over whatever the shop fitted, every run.
+// Laid over whatever the shop fitted, every run, until the shop puts something else in the same spot.
 const urlParts = partsFromUrl(window.location.search) ?? {};
 /** Everything on the taxi this moment, the shop's parts and the URL's, a level each. */
 let wornParts = {};
@@ -1635,7 +1635,7 @@ function fitSavedParts() {
 /** Put what is fitted on the drawn taxi, and in the two places the sim reads it off the car. */
 function wearParts() {
   const gear = garageParts.gear();
-  wornParts = { ...garageParts.parts(), ...urlParts };
+  wornParts = garageParts.parts();
   traffic.setTaxiParts(wornParts);
   traffic.taxi.armor = gear.armor;
   traffic.taxi.motor = gear.top;
@@ -4571,7 +4571,7 @@ function updateSquawk(dt) {
   const { taxi } = traffic;
   jaw.parent.updateWorldMatrix(true, false);
   gooseBill.way.set(1, 0, 0).transformDirection(jaw.parent.matrixWorld);
-  gooseBill.at.set(0.45, 0, 0).applyMatrix4(jaw.parent.matrixWorld);
+  gooseBill.at.set(0.5, -0.05, 0).applyMatrix4(jaw.parent.matrixWorld);
   gooseBill.carry.set(Math.cos(taxi.yaw) * taxi.v, 0, -Math.sin(taxi.yaw) * taxi.v);
   squawk.update(dt, gooseBill);
 }
@@ -4580,14 +4580,14 @@ goose.listen('stun', (hit) => {
   controller.kickShake(BUMP_SHAKE);
   haptic('bump');
 });
-// The disco sign (shop part `disco`, game/disco.js).
-const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.disco > 0, setSpin: traffic.spinDisco });
+// The disco ball (shop part `disco`, game/disco.js).
+const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.disco > 0, setSpin: traffic.spinDisco,
+  back: -(DISCO.x - Math.sin(DISCO.tilt) * DISCO.up) * TAXI_SCALE });
 // The seat fires: smoke round the hatch, a kick, a trail behind them, and dust where they go in.
 ejector.listen('launch', ({ x, y, z }) => {
   dust.burst(x, z, 0, 10, 0.45, { y });
   controller.kickShake(BUMP_SHAKE * 0.8);
   haptic('bump');
-  goose.hop();
 });
 ejector.listen('puff', ({ x, y, z }) => dust.burst(x, z, 0, 1, 0.22, { y: y - 0.4, linger: 0.7 }));
 ejector.listen('land', ({ x, y, z }, building) => dust.burst(x, z, 0, building ? 16 : 8, building ? 0.7 : 0.4, { y }));

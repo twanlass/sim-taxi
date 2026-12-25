@@ -5196,7 +5196,7 @@ run. There are no levels.
 | Ejector seat `eject` | fun | riders leave through the roof, from further off | $150 |
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $150 |
 | Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $90 |
-| Disco sign `disco` | fun | the sidewalks dance | $60 |
+| Disco ball `disco` | fun | the sidewalks dance | $60 |
 | Sombrero `sombrero` | fun | a very big hat | $60 |
 | The dice | always there | another four parts | $20, then $20 more each roll that break |
 
@@ -5207,6 +5207,10 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   shows the same four, less what was bought, so the only way to new ones is the dice.
 - **A roll replaces everything it can.** A part comes back only when there are not enough others of its
   kind. With nothing else left the dice are out of play, and the line says so.
+- **The back of the roof holds one part** (Tyler, 2026-12-25): the goose, the disco ball or the ejector
+  seat (`spot` in the stock). Buying one takes off whichever is there, with no refund, and that one can be
+  offered again. The invoice says so in red first ("Replaces goose"), and trying one on lifts the old one
+  off until it is unticked. `?parts=all` puts the goose there; of a list, the last named wins.
 - **The ram bar never touches a big hit.** Its share runs out between 10 and 22 u/s of impact, so a
   tailgate costs half and a flat-out T-bone or a head-on still ends the run.
 - **The chameleon is an escape and not a fare multiplier.** A multiplier pays for itself, which makes
@@ -5288,8 +5292,10 @@ drive and stay in `gearFor` (`game/upgrades.js`), and the chrome wheels are in t
 (`game/freedrive.js`). `?parts=glove` (a comma list, or `all`) puts parts on
 the taxi for testing without the shop, laid over whatever the shop fitted.
 
-**The boxing glove** (`glove`) is a big red glove on a coil spring off the front bumper
-(`geometry/boxingglove.js`). A car about to take the taxi's nose is punched out of its line before the two
+**The boxing glove** (`glove`) is a big red glove on a coil spring, bolted to the
+front lip of the hood by a steel plate (`geometry/boxingglove.js`). The coil bends (`geometry/flex.js`): it
+goes out between the ram bar's rails before it swings, and comes down 0.3 over a punch so as not to go in at
+a car's windows. A sprung hood takes the plate up with it, unless the ram bar is on too, which ties it down. A car about to take the taxi's nose is punched out of its line before the two
 touch: the taxi pays no HP and keeps its speed, and the car gets a dent and a stun. The glove fires off the
 gap that will be left when it lands, so it reaches out further the faster the two are closing. A car square
 in front goes to the kerb, one crossing goes on the way it was heading. The fist lands with the crash's own
@@ -5315,7 +5321,8 @@ none of it: the car stays stunned on its lane, the body's place is its `knock` o
 charges the taxi nor slows it.
 
 **The rider magnet** (`magnet`) is a red horseshoe on the trunk (`geometry/magnet.js`,
-`game/magnet.js`). A waiting rider the taxi could collect is pulled off the kerb from 13 units away
+`game/magnet.js`). It is clamped in a steel ball on a short stub, bolted to the trunk lid, and rocks about that ball; the
+trunk does not spring open under it. A waiting rider the taxi could collect is pulled off the kerb from 13 units away
 (`MAGNET_REACH`), so the taxi has to be on their street rather than at their corner. A bolt grabs
 them first (`GRIP`, 0.34 s): they are dragged off their feet, shaking. Then they are yanked across back
 first, stretched (`FLY`, 0.34 s), and the hit rocks the magnet back on its bolts and squashes it, with
@@ -5353,7 +5360,8 @@ from one to the next. It does the same to the getaway's helicopter while that ha
 light goes out and it spins and drops for three seconds (`stun` in `game/policeheli.js`), which is only for show, as
 the helicopter is. The squawk and the honk are silent until there are recordings of them. It used to bite.
 
-**The disco sign** (`disco`, `game/disco.js`) is a mirror ball in place of the taxi sign. It throws spots of
+**The disco sign** (`disco`, `game/disco.js`) is a mirror ball on a stub by the back edge of the roof, leaning out
+over the rear window. The taxi sign keeps its place. It throws spots of
 coloured light round the car, and riders on the kerb and the court's players within 15 units (`DANCE_REACH`) dance
 while it passes.
 
@@ -5361,10 +5369,9 @@ while it passes.
 (`slip` in `game/patrol.js`), and comes in a new set of colours each shift (`COATS`,
 `geometry/taxiparts.js`).
 
-**The sombrero** (`sombrero`) is a hat. Parts for the roof stack rather than replace each other
-(`dressRoof`, `geometry/taxi.js`): the goose and the hatch have the back of it, which slides the taxi sign
-forward, the mirror ball stands in for the sign, and the sombrero goes on the goose's head, else over
-whatever is there. When a rider is ejected the goose hops out of the way. Any of them takes the holidays'
+**The sombrero** (`sombrero`) is a hat, and goes on top of whatever is up there: the goose's
+head, the ball, or the bare roof (`dressRoof`, `geometry/taxi.js`). The goose and the hatch slide the taxi sign
+forward to make room; the ball leans back out of its way. Any of the roof's parts takes the holidays'
 Santa hat off.
 
 ## Repairs at the depot

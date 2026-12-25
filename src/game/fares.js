@@ -1054,7 +1054,7 @@ export function createFareSystem(rng, scene, {
   magnet = null,
   // The ejector seat (game/ejector.js), or null: out through the roof at a drop-off, from further away.
   ejector = null,
-  // (x, z) => whether the disco sign is near enough to dance to (game/disco.js), or null.
+  // (x, z) => whether the disco ball is near enough to dance to (game/disco.js), or null.
   dancingAt = null,
   // The hand-off beat's own stream — see BEAT_WEIGHTS. main.js hands in one off the run seed.
   beatRng = makeRng(57),
@@ -2707,7 +2707,7 @@ export function createFareSystem(rng, scene, {
 
       // Wave the waiting rider. Driven off sim time so it stays deterministic for screenshots.
       if (fare.stage === 'waiting' && passenger.standing) {
-        // Hailing, unless the disco sign is going by.
+        // Hailing, unless the disco ball is going by.
         const kerb = dancingAt === null ? null : kerbFor(fare);
         if (kerb && dancingAt(kerb.x, kerb.z)) {
           passenger.standing.dance(state.elapsed + fare.slot.index * 0.13);

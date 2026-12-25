@@ -13,7 +13,7 @@ import { knockCar } from '../sim/traffic.js';
  * after you is whatever `chasers` and `flyers` hand it, so anything new that chases the taxi only has to
  * be on one of those lists.
  *
- * Headless over a `pose` callback: `{ yaw, pitch, neck, jaw, level, hop, head }`, car-local, `level` 1 with the
+ * Headless over a `pose` callback: `{ yaw, pitch, neck, jaw, level, head }`, car-local, `level` 1 with the
  * head held flat and 0 with it along the neck, `head` how big its head is.
  */
 export const SQUAWK_REACH = 10;   // units from the taxi's middle to the middle of whatever it squawks at
@@ -33,7 +33,6 @@ const SPIN = 2.2;                 // rad/s
 const STUN = 2.6;                 // s
 const RATTLE = 0.9;               // s a stunned car shakes on its springs
 const EASY = 1.25;                // rad the neck stands up from level when nothing is going on
-const HOP = 0.45;                 // s in the air off an ejector seat
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
@@ -51,7 +50,6 @@ export function createGoose({ taxi, fitted = () => false, riders = () => [], cha
   let honkRest = 0;
   let squawkRest = 0;
   let yaw = 0;
-  let hop = Infinity;
   let rattles = [];
   const listeners = { honk: [], squawk: [], stun: [] };
 
@@ -101,7 +99,6 @@ export function createGoose({ taxi, fitted = () => false, riders = () => [], cha
 
   function update(dt) {
     clock += dt;
-    hop += dt;
     honkRest -= dt;
     squawkRest -= dt;
     shake(dt);
@@ -162,8 +159,7 @@ export function createGoose({ taxi, fitted = () => false, riders = () => [], cha
       }
     }
     yaw = wrap(yaw + wrap(toYaw - yaw) * (1 - Math.exp(-rate * dt)));
-    const h = hop < HOP ? 4 * (hop / HOP) * (1 - hop / HOP) : 0;
-    pose({ yaw, pitch, neck, jaw, level, head, hop: h * 0.9 });
+    pose({ yaw, pitch, neck, jaw, level, head });
   }
 
   return {
@@ -171,8 +167,6 @@ export function createGoose({ taxi, fitted = () => false, riders = () => [], cha
     doing: () => act?.kind ?? null,
     /** In full voice, for the notes (game/squawk.js). */
     loud: () => act?.kind === 'squawk' && act.t >= WIND + 0.05 && act.t < WIND + SQUAWK,
-    /** Up off the roof for a moment: somebody is coming out through it (game/ejector.js). */
-    hop() { hop = 0; },
     listen: (what, cb) => { listeners[what].push(cb); },
     reset() { act = null; honkRest = squawkRest = 0; for (const r of rattles) r.car.joltRoll = 0; rattles = []; },
   };

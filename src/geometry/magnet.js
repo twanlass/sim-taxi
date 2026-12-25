@@ -11,10 +11,12 @@ import { color } from '../palette.js';
 // on the hood they stand between the camera and the road ahead. Smooth throughout (Tyler, 2026-12-04).
 
 /** Where the back of the horseshoe sits, how far up its prongs point, and how long and wide it is. */
-export const MAGNET = Object.freeze({ x: -1.3, y: 1.62, lift: 0.7, length: 1.32, half: 0.5 });
+export const MAGNET = Object.freeze({ x: -1.36, y: 1.96, lift: 0.7, length: 1.32, half: 0.5 });
 
-/** Where it is bolted to the trunk, which is what it rocks about. */
-export const MAGNET_FOOT = Object.freeze({ x: MAGNET.x + 0.02, y: MAGNET.y - 0.41 });
+/** What it rocks about: the ball its bend is clamped in, on top of the stub. */
+export const MAGNET_FOOT = Object.freeze({ x: MAGNET.x, y: MAGNET.y });
+const LID_Y = 1.53;     // the trunk lid under it, at its lowest across the plate
+const BALL = 0.25;
 
 const BAR = 0.19;       // the bar's radius: 3px across at play zoom, so any thinner is a wire
 const TIP = 0.3;        // silver, off the end of each prong
@@ -31,7 +33,7 @@ function stand(g) {
     .setPosition(MAGNET.x, MAGNET.y, 0));
 }
 
-/** The horseshoe and the bracket it is bolted down by, one geometry. */
+/** The horseshoe and the ball it is clamped in, one geometry: the half that moves. */
 export function magnetGeometry() {
   const { half, length } = MAGNET;
   const shoulder = length - TIP;
@@ -49,8 +51,31 @@ export function magnetGeometry() {
     const tip = new THREE.CylinderGeometry(BAR * 1.04, BAR * 1.04, TIP, 16).translate(s * half, shoulder + TIP / 2, 0);
     parts.push(paint(stand(tip), 'bumperChrome', FINISH.METAL));
   }
-  const post = new THREE.CylinderGeometry(0.15, 0.22, 0.42, 14).translate(MAGNET.x + 0.02, MAGNET.y - 0.2, 0);
-  parts.push(paint(post, 'partIron', FINISH.METAL));
+  parts.push(paint(new THREE.SphereGeometry(BALL, 24, 16).translate(MAGNET.x, MAGNET.y, 0), 'partSteel', FINISH.METAL));
+  const flat = parts.map((p) => (p.index ? p.toNonIndexed() : p));
+  const g = mergeGeometries(flat, false);
+  parts.forEach((p) => p.dispose());
+  return g;
+}
+
+/**
+ * What holds it to the trunk (Tyler, 2026-12-25: "some sort of attachment to the trunk, like a short metal
+ * stub"): a bolted plate, a stub, and a cup round the ball. This half never moves, and the ball turns in it
+ * about its own middle, so no gap opens however far the magnet leans.
+ */
+export function magnetMountGeometry() {
+  const { x, y } = MAGNET;
+  const turned = (points, name) => paint(new THREE.LatheGeometry(points.map(([r, h]) => new THREE.Vector2(r, h)), 28).translate(x, 0, 0), name, FINISH.METAL);
+  const cup = y - 0.12;
+  const parts = [
+    turned([[0.3, LID_Y - 0.03], [0.3, LID_Y + 0.035], [0.285, LID_Y + 0.05], [0.0001, LID_Y + 0.05]], 'partSteel'),
+    turned([[0.17, LID_Y + 0.045], [0.14, LID_Y + 0.08], [0.135, y - 0.25], [0.2, y - 0.21], [BALL - 0.005, cup - 0.03], [BALL, cup], [BALL - 0.04, cup + 0.006]], 'partIron'),
+  ];
+  for (let k = 0; k < 6; k++) {
+    const a = ((k + 0.5) / 6) * Math.PI * 2;
+    parts.push(paint(new THREE.SphereGeometry(0.036, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2)
+      .translate(x + Math.cos(a) * 0.235, LID_Y + 0.05, Math.sin(a) * 0.235), 'partIron', FINISH.METAL));
+  }
   const flat = parts.map((p) => (p.index ? p.toNonIndexed() : p));
   const g = mergeGeometries(flat, false);
   parts.forEach((p) => p.dispose());
