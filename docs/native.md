@@ -3067,3 +3067,20 @@ The web's robbery getaway is a heat chase since 2026-12-24
 ([gameplay.md](gameplay.md#losing-the-police)): `runHeat`, `steerBlind`, `reveal` and the heat meter.
 The app still plays the four checkpoints, the web's `?getaway=classic`. Traces that stage a robbery
 compare only with `setGetawayMode('classic')` (game/fares.js) on the web side.
+
+## The Joystick drift on ice (port of #1002)
+
+`FreeDrive.swift` slides the way `driftIce` does ([gameplay.md](gameplay.md)): the course comes round to
+the stick, the nose hangs inside it, a tap of the brake is only a brake, and a graze runs on along the
+wall. The handbrake it replaced (`driftHoldGrip`) is gone rather than kept behind a switch, and `catchTop`
+is not ported, being 1 by default. The web's `DRIFT_LEAD` is `BRAKE_LEAD` here: `TrafficMoves.swift`
+already has a `DRIFT_LEAD` of its own. All 18 scripts of `tools/freetrace.mjs` match the web to 1e-8,
+**compiled on Linux** (below), not yet on a phone.
+
+## Compiling the logic in the cloud
+
+A cloud container has no Xcode, but everything without UIKit or Metal in it compiles there with Swift's own
+Linux toolchain and a small stand-in for `simd` (`tools/linux/simd.swift`). The toolchain comes out of the
+official `swift:6.0-noble` image on Docker's registry; `tools/linux/get-swift.py` fetches and unpacks it to
+`/opt/swiftroot`, and `tools/linux/env.sh` builds the stand-in. Then a trace tool's `build.sh` command runs
+with `-I /tmp/swx -L /tmp/swx -lsimd` added.
