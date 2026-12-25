@@ -145,14 +145,15 @@ function halfWidth(u) {
  * Across the car the centreline whips on a phase of its own, so the view from behind licks too.
  *
  * Every triangle is counter-clockwise seen from outside, which `tools/probe.mjs` checks. The buffers are
- * non-indexed.
+ * non-indexed. `sections` and `sides` are for the app icon (tools/icon/icon.js), which draws the plume some
+ * 25x closer than play zoom, where the game's own counts show as a polygon.
  */
-function tongueGeometry(phase) {
+export function tongueGeometry(phase, sections = SECTIONS, sides = SIDES) {
   const sway = (u, p) => SWAY * u * Math.sin(u * 2.4 + p);
   const reach = (u, along, p) => along * halfWidth(u) * (1 + RUFFLE * Math.sin(u * 5.5 + phase * 1.7 + p + along));
   const at = (i, k) => {
-    const u = i / SECTIONS;
-    const a = (k / SIDES) * Math.PI * 2;
+    const u = i / sections;
+    const a = (k / sides) * Math.PI * 2;
     return [
       u * LEN,
       sway(u, phase) + reach(u, Math.sin(a), 0),
@@ -161,13 +162,13 @@ function tongueGeometry(phase) {
   };
 
   const pos = [];
-  for (let k = 0; k < SIDES; k++) {
+  for (let k = 0; k < sides; k++) {
     pos.push(0, 0, 0, ...at(0, k), ...at(0, k + 1));
-    for (let i = 0; i < SECTIONS; i++) {
+    for (let i = 0; i < sections; i++) {
       const [a, b, c, d] = [at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)];
       pos.push(...a, ...b, ...d);
       // The last section closes on the tip, where the whole ring meets: one triangle a side.
-      if (i < SECTIONS - 1) pos.push(...b, ...c, ...d);
+      if (i < sections - 1) pos.push(...b, ...c, ...d);
     }
   }
 
