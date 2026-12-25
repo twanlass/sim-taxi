@@ -2782,7 +2782,8 @@ charge rolls the digits down.
 
 - **A payout's notes come out of the price itself** (`burst`; Tyler, 2026-12-24: "go from the amount
   center screen to cash bills fluttering up and stacking"). The price is wiped left to right as
-  bills leave it; each is tossed up, rocks its way over the pile and drops onto it. The flight is
+  bills leave it, small (`FLY_SIZE`) because that is the road the player is driving down, and growing
+  to the pile's size on the way; each is tossed up, rocks its way over the pile and drops onto it. The flight is
   sized by the payout (`billsFor`: 4 for the smallest fare, 16 at most) and the pile by √money, so on
   a tall pile most of a flight lands on the top note and adds no height. They are drawn on a second
   canvas over the page, which exists only while bills are up. Money from anywhere else drops in from
@@ -2802,9 +2803,10 @@ charge rolls the digits down.
   turns all of it off.
 - **Falling notes run on the page's clock and the sway on the sim's.** Money spent while the world is
   held still leaves at once; slow motion slows the wobble.
-- Its base sits a little under the cash row, to fit a full pile under the top of the screen. Where
-  something else uses that space (Story's day goal, the shift bar in portrait) it stands on the row,
-  smaller.
+- **It is centred on the digits** and grows up and down from there (Tyler, 2026-12-24), easing to its
+  new middle as notes land. A full pile is about 32px either side, which just clears the top of the
+  screen. Story's day goal and the portrait shift bar run along under the row, so there it is drawn
+  at 0.8.
 
 ### The combo meter
 
