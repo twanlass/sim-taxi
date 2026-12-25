@@ -352,7 +352,8 @@ extension GameUI {
         model.put(\.dayName, h.dayGoalHidden ? nil : h.dayName)
         model.put(\.dayTarget, Int(flow.today?.day.target ?? 0))
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
-        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs) })
+        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock) })
+        model.put(\.strikesShown, !h.strikesHidden)
         model.put(\.strikes, h.strikes)
         // The crash replay hides the HUD (`body.replaying`); the iris closes over the frame.
         model.put(\.replaying, game.replaying)

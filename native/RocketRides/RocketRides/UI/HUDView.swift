@@ -15,7 +15,7 @@ struct HUDView: View {
             VStack(alignment: .leading, spacing: 0) {
                 MoneyView(model: model)
                 if model.shiftBar != nil {
-                    StrikesView(used: model.strikes).padding(.top, 8)
+                    if model.strikesShown { StrikesView(used: model.strikes).padding(.top, 8) }
                 } else if let name = model.dayName {
                     DayGoalView(name: name, money: model.money, target: model.dayTarget).padding(.top, 4)
                 }
@@ -191,17 +191,24 @@ private struct ShiftBarView: View {
     var bar: HUDModel.ShiftBarState
     static let WIDTH: CGFloat = 148
     @State private var hop = Date.distantPast
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         let onBreak = bar.breakSecs > 0
         let frac = CGFloat(bar.quota > 0 ? min(1, max(0, Double(bar.done) / Double(bar.quota))) : 0)
         VStack(spacing: 5) {
-            Text((onBreak ? "Shift \(bar.shift) in \(bar.breakSecs)" : "Shift \(bar.shift)").uppercased())
-                .font(.game(13, 700, tabular: true)).tracking(1.04)
-                .foregroundColor(onBreak ? Color(hex: UIPalette.earn) : .white)
-                .hudShadow()
-                .fixedSize()
-                .frame(height: 14)
+            let (words, late) = ShiftBar.label(shift: bar.shift, done: bar.done, quota: bar.quota, breakSecs: bar.breakSecs, clock: bar.clock)
+            // `.is-late`: red, and out to 1.12 and back once a second. Still under Reduce Motion.
+            TimelineView(.animation(paused: !late || still)) { ctx in
+                let beat = late && !still ? 0.5 - 0.5 * cos(2 * .pi * ctx.date.timeIntervalSinceReferenceDate) : 0
+                Text(words.uppercased())
+                    .font(.game(13, 700, tabular: true)).tracking(1.04)
+                    .foregroundColor(late ? Color(hex: UIPalette.alarm) : onBreak ? Color(hex: UIPalette.earn) : .white)
+                    .hudShadow()
+                    .fixedSize()
+                    .scaleEffect(1 + 0.12 * beat)
+            }
+            .frame(height: 14)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color(rgb: 18, 19, 24, 0.55))
                     .shadow(color: .black.opacity(0.25), radius: 1, x: 0, y: 1)

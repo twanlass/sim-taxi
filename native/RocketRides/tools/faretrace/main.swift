@@ -311,6 +311,7 @@ struct Scenario {
     var extras = false, reset = false, unsteered = false
     var shiftOption: Double? = nil, crashAt: Double? = nil, fareSeconds: Double? = nil
     var nap: (Double, Double)? = nil
+    var start = 1
 }
 let SCENARIOS: [Scenario] = [
     Scenario(name: "fri", run: 11, mode: "story", shift: 150, target: 150, floor: 0, bank: "off", hop: 0.9, pick: 0, seconds: 190),
@@ -337,6 +338,11 @@ let SCENARIOS: [Scenario] = [
     Scenario(name: "endless-nap", run: 46, mode: "plain", bank: "swap", hop: 0.6, pick: 0, seconds: 420, reset: true, nap: (55, 25)),
     Scenario(name: "bank-nap", run: 47, mode: "plain", bank: "ride", hop: 0.6, pick: 2, seconds: 420, reset: true, nap: (80, 30)),
     Scenario(name: "tapped-nap", run: 48, mode: "plain", hop: 0.6, pick: 1, seconds: 420, extras: true, reset: true, unsteered: true, nap: (60, 26)),
+    Scenario(name: "timed", run: 51, mode: "timed", hop: 0.6, pick: 1, seconds: 420, reset: true),
+    Scenario(name: "timed-fast", run: 52, mode: "timed", hop: 0.3, pick: 0, seconds: 700, extras: true),
+    Scenario(name: "timed-slow", run: 53, mode: "timed", hop: 5.5, pick: 2, seconds: 420, reset: true),
+    Scenario(name: "timed-late", run: 54, mode: "timed", hop: 2.4, pick: 0, seconds: 420, reset: true, start: 4),
+    Scenario(name: "timed-nap", run: 55, mode: "timed", hop: 0.9, pick: 1, seconds: 420, reset: true, nap: (40, 17)),
     Scenario(name: "crawl", run: 49, mode: "plain", bank: "force", hop: 4.5, pick: 0, seconds: 420, reset: true),
 ]
 let BANK_JUNCTION = Spot(i: 2, j: 1)
@@ -376,6 +382,10 @@ let taxi = traffic.taxi
 // next update, which this trace never runs. So the scripted taxi is posed here.
 func poseTaxi(_ d: Int, _ gi: Int, _ gj: Int, _ back: Double) {
     placeCar(taxi, d, gi, gj, back)
+    // As the web's: a lane shorter than `back` hands the car to the lane before it.
+    taxi.d = d
+    taxi.i = gi
+    taxi.j = gj
     let e = entryPoint(d, gi, gj)
     taxi.x = e.x - (isXAxis(d) ? dirSign(d) * back : 0)
     taxi.z = e.z - (isXAxis(d) ? 0 : dirSign(d) * back)
@@ -385,9 +395,11 @@ for sc in SCENARIOS {
     _ = Difficulty.setMode("regular")
     Difficulty.pinDifficulty(nil)
     Difficulty.setFloor(sc.floor)
-    let arcade = sc.mode == "arcade"
+    let timed = sc.mode == "timed"
+    let arcade = sc.mode == "arcade" || timed
     let race = arcade || sc.mode == "race"
-    let waves: Waves? = arcade ? Waves() : nil
+    let waves: Waves? = arcade ? Waves(timed: timed, start: sc.start) : nil
+    var frame = 0
     let combo = ComboMeter()
     var hp = 1.0
     var swapReady = sc.bank == "swap" || sc.bank == "force"
@@ -404,6 +416,7 @@ for sc in SCENARIOS {
     options.forceBank = { sc.bank == "force" }
     options.race = { race }
     options.waves = { waves }
+    options.errand = { timed && frame % 1200 < 60 }
     options.taxiHealth = { hp }
     options.beatRng = Rng(sc.run + 57)
     options.luggageRng = Rng(sc.run + 58)
@@ -425,6 +438,7 @@ for sc in SCENARIOS {
     taxi.v = 0
     let frames = Int(jsRound(sc.seconds / DT))
     for n in 0..<frames {
+        frame = n
         var notes: [J] = []
         hp = 1 - 0.6 * (Double(n % 600) / 600)
         if sc.extras {
@@ -526,7 +540,7 @@ for sc in SCENARIOS {
             ])))
             row.append(("combo", .a([r(combo.state.mult), .i(combo.state.landed), r(combo.state.best)])))
             row.append(("waves", waves == nil ? .null : .a([.i(waves!.state.wave), .i(waves!.state.cleared), r(waves!.state.heat),
-                                                            r(waves!.state.holdUntil), .i(waves!.state.best)])))
+                                                            r(waves!.state.holdUntil), .i(waves!.state.best), r(waves!.state.shiftLeft), .b(waves!.state.lastRide)])))
             row.append(("slots", .a(seen.sorted().map { slotView(fares.slots[$0]) }.filter { $0.1 }.map { $0.0 })))
         }
         emit(row)
