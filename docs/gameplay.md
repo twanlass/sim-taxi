@@ -1452,6 +1452,14 @@ been [sent at](#arrival-requires-direction). The band belongs to the car, but th
 news: a route only exists because a fare is draining at the end of it. History:
 [the route band](gameplay-history.md#the-route-band-wears-it-too).
 
+Santa's trip is the exception: to him and with him aboard, the band is a **candy cane**, red and
+white stripes slanted across it and rolling toward the destination (`setCandy`, `CANDY_*`; Tyler,
+2026-12-24). It is laid at twice the band's usual weight, since a 0.38 tint of red over asphalt read
+as rust, and blended `normal`, since added to a sunlit road the red came out salmon. The chevrons and
+the pulse stand down under it: a crest of the pulse bleached whole stripes. Round a bend the stripes
+fan like a cane's crook, which takes `aPinch` (`bandTriangles`): distance along the band interpolated
+flat over a bend's trapezoids kinked every stripe at the diagonal. `?candycane=classic` paints him the clock instead.
+
 It is the **largest thing on the screen by a wide margin**: a lane-width band running across half the
 city, on a road the eye is already following because that is where the taxi is going. Urgency
 carried there is urgency the player takes in while doing the thing they were doing anyway, instead of
@@ -1858,7 +1866,19 @@ puts back the dark blurred well and the NES B and A discs.
   leaf pool (`burst` in game/leaves.js, main.js `driveThroughFoliage`; `?foliagefx=classic` for
   none). The duck pond is driven into and splashes: a plume off all four wheels going in, then off
   the rear pair every 0.6 units or so while in, and wet tracks up the bank after (main.js
-  `pondSplash`, `?pondsplash=classic`; not on the Snow Day rink). The post boxes and
+  `pondSplash`, `?pondsplash=classic`; not on the Snow Day rink). A lawn takes a tyre as turf
+  (main.js `turfTyres`, game/turf.js, `?turf=classic` for tarmac): ruts of pressed grass behind
+  the rear pair, all four through a slide or a lock-up (6s); clods of sod and soil and fluttering green clippings off the
+  rear tyres, a spatter at a cruise and a rooster tail under Loco or through a drift; soil-coloured
+  dust in place of the white; mud printed back onto the road for ~9 units after; and the road's
+  bumps 2.2× closer and up to 1.5× harder (`car.rough`, body pose only — grip and speed are the
+  tarmac's). Under a squall the soil is mud and the dust stays down; under a snow cover deeper
+  than 0.3 none of it (the snow's tracks carve the lawn). "Lawn" is any surface the lawn shader
+  paints (`MAT.LAWN`), rasterised at boot to a quarter-unit grid with the topmost low surface
+  winning, so paths, courts and beds over a lawn mask it (`lawnMask` in city/grass.js, ~55 ms in
+  headless Chromium) — so the medians' grass and the Y junction's square count, and a new lawn
+  counts by being tagged — OR'd with `lawnTest`, the hand-listed lawns the shader does not paint
+  (graveyard, south shore). The post boxes and
   the hot dog cart go over on any contact above 1 u/s, with their spray and their combo step
   (`freeBump` in game/streetprops.js; `?freeprops=classic` drives through). Not handled yet: the
   big city's park lake is driven over without a splash.
@@ -2804,13 +2824,15 @@ speaks in levels rather than seconds. History: [urgency](gameplay-history.md#urg
 
 ## Economy
 
-`$0` at top left. On delivery a green **fare price pops off the taxi itself**, rises for a beat,
-then **flies to the counter** at the top-left. When it lands, the counter bumps green and its
-number **rolls up** from the old total to the new one.
+`$0` at top left. On delivery a green **fare price pops in the middle of the screen**, holds a
+beat, then **comes apart into banknotes that fly up onto [the pile](#the-cash-stack)** beside the
+counter. As the first one lands the counter bumps green and its number **rolls up** from the old
+total to the new one, for as long as bills are still landing. With no pile to fly to
+(`?cashstack=classic`, reduced motion) the price itself flies to the counter instead.
 
 Two phases rather than one because the payout has to travel from *the world* to *the HUD*: a
 number that jumps up without a visible link between the drop-off and the counter reads as a
-side effect. `popEarning()` projects the taxi's world position to anchor phase 1, and
+side effect. `popEarning()` holds the price for phase 1, `burstIntoBills()` is phase 2, and
 `counterScreenPos()` reads the counter's live viewport rect to aim phase 2 — resolved at launch,
 so a mid-run resize still lands each flight where the counter actually is now. `rollMoneyTo()`
 tweens the digits on rAF (not a CSS transition) so a second delivery arriving mid-roll re-aims
@@ -2834,6 +2856,40 @@ before only separated them from the dark half of the map, and the money flies ov
 as often as not. Colour stays per kind (green cash, red charge, purple combo, white words) rather
 than going yellow like the card's highlight, because yellow already means boost. The HUD is not
 touched. `?poptext=classic` puts the shadow back.
+
+### The cash stack
+
+A loose pile of banknotes stands beside the counter (`game/cashstack.js`; `?cashstack=classic` drops
+it). It follows the number on the counter rather than the run's total, so notes fly off it as a
+charge rolls the digits down.
+
+- **A payout's notes come out of the price itself** (`burst`; Tyler, 2026-12-24: "go from the amount
+  center screen to cash bills fluttering up and stacking"). The price is wiped left to right as
+  bills leave it, small (`FLY_SIZE`) because that is the road the player is driving down, and growing
+  to the pile's size on the way; each is tossed up, rocks its way over the pile and drops onto it. The flight is
+  sized by the payout (`billsFor`: 4 for the smallest fare, 16 at most) and the pile by √money, so on
+  a tall pile most of a flight lands on the top note and adds no height. They are drawn on a second
+  canvas over the page, which exists only while bills are up. Money from anywhere else drops in from
+  off the top of the screen.
+- **The look** is a printed face (pale paper, dark border, portrait oval, a `$` in each corner) on
+  notes that are each turned and slid a little, so the ones below show their print at the corners.
+  The first cut was solid green slabs in paper-banded bundles and read as bricks. It is a 2D canvas:
+  the view is orthographic, so a flat note at any angle is one affine `drawImage`, and a bent one is
+  a few strips. `?cashstack=side` looks at the pile nearly edge-on, which shows curl but no faces.
+- **Height** is about √money (`notesFor`): $24 is 5 notes, $400 is 18, $1,200 is 32, and 36 is the
+  cap, at about $1,500. In a straight line either the first fares add nothing or a good run leaves
+  the top of the screen.
+- **Sway** comes from the taxi's own cornering (speed × yaw rate). A left turn throws the pile right.
+  Two springs: `tilt` leans the whole pile, and a softer `bend` curves it, so the top lags and
+  overshoots. It starts at 10 notes and is full strength at 26. The top three notes also lift at the
+  ends in the wind of driving, and a crash hops the top six off the pile and back. Reduced motion
+  turns all of it off.
+- **Falling notes run on the page's clock and the sway on the sim's.** Money spent while the world is
+  held still leaves at once; slow motion slows the wobble.
+- **It is centred on the digits** and grows up and down from there (Tyler, 2026-12-24), easing to its
+  new middle as notes land. A full pile is about 32px either side, which just clears the top of the
+  screen. Story's day goal and the portrait shift bar run along under the row, so there it is drawn
+  at 0.8.
 
 ### The combo meter
 

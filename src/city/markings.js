@@ -28,7 +28,7 @@
 //
 // Heights. Paint lies at `MARK_Y` (0.02) and overlaps nothing else on that plane. The two *fills* —
 // the bike lane's dull red and the box junction's amber hatch — lie at `FILL_Y` (0.015), because
-// other things sit on them (the bicycle; a manhole cover, which is at `MARK_Y` in a junction box) and
+// other things sit on them (the bicycle; a manhole cover, just over `MARK_Y` in a junction box) and
 // because 0.01 is taken: the asphalt patches (`PATCH_Y` in city/asphaltpatch.js) are there, and a
 // patch landing on a bike lane at the same height was the z-fight this level is chosen to avoid.
 
@@ -553,7 +553,7 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
   // dividers"). It carries the median through the junction as one line instead of a row of
   // separate planters. Running bond in courses along the strip, each sett its own shade with the
   // asphalt in the joints, and a pale soldier course down both long edges. At `FILL_Y` so a manhole,
-  // at `MARK_Y`, lies on top. The strip runs `CAP` under each island so its square end is hidden by
+  // just over `MARK_Y`, lies on top. The strip runs `CAP` under each island so its square end is hidden by
   // the island's rounded nose rather than leaving two triangles of asphalt beside it.
   //
   // Where two main roads cross, both strips pass through one box. Two worn surfaces on one plane
