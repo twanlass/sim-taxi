@@ -44,6 +44,8 @@ const query = `?seed=${KIT_SEED}&run=${KIT_SEED}&dev&matlite=on&msaa=off&ao=on&g
 const dryQuery = `${query}&holiday=off`;
 const { browser, page } = await openGame({ base, query: dryQuery, width: 852, height: 393, dpr: 2, adapter: arg('adapter', 'hardware') });
 await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000 });
+// The warm-up shows and hides the garage's room itself, so the bake reads the scene after it.
+await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').length, null, { timeout: 240000 });
 await page.waitForTimeout(Number(arg('wait', '4000')));
 // The roadworks crew (game/roadwork.js `buildWorkers`) is built per zone, a minute or more into a
 // run, so the scene never has a worker in it at the bake. The native app draws them by cloning this
@@ -78,11 +80,12 @@ await page.evaluate(() => {
 });
 // The rest of the shop's parts (Game/PartsMesh.swift), the same way. The sombrero goes on first, by itself:
 // it hangs off whatever is on the roof, and the app wants it on the bare one. Two things differ from the
-// web's: the glove's coil and the goose's neck are put back straight, as they are built, since the app
+// web's: the glove's coil, the seat's and the goose's neck are put back straight, as they are built, since the app
 // bends them itself, and an arc's eight bolts are a node each, where the web draws a run of one geometry.
 await page.evaluate(async () => {
   const { traffic, scene, magnet, ejector } = window.__taxi;
   const { gloveSpringGeometry } = await import('/src/geometry/boxingglove.js');
+  const { seatSpringGeometry } = await import('/src/geometry/ejectorseat.js');
   const { gooseNeckGeometry } = await import('/src/geometry/rooftoys.js');
   const { markEmissive } = await import('/src/game/bloom.js');
   const taxi = scene.getObjectByName('taxi');
@@ -93,7 +96,8 @@ await page.evaluate(async () => {
   traffic.setTaxiParts(none);
   const hat = taxi.getObjectByName('taxi-part-sombrero');
   if (hat.parent !== taxi) throw new Error('kit: the sombrero is not on the roof');
-  for (const [name, make] of [['taxi-part-glove-spring', gloveSpringGeometry], ['taxi-part-goose-neck', gooseNeckGeometry]]) {
+  for (const [name, make] of [['taxi-part-glove-spring', gloveSpringGeometry], ['taxi-part-seat-spring', seatSpringGeometry],
+    ['taxi-part-goose-neck', gooseNeckGeometry]]) {
     const bent = taxi.getObjectByName(name).geometry;
     const straight = make();
     if (bent.attributes.position.count !== straight.attributes.position.count) throw new Error(`kit: ${name} is not fitted`);
@@ -128,6 +132,11 @@ await page.evaluate(async () => {
   const flame = ejector.flame[0].parent;
   flame.visible = false;
   scene.add(flame);
+  // The air behind them has no shape until somebody flies. The app lays it out itself, by the order of its
+  // corners, so any triangles will do here as long as they are triangles.
+  const { position } = ejector.stream.geometry.attributes;
+  for (let i = 0; i < position.count; i++) position.setXYZ(i, Math.floor(i / 5), i % 5, (i % 5) ** 2 * 0.1);
+  ejector.stream.geometry.computeVertexNormals();
 });
 // A café table on the square swaps its geometry for one without stools once it is hit (`spent` in
 // game/streetprops.js). The app shows and hides nodes, so each gets the bare table beside it, hidden.

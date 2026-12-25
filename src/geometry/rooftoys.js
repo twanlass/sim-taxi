@@ -10,7 +10,7 @@ import { mirrorBallGeometry } from './mirrorball.js';
 //
 // The back of the roof is one spot, and the goose, the ball and the ejector seat share it: one at a time
 // (Tyler, 2026-12-25; `spot` in game/upgrades.js). The taxi sign keeps the front, and the sombrero goes on
-// top of whatever is there, the goose's head first. The holidays' Santa hat comes off for any of them.
+// top of whatever is there: the goose's head, or the head of whoever is in the seat. The holidays' Santa hat comes off for any of them.
 
 /** Where the back of the roof is, and the front, along the car. */
 export const ROOF_BACK = -0.42;

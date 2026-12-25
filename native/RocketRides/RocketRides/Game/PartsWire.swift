@@ -137,6 +137,14 @@ final class PartsWire {
         slides.fire(taxi)
     }
 
+    /// The air behind an ejected rider, for the renderer: laid out in the world, a new shape every frame.
+    private var streamVersion = 0
+    func patches() -> [TaxiPatch] {
+        guard let laid = ejector.stream else { return [] }
+        streamVersion += 1
+        return [TaxiPatch(name: "eject-stream", positions: laid, version: streamVersion)]
+    }
+
     func reset() {
         magnet.reset()
         ejector.reset()
@@ -164,10 +172,17 @@ final class PartsWire {
             game.camera.kickShake(BUMP_SHAKE * 0.7)
             game.onSound?(.haptic("bump"))
         }
-        // The seat fires: smoke round the hatch, a kick, a trail behind them, and dust where they go in.
+        // Somebody lands in the seat: a small thump. No sound until there is a recording of one.
+        ejector.onSit.append { [unowned game] at in
+            game.fx?.dust.burst(at.x, at.z, 0, 5, 0.3, y: at.y - 0.3)
+            game.camera.kickShake(BUMP_SHAKE * 0.5)
+            game.onSound?(.haptic("bump"))
+        }
+        // It fires: a ring of smoke and sparks round the bang, a kick, smoke under them, and dust where they go in.
         ejector.onLaunch.append { [unowned game] at in
-            game.fx?.dust.burst(at.x, at.z, 0, 10, 0.45, y: at.y)
-            game.camera.kickShake(BUMP_SHAKE * 0.8)
+            game.fx?.dust.burst(at.x, at.z, 0, 22, 0.95, ring: 0.8, linger: 1.1, y: at.y)
+            game.fx?.sparks.burst(at.x, at.y + 0.2, at.z, game.traffic.taxi.yaw + Double.pi, 14, 8, floor: ROAD_Y)
+            game.camera.kickShake(BUMP_SHAKE * 1.5)
             game.onSound?(.haptic("bump"))
         }
         ejector.onPuff.append { [unowned game] at in game.fx?.dust.burst(at.x, at.z, 0, 1, 0.22, linger: 0.7, y: at.y - 0.4) }

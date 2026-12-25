@@ -120,6 +120,22 @@ final class FarePerson {
         scale = 1
         hang()
     }
+    /// Sitting in the ejector seat (Ejector.swift), limbs only: the caller owns where the figure is and how
+    /// it is turned. `wind` 0..1 takes the hands off the seat and up in the air, and `tuck` 0..1 balls them
+    /// up for the somersault on the way in.
+    func perch(_ t: Double, _ wind: Double = 0, _ tuck: Double = 0) {
+        let kick = 0.1 * sin(t * 7) * (0.3 + wind) * (1 - tuck)
+        legL = Euler(-1.45 - 0.6 * tuck + kick, 0, -0.1)
+        legR = Euler(-1.45 - 0.6 * tuck - kick, 0, 0.1)
+        let up = wind * (1 - tuck)
+        let raise = -0.3 - 2.4 * up - 1.0 * tuck
+        armL = Euler(raise + 0.2 * up * sin(t * 11), 0, -0.22 - 0.2 * up)
+        armR = Euler(raise + 0.2 * up * sin(t * 9.6 + 1.3), 0, 0.22 + 0.2 * up)
+        bend(1.3 + 0.8 * tuck, 1.3 + 0.8 * tuck, -0.35 - 0.8 * tuck, -0.35 - 0.8 * tuck)
+        chest = Euler(0.55 * tuck - 0.06 * wind, 0, 0.05 * wind * sin(t * 5))
+        scale = 1
+        hang()
+    }
     /// Person.swift's `dive`, the two halves of it a rider is ever in: 'down' (`k` seconds lying there) and
     /// 'rise' (`k` 0..1), which finishes with the feet further on than they lay (RiderFall.swift).
     func dive(_ phase: String, _ k: Double = 0) {

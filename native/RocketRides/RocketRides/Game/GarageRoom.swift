@@ -182,7 +182,7 @@ final class GarageRoom {
         sign = ["garage-room-neon", "garage-room-neon-wash"].compactMap { kit.node($0) }
         var hung: [String: KitNode] = [:]
         for (id, name) in [("bar", "taxi-part-bar"), ("engine", "taxi-part-motor"), ("glove", "taxi-part-glove"), ("magnet", "taxi-part-magnet"),
-                           ("eject", "taxi-part-hatch"), ("goose", "taxi-goose"), ("disco", "taxi-disco"), ("sombrero", "taxi-part-sombrero")] {
+                           ("eject", "taxi-eject"), ("goose", "taxi-goose"), ("disco", "taxi-disco"), ("sombrero", "taxi-part-sombrero")] {
             hung[id] = kit.node(name, under: taxi)
         }
         parts = hung

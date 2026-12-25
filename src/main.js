@@ -1722,12 +1722,13 @@ scene.add(magnet.beam);
 const MAGNET_SPARK = new THREE.Color(PALETTE.magnetZap);
 markEmissive(magnet.zap, 'flame');
 markEmissive(magnet.beam, 'flame');
-// The ejector seat (shop part `eject`, game/ejector.js): riders leave through the roof, on fire.
+// The ejector seat (shop part `eject`, game/ejector.js): riders ride on the roof, and leave it on fire.
 const ejector = createEjector({
-  taxi: traffic.taxi, group: traffic.taxiGroup, roofY: TAXI_ROOF_Y, fitted: () => wornParts.eject > 0,
-  heightAt, setHatch: traffic.setTaxiHatch,
+  taxi: traffic.taxi, group: traffic.taxiGroup, frame: traffic.seatFrame, roofY: TAXI_ROOF_Y, fitted: () => wornParts.eject > 0,
+  heightAt, setSeat: traffic.setTaxiSeat,
 });
-for (const tongue of ejector.flame) markEmissive(tongue, 'flame');
+scene.add(ejector.stream);
+for (const tongue of [...ejector.flame, ...ejector.blast]) markEmissive(tongue, 'flame');
 const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, {
   race: riderRace,
   waves: () => (wavesOn() ? waves : null),
@@ -4539,10 +4540,17 @@ const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.d
   ballAt: (out) => discoBall?.getWorldPosition(out), sun: sun.position,
   // Night off the sun's own power, as the helicopter's searchlight reads it; a storm by the headlights.
   dark: () => Math.max(1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6), taxiNow ? runningLightsAt(traffic.taxi.x, traffic.taxi.z) : runningLevel) });
-// The seat fires: smoke round the hatch, a kick, a trail behind them, and dust where they go in.
+// Somebody lands in the seat: a small thump. No sound until there is a recording of one.
+ejector.listen('sit', ({ x, y, z }) => {
+  dust.burst(x, z, 0, 5, 0.3, { y: y - 0.3 });
+  controller.kickShake(BUMP_SHAKE * 0.5);
+  haptic('bump');
+});
+// It fires: a ring of smoke and sparks round the bang, a kick, smoke under them, and dust where they go in.
 ejector.listen('launch', ({ x, y, z }) => {
-  dust.burst(x, z, 0, 10, 0.45, { y });
-  controller.kickShake(BUMP_SHAKE * 0.8);
+  dust.burst(x, z, 0, 22, 0.95, { y, ring: 0.8, linger: 1.1 });
+  sparks.burst(x, y + 0.2, z, traffic.taxi.yaw + Math.PI, 14, 8, { floor: ROAD_Y });
+  controller.kickShake(BUMP_SHAKE * 1.5);
   haptic('bump');
 });
 ejector.listen('puff', ({ x, y, z }) => dust.burst(x, z, 0, 1, 0.22, { y: y - 0.4, linger: 0.7 }));
@@ -12512,7 +12520,7 @@ window.__taxi = {
     let near = null;
     let best = Infinity;
     for (const car of traffic.cars) {
-      if (car.crashed) continue;
+      if (car.crashed || car === taxi) continue;
       const d = Math.hypot(car.x - taxi.x, car.z - taxi.z);
       if (d < best) { best = d; near = car; }
     }

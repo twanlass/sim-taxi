@@ -5167,7 +5167,7 @@ run. There are no levels.
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $120 |
 | Boxing glove `glove` | useful | punches cars out of the way | $200 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $200 |
-| Ejector seat `eject` | fun | riders leave through the roof, from further off | $150 |
+| Ejector seat `eject` | fun | riders sit on the roof, and are fired off it from further off | $150 |
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $150 |
 | Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $90 |
 | Disco ball `disco` | fun | the sidewalks dance | $60 |
@@ -5315,13 +5315,21 @@ magnet is live, flares as a rider lands, and stutters out for about a second and
 That gap is only for show, and a rider in reach during it is still taken. The clock, the pay and the
 drop-off ring are the ordinary ride's. Robbers, who start their ride in the cab, still use the door.
 
-**The ejector seat** (`eject`, `game/ejector.js`) is a red hatch in the back of the roof
-(`geometry/ejectorseat.js`). The drop-off fires from 14 units off the junction (`EJECT_REACH`, against
-9.6): the lid flips up, and the rider goes out through it with a small flame under them, over in an arc
-clear of the roofs, and down through the top of the building on their corner in a puff of dust. Where
-that corner is a park or a plaza they come down on the kerb and walk off, as they do off the magnet
-(`game/riderfall.js`). With the magnet on as well, they are fired off the magnet. Robbers are not
-ejected: the arrest needs them on the kerb.
+**The ejector seat** (`eject`, `game/ejector.js`) is a red bucket seat on a coil spring at the back of
+the roof (`geometry/ejectorseat.js`), and riders ride up there in it (Tyler, 2026-12-25; it was
+[a hatch](gameplay-history.md#the-ejector-hatch-2026-12-25) first). At the kerb they run (`RUN`, 0.34 s), leap
+and turn one somersault onto it (`LEAP`, 0.6 s), which is as long as the run to the door takes, and the
+taxi never waits. Seated, the figure hangs off the seat itself: it goes over jumps with the car, the crash
+replay's tape has it, and over about 17 u/s the hands go up.
+
+The drop-off fires from 14 units off the junction (`EJECT_REACH`, against 9.6). A burst of flame goes off
+under the seat, the seat shoots up on its spring and boings back down over a second (`seatPop`), and the
+rider goes up on a small flame of their own, `OVER` 11.5 units clear of the roofs, with three twisting
+strands of white air behind them (`drawStream`). They come down through the top of the building on their
+corner in a puff of dust. Where that corner is a park or a plaza they come down on the kerb and walk off,
+as they do off the magnet (`game/riderfall.js`). With the magnet on as well, the magnet is only reach: they
+still end up in the seat. Robbers use the door both ways: the arrest needs them on the kerb. The seat lies
+back flat while the taxi goes in and out of the garage, whose door is lower than its headrest.
 
 **The chrome wheels** (`tyres`) turn the handbrake drift into a power slide. Every taxi's drift pays one
 kick when the gas goes back down. With the wheels, a brake held on through the slide keeps charging it
@@ -5364,7 +5372,8 @@ beams are drawn through the air: Tyler ruled out god rays.
 `geometry/taxiparts.js`).
 
 **The sombrero** (`sombrero`) is a hat, and goes on top of whatever is up there: the goose's
-head, the ball, or the bare roof (`dressRoof`, `geometry/taxi.js`). The goose and the hatch slide the taxi sign
+head, the ball, the ejector seat's headrest (or the head of whoever is in it), or the bare roof
+(`dressRoof`, `geometry/taxi.js`). The goose and the seat slide the taxi sign
 forward to make room; the ball leans back out of its way. Any of the roof's parts takes the holidays'
 Santa hat off, and the sign it had pushed forward goes home: a sombrero's crown only hides it there.
 

@@ -25,7 +25,7 @@ const COLORS = {
 /** A card as laid out; the ones either side are the same card, smaller. */
 const CARD = { w: 140, h: 190, side: 0.66 };
 /** What the room should fit beside the cards, in world units: closer than the invoice left it. */
-const FRAME = { wide: 7, tall: 5.7, y: 2.72 };
+const FRAME = { wide: 7, tall: 6.2, y: 2.98 };
 const SETTLE = 110;       // ms a card has to stay in the middle before the taxi tries it on
 const SLOP = 7;           // px a finger may wander and still be a tap
 

@@ -35,14 +35,5 @@ export function createCardProps() {
   for (const [z, y] of [[-s, s], [0, 0], [s, -s]]) pip(1, y, z, [0, 0, Math.PI / 2]);
   for (const [x, z] of [[-s, s], [s, -s]]) pip(x, 1, z, [0, 0, 0]);
 
-  // The ejector seat on the taxi is a hatch in the roof, which on a card is a gray square. This is what is under it.
-  const seat = bench();
-  for (let i = 0; i < 5; i++) seat.ring(0.42, 0.075, C.steel, 0, -1.35 + i * 0.24, 0, { turn: [Math.PI / 2 + 0.12, 0, 0] });
-  seat.panel(1.3, 0.12, 1.1, 0.05, C.iron, 0, -0.2, 0);
-  seat.panel(1.3, 0.34, 1.15, 0.14, C.red, 0, 0.02, 0.05);
-  const back = seat.at(0, 0.1, -0.5, [-0.16, 0, 0]);
-  back.panel(1.3, 1.3, 0.32, 0.14, C.red, 0, 0.7, 0);
-  back.panel(0.74, 0.4, 0.3, 0.13, C.redDark, 0, 1.52, 0);
-  for (const x of [-0.36, 0.36]) back.panel(0.14, 1.2, 0.05, 0.02, C.hazard, x, 0.68, 0.17);
-  return [['eject', mesh(seat), [0.6, 0.35, 1]], ['repair', mesh(kit), [0.15, 0.25, 1]], ['dice', mesh(die), [0.65, 0.6, 1]]];
+  return [['repair', mesh(kit), [0.15, 0.25, 1]], ['dice', mesh(die), [0.65, 0.6, 1]]];
 }

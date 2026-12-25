@@ -33,7 +33,7 @@ final class FareSystem {
         var taxiHealth: () -> Double = { 1 }
         /// The rider magnet (Magnet.swift): it stands in for the run to the door and the hop out.
         var magnet: Magnet? = nil
-        /// The ejector seat (Ejector.swift): out through the roof at a drop-off, from further away.
+        /// The ejector seat (Ejector.swift): they ride on the roof, and are fired off it from further away.
         var ejector: Ejector? = nil
         /// Whether the disco ball is near enough to (x, z) to dance to (Disco.swift).
         var dancingAt: ((Double, Double) -> Bool)? = nil
@@ -475,11 +475,13 @@ final class FareSystem {
         fare.slot.destination.ring!.setWaypoint(false)
         fare.slot.destination.ring!.appear()
         fare.slot.marker.beginTransfer()
-        // Off the kerb by the rider magnet instead of on foot, and the door stays shut.
-        if let magnet = o.magnet, magnet.on(), !fare.scripted, let standing = fare.slot.passenger.standing {
-            fare.magnet = true
+        // Into the seat on the roof or off the kerb by the rider magnet, and the door stays shut.
+        let takes = ([o.ejector, o.magnet] as [RiderHold?]).compactMap { $0 }.first { $0.on() }
+        if let takes, !fare.scripted, let standing = fare.slot.passenger.standing {
+            fare.held = takes
             fare.boarding = nil
-            magnet.grab(standing, homeOf(fare.slot))
+            let pin = fare.slot.passenger
+            takes.grab(standing, homeOf(fare.slot), show: { [weak pin] in pin?.groupVisible = $0 })
         }
     }
     /// The world point a slot's figure is posed about: its kerb corner, at pavement height.
@@ -532,7 +534,7 @@ final class FareSystem {
     }
 
     private func clear(_ fare: Fare) {
-        if fare.magnet { o.magnet?.release(fare.slot.passenger.standing) }
+        fare.held?.letGo(fare.slot.passenger.standing)
         fare.slot.passenger.groupVisible = false
         fare.slot.destination.groupVisible = false
         fare.slot.marker.hide()
@@ -542,13 +544,15 @@ final class FareSystem {
     private func beginExit(_ slot: FareSlot, _ target2: Spot, _ taxiCar: Car, hold: Bool = false) -> FareFigure? {
         place(slot.passenger, target2.i, target2.j)
         // Switched off, they drop off the back and walk from where they land.
-        // With the ejector seat they go up instead, from wherever they were riding.
+        // With the ejector seat they go up instead.
         var drop: RiderDrop? = o.magnet?.release(slot.passenger.standing, homeOf(slot))
         if !hold, let ejector = o.ejector, ejector.on(), let standing = slot.passenger.standing {
             let centre = intersectionCentre(target2.i, target2.j)
             let corner = cornerFor(target2.i, target2.j)
             let inward = XZ(x: jsSign(corner.x - centre.x), z: jsSign(corner.z - centre.z))
-            drop = ejector.launch(standing, homeOf(slot), inward, drop)
+            drop = ejector.launch(standing, homeOf(slot), inward)
+        } else {
+            o.ejector?.letGo(slot.passenger.standing)
         }
         if drop == nil { slot.passenger.standing?.rest() }
         slot.passenger.groupVisible = true
@@ -567,7 +571,7 @@ final class FareSystem {
     /// A rider who gave up storms off swearing: out of the cab toward the kerb, or along the kerb.
     private func beginBail(_ fare: Fare, _ taxiCar: Car, keepDestination: Bool = false) {
         let slot = fare.slot
-        if fare.magnet { o.magnet?.release(slot.passenger.standing) }
+        fare.held?.letGo(slot.passenger.standing)
         let run: (dx: Double, dz: Double)
         if fare.stage == "riding" {
             slot.passenger.groupPosition = SIMD3(taxiCar.x, 0.12, taxiCar.z)

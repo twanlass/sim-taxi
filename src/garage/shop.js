@@ -2758,7 +2758,7 @@ const done = {
     }
   },
 };
-const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, cham: -0.42, glove: -0.8, magnet: 2.5, eject: 2.5, goose: -0.4, disco: 2.5, sombrero: -0.4 },
+const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, cham: -0.42, glove: -0.8, magnet: 2.5, eject: -0.5, goose: -0.4, disco: 2.5, sombrero: -0.4 },
   PAINT = { cham: 2 };
 function show(id, on) {
   if (PAINT[id]) {
@@ -3198,6 +3198,8 @@ addEventListener('resize', () => {
 });
 size();
 // One fixed shot. Only the lift turns.
+let tall = 0;
+const lookTall = new THREE.Vector3();
 const look = new THREE.Vector3(0, 2.45, 0),
   dir = new THREE.Vector3(0.6, 0.3, 1).normalize(),
   dist = 14.2;
@@ -3514,8 +3516,11 @@ function step(dt) {
     p.s.material.opacity = p.o * Math.min(1, u * 6) * (1 - u);
   }
   scene.updateMatrixWorld();
-  cam.position.copy(look).addScaledVector(dir, dist);
-  cam.lookAt(look);
+  // Up and back a little for the ejector seat, whose headrest is out of the picture otherwise.
+  tall += ((kit.eject.visible ? (kit.sombrero.visible ? 1.5 : 1) : 0) - tall) * (1 - Math.exp(-dt * 4));
+  lookTall.copy(look).addScaledVector(cam.up, tall * 0.45);
+  cam.position.copy(lookTall).addScaledVector(dir, dist * (1 + 0.1 * tall));
+  cam.lookAt(lookTall);
   cam.updateMatrixWorld();
   twin?.turnDisco(dt, cam.quaternion);
   shine(dt);

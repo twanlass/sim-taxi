@@ -1301,6 +1301,23 @@ export function createPerson({
   }
 
   /**
+   * Sitting in the ejector seat (game/ejector.js), limbs only: the caller owns where the figure is and how
+   * it is turned. `wind` 0..1 takes the hands off the seat and up in the air, and `tuck` 0..1 balls them up
+   * for the somersault on the way in.
+   */
+  function perch(t, wind = 0, tuck = 0) {
+    const kick = 0.1 * Math.sin(t * 7) * (0.3 + wind) * (1 - tuck);
+    legL.rotation.set(-1.45 - 0.6 * tuck + kick, 0, -0.1);
+    legR.rotation.set(-1.45 - 0.6 * tuck - kick, 0, 0.1);
+    const up = wind * (1 - tuck);
+    armL.rotation.set(-0.3 - 2.4 * up - 1.0 * tuck + 0.2 * up * Math.sin(t * 11), 0, -0.22 - 0.2 * up);
+    armR.rotation.set(-0.3 - 2.4 * up - 1.0 * tuck + 0.2 * up * Math.sin(t * 9.6 + 1.3), 0, 0.22 + 0.2 * up);
+    bend(1.3 + 0.8 * tuck, 1.3 + 0.8 * tuck, -0.35 - 0.8 * tuck, -0.35 - 0.8 * tuck);
+    chest.rotation.set(0.55 * tuck - 0.06 * wind, 0, 0.05 * wind * Math.sin(t * 5));
+    group.scale.setScalar(1);
+  }
+
+  /**
    * Diving clear of the taxi (game/scatter.js): a flat-out dive along the figure's +Z, a beat face
    * down on the ground, and a scramble back up. `phase` is 'fly' (`k` 0..1 through the air),
    * 'down' (`k` seconds lying there) or 'rise' (`k` 0..1). The origin stays at the feet through the
@@ -1378,7 +1395,7 @@ export function createPerson({
     group, meshes, highlight, setRobber, setSanta, setLuggage,
     wave: hung(wave), board: hung(board), run: hung(run), hopIn: hung(hopIn), exit: hung(exit),
     bail: hung(bail), rest: hung(rest), idle: hung(idle), flee: hung(flee), surrender: hung(surrender),
-    dive: hung(dive), dangle: hung(dangle), dance: hung(dance),
+    dive: hung(dive), dangle: hung(dangle), perch: hung(perch), dance: hung(dance),
     setOpacity, dribble, shoot, chase, watch, tumble, skate, ride, iceSkate, iceTrick, footAt, plantFoot, walk, stand,
   };
 }
