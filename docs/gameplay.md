@@ -5221,7 +5221,8 @@ The game's LUT is off in here unless that panel turns it on.
 lofted with a fraction of the triangles, so the bonnet, the boot, the bowed cab, the bull bar, the motor
 and the wheels are the ones the player just bought. Its four doors are panels of their own (`doorParts`),
 standing off the body with a dark gap round them like the bonnet and the boot, and merged into the shell so they
-cost no draw call. Whatever has to be read at play zoom is drawn thicker
+cost no draw call. When a rider gets in, the back one swings open as the same panel with an inside and a
+window frame (`openDoor`), over a dark way in. Whatever has to be read at play zoom is drawn thicker
 than it is. Its proportions are the `STREET` numbers, tuned on the taxi bench (`taxibench/`, a page with
 both cars side by side and a slider each).
 

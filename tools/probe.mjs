@@ -5323,7 +5323,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // take its own with it: eight. And the two wing mirrors (geometry/mirrors.js), one mesh a side
       // so a flank hit can take one: ten. And what the garage bolts on (geometry/taxiparts.js), on the
       // shell's material whether fitted or not: the bar, the motor and four dress wheels, sixteen.
-      moved.filter(Boolean).length === 16
+      // And the two back doors that swing open for a rider (`openDoor`, geometry/streettaxi.js): eighteen.
+      moved.filter(Boolean).length === 18
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -13907,8 +13908,8 @@ function rideToPickup() {
         const open = doorMesh.doors.find((p) => p.parent.scale.x > 0);
         trials += 1;
         if (!open) { wrong += 1; continue; }
-        open.localToWorld(freeEnd.set(-0.78, 1, 0));
-        open.localToWorld(hingeAt.set(0, 1, 0));
+        open.parent.localToWorld(freeEnd.set(-0.78, 1, 0));
+        open.parent.localToWorld(hingeAt.set(0, 1, 0));
         const toward = (v) => v.x * from.x + v.z * from.z;
         if (!(toward(freeEnd) > toward(hingeAt) + 0.3)) wrong += 1;
         const gap = doorMesh.doorGaps.find((g) => g.scale.x > 0);
