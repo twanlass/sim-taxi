@@ -154,6 +154,7 @@ import {
 import { createParcelPad, PAD_R } from '../src/geometry/parcelpad.js';
 import { createRivalMesh, underglowGeometry, createPulse, pulseStep, createRace, COUNT_STEP as RACE_COUNT_STEP, ROCKET_COUNT, COUNTDOWN as RACE_COUNTDOWN } from '../src/game/race.js';
 import { createHydraulics, LIFT_MIN, LIFT_MAX } from '../src/game/hydraulics.js';
+import { scrapePaint } from '../src/garage/scrapes.js';
 import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
 import { createLocoFlame, setFlameStyle } from '../src/game/locoflame.js';
 import { createParcel, PARCEL_CENTRE_Y } from '../src/geometry/parcel.js';
@@ -10123,6 +10124,20 @@ function rideToPickup() {
       && m.customProgramCacheKey().endsWith('-chips');
   });
   check('the chips patch the shell\'s and both lids\' shaders, under a key of their own', patchOk);
+  // The garage's own version of that paint (garage/scrapes.js), laid over the same patch.
+  const lifted = createTaxiMesh().group.getObjectByName('taxi-shell').material;
+  const streetKey = lifted.customProgramCacheKey();
+  const wear = scrapePaint(lifted);
+  const lib = THREE.ShaderLib[lifted.isMeshPhongMaterial ? 'phong' : 'lambert'];
+  const scraped = { vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader,
+    uniforms: THREE.UniformsUtils.clone(lib.uniforms), defines: {} };
+  lifted.onBeforeCompile(scraped, null);
+  wear(0.7);
+  const wornTo = scraped.uniforms.uWorn.value;
+  wear(0);
+  check('the garage scrapes the paint under a key of its own, and a repair takes it all off',
+    scraped.fragmentShader.includes('scrape(q - vec2(') && lifted.customProgramCacheKey() !== streetKey
+      && wornTo === 0.7 && scraped.uniforms.uWorn.value === 0);
 
   dDamage.reset();
   dTaxi.hp = TAXI_HP;
