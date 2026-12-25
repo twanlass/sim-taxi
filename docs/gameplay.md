@@ -871,12 +871,13 @@ grown past the shoulders with a bedroll wider than the head it was invisible at 
 
 ## The week
 
-**The title has two ways in** (Tyler, 2026-11-04): **Story** plays the week below, and **Arcade** is
-the endless run — no clock, no target, ended only by a wreck, a bust or the rating, ranked on the
-endless score table. The pick is remembered on the device (`simtaxi.mode`), so Play again plays the
-same mode (`chooseMode` in main.js). Demo mode keeps the one Play. `?modes=classic` is the one Play.
-In the iOS app, an Arcade run's cash also goes to a Game Center leaderboard, all-time, opened from
-**Scores** on the title menu ([ios.md](ios.md#game-center)).
+**Story is off the title** (Tyler, 2026-12-25): the menu has one **Play**, and it is Arcade's
+[shifts](#survival-waves), ended by a missed quota, a wreck or a bust and ranked on the endless score
+table (`modeAtBoot` in `game/days.js`). The dispatch story before the first run stays. `?story=classic`
+brings back the two ways in, **Story** (the week below) and **Arcade**, with the pick remembered on the
+device (`simtaxi.mode`), and `?day=mon` plays that day of Story. The week's code goes once the shifts
+have proved themselves. In the iOS app, an Arcade run's cash also goes to a Game Center leaderboard,
+all-time, opened from **Scores** on the title menu ([ios.md](ios.md#game-center)).
 
 **The game is a week of days, and each day is one shift** (`game/days.js`, Tyler, 2026-10-31). A
 day has its own clock, an **earnings target**, a floor on [the difficulty ramp](difficulty.md)
@@ -3262,8 +3263,8 @@ still open (Tyler, 2026-11-30: "might just be timed shifts").
   (`PALETTE.roboDown`), a shower of sparks as it goes down and a pop every half second after, the pod
   lurched over onto one side on a spring (twitching at each spark), its route line gone, and its
   claim dropped so that rider is free for the taxi or another robo-taxi, clock running again. A rider
-  already aboard stays aboard and the ride carries on when it comes back up. The taxi's own stall
-  after a ram is the cost.
+  already aboard pops out onto the kerb for the taxi to take ([robo-taxis](#robo-taxis),
+  `?robospill=classic` keeps them riding). The taxi's own stall after a ram is the cost.
 
 Every number is a first guess, for tuning by playing. `?share=classic` is the race without any of it.
 
@@ -3278,11 +3279,27 @@ value.
 The city council's driverless cabs (game/robotaxi.js, body in geometry/robotaxi.js): two of them,
 on the map from the first drop-off, and they **take your riders**. `?robotaxi=classic` turns them
 off; `?robotaxi=soon` brings them on from the start. In Story they stay off the road on every day of the week, because they
-roll out at Monday's buzzer ([the week](#the-week), days.js `robo`). **Arcade has none for now**
-(Tyler, 2026-12-05: "hide robos for now, keep em for story mode"), so its [rider race](#the-rider-race)
-is the kerb of three, their patience and the walk-offs, with no lock-ons, no first-lock camera tour
-and no Snatched!; `?arcaderobos=classic` puts them back as the race had them. `soon` overrides both
-the day and the mode.
+roll out at Monday's buzzer ([the week](#the-week), days.js `robo`). **In Arcade the shifts bring
+them** (Tyler, 2026-12-24: "ramp them + make them more agro as time goes on"): none for the first
+three shifts, one from shift 4, and one more every shift after up to four (`SHIFT_ROBOS`,
+`shiftRobos` in game/robotaxi.js, read off `waves.state.wave` by main.js). Each shift also makes the
+whole fleet keener, the ones already out included: 0.12 more of `ROBO_SPEED` per shift from the
+race's 1.42, capped at 1.8 (an ordinary car's cruise, so they never tailgate traffic), and the
+all-way-stop halt cut by 15% of a car's a shift, down to 40% of it. Going back below shift 4 sends
+them off the road the way a surplus one leaves. `?wave=4` opens Arcade on shift 4 to test them. Off duty, in the break between shifts, they cruise
+and take nobody (`offDuty`), because the break's board belongs to its race or robbery. It is a rule of the shift, never of the taxi. All
+first guesses, for tuning. `?shiftrobos=classic` is Arcade with none, as it was from 2026-12-05;
+`?arcaderobos=classic` is the older race, with them on from the first drop-off. `soon` overrides the
+day and the mode.
+
+**Ram one with a rider in it and the rider pops out** (Tyler, 2026-12-24: "We should have the rider
+pop out so you can steal em"). The rider aboard, or one still climbing in, hops out of the stood-down
+robo-taxi onto the nearest free kerb corner (`robotSpill` in game/fares.js, never their own
+drop-off), on the delivered rider's hop and run, and joins the board once they land (about a second)
+as an ordinary waiting rider on the same trip, same drop-off and price. Whoever gets there first has
+them: the taxi, or another robo-taxi. Picking one up lands **Snatched!** (`fare.spilled`), the same
+half step as beating a lock-on. Writing one off with a rider in it spills them the same way. With
+nowhere free to land them, the rider stays aboard as before. `?robospill=classic` keeps them aboard.
 
 **What one is.** A guest car in traffic wearing a pod with no front or back, drawn at the taxi's
 size (`ROBO_SCALE`, the taxi's 1.18) so it reads as a little minivan rather than a small car: an elongated box with
@@ -5223,8 +5240,9 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **The chameleon is patience and not a fare multiplier.** A multiplier pays for itself, which makes
   buying it first the only right answer.
 
-**All of the prices are a first guess** and the first thing to tune. `TEST_PRICE` in `game/upgrades.js`
-puts one price on every part and roll for testing.
+**All of the prices are a first guess** and the first thing to tune. For testing, the **$1 store** row on the settings
+page (hidden until five taps on the heading) makes every part, roll and repair $1 (`dollarStore` in
+`game/upgrades.js`). A run with it on is never ranked.
 
 **Who pays.** In Story the wallet is the cash banked by earlier days plus this shift's, and the bank
 goes first. Money spent out of the shift still counts toward the day's target and the score

@@ -9,6 +9,8 @@ final class ShiftBar {
     private(set) var label = ""
     private(set) var accessibilityLabel = ""
     private(set) var isBreak = false
+    /// A timed shift short of its quota with the buzzer close: the label goes red and pulses.
+    private(set) var isLate = false
     /// The fill's width and the taxi's place, 0...1.
     private(set) var fraction = 0.0
     /// Notch positions along the track, 0...1 (one between each pair of riders).
@@ -28,10 +30,11 @@ final class ShiftBar {
 
     /// `shift` 1-based, `done` drop-offs made of `quota`; `breakSecs` > 0 while the break counts
     /// down to `shift` (the bar then shows the shift just cleared, full).
-    func set(shift: Int, done: Int, quota: Int, breakSecs: Int = 0) {
-        label = breakSecs > 0 ? "Shift \(shift) in \(breakSecs)" : "Shift \(shift)"
+    /// `clock` is a timed shift's whole seconds left, nil for none.
+    func set(shift: Int, done: Int, quota: Int, breakSecs: Int = 0, clock: Int? = nil) {
+        (label, isLate) = ShiftBar.label(shift: shift, done: done, quota: quota, breakSecs: breakSecs, clock: clock)
         isBreak = breakSecs > 0
-        accessibilityLabel = breakSecs > 0 ? "Break: shift \(shift) in \(breakSecs) seconds" : "Shift \(shift): \(done) of \(quota) riders"
+        accessibilityLabel = breakSecs > 0 ? "Off duty: shift \(shift) in \(breakSecs) seconds" : "Shift \(shift): \(done) of \(quota) riders"
         if quota == shownQuota && done == shownDone { return }
         let fresh = quota != shownQuota || done < shownDone
         if quota != shownQuota {
@@ -45,9 +48,20 @@ final class ShiftBar {
         shownQuota = quota
         shownDone = done
     }
+    /// How long before a timed shift's buzzer a shift still short of its quota warns.
+    static let LATE_SECS = 20
+    /// The bar's words, and whether they are the warning. Riders past the quota show as "+N".
+    static func label(shift: Int, done: Int, quota: Int, breakSecs: Int, clock: Int?) -> (String, Bool) {
+        if breakSecs > 0 { return ("Off duty · \(breakSecs)", false) }
+        guard let clock else { return ("Shift \(shift)", false) }
+        let time = "\(clock / 60):\(clock % 60 < 10 ? "0" : "")\(clock % 60)"
+        if clock <= LATE_SECS && done < quota { return ("\(time) · \(quota - done) more!", true) }
+        return ("Shift \(shift) · \(time)\(done > quota ? " +\(done - quota)" : "")", false)
+    }
     func reset() {
         shownQuota = -1
         shownDone = -1
         label = ""
+        isLate = false
     }
 }

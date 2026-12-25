@@ -156,7 +156,7 @@ import { createStreetProps, planStreetProps, planSquareProps, SQUARE_KINDS } fro
 import { createFire } from './game/fire.js';
 import { createGarbage, planTrashPiles, PROP_KEEP_OUT } from './game/garbage.js';
 import { createPlow, PLOWED } from './game/plow.js';
-import { createRoboTaxis } from './game/robotaxi.js';
+import { createRoboTaxis, shiftRobos } from './game/robotaxi.js';
 import { createRideShare } from './game/rideshare.js';
 import { createRoboDebug } from './game/robodebug.js';
 import { createRace, WIN_PAY, LOSE_COST, TANK_FLOOR, COUNT_STEP, COUNTDOWN } from './game/race.js';
@@ -200,7 +200,7 @@ import {
 import * as difficulty from './game/difficulty.js';
 import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATHER } from './game/waves.js';
 import { createBreakEvents } from './game/breakevents.js';
-import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank } from './game/days.js';
+import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
 import { armored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
 import { createGarageShop } from './game/garageshop.js';
 import { showDayCard } from './game/daycard.js';
@@ -1598,7 +1598,8 @@ const ratingOn = new URLSearchParams(window.location.search).get('rating') !== '
 // own (SHIFT_TABLE), which every read and write of the scores below goes through.
 //
 //
-// Two ways to play, picked on the title (Tyler, 2026-11-04): **Story** is the week — the shift is a
+// The title's one Play is **Arcade**, the shifts (Tyler, 2026-12-25: "we're cutting story mode").
+// `?story=classic` is the two ways to play that were picked there (Tyler, 2026-11-04): **Story** is the week — the shift is a
 // day (game/days.js), with its own clock, an earnings target, a difficulty floor and its events —
 // and **Arcade** is the endless run, ended only by a wreck, a bust or the rating, on the old score
 // table. The pick is remembered (`MODE_KEY`), so Play again, which skips the title, plays the same
@@ -1652,9 +1653,18 @@ function planShift(day, mode) {
   if (mode === 'arcade') return null;
   return day?.seconds ?? SHIFT_SECONDS;
 }
+// `?wave=N`: Arcade opens on shift N, for testing what arrives late (robo-taxis from 4). It always
+// opens Arcade, whatever mode was played last, and the run is unranked. The opening rider still
+// comes first and starts that shift's clock. Not `?shift=`: Story owns that one.
+const startWave = (() => {
+  const n = Math.floor(Number(new URLSearchParams(window.location.search).get('wave')));
+  return Number.isFinite(n) && n > 1 ? n : 1;
+})();
 let runMode = (() => {
-  if (new URLSearchParams(window.location.search).has('day')) return 'story';
-  try { return weekStore?.getItem(MODE_KEY) === 'arcade' ? 'arcade' : 'story'; } catch { return 'story'; }
+  if (startWave > 1) return 'arcade';
+  // A still and a scripted demo are neither: they keep the plain shift Story gives them.
+  if (shot || demo.on()) return 'story';
+  return modeAtBoot(window.location.search, weekStore);
 })();
 let today = planDay(runMode);
 let shiftSeconds = planShift(today, runMode);
@@ -1694,14 +1704,18 @@ const timedShiftClassic = new URLSearchParams(window.location.search).get('timed
 const waves = createWaves({
   ...(waveBreakClassic ? { breather: BREATHER, holdClocks: false } : {}),
   timed: !timedShiftClassic,
+  start: startWave,
 });
 const wavesOn = () => riderRace() && !arcadeClassic;
+// `?wave=N`: Arcade opens on shift N, for testing what arrives late (robo-taxis from 4). The
+// tutorial rider still comes first and starts that shift's clock. Not `?shift=`: Story owns it.
 // Story's set pieces stay in Story (Tyler, 2026-12-05: "the bank robbery and the street racer, we
 // shouldn't spawn these during arcade mode"). Arcade is the kerb and nothing else: no bank rider
 // (so no robbery), no violet racer. Live, because the title picks the mode after this is built.
 // `?arcadeevents=classic` lets both turn up in Arcade as they did.
 const arcadeEventsClassic = new URLSearchParams(window.location.search).get('arcadeevents') === 'classic';
-const storyOnlyEvents = () => runMode === 'arcade' && !arcadeEventsClassic;
+// Demo mode scripts a robbery of its own, and can be switched on from an Arcade title.
+const storyOnlyEvents = () => runMode === 'arcade' && !arcadeEventsClassic && !demo.on();
 // ...except off duty (Tyler, 2026-12-24: "in between shifts, we bring back the world events"): each
 // break between timed shifts offers one of them (game/breakevents.js). `?breakevents=classic` is
 // breaks with the garage and nothing else.
@@ -2080,6 +2094,9 @@ const classicRobberyCam = new URLSearchParams(window.location.search).get('robbe
 const bankFare = robberyIntro && new URLSearchParams(window.location.search).get('bankfare') !== 'classic';
 // Playtest shortcut: start every run on the getaway. Unranked — see `isRankedRun`.
 const GETAWAY_NOW = new URLSearchParams(window.location.search).get('getaway') === 'now';
+// One city in seven has nowhere to put a bank (11 of 80 sampled), which would leave the shortcut doing
+// nothing. A random city loads again for another; a pinned one is the city that was asked for.
+if (GETAWAY_NOW && !city.bank && !seedPinned && !shot) window.location.reload();
 const robbery = city.bank && !shot
   ? createRobbery({
     site: city.bank,
@@ -3132,6 +3149,14 @@ const roboParam = new URLSearchParams(window.location.search).get('robotaxi');
 // mode"), so its rider race is three riders, patience and walk-offs, with nobody to lock on.
 // `?arcaderobos=classic` puts them back on Arcade's road as the race had them.
 const arcadeRobos = new URLSearchParams(window.location.search).get('arcaderobos') === 'classic';
+// ...until the shifts bring them (Tyler, 2026-12-24): Arcade's shifts roll them out from shift 4,
+// one more and a little keener every shift after (robotaxi.js SHIFT_ROBOS). `?shiftrobos=classic`
+// keeps Arcade without them, as above.
+const shiftRobosOn = new URLSearchParams(window.location.search).get('shiftrobos') !== 'classic';
+const shiftFleet = () => (shiftRobosOn && wavesOn() ? shiftRobos(waves.state.wave) : null);
+// Ramming one with a rider aboard pops the rider out onto the kerb for the taxi to take (fares.js
+// `robotSpill`, Tyler, 2026-12-24). `?robospill=classic` leaves them riding.
+const roboSpill = new URLSearchParams(window.location.search).get('robospill') !== 'classic';
 // Ride share (game/rideshare.js, Tyler, 2026-11-29): a hidden tally of how the race is going. Your
 // drop-offs pull it your way by their combo, theirs push it back, and the fleet follows it — more
 // robo-taxis out while you are winning, fewer while you are not. Ramming or Big Air takes one out
@@ -3149,8 +3174,12 @@ const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   // brings them in on any day, for looking at them.
   blocked: () => Boolean(shot) || traffic.taxi.staged
     || (today !== null && !today.robo && roboParam !== 'soon')
-    || (runMode === 'arcade' && !arcadeRobos && roboParam !== 'soon'),
+    || (runMode === 'arcade' && !arcadeRobos && !shiftFleet() && roboParam !== 'soon'),
   soon: roboParam === 'soon',
+  shiftFleet,
+  spill: roboSpill,
+  // Off duty between shifts the board is the break's (its race or robbery), not theirs.
+  offDuty: () => Boolean(shiftFleet()) && waves.breakLeft(fares.state.elapsed) > 0,
   race: riderRace,
   // The cyan pie over a car with a rider aboard; `?riders=classic` goes without, as before.
   occupiedPie: !ridersClassic,
@@ -7004,7 +7033,8 @@ function isRankedRun() {
   // calls `pinDifficulty` directly without touching the URL. Reading the live state catches both.
   // A shift pinned to any length but the shipped one is a different-sized run on the same table.
   // `?god` is a test mode, not a score: a run nothing can end never goes on the table or to Game Center.
-  return !shot && !GOD && !GETAWAY_NOW && pinnedCars === null && difficulty.getPinned() === null && !isFareClockPinned()
+  // Nor does one that shopped at the settings page's $1 store.
+  return !shot && !GOD && !GETAWAY_NOW && !settings.get().dollarStore && pinnedCars === null && difficulty.getPinned() === null && !isFareClockPinned() && startWave === 1
     && (shiftSeconds === null || shiftSeconds === (today?.seconds ?? SHIFT_SECONDS));
 }
 
@@ -9124,9 +9154,11 @@ const title = wantsTitle ? createTitleScreen(document.getElementById('title-scre
   sound: soundSwitch,
   settings,
   demo,
-  // Story or Arcade (`chooseMode`). `?modes=classic` is the one Play, playing whichever was last
-  // picked; demo mode keeps the one Play too, since it scripts a run of its own.
-  onChoose: new URLSearchParams(window.location.search).get('modes') === 'classic' || demo.on()
+  // One Play. `?story=classic` splits it into Story or Arcade (`chooseMode`), and with
+  // `?modes=classic` as well it is the one Play again, playing whichever was last picked. Demo mode
+  // has the one Play either way, since it scripts a run of its own.
+  onChoose: !storyKept(window.location.search)
+    || new URLSearchParams(window.location.search).get('modes') === 'classic' || demo.on()
     ? null : (mode) => {
       if (snowMismatch(mode)) {
         try { weekStore?.setItem(MODE_KEY, mode); } catch { /* the pick just isn't remembered */ }
@@ -10679,7 +10711,8 @@ function tick() {
       boardSound();
       // Beat a robo-taxi to the rider it had locked on to: a combo (COMBO_STEPS.snatch). Read before
       // the robots' next update, which is what lets go of the claim on a rider who has left the board.
-      if (riderRace() && robotaxis?.claimOf(fare)) landCombo('snatch');
+      // A rider tipped out of a rammed robo-taxi (`spilled`) is the same win, taken the hard way.
+      if (riderRace() && (robotaxis?.claimOf(fare) || fare.spilled)) landCombo('snatch');
       if (fare.santa) popLabel('Ho ho ho!');
       traffic.taxi.route = [];
       traffic.taxi.pendingTarget = null;
