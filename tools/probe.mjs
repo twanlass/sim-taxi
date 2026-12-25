@@ -3783,18 +3783,18 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('the goose honks at riders on the kerb and squawks at none of them', honk.honk === 1 && honk.squawk === 0 && honk.jaw > 0.5);
   }
 
-  // The mirror ball (game/disco.js): who is near enough to dance, and where its light may land.
+  // The mirror ball (game/disco.js): who is near enough to dance, and its tiles.
   {
     const taxi = { x: 0, z: 0, yaw: 0, staged: false, crashed: false };
     let on = true;
     const disco = createDisco({ scene: new THREE.Scene(), taxi, fitted: () => on });
     disco.update(1 / 60);
     const near = dancingAt(DANCE_REACH - 1, 0) && !dancingAt(DANCE_REACH + 1, 0);
-    const up = new THREE.Vector3(0, 1, 0).dot(new THREE.Vector3().fromBufferAttribute(disco.mesh.geometry.attributes.normal, 0));
+    const sparkling = disco.stars.mesh.visible;
     on = false;
     disco.update(1 / 60);
-    check('the mirror ball gets everyone near it dancing, lights the road face up, and stops when it comes off',
-      near && up > 0.99 && !dancingAt(1, 0) && !disco.mesh.visible && !disco.stars.mesh.visible);
+    check('the mirror ball gets everyone near it dancing and sparkles, and stops when it comes off',
+      near && sparkling && !dancingAt(1, 0) && !disco.stars.mesh.visible);
 
     // Its tiles: each one flat, facing out, and wound to be seen from outside. Hand-written triangles, so the
     // winding is worked out here (CLAUDE.md).
@@ -3811,28 +3811,6 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       if (n.distanceTo(new THREE.Vector3().fromBufferAttribute(normal, i + 1)) > 1e-6) bent += 1;
     }
     check('the mirror ball\'s tiles face out and each is one flat mirror', inside === 0 && bent === 0, `${inside} reversed, ${bent} bent`);
-
-    // Its light on a wall: a made-up block with a face 9 units up-screen of the road, set back inside its cell.
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(60, 8, 6));
-    wall.position.set(0, 4, -12.2);         // its +Z face is at -9.2, 0.2 inside the cell that ends at -9
-    setCityOccluders(wall);
-    on = true;
-    const lit = createDisco({ scene: new THREE.Scene(), taxi, fitted: () => on, walls: () => [wall] });
-    const m = new THREE.Matrix4(); const at = new THREE.Vector3(); const q = new THREE.Quaternion(); const s = new THREE.Vector3();
-    let onWall = 0; let adrift = 0;
-    for (let f = 0; f < 120; f++) {
-      lit.update(1 / 30);
-      for (let k = 0; k < lit.mesh.count; k++) {
-        lit.mesh.getMatrixAt(k, m); m.decompose(at, q, s);
-        if (s.x < 1e-6 || at.z > -8) continue;
-        const face = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
-        const off = at.z + 9.2;
-        if (face.z > 0.99 && off > 0.03 && off < 0.2 && at.y > 0 && at.y < 8) onWall += 1; else adrift += 1;
-      }
-    }
-    clearCityOccluders();
-    on = false; lit.update(1 / 60);
-    check('the mirror ball\'s spots climb a wall and lie flat on it', onWall > 100 && adrift === 0, `${onWall} on it, ${adrift} in the air`);
   }
 }
 

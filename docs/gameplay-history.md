@@ -1542,6 +1542,12 @@ the thumb did, refilled by drop-offs, packages, gas stations and long drifts. Ty
 worry that a fixed burst loses the feathering a hold gives ("agree. let's go back to the way loco
 was"), and asked for brake, gas and Loco in one row instead.
 
+## The disco ball's light spots (2026-12-25)
+
+The ball threw 14 coloured discs on the road, and then 30 that also climbed building walls and crossed car roofs,
+each the end of a beam followed through the city's height field. Cut the same day: flat ovals of colour on a sunlit
+street read as decals and not as light, however they moved (Tyler: "the projected effects aren't reading").
+
 ## Joystick mode's carving handbrake (2026-12-25)
 
 Until the slide on ice (`driftIce`), the held handbrake was a real brake for its first 0.2s and then

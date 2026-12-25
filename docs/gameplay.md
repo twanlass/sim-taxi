@@ -5344,13 +5344,11 @@ over the rear window. The taxi sign keeps its place. Riders on the kerb and the 
   the tiles reflect the room itself.
 - **Stars pop off it** (`game/sparkles.js`), the garage glint's four-point star at three times the ball's width,
   because the ball is about 8 pixels across at play zoom and no tile can be seen there.
-- **Its spots land on whatever is in the way**: 14 beams at the road, 16 higher ones at the walls. A spot that meets
-  a building climbs it, one that meets a car crosses its roof, and one that meets a tree, a lamp post or open water goes out.
-  `wallHit` (`game/sightline.js`) follows each beam through the city's height field to the wall's own plane.
-- **Stronger under a storm** (`dark` in `game/disco.js`): the spots go from 0.55 to 0.8 and the tiles' coloured lamps
-  come up. The same number follows the sun, for the day the game has a night again.
+- **Its coloured lamps come up under a storm** (`dark` in `game/disco.js`). The same number follows the sun, for
+  the day the game has a night again.
 
-No beams are drawn through the air: Tyler ruled out god rays.
+It throws no light on the street ([history](gameplay-history.md#the-disco-balls-light-spots-2026-12-25)), and no
+beams are drawn through the air: Tyler ruled out god rays.
 
 **The chameleon paint** (`cham`) runs both of the clocks a police chase is lost on at twice the speed
 (`slip` in `game/patrol.js`), and comes in a new set of colours each shift (`COATS`,
