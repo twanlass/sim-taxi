@@ -239,6 +239,7 @@ const dt = 1 / 60;
 const aspect = () => VW / VH;
 const traffic = createTraffic(makeRng(run + 44), scene, 24, 24, TRUCK_CHANCE, 1, CLASSIC_CHANCE);
 const taxi = traffic.taxi;
+taxi.noseReach = traffic.taxiNoseReach(); // main.js: the car stands back from the garage door by it
 const controller = createCityCamera(aspect(), { zoom: PLAY_ZOOM, target: [0, 0] });
 const project = (x, y, z) => {
   const v = new THREE.Vector3(x, y, z).project(controller.camera);

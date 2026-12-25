@@ -775,8 +775,7 @@ final class StoryWire {
             camera.kickShake(0.5)
             if let fx = game.fx {                            // L3780-3786: all four tyres' rubber, the bark of flame
                 fx.taxiFx.stampAllRubber(taxi)
-                let p = taxiTailpipe(taxi)
-                fx.flames.burst(p.x, p.y, p.z, p.yaw)
+                fx.flames.bark(taxi)
             }
         case "fishtail":
             cue(.haptic("snap"))

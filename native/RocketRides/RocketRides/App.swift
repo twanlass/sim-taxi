@@ -551,6 +551,10 @@ final class GameView: UIView {
         for m in game.positionPatches(bake: { [unowned renderer] in renderer.bakedPositions($0) }) {
             renderer.patchPositions(m.name, m.now, version: m.version)
         }
+        for p in game.taxiPatches(bake: { [unowned renderer] in renderer.bakedMesh($0) }) {
+            if let positions = p.positions { renderer.patchPositions(p.name, positions, version: p.version) }
+            if let colors = p.colors { renderer.patchColors(p.name, colors, version: p.version) }
+        }
         if let film = game.clips.film {
             renderer.camera = film.camera(near: game.camera.near, far: game.camera.far)
             renderer.waterTime = Float(game.waterTime)
