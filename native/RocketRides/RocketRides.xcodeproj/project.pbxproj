@@ -20,6 +20,9 @@
 		04AE9811482453501C58C69C /* TargetRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = C689F1552468AE7E87A79CF7 /* TargetRing.swift */; };
 		051DEF269ECF2E70AC57A3D8 /* LookState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4187BA1F0001EF3F258CCBFE /* LookState.swift */; };
 		053D7049F190BCA70D04B6C8 /* GraveSmash.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F96890A0B1E6A295A8FF789 /* GraveSmash.swift */; };
+		C3C04DEA6C4EC5CC1EB6F902 /* Upgrades.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4CF7FCE04B9DE9E578C4AE /* Upgrades.swift */; };
+		A40DA8FCD67E5B1AFA7BD7BF /* Tumble.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDE569C7F01FCACF68D80981 /* Tumble.swift */; };
+		F61BF1F1D4ACB2A2FDDD6D0F /* PartSprings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45CB0B3F950F3829225FF04B /* PartSprings.swift */; };
 		0560321F4716FD80BBE9BB11 /* Sfx.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C570DA4F9D688942F329DF4 /* Sfx.swift */; };
 		059D68DBF0C1A6D8BFAB7801 /* SplashSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCD1CFC4CE5BB80CF16C353A /* SplashSound.swift */; };
 		05C8F08BDBA21A10196FC91E /* Traffic.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD2DC2C1168E9E02B6BC1968 /* Traffic.swift */; };
@@ -555,6 +558,9 @@
 		FD638E59668BA3433D931B1C /* TaxiMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B4EFE65798DDA45E45AA6C9 /* TaxiMesh.swift */; };
 		FDABD8BB0B87D440D73C359A /* RepairFx.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0258B46F63325CD89BE7E08B /* RepairFx.swift */; };
 		FDD21F35AE43EF92C27299BC /* GraveSmash.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F96890A0B1E6A295A8FF789 /* GraveSmash.swift */; };
+		0C2E813DADA971E33506A0B2 /* Upgrades.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4CF7FCE04B9DE9E578C4AE /* Upgrades.swift */; };
+		A6B028BBA4C918D445287787 /* Tumble.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDE569C7F01FCACF68D80981 /* Tumble.swift */; };
+		29BC3395523BF9486A31F99B /* PartSprings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45CB0B3F950F3829225FF04B /* PartSprings.swift */; };
 		FDFDB450D7EF38C9D1EB7D22 /* CashTrail.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD89536A183FC2D2D310105 /* CashTrail.swift */; };
 		FE078D018DCAE208DFFCB6EF /* Crane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1270396101A717362EA24D98 /* Crane.swift */; };
 		FE165843131A6B14355F5D3E /* Wreckage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEF55B40B2CBB49E6F9DE84C /* Wreckage.swift */; };
@@ -656,6 +662,9 @@
 		4EF7FEAF6734CF3EA3A0ED57 /* reels.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = reels.json; sourceTree = "<group>"; };
 		4F7E51897BF0D65ECB50B29A /* Wake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wake.swift; sourceTree = "<group>"; };
 		4F96890A0B1E6A295A8FF789 /* GraveSmash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraveSmash.swift; sourceTree = "<group>"; };
+		CF4CF7FCE04B9DE9E578C4AE /* Upgrades.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Upgrades.swift; sourceTree = "<group>"; };
+		FDE569C7F01FCACF68D80981 /* Tumble.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tumble.swift; sourceTree = "<group>"; };
+		45CB0B3F950F3829225FF04B /* PartSprings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartSprings.swift; sourceTree = "<group>"; };
 		4F9AF2C4738E8944948ADC88 /* opening.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = opening.json; sourceTree = "<group>"; };
 		501E49D2748592F0355EC2D1 /* SirenGlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SirenGlow.swift; sourceTree = "<group>"; };
 		50EA23DD73AB4D5A4A865DA0 /* Flyover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flyover.swift; sourceTree = "<group>"; };
@@ -983,6 +992,9 @@
 				A8CE010DAFDA2E2F9FC5243B /* Garbage.swift */,
 				058D91FC83651C77AD1696F3 /* Glint.swift */,
 				4F96890A0B1E6A295A8FF789 /* GraveSmash.swift */,
+				CF4CF7FCE04B9DE9E578C4AE /* Upgrades.swift */,
+				FDE569C7F01FCACF68D80981 /* Tumble.swift */,
+				45CB0B3F950F3829225FF04B /* PartSprings.swift */,
 				EF9F73BFEECA0DE6095A6DFA /* GraveWall.swift */,
 				6F39B7365AF07D4527195AE5 /* GuestTape.swift */,
 				0228566F68A26DBCE88876DB /* GuestWreck.swift */,
@@ -1566,6 +1578,9 @@
 				361C6D1F66458F9BF59139FC /* Glint.swift in Sources */,
 				1935238E89DF8D66604B831E /* Governor.swift in Sources */,
 				053D7049F190BCA70D04B6C8 /* GraveSmash.swift in Sources */,
+				C3C04DEA6C4EC5CC1EB6F902 /* Upgrades.swift in Sources */,
+				A40DA8FCD67E5B1AFA7BD7BF /* Tumble.swift in Sources */,
+				F61BF1F1D4ACB2A2FDDD6D0F /* PartSprings.swift in Sources */,
 				DE138F1845951A00B6BC41B2 /* GraveWall.swift in Sources */,
 				A2264AFDDABA264051972231 /* Grid.swift in Sources */,
 				73F90C6FBC8F100CD84CBD38 /* GuestTape.swift in Sources */,
@@ -1830,6 +1845,9 @@
 				B1E7F554609F4E7E15BCE5BF /* Glint.swift in Sources */,
 				ED268D6CA1F9ECC9E71262B3 /* Governor.swift in Sources */,
 				FDD21F35AE43EF92C27299BC /* GraveSmash.swift in Sources */,
+				0C2E813DADA971E33506A0B2 /* Upgrades.swift in Sources */,
+				A6B028BBA4C918D445287787 /* Tumble.swift in Sources */,
+				29BC3395523BF9486A31F99B /* PartSprings.swift in Sources */,
 				D2FF7A018C834695A28F8B89 /* GraveWall.swift in Sources */,
 				53E0DBAB4BA9588FAC6F0251 /* Grid.swift in Sources */,
 				4A184C4CD2349024629516CC /* GuestTape.swift in Sources */,

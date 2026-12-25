@@ -16,6 +16,18 @@ func impactDamage(_ impact: Double) -> Double {
     jsRound(max(GLANCE_MIN, min(BUMP_MAX, BUMP_BASE * min(1, impact / SOFT_IMPACT) + impact * BUMP_PER_UNIT)))
 }
 let GLANCE_STALL = 8.0
+
+// The ram bar (game/upgrades.js `armored`), here because Sim/ builds without Game/. It takes half off
+// *small* hits and nothing off big ones: between these impacts (u/s into the other car) it stops helping.
+private let ARMOR = 0.5
+private let ARMOR_FULL = 10.0
+private let ARMOR_NONE = 22.0
+/// `damage` as the ram bar leaves it, for a hit of `impact` u/s. `bar` is whether there is one.
+func armored(_ damage: Double, _ impact: Double, _ bar: Double) -> Double {
+    if bar == 0 { return damage }
+    let reach = 1 - min(1, max(0, (impact - ARMOR_FULL) / (ARMOR_NONE - ARMOR_FULL)))
+    return max(1, jsRound(damage * (1 - ARMOR * reach)))
+}
 let BUMP_KEEP = 0.45
 let STRUCK_STUN = 1.4
 let REAR_END = 0.7
@@ -146,6 +158,12 @@ final class Collisions {
                 crush(other, pen)
                 continue
             }
+            // A car the boxing glove has just punched (Game/StreetParts.swift) is on its way out of the
+            // taxi's line: kept apart while it goes, but never charged, and never `lean`ed on.
+            if other.gloved {
+                shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth)
+                continue
+            }
             if !armed {
                 if !other.staged {
                     shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth)
@@ -174,7 +192,7 @@ final class Collisions {
         let closing = hypot(rvx, rvz)
         let impact = hitType ? hitImpact(closing, abs(rvx * pen.nx + rvz * pen.nz)) : closing
         if let hp = taxi.hp {
-            let damage = lethalPolice && other.police ? hp : hitType ? impactDamage(impact) : bumpDamage(closing)
+            let damage = lethalPolice && other.police ? hp : armored(hitType ? impactDamage(impact) : bumpDamage(closing), impact, taxi.armor)
             taxi.hp = max(0, hp - damage)
             if taxi.hp! > 0 {
                 bump(other, closing, damage, pen.cx, pen.cz, pen, impact)
