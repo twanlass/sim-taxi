@@ -2892,6 +2892,11 @@ if (freeDrive && new URLSearchParams(window.location.search).get('bridgesmash') 
 if (freeDrive && new URLSearchParams(window.location.search).get('drift') === 'classic') {
   freeDrive.tune.driftHold = 0;
 }
+// ...and how it slides (`driftIce`): keeping its speed, tail out, for as long as the brake is held.
+// `?driftice=classic` puts back the handbrake that scrubbed speed first and gripped again on its own.
+if (freeDrive && new URLSearchParams(window.location.search).get('driftice') === 'classic') {
+  freeDrive.tune.driftIce = 0;
+}
 // Gas and brake is the default (`gasPedal` in FREE_TUNING); `?pedals=classic` puts back cruise and
 // Loco, where hands off holds cruise and Loco is a boost on top.
 if (freeDrive && new URLSearchParams(window.location.search).get('pedals') === 'classic') {

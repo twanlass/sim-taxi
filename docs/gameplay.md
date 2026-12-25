@@ -1559,7 +1559,10 @@ puts back the dark blurred well and the NES B and A discs.
   further, instead of sliding wider for the whole corner. It applies in normal turning only; a drift
   and the handbrake keep their own grip. On Tyler's tuned circles (0.5 and 2), a 90° turn at the gas
   top of 16 u/s peaks at 12° of slip with no catch and 0° at a catch of 10 (or a grip of 65); at
-  Loco's 24.2 it is 43° against 6° (18° at grip 65).
+  Loco's 24.2 it is 43° against 6° (18° at grip 65). The catch can thin out with speed: `catchTop`
+  (`CATCH_TOP`, the panel's Fast catch, 1 by default) is the share of it left at Loco's top speed,
+  scaling in a straight line from the whole of it at a standstill, so a fast turn can slide further
+  than a slow one.
 - **The ¾ stick ignores the camera's tilt.** The camera looks down from 33°, so streets that meet
   square on the ground are drawn 28.6° off horizontal, and reading a push exactly as drawn put the
   natural 45° diagonal just outside its street's snap window and made the stick 1.83× as sensitive
@@ -1627,23 +1630,34 @@ puts back the dark blurred well and the NES B and A discs.
   Not under `turnSteer`, where a held push is a turn that keeps going. Tyler, 2026-12-01: quick
   lefts and rights "oversteer and sort of do a partial U-turn... there isn't any friction to the
   turn".
-- **The drift: gas into a turn, the handbrake, gas again.** With the stick asking for a turn at
-  speed (10 u/s and up, `driftMinV`), the brake going down — tapped or held, any length — breaks the
-  rear loose, and back on the gas it kicks once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`),
-  counted from the start of the corner rather than from the brake (`cornerSwept`: the nose turning
-  the same way without resting for 0.3s). Tyler, 2026-11-29: "gas into a turn, at least 30 degree,
-  tap hand brake, hit gas again", after the tap version below "feels finicky / hard to land" — it
-  had six ways to miss ([history](gameplay-history.md#joystick-modes-tap-drift-2026-11-29-same-day)).
-  The brake does not slow a drifting car: the slide *carves*, what the tyres take back from it going
-  onto the nose rather than being scrubbed, so the car keeps its speed round the corner with the tail
-  out. The grip follows a friction curve: loose as it breaks away (`driftHoldGrip`, 18 u/s²), biting
-  back to the full 46 over `driftGripRamp` (0.4s) on an ease-in, so the tail swings out and the car
-  hooks up rather than sliding on across the road (Tyler: "too slide-y. Needs a friction curve"). The nose may swing `driftTurn`
-  (1.4×) as fast; lane assist is off. A brake held going straight is a brake, and turning while still
-  holding it starts the slide. Off both pedals the slide runs on until the stick straightens for
-  0.35s, unpaid; under 6 u/s or on a wall it ends unpaid. `?drift=classic` puts the tap back.
-- **The U-turn: gas, a sharp turn, tap the brake, tap it again, gas.** A second brake press inside
-  a drift, within 0.5s of letting go of the first (`UTURN_WINDOW`), swings the nose on round the way
+- **The drift: gas into a turn, hold the handbrake, gas again.** With the stick asking for a turn
+  at speed (10 u/s and up, `driftMinV`), the brake going down puts the car on ice (`driftIce`; Tyler,
+  2026-12-25: "the drift isn't a drift (the car comes to a stop vs like mario kart where you're sort
+  of on ice)"). It keeps its speed, less 1 u/s a second: a corner taken at the gas's 16 u/s with the
+  brake held a second comes out at about 15. What is steered is the direction of travel, which comes
+  round to the stick at `iceTurn` (2.5 rad/s, so a corner is ~0.7s and fits the street at any speed),
+  while the nose hangs up to `iceAngle` (48°) inside it. It lasts as long as the brake is held: once the car is going
+  where the stick points the tail stays out 16°, and pushing the other way swings it across. A wall
+  met within 37° of straight along it is slid along; a harder one ends the drift unpaid.
+  - **Which thumb lands first does not matter.** A brake up to 0.45s ahead of the stick (`DRIFT_LEAD`)
+    is the same move, and the speed it had cost is given back.
+  - **Gas pays.** Held past 0.2s (`DRIFT_HOLD_MIN`, the 🎛 panel's *Drift hold*) and then back on the
+    gas it kicks, once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`), counted from the start of
+    the corner rather than from the brake (`cornerSwept`).
+  - **A tap is a brake.** Let go inside 0.2s, the slide ends at once, the gas after it pays nothing,
+    and the car then brakes for as long as the tap was down (`tapDebt`): until it is let go there is no
+    telling it from a drift. Tyler, 2026-12-21: "a short brake tap and then gas to not be a boost
+    (make it easy to corner and control speed)".
+  - Off both pedals the tyres bite back over `driftGripRamp` (0.4s) and the slide runs on until the
+    stick straightens for 0.35s, unpaid; under 6 u/s it ends unpaid. Lane assist is off throughout. A
+    brake held going straight is a brake.
+  - The panel's *Drift corner* and *Drift angle* tune the slide. `?driftice=classic` puts back
+    [the handbrake before it](gameplay-history.md#joystick-modes-carving-handbrake-2026-12-25);
+    `?drift=classic` the tap before that.
+- **The U-turn: gas, a sharp turn, tap the brake, tap it again, gas.** A second brake press within
+  0.5s (`UTURN_WINDOW`) of letting go of the first — a drift held, or a tap mid-turn at speed, which
+  on its own would only have braked; this press needs no turn asked and only 6 u/s, since the tap
+  and the corner have already scrubbed speed — swings the nose on round the way
   the corner was going until it faces back the way the car came into the corner, at a half turn per
   `UTURN_TIME` (0.6s), the velocity following it: a hairpin at speed, about a lane over at 20 u/s.
   The stick steers it (Tyler, 2026-11-30: "I want some steering in it!"): pushed on round the way it
@@ -2109,7 +2123,7 @@ flip it by hand. Copy gives both, under `touch` and `pad`.
 **On a phone it opens on a quick set** (Tyler: "simple and usable on iPhone"): the stick switch, the
 steering stick's dead zone, Slow turn (`turnTight`), Fast turn (`turnTop`) and Smoothing
 (`yawLag`), Grip (`latGrip`, read out as the speed a full turn starts to slide at, `slideOnset`)
-and Catch (`slipCatch`), each a big slider on one line, then an Assists row of two chips, Lane (`laneOn`, lane
+Catch (`slipCatch`) and Fast catch (`catchTop`), each a big slider on one line, then an Assists row of two chips, Lane (`laneOn`, lane
 assist) and Turn (`turnDetent`, the turn detent), each lit while on and kept per stick. Copy, Reset,
 Viz (the steering overlay, so the assists can be watched working) and More sit on top; More
 shows everything. With a mouse it opens on everything. The ⚙️ panel's **Drive panel 🎛** row (`driveButton`, live)

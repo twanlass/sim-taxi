@@ -26,6 +26,10 @@ struct RunEndView: View {
     @State private var boardAt = Date()
     @State private var keyboard: CGFloat = 0
     @FocusState private var typing: Bool
+    #if os(tvOS)
+    /// The initial a controller is on, or `NAME_LENGTH` for OK.
+    @State private var cell = 0
+    #endif
 
     private var vh: CGFloat { layout.size.height }
     private var vw: CGFloat { layout.size.width }
@@ -44,6 +48,13 @@ struct RunEndView: View {
         .frame(width: vw, height: vh)
         .contentShape(Rectangle())
         .onTapGesture { tapped() }
+        // A controller (Platform/Gamepad.swift): ✕ is the tap, and the initials are dialled.
+        .onPad(cross: { if shown && stage != .entry { tapped() } })
+        #if os(tvOS)
+        .onReceive(Gamepad.presses.publisher(for: Gamepad.pressNote)) { note in
+            if shown && stage == .entry, let press = note.userInfo?["press"] as? Gamepad.Press { dial(press) }
+        }
+        #endif
         .opacity(shown && card != nil ? 1 : 0)
         .animation(.cssEaseOut(RunEndPace.REVEAL_MS / 1000), value: shown && card != nil)
         .allowsHitTesting(shown)
@@ -52,13 +63,11 @@ struct RunEndView: View {
         .onChange(of: model.runEnd?.id) { _ in if shown { open() } }
         // The New Move card closed: runend.js `finale(playRetry)` comes back to the retry prompt.
         .onChange(of: model.screen) { now in if now == .runEnd && card != nil && stage != .entry && tap == .none && hint == nil && finaleAsked { playRetry() } }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
-            let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
-            withAnimation(.cssEaseOut(0.25)) { keyboard = max(0, vh - frame.minY) }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+        .followsKeyboard(changed: { top in
+            withAnimation(.cssEaseOut(0.25)) { keyboard = max(0, vh - top) }
+        }, hidden: {
             withAnimation(.cssEaseOut(0.25)) { keyboard = 0 }
-        }
+        })
     }
 
     @State private var finaleAsked = false
@@ -90,7 +99,7 @@ struct RunEndView: View {
                     let fade = CubicBezier.easeOut(min(1, max(0, since / RunEndPace.HINT_MS)))
                     let beat = max(0, since / 1000 - 0.8) / 1.8
                     let k = 0.5 - 0.5 * cos(beat * 2 * .pi)
-                    Text(hint)
+                    PadCopy.text(hint)
                         .font(.game(smallSize, 600))
                         .foregroundColor(.white)
                         .shadow(color: .white.opacity(0.6 * k), radius: 7 * k)
@@ -224,15 +233,20 @@ struct RunEndView: View {
                 let blink = Int(ctx.date.timeIntervalSinceReferenceDate / 0.53) % 2 == 0
                 HStack(spacing: min(14, max(8, 0.018 * vh))) {
                     ForEach(0..<HighScores.NAME_LENGTH, id: \.self) { i in
-                        let active = typing && i == min(chars.count, HighScores.NAME_LENGTH - 1)
+                        #if os(tvOS)
+                        let active = i == cell, ink = active ? gold : Color.white
+                        #else
+                        let active = typing && i == min(chars.count, HighScores.NAME_LENGTH - 1), ink = gold
+                        #endif
                         let line = active ? (blink ? 1.0 : 0.25) : i < chars.count ? 0.55 : 0.3
                         Text(i < chars.count ? String(chars[i]) : " ")
-                            .font(.game(cellSize, 700)).foregroundColor(gold)
+                            .font(.game(cellSize, 700)).foregroundColor(ink)
                             .frame(width: cellW, height: 1.1 * cellSize)
-                            .overlay(Rectangle().fill(gold.opacity(line)).frame(height: 3), alignment: .bottom)
+                            .overlay(Rectangle().fill(ink.opacity(line)).frame(height: 3), alignment: .bottom)
                     }
                 }
             }
+            #if !os(tvOS)
             .overlay(
                 // The real field, unseen over the cells (`.score-input`): the keyboard's target.
                 TextField("", text: Binding(get: { name }, set: { name = HighScores.normaliseName($0) }))
@@ -245,11 +259,17 @@ struct RunEndView: View {
                     .opacity(0.02)
                     .tint(.clear)
             )
+            #endif
             .padding(.top, min(20, max(12, 0.026 * vh)))
+            #if os(tvOS)
+            let okInk = cell == HighScores.NAME_LENGTH ? gold : Color.white
+            #else
+            let okInk = gold
+            #endif
             Button { commit() } label: {
-                Text("OK").font(.game(16, 700)).tracking(0.32).foregroundColor(gold)
+                Text("OK").font(.game(16, 700)).tracking(0.32).foregroundColor(okInk)
                     .padding(.horizontal, 30).frame(height: 40)
-                    .overlay(Capsule().strokeBorder(gold, lineWidth: 2))
+                    .overlay(Capsule().strokeBorder(okInk, lineWidth: 2))
                     .contentShape(Capsule())
             }
             .buttonStyle(OKPress())
@@ -332,7 +352,7 @@ struct RunEndView: View {
             playFinale()
             return
         }
-        hint = "Tap to continue"
+        hint = PadCopy.CONTINUE
         hintAt = Date()
         let id = card?.id
         after(RunEndPace.HOLD_MS) { if card?.id == id && stage == .stats { tap = .review } }
@@ -362,13 +382,38 @@ struct RunEndView: View {
             sideOut = false
             sideIn = Date()
             if next == .entry {
+                #if os(tvOS)
+                // Last time's initials take one press; a first name starts on its first letter.
+                cell = name.count == HighScores.NAME_LENGTH ? HighScores.NAME_LENGTH : 0
+                name = name.padding(toLength: HighScores.NAME_LENGTH, withPad: "A", startingAt: 0)
+                #else
                 typing = true
+                #endif
             } else {
                 boardAt = Date()
                 after(RunEndPace.boardDuration(entries.count)) { playFinale() }
             }
         }
     }
+
+    #if os(tvOS)
+    /// Up and down turn the letter, left and right (or ✕ and ○) move along, and ✕ on OK keeps the name.
+    private func dial(_ press: Gamepad.Press) {
+        let last = HighScores.NAME_LENGTH
+        switch press {
+        case .left, .back: cell = max(0, cell - 1)
+        case .right: cell = min(last, cell + 1)
+        case .cross: if cell == last { commit() } else { cell += 1 }
+        case .up, .down:
+            guard cell < last else { return }
+            let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+            var chars = Array(name.padding(toLength: last, withPad: "A", startingAt: 0))
+            let at = letters.firstIndex(of: chars[cell]) ?? 0
+            chars[cell] = letters[(at + (press == .down ? 1 : letters.count - 1)) % letters.count]
+            name = String(chars)
+        }
+    }
+    #endif
 
     /// The initials are in: write them to the table, tell the game, show the board.
     private func commit() {

@@ -251,7 +251,7 @@ final class SfxEngine: SfxBackend {
     // MARK: - The session, and the engine being stopped under us
 
     private static func session() {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         // `.playback`, as the web asks for (`navigator.audioSession.type = 'playback'`): the game
         // plays through the silent switch, since it carries its own music, and stops the player's
         // own rather than mixing with it. 5 ms blocks: 256 frames, which `LEAD` is sized against.
@@ -269,7 +269,7 @@ final class SfxEngine: SfxBackend {
         observers.append(nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             self?.needsRestore = true
         })
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             guard let self, let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                   let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
