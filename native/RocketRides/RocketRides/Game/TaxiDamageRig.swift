@@ -92,6 +92,12 @@ final class TaxiDamageRig {
     /// The garage's parts that change how the car comes apart (geometry/taxi.js `fitted`): a bull bar
     /// does not come off, and a hood with a motor through it has no lid to spring.
     private(set) var barFitted = false, engine = false
+    /// A boxing glove is bolted to the hood, and its spring through the ram bar ties it down; the rider
+    /// magnet is bolted to the trunk's lid, and holds it shut.
+    private var glove = false, magnet = false
+    func hold(glove: Bool, magnet: Bool) { self.glove = glove; self.magnet = magnet }
+    /// How far the sprung hood is open, 0 shut (`damage.onHood`): the glove's plate goes up with it.
+    private(set) var hoodAngle = 0.0
     /// geometry/taxi.js `setParts`' half of it, right after a buy: the front bumper gives way to the bar,
     /// and a hood standing open is gone with the motor's arrival.
     func fit(bar: Bool, engine: Bool) {
@@ -163,7 +169,7 @@ final class TaxiDamageRig {
     }
     /// The boot lid's opening angle in radians, or nil to put it away altogether.
     func setBoot(_ angle: Double?) {
-        let shown = angle != nil
+        let shown = angle != nil && !magnet
         bootHinge.setShown(shown)
         hole.setShown(shown)
         bootChequer.visible = !shown
@@ -171,11 +177,12 @@ final class TaxiDamageRig {
     }
     /// The bonnet's opening angle in radians (free edge up), or nil to put it away.
     func setHood(_ angle: Double?) {
-        let shown = angle != nil && !engine
+        let shown = angle != nil && !engine && !(glove && barFitted)
         hoodHinge.setShown(shown)
         bay.setShown(shown)
         showBonnet()
         if shown, let angle { hoodHinge.setEuler(0, 0, angle) }
+        hoodAngle = shown ? angle ?? 0 : 0
     }
     /// Hang a bumper by its corner on `side` at `end`, `lift` radians short of resting on the
     /// road; side 0 puts it away.

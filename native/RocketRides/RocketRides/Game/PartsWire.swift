@@ -1,0 +1,204 @@
+import Foundation
+import simd
+
+// main.js's wiring of the shop's parts: what is on the taxi (`garageParts`, `wearParts`), each part's
+// logic built over the taxi and the board, and what they shake, throw, buzz and sound. The logic is
+// StreetParts, Magnet, Ejector, Goose, Squawk, Disco and SlideSparks.swift; the meshes PartsMesh.swift.
+//
+// Nothing here acts on a celebrity's photographers or a special rider: those are not in the app.
+
+private let BUMP_SHAKE = 0.35
+private let BUMP_SHAKE_PER_UNIT = 0.03
+/// `color('magnetZap')`.
+private let MAGNET_SPARK = colorHex(0x8FE3FF)
+
+final class PartsWire {
+    /// The parts on this taxi and what the garage sells it (game/upgrades.js). The shop's own.
+    let owned: TaxiParts
+    let rig: PartsRig
+    let magnet: Magnet
+    let ejector: Ejector
+    let glove: Glove
+    let goose: Goose
+    let squawk = Squawk()
+    let disco: Disco
+    private(set) var slides: SlideSparks! = nil
+    private var fx: PartsFx? = nil
+    private unowned let game: Game
+    /// `-parts glove,magnet` (or `all`; the web's `?parts=`): on the taxi without going to the shop,
+    /// laid over what it fitted every run.
+    private let named: [String]
+
+    /// Before the fare board, which rides with the magnet and the seat.
+    init(game: Game, rig: PartsRig) {
+        self.game = game
+        self.rig = rig
+        owned = TaxiParts(Progress.pageStore)
+        named = partsNamed(UserDefaults.standard.string(forKey: "parts")) ?? []
+        let traffic = game.traffic, taxi = traffic.taxi
+        magnet = Magnet(taxi: taxi, rig: rig, fitted: { rig.has("magnet") })
+        ejector = Ejector(taxi: taxi, rig: rig, fitted: { rig.has("eject") }, heightAt: { Sightline.heightAt($0, $1) })
+        glove = Glove(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("glove") },
+                      height: { rig.pose().position.y }, room: tossRoom, ground: tossGround)
+        goose = Goose(taxi: taxi, fitted: { rig.has("goose") },
+                      riders: { [unowned game] in
+                          (game.fares?.waitingAll() ?? []).map { let k = kerbFor($0); return XZ(x: k.x, z: k.z) }
+                      },
+                      // A fire engine and a street racer drive on `chase` too, and neither is after the taxi.
+                      chasers: { traffic.cars.filter { $0.chase > 0 && $0.police } },
+                      flyer: { [unowned game] in
+                          // The getaway's helicopter, while it has the taxi in its light. For show, so this is too.
+                          guard let heli = game.story?.heli, heli.state.mode == "track", heli.state.light > 0.5 || heli.state.stun > 0 else { return nil }
+                          let p = heli.state
+                          return Goose.Flyer(x: p.x, y: p.y, z: p.z, stunned: p.stun > 0, stun: { heli.stun($0) })
+                      },
+                      pose: { rig.goose = $0 })
+        disco = Disco(taxi: taxi, rig: rig, fitted: { rig.has("disco") })
+        slides = SlideSparks(throwing: { [unowned game] t in
+            game.fx?.sparks.burst(t.x, t.y, t.z, t.yaw, t.count, t.v, reach: t.reach, lift: t.lift, floor: t.floor, tint: t.tint)
+        }, onStep: { [unowned game] in game.onSound?(.haptic("drift")) })
+        if let kit = game.kit, let group = game.taxiMesh?.group {
+            let f = PartsFx(kit: kit, taxi: group)
+            let lost = f.missing + (game.taxiMesh?.street?.missing ?? [])
+            if !lost.isEmpty { print("[native] parts: the kit lacks \(lost): re-bake it") }
+            fx = f
+        }
+        listen()
+    }
+
+    // MARK: What is on the taxi
+
+    /// main.js `fitSavedParts`: the parts this run starts with. The saved car in Story, a stock one in Arcade.
+    func fitSaved(arcade: Bool, saves: Bool) {
+        owned.load(!arcade, save: !arcade && saves)
+        owned.put(named.map { (id: $0, level: 1) })
+        wear()
+    }
+    /// main.js `wearParts`: what is fitted, on the drawn taxi and in the places the sim reads it off the
+    /// car. Whoever changes `owned` calls this after.
+    func wear() {
+        rig.fitted = owned.parts()
+        let gear = owned.gear(), taxi = game.traffic.taxi
+        taxi.armor = gear.armor
+        taxi.motor = gear.top
+        game.crash?.taxiRig.hold(glove: rig.has("glove"), magnet: rig.has("magnet"))
+        game.setTaxiFit(TaxiFit(bar: rig.has("bar"), engine: rig.has("engine"), tyres: rig.has("tyres"), cham: rig.has("cham")))
+    }
+
+    // MARK: The frame
+
+    /// After the traffic and before the collisions, which leave a punched car alone.
+    func afterTraffic(_ dt: Double) {
+        glove.update(dt)
+        // Put away for a cut scene: the garage bay has no room for it in front of the nose.
+        rig.gloveOut = game.traffic.taxi.staged ? -1 : glove.stretch
+        rig.hang = glove.hang
+    }
+    /// After the fares, which hand the magnet and the seat their riders.
+    func afterFares(_ dt: Double) {
+        let taxi = game.traffic.taxi
+        magnet.update(dt)
+        ejector.update(dt)
+        goose.update(dt)
+        if goose.loud {
+            let bill = rig.gooseBill()
+            squawk.update(dt, from: (at: bill.at, way: bill.way, carry: V3(cos(taxi.yaw) * taxi.v, 0, -sin(taxi.yaw) * taxi.v)))
+        } else { squawk.update(dt) }
+        disco.update(dt)
+        // The chameleon paint: new colours every shift.
+        game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
+    }
+    func updateSlides(_ dt: Double) { slides.update(game.traffic.taxi, dt, game.freeDrive?.active() ?? false) }
+
+    /// A drift's kick: harder up a chain, as the plume is. The tier has to be felt, since nothing writes it on screen.
+    func driftKick() {
+        let taxi = game.traffic.taxi
+        let tier = max(0, min(DRIFT_CHAIN.flame.count - 1, taxi.driftTier - 1))
+        game.camera.kickShake((0.5 + 0.12 * Double(taxi.kickCharge)) * DRIFT_CHAIN.flame[tier])
+        slides.fire(taxi)
+    }
+
+    func reset() {
+        magnet.reset()
+        ejector.reset()
+        goose.reset()
+        squawk.reset()
+        glove.reset()
+        disco.reset()
+    }
+
+    /// `dark`: 0 in full sun to 1 at night or under a storm, for the ball.
+    func pose(dark: Double) {
+        rig.hood = game.crash?.taxiRig.hoodAngle ?? 0
+        let taxi = game.traffic.taxi
+        game.taxiMesh?.street?.pose(zap: magnet.zap, beam: magnet.beam, sun: game.weather?.look.sunDirection ?? V3(0, 1, 0), dark: max(dark, runningLightsAt(taxi.x, taxi.z)))
+        fx?.pose(ejector: ejector, squawk: squawk, disco: disco, slides: slides)
+    }
+
+    // MARK: What it looks, feels and sounds like
+
+    private func listen() {
+        let game = self.game
+        // A rider landing on the magnet: a small thump. No sound until there is a recording of one.
+        magnet.onSnap.append { [unowned game] at in
+            game.fx?.sparks.burst(at.x, at.y, at.z, game.traffic.taxi.yaw + Double.pi, 10, 6, floor: ROAD_Y, tint: MAGNET_SPARK)
+            game.camera.kickShake(BUMP_SHAKE * 0.7)
+            game.onSound?(.haptic("bump"))
+        }
+        // The seat fires: smoke round the hatch, a kick, a trail behind them, and dust where they go in.
+        ejector.onLaunch.append { [unowned game] at in
+            game.fx?.dust.burst(at.x, at.z, 0, 10, 0.45, y: at.y)
+            game.camera.kickShake(BUMP_SHAKE * 0.8)
+            game.onSound?(.haptic("bump"))
+        }
+        ejector.onPuff.append { [unowned game] at in game.fx?.dust.burst(at.x, at.z, 0, 1, 0.22, linger: 0.7, y: at.y - 0.4) }
+        ejector.onLand.append { [unowned game] at, building in
+            game.fx?.dust.burst(at.x, at.z, 0, building ? 16 : 8, building ? 0.7 : 0.4, y: at.y)
+        }
+        // Silent until there are recordings of a honk and a squawk (docs/audio.md).
+        goose.onStun.append { [unowned game] car in
+            if let car { game.fx?.dust.burst(car.x, car.z, 0, 10, 0.5) }
+            game.camera.kickShake(BUMP_SHAKE)
+            game.onSound?(.haptic("bump"))
+        }
+        // A punch is a bump for everything but the HP and the star: the bump's sound, a smaller shake, the
+        // dent on the car it lands on, a box truck's load.
+        glove.onPunch.append { [unowned game] p in
+            game.onCrashCue?(.thump(gain: min(1, 0.45 + p.closing * 0.03)))
+            let across = atan2(-p.nz, p.nx)
+            if let fx = game.fx {
+                // The bump's comic star, small enough that the glove is still the thing you see, on the knuckles.
+                fx.impact.fire(p.x, p.z, p.closing, size: 0.62, y: ROAD_Y + 1.25)
+                fx.sparks.burst(p.x, ROAD_Y + 0.6, p.z, across, 10, 8)
+                fx.dust.burst(p.other.x, p.other.z, across, 8, 0.5)
+            }
+            game.camera.kickShake((BUMP_SHAKE + p.closing * BUMP_SHAKE_PER_UNIT) * 0.6)
+            game.onSound?(.haptic("bump"))
+            game.crash?.carDamage.hit(p.other, p.x, p.z, closing: p.closing)
+            if p.other.isTruck, !p.other.flatbed { _ = game.boxSpill?.hit(p.other, p.closing, p.nx, p.nz) }
+        }
+        // What becomes of it after that (Tumble.swift): a thump for each corner it lands on, sparks and grit
+        // as it skids, and a smaller star for each car it bowls over.
+        glove.tumble.onLand.append { [unowned game] car, speed in
+            let hard = min(1, speed / 12)
+            game.fx?.dust.burst(car.x, car.z, 0, Int(jsRound(5 + 8 * hard)), 0.3 + 0.35 * hard)
+            game.camera.kickShake(BUMP_SHAKE * 0.5 * hard)
+        }
+        glove.tumble.onScrape.append { [unowned game] car, v in
+            let way = atan2(-v.z, v.x)
+            game.fx?.sparks.burst(car.x, ROAD_Y + 0.15, car.z, way, 2, jsHypot(v.x, v.z) * 0.5)
+            game.fx?.dust.burst(car.x, car.z, way, 1, 0.3)
+        }
+        glove.tumble.onWall.append { [unowned game] _, speed, at in
+            game.fx?.dust.burst(at.x, at.z, 0, 8, 0.4, y: ROAD_Y + 0.8)
+            game.onCrashCue?(.thump(gain: min(0.6, speed * 0.05)))
+        }
+        glove.tumble.onBowl.append { [unowned game] other, speed, at in
+            game.onCrashCue?(.thump(gain: min(0.8, 0.3 + speed * 0.03)))
+            game.fx?.impact.fire(at.x, at.z, speed, size: 0.45, y: ROAD_Y + 1.1)
+            game.fx?.sparks.burst(at.x, ROAD_Y + 0.6, at.z, atan2(-at.nz, at.nx), 6, 6)
+            game.crash?.carDamage.hit(other, at.x, at.z, closing: speed)
+            if other.isTruck, !other.flatbed { _ = game.boxSpill?.hit(other, speed, at.nx, at.nz) }
+        }
+    }
+}

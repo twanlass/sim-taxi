@@ -24,17 +24,26 @@ struct BakedMesh {
     var positions: [Float], normals: [Float], colors: [Float]
 }
 
-/// A baked mesh of the taxi's whose positions or colours are rewritten: nil leaves them be.
+/// A baked mesh of the taxi's whose positions, normals or colours are rewritten: nil leaves them be.
 struct TaxiPatch {
     let name: String
     var positions: [Float]? = nil
+    var normals: [Float]? = nil
     var colors: [Float]? = nil
     var version = 0
 }
 
 /// geometry/taxiparts.js `createChameleon`: paint that changes colour with the car's heading.
 final class Chameleon {
-    private static let STOPS = [CM.color(0x12C79A), CM.color(0x2B7BFF), CM.color(0x8A3DFF), CM.color(0xFF2F9E)]
+    /// The sets it comes in, a new one every shift (`setCoat`). Four stops each, all well off the taxi's yellow.
+    private static let COATS: [[SIMD3<Double>]] = [
+        [0x12C79A, 0x2B7BFF, 0x8A3DFF, 0xFF2F9E],
+        [0xFF2F9E, 0xFF6A00, 0xD5281F, 0x8A3DFF],
+        [0x12C79A, 0x5CF08B, 0x2B7BFF, 0x4FC3FF],
+        [0x8A3DFF, 0xFF5FC4, 0x2B7BFF, 0xFF2F9E],
+        [0xD5281F, 0xFF2F9E, 0xFF6A00, 0xFFC94A],
+    ].map { $0.map { CM.color($0) } }
+    private var wearing = 0
     private static let ALONG = 0.13, UP = 0.12
     private static let TURN = 1 / Double.pi
     private static let STEP = 0.06
@@ -78,12 +87,20 @@ final class Chameleon {
         version += 1
     }
 
+    func setCoat(_ n: Int) {
+        let count = Chameleon.COATS.count, next = ((n % count) + count) % count
+        if next == wearing { return }
+        wearing = next
+        shown = .infinity
+        update(heading)
+    }
+
     /// The paint `u` of the way along the blend at the heading last shown.
     func color(_ u: Double) -> SIMD3<Double> {
         guard on, shown != .infinity else { return CrashPalette.taxiBody }
         func wrap(_ t: Double) -> Double { let m = t.truncatingRemainder(dividingBy: 1); return m < 0 ? m + 1 : m }
         // A half turn is once round the loop, so opposite headings match and there is no seam.
-        let stops = Chameleon.STOPS
+        let stops = Chameleon.COATS[wearing]
         let t = wrap(wrap(shown * Chameleon.TURN) + u) * Double(stops.count)
         let k = Int(t.rounded(.down)) % stops.count
         let a = stops[k], b = stops[(k + 1) % stops.count]

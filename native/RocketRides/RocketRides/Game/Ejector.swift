@@ -46,7 +46,7 @@ final class Ejector {
     }
     /// One flame, handed to whoever was launched last: under the seat of their trousers, in the figure's
     /// own frame. nil scale: burnt out, but still theirs.
-    private(set) var flame: (person: FarePerson, scale: V3?)? = nil
+    private(set) var flame: (person: FarePerson, home: V3, scale: V3?)? = nil
     static let flameAt = V3(0, PERSON_HIP * 0.95, -0.12)
 
     var onLaunch: [(V3) -> Void] = []
@@ -86,7 +86,8 @@ final class Ejector {
         }
         e.puff += dt
         if u < 0.55 && e.puff > PUFF_EVERY { e.puff = 0; for cb in onPuff { cb(at) } }
-        if !e.landed && at.y <= e.roof && climb < 0 {
+        // `u` too: down on a kerb the last frame is the ground give or take a rounding.
+        if !e.landed && ((at.y <= e.roof && climb < 0) || u >= 1) {
             e.landed = true
             at.y = e.roof
             for cb in onLand { cb(at, e.building) }
@@ -115,7 +116,7 @@ final class Ejector {
         if building { to.y = roof - SINK } else { to = home }
         let e = Flight(self, person: person, home: home, from: from, to: to, roof: building ? roof : home.y, building: building)
         person.rest()
-        flame = (person, V3(1, 1, 1))
+        flame = (person, home, V3(1, 1, 1))
         for cb in onLaunch { cb(from) }
         _ = e.step(0)
         return e

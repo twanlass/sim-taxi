@@ -553,6 +553,7 @@ final class GameView: UIView {
         }
         for p in game.taxiPatches(bake: { [unowned renderer] in renderer.bakedMesh($0) }) {
             if let positions = p.positions { renderer.patchPositions(p.name, positions, version: p.version) }
+            if let normals = p.normals { renderer.patchNormals(p.name, normals, version: p.version) }
             if let colors = p.colors { renderer.patchColors(p.name, colors, version: p.version) }
         }
         if let film = game.clips.film {

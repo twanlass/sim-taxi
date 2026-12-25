@@ -316,7 +316,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?garage=classic` | The garage without its shop: a flat $25 repair behind the door, damaged taxis only, and no parts on the taxi (default: a visit goes inside, to repairs and upgrades) | | web only | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?host` | `/garage/` only, set by the game on the frame it opens: wait to be told who has come in, and hide the debug buttons | | n/a | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?ratio=2` | `/garage/` only, likewise: the pixel ratio to draw at | | n/a | [gameplay.md](gameplay.md#the-garage-shop) |
-| `?parts=glove` | Shop parts on the taxi without the shop, for testing: a comma list of `bar`, `engine`, `tyres`, `cham`, `glove`, `magnet`, `eject`, `goose`, `disco`, `sombrero`, or `all` | | web only | [gameplay.md](gameplay.md#parts-on-the-street) |
+| `?parts=glove` | Shop parts on the taxi without the shop, for testing: a comma list of `bar`, `engine`, `tyres`, `cham`, `glove`, `magnet`, `eject`, `goose`, `disco`, `sombrero`, or `all` | | ported (`-parts`) | [gameplay.md](gameplay.md#parts-on-the-street) |
 | `?garagetaxi=classic` | The garage's lift carries the detailed close-up taxi (default: the same taxi you drive) | | web only | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?taxibody=classic` | The box-built taxi: flat bonnet and boot, black box mirrors, and its own simpler bull bar, motor and wheels (default: the garage's car at street density) | | ported | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?taxitrim=classic` | With `?taxibody=classic`: that taxi without its round headlights, tail lamps, plate and wheel-arch lips | | ported | [gameplay.md](gameplay.md#the-garage-shop) |

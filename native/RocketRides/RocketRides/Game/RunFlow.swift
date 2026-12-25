@@ -247,6 +247,8 @@ final class RunFlow {
         /// `taxi.hp < TAXI_HP` (L9985): the break card names the garage.
         var taxiHurt: () -> Bool = { false }
         var taxiCrashed: () -> Bool = { false }
+        /// `fitSavedParts()`: the parts on the taxi, for the mode this run is.
+        var modeChosen: () -> Void = {}
         /// `combo.state.best`.
         var comboBest: () -> Double = { 1 }
         /// `isFareClockPinned()` and `pinnedCars !== null`: tuning tools, never on the default path.
@@ -397,6 +399,7 @@ final class RunFlow {
         fares.setShift(shiftSeconds, today?.day.target)
         shiftShown = nil
         goalShown = nil
+        h.modeChosen()
         showModeHud()
     }
 

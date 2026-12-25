@@ -172,9 +172,6 @@ for (const sc of SCENARIOS) {
     back: -(DISCO.x - Math.sin(DISCO.tilt) * DISCO.up) * TAXI_SCALE, ballAt: (out) => ball.getWorldPosition(out) });
   const slide = createSlideSparks({ sparks: { burst: (x, y, z, yaw, count, v) => say('sparks', r(x), r(y), r(z), count) },
     group, onStep: () => say('step') });
-  // Which wheel a slide's odd spark comes off.
-  const dice = makeRng(sc.run + 61);
-  Math.random = () => dice.next();
 
   const who = (c) => traffic.cars.indexOf(c);
   glove.onPunch((p) => say('punch', who(p.other), r(p.closing), r(p.x), r(p.z), r(p.nx), r(p.nz)));
@@ -213,6 +210,9 @@ for (const sc of SCENARIOS) {
   };
   const drawnAt = (o) => [...v3(o.position), ...quat(o.quaternion), ...v3(o.scale)];
   const stars = new THREE.Object3D();
+  // Which wheel a slide's odd spark comes off. After the last `new`: three draws every object's id from it.
+  const dice = makeRng(sc.run + 61);
+  Math.random = () => dice.next();
 
   let hopT = 0;
   poseTaxi(0, 1, 1, 6);
