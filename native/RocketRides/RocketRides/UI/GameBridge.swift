@@ -349,6 +349,11 @@ extension GameUI {
         let h = flow.hud
         model.put(\.runMode, flow.runMode == "arcade" ? .arcade : .story)
         model.put(\.money, Int(s.money))
+        // The pile of notes by it sways on the sim's own clock (main.js `cashStack.update`).
+        let simNow = game.timers.now
+        model.cash.feed(money: model.currentShownMoney(), target: model.shownMoney, dt: max(0, simNow - cashFedAt) / 1000,
+                        yaw: game.traffic.taxi.yaw, speed: game.traffic.taxi.v)
+        cashFedAt = simNow
         model.put(\.dayName, h.dayGoalHidden ? nil : h.dayName)
         model.put(\.dayTarget, Int(flow.today?.day.target ?? 0))
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
@@ -441,6 +446,8 @@ extension GameUI {
 }
 
 private var lastSize = CGSize(width: 874, height: 402)
+/// The sim clock (`game.timers`) the cash pile's sway was last run up to.
+private var cashFedAt = 0.0
 /// The game's sound (Audio/GameSound.swift), once the game exists; nil without `audio/` in the bundle.
 private var gameSound: GameSound?
 /// Gives each run-end card its own id, so the view opens it afresh.
