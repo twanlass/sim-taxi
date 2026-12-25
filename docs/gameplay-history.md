@@ -1542,6 +1542,17 @@ the thumb did, refilled by drop-offs, packages, gas stations and long drifts. Ty
 worry that a fixed burst loses the feathering a hold gives ("agree. let's go back to the way loco
 was"), and asked for brake, gas and Loco in one row instead.
 
+## Joystick mode's carving handbrake (2026-12-25)
+
+Until the slide on ice (`driftIce`), the held handbrake was a real brake for its first 0.2s and then
+carved on tyre grip: the nose snapped to the stick, and what the tyres took back from the slide went
+onto it, at `driftHoldGrip` (18 u/s²; 32 on the chrome wheels) while the brake was held and climbing
+to the full 46 once it was let go. Two things were wrong with it on a street corner at the gas's 16
+u/s. The brake window took the car from 16 to 9 before the slide had begun, and a brake that landed a
+quarter second before the stick never started a slide at all and stopped the car dead. And the slide
+that was left was over in about 0.3s. Slower grip was no way out: 18 u/s² at 16 u/s is a 14-unit
+radius, and the street is 9 wide. `?driftice=classic` puts it back.
+
 ## Joystick mode's any-press handbrake (2026-11-29)
 
 The handbrake drift first took the brake going down — tapped or held, any length — as the
