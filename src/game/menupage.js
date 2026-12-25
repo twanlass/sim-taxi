@@ -235,10 +235,14 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
   });
   bigCityRow.row.classList.toggle('is-asleep', cityForced);
   body.append(bigCityRow.row);
+  // The $1 store (`dollarStore`, game/upgrades.js): everything at the garage for $1. Live.
+  const dollarStoreRow = toggleRow('$1 store', () => settings.get().dollarStore,
+    (on) => settings.set({ dollarStore: on }));
+  body.append(dollarStoreRow.row);
   const demoRow = demo ? toggleRow('Demo mode', () => demo.on(), (on) => demo.set(on)) : null;
   // Everything but the sound, Quality and Antialiasing rows, hidden with Demo mode's until revealed.
   // With no `demo` there are no taps to reveal them with, so they show.
-  const extraRows = [tipsRow, introRow, ...hapticRows, difficultyRow, rendererRow, joystickRow, driveButtonRow, fastWeatherRow, bigCityRow];
+  const extraRows = [tipsRow, introRow, ...hapticRows, difficultyRow, rendererRow, joystickRow, driveButtonRow, fastWeatherRow, bigCityRow, dollarStoreRow];
   const hideExtras = settingsLayout() === 'sound' && demo !== null;
   const paintDemo = () => {
     for (const r of extraRows) r.row.hidden = hideExtras && !demo.revealed();

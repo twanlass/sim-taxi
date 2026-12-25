@@ -204,7 +204,7 @@ function playIntro(cold, blur) {
  *   the backstory's hook (game/backstory.js).
  * @param {(mode: 'story' | 'arcade') => void} [opts.onChoose]  With it, Play splits into **Story**
  *   and **Arcade** (Tyler, 2026-11-04), and this hears which one was pressed, before `beforePlay`.
- *   Without it there is the one Play, as before (`?modes=classic`).
+ *   Without it there is the one Play, the default (Tyler, 2026-12-25; `?story=classic` has both).
  */
 export function createTitleScreen(root, { sound, settings, demo = null, onPlay, beforePlay = null, onChoose = null }) {
   if (!root) return null;
