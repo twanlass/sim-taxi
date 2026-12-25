@@ -33,4 +33,11 @@ if [ ! -f "$root/assets/audio/mix.json" ]; then
   echo "error: assets/audio/ (bundled by reference) is missing" >&2
   exit 1
 fi
+# The Apple TV build carries the 2017 model's compiled pipelines, packed in git: a file that does not
+# unpack to its committed SHA-256 stops here. Only for that build (Apple: CI_PRODUCT_PLATFORM is the
+# current action's platform).
+if [ "${CI_PRODUCT_PLATFORM:-}" = "tvOS" ]; then
+  step "a10x pipelines"
+  "$app/tools/a10x.sh" verify
+fi
 step "done"
