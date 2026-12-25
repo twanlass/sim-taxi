@@ -412,6 +412,13 @@ const SCENARIOS = [
   { name: 'endless-nap', run: 46, mode: 'plain', bank: 'swap', hop: 0.6, pick: 0, seconds: 420, nap: [55, 25], reset: true },
   { name: 'bank-nap', run: 47, mode: 'plain', bank: 'ride', hop: 0.6, pick: 2, seconds: 420, nap: [80, 30], reset: true },
   { name: 'tapped-nap', run: 48, mode: 'plain', bank: 'off', hop: 0.6, pick: 1, seconds: 420, nap: [60, 26], unsteered: true, extras: true, reset: true },
+  // Timed shifts, the default Arcade: `start` opens on that shift, and the garage has the taxi for two
+  // seconds in every forty (`errand`).
+  { name: 'timed', run: 51, mode: 'timed', bank: 'off', hop: 0.6, pick: 1, seconds: 420, reset: true },
+  { name: 'timed-fast', run: 52, mode: 'timed', bank: 'off', hop: 0.3, pick: 0, seconds: 700, extras: true },
+  { name: 'timed-slow', run: 53, mode: 'timed', bank: 'off', hop: 5.5, pick: 2, seconds: 420, reset: true },
+  { name: 'timed-late', run: 54, mode: 'timed', start: 4, bank: 'off', hop: 2.4, pick: 0, seconds: 420, reset: true },
+  { name: 'timed-nap', run: 55, mode: 'timed', bank: 'off', hop: 0.9, pick: 1, seconds: 420, nap: [40, 17], reset: true },
   { name: 'crawl', run: 49, mode: 'plain', bank: 'force', hop: 4.5, pick: 0, seconds: 420, reset: true },
 ];
 const BANK_JUNCTION = { i: 2, j: 1 };
@@ -455,7 +462,10 @@ const taxi = traffic.taxi;
 // next update, which this trace never runs. So the scripted taxi is posed here: `back` short of the
 // junction's entry point, on the lane's own line, facing down it.
 function poseTaxi(d, i, j, back) {
+  // A lane shorter than `back` hands the car to the lane before it, and the driver would then take the
+  // same hop for ever: it is the junction asked for that counts.
   placeCar(taxi, d, i, j, back);
+  Object.assign(taxi, { d, i, j });
   const e = entryPoint(d, i, j);
   taxi.x = e.x - (isXAxis(d) ? dirSign(d) * back : 0);
   taxi.z = e.z - (isXAxis(d) ? 0 : dirSign(d) * back);
@@ -465,9 +475,11 @@ for (const sc of SCENARIOS) {
   diff.setMode('regular');
   diff.pinDifficulty(null);
   diff.setFloor(sc.floor ?? 0);
-  const arcade = sc.mode === 'arcade';
+  const timed = sc.mode === 'timed';
+  const arcade = sc.mode === 'arcade' || timed;
   const race = arcade || sc.mode === 'race';
-  const waves = arcade ? wavesMod.createWaves() : null;
+  const waves = arcade ? wavesMod.createWaves({ timed, start: sc.start ?? 1 }) : null;
+  let frame = 0;
   const combo = createComboMeter();
   let hp = 1;
   let swapReady = sc.bank === 'swap' || sc.bank === 'force';
@@ -486,6 +498,7 @@ for (const sc of SCENARIOS) {
     forceBank: () => sc.bank === 'force',
     race: () => race,
     waves: () => waves,
+    errand: () => timed && frame % 1200 < 60,
     taxiHealth: () => hp,
     beatRng: makeRng(sc.run + 57),
     luggageRng: makeRng(sc.run + 58),
@@ -510,6 +523,7 @@ for (const sc of SCENARIOS) {
   const frames = Math.round(sc.seconds / DT);
   for (let n = 0; n < frames; n++) {
     const notes = [];
+    frame = n;
     hp = 1 - 0.6 * ((n % 600) / 600);
     if (sc.extras) {
       if (n % 200 === 50) {
@@ -610,7 +624,7 @@ for (const sc of SCENARIOS) {
         picks: [...new Set(fares.pickables().map((o) => `${o.userData.fareSlot}:${o.name === 'destination' ? 'destination' : 'passenger'}`))],
       };
       row.combo = [r(combo.state.mult), combo.state.landed, r(combo.state.best)];
-      row.waves = waves ? [waves.state.wave, waves.state.cleared, r(waves.state.heat), r(waves.state.holdUntil), waves.state.best] : null;
+      row.waves = waves ? [waves.state.wave, waves.state.cleared, r(waves.state.heat), r(waves.state.holdUntil), waves.state.best, r(waves.state.shiftLeft), waves.state.lastRide] : null;
       row.slots = [...seen.keys()].sort((p, q) => p - q).map((k) => slotView(seen.get(k))).filter(shown);
     }
     emit(row);

@@ -3060,3 +3060,33 @@ and would draw standing. `tools/kitgraft.mjs --names turf,turf-tracks` loads the
 run, dumps just those two pools and grafts them under a visible `graft-turf` group in the committed
 kit; the next full bake carries them the ordinary way (`turf-tracks` is in bake.mjs `MOVES_LATER`).
 `graft` moved from kit.mjs to rrsc.mjs for it. Ported in the cloud, **uncompiled**.
+
+## The Joystick drift on ice (port of #1002)
+
+`FreeDrive.swift` slides the way `driftIce` does ([gameplay.md](gameplay.md)): the course comes round to
+the stick, the nose hangs inside it, a tap of the brake is only a brake, and a graze runs on along the
+wall. The handbrake it replaced (`driftHoldGrip`) is gone rather than kept behind a switch, and `catchTop`
+is not ported, being 1 by default. The web's `DRIFT_LEAD` is `BRAKE_LEAD` here: `TrafficMoves.swift`
+already has a `DRIFT_LEAD` of its own. All 18 scripts of `tools/freetrace.mjs` match the web to 1e-8,
+**compiled on Linux** (below), not yet on a phone.
+
+## Timed shifts and the one Play (port of #988)
+
+`Waves(timed: true)` is the app's Arcade: `Waves.swift`, the buzzer in `FareSystem.update`, the clock and the
+"2 more!" warning in `ShiftBar.label` (which the HUD draws from), the patrols by shift. `-wave N` opens on shift
+N, unranked. The title has one Play (`Days.modeAtBoot`); launching with `-story classic` brings Story back.
+`errand` holds the break's countdown while the garage has the taxi. Not here: the break events, so off duty is
+the garage and the clock. `tools/faretrace.mjs` runs five timed scenarios, with a missed quota and a last ride in
+them, and they match. Its driver had been stuck at the first junction since #964 (a lane shorter than its step
+handed the car back one), so the older scenarios say something again too: they showed the app keeping
+fractions of a second on Story's rider clocks, now whole seconds as the web's. What still differs is the
+boarding figure by 0.006, which is the new taxi body's door.
+
+## Compiling the logic in the cloud
+
+A cloud container has no Xcode, but everything without UIKit or Metal in it compiles there with Swift's own
+Linux toolchain and a small stand-in for `simd` (`tools/linux/simd.swift`). The toolchain comes out of the
+official `swift:6.0-noble` image on Docker's registry; `tools/linux/get-swift.py` fetches and unpacks it to
+`/opt/swiftroot`, and `tools/linux/env.sh` builds the stand-in. Then a trace tool's `build.sh` command runs
+with `-I /tmp/swx -L /tmp/swx -lsimd` added; `tools/linux/build-faretrace.sh` is the fare loop's, on the files
+that do without the renderer.
