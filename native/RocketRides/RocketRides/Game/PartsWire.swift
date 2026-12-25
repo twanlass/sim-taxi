@@ -91,7 +91,7 @@ final class PartsWire {
         let gear = owned.gear(), taxi = game.traffic.taxi
         taxi.armor = gear.armor
         taxi.motor = gear.top
-        game.crash?.taxiRig.hold(glove: rig.has("glove"), magnet: rig.has("magnet"))
+        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
         game.setTaxiFit(TaxiFit(bar: rig.has("bar"), engine: rig.has("engine"), tyres: rig.has("tyres"), cham: rig.has("cham")))
     }
 

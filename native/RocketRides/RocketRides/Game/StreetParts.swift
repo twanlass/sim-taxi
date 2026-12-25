@@ -6,7 +6,7 @@ import simd
 // and the ram bar, the hot rod and the wheels are numbers on the drive (Upgrades.swift `gearFor`).
 // Pure of the renderer, so tools/partstrace runs it against the web's.
 
-/// `eject` and `disco` share the goose's spot on the roof, so `all` is the goose's.
+/// `disco` shares the goose's spot on the roof and `eject` the magnet's on the trunk, so `all` is the goose and the magnet.
 private let NOT_IN_ALL: Set<String> = ["eject", "disco"]
 let PART_IDS = ["bar", "engine", "tyres", "cham", "glove", "magnet", "eject", "goose", "disco", "sombrero"]
 /// `?parts=glove,magnet` (or `all`), here `-parts`: parts on the taxi without going to the shop, in the

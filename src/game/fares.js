@@ -1022,9 +1022,9 @@ export function createFareSystem(rng, scene, {
   // frame; true stops their countdown where it stands, false lets it run on from there.
   clockHeld = () => false,
   // The rider magnet (game/magnet.js), or null: it stands in for the run to the door and the hop out, and
-  // reaches further than the corner. With the seat on as well it is only the reach: they ride in the seat.
+  // reaches further than the corner.
   magnet = null,
-  // The ejector seat (game/ejector.js), or null: they ride on the roof, and are fired off it from further away.
+  // The ejector seat (game/ejector.js), or null: they ride on the trunk, and are fired off it from further away.
   ejector = null,
   // (x, z) => whether the disco ball is near enough to dance to (game/disco.js), or null.
   dancingAt = null,
@@ -1994,7 +1994,7 @@ export function createFareSystem(rng, scene, {
     // them, off the kerb corner it has been waiting on and across to the roof. Nothing is created
     // or destroyed at the hand-off, which is the point: it is the same clock, visibly moving.
     fare.slot.marker.beginTransfer();
-    // Into the seat on the roof or off the kerb by the rider magnet, and the door stays shut.
+    // Into the ejector seat or off the kerb by the rider magnet, and the door stays shut.
     const takes = [ejector, magnet].find((part) => part?.on());
     if (takes && !fare.scripted && fare.slot.passenger.standing) {
       fare.held = takes;

@@ -5167,7 +5167,7 @@ run. There are no levels.
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $120 |
 | Boxing glove `glove` | useful | punches cars out of the way | $200 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $200 |
-| Ejector seat `eject` | fun | riders sit on the roof, and are fired off it from further off | $150 |
+| Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $150 |
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $150 |
 | Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $90 |
 | Disco ball `disco` | fun | the sidewalks dance | $60 |
@@ -5181,10 +5181,10 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   shows the same four, less what was bought, so the only way to new ones is the dice.
 - **A roll replaces everything it can.** A part comes back only when there are not enough others of its
   kind. With nothing else left the dice are out of play, and the line says so.
-- **The back of the roof holds one part** (Tyler, 2026-12-25): the goose, the disco ball or the ejector
-  seat (`spot` in the stock). Buying one takes off whichever is there, with no refund, and that one can be
-  offered again. The invoice says so in red first ("Replaces goose"), and trying one on lifts the old one
-  off until it is unticked. `?parts=all` puts the goose there; of a list, the last named wins.
+- **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
+  stock). **So does the trunk:** the rider magnet or the ejector seat, which are bolted to the same lid.
+  Buying one takes off whichever is there, with no refund, and that one can be offered again. The invoice says so in red first ("Replaces goose"), and trying one on lifts the old one
+  off until it is unticked. `?parts=all` puts the goose and the magnet there; of a list, the last named wins.
 - **The ram bar never touches a big hit.** Its share runs out between 10 and 22 u/s of impact, so a
   tailgate costs half and a flat-out T-bone or a head-on still ends the run.
 - **The chameleon is an escape and not a fare multiplier.** A multiplier pays for itself, which makes
@@ -5307,9 +5307,13 @@ magnet is live, flares as a rider lands, and stutters out for about a second and
 That gap is only for show, and a rider in reach during it is still taken. The clock, the pay and the
 drop-off ring are the ordinary ride's. Robbers, who start their ride in the cab, still use the door.
 
-**The ejector seat** (`eject`, `game/ejector.js`) is a red bucket seat on a coil spring at the back of
-the roof (`geometry/ejectorseat.js`), and riders ride up there in it (Tyler, 2026-12-25; it was
-[a hatch](gameplay-history.md#the-ejector-hatch-2026-12-25) first). At the kerb they run (`RUN`, 0.34 s), leap
+**The ejector seat** (`eject`, `game/ejector.js`) is a red bucket seat on a coil spring, bolted to the
+trunk lid and facing off the back of the car (`geometry/ejectorseat.js`), and riders ride out there in it,
+looking back the way they came (Tyler, 2026-12-25; it was
+[a hatch, and then a seat on the roof](gameplay-history.md#the-ejector-hatch-2026-12-25) first). The whole rig
+is turned round (`taxi-eject`, `geometry/taxi.js`), so in its own frame +x is still the way the seat faces. The
+trunk does not spring open under it. The goose and the ball stand further up the roof while it is on, the ball
+upright, because its back comes right up to the edge (`BY_SEAT`, `geometry/rooftoys.js`). At the kerb they run (`RUN`, 0.34 s), leap
 and turn one somersault onto it (`LEAP`, 0.6 s), which is as long as the run to the door takes, and the
 taxi never waits. Seated, the figure hangs off the seat itself: it goes over jumps with the car, the crash
 replay's tape has it, and over about 17 u/s the hands go up.
@@ -5319,9 +5323,8 @@ under the seat, the seat shoots up on its spring and boings back down over a sec
 rider goes up on a small flame of their own, `OVER` 11.5 units clear of the roofs, with three twisting
 strands of white air behind them (`drawStream`). They come down through the top of the building on their
 corner in a puff of dust. Where that corner is a park or a plaza they come down on the kerb and walk off,
-as they do off the magnet (`game/riderfall.js`). With the magnet on as well, the magnet is only reach: they
-still end up in the seat. Robbers use the door both ways: the arrest needs them on the kerb. The seat lies
-back flat while the taxi goes in and out of the garage, whose door is lower than its headrest.
+as they do off the magnet (`game/riderfall.js`). Robbers use the door both ways: the arrest needs them on the kerb. The seat folds
+face down over the trunk while the taxi goes in and out of the garage, whose door is lower than its headrest.
 
 **The chrome wheels** (`tyres`) turn the handbrake drift into a power slide. Every taxi's drift pays one
 kick when the gas goes back down. With the wheels, a brake held on through the slide keeps charging it
@@ -5365,8 +5368,8 @@ beams are drawn through the air: Tyler ruled out god rays.
 
 **The sombrero** (`sombrero`) is a hat, and goes on top of whatever is up there: the goose's
 head, the ball, the ejector seat's headrest (or the head of whoever is in it), or the bare roof
-(`dressRoof`, `geometry/taxi.js`). The goose and the seat slide the taxi sign
-forward to make room; the ball leans back out of its way. Any of the roof's parts takes the holidays'
+(`dressRoof`, `geometry/taxi.js`). The goose slides the taxi sign
+forward to make room; the ball leans back out of its way, or slides it too when the ejector seat has it upright. Any of the roof's parts takes the holidays'
 Santa hat off, and the sign it had pushed forward goes home: a sombrero's crown only hides it there.
 
 ## Repairs at the depot

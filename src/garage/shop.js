@@ -2758,7 +2758,7 @@ const done = {
     }
   },
 };
-const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, cham: -0.42, glove: -0.8, magnet: 2.5, eject: -0.5, goose: -0.4, disco: 2.5, sombrero: -0.4 },
+const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, cham: -0.42, glove: -0.8, magnet: 2.5, eject: 2.5, goose: -0.4, disco: 2.5, sombrero: -0.4 },
   PAINT = { cham: 2 };
 function show(id, on) {
   if (PAINT[id]) {
@@ -2928,7 +2928,7 @@ async function toggle(id) {
 const at = {
   glove: () => W3(2, 1.5, 0),
   magnet: () => W3(-1.6, 1.8, 0),
-  eject: () => W3(-0.3, 2.3, 0),
+  eject: () => W3(-1.7, 1.9, 0),
   goose: () => W3(-0.3, 2.3, 0),
   disco: () => W3(-0.7, 2.4, 0),
   sombrero: () => W3(-0.3, 2.3, 0),

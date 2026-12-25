@@ -18,7 +18,7 @@ import { chipPaint } from './taxiscratches.js';
 import { trimParts, bullBarGeometry, motorGeometry, dressWheelGeometry, createChameleon } from './taxiparts.js';
 import { SIDE_PIPE, STREET_DOOR_X, streetParts, STREET_LAMPS } from './streettaxi.js';
 import {
-  GOOSE, ROOF_BACK, ROOF_FRONT, DISCO, DISCO_R, gooseBodyGeometry, gooseNeckGeometry, gooseHeadGeometry,
+  GOOSE, ROOF_BACK, ROOF_FRONT, DISCO, DISCO_R, BY_SEAT, gooseBodyGeometry, gooseNeckGeometry, gooseHeadGeometry,
   gooseJawGeometry, discoPostGeometry, discoBallGeometry, sombreroGeometry,
 } from './rooftoys.js';
 import { mirrorBallMaterial } from './mirrorball.js';
@@ -738,11 +738,12 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   magnetRig.add(magnetFrame);
   const magnet = mesh('taxi-part-magnet', magnetFrame);
   const magnetMount = mesh('taxi-part-magnet-mount');
-  // The ejector seat (geometry/ejectorseat.js), at the back of the roof: a plate, the seat, and a coil bent
-  // from one to the other. `setSeat` stands the seat on it, and a rider sits in `seatFrame`.
+  // The ejector seat (geometry/ejectorseat.js), on the trunk and facing off the back of the car: a plate, the
+  // seat, and a coil bent from one to the other. `setSeat` stands the seat on it, and a rider sits in `seatFrame`.
   const seatRig = new THREE.Group();
   seatRig.name = 'taxi-eject';
-  seatRig.position.set(SEAT.x, ROOF_Y, 0);
+  seatRig.position.set(SEAT.x, SEAT.y, 0);
+  seatRig.rotation.y = Math.PI;
   group.add(seatRig);
   const seatBase = mesh('taxi-part-seat-base', seatRig);
   const seatCoil = mesh('taxi-part-seat-spring', seatRig);
@@ -758,7 +759,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     seatFrame.position.set(-Math.sin(lean) * h * 0.6, h, Math.sin(sway) * h * 0.6);
     seatFrame.rotation.set(sway, 0, lean);
     // Hung on the headrest, or on the head of whoever is sitting there.
-    if (fitted.eject && fitted.sombrero) sombrero.position.set(-0.3 + 0.32 * head, SEAT.top - 0.12 + 0.6 * head, 0);
+    if (sombrero.parent === seatFrame) sombrero.position.set(-0.3 + 0.32 * head, SEAT.top - 0.12 + 0.6 * head, 0);
     if (!seatCoil.geometry.userData.flex) return;
     const [a, b, c, d] = seatBend;
     a.set(0, SEAT_COIL.from, 0);
@@ -859,14 +860,17 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     jawMesh.rotation.z = -jaw;
   };
   const dressRoof = () => {
-    const back = fitted.goose || fitted.eject;
+    const back = fitted.goose || (fitted.disco && fitted.eject);
+    goose.position.x = fitted.eject ? BY_SEAT.goose : ROOF_BACK;
+    discoRig.position.x = fitted.eject ? BY_SEAT.disco : DISCO.x;
+    discoRig.rotation.z = fitted.eject ? BY_SEAT.tilt : DISCO.tilt;
     const santa = Boolean(hat) && !(back || fitted.disco || fitted.sombrero);
     if (hat) hat.anchor.visible = santa;
     // The sign makes way for what stands up straight behind it, the Santa hat included. Under a sombrero it
     // has to be home: that is the only place the crown is tall enough to hold it.
     if (sign) sign.anchor.position.x = back ? ROOF_FRONT : santa ? SIGN_BY_HAT : SIGN_HOME;
     if (!fitted.sombrero) return;
-    // On top of whatever is up there: a hat goes on a head.
+    // On top of whatever is up there, or on whoever is in the ejector seat: a hat goes on a head.
     const wearer = fitted.goose ? gooseHead : fitted.disco ? discoRig : fitted.eject ? seatFrame : group;
     if (sombrero.parent !== wearer) wearer.add(sombrero);
     if (fitted.goose) sombrero.position.set(-0.02, GOOSE.head * 0.65, 0);
@@ -1421,8 +1425,8 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
     mirrors,
     /** The boot lid's opening angle in radians, or null to put it away altogether. */
     setBoot(angle) {
-      // The rider magnet is bolted to the lid, and holds it shut.
-      const shown = angle != null && !fitted.magnet;
+      // The rider magnet and the ejector seat are bolted to the lid, and hold it shut.
+      const shown = angle != null && !fitted.magnet && !fitted.eject;
       setShown(bootHinge, shown);
       setShown(hole, shown);
       bootChequer.visible = !shown;
