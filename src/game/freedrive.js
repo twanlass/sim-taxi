@@ -1993,7 +1993,9 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // speed that turns it is `top · sqrt(r / turnTop)`.
     const alpha = Math.abs(wrap(heading - yaw));
     const r = alpha > 1e-3 ? d / (2 * Math.sin(Math.min(alpha, Math.PI / 2))) : Infinity;
-    const vmax = r <= tune.turnTight ? PILOT_MIN_V : top * Math.sqrt(r / Math.max(tune.turnTop, 1e-3));
+    // (`gear().circle`: the garage's wheels turn a smaller one, so they take the same arc faster.)
+    const circleR = r / gear().circle;
+    const vmax = circleR <= tune.turnTight ? PILOT_MIN_V : top * Math.sqrt(circleR / Math.max(tune.turnTop, 1e-3));
     debug.pilot = { ax, az, hold: false, r, vmax, scrub: speed > vmax, lane: { ax: c.ax, az: c.az, bx: c.bx, bz: c.bz }, owning: true,
       ...(opening.cands ? { offset: shift, cands: opening.cands.map((k) => ({ off: k.off, ok: k.ok, wall: k.wall, line: k.line,
         blocker: k.blocker ? { x: k.blocker.x, z: k.blocker.z } : null })) } : {}) };
