@@ -9077,7 +9077,7 @@ export function createTraffic(
   return {
     /** The shop parts' own handles on the drawn taxi (geometry/taxi.js): the glove's stretch, a part's mesh. */
     setTaxiGlove, setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, spinDisco, setTaxiCoat, taxiPartMesh,
-    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, setCarCount, mesh,
+    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, updateTaxiPaint, setCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,
     /**

@@ -5272,15 +5272,15 @@ the coin flip with the car wash, and the old pump island.
 
 A visit to the garage goes **inside** (Tyler, 2026-12-22). The taxi drives in and the door comes down
 as it always did; then the screen cuts to black and the player is in the shop, with the taxi on a lift
-and a greasy invoice on the left. Tapping a row ticks it and plays the work on the car. **One thing is
-bought at a time**: ticking a row takes off whatever else was being tried on, **Pay** stamps the sheet and
-leaves the part on, and the invoice is ready for the next. **Exit**, beside Pay (or Escape, or a pad's right
-button), sends the taxi back out, past the door with the welding light under it if anything was bought.
-Anything ticked but not paid for comes off. `?garage=classic` is the visit without the room: the flat $25 repair
+in the middle and **a hand of upgrade cards along the bottom** (Tyler, 2026-12-25). Swiping through them, or
+tapping one, plays the work on the car as each reaches the middle. **One thing is bought at a time**, and
+only the middle card's red button buys it: that stamps the card and leaves the part on. **Exit** (or Escape,
+or a pad's right button) sends the taxi back out, past the door with the welding light under it if anything was bought.
+Anything tried on but not paid for comes off. `?garage=classic` is the visit without the room: the flat $25 repair
 [below](#repairs-at-the-depot), damaged cars only.
 
 Under the repair are **two useful parts and two fun ones, drawn at random, and the dice**: a paid roll
-that swaps them for others and unticks everything (Tyler, 2026-12-24). Every part is a **single buy** that stays on for the
+that swaps them for others and takes off whatever was being tried on (Tyler, 2026-12-24). Every part is a **single buy** that stays on for the
 run. There are no levels.
 
 | Part | Kind | What it does | Price |
@@ -5307,8 +5307,8 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   kind. With nothing else left the dice are out of play, and the line says so.
 - **The back of the roof holds one part** (Tyler, 2026-12-25): the goose, the disco ball or the ejector
   seat (`spot` in the stock). Buying one takes off whichever is there, with no refund, and that one can be
-  offered again. The invoice says so in red first ("Replaces goose"), and trying one on lifts the old one
-  off until it is unticked. `?parts=all` puts the goose there; of a list, the last named wins.
+  offered again. The card says so in red first ("Replaces goose"), and trying one on lifts the old one
+  off until the next card. `?parts=all` puts the goose there; of a list, the last named wins.
 - **The ram bar never touches a big hit.** Its share runs out between 10 and 22 u/s of impact, so a
   tailgate costs half and a flat-out T-bone or a head-on still ends the run.
 - **The chameleon is an escape and not a fare multiplier.** A multiplier pays for itself, which makes
@@ -5336,29 +5336,37 @@ without that it opened again behind every drive-out. A rider still has to be dro
 **Handling does nothing in tap mode**, where the taxi takes every corner on rails. Speed does: it is on
 the car (`taxi.motor`) as well as in free driving.
 
-**The taxi on the lift is the street's own** (`src/garage/streettwin.js`), as a look test. The
-close-up taxi (`taximid.js`) is still built, undrawn: the animations play on it and the street's copies
-them each frame. A part the close-up one has no model of drops on from above: it is whatever
-`taxi.partMesh(id)` answers with (geometry/taxi.js), standing on its own origin. The street's
-borrows four things from it that only show this close: the room reflected in glass and chrome, the lit
-headlights, fog lamps and tail lights, and the lettered plates.
-`?garagetaxi=classic` draws the close-up one instead.
+**The room is part of the game** (Tyler, 2026-12-25), drawn by its own renderer in its own materials. It
+stands 220 units over the city (`UP` in `game/garageroom.js`), hidden except during a visit, and while the
+player is inside the city holds still and `renderFrame` draws this instead, through a camera of the room's.
+Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
 
-Its worn paint is the garage's own (`src/garage/scrapes.js`): bundles of long scratches on the fenders, doors
-and nose, and small chips along the wheel arches and bottom edges, in a steel darker than the paint with a
-thin dark edge. The street's square chips are sized for a car 31 pixels long, and up close they ran together
-into a cream panel (Tyler, 2026-12-24). The scratches grow in as the car's health drops and a repair clears them.
+- **The taxi on the lift is the taxi**, moved there for the visit and put back after. Every part is tried on
+  with `setTaxiParts`, the same call that wears it on the street, and a repair shows the car whole through
+  `taxiDamage.preview` without spending the damage until it is paid for.
+- **`geometry/garageroom.js` builds the room**: two walls, a floor, the door with daylight under it, the tool
+  chest, wrench board, trash can, corkboard and plates. No ceiling, front or right-hand wall, since the
+  camera never sees them.
+- **No light is added.** A light that comes and goes relinks the whole city. The sun is turned over the
+  camera's shoulder for the visit and put back, and the dark corners, the daylight on the floor and the
+  neon's wash are painted into the vertices.
+- **The work is functions of the seconds since it started** (`TRY`), so a tap on another row can cut one short
+  anywhere, and the native app runs the same numbers.
+- The smoke is the room's own round puffs. The street's dust is faceted and see-through, which is right at
+  8 px and looked like broken glass at 80. The taxi's yellow outline is off in here, or it would draw the car
+  through them.
+- **The menu is a hand of cards** (`game/garagecards.js`), page elements over the picture. The
+  repair is first, the four parts are face down until each reaches the middle, and the dice are last; a roll deals
+  four more and runs the hand back to the first of them. The
+  repair is the one card that shows nothing on the way past: its three seconds of work play once it is paid
+  for, and the damage goes inside the cloud. A drag above the cards turns the car. The pictures are the
+  taxi's own parts, shot by `tools/shopcards.mjs` into `assets/garage/`; run it again when a part changes.
+- `?garageui=bill` is the paper invoice down the left (`game/garagebill.js`), rows to tick and a Pay button. Both
+  answer the same calls, so the room does not know which it has.
+- `?shop` stands the page straight in the room with $600 of made-up money.
 
-**The room is a page of its own**, `/garage/` (`src/garage/`), shown in a frame by
-`game/garageshop.js`. It is WebGL with its own lighting, patched shader chunks and values in the shared
-paint uniforms, and none of that can share a page with the city. The game stops drawing while it is
-open. The frame starts building as the taxi turns in, so the drive in and the closing door cover most of
-it, and it is ready once its shaders are linked and one frame has been drawn. It is then kept, hidden and
-stopped, and every later visit opens at once. A phone cannot hold two graphics contexts comfortably, so
-there it is thrown away after each visit and built again on the next. If it is not ready in 20 seconds,
-or its page fails, the visit falls back to a plain repair. Opened by itself, `/garage/` is the
-workbench: made-up money, and a **Lighting** panel whose values are kept in the browser and used in the game on the same address.
-The game's LUT is off in here unless that panel turns it on.
+`?garageroom=classic` is the room as [a page of its own](gameplay-history.md#the-garage-shop), and `/garage/`
+still opens it by itself as a workbench.
 
 **The street taxi is the garage's car at street density** (`geometry/streettaxi.js`): the same outlines,
 lofted with a fraction of the triangles, so the bonnet, the boot, the bowed cab, the bull bar, the motor
