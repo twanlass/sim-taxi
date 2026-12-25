@@ -1000,7 +1000,7 @@ export const waitingTargets = (slot) => [slot.passenger.group, slot.marker.group
  *                  Read per call, since the set moves every time a package is collected.
  */
 export function createFareSystem(rng, scene, {
-  reserved = () => [], judgeRun = () => ({ runs: [], mult: 1 }), rating = true, risingOdds = true, alwaysRob = BANK_ROBBER_ALWAYS, forceRob = () => false, forceBank = () => false,
+  reserved = () => [], judgeRun = () => ({ runs: [], mult: 1 }), rating = true, god = false, risingOdds = true, alwaysRob = BANK_ROBBER_ALWAYS, forceRob = () => false, forceBank = () => false,
   // Is Santa about today (see SANTA_PAYOUT)? main.js answers it from the day; the tools leave him out.
   santaOn = () => false,
   quest = questMark,
@@ -1024,6 +1024,8 @@ export function createFareSystem(rng, scene, {
   errand = () => false,
   // The taxi's health as a 0..1 fraction, for the waves' tuner (a battered taxi eases the clocks).
   taxiHealth = () => 1,
+  // A multiplier on every rider's clock, stamped as they appear: the garage's Mystery part.
+  patience = () => 1,
   // A waiting rider whose clock is held — a robo-taxi has locked on to them (main.js). Read every
   // frame; true stops their countdown where it stands, false lets it run on from there.
   clockHeld = () => false,
@@ -1050,6 +1052,9 @@ export function createFareSystem(rng, scene, {
     // The day's target, and whether the shift that just ended made it (null until it ends).
     target: shift === null ? null : target,
     cleared: null,
+    // Spent at the garage out of this run's till. Counted back in wherever the run is *judged* (the
+    // day's target, the score): a player who buys a motor has still earned the money.
+    invested: 0,
     // The buzzer has gone and the last ride is being driven out: nobody new appears, and the shift
     // ends the moment the seat is empty. See `closeShift`.
     closing: false,
@@ -1746,6 +1751,8 @@ export function createFareSystem(rng, scene, {
         fare.limit = Math.max(difficulty.getTuning().clockFloor, Math.round(fare.limit * fare.patience));
       }
     }
+    // The chameleon paint: the ride is worth waiting for (game/upgrades.js).
+    if (!isFareClockPinned()) fare.limit = Math.round(fare.limit * patience());
     fare.timeLeft = fare.limit;
 
     if (bank) {
@@ -2145,6 +2152,65 @@ export function createFareSystem(rng, scene, {
     return true;
   }
 
+  /**
+   * The robo-taxi carrying (or boarding) this ride was rammed: the rider pops out and lands on the
+   * nearest free kerb corner, back on the board as an ordinary waiting fare for whoever gets there
+   * first (Tyler, 2026-12-24: "We should have the rider pop out so you can steal em"). The trip is
+   * the one they always had — same drop-off, same price — and `spilled` marks them for main.js,
+   * which pays a Snatched! for the pickup.
+   *
+   * Off the board for the hop (an exit entry, `spill`), on it once they land: a rider still in the
+   * air is not a rider anyone can tap or steal. Answers the fare, or null if there was nowhere free
+   * to put them, in which case the ride carries on as it was.
+   */
+  function robotSpill(ride, car, taxiCar) {
+    const at = exits.findIndex((e) => e.ride === ride);
+    if (at === -1 || state.gameOver) return null;
+    const { fare } = ride;
+    // The nearest free junction to the car, by its kerb corner, and never the trip's own far end.
+    const free = freeCorner(taxiCar, fare.dropoff);
+    let spot = null;
+    let best = Infinity;
+    for (let i = 0; i <= GRID_I; i++) {
+      for (let j = 0; j <= GRID_J; j++) {
+        if (!free(i, j) || (i === fare.dropoff.i && j === fare.dropoff.j)) continue;
+        const kerb = cornerFor(i, j);
+        const d = Math.hypot(kerb.x - car.x, kerb.z - car.z);
+        if (d < best) { best = d; spot = { i, j }; }
+      }
+    }
+    if (!spot) return null;
+    const { slot } = exits[at];
+    exits.splice(at, 1);
+    fare.stage = 'waiting';
+    fare.target = spot;
+    fare.pickup = spot;
+    fare.directed = false;
+    fare.spilled = true;
+    fare.timeLeft = fare.limit;
+    fare.blocks = blockDistance(spot, fare.dropoff);
+    place(slot.passenger, spot.i, spot.j);
+    slot.passenger.standing?.rest?.();
+    slot.passenger.group.visible = true;
+    const kerb = cornerFor(spot.i, spot.j);
+    // The delivered rider's hop and run (`exit`), from the car to the kerb, stopped at the kerb.
+    exits.push({ slot, spill: { fare, dx: car.x - kerb.x, dz: car.z - kerb.z }, elapsed: 0 });
+    return fare;
+  }
+
+  /** The spilled rider has landed: on the board, marker up, waiting. */
+  function landSpill(e) {
+    const { fare } = e.spill;
+    e.slot.passenger.standing?.rest?.();
+    // The run ended mid-hop: nobody to wait for.
+    if (state.gameOver) { e.slot.passenger.group.visible = false; return; }
+    state.fares.push(fare);
+    const kerb = kerbFor(fare);
+    e.slot.marker.showAt(URGENCY_SEGMENTS, kerb.x, kerb.z, fare.vip, Boolean(carrying()), fare.quest,
+      fare.special ?? null);
+    pendingEvents.push({ type: 'spilled', fare });
+  }
+
   /** The robo-taxi carrying this ride was written off: the rider is gone with it. */
   function robotLose(ride) {
     const at = exits.findIndex((e) => e.ride === ride);
@@ -2301,6 +2367,17 @@ export function createFareSystem(rng, scene, {
       const t = Math.min(1, e.elapsed / (e.bail ? BAIL_SECONDS : e.stolen ? BOARD_SECONDS : EXIT_SECONDS));
       const { standing } = e.slot.passenger;
       if (e.ride?.aboard) continue;   // in the robo-taxi, out of sight, until `robotDropoff`
+      if (e.spill) {
+        // Popped out of a rammed robo-taxi (`robotSpill`): the hop and run to the kerb, then onto
+        // the board.
+        const tt = Math.min(t, EXIT_HOLD_AT);
+        standing?.exit?.(tt, e.spill.dx, e.spill.dz);
+        if (t >= EXIT_HOLD_AT) {
+          exits.splice(i, 1);
+          landSpill(e);
+        }
+        continue;
+      }
       if (e.stolen) {
         const s = e.stolen;
         standing?.board?.(t, s.rx, s.rz, s.ix, s.iz);
@@ -2686,9 +2763,10 @@ export function createFareSystem(rng, scene, {
         // An ordinary rider running out, on the kerb or aboard: a strike, and the board carries on
         // exactly as it does for a missed VIP — they storm off (out of the cab, if they were in it)
         // and the taxi is freed. The third one falls through to the ending below. See MAX_STRIKES.
-        if (race()) waves()?.struck();
-        if (state.strikes + 1 < MAX_STRIKES) {
-          state.strikes += 1;
+        // `?god` (main.js): they storm off all the same, and it is never counted.
+        if (race() && !god) waves()?.struck();
+        if (god || state.strikes + 1 < MAX_STRIKES) {
+          if (!god) state.strikes += 1;
           const missed = state.fares.indexOf(fare);
           if (missed !== -1) state.fares.splice(missed, 1);
           beginBail(fare, taxiCar);
@@ -2872,11 +2950,11 @@ export function createFareSystem(rng, scene, {
         state.failReason = `You drove ${state.delivered} ${state.delivered === 1 ? 'rider' : 'riders'} this shift.`;
       } else {
         // A day: the buzzer is a pass or a fail on the target, and only a pass banks the cash.
-        state.cleared = state.money >= state.target;
+        state.cleared = state.money + state.invested >= state.target;
         state.failTitle = state.cleared ? 'Day Cleared!' : 'Came Up Short!';
         state.failReason = state.cleared
-          ? `$${state.money} against a $${state.target} target.`
-          : `$${state.money} of the $${state.target} you needed.`;
+          ? `$${state.money + state.invested} against a $${state.target} target.`
+          : `$${state.money + state.invested} of the $${state.target} you needed.`;
       }
       emit('shift-over', null);
     }
@@ -3096,6 +3174,13 @@ export function createFareSystem(rng, scene, {
       state.money -= taken;
       return taken;
     },
+    /** `charge`, for the garage: what it takes still counts toward the target and the score. */
+    invest: (amount) => {
+      const taken = Math.min(amount, state.money);
+      state.money -= taken;
+      state.invested += taken;
+      return taken;
+    },
     crash,
     /** A combo move landed — a thrill seeker aboard may name their drop-off. See `moveLanded`. */
     moveLanded,
@@ -3156,6 +3241,7 @@ export function createFareSystem(rng, scene, {
     racing: () => race(),
     robotDropoff,
     robotLose,
+    robotSpill,
     markDirected,
     refuse,
     /** A robber gets into the taxi outside the bank — see `spawnRobber` and game/robbery.js. */

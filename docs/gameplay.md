@@ -1452,6 +1452,14 @@ been [sent at](#arrival-requires-direction). The band belongs to the car, but th
 news: a route only exists because a fare is draining at the end of it. History:
 [the route band](gameplay-history.md#the-route-band-wears-it-too).
 
+Santa's trip is the exception: to him and with him aboard, the band is a **candy cane**, red and
+white stripes slanted across it and rolling toward the destination (`setCandy`, `CANDY_*`; Tyler,
+2026-12-24). It is laid at twice the band's usual weight, since a 0.38 tint of red over asphalt read
+as rust, and blended `normal`, since added to a sunlit road the red came out salmon. The chevrons and
+the pulse stand down under it: a crest of the pulse bleached whole stripes. Round a bend the stripes
+fan like a cane's crook, which takes `aPinch` (`bandTriangles`): distance along the band interpolated
+flat over a bend's trapezoids kinked every stripe at the diagonal. `?candycane=classic` paints him the clock instead.
+
 It is the **largest thing on the screen by a wide margin**: a lane-width band running across half the
 city, on a road the eye is already following because that is where the taxi is going. Urgency
 carried there is urgency the player takes in while doing the thing they were doing anyway, instead of
@@ -1551,7 +1559,10 @@ puts back the dark blurred well and the NES B and A discs.
   further, instead of sliding wider for the whole corner. It applies in normal turning only; a drift
   and the handbrake keep their own grip. On Tyler's tuned circles (0.5 and 2), a 90° turn at the gas
   top of 16 u/s peaks at 12° of slip with no catch and 0° at a catch of 10 (or a grip of 65); at
-  Loco's 24.2 it is 43° against 6° (18° at grip 65).
+  Loco's 24.2 it is 43° against 6° (18° at grip 65). The catch can thin out with speed: `catchTop`
+  (`CATCH_TOP`, the panel's Fast catch, 1 by default) is the share of it left at Loco's top speed,
+  scaling in a straight line from the whole of it at a standstill, so a fast turn can slide further
+  than a slow one.
 - **The ¾ stick ignores the camera's tilt.** The camera looks down from 33°, so streets that meet
   square on the ground are drawn 28.6° off horizontal, and reading a push exactly as drawn put the
   natural 45° diagonal just outside its street's snap window and made the stick 1.83× as sensitive
@@ -1574,6 +1585,26 @@ puts back the dark blurred well and the NES B and A discs.
   of the centre in 3.6s. It is independent of the street magnet. The first cut, "road keeping",
   only ran on a heading the magnet had snapped exactly onto a street, and bent it by a fixed angle
   per unit off centre, which weaved at speed; with the magnet at 0° it never ran at all.
+- **Lane assist carries on through the Y and the V** (`LANE_THROUGH`, `throughTurn` in
+  game/freedrive.js; Tyler, 2026-12-24, hands off down the V's arm and into the depot: "the lane
+  assist doesn't work here"). A junction box has no lanes, and at the bent junctions the road turns
+  inside it — 36° from the V's arm into its stem, 46° from one of the Y's arms into the other — so
+  lane assist let go at the end of the lane and the car ran on straight into whatever was there.
+  Now, with the stick let go, a car on a lane whose road carries on through one is picked up within
+  30 units of the box and steered along a single path: the rest of its lane, the turn traffic drives
+  through the box, and the start of the road beyond, aiming 0.55 s of travel ahead (lane assist's
+  0.9 s cut the inside of the arc at Loco). It lets go 6 units down the far road once square to it.
+  *Carries on* is the network's one `straight` there (the V's arm into its stem) or, where it has
+  none, the exit on the same grid street (the Y is still the grid's T, so from one arm the other arm
+  is the street). From the Y's stem, from an arm's end at its cross street, and at every plain T or
+  crossroads there is no such turn, and a car let go there never picks a way on its own. A push takes
+  the car back the same frame; it never runs while the stick is held, so the pilot, the detent and
+  the open-lane choice own a junction exactly as before, and it is off while reversing or drifting.
+  Measured hands off from ±2 off the lane at 10, 16 and Loco through every continuation of Tyler's
+  city (tools/bendsweep.mjs): 86 of 110 runs touched a wall before and 53 got down the far street;
+  now none touches one, all 110 do, and they are 0.28 off the lane's line there on average (worst
+  0.84); no speed is given up for it. Replaying Tyler's crash, the car follows the arm into the stem
+  and on down it. `?lanethrough=classic` is the old let-go.
 - **The shipped values are Tyler's, off the Drive panel** (`FREE_TUNING` in game/freedrive.js,
   2026-11-25), and several differ from the measured first cut the bullets here describe: a fixed top
   speed of 24.2; `turnTop` 2, which sits under `turnTight` so the circle is 2.6 at every speed and
@@ -1581,7 +1612,14 @@ puts back the dark blurred well and the NES B and A discs.
   near-instant nose (`turnGain` 30, `yawLag` 0.01); the street magnet off, lane assist doing the
   holding; walls turning the nose at 2.5 rad/s. tools/steer.mjs checks the weight and turn mechanisms
   against the first cut's values (`CRUISE()`), and everything else against these.
-- **The turn detent** (`turnDetent` in game/freedrive.js). Once a corner has swung 45°
+- **The turn detent** (`turnDetent` in game/freedrive.js) is **off by default** (Tyler, 2026-12-24:
+  "turn off 'turn' by default; lane and pilot feel good"). The corner pilot now flies the turns that
+  would hit something and lane assist squares up the rest, so the Turn chip in 🎛 and
+  `?turnassist=classic` are how to put it back. Replaying 651 pushes from Tyler's recent logs
+  (tools/pushreplay.mjs, thumbs recorded with it on): the nose past the exit street median 8.8° →
+  11.7° without it, pushes ending 25–40° past 91 → 103, pushes touching a wall 179 → 199, turns made
+  450 → 454, unwanted reversals unchanged; tools/pilotsweep.mjs, with the stick held on the street,
+  cannot tell the two apart (566 → 565 of 1,296 made). What it does when on: once a corner has swung 45°
   (`DETENT_FROM`, so never a lane change or a correction on a straight), a nose coming within 25° of
   a street's direction (`DETENT`) is held on that street, like a click on a dial. A stick swung on
   past it by less than 40° (`DETENT_BREAK`) is ignored; further than that goes straight through, for
@@ -1591,24 +1629,35 @@ puts back the dark blurred well and the NES B and A discs.
   as ever. Measured: a right turn swung to a push that reads 124° settles at 90° (124° without).
   Not under `turnSteer`, where a held push is a turn that keeps going. Tyler, 2026-12-01: quick
   lefts and rights "oversteer and sort of do a partial U-turn... there isn't any friction to the
-  turn". `?turnassist=classic` turns it off.
-- **The drift: gas into a turn, the handbrake, gas again.** With the stick asking for a turn at
-  speed (10 u/s and up, `driftMinV`), the brake going down — tapped or held, any length — breaks the
-  rear loose, and back on the gas it kicks once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`),
-  counted from the start of the corner rather than from the brake (`cornerSwept`: the nose turning
-  the same way without resting for 0.3s). Tyler, 2026-11-29: "gas into a turn, at least 30 degree,
-  tap hand brake, hit gas again", after the tap version below "feels finicky / hard to land" — it
-  had six ways to miss ([history](gameplay-history.md#joystick-modes-tap-drift-2026-11-29-same-day)).
-  The brake does not slow a drifting car: the slide *carves*, what the tyres take back from it going
-  onto the nose rather than being scrubbed, so the car keeps its speed round the corner with the tail
-  out. The grip follows a friction curve: loose as it breaks away (`driftHoldGrip`, 18 u/s²), biting
-  back to the full 46 over `driftGripRamp` (0.4s) on an ease-in, so the tail swings out and the car
-  hooks up rather than sliding on across the road (Tyler: "too slide-y. Needs a friction curve"). The nose may swing `driftTurn`
-  (1.4×) as fast; lane assist is off. A brake held going straight is a brake, and turning while still
-  holding it starts the slide. Off both pedals the slide runs on until the stick straightens for
-  0.35s, unpaid; under 6 u/s or on a wall it ends unpaid. `?drift=classic` puts the tap back.
-- **The U-turn: gas, a sharp turn, tap the brake, tap it again, gas.** A second brake press inside
-  a drift, within 0.5s of letting go of the first (`UTURN_WINDOW`), swings the nose on round the way
+  turn".
+- **The drift: gas into a turn, hold the handbrake, gas again.** With the stick asking for a turn
+  at speed (10 u/s and up, `driftMinV`), the brake going down puts the car on ice (`driftIce`; Tyler,
+  2026-12-25: "the drift isn't a drift (the car comes to a stop vs like mario kart where you're sort
+  of on ice)"). It keeps its speed, less 1 u/s a second: a corner taken at the gas's 16 u/s with the
+  brake held a second comes out at about 15. What is steered is the direction of travel, which comes
+  round to the stick at `iceTurn` (2.5 rad/s, so a corner is ~0.7s and fits the street at any speed),
+  while the nose hangs up to `iceAngle` (48°) inside it. It lasts as long as the brake is held: once the car is going
+  where the stick points the tail stays out 16°, and pushing the other way swings it across. A wall
+  met within 37° of straight along it is slid along; a harder one ends the drift unpaid.
+  - **Which thumb lands first does not matter.** A brake up to 0.45s ahead of the stick (`DRIFT_LEAD`)
+    is the same move, and the speed it had cost is given back.
+  - **Gas pays.** Held past 0.2s (`DRIFT_HOLD_MIN`, the 🎛 panel's *Drift hold*) and then back on the
+    gas it kicks, once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`), counted from the start of
+    the corner rather than from the brake (`cornerSwept`).
+  - **A tap is a brake.** Let go inside 0.2s, the slide ends at once, the gas after it pays nothing,
+    and the car then brakes for as long as the tap was down (`tapDebt`): until it is let go there is no
+    telling it from a drift. Tyler, 2026-12-21: "a short brake tap and then gas to not be a boost
+    (make it easy to corner and control speed)".
+  - Off both pedals the tyres bite back over `driftGripRamp` (0.4s) and the slide runs on until the
+    stick straightens for 0.35s, unpaid; under 6 u/s it ends unpaid. Lane assist is off throughout. A
+    brake held going straight is a brake.
+  - The panel's *Drift corner* and *Drift angle* tune the slide. `?driftice=classic` puts back
+    [the handbrake before it](gameplay-history.md#joystick-modes-carving-handbrake-2026-12-25);
+    `?drift=classic` the tap before that.
+- **The U-turn: gas, a sharp turn, tap the brake, tap it again, gas.** A second brake press within
+  0.5s (`UTURN_WINDOW`) of letting go of the first — a drift held, or a tap mid-turn at speed, which
+  on its own would only have braked; this press needs no turn asked and only 6 u/s, since the tap
+  and the corner have already scrubbed speed — swings the nose on round the way
   the corner was going until it faces back the way the car came into the corner, at a half turn per
   `UTURN_TIME` (0.6s), the velocity following it: a hairpin at speed, about a lane over at 20 u/s.
   The stick steers it (Tyler, 2026-11-30: "I want some steering in it!"): pushed on round the way it
@@ -1726,13 +1775,29 @@ puts back the dark blurred well and the NES B and A discs.
   to a degree, so a push within 16° of a street's direction is that direction, and a hands-off
   heading that close settles onto it. `?freeassist=off` drives it raw.
 - **The ground.** The whole island is open: roads, pavements, lawns, plazas. Off the road the taxi
-  rides up 0.35 (`taxi.kerbLift`). What stops it is a building, the river away from a bridge, and
+  rides up 0.35 (`taxi.kerbLift`). What stops it is a building, the river's railings, and
   the island's edge, 21.5 units past the ring road's centreline (`EDGE_REACH`: the slab's margin and
   half the fade, so the wall stands in the haze rather than at the ring road's kerb; the corners are
   the slab's own, grown to match; `?edgewall=classic` puts it back at the kerb, and the big city
   always keeps that). The chase camera follows it half that far past the ring road
-  (`setFollowMargin`). So do the skatepark's two quarter pipes and its funbox (`skateSolids` in
-  city/skatepark.js, `?skatewall=classic`; the rail is driven over), and the cruiser parked at the
+  (`setFollowMargin`). The river's walls are the railings drawn on it (`RAIL_WALL` in
+  game/freedrive.js, 2026-12-24; Tyler: "keep getting stuck on railings and edges. the collision geo
+  doesn't tightly map to the visual meshes"): the embankment walk and each bridge's footway are one
+  drivable strip of kerb up to the inner face of the railing, the bridge's cut into the bank's with
+  a rounded join (`RAIL_ROUND` 0.25), so a car crossing off the lane or slanted rides up the kerb and
+  along the rail instead of stopping dead on the road edge two units short of anything. On 774
+  scripted crossings of a recorded city that took the straight runs from 84 stuck to 0, and
+  touched-a-wall from 158 to 10 (`tools/bridgesweep.mjs`). The body circle never reaches the water;
+  the drawn corners of a car slanted into a railing reach 0.58 past its face. `?bridgewall=classic`
+  puts the walls back at the kerbs. The skatepark is ridden, not walled (2026-12-24; Tyler: "easy to
+  get stuck in the skate park; maybe we make it possible to drive through the bowl?"): each wheel
+  stands on the park's own surface (`skateHeight` in city/skatepark.js through `groundAt`, followed
+  at `SKATE_RATE` 30/s against the kerb's 12), so the taxi pitches up a transition, over the deck
+  and down off its back, and rolls across the funbox; from outside it pops up onto the deck's back
+  the same way, rather than meeting a wall it could pin itself on. Nothing in the park stops it: 0 of
+  756 drives in, through and out stranded, against 330 with the boxes. Riders anywhere on the slab
+  get out of the way (`ramps` in game/skaters.js). `?skateride=classic` is the boxes (`skateSolids`),
+  and `?skatewall=classic` drives through the park flat. The cruiser parked at the
   donut shop, a capsule of radius 1 down its length blended into the kerb so the taxi slides round
   its ends instead of wedging beside it (`capsules` in `createCollider`, `?copwall=classic`). Trees
   are driven through: a park tree the car goes into bends away along its travel, with a smaller quicker
@@ -1754,6 +1819,60 @@ puts back the dark blurred well and the NES B and A discs.
   are untouched, and there is no thump or spark — with the drawn nose leaning up to 20° into the
   sidestep (`nudgeRoundPosts` in game/freedrive.js). Aimed dead at one it goes the roomier side,
   the right on a tie. `?ltrainposts=classic` drives through them.
+  Corners get the same sidestep (Tyler, 2026-12-24: "help the taxi not get stuck on building edges
+  and bridge edges"). A building's corner or a bridge's end met by the edge of the body read as a
+  head-on hit, because the field's normal off a corner points straight back down the car's line —
+  at Loco, the body's centreline 0.3 inside a corner's edge lost a quarter of its speed and 0.6 over
+  a bridge mouth stopped it dead on the bank. So within 6 units of where the body would touch, if a
+  sidestep of at most 1.1 (`cornerReach`, 🎛 Corner nudge) puts its line clear of everything for 4
+  units past that point, the car takes it at the columns' steady rate, finishing a unit early so it
+  does not cut across the rounded seam, and goes by untouched (`nudgeRoundCorners`). What makes a
+  corner is that clear line, so a long wall met at a slant or square on has none in reach and still
+  slides or stops as before. `?corners=classic` snags.
+  And the turn itself has a pilot (Tyler, 2026-12-24: "some invisible hand that's sort of like
+  helping you make these turns... so that you feel like a really good driver"). Lane assist holds a
+  straight and the detent catches a nose that has come round, but nothing planned the arc between,
+  so a push a beat early put the inside flank into the corner building and one a beat late ran wide
+  onto the far kerb or a bridge's railing. Once the stick is on a street 30–135° off where the car is
+  going, the pilot picks that street's lane nearest the car (within 14) and steers for a point on it
+  a second of travel ahead (6 units at least): pure pursuit, so the car swings onto the lane on an
+  arc. While the straight line there would take the body through a wall it holds the street it is
+  on, so an early push waits for the corner to open, unless the stick's own line is open for half a
+  second, which is a turn into a park or a forecourt and the player's. Where the arc is tighter than
+  the car turns at its speed it scrubs to the speed that makes it, at up to 22 u/s². Once a turn
+  has chosen its street, a thumb that drifts up to 60° off it keeps it. A drift, a U-turn and backing
+  up are left alone. Measured on 741 scripted turns in seed 296: walls hit 332 → 204, turns made
+  515 → 599; turning onto a bridge off the bank street, 285 → 430 of 540 reach the deck (against
+  neither the pilot nor the corner nudge). 🎛 Corner pilot shares it, 0 to 1; `?pilot=classic` turns it off.
+  The pilot steps in only where it is needed (Tyler's clips, 2026-12-24: it steered him into the
+  graveyard wall, swung 30° past the exit street, and turned ambiguous pushes into reversals). Each
+  frame of a push it runs the stick's own swing forward at the car's turn rate: clear of walls for
+  0.8 s and of traffic as far as the opening looks, the steering is the player's and lane assist and
+  the detent work as they would with no pilot; only a swing that would hit something gets the
+  pilot, which then flies the turn until the car is within 10° of the street, never asking for more
+  than the street's heading unless its lane is blocked. Its arc is tested every frame, not just
+  before it starts, and a blocked one ends the turn; it latches the exit lane with the turn (moving
+  only to a nearer one the way to which is open), and lets go a car more than 2.5 off the road. Let
+  go mid-swing, it finishes onto the street the push was for; a new push takes over on the frame it
+  lands. A push that starts more than 135° off the nose is a turnaround and the pilot stays out
+  until the stick comes back, and a push between a side street and straight behind is the side
+  street unless it is within 23° of behind (with 8° of hysteresis; not with the brake held, which is
+  a handbrake turn). Over 69 of Tyler's logged pushes replayed: wall hits 28 → 18, unwanted
+  reversals 18 → 8, the nose past the exit street median 13.9° → 1.9° (p90 63.5° → 41.2°), piloted
+  after letting go median 1.2 s → 0. What it gives up is the pilot's tidy finish on the exit lane:
+  over 1,296 scripted turns with the stick held, turns ending on the exit lane 1,163 → 751 (961 end
+  on the street, the rest of them in the oncoming lane or against the far kerb where the stick's
+  own swing put them), turns touching a wall 400 → 366; let go at 0.6 s, 1,010 → 904 and 403 → 405.
+  `?pilotless=classic` flies every turn (the 1,163), `?favourturn=classic` rounds a push to its
+  nearest street, and `?pilotown=classic` hands off 30° short, as the pilot first did.
+  And it picks an opening (Tyler: "players will often disregard the 'correct' lane to drive in and
+  just choose a free opening"). It weighs three lines down the exit street, its own lane, the centre
+  gap and the oncoming lane, each from the car to its aim point and 12 units on, against every
+  vehicle within 40 run forward at its own velocity to when the taxi would be there; it flies the
+  first clear one, its own lane first, holds it while it stays clear, and comes back once 2.5 units
+  past the car it went round. A divided arterial or a one-way street offers only its own lane; with
+  nothing clear it keeps its own lane (or the line it is already threading) and the dodge is the
+  player's. `?pilotgap=classic` flies its own lane whatever is in it.
   The median's small trees, the flower beds and the lamp posts are driven through
   too, without shaking: a tree or a median bed the car drives into (body radius plus 0.55 of the
   crown's, or up against a big tree's trunk under the classic posts) throws 6
@@ -2004,7 +2123,7 @@ flip it by hand. Copy gives both, under `touch` and `pad`.
 **On a phone it opens on a quick set** (Tyler: "simple and usable on iPhone"): the stick switch, the
 steering stick's dead zone, Slow turn (`turnTight`), Fast turn (`turnTop`) and Smoothing
 (`yawLag`), Grip (`latGrip`, read out as the speed a full turn starts to slide at, `slideOnset`)
-and Catch (`slipCatch`), each a big slider on one line, then an Assists row of two chips, Lane (`laneOn`, lane
+Catch (`slipCatch`) and Fast catch (`catchTop`), each a big slider on one line, then an Assists row of two chips, Lane (`laneOn`, lane
 assist) and Turn (`turnDetent`, the turn detent), each lit while on and kept per stick. Copy, Reset,
 Viz (the steering overlay, so the assists can be watched working) and More sit on top; More
 shows everything. With a mouse it opens on everything. The ⚙️ panel's **Drive panel 🎛** row (`driveButton`, live)
@@ -2719,13 +2838,15 @@ speaks in levels rather than seconds. History: [urgency](gameplay-history.md#urg
 
 ## Economy
 
-`$0` at top left. On delivery a green **fare price pops off the taxi itself**, rises for a beat,
-then **flies to the counter** at the top-left. When it lands, the counter bumps green and its
-number **rolls up** from the old total to the new one.
+`$0` at top left. On delivery a green **fare price pops in the middle of the screen**, holds a
+beat, then **comes apart into banknotes that fly up onto [the pile](#the-cash-stack)** beside the
+counter. As the first one lands the counter bumps green and its number **rolls up** from the old
+total to the new one, for as long as bills are still landing. With no pile to fly to
+(`?cashstack=classic`, reduced motion) the price itself flies to the counter instead.
 
 Two phases rather than one because the payout has to travel from *the world* to *the HUD*: a
 number that jumps up without a visible link between the drop-off and the counter reads as a
-side effect. `popEarning()` projects the taxi's world position to anchor phase 1, and
+side effect. `popEarning()` holds the price for phase 1, `burstIntoBills()` is phase 2, and
 `counterScreenPos()` reads the counter's live viewport rect to aim phase 2 — resolved at launch,
 so a mid-run resize still lands each flight where the counter actually is now. `rollMoneyTo()`
 tweens the digits on rAF (not a CSS transition) so a second delivery arriving mid-roll re-aims
@@ -2749,6 +2870,40 @@ before only separated them from the dark half of the map, and the money flies ov
 as often as not. Colour stays per kind (green cash, red charge, purple combo, white words) rather
 than going yellow like the card's highlight, because yellow already means boost. The HUD is not
 touched. `?poptext=classic` puts the shadow back.
+
+### The cash stack
+
+A loose pile of banknotes stands beside the counter (`game/cashstack.js`; `?cashstack=classic` drops
+it). It follows the number on the counter rather than the run's total, so notes fly off it as a
+charge rolls the digits down.
+
+- **A payout's notes come out of the price itself** (`burst`; Tyler, 2026-12-24: "go from the amount
+  center screen to cash bills fluttering up and stacking"). The price is wiped left to right as
+  bills leave it, small (`FLY_SIZE`) because that is the road the player is driving down, and growing
+  to the pile's size on the way; each is tossed up, rocks its way over the pile and drops onto it. The flight is
+  sized by the payout (`billsFor`: 4 for the smallest fare, 16 at most) and the pile by √money, so on
+  a tall pile most of a flight lands on the top note and adds no height. They are drawn on a second
+  canvas over the page, which exists only while bills are up. Money from anywhere else drops in from
+  off the top of the screen.
+- **The look** is a printed face (pale paper, dark border, portrait oval, a `$` in each corner) on
+  notes that are each turned and slid a little, so the ones below show their print at the corners.
+  The first cut was solid green slabs in paper-banded bundles and read as bricks. It is a 2D canvas:
+  the view is orthographic, so a flat note at any angle is one affine `drawImage`, and a bent one is
+  a few strips. `?cashstack=side` looks at the pile nearly edge-on, which shows curl but no faces.
+- **Height** is about √money (`notesFor`): $24 is 5 notes, $400 is 18, $1,200 is 32, and 36 is the
+  cap, at about $1,500. In a straight line either the first fares add nothing or a good run leaves
+  the top of the screen.
+- **Sway** comes from the taxi's own cornering (speed × yaw rate). A left turn throws the pile right.
+  Two springs: `tilt` leans the whole pile, and a softer `bend` curves it, so the top lags and
+  overshoots. It starts at 10 notes and is full strength at 26. The top three notes also lift at the
+  ends in the wind of driving, and a crash hops the top six off the pile and back. Reduced motion
+  turns all of it off.
+- **Falling notes run on the page's clock and the sway on the sim's.** Money spent while the world is
+  held still leaves at once; slow motion slows the wobble.
+- **It is centred on the digits** and grows up and down from there (Tyler, 2026-12-24), easing to its
+  new middle as notes land. A full pile is about 32px either side, which just clears the top of the
+  screen. Story's day goal and the portrait shift bar run along under the row, so there it is drawn
+  at 0.8.
 
 ### The combo meter
 
@@ -3155,8 +3310,8 @@ still open (Tyler, 2026-11-30: "might just be timed shifts").
   (`PALETTE.roboDown`), a shower of sparks as it goes down and a pop every half second after, the pod
   lurched over onto one side on a spring (twitching at each spark), its route line gone, and its
   claim dropped so that rider is free for the taxi or another robo-taxi, clock running again. A rider
-  already aboard stays aboard and the ride carries on when it comes back up. The taxi's own stall
-  after a ram is the cost.
+  already aboard pops out onto the kerb for the taxi to take ([robo-taxis](#robo-taxis),
+  `?robospill=classic` keeps them riding). The taxi's own stall after a ram is the cost.
 
 Every number is a first guess, for tuning by playing. `?share=classic` is the race without any of it.
 
@@ -3171,11 +3326,27 @@ value.
 The city council's driverless cabs (game/robotaxi.js, body in geometry/robotaxi.js): two of them,
 on the map from the first drop-off, and they **take your riders**. `?robotaxi=classic` turns them
 off; `?robotaxi=soon` brings them on from the start. In Story they stay off the road on every day of the week, because they
-roll out at Monday's buzzer ([the week](#the-week), days.js `robo`). **Arcade has none for now**
-(Tyler, 2026-12-05: "hide robos for now, keep em for story mode"), so its [rider race](#the-rider-race)
-is the kerb of three, their patience and the walk-offs, with no lock-ons, no first-lock camera tour
-and no Snatched!; `?arcaderobos=classic` puts them back as the race had them. `soon` overrides both
-the day and the mode.
+roll out at Monday's buzzer ([the week](#the-week), days.js `robo`). **In Arcade the shifts bring
+them** (Tyler, 2026-12-24: "ramp them + make them more agro as time goes on"): none for the first
+three shifts, one from shift 4, and one more every shift after up to four (`SHIFT_ROBOS`,
+`shiftRobos` in game/robotaxi.js, read off `waves.state.wave` by main.js). Each shift also makes the
+whole fleet keener, the ones already out included: 0.12 more of `ROBO_SPEED` per shift from the
+race's 1.42, capped at 1.8 (an ordinary car's cruise, so they never tailgate traffic), and the
+all-way-stop halt cut by 15% of a car's a shift, down to 40% of it. Going back below shift 4 sends
+them off the road the way a surplus one leaves. `?wave=4` opens Arcade on shift 4 to test them. Off duty, in the break between shifts, they cruise
+and take nobody (`offDuty`), because the break's board belongs to its race or robbery. It is a rule of the shift, never of the taxi. All
+first guesses, for tuning. `?shiftrobos=classic` is Arcade with none, as it was from 2026-12-05;
+`?arcaderobos=classic` is the older race, with them on from the first drop-off. `soon` overrides the
+day and the mode.
+
+**Ram one with a rider in it and the rider pops out** (Tyler, 2026-12-24: "We should have the rider
+pop out so you can steal em"). The rider aboard, or one still climbing in, hops out of the stood-down
+robo-taxi onto the nearest free kerb corner (`robotSpill` in game/fares.js, never their own
+drop-off), on the delivered rider's hop and run, and joins the board once they land (about a second)
+as an ordinary waiting rider on the same trip, same drop-off and price. Whoever gets there first has
+them: the taxi, or another robo-taxi. Picking one up lands **Snatched!** (`fare.spilled`), the same
+half step as beating a lock-on. Writing one off with a rider in it spills them the same way. With
+nowhere free to land them, the rider stays aboard as before. `?robospill=classic` keeps them aboard.
 
 **What one is.** A guest car in traffic wearing a pod with no front or back, drawn at the taxi's
 size (`ROBO_SCALE`, the taxi's 1.18) so it reads as a little minivan rather than a small car: an elongated box with
@@ -4955,7 +5126,7 @@ The press itself also fires a **wheelie**, a tailpipe **flame burst** and a half
 streak of rubber — all three gated on `boost.press()` returning true, so they fire on the
 transition into Loco Mode and not on a re-press during a boost that's already running.
 
-The **hold** has its own effect, and it is a different object: a flat stylized flame that burns out
+The **hold** has its own effect, and it is a different object: a stylized flame that burns out
 of the tailpipe for exactly as long as the button is down (`game/locoflame.js`, and see
 [rendering.md](rendering.md#the-tailpipe-plume--gamelocoflamejs)). The burst is the bark on the
 press; this is what says the mode is *still on*, which nothing but the draining fuel gauge said before.
@@ -5070,6 +5241,114 @@ frame it stands at the pump (`serveOnArrival`), and the 2.4s there is the pour f
 beat. There is no pump sound yet; that waits on a recording. `?gas=classic` is the scenery station,
 the coin flip with the car wash, and the old pump island.
 
+## The garage shop
+
+A visit to the garage goes **inside** (Tyler, 2026-12-22). The taxi drives in and the door comes down
+as it always did; then the screen cuts to black and the player is in the shop, with the taxi on a lift
+and a greasy invoice on the left. Tapping a row ticks it and plays the work on the car. **One thing is
+bought at a time**: ticking a row takes off whatever else was being tried on, **Pay** stamps the sheet and
+leaves the part on, and the invoice is ready for the next. **Exit**, beside Pay (or Escape, or a pad's right
+button), sends the taxi back out, past the door with the welding light under it if anything was bought.
+Anything ticked but not paid for comes off. `?garage=classic` is the visit without the room: the flat $25 repair
+[below](#repairs-at-the-depot), damaged cars only.
+
+Under the repair are **two useful parts and two fun ones, drawn at random, and the dice**: a paid roll
+that swaps them for others and unticks everything (Tyler, 2026-12-24). Every part is a **single buy** that stays on for the
+run. There are no levels.
+
+| Part | Kind | What it does | Price |
+|---|---|---|---|
+| Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing |
+| Ram bar `bar` | useful | half off small hits | $120 |
+| Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $180 |
+| Chrome wheels `tyres` | useful | grip +50%, turning circle −18% | $120 |
+| Boxing glove `glove` | useful | punches cars out of the way | $200, not built |
+| Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $200, not built |
+| Ejector seat `eject` | fun | drop-offs without stopping | $150, not built |
+| Chameleon `cham` | fun | riders wait 25% longer | $150 |
+| Roof goose `goose` | fun | honks, and bites whoever chases you | $90, not built |
+| Disco sign `disco` | fun | the sidewalks dance | $60, not built |
+| The dice | always there | another four parts | $20, then $20 more each roll that break |
+
+The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
+
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. With the four above
+  that means two useful parts and the chameleon, until the rest land.
+- **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
+  shows the same four, less what was bought, so the only way to new ones is the dice.
+- **A roll replaces everything it can.** A part comes back only when there are not enough others of its
+  kind. With nothing else left the dice are out of play, and the line says so.
+- **The ram bar never touches a big hit.** Its share runs out between 10 and 22 u/s of impact, so a
+  tailgate costs half and a flat-out T-bone or a head-on still ends the run.
+- **The chameleon is patience and not a fare multiplier.** A multiplier pays for itself, which makes
+  buying it first the only right answer.
+
+**All of the prices are a first guess** and the first thing to tune. `TEST_PRICE` in `game/upgrades.js`
+puts one price on every part and roll for testing.
+
+**Who pays.** In Story the wallet is the cash banked by earlier days plus this shift's, and the bank
+goes first. Money spent out of the shift still counts toward the day's target and the score
+(`invested` in `game/fares.js`): otherwise buying a motor would lose the day it was earned on. In
+Arcade it is the run's own cash.
+
+**What is kept.** Story saves the parts as they are paid for (`simtaxi.parts`) and never takes them
+back, through a failed day and into the next week; `?day=reset` clears them with the week. Every Arcade
+run starts stock and saves nothing, or the score table would be ranking garages. A pinned `?day=`
+drives the saved car without spending or saving.
+
+**An undamaged taxi is let in**, by tap or by driving up. In Joystick mode the door therefore goes up
+for any empty taxi, so it stays shut until the taxi has been out of range once (`garageLeft`):
+without that it opened again behind every drive-out. A rider still has to be dropped off first.
+
+**Handling does nothing in tap mode**, where the taxi takes every corner on rails. Speed does: it is on
+the car (`taxi.motor`) as well as in free driving.
+
+**The taxi on the lift is the street's own** (`src/garage/streettwin.js`), as a look test. The
+close-up taxi (`taximid.js`) is still built, undrawn: the animations play on it and the street's copies
+them each frame. A part the close-up one has no model of drops on from above: it is whatever
+`taxi.partMesh(id)` answers with (geometry/taxi.js), standing on its own origin. The street's
+borrows four things from it that only show this close: the room reflected in glass and chrome, the lit
+headlights, fog lamps and tail lights, and the lettered plates.
+`?garagetaxi=classic` draws the close-up one instead.
+
+Its worn paint is the garage's own (`src/garage/scrapes.js`): bundles of long scratches on the fenders, doors
+and nose, and small chips along the wheel arches and bottom edges, in a steel darker than the paint with a
+thin dark edge. The street's square chips are sized for a car 31 pixels long, and up close they ran together
+into a cream panel (Tyler, 2026-12-24). The scratches grow in as the car's health drops and a repair clears them.
+
+**The room is a page of its own**, `/garage/` (`src/garage/`), shown in a frame by
+`game/garageshop.js`. It is WebGL with its own lighting, patched shader chunks and values in the shared
+paint uniforms, and none of that can share a page with the city. The game stops drawing while it is
+open. The frame starts building as the taxi turns in, so the drive in and the closing door cover most of
+it, and it is ready once its shaders are linked and one frame has been drawn. It is then kept, hidden and
+stopped, and every later visit opens at once. A phone cannot hold two graphics contexts comfortably, so
+there it is thrown away after each visit and built again on the next. If it is not ready in 20 seconds,
+or its page fails, the visit falls back to a plain repair. Opened by itself, `/garage/` is the
+workbench: made-up money, and a **Lighting** panel whose values are kept in the browser and used in the game on the same address.
+The game's LUT is off in here unless that panel turns it on.
+
+**The street taxi is the garage's car at street density** (`geometry/streettaxi.js`): the same outlines,
+lofted with a fraction of the triangles, so the bonnet, the boot, the bowed cab, the bull bar, the motor
+and the wheels are the ones the player just bought. Its four doors are panels of their own (`doorParts`),
+standing off the body with a dark gap round them like the bonnet and the boot, and merged into the shell so they
+cost no draw call. When a rider gets in, the back one swings open as the same panel with an inside and a
+window frame (`openDoor`), over a dark way in. Whatever has to be read at play zoom is drawn thicker
+than it is. Its proportions are the `STREET` numbers, tuned on the taxi bench (`taxibench/`, a page with
+both cars side by side and a slider each).
+
+Each part is one mesh on the shell's material. (The shop sells level 1 of each; the bench can still build the old levels 2 and 3.) The garage's wheels replace the stock
+ones: the stock rears sit at the end of the shell's geometry and are left out of its draw range. With the
+motor in, the bonnet has a hole through it and no longer springs open when the car is damaged, and with
+the bar on it is the back bumper that drags. The new
+wheels roll with the road (`rollWheels`; the stock steel ones look the same all the way round, so they
+don't), and the car stands further back behind the depot's door by whatever its nose has gained
+(`standBack` in `game/opening.js`). The chameleon paint repaints the car's yellow vertices as its
+heading changes. `?taxibody=classic` is the box-built car and its own set of parts
+(`geometry/taxiparts.js`), and `?taxitrim=classic` on top of that takes off its round lamps and arch lips.
+
+`__taxi.garageShop.visit()` drives straight in, and `.wear({ bar: 1, cham: 1 })` bolts parts on for
+free, and `.offer()` is what is for sale.
+
 ## Repairs at the depot
 
 **Tap the depot with a damaged taxi** and it drives itself back to its garage, goes in, and comes
@@ -5129,7 +5408,8 @@ player's taxi and the frozen traffic are hidden from the clip and left in the st
 |---|---|---|
 | `enter` | Off the lane round the mirrored fillet and up the kerb, the door winding up on the opening's own ease from the frame the car turns in. The camera eases onto the door at `DOOR_ZOOM` | ~2.5s |
 | `shut` | The door comes down behind the car to `REPAIR_GAP` (a fifth open), its brake lamps going dark as it does | 0.72s |
-| `repair` | The car is fixed and turned round under the first flash, and the shop works: arc light strobing in the gap and across the forecourt, sparks skittering out from the weld, grit drifting out low (`game/repairfx.js`) | 2.4s |
+| `shop` | Inside, for as long as the player likes ([the garage shop](#the-garage-shop)); skipped under `?garage=classic` | — |
+| `repair` | The car is fixed and turned round under the first flash, and the shop works: arc light strobing in the gap and across the forecourt, sparks skittering out from the weld, grit drifting out low (`game/repairfx.js`). After the shop it is shorter, and there is none if nothing was bought | 2.4s, 1.5s after the shop |
 | `door` … `release` | The opening, except the door winds up from the gap rather than the floor | ~6s |
 
 Measured end to end in `tools/probe.mjs`: **11.6s** from the turn-in to the camera handed back on a
@@ -5151,14 +5431,15 @@ camera being handed back — `holdFareClocks` in `main.js`, which is also where 
 lives, so neither can release a hold the other still wants. What a repair costs in time is the
 **drive there**, on the waiting riders' clocks, which is the decision.
 
-**It costs $25** (`REPAIR_PRICE`, `game/fares.js`), taken on the frame the car is back on the
+**Under `?garage=classic` it costs $25** (`REPAIR_PRICE`, `game/fares.js`; [the shop](#the-garage-shop)
+prices it by the damage), taken on the frame the car is back on the
 road: a red `−$25` rises off the repaired taxi and flies to the counter, the burger's charge on a
 bigger number. Before the price the only cost was the drive there, and a player on a fifth of their
 HP with time in hand got a whole car back for fifteen seconds of driving. $25 is more than a median
 fare early in a run and less than one by the last shift. Like the burger, an empty till pays what it
 has and is never refused.
 
-**Refused on an undamaged car.** There is nothing to fix, and a visit holds every clock on the board
+**Under `?garage=classic` it is refused on an undamaged car.** There is nothing to fix, and a visit holds every clock on the board
 — a free one is a pause button with a garage on it. Refused while anything else is driving the taxi
 (the drive-through) and while the depot is busy, which covers the run's own opening.
 

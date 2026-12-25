@@ -55,12 +55,13 @@ struct TitleView: View {
                 case .menu: menu
                 case .settings:
                     MenuPageView(title: "Settings", layout: layout, onBack: { model.titlePage = .menu }, onHeaderTaps: { extras.toggle() }) {
-                        SettingsRows(settings: settings, actions: actions, extras: extras)
+                        SettingsRows(settings: settings, actions: actions, extras: extras, onBack: { model.titlePage = .menu })
                     }
                 case .credits:
                     MenuPageView(title: "Credits", layout: layout, headerGap: 27.9, backGap: 14, onBack: { model.titlePage = .menu }) {
                         credits
                     }
+                    .padMenu(rows: 0, hasBack: true, live: true, pick: { _ in }, back: { model.titlePage = .menu })
                 }
             }
             // `.title-egg`: over the page, the taxi's road across the whole screen.
@@ -70,6 +71,9 @@ struct TitleView: View {
         }
         .frame(width: layout.size.width, height: layout.size.height)
         .coordinateSpace(name: CreditEggLayer.SPACE)
+        // A controller on the title (Platform/Gamepad.swift). Back is the system's there: it goes Home.
+        .padMenu(rows: rows.count, live: model.screen == .title && model.titlePage == .menu && !telling && !leaving,
+                 pick: { rows[min($0, rows.count - 1)].act() }, back: {})
         // `show()`: leaving the credits mid-run stops it (`claudeMark.cancel()`).
         .onChange(of: model.titlePage) { if $0 != .credits { egg.cancel() } }
         .opacity(leaving ? 0 : 1)
@@ -88,14 +92,20 @@ struct TitleView: View {
         }
     }
 
+    private var rows: [(label: String, act: () -> Void)] {
+        var out: [(label: String, act: () -> Void)] = [("Story", { play(.story) }), ("Arcade", { play(.arcade) })]
+        if model.scoresRow { out.append(("Scores", { actions.showScores() })) }
+        out.append(("Settings", { model.titlePage = .settings }))
+        out.append(("Credits", { model.titlePage = .credits }))
+        return out
+    }
+
     private var menu: some View {
         ZStack {
             MenuColumn(layout: layout, spacing: min(14, max(6, 0.016 * layout.size.height))) {
-                MenuItem(label: "Story", layout: layout) { play(.story) }
-                MenuItem(label: "Arcade", layout: layout) { play(.arcade) }
-                if model.scoresRow { MenuItem(label: "Scores", layout: layout) { actions.showScores() } }
-                MenuItem(label: "Settings", layout: layout) { model.titlePage = .settings }
-                MenuItem(label: "Credits", layout: layout) { model.titlePage = .credits }
+                ForEach(Array(rows.enumerated()), id: \.element.label) { i, row in
+                    MenuItem(label: row.label, layout: layout, row: i, action: row.act)
+                }
             }
             .opacity(telling ? 0 : 1)
             .allowsHitTesting(!telling)
@@ -177,7 +187,7 @@ struct BackstoryView: View {
         let times = Speech.revealTimes(parsed.text, perChar: perChar)
         let place = Speech.placeDocked(cardSize.width, cardSize.height, layout.size.width, Speech.storyDockFloor(layout.size.height), layout.safe)
         ZStack(alignment: .topLeading) {
-            Color.clear.contentShape(Rectangle()).onTapGesture { tap(times) }
+            Color.clear.contentShape(Rectangle()).onTapGesture { tap(times) }.onPad(cross: { tap(times) })
             TimelineView(.animation) { ctx in
                 let t = ctx.date.timeIntervalSince(began)
                 let shown = finished ? parsed.text.count : times.filter { $0 <= t }.count

@@ -211,6 +211,21 @@ if (park) {
     `${r.runs} runs, ${r.dives} dives, guard ${r.guarded} times over ${r.passes} passes`);
   check('and the session picks back up once it has gone', r.stuck === 0, `${r.stuck} passes left someone out`);
 
+  // Ridden (the default since 2026-12-24, `skateHeight`): no walls, so the taxi's line runs up the
+  // pipes and across the decks, and every rider on the slab counts — up a transition or on a deck too.
+  {
+    const rideBuild = (watch, n) => createSkaters(scene, makeRng(seed + 349 + n), park, { deep: true, watch, ramps: true });
+    const rr = drive('skatepark ridden', rideBuild, skaterFigs, {
+      speeds: SPEEDS,
+      targets: (c) => [{ at: () => ({ x: park.x, z: park.z }) }, ...skaterFigs(c).filter((f) => f.rider.mode !== 'foot')],
+    });
+    check('ridden: no skater anywhere on the slab is ever under the taxi', rr.hits === 0,
+      `${rr.hits} of ${rr.passes} passes, ${rr.worstFrames} figure-frames inside`);
+    check('ridden: ...because they bailed and ran or dived, not because the guard moved them', rr.guarded <= rr.passes * 0.05,
+      `${rr.runs} runs, ${rr.dives} dives, guard ${rr.guarded} times over ${rr.passes} passes`);
+    check('ridden: and the session picks back up once it has gone', rr.stuck === 0, `${rr.stuck} passes left someone out`);
+  }
+
   // A taxi sat in the middle of the flat for twenty seconds: nobody drops in.
   const watch = createTaxiWatch();
   const crew = createSkaters(scene, makeRng(seed + 777), park, { deep: true, watch });

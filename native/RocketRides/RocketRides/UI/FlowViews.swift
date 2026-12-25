@@ -35,6 +35,7 @@ struct DayCardView: View {
             }
             .contentShape(Rectangle())
             .onTapGesture { if !card.compact { leave(card.id) } }
+            .onPad(cross: { if !card.compact { leave(card.id) } })
             .allowsHitTesting(!card.compact)
             .onAppear { start(card) }
             .onChange(of: card.id) { _ in start(card) }
@@ -115,6 +116,7 @@ struct IrisView: View {
             IrisLayers(center: iris.center, radius: r)
                 .allowsHitTesting(false)
                 .overlay(Color.clear.contentShape(Rectangle()).onTapGesture { actions.skipIris() })
+                .onPad(cross: { actions.skipIris() })
         }
     }
 }

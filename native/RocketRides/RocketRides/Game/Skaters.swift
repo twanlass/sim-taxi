@@ -348,6 +348,8 @@ final class Skaters {
     private(set) var entryObjects: [(object: T3Object, x: Double, z: Double, rand: Double)] = []
     private let rng: Rng
     private let stiff: Bool, push: Bool, deep: Bool
+    // Ridden (`ramps`): the taxi goes up the pipes and over the decks too, so nobody is out of its reach.
+    private let ramps: Bool
     private let sparks: ((SkaterSpark) -> Void)?
     private let watch: TaxiWatch?
     private var lanes: [SkateLane] = []
@@ -367,8 +369,9 @@ final class Skaters {
     private var carryQuat: [T3Quat] = []
 
     init(_ rng: Rng, _ park: Skatepark?, stiff: Bool = false, push: Bool = true, deep: Bool = true,
-         sparks: ((SkaterSpark) -> Void)? = nil, watch: TaxiWatch? = nil) {
+         sparks: ((SkaterSpark) -> Void)? = nil, watch: TaxiWatch? = nil, ramps: Bool = false) {
         self.rng = rng
+        self.ramps = ramps
         self.park = park
         self.stiff = stiff; self.push = push; self.deep = deep
         self.sparks = sparks
@@ -1685,6 +1688,7 @@ final class Skaters {
 
     /// Can the taxi get at this rider: on the flat, at ground level.
     private func reachable(_ r: SkaterRider) -> Bool {
+        if ramps { return true }
         if r.mode == "foot" { return abs(r.foot!.pos.y - SKATE_TOP_Y) < 0.15 }
         return abs(r.u) < park!.transU + 0.9 && (r.mode == "ride" || r.mode == "hop" || r.mode == "grind")
     }

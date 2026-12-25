@@ -45,7 +45,7 @@ final class Governor {
     private static let STEPS = [1, 0.875, 0.75, 0.625, 0.5]
     private static let MIN_RATIO = 2.0
     /// A cap under `MIN_RATIO` (Regular's 1.7x) may step this far below itself.
-    private static let LOW_CAP_FLOOR = 0.75
+    static let LOW_CAP_FLOOR = 0.75
     /// Seconds per judgement window.
     private static let WINDOW = 2.0
     /// A frame this many vsyncs long is late.
@@ -79,6 +79,8 @@ final class Governor {
     private let onChange: (String) -> Void
     // `?govfloor=classic`: a cap under 2x is its own floor, as before 2026-12-05.
     private let lowCapSteps: Bool
+    // The floor's share of a cap under 2x: `LOW_CAP_FLOOR`, or the 2017 Apple TV's own.
+    private let lowCapFloor: Double
     // `?thermalgov=classic`: ignore the phone's thermal state, as before 2026-12-05.
     private let thermal: Bool
     // The interval a frame is meant to take: one vsync, or two under the 30 fps cap. A capped frame
@@ -103,7 +105,8 @@ final class Governor {
 
     init(setPixelRatio: @escaping (Double) -> Void, getPixelRatio: @escaping () -> Double,
          devicePixelRatio: @escaping () -> Double, pixelRatioCap: @escaping () -> Double,
-         enabled: Bool = true, lowCapSteps: Bool = true, thermal: Bool = true,
+         enabled: Bool = true, lowCapSteps: Bool = true, lowCapFloor: Double = Governor.LOW_CAP_FLOOR,
+         thermal: Bool = true,
          targetMs: @escaping () -> Double = { Governor.VSYNC_MS },
          onChange: @escaping (String) -> Void = { _ in }) {
         self.setPixelRatio = setPixelRatio
@@ -112,6 +115,7 @@ final class Governor {
         self.pixelRatioCap = pixelRatioCap
         self.enabled = enabled
         self.lowCapSteps = lowCapSteps
+        self.lowCapFloor = lowCapFloor
         self.thermal = thermal
         self.targetMs = targetMs
         self.onChange = onChange
@@ -119,7 +123,7 @@ final class Governor {
 
     private func cap() -> Double { min(devicePixelRatio(), pixelRatioCap()) }
     private func floor() -> Double {
-        cap() >= Governor.MIN_RATIO ? Governor.MIN_RATIO : lowCapSteps ? cap() * Governor.LOW_CAP_FLOOR : cap()
+        cap() >= Governor.MIN_RATIO ? Governor.MIN_RATIO : lowCapSteps ? cap() * lowCapFloor : cap()
     }
     private func ratioAt(_ l: Int) -> Double { max(floor(), cap() * Governor.STEPS[l]) }
     // The cheapest step that still lowers the ratio: on a cap of 1 there is nowhere to go at all.

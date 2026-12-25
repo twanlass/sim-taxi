@@ -103,6 +103,7 @@ let ROAD_BUMP_GAP = 5.0
 let ROAD_BUMP_PITCH = 0.42
 let ROAD_BUMP_ROLL = 0.55
 let ROAD_BUMP_TOP = 2.2
+let ROUGH_SIZE_MAX = 1.5
 var suspensionOn = true
 func setSuspension(_ name: String?) { suspensionOn = name != "classic" }
 /// traffic.js `bumpHash`: a repeatable 0..1 off an integer. Same float arithmetic as the web.
@@ -601,6 +602,10 @@ final class Car {
     var megaPlan: MegaPlan? = nil
     var bounceT: Double? = nil
     var leanYaw: Double? = nil, bumpAt: Double? = nil, bumpN: Int? = nil
+    /// main.js `turfTyres`: 2.2 on a lawn, closer and harder bumps (traffic.js `car.rough`).
+    var rough = 1.0
+    // Free driving's drawn sidestep lean, inside `yaw` (FreeDrive.swift); the body roll leaves it out.
+    var freeLean = 0.0
     var bounceGain: Double? = nil
     var stuntLane: String? = nil
     var stuntCycle: Int? = nil

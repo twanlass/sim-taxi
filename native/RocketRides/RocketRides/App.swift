@@ -23,7 +23,7 @@ struct RocketRidesApp: App {
                 GameHost().ignoresSafeArea()
                 GameOverlay()   // the 2D interface (UI/GameOverlay.swift)
             }
-                .statusBarHidden(true)
+                .hidesStatusBar()
                 .persistentSystemOverlays(.hidden)
         }
     }
@@ -67,7 +67,10 @@ final class GameView: UIView {
         settings = Settings.fromArguments(nativeScale: native)
         nativeScale = native
         let picked = GameSettings.shared.get()
-        cap = settings.scalePinned ? Double(settings.scale) : RenderQuality.resolution(picked)
+        #if os(tvOS)
+        slowTV = MTLCreateSystemDefaultDevice().map(Renderer.isLite) ?? false
+        #endif
+        cap = settings.scalePinned ? Double(settings.scale) : resolution(picked)
         ratio = min(Double(native), cap)
         fpsCap = settings.fpsPinned ? settings.fps : RenderQuality.frameRate(picked)
         guard let device = MTLCreateSystemDefaultDevice() else { return }
@@ -90,7 +93,30 @@ final class GameView: UIView {
             DispatchQueue.main.async { self?.install(built) }
         }
         setUpLayer(device: device, native: native)
+        #if os(tvOS)
+        // A launch that skips the startup screen (`-play`) had nothing up while a cold cache
+        // compiled: two minutes of white on the 2017 Apple TV, which reads as a hang.
+        if !splash.covering {
+            backgroundColor = .black
+            waiting.text = LoadBar.LINK_LINE
+            waiting.font = .systemFont(ofSize: 38, weight: .medium)
+            waiting.textColor = .white
+            waiting.sizeToFit()
+            waiting.center = CGPoint(x: UIScreen.main.bounds.midX, y: UIScreen.main.bounds.midY)
+            addSubview(waiting)
+        }
+        #endif
     }
+    private let waiting = UILabel()
+    private var drifted = false
+
+    #if os(tvOS)
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // After SwiftUI has finished putting its own root in.
+        DispatchQueue.main.async { [weak self] in if let window = self?.window { PadRoot.install(in: window) } }
+    }
+    #endif
 
     /// What loads off the main thread: the renderer (the city and kit read, every pipeline compiled)
     /// and the game, with the steps a launch argument asks for. Touches no view.
@@ -120,6 +146,14 @@ final class GameView: UIView {
     /// The loaded renderer and game, on the main thread: the last launch arguments, then the UI.
     private func install(_ built: (Renderer?, Game?)) {
         renderer = built.0
+        waiting.removeFromSuperview()
+        // A renderer that failed to load (a pipeline the GPU's compiler gave up on: the 2017 Apple
+        // TV's A10X, docs/native.md "tvOS") said so only in the log, and the bar sat on its last
+        // caption for good. Say it on screen instead.
+        if built.0 == nil {
+            GameUI.shared.model.loadCaption = "This device couldn't build the city's graphics."
+            return
+        }
         renderer?.sharpen = settings.metalFX ? 0 : Float(RenderQuality.sharpen(cap: min(Double(nativeScale), cap)))
         game = built.1
         guard let game else { return }
@@ -138,11 +172,22 @@ final class GameView: UIView {
         game.pose()
         syncRenderer()
         GameUI.shared.attach(game)   // the stick and the pedals drive it (UI/GameBridge.swift)
+        #if os(tvOS)
+        if !GameSettings.shared.scanlines() { Renderer.crtOn = false }
+        Gamepad.shared.start()       // on the Apple TV a controller does instead (Platform/Gamepad.swift)
+        #endif
         SplashDirector.shared.gameAttached { GameUI.shared.releaseTitle() }
     }
 
     private func setUpLayer(device: MTLDevice, native: CGFloat) {
+        #if os(iOS)
         isMultipleTouchEnabled = true
+        #endif
+        #if os(tvOS)
+        // No remote is touched while a controller plays, so the TV's screensaver/sleep timer would
+        // cut in mid-run (and did, during the first load on a real Apple TV).
+        UIApplication.shared.isIdleTimerDisabled = true
+        #endif
         metalLayer.device = device
         metalLayer.pixelFormat = Renderer.colorFormat
         metalLayer.framebufferOnly = !settings.metalFX   // the MetalFX output is blitted in
@@ -186,6 +231,19 @@ final class GameView: UIView {
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: r, maximum: r, preferred: r)
     }
 
+    /// The Quality row's resolution. The Apple TV renders 1080p at most and lets the compositor take it
+    /// to the TV's 4K: a 4K frame is 4x the phone's pixels for a picture seen from across a room
+    /// (docs/native.md, "tvOS"). `-scale` still pins it.
+    private func resolution(_ v: SettingsValues) -> Double {
+        #if os(tvOS)
+        return min(RenderQuality.resolution(v), slowTV ? RenderQuality.TV_SCALE_LITE : RenderQuality.TV_SCALE)
+        #else
+        return RenderQuality.resolution(v)
+        #endif
+    }
+    /// The 2017 Apple TV 4K (`Renderer.isLite`): a lower resolution, and a governor that aims at 30 fps.
+    private var slowTV = false
+
     /// main.js L706-731: the governor over the drawable's scale, the phone's thermal state into it,
     /// and the Quality row's resolution and frame rate live from Settings.
     private func startGovernor() {
@@ -199,8 +257,12 @@ final class GameView: UIView {
             pixelRatioCap: { [weak self] in self?.cap ?? native },
             enabled: !settings.metalFX && !off,
             lowCapSteps: d.string(forKey: "govfloor") != "classic",
+            lowCapFloor: slowTV ? RenderQuality.TV_FLOOR_LITE : Governor.LOW_CAP_FLOOR,
             thermal: d.string(forKey: "thermalgov") != "classic",
-            targetMs: { [weak self] in 1000 / Double(min(60, self?.fpsCap ?? 60)) },
+            targetMs: { [weak self] in
+                guard let self else { return Governor.VSYNC_MS }
+                return 1000 / min(self.slowTV ? RenderQuality.TV_TARGET_LITE : 60, Double(self.fpsCap))
+            },
             onChange: { [weak self] text in self?.logQuality(text) })
         governor = gov
         // fair holds one step down, serious two, critical the cheapest (Platform/Governor.swift).
@@ -213,7 +275,7 @@ final class GameView: UIView {
         // pins it. Antialiasing is the next launch's, as on the web.
         GameSettings.shared.onChange { [weak self] v in
             guard let self else { return }
-            let resolution = RenderQuality.resolution(v)
+            let resolution = self.resolution(v)
             let fps = self.settings.fpsPinned ? self.settings.fps : RenderQuality.frameRate(v)
             var why: [String] = []
             if !self.settings.scalePinned && resolution != self.cap {
@@ -417,6 +479,13 @@ final class GameView: UIView {
             game.viewSize = SIMD2(Double(bounds.width), Double(bounds.height))
             game.advance(lastStep == 0 ? 0 : link.targetTimestamp - lastStep)
             lastStep = link.targetTimestamp
+            #if os(tvOS)
+            // -padscript: whether the scripted pad started a drift, for a test nobody is watching.
+            if game.traffic.taxi.freeDrift != drifted, UserDefaults.standard.string(forKey: "padscript") != nil {
+                drifted.toggle()
+                print("[pad] drift \(drifted ? "began" : "ended")")
+            }
+            #endif
             t1 = CACurrentMediaTime()
             ClipStillsAid.step(game)                   // -newmove: a New Move card on demand
             GameUI.shared.feed(game, size: bounds.size)
@@ -504,15 +573,24 @@ final class GameView: UIView {
         }
     }
 
+    private var addressesLogged = false
     private func second() {
         guard let renderer else { return }
         seconds += 1
         qualityAids()
         let s = renderer.tick()
         let ds = metalLayer.drawableSize
-        let line = String(format: "[native] t=%d fps %.0f gpu med %.2f ms p95 %.2f ms thermal %@ drawable %dx%d",
-                          seconds, s.fps, s.median, s.p95, thermalName(), Int(ds.width), Int(ds.height))
+        let line = String(format: "[native] t=%d fps %.0f gpu med %.2f ms p95 %.2f ms thermal %@ drawable %dx%d alloc %d MB",
+                          seconds, s.fps, s.median, s.p95, thermalName(), Int(ds.width), Int(ds.height), renderer.device.currentAllocatedSize / 1_000_000)
         log(line)
+        // Whatever kept a frame off the screen this second, and what else can hold the picture.
+        if let why = renderer.faults.drainSecond() {
+            let m = GameUI.shared.model
+            log("[frame] \(why); film \(game?.clips.film != nil) iris shut \(m.irisShut) replaying \(m.replaying) screen \(m.screen) " +
+                "allocated \(renderer.device.currentAllocatedSize / 1_000_000) MB")
+            if UserDefaults.standard.bool(forKey: "addrlog"), renderer.faults.streak > 0, !addressesLogged { addressesLogged = true; renderer.logAddresses() }
+        }
+        if UserDefaults.standard.integer(forKey: "addrlog") == seconds { renderer.logAddresses() }   // `-addrlog <s>`
         label.text = String(format: " %@  %.0f fps\n GPU med %.2f p95 %.2f ms  %@", settings.tag, s.fps, s.median, s.p95, thermalName())
         // -grab <s>: at that second, the live frame as the renderer draws it (its MSAA, its pen, the
         // drawable's size) written to Documents/grab-<tag>.png, for a still from the phone itself.

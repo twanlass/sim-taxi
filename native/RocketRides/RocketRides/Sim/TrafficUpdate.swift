@@ -1103,13 +1103,13 @@ extension Traffic {
                 roll = -u.dir * lean * sin(.pi * min(1, u.t))
             } else if car.free && suspensionOn {
                 // Joystick mode: lean off the turn itself (traffic.js FREE_ROLL).
-                let turned = car.leanYaw == nil ? 0 : car.yaw - car.leanYaw!
+                let turned = car.leanYaw == nil ? 0 : car.yaw - car.freeLean - car.leanYaw!  // the sidestep lean is not a turn
                 let swing = atan2(sin(turned), cos(turned))
                 let rate = dt > 1e-6 ? swing / dt : 0
                 let lat = car.hopFrom == nil && abs(rate) <= FREE_YAW_RATE_MAX ? car.v * rate : 0
                 roll = FREE_ROLL * tanh(lat / FREE_ROLL_LAT)
             }
-            car.leanYaw = car.yaw
+            car.leanYaw = car.yaw - car.freeLean
             // Road bumps (traffic.js ROAD_BUMP_GAP): kicks into both springs before either integrates.
             if car.isTaxi && suspensionOn && !car.staged && car.hopFrom == nil && car.bounceT == nil {
                 if car.bumpAt == nil || car.bumpN == nil {
@@ -1119,11 +1119,12 @@ extension Traffic {
                 if car.travelled >= car.bumpAt! {
                     let n = car.bumpN! + 1
                     car.bumpN = n
+                    let rough = car.rough
                     let pace = min(ROAD_BUMP_TOP, max(0, car.v) / SPEED)
-                    let size = 0.6 + 0.8 * bumpHash(n, 1)
+                    let size = (0.6 + 0.8 * bumpHash(n, 1)) * min(rough, ROUGH_SIZE_MAX)
                     car.pitchV += (bumpHash(n, 2) < 0.5 ? -1 : 1) * ROAD_BUMP_PITCH * pace * size
                     car.cornerRollV += (bumpHash(n, 3) < 0.5 ? -1 : 1) * ROAD_BUMP_ROLL * pace * size
-                    car.bumpAt = max(car.bumpAt!, car.travelled) + ROAD_BUMP_GAP * (1 + bumpHash(n, 4))
+                    car.bumpAt = max(car.bumpAt!, car.travelled) + ROAD_BUMP_GAP * (1 + bumpHash(n, 4)) / rough
                 }
             }
             if car.uturn?.kind == "spin" && dt > 0 {

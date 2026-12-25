@@ -39,11 +39,14 @@ import { MARK_Y } from './ground.js';
 // the same function on the old numbers, so a classic city's covers sit exactly where they did.
 
 export const COVER_R = 0.72;        // world units: a lane is 2.25 wide, a car 3.4 long
-// The paint's level, and the cover wins the tie by `polygonOffset` (createManholes). It sat on
-// MARK_Y because nothing else was painted in a junction box, which stopped being true when the bank
+// Half a step over the paint, so it draws over any line it lands on, and half a step under the route
+// band (ROUTE_Y, 0.03), so the band draws over it. It sat on MARK_Y itself because nothing else was painted in a junction box, which stopped being true when the bank
 // roads' bike lane started running on through the riverside T-junctions (#802): a cover there lay
 // on the same plane as the lane's edge line and shimmered on a phone. 4 cities in 100 put one there.
-export const COVER_Y = MARK_Y;
+// `polygonOffset` broke that tie for a while, and its slope factor lifted the iron by a whole pixel's
+// worth of depth, several times the 0.01 up to the band: every cover showed through the taxi's path
+// (Tyler, 2026-12-24).
+export const COVER_Y = MARK_Y + 0.005;
 export const COVER_COUNT = [7, 8];
 export const STEAM_COUNT = 3;
 export const BOX_CLEAR = 0.5;       // disc edge to box edge, at the least
@@ -266,11 +269,6 @@ export function createManholes(rng, { enabled = true, classic = false } = {}) {
   const spots = planManholes(rng, { classic });
   if (spots.length === 0) return null;
   const material = patchCover(propMaterial());
-  // A decal on the road's paint plane (COVER_Y): the iron is set in after the lines were painted, so
-  // it draws over any paint it lands on. The nudge is in depth only — nothing moves on screen.
-  material.polygonOffset = true;
-  material.polygonOffsetFactor = -1;
-  material.polygonOffsetUnits = -4;
   const mesh = new THREE.Mesh(manholeGeometry(spots), material);
   mesh.receiveShadow = true;
   mesh.name = 'manholes';

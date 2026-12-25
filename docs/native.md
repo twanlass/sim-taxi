@@ -166,6 +166,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-gloss 0` | Native only: the paint, the rim line and the glass off (their draws lit as plain props, function constants 4 and 5 off), for a cost A/B. |
 | `-gputime <n>` | With `-still`: the same frame encoded `n` more times and the median of their GPU spans printed (`[spike] gpu ms median …`). `tools/macstill` reads it too, which is the cost measure that needs no simulator. |
 | `-splash <t\|off>` | The startup screen ([below](#the-startup-screen-native-splash)): `t` holds it at timeline time t once the game is ready (stepped at 1/60, as the web's `?splashat=<t>`; the word stands at 1.05, the car lands at 1.77), with no fade; `off` launches without it. `tools/macstill` takes `-splash <t>` too and writes the splash alone at `-stillw`×`-stillh` (default 1704×786); a t under 1.05 (`0`) is the word standing through the load. |
+| `-padscript <steps>` | tvOS only ([tvOS](#tvos-the-apple-tv)): a game controller's buttons held from the command line, for a simulator with no pad, through the same path a pad takes. `;`-separated, seconds after the pad starts: `gas:1-9`, `brake:9-10`, `stick:x,y:1-9` (the pad's own axes, y up), and presses `pause:12`, `cross:14`, `back:3`. A `stick` held 0.2 s moves a menu one row. |
 
 ## What the app adds that the web lacks
 
@@ -301,10 +302,19 @@ in the web's order, stepped at a fixed 1/60, over the baked network and **the ki
 - **Controls**: the HUD's own stick and pedals (`UI/ControlsView.swift`, slice 7). The interim
   layer that once made the left half of the screen a stick and the right half the pedals is gone:
   every touch the controls do not claim is the map's (see "The map in the hand" below).
-- **Proof**: `tools/freetrace.mjs` against `native/RocketRides/tools/freetrace`: twelve scripted drives
+- **Proof**: `tools/freetrace.mjs` against `native/RocketRides/tools/freetrace`: eighteen scripted drives
   (straight, corners, walls, drift, U-turns, Big Air, Mega Air over the drawbridge, reverse, the fog
-  edge, the graveyard wall on the gas and at a creep, hand-offs), every frame, worst difference 1.8e-15. The collider agrees with the live game on
-  3,710 distance probes. The frozen kit against the web's own frame at the bake: 4.68/255
+  edge, the graveyard wall on the gas and at a creep, hand-offs; and for the steering port the
+  corner pilot's turns, a car parked in the exit lane, both arches' railings, the skate park and
+  both bent junctions), every frame, the pilot's aim, the junction path lane assist follows and the
+  favoured side street included, worst difference 1.1e-13. Both sides hand the free drive the
+  traffic (`nearby`) and the park's ramps (`groundAt`, `Data/people.json`), and a script can park an
+  ambient car (`cars`). The six new scripts were added to `scripts.json` beside the twelve as they
+  were authored: `--write-scripts` re-drives the web for the three pilot-driven ones (`corners`,
+  `bigair`, `megaair`), and under the new steering `megaair`'s pilot stalls on the river wall in its
+  first second-and-a-half and records 4 steps instead of 276 (its laps assume a drawbridge on street 3,
+  which seed 296 does not have). The old steps still trace to 1.1e-13. The collider agrees with the
+  live game on 3,710 distance probes. The frozen kit against the web's own frame at the bake: 4.68/255
   (`-frozen 1`, `build/kit-web.png`).
 - **Approximated**: one baked city (seed 296) and one baked look; the traces drive a scripted
   drawbridge, not the real cycle; canvas-made textures (the garage's sign, a billboard) are blank.
@@ -2018,6 +2028,7 @@ was pointed at, so everything the build reads has to be in git:
 |---|---|
 | `RocketRides.xcodeproj` | **Committed.** XcodeGen output, so Xcode Cloud never runs XcodeGen: regenerate (`xcodegen generate`) and commit it with any change to `project.yml` or the file list. The scheme is shared (`xcshareddata/`). |
 | `Data/` (`city.bin`, `kit.bin` and the JSON) | **Committed.** The bakes drive the web game in headless Chromium with WebGL, which an Xcode Cloud image cannot be relied on to run. About 61 MB on disk and 7 MB compressed, which is what a re-bake costs the repository. Commit a re-bake with the change it belongs to, so the data and the code that reads it never drift apart. |
+| `Data/a10x.binarchive.tar.xz`, `Data/a10x.sums` | **Committed**, for the Apple TV's build only ([the first launch on the 2017 Apple TV](#the-first-launch-on-the-2017-apple-tv)). |
 | `assets/audio/` | Already in git; bundled by reference as `audio/`. |
 | The TestFlight identity | **The project's own**: `Config/Base.xcconfig` sets `com.twanlass.rocketrides`, Game Center on, *Rocket Rides*, 2.0. It has to be: Xcode links a new workflow to the app record whose id it reads from the project on the Mac, and with the development id as the default it offered to create a new app for `com.twanlass.rocketrides.native` (2026-12-16). Every build on the Mac passes `-xcconfig Config/Dev.xcconfig`, which outranks it, for the development id with Game Center off, so a local install never replaces the TestFlight app on a phone. A build from Xcode's own Run button has no such flag and installs the real id. |
 
@@ -2046,6 +2057,35 @@ local archive needs Xcode signed in to the team (see [Game Center](#game-center)
 TestFlight installs whichever build is newest. While the native app is the one being played, the web
 shell's workflow should not upload on every push to `main` too (see the setup in the PR, and
 [ios.md](ios.md#cloud-builds-xcode-cloud-to-testflight)).
+
+### TestFlight on the Apple TV
+
+The same app record and the same Xcode Cloud workflow as the phone's, with a second archive action
+([Apple](https://developer.apple.com/documentation/xcode/creating-a-workflow-that-builds-your-app-for-distribution):
+one archive action per platform). `ci_post_clone.sh` checks the packed pipelines when
+`CI_PRODUCT_PLATFORM` is `tvOS`, and `ci_post_xcodebuild.sh` requires them in the archive.
+
+**Once, in this order**, signed in as the Account Holder, an Admin or an App Manager:
+
+1. **App Store Connect** ▸ Apps ▸ Rocket Rides ▸ **Add Platform** in the sidebar ▸ **tvOS** ▸ **Add**. Before
+   the first TV build: an upload with no tvOS version on the record is refused. The new version starts
+   at 1.0; set it to 2.0 under App Information ▸ Version, to match the build. TestFlight groups builds by
+   their own version, so this should only matter at App Review.
+2. **Xcode** ▸ Report navigator ▸ Cloud ▸ the native workflow ▸ **Edit Workflow** ▸ Actions ▸ **+** ▸ **Archive**:
+   platform **tvOS**, scheme **RocketRidesTV**, deployment preparation **TestFlight (Internal Testing Only)**.
+   Then Post-Actions ▸ **+** ▸ **TestFlight Internal Testing**, for the tvOS archive, with your group. In
+   Environment, choose the Xcode named in `Data/a10x.sums` if it is offered.
+3. **The Apple TV** ▸ App Store ▸ **TestFlight**, signed in with the account that is in the internal group.
+   Apple asks for tvOS 18 or later.
+
+A platform with no build uploaded can be removed again. Once App Review has approved two platforms,
+neither can.
+
+**Known only after an upload:** Apple's processing of the layered icon and the Top Shelf pictures, the
+signing of Game Center for the tvOS app, and whether the pipelines match (above). `GCSupportedGameControllers`
+lists `ExtendedGamepad`, the profile the App Store badge goes by; a single Joy-Con has none, plays all
+the same, and has no profile name of its own to list. `GCRequiresControllerUserInteraction` is for iOS
+and visionOS, so it is not set.
 
 ## Waiting on the phone
 
@@ -2414,6 +2454,76 @@ next junction (straight, right, left), then one legal move further on, before th
 draw; `FIRST_PICKUP_AHEAD` in `Fares.swift` turns it off. Written off the web in the cloud and not
 compiled there. Not ported: `?firstpickup=classic`.
 
+## tvOS: the Apple TV
+
+A second target, `RocketRidesTV` in `project.yml`: the same sources and the same baked `Data/` as
+the phone, tvOS 17. It ships as the phone does, on `Config/Base.xcconfig`: the App Store id, one
+universal purchase, Game Center on, 2.0 ([TestFlight on the Apple TV](#testflight-on-the-apple-tv)).
+Solo, played with a PS4 controller or a single Joy-Con; no multiplayer.
+
+**Xcode's own Run button on `RocketRidesTV` installs the real id** (`com.twanlass.rocketrides`): over a
+TestFlight copy, and its scores go to the real leaderboard. Every build made on the Mac passes
+`-xcconfig Config/Dev.xcconfig`, as the phone's do, for the development app beside it. A command-line
+device build needs a provisioning profile for the development id, which Xcode makes once from its GUI
+(Xcode 27 keeps the account where `xcodebuild` cannot see it: "No Accounts").
+Built on the Mac with:
+
+```
+xcodebuild -project RocketRides.xcodeproj -scheme RocketRidesTV -configuration Release \
+  -xcconfig Config/Dev.xcconfig -sdk appletvsimulator -destination "generic/platform=tvOS Simulator" \
+  -derivedDataPath build/tv CODE_SIGNING_ALLOWED=NO build
+```
+
+**What is guarded.** Everything phone-only is `#if os(iOS)`; the SwiftUI calls tvOS lacks are
+wrapped once in `Platform/TVCompat.swift` (`hidesStatusBar`, `fingerDrag` for the Settings
+sliders, `followsKeyboard` for the initials) rather than guarded inline. The touch stick and pedals
+(`ControlsView`, `ControlsTouchLayer`) are not built on tvOS, and neither is multi-touch. `Haptics`
+has a tvOS stand-in with the same surface that hands each buzz to the controller's rumble. Audio
+(`AppAudio`, the `AVAudioSession` setup) and Game Center compile for both, unchanged.
+
+**The controller** (`Platform/Gamepad.swift`, src/game/gamepad.js's mapping on `GCExtendedGamepad`):
+polled at 60 Hz and fed through `GameUIActions`, the surface the touch controls drive, so it takes
+the same guards they do.
+
+| Pad | In a run | On a screen |
+|---|---|---|
+| Left stick | Steer: free driving's heading, in the touch knob's units (`STICK_TRAVEL`) past gamepad.js's 0.22 radial dead zone | Moves a menu's selection, as the d-pad does |
+| ✕, R2 (over 0.35) | Gas (Loco's pedal) | ✕ picks in a menu, and is the tap elsewhere: the next backstory line, the day card, the iris, the run end, the New Move card |
+| □, L2 | Brake (wins a tie with the gas) | — |
+| L1, R1 | Slide: the brake again | — |
+| ○, Options | Pause | Back; resume from pause |
+
+Rumble: one transient on the controller's haptics engine per buzz, harder for crashes and bumps.
+
+**Render.** The Apple TV is 1920×1080 points at a native scale of 2 on a 4K set; the spike caps
+the render scale at `RenderQuality.TV_SCALE` = 1, so it draws 1080p and the compositor upscales
+(`-scale` still pins it; the 2017 model draws less, [below](#frame-rate-on-the-2017-apple-tv)). The frame is 16:9 landscape already, which is what the phone's layout
+assumes.
+
+**Checked in the simulator** (Apple TV 4K, tvOS 27.2, with `-padscript`, not a real pad): title,
+✕ to Arcade, the opening, the tutorial, driving with the gas, the stick and the brake, pause and
+resume, a wreck (`-crash`), the run end's stats, initials and board, and ✕ into the next run.
+`shots/tvos-spike/`. The simulator offers a virtual "Gamepad (MFi)" of its own, which the app
+connects to. Its frame times measure the Mac's GPU, not an Apple TV's, so none are written down.
+
+Two things that are the simulator's and not the game's: relaunching with
+`simctl launch --terminate-running-process` races tvOS's own "app died, show Home" and can leave
+Home in front of a running game (terminate, wait a few seconds, then launch); and the test sim's
+copy of the app is muted through the game's own setting (`simctl spawn <sim> defaults write
+com.twanlass.rocketrides.native simTaxi.muted -string 1`).
+
+**What's left** (the estimate is in the PR):
+
+- **Some touch-only things have no button**: speech replies, "Tap the garage", the street racer's
+  "Tap me".
+- **A 10-foot HUD**: the phone's point sizes are kept on a 1920×1080-point screen, so the HUD and
+  above all the run-end card read small from a couch. The HUD wants scaling up and the touch-only
+  hints ("Tap the garage…") rewording for the pad.
+- **App Store bits**: `GCSupportsControllerUserInteraction` is set and the extended
+  gamepad profile listed, but the App Store's "game controller required" listing needs checking
+  against the Siri Remote requirement.
+- **Performance on the 2021 and 2022 Apple TVs** is unmeasured (the 2017 one is below).
+
 ## The L train's columns are steered round (port of `nudgeRoundPosts`)
 
 `FreeDrive.swift`'s `nudgeRoundPosts` is the web's line for line, run in the same place in the
@@ -2422,6 +2532,48 @@ sub-step loop (before the push-out) with the same drawn-only nose lean. The colu
 bake had that one key added in place (seed 71624, 18 columns) rather than re-baked, so the rest of
 the file is as stale or fresh as it was. Written off the web in the cloud and not compiled there.
 Not ported: `?ltrainposts=classic`.
+
+## Corners are steered round (port of `nudgeRoundCorners`)
+
+`FreeDrive.swift`'s `nudgeRoundCorners` is the web's line for line, run right after the columns'
+sidestep in the sub-step loop, against the same `FreeCollider` and feeding the same nose lean;
+`FreeTuning.cornerReach` is the web's 🎛 Corner nudge. Nothing new in `Data/game.json`: it reads only
+the collider. Written off the web in the cloud and not compiled there. Not ported: `?corners=classic`.
+
+## The corner pilot and the steering port (port of #986)
+
+The app steers as the web does since 2026-12-24 (PR 986): `FreeDrive.swift`'s `cornerPilot`,
+`chooseOpening`, `ownPathOpen`, `favourCorner`, `followThrough` and the rest are the web's line for
+line, run in the same places, and `FreeTuning`'s defaults are the web's. Traced: the freetrace scripts
+above (`pilotturns`, `exitcar`, `bridges`, `skate`, `bends`, `bendseast`), and
+`tools/errandtrace` still agrees (worst 1.4e-14). On by default, as on the web:
+
+- **The corner pilot** (`pilot` 1, `PILOT_LESS`): it steps in only while the stick's own swing would
+  hit a wall or a car, owns the turn it starts until it is within 10° of the street, never asks for
+  more than the street's heading unless it is going round a car, finishes a let-go swing, and a new
+  push takes over on the frame it lands.
+- **The open lane** (`PILOT_RUN`): it flies its own lane, the centre gap or the oncoming lane,
+  whichever is clear of the traffic run forward to the taxi's arrival (`nearby`: `Game` hands it the
+  traffic's cars), and comes back once past. The web reads a road's `laneOffset` off its edge, which
+  `Data/sim.json` does not keep; the port reads the lane's `klass`. The two agree because every
+  arterial edge, and only those, is wider than `LANE`, and the generator makes no one-way street.
+- **The 90° preference** (`reverseCone` 23): a push between a side street and straight behind is the
+  side street unless it is within 23° of behind.
+- **Lane assist through the Y and the V** (`laneThrough` 1, `throughTurn`): hands off, it follows
+  the junction's own path onto the road that carries on. The web also counts a `skewed` node as bent;
+  `Data/sim.json` does not keep `skewed`, and every skewed node in the generator's cities has a curved
+  lane too, so the test is the same one.
+- **No turn detent** (`turnDetent` 0).
+- **The river's walls at the railings** (`bridgeWall` 1, `RAIL_WALL`): `FreeCollider` builds the
+  channel and the decks from `River.waterEdges`/`bridgeSpan`, so `Data/game.json` gains no field for
+  it; it gains the drawbridge's four counterweight houses as boxes (re-baked).
+- **The skate park ridden** (`skateRide` 1, `groundAt`): each wheel stands on `skateHeight`
+  (`Game/PeopleState.swift`, city/skatepark.js), followed at `SKATE_RATE`; the park's three boxes are
+  gone from `Data/game.json`, and its riders all get out of the taxi's way (`Skaters(ramps:)`).
+
+Not ported: the `?<feature>=classic` switches for any of these (`pilotown`, `pilotless`, `pilotgap`,
+`favourturn`, `lanethrough`, `turnassist`, `bridgewall`, `skateride`), the Drive panel's chips and
+`?driveviz=pilot`. `tools/peopletrace` runs the skaters without `ramps`, as the web trace does.
 
 ## Ledger
 
@@ -2526,6 +2678,7 @@ clone could not resolve the older commits.
 | `Game/RoadworkCrew.swift` | `src/game/roadwork.js` (`buildWorkers`), `src/geometry/person.js` | f18cf74e |
 | `Game/Flatbed.swift`, `Crate.swift`, `BoxSpill.swift` | `src/game/flatbed.js`, `src/geometry/crate.js`, `src/geometry/truckdoors.js`, `src/game/boxspill.js` | 07397d63 |
 | `Game/ArmBreak.swift`, `Drawbridge.swift` | `src/game/armbreak.js`, `src/game/drawbridge.js` | fe5505e6 |
+| `Game/FreeDrive.swift`, `FreeCollider.swift` (the steering port: the pilot, the opening, lane assist through the bends, the railings, the ridden park), `PeopleState.swift` (`skateHeight`), `Skaters.swift` (`ramps`), `Game.swift` (`nearby`, `groundAt`), `tools/freetrace` | `src/game/freedrive.js`, `src/city/skatepark.js` (`skateHeight`), `src/game/skaters.js` (`ramps`), `src/main.js` (`nearby`, `groundAt`, `drawbridgeHouses`), `tools/freetrace.mjs` | 7d6c9bd9 |
 | `Game/GraveWall.swift`, `GraveSmash.swift`, `WallBreak.swift`, `FreeCollider.swift` and `FreeDrive.swift` (`breakables`, the smash), `CrashWire.swift` (`wreckOnWall`), `tools/gamestate.mjs` (`graveWall`) | `src/city/graveyard.js` (`createWall`, `createStanding`, `lotSolids`), `src/city/graffiti.js` (`hideGraffiti`), `src/game/wallbreak.js`, `src/game/freedrive.js`, `src/main.js` (`smashGraveWall`, `knockGraveMarkers`, `wreckOnWall`, the wall's part of `resetRun`, `freeWallSparks`'s `wall`) | 87f45ece |
 | `Game/Fire.swift` | `src/game/fire.js`, `src/geometry/firetruck.js` (the ladder's numbers) | 07397d63 |
 | `Game/Garbage.swift` | `src/game/garbage.js`, `src/geometry/garbage.js` (the truck's numbers) | 07397d63 |
@@ -2556,6 +2709,213 @@ clone could not resolve the older commits.
 | `UI/CreditEgg.swift`, `UI/CreditEggView.swift` | `src/game/creditegg.js`, `index.html` (`.title-credit-claude`, `.title-egg*`, `title-egg-flicker`) | 8adf26b7 |
 | `Game/CarGhosts.swift` | `src/game/carghosts.js`, `src/geometry/ghostoutline.js` (`set`), `src/main.js` L3912, L9683 | bb75883b |
 | `Game/StreetRubber.swift`; `StoryWire.streetFx`, `Game.rivalLine`, `GameFx.racerFlame` | `src/main.js` `copRubber`, `raceRubber`, `raceBurnout`, `COP_REAR`, `racerFlame`, `rivalLine` (L3016-3031, L4482-4486, L8224-8340, L10266-10285) | bb75883b |
+
+### A single Joy-Con
+
+A lone Joy-Con has no `extendedGamepad`, so asking only for that left it connected and dead. It is
+read by element name off `physicalInputProfile` instead. What a left one reports on tvOS 26.6.1:
+A, B, X, Y, Menu (−), Left and Right Shoulder (SL and SR), and its stick as the **Direction Pad**,
+which the Siri Remote also has: the four face buttons tell the two apart. Capture is not reported.
+B is the button printed ◀ (the presses that left the app in Tyler's log), the bottom one held
+sideways, so A is the right-hand one, printed ▼. A prompt draws that button as four dots with the
+right one filled rather than naming it; with only the Siri Remote it says "Click".
+
+**It drives as Mario Kart's does** (Tyler, 2026-12-22), held sideways: right face button gas, bottom
+one brake, SL and SR slide, − pauses, and the other two face buttons do nothing. The slide *is* the
+brake: with the stick over at speed that is already the handbrake drift. A joined pair follows it (A
+gas, B brake, L and R slide); on a PS4 pad ✕ or R2 is gas, □ or L2 brakes, L1 and R1 slide.
+
+### Menus on a controller
+
+The menus keep their own selection (`PadMenu`, `.padMenu` in `Platform/TVCompat.swift`), drawn in the
+taxi's yellow: stick or d-pad moves it, A or ✕ picks, B or ○ goes back. tvOS's focus is not used, and
+nothing in the interface can take it: in a run the pause icon was the only thing to focus, so it wore
+the white plate.
+
+**tvOS reads a pad's B as "back", and back at the root leaves the app.** On a left Joy-Con held
+sideways that is the ◀ button. `PadRoot`, a `GCEventViewController` over SwiftUI's own root, keeps
+those presses. Only the title's menu lets one through, from − or the Siri Remote, never from a face
+button. In a run − pauses; in a menu it goes back.
+
+The run end is one press a step, but for the **initials**, which are dialled: up and down turn the
+letter, left and right move along to OK. A saved name opens on OK, so keeping it is one press.
+
+### The icon
+
+`node tools/make-tv-icon.mjs` draws the layered icon and the Top Shelf pictures into
+`native/RocketRides/TV/Assets.xcassets`, which only the TV target compiles. It is the phone icon's own
+taxi render (`tools/icon/icon.js?layers=1`) laid out wide in three layers: the opaque sunburst, the
+wordmark with the car's shadow and skids, and the taxi with its flames.
+
+### Scanlines (TV only)
+
+Settings has a sixth row on tvOS, **Scanlines** (Tyler, 2026-12-22), on by default and saved under
+`simTaxi.scanlines`. It switches the whole CRT screen, not the lines alone: the glass's bend, the
+red/blue split at the edges, the aperture grille, the vignette and the flicker go with it. The grade,
+bloom, sharpening and occlusion stay. It is a uniform (`Renderer.crtOn`), so switching compiles
+nothing. `-crt 0` starts with it off.
+
+### The TV's camera
+
+A phone on its side frames 0.48 of the upright city view (`landscapeFit`), but only under 600 points
+of height, so the TV drew twice the city a phone does. Settings has a **Camera** row on tvOS for it:
+Far (1, the old view), Close (0.8, the default) and Closest (0.65), saved under `simTaxi.camera`. It
+moves at once, from the pause menu too: `Game.stepTVFit` eases to the pick on the wall clock, since
+nothing steps while the game is paused. It is only a frustum, so switching compiles nothing.
+`-tvfit` starts on any other value.
+At 1440x810 pinned, on the 2017 Apple TV, last 10 s of each run:
+
+| | 1 (before) | 0.8 | 0.65 |
+|---|---|---|---|
+| sun | 38 | 37 | 40 |
+| busiest view | 28 | 30 | 32 |
+| busiest view, rain | 21 | 22 | 24 |
+
+### The picture froze and the game went on
+
+Tyler, on the 2017 Apple TV, 2026-12-22, twice, in the run after a wreck: the city stood still while
+the sound and the overlay's markers carried on. The TV had logged `gpuEvent` reports at both times,
+each a "BIF0 page fault": the GPU read memory that is not mapped, in the vertex stage, at the same
+page boundary (0x12b780000) in both sessions. `-gpufault <s>[,frames]` makes such a fault on purpose:
+after two of them the system answers every further command buffer with
+`kIOGPUCommandBufferCallbackErrorSubmissionsIgnored`, and says so only in the buffer's own `error`,
+which nothing read.
+
+- **Recovery.** `Renderer.faults` reads every frame's error and prints it with the pass that faulted
+  (`[gpu] frame failed`); four in a row and `recover()` makes a new command queue. On the TV, 12
+  frames of forced faults were over within a second.
+- **The cause: the A10X loads a buffer ahead of the flag that guards it.** `vs_main` reads the
+  per-instance alphas as `(flags & 16384) ? ialpha[iid] : 1`, and this GPU does the load either way.
+  `encode` set slot 9 for a pool the game was filling and for a draw that is no pool, and not for a
+  pool **nobody was filling**: the 39 `lampPools`, which then loaded 156 bytes from whichever pool was
+  drawn last (24 bytes of a bird's wing, 40, 120). Past the end is nearly always the next pool's
+  memory, and harmless; it faults only when that short buffer is the last in its block.
+- **The fix:** `bindUnread` puts one long `spare` buffer in every slot a draw's flags leave unread.
+  **An `if` in a shader is not a bounds check: whatever a slot holds must be long enough for the draw.**
+- **Before and after, on the TV:** `-tightalphas 1` ends every pool's alphas at a page's end, so the
+  overrun faults every time. With `-oldbind 1` as well (the old bindings), 1,487 frames failed in a row
+  while the game played on; without it, none. The recovery cannot help there: the next frame faults too.
+- **Which slots:** `-tightslots all|<slot>` puts 16 bytes at a page's end in the unread slots. 8, 9 and
+  10 fault within seconds; 6, 11 and 13 do not, so the lamps' slot 11, the first theory, was never it.
+  **It can take the whole Apple TV down:** the TV panicked and restarted once during these launches
+  (an `AMCC Error`, 2026-12-23 16:23). It came back by itself; do not leave the switch running.
+- **Soak with the fix**, 2026-12-23, same TV: 6 sessions of 7.4 minutes from the title, storms and snow
+  at all three Camera distances, 31 wrecks. No failed frame, no recovery, no crash; 229-249 MB in play.
+  Median fps: snow 34-36; storms 34 at Close, then 23 at Far and 27 at Closest with the TV hot
+  (thermal serious).
+- **What cost the time.** Two evenings could not reproduce it by playing: the layout differs from
+  launch to launch, so a report's address names nothing in another one. And `-play arcade` skips the
+  title, whose 370 MB moves every buffer. Move the suspect to a page's end instead of waiting for it.
+- **`-treekick <s>`** and **`-armsnap <s>`** shake the crowns and break the drawbridge's arms on a timer.
+- **Looking for others.** `-checkdraws 1` checks each draw's buffers against what it will read, and
+  (`[early]`) against what it could load early;
+  `-addrlog <s>` prints where every buffer lives, to match a report's address; `tools/macstill`
+  `-soak <n>` drives the ring road, wrecks and restarts under validation, drawing every nth step
+  (`-soakmoves 1` opens a New Move card in each run).
+
+Those runs also turned up a crash in the wreck's replay (`Tape.applyTrack`): a pool's fade array is
+empty until something in it dissolves, so a tape recorded before then was read past its end. Shared
+code, so the phone had it as well.
+
+### MetalFX is compiled out on tvOS
+
+`MTLFXSpatialScaler` exists on tvOS only from 27.1, the TV target is 17, and the first real Apple TV
+it ran on (a 2017 Apple TV 4K) is on 26.6.1, so the `-metalfx` experiment is `false` there and every
+`canImport(MetalFX)` in `Renderer.swift` also says `!os(tvOS)`. **A simulator build cannot catch
+this:** the tvOS *simulator* SDK ships no MetalFX at all, so `canImport` is false and the code
+vanishes. Check a tvOS change with a device build, which compiles without a signing identity:
+`-sdk appletvos -destination generic/platform=tvOS CODE_SIGNING_ALLOWED=NO`.
+
+### The 2017 Apple TV 4K could not compile the city shader
+
+Measured 2026-12-22 on a first-generation Apple TV 4K (A10X, Apple GPU family 3, tvOS 26.6.1). The
+city reads in 1.7 s and the splash's shaders build at once, but the **first** `fs_main` pipeline
+never builds: with the game's defaults Metal gives up after 10 s ("Compilation failed due to an
+interrupted connection … after multiple retries"), and the device's JetsamEvent names
+`MTLCompilerService` as the largest process, killed at its high-water limit (46,797 pages, about
+750 MB). With the uber layer, AO, weather and shadows all off it still had not finished after 80 s.
+
+The same pipelines built offline with `metal-tt` (a pipelines script specialising `vs_main` and
+`fs_main`), one GPU architecture at a time:
+
+| pipeline | A10X (`applegpu_g9g`) | A12 (`applegpu_g11p`) |
+|---|---|---|
+| mask 0, every constant off | 64 s, 4.6 GB peak | 0.5 s, 138 MB |
+| mask 0, MRT + glow + weather (the game's default) | 305 s, 10.4 GB peak | 0.6 s, 144 MB |
+
+So the problem belongs to that GPU generation's compiler backend, not to the shader's size alone:
+the A12's compiles the same source about 500 times faster in a seventieth of the memory. The
+2021 Apple TV 4K (A12) and 2022 (A15) are expected to be fine; that is inferred from the table, not
+yet run on hardware.
+
+**The fix is `lite`** (`Renderer.isLite`, GPU family 3 only; `-lite 1|0` forces it on or off). The
+features that were uniform tests become function constants (Shaders.metal `isLite`, constants 7 to
+10), so each draw compiles only what it wears: 58 pipelines where every other GPU builds 40, each
+under 2 s and 135 MB. Every other device keeps its shaders: its stills differ from main's by 0 pixels.
+
+A renderer that fails to load now says so on the loading screen ("This device couldn't build the
+city's graphics.") instead of holding its last caption for good. Before this it reported the failure
+only in the log, on any device.
+
+### Frame rate on the 2017 Apple TV
+
+Measured 2026-12-22 on the TV, from about 21 fps at 1440x810. All of this is `lite` only.
+
+- **Tiles.** Static draws are cut into 10-unit tiles and culled in the main, mirror and shadow passes.
+- **No discard where nothing discards.** A pipeline holding a `discard` loses hidden-surface removal
+  on this tile GPU, so opaque draws that never discard get one without it.
+- **The value noise is a texture** (`latticeNoise`), not a sine hash per corner.
+- **Work multiplied by zero is skipped**: the road's tone and grain, stones and cracks too small to
+  show. About 2 ms of the busiest view, and no pixel changes.
+- **Puddle reflections at a quarter of the frame each way**, not half.
+- **No cloud shadows** (0.8 ms). A storm cell still darkens the ground.
+- **1440x810, and a governor that holds 30 fps** (`TV_SCALE_LITE`, `TV_TARGET_LITE`), stepping once
+  to 1260x709.
+
+| scene | fps |
+|---|---|
+| sun, 1440x810 | 34-42 |
+| snow, 1440x810 | 37-40 |
+| rain, 1440x810 | 31-34 |
+| downtown with the river in view, pinned at 1440x810 | 28-29 |
+| the same, governed | 30-34 |
+| the same in rain, governed | 26-28 |
+
+Two runs of one build differ by up to 15%. In the busiest view about 16 ms goes on geometry and
+shadow whatever the resolution, so fewer pixels buy less than they should; rain there stayed at 26-28 even at 1080x608. A simpler edge fog was
+built and dropped: it saved 0.5 ms.
+
+`-passtime 1` prints GPU time per pass. It waits on each frame, which lets the GPU clock drop, so it
+reads high: use it to compare passes, and a run without it for the frame rate. `-cull 0` and `-hsr 0`
+turn off the tiles and the discard split. `-crash` with `-fixedstep 1` ends in the busiest view.
+
+### The first launch on the 2017 Apple TV
+
+Its first launch compiled for 134-136 s. The app now carries that GPU's compiled pipelines,
+`a10x.binarchive`, and a fresh install reaches the game in about 2 s: 65 pipelines from the
+archive, none compiled.
+
+- **In git packed:** `Data/a10x.binarchive.tar.xz`, 1.4 MB for 45, with `Data/a10x.sums` beside it.
+  The TV build's last phase unpacks it (`tools/a10x.sh bundle`), so a clean clone has it. A file that
+  is not its committed SHA-256 fails the build. The phone's app does not carry it.
+- **A stale one is slow, never wrong.** Metal matches a pipeline by its functions and state, so after
+  a shader change the changed ones miss and compile. The log counts them:
+  `[native] pipelines from the archive: 65, compiled: 0`. A tvOS update may also turn it away; that is untested.
+  The build warns, `STALE a10x.binarchive`, when any `.metal` or `.h` under `Render/` differs from what
+  it was harvested from, and separately when `default.metallib` does. It cannot see a change to the
+  function constants or the pipeline state in Swift: the log line is the proof.
+- **Another Xcode may miss.** The harvest is from Xcode 27.2 (27B52). A clean clone elsewhere on the same
+  Mac compiles the same `default.metallib` to the byte. Xcode Cloud's workflow picks its own Xcode, and whether another version's functions
+  still match is unproven. On the first TestFlight launch, look for `compiled: 0`.
+- **To make one**, on the TV: launch with `-harvest 1 -archive 0`, wait for `harvested`, copy
+  `Library/Caches/a10x.binarchive` off with `devicectl device copy from --domain-type
+  appDataContainer`, keep only the GPU's slice (`xcrun metal-lipo -thin applegpu_g9g in -output
+  a10x.binarchive`), then `tools/a10x.sh pack a10x.binarchive <the harvested app>/default.metallib` and
+  commit the two files it writes. A harvesting launch leaves the system's own shader cache empty, so the next
+  launch is a true cold one.
+
+A launch with `-play` skips the startup screen, so on tvOS it shows "Mixing the paint" on black
+until the city is up; it was plain white.
 
 ## Handoff (2026-12-15: every slice merged and running in the simulator)
 
@@ -2678,3 +3038,25 @@ carry the body pose. Ported in the cloud, **uncompiled**.
 /`kerbPitch` beside `kerbLift`; `TrafficUpdate.swift` puts them on the taxi's rotation after the
 sagitta lift, as traffic.js does ([traffic.md](traffic.md#the-taxis-suspension)). Ported in the
 cloud, **uncompiled**.
+
+## The lawn under the tyres (port of #991)
+
+`TaxiFx.turfTyres` is main.js `turfTyres`, called between the pond and the dust: ruts in a third
+mark pool (`turf-tracks`, `TaxiFx.makeTurfTracks`; `SkidMarks.add` takes the mark's `y` now, so a
+rut lies on the lawn a kerb up), clods and clippings in `Game/Turf.swift` (game/turf.js, the rng drawn
+in the same order, `citySeed + 79`), the treads' mud printed on the road off a lawn (`onRoad` from
+the free-drive collider), soil-coloured dust a kerb up, and `Car.rough`, which `TrafficUpdate.swift`
+reads in the road-bump block as traffic.js does. Off in snow deeper than 0.3 (`snowLevel`).
+
+**The lawns are a bake, not a port.** The web's `onGrass` rasterises every surface the lawn shader
+paints out of the built scene (city/grass.js `lawnMask`) and ORs in the hand-listed lawns, which the
+app cannot rebuild. `tools/lawnstate.mjs` samples the answer off the live game at the centre of every
+cell of `lawnMask`'s own 0.25 grid and merges it into ambient.json as `turf` (row runs) with the
+turf's palette colours; `LawnMap` reads it. Re-run it after a seed change.
+
+**The kit was grafted, not re-baked.** A full `tools/kit.mjs` run would bring in every web change
+since the last bake (#998's candy cane, #999's cash pile, #1002), which the app has no code to pose
+and would draw standing. `tools/kitgraft.mjs --names turf,turf-tracks` loads the kit's own city and
+run, dumps just those two pools and grafts them under a visible `graft-turf` group in the committed
+kit; the next full bake carries them the ordinary way (`turf-tracks` is in bake.mjs `MOVES_LATER`).
+`graft` moved from kit.mjs to rrsc.mjs for it. Ported in the cloud, **uncompiled**.
