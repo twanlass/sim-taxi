@@ -122,7 +122,7 @@ struct DrawU {
                        // 64 prop lighting (the shadow tint), 128 the sky dome, 256 fogged, 512 the painterly ground,
                        // 1024 a colour map, 2048 an alpha map, 4096 the geometry has uvs, 8192 vertex colours off,
                        // 65536 the fare crystal's pie (uvs are fillXY, buffer 10 pieWall, tuneA.x uFill),
-                       // 131072 the route band (colour is aDist, aSide; uniforms in tuneA, tuneB, lobes, pond),
+                       // 131072 the route band (colour is aDist * aPinch, aSide, aPinch; uniforms in tuneA, tuneB, lobes, pond),
                        // 33554432 a dissolve (alphaHash), 134217728 the target ring's beam (tuneA.x uHead, .y uTail),
                        // 268435456 the fender's glint (game/glint.js; tuneA rgb uColor, a uStrength),
                        // 536870912 an effect of the game's own (tuneA.x its kind, EFFECT_* below),
@@ -171,6 +171,8 @@ constant uint EFFECT_STEAM = 5u;      // the manhole steam (game/manholesteam.js
                                       // .z the wind; tuneB, lobes, pond each vent's (aSeed, aKick)
 constant uint EFFECT_GLOW = 6u;       // the blast's ground glow (game/blast.js glowMat): the plain unlit
                                       // draw, its alpha times k*k, k = 1 - min(1, |uv - 0.5| * 2)
+constant uint EFFECT_ROBO_BAND = 7u;  // the robo-taxi's belly band (geometry/robotaxi.js bandMaterial): the plain
+                                      // unlit draw, a light chasing round it; tuneA.y the clock
 
 // game/treesway.js `nodes()`: the crown thrown along the car's heading and swinging back, decaying,
 // a smaller swing across it at another rate, and the dip a stem of fixed length makes as it leans.
@@ -270,6 +272,8 @@ vertex VOut vs_main(VIn in [[stage_in]],
             o.uv = d.tuneA.z > 0.0 ? east[k] : west[k];
             float4 vent = n == 0u ? d.tuneB : n == 1u ? d.lobes : d.pond;
             o.col = vent.xyz;
+        } else if (kind == EFFECT_ROBO_BAND) {
+            o.uv = in.pos.xz;
         } else {
             // The cones and discs read their own local position: `along` is the cone's x (over its
             // length), the discs' radius length(position.xy).
@@ -888,7 +892,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         return o;
     }
     uint effect = (d.flags & 536870912u) ? uint(d.tuneA.x) : 0u;
-    if (effect != 0u && effect != EFFECT_STEAM && effect != EFFECT_GLOW) {
+    if (effect != 0u && effect != EFFECT_STEAM && effect != EFFECT_GLOW && effect != EFFECT_ROBO_BAND) {
         // The beams, the pool and the shade: unlit twins that write their numbers to the canvas as
         // they stand (`display: true`): no grade, no haze, no bloom. tuneB rgb uColor, w uStrength.
         float3 uColor = d.tuneB.rgb;
@@ -940,6 +944,15 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float k = 1.0 - min(1.0, length(in.uv - 0.5) * 2.0);
         alpha *= k * k;
     }
+    // The belly band's chase: 0.3 + 1.4 (1 - fract(2 (0.45 t - aTrace)))^6, two heads half a lap apart.
+    // The bake leaves `aTrace` (0..1 round the band by arc length) out, so it is read off the pod's
+    // own x and z: the flanks run straight and the ends round off, within 0.013 of a lap of the
+    // attribute. Twice it is all the chase asks for, which is also what makes the seam disappear.
+    if (effect == EFFECT_ROBO_BAND) {
+        float d1 = sign(in.uv.x) * (0.1067 * abs(in.uv.x) + 0.077 * max(0.8994 - abs(in.uv.y), 0.0));
+        float trace2 = 0.5 + (in.uv.y < 0.0 ? -2.0 : 2.0) * d1;
+        base *= 0.3 + 1.4 * pow(1.0 - fract(0.9 * d.tuneA.y - trace2), 6.0);
+    }
     // The steam: the Lambert's colour, glow and alpha, shaded by the plume (vs_main put the vent's
     // seed and kick where the colour goes, so the base is the material's own).
     float emissiveK = 1.0;
@@ -971,8 +984,9 @@ fragment FOut fs_main(VOut in [[stage_in]],
     if (d.flags & 131072) {
         // The route band (game/routeline.js routeNodeMaterial), with its uniforms as the game left
         // them: tuneA uLength, uHeadGap, uFadeHead, uFadeTail; tuneB uTime, uReveal, uGrab,
-        // uGrabDist; lobes uColor, uOpacity; pond uStop, uChevron.
-        float dist = in.col.x, side = in.col.y;
+        // uGrabDist; lobes uColor, uOpacity; pond uStop, uChevron, uCandy.
+        float dist = in.col.x / in.col.z, side = in.col.y;     // see `pinch` in RouteLine.swift
+        float candy = d.pond.z;
         float4 A = d.tuneA, B = d.tuneB;
         float head = smoothstep(A.y, A.y + A.z, dist);
         float tail = smoothstep(0.0, A.w, A.x - dist);
@@ -981,13 +995,19 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float focus = exp(-off * off);
         float held = B.z * (focus * 0.5 + 0.3);                           // GRAB_FOCUS, GRAB_LIFT
         float onward = mix(1.0, 0.5, smoothstep(d.pond.x - 2.0, d.pond.x + 2.0, dist));   // ONWARD_DIM, ONWARD_EASE
-        float envelope = d.lobes.w * (held + 1.0) * head * tail * reveal * onward;
+        float envelope = d.lobes.w * (held + 1.0) * head * tail * reveal * onward * mix(1.0, 2.1, candy);   // CANDY_ALPHA
         float theta = fract((dist - A.x - B.x * 3.0) / 10.0) * 2.0 * M_PI_F;              // PULSE_SPEED, PULSE_PERIOD
-        float boost = pow(max(0.0, cos(theta) * 0.5 + 0.5), 4.0) * envelope * 0.5;        // PULSE_SHARPNESS, PULSE_BOOST
+        float boost = pow(max(0.0, cos(theta) * 0.5 + 0.5), 4.0) * envelope * 0.5 * (1.0 - candy);        // PULSE_SHARPNESS, PULSE_BOOST
         float cp = fract((dist - A.x + abs(side) * 1.3 - B.x * 4.0) / 4.5);               // CHEVRON_SWEEP, _SPEED, _PERIOD
         float chev = smoothstep(0.0, 0.06, cp) * (1.0 - smoothstep(0.28, 0.34, cp));      // CHEVRON_WIDTH
-        float chevLift = d.pond.y * chev * envelope * 0.3;                                // CHEVRON_BOOST
-        base = mix(d.lobes.rgb, float3(1.0), min(1.0, boost + chevLift * 0.25 + B.z * focus * 0.3));
+        float chevLift = d.pond.y * (1.0 - candy) * chev * envelope * 0.3;                                // CHEVRON_BOOST
+        // The candy cane: a soft-edged square wave across the slanted stripes, PALETTE.candyWhite in
+        // the first half and candyRed in the second.
+        float sp = fract((dist - A.x + side * 1.2 - B.x * 2.0) / 3.2);                    // CANDY_SLANT, _SPEED, _PERIOD
+        float white = smoothstep(0.0, 0.05, sp) * (1.0 - smoothstep(0.5, 0.55, sp));      // CANDY_EDGE
+        float3 stripes = mix(float3(0.80695, 0.01938, 0.02732), float3(1.00000, 0.90466, 0.83880), white);
+        float3 paint = mix(d.lobes.rgb, d.lobes.rgb * stripes, candy);
+        base = mix(paint, float3(1.0), min(1.0, boost + chevLift * 0.25 + B.z * focus * 0.3));
         alpha = min(1.0, envelope + boost + chevLift);
     }
     float pieBelow = 1.0;

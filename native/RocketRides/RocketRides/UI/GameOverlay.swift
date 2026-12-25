@@ -74,6 +74,7 @@ struct GameOverlay: View {
                 #endif
                 // 25 and up: the pops, the talk, the cards.
                 PopsView(model: model, layout: layout)
+                CashSkyView(cash: model.cash)
                 if model.inRun || model.screen == .title {
                     ForEach(HUDModel.SpeechChannel.allCases, id: \.self) { channel in
                         SpeechBubbleView(channel: channel, bubble: model.bubbles[channel], anchors: model.anchorLive, layout: layout, actions: actions)

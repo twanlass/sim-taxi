@@ -307,7 +307,12 @@ final class StoryWire {
     func storyOnly() -> Bool { flow?.storyOnlyEvents() ?? false }
     /// `getaway()` (L2108).
     func getaway() -> Bool { robbery?.state.active ?? false }
-    private func patrolOut(_ k: Int) -> Bool { k < Difficulty.patrolCount() || patrols[k].state.phase != "off" }
+    /// Timed shifts set their own count, by shift (`patrolsFor`).
+    private func patrolsOut() -> Int {
+        if let w = flow?.wavesForFares(), w.timed { return patrolsFor(w.state.wave) }
+        return Difficulty.patrolCount()
+    }
+    private func patrolOut(_ k: Int) -> Bool { k < patrolsOut() || patrols[k].state.phase != "off" }
     /// `patrol.busy`.
     func patrolBusy() -> Bool { patrols.contains { $0.busy() } }
     /// `patrol.state`: the busy patrol's, else the first's.

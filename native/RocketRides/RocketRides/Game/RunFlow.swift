@@ -290,7 +290,7 @@ final class RunFlow {
     let shiftBar = ShiftBar()
     /// What `shiftBar.set` was last handed, for a view that draws from the numbers; nil while the
     /// bar is hidden.
-    private(set) var shiftBarArgs: (shift: Int, done: Int, quota: Int, breakSecs: Int)? = nil
+    private(set) var shiftBarArgs: (shift: Int, done: Int, quota: Int, breakSecs: Int, clock: Int?)? = nil
     let waves: Waves
     let rideShare = RideShare()
 
@@ -330,7 +330,7 @@ final class RunFlow {
         self.newMove = newMove
         h = hooks
         self.snowDay = snowDay ?? Days.snowDayAtBoot(store)
-        runMode = store?.getItem(RunFlow.MODE_KEY) == "arcade" ? "arcade" : "story"      // L1580
+        runMode = Days.modeAtBoot(store)      // L1580
         titleHolding = !skipTitle
         today = planDay(runMode)
         shiftSeconds = planShift(today, runMode)
@@ -469,15 +469,22 @@ final class RunFlow {
     private func showWaveHud() {
         let on = wavesOn() && runBegun
         hud.wavesOn = on
-        hud.strikesHidden = on ? false : ratingOn
+        // Timed shifts have no strikes: nobody walks off, so the rings would only ever read empty.
+        hud.strikesHidden = on ? waves.timed : ratingOn
         hud.shiftBarHidden = !on
         if !on { waveHudShown = ""; waveOnBreak = false; shiftBar.reset(); shiftBarArgs = nil; return }
         let wave = waves.state.wave, cleared = waves.state.cleared
         let breakLeft = waves.breakLeft(fares.elapsed)
         // The bar holds the shift just cleared full through the break, then starts the next one empty.
         let prev = max(1, wave - 1)
-        shiftBarArgs = breakLeft > 0 ? (wave, quotaFor(prev), quotaFor(prev), Int(breakLeft.rounded(.up))) : (wave, cleared, quotaFor(wave), 0)
-        if let a = shiftBarArgs { shiftBar.set(shift: a.shift, done: a.done, quota: a.quota, breakSecs: a.breakSecs) }
+        // Timed: the bar's label carries the shift's clock, and the opening rider's drop-off (which
+        // starts the first shift's) says "Shift 1" the way the end of a break does.
+        let clock = waves.timed ? waves.state.shiftLeft.map { Int($0.rounded(.up)) } : nil
+        let unstarted = waves.timed && waves.state.shiftLeft == nil
+        if unstarted { waveOnBreak = true }
+        shiftBarArgs = breakLeft > 0 ? (wave, waves.quotaOf(prev), waves.quotaOf(prev), Int(breakLeft.rounded(.up)), nil)
+            : (wave, cleared, waves.quota(), 0, clock)
+        if let a = shiftBarArgs { shiftBar.set(shift: a.shift, done: a.done, quota: a.quota, breakSecs: a.breakSecs, clock: a.clock) }
         if breakLeft > 0 {
             waveOnBreak = true
             let secs = Int(breakLeft.rounded(.up))
@@ -489,14 +496,17 @@ final class RunFlow {
             hud.waveAria = "Break: shift \(wave) in \(secs) seconds"
             return
         }
+        if unstarted { return }
         if waveOnBreak {
             waveOnBreak = false
             if !fares.gameOver {
-                emit(.dayCard(word: "Shift \(wave)", sub: "\(quotaFor(wave)) riders", compact: true))
+                let need = waves.quota()
+                let sub = waves.timed ? "\(need) \(need == 1 ? "rider" : "riders") in \(RunFlow.formatRunTime(shiftClockFor(wave)))" : "\(need) riders"
+                emit(.dayCard(word: "Shift \(wave)", sub: sub, compact: true))
                 emit(.haptic("perfect"))
             }
         }
-        let left = quotaFor(wave) - cleared
+        let left = max(0, waves.quota() - cleared)
         let key = "\(wave)/\(left)"
         if key == waveHudShown { return }
         let turned = !waveHudShown.isEmpty && !waveHudShown.hasPrefix("\(wave)/")
@@ -626,7 +636,7 @@ final class RunFlow {
         switch event {
         case .wave(let next):                                   // L9979
             emit(.haptic("perfect"))
-            emit(.dayCard(word: "Shift \(next - 1) done!", sub: h.taxiHurt() ? "Break · repairs at the garage" : "Break time", compact: true))
+            emit(.dayCard(word: "Shift \(next - 1) done!", sub: h.taxiHurt() ? "Off duty · repairs at the garage" : "Off duty", compact: true))
         case .delivered(let mults):                             // L9993
             if shareOn() && fares.delivered > 1 { rideShare.youDelivered(mults.reduce(1, *)) }
         case .failed:                                           // L10037
@@ -646,7 +656,8 @@ final class RunFlow {
             crashBannerAt = now + RunFlow.SHIFT_BANNER_DELAY
             let e = Ending(kind: .shift, zoom: RunFlow.TIMEOUT_ZOOM, slowMoUntil: 0, slowMoMin: RunFlow.SLOW_MO_MIN, atFailSpot: false)
             ending = e
-            emit(.end(e, vacate: false))
+            // A missed quota can end the run with a rider aboard, so the roof sign goes back to vacant.
+            emit(.end(e, vacate: true))
         }
         return take()
     }
@@ -722,7 +733,7 @@ final class RunFlow {
 
     // main.js L6431: whether this run is allowed onto the table.
     private func isRankedRun() -> Bool {
-        !h.unranked() && Difficulty.getPinned() == nil
+        !h.unranked() && Difficulty.getPinned() == nil && waves.start == 1
             && (shiftSeconds == nil || shiftSeconds == (today?.day.seconds ?? SHIFT_SECONDS))
     }
 

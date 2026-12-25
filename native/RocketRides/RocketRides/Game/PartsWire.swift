@@ -200,6 +200,7 @@ final class PartsWire {
             game.camera.kickShake((BUMP_SHAKE + p.closing * BUMP_SHAKE_PER_UNIT) * 0.6)
             game.onSound?(.haptic("bump"))
             game.crash?.carDamage.hit(p.other, p.x, p.z, closing: p.closing)
+            if p.other.robo, game.flow?.shareOn() == true { game.robotaxis?.disable(p.other) }
             if p.other.isTruck, !p.other.flatbed { _ = game.boxSpill?.hit(p.other, p.closing, p.nx, p.nz) }
         }
         // What becomes of it after that (Tumble.swift): a thump for each corner it lands on, sparks and grit

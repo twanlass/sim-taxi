@@ -3,7 +3,9 @@
  *
  *   node tools/waves.mjs [cities] [reaction] [classic]
  *
- * `classic` plays the continuous race instead (`?arcade=classic`), for comparison.
+ * `classic` plays the continuous race instead (`?arcade=classic`), for comparison; `timed` plays the
+ * timed shifts (waves.js SHIFT_CLOCK, the game's default since 2026-12-24) taking the nearest rider.
+ * With neither, it plays the per-rider clocks they replaced (`?timedshift=classic`).
  *
  * Each city is played by `tools/autoplay.mjs`'s perfect player twice — one who never boosts and one
  * who holds Loco Mode while the job in hand would not make it at cruise — on the rider race with
@@ -20,14 +22,16 @@ import { createWaves } from '../src/game/waves.js';
 const CITIES = Number(process.argv[2] ?? 12);
 const REACTION = Number(process.argv[3] ?? 1.5);
 const CLASSIC = process.argv[4] === 'classic';
+// `timed`: the timed shifts (waves.js SHIFT_CLOCK) — no rider clocks, nearest rider first.
+const TIMED = process.argv[4] === 'timed';
 
 for (const loco of [false, true]) {
   const rows = [];
   for (let k = 0; k < CITIES; k++) {
-    const waves = createWaves();
+    const waves = createWaves({ timed: TIMED });
     const heats = [];
     const result = play(500 + k, 2000 + k, {
-      fares: 200, reaction: REACTION, robbery: false, loco,
+      fares: 200, reaction: REACTION, robbery: false, loco, pick: TIMED ? 'nearest' : 'urgent',
       fareOptions: {
         race: () => true,
         waves: () => {
@@ -46,10 +50,10 @@ for (const loco of [false, true]) {
   const ended = {};
   for (const r of rows) {
     // autoplay counts the strikes it is told about, and the third arrives as 'failed', not 'missed'.
-    const why = r.wrecked ? 'wreck' : r.failReason ? 'strikes' : r.elapsed >= 4000 ? 'time' : 'fares cap';
+    const why = r.wrecked ? 'wreck' : TIMED && r.failReason ? 'missed quota' : r.failReason ? 'strikes' : r.elapsed >= 4000 ? 'time' : 'fares cap';
     ended[why] = (ended[why] ?? 0) + 1;
   }
-  console.log(`\n${CLASSIC ? 'classic race, ' : ''}${loco ? 'loco' : 'cruise'} player, ${CITIES} cities, ${REACTION}s reaction`);
+  console.log(`\n${CLASSIC ? 'classic race, ' : TIMED ? 'timed shifts, ' : ''}${loco ? 'loco' : 'cruise'} player, ${CITIES} cities, ${REACTION}s reaction`);
   console.log(`  wave reached  p10 ${pct(waves, 0.1)}  median ${pct(waves, 0.5)}  p90 ${pct(waves, 0.9)}`);
   console.log(`  drop-offs     p10 ${pct(fares, 0.1)}  median ${pct(fares, 0.5)}  p90 ${pct(fares, 0.9)}`);
   console.log(`  minutes       p10 ${pct(mins, 0.1).toFixed(1)}  median ${pct(mins, 0.5).toFixed(1)}  p90 ${pct(mins, 0.9).toFixed(1)}`);
