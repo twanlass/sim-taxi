@@ -189,8 +189,9 @@ const ICE_EASE = 0.3;                       // radians from the stick's heading 
 const ICE_NOSE = 11;                        // how fast the tail swings out, per second
 const ICE_SCRUB = 1;                        // u/s²
 const ICE_GRAZE = 0.8;                      // share of the speed that ran along the wall: within 37° of it
-// The course this far from the stick is still cornering, which is what charges the chrome wheels. The
-// slide down the straight after it does not, or the third step would be free on every street.
+// The course this far from the stick is still cornering: off both pedals, that is what keeps a slide
+// going, and it is what charges the chrome wheels. The slide down the straight after it does not, or the
+// third step would be free on every street.
 const ICE_CORNERING = 0.1;
 // ...and this far before the tail swings across to the other side: a thumb's wobble is not a new corner.
 const ICE_SWAP = 0.2;
