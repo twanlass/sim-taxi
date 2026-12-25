@@ -691,25 +691,27 @@ final class Renderer {
         }
         // Every pipeline up front, as the game's warm-up does: none compiles mid-run.
         let every = draws + Array(kitItems.values)
+        var wants: [Want] = [], asked = Set<String>()
+        func want(_ w: Want) { if asked.insert(key(w)).inserted { wants.append(w) } }
         for (k, it) in every.enumerated() {
-            _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: it.d.transparent, additive: it.d.blending == 2)
+            want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: it.d.transparent, additive: it.d.blending == 2))
             // A kit mesh can be told to dissolve (`KitNode.dissolve`): its discarding twin too.
             if lite && hsr && k >= draws.count && !it.d.transparent {
-                _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats | 8, blend: false, additive: it.d.blending == 2)
+                want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats | 8, blend: false, additive: it.d.blending == 2))
             }
-            if k % 16 == 0 { progress?("compile", Double(k) / Double(max(1, every.count))) }
         }
         // ...and the mirror's (one attachment), so the first wet frame compiles nothing either.
-        if weatherOn { for it in draws + kitItems.values { _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: it.d.transparent, additive: it.d.blending == 2, mrt: false, mirror: true) } }
+        if weatherOn { for it in every { want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: it.d.transparent, additive: it.d.blending == 2, mrt: false, mirror: true)) } }
         // ...and the blended twin of every opaque kit mesh, which a fade draws with (`FADED`).
         for it in kitItems.values where !it.d.transparent {
-            _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
-            if weatherOn { _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, mrt: false, mirror: true) }
+            want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false))
+            if weatherOn { want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, mrt: false, mirror: true)) }
         }
         // ...and the route band's `normal` twin, which it wears as a candy cane (`additive`).
         for it in kitItems.values where it.d.name == "route-line" && it.d.blending == 2 {
-            _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: false, colorWrite: it.d.colorWrite != false)
+            want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: false, colorWrite: it.d.colorWrite != false))
         }
+        try compile(wants) { progress?("compile", $0) }
         closeArchive()
         if lite && cull { for it in every { tile(it) } }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
@@ -827,15 +829,69 @@ final class Renderer {
 
     /// `mirror`: the wet ground's reflection pass (its own single-sampled target); everything else is
     /// the main pass, at the MSAA sample count.
-    private func pipe(mask: UInt32, gloss: UInt8 = 0, feats rawFeats: UInt8 = 15, blend: Bool, additive: Bool = false, colorWrite: Bool = true, mrt mrtOverride: Bool? = nil,
+    private func pipe(mask: UInt32, gloss: UInt8 = 0, feats: UInt8 = 15, blend: Bool, additive: Bool = false, colorWrite: Bool = true, mrt: Bool? = nil,
                       mirror: Bool = false) throws -> MTLRenderPipelineState {
-        let mrt = mrtOverride ?? settings.ao
-        let samples = mirror ? 1 : settings.msaa
-        // Off `lite` these are uniform tests: one pipeline as before. A blended draw and the mirror's
-        // small target hide nothing worth skipping, so they keep the discard and share a pipeline.
-        let feats = lite ? (blend || mirror || !hsr ? rawFeats | 8 : rawFeats) : 15
-        let key = "\(mask)-\(gloss)-\(blend)-\(additive)-\(colorWrite)-\(mrt)-\(samples)" + (lite ? "-f\(feats)" : "")
-        if let p = pipes[key] { return p }
+        let w = Want(mask: mask, gloss: gloss, feats: feats, blend: blend, additive: additive, colorWrite: colorWrite, mrt: mrt, mirror: mirror)
+        let name = key(w)
+        if let p = pipes[name] { return p }
+        let state = try build(w)
+        pipes[name] = state
+        return state
+    }
+
+    /// What `pipe` is asked for.
+    private struct Want {
+        var mask: UInt32, gloss: UInt8 = 0, feats: UInt8 = 15, blend: Bool, additive = false, colorWrite = true
+        var mrt: Bool? = nil, mirror = false
+    }
+
+    /// Off `lite` these are uniform tests: one pipeline as before. A blended draw and the mirror's
+    /// small target hide nothing worth skipping, so they keep the discard and share a pipeline.
+    private func wornFeats(_ w: Want) -> UInt8 { lite ? (w.blend || w.mirror || !hsr ? w.feats | 8 : w.feats) : 15 }
+
+    private func key(_ w: Want) -> String {
+        "\(w.mask)-\(w.gloss)-\(w.blend)-\(w.additive)-\(w.colorWrite)-\(w.mrt ?? settings.ao)-\(w.mirror ? 1 : settings.msaa)" + (lite ? "-f\(wornFeats(w))" : "")
+    }
+
+    /// Every pipeline the game draws with, several at a time: a phone's first launch after an install
+    /// spent 9.8 of its 10.9 s here, one after another (docs/native.md, "Reading a cold launch").
+    /// `lite` stays one at a time: its compiler runs out of memory on a single one of these, and its
+    /// archive's counts are not locked. `-compilers <n>` sets how many; 1 is the old way.
+    private func compile(_ wants: [Want], progress: @escaping (Double) -> Void) throws {
+        let asked = UserDefaults.standard.integer(forKey: "compilers")
+        let lanes = lite || harvest != nil ? 1 : min(wants.count, asked > 0 ? asked : ProcessInfo.processInfo.activeProcessorCount)
+        let began = CACurrentMediaTime()
+        let lock = NSLock()
+        var next = 0, done = 0, failure: Error?
+        var out = [MTLRenderPipelineState?](repeating: nil, count: wants.count)
+        DispatchQueue.concurrentPerform(iterations: max(1, lanes)) { _ in
+            while true {
+                lock.lock()
+                let k = next
+                next += 1
+                let stop = k >= wants.count || failure != nil
+                lock.unlock()
+                if stop { return }
+                let r = Result { try autoreleasepool { try build(wants[k]) } }
+                lock.lock()
+                switch r {
+                case .success(let s): out[k] = s
+                case .failure(let e): failure = e
+                }
+                done += 1
+                progress(Double(done) / Double(wants.count))   // under the lock: the bar never steps back
+                lock.unlock()
+            }
+        }
+        if let failure { throw failure }
+        for (w, s) in zip(wants, out) { pipes[key(w)] = s }
+        NSLog("%@", String(format: "[launch] %d pipelines, %d at a time, in %.3f s", wants.count, lanes, CACurrentMediaTime() - began))
+    }
+
+    /// Touches nothing `compile`'s lanes share off `lite`: the device and the library are thread-safe.
+    private func build(_ w: Want) throws -> MTLRenderPipelineState {
+        let mask = w.mask, gloss = w.gloss, blend = w.blend, additive = w.additive, colorWrite = w.colorWrite
+        let mrt = w.mrt ?? settings.ao, samples = w.mirror ? 1 : settings.msaa, feats = wornFeats(w)
         let c = constants(mask: mask, mrt: mrt, gloss: gloss, feats: feats)
         if UserDefaults.standard.bool(forKey: "pipelog") { print("[pipekey] \(mask) \(gloss) \(feats) \(mrt ? 1 : 0) \(mrt && glow ? 1 : 0) \(weatherOn ? 1 : 0) \(blend ? 1 : 0) \(samples)") }
         let p = MTLRenderPipelineDescriptor()
@@ -859,9 +915,7 @@ final class Renderer {
                 a.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             }
         }
-        let state = try built(p)
-        pipes[key] = state
-        return state
+        return try built(p)
     }
 
     // MARK: - The shipped pipelines (docs/native.md, "The first launch on the 2017 Apple TV")
