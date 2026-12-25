@@ -1043,6 +1043,8 @@ export function createFareSystem(rng, scene, {
   errand = () => false,
   // The taxi's health as a 0..1 fraction, for the waves' tuner (a battered taxi eases the clocks).
   taxiHealth = () => 1,
+  // A multiplier on every rider's clock, stamped as they appear: the garage's Mystery part.
+  patience = () => 1,
   // A waiting rider whose clock is held — a robo-taxi has locked on to them (main.js). Read every
   // frame; true stops their countdown where it stands, false lets it run on from there.
   clockHeld = () => false,
@@ -1065,6 +1067,9 @@ export function createFareSystem(rng, scene, {
     // The day's target, and whether the shift that just ended made it (null until it ends).
     target: shift === null ? null : target,
     cleared: null,
+    // Spent at the garage out of this run's till. Counted back in wherever the run is *judged* (the
+    // day's target, the score): a player who buys a motor has still earned the money.
+    invested: 0,
     // The buzzer has gone and the last ride is being driven out: nobody new appears, and the shift
     // ends the moment the seat is empty. See `closeShift`.
     closing: false,
@@ -1735,6 +1740,8 @@ export function createFareSystem(rng, scene, {
         fare.limit = Math.max(difficulty.getTuning().clockFloor, Math.round(fare.limit * fare.patience));
       }
     }
+    // The chameleon paint: the ride is worth waiting for (game/upgrades.js).
+    if (!isFareClockPinned()) fare.limit = Math.round(fare.limit * patience());
     fare.timeLeft = fare.limit;
 
     if (bank) {
@@ -2824,11 +2831,11 @@ export function createFareSystem(rng, scene, {
         state.failReason = `You drove ${state.delivered} ${state.delivered === 1 ? 'rider' : 'riders'} this shift.`;
       } else {
         // A day: the buzzer is a pass or a fail on the target, and only a pass banks the cash.
-        state.cleared = state.money >= state.target;
+        state.cleared = state.money + state.invested >= state.target;
         state.failTitle = state.cleared ? 'Day Cleared!' : 'Came Up Short!';
         state.failReason = state.cleared
-          ? `$${state.money} against a $${state.target} target.`
-          : `$${state.money} of the $${state.target} you needed.`;
+          ? `$${state.money + state.invested} against a $${state.target} target.`
+          : `$${state.money + state.invested} of the $${state.target} you needed.`;
       }
       emit('shift-over', null);
     }
@@ -3043,6 +3050,13 @@ export function createFareSystem(rng, scene, {
     charge: (amount) => {
       const taken = Math.min(amount, state.money);
       state.money -= taken;
+      return taken;
+    },
+    /** `charge`, for the garage: what it takes still counts toward the target and the score. */
+    invest: (amount) => {
+      const taken = Math.min(amount, state.money);
+      state.money -= taken;
+      state.invested += taken;
       return taken;
     },
     crash,

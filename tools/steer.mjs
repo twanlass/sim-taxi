@@ -885,6 +885,48 @@ taxi.stickNudge = 0;
       check('letting go of Loco is back to cruise within half a second', top > boostCruise() - 0.5 && taxi.v < SPEED + 0.3,
         `${top.toFixed(1)} → ${taxi.v.toFixed(1)} u/s`);
     }
+    // The garage's motor and wheels (game/upgrades.js): a fitted car is faster, pulls away harder and
+    // turns tighter than a stock one.
+    {
+      const { gearFor } = await import('../src/game/upgrades.js');
+      const runs = [0, 1].map((level) => {
+        const gear = gearFor({ engine: level, tyres: level });
+        let gas = true;
+        let push = null;
+        const g = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => push, net, gear: () => gear,
+          locoSpeed: () => boostCruise(), locoHeld: () => false, gasHeld: () => gas });
+        g.tune.gasPedal = 1;
+        g.update(STEP);
+        g.place(0, lineZ(0) + 4, -Math.PI / 2);
+        taxi.v = 0;
+        taxi.braking = false;
+        taxi.stalled = false;
+        let half = null;
+        for (let t = 0; t < 2.2; t += STEP) { g.update(STEP); if (half === null && taxi.v > 8) half = t; }
+        const top = taxi.v;
+        // A quarter turn at full gas: how much further down the old street it carries before it is round.
+        g.place(0, lineZ(0) + 30, -Math.PI / 2);
+        taxi.v = 15;
+        const east = toScreen(1, 0);
+        push = { dx: east.x * 34, dy: east.y * 34, len: 34 };
+        g.update(STEP);      // `place` is only on the car once a step has run
+        const from = taxi.z;
+        let was = { x: taxi.x, z: taxi.z };
+        let round = null;
+        let carry = 0;
+        for (let t = STEP; t < 1.2; t += STEP) {
+          g.update(STEP);
+          carry = Math.max(carry, Math.abs(taxi.z - from));
+          if (round === null && Math.abs(taxi.z - was.z) < 0.15 * Math.abs(taxi.x - was.x)) round = t;
+          was = { x: taxi.x, z: taxi.z };
+        }
+        gas = false;
+        return { top, half, carry, round };
+      });
+      const up = (k) => runs.every((r, i) => i === 0 || (k === 'top' ? r[k] > runs[i - 1][k] : r[k] < runs[i - 1][k]));
+      check('garage parts: a fitted car is faster, quicker off the line and turns harder', up('top') && up('half') && up('round') && runs[1].carry < runs[0].carry,
+        runs.map((r) => `${r.top.toFixed(1)}u/s ${r.half?.toFixed(2)}s round in ${r.round?.toFixed(2)}s, ${r.carry.toFixed(1)}u`).join(' | '));
+    }
     // The gas pedal: no cruise. Off the pedals it rolls to a stop, the gas takes it to `gasTop`, Loco
     // (a button of its own) on to the top, the brake stops it.
     {
@@ -1096,11 +1138,12 @@ taxi.stickNudge = 0;
         const sv = toScreen(Math.cos(h), -Math.sin(h));
         return { dx: sv.x * 3, dy: sv.y * 3, len: Math.hypot(sv.x, sv.y) * 3 };
       };
-      const corner = (tap, deg = 70, hold = false) => {
+      const corner = (tap, deg = 70, hold = false, drift = true) => {
         const dr = createFreeDrive({ taxi, toScreen, live: () => true, net,
           stick: () => (uturnSteer != null && dr.debug.uturn > 0 ? pushAt(taxi.yaw + uturnSteer) : stickPush),
           locoSpeed: () => boostCruise(), locoHeld: () => gasDown && !taxi.braking });
         dr.tune.driftHold = hold ? 1 : 0;
+        dr.tune.drift = drift ? 1 : 0;
         // The 70° corner sits inside the turn detent's catch; the drift is measured without it.
         dr.tune.turnDetent = 0;
         dr.update(STEP);
@@ -1184,20 +1227,67 @@ taxi.stickNudge = 0;
       check('...and a small swing, no tap or the gas let go pays nothing', grip.paid === 0 && nudge.paid === 0 && coasted.paid === 0,
         `paid: ${grip.paid} without the tap, ${nudge.paid} at 20° (${(nudge.swept * 180 / Math.PI).toFixed(0)}° swung), ${coasted.paid} off the gas`);
       // The handbrake drift: the brake held through the same corner slides further (less than the
-      // tap's, by the friction curve), keeps its speed
-      // (the tap's version lost it to the pedal), and letting go kicks — with the thumb still on
-      // the brake, not back on the gas. A shallow corner under `DRIFT_HOLD_KICK_DEG` does not.
+      // tap's) and keeps its speed; letting go onto the gas kicks. A shallow corner
+      // under `DRIFT_HOLD_KICK_DEG` does not.
+      // The slide is measured against the same brake held with no drift, which pays the same window.
       const hand = corner(true, 70, true);
-      check('handbrake drift: the brake held mid-turn slides and holds its speed', hand.drifted
-        && hand.maxSlip > 1.3 * grip.maxSlip && hand.minV > 20 * 0.85,
-        `${hand.maxSlip.toFixed(1)} units slid against ${grip.maxSlip.toFixed(1)}, slowest ${hand.minV.toFixed(1)} u/s from 20`);
+      const braked = corner(true, 70, true, false);
+      check('handbrake drift: the brake held mid-turn slides and, past the hold window, holds its speed', hand.drifted
+        && hand.maxSlip > 1.3 * braked.maxSlip && hand.minV > 20 * 0.9,
+        `${hand.maxSlip.toFixed(1)} units slid against ${braked.maxSlip.toFixed(1)} braking on grip, slowest ${hand.minV.toFixed(1)} u/s from 20`);
       check('...and letting go onto the gas kicks', hand.paid === 1 && hand.topV > top * 1.3 && !hand.after,
         `${hand.paid} paid, ${(hand.swept * 180 / Math.PI).toFixed(0)}° swung, top ${hand.topV.toFixed(1)} u/s`);
       const handNudge = corner(true, 12, true);
       check('...and a shallow one does not', handNudge.paid === 0,
         `${handNudge.paid} paid at ${(handNudge.swept * 180 / Math.PI).toFixed(0)}° swung`);
-      // Tyler's gesture: gas into the turn, tap the handbrake, hit the gas again. And without the
-      // gas again, the slide runs out unpaid.
+      // The slide on ice (`driftIce`; Tyler, 2026-12-25: "the car comes to a stop vs like mario kart where
+      // you're sort of on ice"). At the gas's own top speed through a 90° corner, brake held a second:
+      // whichever of brake and stick lands first, it keeps its speed, holds the tail out the whole way,
+      // and comes round inside a street. On the old handbrake the same corner fell to 9 u/s, and to a dead
+      // stop with the brake first.
+      const iceCorner = (lead, on = 1, speed = 16) => {
+        let push = pushAt(0);
+        const g = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => push, net,
+          locoSpeed: () => boostCruise(), locoHeld: () => false, gasHeld: () => !taxi.braking });
+        g.tune.stickCorrect = 1;
+        g.tune.driftIce = on;
+        g.update(STEP);
+        g.place(lineX(2) - 10, lineZ(2) + 2, 0);
+        taxi.v = speed;
+        taxi.stalled = false;
+        taxi.braking = false;
+        g.update(STEP);
+        const turnAt = Math.max(0, lead);
+        const brakeAt = Math.max(0, -lead);
+        const from = { x: 0, z: 0 };
+        let turned = false;
+        let out = 0;
+        let slid = 0;
+        let wide = 0;
+        for (let t = 0; t < brakeAt + 1; t += STEP) {
+          if (!turned && t >= turnAt) { turned = true; push = pushAt(Math.PI / 2); from.x = taxi.x; from.z = taxi.z; }
+          taxi.braking = t >= brakeAt;
+          g.update(STEP);
+          if (g.debug.drifting) { slid += STEP; out = Math.max(out, Math.abs(Math.atan2(g.debug.slip, taxi.v))); }
+          if (turned) wide = Math.max(wide, taxi.x - from.x);
+        }
+        const v = Math.hypot(taxi.v, g.debug.slip);
+        const tail = Math.abs(Math.atan2(g.debug.slip, taxi.v));
+        taxi.braking = false;
+        return { v, out, slid, wide, tail };
+      };
+      const leads = [0.25, 0.1, 0, -0.1];
+      const iced = leads.map((l) => iceCorner(l));
+      const deg = (a) => ((a * 180) / Math.PI).toFixed(0);
+      check('drift on ice: a brake held through a corner keeps the speed, brake or stick first',
+        iced.every((r) => r.v > 16 * 0.9), iced.map((r, i) => `${leads[i]}s: ${r.v.toFixed(1)}`).join(' | '));
+      check('...with the tail out from the turn until the brake comes up, round inside a street',
+        iced.every((r) => r.out > 0.5 && r.tail > 0.2 && r.slid > 0.7 && r.wide < 9),
+        iced.map((r) => `${deg(r.out)}° out, ${deg(r.tail)}° at the end, ${r.wide.toFixed(1)} wide`).join(' | '));
+      const fast = iceCorner(0, 1, boostCruise());
+      check('...at Loco as well', fast.v > boostCruise() * 0.9 && fast.tail > 0.2, `${fast.v.toFixed(1)} u/s, ${fast.wide.toFixed(1)} wide`);
+      const old = [iceCorner(0.25, 0), iceCorner(0, 0)];
+      check('...where ?driftice=classic loses it', old[0].v < 3 && old[1].v < 11, old.map((r) => r.v.toFixed(1)).join(' and '));
       // The U-turn: gas, a sharp turn, tap the brake, tap it again, gas. The nose comes round to
       // face back the way it came, the car a lane or so over, and the gas kicks.
       const uturn = corner(true, 70, 'uturn');
@@ -1220,13 +1310,13 @@ taxi.stickNudge = 0;
       check('...and the stick steers it: on round tightens, back against widens, both still facing back',
         tight.z < loose.z - 0.5 && wide.z > loose.z + 0.5 && tight.off < 0.6 && wide.off < 0.6,
         `landed ${tight.z.toFixed(1)} / ${loose.z.toFixed(1)} / ${wide.z.toFixed(1)} (tight / let go / wide), facing ${(tight.off * 180 / Math.PI).toFixed(0)}° and ${(wide.off * 180 / Math.PI).toFixed(0)}° off`);
+      // A tap is a brake (Tyler, 2026-12-21: "a short brake tap and then gas to not be a boost (make
+      // it easy to corner and control speed)"): it scrubs speed, the slide it started ends with it,
+      // and the gas after it pays nothing.
       const tapped = corner(true, 70, 'tap');
-      gasDown = false;
-      const tapCoast = corner(true, 70, 'tap');
-      gasDown = true;
-      check('...a tap then the gas again kicks too, and a tap left off the gas does not', tapped.paid === 1
-        && tapped.topV > top * 1.3 && tapCoast.paid === 0 && !tapCoast.after,
-        `${tapped.paid} paid (top ${tapped.topV.toFixed(1)} u/s), ${tapCoast.paid} off the gas`);
+      check('...but a tap then the gas is just a brake: slower, gripping again, no kick', tapped.paid === 0
+        && tapped.kick === 0 && tapped.topV < top * 1.3 && tapped.minV < 20 - 2 && !tapped.after,
+        `${tapped.paid} paid, top ${tapped.topV.toFixed(1)} u/s against a kick's ${(top * 1.3).toFixed(1)}, slowest ${tapped.minV.toFixed(1)} from 20`);
       gasDown = false;
     }
     // The turn detent: swinging the stick past a corner's street holds the nose on the street; well
@@ -1637,7 +1727,10 @@ taxi.stickNudge = 0;
           says: `${lands.length ? (lands[0].big ? 'big' : 'hop') : 'never'}, drifts +${(taxi.drifts ?? 0) - drifts0}` };
       };
       const held = corner(10, 1);
-      const scraped = corner(6, 0.5);
+      // 7 units and 0.7s held is what lands on the post now the handbrake stays loose while it is
+      // held: the post ends the slide at (-37.4, 3.8). The old 6 and 0.5 let go first and kicked,
+      // and the loose slide then ran wide of the mouth onto the river wall, which is a miss.
+      const scraped = corner(7, 0.7);
       check('a handbrake drift held round the corner onto an arch flies Big Air, and pays its kick',
         held.ok, held.says);
       check('...and so does one turned in late that the bridge\'s end post ends',

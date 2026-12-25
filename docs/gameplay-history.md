@@ -42,6 +42,23 @@ to smash through; `?splashlogo=classic` keeps the plain drop. The first cut of t
 block face built from the strokes it broke into (an R as stem, bowl and leg); Tyler asked for Space
 Grotesk instead, the same day.
 
+## The garage shop
+
+[Now](gameplay.md#the-garage-shop): four random parts a break, single buys, and dice to roll for others.
+
+**Four fixed rows of three levels each (2026-12-23 to 2026-12-24, in PR #984, never shipped).** Every
+visit sold the next level of the same four tracks, named for what they raised. It gave every player the
+same shopping list, and a level 2 bull bar is a number where a boxing glove on a spring is a different
+car. The parts that carried over took the top step of their old levels.
+
+| Row | On the taxi | What it does, by level | Price |
+|---|---|---|---|
+| Repairs | the damage goes | full HP | $10 to $40, by how much is missing |
+| HP | bull bar; fog lamps; side rails and a top hoop | 20 / 35 / 50% off small hits | $60 / 140 / 280 |
+| Speed | hot rod motor and side pipes; a pulley; stacks | top speed +6 / 12 / 18%, pull +10 / 20 / 35%, gas and Loco both | $80 / 180 / 350 |
+| Handling | chrome wheels; whitewalls; gold | grip +15 / 30 / 50%, turning circle −6 / 12 / 18% | $60 / 140 / 260 |
+| Mystery | chameleon paint | riders wait 25% longer | $500 |
+
 ## The title screen
 
 [Now](gameplay.md#the-title-screen): a sharp city with the menu fading in, over one slow slide.
@@ -1176,6 +1193,10 @@ snapping off when a fixed-length animation ends.
 
 Now: [Repairs at the depot](gameplay.md#repairs-at-the-depot).
 
+**The flat $25 (to December 2026, `?garage=classic`).** A visit fixed everything for $25 behind the door,
+and an undamaged car was refused. [The shop](gameplay.md#the-garage-shop) replaced it: a repair is
+priced by its damage and is one row of five.
+
 ### The depot's card
 
 Now: [The depot's card](gameplay.md#the-depots-tip).
@@ -1558,6 +1579,29 @@ tap: the tank cut into three charges, a tap spending one on a 2.5s boost that ra
 the thumb did, refilled by drop-offs, packages, gas stations and long drifts. Tyler agreed with the
 worry that a fixed burst loses the feathering a hold gives ("agree. let's go back to the way loco
 was"), and asked for brake, gas and Loco in one row instead.
+
+## Joystick mode's carving handbrake (2026-12-25)
+
+Until the slide on ice (`driftIce`), the held handbrake was a real brake for its first 0.2s and then
+carved on tyre grip: the nose snapped to the stick, and what the tyres took back from the slide went
+onto it, at `driftHoldGrip` (18 u/s²) while the brake was held and climbing
+to the full 46 once it was let go. Two things were wrong with it on a street corner at the gas's 16
+u/s. The brake window took the car from 16 to 9 before the slide had begun, and a brake that landed a
+quarter second before the stick never started a slide at all and stopped the car dead. And the slide
+that was left was over in about 0.3s. Slower grip was no way out: 18 u/s² at 16 u/s is a 14-unit
+radius, and the street is 9 wide. `?driftice=classic` puts it back.
+
+## Joystick mode's any-press handbrake (2026-11-29)
+
+The handbrake drift first took the brake going down — tapped or held, any length — as the
+handbrake, from the first frame: the car slid, held its speed under the pedal, and back on the gas
+it kicked once the corner had swung 30°. Tyler's gesture for it was "gas into a turn, at least 30
+degree, tap hand brake, hit gas again", after the tap drift below "feels finicky / hard to land".
+It made the brake useless for anything else mid-corner: a dab to scrub speed into a turn kept the
+speed and boosted out of it. On 2026-12-21 Tyler split the two — "a short brake tap and then gas to
+not be a boost (make it easy to corner and control speed). A long brake hold (a drift) and then gas
+gets you a drift boost" — and a press let go inside 0.2s (`DRIFT_HOLD_MIN`) became a plain brake.
+The 🎛 panel's *Drift hold* at 0 puts the any-press handbrake back.
 
 ## Joystick mode's tap drift (2026-11-29, same day)
 

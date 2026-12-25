@@ -1,0 +1,229 @@
+/* The garage page round the invoice (invoice.css): the canvas, the cash and the Lighting panel. */
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  min-width: 0;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0d11;
+  font-family: "Space Grotesk", system-ui, sans-serif;
+  color: #14161a;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#c {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  display: block;
+}
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+button:focus-visible {
+  outline: 3px solid #3aa8ff;
+  outline-offset: 2px;
+}
+#vig {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 75% 85% at 62% 48%,
+    #0000 45%,
+    #04060bb8 100%
+  );
+}
+#cash {
+  position: fixed;
+  top: 16px;
+  right: calc(18px + var(--right, 0px));
+  font-size: 32px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 2px 2px #0006;
+  line-height: 1;
+  z-index: 3;
+}
+#cash.hit {
+  color: #ff6257;
+}
+#lights {
+  color: #fff;
+  font-size: 13px;
+}
+#lh {
+  position: fixed;
+  z-index: 3;
+  top: 58px;
+  right: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+#lu[aria-pressed="true"] {
+  color: #ffd23a;
+}
+#lt,
+#mt,
+#lu {
+  white-space: nowrap;
+  text-align: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: #14161ad9;
+  font-weight: 700;
+  font-size: 14px;
+}
+/* The Lighting panel opens over the invoice, so the taxi stays in view while you tune. */
+#lp {
+  display: none;
+  position: fixed;
+  z-index: 4;
+  left: 14px;
+  top: 10px;
+  width: 282px;
+  max-height: calc(100% - 20px);
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #14161aeb;
+}
+.open #lp {
+  display: block;
+}
+#rows {
+  display: grid;
+  grid-template-columns: 104px 1fr 34px;
+  align-items: center;
+  gap: 0 8px;
+}
+#rows input {
+  width: 100%;
+  height: 28px;
+  accent-color: #ffd23a;
+  touch-action: pan-y;
+}
+#rows .hue {
+  appearance: none;
+  -webkit-appearance: none;
+  background: linear-gradient(90deg, red, #ff0, #0f0, #0ff, #00f, #f0f, red)
+    center/100% 6px no-repeat;
+}
+#rows .hue::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffd23a;
+}
+#rows .hue::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffd23a;
+}
+#rows output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+#lb {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+#lb button {
+  flex: 1;
+  min-height: 40px;
+  border-radius: 8px;
+  background: #ffffff22;
+  font-weight: 700;
+  text-align: center;
+}
+#lx {
+  width: 100%;
+  height: 90px;
+  margin-top: 8px;
+  font:
+    12px/1.4 ui-monospace,
+    monospace;
+  background: #000;
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px;
+}
+#lx[hidden] {
+  display: none;
+}
+.bare #menu,
+.bare #cash {
+  visibility: hidden;
+}
+.bare #vig {
+  background: radial-gradient(
+    ellipse 75% 85% at 62% 48%,
+    #0000 45%,
+    #04060bb8 100%
+  ) !important;
+}
+#black {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: #000;
+  transition: opacity 0.3s;
+  pointer-events: none;
+  overflow: hidden;
+}
+#black.up {
+  opacity: 0;
+}
+@media (orientation: portrait) {
+  #lt,
+  #mt,
+  #lu {
+    padding: 0 9px;
+    font-size: 13px;
+  }
+  #vig {
+    background: linear-gradient(
+      0deg,
+      #05070ce6 0,
+      #05070cb0 38%,
+      #05070c00 50%
+    );
+  }
+  #lp {
+    top: auto;
+    bottom: 10px;
+    max-height: 52%;
+    width: min(100% - 28px, 340px);
+  }
+  #cash {
+    font-size: 26px;
+    top: 18px;
+    right: 14px;
+  }
+}
+
+.hosted #lights {
+  display: none;
+}

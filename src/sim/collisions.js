@@ -3,6 +3,7 @@ import {
   onDriftLaunch, hopProgress, DRIFT_LAUNCH_CLEAR, airborneHeight,
 } from './traffic.js';
 import { TAXI_TAILPIPE_BACK } from '../geometry/taxi.js';
+import { armored } from '../game/upgrades.js';
 
 // Collision detection between the taxi and ambient cars. Deliberately narrow: only the taxi is
 // checked — ambient-vs-ambient is kept apart by the lane bookkeeping and following-distance rules,
@@ -432,7 +433,8 @@ export function createCollisions(cars, taxi, { lethalPolice = false, bumpStop = 
     if (taxi.hp != null) {
       // `?god` (main.js sets `taxi.god`): the hit lands as a bump and costs nothing.
       const damage = taxi.god ? 0 : lethalPolice && other.police ? taxi.hp
-        : hitType ? impactDamage(impact) : bumpDamage(closing);
+        // The bull bar (game/upgrades.js) takes its share here, so every hit on a car is priced by it.
+        : armored(hitType ? impactDamage(impact) : bumpDamage(closing), impact, taxi.armor ?? 0);
       taxi.hp = Math.max(0, taxi.hp - damage);
       if (taxi.hp > 0) {
         bump(other, closing, damage, pen.cx, pen.cz, pen, impact);

@@ -2,36 +2,31 @@ import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { unlitMaterial } from '../util/geo.js';
 import { markEmissive } from './bloom.js';
+import { VIEW_DIR } from './camera.js';
 import { TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_ROLL_PIVOT } from '../geometry/taxi.js';
 
 // The flame that burns out of the tailpipe for as long as Loco Mode is held.
 //
 // `game/flames.js` is the *bark* on the press — a one-shot cone of motes that is gone in under a
-// second. This is the other half of the same idea and it is a different object entirely: a flat
-// stylized cutout, three nested tongues of flat colour, riding on the bumper for the whole hold.
+// second. This is the other half of the same idea and it is a different object entirely: a
+// stylized drawing, three nested tongues of flat colour, riding on the bumper for the whole hold.
 // The mode had no continuous read at all before it: a player who pressed and kept holding saw one
 // puff at the start and then a car that was merely fast, and the pill draining in the corner was
 // the only thing still saying *why*.
 //
-// **It is a cutout, not a particle system.** Same argument `game/blast.js` makes at length: at a
+// **It is a drawing, not a particle system.** Same argument `game/blast.js` makes at length: at a
 // fixed 3/4 camera what sells fire is shape and timing, not simulation. A jet is three tongues of
 // flat colour — orange-red outside, gold under it, near-white at the pipe — and it *flickers* by
 // cycling four hand-shaped silhouettes, which is a flipbook and reads as drawn fire rather than as
 // a smooth blob being scaled. Total cost is 12 meshes over 4 geometries and 3 materials, all built
 // once at module load; nothing is allocated per frame and nothing is integrated.
 //
-// **It stands in a vertical plane through the car's own long axis** — it is not a screen-plane
-// billboard, and that is a measurement rather than a preference. The billboard was tried first: the
-// plume has to point along the car's *backward* direction, which projects into the screen plane at
-// (∓0.707, ±0.386) for the four headings, so for two of them it points **down-screen** and a
-// 2.7-unit plume sinks 2.7 × 0.386 × 0.838 ≈ 0.87 world units — through a road that is only
-// TAXI_TAILPIPE_HEIGHT (0.74) below the pipe. Half the compass drew a flame with its tail cut off
-// by the asphalt. A cutout standing on the car's axis cannot do that: the furthest it ever reaches
-// downward is its own half-width.
-//
-// Neither is it edge-on from anywhere, which is the failure the vertical plane could have had: the
-// city's roads are axis-aligned and the camera's azimuth is the 45° diagonal, so the flame's plane
-// faces the view at the same 53° on every heading and its length foreshortens by the same 0.808.
+// **Each tongue is a round body in flat colour**, not a sheet. It was a sheet at first, standing in the
+// vertical plane through the car's long axis, and that was never edge-on while the taxi kept to the city's
+// axis-aligned roads: the camera's azimuth is the 45° diagonal. Joystick mode drives at any angle, and
+// with the car pointing straight up or down the screen the sheet was a line (Tyler, 2026-12-24). A round
+// tongue has the same outline from the side and a full one from behind, and unlit colour keeps it looking
+// drawn. The reach downward is still its own half-width, so it clears the road at every heading.
 
 // How far the plume reaches back from the bumper, and its widest half-width, in world units.
 // 3.0 × 0.808 of foreshortening ≈ 2.4 units on screen, which at play zoom (1 unit ≈ 7.7px) is a
@@ -114,6 +109,11 @@ export function setFlameStyle(style) {
   barrelOffset = classic ? BARREL_OFFSET_CLASSIC : BARREL_OFFSET;
   barrelSplay = classic ? BARREL_SPLAY_CLASSIC : 0;
 }
+// The hot rod's side pipes (`car.sidePipes`): both barrels burn for as long as the plume does, one off each
+// flank, out along the pipes (`splay`) and so away from the back tires behind them. The first bit still passes
+// close by the tire, so the pair is also drawn PIPE_TOWARD nearer the camera: the view is orthographic, so that
+// moves nothing on screen and brings the near flame out in front. The far one still goes behind the car.
+const PIPE_TOWARD = 0.6;
 const SURGE_LEN = 0.8;
 // How fast the split eases in and out, so the second barrel slides out of the first rather than
 // popping in beside it.
@@ -122,6 +122,9 @@ const SURGE_EASE = 0.08;
 // Cross-sections along the tongue. 10 is what it takes for the ruffle to read as an edge that
 // wavers rather than as a polygon with a kink in it, at 2 triangles a section.
 const SECTIONS = 10;
+// Points round the tongue, and how far the sideways whip runs out of step with the vertical one.
+const SIDES = 12;
+const SIDE_PHASE = 1.9;
 
 /**
  * Half-width of the tongue at `u` along its length: widest just off the pipe, a point at the tip.
@@ -136,36 +139,37 @@ function halfWidth(u) {
 }
 
 /**
- * One silhouette, as a strip of quads rather than a fan.
+ * One silhouette as a round body: a ring of SIDES points at each cross-section, closed by a flat cap at
+ * the pipe and a point at the tip. Seen side-on its outline is `tongueOutline`'s, so it draws as the flat
+ * tongue it always was; seen down its own length, where a sheet is a line, it is as wide as it is tall.
+ * Across the car the centreline whips on a phase of its own, so the view from behind licks too.
  *
- * A fan needs the shape to be star-shaped about its centre, which a tongue with a whipped tip is
- * not — and the failure of that is a triangle folded back over its neighbour, which at flat colour
- * is invisible until the thing fades and draws a bright seam across itself. A strip between
- * successive cross-sections is correct for any profile, and its winding is trivially consistent:
- * every quad is walked bottom-edge first, so every triangle comes out counter-clockwise seen from
- * +Z. `tools/probe.mjs` checks the sign rather than taking that on trust.
+ * Every triangle is counter-clockwise seen from outside, which `tools/probe.mjs` checks. The buffers are
+ * non-indexed. `sections` and `sides` are for the app icon (tools/icon/icon.js), which draws the plume some
+ * 25x closer than play zoom, where the game's own counts show as a polygon.
  */
-function tongueGeometry(phase) {
-  // Where the centreline of the tongue sits at `u` — zero at the pipe, whipping at the tip.
-  const centre = (u) => SWAY * u * Math.sin(u * 2.4 + phase);
-  // ...and where each edge sits, ruffled on its own phase so the two sides never mirror.
-  const edge = (u, side) => centre(u)
-    + side * halfWidth(u) * (1 + RUFFLE * Math.sin(u * 5.5 + phase * 1.7 + side));
+export function tongueGeometry(phase, sections = SECTIONS, sides = SIDES) {
+  const sway = (u, p) => SWAY * u * Math.sin(u * 2.4 + p);
+  const reach = (u, along, p) => along * halfWidth(u) * (1 + RUFFLE * Math.sin(u * 5.5 + phase * 1.7 + p + along));
+  const at = (i, k) => {
+    const u = i / sections;
+    const a = (k / sides) * Math.PI * 2;
+    return [
+      u * LEN,
+      sway(u, phase) + reach(u, Math.sin(a), 0),
+      sway(u, phase + SIDE_PHASE) + reach(u, Math.cos(a), SIDE_PHASE),
+    ];
+  };
 
   const pos = [];
-  const push = (u, side) => pos.push(u * LEN, edge(u, side), 0);
-
-  for (let i = 0; i < SECTIONS; i++) {
-    const u0 = i / SECTIONS;
-    const u1 = (i + 1) / SECTIONS;
-    // The last section closes on the tip, where both edges meet: one triangle, not a quad with a
-    // degenerate half.
-    if (i === SECTIONS - 1) {
-      push(u0, -1); push(u1, -1); push(u0, 1);
-      continue;
+  for (let k = 0; k < sides; k++) {
+    pos.push(0, 0, 0, ...at(0, k), ...at(0, k + 1));
+    for (let i = 0; i < sections; i++) {
+      const [a, b, c, d] = [at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)];
+      pos.push(...a, ...b, ...d);
+      // The last section closes on the tip, where the whole ring meets: one triangle a side.
+      if (i < sections - 1) pos.push(...b, ...c, ...d);
     }
-    push(u0, -1); push(u1, -1); push(u1, 1);
-    push(u0, -1); push(u1, 1); push(u0, 1);
   }
 
   const geometry = new THREE.BufferGeometry();
@@ -212,7 +216,7 @@ const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
  * `back` and `height` place the pipe on a car that is not the taxi: the street racer burns one too
  * (game/race.js), off an ordinary car body that is CAR_LEN long rather than the taxi's scaled 4.01.
  */
-export function createLocoFlame(scene, { back = TAXI_TAILPIPE_BACK, height = TAXI_TAILPIPE_HEIGHT, name = 'loco-flame' } = {}) {
+export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, height: tailHeight = TAXI_TAILPIPE_HEIGHT, name = 'loco-flame' } = {}) {
   const group = new THREE.Group();
   group.name = name;   // the native port poses the plume by name (docs/native.md): group, barrels, frames, layers
   group.visible = false;
@@ -232,17 +236,10 @@ export function createLocoFlame(scene, { back = TAXI_TAILPIPE_BACK, height = TAX
   const materials = LAYERS.map(({ color }) => unlitMaterial({
     color,
     transparent: true,
-    // Both sides, because *which* side faces the camera flips with the heading. The plume's plane
-    // normal comes out at (−sin yaw, 0, −cos yaw), whose dot with the view direction is
-    // −(sin yaw + cos yaw) — positive driving west and north, negative driving east and south. A
-    // single-sided cutout would therefore be correct on exactly half the compass and invisible on
-    // the other half, and this is unlit flat colour, so a back face is the same colour as a front
-    // one and there is nothing to lose by drawing both. (No flatShading here, which is what makes
-    // that true — see the back-face note in CLAUDE.md.)
-    side: THREE.DoubleSide,
-    // Sorted by renderOrder below rather than by depth: the three tongues are coplanar, so with
-    // depth writes on they would z-fight, and with them off but no ordering three would sort them
-    // by a distance that is identical to six decimal places.
+    // Front faces only: the tongue is closed, and drawing its far wall too would show as a darker
+    // patch while the plume fades.
+    // Sorted by renderOrder below rather than by depth: the core sits inside
+    // the other two, so with depth writes on the outer tongue would hide it.
     depthWrite: false,
   }));
 
@@ -263,7 +260,7 @@ export function createLocoFlame(scene, { back = TAXI_TAILPIPE_BACK, height = TAX
     LAYERS.forEach(({ scale: [len, wide], order }, k) => {
       const mesh = new THREE.Mesh(geometry, materials[k]);
       mesh.name = `loco-flame-layer-${k}`;
-      mesh.scale.set(len, wide, 1);
+      mesh.scale.set(len, wide, wide);
       mesh.renderOrder = order;   // above the road decals, same band as the kickoff burst
       // A moving object whose bounding sphere three would latch on its first culled frame — and
       // this one is parked at the origin, invisible, on that frame. Same trap the ambient traffic's
@@ -289,7 +286,8 @@ export function createLocoFlame(scene, { back = TAXI_TAILPIPE_BACK, height = TAX
 
   /**
    * @param dt   sim seconds, so a paused run holds the flame rather than letting it flicker on
-   * @param car  the taxi — `x`, `z`, `yaw` and `crashed` are all this reads
+   * @param car  the taxi — where it is and how its body is tipped, `crashed`, and `sidePipes` ({ back, height,
+   *             side, splay }, or null for the tailpipe)
    * @param on   is Loco Mode being held right now?
    * @param surge is the drift kick on? Splits the plume into two and lengthens it — and burns even
    *              with the pill up, since the kick is speed the flame should be answering for.
@@ -330,6 +328,9 @@ export function createLocoFlame(scene, { back = TAXI_TAILPIPE_BACK, height = TAX
     // pitch drops the tail, by the sine of it over the tailpipe's reach back from the origin.
     // The drift launch's barrel roll (sim/traffic.js) turns the body about TAXI_ROLL_PIVOT, so the
     // pipe, which sits below that, swings out sideways and over the top with it.
+    const pipes = car.sidePipes ?? null;
+    const back = pipes?.back ?? tailBack;
+    const height = pipes?.height ?? tailHeight;
     const roll = car.shownBarrel ?? 0;
     const below = height - TAXI_ROLL_PIVOT;
     const side = below * Math.sin(roll);
@@ -348,22 +349,30 @@ export function createLocoFlame(scene, { back = TAXI_TAILPIPE_BACK, height = TAX
     // rotating the group by yaw + π sends local +X to (−cos yaw, 0, sin yaw), which is exactly the
     // (bx, bz) every other effect off the back of this car is written in. Through a flip it tips
     // with the tail (local Z is across the car), so the plume keeps pointing out of the pipe.
-    group.rotation.set(0, car.yaw + Math.PI, -flip, 'YXZ');
+    // A pair out on the flanks has to go round with the car's roll as well; one pipe on the middle does not.
+    group.rotation.set(pipes ? -roll : 0, car.yaw + Math.PI, -flip, 'YXZ');
+    if (pipes) group.position.addScaledVector(VIEW_DIR, PIPE_TOWARD);
 
     // Two beats rather than one. A single sine is a plume *breathing*; the second, faster and
     // shallower, is what stops the length and the flipbook from locking into one visible period.
     const pulse = 1 + 0.10 * Math.sin(clock * 23) + 0.05 * Math.sin(clock * 41);
     group.scale.set(heat * pulse * (1 + SURGE_LEN * state.split) * state.size,
       heat * (2 - pulse) * state.size, state.size);
+    // Round, so it swells and thins across the car as it does up and down. On the barrels, because the
+    // group's Z also carries how far apart they stand.
+    barrels.forEach((barrel) => { barrel.scale.z = heat * (2 - pulse); });
     // Local Z is across the car (the plume's plane is local XY). The twin runs half a flipbook out
     // of step with the first, so the pair licks rather than moving as one shape.
     // Rotating +X about +Y by a positive angle swings it toward −Z, so each barrel turns out
     // toward its own side.
-    barrels[0].position.z = -barrelOffset * state.split;
-    barrels[1].position.z = barrelOffset * state.split;
-    barrels[0].rotation.y = barrelSplay * state.split;
-    barrels[1].rotation.y = -barrelSplay * state.split;
-    barrels[1].visible = state.split > 0;
+    const out = pipes ? pipes.side / state.size : barrelOffset * state.split;
+    // The pipes' angle is the one on the road, so it is taken back through the group's stretch.
+    const splay = pipes ? Math.atan(Math.tan(pipes.splay) * group.scale.x / group.scale.z) : barrelSplay * state.split;
+    barrels[0].position.z = -out;
+    barrels[1].position.z = out;
+    barrels[0].rotation.y = splay;
+    barrels[1].rotation.y = -splay;
+    barrels[1].visible = pipes !== null || state.split > 0;
 
     const next = Math.floor(clock / FRAME_TIME) % FRAMES;
     if (next !== state.frame) {
