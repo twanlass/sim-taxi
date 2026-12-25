@@ -3176,4 +3176,5 @@ app. The goose is silent on both until there are recordings.
 
 **It needs a new `kit.bin`.** Without one the log says which nodes are missing, and the parts work unseen.
 `tools/partstrace.mjs` runs eight scripted drives on both and compares every number the parts draw from; see
-the head of that file for the two commands.
+the head of that file for the two commands. 2026-12-25: 18,279 lines each, the same to the sixth decimal but
+for a car the glove has sent rolling, which drifts apart by up to 0.003 units.
