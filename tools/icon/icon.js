@@ -14,11 +14,11 @@
  * noise, where repeated halving averages every one of them.
  */
 import * as THREE from 'three';
-import { createTaxiMesh, TAXI_SCALE, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK } from '../../src/geometry/taxi.js';
+import { createTaxiMesh, TAXI_SCALE, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK, TAXI_TAILPIPE_BACK } from '../../src/geometry/taxi.js';
 import { WHEEL_W } from '../../src/geometry/wheels.js';
 import { SUN } from '../../src/game/scene.js';
 import { VIEW_DIR } from '../../src/game/camera.js';
-import { createLocoFlame } from '../../src/game/locoflame.js';
+import { createLocoFlame, tongueGeometry, FLAME_FRAMES } from '../../src/game/locoflame.js';
 import { PALETTE, color } from '../../src/palette.js';
 import { setGlossGlobal, GLOSS_GLOBAL_DEFAULTS, setGlossCity } from '../../src/util/geo.js';
 import { renderBudget, decideLooks, createRenderPath } from '../../src/game/renderpath.js';
@@ -53,13 +53,18 @@ const YAW = Math.PI / 2;
 // How much of the frame the car's own widest extent fills — the plumes and skids are left out and
 // allowed to run off the lower-left edge. It was 0.86 of car *plus* plumes, which centred on the car
 // left it covering half the icon with the right side empty; Tyler picked 0.68 over 0.62 and 0.74
-// (2026-10-25). Past ~0.8 a wheel and the roof sign reach iOS's superellipse crop.
-const CAR_FILL = 0.68;
+// (2026-10-25). 0.74 is that same size on the street taxi (2026-12-24): its widest extent now takes in the
+// chrome bumpers, so at 0.68 the body itself came out smaller. Past ~0.8 a wheel and the roof sign reach iOS's superellipse crop.
+const CAR_FILL = 0.74;
 // Slides the car this fraction of the frame toward the upper right, so the plumes get the room.
 const SHIFT = 0.04;
 // Twin tailpipes, for the icon only: how far each sits off the centreline, in world units. The game
 // burns one plume from the middle of the bumper; two read as a rocket's pair of engines.
 const PIPE_SPREAD = 0.5;
+// And how far back and up they sit. The game's pipe is measured to the simulation's bumper, so on the
+// street taxi's deeper chrome one the round plume starts inside the car and laps over the top of it.
+// Here it starts behind the bumper and under it.
+const PIPE = { back: TAXI_TAILPIPE_BACK + 0.3, height: 0.52 };
 
 // The game's own render path (game/renderpath.js), as the workshop bench uses it: the look
 // decisions taken before any mesh exists, then the AO prepass every frame — which is what the rim
@@ -183,10 +188,14 @@ scene.add(taxi.group);
 // Loco Mode lit: the game's own tailpipe flame, driven exactly as main.js drives it. One update
 // longer than its attack brings it to full heat; FLAME_CLOCK picks the flipbook frame and the point
 // in its pulse, chosen by eye for a long tongue with a lick in the tip.
-// The second pipe's clock is a little further on, so the pair is not two copies of one shape.
-const FLAME_CLOCKS = [0.21, 0.29];
+// The two pipes' clocks differ a little, so the pair is not two copies of one shape.
+const FLAME_CLOCKS = [0.15, 0.09];
+// Rounder tongues than the game draws: at 1024 its ten sections a tongue are visible corners.
+const TONGUES = Array.from({ length: FLAME_FRAMES }, (_, k) => tongueGeometry((k / FLAME_FRAMES) * Math.PI * 2, 48, 48));
 [-1, 1].forEach((side, n) => {
-  createLocoFlame(scene).update(FLAME_CLOCKS[n], {
+  const flame = createLocoFlame(scene, PIPE);
+  flame.frames.forEach((frame, f) => frame.children.forEach((mesh) => { mesh.geometry = TONGUES[f]; }));
+  flame.update(FLAME_CLOCKS[n], {
     x: side * PIPE_SPREAD * Math.sin(YAW), z: side * PIPE_SPREAD * Math.cos(YAW), yaw: YAW, crashed: false,
   }, true);
 });
