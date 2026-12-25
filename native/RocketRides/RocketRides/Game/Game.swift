@@ -397,6 +397,24 @@ final class Game {
 
     private var burgerSite: LotSite?
 
+    /// The garage shop: what it sells (`shopStock`, set by whoever has the taxi's parts) and the screen its
+    /// room is shown on (`openShop` and `warmShop`, Platform/GarageShop.swift). A visit goes inside when
+    /// both are there.
+    var shopStock: ShopStock?
+    var openShop: ((ShopVisit, ShopTill) -> Void)?
+    var warmShop: (() -> Void)?
+    /// `garageShop.isOpen()`: nothing in the game steps or draws under the room.
+    private(set) var shopOpen = false
+    private func enterShop(_ visit: ShopVisit, _ till: ShopTill) {
+        shopOpen = true
+        onSound?(.still)
+        var till = till
+        let (leave, fail) = (till.onLeave, till.onFail)
+        till.onLeave = { [unowned self] in self.shopOpen = false; leave() }
+        till.onFail = { [unowned self] in self.shopOpen = false; fail() }
+        openShop!(visit, till)
+    }
+
     /// main.js L1669-1855: the courier, the two lots and their trips, the depot run, over the fare
     /// board and the opening (which `stageOpening` builds again every run, so it is read late).
     private func makeErrands(_ data: OpeningData) {
@@ -438,7 +456,19 @@ final class Game {
                 self.crash?.hitCue.clear()
             },
             holdFareClocks: { [unowned self] in self.holdFareClocks() },
-            hideout: { [unowned self] in self.story?.hideout() })
+            hideout: { [unowned self] in self.story?.hideout() },
+            stock: { [unowned self] in self.openShop == nil ? nil : self.shopStock },
+            openShop: { [unowned self] visit, till in self.enterShop(visit, till) },
+            warmShop: { [unowned self] in self.warmShop?() },
+            shopBreak: { [unowned self] in                      // L1628
+                guard let flow = self.flow else { return "" }
+                return flow.today.map { "day \($0.index)" } ?? "shift \(flow.waves.state.wave)"
+            },
+            dayName: { [unowned self] in self.flow?.today?.day.name ?? "Today" },
+            bankedCash: { [unowned self] in self.flow?.bankedCash() ?? 0 },
+            payGarage: { [unowned self] amount in               // L1633: banked cash first
+                fares.invest(amount - (self.flow?.spendBank(amount) ?? 0))
+            })
         e.onCue = { [unowned self] c in
             switch c {
             case .haptic(let name): self.onSound?(.haptic(name))
@@ -960,9 +990,10 @@ final class Game {
         #if os(tvOS)
         stepTVFit(seconds)
         #endif
+        if shopOpen { return }
         if paused { pose(); return }
         pending = min(pending + max(0, seconds), 0.25)
-        while pending >= Game.step - 1e-9 {
+        while pending >= Game.step - 1e-9 && !shopOpen {
             frame(Game.step)
             pending -= Game.step
         }
@@ -1539,6 +1570,7 @@ extension DrawbridgeStunt: FreeBridgeStunt {}
 /// The fare loop as the run flow reads and drives it (RunFlow.swift `RunFares`).
 extension FareSystem: RunFares {
     var money: Double { state.money }
+    var earned: Double { state.money + state.invested }
     var delivered: Int { state.delivered }
     var elapsed: Double { state.elapsed }
     var strikes: Int { state.strikes }

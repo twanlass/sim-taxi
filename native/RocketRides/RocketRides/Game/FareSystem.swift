@@ -839,11 +839,12 @@ final class FareSystem {
         if state.closing && !state.gameOver && carrying() == nil {
             state.gameOver = true
             if let target = state.target {
-                state.cleared = state.money >= target
+                let earned = state.money + state.invested
+                state.cleared = earned >= target
                 state.failTitle = state.cleared! ? "Day Cleared!" : "Came Up Short!"
                 state.failReason = state.cleared!
-                    ? "$\(jsNumber(state.money)) against a $\(jsNumber(target)) target."
-                    : "$\(jsNumber(state.money)) of the $\(jsNumber(target)) you needed."
+                    ? "$\(jsNumber(earned)) against a $\(jsNumber(target)) target."
+                    : "$\(jsNumber(earned)) of the $\(jsNumber(target)) you needed."
             } else {
                 state.failTitle = "Shift Over!"
                 state.failReason = "You drove \(state.delivered) \(state.delivered == 1 ? "rider" : "riders") this shift."
@@ -940,6 +941,12 @@ final class FareSystem {
     func charge(_ amount: Double) -> Double {
         let taken = min(amount, state.money)
         state.money -= taken
+        return taken
+    }
+    /// `charge`, for the garage: what it takes still counts toward the target and the score.
+    func invest(_ amount: Double) -> Double {
+        let taken = charge(amount)
+        state.invested += taken
         return taken
     }
     // demoBail (the ⚙️ panel's ⚡ on `angry`) and settleMarkers (shot mode) are not ported.

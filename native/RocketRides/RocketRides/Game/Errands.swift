@@ -78,6 +78,16 @@ final class Errands {
         var holdFareClocks: () -> Void = {}
         /// `patrol.hideout()`: a patrol after the taxi loses it in the garage.
         var hideout: () -> Void = {}
+        /// The garage shop (Game/GarageVisit.swift). `stock` nil: the flat repair behind the door.
+        var stock: () -> ShopStock? = { nil }
+        var openShop: (ShopVisit, ShopTill) -> Void = { _, till in till.onFail() }
+        var warmShop: () -> Void = {}
+        /// `shopBreak()`, and the day's name for the invoice.
+        var shopBreak: () -> String = { "" }
+        var dayName: () -> String = { "Today" }
+        /// `bankedCash()` and `payGarage(amount)`, which answers what the till paid.
+        var bankedCash: () -> Double = { 0 }
+        var payGarage: (Double) -> Double = { _ in 0 }
     }
 
     let taxi: Car
@@ -97,6 +107,11 @@ final class Errands {
     let burgerSite: LotSite?
     let gasSite: LotSite?
     let garageSite: GarageSite?
+    /// main.js `shopRng` (run + 751) and `garageVisits`.
+    private let shopRng: Rng
+    private var garageVisits = 0
+    /// main.js `garageLeft`: the taxi has been clear of the door since it last came out of it.
+    private var garageLeft = false
     private var lotRuns: [BurgerRun] { [burgerRun, gasRun].compactMap { $0 } }
 
     // main.js L4851-4853.
@@ -114,6 +129,7 @@ final class Errands {
     init(runSeed: Int, taxi: Car, cars: @escaping () -> [Car], garage: GarageSite?, burger: LotSite?, gas: LotSite?,
          foodPickups: [String: Spot]) {
         self.taxi = taxi
+        shopRng = Rng(runSeed + 751)
         garageSite = garage
         burgerSite = burger
         gasSite = gas
@@ -209,7 +225,7 @@ final class Errands {
     func canRepair() -> Bool {
         guard depotRun != nil, let opening = hooks.opening(), !opening.running(), !opening.visiting() else { return false }
         if hooks.getaway() || hooks.raceBusy() { return false }
-        if taxi.staged || (taxi.hp ?? TAXI_HP) >= TAXI_HP { return false }
+        if taxi.staged || ((taxi.hp ?? TAXI_HP) >= TAXI_HP && hooks.stock() == nil) { return false }
         return !board.riding()
     }
     /// main.js `canFuel` (L4812).
@@ -245,7 +261,12 @@ final class Errands {
         if let run = burgerRun, let site = burgerSite { run.arm(lotsOpen && near(site)) }
         if let run = gasRun, let site = gasSite { run.arm(lotsOpen && near(site)) }
         guard let depotRun, let opening = hooks.opening(), let site = garageSite else { return }
-        let close = free && canRepair() && jsHypot(t.x - site.kerbX, t.z - site.doorZ) < Errands.FREE_BECKON
+        let range = jsHypot(t.x - site.kerbX, t.z - site.doorZ)
+        // Not for the car that has just come out of it: an undamaged taxi is wanted in now, and the door
+        // would go back up behind every drive-out, the run's own included.
+        if opening.running() || opening.visiting() { garageLeft = false }
+        else if range > Errands.FREE_BECKON + 6 { garageLeft = true }
+        let close = free && canRepair() && garageLeft && range < Errands.FREE_BECKON
         opening.beckon(close)
         depotRun.arm(close)
         if close, let n = opening.nearIn(t.x, t.z), n.dist < Errands.FREE_CATCH_IN && n.s >= n.kerb {
@@ -260,19 +281,52 @@ final class Errands {
             onCue(.haptic("pick"))
             onCue(.repairTaken)
         }
+        let stock = hooks.stock()
+        // What the visit took out of this shift's till, popped once the car is back outside.
+        var bill = 0.0
         let entered = opening.enter(s0, onRepair: { [unowned self] in
-            self.taxi.hp = TAXI_HP
-            self.hooks.repaired()
-        }, onRelease: { [unowned self] in
+            // With the shop it is bought in there.
+            if stock == nil { self.mend() }
+        }, onShop: stock.map { stock in { [unowned self] resume in self.shop(stock, resume) { bill += $0 } } }, onRelease: { [unowned self] in
             if self.taxi.pendingTarget == nil { self.resumeJob(handBack) }
-            let paid = self.board.charge(REPAIR_PRICE)
+            let paid = stock == nil ? self.board.charge(REPAIR_PRICE) : bill
             if paid > 0 { self.onCue(.earning(-paid)) }
         }, onDone: { [unowned self] in self.hooks.holdFareClocks() }, side: side)
         if !entered { return false }
+        // The roll in and the door coming down are the time the room has to build itself in.
+        if stock != nil { hooks.warmShop() }
         taxi.pendingRoute = nil
         hooks.holdFareClocks()
         hooks.hideout()
         return true
+    }
+    /// main.js `mendTaxi`: as good as new.
+    private func mend() {
+        taxi.hp = TAXI_HP
+        hooks.repaired()
+    }
+    /// main.js `onShop`: inside, with the door down. `spent` hears what each purchase took from the till.
+    private func shop(_ stock: ShopStock, _ resume: @escaping (Bool) -> Void, _ spent: @escaping (Double) -> Void) {
+        let health = max(0, (taxi.hp ?? TAXI_HP) / TAXI_HP)
+        var worked = false
+        let buy: ([String]) -> Void = { [unowned self] ids in
+            worked = true
+            spent(self.hooks.payGarage(stock.bill(ids, health)))
+            if ids.contains(ShopStock.REPAIR) { self.mend() }
+            stock.fit(ids.filter { $0 != ShopStock.REPAIR })
+        }
+        let visit = ShopVisit(cash: hooks.bankedCash() + board.money(), parts: stock.parts(),
+                              offer: stock.offer(hooks.shopBreak(), shopRng), health: health,
+                              day: hooks.dayName(), no: 417 + garageVisits, flat: stock.flat())
+        garageVisits += 1
+        hooks.openShop(visit, ShopTill(onPay: buy, onReroll: { [unowned self] price in
+            spent(self.hooks.payGarage(price))
+            return stock.reroll(self.shopRng)
+        }, onLeave: { resume(worked) }, onFail: {
+            // No room to show: the garage does what it did before it had one.
+            if health < 1 { buy([ShopStock.REPAIR]) }
+            resume(worked)
+        }))
     }
     /// main.js L9597, after the traffic: a pass carried the taxi through a junction its route
     /// turned at, so the trip is laid again from the far side, by its owner. A destination with no
@@ -369,7 +423,7 @@ final class Errands {
     /// it would take the tap.
     func claims(_ kind: String) -> Bool {
         switch kind {
-        case "depot": return canRepair()
+        case "depot": return canRepair() && (taxi.hp ?? TAXI_HP) < TAXI_HP     // a fit taxi is driven in
         case "gas": return canFuel()
         case "burger": return burgerRun != nil && !hooks.getaway()
         default: return false

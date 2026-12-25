@@ -2688,6 +2688,7 @@ clone could not resolve the older commits.
 | `Game/IrisOut.swift` | `src/game/iris.js` | c0e48ea1 |
 | `Game/HitCue.swift` | `src/game/hitcue.js` | 7019369e |
 | `Game/TaxiDamage.swift`, `TaxiDamageRig.swift` | `src/game/taxidamage.js`, `src/geometry/damage.js`, `src/geometry/taxi.js` (`buildDamage`) | f18cf74e |
+| `Game/GarageVisit.swift`, `Platform/GarageShop.swift`, `Data/garage.html` | `src/game/garageshop.js`, `src/garage/` | f3dcb872 |
 | `Game/TaxiParts.swift`, `Game/TaxiMesh.swift` (`wear`), `tools/kit.mjs` (the fitted parts) | `src/geometry/taxiparts.js`, `src/geometry/streettaxi.js`, `src/geometry/taxi.js` (`setParts`) | f3dcb872 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
@@ -3095,3 +3096,31 @@ sit where the new body has them. Checked in the cloud against the web's modules:
 (12,743 frames). `App.swift` and `Renderer.swift` cannot be compiled there.
 
 Not drawn in the app, before or after this: the paint chips (`TaxiDamageRig.wear`) and the hit flash.
+
+## The garage shop (port of #984)
+
+**The room is the web's own page in a web view, not a Metal port.** It is 5,700 lines of its own lights,
+toolchest, invoice and tweens that the game never draws, and a second renderer for it would be drift from
+the first day. `node tools/garagebundle.mjs` builds `/garage/` into one file, `Data/garage.html` (1.45 MB,
+script, styles, fonts and pictures inside), with a few lines that turn `window.garage.open`'s hooks into
+messages. **Run it after any change to `src/garage/` and commit the file**: Xcode Cloud has no Node.
+
+- `Platform/GarageShop.swift` is game/garageshop.js with a `WKWebView` for the frame: warmed under the game
+  as the taxi turns in, brought over the whole window at the shut door, thrown away after the visit as the
+  web does on a phone. A page that has not come in 20 s, or whose process dies before it opens, sells the
+  repair and lets the car out; one that dies later ends the visit with what was paid for.
+- `Game/GarageVisit.swift` is what passes between them, and `Errands.shop` is main.js `onShop`.
+- **`Game.shopStock` is the switch.** Whoever has the taxi's parts sets it (closures over
+  `Game/Upgrades.swift`). With none, or on the Apple TV, which has no WebKit, a visit is the flat repair as
+  before. With one, an undamaged taxi may drive in, the door waits until the car has been clear of it
+  (`garageLeft`), and a tap on the garage still only answers a damaged one.
+- While the player is inside, `Game.shopOpen` holds the sim and the renderer both, and the radio ducks.
+- What the garage takes comes out of banked cash first and then the till, and `invested` counts it back into
+  the day's target, the score and the card (`RunFares.earned`).
+- The dice wait for the app: `onReroll` answers with a promise here, which the page awaits.
+- `ShopStock.flat` puts one price on everything, for the $1 switch.
+
+`openingtrace` drives a visit through the shop on both sides. The page ran a whole visit (dice, a purchase,
+leaving) in headless Chromium against a stand-in for the message handler. `GarageShop.swift` and
+`App.swift` have **never been compiled**, and the load time and memory on a phone are not measured:
+`[garage] built in … ms` in the log is the first one.
