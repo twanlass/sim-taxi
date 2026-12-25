@@ -16,7 +16,7 @@ import { createSantaHat, santaHatOn, HAT_X, SIGN_FORWARD } from './santahat.js';
 import { mirrorParts, MIRRORS } from './mirrors.js';
 import { chipPaint } from './taxiscratches.js';
 import { trimParts, bullBarGeometry, motorGeometry, dressWheelGeometry, createChameleon } from './taxiparts.js';
-import { SIDE_PIPE, streetParts, STREET_LAMPS } from './streettaxi.js';
+import { SIDE_PIPE, STREET_DOOR_X, streetParts, STREET_LAMPS } from './streettaxi.js';
 import {
   GOOSE, ROOF_BACK, ROOF_FRONT, DISCO, DISCO_R, gooseBodyGeometry, gooseNeckGeometry, gooseHeadGeometry,
   gooseJawGeometry, discoPostGeometry, discoBallGeometry, sombreroGeometry,
@@ -558,8 +558,8 @@ export function createTaxiMesh() {
 
   const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0, glove: 0, magnet: 0, eject: 0, goose: 0, disco: 0, sombrero: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
-  const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat });
-  const door = buildDoors(group);
+  const door = buildDoors(group, shell.material);
+  const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
 
   // Slightly oversized against ambient traffic. The player has to find this car at a glance in a
   // street full of identically shaped vehicles.
@@ -686,7 +686,7 @@ export function createTaxiMesh() {
 // two frames looks as if it is turning backwards. At Loco that is what the honest number does at 60fps,
 // so a frame's roll stops at two fifths of the gap: past ~18 u/s they simply look fast.
 const ROLL_MAX = 0.4 * (Math.PI * 2 / 5);
-function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat }) {
+function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors }) {
   const cache = new Map();
   const get = (key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
   const mesh = (name, parent = group) => {
@@ -860,6 +860,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     ...[...mirrors.values()].map((m) => ({ mesh: m })),
     ...damage.lids.map(({ mesh: m, x }) => ({ mesh: m, x, y: BODY_TOP })),
     ...damage.shutLids.map((geometry) => ({ mesh: { geometry } })),
+    // The new body's open doors are modeled in the car's own space, so they take their place in the blend as is.
+    ...(BODY ? doors.map((m) => ({ mesh: m })) : []),
   ]);
   const wear = (m, geometry) => {
     // The ghost mask is a child drawing the same shape, so it takes the geometry too.
@@ -983,6 +985,9 @@ function stub() {
 // buildDamage): everything that walks this group walks it once. A closed door is never drawn at all
 // rather than drawn flush — a flush door would just be a second skin over the flank and stripe.
 //
+// The new body swings its own back door instead (`openDoor`, streettaxi.js): the same panel that is shut
+// into the flank, with a window frame. What follows is the old car's flat one (`?taxibody=classic`).
+//
 // Hinged on its front edge at the cabin's mid-point (the B-pillar), because a rider gets in the back.
 // The levels below clear the chequer stripe's outer face at CAR_W/2 + 0.05 without touching it: the
 // dark opening's outer face sits at 0.925 and the door's inner face at 0.935.
@@ -1012,7 +1017,7 @@ export function taxiSideToward(car, x, z) {
  * sim car (see the TAXI_SCALE trap in CLAUDE.md).
  */
 export function taxiDoorPoint(car, side, out = 0, target = { x: 0, z: 0 }) {
-  const lx = (DOOR_HINGE_X - DOOR_LEN / 2) * TAXI_SCALE;
+  const lx = (BODY ? STREET_DOOR_X : DOOR_HINGE_X - DOOR_LEN / 2) * TAXI_SCALE;
   const lz = side * ((CAR_W / 2) * TAXI_SCALE + out);
   const s = Math.sin(car.yaw);
   const c = Math.cos(car.yaw);
@@ -1021,11 +1026,23 @@ export function taxiDoorPoint(car, side, out = 0, target = { x: 0, z: 0 }) {
   return target;
 }
 
-function buildDoors(group) {
+/** `paint` is the shell's material. The new body's doors wear it, so its gloss, chips and hit flash carry over. */
+function buildDoors(group, paint) {
   const doors = new Map();
   const panels = [];
   const gaps = [];
   for (const side of [-1, 1]) {
+    if (BODY) {
+      const { leaf, way, x, z } = BODY.openDoor(side);
+      const hinge = new THREE.Group();
+      hinge.position.set(x, 0, z);
+      const panel = new THREE.Mesh(leaf, paint);
+      // Modeled where it hangs shut, which is where its paint's chips and colors are looked up.
+      panel.position.set(-x, 0, -z);
+      panel.castShadow = panel.receiveShadow = true;
+      hang(side, hinge, panel, new THREE.Mesh(way, propMaterial({ smooth: true })));
+      continue;
+    }
     // Runs from the hinge along −x. Symmetric in z, so the left door is the same geometry turned
     // the other way about the hinge — no mirror, so no winding to flip.
     // The skin's foot follows the rear wheel arch, which reaches under the back half of the door.
@@ -1044,17 +1061,19 @@ function buildDoors(group) {
     const panel = new THREE.Mesh(merged, propMaterial());
     panel.castShadow = true;
     panel.receiveShadow = true;
-    panel.userData.pickable = 'taxi';
-    hinge.add(panel);
 
     // The opening the door leaves in the flank, over the stripe.
     // Arched like the skin, standing off the lip so it never lies on the well's edge.
     const gapZ = side * (CAR_W / 2 + 0.065);
     const gapGeo = extrudeOutlines(archOutlines(CAR_LEN, DOOR_HINGE_X - DOOR_LEN + 0.02, DOOR_HINGE_X - 0.02,
       DOOR_LOW + 0.03, DOOR_BELT - 0.03, { gap: 0.03 }), gapZ - 0.01, gapZ + 0.01);
-    const gap = new THREE.Mesh(bakeColor(gapGeo, color('taxiTrim')), propMaterial());
-    gap.userData.pickable = 'taxi';
+    hang(side, hinge, panel, new THREE.Mesh(bakeColor(gapGeo, color('taxiTrim')), propMaterial()));
+  }
 
+  function hang(side, hinge, panel, gap) {
+    panel.userData.pickable = 'taxi';
+    gap.userData.pickable = 'taxi';
+    hinge.add(panel);
     // Named for the native kit (docs/native.md), the way the mirrors are: +z is the right flank.
     hinge.name = side > 0 ? 'taxi-door-hinge-right' : 'taxi-door-hinge-left';
     gap.name = side > 0 ? 'taxi-door-gap-right' : 'taxi-door-gap-left';
