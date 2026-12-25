@@ -400,7 +400,7 @@ export function wantsSplash() {
     quit = window.sessionStorage.getItem(SPLASH_SKIP_KEY) === '1';
     window.sessionStorage.removeItem(SPLASH_SKIP_KEY);
   } catch { /* storage refused: a fresh start */ }
-  if (params.has('shot') || params.has('dev') || params.get('title') === 'off') return false;
+  if (params.has('shot') || params.has('dev') || params.has('quick') || params.get('title') === 'off') return false;
   if (params.get('splash') === 'classic') return false;
   // The marketing site's frame (game/backdrop.js) is the city alone.
   if (params.has('backdrop')) return false;

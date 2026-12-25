@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 // browser, and a scope slip in scene.js shipped undetected because nothing headless imported it.
 const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/days.js',
   '../src/game/faremarker.js', '../src/geometry/person.js', '../src/game/routeline.js',
-  '../src/game/pathdrag.js', '../src/game/steer.js', '../src/game/joystick.js', '../src/game/steerline.js', '../src/game/freedrive.js', '../src/game/drivetune.js', '../src/game/drivedebug.js', '../src/game/gamepad.js', '../src/game/keysteer.js', '../src/util/orientation.js', '../src/game/steertip.js', '../src/game/sfx.js', '../src/game/audiopanel.js', '../src/game/soundrings.js',
+  '../src/game/pathdrag.js', '../src/game/steer.js', '../src/game/joystick.js', '../src/game/steerline.js', '../src/game/freedrive.js', '../src/game/drivetune.js', '../src/game/drivedebug.js', '../src/game/wallviz.js', '../src/game/gamepad.js', '../src/game/keysteer.js', '../src/util/orientation.js', '../src/game/steertip.js', '../src/game/sfx.js', '../src/game/audiopanel.js', '../src/game/soundrings.js',
   '../src/game/soundpins.js', '../src/game/phoneframe.js', '../src/game/quicktips.js', '../src/game/quicktips.js',
   '../src/game/dust.js', '../src/game/spray.js', '../src/game/blast.js', '../src/game/flyover.js', '../src/game/birds.js', '../src/game/ducks.js',
   '../src/city/blacktop.js', '../src/game/hoopers.js', '../src/game/rink.js', '../src/game/tubeman.js', '../src/city/carwash.js', '../src/city/gasstation.js', '../src/city/skatepark.js', '../src/city/northpark.js', '../src/city/southshore.js', '../src/city/parkshore.js', '../src/game/harborships.js', '../src/game/skaters.js', '../src/game/skatersclassic.js', '../src/game/scatter.js',
@@ -23,7 +23,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/city/bank.js', '../src/game/robbery.js', '../src/game/radio.js', '../src/game/radiocue.js', '../src/game/race.js', '../src/geometry/raceflag.js',
   '../src/game/robberline.js', '../src/game/bankjob.js', '../src/game/copshout.js', '../src/game/depotcall.js', '../src/game/ordertalk.js', '../src/game/patrol.js', '../src/game/bootleg.js', '../src/game/newmove.js', '../src/game/uturnclip.js', '../src/game/driftclip.js', '../src/game/moveclip.js', '../src/game/repairclip.js',
   '../src/game/speech.js', '../src/game/perfbot.js',
-  '../src/game/coplights.js', '../src/game/cashtrail.js',
+  '../src/game/coplights.js', '../src/game/cashtrail.js', '../src/game/cashstack.js',
   '../src/game/wipe.js',
   '../src/game/chopper.js', '../src/game/policeheli.js',
   '../src/game/flames.js', '../src/game/locoflame.js', '../src/game/sparks.js',
@@ -97,6 +97,9 @@ const TOOLS = [
   // The park's people get out of the taxi's way (game/scatter.js): driven through at every speed,
   // heading, drift and Big Air, nobody is ever drawn under it, and they all go back to play.
   { name: 'scatter', args: ['tools/scatter.mjs'],     pick: /(\d+\/\d+) checks passed/ },
+  // The skate park ridden (`skateHeight`): in, through and out from every side, never stranded.
+  { name: 'skate',   args: ['tools/skatesweep.mjs', '--check'], pick: /(\d+\/\d+) checks passed/ },
+  { name: 'bends',   args: ['tools/bendsweep.mjs', '--check'], pick: /(\d+\/\d+) checks passed/ },
   // The model workshop at /workshop/, for the same reason: every model on its bench is built, so a
   // builder whose signature moved fails here rather than on the one model someone opened it for.
   { name: 'workshop', args: ['tools/workshop.mjs'],    pick: /(\d+\/\d+) checks passed/ },
@@ -792,7 +795,7 @@ try {
     if (w.flash.scale.x !== 0) fail.push('flash still up at 0.5s');
     // The pane left in the taxi: off until the screen breaks, back off on a reset, and its hole
     // faces out of the front of the cab (normal from the winding, not from computeVertexNormals).
-    const { createTaxiMesh, SCREEN_RAKE, SCREEN_FOOT } = await import('../src/geometry/taxi.js');
+    const { createTaxiMesh } = await import('../src/geometry/taxi.js');
     const taxi = createTaxiMesh();
     const screen = taxi.damage.screen;
     if (screen.scale.x !== 0) fail.push('the taxi starts with its screen broken');
@@ -807,11 +810,9 @@ try {
       for (let t = 0; t < pos.count; t += 3) {
         a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
         const n = b.clone().sub(a).cross(c.clone().sub(a));
-        // The hole's fan: the only triangles lying in the raked screen's plane that far forward of the
-        // plates. The screen leans back SCREEN_RAKE per unit up, so "forward" is x measured back to its foot.
-        const fwd = (v) => v.x + SCREEN_RAKE * (v.y - SCREEN_FOOT);
-        const inPlane = Math.abs(n.z) < 1e-3 * Math.abs(n.x) && Math.abs(n.y - SCREEN_RAKE * n.x) < 1e-3 * Math.abs(n.x);
-        if (inPlane && Math.abs(n.x) > 1e-9 && fwd(a) > 0.668 && fwd(b) > 0.668) facing += Math.sign(n.x);
+        // The hole's fan is the only dark thing on it. The screen is bowed and leans back, so each of
+        // its triangles faces ahead and up.
+        if (screen.geometry.attributes.color.getX(t) < 0.1 && n.length() > 1e-9) facing += n.x > 0 && n.y > 0 ? 1 : -1;
       }
       if (facing < 9) fail.push(`broken screen's hole has ${facing} triangles facing forward`);
     }

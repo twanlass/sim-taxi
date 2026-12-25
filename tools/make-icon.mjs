@@ -14,7 +14,7 @@
  *   node tools/make-icon.mjs
  *
  * Writes public/apple-touch-icon.png (180), public/icon-192.png, public/apple-touch-icon-512.png,
- * public/favicon-16.png, public/favicon-32.png and the asset catalogue's AppIcon-1024.png.
+ * public/favicon-16.png, public/favicon-32.png and both asset catalogues' AppIcon-1024.png.
  */
 
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -24,7 +24,9 @@ import { withIconPage } from './icon/page.mjs';
 const outDir = path.resolve('public');
 // The App Store icon does not belong in `public/` — it is a build input for Xcode, not a file the
 // web bundle should be shipping a megabyte of. It goes straight into the asset catalogue instead.
+// Twice: the web shell's app and the native one (native/) each carry their own copy.
 const iosIconDir = path.resolve('ios/SimTaxi/Assets.xcassets/AppIcon.appiconset');
+const nativeIconDir = path.resolve('native/RocketRides/RocketRides/UI/Assets.xcassets/AppIcon.appiconset');
 
 // Size → file. The App Store icon is one file for every slot since Xcode 14 — a single-size
 // AppIcon.appiconset the toolchain downscales for the home screen, Settings and Spotlight. Two
@@ -34,6 +36,7 @@ const iosIconDir = path.resolve('ios/SimTaxi/Assets.xcassets/AppIcon.appiconset'
 // in is sized for that mask to crop into.
 const OUTPUTS = [
   [1024, path.join(iosIconDir, 'AppIcon-1024.png')],
+  [1024, path.join(nativeIconDir, 'AppIcon-1024.png')],
   [512, path.join(outDir, 'apple-touch-icon-512.png')],
   [192, path.join(outDir, 'icon-192.png')],
   [180, path.join(outDir, 'apple-touch-icon.png')],
@@ -45,6 +48,7 @@ const OUTPUTS = [
 const exitCode = await withIconPage(`/tools/icon/${process.env.ICON_QUERY ?? ''}`, async ({ cdp, evaluate }) => {
   await mkdir(outDir, { recursive: true });
   await mkdir(iosIconDir, { recursive: true });
+  await mkdir(nativeIconDir, { recursive: true });
   for (const [size, out] of OUTPUTS) {
     await evaluate(`window.__showIcon(${size}); new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
     const { data } = await cdp.send('Page.captureScreenshot', {

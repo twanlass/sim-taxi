@@ -406,6 +406,13 @@ export const PALETTE = {
   // toward `cashPale` made the shower read as glowing — a card square to the sun is already the
   // brightest surface on the road — so it runs down from `cashNote` to here instead.
   cashShade: '#3C9A5E',
+  // The banknotes piled beside the counter (game/cashstack.js), which are near enough to read as
+  // print: pale sage paper, dark green ink, a mid green for the tint round the portrait and the
+  // back. Paler than the flying notes above on purpose. A pile in `cashNote` was one solid green and
+  // read as bricks (Tyler, 2026-12-24); what says money is dark ink on pale paper.
+  billPaper: '#DDEBCB',
+  billTint: '#9CCB9B',
+  billInk: '#1F6B3F',
   // The paper band round a wrapped bundle of notes: white, like a real currency strap. It was a warm
   // cream (#F4DDA0) to keep it apart from `cashBack`, but lit on a green brick at play zoom the cream
   // read as a yellow stripe, or as nothing, and Tyler asked for a white money band. The brick never
@@ -701,6 +708,20 @@ export const PALETTE = {
 
   taxiBody: '#F5C130',
   taxiTrim: '#2B2B30',
+  // What the garage bolts on (geometry/taxiparts.js). The iron is a step lighter than the tyres, or
+  // the bar and the wheels under it are one black lump.
+  partIron: '#3B3E45',
+  partChromeWarm: '#FFD9AE', // what the street taxi's chrome leans toward, against the sky it mirrors
+  partBlock: '#8B9097',
+  partRed: '#D5281F',
+  partGold: '#E0A93A',
+  partFog: '#FFE9A8',
+  partTail: '#B3231C',
+  // The chameleon paint's four stops, in the order it runs through them.
+  mysteryTeal: '#12C79A',
+  mysteryBlue: '#2B7BFF',
+  mysteryPurple: '#8A3DFF',
+  mysteryPink: '#FF2F9E',
   taxiSign: '#F2F0E8',
   // The painted flame on the depot's cutout taxi (city/garage.js): hot-rod sign paint, red to
   // yellow, and deliberately *not* the Loco plume's locoFlame* — that is the player's boost, and
@@ -940,6 +961,9 @@ export const PALETTE = {
   taxiGrime: '#7A6450',
   // The paint chipped to the metal (geometry/taxiscratches.js, the default since 2026-10-21).
   taxiBareMetal: '#C9CED4',
+  // The same up close, on the garage's lift (garage/scrapes.js): darker than the paint, with a darker edge.
+  scrapeSteel: '#8A939E',
+  scrapeEdge: '#3A2A1C',
   // The flash on the body when a hit lands — an emissive, added on top of the paint for a fifth of a
   // second. Red because it is the one moment the car may say "hurt" in a hue: the white lift
   // (`setHighlight`, geometry/taxi.js) already means "accepted".
@@ -1714,6 +1738,12 @@ export const PALETTE = {
   harness: '#6E1E1E',
   presentWraps: ['#D8323C', '#2F8F5B', '#3C6BD8', '#9B4FD0'],
   presentRibbon: '#F6D45E',
+  // Santa's route band (game/routeline.js, `setCandy`): a candy cane laid down the lane (Tyler,
+  // 2026-12-24). The hat's red rather than the coat's, which sinks to a brown over dark asphalt; the
+  // white a touch warm so it reads as sugar, not as
+  // the chevrons' highlight.
+  candyRed: '#E8262E',
+  candyWhite: '#FFF4EC',
   // Riders' luggage (geometry/luggage.js). Saturated and mid-light so a bag reads off the grey
   // pavement at ~20px and never matches the white rider or the urgency colours on the marker.
   luggageTeal: '#2E9AA6',

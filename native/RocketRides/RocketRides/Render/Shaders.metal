@@ -1,6 +1,5 @@
 #include <metal_stdlib>
 using namespace metal;
-#include "ProcMat.h"
 #include "Weather/WeatherWet.h"
 #include "Weather/WeatherSnow.h"
 #include "Weather/WeatherLit.h"
@@ -26,6 +25,38 @@ constant bool useWeather [[function_constant(3)]];
 constant bool useGloss [[function_constant(4)]];
 constant bool useRoom [[function_constant(5)]];
 constant bool hasProc = procMask != 0u;
+// The lite build, for Apple GPU family 3 (the 2017 Apple TV 4K's A10X; Renderer.swift `lite`).
+// That generation's compiler inlines and unrolls everything into one function and its memory grows
+// far faster than the function does: the city's fs_main took 305 s and 10.4 GB offline for the
+// A10X against 0.6 s and 144 MB for an A12, and on the TV the compiler is killed at ~750 MB
+// (docs/native.md, "tvOS"). So under `isLite` the precise sine in the fog's hash goes (the
+// largest single cost), and the per-draw branches below become per-pipeline: a draw compiles the
+// paving, the L train's fade and the water only if it uses them. Off `isLite` (every other GPU)
+// all three stay plain uniform tests, so those pipelines are the same as before.
+constant bool liteC [[function_constant(6)]];
+constant bool isLite = is_function_constant_defined(liteC) && liteC;
+constant bool paveC [[function_constant(7)]];
+constant bool lfadeC [[function_constant(8)]];
+constant bool waterC [[function_constant(9)]];
+// Whether this pipeline may discard. A shader that holds a discard at all cannot have its hidden
+// fragments skipped by the tile GPU, so every wall behind a wall was shaded in full.
+constant bool killC [[function_constant(10)]];
+constant bool useKill = !isLite || (is_function_constant_defined(killC) && killC);
+constant bool usePave = !isLite || (is_function_constant_defined(paveC) && paveC);
+constant bool useLFade = !isLite || (is_function_constant_defined(lfadeC) && lfadeC);
+constant bool useWater = !isLite || (is_function_constant_defined(waterC) && waterC);
+
+// isLite: the value noise as one read of a 256 x 256 map of its lattice (Renderer.swift `makeNoise`:
+// r fhash, g ProcMat.h's h21), smoothed in the coordinate, where the arithmetic is four hashes a
+// call. The fog bank, the road, the walls and the clouds make up to twenty calls a pixel between
+// them: 25 of the 39 ms the city took on the 2017 Apple TV. The lattice repeats past +-128.
+typedef texture2d<float> NoiseTex;
+constexpr sampler noiseSampler(coord::normalized, filter::linear, address::repeat);
+static float4 latticeNoise(NoiseTex nz, float2 p) {
+    float2 i = floor(p), f = p - i;
+    return nz.sample(noiseSampler, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, level(0));
+}
+#include "ProcMat.h"
 
 struct VIn {
     float3 pos [[attribute(0)]];
@@ -291,8 +322,19 @@ struct FOut {
     float4 glow [[color(2), function_constant(useGlow)]];
 };
 
-static float3 toDisplay(float3 c) { return select(1.055 * pow(max(c, 0.0), 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308); }
-static float3 toLinear(float3 c) { return select(pow((max(c, 0.0) + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045); }
+// isLite: sRGB by square roots and by a cubic, close to the curve, for three pow calls each.
+static float3 toDisplay(float3 c) {
+    if (isLite) {
+        c = max(c, 0.0);
+        float3 a = sqrt(c), b = sqrt(a);
+        return max(0.662002687 * a + 0.684122060 * b - 0.323583601 * sqrt(b) - 0.0225411470 * c, 0.0);
+    }
+    return select(1.055 * pow(max(c, 0.0), 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308);
+}
+static float3 toLinear(float3 c) {
+    if (isLite) { c = max(c, 0.0); return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
+    return select(pow((max(c, 0.0) + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045);
+}
 constant float3 LUMA = float3(0.2126, 0.7152, 0.0722);
 
 // The colour grade on a display colour (gradeDisplay, game/gpufog.js).
@@ -305,8 +347,14 @@ static float3 gradeDisplay(constant Frame& f, texture3d<float> lut, float3 displ
 }
 
 // Value noise off the sine hash, as the fog bank's GLSL and nodes have it.
-static float fhash(float2 p) { return fract(precise::sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
-static float fnoise(float2 p) {
+// isLite: the fast sine, as the weather's cloudHash already uses; the precise one is software on the
+// A10X and was most of its compile (64 s and 4.6 GB down to 5 s and 0.5 GB for the plainest pipeline).
+static float fhash(float2 p) {
+    float x = dot(p, float2(127.1, 311.7));
+    return fract((isLite ? sin(x) : precise::sin(x)) * 43758.5453);
+}
+static float fnoise(NoiseTex nz, float2 p) {
+    if (isLite) return latticeNoise(nz, p).r;
     float2 i = floor(p), fr = fract(p);
     float2 u = fr * fr * (3.0 - 2.0 * fr);
     return mix(mix(fhash(i), fhash(i + float2(1, 0)), u.x), mix(fhash(i + float2(0, 1)), fhash(i + float2(1, 1)), u.x), u.y);
@@ -318,7 +366,7 @@ static float kerb(constant Frame& f, float2 at) {
 
 // The haze, the fog bank and the grade (createFogNode, game/gpufog.js), on a linear colour. Returns
 // the finished display colour; `clear` is what is left of the surface, for the occlusion.
-static float3 fogDisplay(constant Frame& f, texture3d<float> lut, float3 lin, float3 wpos, float viewZ, thread float& clear) {
+static float3 fogDisplay(constant Frame& f, texture3d<float> lut, NoiseTex nz, float3 lin, float3 wpos, float viewZ, thread float& clear) {
     float3 display = toDisplay(lin);
     float haze = smoothstep(f.haze.w, f.haze2.x, viewZ);
     display = mix(display, toDisplay(f.haze.rgb), haze);
@@ -335,11 +383,11 @@ static float3 fogDisplay(constant Frame& f, texture3d<float> lut, float3 lin, fl
         float bank = 0.0;
         if (fogged || f.edgeFlags.z < 0.5) {
             float2 s = g * 0.022 + float2(0.0, f.fogC.x * 0.022) * t;
-            float2 wn = float2(fnoise(s), fnoise(s.yx + 4.7));
+            float2 wn = float2(fnoise(nz, s), fnoise(nz, s.yx + 4.7));
             float2 w = g + (wn - 0.5) * (2.0 * f.fogB.w);
             float2 cp = (w - f.fogDrift.xy * t) * 0.06;
-            float nc = fnoise(cp);
-            float n = nc * 0.65 + fnoise((w - f.fogDrift.zw * t) * 0.17 + 7.3) * 0.35;
+            float nc = fnoise(nz, cp);
+            float n = nc * 0.65 + fnoise(nz, (w - f.fogDrift.zw * t) * 0.17 + 7.3) * 0.35;
             float h = max(wpos.y, 0.0) * f.fogB.z;
             float e = d - n * f.fogB.y - h;
             float rising = smoothstep(f.fogA.w, f.fogB.x, e);
@@ -347,7 +395,7 @@ static float3 fogDisplay(constant Frame& f, texture3d<float> lut, float3 lin, fl
             float eased = 1.0 - pow(1.0 - a, 3.0);
             float3 color = f.edgeFog.rgb * (n * 0.2 + 0.86);
             if (f.edgeFlags.y > 0.5) {
-                float l = fnoise(cp + f.edgeFogSun.xy * f.fogC.y);
+                float l = fnoise(nz, cp + f.edgeFogSun.xy * f.fogC.y);
                 float lit = mix(f.fogC.w, clamp((nc - l) * f.fogC.z * 2.0 * f.edgeFogSun.z + 0.5, 0.0, 1.0),
                                 smoothstep(f.fogB.x, f.fogB.x + f.fogD.x, kerb(f, g) - n * f.fogB.y));
                 color = f.edgeFog.rgb * (n * f.fogD.w + f.fogD.z) * mix(f.fogShadeDark.rgb, f.fogShadeLit.rgb, lit)
@@ -368,10 +416,20 @@ struct Pave {
     float4 tint, edge, band, style, mortar, at, brick, albedoView, on;
 };
 
-static float pnoise(float2 p) {   // util/gpupaving.js `noise`: the same lattice, smoothstep written out
+static float pnoise(NoiseTex nz, float2 p) {   // util/gpupaving.js `noise`: the same lattice, smoothstep written out
+    if (isLite) return latticeNoise(nz, p).r;
     float2 i = floor(p), f0 = fract(p);
     float2 f = f0 * f0 * (f0 * -2.0 + 3.0);
     return mix(mix(fhash(i), fhash(i + float2(1, 0)), f.x), mix(fhash(i + float2(0, 1)), fhash(i + float2(1, 1)), f.x), f.y);
+}
+
+// WeatherCell.h `cloudSun`, its two noises off the map under isLite.
+static float cloudSunAt(NoiseTex nz, float2 xz, float t, float cover, float scale, float2 drift) {
+    if (!isLite) return cloudSun(xz, t, cover, scale, drift);
+    float2 p = xz / scale + drift * t;
+    float field = latticeNoise(nz, p).r * 0.68 + latticeNoise(nz, p * 2.3 + float2(t * 0.021, t * -0.017)).r * 0.32;
+    float edge = mix(-0.65, 1.65, cover);
+    return smoothstep(edge - 0.07, edge + 0.07, (field - 0.5) * 2.0 + 0.5);
 }
 
 static float roadStain(constant Pave& V, float2 p, float lane, float chew) {
@@ -383,11 +441,11 @@ static float roadStain(constant Pave& V, float2 p, float lane, float chew) {
     return step(1.0 - V.roadTexDetail.x - lane * 0.25, h) * (1.0 - smoothstep(0.5, 1.0, d));
 }
 
-static float2 roadTone(constant Pave& V, float2 p) {
+static float2 roadTone(constant Pave& V, NoiseTex nz, float2 p) {
     float2 q = p / V.roadTexTune.x;
-    float a = pnoise(q / 31.0 + V.roadTex.w * 1.7);
-    float b = pnoise(q / 13.0 + V.roadTex.w * 2.9 + 40.0);
-    float c = pnoise(q / 47.0 + V.roadTex.w * 0.7 + 90.0);
+    float a = pnoise(nz, q / 31.0 + V.roadTex.w * 1.7);
+    float b = pnoise(nz, q / 13.0 + V.roadTex.w * 2.9 + 40.0);
+    float c = pnoise(nz, q / 47.0 + V.roadTex.w * 0.7 + 90.0);
     float t = smoothstep(0.5 - V.roadTexTune.z, 0.5 + V.roadTexTune.z, a * 0.7 + b * 0.3) - 0.5;
     return float2(t, t * V.roadTexTune.y + (c - 0.5) * 0.6);
 }
@@ -396,7 +454,7 @@ static float2 roadTone(constant Pave& V, float2 p) {
 // display colour. `base` is the albedo before the uber layer, `diffuse` after it.
 constexpr sampler paintSampler(coord::normalized, filter::nearest, address::clamp_to_edge);
 
-static float3 paving(constant Pave& V, float3 display, float3 world, float3 base, float3 diffuse, texture2d<float> roadPaint) {
+static float3 paving(constant Pave& V, NoiseTex nz, float3 display, float3 world, float3 base, float3 diffuse, texture2d<float> roadPaint) {
     float3 out = display;
     float plaza = 0.0;
     float lum = dot(display, LUMA);
@@ -455,14 +513,16 @@ static float3 paving(constant Pave& V, float3 display, float3 world, float3 base
         float realZ = step(-0.5, tl.x) * step(tl.x, V.roadTexGrid.x + 0.5);
         float inX = smoothstep(-0.12, 0.12, hX - td.y) * realX;
         float inZ = smoothstep(-0.12, 0.12, hZ - td.x) * realZ;
-        float tn = pnoise(wq / 11.0 + V.roadTex.w);
-        float2 run = roadTone(V, wq);
+        float tn = pnoise(nz, wq / 11.0 + V.roadTex.w);
+        // isLite: the game's look sets the tone to 0 (uRoadTex.x) and leaves pixel art off, where the
+        // tone's three noises and the grain's hash are multiplied away.
+        float2 run = isLite && V.roadTex.x == 0.0 ? float2(0.0) : roadTone(V, nz, wq);
         float tv = (run.x + V.roadTexTune.w) * V.roadTex.x + (tn - 0.35) * V.roadTex.y;
         float3 ratio = (tv + 1.0) * (float3(1.0, 0.1, -1.0) * (run.y * V.roadTex.x * 0.6) + 1.0);
         if (V.roadTexFine.x + V.roadTexFine.y > 0.0) {
-            float g1 = pnoise(wq / 1.3 + 7.0);
-            float sp = fhash(wq * 7.31 + 3.0);
-            float g2 = mix(pnoise(wq / 0.45 + 31.0), (step(1.0 - V.roadTexDetail.w, sp) - step(sp, V.roadTexDetail.w)) * 0.9 + 0.5, pix);
+            float g1 = pnoise(nz, wq / 1.3 + 7.0);
+            float sp = isLite && pix < 0.5 ? 0.5 : fhash(wq * 7.31 + 3.0);
+            float g2 = mix(pnoise(nz, wq / 0.45 + 31.0), (step(1.0 - V.roadTexDetail.w, sp) - step(sp, V.roadTexDetail.w)) * 0.9 + 0.5, pix);
             float lx = (1.0 - smoothstep(0.2, 0.9, abs(td.y - (hX - V.roadTexGrid.z)))) * inX
                      * (1.0 - smoothstep(1.0, 8.0, mix(9.0, td.x - hZ, realZ)));
             float lz = (1.0 - smoothstep(0.2, 0.9, abs(td.x - (hZ - V.roadTexGrid.z)))) * inZ
@@ -737,7 +797,7 @@ static float lKeep(constant Frame& f, float3 at) {
 // game/manholesteam.js steamNodes: the plume in a vent's quad, as PUFFS soft puffs on a staggered
 // loop plus the one sitting on the lid. x: the shade the colour and the glow take, y: what the
 // alpha is multiplied by. `plume` is aPlume, `vent` (aSeed, aKick.x, aKick.y).
-static float2 steamPuffs(float2 plume, float3 vent, float time) {
+static float2 steamPuffs(NoiseTex nz, float2 plume, float3 vent, float time) {
     const float BASE_U = 0.35, PLUME_W = 7.0, PLUME_H = 8.5, LEAN = 2.4, WISP_RISE = 3.4;
     const float PUFFS = 12.0, PUFF_LIFE = 3.6, OPACITY = 0.7;
     float seed = vent.x;
@@ -760,7 +820,7 @@ static float2 steamPuffs(float2 plume, float3 vent, float time) {
             + kick.x * kick.y * 1.8 * sqrt(rise);
         float r = mix(0.55, 1.7, pow(fr, 0.7)) * (kick.x * 0.3 + 1.0);
         float2 d = (p - float2(x, y)) / float2(r * mix(1.0, 1.5, fr), r * mix(0.8, 0.45, fr));
-        float rim = (pnoise(p * 1.9 + float2(fk * 7.3, t * -0.8 + fk * 3.1)) - 0.5) * 0.7;
+        float rim = (pnoise(nz, p * 1.9 + float2(fk * 7.3, t * -0.8 + fk * 3.1)) - 0.5) * 0.7;
         float a = (1.0 - smoothstep(0.0, 1.0, length(d) + rim)) * smoothstep(0.0, 0.08, fr)
             * (1.0 - smoothstep(0.1, 0.85, fr)) * mix(0.35, 0.8, gust)
             * (1.0 - kick.x * 0.9 * (1.0 - smoothstep(0.15, 0.55, h)));
@@ -787,6 +847,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
                       sampler mapSampler [[sampler(0)]], sampler alphaSampler [[sampler(1)]],
                       constant Water& W [[buffer(4)]],
                       texture2d<float> roadPaint [[texture(4)]],
+                      NoiseTex nz [[texture(9)]],
                       constant WeatherU& wu [[buffer(5), function_constant(useWeather)]],
                       texture2d<float> wetMap [[texture(5), function_constant(useWeather)]],
                       texture2d<float> mirror [[texture(6), function_constant(useWeather)]],
@@ -887,7 +948,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
     // whole poster pale under a white sheet.
     float3 emap = float3(1.0);
     if (effect == EFFECT_STEAM) {
-        float2 st = steamPuffs(in.uv, in.col, d.tuneA.y);
+        float2 st = steamPuffs(nz, in.uv, in.col, d.tuneA.y);
         base = d.color.rgb * st.x;
         emissiveK = st.x;
         alpha *= st.y;
@@ -934,7 +995,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float ang = atan2(in.uv.x, in.uv.y);
         if (ang < 0.0) ang += 2.0 * M_PI_F;
         pieBelow = step(d.tuneA.x, ang);
-        if (in.wall >= 0.0 && (pieBelow < 0.5 || in.wall >= d.tuneA.x)) discard_fragment();
+        if (useKill && in.wall >= 0.0 && (pieBelow < 0.5 || in.wall >= d.tuneA.x)) discard_fragment();
         base *= pieBelow;
         alpha = mix(0.3, 1.0, pieBelow);
     }
@@ -945,7 +1006,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         behind -= 2.0 * M_PI_F * floor(behind / (2.0 * M_PI_F));
         alpha *= pow(1.0 - smoothstep(0.0, d.tuneA.y, behind), 1.6);
     }
-    if (d.flags & 33554432u) {
+    if (useKill && (d.flags & 33554432u)) {
         // alphaHash (three's `getAlphaHashThreshold`), as a fade on an opaque mesh: a share of the
         // fragments under the opacity is discarded and the rest drawn whole. APPROX: the threshold
         // is interleaved gradient noise on the pixel rather than three's hash of the object-space
@@ -954,18 +1015,24 @@ fragment FOut fs_main(VOut in [[stage_in]],
         if (alpha <= h) discard_fragment();
         alpha = 1.0;
     }
-    if (d.flags & 1073741824u) {
+    // isLite: the L's dither discard waits for the end of the shader. Measured for the A10X, an early
+    // discard here cost its compiler 530 MB on its own (860 MB against 337 MB for the paint + fade
+    // pipeline); a fragment discarded late writes exactly what one discarded early does.
+    bool lateKill = false;
+    if (useKill && useLFade && (d.flags & 1073741824u)) {
         float keep = lKeep(f, in.wpos);
-        if (keep < 0.999 && keep < lBayer(in.pos.xy)) discard_fragment();
+        bool kill = keep < 0.999 && keep < lBayer(in.pos.xy);
+        if (isLite) lateKill = kill;
+        else if (kill) discard_fragment();
     }
-    if (d.alphaTest > 0.0 && alpha < d.alphaTest) discard_fragment();
+    if (useKill && d.alphaTest > 0.0 && alpha < d.alphaTest) discard_fragment();
     if (useWeather && (d.flags & 262144u)) {
         // litSwitchNodes (gpulit.js): the colour times on, and an unlit pane leaves the wall alone.
-        if (in.lit <= 0.0) discard_fragment();
+        if (useKill && in.lit <= 0.0) discard_fragment();
         base *= in.lit;
     }
     float3 albedo = base;
-    if (hasProc) albedo *= procFactor(P, in.mat, in.gpos, in.gnrm, in.col, procMask);
+    if (hasProc) albedo *= procFactor(P, nz, in.mat, in.gpos, in.gnrm, in.col, procMask);
     // The weather's diffuse hooks, in gpumaterial.js setupDiffuseColor's order: the wet ground's
     // factor, the wet leaves', then the snow's cover. Lit surfaces only, as on the web.
     WetTerms wt = { 0.0, 0.0, 0.0, 0.0, 0.0 };
@@ -986,7 +1053,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float3 n = normalize(in.nrm);
         if (!front) n = -n;
         float wet = 0.0;
-        if (d.water != 0) {
+        if (useWater && d.water != 0) {
             // The wave normal stands in for the mesh's, for the surface's own light too (normalNode).
             wet = d.water >= 2 ? 1.0 : pow(clamp(in.wpos.y / W.k0.y, 0.0, 1.0), 3.0);
             n = waterSmooth(W, in.wpos.xz, wet * W.k3.y);
@@ -1017,7 +1084,8 @@ fragment FOut fs_main(VOut in [[stage_in]],
         // out rather than calling cloudLight so a clear sky or an absent cell skips its noise.
         float cloudSunK = 1.0, cloudSkyK = 1.0;
         if (useWeather) {
-            float share = wu.cloud.x > 0.0 ? cloudSun(in.wpos.xz, wu.cloud.z, wu.cloud.x, wu.cloud.w, wu.cloudDrift.xy) : 1.0;
+            // isLite: no cloud shadows (0.8 ms of the A10X's busiest view); a storm cell still darkens.
+            float share = !isLite && wu.cloud.x > 0.0 ? cloudSunAt(nz, in.wpos.xz, wu.cloud.z, wu.cloud.x, wu.cloud.w, wu.cloudDrift.xy) : 1.0;
             float shade = wu.cell.w > 0.5 ? cellShadeU(in.wpos.xz, wu) : 0.0;
             float flash = wu.cellMisc.z;
             cloudSunK = mix(wu.cloud.y, 1.0, share) * (1.0 - shade * 0.88 + flash * shade * 1.3);
@@ -1079,16 +1147,16 @@ fragment FOut fs_main(VOut in [[stage_in]],
             }
             lin += windowStreaks(pt, in.wpos, in.gObj, f.camPos.xyz, direct, fill, albedo, d.glossInvHalf.w, useRoom);
         }
-        if ((d.flags & 512) && V.on.x > 0.5) {
+        if (usePave && (d.flags & 512) && V.on.x > 0.5) {
             // The paved junction, on the ground only (PropLightingModel.finish): encode, pave, decode.
             lin = mix(lin, albedo, V.albedoView.x);
-            lin = toLinear(paving(V, toDisplay(lin), in.wpos, base, albedo, roadPaint));
+            lin = toLinear(paving(V, nz, toDisplay(lin), in.wpos, base, albedo, roadPaint));
         }
         // WetLighting.finish (gpuwet.js): the mirror, the ripples' sheen and the glint, after the
         // shadow tint and the paving, before the haze. Only where the map says it has rained.
         if (useWeather && wt.here > 0.0)
             lin = wetFinish(lin, in.wpos, in.pos.xy / wu.screenSize.xy, direct, wt, wu, mirror, weatherClamp);
-        if (d.water != 0) {
+        if (useWater && d.water != 0) {
             float3 h = normalize(f.sunDir.xyz + normalize(f.camPos.xyz - in.wpos));
             float3 lightColor = f.sunColor.rgb * sh * cloudSunK;
             float3 spec = lightColor * pow(saturate(dot(n, h)), W.k5.w);
@@ -1102,13 +1170,14 @@ fragment FOut fs_main(VOut in [[stage_in]],
     }
     float3 display;
     float clear = 1.0;
-    if (d.flags & 256) display = fogDisplay(f, lut, lin, in.wpos, viewZ, clear);
+    if (d.flags & 256) display = fogDisplay(f, lut, nz, lin, in.wpos, viewZ, clear);
     else display = gradeDisplay(f, lut, toDisplay(lin));
     o.color = float4(display, alpha);
     if (useMRT) o.share = float4(share * clear, rimShare, 0.0, alpha);
     // The bloom's share (game/gpubloom.js writeGlow): the light before the haze, graded, a quarter of
     // it to fit the 8-bit attachment (GLOW_RANGE), blended by the fragment's own alpha.
     if (useGlow) o.glow = float4(d.bloom > 0.0 ? gradeDisplay(f, lut, lin * d.bloom) / 4.0 : float3(0.0), alpha);
+    if (isLite && useKill && lateKill) discard_fragment();
     return o;
 }
 

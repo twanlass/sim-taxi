@@ -3,9 +3,11 @@ import { fileURLToPath } from 'node:url';
 import { workshopAgent } from './tools/workshop-agent.mjs';
 import { roadPaintSaver } from './tools/roadpaint-save.mjs';
 import { tuneSaver } from './tools/tune-save.mjs';
+import { driveLogSaver } from './tools/drivelog-save.mjs';
 
-// Three pages, not one. The game is `/`, the passing lab is `/lab/` — see docs/lab.md for what
-// the lab is and why it isn't reachable from the game — and the talk is `/talk/` (docs/talk.md).
+// Four pages, not one. The game is `/`, and the garage shop it opens in a frame is `/garage/`
+// (docs/gameplay.md). The passing lab is `/lab/` — see docs/lab.md for what the lab is and why it
+// isn't reachable from the game — and the talk is `/talk/` (docs/talk.md).
 //
 // The dev server finds `lab/index.html` on its own; this file exists for `npm run build`, which
 // only walks `index.html` unless it is told about the others, and would otherwise ship a `dist/`
@@ -16,12 +18,15 @@ export default defineConfig({
   // `apply: 'serve'`, and the workshop page is deliberately not one of the build inputs below.
   // The road paint tool's Save to repo (tools/roadpaint-save.mjs), likewise dev server only, and
   // the Edit mode's Save button (tools/tune-save.mjs), which writes tuned values into *_DEFAULTS.
-  plugins: [workshopAgent(), roadPaintSaver(), tuneSaver()],
+  // The drive recorder's log writer (tools/drivelog-save.mjs, docs/testing.md), dev server only too.
+  plugins: [workshopAgent(), roadPaintSaver(), tuneSaver(), driveLogSaver()],
   build: {
     rollupOptions: {
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         lab: fileURLToPath(new URL('./lab/index.html', import.meta.url)),
+        // The garage shop, which the game shows in a frame (src/game/garageshop.js). Part of the app.
+        garage: fileURLToPath(new URL('./garage/index.html', import.meta.url)),
         talk: fileURLToPath(new URL('./talk/index.html', import.meta.url)),
       },
       output: {

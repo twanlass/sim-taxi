@@ -11,9 +11,9 @@ import { KERB_H } from '../city/ground.js';
 import { courtRect } from '../city/blacktop.js';
 import { skateRect } from '../city/skatepark.js';
 import { pondKeepOut } from '../city/pond.js';
-import { CAR_LEN, CAR_W } from '../sim/traffic.js';
+import { taxiHeadlightAnchors } from '../geometry/taxi.js';
 import {
-  headlightGeometry, headlightAnchors, headlightMaterial, coneGeometry, coneMaterial, coneQuat,
+  headlightGeometry, headlightMaterial, coneGeometry, coneMaterial, coneQuat,
 } from '../geometry/lights.js';
 
 /**
@@ -508,7 +508,7 @@ export function createTaxiHeadlights() {
   const podMaterial = headlightMaterial();
   const pods = new THREE.Group();
   const coneMaterial_ = coneMaterial();
-  for (const anchor of headlightAnchors(CAR_LEN, CAR_W)) {
+  for (const anchor of taxiHeadlightAnchors()) {
     const pod = new THREE.Mesh(headlightGeometry(), podMaterial);
     pod.position.copy(anchor);
     pods.add(pod);
