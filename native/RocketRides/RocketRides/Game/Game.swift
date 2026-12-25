@@ -230,6 +230,9 @@ final class Game {
             // main.js L4493: the wall's lengths go into the collider as `breakables`. The rubble's throws
             // are `Math.random` on the web; a stream of their own here.
             let grave = g.graveWall.map { GraveSmash($0, rng: Rng(Int(runSeed) + 961)) }
+            // The skate park the taxi rides (`groundAt`, main.js `SKATE_RIDE`): its ramps are the
+            // wheels' ground, read from Data/people.json whether or not the riders are drawn.
+            let park = Bundle.main.url(forResource: "people", withExtension: "json").flatMap { try? PeopleState.load($0).skatepark }
             // main.js L2688.
             freeDrive = FreeDrive(
                 taxi: taxi,
@@ -241,7 +244,10 @@ final class Game {
                 locoHeld: { [unowned self] in self.boost.isActive() && !taxi.staged },
                 gasHeld: { [unowned self] in self.boost.state.held && !taxi.staged },
                 drawbridge: { [unowned self] in self.drawbridge },
-                breakables: grave?.breakables)
+                breakables: grave?.breakables,
+                groundAt: { x, z in park.flatMap { skateHeight($0, x, z) } },
+                // Read only, for the corner pilot to pick an opening past (`PILOT_RUN`).
+                nearby: { [unowned traffic] in traffic.cars })
             // main.js `nudgePosts`: the L's columns, steered round.
             freeDrive?.nudgePosts = g.nudgePosts
             if let grave {
@@ -255,7 +261,9 @@ final class Game {
             // main.js L1276-1304.
             let h = Hoopers(Rng(Int(runSeed) + 313), people.court, watch: watch)
             let b = Boombox(Rng(Int(runSeed) + 317), people.boombox)
-            let k = Skaters(Rng(Int(runSeed) + 349), people.skatepark, stiff: false, push: true, deep: true, watch: watch)
+            // `ramps`: the taxi rides the park (`groundAt`), so every rider on the slab is in its reach.
+            let k = Skaters(Rng(Int(runSeed) + 349), people.skatepark, stiff: false, push: true, deep: true, watch: watch,
+                            ramps: FREE_TUNING.skateRide != 0)
             let rig = T3Rig(kit: kit)
             let missing = h.bind(rig) + b.bind(rig) + k.bind(rig)
             if !missing.isEmpty { print("[native] people: the kit lacks \(missing.prefix(6)) (\(missing.count)): re-bake it") }
