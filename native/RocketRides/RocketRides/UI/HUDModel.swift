@@ -63,7 +63,11 @@ final class HUDModel: ObservableObject {
         var done = 0
         var quota = 3
         var breakSecs = 0
+        /// A timed shift's whole seconds left, or nil.
+        var clock: Int? = nil
     }
+    /// `#strikes` (`showWaveHud`): off through timed shifts, where nobody walks off.
+    @Published var strikesShown = false
     /// Nil unless `wavesOn() && runBegun` (`body.waves-on`).
     @Published var shiftBar: ShiftBarState? = nil
     /// `fares.state.strikes` (`showStrikes`, L5948). Drawn only with the shift bar (Arcade waves).

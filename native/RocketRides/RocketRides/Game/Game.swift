@@ -58,7 +58,8 @@ final class Game {
     /// run's end and the restart. It drives the fare loop's shift; the commands it queues are
     /// answered here (the taxi's part) and handed on through `onFlow` (the screens' part).
     private(set) var flow: RunFlow?
-    let waves = Waves()
+    /// `-wave N` opens Arcade on shift N (the web's `?wave=`), unranked.
+    let waves = Waves(timed: true, start: max(1, UserDefaults.standard.integer(forKey: "wave")))
     /// setTimeout's clock for the flow and its cards: ms, advanced by the sim's own steps.
     let timers = Timers()
     /// The pause screen is up: nothing steps (main.js's loop skips the tick while paused).
@@ -306,6 +307,7 @@ final class Game {
             o.forceBank = { [unowned self] in self.story?.bankForced() ?? false }
             o.race = { [unowned self] in self.flow?.riderRace() ?? false }       // L1626
             o.waves = { [unowned self] in self.flow?.wavesForFares() }
+            o.errand = { [unowned self] in self.opening?.visiting() ?? false }
             o.judgeRun = { [unowned self] _ in self.combo.judge() }
             o.reserved = { [unowned self] in self.errands?.parcels.occupiedSpots() ?? [] }   // L1648
             o.santaOn = { [unowned self] in self.weather?.holiday ?? false }                  // L1645: the holidays
