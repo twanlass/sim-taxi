@@ -168,25 +168,20 @@ targets:
         buildPhase: resources
     preBuildScripts: *appPreBuild
     # The 2017 Apple TV's compiled pipelines (docs/native.md, "The first launch on the 2017 Apple
-    # TV"): 45 MB, so not in git, and a build without it only compiles on its first launch.
+    # TV"), unpacked from git. A wrong checksum fails the build; a stale archive is a warning.
     postCompileScripts:
       - name: Bundle the A10X pipelines
         basedOnDependencyAnalysis: false
         script: |
-          OUT="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/a10x.binarchive"
-          rm -f "$OUT"
+          RES="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          rm -f "$RES/a10x.binarchive"
           if [ "$PLATFORM_NAME" != "appletvos" ]; then exit 0; fi
-          if [ -f "$SRCROOT/Data/a10x.binarchive" ]; then
-            cp "$SRCROOT/Data/a10x.binarchive" "$OUT"
-          else
-            echo "warning: no Data/a10x.binarchive: a 2017 Apple TV compiles for two minutes on its first launch (docs/native.md)"
-          fi
-    # The spike builds from the Xcode app as the development id (Game Center off), so a Run there
-    # never installs the App Store id or posts to the real leaderboard. Back to Base.xcconfig, as
-    # the phone has it, before the TV target ships (docs/native.md, "tvOS").
+          "$SRCROOT/tools/a10x.sh" bundle "$RES/a10x.binarchive" "$RES/default.metallib"
+    # As the phone's: the App Store's id and Game Center. A build made on the Mac passes
+    # `-xcconfig Config/Dev.xcconfig`; Xcode's own Run button does not (docs/native.md, "tvOS").
     configFiles:
-      Debug: Config/Dev.xcconfig
-      Release: Config/Dev.xcconfig
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
     settings:
       base:
         PRODUCT_NAME: RocketRides
