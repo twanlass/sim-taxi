@@ -852,7 +852,7 @@ final class Game {
         h.irisTick = { [unowned self] in self.crash?.irisTick() }
         let stills = ["still", "steps", "pickup", "drive"].contains { UserDefaults.standard.object(forKey: $0) != nil }
         // The stills aids stand in for the web's shot mode, which is unranked: no Game Center score.
-        h.unranked = { stills }
+        h.unranked = { stills || dollarStore() }
         newMove = stills ? nil : NewMove(timers: timers, bubble: CoachBubble(onDismiss: {}), onClose: { [unowned self] in
             if let flow = self.flow { self.perform(flow.newMoveClosed()) }
         }, format: formatMult, tier: { max(0, min(4, Int($0.rounded(.down)) - 1)) })   // main.js `comboFlameTier`

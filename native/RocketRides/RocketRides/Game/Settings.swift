@@ -34,6 +34,8 @@ struct SettingsValues: Equatable {
     var fastWeather = false
     // The big city (`?city=big`). Not ported; kept so the saved object round-trips.
     var bigCity = false
+    /// Everything at the garage for $1, for testing (a hidden row). Such a run is never ranked.
+    var dollarStore = false
 }
 
 struct Quality: Equatable {
@@ -86,7 +88,8 @@ final class GameSettings {
             joystickPicked: picked,
             driveButton: src["driveButton"].boolValue ?? d.driveButton,
             fastWeather: src["fastWeather"].boolValue ?? d.fastWeather,
-            bigCity: src["bigCity"].boolValue ?? d.bigCity)
+            bigCity: src["bigCity"].boolValue ?? d.bigCity,
+            dollarStore: src["dollarStore"].boolValue ?? d.dollarStore)
     }
 
     /// The saved object, in `cleanSettings`'s key order (what `JSON.stringify(values)` writes).
@@ -98,7 +101,7 @@ final class GameSettings {
             JSMember(key: "quality", value: .string(v.quality)), JSMember(key: "difficulty", value: .string(v.difficulty)),
             JSMember(key: "joystick", value: .bool(v.joystick)), JSMember(key: "joystickPicked", value: .bool(v.joystickPicked)),
             JSMember(key: "driveButton", value: .bool(v.driveButton)), JSMember(key: "fastWeather", value: .bool(v.fastWeather)),
-            JSMember(key: "bigCity", value: .bool(v.bigCity)),
+            JSMember(key: "bigCity", value: .bool(v.bigCity)), JSMember(key: "dollarStore", value: .bool(v.dollarStore)),
         ])
     }
 

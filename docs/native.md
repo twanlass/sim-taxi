@@ -3225,6 +3225,9 @@ parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`)
 **One call when a part changes: `game.parts?.wear()`,** after changing `game.parts!.owned` (a `TaxiParts`). It
 calls `setTaxiFit` for the four looks above and hands the rest to the rig, the collisions and the drive.
 
+**The $1 store** is a hidden row in Settings, as on the web (five taps on the heading): parts, rolls and repairs
+for $1, live, and such a run goes on no table.
+
 - **The coil and the goose's neck are bent on the CPU.** The kit holds both straight, and each frame's shape
   goes to the renderer as a `TaxiPatch` with positions and normals.
 - **The mirror ball is a color rewrite, not a shader.** A tile is flat and the camera never turns, so a tile is

@@ -130,6 +130,7 @@ final class GameView: UIView {
             let game = try Game(kit: renderer.kit)
             progress?("traffic", 0)
             game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
+            dollarStore = { GameSettings.shared.get().dollarStore }
             game.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
             // -steps <n>: that many fixed steps before the first frame (a still of a run under way).
             // -drive "dx,dy": a thumb held on the stick at that push, with the gas down, for those steps.
