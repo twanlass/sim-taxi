@@ -10,6 +10,8 @@ import Foundation
 
 // PERSON_SCALE is Person.swift's (the people rig), the same 0.82.
 let PERSON_HIGHLIGHT_EMISSIVE = 0.3
+// Person.swift's own `dive` numbers (geometry/person.js), for the rider's half of it below.
+private let DIVE_PITCH = 1.45, DIVE_LIE_Y = 0.3 * PERSON_SCALE
 private let HAND_HELD: Set<String> = ["suitcase", "duffel"]
 
 final class FarePerson {
@@ -17,7 +19,15 @@ final class FarePerson {
     // The figure's own group, under the pin's post group.
     var position = SIMD3<Double>(0, 0, 0)
     var rotation = Euler(0, 0, 0)
-    var scale = 1.0
+    /// `group.scale.setScalar`, which takes `depth` back with it.
+    var scale = 1.0 { didSet { depth = scale } }
+    /// The scale along the figure's own z, where it differs: the rider magnet draws them out and flattens them.
+    var depth = 1.0
+    /// three keeps `rotation` and `quaternion` in step, and so does this: one is the other, read out.
+    var quaternion: Q4 {
+        get { quatEuler(rotation.x, rotation.y, rotation.z) }
+        set { rotation = CM.eulerFromQuat(newValue) }
+    }
     var visible = true
     // Joints.
     var chest = Euler(0, 0, 0)
@@ -67,6 +77,78 @@ final class FarePerson {
         bend(0.2 + max(0, -c) * 1.1, 0.2 + max(0, c) * 1.1, -0.9 - max(0, armSwing) * 0.4, -0.9 - max(0, -armSwing) * 0.4)
         rotation.x = -0.22
         return abs(sin(cadence)) * 0.18
+    }
+    func run(_ cadence: Double) -> Double {
+        let bob = runCycle(cadence)
+        scale = 1
+        hang()
+        return bob
+    }
+    /// Person.swift's `dance`, for the mirror ball going past (Disco.swift).
+    func dance(_ t: Double) {
+        let beat = t * 2
+        let bar = beat.rounded(.down)
+        let k = beat - bar
+        let hit = sin(min(1, k * 2.4) * Double.pi / 2)
+        let s: Double = bar.truncatingRemainder(dividingBy: 2) != 0 ? 1 : -1
+        armL = Euler(s < 0 ? -2.75 * hit : -0.35, 0, -0.35 - (s < 0 ? 0.3 : 0.55))
+        armR = Euler(s > 0 ? -2.75 * hit : -0.35, 0, 0.35 + (s > 0 ? 0.3 : 0.55))
+        let dip = sin(k * Double.pi)
+        legL = Euler(-0.35 * dip, 0, -0.16 - 0.1 * s)
+        legR = Euler(-0.35 * dip, 0, 0.16 - 0.1 * s)
+        bend(0.65 * dip, 0.65 * dip, -0.2, -0.2)
+        chest = Euler(0, 0.35 * s * hit, 0.2 * s * hit)
+        let spin = bar.truncatingRemainder(dividingBy: 8) == 7 ? k * k * (3 - 2 * k) * Double.pi * 2 : 0
+        rotation = Euler(0, 0.3 * s * hit + spin, 0)
+        position = SIMD3(0.09 * s * hit, 0.12 * abs(sin(k * Double.pi)), 0)
+        scale = 1
+        hang()
+    }
+    /// Stuck to the rider magnet by the back (Magnet.swift), limbs only: the caller owns where the figure
+    /// is and how it is turned. `stream` 0..1 is how fast the taxi is going: at a stop the legs kick about
+    /// under them, at speed they stream straight out behind and only flutter. The arms never stop.
+    func dangle(_ t: Double, _ stream: Double = 0) {
+        let kick = 1 - 0.65 * stream
+        let out = -0.25 - 1.15 * stream
+        legL = Euler(out + 0.75 * sin(t * 13) * kick, 0, -0.22)
+        legR = Euler(out + 0.75 * sin(t * 11.3 + 2) * kick, 0, 0.22)
+        armL = Euler(-1.5 + 1.1 * sin(t * 16), 0, -0.7 - 0.5 * cos(t * 9.7))
+        armR = Euler(-1.5 + 1.1 * sin(t * 14.6 + 1.3), 0, 0.7 + 0.5 * cos(t * 11.1))
+        bend((0.6 + 0.6 * cos(t * 13)) * kick, (0.6 + 0.6 * cos(t * 11.3 + 2)) * kick,
+             -0.5 - 0.4 * cos(t * 16), -0.5 - 0.4 * cos(t * 14.6))
+        chest = Euler(0.12 * sin(t * 8), 0, 0.14 * sin(t * 6.3))
+        scale = 1
+        hang()
+    }
+    /// Person.swift's `dive`, the two halves of it a rider is ever in: 'down' (`k` seconds lying there) and
+    /// 'rise' (`k` 0..1), which finishes with the feet further on than they lay (RiderFall.swift).
+    func dive(_ phase: String, _ k: Double = 0) {
+        var pitch = DIVE_PITCH, arms = -2.9, knees = 0.15, lift = DIVE_LIE_Y, shift = 0.0
+        let thighs: Double
+        if phase == "down" {
+            // A kick of the feet on landing, settling out.
+            thighs = 0.35 + 0.25 * sin(k * 14) * max(0, 1 - k * 2.5)
+        } else {
+            let t = min(1, k)
+            let ek = t * t * (3 - 2 * t)
+            pitch = DIVE_PITCH * (1 - ek)
+            // Hands under the shoulders for the push-up, then down by the sides.
+            arms = -2.9 + 1.5 * min(1, k * 3) + 1.4 * ek
+            thighs = 0.35 * (1 - ek) - 0.9 * sin(Double.pi * ek)
+            knees = 0.15 + 1.6 * sin(Double.pi * ek)
+            lift = DIVE_LIE_Y * (1 - ek)
+            shift = PERSON_HIP * (sin(DIVE_PITCH) - sin(pitch))
+        }
+        legL = Euler(thighs, 0, -0.08)
+        legR = Euler(thighs, 0, 0.08)
+        armL = Euler(arms, 0, -0.18)
+        armR = Euler(arms, 0, 0.18)
+        bend(knees, knees, -0.1, -0.1)
+        chest = Euler(0, 0, 0)
+        rotation = Euler(pitch, 0, 0)
+        position = SIMD3(0, lift, shift)
+        scale = 1
+        hang()
     }
     func setOpacity(_ a: Double) { opacity = a }
     func highlight(_ amount: Double) { emissive = PERSON_HIGHLIGHT_EMISSIVE * amount }
