@@ -423,7 +423,7 @@ function isOutline(object) {
  * six places.
  *
  * **Traverses**, like `markOccluder`, because most of the things worth glowing are groups: the
- * plume is three coplanar tongues, a fare's disc is a rim, a fill and a sweep.
+ * plume is three nested tongues, a fare's disc is a rim, a fill and a sweep.
  *
  * Called either from `main.js` (for anything `sim/` or `city/` owns, since neither may import from
  * `game/`) or by the owning module directly where it is already in `game/` — the same split
