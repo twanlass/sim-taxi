@@ -166,7 +166,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-gloss 0` | Native only: the paint, the rim line and the glass off (their draws lit as plain props, function constants 4 and 5 off), for a cost A/B. |
 | `-gputime <n>` | With `-still`: the same frame encoded `n` more times and the median of their GPU spans printed (`[spike] gpu ms median …`). `tools/macstill` reads it too, which is the cost measure that needs no simulator. |
 | `-splash <t\|off>` | The startup screen ([below](#the-startup-screen-native-splash)): `t` holds it at timeline time t once the game is ready (stepped at 1/60, as the web's `?splashat=<t>`; the word stands at 1.05, the car lands at 1.77), with no fade; `off` launches without it. `tools/macstill` takes `-splash <t>` too and writes the splash alone at `-stillw`×`-stillh` (default 1704×786); a t under 1.05 (`0`) is the word standing through the load. |
-| `-padscript <steps>` | tvOS only ([tvOS](#tvos-the-apple-tv-spike)): a game controller's buttons held from the command line, for a simulator with no pad, through the same path a pad takes. `;`-separated, seconds after the pad starts: `gas:1-9`, `brake:9-10`, `stick:x,y:1-9` (the pad's own axes, y up), and presses `pause:12`, `cross:14`, `back:3`. A `stick` held 0.2 s moves a menu one row. |
+| `-padscript <steps>` | tvOS only ([tvOS](#tvos-the-apple-tv)): a game controller's buttons held from the command line, for a simulator with no pad, through the same path a pad takes. `;`-separated, seconds after the pad starts: `gas:1-9`, `brake:9-10`, `stick:x,y:1-9` (the pad's own axes, y up), and presses `pause:12`, `cross:14`, `back:3`. A `stick` held 0.2 s moves a menu one row. |
 
 ## What the app adds that the web lacks
 
@@ -2028,6 +2028,7 @@ was pointed at, so everything the build reads has to be in git:
 |---|---|
 | `RocketRides.xcodeproj` | **Committed.** XcodeGen output, so Xcode Cloud never runs XcodeGen: regenerate (`xcodegen generate`) and commit it with any change to `project.yml` or the file list. The scheme is shared (`xcshareddata/`). |
 | `Data/` (`city.bin`, `kit.bin` and the JSON) | **Committed.** The bakes drive the web game in headless Chromium with WebGL, which an Xcode Cloud image cannot be relied on to run. About 61 MB on disk and 7 MB compressed, which is what a re-bake costs the repository. Commit a re-bake with the change it belongs to, so the data and the code that reads it never drift apart. |
+| `Data/a10x.binarchive.tar.xz`, `Data/a10x.sums` | **Committed**, for the Apple TV's build only ([the first launch on the 2017 Apple TV](#the-first-launch-on-the-2017-apple-tv)). |
 | `assets/audio/` | Already in git; bundled by reference as `audio/`. |
 | The TestFlight identity | **The project's own**: `Config/Base.xcconfig` sets `com.twanlass.rocketrides`, Game Center on, *Rocket Rides*, 2.0. It has to be: Xcode links a new workflow to the app record whose id it reads from the project on the Mac, and with the development id as the default it offered to create a new app for `com.twanlass.rocketrides.native` (2026-12-16). Every build on the Mac passes `-xcconfig Config/Dev.xcconfig`, which outranks it, for the development id with Game Center off, so a local install never replaces the TestFlight app on a phone. A build from Xcode's own Run button has no such flag and installs the real id. |
 
@@ -2056,6 +2057,35 @@ local archive needs Xcode signed in to the team (see [Game Center](#game-center)
 TestFlight installs whichever build is newest. While the native app is the one being played, the web
 shell's workflow should not upload on every push to `main` too (see the setup in the PR, and
 [ios.md](ios.md#cloud-builds-xcode-cloud-to-testflight)).
+
+### TestFlight on the Apple TV
+
+The same app record and the same Xcode Cloud workflow as the phone's, with a second archive action
+([Apple](https://developer.apple.com/documentation/xcode/creating-a-workflow-that-builds-your-app-for-distribution):
+one archive action per platform). `ci_post_clone.sh` checks the packed pipelines when
+`CI_PRODUCT_PLATFORM` is `tvOS`, and `ci_post_xcodebuild.sh` requires them in the archive.
+
+**Once, in this order**, signed in as the Account Holder, an Admin or an App Manager:
+
+1. **App Store Connect** ▸ Apps ▸ Rocket Rides ▸ **Add Platform** in the sidebar ▸ **tvOS** ▸ **Add**. Before
+   the first TV build: an upload with no tvOS version on the record is refused. The new version starts
+   at 1.0; set it to 2.0 under App Information ▸ Version, to match the build. TestFlight groups builds by
+   their own version, so this should only matter at App Review.
+2. **Xcode** ▸ Report navigator ▸ Cloud ▸ the native workflow ▸ **Edit Workflow** ▸ Actions ▸ **+** ▸ **Archive**:
+   platform **tvOS**, scheme **RocketRidesTV**, deployment preparation **TestFlight (Internal Testing Only)**.
+   Then Post-Actions ▸ **+** ▸ **TestFlight Internal Testing**, for the tvOS archive, with your group. In
+   Environment, choose the Xcode named in `Data/a10x.sums` if it is offered.
+3. **The Apple TV** ▸ App Store ▸ **TestFlight**, signed in with the account that is in the internal group.
+   Apple asks for tvOS 18 or later.
+
+A platform with no build uploaded can be removed again. Once App Review has approved two platforms,
+neither can.
+
+**Known only after an upload:** Apple's processing of the layered icon and the Top Shelf pictures, the
+signing of Game Center for the tvOS app, and whether the pipelines match (above). `GCSupportedGameControllers`
+lists `ExtendedGamepad`, the profile the App Store badge goes by; a single Joy-Con has none, plays all
+the same, and has no profile name of its own to list. `GCRequiresControllerUserInteraction` is for iOS
+and visionOS, so it is not set.
 
 ## Waiting on the phone
 
@@ -2424,15 +2454,18 @@ next junction (straight, right, left), then one legal move further on, before th
 draw; `FIRST_PICKUP_AHEAD` in `Fares.swift` turns it off. Written off the web in the cloud and not
 compiled there. Not ported: `?firstpickup=classic`.
 
-## tvOS: the Apple TV spike
+## tvOS: the Apple TV
 
 A second target, `RocketRidesTV` in `project.yml`: the same sources and the same baked `Data/` as
-the phone, tvOS 17. **For the spike it builds as the development id even from the Xcode app**
-(`Config/Dev.xcconfig` for both configurations, Game Center off), because a device build has to be
-run from Xcode: Xcode 27 keeps the developer account under Settings ▸ Apple Accounts, and a
-command-line `xcodebuild` cannot see that sign-in ("No Accounts"). **Before the TV target ships it
-goes back to `Config/Base.xcconfig`**, as the phone has it: the App Store id, one universal purchase,
-Game Center on. Solo, played with a PS4 controller; no multiplayer.
+the phone, tvOS 17. It ships as the phone does, on `Config/Base.xcconfig`: the App Store id, one
+universal purchase, Game Center on, 2.0 ([TestFlight on the Apple TV](#testflight-on-the-apple-tv)).
+Solo, played with a PS4 controller or a single Joy-Con; no multiplayer.
+
+**Xcode's own Run button on `RocketRidesTV` installs the real id** (`com.twanlass.rocketrides`): over a
+TestFlight copy, and its scores go to the real leaderboard. Every build made on the Mac passes
+`-xcconfig Config/Dev.xcconfig`, as the phone's do, for the development app beside it. A command-line
+device build needs a provisioning profile for the development id, which Xcode makes once from its GUI
+(Xcode 27 keeps the account where `xcodebuild` cannot see it: "No Accounts").
 Built on the Mac with:
 
 ```
@@ -2862,16 +2895,23 @@ Its first launch compiled for 134-136 s. The app now carries that GPU's compiled
 `a10x.binarchive`, and a fresh install reaches the game in about 2 s: 65 pipelines from the
 archive, none compiled.
 
-- **It is 45 MB (16 MB zipped), in the TV build only, and not in git.** The build copies
-  `Data/a10x.binarchive` in when it is there and warns when it is not; without it the game only
-  compiles as before.
+- **In git packed:** `Data/a10x.binarchive.tar.xz`, 1.4 MB for 45, with `Data/a10x.sums` beside it.
+  The TV build's last phase unpacks it (`tools/a10x.sh bundle`), so a clean clone has it. A file that
+  is not its committed SHA-256 fails the build. The phone's app does not carry it.
 - **A stale one is slow, never wrong.** Metal matches a pipeline by its functions and state, so after
   a shader change the changed ones miss and compile. The log counts them:
   `[native] pipelines from the archive: 65, compiled: 0`. A tvOS update may also turn it away; that is untested.
+  The build warns, `STALE a10x.binarchive`, when any `.metal` or `.h` under `Render/` differs from what
+  it was harvested from, and separately when `default.metallib` does. It cannot see a change to the
+  function constants or the pipeline state in Swift: the log line is the proof.
+- **Another Xcode may miss.** The harvest is from Xcode 27.2 (27B52). A clean clone elsewhere on the same
+  Mac compiles the same `default.metallib` to the byte. Xcode Cloud's workflow picks its own Xcode, and whether another version's functions
+  still match is unproven. On the first TestFlight launch, look for `compiled: 0`.
 - **To make one**, on the TV: launch with `-harvest 1 -archive 0`, wait for `harvested`, copy
   `Library/Caches/a10x.binarchive` off with `devicectl device copy from --domain-type
-  appDataContainer`, and keep only the GPU's slice: `xcrun metal-lipo -thin applegpu_g9g in -output
-  Data/a10x.binarchive`. A harvesting launch leaves the system's own shader cache empty, so the next
+  appDataContainer`, keep only the GPU's slice (`xcrun metal-lipo -thin applegpu_g9g in -output
+  a10x.binarchive`), then `tools/a10x.sh pack a10x.binarchive <the harvested app>/default.metallib` and
+  commit the two files it writes. A harvesting launch leaves the system's own shader cache empty, so the next
   launch is a true cold one.
 
 A launch with `-play` skips the startup screen, so on tvOS it shows "Mixing the paint" on black
