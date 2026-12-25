@@ -7,6 +7,9 @@ import simd
 
 final class TaxiMesh {
     let group: KitNode
+    /// The garage's parts on this car (Game/TaxiParts.swift).
+    let parts: TaxiPartsRig
+    private let frontBumper: KitNode?, hood: KitNode?, hoodCut: KitNode?
     private let steered: [KitNode]
     private let brakeLights: [KitNode]
     private let turnLeftLight: [KitNode]
@@ -18,7 +21,7 @@ final class TaxiMesh {
     /// under the taxi, which `setGhostOutlines` shows and hides together.
     private let ghosts: [KitNode]
     /// What `setHighlight` lights: every mesh on the shell's material (the shell, both bumpers, both
-    /// mirrors, the shut bonnet's and boot's chequer, the loose bumper bar), both steered wheels
+    /// mirrors, the shut hood and trunk, the loose bumper bar, both open doors, the garage's parts), both steered wheels
     /// (their own material) and the holiday hat. The web lifts *materials*, so this is the list of
     /// meshes wearing the three it lifts (geometry/taxi.js `litParts`).
     private let lit: [KitNode]
@@ -70,14 +73,19 @@ final class TaxiMesh {
             signParts = kit.children(of: pop).filter { $0.draw != nil }
             if signParts.count == 2 { signLens = signParts[1] } else { print("[native] taxi: the roof sign has \(signParts.count) parts: re-bake it") }
         }
+        parts = TaxiPartsRig(kit: kit, taxi: g)
+        frontBumper = kit.node("taxi-bumper-front", under: g)
+        hood = kit.node("taxi-bonnet-chequer", under: g)
+        hoodCut = kit.node("taxi-bonnet-cut", under: g)
         steered = ["taxi-wheel-right", "taxi-wheel-left"].compactMap { kit.node($0, under: g) }
         brakeLights = (0..<2).compactMap { kit.node("taxi-brake-\($0)", under: g) }
         turnLeftLight = (0..<2).compactMap { kit.node("taxi-turn-left-\($0)", under: g) }
         turnRightLight = (0..<2).compactMap { kit.node("taxi-turn-right-\($0)", under: g) }
         ghosts = kit.descendants(of: g).filter { $0.name == "ghostMask" || $0.name == "ghostRim" }
         lit = ["taxi-shell", "taxi-bumper-front", "taxi-bumper-rear", "taxi-mirror-right", "taxi-mirror-left",
-               "taxi-bonnet-chequer", "taxi-boot-chequer", "taxi-bumper-bar", "taxi-wheel-right", "taxi-wheel-left",
+               "taxi-bonnet-chequer", "taxi-boot-chequer", "taxi-bumper-bar", "taxi-door-left", "taxi-door-right", "taxi-wheel-right", "taxi-wheel-left",
                "santaHatBand", "santaHatCone"].compactMap { kit.node($0, under: g) }
+            + kit.descendants(of: g).filter { $0.name == "taxi-bonnet-cut" || $0.name.hasPrefix("taxi-part-") }
         if let l = kit.node("taxi-door-hinge-left", under: g), let lg = kit.node("taxi-door-gap-left", under: g),
            let r = kit.node("taxi-door-hinge-right", under: g), let rg = kit.node("taxi-door-gap-right", under: g) {
             doors = [(-1, l, lg), (1, r, rg)]
@@ -113,6 +121,16 @@ final class TaxiMesh {
     func setHighlight(_ amount: Double) {
         let lift = SIMD3<Float>(repeating: Float(TaxiMesh.HIGHLIGHT * amount))
         for part in lit where part.lift != lift { part.lift = lift }
+    }
+
+    /// A clip's stand-in in what the player's taxi wears: they share the geometry the parts rewrite
+    /// (Game/TaxiParts.swift), so it cannot be stock beside a fitted one. The hood and the front bumper
+    /// are written here because nothing else poses a stand-in's.
+    func wear(_ fit: TaxiFit) {
+        parts.set(fit)
+        frontBumper?.visible = !fit.bar
+        hood?.visible = !fit.engine
+        hoodCut?.visible = fit.engine
     }
 
     func setSteer(_ angle: Double) {

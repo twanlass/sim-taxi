@@ -31,6 +31,14 @@ private let DROP_PITCH = 0.95
 private let RISE_PITCH = 0.6
 // The drawn taxi is not CAR_LEN long (TAXI_SCALE): park it by its drawn half-length.
 private let NOSE_BEHIND = 0.25
+// The nose is longer than that half-length (the bumper's 2.30, the ram bar's 2.55), so the car stands
+// back by whatever `taxi.noseReach` needs to have NOSE_GAP clear of the shut door, up to the room there is.
+private let NOSE_GAP = 0.12
+private let SET_BACK_MAX = 0.45
+/// How far short of the exit path's start a car reaching `noseReach` ahead of its middle has to stand.
+func standBack(_ noseReach: Double) -> Double {
+    min(SET_BACK_MAX, max(0, noseReach + NOSE_GAP - TAXI_TAILPIPE_BACK - NOSE_BEHIND))
+}
 private let CLEAR_OUT = 0.9
 private func parkedX(_ site: GarageSite) -> Double { site.curtainX - TAXI_TAILPIPE_BACK - NOSE_BEHIND }
 private func parkedInX(_ site: GarageSite) -> Double { site.bayX + TAXI_TAILPIPE_BACK + NOSE_BEHIND }
@@ -43,6 +51,8 @@ private let MOUNT_SETTLE = 0.4
 private let DOOR_SHUT = 0.9
 let REPAIR_GAP = 0.2
 private let REPAIR = 2.4
+/// ...and after the shop, where the player has just watched the work being done.
+private let REPAIR_AFTER_SHOP = 1.5
 /// The visit's numbers, for the clip that borrows them (game/repairclip.js; dead on the default path).
 let VISIT = (ACCEL: OPEN_ACCEL, BRAKE: OPEN_BRAKE, CREEP: CREEP, TURN_V: TURN_V, MERGE_V: MERGE_V, ENTER_V: ENTER_V, IN_CREEP: IN_CREEP,
              DOOR_TIME: DOOR_TIME, DOOR_SHUT: DOOR_SHUT, DOOR_CLOSE_TIME: DOOR_CLOSE_TIME, REVEAL: REVEAL, REPAIR: REPAIR,
@@ -102,6 +112,9 @@ func entryPath(_ site: GarageSite, _ side: String = "near") -> EntryPath? {
 final class Opening {
     struct Visit {
         var onRepair: () -> Void = {}
+        /// `(resume)`, or nil for no shop. Fires with the door down to its gap: the player goes inside
+        /// (Platform/GarageShop.swift), and `resume(worked)` plays the rest, with the sparks if there was work.
+        var onShop: ((@escaping (Bool) -> Void) -> Void)? = nil
         var onRelease: () -> Void = {}
         var onDone: () -> Void = {}
     }
@@ -152,7 +165,6 @@ final class Opening {
     private var climbed = false
     private var repaired = false
     private var visit: Visit? = nil
-    private let parked: XZ
     private let doorAim: XZ
     private let holdAt: Double
 
@@ -172,7 +184,8 @@ final class Opening {
         inPaths = (entryPath(site)!, entryPath(site, "far"))
         inPath = inPaths.near
         doorHoldS = 0
-        parked = path.at(0)
+        s = -standBack(taxi.noseReach)
+        let parked = path.at(s)
         let startTangent = path.tangentAt(0)
         doorAim = aimAtHeight(site.focus.x, site.focus.y, site.focus.z)
         holdAt = path.run.length + DROP_FROM
@@ -234,13 +247,19 @@ final class Opening {
         if parkedIn { taxi.stageLampsOff = true }
         return parkedIn
     }
+    /// Behind the shut door, facing out, with its nose just clear of it.
+    private func standBehindDoor() {
+        s = -standBack(taxi.noseReach)
+        let p = path.at(s)
+        taxi.x = p.x
+        taxi.z = p.z
+    }
     /// Behind the shut door: the car is turned round to face out, and mended.
     private func repair() {
         if repaired { return }
         repaired = true
         let t = path.tangentAt(0)
-        taxi.x = parked.x
-        taxi.z = parked.z
+        standBehindDoor()
         taxi.yaw = atan2(-t.z, t.x)
         taxi.prevSteerYaw = taxi.yaw
         taxi.v = 0
@@ -330,9 +349,25 @@ final class Opening {
             setDoor(1 - k * (1 - REPAIR_GAP))
             if k >= 1 {
                 repair()
-                workshop?.start()
-                phaseName = "repair"
                 clock = 0
+                if let onShop = visit?.onShop {
+                    // Inside. The phase holds, and the caller stops stepping the game, until it is let go.
+                    phaseName = "shop"
+                    onShop { [weak self] worked in
+                        guard let self, self.phaseName == "shop" else { return }
+                        self.phaseName = "repair"
+                        // It may have come out with a longer nose than it went in with.
+                        self.standBehindDoor()
+                        // Nothing bought, nothing to weld: straight to the door.
+                        self.clock = worked ? REPAIR - REPAIR_AFTER_SHOP : REPAIR
+                        if worked { self.workshop?.start() }
+                        // The camera was left mid-ease on the door when the screen went black.
+                        self.controller.focusOn(self.doorAim.x, self.doorAim.z, DOOR_ZOOM, 999, self.aspect())
+                    }
+                } else {
+                    workshop?.start()
+                    phaseName = "repair"
+                }
             }
         }
         if phaseName == "repair" && clock >= REPAIR {
@@ -402,13 +437,14 @@ final class Opening {
     }
     /// A repair visit: take the taxi `s0` along the `side` way in, off the lane. False if a film is
     /// already running.
-    @discardableResult func enter(_ s0: Double, onRepair: @escaping () -> Void = {}, onRelease: @escaping () -> Void = {},
+    @discardableResult func enter(_ s0: Double, onRepair: @escaping () -> Void = {},
+                                  onShop: ((@escaping (Bool) -> Void) -> Void)? = nil, onRelease: @escaping () -> Void = {},
                                   onDone: @escaping () -> Void = {}, side: String = "near") -> Bool {
         if phaseName != "done" { return false }
         inPath = (side == "far" ? inPaths.far : inPaths.near) ?? inPaths.near
         doorHoldS = holdFor(inPath)
         mode = "visit"
-        visit = Visit(onRepair: onRepair, onRelease: onRelease, onDone: onDone)
+        visit = Visit(onRepair: onRepair, onShop: onShop, onRelease: onRelease, onDone: onDone)
         phaseName = "enter"
         clock = 0
         sIn = min(max(0, s0), max(inPath.filletLength, doorHoldS))
@@ -447,7 +483,8 @@ final class Opening {
     }
     /// The tap that skips the vignette (main.js `skipVignette`, under the wipe).
     func skip() {
-        if phaseName == "done" { return }
+        // Nor from inside the shop, which has a door of its own.
+        if phaseName == "done" || phaseName == "shop" { return }
         settle()
         let rest = restFraming()
         controller.focusOn(rest.x, rest.z, playZoom, 999, aspect())

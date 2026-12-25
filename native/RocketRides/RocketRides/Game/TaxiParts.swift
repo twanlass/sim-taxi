@@ -1,0 +1,194 @@
+import Foundation
+import simd
+
+// The garage's four bolt-on parts as the street draws them: geometry/taxi.js `buildUpgrades`, and
+// the paint of geometry/taxiparts.js `createChameleon`. What they do to the driving is
+// Game/Upgrades.swift's.
+//
+// The kit holds the meshes, hidden, with their fitted geometry (tools/kit.mjs fits them once before
+// the dump): `taxi-part-bar`, `taxi-part-motor`, the four `taxi-part-wheel-*` and the hood with a
+// hole for the motor (`taxi-bonnet-cut`). Two things the web does to a geometry are done here by
+// rewriting the kit's own copy of it (`TaxiPatch`, handed to the renderer as the depot's door curtain
+// is): the stock wheels the garage's replace are folded down to a point, where the web cuts the draw
+// range short, and the chameleon paint rewrites the yellow vertices' colours. The kit writes a
+// geometry once however many meshes share it, so the outline's mask and a clip's stand-in (a clone
+// of the taxi) change with it.
+
+/// Which parts are on (the web's `setParts({ bar, engine, tyres, cham })`; each is there or not).
+struct TaxiFit: Equatable {
+    var bar = false, engine = false, tyres = false, cham = false
+}
+
+/// A baked mesh's own vertices, three floats each (`Renderer.bakedMesh`).
+struct BakedMesh {
+    var positions: [Float], normals: [Float], colors: [Float]
+}
+
+/// A baked mesh of the taxi's whose positions or colours are rewritten: nil leaves them be.
+struct TaxiPatch {
+    let name: String
+    var positions: [Float]? = nil
+    var colors: [Float]? = nil
+    var version = 0
+}
+
+/// geometry/taxiparts.js `createChameleon`: paint that changes colour with the car's heading.
+final class Chameleon {
+    private static let STOPS = [CM.color(0x12C79A), CM.color(0x2B7BFF), CM.color(0x8A3DFF), CM.color(0xFF2F9E)]
+    private static let ALONG = 0.13, UP = 0.12
+    private static let TURN = 1 / Double.pi
+    private static let STEP = 0.06
+
+    /// The vertices of one mesh that wear the body's yellow, each with its place in the blend.
+    struct Coat { let at: [(index: Int, u: Double)] }
+    private(set) var on = false
+    private var shown = Double.infinity
+    private var heading = 0.0
+    /// Moves whenever the colours do.
+    private(set) var version = 0
+
+    /// `x`, `y`: where the mesh hangs in the car (a lid's hinge).
+    static func coat(_ m: BakedMesh, x: Double = 0, y: Double = 0) -> Coat {
+        let body = CrashPalette.taxiBody
+        var at: [(Int, Double)] = []
+        for i in 0..<(m.colors.count / 3) {
+            let r = Double(m.colors[i * 3]), g = Double(m.colors[i * 3 + 1]), b = Double(m.colors[i * 3 + 2])
+            if abs(r - body.x) + abs(g - body.y) + abs(b - body.z) < 0.02 {
+                // Up-facing panels sit part of a turn round from the flanks, the way a real flip paint splits.
+                at.append((i, (Double(m.positions[i * 3]) + x) * ALONG + (Double(m.positions[i * 3 + 1]) + y) * UP
+                           + max(0, Double(m.normals[i * 3 + 1])) * 0.16))
+            }
+        }
+        return Coat(at: at)
+    }
+
+    func set(_ want: Bool) {
+        if want == on { return }
+        on = want
+        shown = .infinity
+        if on { update(heading) } else { version += 1 }
+    }
+
+    /// Every frame, with the car's heading. The colours only move once it has turned STEP.
+    func update(_ yaw: Double) {
+        heading = yaw
+        guard on else { return }
+        if shown != .infinity, abs(atan2(sin(yaw - shown), cos(yaw - shown))) < Chameleon.STEP { return }
+        shown = yaw
+        version += 1
+    }
+
+    /// The paint `u` of the way along the blend at the heading last shown.
+    func color(_ u: Double) -> SIMD3<Double> {
+        guard on, shown != .infinity else { return CrashPalette.taxiBody }
+        func wrap(_ t: Double) -> Double { let m = t.truncatingRemainder(dividingBy: 1); return m < 0 ? m + 1 : m }
+        // A half turn is once round the loop, so opposite headings match and there is no seam.
+        let stops = Chameleon.STOPS
+        let t = wrap(wrap(shown * Chameleon.TURN) + u) * Double(stops.count)
+        let k = Int(t.rounded(.down)) % stops.count
+        let a = stops[k], b = stops[(k + 1) % stops.count]
+        return a + (b - a) * (t - t.rounded(.down))
+    }
+
+    func paint(_ coat: Coat, over colors: [Float]) -> [Float] {
+        var out = colors
+        for (i, u) in coat.at {
+            let c = color(u)
+            out[i * 3] = Float(c.x); out[i * 3 + 1] = Float(c.y); out[i * 3 + 2] = Float(c.z)
+        }
+        return out
+    }
+}
+
+/// `buildUpgrades` for the player's taxi: the parts shown and hidden on its nodes, the garage's wheels
+/// rolling, and the patches for the renderer. A clip's stand-in is only `dress`ed: it shares the
+/// geometry, so it has to wear what the player's taxi wears.
+final class TaxiPartsRig {
+    /// geometry/streettaxi.js: the garage's wheels stand on a bigger radius than the stock ones.
+    static let WHEEL_R = 0.6176
+    /// No further a frame than just under half a spoke's spacing, or the wheels seem to run backward.
+    private static let ROLL_MAX = 0.4 * (Double.pi * 2 / 5)
+    private(set) var fit = TaxiFit()
+    let paint = Chameleon()
+
+    private let bar: KitNode?, motor: KitNode?
+    private let wheels: [KitNode]
+    private var roll = 0.0
+    /// The shell's vertices ahead of its stock rear wheels (`bodyCount`); nil from an older kit.
+    private let bodyVertices: Int?
+
+    init(kit: Kit, taxi: KitNode) {
+        bar = kit.node("taxi-part-bar", under: taxi)
+        motor = kit.node("taxi-part-motor", under: taxi)
+        wheels = ["front-left", "front-right", "rear-left", "rear-right"].compactMap { kit.node("taxi-part-wheel-\($0)", under: taxi) }
+        bodyVertices = kit.node("taxi-shell", under: taxi)?.bodyVertices
+        if bar == nil || motor == nil || wheels.count != 4 || bodyVertices == nil {
+            print("[native] taxi: the kit lacks the garage's parts: re-bake it")
+        }
+    }
+
+    /// `upgrades.set(parts)`. The bumper that gives way to the bar and the hood the motor comes through
+    /// are the damage rig's (`TaxiDamageRig.fit`), which writes both every frame.
+    func set(_ parts: TaxiFit) {
+        func show(_ n: KitNode?, _ on: Bool) { n?.visible = on; n?.scale = SIMD3(repeating: on ? 1 : 0) }
+        show(bar, parts.bar)
+        show(motor, parts.engine)
+        for w in wheels { show(w, parts.tyres) }
+        if parts.tyres != fit.tyres { wheelsVersion += 1 }
+        fit = parts
+        paint.set(parts.cham)
+    }
+
+    /// About each wheel's own axle, inside whatever steering its parent is doing. The stock wheels are
+    /// left alone: they are the same all the way round, so a roll would not show.
+    func roll(_ dist: Double) {
+        guard fit.tyres else { return }
+        let step = dist / (TaxiPartsRig.WHEEL_R * TAXI_SCALE)
+        roll -= max(-TaxiPartsRig.ROLL_MAX, min(TaxiPartsRig.ROLL_MAX, step))
+        for w in wheels { w.setEuler(0, 0, roll) }
+    }
+
+    // MARK: The patches
+
+    private var wheelsVersion = 0
+    private struct Coated { let name: String; let baked: BakedMesh; let coat: Chameleon.Coat }
+    private var coated: [Coated]? = nil
+    private var stock: [String: [Float]] = [:]
+    /// Everything wearing the body's yellow, and where each hangs in the car.
+    static let PAINTED: [(name: String, x: Double, y: Double)] = [
+        ("taxi-shell", 0, 0), ("taxi-mirror-right", 0, 0), ("taxi-mirror-left", 0, 0),
+        ("taxi-boot-lid", TAXI_BOOT_HINGE_X, DMG_BODY_TOP), ("taxi-hood-lid", TAXI_HOOD_HINGE_X, DMG_BODY_TOP),
+        ("taxi-bonnet-chequer", 0, 0), ("taxi-bonnet-cut", 0, 0), ("taxi-boot-chequer", 0, 0),
+        ("taxi-door-left", 0, 0), ("taxi-door-right", 0, 0),
+    ]
+
+    /// The meshes to rewrite, for the renderer, which writes each when its version moves. Nothing until
+    /// a part that needs it has been on.
+    func patches(bake: (String) -> BakedMesh?) -> [TaxiPatch] {
+        var out: [TaxiPatch] = []
+        if wheelsVersion > 0 {
+            for name in ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"] {
+                if stock[name] == nil { stock[name] = bake(name)?.positions ?? [] }
+                guard var p = stock[name], !p.isEmpty else { continue }
+                if fit.tyres {
+                    // The shell keeps its body; a stock front wheel goes whole. Folded to its axle's
+                    // height inside the bigger tire, where a triangle of no size draws nothing.
+                    let from = name == "taxi-shell" ? (bodyVertices ?? p.count / 3) * 3 : 0
+                    for i in from..<p.count { p[i] = 0 }
+                }
+                out.append(TaxiPatch(name: name, positions: p, version: wheelsVersion))
+            }
+        }
+        if paint.version > 0 {
+            if coated == nil {
+                coated = TaxiPartsRig.PAINTED.compactMap { m in
+                    bake(m.name).map { Coated(name: m.name, baked: $0, coat: Chameleon.coat($0, x: m.x, y: m.y)) }
+                }
+            }
+            for c in coated! where !c.coat.at.isEmpty {
+                out.append(TaxiPatch(name: c.name, colors: paint.paint(c.coat, over: c.baked.colors), version: paint.version))
+            }
+        }
+        return out
+    }
+}

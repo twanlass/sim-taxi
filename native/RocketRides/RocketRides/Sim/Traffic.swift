@@ -161,6 +161,12 @@ let KERB_H = 0.35
 let TAXI_SCALE = 1.18
 let TAXI_DECK_Y = (1.18 + CHASSIS_LIFT) * TAXI_SCALE
 let TAXI_ROLL_PIVOT = TAXI_DECK_Y / 2
+/// The hot rod's exhaust: one pipe `side` out on each flank, turned out by `splay` radians
+/// (geometry/taxi.js `TAXI_SIDE_PIPES`, off geometry/streettaxi.js `SIDE_PIPE`).
+/// geometry/taxi.js `noseReach()`: the stock front bumper, and the ram bar's.
+let TAXI_NOSE = 2.3010000562667847, TAXI_NOSE_BAR = 2.548800101280212
+struct SidePipes: Equatable { var back: Double, height: Double, side: Double, splay: Double }
+let TAXI_SIDE_PIPES = SidePipes(back: 0.25 * TAXI_SCALE, height: 0.575 * TAXI_SCALE, side: 0.855 * TAXI_SCALE, splay: atan(0.36))
 let TAXI_TAILPIPE_BACK = (CAR_LEN / 2) * TAXI_SCALE
 let CABIN_X = -0.2
 let CABIN_H = 0.6
@@ -545,6 +551,10 @@ final class Car {
     var brakeCheckHold = BRAKE_CHECK
     var brakeCheckAhead = false
     var isTaxi = false
+    /// The hot rod's exhaust (main.js `traffic.taxi.sidePipes`): the Loco flame's, or nil for the tailpipe.
+    var sidePipes: SidePipes? = nil
+    /// How far ahead of its middle the drawn taxi's nose reaches (`taxiNoseReach()`): longer with a ram bar.
+    var noseReach = TAXI_NOSE
     var instanceIndex = -1
     var x = 0.0, z = 0.0, yaw: Double
     var crashed = false, staged = false
