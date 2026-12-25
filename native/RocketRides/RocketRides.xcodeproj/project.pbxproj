@@ -359,6 +359,7 @@
 		A72510E610EE793A3CE5B15D /* reels.json in Resources */ = {isa = PBXBuildFile; fileRef = 4EF7FEAF6734CF3EA3A0ED57 /* reels.json */; };
 		A736ACC2751FF7FEF13C0D86 /* ShellBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34B20B110D77402B27689894 /* ShellBridge.swift */; };
 		A79284420A687FDA1B986122 /* TaxiMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B4EFE65798DDA45E45AA6C9 /* TaxiMesh.swift */; };
+		BA29BB1AB0D66472A1E5C581 /* TaxiParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DA682D53F38C5C459B52CA8 /* TaxiParts.swift */; };
 		A808AC62F210F49C3DC36F3C /* SfxRadio.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6EE7D2AB18602E80D79684F /* SfxRadio.swift */; };
 		A89698547A1D5F5C7CE7BD34 /* CrashWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E95C0FF9CF457F14BBDCB97 /* CrashWire.swift */; };
 		A8EB58BD5ABC5DE40F00397E /* TaxiFlash.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7F2EFE8191C7E2A6F7A0097 /* TaxiFlash.swift */; };
@@ -562,6 +563,7 @@
 		FCF8FBD2E6AD47A47CD4957D /* NewMove.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43C63CB84CF5B64298468279 /* NewMove.swift */; };
 		FCFC6536E59F4557036B7735 /* SplashSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCD1CFC4CE5BB80CF16C353A /* SplashSound.swift */; };
 		FD638E59668BA3433D931B1C /* TaxiMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B4EFE65798DDA45E45AA6C9 /* TaxiMesh.swift */; };
+		B67DC9B904F42881F921B8F0 /* TaxiParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DA682D53F38C5C459B52CA8 /* TaxiParts.swift */; };
 		FDABD8BB0B87D440D73C359A /* RepairFx.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0258B46F63325CD89BE7E08B /* RepairFx.swift */; };
 		FDD21F35AE43EF92C27299BC /* GraveSmash.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F96890A0B1E6A295A8FF789 /* GraveSmash.swift */; };
 		0C2E813DADA971E33506A0B2 /* Upgrades.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4CF7FCE04B9DE9E578C4AE /* Upgrades.swift */; };
@@ -667,6 +669,7 @@
 		4A525818D14EBE68D710E84A /* WeatherLayers.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = WeatherLayers.metal; sourceTree = "<group>"; };
 		4AF03B9DF7734E82CCE6AB1E /* WorldPins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldPins.swift; sourceTree = "<group>"; };
 		4B4EFE65798DDA45E45AA6C9 /* TaxiMesh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxiMesh.swift; sourceTree = "<group>"; };
+		8DA682D53F38C5C459B52CA8 /* TaxiParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxiParts.swift; sourceTree = "<group>"; };
 		4EF7FEAF6734CF3EA3A0ED57 /* reels.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = reels.json; sourceTree = "<group>"; };
 		4F7E51897BF0D65ECB50B29A /* Wake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wake.swift; sourceTree = "<group>"; };
 		4F96890A0B1E6A295A8FF789 /* GraveSmash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraveSmash.swift; sourceTree = "<group>"; };
@@ -1105,6 +1108,7 @@
 				9EDA0901B3494AB569E8ACF7 /* TaxiFx.swift */,
 				4548464803694DBA7DBCEB87 /* TaxiMarker.swift */,
 				4B4EFE65798DDA45E45AA6C9 /* TaxiMesh.swift */,
+				8DA682D53F38C5C459B52CA8 /* TaxiParts.swift */,
 				8592D098AD947B41438E64B0 /* ThreeMath.swift */,
 				D7666230D8769F8C9804AD16 /* Timers.swift */,
 				DB3826A1FC3D02413BD8699F /* TitleCam.swift */,
@@ -1734,6 +1738,7 @@
 				1F1E795FFA8AA14C8B5FE16C /* TaxiFx.swift in Sources */,
 				A17AEC47BC24D2F8850746B8 /* TaxiMarker.swift in Sources */,
 				A79284420A687FDA1B986122 /* TaxiMesh.swift in Sources */,
+				BA29BB1AB0D66472A1E5C581 /* TaxiParts.swift in Sources */,
 				8C0BC7DBE9CE4E68B7AFF66C /* ThreeMath.swift in Sources */,
 				8CBFD896ABDB22BB44FDC696 /* Timers.swift in Sources */,
 				C3878129DA69663F22B8E11A /* TitleCam.swift in Sources */,
@@ -2005,6 +2010,7 @@
 				A213F23C432FBF1238E4231F /* TaxiFx.swift in Sources */,
 				7A7576CC5083B925C16A97A1 /* TaxiMarker.swift in Sources */,
 				FD638E59668BA3433D931B1C /* TaxiMesh.swift in Sources */,
+				B67DC9B904F42881F921B8F0 /* TaxiParts.swift in Sources */,
 				129191304202D276361BBFE7 /* ThreeMath.swift in Sources */,
 				A0DDCA316590E8657F7ACD08 /* Timers.swift in Sources */,
 				18A09620E048879AC7DEFC0A /* TitleCam.swift in Sources */,

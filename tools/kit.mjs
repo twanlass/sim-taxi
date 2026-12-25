@@ -60,6 +60,22 @@ await page.evaluate(async () => {
   holder.add(person.group);
   window.__taxi.scene.add(holder);
 });
+// The garage's parts for the taxi (geometry/taxi.js `buildUpgrades`) are a triangle of nothing until they
+// are bought, and the hood takes a hole for the motor. All four are put on once, so the hidden
+// meshes hold their shapes, and taken off again; the hood with the hole stays as `taxi-bonnet-cut`,
+// hidden beside the plain one, since the app shows and hides nodes (Game/TaxiParts.swift).
+await page.evaluate(() => {
+  const { traffic, scene } = window.__taxi;
+  const on = (n) => traffic.setTaxiParts({ bar: n, engine: n, tyres: n, cham: 0 });
+  on(1);
+  const plain = scene.getObjectByName('taxi').getObjectByName('taxi-bonnet-chequer');
+  const cut = plain.clone();
+  on(0);
+  if (cut.geometry === plain.geometry) throw new Error('kit: the hood has no cut for the motor');
+  cut.name = 'taxi-bonnet-cut';
+  cut.visible = false;
+  plain.parent.add(cut);
+});
 // A café table on the square swaps its geometry for one without stools once it is hit (`spent` in
 // game/streetprops.js). The app shows and hides nodes, so each gets the bare table beside it, hidden.
 await page.evaluate(async () => {

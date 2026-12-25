@@ -379,6 +379,7 @@ export function createTaxiMesh() {
   const merged = mergeGeometries(parts, false);
   const bodyCount = parts[0].attributes.position.count;
   parts.forEach((p) => p.dispose());
+  merged.userData.bodyCount = BODY ? bodyCount : null;   // for the native kit (tools/rrsc.mjs), which folds the rears away itself
   const stockRears = (on) => { if (BODY) merged.setDrawRange(0, on ? Infinity : bodyCount); };
 
   // Glossy paint, like the fleet's (sim/traffic.js) — a touch more coat, it is the hero car.
@@ -1079,6 +1080,7 @@ function buildDoors(group, paint) {
     hinge.add(panel);
     // Named for the native kit (docs/native.md), the way the mirrors are: +z is the right flank.
     hinge.name = side > 0 ? 'taxi-door-hinge-right' : 'taxi-door-hinge-left';
+    panel.name = side > 0 ? 'taxi-door-right' : 'taxi-door-left';
     gap.name = side > 0 ? 'taxi-door-gap-right' : 'taxi-door-gap-left';
     setShown(hinge, false);
     setShown(gap, false);
@@ -1182,6 +1184,7 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
       : mergeGeometries([bakeColor(lidGeo, color('taxiBody')), ...lidChequer(DECK_BOOT, BOOT_HINGE_X)]),
     propMaterial({ smooth: Boolean(BODY) }),
   );
+  lid.name = 'taxi-boot-lid';
   lid.castShadow = true;
   lid.receiveShadow = true;
   lid.userData.pickable = 'taxi';
@@ -1207,6 +1210,7 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
       : mergeGeometries([bakeColor(hoodGeo, color('taxiBody')), ...lidChequer(DECK_BONNET, HOOD_HINGE_X)]),
     propMaterial({ smooth: Boolean(BODY) }),
   );
+  hood.name = 'taxi-hood-lid';
   hood.castShadow = true;
   hood.receiveShadow = true;
   hood.userData.pickable = 'taxi';

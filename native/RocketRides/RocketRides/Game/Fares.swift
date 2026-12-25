@@ -112,7 +112,7 @@ enum FareConsts {
     /// camera.js VIEW_UP, as three computes it.
     static var VIEW_UP = SIMD3<Double>(-0.38558920260388424, 0.8382373969649657, -0.38558920260388424)
     /// geometry/taxi.js `taxiDoorPoint`: the rear door's middle in car-local x, the flank's local z.
-    static var DOOR_LOCAL_X = -0.6962
+    static var DOOR_LOCAL_X = -0.59
     static var DOOR_FLANK_Z = 1.003
     static var LUGGAGE_ODDS = ["suitcase", "suitcase", "duffel"]
     static var LUGGAGE_COLORS = ["#2E9AA6", "#E0614F", "#E8B03A", "#4A68C9", "#8E4FA8", "#6E8A3A"]

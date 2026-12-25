@@ -181,7 +181,10 @@ final class Game {
             shell?.gasPressed()                               // L6770: the press answers the tutorial's first beats
             if boost.press() {
                 onSound?(.loco(crashed: taxi.crashed))        // kickLocoMode (L6831): the buzz even wrecked
-                if !taxi.crashed { taxi.wheelieT = 0 }
+                if !taxi.crashed {
+                    taxi.wheelieT = 0
+                    fx?.flames.bark(taxi)
+                }
             }
             story?.locoPressed()                              // story: L6846
         } else if p == "brake" {
@@ -223,6 +226,7 @@ final class Game {
         if let kit { taxiMesh = TaxiMesh(kit: kit) }
         // traffic.js L8828 `updateTaxiSign(dt, car.v)`: the Santa hat's spring (geometry/santahat.js).
         traffic.updateSign = { [weak m = taxiMesh] dt, v in
+            m?.parts.roll(v * dt)                             // `rollTaxiWheels(car.v * dt)`
             m?.roofSignState.update(dt, v)
             if TaxiMesh.holiday { m?.santaHat.update(dt, v) }
         }
@@ -763,6 +767,19 @@ final class Game {
             return m.bound
         }
     }
+
+    /// The taxi's meshes the garage's parts rewrite (Game/TaxiParts.swift), for the renderer.
+    func taxiPatches(bake: (String) -> BakedMesh?) -> [TaxiPatch] { taxiMesh?.parts.patches(bake: bake) ?? [] }
+
+    /// main.js `wearParts()`: what is bolted to the taxi. Its look, how it comes apart and where the
+    /// flame leaves it; what it does to the driving is the driving's to read.
+    func setTaxiFit(_ fit: TaxiFit) {
+        taxiMesh?.parts.set(fit)
+        crash?.taxiRig.fit(bar: fit.bar, engine: fit.engine)
+        traffic.taxi.sidePipes = fit.engine ? TAXI_SIDE_PIPES : nil
+        traffic.taxi.noseReach = fit.bar ? TAXI_NOSE_BAR : TAXI_NOSE
+    }
+    var taxiFit: TaxiFit { taxiMesh?.parts.fit ?? TaxiFit() }
 
     func doorPatch() -> (positions: [Float], version: Int)? {
         guard let g = fx?.garage, !g.doorPositions.isEmpty else { return nil }
@@ -1477,6 +1494,7 @@ final class Game {
     func pose() {
         guard let kit else { return }
         taxiMesh?.pose(traffic.taxiPose, doorSide: traffic.taxiDoorSide, door: traffic.taxiDoor)
+        taxiMesh?.parts.paint.update(traffic.taxi.yaw)
         taxiMesh?.setHighlight(taxiFlashPin ?? taxiFlash.level)
         crash?.pose(kit: kit)                // the taxi's group off the wreck's stand-in, its parts, the driver
         drawbridge?.pose(kit: kit, lampOn: world?.lampOn, lampOff: world?.lampOff)

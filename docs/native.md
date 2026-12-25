@@ -2689,6 +2689,7 @@ clone could not resolve the older commits.
 | `Game/IrisOut.swift` | `src/game/iris.js` | c0e48ea1 |
 | `Game/HitCue.swift` | `src/game/hitcue.js` | 7019369e |
 | `Game/TaxiDamage.swift`, `TaxiDamageRig.swift` | `src/game/taxidamage.js`, `src/geometry/damage.js`, `src/geometry/taxi.js` (`buildDamage`) | f18cf74e |
+| `Game/TaxiParts.swift`, `Game/TaxiMesh.swift` (`wear`), `tools/kit.mjs` (the fitted parts) | `src/geometry/taxiparts.js`, `src/geometry/streettaxi.js`, `src/geometry/taxi.js` (`setParts`) | f3dcb872 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
 | `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, `sendFor*`, the depot run's and the lots' hooks (L1669-1855), the picker's errand branches and `claims`, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
@@ -3142,3 +3143,37 @@ and its riders walk to a back door 0.1 further back.
 
 **Uncompiled**: the shader, `GameBridge.swift` and the renderer's side; the logic is compiled and traced in
 the cloud. Not seen on screen.
+
+## The street taxi and its parts (port of #984)
+
+The app draws the taxi from the kit by node name, so the new body itself is a **bake**: `src/geometry/taxi.js`
+names every piece that moves (`taxi-hood-lid`, `taxi-boot-lid`, `taxi-door-left/right`), and `tools/kit.mjs`
+fits the garage's parts once (`__taxi.traffic.setTaxiParts`) so their meshes are built, adds the bonnet with
+the motor's hole in it as `taxi-bonnet-cut`, and takes them off again. The bake carries `taxi-part-bar`,
+`taxi-part-motor` and the four `taxi-part-wheel-*` hidden. `KitNodeData.bodyCount` is where the painted
+panels end and the grilles, rubbers and lamps begin in `taxi-shell`.
+
+**One call fits them: `Game.setTaxiFit(TaxiFit(bar:engine:tyres:cham:))`.** It sets what the parts look like
+and nothing about how the taxi drives:
+
+- `Game/TaxiParts.swift` (`TaxiPartsRig`) shows and hides the nodes, folds the stock wheels away under the
+  chrome ones, and rolls those with the road.
+- Bumpers under a ram bar do not come loose, the bonnet that crumples is the cut one while the motor is in,
+  and Loco burns out of both side pipes (`Car.sidePipes`, `Flames.bark`).
+- **Chameleon paint is a colour rewrite on the CPU, not a shader.** The coat's facet normal and hue are read
+  off the baked mesh once, and `Renderer.patchColors` replaces the vertex colours of the five painted meshes
+  when the taxi has turned 0.06 rad, as the web does. Nothing in `Shaders.metal` changed, so the A10X
+  pipeline archive is still good.
+- The move cards' stand-in taxi (`TaxiMesh.wear`) and the repair clip wear the same parts.
+- With the bar on the nose reaches 2.55 rather than 2.30 (`Car.noseReach`), and `standBack` parks the taxi
+  that much further from the shut garage door.
+
+The Loco kick's bark is felt at the press, the race's rocket start and the drift and spin kicks, as on the
+web; the app used to bark at the race start alone.
+
+**It needs a new `kit.bin`.** Against the old one the lids and doors are missing and the damage rig's hinges
+sit where the new body has them. Checked in the cloud against the web's modules: `crashtrace taxidamage`,
+`crashtrace taxipaint` (exact), `ambienttrace locoflame`, `ambienttrace flames` and the whole `openingtrace`
+(12,743 frames). `App.swift` and `Renderer.swift` cannot be compiled there.
+
+Not drawn in the app, before or after this: the paint chips (`TaxiDamageRig.wear`) and the hit flash.
