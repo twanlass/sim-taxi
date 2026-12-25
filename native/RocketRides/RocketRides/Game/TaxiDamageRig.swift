@@ -93,9 +93,9 @@ final class TaxiDamageRig {
     /// does not come off, and a hood with a motor through it has no lid to spring.
     private(set) var barFitted = false, engine = false
     /// A boxing glove is bolted to the hood, and its spring through the ram bar ties it down; the rider
-    /// magnet is bolted to the trunk's lid, and holds it shut.
-    private var glove = false, magnet = false
-    func hold(glove: Bool, magnet: Bool) { self.glove = glove; self.magnet = magnet }
+    /// magnet and the ejector seat are bolted to the trunk's lid, and hold it shut.
+    private var glove = false, trunk = false
+    func hold(glove: Bool, trunk: Bool) { self.glove = glove; self.trunk = trunk }
     /// How far the sprung hood is open, 0 shut (`damage.onHood`): the glove's plate goes up with it.
     private(set) var hoodAngle = 0.0
     /// geometry/taxi.js `setParts`' half of it, right after a buy: the front bumper gives way to the bar,
@@ -169,7 +169,7 @@ final class TaxiDamageRig {
     }
     /// The boot lid's opening angle in radians, or nil to put it away altogether.
     func setBoot(_ angle: Double?) {
-        let shown = angle != nil && !magnet
+        let shown = angle != nil && !trunk
         bootHinge.setShown(shown)
         hole.setShown(shown)
         bootChequer.visible = !shown

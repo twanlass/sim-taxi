@@ -92,10 +92,10 @@ let SCENARIOS = [
     Scenario(name: "glove-fast", parts: ["glove": 1, "bar": 1], run: 12, hop: 0.6, seconds: 150, reset: 70),
     Scenario(name: "magnet", parts: ["magnet": 1], run: 13, hop: 0.7, seconds: 150, crash: 100),
     Scenario(name: "eject", parts: ["eject": 1], run: 14, hop: 0.7, seconds: 150, crash: 110),
-    Scenario(name: "both", parts: ["magnet": 1, "eject": 1], run: 15, hop: 0.8, seconds: 150, reset: 90),
+    Scenario(name: "both", parts: ["goose": 1, "eject": 1], run: 15, hop: 0.8, seconds: 150, reset: 90),
     Scenario(name: "goose", parts: ["goose": 1], run: 16, hop: 1.1, seconds: 150, chased: true, crash: 60),
     Scenario(name: "disco", parts: ["disco": 1], run: 17, hop: 1.2, seconds: 120, slide: true),
-    Scenario(name: "all", parts: ["glove": 1, "bar": 1, "magnet": 1, "eject": 1, "goose": 1, "disco": 1], run: 18, hop: 0.7, seconds: 150,
+    Scenario(name: "all", parts: ["glove": 1, "bar": 1, "magnet": 1, "goose": 1, "disco": 1], run: 18, hop: 0.7, seconds: 150,
              chased: true, slide: true),
 ]
 final class Heli { var x = 0.0, y = 18.0, z = 0.0, left = 0.0 }
@@ -256,7 +256,7 @@ func play(_ sc: Scenario) {
         if rig.has("goose") {
             let head = rig.gooseHead()
             let bird = quatEuler(0, rig.goose.yaw, 0)
-            let at = applyQuaternion((head.position + V3(GOOSE.neckX, GOOSE.neckY, 0)) * GOOSE.size, bird) + V3(ROOF_BACK, TAXI_ROOF_Y, 0)
+            let at = applyQuaternion((head.position + V3(GOOSE.neckX, GOOSE.neckY, 0)) * GOOSE.size, bird) + rig.gooseRoot
             let bend = rig.gooseNeck()
             var out: [J] = []
             for (k, s) in (squawk.notes + squawk.rings).enumerated() where s.visible { out.append(.a([.i(k)] + drawnAt(s.p, s.quaternion, s.scale))) }

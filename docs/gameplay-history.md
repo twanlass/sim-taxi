@@ -1622,6 +1622,10 @@ drop-off the lid flipped up and they went out through it on a small flame, 7 uni
 about the ride itself showed the part was on. After playing it on his phone Tyler asked for a real seat with
 the rider up on the roof in it, a run, jump and flip to get there, and a bigger way off it.
 
+That seat stood at the back of the roof facing forward for an afternoon, and shared the spot with the goose
+and the disco ball. Tyler moved it to a mount on the trunk, facing backward, where it shares with the rider
+magnet instead. While both could be fitted the magnet was only reach, and its riders ended up in the seat.
+
 ## Joystick mode's carving handbrake (2026-12-25)
 
 Until the slide on ice (`driftIce`), the held handbrake was a real brake for its first 0.2s and then

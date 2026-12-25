@@ -35,7 +35,7 @@ final class FareSystem {
         var taxiHealth: () -> Double = { 1 }
         /// The rider magnet (Magnet.swift): it stands in for the run to the door and the hop out.
         var magnet: Magnet? = nil
-        /// The ejector seat (Ejector.swift): they ride on the roof, and are fired off it from further away.
+        /// The ejector seat (Ejector.swift): they ride on the trunk, and are fired off it from further away.
         var ejector: Ejector? = nil
         /// Whether the disco ball is near enough to (x, z) to dance to (Disco.swift).
         var dancingAt: ((Double, Double) -> Bool)? = nil
@@ -478,7 +478,7 @@ final class FareSystem {
         fare.slot.destination.ring!.setWaypoint(false)
         fare.slot.destination.ring!.appear()
         fare.slot.marker.beginTransfer()
-        // Into the seat on the roof or off the kerb by the rider magnet, and the door stays shut.
+        // Into the ejector seat or off the kerb by the rider magnet, and the door stays shut.
         let takes = ([o.ejector, o.magnet] as [RiderHold?]).compactMap { $0 }.first { $0.on() }
         if let takes, !fare.scripted, let standing = fare.slot.passenger.standing {
             fare.held = takes

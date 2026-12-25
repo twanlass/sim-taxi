@@ -75,7 +75,7 @@ const { createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE } = await import('
 const route = await import('../src/game/route.js');
 const { setHeightField, heightAt } = await import('../src/game/sightline.js');
 const { createFareSystem, setTapSites } = await import('../src/game/fares.js');
-const { createTaxiMesh, TAXI_ROOF_Y, TAXI_SCALE } = await import('../src/geometry/taxi.js');
+const { createTaxiMesh, TAXI_SCALE } = await import('../src/geometry/taxi.js');
 const { gloveSpringGeometry } = await import('../src/geometry/boxingglove.js');
 const { seatSpringGeometry } = await import('../src/geometry/ejectorseat.js');
 const { gooseNeckGeometry, ROOF_BACK, DISCO } = await import('../src/geometry/rooftoys.js');
@@ -129,10 +129,10 @@ const SCENARIOS = [
   { name: 'glove-fast', parts: { glove: 1, bar: 1 }, run: 12, hop: 0.6, seconds: 150, reset: 70 },
   { name: 'magnet', parts: { magnet: 1 }, run: 13, hop: 0.7, seconds: 150, crash: 100 },
   { name: 'eject', parts: { eject: 1 }, run: 14, hop: 0.7, seconds: 150, crash: 110 },
-  { name: 'both', parts: { magnet: 1, eject: 1 }, run: 15, hop: 0.8, seconds: 150, reset: 90 },
+  { name: 'both', parts: { goose: 1, eject: 1 }, run: 15, hop: 0.8, seconds: 150, reset: 90 },
   { name: 'goose', parts: { goose: 1 }, run: 16, hop: 1.1, seconds: 150, chased: true, crash: 60 },
   { name: 'disco', parts: { disco: 1 }, run: 17, hop: 1.2, seconds: 120, slide: true },
-  { name: 'all', parts: { glove: 1, bar: 1, magnet: 1, eject: 1, goose: 1, disco: 1 }, run: 18, hop: 0.7, seconds: 150, chased: true, slide: true },
+  { name: 'all', parts: { glove: 1, bar: 1, magnet: 1, goose: 1, disco: 1 }, run: 18, hop: 0.7, seconds: 150, chased: true, slide: true },
 ];
 for (const sc of SCENARIOS) if (process.argv.includes('--only') && arg('only') !== sc.name) sc.skip = true;
 
@@ -152,7 +152,7 @@ for (const sc of SCENARIOS) {
 
   const magnet = createMagnet({ taxi, group, mount: drawn.magnetFrame, rock: drawn.rockMagnet, fitted: () => worn('magnet') });
   scene.add(magnet.beam);
-  const ejector = createEjector({ taxi, group, frame: drawn.seatFrame, roofY: TAXI_ROOF_Y, fitted: () => worn('eject'), heightAt, setSeat: drawn.setSeat });
+  const ejector = createEjector({ taxi, group, frame: drawn.seatFrame, fitted: () => worn('eject'), heightAt, setSeat: drawn.setSeat });
   const fares = createFareSystem(makeRng(sc.run + 55), scene, {
     rating: true, quest: () => true, race: () => true, magnet, ejector, dancingAt,
     beatRng: makeRng(sc.run + 57), luggageRng: makeRng(sc.run + 58),

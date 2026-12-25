@@ -8,9 +8,10 @@ import { mirrorBallGeometry } from './mirrorball.js';
 // The shop's fun parts that stand on the taxi's roof: the goose (game/goose.js), the mirror ball
 // (game/disco.js) and the sombrero. Car-local, before TAXI_SCALE, each about its own foot.
 //
-// The back of the roof is one spot, and the goose, the ball and the ejector seat share it: one at a time
-// (Tyler, 2026-12-25; `spot` in game/upgrades.js). The taxi sign keeps the front, and the sombrero goes on
-// top of whatever is there: the goose's head, or the head of whoever is in the seat. The holidays' Santa hat comes off for any of them.
+// The back of the roof is one spot, and the goose and the ball share it: one at a time (Tyler, 2026-12-25; `spot` in game/upgrades.js). The taxi sign keeps the front, and the sombrero goes on
+// top of whatever is there: the goose's head, or the head of whoever is in the ejector seat. The holidays' Santa hat comes off for any of them.
+//
+// The ejector seat stands on the trunk right behind them, and they move up to give it room (`BY_SEAT`).
 
 /** Where the back of the roof is, and the front, along the car. */
 export const ROOF_BACK = -0.42;
@@ -183,6 +184,8 @@ export function gooseJawGeometry() {
 export const DISCO_R = 0.46;
 /** Where its stub stands, by the back edge of the roof, and how far it leans out over the rear window (Tyler's sketch). */
 export const DISCO = Object.freeze({ x: -0.56, tilt: 0.5, up: 0.2 + DISCO_R });
+/** Where the goose stands, and the ball and its lean, with the ejector seat's back at the edge of the roof. */
+export const BY_SEAT = Object.freeze({ goose: -0.12, disco: -0.22, tilt: 0 });
 /** The post it turns on. */
 export const discoPostGeometry = () => join([
   paint(new THREE.CylinderGeometry(0.055, 0.055, 0.3, 12).translate(0, 0.08, 0), 'bumperChrome', FINISH.METAL),

@@ -3514,6 +3514,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     wTraffic.update(1 / 60);
     taxiLock = Math.max(taxiLock, Math.abs(wTraffic.taxi.wheelAngle));
     for (const part of wTraffic.taxiGroup.children) {
+      if (part.name === 'taxi-eject') continue;   // the ejector seat, which faces backward for good
       rigLock = Math.max(rigLock, Math.abs(part.rotation.y));
     }
     for (const car of wTraffic.cars) {
@@ -4199,24 +4200,26 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
     for (const p of PARTS) third.fit([p.id]);
     const bare = third.offer('sold out', dice);
-    // Everything there is room for: the back of the roof holds one of three (Tyler, 2026-12-25).
+    // Everything there is room for: the back of the roof holds one of two, and so does the trunk (Tyler, 2026-12-25).
     const roof = PARTS.filter((p) => p.spot === 'roof').map((p) => p.id);
     const onRoof = () => roof.filter((id) => third.level(id));
+    const onTrunk = () => PARTS.filter((p) => p.spot === 'trunk' && third.level(p.id)).map((p) => p.id).join();
+    const trunk = onTrunk();
     const last = String(onRoof());
     check('garage: a full taxi is only sold what would replace something',
-      roof.length === 3 && last === 'disco' && bare.reroll === null && bare.ids.length === 2 && bare.ids.every((id) => roof.includes(id) && id !== 'disco'), String(bare.ids));
+      last === 'disco' && trunk === 'eject' && bare.reroll === null && String([...bare.ids].sort()) === 'goose,magnet', String(bare.ids));
     third.fit(['goose']);
     const swapped = String(onRoof());
-    third.put({ goose: 1, eject: 1 });
+    third.put({ goose: 1, disco: 1, magnet: 1 });
     const saved = createTaxiParts(store);
     saved.load(true);
     check('garage: buying for a taken spot takes off what was there, and leaves the rest of the car',
-      swapped === 'goose' && String(onRoof()) === 'eject' && saved.level('goose') === 1 && saved.level('disco') === 0
+      swapped === 'goose' && String(onRoof()) === 'disco' && onTrunk() === 'magnet' && saved.level('goose') === 1 && saved.level('disco') === 0
       && third.level('bar') === 1 && third.level('sombrero') === 1
-      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null
+      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ goose: 1 }, 'eject') === null
       && third.offer('next', dice).ids.length === 2);
-    const url = (parts) => { third.load(false); third.put(partsFromUrl(`?parts=${parts}`)); return String(onRoof()); };
-    check('?parts= puts one part on the back of the roof, the last one named', url('all') === 'goose' && url('goose,disco') === 'disco' && url('disco,eject,goose') === 'goose');
+    const url = (parts) => { third.load(false); third.put(partsFromUrl(`?parts=${parts}`)); return `${onRoof()} ${onTrunk()}`; };
+    check('?parts= puts one part on the back of the roof and one on the trunk, the last one named', url('all') === 'goose magnet' && url('goose,disco') === 'disco ' && url('magnet,disco,eject,goose') === 'goose eject');
     clearDay(store, 0, 50);
     const had = loadWeek(store).bank;
     check('garage: the bank pays what it has and no more', spendBank(store, had + 30) === had && loadWeek(store).bank === 0);
