@@ -20,7 +20,7 @@ final class PartsMesh {
     private let magnet: (rig: KitNode, horseshoe: KitNode, mount: KitNode, zap: [KitNode])?
     private let seat: (base: KitNode, spring: KitNode, seat: KitNode, frame: KitNode)?
     private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
-    private let disco: (post: KitNode, ball: KitNode)?
+    private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
     private let hats: (roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)?
     private let beam: [KitNode]
     private(set) var missing: [String] = []
@@ -51,7 +51,7 @@ final class PartsMesh {
            let h = node("taxi-part-goose-head"), let j = node("taxi-part-goose-jaw") {
             goose = (g, [b, n, h, j], over(h), j)
         } else { goose = nil }
-        if let p = node("taxi-part-disco"), let b = node("taxi-part-disco-ball") { disco = (p, b) } else { disco = nil }
+        if let p = node("taxi-part-disco"), let b = node("taxi-part-disco-ball") { disco = (p, b, over(b)) } else { disco = nil }
         if let hat = node("taxi-part-sombrero"), let goose, let disco, let seat {
             hats = (hat, kit.clone(hat, under: goose.head), kit.clone(hat, under: over(disco.ball)), kit.clone(hat, under: seat.frame))
             hats!.roof.position = f3(V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + 0.02, 0))
@@ -69,8 +69,8 @@ final class PartsMesh {
 
     /// `dressRoof`: whether the holiday hat gives way, and where the sign stands for what is behind it
     /// (nil: its own place).
-    var hidesHoliday: Bool { rig.has("goose") || rig.has("eject") || rig.has("disco") || rig.has("sombrero") }
-    var signX: Float? { rig.has("goose") || rig.has("eject") ? Float(ROOF_FRONT) : nil }
+    var hidesHoliday: Bool { rig.has("goose") || rig.has("disco") || rig.has("sombrero") }
+    var signX: Float? { rig.has("goose") || (rig.has("disco") && rig.has("eject")) ? Float(ROOF_FRONT) : nil }
 
     /// Every frame, off the rig: `zap` and `far` are the magnet's two arcs, `sun` (the way to it) and `dark` the ball's light.
     func pose(zap: Magnet.Bolt?, beam far: Magnet.Bolt?, sun: V3, dark: Double) {
@@ -101,6 +101,7 @@ final class PartsMesh {
         }
         if let g = goose {
             for n in g.meshes { show(n, rig.has("goose")) }
+            g.bird.position = f3(rig.gooseRoot)
             g.bird.setEuler(0, rig.goose.yaw, 0)
             let head = rig.gooseHead()
             g.head.position = f3(head.position)
@@ -111,6 +112,8 @@ final class PartsMesh {
         if let d = disco {
             show(d.post, rig.has("disco"))
             show(d.ball, rig.has("disco"))
+            d.rig.position = f3(rig.discoRoot)
+            d.rig.quaternion = fq(rig.discoTurn)
             d.ball.setEuler(0, rig.discoSpin, 0)
         }
         self.dark = dark
@@ -176,7 +179,7 @@ final class PartsMesh {
             let name = "taxi-part-disco-ball"
             if mirrors == nil { mirrors = bake(name).map { MirrorBall($0) } }
             if let mirrors {
-                let turn = multiplyQuaternions(quatEuler(0, 0, DISCO.tilt), quatEuler(0, rig.discoSpin, 0))
+                let turn = multiplyQuaternions(rig.discoTurn, quatEuler(0, rig.discoSpin, 0))
                 out.append(TaxiPatch(name: name, colors: mirrors.colors(multiplyQuaternions(rig.pose().quaternion, turn), sun: sun, dark: dark),
                                      version: version))
             }

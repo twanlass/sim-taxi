@@ -29,7 +29,7 @@ export const REPAIR_ID = 'repair';
  * `does` is the invoice's two short lines. `built` is whether the part works on the street yet: the
  * offer only draws from those, so nothing is sold that does nothing. **Prices are a first guess.**
  * `spot` is a place on the taxi with room for one part (Tyler, 2026-12-25: "One at a time" on the back of the
- * roof). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
+ * roof; the trunk works the same way, for the magnet and the ejector seat). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
  * invoice calls that. A part that was replaced is for sale again.
  */
 export const PARTS = Object.freeze([
@@ -37,8 +37,8 @@ export const PARTS = Object.freeze([
   { id: 'engine', name: 'Hot rod motor', kind: 'useful', cost: 180, does: ['Faster gas,', 'faster Loco'], built: true },
   { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 120, does: ['Hold a drift,', 'bigger boost'], built: true },
   { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 200, does: ['Punches cars', 'out of the way'], built: true },
-  { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 200, does: ['Riders fly off', 'the curb to you'], built: true },
-  { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 150, does: ['Riders sit on', 'top, then launch'], spot: 'roof', short: 'ejector', built: true },
+  { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 200, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet', built: true },
+  { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 150, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector', built: true },
   { id: 'cham', name: 'Chameleon', kind: 'fun', cost: 150, does: ['Cops lose you', 'twice as fast'], built: true },
   { id: 'goose', name: 'Roof goose', kind: 'fun', cost: 90, does: ['Its squawk', 'stuns cops'], spot: 'roof', short: 'goose', built: true },
   { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 60, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco', built: true },

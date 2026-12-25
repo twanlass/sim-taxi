@@ -172,7 +172,7 @@ import { recordRun, lastName, clearScores, loadScores, SHIFT_TABLE } from './gam
 import { loadLocoTuning, saveLocoTuning, clearLocoTuning } from './game/locostash.js';
 import {
   TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK,
-  TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, TAXI_SCALE, TAXI_ROOF_Y,
+  TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, TAXI_SCALE,
 } from './geometry/taxi.js';
 import { createDaylight, DAY_SECONDS } from './game/daylight.js';
 import { createPicker } from './game/pick.js';
@@ -1755,9 +1755,9 @@ scene.add(magnet.beam);
 const MAGNET_SPARK = new THREE.Color(PALETTE.magnetZap);
 markEmissive(magnet.zap, 'flame');
 markEmissive(magnet.beam, 'flame');
-// The ejector seat (shop part `eject`, game/ejector.js): riders ride on the roof, and leave it on fire.
+// The ejector seat (shop part `eject`, game/ejector.js): riders ride on the trunk, and leave it on fire.
 const ejector = createEjector({
-  taxi: traffic.taxi, group: traffic.taxiGroup, frame: traffic.seatFrame, roofY: TAXI_ROOF_Y, fitted: () => wornParts.eject > 0,
+  taxi: traffic.taxi, group: traffic.taxiGroup, frame: traffic.seatFrame, fitted: () => wornParts.eject > 0,
   heightAt, setSeat: traffic.setTaxiSeat,
 });
 scene.add(ejector.stream);

@@ -63,10 +63,10 @@ final class Game {
     /// run's end and the restart. It drives the fare loop's shift; the commands it queues are
     /// answered here (the taxi's part) and handed on through `onFlow` (the screens' part).
     private(set) var flow: RunFlow?
-    /// The shop's parts, fitted and at work (Game/PartsWire.swift).
-    private(set) var parts: PartsWire? = nil
     /// `-wave N` opens Arcade on shift N (the web's `?wave=`), unranked.
     let waves = Waves(timed: true, start: max(1, UserDefaults.standard.integer(forKey: "wave")))
+    /// The shop's parts, fitted and at work (Game/PartsWire.swift).
+    private(set) var parts: PartsWire? = nil
     /// setTimeout's clock for the flow and its cards: ms, advanced by the sim's own steps.
     let timers = Timers()
     /// The pause screen is up: nothing steps (main.js's loop skips the tick while paused).
@@ -326,9 +326,9 @@ final class Game {
             o.forceBank = { [unowned self] in self.story?.bankForced() ?? false }
             o.race = { [unowned self] in self.flow?.riderRace() ?? false }       // L1626
             o.waves = { [unowned self] in self.flow?.wavesForFares() }
+            o.errand = { [unowned self] in self.opening?.visiting() ?? false }
             // main.js `clockHeld`: a rider a robo-taxi has locked on to keeps their clock.
             o.clockHeld = { [unowned self] in self.robotaxis?.claimOf($0) != nil }
-            o.errand = { [unowned self] in self.opening?.visiting() ?? false }
             o.judgeRun = { [unowned self] _ in self.combo.judge() }
             o.reserved = { [unowned self] in self.errands?.parcels.occupiedSpots() ?? [] }   // L1648
             o.santaOn = { [unowned self] in self.weather?.holiday ?? false }                  // L1645: the holidays
@@ -905,7 +905,7 @@ final class Game {
         h.irisTick = { [unowned self] in self.crash?.irisTick() }
         let stills = ["still", "steps", "pickup", "drive"].contains { UserDefaults.standard.object(forKey: $0) != nil }
         // The stills aids stand in for the web's shot mode, which is unranked: no Game Center score.
-        h.unranked = { stills }
+        h.unranked = { stills || dollarStore() }
         newMove = stills ? nil : NewMove(timers: timers, bubble: CoachBubble(onDismiss: {}), onClose: { [unowned self] in
             if let flow = self.flow { self.perform(flow.newMoveClosed()) }
         }, format: formatMult, tier: { max(0, min(4, Int($0.rounded(.down)) - 1)) })   // main.js `comboFlameTier`
@@ -1215,8 +1215,8 @@ final class Game {
         onTick?(dt)
         shell?.update(dt)                                    // L9728, L9895-9925: the tutorial, the depot's line, the order talk
         updateFares(dt)                                      // L9941-10060
-        parts?.afterFares(dt)                                // the magnet, the seat, the goose, the ball
         paintClaims()                                        // main.js L11054: a locked rider's disc and pie go cyan
+        parts?.afterFares(dt)                                // the magnet, the seat, the goose, the ball
         crash?.updateLate(dt)                                // L9896
         updateRouteBand(dt)                                  // L10245-10257
         updateRoboLines(dt)                                  // main.js `updateRoboLines`

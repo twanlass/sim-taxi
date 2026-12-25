@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-// game/ejector.js: the ejector seat (shop part `eject`). Riders ride on the roof, in it: they run, jump,
+// game/ejector.js: the ejector seat (shop part `eject`). Riders ride on the trunk, in it, looking back: they run, jump,
 // somersault and sit, and at the drop-off, from further away than usual, it goes off under them. Up on the
 // spring, over in an arc and down through the roof of the building on their corner. Where the corner has
 // none, they come down on the kerb and walk off (RiderFall.swift).
@@ -25,7 +25,7 @@ private let SINK = 3.0             // units past the roof they carry on, which i
 private let INTO = 5.0             // units in from the kerb corner on each axis
 private let MIN_ROOF = 2.5         // anything lower than this is not a building to go into
 private let PUFF_EVERY = 0.035     // s between puffs of smoke
-private let STOW = 1.4             // rad the seat lies back, to go in under the garage door
+private let STOW = -1.3            // rad the seat folds, face down over the trunk, to go in under the garage door
 private let POP = 1.5              // units, car-local, the seat goes up on its spring
 private let POP_UP = 0.05          // s
 private let POP_HOLD = 0.4
@@ -39,7 +39,7 @@ private let STREAM_TURN = 17.0     // rad/s
 /// geometry/ejectorseat.js `TRAIL`.
 enum TRAIL { static let strands = 3, rings = 30, sides = 5 }
 private let Y = V3(0, 1, 0), X = V3(1, 0, 0)
-/// A seated figure in the seat's frame: its face, +z, to the nose.
+/// A seated figure in the seat's frame: its face, +z, the way the seat's is.
 private let FACE = axisAngle(Y, Double.pi / 2)
 private func smooth(_ t: Double) -> Double { t * t * (3 - 2 * t) }
 
@@ -105,8 +105,9 @@ final class Ejector: RiderHold {
     private var air: Air? = nil
     private var since = Double.infinity, clock = 0.0, wind = 0.0, stow = 0.0, hat = 0.0
     private let forces: CarForces
-    private let bob = PartSpring(k: 260, c: 9, min: -0.13, max: 0.3)
-    private let lean = PartSpring(k: 110, c: 5, min: -0.22, max: 0.22)
+    private let bob = PartSpring(k: 260, c: 9, min: -0.1, max: 0.3)
+    // Hardly at all toward its own back, which has the edge of the roof behind it.
+    private let lean = PartSpring(k: 110, c: 5, min: -0.26, max: 0.04)
     private let sway = PartSpring(k: 110, c: 5, min: -0.22, max: 0.22)
 
     init(taxi: Car, rig: PartsRig, fitted: @escaping () -> Bool, heightAt: @escaping (Double, Double) -> Double) {
@@ -294,8 +295,9 @@ final class Ejector: RiderHold {
             let going = min(1, abs(taxi.v) / 12)
             bob.v -= forces.jolt * 0.3
             bob.step(going * 0.012 * sin(clock * 17), dt)
-            lean.step(forces.along * 0.006, dt)
-            sway.step(forces.side * 0.008, dt)
+            // The other way round to everything else on the car, since the seat is.
+            lean.step(-forces.along * 0.006, dt)
+            sway.step(-forces.side * 0.008, dt)
             let (up, wag) = seatPop(since)
             stow += ((taxi.staged ? 1 : 0) - stow) * (1 - exp(-dt * 4))
             hat += ((rider?.sat == true ? 1 : 0) - hat) * (1 - exp(-dt * 14))

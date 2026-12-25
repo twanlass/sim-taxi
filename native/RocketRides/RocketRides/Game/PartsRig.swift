@@ -28,7 +28,7 @@ enum MAGNET {
     static let zapShapes = 8
 }
 /// geometry/ejectorseat.js `SEAT`, `SEAT_COIL`.
-enum SEAT { static let x = -0.4, rest = 0.24, hipX = 0.02, hipY = 0.42, top = 1.2, coilFrom = 0.07 }
+enum SEAT { static let x = -1.46, y = 1.535, rest = 0.3, hipX = 0.02, hipY = 0.42, top = 1.2, coilFrom = 0.07 }
 private let SEAT_TURNS = 5.0, SEAT_WIRE_R = 0.045
 /// `seatSqueeze`: how flat the wire has to go for the turns to fit in `length` of coil.
 func seatSqueeze(_ length: Double) -> Double { min(1, length / (SEAT_TURNS * SEAT_WIRE_R * 2)) }
@@ -37,6 +37,8 @@ enum GOOSE { static let size = 1.25, neckX = 0.2, neckY = 0.5, rest = 0.68, leav
 let DISCO_R = 0.46
 enum DISCO { static let x = -0.56, tilt = 0.5, up = 0.2 + DISCO_R }
 let ROOF_BACK = -0.42, ROOF_FRONT = 0.2
+/// Where they stand with the ejector seat's back at the edge of the roof.
+enum BY_SEAT { static let goose = -0.12, disco = -0.22, tilt = 0.0 }
 /// geometry/taxi.js `TAXI_ROOF_Y`, `BODY_TOP` and `damage.hoodX`, on the street taxi (streettaxi.js).
 let TAXI_ROOF_Y = 2.122
 private let HOOD_TOP = 1.5, HOOD_X = 0.86
@@ -187,7 +189,9 @@ final class PartsRig {
     // --- The ejector seat on its spring ---
     /// `setSeat`: units up off its rest, radians back and to the right, and 0..1 of a rider under the hat.
     var seat = (up: 0.0, lean: 0.0, sway: 0.0, hat: 0.0)
-    static let seatRoot = V3(SEAT.x, TAXI_ROOF_Y, 0)
+    static let seatRoot = V3(SEAT.x, SEAT.y, 0)
+    /// It faces off the back of the car, so its whole frame is turned round.
+    static let seatRound = quatEuler(0, Double.pi, 0)
     /// `placeSeat`: the seat off its plate and how it is turned, and the coil's curve and squeeze.
     func placeSeat() -> (position: V3, turn: Q4, coil: FlexCurve, deep: Double) {
         let h = SEAT.rest + seat.up
@@ -201,13 +205,15 @@ final class PartsRig {
     /// A point in the seat's frame to the world, and the frame's turn there.
     func seatToWorld(_ v: V3) -> (at: V3, turn: Q4) {
         let s = placeSeat()
-        return (toWorld(applyQuaternion(v, s.turn) + s.position + PartsRig.seatRoot), multiplyQuaternions(pose().quaternion, s.turn))
+        let at = applyQuaternion(applyQuaternion(v, s.turn) + s.position, PartsRig.seatRound) + PartsRig.seatRoot
+        return (toWorld(at), multiplyQuaternions(multiplyQuaternions(pose().quaternion, PartsRig.seatRound), s.turn))
     }
     /// The sombrero in the seat's frame: hung on the headrest, or on the head of whoever is sitting there.
     var seatHat: V3 { V3(-0.3 + 0.32 * seat.hat, SEAT.top - 0.12 + 0.6 * seat.hat, 0) }
 
     // --- The goose ---
     var goose = GoosePose()
+    var gooseRoot: V3 { V3(has("eject") ? BY_SEAT.goose : ROOF_BACK, TAXI_ROOF_Y, 0) }
     /// Its head: where it is off the neck's root, and how it is turned.
     func gooseHead() -> (position: V3, look: Double, scale: Double) {
         (V3(cos(goose.pitch) * goose.neck, sin(goose.pitch) * goose.neck, 0), (1 - goose.level) * goose.pitch, goose.head)
@@ -229,7 +235,7 @@ final class PartsRig {
         let (at, look, scale) = gooseHead()
         let bird = quatEuler(0, goose.yaw, 0)
         let q = multiplyQuaternions(bird, quatEuler(0, 0, look))
-        let root = V3(ROOF_BACK, TAXI_ROOF_Y, 0)
+        let root = gooseRoot
         let neck = V3(GOOSE.neckX, GOOSE.neckY, 0)
         let tip = applyQuaternion(V3(0.5, -0.05, 0) * scale, quatEuler(0, 0, look)) + at + neck
         let p = pose()
@@ -239,7 +245,9 @@ final class PartsRig {
 
     // --- The mirror ball ---
     var discoSpin = 0.0
+    var discoRoot: V3 { V3(has("eject") ? BY_SEAT.disco : DISCO.x, TAXI_ROOF_Y, 0) }
+    var discoTurn: Q4 { quatEuler(0, 0, has("eject") ? BY_SEAT.tilt : DISCO.tilt) }
     func discoBall() -> V3 {
-        toWorld(applyQuaternion(V3(0, DISCO.up, 0), quatEuler(0, 0, DISCO.tilt)) + V3(DISCO.x, TAXI_ROOF_Y, 0))
+        toWorld(applyQuaternion(V3(0, DISCO.up, 0), discoTurn) + discoRoot)
     }
 }

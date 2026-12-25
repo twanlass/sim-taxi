@@ -6,17 +6,19 @@ import { color } from '../palette.js';
 import { flexible } from './flex.js';
 
 // The ejector seat (shop part `eject`, game/ejector.js): a red bucket seat on a big coil spring, bolted to
-// the back of the taxi's roof, and what goes off under it. It was a hatch in the roof first (Tyler,
-// 2026-12-25: "it should be a seat and riders should sit on the roof").
+// the trunk and facing backward, and what goes off under it. It has been a hatch in the roof and a seat on
+// it (Tyler, 2026-12-25: "put the seat on a trunk mount; maybe have passengers face backward too").
 //
-// Car-local, before TAXI_SCALE, +x the nose. Sized for the people, who are cartoon big: a rider's hips are
+// In its own frame, before TAXI_SCALE: +x is the way the seat faces, which is off the back of the car
+// (geometry/taxi.js turns the lot round). Sized for the people, who are cartoon big: a rider's hips are
 // about as wide as the seat.
 
 /**
- * Where the seat stands along the roof, how high its underside is over the roof at rest, where a rider's
- * hips go off that, and the top of the headrest, for a hat.
+ * Where the seat stands along the car and the lid under it, car-local; how high its underside is over that
+ * at rest, where a rider's hips go off it, and the top of the headrest, for a hat. As far back as the flat
+ * of the lid goes: any further forward and the rockets on its back are through the rear window.
  */
-export const SEAT = Object.freeze({ x: -0.4, rest: 0.24, hipX: 0.02, hipY: 0.42, top: 1.2 });
+export const SEAT = Object.freeze({ x: -1.46, y: 1.535, rest: 0.3, hipX: 0.02, hipY: 0.42, top: 1.2 });
 
 // `bakeColor` recomputes the normals per face, so the curve has to be put back after it.
 const paint = (g, name, finish) => softenNormals(setFinish(bakeColor(g, color(name)), finish), 40);
@@ -28,13 +30,13 @@ const join = (parts) => {
 };
 const box = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 3, r);
 
-/** The plate on the roof, its bolts, and the cup the spring stands in. */
+/** The plate on the trunk lid, sunk in enough to meet it where it curves, its bolts, and the cup the spring stands in. */
 export function seatBaseGeometry() {
-  const parts = [paint(box(0.78, 0.06, 0.84, 0.028).translate(0, 0.03, 0), 'partSteel', FINISH.METAL)];
-  const cup = [[0.3, 0.05], [0.3, 0.1], [0.285, 0.115], [0.265, 0.115], [0.255, 0.1], [0.25, 0.07], [0.0001, 0.07]];
+  const parts = [paint(box(0.5, 0.13, 0.84, 0.028).translate(0, -0.005, 0), 'partSteel', FINISH.METAL)];
+  const cup = [[0.29, 0.05], [0.29, 0.1], [0.28, 0.115], [0.265, 0.115], [0.255, 0.1], [0.25, 0.07], [0.0001, 0.07]];
   parts.push(paint(new THREE.LatheGeometry(cup.map(([x, y]) => new THREE.Vector2(x, y)), 24), 'partIron', FINISH.METAL));
-  for (const x of [-0.31, 0.31]) {
-    for (const z of [-0.34, 0.34]) {
+  for (const x of [-0.18, 0.18]) {
+    for (const z of [-0.35, 0.35]) {
       parts.push(paint(new THREE.SphereGeometry(0.04, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(x, 0.058, z), 'partIron', FINISH.METAL));
     }
   }
@@ -97,7 +99,7 @@ export function tongueGeometry(r, len) {
 }
 
 /**
- * The bang under the seat: a ring of tongues thrown out over the roof, long and short by turns, about a
+ * The bang under the seat: a ring of tongues thrown out over the trunk, long and short by turns, about a
  * ball of fire. `fat` 1 is the outside of it, less is the hotter one inside.
  */
 export function blastGeometry(fat) {

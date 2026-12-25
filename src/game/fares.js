@@ -1026,9 +1026,9 @@ export function createFareSystem(rng, scene, {
   // frame; true stops their countdown where it stands, false lets it run on from there.
   clockHeld = () => false,
   // The rider magnet (game/magnet.js), or null: it stands in for the run to the door and the hop out, and
-  // reaches further than the corner. With the seat on as well it is only the reach: they ride in the seat.
+  // reaches further than the corner.
   magnet = null,
-  // The ejector seat (game/ejector.js), or null: they ride on the roof, and are fired off it from further away.
+  // The ejector seat (game/ejector.js), or null: they ride on the trunk, and are fired off it from further away.
   ejector = null,
   // (x, z) => whether the disco ball is near enough to dance to (game/disco.js), or null.
   dancingAt = null,
@@ -1999,7 +1999,7 @@ export function createFareSystem(rng, scene, {
     // them, off the kerb corner it has been waiting on and across to the roof. Nothing is created
     // or destroyed at the hand-off, which is the point: it is the same clock, visibly moving.
     fare.slot.marker.beginTransfer();
-    // Into the seat on the roof or off the kerb by the rider magnet, and the door stays shut.
+    // Into the ejector seat or off the kerb by the rider magnet, and the door stays shut.
     const takes = [ejector, magnet].find((part) => part?.on());
     if (takes && !fare.scripted && fare.slot.passenger.standing) {
       fare.held = takes;
@@ -2067,7 +2067,7 @@ export function createFareSystem(rng, scene, {
     if (at === -1) return false;
     const { slot } = exits[at];
     exits.splice(at, 1);
-    beginExit(slot, ride.dropoff, car);
+    beginExit(slot, ride.dropoff, car, { own: false });
     return true;
   }
 
@@ -2159,13 +2159,15 @@ export function createFareSystem(rng, scene, {
    *
    * `hold` is the robber: they get to the kerb and stop there rather than fading, and this returns
    * a handle on the figure (null otherwise) that the arrest poses and lets go of — game/arrest.js.
+   *
+   * `own` is false for a rider leaving a robo-taxi, which has none of the taxi's parts.
    */
-  function beginExit(slot, target, taxiCar, { hold = false } = {}) {
+  function beginExit(slot, target, taxiCar, { hold = false, own = true } = {}) {
     place(slot.passenger, target.i, target.j);
     // Switched off, they drop off the back and walk from where they land.
     // With the ejector seat they go up instead.
-    let drop = magnet?.release(slot.passenger.standing, homeOf(slot)) ?? null;
-    if (!hold && ejector?.on() && slot.passenger.standing) {
+    let drop = (own && magnet?.release(slot.passenger.standing, homeOf(slot))) || null;
+    if (own && !hold && ejector?.on() && slot.passenger.standing) {
       const centre = intersectionCentre(target.i, target.j);
       const corner = cornerFor(target.i, target.j);
       const inward = { x: Math.sign(corner.x - centre.x), z: Math.sign(corner.z - centre.z) };

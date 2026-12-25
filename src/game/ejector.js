@@ -7,8 +7,8 @@ import { createCarForces, createSpring } from './partsprings.js';
 import { landRider, putFigure, walkItOff } from './riderfall.js';
 
 /**
- * The ejector seat (shop part `eject`). Riders ride on the roof, in it. Tyler, 2026-12-25: "it should be a
- * seat and riders should sit on the roof. Have them run, jump, and flip, then land on the seat on pickup.
+ * The ejector seat (shop part `eject`). Riders ride on the trunk, in it, looking back the way they came
+ * (Tyler, 2026-12-25: "put the seat on a trunk mount; maybe have passengers face backward too"). "Have them run, jump, and flip, then land on the seat on pickup.
  * Then dropoff make it more dramatic like a little flame explosion under the seat, big spring as the seat
  * pops up then a little air stream trail behind the rider as they fly away. Have them go higher too."
  *
@@ -41,7 +41,7 @@ const INTO = 5;              // units in from the kerb corner on each axis: abou
 const MIN_ROOF = 2.5;        // anything lower than this is not a building to go into
 const PUFF_EVERY = 0.035;    // s between puffs of smoke
 
-const STOW = 1.4;            // rad the seat lies back, to go in under the garage door
+const STOW = -1.3;           // rad the seat folds, face down over the trunk, to go in under the garage door
 
 const POP = 1.5;             // units, car-local, the seat goes up on its spring
 const POP_UP = 0.05;         // s
@@ -57,7 +57,7 @@ const STREAM_TURN = 17;       // rad/s
 
 const Y = new THREE.Vector3(0, 1, 0);
 const X = new THREE.Vector3(1, 0, 0);
-/** A seated figure in the seat's frame: its face, +z, to the nose. */
+/** A seated figure in the seat's frame: its face, +z, the way the seat's is. */
 const FACE = new THREE.Quaternion().setFromAxisAngle(Y, Math.PI / 2);
 const smooth = (t) => t * t * (3 - 2 * t);
 
@@ -81,12 +81,11 @@ export function blastSize(t) {
  * @param taxi      the taxi's car object
  * @param group     the drawn taxi
  * @param frame     the seat, which a rider sits in the frame of (geometry/taxi.js `seatFrame`)
- * @param roofY     the roof's height, car-local
  * @param fitted    () => whether the seat is on
  * @param heightAt  (x, z) => how tall the city is there (game/sightline.js)
  * @param setSeat   ({ up, lean, sway, hat }) => the drawn seat on its spring
  */
-export function createEjector({ taxi, group, frame = group, roofY = 2.1, fitted = () => false, heightAt = () => 0, setSeat = () => {} }) {
+export function createEjector({ taxi, group, frame = group, fitted = () => false, heightAt = () => 0, setSeat = () => {} }) {
   const listeners = { sit: [], launch: [], puff: [], land: [] };
   const tell = (what, ...args) => { for (const cb of listeners[what]) cb(...args); };
   let rider = null;          // { person, home, from, at, yaw, t, sat }
@@ -97,8 +96,9 @@ export function createEjector({ taxi, group, frame = group, roofY = 2.1, fitted 
   let stow = 0;
   let hat = 0;
   const forces = createCarForces(taxi, group);
-  const bob = createSpring({ k: 260, c: 9, min: -0.13, max: 0.3 });
-  const lean = createSpring({ k: 110, c: 5, min: -0.22, max: 0.22 });
+  const bob = createSpring({ k: 260, c: 9, min: -0.1, max: 0.3 });
+  // Hardly at all toward its own back, which has the edge of the roof behind it.
+  const lean = createSpring({ k: 110, c: 5, min: -0.26, max: 0.04 });
   const sway = createSpring({ k: 110, c: 5, min: -0.22, max: 0.22 });
 
   const twoTone = (name, shapes) => {
@@ -120,7 +120,7 @@ export function createEjector({ taxi, group, frame = group, roofY = 2.1, fitted 
   const { holder: flame, parts: tongues } = twoTone('eject-flame', [tongueGeometry(0.42, 2.1), tongueGeometry(0.24, 1.3)]);
   flame.position.set(0, PERSON_HIP * 0.95, -0.12);
   const { holder: blast, parts: bangs } = twoTone('eject-blast', [blastGeometry(1), blastGeometry(0.62)]);
-  blast.position.set(SEAT.x, roofY, 0);
+  blast.position.set(SEAT.x, SEAT.y, 0);
   blast.visible = false;
   for (const m of bangs) m.userData.pickable = 'taxi';
   group.add(blast);
@@ -365,8 +365,9 @@ export function createEjector({ taxi, group, frame = group, roofY = 2.1, fitted 
         const going = Math.min(1, Math.abs(taxi.v) / 12);
         bob.v -= jolt * 0.3;
         bob.step(going * 0.012 * Math.sin(clock * 17), dt);
-        lean.step(push * 0.006, dt);
-        sway.step(side * 0.008, dt);
+        // The other way round to everything else on the car, since the seat is.
+        lean.step(-push * 0.006, dt);
+        sway.step(-side * 0.008, dt);
         const { up, wag } = seatPop(since);
         stow += ((taxi.staged ? 1 : 0) - stow) * (1 - Math.exp(-dt * 4));
         hat += ((rider?.sat ? 1 : 0) - hat) * (1 - Math.exp(-dt * 14));
