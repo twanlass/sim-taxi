@@ -52,6 +52,7 @@ import { createBridge, jointParts } from '../src/geometry/bridge.js';
 import { createBuildings } from '../src/city/buildings.js';
 import { createProps } from '../src/city/props.js';
 import { createGarage } from '../src/city/garage.js';
+import { createGarageRoom, ROOM_VIEW } from '../src/geometry/garageroom.js';
 import { createBurgerJoint } from '../src/city/burgerjoint.js';
 import { createVetClinic } from '../src/city/vetclinic.js';
 import { createDonutShop } from '../src/city/donutshop.js';
@@ -319,6 +320,15 @@ function scanCity(seed, verbose) {
     `${fights.length} found${listing(describeZFighting(fights, verbose ? 100 : 6))}`);
 }
 
+/** The inside of the garage, with its lift up, from the one direction its own camera looks. */
+function scanRoom() {
+  const { group, lift } = createGarageRoom();
+  lift.position.y = 1.5;
+  const fights = findZFighting(group, { view: ROOM_VIEW });
+  check('garage room: no coplanar surfaces fighting', fights.length === 0,
+    `${fights.length} found${listing(describeZFighting(fights, 12))}`);
+}
+
 function scanModel(entry, verbose) {
   const { object } = entry.build(makeRng(7));
   // A landmark is built where it stands and never turns; anything else can face any way.
@@ -344,6 +354,7 @@ if (model) {
   selfTest();
   for (const s of SEEDS) scanCity(s, false);
   for (const s of SEEDS) checkRouteBandFolds(s);
+  scanRoom();
   for (const entry of CATALOG) scanModel(entry, false);
 }
 

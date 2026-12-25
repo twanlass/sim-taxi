@@ -89,6 +89,8 @@ src/
     cashtrail.js        banknotes out of the back of a boosting getaway
     cashstack.js        the pile of notes beside the cash counter, and its sway in corners
     opening.js          the opening vignette: camera onto the garage door, door up, taxi out
+    garageroom.js       a visit to the garage shop: the room, the lift, trying parts on, paying
+    garagecards.js      its menu: the hand of upgrade cards (garagebill.js is the paper invoice)
     drivethru.js        who pulls into the burger joint, what they do in there, how they leave
     burgerrun.js        the secret: a tap on the joint sends the taxi through it for a splash of boost
     runend.js           the run-end blackout: stats counted out, then initials, then the table

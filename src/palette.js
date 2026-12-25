@@ -1912,3 +1912,25 @@ export function jitterColor(base, rng, { h = 0.01, s = 0.05, l = 0.06 } = {}) {
 }
 
 export const BUILDING_COLORS = ['concrete', 'pale', 'tan', 'brick', 'glass', 'slate'];
+
+/**
+ * Inside the garage (geometry/garageroom.js): the room the shop is sold in. The company's yellow and
+ * the chequer come from the depot's own keys above, so the inside belongs to the outside; what is here
+ * is only what the street never sees. Grey-blue shadows and one warm floor light, so the yellow taxi on
+ * the lift is the brightest thing in the frame.
+ */
+export const GARAGE_ROOM = Object.freeze({
+  floor: '#7E838A', joint: '#5A5E65', oil: '#3A3B40', oilWet: '#26272B', tread: '#5C6067',
+  wall: '#4C5462', wallSide: '#434B59', skirting: '#2F343C',
+  hazard: '#F5C130', hazardDark: '#26292F',
+  doorSlat: '#B4B9C0', doorBack: '#25282E', drum: '#3E434B', street: '#FFF1D8', sunSpill: '#FFB868',
+  neon: '#38C6FF', neonCore: '#D6F4FF', neonFill: '#0E4F73', neonOff: '#5D6A75',
+  red: '#D8301F', redDark: '#93241C', steel: '#B7BDC6', iron: '#33373D', rubber: '#1D1F23', chrome: '#DDE3EA',
+  blue: '#2F6FD0', blueDark: '#2559A8', zinc: '#A7B0B8',
+  wood: '#8A6B48', woodDark: '#3E2E20', frame: '#6B4A2C', cork: '#C08A52', handle: '#C98B46',
+  paper: '#F7F3E8', paperYellow: '#FFE063', paperGreen: '#CFE6D2', ink: '#1B1C20', inkRed: '#D8352A', sky: '#9FD0FF',
+  plateOrange: '#E8792B', plateTeal: '#1F7F78', plateCream: '#FBF3DC', wrap: '#B98A55', cup: '#D9DFE6',
+  can: '#2D7FD6',
+  // The lamp over the lift, and the mist the chameleon paint goes on in.
+  lamp: '#FFF0D6', smoke: '#D9DCE2', dust: '#F2E6CF', mist: ['#7D5CFF', '#38C6FF', '#5BE3A1', '#FF6FC2'],
+});
