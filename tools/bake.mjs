@@ -43,7 +43,7 @@ const GAP_FRAMES = 240; // 4 s at ?fixedstep
 // would take them out of the kit (66 draws against 64, 2026-12-15). The graveyard wall's rubble
 // (game/wallbreak.js) is the same: two empty pools until the taxi goes through the wall.
 const MOVES_LATER = new Set(['truckBoxes', 'streetProps', 'garbage', 'drawbridge', 'lampPosts', 'lampHeads', 'depotWindows', 'Mesh', 'skid-marks', 'wet-tracks',
-  'graveyard-wall-rubble',
+  'turf-tracks', 'graveyard-wall-rubble',
   // The open and the camper bodies: a run whose traffic rolled none of a kind has it standing at nothing,
   // and a snowy or holiday city, which rolls its own, would then swap the live mesh for that (kit.mjs).
   'carConvertible', 'carConvertibleInterior', 'carWestfalia']);

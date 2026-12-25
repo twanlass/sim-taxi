@@ -3039,6 +3039,28 @@ carry the body pose. Ported in the cloud, **uncompiled**.
 sagitta lift, as traffic.js does ([traffic.md](traffic.md#the-taxis-suspension)). Ported in the
 cloud, **uncompiled**.
 
+## The lawn under the tyres (port of #991)
+
+`TaxiFx.turfTyres` is main.js `turfTyres`, called between the pond and the dust: ruts in a third
+mark pool (`turf-tracks`, `TaxiFx.makeTurfTracks`; `SkidMarks.add` takes the mark's `y` now, so a
+rut lies on the lawn a kerb up), clods and clippings in `Game/Turf.swift` (game/turf.js, the rng drawn
+in the same order, `citySeed + 79`), the treads' mud printed on the road off a lawn (`onRoad` from
+the free-drive collider), soil-coloured dust a kerb up, and `Car.rough`, which `TrafficUpdate.swift`
+reads in the road-bump block as traffic.js does. Off in snow deeper than 0.3 (`snowLevel`).
+
+**The lawns are a bake, not a port.** The web's `onGrass` rasterises every surface the lawn shader
+paints out of the built scene (city/grass.js `lawnMask`) and ORs in the hand-listed lawns, which the
+app cannot rebuild. `tools/lawnstate.mjs` samples the answer off the live game at the centre of every
+cell of `lawnMask`'s own 0.25 grid and merges it into ambient.json as `turf` (row runs) with the
+turf's palette colours; `LawnMap` reads it. Re-run it after a seed change.
+
+**The kit was grafted, not re-baked.** A full `tools/kit.mjs` run would bring in every web change
+since the last bake (#998's candy cane, #999's cash pile, #1002), which the app has no code to pose
+and would draw standing. `tools/kitgraft.mjs --names turf,turf-tracks` loads the kit's own city and
+run, dumps just those two pools and grafts them under a visible `graft-turf` group in the committed
+kit; the next full bake carries them the ordinary way (`turf-tracks` is in bake.mjs `MOVES_LATER`).
+`graft` moved from kit.mjs to rrsc.mjs for it. Ported in the cloud, **uncompiled**.
+
 ## Not ported: the heat getaway
 
 The web's robbery getaway is a heat chase since 2026-12-24
