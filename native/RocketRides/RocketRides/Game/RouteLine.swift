@@ -5,7 +5,7 @@ import simd
 // path itself is Route.swift's (`routePath`, `trimPathFrom`); this is the band's triangles and the
 // uniforms its shader reads. The web rewrites a BufferGeometry each frame with three attributes,
 // `position`, `aDist` (distance along the path) and `aSide` (+1 / −1 across it); here those are a
-// DynamicGeometry named `route-line`, with `aDist`/`aSide` carried in the colour channel, and the
+// DynamicGeometry named `route-line`, with `aDist`/`aSide`/`aPinch` carried in the colour channel, and the
 // fragment shader is Shaders.metal's flag 131072 (`routeNodeMaterial`, the GPU path).
 
 private let WIDTH = ROAD_W / 2 * 0.85
@@ -22,6 +22,12 @@ private let GRAB_WIDEN = 0.3
 let BAND_HALF_WIDTHS = [HALF_WIDTH, HALF_WIDTH * (1 + GRAB_WIDEN)]
 private let GRAB_RISE = 0.06
 private let GRAB_FALL = 0.18
+
+/// `?candycane=classic` (launch argument `-candycane classic`): Santa's band wears the clock like any
+/// other fare's.
+let CANDY_BAND = UserDefaults.standard.string(forKey: "candycane") != "classic"
+/// A floor for `pinch`, where `cutLoops` gathers the inside edge onto one point.
+private let MIN_PINCH = 1e-3
 
 private struct Off { var x: Double; var z: Double }
 
@@ -95,6 +101,9 @@ private func bandOffsets(_ path: [PathPoint], _ halfWidth: Double) -> [(pos: Off
 
 struct BandVertex {
     var k: Int; fileprivate var o: Off; var side: Double
+    /// How long the quad is along this vertex's own edge, against its longer edge: weighted by it,
+    /// distance runs straight across a bend instead of kinking at the quad's diagonal.
+    var pinch = 1.0
     var ox: Double { o.x }
     var oz: Double { o.z }
 }
@@ -106,11 +115,15 @@ func bandTriangles(_ path: [PathPoint], _ halfWidth: Double) -> [[BandVertex]] {
     func area(_ p: Off, _ q: Off, _ r: Off) -> Double { (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x) }
     var tris: [[BandVertex]] = []
     for k in 0..<max(0, path.count - 1) {
-        let A = BandVertex(k: k, o: offsets[k].pos, side: 1)
-        let B = BandVertex(k: k + 1, o: offsets[k + 1].pos, side: 1)
-        let C = BandVertex(k: k + 1, o: offsets[k + 1].neg, side: -1)
-        let D = BandVertex(k: k, o: offsets[k].neg, side: -1)
+        var A = BandVertex(k: k, o: offsets[k].pos, side: 1)
+        var B = BandVertex(k: k + 1, o: offsets[k + 1].pos, side: 1)
+        var C = BandVertex(k: k + 1, o: offsets[k + 1].neg, side: -1)
+        var D = BandVertex(k: k, o: offsets[k].neg, side: -1)
         let (a, b, c, d) = (at(A), at(B), at(C), at(D))
+        let inner = jsHypot(b.x - a.x, b.z - a.z), outer = jsHypot(c.x - d.x, c.z - d.z)
+        let longest = max(inner, outer, 1e-6)
+        A.pinch = max(inner / longest, MIN_PINCH); B.pinch = A.pinch
+        C.pinch = max(outer / longest, MIN_PINCH); D.pinch = C.pinch
         if area(a, b, c) * area(a, c, d) >= 0 { tris.append([A, B, C]); tris.append([A, C, D]) }
         else { tris.append([A, B, D]); tris.append([B, C, D]) }
     }
@@ -124,7 +137,7 @@ final class RouteLine {
         var color = hexLinear("#FFE873")   // PALETTE.routeLine
         var opacity = ROUTE_OPACITY
         var length = 1.0, headGap = ROUTE_HEAD_GAP, fadeHead = FADE_HEAD, fadeTail = FADE_TAIL
-        var time = 0.0, reveal = 0.0, grab = 0.0, grabDist = 0.0, stop = 1e9, chevron = 0.0
+        var time = 0.0, reveal = 0.0, grab = 0.0, grabDist = 0.0, stop = 1e9, chevron = 0.0, candy = 0.0
     }
     private(set) var u = Uniforms()
     private(set) var visible = false
@@ -141,6 +154,9 @@ final class RouteLine {
 
     func setColor(_ hex: String) { u.color = hexLinear(hex) }
     func setChevrons(_ on: Bool) { u.chevron = on ? 1 : 0 }
+    /// Red and white candy cane stripes for Santa's trip; paint the band white with it. The renderer
+    /// also lays it down `normal` rather than added (`Renderer.additive`).
+    func setCandy(_ on: Bool) { u.candy = on ? 1 : 0 }
     func setOpacity(_ v: Double) { u.opacity = v }
     func setGrab(_ held: Bool, _ at: Double? = nil) { grabWant = held ? 1 : 0; if let at { grabAt = at } }
     func replaySweep() { revealElapsed = 0; revealSpeed = 0 }
@@ -187,7 +203,7 @@ final class RouteLine {
             for v in tri {
                 let x = pts[v.k].x + v.o.x, z = pts[v.k].z + v.o.z
                 g.positions += [Float(x), Float(Y + deckHeightAt(x, z).y), Float(z)]
-                g.colors += [Float(s[v.k]), Float(v.side), 0]
+                g.colors += [Float(s[v.k] * v.pinch), Float(v.side), Float(v.pinch)]
             }
         }
         geometry = g

@@ -1297,7 +1297,12 @@ final class Game {
         let live = !fares.state.gameOver && taxi.pendingTarget == nil   // steerLive (L2514), the parts that exist
         if live, let guide = steerGuide(dt), let path = guide.path {
             // paintRouteBand (L4545): the directed job's urgency colour, or the taxi's yellow.
-            if let job = fares.directed() { routeLine.setColor(fares.colorOf(job)) } else { routeLine.setColor("#FFE873") }
+            // Santa's trip is a candy cane, its stripes multiplied into a white band.
+            let candy = CANDY_BAND && (fares.job()?.santa ?? false)
+            routeLine.setCandy(candy)
+            if candy { routeLine.setColor("#FFFFFF") }
+            else if let job = fares.directed() { routeLine.setColor(fares.colorOf(job)) }
+            else { routeLine.setColor("#FFE873") }
             routeLine.setChevrons(true)                       // ROUTE_CHEVRONS
             routeLine.update(pendingTarget: guide.target, owner: guide.rider, path: path, dt)
         } else {
@@ -1518,7 +1523,7 @@ final class Game {
             let a = SIMD4<Float>(Float(u.length), Float(u.headGap), Float(u.fadeHead), Float(u.fadeTail))
             let b = SIMD4<Float>(Float(u.time), Float(u.reveal), Float(u.grab), Float(u.grabDist))
             let c = SIMD4<Float>(u.color, Float(u.opacity))
-            let d = SIMD4<Float>(Float(u.stop), Float(u.chevron), 0, 0)
+            let d = SIMD4<Float>(Float(u.stop), Float(u.chevron), Float(u.candy), 0)
             band.params = [a, b, c, d]
         }
         if let band = kit.node("route-line") {

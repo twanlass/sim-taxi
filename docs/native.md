@@ -3083,6 +3083,19 @@ handed the car back one), so the older scenarios say something again too: they s
 fractions of a second on Story's rider clocks, now whole seconds as the web's. What still differs is the
 boarding figure by 0.006, which is the new taxi body's door.
 
+## The cash pile (port of #999) and the candy cane route (port of #998)
+
+`CashStack.swift` is the pile's motion and projection, answering with flat strips; `CashStackView.swift` draws
+them in a SwiftUI `Canvas`, once beside the counter and once over the whole screen for the notes in the air. It is
+fed the game's clock from `GameBridge`, so it holds with the game. 2,404 frames of the motion match the web to 0.01 of
+a pixel, **compiled on Linux**; the drawing has not been compiled. `=side` is not ported.
+
+The candy cane is `RouteLine.setCandy`, on while `fares.job()` is Santa: `uCandy` rides in `pond.z` to the band's
+branch in Shaders.metal, and `Renderer.additive` swaps the band's draw to its `normal` twin, built with the others at
+boot. Every band carries `pinch` in the colour's third channel now, so the arrowheads cross a bend unbroken too. The manhole
+covers' drop under the band is geometry and arrives with the next bake. `-candycane classic` paints him the clock's
+colour. The shader is **uncompiled**.
+
 ## Compiling the logic in the cloud
 
 A cloud container has no Xcode, but everything without UIKit or Metal in it compiles there with Swift's own

@@ -291,7 +291,7 @@ do {
                         ("near", near == nil ? .null : .a([r(near!.dist), r(near!.along), r(near!.x), r(near!.z), r(near!.total)])),
                         ("at", .a([r(at.x), r(at.z), r(at.along), r(at.total)])),
                         ("cut", cut == nil ? .null : .a([.i(cut!.at), .i(cut!.path.count), r(cut!.path[0].x), r(cut!.path[0].z)])),
-                        ("tris", .a(BAND_HALF_WIDTHS.map { w in .a(bandTriangles(pts, w).flatMap { $0 }.map { v in .a([.i(v.k), r(v.ox), r(v.oz), r(v.side)]) }) })),
+                        ("tris", .a(BAND_HALF_WIDTHS.map { w in .a(bandTriangles(pts, w).flatMap { $0 }.map { v in .a([.i(v.k), r(v.ox), r(v.oz), r(v.side), r(v.pinch)]) }) })),
                     ])))
                 }
                 emit(row)

@@ -706,6 +706,10 @@ final class Renderer {
             _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
             if weatherOn { _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, mrt: false, mirror: true) }
         }
+        // ...and the route band's `normal` twin, which it wears as a candy cane (`additive`).
+        for it in kitItems.values where it.d.name == "route-line" && it.d.blending == 2 {
+            _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: false, colorWrite: it.d.colorWrite != false)
+        }
         closeArchive()
         if lite && cull { for it in every { tile(it) } }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
@@ -813,6 +817,12 @@ final class Renderer {
         var kill = feats & 8 != 0
         c.setConstantValue(&kill, type: .bool, index: 10)
         return c
+    }
+
+    /// Is this draw added to what is under it? As its material says, except the route band as a candy
+    /// cane (`uCandy`, pond.z): added to a sunlit road its red came out salmon.
+    private static func additive(_ it: Item, _ u: DrawU) -> Bool {
+        it.d.blending == 2 && !(u.flags & 131072 != 0 && u.pond.z > 0.5)
     }
 
     /// `mirror`: the wet ground's reflection pass (its own single-sampled target); everything else is
@@ -1511,7 +1521,7 @@ final class Renderer {
             if let runs, runs.isEmpty { continue }
             var uu = u
             let blended = it.d.transparent || u.flags & Renderer.FADED != 0
-            let pipe = try! self.pipe(mask: it.mask, gloss: it.gloss, feats: it.feats | (Item.kills(u) ? 8 : 0), blend: blended, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
+            let pipe = try! self.pipe(mask: it.mask, gloss: it.gloss, feats: it.feats | (Item.kills(u) ? 8 : 0), blend: blended, additive: Renderer.additive(it, u), colorWrite: it.d.colorWrite != false)
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
             // three writes depth from a transparent material too, unless it says not to; a fade
             // switches it off with `transparent`.

@@ -268,7 +268,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?laneassist=classic` | Joystick mode's lane assist back to its old strength (0.8, 15° of bend, 2.5/s) from full (1, 22°, 3.5/s) | | ported | [gameplay.md](gameplay.md#steering) |
 | `?freestops=classic` | Joystick mode without driving into the stops: the drive-throughs and the garage only take the taxi on a tap, and the garage door stays shut until the visit | | ported | [gameplay.md](gameplay.md#steering) |
 | `?routelive=classic` | Joystick mode's route band stays fixed from the pickup rather than re-routing from the taxi as it drives | | ported | [gameplay.md](gameplay.md#steering) |
-| `?candycane=classic` | Santa's route band painted in the fare's clock colour like any other, not red and white candy cane stripes | | web only | [gameplay.md](gameplay.md#the-route-band-wears-it-too) |
+| `?candycane=classic` | Santa's route band painted in the fare's clock colour like any other, not red and white candy cane stripes | | ported | [gameplay.md](gameplay.md#the-route-band-wears-it-too) |
 | `?routedir=classic` | Joystick mode's route band without the arrowheads flowing toward the drop-off | | ported | [gameplay.md](gameplay.md#steering) |
 | `?offmarkers=classic` | Joystick mode's off-screen arrows at the old size and 36px from the edge, rather than bigger and 72px in | | ported | [gameplay.md](gameplay.md#steering) |
 | `?creep=classic` | Joystick mode's stick does nothing to a car off the gas, instead of creeping it toward where the stick points | | ported | [gameplay.md](gameplay.md#steering) |
@@ -309,7 +309,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?route=classic` | The route stops dead at the rider's kerb, with no stub past the pickup | #480 | ported | [gameplay.md](gameplay.md) |
 | `?newmove=classic` | New Move cards mid-run instead of after the run | #493 | ported | [gameplay.md](gameplay.md) |
 | `?moveexit=classic` | The after-run New Move card closes back onto the run-end table and its Play again, instead of starting the next run | | ported | [gameplay.md](gameplay.md#new-move-unlocked-the-overtake-u-turn-and-drift-cards) |
-| `?cashstack=classic` | No pile of notes beside the cash counter. `=side` looks at the pile nearly edge-on instead of from above | | web only | [gameplay.md](gameplay.md#the-cash-stack) |
+| `?cashstack=classic` | No pile of notes beside the cash counter. `=side` looks at the pile nearly edge-on instead of from above | | ported | [gameplay.md](gameplay.md#the-cash-stack) |
 | `?edgepie=classic` | A waiting rider off screen gets the flat pin with a copy of their pie, rather than their own 3D pie slid to the frame edge with a small arrow beside it | | ported | [rendering.md](rendering.md#off-screen-fare-pointers) |
 | `?pinhide=classic` | A waiting rider's off-screen pin stays up until their disc is inside the arrows' edge band (72px in under Joystick mode), rather than coming down as soon as the rider is on screen | | ported | [rendering.md](rendering.md#off-screen-fare-pointers) |
 | `?markers=classic` | Waiting riders' off-screen marks are arrows like the drop-off's, rather than a pin with the rider's pie in it | | ported | [rendering.md](rendering.md#off-screen-fare-pointers) |
