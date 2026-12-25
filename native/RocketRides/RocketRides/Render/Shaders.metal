@@ -171,6 +171,8 @@ constant uint EFFECT_STEAM = 5u;      // the manhole steam (game/manholesteam.js
                                       // .z the wind; tuneB, lobes, pond each vent's (aSeed, aKick)
 constant uint EFFECT_GLOW = 6u;       // the blast's ground glow (game/blast.js glowMat): the plain unlit
                                       // draw, its alpha times k*k, k = 1 - min(1, |uv - 0.5| * 2)
+constant uint EFFECT_ROBO_BAND = 7u;  // the robo-taxi's belly band (geometry/robotaxi.js bandMaterial): the plain
+                                      // unlit draw, a light chasing round it; tuneA.y the clock
 
 // game/treesway.js `nodes()`: the crown thrown along the car's heading and swinging back, decaying,
 // a smaller swing across it at another rate, and the dip a stem of fixed length makes as it leans.
@@ -270,6 +272,8 @@ vertex VOut vs_main(VIn in [[stage_in]],
             o.uv = d.tuneA.z > 0.0 ? east[k] : west[k];
             float4 vent = n == 0u ? d.tuneB : n == 1u ? d.lobes : d.pond;
             o.col = vent.xyz;
+        } else if (kind == EFFECT_ROBO_BAND) {
+            o.uv = in.pos.xz;
         } else {
             // The cones and discs read their own local position: `along` is the cone's x (over its
             // length), the discs' radius length(position.xy).
@@ -888,7 +892,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         return o;
     }
     uint effect = (d.flags & 536870912u) ? uint(d.tuneA.x) : 0u;
-    if (effect != 0u && effect != EFFECT_STEAM && effect != EFFECT_GLOW) {
+    if (effect != 0u && effect != EFFECT_STEAM && effect != EFFECT_GLOW && effect != EFFECT_ROBO_BAND) {
         // The beams, the pool and the shade: unlit twins that write their numbers to the canvas as
         // they stand (`display: true`): no grade, no haze, no bloom. tuneB rgb uColor, w uStrength.
         float3 uColor = d.tuneB.rgb;
@@ -939,6 +943,15 @@ fragment FOut fs_main(VOut in [[stage_in]],
     if (effect == EFFECT_GLOW) {
         float k = 1.0 - min(1.0, length(in.uv - 0.5) * 2.0);
         alpha *= k * k;
+    }
+    // The belly band's chase: 0.3 + 1.4 (1 - fract(2 (0.45 t - aTrace)))^6, two heads half a lap apart.
+    // The bake leaves `aTrace` (0..1 round the band by arc length) out, so it is read off the pod's
+    // own x and z: the flanks run straight and the ends round off, within 0.013 of a lap of the
+    // attribute. Twice it is all the chase asks for, which is also what makes the seam disappear.
+    if (effect == EFFECT_ROBO_BAND) {
+        float d1 = sign(in.uv.x) * (0.1067 * abs(in.uv.x) + 0.077 * max(0.8994 - abs(in.uv.y), 0.0));
+        float trace2 = 0.5 + (in.uv.y < 0.0 ? -2.0 : 2.0) * d1;
+        base *= 0.3 + 1.4 * pow(1.0 - fract(0.9 * d.tuneA.y - trace2), 6.0);
     }
     // The steam: the Lambert's colour, glow and alpha, shaded by the plume (vs_main put the vent's
     // seed and kick where the colour goes, so the base is the material's own).
