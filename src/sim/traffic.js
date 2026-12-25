@@ -8595,13 +8595,14 @@ export function createTraffic(
         // toward the car's right, and a right turn swings `yaw` negative (forward is
         // (cos, −sin)), so `v · rate` already has the outward sign. Nothing in the air: the body
         // holds what it left the ground with and the landing's own roll takes over.
-        const turned = car.leanYaw == null ? 0 : car.yaw - car.leanYaw;
+        // The heading without free driving's drawn sidestep lean (`freeLean`), which is not a turn.
+        const turned = car.leanYaw == null ? 0 : car.yaw - (car.freeLean ?? 0) - car.leanYaw;
         const swing = Math.atan2(Math.sin(turned), Math.cos(turned));
         const rate = dt > 1e-6 ? swing / dt : 0;
         const lat = car.hopFrom == null && Math.abs(rate) <= FREE_YAW_RATE_MAX ? car.v * rate : 0;
         roll = FREE_ROLL * Math.tanh(lat / FREE_ROLL_LAT);
       }
-      car.leanYaw = car.yaw;
+      car.leanYaw = car.yaw - (car.freeLean ?? 0);
       // The road's bumps — see ROAD_BUMP_GAP. Kicks into both springs' velocities, before either
       // integrates, so each rings out on its own period. On the ground and moving only.
       if (car.isTaxi && suspensionOn && !car.staged && car.hopFrom == null && car.bounceT == null) {
