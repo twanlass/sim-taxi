@@ -2,8 +2,8 @@ import Foundation
 
 // game/rideshare.js: Arcade's tug of war with the robo-taxis. One number, your share of the rides,
 // pulled up by your drop-offs and down by theirs; the fleet out and the wait for the next one hang
-// off it. Dead on the default path (no robo-taxi ever spawns: map section 0, `arcadeRobos`), but
-// main.js still constructs it and resets it each run, so the model is here.
+// off it. In Arcade's shifts the shift sets the fleet (Game/RoboTaxis.swift `shiftRobos`) and this
+// sets only the wait before the next one comes on.
 
 enum SHARE {
     // Where a run opens: two robo-taxis' worth (see `fleet`), so the first one out has company soon.

@@ -68,6 +68,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // module load by city/grid.js, straight from this key's payload, so the row reloads the page. Off
   // by default: the 5 × 5 island is the game.
   bigCity: false,
+  // The $1 store: every part, roll and repair at the garage costs $1. A debug row, live; read straight
+  // from this key's payload by `dollarStore` (game/upgrades.js), and such a run is never ranked.
+  dollarStore: false,
 });
 
 /**
@@ -114,6 +117,7 @@ export function cleanSettings(raw) {
     driveButton: typeof src.driveButton === 'boolean' ? src.driveButton : DEFAULT_SETTINGS.driveButton,
     fastWeather: typeof src.fastWeather === 'boolean' ? src.fastWeather : DEFAULT_SETTINGS.fastWeather,
     bigCity: typeof src.bigCity === 'boolean' ? src.bigCity : DEFAULT_SETTINGS.bigCity,
+    dollarStore: typeof src.dollarStore === 'boolean' ? src.dollarStore : DEFAULT_SETTINGS.dollarStore,
   };
 }
 

@@ -302,6 +302,7 @@
 		8F7826F7D7C90AA17F458B67 /* Roadwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = F96FF72E2A207C9F65A27A10 /* Roadwork.swift */; };
 		90935519183F1820E1FF7B3F /* RoofSign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 853F0B98557A7F2A224F98D1 /* RoofSign.swift */; };
 		91141D37501D0421A00FD54C /* Garbage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CE010DAFDA2E2F9FC5243B /* Garbage.swift */; };
+		91141D37501D0421A00FB071 /* RoboTaxis.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CE010DAFDA2E2F9FC5B070 /* RoboTaxis.swift */; };
 		91915A0036E92E86DA3613EF /* ShellBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34B20B110D77402B27689894 /* ShellBridge.swift */; };
 		9228AAC887ABE3C96D4AE8DC /* RunEndPace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70CF810B1D7E05581FC76765 /* RunEndPace.swift */; };
 		92E44498FA5BB1E7969263F3 /* StreetProps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B9C436FB8C02ED6884DDC9D /* StreetProps.swift */; };
@@ -359,6 +360,7 @@
 		A89698547A1D5F5C7CE7BD34 /* CrashWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E95C0FF9CF457F14BBDCB97 /* CrashWire.swift */; };
 		A8EB58BD5ABC5DE40F00397E /* TaxiFlash.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7F2EFE8191C7E2A6F7A0097 /* TaxiFlash.swift */; };
 		A8F6CBD0604D39B6BB2A14F1 /* ShiftBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24FC6724DEB2AFDB3B27D6F4 /* ShiftBar.swift */; };
+		B62361EC6330162D7A4D6140 /* CashStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B2ED61F5EEB65EE86CCE31E /* CashStack.swift */; };
 		A8FF0BC5AFE2F84DF0155785 /* Skidmarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00EDE1BF1D098A20D0D86E72 /* Skidmarks.swift */; };
 		A9985419F99DD5D5489D3346 /* SplashLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DD16C0DC5F26FE72FE7995D /* SplashLogo.swift */; };
 		A9C20A7FD9F49CCFB79637C4 /* Fares.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A4B446F39ABC8939E77E381 /* Fares.swift */; };
@@ -450,8 +452,10 @@
 		CA0D8026237C1C3F6EDBBDD8 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 27D0825C2AD5D7CDDC825FF6 /* OFL.txt */; };
 		CB0315E21223CFB306E0D28F /* reels.json in Resources */ = {isa = PBXBuildFile; fileRef = 4EF7FEAF6734CF3EA3A0ED57 /* reels.json */; };
 		CC6EDC05B7ADFBE5E834BA23 /* HUDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E05B3A5E65C6CEA9A6A6D50 /* HUDView.swift */; };
+		24674022E897156E751F5BC2 /* CashStackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8BCDA6FDF0032BD3BF395FF /* CashStackView.swift */; };
 		CC8DD768043A5322B36A587F /* Joystick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81F410D93964CD409EF47C94 /* Joystick.swift */; };
 		CD2A7D396BA40F1D70564F84 /* Garbage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CE010DAFDA2E2F9FC5243B /* Garbage.swift */; };
+		CD2A7D396BA40F1D7056B072 /* RoboTaxis.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CE010DAFDA2E2F9FC5B070 /* RoboTaxis.swift */; };
 		CD38BF22DFE4365A826961F7 /* sim.json in Resources */ = {isa = PBXBuildFile; fileRef = E3A5B4EE2DF315F072B53DA3 /* sim.json */; };
 		CE6D37EBA0ECBE92970957C9 /* Race.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F582109E65826DAE79076B2 /* Race.swift */; };
 		CF75D48481EA87ADBDE94300 /* WorldState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B909A7A1EC37D5526E57873 /* WorldState.swift */; };
@@ -485,6 +489,7 @@
 		DA0A98A0E08065DCDF485247 /* BurgerRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E94D0AD081D11D3372E8C65 /* BurgerRun.swift */; };
 		DA33D31F6CAF95F30ED736A9 /* FreeCollider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B552EFD6DDE6C74600DAB8F5 /* FreeCollider.swift */; };
 		DA63A6B0D3156327932A7E7F /* ShiftBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24FC6724DEB2AFDB3B27D6F4 /* ShiftBar.swift */; };
+		3EEAB0AD059140F4A1982464 /* CashStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B2ED61F5EEB65EE86CCE31E /* CashStack.swift */; };
 		DAB9F485C4DF69467BC4169F /* Windshield.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8505D6B1BAF293798AFB2212 /* Windshield.swift */; };
 		DC3BAF56AA634D9B3357E04C /* Signs.swift in Sources */ = {isa = PBXBuildFile; fileRef = B977A7007D41989F82ED15AA /* Signs.swift */; };
 		DC93B6AFF5BBE1078EC18725 /* AmbientData.swift in Sources */ = {isa = PBXBuildFile; fileRef = C70A4325DE77486B83DAC710 /* AmbientData.swift */; };
@@ -541,6 +546,7 @@
 		F4A97FBD485D0978588C03D1 /* Opening.swift in Sources */ = {isa = PBXBuildFile; fileRef = 122817AE7B895413F936B1F0 /* Opening.swift */; };
 		F4AFCC1EF92CC13532FA6023 /* CarGhosts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 194ED4FA4E1ADAEA7537300E /* CarGhosts.swift */; };
 		F5646F56F0CEB856C7224BBD /* HUDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E05B3A5E65C6CEA9A6A6D50 /* HUDView.swift */; };
+		01EA1D1DE8A7849182F8449E /* CashStackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8BCDA6FDF0032BD3BF395FF /* CashStackView.swift */; };
 		F68CC2540BB6F5B02554E8E5 /* LTrain.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA7DBC3F393EB7B3DD2789BB /* LTrain.swift */; };
 		F90D7D0FD6B02116E24B2D37 /* Gulls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19F5E35488EA9FA796BA5991 /* Gulls.swift */; };
 		F94185435A605149BEE2156F /* Boats.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25B60FF054CE2EDD4DE1EE6 /* Boats.swift */; };
@@ -602,6 +608,7 @@
 		1BDCC1B9D639737E88C9A548 /* Squall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Squall.swift; sourceTree = "<group>"; };
 		1D738E882C8B3D59363327B4 /* CargoChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CargoChip.swift; sourceTree = "<group>"; };
 		1E05B3A5E65C6CEA9A6A6D50 /* HUDView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HUDView.swift; sourceTree = "<group>"; };
+		B8BCDA6FDF0032BD3BF395FF /* CashStackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashStackView.swift; sourceTree = "<group>"; };
 		1EF68CAD3B0453D7DF8B96A3 /* GameBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameBridge.swift; sourceTree = "<group>"; };
 		1EF9CCEC0405335D75559B0D /* Obj3.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Obj3.swift; sourceTree = "<group>"; };
 		205A1E182D0659F940D6F8E3 /* StoryBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryBridge.swift; sourceTree = "<group>"; };
@@ -610,6 +617,7 @@
 		22A771A497548AE5BA14F06B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		23E321EE84A0C3343732AA1E /* HitCue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HitCue.swift; sourceTree = "<group>"; };
 		24FC6724DEB2AFDB3B27D6F4 /* ShiftBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftBar.swift; sourceTree = "<group>"; };
+		1B2ED61F5EEB65EE86CCE31E /* CashStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashStack.swift; sourceTree = "<group>"; };
 		261646CCDE3EAD8404D28CF6 /* ambient.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ambient.json; sourceTree = "<group>"; };
 		265B2560EC29A9A5A565B71A /* SmashWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmashWire.swift; sourceTree = "<group>"; };
 		2756E63D9CCD72FA3488B27E /* RoadNet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadNet.swift; sourceTree = "<group>"; };
@@ -758,6 +766,7 @@
 		A6D349832269808E458A1571 /* NewMoveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewMoveView.swift; sourceTree = "<group>"; };
 		A731622FE245310652BB8825 /* Plow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Plow.swift; sourceTree = "<group>"; };
 		A8CE010DAFDA2E2F9FC5243B /* Garbage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Garbage.swift; sourceTree = "<group>"; };
+		A8CE010DAFDA2E2F9FC5B070 /* RoboTaxis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoboTaxis.swift; sourceTree = "<group>"; };
 		A9970B2EF5DD3D77A16DD347 /* Person.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Person.swift; sourceTree = "<group>"; };
 		AA303C0BC469B13CE18747DA /* Patrol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Patrol.swift; sourceTree = "<group>"; };
 		AA7DBC3F393EB7B3DD2789BB /* LTrain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LTrain.swift; sourceTree = "<group>"; };
@@ -982,6 +991,7 @@
 				6FAF7C32F65ECB872F9C2F02 /* GameShaders.swift */,
 				D084CBA6A9BE81AEE101D8AB /* GameStory.swift */,
 				A8CE010DAFDA2E2F9FC5243B /* Garbage.swift */,
+				A8CE010DAFDA2E2F9FC5B070 /* RoboTaxis.swift */,
 				058D91FC83651C77AD1696F3 /* Glint.swift */,
 				4F96890A0B1E6A295A8FF789 /* GraveSmash.swift */,
 				EF9F73BFEECA0DE6095A6DFA /* GraveWall.swift */,
@@ -1051,6 +1061,7 @@
 				B16D32513C668482D1315921 /* Settings.swift */,
 				E9B9862FDB35B631C5DB8E02 /* ShellWire.swift */,
 				24FC6724DEB2AFDB3B27D6F4 /* ShiftBar.swift */,
+				1B2ED61F5EEB65EE86CCE31E /* CashStack.swift */,
 				7CD814447B88B9BAB63ABFA9 /* Sightline.swift */,
 				B977A7007D41989F82ED15AA /* Signs.swift */,
 				501E49D2748592F0355EC2D1 /* SirenGlow.swift */,
@@ -1246,6 +1257,7 @@
 				B62DA4C3A396CF88FE4FF8D5 /* HUDLayout.swift */,
 				38CA548BA23BBD2B0078F0A4 /* HUDModel.swift */,
 				1E05B3A5E65C6CEA9A6A6D50 /* HUDView.swift */,
+				B8BCDA6FDF0032BD3BF395FF /* CashStackView.swift */,
 				CAACE2A61F83988829EE3F7F /* Keyframes.swift */,
 				2E19D8D85557945E04EE294E /* MenuPages.swift */,
 				FA31F895919CA15817B5C773 /* NewMoveCombo.swift */,
@@ -1564,6 +1576,7 @@
 				0946BB5C64640FE1A6E2DEF5 /* GameUIActions.swift in Sources */,
 				133D7E34B5411B3808EE561C /* Gamepad.swift in Sources */,
 				91141D37501D0421A00FD54C /* Garbage.swift in Sources */,
+				91141D37501D0421A00FB071 /* RoboTaxis.swift in Sources */,
 				361C6D1F66458F9BF59139FC /* Glint.swift in Sources */,
 				1935238E89DF8D66604B831E /* Governor.swift in Sources */,
 				053D7049F190BCA70D04B6C8 /* GraveSmash.swift in Sources */,
@@ -1575,6 +1588,7 @@
 				2635E249E5D6B4AE9A8028FE /* HUDLayout.swift in Sources */,
 				EBE5FAAE1B350A3561983B01 /* HUDModel.swift in Sources */,
 				CC6EDC05B7ADFBE5E834BA23 /* HUDView.swift in Sources */,
+				24674022E897156E751F5BC2 /* CashStackView.swift in Sources */,
 				B0F7DBBDE80C7E3EC915C8F2 /* HapticPatterns.swift in Sources */,
 				06B96BBF230ACECB40F05511 /* Haptics.swift in Sources */,
 				B8B0824BDAF71A2F025E16C9 /* HitCue.swift in Sources */,
@@ -1663,6 +1677,7 @@
 				A736ACC2751FF7FEF13C0D86 /* ShellBridge.swift in Sources */,
 				3EDBBDD34D540A94BEE0E21B /* ShellWire.swift in Sources */,
 				DA63A6B0D3156327932A7E7F /* ShiftBar.swift in Sources */,
+				3EEAB0AD059140F4A1982464 /* CashStack.swift in Sources */,
 				9E0F8BB4FB3E6D59E293CB2E /* Sightline.swift in Sources */,
 				121A6BCEE26E932C5F614F09 /* Signs.swift in Sources */,
 				EF4B6F00408E854E345151EC /* SirenGlow.swift in Sources */,
@@ -1829,6 +1844,7 @@
 				7F9E9E5AD2D18DA655C35A5A /* GameUIActions.swift in Sources */,
 				0B73DB791D0D2E372F2B4826 /* Gamepad.swift in Sources */,
 				CD2A7D396BA40F1D70564F84 /* Garbage.swift in Sources */,
+				CD2A7D396BA40F1D7056B072 /* RoboTaxis.swift in Sources */,
 				B1E7F554609F4E7E15BCE5BF /* Glint.swift in Sources */,
 				ED268D6CA1F9ECC9E71262B3 /* Governor.swift in Sources */,
 				FDD21F35AE43EF92C27299BC /* GraveSmash.swift in Sources */,
@@ -1840,6 +1856,7 @@
 				03C650ECFA772907667943A6 /* HUDLayout.swift in Sources */,
 				3C5F7B91EF9ADA53BE495568 /* HUDModel.swift in Sources */,
 				F5646F56F0CEB856C7224BBD /* HUDView.swift in Sources */,
+				01EA1D1DE8A7849182F8449E /* CashStackView.swift in Sources */,
 				3D8BCADBA5CA0CB1F6617908 /* HapticPatterns.swift in Sources */,
 				45EB82D8F0C80CBA71AAF241 /* Haptics.swift in Sources */,
 				557375F3C6D83A1ACD79A991 /* HitCue.swift in Sources */,
@@ -1928,6 +1945,7 @@
 				91915A0036E92E86DA3613EF /* ShellBridge.swift in Sources */,
 				C44A08CA2EE39EE843528732 /* ShellWire.swift in Sources */,
 				A8F6CBD0604D39B6BB2A14F1 /* ShiftBar.swift in Sources */,
+				B62361EC6330162D7A4D6140 /* CashStack.swift in Sources */,
 				01BBF273646B2AB04AEBE58F /* Sightline.swift in Sources */,
 				DC3BAF56AA634D9B3357E04C /* Signs.swift in Sources */,
 				D041E2C7DBD23436AB973933 /* SirenGlow.swift in Sources */,

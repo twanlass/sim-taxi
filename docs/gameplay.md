@@ -871,12 +871,13 @@ grown past the shoulders with a bedroll wider than the head it was invisible at 
 
 ## The week
 
-**The title has two ways in** (Tyler, 2026-11-04): **Story** plays the week below, and **Arcade** is
-the endless run — no clock, no target, ended only by a wreck, a bust or the rating, ranked on the
-endless score table. The pick is remembered on the device (`simtaxi.mode`), so Play again plays the
-same mode (`chooseMode` in main.js). Demo mode keeps the one Play. `?modes=classic` is the one Play.
-In the iOS app, an Arcade run's cash also goes to a Game Center leaderboard, all-time, opened from
-**Scores** on the title menu ([ios.md](ios.md#game-center)).
+**Story is off the title** (Tyler, 2026-12-25): the menu has one **Play**, and it is Arcade's
+[shifts](#survival-waves), ended by a missed quota, a wreck or a bust and ranked on the endless score
+table (`modeAtBoot` in `game/days.js`). The dispatch story before the first run stays. `?story=classic`
+brings back the two ways in, **Story** (the week below) and **Arcade**, with the pick remembered on the
+device (`simtaxi.mode`), and `?day=mon` plays that day of Story. The week's code goes once the shifts
+have proved themselves. In the iOS app, an Arcade run's cash also goes to a Game Center leaderboard,
+all-time, opened from **Scores** on the title menu ([ios.md](ios.md#game-center)).
 
 **The game is a week of days, and each day is one shift** (`game/days.js`, Tyler, 2026-10-31). A
 day has its own clock, an **earnings target**, a floor on [the difficulty ramp](difficulty.md)
@@ -3045,7 +3046,7 @@ what decides it is how long each rider will wait and which ones a robot is alrea
 only, and all of it off under `?riders=classic`. The robo-taxi parts below (lock-ons, the camera
 tour, Snatched!, the hidden ride share) sleep while Arcade has no robo-taxis, which is the default
 since 2026-12-05 ([robo-taxis](#robo-taxis), `?arcaderobos=classic`). **Arcade has no bank robbery and no street race either** (Tyler, 2026-12-05: "these should
-stay in story mode only"): no bank rider spawns, so no robbery can start, and the violet racer never
+stay in story mode only") except in the break between timed shifts ([below](#survival-waves)): no bank rider spawns, so no robbery can start, and the violet racer never
 turns up (`storyOnlyEvents` in main.js). Survival waves count only ordinary drop-offs, so nothing in
 them changes. `?arcadeevents=classic` lets both back into Arcade:
 
@@ -3136,15 +3137,48 @@ difficulty tuner that keeps the pressure on and takes into account how the playe
 (Tyler, 2026-12-05: "like a taxi driver has a shift"); the code and this doc keep "wave", because
 Story already uses `shift` for its day clock (`SHIFT_SECONDS`, `#shift-clock`).
 
+**Each shift is timed, and riders have no clocks** (`SHIFT_CLOCK` in game/waves.js, Tyler,
+2026-12-24: "what if instead of riders having urgency, the shift was just timed and you had to
+collect and drop off so many riders in that time period? Like just a global maximizing function").
+A shift is two minutes and a quota (`timedQuotaFor`: 3 in shift 2, then one more a shift). Shift 1 is
+a warm-up: one rider in 45 s (`WARMUP_CLOCK`). Patrol cruisers climb with it (`patrolsFor`: none in
+shift 1, one in shifts 2 and 3, two in 4 and 5, three from 6), in place of the Difficulty mode's count. Nobody on the kerb
+or aboard has a clock, so their pies stay full, nobody walks off and there are no strikes (the
+rings are hidden). The kerb holds three riders, topped up every 3 s (`TIMED_KERB`, `TIMED_GAP`).
+Hitting the quota early does not end the shift: the rest of the clock is for riders over it, which
+pay like any other and show as "+N" on the shift bar, whose label carries the clock. A shift still
+short of its quota in its last 20 s says so: the label turns red, pulses and reads "0:14 · 2 more!"
+(a missed quota ends the run, so it has to be seen coming). At the buzzer the kerb empties; with the quota in, the shift is cleared and the
+break below starts; one short with a rider aboard, that rider is the last ride and their drop-off
+clears it; otherwise the run ends, "Shift Missed!". Shift 1's clock starts on the tutorial fare's
+drop-off. What ends a run: a missed quota, a wreck or a bust. The tuner does not run. Measured with
+`node tools/waves.mjs 12 1.5 timed` (the perfect player taking the nearest rider): at cruise it
+reaches shift 3 (p10 3, p90 4) in a median 6.1 minutes and 9 drop-offs, every run ending on a
+missed quota. The risk it carries: a rider's destination is not shown until they are aboard, so
+with no clocks the kerb choice is mostly "the nearest one", and the skill is all in the driving.
+
+**Off duty, the city offers one world event** (game/breakevents.js, Tyler, 2026-12-24: "in between
+shifts, we bring back the world events"). There is no menu: the player drives into the garage, or to
+the event, or neither, while the 20 s count down. The violet racer turns up near the taxi, or the bank
+rider appears on the steps under the purple "!". The order is shuffled once a run and cycled, so
+neither repeats before the other has had a break. The countdown stops while the garage, a race or a
+getaway has the taxi (`errand` in fares.js, `holdBreak` in waves.js), so an event never eats the break
+or the next shift's clock, and what is left of the break runs after it. An event nobody took leaves
+as the shift starts, at no cost. A getaway keeps its own clock and does not count toward the quota; an
+ordinary rider still aboard from the last shift counts toward the next one. Every other time in
+Arcade both stay shut (`eventShut` in main.js). `?breakevents=classic` leaves the breaks empty.
+
+**Under `?timedshift=classic` riders carry the clocks instead**, as follows:
+
 - **A wave is a number of drop-offs** (`quotaFor`: 3, 4, 5 … up to 8; wave 1 counts the tutorial
   fare).
 - **Between waves there is a break** (`BREAK_SECONDS`, 20 s; Tyler, 2026-12-05: "some ui announcing
   when a wave is complete and when the next starts. Maybe a quick cooldown between waves to hit the
   garage and repair or do a quest"). Clearing a wave puts up "Shift 3 done!" as a **compact** day
-  card ("Break time", or "Break · repairs at the garage" while the taxi is damaged): half the day
+  card ("Off duty", or "Off duty · repairs at the garage" while the taxi is damaged): half the day
   card's size, in the top quarter of the screen, letting taps through, because play carries on
   under it (Tyler: the full-size card "covers up like most of the screen"). The shift bar's label
-  counts down "Shift 4 in 14"; no new riders arrive and **every clock on the board holds**, aboard
+  counts down "Off duty · 14" (the player calls the break "off duty", Tyler 2026-12-24); no new riders arrive and **every clock on the board holds**, aboard
   too, so the time is the player's. When it runs out, "Shift 4" and its rider count come up the same
   way. `?wavebreak=classic` is the first cut: a four-second beat with no new riders, the clocks
   running, and a "Shift N" pop.
@@ -3229,8 +3263,8 @@ still open (Tyler, 2026-11-30: "might just be timed shifts").
   (`PALETTE.roboDown`), a shower of sparks as it goes down and a pop every half second after, the pod
   lurched over onto one side on a spring (twitching at each spark), its route line gone, and its
   claim dropped so that rider is free for the taxi or another robo-taxi, clock running again. A rider
-  already aboard stays aboard and the ride carries on when it comes back up. The taxi's own stall
-  after a ram is the cost.
+  already aboard pops out onto the kerb for the taxi to take ([robo-taxis](#robo-taxis),
+  `?robospill=classic` keeps them riding). The taxi's own stall after a ram is the cost.
 
 Every number is a first guess, for tuning by playing. `?share=classic` is the race without any of it.
 
@@ -3245,11 +3279,27 @@ value.
 The city council's driverless cabs (game/robotaxi.js, body in geometry/robotaxi.js): two of them,
 on the map from the first drop-off, and they **take your riders**. `?robotaxi=classic` turns them
 off; `?robotaxi=soon` brings them on from the start. In Story they stay off the road on every day of the week, because they
-roll out at Monday's buzzer ([the week](#the-week), days.js `robo`). **Arcade has none for now**
-(Tyler, 2026-12-05: "hide robos for now, keep em for story mode"), so its [rider race](#the-rider-race)
-is the kerb of three, their patience and the walk-offs, with no lock-ons, no first-lock camera tour
-and no Snatched!; `?arcaderobos=classic` puts them back as the race had them. `soon` overrides both
-the day and the mode.
+roll out at Monday's buzzer ([the week](#the-week), days.js `robo`). **In Arcade the shifts bring
+them** (Tyler, 2026-12-24: "ramp them + make them more agro as time goes on"): none for the first
+three shifts, one from shift 4, and one more every shift after up to four (`SHIFT_ROBOS`,
+`shiftRobos` in game/robotaxi.js, read off `waves.state.wave` by main.js). Each shift also makes the
+whole fleet keener, the ones already out included: 0.12 more of `ROBO_SPEED` per shift from the
+race's 1.42, capped at 1.8 (an ordinary car's cruise, so they never tailgate traffic), and the
+all-way-stop halt cut by 15% of a car's a shift, down to 40% of it. Going back below shift 4 sends
+them off the road the way a surplus one leaves. `?wave=4` opens Arcade on shift 4 to test them. Off duty, in the break between shifts, they cruise
+and take nobody (`offDuty`), because the break's board belongs to its race or robbery. It is a rule of the shift, never of the taxi. All
+first guesses, for tuning. `?shiftrobos=classic` is Arcade with none, as it was from 2026-12-05;
+`?arcaderobos=classic` is the older race, with them on from the first drop-off. `soon` overrides the
+day and the mode.
+
+**Ram one with a rider in it and the rider pops out** (Tyler, 2026-12-24: "We should have the rider
+pop out so you can steal em"). The rider aboard, or one still climbing in, hops out of the stood-down
+robo-taxi onto the nearest free kerb corner (`robotSpill` in game/fares.js, never their own
+drop-off), on the delivered rider's hop and run, and joins the board once they land (about a second)
+as an ordinary waiting rider on the same trip, same drop-off and price. Whoever gets there first has
+them: the taxi, or another robo-taxi. Picking one up lands **Snatched!** (`fare.spilled`), the same
+half step as beating a lock-on. Writing one off with a rider in it spills them the same way. With
+nowhere free to land them, the rider stays aboard as before. `?robospill=classic` keeps them aboard.
 
 **What one is.** A guest car in traffic wearing a pod with no front or back, drawn at the taxi's
 size (`ROBO_SCALE`, the taxi's 1.18) so it reads as a little minivan rather than a small car: an elongated box with
@@ -5186,8 +5236,9 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **The chameleon is patience and not a fare multiplier.** A multiplier pays for itself, which makes
   buying it first the only right answer.
 
-**All of the prices are a first guess** and the first thing to tune. `TEST_PRICE` in `game/upgrades.js`
-puts one price on every part and roll for testing.
+**All of the prices are a first guess** and the first thing to tune. For testing, the **$1 store** row on the settings
+page (hidden until five taps on the heading) makes every part, roll and repair $1 (`dollarStore` in
+`game/upgrades.js`). A run with it on is never ranked.
 
 **Who pays.** In Story the wallet is the cash banked by earlier days plus this shift's, and the bank
 goes first. Money spent out of the shift still counts toward the day's target and the score

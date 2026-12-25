@@ -180,7 +180,7 @@ struct PopsView: View {
         let tallyAt = PopsView.RISE_MS
         let flyAt = combo ? tallyAt + PopsView.COMBO_TALLY_MS + 380 : PopsView.RISE_MS
         let rise = min(1, ms / PopsView.RISE_MS)
-        let fly = min(1, max(0, (ms - flyAt) / PopsView.FLY_MS))
+        let fly = e.wipe != nil ? 0 : min(1, max(0, (ms - flyAt) / PopsView.FLY_MS))
         let flown = CubicBezier.easeInOut(fly)
         let target = e.to ?? counter
         let tally = min(1, max(0, (ms - tallyAt) / PopsView.COMBO_TALLY_MS))
@@ -196,15 +196,35 @@ struct PopsView: View {
         }()
         let color = combo && ms >= tallyAt ? UIPalette.combo : e.color
         StrokedText(text: text, size: 27, weight: 700, fill: Color(hex: color), width: 4.86, tabular: true)
+            .mask(alignment: .trailing) { wiping(e, now) }
             .scaleEffect(scale)
             .opacity(opacity)
+            .onChange(of: ms >= flyAt) { due in if due { model.burstIntoBills(e.id) } }
             .position(x: e.start.x + (target.x - e.start.x) * flown, y: e.start.y + lift + (target.y - e.start.y) * flown)
-            .onChange(of: ms >= flyAt + PopsView.FLY_MS) { done in
+            .onChange(of: ms >= flyAt + PopsView.FLY_MS && e.wipe == nil) { done in
                 if done {
                     model.removeEarning(e.id)
                     model.rollMoney(up: e.up)
                 }
             }
+            .onChange(of: e.wipe.map { now.timeIntervalSince($0.began) * 1000 >= $0.ms } ?? false) { gone in
+                if gone { model.removeEarning(e.id) }
+            }
+    }
+
+    /// `clip-path: inset(-20% ... )`, its left edge going from -20% to 110%: how much of the number is
+    /// left as its bills leave it. Bigger than the box, since the outline is painted outside it.
+    @ViewBuilder private func wiping(_ e: HUDModel.Earning, _ now: Date) -> some View {
+        if let w = e.wipe {
+            let gone = min(1, max(0, now.timeIntervalSince(w.began) * 1000 / w.ms))
+            GeometryReader { geo in
+                Rectangle()
+                    .frame(width: max(0, geo.size.width * (1.4 - 1.3 * gone)), height: geo.size.height * 1.4)
+                    .position(x: geo.size.width * (1.2 - (1.4 - 1.3 * gone) / 2), y: geo.size.height / 2)
+            }
+        } else {
+            Rectangle().padding(-20)
+        }
     }
 
     @ViewBuilder private func labelView(_ l: HUDModel.Label, _ now: Date) -> some View {

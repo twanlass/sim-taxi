@@ -57,7 +57,8 @@ enum RunEndPace {
 
 /// main.js `rollMoneyTo` (L6144): the cash counter's roll.
 enum MoneyRoll {
-    static func duration(_ delta: Int) -> Double { min(700, max(240, Double(abs(delta)) * 50)) }
+    /// `ms`: a payout's bills pass their own, so the digits climb for as long as bills are landing.
+    static func duration(_ delta: Int, _ ms: Double = 0) -> Double { max(ms, min(700, max(240, Double(abs(delta)) * 50))) }
     static func value(from: Int, to: Int, t: Double) -> Int {
         let u = min(1, max(0, t))
         let eased = 1 - (1 - u) * (1 - u)
