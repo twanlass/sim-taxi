@@ -46,6 +46,19 @@ private let DRIFT_UNWIND = 0.35
 // handbrake. Back on the gas, once the nose has come round this far, counted from the start of the
 // corner (`cornerSwept`), it kicks.
 private let DRIFT_HOLD_KICK_DEG = 30.0
+// The slide on ice (`driftIce` on the web, #1002; the handbrake before it, `?driftice=classic`, is not
+// ported). A press let go inside `driftHoldMin` was only a tap: the slide ends there, unpaid, and it
+// owes the brake it did not take (`tapDebt`). A brake up to `BRAKE_LEAD` ahead of the stick is the same
+// move with the thumbs the other way round, and the speed it cost comes back at `DRIFT_GIVE_BACK`.
+private let BRAKE_LEAD = 0.45
+private let DRIFT_GIVE_BACK = 45.0      // u/s²
+private let ICE_REST = 16 * Double.pi / 180  // the tail stays out this far once the course has come round
+private let ICE_EASE = 0.3              // radians from the stick's heading the course eases in over
+private let ICE_NOSE = 11.0             // how fast the tail swings out, per second
+private let ICE_SCRUB = 1.0             // u/s²
+private let ICE_GRAZE = 0.8             // share of the speed that ran along the wall: slid along, not ended
+private let ICE_CORNERING = 0.1         // the course this far from the stick is still cornering
+private let ICE_SWAP = 0.2              // ...and this far before the tail swings across to the other side
 // What counts as one corner for `cornerSwept`: the nose turning the same way, without a pause of
 // more than `CORNER_QUIET` seconds under `CORNER_SPIN` rad/s.
 private let CORNER_SPIN = 0.3
@@ -365,8 +378,12 @@ struct FreeTuning {
     var reverseStick = 1.0
     // The drift.
     var drift = 1.0
-    var driftHoldGrip = 18.0
     var driftGripRamp = 0.4
+    // How fast the course comes round to the stick, rad/s; how far the nose hangs inside it, degrees;
+    // and how long the brake must be held for a drift rather than a tap, seconds.
+    var iceTurn = 2.5
+    var iceAngle = 48.0
+    var driftHoldMin = 0.2
     var driftKick = 1.0
     var kickPower = 1.0
     var kickTime = 1.0
@@ -510,6 +527,18 @@ final class FreeDrive {
     private var drifting = false
     private var unwind = 0.0
     private var brakeWas = false
+    // When the brake went down and the speed then; when a tap mid-turn was last let go (-1 for not
+    // since); and the press this drift started on, -1 for one a tap cannot end (the U-turn's).
+    private var brakeDownAt = -1.0
+    private var pressV = 0.0
+    private var tapLetGo = -1.0
+    private var driftPress = -1.0
+    // The speed still being given back (0 for none), what a tap still owes the brake, u/s, which way the
+    // tail is out (+1 a turn to the left), and how far the course has still to come round, radians.
+    private var giveBack = 0.0
+    private var tapDebt = 0.0
+    private var iceDir = 0.0
+    private var iceErr = 0.0
     private var clock = 0.0
     private var swept = 0.0
     private var kickV = 0.0
@@ -1240,6 +1269,11 @@ final class FreeDrive {
         } else {
             v = max(want, v - (held ? tune.brake : tune.roll) * dt)
         }
+        if tapDebt > 0 {
+            let pay = min(tapDebt, tune.brake * dt, max(0, v))
+            v -= pay
+            tapDebt = v > 0 ? tapDebt - pay : 0
+        }
         let backing = v < -1e-3
         // Backing up with no pedal down, the stick aims the tail.
         let aimTail = backing && !(gasHeld() || locoHeld())
@@ -1249,6 +1283,8 @@ final class FreeDrive {
         if taxi.hopFrom != nil {
             v = max(taxi.v, archV)
             drifting = false
+            giveBack = 0
+            tapDebt = 0
             uturnLeft = 0
             detentAt = nil
             spin = 0
@@ -1313,7 +1349,8 @@ final class FreeDrive {
         // Not with the brake down: a brake and a flick is a handbrake turn, the drift's to decide.
         if pushOn && !aimTail && !drifting && !taxi.braking && uturnLeft <= 0 && tune.reverseCone > 0 { target = favourCorner(target!) }
         clock += dt
-        let asking = (target != nil && abs(freeWrap(target! - yaw)) > ASK_OFF) || abs(spin) > ASK_SPIN
+        let asking = drifting && uturnLeft <= 0 ? target != nil && abs(iceErr) > ICE_CORNERING
+            : (target != nil && abs(freeWrap(target! - yaw)) > ASK_OFF) || abs(spin) > ASK_SPIN
 
         // A drift that paid: the next tier's kick, out at `DRIFT_CHAIN.exit` times the top for
         // `DRIFT_CHAIN.carry` seconds, through the game's own `taxi.drifts` counter.
@@ -1328,24 +1365,46 @@ final class FreeDrive {
 
         // The handbrake drift, the U-turn inside it, and how each ends. (The tap drift, `driftHold`
         // 0 under `?drift=classic`, is not ported.)
+        if taxi.braking && !brakeWas {
+            brakeDownAt = clock
+            pressV = v
+        }
+        // The speed it went into the corner with, if the brake only just beat the stick to it.
+        let entryV = clock - brakeDownAt <= BRAKE_LEAD ? max(v, pressV) : v
         do {
             let onGas = gasHeld() || locoHeld()
-            if !drifting && taxi.braking && tune.drift != 0 && v >= tune.driftMinV && asking && taxi.stun == 0 {
-                drifting = true
-                unwind = 0
-                driftT = 0
-                driftLetGo = -1
-                swept = abs(cornerSwept)
-            } else if drifting && uturnLeft <= 0 && (jsHypot(v, slip) < DRIFT_END_V || backing) {
-                drifting = false
-                chainTier = 0
-            } else if drifting && uturnLeft <= 0 && taxi.braking && !brakeWas && driftLetGo >= 0 && clock - driftLetGo <= UTURN_WINDOW && tune.uturn != 0 {
+            // The second tap: the half turn, the way the corner was going.
+            func startUturn() {
                 let way = cornerSwept != 0 ? cornerSwept : spin
                 let s = jsSign(way)
                 uturnDir = s != 0 && !s.isNaN ? s : 1
                 uturnRest = max(0.15 * Double.pi, Double.pi - abs(cornerSwept))
                 uturnLeft = uturnRest / Double.pi * UTURN_TIME
                 taxi.freeUturns = taxi.freeUturns + 1
+            }
+            let secondTap = taxi.braking && !brakeWas && tapLetGo >= 0 && clock - tapLetGo <= UTURN_WINDOW && tune.uturn != 0
+            // The second tap need not be turning, nor at `driftMinV`: the first one really braked.
+            if !drifting && taxi.braking && tune.drift != 0 && !(taxi.stun > 0)
+                && (secondTap ? v >= DRIFT_END_V : entryV >= tune.driftMinV && asking) {
+                drifting = true
+                unwind = 0
+                driftT = 0
+                driftLetGo = -1
+                swept = abs(cornerSwept)
+                tapLetGo = -1
+                driftPress = brakeDownAt
+                iceDir = 0
+                iceErr = target.map { freeWrap($0 - yaw) } ?? 0
+                giveBack = secondTap ? 0 : entryV
+                if secondTap {
+                    driftPress = -1
+                    startUturn()
+                }
+            } else if drifting && uturnLeft <= 0 && (jsHypot(v, slip) < DRIFT_END_V || backing) {
+                drifting = false
+                chainTier = 0
+            } else if drifting && uturnLeft <= 0 && taxi.braking && !brakeWas && driftLetGo >= 0 && clock - driftLetGo <= UTURN_WINDOW && tune.uturn != 0 {
+                startUturn()
             } else if drifting && uturnLeft > 0 {
                 if uturnRest <= 1e-6 {
                     uturnLeft = 0
@@ -1353,6 +1412,13 @@ final class FreeDrive {
                     driftLetGo = -1
                     unwind = 0
                 }
+            } else if drifting && !taxi.braking && brakeWas && driftPress >= 0 && driftPress == brakeDownAt
+                && clock - brakeDownAt < tune.driftHoldMin {
+                // A tap: just a brake. The slide ends here, unpaid, and the next press may be the U-turn's.
+                drifting = false
+                tapLetGo = clock
+                // The press has not braked yet; it does now, for as long as it was down.
+                tapDebt = max(0, tune.brake * (clock - brakeDownAt) - max(0, pressV - jsHypot(v, slip)))
             } else if drifting && !taxi.braking {
                 if driftLetGo < 0 { driftLetGo = clock }
                 unwind = asking ? 0 : unwind + dt
@@ -1366,6 +1432,15 @@ final class FreeDrive {
             }
         }
         brakeWas = taxi.braking
+        let icy = drifting && uturnLeft <= 0
+        // Given back only once the press has outlasted a tap.
+        if !icy || !taxi.braking { giveBack = 0 }
+        else if giveBack > 0 && clock - brakeDownAt >= tune.driftHoldMin {
+            let sp = jsHypot(v, slip)
+            let to = min(giveBack, sp + DRIFT_GIVE_BACK * dt)
+            if to > sp && sp > 1e-3 { v *= to / sp; slip *= to / sp }
+            if to >= giveBack { giveBack = 0 }
+        }
         if kickLeft > 0 && !held { v = max(v, kickV) }
         laneEase = min(1, laneEase + dt / PILOT_EASE)
 
@@ -1457,6 +1532,27 @@ final class FreeDrive {
             let left = uturnRest / Double.pi * UTURN_TIME
             uturnLeft = left != 0 && !left.isNaN ? left : 1e-6
         }
+        // On ice: the course comes round to the stick, and the nose hangs inside it.
+        var course = 0.0
+        var iceV = 0.0
+        if icy {
+            let was = jsHypot(v, slip)
+            course = yaw + jsAtan2(slip, v)
+            iceErr = target.map { freeWrap($0 - course) } ?? 0
+            // Square behind, either way round is as near: keep going the way it was.
+            if iceDir != 0 && abs(iceErr) > 2.6 { iceErr = iceDir * abs(iceErr) }
+            if abs(iceErr) > ICE_SWAP { iceDir = jsSign(iceErr) }
+            // Let go of the brake and off the gas, the tyres bite back over `driftGripRamp`.
+            if !taxi.braking { driftT += dt }
+            let bite = pow(min(1, driftT / max(tune.driftGripRamp, 1e-3)), 2)
+            let rate = tune.iceTurn * (1 + bite) * max(-1, min(1, iceErr / ICE_EASE))
+            course += abs(rate * dt) > abs(iceErr) ? iceErr : rate * dt
+            let most = tune.iceAngle * Double.pi / 180
+            let rest = target == nil ? 0 : iceDir * ICE_REST * (1 - bite)
+            let hang = max(-most, min(most, iceErr + rest))
+            spin = freeWrap(course + hang - yaw) * min(1, ICE_NOSE * dt) / dt
+            iceV = max(0, was - ICE_SCRUB * dt)
+        }
         let turned = spin * dt
         yaw = freeWrap(yaw + turned)
         if drifting { swept += abs(turned) }
@@ -1468,23 +1564,19 @@ final class FreeDrive {
         let c = jsCos(turned)
         let sn = jsSin(turned)
         (v, slip) = (v * c + slip * sn, slip * c - v * sn)
-        if uturnLeft > 0 {
+        if icy {
+            v = iceV * jsCos(course - yaw)
+            slip = iceV * jsSin(course - yaw)
+        } else if uturnLeft > 0 {
             v = jsHypot(v, slip)
             slip = 0
-        } else if drifting {
-            // The handbrake's grip bites back in over `driftGripRamp`, and the slide keeps its speed.
-            driftT += dt
-            let bite = pow(min(1, driftT / max(tune.driftGripRamp, 1e-3)), 2)
-            let grip = tune.driftHoldGrip + (tune.latGrip - tune.driftHoldGrip) * bite
-            let sp = jsHypot(v, slip)
-            slip -= jsSign(slip) * min(abs(slip), grip * dt)
-            v = jsSign(v != 0 ? v : 1) * sqrt(max(0, sp * sp - slip * slip))
         } else {
-            let grip = tune.latGrip + tune.slipCatch * abs(slip)
+            // (`catchTop`, the catch thinning out with speed, is 1 by default and not ported.)
+            let grip = drifting ? tune.driftGrip : tune.latGrip + tune.slipCatch * abs(slip)
             slip -= jsSign(slip) * min(abs(slip), grip * dt)
         }
-        if drifting { v = max(0, v - DRIFT_SCRUB * dt) }
-        if v > tune.cruise { v = max(tune.cruise, v - tune.turnScrub * pow(spin / rateCap, 2) * dt) }
+        if drifting && !icy { v = max(0, v - DRIFT_SCRUB * dt) }
+        if v > tune.cruise && !icy { v = max(tune.cruise, v - tune.turnScrub * pow(spin / rateCap, 2) * dt) }
 
         // The drawbridge: through the arms, or up the leaf and Mega Air off it.
         let bridge = tune.bridgeGate != 0 && tune.bigAir != 0 ? drawbridge() : nil
@@ -1659,7 +1751,13 @@ final class FreeDrive {
             }
         }
         let step = jsHypot(x - px, z - pz)
-        if let touched {
+        // A slide that only grazed the wall slides on along it (`ICE_GRAZE`), tail still out.
+        if touched != nil && icy && drifting && speed0 > 1e-6 && jsHypot(wx, wz) / speed0 >= ICE_GRAZE {
+            let sp = speed0 * pow(tune.wallKeep, dt)
+            let off = freeWrap(jsAtan2(-wz, wx) - yaw)
+            v = sp * jsCos(off)
+            slip = sp * jsSin(off)
+        } else if let touched {
             uturnLeft = 0
             if drifting {
                 chainTier = 0
