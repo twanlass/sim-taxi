@@ -406,6 +406,13 @@ export const PALETTE = {
   // toward `cashPale` made the shower read as glowing — a card square to the sun is already the
   // brightest surface on the road — so it runs down from `cashNote` to here instead.
   cashShade: '#3C9A5E',
+  // The banknotes piled beside the counter (game/cashstack.js), which are near enough to read as
+  // print: pale sage paper, dark green ink, a mid green for the tint round the portrait and the
+  // back. Paler than the flying notes above on purpose. A pile in `cashNote` was one solid green and
+  // read as bricks (Tyler, 2026-12-24); what says money is dark ink on pale paper.
+  billPaper: '#DDEBCB',
+  billTint: '#9CCB9B',
+  billInk: '#1F6B3F',
   // The paper band round a wrapped bundle of notes: white, like a real currency strap. It was a warm
   // cream (#F4DDA0) to keep it apart from `cashBack`, but lit on a green brick at play zoom the cream
   // read as a yellow stripe, or as nothing, and Tyler asked for a white money band. The brick never
@@ -1735,6 +1742,12 @@ export const PALETTE = {
   santaFur: '#F4F1EA',
   santaBelt: '#1C1A1A',
   santaSack: '#8A5A2E',
+  // Santa's route band (game/routeline.js, `setCandy`): a candy cane laid down the lane (Tyler,
+  // 2026-12-24). The hat's red rather than the coat's, which sinks to a brown over dark asphalt; the
+  // white a touch warm so it reads as sugar, not as
+  // the chevrons' highlight.
+  candyRed: '#E8262E',
+  candyWhite: '#FFF4EC',
   // Riders' luggage (geometry/luggage.js). Saturated and mid-light so a bag reads off the grey
   // pavement at ~20px and never matches the white rider or the urgency colours on the marker.
   luggageTeal: '#2E9AA6',

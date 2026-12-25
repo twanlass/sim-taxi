@@ -108,6 +108,7 @@ import { createImpact } from './game/impact.js';
 import { createTaxiDamage, SMOKE_FRACTION, BOOT_FRACTION } from './game/taxidamage.js';
 import { createHitCue, hitCueMode } from './game/hitcue.js';
 import { createCarDamage } from './game/cardamage.js';
+import { cashStackOn, createCashStack } from './game/cashstack.js';
 import { createTaxiDoor } from './game/taxidoor.js';
 import { flyEnergyToBoost } from './game/energybits.js';
 import { createSkidMarks, createTyreTrail } from './game/skidmarks.js';
@@ -4088,7 +4089,8 @@ const RACE_WATCH_ZOOM = 30;
 let raceSkid = null;
 let raceSkidAt = -Infinity;
 // How long the camera stays on the line once the money is up: popEarning's pop and flight
-// (560 + 380ms), so the zoom back out starts as the money lands.
+// (560 + 380ms), so the zoom back out starts as the money lands. Bills (`burstIntoBills`) are half way
+// to the pile by then, and it is HUD they are flying to, so the camera need not wait for them.
 const RACE_MONEY_MS = 940;
 let raceWatchTimer = 0;
 function settleRaceWatch() {
@@ -5019,6 +5021,8 @@ else if (snow) {
  * `uGrab` in game/routeline.js) rather than replacing it, so a re-route still says whose clock it
  * is spending while the player is holding it.
  */
+// `?candycane=classic`: Santa's band wears the clock like any other fare's.
+const CANDY_BAND = new URLSearchParams(window.location.search).get('candycane') !== 'classic';
 function paintRouteBand() {
   // A route sent *at* a package end — the empty-seat dispatch, see `divertToParcel` — wears the
   // courier's own cyan: a package has no clock, so an urgency hue would be reporting a countdown
@@ -5028,11 +5032,20 @@ function paintRouteBand() {
   // clock the drive is spending is still the rider's.
   const target = traffic.taxi.pendingTarget;
   if (target && parcels?.state.parcels.some((p) => p.target === target)) {
+    routeLine.setCandy(false);
     routeLine.setColor(parcels.colorOf());
     return;
   }
   const job = fares.directed();
-  routeLine.setColor(job ? fares.colorOf(job) : PALETTE.routeLine);
+  // Santa's trip is a candy cane (Tyler, 2026-12-24), on the way to him and with him aboard; steered,
+  // the band only exists once he is in the cab, and no fare is `directed` then. The stripes are
+  // multiplied into the band's colour, so it is painted white under them. They stand in for the
+  // clock's hue, which costs little: he waits without a pie and costs no strike, and once he is
+  // aboard the drop-off disc and crystal still wear the clock.
+  const candy = CANDY_BAND && !!fares.job()?.santa;
+  routeLine.setCandy(candy);
+  if (candy) routeLine.setColor('#FFFFFF');
+  else routeLine.setColor(job ? fares.colorOf(job) : PALETTE.routeLine);
 }
 
 // Drag the band to send the taxi round a different way. Declared here so the picker and the
@@ -6484,6 +6497,10 @@ if (hud.rating) hud.rating.hidden = !ratingOn || !starsShown;
 // into the counter rather than a number silently changing in the corner.
 let shownMoney = 0;
 let moneyRoll = null;
+// The pile of notes beside the counter (game/cashstack.js). Fed `shownMoney`, so it moves with the
+// digits, and swung by the taxi's cornering in `tick`.
+const cashStack = cashStackOn() && hud.money?.parentElement
+  ? createCashStack(hud.money.parentElement, { reducedMotion: reducedMotion() }) : null;
 
 /** A world point in viewport pixels. The one place the NDC-to-pixels arithmetic lives. */
 function projectToScreen(x, y, z) {
@@ -6643,7 +6660,7 @@ function counterScreenPos() {
  * positive delta and would otherwise bump green for money the player just spent. What the counter
  * is reacting to is the thing that flew into it, and only the caller knows which that was.
  */
-function rollMoneyTo(target, up = true) {
+function rollMoneyTo(target, up = true, ms = 0) {
   if (!hud.money) return;
   if (moneyRoll) cancelAnimationFrame(moneyRoll);
   const from = shownMoney;
@@ -6651,7 +6668,8 @@ function rollMoneyTo(target, up = true) {
   if (delta === 0) { hud.money.textContent = String(target); return; }
   // ~50ms per dollar so a $8 tick reads as a quick bump and a $35 one as a longer roll, clamped so
   // neither extreme feels wrong.
-  const dur = Math.min(700, Math.max(240, Math.abs(delta) * 50));
+  // A payout's bills pass their own: the digits climb for as long as bills are still landing.
+  const dur = Math.max(ms, Math.min(700, Math.max(240, Math.abs(delta) * 50)));
   const t0 = performance.now();
   const step = (now) => {
     // A frame's timestamp can be earlier than the call that asked for it, which rolled below zero.
@@ -6659,6 +6677,7 @@ function rollMoneyTo(target, up = true) {
     const eased = 1 - (1 - t) * (1 - t);
     shownMoney = Math.round(from + delta * eased);
     hud.money.textContent = String(shownMoney);
+    cashStack?.setMoney(shownMoney, target);
     if (t < 1) moneyRoll = requestAnimationFrame(step);
     else { shownMoney = target; moneyRoll = null; }
   };
@@ -6711,6 +6730,7 @@ function popEarning(amount, to = null) {
   ], { duration: 560, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
 
   rise.onfinish = () => {
+    if (amount > 0 && !to && burstIntoBills(el, amount)) return;
     // The target is resolved *at launch* rather than baked into a CSS keyframe, so a window resize
     // between deliveries still aims each flight at where the counter actually is now — and a car
     // flown to is wherever it has driven to by then.
@@ -6728,6 +6748,25 @@ function popEarning(amount, to = null) {
       rollMoneyTo(fares.state.money, amount >= 0);
     };
   };
+}
+
+/**
+ * A payout's number comes apart into banknotes that fly up and land on the pile beside the counter
+ * (`burst` in game/cashstack.js), wiped off left to right as they leave it, and the digits roll while
+ * they land. False when there is no pile to fly to (`?cashstack=classic`, reduced motion, a hidden
+ * HUD), and the number makes the trip itself.
+ */
+function burstIntoBills(el, amount) {
+  const r = el.getBoundingClientRect();
+  const ms = cashStack?.burst(
+    { left: r.left, top: r.top + r.height / 2, width: r.width }, amount, fares.state.money,
+    (rest) => rollMoneyTo(fares.state.money, true, rest),
+  ) ?? 0;
+  if (!ms) return false;
+  // Negative insets: the outline is painted outside the box, and an inset of 0 would shave it.
+  el.animate([{ clipPath: 'inset(-20% -20% -20% -20%)' }, { clipPath: 'inset(-20% -20% -20% 110%)' }],
+    { duration: ms, fill: 'forwards' }).onfinish = () => el.remove();
+  return true;
 }
 
 /**
@@ -6834,6 +6873,7 @@ function popComboPayout(fare) {
   document.body.append(el);
   const at = (scale, dy = 0) => `translate(-50%, -50%) translateY(${dy}px) scale(${scale})`;
   const flyHome = () => {
+    if (burstIntoBills(el, total)) return;
     const target = counterScreenPos() ?? { x: start.x, y: start.y - 74 };
     el.animate([
       { opacity: 1, transform: at(1) },
@@ -9524,6 +9564,7 @@ function resetRun({ toTitle = false } = {}) {
   moneyRoll = null;
   shownMoney = 0;
   if (hud.money) hud.money.textContent = '0';
+  cashStack?.reset();
 
   // The run's beats in this file, back to where the boot left them.
   endSpot = null;
@@ -10185,6 +10226,7 @@ function tick() {
     t.stickNudge = nudge;
   }
   traffic.update(dt);
+  cashStack?.update(dt, traffic.taxi);
   if (traffic.taxi.overtakes > overtakesFelt) {
     overtakesFelt = traffic.taxi.overtakes;
     if (!fares.state.gameOver) {
@@ -11978,6 +12020,15 @@ window.__taxi = {
   goose,
   /** The boxing glove (game/streetparts.js): `pose(1)` holds it out for a still, `onPunch` for a test. */
   glove,
+  /** The pile of notes by the counter (game/cashstack.js); `pay` moves the total the way a fare does. */
+  cashStack: cashStack ? {
+    state: cashStack.state,
+    sway: cashStack.sway,
+    pay: (n) => {
+      if (n < 0) fares.charge(-n); else fares.credit(n);
+      popEarning(n);
+    },
+  } : null,
   /** Arcade survival's waves and tuner (game/waves.js); `on()` says whether this run plays them. */
   waves: { state: waves.state, heat: () => waves.heat(Math.max(0, traffic.taxi.hp / TAXI_HP)), on: wavesOn },
   /** Where this city's graffiti went (city/graffiti.js): one site per piece, empty on `?graffiti=classic`. */
