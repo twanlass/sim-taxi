@@ -120,6 +120,9 @@ final class Game {
     var aspect: Double { viewSize.x / viewSize.y }
     /// main.js `quarterScale`: the 3/4 views' zoom, eased in while the taxi is driven freely.
     private var quarterScale = 1.0
+    #if os(tvOS)
+    private var tvFitEased: Double?
+    #endif
     /// The player's hand on the map and the camera's way back from it (Game/MapPan.swift): the drag
     /// pan, `cameraTakenOver`, the idle return, the rides home and the lower rungs of the camera list.
     /// main.js's title rungs: the slide behind the menu and the backstory's shot (Game/TitleCam.swift).
@@ -909,13 +912,37 @@ final class Game {
         }
     }
 
+    #if os(tvOS)
+    /// The TV's own framing: its 1080 points are past `LANDSCAPE_MAX_H`, so it drew twice the city a
+    /// phone on its side does (0.48 there). The Camera row sets it; `-tvfit <0..1>` starts on another;
+    /// smaller is closer.
+    static var tvFit: Double = { let d = UserDefaults.standard.double(forKey: "tvfit"); return d > 0 ? d : GameSettings.shared.tvFit() }()
+    /// What the camera frames now: it eases to `tvFit`, on the wall clock, since the row is picked
+    /// from the pause menu where nothing steps.
+    private var tvFitNow: Double { get { tvFitEased ?? Game.tvFit } set { tvFitEased = newValue } }
+
+    private func stepTVFit(_ seconds: Double) {
+        let gap = Game.tvFit - tvFitNow
+        guard gap != 0 else { return }
+        tvFitNow = abs(gap) < 1e-3 ? Game.tvFit : tvFitNow + gap * (1 - exp(-max(0, seconds) * 9))
+        camera.apply(aspect)
+    }
+    #endif
+
     /// main.js `landscapeFit`: a phone held sideways frames the same slice of city as one held upright.
     func landscapeFit() -> Double {
-        viewSize.x > viewSize.y && viewSize.y < LANDSCAPE_MAX_H ? viewSize.y / (2 * PLAY_ZOOM * PHONE_PX_PER_UNIT) : 1
+        #if os(tvOS)
+        return tvFitNow
+        #else
+        return viewSize.x > viewSize.y && viewSize.y < LANDSCAPE_MAX_H ? viewSize.y / (2 * PLAY_ZOOM * PHONE_PX_PER_UNIT) : 1
+        #endif
     }
 
     /// Real time in, whole sim steps out; a long hitch is not caught up on.
     func advance(_ seconds: Double) {
+        #if os(tvOS)
+        stepTVFit(seconds)
+        #endif
         if paused { pose(); return }
         pending = min(pending + max(0, seconds), 0.25)
         while pending >= Game.step - 1e-9 {
@@ -1037,6 +1064,7 @@ final class Game {
         carGhosts.update(dt, traffic)                        // L9683: last of the three, off this frame's matrices
         boats?.update(dt)                                    // L9693
         drawbridge?.update(dt, traffic.cars)                 // L9695
+        snapArmsOnCue(dt)
         roadwork?.update(dt, taxi, traffic.cars, fares?.occupiedSpots().map { (i: $0.i, j: $0.j) } ?? [])   // L9699-9708
         flatbed?.update(dt, taxi, traffic.cars)
         boxSpill?.update(dt, traffic.cars)
@@ -1203,6 +1231,22 @@ final class Game {
     /// junction to junction toward the first waiting one, the way tools/faretrace's scripted driver
     /// does, so a still can show a ride under way. Off once the rider boards.
     var debugPickup = UserDefaults.standard.bool(forKey: "pickup")
+    /// `-armsnap <s>`: the drawbridge's two gate arms come apart beside the taxi every `s` seconds, for
+    /// the pools they fill without a drive to the bridge (docs/native.md, "The picture froze and the
+    /// game went on").
+    private let armSnapEvery = UserDefaults.standard.double(forKey: "armsnap")
+    private var armSnapIn = 0.0
+    private func snapArmsOnCue(_ dt: Double) {
+        guard armSnapEvery > 0, let bridge = drawbridge else { return }
+        armSnapIn -= dt
+        guard armSnapIn <= 0 else { return }
+        armSnapIn = armSnapEvery
+        let t = traffic.taxi
+        for k in 0..<2 {
+            bridge.debris.snap(k, post: V3(t.x - 4, 1, t.z + Double(k) * 3), angle: 0, len: 8, hit: ArmHit(dir: 1, v: 12, x: t.x))
+        }
+        print("[arm] snapped beside the taxi")
+    }
     private var debugHop = 0.0
     private func debugDriveToRider(_ dt: Double) {
         guard let fares, fares.carrying() == nil, let job = fares.waitingAll().first else {

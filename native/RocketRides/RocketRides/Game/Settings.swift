@@ -145,6 +145,26 @@ final class GameSettings {
     func soundOn() -> Bool { store()?.getItem(GameSettings.MUTE_KEY) != "1" }
     func setSound(_ on: Bool) { store()?.setItem(GameSettings.MUTE_KEY, on ? "0" : "1") }
 
+    #if os(tvOS)
+    /// The TV's Scanlines row: a key of its own, since the web's settings blob has no such row.
+    static let SCANLINES_KEY = "simTaxi.scanlines"
+    func scanlines() -> Bool { store()?.getItem(GameSettings.SCANLINES_KEY) != "0" }
+    func setScanlines(_ on: Bool) { store()?.setItem(GameSettings.SCANLINES_KEY, on ? "1" : "0") }
+
+    /// The TV's Camera row: how much of the city it frames against the old view (Game/Game.swift
+    /// `tvFit`). Far is that view; Close, a fifth nearer, is the default (Tyler, 2026-12-22).
+    static let CAMERA_KEY = "simTaxi.camera"
+    static let TV_CAMERAS: [(key: String, label: String, fit: Double)] = [
+        ("far", "Far", 1), ("close", "Close", 0.8), ("closest", "Closest", 0.65),
+    ]
+    func tvCamera() -> String {
+        let saved = store()?.getItem(GameSettings.CAMERA_KEY)
+        return GameSettings.TV_CAMERAS.first { $0.key == saved }?.key ?? "close"
+    }
+    func setTVCamera(_ key: String) { store()?.setItem(GameSettings.CAMERA_KEY, key) }
+    func tvFit() -> Double { let key = tvCamera(); return GameSettings.TV_CAMERAS.first { $0.key == key }!.fit }
+    #endif
+
     @discardableResult
     func onChange(_ fn: @escaping (SettingsValues) -> Void) -> () -> Void {
         let id = nextListener

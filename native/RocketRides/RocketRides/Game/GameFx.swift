@@ -27,6 +27,19 @@ final class GameFx {
     let manholeSteam: ManholeSteam?
     let leaves: Leaves
     let treeSway = TreeSway()
+    /// `-treekick <s>`: the crowns shake every `s` seconds, as if a big tree had been hit, for a drive
+    /// that never leaves the road (docs/native.md, "The picture froze and the game went on").
+    private let kickEvery = UserDefaults.standard.double(forKey: "treekick")
+    private var kickIn = 0.0
+    private func shakeOnCue(_ dt: Double) {
+        guard kickEvery > 0 else { return }
+        if kickIn == 0 { kickIn = kickEvery }
+        kickIn -= dt
+        guard kickIn <= 0 else { return }
+        kickIn = kickEvery
+        treeSway.kick(0, 0, 1, 0)
+        print("[tree] kicked")
+    }
     let foliage: Foliage
     /// Shake the camera by this much: the taxi's effects ask (main.js `controller.kickShake`).
     var onShake: (Double) -> Void = { _ in }
@@ -83,6 +96,7 @@ final class GameFx {
         gasSign?.driveThrough(car: taxi, active: free, bodyR: foliage.bodyR)
         gasSign?.update(dt)
         treeSway.update(dt)
+        shakeOnCue(dt)
         leaves.update(dt)
         burger?.update(dt)
         vet?.update(dt)
