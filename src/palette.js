@@ -96,6 +96,24 @@ export const PALETTE = {
   // past the cell's trail, a wet tread prints darker too. Cool rather than the rubber's warm brown,
   // so the two never read as the same mark.
   wetTrack: '#1A2228',
+  // A tyre on a lawn (game/turf.js, `turfTyres` in main.js). The track is grass pressed flat and
+  // torn: darker and browner than `park` #6F9A5A so it reads on it at play zoom, short of the
+  // rubber's near-black, which would read as tarmac paint on a lawn. The clods are the sod (a shade
+  // under the lawn, so a chunk reads against it) and the soil under it; `turfMud` is both in a
+  // squall. `mudTrack` is what the treads carry back onto the road. The first cut, #3B4423 at 0.55
+  // alpha, was lost under the tufts standing over it; the track wants to be the darkest thing on a lawn.
+  // Then #2C3318 read as mud (Tyler, 2026-12-24), so it is a deep crushed-grass green now, not a brown.
+  turfTrack: '#2E4A1E',
+  turfClod: '#557F3E',
+  turfSoil: '#5A4430',
+  turfMud: '#3A2C20',
+  // The clippings (game/turf.js): the lawn's tufts' greens, brighter than `park` so a blade in the
+  // air reads against the lawn behind it.
+  turfBlade: '#7DB24A',
+  // The dust a lawn kicks up: a dry pale khaki-green, not the soil's brown, which read as mud.
+  turfDust: '#A9B283',
+  turfBladeLight: '#A6CC5E',
+  mudTrack: '#3D3226',
   // Water thrown off the tyres (game/spray.js). A pale cool white, short of the dust's pure white:
   // white is dust, and this has to read as water against a grey wet street under a rain cell.
   waterSpray: '#DCEAF2',
@@ -388,6 +406,13 @@ export const PALETTE = {
   // toward `cashPale` made the shower read as glowing — a card square to the sun is already the
   // brightest surface on the road — so it runs down from `cashNote` to here instead.
   cashShade: '#3C9A5E',
+  // The banknotes piled beside the counter (game/cashstack.js), which are near enough to read as
+  // print: pale sage paper, dark green ink, a mid green for the tint round the portrait and the
+  // back. Paler than the flying notes above on purpose. A pile in `cashNote` was one solid green and
+  // read as bricks (Tyler, 2026-12-24); what says money is dark ink on pale paper.
+  billPaper: '#DDEBCB',
+  billTint: '#9CCB9B',
+  billInk: '#1F6B3F',
   // The paper band round a wrapped bundle of notes: white, like a real currency strap. It was a warm
   // cream (#F4DDA0) to keep it apart from `cashBack`, but lit on a green brick at play zoom the cream
   // read as a yellow stripe, or as nothing, and Tyler asked for a white money band. The brick never
@@ -1700,6 +1725,12 @@ export const PALETTE = {
   santaFur: '#F4F1EA',
   santaBelt: '#1C1A1A',
   santaSack: '#8A5A2E',
+  // Santa's route band (game/routeline.js, `setCandy`): a candy cane laid down the lane (Tyler,
+  // 2026-12-24). The hat's red rather than the coat's, which sinks to a brown over dark asphalt; the
+  // white a touch warm so it reads as sugar, not as
+  // the chevrons' highlight.
+  candyRed: '#E8262E',
+  candyWhite: '#FFF4EC',
   // Riders' luggage (geometry/luggage.js). Saturated and mid-light so a bag reads off the grey
   // pavement at ~20px and never matches the white rider or the urgency colours on the marker.
   luggageTeal: '#2E9AA6',

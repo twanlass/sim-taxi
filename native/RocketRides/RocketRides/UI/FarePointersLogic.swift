@@ -27,6 +27,66 @@ enum FarePointers {
     static let EDGE_ARROW_SIZE = 32.0
     /// geometry/diamond.js PIE_R.
     static let PIE_WORLD_R = 1.2
+    /// farepointers.js `EDGE_PIE_SEP`: parked pies closer than this round the band are spread apart.
+    static let EDGE_PIE_SEP = 48.0
+
+    /// `edgeClamp`'s screen half: the crystal's resting point clamped into the band, axis by axis.
+    static func edgeClamp(pie: CGPoint, w: Double, h: Double, safe: Speech.Insets, edgeMargin: Double = EDGE_MARGIN) -> CGPoint {
+        CGPoint(x: min(w - safe.right - edgeMargin, max(safe.left + edgeMargin, Double(pie.x))),
+                y: min(h - safe.bottom - edgeMargin, max(safe.top + edgeMargin, Double(pie.y))))
+    }
+
+    /// farepointers.js `spreadAlongBand`: `parked[i]` is where pie i was clamped to and `off[i]` how
+    /// far the clamp moved it (0 = over its rider, left alone). Runs closer than `sep` round the
+    /// band's perimeter are laid out at exactly `sep` about their own mean.
+    static func spreadAlongBand(_ parked: inout [CGPoint], off: [Double], w: Double, h: Double, safe: Speech.Insets,
+                                edgeMargin: Double = EDGE_MARGIN, sep: Double = EDGE_PIE_SEP) {
+        let minX = safe.left + edgeMargin, maxX = w - safe.right - edgeMargin
+        let minY = safe.top + edgeMargin, maxY = h - safe.bottom - edgeMargin
+        let W = maxX - minX, H = maxY - minY, P = 2 * (W + H)
+        if W <= 0 || H <= 0 { return }
+        func along(_ p: CGPoint) -> Double {
+            let x = Double(p.x), y = Double(p.y)
+            let dTop = abs(y - minY), dRight = abs(x - maxX), dBottom = abs(y - maxY), dLeft = abs(x - minX)
+            let m = min(dTop, dRight, dBottom, dLeft)
+            if m == dTop { return x - minX }
+            if m == dRight { return W + (y - minY) }
+            if m == dBottom { return W + H + (maxX - x) }
+            return 2 * W + H + (maxY - y)
+        }
+        func place(_ t: Double) -> CGPoint {
+            let u = (t.truncatingRemainder(dividingBy: P) + P).truncatingRemainder(dividingBy: P)
+            if u < W { return CGPoint(x: minX + u, y: minY) }
+            if u < W + H { return CGPoint(x: maxX, y: minY + (u - W)) }
+            if u < 2 * W + H { return CGPoint(x: maxX - (u - W - H), y: maxY) }
+            return CGPoint(x: minX, y: maxY - (u - 2 * W - H))
+        }
+        let items = parked.indices.filter { off[$0] >= 0.01 }.map { (i: $0, t: along(parked[$0])) }.sorted { $0.t < $1.t }
+        if items.count < 2 { return }
+        var runs: [(members: [(i: Int, t: Double)], mean: Double)] = items.map { ([$0], $0.t) }
+        var merged = true
+        while merged {
+            merged = false
+            var i = 0
+            while i + 1 < runs.count {
+                let a = runs[i], b = runs[i + 1]
+                let aEnd = a.mean + Double(a.members.count - 1) / 2 * sep
+                let bStart = b.mean - Double(b.members.count - 1) / 2 * sep
+                if bStart - aEnd < sep {
+                    let members = a.members + b.members
+                    runs.replaceSubrange(i...(i + 1), with: [(members, members.reduce(0) { $0 + $1.t } / Double(members.count))])
+                    merged = true
+                    break
+                }
+                i += 1
+            }
+        }
+        for run in runs where run.members.count > 1 {
+            for (k, m) in run.members.enumerated() {
+                parked[m.i] = place(run.mean + (Double(k) - Double(run.members.count - 1) / 2) * sep)
+            }
+        }
+    }
 
     /// The edge pie for one waiting rider. `pie` is the crystal's resting point on screen and `disc`
     /// the rider's disc, both unclamped, in points; `pxPerUnit` the camera's scale. Returns the shift
@@ -39,11 +99,12 @@ enum FarePointers {
     struct EdgeArrow: Equatable {
         var x: Double, y: Double, angleDeg: Double, alpha: Double
     }
+    /// `parked`: where the pie sits on the band after `spreadAlongBand` (the plain clamp if omitted).
     static func edgePie(pie: CGPoint, disc: CGPoint, pxPerUnit: Double, w: Double, h: Double, safe: Speech.Insets,
-                        edgeMargin: Double = EDGE_MARGIN) -> EdgePie {
+                        edgeMargin: Double = EDGE_MARGIN, parked: CGPoint? = nil) -> EdgePie {
         let sx = Double(pie.x), sy = Double(pie.y)
-        let px = min(w - safe.right - edgeMargin, max(safe.left + edgeMargin, sx))
-        let py = min(h - safe.bottom - edgeMargin, max(safe.top + edgeMargin, sy))
+        let at = parked ?? edgeClamp(pie: pie, w: w, h: h, safe: safe, edgeMargin: edgeMargin)
+        let px = Double(at.x), py = Double(at.y)
         let off = hypot(px - sx, py - sy)
         let ramp = min(1, off / EDGE_PIE_RAMP_PX)
         let naturalRim = max(1, PIE_WORLD_R * pxPerUnit)
