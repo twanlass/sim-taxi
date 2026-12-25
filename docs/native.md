@@ -3077,10 +3077,36 @@ is not ported, being 1 by default. The web's `DRIFT_LEAD` is `BRAKE_LEAD` here: 
 already has a `DRIFT_LEAD` of its own. All 18 scripts of `tools/freetrace.mjs` match the web to 1e-8,
 **compiled on Linux** (below), not yet on a phone.
 
+## Timed shifts and the one Play (port of #988)
+
+`Waves(timed: true)` is the app's Arcade: `Waves.swift`, the buzzer in `FareSystem.update`, the clock and the
+"2 more!" warning in `ShiftBar.label` (which the HUD draws from), the patrols by shift. `-wave N` opens on shift
+N, unranked. The title has one Play (`Days.modeAtBoot`); launching with `-story classic` brings Story back.
+`errand` holds the break's countdown while the garage has the taxi. Not here: the break events, so off duty is
+the garage and the clock. `tools/faretrace.mjs` runs five timed scenarios, with a missed quota and a last ride in
+them, and they match. Its driver had been stuck at the first junction since #964 (a lane shorter than its step
+handed the car back one), so the older scenarios say something again too: they showed the app keeping
+fractions of a second on Story's rider clocks, now whole seconds as the web's. What still differs is the
+boarding figure by 0.006, which is the new taxi body's door.
+
+## The cash pile (port of #999) and the candy cane route (port of #998)
+
+`CashStack.swift` is the pile's motion and projection, answering with flat strips; `CashStackView.swift` draws
+them in a SwiftUI `Canvas`, once beside the counter and once over the whole screen for the notes in the air. It is
+fed the game's clock from `GameBridge`, so it holds with the game. 2,404 frames of the motion match the web to 0.01 of
+a pixel, **compiled on Linux**; the drawing has not been compiled. `=side` is not ported.
+
+The candy cane is `RouteLine.setCandy`, on while `fares.job()` is Santa: `uCandy` rides in `pond.z` to the band's
+branch in Shaders.metal, and `Renderer.additive` swaps the band's draw to its `normal` twin, built with the others at
+boot. Every band carries `pinch` in the colour's third channel now, so the arrowheads cross a bend unbroken too. The manhole
+covers' drop under the band is geometry and arrives with the next bake. `-candycane classic` paints him the clock's
+colour. The shader is **uncompiled**.
+
 ## Compiling the logic in the cloud
 
 A cloud container has no Xcode, but everything without UIKit or Metal in it compiles there with Swift's own
 Linux toolchain and a small stand-in for `simd` (`tools/linux/simd.swift`). The toolchain comes out of the
 official `swift:6.0-noble` image on Docker's registry; `tools/linux/get-swift.py` fetches and unpacks it to
 `/opt/swiftroot`, and `tools/linux/env.sh` builds the stand-in. Then a trace tool's `build.sh` command runs
-with `-I /tmp/swx -L /tmp/swx -lsimd` added.
+with `-I /tmp/swx -L /tmp/swx -lsimd` added; `tools/linux/build-faretrace.sh` is the fare loop's, on the files
+that do without the renderer.

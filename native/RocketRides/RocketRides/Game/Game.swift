@@ -58,7 +58,8 @@ final class Game {
     /// run's end and the restart. It drives the fare loop's shift; the commands it queues are
     /// answered here (the taxi's part) and handed on through `onFlow` (the screens' part).
     private(set) var flow: RunFlow?
-    let waves = Waves()
+    /// `-wave N` opens Arcade on shift N (the web's `?wave=`), unranked.
+    let waves = Waves(timed: true, start: max(1, UserDefaults.standard.integer(forKey: "wave")))
     /// setTimeout's clock for the flow and its cards: ms, advanced by the sim's own steps.
     let timers = Timers()
     /// The pause screen is up: nothing steps (main.js's loop skips the tick while paused).
@@ -306,6 +307,7 @@ final class Game {
             o.forceBank = { [unowned self] in self.story?.bankForced() ?? false }
             o.race = { [unowned self] in self.flow?.riderRace() ?? false }       // L1626
             o.waves = { [unowned self] in self.flow?.wavesForFares() }
+            o.errand = { [unowned self] in self.opening?.visiting() ?? false }
             o.judgeRun = { [unowned self] _ in self.combo.judge() }
             o.reserved = { [unowned self] in self.errands?.parcels.occupiedSpots() ?? [] }   // L1648
             o.santaOn = { [unowned self] in self.weather?.holiday ?? false }                  // L1645: the holidays
@@ -1279,7 +1281,12 @@ final class Game {
         let live = !fares.state.gameOver && taxi.pendingTarget == nil   // steerLive (L2514), the parts that exist
         if live, let guide = steerGuide(dt), let path = guide.path {
             // paintRouteBand (L4545): the directed job's urgency colour, or the taxi's yellow.
-            if let job = fares.directed() { routeLine.setColor(fares.colorOf(job)) } else { routeLine.setColor("#FFE873") }
+            // Santa's trip is a candy cane, its stripes multiplied into a white band.
+            let candy = CANDY_BAND && (fares.job()?.santa ?? false)
+            routeLine.setCandy(candy)
+            if candy { routeLine.setColor("#FFFFFF") }
+            else if let job = fares.directed() { routeLine.setColor(fares.colorOf(job)) }
+            else { routeLine.setColor("#FFE873") }
             routeLine.setChevrons(true)                       // ROUTE_CHEVRONS
             routeLine.update(pendingTarget: guide.target, owner: guide.rider, path: path, dt)
         } else {
@@ -1432,7 +1439,7 @@ final class Game {
             let a = SIMD4<Float>(Float(u.length), Float(u.headGap), Float(u.fadeHead), Float(u.fadeTail))
             let b = SIMD4<Float>(Float(u.time), Float(u.reveal), Float(u.grab), Float(u.grabDist))
             let c = SIMD4<Float>(u.color, Float(u.opacity))
-            let d = SIMD4<Float>(Float(u.stop), Float(u.chevron), 0, 0)
+            let d = SIMD4<Float>(Float(u.stop), Float(u.chevron), Float(u.candy), 0)
             band.params = [a, b, c, d]
         }
         if let band = kit.node("route-line") {
