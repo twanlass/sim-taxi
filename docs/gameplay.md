@@ -5784,7 +5784,8 @@ so does `?reel=classic`. Under reduced motion it waits for the tap.
 | Drift | over 20° between the nose and the way the car is going, for 0.35s | angle × time × speed, ×1.6 if it paid the exit kick, ×0.95 if not (Loco round a flat corner slides ~45° unasked) | the widest angle |
 | Close call | under 0.65 units of daylight at over 13 u/s of closing speed; cars in their own lanes pass at ~2.2 | how close × how fast | the gap |
 
-A bump takes back the close call or the drift it lands in. The best four are kept, a second of the same
+A bump takes back the close call or the drift it lands in. A move the wreck cuts short
+ends where the run did, so no clip runs on into the fireball. The best four are kept, a second of the same
 kind at 0.62 of its score and a third at 0.4, so ten close calls do not crowd out the one drift. Fewer
 than three clips and the best is shown again from another side, tighter.
 

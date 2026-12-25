@@ -274,7 +274,7 @@ import { createTitleReel, SHOT as REEL_SHOT } from '../src/game/titlereel.js';
 import { placeSpeech } from '../src/game/speech.js';
 import { createCrushSlowMo, CRUSH_SLOW_MIN, CRUSH_SLOW_HOLD, CRUSH_SLOW_HOLD_MAX, CRUSH_SLOW_OUT } from '../src/game/crushslowmo.js';
 import { stillCrop, STILL_ASPECT } from '../src/game/polaroid.js';
-import { createSpotter, pickBest, planCuts, reelRate, CLIP_MAX } from '../src/game/highlights.js';
+import { createShelf, createSpotter, pickBest, planCuts, reelRate, CLIP_MAX } from '../src/game/highlights.js';
 import { irisRadius, irisZoom, IRIS_CLOSE_MS, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_MS, IRIS_ZOOM } from '../src/game/iris.js';
 
 const seed = Number(process.argv[2] ?? 71624);
@@ -25896,6 +25896,13 @@ for (const viewName of ['side', 'quarter']) {
   const best = pickBest(crowd);
   check('highlights: five close calls do not crowd out the one drift and the one jump',
     best.length === 4 && best.some((m) => m.kind === 'drift') && best.some((m) => m.kind === 'air'));
+  const lifts = [];
+  const shelf = createShelf({ lift: (from, to) => { lifts.push([from, to]); return { step: () => true, clip: {} }; } });
+  shelf.add(moment('near', 1, 5));
+  shelf.update(5.3);
+  shelf.flush(9);
+  check('highlights: a move cut short by the wreck ends where the run did, not in the fireball',
+    lifts.length === 1 && lifts[0][1] === 5.3 && shelf.clips().length === 1, JSON.stringify(lifts));
   const cuts = planCuts([moment('air', 1.1, 5)]);
   check('highlights: one clip still makes a montage, inside its own recording, and none makes nothing',
     cuts.length === 3 && planCuts([]).length === 0

@@ -208,6 +208,7 @@ export function createShelf(tape) {
   let kept = [];
   let waiting = [];        // spotted, their tail still being recorded
   let lifting = null;      // { moment, job }
+  let lived = Infinity;    // the last clock the run was still going at
 
   const add = (moment) => {
     const rival = [...kept, ...waiting, ...(lifting ? [lifting.moment] : [])]
@@ -224,6 +225,7 @@ export function createShelf(tape) {
   };
 
   function update(t, all = false) {
+    if (!all) lived = t;
     if (!lifting && waiting.length && (all || t >= waiting[0].to)) {
       const moment = waiting.shift();
       lifting = { moment, job: tape.lift(moment.from, moment.to) };
@@ -240,11 +242,17 @@ export function createShelf(tape) {
   return {
     add,
     update,
-    /** The run is over: finish whatever is part way, tail or no tail. */
-    flush(t) { while (lifting || waiting.length) update(t, true); },
+    /**
+     * The run is over: finish whatever is part way. A move whose tail was still being recorded is cut
+     * where the run was, or a close call a moment before the wreck ends in the wreck's fireball.
+     */
+    flush(t) {
+      for (const m of waiting) m.to = Math.min(m.to, lived);
+      while (lifting || waiting.length) update(t, true);
+    },
     clips: () => kept,
     bytes: () => kept.reduce((sum, m) => sum + m.clip.bytes(), 0),
-    reset() { kept = []; waiting = []; lifting = null; },
+    reset() { kept = []; waiting = []; lifting = null; lived = Infinity; },
   };
 }
 
