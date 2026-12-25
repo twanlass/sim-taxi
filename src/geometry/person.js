@@ -1255,7 +1255,7 @@ export function createPerson({
   }
 
   /**
-   * Dancing on the spot, for the disco sign going past (game/disco.js): two beats a second, one arm
+   * Dancing on the spot, for the mirror ball going past (game/disco.js): two beats a second, one arm
    * thrown up across the body and then the other, the hips going the other way, and a spin every
    * eighth beat.
    */

@@ -113,7 +113,7 @@ import {
 import {
   findRoute as planRoute, setRoadworkLanes, setBlockedLanes, setHazardLanes, laneCost, serviceLaneCost,
 } from '../src/game/route.js';
-import { createGlove, gloveStretch, gloveCock } from '../src/game/streetparts.js';
+import { createGlove, gloveStretch, gloveCock, partsFromUrl } from '../src/game/streetparts.js';
 import { createMagnet, MAGNET_REACH } from '../src/game/magnet.js';
 import { createEjector, EJECT_REACH, hatchSwing } from '../src/game/ejector.js';
 import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
@@ -3781,7 +3781,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('the goose honks at riders on the kerb and squawks at none of them', honk.honk === 1 && honk.squawk === 0 && honk.jaw > 0.5);
   }
 
-  // The disco sign (game/disco.js): who is near enough to dance, and where its light may land.
+  // The mirror ball (game/disco.js): who is near enough to dance, and where its light may land.
   {
     const taxi = { x: 0, z: 0, yaw: 0, staged: false, crashed: false };
     let on = true;
@@ -3791,7 +3791,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const up = new THREE.Vector3(0, 1, 0).dot(new THREE.Vector3().fromBufferAttribute(disco.mesh.geometry.attributes.normal, 0));
     on = false;
     disco.update(1 / 60);
-    check('the disco sign gets everyone near it dancing, lights the road face up, and stops when it comes off',
+    check('the mirror ball gets everyone near it dancing, lights the road face up, and stops when it comes off',
       near && up > 0.99 && !dancingAt(1, 0) && !disco.mesh.visible);
   }
 }
@@ -4067,7 +4067,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
   // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
   {
-    const { PARTS, OFFER, REPAIR_ID, TEST_PRICE, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { PARTS, OFFER, REPAIR_ID, TEST_PRICE, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
     check('garage: a repair is free on a whole car and dearer the worse it is',
@@ -4129,7 +4129,24 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
     for (const p of PARTS) third.fit([p.id]);
     const bare = third.offer('sold out', dice);
-    check('garage: a taxi with everything is sold nothing more', bare.ids.length === 0 && bare.reroll === null);
+    // Everything there is room for: the back of the roof holds one of three (Tyler, 2026-12-25).
+    const roof = PARTS.filter((p) => p.spot === 'roof').map((p) => p.id);
+    const onRoof = () => roof.filter((id) => third.level(id));
+    const last = String(onRoof());
+    check('garage: a full taxi is only sold what would replace something',
+      roof.length === 3 && last === 'disco' && bare.reroll === null && bare.ids.length === 2 && bare.ids.every((id) => roof.includes(id) && id !== 'disco'), String(bare.ids));
+    third.fit(['goose']);
+    const swapped = String(onRoof());
+    third.put({ goose: 1, eject: 1 });
+    const saved = createTaxiParts(store);
+    saved.load(true);
+    check('garage: buying for a taken spot takes off what was there, and leaves the rest of the car',
+      swapped === 'goose' && String(onRoof()) === 'eject' && saved.level('goose') === 1 && saved.level('disco') === 0
+      && third.level('bar') === 1 && third.level('sombrero') === 1
+      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null
+      && third.offer('next', dice).ids.length === 2);
+    const url = (parts) => { third.load(false); third.put(partsFromUrl(`?parts=${parts}`)); return String(onRoof()); };
+    check('?parts= puts one part on the back of the roof, the last one named', url('all') === 'goose' && url('goose,disco') === 'disco' && url('disco,eject,goose') === 'goose');
     clearDay(store, 0, 50);
     const had = loadWeek(store).bank;
     check('garage: the bank pays what it has and no more', spendBank(store, had + 30) === had && loadWeek(store).bank === 0);
@@ -5519,9 +5536,9 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // take its own with it: eight. And the two wing mirrors (geometry/mirrors.js), one mesh a side
       // so a flank hit can take one: ten. And what the garage bolts on (geometry/taxiparts.js), on the
       // shell's material whether fitted or not: the bar, the motor and four dress wheels, sixteen.
-      // And the boxing glove's coil and fist (geometry/boxingglove.js), eighteen, the rider magnet, nineteen,
-      // and the ejector seat's hatch and its lid, twenty-one.
-      moved.filter(Boolean).length === 28
+      // And the boxing glove's coil, fist and plate (geometry/boxingglove.js), nineteen, the rider magnet and
+      // its mount, twenty-one, and the ejector seat's hatch and its lid, twenty-three. The roof's take it to thirty.
+      moved.filter(Boolean).length === 30
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -13990,8 +14007,18 @@ function rideToPickup() {
     const shown = (n) => { let o = named(n); let on = Boolean(o); for (; o; o = o.parent) on &&= o.visible; return on; };
     const roof = ['taxi-part-goose', 'taxi-part-disco-ball', 'taxi-part-sombrero'];
     const bare = roof.every((n) => !shown(n));
-    car.setParts({ goose: 1, disco: 1, sombrero: 1 });
-    const all = roof.every(shown);
+    const signAt = car.sign?.anchor.position.x;
+    const sign = car.sign?.anchor;
+    car.setParts({ goose: 0, disco: 1, sombrero: 1 });
+    const ball = named('taxi-part-disco-ball');
+    const lean = new THREE.Vector3(0, 1, 0).transformDirection((car.group.updateMatrixWorld(true), ball.matrixWorld));
+    const ballAt = ball.getWorldPosition(new THREE.Vector3());
+    check('the mirror ball leans back off the roof, and the taxi sign keeps its place',
+      shown('taxi-part-disco-ball') && lean.x < -0.3 && ballAt.x < -0.8 && (!sign || (sign.visible && Math.abs(sign.position.x - signAt) < 1e-6)),
+      `ball at ${ballAt.x.toFixed(2)}, leaning ${lean.x.toFixed(2)}`);
+    const onBall = named('taxi-part-sombrero').parent === ball.parent;
+    car.setParts({ goose: 1, disco: 0, sombrero: 1 });
+    const all = shown('taxi-part-goose') && !shown('taxi-part-disco-ball') && shown('taxi-part-sombrero');
     const onGoose = named('taxi-part-sombrero').parent === named('taxi-part-goose-head').parent;
     car.setParts({ goose: 0, disco: 0, sombrero: 1 });
     const onRoof = named('taxi-part-sombrero').parent === car.group;
@@ -14011,8 +14038,42 @@ function rideToPickup() {
       if (off / was.count > 0.1) faceted.push(`${m.name} ${Math.round(off / was.count * 100)}%`);
     });
     check('the street parts are smooth, not faceted', faceted.length === 0, faceted.join(', '));
-    check('goose, mirror ball and sombrero all fit on one roof, the hat on the goose first',
-      bare && all && onGoose && onRoof);
+    check('the sombrero goes on whatever is on the roof: the goose, the ball, or the roof itself',
+      bare && all && onGoose && onBall && onRoof);
+
+    // What the glove and the magnet are bolted down by (Tyler, 2026-12-25). Posed every way the street poses
+    // them: the coil has to start in its collar and end in the cuff, and miss the ram bar's rails between.
+    const pointsOf = (n) => {
+      const m = named(n); car.group.updateMatrixWorld(true);
+      const inv = car.group.matrixWorld.clone().invert().multiply(m.matrixWorld);
+      const { position } = m.geometry.attributes;
+      return Array.from({ length: position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(inv));
+    };
+    let loose = 0; let clipped = 0; let broken = 0;
+    for (const barOn of [0, 1]) for (const cock of [0, 0.5, 1]) for (const out of [0, 0.5, 1]) for (const aim of [-0.82, 0, 0.82]) {
+      if (cock && out) continue;
+      car.setParts({ glove: 1, bar: barOn });
+      car.setGlove(out, { sway: 0.1, nod: 0.1, push: 0, aim, cock });
+      const wire = pointsOf('taxi-part-glove-spring');
+      if (wire.some((v) => !Number.isFinite(v.x + v.y + v.z))) { broken += 1; continue; }
+      const cuff = named('taxi-part-glove-fist').getWorldPosition(new THREE.Vector3()).divideScalar(car.group.scale.x);
+      const seat = new THREE.Vector3(1.8, 1.33, 0);
+      if (Math.min(...wire.map((v) => v.distanceTo(seat))) > 0.3 || Math.min(...wire.map((v) => v.distanceTo(cuff))) > 0.3) loose += 1;
+      // The hoop's opening: rails at 1.02 and 1.54, uprights 0.4 either side, all about x 1.96.
+      if (barOn && wire.some((v) => Math.abs(v.x - 1.96) < 0.05 && (v.y < 1.067 || v.y > 1.478 || Math.abs(v.z) > 0.35))) clipped += 1;
+    }
+    check('the glove\'s spring runs from its plate on the hood to the cuff, and through the ram bar without touching it',
+      broken === 0 && loose === 0 && clipped === 0, `${broken} broken, ${loose} loose, ${clipped} clipping`);
+    car.setParts({ glove: 1, bar: 0, magnet: 0 });
+    const top = () => Math.max(...pointsOf('taxi-part-glove-plate').map((v) => v.y));
+    const flat = top();
+    car.damage.setHood(0.45); const sprung = top();
+    car.setParts({ glove: 1, bar: 1, magnet: 1 });
+    car.damage.setHood(0.45); car.damage.setBoot(0.6);
+    const tied = Math.abs(top() - flat) < 1e-6 && !shown('taxi-hood-hinge') && !shown('taxi-boot-hinge');
+    car.damage.setHood(null); car.damage.setBoot(null);
+    check('the glove\'s plate goes up with a sprung hood; the ram bar ties the hood down, and the magnet the trunk',
+      sprung > flat + 0.2 && tied, `plate top ${flat.toFixed(2)}, ${sprung.toFixed(2)} sprung`);
     check('chameleon paint comes in different colours each shift', new Set(paints).size === 5, `${new Set(paints).size} of 5 differ`);
   }
 
@@ -14054,8 +14115,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 53,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 18 garage parts)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 55,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 20 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have

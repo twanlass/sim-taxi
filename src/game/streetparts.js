@@ -19,17 +19,19 @@ import { createTumble } from './tumble.js';
  * Pure of the DOM and the renderer, over the sim's own car objects, so tools/probe.mjs can run them.
  */
 
+// `eject` and `disco` share the goose's spot on the roof (`spot`, game/upgrades.js), so `all` is the goose's.
+const NOT_IN_ALL = ['eject', 'disco'];
 export const PART_IDS = Object.freeze(['bar', 'engine', 'tyres', 'cham', 'glove', 'magnet', 'eject', 'goose', 'disco', 'sombrero']);
 
 /**
  * `?parts=glove,magnet` (or `all`) puts parts on the taxi without going to the shop, for testing.
  * Answers `{ id: 1 }` for each one named, or null when the param is absent. Unknown names are
- * dropped rather than refused: a typo should leave the rest working.
+ * dropped rather than refused: a typo should leave the rest working. Of two that share a spot, the last named wins.
  */
 export function partsFromUrl(search) {
   const raw = new URLSearchParams(search).get('parts');
   if (raw === null) return null;
-  const names = raw === 'all' ? PART_IDS : raw.split(',').map((s) => s.trim()).filter((s) => PART_IDS.includes(s));
+  const names = raw === 'all' ? PART_IDS.filter((id) => !NOT_IN_ALL.includes(id)) : raw.split(',').map((s) => s.trim()).filter((s) => PART_IDS.includes(s));
   return Object.fromEntries(names.map((id) => [id, 1]));
 }
 

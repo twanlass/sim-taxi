@@ -710,6 +710,7 @@ export const PALETTE = {
   taxiTrim: '#2B2B30',
   // What the garage bolts on (geometry/taxiparts.js). The iron is a step lighter than the tyres, or
   // the bar and the wheels under it are one black lump.
+  partSteel: '#A9ADB6', // the plates the glove and the magnet are bolted down by
   partIron: '#3B3E45',
   partChromeWarm: '#FFD9AE', // what the street taxi's chrome leans toward, against the sky it mirrors
   partBlock: '#8B9097',
@@ -724,6 +725,10 @@ export const PALETTE = {
   gooseWing: '#DDDDE2',
   gooseBill: '#F28A1E',
   gooseEye: '#1D1D22',
+  gooseBrow: '#A9A9B6',
+  gooseNail: '#7A3A12', // the hard tip of the bill, the nostrils and the line of the mouth
+  gooseMouth: '#8E2436',
+  gooseTongue: '#F07C86',
   discoBright: '#FFFFFF',
   discoSilver: '#C3CBD6',
   discoDark: '#7F8AA0',

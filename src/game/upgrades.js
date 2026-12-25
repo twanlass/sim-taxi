@@ -28,6 +28,9 @@ export const REPAIR_ID = 'repair';
 /**
  * `does` is the invoice's two short lines. `built` is whether the part works on the street yet: the
  * offer only draws from those, so nothing is sold that does nothing. **Prices are a first guess.**
+ * `spot` is a place on the taxi with room for one part (Tyler, 2026-12-25: "One at a time" on the back of the
+ * roof). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
+ * invoice calls that. A part that was replaced is for sale again.
  */
 export const PARTS = Object.freeze([
   { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 120, does: ['Bumps cost', 'half the HP'], built: true },
@@ -35,12 +38,22 @@ export const PARTS = Object.freeze([
   { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 120, does: ['Hold a drift,', 'bigger boost'], built: true },
   { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 200, does: ['Punches cars', 'out of the way'], built: true },
   { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 200, does: ['Riders fly off', 'the curb to you'], built: true },
-  { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 150, does: ['Riders leave by', 'the roof'], built: true },
+  { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 150, does: ['Riders leave by', 'the roof'], spot: 'roof', short: 'ejector', built: true },
   { id: 'cham', name: 'Chameleon', kind: 'fun', cost: 150, does: ['Cops lose you', 'twice as fast'], built: true },
-  { id: 'goose', name: 'Roof goose', kind: 'fun', cost: 90, does: ['Its squawk', 'stuns cops'], built: true },
-  { id: 'disco', name: 'Disco sign', kind: 'fun', cost: 60, does: ['Sidewalks', 'start dancing'], built: true },
+  { id: 'goose', name: 'Roof goose', kind: 'fun', cost: 90, does: ['Its squawk', 'stuns cops'], spot: 'roof', short: 'goose', built: true },
+  { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 60, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco', built: true },
   { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 60, does: ['A very', 'big hat'], built: true },
 ].map((p) => Object.freeze(p)));
+/** What fitting `id` to a taxi with `parts` would take off it: another part's id, or null. */
+export function replaces(parts, id) {
+  const spot = partOf(id)?.spot;
+  return (spot && PARTS.find((p) => p.spot === spot && p.id !== id && parts[p.id])?.id) || null;
+}
+/** `parts` with `id` on as well, and off it whatever was in the way. */
+function withPart(parts, id) {
+  const old = replaces(parts, id);
+  return { ...parts, ...(old ? { [old]: 0 } : null), [id]: 1 };
+}
 /** How many of each kind an offer holds, while there are that many left to sell. */
 export const OFFER = Object.freeze({ useful: 2, fun: 2 });
 /**
@@ -108,8 +121,9 @@ export function gearFor({ bar, engine, tyres, cham }) {
 }
 
 export const PARTS_KEY = 'simtaxi.parts';
-// A 1 or a 0 each. A car saved when the parts had levels keeps the ones it had.
-const clean = (raw) => Object.fromEntries(PARTS.map(({ id }) => [id, raw?.[id] > 0 ? 1 : 0]));
+// A 1 or a 0 each, one to a spot, the last one named. A car saved when the parts had levels keeps the ones it had.
+const clean = (raw) => Object.keys(raw ?? {}).filter((id) => partOf(id) && raw[id] > 0)
+  .reduce(withPart, Object.fromEntries(PARTS.map(({ id }) => [id, 0])));
 
 /**
  * The parts on this taxi, and the offer they were picked from. In Story they are saved the moment they
@@ -135,13 +149,13 @@ export function createTaxiParts(store) {
       if (!saved) { parts = clean(null); return; }
       try { parts = clean(JSON.parse(store?.getItem(PARTS_KEY) ?? 'null')); } catch { parts = clean(null); }
     },
-    /** Bolt on each of `ids`. */
+    /** Bolt on each of `ids`, and take off what one of them replaces. */
     fit(ids) {
-      for (const id of ids) if (partOf(id)) parts[id] = 1;
+      for (const id of ids) if (partOf(id)) parts = withPart(parts, id);
       if (saves) try { store?.setItem(PARTS_KEY, JSON.stringify(parts)); } catch { /* see read() in days.js */ }
     },
     /** Any set of parts, for the tools: on the car, never in the store. */
-    put(next) { parts = clean({ ...parts, ...next }); },
+    put(next) { for (const id of Object.keys(next)) if (partOf(id)) parts = next[id] > 0 ? withPart(parts, id) : { ...parts, [id]: 0 }; },
     /** What `ids` cost right now. */
     bill: (ids, health) => ids.reduce((sum, id) => sum
       + (id === REPAIR_ID ? repairPrice(health) : parts[id] ? 0 : partPrice(id)), 0),
