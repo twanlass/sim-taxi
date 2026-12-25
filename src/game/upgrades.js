@@ -41,16 +41,20 @@ export const PARTS = Object.freeze([
 /** How many of each kind an offer holds, while there are that many left to sell. */
 export const OFFER = Object.freeze({ useful: 2, fun: 2 });
 /**
- * One price for every part and every roll, for testing: it was 1 while the shop was being tried out
- * (Tyler, 2026-12-24). Null is the real prices, the `cost`s above. Repairs charge theirs either way.
+ * The $1 store: everything the garage sells for $1, parts, dice and repairs alike, for testing (Tyler,
+ * 2026-12-25). It is the settings page's hidden `dollarStore` row (game/settings.js). Read from storage
+ * on every ask rather than off a settings object: the shop is a page of its own in a frame, kept between
+ * visits (game/garageshop.js), and its copy of the settings would be the ones it loaded with.
  */
-export const TEST_PRICE = null;
+export function dollarStore() {
+  try { return JSON.parse(localStorage.getItem('simTaxi.settings') ?? 'null')?.dollarStore === true; } catch { return false; }
+}
 export const partOf = (id) => PARTS.find((p) => p.id === id);
-export const partPrice = (id) => TEST_PRICE ?? partOf(id).cost;
+export const partPrice = (id) => (dollarStore() ? 1 : partOf(id).cost);
 
 /** The dice: $20, and $20 more each time in the same break, so rolling for one part gets dear. */
 export const REROLL_STEP = 20;
-export const rerollPrice = (rolls) => TEST_PRICE ?? REROLL_STEP * (rolls + 1);
+export const rerollPrice = (rolls) => (dollarStore() ? 1 : REROLL_STEP * (rolls + 1));
 
 /**
  * The parts to sell a taxi that has `parts`, useful ones first. `last` is what the dice were rolled to
@@ -74,6 +78,7 @@ export const REPAIR_MIN = 10;
 export const REPAIR_MAX = 40;
 export function repairPrice(health) {
   if (health >= 1) return 0;
+  if (dollarStore()) return 1;
   return Math.round((REPAIR_MIN + (REPAIR_MAX - REPAIR_MIN) * (1 - Math.max(0, health))) / 5) * 5;
 }
 
