@@ -85,3 +85,5 @@ RocketRides/Sim/TrafficFleet.swift
 RocketRides/Sim/TrafficMoves.swift
 RocketRides/Sim/TrafficUpdate.swift
 RocketRides/Sim/Vehicles.swift
+RocketRides/Game/GarageVisit.swift
+RocketRides/Game/TaxiParts.swift
