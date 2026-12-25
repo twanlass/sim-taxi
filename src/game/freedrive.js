@@ -152,7 +152,8 @@ const DRIFT_HOLD_KICK_DEG = 30;
  * past that the next corner arrives before the player does.
  *
  * Only a car that is really going sideways charges (`DRIFT_CHARGE_SLIP`, or its nose still swinging). A
- * brake held down a straight holds its speed too, and would otherwise be a free full charge.
+ * brake held down a straight holds its speed too, and would otherwise be a free full charge. On ice
+ * (`driftIce`) that is a car whose course is still coming round to the stick (`ICE_CORNERING`).
  */
 export const DRIFT_CHARGE = Object.freeze({
   at: [0.25, 0.5, 0.8], margin: [1, 1.15, 1.3, 1.5], carry: [1, 1.4, 1.9, 2.5],
@@ -163,6 +164,36 @@ const DRIFT_CHARGE_SLIP = 2;    // u/s sideways
 // the far wall half a second in, with the charge barely blue. At this it needs 9, which is the street.
 const DRIFT_CHARGE_GRIP = 32;
 const DRIFT_HOLD_MIN = 0.2;  // a pad button's quick tap is ~0.1s
+// The slide itself (`driftIce`, the default; Tyler, 2026-12-25: "the drift isn't a drift (the car comes
+// to a stop vs like mario kart where you're sort of on ice)"). Measured on street corners before it: a
+// brake held through a turn at the gas's 16 u/s was down to 9 in its first 0.2s (the tap window above
+// is a full brake) and gripping again by 0.3s; a brake that went down 0.25s ahead of the stick never
+// drifted at all and stopped the car dead. Now, three things:
+// - **It keeps its speed.** The tap window no longer brakes a car that is sliding: what a tap owes is
+//   taken after it is let go (`tapDebt`), once it is known to have been one. And a brake that landed up
+//   to `DRIFT_LEAD` before the stick is the same move with the thumbs in the other order, so the speed
+//   it had cost comes back, at `DRIFT_GIVE_BACK`.
+// - **It is steered by its direction of travel**, not by its nose. The car's *course* comes round to
+//   the stick at `iceTurn` rad/s, whatever its speed, and the nose hangs up to `iceAngle` inside it.
+//   Grip in u/s² could not do that job: the 18 that slid at 16 u/s was a 14-unit radius, wider than the
+//   street, and the nose snapped to the stick while the car ran on into the far wall.
+// - **It lasts as long as the brake is held.** Once the course has reached the stick the tail stays out
+//   by `ICE_REST`, so the corner runs on into a slide down the street, and pushing the other way
+//   swings it across. A wall met at a glance (`ICE_GRAZE`) is slid along rather than ending it.
+const DRIFT_LEAD = 0.45;
+const DRIFT_GIVE_BACK = 45;                 // u/s²
+const ICE_TURN = 2.5;                       // rad/s: a 90° corner in ~0.7s, 6.4 units round at 16 u/s
+const ICE_ANGLE = 48;                       // degrees
+const ICE_REST = (16 * Math.PI) / 180;
+const ICE_EASE = 0.3;                       // radians from the stick's heading the course eases in over
+const ICE_NOSE = 11;                        // how fast the tail swings out, per second
+const ICE_SCRUB = 1;                        // u/s²
+const ICE_GRAZE = 0.8;                      // share of the speed that ran along the wall: within 37° of it
+// The course this far from the stick is still cornering, which is what charges the chrome wheels. The
+// slide down the straight after it does not, or the third step would be free on every street.
+const ICE_CORNERING = 0.1;
+// ...and this far before the tail swings across to the other side: a thumb's wobble is not a new corner.
+const ICE_SWAP = 0.2;
 // What counts as one corner for `cornerSwept`: the nose turning the same way, without a pause of
 // more than `CORNER_QUIET` seconds under `CORNER_SPIN` rad/s.
 const CORNER_SPIN = 0.3;
@@ -579,7 +610,7 @@ export const FREE_TUNING = Object.freeze({
   // The drift (`DRIFT_*`): 0/1 for whether the brake starts one, how long it must be held to
   // (`DRIFT_HOLD_MIN`), the grip while sliding, how much
   // faster the nose may swing, and the slowest it starts at.
-  drift: 1, driftHold: 1, driftHoldMin: DRIFT_HOLD_MIN, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, kickPower: 1, kickTime: 1, uturn: 1, turnDetent: 0, bigAir: 1, bridgeGate: 1, bridgeSmash: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
+  drift: 1, driftHold: 1, driftIce: 1, iceTurn: ICE_TURN, iceAngle: ICE_ANGLE, driftHoldMin: DRIFT_HOLD_MIN, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, kickPower: 1, kickTime: 1, uturn: 1, turnDetent: 0, bigAir: 1, bridgeGate: 1, bridgeSmash: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
   // The ¾ view's stick: how much of the camera's tilt a push undoes — see `screenToGround`. 0 puts
   // the streets on the stick's diagonals; 1 is the push read exactly as drawn (the first cut).
   stickCorrect: 0,
@@ -1370,6 +1401,14 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   // The press this drift started on (`brakeDownAt`), -1 for one a tap cannot end (the U-turn's).
   let driftPress = -1;
   let clock = 0;
+  // The slide on ice (`driftIce`): the speed at the brake's press, the speed still being given back
+  // (0 for none), what a tap still owes the brake, u/s, which way the tail is out (+1 is a turn to the
+  // left), and how far the course has still to come round to the stick, radians.
+  let pressV = 0;
+  let giveBack = 0;
+  let tapDebt = 0;
+  let iceDir = 0;
+  let iceErr = 0;
   // The kick: how far this drift has swung the nose (radians), the kick's speed and seconds left,
   // and the chain — the last kick's tier and the seconds left to start the next drift.
   let swept = 0;
@@ -2085,9 +2124,10 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     const reversing = canReverse && stoppedOrBacking && reverseArmed && reverseClock >= tune.reverseDelay;
     if (reversing) taxi.stalled = false;
     // A handbrake drift (`driftHold`) holds its speed under the pedal rather than stopping.
-    // Its first `driftHoldMin` seconds are a brake, so a tap still scrubs speed (`DRIFT_HOLD_MIN`).
+    // Its first `driftHoldMin` seconds are a brake, so a tap still scrubs speed (`DRIFT_HOLD_MIN`) —
+    // on ice they are free, and a tap pays for them once it is let go (`tapDebt`).
     const handbrake = Boolean(tune.driftHold) && drifting && (uturnLeft > 0
-      || (taxi.braking && clock - brakeDownAt >= tune.driftHoldMin));
+      || (taxi.braking && (tune.driftIce || clock - brakeDownAt >= tune.driftHoldMin)));
     const held = !reversing && ((taxi.braking && !handbrake) || taxi.stalled || taxi.stun > 0);
     const gas = Boolean(tune.gasPedal);
     const loco = !held && locoHeld();
@@ -2104,6 +2144,11 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       v = Math.min(Math.max(want, 0), v + (want > 0 || taxi.braking ? tune.brake : Math.max(tune.roll, 1)) * dt);
     } else if (v < want) v = Math.min(want, v + (gas ? (loco ? tune.locoAccel : tune.gasAccel) : tune.accel) * fitted.pull * dt);
     else v = Math.max(want, v - (held ? tune.brake : gas ? tune.roll : tune.coast) * dt);
+    if (tapDebt > 0) {
+      const pay = Math.min(tapDebt, tune.brake * dt, Math.max(0, v));
+      v -= pay;
+      tapDebt = v > 0 ? tapDebt - pay : 0;
+    }
     const backing = v < -1e-3;
     // The stick aims the tail only while the car is meant to be backing. On the gas out of a reverse
     // the car is still rolling backwards for the third of a second the brake rate takes to stop it,
@@ -2118,6 +2163,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       v = Math.max(taxi.v, archV);
       drifting = false;
       charge = 0;
+      giveBack = 0;
+      tapDebt = 0;
       taxi.slideLevel = 0;
       taxi.slideCharging = false;
       uturnLeft = 0;
@@ -2209,7 +2256,9 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // that drives it.
     // --- The drift: started by a tap of the brake while the stick asks for a turn at speed.
     clock += dt;
-    const asking = (target != null && Math.abs(wrap(target - yaw)) > ASK_OFF) || Math.abs(spin) > ASK_SPIN;
+    const ice = Boolean(tune.driftIce) && Boolean(tune.driftHold);
+    const asking = ice && drifting && uturnLeft <= 0 ? target != null && Math.abs(iceErr) > ICE_CORNERING
+      : (target != null && Math.abs(wrap(target - yaw)) > ASK_OFF) || Math.abs(spin) > ASK_SPIN;
     const hold = Boolean(tune.driftHold);
     const kickTier = () => {
       chainTier = Math.min(chainTier + 1, DRIFT_CHAIN.exit.length);
@@ -2225,7 +2274,12 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       taxi.driftTier = chainTier;
       taxi.drifts = (taxi.drifts ?? 0) + 1;
     };
-    if (taxi.braking && !brakeWas) brakeDownAt = clock;
+    if (taxi.braking && !brakeWas) {
+      brakeDownAt = clock;
+      pressV = v;
+    }
+    // The speed it went into the corner with, if the brake only just beat the stick to it.
+    const entryV = ice && clock - brakeDownAt <= DRIFT_LEAD ? Math.max(v, pressV) : v;
     if (hold) {
       // Handbrake: on with the brake, turning, at speed; held past `driftHoldMin` and back on the gas,
       // it kicks.
@@ -2243,7 +2297,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       // `driftMinV`: the tap really brakes now, and with the hard turn's scrub and off the gas the
       // test's hairpin came to it at 7.6 u/s from 20. It asks only what a drift ends at.
       if (!drifting && taxi.braking && tune.drift && !taxi.stun
-        && (secondTap ? v >= DRIFT_END_V : v >= tune.driftMinV && asking)) {
+        && (secondTap ? v >= DRIFT_END_V : entryV >= tune.driftMinV && asking)) {
         drifting = true;
         unwind = 0;
         driftT = 0;
@@ -2252,6 +2306,9 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         swept = Math.abs(cornerSwept);
         tapLetGo = -1;
         driftPress = brakeDownAt;
+        iceDir = 0;
+        iceErr = target != null ? wrap(target - yaw) : 0;
+        giveBack = ice && !secondTap ? entryV : 0;
         if (secondTap) {
           driftPress = -1;
           startUturn();
@@ -2275,6 +2332,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         // A tap: just a brake. The slide ends here, unpaid, and the next press may be the U-turn's.
         drifting = false;
         tapLetGo = clock;
+        // On ice the press has not braked yet; it does now, for as long as it was down.
+        if (ice) tapDebt = Math.max(0, tune.brake * (clock - brakeDownAt) - Math.max(0, pressV - Math.hypot(v, slip)));
       } else if (drifting && !taxi.braking) {
         if (driftLetGo < 0) driftLetGo = clock;
         unwind = asking ? 0 : unwind + dt;
@@ -2298,9 +2357,18 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       swept = 0;
     }
     brakeWas = Boolean(taxi.braking);
+    const icy = ice && drifting && uturnLeft <= 0;
+    // Given back only once the press has outlasted a tap.
+    if (!icy || !taxi.braking) giveBack = 0;
+    else if (giveBack > 0 && clock - brakeDownAt >= tune.driftHoldMin) {
+      const sp = Math.hypot(v, slip);
+      const to = Math.min(giveBack, sp + DRIFT_GIVE_BACK * dt);
+      if (to > sp && sp > 1e-3) { v *= to / sp; slip *= to / sp; }
+      if (to >= giveBack) giveBack = 0;
+    }
     if (!drifting) charge = 0;
     else if (fitted.slide && hold && taxi.braking && uturnLeft <= 0 && clock - brakeDownAt >= tune.driftHoldMin
-      && (Math.abs(slip) > DRIFT_CHARGE_SLIP || asking)) charge += dt;
+      && (asking || (!ice && Math.abs(slip) > DRIFT_CHARGE_SLIP))) charge += dt;
     taxi.slideLevel = chargeLevel();
     taxi.slideCharging = charge > 0;
     if (drifting && !hold) {
@@ -2425,6 +2493,27 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       uturnRest -= Math.abs(spin) * dt;
       uturnLeft = uturnRest / Math.PI * UTURN_TIME || 1e-6;
     }
+    // On ice: the course comes round to the stick, and the nose hangs inside it.
+    let course = 0;
+    let iceV = 0;
+    if (icy) {
+      const was = Math.hypot(v, slip);
+      course = yaw + Math.atan2(slip, v);
+      iceErr = target == null ? 0 : wrap(target - course);
+      // Square behind, either way round is as near: keep going the way it was.
+      if (iceDir && Math.abs(iceErr) > 2.6) iceErr = iceDir * Math.abs(iceErr);
+      if (Math.abs(iceErr) > ICE_SWAP) iceDir = Math.sign(iceErr);
+      // Let go of the brake and off the gas, the tyres bite back over `driftGripRamp`.
+      if (!taxi.braking) driftT += dt;
+      const bite = Math.min(1, driftT / Math.max(tune.driftGripRamp, 1e-3)) ** 2;
+      const rate = tune.iceTurn * (1 + bite) * Math.max(-1, Math.min(1, iceErr / ICE_EASE));
+      course += Math.abs(rate * dt) > Math.abs(iceErr) ? iceErr : rate * dt;
+      const most = (tune.iceAngle * Math.PI) / 180;
+      const rest = target == null ? 0 : iceDir * ICE_REST * (1 - bite);
+      const lead = Math.max(-most, Math.min(most, iceErr + rest));
+      spin = wrap(course + lead - yaw) * Math.min(1, ICE_NOSE * dt) / dt;
+      iceV = Math.max(0, was - ICE_SCRUB * dt);
+    }
     const turned = spin * dt;
     yaw = wrap(yaw + turned);
     if (drifting) swept += Math.abs(turned);
@@ -2440,7 +2529,10 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     const sn = Math.sin(turned);
     [v, slip] = [v * c + slip * sn, slip * c - v * sn];
     // The tyres take the sideways part back, as fast as they grip and no faster.
-    if (uturnLeft > 0) {
+    if (icy) {
+      v = iceV * Math.cos(course - yaw);
+      slip = iceV * Math.sin(course - yaw);
+    } else if (uturnLeft > 0) {
       // The hairpin carries its speed round with the nose.
       v = Math.hypot(v, slip);
       slip = 0;
@@ -2474,9 +2566,9 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       const grip = drifting ? tune.driftGrip : tune.latGrip + caught * Math.abs(slip);
       slip -= Math.sign(slip) * Math.min(Math.abs(slip), grip * dt);
     }
-    if (drifting) v = Math.max(0, v - DRIFT_SCRUB * dt);
+    if (drifting && !icy) v = Math.max(0, v - DRIFT_SCRUB * dt);
     // A hard turn above cruise costs speed.
-    if (v > tune.cruise) v = Math.max(tune.cruise, v - tune.turnScrub * (spin / rateCap) ** 2 * dt);
+    if (v > tune.cruise && !icy) v = Math.max(tune.cruise, v - tune.turnScrub * (spin / rateCap) ** 2 * dt);
 
     // --- Up the drawbridge's rising leaf: Mega Air (`MEGA_AIR_REACH`).
     const bridge = tune.bridgeGate && tune.bigAir ? drawbridge() : null;
@@ -2665,7 +2757,14 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       }
     }
     const step = Math.hypot(x - px, z - pz);
-    if (touched) {
+    // A slide that only grazed the wall slides on along it (`ICE_GRAZE`), tail still out.
+    const grazed = touched && icy && drifting && speed0 > 1e-6 && Math.hypot(wx, wz) / speed0 >= ICE_GRAZE;
+    if (grazed) {
+      const sp = speed0 * Math.pow(tune.wallKeep, dt);
+      const off = wrap(Math.atan2(-wz, wx) - yaw);
+      v = sp * Math.cos(off);
+      slip = sp * Math.sin(off);
+    } else if (touched) {
       uturnLeft = 0;
       // A wall ends the drift unpaid, and the chain with it — as a hit does in the game's.
       if (drifting) {
