@@ -1103,13 +1103,13 @@ extension Traffic {
                 roll = -u.dir * lean * sin(.pi * min(1, u.t))
             } else if car.free && suspensionOn {
                 // Joystick mode: lean off the turn itself (traffic.js FREE_ROLL).
-                let turned = car.leanYaw == nil ? 0 : car.yaw - car.leanYaw!
+                let turned = car.leanYaw == nil ? 0 : car.yaw - car.freeLean - car.leanYaw!  // the sidestep lean is not a turn
                 let swing = atan2(sin(turned), cos(turned))
                 let rate = dt > 1e-6 ? swing / dt : 0
                 let lat = car.hopFrom == nil && abs(rate) <= FREE_YAW_RATE_MAX ? car.v * rate : 0
                 roll = FREE_ROLL * tanh(lat / FREE_ROLL_LAT)
             }
-            car.leanYaw = car.yaw
+            car.leanYaw = car.yaw - car.freeLean
             // Road bumps (traffic.js ROAD_BUMP_GAP): kicks into both springs before either integrates.
             if car.isTaxi && suspensionOn && !car.staged && car.hopFrom == nil && car.bounceT == nil {
                 if car.bumpAt == nil || car.bumpN == nil {

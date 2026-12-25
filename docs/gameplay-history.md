@@ -1628,3 +1628,28 @@ shape the HUD, the title and the App Store preview (886×1920) were first laid o
 stick is on unless the Settings row says otherwise, and the game is landscape everywhere: the app
 launches sideways, and a phone browser held upright is asked to turn. `?steer=classic` is the
 tap-a-rider game for a load and `?orient=classic` the old orientation rule.
+
+## The river wall at the kerb and the skatepark as boxes (until 2026-12-24)
+
+Joystick mode's river wall stood at the bank streets' kerbs and at each bridge's road edge — the
+segments' own half-width — which is two units inside the railings drawn on the embankment walks and
+the bridge footways. The pavement in between looked drivable and was not, so a car crossing a bridge
+a little off the lane, or turning on from the bank street, stopped dead on an invisible line short of
+anything: on 774 scripted crossings 84 straight runs stuck and 158 touched a wall. The skatepark's
+two quarter pipes and funbox were boxes of their whole footprints (`skateSolids`), so their open faces
+were walls and the floor between them a pen: 330 of 756 drives in or through stranded. Both still
+run under `?bridgewall=classic` and `?skateride=classic`.
+
+## The corner pilot flew every turn (2026-12-24)
+
+Before it learned to step in only where needed, the corner pilot flew every turn it was asked for:
+once it had started one it kept steering until the car was within 4° of the street and 0.35 of the
+lane's line (3 s at most), then handed the street to the turn detent, and lane assist, off for the
+whole turn, faded back in over 0.4 s. That replaced letting go 30° short and leaving the rest to
+lane assist and the detent, which carried the car past its lane: over 1,296 scripted turns off a
+recorded city, turns made 419 → 1,163, turns touching a wall 481 → 400, and the error at the
+hand-off 4.4 units and 25° → 0.34 and 1.3°. In play it read as an invisible hand that would not let
+go: it tested its arc only before the turn began, so a flick mid-turn could steer into the
+graveyard wall; it re-picked the nearest lane every frame, and once flipped to a street behind that
+wall; it finished turnarounds after the stick was let go; and it swung the nose up to 30° past the
+exit street. `?pilotless=classic` keeps it.

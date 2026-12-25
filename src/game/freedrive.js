@@ -49,8 +49,8 @@
  * on when one of those takes the wheel back (`taxi.free = false`).
  */
 import { cityNetwork } from '../city/roadnet.js';
-import { SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MIN_V, DRIFT_LAUNCH_GRACE, MEGA_AIR_PAST, launchHop, airborneHeight } from '../sim/traffic.js';
-import { deckHeightAt } from '../city/river.js';
+import { CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MIN_V, DRIFT_LAUNCH_GRACE, MEGA_AIR_PAST, launchHop, airborneHeight } from '../sim/traffic.js';
+import { deckHeightAt, bridgeLines, bridgeSpan, waterEdges, RAIL_W } from '../city/river.js';
 import { GRID_I, GRID_J, LANE, lineX, lineZ, riverBanks, SLAB_MARGIN, BIG_CITY } from '../city/grid.js';
 import { EDGE_FADE, SLAB_RADIUS } from '../city/ground.js';
 
@@ -307,6 +307,8 @@ const SETTLE = 3;
 // How far up the taxi rides on a pavement, and how fast it climbs, per second.
 const KERB_H = 0.35;
 const KERB_RATE = 12;
+// ...and how fast it follows a ramp it is riding (the skate park's, `groundAt`).
+const SKATE_RATE = 30;
 // The kerb lean (`?kerblean=classic` lifts the body flat): each wheel climbs on its own, so a taxi
 // with one side up on the pavement sits tilted toward the road, and one nosing up the kerb pitches
 // up and then settles as the rear follows. The four contact points are the drawn taxi's — half
@@ -323,6 +325,10 @@ const BODY_R = 1.1;
 // How round the seams of the field are, in units (the `k` of a polynomial smooth min/max): where a
 // bridge leaves the bank, where the ring road meets the coast, between a building box and the river.
 const WALL_SMOOTH = 2;
+// How round the railings' corners are where a walk meets a deck (`RAIL_WALL`): enough that a body
+// sliding round one is not snagged by a crease in the field, little enough that the fillet stays
+// inside the railing post (0.14) rather than out over the water.
+const RAIL_ROUND = 0.25;
 // How far past the ring road's centreline the island's edge stops the taxi, in units (Tyler,
 // 2026-12-02: "probably need to expand outer ring collision farther into the cloud fog"). It used to
 // be the centreline itself, which with the corridor unioned on top put the wall at the ring road's
@@ -358,6 +364,148 @@ const WALL_TURN = 7;
 // So a hit within this cosine of the wall's own direction (60°) keeps all of its speed, redirected
 // along the wall, and only a squarer one gives it up, down to nothing head-on.
 const WALL_GLANCE = 0.5;
+// The most sideways a corner may move the body, units (`nudgeRoundCorners`): the body's own radius,
+// so a line aimed anywhere up to its centre on the corner's edge still goes by.
+export const CORNER_REACH = 1.1;
+// **The corner pilot** (`pilot`; Tyler, 2026-12-24: "too often you just barely miss turns and end up
+// hitting the corner of a building, or you try to turn across the bridge and you're getting stuck on
+// the railing... some invisible hand that's sort of like helping you make these turns"). Lane assist
+// holds a straight and the turn detent catches a nose that has come round, but nothing planned the
+// arc in between, so a turn asked for a beat early drove the inside flank into the corner building
+// and one asked for a beat late ran wide into the far kerb or a bridge's railing. Once the stick is
+// on a street `PILOT_FROM`–`PILOT_TO` off where the car is going, the pilot picks that street's lane
+// nearest the car and steers for a point `PILOT_LOOK` seconds (never under `PILOT_AIM_MIN` units)
+// down it — pure pursuit, so the car swings onto the lane on an arc rather than at the stick's own
+// angle. While the straight line to that point would put the body through a wall, it holds the
+// street it is on instead (too early: it waits for the corner to open). And where the arc is
+// tighter than the car turns at its speed (too late), it scrubs to the speed that makes it, at up to
+// `PILOT_BRAKE`. A drift, a U-turn, backing up, an off-street stick or no lane within `PILOT_REACH`
+// is left alone. `pilot` 0 (`?pilot=classic`) turns it off; between 0 and 1 it shares the heading.
+const PILOT_FROM = (30 * Math.PI) / 180;
+const PILOT_TO = (135 * Math.PI) / 180;
+/** The stick has to be within this of a street's direction for the pilot to read it as that street. */
+const PILOT_STICK = (35 * Math.PI) / 180;
+const PILOT_LOOK = 1;
+const PILOT_AIM_MIN = 6;
+/** Once on a turn, a stick that wanders up to this far off the street it chose keeps it. */
+const PILOT_KEEP = (60 * Math.PI) / 180;
+const PILOT_REACH = 14;
+const PILOT_BRAKE = 22;
+const PILOT_MIN_V = 3;
+/** How far down the stick's own line has to be open for a blocked turn to be left to the player: seconds of travel, and at least this many units. */
+const PILOT_OWN = 0.5;
+// How far ahead the player's own steering is looked at before the pilot stands aside (`ownPathOpen`).
+const PILOT_OWN_T = 0.8;
+const PILOT_OWN_MIN = 6;
+// **The pilot owns the whole turn** (Tyler, 2026-12-24, asking for lane assist off while turning).
+// `PILOT_FROM` only gates *starting* one. It used to gate every frame, so the pilot let go 30° short
+// of the street and lane assist (which works inside `laneWindow`, 25°) and the turn detent (which
+// holds the street's exact heading) took the end of every turn between them — and the detent, holding
+// a heading rather than a line, carried the swing straight past the lane: measured over 1,326 scripted
+// turns on a real city, a median 3.7 units past the exit lane's centre and 557 turns made. Once its arc
+// has started (`pilotTurn`), the pilot steers on to its lane until the nose is within `PILOT_DONE`
+// of the street and the body within `PILOT_DONE_LAT` of the lane's line, with lane assist and the
+// detent left out; then lane assist comes back over `PILOT_EASE` seconds rather than in one frame.
+// A stick let go mid-turn finishes it (the car was committed to that lane, and letting go is not a
+// new instruction); a stick pushed off past `PILOT_KEEP`, a drift, a U-turn or reversing ends it at
+// once, and `PILOT_TURN_MAX` seconds is a backstop for a lane it cannot reach.
+// **...and does less** (Tyler, 2026-12-24, on the clip from t 23.1 to 82.9: "a good bit of oversteer,
+// where a simple 90° turn gets pushed into a U-turn, and the twitchy feel is being lost"). Owning the
+// whole turn kept the pilot steering 1 to 1.7 s after the stick was let go, and pure pursuit to a far
+// lane swung the nose 30° past the exit street and back. So (`FREE_TUNING.pilotLess` and below): it
+// engages only while the stick's own line would meet a wall, lets go the moment it is clear; hands off
+// within `pilotDoneDeg` (10°) of the street, leaving the line to lane assist; never asks for a heading
+// past the exit street's; flies the nearest open line rather than crossing to the far lane; and a new
+// push takes over on the frame it lands. The numbers behind each are in docs/gameplay.md.
+// (`PILOT_DONE` and `PILOT_DONE_LAT` are the whole-turn hand-off, `?pilotless=classic`.)
+const PILOT_DONE = (4 * Math.PI) / 180;
+const PILOT_DONE_LAT = 0.35;
+// Favour the corner: a push more than `reverseCone` off straight behind the way the car was going when
+// it *started* is the side street, if one is in reach, and the heading itself is put on it. The logged
+// pushes: the two meant as reversals landed 15° and 21° off straight behind (t 35.3, 75.2), the six
+// meant as corners 26° to 44° (t 39.9, 77.9, 31.6, 9.6, 56.7, 41.9) — so 23°, and a push already read
+// as a reversal stays one until it is `REVERSE_HYST` past the cone.
+const REVERSE_HYST = (8 * Math.PI) / 180;
+const PILOT_EASE = 0.4;
+// **Lane assist through a bent junction** (Tyler, 2026-12-24, hands off down the V's arm and into the
+// depot: "the lane assist doesn't work here"). Lane assist knows lanes, and a junction box has none:
+// on a grid crossroads the lane carrying on lines up with the one arriving, so holding it across the
+// box was enough, but at the Y and the V the road turns *inside* the box — 36° from the V's arm into
+// its stem, 46° from one of the Y's arms into the other — and in that gap no lane passed the
+// direction test, `streetYaw` rounded to a grid axis 34° away from the car, and nothing steered at
+// all. So with the stick let go, a car on a lane that carries on through one (`throughTurn`) is picked
+// up within `THROUGH_PICK` of the box and steered along one path — the rest of its lane, the turn the
+// traffic drives through the box, and the first `THROUGH_RUN` of the road beyond — aiming `laneLook`
+// of travel ahead on it, as lane assist does on a straight. It is held until the car is
+// `THROUGH_DONE` down the far road and square to it, and dropped the moment the stick is pushed, the
+// car reverses or drifts, or it strays `keepReach` off the path. Hands off only: with the stick held
+// the pilot and the detent own a junction. Measured on Tyler's city (tools/bendsweep.mjs, 120 runs
+// from ±2 off the lane at 10, 16 and Loco, 110 that stayed on the ground): 86 touched a wall and 53
+// got down the far street before; after, none touched one and all 110 got there, 0.28 off the lane.
+const THROUGH_PICK = 30;
+const THROUGH_RUN = 20;
+const THROUGH_DONE = 6;
+// ...and how far ahead on the path it aims, in seconds of travel: shorter than lane assist's
+// `laneLook` (0.9), which on a path that bends cuts the inside — at Loco onto the V's arm, 22 units of
+// look-ahead ran 2.2 off the arc and touched its kerb on 2 of 15 runs. 0.55 touched none; 0.35 came
+// out further off the far lane's line (mean 0.44 against 0.34 at 0.55, 0.21 at 0.9).
+const THROUGH_LOOK = 0.55;
+const PILOT_TURN_MAX = 3;
+// Once the nose is inside `PILOT_FROM` of the street the turn is over and what is left is closing on
+// the lane's line, which pure pursuit does in about look / speed seconds: on the turn's own second of
+// look a car two units off its lane at 16 u/s was still 7° off the street a second later.
+const PILOT_CLOSE_LOOK = 0.5;
+// **The pilot picks an opening** (Tyler, 2026-12-24: "pick an opening"). Turning onto a street with a
+// car stopped in its lane drove the taxi into the back of it: the pilot only knew the one lane. Now it
+// weighs three lines down the exit street — its own lane, the gap on the centreline, and the oncoming
+// lane — and flies the first that is clear, its own lane first. Clear means: nothing the collider
+// rejects along the way (a sample every half unit, from the car to its aim point and `PILOT_RUN` on
+// down the line), and no vehicle near enough to touch the body at the moment the taxi would be there —
+// every vehicle within `PILOT_SEE` is run forward at its own velocity to the taxi's arrival time at
+// each sample, so an oncoming car is judged by when it will be in the way, not where it is now. A
+// divided arterial offers only its own lane (the planted median is between it and the others), and so
+// does a one-way street. With nothing clear it flies its own lane, as before, and the speed and the
+// dodge are the player's. A line other than its own is held until the taxi is past the car it went
+// round (`PILOT_PAST` clear of its tail), then the pilot eases back to its lane the way it came in,
+// and lane assist (which only knows lanes running the car's way) gets it after that.
+// **The pilot never drives into a wall** (Tyler's clip, 2026-12-24 t 9.4–12.7: a near-180° flick on
+// the street beside the graveyard became a pilot turn, the exit lane flipped mid-turn to the street
+// on the graveyard's far side, and the pilot, stick centred, drove through the graveyard wall and on
+// across the lawn for two seconds). Four rules, each a hole that clip went through:
+// - A push that starts more than `PILOT_TO` off the nose is a turnaround, and the pilot stays out of
+//   it for as long as the stick is held (`pilotVeto`): it used to engage the moment the nose had
+//   swung inside `PILOT_TO`, half way round a flick it was never asked to fly. Finishing a turnaround
+//   in the street instead was weighed and is not on: at 24 u/s the car's tightest circle is wider
+//   than the street, so a pilot asked to come about there can only scrub or meet the kerb.
+// - The lane is latched with the turn (`pilotTurn.lane`) and only given up, ending the turn, if the car
+//   ends up out of reach of it; it used to be re-picked every frame as the nearest, and a car swung
+//   wide off a turnaround was nearer the street behind the graveyard.
+// - Every frame of a turn under way, the arc the car will actually fly toward the aim point (the
+//   circle tangent to its heading through the point) is walked `PILOT_SAFE` seconds out, and if it
+//   meets anything, breakable wall included, the pilot lets go rather than hold: the straight-line test
+//   that gates *starting* a turn is still the chord, which the 1,296-turn sweep kept, but once the
+//   turn was under way nothing tested anything. With the stick let go, the chord to the aim point
+//   must be open too, or it lets go.
+// - Off the road (inside a block, through a hole in the wall) there is no lane to fly to, and the
+//   pilot drops.
+// The breakable wall still breaks: the player pointing the stick at it smashes it as before.
+const PILOT_SAFE = 0.5;
+const PILOT_OFF_ROAD = 2.5;
+const PILOT_LAND = 1.25;
+const PILOT_LAND_DEG = (8 * Math.PI) / 180;
+const PILOT_LAND_T = 1.5;
+// How far off its latched lane a turn may stray before it is given up: `PILOT_REACH` and a car's swing.
+const PILOT_LATCH = 20;
+const PILOT_RUN = 12;
+const PILOT_SEE = 40;
+const PILOT_PAST = 2.5;
+// The body against a vehicle: half the drawn taxi (`TAXI_SCALE` × `CAR_LEN`, × `CAR_W`) and a margin.
+const PILOT_BODY_HALF_LEN = 2.0;
+const PILOT_BODY_HALF_W = 1.0;
+const PILOT_CLEAR = 0.3;
+// How far inside the body's own width a car alongside still counts as beside rather than ahead.
+const PILOT_BESIDE = 0.2;
+const PILOT_HOLD_MAX = 8;
 
 /**
  * Every number above as one live object, which is what `update` reads — so the Drive panel
@@ -392,6 +540,21 @@ export const FREE_TUNING = Object.freeze({
   // the car keeps `smashKeep` of its speed going through. 9 is past cruise (8) and short of the
   // gas's top (16), so a nudge or a slide along it bounces off and a run at it on the gas does not.
   smashV: 9, smashKeep: 0.6,
+  // The most a corner may sidestep the body, units (`nudgeRoundCorners`); 0 snags as before.
+  cornerReach: CORNER_REACH,
+  // The corner pilot's share of the heading through a turn (`PILOT_*`), 0..1; 0 is off.
+  pilot: 1,
+  // The pilot flies the whole turn (`PILOT_DONE`); 0 (`?pilotown=classic`) lets go at `PILOT_FROM`.
+  pilotOwn: 1,
+  // The pilot does less (`PILOT_LESS`): engage only where the stick's own line meets a wall; hand off
+  // `pilotDoneDeg` off the street (and, if `pilotDoneLat` > 0, that close to the line); never swing past
+  // the exit street (`pilotCap`); fly the nearest open line (`pilotNear`); and a push more than
+  // `reverseCone`° off straight behind, with a side street in reach, is the side street (0 = off).
+  pilotLess: 1, pilotDoneDeg: 10, pilotDoneLat: 0, pilotCap: 1, pilotNear: 1, reverseCone: 23,
+  // The river's walls at the drawn railings (`RAIL_WALL`); 0 is `?bridgewall=classic`, the kerb lines.
+  bridgeWall: 1,
+  // The skate park ridden rather than walled (`groundAt`); 0 is `?skatewall=classic`.
+  skateRide: 1,
   // Switches, as 0/1 so the panel's store keeps them with the numbers. `turnSteer`: the stick turns
   // the car (left is the car's left) rather than pointing it where the stick points on screen.
   // `invertSteer`: the stick's sideways push is mirrored, in either style (Tyler, 2026-11-25: "can
@@ -416,7 +579,7 @@ export const FREE_TUNING = Object.freeze({
   // The drift (`DRIFT_*`): 0/1 for whether the brake starts one, how long it must be held to
   // (`DRIFT_HOLD_MIN`), the grip while sliding, how much
   // faster the nose may swing, and the slowest it starts at.
-  drift: 1, driftHold: 1, driftHoldMin: DRIFT_HOLD_MIN, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, kickPower: 1, kickTime: 1, uturn: 1, turnDetent: 1, bigAir: 1, bridgeGate: 1, bridgeSmash: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
+  drift: 1, driftHold: 1, driftHoldMin: DRIFT_HOLD_MIN, driftHoldGrip: 18, driftGripRamp: 0.4, driftKick: 1, kickPower: 1, kickTime: 1, uturn: 1, turnDetent: 0, bigAir: 1, bridgeGate: 1, bridgeSmash: 1, driftGrip: DRIFT_GRIP, driftTurn: DRIFT_TURN, driftMinV: DRIFT_MIN_V,
   // The ¾ view's stick: how much of the camera's tilt a push undoes — see `screenToGround`. 0 puts
   // the streets on the stick's diagonals; 1 is the push read exactly as drawn (the first cut).
   stickCorrect: 0,
@@ -433,6 +596,9 @@ export const FREE_TUNING = Object.freeze({
   // ...and how hard it steers for its aim with the stick let go, rad/s per radian. 2.5 was picked
   // against a `yawLag` of 0.11 (see `update`); the shipped nose is 0.01, which leaves room for more.
   laneRate: 3.5,
+  // Lane assist follows a bent junction's own path onto the road carrying on (`LANE_THROUGH`); 0 is
+  // `?lanethrough=classic`, where it let go at the end of the lane.
+  laneThrough: 1,
 });
 
 // The pad's steering where it differs from the thumb's: the Drive panel keeps one steering profile
@@ -480,6 +646,35 @@ export function pieces(curve) {
     const s1 = (curve.length * (k + 1)) / n;
     return { p: curve.at(s0), q: curve.at(s1), s0, s1 };
   });
+}
+
+/**
+ * The turn by which `lane`'s road carries on through a bent junction (`LANE_THROUGH`), or null.
+ * Bent: the V's point, either end of its arms, or the Y (a node with a curved lane in or out, or
+ * `skewed`). Carrying on: the network's one `straight` there (the V's arm into its stem reads as
+ * straight at 36°), or, where it has none, the one exit on the same grid street — the Y is still the
+ * grid's T with its arms bent, so from one arm the other arm is the street and the stem is a turn.
+ * Neither at a plain T or crossroads, or from a stem, or from an arm's far end where it meets a cross
+ * street: there the road does not carry on, it ends, and a car let go there keeps to its own lane.
+ */
+export function throughTurn(net, lane) {
+  const node = net.nodeById.get(lane.to);
+  if (!node) return null;
+  const curved = (l) => l.path && l.path.kind !== 'line';
+  if (!node.skewed && !node.inbound.some(curved) && !node.outbound.some(curved)) return null;
+  const exits = lane.exits.map((id) => net.turnById.get(id)).filter((t) => t && t.legal);
+  const straight = exits.filter((t) => t.hand === 'straight');
+  let pick = straight.length === 1 ? straight[0] : null;
+  if (!straight.length) {
+    const d = net.dirOfLane(lane);
+    const same = exits.filter((t) => net.dirOfLane(net.laneById.get(t.outLane)) === d);
+    if (same.length === 1) pick = same[0];
+  }
+  if (!pick) return null;
+  const out = net.laneById.get(pick.outLane);
+  // A straight between two straight lanes needs nothing: lane assist carries a lane through its box.
+  if (!out?.path || (!curved(lane) && !curved(out) && Math.abs(pick.delta) < 0.1)) return null;
+  return pick;
 }
 
 /** Polynomial smooth minimum: `min(a, b)` with the crease rounded over a width of `k`. */
@@ -570,6 +765,84 @@ export function nudgeRoundPosts(x, z, mx, mz, step, R, posts, room = () => 0) {
   return { x: ox, z: oz };
 }
 
+// **Steered round, not snagged on: corners** (Tyler, 2026-12-24: "how might we use that to help the
+// taxi not get stuck on building edges and bridge edges"). The columns' sidestep, pointed at the
+// whole collider. A wall met square on stops the car and one met at a slant slides it (`WALL_GLANCE`),
+// and both are right — but a *corner* clipped by the edge of the body is neither: the car is aimed
+// past it, a few tenths of its own width short of clear, and the field's normal off a corner tip
+// points straight back down its line, so it reads as a head-on hit. Measured against a box corner
+// on the open road at Loco (22.1 u/s), the body's centreline 0 / 0.3 / 0.6 inside the corner's edge
+// left it at 0 / 16.6 / 22.0 u/s with a wall hit each time, and the same again for the end of a long
+// railing it was aimed alongside. So within `CORNER_LOOK` of where the body would first touch, if a
+// sidestep of at most `cornerReach` puts its line clear of everything for `CORNER_PAST` beyond that
+// point, it takes the sidestep at the columns' steady rate and goes by untouched. What decides
+// "corner" is that clear line, not any shape: a long wall met at a slant has none within reach (the
+// line clears it only `CORNER_PAST` further on for a slant under ~17°, and those are already
+// `CORNER_GLANCE` glances), and a wall met square has none at all, so both keep the wall model
+// as it was. Position only, like the columns: speed and heading are left alone. `?corners=classic`
+// (`cornerReach` 0) snags as before.
+/** How far ahead, past where the body's own radius would touch, a corner is looked for, units. */
+export const CORNER_LOOK = 6;
+/** How far past the point of contact the sidestepped line has to stay clear, units. */
+export const CORNER_PAST = 4;
+/** Air the sidestep leaves between the body and what it went round, units. */
+export const CORNER_MARGIN = 0.05;
+/**
+ * Only a contact at least this square to the line is steered round, as the cosine between the line
+ * and the field's normal there. 0.3 is ~17° off parallel: shallower than that the wall model slides
+ * it without losing speed and nothing needs steering.
+ */
+const CORNER_GLANCE = 0.3;
+/** The sidestep is done this far short of where the body would touch, units (see `take`). */
+const CORNER_EARLY = 1;
+const CORNER_STEP = 0.4;
+const CORNER_SIDE_STEP = 0.1;
+
+/**
+ * The sidestep round a corner for a body of radius `R` at (x, z) moving along the unit `(mx, mz)`
+ * by `step` this sub-step, in the field `f` (`createCollider`'s `{ distance, normal }`): the offset
+ * to add, `{ x, z }`, zero when nothing is ahead or nothing within `reach` gets it by.
+ */
+export function nudgeRoundCorners(x, z, mx, mz, step, R, f, reach = CORNER_REACH) {
+  const none = { x: 0, z: 0 };
+  if (reach <= 0) return none;
+  // Already against something (sliding along a railing, pushed out onto it last step): the wall model's.
+  if (f.distance(x, z) < R + CORNER_MARGIN * 0.5) return none;
+  let t = null;
+  for (let a = CORNER_STEP; a <= R + CORNER_LOOK; a += CORNER_STEP) {
+    if (f.distance(x + mx * a, z + mz * a) < R) { t = a; break; }
+  }
+  if (t == null) return none;
+  const n = f.normal(x + mx * t, z + mz * t);
+  if (!n || -(n.x * mx + n.z * mz) < CORNER_GLANCE) return none;
+  // + is the body's right, `(−mz, mx)`, as `nudgeRoundPosts` measures it.
+  const clear = (o) => {
+    const ox = -mz * o;
+    const oz = mx * o;
+    for (let a = 0; a <= t + CORNER_PAST; a += CORNER_STEP) {
+      if (f.distance(x + ox + mx * a, z + oz + mz * a) < R + CORNER_MARGIN) return false;
+    }
+    return true;
+  };
+  let want = null;
+  for (let o = CORNER_SIDE_STEP; o <= reach + 1e-9 && want == null; o += CORNER_SIDE_STEP) {
+    const r = clear(o);
+    const l = clear(-o);
+    if (r && l) {
+      // Both: the side with more room.
+      want = f.distance(x - mz * (o + R), z + mx * (o + R)) >= f.distance(x + mz * (o + R), z - mx * (o + R)) ? o : -o;
+    } else if (r) want = o;
+    else if (l) want = -o;
+  }
+  if (want == null) return none;
+  // The same steady rate as the columns, the share of what is left that this step's travel buys —
+  // but done `CORNER_EARLY` short of the contact. A corner in this field is rounded (`WALL_SMOOTH`),
+  // and a sidestep timed to finish *at* the contact cuts across the curve on its way out: against a
+  // bridge's end, finishing on the contact kept the speed and still scraped the curve a frame.
+  const take = t - CORNER_EARLY > step ? step / (t - CORNER_EARLY) : 1;
+  return { x: -mz * want * take, z: mx * want * take };
+}
+
 /** Signed distance from (x, z) to an axis-aligned box: negative inside. */
 function boxDistance(x, z, b) {
   const qx = Math.abs(x - b.cx) - b.hx;
@@ -657,7 +930,32 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
  *                 `alive`; `breakableAt` says which one a point is up against.
  */
 export function createCollider(net = cityNetwork(), boxes = [], smooth = () => WALL_SMOOTH,
-  { edgeReach = edgeReachDefault(), posts = [], capsules = [], extra = () => null, breakables = null } = {}) {
+  { edgeReach = edgeReachDefault(), posts = [], capsules = [], extra = () => null, breakables = null,
+    bridgeWall = () => true } = {}) {
+  // The river where it is drawn (`RAIL_WALL`, Tyler 2026-12-24: "keep getting stuck on railings and
+  // edges. the collision geo doesn't tightly map to the visual meshes"). `riverBanks()` is the bank
+  // roads' kerb lines and a bridge's corridor is its road's half-width, but the embankment walk and
+  // each deck's footway run `EMBANK_WALK` = `DECK_OVERHANG` (2.15) further out to a railing — so the
+  // walls stood two units inside what the player could see, the walks were solid air, and a car
+  // turning onto a bridge met a corner in the middle of the pavement. The water is now the channel
+  // between the walks' railings (their inner faces, `RAIL_W / 2` off the line the rail is centred
+  // on), less each deck out to its own railing's inner face (centred `RAIL_W` inside `outer`). The
+  // walk and the footway are one strip round each bridge corner, as drawn.
+  const water = (() => {
+    const e = waterEdges();
+    if (!e) return null;
+    const strips = bridgeLines().map((i) => {
+      const sp = bridgeSpan(i);
+      return { cx: sp.cx, half: sp.outer - RAIL_W * 1.5 };
+    });
+    return { z0: e.z0 - RAIL_W / 2, z1: e.z1 + RAIL_W / 2, strips };
+  })();
+  /** Positive where the railings let the car be: off the channel, or on a deck. */
+  const waterFree = (x, z) => {
+    let d = Math.max(water.z0 - z, z - water.z1);
+    for (const s of water.strips) d = smax(d, s.half - Math.abs(x - s.cx), RAIL_ROUND);
+    return d;
+  };
   // One segment a street, and a chain of short ones down the Y intersection's arcs: at a chord every
   // `BEND_STEP` the corridor's edge is the drawn kerb to within 0.02.
   const segs = net.edges.flatMap((e) => pieces(e.curve).map(({ p, q }) => (
@@ -692,7 +990,8 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
   function distance(x, z) {
     const k = smooth();
     let ground = edge(x, z);
-    const banks = riverBanks();
+    const railed = water && bridgeWall();
+    const banks = railed ? null : riverBanks();
     if (banks) ground = smin(ground, Math.max(banks.z0 - z, z - banks.z1), k);
     let built = Infinity;
     for (const b of boxes) {
@@ -711,6 +1010,10 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
       if (d < ground) ground = d;
     }
     let free = smax(road(x, z), ground, k);
+    // The railings go in after the union and only a little rounded (`RAIL_ROUND`): unioned in with
+    // the corridors at `k` the corner between a walk and a deck is filleted half a unit out over the
+    // water, which is a car's flank through the railing post.
+    if (railed) free = smin(free, waterFree(x, z), RAIL_ROUND);
     // Something that comes and goes — the drawbridge's arms — cut out of everything, road included.
     const gate = extra();
     if (gate) free = smin(free, boxDistance(x, z, gate), k);
@@ -759,7 +1062,7 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     let built = Infinity;
     for (const b of boxes) built = Math.min(built, boxDistance(x, z, b));
     const banks = riverBanks();
-    const river = banks ? Math.max(banks.z0 - z, z - banks.z1) : Infinity;
+    const river = water && bridgeWall() ? waterFree(x, z) : banks ? Math.max(banks.z0 - z, z - banks.z1) : Infinity;
     const rim = edge(x, z);
     let post = Infinity;
     for (const p of posts) post = Math.min(post, Math.hypot(x - p.x, z - p.z) - p.r);
@@ -778,6 +1081,8 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     wallKind,
     edgeReach,
     onRoad: (x, z) => road(x, z) >= 0,
+    /** How far inside a road corridor (x, z) is; negative outside it. */
+    roadDepth: (x, z) => road(x, z),
     inside: (x, z) => distance(x, z) >= 0,
     /**
      * The breakable length the body of radius `r` at (x, z) is up against, if the nearest thing it
@@ -924,9 +1229,11 @@ export function magnet(yaw, assist = ASSIST) {
  *                  so the Drive panel's sliders and saved values stay the stock car's
  * @param tune      the live numbers, a `FREE_TUNING` shape (default: a fresh copy of it)
  */
-export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, net = cityNetwork(),
+export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist = true, net = cityNetwork(),
   boxes = [], posts = [], nudgePosts = [], capsules = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
-  drawbridge = () => null, breakables = null, onSmash = () => ({}), gear = () => STOCK, tune = { ...FREE_TUNING } }) {
+  drawbridge = () => null, breakables = null, onSmash = () => ({}), gear = () => STOCK, tune = { ...FREE_TUNING },
+  groundAt = () => null,
+  nearby = () => [] }) {
   // The drawbridge with its arms down is a wall across the road from arm to arm (`bridgeGate`).
   // Set while the taxi drives through arms it smashed with the leaves flat (`SMASH_FLAT`): the wall
   // is gone for it until it is past the far arm.
@@ -937,7 +1244,10 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const a = b.arms;
     return { cx: a.cx, cz: (a.z0 + a.z1) / 2, hx: a.half, hz: (a.z1 - a.z0) / 2 };
   };
-  const roads = createCollider(net, boxes, () => tune.wallSmooth, { posts, capsules, extra: gateBox, breakables });
+  const roads = createCollider(net, boxes, () => tune.wallSmooth, { posts, capsules, extra: gateBox, breakables, bridgeWall: () => Boolean(tune.bridgeWall) });
+  // Every read of the stick goes through here so the drive recorder (game/driverec.js) can log the
+  // raw push the frame actually steered on: `debug.raw`, cleared at the top of each `update`.
+  const stick = () => (debug.raw = stickIn());
   const lanes = net.lanes.filter((l) => l.path).flatMap((lane) => {
     const d = net.dirOfLane(lane);
     const node = net.nodeById.get(lane.to);
@@ -966,6 +1276,28 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const along = Math.atan2(-near.tz, near.tx);
     return along + Math.round((heading - along) / quarter) * quarter;
   }
+  // The paths lane assist follows through a bent junction (`LANE_THROUGH`), one for each lane that
+  // carries on through one: a polyline of the lane, the turn and the road beyond, with its arc length.
+  const throughs = new Map();
+  for (const lane of net.lanes) {
+    if (!lane.path || lane.degenerate) continue;
+    const turn = throughTurn(net, lane);
+    if (!turn) continue;
+    const out = net.laneById.get(turn.outLane);
+    const pts = [];
+    const take = (path, s0, s1) => {
+      const n = Math.max(1, Math.ceil((s1 - s0) / 0.5));
+      for (let k = pts.length ? 1 : 0; k <= n; k += 1) pts.push(path.at(s0 + ((s1 - s0) * k) / n));
+    };
+    take(lane.path, 0, lane.path.length);
+    const inEnd = pts.length - 1;
+    take(turn.path, 0, turn.path.length);
+    const outStart = pts.length - 1;
+    take(out.path, 0, Math.min(THROUGH_RUN, out.path.length));
+    const s = [0];
+    for (let k = 1; k < pts.length; k += 1) s.push(s[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z));
+    throughs.set(lane.id, { lane, turn, out, pts, s, inEnd: s[inEnd], outStart: s[outStart] });
+  }
   const onBend = () => bends.some((c) => toSegment(x, z, c.ax, c.az, c.bx, c.bz).dist < LANE);
   const settleOn = (heading, reach) => {
     const street = streetYaw(heading);
@@ -979,6 +1311,16 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
   let lean = 0;
   // Each wheel's own height up the kerb (KERB_TRACK): front-left, front-right, rear-left, rear-right.
   const wheelLift = [0, 0, 0, 0];
+  // What a wheel stands on: the road, a kerb, or something the city says is higher (`groundAt`, the
+  // skate park's ramps — whichever is higher, so the park's slab edge is a kerb like any other).
+  // `onRamp` is set for the wheel just read: it stands on the city's own surface.
+  let onRamp = false;
+  const liftAt = (px, pz) => {
+    const base = roads.onRoad(px, pz) ? 0 : tune.kerbH;
+    const g = tune.skateRide ? groundAt(px, pz) : null;
+    onRamp = g != null && g > base;
+    return g == null ? base : Math.max(base, g);
+  };
   // Sideways speed, + to the taxi's left: what the tyres have not yet taken back. And the swing.
   let slip = 0;
   let spin = 0;
@@ -1130,11 +1472,498 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // The fade is for a stick turning out of the lane on purpose; hands off there is no purpose to
     // let through, and fading on the car's own heading only weakened the pull back while the nose
     // was swinging across — 0.9 units of overshoot from a three-unit start at Loco.
-    const share = Math.min(1, tune.laneAssist) * (fade ? 1 - off / window : 1);
+    const share = Math.min(1, tune.laneAssist) * (fade ? 1 - off / window : 1) * laneEase;
     const out = wrap(heading + wrap(aim - heading) * share);
     debug.keep = { ax: best.c.ax, az: best.c.az, bx: best.c.bx, bz: best.c.bz, lat: best.lat,
       bend: wrap(out - heading), share };
     return out;
+  }
+
+  /**
+   * Hands off through a bent junction (`LANE_THROUGH`): the heading that follows the held path, or
+   * null. Picks one up from a lane the car is on and lined up with, within `THROUGH_PICK` of its end.
+   */
+  let through = null;
+  function nearestOn(path, from = 0) {
+    let best = null;
+    for (let k = from; k < path.pts.length - 1; k += 1) {
+      const a = path.pts[k];
+      const b = path.pts[k + 1];
+      const seg = toSegment(x, z, a.x, a.z, b.x, b.z);
+      if (!best || seg.dist < best.dist) {
+        const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        const tx = (b.x - a.x) / l;
+        const tz = (b.z - a.z) / l;
+        const along = Math.max(0, Math.min(l, (x - a.x) * tx + (z - a.z) * tz));
+        best = { dist: seg.dist, k, s: path.s[k] + along, tx, tz, lat: (x - a.x) * tz - (z - a.z) * tx };
+      }
+    }
+    return best;
+  }
+  function pointAt(path, s) {
+    const { pts, s: ss } = path;
+    // Past the end, on along its last piece: the V's stem is 5.9 units long, and an aim parked on the
+    // path's last point swung a Loco car round through 160° to reach it once it had gone by.
+    const end = ss.length - 1;
+    if (s >= ss[end]) {
+      const a = pts[end - 1];
+      const b = pts[end];
+      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      return { x: b.x + ((b.x - a.x) / l) * (s - ss[end]), z: b.z + ((b.z - a.z) / l) * (s - ss[end]) };
+    }
+    let k = 0;
+    while (k < ss.length - 2 && ss[k + 1] < s) k += 1;
+    const u = (s - ss[k]) / Math.max(1e-6, ss[k + 1] - ss[k]);
+    return { x: pts[k].x + (pts[k + 1].x - pts[k].x) * u, z: pts[k].z + (pts[k + 1].z - pts[k].z) * u };
+  }
+  function followThrough(speed) {
+    if (!tune.laneThrough || !tune.laneOn || !(tune.laneAssist > 0) || !throughs.size) { through = null; return null; }
+    const fx = Math.cos(yaw);
+    const fz = -Math.sin(yaw);
+    if (!through) {
+      // On a lane, lined up with it (within `laneWindow`), that carries on through a bent junction.
+      const cos = Math.cos((tune.laneWindow * Math.PI) / 180);
+      let best = null;
+      for (const c of lanes) {
+        if (!throughs.has(c.lane.id) || fx * c.tx + fz * c.tz < cos) continue;
+        const lat = (x - c.ax) * c.tz - (z - c.az) * c.tx;
+        const len = Math.hypot(c.bx - c.ax, c.bz - c.az);
+        const along = (x - c.ax) * c.tx + (z - c.az) * c.tz;
+        if (Math.abs(lat) > LANE * 1.5 || along < -0.5 || along > len + 0.5) continue;
+        if (!best || Math.abs(lat) < Math.abs(best.lat)) best = { lat, c, s: c.s0 + Math.max(0, Math.min(len, along)) };
+      }
+      if (!best) return null;
+      const path = throughs.get(best.c.lane.id);
+      if (path.inEnd - best.s > THROUGH_PICK) return null;
+      through = { id: best.c.lane.id, k: 0 };
+    }
+    const path = throughs.get(through.id);
+    const near = path && nearestOn(path, Math.max(0, through.k - 4));
+    if (!near || near.dist > tune.keepReach) { through = null; return null; }
+    through.k = near.k;
+    // Done: down the far road and square to it; lane assist has it from here.
+    const outYaw = Math.atan2(-near.tz, near.tx);
+    const last = path.s[path.s.length - 1];
+    const square = Math.abs(wrap(yaw - outYaw)) < 0.15;
+    if ((near.s > Math.min(path.outStart + THROUGH_DONE, last - 1) && square) || near.s >= last - 0.5) { through = null; return null; }
+    const aim = pointAt(path, near.s + Math.max(5, Math.abs(speed) * THROUGH_LOOK));
+    const heading = Math.atan2(-(aim.z - z), aim.x - x);
+    debug.keep = { ax: x, az: z, bx: aim.x, bz: aim.z, lat: near.lat, bend: wrap(heading - yaw), share: 1, through: through.id };
+    return heading;
+  }
+
+  /**
+   * The corner pilot (`PILOT_*`): for a stick asking for a street the car is turning onto, the
+   * heading that takes it onto that street's lane on an arc, and the most speed that arc allows —
+   * `{ heading, vmax, hold }` — or null when it has nothing to say. `hold`: the arc would go through
+   * a wall from here, so the heading is the street the car is on until it opens.
+   */
+  let pilotWant = null;
+  // The turn in progress (`PILOT_DONE`): the street it chose and how long it has run, or null.
+  let pilotTurn = null;
+  // A turnaround flick in progress (`PILOT_SAFE`): no pilot until the stick comes back to centre.
+  let pilotVeto = false;
+  let stickWas = false;
+  // The heading the car had when the stick was pushed, or when the last pilot turn was done; and what
+  // that push has been read as (`REVERSE_HYST`): 'back', 'side' or null.
+  let pushYaw = 0;
+  let pushPick = null;
+  // The street a push was turning for while the pilot left the steering to it (`PILOT_LESS`): let go
+  // mid-swing, the pilot finishes onto it as it would a turn it had flown. Without it, a push the
+  // pilot never had to touch was let go with the nose halfway round and nothing finished it — at
+  // 0.6s, 477 of 1,296 scripted turns touched a wall against 403 for the pilot that flies them all
+  // (405 with this).
+  let pilotDeferred = null;
+  // Lane assist's share coming back after a pilot turn, 0 → 1 over `PILOT_EASE`; 1 when none has run.
+  let laneEase = 1;
+  /**
+   * The opening the pilot flies down the exit street (`PILOT_RUN`): an offset from lane piece `c`'s
+   * line toward the centreline (0, the road's lane offset, or twice it), and what it made of each, for
+   * the overlay. `want` is the exit street's yaw.
+   */
+  function chooseOpening(c, speed, along, look) {
+    const all = nearby();
+    const prev = pilotTurn?.offset ?? 0;
+    // Choosing the line to start on (`pilotNear`) needs the lines even on an empty street.
+    const near = tune.pilotLess && tune.pilotNear && !pilotTurn;
+    if (!all.length && prev === 0 && !near) return { offset: 0, cands: null, blocker: null };
+    const e = c.lane.edge;
+    const lo = e.laneOffset ?? LANE;
+    // Divided (the median sits between the lanes) or one-way: its own lane is the only one.
+    const offsets = e.oneway || lo > LANE + 1e-6 ? [0] : [0, lo, 2 * lo];
+    // Left of travel, which is toward the centreline: traffic keeps right.
+    const nx = c.tz;
+    const nz = -c.tx;
+    const see = [];
+    for (let idx = 0; idx < all.length; idx++) {
+      const car = all[idx];
+      if (!car || car.crashed || car === taxi) continue;
+      if (Math.abs(car.x - x) > PILOT_SEE || Math.abs(car.z - z) > PILOT_SEE) continue;
+      const fx = Math.cos(car.yaw);
+      const fz = -Math.sin(car.yaw);
+      const len = (car.len ?? (car.isTruck ? TRUCK_LEN : CAR_LEN)) / 2 + PILOT_BODY_HALF_LEN + PILOT_CLEAR;
+      const w = (car.w ?? (car.isTruck ? TRUCK_W : CAR_W)) / 2 + PILOT_BODY_HALF_W + PILOT_CLEAR;
+      const rx = x - car.x;
+      const rz = z - car.z;
+      const side0 = Math.abs(rx * fz - rz * fx);
+      // Already alongside it, inside its envelope but clear of its body sideways: only a line that
+      // closes on it counts, or a car being passed blocks every line from the taxi's own position, the
+      // one going round it too. Not a car dead ahead in the same lane: that one blocks as before
+      // (counted from beside, a car 2.3 units in front read every line that leaves its lane as clear).
+      const along0 = Math.abs(rx * fx + rz * fz);
+      const beside = along0 < len && side0 < w && side0 > w - PILOT_CLEAR - PILOT_BESIDE;
+      see.push({ car, idx, fx, fz, v: car.v ?? 0, len, w, side0: beside ? side0 : Infinity });
+    }
+    const R = tune.bodyR + 0.15;
+    const pace = Math.max(speed, PILOT_MIN_V);
+    const cands = offsets.map((off) => {
+      const ax = c.ax + nx * off + c.tx * (along + look);
+      const az = c.az + nz * off + c.tz * (along + look);
+      const dx = ax - x;
+      const dz = az - z;
+      const d = Math.hypot(dx, dz) || 1e-6;
+      let blocker = null;
+      let blockerIdx = null;
+      let wall = false;
+      let at = Infinity;
+      for (let s = 0.5; s <= d + PILOT_RUN && !blocker && !wall; s += 0.5) {
+        const px = s <= d ? x + (dx * s) / d : ax + c.tx * (s - d);
+        const pz = s <= d ? z + (dz * s) / d : az + c.tz * (s - d);
+        // The collider: not asked of its own lane, which is the turn as it always was.
+        if (off !== 0 && s > 2 && roads.distance(px, pz) < R) { wall = true; at = s; break; }
+        const t = s / pace;
+        for (const o of see) {
+          const rx = px - (o.car.x + o.fx * o.v * t);
+          const rz = pz - (o.car.z + o.fz * o.v * t);
+          const side = Math.abs(rx * o.fz - rz * o.fx);
+          if (Math.abs(rx * o.fx + rz * o.fz) < o.len && side < o.w && side < o.side0 - 1e-3) { blocker = o.car; blockerIdx = o.idx; at = s; break; }
+        }
+      }
+      return { off, ok: !blocker && !wall, blocker, blockerIdx, wall, at,
+        line: { ax: c.ax + nx * off, az: c.az + nz * off, bx: c.bx + nx * off, bz: c.bz + nz * off } };
+    });
+    // Its own lane first; a line it is already on is kept while it stays clear, so the choice does not
+    // flicker as the car comes round. Back to its own lane is `PILOT_PAST`'s business, not this one's.
+    // With none clear: the line it is already committed to, or its own lane, and the speed and the
+    // dodge are the player's. Committed matters on a tight gap: the nose swinging onto the line clips a
+    // car's margin for a few frames, and dropping back to its own lane then drove into the stopped car
+    // it had been threading past (-1.3 clear). Holding whichever line stayed clear *furthest* instead
+    // swung it out into the oncoming lane, the one line that had never been open.
+    const keep = cands.find((k) => k.off === prev && k.ok && prev !== 0);
+    // Starting out, the open line nearest where the car is across the exit street (`pilotNear`): a
+    // left turn crossing to the far lane is what swung the nose past the street.
+    const lat = (x - c.ax) * nx + (z - c.az) * nz;
+    const nearest = near ? cands.filter((k) => k.ok).sort((a, b) => Math.abs(a.off - lat) - Math.abs(b.off - lat))[0] : null;
+    const pick = nearest ?? keep ?? cands.find((k) => k.ok) ?? cands.find((k) => k.off === prev) ?? cands[0];
+    return { offset: pick.off, cands, blocker: pick.off === 0 ? null : cands[0].blockerIdx };
+  }
+  /** The stick's own line, `PILOT_OWN` seconds of it (`PILOT_OWN_MIN` at least), is clear of walls. */
+  /**
+   * The player's own steering is safe without the pilot (`PILOT_LESS`): the path the car drives if it
+   * is left to swing toward `stickYaw` at `rate` (its turn rate now) stays clear of walls and of
+   * traffic for `PILOT_OWN_T` seconds. Not the straight line down the stick that the hold below asks
+   * about: that line leaves the car where it is, and a car 12 units into the exit street was never on
+   * it, so the pilot stood aside and let the taxi drive into the back of it.
+   */
+  function ownPathOpen(stickYaw, speed, rate, want = null) {
+    const R = tune.bodyR + 0.15;
+    const step = 0.05;
+    const pace = Math.max(speed, PILOT_MIN_V);
+    const cars = [];
+    for (const car of nearby()) {
+      if (!car || car.crashed || car === taxi) continue;
+      if (Math.abs(car.x - x) > PILOT_SEE || Math.abs(car.z - z) > PILOT_SEE) continue;
+      cars.push({ car, fx: Math.cos(car.yaw), fz: -Math.sin(car.yaw), v: car.v ?? 0,
+        len: (car.len ?? (car.isTruck ? TRUCK_LEN : CAR_LEN)) / 2 + PILOT_BODY_HALF_LEN + PILOT_CLEAR,
+        w: (car.w ?? (car.isTruck ? TRUCK_W : CAR_W)) / 2 + PILOT_BODY_HALF_W + PILOT_CLEAR });
+    }
+    let px = x;
+    let pz = z;
+    let th = yaw;
+    // Walls `PILOT_OWN_T` out; traffic as far as the opening looks (a second of travel and `PILOT_RUN`):
+    // a car stopped 18 units into the exit street was only in reach once the turn was over, when the
+    // pilot no longer starts one.
+    const carT = cars.length ? Math.max(PILOT_OWN_T, PILOT_LOOK + PILOT_RUN / pace) : PILOT_OWN_T;
+    // ...and where the swing comes round (`PILOT_LAND`): on a lane's line, either way, or the pilot
+    // flies it. Clear of walls is not enough on its own — at Loco the stick's own swing is wide enough
+    // to come round past the oncoming lane against the far kerb, and a held stick then keeps it there
+    // (lane assist is a pull the stick overpowers): 210 of 1,296 scripted turns ended off the street.
+    let landed = want == null;
+    const end = Math.max(carT, PILOT_LAND_T);
+    for (let t = step; t <= end + 1e-9; t += step) {
+      th += Math.max(-rate * step, Math.min(rate * step, wrap(stickYaw - th)));
+      px += Math.cos(th) * pace * step;
+      pz -= Math.sin(th) * pace * step;
+      if (t <= PILOT_OWN_T + 1e-9 && roads.distance(px, pz) < R) return false;
+      if (!landed && Math.abs(wrap(th - want)) < PILOT_LAND_DEG) {
+        const fx = Math.cos(want);
+        const fz = -Math.sin(want);
+        let near = Infinity;
+        for (const c of lanes) {
+          if (Math.abs(fx * c.tx + fz * c.tz) < 0.95) continue;
+          near = Math.min(near, Math.abs((px - c.ax) * c.tz - (pz - c.az) * c.tx));
+        }
+        if (near > PILOT_LAND) return false;
+        landed = true;
+      }
+      if (landed && t > carT) break;
+      for (const o of cars) {
+        const rx = px - (o.car.x + o.fx * o.v * t);
+        const rz = pz - (o.car.z + o.fz * o.v * t);
+        if (Math.abs(rx * o.fx + rz * o.fz) < o.len && Math.abs(rx * o.fz - rz * o.fx) < o.w) return false;
+      }
+    }
+    return landed;
+  }
+  /** The stick's own line, `PILOT_OWN` seconds of it (`PILOT_OWN_MIN` at least), is clear of walls. */
+  function ownLineOpen(stickYaw, speed) {
+    const R = tune.bodyR + 0.15;
+    const own = Math.max(PILOT_OWN_MIN, speed * PILOT_OWN);
+    const ox = Math.cos(stickYaw);
+    const oz = -Math.sin(stickYaw);
+    for (let a = 0.5; a <= own; a += 0.5) if (roads.distance(x + ox * a, z + oz * a) < R) return false;
+    return true;
+  }
+  /** The nearest straight lane piece running `yaw` within `PILOT_REACH`, or null. */
+  function laneToward(yaw) {
+    const wx = Math.cos(yaw);
+    const wz = -Math.sin(yaw);
+    let best = null;
+    for (let i = 0; i < lanes.length; i++) {
+      const c = lanes[i];
+      if (c.bent || wx * c.tx + wz * c.tz < 0.95) continue;
+      const { dist } = toSegment(x, z, c.ax, c.az, c.bx, c.bz);
+      if (dist > PILOT_REACH) continue;
+      if (!best || dist < best.dist) best = { dist, c, i };
+    }
+    return best;
+  }
+  /**
+   * Favour the corner (`REVERSE_HYST`): the stick heading `t`, or the side street it is nearer when it
+   * is not clearly backward of the way the car was going when the push started and that street is
+   * reachable. Ahead of the side streets it is left alone.
+   */
+  function favourCorner(t) {
+    const axis = streetYaw(pushYaw);
+    const rel = wrap(t - axis);
+    if (Math.abs(rel) <= Math.PI / 2) { pushPick = null; return t; }
+    const back = Math.abs(wrap(rel - Math.PI));
+    const cone = (tune.reverseCone * Math.PI) / 180 + (pushPick === 'back' ? REVERSE_HYST : 0);
+    if (back <= cone) { pushPick = 'back'; return t; }
+    const side = wrap(axis + Math.sign(rel) * (Math.PI / 2));
+    if (!laneToward(side)) { pushPick = null; return t; }
+    pushPick = 'side';
+    debug.favoured = side;
+    return side;
+  }
+  /**
+   * A turn under way may carry on (`PILOT_SAFE`): the arc the car will fly toward the aim point
+   * (dx, dz, d from the car) is clear of everything for `PILOT_SAFE` seconds of travel, and, hands off,
+   * so is the straight line to the point. Against the body itself, not the `+ 0.15` the start test
+   * keeps: this one ends a turn, and a scrape along a kerb is not worth letting go of it for.
+   */
+  function pathClear(dx, dz, d, speed, handsOff) {
+    const R = tune.bodyR;
+    const alpha = wrap(Math.atan2(-dz, dx) - yaw);
+    // Pure pursuit's circle through the point, tangent to the heading: curvature 2 sin α / d.
+    const k = (2 * Math.sin(alpha)) / Math.max(d, 1e-6);
+    const run = Math.max(3, speed * PILOT_SAFE);
+    let px = x;
+    let pz = z;
+    let th = yaw;
+    for (let s = 0.5; s <= run; s += 0.5) {
+      th += k * 0.5;
+      px += Math.cos(th) * 0.5;
+      pz -= Math.sin(th) * 0.5;
+      if (roads.distance(px, pz) < R) return false;
+    }
+    if (handsOff) {
+      for (let a = 0.5; a < d; a += 0.5) if (roads.distance(x + (dx * a) / d, z + (dz * a) / d) < R) return false;
+    }
+    return true;
+  }
+  // The car a turn went round, as plain data — its index in `nearby()` and where it was — never the
+  // car itself: `state()` structuredClones `pilotTurn`, and a live car carries its lane's path
+  // closures, so a recorder keyframe taken mid-dodge threw a DataCloneError out of the frame loop.
+  // The position is the guard against the index being handed to another car between frames.
+  function avoidRef(idx) {
+    const car = idx == null ? null : nearby()[idx];
+    return car ? { idx, x: car.x, z: car.z } : null;
+  }
+  function avoidedCar() {
+    const ref = pilotTurn?.avoid;
+    const car = ref ? nearby()[ref.idx] : null;
+    if (!car || Math.hypot(car.x - ref.x, car.z - ref.z) > 6) return null;
+    ref.x = car.x;
+    ref.z = car.z;
+    return car;
+  }
+  function endPilotTurn() {
+    if (pilotTurn) laneEase = 0;
+    pilotTurn = null;
+  }
+  function cornerPilot(stickYaw, speed, top, dt = 0, handsOff = false, rate = TURN_MAX) {
+    debug.pilot = null;
+    const held = pilotWant;
+    pilotWant = null;
+    if (!(tune.pilot > 0) || speed < PILOT_MIN_V) { endPilotTurn(); return null; }
+    // Off the road there is no lane to fly to (`PILOT_SAFE`).
+    // Well off it, that is: a turn cutting the corner puts the car's centre over the pavement for a
+    // moment, and dropping it there (`onRoad`) cost 80 of 1,296 scripted turns. `PILOT_OFF_ROAD` out
+    // is a lawn, a plaza or a hole in a wall.
+    if (pilotTurn && (tune.pilotOffRoad ?? 1) && roads.roadDepth(x, z) < -PILOT_OFF_ROAD) { endPilotTurn(); return null; }
+    // The street the stick is on — or, mid-turn, the one this turn chose, for as long as the thumb
+    // stays near it: a thumb drifts as the car comes round, and dropping the turn halfway left the
+    // nose wherever the stick happened to be.
+    let want = streetYaw(stickYaw);
+    if (held != null && Math.abs(wrap(stickYaw - held)) <= PILOT_KEEP) want = held;
+    else if (Math.abs(wrap(stickYaw - want)) > PILOT_STICK) { endPilotTurn(); return null; }
+    if (pilotTurn && Math.abs(wrap(want - pilotTurn.want)) > 1e-6) endPilotTurn();
+    // Turning by the way the car is *going*, not the nose: a slide already half round is half done.
+    const off = Math.abs(wrap(want - yaw));
+    // `PILOT_FROM` starts a turn; one already under way runs on below it (`PILOT_DONE`).
+    if (off > PILOT_TO || (!pilotTurn && off < PILOT_FROM)) { endPilotTurn(); return null; }
+    // The stick's own line clear, the steering is the player's (`PILOT_LESS`), turn under way or not.
+    // Not mid-dodge: beside the car it is going round the stick's path reads clear, and lane assist,
+    // handed the car there, pulled it straight back into the car's flank.
+    const dodging = pilotTurn && pilotTurn.offset !== 0 && pilotTurn.avoid;
+    if (tune.pilotLess && (tune.pilotAside ?? 1) && !handsOff && !dodging && ownPathOpen(stickYaw, speed, rate, (tune.pilotLand ?? 0) ? want : null)) {
+      endPilotTurn();
+      pilotDeferred = wrap(want);
+      return null;
+    }
+    let best = null;
+    if (pilotTurn?.lane != null && (tune.pilotLatch ?? 1)) {
+      // Latched with the turn (`PILOT_SAFE`).
+      // Off its *line*, not its piece: the piece nearest at the start is often the one ending at the
+      // junction, and the line carries on through it (a squeeze 18 units up was dropped mid-gap when
+      // the car got 20 units past that piece's end).
+      const c = lanes[pilotTurn.lane];
+      const dist = Math.abs((x - c.ax) * c.tz - (z - c.az) * c.tx);
+      if (dist <= PILOT_LATCH) best = { dist, c, i: pilotTurn.lane };
+      // ...unless another lane the same way is well nearer and the way to it is open: a turn begun
+      // with the car still swinging can latch the street a block over (over 1,296 scripted turns a
+      // strict latch lost 60 turns that way, 22 units off), while the clip's flip was to a street
+      // behind the graveyard wall, which this refuses.
+      const alt = laneToward(want);
+      if (alt && alt.i !== pilotTurn.lane && (!best || alt.dist + 4 < best.dist)) {
+        const k = alt.c;
+        const along = Math.max(0, (x - k.ax) * k.tx + (z - k.az) * k.tz) + PILOT_AIM_MIN;
+        const tx = k.ax + k.tx * along - x;
+        const tz = k.az + k.tz * along - z;
+        const d = Math.hypot(tx, tz) || 1;
+        let open = true;
+        for (let a = 0.5; a < d && open; a += 0.5) if (roads.distance(x + (tx * a) / d, z + (tz * a) / d) < tune.bodyR + 0.15) open = false;
+        if (open) { best = alt; pilotTurn.lane = alt.i; }
+      }
+    } else best = laneToward(want);
+    if (!best) { endPilotTurn(); return null; }
+    const c0 = best.c;
+    // The opening it flies (`PILOT_RUN`): its own lane, or a line beside it with a car in the way.
+    const along0 = Math.max(0, (x - c0.ax) * c0.tx + (z - c0.az) * c0.tz);
+    const look0 = Math.max(PILOT_AIM_MIN, speed * (pilotTurn && off < PILOT_FROM ? tune.pilotCloseLook ?? PILOT_CLOSE_LOOK : PILOT_LOOK));
+    const opening = chooseOpening(c0, speed, along0, look0);
+    if (pilotTurn && pilotTurn.offset !== 0 && opening.offset === pilotTurn.offset) {
+      // Past the car it went round, by `PILOT_PAST` clear of its tail: back to its own lane, if that is clear.
+      const avoid = avoidedCar();
+      const ahead = avoid ? (avoid.x - x) * c0.tx + (avoid.z - z) * c0.tz : -Infinity;
+      const own = opening.cands?.find((k) => k.off === 0);
+      if (avoid && ahead < -((avoid?.len ?? (avoid?.isTruck ? TRUCK_LEN : CAR_LEN)) / 2 + PILOT_BODY_HALF_LEN + PILOT_PAST) && own?.ok) opening.offset = 0;
+      else if ((pilotTurn.held = (pilotTurn.held ?? 0) + dt) > PILOT_HOLD_MAX && own?.ok) opening.offset = 0;
+    }
+    if (pilotTurn) {
+      if (opening.offset !== 0 && pilotTurn.offset === 0) pilotTurn.avoid = avoidRef(opening.blocker);
+      pilotTurn.offset = opening.offset;
+    }
+    const shift = opening.offset;
+    const c = shift === 0 ? c0 : { ...c0, ax: c0.ax + c0.tz * shift, az: c0.az - c0.tx * shift, bx: c0.bx + c0.tz * shift, bz: c0.bz - c0.tx * shift };
+    // Done: square to the street and on its own lane's line. Lane assist has it from here.
+    const lat = (x - c.ax) * c.tz - (z - c.az) * c.tx;
+    const doneOff = tune.pilotLess ? ((tune.pilotDoneDeg ?? 10) * Math.PI) / 180 : PILOT_DONE;
+    const doneLat = tune.pilotLess ? tune.pilotDoneLat || Infinity : PILOT_DONE_LAT;
+    // A line taken as the nearest (not round a car) is handed off like its own lane: lane assist moves over.
+    const settled = shift === 0 || (tune.pilotLess && !pilotTurn?.avoid);
+    if (pilotTurn && settled && ((off < doneOff && Math.abs(lat) < doneLat) || (pilotTurn.t += dt) > PILOT_TURN_MAX)) {
+      // Done on the street: the turn detent takes it from here, exactly as if the nose had come round
+      // onto it — a stick still swung past the street stays caught. Without the hand-over the corner's
+      // swing counter has long run out by the time the pilot lets go, nothing arms the detent, and a
+      // stick held 25° past the street swung the nose on to 106°.
+      if (off < doneOff && tune.turnDetent && detentAt == null) {
+        detentAt = wrap(want);
+        detentSign = pilotTurn.sign;
+        detentStick = stickYaw;
+        debug.detentEvent = { why: 'caught', t: clock };
+      }
+      const finished = off < doneOff;
+      // A turn flown is the new start for the push: a second corner off the same push is not a turnaround.
+      if (finished) pushYaw = wrap(want);
+      endPilotTurn();
+      // This frame still steers for the street: the target the stick, the detent and lane assist
+      // worked out above was settled before the hand-over, and taking it would kick the nose.
+      return finished ? { heading: wrap(want), vmax: Infinity, hold: false } : null;
+    }
+    const len = Math.hypot(c.bx - c.ax, c.bz - c.az);
+    // Not clamped to the piece's far end: a turn flown through (`PILOT_DONE`) runs past the end of a
+    // short piece, and an aim point pinned there stopped sliding — the car flew at one fixed spot 7°
+    // off the street until it reached it. The lane's line carries on through the junction.
+    const along = Math.max(0, (x - c.ax) * c.tx + (z - c.az) * c.tz);
+    // Nearly round (inside `PILOT_FROM`), it closes on the line over a shorter look (`PILOT_CLOSE_LOOK`).
+    const look = Math.max(PILOT_AIM_MIN, speed * (pilotTurn && off < PILOT_FROM ? tune.pilotCloseLook ?? PILOT_CLOSE_LOOK : PILOT_LOOK));
+    const ax = c.ax + c.tx * (along + look);
+    const az = c.az + c.tz * (along + look);
+    const dx = ax - x;
+    const dz = az - z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1e-6) return null;
+    // Is the way there open? The body's radius and a little, sampled every half unit. Not asked once
+    // the turn is under way: its arc is already flown, and holding off now would straighten it out.
+    const R = tune.bodyR + 0.15;
+    let open = true;
+    // The chord, not the arc it will fly. Walking pure pursuit's circle instead (it bulges outside the
+    // chord, away from the corner) was tried over 1,296 scripted turns: it cut the swing past the exit
+    // lane at 16 u/s from 3.6 units to 0.2, but touched a wall on 566 turns against 463 and made 34
+    // fewer, mostly at town speed — pure pursuit flies *inside* its own first arc as the aim point
+    // slides along the lane, so an arc that tests open clips the corner it said it would clear, and a
+    // wider clearance (0.4 to 1.0) did not win the hits back. The chord's lateness is paid for by the
+    // pilot now flying the turn through (`PILOT_DONE`), which brings the swing back onto the lane.
+    for (let a = 0.5; a < d && !pilotTurn; a += 0.5) {
+      if (roads.distance(x + (dx * a) / d, z + (dz * a) / d) < R) { open = false; break; }
+    }
+    // Blocked: too early, and it waits for the corner to open. Measured on 741 scripted turns,
+    // waiting only while the exit lane's line was still ahead (and turning-and-scrubbing at or past
+    // it) made 18 fewer turns and hit 22 more walls than waiting whenever the way is shut: a late
+    // turn's arc is shut by the far kerb, and run on, the car reaches a clear one a beat later.
+    if (!open) {
+      // ...unless the stick's own way is open: a turn into a park, a plaza or a forecourt is the
+      // player's, and the pilot only ever stands in for a turn that would have met a wall.
+      if (ownLineOpen(stickYaw, speed)) return null;
+      debug.pilot = { ax, az, hold: true, lane: { ax: c.ax, az: c.az, bx: c.bx, bz: c.bz } };
+      pilotWant = want;
+      return { heading: streetYaw(yaw), vmax: Infinity, hold: true };
+    }
+    let heading = Math.atan2(-dz, dx);
+    // Never past the exit street (`pilotCap`): pure pursuit to a lane across the street asks for more
+    // than the street's own heading, and the nose went 30° past it and back.
+    const turnSign = pilotTurn?.sign ?? (Math.sign(wrap(want - yaw)) || 1);
+    // Not while going round a car: the line beside it can need the turn carried on past the street.
+    const ownBlocked = opening.cands?.[0] && !opening.cands[0].ok;
+    if (tune.pilotLess && tune.pilotCap && !ownBlocked && !pilotTurn?.avoid && wrap(heading - want) * turnSign > 0) heading = wrap(want);
+    if (pilotTurn && (tune.pilotAbort ?? 1) && !pathClear(dx, dz, d, speed, handsOff)) { endPilotTurn(); return null; }
+    // Pure pursuit's arc to the aim point: radius d / (2 sin α), α off the way the car is going. The
+    // car's own circle at speed v is `turnTop · (v / top)²` above `turnTight` (see `circle`), so the
+    // speed that turns it is `top · sqrt(r / turnTop)`.
+    const alpha = Math.abs(wrap(heading - yaw));
+    const r = alpha > 1e-3 ? d / (2 * Math.sin(Math.min(alpha, Math.PI / 2))) : Infinity;
+    const vmax = r <= tune.turnTight ? PILOT_MIN_V : top * Math.sqrt(r / Math.max(tune.turnTop, 1e-3));
+    debug.pilot = { ax, az, hold: false, r, vmax, scrub: speed > vmax, lane: { ax: c.ax, az: c.az, bx: c.bx, bz: c.bz }, owning: true,
+      ...(opening.cands ? { offset: shift, cands: opening.cands.map((k) => ({ off: k.off, ok: k.ok, wall: k.wall, line: k.line,
+        blocker: k.blocker ? { x: k.blocker.x, z: k.blocker.z } : null })) } : {}) };
+    pilotWant = want;
+    if (!pilotTurn && tune.pilotOwn) {
+      pilotTurn = { want, t: 0, sign: Math.sign(wrap(want - yaw)) || 1, offset: shift, lane: best.i,
+        avoid: shift !== 0 ? avoidRef(opening.cands.find((k) => k.off === 0)?.blockerIdx) : null };
+    }
+    return { heading, vmax, hold: false };
   }
 
   /** The lane the city should think the taxi is on: nearest, among those running its way. */
@@ -1181,6 +2010,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       taxi.x = x;
       taxi.z = z;
       taxi.yaw = yaw;
+      taxi.freeLean = 0;
     }
     unstagedAt = null;
     slip = 0;
@@ -1205,6 +2035,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     // Before the gate below: a release usually lands on a frame the player does not have the wheel.
     if (wasStaged && !taxi.staged) unstagedAt = { x: taxi.x, z: taxi.z };
     wasStaged = Boolean(taxi.staged);
+    debug.raw = null;
     if (!live() || taxi.crashed || taxi.staged) { if (active) end(); return; }
     if (!active) begin();
     // Everything the rails' moves and offsets left on the car: a free taxi wears none of them.
@@ -1260,6 +2091,9 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     const held = !reversing && ((taxi.braking && !handbrake) || taxi.stalled || taxi.stun > 0);
     const gas = Boolean(tune.gasPedal);
     const loco = !held && locoHeld();
+    // For the recorder: the two pedals as this step read them (`gasHeld` is a pure read).
+    debug.loco = loco;
+    debug.gas = gasHeld();
     const want = reversing ? -tune.reverseSpeed : held ? 0 : handbrake ? v : loco ? top
       : gas ? (gasHeld() ? Math.min(tune.gasTop * fitted.top, top) : creepWant()) : tune.cruise;
     if (reversing) {
@@ -1297,6 +2131,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       taxi.x = x;
       taxi.z = z;
       taxi.yaw = yaw;
+      taxi.freeLean = 0;
       taxi.v = v;
       taxi.speedFactor = v / SPEED;
       taxi.freeSlip = 0;
@@ -1331,6 +2166,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     debug.corrected = null;
     debug.snapped = null;
     debug.keep = null;
+    debug.favoured = null;
     const turnMode = Boolean(tune.turnSteer);
     if (push && turnMode) {
       const raw = Math.max(-1, Math.min(1, push.dx / REL_TRAVEL));
@@ -1356,6 +2192,19 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
         stickJudged = true;
       }
     }
+    // A new push: where the car was going when it landed, and it takes over from any pilot turn under
+    // way on that frame (`PILOT_LESS`) — no keep for a thumb that has been lifted and put down again.
+    const pushOn = target != null && !turnMode;
+    if (pushOn && !stickWas) {
+      pushYaw = yaw;
+      pushPick = null;
+      pilotDeferred = null;
+      if (tune.pilotLess && pilotTurn) { endPilotTurn(); pilotWant = null; }
+    }
+    stickWas = pushOn;
+    // Not with the brake down: a brake and a flick is a handbrake turn, and the drift (and Tyler's
+    // tap-or-hold rework of it) decides where that goes, not this.
+    if (pushOn && !aimTail && !drifting && !taxi.braking && uturnLeft <= 0 && tune.reverseCone > 0) target = favourCorner(target);
     // The two turning circles (`TURN_TIGHT`, `TURN_TOP`): the circle at this speed, and the swing
     // that drives it.
     // --- The drift: started by a tap of the brake while the stick asks for a turn at speed.
@@ -1468,6 +2317,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       }
     }
     if (kickLeft > 0 && !held) v = Math.max(v, kickV);
+    laneEase = Math.min(1, laneEase + dt / PILOT_EASE);
     const speed = Math.max(Math.abs(v), tune.turnFloorV);
     const circle = Math.max(tune.turnTight, tune.turnTop * (speed / Math.max(top, 1e-3)) ** 2);
     // (The turn rate is the speed's size, so a reversing car steers too — and a stopped one still not.)
@@ -1475,18 +2325,31 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     let wantSpin = 0;
     // Letting go of the stick lets go of the detent.
     if (target == null) dropDetent('stick let go');
+    // A pilot turn under way is finished hands off, on the street it chose (`PILOT_DONE`).
+    const resume = target == null && pilotTurn == null && pilotDeferred != null;
+    const finishing = target == null && (pilotTurn != null || resume);
+    // A push that starts more than `PILOT_TO` off the nose is a turnaround (`PILOT_SAFE`).
+    // Off the heading the car had when the push *started* (`pushYaw`), at any point while it is held:
+    // the clip's flick landed 133° off and only swung past 135° a frame later.
+    if (target == null) pilotVeto = false;
+    else if ((tune.pilotVeto ?? 1) && Math.abs(wrap(target - pushYaw)) > PILOT_TO) pilotVeto = true;
+    if (finishing) target = pilotTurn ? pilotTurn.want : pilotDeferred;
+    if (target == null || resume) pilotDeferred = null;
+    // A push takes the car back from a junction's path (`LANE_THROUGH`).
+    if (target != null) through = null;
     if (target != null) {
       if (assist && !turnMode && !stickJudged) target = settleOn(target, assistRad);
       if (debug.corrected != null && target !== debug.corrected) debug.snapped = target;
-      // Not backing up: lane assist steers toward the lane running the way the car is *going*.
-      if (assist && !backing && !drifting) target = laneAssist(target, v);
+      // Not backing up: lane assist steers toward the lane running the way the car is *going*. Not
+      // while the pilot is flying a turn either: it owns the line until the turn is done.
+      if (assist && !backing && !drifting && !pilotTurn) target = laneAssist(target, v);
       // The turn detent: a nose coming round onto a street is held on it (`DETENT`).
       // Once caught it holds for as long as the stick stays put near that street — the corner's own
       // swing counter (`cornerSwept`) runs out 0.3s after the nose settles, and letting go of the
       // catch then swung the car on to the stick (124° on a push read as 124°, held 90° for 0.4s).
       // Not under `turnSteer`, where a held push is a turn that keeps going, not a heading.
-      if (!tune.turnDetent || turnMode || backing || drifting || uturnLeft > 0) {
-        dropDetent(drifting ? 'drift' : uturnLeft > 0 ? 'U-turn' : backing ? 'reversing' : 'off');
+      if (!tune.turnDetent || turnMode || backing || drifting || uturnLeft > 0 || pilotTurn) {
+        dropDetent(drifting ? 'drift' : uturnLeft > 0 ? 'U-turn' : backing ? 'reversing' : pilotTurn ? 'pilot' : 'off');
       } else if (detentAt == null && Math.abs(cornerSwept) >= DETENT_FROM) {
         const street = streetYaw(yaw);
         debug.detentArmed = wrap(street);
@@ -1512,6 +2375,21 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
           debug.detent = true;
         }
       }
+      // The corner pilot steers the turn itself (`PILOT_*`), and scrubs what the arc cannot carry.
+      debug.pilot = null;
+      debug.stickYaw = finishing ? null : target;
+      const pilot = assist && !turnMode && !backing && !drifting && uturnLeft <= 0 && !taxi.stun && !pilotVeto
+        ? cornerPilot(target, speed, top, dt, finishing, rateCap) : null;
+      if (!pilot && pilotTurn) endPilotTurn();
+      if (!assist || turnMode || backing || drifting || uturnLeft > 0 || taxi.stun || pilotVeto) pilotWant = null;
+      if (pilot) {
+        const share = Math.min(1, tune.pilot);
+        target = wrap(target + wrap(pilot.heading - target) * share);
+        if (Math.abs(v) > pilot.vmax) {
+          const scrub = Math.min(Math.abs(v) - pilot.vmax, PILOT_BRAKE * share * dt);
+          v -= Math.sign(v) * scrub;
+        }
+      }
       wantSpin = Math.max(-rateCap, Math.min(rateCap, wrap(target - yaw) * tune.turnGain));
     } else if (assist) {
       // Hands off: lane assist steers it into the lane at `laneRate`, or, off any lane, the street
@@ -1521,7 +2399,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       // window, let go of it, and ran the car diagonally onto the far kerb. 2.5 is ~0.95.
       const settleTo = settleOn(yaw, assistRad);
       if (settleTo !== yaw) debug.snapped = settleTo;
-      const lane = backing || drifting ? yaw : laneAssist(yaw, v, false);
+      const follow = backing || drifting || uturnLeft > 0 || taxi.stun ? (through = null) : followThrough(v);
+      const lane = backing || drifting ? yaw : follow ?? laneAssist(yaw, v, false);
       // Where there is a lane to hold, lane assist does the settling: the magnet pulling for the
       // street's exact direction fought it to a standstill (with `settle` 3 against 2.5 the nose sat
       // 5° off the street and took four seconds to close a lane's width).
@@ -1529,6 +2408,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       wantSpin = Math.max(-rateCap, Math.min(rateCap,
         debug.keep ? wrap(lane - yaw) * tune.laneRate : wrap(settleTo - yaw) * tune.settle));
     }
+    if (target == null) debug.stickYaw = null;
     debug.target = target;
     debug.reverse = backing;
     debug.reverseClock = reverseClock;
@@ -1725,7 +2605,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     let impact = 0;
     // And into a breakable wall it went through, u/s, or 0.
     let smashed = 0;
-    // The sidestep round the columns this frame, summed, for the lean.
+    // The sidestep round the columns and the corners this frame, summed, for the lean.
     let nudgeX = 0;
     let nudgeZ = 0;
     for (let k = 0; k < steps; k++) {
@@ -1741,6 +2621,17 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
         z += n.z;
         nudgeX += n.x;
         nudgeZ += n.z;
+      }
+      // ...and round any corner it is about to clip, before the wall model meets it head-on.
+      if (tune.cornerReach > 0) {
+        const sp = Math.hypot(wx, wz);
+        if (sp > STOPPED_V) {
+          const n = nudgeRoundCorners(x, z, wx / sp, wz / sp, (sp * dt) / steps, R, roads, tune.cornerReach);
+          x += n.x;
+          z += n.z;
+          nudgeX += n.x;
+          nudgeZ += n.z;
+        }
       }
       // A few passes: a push out of one wall can land in the rounded seam of the next.
       for (let pass = 0; pass < 4; pass++) {
@@ -1808,12 +2699,16 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       const cf = Math.cos(yaw);
       const sf = -Math.sin(yaw);
       const ease = Math.min(1, KERB_RATE * dt);
+      const rampEase = Math.min(1, SKATE_RATE * dt);
       for (let k = 0; k < 4; k++) {
         const along = k < 2 ? KERB_BASE : -KERB_BASE;
         const across = k % 2 === 0 ? -KERB_TRACK : KERB_TRACK;
         const px = x + cf * along - sf * across;
         const pz = z + sf * along + cf * across;
-        wheelLift[k] += ((roads.onRoad(px, pz) ? 0 : tune.kerbH) - wheelLift[k]) * ease;
+        const to = liftAt(px, pz);
+        // A ramp is followed, not eased onto (`SKATE_RATE`): at the kerb's 12/s the body came only
+        // 0.87 of the way up a 1.6 lip at 16 u/s and read as a bump in the floor.
+        wheelLift[k] += (to - wheelLift[k]) * (onRamp ? rampEase : ease);
       }
       const [fl, fr, rl, rr] = wheelLift;
       taxi.kerbLift = (fl + fr + rl + rr) / 4;
@@ -1822,7 +2717,7 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
       taxi.kerbRoll = Math.atan2((fl + rl) - (fr + rr), 4 * KERB_TRACK);
       taxi.kerbPitch = Math.atan2((fl + fr) - (rl + rr), 4 * KERB_BASE);
     } else {
-      const lift = roads.onRoad(x, z) ? 0 : tune.kerbH;
+      const lift = liftAt(x, z);
       taxi.kerbLift += (lift - (taxi.kerbLift ?? 0)) * Math.min(1, KERB_RATE * dt);
     }
 
@@ -1844,6 +2739,10 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     taxi.x = x;
     taxi.z = z;
     taxi.yaw = wrap(yaw + lean);
+    // ...and how much of that is the drawn lean, which the suspension's body roll leaves out
+    // (sim/traffic.js FREE_ROLL): a sidestep's lean swings the nose at up to 10 rad/s, which read as
+    // a full corner's roll for a 0.3-unit slide round a column or a corner.
+    taxi.freeLean = lean;
     taxi.v = v;
     // Against the traffic model's cruise, not the tuned one: the engine note and the body roll read it.
     // Its size: backing up is not a negative engine note.
@@ -1888,6 +2787,8 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     /** Put the body somewhere by hand (the tools). */
     place(nx, nz, nyaw) {
       x = nx; z = nz; yaw = nyaw; slip = 0; spin = 0; lean = 0;
+      // A turn the pilot was flying belonged to where the car was (`PILOT_DONE`).
+      pilotTurn = null; pilotWant = null; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = null; pilotDeferred = null; through = null;
       // On the ground: a body put down by hand is not still flying whatever arc it was on.
       taxi.hopFrom = null; taxi.hopBig = false; taxi.hopKind = null; taxi.airPlan = null; taxi.megaPlan = null; archLaunched = false;
     },
@@ -1902,5 +2803,14 @@ export function createFreeDrive({ taxi, stick, toScreen, live, assist = true, ne
     debug,
     /** The tools' view onto the stick: as `toScreen` draws it, through whichever camera steers. */
     toScreen,
+    /** What the collider was built from besides the boxes, so the drive recorder can rebuild it. */
+    inputs: { posts, nudgePosts, capsules },
+    /**
+     * Every piece of the model's own state, as plain data, and its way back in: the drive recorder's
+     * keyframes (game/driverec.js) and tools/drivereplay.mjs, which re-runs a recording from them.
+     * Nothing in the game calls either.
+     */
+    state: () => structuredClone({ smashing, active, x, z, yaw, lean, slip, spin, unstagedAt, wasStaged, reverseClock, reverseArmed, drifting, unwind, brakeDownAt, brakeWas, clock, swept, kickV, kickLeft, kickSpentAt, wallSlideAt, archLaunched, archV, chainTier, chainLapse, driftT, uturnLeft, uturnDir, uturnRest, detentAt, detentSign, detentStick, driftLetGo, cornerSwept, cornerQuiet, wallWas, pilotWant, pilotTurn, laneEase, pilotVeto, stickWas, pushYaw, pushPick, pilotDeferred, through }),
+    setState(st) { smashing = st.smashing; active = st.active; x = st.x; z = st.z; yaw = st.yaw; lean = st.lean; slip = st.slip; spin = st.spin; unstagedAt = st.unstagedAt; wasStaged = st.wasStaged; reverseClock = st.reverseClock; reverseArmed = st.reverseArmed; drifting = st.drifting; unwind = st.unwind; brakeDownAt = st.brakeDownAt; brakeWas = st.brakeWas; clock = st.clock; swept = st.swept; kickV = st.kickV; kickLeft = st.kickLeft; kickSpentAt = st.kickSpentAt; wallSlideAt = st.wallSlideAt; archLaunched = st.archLaunched; archV = st.archV; chainTier = st.chainTier; chainLapse = st.chainLapse; driftT = st.driftT; uturnLeft = st.uturnLeft; uturnDir = st.uturnDir; uturnRest = st.uturnRest; detentAt = st.detentAt; detentSign = st.detentSign; detentStick = st.detentStick; driftLetGo = st.driftLetGo; cornerSwept = st.cornerSwept; cornerQuiet = st.cornerQuiet; wallWas = st.wallWas; pilotWant = st.pilotWant; pilotTurn = st.pilotTurn; laneEase = st.laneEase; pilotVeto = st.pilotVeto ?? false; stickWas = st.stickWas ?? false; pushYaw = st.pushYaw ?? 0; pushPick = st.pushPick ?? null; pilotDeferred = st.pilotDeferred ?? null; through = st.through ?? null; },
   };
 }
