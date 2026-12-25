@@ -94,6 +94,22 @@ let CORNER_ROLL_DAMP = 10.4
 let CORNER_ROLL_GAIN = 1.25
 let CORNER_ROLL_LIMIT = 0.72
 let PASS_BANK_EASE = 2.5
+// The taxi's suspension under the stick and over road bumps (sim/traffic.js FREE_ROLL, ROAD_BUMP_*;
+// web `?suspension=classic` turns both off). See docs/traffic.md "The taxi's suspension".
+let FREE_ROLL = 0.2
+let FREE_ROLL_LAT = 24.0
+let FREE_YAW_RATE_MAX = 7.0
+let ROAD_BUMP_GAP = 5.0
+let ROAD_BUMP_PITCH = 0.42
+let ROAD_BUMP_ROLL = 0.55
+let ROAD_BUMP_TOP = 2.2
+var suspensionOn = true
+func setSuspension(_ name: String?) { suspensionOn = name != "classic" }
+/// traffic.js `bumpHash`: a repeatable 0..1 off an integer. Same float arithmetic as the web.
+func bumpHash(_ n: Int, _ k: Int) -> Double {
+    let x = sin(Double(n) * 127.1 + Double(k) * 311.7) * 43758.5453
+    return x - floor(x)
+}
 let PASS_RUBBER_SLOPE = 0.2
 let COP_SKID_V = 9.0
 let FREE_LANE_LAT = 2.2
@@ -532,6 +548,7 @@ final class Car {
     var x = 0.0, z = 0.0, yaw: Double
     var crashed = false, staged = false
     var kerbLift = 0.0
+    var kerbRoll = 0.0, kerbPitch = 0.0
     var stageSignal: String? = nil
     var stageLampsOff = false
     var pullover = 0.0, pulloverSlope = 0.0
@@ -583,6 +600,9 @@ final class Car {
     var airPlan: AirPlan? = nil
     var megaPlan: MegaPlan? = nil
     var bounceT: Double? = nil
+    var leanYaw: Double? = nil, bumpAt: Double? = nil, bumpN: Int? = nil
+    // Free driving's drawn sidestep lean, inside `yaw` (FreeDrive.swift); the body roll leaves it out.
+    var freeLean = 0.0
     var bounceGain: Double? = nil
     var stuntLane: String? = nil
     var stuntCycle: Int? = nil

@@ -43,6 +43,8 @@ can be made and verified in a single step.
 | **fares** | `tools/soak.mjs 25 4 9` | Auto-plays the fare loop over **9 cities × 9 situations** with a fixed "player reaction" delay, and gates on a **band** around the median |
 | **signals** | `tools/signals.mjs` | Throughput, stationary fraction, green-wave hit rate. Informational — it reports rather than fails |
 | **wreckreplay** | `tools/wreckreplay.mjs` | Every kind of vehicle — car, truck, patrol cruiser, racer, fire engine — is wrecked and played back through [the crash replay](traffic.md#the-replay): something car-sized is drawn where it stands on every frame from 0.25s before the hit to 0.1s after. `OLDROOTS=1` tapes the taxi alone, the control: it goes red on the three skinned vehicles |
+| **bends** | `tools/bendsweep.mjs --check` | Hands off through every bent junction's continuation (the Y's arms, the V's arms into its stem), both ways, over three cities with no buildings, at 10, 16 and Loco from ±2 off the lane: every run gets 10 units down the far street, within a unit of its lane, touching no wall |
+| **skate** | `tools/skatesweep.mjs --check` | The skatepark ridden: drives in, through and out from every side and up each pipe from the floor, over three cities, never stranded (under 2 u/s for over a second on the gas), never touching a wall, out the far side every time |
 | **zfight** | `tools/zfight.mjs` | No two front-facing surfaces share a plane over the same ground, in eight built cities and in every model on [the workshop's](workshop.md) bench — the scan in `src/util/zfight.js`, run against shapes with known answers first. `--model <id>` and `--seed <n>` list everything for one model or city |
 | **lab** | `tools/lab.mjs` | [The passing lab](lab.md) at `/lab/`: its road is one straight signal-free chain with the city's own lane geometry, and a taxi staged behind a cruising leader with the button held gets past it and back into lane without clipping it |
 
@@ -129,6 +131,42 @@ the wrong reason. And **both probes spoof an iPhone UA**, because `game/homescre
 most important assertion in the file passes against a completely broken build.
 
 Like `smoke.mjs`, it needs a browser and a served bundle, so it is not in `npm run check`.
+
+### Recording a drive — `?driveviz=pilot` and `drivereplay.mjs`
+
+Under `npm run dev`, `?driveviz=pilot` records every free-driving step to `drive-logs/<started>.jsonl`
+(git-ignored; game/driverec.js, saved by the dev server's `/__drivelog`, tools/drivelog-save.mjs).
+A red **REC** badge shows at the top; **X**, or a tap on the badge, marks "that felt wrong" at the
+current moment. The overlay's panel shows the run clock `t`, the same clock the log uses, so a moment
+in a screen recording can be found in the data. Add `?quick&god` to skip to a run and stay in it.
+
+Each line is a header (both seeds, the URL, the tune and everything the collider is built from), a
+keyframe every 2s (`freeDrive.state()` and the taxi's plain fields), a step (the raw stick, the
+pedals, the pose before and after, the stick's heading and the steered one, the pilot's record, wall
+hits and the vehicles within 40 units), or a mark. `node tools/drivereplay.mjs [log] [--v]` rebuilds
+the collider and re-drives the real model from every keyframe for 2s on the recorded inputs: on a
+33s scripted drive every window without a vehicle hit matched to 0.0001u, the log's own rounding. A
+window where something outside the model moved the taxi (`ext`: a vehicle hit) is reported apart.
+Its `replayWindow` takes a different `tune`, which is how a change is tried against a recording. The
+recorder is behind `import.meta.env.DEV` and is not in the production build.
+
+### The collider against what is drawn — `?driveviz=walls`, `bridgesweep.mjs`, `skatesweep.mjs`, `contactreplay.mjs`
+
+`?driveviz=walls` (or `&walls` beside another overlay) traces the free-driving collider's zero over
+the whole map (game/wallviz.js, marching squares at 0.5) and draws it in red, with the body radius
+— where the car's centre stops — in faint yellow. A red line on nothing drawn is a wall the player
+cannot see. Three tools measure against a recorded city (newest log by default):
+
+- `node tools/bridgesweep.mjs [log] [--tune '{"bridgeWall":0}']` drives every bridge both ways,
+  straight, slanted and turned onto from the bank street, at 10, 16 and Loco: across, stuck, lost
+  over half its speed, touched a wall, speed kept.
+- `node tools/bendsweep.mjs [log] [--through 0]` drives hands off through every bent junction's
+  continuation on a recorded city, before (`--through 0`) and after lane assist follows the junction's
+  path; per continuation, how many runs got down the far street and how many touched a wall.
+- `node tools/skatesweep.mjs [log] [--ride 0]` drives into and through the skatepark from every side
+  and up each pipe from the floor; `--ride 0` is the park as boxes.
+- `node tools/contactreplay.mjs [logs…] --where bridge` finds every wall contact near a bridge in
+  the recordings and replays it under two tunes (`--a`, `--b`).
 
 ### How long the boot takes — `boottime.mjs`
 

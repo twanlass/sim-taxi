@@ -282,7 +282,7 @@ function liked(style, table) {
  *                        Null (`?scatter=classic`) and the taxi drives through them.
  */
 export function createSkaters(scene, rng, park, {
-  stiff = false, push = true, deep = false, sparks = null, watch = null,
+  stiff = false, push = true, deep = false, sparks = null, watch = null, ramps = false,
 } = {}) {
   const BASE = stiff ? STIFF : LOOSE;
   const group = new THREE.Group();
@@ -1816,6 +1816,9 @@ export function createSkaters(scene, rng, park, {
    * round the slab are in play: a rider in the air off a lip or stalled on a deck is left to it.
    */
   function reachable(r) {
+    // Ridden (`ramps`, `?skateride=classic` off): the taxi goes up the pipes and over the decks too
+    // (`skateHeight` in city/skatepark.js), so nobody on the slab is out of its reach.
+    if (ramps) return true;
     if (r.mode === 'foot') return Math.abs(r.foot.pos.y - SKATE_TOP_Y) < 0.15;
     // ...and the foot of each transition, so a rider rolling down onto a flat with the taxi on it
     // bails before reaching it rather than on the frame they arrive (0.9 up the 2.3 radius is 0.18
