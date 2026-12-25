@@ -2000,6 +2000,8 @@ const classicRobberyCam = new URLSearchParams(window.location.search).get('robbe
 // and the robber taking their seat on tails (BANK_CHANCE in game/fares.js). `?bankfare=classic`
 // keeps the drive-past, with a bystander always outside and the alarm always on the building.
 const bankFare = robberyIntro && new URLSearchParams(window.location.search).get('bankfare') !== 'classic';
+// Playtest shortcut: start every run on the getaway. Unranked — see `isRankedRun`.
+const GETAWAY_NOW = new URLSearchParams(window.location.search).get('getaway') === 'now';
 const robbery = city.bank && !shot
   ? createRobbery({
     site: city.bank,
@@ -6785,7 +6787,7 @@ function isRankedRun() {
   // ways the curve gets pinned, and the ⚙️ panel's slider — the one anybody actually reaches for —
   // calls `pinDifficulty` directly without touching the URL. Reading the live state catches both.
   // A shift pinned to any length but the shipped one is a different-sized run on the same table.
-  return !shot && pinnedCars === null && difficulty.getPinned() === null && !isFareClockPinned()
+  return !shot && !GETAWAY_NOW && pinnedCars === null && difficulty.getPinned() === null && !isFareClockPinned()
     && (shiftSeconds === null || shiftSeconds === (today?.seconds ?? SHIFT_SECONDS));
 }
 
@@ -10380,6 +10382,10 @@ function tick() {
   // Held by the same gate the fare loop is: the opening vignette, the wipe and the Home Screen tip
   // each stop the world, and an event firing behind any of them is one the player never saw.
   if (!fareLoopHeld()) robbery?.update(dt);
+  // `?getaway=now`: the run opens on the robbery, wherever the taxi is. `count` is per run, so it is
+  // once a run and Play again does it again.
+  if (GETAWAY_NOW && robbery?.state.count === 0 && runBegun && !fareLoopHeld()
+    && !traffic.taxi.staged && !fares.state.gameOver) robbery.force();
   radio?.update(dt, { over: fares.state.gameOver });
   radioCue?.update(dt, { over: fares.state.gameOver });
   copShout?.update(dt, { over: fares.state.gameOver });
