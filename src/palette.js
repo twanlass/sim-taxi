@@ -936,6 +936,9 @@ export const PALETTE = {
   taxiGrime: '#7A6450',
   // The paint chipped to the metal (geometry/taxiscratches.js, the default since 2026-10-21).
   taxiBareMetal: '#C9CED4',
+  // The same up close, on the garage's lift (garage/scrapes.js): darker than the paint, with a darker edge.
+  scrapeSteel: '#8A939E',
+  scrapeEdge: '#3A2A1C',
   // The flash on the body when a hit lands — an emissive, added on top of the paint for a fifth of a
   // second. Red because it is the one moment the car may say "hurt" in a hue: the white lift
   // (`setHighlight`, geometry/taxi.js) already means "accepted".

@@ -449,9 +449,6 @@ export function streetBar(T, level) {
     parts.push(tube([[X, HI, -0.42], [X + 0.02, HI + 0.17, -0.34], [X + 0.02, HI + 0.17, 0.34], [X, HI, 0.42]], r, I, 7, 12));
   }
   if (level >= 3) {
-    for (const s of [-1, 1]) {
-      parts.push(tube([[0.42, SILL + 0.06, s * 0.8], [0.32, SILL - 0.04, s * 1.0], [-0.32, SILL - 0.04, s * 1.0], [-0.42, SILL + 0.06, s * 0.8]], r * 1.2, I, 7, 12));
-    }
     for (const lz of [-0.24, 0, 0.24]) parts.push(rod(T.fog * 1.05, 0.09, 'x', X + 0.05, HI + 0.17, lz, 'bumperChrome', undefined, 14), dome(T.fog * 0.8, 0.035, X + 0.096, HI + 0.17, lz, lit('partFog')));
   }
   return merge(parts);
@@ -495,11 +492,6 @@ export function streetMotor(T, level) {
   own.push(paint(skin([ring(-0.28, 0.2, 0.05), ring(-0.24, 0.27, 0.1), ring(0.2, 0.32, 0.125), ring(0.27, 0.325, 0.13), ring(0.275, 0.29, 0.1), ring(0.17, 0.28, 0.09)]), 'bumperChrome'));
   own.push(paint(skin([ring(0.172, 0.28, 0.09), ring(0.18, 0.279, 0.089)]), 'taxiTrim'));
   for (const z of [-0.185, 0, 0.185]) own.push(rod(T.throat * k, 0.03, 'x', 0.2 * k, sy, z * k, 'partRed', undefined, 12));
-  if (level >= 3) {
-    for (const s of [-1, 1]) for (const dx of [-0.18, -0.06, 0.06, 0.18]) {
-      own.push(paint(new THREE.CylinderGeometry(0.055, 0.045, 0.42, 8).translate(0, 0.21, 0).rotateX(s * 0.8).translate(dx, 0.08, s * 0.36), 'bumperChrome'));
-    }
-  }
   for (const g of own) parts.push(at(g.scale(m, m, m)));
   for (const s of [-1, 1]) {
     const { y, splay } = SIDE_PIPE;
