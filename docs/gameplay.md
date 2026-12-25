@@ -1631,29 +1631,29 @@ puts back the dark blurred well and the NES B and A discs.
   lefts and rights "oversteer and sort of do a partial U-turn... there isn't any friction to the
   turn".
 - **The drift: gas into a turn, hold the handbrake, gas again.** With the stick asking for a turn
-  at speed (10 u/s and up, `driftMinV`), the brake going down breaks the rear loose, and **held past
-  0.2s** (`DRIFT_HOLD_MIN`, the 🎛 panel's *Drift hold*) and then back on the gas it kicks once the
-  nose has come round 30° (`DRIFT_HOLD_KICK_DEG`), counted from the start of the corner rather than
-  from the brake (`cornerSwept`: the nose turning the same way without resting for 0.3s). A **tap**
-  — let go inside 0.2s — is just a brake: the pedal slows the car at its full rate through that
-  window, the slide ends the moment it is let go, and the gas after it pays nothing. Tyler,
-  2026-12-21: "a short brake tap and then gas to not be a boost (make it easy to corner and control
-  speed). A long brake hold (a drift) and then gas gets you a drift boost"
-  ([history](gameplay-history.md#joystick-modes-any-press-handbrake-2026-11-29)). The slide still
-  breaks away on the press, not at the end of the window: the nose catches the stick inside 0.2s, so
-  a drift that waited for the hold found the corner already over and never started. Past the window
-  the brake does not slow a drifting car: the slide *carves*, what the tyres take back from it going
-  onto the nose rather than being scrubbed, so the car keeps its speed round the corner with the tail
-  out. The grip follows a friction curve: loose while the brake is held (`driftHoldGrip`, 18 u/s²),
-  and from the moment it is let go biting back to the full 46 over `driftGripRamp` (0.4s) on an
-  ease-in, so the tail stays out for as long as the handbrake is on and the car hooks up when it
-  comes off (Tyler: "too slide-y. Needs a friction curve", then 2026-12-21: "when holding the brake
-  around a corner I think we need to give the taxi more slide / drift"). The curve used to run from
-  the press, so a corner held longer than 0.4s hooked up with the thumb still on the brake; keeping
-  it loose took the steering check's half-second hold from 4.3 units slid to 5.3. The nose may swing `driftTurn`
-  (1.4×) as fast; lane assist is off. A brake held going straight is a brake, and turning while still
-  holding it starts the slide. Off both pedals the slide runs on until the stick straightens for
-  0.35s, unpaid; under 6 u/s or on a wall it ends unpaid. `?drift=classic` puts the tap back.
+  at speed (10 u/s and up, `driftMinV`), the brake going down puts the car on ice (`driftIce`; Tyler,
+  2026-12-25: "the drift isn't a drift (the car comes to a stop vs like mario kart where you're sort
+  of on ice)"). It keeps its speed, less 1 u/s a second: a corner taken at the gas's 16 u/s with the
+  brake held a second comes out at about 15. What is steered is the direction of travel, which comes
+  round to the stick at `iceTurn` (2.5 rad/s, so a corner is ~0.7s and fits the street at any speed),
+  while the nose hangs up to `iceAngle` (48°) inside it. It lasts as long as the brake is held: once the car is going
+  where the stick points the tail stays out 16°, and pushing the other way swings it across. A wall
+  met within 37° of straight along it is slid along; a harder one ends the drift unpaid.
+  - **Which thumb lands first does not matter.** A brake up to 0.45s ahead of the stick (`DRIFT_LEAD`)
+    is the same move, and the speed it had cost is given back.
+  - **Gas pays.** Held past 0.2s (`DRIFT_HOLD_MIN`, the 🎛 panel's *Drift hold*) and then back on the
+    gas it kicks, once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`), counted from the start of
+    the corner rather than from the brake (`cornerSwept`).
+  - **A tap is a brake.** Let go inside 0.2s, the slide ends at once, the gas after it pays nothing,
+    and the car then brakes for as long as the tap was down (`tapDebt`): until it is let go there is no
+    telling it from a drift. Tyler, 2026-12-21: "a short brake tap and then gas to not be a boost
+    (make it easy to corner and control speed)".
+  - Off both pedals the tyres bite back over `driftGripRamp` (0.4s) and the slide runs on until the
+    stick straightens for 0.35s, unpaid; under 6 u/s it ends unpaid. Lane assist is off throughout. A
+    brake held going straight is a brake.
+  - The panel's *Drift corner* and *Drift angle* tune the slide. `?driftice=classic` puts back
+    [the handbrake before it](gameplay-history.md#joystick-modes-carving-handbrake-2026-12-25);
+    `?drift=classic` the tap before that.
 - **The U-turn: gas, a sharp turn, tap the brake, tap it again, gas.** A second brake press within
   0.5s (`UTURN_WINDOW`) of letting go of the first — a drift held, or a tap mid-turn at speed, which
   on its own would only have braked; this press needs no turn asked and only 6 u/s, since the tap
