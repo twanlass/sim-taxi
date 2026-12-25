@@ -104,8 +104,8 @@ doesn't reshuffle every other one.
 **Docs describe the game as it is now.** When a rework changes a system, rewrite the section's
 opening to describe the new default, and move what it replaced (and why) to that doc's history file
 (`docs/gameplay-history.md`, `docs/rendering-history.md`) rather than appending a paragraph under the
-old description. A new `?param` gets a row in [docs/params.md](docs/params.md); `npm run check`
-fails without one, and on any doc link whose heading no longer exists.
+old description. A new `?param` gets a row in [docs/params.md](docs/params.md), and a classic toggle's row says whether
+the native app has it (`ported` / `web only` / `n/a`); `npm run check` fails without either, and on any doc link whose heading no longer exists.
 
 **Comments carry the "why".** Many record a measurement or a failed first attempt. If you change
 behaviour a comment describes, update the comment — and if you measure something, write the number

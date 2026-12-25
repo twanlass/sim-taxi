@@ -5,8 +5,8 @@ import simd
 /// One owner for the lot, so Game.swift's tick reads in main.js's order without twenty optionals.
 final class GameFx {
     let ambient: AmbientData
-    let skids: SkidMarks, wetTracks: SkidMarks
-    let dust: Dust, spray: Spray, sparks: Sparks, flames: Flames
+    let skids: SkidMarks, wetTracks: SkidMarks, turfTracks: SkidMarks
+    let dust: Dust, spray: Spray, sparks: Sparks, flames: Flames, turf: Turf
     let taxiFx: TaxiFx
     let locoFlame: LocoFlame
     /// The street racer's plume (main.js L3026 `racerFlame`): off an ordinary car body, so the pipe
@@ -51,9 +51,11 @@ final class GameFx {
         let d = Dust(rng: Rng(citySeed + 77), wreckSmoke: a.color("wreckSmoke"))
         dust = d
         spray = Spray(rng: Rng(citySeed + 78))
+        turf = Turf(rng: Rng(citySeed + 79), palette: a)
+        turfTracks = TaxiFx.makeTurfTracks(a)
         sparks = Sparks(rng: Rng(runSeed + 134), palette: a)
         flames = Flames(rng: Rng(runSeed + 133))
-        taxiFx = TaxiFx(skids: skids, wetTracks: wetTracks, dust: dust, spray: spray, sparks: sparks, ambient: a)
+        taxiFx = TaxiFx(skids: skids, wetTracks: wetTracks, turfTracks: turfTracks, dust: dust, spray: spray, sparks: sparks, turf: turf, ambient: a)
         locoFlame = LocoFlame(palette: a)
         racerFlame = LocoFlame(palette: a, back: CAR_LEN / 2 + 0.05, name: "racer-flame")
         glint = Glint(color: a.color("glint"))
@@ -83,8 +85,8 @@ final class GameFx {
 
     /// main.js L9372-9446: the pools and the ambient things, before the taxi moves.
     func updateEarly(_ dt: Double, taxi: Car, taxiWorld: M4, free: Bool, dark: Double) {
-        skids.update(dt); wetTracks.update(dt)
-        dust.update(dt); spray.update(dt); flames.update(dt); sparks.update(dt)
+        skids.update(dt); wetTracks.update(dt); turfTracks.update(dt)
+        dust.update(dt); spray.update(dt); turf.update(dt); flames.update(dt); sparks.update(dt)
         repairFx?.update(dt)                            // L9397
         glint.update(dt, taxiWorld: taxiWorld)
         flyover.update(dt)
@@ -110,6 +112,7 @@ final class GameFx {
         taxiFx.layRubber(taxi, dt)
         taxiFx.wetTyres(taxi)
         taxiFx.pondSplash(taxi)
+        taxiFx.turfTyres(taxi)
         taxiFx.kickDust(taxi)
         let tier = max(0, taxi.driftTier - 1)
         locoFlame.update(dt, taxi, boosting, taxi.drift?.phase == "carry" || taxi.freeKick > 0, DRIFT_CHAIN.flame[tier], Double(tier))
@@ -125,7 +128,7 @@ final class GameFx {
             // game filled them (the opening's kerb dust, a landing's ring, the wreck's collar). The
             // renderer already skips a pool whose count is 0, which is the web's skip. The snowplow's
             // spray is a second createDust, `plow-spray` (main.js L2831): Game/SnowDay.swift's.
-            for name in [Dust.poolName, Spray.poolName, "sparks", "flames", "leaves"] { kit.node(name)?.visible = true }
+            for name in [Dust.poolName, Spray.poolName, Turf.poolName, "sparks", "flames", "leaves"] { kit.node(name)?.visible = true }
             poolsShown = true
         }
         locoFlame.pose(kit: kit)
@@ -154,12 +157,13 @@ final class GameFx {
     /// gained it: `tools/kit.mjs` again. (Tube man, chopper and crane are absent on cities without them.)
     static let kitNames = ["clouds", "plane", "plane-trails", "helicopter", "impact-spin", "burger-sign",
                            "garage-sign-pivot", "garage-exit-lamp", "graveyard-mist", "vet-dog-head",
-                           "dust", "spray", "sparks", "flames", "leaves", "skid-marks", "wet-tracks"]
+                           "dust", "spray", "sparks", "flames", "leaves", "skid-marks", "wet-tracks",
+                           "turf", "turf-tracks"]
     func missing(kit: Kit) -> [String] { GameFx.kitNames.filter { kit.node($0) == nil } }
 
     func instances() -> [String: InstanceSet] {
         var out: [String: InstanceSet] = [:]
-        for part in [dust.instances(), spray.instances(), sparks.instances(), flames.instances(), leaves.instances()] {
+        for part in [dust.instances(), spray.instances(), turf.instances(), sparks.instances(), flames.instances(), leaves.instances()] {
             out.merge(part) { a, _ in a }
         }
         return out
