@@ -1930,6 +1930,7 @@ const garageShop = garagePage || !garageShopOn || shot
     sparks: { burst: (...args) => sparks.burst(...args), update: (dt) => sparks.update(dt) },
     flame: { update: (...args) => locoFlame.update(...args) },
     setHeadlights: (level) => taxiHeadlights?.setLevel(level),
+    setGlove: traffic.setTaxiGlove,
     setShadowGround: (y) => splitShadow?.setGround(y),
     cut: (atBlack) => { if (!wipe?.cut(atBlack)) atBlack(); },
     // `?garageui=bill` is the paper invoice down the left, in place of the hand of cards.
