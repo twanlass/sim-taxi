@@ -329,6 +329,8 @@ final class PinView {
     var postScale = 1.0
     let standing: FarePerson?
     let ring: TargetRing?
+    /// Danced last frame (Disco.swift), so the next wave starts from rest.
+    var dancing = false
     init(standing: FarePerson? = nil, ring: TargetRing? = nil) { self.standing = standing; self.ring = ring }
 }
 
@@ -412,6 +414,8 @@ final class Fare {
     var checkpointsTotal = 0
     var bonusMax: Double? = nil
     var scripted = false
+    /// Riding on the magnet rather than in the car (Magnet.swift).
+    var magnet = false
     // Boarding: the run from the kerb into the cab, 0..BOARD_SECONDS, nil once in.
     var boardingFrom: XZ? = nil
     var boarding: Double? = nil
@@ -445,6 +449,8 @@ final class FareExit {
     var ride: FareRide? = nil
     /// Popped out of a rammed robo-taxi: the fare, back on the board once the hop to the kerb lands.
     var spill: Fare? = nil
+    /// Off the magnet or out of the ejector seat: this steps the whole way out.
+    var drop: RiderDrop? = nil
     init(slot: FareSlot) { self.slot = slot }
 }
 

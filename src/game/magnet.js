@@ -159,7 +159,9 @@ export function createMagnet({ taxi, group, mount = null, fitted = () => false, 
         spot.y += Math.sin(u * Math.PI) * FLY_ARC;
         const s = smooth(Math.max(0, (u - 0.6) / 0.4));
         flown.slerpQuaternions(rider.turn, backFirst, 0.7 + 0.3 * Math.min(1, u * 3));
-        q.slerpQuaternions(flown, q, s);
+        // From the hang back towards the flight: `slerpQuaternions` copies its first argument in before it
+        // reads the second, so `q` cannot be both the answer and the far end.
+        q.slerp(flown, 1 - s);
         long = STRETCH * Math.sin(u * Math.PI);
       }
     } else if (!rider.stuck) {
@@ -234,7 +236,7 @@ export function createMagnet({ taxi, group, mount = null, fitted = () => false, 
       person.dangle(clock, 0.5);
       // Turning over onto their front as they come down: what they land in is `dive`'s own lie.
       q.setFromAxisAngle(Y, d.yaw).multiply(roll.setFromAxisAngle(v.set(1, 0, 0), 1.4));
-      q.slerpQuaternions(d.turn, q, Math.min(1, d.t / 0.35));
+      q.slerp(d.turn, 1 - Math.min(1, d.t / 0.35));
       putFigure(person, d.home, d.at, q);
       if (d.at.y <= d.home.y) {
         landRider(d);

@@ -99,7 +99,9 @@ export function createEjector({ taxi, group, roofY = 2.1, fitted = () => false, 
     }
     e.puff += dt;
     if (u < 0.55 && e.puff > PUFF_EVERY) { e.puff = 0; tell('puff', at); }
-    if (!e.landed && at.y <= e.roof && climb < 0) {
+    // `u` too: down on a kerb the last frame is the ground give or take a rounding, which half the time
+    // is above it.
+    if (!e.landed && ((at.y <= e.roof && climb < 0) || u >= 1)) {
       e.landed = true;
       at.y = e.roof;
       tell('land', at, e.building);

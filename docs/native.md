@@ -2691,6 +2691,7 @@ clone could not resolve the older commits.
 | `Game/TaxiDamage.swift`, `TaxiDamageRig.swift` | `src/game/taxidamage.js`, `src/geometry/damage.js`, `src/geometry/taxi.js` (`buildDamage`) | f18cf74e |
 | `Game/GarageVisit.swift`, `Platform/GarageShop.swift`, `Data/garage.html` | `src/game/garageshop.js`, `src/garage/` | f3dcb872 |
 | `Game/TaxiParts.swift`, `Game/TaxiMesh.swift` (`wear`), `tools/kit.mjs` (the fitted parts) | `src/geometry/taxiparts.js`, `src/geometry/streettaxi.js`, `src/geometry/taxi.js` (`setParts`) | f3dcb872 |
+| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Goose.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/sparkles.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js` | 9cf009d1 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
 | `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, `sendFor*`, the depot run's and the lots' hooks (L1669-1855), the picker's errand branches and `claims`, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
@@ -3088,9 +3089,8 @@ N, unranked. The title has one Play (`Days.modeAtBoot`); launching with `-story 
 `errand` holds the break's countdown while the garage has the taxi. Not here: the break events, so off duty is
 the garage and the clock. `tools/faretrace.mjs` runs five timed scenarios, with a missed quota and a last ride in
 them, and they match. Its driver had been stuck at the first junction since #964 (a lane shorter than its step
-handed the car back one), so the older scenarios say something again too: they showed the app keeping
-fractions of a second on Story's rider clocks, now whole seconds as the web's. What still differs is the
-boarding figure by 0.006, which is the new taxi body's door.
+handed the car back one), so the older scenarios say something again too. Run the web side with
+`SPECIAL=off` once special riders are in: the app has none.
 
 ## The cash pile (port of #999) and the candy cane route (port of #998)
 
@@ -3206,3 +3206,39 @@ messages. **Run it after any change to `src/garage/` and commit the file**: Xcod
 leaving) in headless Chromium against a stand-in for the message handler. `GarageShop.swift` and
 `App.swift` have **never been compiled**, and the load time and memory on a phone are not measured:
 `[garage] built in … ms` in the log is the first one.
+
+## The rest of the shop's parts (port of #995)
+
+The glove, the rider magnet, the ejector seat, the goose, the disco ball and the sombrero, and what all ten
+parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
+`all`) puts them on without a visit, as `?parts=` does on the web.
+
+| Web | App |
+|---|---|
+| `game/upgrades.js` | `Upgrades.swift` (`TaxiParts`, prices, the offer) |
+| `geometry/taxi.js` `buildUpgrades`, `geometry/flex.js`, the parts' numbers | `PartsRig.swift` (the pose, no kit), `PartsMesh.swift` (onto the nodes) |
+| `game/streetparts.js`, `game/tumble.js` | `StreetParts.swift`, `Tumble.swift` |
+| `game/{magnet,ejector,riderfall,goose,squawk,slidesparks}.js`, `game/{disco,sparkles}.js` | a file each, `Disco.swift` for the last two |
+| `geometry/mirrorball.js` | `MirrorBall` in `PartsMesh.swift` |
+| `main.js`'s wiring | `PartsWire.swift` |
+
+**One call when a part changes: `game.parts?.wear()`,** after changing `game.parts!.owned` (a `TaxiParts`). It
+calls `setTaxiFit` for the four looks above and hands the rest to the rig, the collisions and the drive.
+
+- **The coil and the goose's neck are bent on the CPU.** The kit holds both straight, and each frame's shape
+  goes to the renderer as a `TaxiPatch` with positions and normals.
+- **The mirror ball is a color rewrite, not a shader.** A tile is flat and the camera never turns, so a tile is
+  one color. A new case in `Shaders.metal` would also turn away the 2017 Apple TV's stored pipelines. The web
+  writes those colors past the grade; here they go through it.
+- **An arc is eight nodes.** The web draws a run of one geometry's index; `tools/kit.mjs` cuts each arc into
+  `taxi-magnet-zap-0...7` and `taxi-magnet-beam-0...7`, one shown at a time.
+- **There are three sombreros,** because a node cannot change parents: on the roof, the goose and the ball.
+- The ball's stars are clones of the fender's glint quad.
+
+Not here: a celebrity's photographers, whom the web's goose also stuns, since special riders are not in the
+app. The goose is silent on both until there are recordings.
+
+**It needs a new `kit.bin`.** Without one the log says which nodes are missing, and the parts work unseen.
+`tools/partstrace.mjs` runs eight scripted drives on both and compares every number the parts draw from; see
+the head of that file for the two commands. 2026-12-25: 18,279 lines each, the same to the sixth decimal but
+for a car the glove has sent rolling, which drifts apart by up to 0.003 units.

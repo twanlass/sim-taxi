@@ -13,7 +13,7 @@ final class Game {
     let traffic: Traffic
     let camera: CityCamera
     let kit: Kit?
-    private var taxiMesh: TaxiMesh?
+    private(set) var taxiMesh: TaxiMesh?
     /// The cargo dock's resting centre in viewport points (the UI's layout), or nil with no HUD.
     var cargoDockCentre: () -> SIMD2<Double>? = { nil }
     /// main.js `projectToScreen(x, y, z)`: a world point in viewport points (y down).
@@ -65,6 +65,8 @@ final class Game {
     private(set) var flow: RunFlow?
     /// `-wave N` opens Arcade on shift N (the web's `?wave=`), unranked.
     let waves = Waves(timed: true, start: max(1, UserDefaults.standard.integer(forKey: "wave")))
+    /// The shop's parts, fitted and at work (Game/PartsWire.swift).
+    private(set) var parts: PartsWire? = nil
     /// setTimeout's clock for the flow and its cards: ms, advanced by the sim's own steps.
     let timers = Timers()
     /// The pause screen is up: nothing steps (main.js's loop skips the tick while paused).
@@ -223,7 +225,8 @@ final class Game {
                           truckChance: TRUCK_CHANCE, minTrucks: 1, classicChance: CLASSIC_CHANCE)
         camera = CityCamera(aspect: 874.0 / 402, zoom: PLAY_ZOOM, target: XZ(x: 0, z: 0))
         camera.fit = { [unowned self] in self.landscapeFit() * self.quarterScale }
-        if let kit { taxiMesh = TaxiMesh(kit: kit) }
+        let partsRig = PartsRig(pose: { [unowned traffic] in (traffic.taxiPose.position, traffic.taxiPose.quaternion) })
+        if let kit { taxiMesh = TaxiMesh(kit: kit, rig: partsRig) }
         // traffic.js L8828 `updateTaxiSign(dt, car.v)`: the Santa hat's spring (geometry/santahat.js).
         traffic.updateSign = { [weak m = taxiMesh] dt, v in
             m?.parts.roll(v * dt)                             // `rollTaxiWheels(car.v * dt)`
@@ -305,7 +308,14 @@ final class Game {
             // (it plans the day at boot, and again on each pick and reset). The bank rider is the
             // story's (GameStory.swift); the courier's corners are reserved (Errands). Joystick mode collects by driving up.
             _ = Difficulty.setMode(GameSettings.shared.get().difficulty)
+            let worn = PartsWire(game: self, rig: partsRig)
+            parts = worn
+            freeDrive?.gear = { worn.owned.gear() }
+            hoopers?.dancing = dancingAt
             var o = FareSystem.Options()
+            o.magnet = worn.magnet
+            o.ejector = worn.ejector
+            o.dancingAt = dancingAt
             o.taxiHealth = { [unowned self] in max(0, (self.traffic.taxi.hp ?? TAXI_HP) / TAXI_HP) }
             o.rating = true
             o.beatRng = Rng(Int(runSeed) + 57)
@@ -364,6 +374,7 @@ final class Game {
         buildStreetLife(kit: kit, simURL: url)
         // After the effects and the box spill, which its hooks fire (main.js L2958-3087, L4074-4404).
         crash = CrashWire(game: self, kit: kit)
+        fitSavedParts()
         if let ourl = Bundle.main.url(forResource: "opening", withExtension: "json") {
             let data = try OpeningData.load(ourl)
             burgerSite = data.burger
@@ -799,7 +810,14 @@ final class Game {
     }
 
     /// The taxi's meshes the garage's parts rewrite (Game/TaxiParts.swift), for the renderer.
-    func taxiPatches(bake: (String) -> BakedMesh?) -> [TaxiPatch] { taxiMesh?.parts.patches(bake: bake) ?? [] }
+    func taxiPatches(bake: (String) -> BakedMesh?) -> [TaxiPatch] {
+        (taxiMesh?.parts.patches(bake: bake) ?? []) + (taxiMesh?.street?.patches(bake: bake) ?? [])
+    }
+
+    /// main.js `fitSavedParts()`: the parts this run starts with.
+    private func fitSavedParts() {
+        parts?.fitSaved(arcade: flow?.runMode == "arcade", saves: flow?.today.map { !$0.pinned } ?? false)
+    }
 
     /// main.js `wearParts()`: what is bolted to the taxi. Its look, how it comes apart and where the
     /// flame leaves it; what it does to the driving is the driving's to read.
@@ -830,6 +848,7 @@ final class Game {
         h.irisDone = { [unowned self] in self.crash?.iris.done() ?? true }
         h.irisActive = { [unowned self] in self.crash?.iris.active() ?? false }
         h.irisStart = { [unowned self] in self.crash?.irisStart() }
+        h.modeChosen = { [unowned self] in self.fitSavedParts() }
         h.irisTick = { [unowned self] in self.crash?.irisTick() }
         let stills = ["still", "steps", "pickup", "drive"].contains { UserDefaults.standard.object(forKey: $0) != nil }
         // The stills aids stand in for the web's shot mode, which is unranked: no Game Center score.
@@ -940,7 +959,7 @@ final class Game {
                     routeLine.hide()
                 case .taxiVacant: traffic.setTaxiOccupied(false, instant: true)   // L8868
                 case .taxiHighlightOff: traffic.setTaxiHighlight(false); taxiFlash.off()
-                case .comboReset: combo.reset()
+                case .comboReset: combo.reset(); parts?.reset()
                 case .holdFareClocks: holdFareClocks()
                 case .taxiRebaseline: shell?.rebaseline()
                 case .runVarsZero: shell?.resetRun(); mapCamera.reset()
@@ -1114,6 +1133,7 @@ final class Game {
         taxi.stickNudge = 0
         story?.beforeTraffic(dt)                             // story: the bust's shove, the race's brake, the helicopter
         traffic.update(dt)
+        parts?.afterTraffic(dt)                              // main.js `glove.update`, ahead of the collisions
         crash?.afterTraffic(dt)                              // L9639-9644: the collisions, the damage
         shell?.afterTraffic()                                // L9575: a drift's kick lands on the combo meter
         errands?.afterTraffic()                              // L9597: a detour re-planned by its owner
@@ -1140,11 +1160,13 @@ final class Game {
         shell?.update(dt)                                    // L9728, L9895-9925: the tutorial, the depot's line, the order talk
         updateFares(dt)                                      // L9941-10060
         paintClaims()                                        // main.js L11054: a locked rider's disc and pie go cyan
+        parts?.afterFares(dt)                                // the magnet, the seat, the goose, the ball
         crash?.updateLate(dt)                                // L9896
         updateRouteBand(dt)                                  // L10245-10257
         updateRoboLines(dt)                                  // main.js `updateRoboLines`
         story?.lateFx(dt)                                    // story: cop lights, cash trail, glows (L10286-10348)
         fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive())
+        parts?.updateSlides(dt)
         story?.streetFx(dt)                                  // L10284-10288: the racer's plume, the cops' and the race's rubber
         waterTime += dt
         edgeFogTime += dt
@@ -1528,6 +1550,7 @@ final class Game {
         taxiMesh?.parts.paint.update(traffic.taxi.yaw)
         taxiMesh?.setHighlight(taxiFlashPin ?? taxiFlash.level)
         crash?.pose(kit: kit)                // the taxi's group off the wreck's stand-in, its parts, the driver
+        parts?.pose(dark: darkNow)
         drawbridge?.pose(kit: kit, lampOn: world?.lampOn, lampOff: world?.lampOff)
         boats?.pose(kit: kit)
         ltrain?.pose(kit: kit)

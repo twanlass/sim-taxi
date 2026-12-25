@@ -1306,6 +1306,16 @@ final class Renderer {
             colors.withUnsafeBytes { it.blob.contents().advanced(by: it.g.color).copyMemory(from: $0.baseAddress!, byteCount: n * 4) }
         }
     }
+    /// The same for its normals, with a rewritten shape (the boxing glove's coil, Game/PartsMesh.swift).
+    func patchNormals(_ name: String, _ normals: [Float], version: Int) {
+        let key = "normal:" + name
+        if patched[key] == version { return }
+        patched[key] = version
+        for it in draws + Array(kitItems.values) where it.d.name == name {
+            let n = min(normals.count, it.g.vertices * 3)
+            normals.withUnsafeBytes { it.blob.contents().advanced(by: it.g.normal).copyMemory(from: $0.baseAddress!, byteCount: n * 4) }
+        }
+    }
     /// A baked draw's positions, normals and colours as they stand (the first draw of that name), or nil.
     func bakedMesh(_ name: String) -> BakedMesh? {
         guard let it = (draws + Array(kitItems.values)).first(where: { $0.d.name == name }) else { return nil }

@@ -73,6 +73,7 @@ final class GameSound {
     private func crashCue(_ c: CrashCue) {
         switch c {
         case .bump(let closing, let lost): sound.event(.bump(closing: closing, comboLost: lost))
+        case .thump(let gain): sound.event(.thump(gain: gain))
         case .wreck: sound.event(.wreck)
         case .crushBang(let gain, let rate): sound.event(.crushBang(gain: gain, rate: rate))
         case .replayImpact: sound.event(.replayImpact)

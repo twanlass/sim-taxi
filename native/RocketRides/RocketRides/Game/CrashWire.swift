@@ -25,6 +25,8 @@ import simd
 enum CrashCue {
     /// `onBump` (L4150-4157): `comboLost`, the bump emptied the combo meter.
     case bump(closing: Double, comboLost: Bool)
+    /// The bump's sound at a gain of its own, and no buzz: the boxing glove's punch and what it throws.
+    case thump(gain: Double)
     /// `onImpact` (L4297): `sfx crash`, Loco's loop off.
     case wreck
     /// `crushBang` (L4216).

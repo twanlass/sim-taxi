@@ -240,6 +240,7 @@ final class ShellWire {
             driftsPaid = taxi.drifts
             if !over {
                 landCombo("drift", taxi.driftTier)
+                game.parts?.driftKick()
                 game.fx?.flames.bark(taxi)
             }
         }

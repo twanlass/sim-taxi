@@ -1,0 +1,295 @@
+import Foundation
+import simd
+
+// The shop's parts on the kit's taxi: geometry/taxi.js `buildUpgrades`, the half that hangs meshes. The
+// numbers are PartsRig.swift's; this copies them onto the nodes. The ram bar, the motor, the wheels and
+// the paint are TaxiParts.swift's.
+//
+// The kit holds every mesh with its fitted geometry (tools/kit.mjs fits them once before the dump). The
+// glove's coil and the goose's neck are bent to a curve every frame, so the kit holds both straight,
+// and `patches` hands the renderer the bent ones. The web's two arcs hold eight bolts each in one
+// geometry and draw one of them; the kit holds a node a bolt. A hat goes on a head, and a node here
+// cannot change parents, so the sombrero is three: on the roof, on the goose and on the ball.
+
+private func f3(_ v: V3) -> SIMD3<Float> { SIMD3(Float(v.x), Float(v.y), Float(v.z)) }
+private func fq(_ q: Q4) -> simd_quatf { simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w)) }
+
+final class PartsMesh {
+    let rig: PartsRig
+    private let glove: (spring: KitNode, fist: KitNode, plate: KitNode, seat: KitNode)?
+    private let magnet: (rig: KitNode, horseshoe: KitNode, mount: KitNode, zap: [KitNode])?
+    private let hatch: (frame: KitNode, lid: KitNode)?
+    private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
+    private let disco: (post: KitNode, ball: KitNode)?
+    private let hats: (roof: KitNode, goose: KitNode, disco: KitNode)?
+    private let beam: [KitNode]
+    private(set) var missing: [String] = []
+
+    /// Before anything walks the taxi (`TaxiMesh`): it adds two nodes to it.
+    init(kit: Kit, taxi: KitNode, rig: PartsRig) {
+        self.rig = rig
+        var lost: [String] = []
+        func node(_ name: String) -> KitNode? {
+            let n = kit.node(name, under: taxi)
+            if n == nil { lost.append(name) }
+            return n
+        }
+        func over(_ n: KitNode) -> KitNode { kit.nodes[n.parent] }
+        if let s = node("taxi-part-glove-spring"), let f = node("taxi-part-glove-fist"), let p = node("taxi-part-glove-plate") {
+            glove = (s, f, p, over(p))
+        } else { glove = nil }
+        let bolts = (0..<MAGNET.zapShapes).compactMap { node("taxi-magnet-zap-\($0)") }
+        if let r = node("taxi-magnet-rig"), let h = node("taxi-part-magnet"), let m = node("taxi-part-magnet-mount"), bolts.count == MAGNET.zapShapes {
+            magnet = (r, h, m, bolts)
+        } else { magnet = nil }
+        beam = (0..<MAGNET.zapShapes).compactMap { kit.node("taxi-magnet-beam-\($0)") }
+        if beam.count != MAGNET.zapShapes { lost.append("taxi-magnet-beam-*") }
+        if let f = node("taxi-part-hatch"), let l = node("taxi-part-hatch-lid") { hatch = (f, l) } else { hatch = nil }
+        if let g = node("taxi-goose"), let b = node("taxi-part-goose"), let n = node("taxi-part-goose-neck"),
+           let h = node("taxi-part-goose-head"), let j = node("taxi-part-goose-jaw") {
+            goose = (g, [b, n, h, j], over(h), j)
+        } else { goose = nil }
+        if let p = node("taxi-part-disco"), let b = node("taxi-part-disco-ball") { disco = (p, b) } else { disco = nil }
+        if let hat = node("taxi-part-sombrero"), let goose, let disco {
+            hats = (hat, kit.clone(hat, under: goose.head), kit.clone(hat, under: over(disco.ball)))
+            hats!.roof.position = f3(V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + 0.02, 0))
+            hats!.goose.position = f3(V3(-0.02, GOOSE.head * 0.65, 0))
+            hats!.disco.position = f3(V3(0, DISCO.up + DISCO_R - 0.42, 0))
+        } else { hats = nil }
+        missing = lost
+    }
+
+    /// `setShown(object, on)`, at the scale it is worn at.
+    private func show(_ n: KitNode, _ on: Bool, _ scale: Float = 1) {
+        n.visible = on
+        n.scale = SIMD3(repeating: on ? scale : 0)
+    }
+
+    /// `dressRoof`: whether the holiday hat gives way, and where the sign stands for what is behind it
+    /// (nil: its own place).
+    var hidesHoliday: Bool { rig.has("goose") || rig.has("eject") || rig.has("disco") || rig.has("sombrero") }
+    var signX: Float? { rig.has("goose") || rig.has("eject") ? Float(ROOF_FRONT) : nil }
+
+    /// Every frame, off the rig: `zap` and `far` are the magnet's two arcs, `sun` (the way to it) and `dark` the ball's light.
+    func pose(zap: Magnet.Bolt?, beam far: Magnet.Bolt?, sun: V3, dark: Double) {
+        if let g = glove {
+            show(g.plate, rig.has("glove"))
+            g.seat.setEuler(0, 0, rig.hood)
+            show(g.spring, rig.gloveShown)
+            show(g.fist, rig.gloveShown)
+            if rig.gloveShown {
+                let at = rig.placeGlove()
+                g.fist.position = f3(at.fist)
+                g.fist.quaternion = fq(at.turn)
+            }
+        }
+        if let m = magnet {
+            show(m.horseshoe, rig.has("magnet"))
+            show(m.mount, rig.has("magnet"))
+            m.rig.quaternion = fq(rig.magnetTurn)
+            m.rig.scale = f3(rig.magnetScale)
+            strike(m.zap, zap)
+        }
+        strike(beam, far)
+        if let h = hatch {
+            show(h.frame, rig.has("eject"))
+            show(h.lid, rig.has("eject"))
+            h.lid.setEuler(0, 0, rig.hatch)
+        }
+        if let g = goose {
+            for n in g.meshes { show(n, rig.has("goose")) }
+            g.bird.setEuler(0, rig.goose.yaw, 0)
+            let head = rig.gooseHead()
+            g.head.position = f3(head.position)
+            g.head.setEuler(0, 0, head.look)
+            g.head.setScale(head.scale)
+            g.jaw.setEuler(0, 0, -rig.goose.jaw)
+        }
+        if let d = disco {
+            show(d.post, rig.has("disco"))
+            show(d.ball, rig.has("disco"))
+            d.ball.setEuler(0, rig.discoSpin, 0)
+        }
+        self.dark = dark
+        self.sun = sun
+        if let h = hats {
+            let on = rig.has("sombrero"), bird = rig.has("goose"), ball = rig.has("disco") && !bird
+            show(h.goose, on && bird, 0.5)
+            show(h.disco, on && ball)
+            show(h.roof, on && !bird && !ball)
+        }
+    }
+    private func strike(_ bolts: [KitNode], _ now: Magnet.Bolt?) {
+        for (n, bolt) in bolts.enumerated() {
+            bolt.visible = now?.shape == n
+            guard bolt.visible, let now else { continue }
+            bolt.position = f3(now.position)
+            bolt.quaternion = fq(now.quaternion)
+            bolt.scale = f3(now.scale)
+        }
+    }
+
+    // MARK: The two bent tubes, and the mirror ball
+
+    private var coil: Flexible? = nil, neck: Flexible? = nil
+    private var mirrors: MirrorBall? = nil
+    private var sun = V3(0, 1, 0), dark = 0.0
+    private var version = 0
+    /// The coil and the neck, laid along this frame's curves, and what the ball's tiles show. Nothing
+    /// while none of them is on the car.
+    func patches(bake: (String) -> BakedMesh?) -> [TaxiPatch] {
+        var out: [TaxiPatch] = []
+        version += 1
+        if glove != nil, rig.gloveShown {
+            let name = "taxi-part-glove-spring"
+            if coil == nil { coil = bake(name).map { gloveCoil($0.positions, $0.normals) } }
+            if let coil {
+                let at = rig.placeGlove()
+                let bent = coil.laid(at.coil, deep: at.deep)
+                out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
+            }
+        }
+        if goose != nil, rig.has("goose") {
+            let name = "taxi-part-goose-neck"
+            if neck == nil { neck = bake(name).map { gooseNeckTube($0.positions, $0.normals) } }
+            if let neck {
+                let at = rig.gooseNeck()
+                let bent = neck.laid(at.curve, wide: at.wide)
+                out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
+            }
+        }
+        if disco != nil, rig.has("disco") {
+            let name = "taxi-part-disco-ball"
+            if mirrors == nil { mirrors = bake(name).map { MirrorBall($0) } }
+            if let mirrors {
+                let turn = multiplyQuaternions(quatEuler(0, 0, DISCO.tilt), quatEuler(0, rig.discoSpin, 0))
+                out.append(TaxiPatch(name: name, colors: mirrors.colors(multiplyQuaternions(rig.pose().quaternion, turn), sun: sun, dark: dark),
+                                     version: version))
+            }
+        }
+        return out
+    }
+}
+
+/// geometry/mirrorball.js `mirrorNodes`: each tile shows the street it is turned to, a house, the sky or
+/// the road, with four colored lamps and the sun in it.
+///
+/// **A color rewrite and not a shader**, as the chameleon paint is. A tile is flat and the camera never
+/// turns, so the whole tile is one color and the sum a tile is the shader's own answer. A new case in
+/// Shaders.metal would also turn away the 2017 Apple TV's stored pipelines (docs/native.md).
+struct MirrorBall {
+    private static let SKY = hex(0x8CC4E8), HAZE = hex(0xF4EFE4), ROAD = hex(0x59606C)
+    private static let WALLS = [hex(0xC98A5E), hex(0x5E6E8C), hex(0xE3CFA8)]
+    private static let LAMPS = [(hex(0xFF5FC4), V3(0.28, 0.95, 0.14)), (hex(0x4FC3FF), V3(-0.42, 0.78, 0.46)),
+                                (hex(0xFFC94A), V3(0.9, 0.36, -0.25)), (hex(0x5CF08B), V3(0.1, 0.2, 0.975))]
+    /// The palette's own numbers: the web's shader writes the canvas's, not light.
+    private static func hex(_ h: Int) -> V3 { V3(Double(h >> 16 & 255), Double(h >> 8 & 255), Double(h & 255)) / 255 }
+    private static func ease(_ x: Double, _ a: Double, _ b: Double) -> Double {
+        let t = max(0, min(1, (x - a) / (b - a)))
+        return t * t * (3 - 2 * t)
+    }
+
+    private struct Tile { let from: Int, count: Int, normal: V3, tint: V3 }
+    /// Runs of vertices that face one way in one tint: a tile's six, or one of the dark core's corners.
+    private let tiles: [Tile]
+    private let size: Int
+    init(_ m: BakedMesh) {
+        func at(_ a: [Float], _ i: Int) -> V3 { V3(Double(a[i * 3]), Double(a[i * 3 + 1]), Double(a[i * 3 + 2])) }
+        size = m.colors.count
+        var out: [Tile] = []
+        var i = 0
+        while i < size / 3 {
+            let n = at(m.normals, i), c = at(m.colors, i)
+            var k = i + 1
+            while k < size / 3, at(m.normals, k) == n, at(m.colors, k) == c { k += 1 }
+            out.append(Tile(from: i, count: k - i, normal: n, tint: c))
+            i = k
+        }
+        tiles = out
+    }
+
+    /// What a tile facing `n` in the world shows, in the canvas's own numbers.
+    static func shows(_ n: V3, _ tint: V3, sun: V3, dark: Double) -> V3 {
+        let r = n * (2 * simd_dot(VIEW_DIR, n)) - VIEW_DIR
+        let noise = sin((atan2(r.z, r.x) * 2.8648).rounded(.down) * 12.9898) * 43758.5453
+        let house = noise - noise.rounded(.down)
+        let up = simd_dot(r, sun)
+        var seen: V3
+        if r.y < -0.12 { seen = ROAD }
+        else if r.y < 0.1 + 0.35 * house { seen = WALLS[house < 0.34 ? 0 : house < 0.67 ? 1 : 2] * (0.72 + 0.4 * max(0, up)) }
+        else { seen = HAZE + (SKY - HAZE) * ease(r.y, 0.1, 0.8) }
+        seen *= 1 - 0.4 * dark
+        for (color, way) in LAMPS { seen += color * (ease(simd_dot(r, way), 0.93, 0.975) * (0.55 + 0.75 * dark)) }
+        let hot = tint.z >= 0.3 ? ease(up, 0.955, 0.985) * (1 - 0.45 * dark) : 0
+        return seen * tint + V3(repeating: 1.15 * hot)
+    }
+
+    /// Every vertex's color with the ball turned to `turn`, in light, as a mesh's colors are kept.
+    func colors(_ turn: Q4, sun: V3, dark: Double) -> [Float] {
+        var out = [Float](repeating: 0, count: size)
+        for t in tiles {
+            let c = MirrorBall.shows(applyQuaternion(t.normal, turn), t.tint, sun: sun, dark: dark)
+            let light = SIMD3(Float(srgbToLinear(min(1, c.x))), Float(srgbToLinear(min(1, c.y))), Float(srgbToLinear(min(1, c.z))))
+            for i in t.from..<(t.from + t.count) { out[i * 3] = light.x; out[i * 3 + 1] = light.y; out[i * 3 + 2] = light.z }
+        }
+        return out
+    }
+}
+
+/// What the parts leave in the street: the ejected rider's flame, the squawk, the ball's stars and the
+/// flares at the wheels. All in the kit, at the scene's top, but the flares, which are the taxi's.
+final class PartsFx {
+    private let flame: KitNode?
+    private let notes: [KitNode], rings: [KitNode], stars: [KitNode], flares: [KitNode]
+    private(set) var missing: [String] = []
+
+    init(kit: Kit, taxi: KitNode) {
+        flame = kit.node("eject-flame")
+        notes = (0..<16).compactMap { kit.node("squawk-note-\($0)") }
+        rings = (0..<5).compactMap { kit.node("squawk-ring-\($0)") }
+        flares = ["left", "right"].compactMap { kit.node("taxi-slide-flare-\($0)", under: taxi) }
+        // The web's are one instanced mesh; the fender's glint is the same star on a quad of its own.
+        let star = kit.node("taxi-glint-0")
+        stars = (0..<4).compactMap { _ in star.map { kit.clone($0) } }
+        for s in stars { s.visible = false }
+        if flame == nil { missing.append("eject-flame") }
+        if notes.count != 16 || rings.count != 5 { missing.append("squawk-*") }
+        if flares.count != 2 { missing.append("taxi-slide-flare-*") }
+        if stars.count != 4 { missing.append("taxi-glint-0") }
+    }
+
+    func pose(ejector: Ejector, squawk: Squawk, disco: Disco, slides: SlideSparks) {
+        // It hangs off the figure, under the seat of their trousers, so the pose that turns them turns it.
+        flame?.visible = ejector.flame?.scale != nil
+        if let flame, let (person, home, size) = ejector.flame, let size {
+            let q = person.quaternion
+            flame.position = f3(home + person.position + applyQuaternion(Ejector.flameAt * person.scale, q))
+            flame.quaternion = fq(q)
+            flame.scale = f3(size * person.scale)
+        }
+        for (pool, slots) in [(notes, squawk.notes), (rings, squawk.rings)] {
+            for (n, s) in zip(pool, slots) {
+                n.visible = s.visible
+                if !s.visible { continue }
+                n.position = f3(s.p)
+                n.quaternion = fq(s.quaternion)
+                n.scale = f3(s.scale)
+            }
+        }
+        for (n, s) in zip(stars, disco.stars.stars) {
+            n.visible = disco.shown && s.scale > 0
+            if !n.visible { continue }
+            n.position = f3(s.position)
+            n.quaternion = fq(s.quaternion)
+            n.setScale(s.scale)
+            n.shade = 268435456           // Renderer.GLINT, as Glint.swift
+            n.params[0] = SIMD4(1, 0.9046611743890203, 0.6724431569510133, 1)
+        }
+        for (n, f) in zip(flares, slides.flares) {
+            n.visible = f.visible
+            if !f.visible { continue }
+            n.scale = f3(f.scale)
+            n.materialColor = SLIDE_TINTS[f.level].map(f3)
+        }
+    }
+}

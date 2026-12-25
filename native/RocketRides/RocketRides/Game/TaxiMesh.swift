@@ -9,6 +9,8 @@ final class TaxiMesh {
     let group: KitNode
     /// The garage's parts on this car (Game/TaxiParts.swift).
     let parts: TaxiPartsRig
+    /// The shop's other parts (Game/PartsMesh.swift), on the player's own taxi; a stand-in's stay hidden.
+    let street: PartsMesh?
     private let frontBumper: KitNode?, hood: KitNode?, hoodCut: KitNode?
     private let steered: [KitNode]
     private let brakeLights: [KitNode]
@@ -51,7 +53,7 @@ final class TaxiMesh {
     let santaHat = SantaHat()
 
     /// `group`: another taxi in the kit (the New Move clip's stand-in, a clone of `taxi`).
-    init?(kit: Kit, group other: KitNode? = nil) {
+    init?(kit: Kit, group other: KitNode? = nil, rig: PartsRig? = nil) {
         guard let g = other ?? kit.node("taxi") else { return nil }
         group = g
         // The hat goes onto the kit's own taxi once, before anything walks it (the ghost outlines and
@@ -60,6 +62,8 @@ final class TaxiMesh {
         if kit.node("santaHat", under: g) == nil, other == nil, let spec = kit.node("santaHat", under: kit.node("taxi-santa-hat") ?? g) {
             kit.clone(spec, under: g).visible = false
         }
+        // As the hat does: it adds the sombrero's other two places to the taxi.
+        street = rig.map { PartsMesh(kit: kit, taxi: g, rig: $0) }
         if let a = kit.node("santaHat", under: g), let band = kit.node("santaHatBand", under: a),
            let cone = kit.node("santaHatCone", under: a) {
             // santahat.js: anchor > body (the squash) > band, pivot (the lean) > cone. Both groups are
@@ -153,8 +157,8 @@ final class TaxiMesh {
     /// since a clip's stand-in is put back to its baked pose between takes (`kitRestore`).
     func poseHat() {
         poseSign()
-        let on = TaxiMesh.holiday && hat != nil
-        if let sign = roofSign { sign.position.x = sign.rest.position.x + (on ? TaxiMesh.SIGN_FORWARD : 0) }
+        let on = TaxiMesh.holiday && hat != nil && street?.hidesHoliday != true
+        if let sign = roofSign { sign.position.x = street?.signX ?? sign.rest.position.x + (TaxiMesh.holiday && hat != nil ? TaxiMesh.SIGN_FORWARD : 0) }
         guard let hat else { return }
         hat.anchor.visible = on
         guard on else { return }

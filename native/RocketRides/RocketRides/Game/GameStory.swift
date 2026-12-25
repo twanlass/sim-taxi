@@ -201,7 +201,10 @@ final class StoryWire {
                    onRammed: { [unowned self] cop in self.onPatrolRammed?(cop) },
                    onLost: { _ in }, onHid: { _ in })
         }
-        for (k, p) in patrols.enumerated() { p.state.cooldown += Double(k) * 12 }
+        for (k, p) in patrols.enumerated() {
+            p.state.cooldown += Double(k) * 12
+            p.slip = { [unowned self] in self.game.parts?.owned.gear().slip ?? 1 }   // the chameleon paint
+        }
         guard let story, let bank = story["bank"] as? [String: Any], let door = bank["door"] as? [String: Double] else {
             print("[native] story.json is not in the bundle: no robbery (run tools/storystate.mjs)")
             buildRace(story)
