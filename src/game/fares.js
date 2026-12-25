@@ -1050,9 +1050,10 @@ export function createFareSystem(rng, scene, {
   // A waiting rider whose clock is held — a robo-taxi has locked on to them (main.js). Read every
   // frame; true stops their countdown where it stands, false lets it run on from there.
   clockHeld = () => false,
-  // The rider magnet (game/magnet.js), or null: it stands in for the run to the door and the hop out.
+  // The rider magnet (game/magnet.js), or null: it stands in for the run to the door and the hop out, and
+  // reaches further than the corner. With the seat on as well it is only the reach: they ride in the seat.
   magnet = null,
-  // The ejector seat (game/ejector.js), or null: out through the roof at a drop-off, from further away.
+  // The ejector seat (game/ejector.js), or null: they ride on the roof, and are fired off it from further away.
   ejector = null,
   // (x, z) => whether the disco ball is near enough to dance to (game/disco.js), or null.
   dancingAt = null,
@@ -2070,7 +2071,7 @@ export function createFareSystem(rng, scene, {
     fare.boardingFrom = kerbFor(fare);
     fare.stand = null;
     fare.boarding = 0;
-    fare.magnet = false;
+    fare.held = null;
     // A rider standing next to the taxi when they were tapped can be collected mid-pop — the pop is
     // 0.4s and the drive is usually seconds, but not always. The waiting branch that drives the
     // swell stops running here, so land the figure back at full size before it starts running.
@@ -2113,12 +2114,13 @@ export function createFareSystem(rng, scene, {
     // them, off the kerb corner it has been waiting on and across to the roof. Nothing is created
     // or destroyed at the hand-off, which is the point: it is the same clock, visibly moving.
     fare.slot.marker.beginTransfer();
-    // Off the kerb by the rider magnet instead of on foot, and the door stays shut. A
-    // group still walks on: the magnet holds one.
-    if (magnet?.on() && !fare.scripted && !(fare.party > 1)) {
-      fare.magnet = true;
+    // Into the seat on the roof or off the kerb by the rider magnet, and the door stays shut. A
+    // group still walks on: either part holds one.
+    const takes = [ejector, magnet].find((part) => part?.on());
+    if (takes && !fare.scripted && !(fare.party > 1) && fare.slot.passenger.standing) {
+      fare.held = takes;
       fare.boarding = undefined;
-      magnet.grab(fare.slot.passenger.standing, homeOf(fare.slot));
+      takes.grab(fare.slot.passenger.standing, homeOf(fare.slot));
     }
   }
 
@@ -2308,7 +2310,7 @@ export function createFareSystem(rng, scene, {
   }
 
   function clear(fare) {
-    if (fare.magnet) magnet.release(fare.slot.passenger.standing);
+    fare.held?.release(fare.slot.passenger.standing);
     fare.slot.passenger.group.visible = false;
     fare.slot.party?.hide();
     fare.slot.destination.group.visible = false;
@@ -2333,7 +2335,7 @@ export function createFareSystem(rng, scene, {
   function beginExit(slot, target, taxiCar, { hold = false, own = true } = {}) {
     place(slot.passenger, target.i, target.j);
     // Switched off, they drop off the back and walk from where they land.
-    // With the ejector seat they go up instead, from wherever they were riding.
+    // With the ejector seat they go up instead.
     // Not a group, whose friends the parts don't carry, nor a rider getting out of a robo-taxi.
     const parts = own && !slot.party?.count();
     let drop = (own && magnet?.release(slot.passenger.standing, homeOf(slot))) || null;
@@ -2341,7 +2343,9 @@ export function createFareSystem(rng, scene, {
       const centre = intersectionCentre(target.i, target.j);
       const corner = cornerFor(target.i, target.j);
       const inward = { x: Math.sign(corner.x - centre.x), z: Math.sign(corner.z - centre.z) };
-      drop = ejector.launch(slot.passenger.standing, homeOf(slot), inward, drop);
+      drop = ejector.launch(slot.passenger.standing, homeOf(slot), inward);
+    } else {
+      ejector?.release(slot.passenger.standing);
     }
     if (!drop) slot.passenger.standing?.rest?.();
     // A group's friends get out with the leader and run to their own spots on this kerb.
@@ -2411,7 +2415,7 @@ export function createFareSystem(rng, scene, {
    */
   function beginBail(fare, taxiCar, { keepDestination = false } = {}) {
     const { slot } = fare;
-    if (fare.magnet) magnet.release(slot.passenger.standing);
+    fare.held?.release(slot.passenger.standing);
     let run;
     if (fare.stage === 'riding') {
       // Out of the car, wherever the car happens to be. The pin root carries the world position

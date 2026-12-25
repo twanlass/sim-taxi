@@ -41,7 +41,7 @@ private let HANG: Q4 = {
     return quatFromRotationMatrix(makeBasis(v3Cross(up, face), up, face))
 }()
 
-final class Magnet {
+final class Magnet: RiderHold {
     private struct Rider {
         let person: FarePerson, home: V3, from: V3, turn: Q4
         var t = 0.0, stuck = false
@@ -229,7 +229,8 @@ final class Magnet {
     /// Whether a rider at `kerb` is close enough to be pulled off it.
     func reaches(_ car: Car, _ kerb: XZ) -> Bool { on() && jsHypot(car.x - kerb.x, car.z - kerb.z) < MAGNET_REACH }
     /// Take a rider's figure off their kerb. `home` is the world point their slot is parked at.
-    func grab(_ person: FarePerson, _ home: V3) {
+    func letGo(_ person: FarePerson?) { release(person) }
+    func grab(_ person: FarePerson, _ home: V3, show: @escaping (Bool) -> Void = { _ in }) {
         rider = Rider(person: person, home: home, from: person.position + home, turn: person.quaternion)
         sinceDrop = .infinity
     }

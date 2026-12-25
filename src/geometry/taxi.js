@@ -22,7 +22,7 @@ import {
   gooseJawGeometry, discoPostGeometry, discoBallGeometry, sombreroGeometry,
 } from './rooftoys.js';
 import { mirrorBallMaterial } from './mirrorball.js';
-import { HATCH, hatchFrameGeometry, hatchLidGeometry } from './ejectorseat.js';
+import { SEAT, SEAT_COIL, seatBaseGeometry, seatGeometry, seatSpringGeometry, seatSqueeze } from './ejectorseat.js';
 import { magnetGeometry, magnetMountGeometry, MAGNET_FOOT } from './magnet.js';
 import { flexTo } from './flex.js';
 import {
@@ -632,8 +632,9 @@ export function createTaxiMesh() {
     partMesh: upgrades.partMesh,
     /** How far out the boxing glove is, 0 at rest to 1 at full stretch, -1 put away (game/streetparts.js). */
     setGlove: upgrades.setGlove,
-    /** The ejector seat's lid, radians open (game/ejector.js). */
-    setHatch: upgrades.setHatch,
+    /** The ejector seat on its spring, and the frame a rider in it is posed off (game/ejector.js). */
+    setSeat: upgrades.setSeat,
+    seatFrame: upgrades.seatFrame,
     /** The rider magnet's own frame, and how it stands in it (game/magnet.js). */
     magnetFrame: upgrades.magnetFrame,
     rockMagnet: upgrades.rockMagnet,
@@ -737,12 +738,36 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   magnetRig.add(magnetFrame);
   const magnet = mesh('taxi-part-magnet', magnetFrame);
   const magnetMount = mesh('taxi-part-magnet-mount');
-  // The ejector seat's hatch (geometry/ejectorseat.js), at the back of the roof: a frame, and a lid that
-  // swings about its own hinge (`setHatch`).
-  const hatch = mesh('taxi-part-hatch');
-  hatch.position.set(HATCH.x, ROOF_Y, 0);
-  const lid = mesh('taxi-part-hatch-lid');
-  lid.position.set(HATCH.x + HATCH.hinge, ROOF_Y + 0.11, 0);
+  // The ejector seat (geometry/ejectorseat.js), at the back of the roof: a plate, the seat, and a coil bent
+  // from one to the other. `setSeat` stands the seat on it, and a rider sits in `seatFrame`.
+  const seatRig = new THREE.Group();
+  seatRig.name = 'taxi-eject';
+  seatRig.position.set(SEAT.x, ROOF_Y, 0);
+  group.add(seatRig);
+  const seatBase = mesh('taxi-part-seat-base', seatRig);
+  const seatCoil = mesh('taxi-part-seat-spring', seatRig);
+  const seatFrame = new THREE.Group();
+  seatFrame.name = 'taxi-eject-seat';
+  seatRig.add(seatFrame);
+  const seatMesh = mesh('taxi-part-seat', seatFrame);
+  const seatBend = [0, 1, 2, 3].map(() => new THREE.Vector3());
+  const seatPose = { up: 0, lean: 0, sway: 0, hat: 0 };
+  const placeSeat = () => {
+    const { up, lean, sway, hat: head } = seatPose;
+    const h = SEAT.rest + up;
+    seatFrame.position.set(-Math.sin(lean) * h * 0.6, h, Math.sin(sway) * h * 0.6);
+    seatFrame.rotation.set(sway, 0, lean);
+    // Hung on the headrest, or on the head of whoever is sitting there.
+    if (fitted.eject && fitted.sombrero) sombrero.position.set(-0.3 + 0.32 * head, SEAT.top - 0.12 + 0.6 * head, 0);
+    if (!seatCoil.geometry.userData.flex) return;
+    const [a, b, c, d] = seatBend;
+    a.set(0, SEAT_COIL.from, 0);
+    d.copy(seatFrame.position);
+    const far = d.distanceTo(a);
+    b.set(0, SEAT_COIL.from + far * 0.4, 0);
+    c.set(0, -far * 0.4, 0).applyEuler(seatFrame.rotation).add(d);
+    flexTo(seatCoil.geometry, a, b, c, d, null, seatSqueeze(far));
+  };
   const placeGlove = () => {
     const { cock } = gloveSway;
     // Stowed (any stretch under -0.5) while a cut scene has the car: the garage bay has about 0.45
@@ -842,12 +867,13 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     if (sign) sign.anchor.position.x = back ? ROOF_FRONT : santa ? SIGN_BY_HAT : SIGN_HOME;
     if (!fitted.sombrero) return;
     // On top of whatever is up there: a hat goes on a head.
-    const wearer = fitted.goose ? gooseHead : fitted.disco ? discoRig : group;
+    const wearer = fitted.goose ? gooseHead : fitted.disco ? discoRig : fitted.eject ? seatFrame : group;
     if (sombrero.parent !== wearer) wearer.add(sombrero);
     if (fitted.goose) sombrero.position.set(-0.02, GOOSE.head * 0.65, 0);
     else if (fitted.disco) sombrero.position.set(0, DISCO.up + DISCO_R - 0.42, 0);
-    else sombrero.position.set((ROOF_FRONT + ROOF_BACK) / 2, ROOF_Y + 0.02, 0);
-    sombrero.scale.setScalar(fitted.goose ? 0.5 : 1);
+    else if (!fitted.eject) sombrero.position.set((ROOF_FRONT + ROOF_BACK) / 2, ROOF_Y + 0.02, 0);
+    sombrero.scale.setScalar(fitted.goose ? 0.5 : fitted.eject ? 0.68 : 1);
+    if (fitted.eject) placeSeat();
   };
   const wheels = wheelAnchors(CAR_LEN, CAR_W).map((a) => {
     const side = Math.sign(a.z);
@@ -927,11 +953,12 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       setShown(magnetMount, fitted.magnet > 0);
       setShown(magnet, fitted.magnet > 0);
       if (fitted.eject) {
-        wear(hatch, get('hatch', hatchFrameGeometry));
-        wear(lid, get('hatch-lid', hatchLidGeometry));
+        wear(seatBase, get('seat-base', seatBaseGeometry));
+        wear(seatCoil, get('seat-spring', seatSpringGeometry));
+        wear(seatMesh, get('seat', seatGeometry));
+        placeSeat();
       }
-      setShown(hatch, fitted.eject > 0);
-      setShown(lid, fitted.eject > 0);
+      for (const m of [seatBase, seatCoil, seatMesh]) setShown(m, fitted.eject > 0);
       if (fitted.goose) {
         wear(gooseBody, get('goose', gooseBodyGeometry));
         wear(neckTube, get('goose-neck', gooseNeckGeometry));
@@ -957,8 +984,9 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       gloveOut = out;
       placeGlove();
     },
-    /** Swing the ejector seat's lid open, radians. */
-    setHatch(angle) { lid.rotation.z = angle; },
+    seatFrame,
+    /** The ejector seat on its spring: units up off its rest, radians back and to the right, and 0..1 of a rider under the hat. */
+    setSeat(pose) { Object.assign(seatPose, pose); placeSeat(); },
     magnetFrame,
     /** The magnet on its bolts: radians back and to the right, and how squashed along its prongs. */
     rockMagnet(tilt, sway, squash = 1) {
@@ -968,7 +996,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     poseGoose,
     spinDisco(angle) { discoBall.rotation.y = angle; },
     setCoat: (n) => paint.setCoat(n),
-    partMesh: (id) => ({ bar, engine: motor, glove, magnet, eject: hatch, goose, disco: discoRig, sombrero })[id] ?? null,
+    partMesh: (id) => ({ bar, engine: motor, glove, magnet, eject: seatRig, goose, disco: discoRig, sombrero })[id] ?? null,
   };
 }
 /** The old box body's nose, for the glove's plate: flat, and square at the top. */

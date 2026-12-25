@@ -764,6 +764,7 @@ export const PALETTE = {
   // the roof is a sign. The core is a lemon rather than `taxiBody` so it does not merge into the
   // board it sits against.
   signFlameOuter: '#E23A22',
+  airStream: '#F6FBFF',  // the air behind a rider leaving by the ejector seat
   signFlameMid: '#FF8A1C',
   signFlameCore: '#FFE14D',
   // The ghost outline traced where the taxi is hidden behind a building — see

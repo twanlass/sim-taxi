@@ -6,10 +6,10 @@ import simd
 // the paint are TaxiParts.swift's.
 //
 // The kit holds every mesh with its fitted geometry (tools/kit.mjs fits them once before the dump). The
-// glove's coil and the goose's neck are bent to a curve every frame, so the kit holds both straight,
-// and `patches` hands the renderer the bent ones. The web's two arcs hold eight bolts each in one
+// glove's coil, the seat's and the goose's neck are bent to a curve every frame, so the kit holds them
+// straight, and `patches` hands the renderer the bent ones. The web's two arcs hold eight bolts each in one
 // geometry and draw one of them; the kit holds a node a bolt. A hat goes on a head, and a node here
-// cannot change parents, so the sombrero is three: on the roof, on the goose and on the ball.
+// cannot change parents, so the sombrero is four: on the roof, on the goose, on the ball and on the ejector seat.
 
 private func f3(_ v: V3) -> SIMD3<Float> { SIMD3(Float(v.x), Float(v.y), Float(v.z)) }
 private func fq(_ q: Q4) -> simd_quatf { simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w)) }
@@ -18,14 +18,14 @@ final class PartsMesh {
     let rig: PartsRig
     private let glove: (spring: KitNode, fist: KitNode, plate: KitNode, seat: KitNode)?
     private let magnet: (rig: KitNode, horseshoe: KitNode, mount: KitNode, zap: [KitNode])?
-    private let hatch: (frame: KitNode, lid: KitNode)?
+    private let seat: (base: KitNode, spring: KitNode, seat: KitNode, frame: KitNode)?
     private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
     private let disco: (post: KitNode, ball: KitNode)?
-    private let hats: (roof: KitNode, goose: KitNode, disco: KitNode)?
+    private let hats: (roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)?
     private let beam: [KitNode]
     private(set) var missing: [String] = []
 
-    /// Before anything walks the taxi (`TaxiMesh`): it adds two nodes to it.
+    /// Before anything walks the taxi (`TaxiMesh`): it adds three nodes to it.
     init(kit: Kit, taxi: KitNode, rig: PartsRig) {
         self.rig = rig
         var lost: [String] = []
@@ -44,14 +44,16 @@ final class PartsMesh {
         } else { magnet = nil }
         beam = (0..<MAGNET.zapShapes).compactMap { kit.node("taxi-magnet-beam-\($0)") }
         if beam.count != MAGNET.zapShapes { lost.append("taxi-magnet-beam-*") }
-        if let f = node("taxi-part-hatch"), let l = node("taxi-part-hatch-lid") { hatch = (f, l) } else { hatch = nil }
+        if let b = node("taxi-part-seat-base"), let s = node("taxi-part-seat-spring"), let c = node("taxi-part-seat") {
+            seat = (b, s, c, over(c))
+        } else { seat = nil }
         if let g = node("taxi-goose"), let b = node("taxi-part-goose"), let n = node("taxi-part-goose-neck"),
            let h = node("taxi-part-goose-head"), let j = node("taxi-part-goose-jaw") {
             goose = (g, [b, n, h, j], over(h), j)
         } else { goose = nil }
         if let p = node("taxi-part-disco"), let b = node("taxi-part-disco-ball") { disco = (p, b) } else { disco = nil }
-        if let hat = node("taxi-part-sombrero"), let goose, let disco {
-            hats = (hat, kit.clone(hat, under: goose.head), kit.clone(hat, under: over(disco.ball)))
+        if let hat = node("taxi-part-sombrero"), let goose, let disco, let seat {
+            hats = (hat, kit.clone(hat, under: goose.head), kit.clone(hat, under: over(disco.ball)), kit.clone(hat, under: seat.frame))
             hats!.roof.position = f3(V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + 0.02, 0))
             hats!.goose.position = f3(V3(-0.02, GOOSE.head * 0.65, 0))
             hats!.disco.position = f3(V3(0, DISCO.up + DISCO_R - 0.42, 0))
@@ -91,10 +93,11 @@ final class PartsMesh {
             strike(m.zap, zap)
         }
         strike(beam, far)
-        if let h = hatch {
-            show(h.frame, rig.has("eject"))
-            show(h.lid, rig.has("eject"))
-            h.lid.setEuler(0, 0, rig.hatch)
+        if let s = seat {
+            for n in [s.base, s.spring, s.seat] { show(n, rig.has("eject")) }
+            let at = rig.placeSeat()
+            s.frame.position = f3(at.position)
+            s.frame.quaternion = fq(at.turn)
         }
         if let g = goose {
             for n in g.meshes { show(n, rig.has("goose")) }
@@ -113,10 +116,12 @@ final class PartsMesh {
         self.dark = dark
         self.sun = sun
         if let h = hats {
-            let on = rig.has("sombrero"), bird = rig.has("goose"), ball = rig.has("disco") && !bird
+            let on = rig.has("sombrero"), bird = rig.has("goose"), ball = rig.has("disco") && !bird, chair = rig.has("eject") && !bird && !ball
             show(h.goose, on && bird, 0.5)
             show(h.disco, on && ball)
-            show(h.roof, on && !bird && !ball)
+            show(h.seat, on && chair, 0.68)
+            h.seat.position = f3(rig.seatHat)
+            show(h.roof, on && !bird && !ball && !chair)
         }
     }
     private func strike(_ bolts: [KitNode], _ now: Magnet.Bolt?) {
@@ -129,13 +134,13 @@ final class PartsMesh {
         }
     }
 
-    // MARK: The two bent tubes, and the mirror ball
+    // MARK: The three bent tubes, and the mirror ball
 
-    private var coil: Flexible? = nil, neck: Flexible? = nil
+    private var coil: Flexible? = nil, chair: Flexible? = nil, neck: Flexible? = nil
     private var mirrors: MirrorBall? = nil
     private var sun = V3(0, 1, 0), dark = 0.0
     private var version = 0
-    /// The coil and the neck, laid along this frame's curves, and what the ball's tiles show. Nothing
+    /// The coils and the neck, laid along this frame's curves, and what the ball's tiles show. Nothing
     /// while none of them is on the car.
     func patches(bake: (String) -> BakedMesh?) -> [TaxiPatch] {
         var out: [TaxiPatch] = []
@@ -146,6 +151,15 @@ final class PartsMesh {
             if let coil {
                 let at = rig.placeGlove()
                 let bent = coil.laid(at.coil, deep: at.deep)
+                out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
+            }
+        }
+        if seat != nil, rig.has("eject") {
+            let name = "taxi-part-seat-spring"
+            if chair == nil { chair = bake(name).map { seatCoil($0.positions, $0.normals) } }
+            if let chair {
+                let at = rig.placeSeat()
+                let bent = chair.laid(at.coil, deep: at.deep)
                 out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
             }
         }
@@ -236,15 +250,17 @@ struct MirrorBall {
     }
 }
 
-/// What the parts leave in the street: the ejected rider's flame, the squawk, the ball's stars and the
+/// What the parts leave in the street: the ejected rider's flame, the bang and the air behind them, the squawk, the ball's stars and the
 /// flares at the wheels. All in the kit, at the scene's top, but the flares, which are the taxi's.
 final class PartsFx {
-    private let flame: KitNode?
+    private let flame: KitNode?, blast: KitNode?, stream: KitNode?
     private let notes: [KitNode], rings: [KitNode], stars: [KitNode], flares: [KitNode]
     private(set) var missing: [String] = []
 
     init(kit: Kit, taxi: KitNode) {
         flame = kit.node("eject-flame")
+        blast = kit.node("eject-blast", under: taxi)
+        stream = kit.node("eject-stream")
         notes = (0..<16).compactMap { kit.node("squawk-note-\($0)") }
         rings = (0..<5).compactMap { kit.node("squawk-ring-\($0)") }
         flares = ["left", "right"].compactMap { kit.node("taxi-slide-flare-\($0)", under: taxi) }
@@ -253,6 +269,8 @@ final class PartsFx {
         stars = (0..<4).compactMap { _ in star.map { kit.clone($0) } }
         for s in stars { s.visible = false }
         if flame == nil { missing.append("eject-flame") }
+        if blast == nil { missing.append("eject-blast") }
+        if stream == nil { missing.append("eject-stream") }
         if notes.count != 16 || rings.count != 5 { missing.append("squawk-*") }
         if flares.count != 2 { missing.append("taxi-slide-flare-*") }
         if stars.count != 4 { missing.append("taxi-glint-0") }
@@ -267,6 +285,9 @@ final class PartsFx {
             flame.quaternion = fq(q)
             flame.scale = f3(size * person.scale)
         }
+        blast?.visible = ejector.blast.wide > 0
+        blast?.scale = f3(V3(ejector.blast.wide, ejector.blast.tall, ejector.blast.wide))
+        stream?.visible = ejector.stream != nil
         for (pool, slots) in [(notes, squawk.notes), (rings, squawk.rings)] {
             for (n, s) in zip(pool, slots) {
                 n.visible = s.visible

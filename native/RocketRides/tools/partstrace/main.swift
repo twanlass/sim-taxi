@@ -69,6 +69,7 @@ let only = args.count > 4 ? args[4] : nil
 struct Tube: Decodable { let positions: [Float], normals: [Float] }
 let tubes = try JSONDecoder().decode([String: Tube].self, from: Data(contentsOf: URL(fileURLWithPath: args.count > 3 ? args[3] : "partstrace-flex.json")))
 let coil = gloveCoil(tubes["coil"]!.positions, tubes["coil"]!.normals)
+let seatTube = seatCoil(tubes["seat"]!.positions, tubes["seat"]!.normals)
 let neckTube = gooseNeckTube(tubes["neck"]!.positions, tubes["neck"]!.normals)
 func points(_ laid: (positions: [Float], normals: [Float])) -> J {
     var out: [J] = []
@@ -90,7 +91,7 @@ let SCENARIOS = [
     Scenario(name: "glove", parts: ["glove": 1], run: 11, hop: 0.9, seconds: 150),
     Scenario(name: "glove-fast", parts: ["glove": 1, "bar": 1], run: 12, hop: 0.6, seconds: 150, reset: 70),
     Scenario(name: "magnet", parts: ["magnet": 1], run: 13, hop: 0.7, seconds: 150, crash: 100),
-    Scenario(name: "eject", parts: ["eject": 1], run: 14, hop: 0.7, seconds: 150),
+    Scenario(name: "eject", parts: ["eject": 1], run: 14, hop: 0.7, seconds: 150, crash: 110),
     Scenario(name: "both", parts: ["magnet": 1, "eject": 1], run: 15, hop: 0.8, seconds: 150, reset: 90),
     Scenario(name: "goose", parts: ["goose": 1], run: 16, hop: 1.1, seconds: 150, chased: true, crash: 60),
     Scenario(name: "disco", parts: ["disco": 1], run: 17, hop: 1.2, seconds: 120, slide: true),
@@ -147,6 +148,7 @@ func play(_ sc: Scenario) {
     glove.tumble.onWall.append { c, v, p in say("wall", [who(c), r(v), r(p.x), r(p.z)]) }
     glove.tumble.onBowl.append { c, v, p in say("bowl", [who(c), r(v), r(p.x), r(p.z), r(p.nx), r(p.nz)]) }
     magnet.onSnap.append { say("snap", xyz($0)) }
+    ejector.onSit.append { say("sit", xyz($0)) }
     ejector.onLaunch.append { say("launch", xyz($0)) }
     ejector.onPuff.append { say("puff", xyz($0)) }
     ejector.onLand.append { p, building in say("in", xyz(p) + [.b(building)]) }
@@ -239,7 +241,17 @@ func play(_ sc: Scenario) {
             ])))
         }
         if rig.has("eject") {
-            row.append(("eject", .o([("hatch", r(rig.hatch)), ("flame", ejector.flame?.scale.map { .a(xyz($0)) } ?? .null)])))
+            let seat = rig.placeSeat(), chair = rig.seatToWorld(V3(0, 0, 0))
+            var air: [J] = []
+            if let laid = ejector.stream {
+                for k in stride(from: 3, to: laid.count / 3, by: 37) { for c in 0..<3 { air.append(r(Double(laid[k * 3 + c]))) } }
+            }
+            row.append(("eject", .o([
+                ("seat", .a(xyz(chair.at) + quat(chair.turn))), ("coil", points(seatTube.laid(seat.coil, deep: seat.deep))),
+                ("flame", ejector.flame?.scale.map { .a(xyz($0)) } ?? .null),
+                ("blast", ejector.blast.wide > 0 ? .a([r(ejector.blast.wide), r(ejector.blast.tall), r(ejector.blast.wide)]) : .null),
+                ("air", .a(air)),
+            ])))
         }
         if rig.has("goose") {
             let head = rig.gooseHead()

@@ -24,8 +24,6 @@ class RiderDrop {
     init(person: FarePerson, home: V3, at: V3, yaw: Double, phase: String) {
         self.person = person; self.home = home; self.at = at; self.yaw = yaw; self.phase = phase
     }
-    /// Where they are hanging, and how they are turned, for the seat to fire them from there.
-    var start: V3 { at }
     /// One frame. True once the rider is gone.
     func step(_ dt: Double) -> Bool { walkItOff(self, dt) }
 }

@@ -136,6 +136,8 @@ final class CrashWire {
         walk(taxiGroup)
         return out
     }()
+    /// Whoever is in the ejector seat. The web hangs them off the taxi, whose whole tree is on the tape.
+    private lazy var seatedRider = SeatedRiderNode { [unowned self] in self.game.parts?.ejector }
     private var guestTapeNodes: [ObjectIdentifier: [TapeNode]] = [:]
     private var tapeRoots: [TapeNode] {
         var out = taxiTapeNodes
@@ -145,6 +147,7 @@ final class CrashWire {
             }
             out += guestTapeNodes[id] ?? []
         }
+        out.append(seatedRider)
         return out
     }
     /// Every owner that dresses a car in a group of its own: the racer, the garbage truck, the fire
