@@ -54,9 +54,10 @@ import { isArterialX as gridIsArterialX, ARTERIAL_EXTRA, SIDEWALK_EXTRA } from '
 import { createAsphaltPatches, planPatches, patchGeometry, patchRoadHalf, PATCH_COUNT, SEAL_W } from '../src/city/asphaltpatch.js';
 import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
-import { createRoboTaxis, RACE, DOWN_SECONDS } from '../src/game/robotaxi.js';
+import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '../src/game/robotaxi.js';
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
-import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS } from '../src/game/waves.js';
+import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
+import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
 import { ROBO_SPEED } from '../src/sim/traffic.js';
@@ -4113,11 +4114,24 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
   // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
   {
-    const { PARTS, OFFER, REPAIR_ID, TEST_PRICE, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { PARTS, OFFER, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
     check('garage: a repair is free on a whole car and dearer the worse it is',
       repairPrice(1) === 0 && repairPrice(0.9) > 0 && repairPrice(0.1) > repairPrice(0.9), `$${repairPrice(0.9)} to $${repairPrice(0)}`);
+    {
+      const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+      const set = (raw) => Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => raw } });
+      const prices = () => [partPrice('engine'), rerollPrice(3), repairPrice(0.2), repairPrice(1)];
+      set('{"dollarStore":true}');
+      const cheap = prices();
+      set('{"dollarStore":false}');
+      const real = prices();
+      if (had) Object.defineProperty(globalThis, 'localStorage', had); else delete globalThis.localStorage;
+      check('garage: the $1 store sells everything for $1, and switching it off puts the prices back',
+        String(cheap) === '1,1,1,0' && real[0] === PARTS.find((p) => p.id === 'engine').cost && real[1] > 1 && real[2] > 1,
+        `${cheap} / ${real}`);
+    }
     check('garage: every part has its own id, a price, a kind and two short lines',
       new Set(PARTS.map((p) => p.id)).size === PARTS.length
       && PARTS.every((p) => p.cost > 0 && p.kind in OFFER && p.does.length === 2 && p.does.every((d) => d.length <= 16)));
@@ -4164,7 +4178,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const rolled = shop.reroll(dice);
     check('garage: one offer stands for the whole break, and each roll of the dice costs more',
       String(up.ids) === String(again.ids) && up.reroll === rerollPrice(0)
-      && (rolled.reroll === null || rolled.reroll === rerollPrice(1)) && (TEST_PRICE !== null || rerollPrice(1) > rerollPrice(0)));
+      && (rolled.reroll === null || rolled.reroll === rerollPrice(1)) && rerollPrice(1) > rerollPrice(0));
     shop.fit([rolled.ids[0]]);
     check('garage: a part that was bought is off the invoice', !shop.offer('shift 1', dice).ids.includes(rolled.ids[0]));
     shop.clear();
@@ -24865,6 +24879,72 @@ let chopperOrder; // likewise
     k1 === kerbSize(1) && k7 === kerbSize(7), `wave 1: ${k1} waiting at most (want ${kerbSize(1)}), wave 7: ${k7} (want ${kerbSize(7)})`);
 }
 
+// Timed shifts (game/waves.js SHIFT_CLOCK) and what their breaks offer (game/breakevents.js).
+{
+  const ns = [1, 2, 3, 4, 5, 6, 7, 12];
+  check('timed shifts: a one-rider warm-up, then quota and cops only climb',
+    timedQuotaFor(1) === 1 && shiftClockFor(1) < shiftClockFor(2) && patrolsFor(1) === 0 && patrolsFor(99) === 3
+    && ns.every((n, k) => k === 0 || (timedQuotaFor(n) > timedQuotaFor(ns[k - 1]) && patrolsFor(n) >= patrolsFor(ns[k - 1]))),
+    `quota ${ns.map(timedQuotaFor).join(',')} · cops ${ns.map(patrolsFor).join(',')}`);
+
+  const w = createWaves({ timed: true });
+  w.delivered({ elapsed: 0 });
+  w.delivered({ elapsed: 10 });
+  w.state.shiftLeft = 0.01;
+  w.tick(1, 50);
+  const outcome = w.buzzer({ aboard: false, elapsed: 50 });
+  w.delivered({ elapsed: 55, count: 2 });
+  const carried = w.state.cleared;
+  const before = w.breakLeft(55);
+  for (let t = 55; t < 115; t += 1) w.holdBreak(1, t + 1);
+  const after = w.breakLeft(115);
+  w.holdBreak(1, 200);
+  check('timed shifts: an errand stops the break\'s countdown, and a rider carried over it counts to the next shift',
+    outcome === 'cleared' && carried === 2 && Math.abs(before - after) < 1e-9 && w.breakLeft(200) === 0,
+    `break ${before.toFixed(1)}s left before a 60s errand, ${after.toFixed(1)}s after, ${carried} counted`);
+
+  let shift = 2;
+  let on = true;
+  const ev = createBreakEvents({ rng: makeRng(seed + 795), shift: () => shift, onBreak: () => on });
+  const seen = [];
+  for (shift = 2; shift < 2 + EVENTS.length; shift++) seen.push(ev.current());
+  const name = ev.current();
+  ev.take();
+  const again = ev.open(name);
+  on = false;
+  check('break events: each comes round before any repeats, once a break, and never during a shift',
+    new Set(seen).size === EVENTS.length && !again && ev.current() === null, seen.join(','));
+
+  // Live: the bank rider turns up off duty with the kerb shut, and is gone when the shift starts.
+  setCityOccluders(buildings.mesh);
+  const bScene = new THREE.Scene();
+  const bTraffic = createTraffic(makeRng(seed + 796), bScene, 24, 24);
+  for (let step = 0; step < 120; step++) bTraffic.update(1 / 60);
+  const bw = createWaves({ timed: true });
+  let busy = false;
+  const bFares = createFareSystem(makeRng(seed + 797), bScene, {
+    race: () => true, waves: () => bw, bankOpen: () => bw.breakLeft(bFares.state.elapsed) > 0, breakBank: () => bw.breakLeft(bFares.state.elapsed) > 0, errand: () => busy,
+  });
+  const at = { i: bTraffic.taxi.i > 2 ? 0 : 4, j: bTraffic.taxi.j > 2 ? 0 : 5 };
+  bFares.setBankStop({ x: lineX(at.i) + 8, z: lineZ(at.j) + 8, away: { x: 1, z: 0 }, junction: at, tight: true });
+  bFares.state.delivered = 2;
+  bw.state.wave = 2;
+  bw.state.shiftLeft = 120;
+  bw.state.holdUntil = BREAK_SECONDS;
+  const step = (secs) => { for (let k = 0; k < secs * 60; k++) { bTraffic.update(1 / 60); bFares.update(1 / 60, bTraffic.taxi); } };
+  step(5);
+  const offered = bFares.state.fares.map((f) => Boolean(f.bank)).join();
+  busy = true;
+  step(30);
+  const held = bw.breakLeft(bFares.state.elapsed);
+  busy = false;
+  step(BREAK_SECONDS);
+  check('break events: the bank rider comes off duty, alone, and leaves as the shift starts',
+    offered === 'true' && Math.abs(held - (BREAK_SECONDS - 5)) < 0.1
+    && bFares.state.fares.length > 0 && !bFares.state.fares.some((f) => f.bank),
+    `off duty [${offered}], ${held.toFixed(1)}s left after a 30s errand, then ${bFares.state.fares.length} ordinary riders`);
+}
+
 // Ride share (game/rideshare.js): the hidden tally on its own, then the two things it drives in
 // game/robotaxi.js — the fleet following it (a surplus robo-taxi leaves) and a rammed one
 // standing down for DOWN_SECONDS with its rider let go.
@@ -24937,6 +25017,86 @@ let chopperOrder; // likewise
   check('ride share: the fleet follows the share — down to one, the other robo-taxis leave',
     atThree === 3 && atOne === 1, `${atThree} on at fleet 3, ${atOne} left at fleet 1`);
   for (const c of sRobos.cars()) sTraffic.retireGuest?.(c);
+
+  // Arcade's shifts (SHIFT_ROBOS): none before shift 4, then one more each shift up to the cap,
+  // each shift quicker (never past a car's cruise) and halting shorter at the stops.
+  const plan = [1, 3, 4, 5, 6, 7, 8, 20].map(shiftRobos);
+  const counts = plan.map((p) => p.count).join(',');
+  const keener = plan.slice(2).every((p, k, a) => k === 0 || (p.pace >= a[k - 1].pace && p.dwell <= a[k - 1].dwell));
+  check('shift robos: on from shift 4, one more and keener each shift, capped',
+    counts === '0,0,1,2,3,4,4,4' && keener && plan[7].pace <= SHIFT_ROBOS.paceMax + 1e-9
+    && plan[7].pace > plan[2].pace && plan[7].dwell < plan[2].dwell,
+    `counts ${counts}, pace ${plan.map((p) => p.pace.toFixed(2)).join('/')}, dwell ${plan.map((p) => p.dwell.toFixed(2)).join('/')}`);
+
+  // Ram one with a rider aboard (`spill`): the rider hops out onto a kerb near it and is back on
+  // the board, waiting, on the same trip; the robo-taxi hunts afresh once it is back up.
+  {
+    const pTraffic = createTraffic(makeRng(seed + 820), sScene, 24, 24);
+    for (let step = 0; step < 120; step++) pTraffic.update(1 / 60);
+    const pFares = createFareSystem(makeRng(seed + 821), sScene, { race: () => true });
+    pFares.state.delivered = 1;
+    let shift = 6;
+    let offDuty = false;
+    const pRobos = createRoboTaxis({
+      rng: makeRng(seed + 822), scene: sScene, traffic: pTraffic, fares: pFares, race: () => true,
+      shiftFleet: () => shiftRobos(shift), spill: true, offDuty: () => offDuty,
+    });
+    const tick = () => { pTraffic.update(1 / 60); pFares.update(1 / 60, pTraffic.taxi); pRobos.update(1 / 60); };
+    let riding = null;
+    for (let step = 0; step < 60 * 150 && !riding; step++) {
+      tick();
+      riding = pRobos.state.robos.find((r) => r.phase === 'ride' && r.car && r.ride) ?? null;
+    }
+    const pace = pRobos.cars()[0]?.roboPace;
+    const out = { rode: Boolean(riding) };
+    if (riding) {
+      const fare = riding.ride.fare;
+      const { dropoff } = fare;
+      const at = { x: riding.car.x, z: riding.car.z };
+      out.disabled = pRobos.disable(riding.car);
+      out.emptied = riding.ride === null && pRobos.state.spilled === 1;
+      out.offBoard = !pFares.state.fares.includes(fare);
+      let landed = null;
+      let spilledEvent = false;
+      for (let step = 0; step < 120 && !(landed && spilledEvent); step++) {
+        pTraffic.update(1 / 60);
+        for (const ev of pFares.update(1 / 60, pTraffic.taxi)) if (ev.type === 'spilled' && ev.fare === fare) spilledEvent = true;
+        pRobos.update(1 / 60);
+        if (landed == null && pFares.state.fares.includes(fare)) landed = step / 60;
+      }
+      const kerb = kerbFor(fare);
+      out.landed = landed;
+      out.event = spilledEvent;
+      out.waiting = fare.stage === 'waiting' && fare.spilled && fare.dropoff === dropoff;
+      out.d = Math.hypot(kerb.x - at.x, kerb.z - at.z);
+      out.stealable = pFares.stealable().includes(fare);
+      out.notAtDrop = !(fare.pickup.i === dropoff.i && fare.pickup.j === dropoff.j);
+    }
+    // They arrive ENTER_GAP apart, so give the rest of shift 6's fleet time to come on.
+    let onAtSix = 0;
+    for (let step = 0; step < 60 * 40; step++) { tick(); onAtSix = Math.max(onAtSix, pRobos.cars().length); }
+    check('robo spill: a rammed robo-taxi drops its rider on a kerb nearby, back on the board on the same trip',
+      onAtSix === 3 && pace === shiftRobos(6).pace && out.rode && out.disabled && out.emptied && out.offBoard
+      && out.landed != null && out.landed < 1.5 && out.event && out.waiting && out.d < 20 && out.stealable && out.notAtDrop,
+      `${onAtSix} on at shift 6 (pace ${pace?.toFixed(2)}), ${JSON.stringify(out)}`);
+    // Off duty: nobody claimed and nobody taken while the break runs.
+    offDuty = true;
+    const stolenBefore = pRobos.state.stolen;
+    let claimedOff = 0;
+    for (let step = 0; step < 60 * 30; step++) {
+      tick();
+      if (pFares.state.fares.some((f) => pRobos.claimOf(f))) claimedOff += 1;
+    }
+    check('shift robos: off duty they claim and take nobody',
+      claimedOff === 0 && pRobos.state.stolen === stolenBefore,
+      `${claimedOff} frames claiming, ${pRobos.state.stolen - stolenBefore} taken`);
+    offDuty = false;
+    shift = 3;
+    for (let step = 0; step < 60 * 90; step++) tick();
+    check('shift robos: back before shift 4 the fleet leaves the road',
+      pRobos.cars().length === 0, `${pRobos.cars().length} still on`);
+    for (const c of pRobos.cars()) pTraffic.retireGuest?.(c);
+  }
 
   // The first robo-taxi of a race (`spawnNear`, main.js's first lock-on follow-cam): on the far half
   // of a lane straight into a rider's junction, set on that rider, and boarding them within a few

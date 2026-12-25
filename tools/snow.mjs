@@ -16,7 +16,7 @@ globalThis.window ??= { location: { search: '' } };
 
 const { createSnow, REFILL, TRACK_EXTENT, TRACK_RES } = await import('../src/game/snow.js');
 const { setSnow, propMaterial, SNOW_UNIFORMS } = await import('../src/util/geo.js');
-const { snowDayAtBoot, DAYS } = await import('../src/game/days.js');
+const { snowDayAtBoot, modeAtBoot, DAYS } = await import('../src/game/days.js');
 
 const results = [];
 const check = (name, pass, detail = '') => {
@@ -302,10 +302,14 @@ check('and never on a dry one', playSanta(false).santas === 0);
 const store = (mode, day) => ({ getItem: (k) => (k === 'simtaxi.mode' ? mode : JSON.stringify({ day, bank: 0, weeks: 0 })) });
 const sunday = DAYS.findIndex((d) => d.key === 'sun');
 check('Sunday is the Snow Day and no other day is', DAYS.every((d, i) => Boolean(d.snow) === (i === sunday)));
-check('it snows on a Story Sunday', snowDayAtBoot('', store('story', sunday)) && snowDayAtBoot('?day=sun', store('arcade', 0)));
-check('and not on Saturday, in Arcade, or with the week off', !snowDayAtBoot('', store('story', sunday - 1))
-  && !snowDayAtBoot('', store('arcade', sunday)) && !snowDayAtBoot('?days=classic', store('story', sunday))
+const kept = (q = '') => `?story=classic${q}`;
+check('it snows on a Story Sunday', snowDayAtBoot(kept(), store('story', sunday)) && snowDayAtBoot('?day=sun', store('arcade', 0)));
+check('and not on Saturday, in Arcade, or with the week off', !snowDayAtBoot(kept(), store('story', sunday - 1))
+  && !snowDayAtBoot(kept(), store('arcade', sunday)) && !snowDayAtBoot(kept('&days=classic'), store('story', sunday))
   && !snowDayAtBoot('?day=reset', store('story', sunday)));
+check('Play is Arcade whatever was picked last, until ?story=classic', modeAtBoot('', store('story', sunday)) === 'arcade'
+  && !snowDayAtBoot('', store('story', sunday)) && modeAtBoot(kept(), store('story', 0)) === 'story'
+  && modeAtBoot(kept(), store('arcade', 0)) === 'arcade' && modeAtBoot('?day=mon', store('arcade', 0)) === 'story');
 
 // --- The weather turning (game/weather.js) -------------------------------------------------------
 

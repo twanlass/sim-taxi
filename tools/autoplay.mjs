@@ -94,6 +94,10 @@ export function play(runSeed, citySeed,
     fares: FARES = 40, reaction: REACTION = 1.5, robbery: ROBBERY = true, loco: LOCO = false,
     // Extra options for createFareSystem — `tools/waves.mjs` plays Arcade survival through it.
     fareOptions = {},
+    // 'urgent' (the default): the most urgent rider it can make. 'nearest': the rider it can reach
+    // soonest — what a board with no rider clocks leaves to choose on (waves.js SHIFT_CLOCK), since
+    // a rider's destination is not shown until they are aboard.
+    pick: PICK = 'urgent',
   } = {}) {
   cityFor(citySeed);
   const traffic = createTraffic(makeRng(runSeed + 44), new THREE.Scene(), CARS);
@@ -153,6 +157,14 @@ export function play(runSeed, citySeed,
     const riding = fares.carrying();
     if (riding) return riding;
     let best = null;
+    if (PICK === 'nearest') {
+      let bestSecs = Infinity;
+      for (const f of fares.waitingAll()) {
+        const secs = chainSeconds(planOrigin(taxi), [f.target]);
+        if (secs !== null && secs < bestSecs) { bestSecs = secs; best = f; }
+      }
+      return best;
+    }
     for (const f of fares.waitingAll()) {
       if (best && f.timeLeft / f.limit >= best.timeLeft / best.limit) continue;
       if (feasible(f)) best = f;
@@ -206,7 +218,11 @@ export function play(runSeed, citySeed,
         const job = fares.directed();
         const stops = job ? (job.stage === 'riding' ? [job.target] : [job.target, job.dropoff]) : [];
         const left = stops.length ? chainSeconds(planOrigin(taxi), stops) : null;
-        behind = left !== null && taxi.route.length > 0 && left + LOCO_MARGIN > job.timeLeft;
+        // With no rider clocks there is nothing to be behind on but the shift's: hold it whenever
+        // there is somewhere to go.
+        behind = PICK === 'nearest'
+          ? taxi.route.length > 0
+          : left !== null && taxi.route.length > 0 && left + LOCO_MARGIN > job.timeLeft;
       }
       if (behind && !boost.state.held) boost.press();
       if (!behind && boost.state.held) boost.release();
