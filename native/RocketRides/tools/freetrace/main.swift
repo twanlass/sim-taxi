@@ -12,6 +12,8 @@ let args = CommandLine.arguments
 let net = try RoadNet.load(URL(fileURLWithPath: args[1]))
 cityNet = net
 let game = try GameData.load(URL(fileURLWithPath: args[2]))
+// The skate park (Data/people.json, beside game.json): free driving rides its ramps (`groundAt`).
+let park = (try? PeopleState.load(URL(fileURLWithPath: args[2]).deletingLastPathComponent().appendingPathComponent("people.json")))?.skatepark
 
 if args.count > 3 && args[3] == "--probes" {
     let c = FreeCollider(edges: game.edges, boxes: game.boxes, edgeReach: game.edgeReach, posts: game.posts, capsules: game.capsules,
@@ -68,7 +70,8 @@ if args.count > 3 && args[3] == "--camera" {
 
 struct Step { var f: Int; var stick: StickVector??; var pedal: String??; var live: Bool?; var staged: Bool? }
 struct BridgeStep { var f: Int; var phase: String; var barred: Bool; var angle: Double; var rate: Double }
-struct Script { var name: String; var seconds: Double; var start: (x: Double, z: Double, yaw: Double, v: Double)?; var steps: [Step]; var bridge: [BridgeStep] }
+struct Parked { var k: Int; var d: Int; var i: Int; var j: Int; var back: Double }
+struct Script { var name: String; var seconds: Double; var start: (x: Double, z: Double, yaw: Double, v: Double)?; var steps: [Step]; var bridge: [BridgeStep]; var cars: [Parked] = [] }
 
 func loadScripts(_ path: String) throws -> [Script] {
     let root = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path))) as! [[String: Any]]
@@ -90,7 +93,10 @@ func loadScripts(_ path: String) throws -> [Script] {
         }
         var start: (Double, Double, Double, Double)? = nil
         if let s = o["start"] as? [String: Any] { start = (d(s["x"]), d(s["z"]), d(s["yaw"]), d(s["v"])) }
-        return Script(name: o["name"] as! String, seconds: d(o["seconds"]), start: start, steps: steps, bridge: bridge)
+        let cars = (o["cars"] as? [[String: Any]] ?? []).map {
+            Parked(k: $0["k"] as! Int, d: $0["d"] as! Int, i: $0["i"] as! Int, j: $0["j"] as! Int, back: d($0["back"]))
+        }
+        return Script(name: o["name"] as! String, seconds: d(o["seconds"]), start: start, steps: steps, bridge: bridge, cars: cars)
     }
 }
 
@@ -171,7 +177,9 @@ func run(_ script: Script) -> String {
         locoHeld: { boost.isActive() && !taxi.staged },
         gasHeld: { boost.state.held && !taxi.staged },
         drawbridge: { bridge },
-        breakables: graveWall.map { FreeBreakables($0.breakables) })
+        breakables: graveWall.map { FreeBreakables($0.breakables) },
+        groundAt: { x, z in park.flatMap { skateHeight($0, x, z) } },
+        nearby: { traffic.cars })
     if let graveWall {
         freeDrive.onSmash = { hit in
             _ = graveWall.smash(hit.chunk, x: hit.x, z: hit.z, dx: hit.dx, dz: hit.dz, r: hit.r)
@@ -183,6 +191,14 @@ func run(_ script: Script) -> String {
         taxi.z = s.z
         taxi.yaw = s.yaw
         taxi.v = s.v
+    }
+    let others = traffic.cars.filter { $0 !== taxi }
+    for p in script.cars {
+        let car = others[p.k]
+        placeCar(car, p.d, p.i, p.j, p.back)
+        car.route = []
+        car.parked = true
+        car.v = 0
     }
 
     let dt = 1.0 / 60
@@ -223,6 +239,8 @@ func run(_ script: Script) -> String {
         let c = taxi.freeContact
         let p = traffic.taxiPose.position
         let qt = traffic.taxiPose.quaternion
+        let dbg = freeDrive.debug
+        let pil = dbg.pilot.map { "[\(r($0.ax)),\(r($0.az)),\($0.hold),\(r($0.offset))]" } ?? "null"
         let contact = c.map { "[\"\($0.kind)\",\(r($0.x)),\(r($0.z)),\(r($0.nx)),\(r($0.nz)),\(r($0.along))]" } ?? "null"
         out += "{\"f\":\(f),\"x\":\(r(taxi.x)),\"z\":\(r(taxi.z)),\"yaw\":\(r(taxi.yaw)),\"v\":\(r(taxi.v)),\"s\":\(r(taxi.s)),"
             + "\"lane\":\"\(taxi.lane.id)\",\"d\":\(taxi.d),\"i\":\(taxi.i),\"j\":\(taxi.j),"
@@ -239,7 +257,8 @@ func run(_ script: Script) -> String {
             + "\"knocks\":\(bridge?.stunt.knocks.count ?? 0),"
             + "\"hat\":[\(r(hat.coneTilt)),\(r(hat.bodyScale.xz)),\(r(hat.bodyScale.y))],"
             + "\"amb\":\(r(amb)),"
-            + "\"smash\":\(r(taxi.freeSmash)),\"wall\":\(graveWall?.chunks.filter { $0.alive }.count ?? 0)}\n"
+            + "\"smash\":\(r(taxi.freeSmash)),\"wall\":\(graveWall?.chunks.filter { $0.alive }.count ?? 0),"
+            + "\"pil\":\(pil),\"thr\":\(q(dbg.keep?.through)),\"fav\":\(dbg.favoured.map(r) ?? "null")}\n"
     }
     return out
 }

@@ -302,10 +302,19 @@ in the web's order, stepped at a fixed 1/60, over the baked network and **the ki
 - **Controls**: the HUD's own stick and pedals (`UI/ControlsView.swift`, slice 7). The interim
   layer that once made the left half of the screen a stick and the right half the pedals is gone:
   every touch the controls do not claim is the map's (see "The map in the hand" below).
-- **Proof**: `tools/freetrace.mjs` against `native/RocketRides/tools/freetrace`: twelve scripted drives
+- **Proof**: `tools/freetrace.mjs` against `native/RocketRides/tools/freetrace`: eighteen scripted drives
   (straight, corners, walls, drift, U-turns, Big Air, Mega Air over the drawbridge, reverse, the fog
-  edge, the graveyard wall on the gas and at a creep, hand-offs), every frame, worst difference 1.8e-15. The collider agrees with the live game on
-  3,710 distance probes. The frozen kit against the web's own frame at the bake: 4.68/255
+  edge, the graveyard wall on the gas and at a creep, hand-offs; and for the steering port the
+  corner pilot's turns, a car parked in the exit lane, both arches' railings, the skate park and
+  both bent junctions), every frame, the pilot's aim, the junction path lane assist follows and the
+  favoured side street included, worst difference 1.1e-13. Both sides hand the free drive the
+  traffic (`nearby`) and the park's ramps (`groundAt`, `Data/people.json`), and a script can park an
+  ambient car (`cars`). The six new scripts were added to `scripts.json` beside the twelve as they
+  were authored: `--write-scripts` re-drives the web for the three pilot-driven ones (`corners`,
+  `bigair`, `megaair`), and under the new steering `megaair`'s pilot stalls on the river wall in its
+  first second-and-a-half and records 4 steps instead of 276 (its laps assume a drawbridge on street 3,
+  which seed 296 does not have). The old steps still trace to 1.1e-13. The collider agrees with the
+  live game on 3,710 distance probes. The frozen kit against the web's own frame at the bake: 4.68/255
   (`-frozen 1`, `build/kit-web.png`).
 - **Approximated**: one baked city (seed 296) and one baked look; the traces drive a scripted
   drawbridge, not the real cycle; canvas-made textures (the garage's sign, a billboard) are blank.
@@ -2498,30 +2507,40 @@ sidestep in the sub-step loop, against the same `FreeCollider` and feeding the s
 `FreeTuning.cornerReach` is the web's 🎛 Corner nudge. Nothing new in `Data/game.json`: it reads only
 the collider. Written off the web in the cloud and not compiled there. Not ported: `?corners=classic`.
 
-## The corner pilot (port of `cornerPilot`)
+## The corner pilot and the steering port (port of #986)
 
-`FreeDrive.swift`'s `cornerPilot` is the web's line for line, run in the same place (after the turn
-detent, before the stick's spin) with the same speed scrub; `FreeTuning.pilot` is the web's
-🎛 Corner pilot. No `turnSteer` gate, because the port has no turn steering. Written off the web in
-the cloud and not compiled there. Not ported: `?pilot=classic`.
+The app steers as the web does since 2026-12-24 (PR 986): `FreeDrive.swift`'s `cornerPilot`,
+`chooseOpening`, `ownPathOpen`, `favourCorner`, `followThrough` and the rest are the web's line for
+line, run in the same places, and `FreeTuning`'s defaults are the web's. Traced: the freetrace scripts
+above (`pilotturns`, `exitcar`, `bridges`, `skate`, `bends`, `bendseast`), and
+`tools/errandtrace` still agrees (worst 1.4e-14). On by default, as on the web:
 
-**It ships off** (`FreeTuning.pilot` 0, 2026-12-24), and so does the turn detent (`turnDetent` 0, as
-on the web). This is the web's *first* pilot, the one that owned every turn; the web has since
-reworked it and the app has none of that yet, so the app turns with lane assist, the corner nudge and
-the stick. What the web has and the app still lacks, for the follow-up port:
-
-- **The new pilot** (`PILOT_LESS`): it steps in only while the stick's own swing would hit
-  something, hands back within 10° of the street, never asks for more than the street's heading,
-  finishes a let-go swing, and a new push takes over the frame it lands.
-- **The open-lane choice** (`?pilotgap`): it flies the own lane, the centre gap or the oncoming
-  lane, whichever is clear of traffic run forward to the taxi's arrival.
-- **The 90° preference** (`?favourturn`): a push between a side street and straight behind is the
+- **The corner pilot** (`pilot` 1, `PILOT_LESS`): it steps in only while the stick's own swing would
+  hit a wall or a car, owns the turn it starts until it is within 10° of the street, never asks for
+  more than the street's heading unless it is going round a car, finishes a let-go swing, and a new
+  push takes over on the frame it lands.
+- **The open lane** (`PILOT_RUN`): it flies its own lane, the centre gap or the oncoming lane,
+  whichever is clear of the traffic run forward to the taxi's arrival (`nearby`: `Game` hands it the
+  traffic's cars), and comes back once past. The web reads a road's `laneOffset` off its edge, which
+  `Data/sim.json` does not keep; the port reads the lane's `klass`. The two agree because every
+  arterial edge, and only those, is wider than `LANE`, and the generator makes no one-way street.
+- **The 90° preference** (`reverseCone` 23): a push between a side street and straight behind is the
   side street unless it is within 23° of behind.
-- **Bridge and river walls** (`?bridgewall`): the free-driving collider's walls at the drawn
-  railings, the drawbridge houses walled.
-- **The skate park** (`?skateride`): the bowl can be driven through.
-- **Junction following** (`?lanethrough`): hands off, lane assist follows the network's own path
-  through the Y and the V onto the road that carries on.
+- **Lane assist through the Y and the V** (`laneThrough` 1, `throughTurn`): hands off, it follows
+  the junction's own path onto the road that carries on. The web also counts a `skewed` node as bent;
+  `Data/sim.json` does not keep `skewed`, and every skewed node in the generator's cities has a curved
+  lane too, so the test is the same one.
+- **No turn detent** (`turnDetent` 0).
+- **The river's walls at the railings** (`bridgeWall` 1, `RAIL_WALL`): `FreeCollider` builds the
+  channel and the decks from `River.waterEdges`/`bridgeSpan`, so `Data/game.json` gains no field for
+  it; it gains the drawbridge's four counterweight houses as boxes (re-baked).
+- **The skate park ridden** (`skateRide` 1, `groundAt`): each wheel stands on `skateHeight`
+  (`Game/PeopleState.swift`, city/skatepark.js), followed at `SKATE_RATE`; the park's three boxes are
+  gone from `Data/game.json`, and its riders all get out of the taxi's way (`Skaters(ramps:)`).
+
+Not ported: the `?<feature>=classic` switches for any of these (`pilotown`, `pilotless`, `pilotgap`,
+`favourturn`, `lanethrough`, `turnassist`, `bridgewall`, `skateride`), the Drive panel's chips and
+`?driveviz=pilot`. `tools/peopletrace` runs the skaters without `ramps`, as the web trace does.
 
 ## Ledger
 
@@ -2626,6 +2645,7 @@ clone could not resolve the older commits.
 | `Game/RoadworkCrew.swift` | `src/game/roadwork.js` (`buildWorkers`), `src/geometry/person.js` | f18cf74e |
 | `Game/Flatbed.swift`, `Crate.swift`, `BoxSpill.swift` | `src/game/flatbed.js`, `src/geometry/crate.js`, `src/geometry/truckdoors.js`, `src/game/boxspill.js` | 07397d63 |
 | `Game/ArmBreak.swift`, `Drawbridge.swift` | `src/game/armbreak.js`, `src/game/drawbridge.js` | fe5505e6 |
+| `Game/FreeDrive.swift`, `FreeCollider.swift` (the steering port: the pilot, the opening, lane assist through the bends, the railings, the ridden park), `PeopleState.swift` (`skateHeight`), `Skaters.swift` (`ramps`), `Game.swift` (`nearby`, `groundAt`), `tools/freetrace` | `src/game/freedrive.js`, `src/city/skatepark.js` (`skateHeight`), `src/game/skaters.js` (`ramps`), `src/main.js` (`nearby`, `groundAt`, `drawbridgeHouses`), `tools/freetrace.mjs` | 7d6c9bd9 |
 | `Game/GraveWall.swift`, `GraveSmash.swift`, `WallBreak.swift`, `FreeCollider.swift` and `FreeDrive.swift` (`breakables`, the smash), `CrashWire.swift` (`wreckOnWall`), `tools/gamestate.mjs` (`graveWall`) | `src/city/graveyard.js` (`createWall`, `createStanding`, `lotSolids`), `src/city/graffiti.js` (`hideGraffiti`), `src/game/wallbreak.js`, `src/game/freedrive.js`, `src/main.js` (`smashGraveWall`, `knockGraveMarkers`, `wreckOnWall`, the wall's part of `resetRun`, `freeWallSparks`'s `wall`) | 87f45ece |
 | `Game/Fire.swift` | `src/game/fire.js`, `src/geometry/firetruck.js` (the ladder's numbers) | 07397d63 |
 | `Game/Garbage.swift` | `src/game/garbage.js`, `src/geometry/garbage.js` (the truck's numbers) | 07397d63 |

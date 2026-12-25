@@ -114,6 +114,28 @@ func surfaceAt(_ park: Skatepark, _ feature: String, _ u: Double) -> (h: Double,
     return (0, 0)
 }
 
+// The strip of floor down each long side that stays flat, and the funbox's width (city/skatepark.js).
+let RAMP_SIDE = 0.18
+private let BOX_W = 1.9
+
+/// city/skatepark.js `skateHeight`: the height a free-driven taxi's wheel stands at over (x, z) on the
+/// park, in world Y, or nil off the slab — the floor, the quarter pipes up their transitions to the
+/// deck, and the funbox on its own lane (FreeDrive.swift `groundAt`).
+func skateHeight(_ park: Skatepark, _ x: Double, _ z: Double) -> Double? {
+    let dx = x - park.x
+    let dz = z - park.z
+    let u = dx * park.U.x + dz * park.U.z
+    let v = dx * park.V.x + dz * park.V.z
+    if abs(u) > park.len / 2 || abs(v) > park.wid / 2 { return nil }
+    var h = 0.0
+    if abs(u) > park.transU {
+        if abs(v) <= park.wid / 2 - RAMP_SIDE { h = surfaceAt(park, "rail", u).h }
+    } else if let box = park.lanes.first(where: { $0.feature == "box" }), abs(v - box.v) <= BOX_W / 2 {
+        h = surfaceAt(park, "box", u).h
+    }
+    return SKATE_TOP_Y + h
+}
+
 // --- city/pond.js -------------------------------------------------------------------------------
 struct PondPlan: Decodable {
     let shape: String?
