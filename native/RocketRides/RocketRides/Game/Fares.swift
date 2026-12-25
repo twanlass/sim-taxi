@@ -477,7 +477,8 @@ struct FareState {
     var fares: [Fare] = []
     var elapsed = 0.0
     var money = 0.0
-    /// Spent at the garage: gone from the cash, still counted as earned.
+    /// Spent at the garage out of this run's till. Counted back in wherever the run is judged (the day's
+    /// target, the score): a player who buys a motor has still earned the money.
     var invested = 0.0
     var delivered = 0
     /// Riders let go on the kerb this run.

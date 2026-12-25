@@ -3651,7 +3651,9 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const held = world();
     const grip = { off: Math.hypot(held.x - kerb.x, held.z - kerb.z), up: held.y, snaps };
     let across = 0;
-    while (snaps === 0 && across < 60) { step(1); across += 1; }
+    const facing = new THREE.Quaternion();
+    while (snaps === 0 && across < 60) { facing.copy(standing.group.quaternion); step(1); across += 1; }
+    const snapTurn = facing.angleTo(standing.group.quaternion);
     const quiet = squashed;
     step(20);
     const kick = squashed;
@@ -3685,7 +3687,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       low = Math.min(low, p.y);
       near = Math.min(near, Math.hypot(p.x - drop.x, p.z - drop.z));
     }
-    return { taken, far, grip, across, quiet, kick, shut, lit, shown, follow: b.x - a.x, high: a.y,
+    return { taken, far, grip, across, snapTurn, quiet, kick, shut, lit, shown, follow: b.x - a.x, high: a.y,
       delivered, dark, low, near, frames, upright: standing.group.rotation.x === 0 };
   };
   const on = ride(true);
@@ -3698,6 +3700,9 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   check('the magnet lifts a rider off the kerb, yanks them over, and squashes when they hit it',
     on.grip?.snaps === 0 && on.grip.off < 1.5 && on.grip.up > 0.3 && on.across < 40 && on.kick < on.quiet - 0.05,
     `${on.grip?.off.toFixed(2)} off the kerb and ${on.grip?.up.toFixed(2)} up at 0.25 s, hit ${on.across} frames later, squash ${on.quiet?.toFixed(2)} then ${on.kick?.toFixed(2)}`);
+  // It once held the flight's own turn to the last frame and jumped to the hang on the hit.
+  check('a rider has turned to hang from the magnet by the time they reach it', on.snapTurn < 0.35,
+    `${on.snapTurn?.toFixed(2)} rad on the last frame`);
   check('at the drop-off the arc dies and the rider falls, walks to the kerb and is gone',
     on.delivered && on.dark && on.near < 0.1 && on.low > 0 && on.frames > 60 && on.frames < 60 * 4 && on.upright,
     `${(on.frames / 60).toFixed(1)} s, ended ${on.near?.toFixed(2)} from the kerb, lowest ${on.low?.toFixed(2)}`);

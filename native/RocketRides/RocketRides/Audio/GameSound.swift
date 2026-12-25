@@ -110,12 +110,12 @@ final class GameSound {
     }
 
     /// Every drawn frame, stepped or not (main.js L9159-9162): the pause holds the sound with the
-    /// world, and the radio ducks under the robber's line.
+    /// world, and the radio ducks under the robber's line and in the garage's shop.
     func display() {
         guard let game else { return }
         script?.step(game)
         sound.hold(game.paused)
-        let talking = game.story?.robberLineOpen ?? false
+        let talking = game.story?.robberLineOpen ?? false || game.shopOpen
         if talking != robberDucked { robberDucked = talking; sound.duckMusic(talking) }
     }
 

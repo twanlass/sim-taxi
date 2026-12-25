@@ -2688,6 +2688,7 @@ clone could not resolve the older commits.
 | `Game/IrisOut.swift` | `src/game/iris.js` | c0e48ea1 |
 | `Game/HitCue.swift` | `src/game/hitcue.js` | 7019369e |
 | `Game/TaxiDamage.swift`, `TaxiDamageRig.swift` | `src/game/taxidamage.js`, `src/geometry/damage.js`, `src/geometry/taxi.js` (`buildDamage`) | f18cf74e |
+| `Game/GarageVisit.swift`, `Platform/GarageShop.swift`, `Data/garage.html` | `src/game/garageshop.js`, `src/garage/` | f3dcb872 |
 | `Game/TaxiParts.swift`, `Game/TaxiMesh.swift` (`wear`), `tools/kit.mjs` (the fitted parts) | `src/geometry/taxiparts.js`, `src/geometry/streettaxi.js`, `src/geometry/taxi.js` (`setParts`) | f3dcb872 |
 | `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Goose.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/sparkles.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js` | 9cf009d1 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
@@ -3114,11 +3115,39 @@ sit where the new body has them. Checked in the cloud against the web's modules:
 
 Not drawn in the app, before or after this: the paint chips (`TaxiDamageRig.wear`) and the hit flash.
 
+## The garage shop (port of #984)
+
+**The room is the web's own page in a web view, not a Metal port.** It is 5,700 lines of its own lights,
+toolchest, invoice and tweens that the game never draws, and a second renderer for it would be drift from
+the first day. `node tools/garagebundle.mjs` builds `/garage/` into one file, `Data/garage.html` (1.45 MB,
+script, styles, fonts and pictures inside), with a few lines that turn `window.garage.open`'s hooks into
+messages. **Run it after any change to `src/garage/` and commit the file**: Xcode Cloud has no Node.
+
+- `Platform/GarageShop.swift` is game/garageshop.js with a `WKWebView` for the frame: warmed under the game
+  as the taxi turns in, brought over the whole window at the shut door, thrown away after the visit as the
+  web does on a phone. A page that has not come in 20 s, or whose process dies before it opens, sells the
+  repair and lets the car out; one that dies later ends the visit with what was paid for.
+- `Game/GarageVisit.swift` is what passes between them, and `Errands.shop` is main.js `onShop`.
+- **`Game.shopStock` is the switch.** Whoever has the taxi's parts sets it (closures over
+  `Game/Upgrades.swift`). With none, or on the Apple TV, which has no WebKit, a visit is the flat repair as
+  before. With one, an undamaged taxi may drive in, the door waits until the car has been clear of it
+  (`garageLeft`), and a tap on the garage still only answers a damaged one.
+- While the player is inside, `Game.shopOpen` holds the sim and the renderer both, and the radio ducks.
+- What the garage takes comes out of banked cash first and then the till, and `invested` counts it back into
+  the day's target, the score and the card (`RunFares.earned`).
+- The dice wait for the app: `onReroll` answers with a promise here, which the page awaits.
+- `ShopStock.flat` puts one price on everything, for the $1 switch.
+
+`openingtrace` drives a visit through the shop on both sides. The page ran a whole visit (dice, a purchase,
+leaving) in headless Chromium against a stand-in for the message handler. `GarageShop.swift` and
+`App.swift` have **never been compiled**, and the load time and memory on a phone are not measured:
+`[garage] built in … ms` in the log is the first one.
+
 ## The rest of the shop's parts (port of #995)
 
 The glove, the rider magnet, the ejector seat, the goose, the disco ball and the sombrero, and what all ten
-parts do to the drive. There is no shop in the app yet: `-parts glove,goose` (or `all`) puts them on, as
-`?parts=` does on the web.
+parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
+`all`) puts them on without a visit, as `?parts=` does on the web.
 
 | Web | App |
 |---|---|
@@ -3129,7 +3158,7 @@ parts do to the drive. There is no shop in the app yet: `-parts glove,goose` (or
 | `geometry/mirrorball.js` | `MirrorBall` in `PartsMesh.swift` |
 | `main.js`'s wiring | `PartsWire.swift` |
 
-**One call when a part changes: `game.parts?.wear()`,** after writing `game.parts!.owned` (a `TaxiParts`). It
+**One call when a part changes: `game.parts?.wear()`,** after changing `game.parts!.owned` (a `TaxiParts`). It
 calls `setTaxiFit` for the four looks above and hands the rest to the rig, the collisions and the drive.
 
 - **The coil and the goose's neck are bent on the CPU.** The kit holds both straight, and each frame's shape

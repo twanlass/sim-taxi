@@ -12,6 +12,15 @@ private let BUMP_SHAKE_PER_UNIT = 0.03
 /// `color('magnetZap')`.
 private let MAGNET_SPARK = colorHex(0x8FE3FF)
 
+extension ShopStock {
+    /// The garage's counter over the taxi's own parts. `wear` puts what is fitted on the car.
+    init(_ parts: TaxiParts, wear: @escaping () -> Void) {
+        func sold(_ s: TaxiParts.Showing) -> ShopOffer { ShopOffer(ids: s.ids, reroll: s.reroll) }
+        self.init(parts: { parts.parts() }, offer: { sold(parts.offer($0, $1)) }, reroll: { sold(parts.reroll($0)) },
+                  bill: { parts.bill($0, $1) }, fit: { parts.fit($0); wear() }, flat: { dollarStore() ? 1 : nil })
+    }
+}
+
 final class PartsWire {
     /// The parts on this taxi and what the garage sells it (game/upgrades.js). The shop's own.
     let owned: TaxiParts
@@ -64,6 +73,7 @@ final class PartsWire {
             fx = f
         }
         listen()
+        game.shopStock = ShopStock(owned) { [unowned self] in wear() }
     }
 
     // MARK: What is on the taxi

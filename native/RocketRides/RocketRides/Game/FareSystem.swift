@@ -994,8 +994,7 @@ final class FareSystem {
     /// `charge`, for the garage: what it takes still counts toward the target and the score.
     @discardableResult
     func invest(_ amount: Double) -> Double {
-        let taken = min(amount, state.money)
-        state.money -= taken
+        let taken = charge(amount)
         state.invested += taken
         return taken
     }

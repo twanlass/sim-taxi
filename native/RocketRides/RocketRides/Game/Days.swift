@@ -83,6 +83,13 @@ enum Days {
         return DAYS.indices.contains(index) && DAYS[index].snow
     }
 
+    /// Spend up to `amount` of what is banked; answers what came out.
+    static func spendBank(_ store: Store?, _ amount: Double) -> Double {
+        var save = read(store)
+        let taken = min(save.bank, max(0, amount))
+        if taken > 0 { save.bank -= taken; write(store, save) }
+        return taken
+    }
     static func resetWeek(_ store: Store?) { store?.removeItem(STORE_KEY) }
 
     /// Whether `money` clears `target`. A null target (the plain shift) always does.

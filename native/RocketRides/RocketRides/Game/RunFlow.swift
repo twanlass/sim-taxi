@@ -41,6 +41,8 @@ import Foundation
 /// `reset`, `crash`). FareSystem on the fares branch has all of these under `state`; adapt it there.
 protocol RunFares: AnyObject {
     var money: Double { get }
+    /// ...and what was spent at the garage out of it: what the run is judged on.
+    var earned: Double { get }
     var delivered: Int { get }
     var elapsed: Double { get }
     var strikes: Int { get }
@@ -427,6 +429,13 @@ final class RunFlow {
         return "Replay \(today.day.name)"
     }
 
+    /// main.js `bankedCash`: the cash banked by earlier days, where this run may spend it.
+    func bankedCash() -> Double {
+        guard let today, !today.pinned, runMode != "arcade" else { return 0 }
+        return Days.loadWeek(store).bank
+    }
+    func spendBank(_ amount: Double) -> Double { bankedCash() > 0 ? Days.spendBank(store, amount) : 0 }
+
     // main.js L5705: a cleared day banks its cash and moves the week on; a fail leaves the save alone.
     private func closeDay() -> String? {
         guard let today else { return nil }
@@ -720,7 +729,7 @@ final class RunFlow {
     // main.js L6446: offer the run to the table and build what the card needs to show it.
     private func collectScores() -> RunEndScores? {
         if !isRankedRun() { return nil }
-        let result = HighScores.recordRun(cash: fares.money, fares: Double(fares.delivered), seconds: fares.elapsed,
+        let result = HighScores.recordRun(cash: fares.earned, fares: Double(fares.delivered), seconds: fares.elapsed,
                                           shift: Difficulty.shiftFor(Double(fares.delivered)).name,
                                           store, scoreTable ?? HighScores.KEY)
         if result.entries.isEmpty { return nil }
@@ -732,13 +741,13 @@ final class RunFlow {
     private func submitArcadeRun() {
         if runMode != "arcade" || today != nil || shiftSeconds != nil { return }
         if !isRankedRun() || h.demoOn() { return }
-        if gameCenter?.submitArcadeScore(fares.money) == true { emit(.submittedArcadeScore(fares.money)) }
+        if gameCenter?.submitArcadeScore(fares.earned) == true { emit(.submittedArcadeScore(fares.earned)) }
     }
 
     /// The card's three rows (main.js L6521–6536).
     func runEndStats() -> [RunEndStat] {
         var stats = [
-            RunEndStat(label: "Cash", value: fares.money, format: { "$\(JS.numberString($0))" }),
+            RunEndStat(label: "Cash", value: fares.earned, format: { "$\(JS.numberString($0))" }),
             // Counts in tenths because the roll is integer, and floors at 1x.
             RunEndStat(label: "Max combo", value: (h.comboBest() * 10 + 0.5).rounded(.down), format: { formatMult(max(1, $0 / 10)) }, reveal: .type),
         ]
@@ -763,7 +772,7 @@ final class RunFlow {
     private func updateHudNow(_ openingDone: Bool) {
         showShiftClock(fares.shiftLeft)
         showWaveHud()
-        showDayGoal(fares.money)
+        showDayGoal(fares.earned)
         if !dayAnnounced && runBegun && !fares.gameOver && openingDone { announceDay() }
         if fares.gameOver && runEndCard == nil {
             // Every ending holds the card while its own closing beat plays. Wall clock.
