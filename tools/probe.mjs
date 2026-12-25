@@ -3875,11 +3875,24 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
   // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
   {
-    const { PARTS, OFFER, REPAIR_ID, TEST_PRICE, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { PARTS, OFFER, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
     check('garage: a repair is free on a whole car and dearer the worse it is',
       repairPrice(1) === 0 && repairPrice(0.9) > 0 && repairPrice(0.1) > repairPrice(0.9), `$${repairPrice(0.9)} to $${repairPrice(0)}`);
+    {
+      const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+      const set = (raw) => Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => raw } });
+      const prices = () => [partPrice('engine'), rerollPrice(3), repairPrice(0.2), repairPrice(1)];
+      set('{"dollarStore":true}');
+      const cheap = prices();
+      set('{"dollarStore":false}');
+      const real = prices();
+      if (had) Object.defineProperty(globalThis, 'localStorage', had); else delete globalThis.localStorage;
+      check('garage: the $1 store sells everything for $1, and switching it off puts the prices back',
+        String(cheap) === '1,1,1,0' && real[0] === PARTS.find((p) => p.id === 'engine').cost && real[1] > 1 && real[2] > 1,
+        `${cheap} / ${real}`);
+    }
     check('garage: every part has its own id, a price, a kind and two short lines',
       new Set(PARTS.map((p) => p.id)).size === PARTS.length
       && PARTS.every((p) => p.cost > 0 && p.kind in OFFER && p.does.length === 2 && p.does.every((d) => d.length <= 16)));
@@ -3919,7 +3932,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const rolled = shop.reroll(dice);
     check('garage: one offer stands for the whole break, and each roll of the dice costs more',
       String(up.ids) === String(again.ids) && up.reroll === rerollPrice(0)
-      && (rolled.reroll === null || rolled.reroll === rerollPrice(1)) && (TEST_PRICE !== null || rerollPrice(1) > rerollPrice(0)));
+      && (rolled.reroll === null || rolled.reroll === rerollPrice(1)) && rerollPrice(1) > rerollPrice(0));
     shop.fit([rolled.ids[0]]);
     check('garage: a part that was bought is off the invoice', !shop.offer('shift 1', dice).ids.includes(rolled.ids[0]));
     shop.clear();

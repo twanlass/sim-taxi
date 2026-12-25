@@ -871,12 +871,13 @@ grown past the shoulders with a bedroll wider than the head it was invisible at 
 
 ## The week
 
-**The title has two ways in** (Tyler, 2026-11-04): **Story** plays the week below, and **Arcade** is
-the endless run — no clock, no target, ended only by a wreck, a bust or the rating, ranked on the
-endless score table. The pick is remembered on the device (`simtaxi.mode`), so Play again plays the
-same mode (`chooseMode` in main.js). Demo mode keeps the one Play. `?modes=classic` is the one Play.
-In the iOS app, an Arcade run's cash also goes to a Game Center leaderboard, all-time, opened from
-**Scores** on the title menu ([ios.md](ios.md#game-center)).
+**Story is off the title** (Tyler, 2026-12-25): the menu has one **Play**, and it is Arcade's
+[shifts](#survival-waves), ended by a missed quota, a wreck or a bust and ranked on the endless score
+table (`modeAtBoot` in `game/days.js`). The dispatch story before the first run stays. `?story=classic`
+brings back the two ways in, **Story** (the week below) and **Arcade**, with the pick remembered on the
+device (`simtaxi.mode`), and `?day=mon` plays that day of Story. The week's code goes once the shifts
+have proved themselves. In the iOS app, an Arcade run's cash also goes to a Game Center leaderboard,
+all-time, opened from **Scores** on the title menu ([ios.md](ios.md#game-center)).
 
 **The game is a week of days, and each day is one shift** (`game/days.js`, Tyler, 2026-10-31). A
 day has its own clock, an **earnings target**, a floor on [the difficulty ramp](difficulty.md)
@@ -5257,8 +5258,9 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **The chameleon is patience and not a fare multiplier.** A multiplier pays for itself, which makes
   buying it first the only right answer.
 
-**All of the prices are a first guess** and the first thing to tune. `TEST_PRICE` in `game/upgrades.js`
-puts one price on every part and roll for testing.
+**All of the prices are a first guess** and the first thing to tune. For testing, the **$1 store** row on the settings
+page (hidden until five taps on the heading) makes every part, roll and repair $1 (`dollarStore` in
+`game/upgrades.js`). A run with it on is never ranked.
 
 **Who pays.** In Story the wallet is the cash banked by earlier days plus this shift's, and the bank
 goes first. Money spent out of the shift still counts toward the day's target and the score
