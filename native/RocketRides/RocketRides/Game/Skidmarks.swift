@@ -33,6 +33,9 @@ private let HEAD_RAMP: [Double] = [0.3, 0.55, 0.8]
 private let TAIL_RAMP: [Double] = [0.3, 0.55, 0.8]
 private let TAIL_EASE = 4.0
 
+/// skidmarks.js `MARK_Y`: where a mark lies on the road, just clear of the road markings.
+let MARK_Y = 0.035
+
 final class SkidMarks {
     let name: String
     let MAX_MARKS: Int
@@ -102,7 +105,9 @@ final class SkidMarks {
     }
 
     /// One mark at (x, z) along `yaw`. `colour` (linear) overrides the pool's tint for this mark.
-    func add(_ x: Double, _ z: Double, _ yaw: Double, _ strength: Double = 1, colour: V3? = nil) {
+    /// `y` is the surface it lies on plus its lift (skidmarks.js `MARK_Y` on the road; a lawn's for
+    /// the turf tracks, a kerb up).
+    func add(_ x: Double, _ z: Double, _ yaw: Double, _ strength: Double = 1, colour: V3? = nil, y: Double = MARK_Y) {
         let before = predecessor(x, z)
         let slot = next
         next = (next + 1) % MAX_MARKS
@@ -132,7 +137,7 @@ final class SkidMarks {
         for a in ALONG {
             for c in ACROSS {
                 positions[p] = Float(x + fx * a * halfL + rx * c * halfW); p += 1
-                positions[p] = 0.035; p += 1
+                positions[p] = Float(y); p += 1
                 positions[p] = Float(z + fz * a * halfL + rz * c * halfW); p += 1
             }
         }

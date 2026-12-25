@@ -14,7 +14,7 @@
  * Playwright on NODE_PATH. `--list` prints the tree instead of writing it.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame, lookState, dumpScene, writeRRSC, readRRSC } from './rrsc.mjs';
+import { openGame, lookState, dumpScene, writeRRSC, readRRSC, graft } from './rrsc.mjs';
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -367,70 +367,3 @@ async function signatures(page, under = null) {
   }, under);
 }
 
-/**
- * Copies subtrees of other dumps into `dump` (header and blob as `dumpScene` returns them),
- * under a new hidden top-level group `name`: their nodes, their draws, and only the bytes those
- * draws read. Answers how many draws went in.
- */
-function graft(dump, parts, name) {
-  const h = dump.header;
-  const chunks = [dump.blob];
-  let size = chunks[0].length;
-  const put = (buf) => {
-    const at = size;
-    chunks.push(buf);
-    size += buf.length;
-    const pad = (4 - (size % 4)) % 4;
-    if (pad) { chunks.push(Buffer.alloc(pad)); size += pad; }
-    return at;
-  };
-  const group = h.nodes.length;
-  h.nodes.push({ name, type: 'Group', parent: -1, position: [0, 0, 0], quaternion: [0, 0, 0, 1], scale: [1, 1, 1],
-    visible: false, renderOrder: 0, draw: null, baked: false });
-  let added = 0;
-  for (const { header: sh, blob, root } of parts) {
-    const geoMap = new Map();
-    const texMap = new Map();
-    const copy = (off, bytes) => put(Buffer.from(blob.subarray(off, off + bytes)));
-    const geometry = (gi) => {
-      if (geoMap.has(gi)) return geoMap.get(gi);
-      const g = sh.geometries[gi];
-      const n = g.vertices;
-      const out = { ...g, position: copy(g.position, n * 12), normal: copy(g.normal, n * 12), color: copy(g.color, n * 12),
-        index: copy(g.index, g.indices * 4) };
-      if (g.uv != null) out.uv = copy(g.uv, n * 8);
-      if (g.wall != null) out.wall = copy(g.wall, n * 4);
-      if (g.mat != null) out.mat = copy(g.mat, n * 16);
-      geoMap.set(gi, h.geometries.length);
-      h.geometries.push(out);
-      return h.geometries.length - 1;
-    };
-    const texture = (ti) => {
-      if (ti == null) return ti;
-      if (texMap.has(ti)) return texMap.get(ti);
-      const t = sh.textures[ti];
-      h.textures.push({ ...t, offset: copy(t.offset, t.width * t.height * 4) });
-      texMap.set(ti, h.textures.length - 1);
-      return h.textures.length - 1;
-    };
-    // Nodes are in traversal order, a parent before its children, so one pass maps the subtree.
-    const nodeMap = new Map([[root, -2]]);
-    sh.nodes.forEach((n, i) => {
-      if (i !== root && !nodeMap.has(n.parent)) return;
-      const at = h.nodes.length;
-      nodeMap.set(i, at);
-      const node = { ...n, parent: i === root ? group : nodeMap.get(n.parent), draw: null };
-      h.nodes.push(node);
-      if (n.draw == null || n.baked) return;
-      const d = sh.draws[n.draw];
-      const draw = { ...d, top: name, node: at, geometry: geometry(d.geometry), map: texture(d.map), alphaMap: texture(d.alphaMap) };
-      if (d.instanceMatrix != null) draw.instanceMatrix = copy(d.instanceMatrix, d.instances * 64);
-      if (d.instanceColor != null) draw.instanceColor = copy(d.instanceColor, d.instances * 12);
-      node.draw = h.draws.length;
-      h.draws.push(draw);
-      added += 1;
-    });
-  }
-  dump.blob = Buffer.concat(chunks, size);
-  return added;
-}
