@@ -59,6 +59,20 @@ for (const name of inTable) {
   check(inCode.has(name), `params: ?${name} is in docs/params.md but nothing in src/ reads it`);
 }
 
+// Every classic toggle says where the native app stands on the default it describes, so a feature
+// that lands on the web alone is on the app's to-do list the day it merges (Tyler, 2026-12-25).
+{
+  const NATIVE = new Set(['ported', 'web only', 'n/a']);
+  const section = table.split('## Classic toggles')[1]?.split('\n## ')[0] ?? '';
+  const rows = section.split('\n').filter((l) => /^\|\s*`\?/.test(l));
+  check(rows.length > 0, 'params: no rows found under "Classic toggles"');
+  for (const row of rows) {
+    const cells = row.split(/(?<!\\)\|/).map((c) => c.trim());
+    const name = /`\?([^`]*)`/.exec(cells[1])?.[1];
+    check(NATIVE.has(cells[4]), `params: ?${name} has no Native column (ported / web only / n/a): "${cells[4] ?? ''}"`);
+  }
+}
+
 // --- 2. Links between the docs ----------------------------------------------------------------
 // GitHub's heading slug: lowercase, punctuation other than `-` and `_` dropped, spaces to `-`,
 // repeats numbered. Code spans keep their text.
