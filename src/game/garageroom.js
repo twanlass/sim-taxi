@@ -499,9 +499,10 @@ export function createGarageVisit({
     }
     pose();
 
-    // Hurt enough to smoke, unless that is what is being tried on.
+    // Hurt enough to smoke, unless something is being tried on: the plume stands right where the motor goes.
+    const bare = on === null || (on === REPAIR_ID && bill.quietRepair);
     smokeIn -= dt;
-    if (visit.health < 0.75 && on !== REPAIR_ID && smokeIn <= 0) {
+    if (visit.health < 0.75 && bare && smokeIn <= 0) {
       smokeIn = 0.16;
       puff(1.3, 1.45, (rand() - 0.5) * 0.5, 0.3, grey, 1.3);
     }

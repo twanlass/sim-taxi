@@ -6,9 +6,10 @@ import { usd } from './garagebill.js';
  * (Tyler, 2026-12-25): swipe through them and the taxi tries each one on. Same calls as the invoice it
  * replaces (game/garagebill.js, `?garageui=bill`), so the room does not know which it has.
  *
- * A visit opens on the repair, in the middle of the hand, with the useful parts one way and the fun ones
- * the other: on a phone held sideways that is every card on the screen at once. The one in the middle is
- * what is being tried on, and the only one with a button: a swipe never spends anything.
+ * **The parts are dealt face down** and turn over as each reaches the middle: "a little discovery is fun"
+ * (Tyler). The repair is first and always up, the dice are last, and a roll deals new ones and runs the hand
+ * back to the start of them. The card in the middle is what is being tried on, and the only one with a
+ * button: a swipe never spends anything.
  *
  * The pictures are the taxi's own parts, shot by tools/shopcards.mjs.
  */
@@ -19,10 +20,10 @@ const DICE = 'dice';
 
 const COLORS = {
   paper: '#f3e4bd', ink: '#1d2f57', soft: '#3b4f7c', red: '#d92d20', redInk: '#b3200f', off: '#d3c193', offInk: '#5a4d2a',
-  useful: '#2f66c9', fun: '#8a4bc9', repair: '#e39a2d', dice: '#2c3a5c',
+  useful: '#2f66c9', fun: '#8a4bc9', repair: '#e39a2d', dice: '#2c3a5c', taxi: '#f7bd1c',
 };
 /** A card as laid out; the ones either side are the same card, smaller. */
-const CARD = { w: 140, h: 178, side: 0.66 };
+const CARD = { w: 140, h: 190, side: 0.66 };
 /** What the room should fit beside the cards, in world units: closer than the invoice left it. */
 const FRAME = { wide: 7, tall: 5.7, y: 2.72 };
 const SETTLE = 110;       // ms a card has to stay in the middle before the taxi tries it on
@@ -43,13 +44,23 @@ const CSS = `
 #garage-ui .gc-hand { position: absolute; left: 50%; bottom: 0; width: 0; height: 0; transition: translate .5s cubic-bezier(.2,1,.3,1); }
 #garage-ui.away .gc-hand { translate: 0 260px; transition: translate .28s ease-in; }
 #garage-ui.away .gc-cash, #garage-ui.away .gc-exit { opacity: 0; }
-#garage-ui .gc-card { position: absolute; left: ${-CARD.w / 2}px; bottom: 0; width: ${CARD.w}px; height: ${CARD.h}px; box-sizing: border-box; padding: 6px;
-  border-radius: 13px; background: ${COLORS.paper}; box-shadow: 0 3px 0 rgba(10, 21, 38, .4), 0 0 0 1px rgba(10, 21, 38, .25); transform-origin: 50% 100%; will-change: transform;
+#garage-ui .gc-card { position: absolute; left: ${-CARD.w / 2}px; bottom: 0; width: ${CARD.w}px; height: ${CARD.h}px; transform-origin: 50% 100%; will-change: transform; }
+#garage-ui .gc-body { position: relative; width: 100%; height: 100%; box-sizing: border-box; padding: 6px;
+  border-radius: 13px; background: ${COLORS.paper}; box-shadow: 0 3px 0 rgba(10, 21, 38, .4), 0 0 0 1px rgba(10, 21, 38, .25);
   display: flex; flex-direction: column; align-items: center; text-align: center; }
+#garage-ui .gc-back { position: absolute; inset: 0; box-sizing: border-box; border: 6px solid ${COLORS.paper}; border-radius: 13px; opacity: 0; pointer-events: none;
+  background: repeating-conic-gradient(${COLORS.ink} 0 25%, ${COLORS.taxi} 0 50%) 50% 50% / 32px 32px; }
+#garage-ui .gc-back::after { content: '?'; position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%;
+  background: ${COLORS.paper}; color: ${COLORS.ink}; font-size: 52px; line-height: 76px; font-weight: 700; }
+#garage-ui .gc-card.down .gc-back { opacity: 1; pointer-events: auto; }
+#garage-ui .gc-card.flip .gc-body { animation: gc-flip .34s ease-in-out; }
+#garage-ui .gc-card.flip .gc-back { animation: gc-gone .34s step-end; }
+@keyframes gc-flip { 50% { transform: perspective(600px) rotateY(90deg); } }
+@keyframes gc-gone { 0% { opacity: 1; } 50% { opacity: 0; } }
 #garage-ui .gc-art { position: relative; width: 100%; height: 86px; flex: none; border-radius: 8px; }
 #garage-ui .gc-art img { position: absolute; left: 50%; top: 50%; width: 92px; height: 92px; margin: -46px 0 0 -46px; pointer-events: none; }
 #garage-ui .gc-name { margin-top: 4px; font-size: 16px; line-height: 19px; font-weight: 700; letter-spacing: -.3px; white-space: nowrap; }
-#garage-ui .gc-does { font-size: 11px; line-height: 14px; font-weight: 500; color: ${COLORS.soft}; white-space: nowrap; }
+#garage-ui .gc-does { font-size: 11px; line-height: 13px; font-weight: 500; color: ${COLORS.soft}; height: 26px; display: flex; align-items: center; text-wrap: balance; }
 #garage-ui .gc-does.warn { color: ${COLORS.redInk}; font-weight: 700; }
 #garage-ui .gc-buy { width: 100%; height: 38px; margin-top: auto; border-radius: 8px; font-size: 17px; font-weight: 700; background: none; color: ${COLORS.ink}; }
 #garage-ui .gc-card:not(.mid) .gc-buy { font-size: 25px; pointer-events: none; outline: 0; }
@@ -107,6 +118,8 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
   let last = 0;
   let open = false;
   let counting = 0;
+  let dealt = [];        // the parts on offer, and which of them have been turned over
+  const seen = new Set();
   let paidNow = false;
   const middle = () => Math.max(0, Math.min(cards.length - 1, Math.round(at)));
   const go = (i) => { to = Math.max(0, Math.min(cards.length - 1, i)); };
@@ -117,10 +130,12 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
       const el = document.createElement('div');
       el.className = 'gc-card';
       const kind = partOf(id)?.kind ?? id;
-      el.innerHTML = `<div class="gc-art" style="background:${COLORS[kind]}"><img alt="" src="${picture(id)}"><div class="gc-stamp" hidden>PAID</div></div>
-        <div class="gc-name"></div><div class="gc-does"></div><button type="button" class="gc-buy"></button>`;
+      const down = kind !== id && !seen.has(id);
+      el.classList.toggle('down', down);
+      el.innerHTML = `<div class="gc-body"><div class="gc-art" style="background:${COLORS[kind]}"><img alt="" src="${picture(id)}"><div class="gc-stamp" hidden>PAID</div></div>
+        <div class="gc-name"></div><div class="gc-does"></div><button type="button" class="gc-buy"></button><div class="gc-back"></div></div>`;
       hand.append(el);
-      return { id, el, row: null };
+      return { id, el, down, row: null };
     });
   }
 
@@ -138,7 +153,7 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
   }
   function words() {
     const mid = middle();
-    cards.forEach(({ el, row, id }, i) => {
+    cards.forEach(({ el, row, id, down }, i) => {
       if (!row) return;
       const { name, does, price, sold, warn, have } = row;
       const short = price !== null && price > have;
@@ -153,12 +168,21 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
       b.textContent = price === null || sold ? (i === mid ? done : '✓')
         : i !== mid ? usd(price) : short ? `${usd(price - have)} short` : `${id === DICE ? 'Roll' : id === REPAIR_ID ? 'Repair' : 'Buy'}  ${usd(price)}`;
       b.tabIndex = i === mid ? 0 : -1;
-      el.setAttribute('aria-label', `${name}, ${price === null ? done : usd(price)}. ${line.textContent}`);
+      el.setAttribute('aria-label', down ? 'A card face down' : `${name}, ${price === null ? done : usd(price)}. ${line.textContent}`);
     });
+  }
+  /** Turn a card over. */
+  function turn(card) {
+    if (!card.down) return;
+    card.down = false;
+    seen.add(card.id);
+    card.el.classList.remove('down');
+    card.el.classList.add('flip');
+    words();
   }
   function buy() {
     const card = cards[middle()];
-    if (!card?.row || paidNow || card.row.price === null || card.row.sold) return;
+    if (!card?.row || card.down || paidNow || card.row.price === null || card.row.sold) return;
     if (card.row.price > card.row.have) { shake(); return; }
     if (card.id === DICE) { onRoll(); return; }
     ask(card.id);
@@ -265,7 +289,10 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
       if (middle() !== was) { changed = now; words(); }
       lay();
       if (root.classList.contains('away')) return;
-      if (!paidNow && cards.length && now - changed > SETTLE) ask(cards[middle()].id);
+      if (!paidNow && cards.length && now - changed > SETTLE) {
+        turn(cards[middle()]);
+        ask(cards[middle()].id);
+      }
       pad();
     },
     open(isOpen) {
@@ -284,21 +311,23 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
     place(w, h, safe) {
       k = Math.min(1.5, Math.max(0.8, w > h ? h / 393 : Math.min(1.25, w / 330)));
       edge = 8 + Math.max(0, safe.bottom - 6);
-      return { x: 0, y: w > h ? 0 : safe.top + 40, w, h: h - (CARD.h * 0.8) * k - edge - (w > h ? 0 : safe.top + 60) };
+      return { x: 0, y: w > h ? 0 : safe.top + 40, w, h: h - (CARD.h * 0.76) * k - edge - (w > h ? 0 : safe.top + 60) };
     },
     /** As the invoice's: `rows` is the repair and then the parts for sale. */
     draw({ rows, cash: have, roll, paid }) {
       const [fix, ...parts] = rows;
-      const cut = Math.ceil(parts.length / 2);
-      const order = [...parts.slice(0, cut), fix, ...parts.slice(cut)];
+      const order = [fix, ...parts];
       const ids = [...order.map((r) => r.id), DICE];
       if (ids.join() !== cards.map((c) => c.id).join()) {
         const fresh = !cards.length;
-        const stay = cards[middle()]?.id;
+        // Coming back to the same offer, less what was bought, finds it as it was left; a new one is face down.
+        if (!parts.every((r) => dealt.includes(r.id))) seen.clear();
+        dealt = parts.map((r) => r.id);
         build(ids);
-        // The repair stands in the middle of the hand, and is where a visit starts.
-        at = to = Math.max(0, ids.indexOf(fresh ? REPAIR_ID : stay));
-        if (!fresh) asked = null;
+        at = fresh ? 0 : ids.length - 1;
+        to = fresh ? 0 : 1;
+        asked = null;
+        changed = performance.now();
       }
       const dice = { id: DICE, name: 'Roll again', does: [roll === null ? "That's all we've got" : 'Four other parts'], price: roll, sold: false, warn: null };
       cards.forEach((c, i) => { c.row = { ...(order[i] ?? dice), have }; });

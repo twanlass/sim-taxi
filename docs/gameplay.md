@@ -5230,8 +5230,9 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
 - The smoke is the room's own round puffs. The street's dust is faceted and see-through, which is right at
   8 px and looked like broken glass at 80. The taxi's yellow outline is off in here, or it would draw the car
   through them.
-- **The menu is a hand of cards** (`game/garagecards.js`), page elements over the picture. A visit opens on the
-  repair, useful parts one way and fun ones the other, so a phone held sideways shows all six cards at once. The
+- **The menu is a hand of cards** (`game/garagecards.js`), page elements over the picture. The
+  repair is first, the four parts are face down until each reaches the middle, and the dice are last; a roll deals
+  four more and runs the hand back to the first of them. The
   repair is the one card that shows nothing on the way past: its three seconds of work play once it is paid
   for, and the damage goes inside the cloud. A drag above the cards turns the car. The pictures are the
   taxi's own parts, shot by `tools/shopcards.mjs` into `assets/garage/`; run it again when a part changes.
