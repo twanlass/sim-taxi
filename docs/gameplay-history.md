@@ -1521,6 +1521,18 @@ the thumb did, refilled by drop-offs, packages, gas stations and long drifts. Ty
 worry that a fixed burst loses the feathering a hold gives ("agree. let's go back to the way loco
 was"), and asked for brake, gas and Loco in one row instead.
 
+## Joystick mode's any-press handbrake (2026-11-29)
+
+The handbrake drift first took the brake going down — tapped or held, any length — as the
+handbrake, from the first frame: the car slid, held its speed under the pedal, and back on the gas
+it kicked once the corner had swung 30°. Tyler's gesture for it was "gas into a turn, at least 30
+degree, tap hand brake, hit gas again", after the tap drift below "feels finicky / hard to land".
+It made the brake useless for anything else mid-corner: a dab to scrub speed into a turn kept the
+speed and boosted out of it. On 2026-12-21 Tyler split the two — "a short brake tap and then gas to
+not be a boost (make it easy to corner and control speed). A long brake hold (a drift) and then gas
+gets you a drift boost" — and a press let go inside 0.2s (`DRIFT_HOLD_MIN`) became a plain brake.
+The 🎛 panel's *Drift hold* at 0 puts the any-press handbrake back.
+
 ## Joystick mode's tap drift (2026-11-29, same day)
 
 The free-driving drift was first the game's own gesture: steering at speed, a quick tap of the brake
