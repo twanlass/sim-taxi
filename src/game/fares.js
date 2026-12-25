@@ -1019,7 +1019,7 @@ export const waitingTargets = (slot) => [slot.passenger.group, slot.marker.group
  *                  Read per call, since the set moves every time a package is collected.
  */
 export function createFareSystem(rng, scene, {
-  reserved = () => [], judgeRun = () => ({ runs: [], mult: 1 }), rating = true, risingOdds = true, alwaysRob = BANK_ROBBER_ALWAYS, forceRob = () => false, forceBank = () => false,
+  reserved = () => [], judgeRun = () => ({ runs: [], mult: 1 }), rating = true, god = false, risingOdds = true, alwaysRob = BANK_ROBBER_ALWAYS, forceRob = () => false, forceBank = () => false,
   // Is Santa about today (see SANTA_PAYOUT)? main.js answers it from the day; the tools leave him out.
   santaOn = () => false,
   quest = questMark,
@@ -2640,9 +2640,10 @@ export function createFareSystem(rng, scene, {
         // An ordinary rider running out, on the kerb or aboard: a strike, and the board carries on
         // exactly as it does for a missed VIP — they storm off (out of the cab, if they were in it)
         // and the taxi is freed. The third one falls through to the ending below. See MAX_STRIKES.
-        if (race()) waves()?.struck();
-        if (state.strikes + 1 < MAX_STRIKES) {
-          state.strikes += 1;
+        // `?god` (main.js): they storm off all the same, and it is never counted.
+        if (race() && !god) waves()?.struck();
+        if (god || state.strikes + 1 < MAX_STRIKES) {
+          if (!god) state.strikes += 1;
           const missed = state.fares.indexOf(fare);
           if (missed !== -1) state.fares.splice(missed, 1);
           beginBail(fare, taxiCar);

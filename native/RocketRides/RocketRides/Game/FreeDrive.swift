@@ -137,6 +137,75 @@ func nudgeRoundPosts(_ x: Double, _ z: Double, _ m: XZ?, _ step: Double, _ R: Do
     }
     return XZ(x: ox, z: oz)
 }
+// Corners the body is about to clip are steered round, not snagged on — game/freedrive.js
+// `nudgeRoundCorners`. Within `CORNER_LOOK` of where the body would touch, a sidestep of at most
+// `cornerReach` that puts its line clear for `CORNER_PAST` beyond is taken at the columns' steady rate,
+// done `CORNER_EARLY` short of the contact. A wall with no clear line in reach is the wall model's.
+let CORNER_LOOK = 6.0
+let CORNER_PAST = 4.0
+let CORNER_MARGIN = 0.05
+let CORNER_REACH = 1.1
+private let CORNER_GLANCE = 0.3
+private let CORNER_EARLY = 1.0
+private let CORNER_STEP = 0.4
+private let CORNER_SIDE_STEP = 0.1
+
+/// game/freedrive.js `nudgeRoundCorners`: the offset that takes a body of radius `R` at (x, z), moving
+/// along the unit `m` by `step` this sub-step, round a corner of the collider it is about to clip.
+func nudgeRoundCorners(_ x: Double, _ z: Double, _ m: XZ, _ step: Double, _ R: Double, _ f: FreeCollider,
+                       reach: Double = CORNER_REACH) -> XZ {
+    let none = XZ(x: 0, z: 0)
+    if reach <= 0 { return none }
+    if f.distance(x, z) < R + CORNER_MARGIN * 0.5 { return none }
+    var t: Double? = nil
+    var a = CORNER_STEP
+    while a <= R + CORNER_LOOK {
+        if f.distance(x + m.x * a, z + m.z * a) < R { t = a; break }
+        a += CORNER_STEP
+    }
+    guard let t else { return none }
+    guard let n = f.normal(x + m.x * t, z + m.z * t), -(n.x * m.x + n.z * m.z) >= CORNER_GLANCE else { return none }
+    func clear(_ o: Double) -> Bool {
+        let ox = -m.z * o
+        let oz = m.x * o
+        var a = 0.0
+        while a <= t + CORNER_PAST {
+            if f.distance(x + ox + m.x * a, z + oz + m.z * a) < R + CORNER_MARGIN { return false }
+            a += CORNER_STEP
+        }
+        return true
+    }
+    var want: Double? = nil
+    var o = CORNER_SIDE_STEP
+    while o <= reach + 1e-9 && want == nil {
+        let r = clear(o)
+        let l = clear(-o)
+        if r && l {
+            want = f.distance(x - m.z * (o + R), z + m.x * (o + R)) >= f.distance(x + m.z * (o + R), z - m.x * (o + R)) ? o : -o
+        } else if r { want = o } else if l { want = -o }
+        o += CORNER_SIDE_STEP
+    }
+    guard let want else { return none }
+    let take = t - CORNER_EARLY > step ? step / (t - CORNER_EARLY) : 1
+    return XZ(x: -m.z * want * take, z: m.x * want * take)
+}
+
+// The corner pilot — game/freedrive.js `PILOT_*` / `cornerPilot`: once the stick is on a street
+// `PILOT_FROM`–`PILOT_TO` off the way the car is going, steer for a point down that street's nearest
+// lane (pure pursuit), hold the street the car is on while the way there is shut (unless the stick's
+// own line is open), and scrub to the speed the arc allows.
+private let PILOT_FROM = 30 * Double.pi / 180
+private let PILOT_TO = 135 * Double.pi / 180
+private let PILOT_STICK = 35 * Double.pi / 180
+private let PILOT_LOOK = 1.0
+private let PILOT_AIM_MIN = 6.0
+private let PILOT_KEEP = 60 * Double.pi / 180
+private let PILOT_REACH = 14.0
+private let PILOT_BRAKE = 22.0
+private let PILOT_MIN_V = 3.0
+private let PILOT_OWN = 0.5
+private let PILOT_OWN_MIN = 6.0
+
 // Sideways grip, u/s². 38 took 0.98s and 15.9 units to bring a quarter turn round at full Loco; 46
 // takes 0.83s and 13.5.
 private let LAT_GRIP = 46.0
@@ -194,6 +263,12 @@ struct FreeTuning {
     // gas's top (16), so a nudge or a slide along it bounces off and a run at it on the gas does not.
     var smashV = 9.0
     var smashKeep = 0.6
+    // The most a corner may sidestep the body, units (`nudgeRoundCorners`); 0 snags as before.
+    var cornerReach = CORNER_REACH
+    // The corner pilot's share of the heading through a turn (`PILOT_*`), 0..1; 0 is off. Off in the
+    // app (2026-12-24): this is the web's first pilot, which over the web's scripted turns made fewer
+    // than no pilot at all once the web reworked it, and the rework is not ported yet (docs/native.md).
+    var pilot = 0.0
     // `gasPedal` 1: Loco's pedal is the gas, the brake is the brake, hands off rolls to a stop at
     // `roll`. The gas tops out at `gasTop`; Loco takes the car on to `loco` at `locoAccel`.
     var gasAccel = 16.5
@@ -220,7 +295,8 @@ struct FreeTuning {
     var kickPower = 1.0
     var kickTime = 1.0
     var uturn = 1.0
-    var turnDetent = 1.0
+    // Off by default, as on the web since 2026-12-24 (Tyler: "turn off 'turn' by default").
+    var turnDetent = 0.0
     var bigAir = 1.0
     var bridgeGate = 1.0
     var driftGrip = DRIFT_GRIP
@@ -477,6 +553,66 @@ final class FreeDrive {
         return out
     }
 
+    /// game/freedrive.js `cornerPilot`: the heading onto the lane of the street the stick asks for, the
+    /// most speed that arc allows, and whether it is holding off a turn pushed too early — or nil.
+    private var pilotWant: Double? = nil
+    private func cornerPilot(_ stickYaw: Double, _ speed: Double, _ top: Double) -> (heading: Double, vmax: Double, hold: Bool)? {
+        let held = pilotWant
+        pilotWant = nil
+        if !(tune.pilot > 0) || speed < PILOT_MIN_V { return nil }
+        var want = streetYaw(stickYaw)
+        if let held, abs(freeWrap(stickYaw - held)) <= PILOT_KEEP { want = held }
+        else if abs(freeWrap(stickYaw - want)) > PILOT_STICK { return nil }
+        let off = abs(freeWrap(want - yaw))
+        if off < PILOT_FROM || off > PILOT_TO { return nil }
+        let wx = jsCos(want)
+        let wz = -jsSin(want)
+        var best: (dist: Double, c: LaneSeg)? = nil
+        for c in lanes {
+            if c.bent || wx * c.tx + wz * c.tz < 0.95 { continue }
+            let dist = freeToSegment(x, z, c.ax, c.az, c.bx, c.bz).dist
+            if dist > PILOT_REACH { continue }
+            if best == nil || dist < best!.dist { best = (dist, c) }
+        }
+        guard let c = best?.c else { return nil }
+        let len = jsHypot(c.bx - c.ax, c.bz - c.az)
+        let along = max(0, min(len, (x - c.ax) * c.tx + (z - c.az) * c.tz))
+        let look = max(PILOT_AIM_MIN, speed * PILOT_LOOK)
+        let ax = c.ax + c.tx * (along + look)
+        let az = c.az + c.tz * (along + look)
+        let dx = ax - x
+        let dz = az - z
+        let d = jsHypot(dx, dz)
+        if d < 1e-6 { return nil }
+        let R = tune.bodyR + 0.15
+        var open = true
+        var a = 0.5
+        while a < d {
+            if collider.distance(x + dx * a / d, z + dz * a / d) < R { open = false; break }
+            a += 0.5
+        }
+        if !open {
+            let own = max(PILOT_OWN_MIN, speed * PILOT_OWN)
+            let ox = jsCos(stickYaw)
+            let oz = -jsSin(stickYaw)
+            var ownOpen = true
+            var b = 0.5
+            while b <= own {
+                if collider.distance(x + ox * b, z + oz * b) < R { ownOpen = false; break }
+                b += 0.5
+            }
+            if ownOpen { return nil }
+            pilotWant = want
+            return (streetYaw(yaw), Double.infinity, true)
+        }
+        let heading = jsAtan2(-dz, dx)
+        let alpha = abs(freeWrap(heading - yaw))
+        let r = alpha > 1e-3 ? d / (2 * jsSin(min(alpha, Double.pi / 2))) : Double.infinity
+        let vmax = r <= tune.turnTight ? PILOT_MIN_V : top * (r / max(tune.turnTop, 1e-3)).squareRoot()
+        pilotWant = want
+        return (heading, vmax, false)
+    }
+
     /// Tell the city where the taxi is: the nearest lane running its way.
     private func project() {
         let fx = jsCos(yaw)
@@ -517,6 +653,7 @@ final class FreeDrive {
             taxi.x = x
             taxi.z = z
             taxi.yaw = yaw
+            taxi.freeLean = 0
         }
         unstagedAt = nil
         slip = 0
@@ -542,7 +679,7 @@ final class FreeDrive {
     func place(x: Double, z: Double, yaw: Double, v: Double) {
         self.x = x; self.z = z; self.yaw = yaw
         slip = 0; spin = 0; lean = 0
-        taxi.x = x; taxi.z = z; taxi.yaw = yaw; taxi.v = v
+        taxi.x = x; taxi.z = z; taxi.yaw = yaw; taxi.freeLean = 0; taxi.v = v
         taxi.prevSteerYaw = yaw
     }
 
@@ -625,6 +762,7 @@ final class FreeDrive {
             taxi.x = x
             taxi.z = z
             taxi.yaw = yaw
+            taxi.freeLean = 0
             taxi.v = v
             taxi.speedFactor = v / SPEED
             taxi.freeSlip = 0
@@ -750,6 +888,16 @@ final class FreeDrive {
                 else {
                     t = at
                     debug.detent = true
+                }
+            }
+            // The corner pilot steers the turn itself, and scrubs what the arc cannot carry.
+            if assist && !backing && !drifting && uturnLeft <= 0 && !(taxi.stun > 0),
+               let p = cornerPilot(t, speed, top) {
+                let share = min(1, tune.pilot)
+                t = freeWrap(t + freeWrap(p.heading - t) * share)
+                if abs(v) > p.vmax {
+                    let scrub = min(abs(v) - p.vmax, PILOT_BRAKE * share * dt)
+                    v -= jsSign(v) * scrub
                 }
             }
             target = t
@@ -932,6 +1080,18 @@ final class FreeDrive {
                 nudgeX += n.x
                 nudgeZ += n.z
             }
+            // ...and round any corner it is about to clip, before the wall model meets it head-on.
+            if tune.cornerReach > 0 {
+                let sp = jsHypot(wx, wz)
+                if sp > STOPPED_V {
+                    let n = nudgeRoundCorners(x, z, XZ(x: wx / sp, z: wz / sp), sp * dt / Double(steps), R, collider,
+                                              reach: tune.cornerReach)
+                    x += n.x
+                    z += n.z
+                    nudgeX += n.x
+                    nudgeZ += n.z
+                }
+            }
             for _ in 0..<4 {
                 let d = collider.distance(x, z)
                 if d >= R { break }
@@ -1019,6 +1179,7 @@ final class FreeDrive {
         taxi.x = x
         taxi.z = z
         taxi.yaw = freeWrap(yaw + lean)
+        taxi.freeLean = lean
         taxi.v = v
         taxi.speedFactor = abs(v) / SPEED
         taxi.freeSlip = slip

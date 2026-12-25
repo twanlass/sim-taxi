@@ -1452,6 +1452,14 @@ been [sent at](#arrival-requires-direction). The band belongs to the car, but th
 news: a route only exists because a fare is draining at the end of it. History:
 [the route band](gameplay-history.md#the-route-band-wears-it-too).
 
+Santa's trip is the exception: to him and with him aboard, the band is a **candy cane**, red and
+white stripes slanted across it and rolling toward the destination (`setCandy`, `CANDY_*`; Tyler,
+2026-12-24). It is laid at twice the band's usual weight, since a 0.38 tint of red over asphalt read
+as rust, and blended `normal`, since added to a sunlit road the red came out salmon. The chevrons and
+the pulse stand down under it: a crest of the pulse bleached whole stripes. Round a bend the stripes
+fan like a cane's crook, which takes `aPinch` (`bandTriangles`): distance along the band interpolated
+flat over a bend's trapezoids kinked every stripe at the diagonal. `?candycane=classic` paints him the clock instead.
+
 It is the **largest thing on the screen by a wide margin**: a lane-width band running across half the
 city, on a road the eye is already following because that is where the taxi is going. Urgency
 carried there is urgency the player takes in while doing the thing they were doing anyway, instead of
@@ -1574,6 +1582,26 @@ puts back the dark blurred well and the NES B and A discs.
   of the centre in 3.6s. It is independent of the street magnet. The first cut, "road keeping",
   only ran on a heading the magnet had snapped exactly onto a street, and bent it by a fixed angle
   per unit off centre, which weaved at speed; with the magnet at 0° it never ran at all.
+- **Lane assist carries on through the Y and the V** (`LANE_THROUGH`, `throughTurn` in
+  game/freedrive.js; Tyler, 2026-12-24, hands off down the V's arm and into the depot: "the lane
+  assist doesn't work here"). A junction box has no lanes, and at the bent junctions the road turns
+  inside it — 36° from the V's arm into its stem, 46° from one of the Y's arms into the other — so
+  lane assist let go at the end of the lane and the car ran on straight into whatever was there.
+  Now, with the stick let go, a car on a lane whose road carries on through one is picked up within
+  30 units of the box and steered along a single path: the rest of its lane, the turn traffic drives
+  through the box, and the start of the road beyond, aiming 0.55 s of travel ahead (lane assist's
+  0.9 s cut the inside of the arc at Loco). It lets go 6 units down the far road once square to it.
+  *Carries on* is the network's one `straight` there (the V's arm into its stem) or, where it has
+  none, the exit on the same grid street (the Y is still the grid's T, so from one arm the other arm
+  is the street). From the Y's stem, from an arm's end at its cross street, and at every plain T or
+  crossroads there is no such turn, and a car let go there never picks a way on its own. A push takes
+  the car back the same frame; it never runs while the stick is held, so the pilot, the detent and
+  the open-lane choice own a junction exactly as before, and it is off while reversing or drifting.
+  Measured hands off from ±2 off the lane at 10, 16 and Loco through every continuation of Tyler's
+  city (tools/bendsweep.mjs): 86 of 110 runs touched a wall before and 53 got down the far street;
+  now none touches one, all 110 do, and they are 0.28 off the lane's line there on average (worst
+  0.84); no speed is given up for it. Replaying Tyler's crash, the car follows the arm into the stem
+  and on down it. `?lanethrough=classic` is the old let-go.
 - **The shipped values are Tyler's, off the Drive panel** (`FREE_TUNING` in game/freedrive.js,
   2026-11-25), and several differ from the measured first cut the bullets here describe: a fixed top
   speed of 24.2; `turnTop` 2, which sits under `turnTight` so the circle is 2.6 at every speed and
@@ -1581,7 +1609,14 @@ puts back the dark blurred well and the NES B and A discs.
   near-instant nose (`turnGain` 30, `yawLag` 0.01); the street magnet off, lane assist doing the
   holding; walls turning the nose at 2.5 rad/s. tools/steer.mjs checks the weight and turn mechanisms
   against the first cut's values (`CRUISE()`), and everything else against these.
-- **The turn detent** (`turnDetent` in game/freedrive.js). Once a corner has swung 45°
+- **The turn detent** (`turnDetent` in game/freedrive.js) is **off by default** (Tyler, 2026-12-24:
+  "turn off 'turn' by default; lane and pilot feel good"). The corner pilot now flies the turns that
+  would hit something and lane assist squares up the rest, so the Turn chip in 🎛 and
+  `?turnassist=classic` are how to put it back. Replaying 651 pushes from Tyler's recent logs
+  (tools/pushreplay.mjs, thumbs recorded with it on): the nose past the exit street median 8.8° →
+  11.7° without it, pushes ending 25–40° past 91 → 103, pushes touching a wall 179 → 199, turns made
+  450 → 454, unwanted reversals unchanged; tools/pilotsweep.mjs, with the stick held on the street,
+  cannot tell the two apart (566 → 565 of 1,296 made). What it does when on: once a corner has swung 45°
   (`DETENT_FROM`, so never a lane change or a correction on a straight), a nose coming within 25° of
   a street's direction (`DETENT`) is held on that street, like a click on a dial. A stick swung on
   past it by less than 40° (`DETENT_BREAK`) is ignored; further than that goes straight through, for
@@ -1591,7 +1626,7 @@ puts back the dark blurred well and the NES B and A discs.
   as ever. Measured: a right turn swung to a push that reads 124° settles at 90° (124° without).
   Not under `turnSteer`, where a held push is a turn that keeps going. Tyler, 2026-12-01: quick
   lefts and rights "oversteer and sort of do a partial U-turn... there isn't any friction to the
-  turn". `?turnassist=classic` turns it off.
+  turn".
 - **The drift: gas into a turn, the handbrake, gas again.** With the stick asking for a turn at
   speed (10 u/s and up, `driftMinV`), the brake going down — tapped or held, any length — breaks the
   rear loose, and back on the gas it kicks once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`),
@@ -1726,13 +1761,29 @@ puts back the dark blurred well and the NES B and A discs.
   to a degree, so a push within 16° of a street's direction is that direction, and a hands-off
   heading that close settles onto it. `?freeassist=off` drives it raw.
 - **The ground.** The whole island is open: roads, pavements, lawns, plazas. Off the road the taxi
-  rides up 0.35 (`taxi.kerbLift`). What stops it is a building, the river away from a bridge, and
+  rides up 0.35 (`taxi.kerbLift`). What stops it is a building, the river's railings, and
   the island's edge, 21.5 units past the ring road's centreline (`EDGE_REACH`: the slab's margin and
   half the fade, so the wall stands in the haze rather than at the ring road's kerb; the corners are
   the slab's own, grown to match; `?edgewall=classic` puts it back at the kerb, and the big city
   always keeps that). The chase camera follows it half that far past the ring road
-  (`setFollowMargin`). So do the skatepark's two quarter pipes and its funbox (`skateSolids` in
-  city/skatepark.js, `?skatewall=classic`; the rail is driven over), and the cruiser parked at the
+  (`setFollowMargin`). The river's walls are the railings drawn on it (`RAIL_WALL` in
+  game/freedrive.js, 2026-12-24; Tyler: "keep getting stuck on railings and edges. the collision geo
+  doesn't tightly map to the visual meshes"): the embankment walk and each bridge's footway are one
+  drivable strip of kerb up to the inner face of the railing, the bridge's cut into the bank's with
+  a rounded join (`RAIL_ROUND` 0.25), so a car crossing off the lane or slanted rides up the kerb and
+  along the rail instead of stopping dead on the road edge two units short of anything. On 774
+  scripted crossings of a recorded city that took the straight runs from 84 stuck to 0, and
+  touched-a-wall from 158 to 10 (`tools/bridgesweep.mjs`). The body circle never reaches the water;
+  the drawn corners of a car slanted into a railing reach 0.58 past its face. `?bridgewall=classic`
+  puts the walls back at the kerbs. The skatepark is ridden, not walled (2026-12-24; Tyler: "easy to
+  get stuck in the skate park; maybe we make it possible to drive through the bowl?"): each wheel
+  stands on the park's own surface (`skateHeight` in city/skatepark.js through `groundAt`, followed
+  at `SKATE_RATE` 30/s against the kerb's 12), so the taxi pitches up a transition, over the deck
+  and down off its back, and rolls across the funbox; from outside it pops up onto the deck's back
+  the same way, rather than meeting a wall it could pin itself on. Nothing in the park stops it: 0 of
+  756 drives in, through and out stranded, against 330 with the boxes. Riders anywhere on the slab
+  get out of the way (`ramps` in game/skaters.js). `?skateride=classic` is the boxes (`skateSolids`),
+  and `?skatewall=classic` drives through the park flat. The cruiser parked at the
   donut shop, a capsule of radius 1 down its length blended into the kerb so the taxi slides round
   its ends instead of wedging beside it (`capsules` in `createCollider`, `?copwall=classic`). Trees
   are driven through: a park tree the car goes into bends away along its travel, with a smaller quicker
@@ -1754,6 +1805,60 @@ puts back the dark blurred well and the NES B and A discs.
   are untouched, and there is no thump or spark — with the drawn nose leaning up to 20° into the
   sidestep (`nudgeRoundPosts` in game/freedrive.js). Aimed dead at one it goes the roomier side,
   the right on a tie. `?ltrainposts=classic` drives through them.
+  Corners get the same sidestep (Tyler, 2026-12-24: "help the taxi not get stuck on building edges
+  and bridge edges"). A building's corner or a bridge's end met by the edge of the body read as a
+  head-on hit, because the field's normal off a corner points straight back down the car's line —
+  at Loco, the body's centreline 0.3 inside a corner's edge lost a quarter of its speed and 0.6 over
+  a bridge mouth stopped it dead on the bank. So within 6 units of where the body would touch, if a
+  sidestep of at most 1.1 (`cornerReach`, 🎛 Corner nudge) puts its line clear of everything for 4
+  units past that point, the car takes it at the columns' steady rate, finishing a unit early so it
+  does not cut across the rounded seam, and goes by untouched (`nudgeRoundCorners`). What makes a
+  corner is that clear line, so a long wall met at a slant or square on has none in reach and still
+  slides or stops as before. `?corners=classic` snags.
+  And the turn itself has a pilot (Tyler, 2026-12-24: "some invisible hand that's sort of like
+  helping you make these turns... so that you feel like a really good driver"). Lane assist holds a
+  straight and the detent catches a nose that has come round, but nothing planned the arc between,
+  so a push a beat early put the inside flank into the corner building and one a beat late ran wide
+  onto the far kerb or a bridge's railing. Once the stick is on a street 30–135° off where the car is
+  going, the pilot picks that street's lane nearest the car (within 14) and steers for a point on it
+  a second of travel ahead (6 units at least): pure pursuit, so the car swings onto the lane on an
+  arc. While the straight line there would take the body through a wall it holds the street it is
+  on, so an early push waits for the corner to open, unless the stick's own line is open for half a
+  second, which is a turn into a park or a forecourt and the player's. Where the arc is tighter than
+  the car turns at its speed it scrubs to the speed that makes it, at up to 22 u/s². Once a turn
+  has chosen its street, a thumb that drifts up to 60° off it keeps it. A drift, a U-turn and backing
+  up are left alone. Measured on 741 scripted turns in seed 296: walls hit 332 → 204, turns made
+  515 → 599; turning onto a bridge off the bank street, 285 → 430 of 540 reach the deck (against
+  neither the pilot nor the corner nudge). 🎛 Corner pilot shares it, 0 to 1; `?pilot=classic` turns it off.
+  The pilot steps in only where it is needed (Tyler's clips, 2026-12-24: it steered him into the
+  graveyard wall, swung 30° past the exit street, and turned ambiguous pushes into reversals). Each
+  frame of a push it runs the stick's own swing forward at the car's turn rate: clear of walls for
+  0.8 s and of traffic as far as the opening looks, the steering is the player's and lane assist and
+  the detent work as they would with no pilot; only a swing that would hit something gets the
+  pilot, which then flies the turn until the car is within 10° of the street, never asking for more
+  than the street's heading unless its lane is blocked. Its arc is tested every frame, not just
+  before it starts, and a blocked one ends the turn; it latches the exit lane with the turn (moving
+  only to a nearer one the way to which is open), and lets go a car more than 2.5 off the road. Let
+  go mid-swing, it finishes onto the street the push was for; a new push takes over on the frame it
+  lands. A push that starts more than 135° off the nose is a turnaround and the pilot stays out
+  until the stick comes back, and a push between a side street and straight behind is the side
+  street unless it is within 23° of behind (with 8° of hysteresis; not with the brake held, which is
+  a handbrake turn). Over 69 of Tyler's logged pushes replayed: wall hits 28 → 18, unwanted
+  reversals 18 → 8, the nose past the exit street median 13.9° → 1.9° (p90 63.5° → 41.2°), piloted
+  after letting go median 1.2 s → 0. What it gives up is the pilot's tidy finish on the exit lane:
+  over 1,296 scripted turns with the stick held, turns ending on the exit lane 1,163 → 751 (961 end
+  on the street, the rest of them in the oncoming lane or against the far kerb where the stick's
+  own swing put them), turns touching a wall 400 → 366; let go at 0.6 s, 1,010 → 904 and 403 → 405.
+  `?pilotless=classic` flies every turn (the 1,163), `?favourturn=classic` rounds a push to its
+  nearest street, and `?pilotown=classic` hands off 30° short, as the pilot first did.
+  And it picks an opening (Tyler: "players will often disregard the 'correct' lane to drive in and
+  just choose a free opening"). It weighs three lines down the exit street, its own lane, the centre
+  gap and the oncoming lane, each from the car to its aim point and 12 units on, against every
+  vehicle within 40 run forward at its own velocity to when the taxi would be there; it flies the
+  first clear one, its own lane first, holds it while it stays clear, and comes back once 2.5 units
+  past the car it went round. A divided arterial or a one-way street offers only its own lane; with
+  nothing clear it keeps its own lane (or the line it is already threading) and the dodge is the
+  player's. `?pilotgap=classic` flies its own lane whatever is in it.
   The median's small trees, the flower beds and the lamp posts are driven through
   too, without shaking: a tree or a median bed the car drives into (body radius plus 0.55 of the
   crown's, or up against a big tree's trunk under the classic posts) throws 6
@@ -2719,13 +2824,15 @@ speaks in levels rather than seconds. History: [urgency](gameplay-history.md#urg
 
 ## Economy
 
-`$0` at top left. On delivery a green **fare price pops off the taxi itself**, rises for a beat,
-then **flies to the counter** at the top-left. When it lands, the counter bumps green and its
-number **rolls up** from the old total to the new one.
+`$0` at top left. On delivery a green **fare price pops in the middle of the screen**, holds a
+beat, then **comes apart into banknotes that fly up onto [the pile](#the-cash-stack)** beside the
+counter. As the first one lands the counter bumps green and its number **rolls up** from the old
+total to the new one, for as long as bills are still landing. With no pile to fly to
+(`?cashstack=classic`, reduced motion) the price itself flies to the counter instead.
 
 Two phases rather than one because the payout has to travel from *the world* to *the HUD*: a
 number that jumps up without a visible link between the drop-off and the counter reads as a
-side effect. `popEarning()` projects the taxi's world position to anchor phase 1, and
+side effect. `popEarning()` holds the price for phase 1, `burstIntoBills()` is phase 2, and
 `counterScreenPos()` reads the counter's live viewport rect to aim phase 2 — resolved at launch,
 so a mid-run resize still lands each flight where the counter actually is now. `rollMoneyTo()`
 tweens the digits on rAF (not a CSS transition) so a second delivery arriving mid-roll re-aims
@@ -2749,6 +2856,40 @@ before only separated them from the dark half of the map, and the money flies ov
 as often as not. Colour stays per kind (green cash, red charge, purple combo, white words) rather
 than going yellow like the card's highlight, because yellow already means boost. The HUD is not
 touched. `?poptext=classic` puts the shadow back.
+
+### The cash stack
+
+A loose pile of banknotes stands beside the counter (`game/cashstack.js`; `?cashstack=classic` drops
+it). It follows the number on the counter rather than the run's total, so notes fly off it as a
+charge rolls the digits down.
+
+- **A payout's notes come out of the price itself** (`burst`; Tyler, 2026-12-24: "go from the amount
+  center screen to cash bills fluttering up and stacking"). The price is wiped left to right as
+  bills leave it, small (`FLY_SIZE`) because that is the road the player is driving down, and growing
+  to the pile's size on the way; each is tossed up, rocks its way over the pile and drops onto it. The flight is
+  sized by the payout (`billsFor`: 4 for the smallest fare, 16 at most) and the pile by √money, so on
+  a tall pile most of a flight lands on the top note and adds no height. They are drawn on a second
+  canvas over the page, which exists only while bills are up. Money from anywhere else drops in from
+  off the top of the screen.
+- **The look** is a printed face (pale paper, dark border, portrait oval, a `$` in each corner) on
+  notes that are each turned and slid a little, so the ones below show their print at the corners.
+  The first cut was solid green slabs in paper-banded bundles and read as bricks. It is a 2D canvas:
+  the view is orthographic, so a flat note at any angle is one affine `drawImage`, and a bent one is
+  a few strips. `?cashstack=side` looks at the pile nearly edge-on, which shows curl but no faces.
+- **Height** is about √money (`notesFor`): $24 is 5 notes, $400 is 18, $1,200 is 32, and 36 is the
+  cap, at about $1,500. In a straight line either the first fares add nothing or a good run leaves
+  the top of the screen.
+- **Sway** comes from the taxi's own cornering (speed × yaw rate). A left turn throws the pile right.
+  Two springs: `tilt` leans the whole pile, and a softer `bend` curves it, so the top lags and
+  overshoots. It starts at 10 notes and is full strength at 26. The top three notes also lift at the
+  ends in the wind of driving, and a crash hops the top six off the pile and back. Reduced motion
+  turns all of it off.
+- **Falling notes run on the page's clock and the sway on the sim's.** Money spent while the world is
+  held still leaves at once; slow motion slows the wobble.
+- **It is centred on the digits** and grows up and down from there (Tyler, 2026-12-24), easing to its
+  new middle as notes land. A full pile is about 32px either side, which just clears the top of the
+  screen. Story's day goal and the portrait shift bar run along under the row, so there it is drawn
+  at 0.8.
 
 ### The combo meter
 
