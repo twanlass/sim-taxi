@@ -430,7 +430,8 @@ export function createCollisions(cars, taxi, { lethalPolice = false, bumpStop = 
     const impact = hitType ? hitImpact(closing, Math.abs(rvx * pen.nx + rvz * pen.nz)) : closing;
 
     if (taxi.hp != null) {
-      const damage = lethalPolice && other.police ? taxi.hp
+      // `?god` (main.js sets `taxi.god`): the hit lands as a bump and costs nothing.
+      const damage = taxi.god ? 0 : lethalPolice && other.police ? taxi.hp
         : hitType ? impactDamage(impact) : bumpDamage(closing);
       taxi.hp = Math.max(0, taxi.hp - damage);
       if (taxi.hp > 0) {
