@@ -43,6 +43,7 @@ struct GameOverlay: View {
                 .frame(width: layout.size.width, height: layout.size.height)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .ignoresSafeArea()
+                .padOnly()
                 .onAppear { model.layout = layout; ui.preview?.begin(layout: layout, controls: controls) }
                 .onChange(of: layout) { _ in model.layout = layout; ui.preview?.begin(layout: layout, controls: controls) }
         }
@@ -62,11 +63,15 @@ struct GameOverlay: View {
                 TaxiMarkerView(model: model)
                 SpotlightView(live: model.spotLive, model: model)
                 // 19, 20: the controls and the top bar.
+                #if os(iOS)
                 ControlsView(model: model, state: controls, layout: layout)
+                #endif
                 HUDView(model: model, layout: layout, actions: actions)
                 CargoDock(model: model, layout: layout)
+                #if os(iOS)
                 ControlsTouchLayer(layout: layout, live: controlsLive, actions: actions, state: controls)
                     .frame(width: 0, height: 0)
+                #endif
                 // 25 and up: the pops, the talk, the cards.
                 PopsView(model: model, layout: layout)
                 if model.inRun || model.screen == .title {
