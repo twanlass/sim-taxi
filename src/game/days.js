@@ -101,6 +101,17 @@ export function snowDayAtBoot(search, store) {
   return Boolean(DAYS[index]?.snow);
 }
 
+/**
+ * Spend from the banked cash (the garage shop, game/upgrades.js). Takes what there is and answers how
+ * much that was; the caller finds the rest in the shift's own till.
+ */
+export function spendBank(store, amount) {
+  const save = read(store);
+  const taken = Math.min(save.bank, Math.max(0, amount));
+  if (taken > 0) { save.bank -= taken; write(store, save); }
+  return taken;
+}
+
 /** Back to Friday with nothing banked. The ⚙️ panel's reset and the tools. */
 export function resetWeek(store) {
   try { store?.removeItem(STORE_KEY); } catch { /* see read() */ }

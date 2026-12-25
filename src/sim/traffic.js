@@ -3264,6 +3264,10 @@ const chaseAccelFor = (car) => (car.robo ? ROBO_ACCEL_SCALE : 1) * Math.max(
  */
 const boostAccel = (v) => (v < boostCruise() ? loco.accel : loco.overdriveAccel);
 
+// The taxi's motor (`gearFor` in game/upgrades.js): a multiplier on its Loco speeds alone. A cop driving
+// the same Loco Mode keeps the stock one, which is what makes the upgrade worth something in a chase.
+const motorOf = (car) => car.motor ?? 1;
+
 /**
  * The ramp on a clear straight road, sampled — the ideal curve, which is exactly what the ⚙️
  * panel's preview draws and what docs/traffic.md's numbers describe. Nothing in the sim calls it:
@@ -4525,7 +4529,8 @@ export function createTraffic(
     group: taxiGroup, setOccupied: setTaxiOccupied, lights: taxiLights,
     setHighlight: setTaxiHighlight, setSteer: setTaxiSteer, setLights: setTaxiLights,
     damage: taxiDamage, setDoor: setTaxiDoor, signLamp: taxiSignLamp, updateSign: updateTaxiSign,
-    settleSign: settleTaxiSign, douseSign: douseTaxiSign,
+    settleSign: settleTaxiSign, douseSign: douseTaxiSign, setParts: setTaxiParts, updatePaint: updateTaxiPaint,
+    rollWheels: rollTaxiWheels, noseReach: taxiNoseReach,
   } = createTaxiMesh();
   scene.add(taxiGroup);
 
@@ -7655,9 +7660,9 @@ export function createTraffic(
         // A kicked drift holds its own speed: the brake tap released the pill, and the cruise cap
         // would haul the taxi down to 8.5 round the corner. An unkicked one holds nothing.
         const drifting = driftHolds(car);
-        const topSpeed = drifting ? car.drift.v : fullPower ? overdriveTop() : cruiseCap;
+        const topSpeed = drifting ? car.drift.v : fullPower ? overdriveTop() * motorOf(car) : cruiseCap;
         const accel = fullPower || drifting
-          ? boostAccel(car.v)
+          ? boostAccel(car.v / motorOf(car)) * motorOf(car)
           : chaseAccelFor(car);
         // The brake pedal outranks every one of them, including the boost ceiling: holding it means
         // stop, so the target is zero and the car sheds toward it at `hardBrake()` however much road
@@ -8076,7 +8081,7 @@ export function createTraffic(
         // back — a 17 ↔ 8.5 sawtooth with a period of exactly one block. That is what the taxi
         // behind it was faithfully braking for, and it is what "the taxi stutters on the approach"
         // turned out to be: the taxi was steady, the car in front was not.
-        const cruise = fullPower ? boostCruise() : cruiseCapFor(car);
+        const cruise = fullPower ? boostCruise() * motorOf(car) : cruiseCapFor(car);
         // Going straight on is part of the straightaway, so it keeps the overdrive band and keeps
         // building through it; a junction crossed in a straight line is 8 units of the 40 the band
         // needs. Only a real turn is capped at `cruise`, which is what makes a corner cost the top
@@ -8970,6 +8975,8 @@ export function createTraffic(
           barrelPivot.set(0, BARREL_PIVOT, 0).applyQuaternion(taxiGroup.quaternion);
           taxiGroup.position.add(barrelUp).sub(barrelPivot);
         }
+        updateTaxiPaint(car.yaw);
+        rollTaxiWheels(car.v * dt);
         setTaxiSteer(car.driftAmt ? car.driftSteer : car.wheelAngle);
         updateTaxiSign(dt, car.v);
         setTaxiLights(Math.max(car.brakeLevel, runningFor(car) * TAIL_FLOOR),
@@ -9058,7 +9065,7 @@ export function createTraffic(
   }
 
   return {
-    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setCarCount, mesh,
+    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, setCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,
     /**

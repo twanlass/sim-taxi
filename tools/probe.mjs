@@ -85,7 +85,7 @@ import { createGraveyard, PATH_HALF as GRAVE_PATH_HALF } from '../src/city/grave
 import { plantedCrowns } from '../src/city/props.js';
 import { createBurgerRun } from '../src/game/burgerrun.js';
 import { createOvertakeCombo, OVERTAKE_BLIP_MS, OVERTAKE_GRACE } from '../src/game/overtake.js';
-import { createOpening, exitPath, entryPath, REPAIR_GAP } from '../src/game/opening.js';
+import { createOpening, exitPath, entryPath, standBack, NOSE_GAP, REPAIR_GAP } from '../src/game/opening.js';
 import { createDepotRun } from '../src/game/depotrun.js';
 import { spinTaxi, driftTaxi, kickDrift, DRIFT_KICK_WINDOW, DRIFT_MIN_V, DRIFT_ANGLE, DRIFT_EXIT, DRIFT_CHAIN, createTraffic, lightPhase, displayPhase, setPriorityJunction, isUnsignalised, ringAxisAt, placeCar, approachRoom, setClosedLanes, isLaneClosed, ROAD_Y, HOP_LEN, DRIFT_LAUNCH_LEN, DRIFT_LAUNCH_HEIGHT, onDriftLaunch, setBarrelRoll, setBigAirStyle, setAirPhysics, setLeafAir, megaRamp, planMegaAir, setHopStyle, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, HOP_MIN_V, STOP_SETBACK, SIGNAL_LEAD, SIGNAL_LINGER, wheelAnchors, WHEEL_R, STEER_MAX, SPEED, CAR_LEN, CAR_W, landingBounce, landingRoll, BOUNCE_DUR, TRUCK_W, SPAWN_CLEARANCE, POLICE_FLEET,
   LOCO_DEFAULTS, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, boostCruise, overdriveTop, MPH_PER_UNIT, locoWeave, locoWeaveFade, MIN_GAP, ENVELOPE, CIRCLE_OFFSET, DODGE_MARGIN, carGeometry, CABIN_TOP, copLaysRubber, uturnWindow } from '../src/sim/traffic.js';
@@ -145,7 +145,8 @@ import {
 import { createParcelPad, PAD_R } from '../src/geometry/parcelpad.js';
 import { createRivalMesh, underglowGeometry, createPulse, pulseStep, createRace, COUNT_STEP as RACE_COUNT_STEP, ROCKET_COUNT, COUNTDOWN as RACE_COUNTDOWN } from '../src/game/race.js';
 import { createHydraulics, LIFT_MIN, LIFT_MAX } from '../src/game/hydraulics.js';
-import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
+import { scrapePaint } from '../src/garage/scrapes.js';
+import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
 import { createLocoFlame, setFlameStyle } from '../src/game/locoflame.js';
 import { createParcel, PARCEL_CENTRE_Y } from '../src/geometry/parcel.js';
 import { createFoodOrder } from '../src/geometry/food.js';
@@ -185,6 +186,7 @@ import { QUESTION_GEO } from '../src/geometry/questionmark.js';
 import { createPerson, HIGHLIGHT_EMISSIVE as RIDER_HIGHLIGHT } from '../src/geometry/person.js';
 import { POP_SCALE_DIAMOND, POP_SCALE_RIDER, POP_TIME } from '../src/game/selectpop.js';
 import { createTaxiMesh, taxiSideToward, taxiDoorPoint } from '../src/geometry/taxi.js';
+import { STREET, streetParts } from '../src/geometry/streettaxi.js';
 import { setSantaHat, spineAt, HAT_X, CONE_BASE, BAND_R, HAT_SCALE } from '../src/geometry/santahat.js';
 import { isCarOffScreen } from '../src/game/taxifinder.js';
 import { createPlaneMesh, PLANE_SPAN, PLANE_UNDERSIDE } from '../src/geometry/plane.js';
@@ -3868,6 +3870,89 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   const last = clearDay(store, DAYS.length - 1, 10);
   check('clearing the last day clears the week and stays on it',
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
+  // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
+  {
+    const { PARTS, OFFER, REPAIR_ID, TEST_PRICE, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { spendBank } = await import('../src/game/days.js');
+    const { impactDamage } = await import('../src/sim/collisions.js');
+    check('garage: a repair is free on a whole car and dearer the worse it is',
+      repairPrice(1) === 0 && repairPrice(0.9) > 0 && repairPrice(0.1) > repairPrice(0.9), `$${repairPrice(0.9)} to $${repairPrice(0)}`);
+    check('garage: every part has its own id, a price, a kind and two short lines',
+      new Set(PARTS.map((p) => p.id)).size === PARTS.length
+      && PARTS.every((p) => p.cost > 0 && p.kind in OFFER && p.does.length === 2 && p.does.every((d) => d.length <= 16)));
+    const share = (v) => armored(impactDamage(v), v, 1) / impactDamage(v);
+    check('garage: the ram bar halves a tailgate and does nothing for a head-on',
+      share(8) < 0.55 && share(24) === 1 && armored(40, 8, 0) === 40, `x${share(8).toFixed(2)} at 8 u/s, x${share(24)} at 24`);
+    check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : 1)));
+
+    // The offer: what is drawn, over a lot of draws, and what a roll of the dice does to it.
+    const dice = makeRng(seed + 743);
+    const kindOf = (id) => PARTS.find((p) => p.id === id).kind;
+    const left = (kind, parts = {}) => PARTS.filter((p) => p.built && p.kind === kind && !parts[p.id]).length;
+    const seen = new Set();
+    let honest = true;
+    for (let k = 0; k < 200; k++) {
+      const parts = Object.fromEntries(PARTS.map((p) => [p.id, dice.chance(0.3) ? 1 : 0]));
+      const first = drawOffer(dice, parts);
+      const next = drawOffer(dice, parts, first);
+      for (const ids of [first, next]) {
+        for (const id of ids) seen.add(id);
+        if (new Set(ids).size !== ids.length || ids.some((id) => parts[id] || !PARTS.find((p) => p.id === id).built)) honest = false;
+        for (const kind in OFFER) if (ids.filter((id) => kindOf(id) === kind).length !== Math.min(OFFER[kind], left(kind, parts))) honest = false;
+      }
+      // Whatever a roll could replace, it does.
+      for (const kind in OFFER) {
+        const kept = next.filter((id) => kindOf(id) === kind && first.includes(id)).length;
+        if (kept !== Math.max(0, Math.min(OFFER[kind], left(kind, parts)) * 2 - left(kind, parts))) honest = false;
+      }
+    }
+    check('garage: an offer is two useful and two fun parts, built and not owned, and a roll replaces all it can',
+      honest && PARTS.every((p) => seen.has(p.id) === p.built), `${seen.size} parts on sale`);
+
+    const shop = createTaxiParts(store);
+    shop.load(true);
+    const up = shop.offer('shift 1', dice);
+    const again = shop.offer('shift 1', dice);
+    const rolled = shop.reroll(dice);
+    check('garage: one offer stands for the whole break, and each roll of the dice costs more',
+      String(up.ids) === String(again.ids) && up.reroll === rerollPrice(0)
+      && (rolled.reroll === null || rolled.reroll === rerollPrice(1)) && (TEST_PRICE !== null || rerollPrice(1) > rerollPrice(0)));
+    shop.fit([rolled.ids[0]]);
+    check('garage: a part that was bought is off the invoice', !shop.offer('shift 1', dice).ids.includes(rolled.ids[0]));
+    shop.clear();
+    shop.load(true);
+    const bill = shop.bill([REPAIR_ID, 'bar', 'engine'], 0.5);
+    shop.fit(['bar', 'engine']);
+    const later = createTaxiParts(store);
+    later.load(true);
+    check('garage: Story keeps what it bought', bill === repairPrice(0.5) + partPrice('bar') + partPrice('engine')
+      && later.level('bar') === 1 && later.level('engine') === 1 && later.bill(['bar'], 1) === 0);
+    later.load(false);
+    later.fit(['tyres']);
+    const third = createTaxiParts(store);
+    third.load(true);
+    check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
+    for (const p of PARTS) third.fit([p.id]);
+    const bare = third.offer('sold out', dice);
+    check('garage: a taxi with everything is sold nothing more', bare.ids.length === 0 && bare.reroll === null);
+    clearDay(store, 0, 50);
+    const had = loadWeek(store).bank;
+    check('garage: the bank pays what it has and no more', spendBank(store, had + 30) === had && loadWeek(store).bank === 0);
+
+    // Spent money is still earned money, as far as the day is concerned.
+    const spent = (() => {
+      const sScene = new THREE.Scene();
+      const sTraffic = createTraffic(makeRng(seed + 44), sScene, 24);
+      const fares = createFareSystem(makeRng(seed + 55), sScene, { shift: 2, target: 100 });
+      fares.state.money = 120;
+      const took = fares.invest(90);
+      for (let f = 0; f < 600 && !fares.state.gameOver; f++) { sTraffic.update(1 / 60); fares.update(1 / 60, sTraffic.taxi); }
+      const { cleared, money } = fares.state;
+      fares.reset();
+      return took === 90 && cleared === true && money === 30 && fares.state.invested === 0;
+    })();
+    check('garage: a day is made on what was earned, spent or not', spent);
+  }
   resetWeek(store);
   check('a reset week is Friday again', loadWeek(store).day === 0 && loadWeek(store).bank === 0);
   const broken = { getItem: () => { throw new Error('SecurityError'); }, setItem: () => { throw new Error('SecurityError'); } };
@@ -5237,8 +5322,10 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // on the shell's own material, so they light with it rather than needing a place in the list.
       // So do the chequer plates on the shut bonnet and boot, off the shell so an opening lid can
       // take its own with it: eight. And the two wing mirrors (geometry/mirrors.js), one mesh a side
-      // so a flank hit can take one: ten.
-      moved.filter(Boolean).length === 10
+      // so a flank hit can take one: ten. And what the garage bolts on (geometry/taxiparts.js), on the
+      // shell's material whether fitted or not: the bar, the motor and four dress wheels, sixteen.
+      // And the two back doors that swing open for a rider (`openDoor`, geometry/streettaxi.js): eighteen.
+      moved.filter(Boolean).length === 18
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -9499,7 +9586,8 @@ function rideToPickup() {
   const extents = [...mirrors.values()].map((m) => box.setFromBufferAttribute(m.geometry.attributes.position).clone());
   check('the taxi has a wing mirror each side, clear of the flank and up off the body',
     mirrors.size === 2 && extents.every((b) => Math.max(Math.abs(b.min.z), Math.abs(b.max.z)) > CAR_W / 2 + 0.2
-      && b.min.y > TAXI_DECK_Y / TAXI_SCALE_TOP),
+      // The stalk's foot is let into the shoulder by its own radius.
+      && b.min.y > TAXI_DECK_Y / TAXI_SCALE_TOP - 0.04),
     extents.map((b) => `z ${b.min.z.toFixed(2)}..${b.max.z.toFixed(2)} y ${b.min.y.toFixed(2)}`).join(' · '));
   const fleet = carGeometry();
   fleet.computeBoundingBox();
@@ -9731,6 +9819,36 @@ function rideToPickup() {
       && m.customProgramCacheKey().endsWith('-chips');
   });
   check('the chips patch the shell\'s and both lids\' shaders, under a key of their own', patchOk);
+  // The street taxi's doors are hand-wound panels: every triangle of one has to face out of the car.
+  {
+    const at = streetParts().shell().attributes.position;
+    const [a, b, c, n] = [0, 1, 2, 3].map(() => new THREE.Vector3());
+    let faces = 0;
+    let turned = 0;
+    for (let i = 0; i < at.count; i += 3) {
+      [a, b, c].forEach((v, k) => v.fromBufferAttribute(at, i + k));
+      const on = (v) => Math.abs(Math.abs(v.z) - 0.85 - STREET.doorRise) < 1e-5 && v.y < 1.4325 && Math.abs(v.x) < 0.9;
+      if (![a, b, c].every(on)) continue;
+      faces += 1;
+      if (n.crossVectors(b.clone().sub(a), c.clone().sub(a)).z * a.z <= 0) turned += 1;
+    }
+    check('the taxi has four door panels standing off its flanks, all facing out', faces >= 40 && turned === 0,
+      `${faces} faces, ${turned} turned in`);
+  }
+  // The garage's own version of that paint (garage/scrapes.js), laid over the same patch.
+  const lifted = createTaxiMesh().group.getObjectByName('taxi-shell').material;
+  const streetKey = lifted.customProgramCacheKey();
+  const wear = scrapePaint(lifted);
+  const lib = THREE.ShaderLib[lifted.isMeshPhongMaterial ? 'phong' : 'lambert'];
+  const scraped = { vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader,
+    uniforms: THREE.UniformsUtils.clone(lib.uniforms), defines: {} };
+  lifted.onBeforeCompile(scraped, null);
+  wear(0.7);
+  const wornTo = scraped.uniforms.uWorn.value;
+  wear(0);
+  check('the garage scrapes the paint under a key of its own, and a repair takes it all off',
+    scraped.fragmentShader.includes('scrape(q - vec2(') && lifted.customProgramCacheKey() !== streetKey
+      && wornTo === 0.7 && scraped.uniforms.uWorn.value === 0);
 
   dDamage.reset();
   dTaxi.hp = TAXI_HP;
@@ -10419,50 +10537,57 @@ function rideToPickup() {
     return flame.group.visible === false;
   })());
 
-  // The winding, first, and every triangle of every silhouette rather than the first one — a
-  // reversed strip quad is invisible in the geometry and draws as a notch out of the flame. The
-  // buffers are non-indexed, which is asserted rather than assumed: reading `position` in order
-  // tests triangles that do not exist the moment something makes them indexed (see the courier
-  // pad's version of this check in CLAUDE.md).
+  // The winding, first, and every triangle of every silhouette: the tongue is a closed body drawn from
+  // the front only, so a reversed triangle is a hole. Out is away from the ring's own middle at that
+  // point along the length. The buffers are non-indexed, which is asserted rather than assumed: reading
+  // `position` in order tests triangles that do not exist the moment something makes them indexed (see
+  // the courier pad's version of this check in CLAUDE.md).
   let triangles = 0;
   let backwards = 0;
   let indexed = 0;
-  let offPlane = 0;
-  {
-    const a = new THREE.Vector3();
-    const b = new THREE.Vector3();
-    const c = new THREE.Vector3();
-    const normal = new THREE.Vector3();
-    for (const frame of flame.frames) {
-      const geometry = frame.children[0].geometry;
-      if (geometry.index) { indexed += 1; continue; }
-      const pos = geometry.attributes.position;
-      for (let t = 0; t < pos.count; t += 3) {
-        a.fromBufferAttribute(pos, t);
-        b.fromBufferAttribute(pos, t + 1);
-        c.fromBufferAttribute(pos, t + 2);
-        if (a.z !== 0 || b.z !== 0 || c.z !== 0) offPlane += 1;
-        normal.crossVectors(b.sub(a), c.sub(a));
-        triangles += 1;
-        if (normal.z <= 0) backwards += 1;
+  let volume = Infinity;
+  // How wide the plume is on screen with the car pointing straight up it, where a sheet was a line.
+  let behind = Infinity;
+  for (const frame of flame.frames) {
+    const geometry = frame.children[0].geometry;
+    if (geometry.index) { indexed += 1; continue; }
+    const pos = geometry.attributes.position;
+    const p = [0, 1, 2].map(() => new THREE.Vector3());
+    const mid = (x) => {
+      let [y0, y1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
+      for (let i = 0; i < pos.count; i++) {
+        if (Math.abs(pos.getX(i) - x) > 1e-5) continue;
+        y0 = Math.min(y0, pos.getY(i)); y1 = Math.max(y1, pos.getY(i));
+        z0 = Math.min(z0, pos.getZ(i)); z1 = Math.max(z1, pos.getZ(i));
       }
+      return [new THREE.Vector3(x, (y0 + y1) / 2, (z0 + z1) / 2), z1 - z0];
+    };
+    const rings = new Map();
+    const ring = (x) => {
+      const key = x.toFixed(4);
+      if (!rings.has(key)) rings.set(key, mid(x));
+      return rings.get(key);
+    };
+    let sum = 0;
+    for (let t = 0; t < pos.count; t += 3) {
+      p.forEach((v, k) => v.fromBufferAttribute(pos, t + k));
+      const normal = p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0]));
+      const cap = p.every((v) => v.x === 0);
+      const out = cap ? new THREE.Vector3(-1, 0, 0)
+        : p.reduce((o, v) => o.add(v).sub(ring(v.x)[0]), new THREE.Vector3());
+      triangles += 1;
+      if (normal.dot(out) <= 0) backwards += 1;
+      sum += p[0].dot(normal) / 6;   // the tip and the ring share no gap, so this is the volume
     }
+    volume = Math.min(volume, sum);
+    behind = Math.min(behind, Math.max(...[...rings.values()].map(([, wide]) => wide)));
   }
-  check('every tongue is a flat sheet wound one way',
-    indexed === 0 && backwards === 0 && offPlane === 0 && triangles === flame.frames.length * 19,
-    `${triangles} triangles, ${backwards} wound away, ${offPlane} off the plane, ${indexed} indexed`);
-
-  // The cutout is drawn from both sides *because* the camera sees the back of it on half the
-  // compass — the plane's normal is (−sin yaw, 0, −cos yaw), so its dot with the view direction
-  // flips sign between east and west. A single-sided flame would simply not be there for two of
-  // the four headings, which is not something a check on one heading can catch.
-  const backLit = [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2].filter((yaw) => {
-    const facing = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(0, yaw + Math.PI, 0));
-    return facing.dot(VIEW_DIR) < 0;
-  });
-  check('the plume is double-sided, because the camera sees its back on half the headings',
-    backLit.length === 2 && flame.materials.every((m) => m.side === THREE.DoubleSide),
-    `${backLit.length} of 4 headings show the back face`);
+  check('every tongue is a closed body wound outwards',
+    indexed === 0 && backwards === 0 && volume > 0.5 && triangles === flame.frames.length * 240,
+    `${triangles} triangles, ${backwards} wound inwards, least volume ${volume.toFixed(2)}, ${indexed} indexed`);
+  check('the plume is as wide seen from behind the car as it is tall',
+    behind > 0.8 && flame.materials.every((m) => m.side === THREE.FrontSide),
+    `${behind.toFixed(2)} across at its widest`);
 
   // Where it burns, and which way. Local +X is the plume's length and it has to lie along the
   // car's *backward* direction — the same (−cos yaw, sin yaw) every other effect off this bumper is
@@ -10501,10 +10626,10 @@ function rideToPickup() {
   check('the plume comes out of the tailpipe, pointing back down the car\'s own axis',
     worstAim > 0.9999 && worstAnchor < 1e-9,
     `aim ${worstAim.toFixed(4)}, anchor off by ${worstAnchor.toExponential(1)}`);
-  // The whole reason this is a cutout standing on the car's axis rather than a screen-plane
-  // billboard: a billboard turned to the projected backward direction points down-screen at two of
-  // the four headings and sinks ~0.87 units through a road only 0.74 below the pipe. This shape
-  // can only ever reach down by its own half-width, and that margin is the number worth keeping.
+  // The plume points along the car's own axis rather than along the screen: turned to the projected
+  // backward direction it would point down-screen at two of the four headings and sink ~0.87 units
+  // through a road only 0.74 below the pipe. This shape can only ever reach down by its own half-width,
+  // and that margin is the number worth keeping.
   check('and never reaches through the road it is driving on', lowest > 0.05,
     `lowest ${lowest.toFixed(3)} above the tarmac (HALF_W is what buys this)`);
 
@@ -10574,6 +10699,34 @@ function rideToPickup() {
         && Math.abs(twin.group.children[0].rotation.y) < 1e-6
         && twin.materials[0].color.getHex() === new THREE.Color(PALETTE.locoFlameOuter).getHex(),
       `split ${split}, tips ${tipGap.toFixed(2)} apart, parallel ${parallel}, scale ${twin.group.scale.x.toFixed(2)} after`);
+
+    // The garage's hot rod burns out of a pipe on each flank, held or kicking, and goes back to one.
+    {
+      const rod = createLocoFlame(new THREE.Scene());
+      const [r0, r1] = rod.group.children;
+      const fitted = { ...still, sidePipes: TAXI_SIDE_PIPES };
+      let aim = 0;
+      const apart = [false, true].map((surge) => {
+        for (let step = 0; step < 30; step++) rod.update(1 / 60, fitted, true, surge, 1.4, 1);
+        rod.group.updateMatrixWorld(true);
+        // Out along the pipes, whatever the surge has stretched, and past the rear tire's outer face by the axle.
+        for (const b of [r0, r1]) {
+          const [a, t] = [root(b), tip(b)];
+          const out = Math.atan2(Math.abs(t.z) - Math.abs(a.z), Math.abs(t.x - a.x));
+          aim = Math.max(aim, Math.abs(out - TAXI_SIDE_PIPES.splay));
+        }
+        return r0.visible && r1.visible ? root(r0).distanceTo(root(r1)) : 0;
+      });
+      const wheels = streetParts();
+      const atAxle = TAXI_SIDE_PIPES.side + (TAXI_REAR_AXLE_BACK - TAXI_SIDE_PIPES.back) * Math.tan(TAXI_SIDE_PIPES.splay);
+      const tire = (wheels.wheelZ + STREET.tread / 2) * TAXI_SCALE_TOP;
+      check('the side pipe flames angle out past the rear tires', aim < 1e-6 && atAxle > tire + 0.05,
+        `${(TAXI_SIDE_PIPES.splay * 57.3).toFixed(0)} degrees, ${atAxle.toFixed(2)} out at the axle, tire ends at ${tire.toFixed(2)}`);
+      for (let step = 0; step < 30; step++) rod.update(1 / 60, still, true);
+      check('the hot rod burns a flame out of each side pipe, and the stock car one out of the tail',
+        apart.every((d) => Math.abs(d - 2 * TAXI_SIDE_PIPES.side) < 1e-6) && !r1.visible && Math.abs(r0.position.z) < 1e-6,
+        `${apart.map((d) => d.toFixed(2)).join(', ')} apart`);
+    }
 
     // `?flames=classic` splays the pair into the old V, tips 3.1 apart.
     setFlameStyle('classic');
@@ -13514,6 +13667,35 @@ function rideToPickup() {
 // car, a missing mask fills the silhouette instead of tracing it. The material flags ARE the
 // behaviour, so assert them here where a regression costs milliseconds, not a screenshot.
 {
+  // The garage's parts (geometry/taxiparts.js): drawn only when fitted, in place of what they replace,
+  // and the chameleon's repaint puts the yellow back exactly.
+  {
+    const car = createTaxiMesh();
+    const named = (n) => car.group.getObjectByName(n);
+    const drawn = (n) => named(n).children.length > 0 && named(n).visible && named(n).geometry.attributes.position.count > 6;
+    const before = Float32Array.from(car.group.children.find((m) => m.geometry?.attributes.color)?.geometry.attributes.color.array ?? []);
+    const shell = car.group.children.find((m) => m.geometry?.attributes.color);
+    const stock = !named('taxi-part-bar').visible && !named('taxi-part-motor').visible;
+    let grows = true;
+    let last = 0;
+    for (const level of [1, 2, 3]) {
+      car.setParts({ bar: level, engine: level, tyres: level, cham: 1 });
+      const n = ['taxi-part-bar', 'taxi-part-motor', 'taxi-part-wheel-rear-left'].reduce((sum, id) => sum + named(id).geometry.attributes.position.count, 0);
+      if (n <= last) grows = false;
+      last = n;
+    }
+    check('garage parts are drawn when fitted and each level adds to the last', stock && grows
+      && ['taxi-part-bar', 'taxi-part-motor', 'taxi-part-wheel-front-left', 'taxi-part-wheel-rear-right'].every(drawn));
+    car.updatePaint(1);
+    const at1 = Float32Array.from(shell.geometry.attributes.color.array);
+    car.updatePaint(1 + Math.PI * 2);
+    const same = at1.every((v, i) => Math.abs(v - shell.geometry.attributes.color.array[i]) < 1e-3);
+    const changed = at1.some((v, i) => Math.abs(v - before[i]) > 0.1);
+    car.setParts({ bar: 0, engine: 0, tyres: 0, cham: 0 });
+    check('chameleon paint follows the heading, meets itself after a full turn, and comes off clean',
+      same && changed && before.every((v, i) => v === shell.geometry.attributes.color.array[i]));
+  }
+
   const { group } = createTaxiMesh();
   const masks = [];
   const rims = [];
@@ -13552,8 +13734,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 35,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 41,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 6 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
@@ -13642,12 +13824,13 @@ function rideToPickup() {
       return hits;
     };
     lidTaxi.damage.setHood(0.9);
-    const bayHits = overOpening(0.75, 1.6);
+    // From 1.1: the bowed screen's foot and its cowl reach over the back of the bay to 1.05.
+    const bayHits = overOpening(1.1, 1.6);
     lidTaxi.damage.setHood(null);
     lidTaxi.damage.setBoot(0.9);
     const bootHits = overOpening(-1.6, -1.15);
     lidTaxi.damage.reset();
-    const shutHits = overOpening(0.75, 1.6);
+    const shutHits = overOpening(1.1, 1.6);
     check('an open bonnet or boot leaves no chequer standing on the opening',
       bayHits === 0 && bootHits === 0 && shutHits > 0,
       `${bayHits} vertices over the bay, ${bootHits} over the boot; ${shutHits} on the shut bonnet`);
@@ -13726,8 +13909,8 @@ function rideToPickup() {
         const open = doorMesh.doors.find((p) => p.parent.scale.x > 0);
         trials += 1;
         if (!open) { wrong += 1; continue; }
-        open.localToWorld(freeEnd.set(-0.78, 1, 0));
-        open.localToWorld(hingeAt.set(0, 1, 0));
+        open.parent.localToWorld(freeEnd.set(-0.78, 1, 0));
+        open.parent.localToWorld(hingeAt.set(0, 1, 0));
         const toward = (v) => v.x * from.x + v.z * from.z;
         if (!(toward(freeEnd) > toward(hingeAt) + 0.3)) wrong += 1;
         const gap = doorMesh.doorGaps.find((g) => g.scale.x > 0);
@@ -14351,7 +14534,8 @@ function rideToPickup() {
   // invisible raycast box — which draws nothing there is anything to fog.
   const strays = [];
   for (const file of fs.readdirSync(new URL('../src', import.meta.url), { recursive: true })) {
-    if (!String(file).endsWith('.js') || String(file) === 'util/geo.js') continue;
+    // The garage's room is a page of its own, indoors, with no air to be in (src/garage/shop.js).
+    if (!String(file).endsWith('.js') || String(file) === 'util/geo.js' || String(file).startsWith('garage/')) continue;
     const text = fs.readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
     // The constructor and the ~120 characters after it, so `visible: false` is in reach.
     for (const m of text.matchAll(/new THREE\.MeshBasicMaterial\(([\s\S]{0,120})/g)) {
@@ -16952,6 +17136,23 @@ let chopperOrder; // likewise
     stand.lane.length - stand.s > CAR_LEN,
     `${(stand.lane.length - stand.s).toFixed(2)} units`);
   Object.assign(stand, was);
+
+  // In whatever the garage has bolted on. The ram bar stood 0.3 out through the shut door until the car
+  // was stood back by its nose.
+  {
+    const worn = createTaxiMesh();
+    const reach = [{}, { bar: 1 }, { bar: 1, engine: 1, tyres: 1 }].map((parts) => { worn.setParts(parts); return worn.noseReach(); });
+    const gaps = reach.map((r) => site.curtainX - (path.at(-standBack(r)).x + r));
+    check('the nose is behind the shut door with the ram bar on', reach[1] > reach[0] && gaps.every((g) => g > NOSE_GAP - 1e-6),
+      gaps.map((g) => g.toFixed(2)).join(', '));
+    const wheel = worn.group.getObjectByName('taxi-part-wheel-front-left');
+    const at0 = wheel.rotation.z;
+    worn.rollWheels(0.1);
+    const turned = wheel.rotation.z;
+    worn.rollWheels(5);
+    check('the garage wheels roll forwards with the road, and never fast enough to look backwards',
+      turned < at0 && turned - wheel.rotation.z > 0 && turned - wheel.rotation.z < Math.PI / 5);
+  }
 
   // --- Staging, and the state the depot is left in.
   //
