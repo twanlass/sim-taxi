@@ -152,13 +152,14 @@ final class TaxiMesh {
     }
 
     /// The hat on (a holiday) or off, and the roof sign forward of it or back in its place
-    /// (geometry/taxi.js: the sign at `x + SIGN_FORWARD` while there is a hat), posed off the spring:
+    /// (geometry/taxi.js: the sign at `x + SIGN_FORWARD` while the hat is out, and home under a sombrero,
+    /// whose crown only holds it there), posed off the spring:
     /// the cone's lean and sway about its pivot, the body's squash. Every frame the taxi is drawn,
     /// since a clip's stand-in is put back to its baked pose between takes (`kitRestore`).
     func poseHat() {
         poseSign()
         let on = TaxiMesh.holiday && hat != nil && street?.hidesHoliday != true
-        if let sign = roofSign { sign.position.x = street?.signX ?? sign.rest.position.x + (TaxiMesh.holiday && hat != nil ? TaxiMesh.SIGN_FORWARD : 0) }
+        if let sign = roofSign { sign.position.x = street?.signX ?? sign.rest.position.x + (on ? TaxiMesh.SIGN_FORWARD : 0) }
         guard let hat else { return }
         hat.anchor.visible = on
         guard on else { return }

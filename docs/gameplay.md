@@ -5483,7 +5483,7 @@ beams are drawn through the air: Tyler ruled out god rays.
 **The sombrero** (`sombrero`) is a hat, and goes on top of whatever is up there: the goose's
 head, the ball, or the bare roof (`dressRoof`, `geometry/taxi.js`). The goose and the hatch slide the taxi sign
 forward to make room; the ball leans back out of its way. Any of the roof's parts takes the holidays'
-Santa hat off.
+Santa hat off, and the sign it had pushed forward goes home: a sombrero's crown only hides it there.
 
 ## Repairs at the depot
 

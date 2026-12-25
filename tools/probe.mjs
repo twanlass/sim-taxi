@@ -14505,6 +14505,36 @@ function rideToPickup() {
       if (n.dot(mid.clone().sub(best)) <= 0) inward += 1;
     }
     check('every face of the Santa hat\'s cone faces outwards', faces > 100 && inward === 0, `${faces} faces, ${inward} wound inside out`);
+    // A sombrero takes the Santa hat's place, and its crown has to hide the sign: left forward, the sign
+    // came 0.21 out through the front of it.
+    if (dressed.sign) {
+      const beside = dressed.sign.anchor.position.x;
+      dressed.setParts({ sombrero: 1 });
+      dressed.group.updateMatrixWorld(true);
+      const straw = dressed.group.getObjectByName('taxi-part-sombrero');
+      const side = straw.material.side;
+      straw.material.side = THREE.DoubleSide;
+      const axis = straw.getWorldPosition(new THREE.Vector3());
+      const ray = new THREE.Raycaster();
+      let out = 0; let tested = 0;
+      for (const part of dressed.sign.parts) {
+        const at = part.geometry.attributes.position;
+        for (let i = 0; i < at.count; i++) {
+          const v = new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(part.matrixWorld);
+          if (v.y < axis.y + 0.1) continue; // behind the brim
+          const from = axis.clone().setY(v.y);
+          const far = v.distanceTo(from);
+          if (far < 1e-3) continue;
+          tested += 1;
+          ray.set(from, v.clone().sub(from).normalize());
+          out = Math.max(out, far - (ray.intersectObject(straw, false)[0]?.distance ?? 0));
+        }
+      }
+      straw.material.side = side;
+      dressed.setParts({ sombrero: 0 });
+      check('the roof sign stays inside a sombrero worn at the holidays, and goes back beside the Santa hat',
+        tested > 10 && out < 1e-3 && dressed.sign.anchor.position.x === beside, `${out.toFixed(2)} out over ${tested} points`);
+    }
     // The band clears the roof sign's trim along the car (both in car-local units, before TAXI_SCALE).
     if (dressed.sign) {
       dressed.group.updateMatrixWorld(true);

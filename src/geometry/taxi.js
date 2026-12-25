@@ -82,6 +82,9 @@ export const SCREEN_FOOT = 1.15 + CHASSIS_LIFT;
 // cab is longer and the screen's foot lands just behind the front axle (x = 1.02) rather than well
 // back of it; the tail stays put.
 const CABIN_GROW = 0.25;
+/** Where the roof sign stands along the car: on its own, and with the Santa hat behind it. */
+const SIGN_HOME = BODY ? -0.12 : -0.2 + CABIN_GROW / 2;
+const SIGN_BY_HAT = -0.2 + CABIN_GROW / 2 + SIGN_FORWARD;
 const CABIN_FRONT_X = -0.2 + CAR_LEN * 0.25 + CABIN_GROW;
 
 /** Lean the vertices of `geo` at or ahead of `fromX` back by SCREEN_RAKE per unit over the foot. */
@@ -490,9 +493,7 @@ export function createTaxiMesh() {
     group.add(hat.anchor);
     for (const mesh of hat.meshes) mesh.userData.pickable = 'taxi';
   }
-  const sign = ROOF_SIGN ? createRoofSign({
-    x: (BODY && !hat ? -0.12 : -0.2 + CABIN_GROW / 2) + (hat ? SIGN_FORWARD : 0), y: ROOF_Y,
-  }) : null;
+  const sign = ROOF_SIGN ? createRoofSign({ x: hat ? SIGN_BY_HAT : SIGN_HOME, y: ROOF_Y }) : null;
   if (sign) {
     group.add(sign.anchor);
     for (const part of sign.parts) part.userData.pickable = 'taxi';
@@ -810,7 +811,6 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   // The one part that is not on the shell's paint: a tile is a mirror, and shows the street (or the garage).
   discoBall.material = mirrorBallMaterial();
   const sombrero = mesh('taxi-part-sombrero');
-  const signX = sign?.anchor.position.x ?? 0;
   const poseGoose = ({ yaw = 0, pitch = 1.25, neck = GOOSE.rest, jaw = 0, level = 1, head = 1 } = {}) => {
     goose.rotation.y = yaw;
     gooseHead.position.set(Math.cos(pitch) * neck, Math.sin(pitch) * neck, 0);
@@ -835,9 +835,11 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   };
   const dressRoof = () => {
     const back = fitted.goose || fitted.eject;
-    if (hat) hat.anchor.visible = !(back || fitted.disco || fitted.sombrero);
-    // The sign makes way for what stands up straight behind it.
-    if (sign) sign.anchor.position.x = back ? ROOF_FRONT : signX;
+    const santa = Boolean(hat) && !(back || fitted.disco || fitted.sombrero);
+    if (hat) hat.anchor.visible = santa;
+    // The sign makes way for what stands up straight behind it, the Santa hat included. Under a sombrero it
+    // has to be home: that is the only place the crown is tall enough to hold it.
+    if (sign) sign.anchor.position.x = back ? ROOF_FRONT : santa ? SIGN_BY_HAT : SIGN_HOME;
     if (!fitted.sombrero) return;
     // On top of whatever is up there: a hat goes on a head.
     const wearer = fitted.goose ? gooseHead : fitted.disco ? discoRig : group;
