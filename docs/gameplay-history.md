@@ -1542,6 +1542,29 @@ the thumb did, refilled by drop-offs, packages, gas stations and long drifts. Ty
 worry that a fixed burst loses the feathering a hold gives ("agree. let's go back to the way loco
 was"), and asked for brake, gas and Loco in one row instead.
 
+## Joystick mode's carving handbrake (2026-12-25)
+
+Until the slide on ice (`driftIce`), the held handbrake was a real brake for its first 0.2s and then
+carved on tyre grip: the nose snapped to the stick, and what the tyres took back from the slide went
+onto it, at `driftHoldGrip` (18 u/s²) while the brake was held and climbing
+to the full 46 once it was let go. Two things were wrong with it on a street corner at the gas's 16
+u/s. The brake window took the car from 16 to 9 before the slide had begun, and a brake that landed a
+quarter second before the stick never started a slide at all and stopped the car dead. And the slide
+that was left was over in about 0.3s. Slower grip was no way out: 18 u/s² at 16 u/s is a 14-unit
+radius, and the street is 9 wide. `?driftice=classic` puts it back.
+
+## Joystick mode's any-press handbrake (2026-11-29)
+
+The handbrake drift first took the brake going down — tapped or held, any length — as the
+handbrake, from the first frame: the car slid, held its speed under the pedal, and back on the gas
+it kicked once the corner had swung 30°. Tyler's gesture for it was "gas into a turn, at least 30
+degree, tap hand brake, hit gas again", after the tap drift below "feels finicky / hard to land".
+It made the brake useless for anything else mid-corner: a dab to scrub speed into a turn kept the
+speed and boosted out of it. On 2026-12-21 Tyler split the two — "a short brake tap and then gas to
+not be a boost (make it easy to corner and control speed). A long brake hold (a drift) and then gas
+gets you a drift boost" — and a press let go inside 0.2s (`DRIFT_HOLD_MIN`) became a plain brake.
+The 🎛 panel's *Drift hold* at 0 puts the any-press handbrake back.
+
 ## Joystick mode's tap drift (2026-11-29, same day)
 
 The free-driving drift was first the game's own gesture: steering at speed, a quick tap of the brake
