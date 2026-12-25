@@ -142,7 +142,10 @@ final class Tape {
             let colors = mesh.tapeColors
             let sizes = mesh.tapeExtraSizes
             var rec = track.slots[slot]
-            if rec == nil || rec!.matrix.count < matrices.count {
+            // A pool's fade comes and goes (`InstanceSet.alphas` is empty until something in it
+            // dissolves), so a slot recorded without one is made again once there is one to hold.
+            if rec == nil || rec!.matrix.count < matrices.count || (rec!.color?.count ?? 0) < (colors?.count ?? 0)
+                || rec!.extras.count != sizes.count || sizes.indices.contains(where: { rec!.extras[$0].count < mesh.tapeExtra($0).count }) {
                 rec = Rec(matrix: matrices.count, color: colors?.count, extras: sizes.indices.map { mesh.tapeExtra($0).count })
                 track.slots[slot] = rec
             }
@@ -236,6 +239,11 @@ final class Tape {
         var c = mesh.tapeColors
         let sizes = mesh.tapeExtraSizes
         var dst = sizes.indices.map { mesh.tapeExtra($0) }
+        // The pool now may hold less than it did when this was taped.
+        func fit(_ a: inout [Float], _ need: Int, _ fill: Float) { if a.count < need { a += [Float](repeating: fill, count: need - a.count) } }
+        fit(&out, n * 16, 0)
+        if c != nil { fit(&c!, n * 3, 1) }
+        for k in sizes.indices { fit(&dst[k], n * sizes[k], 1) }
         let ma = A.matrix
         let mb = B.matrix
         let blend = A !== B && alpha > 0 && alpha < 1
@@ -259,15 +267,20 @@ final class Tape {
                 for e in 0..<16 { out[o + e] = src[o + e] }
             }
             let held = step ? A : near
-            if let hc = held.color, c != nil {
-                let ca = A.color!
-                let cb = B.color!
+            if let hc = held.color, c != nil, let ca = A.color, let cb = B.color,
+               min(hc.count, ca.count, cb.count) >= i * 3 + 3 {
                 for e in (i * 3)..<(i * 3 + 3) {
                     c![e] = lerp ? Float(Double(ca[e]) + (Double(cb[e]) - Double(ca[e])) * alpha) : hc[e]
                 }
             }
             for k in sizes.indices {
                 let size_ = sizes[k]
+                // Taped before the pool had this one: whole. (It read past the end and stopped the
+                // app on a wreck with a car dissolving; seen on the Apple TV, 2026-12-22.)
+                guard [A, B, held].allSatisfy({ k < $0.extras.count && $0.extras[k].count >= (i + 1) * size_ }) else {
+                    for e in (i * size_)..<((i + 1) * size_) { dst[k][e] = 1 }
+                    continue
+                }
                 let xa = A.extras[k]
                 let xb = B.extras[k]
                 let xn = held.extras[k]

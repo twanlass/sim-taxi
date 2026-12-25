@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import UIKit
 
 // The app's one handle on sound and feel: what Game.swift holds and calls, in main.js's places.

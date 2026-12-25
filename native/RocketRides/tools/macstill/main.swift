@@ -1,5 +1,6 @@
 import Foundation
 import Metal
+import QuartzCore
 
 // The game drawn as one still on the Mac's own GPU, with no simulator: the renderer, the game and
 // the kit as the app builds them (App.swift `GameView.init` and `syncRenderer`), then `-still`.
@@ -55,6 +56,23 @@ func numbersOf(_ key: String) -> [Double] {
 }
 // -viaframe 1: the steps go through `frame` (the run flow, the crash replay, the slow motion), as
 // the app's own -steps do, rather than straight to `tick`.
+func feed() {
+    renderer.instances = game.vehicles()
+    renderer.geometries = game.geometries()
+    renderer.pointLights = game.pointLights()
+    renderer.shared = game.shaderState()
+    if let door = game.doorPatch() { renderer.patchPositions("garage-door", door.positions, version: door.version) }
+    for m in game.positionPatches(bake: { renderer.bakedPositions($0) }) { renderer.patchPositions(m.name, m.now, version: m.version) }
+    let c = game.camera
+    let wide = max(1, UserDefaults.standard.double(forKey: "wide"))
+    renderer.camera = (c.viewMatrix, Float(c.halfHeight * wide), Float(c.near), Float(c.far))
+    renderer.waterTime = Float(game.waterTime)
+    renderer.edgeFogTime = Float(game.edgeFogTime)
+    if renderer.weatherOn {
+        renderer.weather = game.weatherInputs()
+        renderer.pointsHigh = Float(game.viewSize.y)
+    }
+}
 let viaFrame = UserDefaults.standard.bool(forKey: "viaframe")
 // -replayat "shot,u": with -viaframe, stop as soon as the crash replay is on that cut (0-2) at `u`
 // seconds of sim time from the impact or later (negative is the approach), for a still of a cut.
@@ -70,6 +88,74 @@ var racePhase = ""
 let stepCount = UserDefaults.standard.integer(forKey: "steps")
 let flyoverStep = UserDefaults.standard.object(forKey: "flyover") != nil
     ? stepCount - Int(UserDefaults.standard.double(forKey: "flyover") / Game.step) : -1
+// -soak <n>: every nth step is drawn too, at 960x540, with the taxi driven full gas round the ring
+// road (`-ring cw|ccw`), for running under Metal's shader validation (MTL_SHADER_VALIDATION=1) and
+// `-checkdraws 1`: what the GPU reads over a run, not over one frame.
+let soakEvery = UserDefaults.standard.integer(forKey: "soak")
+var corner = 0
+let ringCorners: [XZ] = {
+    let x = HALF_SPAN_X, z = HALF_SPAN_Z
+    let c = [XZ(x: x, z: -z), XZ(x: x, z: z), XZ(x: -x, z: z), XZ(x: -x, z: -z)]
+    return UserDefaults.standard.string(forKey: "ring") == "ccw" ? c.reversed() : c
+}()
+let soakLayer: CAMetalLayer = {
+    let l = CAMetalLayer()
+    l.device = device; l.pixelFormat = Renderer.colorFormat; l.framebufferOnly = true
+    l.drawableSize = CGSize(width: 960, height: 540)
+    return l
+}()
+let cardLayer: CAMetalLayer = {
+    let l = CAMetalLayer()
+    l.device = MTLCreateSystemDefaultDevice(); l.pixelFormat = Renderer.colorFormat; l.framebufferOnly = false
+    l.drawableSize = CGSize(width: 480, height: 270)
+    return l
+}()
+var runs = 1, overFor = 0, filming = 0, films = 0
+func soak(_ i: Int) {
+    // A run over: a couple of seconds into the card, the next run (the wipe's black does this).
+    if game.flow?.runEndCard != nil {
+        overFor += 1
+        if overFor == 120 {
+            overFor = 0; runs += 1
+            game.perform(game.flow!.resetRun(toTitle: false, paused: false))
+            print("[soak] run \(runs) at step \(i)")
+        }
+    }
+    let t = game.traffic.taxi, to = ringCorners[corner % 4]
+    if hypot(to.x - t.x, to.z - t.z) < 14 { corner += 1 }
+    let a = game.camera.project(SIMD3(t.x, 0, t.z)), b = game.camera.project(SIMD3(to.x, 0, to.z))
+    let dx = (b.x - a.x) * game.aspect, dy = -(b.y - a.y), l = max(1e-6, hypot(dx, dy))
+    game.stick = StickVector(dx: dx / l, dy: dy / l, len: 1)
+    if i % 60 == 0 { game.setPedal("gas") }
+    if i % 240 == 200 { game.setPedal("brake") }
+    guard i % soakEvery == 0 else { return }
+    // -soakmoves 1: a New Move card after each run, filmed into a layer of its own (App.swift `step`).
+    if filming > 0 { filming -= 1; if filming == 0 { game.newMove?.close(); print("[soak] card closed at step \(i)") } }
+    if UserDefaults.standard.bool(forKey: "soakmoves"), i % 900 == 600 - 600 % soakEvery, game.flow?.runEndCard == nil {
+        let key = ["drift", "uturn", "overtake"][i / 900 % 3]
+        if let card = MoveKeys.cards(makeClip: game.makeMoveClip).first(where: { $0.key == key }) { _ = game.newMove?.open(card); filming = 240 / soakEvery }
+        print("[soak] card \(key) at step \(i)")
+    }
+    game.pose()
+    feed()
+    if let film = game.clips.film {
+        let c = film.camera(near: game.camera.near, far: game.camera.far)
+        renderer.camera = c
+        renderer.pointsHigh = Float(film.card.h)
+        renderer.frame(layer: cardLayer)
+        films += 1
+        if films % 40 == 1 { print("[soak] filming at step \(i)") }
+        return
+    }
+    if let crash = game.crash, let at = crash.takeStillRequest() {
+        let crop = RunEndStill.crop(width: 960, height: 540, scale: 960 / game.viewSize.x, at: at)
+        renderer.stillRequest = .init(crop: crop, outW: 320, outH: 200) { crash.still = $0 }
+        print("[soak] still at step \(i)")
+    }
+    renderer.frame(layer: soakLayer)
+    RunLoop.main.run(until: Date())
+    if i % 600 == 0 { print("[soak] step \(i) run \(runs) taxi \(Int(t.x)), \(Int(t.z)) v \(Int(t.v)) over \(game.fares?.state.gameOver ?? false)") }
+}
 for i in 0..<stepCount {
     if i == flyoverStep { game.fx?.flyover.launch() }
     if let wait = raceYes, let story = game.story, let race = story.race {
@@ -91,6 +177,7 @@ for i in 0..<stepCount {
         }
     }
     if viaFrame { game.frame(Game.step) } else { game.tick(Game.step) }
+    if soakEvery > 0 { soak(i) }
     if replayAt.count == 2, let p = game.crash?.replay.progress(), p.shot == Int(replayAt[0]), p.u >= replayAt[1] {
         print("[macstill] replay: cut \(p.shot) at u \(p.u)")
         break
@@ -141,21 +228,7 @@ if kick.count == 6, let sway = game.fx?.treeSway {
     sway.update(kick[5])
 }
 game.pose()
-renderer.instances = game.vehicles()
-renderer.geometries = game.geometries()
-renderer.pointLights = game.pointLights()
-renderer.shared = game.shaderState()
-if let door = game.doorPatch() { renderer.patchPositions("garage-door", door.positions, version: door.version) }
-for m in game.positionPatches(bake: { renderer.bakedPositions($0) }) { renderer.patchPositions(m.name, m.now, version: m.version) }
-let c = game.camera
-let wide = max(1, UserDefaults.standard.double(forKey: "wide"))
-renderer.camera = (c.viewMatrix, Float(c.halfHeight * wide), Float(c.near), Float(c.far))
-renderer.waterTime = Float(game.waterTime)
-renderer.edgeFogTime = Float(game.edgeFogTime)
-if renderer.weatherOn {
-    renderer.weather = game.weatherInputs()
-    renderer.pointsHigh = Float(game.viewSize.y)
-}
+feed()
 // -quality <ultra|regular>: the frame as that Quality row would size and finish it on a phone
 // (Render/RenderQuality.swift): `-points WxH` (default 874x402, an iPhone 17 Pro held landscape)
 // times the row's scale on a 3x screen, with Regular's sharpen; `-msaa 1` for the Antialiasing row.

@@ -200,6 +200,9 @@ const TONGUES = Array.from({ length: FLAME_FRAMES }, (_, k) => tongueGeometry((k
   }, true);
 });
 
+// What lies on the ground, apart from the car: the TV icon draws it on a layer of its own.
+const ground = [];
+
 // The ground only exists as a soft shadow straight under the car — the purple is the background.
 // It was the sun's cast shadow, which this camera throws off to the upper right as a hard-edged
 // second car (Tyler, 2026-10-23: "it's not working"). The sun still shadows the car on itself.
@@ -228,6 +231,7 @@ const TONGUES = Array.from({ length: FLAME_FRAMES }, (_, k) => tongueGeometry((k
   blob.rotation.y = YAW;
   blob.position.y = 0.01;
   scene.add(blob);
+  ground.push(blob);
 }
 
 // Two rubber streaks laid down behind the rear tyres, as if the car has just launched (Tyler,
@@ -262,6 +266,7 @@ if (new URLSearchParams(location.search).get('skids') !== '0') {
       .addScaledVector(side, s * TAXI_REAR_TRACK);
     mark.position.y = 0.02;
     scene.add(mark);
+    ground.push(mark);
   }
 }
 
@@ -363,4 +368,22 @@ window.__showIcon = (size) => {
 for (const size of [1024, 180, 32, 16]) document.body.appendChild(icons.get(size).cloneNode(false))
   .getContext('2d').drawImage(icons.get(size), 0, 0);
 renderer.domElement.remove();
+// `?layers=1` (tools/make-tv-icon.mjs): the car and the ground under it as two see-through pictures,
+// for Apple TV's layered icon.
+if (params.get('layers')) {
+  const { composeTvIcon } = await import('./tvlayers.js');
+  const shot = (keep) => {
+    const was = scene.children.map((o) => o.visible);
+    for (const o of scene.children) if (!o.isLight && !keep(o)) o.visible = false;
+    renderPath.render(scene, camera);
+    scene.children.forEach((o, i) => { o.visible = was[i]; });
+    const out = document.createElement('canvas');
+    out.width = out.height = RENDER;
+    out.getContext('2d').drawImage(renderer.domElement, 0, 0);
+    return out;
+  };
+  window.__tvIcon = await composeTvIcon({
+    car: shot((o) => !ground.includes(o)), ground: shot((o) => ground.includes(o)), ramp: BG_RAMP, rays: RAYS, rayAlpha: RAY_ALPHA,
+  });
+}
 document.body.dataset.iconReady = '1';
