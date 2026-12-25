@@ -50,6 +50,11 @@ final class Game {
     private(set) lazy var smashPay = makeSmashPay()
     private(set) var fire: Fire?
     private(set) var garbage: Garbage?
+    /// The robo-taxis (Game/RoboTaxis.swift), and the thin cyan route line each one draws (main.js
+    /// `roboLines`), on clones of the kit's `route-line`.
+    private(set) var robotaxis: RoboTaxis?
+    private var roboLines: [RouteLine] = []
+    private var roboLineNodes: [KitNode] = []
     /// The taxi's trail and the ambient motion (Data/ambient.json).
     private(set) var fx: GameFx?
     /// The fare loop (Data/fares.json), configured by the run flow below.
@@ -58,7 +63,8 @@ final class Game {
     /// run's end and the restart. It drives the fare loop's shift; the commands it queues are
     /// answered here (the taxi's part) and handed on through `onFlow` (the screens' part).
     private(set) var flow: RunFlow?
-    let waves = Waves()
+    /// `-wave N` opens Arcade on shift N (the web's `?wave=`), unranked.
+    let waves = Waves(timed: true, start: max(1, UserDefaults.standard.integer(forKey: "wave")))
     /// setTimeout's clock for the flow and its cards: ms, advanced by the sim's own steps.
     let timers = Timers()
     /// The pause screen is up: nothing steps (main.js's loop skips the tick while paused).
@@ -293,7 +299,7 @@ final class Game {
             try FareCity.load(furl)
             // main.js L403 and L1625-1650. The shift, the target and the floor are the run flow's
             // (it plans the day at boot, and again on each pick and reset). The bank rider is the
-            // story's (GameStory.swift); the courier's corners are reserved (Errands); no robo-taxis. Joystick mode collects by driving up.
+            // story's (GameStory.swift); the courier's corners are reserved (Errands). Joystick mode collects by driving up.
             _ = Difficulty.setMode(GameSettings.shared.get().difficulty)
             var o = FareSystem.Options()
             o.taxiHealth = { [unowned self] in max(0, (self.traffic.taxi.hp ?? TAXI_HP) / TAXI_HP) }
@@ -306,6 +312,9 @@ final class Game {
             o.forceBank = { [unowned self] in self.story?.bankForced() ?? false }
             o.race = { [unowned self] in self.flow?.riderRace() ?? false }       // L1626
             o.waves = { [unowned self] in self.flow?.wavesForFares() }
+            // main.js `clockHeld`: a rider a robo-taxi has locked on to keeps their clock.
+            o.clockHeld = { [unowned self] in self.robotaxis?.claimOf($0) != nil }
+            o.errand = { [unowned self] in self.opening?.visiting() ?? false }
             o.judgeRun = { [unowned self] _ in self.combo.judge() }
             o.reserved = { [unowned self] in self.errands?.parcels.occupiedSpots() ?? [] }   // L1648
             o.santaOn = { [unowned self] in self.weather?.holiday ?? false }                  // L1645: the holidays
@@ -313,6 +322,7 @@ final class Game {
             f.setSteered(true)                                     // L2622
             fares = f
             makeFlow(skipTitle: Game.skipsTitle())
+            makeRoboTaxis(kit: kit, fares: f)
             if let kit {
                 let p = FaresPose(kit: kit)
                 if !p.missing.isEmpty { print("[native] fares: the kit lacks slots \(p.missing): re-bake it") }
@@ -1075,13 +1085,16 @@ final class Game {
         fire?.update(dt)
         garbage?.update(dt)
         snowScene?.updatePlow(dt)                              // L9716
+        robotaxis?.update(dt)                                // main.js L10427: its skins are posed by the traffic step
         story?.afterStreet(dt)                               // story: the race (L9715)
         if debugPickup { debugDriveToRider(dt) }
         onTick?(dt)
         shell?.update(dt)                                    // L9728, L9895-9925: the tutorial, the depot's line, the order talk
         updateFares(dt)                                      // L9941-10060
+        paintClaims()                                        // main.js L11054: a locked rider's disc and pie go cyan
         crash?.updateLate(dt)                                // L9896
         updateRouteBand(dt)                                  // L10245-10257
+        updateRoboLines(dt)                                  // main.js `updateRoboLines`
         story?.lateFx(dt)                                    // story: cop lights, cash trail, glows (L10286-10348)
         fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive())
         story?.streetFx(dt)                                  // L10284-10288: the racer's plume, the cops' and the race's rubber
@@ -1108,6 +1121,9 @@ final class Game {
             if story?.fareEvent(e) == true { continue }      // story: `swapped`
             switch e.type {
             case "pickup":
+                // Beat a robo-taxi to the rider it had locked on to, or picked up one tipped out of a
+                // rammed one. Read before the robots' next update, which is what lets go of the claim.
+                if flow.riderRace(), let fare = e.fare, fare.spilled || robotaxis?.claimOf(fare) != nil { shell?.landCombo("snatch") }
                 taxi.route = []; taxi.pendingTarget = nil
                 traffic.setTaxiOccupied(true)
                 errands?.fareBoarded()                       // L9975: a trip to a lot, laid again from here
@@ -1116,6 +1132,8 @@ final class Game {
                 traffic.setTaxiOccupied(false)
             case "checkpoint":
                 taxi.route = []; taxi.pendingTarget = nil
+            case "stolen":                                    // the taxi was on its way to them: nobody to collect
+                if e.fare?.directed == true { taxi.route = []; taxi.pendingTarget = nil }
             case "failed":
                 traffic.setTaxiOccupied(false)
             default: break
@@ -1279,7 +1297,12 @@ final class Game {
         let live = !fares.state.gameOver && taxi.pendingTarget == nil   // steerLive (L2514), the parts that exist
         if live, let guide = steerGuide(dt), let path = guide.path {
             // paintRouteBand (L4545): the directed job's urgency colour, or the taxi's yellow.
-            if let job = fares.directed() { routeLine.setColor(fares.colorOf(job)) } else { routeLine.setColor("#FFE873") }
+            // Santa's trip is a candy cane, its stripes multiplied into a white band.
+            let candy = CANDY_BAND && (fares.job()?.santa ?? false)
+            routeLine.setCandy(candy)
+            if candy { routeLine.setColor("#FFFFFF") }
+            else if let job = fares.directed() { routeLine.setColor(fares.colorOf(job)) }
+            else { routeLine.setColor("#FFE873") }
             routeLine.setChevrons(true)                       // ROUTE_CHEVRONS
             routeLine.update(pendingTarget: guide.target, owner: guide.rider, path: path, dt)
         } else {
@@ -1291,6 +1314,74 @@ final class Game {
         } else {
             rivalLine.hide()
         }
+    }
+
+    /// main.js L3126-3184: the robo-taxis, built for the biggest shift. Arcade's shifts bring them
+    /// (`shiftRobos`); Story and the demo keep them off the road. `-robotaxi soon` is `?robotaxi=soon`.
+    private func makeRoboTaxis(kit: Kit?, fares: FareSystem) {
+        let run = Int(runSeed)
+        let sparkRng = Rng(run + 762)
+        let soon = UserDefaults.standard.string(forKey: "robotaxi") == "soon"
+        let fleet = { [unowned self] () -> ShiftFleet? in
+            guard let flow = self.flow, flow.wavesOn() else { return nil }
+            return shiftRobos(flow.waves.state.wave)
+        }
+        var o = RoboTaxis.Options()
+        o.blocked = { [unowned self] in self.traffic.taxi.staged || (fleet() == nil && !soon) }
+        o.soon = soon
+        o.race = { [unowned self] in self.flow?.riderRace() ?? false }
+        o.fleetSize = { [unowned self] in self.flow?.rideShare.fleet() ?? 0 }
+        o.spawnGap = { [unowned self] in self.flow?.rideShare.spawnGap() ?? SHARE.gap.0 }
+        o.shiftFleet = fleet
+        // Off duty between shifts the board is the break's, not theirs.
+        o.offDuty = { [unowned self, unowned fares] in
+            fleet() != nil && (self.flow?.waves.breakLeft(fares.state.elapsed) ?? 0) > 0
+        }
+        o.onDelivered = { [unowned self] _ in if self.flow?.shareOn() == true { self.flow?.rideShare.roboDelivered() } }
+        // Down after a ram: a shower off the roof, then a pop every half second or so, two bursts back
+        // to back and thrown any which way.
+        o.onSpark = { [unowned self] car, big in
+            let yaw = sparkRng.next() * Double.pi * 2
+            let count = big ? 18 : 9
+            let second = yaw + Double.pi * (0.6 + 0.8 * sparkRng.next())
+            self.fx?.sparks.burst(car.x, ROAD_Y + 1.4, car.z, yaw, count, big ? 6 : 4.5)
+            self.fx?.sparks.burst(car.x, ROAD_Y + 1.1, car.z, second, count, big ? 5 : 3.5)
+        }
+        let r = RoboTaxis(kit: kit, rng: Rng(run + 761), traffic: traffic, fares: fares, options: o)
+        if kit != nil, r.missing > 0 { print("[native] robo-taxis: the kit lacks \(r.missing) of the rigs: re-bake it") }
+        robotaxis = r
+        roboLines = r.robos.map { _ in
+            let line = RouteLine(halfWidth: RoboK.LINE_HALF)
+            line.setColor(UrgencyPalette.roboGlow)
+            line.setOpacity(RoboK.LINE_OPACITY)
+            return line
+        }
+    }
+
+    /// main.js `updateRoboLines`: drawn while one drives at a claimed rider and while it carries one.
+    private func updateRoboLines(_ dt: Double) {
+        guard let robotaxis, let fares else { return }
+        for (robo, line) in zip(robotaxis.robos, roboLines) {
+            if let car = robo.car, !fares.state.gameOver, !car.route.isEmpty,
+               robo.phase == "ride" || (robo.phase == "hunt" && robo.target != nil) {
+                line.update(pendingTarget: nil, path: routePath(car, car.route), dt)
+            } else { line.hide() }
+        }
+    }
+
+    /// main.js L11054: a rider a robo-taxi is after wears its cyan. Every fare, not only the waiting
+    /// ones: a rider snatched from one has to go back to the clock's colour in the cab.
+    private func paintClaims() {
+        guard let fares, let flow else { return }
+        for f in fares.state.fares {
+            f.slot.marker.setClaimed(f.stage == "waiting" && flow.riderRace() && robotaxis?.claimOf(f) != nil)
+        }
+    }
+
+    /// main.js `pointerColour`: an off-screen rider a robo-taxi is after points in its cyan too.
+    func pointerColour(_ f: Fare) -> String {
+        if f.stage == "waiting", flow?.riderRace() == true, robotaxis?.claimOf(f) != nil { return UrgencyPalette.roboGlow }
+        return fares?.colorOf(f) ?? UrgencyPalette.roboGlow
     }
 
     /// main.js `steerGuide` (L2542): the route to the drop-off, re-planned once the taxi has held a
@@ -1398,7 +1489,7 @@ final class Game {
             }
             debrisShown = true
         }
-        roadwork?.pose(); flatbed?.pose(); fire?.pose(); garbage?.pose()
+        roadwork?.pose(); flatbed?.pose(); fire?.pose(); garbage?.pose(); robotaxis?.pose()
         peopleRig?.write()
         boombox?.write()
         if let look = weather?.look {
@@ -1432,7 +1523,7 @@ final class Game {
             let a = SIMD4<Float>(Float(u.length), Float(u.headGap), Float(u.fadeHead), Float(u.fadeTail))
             let b = SIMD4<Float>(Float(u.time), Float(u.reveal), Float(u.grab), Float(u.grabDist))
             let c = SIMD4<Float>(u.color, Float(u.opacity))
-            let d = SIMD4<Float>(Float(u.stop), Float(u.chevron), 0, 0)
+            let d = SIMD4<Float>(Float(u.stop), Float(u.chevron), Float(u.candy), 0)
             band.params = [a, b, c, d]
         }
         if let band = kit.node("route-line") {
@@ -1443,12 +1534,21 @@ final class Game {
             }
         }
         if let band = rivalLineNode { poseBand(band, rivalLine) }
+        if roboLineNodes.isEmpty, roboLines.contains(where: { $0.visible }), let band = kit.node("route-line") {
+            roboLineNodes = roboLines.indices.map { k in
+                let n = kit.clone(band)
+                n.geometryKey = "robo-line-\(k)"
+                return n
+            }
+        }
+        for (band, line) in zip(roboLineNodes, roboLines) { poseBand(band, line) }
         // The skins' outlines (carghosts.js `updateSkins`), after every owner's and wreck's pose.
         var ghostGroups: [(root: AnyObject, group: KitNode)] = []
         if let r = story?.race, let g = kit.node("race-rival") { ghostGroups.append((r.tapeRoot, g)) }
         if let o = garbage, let g = kit.node("garbage-truck") { ghostGroups.append((o.tapeRoot, g)) }
         if let o = fire, let g = kit.node("fire-engine") { ghostGroups.append((o.tapeRoot, g)) }
         if let o = snowScene, let g = kit.node("snowplow") { ghostGroups.append((o.tapeRoot, g)) }
+        for robo in robotaxis?.robos ?? [] { if let g = robo.kitGroup { ghostGroups.append((robo.tapeRoot, g)) } }
         carGhosts.pose(kit: kit, groups: ghostGroups)
         kit.update()
     }
@@ -1462,6 +1562,7 @@ final class Game {
         if let roadwork { out.merge(roadwork.drawGeometries()) { a, _ in a } }
         if routeLine.visible { out["route-line"] = routeLine.geometry }
         if rivalLine.visible { out["rival-line"] = rivalLine.geometry }
+        for (k, line) in roboLines.enumerated() where line.visible { out["robo-line-\(k)"] = line.geometry }
         clipGeometries(&out)
         return out
     }

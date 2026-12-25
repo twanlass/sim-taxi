@@ -93,7 +93,9 @@ struct TitleView: View {
     }
 
     private var rows: [(label: String, act: () -> Void)] {
-        var out: [(label: String, act: () -> Void)] = [("Story", { play(.story) }), ("Arcade", { play(.arcade) })]
+        // One Play (Tyler, 2026-12-25): the shifts. `-story classic` has the two modes back.
+        var out: [(label: String, act: () -> Void)] = Days.storyKept
+            ? [("Story", { play(.story) }), ("Arcade", { play(.arcade) })] : [("Play", { play(.arcade) })]
         if model.scoresRow { out.append(("Scores", { actions.showScores() })) }
         out.append(("Settings", { model.titlePage = .settings }))
         out.append(("Credits", { model.titlePage = .credits }))

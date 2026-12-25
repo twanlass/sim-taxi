@@ -45,6 +45,18 @@ const STORE_KEY = 'simtaxi.days';
 /** Story or Arcade, as the title last picked it (main.js `chooseMode`). */
 export const MODE_KEY = 'simtaxi.mode';
 
+/**
+ * Which mode a page boots into. Arcade, the shifts, is the game (Tyler, 2026-12-25: "just the play menu
+ * option since we're cutting story mode"). `?story=classic` is the title's Story and Arcade as they
+ * were, booting into whichever was picked last, and a `?day=` still plays that day of Story.
+ */
+export const storyKept = (search) => new URLSearchParams(search).get('story') === 'classic';
+export function modeAtBoot(search, store) {
+  if (new URLSearchParams(search).has('day')) return 'story';
+  if (!storyKept(search)) return 'arcade';
+  try { return store?.getItem(MODE_KEY) === 'arcade' ? 'arcade' : 'story'; } catch { return 'story'; }
+}
+
 /** The day a key names, or null. For `?day=`. */
 export const dayByKey = (key) => DAYS.findIndex((d) => d.key === key);
 
@@ -83,19 +95,14 @@ export function clearDay(store, dayIndex, earned) {
 }
 
 /**
- * Whether the run this page boots into is a Snow Day: Story (a `?day=` implies it, otherwise the
- * remembered pick) on a day with `snow`, unless the week is off (`?days=classic`, `?shift=classic`).
+ * Whether the run this page boots into is a Snow Day: Story (`modeAtBoot`) on a day with `snow`, unless the week is off (`?days=classic`, `?shift=classic`).
  * Read before anything compiles, which is why it reads the store itself rather than waiting for
  * main.js to plan the day; `planDay` there answers the same question for the run after this one.
  */
 export function snowDayAtBoot(search, store) {
   const params = new URLSearchParams(search);
   if (params.get('days') === 'classic' || params.get('shift') === 'classic') return false;
-  let mode = 'story';
-  if (!params.has('day')) {
-    try { mode = store?.getItem(MODE_KEY) === 'arcade' ? 'arcade' : 'story'; } catch { /* story */ }
-  }
-  if (mode === 'arcade') return false;
+  if (modeAtBoot(search, store) === 'arcade') return false;
   const pin = dayByKey(params.get('day'));
   const index = pin >= 0 ? pin : params.get('day') === 'reset' ? 0 : read(store).day;
   return Boolean(DAYS[index]?.snow);

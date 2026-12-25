@@ -202,7 +202,7 @@ import {
 import * as difficulty from './game/difficulty.js';
 import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATHER } from './game/waves.js';
 import { createBreakEvents } from './game/breakevents.js';
-import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank } from './game/days.js';
+import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
 import { armored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
 import { createGarageShop } from './game/garageshop.js';
 import { showDayCard } from './game/daycard.js';
@@ -1599,7 +1599,8 @@ const ratingOn = new URLSearchParams(window.location.search).get('rating') !== '
 // own (SHIFT_TABLE), which every read and write of the scores below goes through.
 //
 //
-// Two ways to play, picked on the title (Tyler, 2026-11-04): **Story** is the week — the shift is a
+// The title's one Play is **Arcade**, the shifts (Tyler, 2026-12-25: "we're cutting story mode").
+// `?story=classic` is the two ways to play that were picked there (Tyler, 2026-11-04): **Story** is the week — the shift is a
 // day (game/days.js), with its own clock, an earnings target, a difficulty floor and its events —
 // and **Arcade** is the endless run, ended only by a wreck, a bust or the rating, on the old score
 // table. The pick is remembered (`MODE_KEY`), so Play again, which skips the title, plays the same
@@ -1662,8 +1663,9 @@ const startWave = (() => {
 })();
 let runMode = (() => {
   if (startWave > 1) return 'arcade';
-  if (new URLSearchParams(window.location.search).has('day')) return 'story';
-  try { return weekStore?.getItem(MODE_KEY) === 'arcade' ? 'arcade' : 'story'; } catch { return 'story'; }
+  // A still and a scripted demo are neither: they keep the plain shift Story gives them.
+  if (shot || demo.on()) return 'story';
+  return modeAtBoot(window.location.search, weekStore);
 })();
 let today = planDay(runMode);
 let shiftSeconds = planShift(today, runMode);
@@ -1713,7 +1715,8 @@ const wavesOn = () => riderRace() && !arcadeClassic;
 // (so no robbery), no violet racer. Live, because the title picks the mode after this is built.
 // `?arcadeevents=classic` lets both turn up in Arcade as they did.
 const arcadeEventsClassic = new URLSearchParams(window.location.search).get('arcadeevents') === 'classic';
-const storyOnlyEvents = () => runMode === 'arcade' && !arcadeEventsClassic;
+// Demo mode scripts a robbery of its own, and can be switched on from an Arcade title.
+const storyOnlyEvents = () => runMode === 'arcade' && !arcadeEventsClassic && !demo.on();
 // ...except off duty (Tyler, 2026-12-24: "in between shifts, we bring back the world events"): each
 // break between timed shifts offers one of them (game/breakevents.js). `?breakevents=classic` is
 // breaks with the garage and nothing else.
@@ -7022,7 +7025,8 @@ function isRankedRun() {
   // calls `pinDifficulty` directly without touching the URL. Reading the live state catches both.
   // A shift pinned to any length but the shipped one is a different-sized run on the same table.
   // `?god` is a test mode, not a score: a run nothing can end never goes on the table or to Game Center.
-  return !shot && !GOD && pinnedCars === null && difficulty.getPinned() === null && !isFareClockPinned() && startWave === 1
+  // Nor does one that shopped at the settings page's $1 store.
+  return !shot && !GOD && !settings.get().dollarStore && pinnedCars === null && difficulty.getPinned() === null && !isFareClockPinned() && startWave === 1
     && (shiftSeconds === null || shiftSeconds === (today?.seconds ?? SHIFT_SECONDS));
 }
 
@@ -9142,9 +9146,11 @@ const title = wantsTitle ? createTitleScreen(document.getElementById('title-scre
   sound: soundSwitch,
   settings,
   demo,
-  // Story or Arcade (`chooseMode`). `?modes=classic` is the one Play, playing whichever was last
-  // picked; demo mode keeps the one Play too, since it scripts a run of its own.
-  onChoose: new URLSearchParams(window.location.search).get('modes') === 'classic' || demo.on()
+  // One Play. `?story=classic` splits it into Story or Arcade (`chooseMode`), and with
+  // `?modes=classic` as well it is the one Play again, playing whichever was last picked. Demo mode
+  // has the one Play either way, since it scripts a run of its own.
+  onChoose: !storyKept(window.location.search)
+    || new URLSearchParams(window.location.search).get('modes') === 'classic' || demo.on()
     ? null : (mode) => {
       if (snowMismatch(mode)) {
         try { weekStore?.setItem(MODE_KEY, mode); } catch { /* the pick just isn't remembered */ }
