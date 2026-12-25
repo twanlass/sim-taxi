@@ -410,7 +410,7 @@ extension GameUI {
                 let k = kerbFor(f)
                 let disc = screen(k.x, 0.1, k.z)
                 var pointer = HUDModel.FarePointer(id: f.slot.index, screen: disc, dropoff: false,
-                                                   color: UInt32(fares.colorOf(f).dropFirst(), radix: 16) ?? 0xFFFFFF,
+                                                   color: UInt32(game.pointerColour(f).dropFirst(), radix: 16) ?? 0xFFFFFF,
                                                    slicesLeft: f.slot.marker.slicesLeft(), knocks: f.slot.marker.knockCount(), world: SIMD2(k.x, k.z))
                 let m = f.slot.marker
                 if let layout = model.layout, m.groupVisible {

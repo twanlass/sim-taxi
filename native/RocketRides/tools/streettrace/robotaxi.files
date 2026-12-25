@@ -1,0 +1,6 @@
+# game/robotaxi.js: the module, the fare board it takes from and the router: all of Game/ but
+# StreetMath.swift, which build.sh brings.
+RocketRides/Game/[!S]*.swift
+RocketRides/Game/S[!t]*.swift
+RocketRides/Game/Ste*.swift
+RocketRides/Game/Street[!M]*.swift

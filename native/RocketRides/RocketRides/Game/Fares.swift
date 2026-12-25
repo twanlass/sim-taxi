@@ -419,6 +419,8 @@ final class Fare {
     var ringLevel: Int? = nil
     var beat: FareBeat? = nil
     var beatSpent = false
+    /// Tipped out of a rammed robo-taxi (`robotSpill`): picking them up is a Snatched!.
+    var spilled = false
     // Filled at the drop-off.
     var runs: [ComboRun]? = nil
     var basePay: Double? = nil
@@ -426,7 +428,7 @@ final class Fare {
     init(slot: FareSlot, stage: String, target: Spot, pickup: Spot) { self.slot = slot; self.stage = stage; self.target = target; self.pickup = pickup }
 }
 
-/// A robo-taxi's ride (Arcade's rider race; inert on the default path, where no robo-taxi spawns).
+/// A robo-taxi's ride (Game/RoboTaxis.swift).
 final class FareRide {
     let fare: Fare
     let dropoff: Spot
@@ -441,6 +443,8 @@ final class FareExit {
     var hold: (settled: Bool, done: Bool, fade: Bool, since: Double)? = nil
     var stolen: (rx: Double, rz: Double, ix: Double, iz: Double)? = nil
     var ride: FareRide? = nil
+    /// Popped out of a rammed robo-taxi: the fare, back on the board once the hop to the kerb lands.
+    var spill: Fare? = nil
     init(slot: FareSlot) { self.slot = slot }
 }
 

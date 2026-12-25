@@ -302,6 +302,7 @@
 		8F7826F7D7C90AA17F458B67 /* Roadwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = F96FF72E2A207C9F65A27A10 /* Roadwork.swift */; };
 		90935519183F1820E1FF7B3F /* RoofSign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 853F0B98557A7F2A224F98D1 /* RoofSign.swift */; };
 		91141D37501D0421A00FD54C /* Garbage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CE010DAFDA2E2F9FC5243B /* Garbage.swift */; };
+		91141D37501D0421A00FB071 /* RoboTaxis.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CE010DAFDA2E2F9FC5B070 /* RoboTaxis.swift */; };
 		91915A0036E92E86DA3613EF /* ShellBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34B20B110D77402B27689894 /* ShellBridge.swift */; };
 		9228AAC887ABE3C96D4AE8DC /* RunEndPace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70CF810B1D7E05581FC76765 /* RunEndPace.swift */; };
 		92E44498FA5BB1E7969263F3 /* StreetProps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B9C436FB8C02ED6884DDC9D /* StreetProps.swift */; };
@@ -451,6 +452,7 @@
 		CC6EDC05B7ADFBE5E834BA23 /* HUDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E05B3A5E65C6CEA9A6A6D50 /* HUDView.swift */; };
 		CC8DD768043A5322B36A587F /* Joystick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81F410D93964CD409EF47C94 /* Joystick.swift */; };
 		CD2A7D396BA40F1D70564F84 /* Garbage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CE010DAFDA2E2F9FC5243B /* Garbage.swift */; };
+		CD2A7D396BA40F1D7056B072 /* RoboTaxis.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CE010DAFDA2E2F9FC5B070 /* RoboTaxis.swift */; };
 		CD38BF22DFE4365A826961F7 /* sim.json in Resources */ = {isa = PBXBuildFile; fileRef = E3A5B4EE2DF315F072B53DA3 /* sim.json */; };
 		CE6D37EBA0ECBE92970957C9 /* Race.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F582109E65826DAE79076B2 /* Race.swift */; };
 		CF75D48481EA87ADBDE94300 /* WorldState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B909A7A1EC37D5526E57873 /* WorldState.swift */; };
@@ -757,6 +759,7 @@
 		A6D349832269808E458A1571 /* NewMoveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewMoveView.swift; sourceTree = "<group>"; };
 		A731622FE245310652BB8825 /* Plow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Plow.swift; sourceTree = "<group>"; };
 		A8CE010DAFDA2E2F9FC5243B /* Garbage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Garbage.swift; sourceTree = "<group>"; };
+		A8CE010DAFDA2E2F9FC5B070 /* RoboTaxis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoboTaxis.swift; sourceTree = "<group>"; };
 		A9970B2EF5DD3D77A16DD347 /* Person.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Person.swift; sourceTree = "<group>"; };
 		AA303C0BC469B13CE18747DA /* Patrol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Patrol.swift; sourceTree = "<group>"; };
 		AA7DBC3F393EB7B3DD2789BB /* LTrain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LTrain.swift; sourceTree = "<group>"; };
@@ -981,6 +984,7 @@
 				6FAF7C32F65ECB872F9C2F02 /* GameShaders.swift */,
 				D084CBA6A9BE81AEE101D8AB /* GameStory.swift */,
 				A8CE010DAFDA2E2F9FC5243B /* Garbage.swift */,
+				A8CE010DAFDA2E2F9FC5B070 /* RoboTaxis.swift */,
 				058D91FC83651C77AD1696F3 /* Glint.swift */,
 				4F96890A0B1E6A295A8FF789 /* GraveSmash.swift */,
 				EF9F73BFEECA0DE6095A6DFA /* GraveWall.swift */,
@@ -1563,6 +1567,7 @@
 				0946BB5C64640FE1A6E2DEF5 /* GameUIActions.swift in Sources */,
 				133D7E34B5411B3808EE561C /* Gamepad.swift in Sources */,
 				91141D37501D0421A00FD54C /* Garbage.swift in Sources */,
+				91141D37501D0421A00FB071 /* RoboTaxis.swift in Sources */,
 				361C6D1F66458F9BF59139FC /* Glint.swift in Sources */,
 				1935238E89DF8D66604B831E /* Governor.swift in Sources */,
 				053D7049F190BCA70D04B6C8 /* GraveSmash.swift in Sources */,
@@ -1827,6 +1832,7 @@
 				7F9E9E5AD2D18DA655C35A5A /* GameUIActions.swift in Sources */,
 				0B73DB791D0D2E372F2B4826 /* Gamepad.swift in Sources */,
 				CD2A7D396BA40F1D70564F84 /* Garbage.swift in Sources */,
+				CD2A7D396BA40F1D7056B072 /* RoboTaxis.swift in Sources */,
 				B1E7F554609F4E7E15BCE5BF /* Glint.swift in Sources */,
 				ED268D6CA1F9ECC9E71262B3 /* Governor.swift in Sources */,
 				FDD21F35AE43EF92C27299BC /* GraveSmash.swift in Sources */,
