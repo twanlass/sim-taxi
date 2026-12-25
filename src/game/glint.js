@@ -66,7 +66,11 @@ const VERT = /* glsl */ `
   varying vec2 vUv;
   void main() {
     vUv = uv * 2.0 - 1.0;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 at = vec4(position, 1.0);
+    #ifdef USE_INSTANCING
+      at = instanceMatrix * at;
+    #endif
+    gl_Position = projectionMatrix * modelViewMatrix * at;
   }
 `;
 
@@ -110,23 +114,28 @@ function glintNodes(u) {
   return { color: u.uColor.mul(min(a, 1.4)).mul(u.uStrength) };
 }
 
+/** The star itself, for a quad of two units. Same source every time, so three compiles them to one program. */
+export function starMaterial(strength = 0) {
+  const glsl = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: color('glint') }, uStrength: { value: strength } },
+    vertexShader: VERT,
+    fragmentShader: FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  return gpuMaterials() ? unlitTwin(glsl, glintNodes, { display: true }) : glsl;
+}
+
 /**
  * @param scene     the scene the stars are drawn in
  * @param taxiGroup the player's car mesh, which the stars ride
  */
 export function createGlint({ scene, taxiGroup }) {
   const geometry = new THREE.PlaneGeometry(2, 2);
-  // One material each, for the strength. Same source, so three compiles them to one program.
+  // One material each, for the strength.
   const stars = STARS.map((star, n) => {
-    const glsl = new THREE.ShaderMaterial({
-      uniforms: { uColor: { value: color('glint') }, uStrength: { value: 0 } },
-      vertexShader: VERT,
-      fragmentShader: FRAG,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const material = gpuMaterials() ? unlitTwin(glsl, glintNodes, { display: true }) : glsl;
+    const material = starMaterial();
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `taxi-glint-${n}`;
     mesh.frustumCulled = false;

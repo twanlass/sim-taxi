@@ -5327,9 +5327,22 @@ light goes out and it spins and drops for three seconds (`stun` in `game/policeh
 the helicopter is. The squawk and the honk are silent until there are recordings of them. It used to bite.
 
 **The disco sign** (`disco`, `game/disco.js`) is a mirror ball on a stub by the back edge of the roof, leaning out
-over the rear window. The taxi sign keeps its place. It throws spots of
-coloured light round the car, and riders on the kerb and the court's players within 15 units (`DANCE_REACH`) dance
-while it passes.
+over the rear window. The taxi sign keeps its place. Riders on the kerb and the court's players within 15 units
+(`DANCE_REACH`) dance while it passes. What makes it sparkle:
+
+- **Every tile is a flat mirror** (`geometry/mirrorball.js`), a few degrees off true, showing one point of a made-up
+  street (sky, house fronts, road), the real sun and four coloured lamps. As the ball turns each tile flashes on its
+  own clock. It is the one part that is deliberately faceted. It costs no lights and no extra render. In the garage
+  the tiles reflect the room itself.
+- **Stars pop off it** (`game/sparkles.js`), the garage glint's four-point star at three times the ball's width,
+  because the ball is about 8 pixels across at play zoom and no tile can be seen there.
+- **Its spots land on whatever is in the way**: 14 beams at the road, 16 higher ones at the walls. A spot that meets
+  a building climbs it, one that meets a car crosses its roof, and one that meets a tree, a lamp post or open water goes out.
+  `wallHit` (`game/sightline.js`) follows each beam through the city's height field to the wall's own plane.
+- **Stronger under a storm** (`dark` in `game/disco.js`): the spots go from 0.55 to 0.8 and the tiles' coloured lamps
+  come up. The same number follows the sun, for the day the game has a night again.
+
+No beams are drawn through the air: Tyler ruled out god rays.
 
 **The chameleon paint** (`cham`) runs both of the clocks a police chase is lost on at twice the speed
 (`slip` in `game/patrol.js`), and comes in a new set of colours each shift (`COATS`,

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, setFinish, softenNormals, FINISH } from '../util/geo.js';
 import { color } from '../palette.js';
 import { flexible } from './flex.js';
+import { mirrorBallGeometry } from './mirrorball.js';
 
 // The shop's fun parts that stand on the taxi's roof: the goose (game/goose.js), the mirror ball
 // (game/disco.js) and the sombrero. Car-local, before TAXI_SCALE, each about its own foot.
@@ -187,25 +188,8 @@ export const discoPostGeometry = () => join([
   paint(new THREE.CylinderGeometry(0.055, 0.055, 0.3, 12).translate(0, 0.08, 0), 'bumperChrome', FINISH.METAL),
   paint(new THREE.CylinderGeometry(0.2, 0.24, 0.05, 18).translate(0, 0.025, 0), 'taxiTrim'),
 ]);
-/**
- * The ball about its own middle. **Faceted, and meant to be**: the house rule is smooth geometry, and
- * tiles are what a mirror ball is. Each tile is a shade of its own, since a real one is only ever a
- * patchwork of whatever each tile happens to be looking at.
- */
-export function discoBallGeometry() {
-  const g = new THREE.SphereGeometry(DISCO_R, 16, 11).toNonIndexed();
-  g.computeVertexNormals();
-  const { count } = g.attributes.position;
-  const colors = new Float32Array(count * 3);
-  const tones = ['discoBright', 'discoSilver', 'discoSilver', 'discoDark', 'discoPink', 'discoBlue'].map((n) => color(n));
-  for (let t = 0; t < count; t += 6) {
-    // Scattered by a hash of the tile: two neighbours the same is fine, a stripe is not.
-    const c = tones[Math.floor(Math.abs(Math.sin(t * 12.9898) * 43758.5453) % tones.length)];
-    for (let k = 0; k < 6 && t + k < count; k++) c.toArray(colors, (t + k) * 3);
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  return setFinish(g, FINISH.METAL);
-}
+/** The ball itself: geometry/mirrorball.js. */
+export const discoBallGeometry = () => mirrorBallGeometry(DISCO_R);
 
 // --- The sombrero ----------------------------------------------------------------------------------
 

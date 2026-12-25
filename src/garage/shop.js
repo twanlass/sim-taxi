@@ -1522,7 +1522,10 @@ for (const g of Object.values(kit)) {
 const twin = CLOSE_UP
   ? null
   : createStreetTwin({ mid: taxi, kit });
-if (twin) lift.add(twin.group);
+if (twin) {
+  lift.add(twin.group);
+  scene.add(twin.stars);
+}
 
 // The street's own star glint (game/glint.js), turned from the street camera to this one.
 const glint = createGlint({ scene, taxiGroup: car }),
@@ -3506,6 +3509,7 @@ function step(dt) {
   cam.position.copy(look).addScaledVector(dir, dist);
   cam.lookAt(look);
   cam.updateMatrixWorld();
+  twin?.turnDisco(dt, cam.quaternion);
   shine(dt);
   if (!window.garage.skip) draw3();
 }
