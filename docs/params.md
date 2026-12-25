@@ -289,7 +289,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?corners=classic` | Joystick mode meets a building corner or a bridge end it is about to clip as a wall (a dead stop when clipped near square) instead of sliding round it | | ported | [gameplay.md](gameplay.md#steering) |
 | `?copwall=classic` | Joystick mode drives through the cruiser parked at the donut shop instead of sliding round a rounded capsule on it | | ported | [gameplay.md](gameplay.md#steering) |
 | `?pondsplash=classic` | Joystick mode drives across the duck pond without a splash, spray or wet tracks out | | ported | [gameplay.md](gameplay.md#steering) |
-| `?turf=classic` | Joystick mode drives across a lawn as if it were tarmac: no ruts, clods, soil dust, mud prints or rougher ride | | web only | [gameplay.md](gameplay.md#steering) |
+| `?turf=classic` | Joystick mode drives across a lawn as if it were tarmac: no ruts, clods, soil dust, mud prints or rougher ride | | ported | [gameplay.md](gameplay.md#steering) |
 | `?edgewall=classic` | Joystick mode's island edge back at the ring road's outer kerb, instead of 21.5 units past the ring road's centreline, halfway into the fade (5-by-6 city only; the big city always keeps the old line) | | ported | [gameplay.md](gameplay.md#steering) |
 | `?freetraffic=classic` | Traffic does not see the free-driven taxi: a car comes up behind it stopped in a lane and drives into it, instead of queuing behind it | | ported | [gameplay.md](gameplay.md#steering) |
 | `?pedals=classic` | Free driving's cruise and Loco: hands off holds cruise and Loco is a boost on top, instead of gas and brake where hands off rolls to a stop | | ported | [gameplay.md](gameplay.md#steering) |
