@@ -190,6 +190,24 @@ function stripedBar(len, dark, light) {
   return bar;
 }
 
+/**
+ * The counterweight houses' footprints, as collider boxes (`{cx, cz, hx, hz}`) — the drawing below
+ * and free driving's walls (main.js) both read them. One either side of the deck on the hinge bank,
+ * and on both banks when the span splits (`stunt`). They stand half on the embankment walk, which is
+ * drivable pavement since the river's walls moved out to the railings (`RAIL_WALL`, 2026-12-24), so
+ * without these the taxi drove through them.
+ */
+export function drawbridgeHouses({ stunt = true } = {}) {
+  const line = drawbridgeLine();
+  if (line === null) return [];
+  const span = bridgeSpan(line);
+  if (!span) return [];
+  const at = stunt ? [[span.z0, -0.4], [span.z1, 0.4]] : [[span.z0, -0.4]];
+  return at.flatMap(([hz, off]) => [-1, 1].map((sign) => ({
+    cx: span.cx + sign * (span.outer + 0.8), cz: hz + off, hx: 0.8, hz: 1.1,
+  })));
+}
+
 export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet = (mesh) => mesh, stunt = true, armBreak = true, onSnap = null } = {}) {
   const line = drawbridgeLine();
   if (line === null) return null;
@@ -267,16 +285,13 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
   // *this* span is the one that moves before it has ever moved. One either side of the deck, clear
   // of the leaf's swing.
   // Split, each bank hinges a leaf and gets a pair of its own.
-  const houseAt = split ? [[span.z0, -0.4], [span.z1, 0.4]] : [[span.z0, -0.4]];
-  for (const [hz, off] of houseAt) {
-    for (const sign of [-1, 1]) {
-      const house = new THREE.BoxGeometry(1.6, 2.6, 2.2);
-      house.translate(span.cx + sign * (span.outer + 0.8), 1.3, hz + off);
-      staticParts.push(bakeColor(house, houseCol));
-      const cap = new THREE.BoxGeometry(1.9, 0.24, 2.5);
-      cap.translate(span.cx + sign * (span.outer + 0.8), 2.6 + 0.12, hz + off);
-      staticParts.push(bakeColor(cap, trimCol));
-    }
+  for (const h of drawbridgeHouses({ stunt: split })) {
+    const house = new THREE.BoxGeometry(h.hx * 2, 2.6, h.hz * 2);
+    house.translate(h.cx, 1.3, h.cz);
+    staticParts.push(bakeColor(house, houseCol));
+    const cap = new THREE.BoxGeometry(h.hx * 2 + 0.3, 0.24, h.hz * 2 + 0.3);
+    cap.translate(h.cx, 2.6 + 0.12, h.cz);
+    staticParts.push(bakeColor(cap, trimCol));
   }
 
   const shell = new THREE.Mesh(mergeGeometries(fillMat(staticParts), false), patchProc(propMaterial()));

@@ -62,6 +62,12 @@ const CAN_H = STORE_H;
 const CAN_T = PARAPET;           // the deck plus its fascia
 const CAN_DIP = 0.15;            // how far the roof panel sinks below its lip
 const CAN_LIP = 0.35;            // the lip's width round the edge
+/**
+ * The roof panel falls this far, back to front. The seam pattern runs its ribs down the face's own
+ * fall line (`onPlane` in city/procmat.js) and a level face has none, so it would draw one flat tone.
+ * It has to stay under `CAN_DIP` less the panel's 0.02, or the back edge comes up through the lip.
+ */
+const ROOF_FALL = 0.1;
 const ISLAND_SPREAD = 1.5;       // each island off the canopy's middle, along X
 const ISLAND = { w: 0.7, l: 3.4, h: 0.15 };
 const PUMP = { w: 0.55, l: 0.9, h: 1.5 };
@@ -240,6 +246,17 @@ export const LANDMARK = {
   glow: (g) => [[g.glow, 'window'], [g.neon, 'window'], [g.signNeon, 'window']],
 };
 
+/** The roof's gray panel: a 0.02 sheet whose top climbs `ROOF_FALL` to the back edge (`z0`). */
+function roofPanel(x0, x1, y, z0, z1, col) {
+  const geo = span(x0, x1, y, y + 0.02, z0, z1, col);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    if (pos.getY(i) > y + 0.01 && pos.getZ(i) < (z0 + z1) / 2) pos.setY(i, pos.getY(i) + ROOF_FALL);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function createGasStation(block, rng, mode = GAS_MODE) {
   const site = gasStationSite(block, mode);
   const { store: s, canopy: c } = site;
@@ -283,10 +300,12 @@ export function createGasStation(block, rng, mode = GAS_MODE) {
     span(rx0, rx1, roofPanelY, rimY, rz1 - CAN_LIP, rz1, green),
     span(rx0, rx0 + CAN_LIP, roofPanelY, rimY, rz0 + CAN_LIP, rz1 - CAN_LIP, green),
     span(rx1 - CAN_LIP, rx1, roofPanelY, rimY, rz0 + CAN_LIP, rz1 - CAN_LIP, green),
-    // The gray panel, 0.02 over the block's top so it is not a tie with it.
-    // It wears the flat roof pattern (Tyler, 2026-12-05, Edit mode).
-    stampMat(span(rx0 + CAN_LIP, rx1 - CAN_LIP, roofPanelY, roofPanelY + 0.02, rz0 + CAN_LIP, rz1 - CAN_LIP, trim),
-      { top: MAT.ROOF, x: rx0, z: rz0 }),
+    // The gray panel, 0.02 over the block's top so it is not a tie with it. Standing seam metal,
+    // like the burger joint's canopy (Tyler, 2026-12-22: "so it's not flat gray"): the flat roof
+    // pattern it wore before is a few percent of tone from sheet to sheet, and over one roof this
+    // wide it read as plain gray.
+    stampMat(roofPanel(rx0 + CAN_LIP, rx1 - CAN_LIP, roofPanelY, rz0 + CAN_LIP, rz1 - CAN_LIP, trim),
+      { top: MAT.SEAM, x: rx0, z: rz0 }),
     // The yellow stripe along the front and the far end, at the one height all the way across.
     span(rx0, rx1 + 0.02, top + 0.12, top + 0.3, rz1, rz1 + 0.02, stripe),
     span(rx1, rx1 + 0.02, top + 0.12, top + 0.3, rz0 - 0.02, rz1 + 0.02, stripe),

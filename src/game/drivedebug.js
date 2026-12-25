@@ -24,6 +24,8 @@
  *   the catch window (`DETENT` either side of the nearest street) as a dim arc. The frame it lets
  *   go, the ring flashes red. A pill at the top of the screen says the same in words, with why it
  *   let go last. `?driveviz=turn` draws only this, the nose and the final heading.
+ *   `?driveviz=pilot` draws only the corner pilot and the nose, with the pilot's numbers in the pill
+ *   (Tyler, 2026-12-24: "turn off all the other viz but the pilot so we can see what's going on").
  *
  * **On screen, top left, while a pad is steering**: the stick itself. The ring is the same snap map in thumb angles, the
  * dotted rays are where each street is *drawn* on screen, the white dot is the push, and the blue
@@ -32,6 +34,7 @@
  */
 import * as THREE from 'three';
 import { screenToGround, stickMagnet, magnet, viewSquash, DETENT_ANGLES } from './freedrive.js';
+import { KNOB_TRAVEL } from './joystick.js';
 
 // One colour per street direction (yaw 0 = +X, π/2 = −Z, π = −X, −π/2 = +Z), the same in both
 // halves of the overlay. Debug-only, so these stay here rather than in palette.js.
@@ -47,6 +50,12 @@ const LANE_CITY = 0x3fd8ff;
 const REVERSE = 0xff3b6b;
 const DETENT_ON = 0xff4fd8;
 const DETENT_ARMED = 0x8a3a7c;
+// The corner pilot (`cornerPilot` in game/freedrive.js): the exit lane it chose, the arc it steers,
+// green while it steers and amber while it holds off a turn pushed too early; red once it scrubs.
+const PILOT_LANE = 0x3fd8ff;
+const PILOT_ARC = 0x3ddc84;
+const PILOT_HOLD = 0xffb020;
+const PILOT_SCRUB = 0xff3b30;
 const DETENT_LET_GO = 0xff3b30;
 // How long the let-go flash and the pill's last-event line stay up, seconds of model clock.
 const EVENT_SHOW = 1.2;
@@ -65,11 +74,13 @@ const quarterOf = (yaw) => ((Math.round(yaw / (Math.PI / 2)) % 4) + 4) % 4;
  * @param taxi       the traffic model's taxi (`x`, `z`, `yaw`, `lane`, `s`)
  * @param freeDrive  the free-driving model: `debug`, `tune`, `toScreen`, `active()`
  * @param on         start switched on
- * @param only       `'turn'` draws only the turn detent (`?driveviz=turn`)
+ * @param only       `'turn'` draws only the turn detent (`?driveviz=turn`), `'pilot'` only the
+ *                   corner pilot (`?driveviz=pilot`)
  */
 export function createDriveDebug({ scene, taxi, freeDrive, on = false, only = null }) {
   let enabled = on;
   const turnOnly = only === 'turn';
+  const pilotOnly = only === 'pilot';
 
   // --- The ground lines: one dynamic LineSegments, rebuilt each frame it is visible.
   const positions = new Float32Array(MAX_SEGMENTS * 2 * 3);
@@ -165,7 +176,7 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false, only = nu
   Object.assign(pill.style, {
     // Centred at the top on its own; under the stick panel beside it, which a phone is too narrow to share a row with.
     position: 'fixed', textAlign: 'center',
-    ...(turnOnly
+    ...(turnOnly || pilotOnly
       ? { left: '50%', transform: 'translateX(-50%)', top: 'calc(64px + env(safe-area-inset-top, 0px))' }
       : { left: 'calc(12px + env(safe-area-inset-left, 0px))', top: 'calc(64px + 346px + 8px + env(safe-area-inset-top, 0px))', textAlign: 'left' }),
     padding: '6px 12px', borderRadius: '10px', pointerEvents: 'none', zIndex: 60, display: 'none',
@@ -180,7 +191,13 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false, only = nu
     const from = DETENT_ANGLES.from;
     let line;
     let bg;
-    if (!freeDrive.tune.turnDetent) {
+    if (pilotOnly) {
+      const p = d.pilot;
+      line = !p ? 'pilot  idle'
+        : p.hold ? 'PILOT  HOLDING  the way is shut'
+        : `PILOT  arc ${p.r.toFixed(1)}u  max ${p.vmax.toFixed(1)} u/s${p.scrub ? '  SCRUB' : ''}`;
+      bg = !p ? 'rgba(14, 16, 20, 0.72)' : css(p.hold ? PILOT_HOLD : p.scrub ? PILOT_SCRUB : PILOT_ARC);
+    } else if (!freeDrive.tune.turnDetent) {
       line = 'TURN ASSIST off';
       bg = 'rgba(14, 16, 20, 0.72)';
     } else if (d.detentAt != null) {
@@ -195,7 +212,7 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false, only = nu
     }
     const e = d.detentEvent;
     const since = e ? d.clock - e.t : Infinity;
-    if (e && since < EVENT_SHOW) line += `\n${e.why === 'caught' ? 'caught' : `let go: ${e.why}`}`;
+    if (!pilotOnly && e && since < EVENT_SHOW) line += `\n${e.why === 'caught' ? 'caught' : `let go: ${e.why}`}`;
     if (line !== pillText) { pill.textContent = line; pillText = line; }
     if (bg !== pillBg) { pill.style.background = bg; pillBg = bg; }
   }
@@ -242,6 +259,16 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false, only = nu
       drawDetent(d);
       ray(taxi.yaw, 4.5, NOSE);
       if (d.target != null) ray(d.target, 12.5, TARGET);
+      geometry.setDrawRange(0, n * 2);
+      geometry.attributes.position.needsUpdate = true;
+      geometry.attributes.color.needsUpdate = true;
+      return;
+    }
+    if (pilotOnly) {
+      ray(taxi.yaw, 4.5, NOSE);
+      // The heading the stick asked for, before the pilot touched it.
+      if (d.stickYaw != null) ray(d.stickYaw, 9, TARGET);
+      drawPilot(d);
       geometry.setDrawRange(0, n * 2);
       geometry.attributes.position.needsUpdate = true;
       geometry.attributes.color.needsUpdate = true;
@@ -295,9 +322,56 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false, only = nu
     if (d.snapped != null) ray(d.snapped, 11, STREET_COLOURS[quarterOf(d.snapped)]);
     if (d.target != null) ray(d.target, 12.5, TARGET);
     drawDetent(d);
+    drawPilot(d);
     geometry.setDrawRange(0, n * 2);
     geometry.attributes.position.needsUpdate = true;
     geometry.attributes.color.needsUpdate = true;
+  }
+
+  /**
+   * The corner pilot: the exit lane (three lines across, so it reads at play zoom), a cross on the aim
+   * point, and the line it is flying — pure pursuit's arc from the nose to the aim point when it
+   * steers (red if it is scrubbing speed to make it), the straight line it found shut when it holds.
+   */
+  function drawPilot(d) {
+    const p = d.pilot;
+    if (!p) return;
+    const l = p.lane;
+    const len = Math.hypot(l.bx - l.ax, l.bz - l.az) || 1;
+    const nx = -(l.bz - l.az) / len;
+    const nz = (l.bx - l.ax) / len;
+    // Run the lane on past its end to the aim point, which can sit beyond it.
+    const tx = -nz;
+    const tz = nx;
+    const far = Math.max(len, (p.ax - l.ax) * tx + (p.az - l.az) * tz);
+    for (const o of [-0.15, 0, 0.15]) seg(l.ax + nx * o, l.az + nz * o, l.ax + tx * far + nx * o, l.az + tz * far + nz * o, PILOT_LANE);
+    for (const [cx, cz] of [[1, 1], [1, -1]]) seg(p.ax - cx * 0.8, p.az - cz * 0.8, p.ax + cx * 0.8, p.az + cz * 0.8, NOSE);
+    if (p.hold) {
+      for (const o of [-0.1, 0.1]) seg(taxi.x + o, taxi.z + o, p.ax + o, p.az + o, PILOT_HOLD);
+      return;
+    }
+    // The arc: tangent to the way the nose points, through the aim point.
+    const h = taxi.yaw - (taxi.freeLean ?? 0);
+    const dx = p.ax - taxi.x;
+    const dz = p.az - taxi.z;
+    const dist = Math.hypot(dx, dz);
+    const alpha = wrap(Math.atan2(-dz, dx) - h);
+    const k = (2 * Math.sin(alpha)) / Math.max(dist, 1e-6);
+    const total = Math.abs(alpha) > 1e-3 ? (2 * alpha) / k : dist;
+    const hex = p.scrub ? PILOT_SCRUB : PILOT_ARC;
+    let x = taxi.x;
+    let z = taxi.z;
+    let a = h;
+    const steps = 24;
+    for (let i = 0; i < steps; i++) {
+      const ds = total / steps;
+      const nx2 = x + Math.cos(a + (k * ds) / 2) * ds;
+      const nz2 = z - Math.sin(a + (k * ds) / 2) * ds;
+      for (const o of [-0.1, 0, 0.1]) seg(x + o, z, nx2 + o, nz2, hex);
+      x = nx2;
+      z = nz2;
+      a += k * ds;
+    }
   }
 
   // The panel only while a pad is steering (`pad-active`, game/gamepad.js). On the touch stick the
@@ -313,6 +387,88 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false, only = nu
     ctx.clearRect(0, 0, w, w + 110);
     drawDial(d, tune, toScreen, w);
     drawNumbers(d, tune, toScreen, d.push, w - 6);
+  }
+
+  /**
+   * The pilot view's panel, for every input (touch, pad, WASD) and big enough to read in a screen
+   * recording: the run clock, the raw push (direction and how far, against the knob's travel), the
+   * heading the stick asked for (yellow), the street the pilot read from it (cyan), the nose
+   * (white), and the pedals.
+   */
+  function drawPilotStick() {
+    const d = freeDrive.debug;
+    const { toScreen } = freeDrive;
+    const w = SIZE;
+    const h = SIZE + 110;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#fff';
+    ctx.font = '700 22px ui-monospace, Menlo, monospace';
+    ctx.fillText(`t ${(d.clock ?? 0).toFixed(2)}`, 12, 10);
+    ctx.font = '600 14px ui-monospace, Menlo, monospace';
+    ctx.fillText(`${Math.abs(taxi.v).toFixed(1)} u/s`, w - 84, 16);
+    const cx = w / 2;
+    const cy = 44 + (w - 60) / 2;
+    const R = (w - 60) / 2;
+    ctx.beginPath();
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // A ground heading drawn as the screen shows it.
+    const spoke = (yaw, hex, len, width) => {
+      const s = toScreen(Math.cos(yaw), -Math.sin(yaw));
+      const l = Math.hypot(s.x, s.y) || 1;
+      ctx.beginPath();
+      ctx.strokeStyle = css(hex);
+      ctx.lineWidth = width;
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + (s.x / l) * R * len, cy + (s.y / l) * R * len);
+      ctx.stroke();
+    };
+    spoke(taxi.yaw, NOSE, 0.45, 3);
+    if (d.pilot) {
+      const l = d.pilot.lane;
+      spoke(Math.atan2(-(l.bz - l.az), l.bx - l.ax), PILOT_LANE, 1.05, 4);
+    }
+    if (d.stickYaw != null) spoke(d.stickYaw, TARGET, 0.8, 2.5);
+    const p = d.raw;
+    if (p) {
+      const k = Math.min(1, p.len / KNOB_TRAVEL);
+      const l = Math.hypot(p.dx, p.dy) || 1;
+      const px = cx + (p.dx / l) * R * k;
+      const py = cy + (p.dy / l) * R * k;
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.fillStyle = '#fff';
+      ctx.arc(px, py, 9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // The pedals, lit while held.
+    const y = cy + R + 14;
+    const pedals = [['GAS', d.gas, '#3ddc84'], ['BRAKE', taxi.braking, '#ff3b30'], ['LOCO', d.loco, '#ff4fd8'], ['DRIFT', d.drifting, '#ffb020']];
+    const pw = (w - 24 - 3 * 6) / 4;
+    ctx.font = '700 12px ui-monospace, Menlo, monospace';
+    pedals.forEach(([label, on, col], i) => {
+      const x = 12 + i * (pw + 6);
+      ctx.fillStyle = on ? col : 'rgba(255,255,255,0.08)';
+      ctx.fillRect(x, y, pw, 24);
+      ctx.fillStyle = on ? '#111' : 'rgba(255,255,255,0.5)';
+      ctx.fillText(label, x + (pw - ctx.measureText(label).width) / 2, y + 6);
+    });
+    ctx.font = '12px ui-monospace, Menlo, monospace';
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    const deg = (a) => (a == null ? '—' : `${Math.round((((a * 180) / Math.PI) % 360 + 360) % 360)}°`);
+    const thumb = p ? `${deg(Math.atan2(-p.dy, p.dx))} ${Math.round(Math.min(1, p.len / KNOB_TRAVEL) * 100)}%` : 'centred';
+    ctx.fillText(`stick ${thumb}  nose ${deg(taxi.yaw)}`, 12, y + 34);
   }
 
   function drawDial(d, tune, toScreen, w) {
@@ -403,6 +559,8 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false, only = nu
         ['slide', `${Math.abs(d.slip ?? 0).toFixed(1)} u/s sideways${d.drifting ? '  DRIFT' : ''}`],
         ['reverse', d.reverse ? 'backing up' : d.reverseClock > 0 ? `brake held ${d.reverseClock.toFixed(2)}s` : '—'],
         ['lane', d.keep ? `${d.keep.lat.toFixed(2)}u off → ${((d.keep.bend * 180) / Math.PI).toFixed(1)}° (${Math.round(d.keep.share * 100)}%)` : '—'],
+        ['pilot', !d.pilot ? '—' : d.pilot.hold ? 'holding: the way is shut'
+          : `arc ${d.pilot.r.toFixed(1)}u  max ${d.pilot.vmax.toFixed(1)} u/s${d.pilot.scrub ? '  SCRUB' : ''}`],
       ];
     ctx.font = '11px ui-monospace, Menlo, monospace';
     ctx.textBaseline = 'top';
@@ -417,13 +575,13 @@ export function createDriveDebug({ scene, taxi, freeDrive, on = false, only = nu
   function update() {
     const show = enabled && freeDrive.active() && !taxi.crashed;
     lines.visible = show;
-    const panel = show && !turnOnly && padSteering();
+    const panel = show && !turnOnly && (pilotOnly || padSteering());
     canvas.style.display = panel ? 'block' : 'none';
     pill.style.display = show ? 'block' : 'none';
     if (!show) return;
     drawGround();
     drawPill(freeDrive.debug);
-    if (panel) drawStick();
+    if (panel) (pilotOnly ? drawPilotStick : drawStick)();
   }
 
   window.addEventListener('keydown', (event) => {

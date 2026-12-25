@@ -8,6 +8,7 @@ import { pointInPolygon, polygonBounds } from './curves.js';
 import { parkPlots, BENCH_LEN, STATUE_PLAZA } from './props.js';
 import { BOOMBOX_W, onCourt } from './blacktop.js';
 import { pondDist } from './pond.js';
+import { MAX_SPAN } from './grid.js';
 
 // Tufts of long grass on the parks' lawns.
 //
@@ -204,6 +205,110 @@ export function planGrass(rng, blocks, {
   };
   for (const area of areas) scatter(rng, { ...area, blocked }, tufts);
   return tufts;
+}
+
+/**
+ * Every surface the city paints with the lawn shader (`MAT.LAWN` in city/procmat.js), as a grid
+ * the tyres can read — Tyler's rule (2026-12-24): wherever the grass shader is, a tyre on it gets
+ * the turf effects. So a new lawn is turf the moment it is tagged, with nobody to remember it here.
+ *
+ * Rasterised once at boot from the scene as built: every up-facing triangle under LAWN_CEIL, with
+ * the topmost one per cell winning, so a path, a court or a flower bed laid *over* a lawn masks it
+ * out rather than reading as grass because a lawn runs on underneath. Only low surfaces count —
+ * a tree crown over a lawn is not a path across it. Merged meshes only (the city's are, and their
+ * transforms are applied); instanced, transparent and the tufts' own cards are skipped.
+ *
+ * The lawns the shader does not paint (the graveyard's, the south shore's) are still answered by
+ * `lawnTest`; the two are OR'd in main.js.
+ */
+const LAWN_ID = 4;            // MAT.LAWN — procmat.js is TSL and not importable headlessly
+const LAWN_CEIL = KERB_H + 0.4;
+export function lawnMask(root, { cell = 0.25, half = MAX_SPAN / 2 + 40 } = {}) {
+  const n = Math.ceil((2 * half) / cell);
+  const top = new Float32Array(n * n).fill(-Infinity);
+  const lawn = new Uint8Array(n * n);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const ab = new THREE.Vector3(), ac = new THREE.Vector3();
+  root.updateMatrixWorld(true);
+  root.traverse((mesh) => {
+    if (!mesh.isMesh || mesh.isInstancedMesh || mesh.name === 'grass') return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    if (mats.some((m) => m?.transparent)) return;
+    const pos = mesh.geometry?.attributes?.position;
+    if (!pos) return;
+    const tag = mesh.geometry.attributes.aMat;
+    const index = mesh.geometry.index;
+    const count = index ? index.count : pos.count;
+    for (let t = 0; t + 2 < count; t += 3) {
+      const i0 = index ? index.getX(t) : t, i1 = index ? index.getX(t + 1) : t + 1, i2 = index ? index.getX(t + 2) : t + 2;
+      a.fromBufferAttribute(pos, i0).applyMatrix4(mesh.matrixWorld);
+      b.fromBufferAttribute(pos, i1).applyMatrix4(mesh.matrixWorld);
+      c.fromBufferAttribute(pos, i2).applyMatrix4(mesh.matrixWorld);
+      if (a.y > LAWN_CEIL && b.y > LAWN_CEIL && c.y > LAWN_CEIL) continue;
+      ab.subVectors(b, a); ac.subVectors(c, a);
+      const ny = ab.z * ac.x - ab.x * ac.z;          // the normal's y from the winding
+      const len = ab.clone().cross(ac).length();
+      if (len < 1e-9 || ny / len < 0.7) continue;     // up-facing only
+      const isLawn = tag ? Math.round(tag.getX(i0)) === LAWN_ID : false;
+      const x0 = Math.max(0, Math.floor((Math.min(a.x, b.x, c.x) + half) / cell));
+      const x1 = Math.min(n - 1, Math.floor((Math.max(a.x, b.x, c.x) + half) / cell));
+      const z0 = Math.max(0, Math.floor((Math.min(a.z, b.z, c.z) + half) / cell));
+      const z1 = Math.min(n - 1, Math.floor((Math.max(a.z, b.z, c.z) + half) / cell));
+      const d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+      if (Math.abs(d) < 1e-12) continue;
+      for (let gz = z0; gz <= z1; gz++) {
+        const pz = (gz + 0.5) * cell - half;
+        for (let gx = x0; gx <= x1; gx++) {
+          const px = (gx + 0.5) * cell - half;
+          const w0 = ((b.z - c.z) * (px - c.x) + (c.x - b.x) * (pz - c.z)) / d;
+          const w1 = ((c.z - a.z) * (px - c.x) + (a.x - c.x) * (pz - c.z)) / d;
+          const w2 = 1 - w0 - w1;
+          if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+          const y = w0 * a.y + w1 * b.y + w2 * c.y;
+          const k = gz * n + gx;
+          if (y >= top[k] - 1e-4) { top[k] = y; lawn[k] = isLawn ? 1 : 0; }
+        }
+      }
+    }
+  });
+  return (x, z) => {
+    const gx = Math.floor((x + half) / cell), gz = Math.floor((z + half) / cell);
+    if (gx < 0 || gz < 0 || gx >= n || gz >= n) return false;
+    return lawn[gz * n + gx] === 1;
+  };
+}
+
+/**
+ * "Is this point on grass?" — the lawns the tufts grow on, asked of a tyre instead of a tuft
+ * (game/turf.js, `turfTyres` in main.js). Every lawn `planGrass` and `planEdgeGrass` scatter over,
+ * on the same outlines, less what stands on them: the courts' and the skatepark's slabs, the
+ * statue's plaza, the edge parks' paths and drives (each area's own `blocked`, at no reach). The
+ * pond is not grass either, and has its own splash.
+ *
+ * Built once; each lawn is tested inside its bounds only, so a point on the road costs a handful
+ * of comparisons. The medians' planted beds are not in it: a tyre cannot reach one without
+ * climbing a hedge first, and their soil is a different surface.
+ */
+export function lawnTest(blocks, { statue = null, pond = null, court = null, skatepark = null } = {}, edges = []) {
+  const areas = parkPlots(blocks).filter((plot) => !plot.central).map((plot) => ({
+    bounds: plot.bounds, inside: (x, z) => onLawn(plot.bounds, x, z, 0),
+  }));
+  for (const poly of blocks.centralPark?.lawnsAt(PARK_EDGE) ?? []) {
+    areas.push({ bounds: polygonBounds(poly), inside: (x, z) => pointInPolygon(x, z, poly) });
+  }
+  for (const area of edges) if (area) areas.push(area);
+  return (x, z) => {
+    if (statue && Math.abs(x - statue.x) < STATUE_PLAZA / 2 && Math.abs(z - statue.z) < STATUE_PLAZA / 2) return false;
+    if (pond && pondDist(pond, x, z) < 0) return false;
+    if (court && onCourt(court, x, z, 0)) return false;
+    if (skatepark && onCourt(skatepark, x, z, 0)) return false;
+    for (const area of areas) {
+      const { x0, z0, x1, z1 } = area.bounds;
+      if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+      if (area.inside(x, z) && !area.blocked?.(x, z, 0)) return true;
+    }
+    return false;
+  };
 }
 
 /**

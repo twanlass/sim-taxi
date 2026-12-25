@@ -251,7 +251,7 @@ towers, the courtyard wings and the garage; the bank and car wash keep theirs) i
 sheets with light welded seams and gravel, and so is the ledge where a tower steps in. Some
 landmarks are stamped by hand, each picked in Edit mode and baked into its builder: the burger
 joint's deck (flat roof) and its drive-through canopy (standing seam), the gas station's grey roof
-panel (flat roof) and its store's walls (plaster), the bank's stone body, plinth and steps
+panel (standing seam, on a 0.1 fall the ribs run down) and its store's walls (plaster), the bank's stone body, plinth and steps
 (sandstone), and the crane site's new storey (cast concrete on its columns, slab and stubs).
 The ground wears it top-only (`groundMat` in city/ground.js and city/centralpark.js): paving slabs
 on every pavement and park walk, mown lawn (stripes, patchiness, clumps; no blades, which are
@@ -5412,6 +5412,10 @@ projection, and what keeps it in front of the building at that pixel) and resize
 the arrow's size (Tyler: "scaled down to match the arrow"), both ramped over the first 36px so
 neither steps. A separate small arrow (`.is-edge`, 32px) stands at
 the pie's rim aimed at the rider's disc, and fades out over 24px as the disc comes into frame.
+Two riders off in nearly the same direction would clamp to the same spot, so the parked pies are
+spread along the band (`spreadAlongBand`): any run closer than 48px round the band's perimeter is
+laid out at exactly 48px about its own middle. It is continuous, so a pair eases apart rather than
+jumping, and two pies crossing swap through a point where neither moves (Tyler, 2026-12-24).
 
 **Two kinds, two shapes, and they are exclusive.** The drop-off is an arrow; a waiting rider is a
 **pin** (`PIN_SVG`, `.is-pin`, 40px): a round head with a nub aimed at their corner, and in the head a

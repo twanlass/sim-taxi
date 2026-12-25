@@ -33,3 +33,6 @@ native/RocketRides/captures/
 
 # The 2017 Apple TV's compiled pipelines as harvested, 45 MB; git has them packed (native/RocketRides/tools/a10x.sh)
 native/RocketRides/Data/a10x.binarchive
+
+# The drive recorder's logs (game/driverec.js, `?driveviz=pilot` under `npm run dev`).
+drive-logs/
