@@ -87,6 +87,10 @@ final class Game {
     var shopDue = false
     var shopVisited = 0
     var shiftEarnedFrom = 0.0
+    /// A shift missed by a few feet, while its ending plays (Game/NearMiss.swift).
+    var nearMiss: NearMissShot?
+    /// This step's wall time, before the slow motion.
+    private var wallStep = 0.0
     /// wipe.js `covering()`, from the UI: the fare loop holds while a cut is black.
     var wipeCovering: () -> Bool = { false }
     /// Every command the flow queued, after the game has done its part of it (UI/GameBridge.swift).
@@ -966,7 +970,7 @@ final class Game {
         h.irisWanted = { [unowned self] in !Game.reducedMotion() && (self.crash?.irisWanted ?? false) }
         h.irisDone = { [unowned self] in self.crash?.iris.done() ?? true }
         h.irisActive = { [unowned self] in self.crash?.iris.active() ?? false }
-        h.irisStart = { [unowned self] in self.crash?.irisStart() }
+        h.irisStart = { [unowned self] in self.nearMissIris(); self.crash?.irisStart() }
         h.modeChosen = { [unowned self] in self.fitSavedParts() }
         h.offDutyLabel = { [unowned self] in self.offDuty?.label() }
         h.irisTick = { [unowned self] in self.crash?.irisTick() }
@@ -1087,7 +1091,7 @@ final class Game {
                 case .raceReset: paparazzi?.reset()          // main.js resetRun: right after `race.reset()`
                 case .holdFareClocks: holdFareClocks()
                 case .taxiRebaseline: shell?.rebaseline()
-                case .runVarsZero: shell?.resetRun(); mapCamera.reset(); resetShiftDone(); resetShiftStart()
+                case .runVarsZero: shell?.resetRun(); mapCamera.reset(); resetShiftDone(); resetShiftStart(); nearMiss = nil
                 case .stageOpening: stageOpening()
                 case .cutToDoor: opening?.cutToDoor()
                 case .offAir: titleCam.backToTitle()         // L8941: `titleFramed = false; storyCam = null`
@@ -1184,7 +1188,11 @@ final class Game {
         updateShop()
         beginFirstShift()
         updateShiftStart()
-        tick((crash?.dilate(wallDt) ?? wallDt) * slow)
+        wallStep = wallDt
+        let near = nearMiss.map { nearMissScale(timers.now - $0.since) } ?? 1
+        let dt = (crash?.dilate(wallDt) ?? wallDt) * slow * near
+        updateNearMiss(dt)
+        tick(dt)
     }
 
     /// A tap while the crash replay plays skips it (main.js `skipReplay`). Answers whether it took it.
@@ -1377,7 +1385,9 @@ final class Game {
             }
             shell?.fareEvent(e)                              // L10089-10107: a walkout breaks the combo
             onFareEvent?(e)
+            let rolling = taxi.v                             // the ending stops the taxi
             if let fe = Game.flowEvent(e) { perform(flow.fareEvent(fe)) }
+            if e.type == "shift-over", let near = fares.state.nearMiss { beginNearMiss(near, v: rolling) }
             print("[fares] t=\(Int(fares.state.elapsed * 60)) \(e.type) slot \(e.fare?.slot.index ?? -1) $\(Int(fares.state.money)) delivered \(fares.state.delivered) strikes \(fares.state.strikes)")
         }
         errands?.afterFares(dt)                              // L10148: the courier
@@ -1703,7 +1713,8 @@ final class Game {
                 return true
             }
             if let crash, let spot = endSpot {                 // L9804: the ending, closing with the iris
-                camera.focusOn(spot.x, spot.z, crash.endZoom * crash.iris.zoom(), dt, aspect, crash.iris.active() ? 4.5 : 2.4)
+                camera.focusOn(spot.x, spot.z, crash.endZoom * crash.iris.zoom(),
+                                 self.nearMiss == nil ? dt : self.wallStep, aspect, crash.iris.active() ? 4.5 : 2.4)
                 return true
             }
             return story?.frameCamera(dt) == true             // story: the bust's pull-in, the race's shots
