@@ -195,6 +195,9 @@
 		FF9AB9E8A357287F974109B2 /* BlockPerson.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55D1C1162B9963E53B7B8A37 /* BlockPerson.swift */; };
 		F1591907A134241B4E21C2C5 /* BlockMoves.swift in Sources */ = {isa = PBXBuildFile; fileRef = B366E4B45D7CE2AB1658DE14 /* BlockMoves.swift */; };
 		695E45A7A48DC68CEE15FE7B /* People.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD9D63437CC372DDE5F31A0 /* People.swift */; };
+		FF4C1D455EAE850FDEC62757 /* Paparazzi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61814175CA601E6AEB580482 /* Paparazzi.swift */; };
+		4EDBA8831D90CACC96FCB322 /* RiderGlyph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 520AF89D4F33A3B3C1E76F4B /* RiderGlyph.swift */; };
+		BA70F60DC2CF0193FE7AB731 /* SpecialRiders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B7CF40383B2624224835F51 /* SpecialRiders.swift */; };
 		35AE936968B410B3979B5DD5 /* Turf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E4C5FE09C2256EB36142EFD /* Turf.swift */; };
 		A91EC887E7E5C1C9105F9C53 /* BreakEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71FBA96DCBE4F6C2229C47BB /* BreakEvents.swift */; };
 		1A32844DF0AD45C812AB5DF1 /* LunchRush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 648BD09E3AAE2366FC6F0B5A /* LunchRush.swift */; };
@@ -459,6 +462,9 @@
 		5C238AB39151619B84105692 /* BlockPerson.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55D1C1162B9963E53B7B8A37 /* BlockPerson.swift */; };
 		174040CB2C8BD53795C8CEF4 /* BlockMoves.swift in Sources */ = {isa = PBXBuildFile; fileRef = B366E4B45D7CE2AB1658DE14 /* BlockMoves.swift */; };
 		DA6D602C93D0F888B3C20465 /* People.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD9D63437CC372DDE5F31A0 /* People.swift */; };
+		1941B80166938E95BF546AA9 /* Paparazzi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61814175CA601E6AEB580482 /* Paparazzi.swift */; };
+		E11E02E0616D7F5D32CFA22A /* RiderGlyph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 520AF89D4F33A3B3C1E76F4B /* RiderGlyph.swift */; };
+		BCE7C1963C2A1941EE77DFC6 /* SpecialRiders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B7CF40383B2624224835F51 /* SpecialRiders.swift */; };
 		7A1F0C2E5B9D4E8A3C6B2F17 /* Turf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E4C5FE09C2256EB36142EFD /* Turf.swift */; };
 		46A26078B822D87642623A30 /* BreakEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71FBA96DCBE4F6C2229C47BB /* BreakEvents.swift */; };
 		A65AB9938C1C6347D09D6DF3 /* LunchRush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 648BD09E3AAE2366FC6F0B5A /* LunchRush.swift */; };
@@ -984,6 +990,9 @@
 		55D1C1162B9963E53B7B8A37 /* BlockPerson.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockPerson.swift; sourceTree = "<group>"; };
 		B366E4B45D7CE2AB1658DE14 /* BlockMoves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockMoves.swift; sourceTree = "<group>"; };
 		CAD9D63437CC372DDE5F31A0 /* People.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = People.swift; sourceTree = "<group>"; };
+		61814175CA601E6AEB580482 /* Paparazzi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Paparazzi.swift; sourceTree = "<group>"; };
+		520AF89D4F33A3B3C1E76F4B /* RiderGlyph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderGlyph.swift; sourceTree = "<group>"; };
+		2B7CF40383B2624224835F51 /* SpecialRiders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpecialRiders.swift; sourceTree = "<group>"; };
 		2E4C5FE09C2256EB36142EFD /* Turf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Turf.swift; sourceTree = "<group>"; };
 		71FBA96DCBE4F6C2229C47BB /* BreakEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakEvents.swift; sourceTree = "<group>"; };
 		648BD09E3AAE2366FC6F0B5A /* LunchRush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunchRush.swift; sourceTree = "<group>"; };
@@ -1229,6 +1238,9 @@
 				55D1C1162B9963E53B7B8A37 /* BlockPerson.swift */,
 				B366E4B45D7CE2AB1658DE14 /* BlockMoves.swift */,
 				CAD9D63437CC372DDE5F31A0 /* People.swift */,
+				61814175CA601E6AEB580482 /* Paparazzi.swift */,
+				520AF89D4F33A3B3C1E76F4B /* RiderGlyph.swift */,
+				2B7CF40383B2624224835F51 /* SpecialRiders.swift */,
 				2E4C5FE09C2256EB36142EFD /* Turf.swift */,
 				71FBA96DCBE4F6C2229C47BB /* BreakEvents.swift */,
 				648BD09E3AAE2366FC6F0B5A /* LunchRush.swift */,
@@ -1901,6 +1913,9 @@
 				5C238AB39151619B84105692 /* BlockPerson.swift in Sources */,
 				174040CB2C8BD53795C8CEF4 /* BlockMoves.swift in Sources */,
 				DA6D602C93D0F888B3C20465 /* People.swift in Sources */,
+				1941B80166938E95BF546AA9 /* Paparazzi.swift in Sources */,
+				E11E02E0616D7F5D32CFA22A /* RiderGlyph.swift in Sources */,
+				BCE7C1963C2A1941EE77DFC6 /* SpecialRiders.swift in Sources */,
 				7A1F0C2E5B9D4E8A3C6B2F17 /* Turf.swift in Sources */,
 				46A26078B822D87642623A30 /* BreakEvents.swift in Sources */,
 				A65AB9938C1C6347D09D6DF3 /* LunchRush.swift in Sources */,
@@ -2210,6 +2225,9 @@
 				FF9AB9E8A357287F974109B2 /* BlockPerson.swift in Sources */,
 				F1591907A134241B4E21C2C5 /* BlockMoves.swift in Sources */,
 				695E45A7A48DC68CEE15FE7B /* People.swift in Sources */,
+				FF4C1D455EAE850FDEC62757 /* Paparazzi.swift in Sources */,
+				4EDBA8831D90CACC96FCB322 /* RiderGlyph.swift in Sources */,
+				BA70F60DC2CF0193FE7AB731 /* SpecialRiders.swift in Sources */,
 				35AE936968B410B3979B5DD5 /* Turf.swift in Sources */,
 				A91EC887E7E5C1C9105F9C53 /* BreakEvents.swift in Sources */,
 				1A32844DF0AD45C812AB5DF1 /* LunchRush.swift in Sources */,

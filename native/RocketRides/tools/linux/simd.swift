@@ -50,6 +50,14 @@ public struct simd_quatf: Equatable {
                    imag: a.real * b.imag + b.real * a.imag + simd_cross(a.imag, b.imag))
     }
 }
+public struct simd_quatd: Equatable {
+    public var vector: SIMD4<Double>
+    public init(ix: Double, iy: Double, iz: Double, r: Double) { vector = SIMD4(ix, iy, iz, r) }
+    public func act(_ v: SIMD3<Double>) -> SIMD3<Double> {
+        let u = SIMD3(vector.x, vector.y, vector.z), t = 2 * simd_cross(u, v)
+        return v + vector.w * t + simd_cross(u, t)
+    }
+}
 extension simd_float4x4 {
     public init(_ q: simd_quatf) {
         self.init(columns: (SIMD4(q.act(SIMD3(1, 0, 0)), 0), SIMD4(q.act(SIMD3(0, 1, 0)), 0),
@@ -83,25 +91,6 @@ public struct simd_double3x3: Sendable {
     public init(_ a: SIMD3<Double>, _ b: SIMD3<Double>, _ c: SIMD3<Double>) { columns = (a, b, c) }
     public init(columns: (SIMD3<Double>, SIMD3<Double>, SIMD3<Double>)) { self.columns = columns }
     public static func * (m: Self, v: SIMD3<Double>) -> SIMD3<Double> { m.columns.0 * v.x + m.columns.1 * v.y + m.columns.2 * v.z }
-    public var transpose: Self {
-        let (a, b, c) = columns
-        return Self(SIMD3(a.x, b.x, c.x), SIMD3(a.y, b.y, c.y), SIMD3(a.z, b.z, c.z))
-    }
-    public var inverse: Self {
-        let (a, b, c) = columns
-        let r = (simd_cross(b, c), simd_cross(c, a), simd_cross(a, b))
-        let d = simd_dot(a, r.0)
-        return Self(r.0 / d, r.1 / d, r.2 / d).transpose
-    }
-}
-public struct simd_quatd: Equatable, Sendable {
-    /// (x, y, z, w), as Apple's.
-    public var vector: SIMD4<Double>
-    public init(ix: Double, iy: Double, iz: Double, r: Double) { vector = SIMD4(ix, iy, iz, r) }
-    public func act(_ v: SIMD3<Double>) -> SIMD3<Double> {
-        let imag = SIMD3(vector.x, vector.y, vector.z), t = 2 * simd_cross(imag, v)
-        return v + vector.w * t + simd_cross(imag, t)
-    }
 }
 extension simd_double4x4 {
     /// Gauss-Jordan with pivoting.
@@ -117,4 +106,17 @@ extension simd_double4x4 {
         for c in 0..<4 { out[c] = SIMD4(m[0][4 + c], m[1][4 + c], m[2][4 + c], m[3][4 + c]) }
         return out
     }
+}
+extension simd_double3x3 {
+  /// The adjugate over the determinant.
+  public var inverse: simd_double3x3 {
+    let (a, b, c) = columns
+    let r0 = simd_cross(b, c), r1 = simd_cross(c, a), r2 = simd_cross(a, b)
+    let d = (a * r0).sum()
+    return simd_double3x3(columns: (SIMD3(r0.x, r1.x, r2.x) / d, SIMD3(r0.y, r1.y, r2.y) / d, SIMD3(r0.z, r1.z, r2.z) / d))
+  }
+  public var transpose: simd_double3x3 {
+    let (a, b, c) = columns
+    return simd_double3x3(columns: (SIMD3(a.x, b.x, c.x), SIMD3(a.y, b.y, c.y), SIMD3(a.z, b.z, c.z)))
+  }
 }

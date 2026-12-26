@@ -177,7 +177,7 @@ final class CrashWire {
 
     /// `-crash <seconds>`: that long into the run, drive the taxi into the nearest car.
     private var forceAt: Double?
-    /// `-crashguest <1|race|garbage|fire|plow|robo>`: `-crash` picks only a guest car, any one or that one.
+    /// `-crashguest <1|race|garbage|fire|plow|robo|paparazzi>`: `-crash` picks only a guest car, any one or that one.
     private var forceGuest: String? = nil
     private var runTime = 0.0
     private var forced = false
@@ -788,6 +788,7 @@ final class CrashWire {
         var out = store
         out["windscreen-glass"] = windshield.mesh.set()
         out["struck-glass"] = struckGlass.mesh.set()
+        game.paparazzi?.drawWrecks(into: &out)
         return out
     }
 
@@ -824,10 +825,11 @@ final class CrashWire {
         print("[crash] -crash: the taxi put \(Int(FORCE_GAP)) in front of car \(victim.instanceIndex)\(guestKind(victim).map { " (the \($0))" } ?? ""), facing it")
     }
 
-    /// Which owner dressed a guest, for `-crashguest`: race, garbage, fire, plow or robo.
+    /// Which owner dressed a guest, for `-crashguest`: race, garbage, fire, plow, robo or paparazzi.
     private func guestKind(_ car: Car) -> String? {
         guard car.guest, let root = car.skinRoot else { return nil }
         if car.robo { return "robo" }
+        if car.paparazzi { return "paparazzi" }
         let id = ObjectIdentifier(root)
         if let r = game.story?.race, ObjectIdentifier(r.tapeRoot) == id { return "race" }
         if let g = game.garbage, ObjectIdentifier(g.tapeRoot) == id { return "garbage" }
