@@ -369,6 +369,7 @@ extension GameUI {
         model.put(\.dayTarget, Int(flow.today?.day.target ?? 0))
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
         model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event) })
+        model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen) })
         if model.shiftDoneLive.card != game.shiftDone.card { model.shiftDoneLive.card = game.shiftDone.card }
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
         model.put(\.shiftBarAway, !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
@@ -405,7 +406,8 @@ extension GameUI {
         var slid = Set<Int>()
         if let r = fares.carrying(), r.stage == "riding" {
             // A thrill seeker who has not named their drop-off yet has no arrow to point (`veiled`).
-            if !r.veiled {
+            // A robber still hot has no drop-off to point at (`FareSystem.reveal`).
+            if !r.veiled && !r.hot {
                 let c = cornerFor(r.target.i, r.target.j)
                 pointers.append(.init(id: r.slot.index, screen: screen(c.x, 0.1, c.z), dropoff: true,
                                       color: UInt32(fares.colorOf(r).dropFirst(), radix: 16) ?? 0xFFFFFF, world: SIMD2(c.x, c.z)))

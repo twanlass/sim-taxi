@@ -1,8 +1,9 @@
 import Foundation
 
 // game/robbery.js: the bank robbery. A robber boards at the bank, the police come out for it, and
-// the getaway is a run of checkpoints to a drop-off with a fleet of cruisers steering to cut the
-// taxi off, throwing junction roadblocks (alone and in pairs) and being recycled from behind.
+// the getaway is a heat chase: the drop-off only appears once the taxi has lost them, and is taken
+// back if they see it again (`runHeat`; `-getaway classic` is the run of checkpoints it replaced). A
+// fleet of cruisers steers to cut the taxi off, throwing junction roadblocks (alone and in pairs) and being recycled from behind.
 //
 // The scene at the drop-off (game/arrest.js) is the crash agent's port: it is handed in as
 // `RobberyArrest`. The fields the web hangs on a cop car for the robbery alone (`summoned`,
@@ -35,6 +36,27 @@ private let CUT_OFF_AHEAD = [0, 0, 3, 5]
 private let ROBBERY_UTURN_REACH = 2 * PITCH
 private let ROBBERY_UTURN_SETTLE = 4.0
 
+// The heat chase. Every number here is measured in game/robbery.js, where the tables are.
+/// How far a cop can see the taxi down a clear street: one block.
+let SIGHT_RANGE = PITCH
+private let SIGHT_Y = 1.6
+/// Seconds out of every cop's sight that take the heat from full to nothing.
+let HEAT_COOL = 7.0
+/// Heat gained per second in sight, while the robber is still hot.
+let HEAT_RISE = 0.05
+/// ...and once the drop-off is showing, divided by one more each time it has been taken back; at
+/// HEAT_RESCIND the drop-off is gone again.
+let HEAT_RESPOT = 0.5
+let HEAT_RESCIND = 0.5
+/// The corners a blind fleet works round while the drop-off is showing, as steps from it.
+private let SEARCH = [(1, 0), (-1, 1), (0, -2), (2, 1), (-1, -1), (0, 1), (-2, 0), (1, -1), (1, 2)]
+/// Seconds between lost cops being swapped for one joining the search.
+private let SEARCH_GAP = 2.0
+/// Seconds between cops coming in during a heat chase, in place of REENTRY_GAP.
+let HEAT_ENTRY_GAP = 7.0
+/// The heat holds until a cop has first seen the taxi, and this many seconds at the most.
+let HEAT_ARRIVE = 12.0
+
 /// What the web keeps on a cop car object for the robbery and the arrest scene.
 final class CopNote {
     /// The junction key a partner has been called to.
@@ -47,6 +69,8 @@ final class CopNote {
     var partnerOf: Car? = nil
     var partnerStop: Double? = nil
     var partnerYaw: Double? = nil
+    /// The drop-off this cop is searching round (`Robbery.drawn` when it was drawn).
+    var searching: Int? = nil
     /// game/arrest.js: this car belongs to the scene at the drop-off.
     var arrest = false
     /// `turning` (a WeakMap in the JS): the U-turn memo.
@@ -128,6 +152,21 @@ final class Robbery {
         /// Seconds since a roadblock last went up (BLOCK_GAP). Starts clear.
         var sinceBlock = BLOCK_GAP
         var pairs = 0
+        /// Is this getaway a heat chase? Latched at the bank.
+        var heatChase = false
+        /// The heat, 1..0: the robber fare's, for the HUD.
+        var heat = 0.0
+        /// Can a cop see the taxi this frame? Always true outside a heat chase.
+        var seen = true
+        /// The junction the taxi was last seen heading into: where a blind fleet goes.
+        var lastSeen: (i: Int, j: Int)? = nil
+        /// Has any cop seen the taxi yet this event, and seconds since the alarm (HEAT_ARRIVE).
+        var spotted = false
+        var sinceAlarm = 0.0
+        /// How many times a drop-off has appeared, this run.
+        var lost = 0
+        /// How many times a cop has taken this getaway's drop-off back.
+        var respotted = 0
     }
     var state = State()
     let site: RobberySite
@@ -144,22 +183,33 @@ final class Robbery {
     private let scripted: Bool
     private let trigger: String
     private let forced: () -> Bool
+    /// The frame the heat runs out and the drop-off appears, and the frame a cop takes it away again.
+    private let onCooled: (Fare) -> Void
+    private let onRespotted: (Fare) -> Void
+    /// How fast the heat runs down out of sight, 1 for an ordinary taxi (the chameleon paint, `Gear.slip`).
+    private let slip: () -> Double
     private var partner: Car? = nil
     private var partnerLead: Car? = nil
     private var robber: Fare? = nil
     private struct Aim: Equatable { var i: Int, j: Int; var plan: String }
     private var aimedAt: Aim? = nil
     private var clock = 0.0
+    private var searchAt = 0
+    /// How many drop-offs have been drawn, never reset: which one a cop is searching round.
+    private var drawn = 0
 
     /// main.js L1946: `createRobbery({site: city.bank, taxi, fares, traffic, scripted: true, trigger: 'fare',
     /// holdAlarm: true, busy, forced, inShot, handOff, onBoard})`.
     init(site: RobberySite, taxi: Car, fares: FareSystem, traffic: Traffic, arrest: RobberyArrest? = nil,
          onBoard: @escaping (Fare) -> Void = { _ in }, holdAlarm: Bool = false, busy: @escaping () -> Bool = { false },
          handOff: @escaping ([Car]) -> Void = { _ in }, inShot: ((Double, Double) -> Bool)? = nil,
-         scripted: Bool = false, trigger: String = "drive", forced: @escaping () -> Bool = { false }) {
+         scripted: Bool = false, trigger: String = "drive", forced: @escaping () -> Bool = { false },
+         onCooled: @escaping (Fare) -> Void = { _ in }, onRespotted: @escaping (Fare) -> Void = { _ in },
+         slip: @escaping () -> Double = { 1 }) {
         self.site = site; self.taxi = taxi; self.fares = fares; self.traffic = traffic; self.arrest = arrest
         self.onBoard = onBoard; self.holdAlarm = holdAlarm; self.busy = busy; self.handOff = handOff
         self.inShot = inShot; self.scripted = scripted; self.trigger = trigger; self.forced = forced
+        self.onCooled = onCooled; self.onRespotted = onRespotted; self.slip = slip
         junction = robberyNearestJunction(site.door.x, site.door.z)
     }
 
@@ -206,6 +256,7 @@ final class Robbery {
     /// Each cop is routed at a junction a different number of steps down the taxi's plan, re-planned
     /// only when the taxi's junction or plan moves.
     private func steerChase() {
+        if state.heatChase && !state.seen && state.lastSeen != nil { steerBlind(); return }
         let at = Aim(i: taxi.i, j: taxi.j, plan: taxi.route.prefix(CUT_OFF_AHEAD.max()!).map(String.init).joined(separator: ","))
         let moved = aimedAt == nil || aimedAt != at
         var nth = 0
@@ -226,6 +277,92 @@ final class Robbery {
             car.routeConsumed = false
         }
         aimedAt = at
+    }
+
+    /// Out of sight, the fleet goes to where the taxi was last seen, planned once per sighting. A cop
+    /// that gets there with nothing more to go on rolls the ordinary dice at each junction.
+    private func steerBlind() {
+        let to = state.lastSeen!
+        let at = Aim(i: to.i, j: to.j, plan: "blind")
+        if aimedAt == at { return }
+        for car in fleet() {
+            if car.crashed { continue }
+            car.chase = 1
+            car.uturnWanted = false
+            let note = CopNotes.of(car)
+            if car.pass > 0 || note.summoned != nil || car.roadblock > 0 || note.blocking != nil { continue }
+            car.route = findRoute(planOrigin(car), to, .service) ?? []
+            car.routeConsumed = false
+        }
+        aimedAt = at
+    }
+    /// The search, once the drop-off is showing: each cop drives to a corner near it and on to the next.
+    /// One too far off to matter is swapped for one coming in on that side of town.
+    private func search(_ robber: Fare) {
+        let i = robber.target.i, j = robber.target.j
+        if state.sinceEntry >= SEARCH_GAP {
+            let near = XZ(x: nodeX(i, j), z: nodeZ(i, j))
+            let gone = fleet().first { c in
+                c.crashed || (!seen(c) && hypot(c.x - taxi.x, c.z - taxi.z) > LOST_RANGE && hypot(c.x - near.x, c.z - near.z) > LOST_RANGE)
+            }
+            if gone != nil ? traffic.retirePolice(gone!) : fleet().count < wanted() {
+                state.sinceEntry = 0
+                traffic.enterPolice(1, near: near)
+            }
+        }
+        for car in fleet() {
+            if car.crashed { continue }
+            car.chase = 1
+            car.uturnWanted = false
+            let note = CopNotes.of(car)
+            if car.pass > 0 || note.summoned != nil || car.roadblock > 0 || note.blocking != nil { continue }
+            if note.searching == drawn && !car.route.isEmpty { continue }
+            let (di, dj) = SEARCH[searchAt % SEARCH.count]
+            searchAt += 1
+            let to = (i: max(0, min(GRID_I, i + di)), j: max(0, min(GRID_J, j + dj)))
+            car.route = findRoute(planOrigin(car), to, .service) ?? []
+            car.routeConsumed = false
+            note.searching = drawn
+        }
+        aimedAt = nil
+    }
+    private func entryGap() -> Double { state.heatChase ? HEAT_ENTRY_GAP : REENTRY_GAP }
+    /// Does any cop in the fleet see the taxi? The patrol's own test, within SIGHT_RANGE.
+    private func anyCopSees() -> Bool {
+        fleet().contains { cop in
+            if cop.crashed { return false }
+            let dx = cop.x - taxi.x, dz = cop.z - taxi.z
+            if dx * dx + dz * dz > SIGHT_RANGE * SIGHT_RANGE { return false }
+            return Sightline.groundLineClear(cop.x, cop.z, taxi.x, taxi.z, SIGHT_Y)
+        }
+    }
+    /// One frame of the heat chase: who can see the taxi, the meter, and the drop-off appearing once it
+    /// is empty. Seen on the way there, the heat climbs again, and at HEAT_RESCIND the drop-off is gone.
+    private func runHeat(_ dt: Double) {
+        state.sinceAlarm += dt
+        let eyes = anyCopSees()
+        if eyes || state.sinceAlarm >= HEAT_ARRIVE { state.spotted = true }
+        let sees = eyes || !state.spotted
+        if sees || state.lastSeen == nil { state.lastSeen = (taxi.i, taxi.j) }
+        // A fresh sighting re-aims the chase at the taxi on this frame rather than at the next junction.
+        if sees && !state.seen { aimedAt = nil }
+        state.seen = sees
+        guard let robber else { state.heat = 0; return }
+        if sees { robber.heat = min(1, robber.heat + (robber.hot ? HEAT_RISE : HEAT_RESPOT / Double(1 + state.respotted)) * dt) }
+        else { robber.heat = max(0, robber.heat - dt * slip() / HEAT_COOL) }
+        state.heat = robber.heat
+        if !robber.hot {
+            if robber.heat < HEAT_RESCIND || !fares.rescind(robber) { return }
+            state.respotted += 1
+            onRespotted(robber)
+            return
+        }
+        if robber.heat > 0 { return }
+        guard fares.reveal(robber, taxi, fleet().filter { !$0.crashed }.map { XZ(x: $0.x, z: $0.z) }) != nil else { return }
+        drawn += 1
+        state.lost += 1
+        state.heat = 0
+        onCooled(robber)
     }
 
     private struct PathAt { var i: Int, j: Int, enter: Int, inside: Bool }
@@ -263,7 +400,7 @@ final class Robbery {
 
     private func holdRoadblocks(_ dt: Double) {
         state.sinceBlock += dt
-        let path = upcoming()
+        let path = state.heatChase && !state.seen ? [] : upcoming()
         var onPath: [String: PathAt] = [:]
         for at in path { onPath["\(at.i),\(at.j)"] = at }
         for cop in fleet() {
@@ -488,6 +625,13 @@ final class Robbery {
         robber = fare
         state.sinceEntry = 0
         state.standingDown = 0
+        state.heatChase = fare.hot
+        state.heat = fare.hot ? 1 : 0
+        state.seen = true
+        state.lastSeen = nil
+        state.spotted = false
+        state.respotted = 0
+        state.sinceAlarm = 0
         onBoard(fare)
         if !holdAlarm { raiseAlarm() }
     }
@@ -496,6 +640,7 @@ final class Robbery {
         if !state.active || state.alarmed { return }
         state.alarmed = true
         state.sinceEntry = 0
+        state.sinceAlarm = 0
         clearFleet()
         traffic.enterPolice(POLICE_CARS, near: site.door)
         steerChase()
@@ -506,6 +651,10 @@ final class Robbery {
         state.alarmed = false
         state.since = 0
         state.standingDown = 0
+        state.heatChase = false
+        state.heat = 0
+        state.seen = true
+        state.lastSeen = nil
         aimedAt = nil
         partner = nil
         partnerLead = nil
@@ -574,7 +723,7 @@ final class Robbery {
     }
     /// A cop wrecked, or LOST_RANGE behind and out of shot, is swapped for one entering behind the taxi.
     private func recyclePolice() {
-        if state.sinceEntry < REENTRY_GAP { return }
+        if state.sinceEntry < entryGap() { return }
         var worst: Car? = nil
         var worstD = LOST_RANGE
         for cop in fleet() {
@@ -607,7 +756,13 @@ final class Robbery {
             }
             if !state.alarmed { return }
             state.sinceEntry += dt
-            if fleet().count < wanted() && state.sinceEntry >= REENTRY_GAP {
+            if state.heatChase { runHeat(dt) }
+            if state.heatChase && !state.seen {
+                if let robber, !robber.hot { search(robber) } else { steerChase() }
+                holdRoadblocks(dt)
+                return
+            }
+            if fleet().count < wanted() && state.sinceEntry >= entryGap() {
                 if traffic.enterPolice(1, near: XZ(x: taxi.x, z: taxi.z), behind: true) != 0 {
                     state.sinceEntry = 0
                     aimedAt = nil
