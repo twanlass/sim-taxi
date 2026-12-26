@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { starMaterial } from './glint.js';
+import { createStarMaterial, GLINT_CORE } from './glint.js';
 
 /**
  * Four-point stars popping off something shiny: the mirror ball's, on the street (game/disco.js) and in
@@ -19,7 +19,7 @@ const PEAK = 0.14;
 const SPIN = 0.45;                // the turn across a life, as the glint's
 
 export function createSparkles({ count = 4, every = 0.45 }) {
-  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), starMaterial(1), count);
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), createStarMaterial('glint', GLINT_CORE, 1), count);
   mesh.name = 'disco-stars';
   mesh.frustumCulled = false;     // it moves (CLAUDE.md)
   mesh.renderOrder = 6;           // with the glint: light, drawn over what it lands on
