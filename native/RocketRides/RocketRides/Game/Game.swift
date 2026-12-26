@@ -348,8 +348,7 @@ final class Game {
             // The race from the tap to the line, the getaway to its drop-off, the garage from the door
             // in, and the off-duty events on a clock.
             o.errand = { [unowned self] in
-                (self.story?.getaway() ?? false) || (self.story?.race?.active() ?? false)
-                    || (self.opening?.visiting() ?? false) || (self.offDuty?.active() ?? false)
+                (self.offDuty?.eventOn() ?? false) || (self.opening?.visiting() ?? false)
             }
             // main.js `clockHeld`: a rider a robo-taxi has locked on to keeps their clock.
             o.clockHeld = { [unowned self] in self.robotaxis?.claimOf($0) != nil }
@@ -584,8 +583,9 @@ final class Game {
             stock: { [unowned self] in self.garageMenu == nil || self.garageRoom == nil ? nil : self.shopStock },
             shopHours: { [unowned self] in                      // open all run where there are no breaks (Story)
                 guard UserDefaults.standard.string(forKey: "shophours") != "classic", let flow = self.flow, flow.wavesOn() else { return true }
-                return flow.waves.breakLeft(fares.state.elapsed) > 0
+                return flow.waves.breakLeft(fares.state.elapsed) > 0 && !flow.waves.closing(fares.state.elapsed)
             },
+            boughtOut: { [unowned self] in self.offDuty?.callBreak(0) },
             openShop: { [unowned self] visit, till in
                 self.shopVisited = self.waves.state.wave
                 self.enterShop(visit, till)
@@ -1333,6 +1333,8 @@ final class Game {
                 errands?.fareBoarded()                       // L9975: a trip to a lot, laid again from here
             case "delivered":
                 if !rideFlag.get() { rideFlag.set() }
+                // The bank rider who was only a rider is the break's event too.
+                if e.fare?.offDuty == true { offDuty?.callBreak(OffDuty.EVENT_BEAT) }
                 taxi.route = []; taxi.pendingTarget = nil
                 traffic.setTaxiOccupied(false)
             case "checkpoint":
