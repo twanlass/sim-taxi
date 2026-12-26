@@ -3141,7 +3141,7 @@ Story already uses `shift` for its day clock (`SHIFT_SECONDS`, `#shift-clock`).
 2026-12-24: "what if instead of riders having urgency, the shift was just timed and you had to
 collect and drop off so many riders in that time period? Like just a global maximizing function").
 A shift is two minutes and a quota (`timedQuotaFor`: 3 in shift 2, then one more a shift). Shift 1 is
-a warm-up: one rider in 45 s (`WARMUP_CLOCK`). Patrol cruisers climb with it (`patrolsFor`: none in
+a warm-up: one rider in 60 s (`WARMUP_CLOCK`). Patrol cruisers climb with it (`patrolsFor`: none in
 shift 1, one in shifts 2 and 3, two in 4 and 5, three from 6), in place of the Difficulty mode's count. Nobody on the kerb
 or aboard has a clock, so their pies stay full, nobody walks off and there are no strikes (the
 rings are hidden). The kerb holds three riders, topped up every 3 s (`TIMED_KERB`, `TIMED_GAP`).
@@ -3156,9 +3156,9 @@ buzzer used to wait for a rider who would have made it ("Last ride!"), and Tyler
 "If you don't complete the run during the shift it shouldn't count." Shift 1's clock starts on the tutorial fare's
 drop-off. What ends a run: a missed quota, a wreck or a bust. The tuner does not run. Measured with
 `node tools/waves.mjs 12 1.5 timed` (the perfect player taking the nearest rider): at cruise it
-reaches shift 2 (p10 1, p90 3) in a median 3.4 minutes and 4 drop-offs, every run ending on a
-missed quota. While the last ride was still honoured it was shift 3 (p10 3, p90 4) and 6.1 minutes, and most of
-the gap is shift 1: 12 of 30 of those runs now end on its 45 s, against 3 of 30 with `WARMUP_CLOCK` at 60. The risk it carries: a rider's destination is not shown until they are aboard, so
+reaches shift 3 (p10 3, p90 3) in a median 6.0 minutes and 8 drop-offs, every run ending on a
+missed quota. The warm-up was 45 s while the last ride was still honoured; without it that player
+missed shift 1 in 12 of 30 cities, against 3 of 30 at 60. The risk it carries: a rider's destination is not shown until they are aboard, so
 with no clocks the kerb choice is mostly "the nearest one", and the skill is all in the driving.
 
 **A finished shift fades to black, counts itself up, then offers the shop** (game/shiftdone.js,
