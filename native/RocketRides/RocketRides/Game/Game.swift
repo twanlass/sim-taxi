@@ -76,6 +76,12 @@ final class Game {
     /// (one a break), and what the run had earned when the last shift ended.
     let shiftDone = ShiftDone()
     var shopUp = false
+    /// The start of one (Game/ShiftStart.swift), and when it may come up, on the flow's clock.
+    let shiftStart = ShiftStart()
+    var shiftStartDue: Double? = nil
+    /// Has this player ever finished a ride? A saved score says so for anyone who played before the flag.
+    lazy var rideFlag = SeenFlag(key: "simTaxi.firstRideDone")
+    lazy var scoredBefore = [HighScores.KEY, HighScores.SHIFT_TABLE].contains { HighScores.loadScores(Progress.pageStore, $0).contains { $0.fares > 0 } }
     var shopDue = false
     var shopVisited = 0
     var shiftEarnedFrom = 0.0
@@ -961,6 +967,7 @@ final class Game {
                        gameCenter: Game.gameCenter,
                        moves: newMove == nil ? [] : MoveKeys.cards(makeClip: makeMoveClip), newMove: newMove, hooks: h, skipTitle: skipTitle)
         flow?.ownShiftScreen = ShiftDone.on
+        flow?.ownShiftStart = ShiftStart.on
         // The web reloads into a Snow Day (or out of one); the app rebuilds the weather instead.
         if let w = weather, let f = flow, w.snowDay != f.snowDay, UserDefaults.standard.object(forKey: "snow") == nil {
             makeWeather(snowDay: f.snowDay)
@@ -1044,6 +1051,8 @@ final class Game {
                 crash?.ended(ending)
             case .startReplay:
                 crash?.startReplay()
+            case .shiftStart:
+                cueShiftStart()
             case .clearRoute:
                 taxi.route = []; taxi.pendingTarget = nil
             case .releaseControls:
@@ -1065,7 +1074,7 @@ final class Game {
                 case .comboReset: combo.reset(); parts?.reset()
                 case .holdFareClocks: holdFareClocks()
                 case .taxiRebaseline: shell?.rebaseline()
-                case .runVarsZero: shell?.resetRun(); mapCamera.reset(); resetShiftDone()
+                case .runVarsZero: shell?.resetRun(); mapCamera.reset(); resetShiftDone(); resetShiftStart()
                 case .stageOpening: stageOpening()
                 case .cutToDoor: opening?.cutToDoor()
                 case .offAir: titleCam.backToTitle()         // L8941: `titleFramed = false; storyCam = null`
@@ -1144,8 +1153,9 @@ final class Game {
         // The web's timers run on the wall clock (`performance.now()`): these on the steps of it.
         timers.advance(by: wallDt * 1000)
         shiftDone.step(wallDt * 1000)
+        shiftStart.step(wallDt * 1000)
         // A wreck on the way down to black is the run's end, and that has its own screen.
-        if traffic.taxi.crashed || fares?.state.gameOver ?? false { shiftDone.reset() }
+        if traffic.taxi.crashed || fares?.state.gameOver ?? false { shiftDone.reset(); shiftStart.reset() }
         if story?.frozen(wallDt) == true {                   // story: the robber's line, the bank job's cut, the racer's question (L9185-9214)
             onSound?(.still)
             return
@@ -1157,10 +1167,12 @@ final class Game {
         if let crash, crash.replayFrame(wallDt) { return }
         // The highlight reel in the run-end card (main.js L10648): the replay's freeze again.
         if crash?.reels?.frame(wallDt) == true { onCardFrame?(wallDt); return }
-        // A finished shift, once it is black: nothing steps. The radio plays on; the engine does not.
-        let slow = shiftDone.scale()
+        // A finished or starting shift, once it is black: nothing steps. The radio plays on; the engine does not.
+        let slow = shiftDone.scale() * shiftStart.scale()
         if slow == 0 { onSound?(.still); return }
         updateShop()
+        beginFirstShift()
+        updateShiftStart()
         tick((crash?.dilate(wallDt) ?? wallDt) * slow)
     }
 
@@ -1318,6 +1330,7 @@ final class Game {
                 errands?.fareBoarded()                       // L9975: a trip to a lot, laid again from here
             case "delivered":
                 if let fare = e.fare { crash?.reels?.dropped(fare) }
+                if !rideFlag.get() { rideFlag.set() }
                 taxi.route = []; taxi.pendingTarget = nil
                 traffic.setTaxiOccupied(false)
             case "checkpoint":
