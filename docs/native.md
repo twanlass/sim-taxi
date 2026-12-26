@@ -2634,6 +2634,7 @@ clone could not resolve the older commits.
 | `Game/Holiday.swift`, `Game/SnowDay.swift` (the four cities), `Game/LookState.swift` (`holiday`), `tools/kit.mjs` (`cityVariants`, `holiday-dressing`) | `src/util/shot.js` (`getHoliday`, `HOLIDAY_MONTHS`), `src/main.js` (`holiday`: `setHoliday`, `setSantaHat`, `frozenPond`, `santaOn`, the lights' twinkle) | 25b43a61 |
 | `Game/SnowDay.swift`, `Game/Rink.swift` (the figures and dodgers), `tools/kit.mjs` (`snowday`) | `src/main.js` (the rink, the plow, the holiday lights, `santaOn`, the ducks off the ice), `src/game/rink.js`, `plow.js`, `src/geometry/plow.js` | 91374738 |
 | `Game/SantaHat.swift`, `Game/TaxiMesh.swift` (the hat, the sign forward), `tools/kit.mjs` (`taxi-santa-hat`) | `src/geometry/santahat.js`, `src/geometry/taxi.js` (`SIGN_FORWARD`) | 91374738 |
+| `Game/BreakEvents.swift`, `LunchRush.swift`, `SantaRun.swift`, `OffDuty.swift` | `src/game/breakevents.js`, `lunchrush.js`, `santarun.js`, `src/geometry/sleigh.js`, `src/main.js` (`offDutyBlocked`, `updateLunchRush`, `updateSantaRun`, `updateEventMark`, `offDutyPointer`) | b9ce1cb0 |
 | `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |
 | `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | b5753cb5 |
 | `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |
@@ -3083,8 +3084,8 @@ already has a `DRIFT_LEAD` of its own. All 18 scripts of `tools/freetrace.mjs` m
 `Waves(timed: true)` is the app's Arcade: `Waves.swift`, the buzzer in `FareSystem.update`, the clock and the
 "2 more!" warning in `ShiftBar.label` (which the HUD draws from), the patrols by shift. `-wave N` opens on shift
 N, unranked. The title has one Play (`Days.modeAtBoot`); launching with `-story classic` brings Story back.
-`errand` holds the break's countdown while the garage has the taxi. Not here: the break events, so off duty is
-the garage and the clock. A rider aboard at 0:00 is lost, quota in or not. `tools/faretrace.mjs` runs five timed
+`errand` holds the break's countdown while the garage has the taxi. What a break offers beside
+the garage is [the off-duty events](#the-off-duty-events-port-of-997). A rider aboard at 0:00 is lost, quota in or not. `tools/faretrace.mjs` runs five timed
 scenarios and they match, with the web's special riders off (no port of those here yet). Its driver had been stuck at the first junction since #964 (a lane shorter than its step
 handed the car back one), so the older scenarios say something again too: they showed the app keeping
 fractions of a second on Story's rider clocks, now whole seconds as the web's. What still differs is the
@@ -3284,9 +3285,36 @@ a thrill seeker or a celebrity.
 
 **Proof**: `tools/faretrace` has six more runs (`special*`: dealt by the shifts, then each kind forced, with
 moves landing, patience running out and a crash). The board, clocks, pay, tips, glyphs and friends match
-the web: 371 943 lines, none different. `native/RocketRides/tools/streettrace/run.sh paparazzi` runs twelve minutes of real
-traffic: 8 celebrities, 6 shook them off, 289 flashes, 2 wrecks; 57 426 lines, state 2.8e-13.
+the web: 363 447 lines, none different. `native/RocketRides/tools/streettrace/run.sh paparazzi` runs twelve minutes of real
+traffic: 8 celebrities, 5 shook them off, 258 flashes, 2 wrecks; 54 343 lines, state 2.3e-13.
 
 **Seen** in the simulator on 2026-12-26 (iPhone; Apple TV compiled only), which found what no trace can: the
 cars' slots ran past the end of the renderer's buffer, so they were never drawn (`uploadInstances` now packs
 any pool that does), the flashes were never posed, and `GameBridge` still pointed at a veiled drop-off.
+
+## The off-duty events (port of #997)
+
+Each break between Arcade's shifts offers one of four events, as on the web
+([gameplay.md](gameplay.md#survival-waves)): the street race, the bank robbery, the lunch rush, and over the
+holidays Santa's sleigh. `Game/BreakEvents.swift` is the shuffle, `LunchRush.swift` and `SantaRun.swift` the two
+events of their own, and `OffDuty.swift` main.js's wiring of them: who is blocked, the cash, the cards, the "!",
+the arrow and the label on the shift bar. The race and the robbery are the story's own, let through by
+`StoryWire.eventShut`; the bank rider spawns in `FareSystem.update` (`breakBank`) and goes as the next shift
+starts, and an offer nobody took drives off (`Race.withdraw`). The robbery is the one main has, without the heat
+chase of #1000.
+
+`OffDuty.active()` is true while the lunch rush or Santa has the taxi: the break's countdown holds, and the Shop
+button stays away (`Game.shopOffered`).
+
+Launch arguments: `-breakevents classic`, `-lunchrush classic`, `-santaevent classic` as the web's toggles, and
+`-breakevent race|bank|lunch|santa` to make every break offer that one (`-wave 2` to reach a break sooner). Santa
+follows the device's month; `-holiday on` brings him in any other.
+
+**Meshes.** The lunch rush clones the courier's two pins (`Kit.clone`). Santa's are the web's `santa-run` group,
+grafted: `tools/kitgraft.mjs --names santa-run --flags '&holiday=on'`, since the web builds it only over the
+holidays. `tools/kit.mjs` grafts it from its first holiday city, so a full bake keeps it.
+
+**Checked in the cloud, not on a phone.** `tools/offdutytrace.mjs` drives both events, the shuffle and the snow
+called in for Santa on three seeds, taken, left to run out, never taken and cut off by the run's end: 1.5 million
+numbers, worst 2e-15 apart. The whole game was also run there with no
+screen, one break per event. The UI files (`HUDView`, `GameBridge`, `StoryBridge`) are not compiled there.

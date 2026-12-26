@@ -262,6 +262,8 @@ final class RunFlow {
         /// `iris.start(irisSpot ?? {...endSpot, y: 0.6})` and `iris.tick()` (L6495).
         var irisStart: () -> Void = {}
         var irisTick: () -> Void = {}
+        /// main.js `offDutyLabel()`: what an off-duty event under way puts on the shift bar.
+        var offDutyLabel: () -> String? = { nil }
         var reducedMotion: () -> Bool = { false }
         /// `perfBot?.immortal()`: never in the app.
         var immortal: () -> Bool = { false }
@@ -290,7 +292,7 @@ final class RunFlow {
     let shiftBar = ShiftBar()
     /// What `shiftBar.set` was last handed, for a view that draws from the numbers; nil while the
     /// bar is hidden.
-    private(set) var shiftBarArgs: (shift: Int, done: Int, quota: Int, breakSecs: Int, clock: Int?)? = nil
+    private(set) var shiftBarArgs: (shift: Int, done: Int, quota: Int, breakSecs: Int, clock: Int?, event: String?)? = nil
     let waves: Waves
     let rideShare = RideShare()
 
@@ -482,9 +484,9 @@ final class RunFlow {
         let clock = waves.timed ? waves.state.shiftLeft.map { Int($0.rounded(.up)) } : nil
         let unstarted = waves.timed && waves.state.shiftLeft == nil
         if unstarted { waveOnBreak = true }
-        shiftBarArgs = breakLeft > 0 ? (wave, waves.quotaOf(prev), waves.quotaOf(prev), Int(breakLeft.rounded(.up)), nil)
-            : (wave, cleared, waves.quota(), 0, clock)
-        if let a = shiftBarArgs { shiftBar.set(shift: a.shift, done: a.done, quota: a.quota, breakSecs: a.breakSecs, clock: a.clock) }
+        shiftBarArgs = breakLeft > 0 ? (wave, waves.quotaOf(prev), waves.quotaOf(prev), Int(breakLeft.rounded(.up)), nil, h.offDutyLabel())
+            : (wave, cleared, waves.quota(), 0, clock, nil)
+        if let a = shiftBarArgs { shiftBar.set(shift: a.shift, done: a.done, quota: a.quota, breakSecs: a.breakSecs, clock: a.clock, event: a.event) }
         if breakLeft > 0 {
             waveOnBreak = true
             let secs = Int(breakLeft.rounded(.up))

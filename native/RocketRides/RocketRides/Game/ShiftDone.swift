@@ -65,6 +65,7 @@ extension Game {
         return opening?.phase() == "done" && flow.wavesOn() && waves.breakLeft(fares.state.elapsed) > 0
             && shopVisited != waves.state.wave && !fares.state.gameOver && !taxi.crashed && !taxi.staged
             && !(story?.getaway() ?? false) && !(story?.race?.busy() ?? false) && !(story?.raceAsking() ?? false)
+            && !(offDuty?.active() ?? false)
     }
 
     /// The Shop button's press: `updateShop` takes it on the next step it is safe to.

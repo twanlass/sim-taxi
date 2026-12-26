@@ -353,6 +353,11 @@ if (!process.argv.includes('--nosnow')) {
         const hatAt = sh.nodes.findIndex((n) => n.name === 'santaHat');
         if (hatAt >= 0) graft(dump, [{ header: sh, blob, root: hatAt }], 'taxi-santa-hat');
         else console.warn(`${v.name}: the taxi wears no santaHat (?santahat=classic?): the app's taxi goes bare`);
+        // Santa's off-duty event (game/santarun.js), built only over the holidays and posed by
+        // Game/SantaRun.swift: shown whole, its own parts hidden until the event is on.
+        const runAt = sh.nodes.findIndex((n) => n.parent === -1 && n.name === 'santa-run');
+        if (runAt >= 0) graft(dump, [{ header: sh, blob, root: runAt }], 'graft-santa-run', { visible: true });
+        else console.warn(`${v.name}: no santa-run (?santaevent=classic?): the app's Santa event has no meshes`);
       } else if (sig !== lightsSig) {
         console.warn(`${v.name}: the holiday lights differ from the first holiday city's: the app draws the first's in both`);
       }

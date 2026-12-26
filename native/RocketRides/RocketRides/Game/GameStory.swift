@@ -227,7 +227,7 @@ final class StoryWire {
         let robbery = Robbery(site: RobberySite(door: door), taxi: taxi, fares: fares, traffic: traffic, arrest: arrest,
             onBoard: { [unowned self] fare in self.robberBoarded(fare) },
             holdAlarm: true,
-            busy: { [unowned self] in self.patrolBusy() || self.storyOnly() },
+            busy: { [unowned self] in self.patrolBusy() || self.eventShut("bank") },
             handOff: { [unowned self] cops in _ = self.pursueNearest(cops) },
             inShot: { [unowned self] x, z in self.inShot(x, z) },
             scripted: true, trigger: "fare",
@@ -294,6 +294,7 @@ final class StoryWire {
             onEvent: { [unowned self] type, detail in self.onRaceEvent(type, detail) },
             soon: debug.race == "1", bass: { [unowned game] in game.musicBass() },   // L3588 `sfx.bass`
             hydraulics: true, readyGate: false, lateReveal: true, snapCut: true, firstDue: nil,
+            dueNow: { [unowned self] in self.storyOnly() ? self.game.offDuty?.events.open("race") ?? false : nil },
             loco: { [unowned game] in game.boost.state.held },
             rocketStart: true, fishtail: true, midFlag: false,
             racerGlow: r?["racerGlow"] as? String ?? "#2FE6FF", waypoint: r?["waypoint"] as? String ?? "#FFFFFF")
@@ -305,6 +306,8 @@ final class StoryWire {
 
     /// `storyOnlyEvents()` (L1621): Arcade has no bank rider and no racer.
     func storyOnly() -> Bool { flow?.storyOnlyEvents() ?? false }
+    /// `eventShut(name)`: ...except in the break that offers this one (Game/OffDuty.swift).
+    func eventShut(_ name: String) -> Bool { game.offDuty?.shut(name) ?? storyOnly() }
     /// `getaway()` (L2108).
     func getaway() -> Bool { robbery?.state.active ?? false }
     /// Timed shifts set their own count, by shift (`patrolsFor`).
@@ -329,9 +332,9 @@ final class StoryWire {
     /// The depot's `patrol.hideout()` (L1853).
     @discardableResult func hideout() -> Bool { patrols.map { $0.hideout() }.contains(true) }
 
-    /// fares.js `bankOpen` (L1639): Story, and not on a day the bank is shut.
+    /// fares.js `bankOpen` (L1639): Story or the bank's break, and not on a day the bank is shut.
     func bankOpen() -> Bool {
-        if robbery == nil || storyOnly() { return false }
+        if robbery == nil || eventShut("bank") { return false }
         if debug.robbery == "1" || debug.robbery == "now" { return true }
         return flow?.today.map { $0.day.bank != "off" } ?? true
     }
@@ -341,7 +344,7 @@ final class StoryWire {
     }
     private func raceBlocked() -> Bool {
         let dayOff = !(debug.race == "1") && (flow?.today.map { !$0.day.race } ?? false)
-        return dayOff || storyOnly() || taxi.staged || getaway() || patrolBusy() || fares.state.gameOver
+        return dayOff || eventShut("race") || taxi.staged || getaway() || patrolBusy() || fares.state.gameOver
             || (flow?.fareLoopHeld(openingRunning: game.openingBusy, wipeCovering: game.wipeCovering()) ?? false)
     }
     /// `raceAsking()` (L3635): "Wanna race?" is up, waiting on its "Yep" or "Nope".
@@ -551,8 +554,11 @@ final class StoryWire {
 
     /// After the street's modules (L9715-9719): the race.
     func afterStreet(_ dt: Double) {
+        updateEventMark()
         guard let race else { return }
         if fares.state.gameOver { race.abandon() }
+        // Not taken, the racer goes when the break does.
+        if eventShut("race") { race.withdraw() }
         race.update(dt)
         if race.state.phase == "waiting" && talk["raceTalk"] != nil { hush("raceTalk") }
         let now = game.timers.now
@@ -615,6 +621,15 @@ final class StoryWire {
                 say("bankMark", "", "", at: { SIMD3(m.groupPosition.x, FareMarkerConsts.MARKER_BASE, m.groupPosition.z) }, tagOnly: true, quest: true)
             }
         } else if talk["bankMark"] != nil { hush("bankMark") }
+    }
+    /// The "!" over an off-duty event's mark (`updateEventMark`, L4131): Game/OffDuty.swift says where.
+    private func updateEventMark() {
+        if game.offDuty?.mark() != nil {
+            if talk["eventMark"] == nil {
+                say("eventMark", "", "", at: { [unowned self] in self.game.offDuty?.mark().map { SIMD3($0.x, FareMarkerConsts.MARKER_BASE, $0.z) } },
+                    tagOnly: true, quest: true)
+            }
+        } else if talk["eventMark"] != nil { hush("eventMark") }
     }
 
     /// The press of Loco Mode (`holdLocoMode`, L6846): a fistful of notes off a getaway.
