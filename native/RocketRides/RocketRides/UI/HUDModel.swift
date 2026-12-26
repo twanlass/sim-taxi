@@ -65,6 +65,8 @@ final class HUDModel: ObservableObject {
         var breakSecs = 0
         /// A timed shift's whole seconds left, or nil.
         var clock: Int? = nil
+        /// An off-duty event's label, in place of the break's countdown while it runs.
+        var event: String? = nil
     }
     /// `#strikes` (`showWaveHud`): off through timed shifts, where nobody walks off.
     @Published var strikesShown = false
@@ -199,8 +201,9 @@ final class HUDModel: ObservableObject {
 
     /// One per bubble root on the web. `coach` is the tutorial (`#coach`), `radio` the dispatch call
     /// (`#radio`), `radioCue` the "(turns up the radio)" cue, `depotCall` the repair tip, `orderTalk`
-    /// the drive-through, `raceTalk` the racer, `robberTalk` the robber.
-    enum SpeechChannel: String, CaseIterable { case coach, radio, radioCue, depotCall, orderTalk, raceTalk, robberTalk }
+    /// the drive-through, `raceTalk` the racer, `robberTalk` the robber,
+    /// `eventMark` the "!" over an off-duty event (`#event-mark`).
+    enum SpeechChannel: String, CaseIterable { case coach, radio, radioCue, depotCall, orderTalk, raceTalk, robberTalk, eventMark }
 
     /// speech.js `show(title, line, at, media, { tag, replies })` / `showTag(at, { quest })`.
     struct SpeechBubble: Equatable {
@@ -319,6 +322,10 @@ final class HUDModel: ObservableObject {
     /// The iris changes every frame it is up, so it lives in an object of its own that only
     /// IrisView observes: published here, it re-ran all the HUD's views on each of those frames.
     let irisLive = IrisLive()
+    /// The end of a shift, black over everything (UI/ShiftDoneView.swift), live the same way.
+    let shiftDoneLive = ShiftDoneLive()
+    /// The off-duty Shop button is up.
+    @Published var shopUp = false
     /// The iris is shut: the screen is black, so the city need not be drawn (App.swift skips the
     /// renderer). Not published; nothing on screen reads it.
     var irisShut: Bool {

@@ -386,6 +386,8 @@ final class Fare {
     // The purple "!" is a promise that this rider is the robbery (or Santa).
     var quest = false
     var santa = false
+    /// A bank rider who turned up in a break (Game/BreakEvents.swift): they go as the next shift starts.
+    var offDuty = false
     /// What the taxi is being sent at right now: the pickup, then the checkpoints, then the drop-off.
     var target: Spot
     /// Where they were picked up; `target` moves on at `beginRide`.
@@ -463,7 +465,7 @@ final class FareExit {
     init(slot: FareSlot) { self.slot = slot }
 }
 
-/// `{ type, fare }`; a `'wave'` event carries the new wave's number in the fare's place.
+/// `{ type, fare }`; a `'wave'` event carries the new wave's number, and as its `fare` the rider lost with the shift (the web's `lost`).
 struct FareEvent {
     let type: String
     let fare: Fare?

@@ -66,11 +66,13 @@ struct GameOverlay: View {
                     // 19, 20: the controls and the top bar.
                     #if os(iOS)
                     ControlsView(model: model, state: controls, layout: layout)
+                    ShopButton(up: model.shopUp, state: controls, layout: layout, actions: actions)
                     #endif
                     HUDView(model: model, layout: layout, actions: actions)
                     CargoDock(model: model, layout: layout)
                     #if os(iOS)
-                    ControlsTouchLayer(layout: layout, live: controlsLive, actions: actions, state: controls)
+                    ControlsTouchLayer(layout: layout, live: controlsLive, shop: model.shopUp ? ShopButton.rect(layout) : nil,
+                                       actions: actions, state: controls)
                         .frame(width: 0, height: 0)
                     #endif
                     // 25 and up: the pops, the talk, the cards.
@@ -88,6 +90,7 @@ struct GameOverlay: View {
                     }
                     PauseView(model: model, layout: layout, actions: actions, settings: ui.settings)
                     PauseButton(model: model, layout: layout, actions: actions)
+                    ShiftDoneView(live: model.shiftDoneLive, paused: model.paused, layout: layout)
                     ReplayFlashView(model: model)
                     IrisView(live: model.irisLive, layout: layout, actions: actions)
                     RunEndView(model: model, layout: layout, actions: actions)

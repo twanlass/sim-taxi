@@ -52,6 +52,8 @@ protocol GameUIActions: AnyObject {
 
     // Flow
 
+    /// The off-duty Shop button: `onShop` (shiftdone.js), straight into the garage.
+    func shop()
     /// The day card closed itself or was tapped (daycard.js `done`).
     func dayCardClosed()
     /// A tap anywhere during the opening vignette: `skipVignette` (L11165).
@@ -96,6 +98,7 @@ extension GameUIActions {
     func showScores() {}
     func settingsChanged(_ values: GameSettingsValues) {}
     func soundChanged(_ on: Bool) {}
+    func shop() {}
     func dayCardClosed() {}
     func skipOpening() {}
     func speechDismissed(_ channel: HUDModel.SpeechChannel) {}
