@@ -1017,7 +1017,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         pieBelow = step(d.tuneA.x, ang);
         if (useKill && in.wall >= 0.0 && (pieBelow < 0.5 || in.wall >= d.tuneA.x)) discard_fragment();
         base *= pieBelow;
-        alpha = mix(0.3, 1.0, pieBelow);
+        alpha *= mix(0.3, 1.0, pieBelow);   // `alpha` is the mark's own fade (`setOpacity`)
     }
     if (d.flags & 134217728u) {
         // The ring's beam (geometry/targetring.js createSweepFor): aAngle is the torus's uv.x a turn,

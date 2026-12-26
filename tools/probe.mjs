@@ -158,6 +158,7 @@ import { createRivalMesh, underglowGeometry, createPulse, pulseStep, createRace,
 import { createHydraulics, LIFT_MIN, LIFT_MAX } from '../src/game/hydraulics.js';
 import { scrapePaint } from '../src/garage/scrapes.js';
 import { createGarageRoom, ROOM, ROOM_VIEW } from '../src/geometry/garageroom.js';
+import { STORM, STORM_TIME, createStorm, stormAt, whirlAt } from '../src/game/repairstorm.js';
 import { billRows } from '../src/game/garagebill.js';
 import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
 import { createLocoFlame, setFlameStyle } from '../src/game/locoflame.js';
@@ -194,7 +195,8 @@ import {
   bounceOffset, KICK_SCALE, KICK_HOP, RIM_SCALE, RIM_OFFSET, EMISSIVE, HIGHLIGHT_EMISSIVE,
   DIAMOND_HALF_H, BOUNCE_HEIGHT, PLUMBOB_CLASSIC, HOURGLASS_TILT, insideHourglass, MARKER_SHAPE, PIE_TURN, PIE_FACES_PER_WEDGE, pieWedgeOf, PIE_SLICES, PIE_RIM, pieShown,
 } from '../src/geometry/diamond.js';
-import { CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
+import { edgeFadeFor, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
+import { BACKGROUND_SCALE, CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
 import { QUESTION_GEO } from '../src/geometry/questionmark.js';
 import { createPerson, HIGHLIGHT_EMISSIVE as RIDER_HIGHLIGHT, PERSON_HIP } from '../src/geometry/person.js';
 import { SEAT } from '../src/geometry/ejectorseat.js';
@@ -262,7 +264,7 @@ import {
   halfRoadX, halfRoadZ, laneOffX, laneOffZ, laneOffsetFor, medianRuns, MEDIAN_W, LANE_TO_KERB,
 } from '../src/city/grid.js';
 import { cityNetwork } from '../src/city/roadnet.js';
-import { routePath, nearestOnPath, HEAD_GAP, ROUTE_OPACITY, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
+import { routePath, nearestOnPath, HEAD_GAP, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
 import {
   findRoute, findRouteVia, findRouteOnto, findRouteAlong, MAX_VIA_DETOUR, allIntersections, carryOn,
 } from '../src/game/route.js';
@@ -4406,7 +4408,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
 
 // --- One seat, said on the board ---------------------------------------------
 // You cannot take a kerbside fare while carrying one, and playtesters kept trying to. So a waiting
-// rider's mark steps back while the seat is full — half-size crystal, darkened disc, no sweep — and
+// rider's mark steps back while the seat is full — 75% crystal, no glow, no disc — and
 // a tap that gets refused now answers instead of going silent. Every part of that is invisible in a
 // still and silent on failure: a step-back that never lifts leaves the board permanently dim, and a
 // refusal that does nothing is the bug this replaces.
@@ -4416,9 +4418,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   const fares = createFareSystem(makeRng(seed + 55), oScene);
   oTraffic.warmup(5);
 
-  // The disc's three layers in order — see createTargetRing. Only the rim and the fill carry the
-  // dim; the sweep fades on opacity and stops being drawn once it is out, which is the layer the
-  // step-back is actually there to remove.
+  // The disc's three layers in order — see createTargetRing. All three go away with the step-back.
   const discLayers = (marker) => ({
     rim: marker.ring.children[0],
     fill: marker.ring.children[1],
@@ -4441,7 +4441,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   let sawWaiterWhileCarrying = false;
   let steppedBack = false;
   let carriedStaysForward = false;
-  let keptItsSize = false;
+  let shrankInHue = false;
   let bobWhileHeld = 0;
   let bobbedAfter = 0;
   let refuseAnswered = false;
@@ -4467,7 +4467,9 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       if (refusedFare && fares.state.fares.includes(refusedFare)
         && refusedFare.slot.marker.getBackgrounded() < 0.01
         && glows(refusedFare.slot.marker.mesh)
-        && discLayers(refusedFare.slot.marker).sweep.visible) {
+        && refusedFare.slot.marker.mesh.scale.x > 0.95
+        && refusedFare.slot.marker.ring.scale.x > 0.99
+        && Object.values(discLayers(refusedFare.slot.marker)).every((m) => m.visible)) {
         // ...and it is hopping again. Measured over a whole bounce cycle rather than on the frame
         // the seat empties, because `abs(sin)` passes through the rest height once per cycle and a
         // single sample can land on it.
@@ -4490,16 +4492,12 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     if (refusedFare || marker.getBackgrounded() < 0.999 || dropRing.group.scale.x !== 1) continue;
 
     const { rim, fill, sweep } = discLayers(marker);
-    const crystal = new THREE.Color(diamondHex(marker));
-    steppedBack = rim.material.color.r < crystal.r - 1e-3
-      && fill.material.opacity < ROUTE_OPACITY
-      && !sweep.visible
+    steppedBack = !rim.visible && !fill.visible && !sweep.visible
+      && marker.ring.scale.x < 1e-6
       && !glows(marker.mesh) && !glows(rim);
-    // The crystal keeps its **size** and its **hue** throughout — the step-back is a glow and a
-    // dim, and a first cut that shrank it to half read as a different, smaller kind of marker
-    // rather than as the same one turned down. This is the guard on that: what a rider's clock is
-    // saying must not get smaller because the seat happens to be full.
-    keptItsSize = marker.mesh.scale.x > 0.9
+    // The crystal goes to BACKGROUND_SCALE and keeps its **hue**, which is the clock. The upper
+    // bound leaves room for a knock or a panic pulse landing on this frame.
+    shrankInHue = marker.mesh.scale.x >= BACKGROUND_SCALE - 1e-6 && marker.mesh.scale.x < 1
       && diamondHex(marker) === fares.colorOf(waiter).getHexString();
     // The fare in the car keeps its crystal at full size — it is the one the player is actually
     // driving, and stepping it back would say the opposite of what the rule means.
@@ -4526,9 +4524,25 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     }
   }
 
+  // Off-screen riders are sized by how far they are (game/farepointers.js): full size near, smaller
+  // with every block out to a floor, and never a step.
+  const edgeSizes = [0, 40, 60, 80, 90, 105, 120, 400].map(edgeSizeFor);
+  check('a farther off-screen rider has a smaller edge mark',
+    edgeSizes[0] === 1 && edgeSizes[1] === 1 && Math.abs(edgeSizes[6] - 0.6) < 1e-9 && edgeSizes[7] === edgeSizes[6]
+    && edgeSizes.slice(1, 7).every((v, k, a) => k === 0 || v < a[k - 1]), edgeSizes.map((v) => v.toFixed(2)).join(' '));
+  check('...and a fainter one, on the same distance',
+    edgeFadeFor(40) === 0 && Math.abs(edgeFadeFor(120) - 0.45) < 1e-9
+    && edgeFadeFor(60) > 0 && edgeFadeFor(60) < edgeFadeFor(100));
+  // Two pies either side of the band's top-left corner are neighbours, though the perimeter's own
+  // count puts them a lap apart.
+  const cornered = [{ px: 40, py: 36, off: 50 }, { px: 36, py: 44, off: 50 }];
+  spreadAlongBand(cornered, 36, 800, 36, 350);
+  check('off-screen pies spread apart round the corner of the frame too',
+    Math.abs(cornered[0].px - 36) + Math.abs(cornered[0].py - 36)
+    + Math.abs(cornered[1].px - 36) + Math.abs(cornered[1].py - 36) > 47.9, JSON.stringify(cornered));
   check('the board goes two deep with one aboard', sawWaiterWhileCarrying);
   check('a rider on the kerb steps back while the seat is full', steppedBack);
-  check('...without their clock getting smaller or changing colour', keptItsSize);
+  check('...at 75% size, without their clock changing colour', shrankInHue);
   check('and the fare in the car does not', carriedStaysForward);
   check('a refused tap shakes the rider it refused', refuseAnswered && refusedShake > 0.1,
     `peak ${refusedShake.toFixed(3)}`);
@@ -14183,6 +14197,37 @@ function rideToPickup() {
     check('the garage room: brings no light of its own, which would relink the city', lights === 0);
     check('the garage room: its camera looks in from the front, over the floor, at the back wall and the left one',
       ROOM_VIEW.x > 0 && ROOM_VIEW.y > 0 && ROOM_VIEW.z > 0 && ROOM.back < 0 && ROOM.left < 0);
+  }
+
+  // The repair on its lift (game/repairstorm.js): the dents go where nobody can see them go, and nothing is left
+  // of the cloud afterwards, whether it ran its course or was cut short.
+  {
+    const storm = createStorm({ rand: makeRng(5).next });
+    const camera = new THREE.Quaternion();
+    const step = (t) => { storm.show(t, 16 * whirlAt(t).speed); storm.update(1 / 60, { h: 1.5, camera, coat: '#FFC21A' }); };
+    const showing = () => storm.group.children.filter((m) => m.visible).length;
+    let lights = 0;
+    storm.group.traverse((m) => { if (m.isLight) lights += 1; });
+    check('the repair: brings no light of its own', lights === 0);
+    let back = 0;
+    let most = 0;
+    for (let t = 0, was = 0; t <= STORM_TIME; t += 1 / 60) {
+      if (whirlAt(t).turn < was) back += 1;
+      was = whirlAt(t).turn;
+      step(t);
+      most = Math.max(most, storm.state().flying);
+      if (Math.abs(t - STORM.mend) < 1 / 120) check('the repair: the taxi is out of sight in the cloud when its dents go', storm.hidesTaxi() && stormAt(t).cloud > 0.9);
+    }
+    check('the repair: only ever turns forward, and stops where it should', back === 0 && Math.abs(whirlAt(STORM_TIME).turn - 1) < 1e-9 && whirlAt(STORM_TIME).speed === 0);
+    check('the repair: tools fly out of it', most >= 4, `${most} in the air at once`);
+    step(STORM_TIME);
+    check('the repair: nothing is left in the air at the end', showing() === 0, `${showing()} meshes still drawn`);
+    for (let t = 0; t < 1.2; t += 1 / 60) step(t);
+    const before = showing();
+    storm.cut();
+    const shown = !storm.hidesTaxi();
+    for (let i = 0; i < 75; i++) storm.update(1 / 60, { h: 1.5, camera, coat: '#FFC21A' });
+    check('the repair: cut short, the taxi is back at once and the cloud blows away', before > 6 && shown && showing() === 0, `${before} meshes, then ${showing()}`);
   }
 
   // The garage's parts (geometry/taxiparts.js): drawn only when fitted, in place of what they replace,
@@ -24978,16 +25023,55 @@ let chopperOrder; // likewise
   w.delivered({ elapsed: 10 });
   w.state.shiftLeft = 0.01;
   w.tick(1, 50);
-  const outcome = w.buzzer({ aboard: false, elapsed: 50 });
+  const outcome = w.buzzer({ elapsed: 50 });
   w.delivered({ elapsed: 55, count: 2 });
   const carried = w.state.cleared;
   const before = w.breakLeft(55);
   for (let t = 55; t < 115; t += 1) w.holdBreak(1, t + 1);
   const after = w.breakLeft(115);
   w.holdBreak(1, 200);
-  check('timed shifts: an errand stops the break\'s countdown, and a rider carried over it counts to the next shift',
+  check('timed shifts: an errand stops the break\'s countdown, and a drop-off during it counts to the next shift',
     outcome === 'cleared' && carried === 2 && Math.abs(before - after) < 1e-9 && w.breakLeft(200) === 0,
     `break ${before.toFixed(1)}s left before a 60s errand, ${after.toFixed(1)}s after, ${carried} counted`);
+
+  // Through the real fare system: whoever is aboard at 0:00 is gone, unpaid and uncounted, whether the
+  // quota was in or their drop-off would have made it.
+  const ended = (short) => {
+    const rScene = new THREE.Scene();
+    const rTraffic = createTraffic(makeRng(seed + 44), rScene, 24);
+    const rw = createWaves({ timed: true });
+    const rFares = createFareSystem(makeRng(seed + 55), rScene, { race: () => true, waves: () => rw });
+    rTraffic.warmup(5);
+    const send = (fare) => {
+      const r = findRoute(planOrigin(rTraffic.taxi), fare.target);
+      if (r) { rTraffic.taxi.route = r; rTraffic.taxi.routeConsumed = false; rFares.markDirected(fare); }
+    };
+    let aboard = null;
+    let end = null;
+    let last = null;
+    for (let f = 0; f < 60 * 240 && !end; f++) {
+      rTraffic.update(1 / 60);
+      for (const { type, fare } of rFares.update(1 / 60, rTraffic.taxi)) {
+        if (type === 'spawned' && !rFares.carrying()) send(fare);
+        if (type === 'pickup') {
+          aboard = fare;
+          rw.state.cleared = rw.quota() - (short ? 1 : 0);
+          rw.state.shiftLeft = 0.5;
+        }
+        if (type === 'wave' || type === 'shift-over') { end = type; last = fare; }
+      }
+    }
+    return { end, aboard, lost: last?.lost ?? null, empty: !rFares.carrying(), money: rFares.state.money, s: rw.state, over: rFares.state.gameOver };
+  };
+  const over = ended(false);
+  const short = ended(true);
+  check('timed shifts: a rider aboard at the buzzer is lost, unpaid and uncounted, with the quota in',
+    over.end === 'wave' && over.aboard && over.lost === over.aboard && over.empty && over.money === 0 && !over.over
+      && over.s.wave === 2 && over.s.cleared === 0 && over.s.last === 1,
+    `${over.end}, $${over.money}, shift ${over.s.wave}`);
+  check('timed shifts: and one who would have made the quota does not save the shift',
+    short.end === 'shift-over' && short.aboard && short.empty && short.money === 0 && short.over && short.s.wave === 1,
+    `${short.end}, $${short.money}, shift ${short.s.wave}`);
 
   const black = BEATS.down + BEATS.title + BEATS.count;
   check('timed shifts: a cleared shift stops on black with its count finished, and the street comes back',

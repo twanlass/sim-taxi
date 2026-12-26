@@ -46,7 +46,8 @@ const wasVisible = await page.evaluate((names) => names.map((n) => {
   if (o) o.visible = true;
   return v;
 }), names);
-const keys = await dumpScene(page, { keysOnly: true });
+// `tree`, or a mesh that is hidden until it is wanted (the repair's cloud) would not be listed.
+const keys = await dumpScene(page, { keysOnly: true, tree: true });
 const want = new Set(names);
 const only = keys.filter((k) => want.has(k.top)).map((k) => k.key);
 const part = await dumpScene(page, { only, tree: true });

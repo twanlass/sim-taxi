@@ -177,10 +177,14 @@ export function createGlint({ scene, taxiGroup }) {
   const spin = new THREE.Quaternion();
   const axis = new THREE.Vector3(0, 0, 1);
   let t = Infinity;
+  let towards = VIEW_DIR;
+  let facing = BILLBOARD;
 
-  /** Play the run of three once, from the start. */
-  function fire() {
+  /** Play the run of three once, from the start. `view` is a camera of its own, for the garage's room. */
+  function fire(view = null) {
     t = 0;
+    towards = view?.dir ?? VIEW_DIR;
+    facing = view?.quaternion ?? BILLBOARD;
   }
 
   function update(dt) {
@@ -200,8 +204,8 @@ export function createGlint({ scene, taxiGroup }) {
       if (!(level > 0)) continue;
       at.copy(star.at);
       taxiGroup.localToWorld(at);
-      star.mesh.position.copy(at).addScaledVector(VIEW_DIR, STANDOFF);
-      star.mesh.quaternion.copy(BILLBOARD)
+      star.mesh.position.copy(at).addScaledVector(towards, STANDOFF);
+      star.mesh.quaternion.copy(facing)
         .multiply(spin.setFromAxisAngle(axis, star.tilt + SPIN * (local / LIFE)));
       star.mesh.scale.setScalar(SIZE * star.size * (0.35 + 0.65 * level));
       star.material.uniforms.uStrength.value = level;

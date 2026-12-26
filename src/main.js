@@ -2012,6 +2012,7 @@ const garageShop = garagePage || !garageShopOn || shot
     setShadowGround: (y) => splitShadow?.setGround(y),
     // WebGPU only: the WebGL frame has no depth of everything drawn to blur by.
     setFocus: (range, distance) => gpuFrame?.setFocus(range, distance),
+    glint: { fire: (view) => glint?.fire(view), update: (dt) => glint?.update(dt) },
     cut: (atBlack) => { if (!wipe?.cut(atBlack)) atBlack(); },
     // `?garageui=bill` is the paper invoice down the left, in place of the deck of cards.
     ...(new URLSearchParams(window.location.search).get('garageui') === 'bill' ? { createMenu: createGarageBill } : null),
@@ -5746,8 +5747,8 @@ function updateShiftDone() {
 
 /**
  * The Shop button: straight into the garage from wherever the taxi is, behind a cut to black, then
- * out of its door as after any visit. A rider still aboard comes along: off duty there is no clock
- * for the visit to hold on them, which is what `canRepair` refuses a drive in for.
+ * out of its door as after any visit. The bank's rider comes along if they are aboard: off duty there is
+ * no clock for the visit to hold on them, which is what `canRepair` refuses a drive in for.
  */
 function jumpToShop() {
   const go = () => {
@@ -11186,6 +11187,15 @@ function tick() {
       // button are game/shiftdone.js. Otherwise the break is already holding new riders (and, by default,
       // every clock) back; the card says so, and names the garage while there is damage to mend. "Shift N" itself lands when the break runs out (`showWaveHud`).
       haptic('perfect');
+      // The rider still aboard went with the shift (fares.js), so the taxi is free. A trip to
+      // a lot or the garage keeps its own route.
+      if (fare.lost) {
+        if (traffic.taxi.pendingTarget === fare.lost.target) {
+          traffic.taxi.route = [];
+          traffic.taxi.pendingTarget = null;
+        }
+        traffic.setTaxiOccupied(false);
+      }
       if (shiftDone) showShiftDone();
       else if (waveBreakClassic) popLabel(`Shift ${fare.wave}`, 'is-wave');
       else {
@@ -11264,7 +11274,7 @@ function tick() {
       // sign goes back to vacant rather than holding "occupied" over a cab nobody is in.
       traffic.setTaxiOccupied(false);
     } else if (type === 'shift-buzzer') {
-      // 0:00. The kerb has emptied (fares.js `closeShift`); a rider aboard is the last ride and is
+      // 0:00. The kerb has emptied (fares.js `closeShift`, Story's clock only); a rider aboard is the last ride and is
       // driven out, and with nobody aboard 'shift-over' lands on this same frame.
       haptic('perfect-lost');
       if (fare) popLabel('Last ride!');
@@ -11544,7 +11554,7 @@ function tick() {
     ? ROBO_POINTER_COLOUR : fares.colorOf(f));
   // With the cab empty, an off-duty event's nearest mark takes the drop-off's big arrow: the next
   // lunch order's pad. A stand-in shaped like a riding fare, which is all the arrows read.
-  farePointers.update(aboard ?? offDutyPointer(), fares.state.gameOver ? [] : fares.waitingAll(), pointerColour);
+  farePointers.update(aboard ?? offDutyPointer(), fares.state.gameOver ? [] : fares.waitingAll(), pointerColour, traffic.taxi);
   // The race's lock-on: a rider a robo-taxi is after wears its cyan on their disc. The first lock
   // of a run is shown rather than just painted (`startLockBeat`): the disc stays its own colour
   // until the camera, following the robo-taxi, brings the rider into frame.
