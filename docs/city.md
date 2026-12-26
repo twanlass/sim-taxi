@@ -1708,6 +1708,51 @@ foot sits on the floor without sliding and leave the rider at least 1.4× faster
 is the first cut (`game/skatersclassic.js`): two riders in 75% of runs, each in its own lane, airs
 and kickturns only, and it keeps its own probe check. `?shot=skatepark` and `?shot=skatepark-far` frame it.
 
+### The people
+
+Everybody in the game is one figure: the rider hailing you, the road crew, the hoopers, Santa. It is
+still made of blocks, and since 2026-12-26 it has hands with thumbs, shoes, tall eyes that blink, and
+a build of its own (Tyler: "blocky characters are fun, but lacking detail and movement feels
+stilted", then "let's go w/ these new block people and all the fun variations").
+
+- **Who.** `geometry/people.js` holds seventeen named people (`CAST`) and a dealer for strangers
+  (`dealLook`): height, width, belly, leg length, skin, hair, hijab, turban, skirt, suit, and a
+  temperament that changes how they move. `createLookDeck` deals a run's riders so the same person
+  does not turn up twice.
+- **Object heads are rare on purpose.** A television, a toaster, a cactus and a traffic light. The
+  first two are the celebrity and the thrill seeker, so the head says what the ride is; the other
+  two turn up twice in a deck of fifty. A fish tank and a coffee cup were drawn and dropped: at 24
+  pixels they were a pale smudge.
+- **How they move.** `geometry/blockmoves.js` is poses as pure functions of time, with the hips,
+  shoulders and head out of step with each other. `geometry/blockperson.js` solves the limbs, so a
+  foot that is down stays down. The older poses (the skaters', the hoopers', the dive) are written
+  for the old joints; `createPoses` in `geometry/person.js` drives either figure with them.
+- **A temper.** With a quarter of the clock left a rider stops waving and starts to stamp
+  (`TEMPER_FROM` in game/fares.js). Neighboring riders wave out of step (`WAVE_STAGGER`).
+- **One draw each.** One rigid skinned mesh to a person, against nine meshes and a shadow proxy
+  before. Luggage is still a mesh of its own.
+
+`?people=classic` has the figure from before, which the native app still draws.
+
+### The neighbors
+
+Fifty or so people who do not want a taxi (`game/neighbors.js`; Tyler, 2026-12-26: "add some filler
+people to the city? on the sidewalks, waiting at shops, sitting in the park etc"). Walkers going
+round their block, lines of two and three at shop doors, people on the park benches and twos talking
+on the grass, planned off the run seed by `planNeighbors`.
+
+- **They never raise an arm.** That is a rider's gesture and the thing you scan the city for.
+  `tools/neighbors.mjs` holds them to it. People standing still keep off the corners, and a walker
+  who comes up to a waiting rider turns round.
+- **The taxi never goes through one.** They carry the parks' dodger (below), on 0.55 s of warning
+  rather than 1.2, or the whole sidewalk would jump whenever the taxi turned a corner. A taxi keeping
+  to its lanes is ignored unless it is up on a block.
+- **Six to a draw.** A batch is six people near each other on one skinned mesh, nine batches at most.
+  A person off the screen is walked but not posed, and a batch nobody of which is in view is not
+  drawn. The figures are not in the scene graph.
+- **What is clear** comes from the sightline's height field, which rounds shopfronts out by up to
+  half a unit, so walkers test a radius of 0.2 rather than their own 0.42.
+
 ### Out of the taxi's way
 
 **The hoopers, the skaters and a Snow Day's rink skaters scatter when the taxi comes at them**

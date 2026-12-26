@@ -57,7 +57,7 @@ const height = Number(arg('height', '393'));
 const gpu = process.argv.includes('--gpu');
 const still = arg('still', '');
 // The phone's tier: lite patterns (a touch screen picks it; headless has a mouse) and no MSAA.
-const query = `?seed=${seed}&run=1&title=off&intro=classic&tutorial=off&crt=off&${gpu ? 'matlite=on&msaa=off&governor=off' : 'renderer=classic'}&holiday=off&${arg('query', '')}`;
+const query = `?seed=${seed}&run=1&title=off&intro=classic&tutorial=off&crt=off&${gpu ? 'matlite=on&msaa=off&governor=off' : 'renderer=classic'}&holiday=off&people=classic&${arg('query', '')}`;
 
 const browser = await chromium.launch({ args: gpu
   ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader']

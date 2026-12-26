@@ -70,8 +70,8 @@ export function createHoopers(scene, rng, court, { watch = null } = {}) {
   // shooting at the back of a backboard is a player half hidden by it.
   const ends = [-1, 1].slice(0, count);
   const looks = [
-    { body: PALETTE.hooperA, legs: PALETTE.hooperShorts, hair: '#2E2520' },
-    { body: PALETTE.hooperB, legs: PALETTE.hooperShorts, hair: '#5A4334' },
+    { body: PALETTE.hooperA, legs: PALETTE.hooperShorts, hair: '#2E2520', tone: 1, style: { shorts: true } },
+    { body: PALETTE.hooperB, legs: PALETTE.hooperShorts, hair: '#5A4334', tone: 5, style: { shorts: true } },
   ];
 
   const ballGeometry = bakeColor(new THREE.IcosahedronGeometry(BALL_R, 1), new THREE.Color(PALETTE.basketball));
