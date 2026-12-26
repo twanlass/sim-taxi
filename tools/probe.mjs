@@ -10222,6 +10222,22 @@ function rideToPickup() {
     `peak ${flashPeak.toFixed(2)}, now ${body.material.emissive.r.toFixed(2)}`);
   // The paint keeps its colour (Tyler, 2026-10-21: the tint did not read) and chips instead — at the
   // struck corner, the front right, more than anywhere else.
+  // The repair-me pulse: nothing just above the line, an intermittent red beat at it, gone once mended.
+  {
+    const reds = (hp) => {
+      dTaxi.hp = hp;
+      const out = [];
+      for (let n = 0; n < 180; n++) { dDamage.update(1 / 60); out.push(body.material.emissive.r); }
+      return out;
+    };
+    const above = reds(35);
+    const at = reds(34);
+    const lit = at.filter((r) => r > 0.02).length / at.length;
+    const mended = reds(90);
+    check('the body beats red at 34 HP and not at 35, with a rest between, and stops when mended',
+      Math.max(...above) === 0 && Math.max(...at) > 0.4 && lit > 0.2 && lit < 0.5
+      && Math.max(...mended) === 0, `peak ${Math.max(...at).toFixed(2)}, lit ${(lit * 100).toFixed(0)}% of the time`);
+  }
   const chips = dTraffic.taxiDamage.scratches;
   const wearList = () => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([e, sd]) => chips.wearAt(e, sd).toFixed(2)).join(' ');
   check('and leaves the paint its own colour, chipped at the struck corner, and the bonnet steaming',

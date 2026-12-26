@@ -17,6 +17,18 @@ private let SMOKE_AHEAD = 1.1
 private func smokeDrift(_ moving: Double) -> Double { 0.15 + 0.85 * moving }
 private let FLASH_TIME = 0.3
 private let TD_FLASH_PEAK = 0.55
+// The repair-me pulse: from CRITICAL down the body beats red, twice and then a rest, until mended.
+private let PULSE_EVERY = 1.5
+private let PULSE_BEAT = 0.27
+private let PULSE_GAP = 0.33
+private let PULSE_PEAK = 0.6
+func criticalPulse(_ t: Double) -> Double {
+    let at = t.truncatingRemainder(dividingBy: PULSE_EVERY)
+    let beat = at < PULSE_GAP ? at : at - PULSE_GAP
+    if beat >= PULSE_BEAT { return 0 }
+    let s = sin(Double.pi * (beat / PULSE_BEAT))
+    return PULSE_PEAK * s * s
+}
 private let WEAR_FIRST = 0.3
 private let WEAR_SPREAD = 0.6
 private let CORNER_KEYS = ["1,1", "1,-1", "-1,1", "-1,-1"]
@@ -135,6 +147,7 @@ final class TaxiDamage {
     private let hood = DamageLid(angle: 0, v: 0, roadIn: 0.1, rest: HOOD_REST)
     private var lastV = 0.0
     private var flashT = Double.infinity
+    private var pulseT = -1.0
     private var steamIn = 0.0
     private var wornAt = 1.0
 
@@ -228,6 +241,14 @@ final class TaxiDamage {
             flashT += dt
             let s = sin(Double.pi * 2 * min(1, flashT / FLASH_TIME))
             damage.setFlash(flashT < FLASH_TIME ? TD_FLASH_PEAK * s * s : 0)
+            // The hit's own flash has the paint; the pulse opens on its rest once that is done.
+            if pulseT >= 0 { pulseT = PULSE_GAP + PULSE_BEAT }
+        } else if hits > 0 && fraction() <= CRITICAL {
+            pulseT = pulseT < 0 ? 0 : pulseT + dt
+            damage.setFlash(criticalPulse(pulseT))
+        } else if pulseT >= 0 {
+            pulseT = -1
+            damage.setFlash(0)
         }
         if t == 1 || t == 2 {
             let worse = min(1, max(0, (1 - fraction()) / (1 - SMOKE_FRACTION)))
@@ -310,6 +331,10 @@ final class TaxiDamage {
         bump("\(lx >= 0 ? 1 : -1),\(lz >= 0 ? 1 : -1)")
         hits += 1
         wear(0)
+        // `update` stops at the crash, so a beat caught halfway up would stay lit on the wreck.
+        flashT = .infinity
+        pulseT = -1
+        damage.setFlash(0)
     }
     func reset() {
         hits = 0
@@ -324,6 +349,7 @@ final class TaxiDamage {
         worst = (-1, 1)
         side = 1
         flashT = .infinity
+        pulseT = -1
         steamIn = 0
         damage.reset()
     }

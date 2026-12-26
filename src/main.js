@@ -4905,6 +4905,8 @@ const taxiDamage = createTaxiDamage({
   classic: new URLSearchParams(window.location.search).get('damage') === 'classic',
   // The paint dulling toward `taxiGrime` instead of chipping to the metal (geometry/taxiscratches.js).
   tint: new URLSearchParams(window.location.search).get('taxidamage') === 'classic',
+  // The body beating red at critical health. Off under the old ladder too.
+  pulse: !['damage', 'critpulse'].some((k) => new URLSearchParams(window.location.search).get(k) === 'classic'),
 });
 // Every hit the taxi takes goes through `hit`, so the pad's rumble hangs off it here rather than
 // beside each of its callers.
