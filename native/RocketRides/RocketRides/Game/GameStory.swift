@@ -212,6 +212,8 @@ final class StoryWire {
             buildRace(story)
             return
         }
+        // `-getaway classic`: the four checkpoints, as `?getaway=classic`.
+        setGetawayMode(UserDefaults.standard.string(forKey: "getaway"))
         if debug.robbery != "off" { buildRobbery(story, door: XZ(x: door["x"]!, z: door["z"]!)) }
         buildRace(story)
     }
@@ -233,7 +235,23 @@ final class StoryWire {
             handOff: { [unowned self] cops in _ = self.pursueNearest(cops) },
             inShot: { [unowned self] x, z in self.inShot(x, z) },
             scripted: true, trigger: "fare",
-            forced: { [unowned self] in self.debug.robbery == "1" || self.debug.robbery == "now" })
+            forced: { [unowned self] in self.debug.robbery == "1" || self.debug.robbery == "now" },
+            // The police have lost the taxi: the drop-off is on the map now, and marked, as at the bank.
+            onCooled: { [unowned self] fare in
+                self.cue(.label("Lost them!", cls: [], ms: nil, center: nil))
+                self.cue(.haptic("perfect"))
+                self.taxi.route = []
+                self.taxi.pendingTarget = nil
+                _ = self.fares.markDirected(fare)
+            },
+            // Seen again on the way there: no drop-off any more, so no route to it either.
+            onRespotted: { [unowned self] _ in
+                self.cue(.label("Spotted!", cls: [], ms: nil, center: nil))
+                self.cue(.haptic("bump"))
+                self.taxi.route = []
+                self.taxi.pendingTarget = nil
+            },
+            slip: { [unowned self] in self.game.parts?.owned.gear().slip ?? 1 })
         self.robbery = robbery
         // The cut (L2986) and the bank stop it hands the fare loop (L3000).
         if let url = Bundle.main.url(forResource: "story", withExtension: "json"), let site = BankJobSite.load(url) {
@@ -269,7 +287,12 @@ final class StoryWire {
             boarder: { arrest.scene.boarder() },
             convergeJunction: { arrest.scene.state.phase == "converge" ? arrest.scene.junction().map { XZ(x: nodeX($0.i, $0.j), z: nodeZ($0.i, $0.j)) } : nil },
             car: { o in let c = o as! Car; return PoliceHeliSpotter.Car(x: c.x, z: c.z, yaw: c.yaw, v: c.v, crashed: c.crashed) },
-            inFleet: { o in traffic.policeCars.contains { $0 === (o as! Car) } }))
+            inFleet: { o in traffic.policeCars.contains { $0 === (o as! Car) } },
+            lastSeen: {
+                let s = robbery.state
+                guard s.heatChase, !s.seen, let at = s.lastSeen else { return nil }
+                return XZ(x: nodeX(at.i, at.j), z: nodeZ(at.i, at.j))
+            }))
     }
 
     private func buildRace(_ story: [String: Any]?) {
@@ -314,6 +337,11 @@ final class StoryWire {
     func eventShut(_ name: String) -> Bool { game.offDuty?.shut(name) ?? storyOnly() }
     /// `getaway()` (L2108).
     func getaway() -> Bool { robbery?.state.active ?? false }
+    /// `heatOn()`: the heat for the meter, from the alarm until it runs out (UI/GameBridge.swift).
+    func heatShown() -> (heat: Double, seen: Bool)? {
+        guard let s = robbery?.state, s.alarmed, s.heat > 0, !fares.state.gameOver else { return nil }
+        return (s.heat, s.seen)
+    }
     /// Timed shifts set their own count, by shift (`patrolsFor`).
     private func patrolsOut() -> Int {
         if let w = flow?.wavesForFares(), w.timed { return patrolsFor(w.state.wave) }

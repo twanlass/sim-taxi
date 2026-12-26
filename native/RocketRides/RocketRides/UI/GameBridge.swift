@@ -369,6 +369,7 @@ extension GameUI {
         model.put(\.dayTarget, Int(flow.today?.day.target ?? 0))
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
         model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event) })
+        model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen) })
         if model.shiftDoneLive.card != game.shiftDone.card { model.shiftDoneLive.card = game.shiftDone.card }
         model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
@@ -405,9 +406,12 @@ extension GameUI {
         var pointers: [HUDModel.FarePointer] = []
         var slid = Set<Int>()
         if let r = fares.carrying(), r.stage == "riding" {
-            let c = cornerFor(r.target.i, r.target.j)
-            pointers.append(.init(id: r.slot.index, screen: screen(c.x, 0.1, c.z), dropoff: true,
-                                  color: UInt32(fares.colorOf(r).dropFirst(), radix: 16) ?? 0xFFFFFF, world: SIMD2(c.x, c.z)))
+            // A robber still hot has no drop-off to point at (`FareSystem.reveal`).
+            if !r.hot {
+                let c = cornerFor(r.target.i, r.target.j)
+                pointers.append(.init(id: r.slot.index, screen: screen(c.x, 0.1, c.z), dropoff: true,
+                                      color: UInt32(fares.colorOf(r).dropFirst(), radix: 16) ?? 0xFFFFFF, world: SIMD2(c.x, c.z)))
+            }
         } else if let aim = game.offDuty?.pointer() {
             // An off-duty event's own mark, as a drop-off's arrow (`offDutyPointer`).
             pointers.append(.init(id: OFF_DUTY_POINTER, screen: screen(aim.at.x, 0.1, aim.at.z), dropoff: true,

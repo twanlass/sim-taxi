@@ -24,7 +24,10 @@ for f in RocketRides/Game/*.swift; do
   [ "$b" = GameShaders.swift ] && continue   # the renderer's uniforms off Game, the same
   [ "$b" = SmashWire.swift ] && continue   # the smashes' wiring over Game, the same
   [ "$b" = GraveSmash.swift ] && continue   # the grave wall's smash, over Game, the same
+  case $b in OffDuty.swift|PartsWire.swift|ShiftStart.swift|ShiftDone.swift) continue ;; esac   # the breaks', the shop parts' and the shift start's and end's wiring, the same
   echo "$STORY" | grep -qx "$b" && continue
+  # The near miss's arithmetic, which the fare loop calls, without the half of the file that is over Game.
+  if [ "$b" = NearMiss.swift ]; then sed '/^extension Game {/,$d' $f > $G/$b; f=$G/$b; fi
   BASE="$BASE $f"
 done
 OWN=""; TR=""; TABLES=""
