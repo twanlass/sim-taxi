@@ -691,6 +691,7 @@ each a Swift file of the same name in `Game/`, each traced against the web to ze
 | `game/fire.js` (seven fires, the engine, a rain-out) | `Fire.swift` | 390 315 | 0 | 1.9e-6 |
 | `game/garbage.js` (the round, two wrecks, every lane shut) | `Garbage.swift` | 849 773 | 8.9e-16 | 3.8e-6 |
 | `game/robotaxi.js` (shifts 3 to 8, 17 rams, 3 wrecks) | `RoboTaxis.swift` | 899 394 | 2.8e-13 | 3.8e-6 |
+| `game/paparazzi.js` (eight celebrities, 2 wrecks) | `Paparazzi.swift` | 57 426 | 2.8e-13 | none |
 
 Node and pool diffs are float32 (the kit's precision); the tolerance is 1e-9 for state and 1e-5 for
 nodes and pools. The knock-over props (`game/streetprops.js`) came in on the integration line as
@@ -2663,6 +2664,7 @@ clone could not resolve the older commits.
 | `Game/Foliage.swift` | `src/main.js`: `foliageHits`, `driveThroughFoliage` | f18cf74e |
 | `Game/Route.swift`, `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`, `Urgency.swift`, `BoostMeter.swift`, `SelectPop.swift` | `src/game/route.js` (+ `routeline.js`'s path helpers), `difficulty.js`, `combometer.js`, `waves.js`, `sightline.js`, `urgency.js`, `boostmeter.js`, `selectpop.js` | f18cf74e |
 | `Game/Fares.swift`, `FareSystem.swift`, `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift`, `TaxiDoor.swift`, `FaresPose.swift` | `src/game/fares.js`, `faremarker.js`, `src/geometry/targetring.js`, `person.js` (the rider's poses), `cursebubble.js`, `src/game/taxidoor.js` | f18cf74e |
+| `Game/SpecialRiders.swift`, `RiderGlyph.swift`, `Paparazzi.swift` | `src/game/specialriders.js`, `src/geometry/riderglyph.js`, `src/game/paparazzi.js` | 6546aba4 |
 | `Game/Pick.swift` (untraced) | `src/game/pick.js` (the fares' part) | 07397d63 |
 | `Game/Days.swift`, `Progress.swift`, `ScoreTable.swift`, `Settings.swift`, `LocoStash.swift`, `RideShare.swift`, `GameCenter.swift`, `Recovery.swift`, `QuickTips.swift` | `src/game/days.js`, `progress.js`, `highscores.js`, `settings.js`, `locostash.js`, `rideshare.js`, `recovery.js`, `quicktips.js`, `src/util/gamecenter.js` | c148fa49 |
 | `Game/ShiftBar.swift`, `DayCard.swift`, `Backstory.swift`, `Tutorial.swift`, `NewMove.swift`, `RunEnd.swift` | `src/game/shiftbar.js`, `daycard.js`, `backstory.js`, `tutorial.js`, `newmove.js`, `runend.js` | c148fa49 |
@@ -3175,8 +3177,10 @@ A cloud container has no Xcode, but everything without UIKit or Metal in it comp
 Linux toolchain and a small stand-in for `simd` (`tools/linux/simd.swift`). The toolchain comes out of the
 official `swift:6.0-noble` image on Docker's registry; `tools/linux/get-swift.py` fetches and unpacks it to
 `/opt/swiftroot`, and `tools/linux/env.sh` builds the stand-in. Then a trace tool's `build.sh` command runs
-with `-I /tmp/swx -L /tmp/swx -lsimd` added; `tools/linux/build-faretrace.sh` is the fare loop's, on the files
-that do without the renderer.
+with `-I /tmp/swx -L /tmp/swx -lsimd` added; `tools/linux/build-faretrace.sh` is the fare loop's, on all of
+Sim/ and Game/ (with empty stand-ins for the UIKit and QuartzCore that Game/ names), so it is also the check
+that `Game.swift` still compiles. About two and a half minutes. Delete the old binary first: a failed build
+leaves it there, and it traces the old code.
 
 ## The gas station's boost (port of game/gasboost.js)
 
@@ -3240,8 +3244,7 @@ run on the getaway.
 
 **Proof**: `tools/storytrace.mjs --all --only robbery` with the core set: `robbery-heat`, `robbery-heat-respot`
 (chameleon paint, four drop-offs taken back in one getaway) and `robbery-heat-crawl` match the web to 2.3e-13 over
-274 000 numbers, and the checkpoint scenarios still match under `setGetawayMode('classic')`. `robbery-noquest`
-does not, and did not before this: an ordinary rider's clock runs out 0.1 s apart, late in the run.
+274 000 numbers, and the checkpoint scenarios still match under `setGetawayMode('classic')`.
 
 ## The street taxi and its parts (port of #984)
 
@@ -3336,13 +3339,43 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
 - The ball's stars are clones of the fender's glint quad.
 
-Not here: a celebrity's photographers, whom the web's goose also stuns, since special riders are not in the
-app. The goose is silent on both until there are recordings.
+A celebrity's photographers are chasers to the goose too, and a group walks on past the magnet and the
+ejector seat, as on the web. The goose is silent on both until there are recordings.
 
 **It needs a new `kit.bin`.** Without one the log says which nodes are missing, and the parts work unseen.
 `tools/partstrace.mjs` runs eight scripted drives on both and compares every number the parts draw from; see
 the head of that file for the two commands. 2026-12-25: 18,300 lines each, the same to the sixth decimal but
 for a car the glove has sent rolling, which drifts apart by up to 0.003 units.
+
+## Special riders in Arcade's shifts (port of #994)
+
+The web's section is [gameplay.md](gameplay.md#special-riders). From shift 3 a shift brings a group fare,
+a thrill seeker or a celebrity.
+
+- **`Game/SpecialRiders.swift`** is game/specialriders.js: who turns up when, off a stream of its own
+  (`runSeed + 59`), what each pays, and a group's friends (`FareParty`). `Fares.swift` and
+  `FareSystem.swift` carry the fare's side: seats counted toward the quota, the veiled drop-off, the
+  move asked for, the tips.
+- **`Game/RiderGlyph.swift`** builds the four icons over the head in code. **Nothing new needs baking**:
+  the glyph is a copy of the kit's question mark with its vertices swapped (`FaresPose`), and a group's
+  friends are copies of the slot's own figure.
+- **`Game/Paparazzi.swift`** is the celebrity's two black cars. They have no mesh of their own here: they
+  are extra instances in the traffic's pools, past every slot traffic uses, painted black, and a wrecked
+  one keeps a slot of its own so the crash replay's tape has it. The flashes are copies of the fender
+  glint's quad with a fatter core, which `Shaders.metal` reads from the node's second parameter.
+- **The band wears their hue** at pickup: a special rider is marked directed as they get in, as the web's
+  `dispatchToDropoff` does for every rider. The app does not do that for ordinary riders (it never has).
+- **Debug**: `-special group|thrill|celeb` forces one kind from shift 1, `-specialriders classic` (or
+  `-special off`) turns them off, and `-crashguest paparazzi` stages a wreck with one.
+
+**Proof**: `tools/faretrace` has six more runs (`special*`: dealt by the shifts, then each kind forced, with
+moves landing, patience running out and a crash). The board, clocks, pay, tips, glyphs and friends match
+the web: 378 768 lines, none different. `native/RocketRides/tools/streettrace/run.sh paparazzi` runs twelve minutes of real
+traffic: 8 celebrities, 5 shook them off, 258 flashes, 2 wrecks; 54 343 lines, state 2.3e-13.
+
+**Seen** in the simulator on 2026-12-26 (iPhone; Apple TV compiled only), which found what no trace can: the
+cars' slots ran past the end of the renderer's buffer, so they were never drawn (`uploadInstances` now packs
+any pool that does), the flashes were never posed, and `GameBridge` still pointed at a veiled drop-off.
 
 ## The off-duty events (port of #997)
 
