@@ -75,6 +75,7 @@ const VERT = /* glsl */ `
 const FRAG = /* glsl */ `
   uniform vec3 uColor;
   uniform float uStrength;
+  uniform vec3 uCore;
   varying vec2 vUv;
   float streak(vec2 p, float len, float width) {
     float along = 1.0 - smoothstep(0.0, len, abs(p.x));
@@ -87,8 +88,8 @@ const FRAG = /* glsl */ `
     float a = streak(p, 1.0, 0.07) + streak(p.yx, 1.0, 0.07)
       + 0.55 * (streak(d, 0.45, 0.05) + streak(d.yx, 0.45, 0.05));
     float r = length(p);
-    a += 0.9 * (1.0 - smoothstep(0.0, 0.16, r));
-    a += 0.25 * (1.0 - smoothstep(0.0, 0.42, r));
+    a += 0.9 * (1.0 - smoothstep(0.0, uCore.x, r));
+    a += uCore.z * (1.0 - smoothstep(0.0, uCore.y, r));
     gl_FragColor = vec4(uColor * min(a, 1.4) * uStrength, 1.0);
   }
 `;
@@ -105,8 +106,8 @@ function glintNodes(u) {
   const r = length(p);
   const a = streak(p, 1.0, 0.07).add(streak(p.yx, 1.0, 0.07))
     .add(streak(d, 0.45, 0.05).add(streak(d.yx, 0.45, 0.05)).mul(0.55))
-    .add(float(1).sub(smoothstep(0.0, 0.16, r)).mul(0.9))
-    .add(float(1).sub(smoothstep(0.0, 0.42, r)).mul(0.25));
+    .add(float(1).sub(smoothstep(0.0, u.uCore.x, r)).mul(0.9))
+    .add(float(1).sub(smoothstep(0.0, u.uCore.y, r)).mul(u.uCore.z));
   return { color: u.uColor.mul(min(a, 1.4)).mul(u.uStrength) };
 }
 
@@ -114,19 +115,36 @@ function glintNodes(u) {
  * @param scene     the scene the stars are drawn in
  * @param taxiGroup the player's car mesh, which the stars ride
  */
+/** The glint's hot middle: core radius, halo radius and halo weight, as shares of the quad. */
+export const GLINT_CORE = Object.freeze([0.16, 0.42, 0.25]);
+
+/**
+ * One star's material: additive, `uStrength` 0..1 on its uniforms, drawn on a 2×2 quad. Shared with
+ * the paparazzi's camera flashes (game/paparazzi.js), which are the same four-point star in white
+ * with a much fatter middle (`core`, as GLINT_CORE). Same source whatever the colour and the core,
+ * so three compiles every one of them to one program.
+ */
+export function createStarMaterial(colourKey = 'glint', core = GLINT_CORE) {
+  const glsl = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: color(colourKey) },
+      uStrength: { value: 0 },
+      uCore: { value: new THREE.Vector3(...core) },
+    },
+    vertexShader: VERT,
+    fragmentShader: FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  return gpuMaterials() ? unlitTwin(glsl, glintNodes, { display: true }) : glsl;
+}
+
 export function createGlint({ scene, taxiGroup }) {
   const geometry = new THREE.PlaneGeometry(2, 2);
   // One material each, for the strength. Same source, so three compiles them to one program.
   const stars = STARS.map((star, n) => {
-    const glsl = new THREE.ShaderMaterial({
-      uniforms: { uColor: { value: color('glint') }, uStrength: { value: 0 } },
-      vertexShader: VERT,
-      fragmentShader: FRAG,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const material = gpuMaterials() ? unlitTwin(glsl, glintNodes, { display: true }) : glsl;
+    const material = createStarMaterial('glint');
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `taxi-glint-${n}`;
     mesh.frustumCulled = false;
