@@ -339,6 +339,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?garage=classic` | The garage without its shop: a flat $25 repair behind the door, damaged taxis only, and no parts on the taxi (default: a visit goes inside, to repairs and upgrades) | | ported | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?shophours=classic` | The garage is open all run, on shift too (default: shut until the shift is cleared, repairs included) | | ported | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?garageroom=classic` | The inside of the garage as a page of its own in a frame, with its own renderer and shiny materials (default: a room the game draws itself, with a deck of cards) | | n/a | [gameplay.md](gameplay.md#the-garage-shop) |
+| `?ink=classic` | The city and the garage without the comic-book ink, and without the arrows under the pause button that pick its look (a preview, not for merging) | | ported | [rendering.md](rendering.md#ink--gamegpuinkjs) |
 | `?garageui=bill` | The garage's menu as a paper invoice down the left that sells four parts and a roll of the dice (default: a deck of upgrade cards, right to try on and left for the next, with a pack of two more) | | n/a | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?shop` | Straight into the garage with $600 of made-up money and a dented taxi, for trying its menu. With `&title=off&intro=classic&tutorial=off` | | n/a | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?host` | `/garage/` only, set by the game on the frame it opens: wait to be told who has come in, and hide the debug buttons | | n/a | [gameplay.md](gameplay.md#the-garage-shop) |
@@ -423,6 +424,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?roadstrokes=classic` | The painted brush strokes back on the streets, each a little lighter or darker and a little red or blue, fading in and out in block-sized patches. Off by default since 2026-10-25 |
 | `?painterly=classic` | Without the painterly pass at all: no road strokes even with `?roadstrokes=classic`, and no paved junction |
 | `?bloom=off` | No emissive bloom |
+| `?ink=today` / `=tone` / `=heavy` / `=pace` / `=yours` / `=quiet` / `=rush` / `=lines` / `=comic` / `=noir` / `=manga` / `=clear` / `=riso` / `=wood` | Opens on one look of the ink in both the city and the garage, instead of the saved choice (city `rush`, garage `comic`) |
 | `?grade=<preset>` | Draw this load through one of the colour grade's bundled LUTs (`warm`, `cool`, `teal & orange` as `teal+%26+orange`, `faded film`, `bleach bypass`, `punchy`) without remembering it. See [rendering.md](rendering.md#colour-grade--gamecolorgradejs) |
 | `?grade=classic` | The neutral frame: no colour grade at all, as the game shipped before Tyler's look became the default. See [rendering.md](rendering.md#colour-grade--gamecolorgradejs) |
 | `?gradesat=<0..2>` | The colour grade's saturation for this load (1 is unchanged), on its own or with `?grade` |

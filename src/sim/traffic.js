@@ -18,6 +18,7 @@ import {
   headlightGeometry, headlightAnchors, headlightMaterial, coneGeometry, coneMaterial, coneQuat,
 } from '../geometry/lights.js';
 import { createTaxiMesh, TAXI_ROLL_PIVOT } from '../geometry/taxi.js';
+import { inkAs, stampPace } from '../game/inkclass.js';
 import { convertibleGeometry, convertibleInteriorGeometry, westfaliaGeometry } from '../geometry/classics.js';
 import { bumperGeometries, bumperAt, bumperLength, BUMPER_D, BUMPER_H } from '../geometry/bumpers.js';
 import { bumperHinge, lampSocket, lampHang } from '../geometry/damage.js';
@@ -4538,7 +4539,7 @@ export function createTraffic(
     setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, spinDisco, setCoat: setTaxiCoat, partMesh: taxiPartMesh,
     rollWheels: rollTaxiWheels, noseReach: taxiNoseReach,
   } = createTaxiMesh();
-  scene.add(taxiGroup);
+  scene.add(inkAs(taxiGroup, 'taxi'));
 
   // Trucks get their own index space, into their own pair of instanced meshes below — an
   // InstancedMesh draws one geometry for every instance, so a visibly bigger vehicle can't share
@@ -5350,6 +5351,9 @@ export function createTraffic(
   scene.add(truckBumperMesh);
   scene.add(sirenHousingMesh);
   scene.add(policeCabMesh);
+  // What the ink preview outlines as traffic. The lamps, the beams and the bars stay out of it: they are light.
+  for (const part of [mesh, ...classicDrawn, wheelMesh, truckMesh, truckWheelMesh, truckBoxMesh, bumperMesh, truckBumperMesh]) inkAs(part, 'traffic');
+  for (const part of [sirenHousingMesh, policeCabMesh]) inkAs(part, 'cop');
   for (const light of lightMeshes) scene.add(light);
   for (const cone of coneMeshes) scene.add(cone);
 
@@ -5824,6 +5828,8 @@ export function createTraffic(
     const bodyInst = bodyMeshFor(car);
     const wheelInst = car.isTruck ? truckWheelMesh : wheelMesh;
     const front = car.isTruck ? TRUCK_FRONT : FRONT;
+    // For the ink preview's outlines (game/inkclass.js), and off again before the wheels compose through it.
+    stampPace(matrix, car);
     bodyInst.setMatrixAt(car.instanceIndex, matrix);
     // The two bodies a car is not wearing, collapsed at its index — every frame rather than on the
     // frame it changed, for the reason the siren bar below is written for every car.
@@ -5841,6 +5847,7 @@ export function createTraffic(
     // drawn by that module, off this same matrix, and the box has to be absent for them to show.
     // A scale rather than a hole in the index space, for the reason every retired instance here is.
     if (car.isTruck) truckBoxMesh.setMatrixAt(car.instanceIndex, car.flatbed ? ZERO_MATRIX : matrix);
+    matrix.elements[3] = 0;
     wheelQuat.setFromAxisAngle(UP, car.wheelAngle);
     for (let w = 0; w < front.length; w++) {
       const anchor = front[w];

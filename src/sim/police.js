@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { propMaterial, BODY_EULER_ORDER, FINISH, countInEveryPass } from '../util/geo.js';
 import { PALETTE, color } from '../palette.js';
 import { SILL_Y } from '../geometry/wheels.js';
+import { inkAs } from '../game/inkclass.js';
 import { outlineVehicle, VEHICLE_RIM, WHEEL_RIM } from '../geometry/ghostoutline.js';
 import {
   sirenOn, patrolSwing, sirenPodGeometry, sirenRedAnchor, sirenBlueAnchor, sirenBaseGeometry, sirenBaseAnchor,
@@ -236,6 +237,7 @@ export function createPolice(scene, { lamps = true, patrolLights = false } = {})
   // Named for the native kit (docs/native.md): every cruiser answers to the same names, in the
   // order main.js builds them (the one with lamps first).
   group.name = 'police-cruiser';
+  inkAs(group, 'cop');
   shell.name = 'police-cruiser-shell';
   body.name = 'police-cruiser-body';
   lights.housing.name = 'police-cruiser-housing';

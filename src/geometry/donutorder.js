@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, propMaterial } from '../util/geo.js';
 import { donutGeometry } from '../city/donutshop.js';
+import { inkAs } from '../game/inkclass.js';
 import { CARGO_SCALE } from './parcel.js';
 import { PALETTE } from '../palette.js';
 import { alsoWarmAs } from '../util/warmvariants.js';
@@ -121,6 +122,7 @@ export function createDonutOrder({ pickable = 'parcel' } = {}) {
   // came through `bakeColor` with face normals and light flat either way.
   const mesh = new THREE.Mesh(merged, propMaterial({ smooth: true }));
   mesh.castShadow = true;
+  inkAs(mesh, 'outline');
   if (pickable) mesh.userData.pickable = pickable;
   group.add(mesh);
 

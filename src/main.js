@@ -13,6 +13,9 @@ import { createGpuCapture } from './game/gpucapture.js';
 import { createGpuSharpen } from './game/gpusharpen.js';
 import { createGpuFrame, STRENGTH as GPU_AO_STRENGTH } from './game/gpuframe.js';
 import { createGpuCrt } from './game/gpucrt.js';
+import { inkLookFor } from './game/gpuink.js';
+import { createInkSwitch } from './game/inkswitch.js';
+import { inkAs, paceState } from './game/inkclass.js';
 import { enableGlow } from './game/gpubloom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // First, before anything builds a material: it patches three's fog chunk for every program.
@@ -553,7 +556,15 @@ const gpuCapture = GPU ? createGpuCapture(renderer, { samples: budget.msaa ? 4 :
 const gpuCrt = gpuCrtOn ? createGpuCrt(renderer, { still: Boolean(shot) }) : null;
 const sharpenAmount = getSharpen();
 const sharpenOn = sharpenAmount > 0 && budget.pixelRatioCap < 2;
-let gpuFrame = gpuAo ? createGpuFrame(renderer, { crt: gpuCrt, sharpen: sharpenOn ? sharpenAmount : 0 }) : null;
+// The ink preview (game/gpuink.js), with its switch on the right edge. It lives in the frame's last pass, so it
+// needs that pass; `?ink=classic` builds neither.
+const inkParam = new URLSearchParams(window.location.search).get('ink');
+const inkOn = gpuAo && inkParam !== 'classic';
+let gpuFrame = gpuAo ? createGpuFrame(renderer, { crt: gpuCrt, sharpen: sharpenOn ? sharpenAmount : 0, ink: inkOn }) : null;
+paceState.on = inkOn;
+// Where the taxi is and how far into Loco, for the ink's speed lines.
+const inkScene = { x: 0, z: 0, rush: 0, time: 0 };
+const inkSwitch = inkOn ? createInkSwitch({ pinned: inkParam, hidden: Boolean(shot) }) : null;
 // The render scale's sharpen: inside the occlusion's last pass where there is one (above), its own
 // pass where the frame goes straight to the canvas. Decided at launch; a Quality change to Ultra
 // mid-run leaves it on, which costs four taps a pixel and sharpens nothing much.
@@ -852,6 +863,7 @@ function renderFrame(cam = camera) {
     if (gpuFrame) {
       gpuCapture?.begin();   // sizes the capture target; the frame takes the renderer from here
       gpuFrame.begin();
+      if (inkSwitch) gpuFrame.setInk(inkLookFor(inkSwitch.look(cam === camera ? 'city' : 'garage'), cam !== camera), cam === camera ? inkScene : null);
       renderPath.render(scene, cam, { rain, rainLightsOn, diag });
       // Drops on the glass: while it is wet the frame ends in the lens's own target and the lens
       // puts it on the destination (`lensSource` in game/rain.js). Only on this path; without the
@@ -1119,7 +1131,7 @@ applyWeather();
 // anything lit by `propMaterial()` has to be in there: a mesh that receives AO without casting it
 // samples the occlusion of whatever stands behind it. See `game/ssao.js`.
 // `roadView` keeps it on screen when the road paint's Road only hides the rest (game/roadpaint.js).
-scene.add(markOccluder(rain.wetGround(brush(roadViewKeep(createGround(makeRng(seed + 11), layout)), 2))));
+scene.add(inkAs(markOccluder(rain.wetGround(brush(roadViewKeep(createGround(makeRng(seed + 11), layout)), 2))), 'ground'));
 // A few manhole covers in the streets (city/manholes.js). City seed, its own stream. Wet in the rain
 // like the asphalt they sit in; not brushed, because iron under a road stroke reads as road.
 // Seven or eight, three of them venting steam (game/manholesteam.js); `?manholes=classic` is the
@@ -11182,6 +11194,13 @@ function tick() {
   // fifth blue car that punishes the thing the event asks for. Reported from a real run before the
   // rule existed: "I got busted by the actual cop car; none of the other police actually moved."
   patrol.update(dt, { boosting: boost.isEngaged() && !fares.state.gameOver });
+  if (inkSwitch) {
+    const fast = traffic.taxi.boost && !traffic.taxi.crashed && !traffic.taxi.boostEasing ? 1 : 0;
+    inkScene.x = traffic.taxi.x;
+    inkScene.z = traffic.taxi.z;
+    inkScene.time += dt;
+    inkScene.rush += (fast - inkScene.rush) * (1 - Math.exp(-dt * 6));
+  }
   // The getaway's cops can arrest too, under the capture model: the same pin the patrol's catch is.
   // Only once the alarm is up — the robber climbing in at the bank is a taxi stopped among nobody's
   // police yet — and never the arrest crew at the drop-off, whose cars belong to their scene.
@@ -12915,6 +12934,9 @@ if (!shot && wantsDebugPanel) {
 }
 
 window.__taxi = {
+  // The ink preview's switch (game/inkswitch.js): `ink.set('comic')`.
+  ink: inkSwitch,
+  inkScene,
   scene,
   /** The rider magnet (game/magnet.js). */
   magnet,

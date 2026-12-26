@@ -160,6 +160,7 @@ struct VOut {
     float3 gBulge [[function_constant(useGloss)]];
     float gFinish [[function_constant(useGloss)]];
     float4 gPane [[function_constant(useRoom)]];
+    float ink [[flat]];   // whose this is, for the ink's outlines (Ink.h)
 };
 
 // The effects flag 536870912 draws (Renderer.swift `Effect`), by tuneA.x.
@@ -201,7 +202,8 @@ static float3 treeSwayed(constant Frame& f, float3 P, float2 anchor) {
 static float4x4 drawMatrix(constant DrawU& d, const device packed_float4* inst, uint iid) {
     if (!(d.flags & 4)) return d.world;
     uint b = iid * 4;
-    return d.world * float4x4(float4(inst[b]), float4(inst[b + 1]), float4(inst[b + 2]), float4(inst[b + 3]));
+    // The first column's last row is the ink's mark for a police car (Render/Ink.swift `stamp`), not the transform's.
+    return d.world * float4x4(float4(float4(inst[b]).xyz, 0.0), float4(inst[b + 1]), float4(inst[b + 2]), float4(inst[b + 3]));
 }
 
 vertex VOut vs_main(VIn in [[stage_in]],
@@ -294,6 +296,7 @@ vertex VOut vs_main(VIn in [[stage_in]],
         o.gFinish = finish;
     }
     if (useRoom) o.gPane = d.glossK.z > 0.5 ? float4(panes[vid]) : float4(0.0);
+    o.ink = (d.flags & 4) && d.glossK.w == 0.5 && float4(inst[iid * 4]).w > 0.5 ? 0.375 : d.glossK.w;
     return o;
 }
 
@@ -933,7 +936,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float h = normalize(in.wpos + float3(0.0, 90.0, 0.0)).y;
         float3 c = mix(f.skyBottom.rgb, f.skyTop.rgb, pow(max(h, 0.0), f.skyTop.w));
         o.color = float4(gradeDisplay(f, lut, c), 1.0);
-        if (useMRT) o.share = float4(0.0, 0.0, 0.0, 1.0);
+        if (useMRT) o.share = float4(0.0);
         return o;
     }
     float3 base = in.col;
@@ -1193,7 +1196,9 @@ fragment FOut fs_main(VOut in [[stage_in]],
     if (d.flags & 256) display = fogDisplay(f, lut, nz, lin, in.wpos, viewZ, clear);
     else display = gradeDisplay(f, lut, toDisplay(lin));
     o.color = float4(display, alpha);
-    if (useMRT) o.share = float4(share * clear, rimShare, 0.0, alpha);
+    // Where the haze has taken more than half of a surface its share's alpha says so, for the ink: the island's
+    // rim, and a boat past it, fade into the sky and their lines have to go with them.
+    if (useMRT) o.share = float4(share * clear, rimShare, in.ink, clear < 0.5 ? alpha * clear : alpha);
     // The bloom's share (game/gpubloom.js writeGlow): the light before the haze, graded, a quarter of
     // it to fit the 8-bit attachment (GLOW_RANGE), blended by the fragment's own alpha.
     if (useGlow) o.glow = float4(d.bloom > 0.0 ? gradeDisplay(f, lut, lin * d.bloom) / 4.0 : float3(0.0), alpha);
@@ -1338,15 +1343,21 @@ static float3 finishAt(constant AOU& a, texture2d<float> frame, texture2d<float>
     return out;
 }
 
+#include "Ink.h"
+
 static float2 yflip(float2 p) { return float2(p.x, 1.0 - p.y); }
 
-fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]],
-                             texture2d<float> frame [[texture(0)]], texture2d<float> share [[texture(1)]],
-                             texture2d<float> occlusion [[texture(2)]], texture2d<float> spill [[texture(3)]],
-                             depth2d<float> depth [[texture(4)]]) {
+// `INKED` is the ink's own pipeline (`fs_composite_ink`), so the frame without it pays for none of it.
+template <bool INKED>
+static float4 compositeOf(QOut in, constant AOU& a, constant InkU* ink, texture2d<float> frame, texture2d<float> share,
+                          texture2d<float> occlusion, texture2d<float> spill, depth2d<float> depth) {
     float alpha;
     float on = a.crtB.w;
-    if (on < 0.5) return float4(finishAt(a, frame, share, occlusion, spill, depth, in.uv, in.uv, in.uv, alpha), 1.0);
+    if (on < 0.5) {
+        float3 plain = finishAt(a, frame, share, occlusion, spill, depth, in.uv, in.uv, in.uv, alpha);
+        if (INKED) plain = inked(*ink, a, frame, share, depth, in.uv, plain);
+        return float4(plain, 1.0);
+    }
     float2 flipped = float2(in.uv.x, 1.0 - in.uv.y);          // y up, as screenUV flipped
     float2 centred = flipped * 2.0 - 1.0;
     float2 bow = abs(centred.yx) * a.crtA.x;
@@ -1356,6 +1367,7 @@ fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]]
     float2 dir = normalize(centre + 0.0001);
     float2 ab = dir * (a.crtA.w * (dot(centre, centre) * 6.0 + 1.0));
     float3 texel = finishAt(a, frame, share, occlusion, spill, depth, yflip(glass), yflip(glass - ab), yflip(glass + ab), alpha);
+    if (INKED) texel = inked(*ink, a, frame, share, depth, yflip(glass), texel);
     float lines = a.crtA.y;
     float scan = sin(glass.y * a.crtC.x * M_PI_F) * 0.5 + 0.5;
     float stripe = fmod(floor(in.pos.x / a.crtC.y), 3.0);
@@ -1366,6 +1378,20 @@ fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]]
     float3 colour = texel * mix(1.0, scan, lines) * mix(float3(1.0), mask, a.crtB.x) * mix(1.0, vig, a.crtA.z)
                   * ((sin(a.crtB.z * 8.0) * 0.5 + 0.5) * wobble - wobble * 0.5 + 1.0) / (1.0 - lines * 0.5);
     return mix(float4(0, 0, 0, 1), float4(min(colour, float3(alpha)), alpha), inside);
+}
+
+fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]],
+                             texture2d<float> frame [[texture(0)]], texture2d<float> share [[texture(1)]],
+                             texture2d<float> occlusion [[texture(2)]], texture2d<float> spill [[texture(3)]],
+                             depth2d<float> depth [[texture(4)]]) {
+    return compositeOf<false>(in, a, nullptr, frame, share, occlusion, spill, depth);
+}
+
+fragment float4 fs_composite_ink(QOut in [[stage_in]], constant AOU& a [[buffer(0)]], constant InkU& ink [[buffer(1)]],
+                             texture2d<float> frame [[texture(0)]], texture2d<float> share [[texture(1)]],
+                             texture2d<float> occlusion [[texture(2)]], texture2d<float> spill [[texture(3)]],
+                             depth2d<float> depth [[texture(4)]]) {
+    return compositeOf<true>(in, a, &ink, frame, share, occlusion, spill, depth);
 }
 
 // --- The bloom's chain (game/gpubloom.js createGlowChain) ------------------------------------------

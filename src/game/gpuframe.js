@@ -38,6 +38,8 @@ import { GLOSS_UNIFORMS, RIM_MAX_WORLD } from '../util/geo.js';
 import { createGlowChain, glowLight, glowState, GLOW_RANGE } from './gpubloom.js';
 import { RING_BROAD, RING_TIGHT, FALLOFF, MAX_DEPTH_DIFF } from './ssao.js';
 import { rcas } from './gpusharpen.js';
+import { createInk } from './gpuink.js';
+import { inkClass } from './inkclass.js';
 
 // The estimator's radii are clamped in texels of the WebGL pass's half-resolution buffer; kept in
 // those units so a crease is as wide here as there.
@@ -56,7 +58,7 @@ const AO_HALF = new URLSearchParams(globalThis.location?.search ?? '').get('aoha
 // a GPU timing can split what the occlusion costs from what the target it rides on costs.
 const AO_ESTIMATE = new URLSearchParams(globalThis.location?.search ?? '').get('aoest') !== 'off';
 
-export function createGpuFrame(renderer, { strength = STRENGTH, crt = null, sharpen = 0 } = {}) {
+export function createGpuFrame(renderer, { strength = STRENGTH, crt = null, sharpen = 0, ink = false } = {}) {
   const depthTexture = new THREE.DepthTexture(1, 1);
   depthTexture.format = THREE.DepthStencilFormat;
   depthTexture.type = THREE.UnsignedInt248Type;
@@ -69,7 +71,7 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null, shar
   if (glow) target.textures[2].name = 'glow';
   const layout = mrt({
     output,
-    share: vec4(aoShare, rimShare, 0, diffuseColor.a),
+    share: vec4(aoShare, rimShare, ink ? inkClass : 0, diffuseColor.a),
     ...(glow ? { glow: vec4(glowLight.div(GLOW_RANGE), output.a) } : {}),
   });
   const glowChain = glow ? createGlowChain(renderer, target.textures[2]) : null;
@@ -250,6 +252,26 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null, shar
   material.fragmentNode = Fn(() => (crt ? crt.screen(finish, screenOn) : finish({ at: uv() })))();
   const quad = new QuadMesh(material);
 
+  // The ink preview (game/gpuink.js): a third last pass, so switched off it costs the frame nothing. It
+  // stands in for the garage's soft focus as well, since a blurred wall has no line to draw.
+  let inkLook = null;
+  let inkScene = null;
+  const inker = ink ? createInk({ frame, share, viewDepthAt, depthAt: (at) => depth.sample(at).r }) : null;
+  let inkQuad = null;
+  if (inker) {
+    const last = lastPass();
+    const inked = (spot) => {
+      // Read before `finish`, whose own first depth read is inside the rim's `If`: three declares a texture's
+      // size where it is first wanted and trusts it from there on, so every read outside that branch had a
+      // size of zero and the frame came out black everywhere but on the cars.
+      const z0 = viewDepthAt(spot.at, vec2(0, 0)).toVar();
+      const sharp = finish(spot).toVar();
+      return vec4(inker.inked(spot.at, sharp.rgb, z0), sharp.a);
+    };
+    last.fragmentNode = Fn(() => (crt ? crt.screen(inked, screenOn) : inked({ at: uv() })))();
+    inkQuad = new QuadMesh(last);
+  }
+
   const size = new THREE.Vector2();
   const toSun = new THREE.Vector3();
   const ring = (camera, radius, out) => {
@@ -279,6 +301,8 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null, shar
   return {
     target,
     setStrength(value) { amount.value = value; },
+    /** One of `INK_LOOKS`, or null for the frame as it is; `scene` is what the speed lines aim from. */
+    setInk(look, scene = null) { inkLook = look; inkScene = scene; },
     /** `{ sharp, soft, size }` round what is `distance` from the camera, or null for the whole frame sharp. */
     setFocus(range, distance = 0) {
       focused = Boolean(range);
@@ -337,7 +361,9 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null, shar
         aoQuad.render(renderer);
       }
       glowChain?.render(target.width, target.height);
-      if (focused) {
+      const inking = inkQuad && inkLook;
+      if (inking) inker.update(inkLook, camera, size.x, size.y, renderer.getPixelRatio(), inkScene);
+      if (focused && !inking) {
         const [w, h] = [Math.ceil(size.x / 2), Math.ceil(size.y / 2)];
         if (softTarget.width !== w || softTarget.height !== h) softTarget.setSize(w, h);
         // Of the short side, so an upright phone is not a smear.
@@ -347,7 +373,7 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null, shar
         softQuad.render(renderer);
       }
       renderer.setRenderTarget(destination);
-      (focused ? focusQuad : quad).render(renderer);
+      (inking ? inkQuad : focused ? focusQuad : quad).render(renderer);
       renderer.setRenderTarget(null);
     },
   };

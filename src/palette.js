@@ -3,6 +3,19 @@ import * as THREE from 'three';
 // Single source of colour truth, same discipline as the terrain prototype: per-instance variety
 // comes from small HSL jitters around these bases, never from free colour choices.
 
+// The inks each comic-book look prints in, dark to light (game/gpuink.js). The first is also its line.
+export const INK_PRINTS = {
+  plain: ['#0E0D16', '#4A4A55', '#9A9AA0', '#FFFFFF'],
+  noir: ['#07080B', '#1B2029', '#8F9298', '#F1EBDD'],
+  manga: ['#0E0D12', '#8E8E98', '#DAD9DC', '#FFFEFA'],
+  clear: ['#1E2A44', '#7C8FB0', '#E3CFAE', '#FFF7E3'],
+  riso: ['#22307A', '#3F57C4', '#FF7A8A', '#FFF3DC'],
+  wood: ['#17233F', '#2F5D86', '#D99B6C', '#F6E9CC'],
+};
+
+/** The ring the ink draws round what is yours, and round the police. */
+export const INK_SIGNALS = { mine: '#FFFFFF', law: '#FF3B30' };
+
 export const PALETTE = {
   // Light sky blue overhead, going paler — not white — at the horizon.
   //

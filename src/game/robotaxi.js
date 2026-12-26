@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inkAs } from './inkclass.js';
 import { cityNetwork } from '../city/roadnet.js';
 import { KERB_H } from '../city/ground.js';
 import { lineX, lineZ } from '../city/grid.js';
@@ -177,7 +178,7 @@ export function createRoboTaxis({
 
   const robos = Array.from({ length: built }, (_, k) => {
     const rig = createRoboTaxiMesh(CAR_LEN, CAR_W);
-    scene.add(rig.group);
+    scene.add(inkAs(rig.group, 'traffic'));
     markOccluder(rig.group);
     const ringMat = unlitMaterial({
       color: PALETTE.roboGlow, transparent: true, opacity: 0.85, depthWrite: false,
