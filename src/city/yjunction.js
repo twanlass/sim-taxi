@@ -349,6 +349,11 @@ function build({ kind, i, j, stem, plaza, upper, lower, closes, mid: midAt, foot
     slideW, slideV,
     ends: { neg, pos, foot }, district: plaza ? null : upper[0].districtId,
     toWorld, toLocal, curve, upperOutline, lowerOutline,
+    /** The outlines of the grass `yJunctionGround` lays here, for that and for the tufts (`city/grass.js`). */
+    lawns: [
+      plaza ? green : upperOutline(1.15, 1.4, 1.8),
+      ...(kind === 'v' ? [lowerOutline(0, 1.15, 1.4), lowerOutline(1, 1.15, 1.4)] : []),
+    ],
     /** The world edge ('x0' | 'x1' | 'z0' | 'z1') of a platform that the arms run past, or null. */
     bentEdge(platform) {
       const low = lower.includes(platform);
@@ -543,7 +548,7 @@ export function yJunctionGround(plan, rng, { kerbH }) {
     geo.rotateX(-Math.PI / 2);
     parts.push(bakeColor(geo, jitterColor(PALETTE.kerb, rng, { l: 0.02 })));
   };
-  const lawn = plan.plaza ? plan.green : plan.upperOutline(1.15, 1.4, 1.8);
+  const lawn = plan.lawns[0];
   kerb(plan.upperOutline());
   const walk = shapeOf(plan.upperOutline(0.15, 0.45));
   walk.holes.push(new THREE.Path(lawn.map((p) => new THREE.Vector2(p.x, -p.z))));
@@ -553,7 +558,7 @@ export function yJunctionGround(plan, rng, { kerbH }) {
     kerb(plan.lowerOutline(n));
     const pave = shapeOf(plan.lowerOutline(n, 0.15, 0.45));
     // A V's are greens, with the same walk round them as a park's.
-    const grass = plan.kind === 'v' ? plan.lowerOutline(n, 1.15, 1.4) : null;
+    const grass = plan.lawns[1 + n] ?? null;
     if (grass) pave.holes.push(new THREE.Path(grass.map((p) => new THREE.Vector2(p.x, -p.z))));
     parts.push(flat(pave, Y, jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }), MAT.PAVING));
     if (grass) parts.push(flat(shapeOf(grass), Y, jitterColor(PALETTE.park, rng, { l: 0.03 }), MAT.LAWN));

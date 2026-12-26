@@ -1838,6 +1838,13 @@ spread evenly, because an even scatter reads as a texture laid over the park.
   stone's face. About 90 tufts a lot, so ~180 triangles in the same draw. The probe checks the
   built cards against the fence, the path and the stones the graveyard reports.
 
+- **The lawns round the Y and the V grow it too** (`planJunctionGrass`). They are outlines, not a park's
+  rectangle, so nothing planted them until 2026-12-26 (Tyler: "we're not putting grass cards on all the
+  grass areas"). `lawns` on each junction's plan (city/yjunction.js) is both what `yJunctionGround` lays
+  and what the tufts are kept inside; a Y against a park plants only the stretch past the park's own
+  rectangle. Off a stream per junction, appended last to the same mesh: ~700 tufts round seed 296's V
+  and Y, and no draw call.
+
 ### Leaf fuzz on the crowns
 
 `city/canopyfuzz.js` is the same card technique on the trees: leaf-cluster cards scattered over
