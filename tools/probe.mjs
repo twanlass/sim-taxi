@@ -56,6 +56,7 @@ import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
 import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '../src/game/robotaxi.js';
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
+import { shiftDoneScale, shiftDoneCount, BEATS, TOTAL_MS } from '../src/game/shiftdone.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
 import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
@@ -114,6 +115,12 @@ import {
 import {
   findRoute as planRoute, setRoadworkLanes, setBlockedLanes, setHazardLanes, laneCost, serviceLaneCost,
 } from '../src/game/route.js';
+import { createGlove, gloveStretch, gloveCock, partsFromUrl } from '../src/game/streetparts.js';
+import { createMagnet, MAGNET_REACH } from '../src/game/magnet.js';
+import { createEjector, EJECT_REACH, blastSize, seatPop } from '../src/game/ejector.js';
+import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
+import { discoBallGeometry } from '../src/geometry/rooftoys.js';
+import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
 import { createTaxiDamage } from '../src/game/taxidamage.js';
 import { createCarDamage } from '../src/game/cardamage.js';
@@ -176,7 +183,7 @@ import {
 import { createDestinationPin, createPassengerPin } from '../src/geometry/marker.js';
 import { createPicker, choosePick } from '../src/game/pick.js';
 import { setCityOccluders, sightlineClear, groundLineClear } from '../src/game/sightline.js';
-import { setJunctionPaving, placeJunctionPaving } from '../src/util/geo.js';
+import { setJunctionPaving, placeJunctionPaving, softenNormals } from '../src/util/geo.js';
 import {
   createDiamond,
   bounceOffset, KICK_SCALE, KICK_HOP, RIM_SCALE, RIM_OFFSET, EMISSIVE, HIGHLIGHT_EMISSIVE,
@@ -184,7 +191,8 @@ import {
 } from '../src/geometry/diamond.js';
 import { CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
 import { QUESTION_GEO } from '../src/geometry/questionmark.js';
-import { createPerson, HIGHLIGHT_EMISSIVE as RIDER_HIGHLIGHT } from '../src/geometry/person.js';
+import { createPerson, HIGHLIGHT_EMISSIVE as RIDER_HIGHLIGHT, PERSON_HIP } from '../src/geometry/person.js';
+import { SEAT } from '../src/geometry/ejectorseat.js';
 import { POP_SCALE_DIAMOND, POP_SCALE_RIDER, POP_TIME } from '../src/game/selectpop.js';
 import { createTaxiMesh, taxiSideToward, taxiDoorPoint } from '../src/geometry/taxi.js';
 import { STREET, streetParts } from '../src/geometry/streettaxi.js';
@@ -3502,6 +3510,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     wTraffic.update(1 / 60);
     taxiLock = Math.max(taxiLock, Math.abs(wTraffic.taxi.wheelAngle));
     for (const part of wTraffic.taxiGroup.children) {
+      if (part.name === 'taxi-eject') continue;   // the ejector seat, which faces backward for good
       rigLock = Math.max(rigLock, Math.abs(part.rotation.y));
     }
     for (const car of wTraffic.cars) {
@@ -3599,6 +3608,239 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   }
   check('the first rider never spawns behind the taxi', spawned > 0 && behind === 0,
     `${behind} of ${spawned} behind`);
+}
+
+// --- The rider magnet ---------------------------------------------------------
+// Shop part `magnet` (game/magnet.js): a rider is taken from further off than the corner, hangs on the
+// back of the taxi in plain sight for the whole ride, and at the far end falls, gets up, walks to the
+// kerb and hands their slot back.
+{
+  const ride = (on) => {
+    const scene = new THREE.Scene();
+    const group = new THREE.Group();
+    const taxi = { x: 0, z: 0, yaw: 0, v: 14, i: 2, j: 2, d: 0, isTaxi: true, staged: false, crashed: false };
+    let squashed = 1;
+    let snaps = 0;
+    const magnet = createMagnet({ taxi, group, mount: group, fitted: () => on,
+      rock: (tilt, sway, squash) => { squashed = Math.min(squashed, squash); } });
+    magnet.onSnap(() => { snaps += 1; });
+    const fares = createFareSystem(makeRng(seed + 57), scene, { magnet });
+    const put = (x, z) => { taxi.x = x; taxi.z = z; group.position.set(x, 0, z); };
+    const events = [];
+    const step = (n = 1) => {
+      for (let f = 0; f < n; f++) {
+        for (const e of fares.update(1 / 60, taxi)) events.push(e.type);
+        magnet.update(1 / 60);
+      }
+    };
+    step(2);
+    const fare = fares.state.fares[0];
+    const { passenger } = fare.slot;
+    const { standing } = passenger;
+    fare.directed = true;
+    const kerb = cornerFor(fare.pickup.i, fare.pickup.j);
+    // Out along the road the way it leaves the corner: past ARRIVE_RADIUS, inside the magnet's reach.
+    const centre = intersectionCentre(fare.pickup.i, fare.pickup.j);
+    put(kerb.x + Math.sign(kerb.x - centre.x) * (MAGNET_REACH - 3), centre.z);
+    const far = Math.hypot(taxi.x - centre.x, taxi.z - centre.z);
+    step(1);
+    const taken = fare.stage === 'riding';
+    if (!taken) return { taken, far };
+    const shut = fare.boarding === undefined;
+    const world = () => standing.group.getWorldPosition(new THREE.Vector3());
+    // Gripped first, still over the kerb and off their feet, then across in one go. It leans after
+    // them all the while, so the hit is read off the squash, which nothing else causes.
+    step(15);
+    scene.updateMatrixWorld(true);
+    const held = world();
+    const grip = { off: Math.hypot(held.x - kerb.x, held.z - kerb.z), up: held.y, snaps };
+    let across = 0;
+    const facing = new THREE.Quaternion();
+    while (snaps === 0 && across < 60) { facing.copy(standing.group.quaternion); step(1); across += 1; }
+    const snapTurn = facing.angleTo(standing.group.quaternion);
+    const quiet = squashed;
+    step(20);
+    const kick = squashed;
+    step(40);
+    scene.updateMatrixWorld(true);
+    const a = world();
+    const lit = magnet.zap.visible;
+    put(taxi.x + 5, taxi.z);
+    step(1);
+    scene.updateMatrixWorld(true);
+    const b = world();
+    const shown = passenger.group.visible;
+    fare.directed = true;
+    const drop = cornerFor(fare.dropoff.i, fare.dropoff.j);
+    const end = intersectionCentre(fare.dropoff.i, fare.dropoff.j);
+    put(end.x, end.z);
+    step(1);
+    const delivered = events.includes('delivered');
+    taxi.v = 0;
+    let dark = false;
+    let low = Infinity;
+    let frames = 0;
+    let near = Infinity;
+    // Its own slot, hidden again: the figure is done with.
+    while (passenger.group.visible && frames < 60 * 6) {
+      step(1);
+      frames += 1;
+      if (!magnet.zap.visible) dark = true;
+      scene.updateMatrixWorld(true);
+      const p = world();
+      low = Math.min(low, p.y);
+      near = Math.min(near, Math.hypot(p.x - drop.x, p.z - drop.z));
+    }
+    return { taken, far, grip, across, snapTurn, quiet, kick, shut, lit, shown, follow: b.x - a.x, high: a.y,
+      delivered, dark, low, near, frames, upright: standing.group.rotation.x === 0 };
+  };
+  const on = ride(true);
+  const off = ride(false);
+  check('the rider magnet takes a rider from further than their corner, and only while it is fitted',
+    on.taken && !off.taken && on.far > 9.6, `${on.far.toFixed(1)} units from the junction, with ${on.taken}, without ${off.taken}`);
+  check('a magnet rider hangs on the taxi in sight, door shut, arc lit, and goes where it goes',
+    on.shut && on.lit && on.shown && Math.abs(on.follow - 5) < 0.4 && on.high > 0.5,
+    `moved ${on.follow?.toFixed(2)} with the taxi's 5, ${on.high?.toFixed(2)} up`);
+  check('the magnet lifts a rider off the kerb, yanks them over, and squashes when they hit it',
+    on.grip?.snaps === 0 && on.grip.off < 1.5 && on.grip.up > 0.3 && on.across < 40 && on.kick < on.quiet - 0.05,
+    `${on.grip?.off.toFixed(2)} off the kerb and ${on.grip?.up.toFixed(2)} up at 0.25 s, hit ${on.across} frames later, squash ${on.quiet?.toFixed(2)} then ${on.kick?.toFixed(2)}`);
+  // It once held the flight's own turn to the last frame and jumped to the hang on the hit.
+  check('a rider has turned to hang from the magnet by the time they reach it', on.snapTurn < 0.35,
+    `${on.snapTurn?.toFixed(2)} rad on the last frame`);
+  check('at the drop-off the arc dies and the rider falls, walks to the kerb and is gone',
+    on.delivered && on.dark && on.near < 0.1 && on.low > 0 && on.frames > 60 && on.frames < 60 * 4 && on.upright,
+    `${(on.frames / 60).toFixed(1)} s, ended ${on.near?.toFixed(2)} from the kerb, lowest ${on.low?.toFixed(2)}`);
+
+  // The ejector seat (game/ejector.js): fired from further off than the corner, up over the roofs and
+  // down into the building on it, or onto the kerb where there is none.
+  const eject = (roof) => {
+    const scene = new THREE.Scene();
+    const group = new THREE.Group();
+    const taxi = { x: 0, z: 0, yaw: 0, v: 14, i: 2, j: 2, d: 0, isTaxi: true, staged: false, crashed: false };
+    const ejector = createEjector({ taxi, group, fitted: () => true, heightAt: () => roof });
+    const fares = createFareSystem(makeRng(seed + 57), scene, { ejector });
+    const lands = [];
+    ejector.listen('land', (p, building) => lands.push({ x: p.x, y: p.y, z: p.z, building }));
+    const step = () => { fares.update(1 / 60, taxi); ejector.update(1 / 60); };
+    step();
+    const fare = fares.state.fares[0];
+    const { passenger } = fare.slot;
+    const at = (c, dx = 0) => { taxi.x = c.x + dx; taxi.z = c.z; group.position.set(taxi.x, 0, taxi.z); };
+    fare.directed = true;
+    at(intersectionCentre(fare.pickup.i, fare.pickup.j));
+    step();
+    fare.directed = true;
+    // Aboard: off the kerb, over once and down in the seat, no slower than the run to a door.
+    const who = passenger.standing.group;
+    let leapt = 0;
+    let sat = NaN;
+    for (let f = 0; f < 90; f++) {
+      step();
+      scene.updateMatrixWorld(true);
+      group.updateMatrixWorld(true);
+      leapt = Math.max(leapt, who.getWorldPosition(new THREE.Vector3()).y);
+      if (Number.isNaN(sat) && who.parent === group) sat = (f + 2) / 60;
+    }
+    const hips = who.localToWorld(new THREE.Vector3(0, PERSON_HIP, 0));
+    const seat = group.localToWorld(new THREE.Vector3(SEAT.hipX, SEAT.hipY, 0));
+    const rides = { leapt, sat, off: hips.distanceTo(seat), shown: passenger.group.visible };
+    const end = intersectionCentre(fare.dropoff.i, fare.dropoff.j);
+    at(end, EJECT_REACH - 1);
+    step();
+    let high = 0;
+    let lit = false;
+    let air = 0;
+    let frames = 0;
+    while (passenger.group.visible && frames < 60 * 6) {
+      step();
+      frames += 1;
+      scene.updateMatrixWorld(true);
+      high = Math.max(high, passenger.standing.group.getWorldPosition(new THREE.Vector3()).y);
+      if (ejector.stream.visible) air += 1;
+      lit ||= passenger.standing.group.children.some((c) => c.name === 'eject-flame' && c.visible);
+    }
+    const kerb = cornerFor(fare.dropoff.i, fare.dropoff.j);
+    for (let f = 0; f < 60; f++) step();
+    return { paid: fares.state.delivered === 1, high, lit, frames, rides, air, still: ejector.stream.visible || who.parent === group, land: lands[0], n: lands.length,
+      off: lands[0] ? Math.max(Math.abs(lands[0].x - kerb.x), Math.abs(lands[0].z - kerb.z)) : NaN,
+      left: passenger.standing.group.children.some((c) => c.name === 'eject-flame') };
+  };
+  const tower = eject(9);
+  const park = eject(0);
+  check('a rider runs, leaps and lands in the ejector seat, in sight, as fast as the run to a door',
+    tower.rides.shown && tower.rides.off < 0.01 && tower.rides.leapt > 2 && tower.rides.sat > 0.6 && tower.rides.sat < 1.05,
+    `${tower.rides.sat.toFixed(2)} s, ${tower.rides.leapt.toFixed(1)} up, ${tower.rides.off.toFixed(3)} off the cushion`);
+  check('the ejector seat fires a rider over the roofs, alight, and into the building on their corner',
+    tower.paid && tower.lit && !tower.left && tower.n === 1 && tower.land.building && tower.high > 9 + 6 && tower.air > 30 && !tower.still && tower.off > 3 && tower.off < 6,
+    `up to ${tower.high.toFixed(1)}, in at ${tower.land?.y.toFixed(1)}, ${tower.off.toFixed(1)} in from the kerb, ${(tower.frames / 60).toFixed(1)} s`);
+  check('...and onto the kerb where there is no building, then off on foot',
+    park.paid && park.n === 1 && !park.land.building && park.off < 1.5 && park.frames > tower.frames && park.frames < 60 * 5,
+    `${park.off.toFixed(2)} from the kerb, ${(park.frames / 60).toFixed(1)} s`);
+  check('the seat pops up on its spring over a bang, and both are gone again',
+    seatPop(0).up === 0 && seatPop(0.08).up > 1.2 && seatPop(2).up === 0 && blastSize(0.1).wide > 0.8 && blastSize(1).wide === 0);
+
+  // The roof goose (game/goose.js): squawks at what is chasing the taxi, stuns what is in front of the noise,
+  // and honks at riders.
+  {
+    const taxi = { x: 0, z: 0, yaw: 0, v: 14, staged: false, crashed: false };
+    const chaser = (x) => ({ x, z: 1, yaw: 0, chase: 1, stun: 0, crashed: false, staged: false });
+    const run = (cars, kerb, fitted = true, seconds = 1.2, flyers = []) => {
+      let reach = 0;
+      let head = 0;
+      let jaw = 0;
+      const did = { squawk: 0, stun: 0, honk: 0 };
+      const goose = createGoose({ taxi, fitted: () => fitted, riders: () => kerb, chasers: () => cars, flyers: () => flyers,
+        pose: (p) => { reach = Math.max(reach, p.neck); head = Math.max(head, p.head); jaw = Math.max(jaw, p.jaw); } });
+      for (const k in did) goose.listen(k, () => { did[k] += 1; });
+      for (let f = 0; f < 60 * seconds; f++) goose.update(1 / 60);
+      return { ...did, reach, jaw, head };
+    };
+    const close = chaser(-(SQUAWK_REACH - 1));
+    const beside = { ...chaser(-(SQUAWK_REACH - 3)), z: -2 };
+    const far = chaser(-(SQUAWK_REACH + 4));
+    const front = chaser(6);
+    front.stun = 1;
+    const bit = run([close, beside, far, front], []);
+    check('the roof goose squawks once at what is chasing: neck out, head swollen, everything in the noise stunned',
+      bit.squawk === 1 && bit.stun === 2 && close.knock.vx < -3 && close.stun > 2 && beside.stun > 2 && !far.knock && !front.knock
+        && bit.reach > 1.6 && bit.head > 2.5,
+      `${bit.squawk} squawk, ${bit.stun} stunned, shoved ${close.knock?.vx.toFixed(1)} u/s, neck out to ${bit.reach.toFixed(1)}, head ${bit.head.toFixed(1)}x`);
+    const heli = { x: -9, y: 18, z: 9, stunned: false, stun() { this.stunned = true; } };
+    check('...and a helicopter overhead the same', run([], [], true, 1.2, [heli]).stun === 1 && heli.stunned);
+    check('...and nobody without it', run([chaser(-4)], [{ x: 4, z: 4 }], false).squawk === 0);
+    const honk = run([], [{ x: 6, z: 5 }]);
+    check('the goose honks at riders on the kerb and squawks at none of them', honk.honk === 1 && honk.squawk === 0 && honk.jaw > 0.5);
+  }
+
+  // The mirror ball (game/disco.js): who is near enough to dance, and its tiles.
+  {
+    const taxi = { x: 0, z: 0, yaw: 0, staged: false, crashed: false };
+    let on = true;
+    const disco = createDisco({ scene: new THREE.Scene(), taxi, fitted: () => on });
+    disco.update(1 / 60);
+    const near = dancingAt(DANCE_REACH - 1, 0) && !dancingAt(DANCE_REACH + 1, 0);
+    const sparkling = disco.stars.mesh.visible;
+    on = false;
+    disco.update(1 / 60);
+    check('the mirror ball gets everyone near it dancing and sparkles, and stops when it comes off',
+      near && sparkling && !dancingAt(1, 0) && !disco.stars.mesh.visible);
+
+    // Its tiles: each one flat, facing out, and wound to be seen from outside. Hand-written triangles, so the
+    // winding is worked out here (CLAUDE.md).
+    const g = discoBallGeometry();
+    const { position, normal } = g.attributes;
+    const [a, b, c, n, wound] = Array.from({ length: 5 }, () => new THREE.Vector3());
+    let inside = 0; let bent = 0;
+    for (let i = 0; i < position.count; i += 3) {
+      a.fromBufferAttribute(position, i); b.fromBufferAttribute(position, i + 1); c.fromBufferAttribute(position, i + 2);
+      wound.crossVectors(b.clone().sub(a), c.clone().sub(a));
+      if (wound.length() < 1e-9) continue;
+      n.fromBufferAttribute(normal, i);
+      if (wound.dot(a) <= 0 || n.dot(wound.normalize()) < 0.9) inside += 1;
+      if (n.distanceTo(new THREE.Vector3().fromBufferAttribute(normal, i + 1)) > 1e-6) bent += 1;
+    }
+    check('the mirror ball\'s tiles face out and each is one flat mirror', inside === 0 && bent === 0, `${inside} reversed, ${bent} bent`);
+  }
 }
 
 // --- The fare's travelling clock --------------------------------------------
@@ -3872,7 +4114,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
   // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
   {
-    const { PARTS, OFFER, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { PARTS, OFFER, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
     check('garage: a repair is free on a whole car and dearer the worse it is',
@@ -3896,7 +4138,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const share = (v) => armored(impactDamage(v), v, 1) / impactDamage(v);
     check('garage: the ram bar halves a tailgate and does nothing for a head-on',
       share(8) < 0.55 && share(24) === 1 && armored(40, 8, 0) === 40, `x${share(8).toFixed(2)} at 8 u/s, x${share(24)} at 24`);
-    check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : 1)));
+    check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : k === 'slide' ? false : 1)));
 
     // The offer: what is drawn, over a lot of draws, and what a roll of the dice does to it.
     const dice = makeRng(seed + 743);
@@ -3947,7 +4189,26 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
     for (const p of PARTS) third.fit([p.id]);
     const bare = third.offer('sold out', dice);
-    check('garage: a taxi with everything is sold nothing more', bare.ids.length === 0 && bare.reroll === null);
+    // Everything there is room for: the back of the roof holds one of two, and so does the trunk (Tyler, 2026-12-25).
+    const roof = PARTS.filter((p) => p.spot === 'roof').map((p) => p.id);
+    const onRoof = () => roof.filter((id) => third.level(id));
+    const onTrunk = () => PARTS.filter((p) => p.spot === 'trunk' && third.level(p.id)).map((p) => p.id).join();
+    const trunk = onTrunk();
+    const last = String(onRoof());
+    check('garage: a full taxi is only sold what would replace something',
+      last === 'disco' && trunk === 'eject' && bare.reroll === null && String([...bare.ids].sort()) === 'goose,magnet', String(bare.ids));
+    third.fit(['goose']);
+    const swapped = String(onRoof());
+    third.put({ goose: 1, disco: 1, magnet: 1 });
+    const saved = createTaxiParts(store);
+    saved.load(true);
+    check('garage: buying for a taken spot takes off what was there, and leaves the rest of the car',
+      swapped === 'goose' && String(onRoof()) === 'disco' && onTrunk() === 'magnet' && saved.level('goose') === 1 && saved.level('disco') === 0
+      && third.level('bar') === 1 && third.level('sombrero') === 1
+      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ goose: 1 }, 'eject') === null
+      && third.offer('next', dice).ids.length === 2);
+    const url = (parts) => { third.load(false); third.put(partsFromUrl(`?parts=${parts}`)); return `${onRoof()} ${onTrunk()}`; };
+    check('?parts= puts one part on the back of the roof and one on the trunk, the last one named', url('all') === 'goose magnet' && url('goose,disco') === 'disco ' && url('magnet,disco,eject,goose') === 'goose eject');
     clearDay(store, 0, 50);
     const had = loadWeek(store).bank;
     check('garage: the bank pays what it has and no more', spendBank(store, had + 30) === had && loadWeek(store).bank === 0);
@@ -5337,8 +5598,11 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // take its own with it: eight. And the two wing mirrors (geometry/mirrors.js), one mesh a side
       // so a flank hit can take one: ten. And what the garage bolts on (geometry/taxiparts.js), on the
       // shell's material whether fitted or not: the bar, the motor and four dress wheels, sixteen.
-      // And the two back doors that swing open for a rider (`openDoor`, geometry/streettaxi.js): eighteen.
-      moved.filter(Boolean).length === 18
+      // And the boxing glove's coil, fist and plate (geometry/boxingglove.js), nineteen, the rider magnet and
+      // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
+      // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
+      // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
+      moved.filter(Boolean).length === 32
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -6789,6 +7053,110 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
     check(`a route turning ahead does not stop the taxi passing a ${asTruck ? 'truck' : 'car'}`,
       r.hits === 0 && r.peak > 0.95 && r.detoured,
       `${r.hits} bumps, pass peaked at ${r.peak.toFixed(2)}, detoured=${r.detoured}`);
+  }
+
+  // 1c'. The boxing glove (shop part `glove`, game/streetparts.js). The same held Loco behind a car
+  // that rams it in 1d below is, with the glove on, a punch: the car is knocked out of the lane before
+  // the taxi's nose reaches it, and the taxi takes nothing and keeps going.
+  const gloveStage = (on, asTruck = false) => {
+    const gTraffic = createTraffic(makeRng(seed + 109), new THREE.Scene(), 2);
+    const [gTaxi, gLead] = gTraffic.cars;
+    gLead.isTruck = asTruck;
+    place(gTaxi, dIn, 36);
+    place(gLead, dIn, 24);
+    gTaxi.route = [dIn];
+    gLead.route = [dIn];
+    gTaxi.hp = TAXI_HP;
+    const gCollisions = createCollisions(gTraffic.cars, gTaxi);
+    const glove = createGlove({ cars: gTraffic.cars, taxi: gTaxi, fitted: () => on });
+    // The combo held and never blipped, as in 1d: no pass on offer, so a taxi without the glove rams.
+    const combo = createOvertakeCombo({ taxi: gTaxi });
+    let hits = 0;
+    let punches = 0;
+    let out = 0;
+    let lateral = 0;
+    let slowest = Infinity;
+    let up = 0;
+    let landed = 0;
+    let over = 1;
+    let home = null;
+    const upright = new THREE.Vector3();
+    glove.listen('land', (other) => { if (other === gLead) landed += 1; });
+    gCollisions.onBump(() => { hits += 1; });
+    glove.onPunch(() => { punches += 1; });
+    for (let f = 0; f < 60 * 5; f++) {
+      gTaxi.boost = true;
+      combo.update(1 / 60, { held: true, brakeHeld: false });
+      gTraffic.update(1 / 60);
+      glove.update(1 / 60);
+      if (gLead.toss?.q) over = Math.min(over, upright.set(0, 1, 0).applyQuaternion(gLead.toss.q).y);
+      if (punches && home === null && !gLead.gloved) home = f;
+      out = Math.max(out, glove.stretch());
+      up = Math.max(up, glove.tumble.bodies().find((b) => b.car === gLead)?.peak ?? 0);
+      const before = gTaxi.v;
+      gCollisions.update(1 / 60);
+      slowest = Math.min(slowest, gTaxi.v - before);
+      lateral = Math.max(lateral, Math.hypot(gLead.knock?.x ?? 0, gLead.knock?.z ?? 0));
+    }
+    return { hits, punches, out, lateral, slowest, up, landed, over, down: home !== null && !gLead.toss?.q, hp: gTaxi.hp, crashed: gTaxi.crashed };
+  };
+  {
+    const bare = gloveStage(false);
+    const car = gloveStage(true);
+    const truck = gloveStage(true, true);
+    check('the boxing glove punches the car the taxi would have rammed, and the taxi takes nothing',
+      bare.hits > 0 && car.hits === 0 && car.punches >= 1 && car.hp === TAXI_HP && !car.crashed
+      && car.out > 0.99 && car.lateral > 2.31 && car.slowest === 0 && truck.slowest === 0 && truck.hits === 0 && truck.punches >= 1,
+      `bare ${bare.hits} bumps; glove ${car.hits} bumps, ${car.punches} punches, hp ${car.hp}, car thrown ${car.lateral.toFixed(2)}, speed lost to contact ${car.slowest.toFixed(2)} and ${truck.slowest.toFixed(2)}; truck ${truck.hits} bumps, ${truck.punches} punches`);
+  }
+  {
+    const car = gloveStage(true);
+    const truck = gloveStage(true, true);
+    check('a punched car goes over, bounces, and ends back on its wheels; a truck barely leaves the road',
+      car.up > 1.5 && car.over < 0 && car.landed >= 2 && car.down && car.lateral > 4 && truck.up < 1.2 && truck.down,
+      `car ${car.up.toFixed(2)} up, leaning to ${car.over.toFixed(2)}, ${car.lateral.toFixed(2)} away, ${car.landed} knocks on the road; truck ${truck.up.toFixed(2)} up`);
+    // Two standing nose to tail, off the lane model: the glove reads nothing but where they are.
+    const taxi = { x: 0, z: 0, yaw: 0, v: 14, isTaxi: true };
+    const queue = [9, 14].map((x) => ({ x, home: x, z: 0, yaw: 0, v: 0, stun: 9 }));
+    const glove = createGlove({ cars: [taxi, ...queue], taxi, fitted: () => true });
+    let punched = 0;
+    let bowled = 0;
+    glove.onPunch(() => { punched += 1; });
+    glove.listen('bowl', (car) => { if (car === queue[1]) bowled += 1; });
+    let clear = 9;
+    for (let f = 0; f < 60 * 4; f++) {
+      taxi.x += taxi.v / 60;
+      for (const car of queue) { car.x = car.home + (car.knock?.x ?? 0); car.z = car.knock?.z ?? 0; car.yaw = car.knock?.yaw ?? 0; }
+      glove.update(1 / 60);
+      // Anything the taxi reaches must be loose, or it is a hit.
+      for (const car of queue) if (!car.gloved && Math.abs(car.x - taxi.x) < 3.4) clear = Math.min(clear, Math.abs(car.z));
+    }
+    check('a car punched into the one queued in front of it bowls that over too, and neither is there to hit',
+      punched === 1 && bowled === 1 && clear > 1.7, `${punched} punched, ${bowled} bowled, nearest ${clear.toFixed(2)} off the line`);
+  }
+  {
+    // Out, held, snapped back, then hauled up over the bumper until it can go again.
+    const cocked = Array.from({ length: 150 }, (_, k) => gloveCock(k / 100));
+    check('the glove springs out, cocks itself for the next one, and comes to rest',
+      gloveStretch(0.1) === 1 && gloveStretch(0.5) === 0 && gloveCock(0.1) === 0 && gloveCock(0.6) === 1
+      && gloveCock(1.4) === 0 && cocked.some((v) => v < -0.05));
+  }
+  {
+    // Off to the side: a car in the next lane is within its swing, one behind the nose is not, and it
+    // waits for the one coming at the nose rather than spend itself.
+    const stage = (others) => {
+      const taxi = { x: 0, z: 0, yaw: 0, v: 14, isTaxi: true };
+      const list = others.map(([x, z, yaw = Math.PI, v = 0]) => ({ x, z, yaw, v, stun: 0 }));
+      const glove = createGlove({ cars: [taxi, ...list], taxi, fitted: () => true });
+      const punch = glove.update(1 / 60);
+      return { hit: punch ? list.indexOf(punch.other) : -1, aim: (glove.update(1 / 60), glove.hang().aim) };
+    };
+    const left = stage([[6.6, -4]]);
+    const right = stage([[6.6, 4]]);
+    const saved = stage([[6.6, -4], [11, 0]]);
+    check('the glove swings to a car in the next lane, and saves itself for one in front',
+      left.hit === 0 && left.aim < -0.3 && right.aim > 0.3 && stage([[1, -4]]).hit === -1 && stage([[6.6, 8]]).hit === -1 && saved.hit === -1,
+      `aims ${left.aim.toFixed(2)} and ${right.aim.toFixed(2)} rad`);
   }
 
   // 1d. The overtake combo (game/overtake.js). Holding Loco behind a car on its own rams it — no
@@ -11255,6 +11623,23 @@ function rideToPickup() {
   }
   check('...and leaves the road only once it is out of sight', rRetiredAt >= SPAWN_CLEARANCE - 0.5,
     `retired ${rRetiredAt?.toFixed(1)} from the taxi`);
+
+  // The chameleon paint: both of the clocks a chase is lost on run at `slip` times the speed.
+  const escape = (slip) => {
+    const scene = new THREE.Scene();
+    const traffic = createTraffic(makeRng(seed + 44), scene, CARS_DEFAULT);
+    const police = createPolice(scene);
+    const p = createPatrol({ rng: makeRng(seed + 66), police, traffic, taxi: traffic.taxi, slip: () => slip });
+    p.state.cooldown = 0;
+    for (let step = 0; step < 60 * 60 && p.state.phase !== 'patrol'; step++) { traffic.update(1 / 60); p.update(1 / 60); }
+    p.state.phase = 'chase';
+    p.state.cop.chase = 1;
+    traffic.taxi.x = p.state.cop.x + 500;
+    for (let step = 0; step < 6; step++) p.update(1 / 60);
+    return p.state.clear;
+  };
+  const [plain, painted] = [escape(1), escape(2)];
+  check('the chameleon paint loses a cop in half the time', plain > 0 && Math.abs(painted / plain - 2) < 1e-6, `x${(painted / plain).toFixed(2)}`);
 }
 
 // --- The off-screen police warning -----------------------------------------
@@ -13694,10 +14079,10 @@ function rideToPickup() {
     for (const level of [1, 2, 3]) {
       car.setParts({ bar: level, engine: level, tyres: level, cham: 1 });
       const n = ['taxi-part-bar', 'taxi-part-motor', 'taxi-part-wheel-rear-left'].reduce((sum, id) => sum + named(id).geometry.attributes.position.count, 0);
-      if (n <= last) grows = false;
+      if (n < 1000 || (last && n !== last)) grows = false;
       last = n;
     }
-    check('garage parts are drawn when fitted and each level adds to the last', stock && grows
+    check('garage parts are drawn when fitted, and the same whatever level an old save left them at', stock && grows
       && ['taxi-part-bar', 'taxi-part-motor', 'taxi-part-wheel-front-left', 'taxi-part-wheel-rear-right'].every(drawn));
     car.updatePaint(1);
     const at1 = Float32Array.from(shell.geometry.attributes.color.array);
@@ -13707,6 +14092,87 @@ function rideToPickup() {
     car.setParts({ bar: 0, engine: 0, tyres: 0, cham: 0 });
     check('chameleon paint follows the heading, meets itself after a full turn, and comes off clean',
       same && changed && before.every((v, i) => v === shell.geometry.attributes.color.array[i]));
+  }
+
+  // The roof has one place for a sign and one hat's worth of headroom: what gives way to what.
+  {
+    const car = createTaxiMesh();
+    const named = (n) => car.group.getObjectByName(n);
+    const shown = (n) => { let o = named(n); let on = Boolean(o); for (; o; o = o.parent) on &&= o.visible; return on; };
+    const roof = ['taxi-part-goose', 'taxi-part-disco-ball', 'taxi-part-sombrero'];
+    const bare = roof.every((n) => !shown(n));
+    const signAt = car.sign?.anchor.position.x;
+    const sign = car.sign?.anchor;
+    car.setParts({ goose: 0, disco: 1, sombrero: 1 });
+    const ball = named('taxi-part-disco-ball');
+    const lean = new THREE.Vector3(0, 1, 0).transformDirection((car.group.updateMatrixWorld(true), ball.matrixWorld));
+    const ballAt = ball.getWorldPosition(new THREE.Vector3());
+    check('the mirror ball leans back off the roof, and the taxi sign keeps its place',
+      shown('taxi-part-disco-ball') && lean.x < -0.3 && ballAt.x < -0.8 && (!sign || (sign.visible && Math.abs(sign.position.x - signAt) < 1e-6)),
+      `ball at ${ballAt.x.toFixed(2)}, leaning ${lean.x.toFixed(2)}`);
+    const onBall = named('taxi-part-sombrero').parent === ball.parent;
+    car.setParts({ goose: 1, disco: 0, sombrero: 1 });
+    const all = shown('taxi-part-goose') && !shown('taxi-part-disco-ball') && shown('taxi-part-sombrero');
+    const onGoose = named('taxi-part-sombrero').parent === named('taxi-part-goose-head').parent;
+    car.setParts({ goose: 0, disco: 0, sombrero: 1 });
+    const onRoof = named('taxi-part-sombrero').parent === car.group;
+    car.setParts({ cham: 1 });
+    const shell = car.group.children.find((m) => m.geometry?.attributes.color);
+    const paints = [0, 1, 2, 3, 4].map((n) => { car.setCoat(n); return String(Array.from(shell.geometry.attributes.color.array.slice(0, 300), (v) => v.toFixed(2))); });
+    // Smooth, not faceted (Tyler, 2026-12-04). `bakeColor` flattens, so a builder that forgets to soften
+    // after it looks right in the code and shows facets in the garage. The mirror ball is meant to have them.
+    car.setParts({ glove: 1, magnet: 1, eject: 1, goose: 1, disco: 0, sombrero: 1 });
+    // The seat up on its spring: sat down, the coil is squeezed flat, and its normals with it.
+    car.setSeat({ up: 0.9 });
+    const faceted = [];
+    car.group.traverse((m) => {
+      if (!/^taxi-part-(glove|magnet|seat|goose|sombrero)/.test(m.name) || !m.geometry) return;
+      const was = m.geometry.attributes.normal;
+      const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
+      let off = 0;
+      for (let i = 0; i < was.count; i++) if (was.getX(i) * soft.getX(i) + was.getY(i) * soft.getY(i) + was.getZ(i) * soft.getZ(i) < 0.97) off += 1;
+      if (off / was.count > 0.1) faceted.push(`${m.name} ${Math.round(off / was.count * 100)}%`);
+    });
+    car.setParts({ goose: 0, eject: 1, sombrero: 1 });
+    const onSeat = named('taxi-part-sombrero').parent === named('taxi-part-seat').parent;
+    check('the street parts are smooth, not faceted', faceted.length === 0, faceted.join(', '));
+    check('the sombrero goes on whatever is on the roof: the goose, the ball, the seat, or the roof itself',
+      bare && all && onGoose && onBall && onSeat && onRoof);
+
+    // What the glove and the magnet are bolted down by (Tyler, 2026-12-25). Posed every way the street poses
+    // them: the coil has to start in its collar and end in the cuff, and miss the ram bar's rails between.
+    const pointsOf = (n) => {
+      const m = named(n); car.group.updateMatrixWorld(true);
+      const inv = car.group.matrixWorld.clone().invert().multiply(m.matrixWorld);
+      const { position } = m.geometry.attributes;
+      return Array.from({ length: position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(inv));
+    };
+    let loose = 0; let clipped = 0; let broken = 0;
+    for (const barOn of [0, 1]) for (const cock of [0, 0.5, 1]) for (const out of [0, 0.5, 1]) for (const aim of [-0.82, 0, 0.82]) {
+      if (cock && out) continue;
+      car.setParts({ glove: 1, bar: barOn });
+      car.setGlove(out, { sway: 0.1, nod: 0.1, push: 0, aim, cock });
+      const wire = pointsOf('taxi-part-glove-spring');
+      if (wire.some((v) => !Number.isFinite(v.x + v.y + v.z))) { broken += 1; continue; }
+      const cuff = named('taxi-part-glove-fist').getWorldPosition(new THREE.Vector3()).divideScalar(car.group.scale.x);
+      const seat = new THREE.Vector3(1.8, 1.33, 0);
+      if (Math.min(...wire.map((v) => v.distanceTo(seat))) > 0.3 || Math.min(...wire.map((v) => v.distanceTo(cuff))) > 0.3) loose += 1;
+      // The hoop's opening: rails at 1.02 and 1.54, uprights 0.4 either side, all about x 1.96.
+      if (barOn && wire.some((v) => Math.abs(v.x - 1.96) < 0.05 && (v.y < 1.067 || v.y > 1.478 || Math.abs(v.z) > 0.35))) clipped += 1;
+    }
+    check('the glove\'s spring runs from its plate on the hood to the cuff, and through the ram bar without touching it',
+      broken === 0 && loose === 0 && clipped === 0, `${broken} broken, ${loose} loose, ${clipped} clipping`);
+    car.setParts({ glove: 1, bar: 0, magnet: 0 });
+    const top = () => Math.max(...pointsOf('taxi-part-glove-plate').map((v) => v.y));
+    const flat = top();
+    car.damage.setHood(0.45); const sprung = top();
+    car.setParts({ glove: 1, bar: 1, magnet: 1 });
+    car.damage.setHood(0.45); car.damage.setBoot(0.6);
+    const tied = Math.abs(top() - flat) < 1e-6 && !shown('taxi-hood-hinge') && !shown('taxi-boot-hinge');
+    car.damage.setHood(null); car.damage.setBoot(null);
+    check('the glove\'s plate goes up with a sprung hood; the ram bar ties the hood down, and the magnet the trunk',
+      sprung > flat + 0.2 && tied, `plate top ${flat.toFixed(2)}, ${sprung.toFixed(2)} sprung`);
+    check('chameleon paint comes in different colours each shift', new Set(paints).size === 5, `${new Set(paints).size} of 5 differ`);
   }
 
   const { group } = createTaxiMesh();
@@ -13747,8 +14213,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 41,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 6 garage parts)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 56,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 20 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
@@ -14065,6 +14531,36 @@ function rideToPickup() {
       if (n.dot(mid.clone().sub(best)) <= 0) inward += 1;
     }
     check('every face of the Santa hat\'s cone faces outwards', faces > 100 && inward === 0, `${faces} faces, ${inward} wound inside out`);
+    // A sombrero takes the Santa hat's place, and its crown has to hide the sign: left forward, the sign
+    // came 0.21 out through the front of it.
+    if (dressed.sign) {
+      const beside = dressed.sign.anchor.position.x;
+      dressed.setParts({ sombrero: 1 });
+      dressed.group.updateMatrixWorld(true);
+      const straw = dressed.group.getObjectByName('taxi-part-sombrero');
+      const side = straw.material.side;
+      straw.material.side = THREE.DoubleSide;
+      const axis = straw.getWorldPosition(new THREE.Vector3());
+      const ray = new THREE.Raycaster();
+      let out = 0; let tested = 0;
+      for (const part of dressed.sign.parts) {
+        const at = part.geometry.attributes.position;
+        for (let i = 0; i < at.count; i++) {
+          const v = new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(part.matrixWorld);
+          if (v.y < axis.y + 0.1) continue; // behind the brim
+          const from = axis.clone().setY(v.y);
+          const far = v.distanceTo(from);
+          if (far < 1e-3) continue;
+          tested += 1;
+          ray.set(from, v.clone().sub(from).normalize());
+          out = Math.max(out, far - (ray.intersectObject(straw, false)[0]?.distance ?? 0));
+        }
+      }
+      straw.material.side = side;
+      dressed.setParts({ sombrero: 0 });
+      check('the roof sign stays inside a sombrero worn at the holidays, and goes back beside the Santa hat',
+        tested > 10 && out < 1e-3 && dressed.sign.anchor.position.x === beside, `${out.toFixed(2)} out over ${tested} points`);
+    }
     // The band clears the roof sign's trim along the car (both in car-local units, before TAXI_SCALE).
     if (dressed.sign) {
       dressed.group.updateMatrixWorld(true);
@@ -19475,7 +19971,7 @@ let chopperOrder; // likewise
     // The checkpoint getaway (`?getaway=classic`) for everything down to the heat chase's own block:
     // the fleet's driving, the roadblocks and the arrest are shared, and measured on this one.
     setGetawayMode('classic');
-    const runEvent = ({ delivered = 5, carrying = false, cooldown = null } = {}) => {
+    const runEvent = ({ delivered = 5, carrying = false, cooldown = null, slip } = {}) => {
       const s2 = new THREE.Scene();
       const t2 = createTraffic(makeRng(seed + 44), s2, 10, 18);
       const f2 = createFareSystem(makeRng(seed + 55), s2);
@@ -19483,7 +19979,7 @@ let chopperOrder; // likewise
       f2.state.delivered = delivered;
       const boarded = [];
       const rob = createRobbery({
-        site: bank, taxi: t2.taxi, fares: f2, traffic: t2, onBoard: (fare) => boarded.push(fare),
+        site: bank, taxi: t2.taxi, fares: f2, traffic: t2, onBoard: (fare) => boarded.push(fare), slip,
       });
       if (cooldown !== null) rob.state.since = cooldown;
       // Stand the taxi on the bank's doorstep rather than driving it there: what is under test is
@@ -20756,6 +21252,22 @@ let chopperOrder; // likewise
           got.includes('delivered') && hf.state.money - before === 150 && !hr.state.active,
           `$${hf.state.money - before}`);
       }
+    }
+    {
+      // The chameleon paint: a quarter of the clock out of sight takes half the heat.
+      const { gearFor } = await import('../src/game/upgrades.js');
+      const SLIP = gearFor({ cham: true }).slip;
+      const { rob: hr, traffic: ht, boarded: [r] } = runEvent({ slip: () => SLIP });
+      const step = (secs, d) => {
+        for (let f = 0; f < secs * 60; f++) {
+          ht.policeCars.forEach((c, k) => { c.x = ht.taxi.x + d + k; c.z = ht.taxi.z; });
+          hr.update(1 / 60);
+        }
+      };
+      step(3, 10);
+      step(HEAT_COOL / 4, 1000);
+      check('the chameleon paint cools the getaway at its own rate', Boolean(r?.hot)
+        && Math.abs(r.heat - (1 - SLIP / 4)) < 0.02, `${r?.heat?.toFixed(2)} at ${SLIP}x`);
     }
   }
 }
@@ -24433,6 +24945,12 @@ let chopperOrder; // likewise
   check('timed shifts: an errand stops the break\'s countdown, and a rider carried over it counts to the next shift',
     outcome === 'cleared' && carried === 2 && Math.abs(before - after) < 1e-9 && w.breakLeft(200) === 0,
     `break ${before.toFixed(1)}s left before a 60s errand, ${after.toFixed(1)}s after, ${carried} counted`);
+
+  const black = BEATS.down + BEATS.title + BEATS.count;
+  check('timed shifts: a cleared shift stops on black with its count finished, and the street comes back',
+    w.state.last === 1 && shiftDoneScale(0) === 1 && shiftDoneScale(BEATS.down) === 0 && shiftDoneScale(black + BEATS.read) === 0
+    && shiftDoneCount(BEATS.down) === 0 && shiftDoneCount(black) === 1 && shiftDoneScale(TOTAL_MS) === 1 && TOTAL_MS < 3500,
+    `${w.state.last} fare, ${TOTAL_MS} ms`);
 
   let shift = 2;
   let on = true;

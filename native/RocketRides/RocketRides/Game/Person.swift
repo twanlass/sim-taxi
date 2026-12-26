@@ -15,6 +15,8 @@ let HIGHLIGHT_EMISSIVE = 0.3
 private let SLEEVE_TINT = 0.28
 private let SHOULDER_Y = 2.25
 private let HIP_Y = 1.15
+/// How far the hips are over the feet, standing: where the rider magnet holds a figure (Magnet.swift).
+let PERSON_HIP = HIP_Y * PERSON_SCALE
 private let LEG_LEN = 1.15
 private let ARM_LEN = 1.0
 private let THIGH_LEN = LEG_LEN / 2
@@ -713,6 +715,29 @@ final class Person {
     }
 
     /// The dive out of the taxi's way (game/scatter.js): "fly", "down", then "rise".
+    /// Dancing on the spot, for the mirror ball going past (Disco.swift): two beats a second, one arm
+    /// thrown up across the body and then the other, the hips going the other way, and a spin every
+    /// eighth beat.
+    func dance(_ t: Double) {
+        let beat = t * 2
+        let bar = beat.rounded(.down)
+        let k = beat - bar
+        let hit = sin(min(1, k * 2.4) * Double.pi / 2)
+        let s: Double = bar.truncatingRemainder(dividingBy: 2) != 0 ? 1 : -1
+        armL.rotation = T3Vec(s < 0 ? -2.75 * hit : -0.35, 0, -0.35 - (s < 0 ? 0.3 : 0.55))
+        armR.rotation = T3Vec(s > 0 ? -2.75 * hit : -0.35, 0, 0.35 + (s > 0 ? 0.3 : 0.55))
+        let dip = sin(k * Double.pi)
+        legL.rotation = T3Vec(-0.35 * dip, 0, -0.16 - 0.1 * s)
+        legR.rotation = T3Vec(-0.35 * dip, 0, 0.16 - 0.1 * s)
+        bend(0.65 * dip, 0.65 * dip, -0.2, -0.2)
+        chest.rotation = T3Vec(0, 0.35 * s * hit, 0.2 * s * hit)
+        let spin = bar.truncatingRemainder(dividingBy: 8) == 7 ? k * k * (3 - 2 * k) * Double.pi * 2 : 0
+        group.rotation = T3Vec(0, 0.3 * s * hit + spin, 0)
+        group.position = T3Vec(0.09 * s * hit, 0.12 * abs(sin(k * Double.pi)), 0)
+        group.setScalar(1)
+        hang()
+    }
+
     func dive(_ phase: String, _ k: Double = 0) {
         let e = { (t: Double) in t * t * (3 - 2 * t) }
         var pitch: Double, arms: Double, thighs: Double, lift: Double

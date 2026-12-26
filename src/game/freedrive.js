@@ -140,6 +140,29 @@ const DRIFT_HOLD_KICK_DEG = 30;
 // corner inside 0.2s, so the stick had stopped asking for a turn by the time a hold qualified and
 // no drift started at all (2.2 units slid against 4.0 on plain grip). The U-turn's tap-tap is kept:
 // a second press within `UTURN_WINDOW` of a tap starts the drift and the half turn at once.
+/**
+ * The chrome wheels' power slide (shop part `tyres`; Tyler, 2026-12-24: "maybe these tires let you do
+ * mario kart esque power slides", then "love this so much" of the shape it took). Every taxi's drift
+ * pays one kick. With the wheels on, a handbrake held on past `DRIFT_HOLD_MIN` keeps charging it, in
+ * three steps shown by the sparks off the rear wheels (game/slidesparks.js), and the gas pays the step
+ * it had reached. `at` is seconds of charge, and a slide
+ * only lasts as long as there is sideways speed to spend. So a corner at the gas pedal's speed is worth
+ * the first step, one at Loco the second, and the third takes swinging it back the other way; `margin` and `carry` multiply the kick's speed over the
+ * Loco top and how long it holds. Mostly the time: a tier-1 kick is already 1.4 times Loco, and much
+ * past that the next corner arrives before the player does.
+ *
+ * Only a car that is really going sideways charges (`DRIFT_CHARGE_SLIP`, or its nose still swinging). A
+ * brake held down a straight holds its speed too, and would otherwise be a free full charge. On ice
+ * (`driftIce`) that is a car whose course is still coming round to the stick (`ICE_CORNERING`).
+ */
+export const DRIFT_CHARGE = Object.freeze({
+  at: [0.25, 0.5, 0.8], margin: [1, 1.15, 1.3, 1.5], carry: [1, 1.4, 1.9, 2.5],
+});
+const DRIFT_CHARGE_SLIP = 2;    // u/s sideways
+// The wheels carve while they are held, too: sideways grip in u/s², against `driftHoldGrip`'s 18. A stock
+// slide off a 24 u/s corner needs 16 units of road to come round, and filmed on a real street it was into
+// the far wall half a second in, with the charge barely blue. At this it needs 9, which is the street.
+const DRIFT_CHARGE_GRIP = 32;
 const DRIFT_HOLD_MIN = 0.2;  // a pad button's quick tap is ~0.1s
 // The slide itself (`driftIce`, the default; Tyler, 2026-12-25: "the drift isn't a drift (the car comes
 // to a stop vs like mario kart where you're sort of on ice)"). Measured on street corners before it: a
@@ -166,7 +189,8 @@ const ICE_EASE = 0.3;                       // radians from the stick's heading 
 const ICE_NOSE = 11;                        // how fast the tail swings out, per second
 const ICE_SCRUB = 1;                        // u/s²
 const ICE_GRAZE = 0.8;                      // share of the speed that ran along the wall: within 37° of it
-// The course this far from the stick is still cornering: off both pedals, that is what keeps a slide going.
+// The course this far from the stick is still cornering, which is what charges the chrome wheels. The
+// slide down the straight after it does not, or the third step would be free on every street.
 const ICE_CORNERING = 0.1;
 // ...and this far before the tail swings across to the other side: a thumb's wobble is not a new corner.
 const ICE_SWAP = 0.2;
@@ -614,7 +638,7 @@ export const FREE_TUNING = Object.freeze({
 export const PAD_STEER = Object.freeze({});
 
 /** A taxi with nothing fitted: every multiplier 1 (see `gear` on `createFreeDrive`). */
-const STOCK = Object.freeze({ top: 1, pull: 1, grip: 1, circle: 1 });
+const STOCK = Object.freeze({ top: 1, pull: 1, slide: false });
 
 /**
  * The slowest speed a full turn outruns the tyres at, in u/s, or `Infinity` if it never does below
@@ -1232,7 +1256,7 @@ export function magnet(yaw, assist = ASSIST) {
  *                  that tail is for the rules (a crash still counts as a boosted one), not the speed
  * @param gasHeld   () => boolean — the gas pedal is down (`gasPedal` only; Loco has its own button)
  * @param gear      () => the parts fitted at the garage, as multipliers on `tune` (`gearFor` in
- *                  game/upgrades.js): top speed, pull, grip and turning circle. Kept apart from `tune`
+ *                  game/upgrades.js): top speed and pull, and whether the wheels charge a slide (`DRIFT_CHARGE`). Kept apart from `tune`
  *                  so the Drive panel's sliders and saved values stay the stock car's
  * @param tune      the live numbers, a `FREE_TUNING` shape (default: a fresh copy of it)
  */
@@ -1390,6 +1414,9 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   let swept = 0;
   let kickV = 0;
   let kickLeft = 0;
+  // The power slide: seconds charged this drift, on the chrome wheels (`DRIFT_CHARGE`).
+  let charge = 0;
+  const chargeLevel = () => DRIFT_CHARGE.at.filter((at) => charge >= at).length;
   // Where the last kick ran out on its own (`taxi.travelled`), or null; and whether this crossing has
   // launched already — one crossing, one jump.
   let kickSpentAt = null;
@@ -1966,9 +1993,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // speed that turns it is `top · sqrt(r / turnTop)`.
     const alpha = Math.abs(wrap(heading - yaw));
     const r = alpha > 1e-3 ? d / (2 * Math.sin(Math.min(alpha, Math.PI / 2))) : Infinity;
-    // (`gear().circle`: the garage's wheels turn a smaller one, so they take the same arc faster.)
-    const circleR = r / gear().circle;
-    const vmax = circleR <= tune.turnTight ? PILOT_MIN_V : top * Math.sqrt(circleR / Math.max(tune.turnTop, 1e-3));
+    const vmax = r <= tune.turnTight ? PILOT_MIN_V : top * Math.sqrt(r / Math.max(tune.turnTop, 1e-3));
     debug.pilot = { ax, az, hold: false, r, vmax, scrub: speed > vmax, lane: { ax: c.ax, az: c.az, bx: c.bx, bz: c.bz }, owning: true,
       ...(opening.cands ? { offset: shift, cands: opening.cands.map((k) => ({ off: k.off, ok: k.ok, wall: k.wall, line: k.line,
         blocker: k.blocker ? { x: k.blocker.x, z: k.blocker.z } : null })) } : {}) };
@@ -2137,8 +2162,11 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     if (taxi.hopFrom != null) {
       v = Math.max(taxi.v, archV);
       drifting = false;
+      charge = 0;
       giveBack = 0;
       tapDebt = 0;
+      taxi.slideLevel = 0;
+      taxi.slideCharging = false;
       uturnLeft = 0;
       detentAt = null;
       spin = 0;
@@ -2237,8 +2265,11 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       // `kickPower` scales the kick's margin over the Loco top (0 = no faster than Loco) and
       // `kickTime` its carry (Tyler, 2026-12-05: "The drift combo kick is a little too strong in
       // joystick mode. Add to cook panel so I can tune it"; the 🎛 panel's Drift kick rows).
-      kickV = top * (1 + (DRIFT_CHAIN.exit[chainTier - 1] - 1) * (tune.kickPower ?? 1));
-      kickLeft = DRIFT_CHAIN.carry[chainTier - 1] * (tune.kickTime ?? 1);
+      const level = chargeLevel();
+      charge = 0;
+      kickV = top * (1 + (DRIFT_CHAIN.exit[chainTier - 1] - 1) * (tune.kickPower ?? 1) * DRIFT_CHARGE.margin[level]);
+      kickLeft = DRIFT_CHAIN.carry[chainTier - 1] * (tune.kickTime ?? 1) * DRIFT_CHARGE.carry[level];
+      taxi.kickCharge = level;
       v = Math.max(v, kickV);
       taxi.driftTier = chainTier;
       taxi.drifts = (taxi.drifts ?? 0) + 1;
@@ -2335,6 +2366,11 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       if (to > sp && sp > 1e-3) { v *= to / sp; slip *= to / sp; }
       if (to >= giveBack) giveBack = 0;
     }
+    if (!drifting) charge = 0;
+    else if (fitted.slide && hold && taxi.braking && uturnLeft <= 0 && clock - brakeDownAt >= tune.driftHoldMin
+      && (asking || (!ice && Math.abs(slip) > DRIFT_CHARGE_SLIP))) charge += dt;
+    taxi.slideLevel = chargeLevel();
+    taxi.slideCharging = charge > 0;
     if (drifting && !hold) {
       unwind = asking ? 0 : unwind + dt;
       if (v < DRIFT_END_V || backing) {
@@ -2351,7 +2387,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     if (kickLeft > 0 && !held) v = Math.max(v, kickV);
     laneEase = Math.min(1, laneEase + dt / PILOT_EASE);
     const speed = Math.max(Math.abs(v), tune.turnFloorV);
-    const circle = Math.max(tune.turnTight, tune.turnTop * (speed / Math.max(top, 1e-3)) ** 2) * fitted.circle;
+    const circle = Math.max(tune.turnTight, tune.turnTop * (speed / Math.max(top, 1e-3)) ** 2);
     // (The turn rate is the speed's size, so a reversing car steers too — and a stopped one still not.)
     const rateCap = Math.min(TURN_MAX, speed / circle) * (drifting ? tune.driftTurn : 1);
     let wantSpin = 0;
@@ -2518,7 +2554,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       // handbrake is what keeps the tail out, and letting go is what hooks it up.
       if (!taxi.braking) driftT += dt;
       const bite = Math.min(1, driftT / Math.max(tune.driftGripRamp, 1e-3)) ** 2;
-      const grip = tune.driftHoldGrip + (tune.latGrip * fitted.grip - tune.driftHoldGrip) * bite;
+      const loose = fitted.slide ? Math.max(tune.driftHoldGrip, DRIFT_CHARGE_GRIP) : tune.driftHoldGrip;
+      const grip = loose + (Math.max(tune.latGrip, loose) - loose) * bite;
       const sp = Math.hypot(v, slip);
       slip -= Math.sign(slip) * Math.min(Math.abs(slip), grip * dt);
       v = Math.sign(v || 1) * Math.sqrt(Math.max(0, sp * sp - slip * slip));
@@ -2526,7 +2563,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       // The catch thins out with speed (`CATCH_TOP`).
       const fast = Math.min(1, Math.abs(v) / Math.max(top, 1e-3));
       const caught = tune.slipCatch * Math.max(0, 1 + ((tune.catchTop ?? 1) - 1) * fast);
-      const grip = drifting ? tune.driftGrip : tune.latGrip * fitted.grip + caught * Math.abs(slip);
+      const grip = drifting ? tune.driftGrip : tune.latGrip + caught * Math.abs(slip);
       slip -= Math.sign(slip) * Math.min(Math.abs(slip), grip * dt);
     }
     if (drifting && !icy) v = Math.max(0, v - DRIFT_SCRUB * dt);

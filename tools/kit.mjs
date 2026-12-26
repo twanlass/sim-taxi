@@ -60,6 +60,82 @@ await page.evaluate(async () => {
   holder.add(person.group);
   window.__taxi.scene.add(holder);
 });
+// The garage's parts for the taxi (geometry/taxi.js `buildUpgrades`) are a triangle of nothing until they
+// are bought, and the hood takes a hole for the motor. All four are put on once, so the hidden
+// meshes hold their shapes, and taken off again; the hood with the hole stays as `taxi-bonnet-cut`,
+// hidden beside the plain one, since the app shows and hides nodes (Game/TaxiParts.swift).
+await page.evaluate(() => {
+  const { traffic, scene } = window.__taxi;
+  const on = (n) => traffic.setTaxiParts({ bar: n, engine: n, tyres: n, cham: 0 });
+  on(1);
+  const plain = scene.getObjectByName('taxi').getObjectByName('taxi-bonnet-chequer');
+  const cut = plain.clone();
+  on(0);
+  if (cut.geometry === plain.geometry) throw new Error('kit: the hood has no cut for the motor');
+  cut.name = 'taxi-bonnet-cut';
+  cut.visible = false;
+  plain.parent.add(cut);
+});
+// The rest of the shop's parts (Game/PartsMesh.swift), the same way. The sombrero goes on first, by itself:
+// it hangs off whatever is on the roof, and the app wants it on the bare one. Two things differ from the
+// web's: the glove's coil, the seat's and the goose's neck are put back straight, as they are built, since the app
+// bends them itself, and an arc's eight bolts are a node each, where the web draws a run of one geometry.
+await page.evaluate(async () => {
+  const { traffic, scene, magnet, ejector } = window.__taxi;
+  const { gloveSpringGeometry } = await import('/src/geometry/boxingglove.js');
+  const { seatSpringGeometry } = await import('/src/geometry/ejectorseat.js');
+  const { gooseNeckGeometry } = await import('/src/geometry/rooftoys.js');
+  const { markEmissive } = await import('/src/game/bloom.js');
+  const taxi = scene.getObjectByName('taxi');
+  const all = { glove: 1, magnet: 1, eject: 1, goose: 1, disco: 1 };
+  const none = Object.fromEntries(Object.keys({ ...all, sombrero: 1 }).map((k) => [k, 0]));
+  traffic.setTaxiParts({ ...none, sombrero: 1 });
+  traffic.setTaxiParts({ ...none, ...all });
+  traffic.setTaxiParts(none);
+  const hat = taxi.getObjectByName('taxi-part-sombrero');
+  if (hat.parent !== taxi) throw new Error('kit: the sombrero is not on the roof');
+  for (const [name, make] of [['taxi-part-glove-spring', gloveSpringGeometry], ['taxi-part-seat-spring', seatSpringGeometry],
+    ['taxi-part-goose-neck', gooseNeckGeometry]]) {
+    const bent = taxi.getObjectByName(name).geometry;
+    const straight = make();
+    if (bent.attributes.position.count !== straight.attributes.position.count) throw new Error(`kit: ${name} is not fitted`);
+    for (const k of ['position', 'normal']) bent.attributes[k].array.set(straight.attributes[k].array);
+  }
+  for (const arc of [magnet.zap, magnet.beam]) {
+    const { boltLength } = arc.geometry.userData;
+    const { index } = arc.geometry;
+    if (!boltLength || index.count % boltLength) throw new Error(`kit: ${arc.name} has no bolts`);
+    for (let n = 0; n * boltLength < index.count; n++) {
+      // Its own vertices only: the arc's eight are laid one after another, so a bolt is a run of them.
+      const run = Array.from(index.array.subarray(n * boltLength, (n + 1) * boltLength));
+      const from = Math.min(...run);
+      const to = Math.max(...run) + 1;
+      const bolt = new arc.constructor(new arc.geometry.constructor(), arc.material);
+      for (const [k, a] of Object.entries(arc.geometry.attributes)) {
+        bolt.geometry.setAttribute(k, new a.constructor(a.array.slice(from * a.itemSize, to * a.itemSize), a.itemSize));
+      }
+      bolt.geometry.setIndex(run.map((i) => i - from));
+      bolt.name = `${arc.name}-${n}`;
+      bolt.position.copy(arc.position);
+      bolt.visible = false;
+      markEmissive(bolt, 'flame');
+      arc.parent.add(bolt);
+    }
+    arc.removeFromParent();
+  }
+  // The mirror ball's shader reads its tiles' color itself, so its material says it has none. The app
+  // paints each tile by rewriting that color, and has to be told to draw it.
+  taxi.getObjectByName('taxi-part-disco-ball').material.vertexColors = true;
+  // The ejected rider's flame hangs off whoever is flying, and off nobody until then.
+  const flame = ejector.flame[0].parent;
+  flame.visible = false;
+  scene.add(flame);
+  // The air behind them has no shape until somebody flies. The app lays it out itself, by the order of its
+  // corners, so any triangles will do here as long as they are triangles.
+  const { position } = ejector.stream.geometry.attributes;
+  for (let i = 0; i < position.count; i++) position.setXYZ(i, Math.floor(i / 5), i % 5, (i % 5) ** 2 * 0.1);
+  ejector.stream.geometry.computeVertexNormals();
+});
 // A café table on the square swaps its geometry for one without stools once it is hit (`spent` in
 // game/streetprops.js). The app shows and hides nodes, so each gets the bare table beside it, hidden.
 await page.evaluate(async () => {

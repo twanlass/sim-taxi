@@ -140,11 +140,11 @@ const RISE_PITCH = 0.6;
 // geometry/taxi.js for the exhaust. The clearance on top of it covers the curtain's own 0.08.
 const NOSE_BEHIND = 0.25;
 // The nose got longer than that half-length: the body's bumper reaches 2.30 and the garage's ram bar
-// 2.55, which stood 0.3 out through the shut door (Tyler, 2026-12-24). So the car stands back by whatever
-// `taxi.noseReach` says it needs to have this much clear, up to the room there is: at 0.45 the back bumper
+// 2.59, which stood 0.3 out through the shut door (Tyler, 2026-12-24). So the car stands back by whatever
+// `taxi.noseReach` says it needs to have this much clear, up to the room there is: at 0.46 the back bumper
 // is in the back wall, behind the car where the door does not show it.
 export const NOSE_GAP = 0.12;
-const SET_BACK_MAX = 0.45;
+const SET_BACK_MAX = 0.46;
 /** How far short of the exit path's start a car reaching `noseReach` ahead of its middle has to stand. */
 export const standBack = (noseReach = 0) => Math.min(SET_BACK_MAX,
   Math.max(0, noseReach + NOSE_GAP - TAXI_TAILPIPE_BACK - NOSE_BEHIND));
@@ -757,6 +757,24 @@ export function createOpening({
   }
 
   /**
+   * A visit just begun with `enter`, cut to the shop: the drive in and the door coming down are
+   * skipped, and everything from the shut door on is the visit's own. For the off-duty Shop
+   * button, behind its cut to black (main.js `jumpToShop`).
+   */
+  function goInside() {
+    if (phase !== 'enter') return false;
+    sIn = inPath.total;
+    opened = 1;
+    mounted = true;
+    climbed = true;
+    phase = 'shut';
+    clock = DOOR_SHUT;
+    controller.focusOn(doorAim.x, doorAim.z, DOOR_ZOOM, 999, aspect());
+    update(0);
+    return true;
+  }
+
+  /**
    * Land the whole thing instantly: door up, taxi in traffic, camera untouched. `?vignette=off`
    * calls it the moment the module is built, which is the skip — deliberately routed through the
    * same handover the real sequence uses, because a skip that reached the game any other way would
@@ -810,7 +828,7 @@ export function createOpening({
   }
 
   return {
-    update, frameCamera, holdsCamera, settle, skip, enter, cutToDoor,
+    update, frameCamera, holdsCamera, settle, skip, enter, goInside, cutToDoor,
     /** The ground point the approach lands on: the door, aimed at its own height. */
     doorAt: () => doorAim,
     /** The run's own opening is still playing. A repair visit is not this — see `visiting`. */

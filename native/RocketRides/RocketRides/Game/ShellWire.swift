@@ -89,8 +89,9 @@ final class ShellWire {
     }
     var onCue: ((Cue) -> Void)? = nil
 
-    // Counters main.js keeps beside the taxi's (L9537-9585): `driftsPaid`.
+    // Counters main.js keeps beside the taxi's (L9537-9585): `driftsPaid`, `spinKicksFelt`.
     private var driftsPaid = 0
+    private var spinKicksFelt = 0
 
     init(game: Game, garage: GarageSite?, burger: LotSite?) {
         self.game = game
@@ -122,7 +123,7 @@ final class ShellWire {
         // The other lands main.js makes: the Stuntman (L3389) and the post box and the hot dog cart
         // (L3409) through Game/SmashPay.swift, which calls `landCombo` here; Big Air and Crushin' It
         // through CrashWire's `onTaxiLand`, in main.js's order.
-        driftsPaid = game.traffic.taxi.drifts
+        rebaseline()
     }
 
     private func buildTutorial(_ project: @escaping (Double, Double, Double) -> SIMD2<Double>) {
@@ -226,17 +227,30 @@ final class ShellWire {
 
     // MARK: Each step
 
-    /// After `traffic.update` (L9537-9585): the drift's exit kick pays its tier.
+    /// After `traffic.update` (L9537-9585): the drift's exit kick pays its tier, and it and the
+    /// U-turn's kick each bark fire out of the exhaust.
     func afterTraffic() {
         let taxi = game.traffic.taxi
+        let over = game.fares?.state.gameOver ?? false
+        if taxi.spinKicks > spinKicksFelt {
+            spinKicksFelt = taxi.spinKicks
+            if !over { game.fx?.flames.bark(taxi) }
+        }
         if taxi.drifts > driftsPaid {
             driftsPaid = taxi.drifts
-            if !(game.fares?.state.gameOver ?? false) { landCombo("drift", taxi.driftTier) }
+            if !over {
+                landCombo("drift", taxi.driftTier)
+                game.parts?.driftKick()
+                game.fx?.flames.bark(taxi)
+            }
         }
     }
 
     /// The flow's `taxiRebaseline` reset step: the counters start again from the taxi's.
-    func rebaseline() { driftsPaid = game.traffic.taxi.drifts }
+    func rebaseline() {
+        driftsPaid = game.traffic.taxi.drifts
+        spinKicksFelt = game.traffic.taxi.spinKicks
+    }
 
     /// main.js L9334-9336 (the latch), L9728 (the tutorial), L9895-9925 (the depot's line and the
     /// order talk), and `driveThruSpeaker` (L8202).
