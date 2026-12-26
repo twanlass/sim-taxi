@@ -2331,6 +2331,8 @@ export function createFareSystem(rng, scene, {
    *
    * `hold` is the robber: they get to the kerb and stop there rather than fading, and this returns
    * a handle on the figure (null otherwise) that the arrest poses and lets go of — game/arrest.js.
+   *
+   * `own` is false for a rider leaving a robo-taxi, which has none of the taxi's parts.
    */
   function beginExit(slot, target, taxiCar, { hold = false, own = true } = {}) {
     place(slot.passenger, target.i, target.j);

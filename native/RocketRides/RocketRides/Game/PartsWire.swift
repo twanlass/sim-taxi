@@ -95,6 +95,15 @@ final class PartsWire {
         game.setTaxiFit(TaxiFit(bar: rig.has("bar"), engine: rig.has("engine"), tyres: rig.has("tyres"), cham: rig.has("cham")))
     }
 
+    /// The garage's lift: `ids` on the drawn taxi, the glove out where it can be seen, and nothing the car
+    /// drives by. `wear` puts back what is really fitted.
+    func tryOn(_ ids: PartLevels) {
+        rig.fitted = ids
+        rig.gloveOut = 0
+        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
+        game.setTaxiFit(TaxiFit(bar: rig.has("bar"), engine: rig.has("engine"), tyres: rig.has("tyres"), cham: rig.has("cham")))
+    }
+
     // MARK: The frame
 
     /// After the traffic and before the collisions, which leave a punched car alone.

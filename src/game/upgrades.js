@@ -1,9 +1,11 @@
 /**
  * The garage shop's stock: what each part costs, what it does, which ones this taxi has, and which
- * four are on the invoice.
+ * are for sale this break.
  *
- * **Every break offers two useful parts and two fun ones, and a paid roll of the dice for another
- * four** (Tyler, 2026-12-24). Each is a **single buy** that changes the taxi and is on it for the rest
+ * **Every break offers three parts, two useful and one fun, and one sealed pack with two more in it**
+ * (Tyler, 2026-12-25: "start with 3 cards plus repair and have the pack unlock two more added to the
+ * existing cards"). It was four parts and a paid roll of the dice for another four, which is still what
+ * the classic menus sell (`pack: false`). Each is a **single buy** that changes the taxi and is on it for the rest
  * of the run: there are no levels. It replaced four fixed rows of three levels each, which sold every
  * player the same things in the same order (docs/gameplay-history.md).
  *
@@ -26,23 +28,33 @@
 
 export const REPAIR_ID = 'repair';
 /**
- * `does` is the invoice's two short lines. `built` is whether the part works on the street yet: the
+ * `does` is the invoice's two short lines, and `about` the back of the card. `built` is whether the part works on the street yet: the
  * offer only draws from those, so nothing is sold that does nothing. **Prices are a first guess.**
  * `spot` is a place on the taxi with room for one part (Tyler, 2026-12-25: "One at a time" on the back of the
  * roof; the trunk works the same way, for the magnet and the ejector seat). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
  * invoice calls that. A part that was replaced is for sale again.
  */
 export const PARTS = Object.freeze([
-  { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 120, does: ['Bumps cost', 'half the HP'], built: true },
-  { id: 'engine', name: 'Hot rod motor', kind: 'useful', cost: 180, does: ['Faster gas,', 'faster Loco'], built: true },
-  { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 120, does: ['Hold a drift,', 'bigger boost'], built: true },
-  { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 200, does: ['Punches cars', 'out of the way'], built: true },
-  { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 200, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet', built: true },
-  { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 150, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector', built: true },
-  { id: 'cham', name: 'Chameleon', kind: 'fun', cost: 150, does: ['Cops lose you', 'twice as fast'], built: true },
-  { id: 'goose', name: 'Roof goose', kind: 'fun', cost: 90, does: ['Its squawk', 'stuns cops'], spot: 'roof', short: 'goose', built: true },
-  { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 60, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco', built: true },
-  { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 60, does: ['A very', 'big hat'], built: true },
+  { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 120, does: ['Bumps cost', 'half the HP'],
+    about: 'Small hits cost half the HP. A big crash still wrecks you.', built: true },
+  { id: 'engine', name: 'Hot rod motor', kind: 'useful', cost: 180, does: ['Faster gas,', 'faster Loco'],
+    about: 'Quicker off the line, and a higher top speed. Loco Mode is faster too.', built: true },
+  { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 120, does: ['Hold a drift,', 'bigger boost'],
+    about: 'Keep holding a drift and the sparks change color. The longer you hold it, the bigger the boost.', built: true },
+  { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 200, does: ['Punches cars', 'out of the way'],
+    about: 'Punches the car in front out of your way before you hit it. Ready again in under a second.', built: true },
+  { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 200, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet',
+    about: 'Pulls riders off the curb from down the street. They hang on the back for the ride.', built: true },
+  { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 150, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector',
+    about: 'Riders sit out on your trunk. Get close and they blast off into their building.', built: true },
+  { id: 'cham', name: 'Chameleon', kind: 'fun', cost: 150, does: ['Cops lose you', 'twice as fast'],
+    about: 'Cops lose track of you twice as fast. New colors every shift.', built: true },
+  { id: 'goose', name: 'Roof goose', kind: 'fun', cost: 90, does: ['Its squawk', 'stuns cops'], spot: 'roof', short: 'goose',
+    about: 'When a cop gets close it squawks, and stuns them for a few seconds.', built: true },
+  { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 60, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco',
+    about: 'People on the sidewalk stop and dance as you drive by.', built: true },
+  { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 60, does: ['A very', 'big hat'],
+    about: "It doesn't do anything. It's a very big hat.", built: true },
 ].map((p) => Object.freeze(p)));
 /** What fitting `id` to a taxi with `parts` would take off it: another part's id, or null. */
 export function replaces(parts, id) {
@@ -50,12 +62,15 @@ export function replaces(parts, id) {
   return (spot && PARTS.find((p) => p.spot === spot && p.id !== id && parts[p.id])?.id) || null;
 }
 /** `parts` with `id` on as well, and off it whatever was in the way. */
-function withPart(parts, id) {
+export function withPart(parts, id) {
   const old = replaces(parts, id);
   return { ...parts, ...(old ? { [old]: 0 } : null), [id]: 1 };
 }
-/** How many of each kind an offer holds, while there are that many left to sell. */
+/** How many of each kind the dice show, while there are that many left to sell: the classic menus' offer. */
 export const OFFER = Object.freeze({ useful: 2, fun: 2 });
+/** The deck's: what is dealt at the door, and what is in the pack. Short of one kind, the other fills in. */
+export const DEALT = Object.freeze({ useful: 2, fun: 1 });
+export const PACKED = Object.freeze({ useful: 1, fun: 1 });
 /**
  * The $1 store: everything the garage sells for $1, parts, dice and repairs alike, for testing (Tyler,
  * 2026-12-25). It is the settings page's hidden `dollarStore` row (game/settings.js). Read from storage
@@ -68,7 +83,7 @@ export function dollarStore() {
 export const partOf = (id) => PARTS.find((p) => p.id === id);
 export const partPrice = (id) => (dollarStore() ? 1 : partOf(id).cost);
 
-/** The dice: $20, and $20 more each time in the same break, so rolling for one part gets dear. */
+/** The pack: $20. The dice: $20, and $20 more each time in the same break, so rolling for one part gets dear. */
 export const REROLL_STEP = 20;
 export const rerollPrice = (rolls) => (dollarStore() ? 1 : REROLL_STEP * (rolls + 1));
 
@@ -85,6 +100,21 @@ export function drawOffer(rng, parts, last = []) {
     }
     return picked;
   });
+}
+/** `count` of the parts for sale to a taxi that has `parts`, none of them in `not`. */
+export function drawParts(rng, parts, count, not = []) {
+  const pool = PARTS.filter((p) => p.built && !parts[p.id] && !not.includes(p.id));
+  const take = (from) => pool.splice(pool.indexOf(from[rng.int(0, from.length - 1)]), 1)[0].id;
+  const ids = [];
+  let spare = 0;
+  for (const [kind, n] of Object.entries(count)) {
+    for (let i = 0; i < n; i++) {
+      const from = pool.filter((p) => p.kind === kind);
+      if (from.length) ids.push(take(from)); else spare++;
+    }
+  }
+  while (spare-- > 0 && pool.length) ids.push(take(pool));
+  return ids;
 }
 /** Whether a roll could show anything that is not on the invoice already. */
 export const canReroll = (parts, ids) => PARTS.some((p) => p.built && !parts[p.id] && !ids.includes(p.id));
@@ -135,13 +165,13 @@ const clean = (raw) => Object.keys(raw ?? {}).filter((id) => partOf(id) && raw[i
  * are paid for and stay on for good, through a failed day and into the next week. In Arcade every run
  * starts stock (`load(false)`) and nothing is written: the score table would otherwise be ranking garages.
  */
-export function createTaxiParts(store) {
+export function createTaxiParts(store, { pack = true } = {}) {
   let parts = clean(null);
   let saves = false;
   let offer = null;
   const showing = () => {
     const ids = offer.ids.filter((id) => !parts[id]);
-    return { ids, reroll: canReroll(parts, ids) ? rerollPrice(offer.rolls) : null };
+    return { ids, reroll: canReroll(parts, offer.ids) && !(pack && offer.rolls) ? rerollPrice(offer.rolls) : null };
   };
   return {
     parts: () => ({ ...parts }),
@@ -165,17 +195,17 @@ export function createTaxiParts(store) {
     bill: (ids, health) => ids.reduce((sum, id) => sum
       + (id === REPAIR_ID ? repairPrice(health) : parts[id] ? 0 : partPrice(id)), 0),
     /**
-     * What is for sale: `{ ids, reroll }`, `reroll` the price of the dice or null when they could turn up
-     * nothing new. `key` names the break. **The offer stands for the whole of it**, so driving out and
+     * What is for sale: `{ ids, reroll }`, `reroll` the price of the pack, or the dice, or null when there is
+     * nothing new to show or the pack has been opened. `key` names the break. **The offer stands for the whole of it**, so driving out and
      * back in is not a free roll.
      */
     offer(key, rng) {
-      if (offer?.key !== key) offer = { key, ids: drawOffer(rng, parts), rolls: 0 };
+      if (offer?.key !== key) offer = { key, ids: pack ? drawParts(rng, parts, DEALT) : drawOffer(rng, parts), rolls: 0 };
       return showing();
     },
-    /** Roll the dice on the offer that is up. Whoever calls it has taken the money. */
+    /** Open the break's one pack, which adds to the offer, or roll the dice on it. Whoever calls it has taken the money. */
     reroll(rng) {
-      offer = { ...offer, ids: drawOffer(rng, parts, offer.ids), rolls: offer.rolls + 1 };
+      offer = { ...offer, ids: pack ? [...offer.ids, ...drawParts(rng, parts, PACKED, offer.ids)] : drawOffer(rng, parts, offer.ids), rolls: offer.rolls + 1 };
       return showing();
     },
     clear() {

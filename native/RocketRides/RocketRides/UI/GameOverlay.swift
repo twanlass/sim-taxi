@@ -55,42 +55,50 @@ struct GameOverlay: View {
             ZStack {
                 // -uibg black: the web's headless reference frames have a black canvas behind the HUD.
                 if let bg = ui.preview?.backdrop { bg.allowsHitTesting(false) }
-                // z-index 8, 16, 17: over the city, under the controls.
-                SirenGlowView(model: model)
-                RobberyGlowView(model: model)
-                HitCueView(live: model.hitCueLive, model: model)
-                FarePointersView(model: model, layout: layout)
-                TaxiMarkerView(model: model)
-                SpotlightView(live: model.spotLive, model: model)
-                // 19, 20: the controls and the top bar.
-                #if os(iOS)
-                ControlsView(model: model, state: controls, layout: layout)
-                #endif
-                HUDView(model: model, layout: layout, actions: actions)
-                CargoDock(model: model, layout: layout)
-                #if os(iOS)
-                ControlsTouchLayer(layout: layout, live: controlsLive, actions: actions, state: controls)
-                    .frame(width: 0, height: 0)
-                #endif
-                // 25 and up: the pops, the talk, the cards.
-                PopsView(model: model, layout: layout)
-                CashSkyView(cash: model.cash)
-                if model.inRun || model.screen == .title {
-                    ForEach(HUDModel.SpeechChannel.allCases, id: \.self) { channel in
-                        SpeechBubbleView(channel: channel, bubble: model.bubbles[channel], anchors: model.anchorLive, layout: layout, actions: actions)
+                ZStack {
+                    // z-index 8, 16, 17: over the city, under the controls.
+                    SirenGlowView(model: model)
+                    RobberyGlowView(model: model)
+                    HitCueView(live: model.hitCueLive, model: model)
+                    FarePointersView(model: model, layout: layout)
+                    TaxiMarkerView(model: model)
+                    SpotlightView(live: model.spotLive, model: model)
+                    // 19, 20: the controls and the top bar.
+                    #if os(iOS)
+                    ControlsView(model: model, state: controls, layout: layout)
+                    #endif
+                    HUDView(model: model, layout: layout, actions: actions)
+                    CargoDock(model: model, layout: layout)
+                    #if os(iOS)
+                    ControlsTouchLayer(layout: layout, live: controlsLive, actions: actions, state: controls)
+                        .frame(width: 0, height: 0)
+                    #endif
+                    // 25 and up: the pops, the talk, the cards.
+                    PopsView(model: model, layout: layout)
+                    CashSkyView(cash: model.cash)
+                    if model.inRun || model.screen == .title {
+                        ForEach(HUDModel.SpeechChannel.allCases, id: \.self) { channel in
+                            SpeechBubbleView(channel: channel, bubble: model.bubbles[channel], anchors: model.anchorLive, layout: layout, actions: actions)
+                        }
                     }
+                    DayCardView(model: model, layout: layout, actions: actions)
+                    if model.titleUp && model.screen != .splash {
+                        TitleView(model: model, layout: layout, actions: actions, settings: ui.settings)
+                            .transition(.opacity.animation(.cssEaseIn(TitleScreen.LEAVE_MS / 1000)))
+                    }
+                    PauseView(model: model, layout: layout, actions: actions, settings: ui.settings)
+                    PauseButton(model: model, layout: layout, actions: actions)
+                    ReplayFlashView(model: model)
+                    IrisView(live: model.irisLive, layout: layout, actions: actions)
+                    RunEndView(model: model, layout: layout, actions: actions)
+                    NewMoveView(model: model, layout: layout, actions: actions)
                 }
-                DayCardView(model: model, layout: layout, actions: actions)
-                if model.titleUp && model.screen != .splash {
-                    TitleView(model: model, layout: layout, actions: actions, settings: ui.settings)
-                        .transition(.opacity.animation(.cssEaseIn(TitleScreen.LEAVE_MS / 1000)))
-                }
-                PauseView(model: model, layout: layout, actions: actions, settings: ui.settings)
-                PauseButton(model: model, layout: layout, actions: actions)
-                ReplayFlashView(model: model)
-                IrisView(live: model.irisLive, layout: layout, actions: actions)
-                RunEndView(model: model, layout: layout, actions: actions)
-                NewMoveView(model: model, layout: layout, actions: actions)
+                .opacity(model.garage == nil ? 1 : 0)
+                .allowsHitTesting(model.garage == nil)
+                .accessibilityHidden(model.garage != nil)
+                #if os(iOS)
+                if let deck = model.garage { GarageMenuHost(deck: deck) }
+                #endif
                 WipeView(model: model)
                 // The startup screen over everything (UI/SplashHost.swift), its load bar over that.
                 if splash.covering { SplashHost().ignoresSafeArea() }
@@ -102,6 +110,6 @@ struct GameOverlay: View {
     /// main.js `pedalsLive()` as far as the UI can see it: in a run, on screen, nothing over them.
     private var controlsLive: Bool {
         model.screen == .playing && (model.pedalsReady || model.hudReady) && !model.hudAway && !model.replaying
-            && model.newMove == nil && !model.wipeCovering
+            && model.newMove == nil && !model.wipeCovering && model.garage == nil
     }
 }

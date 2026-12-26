@@ -97,13 +97,17 @@ export function createShiftBar(el) {
      * `shift` 1-based, `done` drop-offs made of `quota`; `breakSecs` > 0 while the break counts
      * down to `shift` (the bar then shows the shift just cleared, full). `clock` is a timed shift's
      * whole seconds left (game/waves.js SHIFT_CLOCK), or null for none; drop-offs past the quota
-     * show as "+N" beside it, since a timed shift runs on to its buzzer.
+     * show as "+N" beside it, since a timed shift runs on to its buzzer. `event` is an off-duty
+     * event's label, shown in place of the break's countdown while it runs.
      */
-    set({ shift, done, quota, breakSecs = 0, clock = null }) {
+    set({ shift, done, quota, breakSecs = 0, clock = null, event = null }) {
       const over = done > quota ? ` +${done - quota}` : '';
       const late = breakSecs === 0 && clock !== null && clock <= LATE_SECS && done < quota;
       // The break is "off duty" to the player (Tyler, 2026-12-24); the code keeps calling it a break.
-      const text = breakSecs > 0 ? `Off duty · ${breakSecs}`
+      // An off-duty event under way (`event`, e.g. "Lunch rush · 2 bags · 31") holds the break's
+      // countdown, so its own words and clock stand in for it.
+      const text = breakSecs > 0 && event ? event
+        : breakSecs > 0 ? `Off duty · ${breakSecs}`
         : late ? `${mmss(clock)} · ${quota - done} more!`
         : clock !== null ? `Shift ${shift} · ${mmss(clock)}${over}` : `Shift ${shift}`;
       el.classList.toggle('is-late', late);

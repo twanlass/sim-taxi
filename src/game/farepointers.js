@@ -98,11 +98,12 @@ const EDGE_MARGIN = 36;   // px kept clear from the viewport edge, so an arrow l
 // and they read back as plain px. Re-read on resize because rotating the phone moves the notch
 // to a side.
 const safe = { top: 0, right: 0, bottom: 0, left: 0 };
-function readSafeInsets() {
+export function readSafeInsets() {
   const style = getComputedStyle(document.documentElement);
   for (const side of Object.keys(safe)) {
     safe[side] = parseFloat(style.getPropertyValue(`--safe-${side}`)) || 0;
   }
+  return safe;
 }
 
 // The arrow's art, wrapped so the press dip has something of its own to scale. The wrapper is
@@ -679,7 +680,9 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     // A robber still hot has no drop-off to point at (`reveal` in game/fares.js).
     // A thrill seeker who has not named their drop-off yet has no arrow to point (fares.js `veiled`).
     if (aboard && aboard.stage === 'riding' && !aboard.hot && !aboard.veiled) {
-      const c = pinLocation(aboard.target.i, aboard.target.j);
+      // `at`: a stand-in with a world point of its own rather than a kerb corner (an off-duty
+      // event's mark, main.js `offDutyPointer`).
+      const c = aboard.at ?? pinLocation(aboard.target.i, aboard.target.j);
       const arrow = arrowAt(slot);
       followKnocks(arrow, aboard, aim(arrow, c, colorOf ? colorOf(aboard) : null, true));
       slot += 1;

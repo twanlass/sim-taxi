@@ -525,7 +525,7 @@ final class FareSystem {
         guard let at = exits.firstIndex(where: { $0.ride === ride }) else { return false }
         let slot = exits[at].slot
         exits.remove(at: at)
-        _ = beginExit(slot, ride.dropoff, car)
+        _ = beginExit(slot, ride.dropoff, car, own: false)
         return true
     }
     /// The robo-taxi carrying (or boarding) this ride was rammed: the rider pops out and lands on the
@@ -592,12 +592,13 @@ final class FareSystem {
         if let at = state.fares.firstIndex(where: { $0 === fare }) { state.fares.remove(at: at) }
     }
     /// The rider gets out at the drop-off and walks to the kerb; a robber (`hold`) stays there.
-    private func beginExit(_ slot: FareSlot, _ target2: Spot, _ taxiCar: Car, hold: Bool = false) -> FareFigure? {
+    private func beginExit(_ slot: FareSlot, _ target2: Spot, _ taxiCar: Car, hold: Bool = false, own: Bool = true) -> FareFigure? {
         place(slot.passenger, target2.i, target2.j)
         // Switched off, they drop off the back and walk from where they land.
-        // With the ejector seat they go up instead.
-        var drop: RiderDrop? = o.magnet?.release(slot.passenger.standing, homeOf(slot))
-        if !hold, let ejector = o.ejector, ejector.on(), let standing = slot.passenger.standing {
+        // With the ejector seat they go up instead. Neither is for a rider getting out of a robo-taxi (`own`
+        // false), which has none of the taxi's parts.
+        var drop: RiderDrop? = own ? o.magnet?.release(slot.passenger.standing, homeOf(slot)) : nil
+        if own, !hold, let ejector = o.ejector, ejector.on(), let standing = slot.passenger.standing {
             let centre = intersectionCentre(target2.i, target2.j)
             let corner = cornerFor(target2.i, target2.j)
             let inward = XZ(x: jsSign(corner.x - centre.x), z: jsSign(corner.z - centre.z))

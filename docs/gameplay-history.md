@@ -59,6 +59,35 @@ car. The parts that carried over took the top step of their old levels.
 | Handling | chrome wheels; whitewalls; gold | grip +15 / 30 / 50%, turning circle −6 / 12 / 18% | $60 / 140 / 260 |
 | Mystery | chameleon paint | riders wait 25% longer | $500 |
 
+**A page of its own in a frame (2026-12-23 to 2026-12-25).** Tyler asked for it to be "ported to the game
+and native": it was a second renderer with its own lights and shiny chrome, it did not look like the game around
+it, it took seconds to load, and the native app could only show it in a web view, which an Apple TV does not
+have. `?garageroom=classic` still opens it, and what it was:
+
+> **The taxi on the lift is the street's own** (`src/garage/streettwin.js`), as a look test. The
+> close-up taxi (`taximid.js`) is still built, undrawn: the animations play on it and the street's copies
+> them each frame. A part the close-up one has no model of drops on from above: it is whatever
+> `taxi.partMesh(id)` answers with (geometry/taxi.js), standing on its own origin. The street's
+> borrows four things from it that only show this close: the room reflected in glass and chrome, the lit
+> headlights, fog lamps and tail lights, and the lettered plates.
+> `?garagetaxi=classic` draws the close-up one instead.
+>
+> Its worn paint is the garage's own (`src/garage/scrapes.js`): bundles of long scratches on the fenders, doors
+> and nose, and small chips along the wheel arches and bottom edges, in a steel darker than the paint with a
+> thin dark edge. The street's square chips are sized for a car 31 pixels long, and up close they ran together
+> into a cream panel (Tyler, 2026-12-24). The scratches grow in as the car's health drops and a repair clears them.
+>
+> **The room is a page of its own**, `/garage/` (`src/garage/`), shown in a frame by
+> `game/garageshop.js`. It is WebGL with its own lighting, patched shader chunks and values in the shared
+> paint uniforms, and none of that can share a page with the city. The game stops drawing while it is
+> open. The frame starts building as the taxi turns in, so the drive in and the closing door cover most of
+> it, and it is ready once its shaders are linked and one frame has been drawn. It is then kept, hidden and
+> stopped, and every later visit opens at once. A phone cannot hold two graphics contexts comfortably, so
+> there it is thrown away after each visit and built again on the next. If it is not ready in 20 seconds,
+> or its page fails, the visit falls back to a plain repair. Opened by itself, `/garage/` is the
+> workbench: made-up money, and a **Lighting** panel whose values are kept in the browser and used in the game on the same address.
+> The game's LUT is off in here unless that panel turns it on.
+
 ## The title screen
 
 [Now](gameplay.md#the-title-screen): a sharp city with the menu fading in, over one slow slide.

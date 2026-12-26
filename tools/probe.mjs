@@ -59,6 +59,9 @@ import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rides
 import { shiftDoneScale, shiftDoneCount, BEATS, TOTAL_MS } from '../src/game/shiftdone.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
 import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
+import { createLunchRush, offDutyCorner, BAGS, BAG_PAY, CLEAR_BONUS, COLD_SECONDS } from '../src/game/lunchrush.js';
+import { createSantaRun, PRESENTS, PRESENT_PAY, COLLECT_SECONDS } from '../src/game/santarun.js';
+import { createWeatherTurn, coverAt as weatherCoverAt } from '../src/game/weather.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
 import { ROBO_SPEED } from '../src/sim/traffic.js';
@@ -154,6 +157,8 @@ import { createParcelPad, PAD_R } from '../src/geometry/parcelpad.js';
 import { createRivalMesh, underglowGeometry, createPulse, pulseStep, createRace, COUNT_STEP as RACE_COUNT_STEP, ROCKET_COUNT, COUNTDOWN as RACE_COUNTDOWN } from '../src/game/race.js';
 import { createHydraulics, LIFT_MIN, LIFT_MAX } from '../src/game/hydraulics.js';
 import { scrapePaint } from '../src/garage/scrapes.js';
+import { createGarageRoom, ROOM, ROOM_VIEW } from '../src/geometry/garageroom.js';
+import { billRows } from '../src/game/garagebill.js';
 import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
 import { createLocoFlame, setFlameStyle } from '../src/game/locoflame.js';
 import { createParcel, PARCEL_CENTRE_Y } from '../src/geometry/parcel.js';
@@ -4114,7 +4119,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
   // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
   {
-    const { PARTS, OFFER, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
     check('garage: a repair is free on a whole car and dearer the worse it is',
@@ -4161,10 +4166,39 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
         if (kept !== Math.max(0, Math.min(OFFER[kind], left(kind, parts)) * 2 - left(kind, parts))) honest = false;
       }
     }
-    check('garage: an offer is two useful and two fun parts, built and not owned, and a roll replaces all it can',
+    {
+      const rows = (extra) => billRows({ offer: { ids: ['bar', 'disco'] }, own: { goose: 1 }, health: 0.5, ...extra });
+      const [fix, bar, disco] = rows({ on: 'disco', sold: ['bar'] });
+      check('garage: the invoice prices each line, says what is paid, and what a part takes the place of',
+        fix.text === `$${repairPrice(0.5)}` && bar.text === 'Paid' && disco.on && !bar.on && /goose/i.test(disco.warn) && !bar.warn
+          && rows({ health: 1 })[0].text === 'OK' && rows({ own: { bar: 1 } })[1].text === 'OK' && rows({ flat: 1 })[1].text === '$1');
+    }
+    check('garage: a roll of the dice is two useful and two fun parts, built and not owned, and a roll replaces all it can',
       honest && PARTS.every((p) => seen.has(p.id) === p.built), `${seen.size} parts on sale`);
 
-    const shop = createTaxiParts(store);
+    {
+      const count = (ids, kind) => ids.filter((id) => kindOf(id) === kind).length;
+      let right = true;
+      for (let k = 0; k < 200; k++) {
+        const parts = Object.fromEntries(PARTS.map((p) => [p.id, dice.chance(k % 2 ? 0.6 : 0) ? 1 : 0]));
+        const free = PARTS.filter((p) => p.built && !parts[p.id]).length;
+        const dealt = drawParts(dice, parts, DEALT);
+        const extra = drawParts(dice, parts, PACKED, dealt);
+        const all = [...dealt, ...extra];
+        if (new Set(all).size !== all.length || all.some((id) => parts[id])) right = false;
+        if (dealt.length !== Math.min(3, free) || extra.length !== Math.min(2, free - dealt.length)) right = false;
+        if (k % 2 === 0) for (const kind in DEALT) if (count(dealt, kind) !== DEALT[kind] || count(extra, kind) !== PACKED[kind]) right = false;
+      }
+      const deck = createTaxiParts(null);
+      deck.load(false);
+      const door = deck.offer('shift 1', dice);
+      const opened = deck.reroll(dice);
+      check('garage: three parts at the door, and one pack a break that adds two new ones to them',
+        right && door.ids.length === 3 && door.reroll === rerollPrice(0) && String(opened.ids.slice(0, 3)) === String(door.ids)
+        && opened.ids.length === 5 && opened.reroll === null && deck.offer('shift 1', dice).ids.length === 5 && deck.offer('shift 2', dice).reroll !== null);
+    }
+
+    const shop = createTaxiParts(store, { pack: false });
     shop.load(true);
     const up = shop.offer('shift 1', dice);
     const again = shop.offer('shift 1', dice);
@@ -4184,7 +4218,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       && later.level('bar') === 1 && later.level('engine') === 1 && later.bill(['bar'], 1) === 0);
     later.load(false);
     later.fit(['tyres']);
-    const third = createTaxiParts(store);
+    const third = createTaxiParts(store, { pack: false });
     third.load(true);
     check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
     for (const p of PARTS) third.fit([p.id]);
@@ -14065,6 +14099,35 @@ function rideToPickup() {
 // car, a missing mask fills the silhouette instead of tracing it. The material flags ARE the
 // behaviour, so assert them here where a regression costs milliseconds, not a screenshot.
 {
+  // The room inside the garage (geometry/garageroom.js). Its floor paint is hand-wound, and there is nothing
+  // but this camera to notice a face that points away: anything lying flat low down has to face up.
+  {
+    const room = createGarageRoom();
+    let flat = 0;
+    let down = 0;
+    let lights = 0;
+    const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    room.group.traverse((m) => {
+      if (m.isLight) lights += 1;
+      if (!m.isMesh || !/-(shell|daylight|neon-wash)$/.test(m.name)) return;
+      const p = m.geometry.attributes.position;
+      const ix = m.geometry.index;
+      const n = ix ? ix.count : p.count;
+      for (let i = 0; i < n; i += 3) {
+        [a, b, c].forEach((v, k) => v.fromBufferAttribute(p, ix ? ix.getX(i + k) : i + k));
+        const top = Math.max(a.y, b.y, c.y);
+        // At nought is the underside of a wall's box, which nothing sees.
+        if (top > 0.05 || top < 1e-3 || top - Math.min(a.y, b.y, c.y) > 1e-4) continue;
+        flat += 1;
+        if (b.sub(a).cross(c.sub(a)).y <= 0) down += 1;
+      }
+    });
+    check('the garage room: everything painted on its floor faces up', flat > 2000 && down === 0, `${down} of ${flat} face down`);
+    check('the garage room: brings no light of its own, which would relink the city', lights === 0);
+    check('the garage room: its camera looks in from the front, over the floor, at the back wall and the left one',
+      ROOM_VIEW.x > 0 && ROOM_VIEW.y > 0 && ROOM_VIEW.z > 0 && ROOM.back < 0 && ROOM.left < 0);
+  }
+
   // The garage's parts (geometry/taxiparts.js): drawn only when fitted, in place of what they replace,
   // and the chameleon's repaint puts the yellow back exactly.
   {
@@ -24963,6 +25026,82 @@ let chopperOrder; // likewise
   on = false;
   check('break events: each comes round before any repeats, once a break, and never during a shift',
     new Set(seen).size === EVENTS.length && !again && ev.current() === null, seen.join(','));
+
+  // The lunch rush (game/lunchrush.js): offered on a corner, three pads on legal corners spread round
+  // town once the taxi reaches it, paid per pad plus the set; and binned, not charged, when cold.
+  {
+    const lScene = new THREE.Scene();
+    const pickup = allIntersections().find((sp) => offDutyCorner(sp));
+    const lunch = createLunchRush({ scene: lScene, rng: makeRng(seed + 798), pickup });
+    const at = (sp) => intersectionCentre(sp.i, sp.j);
+    const far = { x: 9999, z: 9999 };
+    const kinds = (evs) => evs.map((e) => e.type);
+    const offered = kinds(lunch.update(0.1, far, { open: true }));
+    const started = lunch.update(0.1, at(pickup), { open: true });
+    const drops = lunch.state.drops.map(({ i, j }) => ({ i, j }));
+    const legal = drops.every((d, k) => offDutyCorner(d, [pickup, ...drops.filter((_, n) => n !== k)])
+      && drops.every((o, n) => n === k || blockDistance(d, o) >= 2));
+    let paid = 0;
+    for (const d of drops) {
+      for (const e of lunch.update(0.1, at(d), { open: false })) paid += (e.value ?? 0) + (e.bonus ?? 0);
+    }
+    lunch.update(0.1, far, { open: true });
+    lunch.update(0.1, at(pickup), { open: true });
+    let cold = null;
+    for (let t = 0; t < COLD_SECONDS + 1 && !cold; t += 0.5) cold = lunch.update(0.5, far).find((e) => e.type === 'finished') ?? null;
+    check('lunch rush: offered at the joint, three legal spread pads, paid per bag plus the set, binned free when cold',
+      offered.join() === 'offered' && kinds(started).join() === 'started' && drops.length === BAGS && legal
+        && paid === BAGS * BAG_PAY + CLEAR_BONUS && cold && !cold.cleared && cold.bonus === 0 && lunch.state.phase === 'idle',
+      `${drops.map((d) => `${d.i},${d.j}`).join(' ')} paid $${paid}, cold ${JSON.stringify(cold)}`);
+  }
+
+  // Santa (game/santarun.js): a present two or three blocks from the taxi; taken, the sleigh throws
+  // every present onto a lane near it, and each one the taxi drives through is collected.
+  {
+    const sScene = new THREE.Scene();
+    const santa = createSantaRun({ scene: sScene, rng: makeRng(seed + 799) });
+    const home = allIntersections().find((sp) => offDutyCorner(sp) && sp.i === 2) ?? allIntersections()[0];
+    const taxi = { ...intersectionCentre(home.i, home.j) };
+    santa.update(0.1, taxi, { open: true });
+    const spot = santa.state.spot;
+    const near = spot && blockDistance(spot, home) >= 2 && blockDistance(spot, home) <= 3 && offDutyCorner(spot);
+    Object.assign(taxi, intersectionCentre(spot.i, spot.j));
+    santa.update(0.1, taxi, { open: true });
+    const running = santa.state.phase === 'run';
+    // Off to one side, out of reach, while they come down.
+    const watch = { x: 9999, z: 9999 };
+    for (let k = 0; k < 600 && santa.state.thrown < PRESENTS; k++) santa.update(1 / 60, watch, { open: false });
+    for (let k = 0; k < 240; k++) santa.update(1 / 60, watch, { open: false });
+    const net = cityNetwork();
+    const lanePts = [];
+    for (const lane of net.lanes) if (lane.path) for (let d = 0; d <= lane.length; d += 0.5) lanePts.push(lane.path.at(d));
+    const lying = santa.state.targets.map((t) => santa.nearestPresent(t)).filter(Boolean);
+    const offRoad = lying.filter((p) => !lanePts.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 3.2));
+    let got = 0;
+    for (const p of lying) for (const e of santa.update(1 / 60, { ...p }, { open: false })) if (e.type === 'collected') got += 1;
+    const paidBefore = santa.state.held;
+    const santaAt = intersectionCentre(santa.state.home.i, santa.state.home.j);
+    const back = santa.update(1 / 60, santaAt, { open: false });
+    const paid = back.filter((e) => e.type === 'returned').reduce((a, e) => a + e.value, 0);
+    const done = back.find((e) => e.type === 'finished');
+    check('santa: present offered 2-3 blocks from the taxi, all twelve thrown onto lanes, collected, and paid for at Santa',
+      near && running && santa.state.thrown === PRESENTS && lying.length === PRESENTS && offRoad.length === 0 && got === PRESENTS
+        && paidBefore === PRESENTS && paid === PRESENTS * PRESENT_PAY && done?.lost === 0,
+      `offer ${spot?.i},${spot?.j} from ${home.i},${home.j}; ${lying.length} lying, ${offRoad.length} off the road, ${got} collected, $${paid} at Santa; clock ${COLLECT_SECONDS}s`);
+  }
+
+  // Santa's snow (weather.js `snowIn`): called in with the offer, it covers the far corner of the
+  // island inside the 20 s break.
+  {
+    const wt = createWeatherTurn({ pick: () => 0.1, kind: 'sun' });
+    wt.begin();
+    wt.snowIn(60);
+    let secs = 0;
+    const corner = (s) => weatherCoverAt(wt.front, wt.state.depth, -s * wt.front.x, -s * wt.front.z);
+    while (secs < 30 && corner(1.4) < 0.6) { wt.update(0.1); secs += 0.1; }
+    check('santa snow: the far corner is snowed in inside the break',
+      secs <= BREAK_SECONDS && wt.state.kind === 'snow', `${secs.toFixed(1)}s to cover 0.6 at the far corner`);
+  }
 
   // Live: the bank rider turns up off duty with the kerb shut, and is gone when the shift starts.
   setCityOccluders(buildings.mesh);

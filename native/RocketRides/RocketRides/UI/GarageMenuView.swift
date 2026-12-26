@@ -1,0 +1,591 @@
+#if os(iOS)
+import SwiftUI
+import UIKit
+
+/// The garage's deck of cards on the screen: what `GarageDeck` says after each of its ticks, in layers, and
+/// the one finger handed back to it. The look is game/garagecards.js' and packopening.js' CSS.
+///
+/// Every card is a picture painted once per wording and then only moved, so a frame of this is transforms.
+struct GarageMenuHost: UIViewRepresentable {
+    let deck: GarageDeck
+    func makeUIView(context: Context) -> GarageMenuView { GarageMenuView(deck) }
+    func updateUIView(_ view: GarageMenuView, context: Context) {}
+}
+
+private enum Ink {
+    static let paper = UIColor(hex: 0xF3E4BD), ink = UIColor(hex: 0x1D2F57), soft = UIColor(hex: 0x3B4F7C)
+    static let red = UIColor(hex: 0xD92D20), redInk = UIColor(hex: 0xB3200F), taxi = UIColor(hex: 0xF7BD1C)
+    static let useful = UIColor(hex: 0x2F66C9), fun = UIColor(hex: 0x8A4BC9), repair = UIColor(hex: 0xE39A2D)
+    static let hit = UIColor(hex: 0xFF8A78), dim = UIColor(hex: 0x12151D), light = UIColor(hex: 0xFFF3C4)
+    static let shade = UIColor(hex: 0x0A1526)
+    /// `FOIL` in packopening.js.
+    static let foil = [0xE5342A, 0xF7BD1C, 0xFFFFFF, 0xCFD6E0, 0x1D2433, 0xFF8A3C].map { UIColor(hex: UInt32($0)).cgColor }
+    static func of(_ id: String) -> UIColor { id == REPAIR_ID ? repair : partOf(id)?.kind == "fun" ? fun : useful }
+}
+
+/// The pictures of the cards.
+private enum CardArt {
+    /// Room round a card for its tag and its shadow.
+    static let MARGIN: CGFloat = 24
+    private static var pictures: [String: UIImage] = [:]
+    /// tools/shopcards.mjs' picture of a part, out of `garage/`.
+    static func picture(_ id: String) -> UIImage? {
+        if let hit = pictures[id] { return hit }
+        let file = Bundle.main.resourceURL?.appendingPathComponent("garage/card-\(id).webp")
+        let image = file.flatMap { UIImage(contentsOfFile: $0.path) }
+        if image == nil { print("[garage] no picture of \(id)") }
+        pictures[id] = image
+        return image
+    }
+    static func paint(_ size: CGSize, _ scale: CGFloat, _ draw: (CGContext) -> Void) -> CGImage? {
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = scale
+        f.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: f).image { draw($0.cgContext) }.cgImage
+    }
+    /// One line, centered on `x`, in a CSS line box `line` tall from `top`.
+    static func text(_ s: String, _ size: CGFloat, _ color: UIColor, x: CGFloat, top: CGFloat, line: CGFloat,
+                     weight: CGFloat = 700, tracking: CGFloat = 0, stroke: CGFloat = 0) {
+        let font = GameFont.ui(size, weight)
+        var look: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .kern: tracking]
+        let w = (s as NSString).size(withAttributes: look).width
+        let at = CGPoint(x: x - (w - tracking) / 2, y: top + (line - font.lineHeight) / 2)
+        if stroke > 0, let c = UIGraphicsGetCurrentContext() {
+            // The outline first and the letter over it, with round corners.
+            c.saveGState()
+            c.setLineJoin(.round)
+            var under = look
+            under[.strokeColor] = UIColor.white
+            under[.strokeWidth] = stroke / size * 100
+            (s as NSString).draw(at: at, withAttributes: under)
+            c.restoreGState()
+        }
+        look[.foregroundColor] = color
+        (s as NSString).draw(at: at, withAttributes: look)
+    }
+    private static func frame(_ c: CGContext) {
+        let card = CGRect(x: 0, y: 0, width: GarageDeck.CARD.w, height: GarageDeck.CARD.h)
+        Ink.shade.withAlphaComponent(0.3).setFill()
+        UIBezierPath(roundedRect: card.offsetBy(dx: 0, dy: 7), cornerRadius: 24).fill()
+        let edge = UIBezierPath(roundedRect: card.insetBy(dx: 1.75, dy: 1.75), cornerRadius: 22.25)
+        Ink.paper.setFill()
+        edge.fill()
+        edge.lineWidth = 3.5
+        Ink.ink.setStroke()
+        edge.stroke()
+    }
+    private static func card(_ scale: CGFloat, _ draw: @escaping (CGContext) -> Void) -> CGImage? {
+        paint(CGSize(width: GarageDeck.CARD.w + 2 * MARGIN, height: GarageDeck.CARD.h + 2 * MARGIN), scale) { c in
+            c.translateBy(x: MARGIN, y: MARGIN)
+            frame(c)
+            draw(c)
+        }
+    }
+    static func front(_ row: GarageRow, _ price: String, _ scale: CGFloat) -> CGImage? {
+        card(scale) { c in
+            let mid = GarageDeck.CARD.w / 2
+            let art = CGRect(x: 12.5, y: 12.5, width: GarageDeck.CARD.w - 25, height: 240)
+            c.saveGState()
+            UIBezierPath(roundedRect: art, cornerRadius: 15).addClip()
+            Ink.of(row.id).setFill()
+            c.fill(art)
+            picture(row.id)?.draw(in: CGRect(x: art.midX - 117, y: art.midY - 117, width: 234, height: 234))
+            c.restoreGState()
+            if let warn = row.warn {
+                let w = (warn as NSString).size(withAttributes: [.font: GameFont.ui(21, 700)]).width + 24
+                Ink.paper.setFill()
+                UIBezierPath(roundedRect: CGRect(x: mid - w / 2, y: art.maxY - 40, width: w, height: 32), cornerRadius: 8).fill()
+                text(warn, 21, Ink.redInk, x: mid, top: art.maxY - 40, line: 32)
+            }
+            text(row.name, 30, Ink.ink, x: mid, top: 259.5, line: 34, tracking: -0.5)
+            for (i, line) in row.does.enumerated() {
+                text(line.trimmingCharacters(in: .whitespaces), 24, Ink.soft, x: mid, top: 294.5 + CGFloat(i) * 27, line: 27, weight: 500)
+            }
+            // The price tag, hung off the corner of the picture.
+            c.translateBy(x: 143.5 + 66, y: 21.5 + 31)
+            c.rotate(by: 4 * .pi / 180)
+            c.translateBy(x: -66, y: -31)
+            let tag = UIBezierPath()
+            tag.move(to: CGPoint(x: 30, y: 4))
+            tag.addArc(withCenter: CGPoint(x: 122, y: 9), radius: 5, startAngle: -.pi / 2, endAngle: 0, clockwise: true)
+            tag.addArc(withCenter: CGPoint(x: 122, y: 52), radius: 5, startAngle: 0, endAngle: .pi / 2, clockwise: true)
+            tag.addLine(to: CGPoint(x: 30, y: 57))
+            tag.addLine(to: CGPoint(x: 6, y: 30.5))
+            tag.close()
+            c.saveGState()
+            c.setShadow(offset: CGSize(width: 0, height: 3 * scale), blur: 1 * scale, color: Ink.shade.withAlphaComponent(0.3).cgColor)
+            UIColor.white.setFill()
+            tag.fill()
+            c.restoreGState()
+            tag.lineWidth = 4
+            Ink.ink.setStroke()
+            tag.stroke()
+            Ink.ink.setFill()
+            UIBezierPath(ovalIn: CGRect(x: 19.8, y: 25.3, width: 10.4, height: 10.4)).fill()
+            text(price, 36, Ink.ink, x: 78, top: 0, line: 61, tracking: -1)
+        }
+    }
+    static func back(_ scale: CGFloat) -> CGImage? {
+        card(scale) { _ in
+            Ink.ink.setFill()
+            UIBezierPath(roundedRect: CGRect(x: 12.5, y: 12.5, width: GarageDeck.CARD.w - 25, height: GarageDeck.CARD.h - 25), cornerRadius: 15).fill()
+            text("?", 150, Ink.taxi, x: GarageDeck.CARD.w / 2, top: 12.5, line: GarageDeck.CARD.h - 25)
+        }
+    }
+    static let STAMP = CGSize(width: 190, height: 68)
+    static func stamp(_ scale: CGFloat) -> CGImage? {
+        paint(STAMP, scale) { _ in
+            let box = UIBezierPath(roundedRect: CGRect(origin: .zero, size: STAMP).insetBy(dx: 3, dy: 3), cornerRadius: 11)
+            Ink.paper.setFill()
+            box.fill()
+            box.lineWidth = 6
+            Ink.red.setStroke()
+            box.stroke()
+            text("TRY IT", 40, Ink.red, x: STAMP.width / 2, top: 10, line: 48)
+        }
+    }
+}
+
+/// A layer that never animates by itself, laid out from its top left.
+private func plain(_ size: CGSize = .zero, _ image: CGImage? = nil) -> CALayer {
+    let l = CALayer()
+    l.anchorPoint = .zero
+    l.bounds = CGRect(origin: .zero, size: size)
+    l.contents = image
+    return l
+}
+private func depth(_ far: CGFloat) -> CATransform3D {
+    var t = CATransform3DIdentity
+    t.m34 = -1 / far
+    return t
+}
+
+/// A card's layers: its front, its back while it has one to show, and the stamp.
+private class CardNode {
+    let card: DeckCard
+    let root = CALayer()
+    init(_ card: DeckCard) { self.card = card }
+    func show(_ deck: GarageDeck, _ scale: CGFloat) {
+        root.position = CGPoint(x: card.x, y: card.y)
+        root.zPosition = CGFloat(card.z)
+        root.setAffineTransform(CGAffineTransform(rotationAngle: card.r * .pi / 180).scaledBy(x: max(0.01, card.s), y: max(0.01, card.s)))
+    }
+}
+private final class PartNode: CardNode {
+    private let front = CALayer(), back = CALayer(), stamp = CALayer()
+    private var painted: (GarageRow, CGFloat)?
+    override init(_ card: DeckCard) {
+        super.init(card)
+        let size = CGSize(width: GarageDeck.CARD.w + 2 * CardArt.MARGIN, height: GarageDeck.CARD.h + 2 * CardArt.MARGIN)
+        for l in [back, front] {
+            l.bounds.size = size
+            root.addSublayer(l)
+        }
+        stamp.bounds.size = CardArt.STAMP
+        stamp.position = CGPoint(x: size.width / 2, y: CardArt.MARGIN + 99.5 + CardArt.STAMP.height / 2)
+        stamp.setAffineTransform(CGAffineTransform(rotationAngle: -8 * .pi / 180))
+        front.addSublayer(stamp)
+    }
+    override func show(_ deck: GarageDeck, _ scale: CGFloat) {
+        super.show(deck, scale)
+        if painted == nil || painted!.0 != card.row || painted!.1 != scale {
+            painted = (card.row, scale)
+            front.contents = CardArt.front(card.row, deck.usd(card.row.price ?? 0), scale)
+            stamp.contents = CardArt.stamp(scale)
+        }
+        stamp.opacity = card.trying ? 1 : 0
+        let a = (1 - card.flip) * .pi
+        front.isHidden = a > .pi / 2
+        back.isHidden = !front.isHidden
+        if card.flip == 1 { front.transform = CATransform3DIdentity; return }
+        if back.contents == nil { back.contents = CardArt.back(scale) }
+        let lift = 1 + sin(card.flip * .pi) * 0.16
+        front.transform = CATransform3DScale(CATransform3DRotate(depth(1400), -a, 0, 1, 0), lift, lift, 1)
+        back.transform = CATransform3DScale(CATransform3DRotate(depth(1400), .pi - a, 0, 1, 0), lift, lift, 1)
+    }
+}
+/// The pack: its picture in the three pieces it comes apart into, the light inside, and the sticker.
+private final class PackNode: CardNode {
+    private static let SIZE = CGSize(width: PackOpening.W, height: PackOpening.H)
+    private let pack = CALayer(), shadow = plain(), glow = CAGradientLayer(), strip: CALayer, off: CALayer, body: CALayer
+    private let stripCut = CAShapeLayer(), offCut = CAShapeLayer(), bodyCut = CAShapeLayer()
+    private let sheen = plain(PackNode.SIZE), streak = CAGradientLayer(), finger = CAShapeLayer()
+    private let holo = CAGradientLayer(), rays = CAGradientLayer(), glare = CAGradientLayer(), price = plain(CGSize(width: 124, height: 124))
+    private var painted: (GarageRow, CGFloat)?
+
+    override init(_ card: DeckCard) {
+        let image = CardArt.picture("pack")?.cgImage, size = PackNode.SIZE
+        strip = plain(size, image)
+        off = plain(size, image)
+        body = plain(size, image)
+        super.init(card)
+        pack.bounds.size = size
+        root.addSublayer(pack)
+        shadow.shadowPath = CGPath(rect: CGRect(x: 5, y: 6, width: size.width - 10, height: size.height - 6), transform: nil)
+        shadow.shadowColor = Ink.shade.cgColor
+        shadow.shadowOffset = CGSize(width: 0, height: 6)
+        shadow.shadowRadius = 0
+        shadow.shadowOpacity = 0.3
+
+        // Brightest at the slit, and wider the further it gets from it.
+        glow.anchorPoint = CGPoint(x: 0.5, y: 1)
+        glow.bounds.size = CGSize(width: 408, height: 244)
+        glow.startPoint = CGPoint(x: 0.5, y: 1)
+        glow.endPoint = CGPoint(x: 0.5, y: 0)
+        glow.colors = [UIColor(hex: 0xFFFBE6), UIColor(hex: 0xFFD84D), UIColor(hex: 0xFFB400, 0)].map { $0.cgColor }
+        glow.locations = [0, 0.3, 1]
+        let fan = CAShapeLayer(), wedge = CGMutablePath()
+        wedge.addLines(between: [CGPoint(x: 54, y: 244), CGPoint(x: 354, y: 244), CGPoint(x: 408, y: 0), CGPoint(x: 0, y: 0)])
+        wedge.closeSubpath()
+        fan.path = wedge
+        glow.mask = fan
+
+        bodyCut.path = PackNode.teeth(0, size.width, above: false)
+        sheen.mask = plain(size, image)
+        streak.bounds.size = CGSize(width: 120, height: 680)
+        streak.startPoint = CGPoint(x: 0, y: 0.5)
+        streak.endPoint = CGPoint(x: 1, y: 0.5)
+        streak.colors = [UIColor(white: 1, alpha: 0), UIColor(white: 1, alpha: 0.55), UIColor(hex: 0x7FE3FF, 0.35),
+                         UIColor(hex: 0xFF8BE0, 0.24), UIColor(white: 1, alpha: 0)].map { $0.cgColor }
+        streak.locations = [0, 0.45, 0.62, 0.78, 1]
+        sheen.addSublayer(streak)
+        finger.path = CGPath(ellipseIn: CGRect(x: -27, y: -27, width: 54, height: 54), transform: nil)
+        finger.fillColor = UIColor.white.cgColor
+        finger.strokeColor = Ink.ink.cgColor
+        finger.lineWidth = 6
+        for l in [shadow, glow, strip, off, body, finger] { pack.addSublayer(l) }
+        sticker()
+        body.addSublayer(sheen)
+    }
+    /// The price, on a holographic seal with a scalloped edge.
+    private func sticker() {
+        let side: CGFloat = 124
+        let seal = CALayer()
+        seal.bounds.size = CGSize(width: side, height: side)
+        seal.position = CGPoint(x: PackOpening.W - 10 - side / 2, y: PackOpening.H - 66 - side / 2)
+        seal.setAffineTransform(CGAffineTransform(rotationAngle: -9 * .pi / 180))
+        let foil = plain(CGSize(width: side, height: side))
+        for g in [holo, rays, glare] {
+            g.frame = foil.bounds
+            foil.addSublayer(g)
+        }
+        holo.type = .conic
+        holo.startPoint = CGPoint(x: 0.45, y: 0.55)
+        holo.colors = [0xFF2F9E, 0xFFB400, 0xC6F500, 0x00D98B, 0x00B4FF, 0x7A4DFF, 0xFF2F9E, 0xFFB400, 0x2BE88F, 0x00B4FF, 0xA63DFF, 0xFF2F9E]
+            .map { UIColor(hex: UInt32($0)).cgColor }
+        rays.type = .conic
+        rays.startPoint = CGPoint(x: 0.3, y: 0.25)
+        rays.colors = (0..<18).flatMap { _ in [UIColor(white: 1, alpha: 0.42).cgColor, UIColor(white: 1, alpha: 0).cgColor, UIColor(white: 1, alpha: 0).cgColor] }
+        rays.locations = (0..<18).flatMap { i in [0, 0.35, 0.98].map { NSNumber(value: (Double(i) + $0) / 18) } }
+        glare.colors = [0, 0.95, 0.2, 0].map { UIColor(white: 1, alpha: $0).cgColor }
+        let edge = CGMutablePath()
+        edge.addLines(between: (0..<72).map { i in
+            let a = CGFloat(i) / 72 * 2 * .pi, r = (0.475 + 0.025 * cos(a * 18)) * side
+            return CGPoint(x: side / 2 + r * cos(a), y: side / 2 + r * sin(a))
+        })
+        edge.closeSubpath()
+        let cut = CAShapeLayer()
+        cut.path = edge
+        foil.mask = cut
+        let ring = CAShapeLayer()
+        ring.path = CGPath(ellipseIn: CGRect(x: 10.5, y: 10.5, width: side - 21, height: side - 21), transform: nil)
+        ring.fillColor = nil
+        ring.strokeColor = UIColor.white.cgColor
+        ring.lineWidth = 3
+        foil.addSublayer(ring)
+        seal.addSublayer(foil)
+        seal.addSublayer(price)
+        body.addSublayer(seal)
+    }
+    /// The foil between two x over the tear, or under it: with the toothed edge it comes apart along.
+    private static func teeth(_ x0: CGFloat, _ x1: CGFloat, above: Bool) -> CGPath {
+        let p = CGMutablePath(), far: CGFloat = above ? 0 : PackOpening.H
+        var low = [CGPoint(x: x0, y: far)]
+        var i = Int((x0 / 10).rounded(.down))
+        while CGFloat(i) * 10 <= x1 + 10 {
+            low.append(CGPoint(x: min(x1, max(x0, CGFloat(i) * 10)), y: PackOpening.CUT + (i % 2 == 0 ? -PackOpening.TOOTH : PackOpening.TOOTH)))
+            i += 1
+        }
+        low.append(CGPoint(x: x1, y: far))
+        p.addLines(between: low)
+        p.closeSubpath()
+        return p
+    }
+    override func show(_ deck: GarageDeck, _ scale: CGFloat) {
+        super.show(deck, scale)
+        if painted == nil || painted!.0 != card.row || painted!.1 != scale {
+            painted = (card.row, scale)
+            price.contents = CardArt.paint(price.bounds.size, scale) { _ in
+                CardArt.text(deck.usd(self.card.row.price ?? 0), 50, Ink.ink, x: 62, top: 0, line: 124, tracking: -2, stroke: 8)
+            }
+        }
+        // The sticker catches the light as the pack moves, and a little by itself.
+        let tip = card.r * 9 + card.x * 0.25 + (deck.calm() ? 0 : deck.clock * 12)
+        func aim(_ g: CAGradientLayer, _ degrees: Double) {
+            let a = degrees * .pi / 180
+            g.endPoint = CGPoint(x: g.startPoint.x + CGFloat(sin(a)) * 0.5, y: g.startPoint.y - CGFloat(cos(a)) * 0.5)
+        }
+        aim(holo, tip)
+        aim(rays, tip * -2)
+        let slide = CGFloat(sin(tip * 0.045))
+        glare.startPoint = CGPoint(x: slide * 1.2 + 0.2, y: slide * 0.5 + 0.35)
+        glare.endPoint = CGPoint(x: slide * 1.2 + 0.8, y: slide * 0.5 + 0.65)
+
+        let show = deck.show.flatMap { $0.pack === card && $0.showing ? $0 : nil }
+        let no = CGFloat(jerk(deck.clock - deck.shook.pack))
+        sheen.isHidden = show == nil
+        let torn = (show?.cut ?? 0) > 0.004
+        glow.isHidden = !torn
+        strip.isHidden = !torn
+        off.isHidden = !torn
+        shadow.isHidden = torn
+        body.mask = torn ? bodyCut : nil
+        finger.isHidden = show?.hint != true
+        guard let show else {
+            pack.transform = CATransform3DMakeTranslation(no, 0, 0)
+            return
+        }
+        var t = CATransform3DTranslate(depth(1240), show.jolt.x, show.jolt.y, 0)
+        t = CATransform3DRotate(t, show.tilt.x * .pi / 180, 1, 0, 0)
+        pack.transform = CATransform3DRotate(t, show.tilt.y * .pi / 180, 0, 1, 0)
+        streak.position = CGPoint(x: 130 + show.tilt.y * 14, y: 220)
+        streak.setAffineTransform(CGAffineTransform(rotationAngle: 18 * .pi / 180))
+        if show.hint {
+            let u = (show.t / 1.5).truncatingRemainder(dividingBy: 1)
+            finger.position = CGPoint(x: PackOpening.W * u * u * (3 - 2 * u), y: PackOpening.CUT)
+            finger.opacity = Float(min(1, u / 0.15, (1 - u) / 0.25))
+        }
+        guard torn else { return }
+        // Whole until it is torn: two pieces of one picture edge to edge show the seam.
+        let W = CGFloat(PackOpening.W), x = CGFloat(show.dir > 0 ? show.cut : 1 - show.cut) * W, right = show.dir > 0
+        stripCut.path = right ? PackNode.teeth(x, W, above: true) : PackNode.teeth(0, x, above: true)
+        offCut.path = right ? PackNode.teeth(0, x, above: true) : PackNode.teeth(x, W, above: true)
+        strip.mask = stripCut
+        off.mask = offCut
+        off.setAffineTransform(CGAffineTransform(translationX: x + show.dir * show.fly * 380, y: PackOpening.CUT - show.fly * 520 + show.fly * show.fly * 340)
+            .rotated(by: show.dir * (show.cut * 34 + show.fly * 330) * .pi / 180).translatedBy(x: -x, y: -PackOpening.CUT))
+        glow.opacity = Float(show.glow)
+        glow.position = CGPoint(x: (right ? 0 : x) + show.cut * W / 2, y: 72)
+        glow.setAffineTransform(CGAffineTransform(scaleX: max(0.001, show.cut), y: 0.25 + show.cut * 0.9 + sin(show.t / 0.06) * 0.05))
+    }
+}
+
+/// `gc-shake`: no, sideways, `t` seconds in.
+private func jerk(_ t: Double) -> Double {
+    let u = t / GarageDeck.SHAKE
+    let keys = [(0.0, 0.0), (0.2, 9.0), (0.45, -7.0), (0.7, 4.0), (1.0, 0.0)]
+    for (a, b) in zip(keys, keys.dropFirst()) where u >= a.0 && u < b.0 { return a.1 + (b.1 - a.1) * (u - a.0) / (b.0 - a.0) }
+    return 0
+}
+
+final class GarageMenuView: UIView {
+    private let deck: GarageDeck
+    private let stage = plain(), ring = CAShapeLayer(), dim = plain(), flash = plain(), label = plain()
+    private let cash = UILabel(), exit = UIButton(type: .custom), pay = UIButton(type: .custom)
+    private var nodes: [CardNode] = [], bits: [CALayer] = []
+    private var plan: GarageDeck.Plan?, said = "", money = "", paying = ""
+    private var touch: UITouch?
+    private lazy var spoken = DeckElement(self, deck)
+
+    init(_ deck: GarageDeck) {
+        self.deck = deck
+        super.init(frame: .zero)
+        layer.addSublayer(stage)
+        ring.fillColor = nil
+        ring.lineWidth = 5
+        dim.backgroundColor = Ink.dim.cgColor
+        flash.backgroundColor = Ink.light.cgColor
+        for (l, z) in [(ring as CALayer, 1), (dim, 600), (label, 745), (flash, 750)] {
+            l.zPosition = CGFloat(z)
+            l.opacity = 0
+            stage.addSublayer(l)
+        }
+        cash.font = GameFont.ui(HUDLayout.HUD_COUNT_SIZE, 700, tabular: true)
+        cash.textColor = .white
+        let line: [NSAttributedString.Key: Any] = [.font: GameFont.ui(20, 700), .foregroundColor: UIColor.white, .underlineStyle: NSUnderlineStyle.thick.rawValue]
+        exit.setAttributedTitle(NSAttributedString(string: "Exit", attributes: line), for: .normal)
+        exit.contentEdgeInsets = UIEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
+        for v in [cash, exit] as [UIView] { shade(v, 0.25, 2, 1) }
+        pay.titleLabel?.font = GameFont.ui(24, 700)
+        pay.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+        pay.layer.cornerRadius = 14
+        pay.layer.borderWidth = 2.5
+        pay.layer.borderColor = Ink.ink.cgColor
+        shade(pay, 0.35, 4, 0)
+        exit.addAction(UIAction { [weak deck] _ in deck?.exit() }, for: .touchUpInside)
+        pay.addAction(UIAction { [weak deck] _ in deck?.pay() }, for: .touchUpInside)
+        for v in [cash, exit, pay] as [UIView] { addSubview(v) }
+        accessibilityElements = [cash, spoken, pay, exit]
+        deck.onFrame = { [weak self] in self?.draw() }
+        deck.insets = { [weak self] in
+            let s = self?.window?.safeAreaInsets ?? .zero
+            return (Double(s.top), Double(s.right), Double(s.bottom), Double(s.left))
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    private func shade(_ v: UIView, _ much: Float, _ down: CGFloat, _ blur: CGFloat) {
+        v.layer.shadowColor = Ink.shade.cgColor
+        v.layer.shadowOpacity = much
+        v.layer.shadowOffset = CGSize(width: 0, height: down)
+        v.layer.shadowRadius = blur
+    }
+
+    /// Enough pixels for a card at the size it is shown, a whole number so that a turn of the phone repaints little.
+    private var scale: CGFloat { max(1, min(4, (GarageDeck.TOP * 1.06 * deck.plan.k * (window?.screen.scale ?? 3)).rounded(.up))) }
+
+    private func lay(_ p: GarageDeck.Plan) {
+        plan = p
+        stage.bounds.size = CGSize(width: p.W, height: p.H)
+        stage.setAffineTransform(CGAffineTransform(scaleX: p.k, y: p.k))
+        for l in [dim, flash] { l.bounds.size = stage.bounds.size }
+        ring.path = CGPath(ellipseIn: CGRect(x: -p.ringW + 2.5, y: -p.ringH + 2.5, width: p.ringW * 2 - 5, height: p.ringH * 2 - 5), transform: nil)
+        ring.position = CGPoint(x: p.taxiX, y: p.ringY)
+        paying = ""
+        said = ""
+    }
+    private func draw() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let p = deck.plan, scale = self.scale
+        if plan != p { lay(p) }
+
+        nodes.removeAll { n in
+            if deck.things.contains(where: { $0 === n.card }) { return false }
+            n.root.removeFromSuperlayer()
+            return true
+        }
+        for c in deck.things {
+            let n = nodes.first { $0.card === c } ?? {
+                let n = c.pack ? PackNode(c) : PartNode(c)
+                nodes.append(n)
+                stage.addSublayer(n.root)
+                return n
+            }()
+            n.show(deck, scale)
+        }
+
+        ring.opacity = Float(deck.ring)
+        ring.strokeColor = deck.near ? Ink.taxi.cgColor : UIColor.white.cgColor
+        ring.fillColor = deck.near ? Ink.taxi.withAlphaComponent(0.16).cgColor : nil
+        ring.lineDashPattern = deck.near ? nil : [10, 8]
+
+        // The counter and Exit where the run has its money and its pause button.
+        let safe = window?.safeAreaInsets ?? .zero
+        let text = deck.usd(deck.cash)
+        cash.textColor = deck.counting ? Ink.hit : .white
+        if text != money {
+            money = text
+            cash.attributedText = NSAttributedString(string: text, attributes: [.kern: HUDLayout.HUD_COUNT_SIZE * 0.05])
+            cash.sizeToFit()
+        }
+        let row = 13 + safe.top + HUDLayout.HUD_ROW / 2
+        cash.center = CGPoint(x: HUDLayout.HUD_SIDE + safe.left + cash.bounds.width / 2 + jerk(deck.clock - deck.shook.cash), y: row)
+        if exit.bounds.isEmpty { exit.bounds.size = CGSize(width: exit.intrinsicContentSize.width, height: 44) }
+        exit.center = CGPoint(x: bounds.width - HUDLayout.HUD_SIDE - safe.right + 14 - exit.bounds.width / 2, y: row)
+        for v in [cash, exit, pay] as [UIView] { v.alpha = deck.bar }
+
+        pay.isHidden = deck.picks.isEmpty
+        if !pay.isHidden, deck.payText != paying {
+            paying = deck.payText
+            pay.setTitle(paying, for: .normal)
+            pay.setTitleColor(deck.short ? Ink.redInk : Ink.ink, for: .normal)
+            pay.backgroundColor = deck.short ? Ink.paper : Ink.taxi
+            pay.transform = .identity
+            pay.bounds.size = CGSize(width: max(146, pay.intrinsicContentSize.width), height: 72)
+            pay.layer.shadowPath = CGPath(roundedRect: pay.bounds, cornerWidth: 14, cornerHeight: 14, transform: nil)
+            deck.payWidth = pay.bounds.width
+        }
+        pay.transform = CGAffineTransform(scaleX: p.k, y: p.k)
+        pay.center = CGPoint(x: (p.W - p.right - pay.bounds.width / 2 + jerk(deck.clock - deck.shook.pay)) * p.k, y: (p.H - p.bottom - 36) * p.k)
+
+        dim.opacity = Float(deck.show?.dim ?? 0)
+        flash.opacity = Float(deck.show?.flash ?? 0)
+        label.opacity = Float(deck.show?.labelAlpha ?? 0)
+        if let show = deck.show, show.label != said {
+            said = show.label
+            label.bounds.size = CGSize(width: 240, height: 24)
+            label.position = CGPoint(x: p.W / 2 - 120, y: p.H - 32)
+            label.contents = CardArt.paint(label.bounds.size, scale) { _ in CardArt.text(show.label, 19, .white, x: 120, top: 0, line: 24) }
+        }
+        scraps(deck.show?.bits ?? [])
+    }
+    private func scraps(_ all: [PackOpening.Bit]) {
+        while bits.count < all.count {
+            let l = CALayer()
+            l.zPosition = 760
+            stage.addSublayer(l)
+            bits.append(l)
+        }
+        for (i, l) in bits.enumerated() {
+            l.isHidden = i >= all.count
+            if l.isHidden { continue }
+            let b = all[i]
+            l.backgroundColor = Ink.foil[b.foil]
+            l.bounds.size = CGSize(width: b.w, height: b.h)
+            l.position = CGPoint(x: b.x, y: b.y)
+            l.opacity = Float(min(1, b.life * 3))
+            l.setAffineTransform(CGAffineTransform(rotationAngle: b.r).scaledBy(x: 1, y: cos(b.r * 1.7)))
+        }
+        if all.isEmpty && !bits.isEmpty {
+            bits.forEach { $0.removeFromSuperlayer() }
+            bits = []
+        }
+    }
+
+    // MARK: The finger
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard touch == nil, let t = touches.first else { return }
+        touch = t
+        let p = t.location(in: self)
+        deck.down(p.x, p.y, at: t.timestamp)
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let touch, touches.contains(touch) else { return }
+        for t in event?.coalescedTouches(for: touch) ?? [touch] {
+            let p = t.location(in: self)
+            deck.move(p.x, p.y, at: t.timestamp)
+        }
+    }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { end(touches, true) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { end(touches, false) }
+    private func end(_ touches: Set<UITouch>, _ lifted: Bool) {
+        guard let t = touch, touches.contains(t) else { return }
+        touch = nil
+        let p = t.location(in: self)
+        deck.up(p.x, p.y, at: t.timestamp, lifted: lifted)
+    }
+}
+
+/// The deck for VoiceOver: swipe up or down for the next card, double tap to put it on.
+private final class DeckElement: UIAccessibilityElement {
+    private let deck: GarageDeck
+    init(_ view: UIView, _ deck: GarageDeck) {
+        self.deck = deck
+        super.init(accessibilityContainer: view)
+        accessibilityTraits = [.button, .adjustable]
+    }
+    override var accessibilityFrameInContainerSpace: CGRect {
+        get {
+            let p = deck.plan
+            return CGRect(x: (p.deckX - 92) * p.k, y: (p.deckY - 129) * p.k, width: 184 * p.k, height: 258 * p.k)
+        }
+        set {}
+    }
+    override var accessibilityLabel: String? {
+        get {
+            if let show = deck.show, show.busy { return show.label }
+            guard let r = deck.deck.first?.row else { return nil }
+            return ([r.name, deck.usd(r.price ?? 0)] + [r.does.joined(separator: " ")] + (r.warn.map { [$0] } ?? [])).joined(separator: ", ")
+        }
+        set {}
+    }
+    override func accessibilityActivate() -> Bool {
+        if let show = deck.show, show.busy { show.advance() } else { deck.apply() }
+        return true
+    }
+    override func accessibilityIncrement() { if deck.show?.busy != true { deck.next() } }
+    override func accessibilityDecrement() { if let last = deck.picks.last, deck.show?.busy != true { deck.takeOff(last) } }
+}
+#endif
