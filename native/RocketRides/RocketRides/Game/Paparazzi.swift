@@ -25,9 +25,8 @@ let CHASE_SHARE = 0.7
 /// World units off the taxi that count as left behind, and for how long all of them have to be.
 let LOSE_DIST = 30.0
 let LOSE_TIME = 2.5
-/// Close enough to count as on the taxi's tail, before which it cannot be lost, or this long out.
-let CATCH_DIST = 20.0
-let CATCH_GIVE = 15.0
+/// A car this long out with no picture taken yet comes on again, nearer, once it is out of frame.
+let CATCH_GIVE = 8.0
 /// In range for a picture, and the seconds between flashes.
 let SHOOT_DIST = 16.0
 private let SHOOT_GAP = (0.35, 0.9)
@@ -48,7 +47,7 @@ final class Paparazzi {
         fileprivate(set) var car: Car? = nil
         fileprivate(set) var due = Double.infinity
         fileprivate(set) var shootIn = 0.0
-        fileprivate(set) var leaving = false, caught = false, out = false, wrecked = false
+        fileprivate(set) var leaving = false, out = false, wrecked = false
         fileprivate(set) var offFrame = 0.0, age = 0.0
         fileprivate var aimKey: String? = nil
         // What the web's group holds.
@@ -118,7 +117,6 @@ final class Paparazzi {
         rig.aimKey = nil
         rig.leaving = false
         rig.offFrame = 0
-        rig.caught = false
         rig.out = true
         rig.age = 0
         rig.wrecked = false
@@ -234,7 +232,11 @@ final class Paparazzi {
             chase(rig, car)
             let near = hypot(car.x - taxi.x, car.z - taxi.z)
             rig.age += dt
-            if near < CATCH_DIST || rig.age > CATCH_GIVE { rig.caught = true }
+            if state.shots == 0 && rig.age > CATCH_GIVE && !seen(car.x, car.z, 2) {
+                retire(rig)
+                rig.due = 0
+                continue
+            }
             rig.shootIn -= dt
             if rig.shootIn <= 0 {
                 rig.shootIn = rng.range(SHOOT_GAP.0, SHOOT_GAP.1)
@@ -242,11 +244,11 @@ final class Paparazzi {
             }
         }
 
-        // Lost them: every car a long way back or wrecked, for long enough, and only once it has
-        // caught up: a tail that has not arrived yet cannot be shaken.
+        // Lost them: every car a long way back or wrecked, for long enough, and only once one has
+        // taken a picture: a tail that has not arrived yet cannot be shaken.
         if let fare = state.fare, !state.lost {
             let left = rigs.allSatisfy { rig in
-                rig.out && (rig.wrecked || (rig.caught && rig.car.map { hypot($0.x - taxi.x, $0.z - taxi.z) > LOSE_DIST } ?? false))
+                rig.out && (rig.wrecked || (state.shots > 0 && rig.car.map { hypot($0.x - taxi.x, $0.z - taxi.z) > LOSE_DIST } ?? false))
             }
             state.behind = left ? state.behind + dt : 0
             if state.behind >= LOSE_TIME {

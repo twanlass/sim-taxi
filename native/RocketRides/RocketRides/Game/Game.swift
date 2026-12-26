@@ -1607,6 +1607,7 @@ final class Game {
         fx?.pose(kit: kit)
         if let fares { faresPose?.pose(fares) }
         errands?.pose(kit: kit)
+        paparazzi?.pose(kit: kit)                            // the photographers' flashes
         if let look = weather?.look {
             // The city's lights (main.js `rainLightsOn`, L2949), the panes included: only in a city with
             // rain. A Snow Day builds none of them (`collectPanes` runs only under `rain.enabled`,

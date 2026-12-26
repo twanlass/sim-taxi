@@ -688,7 +688,7 @@ each a Swift file of the same name in `Game/`, each traced against the web to ze
 | `game/fire.js` (seven fires, the engine, a rain-out) | `Fire.swift` | 390 315 | 0 | 1.9e-6 |
 | `game/garbage.js` (the round, two wrecks, every lane shut) | `Garbage.swift` | 849 773 | 8.9e-16 | 3.8e-6 |
 | `game/robotaxi.js` (shifts 3 to 8, 17 rams, 3 wrecks) | `RoboTaxis.swift` | 899 394 | 2.8e-13 | 3.8e-6 |
-| `game/paparazzi.js` (eight celebrities, 2 wrecks) | `Paparazzi.swift` | 53 245 | 2.0e-13 | none |
+| `game/paparazzi.js` (eight celebrities, 2 wrecks) | `Paparazzi.swift` | 57 426 | 2.8e-13 | none |
 
 Node and pool diffs are float32 (the kit's precision); the tolerance is 1e-9 for state and 1e-5 for
 nodes and pools. The knock-over props (`game/streetprops.js`) came in on the integration line as
@@ -3269,7 +3269,8 @@ a thrill seeker or a celebrity.
 **Proof**: `tools/faretrace` has six more runs (`special*`: dealt by the shifts, then each kind forced, with
 moves landing, patience running out and a crash). The board, clocks, pay, tips, glyphs and friends match
 the web: 371 943 lines, none different. `native/RocketRides/tools/streettrace/run.sh paparazzi` runs twelve minutes of real
-traffic: 8 celebrities, 6 shook them off, 257 flashes, 2 wrecks; 53 245 lines, state 2.0e-13.
+traffic: 8 celebrities, 6 shook them off, 289 flashes, 2 wrecks; 57 426 lines, state 2.8e-13.
 
-**Uncompiled**: the shader's three lines. `Game.swift` and the rest of Game/ type-check in the cloud against
-empty stand-ins for UIKit and QuartzCore. Not seen on screen.
+**Seen** in the simulator on 2026-12-26 (iPhone; Apple TV compiled only), which found what no trace can: the
+cars' slots ran past the end of the renderer's buffer, so they were never drawn (`uploadInstances` now packs
+any pool that does), the flashes were never posed, and `GameBridge` still pointed at a veiled drop-off.
