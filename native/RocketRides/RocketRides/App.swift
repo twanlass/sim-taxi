@@ -78,7 +78,7 @@ final class GameView: UIView {
         #endif
         cap = settings.scalePinned ? Double(settings.scale) : resolution(picked)
         ratio = min(Double(native), cap)
-        fpsCap = settings.fpsPinned ? settings.fps : RenderQuality.frameRate(picked)
+        fpsCap = settings.fpsPinned ? settings.fps : frameRate(picked)
         guard let device = MTLCreateSystemDefaultDevice() else { return }
         // -still: one frame written and out, synchronously, as the stills tools expect.
         if let still = settings.still {
@@ -153,6 +153,7 @@ final class GameView: UIView {
     /// The loaded renderer and game, on the main thread: the last launch arguments, then the UI.
     private func install(_ built: (Renderer?, Game?)) {
         renderer = built.0
+        renderer?.holdFor = holdFor
         waiting.removeFromSuperview()
         // A renderer that failed to load (a pipeline the GPU's compiler gave up on: the 2017 Apple
         // TV's A10X, docs/native.md "tvOS") said so only in the log, and the bar sat on its last
@@ -236,6 +237,21 @@ final class GameView: UIView {
     private func paceLink() {
         let r = Float(fpsCap)
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: r, maximum: r, preferred: r)
+        renderer?.holdFor = holdFor
+    }
+
+    /// The least time a frame stays up, on the 2017 Apple TV's 30: two refreshes, less a margin so a
+    /// refresh a hair under 1/60 s still counts. The link alone does not even the picture out: a frame
+    /// takes the GPU most of its 33 ms, so some finish just before a refresh and some just after, and
+    /// each is shown at the first refresh it can make. 0 leaves presents as they were.
+    private var holdFor: Double { slowTV && fpsCap <= 30 ? 1 / Double(fpsCap) - 0.004 : 0 }
+
+    /// The Quality row's frame rate, and 30 at most on the 2017 Apple TV. Asked for 60 it drew 29-42:
+    /// on a 60 Hz screen each frame was up for one, two or three refreshes, never the same for long,
+    /// which looks choppier than its average (docs/native.md, "Even frames"). `-fps 60` brings it back.
+    private func frameRate(_ v: SettingsValues) -> Int {
+        let fps = RenderQuality.frameRate(v)
+        return slowTV ? min(fps, RenderQuality.TV_FPS_LITE) : fps
     }
 
     /// The Quality row's resolution. The Apple TV renders 1080p at most and lets the compositor take it
@@ -268,7 +284,7 @@ final class GameView: UIView {
             thermal: d.string(forKey: "thermalgov") != "classic",
             targetMs: { [weak self] in
                 guard let self else { return Governor.VSYNC_MS }
-                return 1000 / min(self.slowTV ? RenderQuality.TV_TARGET_LITE : 60, Double(self.fpsCap))
+                return 1000 / (self.slowTV ? RenderQuality.TV_TARGET_LITE : min(60, Double(self.fpsCap)))
             },
             onChange: { [weak self] text in self?.logQuality(text) })
         governor = gov
@@ -283,7 +299,7 @@ final class GameView: UIView {
         GameSettings.shared.onChange { [weak self] v in
             guard let self else { return }
             let resolution = self.resolution(v)
-            let fps = self.settings.fpsPinned ? self.settings.fps : RenderQuality.frameRate(v)
+            let fps = self.settings.fpsPinned ? self.settings.fps : self.frameRate(v)
             var why: [String] = []
             if !self.settings.scalePinned && resolution != self.cap {
                 self.cap = resolution
@@ -490,7 +506,15 @@ final class GameView: UIView {
         }
         if let game, let link {
             game.viewSize = SIMD2(Double(bounds.width), Double(bounds.height))
-            game.advance(lastStep == 0 ? 0 : link.targetTimestamp - lastStep)
+            var dt = lastStep == 0 ? 0 : link.targetTimestamp - lastStep
+            if slowTV {
+                // Whole refreshes, as whole sim steps. The link's times wobble by microseconds, enough
+                // to run one step on a frame and three on the next: an even picture of uneven movement.
+                let n = (dt * 60).rounded()
+                if n >= 1 && abs(dt * 60 - n) < 0.1 { dt = n * Game.step }
+            }
+            renderer?.refresh(at: link.timestamp, every: link.duration)
+            game.advance(dt)
             lastStep = link.targetTimestamp
             #if os(tvOS)
             // -padscript: whether the scripted pad started a drift, for a test nobody is watching.
@@ -611,8 +635,8 @@ final class GameView: UIView {
         qualityAids()
         let s = renderer.tick()
         let ds = metalLayer.drawableSize
-        let line = String(format: "[native] t=%d fps %.0f gpu med %.2f ms p95 %.2f ms thermal %@ drawable %dx%d alloc %d MB",
-                          seconds, s.fps, s.median, s.p95, thermalName(), Int(ds.width), Int(ds.height), renderer.device.currentAllocatedSize / 1_000_000)
+        let line = String(format: "[native] t=%d fps %.0f held %@ gpu med %.2f ms p95 %.2f ms thermal %@ drawable %dx%d alloc %d MB",
+                          seconds, s.fps, s.held, s.median, s.p95, thermalName(), Int(ds.width), Int(ds.height), renderer.device.currentAllocatedSize / 1_000_000)
         log(line)
         // Whatever kept a frame off the screen this second, and what else can hold the picture.
         if let why = renderer.faults.drainSecond() {

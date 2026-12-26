@@ -2880,6 +2880,7 @@ Measured 2026-12-22 on the TV, from about 21 fps at 1440x810. All of this is `li
   show. About 2 ms of the busiest view, and no pixel changes.
 - **Puddle reflections at a quarter of the frame each way**, not half.
 - **No cloud shadows** (0.8 ms). A storm cell still darkens the ground.
+- **An even 30 fps** ([below](#even-frames)); the table is from before it, when nothing capped the rate.
 - **1440x810, and a governor that holds 30 fps** (`TV_SCALE_LITE`, `TV_TARGET_LITE`), stepping once
   to 1260x709.
 
@@ -2895,6 +2896,24 @@ Measured 2026-12-22 on the TV, from about 21 fps at 1440x810. All of this is `li
 Two runs of one build differ by up to 15%. In the busiest view about 16 ms goes on geometry and
 shadow whatever the resolution, so fewer pixels buy less than they should; rain there stayed at 26-28 even at 1080x608. A simpler edge fog was
 built and dropped: it saved 0.5 ms.
+
+#### Even frames
+
+A 60 Hz screen can only keep a frame up for a whole number of refreshes, so 60, 30 and 20 fps are even
+and nothing between them is. Until 2026-12-26 this TV's display link asked for 60 and the GPU made
+29-42, so frames were up for one, two or three refreshes in no order. That is choppy at any average.
+Now, on this TV only:
+
+- **The link asks for 30** (`TV_FPS_LITE`), whatever the Quality row says.
+- **A frame is up for two refreshes at least** (`present(afterMinimumDuration:)`, `holdFor`). A frame
+  takes most of its 33 ms, so without this one that finishes just before a refresh and one that
+  finishes just after are shown one refresh apart from even.
+- **The sim takes whole steps.** The link's interval is rounded to whole refreshes, so a frame never
+  runs one step and the next three.
+
+The once-a-second log has `held 2x29 3x1`: frames by how many refreshes each was up for (worked out
+from when the GPU finished, not reported by the system). One number is smooth. `-fps 60` is the old
+behaviour, for a before and after.
 
 `-passtime 1` prints GPU time per pass. It waits on each frame, which lets the GPU clock drop, so it
 reads high: use it to compare passes, and a run without it for the frame rate. `-cull 0` and `-hsr 0`

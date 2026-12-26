@@ -2400,6 +2400,11 @@ final class Renderer {
         e.endEncoding()
     }
 
+    /// The least time a frame stays on screen (App.swift `holdFor`); 0 is none.
+    var holdFor = 0.0
+    /// When a refresh of the screen was, and how long one lasts, for the log's `held`.
+    func refresh(at t: CFTimeInterval, every d: CFTimeInterval) { stats.refresh(at: t, every: d) }
+
     func frame(layer: CAMetalLayer) {
         recover()
         guard inFlight.wait(timeout: .now() + 0.1) == .success else { faults.waited(); return }
@@ -2416,12 +2421,13 @@ final class Renderer {
         encode(cb, target: drawable.texture, renderW: rw, renderH: rh)
         if faultPlan != nil { faultOnPurpose(cb) }
         let stats = self.stats
-        cb.present(drawable)
+        let hold = holdFor
+        if hold > 0 { cb.present(drawable, afterMinimumDuration: hold) } else { cb.present(drawable) }
         cb.addCompletedHandler { [inFlight, faults] cb in
             faults.note(cb)
             // fps counts completed frames: this SDK has no drawable presented handler any more, and
             // with the display link pacing submissions a completed frame is a presented one.
-            stats.presented(at: cb.gpuEndTime)
+            stats.presented(at: cb.gpuEndTime, hold: hold)
             stats.gpu(ms: (cb.gpuEndTime - cb.gpuStartTime) * 1000)
             inFlight.signal()
         }
@@ -2521,27 +2527,52 @@ private final class PassTime {
 
 /// GPU milliseconds per command buffer and presented-frame times, rolled up once a second.
 final class Stats {
-    struct Second { let fps: Double; let median: Double; let p95: Double; let frames: Int }
-    struct Summary: Encodable { let fps: Double; let medianGpuMs: Double; let p95GpuMs: Double; let frames: Int; let seconds: Int }
+    /// `held`: how many refreshes of the screen each frame was up for, as "2x29 3x1". Smooth is one
+    /// number, whatever it is. Worked out, not reported: a frame goes up at the first refresh after the
+    /// GPU finishes it, and not before the one it replaces has had `holdFor`.
+    struct Second { let held: String; let fps: Double; let median: Double; let p95: Double; let frames: Int }
+    struct Summary: Encodable { let fps: Double; let medianGpuMs: Double; let p95GpuMs: Double; let frames: Int; let seconds: Int; let held: String }
     private let lock = NSLock()
     private var gpuSecond: [Double] = []
     private var presents = 0
-    private var lastPresent: CFTimeInterval = 0
+    private var refreshAt = 0.0, refreshFor = 0.0
+    private var shownAt = 0.0
+    private var held: [Int: Int] = [:]
+    private var heldBySecond: [[Int: Int]] = []
     private var history: [(fps: Double, gpu: [Double])] = []
 
     func gpu(ms: Double) { lock.lock(); if ms > 0 { gpuSecond.append(ms) }; lock.unlock() }
-    func presented(at t: CFTimeInterval) { lock.lock(); presents += 1; lastPresent = t; lock.unlock() }
+    func refresh(at t: CFTimeInterval, every d: CFTimeInterval) { lock.lock(); refreshAt = t; refreshFor = d; lock.unlock() }
+    func presented(at t: CFTimeInterval, hold: Double) {
+        lock.lock(); defer { lock.unlock() }
+        presents += 1
+        guard refreshFor > 0, t > 0 else { return }
+        // Counted from the newest refresh known, so its length being a hair out never adds up.
+        var up = refreshAt + ((t - refreshAt) / refreshFor).rounded(.up) * refreshFor
+        if shownAt > 0 {
+            let least = max(1, Int((hold / refreshFor).rounded(.up)))
+            let n = max(least, Int(((up - shownAt) / refreshFor).rounded()))
+            up = max(up, shownAt + Double(least) * refreshFor)
+            if n <= 60 { held[n, default: 0] += 1 }   // longer is the game having drawn nothing (a card, the loading)
+        }
+        shownAt = up
+    }
+    private static func text(_ h: [Int: Int]) -> String {
+        h.isEmpty ? "-" : h.sorted { $0.key < $1.key }.map { "\($0.key)x\($0.value)" }.joined(separator: " ")
+    }
 
     func drainSecond() -> Second {
-        lock.lock(); let g = gpuSecond; let n = presents; gpuSecond = []; presents = 0; history.append((Double(n), g)); lock.unlock()
-        return Second(fps: Double(n), median: pct(g, 0.5), p95: pct(g, 0.95), frames: g.count)
+        lock.lock(); let g = gpuSecond; let n = presents; gpuSecond = []; presents = 0; history.append((Double(n), g))
+        let h = held; held = [:]; heldBySecond.append(h); lock.unlock()
+        return Second(held: Stats.text(h), fps: Double(n), median: pct(g, 0.5), p95: pct(g, 0.95), frames: g.count)
     }
 
     func summary(skipFirst: Int) -> Summary {
-        lock.lock(); let h = Array(history.dropFirst(skipFirst)); lock.unlock()
+        lock.lock(); let h = Array(history.dropFirst(skipFirst)), all = heldBySecond.dropFirst(skipFirst); lock.unlock()
         let g = h.flatMap(\.gpu)
         let fps = h.isEmpty ? 0 : h.map(\.fps).reduce(0, +) / Double(h.count)
-        return Summary(fps: fps, medianGpuMs: pct(g, 0.5), p95GpuMs: pct(g, 0.95), frames: g.count, seconds: h.count)
+        return Summary(fps: fps, medianGpuMs: pct(g, 0.5), p95GpuMs: pct(g, 0.95), frames: g.count, seconds: h.count,
+                       held: Stats.text(all.reduce(into: [:]) { $0.merge($1, uniquingKeysWith: +) }))
     }
 
     private func pct(_ a: [Double], _ p: Double) -> Double {
