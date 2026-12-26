@@ -6144,6 +6144,55 @@ replay's or the closing shot's frame, centred. `?wreckstill=classic` is the card
 the iris first shipped; `?iris=classic` is the old ending: no iris, and the polaroid below over the
 title.
 
+### The highlight reel
+
+**A second after the still opens, the run's best moves play in its frame** (`game/highlights.js`,
+`game/reelframe.js`; Tyler, 2026-12-25: "capture a few cool moves (max air, close calls, cool drifts)
+and then cut them together in a cool short montage"). Three to four cuts, about 6 to 9 seconds, worst
+first so it builds; the still of the ending holds for 1.5s; then it goes round again for as long as
+the card is up. A tap on the frame plays it full screen, and a tap there goes back to the card. It
+covers every ending, not only a wreck. A run that did nothing worth showing keeps the plain still, and
+so does `?reel=classic`. Under reduced motion it waits for the tap.
+
+*What counts.* Something the player did, not something that happened near them (Tyler, 2026-12-26:
+"just driving near cars though is not a highlight moment"):
+
+| Move | Is | Scored by | Caption |
+|---|---|---|---|
+| Crushin' It | a flight that came down on a car | height, +0.35 | how many cars, or the height it came from |
+| Lost the cops | the closest shave of a chase the taxi got away from: a cop within 7 units, 1.5s or more into it (being spotted happens beside one), if there was one. Being lost is an empty road, so the shave is what is shown, lifted off the tape as it goes by and held until they are lost | fixed, 1 to 1.15 off a patrol and 0.25 more off a robbery | how long the chase was |
+| Drift to Big Air | a big flight within 0.8s of the end of a slide. It takes the drift's own clip back | height + 0.3, always over the drift | the apex in feet |
+| Big Air, Mega Air | a flight; a flat hop off an arch is too low | height | the apex in feet |
+| Buzzer beater | a drop-off the shift's quota needed with 5s or less on its clock | fixed, 1.3 | the seconds left |
+| Drift drop-off | a drop-off within 0.8s of a slide, on either side of it (the rider is out as the taxi enters the corner, often before the tail lets go) | a hair over the drift itself, at least 1.05 | the fare |
+| Drift | over 20° between the nose and the way the car is going, for 0.35s | angle × time × speed, ×1.6 if it paid the exit kick, ×0.95 if not (Loco round a flat corner slides ~45° unasked) | the widest angle |
+| Rider knocked loose | a robo-taxi rammed with a rider in it | fixed, 0.95 | speed |
+| Close call | under 0.65 units of daylight at over 13 u/s of closing speed, *steered*: the stick moved 12° or more round it, and the line the taxi was on 0.25 to 0.9s before would have hit, or it went by mid drift | how close × how fast | the gap |
+| Threaded | the same daylight to a car on each side within 0.45s, with the stick moving | as a close call, ×1.25 | 2 cars |
+| Scrape | a hit under 0.6 of the taxi's speed into the other car, that did not stop it and is not followed by another within 0.6s | speed | speed |
+| Roadworks | the first barricade of a closed street | fixed, 0.7 | speed |
+
+Close calls need a stick, so tap-a-rider mode has none. Left out on purpose: the boxing glove, the goose
+and the magnet, which do their work by themselves.
+
+A bump takes back the close call or the drift it lands in. A move the wreck cuts short
+ends where the run did, so no clip runs on into the fireball. The best four are kept, a second of the same
+kind at 0.62 of its score and a third at 0.4, so ten close calls do not crowd out the one drift. Fewer
+than three clips and the best is shown again from another side, tighter.
+
+*It is the tape, not video.* Each clip is a stretch lifted off the [crash replay's](rendering.md#the-closing-shot)
+recording (`lift` in game/replay.js), copied four samples a frame just after the move ends, 1.5 to
+2.8MB each. So it is redrawn by the game from new angles: the view that sees the most of the move
+(buildings and the L's deck counted), from as low as 17° for a flight, with the playback dropping to 0.2 to 0.4 speed on the peak. The
+reel's tape also holds the drawbridge, the boats and the L, which the crash replay had no need of. The riders are on it
+too, so a drop-off has somebody getting out of it; pins and the route are hidden; rubber on the road and anything smashed are as the run left them, and a car the
+taxi landed on is simply gone under its fireball.
+
+*In the frame* the city is drawn to the game's own canvas behind the blackout, shrunk to 800 × 500
+while it plays, and copied out the way the still is. Full screen, the card and the iris step aside. The
+world is frozen while the reel is up, as it is for the replay, and handed back before a New Move card
+films over it or the next run starts. Not in the native app yet.
+
 ### The polaroid
 
 *Under `?iris=classic`.* **Over the title sits a polaroid of the ending** (`game/polaroid.js`;

@@ -291,6 +291,7 @@ import { createTitleReel, SHOT as REEL_SHOT } from '../src/game/titlereel.js';
 import { placeSpeech } from '../src/game/speech.js';
 import { createCrushSlowMo, CRUSH_SLOW_MIN, CRUSH_SLOW_HOLD, CRUSH_SLOW_HOLD_MAX, CRUSH_SLOW_OUT } from '../src/game/crushslowmo.js';
 import { stillCrop, STILL_ASPECT } from '../src/game/polaroid.js';
+import { createShelf, createSpotter, pickBest, planCuts, reelRate, CLIP_MAX } from '../src/game/highlights.js';
 import { irisRadius, irisZoom, IRIS_CLOSE_MS, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_MS, IRIS_ZOOM } from '../src/game/iris.js';
 
 const seed = Number(process.argv[2] ?? 71624);
@@ -26957,6 +26958,147 @@ for (const viewName of ['side', 'quarter']) {
   for (let ms = 0, zp = 1; ms <= IRIS_MS; ms += 10) { const z = irisZoom(ms); if (z > zp + 1e-9 || z < IRIS_ZOOM - 1e-9) zMono = false; zp = z; }
   check('iris: the push-in eases from 1 to IRIS_ZOOM and stops there',
     irisZoom(0) === 1 && Math.abs(irisZoom(IRIS_MS) - IRIS_ZOOM) < 1e-9 && zMono);
+}
+
+// The highlight reel's eye (game/highlights.js): what it calls a move and, more to the point, what it
+// does not. Driven off hand-written paths, since all it reads is positions.
+{
+  const DT = 1 / 60;
+  // `path(t)` answers { x, z, yaw } for the taxi, `other(t)` the same for one oncoming car.
+  // `other` is one car's path or several; `stick` its angle over time; `at` hands the spotter to a
+  // callback at a time of the check's choosing.
+  const watch = (seconds, path, other = null, { bumpAt = null, bump, live = () => true, stick = () => null, at = null, chase = false } = {}) => {
+    const out = [];
+    const spotter = createSpotter({ onMoment: (m) => out.push(m), onClaim: (w) => out.push({ claim: true, ...w }) });
+    const taxi = { x: 0, z: 0, yaw: 0, isTaxi: true, drifts: 0, hopFrom: null };
+    const paths = other ? [other].flat() : [];
+    const cars = paths.map(() => ({ x: 0, z: 0, yaw: 0 }));
+    for (let t = 0; t <= seconds; t += DT) {
+      Object.assign(taxi, path(t));
+      paths.forEach((p, k) => Object.assign(cars[k], p(t)));
+      if (bumpAt !== null && Math.abs(t - bumpAt) < DT / 2) spotter.bumped(t, bump);
+      if (at && Math.abs(t - at[0]) < DT / 2) at[1](spotter, t);
+      spotter.update(t, taxi, [taxi, ...cars], live(t), stick(t), chase ? cars : null);
+    }
+    return out;
+  };
+  const straight = (t) => ({ x: 20 * t, z: 0, yaw: 0 });
+  // Two circles of CIRCLE_R each: `lateral` 2.6 is ~0.3 of daylight, a lane apart is 4.5.
+  const oncoming = (lateral) => (t) => ({ x: 40 - 8 * t, z: lateral, yaw: Math.PI });
+  // Head on at it, then a 2.6 sidestep over 0.4s that is finished just before they meet at 40/28.
+  const dodge = (t) => {
+    const k = Math.min(1, Math.max(0, (t - 0.9) / 0.4));
+    return { x: 20 * t, z: -2.6 * k, yaw: k > 0 && k < 1 ? Math.atan2(2.6 / 0.4, 20) : 0 };
+  };
+  const flick = (t) => (t > 0.9 && t < 1.3 ? 0.5 : 0);
+  const near = watch(3, dodge, oncoming(0), { stick: flick });
+  const say = (list) => list.map((m) => `${m.label} ${m.value} at ${m.peak.toFixed(2)}`).join();
+  check('highlights: a car steered out of the way of is one close call',
+    near.length === 1 && near[0].label === 'Close call' && Math.abs(near[0].peak - 40 / 28) < 0.15, say(near));
+  check('highlights: driving past a car is not, however near, nor is wiggling the stick past one that was never going to hit',
+    watch(3, straight, oncoming(2.6)).length === 0
+    && watch(3, straight, oncoming(2.6), { stick: flick }).length === 0
+    && watch(3, dodge, oncoming(0)).length === 0);
+  const threaded = watch(3, straight, [oncoming(2.6), oncoming(-2.6)], { stick: flick });
+  check('highlights: between two cars counts once the stick is what took it there',
+    threaded.some((m) => m.label === 'Threaded') && watch(3, straight, [oncoming(2.6), oncoming(-2.6)]).length === 0, say(threaded));
+  check('highlights: a car the boxing glove threw clear is not a close call',
+    watch(3, dodge, (t) => ({ ...oncoming(0)(t), gloved: t > 1.3 }), { stick: flick }).length === 0);
+  check('highlights: a dodge that ended in a hit, and one in a cut scene, are not',
+    watch(3, dodge, oncoming(0), { stick: flick, bumpAt: 40 / 28 }).length === 0
+    && watch(3, dodge, oncoming(0), { stick: flick, live: () => false }).length === 0);
+  const slant = { v: 20, slant: 0.3, stalled: false };
+  const scraped = watch(3, straight, null, { bumpAt: 1, bump: slant });
+  check('highlights: a slanting hit driven on from is a scrape; a square one, a stop, and a scrape into a crash are not',
+    scraped.length === 1 && scraped[0].label === 'Scrape'
+    && watch(3, straight, null, { bumpAt: 1, bump: { ...slant, slant: 0.9 } }).length === 0
+    && watch(3, straight, null, { bumpAt: 1, bump: { ...slant, stalled: true } }).length === 0
+    && watch(3, straight, null, { bumpAt: 1, bump: slant, at: [1.3, (s, t) => s.bumped(t)] }).length === 0, say(scraped));
+  const slide = (deg, seconds, drifts) => (t) => {
+    const on = t > 1 && t < 1 + seconds;
+    return { x: 18 * t, z: 0, yaw: on ? (deg * Math.PI) / 180 : 0, drifts: t >= 1 + seconds ? drifts : 0 };
+  };
+  const drifted = watch(3, slide(50, 0.6, 1));
+  check('highlights: a paid drift counts, a normal corner\'s 10 degrees of slip does not',
+    drifted.length === 1 && drifted[0].kind === 'drift' && drifted[0].value === '50°'
+    && watch(3, slide(10, 1, 0)).length === 0, drifted.map((m) => `${m.value} ${m.score.toFixed(2)}`).join());
+  const drop = (t, clock) => [t, (s, now) => s.dropped(now, 24, clock)];
+  const slidIn = watch(3, slide(50, 0.6, 1), null, { at: drop(1.4) });
+  const slidOut = watch(3, slide(50, 0.6, 1), null, { at: drop(2.0) });
+  const slidAfter = watch(3, slide(50, 0.6, 1), null, { at: drop(0.6) });
+  const buzzer = watch(3, straight, null, { at: drop(1.5, 2.1) });
+  check('highlights: a drop-off out of a slide is a drift drop-off, mid slide or just either side of it, and a plain one is nothing',
+    slidAfter.length === 1 && slidAfter[0].label === 'Drift drop-off' &&
+    slidIn.length === 1 && slidIn[0].label === 'Drift drop-off' && slidIn[0].value === '$24'
+    && slidOut.at(-1).label === 'Drift drop-off' && slidOut.at(-1).score > slidOut[0].score
+    && watch(3, straight, null, { at: drop(1.5) }).length === 0 && watch(3, straight, null, { at: drop(1.5, 40) }).length === 0,
+    `${say(slidIn)} / ${say(slidOut)}`);
+  check('highlights: a drop-off the shift needed in its last seconds is a buzzer beater',
+    buzzer.length === 1 && buzzer[0].label === 'Buzzer beater' && buzzer[0].value === '2.1s left', say(buzzer));
+  const fly = (t) => ({ x: 20 * t, z: 0, yaw: 0, hopFrom: t > 1 && t < 1.8 ? 1 : null, hopKind: 'loco' });
+  const landed = watch(3, fly, null, { at: [1.7, (s, t) => s.crushed(t, 3)] });
+  check('highlights: coming down on cars is worth more than the air it came from, and slows down for the landing',
+    landed.length === 1 && landed[0].label === "Crushin' It" && landed[0].value === '3 cars' && Math.abs(landed[0].peak - 1.7) < 0.02, say(landed));
+  // A slide let go of at 1.6, then off the bridge `wait` later with the exit kick in hand, or without.
+  const carry = (wait, hopBig) => (t) => ({
+    ...slide(50, 0.6, 1)(t), hopFrom: t > 1.6 + wait && t < 2.5 + wait ? 1 : null, hopKind: 'loco', hopBig,
+  });
+  const apex = [2, (s, t) => s.crushed(t, 1)];
+  const carried = watch(4, carry(0.3, true), null, { at: apex });
+  const flown = (list) => list.find((m) => m.kind === 'air');
+  check('highlights: a drift carried into the air is one move that takes the drift back; a flat hop or a long gap is not',
+    flown(carried).covers === drifted[0].peak && flown(carried).score > drifted[0].score && flown(carried).from <= 1
+    && watch(4, carry(0.3, false), null, { at: apex }).every((m) => m.covers === undefined)
+    && watch(5, carry(1.2, true), null, { at: [3, apex[1]] }).every((m) => m.covers === undefined), say(carried));
+  // A cop 12 back that closes to 3.6 at 2.5s and falls away again, and one that never gets near.
+  const tail = (closest) => (t) => ({ x: 20 * t - closest - 6 * Math.abs(t - 2.5), z: 0, yaw: 0 });
+  const lose = [4, (s, t) => s.lost(t, 1)];
+  const shaken = watch(5, straight, tail(3.6), { chase: true, at: lose });
+  const spotted = watch(5, straight, (t) => ({ x: 20 * t - 3.6 - 6 * t, z: 0, yaw: 0 }), { chase: true, at: lose });
+  const never = watch(5, straight, tail(20), { chase: true, at: lose });
+  const caught = watch(5, straight, tail(3.6), { chase: true });
+  check('highlights: losing the cops is its chase\'s closest shave, and only once they are lost and only if there was one',
+    shaken.at(-1).claim && shaken.at(-1).label === 'Lost the cops' && shaken.at(-1).value === '4s chase'
+    && shaken.at(-2).held && Math.abs(shaken.at(-2).peak - 2.5) < 0.15
+    && never.length === 0 && spotted.length === 0 && caught.length > 0 && caught.every((m) => m.held), JSON.stringify(shaken.at(-1)));
+  const long = watch(9, slide(50, 6, 1));
+  check('highlights: a clip never outlasts the tape', long.length === 1 && long[0].to - long[0].from <= CLIP_MAX + 1e-9);
+
+  const moment = (kind, score, peak) => ({ kind, score, peak, from: peak - 1, to: peak + 1 });
+  const crowd = [1, 0.95, 0.9, 0.85, 0.8].map((s, k) => moment('near', s, k * 5)).concat(moment('drift', 0.5, 40), moment('air', 0.6, 50));
+  const best = pickBest(crowd);
+  check('highlights: five close calls do not crowd out the one drift and the one jump',
+    best.length === 4 && best.some((m) => m.kind === 'drift') && best.some((m) => m.kind === 'air'));
+  const lifts = [];
+  const shelf = createShelf({ lift: (from, to) => { lifts.push([from, to]); return { step: () => true, clip: {} }; } });
+  shelf.add(moment('near', 1, 5));
+  shelf.update(5.3);
+  shelf.flush(9);
+  check('highlights: a move cut short by the wreck ends where the run did, not in the fireball',
+    lifts.length === 1 && lifts[0][1] === 5.3 && shelf.clips().length === 1, JSON.stringify(lifts));
+  const chaseShelf = () => {
+    const s = createShelf({ lift: () => ({ step: () => true, clip: {} }) });
+    s.add(moment('near', 0.9, 5));
+    s.update(6.1);
+    s.add({ ...moment('cops', 1, 5.5), held: true });
+    s.update(6.6);
+    return s;
+  };
+  const held = chaseShelf();
+  const before = held.clips().map((m) => m.kind).join();
+  held.claim({ score: 1.1, label: 'Lost the cops' });
+  const ended = chaseShelf();
+  ended.flush(9);
+  check('highlights: a chase\'s shave is kept off the reel until they are lost, then beats the lesser move it overlaps',
+    before === 'near' && held.clips().map((m) => m.label ?? m.kind).join() === 'Lost the cops'
+    && ended.clips().map((m) => m.kind).join() === 'near', `${before} / ${held.clips().map((m) => m.kind)}`);
+  const cuts = planCuts([moment('air', 1.1, 5)]);
+  check('highlights: one clip still makes a montage, inside its own recording, and none makes nothing',
+    cuts.length === 3 && planCuts([]).length === 0
+    && cuts.every((c) => c.from >= c.moment.from && c.to <= c.moment.to && c.to > c.from)
+    && planCuts(best).at(-1).moment === best.reduce((a, b) => (b.score > a.score ? b : a)));
+  check('highlights: slow motion lands on the peak and is over by the ends of the clip',
+    Math.abs(reelRate(0, { slow: 0.3, ramp: 0.2 }) - 0.3) < 1e-9 && reelRate(-0.9, { slow: 0.3, ramp: 0.2 }) > 1);
 }
 
 // The run-end still (game/polaroid.js): a 16:10 crop centred on the iris's circle, wholly inside
