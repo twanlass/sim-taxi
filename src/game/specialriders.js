@@ -177,8 +177,9 @@ export function createParty(postGroup) {
      * junction: the corner is a block's corner, and its two kerbs run off it along +sx (beside the
      * street that runs in x) and +sz (beside the one that runs in z), away from the crossing. The
      * first friend steps along one kerb, the second along the other.
+     * `look()` says who each of them is.
      */
-    show(n, sx, sz) {
+    show(n, sx, sz, look = null) {
       ensure(n);
       count = n;
       friends.forEach((f, k) => {
@@ -188,6 +189,7 @@ export function createParty(postGroup) {
         f.dx = k === 0 ? sx * PARTY_SPACING : 0;
         f.dz = k === 0 ? 0 : sz * PARTY_SPACING;
         f.holder.position.set(f.dx, 0, f.dz);
+        if (look) f.figure.setLook?.(look());
         f.figure.rest?.();
         f.figure.setLuggage?.(null);
       });

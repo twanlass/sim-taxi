@@ -1369,8 +1369,8 @@ final class Game {
                 } else { onFlow?(.popLabel("Boring. Just drive.")) }
                 fares.markDirected(e.fare)
             case "delivered":
-                if !rideFlag.get() { rideFlag.set() }
                 if let fare = e.fare { crash?.reels?.dropped(fare) }
+                if !rideFlag.get() { rideFlag.set() }
                 taxi.route = []; taxi.pendingTarget = nil
                 traffic.setTaxiOccupied(false)
             case "checkpoint":

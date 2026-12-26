@@ -173,8 +173,8 @@ for (let k = 0; k < 30 * 60; k++) {
 }
 check('three or four skaters on the frozen pond', rink.skaters.length >= 3 && rink.skaters.length <= 4, `${rink.skaters.length}`);
 const girls = rink.skaters.filter((sk) => sk.girl);
-const muffed = girls.filter((sk) => sk.person.group.getObjectByName('torso').geometry.attributes.position.count > 72);
-check('some of them girls, in earmuffs', girls.length >= 1 && muffed.length === girls.length, `${girls.length} girls, ${muffed.length} with the extra parts`);
+const muffed = girls.filter((sk) => sk.person.look.earmuffs);
+check('some of them girls, in earmuffs', girls.length >= 1 && muffed.length === girls.length, `${girls.length} girls, ${muffed.length} wearing them`);
 check('and one of them shows off: a spiral, a jump and a spin within the minute', ['spiral', 'jump', 'spin'].every((m) => moves.has(m)), [...moves].join(', ') || 'none');
 check('the jump leaves the ice', airborne > 0.5, `highest ${airborne.toFixed(2)}`);
 // Free skating, not a line: every skater's distance in from the boards wanders rather than holding.
@@ -229,6 +229,7 @@ const { createTraffic } = await import('../src/sim/traffic.js');
 const { createPlow, PLOWED } = await import('../src/game/plow.js');
 const { createFareSystem } = await import('../src/game/fares.js');
 const { createPerson } = await import('../src/geometry/person.js');
+const { SANTA } = await import('../src/geometry/people.js');
 const { PALETTE } = await import('../src/palette.js');
 
 // The swath on its own: a blade's width cleared, the middle of it past PLOWED, nothing beside it.
@@ -266,12 +267,12 @@ check('the lane behind it reads as plowed', recent.length > 0 && plowedBehind ==
 // --- Santa --------------------------------------------------------------------------------------
 
 const santaFig = createPerson({ body: PALETTE.passenger });
+const plainFig = createPerson({ body: PALETTE.passenger });
 santaFig.setSanta(true);
-const sleeve = santaFig.meshes.find((m) => m.visible && m.material.color.r !== 1 && m.material.color.r !== 0);
-check('Santa\'s kit goes on and his sleeves go red', santaFig.meshes.filter((m) => m.visible).length > 12 && Boolean(sleeve));
+const underneath = plainFig.look;
+check('Santa is a look of his own', santaFig.look === SANTA && underneath !== SANTA);
 santaFig.setSanta(false);
-check('and comes off again', santaFig.meshes.every((m) => m.material.color.r === 1 && m.material.color.g === 1)
-  && santaFig.meshes.filter((m) => m.visible).length === 9);
+check('and comes off again', santaFig.look !== SANTA && santaFig.look.top === underneath.top);
 
 const playSanta = (on) => {
   const fs = createFareSystem(makeRng(71624 + 55), plowScene, { santaOn: () => on });

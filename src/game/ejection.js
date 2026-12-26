@@ -152,7 +152,7 @@ const HALF_PI = Math.PI / 2;
  */
 export function createEjection(scene, { roadY = 0, onLand = null } = {}) {
   const person = createPerson({
-    body: PALETTE.driverShirt, hat: PALETTE.driverCap, pickable: null,
+    body: PALETTE.driverShirt, hat: PALETTE.driverCap, style: { hatKind: 'cap' }, pickable: null,
   });
   // root: position on the road and facing. pivot: the tumble, about the middle of the body.
   const root = new THREE.Group();
