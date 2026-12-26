@@ -15,7 +15,7 @@
  *   forced: a group's drop-off counts its party toward the quota and pays per seat; a thrill
  *   seeker's drop-off is never reached while it is veiled, gives up after THRILL_PATIENCE, and
  *   pays the tip when the move lands; a celebrity brings PAP_CARS photographers, who catch the
- *   taxi, shoot, are never "lost" before they have caught up, pay the tip when shaken off, and
+ *   taxi, shoot, are never "lost" before one has taken a picture, pay the tip when shaken off, and
  *   leave the road once the ride is over.
  */
 import * as THREE from 'three';
@@ -24,8 +24,11 @@ import {
   createSpecialRiders, perShift, SPECIAL_FROM_SHIFT, SPECIAL_AFTER, KINDS, THRILL_PATIENCE, THRILL_TIP,
   markOf, CELEB_TIP,
 } from '../src/game/specialriders.js';
-import { createPaparazzi, PAP_CARS, LOSE_TIME, CATCH_GIVE } from '../src/game/paparazzi.js';
+import { createPaparazzi, PAP_CARS, LOSE_TIME, SHOOT_DIST } from '../src/game/paparazzi.js';
 import { createWaves, shiftClockFor } from '../src/game/waves.js';
+import { createLayout } from '../src/city/layout.js';
+import { findRoute, planOrigin } from '../src/game/route.js';
+import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE } from '../src/sim/traffic.js';
 import { makeRng } from '../src/util/rng.js';
 import { play } from './autoplay.mjs';
 
@@ -238,7 +241,7 @@ function ride(kind, seed, { land = false } = {}) {
           stats.most = Math.max(stats.most, pap.cars().length);
           stats.caught ||= pap.state.shots > 0 || pap.cars().some((c) => Math.hypot(c.x - traffic.taxi.x, c.z - traffic.taxi.z) < 20);
           stats.shots = pap.state.shots;
-          if (pap.state.lost && !stats.caught && elapsed - stats.from < CATCH_GIVE) stats.early = true;
+          if (pap.state.lost && !pap.state.shots) stats.early = true;
         }
         if (doneAt !== null && !stats.gone && pap.cars().length === 0) { stats.gone = true; stats.goneIn = elapsed - doneAt; }
       },
@@ -259,7 +262,7 @@ function ride(kind, seed, { land = false } = {}) {
   check(`and ${PAP_CARS} photographers come after them`, came === picked, `${came}/${picked}`);
   check(`they catch a taxi that never boosts, on a ride of ${LONG_RIDE}s or more`, long > 0 && caught === long, `${caught}/${long}`);
   check('and take pictures', long > 0 && shot === long, `${shot}/${long}`);
-  check(`never lost before they have caught up (or chased ${CATCH_GIVE}s)`, early === 0, `${early}`);
+  check(`never lost before one has taken a picture`, early === 0, `${early}`);
   check('they leave the road after the drop-off', gone === ended && ended > 0, `${gone}/${ended}`);
 }
 {
@@ -293,6 +296,40 @@ function ride(kind, seed, { land = false } = {}) {
   });
   check('wrecking the photographers loses them, and the celebrity tips', calls === 1 && tip > 0
     && tip === Math.round(value * CELEB_TIP), `${calls} call, $${tip} on $${value}, ${LOSE_TIME}s after the wreck`);
+}
+{
+  // A parked taxi: photographed wherever it stops, and no tip for sitting still. Six of the 32 rides
+  // behind SHOOT_DIST and FLEE_DIST: the first three were never photographed at 16 units, the rest
+  // tipped without moving. Last in this file, because it installs its own city.
+  createLayout(makeRng(296));
+  let flashed = 0;
+  let tipped = 0;
+  const rides = [8, 15, 24, 26, 28, 30];
+  for (const n of rides) {
+    const traffic = createTraffic(makeRng(100 + n), new THREE.Scene(), 24, 24, TRUCK_CHANCE, 1, CLASSIC_CHANCE);
+    const { taxi } = traffic;
+    const pick = makeRng(n + 5);
+    const pap = createPaparazzi({
+      scene: new THREE.Scene(), traffic, rng: makeRng(n + 61),
+      seen: (x, z, m) => Math.abs(x - taxi.x) < 24 + m && Math.abs(z - taxi.z) < 24 + m,
+      onLost: () => { tipped += 1; },
+    });
+    const fare = { special: 'celeb' };
+    for (let step = 0; step < 60 * 90; step++) {
+      const parked = step >= 60 * 8;
+      if (!parked && !taxi.route.length) {
+        const route = findRoute(planOrigin(taxi), { i: pick.int(0, 5), j: pick.int(0, 6) });
+        if (route?.length) { taxi.route = route; taxi.routeConsumed = false; }
+      }
+      const { s } = taxi;
+      if (parked) taxi.v = 0;
+      traffic.update(1 / 60);
+      if (parked) { taxi.s = s; taxi.v = 0; pap.update(1 / 60, fare); }
+    }
+    if (pap.state.shots > 0) flashed += 1;
+  }
+  check(`a parked taxi is photographed (within ${SHOOT_DIST} units)`, flashed === rides.length, `${flashed}/${rides.length}`);
+  check('and never tips without driving off', tipped === 0, `${tipped}`);
 }
 
 console.log(`\n${passed}/${total} checks passed`);

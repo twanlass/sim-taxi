@@ -53,6 +53,8 @@ final class Game {
     /// The robo-taxis (Game/RoboTaxis.swift), and the thin cyan route line each one draws (main.js
     /// `roboLines`), on clones of the kit's `route-line`.
     private(set) var robotaxis: RoboTaxis?
+    /// A celebrity's photographers (Game/Paparazzi.swift).
+    private(set) var paparazzi: Paparazzi?
     private var roboLines: [RouteLine] = []
     private var roboLineNodes: [KitNode] = []
     /// The taxi's trail and the ambient motion (Data/ambient.json).
@@ -340,6 +342,7 @@ final class Game {
             o.rating = true
             o.beatRng = Rng(Int(runSeed) + 57)
             o.luggageRng = Rng(Int(runSeed) + 58)
+            o.specialRng = Rng(Int(runSeed) + 59)
             // story: the bank rider (L1639-1647), behind GameStory's gates.
             o.bankOpen = { [unowned self] in self.story?.bankOpen() ?? false }
             o.forceRob = { [unowned self] in self.story?.bankForced() ?? false }
@@ -362,6 +365,15 @@ final class Game {
             fares = f
             makeFlow(skipTitle: Game.skipsTitle())
             makeRoboTaxis(kit: kit, fares: f)
+            // Two black cars on the taxi's tail for a celebrity's ride. Shaken off, the celebrity tips,
+            // paid at the drop-off with the fare.
+            paparazzi = Paparazzi(traffic: traffic, rng: Rng(Int(runSeed) + 61),
+                                  seen: { [unowned self] x, z, margin in self.story?.inShot(x, z, margin) ?? true },
+                                  onLost: { [unowned self, unowned f] _ in
+                let tip = f.tipAboard(CELEB_TIP)
+                self.onSound?(.haptic("perfect"))
+                self.onFlow?(.popLabel(tip > 0 ? "Lost them! Tip +$\(Int(tip))" : "Lost them!"))
+            })
             if let kit {
                 let p = FaresPose(kit: kit)
                 if !p.missing.isEmpty { print("[native] fares: the kit lacks slots \(p.missing): re-bake it") }
@@ -551,7 +563,9 @@ final class Game {
             money: { fares.state.money }, delivered: { fares.state.delivered }, over: { fares.state.gameOver },
             concealed: { fares.concealed() }, fareSpots: { fares.occupiedSpots() },
             charge: { fares.charge($0) }, credit: { fares.credit($0) }, riding: { fares.carrying() != nil },
-            directRider: { _ = fares.markDirected(fares.carrying(), pop: false) })
+            directRider: {
+                if let riding = fares.carrying(), !riding.veiled, !riding.hot { fares.markDirected(riding, pop: false) }
+            })
         // `-parcel 1`: the courier's gate opened at once, as shot mode's `untilParcel` does
         // (`delivered` faked past PARCEL_MIN_DELIVERED), for a still of a package on its pad.
         if UserDefaults.standard.bool(forKey: "parcel") { e.board.delivered = { max(9, fares.state.delivered) } }
@@ -1079,6 +1093,7 @@ final class Game {
                 case .taxiVacant: traffic.setTaxiOccupied(false, instant: true)   // L8868
                 case .taxiHighlightOff: traffic.setTaxiHighlight(false); taxiFlash.off()
                 case .comboReset: combo.reset(); parts?.reset()
+                case .raceReset: paparazzi?.reset()          // main.js resetRun: right after `race.reset()`
                 case .holdFareClocks: holdFareClocks()
                 case .taxiRebaseline: shell?.rebaseline()
                 case .runVarsZero: shell?.resetRun(); mapCamera.reset(); resetShiftDone(); resetShiftStart(); nearMiss = nil
@@ -1300,6 +1315,7 @@ final class Game {
         robotaxis?.update(dt)                                // main.js L10427: its skins are posed by the traffic step
         offDuty?.update(dt)                                  // the breaks' events (main.js L10867), before the race they may offer
         story?.afterStreet(dt)                               // story: the race (L9715)
+        paparazzi?.update(dt, fares.flatMap { $0.state.gameOver ? nil : $0.carrying() })
         if debugPickup { debugDriveToRider(dt) }
         onTick?(dt)
         shell?.update(dt)                                    // L9728, L9895-9925: the tutorial, the depot's line, the order talk
@@ -1343,6 +1359,22 @@ final class Game {
                 taxi.route = []; taxi.pendingTarget = nil
                 traffic.setTaxiOccupied(true)
                 errands?.fareBoarded()                       // L9975: a trip to a lot, laid again from here
+                // Special riders say what they want on the way in (Game/SpecialRiders.swift).
+                if let fare = e.fare, fare.special != nil {
+                    if fare.party > 1 { onFlow?(.popLabel("Party of \(fare.party)!")) }
+                    if let move = fare.thrill { onFlow?(.popLabel(move.ask)) }
+                    if fare.special == .celeb { onFlow?(.popLabel("Lose the paparazzi!")) }
+                    // `dispatchToDropoff`: directed, so the band wears their hue. Not while a thrill
+                    // seeker still keeps the drop-off to themselves.
+                    if !fare.veiled { fares.markDirected(fare) }
+                }
+            case "thrill-landed", "thrill-gave-up":
+                // They named the drop-off: landed, they tip; out of patience, they don't.
+                if e.type == "thrill-landed" {
+                    onSound?(.haptic("perfect"))
+                    onFlow?(.popLabel("Woo! Tip +$\(Int(e.fare?.tip ?? 0))"))
+                } else { onFlow?(.popLabel("Boring. Just drive.")) }
+                fares.markDirected(e.fare)
             case "delivered":
                 if let fare = e.fare { crash?.reels?.dropped(fare) }
                 if !rideFlag.get() { rideFlag.set() }
@@ -1629,8 +1661,8 @@ final class Game {
     }
     private static let GUIDE_SETTLE = 0.35
     private func steerGuide(_ dt: Double) -> RideGuide? {
-        // A robber still hot has no drop-off to guide to (`FareSystem.reveal`).
-        guard let riding = fares?.carrying(), !riding.hot else { rideGuide = nil; return nil }
+        // No drop-off to guide to: a thrill seeker keeping it to themselves, a robber still hot (`FareSystem.reveal`).
+        guard let riding = fares?.carrying(), !riding.veiled, !riding.hot else { rideGuide = nil; return nil }
         let taxi = traffic.taxi
         if rideGuide == nil || rideGuide!.rider !== riding || rideGuide!.target != riding.target || rideGuide!.target.onto != riding.target.onto {
             let origin = planOrigin(taxi)
@@ -1738,6 +1770,7 @@ final class Game {
         fx?.pose(kit: kit)
         if let fares { faresPose?.pose(fares) }
         errands?.pose(kit: kit)
+        paparazzi?.pose(kit: kit)                            // the photographers' flashes
         offDuty?.pose(kit: kit)
         if let look = weather?.look {
             // The city's lights (main.js `rainLightsOn`, L2949), the panes included: only in a city with
@@ -1803,6 +1836,11 @@ final class Game {
         if routeLine.visible { out["route-line"] = routeLine.geometry }
         if rivalLine.visible { out["rival-line"] = rivalLine.geometry }
         for (k, line) in roboLines.enumerated() where line.visible { out["robo-line-\(k)"] = line.geometry }
+        // The special riders' glyphs, while one is up (Game/RiderGlyph.swift).
+        for slot in fares?.slots ?? [] {
+            guard slot.marker.groupVisible, let kind = slot.marker.glyph else { continue }
+            for rim in [false, true] { out[RiderGlyph.key(kind, rim: rim)] = RiderGlyph.geometry(kind, rim: rim) }
+        }
         clipGeometries(&out)
         return out
     }
@@ -1841,6 +1879,7 @@ final class Game {
         for (car, alpha) in story?.cruiserFades() ?? [] {
             for (mesh, slot) in traffic.slotsOf(car) { out[mesh.name]?.fade(slot, alpha, cast: alpha >= 0.5) }
         }
+        paparazzi?.draw(into: &out)
         // No ducks on the ice: an empty set rather than none, which would draw the baked flock.
         let frozen = (weather?.holiday ?? false) ? ["ducks-body": InstanceSet()] : nil
         for m in [frozen ?? ducks?.instances(), snowScene?.instances(), roadwork?.instances(), flatbed?.instances(), boxSpill?.instances(),
@@ -1895,16 +1934,5 @@ extension Traffic {
             for e in 0..<2 { out.append((.carBumpers, i * 2 + e)) }
         }
         return out
-    }
-}
-
-extension InstanceSet {
-    /// One instance's alpha, the rest left at 1: the renderer dissolves an opaque pool by it.
-    /// `cast: false` keeps the slot out of the shadow pass: the renderer reads a negative alpha as
-    /// that (Shaders.metal `vs_shadow`) and draws its magnitude.
-    mutating func fade(_ slot: Int, _ alpha: Double, cast: Bool = true) {
-        guard slot < count else { return }
-        if alphas.count < count { alphas += [Float](repeating: 1, count: count - alphas.count) }
-        alphas[slot] = Float(cast ? alpha : -alpha)
     }
 }
