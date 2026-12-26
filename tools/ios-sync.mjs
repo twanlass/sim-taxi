@@ -36,8 +36,9 @@ const DEST = path.resolve('ios/SimTaxi/web');
  *   file anyway invites a future reader to wire it back up.
  * - **`talk`** — the presentation (`/talk/`), excluded for the lab's reason: a page the web
  *   deploy wants and the app has no use for.
+ * - **`thieves`** — the multiplayer prototype (`/thieves/`), a web page for now.
  */
-const EXCLUDE = new Set(['lab', 'talk', 'sw.js']);
+const EXCLUDE = new Set(['lab', 'talk', 'thieves', 'sw.js']);
 
 /**
  * The lab's *code* (and the talk's), which is a separate problem from the lab's page.
@@ -54,7 +55,7 @@ const EXCLUDE = new Set(['lab', 'talk', 'sw.js']);
 // The talk's lazy chunks and their payload ride in `assets/` beside the game's: its entry and
 // stylesheet, the Dr Pepper cans (with cannon-es inside), the in-game title text, the slide-2 photo,
 // and the Inter faces its slides are set in. The game is set in Space Grotesk and loads none of them.
-const EXCLUDE_ASSET = /^(?:(?:lab|talk|cans|scenetext|tyler-kid)-[^/]*\.(?:js|css|png)|inter-[a-z-]+-wght-normal-[^/]*\.woff2)$/;
+const EXCLUDE_ASSET = /^(?:(?:lab|talk|thieves|cans|scenetext|tyler-kid)-[^/]*\.(?:js|css|png)|inter-[a-z-]+-wght-normal-[^/]*\.woff2)$/;
 
 if (!existsSync(SRC)) {
   console.error('No dist/ — run `vite build` first (or use `npm run build:ios`, which does both).');

@@ -92,6 +92,8 @@ const TOOLS = [
   // The passing lab at /lab/. Nothing else imports `src/lab/`, so without this the one page in
   // the project whose entire job is to be looked at could stop working silently.
   { name: 'lab',     args: ['tools/lab.mjs'],          pick: /(\d+\/\d+) checks passed/ },
+  // Fare Thieves at /thieves/: whole rounds with a robot in every seat.
+  { name: 'thieves', args: ['tools/thieves.mjs'],      pick: /(\d+\/\d+) checks passed/ },
   // The snowstorm's tyre tracks are a CPU map: asked directly whether a driven street has a tread
   // under each wheel and none between, and whether the snow fills it back in (game/snow.js).
   { name: 'snow',    args: ['tools/snow.mjs'],         pick: /(\d+\/\d+) checks passed/ },

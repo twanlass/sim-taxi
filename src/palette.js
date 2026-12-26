@@ -77,6 +77,10 @@ export const PALETTE = {
   shiftBarNotch: '#121318',
   shiftBarTaxi: '#F5C130',
   shiftBarInk: '#121318',
+  // Fare Thieves (src/thieves/): one paint a player, far enough apart in hue and in lightness to tell
+  // four cabs apart from a couch. The first is the taxi's own yellow.
+  thieves: ['#F5C130', '#E5483F', '#3E8BFF', '#5BC46A'],
+  thievesGoal: '#FFFFFF',
   // The getaway's heat meter (game/heatmeter.js): seen by a cop, and out of sight and cooling.
   heatSeen: '#FF5A4A',
   heatHidden: '#7FD3FF',

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fare Thieves — Rocket Rides</title>
+    <!-- A prototype at /thieves/, not part of the game: no manifest, no service worker. docs/thieves.md. -->
+    <meta name="robots" content="noindex" />
+    <style>
+      :root { color-scheme: light; --u: min(1vw, 1.78vh); --p0: #F5C130; --p1: #E5483F; --p2: #3E8BFF; --p3: #5BC46A; --ink: #15171c; }
+      * { margin: 0; padding: 0; box-sizing: border-box; touch-action: manipulation; }
+      html, body {
+        width: 100%; height: 100%; overflow: hidden; background: #dcedf7; color: #fff;
+        user-select: none; -webkit-user-select: none;
+        font: 700 calc(var(--u) * 1.5)/1.2 "Space Grotesk", ui-rounded, system-ui, sans-serif;
+      }
+      canvas { display: block; }
+      [hidden] { display: none !important; }
+
+      #hud { position: fixed; inset: 0; pointer-events: none; }
+      #cards { position: absolute; top: calc(var(--u) * 2); left: 0; right: 0; display: flex; justify-content: center; gap: calc(var(--u) * 1); }
+      .card {
+        --c: var(--p0);
+        min-width: calc(var(--u) * 12); padding: calc(var(--u) * 0.7) calc(var(--u) * 1.1); border-radius: calc(var(--u) * 0.9);
+        background: var(--ink); border-bottom: calc(var(--u) * 0.45) solid var(--c);
+      }
+      .card .who { display: flex; justify-content: space-between; font-size: calc(var(--u) * 1.15); color: var(--c); }
+      .card .cash { font-size: calc(var(--u) * 2.7); line-height: 1.1; font-variant-numeric: tabular-nums; }
+      .card .tank { height: calc(var(--u) * 0.45); margin-top: calc(var(--u) * 0.4); border-radius: 99px; background: #ffffff2b; overflow: hidden; }
+      .card .tank i { display: block; height: 100%; background: var(--c); transform-origin: left; }
+      .card.has { background: var(--c); color: var(--ink); border-color: var(--ink); }
+      .card.has .who { color: var(--ink); }
+      .card.has .tank { background: #0003; }
+      .card.has .tank i { background: var(--ink); }
+      #clock {
+        min-width: calc(var(--u) * 11); align-self: center; text-align: center;
+        font-size: calc(var(--u) * 4.2); line-height: 1; font-variant-numeric: tabular-nums; color: #fff;
+        padding: calc(var(--u) * 0.9) calc(var(--u) * 0.6); border-radius: calc(var(--u) * 0.9); background: var(--ink);
+      }
+      #clock.low { color: #ff6a5e; }
+
+      /* Pinned to the world, so they keep their size however far out the camera is. */
+      .pin { position: absolute; left: 0; top: 0; will-change: transform; }
+      .tag {
+        transform: translate(-50%, -100%); white-space: nowrap; text-align: center;
+        padding: calc(var(--u) * 0.25) calc(var(--u) * 0.75); border-radius: 99px;
+        background: var(--c); color: var(--ink); font-size: calc(var(--u) * 1.35);
+      }
+      .tag::after {
+        content: ''; position: absolute; left: 50%; top: 100%; transform: translateX(-50%);
+        border: calc(var(--u) * 0.5) solid transparent; border-top-color: var(--c); border-bottom: 0;
+      }
+      .goal { --c: #fff; }
+      .goal .tag { font-size: calc(var(--u) * 1.7); }
+      .goal .arrow { display: none; }
+      .goal.off .tag { transform: translate(-50%, -50%); }
+      .goal.off .tag::after { display: none; }
+      .goal.off .arrow {
+        display: block; position: absolute; width: 0; height: 0; margin: calc(var(--u) * -0.9);
+        border: calc(var(--u) * 0.9) solid transparent; border-left-color: var(--c); border-right-width: 0;
+      }
+
+      .pop {
+        position: absolute; left: 0; top: 0; font-size: calc(var(--u) * 3); color: var(--c); white-space: nowrap;
+        -webkit-text-stroke: calc(var(--u) * 0.7) var(--ink); paint-order: stroke fill;
+      }
+      #shout {
+        position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
+        font-size: calc(var(--u) * 13); line-height: 1; color: var(--p0);
+        -webkit-text-stroke: calc(var(--u) * 1.6) var(--ink); paint-order: stroke fill;
+      }
+
+      .sheet { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: calc(var(--u) * 2.4); text-align: center; background: #15171cd9; }
+      .sheet h1 { font-size: calc(var(--u) * 8); line-height: 0.95; color: var(--p0); }
+      .sheet p { font-size: calc(var(--u) * 2.1); max-width: calc(var(--u) * 62); }
+      .sheet .small { font-size: calc(var(--u) * 1.5); color: #b9bec9; }
+      .seats { display: flex; gap: calc(var(--u) * 1.4); }
+      .seat {
+        width: calc(var(--u) * 17); height: calc(var(--u) * 11); border-radius: calc(var(--u) * 1.4);
+        display: grid; place-content: center; gap: calc(var(--u) * 0.4);
+        border: calc(var(--u) * 0.35) dashed #ffffff40; color: #b9bec9;
+      }
+      .seat.in { border-style: solid; border-color: var(--c); background: var(--c); color: var(--ink); }
+      .seat.bot { border-style: solid; border-color: var(--c); color: var(--c); }
+      .seat b { font-size: calc(var(--u) * 2.6); }
+      .seat span { font-size: calc(var(--u) * 1.35); }
+      .sheet button {
+        font: inherit; font-size: calc(var(--u) * 2.2); cursor: pointer; color: var(--ink); background: var(--p0);
+        border: 0; border-radius: 99px; padding: calc(var(--u) * 1) calc(var(--u) * 3);
+      }
+      .row { display: flex; gap: calc(var(--u) * 1.2); align-items: center; }
+      .sheet button.quiet { background: #ffffff1f; color: #fff; }
+    </style>
+  </head>
+  <body>
+    <div id="hud">
+      <div id="cards" hidden></div>
+      <div id="pins"></div>
+      <div id="shout" hidden></div>
+    </div>
+
+    <div id="lobby" class="sheet" hidden>
+      <h1>Fare Thieves</h1>
+      <p>Grab a rider and drop them off for cash. Ram a taxi and its rider pops out for anyone to grab.</p>
+      <div class="seats" id="seats"></div>
+      <p class="small">Join: <b>✕ / A</b> on a controller, <b>Space</b> for WASD, <b>Enter</b> for the arrows. Same button again starts.</p>
+      <div class="row">
+        <button id="bots" class="quiet" type="button"></button>
+        <button id="start" type="button">Start</button>
+      </div>
+    </div>
+
+    <div id="results" class="sheet" hidden>
+      <h1 id="winner"></h1>
+      <div class="seats" id="podium"></div>
+      <div class="row">
+        <button id="leave" class="quiet" type="button">Change players</button>
+        <button id="again" type="button">Play again</button>
+      </div>
+    </div>
+
+    <div id="error" hidden style="position:fixed;inset:0;z-index:99;padding:20px;overflow:auto;
+      background:#1b232b;color:#ffd7d0;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap"></div>
+    <script>
+      const errorPanel = () => { const el = document.getElementById('error'); el.hidden = false; return el; };
+      window.addEventListener('error', (e) => {
+        // A cross-origin script's exception, never this page's own (see index.html).
+        if (!e.filename && !e.lineno && !e.error) return;
+        errorPanel().textContent += `${e.message}\n  at ${e.filename}:${e.lineno}:${e.colno}\n${e.error?.stack ?? ''}\n\n`;
+      });
+      window.addEventListener('unhandledrejection', (e) => {
+        errorPanel().textContent += `Unhandled rejection: ${e.reason?.stack ?? e.reason}\n\n`;
+      });
+    </script>
+    <script type="module" src="/src/thieves/main.js"></script>
+  </body>
+</html>
