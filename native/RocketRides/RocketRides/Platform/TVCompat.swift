@@ -104,13 +104,6 @@ enum PadCopy {
         return Text(line)
     }
 
-    /// The garage's New Move card, and the depot's call: driven into, with no finger to tap it.
-    #if os(tvOS)
-    static let REPAIRS = "Drive in for Repairs"
-    #else
-    static let REPAIRS = "Tap for Repairs"
-    #endif
-
     static var CONTINUE: String {
         #if os(tvOS)
         guard let name = Gamepad.shared.confirmName else { return "Press \(SPOT) to continue" }
