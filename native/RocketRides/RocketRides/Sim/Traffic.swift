@@ -559,6 +559,8 @@ final class Car {
     var isTaxi = false
     /// The hot rod's exhaust (main.js `traffic.taxi.sidePipes`): the Loco flame's, or nil for the tailpipe.
     var sidePipes: SidePipes? = nil
+    /// On the gas station's boost (main.js `tickGasBoost`): the Loco flame's.
+    var gasBoost = false
     /// How far ahead of its middle the drawn taxi's nose reaches (`taxiNoseReach()`): longer with a ram bar.
     var noseReach = TAXI_NOSE
     var instanceIndex = -1
@@ -585,6 +587,8 @@ final class Car {
 
     // Fields assigned outside the spawn literal (traffic.js, collisions.js, the game layer).
     var racer = false, robo = false, guest = false, patrol = false
+    /// A celebrity's photographer (Game/Paparazzi.swift): chases like a cop with no siren.
+    var paparazzi = false
     var roboPace: Double? = nil, roboDwell: Double? = nil
     var holdsLine = false
     var joinBlock: String? = nil, holdAt: String? = nil

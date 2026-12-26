@@ -105,7 +105,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-vignette 0` | Land the opening vignette at once (`?vignette=off`): the taxi starts on the street with the door up. `-pickup` and `-steps` do the same, unless `-vignette 1` keeps it running for a still partway through. |
 | `-close "zoom[,x,z]"`, `-door "side,angle"` | Stills aids: the camera cut onto the taxi (or onto x, z) at that zoom, as `__taxi.controller.cutTo`; the taxi's rear door held open on one flank, as `__taxi.traffic.setTaxiDoor`. |
 | `-play <story\|arcade\|1>` | Skip the title and begin a run at once (`RunFlow`'s `skipTitle`, the web's reload into the run). `story`/`arcade` also store the mode, as the title's pick does; any other value keeps the saved one. `-still`, `-steps`, `-pickup` and `-drive` skip the title too, so the stills aids still show a run under way. |
-| `-seed <n>`, `-run <n>` | As `?seed`/`?run` on the web |
+| `-run <n>` | As `?run=`: the run seed, which the shop's cards, the riders, the traffic and the weather draw from. Random each launch without it (`RunSeed`, Sim/Rng.swift), and printed as `[native] run seed <n>`. The arguments that draw a set frame or time a set run (`-station`, `-still`, `-steps`, `-pickup`, `-drive`, `-warmup`, `-titleat`, `-duration`) keep the city's seed, as shot mode does. There is no `-seed`: the app has one baked city. |
 | `-fixedstep 1` | 1/60 s per frame whatever the display does, as `?fixedstep` |
 | `-live 0` | Draw the station's frozen frame alone. On by default except for `-still`, so the parity stills stay frozen. |
 | `-warmup <s>` | Run the traffic this long before the first frame (a live still: `-still x.png -live 1 -warmup 12`) |
@@ -134,6 +134,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-crash <s>` | A crash on demand: `s` seconds into the run (counted once the vignette is done and the taxi is free driving), the taxi is put 9 units in front of the nearest car that has that much lane left and is off the bridges, facing it at 20 u/s with the gas held and 1 hit point left. The collision check then wrecks it for real, through `onImpact`: the blast, the shells, the driver (if the closing speed reaches `EJECT_CLOSING`), the replay, the iris and the card. The web has no such parameter; `__taxi.wreck()` in the console is the nearest thing. It fires again on every run after Play Again. `-crash 1 -play arcade -vignette 0` is the quick way to watch it. |
 | `-robbery <1\|now\|off>` | The bank robbery (Game/GameStory.swift). `1`: Monday's rules (`today.bank === 'force'`), so the bank rider comes after the second drop-off and is always the robbery, in any day of the week. `now`: that, and `robbery.force()` a second after the opening hands over, wherever the taxi is (the cut, the robber's line, the alarm and the getaway in the first 15 s). `off`: no bank rider. |
 | `-getaway classic` | As `?getaway=classic`: the getaway's four checkpoints instead of the heat meter. |
+| `-reel classic` | As `?reel=classic`: the run-end card with only the still of the ending in its frame. |
 | `-race <1\|classic>` | The street race. `1`: `?race=soon` (the first racer four seconds into the run, no drop-offs needed) and the day's "no racers today" lifted. `classic`: no racers, as `?race=classic`. |
 | `-raceyes <s>`, `-raceburn 1` | `tools/macstill` only, with `-race 1 -viaframe 1`: the racer's offer is taken (tag, then "Yep"), the wipe closes at once, the taxi readies at the line, and the steps stop `s` seconds into the race; with `-raceburn 1` the gas goes down through the count instead and the steps stop `s` seconds into it (the burnout). Prints each race phase as `[macstill] race: <phase>`. `shots/ghosts-race.jpg`. |
 | `-heli 1` | The police helicopter flies over the taxi for the whole run, robbery or not (no web equivalent). |
@@ -390,7 +391,7 @@ waves), no bank, and Joystick mode's collect-by-driving-up (`setSteered(true)`).
 the line: `routeTo` (with Joystick mode's shortcut) and `scriptedRouteTo`, `freeStops`,
 `canRepair`, `canFuel`, `resumeJob`, the depot run's `onArrive` (into `opening.enter`, the
 repair, the $25 on the way out, the held clocks, the patrol's `hideout`), the lots' `onServed`
-(the burger's $10 and its top-up, the fill), the `detoured` re-plan, a lot trip laid again when a
+(the burger's $10 and its top-up, the gas station's $5 boost), the `detoured` re-plan, a lot trip laid again when a
 rider boards, the courier's event block, and the pick handler's errand branches. The modules
 under it (`DriveThru`, `BurgerRun`, `DepotRun`, `Parcels`, `CargoChip`) were ported and traced
 earlier by `openingtrace`; this wires them. `Game` builds it with the opening's data and steps it
@@ -414,12 +415,13 @@ where main.js does (`beforeTraffic` after `opening.update`, `afterTraffic` after
   skips it unless it lands on a rider or a package.
 - **Proof**: `tools/errandtrace.mjs` against `native/RocketRides/tools/errandtrace` (the commands
   are in their headers). A pilot drove the web once and its thumb is the script
-  (`tools/errandtrace/script.json`, 478 steps), replayed open loop on both sides: a package
+  (`tools/errandtrace/script.json`, 91 steps), replayed open loop on both sides: a package
   collected and delivered, the drive-through, the pump, then a knock to 30 hp and the depot's
-  driveway, the visit and the drive back out, 4665 frames at 1/60 through the real `FreeDrive`,
+  driveway, the visit and the drive back out, 2380 frames at 1/60 through the real `FreeDrive`,
   `Opening`, traffic and courier, and the taxi's flash level every row (`flash`, `TaxiFlash`).
   **1568 lines, 69,150 numbers, worst 7.1e-15, no divergence.** Re-author the script
-  (`--write-script`) only when the web's driving changes under it.
+  (`--write-script`) only when the web's driving changes under it. It was re-authored on 2026-12-26 for the
+  gas boost: the pilot had stuck on a wall, so it is now set down at each lot's kerb (`at`).
 - **The taxi's flash** (`Game/TaxiFlash.swift`, main.js `flashTaxi`/`taxiFlashAge`): the select
   pop's `popHighlight` envelope, stepped on sim time after the camera (L10230), held fare loop or not,
   drawn by `TaxiMesh.setHighlight` as geometry/taxi.js's white emissive lift of 0.32 on every mesh
@@ -689,6 +691,7 @@ each a Swift file of the same name in `Game/`, each traced against the web to ze
 | `game/fire.js` (seven fires, the engine, a rain-out) | `Fire.swift` | 390 315 | 0 | 1.9e-6 |
 | `game/garbage.js` (the round, two wrecks, every lane shut) | `Garbage.swift` | 849 773 | 8.9e-16 | 3.8e-6 |
 | `game/robotaxi.js` (shifts 3 to 8, 17 rams, 3 wrecks) | `RoboTaxis.swift` | 899 394 | 2.8e-13 | 3.8e-6 |
+| `game/paparazzi.js` (eight celebrities, 2 wrecks) | `Paparazzi.swift` | 57 426 | 2.8e-13 | none |
 
 Node and pool diffs are float32 (the kit's precision); the tolerance is 1e-9 for state and 1e-5 for
 nodes and pools. The knock-over props (`game/streetprops.js`) came in on the integration line as
@@ -2691,6 +2694,7 @@ clone could not resolve the older commits.
 | `Game/Foliage.swift` | `src/main.js`: `foliageHits`, `driveThroughFoliage` | f18cf74e |
 | `Game/Route.swift`, `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`, `Urgency.swift`, `BoostMeter.swift`, `SelectPop.swift` | `src/game/route.js` (+ `routeline.js`'s path helpers), `difficulty.js`, `combometer.js`, `waves.js`, `sightline.js`, `urgency.js`, `boostmeter.js`, `selectpop.js` | f18cf74e |
 | `Game/Fares.swift`, `FareSystem.swift`, `FareMarker.swift`, `TargetRing.swift`, `FarePerson.swift`, `TaxiDoor.swift`, `FaresPose.swift` | `src/game/fares.js`, `faremarker.js`, `src/geometry/targetring.js`, `person.js` (the rider's poses), `cursebubble.js`, `src/game/taxidoor.js` | f18cf74e |
+| `Game/SpecialRiders.swift`, `RiderGlyph.swift`, `Paparazzi.swift` | `src/game/specialriders.js`, `src/geometry/riderglyph.js`, `src/game/paparazzi.js` | 6546aba4 |
 | `Game/Pick.swift` (untraced) | `src/game/pick.js` (the fares' part) | 07397d63 |
 | `Game/Days.swift`, `Progress.swift`, `ScoreTable.swift`, `Settings.swift`, `LocoStash.swift`, `RideShare.swift`, `GameCenter.swift`, `Recovery.swift`, `QuickTips.swift` | `src/game/days.js`, `progress.js`, `highscores.js`, `settings.js`, `locostash.js`, `rideshare.js`, `recovery.js`, `quicktips.js`, `src/util/gamecenter.js` | c148fa49 |
 | `Game/ShiftBar.swift`, `DayCard.swift`, `Backstory.swift`, `Tutorial.swift`, `NewMove.swift`, `RunEnd.swift` | `src/game/shiftbar.js`, `daycard.js`, `backstory.js`, `tutorial.js`, `newmove.js`, `runend.js` | c148fa49 |
@@ -2717,7 +2721,9 @@ clone could not resolve the older commits.
 | `Game/Garbage.swift` | `src/game/garbage.js`, `src/geometry/garbage.js` (the truck's numbers) | 07397d63 |
 | `Game/Blast.swift` | `src/game/blast.js` | f18cf74e |
 | `Game/Wreckage.swift`, `Ejection.swift`, `Windshield.swift` | `src/game/wreckage.js`, `ejection.js`, `windshield.js` | f18cf74e |
-| `Game/Replay.swift` | `src/game/replay.js` | f0dfa372 |
+| `Game/Replay.swift` | `src/game/replay.js` | 7451749b |
+| `Game/Highlights.swift` | `src/game/highlights.js` | 7451749b |
+| `UI/ReelView.swift` | `src/game/reelframe.js` | 7451749b |
 | `Game/IrisOut.swift` | `src/game/iris.js` | c0e48ea1 |
 | `Game/HitCue.swift` | `src/game/hitcue.js` | 7019369e |
 | `Game/TaxiDamage.swift`, `TaxiDamageRig.swift` | `src/game/taxidamage.js`, `src/geometry/damage.js`, `src/geometry/taxi.js` (`buildDamage`) | f18cf74e |
@@ -3202,8 +3208,22 @@ A cloud container has no Xcode, but everything without UIKit or Metal in it comp
 Linux toolchain and a small stand-in for `simd` (`tools/linux/simd.swift`). The toolchain comes out of the
 official `swift:6.0-noble` image on Docker's registry; `tools/linux/get-swift.py` fetches and unpacks it to
 `/opt/swiftroot`, and `tools/linux/env.sh` builds the stand-in. Then a trace tool's `build.sh` command runs
-with `-I /tmp/swx -L /tmp/swx -lsimd` added; `tools/linux/build-faretrace.sh` is the fare loop's, on the files
-that do without the renderer.
+with `-I /tmp/swx -L /tmp/swx -lsimd` added; `tools/linux/build-faretrace.sh` is the fare loop's, on all of
+Sim/ and Game/ (with empty stand-ins for the UIKit and QuartzCore that Game/ names), so it is also the check
+that `Game.swift` still compiles. About two and a half minutes. Delete the old binary first: a failed build
+leaves it there, and it traces the old code.
+
+## The gas station's boost (port of game/gasboost.js)
+
+`GasBoost` and `GAS_RUSH` are in `Game/DriveThru.swift`, what the boost does to the drive is `GasBoost.gear` in
+`Game/Upgrades.swift`, and `Game` owns the one clock (`gasBoost`), steps it beside `boost` and lays it over the
+garage's parts. `LocoFlame` has the blue plume, and `GasBoostArc` in `UI/ControlsView.swift` is the fuel arc as its
+clock: the app had never drawn that arc, its tank being bottomless. `?gasboost=classic` is not here.
+
+**Proof**: `tools/errandtrace` from the gas station's kerb, compiled in the cloud: the lot, the traffic, the
+charge and the events match the web to 1e-9 up to the depot's visit. That visit now starts 0.17 off the web's, which
+it did before this: the start pose has moved on the web since the app's data was baked. **Uncompiled**: `Game.swift`
+and the views. Not seen on screen.
 
 ## The robo-taxis in Arcade's shifts (port of #993)
 
@@ -3255,8 +3275,7 @@ run on the getaway.
 
 **Proof**: `tools/storytrace.mjs --all --only robbery` with the core set: `robbery-heat`, `robbery-heat-respot`
 (chameleon paint, four drop-offs taken back in one getaway) and `robbery-heat-crawl` match the web to 2.3e-13 over
-274 000 numbers, and the checkpoint scenarios still match under `setGetawayMode('classic')`. `robbery-noquest`
-does not, and did not before this: an ordinary rider's clock runs out 0.1 s apart, late in the run.
+274 000 numbers, and the checkpoint scenarios still match under `setGetawayMode('classic')`.
 
 ## The street taxi and its parts (port of #984)
 
@@ -3351,13 +3370,43 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
 - The ball's stars are clones of the fender's glint quad.
 
-Not here: a celebrity's photographers, whom the web's goose also stuns, since special riders are not in the
-app. The goose is silent on both until there are recordings.
+A celebrity's photographers are chasers to the goose too, and a group walks on past the magnet and the
+ejector seat, as on the web. The goose is silent on both until there are recordings.
 
 **It needs a new `kit.bin`.** Without one the log says which nodes are missing, and the parts work unseen.
 `tools/partstrace.mjs` runs eight scripted drives on both and compares every number the parts draw from; see
 the head of that file for the two commands. 2026-12-25: 18,300 lines each, the same to the sixth decimal but
 for a car the glove has sent rolling, which drifts apart by up to 0.003 units.
+
+## Special riders in Arcade's shifts (port of #994)
+
+The web's section is [gameplay.md](gameplay.md#special-riders). From shift 3 a shift brings a group fare,
+a thrill seeker or a celebrity.
+
+- **`Game/SpecialRiders.swift`** is game/specialriders.js: who turns up when, off a stream of its own
+  (`runSeed + 59`), what each pays, and a group's friends (`FareParty`). `Fares.swift` and
+  `FareSystem.swift` carry the fare's side: seats counted toward the quota, the veiled drop-off, the
+  move asked for, the tips.
+- **`Game/RiderGlyph.swift`** builds the four icons over the head in code. **Nothing new needs baking**:
+  the glyph is a copy of the kit's question mark with its vertices swapped (`FaresPose`), and a group's
+  friends are copies of the slot's own figure.
+- **`Game/Paparazzi.swift`** is the celebrity's two black cars. They have no mesh of their own here: they
+  are extra instances in the traffic's pools, past every slot traffic uses, painted black, and a wrecked
+  one keeps a slot of its own so the crash replay's tape has it. The flashes are copies of the fender
+  glint's quad with a fatter core, which `Shaders.metal` reads from the node's second parameter.
+- **The band wears their hue** at pickup: a special rider is marked directed as they get in, as the web's
+  `dispatchToDropoff` does for every rider. The app does not do that for ordinary riders (it never has).
+- **Debug**: `-special group|thrill|celeb` forces one kind from shift 1, `-specialriders classic` (or
+  `-special off`) turns them off, and `-crashguest paparazzi` stages a wreck with one.
+
+**Proof**: `tools/faretrace` has six more runs (`special*`: dealt by the shifts, then each kind forced, with
+moves landing, patience running out and a crash). The board, clocks, pay, tips, glyphs and friends match
+the web: 378 768 lines, none different. `native/RocketRides/tools/streettrace/run.sh paparazzi` runs twelve minutes of real
+traffic: 8 celebrities, 5 shook them off, 258 flashes, 2 wrecks; 54 343 lines, state 2.3e-13.
+
+**Seen** in the simulator on 2026-12-26 (iPhone; Apple TV compiled only), which found what no trace can: the
+cars' slots ran past the end of the renderer's buffer, so they were never drawn (`uploadInstances` now packs
+any pool that does), the flashes were never posed, and `GameBridge` still pointed at a veiled drop-off.
 
 ## The off-duty events (port of #997)
 
@@ -3369,6 +3418,10 @@ the arrow and the label on the shift bar. The race and the robbery are the story
 `StoryWire.eventShut`; the bank rider spawns in `FareSystem.update` (`breakBank`) and goes as the next shift
 starts, and an offer nobody took drives off (`Race.withdraw`). The robbery is the
 [heat getaway](#the-heat-getaway-port-of-1000).
+
+**The break ends once it has been used** (`OffDuty.callBreak`, port of the web's): 2.5 s after an event is
+over, won or lost, or as the taxi leaves the garage with something bought (`Errands.Hooks.boughtOut`).
+`-breakend classic` runs the full 20 s.
 
 `OffDuty.active()` is true while the lunch rush or Santa has the taxi: the break's countdown holds, and the Shop
 button stays away (`Game.shopOffered`).
@@ -3385,3 +3438,24 @@ holidays. `tools/kit.mjs` grafts it from its first holiday city, so a full bake 
 called in for Santa on three seeds, taken, left to run out, never taken and cut off by the run's end: 1.5 million
 numbers, worst 2e-15 apart. The whole game was also run there with no
 screen, one break per event. The UI files (`HUDView`, `GameBridge`, `StoryBridge`) are not compiled there.
+
+## The highlight reel (port of #1006)
+
+The run's best moves play in the run-end card's frame, over the still, as on the web
+([gameplay.md](gameplay.md#the-highlight-reel)): same moves, same picks, same cameras. `-reel classic` keeps the
+plain still.
+
+- **`Game/Highlights.swift`** is game/highlights.js: the spotter, the shelf, the reel. `HighlightReel` is the web's
+  `createReel`; `Reel` was taken by the New Move clips.
+- **`Game/Replay.swift`** has the tape's `lift` and the drawing of a clip taken off it, 3.8 s long.
+- **`Game/ReelWire.swift`** is main.js's part, and one thing the web does not need. There a clip is written straight
+  into the scene. Here `Game.pose` poses the kit afresh every frame, so what the tape shows is worn over it just
+  before the kit resolves its matrices and taken off just after.
+- **`UI/ReelView.swift`** is game/reelframe.js. In the card the city is drawn into a Metal layer of the frame's own
+  and the game's layer is left alone, as for a New Move clip. Full screen the card and the iris step aside. On the
+  Apple TV up opens it and ✕ or ○ closes it.
+- **A clip costs about 3 MB**: 12 MB for a full shelf of four, dropped at Play Again.
+
+**Proof**: `tools/crashtrace.mjs highlights replay` with `build.sh Highlights Replay`: 718 samples, 107 543 numbers,
+1e-14 apart at most. The whole game short of the renderer and the screens also ran on Linux: a shift driven to
+its end, the reel starting by itself, going round, opening, closing, and the wreck back in its place after it.

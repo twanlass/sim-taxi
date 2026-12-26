@@ -1443,7 +1443,9 @@ final class Renderer {
                let per = InkClass.perCar(name, wheels: max(1, (instances["carWheels"]?.count ?? 0) / max(1, cab.count))) {
                 InkClass.stamp(&set, per: per, cab: cab)
             }
-            if lite && cull { Renderer.dropEmpty(&set) }
+            // Past its buffer (the photographers' cars, in slots beyond the traffic's own) a pool has to be
+            // packed whatever the cull says, or the live cars at its end are the ones cut off.
+            if lite && cull || set.count > (dynCapacity[name] ?? 0) { Renderer.dropEmpty(&set) }
             let n = min(set.count, dynCapacity[name] ?? 0, set.matrices.count / 16)
             dynCounts[name] = n
             if n == 0 { continue }

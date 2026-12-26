@@ -1669,7 +1669,7 @@ puts back the dark blurred well and the NES B and A discs.
 - **Big Air off the arches.** On the gas over an arched bridge, within 20° of straight along it
   (`ARCH_ALIGN`), the taxi leaves the deck `HOP_LEN / 2` short of the crest on the rails' hop, and
   with a drift kick in hand (or one that ran out on its own within the last 12 units,
-  `DRIFT_LAUNCH_GRACE`) the hop is Big Air: 10 high, 20 long, the barrel roll, the slow-mo, the slam,
+  `DRIFT_LAUNCH_GRACE`) the hop is Big Air, as long and as high as its speed makes it ([river.md](river.md#the-bridge-jumps-on-physics)): the slow-mo, the slam,
   Crushin' It and the combo, all the traffic model's own (`launchHop`; it poses the arc off
   `taxi.travelled` and fires the landing). The free model squares the heading onto the bridge as it
   leaves and flies the car straight on, deaf to the stick and the brake and over the far bank's
@@ -1698,11 +1698,12 @@ puts back the dark blurred well and the NES B and A discs.
   (`bridgeSmash`): on the gas at hop speed, lined up within 20° and reaching within 1.5 units of the
   near arm (`MEGA_AIR_REACH`), the arm gives whenever the leaves are below 45°, rising or falling. With
   the leaves up more than 2° (`SMASH_FLAT`), or lifting at all, the taxi knocks the arm and flies the
-  traffic model's bridge arc, squared onto the span: up the leaf and off the tip as a projectile whose
-  kick scales with the leaf's angle ([river.md](river.md#jumping-it-mega-air), `megaRamp`). From 8° it
-  is the full thing: the double flip and the slow-mo, down past the far bank, Mega Air +3. Below 6° it
-  is a hop with no flip, no slow-mo and no combo step, and one short of the far arm goes on through
-  it the way the flat smash does. With them flat (the arms coming down before the lift,
+  traffic model's bridge arc, squared onto the span: up the leaf at its own speed and off the tip as a
+  projectile, its height and length set by that speed and the leaf's angle
+  ([river.md](river.md#the-bridge-jumps-on-physics)). Clear of the far bank and over an ordinary hop's
+  height it is Mega Air +3, with the slow-mo and the slam. Anything smaller is a hop, and one low over
+  the far arm goes through it the way the flat smash does. The arms only give to a taxi going fast
+  enough to clear the gap. With them flat (the arms coming down before the lift,
   the end of the lowering, the arms going back up) it smashes through both arms and drives straight
   across. "On the gas" is Loco, or either pedal with a drift kick in hand. Past 45°, off the gas or too slow, the arms are the wall. Tyler, 2026-12-01: "do the draw
   bridge"; 2026-12-03: "when the drawbridge is at like not its full tilt ... I should be able to smash
@@ -1719,8 +1720,8 @@ puts back the dark blurred well and the NES B and A discs.
   driveway past its kerb, within 1.6 units of the way in (`nearIn`), starts the repair visit from
   where the car is, the door carrying on from however far up it already is. Driving past either is
   driving past: the first cut caught the taxi on the lane at the mouth, the routed taxi's catch, and
-  Tyler drove straight past the burger joint and "got sucked into it" (2026-12-02). Taps still work. The gas station runs in Joystick mode too, though with the tank
-  bottomless it pours nothing and charges nothing. Tyler, 2026-12-01: "make the drive throughs work on
+  Tyler drove straight past the burger joint and "got sucked into it" (2026-12-02). Taps still work. The gas station takes only a taxi
+  with the $5 for [its boost](#the-gas-station). Tyler, 2026-12-01: "make the drive throughs work on
   drive through ... have the depot open its doors when you approach and are damaged and then trigger
   the scene when the taxi pulls up". `?freestops=classic` leaves only the taps.
 - **Skid marks.** Free driving lays rubber off the slide itself (`taxi.freeSlip`, main.js
@@ -3204,8 +3205,8 @@ takes 2.65 s in all (`BEATS`) with nothing to press, and the 20 s off duty do no
 Then a yellow **Shop** button stands bottom centre, between the stick and the
 pedals, for what is left of the break. It cuts through black straight into the
 [garage shop](#the-garage-shop) from anywhere on the map (`jumpToShop` in main.js, `goInside` in
-game/opening.js), and the taxi comes out of the garage door as after any visit, with the rest of the
-break still to run. Pressed in mid air, the jump waits for the
+game/opening.js), and the taxi comes out of the garage door as after any visit. Something
+bought, the next shift starts there and then; nothing, and the rest of the break is still to run. Pressed in mid air, the jump waits for the
 landing. The button is gone once the garage has been visited that break, while a race, a getaway,
 a lunch rush or Santa's presents have the taxi, and when the next shift starts (`shopOffered`). It works with both thumbs busy: it
 answers pointer events, since iOS sends no click for a third finger. `?shiftdone=classic` is the
@@ -3230,6 +3231,16 @@ moved by a transform, so it lands exactly wherever the HUD's is. A new player's 
 a drop-off, so its screen waits 1.1 s for the payout (`FIRST_SHIFT_WAIT`), and any shift's waits for a taxi in the air to
 land; the clock is held at full meanwhile (`waves.rewind`). `?shiftstart=classic` is the compact
 caption over live play.
+
+**The next shift starts as soon as the break has been used** (`callBreak` in main.js, `endBreak` in
+waves.js; Tyler, 2026-12-26: "I want to kill the awk idle time after you repair your taxi and emerge with
+time on the clock"). Three things start it, whichever comes first: the 20 s running out, an event being
+over, or the taxi leaving the garage with something bought. A repair or the pack counts as bought; leaving
+empty-handed does not, and the countdown carries on. An event lost counts the same as one won, since the
+idle time after it is the same. It gets 2.5 s first (`EVENT_BEAT`) for its card and its money, with the garage
+shut and nothing else on offer; the garage gets none, because the bill has already flown by the time the
+camera is back. So a break is one errand, and what an event pays is spent in the next one. `?breakend=classic` always runs the
+full 20 s.
 
 **Off duty, the city offers one world event** (game/breakevents.js, Tyler, 2026-12-24: "in between
 shifts, we bring back the world events"). The player drives into the garage (or jumps there with
@@ -3261,8 +3272,8 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
 
 The prices and clocks of both are untuned first guesses. The order is shuffled once a run and cycled,
 so no event repeats before every other has had a break. The countdown stops while the garage, a race or a
-getaway has the taxi (`errand` in fares.js, `holdBreak` in waves.js), so an event never eats the break
-or the next shift's clock, and what is left of the break runs after it. An event nobody took leaves
+getaway has the taxi (`errand` in fares.js, `holdBreak` in waves.js), so neither eats
+the next shift's clock. An event nobody took leaves
 as the shift starts, at no cost. A getaway keeps its own clock and does not count toward the quota. Every other time in
 Arcade both stay shut (`eventShut` in main.js). `?breakevents=classic` leaves the breaks empty.
 
@@ -3362,21 +3373,22 @@ fixed hue (`special*` in palette.js), and the glyph rides to the roof at pickup 
   re-planned only when that junction changes. They are guests in traffic like the fire engine: they
   queue, take reds through a clear street the way a chasing cop does, and can be rammed and wrecked.
   At 70% of a cop's chase lift (`CHASE_SHARE`) they catch a cruising taxi and lose a boosting one.
-  Within 16 units and on screen they fire camera flashes, the garage glint's star in white
+  Within 24 units (`SHOOT_DIST`) and on screen they fire camera flashes, the garage glint's star in white
   (`createStarMaterial`, game/glint.js). Get every car 30 units back, or wrecked, for 2.5 s running
-  (`LOSE_DIST`, `LOSE_TIME`), counting a car only once it has caught up to 20 units or chased for
-  15 s (`CATCH_DIST`, `CATCH_GIVE`; they come on further off than 30, so the first cut paid out
-  before either had been seen), and the celebrity tips 1.5× the fare (`CELEB_TIP`, paid at the
+  (`LOSE_DIST`, `LOSE_TIME`), and once one of them has taken a picture (they come on further off than
+  30, so before that there is nobody to lose) and the taxi is a block from where it was in the last
+  one (`FLEE_DIST`: a parked taxi's photographers circle, and can pass 30 by themselves), and the celebrity tips 1.5× the fare (`CELEB_TIP`, paid at the
   drop-off through `fares.tipAboard`). The cars then drive off and leave the road out of frame. Still
-  on your tail at the drop-off means no tip. Unlike a cop, nothing pulls over for them
+  on your tail at the drop-off means no tip. If 8 s pass with no picture taken, a car that is out of
+  frame comes on again, nearer (`CATCH_GIVE`). Unlike a cop, nothing pulls over for them
   (`car.paparazzi` skips the siren's `clearAhead`).
 
 `?special=group`, `?special=thrill` or `?special=celeb` forces that kind
 on every rider from shift 1 (after the tutorial fare), one at a time, for testing; `?special=off` or
 `?specialriders=classic` turns them off. `node tools/specials.mjs` checks the glyphs, the policy and
 all three rides, the photographers included: they come on, catch a taxi that never boosts on
-a ride of 15 s or more, shoot, are never lost before catching up, pay the tip once shaken off, and
-leave the road after the drop-off.
+a ride of 15 s or more, shoot, are never lost before catching up or by a parked taxi, pay the tip once shaken
+off, and leave the road after the drop-off.
 
 ### Ride share
 
@@ -5013,7 +5025,7 @@ bar on fire end to end would read the same full as empty, and it sits under both
 successful drop-off pours in **another third**, a [delivered package](#the-rest-of-it) pours in **a
 sixth**, a [burger run](#the-burger-run) pours in **15%**, and [the gas station](#the-gas-station) fills it —
 that is the whole list of sources, and the first three are jobs done. The last two are bought: $10
-at the window, and up to $15 at the pump.
+at the window, and $5 at the pump, with a [short speed boost](#the-gas-station) on top.
 A top-up that lands while you're still holding the button rolls straight back into boost rather than
 making you press again.
 
@@ -5316,40 +5328,43 @@ Two consequences worth knowing:
 
 ## The gas station
 
-**Tap the gas station.** Every city has one (it used to roll against the car wash). The taxi drives
-round to the forecourt, turns in off the street along the block's −Z edge (behind the store), rolls
-under the canopy, stops beside the front pump while the Loco dial fills, and drives straight out over
-the +Z kerb, toward the camera. In Joystick mode
-the taxi can be driven in over either kerb: from the front it runs the same lane backwards
+**Drive in for a few seconds of a faster taxi** (Tyler, 2026-12-26: "make the drive through much faster like
+2-3 seconds; cost is $5; gives the taxi a short lived speed boost (think whatever the hot rod engine gets
+you)"). $5 buys `GAS_BOOST_TIME` (15) seconds of the [hot rod motor's](#the-garage-shop) numbers: top speed
++18%, pull +35%, gas and Loco both. `game/gasboost.js` has the numbers and the clock, and `taxiGear` in
+main.js lays them over the parts fitted at the garage.
+
+- **On a taxi with the hot rod** it is a smaller step on top (+10% top, +15% pull), not the full one again.
+- **A second stop starts the clock again** and never stacks.
+- **The clock runs on driving**: it stands while the taxi is in a lot or the garage. A new run starts without it.
+- **The Loco plume burns blue and half as long again**, and in Joystick mode, where the bottomless tank leaves
+  the fuel arc with nothing to show, **the arc is the boost's clock**, running down (`body.gas-boost`).
+- **$5 flat, never on credit.** A till short of it is not taken in: the tap is refused, and a taxi driven by
+  hand just drives across the forecourt. Where there is a tank (`?fuel=limited`), the stop fills it too.
+
+**The visit is 2 to 3 seconds**, from the kerb to back on the road (2.5 measured). `GAS_RUSH` is how fast the lot
+runs for the taxi: 11 u/s in the lane, `GAS_RUSH_DWELL` (0.45s) at the pump, rolling out onto the road at up to 14. Cars already in there are
+hurried off from the moment the taxi is near, so a full lot costs nothing by the time it arrives. The one
+wait left is for a gap in the traffic on the way out. Ambient cars on their own keep the old pace.
+
+A pedal held through the stop is pressed again as the taxi rolls out (`resumeAfterLot` in main.js): the lot
+lets go of it on the way in, and the taxi used to come out coasting under a held thumb.
+
+**The way through.** The taxi turns in off the street along the block's −Z edge (behind the store), rolls
+under the canopy, stops beside the front pump and drives straight out over the +Z kerb, toward the camera.
+In Joystick mode the taxi can be driven in over either kerb: from the front it runs the same lane backwards
 (`site.reverse`), stops at the same pump and is let out onto the back street, and it is taken only
-while no other car is in the lane. A tap and the ambient cars always go back to front. It ran the other
-way until 2026-12-22, in at the front and out through the +X kerb, which kept a post and a pump off
-the canopy's far corner (`pumpLane` in `city/gasstation.js`). Ambient cars fill up
+while no other car is in the lane. A tap and the ambient cars always go back to front. Ambient cars fill up
 there too, now and then (`GAS_ENTER_CHANCE` in main.js), so the pump is seen working before anyone
-thinks to try it. Tyler asked for it on 2026-11-29: "charge you, I don't know, $15 for a full tank".
-
-**It charges for what it pumps.** $15 is a full tank *from empty*; the pump fills whatever is missing
-at the moment the car stands at it and charges that share of $15, rounded up to a dollar
-(`GAS_PRICE`, `gasPriceFor` in `game/fares.js`). A flat $15 would make the
-[burger](#the-burger-run) a joke — 2.25s of Loco for $10 beside 15s for $15 — and would charge as
-much to top up a sliver as to fill a dead tank. A full tank refuses the tap, the way the garage
-refuses an undamaged car, and so does an empty till: unlike the burger, the pump pours only what the
-cash can pay for (`$5` buys a third of a tank), because a run opens on $0 and the burger's "pay what
-you have" rule made the first visit of every run a free tank. Otherwise nothing refuses it: a rider in the back rides along on a running
-clock, which is what the stop really costs.
-
-**It undercuts a delivery, and that is the open question.** A full tank is three fares' worth of
-fuel, bought for less than one median fare. What keeps it from replacing the delivery loop is the
-detour alone. If playtesting shows players parking at the pump, the lever is the price, not the
-route.
+thinks to try it. Every city has a station.
 
 **It is the burger joint's machinery.** The forecourt lane has the drive-through's shape of site
 (`gasStationSite` in `city/gasstation.js`; which way each road runs is `approach.d` and `merge.d`), so the lot is `game/drivethru.js` with one stop instead
 of two, and the trip there is `game/burgerrun.js` unchanged — the same lane-ending route, the same
 re-plan on a miss, the same hand-back of the job it interrupted. The taxi's ticket is served on the
-frame it stands at the pump (`serveOnArrival`), and the 2.4s there is the pour from empty plus a
-beat. There is no pump sound yet; that waits on a recording. `?gas=classic` is the scenery station,
-the coin flip with the car wash, and the old pump island.
+frame it stands at the pump (`serveOnArrival`). There is no pump sound yet; that waits on a recording.
+`?gasboost=classic` sells [a tank of fuel](gameplay-history.md#the-gas-station-that-sold-fuel) instead, and
+`?gas=classic` is the scenery station, the coin flip with the car wash, and the old pump island.
 
 ## The garage shop
 

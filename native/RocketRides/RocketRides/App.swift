@@ -79,10 +79,15 @@ final class GameView: UIView {
         cap = settings.scalePinned ? Double(settings.scale) : resolution(picked)
         ratio = min(Double(native), cap)
         fpsCap = settings.fpsPinned ? settings.fps : RenderQuality.frameRate(picked)
+        // Before the load leaves the main thread: `mathRandom` is replaced here, and the startup screen
+        // draws from it on this thread. A pinned launch keeps the stream it is declared with.
+        let run = RunSeed.pick(city: Game.citySeed)
+        if !run.pinned { seedMathRandom(run.seed) }
+        print("[native] run seed \(run.seed)")                 // the same run again: -run <this>
         guard let device = MTLCreateSystemDefaultDevice() else { return }
         // -still: one frame written and out, synchronously, as the stills tools expect.
         if let still = settings.still {
-            install(GameView.build(device: device, settings: settings, progress: nil))
+            install(GameView.build(device: device, settings: settings, runSeed: run.seed, progress: nil))
             renderer?.writeStill(to: still)
             exit(0)
         }
@@ -94,7 +99,7 @@ final class GameView: UIView {
         let splash = SplashDirector.shared
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             splash.mark("load start")
-            let built = GameView.build(device: device, settings: settings, progress: splash.progress)
+            let built = GameView.build(device: device, settings: settings, runSeed: run.seed, progress: splash.progress)
             splash.loadScene()
             DispatchQueue.main.async { self?.install(built) }
         }
@@ -126,14 +131,14 @@ final class GameView: UIView {
 
     /// What loads off the main thread: the renderer (the city and kit read, every pipeline compiled)
     /// and the game, with the steps a launch argument asks for. Touches no view.
-    private static func build(device: MTLDevice, settings: Settings, progress: ((String, Double) -> Void)?) -> (Renderer?, Game?) {
+    private static func build(device: MTLDevice, settings: Settings, runSeed: UInt32, progress: ((String, Double) -> Void)?) -> (Renderer?, Game?) {
         let renderer: Renderer
         do { renderer = try Renderer(device: device, settings: settings, progress: progress) } catch { print("[native] load failed: \(error)"); return (nil, nil) }
         progress?("game", 0)
         // -frozen 1: the kit as it was baked, from the bake's own camera (the look's parity still).
         guard (settings.live || renderer.kit != nil) && !UserDefaults.standard.bool(forKey: "frozen") else { return (renderer, nil) }
         do {
-            let game = try Game(kit: renderer.kit)
+            let game = try Game(kit: renderer.kit, runSeed: runSeed)
             progress?("traffic", 0)
             game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
             dollarStore = { GameSettings.shared.get().dollarStore }
@@ -522,7 +527,11 @@ final class GameView: UIView {
                 CATransaction.commit()
                 renderer?.frame(layer: card.metalLayer)
             }
-        } else if !GameUI.shared.model.irisShut && !SplashDirector.shared.hidesGame {
+        } else if let reels = game?.crash?.reels, reels.active, !reels.full {
+            // The highlight reel in the run-end card (Game/ReelWire.swift): the city into the card's own
+            // layer, and nothing into this one, which is behind the blackout. Nothing at all on the still.
+            if reels.showing, let card = ReelLayerUIView.current, card.ready { renderer?.frame(layer: card.metalLayer) }
+        } else if (!GameUI.shared.model.irisShut || game?.crash?.reels?.full == true) && !SplashDirector.shared.hidesGame {
             // Under the startup screen's opaque black, once its warm frames are drawn, nothing.
             renderer?.frame(layer: metalLayer)
         }
@@ -586,7 +595,9 @@ final class GameView: UIView {
             renderer.edgeFogTime = Float(game.edgeFogTime)
             if renderer.weatherOn {
                 renderer.weather = game.weatherInputs()
-                renderer.pointsHigh = Float(bounds.height)
+                let reels = game.crash?.reels
+                let card = reels?.active == true && reels?.full == false ? ReelLayerUIView.current : nil
+                renderer.pointsHigh = Float((card ?? self).bounds.height)
             }
             let taxi = game.traffic.taxi
             ComicInk.step(x: taxi.x, z: taxi.z, loco: taxi.boost && !taxi.boostEasing && !taxi.crashed, clock: game.waterTime)

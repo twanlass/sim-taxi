@@ -58,11 +58,9 @@ struct RingNodes {
     }
 }
 
-/// One slot's nodes, by the names game/fares.js `createSlot` and the builders under it give them.
-final class FareSlotNodes {
-    let root: KitNode
-    // The rider's pin: 'passenger' > 'post' > 'person' (geometry/marker.js, geometry/person.js).
-    let passenger: KitNode, passPost: KitNode, person: KitNode
+/// A rider's figure: 'person' and its joints (geometry/person.js).
+final class FigureNodes {
+    let person: KitNode
     let chest: KitNode?, legL: KitNode?, legR: KitNode?, armL: KitNode?, armR: KitNode?
     let shinL: KitNode?, shinR: KitNode?, foreL: KitNode?, foreR: KitNode?, bagPivot: KitNode?
     /// Every mesh of the figure, for the fade and the select pop's lift.
@@ -70,25 +68,9 @@ final class FareSlotNodes {
     let robberKit: [KitNode], santaKit: [KitNode]
     let luggage: [String: KitNode]
     let sleeves: [KitNode], thighs: [KitNode], shins: [KitNode]
-    let curse: KitNode?
-    let curseLayers: [KitNode]
-    // The drop-off's pin: 'destination' > 'post' > 'targetRing'.
-    let destination: KitNode, destPost: KitNode
-    let destRing: RingNodes?
-    // The crystal ('fareMarker' > 'crystal' / 'mystery') and the kerb disc under it.
-    let marker: KitNode, crystal: KitNode?, mystery: KitNode?
-    /// Each with its black outline hull, which fades with it.
-    let crystalLayers: [KitNode], mysteryLayers: [KitNode]
-    let kerbRing: RingNodes?
 
-    init?(_ kit: Kit, index: Int) {
-        guard let root = kit.node("fareSlot\(index)"),
-              let passenger = kit.node("passenger", under: root), let passPost = kit.node("post", under: passenger),
-              let person = kit.node("person", under: passPost),
-              let destination = kit.node("destination", under: root), let destPost = kit.node("post", under: destination),
-              let marker = kit.node("fareMarker", under: root) else { return nil }
-        self.root = root; self.passenger = passenger; self.passPost = passPost; self.person = person
-        self.destination = destination; self.destPost = destPost; self.marker = marker
+    init(_ kit: Kit, _ person: KitNode) {
+        self.person = person
         let part = { (name: String) in kit.node(name, under: person) }
         chest = part("chest"); legL = part("legL"); legR = part("legR"); armL = part("armL"); armR = part("armR")
         shinL = part("shinL"); shinR = part("shinR"); foreL = part("foreL"); foreR = part("foreR"); bagPivot = part("bagPivot")
@@ -105,6 +87,90 @@ final class FareSlotNodes {
         sleeves = [armL, armR, foreL, foreR].compactMap { $0 }
         thighs = [legL, legR].compactMap { $0 }
         shins = [shinL, shinR].compactMap { $0 }
+    }
+
+    /// `offset` is a group's friend's own spot along the kerb; `kerb` only names the place in a print.
+    func pose(_ st: FarePerson, offset: SIMD3<Double> = .zero, at kerb: SIMD3<Float> = .zero) {
+        person.position = f3(st.position + offset)
+        person.setEuler(st.rotation.x, st.rotation.y, st.rotation.z)
+        person.scale = SIMD3(Float(st.scale), Float(st.scale), Float(st.depth))
+        person.visible = st.visible
+        chest?.setEuler(st.chest.x, st.chest.y, st.chest.z)
+        legL?.setEuler(st.legL.x, st.legL.y, st.legL.z)
+        legR?.setEuler(st.legR.x, st.legR.y, st.legR.z)
+        armL?.setEuler(st.armL.x, st.armL.y, st.armL.z)
+        armR?.setEuler(st.armR.x, st.armR.y, st.armR.z)
+        shinL?.setEuler(st.shinL.x, st.shinL.y, st.shinL.z)
+        shinR?.setEuler(st.shinR.x, st.shinR.y, st.shinR.z)
+        foreL?.setEuler(st.foreL.x, st.foreL.y, st.foreL.z)
+        foreR?.setEuler(st.foreR.x, st.foreR.y, st.foreR.z)
+        bagPivot?.setEuler(st.bagPivot.x, st.bagPivot.y, st.bagPivot.z)
+        // `-santa 1` (a stills aid, docs/native.md): every ordinary rider dressed as Santa, the
+        // web's `slot.passenger.standing.setSanta(true)` from the console.
+        let santa = st.santa || (FaresPose.santaAid && !st.robber)
+        if santa && FaresPose.santaAid && !FaresPose.santaSaid {
+            FaresPose.santaSaid = true
+            print("[native] santa: rider at \(kerb.x), \(kerb.z)")
+        }
+        for n in robberKit { n.visible = st.robber }
+        for n in santaKit { n.visible = santa }
+        for (kind, n) in luggage {
+            n.visible = kind == st.carrying
+            // `material.color.set(color)` on a bag baked white: the tint is the colour itself.
+            if kind == st.carrying { n.tint = hexLinear(st.luggageColor) }
+        }
+        // The robber's sleeves go dark (SLEEVE_TINT 0.28 on the vertex colours). Santa's sleeves,
+        // trousers and boots are person.js's `tintTo`: the ratio of his colour to the one the
+        // limb was built in. Every rider is `createPerson` with the defaults (game/fares.js
+        // `createPassengerPin`), so the figure's palette is PALETTE.passenger (#FFFFFF) on the
+        // arms and LEGS (#3C3A45) below. The two kits never meet: a robber's spawn clears Santa
+        // first (fares.js `spawnRobber`), which is why the robber's 0.28 wins here.
+        let one = SIMD3<Float>(repeating: 1)
+        for n in sleeves { n.tint = st.robber ? SIMD3(repeating: 0.28) : santa ? tint(SANTA_RED_HEX, from: "#FFFFFF") : one }
+        for n in thighs { n.tint = santa ? tint(SANTA_RED_HEX, from: RIDER_LEGS_HEX) : one }
+        for n in shins { n.tint = santa ? tint(SANTA_BELT_HEX, from: RIDER_LEGS_HEX) : one }
+        // The exit's and the bail's fade: below 1 the renderer blends the figure without
+        // writing depth, as the web's `setOpacity` switches its materials to.
+        for n in meshes { n.opacity = Float(st.opacity) }
+        // The select pop lifts every mesh's emissive from black to `st.emissive` (0...0.3).
+        for n in meshes { n.lift = SIMD3(repeating: Float(st.emissive)) }
+    }
+}
+
+/// One slot's nodes, by the names game/fares.js `createSlot` and the builders under it give them.
+final class FareSlotNodes {
+    let root: KitNode
+    // The rider's pin: 'passenger' > 'post' > 'person' (geometry/marker.js, geometry/person.js).
+    let passenger: KitNode, passPost: KitNode
+    let figure: FigureNodes
+    /// A group's friends: copies of the figure, made the first time this slot holds one.
+    private(set) var friends: [FigureNodes] = []
+    private let kit: Kit
+    let curse: KitNode?
+    let curseLayers: [KitNode]
+    // The drop-off's pin: 'destination' > 'post' > 'targetRing'.
+    let destination: KitNode, destPost: KitNode
+    let destRing: RingNodes?
+    // The crystal ('fareMarker' > 'crystal' / 'mystery') and the kerb disc under it.
+    let marker: KitNode, crystal: KitNode?, mystery: KitNode?
+    /// Each with its black outline hull, which fades with it.
+    let crystalLayers: [KitNode], mysteryLayers: [KitNode]
+    let kerbRing: RingNodes?
+    /// A special rider's glyph: a copy of the question mark and its outline, whose vertices are
+    /// swapped for the kind's (Game/RiderGlyph.swift, through `Game.geometries()`).
+    private var glyph: (fill: KitNode, rim: KitNode?)?
+
+    init?(_ kit: Kit, index: Int) {
+        guard let root = kit.node("fareSlot\(index)"),
+              let passenger = kit.node("passenger", under: root), let passPost = kit.node("post", under: passenger),
+              let person = kit.node("person", under: passPost),
+              // `fareDestination` in a kit baked since #1006, which gave the web's group a name of its own.
+              let destination = kit.node("fareDestination", under: root) ?? kit.node("destination", under: root), let destPost = kit.node("post", under: destination),
+              let marker = kit.node("fareMarker", under: root) else { return nil }
+        self.root = root; self.passenger = passenger; self.passPost = passPost
+        self.destination = destination; self.destPost = destPost; self.marker = marker
+        self.kit = kit
+        figure = FigureNodes(kit, person)
         curse = kit.node("curseBubble", under: passPost)
         curseLayers = curse.map { kit.descendants(of: $0) } ?? []
         destRing = kit.node("targetRing", under: destination).map { RingNodes(kit, $0) }
@@ -128,49 +194,13 @@ final class FareSlotNodes {
         passPost.position = f3(p.postPosition)
         passPost.setScale(p.postScale)
         if let st = p.standing {
-            person.position = f3(st.position)
-            person.setEuler(st.rotation.x, st.rotation.y, st.rotation.z)
-            person.scale = SIMD3(Float(st.scale), Float(st.scale), Float(st.depth))
-            person.visible = st.visible
-            chest?.setEuler(st.chest.x, st.chest.y, st.chest.z)
-            legL?.setEuler(st.legL.x, st.legL.y, st.legL.z)
-            legR?.setEuler(st.legR.x, st.legR.y, st.legR.z)
-            armL?.setEuler(st.armL.x, st.armL.y, st.armL.z)
-            armR?.setEuler(st.armR.x, st.armR.y, st.armR.z)
-            shinL?.setEuler(st.shinL.x, st.shinL.y, st.shinL.z)
-            shinR?.setEuler(st.shinR.x, st.shinR.y, st.shinR.z)
-            foreL?.setEuler(st.foreL.x, st.foreL.y, st.foreL.z)
-            foreR?.setEuler(st.foreR.x, st.foreR.y, st.foreR.z)
-            bagPivot?.setEuler(st.bagPivot.x, st.bagPivot.y, st.bagPivot.z)
-            // `-santa 1` (a stills aid, docs/native.md): every ordinary rider dressed as Santa, the
-            // web's `slot.passenger.standing.setSanta(true)` from the console.
-            let santa = st.santa || (FaresPose.santaAid && !st.robber)
-            if santa && FaresPose.santaAid && !FaresPose.santaSaid {
-                FaresPose.santaSaid = true
-                print("[native] santa: rider at \(passenger.position.x + passPost.position.x), \(passenger.position.z + passPost.position.z)")
-            }
-            for n in robberKit { n.visible = st.robber }
-            for n in santaKit { n.visible = santa }
-            for (kind, n) in luggage {
-                n.visible = kind == st.carrying
-                // `material.color.set(color)` on a bag baked white: the tint is the colour itself.
-                if kind == st.carrying { n.tint = hexLinear(st.luggageColor) }
-            }
-            // The robber's sleeves go dark (SLEEVE_TINT 0.28 on the vertex colours). Santa's sleeves,
-            // trousers and boots are person.js's `tintTo`: the ratio of his colour to the one the
-            // limb was built in. Every rider is `createPerson` with the defaults (game/fares.js
-            // `createPassengerPin`), so the figure's palette is PALETTE.passenger (#FFFFFF) on the
-            // arms and LEGS (#3C3A45) below. The two kits never meet: a robber's spawn clears Santa
-            // first (fares.js `spawnRobber`), which is why the robber's 0.28 wins here.
-            let one = SIMD3<Float>(repeating: 1)
-            for n in sleeves { n.tint = st.robber ? SIMD3(repeating: 0.28) : santa ? tint(SANTA_RED_HEX, from: "#FFFFFF") : one }
-            for n in thighs { n.tint = santa ? tint(SANTA_RED_HEX, from: RIDER_LEGS_HEX) : one }
-            for n in shins { n.tint = santa ? tint(SANTA_BELT_HEX, from: RIDER_LEGS_HEX) : one }
-            // The exit's and the bail's fade: below 1 the renderer blends the figure without
-            // writing depth, as the web's `setOpacity` switches its materials to.
-            for n in meshes { n.opacity = Float(st.opacity) }
-            // The select pop lifts every mesh's emissive from black to `st.emissive` (0...0.3).
-            for n in meshes { n.lift = SIMD3(repeating: Float(st.emissive)) }
+            figure.pose(st, at: passenger.position + passPost.position)
+        }
+        // A group's friends, on copies of this slot's figure beside it.
+        for (n, f) in slot.party.friends.enumerated() {
+            while friends.count <= n { friends.append(FigureNodes(kit, kit.clone(figure.person, under: passPost))) }
+            friends[n].pose(f.figure, offset: SIMD3(f.dx, 0, f.dz))
+            if !f.visible { friends[n].person.visible = false }
         }
         if let curse {
             let c = slot.curse
@@ -221,6 +251,31 @@ final class FareSlotNodes {
             mystery.glow = Float((Diamond.EMISSIVE + (Diamond.HIGHLIGHT_EMISSIVE - Diamond.EMISSIVE) * m.highlight) / Diamond.EMISSIVE)
             mystery.bloom = Float(m.emissiveScale * (1 - m.fade))
         }
+        if let kind = m.glyph, let mystery {
+            if glyph == nil {
+                let copy = kit.clone(mystery)
+                glyph = (copy, kit.children(of: copy).first)
+            }
+            let fill = glyph!.fill
+            fill.geometryKey = RiderGlyph.key(kind, rim: false)
+            glyph!.rim?.geometryKey = RiderGlyph.key(kind, rim: true)
+            fill.position = f3(m.mysteryPosition)
+            fill.setScale(m.mysteryScale)
+            let q = m.mysteryQuaternion
+            fill.quaternion = simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w))
+            // One hue at two strengths, as the crystal: the baked emissive is the question mark's
+            // purple, so it goes (`glow`) and the glyph's own comes in its place (`lift`).
+            let hue = hexLinear(m.color)
+            fill.materialColor = hue
+            fill.glow = 0
+            fill.lift = hue * Float(Diamond.EMISSIVE + (Diamond.HIGHLIGHT_EMISSIVE - Diamond.EMISSIVE) * m.highlight)
+            // Faded with distance as the question mark is; the copy carries its `dissolve`.
+            for n in [fill, glyph!.rim].compactMap({ $0 }) {
+                n.opacity = Float(1 - m.fade)
+                n.bloom = Float(m.emissiveScale * (1 - m.fade))
+            }
+        }
+        glyph?.fill.visible = m.glyph != nil
         kerbRing?.pose(m.ring, baked: fareColor(URGENCY_SEGMENTS), glow: m.emissiveScale)
     }
 }
