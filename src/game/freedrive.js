@@ -292,7 +292,7 @@ const LEAF_RATE = (1.5 * 70 * Math.PI) / 180 / 6.8;
 // or off the gas, or slow, the arms are still the wall, and the taxi bounces off them.
 const SMASH_FLAT = (2 * Math.PI) / 180;
 // How high the taxi can be over the road and still go through an arm rather than over it: the arm's
-// top (game/drawbridge.js, BARRIER_POST_H * 0.72 + BARRIER_R) and a little.
+// top (game/drawbridge.js, ARM_Y + BARRIER_R) and a little.
 const ARM_TOP = 1.3;
 /** The detent's angles, for the steering overlay (game/drivedebug.js) to draw its windows. */
 export const DETENT_ANGLES = { from: DETENT_FROM, catch: DETENT, break: DETENT_BREAK, move: DETENT_MOVE };
@@ -973,7 +973,7 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
  * @param smooth  () => the seams' rounding, in units
  * @param extra   () => one more `{ cx, cz, hx, hz }` box that is solid this frame, or null
  * @param posts   round things it stops on, hard-edged, `[{ x, z, r }]`
- * @param capsules things standing on the road, `[{ ax, az, bx, bz, r }]` — see `distance`
+ * @param capsules things standing on the road, `[{ ax, az, bx, bz, r, wall }]` — see `distance`
  * @param breakables walls that come down, `{ chunks: [{ cx, cz, hx, hz, alive }], bounds }` — the
  *                 graveyard's (city/graveyard.js `WALL_SMASH`). A length stands in the field while
  *                 `alive`; `breakableAt` says which one a point is up against.
@@ -1072,7 +1072,15 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     // `k`, so the car's ends are round and the crevice between it and the kerb or the façade is
     // rounded shut rather than left as a notch to wedge in (Tyler, 2026-12-02: "so if it's boxy, it
     // doesn't get stuck in like a little corner or crevice").
-    for (const c of capsules) free = smin(free, capsuleDistance(x, z, c), k);
+    // The drawbridge's pillars and the ramps up to them (`drawbridgeWalls`) are strings of capsules drawn
+    // to the line they are meant to be, so they join each other hard and the railings as the railings do.
+    let ramp = Infinity;
+    for (const c of capsules) {
+      const d = capsuleDistance(x, z, c);
+      if (c.wall) ramp = Math.min(ramp, d);
+      else free = smin(free, d, k);
+    }
+    if (ramp < Infinity) free = smin(free, ramp, RAIL_ROUND);
     // The breakable wall, hard-edged like the posts: a smooth min over a length 0.46 thick would
     // round it away, and the edges of a hole are meant to be sharp — the car fits through it or it
     // does not.
@@ -1116,7 +1124,11 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     let post = Infinity;
     for (const p of posts) post = Math.min(post, Math.hypot(x - p.x, z - p.z) - p.r);
     let cap = Infinity;
-    for (const c of capsules) cap = Math.min(cap, capsuleDistance(x, z, c));
+    for (const c of capsules) {
+      const d = capsuleDistance(x, z, c);
+      if (c.wall) built = Math.min(built, d);   // the drawbridge's pillars: stone
+      else cap = Math.min(cap, d);
+    }
     const wall = nearestBreakable(x, z)?.d ?? Infinity;
     if (wall <= post && wall <= built && wall <= cap && wall <= river && wall <= rim) return 'wall';
     if (cap <= post && cap <= built && cap <= river && cap <= rim) return 'car';

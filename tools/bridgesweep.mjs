@@ -11,6 +11,7 @@
  */
 import { readdirSync, statSync } from 'node:fs';
 import { createFreeDrive, FREE_TUNING, headingToStick } from '../src/game/freedrive.js';
+import { drawbridgeWalls } from '../src/game/drawbridge.js';
 import { boostCruise } from '../src/sim/traffic.js';
 import { bridgeLines, bridgeSpan } from '../src/city/river.js';
 import { loadLog, buildWorld } from './drivereplay.mjs';
@@ -43,7 +44,7 @@ export function bridgeSweep({ header, world, tune = {}, verbose = false, only = 
   const T = { ...FREE_TUNING, ...header.tune, ...tune };
   const drive = createFreeDrive({
     taxi, net: world.net, toScreen, live: () => true, stick: () => push, gasHeld: () => true, locoHeld: () => loco,
-    locoSpeed: () => boostCruise(), boxes: c.boxes, posts: c.posts, capsules: c.capsules, nudgePosts: c.nudgePosts,
+    locoSpeed: () => boostCruise(), boxes: c.boxes, posts: c.posts, capsules: [...c.capsules.filter((k) => !k.wall), ...drawbridgeWalls()], nudgePosts: c.nudgePosts,
     breakables: world.breakables, tune: T,
   });
   const rows = [];

@@ -55,7 +55,7 @@ import { createParkShore } from './city/parkshore.js';
 import { createWestEdge } from './city/westedge.js';
 import { createHorizon } from './city/horizon.js';
 import { tickRiverWater, bindRiverDrawbridge, setWaterStyle } from './city/riverwater.js';
-import { createDrawbridge } from './game/drawbridge.js';
+import { createDrawbridge, drawbridgeWalls } from './game/drawbridge.js';
 import { createBoats } from './game/boats.js';
 import { createHarborShips } from './game/harborships.js';
 import { createBridge, jointParts, BRIDGE_NORMALS_CLASSIC } from './geometry/bridge.js';
@@ -3099,7 +3099,11 @@ const freeDrive = steerFree && stick ? createFreeDrive({
   // The L's columns are steered round, not hit (`nudgeRoundPosts` in game/freedrive.js);
   // `?ltrainposts=classic` drives through them as before.
   nudgePosts: LTRAIN_POSTS ? lColumns.map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.COLUMN_W / 2 })) : [],
-  capsules: copCapsule ? [copCapsule] : [],
+  // ...and the drawbridge's corner pillars, with the walls beside them ramped (`drawbridgeWalls`).
+  capsules: [
+    ...(copCapsule ? [copCapsule] : []),
+    ...drawbridgeWalls({ stunt: new URLSearchParams(window.location.search).get('bridgejump') !== 'classic' }),
+  ],
   breakables: graveyard?.wall ?? null,
   onSmash: (hit) => smashGraveWall(hit),
   gear: taxiGear,

@@ -89,7 +89,7 @@ import {
   createBurgerJoint, burgerSite, burgerGeometry, BURGER_R, SIGN_SPIN, VIEW_RISE, ROOF_Y, CAP_Y,
 } from '../src/city/burgerjoint.js';
 import { createDriveThru } from '../src/game/drivethru.js';
-import { createFreeDrive } from '../src/game/freedrive.js';
+import { createCollider, createFreeDrive } from '../src/game/freedrive.js';
 import { createGraveyard, PATH_HALF as GRAVE_PATH_HALF } from '../src/city/graveyard.js';
 import { plantedCrowns } from '../src/city/props.js';
 import { createBurgerRun } from '../src/game/burgerrun.js';
@@ -264,7 +264,7 @@ import { createBridge, abutmentParts, JOINT_Y } from '../src/geometry/bridge.js'
 import { createBargeMesh, createTugMesh, GULL_STAND, PERCH_CEIL } from '../src/geometry/boat.js';
 import { gullHeight, FLY_HIGH } from '../src/game/gulls.js';
 import { BARGE_BEAM } from '../src/geometry/boat.js';
-import { createDrawbridge, drawbridgeHouses, OPEN_SECONDS, LIFT_ANGLE as BRIDGE_LIFT_ANGLE, STUNT_FROM, STUNT_TO } from '../src/game/drawbridge.js';
+import { createDrawbridge, drawbridgeHouses, drawbridgeWalls, OPEN_SECONDS, LIFT_ANGLE as BRIDGE_LIFT_ANGLE, STUNT_FROM, STUNT_TO } from '../src/game/drawbridge.js';
 import { createBoats, BOAT_LANE, LANE_WANDER } from '../src/game/boats.js';
 import { FOAM_LIFE } from '../src/game/wake.js';
 import {
@@ -23083,44 +23083,90 @@ let chopperOrder; // likewise
         `apex ${window.map((p) => p.apex.toFixed(2)).join('/')}, classic 0.5° ${oldFlat.apex.toFixed(2)}`);
     }
 
-    // The counterweight houses stand on the water's side of both railings, clear of a boat, and each arm
-    // starts at the beam off one of them and comes down over the far kerb (Tyler, 2026-12-26: "move
-    // these drawbridge pylons in a little bit and off the sidewalk").
+    // The drawbridge's pillars stand on the corners where the bridge's footways meet the river walks
+    // (Tyler, 2026-12-26), off the road; the leaves never swing through them or their ledge through a barge;
+    // each arm turns on a pillar's face; and the walls beside them bring a taxi round without a corner.
     {
       const hScene = new THREE.Scene();
       const bridge = createDrawbridge(hScene, makeRng(seed + 838));
       const span = bridge.span;
       const edges = waterEdges();
       const houses = drawbridgeHouses();
-      const mid = (edges.z0 + edges.z1) / 2;
-      const clearOf = houses.map((h) => Math.min(
-        Math.abs(h.cx - span.cx) - h.hx - span.outer,
-        h.cz < mid ? h.cz - h.hz - edges.z0 : edges.z1 - h.cz - h.hz,
-        Math.abs(h.cz - mid) - h.hz - BARGE_BEAM / 2 - 0.5,
-      ));
-      check('the drawbridge\'s houses stand in the channel, behind the railings and clear of a barge',
-        houses.length === 4 && clearOf.every((d) => d > 0), `clear by ${clearOf.map((d) => d.toFixed(2)).join('/')}`);
+      check('the drawbridge\'s pillars stand on the corner pavements, off both roads',
+        houses.length === 4 && houses.every((h) => Math.abs(h.cx - span.cx) - h.hx > span.half
+          && Math.abs(h.cx - span.cx) + h.hx < span.outer
+          && Math.max(span.z0 - (h.cz - h.hz), h.cz + h.hz - span.z1) < 0
+          && Math.min(h.cz + h.hz - edges.z0, edges.z1 - (h.cz - h.hz)) < 0));
+      hScene.updateMatrixWorld(true);
+      const stub = new THREE.Box3().setFromObject(hScene.getObjectByName('drawbridge-ledge'));
+      const pillars = houses.map((h) => new THREE.Box3(
+        new THREE.Vector3(h.cx - h.hx - 0.15, 0.36, h.cz - h.hz - 0.15), new THREE.Vector3(h.cx + h.hx + 0.15, 2.84, h.cz + h.hz + 0.15)));
+      // Every triangle of the leaves against every pillar, all the way up.
+      let through = 0;
+      const tri = new THREE.Triangle();
+      for (let k = 0; k <= 35; k++) {
+        bridge.state.lift = k / 35;
+        bridge.settle();
+        hScene.updateMatrixWorld(true);
+        for (const leaf of bridge.leaves) {
+          const p = leaf.geometry.attributes.position;
+          for (let t = 0; t < p.count; t += 3) {
+            tri.a.fromBufferAttribute(p, t).applyMatrix4(leaf.matrixWorld);
+            tri.b.fromBufferAttribute(p, t + 1).applyMatrix4(leaf.matrixWorld);
+            tri.c.fromBufferAttribute(p, t + 2).applyMatrix4(leaf.matrixWorld);
+            if (pillars.some((b) => b.intersectsTriangle(tri))) through += 1;
+          }
+        }
+      }
+      bridge.state.lift = 0;
+      const midZ = (edges.z0 + edges.z1) / 2;
+      let ledgeClear = Infinity;
+      const lp = hScene.getObjectByName('drawbridge-ledge').geometry.attributes.position;
+      for (let v = 0; v < lp.count; v++) ledgeClear = Math.min(ledgeClear, Math.abs(lp.getZ(v) - midZ) - BARGE_BEAM / 2);
+      check('...the leaves lift past them without touching, and a barge passes between their ledges',
+        through === 0 && ledgeClear > 1 && !stub.isEmpty(), `${through} triangles through, ledges ${ledgeClear.toFixed(2)} off a barge`);
       bridge.state.phase = 'closing';
       bridge.state.barrier = 1;
       bridge.settle();
       hScene.updateMatrixWorld(true);
-      const joins = [];
+      const roots = [];
+      const drums = [];
       hScene.traverse((o) => {
-        if (o.name !== 'drawbridge-gate') return;
-        const len = o.getObjectByName('drawbridge-arm').geometry.boundingBox?.max.x
-          ?? new THREE.Box3().setFromObject(o.getObjectByName('drawbridge-arm')).getSize(new THREE.Vector3()).x;
-        const root = o.localToWorld(new THREE.Vector3(0, 0, 0));
-        const tip = o.localToWorld(new THREE.Vector3(len, 0, 0));
-        joins.push({ root, tip });
+        if (o.name === 'drawbridge-gate') roots.push(o.getWorldPosition(new THREE.Vector3()));
+        if (o.name === 'drawbridge-post') drums.push(new THREE.Box3().setFromObject(o));
       });
-      const beams = [];
-      hScene.traverse((o) => { if (o.name === 'drawbridge-post') beams.push(new THREE.Box3().setFromObject(o)); });
-      check('...and each gate arm hangs off a beam that reaches into its house, above a taxi on the walk',
-        joins.length === 2 && joins.every(({ root, tip }, k) => beams[k].containsPoint(root) && tip.y > 0.8 && tip.y < 1.3
-          && tip.x > span.cx + span.half * 0.8
-          && beams[k].min.y > 2.1
-          && houses.some((h) => Math.abs(root.x - h.cx) < h.hx && beams[k].min.z < h.cz + h.hz && beams[k].max.z > h.cz - h.hz)),
-        joins.map(({ tip }, k) => `beam from ${beams[k].min.y.toFixed(2)} up, tip at ${tip.y.toFixed(2)}`).join('; '));
+      check('...and each gate arm turns in a drum on a pillar\'s face',
+        roots.length === 2 && roots.every((r, k) => drums[k].containsPoint(r) && pillars.some((b) => b.intersectsBox(drums[k]))));
+      // The walls: along the walk, then along the footway, the field's edge never turns more than 25
+      // degrees off the railing before the pillar, and the pillar itself is inside it.
+      const col = createCollider(cityNetwork(), [], undefined, { capsules: drawbridgeWalls() });
+      const cz = (span.z0 + span.z1) / 2;
+      let steepest = 0;
+      let gaps = 0;
+      const edgeAt = (x, z, dx, dz) => {      // from open road toward the water, where the wall is
+        let t = 0;
+        while (t < 8 && col.distance(x + dx * t, z + dz * t) > 0) t += 0.01;
+        return t;
+      };
+      for (const h of houses) {
+        const sx = Math.sign(h.cx - span.cx);
+        const sz = Math.sign(cz - h.cz);
+        const bank = sz > 0 ? span.z0 : span.z1;
+        for (const [n, at] of [
+          [8.6, (u) => edgeAt(span.cx + sx * (span.half + 1.55 + u), bank - sz * 2, 0, sz)],
+          [6.4, (u) => edgeAt(span.cx + sx * (span.half - 2), bank + sz * (1.6 + u), sx, 0)],
+        ]) {
+          let last = null;
+          for (let u = 0; u <= n; u += 0.2) {
+            const t = at(u);
+            if (last !== null) steepest = Math.max(steepest, Math.abs(Math.atan2(t - last, 0.2)));
+            last = t;
+          }
+        }
+        if (col.distance(h.cx, h.cz) > -0.7) gaps += 1;
+      }
+      check('...with the walls eased out to its corners along both pavements',
+        steepest < (25 * Math.PI) / 180 && gaps === 0, `steepest ${((steepest * 180) / Math.PI).toFixed(1)} degrees`);
     }
 
     // The gate arms snap (game/armbreak.js): the bar goes, the stub stays, the pieces come down on
