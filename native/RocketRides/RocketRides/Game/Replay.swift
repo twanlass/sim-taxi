@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-// game/replay.js: the tape (a ring buffer of the last 3.2 s of everything that moves, sampled at
+// game/replay.js: the tape (a ring buffer of the last 3.8 s of everything that moves, sampled at
 // 30 Hz of sim time) and the crash replay that plays it back from three camera angles.
 //
 // What the tape records each sample:
@@ -14,9 +14,13 @@ import simd
 // attributes linearly per instance (snapping instead when an instance appears, disappears or
 // jumps more than SNAP_DIST, i.e. a pool slot was reused), node transforms by lerp and slerp.
 // `capture()` stops recording and keeps the live frame; `restore()` puts it back.
+//
+// The highlight reel (Game/Highlights.swift) plays off the same tape, minutes after the ring has gone
+// round: `lift` copies a stretch out of it into a clip of its own while it is still there.
 
 private let TAPE_HZ = 30.0
-private let TAPE_SECONDS = 3.2
+/// The reel's clips set it: CLIP_MAX (Game/Highlights.swift) and the time `lift` takes to copy one.
+let TAPE_SECONDS = 3.8
 private let SNAP_DIST = 3.0
 private let SNAP_SQ = SNAP_DIST * SNAP_DIST
 private let NODE_STRIDE = 11
@@ -63,7 +67,11 @@ protocol TapeNode: AnyObject {
     var tapeQuaternion: CQ { get set }
     var tapeScale: CV3 { get set }
     var tapeVisible: Bool { get set }
+    /// The top of something dressed mid-run: a clip taken before it was there draws it hidden
+    /// (`data.root` on the web).
+    var tapeIsRoot: Bool { get }
 }
+extension TapeNode { var tapeIsRoot: Bool { false } }
 extension CrNode: TapeNode {
     var tapePosition: CV3 { get { position } set { position = newValue } }
     var tapeQuaternion: CQ { get { quaternion } set { quaternion = newValue } }
@@ -267,26 +275,29 @@ final class Tape {
                 for e in 0..<16 { out[o + e] = src[o + e] }
             }
             let held = step ? A : near
-            if let hc = held.color, c != nil, let ca = A.color, let cb = B.color,
-               min(hc.count, ca.count, cb.count) >= i * 3 + 3 {
+            // A clip's samples are cut to what they hold, so an instance only one of the two has is read
+            // off that one alone.
+            let from = lerp ? [A, B] : [held]
+            if c != nil, from.allSatisfy({ ($0.color?.count ?? 0) >= i * 3 + 3 }) {
                 for e in (i * 3)..<(i * 3 + 3) {
-                    c![e] = lerp ? Float(Double(ca[e]) + (Double(cb[e]) - Double(ca[e])) * alpha) : hc[e]
+                    c![e] = lerp ? Float(Double(A.color![e]) + (Double(B.color![e]) - Double(A.color![e])) * alpha) : held.color![e]
                 }
             }
             for k in sizes.indices {
                 let size_ = sizes[k]
                 // Taped before the pool had this one: whole. (It read past the end and stopped the
                 // app on a wreck with a car dissolving; seen on the Apple TV, 2026-12-22.)
-                guard [A, B, held].allSatisfy({ k < $0.extras.count && $0.extras[k].count >= (i + 1) * size_ }) else {
+                guard from.allSatisfy({ k < $0.extras.count && $0.extras[k].count >= (i + 1) * size_ }) else {
                     for e in (i * size_)..<((i + 1) * size_) { dst[k][e] = 1 }
+                    continue
+                }
+                if !lerp {
+                    for e in (i * size_)..<((i + 1) * size_) { dst[k][e] = held.extras[k][e] }
                     continue
                 }
                 let xa = A.extras[k]
                 let xb = B.extras[k]
-                let xn = held.extras[k]
-                for e in (i * size_)..<((i + 1) * size_) {
-                    dst[k][e] = lerp ? Float(Double(xa[e]) + (Double(xb[e]) - Double(xa[e])) * alpha) : xn[e]
-                }
+                for e in (i * size_)..<((i + 1) * size_) { dst[k][e] = Float(Double(xa[e]) + (Double(xb[e]) - Double(xa[e])) * alpha) }
             }
         }
         mesh.tapeMatrices = out
@@ -341,6 +352,66 @@ final class Tape {
         for track in tracks { applyTrack(track, track.slots[LIVE], track.slots[LIVE], 0) }
         for data in nodes { applyNode(data, LIVE, LIVE, 0) }
     }
+    /// Start copying the stretch `from`...`to` out of the ring: `step(n)` copies that many samples and
+    /// answers whether it is over, and `clip` is then the copy, or nil if the ring got there first.
+    func lift(_ from: Double, _ to: Double) -> TapeLift { TapeLift(self, from, to) }
+
+    /// The slots holding `from`...`to`, oldest first.
+    fileprivate func slots(_ from: Double, _ to: Double) -> [(slot: Int, t: Double)] {
+        (0..<filled).compactMap { k in
+            let slot = (head - filled + k + size) % size
+            return times[slot] >= from && times[slot] <= to ? (slot, times[slot]) : nil
+        }
+    }
+    /// Sample `k` of a lift, copied off its slot. False if the slot has been reused under us.
+    fileprivate func copy(_ slot: Int, _ t: Double, into clip: TapeClip, _ k: Int) -> Bool {
+        if times[slot] != t { return false }
+        clip.stamps[k] = t
+        for track in tracks {
+            guard let rec = track.slots[slot], rec.valid else { continue }
+            var count = min(rec.count, rec.matrix.count / 16)
+            while count > 0 && isZeroScale(rec.matrix, (count - 1) * 16) { count -= 1 }
+            let id = ObjectIdentifier(track.mesh)
+            if count == 0 && clip.tracks[id] == nil { continue }
+            let sizes = track.mesh.tapeExtraSizes
+            let mine = Rec(matrix: 0, color: nil, extras: [])
+            mine.valid = true
+            mine.count = count
+            mine.matrix = Array(rec.matrix.prefix(count * 16))
+            mine.color = rec.color.map { Array($0.prefix(count * 3)) }
+            mine.extras = rec.extras.enumerated().map { e, a in Array(a.prefix(count * (e < sizes.count ? sizes[e] : 1))) }
+            clip.tracks[id, default: [Rec?](repeating: nil, count: clip.stamps.count)][k] = mine
+            clip.bytes += (mine.matrix.count + (mine.color?.count ?? 0) + mine.extras.reduce(0) { $0 + $1.count }) * 4
+        }
+        for data in nodes where data.has[slot] {
+            let id = ObjectIdentifier(data.node)
+            if clip.nodes[id] == nil {
+                clip.nodes[id] = NodeData(data.node, clip.stamps.count)
+                clip.bytes += clip.stamps.count * NODE_STRIDE * 4
+            }
+            let copy = clip.nodes[id]!
+            let o = slot * NODE_STRIDE
+            for e in 0..<NODE_STRIDE { copy.values[k * NODE_STRIDE + e] = data.values[o + e] }
+            copy.has[k] = true
+        }
+        return true
+    }
+    /// Draw `clip` as it stood between its samples `a` and `b`. Between `capture()` and `restore()` only.
+    fileprivate func apply(_ clip: TapeClip, _ a: Int, _ b: Int, _ alpha: Double) {
+        let empty = Rec(matrix: 0, color: nil, extras: [])
+        empty.valid = true
+        for track in tracks {
+            // Nothing of it was drawn then, so nothing of it is now: whatever the pool holds is from the
+            // end of the run.
+            let slots = clip.tracks[ObjectIdentifier(track.mesh)]
+            applyTrack(track, slots?[a] ?? empty, slots?[b] ?? empty, alpha)
+        }
+        for data in nodes {
+            if let copy = clip.nodes[ObjectIdentifier(data.node)] { applyNode(copy, a, b, alpha) }
+            // A vehicle dressed since the clip was taken was not on the road in it.
+            else if data.node.tapeIsRoot { data.node.tapeVisible = false }
+        }
+    }
     func reset() {
         for k in times.indices { times[k] = .nan }
         head = 0
@@ -350,6 +421,59 @@ final class Tape {
         rescanIn = 0
     }
     func stats() -> (tracks: Int, nodes: Int, samples: Int) { (tracks.count, nodes.count, filled) }
+}
+
+/// A copy under way (`tape.lift`): a few samples a frame, so no one frame pays for it.
+final class TapeLift {
+    private let tape: Tape
+    private let want: [(slot: Int, t: Double)]
+    private let made: TapeClip
+    private var done = 0
+    private var torn: Bool
+    fileprivate init(_ tape: Tape, _ from: Double, _ to: Double) {
+        self.tape = tape
+        want = tape.slots(from, to)
+        made = TapeClip(tape, want.count)
+        torn = want.count < 2
+    }
+    /// Copy `count` more samples. True when there is nothing left to do.
+    func step(_ count: Int = 4) -> Bool {
+        var k = 0
+        while k < count && done < want.count && !torn {
+            if !tape.copy(want[done].slot, want[done].t, into: made, done) { torn = true }
+            done += 1
+            k += 1
+        }
+        return torn || done >= want.count
+    }
+    var clip: TapeClip? { !torn && done >= want.count ? made : nil }
+}
+/// A stretch of the tape that outlives the ring.
+final class TapeClip {
+    private unowned let tape: Tape
+    fileprivate var stamps: [Double]
+    fileprivate var tracks: [ObjectIdentifier: [Tape.Rec?]] = [:]
+    fileprivate var nodes: [ObjectIdentifier: Tape.NodeData] = [:]
+    fileprivate(set) var bytes = 0
+    fileprivate init(_ tape: Tape, _ n: Int) { self.tape = tape; stamps = [Double](repeating: 0, count: n) }
+    /// The two samples either side of `t`.
+    private func between(_ t: Double) -> (a: Int, b: Int, alpha: Double) {
+        var b = 0
+        while b < stamps.count - 1 && stamps[b] < t { b += 1 }
+        let a = b > 0 && stamps[b] > t ? b - 1 : b
+        return (a, b, b > a ? max(0, (t - stamps[a]) / (stamps[b] - stamps[a])) : 0)
+    }
+    /// Draw the clip as it stood at sim time `t`. Between `capture()` and `restore()` only.
+    func apply(_ t: Double) {
+        let (a, b, alpha) = between(t)
+        tape.apply(self, a, b, alpha)
+    }
+    func positionAt(_ node: TapeNode, _ t: Double) -> CV3? {
+        guard let v = nodes[ObjectIdentifier(node)]?.values else { return nil }
+        let (a, b, alpha) = between(t)
+        let at = { (e: Int) in Double(v[a * NODE_STRIDE + e]) + (Double(v[b * NODE_STRIDE + e]) - Double(v[a * NODE_STRIDE + e])) * alpha }
+        return CV3(at(0), at(1), at(2))
+    }
 }
 
 // --- The crash replay ------------------------------------------------------------------------
@@ -406,8 +530,9 @@ struct ReplayYaws {
     var random: () -> Double
 
     /// Whether the camera turned `yaw` sees (x, y, z) past the buildings.
-    func clearAlong(_ x: Double, _ y: Double, _ z: Double, _ yaw: Double) -> Bool {
-        let viewDir = replayViewDir(yaw)
+    func clearAlong(_ x: Double, _ y: Double, _ z: Double, _ yaw: Double) -> Bool { clearToward(x, y, z, replayViewDir(yaw)) }
+    /// The same march along any unit direction towards the camera: the reel's low angles.
+    func clearToward(_ x: Double, _ y: Double, _ z: Double, _ viewDir: CV3) -> Bool {
         let step = 0.5
         var d = 0.75
         while d < 200 {

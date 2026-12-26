@@ -59,6 +59,9 @@ final class CityCamera {
         var shake = 0.0
         var punch = 1.0
         var yaw = 0.0
+        /// How high the camera stands, in radians off the ground, or nil for the fixed view's own (~33°).
+        /// Set only by the highlight reel (Game/Highlights.swift), through `cutTo`, for a low angle.
+        var pitch: Double? = nil
     }
     private final class Glide {
         var fromX = 0.0, fromZ = 0.0, toX = 0.0, toZ = 0.0, t = 0.0, dur = 0.0
@@ -131,6 +134,10 @@ final class CityCamera {
             let c = cos(state.yaw), s = sin(state.yaw)
             dir = SIMD3(VIEW_DIR.x * c + VIEW_DIR.z * s, VIEW_DIR.y, -VIEW_DIR.x * s + VIEW_DIR.z * c)
         }
+        if let pitch = state.pitch {
+            let flat = cos(pitch) / hypot(dir.x, dir.z)
+            dir = SIMD3(dir.x * flat, sin(pitch), dir.z * flat)
+        }
         position = state.target + dir * CAMERA_DISTANCE
         steadyPosition = position
         if state.shake > 1e-3 {
@@ -199,7 +206,11 @@ final class CityCamera {
     }
 
     func cutTo(_ x: Double, _ z: Double, _ zoom: Double, _ yaw: Double, _ aspectRatio: Double) {
+        cutTo(x, z, zoom, yaw, aspectRatio, pitch: nil)
+    }
+    func cutTo(_ x: Double, _ z: Double, _ zoom: Double, _ yaw: Double, _ aspectRatio: Double, pitch: Double?) {
         glide = nil
+        state.pitch = pitch
         state.target = SIMD3(x, 0, z)
         state.zoom = zoom
         state.yaw = yaw

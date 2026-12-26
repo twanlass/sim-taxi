@@ -14,6 +14,8 @@ final class GuestTapeNode: TapeNode {
     var tapeQuaternion: CQ { get { part.quaternion() } set { part.setQuaternion(newValue) } }
     var tapeScale: CV3 { get { CV3(1, 1, 1) } set {} }
     var tapeVisible: Bool { get { part.visible() } set { part.setVisible(newValue) } }
+    /// A guest that drove on since a highlight was taken is not in it.
+    var tapeIsRoot: Bool { true }
 }
 
 /// The rider in the ejector seat (Ejector.swift) as a node on the tape: their figure's place in the world

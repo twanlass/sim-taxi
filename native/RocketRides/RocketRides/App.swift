@@ -522,7 +522,11 @@ final class GameView: UIView {
                 CATransaction.commit()
                 renderer?.frame(layer: card.metalLayer)
             }
-        } else if !GameUI.shared.model.irisShut && !SplashDirector.shared.hidesGame {
+        } else if let reels = game?.crash?.reels, reels.active, !reels.full {
+            // The highlight reel in the run-end card (Game/ReelWire.swift): the city into the card's own
+            // layer, and nothing into this one, which is behind the blackout. Nothing at all on the still.
+            if reels.showing, let card = ReelLayerUIView.current, card.ready { renderer?.frame(layer: card.metalLayer) }
+        } else if (!GameUI.shared.model.irisShut || game?.crash?.reels?.full == true) && !SplashDirector.shared.hidesGame {
             // Under the startup screen's opaque black, once its warm frames are drawn, nothing.
             renderer?.frame(layer: metalLayer)
         }
@@ -586,7 +590,9 @@ final class GameView: UIView {
             renderer.edgeFogTime = Float(game.edgeFogTime)
             if renderer.weatherOn {
                 renderer.weather = game.weatherInputs()
-                renderer.pointsHigh = Float(bounds.height)
+                let reels = game.crash?.reels
+                let card = reels?.active == true && reels?.full == false ? ReelLayerUIView.current : nil
+                renderer.pointsHigh = Float((card ?? self).bounds.height)
             }
             let taxi = game.traffic.taxi
             ComicInk.step(x: taxi.x, z: taxi.z, loco: taxi.boost && !taxi.boostEasing && !taxi.crashed, clock: game.waterTime)
