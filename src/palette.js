@@ -757,6 +757,20 @@ export const PALETTE = {
   // pale sky or a dark road, and the grawlix inside it. The text is a whisker off pure white, which
   // belongs to the waiting rider and nothing else (see `passenger`) — at this size the difference is
   // invisible and the rule stays intact.
+  // The special riders' glyphs and their discs (geometry/riderglyph.js, game/specialriders.js).
+  // Fixed hues outside everything above for the `vip` reason — a special rider has no clock to
+  // report — and outside each other, because the shape says *what* and the hue has to say
+  // "not an ordinary rider" from across the board: a group's blue, a thrill seeker's hot pink, a
+  // celebrity's gold. The gold sits warmer and deeper than the taxi's yellow so the two never
+  // read as one thing when the star rides the roof.
+  specialGroup: '#3D7BFF',
+  specialThrill: '#FF3D9A',
+  specialCeleb: '#FFB020',
+  // The celebrity's photographers (game/paparazzi.js): black cars, the darkest paint on the road
+  // but lifted off pure black so the body still shades and the gloss has something to sit on.
+  paparazziBody: '#1C1E23',
+  // Their camera flashes: the glint's star in a cold white, a flashgun rather than the sun.
+  paparazziFlash: '#F2F6FF',
   curseText: '#F6F2FA',
   curseRim: '#241C2E',
 
