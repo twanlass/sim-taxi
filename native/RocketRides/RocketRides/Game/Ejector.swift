@@ -116,6 +116,8 @@ final class Ejector: RiderHold {
     }
     /// Somebody is sitting there and the ride is still on.
     var riding: Bool { rider?.sat == true }
+    /// Whether anybody is in it or on their way, or it is still up on its spring from the last one.
+    var busy: Bool { rider != nil || since < POP_DOWN }
     func on() -> Bool { fitted() && !taxi.crashed && !taxi.staged }
 
     /// Where a rider's hips are in the seat this frame, in the world, and how they are turned.
@@ -143,7 +145,8 @@ final class Ejector: RiderHold {
             let at = V3(r.from.x + dx / d * go, r.from.y, r.from.z + dz / d * go)
             rider!.at = at
             rider!.yaw = atan2(dx, dz)
-            putFigure(person, r.home, V3(at.x, r.from.y + bounce, at.z), quatEuler(-0.22, rider!.yaw, 0, "YXZ"))
+            // The old figure leaned back into its run; the block people carry their own lean.
+            putFigure(person, r.home, V3(at.x, r.from.y + bounce, at.z), quatEuler(PEOPLE_CLASSIC ? -0.22 : 0, rider!.yaw, 0, "YXZ"))
             return
         }
         let u = (r.t - RUN) / LEAP

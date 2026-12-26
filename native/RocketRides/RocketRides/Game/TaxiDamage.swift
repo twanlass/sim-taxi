@@ -9,7 +9,7 @@ import simd
 // ?hits=classic is not ported: these are the default thresholds.
 let BOOT_FRACTION = 0.8      // MID
 let SMOKE_FRACTION = 0.6     // LOW
-private let CRITICAL = 0.34
+let CRITICAL = 0.34
 private let PLUME_EVERY = 0.04
 private let PLUME_SIZE = 0.8
 private let SMOKE_Y = TAXI_DECK_Y + 0.1
@@ -17,6 +17,18 @@ private let SMOKE_AHEAD = 1.1
 private func smokeDrift(_ moving: Double) -> Double { 0.15 + 0.85 * moving }
 private let FLASH_TIME = 0.3
 private let TD_FLASH_PEAK = 0.55
+// The repair-me pulse: from CRITICAL down the body beats red, twice and then a rest, until mended.
+private let PULSE_EVERY = 1.5
+private let PULSE_BEAT = 0.27
+private let PULSE_GAP = 0.33
+private let PULSE_PEAK = 0.6
+func criticalPulse(_ t: Double) -> Double {
+    let at = t.truncatingRemainder(dividingBy: PULSE_EVERY)
+    let beat = at < PULSE_GAP ? at : at - PULSE_GAP
+    if beat >= PULSE_BEAT { return 0 }
+    let s = sin(Double.pi * (beat / PULSE_BEAT))
+    return PULSE_PEAK * s * s
+}
 private let WEAR_FIRST = 0.3
 private let WEAR_SPREAD = 0.6
 private let CORNER_KEYS = ["1,1", "1,-1", "-1,1", "-1,-1"]
@@ -135,6 +147,7 @@ final class TaxiDamage {
     private let hood = DamageLid(angle: 0, v: 0, roadIn: 0.1, rest: HOOD_REST)
     private var lastV = 0.0
     private var flashT = Double.infinity
+    private var pulseT = -1.0
     private var steamIn = 0.0
     private var wornAt = 1.0
 
@@ -159,6 +172,8 @@ final class TaxiDamage {
         let f = fraction()
         return f <= SMOKE_FRACTION ? 3 : f <= BOOT_FRACTION ? 2 : 1
     }
+    /// After a hit and before a reset, for what hangs on the trunk (PartLoss.swift).
+    var onHit: () -> Void = {}, onReset: () -> Void = {}
     /// A bump at world (x, z). main.js L4133 wraps this to rumble a gamepad first (not ported).
     func hit(_ x: Double, _ z: Double, rearEnd: Bool = false) {
         let dx = x - taxi.x
@@ -166,6 +181,7 @@ final class TaxiDamage {
         let lx = dx * cos(taxi.yaw) - dz * sin(taxi.yaw)
         let lz = dx * sin(taxi.yaw) + dz * cos(taxi.yaw)
         let key = "\(lx >= 0 ? 1 : -1),\(lz >= 0 ? 1 : -1)"
+        defer { onHit() }
         bump(key)
         var top = -1
         for (k, n) in corners {
@@ -212,6 +228,32 @@ final class TaxiDamage {
         }
     }
     /// Once a frame, after the traffic has written the taxi's pose into `group` (main.js L9640).
+    /// What comes off the hood of a car with `f` of its HP left whose foot is at `at`: steam from the first hit
+    /// down to the red line, then smoke, and the plume at the end. The taxi on the garage's lift burns it too.
+    func smoke(_ dt: Double, _ f: Double, _ at: CV3, _ yaw: Double, _ moving: Double = 0) {
+        let x = at.x + cos(yaw) * SMOKE_AHEAD, y = at.y + SMOKE_Y, z = at.z - sin(yaw) * SMOKE_AHEAD
+        if f > SMOKE_FRACTION {
+            let worse = min(1, max(0, (1 - f) / (1 - SMOKE_FRACTION)))
+            steamIn -= dt
+            if steamIn <= 0 {
+                steamIn = STEAM_SLOW + (STEAM_FAST - STEAM_SLOW) * worse
+                fx.dustAdd(x, z, yaw, STEAM_SIZE + 0.3 * worse, 0.2, smokeLight, y, smokeDrift(moving))
+            }
+            return
+        }
+        let worse = min(1, max(0, 1 - f / SMOKE_FRACTION))
+        smokeIn -= dt
+        if smokeIn <= 0 {
+            smokeIn = SMOKE_SLOW + (SMOKE_FAST - SMOKE_SLOW) * worse
+            fx.dustAdd(x, z, yaw, 0.9 + 0.5 * worse, 0.25, CM.lerp(smokeLight, smokeDark, worse), y, smokeDrift(moving))
+        }
+        if f > CRITICAL { return }
+        plumeIn -= dt
+        if plumeIn <= 0 {
+            plumeIn = PLUME_EVERY
+            fx.dustAdd(x, z, yaw, PLUME_SIZE, 0.08, smokeDark, y, smokeDrift(moving))
+        }
+    }
     func update(_ dt: Double) {
         if taxi.crashed { return }
         let t = tier()
@@ -228,16 +270,16 @@ final class TaxiDamage {
             flashT += dt
             let s = sin(Double.pi * 2 * min(1, flashT / FLASH_TIME))
             damage.setFlash(flashT < FLASH_TIME ? TD_FLASH_PEAK * s * s : 0)
+            // The hit's own flash has the paint; the pulse opens on its rest once that is done.
+            if pulseT >= 0 { pulseT = PULSE_GAP + PULSE_BEAT }
+        } else if hits > 0 && fraction() <= CRITICAL {
+            pulseT = pulseT < 0 ? 0 : pulseT + dt
+            damage.setFlash(criticalPulse(pulseT))
+        } else if pulseT >= 0 {
+            pulseT = -1
+            damage.setFlash(0)
         }
-        if t == 1 || t == 2 {
-            let worse = min(1, max(0, (1 - fraction()) / (1 - SMOKE_FRACTION)))
-            steamIn -= dt
-            if steamIn <= 0 {
-                steamIn = STEAM_SLOW + (STEAM_FAST - STEAM_SLOW) * worse
-                fx.dustAdd(taxi.x + cos(taxi.yaw) * SMOKE_AHEAD, taxi.z - sin(taxi.yaw) * SMOKE_AHEAD, taxi.yaw,
-                           STEAM_SIZE + 0.3 * worse, 0.2, smokeLight, roadY + SMOKE_Y, smokeDrift(moving))
-            }
-        }
+        if t >= 1 { smoke(dt, fraction(), CV3(taxi.x, roadY, taxi.z), taxi.yaw, moving) }
         for (_, lamp) in lamps {
             stepLamp(lamp, dt, moving, accel, rng)
             damage.setLamp(lamp.end, lamp.side, lamp.angle)
@@ -276,22 +318,6 @@ final class TaxiDamage {
             damage.setBumper(0)
         }
         if t >= 3 {
-            let f = fraction()
-            let worse = min(1, max(0, 1 - f / SMOKE_FRACTION))
-            smokeIn -= dt
-            if smokeIn <= 0 {
-                smokeIn = SMOKE_SLOW + (SMOKE_FAST - SMOKE_SLOW) * worse
-                fx.dustAdd(taxi.x + cos(taxi.yaw) * SMOKE_AHEAD, taxi.z - sin(taxi.yaw) * SMOKE_AHEAD, taxi.yaw,
-                           0.9 + 0.5 * worse, 0.25, CM.lerp(smokeLight, smokeDark, worse), roadY + SMOKE_Y, smokeDrift(moving))
-            }
-            if f <= CRITICAL {
-                plumeIn -= dt
-                if plumeIn <= 0 {
-                    plumeIn = PLUME_EVERY
-                    fx.dustAdd(taxi.x + cos(taxi.yaw) * SMOKE_AHEAD, taxi.z - sin(taxi.yaw) * SMOKE_AHEAD, taxi.yaw,
-                               PLUME_SIZE, 0.08, smokeDark, roadY + SMOKE_Y, smokeDrift(moving))
-                }
-            }
             rotateX(side * TD_LEAN)
             group.position.y += -LEAN_SINK
         }
@@ -310,8 +336,13 @@ final class TaxiDamage {
         bump("\(lx >= 0 ? 1 : -1),\(lz >= 0 ? 1 : -1)")
         hits += 1
         wear(0)
+        // `update` stops at the crash, so a beat caught halfway up would stay lit on the wreck.
+        flashT = .infinity
+        pulseT = -1
+        damage.setFlash(0)
     }
     func reset() {
+        onReset()
         hits = 0
         lamps.removeAll()
         mirrorsOff.removeAll()
@@ -324,6 +355,7 @@ final class TaxiDamage {
         worst = (-1, 1)
         side = 1
         flashT = .infinity
+        pulseT = -1
         steamIn = 0
         damage.reset()
     }

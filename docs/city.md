@@ -307,7 +307,8 @@ north-south line it replaced, and `?lroute=classic` the east-west one before tha
   because anything `h` tall hides about `1.09h` of ground behind it on each axis. At play zoom it
   read as a railway cut through the city at street level. What hides more now is paid for by the
   fade: every visible fare pin is projected up its sightline to the deck and the deck dithers out
-  there (`FADE_*`). The taxi is not one of them: it has its ghost outline, which traces it through
+  there (`FADE_*`), measured from the kerb corner the pin stands on: from the middle of its junction, as it
+  once was, the hole opened beside the ring and left the ring covered. The taxi is not one of them: it has its ghost outline, which traces it through
   the deck as it does through a building, so the deck stays solid over it (`?trainfade=classic`
   thins it over the taxi too, as it used to). Off the island it dithers out the same way, a little ahead of
   the ground's own fade, which reads as gone sooner than its alpha says.
@@ -1732,7 +1733,7 @@ stilted", then "let's go w/ these new block people and all the fun variations").
 - **One draw each.** One rigid skinned mesh to a person, against nine meshes and a shadow proxy
   before. Luggage is still a mesh of its own.
 
-`?people=classic` has the figure from before, which the native app still draws.
+`?people=classic` has the figure from before.
 
 ### The neighbors
 

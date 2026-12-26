@@ -83,10 +83,14 @@ final class Hoopers {
 
         count = rng.chance(TWO_PLAYERS) ? 2 : 1
         let ends: [Double] = Array([-1, 1].prefix(count))
-        // LOOK: the two players' shirts and hair are baked into the kit's meshes (PALETTE.hooperA /
-        // hooperB), in this order.
+        // PALETTE.hooperA, hooperB, hooperShorts. The classic figures have them baked into the kit's meshes,
+        // in this order.
+        let looks = [
+            standardLook(body: "#E4E0D6", legs: "#33363F", hair: "#2E2520", shorts: true, tone: 1),
+            standardLook(body: "#A84A3E", legs: "#33363F", hair: "#5A4334", shorts: true, tone: 5),
+        ]
         for (i, s) in ends.enumerated() {
-            let person = Person()
+            let person = Person(look: looks[i])
             let holder = T3Object("hooper-\(i)")
             holder.add(person.group)
             group.add(holder)

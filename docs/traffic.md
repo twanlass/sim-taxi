@@ -1950,7 +1950,8 @@ play zoom on its own. Each adds a distinct ingredient rather than turning the la
    free end on the road throwing sparks while the car moves — at the corner that has taken the most
    hits, nose or tail, so the sparks come off where the damage is. The lid is a
    damped spring on its hinge, kicked by the road, by the car's own acceleration and by every hit;
-   it slams against the body and bounces back up. A first cut that wobbled it ±0.2 rad on a sine
+   it slams against the body and bounces back up. The shop's parts ride on the lids and one on the
+   trunk can be [torn off](gameplay.md#what-damage-does-to-the-parts). A first cut that wobbled it ±0.2 rad on a sine
    read as a lid that was simply open.
 3. **≤ 60%**: smoke off the bonnet walking from steam (`damageSmokeLight`) to black
    (`damageSmokeDark`) and getting faster, and the car sitting low on its damaged side and rattling
@@ -1958,7 +1959,10 @@ play zoom on its own. Each adds a distinct ingredient rather than turning the la
    car, and from it one can, so smoke always comes before the hit that ends it.
 4. **≤ 34%**: under all of that, a thin dark plume that never stops — a small puff every 0.04s,
    standing or driving — so a car one hit from the end is never seen without it. The billows above
-   come and go; this is the one thing that is always there.
+   come and go; this is the one thing that is always there. From the same line the body **beats red**,
+   twice and then a rest, every 1.5s until it is mended (`criticalPulse`; `?critpulse=classic` for
+   none). It is the car saying it needs a repair: a health bar over the roof was mocked up on
+   2026-12-26 and dropped, because the caret or the rider's clock is already up there.
 
 **On top of the tiers, from the first hit** (the default since PR #456; `?damage=classic` for the
 ladder above on its own). The tiers all wait for a threshold, so the commonest first hit — a 24-HP
@@ -1983,7 +1987,9 @@ that this camera mostly sees the car's top, so the chips read less at play zoom 
 0.3 at the first hit and 1 at empty, the other three follow on the square of that up to 0.6. Only the
 taxi's yellow chips (the test is the vertex colour), so glass, chrome and the chequer are left
 alone. The shell and both lids share the one wear uniform, so a lid swung up, the wreck and the crash
-replay all wear the same chips. The wear uniform starts at explicit zeros: `new Vector4()` is
+replay all wear the same chips. The patch is written twice, as GLSL and as nodes (`chipNodes`), because
+WebGPURenderer never calls an `onBeforeCompile`: until 2026-12-26 it had only the GLSL, so on the
+default renderer the taxi never chipped, which got reported as damage not coming back after a repair. The wear uniform starts at explicit zeros: `new Vector4()` is
 (0, 0, 0, 1), which opens the tail-left corner fully worn until the first `setWear`, and the model
 bench never calls one. Each chip had a primer ring at first — dark grey, which read as a
 second chequer, then red oxide, which read as noise — and it came out: plain steel is the look.

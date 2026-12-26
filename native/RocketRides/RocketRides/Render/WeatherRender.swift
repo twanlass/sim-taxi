@@ -105,7 +105,8 @@ final class WeatherLayers {
     private(set) var lensSource: MTLTexture?
 
     init(device: MTLDevice, lib: MTLLibrary, colorFormat: MTLPixelFormat, depthFormat: MTLPixelFormat,
-         extra: [MTLPixelFormat], samples: Int = 1) throws {
+         extra: [MTLPixelFormat], samples: Int = 1,
+         build: (MTLRenderPipelineDescriptor) throws -> MTLRenderPipelineState) throws {
         self.device = device
         func make(_ name: String, blend: Int, corner3: Bool = false) throws -> MTLRenderPipelineState {
             let p = MTLRenderPipelineDescriptor()
@@ -133,7 +134,7 @@ final class WeatherLayers {
             a.destinationRGBBlendFactor = blend == 2 ? .one : .oneMinusSourceAlpha
             a.sourceAlphaBlendFactor = .one
             a.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-            return try device.makeRenderPipelineState(descriptor: p)
+            return try build(p)
         }
         streakPipe = try make("streak", blend: 1)
         splashPipe = try make("splash", blend: 1)
@@ -145,7 +146,7 @@ final class WeatherLayers {
         l.vertexFunction = lib.makeFunction(name: "weather_lens_vertex")
         l.fragmentFunction = lib.makeFunction(name: "weather_lens_fragment")
         l.colorAttachments[0].pixelFormat = colorFormat
-        lensPipe = try device.makeRenderPipelineState(descriptor: l)
+        lensPipe = try build(l)
 
         // The web draws these from Math.random (rain.js, snow.js): any uniform fill is the same look.
         let seeds = Rain.seeds()

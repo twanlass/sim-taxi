@@ -3189,10 +3189,10 @@ with no clocks the kerb choice is mostly "the nearest one", and the skill is all
 **A shift missed by a few feet plays in slow motion** (game/nearmiss.js; Tyler, 2026-12-26: "a slow mo
 fail screen that shows you just coming up short"). When the rider aboard at the buzzer was the one that
 would have made the quota, and the taxi was within `NEAR_GAP` (36 units, under two blocks) of dropping
-them, their ring stays up and the world drops to 0.12 of its speed, easing back over 2.6 s
+them, their ring stays up (and nothing else of theirs, nor the shift bar) and the world drops to 0.12 of its speed, easing back over 2.6 s
 (`nearMissScale`). The camera frames the taxi and the ring together on wall time, the taxi brakes by itself and
-always stops outside the ring's reach (`rollShort`), and "So close!" lands bottom centre over how
-far it was, at 4 feet to a unit. At 2.9 s the iris closes on the empty ring, and the "Shift Missed!"
+always stops outside the ring's reach (`rollShort`), and once the camera has settled (0.65 s) "So close!" lands
+bottom centre, under the pair whichever way the taxi came (`nearMissShot`), over how far it was, at 4 feet to a unit. At 2.9 s the iris closes on the empty ring, and the "Shift Missed!"
 card adds "The last was 27 ft away." Every other miss (nobody aboard, further off, two short, or a
 rider whose drop-off is still hidden) ends the plain way. `?nearmiss=classic` ends all of them that way.
 
@@ -3373,21 +3373,22 @@ fixed hue (`special*` in palette.js), and the glyph rides to the roof at pickup 
   re-planned only when that junction changes. They are guests in traffic like the fire engine: they
   queue, take reds through a clear street the way a chasing cop does, and can be rammed and wrecked.
   At 70% of a cop's chase lift (`CHASE_SHARE`) they catch a cruising taxi and lose a boosting one.
-  Within 16 units and on screen they fire camera flashes, the garage glint's star in white
+  Within 24 units (`SHOOT_DIST`) and on screen they fire camera flashes, the garage glint's star in white
   (`createStarMaterial`, game/glint.js). Get every car 30 units back, or wrecked, for 2.5 s running
-  (`LOSE_DIST`, `LOSE_TIME`), counting a car only once it has caught up to 20 units or chased for
-  15 s (`CATCH_DIST`, `CATCH_GIVE`; they come on further off than 30, so the first cut paid out
-  before either had been seen), and the celebrity tips 1.5× the fare (`CELEB_TIP`, paid at the
+  (`LOSE_DIST`, `LOSE_TIME`), and once one of them has taken a picture (they come on further off than
+  30, so before that there is nobody to lose) and the taxi is a block from where it was in the last
+  one (`FLEE_DIST`: a parked taxi's photographers circle, and can pass 30 by themselves), and the celebrity tips 1.5× the fare (`CELEB_TIP`, paid at the
   drop-off through `fares.tipAboard`). The cars then drive off and leave the road out of frame. Still
-  on your tail at the drop-off means no tip. Unlike a cop, nothing pulls over for them
+  on your tail at the drop-off means no tip. If 8 s pass with no picture taken, a car that is out of
+  frame comes on again, nearer (`CATCH_GIVE`). Unlike a cop, nothing pulls over for them
   (`car.paparazzi` skips the siren's `clearAhead`).
 
 `?special=group`, `?special=thrill` or `?special=celeb` forces that kind
 on every rider from shift 1 (after the tutorial fare), one at a time, for testing; `?special=off` or
 `?specialriders=classic` turns them off. `node tools/specials.mjs` checks the glyphs, the policy and
 all three rides, the photographers included: they come on, catch a taxi that never boosts on
-a ride of 15 s or more, shoot, are never lost before catching up, pay the tip once shaken off, and
-leave the road after the drop-off.
+a ride of 15 s or more, shoot, are never lost before catching up or by a parked taxi, pay the tip once shaken
+off, and leave the road after the drop-off.
 
 ### Ride share
 
@@ -5479,9 +5480,11 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   Buying does not stop it. Another card does, and the cloud blows away in 0.4 s. With motion turned down it is one
   puff and the star. The look is in the vertices, so the native app draws the same meshes with no shader of its own,
   and an all but clear ball in the cloud writes the depth that keeps the focus pass from blurring it.
-- The smoke is the room's own round puffs. The street's dust is faceted and see-through, which is right at
-  8 px and looked like broken glass at 80. The taxi's yellow outline is off in here, or it would draw the car
-  through them.
+- **The smoke and dust are the street's own** (Tyler, 2026-12-26: "replace this bubble smoke/steam w/ the same stuff
+  from in game"): the same `game/dust.js` puffs, and off a hurt taxi the same steam, smoke and dark plume by the same
+  HP (`taxiDamage.smoke`), at twice the rate because the car fills the screen here. Only the chameleon's paint mist
+  is still round solid puffs: street puffs in four bright colors over the car read as broken glass. The taxi's yellow
+  outline is off in here, or it would draw the car through all of it.
 - **The menu is a deck of cards** (`game/garagecards.js`; Tyler, 2026-12-25, picked from nine touch prototypes),
   page elements over the picture: a stack on the left with one card on top, its price on a tag over the picture.
   **Left sends the top card to the bottom of the stack, right puts it on the taxi**, past `REACH` or as a flick.
@@ -5490,6 +5493,11 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
 - **Nothing is charged until Buy.** What is on the taxi stands small beside the button with the total, a tap puts
   one back, and any number are paid for at once. Over the player's cash the button says by how much. A part
   whose spot is taken sends the other back to the deck. A drag on the taxi turns the car.
+- **The stack shifts as the phone is turned in the hand** (Tyler, 2026-12-26), as if its cards lay at different
+  depths: the top one 14 px of the 390 at the most, each one under it 7 less, so the back of the stack goes the other
+  way (`TILT`). It is the gyroscope's speed added up and forgotten over 2.5 s, so any grip is level. Not with motion
+  turned down. The app reads the gyroscope without asking. An iPhone's browser shows a permission prompt first, so
+  there it is off unless `?tilt=ask`; Android's browser just works. `?tilt=classic` holds the stack still.
 - **The pack is an event** (`game/packopening.js`): it comes up big with the lights down, a finger along its top
   tears the foil, and two cards burst out face down to be tapped over. They land on top of the deck, at their
   normal price. The $20 goes as the foil gives way; a tap well beside a whole pack puts it back for nothing.
@@ -5537,7 +5545,7 @@ the taxi for testing without the shop, laid over whatever the shop fitted.
 **The boxing glove** (`glove`) is a big red glove on a coil spring, bolted to the
 front lip of the hood by a steel plate (`geometry/boxingglove.js`). The coil bends (`geometry/flex.js`): it
 goes out between the ram bar's rails before it swings, and comes down 0.3 over a punch so as not to go in at
-a car's windows. A sprung hood takes the plate up with it, unless the ram bar is on too, which ties it down. A car about to take the taxi's nose is punched out of its line before the two
+a car's windows. A sprung hood takes the plate up with it; with the ram bar on too the spring is through its rails, and the hood only chatters. A car about to take the taxi's nose is punched out of its line before the two
 touch: the taxi pays no HP and keeps its speed, and the car gets a dent and a stun. The glove fires off the
 gap that will be left when it lands, so it reaches out further the faster the two are closing. A car square
 in front goes to the kerb, one crossing goes on the way it was heading. The fist lands with the crash's own
@@ -5563,8 +5571,8 @@ none of it: the car stays stunned on its lane, the body's place is its `knock` o
 charges the taxi nor slows it.
 
 **The rider magnet** (`magnet`) is a red horseshoe on the trunk (`geometry/magnet.js`,
-`game/magnet.js`). It is clamped in a steel ball on a short stub, bolted to the trunk lid, and rocks about that ball; the
-trunk does not spring open under it. A waiting rider the taxi could collect is pulled off the kerb from 13 units away
+`game/magnet.js`). It is clamped in a steel ball on a short stub, bolted to the trunk lid, and rocks about that ball; a
+sprung trunk [flaps with it on](#what-damage-does-to-the-parts). A waiting rider the taxi could collect is pulled off the kerb from 13 units away
 (`MAGNET_REACH`), so the taxi has to be on their street rather than at their corner. A bolt grabs
 them first (`GRIP`, 0.34 s): they are dragged off their feet, shaking. Then they are yanked across back
 first, stretched (`FLY`, 0.34 s), and the hit rocks the magnet back on its bolts and squashes it, with
@@ -5579,8 +5587,8 @@ drop-off ring are the ordinary ride's. Robbers, who start their ride in the cab,
 trunk lid and facing off the back of the car (`geometry/ejectorseat.js`), and riders ride out there in it,
 looking back the way they came (Tyler, 2026-12-25; it was
 [a hatch, and then a seat on the roof](gameplay-history.md#the-ejector-hatch-2026-12-25) first). The whole rig
-is turned round (`taxi-eject`, `geometry/taxi.js`), so in its own frame +x is still the way the seat faces. The
-trunk does not spring open under it. The goose and the ball stand further up the roof while it is on, the ball
+is turned round (`taxi-eject`, `geometry/taxi.js`), so in its own frame +x is still the way the seat faces. A
+sprung trunk [flaps with it on](#what-damage-does-to-the-parts). The goose and the ball stand further up the roof while it is on, the ball
 upright, because its back comes right up to the edge (`BY_SEAT`, `geometry/rooftoys.js`). At the kerb they run (`RUN`, 0.34 s), leap
 and turn one somersault onto it (`LEAP`, 0.6 s), which is as long as the run to the door takes, and the
 taxi never waits. Seated, the figure hangs off the seat itself: it goes over jumps with the car, the crash
@@ -5594,6 +5602,31 @@ corner in a puff of dust. Where that corner is a park or a plaza they come down 
 as they do off the magnet (`game/riderfall.js`). Robbers use the door both ways: the arrest needs them on the kerb. So does a
 group, with the magnet too, since either part holds one rider. The seat folds
 face down over the trunk while the taxi goes in and out of the garage, whose door is lower than its headrest.
+
+#### What damage does to the parts
+
+The hood and the trunk flapping are the biggest signs that the taxi is hurt, so no part holds either one shut
+(Tyler, 2026-12-26: "can we preserve those somehow? maybe you lose trunk mounted stuff if you take too much
+damage?"; `?partdamage=classic` is how it was). A lid flaps with what is on it, by less than a bare one:
+
+| On the lid | Opens to |
+|---|---|
+| Magnet or ejector seat on the trunk | 0.36 of the bare lid's angle (`TRUNK_LOADED`), or the seat's back goes into the goose |
+| Hot rod motor through the hood | 0.6 (`HOOD_MOTOR`): the hood with the motor's hole in it swings round the motor |
+| Glove on the hood, with the ram bar | 0.3 (`HOOD_STRAPPED`): the spring runs between the bar's rails |
+
+**A hit that leaves the taxi at 34% or less tears the magnet or the seat off** (`game/partloss.js`). That is where
+the dark plume starts (`CRITICAL`). It tumbles away, bounces and is gone after 2.2 s, and the bare lid flaps
+all the way. The part is lost: nothing comes back for it, and the garage can sell it again. Three limits:
+
+- It takes a *hit* down there, not just the HP. Otherwise a magnet bought without a repair would drop off on
+  the garage's driveway.
+- A rider on the part, or on the way to it, is delivered first.
+- Parts anywhere else stay on. The motor, the glove and the bar are bolted to the body.
+
+Everything on the trunk hangs off one group, `taxi-trunk-load` (`geometry/taxi.js`), which the lid turns about its
+hinge and the tear throws. The magnet's and the seat's own frames are under it, so a rider goes up and down with
+the lid, and the crash replay's tape has the lot.
 
 **The chrome wheels** (`tyres`) turn the handbrake drift into a power slide. Every taxi's drift pays one
 kick when the gas goes back down. With the wheels, a brake held on through the slide keeps charging it

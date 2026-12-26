@@ -124,6 +124,14 @@ final class PartsRig {
         }
     }
     func has(_ id: String) -> Bool { (fitted[id] ?? 0) > 0 }
+    /// How the trunk lid has what is bolted to it, in the car's own space (`TaxiDamageRig.trunkLoad`): swung up
+    /// with a sprung lid, or thrown. `shown` false once a thrown one is gone.
+    var load: () -> (position: V3, quaternion: Q4, scale: Double, shown: Bool) = { (V3(0, 0, 0), identityQ, 1, true) }
+    /// The last thing a hit took off the trunk (PartLoss.swift). It works no more, so `fitted` is without it,
+    /// and is drawn until it has landed; and again by the replay, whose tape has the load.
+    var torn: String? = nil
+    func drawn(_ id: String) -> Bool { has(id) || (torn == id && load().shown) }
+    private func onLid(_ v: V3) -> V3 { let l = load(); return applyQuaternion(v * l.scale, l.quaternion) + l.position }
     /// The drawn taxi's transform (`taxiGroup.position` / `.quaternion`; its scale is TAXI_SCALE).
     let pose: () -> (position: V3, quaternion: Q4)
 
@@ -182,9 +190,14 @@ final class PartsRig {
     }
     /// A point in the magnet's frame (car-local at rest) to the world, and the frame's turn there.
     func magnetToWorld(_ v: V3) -> V3 {
-        toWorld(applyQuaternion((v - MAGNET.foot) * magnetScale, magnetTurn) + MAGNET.foot)
+        toWorld(onLid(applyQuaternion((v - MAGNET.foot) * magnetScale, magnetTurn) + MAGNET.foot))
     }
-    var magnetQuaternion: Q4 { multiplyQuaternions(pose().quaternion, magnetTurn) }
+    var magnetQuaternion: Q4 { multiplyQuaternions(multiplyQuaternions(pose().quaternion, load().quaternion), magnetTurn) }
+    /// The magnet's frame on the drawn taxi, and its mount's.
+    func placeMagnet() -> (position: V3, turn: Q4, scale: V3) {
+        let l = load()
+        return (onLid(MAGNET.foot), multiplyQuaternions(l.quaternion, magnetTurn), magnetScale * l.scale)
+    }
 
     // --- The ejector seat on its spring ---
     /// `setSeat`: units up off its rest, radians back and to the right, and 0..1 of a rider under the hat.
@@ -206,7 +219,16 @@ final class PartsRig {
     func seatToWorld(_ v: V3) -> (at: V3, turn: Q4) {
         let s = placeSeat()
         let at = applyQuaternion(applyQuaternion(v, s.turn) + s.position, PartsRig.seatRound) + PartsRig.seatRoot
-        return (toWorld(at), multiplyQuaternions(multiplyQuaternions(pose().quaternion, PartsRig.seatRound), s.turn))
+        let lid = multiplyQuaternions(pose().quaternion, load().quaternion)
+        return (toWorld(onLid(at)), multiplyQuaternions(multiplyQuaternions(lid, PartsRig.seatRound), s.turn))
+    }
+    /// The lid's turn and lift, inside the seat's own root, for the things that hang there: the root itself is
+    /// the garage's to drop onto the car (GarageRoom.swift).
+    func onSeatRoot(_ v: V3, _ turn: Q4 = identityQ) -> (position: V3, turn: Q4) {
+        let round = PartsRig.seatRound, back = Q4(-round.x, -round.y, -round.z, round.w)
+        let at = onLid(applyQuaternion(v, round) + PartsRig.seatRoot) - PartsRig.seatRoot
+        return (applyQuaternion(at, back),
+                multiplyQuaternions(multiplyQuaternions(multiplyQuaternions(back, load().quaternion), round), turn))
     }
     /// A shop hat in the seat's frame: hung on the headrest, or on the head of whoever is sitting there.
     var seatHat: V3 { V3(-0.3 + 0.32 * seat.hat, SEAT.top - 0.12 + 0.6 * seat.hat, 0) }

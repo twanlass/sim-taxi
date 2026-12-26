@@ -49,7 +49,7 @@ targets:
       - path: Data/splashscene.json
         buildPhase: resources
       # The pictures on the garage's cards (`node tools/shopcards.mjs`), the web's own files as the folder
-      # `garage/`. The phone's alone: the Apple TV has no cards.
+      # `garage/`.
       - path: ../../assets/garage
         type: folder
         buildPhase: resources
@@ -160,6 +160,9 @@ targets:
       - path: Data/splash.json
         buildPhase: resources
       - path: Data/splashscene.json
+        buildPhase: resources
+      - path: ../../assets/garage
+        type: folder
         buildPhase: resources
       # The New Move clips' reels (`node tools/cliptrace.mjs --reels`). Optional: without it the cards
       # show their keys alone.
