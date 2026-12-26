@@ -2664,7 +2664,7 @@ place keeps its own choice. `?ink=classic` builds neither.
 
 It is another version of the frame's last pass (`inkQuad` in `game/gpuframe.js`), so there is no second
 drawing of the city, and "Today" runs exactly the pass the game always ran. It reads the depth texture the
-occlusion already needs: a step in depth is an outline and a change of slope is a crease. The garage's soft
+occlusion already needs (leaf cards and grass, `INK.card`, are left out: their edges were all noise): a step in depth is an outline and a change of slope is a crease. The garage's soft
 focus is off while it is inked.
 
 **The weight of a line says something** in the five looks built on `tone`. The frame's second attachment had

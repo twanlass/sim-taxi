@@ -100,6 +100,7 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
   const beat = uniform(0);
   const [mine, law] = [INK_SIGNALS.mine, INK_SIGNALS.law].map((hex) => vec3(...channels(hex)));
   const isMover = (k) => step((INK.ground + INK.person) / 2, k);
+  const isCard = (k) => step(INK.card / 2, k).mul(step(k, (INK.card + INK.ground) / 2));
   const luma = (c) => dot(c, vec3(0.299, 0.587, 0.114));
   const chroma = (c) => vec2(c.r.sub(c.g), c.b.sub(c.r.add(c.g).mul(0.5)));
 
@@ -129,10 +130,13 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
     soft.assign(max(soft.sub(0.5).mul(u.contrast).add(0.5), 0));
 
     // ...then the light cut into five steps, soft-edged so a gradient does not band.
+    const own = share.sample(at).b.toVar();
+    const leaf = isCard(own).toVar();
+    const bare = float(1).sub(leaf).toVar();
     const l = luma(soft).toVar();
     const lift = pow(max(l, 1e-4), 0.82).mul(u.steps).toVar();
     const cut = floor(lift).add(smoothstep(0.35, 0.65, fract(lift))).div(u.steps);
-    const col = soft.mul(mix(l, cut, u.flat).div(max(l, 0.004))).toVar();
+    const col = soft.mul(mix(l, cut, u.flat.mul(bare)).div(max(l, 0.004))).toVar();
     // How strongly colored the pixel is in the first place: the taxi, a rider's marker, a lit sign.
     const hi = max(max(src.r, src.g), src.b).toVar();
     const vivid = smoothstep(0.44, 0.68, hi.sub(min(min(src.r, src.g), src.b)).div(max(hi, 0.05))).mul(smoothstep(0.3, 0.55, hi)).toVar();
@@ -153,10 +157,9 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
     const turn = 6.28318 * Math.SQRT1_2;
     const cell = cos(p.x.add(p.y).mul(turn)).add(cos(p.x.sub(p.y).mul(turn))).mul(0.25).add(0.5);
     const shade = clamp(u.from.sub(raw).div(0.3), 0, 1).toVar();
-    const own = share.sample(at).b.toVar();
     const me = isMover(own).toVar();
     const fresh = me.mul(u.clean).toVar();
-    const onGround = step(INK.ground / 2, own).mul(float(1).sub(isMover(own)));
+    const onGround = step((INK.card + INK.ground) / 2, own).mul(float(1).sub(isMover(own)));
     const edge = float(2.2).div(u.cell.mul(dpr));
     const dotted = smoothstep(edge.negate(), edge, shade.mul(0.72).sub(float(1).sub(cell)));
     // Pen strokes: one way in half shade, crossed in full.
@@ -165,9 +168,9 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
     const spot = mix(dotted, hatched, u.hatch).mul(smoothstep(0, 0.2, shade));
     const ground = float(1).sub(sky).toVar();
     const ink = inks[0];
-    col.assign(mix(col, mix(col.mul(0.42), ink, 0.25), spot.mul(u.dots).mul(float(1).sub(fresh)).mul(mix(1, u.road, onGround)).mul(0.85).mul(ground)));
+    col.assign(mix(col, mix(col.mul(0.42), ink, 0.25), spot.mul(u.dots).mul(bare).mul(float(1).sub(fresh)).mul(mix(1, u.road, onGround)).mul(0.85).mul(ground)));
     // Solid black where a drawing would just fill it in.
-    col.assign(mix(col, ink, u.black.mul(float(1).sub(fresh)).mul(smoothstep(0.15, 0.08, l)).mul(ground)));
+    col.assign(mix(col, ink, u.black.mul(bare).mul(float(1).sub(fresh)).mul(smoothstep(0.15, 0.08, l)).mul(ground)));
 
     // The lines.
     // Whole texels, from this texel's own middle. The depth is read unfiltered and the CRT screen bends `at`,
@@ -179,8 +182,13 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
       return [vec2(d.x, 0), vec2(d.x.negate(), 0), vec2(0, d.y), vec2(0, d.y.negate())].map((o) => viewDepthAt(middle, o).sub(z0).toVar());
     };
     const [e, w, s, nn] = ring(reach);
-    const across = e.add(w).toVar();
-    const down = s.add(nn).toVar();
+    // Beside a leaf or a blade of grass that axis says nothing: both of its taps go, since one alone reads any
+    // sloping ground as a crease.
+    const hem = texel.mul(reach).toVar();
+    const clearOf = (o) => float(1).sub(max(isCard(share.sample(middle.add(o)).b), isCard(share.sample(middle.sub(o)).b)));
+    const [flatX, flatY] = [clearOf(vec2(hem.x, 0)).toVar(), clearOf(vec2(0, hem.y)).toVar()];
+    const across = e.add(w).mul(flatX).toVar();
+    const down = s.add(nn).mul(flatY).toVar();
     const stepped = smoothstep(STEP_MIN, STEP_FULL, max(across.negate(), down.negate()));
     const run = reach.mul(world);
     const bend = max(abs(across), abs(down)).div(run);
@@ -196,10 +204,10 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
     // Paint against paint on one plane: the checker on the taxi, a sign's face.
     const q = texel.mul(reach);
     const paint = (o) => chroma(frame.sample(at.add(o)).rgb).sub(chroma(frame.sample(at.sub(o)).rgb));
-    const painted = smoothstep(0.24, 0.42, max(length(paint(vec2(q.x, 0))), length(paint(vec2(0, q.y))))).mul(0.6);
+    const painted = smoothstep(0.24, 0.42, max(length(paint(vec2(q.x, 0))).mul(flatX), length(paint(vec2(0, q.y))).mul(flatY))).mul(0.6);
     const line = max(max(stepped.mul(open), crease.mul(bar)), painted.mul(min(open, bar)));
     const pen = mix(ink, col.mul(0.4), u.soft.mul(float(1).sub(me)));
-    col.assign(mix(col, pen, clamp(line, 0, 1).mul(u.line).mul(mix(u.scenery, float(1).sub(fresh.mul(0.55)), me))));
+    col.assign(mix(col, pen, clamp(line, 0, 1).mul(bare).mul(u.line).mul(mix(u.scenery, float(1).sub(fresh.mul(0.55)), me))));
     col.mulAssign(fresh.mul(0.3).add(1));
 
     // What drives, outlined from outside. A tap counts when it lands on something that is not this pixel's

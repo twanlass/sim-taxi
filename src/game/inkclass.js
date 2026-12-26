@@ -11,7 +11,7 @@
  */
 import { Fn, buffer, float, instanceIndex, uniform, varying } from 'three/tsl';
 
-export const INK = { scenery: 0, ground: 1 / 8, person: 2 / 8, cop: 3 / 8, traffic: 1 / 2, taxi: 1 };
+export const INK = { scenery: 0, card: 1 / 16, ground: 1 / 8, person: 2 / 8, cop: 3 / 8, traffic: 1 / 2, taxi: 1 };
 /** How far a car at `FULL_PACE` stands above a stopped one. */
 export const PACE_SPAN = 1 / 4;
 /** World units a second at which a car counts as fully moving: half of cruising. */
@@ -26,7 +26,8 @@ const ownClass = uniform(0).onObjectUpdate(({ object, material }) => {
   // A headlight's pool and a disc on the road are light on a surface, not a thing standing there.
   if (material?.transparent && !material.depthWrite) return 0;
   for (let o = object; o; o = o.parent) if (o.userData.ink !== undefined) return o.userData.ink;
-  return 0;
+  // Leaf cards and grass: hundreds of cut-out edges to a tree, and a line round each was all noise.
+  return material?.alphaTest > 0 && material.alphaMap ? INK.card : 0;
 });
 
 /** For the frame's layout. */
