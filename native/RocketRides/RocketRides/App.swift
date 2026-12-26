@@ -559,7 +559,7 @@ final class GameView: UIView {
     }
 
     /// A frame whose main-thread time, or gap since the last one (SwiftUI's layout and commit run
-    /// between our callbacks), is over 25 ms: logged with where it went, and what screen was up.
+    /// between our callbacks), is over 25 ms (the gap: or a frame and a half, if longer): logged with where it went, and what screen was up.
     private var lastStepEnd = 0.0
     private func noteHitch(_ t0: Double, _ t1: Double, _ t2: Double, _ t3: Double, _ t4: Double) {
         defer { lastStepEnd = t4 }
