@@ -2963,7 +2963,7 @@ Tyler's phone (tdub). Until then, simulator only. Never touch `ios/`.
   `tools/bake.mjs` read from it.
 - **Keep the Mac awake:** `caffeinate -dimsu`.
 - **Playwright** for the capture tools: `NODE_PATH=$HOME/Code/draw-ui/node_modules`.
-- **The simulator:** iPhone 17 Pro, `957AE975-4FFA-4567-9A2E-936D6C973FA6`.
+- **The simulator:** iPhone 17 Pro on iOS 26.5, `B656FF76-6644-46FC-913B-22E81FACDB01`.
 - **Build:**
   `xcodebuild -project native/RocketRides/RocketRides.xcodeproj -scheme RocketRides -configuration Release -xcconfig native/RocketRides/Config/Dev.xcconfig -sdk iphonesimulator -destination 'platform=iOS Simulator,id=…' -derivedDataPath native/RocketRides/build/sim CODE_SIGNING_ALLOWED=NO build`. **Every build on the Mac passes `-xcconfig …/Config/Dev.xcconfig`** (the development id; [TestFlight](#testflight)), device installs included.
 - **After adding a Swift file:** run `cd native/RocketRides && xcodegen generate`.
@@ -3205,6 +3205,8 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 - What the garage takes comes out of banked cash first and then the till, and `invested` counts it back into
   the day's target, the score and the card (`RunFares.earned`). While the player is inside, `Game.shopOpen`
   holds the sim, and the radio ducks.
+- **The garage is shut until the shift is cleared** (`Errands.shopHours`), repairs included, on the Apple TV
+  too. `-shophours classic` is open all run.
 - `-garageroom 1` opens straight into it with $600 and a half wrecked taxi, and deals again on the way out.
 
 ## The rest of the shop's parts (port of #995)

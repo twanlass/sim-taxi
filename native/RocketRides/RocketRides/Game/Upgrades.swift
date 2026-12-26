@@ -15,7 +15,7 @@ struct Part {
     var spot: String? = nil, short: String? = nil, built = true
 }
 let PARTS: [Part] = [
-    Part(id: "bar", name: "Ram bar", kind: "useful", cost: 120, does: ["Bumps cost", "half the HP"]),
+    Part(id: "bar", name: "Ram bar", kind: "useful", cost: 120, does: ["Double the HP,", "shoves cars"]),
     Part(id: "engine", name: "Hot rod motor", kind: "useful", cost: 180, does: ["Faster gas,", "faster Loco"]),
     Part(id: "tyres", name: "Chrome wheels", kind: "useful", cost: 120, does: ["Hold a drift,", "bigger boost"]),
     Part(id: "glove", name: "Boxing glove", kind: "useful", cost: 200, does: ["Punches cars", "out of the way"]),
