@@ -432,8 +432,8 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   return {
     root,
     frame: FRAME,
-    /** A repair is shown by the dents going; the three second fight is for when it is paid for. */
-    quietRepair: true,
+    /** Any number go on at once, and paying throws them at the car one after another. */
+    deck: true,
     /** Every frame while the room is up. */
     readPad() {
       const now = performance.now();

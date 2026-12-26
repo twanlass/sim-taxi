@@ -206,7 +206,7 @@ import { createLunchRush } from './game/lunchrush.js';
 import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
 import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
-import { armored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
+import { wallArmored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
 import { partsFromUrl, createGlove } from './game/streetparts.js';
 import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
@@ -1628,6 +1628,8 @@ const MODE_KEY = 'simtaxi.mode';
 // and into how it drives. The stock is game/upgrades.js, the room src/garage/. `?garage=classic` is the
 // flat $25 repair behind the door, and a taxi nothing can be bolted to.
 const garageShopOn = new URLSearchParams(window.location.search).get('garage') !== 'classic';
+// The garage opens between shifts only, repairs and all (`shopHours`). `?shophours=classic` is a garage open all run.
+const shopHoursClassic = new URLSearchParams(window.location.search).get('shophours') === 'classic';
 // The deck of cards sells a pack of two more parts; the menus before it (`?garageui=bill`, `?garageroom=classic`) roll dice.
 const garagePack = new URLSearchParams(window.location.search).get('garageui') !== 'bill'
   && new URLSearchParams(window.location.search).get('garageroom') !== 'classic';
@@ -2011,6 +2013,7 @@ const garageShop = garagePage || !garageShopOn || shot
     setShadowGround: (y) => splitShadow?.setGround(y),
     // WebGPU only: the WebGL frame has no depth of everything drawn to blur by.
     setFocus: (range, distance) => gpuFrame?.setFocus(range, distance),
+    glint: { fire: (view) => glint?.fire(view), update: (dt) => glint?.update(dt) },
     cut: (atBlack) => { if (!wipe?.cut(atBlack)) atBlack(); },
     // `?garageui=bill` is the paper invoice down the left, in place of the deck of cards.
     ...(new URLSearchParams(window.location.search).get('garageui') === 'bill' ? { createMenu: createGarageBill } : null),
@@ -4647,6 +4650,8 @@ const collisions = createCollisions(traffic.cars, traffic.taxi, {
   // does not stop the taxi dead (GLANCE_* in sim/collisions.js). `?hits=classic` prices off closing
   // speed alone, with the old 12 HP floor and the old smoke lines (game/taxidamage.js).
   hitType: new URLSearchParams(window.location.search).get('hits') !== 'classic',
+  // Where the ram bar can shove a car: not into a shop front, or the river (the glove's own rule).
+  room: (x, z) => heightAt(x, z) < 0.8 && !overRiver(x, z),
 });
 
 // Hit points. Arming `hp` is what turns every contact but the last into a bump rather than the
@@ -5164,7 +5169,7 @@ function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
   // The point of contact, on the wall's face: the body's edge toward it.
   const cx = x + dx * r * 0.8;
   const cz = z + dz * r * 0.8;
-  const damage = GOD ? 0 : armored(Math.round(impactDamage(into) * WALL_HIT_SHARE), into, taxi.armor ?? 0);
+  const damage = GOD ? 0 : wallArmored(Math.round(impactDamage(into) * WALL_HIT_SHARE), taxi.armor ?? 0);
   // `?bot` keeps its run alive until it wrecks itself on traffic (game/perfbot.js).
   if (perfBot?.immortal()) taxi.hp = Math.max(1, taxi.hp - damage);
   else taxi.hp = Math.max(0, taxi.hp - damage);
@@ -5664,7 +5669,7 @@ const canFuel = () => Boolean(gasRun) && !getaway() && !race?.busy() && tankMiss
  * A tap on the depot: in for repairs, and since the shop for parts, so an undamaged car is let in too.
  * (`?garage=classic` refuses one: there was nothing to fix, and a visit holds every clock on the board,
  * so a free one was a pause button with a garage on it. It still is; now it is one worth having.)
- * Refused while the depot is busy, which covers the run's own opening, and with a rider
+ * Refused on shift (`shopHours`), while the depot is busy, which covers the run's own opening, and with a rider
  * aboard — nobody hails a cab to sit in its garage, and the visit's held clocks would pause the very
  * fare that is in the back.
  */
@@ -5683,7 +5688,7 @@ function sendForRepairs() {
 //    (`arm` in game/burgerrun.js), and turning in over the entrance kerb is the turn in (`onTheLot`
 //    in game/drivethru.js). Driving past the mouth is not (Tyler, 2026-12-02: "I just drove straight
 //    past the burger joint and got sucked into it ... have the player drive up onto the curb").
-//  - **The garage.** An empty taxi (only a damaged one under `?garage=classic`) within `FREE_BECKON` of the door raises it (`beckon` in
+//  - **The garage.** An empty taxi (only a damaged one under `?garage=classic`, and none on shift, `shopHours`) within `FREE_BECKON` of the door raises it (`beckon` in
 //    game/opening.js), and being up either driveway past its kerb, within `FREE_CATCH_IN` of the way
 //    in (`nearIn`), starts the repair visit.
 // Taps still work as before. `?freestops=classic` leaves only the taps.
@@ -5717,6 +5722,15 @@ function freeStops() {
   }
 }
 
+/**
+ * Is the garage open at all? Between shifts only, repairs included (Tyler, 2026-12-26: "close the shop
+ * entirely until shift end. That's the challenge. No repairs till you clear your shift"). Where there are
+ * no breaks to visit it in (Story, `?wavebreak=classic`) it is open all run, as it was.
+ */
+function shopHours() {
+  return shopHoursClassic || waveBreakClassic || !wavesOn() || waves.breakLeft(fares.state.elapsed) > 0;
+}
+
 /** May the Shop button be up: off duty, with the taxi the player's own and the garage free. */
 function shopOffered() {
   const taxi = traffic.taxi;
@@ -5748,8 +5762,8 @@ function updateShiftDone() {
 
 /**
  * The Shop button: straight into the garage from wherever the taxi is, behind a cut to black, then
- * out of its door as after any visit. A rider still aboard comes along: off duty there is no clock
- * for the visit to hold on them, which is what `canRepair` refuses a drive in for.
+ * out of its door as after any visit. The bank's rider comes along if they are aboard: off duty there is
+ * no clock for the visit to hold on them, which is what `canRepair` refuses a drive in for.
  */
 function jumpToShop() {
   const go = () => {
@@ -5767,6 +5781,7 @@ function jumpToShop() {
 /** Whether a tap on the depot would be taken right now — `sendForRepairs`'s refusals, and the picker's. */
 function canRepair() {
   if (!depotRun || !opening || opening.running() || opening.visiting()) return false;
+  if (!shopHours()) return false;
   // Shut for a getaway — see `getaway` — and for a race the taxi is lined up for or running.
   if (getaway() || race?.busy()) return false;
   // Nor while anything else is driving the car — the drive-through, mostly. A route planned under a
@@ -10676,6 +10691,15 @@ function tick() {
   burgerRun?.update(dt);
   gasRun?.update(dt);
   driveThruSpeaker();
+  // Sent in off duty, and the next shift started on the way: the garage has shut, so the trip is off and
+  // the taxi goes back to its job.
+  if (depotRun?.active() && !shopHours()) {
+    const { handBack } = depotRun.state;
+    depotRun.abandon();
+    traffic.taxi.route = [];
+    traffic.taxi.pendingTarget = null;
+    resumeJob(handBack);
+  }
   // ...and the depot's catch at its driveway, on the same timing: it reads where last frame's
   // `traffic.update` left the taxi, and a car taken here is staged before this frame's render pass.
   depotRun?.update(dt);
@@ -11100,9 +11124,10 @@ function tick() {
     mark: questMarks && traffic.taxi.hp <= TAXI_HP * SMOKE_FRACTION && canRepair(),
   });
   updateBankMark(dt);
-  const repairTipDue = depotCall
+  // Nor on shift, when the garage is shut (`shopHours`): a car smoking then hears it in the break.
+  const repairTipDue = shopHours() && (depotCall
     ? !depotCallSaid && !repairUsed.get()
-    : garage && newMove && !repairCard.seen.get();
+    : garage && newMove && !repairCard.seen.get());
   if (repairTipDue) {
     if (traffic.taxi.hp > TAXI_HP * SMOKE_FRACTION) repairCardIn = -1;
     else if (repairCardIn < 0) repairCardIn = SHOW_DELAY;
@@ -11186,6 +11211,15 @@ function tick() {
       // button are game/shiftdone.js. Otherwise the break is already holding new riders (and, by default,
       // every clock) back; the card says so, and names the garage while there is damage to mend. "Shift N" itself lands when the break runs out (`showWaveHud`).
       haptic('perfect');
+      // The rider still aboard went with the shift (fares.js), so the taxi is free. A trip to
+      // a lot or the garage keeps its own route.
+      if (fare.lost) {
+        if (traffic.taxi.pendingTarget === fare.lost.target) {
+          traffic.taxi.route = [];
+          traffic.taxi.pendingTarget = null;
+        }
+        traffic.setTaxiOccupied(false);
+      }
       if (shiftDone) showShiftDone();
       else if (waveBreakClassic) popLabel(`Shift ${fare.wave}`, 'is-wave');
       else {
@@ -11264,7 +11298,7 @@ function tick() {
       // sign goes back to vacant rather than holding "occupied" over a cab nobody is in.
       traffic.setTaxiOccupied(false);
     } else if (type === 'shift-buzzer') {
-      // 0:00. The kerb has emptied (fares.js `closeShift`); a rider aboard is the last ride and is
+      // 0:00. The kerb has emptied (fares.js `closeShift`, Story's clock only); a rider aboard is the last ride and is
       // driven out, and with nobody aboard 'shift-over' lands on this same frame.
       haptic('perfect-lost');
       if (fare) popLabel('Last ride!');
@@ -11547,7 +11581,7 @@ function tick() {
     ? ROBO_POINTER_COLOUR : fares.colorOf(f));
   // With the cab empty, an off-duty event's nearest mark takes the drop-off's big arrow: the next
   // lunch order's pad. A stand-in shaped like a riding fare, which is all the arrows read.
-  farePointers.update(aboard ?? offDutyPointer(), fares.state.gameOver ? [] : fares.waitingAll(), pointerColour);
+  farePointers.update(aboard ?? offDutyPointer(), fares.state.gameOver ? [] : fares.waitingAll(), pointerColour, traffic.taxi);
   // The race's lock-on: a rider a robo-taxi is after wears its cyan on their disc. The first lock
   // of a run is shown rather than just painted (`startLockBeat`): the disc stays its own colour
   // until the camera, following the robo-taxi, brings the rider into frame.

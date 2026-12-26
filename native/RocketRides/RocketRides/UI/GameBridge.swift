@@ -76,6 +76,8 @@ final class GameDriveActions: GameUIActions {
         model.screen = .playing
     }
 
+    func shop() { game?.pressShop() }
+
     func quitToTitle() {
         guard let game, let flow = game.flow else { return }
         game.perform(flow.quit())
@@ -366,6 +368,8 @@ extension GameUI {
         model.put(\.dayTarget, Int(flow.today?.day.target ?? 0))
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
         model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock) })
+        if model.shiftDoneLive.card != game.shiftDone.card { model.shiftDoneLive.card = game.shiftDone.card }
+        model.put(\.shopUp, game.shopUp && model.screen == .playing)
         model.put(\.strikesShown, !h.strikesHidden)
         model.put(\.strikes, h.strikes)
         // The crash replay hides the HUD (`body.replaying`); the iris closes over the frame.
@@ -428,11 +432,13 @@ extension GameUI {
                                                    slicesLeft: f.slot.marker.slicesLeft(), knocks: f.slot.marker.knockCount(), world: SIMD2(k.x, k.z))
                 let m = f.slot.marker
                 if let layout = model.layout, m.groupVisible {
+                    let away = abs(k.x - taxi.x) + abs(k.z - taxi.z)
                     let e = FarePointers.edgePie(pie: pies[n], disc: disc, pxPerUnit: pxPerUnit,
-                                                 w: Double(size.width), h: Double(size.height), safe: layout.safe, parked: parked[n])
+                                                 w: Double(size.width), h: Double(size.height), safe: layout.safe, parked: parked[n],
+                                                 size: FarePointers.edgeSizeFor(away), fade: FarePointers.edgeFadeFor(away))
                     // Screen points to world: right along the camera's x, down against its y, and the
                     // lift toward the eye, which moves nothing on screen under the ortho camera.
-                    m.setShift(cam.right * (e.dx / pxPerUnit) - cam.up * (e.dy / pxPerUnit) + cam.back * e.lift, scale: e.scale)
+                    m.setShift(cam.right * (e.dx / pxPerUnit) - cam.up * (e.dy / pxPerUnit) + cam.back * e.lift, scale: e.scale, fade: e.fade)
                     pointer.edgePie = true
                     pointer.edge = e.arrow
                     pointer.knocks = 0   // the pie that knocks is the one on the edge

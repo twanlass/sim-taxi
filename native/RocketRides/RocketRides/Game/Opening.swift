@@ -497,6 +497,20 @@ final class Opening {
     func running() -> Bool { mode == "opening" && phaseName != "done" }
     /// A repair visit is in progress, from the turn in off the lane to the camera handed back.
     func visiting() -> Bool { mode == "visit" && phaseName != "done" }
+    /// A visit just begun with `enter`, cut to the shop: the drive in and the door coming down are
+    /// skipped, and everything from the shut door on is the visit's own. For the off-duty Shop button,
+    /// behind its cut to black (Game/ShiftDone.swift `jumpToShop`).
+    func goInside() {
+        if phaseName != "enter" { return }
+        sIn = inPath.total
+        opened = 1
+        mounted = true
+        climbed = true
+        phaseName = "shut"
+        clock = DOOR_SHUT
+        controller.focusOn(doorAim.x, doorAim.z, DOOR_ZOOM, 999, aspect())
+        update(0)
+    }
     func phase() -> String { phaseName }
     /// Raise the door for a damaged free taxi on its way in, or let it fall (between visits only).
     func beckon(_ want: Bool) { beckonWant = want }

@@ -2690,6 +2690,7 @@ clone could not resolve the older commits.
 | `Game/HitCue.swift` | `src/game/hitcue.js` | 7019369e |
 | `Game/TaxiDamage.swift`, `TaxiDamageRig.swift` | `src/game/taxidamage.js`, `src/geometry/damage.js`, `src/geometry/taxi.js` (`buildDamage`) | f18cf74e |
 | `Game/GarageRoom.swift`, `GarageVisit.swift`, `Render/GarageFocus.swift`, `GarageFocus.metal` | `src/geometry/garageroom.js`, `src/game/garageroom.js` | 8812dd71 |
+| `Game/RepairStorm.swift` | `src/game/repairstorm.js`, `src/geometry/repairstorm.js` | b9ce1cb |
 | `Game/GarageDeck.swift`, `PackOpening.swift`, `UI/GarageMenuView.swift` | `src/game/garagecards.js`, `src/game/packopening.js` | 8812dd71 |
 | `Game/TaxiParts.swift`, `Game/TaxiMesh.swift` (`wear`), `tools/kit.mjs` (the fitted parts) | `src/geometry/taxiparts.js`, `src/geometry/streettaxi.js`, `src/geometry/taxi.js` (`setParts`) | f3dcb872 |
 | `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Goose.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/sparkles.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js` | 9cf009d1 |
@@ -2963,7 +2964,7 @@ Tyler's phone (tdub). Until then, simulator only. Never touch `ios/`.
   `tools/bake.mjs` read from it.
 - **Keep the Mac awake:** `caffeinate -dimsu`.
 - **Playwright** for the capture tools: `NODE_PATH=$HOME/Code/draw-ui/node_modules`.
-- **The simulator:** iPhone 17 Pro, `957AE975-4FFA-4567-9A2E-936D6C973FA6`.
+- **The simulator:** iPhone 17 Pro on iOS 26.5, `B656FF76-6644-46FC-913B-22E81FACDB01`.
 - **Build:**
   `xcodebuild -project native/RocketRides/RocketRides.xcodeproj -scheme RocketRides -configuration Release -xcconfig native/RocketRides/Config/Dev.xcconfig -sdk iphonesimulator -destination 'platform=iOS Simulator,id=…' -derivedDataPath native/RocketRides/build/sim CODE_SIGNING_ALLOWED=NO build`. **Every build on the Mac passes `-xcconfig …/Config/Dev.xcconfig`** (the development id; [TestFlight](#testflight)), device installs included.
 - **After adding a Swift file:** run `cd native/RocketRides && xcodegen generate`.
@@ -3081,11 +3082,27 @@ already has a `DRIFT_LEAD` of its own. All 18 scripts of `tools/freetrace.mjs` m
 "2 more!" warning in `ShiftBar.label` (which the HUD draws from), the patrols by shift. `-wave N` opens on shift
 N, unranked. The title has one Play (`Days.modeAtBoot`); launching with `-story classic` brings Story back.
 `errand` holds the break's countdown while the garage has the taxi. Not here: the break events, so off duty is
-the garage and the clock. `tools/faretrace.mjs` runs five timed scenarios, with a missed quota and a last ride in
-them, and they match. Its driver had been stuck at the first junction since #964 (a lane shorter than its step
+the garage and the clock. A rider aboard at 0:00 is lost, quota in or not. `tools/faretrace.mjs` runs five timed
+scenarios and they match, with the web's special riders off (no port of those here yet). Its driver had been stuck at the first junction since #964 (a lane shorter than its step
 handed the car back one), so the older scenarios say something again too: they showed the app keeping
 fractions of a second on Story's rider clocks, now whole seconds as the web's. What still differs is the
 boarding figure by 0.006, which is the new taxi body's door.
+
+## The end of a shift and the Shop button (port of #1011)
+
+`Game/ShiftDone.swift` is the beats, the count and the rules (`shopOffered`, `jumpToShop`);
+`UI/ShiftDoneView.swift` draws both. The screen's clock is stepped by `Game.frame` on wall time, which slows `tick` by
+its scale and steps nothing while it is black, so it also holds under the pause, and the pause menu is
+drawn in its place. A wreck or the run's end on the way down takes it off. The wave event carries the rider
+lost with the shift as its `fare` (the web's `lost`), and the flow's compact card is off while the screen has the job
+(`RunFlow.ownShiftScreen`).
+
+The button is not a SwiftUI button. It is pressed with a third finger while the stick and a pedal are held, so
+`ControlsInput` takes it with those two, on the lift, and `ShopButton` only draws; `-uipreview selftest` covers
+the three-finger press. The jump is the web's: a cut to black, `Opening.goInside()`, and the room's own
+cut finds the screen already black. It needs what a visit needs (the kit's garage room and the deck), so the Apple TV gets
+the fade and no button. `-shiftdone classic` is the compact card. The rules compile and trace on Linux; the two UI files were
+only parsed there, and are **uncompiled**.
 
 ## The cash pile (port of #999) and the candy cane route (port of #998)
 
@@ -3182,6 +3199,8 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 - **The room** is `Game/GarageRoom.swift`: the lift, the taxi on it, the lights and the visit's timing, over the
   `garage-room-*` nodes of the kit. **A kit baked before them has no room, and a visit is then the flat repair**,
   as it is on the Apple TV, which has no cards.
+- **The repair** is `Game/RepairStorm.swift` (`game/repairstorm.js`) over the kit's `garage-storm-*` nodes. A kit
+  without them mends the taxi with no cloud. `tools/kitgraft.mjs --names garage-storm` puts them in one.
 - **The cards** are two files with no UIKit in them: `Game/GarageDeck.swift` (the rules, springs and gestures of
   game/garagecards.js) and `Game/PackOpening.swift` (packopening.js). They speak a stage 390 units across the
   screen's short side. `UI/GarageMenuView.swift` draws them after each tick and hands them the finger.
@@ -3194,6 +3213,8 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 - What the garage takes comes out of banked cash first and then the till, and `invested` counts it back into
   the day's target, the score and the card (`RunFares.earned`). While the player is inside, `Game.shopOpen`
   holds the sim, and the radio ducks.
+- **The garage is shut until the shift is cleared** (`Errands.shopHours`), repairs included, on the Apple TV
+  too. `-shophours classic` is open all run.
 - `-garageroom 1` opens straight into it with $600 and a half wrecked taxi, and deals again on the way out.
 
 ## The rest of the shop's parts (port of #995)

@@ -227,7 +227,7 @@ function door(b) {
 }
 
 /** One double-ended wrench, `h` long and standing up. */
-function wrench(b, h, hex = C.steel, finish = FINISH.METAL) {
+export function wrench(b, h, hex = C.steel, finish = FINISH.METAL) {
   b.box(0.1, h, 0.06, hex, 0, 0, 0, { finish });
   for (const s of [-1, 1]) b.ring(0.12, 0.05, hex, 0, (s * h) / 2, 0, { arc: s > 0 ? 4.6 : 6.28, turn: [0, 0, 2.4], finish });
 }
