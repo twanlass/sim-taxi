@@ -76,8 +76,8 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?depotwindows=classic` | The depot's office window stays dark at night and under a squall (default: they light with the city's windows) | | ported | [city.md](city.md#the-livery) |
 | `?skater=classic` / `=stiff` | The first pair of skaters / the single skater before it got a waist joint | #461, #463 | ported | [city.md](city.md) |
 | `?skaters=classic` | One skater alone, as before the session: no crew taking turns, no coping grinds, sparks or bails, and the shallower knees | — | ported | [city.md](city.md#a-skatepark) |
-| `?people=classic` | The box people from before 2026-12-26: nine boxes each, one build, no hands, shoes or faces. Takes the neighbors out too. Headless, `PEOPLE=classic` | | web only | [city.md](city.md#the-people) |
-| `?neighbors=classic` | Nobody on the streets but riders: no walkers, no lines at shop doors, nobody on the benches | | web only | [city.md](city.md#the-neighbors) |
+| `?people=classic` | The box people from before 2026-12-26: nine boxes each, one build, no hands, shoes or faces. Takes the neighbors out too. Headless, `PEOPLE=classic` | | ported | [city.md](city.md#the-people) |
+| `?neighbors=classic` | Nobody on the streets but riders: no walkers, no lines at shop doors, nobody on the benches | | ported | [city.md](city.md#the-neighbors) |
 | `?scatter=classic` | The hoopers, skaters and rink skaters don't scatter: the taxi drives through them as before | — | ported | [city.md](city.md#out-of-the-taxis-way) |
 | `?skatepush=classic` | The skater never pushes: it only pumps the ramps, as before the kick-push | #752 | ported | [city.md](city.md#a-skatepark) |
 | `?roadside=carwash` / `=gas` | Pin the roadside lot to the car wash or the gas station; by default every city builds the gas station (under `?gas=classic` each seed rolls one). Headless tools take `ROADSIDE=` | | n/a | [city.md](city.md#the-roadside-lot-and-its-tube-man) |

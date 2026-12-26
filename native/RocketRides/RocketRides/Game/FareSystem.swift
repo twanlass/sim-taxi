@@ -46,6 +46,8 @@ final class FareSystem {
         /// The hand-off beat's own stream (run seed + 57) and the luggage's (run seed + 58).
         var beatRng = Rng(57)
         var luggageRng = Rng(58)
+        /// Who each rider is (People.swift): Game.swift hands in one off the run seed.
+        var looksRng = Rng(60)
         /// Who is a special rider (run seed + 59), and a kind to force on every eligible spawn.
         var specialRng = Rng(59)
         var forceSpecial = SpecialRiders.argForced
@@ -65,6 +67,8 @@ final class FareSystem {
     private var santaSeen = false
     private var bankStop: BankStop? = nil
     private var lastBankAt = -Double.infinity
+    /// Who the next rider is (People.swift).
+    private let looks: LookDeck
     /// The special riders' spawn policy.
     let specials: SpecialRiders
 
@@ -77,6 +81,7 @@ final class FareSystem {
         s.target = options.shift == nil ? nil : options.target
         state = s
         freshState = s
+        looks = LookDeck(options.looksRng, RIDER_LOOKS)
         slots = (0..<(MAX_FARES + RACE_SPARE_SLOTS)).map { FareSlot(index: $0) }
     }
 
@@ -402,6 +407,10 @@ final class FareSystem {
         } else { place(slot.passenger, spot.i, spot.j) }
         slot.passenger.standing?.rest()
         slot.passenger.standing?.setRobber(false)
+        // A new person every time, and an object head for the two who are somebody. The deck is dealt
+        // from either way, so a special rider does not change who everybody after them is.
+        let look = looks.next()
+        slot.passenger.standing?.setLook(fare.special == .thrill ? ObjectHeads.toaster : fare.special == .celeb ? ObjectHeads.tv : look)
         slot.passenger.standing?.setSanta(santa)
         if santa { santaSeen = true }
         // Three draws whoever the rider is, so the bag stream does not shift with the board.
@@ -417,7 +426,7 @@ final class FareSystem {
         // The group's friends stand beside the leader; on any other rider a slot's friends stay hidden.
         if fare.party > 1 {
             let s = cornerSigns(spot.i, spot.j)
-            slot.party.show(fare.party - 1, s.sx, s.sz)
+            slot.party.show(fare.party - 1, s.sx, s.sz, looks.next)
         } else { slot.party.hide() }
         return fare
     }
@@ -944,7 +953,10 @@ final class FareSystem {
                     // `wave` sets the arms and leaves the chest and shins where the last dance step had them.
                     if passenger.dancing { standing.rest() }
                     passenger.dancing = false
-                    standing.wave(state.elapsed)
+                    // Out of step with one another, and out of patience as the clock runs down. Everybody hops
+                    // every few seconds, and a board of riders hopping on the same frame is a chorus line.
+                    let left = fare.timeLeft / fare.limit
+                    standing.wave(state.elapsed + Double(fare.slot.index) * WAVE_STAGGER, fare.vip ? 0 : 1 - left / TEMPER_FROM)
                 }
                 if fare.popPending {
                     fare.popAt = state.elapsed

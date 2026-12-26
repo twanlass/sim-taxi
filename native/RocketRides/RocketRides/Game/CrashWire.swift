@@ -196,6 +196,9 @@ final class CrashWire {
     private var kitPods: [(lamp: TaxiDamageRig.Lamp, node: KitNode)] = []
     private var kitEjection: [(CrNode, KitNode)] = []
     private var kitPerson: KitNode?
+    /// The block person who is thrown (`driverShirt`, `driverCap`); nil on `-people classic`, whose limbs `Ejection` works out.
+    private var driver: Person?
+    private var driverRig: T3Rig?
     /// The windscreen's starburst (windshield.js `makeFlash`): standing city in the bake (it is
     /// parked at zero scale from load), so the kit holds a copy of its own to move (tools/kit.mjs).
     private var kitFlash: KitNode?
@@ -865,6 +868,14 @@ final class CrashWire {
                 if let k = kit.node(n.name, under: root) { kitEjection.append((n, k)) } else { missing.append(n.name) }
             }
             kitPerson = kit.node("person", under: root)
+            if !PEOPLE_CLASSIC, let node = kitPerson {
+                let figure = Person(look: standardLook(body: "#4F7BC0", legs: "#3C3A45", hair: "#4A3A2E", hat: "#33333C", hatKind: "cap"))
+                let rig = T3Rig(kit: kit)
+                missing += rig.bind(figure.group, to: node)
+                ejection.onTumble = { t, limp in figure.tumble(t, limp) }
+                driver = figure
+                driverRig = rig
+            }
             for name in ["legL", "legR", "armL", "armR", "shinL", "shinR", "foreL", "foreR"] {
                 kitLimbs[name] = kit.node(name, under: root)
             }
@@ -938,6 +949,10 @@ final class CrashWire {
         // The figure's own group stays where `createPerson` and `tumble` both leave it (identity at
         // scale 1: `wave(0)`'s sway is sin(0)), and every joint is written whether or not it is in
         // the air, from createPerson's default pose until the first throw (Ejection.Limbs).
+        if let driverRig {
+            driverRig.write()
+            return
+        }
         if let p = kitPerson {
             p.position = .zero
             p.quaternion = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)

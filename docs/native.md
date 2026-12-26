@@ -122,6 +122,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-newmove <move>[,t]` | Stills aid (`drift`, `uturn`, `overtake` or `repair`, the depot's card): that move's New Move card opened three seconds in, whatever the gates say (`__taxi.newMove.open(name)`), its clip held at `t` s (`newMove.seek(t)`) |
 | `-uipreview <state>` | The 2D interface over fake data (`UI/UIPreview.swift`; states listed at its top). The game is left alone. |
 | `-pickup 1`, `-wide <k>` | Stills aids: hop the taxi to the first rider; widen the camera by `k` |
+| `-people classic`, `-neighbors classic` | As `?people=classic` (the box people, and nobody on the streets but riders) and `?neighbors=classic` (block people, empty sidewalks) |
 | `-weather <sun\|squall\|snow>` | As `?weather=`: an Arcade run's first spell pinned (`WeatherTurn`'s `kind`). Story keeps its squall. |
 | `-weather rain` | Native only: `-squall 0.5`, the cell over the middle of its crossing, for a still of the rain |
 | `-weather off` | Native only: the renderer without the weather (function constant 3 off), for a cost A/B. The game still steps it. |
@@ -2727,6 +2728,8 @@ clone could not resolve the older commits.
 | `Game/Birds.swift`, `Ducks.swift`, `Gulls.swift` | `src/game/birds.js`, `ducks.js`, `gulls.js` (+ `src/geometry/bird.js`'s numbers) | 07397d63 |
 | `Game/Roadwork.swift` | `src/game/roadwork.js`, `src/geometry/roadworks.js` | 07397d63 |
 | `Game/RoadworkCrew.swift` | `src/game/roadwork.js` (`buildWorkers`), `src/geometry/person.js` | f18cf74e |
+| `Game/People.swift`, `BlockMoves.swift`, `BlockPerson.swift`, `PeopleSkins.swift` (native only), `Person.swift` (`setLook`, the poses' block half), `tools/blocktrace` | `src/geometry/people.js`, `src/geometry/blockmoves.js`, `src/geometry/blockperson.js`, `src/geometry/person.js`, `tools/blocktrace.mjs` | e8a0e74a |
+| `Game/Neighbors.swift`, `Scatter.swift` (`horizon`), `PeopleState.swift` (`neighbors`, from `tools/neighborsstate.mjs`), `tools/neighborstrace` | `src/game/neighbors.js`, `src/game/scatter.js`, `src/main.js` (`neighborClear`, `onBlock`, `NEIGHBOR_POINTS`, `NEIGHBOR_AREAS`), `tools/neighborstrace.mjs` | e8a0e74a |
 | `Game/Flatbed.swift`, `Crate.swift`, `BoxSpill.swift` | `src/game/flatbed.js`, `src/geometry/crate.js`, `src/geometry/truckdoors.js`, `src/game/boxspill.js` | 07397d63 |
 | `Game/ArmBreak.swift`, `Drawbridge.swift` | `src/game/armbreak.js`, `src/game/drawbridge.js` | fe5505e6 |
 | `Game/FreeDrive.swift`, `FreeCollider.swift` (the steering port: the pilot, the opening, lane assist through the bends, the railings, the ridden park), `PeopleState.swift` (`skateHeight`), `Skaters.swift` (`ramps`), `Game.swift` (`nearby`, `groundAt`), `tools/freetrace` | `src/game/freedrive.js`, `src/city/skatepark.js` (`skateHeight`), `src/game/skaters.js` (`ramps`), `src/main.js` (`nearby`, `groundAt`, `drawbridgeHouses`), `tools/freetrace.mjs` | 7d6c9bd9 |
@@ -3477,3 +3480,27 @@ plain still.
 **Proof**: `tools/crashtrace.mjs highlights replay` with `build.sh Highlights Replay`: 718 samples, 107 543 numbers,
 1e-14 apart at most. The whole game short of the renderer and the screens also ran on Linux: a shift driven to
 its end, the reel starting by itself, going round, opening, closing, and the wreck back in its place after it.
+
+## The block people and the neighbors (port of #1030)
+
+Everybody is the web's block figure ([city.md](city.md#the-people)): the cast, the dealt strangers, the rare
+object heads, the hands, shoes and blinking eyes, on riders, hoopers, skaters, the road crew, the robber, the
+wrecked driver and Santa. The neighbors ([city.md](city.md#the-neighbors)) walk, queue, sit and talk around them.
+
+- **Special riders**: the thrill seeker is the toaster head and the celebrity the TV head, and a group's friends
+  are each somebody of their own (`FareSystem.spawn`, `FareParty.show`).
+- **No bake.** `Game/People.swift` builds every mesh from its look, as geometry/people.js does, so no re-bake is
+  owed when a look changes. `kit.bin` keeps the old figures, for `-people classic`; the bake tools pin them
+  (`tools/classicpeople.mjs`).
+- **Posed on the CPU.** The web skins on the GPU. `Game/PeopleSkins.swift` lays the pose on the vertices and hands
+  the mesh to the renderer as one the game rewrites, which already shades, fades, highlights and shadows it. No
+  shader changed. A skin hangs under the kit's own figure, on a copy of its suitcase, for the material.
+- **The crowd is one draw.** The web has nine batches of six so that a batch off the screen is not drawn. Here only
+  the people in view are posed, into one mesh (`Neighbors.geometry`).
+- **The plan is the app's own**, off its run seed, from the blocks, benches, doors and obstacles in
+  `Data/people.json` `neighbors`. `tools/neighborsstate.mjs` writes that section; `tools/peoplestate.mjs` keeps it.
+  Run it again when the city's furniture moves.
+
+**Proof**: `tools/blocktrace.mjs` puts 86 people through 234 poses, 35 million numbers, worst 9e-7.
+`tools/neighborstrace.mjs` runs 40 seconds of six crowds with a taxi driven at them, 233 people and 289 dodges, 2
+million numbers, worst 1.6e-5. The older traces compare the old figure unless both sides are given `PEOPLE=block`.

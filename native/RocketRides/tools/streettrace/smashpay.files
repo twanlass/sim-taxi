@@ -3,6 +3,10 @@ RocketRides/Game/SmashPay.swift
 RocketRides/Game/Roadwork.swift
 RocketRides/Game/RoadworkCrew.swift
 RocketRides/Game/Person.swift
+RocketRides/Game/People.swift
+RocketRides/Game/BlockMoves.swift
+RocketRides/Game/BlockPerson.swift
+RocketRides/Game/PeopleSkins.swift
 RocketRides/Game/Obj3.swift
 RocketRides/Game/StreetProps.swift
 RocketRides/Game/ComboMeter.swift

@@ -1733,7 +1733,7 @@ stilted", then "let's go w/ these new block people and all the fun variations").
 - **One draw each.** One rigid skinned mesh to a person, against nine meshes and a shadow proxy
   before. Luggage is still a mesh of its own.
 
-`?people=classic` has the figure from before, which the native app still draws.
+`?people=classic` has the figure from before.
 
 ### The neighbors
 
