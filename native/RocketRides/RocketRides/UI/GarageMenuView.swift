@@ -1,5 +1,8 @@
 import SwiftUI
 import UIKit
+#if os(iOS)
+import CoreMotion
+#endif
 
 /// The garage's deck of cards on the screen: what `GarageDeck` says after each of its ticks, in layers, and
 /// the one finger handed back to it. The look is game/garagecards.js' and packopening.js' CSS.
@@ -442,6 +445,33 @@ final class GarageMenuView: UIView {
         }
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    #if os(iOS)
+    // The phone turning in the hand, for as long as the deck is on the screen. Reading it needs no permission.
+    private let motion = CMMotionManager()
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil, motion.isDeviceMotionAvailable else {
+            motion.stopDeviceMotionUpdates()
+            deck.turning = { (0, 0) }
+            return
+        }
+        motion.deviceMotionUpdateInterval = 1 / 60
+        motion.startDeviceMotionUpdates()
+        deck.turning = { [weak self] in
+            guard let self, let rate = self.motion.deviceMotion?.rotationRate else { return (0, 0) }
+            let turn: Double
+            switch self.window?.windowScene?.interfaceOrientation {
+            case .landscapeRight: turn = 90
+            case .portraitUpsideDown: turn = 180
+            case .landscapeLeft: turn = 270
+            default: turn = 0
+            }
+            return GarageDeck.onScreen(rate.x, rate.y, turn)
+        }
+    }
+    #endif
+
     private func name(exit ink: UIColor) {
         let line: [NSAttributedString.Key: Any] = [.font: GameFont.ui(20 * GarageMenuView.BIG, 700), .foregroundColor: ink, .underlineStyle: NSUnderlineStyle.thick.rawValue]
         exit.setAttributedTitle(NSAttributedString(string: "Exit", attributes: line), for: .normal)

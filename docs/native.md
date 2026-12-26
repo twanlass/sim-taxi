@@ -3308,6 +3308,11 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 - **The cards** are two files with no UIKit in them: `Game/GarageDeck.swift` (the rules, springs and gestures of
   game/garagecards.js) and `Game/PackOpening.swift` (packopening.js). They speak a stage 390 units across the
   screen's short side. `UI/GarageMenuView.swift` draws them after each tick and hands them the finger.
+- **The stack shifts with the gyroscope** (`GarageDeck.TILT`): the view reads CoreMotion's bias-corrected turning
+  rate while it is on the screen, which asks the player nothing, and hands it over in the screen's own axes
+  (`onScreen`). Nothing on tvOS, which has no gyroscope.
+- **Smoke and dust in the room** are the street's `Dust` pool, and the taxi's own `TaxiDamage.smoke`. The kit's
+  `garage-room-puffs` are only the chameleon's paint mist.
 - **A card is painted once and then only moved**: one image a side, repainted when its wording changes. The
   pictures are the web's own `assets/garage/card-*.webp`, bundled by reference as `garage/`.
 - **`GameBridge.attach` is the switch**: it hands `Game.garageMenu` a deck, worked by a finger on iOS and by [the controller](#tvos-the-apple-tv) on tvOS.
