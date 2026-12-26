@@ -634,7 +634,7 @@ export function graft(dump, parts, name, { visible = false } = {}) {
  * Rewrites the top-level subtree `name` of `dump` in place from `part` (`{ header, blob, root }`, as
  * `graft` takes): every node's transform and every draw's geometry. The nodes keep their indices, so
  * what finds them by name or position in the tree finds them still. A mesh the game has gained is added at
- * the end, under the same parent. Throws unless the kit's nodes are all still there in the same order. The old geometries stay in the file, drawn by nothing, until the next
+ * the end, under the same parent. Throws unless the kit's nodes are all still there, those of one name in the same order. The old geometries stay in the file, drawn by nothing, until the next
  * full bake. Answers how many draws were rewritten.
  */
 export function swapSubtree(dump, part, name) {
@@ -650,13 +650,14 @@ export function swapSubtree(dump, part, name) {
   const news = under(part.header.nodes, part.root);
   const shape = (n) => `${n.name}/${n.type}/${n.draw != null}`;
   const inKit = new Map();             // the part's node -> the kit's
-  let next = 0;
-  const extra = [];
-  news.forEach((i, k) => {
-    if (next < olds.length && shape(h.nodes[olds[next]]) === shape(part.header.nodes[i])) inKit.set(i, olds[next++]);
-    else extra.push(k);
-  });
-  if (next < olds.length || extra.some((k) => part.header.nodes[news[k]].type !== 'Mesh')) throw new Error(`${name}: the kit's nodes and the game's differ, re-bake instead`);
+  const left = new Set(olds);
+  let odd = false;
+  for (const i of news) {
+    const n = part.header.nodes[i];
+    const old = [...left].find((o) => shape(h.nodes[o]) === shape(n) && (i === part.root || h.nodes[o].parent === inKit.get(n.parent)));
+    if (old !== undefined) { inKit.set(i, old); left.delete(old); } else if (n.type !== 'Mesh') odd = true;
+  }
+  if (left.size || odd) throw new Error(`${name}: the kit's nodes and the game's differ, re-bake instead`);
   // Graft the new one in, take its geometries and drop its nodes and draws again.
   const nodes = h.nodes.length;
   const draws = h.draws.length;

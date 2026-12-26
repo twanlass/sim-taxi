@@ -619,9 +619,13 @@ railing, so a taxi hugging either one at full speed is carried round the pillar 
 its speed (`tools/steer.mjs`). The walls are capsules marked `wall`, which `createCollider` joins hard to
 each other. They used to straddle the bank, 1.5 units out over the river street, as square boxes.
 
-**The first 3.8 units of each footway do not lift** (`LEDGE`, the `drawbridge-ledge` mesh). The leaf is hinged
-at the bank, so its footway would swing up through a pillar standing there. The leaf carries the rest of
-the footway, which clears the pillar's top as it turns, and a barge passes 1.16 clear of the ledges.
+**The footway lifts from the water's edge.** Only the corner over the embankment stays down (`LEDGE`, the
+`drawbridge-ledge` mesh, to the abutment's face), and everything over the water goes up with the leaf. That
+is what sizes the pillars. The leaf turns about the bank, so a pillar's top far corner has to sit inside
+the circle the footway's cut end turns on: 2.17 out against 2.25, which is a pillar 1.7 tall, 1.4 across
+and 1.1 deep. They were 2.84 tall for an afternoon, which needed the first 3.8 units fixed, 1.65 of them
+a stub hanging over the water (Tyler, 2026-12-26: "really janky. Can we include this piece of the sidewalk
+in the drawbridge fold-up").
 
 Each gate arm turns in a drum on the street face of the -x pillar and lies level across the road. It had
 stood on a thin post of its own in the river street's near lane and read as attached to nothing. The arms

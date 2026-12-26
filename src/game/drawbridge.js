@@ -7,7 +7,7 @@ import { cityNetwork } from '../city/roadnet.js';
 import { bridgeSpan, drawbridgeLine, DECK_OVERHANG, WATER_Y, RAIL_W } from '../city/river.js';
 import { DIR } from '../city/grid.js';
 import { KERB_H } from '../city/ground.js';
-import { createBridge, abutmentParts } from '../geometry/bridge.js';
+import { createBridge, abutmentParts, ABUT_WALL_CLEAR } from '../geometry/bridge.js';
 import { setClosedLanes } from '../sim/traffic.js';
 import { setBlockedLanes, setStuntLanes } from './route.js';
 import { sinkShadowCaster } from './scene.js';
@@ -75,19 +75,21 @@ const HINGE_R = 0.32;
 // bank further out, 1.5 units into the river street and the rest across the walk, where the taxi ran
 // into them. On the corner they are solid, with the walls beside them ramped so a taxi on either
 // pavement is steered round (`drawbridgeWalls`).
-const HOUSE_W = 1.6;          // across the road, x
-const HOUSE_D = 1.6;          // along it, z
-const HOUSE_H = 2.6;
-const HOUSE_CAP = 0.15;       // how far the cap overhangs each face
-const HOUSE_CAP_H = 0.24;
-const HOUSE_X = 0.25;         // in from the deck's kerb
-const HOUSE_Z = 0.3;          // in from the bank
-// **The corner a pillar stands on does not lift.** The leaf is hinged at the bank, so its footway would
-// swing up through the pillar. Each footway's first `LEDGE` is fixed instead, and the leaf carries the
-// rest: a point that far from the hinge turns on a circle that clears the pillar's top far corner, which
-// is 3.5 out ((HOUSE_Z + HOUSE_D + HOUSE_CAP, HOUSE_H + HOUSE_CAP_H)). A barge passes 5.3 out at the
-// tightest.
-const LEDGE = 3.8;
+const HOUSE_W = 1.4;          // across the road, x
+const HOUSE_D = 1.1;          // along it, z
+const HOUSE_H = 1.5;
+const HOUSE_CAP = 0.1;        // how far the cap overhangs each face
+const HOUSE_CAP_H = 0.2;
+const HOUSE_X = 0.35;         // in from the deck's kerb
+const HOUSE_Z = 0.15;         // in from the bank
+// **The footway lifts from the water's edge, and the pillars are as big as that allows.** Only the corner
+// over the embankment is fixed (`LEDGE`, to the abutment's face): everything over the water goes up with the
+// leaf. A point that far from the hinge turns on a circle, so the pillar's top far corner has to be inside
+// it: (HOUSE_Z + HOUSE_D + HOUSE_CAP, HOUSE_H + HOUSE_CAP_H) is 2.17 out against 2.25. The pillars were
+// 2.84 tall at first and the fixed corner ran 3.8, 1.65 of it hanging over the water as a stub (Tyler,
+// 2026-12-26: "this part of the concrete looks really janky. Can we include this piece of the sidewalk in
+// the drawbridge fold-up").
+const LEDGE = DECK_OVERHANG + ABUT_WALL_CLEAR;
 // The ramped walls (`drawbridgeWalls`): how far each reaches along the railing, in how many pieces, and
 // the radius of the capsules they are strung from.
 const RAMP_LEN = 7;
@@ -274,7 +276,7 @@ export function drawbridgeWalls(opts) {
       const [a, b] = [world[k], world[k + 1]];
       out.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], r: RAMP_R, wall: true });
     }
-    out.push({ ax: h.cx, az: h.cz, bx: h.cx, bz: h.cz, r: HOUSE_W / 2, wall: true });
+    out.push({ ax: h.cx, az: h.cz, bx: h.cx, bz: h.cz, r: Math.min(HOUSE_W, HOUSE_D) / 2, wall: true });
     // The pavement cut off behind each ramp is solid too, in three fat ones just inside the wall: a taxi
     // that came down off a jump behind it would have no way out.
     const fill = (line) => {

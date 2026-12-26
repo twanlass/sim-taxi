@@ -62,7 +62,7 @@ const ABUT_DEPTH = 0.9;          // how far the abutment reaches back under the 
 // arch would frame an unbroken bank with no visible abutment in it at all, which is the one thing
 // the geometry under there is for. Standing it proud keeps what the desktop happened to draw while
 // the tie stood, and closes the plane completely instead of leaving a slot behind it.
-const ABUT_WALL_CLEAR = 0.1;
+export const ABUT_WALL_CLEAR = 0.1;
 // Depth stations along the abutment, so its top can follow the arch's soffit — see `abutmentParts`.
 const ABUT_TOP_SEGMENTS = 8;
 

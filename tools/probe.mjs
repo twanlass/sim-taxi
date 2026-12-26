@@ -23185,7 +23185,7 @@ let chopperOrder; // likewise
       hScene.updateMatrixWorld(true);
       const stub = new THREE.Box3().setFromObject(hScene.getObjectByName('drawbridge-ledge'));
       const pillars = houses.map((h) => new THREE.Box3(
-        new THREE.Vector3(h.cx - h.hx - 0.15, 0.36, h.cz - h.hz - 0.15), new THREE.Vector3(h.cx + h.hx + 0.15, 2.84, h.cz + h.hz + 0.15)));
+        new THREE.Vector3(h.cx - h.hx - 0.1, 0.36, h.cz - h.hz - 0.1), new THREE.Vector3(h.cx + h.hx + 0.1, 1.7, h.cz + h.hz + 0.1)));
       // Every triangle of the leaves against every pillar, all the way up.
       let through = 0;
       const tri = new THREE.Triangle();
@@ -23206,10 +23206,13 @@ let chopperOrder; // likewise
       bridge.state.lift = 0;
       const midZ = (edges.z0 + edges.z1) / 2;
       let ledgeClear = Infinity;
+      let over = 0;           // how far the fixed corners stick out past the embankment
       const lp = hScene.getObjectByName('drawbridge-ledge').geometry.attributes.position;
       for (let v = 0; v < lp.count; v++) ledgeClear = Math.min(ledgeClear, Math.abs(lp.getZ(v) - midZ) - BARGE_BEAM / 2);
-      check('...the leaves lift past them without touching, and a barge passes between their ledges',
-        through === 0 && ledgeClear > 1 && !stub.isEmpty(), `${through} triangles through, ledges ${ledgeClear.toFixed(2)} off a barge`);
+      for (let v = 0; v < lp.count; v++) over = Math.max(over, Math.min(lp.getZ(v) - edges.z0, edges.z1 - lp.getZ(v)));
+      check('...the leaves lift past them without touching, footway and all from the water\'s edge',
+        through === 0 && ledgeClear > 1 && !stub.isEmpty() && stub.min.z >= span.z0 - 1e-6 && over < 0.11,
+        `${through} triangles through, ledges ${ledgeClear.toFixed(2)} off a barge and ${over.toFixed(2)} over the water`);
       bridge.state.phase = 'closing';
       bridge.state.barrier = 1;
       bridge.settle();
@@ -23248,7 +23251,7 @@ let chopperOrder; // likewise
             last = t;
           }
         }
-        if (col.distance(h.cx, h.cz) > -0.7) gaps += 1;
+        if (col.distance(h.cx, h.cz) > -Math.min(h.hx, h.hz) + 0.05) gaps += 1;
         // ...and no pocket is left behind a ramp for a taxi off a jump to come down in (0.1 lets the crevice at the pillar's own back corner by).
         for (let u = 0.2; u < 5; u += 0.2) {
           if (col.distance(h.cx + sx * (h.hx + u), bank + sz * 1.95) > 0.1) gaps += 1;

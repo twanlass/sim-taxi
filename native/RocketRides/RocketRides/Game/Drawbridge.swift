@@ -21,9 +21,9 @@ enum DrawbridgeK {
     static let ARM_Y = 1.08
     /// The pillars, on the corner where the footway meets the walk along the river, and the fixed end of
     /// each footway they stand on.
-    static let HOUSE_W = 1.6
-    static let HOUSE_X = 0.25
-    static let LEDGE = 3.8
+    static let HOUSE_W = 1.4
+    static let HOUSE_X = 0.35
+    static let LEDGE = River.DECK_OVERHANG + 0.1
     static let ARM_REACH = 0.92
     static let LAMP_PERIOD = 1.0
     static let LAMP_TAIL = 1.0
