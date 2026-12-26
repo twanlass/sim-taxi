@@ -174,12 +174,10 @@ function hear() {
       slow = STEAL_SLOW_FOR[0] + (STEAL_SLOW_FOR[1] - STEAL_SLOW_FOR[0]) * hard;
       controller.kickShake(1.6 + hard * 1.6);
       sparks.burst(e.x, 1.2, e.z, e.thief.car.yaw, Math.round(12 + hard * 16), 8);
-      hud.pop('Fumble!', e.x, e.z, paint(e.thief.index));
       if (!quiet()) { sfx.play('crash', { gain: 0.6 + hard * 0.4 }); sfx.play('angry'); }
     } else if (e.type === 'bounce') {
       dust.burst(e.x, e.z, 0, 7, 0.4);
     } else if (e.type === 'pickup') {
-      if (e.back) hud.pop('Got them back!', e.cab.car.x, e.cab.car.z, paint(e.cab.index));
       if (!quiet()) sfx.play('doorClose');
     } else if (e.type === 'deliver') {
       hud.pop(`+$${e.fare}`, e.x, e.z, paint(e.cab.index));
