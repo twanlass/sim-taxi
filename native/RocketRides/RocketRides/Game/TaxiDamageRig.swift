@@ -82,10 +82,12 @@ final class TaxiDamageRig {
     private(set) var lamps: [Lamp] = []
     private let tipLocal = CV3(0, -BUMPER_H / 2, -bumperLength(CAR_W))
 
-    // LOOK: the paint's three material-level effects, kept as numbers for a uniform:
-    /// `setWear`: chipped paint by corner ("end,side" -> 0...1), geometry/taxiscratches.js.
+    // The paint's three material-level effects, kept as numbers.
+    /// `setWear`: chipped paint by corner ("end,side" -> 0...1), geometry/taxiscratches.js. NOT DRAWN:
+    /// the chips are decided per fragment and Shaders.metal has no such line yet (docs/native.md).
     private(set) var wear: [String: Double] = [:]
-    /// `setFlash`: an emissive `taxiHitFlash` at this level on the shell and both lids.
+    /// `setFlash`: an emissive `taxiHitFlash` at this level on the shell and both lids. CrashWire's `pose`
+    /// draws it.
     private(set) var flash = 0.0
     /// `setGrime`: a multiply toward `taxiGrime`. Only driven under ?taxidamage=classic.
     private(set) var grime = 0.0

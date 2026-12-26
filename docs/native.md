@@ -583,7 +583,10 @@ strings compare as numbers).
   every draw under it but the ghost outline, and the damage parts by name (`taxi-boot-hinge`,
   `taxi-hood-bay`, `taxi-bumper-hinge` > `taxi-bumper-bar`, the lamp housings and wires, the
   broken screen, ...; the bumpers and mirrors are shown or hidden). The lamp pods' hang is written
-  over `TaxiMesh`'s.
+  over `TaxiMesh`'s. The hit flash (`TaxiDamageRig.flash`) is the nodes' `lift`, written here since
+  2026-12-26; before that the level was worked out and nothing read it. **The chipped paint is still
+  not drawn** (`TaxiDamageRig.wear`, read by nothing): it is decided per fragment, so it needs a few
+  lines in `Paint.h`, and any change to the shaders makes the 2017 Apple TV's stored pipelines stale.
 - *A struck car* stays in the traffic's own pools. The traffic's render pass skips a crashed car, so
   after it `traffic.writeWreckShell(car, shell.matrix, keep:)` writes the car's body, wheels and
   parts at its shell's pose, darkened by the shell's scorch; a vanished crush shell writes zeros.

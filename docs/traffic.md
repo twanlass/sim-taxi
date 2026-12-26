@@ -1983,7 +1983,9 @@ that this camera mostly sees the car's top, so the chips read less at play zoom 
 0.3 at the first hit and 1 at empty, the other three follow on the square of that up to 0.6. Only the
 taxi's yellow chips (the test is the vertex colour), so glass, chrome and the chequer are left
 alone. The shell and both lids share the one wear uniform, so a lid swung up, the wreck and the crash
-replay all wear the same chips. The wear uniform starts at explicit zeros: `new Vector4()` is
+replay all wear the same chips. The patch is written twice, as GLSL and as nodes (`chipNodes`), because
+WebGPURenderer never calls an `onBeforeCompile`: until 2026-12-26 it had only the GLSL, so on the
+default renderer the taxi never chipped, which got reported as damage not coming back after a repair. The wear uniform starts at explicit zeros: `new Vector4()` is
 (0, 0, 0, 1), which opens the tail-left corner fully worn until the first `setWear`, and the model
 bench never calls one. Each chip had a primer ring at first — dark grey, which read as a
 second chequer, then red oxide, which read as noise — and it came out: plain steel is the look.

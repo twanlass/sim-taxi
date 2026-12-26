@@ -336,6 +336,10 @@ export class PaintNodeMaterial extends PropPhongNodeMaterial {
       diffuseColor.rgb.mulAssign(select(k.equal(3), vec3(1), varyingProperty('vec3', 'vInstanceColor')));
     }
     diffuseColor.rgb.mulAssign(finC.y);
+    const isPaint = is(1);
+    // Bare metal is not paint: no clear coat, no flip and no rim line on a chip, as the GLSL's
+    // `gIsPaint = 0.0` has it.
+    isPaint.mulAssign(float(1).sub(this.chipDiffuse(builder)));
 
     // GLOSS_VERTEX: the body's own space, and the bulge carried to view space.
     const obj = varying(positionGeometry);
@@ -350,7 +354,6 @@ export class PaintNodeMaterial extends PropPhongNodeMaterial {
     const specN = normalize(n.add(gb.mul(finA.z))).toVar();
     const reflN = normalize(n.add(gb.mul(finC.x))).toVar();
     const away = float(1).sub(clamp(reflN.z, 0, 1)).toVar();
-    const isPaint = is(1);
     // Through a variable of its own. Written as one assignment that reads `diffuseColor` on its
     // right-hand side, the flip came out as black on some meshes (the punched windows) and not
     // others; the snapshot pins what is read to what was there before the write.

@@ -293,6 +293,8 @@ import { createTitleReel, SHOT as REEL_SHOT } from '../src/game/titlereel.js';
 import { placeSpeech } from '../src/game/speech.js';
 import { createCrushSlowMo, CRUSH_SLOW_MIN, CRUSH_SLOW_HOLD, CRUSH_SLOW_HOLD_MAX, CRUSH_SLOW_OUT } from '../src/game/crushslowmo.js';
 import { stillCrop, STILL_ASPECT } from '../src/game/polaroid.js';
+import { chipPaint } from '../src/geometry/taxiscratches.js';
+import { PropLambertNodeMaterial } from '../src/util/gpumaterial.js';
 import { createShelf, createSpotter, pickBest, planCuts, reelRate, CLIP_MAX } from '../src/game/highlights.js';
 import { irisRadius, irisZoom, IRIS_CLOSE_MS, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_MS, IRIS_ZOOM } from '../src/game/iris.js';
 
@@ -10337,6 +10339,21 @@ function rideToPickup() {
       && m.customProgramCacheKey().endsWith('-chips');
   });
   check('the chips patch the shell\'s and both lids\' shaders, under a key of their own', patchOk);
+  // And under WebGPU, the default renderer, where `onBeforeCompile` is never called: the chips there
+  // are nodes the material has to carry (chipDiffuse), through a clone too, under a key of their own.
+  {
+    const node = () => new PropLambertNodeMaterial({ vertexColors: true });
+    const [shell, hood, boot] = [node(), node(), node()];
+    const plainKey = shell.customProgramCacheKey();
+    const onNodes = chipPaint({ shell, hood, boot });
+    onNodes.setWear(new Map([['1,1', 0.7]]));
+    check('on WebGPU the chips are nodes on all three materials, reading the one wear',
+      onNodes.materials.every((m) => m.chips?.wear.value.x === 0.7 && m.clone().chips === m.chips
+        && !Object.hasOwn(m, 'onBeforeCompile') && m.customProgramCacheKey() !== plainKey)
+      && hood.chips.offset.x > 0 && boot.chips.offset.x < 0);
+    const painted = fs.readFileSync(new URL('../src/util/gpupaint.js', import.meta.url), 'utf8');
+    check('and the glossy paint asks for them', painted.includes('this.chipDiffuse(builder)'));
+  }
   // The street taxi's doors are hand-wound panels: every triangle of one has to face out of the car.
   {
     const at = streetParts().shell().attributes.position;
