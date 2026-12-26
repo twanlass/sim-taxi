@@ -1669,7 +1669,7 @@ puts back the dark blurred well and the NES B and A discs.
 - **Big Air off the arches.** On the gas over an arched bridge, within 20° of straight along it
   (`ARCH_ALIGN`), the taxi leaves the deck `HOP_LEN / 2` short of the crest on the rails' hop, and
   with a drift kick in hand (or one that ran out on its own within the last 12 units,
-  `DRIFT_LAUNCH_GRACE`) the hop is Big Air: 10 high, 20 long, the barrel roll, the slow-mo, the slam,
+  `DRIFT_LAUNCH_GRACE`) the hop is Big Air, as long and as high as its speed makes it ([river.md](river.md#the-bridge-jumps-on-physics)): the slow-mo, the slam,
   Crushin' It and the combo, all the traffic model's own (`launchHop`; it poses the arc off
   `taxi.travelled` and fires the landing). The free model squares the heading onto the bridge as it
   leaves and flies the car straight on, deaf to the stick and the brake and over the far bank's
@@ -1698,11 +1698,12 @@ puts back the dark blurred well and the NES B and A discs.
   (`bridgeSmash`): on the gas at hop speed, lined up within 20° and reaching within 1.5 units of the
   near arm (`MEGA_AIR_REACH`), the arm gives whenever the leaves are below 45°, rising or falling. With
   the leaves up more than 2° (`SMASH_FLAT`), or lifting at all, the taxi knocks the arm and flies the
-  traffic model's bridge arc, squared onto the span: up the leaf and off the tip as a projectile whose
-  kick scales with the leaf's angle ([river.md](river.md#jumping-it-mega-air), `megaRamp`). From 8° it
-  is the full thing: the double flip and the slow-mo, down past the far bank, Mega Air +3. Below 6° it
-  is a hop with no flip, no slow-mo and no combo step, and one short of the far arm goes on through
-  it the way the flat smash does. With them flat (the arms coming down before the lift,
+  traffic model's bridge arc, squared onto the span: up the leaf at its own speed and off the tip as a
+  projectile, its height and length set by that speed and the leaf's angle
+  ([river.md](river.md#the-bridge-jumps-on-physics)). Clear of the far bank and over an ordinary hop's
+  height it is Mega Air +3, with the slow-mo and the slam. Anything smaller is a hop, and one low over
+  the far arm goes through it the way the flat smash does. The arms only give to a taxi going fast
+  enough to clear the gap. With them flat (the arms coming down before the lift,
   the end of the lowering, the arms going back up) it smashes through both arms and drives straight
   across. "On the gas" is Loco, or either pedal with a drift kick in hand. Past 45°, off the gas or too slow, the arms are the wall. Tyler, 2026-12-01: "do the draw
   bridge"; 2026-12-03: "when the drawbridge is at like not its full tilt ... I should be able to smash
@@ -3372,21 +3373,22 @@ fixed hue (`special*` in palette.js), and the glyph rides to the roof at pickup 
   re-planned only when that junction changes. They are guests in traffic like the fire engine: they
   queue, take reds through a clear street the way a chasing cop does, and can be rammed and wrecked.
   At 70% of a cop's chase lift (`CHASE_SHARE`) they catch a cruising taxi and lose a boosting one.
-  Within 16 units and on screen they fire camera flashes, the garage glint's star in white
+  Within 24 units (`SHOOT_DIST`) and on screen they fire camera flashes, the garage glint's star in white
   (`createStarMaterial`, game/glint.js). Get every car 30 units back, or wrecked, for 2.5 s running
-  (`LOSE_DIST`, `LOSE_TIME`), counting a car only once it has caught up to 20 units or chased for
-  15 s (`CATCH_DIST`, `CATCH_GIVE`; they come on further off than 30, so the first cut paid out
-  before either had been seen), and the celebrity tips 1.5× the fare (`CELEB_TIP`, paid at the
+  (`LOSE_DIST`, `LOSE_TIME`), and once one of them has taken a picture (they come on further off than
+  30, so before that there is nobody to lose) and the taxi is a block from where it was in the last
+  one (`FLEE_DIST`: a parked taxi's photographers circle, and can pass 30 by themselves), and the celebrity tips 1.5× the fare (`CELEB_TIP`, paid at the
   drop-off through `fares.tipAboard`). The cars then drive off and leave the road out of frame. Still
-  on your tail at the drop-off means no tip. Unlike a cop, nothing pulls over for them
+  on your tail at the drop-off means no tip. If 8 s pass with no picture taken, a car that is out of
+  frame comes on again, nearer (`CATCH_GIVE`). Unlike a cop, nothing pulls over for them
   (`car.paparazzi` skips the siren's `clearAhead`).
 
 `?special=group`, `?special=thrill` or `?special=celeb` forces that kind
 on every rider from shift 1 (after the tutorial fare), one at a time, for testing; `?special=off` or
 `?specialriders=classic` turns them off. `node tools/specials.mjs` checks the glyphs, the policy and
 all three rides, the photographers included: they come on, catch a taxi that never boosts on
-a ride of 15 s or more, shoot, are never lost before catching up, pay the tip once shaken off, and
-leave the road after the drop-off.
+a ride of 15 s or more, shoot, are never lost before catching up or by a parked taxi, pay the tip once shaken
+off, and leave the road after the drop-off.
 
 ### Ride share
 

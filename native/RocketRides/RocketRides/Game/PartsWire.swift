@@ -55,8 +55,9 @@ final class PartsWire {
                       riders: { [unowned game] in
                           (game.fares?.waitingAll() ?? []).map { let k = kerbFor($0); return XZ(x: k.x, z: k.z) }
                       },
-                      // A fire engine and a street racer drive on `chase` too, and neither is after the taxi.
-                      chasers: { traffic.cars.filter { $0.chase > 0 && $0.police } },
+                      // Cops, and a celebrity's photographers. A fire engine and a street racer drive on `chase`
+                      // too, and neither is after the taxi.
+                      chasers: { traffic.cars.filter { $0.chase > 0 && ($0.police || $0.paparazzi) } },
                       flyer: { [unowned game] in
                           // The getaway's helicopter, while it has the taxi in its light. For show, so this is too.
                           guard let heli = game.story?.heli, heli.state.mode == "track", heli.state.light > 0.5 || heli.state.stun > 0 else { return nil }

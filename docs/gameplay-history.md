@@ -1761,6 +1761,17 @@ off anything harder, so a flat-out T-bone or a head-on cost the same with it on.
 against whatever it hit. Tyler, after playing it: "ram bar should give you double the hp, bump cars etc more
 out of your way, and help you take much less damage from the graveyard walls".
 
+## Bridge jumps with a landing assist (until 2026-12-26)
+
+From 2026-12-05 both bridge jumps were called projectiles and mostly were not. A drawbridge jump was put
+up to Loco's top speed on the way up the leaf, given a 30° lip kick, held between 10.5 and 17 up, and
+refitted to land in the first street past the far bank; Big Air was held between 7 and 13 and refitted
+the same way. Measured in Joystick mode, 20 combinations of leaf angle (8° to 44°) and speed (10 to 22
+u/s) all came down between 4.3 and 5.5 units past the bank. The taxi flipped twice off the drawbridge
+and barrel-rolled off an arch. Tyler: "we need to make it more physics based and probably drop the
+roll". `?bridgeair=classic` keeps it; what replaced it is
+[The bridge jumps, on physics](river.md#the-bridge-jumps-on-physics).
+
 ## The gas station that sold fuel
 
 2026-11-29 to 2026-12-26, and still `?gasboost=classic`. Tyler asked for it as "charge you, I don't know, $15 for

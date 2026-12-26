@@ -78,7 +78,7 @@ import {
   createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE, TRUCK_LEN, TRUCK_W, laysPassRubber, copLaysRubber, SPEED,
   ROAD_Y, CAR_LEN, CAR_W, wheelAnchors,
   boostCruise, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, LOCO_DEFAULTS, driftTaxi, kickDrift, driftHolds, DRIFT_CHAIN,
-  onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setLeafAir, megaFlipsAt, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, setSuspension,
+  onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setLeafAir, setBridgeAir, airProgress, megaFlipsAt, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, setSuspension,
   configureSignals, setGrip, setRunningLights, setRunningLightsAt, runningLightsAt, isLaneClosed, FISHTAIL_TIME,
   airborneHeight, setSlip,
 } from './sim/traffic.js';
@@ -2590,6 +2590,9 @@ setAirPhysics(new URLSearchParams(window.location.search).get('airphysics'));
 // Mega Air's kick, floor and flip paid in proportion to the leaf's angle (sim/traffic.js `megaRamp`);
 // `?leafair=classic` pays them in full off a leaf that has barely moved.
 setLeafAir(new URLSearchParams(window.location.search).get('leafair'));
+// Both bridge jumps flown off the taxi's own speed and the ramp's own angle, with no flip and no roll
+// (sim/traffic.js `planJump`); `?bridgeair=classic` is the assisted flights with both.
+setBridgeAir(new URLSearchParams(window.location.search).get('bridgeair'));
 // A hop off a leaf too low for the flip gets no slow-mo hang: there is nothing in the air to watch.
 // Read off the plan once the taxi is off the tip and off the leaf's live angle on the way up it.
 const leafHop = (car) => car.hopKind === 'bridge'
@@ -4705,6 +4708,10 @@ const LAUNCH_SLOW_MO_MIN = 0.4;
 // Mega Air, off the drawbridge, hangs longer: its flight is ~25 units against twenty and it has a
 // double front flip to show, so the bottom of the curve goes lower rather than the curve going longer.
 const MEGA_SLOW_MO_MIN = 0.28;
+// The physics flights (sim/traffic.js `planJump`) last 0.8-1.6s of sim on their own and have no trick to
+// show, so they get a lighter hang, over the air alone: the climb up the leaf is at full speed.
+const JUMP_SLOW_MO_MIN = 0.7;
+const jumpFlown = (car) => Boolean(car.stuntFree && car.hopKind === 'bridge') || Boolean(car.airPlan?.phys);
 const launchTimeScale = (u, min = LAUNCH_SLOW_MO_MIN) => 1 - (1 - min) * Math.sin(Math.PI * u) ** 2;
 
 // The wreck's replay (game/replay.js): after the live beat, three quick cuts on the moment of
@@ -10856,6 +10863,8 @@ function tick() {
   if (nowMs < slowMoUntil) {
     const t = 1 - (slowMoUntil - nowMs) / SLOW_MO_DURATION;
     dt *= Math.min(crushScale, slowMoMin + (1 - slowMoMin) * t);
+  } else if (onDriftLaunch(traffic.taxi) && jumpFlown(traffic.taxi) && !leafHop(traffic.taxi)) {
+    dt *= Math.min(crushScale, launchTimeScale(airProgress(traffic.taxi), JUMP_SLOW_MO_MIN));
   } else if (onDriftLaunch(traffic.taxi) && !leafHop(traffic.taxi)) {
     dt *= Math.min(crushScale, launchTimeScale(hopProgress(traffic.taxi),
       traffic.taxi.hopKind === 'bridge' ? MEGA_SLOW_MO_MIN : LAUNCH_SLOW_MO_MIN));
