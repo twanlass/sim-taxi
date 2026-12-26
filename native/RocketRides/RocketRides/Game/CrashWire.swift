@@ -185,6 +185,11 @@ final class CrashWire {
     // The kit's side of the bridge, found once.
     private var kitTaxi: KitNode?
     private var kitTaxiDraws: [KitNode] = []
+    /// What the hit flashes: every draw in the shell's material (the bumpers, mirrors, doors, chequers
+    /// and stock wheels wear it too) and the two lids' (geometry/taxi.js `paint`).
+    private var kitTaxiPaint: [KitNode] = []
+    private static let FLASHED: Set<String> = Set(TaxiPartsRig.PAINTED.map(\.name)
+        + ["taxi-bumper-front", "taxi-bumper-rear", "taxi-bumper-bar", "taxi-wheel-left", "taxi-wheel-right"])
     private var kitParts: [(CrNode, KitNode, Bool)] = []         // (stand-in, kit node, whole transform)
     /// The kit nodes under the taxi whose whole pose is a stand-in's, which is on the tape itself.
     private(set) var riggedNodes: Set<Int> = []
@@ -842,6 +847,7 @@ final class CrashWire {
         kitTaxi = taxi
         // The scorch tints every draw under the group (wreckage.js writes each material's colour).
         kitTaxiDraws = kit.descendants(of: taxi).filter { $0.draw != nil && !$0.name.hasPrefix("ghost") }
+        kitTaxiPaint = kitTaxiDraws.filter { CrashWire.FLASHED.contains($0.name) }
         var missing: [String] = []
         func part(_ n: CrNode, _ whole: Bool) {
             if let k = kit.node(n.name, under: taxi) { kitParts.append((n, k, whole)) } else { missing.append(n.name) }
@@ -900,6 +906,8 @@ final class CrashWire {
             // The scorch's other half, `lerp(base * keep, wreckChar, mix)`: the node's `toward`.
             let toward = SIMD4(v(CrashPalette.wreckChar), Float(scorchMix(taxiGroup)))
             for n in kitTaxiDraws { n.tint = tint; n.toward = toward }
+            let flash = v(CrashPalette.taxiHitFlash) * Float(taxiRig.flash)
+            for n in kitTaxiPaint { n.lift = flash }
         }
         for (n, k, whole) in kitParts {
             k.visible = n.visible
