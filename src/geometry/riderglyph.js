@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { unlitMaterial } from '../util/geo.js';
-import { DIAMOND_HALF_H, DIAMOND_RIM_ORDER, EMISSIVE, HIGHLIGHT_EMISSIVE } from './diamond.js';
+import { DIAMOND_HALF_H, DIAMOND_ORDER, DIAMOND_RIM_ORDER, EMISSIVE, HIGHLIGHT_EMISSIVE } from './diamond.js';
 
 // The special riders' marks (game/specialriders.js): a chunky extruded glyph over the rider where
 // an ordinary fare wears the pie, saying at a glance what this one wants from the drive.
@@ -197,9 +197,13 @@ export function createRiderGlyph(kind, colorHex) {
     emissiveIntensity: EMISSIVE,
     flatShading: true,
     fog: false,
+    // Solid until it fades for distance (`setOpacity`). In the transparent queue all along, because
+    // switching the flag at run time would compile a second program mid-run.
+    transparent: true,
   }));
+  mesh.renderOrder = DIAMOND_ORDER;
   mesh.castShadow = false;
-  const rim = new THREE.Mesh(rimGeo, unlitMaterial({ color: 0x000000, side: THREE.BackSide }));
+  const rim = new THREE.Mesh(rimGeo, unlitMaterial({ color: 0x000000, side: THREE.BackSide, transparent: true }));
   rim.renderOrder = DIAMOND_RIM_ORDER;
   mesh.add(rim);
   return {
@@ -208,6 +212,10 @@ export function createRiderGlyph(kind, colorHex) {
     setColor(value) {
       mesh.material.color.set(value);
       mesh.material.emissive.set(value);
+    },
+    setOpacity(amount) {
+      mesh.material.opacity = amount;
+      rim.material.opacity = amount;
     },
     setHighlight(amount) {
       mesh.material.emissiveIntensity = THREE.MathUtils.lerp(EMISSIVE, HIGHLIGHT_EMISSIVE, amount);

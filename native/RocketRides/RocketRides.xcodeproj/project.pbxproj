@@ -384,6 +384,7 @@
 		824770931CF2EE30DD4CD65F /* PackOpening.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7B62470F62A91F4CEF2B1C0 /* PackOpening.swift */; };
 		E0C9F98D10B0B4E8A4624D3B /* GarageDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AC8647705BC5E288108D2B /* GarageDeck.swift */; };
 		AB0A1CD7CF28C16D32075864 /* GarageRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48798E012F3AE88A9C96B284 /* GarageRoom.swift */; };
+		9F5CEB46A77C885B0C396E06 /* RepairStorm.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00F5790E66E2B3BE25E1309 /* RepairStorm.swift */; };
 		A808AC62F210F49C3DC36F3C /* SfxRadio.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6EE7D2AB18602E80D79684F /* SfxRadio.swift */; };
 		A89698547A1D5F5C7CE7BD34 /* CrashWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E95C0FF9CF457F14BBDCB97 /* CrashWire.swift */; };
 		A8EB58BD5ABC5DE40F00397E /* TaxiFlash.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7F2EFE8191C7E2A6F7A0097 /* TaxiFlash.swift */; };
@@ -599,6 +600,7 @@
 		33944642D82BF475736CE8D4 /* PackOpening.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7B62470F62A91F4CEF2B1C0 /* PackOpening.swift */; };
 		64547AE710F41630D4119B1A /* GarageDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AC8647705BC5E288108D2B /* GarageDeck.swift */; };
 		A2675F3FCFE05ABA59D2A240 /* GarageRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48798E012F3AE88A9C96B284 /* GarageRoom.swift */; };
+		6A88DEB95DBBB8963EF1CD02 /* RepairStorm.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00F5790E66E2B3BE25E1309 /* RepairStorm.swift */; };
 		FDABD8BB0B87D440D73C359A /* RepairFx.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0258B46F63325CD89BE7E08B /* RepairFx.swift */; };
 		FDD21F35AE43EF92C27299BC /* GraveSmash.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F96890A0B1E6A295A8FF789 /* GraveSmash.swift */; };
 		EBEA4A657F8ED2411059815C /* PartsWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D401C5D0460F82E5D866B49 /* PartsWire.swift */; };
@@ -722,6 +724,7 @@
 		B7B62470F62A91F4CEF2B1C0 /* PackOpening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PackOpening.swift; sourceTree = "<group>"; };
 		12AC8647705BC5E288108D2B /* GarageDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GarageDeck.swift; sourceTree = "<group>"; };
 		48798E012F3AE88A9C96B284 /* GarageRoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GarageRoom.swift; sourceTree = "<group>"; };
+		F00F5790E66E2B3BE25E1309 /* RepairStorm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepairStorm.swift; sourceTree = "<group>"; };
 		4EF7FEAF6734CF3EA3A0ED57 /* reels.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = reels.json; sourceTree = "<group>"; };
 		4F7E51897BF0D65ECB50B29A /* Wake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wake.swift; sourceTree = "<group>"; };
 		4F96890A0B1E6A295A8FF789 /* GraveSmash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraveSmash.swift; sourceTree = "<group>"; };
@@ -1199,6 +1202,7 @@
 				B7B62470F62A91F4CEF2B1C0 /* PackOpening.swift */,
 				12AC8647705BC5E288108D2B /* GarageDeck.swift */,
 				48798E012F3AE88A9C96B284 /* GarageRoom.swift */,
+				F00F5790E66E2B3BE25E1309 /* RepairStorm.swift */,
 				8592D098AD947B41438E64B0 /* ThreeMath.swift */,
 				D7666230D8769F8C9804AD16 /* Timers.swift */,
 				DB3826A1FC3D02413BD8699F /* TitleCam.swift */,
@@ -1855,6 +1859,7 @@
 				824770931CF2EE30DD4CD65F /* PackOpening.swift in Sources */,
 				E0C9F98D10B0B4E8A4624D3B /* GarageDeck.swift in Sources */,
 				AB0A1CD7CF28C16D32075864 /* GarageRoom.swift in Sources */,
+				9F5CEB46A77C885B0C396E06 /* RepairStorm.swift in Sources */,
 				8C0BC7DBE9CE4E68B7AFF66C /* ThreeMath.swift in Sources */,
 				8CBFD896ABDB22BB44FDC696 /* Timers.swift in Sources */,
 				C3878129DA69663F22B8E11A /* TitleCam.swift in Sources */,
@@ -2149,6 +2154,7 @@
 				33944642D82BF475736CE8D4 /* PackOpening.swift in Sources */,
 				64547AE710F41630D4119B1A /* GarageDeck.swift in Sources */,
 				A2675F3FCFE05ABA59D2A240 /* GarageRoom.swift in Sources */,
+				6A88DEB95DBBB8963EF1CD02 /* RepairStorm.swift in Sources */,
 				129191304202D276361BBFE7 /* ThreeMath.swift in Sources */,
 				A0DDCA316590E8657F7ACD08 /* Timers.swift in Sources */,
 				18A09620E048879AC7DEFC0A /* TitleCam.swift in Sources */,

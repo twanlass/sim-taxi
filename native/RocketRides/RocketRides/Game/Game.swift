@@ -478,6 +478,8 @@ final class Game {
                 fx.locoFlame.update(dt, car, on)
                 fx.sparks.update(dt)
             },
+            shine: { [unowned fx] in fx.glint.fire(towards: $0, facing: $1) },
+            glint: { [unowned fx] in fx.glint.update($0, taxiWorld: $1) },
             cut: { [unowned self] in if let cut = self.cutToBlack { cut($0) } else { $0() } },
             viewport: { [unowned self] in self.viewSize },
             calm: { [unowned self] in self.garageMenu?.calm() ?? false }))
@@ -562,6 +564,10 @@ final class Game {
             holdFareClocks: { [unowned self] in self.holdFareClocks() },
             hideout: { [unowned self] in self.story?.hideout() },
             stock: { [unowned self] in self.garageMenu == nil || self.garageRoom == nil ? nil : self.shopStock },
+            shopHours: { [unowned self] in                      // open all run where there are no breaks (Story)
+                guard UserDefaults.standard.string(forKey: "shophours") != "classic", let flow = self.flow, flow.wavesOn() else { return true }
+                return flow.waves.breakLeft(fares.state.elapsed) > 0
+            },
             openShop: { [unowned self] visit, till in self.enterShop(visit, till) },
             shopBreak: { [unowned self] in                      // L1628
                 guard let flow = self.flow else { return "" }
@@ -1641,6 +1647,7 @@ final class Game {
         taxiMesh?.parts.paint.update(lift ?? traffic.taxi.yaw)
         taxiMesh?.setHighlight(taxiFlashPin ?? taxiFlash.level)
         crash?.pose(kit: kit)                // the taxi's group off the wreck's stand-in, its parts, the driver
+        if lift != nil, garageRoom?.hidesTaxi == true { taxiMesh?.group.visible = false }
         parts?.pose(dark: lift == nil ? darkNow : 0)
         drawbridge?.pose(kit: kit, lampOn: world?.lampOn, lampOff: world?.lampOff)
         boats?.pose(kit: kit)
@@ -1751,7 +1758,10 @@ final class Game {
         if let story { out.merge(story.instances()) { a, _ in a } }   // story: the cash trail
         if let offDuty { out.merge(offDuty.instances()) { a, _ in a } }   // Santa's presents
         out.merge(carGhosts.instances()) { a, _ in a }
-        if garageShot != nil, let room = garageRoom { out[GaragePuffs.poolName] = room.puffs.set }
+        if garageShot != nil, let room = garageRoom {
+            out[GaragePuffs.poolName] = room.puffs.set
+            if let storm = room.storm { out[RepairStorm.poolName] = storm.set }
+        }
         // Cars fading in the traffic's own pools: a crushed car's shell (game/vanish.js) and the
         // cruiser's skin (sim/police.js), each dissolved by instance alpha on its slots.
         // The cruiser's shadow goes at half (sim/police.js: the shadow pass cannot dissolve); a

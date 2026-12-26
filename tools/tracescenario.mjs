@@ -33,6 +33,7 @@ export function runScenario({ file, seed = NATIVE_CITY, run = seed, out, matrice
   const traffic = T.createTraffic(makeRng(run + 44), scene, count, sc.maxCars ?? count, T.TRUCK_CHANCE, 1, T.CLASSIC_CHANCE);
   const taxi = traffic.taxi;
   if (sc.hp != null) taxi.hp = sc.hp;
+  taxi.armor = sc.armor ?? 0;
   const collisions = sc.collisions ? createCollisions(traffic.cars, taxi, sc.collisions) : null;
   const police = createPolice(scene, { lamps: true, patrolLights: true });
   const arng = makeRng(run + 1000);
