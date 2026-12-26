@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 
 // Boot the browser-only modules in node before anything else. They construct fine outside a
 // browser, and a scope slip in scene.js shipped undetected because nothing headless imported it.
-const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/days.js',
+const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/days.js',
   '../src/game/faremarker.js', '../src/geometry/person.js', '../src/game/routeline.js',
   '../src/game/pathdrag.js', '../src/game/steer.js', '../src/game/joystick.js', '../src/game/steerline.js', '../src/game/freedrive.js', '../src/game/drivetune.js', '../src/game/drivedebug.js', '../src/game/wallviz.js', '../src/game/gamepad.js', '../src/game/keysteer.js', '../src/util/orientation.js', '../src/game/steertip.js', '../src/game/sfx.js', '../src/game/audiopanel.js', '../src/game/soundrings.js',
   '../src/game/soundpins.js', '../src/game/phoneframe.js', '../src/game/quicktips.js', '../src/game/quicktips.js',
@@ -27,6 +27,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/game/wipe.js',
   '../src/game/chopper.js', '../src/game/policeheli.js',
   '../src/game/flames.js', '../src/game/locoflame.js', '../src/game/sparks.js',
+  '../src/game/magnet.js', '../src/game/ejector.js', '../src/game/riderfall.js', '../src/game/slidesparks.js', '../src/game/goose.js', '../src/game/squawk.js', '../src/game/disco.js', '../src/game/sparkles.js', '../src/geometry/mirrorball.js', '../src/geometry/rooftoys.js',
   '../src/game/repairfx.js', '../src/game/streetprops.js', '../src/geometry/streetprops.js',
   '../src/game/daylight.js', '../src/game/edgefog.js', '../src/game/riderfinder.js',
   '../src/game/taxifinder.js', '../src/game/taximarker.js',
@@ -81,6 +82,9 @@ const TOOLS = [
   // one-seed gate went red or green on which junction the spawner happened to pick.
   { name: 'fares',   args: ['tools/soak.mjs', '25', '4', '9'],
     pick: /delivered over \d+ runs: (p10 \d+ · median \d+ · p90 \d+)/ },
+  // Special riders (game/specialriders.js): the glyphs' winding, the spawn policy, and timed shifts
+  // played with each kind forced — a group counts its party, a thrill seeker's drop-off stays hidden.
+  { name: 'specials', args: ['tools/specials.mjs'],   pick: /(\d+\/\d+) checks passed/ },
   // `info` means the number printed is a metric to watch, not a threshold to fail on. The tool
   // still has to *run*: it used to be excused from its exit status entirely, which meant an import
   // error printed `ok signals ?` and the suite stayed green with a whole tool dead.

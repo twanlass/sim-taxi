@@ -885,12 +885,11 @@ taxi.stickNudge = 0;
       check('letting go of Loco is back to cruise within half a second', top > boostCruise() - 0.5 && taxi.v < SPEED + 0.3,
         `${top.toFixed(1)} → ${taxi.v.toFixed(1)} u/s`);
     }
-    // The garage's motor and wheels (game/upgrades.js): a fitted car is faster, pulls away harder and
-    // turns tighter than a stock one.
+    // The garage's motor (game/upgrades.js): a fitted car is faster and pulls away harder than a stock one.
     {
       const { gearFor } = await import('../src/game/upgrades.js');
       const runs = [0, 1].map((level) => {
-        const gear = gearFor({ engine: level, tyres: level });
+        const gear = gearFor({ engine: level });
         let gas = true;
         let push = null;
         const g = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => push, net, gear: () => gear,
@@ -904,28 +903,52 @@ taxi.stickNudge = 0;
         let half = null;
         for (let t = 0; t < 2.2; t += STEP) { g.update(STEP); if (half === null && taxi.v > 8) half = t; }
         const top = taxi.v;
-        // A quarter turn at full gas: how much further down the old street it carries before it is round.
-        g.place(0, lineZ(0) + 30, -Math.PI / 2);
-        taxi.v = 15;
-        const east = toScreen(1, 0);
-        push = { dx: east.x * 34, dy: east.y * 34, len: 34 };
-        g.update(STEP);      // `place` is only on the car once a step has run
-        const from = taxi.z;
-        let was = { x: taxi.x, z: taxi.z };
-        let round = null;
-        let carry = 0;
-        for (let t = STEP; t < 1.2; t += STEP) {
-          g.update(STEP);
-          carry = Math.max(carry, Math.abs(taxi.z - from));
-          if (round === null && Math.abs(taxi.z - was.z) < 0.15 * Math.abs(taxi.x - was.x)) round = t;
-          was = { x: taxi.x, z: taxi.z };
-        }
-        gas = false;
-        return { top, half, carry, round };
+        return { top, half };
       });
-      const up = (k) => runs.every((r, i) => i === 0 || (k === 'top' ? r[k] > runs[i - 1][k] : r[k] < runs[i - 1][k]));
-      check('garage parts: a fitted car is faster, quicker off the line and turns harder', up('top') && up('half') && up('round') && runs[1].carry < runs[0].carry,
-        runs.map((r) => `${r.top.toFixed(1)}u/s ${r.half?.toFixed(2)}s round in ${r.round?.toFixed(2)}s, ${r.carry.toFixed(1)}u`).join(' | '));
+      const [stock, fitted] = runs;
+      check('garage parts: a fitted car is faster and quicker off the line', fitted.top > stock.top && fitted.half < stock.half,
+        runs.map((r) => `${r.top.toFixed(1)}u/s ${r.half?.toFixed(2)}s`).join(' | '));
+      // The chrome wheels' power slide (`DRIFT_CHARGE`): the longer the handbrake is held through a slide,
+      // the longer and faster the kick, against one kick whatever the hold on stock wheels; and a brake
+      // held down a straight charges nothing.
+      const slide = (slideOn, hold, deg = 90, back = Infinity) => {
+        let push = null;
+        let gas = true;
+        const g = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => push, net,
+          gear: () => gearFor({ tyres: slideOn ? 1 : 0 }), locoSpeed: () => boostCruise(), locoHeld: () => gas && !taxi.braking });
+        g.tune.turnDetent = 0;
+        g.update(STEP);
+        g.place(lineX(0) + 6, lineZ(0), 0);
+        taxi.v = 22;
+        taxi.stalled = false;
+        taxi.braking = false;
+        g.update(STEP);
+        const aim = (d) => {
+          const sv = toScreen(Math.cos(-d * (Math.PI / 180)), -Math.sin(-d * (Math.PI / 180)));
+          push = { dx: sv.x * 34, dy: sv.y * 34, len: 34 };
+        };
+        aim(deg);
+        if (deg) for (let t = 0; t < 0.05; t += STEP) g.update(STEP);
+        taxi.braking = true;
+        let level = 0;
+        for (let t = 0; t < hold; t += STEP) { if (t >= back) aim(0); g.update(STEP); level = Math.max(level, taxi.slideLevel); }
+        taxi.braking = false;
+        let kick = 0;
+        for (let t = 0; t < 0.1; t += STEP) { g.update(STEP); kick = Math.max(kick, g.debug.kick); }
+        return { level, kick, after: taxi.slideLevel };
+      };
+      const holds = [0.3, 0.5, 0.8, 1.3];
+      // The last swings the stick back the other way 0.6 s in: one corner alone is spent before the third step.
+      const wheels = holds.map((h, i) => slide(true, h, 90, i === 3 ? 0.6 : Infinity));
+      const plain = holds.map((h) => slide(false, h));
+      const straight = slide(true, 1.3, 0);
+      check('chrome wheels: a slide held longer charges a longer kick, in three steps',
+        wheels.every((w, i) => w.level === i && w.after === 0 && (i === 0 || w.kick > wheels[i - 1].kick * 1.2)),
+        wheels.map((w, i) => `${holds[i]}s: step ${w.level}, ${w.kick.toFixed(2)}s`).join(' | '));
+      check('...stock wheels pay the one kick however long the hold, and the first step is worth the same',
+        plain.every((p) => p.level === 0 && Math.abs(p.kick - plain[0].kick) < 0.05) && Math.abs(wheels[0].kick - plain[0].kick) < 0.02,
+        plain.map((p) => p.kick.toFixed(2)).join(' '));
+      check('...and a brake held down a straight charges nothing', straight.level === 0, `step ${straight.level}`);
     }
     // The gas pedal: no cruise. Off the pedals it rolls to a stop, the gas takes it to `gasTop`, Loco
     // (a button of its own) on to the top, the brake stops it.

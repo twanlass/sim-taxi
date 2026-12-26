@@ -6,6 +6,7 @@ import {
   kickEnvelope, KICK_TIME, KICK_SCALE, KICK_HOP, MARKER_SHAPE, PIE_SLICES,
 } from '../geometry/diamond.js';
 import { createQuestionMark, ROCK_ANGLE, ROCK_RATE } from '../geometry/questionmark.js';
+import { createRiderGlyph } from '../geometry/riderglyph.js';
 import { createTargetRing, RING_Y } from '../geometry/targetring.js';
 import { PALETTE } from '../palette.js';
 import { RIGHT, BILLBOARD } from './camera.js';
@@ -233,16 +234,35 @@ export function createFareMarker(scene, phase = 0) {
   // Added before `markEmissive` below, which walks the group once at construction.
   group.add(mystery.mesh);
 
+  // A special rider's glyph (geometry/riderglyph.js, game/specialriders.js) stands in the same slot
+  // the question mark does, posed the same way. Built the first time a slot needs that kind, and
+  // kept: the marker is pooled, so each slot ends up holding at most one of each.
+  const glyphs = new Map();
+  let glyph = null;
+  function glyphFor(kind, colour) {
+    if (!glyphs.has(kind)) {
+      const g = createRiderGlyph(kind, colour);
+      g.mesh.name = `glyph-${kind}`;
+      g.mesh.visible = false;
+      group.add(g.mesh);
+      // Late joiners to the glow pass: `markEmissive` below walked the group at construction.
+      markEmissive(g.mesh, 'crystal');
+      glyphs.set(kind, g);
+    }
+    return glyphs.get(kind);
+  }
+
   // The question mark's rock, about world Y on top of the billboard turn.
   const rock = new THREE.Quaternion();
   const WORLD_Y = new THREE.Vector3(0, 1, 0);
-  /** Put the question mark where the crystal is, at the same size, turned to face the camera. */
+  /** Put the question mark (or a glyph) where the crystal is, at the same size, facing the camera. */
   function poseMystery(elapsed) {
-    if (!mystery.mesh.visible) return;
-    mystery.mesh.position.copy(diamond.mesh.position);
-    mystery.mesh.scale.copy(diamond.mesh.scale);
+    const shown = mystery.mesh.visible ? mystery.mesh : glyph?.mesh.visible ? glyph.mesh : null;
+    if (!shown) return;
+    shown.position.copy(diamond.mesh.position);
+    shown.scale.copy(diamond.mesh.scale);
     rock.setFromAxisAngle(WORLD_Y, Math.sin((elapsed + phase) * ROCK_RATE) * ROCK_ANGLE);
-    mystery.mesh.quaternion.multiplyQuaternions(rock, BILLBOARD);
+    shown.quaternion.multiplyQuaternions(rock, BILLBOARD);
   }
 
   scene.add(group);
@@ -279,6 +299,9 @@ export function createFareMarker(scene, phase = 0) {
   let level = URGENCY_SEGMENTS;
   // A VIP marker never speaks the urgency scale — see setUrgency and showAt below.
   let vipMarked = false;
+  // A special rider's fixed hue (game/specialriders.js), or null. Locks the crystal and disc out of
+  // the urgency scale the way `vipMarked` does — and the disc wears it.
+  let fixedHue = null;
   // A robo-taxi has locked on to this rider (Arcade's rider race): the disc wears the robot's cyan
   // instead of the clock's hue, and the crystal keeps the clock. One mark that changes colour rather
   // than a second ring stacked round it (Tyler, 2026-11-26: "duplicative").
@@ -347,7 +370,7 @@ export function createFareMarker(scene, phase = 0) {
     // A VIP's crystal and disc stay their fixed purple rather than cycling the ordinary green-to-red
     // scale — one colour language per marker, not two fighting for the same rider. The panic pulse
     // (a shared scale cue, not a colour) still carries urgency for it.
-    if (vipMarked) return;
+    if (vipMarked || fixedHue) return;
     const colour = fareColor(next);
     // A claimed rider's pie and disc are the robot's cyan, whatever the clock says (`setClaimed`).
     if (!claimed) {
@@ -367,7 +390,7 @@ export function createFareMarker(scene, phase = 0) {
   function setFill(fraction) {
     // A VIP's crystal doesn't drain either — see setUrgency. It stays the solid, full purple gem
     // it opened as for its whole life on the board; the panic pulse carries urgency for it instead.
-    if (vipMarked) return;
+    if (vipMarked || fixedHue) return;
     diamond.setFill(fraction);
     const now = slicesIn(fraction);
     if (slices !== null && now < slices && now > 0 && SLICE_PULSE && !reducedMotion?.matches) {
@@ -402,7 +425,7 @@ export function createFareMarker(scene, phase = 0) {
      * reads off its slices; only its urgency hue gives way. See `claimed`.
      */
     setClaimed(on) {
-      if (on === claimed || vipMarked) return;
+      if (on === claimed || vipMarked || fixedHue) return;
       claimed = on;
       const colour = on ? PALETTE.roboGlow : fareColor(level);
       ring.setColor(colour);
@@ -413,6 +436,8 @@ export function createFareMarker(scene, phase = 0) {
     isVip: () => vipMarked,
     /** The VIP's question mark, shown in the crystal's place — for the headless tools. */
     mystery: mystery.mesh,
+    /** The special rider's glyph mesh while one is shown, else null — for the headless tools. */
+    glyphMesh: () => (glyph?.mesh.visible ? glyph.mesh : null),
     setUrgency,
     setFill,
     /** What the crystal is showing, for tools with no GL context to read it back from. */
@@ -479,20 +504,29 @@ export function createFareMarker(scene, phase = 0) {
      * snapshots its live list before it refills, so a marker shown here is not updated until the
      * next frame, and shot mode never gets one.
      */
-    showAt(nextLevel, x, z, vip = false, backgrounded = false, quest = false) {
+    showAt(nextLevel, x, z, vip = false, backgrounded = false, quest = false, special = null) {
       // Straight to the opening colour with no kick: a marker that pops the moment it appears is
       // announcing a change that hasn't happened. A VIP opens straight into its fixed purple
       // instead of the urgency scale's top level — see setUrgency.
       level = nextLevel;
       vipMarked = vip;
       claimed = false;
-      const openColour = fareColor(nextLevel, vip);
+      // `special` is `{ glyph, colour }` (game/specialriders.js `markOf`): the glyph stands in the
+      // crystal's slot and both it and the disc wear the fixed hue, for the life of the fare.
+      fixedHue = special?.colour ?? null;
+      const openColour = fixedHue ?? fareColor(nextLevel, vip);
       diamond.setColor(openColour);
       ring.setColor(openColour);
+      if (glyph) glyph.mesh.visible = false;
+      glyph = special ? glyphFor(special.glyph, special.colour) : null;
+      if (glyph) {
+        glyph.setColor(special.colour);
+        glyph.mesh.visible = true;
+      }
       // One or the other, never both — see the header. Neither for a `quest` rider (the bank's):
       // main.js stands the purple side-quest "!" over them instead, and the crystal turns up only
       // when it has a trip to time, at `beginTransfer`.
-      diamond.mesh.visible = !vip && !quest;
+      diamond.mesh.visible = !vip && !quest && !glyph;
       mystery.mesh.visible = vip;
       // Full, whatever the level says. A rider appears with their whole clock, and the first tick
       // is a frame away — a crystal that drew empty for that frame would flash the wrong news. A
@@ -514,6 +548,7 @@ export function createFareMarker(scene, phase = 0) {
       // gets one.
       diamond.setHighlight(0);
       mystery.setHighlight(0);
+      glyph?.setHighlight(0);
       transferAt = null;
       transferPending = false;
       refuseAt = null;
@@ -571,7 +606,8 @@ export function createFareMarker(scene, phase = 0) {
       shift.set(0, 0, 0);
       group.scale.setScalar(1);
       // A quest rider's crystal was hidden on the kerb; the clock it carries is real from here.
-      if (!mystery.mesh.visible) diamond.mesh.visible = true;
+      // A special rider's glyph rides to the roof in the crystal's place, as the question mark does.
+      if (!mystery.mesh.visible && !glyph?.mesh.visible) diamond.mesh.visible = true;
       // The kerb corner is no longer where this fare is, so the disc pulls back into its own centre
       // as the drop-off's grows out of *its* one (fares.js, beginRide). Switching one off on the
       // frame the other switched on read as two unrelated events; two discs moving in opposite
@@ -683,6 +719,7 @@ export function createFareMarker(scene, phase = 0) {
       // burning.
       diamond.setHighlight(glow);
       mystery.setHighlight(glow);
+      glyph?.setHighlight(glow);
 
       if (refusePending) {
         refuseAt = elapsed;

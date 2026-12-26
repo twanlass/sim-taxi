@@ -489,6 +489,8 @@ export function streetParts(T = STREET) {
     // What an open lid shows: the dark under it, a hair over the seam's own.
     opening: (end) => paint(seamGeometry(T, lidShape(T, end), 0.016), 'taxiTrim'),
     hingeX: (end) => end * lidShape(T, end).x0,
+    /** A point `out` off the hood, `q` along it from the windshield: over the top, round the nose and down. */
+    hoodSkin: (q, z, out) => lidShape(T, 1).surface(q, z, out),
     wheel,
     wheelR: (level) => (level ? T.wheelR : T.stockR),
     wheelZ: HALF_W + T.proud - T.tread / 2,

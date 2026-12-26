@@ -710,10 +710,43 @@ export const PALETTE = {
   taxiTrim: '#2B2B30',
   // What the garage bolts on (geometry/taxiparts.js). The iron is a step lighter than the tyres, or
   // the bar and the wheels under it are one black lump.
+  partSteel: '#A9ADB6', // the plates the glove and the magnet are bolted down by
   partIron: '#3B3E45',
   partChromeWarm: '#FFD9AE', // what the street taxi's chrome leans toward, against the sky it mirrors
   partBlock: '#8B9097',
   partRed: '#D5281F',
+  // The chrome wheels' power slide, a colour a step (game/slidesparks.js): the kart racers' own order.
+  slideCharge1: '#0A78FF',
+  slideCharge2: '#FF6A00',
+  slideCharge3: '#FF1FA8',
+  magnetZap: '#8FE3FF', // the arc between the rider magnet's tips; the bloom takes its middle to white
+  // The shop's roof parts (geometry/rooftoys.js).
+  gooseBody: '#FFFFFF',
+  gooseWing: '#DDDDE2',
+  gooseBill: '#F28A1E',
+  gooseEye: '#1D1D22',
+  gooseBrow: '#A9A9B6',
+  gooseNail: '#7A3A12', // the hard tip of the bill, the nostrils and the line of the mouth
+  gooseMouth: '#8E2436',
+  gooseTongue: '#F07C86',
+  discoBright: '#FFFFFF',
+  discoSilver: '#C3CBD6',
+  discoDark: '#7F8AA0',
+  discoPink: '#FF5FC4',
+  discoBlue: '#4FC3FF',
+  discoGold: '#FFC94A',
+  discoGreen: '#5CF08B',
+  // What the ball's tiles see of the street (geometry/mirrorball.js): deeper than the real thing, since a
+  // tile next to a white one is what makes it flash.
+  discoGrout: '#14161C',
+  discoHaze: '#F4EFE4',
+  discoRoad: '#59606C',
+  discoWallA: '#C98A5E',
+  discoWallB: '#5E6E8C',
+  discoWallC: '#E3CFA8',
+  sombreroStraw: '#E2B45C',
+  sombreroRed: '#D2382B',
+  sombreroGreen: '#2F9E5B',
   partGold: '#E0A93A',
   partFog: '#FFE9A8',
   partTail: '#B3231C',
@@ -728,6 +761,7 @@ export const PALETTE = {
   // the roof is a sign. The core is a lemon rather than `taxiBody` so it does not merge into the
   // board it sits against.
   signFlameOuter: '#E23A22',
+  airStream: '#F6FBFF',  // the air behind a rider leaving by the ejector seat
   signFlameMid: '#FF8A1C',
   signFlameCore: '#FFE14D',
   // The ghost outline traced where the taxi is hidden behind a building — see
@@ -757,6 +791,20 @@ export const PALETTE = {
   // pale sky or a dark road, and the grawlix inside it. The text is a whisker off pure white, which
   // belongs to the waiting rider and nothing else (see `passenger`) — at this size the difference is
   // invisible and the rule stays intact.
+  // The special riders' glyphs and their discs (geometry/riderglyph.js, game/specialriders.js).
+  // Fixed hues outside everything above for the `vip` reason — a special rider has no clock to
+  // report — and outside each other, because the shape says *what* and the hue has to say
+  // "not an ordinary rider" from across the board: a group's blue, a thrill seeker's hot pink, a
+  // celebrity's gold. The gold sits warmer and deeper than the taxi's yellow so the two never
+  // read as one thing when the star rides the roof.
+  specialGroup: '#3D7BFF',
+  specialThrill: '#FF3D9A',
+  specialCeleb: '#FFB020',
+  // The celebrity's photographers (game/paparazzi.js): black cars, the darkest paint on the road
+  // but lifted off pure black so the body still shades and the gloss has something to sit on.
+  paparazziBody: '#1C1E23',
+  // Their camera flashes: the glint's star in a cold white, a flashgun rather than the sun.
+  paparazziFlash: '#F2F6FF',
   curseText: '#F6F2FA',
   curseRim: '#241C2E',
 

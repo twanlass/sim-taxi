@@ -137,6 +137,8 @@ export function createSpotter({ onMoment }) {
 
       for (const car of cars) {
         if (car === taxi || car.isTaxi || car.crashed) continue;
+        // Thrown clear by the boxing glove (game/tumble.js): it was hit, whatever the gap says.
+        if (car.gloved) { near.delete(car); continue; }
         const pass = near.get(car);
         const far = Math.abs(car.x - taxi.x) > NEAR_REACH || Math.abs(car.z - taxi.z) > NEAR_REACH;
         if (far && !pass) continue;

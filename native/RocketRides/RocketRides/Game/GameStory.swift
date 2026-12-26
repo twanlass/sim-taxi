@@ -201,7 +201,10 @@ final class StoryWire {
                    onRammed: { [unowned self] cop in self.onPatrolRammed?(cop) },
                    onLost: { _ in }, onHid: { _ in })
         }
-        for (k, p) in patrols.enumerated() { p.state.cooldown += Double(k) * 12 }
+        for (k, p) in patrols.enumerated() {
+            p.state.cooldown += Double(k) * 12
+            p.slip = { [unowned self] in self.game.parts?.owned.gear().slip ?? 1 }   // the chameleon paint
+        }
         guard let story, let bank = story["bank"] as? [String: Any], let door = bank["door"] as? [String: Double] else {
             print("[native] story.json is not in the bundle: no robbery (run tools/storystate.mjs)")
             buildRace(story)
@@ -304,7 +307,12 @@ final class StoryWire {
     func storyOnly() -> Bool { flow?.storyOnlyEvents() ?? false }
     /// `getaway()` (L2108).
     func getaway() -> Bool { robbery?.state.active ?? false }
-    private func patrolOut(_ k: Int) -> Bool { k < Difficulty.patrolCount() || patrols[k].state.phase != "off" }
+    /// Timed shifts set their own count, by shift (`patrolsFor`).
+    private func patrolsOut() -> Int {
+        if let w = flow?.wavesForFares(), w.timed { return patrolsFor(w.state.wave) }
+        return Difficulty.patrolCount()
+    }
+    private func patrolOut(_ k: Int) -> Bool { k < patrolsOut() || patrols[k].state.phase != "off" }
     /// `patrol.busy`.
     func patrolBusy() -> Bool { patrols.contains { $0.busy() } }
     /// `patrol.state`: the busy patrol's, else the first's.
@@ -775,8 +783,7 @@ final class StoryWire {
             camera.kickShake(0.5)
             if let fx = game.fx {                            // L3780-3786: all four tyres' rubber, the bark of flame
                 fx.taxiFx.stampAllRubber(taxi)
-                let p = taxiTailpipe(taxi)
-                fx.flames.burst(p.x, p.y, p.z, p.yaw)
+                fx.flames.bark(taxi)
             }
         case "fishtail":
             cue(.haptic("snap"))

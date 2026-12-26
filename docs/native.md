@@ -629,9 +629,8 @@ the names; an old kit leaves the parts undrawn and logs what it lacks.
 - **The patrol's part of the hooks is wired**: `CrashWire.bumped` hands the other car to
   `story.copBumped` (main.js L4143 `patrol.rammed`) before the boost cut, and `story.onPatrolRammed`
   is `collisions.strike` (Game.swift); storytrace's `patrol-rammed` covers it. The **robo-taxis'**
-  part is not ported, and need not be on the default path: every day in days.js is `robo: false`,
-  Arcade keeps them out unless `?arcaderobos=classic` or `?robotaxi=soon`, and `shareOn()` needs
-  the rider race, which is Arcade's.
+  part is `robotaxis.disable`, called beside it while `shareOn()` holds: see "The robo-taxis in
+  Arcade's shifts" below.
 - **The `dust` kit node is baked hidden** like the crash pools (`skipWhenEmpty` caught it empty);
   `GameFx.pose` shows it once, with `spray`, `sparks`, `flames` and `leaves`, and the renderer skips
   a pool whose count is 0, which is the web's skip. The snowplow's spray is a second `createDust`,
@@ -688,6 +687,7 @@ each a Swift file of the same name in `Game/`, each traced against the web to ze
 | `game/boxspill.js` + `geometry/truckdoors.js` | `BoxSpill.swift` (+ `Crate.swift`) | 117 992 | 2.8e-14 | 1.1e-16 |
 | `game/fire.js` (seven fires, the engine, a rain-out) | `Fire.swift` | 390 315 | 0 | 1.9e-6 |
 | `game/garbage.js` (the round, two wrecks, every lane shut) | `Garbage.swift` | 849 773 | 8.9e-16 | 3.8e-6 |
+| `game/robotaxi.js` (shifts 3 to 8, 17 rams, 3 wrecks) | `RoboTaxis.swift` | 899 394 | 2.8e-13 | 3.8e-6 |
 
 Node and pool diffs are float32 (the kit's precision); the tolerance is 1e-9 for state and 1e-5 for
 nodes and pools. The knock-over props (`game/streetprops.js`) came in on the integration line as
@@ -1004,8 +1004,8 @@ The errands' sounds are wired with them (`Game/Errands.swift`): the drive-throug
 the radio's duck (`GameAudio.driveThruSpeaker`, from `GameSound.frame`), the `burger` buzz (the
 burger and the fill), `pick` (a stop taken, by tap or by driving in), `parcel-in` and `parcel-out`.
 
-**Not done.** The robo-taxis' sounds and `dry` (Joystick mode's tank is bottomless) wait on
-systems the app does not run; the city's entrance `spawn` likewise (no entrance
+**Not done.** `dry` (Joystick mode's tank is bottomless) waits on
+a system the app does not run; the city's entrance `spawn` likewise (no entrance
 wave). The walk-out's `perfect-lost` waits on `combo.walkout`, which nothing calls yet. Not heard on a
 phone (the simulator's output is not the phone's 256-frame session, which `LEAD` is sized against);
 haptics need a real phone (the Simulator has no Taptic Engine: `-soundlog` is the only way to see
@@ -1667,14 +1667,15 @@ wraps them as `GuestTapeNode`s and hands the tape the taxi's tree plus each root
 `traffic.drawnRoots` order, asked every sample, so a guest dressed mid-run is taped from its first
 frame. The replay writes the owners' state, their `pose()` draws it, `Tape.restore` puts the live
 frame back. `SnowDay` keeps the plow shell's visibility as its own state (`shellShown`) for this;
-`Plow.beaconVisible` is settable. The robotaxis (game/robotaxi.js) are not ported, so not taped.
+`Plow.beaconVisible` is settable. The robo-taxis are taped the same way
+(`RoboTaxi.tapeParts`: the shell, the wheels, the door).
 
 | What | Decision | How proven |
 |---|---|---|
 | The garbage truck's, fire engine's and plow's wrecks | Ported (drawn by the live group, as the racer's) | `tools/crashtrace/guestwreck.mjs` (below); sheet row 1 |
 | The guests on the replay's tape | Ported (the racer, the three trucks, the cruisers' loose shells) | crashtrace `guestwreck`; sheet row 2 |
 | The ambient cars, trucks and police cars on the tape | Already taped (the traffic's pools) | crashtrace `replay` (unchanged) |
-| The robotaxis | Not ported at all, so not taped | — |
+| The robo-taxis | Ported with game/robotaxi.js | streettrace `robotaxi` (the wreck's pose); the tape itself has no trace |
 
 **Motion.** `node tools/crashtrace.mjs guestwreck`, `tools/crashtrace/build.sh GuestWreck`: the
 tape handed a live roots set (the taxi's group, then a guest truck's group added at frame 40 as
@@ -2281,8 +2282,8 @@ web does by default.
   alpha (`CarGhosts.pose`, every frame, which also overrides the guest-wreck painter's hand-back).
 - **Approximated**: the worn patrol cruiser is drawn in the traffic pools in the app
   (`GameStory`'s `writeAmbient`), not as a skin group, so it is outlined from the car pool in
-  `policeGhost` blue: the hull and its wheels, but not the siren housing. Robo-taxis are not
-  ported, so neither are their outlines.
+  `policeGhost` blue: the hull and its wheels, but not the siren housing. A robo-taxi is
+  outlined at any distance, as on the web.
 - **The racer's plume** (`GameFx.racerFlame`, a second `LocoFlame` named `racer-flame`, back
   `CAR_LEN / 2 + 0.05`; main.js L3026, L10285): on while the racer is racing above
   `RACER_FLAME_SPEED` (12.75).
@@ -2688,6 +2689,9 @@ clone could not resolve the older commits.
 | `Game/IrisOut.swift` | `src/game/iris.js` | c0e48ea1 |
 | `Game/HitCue.swift` | `src/game/hitcue.js` | 7019369e |
 | `Game/TaxiDamage.swift`, `TaxiDamageRig.swift` | `src/game/taxidamage.js`, `src/geometry/damage.js`, `src/geometry/taxi.js` (`buildDamage`) | f18cf74e |
+| `Game/GarageVisit.swift`, `Platform/GarageShop.swift`, `Data/garage.html` | `src/game/garageshop.js`, `src/garage/` | f3dcb872 |
+| `Game/TaxiParts.swift`, `Game/TaxiMesh.swift` (`wear`), `tools/kit.mjs` (the fitted parts) | `src/geometry/taxiparts.js`, `src/geometry/streettaxi.js`, `src/geometry/taxi.js` (`setParts`) | f3dcb872 |
+| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Goose.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/sparkles.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js` | 9cf009d1 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
 | `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, `sendFor*`, the depot run's and the lots' hooks (L1669-1855), the picker's errand branches and `claims`, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
@@ -3060,3 +3064,179 @@ and would draw standing. `tools/kitgraft.mjs --names turf,turf-tracks` loads the
 run, dumps just those two pools and grafts them under a visible `graft-turf` group in the committed
 kit; the next full bake carries them the ordinary way (`turf-tracks` is in bake.mjs `MOVES_LATER`).
 `graft` moved from kit.mjs to rrsc.mjs for it. Ported in the cloud, **uncompiled**.
+
+## The Joystick drift on ice (port of #1002)
+
+`FreeDrive.swift` slides the way `driftIce` does ([gameplay.md](gameplay.md)): the course comes round to
+the stick, the nose hangs inside it, a tap of the brake is only a brake, and a graze runs on along the
+wall. The handbrake it replaced (`driftHoldGrip`) is gone rather than kept behind a switch, and `catchTop`
+is not ported, being 1 by default. The web's `DRIFT_LEAD` is `BRAKE_LEAD` here: `TrafficMoves.swift`
+already has a `DRIFT_LEAD` of its own. All 18 scripts of `tools/freetrace.mjs` match the web to 1e-8,
+**compiled on Linux** (below), not yet on a phone.
+
+## Timed shifts and the one Play (port of #988)
+
+`Waves(timed: true)` is the app's Arcade: `Waves.swift`, the buzzer in `FareSystem.update`, the clock and the
+"2 more!" warning in `ShiftBar.label` (which the HUD draws from), the patrols by shift. `-wave N` opens on shift
+N, unranked. The title has one Play (`Days.modeAtBoot`); launching with `-story classic` brings Story back.
+`errand` holds the break's countdown while the garage has the taxi. Not here: the break events, so off duty is
+the garage and the clock. `tools/faretrace.mjs` runs five timed scenarios, with a missed quota and a last ride in
+them, and they match. Its driver had been stuck at the first junction since #964 (a lane shorter than its step
+handed the car back one), so the older scenarios say something again too: they showed the app keeping
+fractions of a second on Story's rider clocks, now whole seconds as the web's. What still differs is the
+boarding figure by 0.006, which is the new taxi body's door.
+
+## The cash pile (port of #999) and the candy cane route (port of #998)
+
+`CashStack.swift` is the pile's motion and projection, answering with flat strips; `CashStackView.swift` draws
+them in a SwiftUI `Canvas`, once beside the counter and once over the whole screen for the notes in the air. It is
+fed the game's clock from `GameBridge`, so it holds with the game. 2,404 frames of the motion match the web to 0.01 of
+a pixel, **compiled on Linux**; the drawing has not been compiled. `=side` is not ported.
+
+The candy cane is `RouteLine.setCandy`, on while `fares.job()` is Santa: `uCandy` rides in `pond.z` to the band's
+branch in Shaders.metal, and `Renderer.additive` swaps the band's draw to its `normal` twin, built with the others at
+boot. Every band carries `pinch` in the colour's third channel now, so the arrowheads cross a bend unbroken too. The manhole
+covers' drop under the band is geometry and arrives with the next bake. `-candycane classic` paints him the clock's
+colour. The shader is **uncompiled**.
+
+## Compiling the logic in the cloud
+
+A cloud container has no Xcode, but everything without UIKit or Metal in it compiles there with Swift's own
+Linux toolchain and a small stand-in for `simd` (`tools/linux/simd.swift`). The toolchain comes out of the
+official `swift:6.0-noble` image on Docker's registry; `tools/linux/get-swift.py` fetches and unpacks it to
+`/opt/swiftroot`, and `tools/linux/env.sh` builds the stand-in. Then a trace tool's `build.sh` command runs
+with `-I /tmp/swx -L /tmp/swx -lsimd` added; `tools/linux/build-faretrace.sh` is the fare loop's, on the files
+that do without the renderer.
+
+## The robo-taxis in Arcade's shifts (port of #993)
+
+`Game/RoboTaxis.swift` is game/robotaxi.js: from shift 4 (`SHIFT_ROBOS`, `shiftRobos`) one more is out
+each shift up to four, quicker and shorter at the kerb. Each hunts a waiting rider by road distance,
+claims them, boards, drives them to their drop-off and pays nobody. Nobody is taken off duty.
+
+- **The ram**: `CrashWire` calls `disable` on a robo-taxi the taxi hits: it stands down ten seconds with
+  its lamps blinking orange, and a rider aboard pops out onto the nearest free kerb
+  (`FareSystem.robotSpill`, `Fare.spilled`). A wreck spills them too. Picking that rider up, or one a
+  robo-taxi had claimed, is the `snatch` combo.
+- **Drawn**: the pod's skin with its gull-wing door, ball tyres and lamps, the cyan pie over an occupied
+  one, the thin cyan route lines (`Game.updateRoboLines`, copies of the kit's `route-line`), the claimed
+  rider's cyan disc, pie and off-screen pointer (`Game.pointerColour`), the sparks, the ghost outline.
+- **The fourth pod** is a copy (`KitNode.clone`): the committed kit has three, baked before #993. The next
+  full bake brings the fourth and the copying stops on its own. **Nothing new needs baking.**
+- **The belly band's trace** is a shader effect of its own (`EFFECT_ROBO_BAND`). The web reads it off an
+  `aTrace` attribute the kit does not carry, so the app derives it from the vertex's x and z, within 0.013
+  of a lap of the web's.
+- **Debug**: `-robotaxi soon` brings them on from the start, and `-crashguest robo` stages a wreck with one.
+- **Not ported**: the claim ring on the road (the rider race never draws it) and the first-lock
+  follow-cam's half-a-block spawn (`?lockbeat=classic`, off by default).
+
+**Proof**: `native/RocketRides/tools/streettrace/run.sh robotaxi`, the real traffic and the real fare
+board through shifts 3 to 8 and back to 5. Over 385 seconds: 16 riders stolen, 5 delivered,
+11 spilled, 17 rams and 3 wrecks; 899 394 lines, state 2.8e-13, nodes 3.8e-6. The harness put the web in the
+old taxi body (`tools/streettrace/oldtaxi.mjs`), because the app did not have the garage's street body then
+and its riders walk to a back door 0.1 further back.
+
+**Uncompiled**: the shader, `GameBridge.swift` and the renderer's side; the logic is compiled and traced in
+the cloud. Not seen on screen.
+
+## The street taxi and its parts (port of #984)
+
+The app draws the taxi from the kit by node name, so the new body itself is a **bake**: `src/geometry/taxi.js`
+names every piece that moves (`taxi-hood-lid`, `taxi-boot-lid`, `taxi-door-left/right`), and `tools/kit.mjs`
+fits the garage's parts once (`__taxi.traffic.setTaxiParts`) so their meshes are built, adds the bonnet with
+the motor's hole in it as `taxi-bonnet-cut`, and takes them off again. The bake carries `taxi-part-bar`,
+`taxi-part-motor` and the four `taxi-part-wheel-*` hidden. `KitNodeData.bodyCount` is where the painted
+panels end and the grilles, rubbers and lamps begin in `taxi-shell`.
+
+**One call fits them: `Game.setTaxiFit(TaxiFit(bar:engine:tyres:cham:))`.** It sets what the parts look like
+and nothing about how the taxi drives:
+
+- `Game/TaxiParts.swift` (`TaxiPartsRig`) shows and hides the nodes, folds the stock wheels away under the
+  chrome ones, and rolls those with the road.
+- Bumpers under a ram bar do not come loose, the bonnet that crumples is the cut one while the motor is in,
+  and Loco burns out of both side pipes (`Car.sidePipes`, `Flames.bark`).
+- **Chameleon paint is a colour rewrite on the CPU, not a shader.** The coat's facet normal and hue are read
+  off the baked mesh once, and `Renderer.patchColors` replaces the vertex colours of the five painted meshes
+  when the taxi has turned 0.06 rad, as the web does. Nothing in `Shaders.metal` changed, so the A10X
+  pipeline archive is still good.
+- The move cards' stand-in taxi (`TaxiMesh.wear`) and the repair clip wear the same parts.
+- With the bar on the nose reaches 2.55 rather than 2.30 (`Car.noseReach`), and `standBack` parks the taxi
+  that much further from the shut garage door.
+
+The Loco kick's bark is felt at the press, the race's rocket start and the drift and spin kicks, as on the
+web; the app used to bark at the race start alone.
+
+**It needs a new `kit.bin`.** Against the old one the lids and doors are missing and the damage rig's hinges
+sit where the new body has them. Checked in the cloud against the web's modules: `crashtrace taxidamage`,
+`crashtrace taxipaint` (exact), `ambienttrace locoflame`, `ambienttrace flames` and the whole `openingtrace`
+(12,743 frames). `App.swift` and `Renderer.swift` cannot be compiled there.
+
+Not drawn in the app, before or after this: the paint chips (`TaxiDamageRig.wear`) and the hit flash.
+
+## The garage shop (port of #984)
+
+**The room is the web's own page in a web view, not a Metal port.** It is 5,700 lines of its own lights,
+toolchest, invoice and tweens that the game never draws, and a second renderer for it would be drift from
+the first day. `node tools/garagebundle.mjs` builds `/garage/` into one file, `Data/garage.html` (1.45 MB,
+script, styles, fonts and pictures inside), with a few lines that turn `window.garage.open`'s hooks into
+messages. **Run it after any change to `src/garage/` and commit the file**: Xcode Cloud has no Node.
+
+- `Platform/GarageShop.swift` is game/garageshop.js with a `WKWebView` for the frame: warmed under the game
+  as the taxi turns in, brought over the whole window at the shut door, thrown away after the visit as the
+  web does on a phone. A page that has not come in 20 s, or whose process dies before it opens, sells the
+  repair and lets the car out; one that dies later ends the visit with what was paid for.
+- `Game/GarageVisit.swift` is what passes between them, and `Errands.shop` is main.js `onShop`.
+- **`Game.shopStock` is the switch.** Whoever has the taxi's parts sets it (closures over
+  `Game/Upgrades.swift`). With none, or on the Apple TV, which has no WebKit, a visit is the flat repair as
+  before. With one, an undamaged taxi may drive in, the door waits until the car has been clear of it
+  (`garageLeft`), and a tap on the garage still only answers a damaged one.
+- While the player is inside, `Game.shopOpen` holds the sim and the renderer both, and the radio ducks.
+- What the garage takes comes out of banked cash first and then the till, and `invested` counts it back into
+  the day's target, the score and the card (`RunFares.earned`).
+- The dice wait for the app: `onReroll` answers with a promise here, which the page awaits.
+- `ShopStock.flat` puts one price on everything, for the $1 switch.
+
+`openingtrace` drives a visit through the shop on both sides. The page ran a whole visit (dice, a purchase,
+leaving) in headless Chromium against a stand-in for the message handler. `GarageShop.swift` and
+`App.swift` have **never been compiled**, and the load time and memory on a phone are not measured:
+`[garage] built in … ms` in the log is the first one.
+
+## The rest of the shop's parts (port of #995)
+
+The glove, the rider magnet, the ejector seat, the goose, the disco ball and the sombrero, and what all ten
+parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
+`all`) puts them on without a visit, as `?parts=` does on the web.
+
+| Web | App |
+|---|---|
+| `game/upgrades.js` | `Upgrades.swift` (`TaxiParts`, prices, the offer) |
+| `geometry/taxi.js` `buildUpgrades`, `geometry/flex.js`, the parts' numbers | `PartsRig.swift` (the pose, no kit), `PartsMesh.swift` (onto the nodes) |
+| `game/streetparts.js`, `game/tumble.js` | `StreetParts.swift`, `Tumble.swift` |
+| `game/{magnet,ejector,riderfall,goose,squawk,slidesparks}.js`, `game/{disco,sparkles}.js` | a file each, `Disco.swift` for the last two |
+| `geometry/mirrorball.js` | `MirrorBall` in `PartsMesh.swift` |
+| `main.js`'s wiring | `PartsWire.swift` |
+
+**One call when a part changes: `game.parts?.wear()`,** after changing `game.parts!.owned` (a `TaxiParts`). It
+calls `setTaxiFit` for the four looks above and hands the rest to the rig, the collisions and the drive.
+
+- **The two coils and the goose's neck are bent on the CPU.** The kit holds them straight, and each frame's shape
+  goes to the renderer as a `TaxiPatch` with positions and normals.
+- **The mirror ball is a color rewrite, not a shader.** A tile is flat and the camera never turns, so a tile is
+  one color. A new case in `Shaders.metal` would also turn away the 2017 Apple TV's stored pipelines. The web
+  writes those colors past the grade; here they go through it.
+- **An arc is eight nodes.** The web draws a run of one geometry's index; `tools/kit.mjs` cuts each arc into
+  `taxi-magnet-zap-0...7` and `taxi-magnet-beam-0...7`, one shown at a time.
+- **There are four sombreros,** because a node cannot change parents: on the roof, the goose, the ball and
+  the ejector seat.
+- **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
+  The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
+  ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
+- The ball's stars are clones of the fender's glint quad.
+
+Not here: a celebrity's photographers, whom the web's goose also stuns, since special riders are not in the
+app. The goose is silent on both until there are recordings.
+
+**It needs a new `kit.bin`.** Without one the log says which nodes are missing, and the parts work unseen.
+`tools/partstrace.mjs` runs eight scripted drives on both and compares every number the parts draw from; see
+the head of that file for the two commands. 2026-12-25: 18,300 lines each, the same to the sixth decimal but
+for a car the glove has sent rolling, which drifts apart by up to 0.003 units.

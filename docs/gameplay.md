@@ -871,12 +871,13 @@ grown past the shoulders with a bedroll wider than the head it was invisible at 
 
 ## The week
 
-**The title has two ways in** (Tyler, 2026-11-04): **Story** plays the week below, and **Arcade** is
-the endless run — no clock, no target, ended only by a wreck, a bust or the rating, ranked on the
-endless score table. The pick is remembered on the device (`simtaxi.mode`), so Play again plays the
-same mode (`chooseMode` in main.js). Demo mode keeps the one Play. `?modes=classic` is the one Play.
-In the iOS app, an Arcade run's cash also goes to a Game Center leaderboard, all-time, opened from
-**Scores** on the title menu ([ios.md](ios.md#game-center)).
+**Story is off the title** (Tyler, 2026-12-25): the menu has one **Play**, and it is Arcade's
+[shifts](#survival-waves), ended by a missed quota, a wreck or a bust and ranked on the endless score
+table (`modeAtBoot` in `game/days.js`). The dispatch story before the first run stays. `?story=classic`
+brings back the two ways in, **Story** (the week below) and **Arcade**, with the pick remembered on the
+device (`simtaxi.mode`), and `?day=mon` plays that day of Story. The week's code goes once the shifts
+have proved themselves. In the iOS app, an Arcade run's cash also goes to a Game Center leaderboard,
+all-time, opened from **Scores** on the title menu ([ios.md](ios.md#game-center)).
 
 **The game is a week of days, and each day is one shift** (`game/days.js`, Tyler, 2026-10-31). A
 day has its own clock, an **earnings target**, a floor on [the difficulty ramp](difficulty.md)
@@ -3045,7 +3046,7 @@ what decides it is how long each rider will wait and which ones a robot is alrea
 only, and all of it off under `?riders=classic`. The robo-taxi parts below (lock-ons, the camera
 tour, Snatched!, the hidden ride share) sleep while Arcade has no robo-taxis, which is the default
 since 2026-12-05 ([robo-taxis](#robo-taxis), `?arcaderobos=classic`). **Arcade has no bank robbery and no street race either** (Tyler, 2026-12-05: "these should
-stay in story mode only"): no bank rider spawns, so no robbery can start, and the violet racer never
+stay in story mode only") except in the break between timed shifts ([below](#survival-waves)): no bank rider spawns, so no robbery can start, and the violet racer never
 turns up (`storyOnlyEvents` in main.js). Survival waves count only ordinary drop-offs, so nothing in
 them changes. `?arcadeevents=classic` lets both back into Arcade:
 
@@ -3136,15 +3137,65 @@ difficulty tuner that keeps the pressure on and takes into account how the playe
 (Tyler, 2026-12-05: "like a taxi driver has a shift"); the code and this doc keep "wave", because
 Story already uses `shift` for its day clock (`SHIFT_SECONDS`, `#shift-clock`).
 
+**Each shift is timed, and riders have no clocks** (`SHIFT_CLOCK` in game/waves.js, Tyler,
+2026-12-24: "what if instead of riders having urgency, the shift was just timed and you had to
+collect and drop off so many riders in that time period? Like just a global maximizing function").
+A shift is two minutes and a quota (`timedQuotaFor`: 3 in shift 2, then one more a shift). Shift 1 is
+a warm-up: one rider in 45 s (`WARMUP_CLOCK`). Patrol cruisers climb with it (`patrolsFor`: none in
+shift 1, one in shifts 2 and 3, two in 4 and 5, three from 6), in place of the Difficulty mode's count. Nobody on the kerb
+or aboard has a clock, so their pies stay full, nobody walks off and there are no strikes (the
+rings are hidden). The kerb holds three riders, topped up every 3 s (`TIMED_KERB`, `TIMED_GAP`).
+Hitting the quota early does not end the shift: the rest of the clock is for riders over it, which
+pay like any other and show as "+N" on the shift bar, whose label carries the clock. A shift still
+short of its quota in its last 20 s says so: the label turns red, pulses and reads "0:14 · 2 more!"
+(a missed quota ends the run, so it has to be seen coming). At the buzzer the kerb empties; with the quota in, the shift is cleared and the
+break below starts; one short with a rider aboard, that rider is the last ride and their drop-off
+clears it; otherwise the run ends, "Shift Missed!". Shift 1's clock starts on the tutorial fare's
+drop-off. What ends a run: a missed quota, a wreck or a bust. The tuner does not run. Measured with
+`node tools/waves.mjs 12 1.5 timed` (the perfect player taking the nearest rider): at cruise it
+reaches shift 3 (p10 3, p90 4) in a median 6.1 minutes and 9 drop-offs, every run ending on a
+missed quota. The risk it carries: a rider's destination is not shown until they are aboard, so
+with no clocks the kerb choice is mostly "the nearest one", and the skill is all in the driving.
+
+**A finished shift fades to black, counts itself up, then offers the shop** (game/shiftdone.js,
+Tyler, 2026-12-26: "a fade to black though to really like pause the game ... shift complete, count up
+really quickly how much money was earned and fares collected, and then fade back to the game"). The
+sim slows to a stop as the screen goes black, "Shift complete" lands, the shift's fares and what was
+earned since the last one count up in 0.65 s, and the street fades back with the sim picking up. It
+takes 2.65 s in all (`BEATS`) with nothing to press, and the 20 s off duty do not run under it.
+Then a yellow **Shop** button stands bottom centre, between the stick and the
+pedals, for what is left of the break. It cuts through black straight into the
+[garage shop](#the-garage-shop) from anywhere on the map (`jumpToShop` in main.js, `goInside` in
+game/opening.js), and the taxi comes out of the garage door as after any visit, with the rest of the
+break still to run. A rider still aboard comes along. Pressed in mid air, the jump waits for the
+landing. The button is gone once the garage has been visited that break, while a race or a getaway
+has the taxi, and when the next shift starts (`shopOffered`). It works with both thumbs busy: it
+answers pointer events, since iOS sends no click for a third finger. `?shiftdone=classic` is the
+compact card and no button.
+
+**Off duty, the city offers one world event** (game/breakevents.js, Tyler, 2026-12-24: "in between
+shifts, we bring back the world events"). The player drives into the garage (or jumps there with
+the button above), or to
+the event, or neither, while the 20 s count down. The violet racer turns up near the taxi, or the bank
+rider appears on the steps under the purple "!". The order is shuffled once a run and cycled, so
+neither repeats before the other has had a break. The countdown stops while the garage, a race or a
+getaway has the taxi (`errand` in fares.js, `holdBreak` in waves.js), so an event never eats the break
+or the next shift's clock, and what is left of the break runs after it. An event nobody took leaves
+as the shift starts, at no cost. A getaway keeps its own clock and does not count toward the quota; an
+ordinary rider still aboard from the last shift counts toward the next one. Every other time in
+Arcade both stay shut (`eventShut` in main.js). `?breakevents=classic` leaves the breaks empty.
+
+**Under `?timedshift=classic` riders carry the clocks instead**, as follows:
+
 - **A wave is a number of drop-offs** (`quotaFor`: 3, 4, 5 … up to 8; wave 1 counts the tutorial
   fare).
 - **Between waves there is a break** (`BREAK_SECONDS`, 20 s; Tyler, 2026-12-05: "some ui announcing
   when a wave is complete and when the next starts. Maybe a quick cooldown between waves to hit the
   garage and repair or do a quest"). Clearing a wave puts up "Shift 3 done!" as a **compact** day
-  card ("Break time", or "Break · repairs at the garage" while the taxi is damaged): half the day
+  card ("Off duty", or "Off duty · repairs at the garage" while the taxi is damaged): half the day
   card's size, in the top quarter of the screen, letting taps through, because play carries on
   under it (Tyler: the full-size card "covers up like most of the screen"). The shift bar's label
-  counts down "Shift 4 in 14"; no new riders arrive and **every clock on the board holds**, aboard
+  counts down "Off duty · 14" (the player calls the break "off duty", Tyler 2026-12-24); no new riders arrive and **every clock on the board holds**, aboard
   too, so the time is the player's. When it runs out, "Shift 4" and its rider count come up the same
   way. `?wavebreak=classic` is the first cut: a four-second beat with no new riders, the clocks
   running, and a "Shift N" pop.
@@ -3199,6 +3250,54 @@ are ceilings:
 
 Every number is a first guess, for tuning by playing.
 
+### Special riders
+
+**From shift 3 a timed shift brings a special rider** (game/specialriders.js; Tyler, 2026-12-24, on
+the wave game map: rider pick order "has proven to be a hard thing to nail and probably just isn't
+fun. Instead, we're leaning into the chaotic driving experience + special riders that maybe require
+different drive styles"). One a shift, one more every three shifts after (`perShift`), never in a
+shift's first 15 s (`SPECIAL_AFTER`), never two on the board, never the same kind twice running.
+Timed shifts only: Story, `?timedshift=classic` and `?arcade=classic` never see one.
+
+**Each wears a glyph in the pie's place** (geometry/riderglyph.js, Tyler: "We'll need to give them
+meaningful icons so players know what to do"), built like the VIP's question mark: extruded, black
+outlined, billboarded with a slow rock, the plumbob's size. It and the disc under the rider wear a
+fixed hue (`special*` in palette.js), and the glyph rides to the roof at pickup as the pie does.
+
+- **Group fare** (blue heads, one per rider): 2 or 3 friends on one kerb (Tyler: "we'll have 2-3
+  people on the curb waiting"), going to the same place. They board and get out together, the drop-off
+  counts once per rider toward the quota (`waves.delivered({ count })`, and a group aboard on the
+  buzzer can make the last ride), and each pays the trip's price (`partyPay`).
+- **Thrill seeker** (pink lightning bolt): gets in shouting a move ("Drift for me!", "Show me a Big
+  Air!", `THRILL_MOVES`) and keeps the drop-off to themselves until it lands (Tyler: "you have to
+  complete said combo before their dropoff location appears"). Until then there is no ring, no
+  off-screen arrow and no arrival (`fare.veiled`). Landing it (main.js `landCombo` →
+  `fares.moveLanded`) names the drop-off and adds a tip of twice the price (`THRILL_TIP`). After
+  40 s aboard they give up and name it untipped (`THRILL_PATIENCE`), so a ride with no bridge in reach
+  cannot hold the seat for the rest of the shift.
+
+- **Celebrity** (gold star): gets in with photographers on their tail (Tyler: "black cars chasing you
+  and snapping pics (camera flashes)"). Two black cars (game/paparazzi.js) come on off screen a block
+  or more away, 0.4 s and 1.6 s after pickup, and drive at the junction the taxi is heading into,
+  re-planned only when that junction changes. They are guests in traffic like the fire engine: they
+  queue, take reds through a clear street the way a chasing cop does, and can be rammed and wrecked.
+  At 70% of a cop's chase lift (`CHASE_SHARE`) they catch a cruising taxi and lose a boosting one.
+  Within 16 units and on screen they fire camera flashes, the garage glint's star in white
+  (`createStarMaterial`, game/glint.js). Get every car 30 units back, or wrecked, for 2.5 s running
+  (`LOSE_DIST`, `LOSE_TIME`), counting a car only once it has caught up to 20 units or chased for
+  15 s (`CATCH_DIST`, `CATCH_GIVE`; they come on further off than 30, so the first cut paid out
+  before either had been seen), and the celebrity tips 1.5× the fare (`CELEB_TIP`, paid at the
+  drop-off through `fares.tipAboard`). The cars then drive off and leave the road out of frame. Still
+  on your tail at the drop-off means no tip. Unlike a cop, nothing pulls over for them
+  (`car.paparazzi` skips the siren's `clearAhead`).
+
+`?special=group`, `?special=thrill` or `?special=celeb` forces that kind
+on every rider from shift 1 (after the tutorial fare), one at a time, for testing; `?special=off` or
+`?specialriders=classic` turns them off. `node tools/specials.mjs` checks the glyphs, the policy and
+all three rides, the photographers included: they come on, catch a taxi that never boosts on
+a ride of 15 s or more, shoot, are never lost before catching up, pay the tip once shaken off, and
+leave the road after the drop-off.
+
 ### Ride share
 
 **How many robo-taxis are out follows how the player is doing** (game/rideshare.js, Tyler,
@@ -3229,8 +3328,8 @@ still open (Tyler, 2026-11-30: "might just be timed shifts").
   (`PALETTE.roboDown`), a shower of sparks as it goes down and a pop every half second after, the pod
   lurched over onto one side on a spring (twitching at each spark), its route line gone, and its
   claim dropped so that rider is free for the taxi or another robo-taxi, clock running again. A rider
-  already aboard stays aboard and the ride carries on when it comes back up. The taxi's own stall
-  after a ram is the cost.
+  already aboard pops out onto the kerb for the taxi to take ([robo-taxis](#robo-taxis),
+  `?robospill=classic` keeps them riding). The taxi's own stall after a ram is the cost.
 
 Every number is a first guess, for tuning by playing. `?share=classic` is the race without any of it.
 
@@ -3245,11 +3344,27 @@ value.
 The city council's driverless cabs (game/robotaxi.js, body in geometry/robotaxi.js): two of them,
 on the map from the first drop-off, and they **take your riders**. `?robotaxi=classic` turns them
 off; `?robotaxi=soon` brings them on from the start. In Story they stay off the road on every day of the week, because they
-roll out at Monday's buzzer ([the week](#the-week), days.js `robo`). **Arcade has none for now**
-(Tyler, 2026-12-05: "hide robos for now, keep em for story mode"), so its [rider race](#the-rider-race)
-is the kerb of three, their patience and the walk-offs, with no lock-ons, no first-lock camera tour
-and no Snatched!; `?arcaderobos=classic` puts them back as the race had them. `soon` overrides both
-the day and the mode.
+roll out at Monday's buzzer ([the week](#the-week), days.js `robo`). **In Arcade the shifts bring
+them** (Tyler, 2026-12-24: "ramp them + make them more agro as time goes on"): none for the first
+three shifts, one from shift 4, and one more every shift after up to four (`SHIFT_ROBOS`,
+`shiftRobos` in game/robotaxi.js, read off `waves.state.wave` by main.js). Each shift also makes the
+whole fleet keener, the ones already out included: 0.12 more of `ROBO_SPEED` per shift from the
+race's 1.42, capped at 1.8 (an ordinary car's cruise, so they never tailgate traffic), and the
+all-way-stop halt cut by 15% of a car's a shift, down to 40% of it. Going back below shift 4 sends
+them off the road the way a surplus one leaves. `?wave=4` opens Arcade on shift 4 to test them. Off duty, in the break between shifts, they cruise
+and take nobody (`offDuty`), because the break's board belongs to its race or robbery. It is a rule of the shift, never of the taxi. All
+first guesses, for tuning. `?shiftrobos=classic` is Arcade with none, as it was from 2026-12-05;
+`?arcaderobos=classic` is the older race, with them on from the first drop-off. `soon` overrides the
+day and the mode.
+
+**Ram one with a rider in it and the rider pops out** (Tyler, 2026-12-24: "We should have the rider
+pop out so you can steal em"). The rider aboard, or one still climbing in, hops out of the stood-down
+robo-taxi onto the nearest free kerb corner (`robotSpill` in game/fares.js, never their own
+drop-off), on the delivered rider's hop and run, and joins the board once they land (about a second)
+as an ordinary waiting rider on the same trip, same drop-off and price. Whoever gets there first has
+them: the taxi, or another robo-taxi. Picking one up lands **Snatched!** (`fare.spilled`), the same
+half step as beating a lock-on. Writing one off with a rider in it spills them the same way. With
+nowhere free to land them, the rider stays aboard as before. `?robospill=classic` keeps them aboard.
 
 **What one is.** A guest car in traffic wearing a pod with no front or back, drawn at the taxi's
 size (`ROBO_SCALE`, the taxi's 1.18) so it reads as a little minivan rather than a small car: an elongated box with
@@ -5164,30 +5279,36 @@ run. There are no levels.
 | Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing |
 | Ram bar `bar` | useful | half off small hits | $120 |
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $180 |
-| Chrome wheels `tyres` | useful | grip +50%, turning circle −18% | $120 |
-| Boxing glove `glove` | useful | punches cars out of the way | $200, not built |
-| Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $200, not built |
-| Ejector seat `eject` | fun | drop-offs without stopping | $150, not built |
-| Chameleon `cham` | fun | riders wait 25% longer | $150 |
-| Roof goose `goose` | fun | honks, and bites whoever chases you | $90, not built |
-| Disco sign `disco` | fun | the sidewalks dance | $60, not built |
+| Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $120 |
+| Boxing glove `glove` | useful | punches cars out of the way | $200 |
+| Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $200 |
+| Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $150 |
+| Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $150 |
+| Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $90 |
+| Disco ball `disco` | fun | the sidewalks dance | $60 |
+| Sombrero `sombrero` | fun | a very big hat | $60 |
 | The dice | always there | another four parts | $20, then $20 more each roll that break |
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. With the four above
-  that means two useful parts and the chameleon, until the rest land.
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All ten are built.
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same four, less what was bought, so the only way to new ones is the dice.
 - **A roll replaces everything it can.** A part comes back only when there are not enough others of its
   kind. With nothing else left the dice are out of play, and the line says so.
+- **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
+  stock). **So does the trunk:** the rider magnet or the ejector seat, which are bolted to the same lid.
+  Buying one takes off whichever is there, with no refund, and that one can be offered again. The invoice says so in red first ("Replaces goose"), and trying one on lifts the old one
+  off until it is unticked. `?parts=all` puts the goose and the magnet there; of a list, the last named wins.
 - **The ram bar never touches a big hit.** Its share runs out between 10 and 22 u/s of impact, so a
   tailgate costs half and a flat-out T-bone or a head-on still ends the run.
-- **The chameleon is patience and not a fare multiplier.** A multiplier pays for itself, which makes
-  buying it first the only right answer.
+- **The chameleon is an escape and not a fare multiplier.** A multiplier pays for itself, which makes
+  buying it first the only right answer. It was 25% more rider patience at first, which had nothing to do
+  with being painted.
 
-**All of the prices are a first guess** and the first thing to tune. `TEST_PRICE` in `game/upgrades.js`
-puts one price on every part and roll for testing.
+**All of the prices are a first guess** and the first thing to tune. For testing, the **$1 store** row on the settings
+page (hidden until five taps on the heading) makes every part, roll and repair $1 (`dollarStore` in
+`game/upgrades.js`). A run with it on is never ranked.
 
 **Who pays.** In Story the wallet is the cash banked by earlier days plus this shift's, and the bank
 goes first. Money spent out of the shift still counts toward the day's target and the score
@@ -5251,6 +5372,122 @@ heading changes. `?taxibody=classic` is the box-built car and its own set of par
 
 `__taxi.garageShop.visit()` drives straight in, and `.wear({ bar: 1, cham: 1 })` bolts parts on for
 free, and `.offer()` is what is for sale.
+
+### Parts on the street
+
+Every part is a single buy that changes how the taxi plays (Tyler, 2026-12-24: "single use things that
+really change the build"), so a part is owned or not. What a part *does* once it is on lives in
+`game/streetparts.js`, apart from the shop; the ram bar and hot rod are numbers on the
+drive and stay in `gearFor` (`game/upgrades.js`), and the chrome wheels are in the drift itself
+(`game/freedrive.js`). `?parts=glove` (a comma list, or `all`) puts parts on
+the taxi for testing without the shop, laid over whatever the shop fitted.
+
+**The boxing glove** (`glove`) is a big red glove on a coil spring, bolted to the
+front lip of the hood by a steel plate (`geometry/boxingglove.js`). The coil bends (`geometry/flex.js`): it
+goes out between the ram bar's rails before it swings, and comes down 0.3 over a punch so as not to go in at
+a car's windows. A sprung hood takes the plate up with it, unless the ram bar is on too, which ties it down. A car about to take the taxi's nose is punched out of its line before the two
+touch: the taxi pays no HP and keeps its speed, and the car gets a dent and a stun. The glove fires off the
+gap that will be left when it lands, so it reaches out further the faster the two are closing. A car square
+in front goes to the kerb, one crossing goes on the way it was heading. The fist lands with the crash's own
+comic star at 0.62 size (`game/impact.js`), and the glove swings on its spring as the taxi turns, brakes and
+bumps (`game/partsprings.js`, which the magnet shares). A punched robo-taxi goes offline and drops its
+rider, as a ram does, and a box truck spills its load.
+
+*It aims.* The glove turns up to 47° either side of the nose (`AIM_MAX`) for a car it can touch, which takes
+in the next lane over. A car coming at the nose always has first call: nothing off to the side is punched
+while one is on its way. The flanks and the boot are still open.
+
+*It has a cool down.* After a punch it snaps back up over the hood and sits there cocked, trembling, until
+it can go again, 0.8 s from punch to punch (`GLOVE_REARM`). A car that reaches the nose in that time is an
+ordinary hit. How many shifts one glove lasts is undecided.
+
+*The punched car is a loose body* (`game/tumble.js`): a box with a mass and a spin that lands on whichever
+corner is lowest, bounces, tumbles, skids on its roof or side, comes back off walls and the river's railings,
+and bowls over cars it runs into, up to two links down a chain. A car queued in front of the punched one is
+aimed at, so a queue goes over like skittles. A box truck is 2.4 times the weight and mostly tips. One that
+ends up on its roof hops back onto its wheels, and all of them drive back to their lane. The lane model hears
+none of it: the car stays stunned on its lane, the body's place is its `knock` offset, and how it lies is
+`car.toss`, drawn only. While it is loose (`gloved`), `sim/collisions.js` keeps it off the taxi but neither
+charges the taxi nor slows it.
+
+**The rider magnet** (`magnet`) is a red horseshoe on the trunk (`geometry/magnet.js`,
+`game/magnet.js`). It is clamped in a steel ball on a short stub, bolted to the trunk lid, and rocks about that ball; the
+trunk does not spring open under it. A waiting rider the taxi could collect is pulled off the kerb from 13 units away
+(`MAGNET_REACH`), so the taxi has to be on their street rather than at their corner. A bolt grabs
+them first (`GRIP`, 0.34 s): they are dragged off their feet, shaking. Then they are yanked across back
+first, stretched (`FLY`, 0.34 s), and the hit rocks the magnet back on its bolts and squashes it, with
+sparks. They hang there for the whole ride, `OFF_TIPS` clear of the prongs so they don't look speared:
+legs out behind at speed, swinging wide in turns. The magnet itself leans and rocks with the car. The door stays shut. At the drop-off the magnet lets go: they fall, lie there a
+beat, get up and run to the kerb. An arc between the prongs says whether it is on: it crackles while the
+magnet is live, flares as a rider lands, and stutters out for about a second and a half at a drop-off.
+That gap is only for show, and a rider in reach during it is still taken. The clock, the pay and the
+drop-off ring are the ordinary ride's. Robbers, who start their ride in the cab, still use the door.
+
+**The ejector seat** (`eject`, `game/ejector.js`) is a red bucket seat on a coil spring, bolted to the
+trunk lid and facing off the back of the car (`geometry/ejectorseat.js`), and riders ride out there in it,
+looking back the way they came (Tyler, 2026-12-25; it was
+[a hatch, and then a seat on the roof](gameplay-history.md#the-ejector-hatch-2026-12-25) first). The whole rig
+is turned round (`taxi-eject`, `geometry/taxi.js`), so in its own frame +x is still the way the seat faces. The
+trunk does not spring open under it. The goose and the ball stand further up the roof while it is on, the ball
+upright, because its back comes right up to the edge (`BY_SEAT`, `geometry/rooftoys.js`). At the kerb they run (`RUN`, 0.34 s), leap
+and turn one somersault onto it (`LEAP`, 0.6 s), which is as long as the run to the door takes, and the
+taxi never waits. Seated, the figure hangs off the seat itself: it goes over jumps with the car, the crash
+replay's tape has it, and over about 17 u/s the hands go up.
+
+The drop-off fires from 14 units off the junction (`EJECT_REACH`, against 9.6). A burst of flame goes off
+under the seat, the seat shoots up on its spring and boings back down over a second (`seatPop`), and the
+rider goes up on a small flame of their own, `OVER` 11.5 units clear of the roofs, with three twisting
+strands of white air behind them (`drawStream`). They come down through the top of the building on their
+corner in a puff of dust. Where that corner is a park or a plaza they come down on the kerb and walk off,
+as they do off the magnet (`game/riderfall.js`). Robbers use the door both ways: the arrest needs them on the kerb. So does a
+group, with the magnet too, since either part holds one rider. The seat folds
+face down over the trunk while the taxi goes in and out of the garage, whose door is lower than its headrest.
+
+**The chrome wheels** (`tyres`) turn the handbrake drift into a power slide. Every taxi's drift pays one
+kick when the gas goes back down. With the wheels, a brake held on through the slide keeps charging it
+(`DRIFT_CHARGE`, `game/freedrive.js`): plain sparks off the rear wheels, then blue at 0.25 s, orange at
+0.5 s and pink at 0.8 s, thicker each time with a pop as each lands and a flare of the same colour at each wheel (`game/slidesparks.js`). The kick it
+pays lasts 1.4, 1.9 or 2.5 times as long and is 15, 30 or 50% further over the Loco top, and goes off in
+the colour it had reached. Only a car really going sideways charges, so a brake held down a straight earns
+nothing, and a full charge is about all one corner holds: it is a wide slide, and the far kerb is what it
+risks. Joystick mode only, like the handbrake drift. The wheels used to be grip and a tighter circle.
+
+**The roof goose** (`goose`, `game/goose.js`) looks about, honks at riders on the kerb within 12 units, and
+squawks at whatever is chasing the taxi: a cop with its lights on, or a car flagged `paparazzi`, within 10
+units (`SQUAWK_REACH`). The neck draws back and then stretches out at them, the head and bill swell to nearly
+three times the size, and the boom box's music notes and rings of noise come out of the bill
+(`game/squawk.js`). Everything chasing within 37° of where it is facing is shoved back a little, rattles on its
+springs and is stunned for 2.6 s, so one squawk can stop two cops running side by side. It needs about 2 s
+from one to the next. It does the same to the getaway's helicopter while that has the taxi in its light: the
+light goes out and it spins and drops for three seconds (`stun` in `game/policeheli.js`), which is only for show, as
+the helicopter is. The squawk and the honk are silent until there are recordings of them. It used to bite.
+
+**The disco sign** (`disco`, `game/disco.js`) is a mirror ball on a stub by the back edge of the roof, leaning out
+over the rear window. The taxi sign keeps its place. Riders on the kerb and the court's players within 15 units
+(`DANCE_REACH`) dance while it passes. What makes it sparkle:
+
+- **Every tile is a flat mirror** (`geometry/mirrorball.js`), a few degrees off true, showing one point of a made-up
+  street (sky, house fronts, road), the real sun and four coloured lamps. As the ball turns each tile flashes on its
+  own clock. It is the one part that is deliberately faceted. It costs no lights and no extra render. In the garage
+  the tiles reflect the room itself.
+- **Stars pop off it** (`game/sparkles.js`), the same four-point star the taxi flashes as it leaves the garage,
+  on the same slow fade, a big one and a small one in turn about every half second. The big ones reach well past
+  the ball, which is about 8 pixels across at play zoom, where no tile can be seen.
+- **Its coloured lamps come up under a storm** (`dark` in `game/disco.js`). The same number follows the sun, for
+  the day the game has a night again.
+
+It throws no light on the street ([history](gameplay-history.md#the-disco-balls-light-spots-2026-12-25)), and no
+beams are drawn through the air: Tyler ruled out god rays.
+
+**The chameleon paint** (`cham`) runs both of the clocks a police chase is lost on at twice the speed
+(`slip` in `game/patrol.js`), and comes in a new set of colours each shift (`COATS`,
+`geometry/taxiparts.js`).
+
+**The sombrero** (`sombrero`) is a hat, and goes on top of whatever is up there: the goose's
+head, the ball, the ejector seat's headrest (or the head of whoever is in it), or the bare roof
+(`dressRoof`, `geometry/taxi.js`). The goose slides the taxi sign
+forward to make room; the ball leans back out of its way, or slides it too when the ejector seat has it upright. Any of the roof's parts takes the holidays'
+Santa hat off, and the sign it had pushed forward goes home: a sombrero's crown only hides it there.
 
 ## Repairs at the depot
 

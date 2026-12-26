@@ -28,7 +28,8 @@ import simd
 // drawn in the traffic's own pools here (GameStory.swift `writeAmbient` at its slot), so its
 // outline is traced from the car pool, in PALETTE.policeGhost, with the skin's alpha and outside the
 // pool's cap where the slots allow. Its wheels share the body's hull (the web rims them at
-// WHEEL_RIM), and the siren housing is not masked. The robo-taxis are not ported.
+// WHEEL_RIM), and the siren housing is not masked. A robo-taxi's outline shows at any
+// distance, as the web's does.
 
 enum CarGhostK {
     /// GHOST_RADIUS: 2.1 x PITCH, a *time* (1.81 s of fully-lit warning at the boost ceiling) written
@@ -211,8 +212,10 @@ final class CarGhosts {
                 let dx = car.x - taxi.x
                 let dz = car.z - taxi.z
                 let d2 = dx * dx + dz * dz
-                if d2 > limit { continue }
-                let alpha = ghostSmoothstep(envelope) * CarGhostK.OPACITY * ghostSmoothstep((CarGhostK.RADIUS - d2.squareRoot()) / CarGhostK.FADE_BAND)
+                // A robo-taxi's shows at any distance: it is a race, and where they are is the point.
+                if d2 > limit && !car.robo { continue }
+                let near = car.robo ? 1 : ghostSmoothstep((CarGhostK.RADIUS - d2.squareRoot()) / CarGhostK.FADE_BAND)
+                let alpha = ghostSmoothstep(envelope) * CarGhostK.OPACITY * near
                 now[id] = alpha
                 live += 1
                 // The cruiser: drawn in the car pool here, so outlined from it (see the header).

@@ -70,6 +70,8 @@ final class Hoopers {
     private let rng: Rng
     private let watch: TaxiWatch?
     private let count: Int
+    /// Whether the taxi's disco ball reaches a spot (game/disco.js `dancingAt`), set by the game.
+    var dancing: (Double, Double) -> Bool = { _, _ in false }
     /// What the city's entrance wave grows: each holder and each ball, about the court's centre.
     private(set) var entryObjects: [(object: T3Object, x: Double, z: Double, rand: Double)] = []
 
@@ -369,7 +371,9 @@ final class Hoopers {
         let at = court.toWorld(player.u, player.v)
         player.holder.position = T3Vec(at.x, COURT_TOP_Y, at.z)
         player.holder.rotation.y = player.yaw
-        if player.state == "dribble" {
+        if dancing(at.x, at.z) {
+            player.person.dance(player.t)
+        } else if player.state == "dribble" {
             player.person.dribble(player.bounce, player.moving ? player.cadence : nil)
         } else if player.state == "shoot" {
             player.person.shoot(min(1, player.t / SHOT_TIME))

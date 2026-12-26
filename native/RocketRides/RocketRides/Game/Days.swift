@@ -39,6 +39,15 @@ enum Days {
     /// The title's last pick, 'story' or 'arcade'. main.js writes it; `snowDayAtBoot` reads it.
     static let MODE_KEY = "simtaxi.mode"
 
+    /// Which mode the app boots into. Arcade, the shifts, is the game (Tyler, 2026-12-25: "just the play
+    /// menu option since we're cutting story mode"). Launching with `-story classic` is the title's
+    /// Story and Arcade as they were (the web's `?story=classic`), booting into the last pick.
+    static let storyKept = UserDefaults.standard.string(forKey: "story") == "classic"
+    static func modeAtBoot(_ store: Store?) -> String {
+        if !storyKept { return "arcade" }
+        return store?.getItem(MODE_KEY) == "arcade" ? "arcade" : "story"
+    }
+
     static func dayByKey(_ key: String?) -> Int { DAYS.firstIndex { $0.key == key } ?? -1 }
 
     private static func read(_ store: Store?) -> WeekSave {
@@ -77,12 +86,18 @@ enum Days {
     /// day. Mirrors main.js's `planDay`, and exists because the snow is decided before main.js runs.
     /// The URL's `?day`/`?days`/`?shift` are not ported (default path: no params), so `search` is gone.
     static func snowDayAtBoot(_ store: Store?) -> Bool {
-        let mode = store?.getItem(MODE_KEY) == "arcade" ? "arcade" : "story"
-        if mode == "arcade" { return false }
+        if modeAtBoot(store) == "arcade" { return false }
         let index = read(store).day
         return DAYS.indices.contains(index) && DAYS[index].snow
     }
 
+    /// Spend up to `amount` of what is banked; answers what came out.
+    static func spendBank(_ store: Store?, _ amount: Double) -> Double {
+        var save = read(store)
+        let taken = min(save.bank, max(0, amount))
+        if taken > 0 { save.bank -= taken; write(store, save) }
+        return taken
+    }
     static func resetWeek(_ store: Store?) { store?.removeItem(STORE_KEY) }
 
     /// Whether `money` clears `target`. A null target (the plain shift) always does.

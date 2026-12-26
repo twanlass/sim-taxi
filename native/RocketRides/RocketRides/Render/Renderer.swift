@@ -706,6 +706,10 @@ final class Renderer {
             _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
             if weatherOn { _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, mrt: false, mirror: true) }
         }
+        // ...and the route band's `normal` twin, which it wears as a candy cane (`additive`).
+        for it in kitItems.values where it.d.name == "route-line" && it.d.blending == 2 {
+            _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: false, colorWrite: it.d.colorWrite != false)
+        }
         closeArchive()
         if lite && cull { for it in every { tile(it) } }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
@@ -813,6 +817,12 @@ final class Renderer {
         var kill = feats & 8 != 0
         c.setConstantValue(&kill, type: .bool, index: 10)
         return c
+    }
+
+    /// Is this draw added to what is under it? As its material says, except the route band as a candy
+    /// cane (`uCandy`, pond.z): added to a sunlit road its red came out salmon.
+    private static func additive(_ it: Item, _ u: DrawU) -> Bool {
+        it.d.blending == 2 && !(u.flags & 131072 != 0 && u.pond.z > 0.5)
     }
 
     /// `mirror`: the wet ground's reflection pass (its own single-sampled target); everything else is
@@ -1286,6 +1296,35 @@ final class Renderer {
         let p = it.blob.contents().advanced(by: it.g.position).bindMemory(to: Float.self, capacity: n)
         return Array(UnsafeBufferPointer(start: p, count: n))
     }
+    /// The same for a baked mesh's vertex colours (the taxi's chameleon paint, Game/TaxiParts.swift).
+    func patchColors(_ name: String, _ colors: [Float], version: Int) {
+        let key = "color:" + name
+        if patched[key] == version { return }
+        patched[key] = version
+        for it in draws + Array(kitItems.values) where it.d.name == name {
+            let n = min(colors.count, it.g.vertices * 3)
+            colors.withUnsafeBytes { it.blob.contents().advanced(by: it.g.color).copyMemory(from: $0.baseAddress!, byteCount: n * 4) }
+        }
+    }
+    /// The same for its normals, with a rewritten shape (the boxing glove's coil, Game/PartsMesh.swift).
+    func patchNormals(_ name: String, _ normals: [Float], version: Int) {
+        let key = "normal:" + name
+        if patched[key] == version { return }
+        patched[key] = version
+        for it in draws + Array(kitItems.values) where it.d.name == name {
+            let n = min(normals.count, it.g.vertices * 3)
+            normals.withUnsafeBytes { it.blob.contents().advanced(by: it.g.normal).copyMemory(from: $0.baseAddress!, byteCount: n * 4) }
+        }
+    }
+    /// A baked draw's positions, normals and colours as they stand (the first draw of that name), or nil.
+    func bakedMesh(_ name: String) -> BakedMesh? {
+        guard let it = (draws + Array(kitItems.values)).first(where: { $0.d.name == name }) else { return nil }
+        let n = it.g.vertices * 3
+        func read(_ at: Int) -> [Float] {
+            Array(UnsafeBufferPointer(start: it.blob.contents().advanced(by: at).bindMemory(to: Float.self, capacity: n), count: n))
+        }
+        return BakedMesh(positions: read(it.g.position), normals: read(it.g.normal), colors: read(it.g.color))
+    }
     private struct GeoSlot { var buffer: MTLBuffer; var vertices = 0; var indices = 0; var nrm = 0, col = 0, alpha = 0, index = 0; var hasAlpha = false }
     private var geoBuffers: [String: [GeoSlot?]] = [:]
     private var geoNow: [String: GeoSlot] = [:]
@@ -1511,7 +1550,7 @@ final class Renderer {
             if let runs, runs.isEmpty { continue }
             var uu = u
             let blended = it.d.transparent || u.flags & Renderer.FADED != 0
-            let pipe = try! self.pipe(mask: it.mask, gloss: it.gloss, feats: it.feats | (Item.kills(u) ? 8 : 0), blend: blended, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
+            let pipe = try! self.pipe(mask: it.mask, gloss: it.gloss, feats: it.feats | (Item.kills(u) ? 8 : 0), blend: blended, additive: Renderer.additive(it, u), colorWrite: it.d.colorWrite != false)
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
             // three writes depth from a transparent material too, unless it says not to; a fade
             // switches it off with `transparent`.

@@ -25,6 +25,8 @@ import simd
 enum CrashCue {
     /// `onBump` (L4150-4157): `comboLost`, the bump emptied the combo meter.
     case bump(closing: Double, comboLost: Bool)
+    /// The bump's sound at a gain of its own, and no buzz: the boxing glove's punch and what it throws.
+    case thump(gain: Double)
     /// `onImpact` (L4297): `sfx crash`, Loco's loop off.
     case wreck
     /// `crushBang` (L4216).
@@ -134,6 +136,8 @@ final class CrashWire {
         walk(taxiGroup)
         return out
     }()
+    /// Whoever is in the ejector seat. The web hangs them off the taxi, whose whole tree is on the tape.
+    private lazy var seatedRider = SeatedRiderNode { [unowned self] in self.game.parts?.ejector }
     private var guestTapeNodes: [ObjectIdentifier: [TapeNode]] = [:]
     private var tapeRoots: [TapeNode] {
         var out = taxiTapeNodes
@@ -143,15 +147,17 @@ final class CrashWire {
             }
             out += guestTapeNodes[id] ?? []
         }
+        out.append(seatedRider)
         return out
     }
     /// Every owner that dresses a car in a group of its own: the racer, the garbage truck, the fire
-    /// engine, the plow, and the cruisers (sim/police.js; drawn in the traffic's pools while worn,
+    /// engine, the plow, the robo-taxis, and the cruisers (sim/police.js; drawn in the traffic's pools while worn,
     /// which the tape has already, and by their own shell once let loose).
     private func guestTapeSources() -> [(root: AnyObject, parts: [GuestTapePart])] {
         var out: [(root: AnyObject, parts: [GuestTapePart])] = []
         let owners: [TapedGuest?] = [game.story?.race, game.garbage, game.fire, game.snowScene]
         for case let o? in owners { out.append((o.tapeRoot, o.tapeParts)) }
+        for robo in game.robotaxis?.robos ?? [] { out.append((robo.tapeRoot, robo.tapeParts)) }
         for c in game.story?.cruisers ?? [] {
             out.append((c, [
                 .pose({ [unowned c] in c.position }, { [unowned c] in c.position = $0 },
@@ -165,7 +171,7 @@ final class CrashWire {
 
     /// `-crash <seconds>`: that long into the run, drive the taxi into the nearest car.
     private var forceAt: Double?
-    /// `-crashguest <1|race|garbage|fire|plow>`: `-crash` picks only a guest car, any one or that one.
+    /// `-crashguest <1|race|garbage|fire|plow|robo>`: `-crash` picks only a guest car, any one or that one.
     private var forceGuest: String? = nil
     private var runTime = 0.0
     private var forced = false
@@ -277,11 +283,13 @@ final class CrashWire {
 
     // MARK: - The three hooks
 
-    /// `collisions.onBump` (L4135-4173), the parts that are ported: no robo-taxis.
+    /// `collisions.onBump` (L4135-4173).
     private func bumped(_ e: BumpEvent) {
         let traffic = game.traffic
         hitCue.hit(damage: e.damage, hp: e.hp ?? 0, taxiX: e.taxi.x, taxiZ: e.taxi.z)
         game.story?.copBumped(e.other)                       // L4143 `patrol.rammed(other)`
+        // Ramming a robo-taxi takes it offline and frees its rider (Game/RoboTaxis.swift `disable`).
+        if e.other.robo, game.flow?.shareOn() == true { game.robotaxis?.disable(e.other) }
         if e.stalled { game.boost.cut() }
         let yaw = traffic.taxi.yaw
         // Native is Joystick mode only, so a hit leaves the combo meter alone (web main.js bump
@@ -789,9 +797,10 @@ final class CrashWire {
         print("[crash] -crash: the taxi put \(Int(FORCE_GAP)) in front of car \(victim.instanceIndex)\(guestKind(victim).map { " (the \($0))" } ?? ""), facing it")
     }
 
-    /// Which owner dressed a guest, for `-crashguest`: race, garbage, fire or plow.
+    /// Which owner dressed a guest, for `-crashguest`: race, garbage, fire, plow or robo.
     private func guestKind(_ car: Car) -> String? {
         guard car.guest, let root = car.skinRoot else { return nil }
+        if car.robo { return "robo" }
         let id = ObjectIdentifier(root)
         if let r = game.story?.race, ObjectIdentifier(r.tapeRoot) == id { return "race" }
         if let g = game.garbage, ObjectIdentifier(g.tapeRoot) == id { return "garbage" }

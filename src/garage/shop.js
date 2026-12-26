@@ -24,7 +24,7 @@ import '../fonts.css';
 import { createSheet, PW, PH } from './sheet.js';
 import './page.css';
 import './invoice.css';
-import { PARTS, REPAIR_ID, canReroll, drawOffer, partOf, partPrice, repairPrice, rerollPrice } from '../game/upgrades.js';
+import { PARTS, REPAIR_ID, canReroll, drawOffer, partOf, partPrice, repairPrice, replaces, rerollPrice } from '../game/upgrades.js';
 const HOSTED = new URLSearchParams(location.search).has('host');
 // Hosted, this page is built while the taxi is still rolling in through the door, on the game's own thread. Letting go of
 // it between the big pieces is what keeps that shot moving.
@@ -1219,7 +1219,7 @@ const tube = (pts, r, c, p, o = CH) =>
   );
 const kit = {};
 // The parts this taxi has no model of: moved about like the rest, and drawn by the street's (streettwin.js).
-for (const id of ['glove', 'magnet', 'eject', 'goose', 'disco']) kit[id] = new THREE.Group();
+for (const id of ['glove', 'magnet', 'eject', 'goose', 'disco', 'sombrero']) kit[id] = new THREE.Group();
 // Where each pipe ends and which way it points: the outer one stands a little ahead of the inner.
 const MOUTHS = [-1, 1].flatMap((s) =>
   [
@@ -1522,7 +1522,10 @@ for (const g of Object.values(kit)) {
 const twin = CLOSE_UP
   ? null
   : createStreetTwin({ mid: taxi, kit });
-if (twin) lift.add(twin.group);
+if (twin) {
+  lift.add(twin.group);
+  scene.add(twin.stars);
+}
 
 // The street's own star glint (game/glint.js), turned from the street camera to this one.
 const glint = createGlint({ scene, taxiGroup: car }),
@@ -2755,7 +2758,7 @@ const done = {
     }
   },
 };
-const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, cham: -0.42, glove: -0.55, magnet: 2.5, eject: -0.4, goose: -0.4, disco: -0.4 },
+const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, cham: -0.42, glove: -0.8, magnet: 2.5, eject: 2.5, goose: -0.4, disco: 2.5, sombrero: -0.4 },
   PAINT = { cham: 2 };
 function show(id, on) {
   if (PAINT[id]) {
@@ -2787,7 +2790,8 @@ function show(id, on) {
 // The invoice: a repair, whatever is on offer this break, and the dice under it. The stock and the prices are game/upgrades.js's.
 const usd = (n) => '$' + n.toLocaleString('en-US'),
   owned = (id) => !!S.own[id],
-  price = (id) => (owned(id) ? null : id === REPAIR_ID ? repairPrice(S.health) || null : partPrice(id)),
+  list = (id) => (id === REPAIR_ID ? repairPrice(S.health) || null : partPrice(id)),
+  price = (id) => (owned(id) || list(id) === null ? null : S.flat ?? list(id)),
   ids = () => [REPAIR_ID, ...S.offer.ids],
   ticked = () => ids().filter((id) => S.on[id]),
   total = () => ticked().reduce((a, id) => a + price(id), 0);
@@ -2814,14 +2818,16 @@ function draw() {
       p = price(id),
       sold = !!S.sold[id],
       text = sold ? 'Paid' : p == null ? 'OK' : usd(p),
-      { name, does } = id === REPAIR_ID ? { name: 'Repairs', does: ['Good as new'] } : partOf(id),
+      { name, does: usual } = id === REPAIR_ID ? { name: 'Repairs', does: ['Good as new'] } : partOf(id),
+      old = p == null ? null : replaces(S.own, id),
+      does = old ? [...usual, `Replaces ${partOf(old).short}`] : usual,
       b = $('list').children[k],
       [x, r] = PRINTS[k];
     b.dataset.i = id;
     b.setAttribute('aria-pressed', on);
     b.disabled = !!S.paid || p == null;
     b.setAttribute('aria-label', `${name}, ${text}. ${does.join(' ')}`);
-    return { id, name, does, price: text, x, r, on: on || sold, sold, touched: !!S.touched[id] };
+    return { id, name, does, warn: !!old, price: text, x, r, on: on || sold, sold, touched: !!S.touched[id] };
   });
   for (let k = rows.length; k < ROWS; k++) {
     const b = $('list').children[k];
@@ -2861,7 +2867,11 @@ function cut() {
   for (let i = tw.length - 1; i >= 0; i--) if (tw[i].job) tw.splice(i, 1);
   job = null;
   S.busy = false;
-  if (id !== 'repair') show(id, true);
+  if (id !== 'repair') {
+    const old = replaces(S.own, id);
+    if (old) show(old, false);
+    show(id, true);
+  }
   (done[id] ?? done.drop)(id);
   wear();
 }
@@ -2878,6 +2888,8 @@ function untick() {
     delete S.on[id];
     if (id !== REPAIR_ID) {
       show(id, false);
+      const old = replaces(S.own, id);
+      if (old) show(old, true); // back in the spot it was moved out of
       bump(-1.8);
       continue;
     }
@@ -2906,17 +2918,20 @@ async function toggle(id) {
   S.aim = angle[id];
   await run(id, async () => {
     await wait(0.2);
+    const old = replaces(S.own, id);
+    if (old) show(old, false);
     show(id, true);
     await (play[id] ?? play.drop)(id);
   });
 }
 // Where each part that drops on lands, for its sparks.
 const at = {
-  glove: () => W3(2, 0.9, 0),
-  magnet: () => W3(-1.6, 1.6, 0),
-  eject: () => W3(-0.3, 2.3, 0),
+  glove: () => W3(2, 1.5, 0),
+  magnet: () => W3(-1.6, 1.8, 0),
+  eject: () => W3(-1.7, 1.9, 0),
   goose: () => W3(-0.3, 2.3, 0),
-  disco: () => W3(-0.3, 2.3, 0),
+  disco: () => W3(-0.7, 2.4, 0),
+  sombrero: () => W3(-0.3, 2.3, 0),
 };
 /** Takes `n` off the counter in the corner, with the hit on it. */
 function spend(n) {
@@ -2934,15 +2949,18 @@ function spend(n) {
     $('cash').className = '';
   });
 }
-/** Pay for another four parts, with nothing ticked. */
-function reroll() {
+/** Pay for another four parts, with nothing ticked. The native app answers `onReroll` with a promise. */
+let rolling = false;
+async function reroll() {
   const cost = S.offer.reroll;
-  if (S.paid || (S.busy && !job) || cost === null) return;
+  if (rolling || S.paid || (S.busy && !job) || cost === null) return;
   if (cost > S.cash) return sheet2d.shake('dice');
+  rolling = true;
   cut();
   untick();
   S.touched = {};
-  S.offer = host.onReroll(cost);
+  S.offer = (await host.onReroll(cost)) ?? S.offer;
+  rolling = false;
   idle = 0;
   bump(-1.2);
   sheet2d.roll();
@@ -2977,7 +2995,11 @@ async function pay() {
   const [id] = ticked();
   host.onPay([id]);
   if (id === REPAIR_ID) S.health = 1;
-  else S.own[id] = 1;
+  else {
+    const old = replaces(S.own, id);
+    if (old) S.own[old] = S.sold[old] = 0;
+    S.own[id] = 1;
+  }
   if (id === 'cham') S.paint = PAINT.cham;
   S.sold[id] = true;
   delete S.on[id];
@@ -3077,7 +3099,7 @@ let host = {
 };
 S.offer = stock(drawOffer(DICE, {}), 0);
 /**
- * The game's way in. `visit` is `{ cash, parts, offer, health, day, no, safe }`: `parts` the ones fitted,
+ * The game's way in. `visit` is `{ cash, parts, offer, health, day, no, safe, flat }`: `parts` the ones fitted,
  * `offer` what is for sale (`offer()` in game/upgrades.js) and `safe` the screen's insets in px, which a
  * frame cannot read for itself. `onPay(ids)` fires as the stamp comes down, `onReroll(price)` as the dice
  * are rolled and answers with the next offer, `onLeave()` once the screen is black.
@@ -3087,9 +3109,10 @@ window.garage = {
   ready: false,
   /** The graphics context went away (a phone does that to a page it has put aside). The room is not rebuilt: make another. */
   lost: false,
-  open({ cash, parts, offer, health, day, no, safe = {} }, hooks) {
+  open({ cash, parts, offer, health, day, no, safe = {}, flat = null }, hooks) {
     host = hooks;
-    Object.assign(S, { cash, own: { ...parts }, offer, health, day, no, visit: 0, paint: parts.cham ? PAINT.cham : 0 });
+    rolling = false;
+    Object.assign(S, { flat, cash, own: { ...parts }, offer, health, day, no, visit: 0, paint: parts.cham ? PAINT.cham : 0 });
     for (const [k, v] of Object.entries(safe)) document.documentElement.style.setProperty(`--${k}`, `${v}px`);
     // The room outlives a visit, so whatever the last one was in the middle of is dropped. A dropped tween never resolves,
     // which is what stops an intro that was walked out on from picking up again in this one.
@@ -3175,6 +3198,8 @@ addEventListener('resize', () => {
 });
 size();
 // One fixed shot. Only the lift turns.
+let tall = 0;
+const lookTall = new THREE.Vector3();
 const look = new THREE.Vector3(0, 2.45, 0),
   dir = new THREE.Vector3(0.6, 0.3, 1).normalize(),
   dist = 14.2;
@@ -3491,9 +3516,13 @@ function step(dt) {
     p.s.material.opacity = p.o * Math.min(1, u * 6) * (1 - u);
   }
   scene.updateMatrixWorld();
-  cam.position.copy(look).addScaledVector(dir, dist);
-  cam.lookAt(look);
+  // Up and back a little for the ejector seat, whose headrest is out of the picture otherwise.
+  tall += ((kit.eject.visible ? (kit.sombrero.visible ? 1.5 : 1) : 0) - tall) * (1 - Math.exp(-dt * 4));
+  lookTall.copy(look).addScaledVector(cam.up, tall * 0.45);
+  cam.position.copy(lookTall).addScaledVector(dir, dist * (1 + 0.1 * tall));
+  cam.lookAt(lookTall);
   cam.updateMatrixWorld();
+  twin?.turnDisco(dt, cam.quaternion);
   shine(dt);
   if (!window.garage.skip) draw3();
 }

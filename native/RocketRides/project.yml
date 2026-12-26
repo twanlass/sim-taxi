@@ -48,6 +48,9 @@ targets:
         buildPhase: resources
       - path: Data/splashscene.json
         buildPhase: resources
+      # The garage shop's room (`node tools/garagebundle.mjs`), for the web view the phone shows it in.
+      - path: Data/garage.html
+        buildPhase: resources
       # The New Move clips' reels (`node tools/cliptrace.mjs --reels`). Optional: without it the cards
       # show their keys alone.
       - path: Data/reels.json

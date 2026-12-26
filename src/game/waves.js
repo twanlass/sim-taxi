@@ -124,17 +124,84 @@ const HEAT_STRIKE = -0.4;
 const HP_EASE_FROM = 0.6;
 const HP_EASE = 0.3;
 
-export function createWaves({ breather = BREAK_SECONDS, holdClocks = true } = {}) {
+/**
+ * **Timed shifts** (Tyler, 2026-12-24: "what if instead of riders having urgency, the shift was just
+ * timed and you had to collect and drop off so many riders in that time period? Like just a global
+ * maximizing function"). The default since then; `?timedshift=classic` is the per-rider clocks above.
+ *
+ * Nobody on the kerb or in the car has a clock of their own — they wait — and nobody walks off, so
+ * there are no strikes. Each shift is a clock (`SHIFT_CLOCK`) and a quota (`timedQuotaFor`): the
+ * buzzer clears the shift if the quota is in, and ends the run if it is not ("Shift missed!").
+ * Hitting the quota early does **not** end the shift: the rest of the clock is for riders over the
+ * quota, which pay like any other, so the run is a maximiser with a floor under each shift. A rider
+ * aboard on the buzzer who would make the quota is honoured ("Last ride!"); one who could not is
+ * not waited for.
+ *
+ * Shift 1's clock starts on the tutorial fare's drop-off, so the tutorial never spends it.
+ */
+export const SHIFT_CLOCK = 120;
+/**
+ * Shift 1 is a warm-up instead (Tyler, 2026-12-24: "for the first shift... a 30 second intro round"):
+ * one rider, and 45 s to do it in rather than 30, because a pickup and a drop-off is about 32 s of
+ * perfect cruising (below) and a new player missing the first shift would end the run on the spot.
+ */
+export const WARMUP_CLOCK = 45;
+export const shiftClockFor = (n) => (n === 1 ? WARMUP_CLOCK : SHIFT_CLOCK);
+/**
+ * Drop-offs a timed shift needs: 1 in the warm-up, 3 in shift 2, then one more a shift. Sized off `node tools/waves.mjs 12 1.5
+ * timed`: the headless perfect player taking the nearest rider on a kerb of three makes one about
+ * every 32 s at cruise, so a two-minute shift holds three to four. Measured (12 cities): it reaches
+ * shift 3 (p10 3, p90 4) in a median 6.1 minutes, 9 drop-offs, and every run ends on a missed quota.
+ * On a flat two-minute clock with quotas of 2, 3, 4 it reached shift 4 in 9.1 minutes, and on 90 s
+ * shift 3 in 5.5. A person is slower than that player and faster on Loco than it is (it holds Loco
+ * blind and wrecks on 10 runs in 12), and has the shop to come, so these are a first guess for tuning
+ * by playing.
+ */
+export const timedQuotaFor = (n) => (n === 1 ? 1 : 1 + n);
+/**
+ * Patrol cruisers on the streets in timed shift `n`: none in the warm-up, then one more every second
+ * shift, up to the three main.js builds. In place of the Difficulty mode's own count.
+ */
+export const patrolsFor = (n) => Math.min(3, Math.floor(n / 2));
+/** Riders waiting at once in a timed shift, and the seconds between top-ups. */
+export const TIMED_KERB = 3;
+export const TIMED_GAP = 3;
+
+/**
+ * `start` is the shift a run opens on (main.js `?wave=N`, for testing a late shift without playing
+ * up to it). The run's opening rider still starts its clock, as on shift 1.
+ */
+export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed = false, start = 1 } = {}) {
+  const quota = timed ? timedQuotaFor : quotaFor;
   const state = {
-    wave: 1,
+    wave: start,
     // Drop-offs this wave.
     cleared: 0,
     heat: 0,
     // Sim time (fares.js `state.elapsed`) until which a cleared wave holds new riders back.
     holdUntil: -Infinity,
     // The deepest wave reached, for the run-end card.
-    best: 1,
+    best: start,
+    // Timed shifts only: seconds left on this shift's clock (null until shift 1 starts, on the
+    // tutorial fare's drop-off), and whether the buzzer has gone with the quota riding on the rider
+    // aboard.
+    shiftLeft: null,
+    lastRide: false,
+    // Drop-offs in the shift just cleared, for the screen that counts them up (game/shiftdone.js).
+    last: 0,
   };
+
+  // The next shift: a fresh clock after the break, and the kerb held through it.
+  function advance(elapsed) {
+    state.last = state.cleared;
+    state.wave += 1;
+    state.best = Math.max(state.best, state.wave);
+    state.cleared = 0;
+    state.holdUntil = elapsed + breather;
+    state.lastRide = false;
+    if (timed) state.shiftLeft = shiftClockFor(state.wave);
+    return state.wave;
+  }
 
   /** Heat after the taxi's damage is counted in — see HP_EASE. `hp` is a 0..1 fraction. */
   const effectiveHeat = (hp = 1) => {
@@ -145,20 +212,54 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true } = {}
   return {
     state,
 
+    /** True for timed shifts: no rider clocks, a clock and a quota per shift — see SHIFT_CLOCK. */
+    timed,
+
+    /** Drop-offs this shift needs. */
+    quota: () => quota(state.wave),
+
     /** Riders the kerb should hold right now. */
-    kerb: () => kerbSize(state.wave),
+    kerb: () => (timed ? TIMED_KERB : kerbSize(state.wave)),
 
     /** Seconds between top-ups right now: the wave's, shortened when the player has room. */
-    gap: (hp = 1) => gapFor(state.wave) * (1 - GAP_SWING * effectiveHeat(hp)),
+    gap: (hp = 1) => (timed ? TIMED_GAP : gapFor(state.wave) * (1 - GAP_SWING * effectiveHeat(hp))),
 
-    /** True while a cleared wave's breather holds new riders back. */
-    holding: (elapsed) => elapsed < state.holdUntil,
+    /** True while a cleared wave's breather holds new riders back, or a timed buzzer's last ride runs. */
+    holding: (elapsed) => elapsed < state.holdUntil || state.lastRide,
 
     /** Seconds left on the break between waves, 0 outside one. */
     breakLeft: (elapsed) => Math.max(0, state.holdUntil - elapsed),
 
-    /** True while the break holds every clock on the board — see BREAK_SECONDS. */
-    clocksHeld: (elapsed) => holdClocks && elapsed < state.holdUntil,
+    /**
+     * Stops the break's countdown for `dt`: the garage or an event has the taxi, and the break is
+     * for getting to one, not for doing it in (a race alone outlasts it). fares.js calls it.
+     */
+    holdBreak(dt, elapsed) { if (timed && elapsed - dt < state.holdUntil) state.holdUntil += dt; },
+
+    /** True while the break holds every clock on the board — see BREAK_SECONDS. Always, timed. */
+    clocksHeld: (elapsed) => timed || (holdClocks && elapsed < state.holdUntil),
+
+    /**
+     * A timed shift's clock, run by fares.js while the fare loop is not paused. Returns 'buzzer' on
+     * the frame it reaches 0:00, else null. Stopped through the break and before shift 1.
+     */
+    tick(dt, elapsed) {
+      if (!timed || state.shiftLeft === null || state.lastRide || elapsed < state.holdUntil) return null;
+      state.shiftLeft = Math.max(0, state.shiftLeft - dt);
+      return state.shiftLeft === 0 ? 'buzzer' : null;
+    },
+
+    /**
+     * The buzzer. `aboard` is whether a rider is in the car, `count` how many of them. Returns 'cleared' (quota in, next shift
+     * on its break), 'last-ride' (one short with that rider aboard: their drop-off clears it) or
+     * 'missed' (the run is over).
+     */
+    buzzer({ aboard, elapsed, count = 1 }) {
+      const need = quota(state.wave);
+      if (state.cleared >= need) { advance(elapsed); return 'cleared'; }
+      if (aboard && state.cleared + count >= need) { state.lastRide = true; return 'last-ride'; }
+      return 'missed';
+    },
 
     /**
      * A new rider's clock: the trip's seconds at cruise (`work`, plus the curve's reaction
@@ -175,18 +276,23 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true } = {}
 
     /**
      * A drop-off. `margin` is the share of the rider's clock left on arrival, `mult` the combo
-     * multiplier it paid at. Returns the new wave's number when this one cleared it, else null.
+     * multiplier it paid at; `count` is how many riders got out (timed shifts only). Returns the new wave's number when this one cleared it, else null.
      */
-    delivered({ margin, mult = 1, elapsed }) {
+    delivered({ margin, mult = 1, elapsed, count = 1 }) {
+      if (timed) {
+        // The tutorial fare starts shift 1's clock and counts for nothing toward it.
+        if (state.shiftLeft === null) { state.shiftLeft = shiftClockFor(state.wave); return null; }
+        // A rider still aboard from the last shift, dropped off duty, is a head start on this
+        // one, so a pickup in a shift's last seconds is still worth making.
+        state.cleared += count;
+        // The honoured last ride: its drop-off is the quota, so it clears the shift.
+        return state.lastRide ? advance(elapsed) : null;
+      }
       state.heat = clamp(state.heat + HEAT_STEP + HEAT_PER_MARGIN * (clamp(margin, 0, 1) - TARGET_MARGIN)
         + (mult >= 2 ? HEAT_COMBO : 0), -1, 1);
       state.cleared += 1;
       if (state.cleared < quotaFor(state.wave)) return null;
-      state.wave += 1;
-      state.best = Math.max(state.best, state.wave);
-      state.cleared = 0;
-      state.holdUntil = elapsed + breather;
-      return state.wave;
+      return advance(elapsed);
     },
 
     /** A rider sent for and lost: a strike. */
@@ -197,7 +303,9 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true } = {}
     heat: effectiveHeat,
 
     reset() {
-      Object.assign(state, { wave: 1, cleared: 0, heat: 0, holdUntil: -Infinity, best: 1 });
+      Object.assign(state, {
+        wave: start, cleared: 0, heat: 0, holdUntil: -Infinity, best: start, shiftLeft: null, lastRide: false, last: 0,
+      });
     },
   };
 }

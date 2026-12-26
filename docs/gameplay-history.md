@@ -1542,11 +1542,28 @@ the thumb did, refilled by drop-offs, packages, gas stations and long drifts. Ty
 worry that a fixed burst loses the feathering a hold gives ("agree. let's go back to the way loco
 was"), and asked for brake, gas and Loco in one row instead.
 
+## The disco ball's light spots (2026-12-25)
+
+The ball threw 14 coloured discs on the road, and then 30 that also climbed building walls and crossed car roofs,
+each the end of a beam followed through the city's height field. Cut the same day: flat ovals of colour on a sunlit
+street read as decals and not as light, however they moved (Tyler: "the projected effects aren't reading").
+
+## The ejector hatch (2026-12-25)
+
+The ejector seat was a red hatch in the back of the roof. Riders got in by the door as usual, and at the
+drop-off the lid flipped up and they went out through it on a small flame, 7 units over the roofs. Nothing
+about the ride itself showed the part was on. After playing it on his phone Tyler asked for a real seat with
+the rider up on the roof in it, a run, jump and flip to get there, and a bigger way off it.
+
+That seat stood at the back of the roof facing forward for an afternoon, and shared the spot with the goose
+and the disco ball. Tyler moved it to a mount on the trunk, facing backward, where it shares with the rider
+magnet instead. While both could be fitted the magnet was only reach, and its riders ended up in the seat.
+
 ## Joystick mode's carving handbrake (2026-12-25)
 
 Until the slide on ice (`driftIce`), the held handbrake was a real brake for its first 0.2s and then
 carved on tyre grip: the nose snapped to the stick, and what the tyres took back from the slide went
-onto it, at `driftHoldGrip` (18 u/s²) while the brake was held and climbing
+onto it, at `driftHoldGrip` (18 u/s²; 32 on the chrome wheels) while the brake was held and climbing
 to the full 46 once it was let go. Two things were wrong with it on a street corner at the gas's 16
 u/s. The brake window took the car from 16 to 9 before the slide had begun, and a brake that landed a
 quarter second before the stick never started a slide at all and stopped the car dead. And the slide
