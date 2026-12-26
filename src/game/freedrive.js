@@ -740,10 +740,13 @@ export const NUDGE_LOOK = 6;
 /** Air between the taxi's flank and a column's shaft when it goes by, in units. */
 export const NUDGE_MARGIN = 0.05;
 /**
- * Half the taxi's drawn width: the sim's `CAR_W` 1.7 under `TAXI_SCALE` 1.18 is 2.0 across. Passed as
- * the body's radius for the columns only — sideways, which is the only way the sidestep moves it.
+ * Half the taxi's drawn width, tyre to tyre. Passed as the body's radius for the columns only —
+ * sideways, which is the only way the sidestep moves it. It was 1.0, half the old body's 2.0
+ * (`CAR_W` 1.7 under `TAXI_SCALE` 1.18), and the street taxi (geometry/taxi.js) is wider than that:
+ * its shell reaches 1.26 and its tyres 1.32, so it went by with 0.2 of its flank inside the column.
+ * tools/steer.mjs holds this to the drawn mesh.
  */
-export const NUDGE_BODY = 1.0;
+export const NUDGE_BODY = 1.3;
 /** How fast the drawn nose follows the sidestep's direction, 1/s, and the most it leans, radians. */
 const NUDGE_LEAN_RATE = 10;
 const NUDGE_LEAN = 0.35;
