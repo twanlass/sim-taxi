@@ -450,11 +450,11 @@ export const heatGetaway = () => (getawayMode ?? (typeof window !== 'undefined'
 
 /**
  * How far from the taxi the drop-off turns up once the heat is gone, in blocks. Near enough that
- * the trip there is a short run rather than a second getaway — the drive was the losing — and far
- * enough that it is somewhere to drive *to*, not the corner the taxi is sitting on.
+ * the trip there is a short run, and far enough for the police to have a chance of seeing it: at 2-4
+ * it took six seconds, and nobody was spotted again (HEAT_RESCIND in game/robbery.js).
  */
-export const HIDEOUT_MIN = 2;
-export const HIDEOUT_MAX = 4;
+export const HIDEOUT_MIN = 3;
+export const HIDEOUT_MAX = 5;
 
 // --- The combo meter -------------------------------------------------------------
 //
@@ -2010,6 +2010,18 @@ export function createFareSystem(rng, scene, {
   }
 
   /**
+   * Spotted on the way to it (HEAT_RESCIND in game/robbery.js): take the drop-off off the map again.
+   * The robber is hot once more, with nowhere to go until `reveal` draws a fresh corner. `heat` is left
+   * where the sighting put it.
+   */
+  function rescind(fare) {
+    if (!fare || !fare.robber || fare.hot || !state.fares.includes(fare)) return false;
+    fare.hot = true;
+    fare.slot.destination.group.visible = false;
+    return true;
+  }
+
+  /**
    * The scripted robber is in the car (game/bankjob.js): hide the figure, end the boarding, and
    * launch the crystal from where they went in, so it flies the last metre to the roof the way an
    * ordinary rider's does from the kerb.
@@ -3377,6 +3389,7 @@ export function createFareSystem(rng, scene, {
     /** A robber gets into the taxi outside the bank — see `spawnRobber` and game/robbery.js. */
     spawnRobber,
     reveal,
+    rescind,
     /**
      * Turn the bank rider on: `{ junction, x, z, away, swapReady }` — the junction they are picked
      * up at, the doorstep they stand on, the unit direction they walk off in if their clock runs

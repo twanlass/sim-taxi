@@ -171,7 +171,7 @@ import { BOARD_MAX } from '../src/game/difficulty.js';
 import { LOCO_PACE_SELF } from './autoplay.mjs';
 import { planRun as planBankRun, cutShot as bankCutShot, frameCut as frameBankCut, carObstacle as bankCarObstacle } from '../src/game/bankjob.js';
 import { bankFrontage } from '../src/city/bank.js';
-import { createRobbery, HEAT_COOL, HEAT_RISE, TRIGGER_RANGE as ROBBERY_TRIGGER_RANGE, LOST_RANGE, STAND_DOWN_TIMEOUT, STAND_DOWN_RANGE } from '../src/game/robbery.js';
+import { createRobbery, HEAT_COOL, HEAT_RISE, HEAT_RESCIND, TRIGGER_RANGE as ROBBERY_TRIGGER_RANGE, LOST_RANGE, STAND_DOWN_TIMEOUT, STAND_DOWN_RANGE } from '../src/game/robbery.js';
 import {
   createPatrol, createPin, ESCAPE_BLOCKS, TOUCH_SLACK, SIGHT_HOLD, PIN_HOLD, PIN_SPEED,
 } from '../src/game/patrol.js';
@@ -21405,6 +21405,22 @@ let chopperOrder; // likewise
         check('at nothing the drop-off appears, a short drive off',
           !r.hot && hr.state.lost === 1 && ring.visible && !r.slot.destination.ring.isWaypoint()
             && r.target === r.dropoff && d >= HIDEOUT_MIN && d <= HIDEOUT_MAX, `${d} blocks`);
+        // Seen again on the way: a glimpse is forgiven, a second in sight takes the drop-off back.
+        step(0.5, 10);
+        const glimpse = !r.hot && ring.visible && r.heat > 0;
+        step(3, 1000);
+        const forgiven = !r.hot && r.heat === 0;
+        step(1.1, 10);
+        const c0 = intersectionCentre(r.target.i, r.target.j);
+        const paid = hf.update(1 / 60, { ...ht.taxi, x: c0.x, z: c0.z }).length;
+        check('spotted on the way, the heat climbs and the drop-off is taken back',
+          glimpse && forgiven && r.hot && !ring.visible && paid === 0 && hr.state.respotted === 1
+            && hr.state.heat >= HEAT_RESCIND, `heat ${r.heat.toFixed(2)}, events ${paid}`);
+        step(HEAT_COOL, 1000);
+        check('...and losing them again puts another one up', !r.hot && ring.visible && hr.state.lost === 2);
+        step(1.1, 10);
+        check('...which takes longer in sight to lose', !r.hot && r.heat > 0 && r.heat < HEAT_RESCIND, r.heat.toFixed(2));
+        step(5, 1000);
         check('...and a blind fleet is not sent in behind the taxi', ht.policeCars.length === cops,
           `${cops} -> ${ht.policeCars.length}`);
         const c = intersectionCentre(r.target.i, r.target.j);

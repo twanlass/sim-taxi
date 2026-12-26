@@ -3260,6 +3260,6 @@ for a car the glove has sent rolling, which drifts apart by up to 0.003 units.
 ## Not ported: the heat getaway
 
 The web's robbery getaway is a heat chase since 2026-12-24
-([gameplay.md](gameplay.md#losing-the-police)): `runHeat`, `steerBlind`, `reveal` and the heat meter.
+([gameplay.md](gameplay.md#losing-the-police)): `runHeat`, `steerBlind`, `search`, `reveal`, `rescind` and the heat meter.
 The app still plays the four checkpoints, the web's `?getaway=classic`. Traces that stage a robbery
 compare only with `setGetawayMode('classic')` (game/fares.js) on the web side.

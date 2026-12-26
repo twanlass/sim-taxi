@@ -2242,6 +2242,13 @@ const robbery = city.bank && !shot
       traffic.taxi.pendingTarget = null;
       dispatchToDropoff(fare);
     },
+    // Seen again on the way there: no drop-off any more, so no route to it either.
+    onRespotted: () => {
+      popLabel('Spotted!');
+      haptic('bump');
+      traffic.taxi.route = [];
+      traffic.taxi.pendingTarget = null;
+    },
     // The frame the robber is in the car. It is the ordinary `'pickup'` handler's job, said once
     // here rather than smuggled into the event loop: the seat is full, the route the taxi was
     // driving is void, and the getaway dispatches itself exactly as any other drop-off does.

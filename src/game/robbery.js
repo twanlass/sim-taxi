@@ -387,6 +387,29 @@ export const HEAT_COOL = 7;
  */
 export const HEAT_RISE = 0.05;
 /**
+ * Heat gained per second in sight once the drop-off is showing, and the heat that takes it back
+ * (`rescind` in game/fares.js). Tyler, 2026-12-26: "make it possible for the heat meter to go back up /
+ * get respotted and the dropoff location to be rescinded".
+ *
+ * Quicker than HEAT_RISE, which would need ten seconds of being tailed to matter, and not at once:
+ * a second in sight, so a cop crossing a junction ahead is a scare the player can duck out of.
+ * Losing the drop-off leaves half the meter to cool again, 3.5 s out of sight.
+ *
+ * Divided by one more for every time it has happened this getaway (two seconds in sight, then
+ * three). At a flat rate the zigzag drive in `tools/heat.mjs` lost up to five drop-offs in a row.
+ */
+export const HEAT_RESPOT = 1 / 2;
+export const HEAT_RESCIND = 0.5;
+/**
+ * The corners a blind fleet works round while the drop-off is showing, as steps from it: the police
+ * are searching the part of town the robber went to ground in. Without a search a clean escape was a
+ * finished one: 16 straight drives across town lost them in 9 s and were never seen again. With it,
+ * and the drop-off 3-5 blocks off rather than 2-4, 5 in 16 are.
+ */
+const SEARCH = [[1, 0], [-1, 1], [0, -2], [2, 1], [-1, -1], [0, 1], [-2, 0], [1, -1], [1, 2]];
+/** Seconds between lost cops being swapped for one joining the search. */
+const SEARCH_GAP = 2;
+/**
  * Seconds between cops coming in during a heat chase, in place of REENTRY_GAP. At 1.1 s every cop
  * shaken was back behind the taxi before the next corner, so shaking one bought nothing.
  */
@@ -465,6 +488,7 @@ function nearestJunction(x, z) {
  *                 game/fares.js — and main.js calls `swap()`.
  * @param onCooled `(fare) => void`, the frame the heat runs out and the robber's drop-off appears
  *                 (`reveal` in game/fares.js). main.js dispatches the taxi at it.
+ * @param onRespotted `(fare) => void`, the frame a cop's sighting takes that drop-off away again.
  * @param slip     how fast the heat runs down out of sight, 1 for an ordinary taxi (the chameleon paint)
  * @param forced   read live; true waives the *fairness* gates in `eligible` (cooldown, delivered
  *                 count, VIP, a rider running out) — Demo mode, where every bank rider robs. The
@@ -474,7 +498,7 @@ function nearestJunction(x, z) {
 export function createRobbery({
   site, taxi, fares, traffic, onBoard = () => {}, holdAlarm = false, busy = () => false,
   handOff = () => null, inShot = null, scripted = false, trigger = 'drive', forced = () => false,
-  onCooled = () => {}, slip = () => 1,
+  onCooled = () => {}, onRespotted = () => {}, slip = () => 1,
 }) {
   // The junction the bank's door belongs to, worked out once: the city does not move, and this is a
   // thirty-six-cell scan.
@@ -512,6 +536,8 @@ export function createRobbery({
     sinceAlarm: 0,
     /** How many heat chases ended in the drop-off appearing, for the tools. */
     lost: 0,
+    /** How many times a cop has taken this getaway's drop-off back — see HEAT_RESCIND. */
+    respotted: 0,
   };
 
   // What a run starts from, for `reset`.
@@ -776,6 +802,38 @@ export function createRobbery({
     aimedAt = at;
   }
 
+  let searchAt = 0;
+  /**
+   * The search, once the drop-off is showing: each cop drives to a corner near it, and on to the next
+   * when it gets there. One too far off to matter is swapped for one coming in on that side of town, out
+   * of frame like every arrival (`enterPolice`).
+   */
+  function search() {
+    const { i, j } = robber.target;
+    if (state.sinceEntry >= SEARCH_GAP) {
+      const near = { x: nodeX(i, j), z: nodeZ(i, j) };
+      const gone = fleet().find((c) => c.crashed || (!seen(c)
+        && Math.hypot(c.x - taxi.x, c.z - taxi.z) > LOST_RANGE && Math.hypot(c.x - near.x, c.z - near.z) > LOST_RANGE));
+      if ((gone ? traffic.retirePolice(gone) : fleet().length < wanted())) {
+        state.sinceEntry = 0;
+        traffic.enterPolice(1, near);
+      }
+    }
+    for (const car of fleet()) {
+      if (car.crashed) continue;
+      car.chase = 1;
+      car.uturnWanted = false;
+      if (car.pass > 0 || car.summoned || car.roadblock > 0 || car.blocking) continue;
+      if (car.searching === robber.target && car.route?.length) continue;
+      const [di, dj] = SEARCH[searchAt++ % SEARCH.length];
+      const to = { i: Math.max(0, Math.min(GRID_I, i + di)), j: Math.max(0, Math.min(GRID_J, j + dj)) };
+      car.route = findRoute(planOrigin(car), to, serviceLaneCost) ?? [];
+      car.routeConsumed = false;
+      car.searching = robber.target;
+    }
+    aimedAt = null;
+  }
+
   /** Seconds between cops coming onto the map — see REENTRY_GAP and HEAT_ENTRY_GAP. */
   const entryGap = () => (state.heatChase ? HEAT_ENTRY_GAP : REENTRY_GAP);
 
@@ -793,8 +851,8 @@ export function createRobbery({
 
   /**
    * One frame of the heat chase: who can see the taxi, the meter, and the drop-off appearing once
-   * it is empty. The meter only moves while the robber is still hot; after that the sight test keeps
-   * running, so a fleet that loses the taxi on the way to the drop-off still goes blind.
+   * it is empty. It keeps running after that: seen on the way there, the heat climbs again, and at
+   * HEAT_RESCIND the drop-off is gone and they have to be lost all over again.
    */
   function runHeat(dt) {
     state.sinceAlarm += dt;
@@ -805,10 +863,16 @@ export function createRobbery({
     // A fresh sighting re-aims the chase at the taxi on this frame rather than at the next junction.
     if (sees && !state.seen) aimedAt = null;
     state.seen = sees;
-    if (!robber?.hot) { state.heat = 0; return; }
-    if (sees) robber.heat = Math.min(1, robber.heat + HEAT_RISE * dt);
+    if (!robber) { state.heat = 0; return; }
+    if (sees) robber.heat = Math.min(1, robber.heat + (robber.hot ? HEAT_RISE : HEAT_RESPOT / (1 + state.respotted)) * dt);
     else robber.heat = Math.max(0, robber.heat - dt * slip() / HEAT_COOL);   // `slip`: the chameleon paint, as on a patrol
     state.heat = robber.heat;
+    if (!robber.hot) {
+      if (robber.heat < HEAT_RESCIND || !fares.rescind(robber)) return;
+      state.respotted += 1;
+      onRespotted(robber);
+      return;
+    }
     if (robber.heat > 0) return;
     const at = fares.reveal(robber, taxi, fleet().filter((c) => !c.crashed));
     if (!at) return;
@@ -1214,6 +1278,7 @@ export function createRobbery({
     state.seen = true;
     state.lastSeen = null;
     state.spotted = false;
+    state.respotted = 0;
     state.sinceAlarm = 0;
     // `onBoard` before the police either way, and the order matters. It is what dispatches the taxi
     // to the getaway (main.js), so it is what puts a route on the car — and the police are sent to
@@ -1439,7 +1504,7 @@ export function createRobbery({
       // Blind, nobody is sent in behind the taxi: a fresh car dropped on its tail would be a sighting
       // the police had not earned. The lost ones stay lost until somebody sees it again.
       if (state.heatChase && !state.seen) {
-        steerChase();
+        if (robber && !robber.hot) search(); else steerChase();
         holdRoadblocks(dt);
         return;
       }

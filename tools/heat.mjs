@@ -1,6 +1,7 @@
 /**
  * The robbery's heat chase, measured: how long it takes to lose the police (game/robbery.js,
- * HEAT_COOL / HEAT_RISE / SIGHT_RANGE), over staged getaways with the city standing.
+ * HEAT_COOL / HEAT_RISE / SIGHT_RANGE), and then to reach the drop-off without being spotted again
+ * (HEAT_RESCIND), over staged getaways with the city standing.
  *
  *   node tools/heat.mjs [chases per row, default 8] [across|zigzag|circle]
  *
@@ -24,7 +25,7 @@ import { findRoute, planOrigin } from '../src/game/route.js';
 import { BOOST_DURATION } from '../src/game/boost.js';
 
 const DT = 1 / 60;
-const LIMIT = 60;
+const LIMIT = 90;
 const clamp = (v, max) => Math.max(0, Math.min(max, v));
 
 const go = (taxi, target) => {
@@ -78,22 +79,32 @@ export function heatRun(seed, drive, tank, limit = LIMIT) {
   let t = 0;
   let peak = 1;
   let low = 1;
-  for (; t < limit && robber.hot; t += DT) {
-    steer(taxi);
+  // Hot, the drive being measured; with a drop-off showing, straight at it.
+  let first = null;
+  let done = false;
+  let wasHot = true;
+  for (; t < limit && !done; t += DT) {
+    if (robber.hot !== wasHot) {
+      wasHot = robber.hot;
+      taxi.route = [];
+      if (!robber.hot) first ??= t;
+    }
+    if (robber.hot) steer(taxi);
+    else if (!taxi.route?.length) go(taxi, robber.target);
     taxi.boost = t < tank || (tank === BOOST_DURATION && (t % 9) < 3.75);
     traffic.update(DT);
     robbery.update(DT);
-    fares.update(DT, taxi);
+    if (fares.update(DT, taxi).some((e) => e.type === 'delivered')) done = true;
     if (robbery.state.seen) seen += DT;
     low = Math.min(low, robber.heat);
     peak = Math.max(peak, robber.heat);
   }
-  return { lost: !robber.hot, t, seen: seen / t, low, peak, robber, taxi, fares };
+  return { lost: first !== null, first, done, respotted: robbery.state.respotted, t, seen: seen / t, low, peak, robber, taxi, fares };
 }
 
 if (process.argv[1]?.endsWith('heat.mjs')) {
   const n = Number(process.argv[2] ?? 8);
-  console.log('drive   tank   lost    median  p90   in sight');
+  console.log('drive   tank   lost   median   paid   median  p90    in sight   drop-offs taken back');
   for (const drive of process.argv[3] ? [process.argv[3]] : Object.keys(DRIVES)) {
     for (const tank of [0, BOOST_DURATION, Infinity]) {
       const runs = [];
@@ -101,10 +112,16 @@ if (process.argv[1]?.endsWith('heat.mjs')) {
         const r = heatRun(s * 71, drive, tank);
         if (r) runs.push(r);
       }
-      const ts = runs.map((r) => (r.lost ? r.t : Infinity)).sort((a, b) => a - b);
-      const at = (q) => { const v = ts[Math.floor(q * (ts.length - 1))]; return v === Infinity ? '  >60' : v.toFixed(1).padStart(5); };
+      const at = (of, q) => {
+        const ts = runs.map(of).sort((a, b) => a - b);
+        const v = ts[Math.floor(q * (ts.length - 1))];
+        return (v === Infinity ? `>${LIMIT}` : v.toFixed(1)).padStart(5);
+      };
+      const lost = (r) => r.first ?? Infinity;
+      const paid = (r) => (r.done ? r.t : Infinity);
+      const count = (of) => `${runs.filter(of).length}/${runs.length}`;
       const sight = runs.reduce((a, r) => a + r.seen, 0) / runs.length;
-      console.log(`${drive.padEnd(7)} ${(tank === Infinity ? 'all' : `${tank}s`).padStart(4)}  ${runs.filter((r) => r.lost).length}/${runs.length}   ${at(0.5)}  ${at(0.9)}   ${(sight * 100).toFixed(0)}%`);
+      console.log(`${drive.padEnd(7)} ${(tank === Infinity ? 'all' : `${tank}s`).padStart(4)}   ${count((r) => r.lost)}  ${at(lost, 0.5)}    ${count((r) => r.done)}  ${at(paid, 0.5)}  ${at(paid, 0.9)}   ${(sight * 100).toFixed(0).padStart(3)}%       ${runs.map((r) => r.respotted).join(' ')}`);
     }
   }
 }
