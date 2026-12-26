@@ -164,6 +164,7 @@ final class ControlsRecognizer: UIGestureRecognizer {
     private func id(_ touch: UITouch) -> Int { ObjectIdentifier(touch).hashValue }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        input.actions?.touchDown()
         for touch in touches {
             let p = touch.location(in: view)
             if live, input.began(id(touch), p) {

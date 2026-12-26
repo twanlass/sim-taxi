@@ -214,6 +214,8 @@ final class RunFlow {
         case dropTutorial
         /// `showDayCard` (L5688, L1613): the day's name, or a compact shift card.
         case dayCard(word: String, sub: String?, compact: Bool)
+        /// A timed shift has started and the game shows its own screen for it (`ownShiftStart`).
+        case shiftStart
         case haptic(String)
         /// `popLabel('Last ride!')` (L10063).
         case popLabel(String)
@@ -479,8 +481,8 @@ final class RunFlow {
         let breakLeft = waves.breakLeft(fares.elapsed)
         // The bar holds the shift just cleared full through the break, then starts the next one empty.
         let prev = max(1, wave - 1)
-        // Timed: the bar's label carries the shift's clock, and the opening rider's drop-off (which
-        // starts the first shift's) says "Shift 1" the way the end of a break does.
+        // Timed: the bar's label carries the shift's clock, and shift 1 starting (`beginFirstShift`,
+        // or a new player's untimed drop-off) says "Shift 1" the way the end of a break does.
         let clock = waves.timed ? waves.state.shiftLeft.map { Int($0.rounded(.up)) } : nil
         let unstarted = waves.timed && waves.state.shiftLeft == nil
         if unstarted { waveOnBreak = true }
@@ -504,7 +506,7 @@ final class RunFlow {
             if !fares.gameOver {
                 let need = waves.quota()
                 let sub = waves.timed ? "\(need) \(need == 1 ? "rider" : "riders") in \(RunFlow.formatRunTime(shiftClockFor(wave)))" : "\(need) riders"
-                emit(.dayCard(word: "Shift \(wave)", sub: sub, compact: true))
+                emit(ownShiftStart ? .shiftStart : .dayCard(word: "Shift \(wave)", sub: sub, compact: true))
                 emit(.haptic("perfect"))
             }
         }
@@ -631,6 +633,10 @@ final class RunFlow {
 
     /// A finished shift has a screen of its own (Game/ShiftDone.swift), so no compact card.
     var ownShiftScreen = false
+    /// The start of a shift has a screen of its own (Game/ShiftStart.swift): `.shiftStart` in place of the compact card.
+    var ownShiftStart = false
+    /// The next live frame says that a shift has started, whatever the bar last drew.
+    func cueShift() { waveOnBreak = true }
 
     /// One event out of `fares.update`, in the order it returned them. Only the events the flow
     /// answers are here; what main.js does with the rest (sound, labels, the taxi's route) stays
