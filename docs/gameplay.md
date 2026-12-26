@@ -5347,8 +5347,15 @@ back, through a failed day and into the next week; `?day=reset` clears them with
 run starts stock and saves nothing, or the score table would be ranking garages. A pinned `?day=`
 drives the saved car without spending or saving.
 
-**An undamaged taxi is let in**, by tap or by driving up. In Joystick mode the door therefore goes up
-for any empty taxi, so it stays shut until the taxi has been out of range once (`garageLeft`):
+**The garage is shut until the shift is cleared**, repairs and all (`shopHours` in main.js; Tyler,
+2026-12-26: "close the shop entirely until shift end. That's the challenge. No repairs till you clear your
+shift"). On shift a tap on it does nothing, the door stays down for a taxi that drives up, and neither its
+"!" nor [its tip](#the-depots-tip) goes up; a car that smokes on shift gets the tip in the break. A taxi
+still on its way there when the next shift starts is sent back to its job. Story has no shifts, so there it
+is open all day. `?shophours=classic` is a garage open all run.
+
+**Off duty an undamaged taxi is let in**, by tap or by driving up. In Joystick mode the door therefore goes up
+for any empty taxi in a break, so it stays shut until the taxi has been out of range once (`garageLeft`):
 without that it opened again behind every drive-out. A rider still has to be dropped off first.
 
 **Handling does nothing in tap mode**, where the taxi takes every corner on rails. Speed does: it is on
@@ -5539,7 +5546,7 @@ Santa hat off, and the sign it had pushed forward goes home: a sombrero's crown 
 
 ## Repairs at the depot
 
-**Tap the depot with a damaged taxi** and it drives itself back to its garage, goes in, and comes
+**Tap the depot with a damaged taxi** between shifts ([when it is open](#the-garage-shop)) and it drives itself back to its garage, goes in, and comes
 back out with its [hit points](traffic.md#bumps-and-hit-points) full and every piece of
 [damage](traffic.md#bumps-and-hit-points) gone. The visit is
 [the opening vignette](#the-opening-vignette) played backwards and then forwards: the camera comes
@@ -5569,7 +5576,7 @@ already on its way in defers it, and it is tried again every half second while t
 `__taxi.depotCall.show()` says it.
 
 **The door wears the side-quest "!"** for as long as a tap there would send the smoking taxi in:
-`SMOKE_FRACTION` or worse, and `canRepair` (no rider aboard, no getaway or race, the depot free).
+`SMOKE_FRACTION` or worse, and `canRepair` (off duty, no rider aboard, no getaway or race, the depot free).
 It is the racer's tag with no card, so the player always has something to tap, every run and not just
 for the 4.5s the line is up (Tyler, 2026-10-21). It does not answer to the tips setting: it is a
 marker, not a lesson. When the line times out its "…" turns straight into the "!"; at the screen

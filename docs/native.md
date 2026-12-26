@@ -3194,6 +3194,8 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 - What the garage takes comes out of banked cash first and then the till, and `invested` counts it back into
   the day's target, the score and the card (`RunFares.earned`). While the player is inside, `Game.shopOpen`
   holds the sim, and the radio ducks.
+- **The garage is shut until the shift is cleared** (`Errands.shopHours`), repairs included, on the Apple TV
+  too. `-shophours classic` is open all run.
 - `-garageroom 1` opens straight into it with $600 and a half wrecked taxi, and deals again on the way out.
 
 ## The rest of the shop's parts (port of #995)
