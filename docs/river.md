@@ -258,7 +258,9 @@ between.
 In Joystick mode both jumps, Mega Air off the drawbridge and Big Air off an arch, are one projectile
 (`planJump` in `sim/traffic.js`; Tyler, 2026-12-26: "it needs to account for speed of taxi and bridge
 angle in determining how far the taxi goes", and "probably drop the roll"). There is no height floor or
-ceiling, no chosen landing spot, no forced launch speed, and no flip or roll.
+ceiling, no chosen landing spot, no forced launch speed, and no flip on Mega Air. Big Air's
+[barrel roll](#the-barrel-roll) went the same day and came back the same evening: "the roll for the normal
+bridge jump, not the drawbridge".
 
 - **Up the leaf** the taxi drives at the speed it arrived with: the engine pulls it on toward Loco's
   top and gravity (`JUMP_G` = 38 u/s²) holds it back by the leaf's slope (`climbStep`). Its ground speed
@@ -291,9 +293,9 @@ cruise speed clears it at every angle in the window, so in practice that is a ba
 **Mega Air** (+3, the slam, the slow-mo) is a jump that clears the far bank and gets higher than an
 ordinary hop (2.75): about 14° of leaf at Loco's speed, less with a kick. Below that it is a hop.
 
-The rails keep the assisted flights below, without the flip and the roll: an arc there is drawn over a
-lane and has to end short of the next hold line. `?bridgeair=classic` puts the assisted flights, the
-double flip and the barrel roll back in both.
+The rails keep the assisted flights below, without the flip: an arc there is drawn over a
+lane and has to end short of the next hold line. `?bridgeair=classic` puts the assisted flights and the
+double flip back in both.
 
 ### The drift launch
 
@@ -351,14 +353,20 @@ the slam: the squat and the pitch kick scaled by `DRIFT_SLAM`, a 1.6 shake, a bo
 dust. `tools/probe.mjs` asserts the chain, the brake, the let-go pill, the turning exit's detour and the collision
 skip.
 
-Under `?bridgeair=classic` the taxi **barrel-rolls** mid-flight: one full turn about its own long axis (`airRollAt` in
+### The barrel roll
+
+Off an arch, on the rails or the stick, the taxi **barrel-rolls** mid-flight: one full turn about its own long axis (`airRollAt` in
 `sim/traffic.js`; two from ~45 u/s, reachable only with the kick tuned up), spun up from 12% of the
 arc and caught level by 78%, so the takeoff still reads
 as a ramp and the slam lands on the wheels. It turns about `TAXI_ROLL_PIVOT` (half the deck height)
 rather than the origin at road level, which would swing the car round its own tyres, and the Loco
 plume (`game/locoflame.js`) swings with the tailpipe. Render-only; `?barrelroll=classic` flies it
 level. The probe asserts the body goes upside down and is upright at touchdown, and that neither
-the ordinary hop nor the classic flight rolls.
+the ordinary hop nor the classic flight rolls; `tools/steer.mjs` asserts the same off the stick, where the
+flight is flatter (4.2 up at a first kick against 10), and that the turning body stays clear of the road.
+
+Two streaks of **wind** come off its back corners while it does it and wind round each other
+([rendering.md](rendering.md#the-wind-off-big-air--gameairtrailsjs)). Mega Air flies level and has none.
 
 ## The embankment
 

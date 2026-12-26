@@ -533,7 +533,10 @@ export function planMegaAir(v, th, y0, window = null) {
 // taxi that is going to clear the gap (`clearsGap`).
 //
 // The rails keep the assisted flights: an arc there is render-only on a lane, and has to end short of
-// the next hold line. `?bridgeair=classic` puts the old flights, the flip and the roll back everywhere.
+// the next hold line. `?bridgeair=classic` puts the old flights and the flip back everywhere.
+//
+// The roll went too, for a day: Tyler wants it on the arches and not the drawbridge (2026-12-26). It is Big
+// Air's own (`airRollAt`), one turn inside a flight that is 0.8 to 1 s long and 4.2 to 4.8 up, and two from ~45 u/s.
 export const JUMP_G = 38;
 export const JUMP_POP = 1.4;
 // The slam's reference: the vertical speed a kicked taxi comes down at off a mid-window leaf.
@@ -544,7 +547,7 @@ const JUMP_FALL_FOLLOW = 0.5;
 const JUMP_FALL_MAX = 0.5;
 let bridgeAirOn = true;
 
-/** `?bridgeair=classic`: the assisted flights, the double flip and the barrel roll. */
+/** `?bridgeair=classic`: the assisted flights and the double flip. */
 export function setBridgeAir(name) {
   bridgeAirOn = name !== 'classic';
 }
@@ -924,12 +927,18 @@ export function planBigAir(v, window = null, spin = 1) {
     g = (8 * apex * v * v) / (len * len);
     vy = (4 * apex * v) / len;
   }
-  // One turn at the reference rate fills the scripted roll's window (BARREL_FROM to BARREL_TO) of
-  // the reference flight; the rate goes with the speed, so the turns fit is rate x flight time.
-  const flight = len / v;
+  return { v, len, apex, vy, g, natural, ...rollPlan(v, len / v, spin) };
+}
+
+/**
+ * The roll a flight of `flight` seconds launched at `v` has in it: `{ turns, spin }`. One turn at the
+ * reference rate fills the scripted roll's window (BARREL_FROM to BARREL_TO) of the reference flight;
+ * the rate goes with the speed, so the turns that fit are rate x flight time.
+ */
+function rollPlan(v, flight, spin) {
   const refFlight = DRIFT_LAUNCH_LEN / AIR_REF_V;
   const turns = Math.max(1, Math.floor(((v / AIR_REF_V) * flight) / refFlight + 0.15));
-  return { v, len, apex, vy, g, natural, turns, spin: spin < 0 ? -1 : 1 };
+  return { turns, spin: spin < 0 ? -1 : 1 };
 }
 
 /** Height over the road `u` of the way through a planned flight: the parabola itself. */
@@ -937,7 +946,7 @@ const airHeightAt = (plan, u) => 4 * plan.apex * u * (1 - u);
 
 /** The physical roll, in radians, `u` of the way through a planned flight. */
 function airRollAt(plan, u) {
-  if (bridgeAirOn || !barrelRollOn || u <= BARREL_FROM || u >= BARREL_TO) return 0;
+  if (!barrelRollOn || u <= BARREL_FROM || u >= BARREL_TO) return 0;
   const k = (u - BARREL_FROM) / (BARREL_TO - BARREL_FROM);
   const a = AIR_SPIN_RAMP;
   // A trapezoid of angular speed: up over `a`, flat, down over the last `a`. Its integral, scaled to
@@ -1017,7 +1026,7 @@ export function setBarrelRoll(name) {
 
 /** The barrel roll's angle, in radians, `u` of the way through a drift launch. 0 outside it. */
 export function barrelRollAt(u) {
-  if (bridgeAirOn || !barrelRollOn || u <= BARREL_FROM || u >= BARREL_TO) return 0;
+  if (!barrelRollOn || u <= BARREL_FROM || u >= BARREL_TO) return 0;
   const k = (u - BARREL_FROM) / (BARREL_TO - BARREL_FROM);
   return Math.PI * 2 * k * k * (3 - 2 * k);
 }
@@ -1037,7 +1046,8 @@ export function launchHop(car, big = false, { v = car.v, dz = null, spin = 1, ru
   car.airFrom = car.travelled;
   if (big && runway != null) {
     const deck = deckHeightAt(car.x, car.z);
-    car.airPlan = planJump(v, Math.atan(Math.abs(deck.dydz)), deck.y, runway);
+    const plan = planJump(v, Math.atan(Math.abs(deck.dydz)), deck.y, runway);
+    car.airPlan = { ...plan, ...rollPlan(v, plan.t, spin) };
   } else if (big && airPhysicsOn) {
     // Heading along the span: the caller knows (free driving squares the yaw onto it); on the rails
     // it is the lane's direction.
@@ -9021,6 +9031,7 @@ export function createTraffic(
           car.stuntAir = over;
           airY = Math.max(0, over - deck.y);
           airPitch = jumpPitchAt(car.airPlan, x) - Math.atan(deck.dydz) * Math.sign(-Math.sin(car.yaw));
+          if (car.isTaxi) barrel = airRollAt(car.airPlan, x / car.airPlan.len);
         } else if (big && car.airPlan) {
           // A projectile (see AIR_G): the parabola, the body pointed part-way along its velocity,
           // and the roll spun at a rate.

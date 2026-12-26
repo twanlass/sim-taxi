@@ -130,6 +130,7 @@ import { createWindshield } from './game/windshield.js';
 import { createTape, createCrashReplay, REPLAY_SHOTS } from './game/replay.js';
 import { CARRY_DRAG, carrySpeed, carryTravel } from './util/carry.js';
 import { createFlyover } from './game/flyover.js';
+import { createAirTrails } from './game/airtrails.js';
 import { createSoundRings } from './game/soundrings.js';
 import { createSoundPins } from './game/soundpins.js';
 import { createChopper } from './game/chopper.js';
@@ -2591,8 +2592,8 @@ setAirPhysics(new URLSearchParams(window.location.search).get('airphysics'));
 // Mega Air's kick, floor and flip paid in proportion to the leaf's angle (sim/traffic.js `megaRamp`);
 // `?leafair=classic` pays them in full off a leaf that has barely moved.
 setLeafAir(new URLSearchParams(window.location.search).get('leafair'));
-// Both bridge jumps flown off the taxi's own speed and the ramp's own angle, with no flip and no roll
-// (sim/traffic.js `planJump`); `?bridgeair=classic` is the assisted flights with both.
+// Both bridge jumps flown off the taxi's own speed and the ramp's own angle, with no flip on Mega Air
+// (sim/traffic.js `planJump`); `?bridgeair=classic` is the assisted flights with it.
 setBridgeAir(new URLSearchParams(window.location.search).get('bridgeair'));
 // A hop off a leaf too low for the flip gets no slow-mo hang: there is nothing in the air to watch.
 // Read off the plan once the taxi is off the tip and off the leaf's live angle on the way up it.
@@ -3590,6 +3591,10 @@ if (bankJob && bankFare) {
 // for as long as the button is held. No seed — the flicker is a flipbook on a clock, and a flame
 // that came out differently on two runs of the same seed would take the screenshots with it.
 const locoFlame = tagFx(scene, () => createLocoFlame(scene));
+// The wind off its back corners through Big Air's barrel roll (game/airtrails.js). `?airtrails=classic`
+// flies it without.
+const airTrails = new URLSearchParams(window.location.search).get('airtrails') === 'classic' ? null
+  : tagFx(scene, () => createAirTrails(scene));
 // The street racer's Loco Mode (Tyler: "racer should use loco, show flames out tailpipe"). Its pace is
 // its own (`RIVAL_CHASE`, a lifted cruise ceiling), so what it shows is when it is spending it: lit
 // above RACER_FLAME_SPEED, out as it brakes for a corner, the way the player's thumb goes on and off
@@ -3672,7 +3677,7 @@ const replay = tape && createCrashReplay({
   // The bang again on each cut, a little under the live one: it is the same crash being shown,
   // and at full gain each cut reads as another collision.
   onImpact: () => sfx?.play('crash', { gain: 0.75 }),
-  hide: [clouds.group],
+  hide: [clouds.group, airTrails?.mesh].filter(Boolean),
   scrub: [ejection, windshield, struckGlass],
   lastHold: irisClassic ? null : (IRIS_HOLD_MS + IRIS_SHUT_MS + IRIS_BLACK_MS) / 1000,
 });
@@ -4716,8 +4721,9 @@ const LAUNCH_SLOW_MO_MIN = 0.4;
 // Mega Air, off the drawbridge, hangs longer: its flight is ~25 units against twenty and it has a
 // double front flip to show, so the bottom of the curve goes lower rather than the curve going longer.
 const MEGA_SLOW_MO_MIN = 0.28;
-// The physics flights (sim/traffic.js `planJump`) last 0.8-1.6s of sim on their own and have no trick to
-// show, so they get a lighter hang, over the air alone: the climb up the leaf is at full speed.
+// The physics flights (sim/traffic.js `planJump`) last 0.8-1.6s of sim on their own, against the assisted
+// ones' 0.65, so they get a lighter hang (Big Air's roll still takes ~0.65s of wall clock), over the air
+// alone: the climb up the leaf is at full speed.
 const JUMP_SLOW_MO_MIN = 0.7;
 const jumpFlown = (car) => Boolean(car.stuntFree && car.hopKind === 'bridge') || Boolean(car.airPlan?.phys);
 const launchTimeScale = (u, min = LAUNCH_SLOW_MO_MIN) => 1 - (1 - min) * Math.sin(Math.PI * u) ** 2;
@@ -4816,6 +4822,7 @@ const reel = reelOn ? createReel({
     // Aboard, a rider's pie rides under their own slot rather than the scene.
     ...fareSlots.flatMap((o) => [o.getObjectByName('fareDestination'), o.getObjectByName('fareMarker')])],
   onCut: (moment) => reelFrame.show(moment),
+  onFrame: (t, view) => airTrails?.draw(t, view),
   // In the card the still of the ending shows between laps; full screen there is none to show.
   endHold: () => (reelFrame.open() ? 0 : END_HOLD),
 }) : null;
@@ -10427,6 +10434,7 @@ function resetRun({ toTitle = false } = {}) {
   shownMoney = 0;
   if (hud.money) hud.money.textContent = '0';
   cashStack?.reset();
+  airTrails?.reset();
 
   // The run's beats in this file, back to where the boot left them.
   endSpot = null;
@@ -11960,6 +11968,7 @@ function tick() {
   // bigger the further up a chain it is.
   locoFlame.update(dt, traffic.taxi, boost.isActive(), traffic.taxi.drift?.phase === 'carry' || traffic.taxi.freeKick > 0,
     DRIFT_CHAIN.flame[Math.max(0, traffic.taxi.driftTier - 1)], Math.max(0, traffic.taxi.driftTier - 1));
+  airTrails?.update(simClock, traffic.taxi);
   const racer = race?.state.car;
   racerFlame.update(dt, racer ?? NO_CAR, Boolean(racer?.racer && racer.v > RACER_FLAME_SPEED));
   copRubber();
@@ -13082,6 +13091,7 @@ window.__taxi = {
   // The CRT screen's `{ state, set, preset }` — see game/crt.js.
   crt,
   locoFlame,
+  airTrails,
   // The city camera — `state.punch` is how a browser test stages a cut opening on a held Loco push-in.
   controller,
   // The combo meter — see game/combometer.js — and the drop-off that cashes it in.
