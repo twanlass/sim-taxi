@@ -82,6 +82,13 @@ extension Game {
     /// Every live step: the Shop button up (once the street is back) or down, and the jump once it is
     /// pressed. In mid air it waits for the landing.
     func updateShop() {
+        // `-shiftclear <s>`, a test aid: the first shift to start is `s` seconds long with its quota in, and
+        // $400 in the till, so its end and the shop can be had without driving a shift.
+        if !shiftCleared, waves.begun(), let fares, waves.state.shiftLeft! < shiftClockFor(waves.state.wave) - 1 {
+            shiftCleared = true
+            let s = UserDefaults.standard.double(forKey: "shiftclear")
+            if s > 0 { waves.state.shiftLeft = s; waves.state.cleared = waves.quota(); fares.state.money += 400 }
+        }
         let offered = shopOffered()
         shopUp = offered && shiftDone.card == nil
         guard shopDue else { return }

@@ -20,6 +20,12 @@ import UIKit
 // | □, L2 | Brake | — |
 // | L1, R1 | Slide: the brake, which with the stick over is the handbrake drift | — |
 // | ○, Options | Pause | Back; resume from pause |
+// | △ (a Joy-Con's top button) | The Shop button off duty, "Yep" to the racer | — |
+//
+// **In the garage** (`GarageDeck.padMove`, `padPick`, `padBack`) it is a screen: the stick browses the
+// cards and goes down to Buy and up to Exit, ✕ puts on and buys, ○ or Options takes the last part off
+// and then leaves. ✕ in a run is also the tap that goes anywhere (`padTap`): past the crash replay, the
+// robber's line, the opening and the next shift's screen.
 //
 // **A Joy-Con drives as Mario Kart's does** (Tyler, 2026-12-22). Held sideways: the right face button
 // is gas, the bottom one brakes, SL and SR slide, − or + pauses, and the other two face buttons do
@@ -36,7 +42,7 @@ import UIKit
 //
 // `-padscript` drives the same path from the command line, for the simulator, which has no pad of
 // its own unless one is paired to the Mac: `"gas:1-9;stick:0.6,0.8:1-9;brake:9-10;pause:12;cross:14"`
-// (seconds after the pad starts; `stick:x,y` in the pad's own axes, y up; a single time is a press).
+// (also `top:t`; seconds after the pad starts; `stick:x,y` in the pad's own axes, y up; a single time is a press).
 final class Gamepad {
     static let shared = Gamepad()
 
@@ -62,6 +68,7 @@ final class Gamepad {
     /// The menus' direction, and when it repeats while the stick is held over.
     private var nav: Press?
     private var navAt: CFTimeInterval = 0
+    private var inGarage = false, settled = false
     /// When a pad's face button was last down, for `PadRoot`.
     private(set) var faceDownAt: CFTimeInterval = 0
     private var backDownAt: CFTimeInterval = 0
@@ -77,7 +84,7 @@ final class Gamepad {
     private var engine: CHHapticEngine?
 
     struct Buttons: Equatable {
-        var cross = false, circle = false, options = false
+        var cross = false, circle = false, options = false, top = false
         var gas = false, brake = false
         var nx = 0.0, ny = 0.0
         var sx = 0.0, sy = 0.0
@@ -88,13 +95,46 @@ final class Gamepad {
     /// right one, by the same turn), so a prompt draws where it is instead (`PadCopy`). Empty with
     /// only the Siri Remote. `-padname joycon|remote` shows a prompt as those would.
     var confirmName: String? {
+        switch sign(.confirm) {
+        case .text(let t): return t
+        case .symbol: return nil
+        case .none: return ""
+        }
+    }
+
+    /// The buttons the screens name, by where they are: right or bottom (by maker), and the top one.
+    enum Face { case confirm, back, top }
+    /// How to print one: its own mark, or for a lone Joy-Con four dots with that one filled.
+    enum Sign: Equatable { case text(String), symbol(String), none }
+    private enum Make { case playstation, letters, nintendo, joycon, remote }
+    private var make: Make {
         switch UserDefaults.standard.string(forKey: "padname") {
-        case "joycon": return nil
-        case "remote": return ""
+        case "joycon": return .joycon
+        case "remote": return .remote
+        case "ps4": return .playstation
+        case "switch": return .nintendo
+        case "xbox": return .letters
         default: break
         }
-        if small != nil { return nil }
-        return pad == nil ? "" : nintendo ? "A" : "✕"
+        if small != nil { return .joycon }
+        guard let pad else { return .remote }
+        if nintendo { return .nintendo }
+        return pad is GCXboxGamepad ? .letters : .playstation
+    }
+    func sign(_ face: Face) -> Sign {
+        switch (make, face) {
+        case (.playstation, .confirm): return .text("✕")
+        case (.playstation, .back): return .text("○")
+        case (.playstation, .top): return .text("△")
+        case (.letters, .confirm), (.nintendo, .confirm): return .text("A")
+        case (.letters, .back), (.nintendo, .back): return .text("B")
+        case (.letters, .top): return .text("Y")
+        case (.nintendo, .top): return .text("X")
+        case (.joycon, .confirm): return .symbol("circle.grid.cross.right.filled")
+        case (.joycon, .back): return .symbol("circle.grid.cross.down.filled")
+        case (.joycon, .top): return .symbol("circle.grid.cross.up.filled")
+        case (.remote, _): return .none
+        }
     }
 
     func start() {
@@ -164,6 +204,7 @@ final class Gamepad {
             func down(_ names: String...) -> Bool { names.contains { p.buttons[$0]?.isPressed == true } }
             b.cross = down(GCInputButtonA)
             b.circle = down(GCInputButtonB)
+            b.top = down(GCInputButtonX)        // Nintendo's X is the top one
             b.options = down(GCInputButtonMenu, GCInputButtonOptions, GCInputButtonShare, GCInputButtonHome)
             b.gas = b.cross
             b.brake = b.circle || down(GCInputLeftShoulder, GCInputRightShoulder)
@@ -176,6 +217,7 @@ final class Gamepad {
         if let p = pad {
             b.cross = p.buttonA.isPressed
             b.circle = p.buttonB.isPressed
+            b.top = nintendo ? p.buttonX.isPressed : p.buttonY.isPressed
             b.options = p.buttonMenu.isPressed || p.buttonOptions?.isPressed == true
             let slide = p.leftShoulder.isPressed || p.rightShoulder.isPressed
             let l2 = p.leftTrigger.value > Gamepad.TRIGGER_ON, r2 = p.rightTrigger.value > Gamepad.TRIGGER_ON
@@ -187,7 +229,7 @@ final class Gamepad {
             b.ny = Double(p.dpad.yAxis.value)
             if b.cross || b.circle || p.buttonX.isPressed || p.buttonY.isPressed { faceDownAt = CACurrentMediaTime() }
         }
-        if GameUI.shared.model.screen != .playing, let r = remote {
+        if GameUI.shared.model.screen != .playing || GameUI.shared.model.garage != nil, let r = remote {
             if r.buttons[GCInputButtonA]?.isPressed == true { b.cross = true }
             if let d = r.dpads[GCInputDirectionPad], abs(d.xAxis.value) + abs(d.yAxis.value) > 0.01 {
                 b.nx = Double(d.xAxis.value); b.ny = Double(d.yAxis.value)
@@ -202,6 +244,7 @@ final class Gamepad {
             case .cross: b.cross = true
             case .back: b.circle = true
             case .pause: b.options = true
+            case .top: b.top = true
             case .stick(let x, let y): b.sx = x; b.sy = y
             }
         }
@@ -215,6 +258,21 @@ final class Gamepad {
         let actions = ui.actions
         let screen = ui.model.screen
         func edge(_ k: KeyPath<Buttons, Bool>) -> Bool { b[keyPath: k] && !prev[keyPath: k] }
+
+        if let deck = ui.model.garage {
+            release(actions)
+            if edge(\.cross) { deck.padPick(); say(deck, "pick") }
+            if edge(\.circle) || edge(\.options) { deck.padBack(); say(deck, "back") }
+            // A stick still over from the driving is not a choice yet.
+            let way = navigate(b)
+            if !inGarage { settled = false }
+            inGarage = true
+            if nav == nil { settled = true }
+            if settled, let way { deck.padMove(way == .left ? .left : way == .right ? .right : way == .up ? .up : .down); say(deck, "\(way)") }
+            setSystemBack(false)
+            return
+        }
+        inGarage = false
 
         if screen == .playing {
             // The stick: gamepad.js `deadZone`, then the touch knob's units, y flipped to screen-down.
@@ -236,6 +294,8 @@ final class Gamepad {
                 if let want { _ = actions.pedalHold(want) }
             }
             if edge(\.options) || (small == nil && !nintendo && edge(\.circle)) { release(actions); print("[pad] pause"); actions.pause(); return }
+            if edge(\.top) { print("[pad] top"); if ui.model.shopUp { actions.shop() } else { actions.padTalk() } }
+            if edge(\.cross) { actions.padTap() }
         } else {
             release(actions)
         }
@@ -245,7 +305,7 @@ final class Gamepad {
         if edge(\.cross) { post(.cross) }
         if screen != .playing {
             if edge(\.circle) || edge(\.options) { post(.back) }
-            navigate(b)
+            if let way = navigate(b) { post(way) }
         }
         let now = CACurrentMediaTime()
         if b.circle || b.options { backDownAt = now }
@@ -261,13 +321,19 @@ final class Gamepad {
     }
 
     /// The stick or d-pad as a menu's four directions: one step as it goes over, then repeating.
-    private func navigate(_ b: Buttons) {
+    private func navigate(_ b: Buttons) -> Press? {
         let x = abs(b.nx) + abs(b.ny) > 0.01 ? b.nx : b.sx, y = abs(b.nx) + abs(b.ny) > 0.01 ? b.ny : b.sy
         let m = max(abs(x), abs(y)), now = CACurrentMediaTime()
-        guard m > (nav == nil ? 0.6 : 0.35) else { nav = nil; return }
+        guard m > (nav == nil ? 0.6 : 0.35) else { nav = nil; return nil }
         let want: Press = abs(y) >= abs(x) ? (y > 0 ? .up : .down) : (x > 0 ? .right : .left)
-        if want != nav { nav = want; navAt = now + 0.42; post(want) }
-        else if now >= navAt { navAt = now + 0.14; post(want) }
+        if want != nav { nav = want; navAt = now + 0.42; return want }
+        if now >= navAt { navAt = now + 0.14; return want }
+        return nil
+    }
+
+    private func say(_ deck: GarageDeck, _ what: String) {
+        let at = deck.padSpot.map { "\($0)" } ?? "-"
+        print("[pad] \(what) in the garage: at \(at), top \(deck.deck.first?.id ?? "-"), on \(deck.picks.map(\.id)), $\(Int(deck.cash))\(deck.show.map { ", pack \($0.phase)" } ?? "")")
     }
 
     private func release(_ actions: GameUIActions) {
@@ -299,7 +365,7 @@ final class Gamepad {
 
 /// One step of `-padscript`.
 private struct ScriptStep {
-    enum Kind { case gas, brake, cross, back, pause, stick(Double, Double) }
+    enum Kind { case gas, brake, cross, back, pause, top, stick(Double, Double) }
     let kind: Kind
     let from: Double
     let to: Double
@@ -322,6 +388,7 @@ private struct ScriptStep {
             case "cross": kind = .cross
             case "back": kind = .back
             case "pause": kind = .pause
+            case "top": kind = .top
             case "stick":
                 let v = bits[1].split(separator: ",").compactMap { Double($0) }
                 guard bits.count == 3, v.count == 2 else { return nil }

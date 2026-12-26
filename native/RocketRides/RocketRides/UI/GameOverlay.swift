@@ -67,6 +67,8 @@ struct GameOverlay: View {
                     #if os(iOS)
                     ControlsView(model: model, state: controls, layout: layout)
                     ShopButton(up: model.shopUp, state: controls, layout: layout, actions: actions)
+                    #else
+                    PadShopButton(up: model.shopUp, layout: layout)
                     #endif
                     HUDView(model: model, layout: layout, actions: actions)
                     CargoDock(model: model, layout: layout)
@@ -101,9 +103,7 @@ struct GameOverlay: View {
                 .opacity(model.garage == nil ? 1 : 0)
                 .allowsHitTesting(model.garage == nil)
                 .accessibilityHidden(model.garage != nil)
-                #if os(iOS)
                 if let deck = model.garage { GarageMenuHost(deck: deck) }
-                #endif
                 WipeView(model: model)
                 // The startup screen over everything (UI/SplashHost.swift), its load bar over that.
                 if splash.covering { SplashHost().ignoresSafeArea() }

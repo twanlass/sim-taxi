@@ -9,19 +9,23 @@ final class GarageFocus {
     private let softPipe: MTLRenderPipelineState, layPipe: MTLRenderPipelineState
     private var soft: MTLTexture?, whole: MTLTexture?
 
-    init?(device: MTLDevice, lib: MTLLibrary, format: MTLPixelFormat) {
-        self.device = device
+    struct Pipes { let soft: MTLRenderPipelineState, lay: MTLRenderPipelineState }
+    /// `build` is the renderer's, which finds them in the 2017 Apple TV's shipped archive.
+    static func pipes(lib: MTLLibrary, format: MTLPixelFormat, build: (MTLRenderPipelineDescriptor) throws -> MTLRenderPipelineState) -> Pipes? {
         func pipe(_ name: String) throws -> MTLRenderPipelineState {
             let p = MTLRenderPipelineDescriptor()
             p.vertexFunction = lib.makeFunction(name: "vs_focus")
             p.fragmentFunction = lib.makeFunction(name: name)
             p.colorAttachments[0].pixelFormat = format
-            return try device.makeRenderPipelineState(descriptor: p)
+            return try build(p)
         }
-        do {
-            softPipe = try pipe("fs_focusSoft")
-            layPipe = try pipe("fs_focusLay")
-        } catch { print("[native] garage focus: \(error)"); return nil }
+        do { return Pipes(soft: try pipe("fs_focusSoft"), lay: try pipe("fs_focusLay")) } catch { print("[native] garage focus: \(error)"); return nil }
+    }
+
+    init(device: MTLDevice, pipes: Pipes) {
+        self.device = device
+        softPipe = pipes.soft
+        layPipe = pipes.lay
     }
 
     /// `frame` with what is far from the taxi out of focus.

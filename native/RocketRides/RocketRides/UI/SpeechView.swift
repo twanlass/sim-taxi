@@ -374,10 +374,7 @@ struct SpeechBubbleView: View {
                                 .alignmentGuide(.dockFloor) { $0[.bottom] }
                             ForEach(Array(b.replies.enumerated()), id: \.offset) { i, reply in
                                 let up = shown >= parsed.text.count
-                                Button { actions.speechReply(channel, i) } label: {
-                                    SpeechCard(title: "", parsed: Speech.parseLine(reply), shown: reply.count)
-                                }
-                                .buttonStyle(ReplyPress())
+                                answer(i, reply)
                                 .opacity(up && open ? 1 : 0)
                                 .scaleEffect(up ? 1 : 0.6, anchor: UnitPoint(x: 0.3, y: 1))
                                 .animation(.pop(Speech.REPLY_POP_MS / 1000).delay(Double(i) * Speech.REPLY_STAGGER / 1000), value: up)
@@ -402,6 +399,22 @@ struct SpeechBubbleView: View {
         .allowsHitTesting(live != nil && (live!.tapDismisses || !live!.replies.isEmpty))
         .onAppear { take(bubble) }
         .onChange(of: bubble) { take($0) }
+    }
+
+    @ViewBuilder private func answer(_ i: Int, _ reply: String) -> some View {
+        #if os(tvOS)
+        // The first has a button (`padTalk`); the other is driving off (`askByDrivingUp`).
+        let line = i == 0 ? reply : "\(reply) (drive off)"
+        HStack(spacing: 8) {
+            if i == 0 { PadBadge(face: .top, size: 34) }
+            SpeechCard(title: "", parsed: Speech.parseLine(line), shown: line.count)
+        }
+        #else
+        Button { actions.speechReply(channel, i) } label: {
+            SpeechCard(title: "", parsed: Speech.parseLine(reply), shown: reply.count)
+        }
+        .buttonStyle(ReplyPress())
+        #endif
     }
 
     private func take(_ next: HUDModel.SpeechBubble?) {

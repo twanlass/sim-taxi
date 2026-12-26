@@ -62,7 +62,7 @@ final class GameDriveActions: GameUIActions {
     // MARK: pause (pause.js; main.js L8587-8600)
 
     func pause() {
-        guard let game, let flow = game.flow, model.screen == .playing, flow.canPause() else { return }
+        guard let game, let flow = game.flow, model.screen == .playing, flow.canPause(), !game.shopOpen else { return }
         game.paused = true
         game.setPedal(nil)
         game.stick = nil
@@ -77,6 +77,18 @@ final class GameDriveActions: GameUIActions {
     }
 
     func shop() { game?.pressShop() }
+    /// The taps a run answers wherever they land, for a controller's press: past the crash replay, the
+    /// robber's line, the opening or a visit's drive out, and the next shift's screen.
+    func padTap() {
+        guard let game, !game.skipReplay() else { return }
+        if game.story?.robberLineOpen == true { game.story?.closeRobberLine(); return }
+        if !game.skipOpening() { game.shiftStart.skip() }
+    }
+    /// "Yep" to the racer, and "Ready" at the line.
+    func padTalk() {
+        guard let story = game?.story else { return }
+        if story.raceAsking() { story.raceReply(0) } else { _ = story.race?.ready() }
+    }
 
     func quitToTitle() {
         guard let game, let flow = game.flow else { return }
@@ -137,14 +149,15 @@ extension GameUI {
             guard let self, let game else { return }
             self.answer(c, game)
         }
-        #if os(iOS)
         // The garage's deck of cards (UI/GarageMenuView.swift), and the cut to black in and out of the room.
         let deck = GarageDeck()
         deck.calm = { UIAccessibility.isReduceMotionEnabled }
+        #if os(tvOS)
+        deck.byPad = true       // Platform/Gamepad.swift works it
+        #endif
         game.garageMenu = deck
         game.onGarage = { [weak self] up in self?.model.garage = up ? deck : nil }
         game.cutToBlack = { [weak self] atBlack in if self?.model.cut(atBlack) != true { atBlack() } }
-        #endif
         model.runMode = flow.runMode == "arcade" ? .arcade : .story
         model.resetMoney()
         ShellBridge.attach(game, model)
