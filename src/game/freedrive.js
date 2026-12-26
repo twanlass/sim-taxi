@@ -1005,6 +1005,16 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     for (const s of water.strips) d = smax(d, s.half - Math.abs(x - s.cx), RAIL_ROUND);
     return d;
   };
+  // The drawbridge's pillars and the ramps up to them (`drawbridgeWalls`), some sixty capsules, measured
+  // only from within `WALL_NEAR` of the lot: no road reaches further than that from its own kerb, so past
+  // it they could not be the nearest thing.
+  const WALL_NEAR = 8;
+  const walls = capsules.filter((c) => c.wall);
+  const standing = capsules.filter((c) => !c.wall);
+  const wallX = walls.flatMap((c) => [c.ax, c.bx]);
+  const wallZ = walls.flatMap((c) => [c.az, c.bz]);
+  const wallBox = { x0: Math.min(...wallX) - WALL_NEAR, x1: Math.max(...wallX) + WALL_NEAR,
+    z0: Math.min(...wallZ) - WALL_NEAR, z1: Math.max(...wallZ) + WALL_NEAR };
   // One segment a street, and a chain of short ones down the Y intersection's arcs: at a chord every
   // `BEND_STEP` the corridor's edge is the drawn kerb to within 0.02.
   const segs = net.edges.flatMap((e) => pieces(e.curve).map(({ p, q }) => (
@@ -1072,15 +1082,14 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     // `k`, so the car's ends are round and the crevice between it and the kerb or the façade is
     // rounded shut rather than left as a notch to wedge in (Tyler, 2026-12-02: "so if it's boxy, it
     // doesn't get stuck in like a little corner or crevice").
-    // The drawbridge's pillars and the ramps up to them (`drawbridgeWalls`) are strings of capsules drawn
-    // to the line they are meant to be, so they join each other hard and the railings as the railings do.
-    let ramp = Infinity;
-    for (const c of capsules) {
-      const d = capsuleDistance(x, z, c);
-      if (c.wall) ramp = Math.min(ramp, d);
-      else free = smin(free, d, k);
+    for (const c of standing) free = smin(free, capsuleDistance(x, z, c), k);
+    // `walls` are drawn to the line they are meant to be, so they join each other hard and the railings as
+    // the railings do.
+    if (x > wallBox.x0 && x < wallBox.x1 && z > wallBox.z0 && z < wallBox.z1) {
+      let ramp = Infinity;
+      for (const c of walls) ramp = Math.min(ramp, capsuleDistance(x, z, c));
+      free = smin(free, ramp, RAIL_ROUND);
     }
-    if (ramp < Infinity) free = smin(free, ramp, RAIL_ROUND);
     // The breakable wall, hard-edged like the posts: a smooth min over a length 0.46 thick would
     // round it away, and the edges of a hole are meant to be sharp — the car fits through it or it
     // does not.
@@ -2223,9 +2232,11 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       const pz = z;
       x += Math.cos(yaw) * v * dt;
       z -= Math.sin(yaw) * v * dt;
-      // Over the far arm it is over it for good; through it, low off a shallow leaf, it goes.
+      // Over the far arm it is over it for good; through it, low off a shallow leaf, it goes. Past it by the
+      // body, as the drive below has it: a low hop comes down about the far arm, which stands at the bank now, and
+      // the wall back while the car was still in it threw the car 0.6 forward.
       const gates = smashing && taxi.stuntFree && drawbridge()?.arms;
-      if (gates && (smashing.dir > 0 ? z > gates.z1 : z < gates.z0)) {
+      if (gates && (smashing.dir > 0 ? z > gates.z1 + tune.bodyR : z < gates.z0 - tune.bodyR)) {
         if (airborneHeight(taxi) < ARM_TOP) drawbridge().stunt?.knock(smashing.far, { dir: smashing.dir, v, x });
         smashing = null;
       }

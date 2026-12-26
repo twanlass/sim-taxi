@@ -609,16 +609,23 @@ them. For the first few seconds of a lift the near leaf is a ramp, and the taxi 
 [Jumping it](#jumping-it-mega-air). `?bridgejump=classic` is the single long leaf hinged on the
 near bank, with no jump.
 
-**The houses stand in the channel, behind the railings, and the arms hang off them**
-(`drawbridgeHouses`; Tyler, 2026-12-26: "move these drawbridge pylons in a little bit and off the
-sidewalk ... you can kind of clip these"). Each is in the corner between the bridge's railing and the
-embankment's, footed below the water and 0.77 clear of a barge down the middle at the narrowest, so
-nothing that drives can reach one and they are not in the collider. They used to straddle the bank, 1.5
-units out over the river street and the rest on the walk, both of them drivable. Each gate arm hinges
-on the end of a beam off the -x house, reaching over the walk high enough to drive under (2.24 clear),
-and lowered it slopes down across the road to 1.05 at the tip. It had stood on a thin post of its own in
-the river street's near lane, two units from the house, and read as attached to nothing. The arms come
-down `BARRIER_SETBACK` (0.2) short of the bank, which is the leaf's hinge line: any further in and a
+**The pillars stand on the corners, and the walls ease out to them** (`drawbridgeHouses`,
+`drawbridgeWalls`; Tyler, 2026-12-26, on a marked-up shot: "move pillar to red", "adjust collision geo to
+smoothly ramp to the pillar corner"). Each counterweight house is on the corner pavement where the
+bridge's footway meets the walk along the river, clear of both carriageways. In Joystick mode the collider
+runs a wall past each one, off the walk's railing 7 units before it, easing out to the pillar's street
+corner, across its faces, and easing back to the bridge's railing. It never turns more than 20° from the
+railing, so a taxi hugging either one at full speed is carried round the pillar and keeps over 90% of
+its speed (`tools/steer.mjs`). The walls are capsules marked `wall`, which `createCollider` joins hard to
+each other. They used to straddle the bank, 1.5 units out over the river street, as square boxes.
+
+**The first 3.8 units of each footway do not lift** (`LEDGE`, the `drawbridge-ledge` mesh). The leaf is hinged
+at the bank, so its footway would swing up through a pillar standing there. The leaf carries the rest of
+the footway, which clears the pillar's top as it turns, and a barge passes 1.16 clear of the ledges.
+
+Each gate arm turns in a drum on the street face of the -x pillar and lies level across the road. It had
+stood on a thin post of its own in the river street's near lane and read as attached to nothing. The arms
+come down `BARRIER_SETBACK` (0.1) short of the bank, which is the leaf's hinge line: any further in and a
 raised leaf would stand through them.
 
 Each leaf's tip is a steel nose beam with a concrete sliver on its outer edge, and the 0.65 units

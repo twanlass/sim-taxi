@@ -93,6 +93,7 @@ const LEDGE = 3.8;
 const RAMP_LEN = 7;
 const RAMP_STEPS = 6;
 const RAMP_R = 0.3;
+const RAMP_FILL = 0.65;
 // The arms' stripes: how wide each one is along the arm, and the slope of its edge. 0.7 is about
 // five pixels at play zoom, the narrowest a stripe stays a stripe rather than a grey blur.
 const STRIPE_W = 0.7;
@@ -274,6 +275,17 @@ export function drawbridgeWalls(opts) {
       out.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], r: RAMP_R, wall: true });
     }
     out.push({ ax: h.cx, az: h.cz, bx: h.cx, bz: h.cz, r: HOUSE_W / 2, wall: true });
+    // The pavement cut off behind each ramp is solid too, in three fat ones just inside the wall: a taxi
+    // that came down off a jump behind it would have no way out.
+    const fill = (line) => {
+      const at = [0, 0.3, 0.55, 0.8].map(line).map(([x, z]) => [span.cx + sx * x, bank + sz * z]);
+      for (let k = 0; k < 3; k++) {
+        out.push({ ax: at[k][0], az: at[k][1], bx: at[k + 1][0], bz: at[k + 1][1], r: RAMP_FILL, wall: true });
+      }
+    };
+    const inside = RAMP_FILL + 0.1;
+    fill((u) => [faceX + HOUSE_W - RAMP_R + RAMP_LEN * u, faceZ + (railZ - faceZ) * ease(u) + inside]);
+    fill((u) => [faceX + (railX - faceX) * ease(u) + inside, faceZ + HOUSE_D - RAMP_R + RAMP_LEN * u]);
   }
   return out;
 }

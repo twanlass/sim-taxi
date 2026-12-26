@@ -23164,6 +23164,11 @@ let chopperOrder; // likewise
           }
         }
         if (col.distance(h.cx, h.cz) > -0.7) gaps += 1;
+        // ...and no pocket is left behind a ramp for a taxi off a jump to come down in (0.1 lets the crevice at the pillar's own back corner by).
+        for (let u = 0.2; u < 5; u += 0.2) {
+          if (col.distance(h.cx + sx * (h.hx + u), bank + sz * 1.95) > 0.1) gaps += 1;
+          if (col.distance(span.cx + sx * (span.outer - 0.35), h.cz + sz * (h.hz + u)) > 0.1) gaps += 1;
+        }
       }
       check('...with the walls eased out to its corners along both pavements',
         steepest < (25 * Math.PI) / 180 && gaps === 0, `steepest ${((steepest * 180) / Math.PI).toFixed(1)} degrees`);
