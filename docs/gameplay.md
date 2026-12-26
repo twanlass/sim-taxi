@@ -3157,8 +3157,25 @@ reaches shift 3 (p10 3, p90 4) in a median 6.1 minutes and 9 drop-offs, every ru
 missed quota. The risk it carries: a rider's destination is not shown until they are aboard, so
 with no clocks the kerb choice is mostly "the nearest one", and the skill is all in the driving.
 
+**A finished shift fades to black, counts itself up, then offers the shop** (game/shiftdone.js,
+Tyler, 2026-12-26: "a fade to black though to really like pause the game ... shift complete, count up
+really quickly how much money was earned and fares collected, and then fade back to the game"). The
+sim slows to a stop as the screen goes black, "Shift complete" lands, the shift's fares and what was
+earned since the last one count up in 0.65 s, and the street fades back with the sim picking up. It
+takes 2.65 s in all (`BEATS`) with nothing to press, and the 20 s off duty do not run under it.
+Then a yellow **Shop** button stands bottom centre, between the stick and the
+pedals, for what is left of the break. It cuts through black straight into the
+[garage shop](#the-garage-shop) from anywhere on the map (`jumpToShop` in main.js, `goInside` in
+game/opening.js), and the taxi comes out of the garage door as after any visit, with the rest of the
+break still to run. A rider still aboard comes along. Pressed in mid air, the jump waits for the
+landing. The button is gone once the garage has been visited that break, while a race or a getaway
+has the taxi, and when the next shift starts (`shopOffered`). It works with both thumbs busy: it
+answers pointer events, since iOS sends no click for a third finger. `?shiftdone=classic` is the
+compact card and no button.
+
 **Off duty, the city offers one world event** (game/breakevents.js, Tyler, 2026-12-24: "in between
-shifts, we bring back the world events"). There is no menu: the player drives into the garage, or to
+shifts, we bring back the world events"). The player drives into the garage (or jumps there with
+the button above), or to
 the event, or neither, while the 20 s count down. The violet racer turns up near the taxi, or the bank
 rider appears on the steps under the purple "!". The order is shuffled once a run and cycled, so
 neither repeats before the other has had a break. The countdown stops while the garage, a race or a

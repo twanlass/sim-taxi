@@ -757,6 +757,24 @@ export function createOpening({
   }
 
   /**
+   * A visit just begun with `enter`, cut to the shop: the drive in and the door coming down are
+   * skipped, and everything from the shut door on is the visit's own. For the off-duty Shop
+   * button, behind its cut to black (main.js `jumpToShop`).
+   */
+  function goInside() {
+    if (phase !== 'enter') return false;
+    sIn = inPath.total;
+    opened = 1;
+    mounted = true;
+    climbed = true;
+    phase = 'shut';
+    clock = DOOR_SHUT;
+    controller.focusOn(doorAim.x, doorAim.z, DOOR_ZOOM, 999, aspect());
+    update(0);
+    return true;
+  }
+
+  /**
    * Land the whole thing instantly: door up, taxi in traffic, camera untouched. `?vignette=off`
    * calls it the moment the module is built, which is the skip — deliberately routed through the
    * same handover the real sequence uses, because a skip that reached the game any other way would
@@ -810,7 +828,7 @@ export function createOpening({
   }
 
   return {
-    update, frameCamera, holdsCamera, settle, skip, enter, cutToDoor,
+    update, frameCamera, holdsCamera, settle, skip, enter, goInside, cutToDoor,
     /** The ground point the approach lands on: the door, aimed at its own height. */
     doorAt: () => doorAim,
     /** The run's own opening is still playing. A repair visit is not this — see `visiting`. */
