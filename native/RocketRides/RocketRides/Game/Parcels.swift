@@ -137,6 +137,48 @@ final class ParcelPin {
     let ring = ParcelPad()
     let standing: Cargo?
     init(_ name: String, standing: Cargo?) { self.name = name; self.standing = standing }
+
+    /// Up on junction (i, j)'s kerb corner, its pad growing in.
+    func stand(_ i: Int, _ j: Int) {
+        let centre = intersectionCentre(i, j)
+        let corner = cornerFor(i, j)
+        position = SIMD3(centre.x, 0.12, centre.z)
+        postPosition = SIMD3(corner.x - centre.x, KERB_H, corner.z - centre.z)
+        postScale = 1
+        visible = true
+        ring.appear()
+    }
+    func hideNow() {
+        ring.hideNow()
+        visible = false
+    }
+    /// The pad's clock, for a pin that goes once its pad has shrunk away.
+    func step(_ elapsed: Double) {
+        ring.update(elapsed)
+        if !ring.visible && !ring.isLeaving() { visible = false }
+    }
+
+    /// Writes the pin's group `g`: `post` > `parcel-pad`, and the load standing on it.
+    func pose(kit: Kit, _ g: KitNode) {
+        g.visible = visible
+        g.setPosition(position.x, position.y, position.z)
+        guard let post = kit.node("post", under: g) else { return }
+        post.setPosition(postPosition.x, postPosition.y, postPosition.z)
+        post.setScale(postScale)
+        if let pad = kit.node("parcel-pad", under: post) {
+            pad.visible = ring.visible
+            pad.setScale(ring.scale)
+            // The beam round the rim: the ring's own sweep shader (DrawU 134217728,
+            // `Renderer.SWEEP`), uHead and uTail in radians. The pad's band carries its
+            // `aAngle` (arc length round the square) as uv.x a turn, which tools/rrsc.mjs
+            // bakes for it as it does the torus's own uv.
+            if let sweep = kit.node("pad-sweep", under: pad) {
+                sweep.shade = 134217728          // Renderer.SWEEP (the trace tools build without Render/)
+                sweep.params[0] = SIMD4(Float(ring.sweepHead), Float(SWEEP_TAIL), 0, 0)
+            }
+        }
+        standing?.pose(kit: kit, under: post)
+    }
 }
 
 final class ParcelSystem {
@@ -512,25 +554,7 @@ final class ParcelSystem {
         board.visible = boardVisible
         let slot = slots[0]
         for pin in [slot.pickup, slot.dropoff] {
-            guard let g = kit.node(pin.name, under: board) else { continue }
-            g.visible = pin.visible
-            g.setPosition(pin.position.x, pin.position.y, pin.position.z)
-            guard let post = kit.node("post", under: g) else { continue }
-            post.setPosition(pin.postPosition.x, pin.postPosition.y, pin.postPosition.z)
-            post.setScale(pin.postScale)
-            if let pad = kit.node("parcel-pad", under: post) {
-                pad.visible = pin.ring.visible
-                pad.setScale(pin.ring.scale)
-                // The beam round the rim: the ring's own sweep shader (DrawU 134217728,
-                // `Renderer.SWEEP`), uHead and uTail in radians. The pad's band carries its
-                // `aAngle` (arc length round the square) as uv.x a turn, which tools/rrsc.mjs
-                // bakes for it as it does the torus's own uv.
-                if let sweep = kit.node("pad-sweep", under: pad) {
-                    sweep.shade = 134217728          // Renderer.SWEEP (the trace tools build without Render/)
-                    sweep.params[0] = SIMD4(Float(pin.ring.sweepHead), Float(SWEEP_TAIL), 0, 0)
-                }
-            }
-            pin.standing?.pose(kit: kit, under: post)
+            if let g = kit.node(pin.name, under: board) { pin.pose(kit: kit, g) }
         }
         if let flight = kit.node("parcel-flight") {
             flight.visible = slot.flightVisible

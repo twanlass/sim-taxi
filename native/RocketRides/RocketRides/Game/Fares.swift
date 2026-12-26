@@ -388,6 +388,8 @@ final class Fare {
     // The purple "!" is a promise that this rider is the robbery (or Santa).
     var quest = false
     var santa = false
+    /// A bank rider who turned up in a break (Game/BreakEvents.swift): they go as the next shift starts.
+    var offDuty = false
     /// What the taxi is being sent at right now: the pickup, then the checkpoints, then the drop-off.
     var target: Spot
     /// Where they were picked up; `target` moves on at `beginRide`.

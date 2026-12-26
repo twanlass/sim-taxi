@@ -31,6 +31,8 @@ final class FareSystem {
         var waves: () -> Waves? = { nil }
         /// The garage has the taxi, which stops a timed shift's break counting down.
         var errand: () -> Bool = { false }
+        /// Off duty in Arcade's timed shifts: may the bank rider turn up (Game/BreakEvents.swift)?
+        var breakBank: () -> Bool = { false }
         /// The taxi's health as a 0..1 fraction, for the waves' tuner.
         var taxiHealth: () -> Double = { 1 }
         /// The rider magnet (Magnet.swift): it stands in for the run to the door and the hop out.
@@ -282,7 +284,8 @@ final class FareSystem {
         if state.elapsed - lastBankAt < BANK_COOLDOWN { return false }
         if let canOffer = stop.canOffer, !canOffer() { return false }
         let junction = stop.junction
-        let forced = o.forceBank()
+        // Off duty the break is short and the bank is its one event, so it is there from the start of it.
+        let forced = o.forceBank() || o.breakBank()
         if !forced && (abs(junction.i - near.i) > SPAWN_RADIUS || abs(junction.j - near.j) > SPAWN_RADIUS) { return false }
         if spokenFor(taxiCar).contains(where: { $0.i == junction.i && $0.j == junction.j }) { return false }
         if o.reserved().contains(where: { $0.i == junction.i && $0.j == junction.j || onSameBlock(junction, $0) }) { return false }
@@ -861,9 +864,20 @@ final class FareSystem {
                 if spawned.vip { lastVipAt = state.elapsed }
                 emit("spawned", spawned)
             }
+        } else if o.breakBank() && !concealed() {
+            // Off duty the kerb is shut (`shouldRefill`), and the bank rider is the one who still turns up.
+            let near = spawnBias(taxiCar)
+            if wantsBank(taxiCar, near), let spawned = spawnFare(taxiCar, near, false, true) {
+                spawned.offDuty = true
+                emit("spawned", spawned)
+            }
         }
         state.elapsed += dt
-        if o.race(), let shifts = o.waves(), shifts.timed, state.paused || o.errand() { shifts.holdBreak(dt, state.elapsed) }
+        if o.race(), let shifts = o.waves(), shifts.timed {
+            if state.paused || o.errand() { shifts.holdBreak(dt, state.elapsed) }
+            // Nobody came for the bank rider: they go as the next shift starts, at no cost.
+            else if !shifts.holding(state.elapsed) { for fare in live where fare.offDuty && fare.stage == "waiting" { clear(fare) } }
+        }
         for fare in live {
             let passenger = fare.slot.passenger, marker = fare.slot.marker
             if fare.stage == "waiting", let standing = passenger.standing {

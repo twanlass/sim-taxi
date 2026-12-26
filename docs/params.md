@@ -111,9 +111,9 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?wavebreak=classic` | Arcade survival without the break between waves: a 4 s beat with no new riders while every clock keeps running, a small "Shift N" pop instead of the clear and start cards, and no countdown on the HUD | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?specialriders=classic` | Arcade's timed shifts without special riders: no group fares, thrill seekers or celebrities from shift 3 (same as `?special=off`) | `SPECIAL=off` | ported | [gameplay.md](gameplay.md#special-riders) |
 | `?special=` | `group`, `thrill` or `celeb`: every rider from shift 1 (after the tutorial fare) is that special rider, one at a time, for testing; `off` turns special riders off | `SPECIAL=` | ported | [gameplay.md](gameplay.md#special-riders) |
-| `?breakevents=classic` | No world events in the breaks between Arcade's timed shifts (street race, bank robbery, lunch rush, Santa): the garage and nothing else | | web only | [gameplay.md](gameplay.md#survival-waves) |
-| `?lunchrush=classic` | No lunch rush among the off-duty events: no three-order run from the burger joint | | web only | [gameplay.md](gameplay.md#survival-waves) |
-| `?santaevent=classic` | No Santa's sleigh among the off-duty events at the holidays: no present to take, no sleigh, no snow called in for it | | web only | [gameplay.md](gameplay.md#survival-waves) |
+| `?breakevents=classic` | No world events in the breaks between Arcade's timed shifts (street race, bank robbery, lunch rush, Santa): the garage and nothing else | | ported | [gameplay.md](gameplay.md#survival-waves) |
+| `?lunchrush=classic` | No lunch rush among the off-duty events: no three-order run from the burger joint | | ported | [gameplay.md](gameplay.md#survival-waves) |
+| `?santaevent=classic` | No Santa's sleigh among the off-duty events at the holidays: no present to take, no sleigh, no snow called in for it | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?story=classic` | Story and Arcade on the title, instead of the one Play that starts Arcade's shifts | | ported | [gameplay.md](gameplay.md#the-week) |
 | `?timedshift=classic` | Arcade survival on per-rider clocks instead of timed shifts: every rider has a patience pie that drains, a rider let go is a strike, three end the run, waves end on their quota rather than a two-minute clock, and the hidden tuner runs | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?arcade=classic` | Arcade's rider race without survival waves: a constant kerb of three on a 4 s top-up, patience 0.6–1.5 over the delivery ramp's clocks, riders passed over walking off free, no tuner, no shift counter, Time on the run-end card instead of Shift | | ported | [gameplay.md](gameplay.md#survival-waves) |
@@ -165,7 +165,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?locobar=classic` | The fuel arc with no tailpipe flame burning off its front | — | ported | [gameplay.md](gameplay.md#crazy-taxi-mode) |
 | `?buttons=classic` | The NES B and A with their white shine (glint, dot, the dish's lit rim), and the fuel arc 8 units closer to Loco Mode | — | ported | [gameplay.md](gameplay.md#crazy-taxi-mode) |
 | `?pedals=classic` | The round pedals with stop and lightning icons (not the NES B and A buttons), the wider ~197° fuel arc, and the 🚨 on the cash row instead of over Loco Mode | — | ported | [gameplay.md](gameplay.md#crazy-taxi-mode) |
-| `?chasesiren=classic` | No 🚨 during a chase | #513 | web only | [traffic.md](traffic.md#spotted-and-then-caught-or-lost) |
+| `?chasesiren=classic` | No 🚨 during a chase | #513 | n/a | [traffic.md](traffic.md#spotted-and-then-caught-or-lost) |
 | `?helispot=classic` | The police helicopter's first, brighter and harder-edged searchlight | | ported | [gameplay.md](gameplay.md) |
 | `?splashcam=classic` | The startup screen from the game's 33° three-quarter view (the first cut) instead of the low side-on camera | | ported | [gameplay.md](gameplay.md#the-startup-screen) |
 | `?introvo=classic` | The backstory in text alone, with no recorded voice reading each line | | ported | [gameplay.md](gameplay.md#the-backstory) |
