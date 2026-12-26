@@ -1721,7 +1721,8 @@ final class Game {
             }
             if let crash, let spot = endSpot {                 // L9804: the ending, closing with the iris
                 camera.focusOn(spot.x, spot.z, crash.endZoom * crash.iris.zoom(),
-                                 self.nearMiss == nil ? dt : self.wallStep, aspect, crash.iris.active() ? 4.5 : 2.4)
+                                 self.nearMiss == nil ? dt : self.wallStep, aspect,
+                                 crash.iris.active() ? 4.5 : self.nearMiss == nil ? 2.4 : NEAR_EASE)
                 return true
             }
             return story?.frameCamera(dt) == true             // story: the bust's pull-in, the race's shots

@@ -21,7 +21,7 @@ func feetShort(need: Int, got: Int, seats: Int, gap: Double) -> Int? {
 }
 
 /// Wall-clock ms: the slow motion, the words landing, and the hold before the iris takes the shot.
-enum NearBeats { static let slow = 2600.0, words = 350.0, hold = 2900.0 }
+enum NearBeats { static let slow = 2600.0, words = 650.0, hold = 2900.0 }
 private let SLOW_FROM = 0.12
 private let SLOW_TO = 0.6
 func nearMissScale(_ ms: Double) -> Double {
@@ -44,6 +44,17 @@ func rollShort(_ v: Double, _ room: Double, _ dt: Double) -> (v: Double, step: D
 
 /// The camera's stop: both ends of the gap in frame with room round them, `across` units apart.
 func nearMissZoom(_ across: Double) -> Double { min(58, max(30, 18 + across * 1.15)) }
+/// How far the pair sits above the middle, as a share of the half-height: the words have the foot.
+private let LIFT = 0.16
+/// Down-screen on the ground is +x and +z alike, and the 33° view shows 0.545 of a unit of it.
+private let DOWN = 1 / (0.545 * 2.0.squareRoot())
+/// Where the camera looks for a taxi and a ring this far apart.
+func nearMissShot(_ taxi: XZ, _ ring: XZ) -> (at: XZ, zoom: Double) {
+    let zoom = nearMissZoom(hypot(taxi.x - ring.x, taxi.z - ring.z)), down = zoom * LIFT * DOWN
+    return (XZ(x: (taxi.x + ring.x) / 2 + down, z: (taxi.z + ring.z) / 2 + down), zoom)
+}
+/// The camera's ease into it, faster than an ending's 2.4: it has settled when the words land.
+let NEAR_EASE = 5.0
 /// Another car this near the taxi's middle stops the roll.
 private let NEAR_MISS_CLEAR = 4.2
 
@@ -73,8 +84,8 @@ extension Game {
         guard let crash, let flow else { return }
         let taxi = traffic.taxi, ring = cornerFor(r.i, r.j)
         nearMiss = NearMissShot(feet: r.feet, since: timers.now, v: v, ring: ring, centre: intersectionCentre(r.i, r.j), reach: r.reach)
-        crash.look(at: XZ(x: (taxi.x + ring.x) / 2, z: (taxi.z + ring.z) / 2),
-                   zoom: nearMissZoom(hypot(taxi.x - ring.x, taxi.z - ring.z)))
+        let shot = nearMissShot(XZ(x: taxi.x, z: taxi.z), ring)
+        crash.look(at: shot.at, zoom: shot.zoom)
         flow.holdBanner(NearBeats.hold)
     }
 

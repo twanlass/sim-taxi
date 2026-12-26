@@ -1116,9 +1116,13 @@ final class FareSystem {
             if let aboard, outcome == .missed, nearMissOn, !aboard.veiled, !aboard.hot {   // neither has a ring to be short of
                 feet = feetShort(need: shift.quota(), got: shift.state.cleared, seats: aboard.party, gap: distanceToTarget(aboard, taxiCar) - ARRIVE_RADIUS)
             }
+            // Off the board either way, with whatever still showed them: a figure caught climbing in, the
+            // clock over the roof, which would hang in the air as the taxi rolls on from under it.
+            if let aboard { clear(aboard) }
             if let feet, let aboard {
                 state.nearMiss = NearMissResult(feet: feet, i: aboard.target.i, j: aboard.target.j, reach: ARRIVE_RADIUS)
-            } else if let aboard { clear(aboard) }
+                aboard.slot.destination.groupVisible = true
+            }
             switch outcome {
             case .cleared: events.append(FareEvent(type: "wave", fare: aboard, wave: shift.state.wave))
             case .missed:

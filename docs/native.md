@@ -3170,7 +3170,9 @@ a phone, the tap that skips it with a thumb on the stick, and a new player's shi
 buzzer (`state.nearMiss`), `Game.frame` slows `tick` and rolls the taxi by hand (a crashed taxi is posed by neither the
 traffic nor the damage rig), the ending's camera steps on wall time, and `CrashWire`'s end spot moves from the gap to
 the ring when the iris starts. `-nearmiss classic` is the plain miss. `tools/faretrace` has two such misses in its timed
-scenarios (64 and 78 ft) and matches the web. The view was only parsed on Linux, and is **uncompiled**.
+scenarios (64 and 78 ft) and matches the web. Compiled for the iPhone and the Apple TV and seen in
+the simulator; the fixes from that run (the shift bar away, words after the camera, the card's reason on two lines) have been
+parsed on Linux only.
 
 ## The cash pile (port of #999) and the candy cane route (port of #998)
 
