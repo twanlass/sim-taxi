@@ -194,7 +194,7 @@ final class CrashWire {
         let run = Int(game.runSeed)
         let fx = game.fx
         // main.js L4074: `?capture`, `?bumpstop` and `?hits` at their defaults.
-        collisions = Collisions(traffic, lethalPolice: false, bumpStop: true, hitType: true)
+        collisions = Collisions(traffic, lethalPolice: false, bumpStop: true, hitType: true, room: tossRoom)
         traffic.taxi.hp = TAXI_HP                                         // L4090
         blast = Blast(Rng(run + 88))                                      // L2958
         blast.setStyle(DEFAULT_WRECK_STYLE)

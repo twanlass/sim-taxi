@@ -35,20 +35,11 @@ export const RING_Y = 0.2;
 
 // --- Backgrounded, while a rider is aboard ----------------------------------
 //
-// You cannot take a kerbside fare while carrying one (`markDirected` in game/fares.js refuses), and
-// playtesters kept trying to anyway. So a waiting rider's disc steps back while the seat is full:
-// same shape, same place, darker, with the sweep switched off.
-//
-// **Darker rather than smaller or absent**, and the choice is load-bearing. The disc is the half of
-// the mark that survives this camera — a rider whose crystal is behind a tower still has colour on
-// the tarmac — and the colour it is carrying is that rider's clock, which the player still has to
-// read: a waiting fare running out ends the run, and `budgetFor` deliberately charges every new
-// arrival for the whole waiting queue ahead of it. Hiding the disc would take the ordering puzzle
-// off the road at exactly the moment the player is driving it. What can go is the *sweep* — the
-// beam circling the rim is the "this is a live target" cue and nothing else, so it is the one layer
-// that is saying something untrue while the seat is full.
-const DIM_COLOR = 0.42;        // multiplier on the rim and fill's hue, fully backgrounded
-const DIM_FILL_OPACITY = 0.5;  // ...on top of the fill's own ROUTE_OPACITY
+// You cannot take a kerbside fare while carrying one (`markDirected` in game/fares.js refuses), so a
+// waiting rider's disc goes away for as long as the seat is full (`setAway`): it pulls back into its
+// own centre and grows out again when the seat empties. A disc means "go here", and until then this
+// is not somewhere to go. The rider's clock stays on the pie over their head. It used to stay down,
+// darkened, with the sweep off (docs/gameplay-history.md).
 
 // The drop-off's disc swells once when a tap on a kerbside rider is refused — see `pulse` below.
 // Half the crystal's own select pop, because the two are wildly different sizes on screen and the
@@ -268,33 +259,18 @@ export function createTargetRing(colorHex) {
   dot.name = 'ringDot';
   group.add(dot);
 
-  // How far this disc has stepped back, 0..1 — see DIM_COLOR above. Eased by the caller
+  // How far this disc has gone away while the seat is full, 0..1. Eased by the caller
   // (game/faremarker.js), which owns the clock; this only ever applies whatever it is handed.
-  let dim = 0;
+  let away = 0;
 
-  /**
-   * Restate the hue on all three layers at the current dim.
-   *
-   * One function rather than three assignments in `setColor`, because the dim and the clock write
-   * the *same* channel: a level change while backgrounded would otherwise repaint the disc at full
-   * brightness and undo the step-back, and it would do it four times a fare.
-   *
-   * The colour is scaled rather than the material faded, because two of the three layers are opaque
-   * `unlitMaterial`s whose colour *is* their light — turning them transparent to dim them would move
-   * them into three's transparent queue for a look change. The sweep is already additive and
-   * transparent, so it fades on `opacity` and stops being drawn at all once it is out.
-   */
+  /** Restate the hue on every layer: they are one mark, never different colours. */
   function paint() {
-    const k = THREE.MathUtils.lerp(1, DIM_COLOR, dim);
     const base = waypoint ? WHITE : color;
-    rim.material.color.copy(base).multiplyScalar(k);
-    fill.material.color.copy(base).multiplyScalar(k);
-    fill.material.opacity = ROUTE_OPACITY * THREE.MathUtils.lerp(1, DIM_FILL_OPACITY, dim);
+    rim.material.color.copy(base);
+    fill.material.color.copy(base);
     sweep.material.color.copy(base);
     // The dot too, even hidden, so every layer of the mark always states one colour.
     dot.material.color.copy(base);
-    sweep.material.opacity = 1 - dim;
-    sweep.mesh.visible = dim < 1;
   }
 
   // Growth/exit state. `pending` is a call waiting to be stamped; the stamp happens in `update` so
@@ -325,17 +301,17 @@ export function createTargetRing(colorHex) {
     /** Whether this is wearing the checkpoint look, for the tools. */
     isWaypoint: () => waypoint,
     /**
-     * Step this disc back behind the fare in the car, 0..1. See DIM_COLOR above.
+     * Put this disc away behind the fare in the car, 0 (here) to 1 (gone). See the note at the top.
      *
-     * A scalar rather than a flag so the caller can ease it: the transition lands on the pickup
-     * frame, which already has a crystal flying to the roof and two discs trading places, and a
-     * board of markers snapping darker in the middle of that reads as a glitch.
+     * A size on top of the arrival and exit rather than a `vanish`, because it is a state the caller
+     * eases and can reverse halfway, and `group.visible` has to go on meaning "this disc has a rider".
+     * Fully away the layers are switched off, so a zero-size disc costs no draws.
      */
-    setDim(amount) {
+    setAway(amount) {
       const next = THREE.MathUtils.clamp(amount, 0, 1);
-      if (next === dim) return;
-      dim = next;
-      paint();
+      if (next === away) return;
+      away = next;
+      rim.visible = fill.visible = sweep.mesh.visible = away < 1;
     },
     /**
      * Swell once and settle — the "not that one, *this* one" half of a refused tap.
@@ -383,7 +359,7 @@ export function createTargetRing(colorHex) {
       pending = null;
       grewAt = null;
       goneAt = null;
-      group.scale.setScalar(1);
+      group.scale.setScalar(ringShrinkScale(away));
     },
     /** Off, with no animation — a run ending, or a slot being handed to the next job. */
     hideNow() {
@@ -402,8 +378,6 @@ export function createTargetRing(colorHex) {
      * Cheap enough to call every frame the disc is visible.
      */
     update(elapsed) {
-      // Still advanced while backgrounded, because `dim` is eased rather than switched: a beam
-      // frozen mid-fade would sit as a bright arc on the rim for the length of the ease.
       if (sweep.mesh.visible) sweep.update(elapsed);
       if (dot.visible) {
         // Grows out of small with an ease-out, fading as it goes, so the loop's restart at small is
@@ -438,7 +412,7 @@ export function createTargetRing(colorHex) {
         if (since >= POP_TIME) pulseAt = null;
         else size *= 1 + popEnvelope(since) * PULSE_SCALE;
       }
-      group.scale.setScalar(size);
+      group.scale.setScalar(size * ringShrinkScale(away));
     },
   };
 }

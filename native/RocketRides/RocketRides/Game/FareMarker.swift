@@ -52,6 +52,7 @@ private let SLICE_KNOCK = [0, 0.24, 0.17, 0.12, 0.08, 0.08, 0.08, 0.08]
 func sliceKnockScale(_ left: Int) -> Double { left >= 0 && left < SLICE_KNOCK.count ? SLICE_KNOCK[left] : 0 }
 private func slicesIn(_ fraction: Double) -> Int { max(0, Int((fraction * Double(Diamond.PIE_SLICES) - 1e-6).rounded(.up))) }
 private let BACKGROUND_GLOW = 0.0
+private let BACKGROUND_SCALE = 0.75   // of the crystal's size, fully backgrounded
 private let BACKGROUND_EASE = 0.3
 private let REFUSE_TIME = 0.34
 private let REFUSE_HZ = 8.5
@@ -65,6 +66,8 @@ final class FareMarker {
     var groupPosition = SIMD3<Double>(0, 0, 0)
     /// farepointers.js's edge pie grows or shrinks the whole marker on the frame edge (`group.scale`).
     var groupScale = 1.0
+    /// How see-through the mark is for its rider's distance while it rides the edge, 0 solid.
+    private(set) var fade = 0.0
     /// The crystal, local to the group.
     var meshVisible = true
     var meshPosition = SIMD3<Double>(0, 0, 0)
@@ -137,7 +140,7 @@ final class FareMarker {
             a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z)
     }
     private func applyBackground() {
-        ring.setDim(bg)
+        ring.setAway(bg)
         emissiveScale = 1 + (BACKGROUND_GLOW - 1) * bg
     }
     private func setDiamondFill(_ fraction: Double) { fill = max(0, min(1, fraction)) }
@@ -229,10 +232,11 @@ final class FareMarker {
         anchor = SIMD3(x, FareMarkerConsts.LIFT, z)
         shift = .zero
         groupScale = 1
+        fade = 0
         groupPosition = anchor
         ring.position = SIMD3(x, FareConsts.KERB_H + RING_Y, z)
         ring.appear()
-        meshScale = 1
+        meshScale = 1 + (BACKGROUND_SCALE - 1) * bg
         meshPosition = SIMD3(0, Diamond.bounceOffset(phase) * (1 - bg), 0)
         poseMystery(0)
         groupVisible = true
@@ -241,8 +245,9 @@ final class FareMarker {
     func anchorPoint() -> SIMD3<Double> { anchor }
     /// faremarker.js `setShift`: slide the crystal off its anchor (the edge pie), applied at once as
     /// well as on every `update`; ignored mid-transfer.
-    func setShift(_ offset: SIMD3<Double>, scale: Double = 1) {
+    func setShift(_ offset: SIMD3<Double>, scale: Double = 1, fade: Double = 0) {
         if transferAt != nil || transferPending { return }
+        self.fade = fade
         shift = offset
         groupScale = scale
         groupPosition = anchor + shift
@@ -253,6 +258,7 @@ final class FareMarker {
         transferPending = true
         shift = .zero
         groupScale = 1
+        fade = 0
         if !mysteryVisible && glyph == nil { meshVisible = true }
         ring.vanish()
     }
@@ -260,6 +266,7 @@ final class FareMarker {
         groupVisible = false
         shift = .zero
         groupScale = 1
+        fade = 0
         refuseAt = nil
         refusePending = false
         lastElapsed = nil
@@ -346,7 +353,7 @@ final class FareMarker {
             Diamond.bounceOffset(elapsed + phase) * (1 - bg) + kick * Diamond.KICK_HOP,
             FareMarkerConsts.RIGHT.z * shake)
         let knockOrKick = max(kick * Diamond.KICK_SCALE, knock)
-        meshScale = 1 + knockOrKick + pulse + pop * POP_SCALE_DIAMOND
+        meshScale = (1 + knockOrKick + pulse + pop * POP_SCALE_DIAMOND) * (1 + (BACKGROUND_SCALE - 1) * bg)
         poseMystery(elapsed)
     }
 }
