@@ -141,7 +141,7 @@ export function createBoombox(scene, rng, plan) {
   const out = { x: Math.sin(plan.yaw), z: Math.cos(plan.yaw) };
 
   // --- The notes ------------------------------------------------------------
-  const geometries = [quaverGeometry(), pairGeometry()];
+  const geometries = noteGeometries();
   const materials = [PALETTE.musicNoteA, PALETTE.musicNoteB].map((color) => unlitMaterial({ color }));
   const notes = [];
   for (let n = 0; n < NOTE_POOL; n++) {
@@ -294,6 +294,9 @@ function centred(shapes) {
   geo.translate(-c.x, -c.y, 0);
   return geo;
 }
+
+/** Both notes, a single one and a pair: the roof goose shouts them too (game/squawk.js). */
+export const noteGeometries = () => [quaverGeometry(), pairGeometry()];
 
 /** ♪ — a quaver: a head, a stem, and a flag curling off the stem's top. */
 function quaverGeometry() {

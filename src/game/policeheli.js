@@ -17,7 +17,8 @@ import { unlitTwin } from '../util/gpunodes.js';
 //
 // **Cinematic, on purpose.** Nothing reads it: the cops do not route off it, the taxi cannot be
 // lost to it or caught by it, and nothing collides with it. The getaway's rules are the robbery's
-// (game/robbery.js); this is set dressing on them. Whether it should *do* something — make the
+// (game/robbery.js); this is set dressing on them. One thing can be done *to* it: the roof goose's squawk
+// (game/goose.js) sends it reeling with its light out, which is dressing too. Whether it should *do* something — make the
 // police harder to shake while the light is on the cab — is an open design question, not a gap.
 //
 // **The light is faked.** A real `SpotLight` would light the taxi and the street properly, and it
@@ -123,6 +124,11 @@ const LOOKS = {
 };
 
 // --- Rotor -----------------------------------------------------------------------------
+/** Reeling: how far it drops, how fast it turns round on itself, and how wildly it rolls. */
+const REEL_DROP = 3.5;
+const REEL_SPIN = 4.2;            // rad/s
+const REEL_ROLL = 0.5;
+const REEL_EASE = 0.8;            // s over which the last of it goes
 const TAIL_RATIO = 4.6;
 
 // --- Tail lamps ---------------------------------------------------------------------------
@@ -303,6 +309,8 @@ export function createPoliceHeli(scene, rng, { groundY = () => 0, classic = fals
     fade: 0,
     light: 0,                   // the searchlight, 0..1
     aim: { x: 0, z: 0 },
+    stun: 0,                    // s it is still reeling for (`stun`)
+    dip: 0,                     // and how far it has dropped
     seen: null,                 // what it was last given to watch, for the tools
   };
 
@@ -424,6 +432,13 @@ export function createPoliceHeli(scene, rng, { groundY = () => 0, classic = fals
   }
 
   function updateTrack(dt, target) {
+    if (state.stun > 0) {
+      // Nobody flying it: it drifts to a stop turning round on itself, and the light goes out.
+      fly(dt, { vx: state.vx * 0.2, vz: state.vz * 0.2 }, state.yaw);
+      state.yaw = wrapAngle(state.yaw + REEL_SPIN * Math.min(1, state.stun / REEL_EASE) * dt);
+      state.light = Math.max(0, state.light - 9 * dt);
+      return;
+    }
     const at = station(target);
     const dx = at.x - state.x;
     const dz = at.z - state.z;
@@ -465,11 +480,12 @@ export function createPoliceHeli(scene, rng, { groundY = () => 0, classic = fals
   }
 
   function pose() {
-    heli.group.position.set(state.x, state.y, state.z);
+    const reel = Math.min(1, state.stun / REEL_EASE);
+    heli.group.position.set(state.x, state.y - state.dip, state.z);
     heli.group.rotation.set(
-      state.roll + waves(WOBBLE_ROLL, state.t),
+      state.roll + waves(WOBBLE_ROLL, state.t) + REEL_ROLL * reel * Math.sin(state.t * 9),
       state.yaw + waves(WOBBLE_YAW, state.t),
-      state.pitch + waves(WOBBLE_PITCH, state.t),
+      state.pitch + waves(WOBBLE_PITCH, state.t) + REEL_ROLL * 0.6 * reel * Math.sin(state.t * 7.3 + 1),
       BODY_EULER_ORDER,
     );
     heli.mainHub.rotation.y = state.rotor;
@@ -533,6 +549,8 @@ export function createPoliceHeli(scene, rng, { groundY = () => 0, classic = fals
       state.mode = 'track';
     }
     state.t += dt;
+    state.stun = Math.max(0, state.stun - dt);
+    state.dip += ((state.stun > 0.4 ? REEL_DROP : 0) - state.dip) * (1 - Math.exp(-dt * 3.5));
     state.rotor += ROTOR_FLIGHT * dt;
 
     if (state.mode === 'track') {
@@ -547,11 +565,21 @@ export function createPoliceHeli(scene, rng, { groundY = () => 0, classic = fals
     poseLight();
   }
 
+  const stun = (seconds) => { if (state.mode === 'track') state.stun = Math.max(state.stun, seconds); };
+
   return {
     state,
     group: heli.group,
     light,
     update,
+    /** What the roof goose squawks at (game/goose.js): where it is, and `stun` to send it reeling. */
+    flyer: {
+      get x() { return state.x; },
+      get y() { return state.y; },
+      get z() { return state.z; },
+      get stunned() { return state.stun > 0; },
+      stun,
+    },
     /** Up, or on its way in or out. */
     busy: () => state.mode !== 'away',
     /** 0..1 how loud the rotor is from `(x, z)` — the listener is the taxi. */

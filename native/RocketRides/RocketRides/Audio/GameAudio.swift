@@ -87,6 +87,8 @@ final class GameAudio {
         /// A non-fatal contact (`collisions.onBump`, L4155). `comboLost`: the bump emptied the combo
         /// meter, which the hand is told instead (`perfect-lost` for `bump`).
         case bump(closing: Double, comboLost: Bool)
+        /// The bump's sound alone, at `gain`: the boxing glove landing, and what it throws (main.js `glove.onPunch`).
+        case thump(gain: Double)
         /// Free driving into a wall, a building or a tree at `hit` u/s: the thump (L7383, L7396) ...
         case wallSound(hit: Double)
         /// ... and the hand (`layRubber`: `bump` at FREE_BUMP_V, `scrape` at FREE_SCRAPE_V).
@@ -159,6 +161,7 @@ final class GameAudio {
         case .bump(let closing, let comboLost):
             haptic(comboLost ? "perfect-lost" : "bump")
             sfx.play("bump", SfxPlayOptions(gain: min(1, 0.3 + closing * 0.04)))
+        case .thump(let gain): sfx.play("bump", SfxPlayOptions(gain: gain))
         case .wallSound(let hit):
             if hit >= GameAudio.FREE_BUMP_V { sfx.play("bump", SfxPlayOptions(gain: min(1, 0.3 + hit * 0.04))) }
         case .wallFeel(let hit):

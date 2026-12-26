@@ -207,9 +207,18 @@ import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
 import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
 import { armored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
+import { partsFromUrl, createGlove } from './game/streetparts.js';
+import { createMagnet } from './game/magnet.js';
+import { createGoose } from './game/goose.js';
+import { createSquawk } from './game/squawk.js';
+import { createDisco, dancingAt } from './game/disco.js';
+import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
+import { createSlideSparks } from './game/slidesparks.js';
+import { createEjector } from './game/ejector.js';
 import { createGarageShop } from './game/garageshop.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
+import { createShiftDone } from './game/shiftdone.js';
 import { createHomeScreenTip } from './game/homescreen.js';
 import { createTitleScreen, TITLE_CAM } from './game/titlescreen.js';
 import { BACKSTORY_VOICES, backstoryMode, backstoryVoiced, tellBackstory, wantsBackstory } from './game/backstory.js';
@@ -244,7 +253,7 @@ import { createRobberLine, ROBBER_LINES } from './game/robberline.js';
 import { createBankJob } from './game/bankjob.js';
 import { createCopLights } from './game/coplights.js';
 import { createCashTrail } from './game/cashtrail.js';
-import { setCityOccluders, sightlineClear, buildHeightField } from './game/sightline.js';
+import { setCityOccluders, sightlineClear, buildHeightField, heightAt } from './game/sightline.js';
 import { createBootleg, COMBO_GAP_MS as BOOTLEG_GAP_MS } from './game/bootleg.js';
 import { createSteer, decisionLane } from './game/steer.js';
 import { createJoystick, KNOB_TRAVEL as STICK_TRAVEL, DEAD_ZONE as STICK_DEAD_ZONE } from './game/joystick.js';
@@ -282,7 +291,7 @@ import { isNative } from './util/platform.js';
 import { tap as haptic, setHapticPrefs } from './util/haptics.js';
 import { createSfx, DASH, MUSIC_FADE_AT_HINT } from './game/sfx.js';
 import { attachContextRecovery } from './game/recovery.js';
-import { isCityConnected, GRID_I, GRID_J, MAX_SPAN, lineX, lineZ, opposite, nodeX, nodeZ } from './city/grid.js';
+import { isCityConnected, riverBanks, GRID_I, GRID_J, MAX_SPAN, lineX, lineZ, opposite, nodeX, nodeZ } from './city/grid.js';
 import { installRoadPaint, createRoadBrush, brush as roadBrushState, roadViewKeep } from './game/roadpaint.js';
 import { cityNetwork } from './city/roadnet.js';
 import { PALETTE, color as paletteColor, roadsClassic } from './palette.js';
@@ -1617,18 +1626,25 @@ const MODE_KEY = 'simtaxi.mode';
 // flat $25 repair behind the door, and a taxi nothing can be bolted to.
 const garageShopOn = new URLSearchParams(window.location.search).get('garage') !== 'classic';
 const garageParts = createTaxiParts(weekStore);
+// `?parts=glove,magnet` (or `all`): parts on the taxi without the shop, for testing (game/streetparts.js).
+// Laid over whatever the shop fitted, every run, until the shop puts something else in the same spot.
+const urlParts = partsFromUrl(window.location.search) ?? {};
+/** Everything on the taxi this moment, the shop's parts and the URL's, a level each. */
+let wornParts = {};
 const shopRng = makeRng(runSeed + 751);
 /** Which break this is, to the shop: one offer stands for all of it. */
 const shopBreak = () => (today ? `day ${today.index}` : `shift ${waves.state.wave}`);
 /** The parts this run starts with, onto the taxi: the saved car in Story, a stock one in Arcade. */
 function fitSavedParts() {
   garageParts.load(garageShopOn && runMode !== 'arcade' && !shot && !demo.on(), today !== null && !today.pinned);
+  garageParts.put(urlParts);
   wearParts();
 }
 /** Put what is fitted on the drawn taxi, and in the two places the sim reads it off the car. */
 function wearParts() {
   const gear = garageParts.gear();
-  traffic.setTaxiParts(garageParts.parts());
+  wornParts = garageParts.parts();
+  traffic.setTaxiParts(wornParts);
   traffic.taxi.armor = gear.armor;
   traffic.taxi.motor = gear.top;
   traffic.taxi.noseReach = traffic.taxiNoseReach();
@@ -1711,6 +1727,18 @@ const waves = createWaves({
   start: startWave,
 });
 const wavesOn = () => riderRace() && !arcadeClassic;
+// A finished shift fades to black and counts itself up, then a Shop button stands bottom centre for
+// the rest of the break (game/shiftdone.js, Tyler, 2026-12-26). `?shiftdone=classic` is the compact
+// card and no button. Timed shifts only.
+const shiftDone = !shot && !timedShiftClassic && !waveBreakClassic
+  && new URLSearchParams(window.location.search).get('shiftdone') !== 'classic'
+  ? createShiftDone({ onShop: () => { shopDue = true; } }) : null;
+// Shop has been pressed, and the jump waits for the taxi to be down on the road (`updateShiftDone`).
+let shopDue = false;
+// The shift whose break has had its visit, driven in or jumped to: the button does not come back in it.
+let shopVisited = 0;
+// Everything earned by the last shift's end, so the next can say what it made.
+let shiftEarnedFrom = 0;
 // `?wave=N`: Arcade opens on shift N, for testing what arrives late (robo-taxis from 4). The
 // tutorial rider still comes first and starts that shift's clock. Not `?shift=`: Story owns it.
 // Story's set pieces stay in Story (Tyler, 2026-12-05: "the bank robbery and the street racer, we
@@ -1740,11 +1768,29 @@ const eventShut = (name) => storyOnlyEvents() && !breakEvents.open(name);
 // Who a robo-taxi is after, filled in once the robo-taxis exist (they are built off the board, so
 // after it). A locked rider's clock holds; `?riders=classic` lets it run.
 let roboClaimOf = () => null;
+// The rider magnet (shop part `magnet`, game/magnet.js): riders fly to the trunk and hang there.
+const magnet = createMagnet({
+  taxi: traffic.taxi, group: traffic.taxiGroup, mount: traffic.magnetFrame, rock: traffic.rockMagnet,
+  fitted: () => wornParts.magnet > 0,
+});
+scene.add(magnet.beam);
+const MAGNET_SPARK = new THREE.Color(PALETTE.magnetZap);
+markEmissive(magnet.zap, 'flame');
+markEmissive(magnet.beam, 'flame');
+// The ejector seat (shop part `eject`, game/ejector.js): riders ride on the trunk, and leave it on fire.
+const ejector = createEjector({
+  taxi: traffic.taxi, group: traffic.taxiGroup, frame: traffic.seatFrame, fitted: () => wornParts.eject > 0,
+  heightAt, setSeat: traffic.setTaxiSeat,
+});
+scene.add(ejector.stream);
+for (const tongue of [...ejector.flame, ...ejector.blast]) markEmissive(tongue, 'flame');
 const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, {
   race: riderRace,
   waves: () => (wavesOn() ? waves : null),
   taxiHealth: () => Math.max(0, traffic.taxi.hp / TAXI_HP),
-  patience: () => garageParts.gear().patience,
+  magnet,
+  ejector,
+  dancingAt,
   clockHeld: (fare) => !ridersClassic && Boolean(roboClaimOf(fare)),
   rating: ratingOn,
   god: GOD,
@@ -1997,7 +2043,8 @@ const depotRun = garage && !shot
             // No room to show: the garage does what it did before it had one.
             onFail: () => { if (health < 1) buy([REPAIR_ID]); out(); },
           });
-          if (wipe) wipe.cut(inside); else inside();
+          // Already black when the visit was a jump off the Shop button (`jumpToShop`).
+          if (!wipe?.cut(inside)) inside();
         },
         // The car is back on the lane, 5.5 units short of a junction: put a job under it before it
         // gets there. A route the player planned while it was inside stands — `stageCar` never saw
@@ -2013,6 +2060,7 @@ const depotRun = garage && !shot
         },
         onDone: holdFareClocks,
       })) return false;
+      shopVisited = waves.state.wave;
       // The roll in and the door coming down are the time the room has to build itself in.
       if (garageShopOn) garageShop.warm();
       // `stageCar` has already emptied the route; the target goes with it, so the band comes down
@@ -2299,6 +2347,7 @@ const makePatrol = (cruiser, k) => createPatrol({
   police: cruiser,
   traffic,
   taxi: traffic.taxi,
+  slip: () => garageParts.gear().slip,
   // A robbery owns the streets while it runs, and its cops are still in the shared fleet while
   // they drive off afterwards — see `busy` in game/robbery.js for the other half of this.
   blocked: () => Boolean(robbery?.state.active) || traffic.policeCars.some((cop) => !cop.patrol),
@@ -4587,6 +4636,116 @@ const hitCue = shot ? null : createHitCue({
   mode: hitCueMode(new URLSearchParams(window.location.search)),
   project: projectToScreen, maxHp: TAXI_HP, lowAt: SMOKE_FRACTION, midAt: BOOT_FRACTION,
 });
+// The chrome wheels' power slide (shop part `tyres`, game/slidesparks.js): what the held drift has charged.
+const slideSparks = createSlideSparks({ sparks, group: traffic.taxiGroup, onStep: () => haptic('drift') });
+// The boxing glove (shop part `glove`, game/streetparts.js): a car about to take the taxi's nose is
+// punched out of its line instead, and the taxi pays nothing. It is a bump for everything but the
+// HP and the star: the bump's sound, a smaller shake, the dent on the car it lands on, a box truck's load, and a
+// robo-taxi taken offline and its rider freed, as a ram does.
+const KERB_TOP = 0.35;
+/** Over the river and off its bridges, where a thrown car comes back off the railing. */
+function overRiver(x, z) {
+  const banks = riverBanks();
+  if (!banks || z < banks.z0 || z > banks.z1) return false;
+  return !bridgeLines().some((i) => { const s = bridgeSpan(i); return Math.abs(x - s.cx) < s.outer; });
+}
+const glove = createGlove({ cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.glove > 0,
+  group: traffic.taxiGroup,
+  room: (x, z) => heightAt(x, z) < 0.8 && !overRiver(x, z),
+  // The pavement or the road: a bench or a bin under it is not somewhere to stand.
+  ground: (x, z) => (heightAt(x, z) > 0.2 ? KERB_TOP : 0) + deckHeightAt(x, z).y });
+// The roof goose (shop part `goose`, game/goose.js): after anything on the taxi's tail.
+const goose = createGoose({
+  taxi: traffic.taxi, fitted: () => wornParts.goose > 0, pose: traffic.poseGoose, back: ROOF_BACK,
+  riders: () => fares.waitingAll().map((fare) => fares.kerbFor(fare)),
+  // Cops, and a celebrity's photographers (`paparazzi`, game/paparazzi.js). `chase` alone is not enough:
+  // a fire engine and a street racer drive on it too, and neither is after the taxi.
+  chasers: () => traffic.cars.filter((car) => car.chase > 0 && (car.police || car.paparazzi)),
+  // The getaway's helicopter, while it has the taxi in its light. It is only for show, so this is too.
+  flyers: () => (policeHeli?.state.mode === 'track' && (policeHeli.state.light > 0.5 || policeHeli.state.stun > 0) ? [policeHeli.flyer] : []),
+});
+// The squawk: the boom box's notes out of its bill, a rattle of the screen, dust off whoever it stuns.
+const squawk = createSquawk(scene);
+const gooseBill = { at: new THREE.Vector3(), way: new THREE.Vector3(), carry: new THREE.Vector3() };
+function updateSquawk(dt) {
+  const jaw = goose.loud() ? traffic.taxiPartMesh('goose')?.getObjectByName('taxi-part-goose-jaw') : null;
+  if (!jaw) { squawk.update(dt); return; }
+  const { taxi } = traffic;
+  jaw.parent.updateWorldMatrix(true, false);
+  gooseBill.way.set(1, 0, 0).transformDirection(jaw.parent.matrixWorld);
+  gooseBill.at.set(0.5, -0.05, 0).applyMatrix4(jaw.parent.matrixWorld);
+  gooseBill.carry.set(Math.cos(taxi.yaw) * taxi.v, 0, -Math.sin(taxi.yaw) * taxi.v);
+  squawk.update(dt, gooseBill);
+}
+goose.listen('stun', (hit) => {
+  if (hit.y === undefined) dust.burst(hit.x, hit.z, 0, 10, 0.5);
+  controller.kickShake(BUMP_SHAKE);
+  haptic('bump');
+});
+// The disco ball (shop part `disco`, game/disco.js).
+const discoBall = traffic.taxiPartMesh('disco')?.getObjectByName('taxi-part-disco-ball');
+const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.disco > 0, setSpin: traffic.spinDisco,
+  back: -(DISCO.x - Math.sin(DISCO.tilt) * DISCO.up) * TAXI_SCALE,
+  ballAt: (out) => discoBall?.getWorldPosition(out), sun: sun.position,
+  // Night off the sun's own power, as the helicopter's searchlight reads it; a storm by the headlights.
+  dark: () => Math.max(1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6), taxiNow ? runningLightsAt(traffic.taxi.x, traffic.taxi.z) : runningLevel) });
+// Somebody lands in the seat: a small thump. No sound until there is a recording of one.
+ejector.listen('sit', ({ x, y, z }) => {
+  dust.burst(x, z, 0, 5, 0.3, { y: y - 0.3 });
+  controller.kickShake(BUMP_SHAKE * 0.5);
+  haptic('bump');
+});
+// It fires: a ring of smoke and sparks round the bang, a kick, smoke under them, and dust where they go in.
+ejector.listen('launch', ({ x, y, z }) => {
+  dust.burst(x, z, 0, 22, 0.95, { y, ring: 0.8, linger: 1.1 });
+  sparks.burst(x, y + 0.2, z, traffic.taxi.yaw + Math.PI, 14, 8, { floor: ROAD_Y });
+  controller.kickShake(BUMP_SHAKE * 1.5);
+  haptic('bump');
+});
+ejector.listen('puff', ({ x, y, z }) => dust.burst(x, z, 0, 1, 0.22, { y: y - 0.4, linger: 0.7 }));
+ejector.listen('land', ({ x, y, z }, building) => dust.burst(x, z, 0, building ? 16 : 8, building ? 0.7 : 0.4, { y }));
+// A rider landing on the magnet: a small thump. No sound until there is a recording of one.
+magnet.onSnap(({ x, y, z }) => {
+  sparks.burst(x, y, z, traffic.taxi.yaw + Math.PI, 10, 6, { floor: ROAD_Y, tint: MAGNET_SPARK });
+  controller.kickShake(BUMP_SHAKE * 0.7);
+  haptic('bump');
+});
+glove.onPunch(({ other, x, z, closing, nx, nz }) => {
+  sfx?.play('bump', { gain: Math.min(1, 0.45 + closing * 0.03) });
+  // The bump's comic star, small enough that the glove is still the thing you see, on the knuckles.
+  impact.fire(x, z, closing, { size: 0.62, y: ROAD_Y + 1.25 });
+  const across = Math.atan2(-nz, nx);
+  sparks.burst(x, ROAD_Y + 0.6, z, across, 10, 8);
+  dust.burst(other.x, other.z, across, 8, 0.5);
+  controller.kickShake((BUMP_SHAKE + closing * BUMP_SHAKE_PER_UNIT) * 0.6);
+  haptic('bump');
+  carDamage.hit(other, x, z, { closing });
+  if (other.robo && shareOn()) robotaxis.disable(other);
+  if (other.isTruck && !other.flatbed) boxSpill.hit(other, closing, nx, nz);
+});
+// What becomes of it after that (game/tumble.js): a thump for each corner it lands on, sparks and grit as
+// it skids, and a smaller star for each car it bowls over.
+glove.listen('land', (car, speed) => {
+  const hard = Math.min(1, speed / 12);
+  dust.burst(car.x, car.z, 0, Math.round(5 + 8 * hard), 0.3 + 0.35 * hard);
+  controller.kickShake(BUMP_SHAKE * 0.5 * hard);
+});
+glove.listen('scrape', (car, v) => {
+  const way = Math.atan2(-v.z, v.x);
+  sparks.burst(car.x, ROAD_Y + 0.15, car.z, way, 2, Math.hypot(v.x, v.z) * 0.5);
+  dust.burst(car.x, car.z, way, 1, 0.3);
+});
+glove.listen('wall', (car, speed, { x, z }) => {
+  dust.burst(x, z, 0, 8, 0.4, { y: ROAD_Y + 0.8 });
+  sfx?.play('bump', { gain: Math.min(0.6, speed * 0.05) });
+});
+glove.listen('bowl', (other, speed, { x, z, nx, nz }) => {
+  sfx?.play('bump', { gain: Math.min(0.8, 0.3 + speed * 0.03) });
+  impact.fire(x, z, speed, { size: 0.45, y: ROAD_Y + 1.1 });
+  sparks.burst(x, ROAD_Y + 0.6, z, Math.atan2(-nz, nx), 6, 6);
+  carDamage.hit(other, x, z, { closing: speed });
+  if (other.isTruck && !other.flatbed) boxSpill.hit(other, speed, nx, nz);
+});
 collisions.onBump(({ x, z, closing, nx, nz, speed, rearEnd, other, taxiStruck, damage, hp, taxi,
   stalled }) => {
   hitCue?.hit({ damage, hp, taxi });
@@ -5493,6 +5652,53 @@ function freeStops() {
     // "have the player drive up onto the curb at least").
     if (n && n.dist < FREE_CATCH_IN && n.s >= n.kerb) depotRun.arrive(n.s, n.side);
   }
+}
+
+/** May the Shop button be up: off duty, with the taxi the player's own and the garage free. */
+function shopOffered() {
+  const taxi = traffic.taxi;
+  return garageShopOn && Boolean(depotRun) && opening?.phase() === 'done'
+    && wavesOn() && waves.breakLeft(fares.state.elapsed) > 0 && shopVisited !== waves.state.wave
+    && !fares.state.gameOver && !taxi.crashed && !taxi.staged
+    && !getaway() && !race?.busy() && !raceAsking()
+    // A lunch rush or Santa's presents run on a clock, and the garage would spend it.
+    && !lunchRush?.active() && !santaRun?.active();
+}
+
+/** A timed shift is made: to black, and what it came to. */
+function showShiftDone() {
+  // Spent at the garage was still earned (`invested`).
+  const total = fares.state.money + fares.state.invested;
+  shiftDone.show({ fares: waves.state.last, earned: Math.max(0, total - shiftEarnedFrom) });
+  shiftEarnedFrom = total;
+}
+
+/** Every live frame: the Shop button up or down, and the jump once it is pressed and safe to make. */
+function updateShiftDone() {
+  if (!shiftDone) return;
+  const offered = shopOffered();
+  shiftDone.offer(offered);
+  if (!shopDue) return;
+  if (!offered) shopDue = false;
+  else if (traffic.taxi.hopFrom == null) { shopDue = false; jumpToShop(); }
+}
+
+/**
+ * The Shop button: straight into the garage from wherever the taxi is, behind a cut to black, then
+ * out of its door as after any visit. A rider still aboard comes along: off duty there is no clock
+ * for the visit to hold on them, which is what `canRepair` refuses a drive in for.
+ */
+function jumpToShop() {
+  const go = () => {
+    // The city ran on under the fade: a wreck in it, or the shift starting, is where the player is now.
+    if (!shopOffered()) return;
+    // A trip there by tap is overtaken by this one.
+    depotRun.abandon();
+    depotRun.arm(true);
+    depotRun.arrive(0, 'near');
+    opening.goInside();
+  };
+  if (!wipe) go(); else wipe.cut(go);
 }
 
 /** Whether a tap on the depot would be taken right now — `sendForRepairs`'s refusals, and the picker's. */
@@ -6417,7 +6623,8 @@ function showWaveHud() {
   const clock = waves.timed && shiftLeft !== null ? Math.ceil(shiftLeft) : null;
   if (waves.timed && shiftLeft === null) waveOnBreak = true;
   // The break: the row counts it down instead, and the frame it runs out says "Shift N".
-  const breakLeft = waveBreakClassic ? 0 : waves.breakLeft(fares.state.elapsed);
+  // Less a hair: `holdBreak` adds up in floats, and 20.0000001 would count as 21.
+  const breakLeft = waveBreakClassic ? 0 : Math.max(0, waves.breakLeft(fares.state.elapsed) - 1e-6);
   // The bar holds the shift just cleared full through the break, then starts the next one empty.
   if (shiftBar) {
     const prev = Math.max(1, wave - 1);
@@ -8253,6 +8460,7 @@ function layRubber(dt) {
   if (wallHit >= FREE_BUMP_V) haptic('bump');
   else if (wallHit >= FREE_SCRAPE_V) haptic('scrape');
   freeWallSparks(car, wallHit, dt);
+  slideSparks.update(car, dt, Boolean(freeDrive?.active()));
 
   // The screech, once per slide rather than per stamp: on the frame a corner or a lane swap starts
   // breaking traction. Not the launch or the brake, which each already have a sound of their own.
@@ -9724,7 +9932,17 @@ function resetRun({ toTitle = false } = {}) {
 
   // The run's own numbers.
   fares.reset();
+  magnet.reset();
+  ejector.reset();
+  goose.reset();
+  squawk.reset();
+  glove.reset();
+  disco.reset();
   waves.reset();
+  shiftDone?.reset();
+  shopDue = false;
+  shopVisited = 0;
+  shiftEarnedFrom = 0;
   breakEvents.reset();
   combo.reset();
   boost.reset();
@@ -10028,6 +10246,14 @@ function tick() {
     stillDrawn = true;
     return;
   }
+  // A finished shift, once it is black (game/shiftdone.js): the pause's freeze, drawn once for the same
+  // reason. The radio plays on; the engine does not. Not over a wreck on the last moving frame.
+  if (shiftDone?.scale() === 0 && !traffic.taxi.crashed && !fares.state.gameOver) {
+    sfx?.still();
+    if (!stillDrawn) renderFrame();
+    stillDrawn = true;
+    return;
+  }
   stillDrawn = false;
   // `?debug`'s inspect mode: the same freeze as the pause with nothing drawn over the city, and the
   // camera handed to game/inspect.js — which moves it from input events, so all this has to do is
@@ -10157,6 +10383,12 @@ function tick() {
   } else {
     dt *= crushScale;
   }
+  if (shiftDone) {
+    // A wreck on the way down to black is the run's end, and that has its own screen.
+    if (fares.state.gameOver || traffic.taxi.crashed) shiftDone.reset();
+    dt *= shiftDone.scale();
+  }
+  updateShiftDone();
   simClock += dt;
 
   // A taxi at a pickup window cannot move, and a pill leaned on there would pour the whole tank
@@ -10448,7 +10680,8 @@ function tick() {
       landCombo('drift', car.driftTier);
       // Harder up a chain, as the plume is (`locoFlame` below): the tier has to be felt, since
       // nothing writes it on screen.
-      controller.kickShake(0.5 * DRIFT_CHAIN.flame[tier]);
+      controller.kickShake((0.5 + 0.12 * (car.kickCharge ?? 0)) * DRIFT_CHAIN.flame[tier]);
+      slideSparks.fire(car);
       sfx?.locoOn();
       barkFlames(car);
     }
@@ -10499,6 +10732,10 @@ function tick() {
   // sim from this frame on; the loops in traffic.js already skip a crashed car, so no further
   // plumbing is needed here.
   perfPhase('collide');
+  // Before the hit test: a car the glove punches this frame is out of the taxi's way by the time it runs.
+  glove.update(dt);
+  // Put away while a cut scene has the car: it would stand through the garage door (geometry/taxi.js).
+  traffic.setTaxiGlove(traffic.taxi.staged ? -1 : glove.stretch(), glove.hang());
   collisions.update(dt);
   impact.update(dt);
   // After traffic has written the taxi's transform: the lean and the rattle ride on top of it.
@@ -10865,11 +11102,12 @@ function tick() {
       } else popLabel('Boring. Just drive.', 'is-special');
       dispatchToDropoff(fare);
     } else if (type === 'wave') {
-      // A wave cleared — see game/waves.js. The break is already holding new riders (and, by
-      // default, every clock) back; the card says so, and names the garage while there is damage
-      // to mend. "Shift N" itself lands when the break runs out (`showWaveHud`).
+      // A wave cleared — see game/waves.js. A timed shift's own screen and Shop
+      // button are game/shiftdone.js. Otherwise the break is already holding new riders (and, by default,
+      // every clock) back; the card says so, and names the garage while there is damage to mend. "Shift N" itself lands when the break runs out (`showWaveHud`).
       haptic('perfect');
-      if (waveBreakClassic) popLabel(`Shift ${fare.wave}`, 'is-wave');
+      if (shiftDone) showShiftDone();
+      else if (waveBreakClassic) popLabel(`Shift ${fare.wave}`, 'is-wave');
       else {
         const hurt = traffic.taxi.hp < TAXI_HP;
         // "Off duty" is the break's player name (Tyler, 2026-12-24).
@@ -11027,6 +11265,15 @@ function tick() {
       robberBoarding = null;
     } else if (f.boarding === undefined || f.ridingFor > 1.5) robberIn();
   }
+
+  // After the fare loop, so a rider taken this frame is posed this frame, and after everything that
+  // moves the drawn taxi, so nobody trails behind the magnet they are stuck to.
+  magnet.update(dt);
+  ejector.update(dt);
+  goose.update(dt);
+  updateSquawk(dt);
+  disco.update(dt);
+  traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
   // The package courier. Ticked after the fare loop so its spawn placement sees this frame's fare
   // board, and given nothing but the three facts it needs — where the fares are, how far up the ramp
@@ -12204,6 +12451,14 @@ if (!shot && wantsDebugPanel) {
 
 window.__taxi = {
   scene,
+  /** The rider magnet (game/magnet.js). */
+  magnet,
+  /** The ejector seat (game/ejector.js). */
+  ejector,
+  /** The roof goose (game/goose.js). */
+  goose,
+  /** The boxing glove (game/streetparts.js): `pose(1)` holds it out for a still, `onPunch` for a test. */
+  glove,
   /** The pile of notes by the counter (game/cashstack.js); `pay` moves the total the way a fare does. */
   cashStack: cashStack ? {
     state: cashStack.state,
@@ -12425,6 +12680,8 @@ window.__taxi = {
   paparazzi,
   /** The trip back to the depot for repairs — `depotRun.send()` is the tap on the garage. */
   depotRun,
+  /** The disco ball and its stars. See game/disco.js. */
+  disco,
   /** The glint off the fender on the way out of the garage — see game/glint.js. Null under `?glint=classic`. */
   glint,
   /** The depot's tip card — `newMove.open('repair')` opens it. See game/repairclip.js. */
@@ -12543,7 +12800,7 @@ window.__taxi = {
     let near = null;
     let best = Infinity;
     for (const car of traffic.cars) {
-      if (car.crashed) continue;
+      if (car.crashed || car === taxi) continue;
       const d = Math.hypot(car.x - taxi.x, car.z - taxi.z);
       if (d < best) { best = d; near = car; }
     }

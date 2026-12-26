@@ -128,6 +128,8 @@ const DIVE_PITCH = 1.45;
 const DIVE_LIE_Y = 0.3 * PERSON_SCALE;
 const DIVE_HOP = 0.5 * PERSON_SCALE;
 const DIVE_HIP = HIP_Y * PERSON_SCALE;
+/** How far the hips are over the feet, standing: where the rider magnet holds a figure (game/magnet.js). */
+export const PERSON_HIP = HIP_Y * PERSON_SCALE;
 /** How far past the feet the head lands, lying down — what a dive covers beyond its own run. */
 export const DIVE_REACH = (HAIR_Y + HAIR_H / 2) * PERSON_SCALE * Math.sin(DIVE_PITCH);
 /** How far ahead of where they lay the feet end up once the figure is back on them. */
@@ -1253,6 +1255,69 @@ export function createPerson({
   }
 
   /**
+   * Dancing on the spot, for the mirror ball going past (game/disco.js): two beats a second, one arm
+   * thrown up across the body and then the other, the hips going the other way, and a spin every
+   * eighth beat.
+   */
+  function dance(t) {
+    const beat = t * 2;
+    const bar = Math.floor(beat);
+    const k = beat - bar;
+    const hit = Math.sin(Math.min(1, k * 2.4) * Math.PI / 2);
+    const s = bar % 2 ? 1 : -1;
+    const up = (on) => (on ? -2.75 * hit : -0.35);
+    armL.rotation.set(up(s < 0), 0, -0.35 - (s < 0 ? 0.3 : 0.55));
+    armR.rotation.set(up(s > 0), 0, 0.35 + (s > 0 ? 0.3 : 0.55));
+    const dip = Math.sin(k * Math.PI);
+    legL.rotation.set(-0.35 * dip, 0, -0.16 - 0.1 * s);
+    legR.rotation.set(-0.35 * dip, 0, 0.16 - 0.1 * s);
+    bend(0.65 * dip, 0.65 * dip, -0.2, -0.2);
+    chest.rotation.set(0, 0.35 * s * hit, 0.2 * s * hit);
+    const spin = bar % 8 === 7 ? k * k * (3 - 2 * k) * Math.PI * 2 : 0;
+    group.rotation.set(0, 0.3 * s * hit + spin, 0);
+    group.position.set(0.09 * s * hit, 0.12 * Math.abs(Math.sin(k * Math.PI)), 0);
+    group.scale.setScalar(1);
+  }
+
+  /**
+   * Stuck to the rider magnet by the back (game/magnet.js), limbs only: the caller owns where the
+   * figure is and how it is turned. `stream` 0..1 is how fast the taxi is going: at a stop the legs
+   * kick about under them, at speed they stream straight out behind and only flutter. The arms never
+   * stop.
+   */
+  function dangle(t, stream = 0) {
+    const kick = 1 - 0.65 * stream;
+    const out = -0.25 - 1.15 * stream;
+    legL.rotation.set(out + 0.75 * Math.sin(t * 13) * kick, 0, -0.22);
+    legR.rotation.set(out + 0.75 * Math.sin(t * 11.3 + 2) * kick, 0, 0.22);
+    armL.rotation.set(-1.5 + 1.1 * Math.sin(t * 16), 0, -0.7 - 0.5 * Math.cos(t * 9.7));
+    armR.rotation.set(-1.5 + 1.1 * Math.sin(t * 14.6 + 1.3), 0, 0.7 + 0.5 * Math.cos(t * 11.1));
+    bend(
+      (0.6 + 0.6 * Math.cos(t * 13)) * kick, (0.6 + 0.6 * Math.cos(t * 11.3 + 2)) * kick,
+      -0.5 - 0.4 * Math.cos(t * 16), -0.5 - 0.4 * Math.cos(t * 14.6),
+    );
+    chest.rotation.set(0.12 * Math.sin(t * 8), 0, 0.14 * Math.sin(t * 6.3));
+    group.scale.setScalar(1);
+  }
+
+  /**
+   * Sitting in the ejector seat (game/ejector.js), limbs only: the caller owns where the figure is and how
+   * it is turned. `wind` 0..1 takes the hands off the seat and up in the air, and `tuck` 0..1 balls them up
+   * for the somersault on the way in.
+   */
+  function perch(t, wind = 0, tuck = 0) {
+    const kick = 0.1 * Math.sin(t * 7) * (0.3 + wind) * (1 - tuck);
+    legL.rotation.set(-1.45 - 0.6 * tuck + kick, 0, -0.1);
+    legR.rotation.set(-1.45 - 0.6 * tuck - kick, 0, 0.1);
+    const up = wind * (1 - tuck);
+    armL.rotation.set(-0.3 - 2.4 * up - 1.0 * tuck + 0.2 * up * Math.sin(t * 11), 0, -0.22 - 0.2 * up);
+    armR.rotation.set(-0.3 - 2.4 * up - 1.0 * tuck + 0.2 * up * Math.sin(t * 9.6 + 1.3), 0, 0.22 + 0.2 * up);
+    bend(1.3 + 0.8 * tuck, 1.3 + 0.8 * tuck, -0.35 - 0.8 * tuck, -0.35 - 0.8 * tuck);
+    chest.rotation.set(0.55 * tuck - 0.06 * wind, 0, 0.05 * wind * Math.sin(t * 5));
+    group.scale.setScalar(1);
+  }
+
+  /**
    * Diving clear of the taxi (game/scatter.js): a flat-out dive along the figure's +Z, a beat face
    * down on the ground, and a scramble back up. `phase` is 'fly' (`k` 0..1 through the air),
    * 'down' (`k` seconds lying there) or 'rise' (`k` 0..1). The origin stays at the feet through the
@@ -1330,7 +1395,7 @@ export function createPerson({
     group, meshes, highlight, setRobber, setSanta, setLuggage,
     wave: hung(wave), board: hung(board), run: hung(run), hopIn: hung(hopIn), exit: hung(exit),
     bail: hung(bail), rest: hung(rest), idle: hung(idle), flee: hung(flee), surrender: hung(surrender),
-    dive: hung(dive),
+    dive: hung(dive), dangle: hung(dangle), perch: hung(perch), dance: hung(dance),
     setOpacity, dribble, shoot, chase, watch, tumble, skate, ride, iceSkate, iceTrick, footAt, plantFoot, walk, stand,
   };
 }

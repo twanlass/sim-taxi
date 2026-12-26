@@ -1,10 +1,11 @@
 import Foundation
 import simd
 
-// game/locoflame.js: the Loco plume. A flat cut-out flame off the tailpipe for as long as the boost
-// burns: three nested tongues (outer, mid, core) flipped through four hand-shaped silhouettes at
-// 16 fps, which is what makes it flicker rather than wobble. A drift kick splits it into two
-// barrels side by side and shifts its colour up the chain's tiers.
+// game/locoflame.js: the Loco plume. A drawn flame off the tailpipe for as long as the boost burns:
+// three nested round tongues of flat colour (outer, mid, core) flipped through four hand-shaped
+// silhouettes at 16 fps, which is what makes it flicker rather than wobble. A drift kick splits it
+// into two barrels side by side and shifts its colour up the chain's tiers. The hot rod burns both
+// barrels out of its side pipes (`sidePipes`).
 //
 // Nothing here is instanced: the kit holds the group (`loco-flame`, or whatever `name` the web
 // passes: the racer's is built with `{ back: CAR_LEN / 2 + 0.05 }`), its two barrels
@@ -12,7 +13,7 @@ import simd
 // three layer meshes (`loco-flame-layer-0...2`, the static tongue geometry scaled per layer). This
 // is the state and the pose; the tongue geometry itself (`tongueGeometry`) is baked.
 //
-// LOOK: three shared unlit materials (one per layer), transparent, DoubleSide, depthWrite off,
+// LOOK: three shared unlit materials (one per layer), transparent, front faces only, depthWrite off,
 // renderOrder 6/7/8, the group marked emissive 'flame' for the bloom. Each frame the web sets, per
 // layer k: `material.opacity = heat` and `material.color = lerp(baseColors[k], tierColor, split)`
 // where `tierColor = lerp(drift[k][lo], drift[k][min(lo + 1, 2)], tier - lo)`. Both are in
@@ -32,6 +33,11 @@ private let barrelSplay = 0.0
 private let SURGE_LEN = 0.8
 private let SURGE_EASE = 0.08
 
+// How much nearer the camera the side pipes' pair is drawn: it moves nothing on screen (the view is
+// orthographic) and brings the near flame out in front of the back tire it passes.
+private let PIPE_TOWARD = 0.6
+private let flameVIEW_DIR = v3Normalize(V3(1, 0.92, 1))                  // camera.js VIEW_DIR
+
 let FLAME_FRAMES = FRAMES
 let FLAME_LEN = LEN
 let FLAME_FRAME_TIME = FRAME_TIME
@@ -47,10 +53,13 @@ struct LocoFlameCar {
     var x = 0.0, z = 0.0, yaw = 0.0
     var crashed = false
     var shownBarrel = 0.0, shownFlip = 0.0, shownLift = 0.0, shownPitch = 0.0
+    /// The hot rod's side pipes, or nil for the tailpipe.
+    var sidePipes: SidePipes? = nil
     init() {}
     init(_ car: Car) {
         x = car.x; z = car.z; yaw = car.yaw; crashed = car.crashed
         shownBarrel = car.shownBarrel; shownFlip = car.shownFlip; shownLift = car.shownLift; shownPitch = car.shownPitch
+        sidePipes = car.sidePipes
     }
 }
 
@@ -63,7 +72,7 @@ final class LocoFlame {
         var tier = 0.0      // which chain colour the pair burns, 0..2
     }
     let name: String
-    let back: Double, height: Double
+    private let tailBack: Double, tailHeight: Double
     private(set) var state = State()
     private var clock = 0.0
     private let baseColors: [V3]
@@ -74,7 +83,8 @@ final class LocoFlame {
     private(set) var groupPosition = V3(0, 0, 0)
     private(set) var groupQuaternion = identityQ
     private(set) var groupScale = V3(1, 1, 1)
-    /// barrels[n].position.z and rotation.y
+    /// barrels[n].position.z, rotation.y and scale.z (the same on both)
+    private(set) var barrelWide = 1.0
     private(set) var barrelZ = [0.0, 0.0]
     private(set) var barrelYaw = [0.0, 0.0]
     private(set) var barrelVisible = [true, false]
@@ -86,7 +96,7 @@ final class LocoFlame {
 
     /// The palette: `locoFlameOuter/Mid/Core` and their Drift / Chain2 / Chain3 ramps.
     init(palette: AmbientData, back: Double = TAXI_TAILPIPE_BACK, height: Double = TAXI_TAILPIPE_HEIGHT, name: String = "loco-flame") {
-        self.back = back; self.height = height; self.name = name
+        tailBack = back; tailHeight = height; self.name = name
         let layers = ["Outer", "Mid", "Core"]
         baseColors = layers.map { palette.color("locoFlame\($0)") }
         driftColors = layers.map { l in ["Drift", "Chain2", "Chain3"].map { palette.color("locoFlame\($0)\(l)") } }
@@ -121,6 +131,8 @@ final class LocoFlame {
         clock += dt
         let heat = clamp01(state.heat)
         groupVisible = true
+        let pipes = car.sidePipes
+        let back = pipes?.back ?? tailBack, height = pipes?.height ?? tailHeight
         let roll = car.shownBarrel
         let below = height - TAXI_ROLL_PIVOT
         let side = below * sin(roll)
@@ -131,17 +143,25 @@ final class LocoFlame {
             car.x - cos(car.yaw) * (back + reach) + sin(car.yaw) * side,
             height + car.shownLift + below * (cos(roll) - 1) + rise - sin(car.shownPitch) * back,
             car.z + sin(car.yaw) * (back + reach) + cos(car.yaw) * side)
-        groupQuaternion = quatEuler(0, car.yaw + Double.pi, -flip, "YXZ")
+        // A pair out on the flanks goes round with the car's roll as well; one pipe on the middle does not.
+        groupQuaternion = quatEuler(pipes != nil ? -roll : 0, car.yaw + Double.pi, -flip, "YXZ")
+        if pipes != nil { groupPosition += flameVIEW_DIR * PIPE_TOWARD }
         let pulse = 1 + 0.1 * sin(clock * 23) + 0.05 * sin(clock * 41)
         groupScale = V3(
             heat * pulse * (1 + SURGE_LEN * state.split) * state.size,
             heat * (2 - pulse) * state.size,
             state.size)
-        barrelZ[0] = -barrelOffset * state.split
-        barrelZ[1] = barrelOffset * state.split
-        barrelYaw[0] = barrelSplay * state.split
-        barrelYaw[1] = -barrelSplay * state.split
-        barrelVisible[1] = state.split > 0
+        // Round, so it swells and thins across the car as it does up and down. On the barrels, since
+        // the group's Z also carries how far apart they stand.
+        barrelWide = heat * (2 - pulse)
+        let out = pipes.map { $0.side / state.size } ?? barrelOffset * state.split
+        // The pipes' angle is the one on the road, so it is taken back through the group's stretch.
+        let splay = pipes.map { atan(tan($0.splay) * groupScale.x / groupScale.z) } ?? barrelSplay * state.split
+        barrelZ[0] = -out
+        barrelZ[1] = out
+        barrelYaw[0] = splay
+        barrelYaw[1] = -splay
+        barrelVisible[1] = pipes != nil || state.split > 0
 
         let next = Int((clock / FRAME_TIME).rounded(.down)) % FRAMES
         if next != state.frame {
@@ -171,6 +191,7 @@ final class LocoFlame {
             guard let barrel = kit.node("loco-flame-barrel-\(n)", under: group) else { continue }
             barrel.position.z = Float(barrelZ[n])
             barrel.setEuler(0, barrelYaw[n], 0)
+            barrel.scale.z = Float(barrelWide)
             barrel.visible = barrelVisible[n]
             let shown = n == 0 ? frameVisible : twinFrameVisible
             for f in 0..<FRAMES {

@@ -6,6 +6,7 @@ import {
 } from '../geometry/person.js';
 import { COURT_TOP_Y, RIM_R, RIM_Y, onCourt } from '../city/blacktop.js';
 import { createDodger } from './scatter.js';
+import { dancingAt } from './disco.js';
 
 // The players on the basketball court (city/blacktop.js): one or two people shooting around, not a
 // game. Each has a ball and a hoop of their own and stays on their own half — dribble out to a
@@ -409,7 +410,9 @@ export function createHoopers(scene, rng, court, { watch = null } = {}) {
     player.holder.rotation.y = player.yaw;
 
     const b = player.ball;
-    if (player.state === 'dribble') {
+    if (dancingAt(at.x, at.z)) {
+      player.person.dance(player.t);
+    } else if (player.state === 'dribble') {
       player.person.dribble(player.bounce, player.moving ? player.cadence : null);
     } else if (player.state === 'shoot') {
       player.person.shoot(Math.min(1, player.t / SHOT_TIME));
