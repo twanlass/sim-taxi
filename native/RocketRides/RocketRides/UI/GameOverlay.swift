@@ -91,6 +91,7 @@ struct GameOverlay: View {
                     PauseView(model: model, layout: layout, actions: actions, settings: ui.settings)
                     PauseButton(model: model, layout: layout, actions: actions)
                     ShiftDoneView(live: model.shiftDoneLive, paused: model.paused, layout: layout)
+                    ShiftStartView(live: model.shiftStartLive, paused: model.paused, layout: layout)
                     ReplayFlashView(model: model)
                     IrisView(live: model.irisLive, layout: layout, actions: actions)
                     RunEndView(model: model, layout: layout, actions: actions)

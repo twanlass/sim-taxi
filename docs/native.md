@@ -2904,8 +2904,14 @@ Its first launch compiled for 134-136 s. The app now carries that GPU's compiled
 archive, none compiled.
 
 - **In git packed:** `Data/a10x.binarchive.tar.xz`, 1.4 MB for 45, with `Data/a10x.sums` beside it.
-  The TV build's last phase unpacks it (`tools/a10x.sh bundle`), so a clean clone has it. A file that
-  is not its committed SHA-256 fails the build. The phone's app does not carry it.
+  The TV build's last phase copies it in packed, as `a10x.pipelines` (`tools/a10x.sh bundle`), so a
+  clean clone has it. A file that is not its committed SHA-256 fails the build. The phone's app does
+  not carry it.
+- **Never bare in the app.** The app unpacks it into `Library/Caches` on its first launch
+  (`unpackArchive`, `Renderer.swift`). Metal writes a Mach-O, and the codesign of an *export* takes any
+  Mach-O in the bundle for code: "operation inapplicable or not supported for this type of code". The
+  archive itself is green, so an unsigned or development build does not show it. Xcode Cloud's first TV
+  builds all failed this way (build 537, 2026-12-26).
 - **A stale one is slow, never wrong.** Metal matches a pipeline by its functions and state, so after
   a shader change the changed ones miss and compile. The log counts them:
   `[native] pipelines from the archive: 65, compiled: 0`. A tvOS update may also turn it away; that is untested.
@@ -3087,7 +3093,7 @@ as on Loco (`kickInHand`, `onPedal`), both as the web.
 "2 more!" warning in `ShiftBar.label` (which the HUD draws from), the patrols by shift. `-wave N` opens on shift
 N, unranked. The title has one Play (`Days.modeAtBoot`); launching with `-story classic` brings Story back.
 `errand` holds the break's countdown while the garage has the taxi. What a break offers beside
-the garage is [the off-duty events](#the-off-duty-events-port-of-997). A rider aboard at 0:00 is lost, quota in or not. `tools/faretrace.mjs` runs five timed
+the garage is [the off-duty events](#the-off-duty-events-port-of-997). A rider aboard at 0:00 is lost, quota in or not. `tools/faretrace.mjs` runs six timed
 scenarios and they match, with the web's special riders off (no port of those here yet). Its driver had been stuck at the first junction since #964 (a lane shorter than its step
 handed the car back one), so the older scenarios say something again too: they showed the app keeping
 fractions of a second on Story's rider clocks, now whole seconds as the web's. What still differs is the
@@ -3108,6 +3114,24 @@ the three-finger press. The jump is the web's: a cut to black, `Opening.goInside
 cut finds the screen already black. It needs what a visit needs (the kit's garage room and the deck), so the Apple TV gets
 the fade and no button. `-shiftdone classic` is the compact card. The rules compile and trace on Linux; the two UI files were
 only parsed there, and are **uncompiled**.
+
+## The start of a shift, and shift 1 at once (port of #1022)
+
+`Game/ShiftStart.swift` is the beats, the count, the flight and the rules (`beginFirstShift`, `updateShiftStart`);
+`UI/ShiftStartView.swift` draws it. It runs as [the end of a shift](#the-end-of-a-shift-and-the-shop-button-port-of-1011)
+does, on `Game.frame`'s wall time, and `RunFlow` emits `.shiftStart` in place of the compact card (`ownShiftStart`).
+The big bar is the HUD's own `ShiftBarView` drawn at `k` times its size (`Big`), not scaled up, which would blur it; the
+HUD's is hidden while it stands in (`shiftBarAway`), and where it waits is arithmetic on set line heights. The tap that skips
+to the flight is only listened for: `ControlsRecognizer` sees every touch on the window and reports it (`touchDown`).
+
+Shift 1 starts as the taxi is handed over (`Waves.begin`), its first rider counts, and `Tutorial.skipRider` drops the
+"Hey! Taxi!". A player who has never finished a ride (`simTaxi.firstRideDone`, or a saved score with a fare in it) keeps the untimed
+one. `-shiftstart classic` and `-firstride classic` are the web's toggles; the stills aids get neither. The Apple TV gets the
+screen, and no button to skip it.
+
+The `timed-begin` run of `tools/faretrace.mjs` matches the web exactly, and the beats to 1e-16, on Linux. It builds
+for iPhone and Apple TV, and in the simulator (`-wave 3`) the bar lands on the HUD's with no visible jump. Not yet checked: its pace on
+a phone, the tap that skips it with a thumb on the stick, and a new player's shift 1.
 
 ## The cash pile (port of #999) and the candy cane route (port of #998)
 

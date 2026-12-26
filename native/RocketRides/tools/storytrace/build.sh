@@ -24,7 +24,7 @@ for f in RocketRides/Game/*.swift; do
   [ "$b" = GameShaders.swift ] && continue   # the renderer's uniforms off Game, the same
   [ "$b" = SmashWire.swift ] && continue   # the smashes' wiring over Game, the same
   [ "$b" = GraveSmash.swift ] && continue   # the grave wall's smash, over Game, the same
-  case $b in OffDuty.swift|PartsWire.swift|ShiftDone.swift) continue ;; esac   # the breaks', the shop parts' and the shift end's wiring, the same
+  case $b in OffDuty.swift|PartsWire.swift|ShiftStart.swift|ShiftDone.swift) continue ;; esac   # the breaks', the shop parts' and the shift start's and end's wiring, the same
   echo "$STORY" | grep -qx "$b" && continue
   BASE="$BASE $f"
 done
