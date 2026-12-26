@@ -194,7 +194,7 @@ import {
   bounceOffset, KICK_SCALE, KICK_HOP, RIM_SCALE, RIM_OFFSET, EMISSIVE, HIGHLIGHT_EMISSIVE,
   DIAMOND_HALF_H, BOUNCE_HEIGHT, PLUMBOB_CLASSIC, HOURGLASS_TILT, insideHourglass, MARKER_SHAPE, PIE_TURN, PIE_FACES_PER_WEDGE, pieWedgeOf, PIE_SLICES, PIE_RIM, pieShown,
 } from '../src/geometry/diamond.js';
-import { CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
+import { BACKGROUND_SCALE, CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
 import { QUESTION_GEO } from '../src/geometry/questionmark.js';
 import { createPerson, HIGHLIGHT_EMISSIVE as RIDER_HIGHLIGHT, PERSON_HIP } from '../src/geometry/person.js';
 import { SEAT } from '../src/geometry/ejectorseat.js';
@@ -262,7 +262,7 @@ import {
   halfRoadX, halfRoadZ, laneOffX, laneOffZ, laneOffsetFor, medianRuns, MEDIAN_W, LANE_TO_KERB,
 } from '../src/city/grid.js';
 import { cityNetwork } from '../src/city/roadnet.js';
-import { routePath, nearestOnPath, HEAD_GAP, ROUTE_OPACITY, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
+import { routePath, nearestOnPath, HEAD_GAP, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
 import {
   findRoute, findRouteVia, findRouteOnto, findRouteAlong, MAX_VIA_DETOUR, allIntersections, carryOn,
 } from '../src/game/route.js';
@@ -4408,7 +4408,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
 
 // --- One seat, said on the board ---------------------------------------------
 // You cannot take a kerbside fare while carrying one, and playtesters kept trying to. So a waiting
-// rider's mark steps back while the seat is full — half-size crystal, darkened disc, no sweep — and
+// rider's mark steps back while the seat is full — 75% crystal, no glow, no disc — and
 // a tap that gets refused now answers instead of going silent. Every part of that is invisible in a
 // still and silent on failure: a step-back that never lifts leaves the board permanently dim, and a
 // refusal that does nothing is the bug this replaces.
@@ -4418,9 +4418,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   const fares = createFareSystem(makeRng(seed + 55), oScene);
   oTraffic.warmup(5);
 
-  // The disc's three layers in order — see createTargetRing. Only the rim and the fill carry the
-  // dim; the sweep fades on opacity and stops being drawn once it is out, which is the layer the
-  // step-back is actually there to remove.
+  // The disc's three layers in order — see createTargetRing. All three go away with the step-back.
   const discLayers = (marker) => ({
     rim: marker.ring.children[0],
     fill: marker.ring.children[1],
@@ -4443,7 +4441,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   let sawWaiterWhileCarrying = false;
   let steppedBack = false;
   let carriedStaysForward = false;
-  let keptItsSize = false;
+  let shrankInHue = false;
   let bobWhileHeld = 0;
   let bobbedAfter = 0;
   let refuseAnswered = false;
@@ -4469,7 +4467,9 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       if (refusedFare && fares.state.fares.includes(refusedFare)
         && refusedFare.slot.marker.getBackgrounded() < 0.01
         && glows(refusedFare.slot.marker.mesh)
-        && discLayers(refusedFare.slot.marker).sweep.visible) {
+        && refusedFare.slot.marker.mesh.scale.x > 0.95
+        && refusedFare.slot.marker.ring.scale.x > 0.99
+        && Object.values(discLayers(refusedFare.slot.marker)).every((m) => m.visible)) {
         // ...and it is hopping again. Measured over a whole bounce cycle rather than on the frame
         // the seat empties, because `abs(sin)` passes through the rest height once per cycle and a
         // single sample can land on it.
@@ -4492,16 +4492,12 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     if (refusedFare || marker.getBackgrounded() < 0.999 || dropRing.group.scale.x !== 1) continue;
 
     const { rim, fill, sweep } = discLayers(marker);
-    const crystal = new THREE.Color(diamondHex(marker));
-    steppedBack = rim.material.color.r < crystal.r - 1e-3
-      && fill.material.opacity < ROUTE_OPACITY
-      && !sweep.visible
+    steppedBack = !rim.visible && !fill.visible && !sweep.visible
+      && marker.ring.scale.x < 1e-6
       && !glows(marker.mesh) && !glows(rim);
-    // The crystal keeps its **size** and its **hue** throughout — the step-back is a glow and a
-    // dim, and a first cut that shrank it to half read as a different, smaller kind of marker
-    // rather than as the same one turned down. This is the guard on that: what a rider's clock is
-    // saying must not get smaller because the seat happens to be full.
-    keptItsSize = marker.mesh.scale.x > 0.9
+    // The crystal goes to BACKGROUND_SCALE and keeps its **hue**, which is the clock. The upper
+    // bound leaves room for a knock or a panic pulse landing on this frame.
+    shrankInHue = marker.mesh.scale.x >= BACKGROUND_SCALE - 1e-6 && marker.mesh.scale.x < 1
       && diamondHex(marker) === fares.colorOf(waiter).getHexString();
     // The fare in the car keeps its crystal at full size — it is the one the player is actually
     // driving, and stepping it back would say the opposite of what the rule means.
@@ -4530,7 +4526,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
 
   check('the board goes two deep with one aboard', sawWaiterWhileCarrying);
   check('a rider on the kerb steps back while the seat is full', steppedBack);
-  check('...without their clock getting smaller or changing colour', keptItsSize);
+  check('...at 75% size, without their clock changing colour', shrankInHue);
   check('and the fare in the car does not', carriedStaysForward);
   check('a refused tap shakes the rider it refused', refuseAnswered && refusedShake > 0.1,
     `peak ${refusedShake.toFixed(3)}`);
