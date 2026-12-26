@@ -565,7 +565,8 @@ final class Renderer {
                 let t = min(max(1 / min(gd.invHalf[0], gd.invHalf[2]) - 3, 0), 1)
                 u.glossK = SIMD4(1 - t * t * (3 - 2 * t), g.finish != nil ? 1 : 0, room ? 1 : 0, 0)
             }
-            u.glossK.w = InkClass.of(name: d.name, top: d.top, transparent: d.transparent, depthWrite: d.depthWrite)
+            u.glossK.w = InkClass.of(name: d.name, top: d.top, transparent: d.transparent, depthWrite: d.depthWrite,
+                                    cutout: d.alphaMap != nil && (d.alphaTest ?? 0) > 0)
             var item = Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic, order: di)
             item.gloss = gloss
             if pi == 0, let k = d.key, let bits = hidesBits[k] { item.hiddenIn = bits }

@@ -23,7 +23,7 @@ struct InkLook {
 
 /// inkclass.js `INK`: whose a pixel is, as the share target's blue carries it.
 enum InkClass {
-    static let ground: Float = 1.0 / 8, person: Float = 2.0 / 8, cop: Float = 3.0 / 8, traffic: Float = 1.0 / 2, taxi: Float = 1
+    static let card: Float = 1.0 / 16, ground: Float = 1.0 / 8, person: Float = 2.0 / 8, cop: Float = 3.0 / 8, traffic: Float = 1.0 / 2, taxi: Float = 1
 
     private static let pools: Set<String> = [
         "cars", "carConvertible", "carWestfalia", "carConvertibleInterior", "carWheels", "carBumpers",
@@ -34,18 +34,18 @@ enum InkClass {
     /// the figure). A lamp is not here: with no owner it wore a ring of its own on the back of the car.
     private static let unlined = ["ghost", "-glow", "blast", "cone", "chips", "ringrim", "ringfill", "ringsweep", "ringdot", "crystal", "mystery", "bubble"]
 
-    static func of(name: String, top: String?, transparent: Bool, depthWrite: Bool?) -> Float {
+    static func of(name: String, top: String?, transparent: Bool, depthWrite: Bool?, cutout: Bool) -> Float {
         if transparent && depthWrite != true { return 0 }
         if pools.contains(name) { return traffic }
         if name == "carSirenHousing" || name == "carPoliceCab" { return cop }
-        guard let top else { return 0 }
+        guard let top else { return cutout ? card : 0 }
         if top == "ground" { return ground }
         let plain = name.lowercased()
         if unlined.contains(where: { plain.contains($0) }) { return 0 }
         if top == "taxi" || top == "taxi-santa-hat" { return taxi }
         if top.hasPrefix("fareSlot") { return person }
         if top == "police-cruiser" { return cop }
-        return vehicles.contains(top) ? traffic : 0
+        return vehicles.contains(top) ? traffic : cutout ? card : 0
     }
 
     /// The pools whose cars can turn police, with how many instances each car has in them.

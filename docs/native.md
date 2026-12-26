@@ -2405,6 +2405,8 @@ paused behind it. `-ink tone|heavy|yours|quiet|rush` for a still.
   end, so there is no second drawing of the city, and Off runs the pass the app always ran.
 - **Whose each pixel is** rides in the share target's blue, which is why that target went from two 8-bit
   channels to four, looks on or off. `InkClass` names each draw's owner once, from its kit name.
+- **Leaf cards and grass take no ink at all** (Tyler, 2026-12-26: "too noisy"): any alpha-cut mesh has a class of
+  its own, and a pixel beside one skips that axis of the line test.
 - **Blended draws leave the blue alone** (their pipelines' write mask): half a puff of smoke over a bumper
   mixed traffic's half with the city's zero and landed on the police's number, so the car wore specks of red.
 - **The share's alpha falls with the haze** once it has taken more than half of a surface, and the thin lines
