@@ -112,6 +112,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?specialriders=classic` | Arcade's timed shifts without special riders: no group fares, thrill seekers or celebrities from shift 3 (same as `?special=off`) | `SPECIAL=off` | web only | [gameplay.md](gameplay.md#special-riders) |
 | `?special=` | `group`, `thrill` or `celeb`: every rider from shift 1 (after the tutorial fare) is that special rider, one at a time, for testing; `off` turns special riders off | `SPECIAL=` | web only | [gameplay.md](gameplay.md#special-riders) |
 | `?breakevents=classic` | No world events in the breaks between Arcade's timed shifts (street race, bank robbery, lunch rush, Santa): the garage and nothing else | | ported | [gameplay.md](gameplay.md#survival-waves) |
+| `?raceoffer=classic` | In a break, the street racer's offer waits until they are within three blocks or on screen (default: up a second into the break, from anywhere) | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?lunchrush=classic` | No lunch rush among the off-duty events: no three-order run from the burger joint | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?santaevent=classic` | No Santa's sleigh among the off-duty events at the holidays: no present to take, no sleigh, no snow called in for it | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?story=classic` | Story and Arcade on the title, instead of the one Play that starts Arcade's shifts | | ported | [gameplay.md](gameplay.md#the-week) |

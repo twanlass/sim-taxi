@@ -4005,6 +4005,7 @@ const raceParam = new URLSearchParams(window.location.search).get('race');
 // No "Ready?" to tap (Tyler cut it): the count starts as soon as the camera is back from the
 // finish. `?racetap=classic` keeps it — the count waits on a tap on the racer's "Ready?".
 const raceTapClassic = new URLSearchParams(window.location.search).get('racetap') === 'classic';
+const raceOfferClassic = new URLSearchParams(window.location.search).get('raceoffer') === 'classic';
 race = shot || raceParam === 'classic' ? null : createRace({
   rng: makeRng(runSeed + 743), scene, traffic, routeTo: scriptedRouteTo,
   soon: raceParam === 'soon',
@@ -4018,6 +4019,9 @@ race = shot || raceParam === 'classic' ? null : createRace({
   // Demo mode: the first racer turns up after the first drop-off rather than the 2nd to 4th.
   firstDue: demo.on() ? 1 : null,
   dueNow: () => (storyOnlyEvents() ? breakEvents.open('race') : null),
+  // A break is 20 seconds, so its racer offers at once from wherever it is. `?raceoffer=classic`: once
+  // it has wandered within three blocks, or into view, as in Story.
+  atOnce: () => !raceOfferClassic && storyOnlyEvents() && breakEvents.open('race'),
   // The rocket start: Loco pressed on the count's "2" and held to the green launches on the drift's
   // tier-1 kick. `?rocketstart=classic` has no such thing.
   loco: () => boost.state.held,
