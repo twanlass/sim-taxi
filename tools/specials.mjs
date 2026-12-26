@@ -15,7 +15,7 @@
  *   forced: a group's drop-off counts its party toward the quota and pays per seat; a thrill
  *   seeker's drop-off is never reached while it is veiled, gives up after THRILL_PATIENCE, and
  *   pays the tip when the move lands; a celebrity brings PAP_CARS photographers, who catch the
- *   taxi, shoot, are never "lost" before they have caught up, pay the tip when shaken off, and
+ *   taxi, shoot, are never "lost" before one has taken a picture, pay the tip when shaken off, and
  *   leave the road once the ride is over.
  */
 import * as THREE from 'three';
@@ -24,7 +24,7 @@ import {
   createSpecialRiders, perShift, SPECIAL_FROM_SHIFT, SPECIAL_AFTER, KINDS, THRILL_PATIENCE, THRILL_TIP,
   markOf, CELEB_TIP,
 } from '../src/game/specialriders.js';
-import { createPaparazzi, PAP_CARS, LOSE_TIME, CATCH_GIVE } from '../src/game/paparazzi.js';
+import { createPaparazzi, PAP_CARS, LOSE_TIME } from '../src/game/paparazzi.js';
 import { createWaves, shiftClockFor } from '../src/game/waves.js';
 import { makeRng } from '../src/util/rng.js';
 import { play } from './autoplay.mjs';
@@ -234,7 +234,7 @@ function ride(kind, seed, { land = false } = {}) {
           stats.most = Math.max(stats.most, pap.cars().length);
           stats.caught ||= pap.state.shots > 0 || pap.cars().some((c) => Math.hypot(c.x - traffic.taxi.x, c.z - traffic.taxi.z) < 20);
           stats.shots = pap.state.shots;
-          if (pap.state.lost && !stats.caught && elapsed - stats.from < CATCH_GIVE) stats.early = true;
+          if (pap.state.lost && !pap.state.shots) stats.early = true;
         }
         if (doneAt !== null && !stats.gone && pap.cars().length === 0) { stats.gone = true; stats.goneIn = elapsed - doneAt; }
       },
@@ -255,7 +255,7 @@ function ride(kind, seed, { land = false } = {}) {
   check(`and ${PAP_CARS} photographers come after them`, came === picked, `${came}/${picked}`);
   check(`they catch a taxi that never boosts, on a ride of ${LONG_RIDE}s or more`, long > 0 && caught === long, `${caught}/${long}`);
   check('and take pictures', long > 0 && shot === long, `${shot}/${long}`);
-  check(`never lost before they have caught up (or chased ${CATCH_GIVE}s)`, early === 0, `${early}`);
+  check(`never lost before one has taken a picture`, early === 0, `${early}`);
   check('they leave the road after the drop-off', gone === ended && ended > 0, `${gone}/${ended}`);
 }
 {

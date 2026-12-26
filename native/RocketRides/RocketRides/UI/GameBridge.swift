@@ -397,9 +397,12 @@ extension GameUI {
         var pointers: [HUDModel.FarePointer] = []
         var slid = Set<Int>()
         if let r = fares.carrying(), r.stage == "riding" {
-            let c = cornerFor(r.target.i, r.target.j)
-            pointers.append(.init(id: r.slot.index, screen: screen(c.x, 0.1, c.z), dropoff: true,
-                                  color: UInt32(fares.colorOf(r).dropFirst(), radix: 16) ?? 0xFFFFFF, world: SIMD2(c.x, c.z)))
+            // A thrill seeker who has not named their drop-off yet has no arrow to point (`veiled`).
+            if !r.veiled {
+                let c = cornerFor(r.target.i, r.target.j)
+                pointers.append(.init(id: r.slot.index, screen: screen(c.x, 0.1, c.z), dropoff: true,
+                                      color: UInt32(fares.colorOf(r).dropFirst(), radix: 16) ?? 0xFFFFFF, world: SIMD2(c.x, c.z)))
+            }
         } else if !s.gameOver {
             // farepointers.js's edge pie: each waiting rider's own crystal is slid into the pointers'
             // band while it is out of frame (`setShift`), drawn at the arrow's size there, and glides

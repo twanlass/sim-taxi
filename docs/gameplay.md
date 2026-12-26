@@ -3305,11 +3305,11 @@ fixed hue (`special*` in palette.js), and the glyph rides to the roof at pickup 
   At 70% of a cop's chase lift (`CHASE_SHARE`) they catch a cruising taxi and lose a boosting one.
   Within 16 units and on screen they fire camera flashes, the garage glint's star in white
   (`createStarMaterial`, game/glint.js). Get every car 30 units back, or wrecked, for 2.5 s running
-  (`LOSE_DIST`, `LOSE_TIME`), counting a car only once it has caught up to 20 units or chased for
-  15 s (`CATCH_DIST`, `CATCH_GIVE`; they come on further off than 30, so the first cut paid out
-  before either had been seen), and the celebrity tips 1.5× the fare (`CELEB_TIP`, paid at the
+  (`LOSE_DIST`, `LOSE_TIME`), and once one of them has taken a picture (they come on further off than
+  30, so before that there is nobody to lose), and the celebrity tips 1.5× the fare (`CELEB_TIP`, paid at the
   drop-off through `fares.tipAboard`). The cars then drive off and leave the road out of frame. Still
-  on your tail at the drop-off means no tip. Unlike a cop, nothing pulls over for them
+  on your tail at the drop-off means no tip. If 8 s pass with no picture taken, a car that is out of
+  frame comes on again, nearer (`CATCH_GIVE`). Unlike a cop, nothing pulls over for them
   (`car.paparazzi` skips the siren's `clearAhead`).
 
 `?special=group`, `?special=thrill` or `?special=celeb` forces that kind
