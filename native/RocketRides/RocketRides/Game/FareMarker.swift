@@ -74,6 +74,10 @@ final class FareMarker {
     var mysteryPosition = SIMD3<Double>(0, 0, 0)
     var mysteryScale = 1.0
     var mysteryQuaternion = FareMarkerConsts.BILLBOARD
+    /// A special rider's glyph (Game/RiderGlyph.swift), in the same place and pose as the question
+    /// mark, or nil; and the fixed hue it and the disc wear, which locks both off the urgency scale.
+    private(set) var glyph: String? = nil
+    private var fixedHue: String? = nil
     /// The disc on the kerb.
     let ring: TargetRing
     // LOOK: material state. `color` is the crystal's colour and emissive (one hue at two strengths);
@@ -119,7 +123,7 @@ final class FareMarker {
     }
 
     private func poseMystery(_ elapsed: Double) {
-        if !mysteryVisible { return }
+        if !mysteryVisible && glyph == nil { return }
         mysteryPosition = meshPosition
         mysteryScale = meshScale
         // rock.setFromAxisAngle(WORLD_Y, a); quaternion = rock * BILLBOARD
@@ -141,7 +145,7 @@ final class FareMarker {
     func setUrgency(_ next: Int) {
         if next == level { return }
         level = next
-        if vipMarked { return }
+        if vipMarked || fixedHue != nil { return }
         let colour = fareColor(next)
         if !claimed {
             color = colour
@@ -150,7 +154,7 @@ final class FareMarker {
         kickPending = true
     }
     func setFill(_ fraction: Double) {
-        if vipMarked { return }
+        if vipMarked || fixedHue != nil { return }
         setDiamondFill(fraction)
         let now = slicesIn(fraction)
         // SLICE_PULSE is on by default (the pie); prefers-reduced-motion is the OS's to answer.
@@ -167,7 +171,7 @@ final class FareMarker {
     func ringLeaving() -> Bool { ring.isLeaving() }
     /// A robo-taxi has (or no longer has) this rider locked: the disc and the pie go cyan.
     func setClaimed(_ on: Bool) {
-        if on == claimed || vipMarked { return }
+        if on == claimed || vipMarked || fixedHue != nil { return }
         claimed = on
         let colour = on ? UrgencyPalette.roboGlow : fareColor(level)
         ring.setColor(colour)
@@ -194,14 +198,16 @@ final class FareMarker {
 
     /// Show the marker over a rider who has just appeared, at their kerb corner. Pooled, so every
     /// animation a previous fare left running is cleared here.
-    func showAt(_ nextLevel: Int, _ x: Double, _ z: Double, _ vip: Bool = false, _ backgrounded: Bool = false, _ quest: Bool = false) {
+    func showAt(_ nextLevel: Int, _ x: Double, _ z: Double, _ vip: Bool = false, _ backgrounded: Bool = false, _ quest: Bool = false, _ special: SpecialMark? = nil) {
         level = nextLevel
         vipMarked = vip
         claimed = false
-        let openColour = fareColor(nextLevel, vip)
+        fixedHue = special?.colour
+        glyph = special?.glyph
+        let openColour = fixedHue ?? fareColor(nextLevel, vip)
         color = openColour
         ring.setColor(openColour)
-        meshVisible = !vip && !quest
+        meshVisible = !vip && !quest && glyph == nil
         mysteryVisible = vip
         setDiamondFill(1)
         kickAt = nil
@@ -247,7 +253,7 @@ final class FareMarker {
         transferPending = true
         shift = .zero
         groupScale = 1
-        if !mysteryVisible { meshVisible = true }
+        if !mysteryVisible && glyph == nil { meshVisible = true }
         ring.vanish()
     }
     func hide() {

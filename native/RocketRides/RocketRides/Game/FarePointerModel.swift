@@ -162,7 +162,8 @@ final class FarePointerModel {
         var slot = 0
         let canTap = onTap != nil && tappable()
         if canTap != interactive { interactive = canTap }
-        if let aboard, aboard.stage == "riding" {
+        // A thrill seeker who has not named their drop-off yet has no arrow to point.
+        if let aboard, aboard.stage == "riding", !aboard.veiled {
             let c = pinLocation(aboard.target.i, aboard.target.j)
             let arrow = arrowAt(slot)
             followKnocks(arrow, aboard, aim(arrow, c, colorOf?(aboard), true))

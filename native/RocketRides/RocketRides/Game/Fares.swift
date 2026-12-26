@@ -344,6 +344,8 @@ final class FareSlot {
     let destination: PinView
     let marker: FareMarker
     let curse = CurseBubble()
+    /// A group's friends (`slot.party`), empty for everyone else.
+    let party = FareParty()
     init(index: Int) {
         self.index = index
         passenger = PinView(standing: FarePerson())
@@ -407,6 +409,15 @@ final class Fare {
     var vipMultiplier = 1.0
     var patience: Double? = nil
     var luggage: String? = nil
+    // A special rider (Game/SpecialRiders.swift): the kind, a group's head count (leader included, 1
+    // for everyone else), a thrill seeker's move, whether the drop-off is still theirs to name and
+    // how long they give the player, and the tip already on `value`.
+    var special: SpecialKind? = nil
+    var party = 1
+    var thrill: ThrillMove? = nil
+    var veiled = false
+    var thrillLeft = 0.0
+    var tip = 0.0
     // The robber.
     var robber = false
     var clockless = false
