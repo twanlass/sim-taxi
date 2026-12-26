@@ -3138,6 +3138,17 @@ boot. Every band carries `pinch` in the colour's third channel now, so the arrow
 covers' drop under the band is geometry and arrives with the next bake. `-candycane classic` paints him the clock's
 colour. The shader is **uncompiled**.
 
+## The stick under the thumb
+
+`Game/Joystick.swift` has the web's three ways of holding the stick (`StickMode`,
+[gameplay.md](gameplay.md#the-touch-stick)): Float by default, and the Stick row among the hidden Settings
+rows, live; `-stick float|follow|classic` pins one for a launch. The Drive panel's Throw and Dead zone
+sliders are the web's alone. 1,200 moves of a scripted thumb, 400 in each mode, give the web's push, knob
+and well to nine decimals.
+
+The app also defers the system's bottom-edge gesture now (`defersSystemGestures` in `App.swift`), as the web
+shell always has: the pedals stand 23 points off that edge, and the stick's press area comes within 7.
+
 ## Compiling the logic in the cloud
 
 A cloud container has no Xcode, but everything without UIKit or Metal in it compiles there with Swift's own

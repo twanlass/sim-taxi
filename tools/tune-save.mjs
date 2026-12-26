@@ -54,9 +54,9 @@ export const TARGETS = {
   entrance: T('src/game/cityentry.js', 'WAVE', 'JITTER', 'ENTRY_DUR', 'OVERSHOOT', 'DUST'),
   freedrive: T('src/game/freedrive.js', 'FREE_TUNING', 'PAD_STEER'),
   quarter: T('src/game/camera.js', 'QUARTER_VIEW'),
-  // The sticks' dead zones as the Drive panel tunes them: their own pair in main.js, built from the
-  // joystick's and the pad's constants. Saving writes numbers into the pair and leaves those alone,
-  // because the joystick's push gate reads `DEAD_ZONE` too and the slider never moved that.
+  // The sticks' dead zones as the Drive panel tunes them: their own object in main.js (with the
+  // touch stick's throw), built from the joystick's and the pad's constants. Saving writes numbers into
+  // it and leaves those alone, because `?stick=classic` and the rails steering read `DEAD_ZONE` too.
   dead: T('src/main.js', 'STICK_DEAD_DEFAULT'),
   // The audio mix is JSON (sfx.js imports it); the name is only the wrapper's.
   mix: { file: 'assets/audio/mix.json', exports: ['MIX'], json: true },
