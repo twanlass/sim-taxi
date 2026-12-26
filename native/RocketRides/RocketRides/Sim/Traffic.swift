@@ -559,6 +559,8 @@ final class Car {
     var isTaxi = false
     /// The hot rod's exhaust (main.js `traffic.taxi.sidePipes`): the Loco flame's, or nil for the tailpipe.
     var sidePipes: SidePipes? = nil
+    /// On the gas station's boost (main.js `tickGasBoost`): the Loco flame's.
+    var gasBoost = false
     /// How far ahead of its middle the drawn taxi's nose reaches (`taxiNoseReach()`): longer with a ram bar.
     var noseReach = TAXI_NOSE
     var instanceIndex = -1
