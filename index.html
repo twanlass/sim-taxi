@@ -1479,6 +1479,17 @@
       /* With the centre landing under the thumb (game/joystick.js) there is no aiming at the well, so
          the reach is a thumb wide all round. */
       body.stick-lands #stick::before { inset: -48px; }
+      /* ...and on a phone held sideways the thumb can land anywhere lower left, over the city and under
+         every other control. Only while the stick itself is up; a mouse keeps the map. The two numbers
+         are `STICK_ZONE_W` and `STICK_ZONE_H` in the app's HUDLayout.swift. */
+      #stick-zone {
+        display: none; position: fixed; left: 0; bottom: 0; width: 45vw; height: 70vh; z-index: 1;
+        user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
+      }
+      @media (pointer: coarse) and (orientation: landscape) {
+        body.steer-stick.stick-lands.hud-ready:not(.hud-away):not(.title-up):not(.game-over):not(.replaying):not(.is-paused):not(.pad-active):not(.shot-mode) #stick-zone,
+        body.steer-stick.stick-lands.pedals-ready:not(.hud-away):not(.title-up):not(.game-over):not(.replaying):not(.is-paused):not(.pad-active):not(.shot-mode) #stick-zone { display: block; }
+      }
       #stick .stick-well {
         position: absolute; inset: 0; border-radius: 50%;
         background: rgba(12, 14, 20, 0.42);
@@ -3895,6 +3906,7 @@
       </svg>
     </button>
     <!-- The steering stick (game/joystick.js): Pac-Man steering's control, bottom left. -->
+    <div id="stick-zone" aria-hidden="true"></div>
     <div id="stick" role="group" aria-label="Steering stick"><div class="stick-well"></div><div class="stick-knob"></div></div>
     <div id="rider-finder-stack" role="group" aria-label="Waiting riders"></div>
     <!-- Up only while the taxi is completely off-frame; a tap rides the camera back to it. Empty

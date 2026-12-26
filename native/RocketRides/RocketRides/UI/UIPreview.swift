@@ -280,11 +280,11 @@ enum UISelfTest {
         input.actions = log
         input.state = state
 
-        // A thumb on the stick, pushed right past the knob's travel: the well trails it at the throw.
+        // A thumb on the stick, pushed right past the knob's travel: the knob stops at the rim.
         input.began(1, CGPoint(x: 120, y: 329))
         input.moved(1, CGPoint(x: 220, y: 329))
         check("stick vector", log.events.last == "stick 34,0", "\(log.events)")
-        check("knob under the thumb, well a throw behind", abs(state.knob.width - 100) < 1e-9 && abs(state.well.width - (100 - STICK_FEEL.travel)) < 1e-9 && state.stickHeld, "\(state.knob) \(state.well)")
+        check("knob at the rim, well where the thumb landed", abs(state.knob.width - STICK_FEEL.travel) < 1e-9 && abs(state.well.width) < 1e-9 && state.stickHeld, "\(state.knob) \(state.well)")
         // A second thumb on the Loco pill while the stick is held.
         input.began(2, CGPoint(x: 738, y: 329))
         check("pedal with the stick held", state.heldPedal == .boost && state.stickHeld && log.events.last == "hold boost", "\(log.events)")
@@ -309,10 +309,10 @@ enum UISelfTest {
         input.shop = shop
         input.began(5, shop.mid)
         check("shop held beside stick and pedal", state.shopHeld && state.stickHeld && state.heldPedal == .boost)
-        input.ended(5, shop.mid)
+        input.ended(5, lift: (shop.mid, 1))
         check("shop pressed on the lift", !state.shopHeld && state.heldPedal == .boost && log.events.last == "shop", "\(log.events)")
         input.began(5, shop.mid)
-        input.ended(5, CGPoint(x: 437, y: 100))
+        input.ended(5, lift: (CGPoint(x: 437, y: 100), 1))
         check("slid off, no press", !state.shopHeld && log.events.filter { $0 == "shop" }.count == 1, "\(log.events)")
         input.shop = nil
         input.ended(2)
@@ -326,6 +326,20 @@ enum UISelfTest {
         // Outside every control: not taken.
         check("a touch on the city is not taken", !input.began(4, CGPoint(x: 437, y: 200)))
         check("the dead band between the pedals starts no press", !input.claims(CGPoint(x: 682, y: 329)) && input.claims(CGPoint(x: 677, y: 329)) && input.claims(CGPoint(x: 687, y: 329)))
+
+        // The stick's zone: a thumb on the open city lower left steers from there, and a quick still
+        // press is handed on as a tap. Over anything else, or up and to the right, it is not taken.
+        var taps: [CGPoint] = []
+        input.onTap = { taps.append($0) }
+        check("the zone takes a thumb on the city", input.began(5, CGPoint(x: 300, y: 200), city: true, at: 1) && abs(state.well.width - 180) < 1e-9, "\(state.well)")
+        input.moved(5, CGPoint(x: 340, y: 200))
+        input.ended(5, lift: (CGPoint(x: 340, y: 200), 1.1))
+        check("a push there is no tap", taps.isEmpty)
+        input.began(6, CGPoint(x: 300, y: 200), city: true, at: 2)
+        input.ended(6, lift: (CGPoint(x: 302, y: 200), 2.1))
+        check("a quick still press is", taps == [CGPoint(x: 302, y: 200)], "\(taps)")
+        check("the zone is under what is over the city", !input.claims(CGPoint(x: 300, y: 200)))
+        check("the zone stops short of the middle and the top", !input.claims(CGPoint(x: 420, y: 200), city: true) && !input.claims(CGPoint(x: 300, y: 90), city: true))
 
         // The stores.
         let store = MemoryStore()

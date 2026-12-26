@@ -62,7 +62,7 @@ final class GameSettings {
     static let DIFFICULTIES = ["easy", "regular", "hard"]
     /// The Stick row's: `StickMode`'s names (Joystick.swift), spelled here so the store's trace tools do
     /// without the stick.
-    static let STICKS = ["follow", "float", "classic"]
+    static let STICKS = ["float", "follow", "classic"]
 
     /// The quality a settings object asks for.
     static func qualityOf(_ values: SettingsValues) -> Quality {

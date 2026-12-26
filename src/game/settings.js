@@ -73,7 +73,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // from this key's payload by `dollarStore` (game/upgrades.js), and such a run is never ranked.
   dollarStore: false,
   // How the touch stick is held, one of `STICK_MODES` (game/joystick.js): the centre lands under the
-  // thumb and trails it, lands and stays, or is the drawn one. A debug row, live. Null is nobody's
+  // thumb and stays, lands and trails it, or is the drawn one. A debug row, live. Null is nobody's
   // choice, the first of them: every save writes the whole object, and a default written into it
   // would outlive a change of default.
   stick: null,

@@ -23,6 +23,9 @@ struct HUDLayout: Equatable {
     static let STICK_REACH: CGFloat = 24
     /// `body.stick-lands #stick::before { inset: -48px }`: a stick that lands under the thumb.
     static let STICK_LANDS_REACH: CGFloat = 48
+    /// `#stick-zone`: 45vw by 70vh from the bottom left corner, where such a stick's thumb can land.
+    static let STICK_ZONE_W: CGFloat = 0.45
+    static let STICK_ZONE_H: CGFloat = 0.7
     /// `--pedal-reach`, `--pedal-deadband`, and `--pedal-gap` under `body.controls-glass`.
     static let PEDAL_REACH = 20.0
     static let PEDAL_DEADBAND = 8.0
@@ -58,6 +61,10 @@ struct HUDLayout: Equatable {
     var stick: CGRect {
         let d = HUDLayout.STICK_D
         return CGRect(x: ctlLeft, y: size.height - ctlBottom - (HUDLayout.GAS_D - d) / 2 - d, width: d, height: d)
+    }
+    var stickZone: CGRect {
+        let h = size.height * HUDLayout.STICK_ZONE_H
+        return CGRect(x: 0, y: size.height - h, width: size.width * HUDLayout.STICK_ZONE_W, height: h)
     }
     var pause: CGRect {
         CGRect(x: size.width - HUDLayout.HUD_SIDE - safe.right - HUDLayout.PAUSE_W, y: hudTop + (HUDLayout.HUD_ROW - HUDLayout.PAUSE_W) / 2,

@@ -39,14 +39,19 @@
  * way, and one that wandered past the rim had all of that to come back through before it could point
  * the other way. Three ways to hold it (`STICK_MODES`):
  *
- * - `follow`, the default: the centre is where the thumb came down, and past the rim it trails along
- *   behind, so the other way is never further off than the rim is, however far the thumb has wandered.
- * - `float`: the centre is where the thumb came down and stays there.
+ * - `float`, the default (Tyler, having driven all three on the phone: "I think float feels best"): the
+ *   centre is where the thumb came down and stays there.
+ * - `follow`: the same, and past the rim it trails along behind, so the other way is never further off
+ *   than the rim is, however far the thumb has wandered.
  * - `classic`: the drawn centre, `KNOB_TRAVEL` and `DEAD_ZONE`.
  *
  * The first two also have a longer throw and a smaller dead zone (`STICK_FEEL`). At 34px a 3px slip of
  * the thumb is 5.0° of heading; at 48 it is 3.6°. They answer in the classic stick's units
  * (`stickPush`), as the pad does, so nothing that reads the stick knows which one is in use.
+ *
+ * **And it can land anywhere lower left** (Tyler, the same day: "What about making the joystick touch
+ * area bigger?"): `zone` is a second press target under the HUD, on a phone held sideways. What it
+ * covers is the city, so a press there that lifts again without steering is handed on as a tap.
  */
 
 // Grid direction vectors (DIR: PX, PZ, NX, NZ).
@@ -58,7 +63,9 @@ export const DEAD_ZONE = 12;
 // where the thumb landed, so it only has to swallow the settling of the contact, not a bad landing.
 export const STICK_FEEL = Object.freeze({ travel: 48, dead: 8 });
 /** How the stick is held, and the first is the default. */
-export const STICK_MODES = Object.freeze(['follow', 'float', 'classic']);
+export const STICK_MODES = Object.freeze(['float', 'follow', 'classic']);
+// A press on the zone let go sooner than this, never having steered, was a tap on the city, in seconds.
+export const TAP_S = 0.3;
 // How far past a border a held push has to go before the stick changes its mind, in radians.
 const HOLD_MARGIN = (15 * Math.PI) / 180;
 // How near the border with a turn a push toward the way back has to be to take that turn, in radians.
@@ -119,8 +126,11 @@ export function stickPush(dx, dy, { travel, dead }) {
  * @param back      () => the grid direction straight back from the taxi's next decision, or null
  * @param mode      () => one of `STICK_MODES`, read as the thumb comes down
  * @param feel      () => `{ travel, dead }` in CSS px for every mode but `classic`, read live
+ * @param zone      a second element a thumb can come down on, or null (index.html `#stick-zone`)
+ * @param onTap     called with the `pointerup` of a press on `zone` that was a tap (`TAP_S`)
  */
-export function createJoystick({ el, toScreen, onPush, back = () => null, mode = () => 'classic', feel = () => STICK_FEEL }) {
+export function createJoystick({ el, toScreen, onPush, back = () => null, mode = () => 'classic', feel = () => STICK_FEEL,
+  zone = null, onTap = () => {} }) {
   const knob = el.querySelector('.stick-knob');
   const well = el.querySelector('.stick-well');
   let press = null;
@@ -144,24 +154,28 @@ export function createJoystick({ el, toScreen, onPush, back = () => null, mode =
     onPush(picked, vec.len >= DEAD_ZONE);
   }
 
-  el.addEventListener('pointerdown', (event) => {
+  const down = (event) => {
     if (!event.isPrimary && press) return;
+    const on = event.currentTarget ?? el;
     event.preventDefault();
     const r = el.getBoundingClientRect();
     const homeX = r.left + r.width / 2;
     const homeY = r.top + r.height / 2;
     const how = mode();
-    press = { id: event.pointerId, mode: how, homeX, homeY,
+    press = { id: event.pointerId, mode: how, homeX, homeY, at: event.timeStamp, tap: on === zone,
       cx: how === 'classic' ? homeX : event.clientX, cy: how === 'classic' ? homeY : event.clientY };
-    try { el.setPointerCapture(event.pointerId); } catch { /* a synthetic press has no pointer to capture */ }
+    try { on.setPointerCapture(event.pointerId); } catch { /* a synthetic press has no pointer to capture */ }
     el.classList.add('is-held');
     read(event);
-  });
-  el.addEventListener('pointermove', (event) => {
-    if (press && event.pointerId === press.id) read(event);
-  });
+  };
+  const move = (event) => {
+    if (!press || event.pointerId !== press.id) return;
+    read(event);
+    if (vec.len >= DEAD_ZONE) press.tap = false;
+  };
   const release = (event) => {
     if (!press || event.pointerId !== press.id) return;
+    const tapped = press.tap && event.type === 'pointerup' && event.timeStamp - press.at < TAP_S * 1000;
     press = null;
     picked = null;
     vec = null;
@@ -169,12 +183,17 @@ export function createJoystick({ el, toScreen, onPush, back = () => null, mode =
     knob.style.transform = '';
     if (well) well.style.transform = '';
     onPush(null, false);
+    if (tapped) onTap(event);
   };
-  el.addEventListener('pointerup', release);
-  el.addEventListener('pointercancel', release);
-  // iOS selection and magnifier gestures run off the raw touch stream (see CLAUDE.md).
-  el.addEventListener('touchstart', (event) => { if (event.cancelable) event.preventDefault(); },
-    { passive: false });
+  for (const target of zone ? [el, zone] : [el]) {
+    target.addEventListener('pointerdown', down);
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', release);
+    target.addEventListener('pointercancel', release);
+    // iOS selection and magnifier gestures run off the raw touch stream (see CLAUDE.md).
+    target.addEventListener('touchstart', (event) => { if (event.cancelable) event.preventDefault(); },
+      { passive: false });
+  }
 
   return {
     held: () => Boolean(press),
