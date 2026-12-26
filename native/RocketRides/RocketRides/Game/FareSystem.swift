@@ -1063,8 +1063,8 @@ final class FareSystem {
             for fare in state.fares where fare.stage == "waiting" { clear(fare) }
             // Just short of the quota with the drop-off in sight, their ring stays for the shot to be about.
             var feet: Int? = nil
-            if let aboard, outcome == .missed, nearMissOn {
-                feet = feetShort(need: shift.quota(), got: shift.state.cleared, seats: 1, gap: distanceToTarget(aboard, taxiCar) - ARRIVE_RADIUS)
+            if let aboard, !aboard.veiled, outcome == .missed, nearMissOn {   // a veiled drop-off has no ring to be short of
+                feet = feetShort(need: shift.quota(), got: shift.state.cleared, seats: aboard.party, gap: distanceToTarget(aboard, taxiCar) - ARRIVE_RADIUS)
             }
             if let feet, let aboard {
                 state.nearMiss = NearMissResult(feet: feet, i: aboard.target.i, j: aboard.target.j, reach: ARRIVE_RADIUS)

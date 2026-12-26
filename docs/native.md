@@ -3339,7 +3339,7 @@ a thrill seeker or a celebrity.
 
 **Proof**: `tools/faretrace` has six more runs (`special*`: dealt by the shifts, then each kind forced, with
 moves landing, patience running out and a crash). The board, clocks, pay, tips, glyphs and friends match
-the web: 363 447 lines, none different. `native/RocketRides/tools/streettrace/run.sh paparazzi` runs twelve minutes of real
+the web: 376 047 lines, none different. `native/RocketRides/tools/streettrace/run.sh paparazzi` runs twelve minutes of real
 traffic: 8 celebrities, 5 shook them off, 258 flashes, 2 wrecks; 54 343 lines, state 2.3e-13.
 
 **Seen** in the simulator on 2026-12-26 (iPhone; Apple TV compiled only), which found what no trace can: the
