@@ -2406,6 +2406,8 @@ paused behind it. `-ink tone|heavy|yours|quiet|rush` for a still.
   channels to four, looks on or off. `InkClass` names each draw's owner once, from its kit name.
 - **Leaf cards and grass take no ink at all** (Tyler, 2026-12-26: "too noisy"): any alpha-cut mesh has a class of
   its own, and a pixel beside one skips that axis of the line test.
+- **The donut is a silhouette only** (`InkClass.outline`, the roof's and the courier's): no creases or paint lines
+  inside it, so its sprinkles are flecks of color.
 - **Blended draws leave the blue alone** (their pipelines' write mask): half a puff of smoke over a bumper
   mixed traffic's half with the city's zero and landed on the police's number, so the car wore specks of red.
 - **The share's alpha falls with the haze** once it has taken more than half of a surface, and the thin lines

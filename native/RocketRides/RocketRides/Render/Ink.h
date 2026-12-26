@@ -3,7 +3,7 @@
 // here. Included by Shaders.metal, which has `viewDepthAt`, `AOU` and the samplers.
 //
 // Whose each pixel is arrives in the share target's blue (Render/Ink.swift `InkClass`, inkclass.js):
-// 0 the city, 1/16 leaves and grass, 1/8 the ground, 2/8 a rider, 3/8 police, 1/2 traffic, 1 the taxi.
+// 0 the city, 1/32 a thing drawn in outline only, 1/16 leaves and grass, 1/8 the ground, 2/8 a rider, 3/8 police, 1/2 traffic, 1 the taxi.
 
 struct InkU {
     float4 frame;   // xy the frame's size in pixels, zw where the world's origin lands on it
@@ -28,7 +28,9 @@ static float inkLuma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 static float2 inkChroma(float3 c) { return float2(c.r - c.g, c.b - (c.r + c.g) * 0.5); }
 static float inkMover(float k) { return step(3.0 / 16.0, k); }
 /// Alpha cards: hundreds of cut-out edges to a tree, and a line round each was all noise.
-static float inkCard(float k) { return step(1.0 / 32.0, k) * step(k, 3.0 / 32.0); }
+static float inkCard(float k) { return step(3.0 / 64.0, k) * step(k, 3.0 / 32.0); }
+/// A silhouette and nothing inside it: the roof donut's sprinkles.
+static float inkOutline(float k) { return step(1.0 / 64.0, k) * step(k, 3.0 / 64.0); }
 static float inkCop(float k) { return step(5.0 / 16.0, k) * step(k, 7.0 / 16.0); }
 static float inkYours(float k) { return max(step(0.875, k), step(k, 5.0 / 16.0)); }
 
@@ -122,7 +124,7 @@ static float3 inked(constant InkU& u, constant AOU& a, texture2d<float> frame, t
     float2 px = inkChroma(frame.sample(linearClamp, at + float2(d.x, 0)).rgb) - inkChroma(frame.sample(linearClamp, at - float2(d.x, 0)).rgb);
     float2 py = inkChroma(frame.sample(linearClamp, at + float2(0, d.y)).rgb) - inkChroma(frame.sample(linearClamp, at - float2(0, d.y)).rgb);
     float painted = smoothstep(0.24, 0.42, max(length(px) * flatX, length(py) * flatY)) * 0.6;
-    float line = max(max(stepped * open, crease * bar), painted * min(open, bar));
+    float line = max(stepped * open, max(crease * bar, painted * min(open, bar)) * (1.0 - inkOutline(own)));
     float3 pen = mix(INK_BLACK, col * 0.4, u.city.y * (1.0 - me));
     // Land faded into the sky still has its depth, so its lines were left hanging in the air. The clearest of
     // the pixel and its neighbours counts: a roof against the sky keeps the line that is drawn on the sky.
