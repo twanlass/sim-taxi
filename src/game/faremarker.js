@@ -328,6 +328,16 @@ export function createFareMarker(scene, phase = 0) {
   // shrinking in front of the player as their first act.
   let bg = 0;
   let bgTarget = 0;
+  // How far the mark has faded for distance on the frame edge (`setShift`), 0 solid.
+  let fade = 0;
+  function setFade(next) {
+    if (next === fade) return;
+    fade = next;
+    diamond.setOpacity(1 - fade);
+    mystery.setOpacity(1 - fade);
+    for (const g of glyphs.values()) g.setOpacity(1 - fade);
+    applyBackground();
+  }
 
   /**
    * Push the current step-back to the disc's going away and the glow on both halves of the mark. The
@@ -344,7 +354,8 @@ export function createFareMarker(scene, phase = 0) {
     // three layers. `setEmissiveScale` folds into the pass's intensity, so 0 leaves the draw list
     // through `material.visible` rather than drawing black. See game/bloom.js.
     const glow = THREE.MathUtils.lerp(1, BACKGROUND_GLOW, bg);
-    setEmissiveScale(group, glow);
+    // A mark faded for distance gives up its halo as well.
+    setEmissiveScale(group, glow * (1 - fade));
     setEmissiveScale(ring.group, glow);
   }
   // `update` is handed sim time, not a delta — every animation in this file is a function of the
@@ -560,6 +571,7 @@ export function createFareMarker(scene, phase = 0) {
       lastElapsed = null;
       anchor.set(x, LIFT, z);
       shift.set(0, 0, 0);
+      setFade(0);
       group.scale.setScalar(1);
       group.position.copy(anchor);
       // Same corner, on the pavement: the rider stands in the middle of their own disc. It grows
@@ -590,10 +602,12 @@ export function createFareMarker(scene, phase = 0) {
      * Slide the crystal off its anchor by a world offset — the edge pie (game/farepointers.js).
      * Applied at once as well as on every `update`, so a frame on which the fare loop is held
      * (the tutorial, the vignette) still draws it where the pointer put it. Ignored mid-transfer.
-     * `scale` grows the whole marker about its own centre while it rides the edge.
+     * `scale` grows the whole marker about its own centre while it rides the edge, and `faded` makes
+     * it see-through, 0 to 1: a far rider's mark is fainter as well as smaller.
      */
-    setShift(x, y, z, scale = 1) {
+    setShift(x, y, z, scale = 1, faded = 0) {
       if (transferAt !== null || transferPending) return;
+      setFade(faded);
       shift.set(x, y, z);
       group.scale.setScalar(scale);
       group.position.copy(anchor).add(shift);
@@ -601,6 +615,7 @@ export function createFareMarker(scene, phase = 0) {
 
     beginTransfer() {
       transferPending = true;
+      setFade(0);
       shift.set(0, 0, 0);
       group.scale.setScalar(1);
       // A quest rider's crystal was hidden on the kerb; the clock it carries is real from here.
@@ -615,6 +630,7 @@ export function createFareMarker(scene, phase = 0) {
 
     hide() {
       group.visible = false;
+      setFade(0);
       shift.set(0, 0, 0);
       group.scale.setScalar(1);
       refuseAt = null;

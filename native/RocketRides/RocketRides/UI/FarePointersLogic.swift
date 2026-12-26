@@ -28,8 +28,11 @@ enum FarePointers {
     /// The farther the rider, the smaller their edge mark (farepointers.js `edgeSizeFor`): full size at
     /// EDGE_NEAR street units from the taxi, EDGE_FAR_SCALE of it at EDGE_FAR.
     static let EDGE_NEAR = 40.0
-    static let EDGE_FAR = 140.0
+    static let EDGE_FAR = 120.0
     static let EDGE_FAR_SCALE = 0.6
+    static let EDGE_FAR_FADE = 0.45
+    /// farepointers.js `edgeFadeFor`: how see-through the mark is, on the same distance.
+    static func edgeFadeFor(_ d: Double) -> Double { EDGE_FAR_FADE * (1 - edgeSizeFor(d)) / (1 - EDGE_FAR_SCALE) }
     static func edgeSizeFor(_ d: Double) -> Double {
         1 + (EDGE_FAR_SCALE - 1) * min(1, max(0, (d - EDGE_NEAR) / (EDGE_FAR - EDGE_NEAR)))
     }
@@ -69,8 +72,17 @@ enum FarePointers {
             if u < 2 * W + H { return CGPoint(x: maxX - (u - W - H), y: maxY) }
             return CGPoint(x: minX, y: maxY - (u - 2 * W - H))
         }
-        let items = parked.indices.filter { off[$0] >= 0.01 }.map { (i: $0, t: along(parked[$0])) }.sorted { $0.t < $1.t }
+        var items = parked.indices.filter { off[$0] >= 0.01 }.map { (i: $0, t: along(parked[$0])) }.sorted { $0.t < $1.t }
         if items.count < 2 { return }
+        // The perimeter is a loop counted from its top-left corner: start from the widest gap, so two
+        // pies either side of that corner are neighbours rather than a lap apart.
+        var first = 0
+        var widest = items[0].t + P - items[items.count - 1].t
+        for i in 1..<items.count where items[i].t - items[i - 1].t > widest {
+            widest = items[i].t - items[i - 1].t
+            first = i
+        }
+        items = Array(items[first...]) + items[..<first].map { (i: $0.i, t: $0.t + P) }
         var runs: [(members: [(i: Int, t: Double)], mean: Double)] = items.map { ([$0], $0.t) }
         var merged = true
         while merged {
@@ -101,7 +113,7 @@ enum FarePointers {
     /// in screen points (x right, y down) and the toward-camera lift in world units, the marker's
     /// scale, and the arrow (nil while the disc is in frame).
     struct EdgePie: Equatable {
-        var dx: Double, dy: Double, lift: Double, scale: Double
+        var dx: Double, dy: Double, lift: Double, scale: Double, fade: Double
         var arrow: EdgeArrow?
     }
     struct EdgeArrow: Equatable {
@@ -111,7 +123,7 @@ enum FarePointers {
     }
     /// `parked`: where the pie sits on the band after `spreadAlongBand` (the plain clamp if omitted).
     static func edgePie(pie: CGPoint, disc: CGPoint, pxPerUnit: Double, w: Double, h: Double, safe: Speech.Insets,
-                        edgeMargin: Double = EDGE_MARGIN, parked: CGPoint? = nil, size: Double = 1) -> EdgePie {
+                        edgeMargin: Double = EDGE_MARGIN, parked: CGPoint? = nil, size: Double = 1, fade: Double = 0) -> EdgePie {
         let sx = Double(pie.x), sy = Double(pie.y)
         let at = parked ?? edgeClamp(pie: pie, w: w, h: h, safe: safe, edgeMargin: edgeMargin)
         let px = Double(at.x), py = Double(at.y)
@@ -120,7 +132,8 @@ enum FarePointers {
         let naturalRim = max(1, PIE_WORLD_R * pxPerUnit)
         let scale = 1 + (EDGE_PIE_PX * size / 2 / naturalRim - 1) * ramp
         var out = EdgePie(dx: off < 0.01 ? 0 : px - sx, dy: off < 0.01 ? 0 : py - sy,
-                          lift: off < 0.01 ? 0 : EDGE_PIE_LIFT * ramp, scale: off < 0.01 ? 1 : scale, arrow: nil)
+                          lift: off < 0.01 ? 0 : EDGE_PIE_LIFT * ramp, scale: off < 0.01 ? 1 : scale,
+                          fade: off < 0.01 ? 0 : fade * ramp, arrow: nil)
         let dx = Double(disc.x), dy = Double(disc.y)
         let outside = max(safe.left + RIDER_SEEN_INSET - dx, dx - (w - safe.right - RIDER_SEEN_INSET),
                           safe.top + RIDER_SEEN_INSET - dy, dy - (h - safe.bottom - RIDER_SEEN_INSET), 0)
@@ -131,7 +144,7 @@ enum FarePointers {
         let ang = atan2(dy - py, dx - px)
         out.arrow = EdgeArrow(x: min(w - half, max(half, px + cos(ang) * reach)),
                               y: min(h - half, max(half, py + sin(ang) * reach)),
-                              angleDeg: ang * 180 / Double.pi, alpha: alpha, size: EDGE_ARROW_SIZE * size)
+                              angleDeg: ang * 180 / Double.pi, alpha: alpha * (1 - fade), size: EDGE_ARROW_SIZE * size)
         return out
     }
 
