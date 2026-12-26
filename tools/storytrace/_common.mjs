@@ -52,7 +52,8 @@ export function stubDom() {
     addEventListener() {}, removeEventListener() {}, visibilityState: 'visible', fonts: { ready: Promise.resolve() },
   };
   const win = {
-    location: { search: '', href: 'http://localhost/', hash: '', pathname: '/' }, addEventListener() {}, removeEventListener() {},
+    // The figure both sides are traced on (tools/classicpeople.mjs), which a page reads from its address.
+    location: { search: process.env.PEOPLE === 'classic' ? '?people=classic' : '', href: 'http://localhost/', hash: '', pathname: '/' }, addEventListener() {}, removeEventListener() {},
     innerWidth: 852, innerHeight: 393, devicePixelRatio: 2, localStorage: storage, sessionStorage: storage,
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
     requestAnimationFrame: () => 0, cancelAnimationFrame() {}, performance: globalThis.performance, document: globalThis.document,
