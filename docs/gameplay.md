@@ -940,7 +940,7 @@ the best play would be to grab whoever is nearest and let the rest time out. The
 keeps a rider's own clock worth reading, so the two stack: the shift is how long the run can last,
 and three lost riders end it sooner as "Fired!". Wrecks and busts end it as they always did.
 
-**The buzzer honours the ride aboard.** At 0:00 everyone on the kerb leaves without a strike (the
+**Story's buzzer honours the ride aboard** (Arcade's timed shifts do not). At 0:00 everyone on the kerb leaves without a strike (the
 shift ended on them; they did not give up on the driver) and nobody new appears, but a rider in the
 cab keeps their seat and their own clock ("Last ride!"). The shift ends when the seat empties, by
 the drop-off or by that rider running out. A shift that ended on the buzzer would make every pickup
@@ -3163,12 +3163,16 @@ Hitting the quota early does not end the shift: the rest of the clock is for rid
 pay like any other and show as "+N" on the shift bar, whose label carries the clock. A shift still
 short of its quota in its last 20 s says so: the label turns red, pulses and reads "0:14 · 2 more!"
 (a missed quota ends the run, so it has to be seen coming). At the buzzer the kerb empties; with the quota in, the shift is cleared and the
-break below starts; one short with a rider aboard, that rider is the last ride and their drop-off
-clears it; otherwise the run ends, "Shift Missed!". Shift 1's clock starts on the tutorial fare's
+break below starts; otherwise the run ends, "Shift Missed!". A rider still aboard at the buzzer is lost
+with the shift, unpaid and uncounted, and the taxi comes out of the fade to black empty (Tyler, 2026-12-26:
+"you should lose any rider on board when the shift ends"). That holds one short of the quota too: the
+buzzer used to wait for a rider who would have made it ("Last ride!"), and Tyler called that a loophole:
+"If you don't complete the run during the shift it shouldn't count." Shift 1's clock starts on the tutorial fare's
 drop-off. What ends a run: a missed quota, a wreck or a bust. The tuner does not run. Measured with
 `node tools/waves.mjs 12 1.5 timed` (the perfect player taking the nearest rider): at cruise it
-reaches shift 3 (p10 3, p90 4) in a median 6.1 minutes and 9 drop-offs, every run ending on a
-missed quota. The risk it carries: a rider's destination is not shown until they are aboard, so
+reaches shift 2 (p10 1, p90 3) in a median 3.4 minutes and 4 drop-offs, every run ending on a
+missed quota. While the last ride was still honoured it was shift 3 (p10 3, p90 4) and 6.1 minutes, and most of
+the gap is shift 1: 12 of 30 of those runs now end on its 45 s, against 3 of 30 with `WARMUP_CLOCK` at 60. The risk it carries: a rider's destination is not shown until they are aboard, so
 with no clocks the kerb choice is mostly "the nearest one", and the skill is all in the driving.
 
 **A finished shift fades to black, counts itself up, then offers the shop** (game/shiftdone.js,
@@ -3181,7 +3185,7 @@ Then a yellow **Shop** button stands bottom centre, between the stick and the
 pedals, for what is left of the break. It cuts through black straight into the
 [garage shop](#the-garage-shop) from anywhere on the map (`jumpToShop` in main.js, `goInside` in
 game/opening.js), and the taxi comes out of the garage door as after any visit, with the rest of the
-break still to run. A rider still aboard comes along. Pressed in mid air, the jump waits for the
+break still to run. Pressed in mid air, the jump waits for the
 landing. The button is gone once the garage has been visited that break, while a race, a getaway,
 a lunch rush or Santa's presents have the taxi, and when the next shift starts (`shopOffered`). It works with both thumbs busy: it
 answers pointer events, since iOS sends no click for a third finger. `?shiftdone=classic` is the
@@ -3216,8 +3220,7 @@ The prices and clocks of both are untuned first guesses. The order is shuffled o
 so no event repeats before every other has had a break. The countdown stops while the garage, a race or a
 getaway has the taxi (`errand` in fares.js, `holdBreak` in waves.js), so an event never eats the break
 or the next shift's clock, and what is left of the break runs after it. An event nobody took leaves
-as the shift starts, at no cost. A getaway keeps its own clock and does not count toward the quota; an
-ordinary rider still aboard from the last shift counts toward the next one. Every other time in
+as the shift starts, at no cost. A getaway keeps its own clock and does not count toward the quota. Every other time in
 Arcade both stay shut (`eventShut` in main.js). `?breakevents=classic` leaves the breaks empty.
 
 **Under `?timedshift=classic` riders carry the clocks instead**, as follows:
@@ -3301,8 +3304,7 @@ fixed hue (`special*` in palette.js), and the glyph rides to the roof at pickup 
 
 - **Group fare** (blue heads, one per rider): 2 or 3 friends on one kerb (Tyler: "we'll have 2-3
   people on the curb waiting"), going to the same place. They board and get out together, the drop-off
-  counts once per rider toward the quota (`waves.delivered({ count })`, and a group aboard on the
-  buzzer can make the last ride), and each pays the trip's price (`partyPay`).
+  counts once per rider toward the quota (`waves.delivered({ count })`), and each pays the trip's price (`partyPay`).
 - **Thrill seeker** (pink lightning bolt): gets in shouting a move ("Drift for me!", "Show me a Big
   Air!", `THRILL_MOVES`) and keeps the drop-off to themselves until it lands (Tyler: "you have to
   complete said combo before their dropoff location appears"). Until then there is no ring, no

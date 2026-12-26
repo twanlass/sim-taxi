@@ -3090,10 +3090,27 @@ already has a `DRIFT_LEAD` of its own. All 18 scripts of `tools/freetrace.mjs` m
 "2 more!" warning in `ShiftBar.label` (which the HUD draws from), the patrols by shift. `-wave N` opens on shift
 N, unranked. The title has one Play (`Days.modeAtBoot`); launching with `-story classic` brings Story back.
 `errand` holds the break's countdown while the garage has the taxi. Not here: the break events, so off duty is
-the garage and the clock. `tools/faretrace.mjs` runs five timed scenarios, with a missed quota and a last ride in
-them, and they match. Its driver had been stuck at the first junction since #964 (a lane shorter than its step
-handed the car back one), so the older scenarios say something again too. Run the web side with
-`SPECIAL=off` once special riders are in: the app has none.
+the garage and the clock. A rider aboard at 0:00 is lost, quota in or not. `tools/faretrace.mjs` runs five timed
+scenarios and they match. Its driver had been stuck at the first junction since #964 (a lane shorter than its step
+handed the car back one), so the older scenarios say something again too: they showed the app keeping
+fractions of a second on Story's rider clocks, now whole seconds as the web's. What still differs is the
+boarding figure by 0.006, which is the new taxi body's door.
+
+## The end of a shift and the Shop button (port of #1011)
+
+`Game/ShiftDone.swift` is the beats, the count and the rules (`shopOffered`, `jumpToShop`);
+`UI/ShiftDoneView.swift` draws both. The screen's clock is stepped by `Game.frame` on wall time, which slows `tick` by
+its scale and steps nothing while it is black, so it also holds under the pause, and the pause menu is
+drawn in its place. A wreck or the run's end on the way down takes it off. The wave event carries the rider
+lost with the shift as its `fare` (the web's `lost`), and the flow's compact card is off while the screen has the job
+(`RunFlow.ownShiftScreen`).
+
+The button is not a SwiftUI button. It is pressed with a third finger while the stick and a pedal are held, so
+`ControlsInput` takes it with those two, on the lift, and `ShopButton` only draws; `-uipreview selftest` covers
+the three-finger press. The jump is the web's: a cut to black, `Opening.goInside()`, and the room's own
+cut finds the screen already black. It needs what a visit needs (the kit's garage room and the deck), so the Apple TV gets
+the fade and no button. `-shiftdone classic` is the compact card. The rules compile and trace on Linux; the two UI files were
+only parsed there, and are **uncompiled**.
 
 ## The cash pile (port of #999) and the candy cane route (port of #998)
 

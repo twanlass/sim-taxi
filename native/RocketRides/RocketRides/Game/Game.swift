@@ -73,6 +73,14 @@ final class Game {
     let timers = Timers()
     /// The pause screen is up: nothing steps (main.js's loop skips the tick while paused).
     var paused = false
+    /// The end of a shift and the off-duty Shop button (Game/ShiftDone.swift): the screen's clock,
+    /// whether the button is up, its press waiting on a landing, the shift whose break has had its visit
+    /// (one a break), and what the run had earned when the last shift ended.
+    let shiftDone = ShiftDone()
+    var shopUp = false
+    var shopDue = false
+    var shopVisited = 0
+    var shiftEarnedFrom = 0.0
     /// wipe.js `covering()`, from the UI: the fare loop holds while a cut is black.
     var wipeCovering: () -> Bool = { false }
     /// Every command the flow queued, after the game has done its part of it (UI/GameBridge.swift).
@@ -571,7 +579,10 @@ final class Game {
                 guard UserDefaults.standard.string(forKey: "shophours") != "classic", let flow = self.flow, flow.wavesOn() else { return true }
                 return flow.waves.breakLeft(fares.state.elapsed) > 0
             },
-            openShop: { [unowned self] visit, till in self.enterShop(visit, till) },
+            openShop: { [unowned self] visit, till in
+                self.shopVisited = self.waves.state.wave
+                self.enterShop(visit, till)
+            },
             shopBreak: { [unowned self] in                      // L1628
                 guard let flow = self.flow else { return "" }
                 return flow.today.map { "day \($0.index)" } ?? "shift \(flow.waves.state.wave)"
@@ -950,6 +961,7 @@ final class Game {
         flow = RunFlow(store: Progress.pageStore, settings: GameSettings.shared, fares: fares, waves: waves, timers: timers,
                        gameCenter: Game.gameCenter,
                        moves: newMove == nil ? [] : MoveKeys.cards(makeClip: makeMoveClip), newMove: newMove, hooks: h, skipTitle: skipTitle)
+        flow?.ownShiftScreen = ShiftDone.on
         // The web reloads into a Snow Day (or out of one); the app rebuilds the weather instead.
         if let w = weather, let f = flow, w.snowDay != f.snowDay, UserDefaults.standard.object(forKey: "snow") == nil {
             makeWeather(snowDay: f.snowDay)
@@ -1054,7 +1066,7 @@ final class Game {
                 case .raceReset: paparazzi?.reset()          // main.js resetRun: right after `race.reset()`
                 case .holdFareClocks: holdFareClocks()
                 case .taxiRebaseline: shell?.rebaseline()
-                case .runVarsZero: shell?.resetRun(); mapCamera.reset()
+                case .runVarsZero: shell?.resetRun(); mapCamera.reset(); resetShiftDone()
                 case .stageOpening: stageOpening()
                 case .cutToDoor: opening?.cutToDoor()
                 case .offAir: titleCam.backToTitle()         // L8941: `titleFramed = false; storyCam = null`
@@ -1130,6 +1142,9 @@ final class Game {
     func frame(_ wallDt: Double) {
         // The web's timers run on the wall clock (`performance.now()`): these on the steps of it.
         timers.advance(by: wallDt * 1000)
+        shiftDone.step(wallDt * 1000)
+        // A wreck on the way down to black is the run's end, and that has its own screen.
+        if traffic.taxi.crashed || fares?.state.gameOver ?? false { shiftDone.reset() }
         if story?.frozen(wallDt) == true {                   // story: the robber's line, the bank job's cut, the racer's question (L9185-9214)
             onSound?(.still)
             return
@@ -1139,7 +1154,11 @@ final class Game {
         if newMove?.isOpen() == true { onCardFrame?(wallDt); return }
         if let flow { perform(flow.frame()) }                // L9245, before the tick
         if let crash, crash.replayFrame(wallDt) { return }
-        tick(crash?.dilate(wallDt) ?? wallDt)
+        // A finished shift, once it is black: nothing steps. The radio plays on; the engine does not.
+        let slow = shiftDone.scale()
+        if slow == 0 { onSound?(.still); return }
+        updateShop()
+        tick((crash?.dilate(wallDt) ?? wallDt) * slow)
     }
 
     /// A tap while the crash replay plays skips it (main.js `skipReplay`). Answers whether it took it.
@@ -1316,6 +1335,14 @@ final class Game {
                 taxi.route = []; taxi.pendingTarget = nil
             case "stolen":                                    // the taxi was on its way to them: nobody to collect
                 if e.fare?.directed == true { taxi.route = []; taxi.pendingTarget = nil }
+            case "wave":
+                // The rider still aboard went with the shift, so the taxi is free. A trip to a lot or the
+                // garage keeps its own route.
+                if let lost = e.fare {
+                    if let to = taxi.pendingTarget, to.i == lost.target.i, to.j == lost.target.j { taxi.route = []; taxi.pendingTarget = nil }
+                    traffic.setTaxiOccupied(false)
+                }
+                showShiftDone()
             case "failed":
                 traffic.setTaxiOccupied(false)
             default: break

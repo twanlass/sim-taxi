@@ -257,6 +257,7 @@ enum UISelfTest {
         func pedalHold(_ pedal: Pedal) -> Bool { events.append("hold \(pedal)"); return pedal != refuse }
         func pedalRelease(_ pedal: Pedal) { events.append("release \(pedal)") }
         func stick(_ v: StickVector?) { events.append(v.map { "stick \(Int($0.dx)),\(Int($0.dy))" } ?? "stick nil") }
+        func shop() { events.append("shop") }
     }
 
     static func run() {
@@ -301,6 +302,20 @@ enum UISelfTest {
         check("back on the row presses", state.heldPedal == .brake)
         input.ended(2)
         check("lift releases the pedal only", state.heldPedal == nil && state.stickHeld && log.events.last == "release brake", "\(log.events)")
+        // Shop, with a third finger, the other two still down: on the lift, and only over the button.
+        let shop = CGRect(x: 371, y: 320, width: 132, height: 54)
+        input.began(2, CGPoint(x: 738, y: 329))
+        check("no Shop button, no press", !input.claims(shop.mid))
+        input.shop = shop
+        input.began(5, shop.mid)
+        check("shop held beside stick and pedal", state.shopHeld && state.stickHeld && state.heldPedal == .boost)
+        input.ended(5, shop.mid)
+        check("shop pressed on the lift", !state.shopHeld && state.heldPedal == .boost && log.events.last == "shop", "\(log.events)")
+        input.began(5, shop.mid)
+        input.ended(5, CGPoint(x: 437, y: 100))
+        check("slid off, no press", !state.shopHeld && log.events.filter { $0 == "shop" }.count == 1, "\(log.events)")
+        input.shop = nil
+        input.ended(2)
         input.ended(1)
         check("stick release", !state.stickHeld && state.knob == .zero && state.well == .zero && log.events.last == "stick nil", "\(log.events)")
         // A press the game refuses is claimed but not painted.
